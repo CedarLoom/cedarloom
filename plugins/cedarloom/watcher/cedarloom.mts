@@ -686,7 +686,8 @@ const slots = (job: Job) => (job.issues === undefined ? [live(job)] : job.issues
 
 // Each repository's use, by its name in lower case: its workers (the cap's slots and the ready issues this poll gave one, batches), and
 // of them those starting, without a pull request yet, which count as open: an issue's worker not started, and a slot under a branch that
-// no open pull request has as its head, a scheduled run's apart, which opens none.
+// no open pull request has as its head, a scheduled run's apart, which opens none. While its repository has no read (scoped), a slot
+// under a pull request counts as starting too, as nothing else counts that pull request as open.
 function usage(poll: Poll): Map<string, { workers: number; starting: number }> {
   const runs = new Set(poll.jobs.filter((j) => j.schedule !== undefined).map(live));
   const use = new Map<string, { workers: number; starting: number }>();
@@ -698,7 +699,7 @@ function usage(poll: Poll): Map<string, { workers: number; starting: number }> {
   };
   for (const k of poll.running) {
     const [, repo = '', by, rest = ''] = /^([^#@]*)([#@])(.*)$/.exec(k) ?? [];
-    add(repo, by === '@' ? !runs.has(k) && !poll.scoped.get(repo)?.heads.includes(rest) : rest.endsWith(' worker'));
+    add(repo, by === '@' ? !runs.has(k) && !poll.scoped.get(repo)?.heads.includes(rest) : rest.endsWith(' worker') || !poll.scoped.has(repo));
   }
   for (const b of poll.batches) b.issues.forEach(() => add(b.repo.toLowerCase(), true));
   return use;
@@ -841,10 +842,13 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
   if (prs.length === 200) note(poll, `${repo} pull requests`, 'only the newest 200 open pull requests are watched');
   // Oldest first: the conflicts an owner's merge leaves are resolved in pull request order.
   prs.sort((a, b) => a.number - b.number);
+  // A full list may leave out some of the watcher's own: those are read on their own for maxOpenPullRequests, up to 1000, the highest
+  // maxOpenPullRequests (MAX_OPEN in config.mts), each as the list's object where it has one, so a label this poll changes on it counts.
+  const mine = prs.length < 200 ? prs.filter((pr) => pr.author?.login === poll.self) : (JSON.parse(gh('pr', 'list', '-R', repo, '--state', 'open', '--author', '@me', '--limit', '1000', '--json', 'number,labels')) as Pick<Pr, 'number' | 'labels'>[]).map((o) => prs.find((pr) => pr.number === o.number) ?? o);
   // Its limits stay those of its last config read until the next one.
   const scoped = {
     repo,
-    mine: prs.filter((pr) => pr.author?.login === poll.self),
+    mine,
     heads: prs.filter((pr) => !pr.isCrossRepository).map((pr) => pr.headRefName),
     limits: poll.scoped.get(repo.toLowerCase())?.limits ?? limitsOf(poll.cfg.watch, repo, poll.committed.get(repo.toLowerCase())).repo,
   };
@@ -906,6 +910,8 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
     }
     return signed.get(branch) === true;
   };
+  // A label set frees the pull request's open slot for this poll's starts (scoped); a failed call keeps it.
+  const ownerTakes = (pr: Pr) => { label(repo, pr.number); pr.labels = [...pr.labels, { name: NEEDS_OWNER }]; };
   // Read once a pull request may lose a stale cl:session.
   let coordinated: ((branch: string) => boolean) | undefined;
   for (const pr of prs) {
@@ -980,7 +986,7 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
         }
       } else if (d.action === 'needs-owner') {
         if (d.comment) comment(repo, pr.number, d.comment);
-        label(repo, pr.number);
+        ownerTakes(pr);
       } else if (d.action === 'merge' && !(green?.head === pr.headRefOid && Date.now() - green.since >= POLL)) {
         // A slow workflow may not have reported on a fresh head yet: the head merges once it is green on polls at least POLL apart,
         // also when an event woke the poll early.
@@ -990,13 +996,14 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
         const sensitive = typeof files === 'string' ? [files] : sensitiveFiles(files, cfg.sensitivePaths);
         const weakened = sensitive.length ? [] : weakenedTests(testDiff(clone(), base, pr.headRefOid));
         if (sensitive.length) {
-          label(repo, pr.number);
+          ownerTakes(pr);
           line = `not merged, labelled ${NEEDS_OWNER}: ${typeof files === 'string' ? files : `sensitive paths ${sensitive.join(', ')}`}`;
         } else if (weakened.length) {
-          label(repo, pr.number);
+          ownerTakes(pr);
           line = `not merged, labelled ${NEEDS_OWNER}: weakened tests ${weakened.join(', ')}`;
         } else {
           line = merge(repo, pr.number, pr.headRefOid, base);
+          if (line.startsWith('merged ')) scoped.mine = scoped.mine.filter((p) => p !== pr);
           // The merge is the outcome of the last worker on the pull request, a coordinator's by its branch.
           const worker = line.startsWith('merged ') ? poll.jobs.findLast((j) => j.repo.toLowerCase() === repo.toLowerCase() && (j.pr === pr.number || (j.pr === undefined && !j.alerts && j.branch === pr.headRefName))) : undefined;
           if (worker) ended(worker, 'merged');
