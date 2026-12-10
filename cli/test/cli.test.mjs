@@ -565,19 +565,21 @@ test('cli: doctor advises on a project auto memory past 200 lines or 25 KB, name
     mkdirSync(join(projects, folder, 'memory'), { recursive: true });
     writeFileSync(join(projects, folder, 'memory', 'MEMORY.md'), text);
   };
-  memory('-src-app--worktrees-fix', 'rule\n'.repeat(250));
+  memory('-src-app', 'rule\n'.repeat(250));
   memory('big', `${'x'.repeat(299)}\n`.repeat(100));
   memory('small', 'ok\n'.repeat(200));
   const use = { type: 'assistant', timestamp: new Date().toISOString(), message: { content: [{ type: 'tool_use', id: 't1', name: 'Read', input: {} }] } };
-  writeFileSync(join(projects, '-src-app--worktrees-fix', 's1.jsonl'), `${JSON.stringify(use)}\n`);
+  writeFileSync(join(projects, '-src-app', 's1.jsonl'), `${JSON.stringify(use)}\n`);
   mkdirSync(join(home, 'state', 'cedarloom'), { recursive: true });
   writeFileSync(join(home, 'state', 'cedarloom', 'sessions.jsonl'), `${JSON.stringify({ session: 's1', repo: 'acme/app' })}\n`);
 
   const out = cli.env({ PATH: join(home, 'none'), HOME: home, CODEX_HOME: join(home, 'codex') })('doctor', '--json');
   const memoryChecks = JSON.parse(out.stdout).checks.filter((c) => c.id.startsWith('memory:'));
-  assert.deepEqual(memoryChecks.map((c) => [c.status, c.text.replace(/ \(.*?MEMORY\.md\)/, '')]).sort(), [
-    ['advice', "auto memory does not fully load: acme/app: 50 of 250 lines (250 of 1250 bytes) pass Claude Code's limit of 200 lines or 25 KB and do not load at session start"],
-    ['advice', "auto memory does not fully load: big: 17 of 100 lines (5000 of 30000 bytes) pass Claude Code's limit of 200 lines or 25 KB and do not load at session start"],
+  // Each as its id, status, label and the lines and bytes that do not load.
+  const facts = memoryChecks.map((c) => [c.id, c.status, ...(/: ([^:]+) \(.*?(\d+) of (\d+) lines \((\d+) of (\d+) bytes\)/.exec(c.text)?.slice(1) ?? [c.text])]);
+  assert.deepEqual(facts.sort(), [
+    ['memory:-src-app', 'advice', 'acme/app', '50', '250', '250', '1250'],
+    ['memory:big', 'advice', 'big', '17', '100', '5000', '30000'],
   ]);
 });
 
