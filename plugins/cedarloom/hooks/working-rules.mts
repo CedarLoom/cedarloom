@@ -1,6 +1,6 @@
 // SessionStart hook: adds the working rules (instructions/global.md) to the context of a session, then the organization's rules file
 // (rules.extra of the machine config), unless the feature rules is off. At SubagentStart (Claude Code alone) it adds sections 7 and 8
-// of the rules to a built-in subagent: its brief carries the rest, and the plugin's own agents carry their own lines.
+// of the rules to each subagent but the plugin's own, which carry their own lines; a subagent's brief carries the rest.
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { hookConfig, RULES } from './hook-config.mts';
@@ -14,7 +14,8 @@ const loaded = await hookConfig('working rules');
 if (!('warning' in loaded) && !loaded.settings.features.rules) process.exit(0);
 
 // The rules as context, and a warning shown to the user when the config or the rules file cannot be read, so the session still starts.
-const warnings = 'warning' in loaded ? [loaded.warning] : [];
+// The session start already showed a config warning, so a subagent start does not repeat it.
+const warnings = 'warning' in loaded && !subagent ? [loaded.warning] : [];
 const context: string[] = [];
 try {
   const rules = readFileSync(RULES, 'utf8');

@@ -30,7 +30,7 @@ test('working rules hook: adds the rules at session start by default and nothing
   assert.equal(run(SESSION, { env: config({ rules: false }) }), null);
 });
 
-test('working rules hook: gives a built-in subagent sections 7 and 8 alone, a cedarloom agent nothing, and nothing when the feature rules is off', () => {
+test('working rules hook: gives a subagent sections 7 and 8 alone, a cedarloom agent nothing, and nothing when the feature rules is off', () => {
   const subagent = (agent_type) => ({ hook_event_name: 'SubagentStart', agent_id: 'agent-1', agent_type });
   const out = run(subagent('Explore'), { env: organization('Org rule: none.\n').env });
   assert.equal(out.hookEventName, 'SubagentStart');
