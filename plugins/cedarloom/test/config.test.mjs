@@ -329,7 +329,7 @@ test('config: a malformed readyIssues or schedules is refused', () => {
     [{ committed: { coordinatorHours: 4 } }, /cedarloom\.json: coordinatorHours: machine-only/],
     [{ machine: { coordinatorHours: 4, repos: { 'owner/repo': { coordinatorHours: 4 } } } }, /repos\["owner\/repo"\]\.coordinatorHours: unknown key/],
     ...[0, 169, 2.5, '8'].map((hours) => [{ machine: { coordinatorHours: hours } }, /coordinatorHours: must be a whole number from 1 to 168/]),
-    [{ machine: { readyIssues: { batch: 2 } } }, /readyIssues\.batch: unknown key, expected one of enabled, label/],
+    [{ machine: { readyIssues: { size: 2 } } }, /readyIssues\.size: unknown key, expected one of enabled, label/],
     ...[0, 1001, 2.5, '3'].flatMap((n) => [
       [{ machine: { maxOpenPullRequests: n } }, /^.*: maxOpenPullRequests: must be a whole number from 1 to 1000/],
       [{ machine: { watch: { owners: { acme: { maxOpenPullRequests: n } } } } }, /watch\.owners\["acme"\]\.maxOpenPullRequests: must be a whole number from 1 to 1000/],
@@ -337,7 +337,7 @@ test('config: a malformed readyIssues or schedules is refused', () => {
     ]),
     ...[0, 65, 2.5, '3'].map((n) => [{ machine: { watch: { repos: { 'owner/repo': { maxWorkers: n } } } } }, /watch\.repos\["owner\/repo"\]\.maxWorkers: must be a whole number from 1 to 64/]),
     [{ machine: { limits: { maxWorkers: 1 } } }, /limits: unknown key/],
-    [{ committed: { limits: { batch: 1 } } }, /cedarloom\.json: limits\.batch: unknown key, expected one of maxWorkers, maxOpenPullRequests/],
+    [{ committed: { limits: { size: 1 } } }, /cedarloom\.json: limits\.size: unknown key, expected one of maxWorkers, maxOpenPullRequests/],
     ...['', 'a,b', ' ready', 'ready ', '-ready', 'CL:Session', 'needs-owner', 'x'.repeat(51), 'a\u0007b', 7].map((label) => [{ machine: { readyIssues: { label } } }, /readyIssues\.label: must be a label name of 1 to 50 characters/]),
   ]) assert.throws(() => resolveConfig({ ...setup(files), repo: 'owner/repo' }), message);
 });

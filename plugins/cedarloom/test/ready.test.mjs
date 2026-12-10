@@ -25,7 +25,7 @@ test('ready: a coordinator takes only issues a person with write access marked r
 
 test('ready: cl:p1 issues start first, then cl:p2 and unlabelled ones, then cl:p3, each oldest first; the rest wait for what the room names', () => {
   const issues = [issue(2, 'owner'), issue(3, 'owner', ['cl:p3']), issue(5, 'owner', ['CL:P1']), issue(4, 'owner', ['cl:p2']), issue(1, 'owner', ['cl:p3'])];
-  const { picked, skipped } = pick(issues, { trusted, room: 3, waits: 'the next batch', hot: [], open: [] });
+  const { picked, skipped } = pick(issues, { trusted, room: 3, waits: 'room under the worker cap', hot: [], open: [] });
   assert.deepEqual(picked, [5, 2, 4]);
   assert.deepEqual(skipped.map((s) => s.number), [1, 3]);
 });

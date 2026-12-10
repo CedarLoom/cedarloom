@@ -958,15 +958,14 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
             const room = admitted(poll, cfg.models.build);
             const merges = conflicted(f.reasons);
             if (merges && poll.merging.has(repo.toLowerCase())) return hold(`follow-up held: a conflict follow-up runs in ${repo}`);
-            if (!room.fits) {
+            // A resume swaps the worker that waits on this pull request for a new one, so it adds no worker to any scope.
+            const why = !room.fits ? room.line : f.resume && waiting ? null : scopeHeld(poll, repo, false);
+            if (why) {
               // The owner sees on the pull request why its review threads stay open, once per head.
               const said = heldThreads(f, pr.headRefOid, all, poll.self ?? '');
               if (said) comment(repo, pr.number, said);
-              return hold(`follow-up held: ${room.line}`);
+              return hold(`follow-up held: ${why}`);
             }
-            // A resume swaps the worker that waits on this pull request for a new one, so it adds no worker to any scope.
-            const limit = f.resume && waiting ? null : scopeHeld(poll, repo, false);
-            if (limit) return hold(`follow-up held: ${limit}`);
             // A reply to a question: the worker that still waits for its answer goes, and so does the label.
             if (f.resume) {
               if (waiting) { adapter(waiting.runtime, 'stop', waiting.job); delete waiting.waits; }

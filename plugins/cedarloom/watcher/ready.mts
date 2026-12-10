@@ -32,8 +32,8 @@ const names = (named: string[]) => (file: string) => named.some((t) => file === 
 export const tier = (issue: ReadyIssue, open: Open[]) => rank(issue) * 2 + Number(open.some((o) => o.files.some(names(issue.named))));
 
 // The issues a coordinator takes now and why each other one waits. trusted(login): write access to the repository; room: the
-// issues the worker cap and the limits of the host, owner and repository allow now; waits: what an issue past the room waits for, the
-// limit that sets the room; hot: the repository's hotFiles; open: the open pull requests. An issue that names a hot file waits
+// issues the worker cap allows now (the limits per scope hold each picked issue as its start comes); waits: what an issue past the room
+// waits for; hot: the repository's hotFiles; open: the open pull requests. An issue that names a hot file waits
 // while an open pull request or an issue picked before it changes that file. Queued issues go first in queue order, then by tier, then
 // the oldest.
 export function pick(issues: ReadyIssue[], { trusted, room, waits, hot, open }: { trusted: (login: string) => boolean; room: number; waits: string; hot: string[]; open: Open[] }): { picked: number[]; skipped: { number: number; reason: string }[] } {

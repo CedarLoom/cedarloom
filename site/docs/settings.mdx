@@ -32,7 +32,9 @@ A committed file with a wrong value, a key it may not hold or an unknown key ins
 
 `priority` may only lower the repository priority that your machine config's `watch` entry gives; a higher value counts as the entry's and is not refused.
 
-In `readyIssues` and `schedules` the file may only switch off, raise a run's `merges.count` and name a later or rarer `time.at`, and a `limits` value counts only where it is below the repository's limit your machine config gives. The watcher starts a run by its time alone and does not read `merges`. A switch set to `true`, a lower count or an earlier or more frequent time is refused the same way: only your machine config or its `repos` section switches something on. They also hold `readyIssues.label`, `schedules.minRoom` and a run's `models`, which this file cannot set:
+`limits` may only lower the repository's `maxWorkers` and `maxOpenPullRequests` that your machine config gives; a higher value counts as the machine config's and is not refused.
+
+In `readyIssues` and `schedules` the file may only switch off, raise a run's `merges.count` and name a later or rarer `time.at`. The watcher starts a run by its time alone and does not read `merges`. A switch set to `true`, a lower count or an earlier or more frequent time is refused the same way: only your machine config or its `repos` section switches something on. They also hold `readyIssues.label`, `schedules.minRoom` and a run's `models`, which this file cannot set:
 
 ```json
 {
