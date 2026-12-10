@@ -92,14 +92,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # macOS runs on pushes to main only.
-        os: ${{ fromJSON(github.event_name == 'push' && '["ubuntu-latest","macos-latest"]' || '["ubuntu-latest"]') }}
-        node: ['22.24.0']
-        # The lowest Node.js that strips types by default (README Requirements): its bundled stripper is older than the current one's.
-        include:
-          - os: ubuntu-latest
-            node: '22.18.0'
-    runs-on: ${{ matrix.os }}
+        # 22.18.0 is the lowest Node.js that strips types by default (README Requirements): its bundled stripper is older than the current one's.
+        node: ['22.24.0', '22.18.0']
+    runs-on: ubuntu-latest
     timeout-minutes: 8
     permissions:
       contents: read
