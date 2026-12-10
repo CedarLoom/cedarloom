@@ -3,19 +3,20 @@
 // The other adapters share its result file parser; the terminal and Paseo runtimes (terminal.mts, paseo.mts) also share its worktree
 // setup, brief and cleanup, exported here.
 // Usage: node plain.mts start --repo <path> --branch <name> [--base <name>] --brief-file <path> --host <host> --permission-mode <mode> [--model <model>] [--effort <level>] [--worktrees-beside-clone] | status <job> | stop <job> | cleanup <job>
-import { execFileSync, spawn } from 'node:child_process';
+// (run <output file> <cli> <worker>: the job's own process, which start launches)
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import { accessSync, appendFileSync, closeSync, constants, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, delimiter, dirname, isAbsolute, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { hookFreeGit } from '../skills/coordinate/delete-branch.mjs';
-import { repoOf } from '../skills/coordinate/policy.mjs';
+import { hookFreeGit } from '../watcher/delete-branch.mjs';
+import { repoOf } from '../watcher/policy.mjs';
 import { args, PROGRAMS, refuseBranchHooks, workerOf, type Worker } from './hosts.mts';
 
 type Job = { job: string; pid: number; started: string; repo: string; worktree: string; branch: string };
-export type Result = { pr: string | null; summary: string | null; followUps: string[]; parked: string[]; question: string | null; reason: string | null };
+export type Result = { pr: string | null; summary: string | null; followUps: string[]; question: string | null; reason: string | null };
 
 export const RESULT = '.cedarloom/result.json';
 const JOB_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -129,10 +130,8 @@ export function readResult(worktree: string, origin: () => string): Result | nul
     };
     const followUps = r['followUps'] ?? [];
     if (!Array.isArray(followUps) || followUps.some((f) => typeof f !== 'string')) throw new Error(`${RESULT}: followUps is no list of strings`);
-    const parked = r['parked'] ?? [];
-    if (!Array.isArray(parked) || parked.some((f) => typeof f !== 'string')) throw new Error(`${RESULT}: parked is no list of strings`);
     const pr = r['pr'] ?? null;
-    return { pr: pr === null ? null : prOf(pr, origin), summary: text('summary'), followUps: followUps as string[], parked: parked as string[], question: text('question'), reason: text('reason') };
+    return { pr: pr === null ? null : prOf(pr, origin), summary: text('summary'), followUps: followUps as string[], question: text('question'), reason: text('reason') };
   } finally {
     closeSync(fd);
   }
@@ -219,6 +218,27 @@ export function startJob(argv: string[], root: string, excluded: string[], launc
   return { job, worktree, branch };
 }
 
+// One entry per Claude Code run in output (the job's output.jsonl), from its result object: the session id when the run ended its turn
+// while a subagent still ran, which the session then stopped (subagent_stats), else null.
+type ResultObject = { type?: unknown; session_id?: unknown; subagent_stats?: { killed?: { system?: unknown } } } | null;
+const stoppedSubagents = (output: string) => output.split('\n').flatMap((line) => {
+  let v: ResultObject;
+  try { v = JSON.parse(line) as ResultObject; } catch { return []; }
+  if (v?.type !== 'result') return [];
+  return [typeof v.session_id === 'string' && Number(v.subagent_stats?.killed?.system) > 0 ? v.session_id : null];
+});
+const RESUME = `Your turn ended while a subagent you started still ran, and the headless session stopped it. Run it again in the foreground, wait for it in this turn, and go on with ${BRIEF}.`;
+
+// The job's process, in the worktree: runs the worker's CLI, and once more on its session when it ended its turn with a running
+// subagent and wrote no result file, since a headless session ends with its turn. The CLI writes to this process's stdout and stderr.
+function run(output: string, cli: string, json: string) {
+  const worker = JSON.parse(json) as Worker;
+  const once = (argv: string[]) => spawnSync(cli, argv, { stdio: 'inherit', windowsHide: true });
+  once(args(worker, 'print', PROMPT));
+  const session = worker.host === 'claude' && !existsSync(RESULT) ? stoppedSubagents(readFileSync(output, 'utf8')).at(-1) : null;
+  if (session) once(args(worker, 'print', RESUME, ['--resume', session]));
+}
+
 function start(argv: string[]) {
   return startJob(argv, jobsDir(), [RESULT, BRIEF], ({ job, dir, worktree, repo, branch, worker, brief }) => {
     const cli = program(PROGRAMS[worker.host]);
@@ -227,7 +247,7 @@ function start(argv: string[]) {
     const log = openSync(join(dir, 'worker.log'), 'a');
     // The CLI's JSON output, with the run's token usage.
     const output = openSync(join(dir, 'output.jsonl'), 'a');
-    const child = spawn(cli, args(worker, 'print', PROMPT), { cwd: worktree, env: { ...workerEnv(), COMPOSE_PROJECT_NAME: composeProject(repo, job) }, detached: true, stdio: ['ignore', output, log], windowsHide: true });
+    const child = spawn(process.execPath, [...process.execArgv, fileURLToPath(import.meta.url), 'run', join(dir, 'output.jsonl'), cli, JSON.stringify(worker)], { cwd: worktree, env: { ...workerEnv(), COMPOSE_PROJECT_NAME: composeProject(repo, job) }, detached: true, stdio: ['ignore', output, log], windowsHide: true });
     // A spawn that fails emits 'error' later; the missing pid below reports it now.
     child.on('error', () => {});
     closeSync(log);
@@ -255,7 +275,14 @@ function status(id: string) {
   } catch (e) {
     return { job: id, status: 'failed', worktree: job.worktree, branch: job.branch, result: null, reason: (e as Error).message };
   }
-  if (!result) return { job: id, status: 'failed', worktree: job.worktree, branch: job.branch, result: null, reason: `the worker ended without ${RESULT}` };
+  if (!result) {
+    let output = '';
+    try { output = readFileSync(join(jobsDir(), id, 'output.jsonl'), 'utf8'); } catch { /* none: no host output to read */ }
+    // Its last two runs, the first and run's one resume, each ended that way.
+    const runs = stoppedSubagents(output);
+    const reason = runs.length > 1 && runs.at(-1) && runs.at(-2) ? 'the worker ended its turn while a subagent still ran, also after its one resume, and the session stopped the subagent' : `the worker ended without ${RESULT}`;
+    return { job: id, status: 'failed', worktree: job.worktree, branch: job.branch, result: null, reason };
+  }
   return { job: id, status: result.reason === null ? 'done' : 'failed', worktree: job.worktree, branch: job.branch, result };
 }
 
@@ -382,6 +409,8 @@ function cleanup(id: string) {
 
 function main() {
   const [command, ...rest] = process.argv.slice(2);
+  // Its stdout is the host's output file: nothing of its own goes there.
+  if (command === 'run') return run(rest[0] ?? '', rest[1] ?? '', rest[2] ?? '');
   try {
     const out = command === 'start' ? start(rest)
       : command === 'status' ? status(rest[0] ?? '')

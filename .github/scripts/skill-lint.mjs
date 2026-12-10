@@ -197,7 +197,7 @@ const BUDGETS = [
 // Files over their hard cap, each capped at its exact size: it may shrink, never grow, and a cut lowers or removes the entry.
 const AT_SIZE = {
   'plugins/cedarloom/claude-code/agents/review.md': 671,
-  'plugins/cedarloom/instructions/worker.md': 608,
+  'plugins/cedarloom/instructions/worker.md': 607,
 };
 
 // The word budget of one instruction file (path relative to the repository, with / separators) and its text.
@@ -265,7 +265,7 @@ const FAMILY = '(?:haiku|sonnet|opus|fable)';
 const MODEL = String.raw`(?:claude-(?:\d+-)*${FAMILY}(?:-[\w-]+)?|${FAMILY})`;
 // `--model opus`, `model: opus`, `"model": "opus"`, model `opus`, and a model name next to an effort level (`opus` at `high`).
 const LITERAL_MODEL = new RegExp(String.raw`\bmodel[\s'"*:=]+${MODEL}\b|\bmodel\s+\x60${MODEL}\b|\b${MODEL}\b[\s'"\x60*]*(?:at\s+|,\s*)?[\s'"\x60*]*\b(?:low|medium|high|xhigh|max)\b`, 'gi');
-const MAP_FILES = /(?:^|\/)(?:skills\/workflow\/(?:models\.json|config\.mts)|skills\/coordinate\/cedarloom\.schema\.json|agents\/[^/]+\.md|CHANGELOG\.md)$|(?:^|\/)(?:test|evals)\//;
+const MAP_FILES = /(?:^|\/)(?:skills\/workflow\/(?:models\.json|config\.mts)|skills\/workflow\/cedarloom\.schema\.json|agents\/[^/]+\.md|CHANGELOG\.md)$|(?:^|\/)(?:test|evals)\//;
 
 export const literalModels = (files) =>
   files.filter((file) => !MAP_FILES.test(relative(root, file).split(sep).join('/'))).flatMap((file) => {

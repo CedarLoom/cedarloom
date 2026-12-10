@@ -98,7 +98,7 @@ test('scan: counts tools, skills, subagents, errors and tokens per host, project
 test('scan: the output holds only allowlisted keys and none of the prompt, thinking, tool input or output text or paths in the transcripts', () => {
   const { stdout } = scan();
   assert.doesNotMatch(stdout, /MARKER|\/home\//);
-  const allowed = ['schema_version', 'since', 'files', 'sessions', 'skipped_lines', 'usage', 'tokens', 'host', 'project', 'repo', 'session', 'day', 'kind', 'name', 'count', 'errors', 'model', 'input_tokens', 'output_tokens', 'cache_creation_input_tokens', 'cache_read_input_tokens'];
+  const allowed = ['schema_version', 'since', 'files', 'sessions', 'skipped_lines', 'usage', 'tokens', 'host', 'project', 'repo', 'session', 'day', 'kind', 'name', 'count', 'errors', 'model', 'account', 'input_tokens', 'output_tokens', 'cache_creation_input_tokens', 'cache_read_input_tokens'];
   const keys = (value) => (Array.isArray(value) ? value.flatMap(keys) : value && typeof value === 'object' ? Object.entries(value).flatMap(([k, v]) => [k, ...keys(v)]) : []);
   assert.deepEqual([...new Set(keys(JSON.parse(stdout)))].filter((k) => !allowed.includes(k)), []);
 });
@@ -142,4 +142,25 @@ test('scan: sessions in two folders of one repository count as one repo, a repos
   assert.equal(r.status, 0, r.stderr);
   const repos = JSON.parse(r.stdout).tokens.map((t) => `${t.session} ${t.repo}`);
   assert.deepEqual(repos, ['clone-a acme/widget', 'clone-b acme/widget', 'solo-job local/solo']);
+});
+
+test('scan: --worktree keeps the sessions of one working folder, their tokens per account its session-owner records name, hashed', () => {
+  const root = mkdtempSync(join(tmpdir(), 'scan-worktree-'));
+  const transcript = (cwd, lines, session = 's1') => {
+    const folder = join(root, 'claude', 'projects', cwd.replace(/[^a-zA-Z0-9]/g, '-'));
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(join(folder, `${session}.jsonl`), lines.map((l) => `${JSON.stringify({ cwd, timestamp: '2026-12-02T08:00:00.000Z', ...l })}\n`).join(''));
+  };
+  const reply = (id, input) => ({ type: 'assistant', message: { id, model: 'claude-opus-5-5', content: [], usage: { input_tokens: input, output_tokens: 1 } } });
+  transcript('/w/job-a', [{ type: 'session-owner', accountUuid: 'acct-1' }, reply('m1', 10), { type: 'session-owner', accountUuid: 'acct-2' }, reply('m2', 20), reply('m3', 30)]);
+  transcript('/w/job-b', [reply('m4', 40)]);
+  // /w/job_a shares the folder name of /w/job-a.
+  transcript('/w/job_a', [reply('m6', 60)], 's2');
+  // A subagent's transcript names no account: its tokens count for its session's.
+  const folder = join(root, 'claude', 'projects', '-w-job-a', 's1', 'subagents');
+  mkdirSync(folder, { recursive: true });
+  writeFileSync(join(folder, 'agent-1.jsonl'), `${JSON.stringify({ cwd: '/w/job-a', timestamp: '2026-12-02T08:00:00.000Z', ...reply('m5', 5) })}\n`);
+  const r = spawn(ON, ['--worktree', '/w/job-a'], { CLAUDE_CONFIG_DIR: join(root, 'claude') });
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(JSON.parse(r.stdout).tokens.map((t) => `${t.host} ${t.account} ${t.input_tokens}`), ['claude ba36a4edd92d 10', 'claude e19576827aa4 55']);
 });

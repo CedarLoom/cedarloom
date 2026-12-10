@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { burn, nextUsageSamples, parseUsageSamples, snapshotOf, usageTerms } from '../skills/coordinate/account-usage.mts';
-import { parseAgyUsage, parseCodexAuth, parseCodexRateLimits, parseCswap } from '../skills/coordinate/host-usage.mts';
+import { burn, nextUsageSamples, parseUsageSamples, routed, snapshotOf, usageTerms } from '../watcher/account-usage.mts';
+import { parseAgyUsage, parseCodexAuth, parseCodexRateLimits, parseCswap, parseCswapConfig } from '../watcher/host-usage.mts';
 
 const H = 3_600_000, DAY = 24 * H, NOW = Date.parse('2026-12-02T12:00:00Z');
 const account = (number, { active = false, p5 = 0, r5 = NOW + 4 * H, p7 = 0, r7 = NOW + 2 * H + 3.5 * DAY, status = 'ok', age = 60, models = {} } = {}) =>
@@ -10,8 +10,11 @@ const claude = (...accounts) => ({ host: 'claude', reader: 'cswap', state: 'read
 const read = (...accounts) => ({ state: 'on', hosts: [claude(...accounts)] });
 const NO_BURN = { b5: null, b7: null };
 const OPUS = { host: 'claude', model: 'opus' };
+// The machine config's default lines on every host, and cswap's as its defaults set them.
+const LINES = { claude: { fiveHour: 90, weekly: 95 }, codex: { fiveHour: 90, weekly: 95 }, antigravity: { fiveHour: 90, weekly: 95 } };
+const CSWAP = { threshold: 90, weeklyThreshold: 95 };
 // [by, value] of each usage term, for a start on candidate.
-const terms = (usage, rate = NO_BURN, candidate = OPUS) => usageTerms(usage, rate, candidate, NOW).terms.map((t) => [t.by, t.value]);
+const terms = (usage, rate = NO_BURN, candidate = OPUS, lines = LINES) => usageTerms(usage, rate, candidate, NOW, lines).terms.map((t) => [t.by, t.value]);
 
 test('account usage: room in the 5-hour pool for one worker\'s burn over the look-ahead admits one, a point less none', () => {
   // At 10 points per worker-hour, a worker needs 20 points over the 2-hour look-ahead; the account stops at 90.
@@ -34,7 +37,7 @@ test('account usage: each account\'s 7-day room is its distance to the 95 line, 
   // Rooms 35, 0 and 75: an account past the line holds no other.
   assert.deepEqual(terms(read(account(1, { active: true, p7: 60 }), account(2, { p7: 100 }), account(3, { p7: 20 })), { b5: null, b7: 1 }), [['usage-7d', 55]]);
   // Every account at its line: the earliest 7-day reset is named.
-  const used = usageTerms(read(account(1, { active: true, p7: 95 }), account(2, { p7: 100, r7: NOW + 5 * H })), NO_BURN, OPUS, NOW).terms;
+  const used = usageTerms(read(account(1, { active: true, p7: 95 }), account(2, { p7: 100, r7: NOW + 5 * H })), NO_BURN, OPUS, NOW, LINES).terms;
   assert.deepEqual(used.map((t) => [t.by, t.value]), [['usage-7d', 0], ['usage-5h', 0]]);
   assert.match(used[0].reason, /17:00Z/);
   // Account 2 is at its 5-hour line until after the look-ahead, so its 95 points of weekly room do not count: 1 point at 1 per worker-hour admits none.
@@ -46,7 +49,7 @@ test('account usage: each account\'s 7-day room is its distance to the 95 line, 
 });
 
 test('account usage: a stale reading is unknown, a stale or signed-out other account is dropped, a login holds every start, and another account\'s room admits', () => {
-  const stale = usageTerms(read(account(1, { active: true, age: 3600 })), NO_BURN, OPUS, NOW);
+  const stale = usageTerms(read(account(1, { active: true, age: 3600 })), NO_BURN, OPUS, NOW, LINES);
   assert.deepEqual([stale.terms, Boolean(stale.lead)], [[], true]);
   // Account 2 would add 90 points of 5-hour room if it counted.
   for (const other of [account(2, { age: 3600 }), account(2, { status: 'relogin_required' })]) assert.deepEqual(terms(read(account(1, { active: true, p5: 70 }), other), { b5: 10, b7: null }), [['usage-5h', 1]]);
@@ -58,7 +61,7 @@ test('account usage: a stale reading is unknown, a stale or signed-out other acc
 
 test('account usage: an account that is off (cswap disable) adds no room unless it is the active one, and a row without the flag is on', () => {
   const row = (number, active, p5, disabled) => ({ number, active, ...(disabled ? { disabled: true } : {}), usageStatus: 'ok', usageAgeSeconds: 30, usage: { fiveHour: { pct: p5, resetsAt: '2026-12-02T16:00:00Z' }, sevenDay: { pct: 0, resetsAt: '2026-12-06T02:00:00Z' } } });
-  const parsed = (...rows) => read(...parseCswap(JSON.stringify({ schemaVersion: 1, accounts: rows })));
+  const parsed = (...rows) => read(...parseCswap(JSON.stringify({ schemaVersion: 1, accounts: rows }), CSWAP));
   // Account 2 would add 90 points of 5-hour room if it counted: 110 points at 10 per worker-hour over 2 hours admit 5.
   assert.deepEqual(terms(parsed(row(1, true, 70, false), row(2, false, 0, true)), { b5: 10, b7: null }), [['usage-5h', 1]]);
   assert.deepEqual(terms(parsed(row(1, true, 70, false), row(2, false, 0, false)), { b5: 10, b7: null }), [['usage-5h', 5]]);
@@ -79,20 +82,69 @@ test('account usage: a candidate whose model window is at its line on every acco
   assert.deepEqual(terms(read(account(1, { active: true, models: window(96) }), account(2))), []);
 });
 
+test('account usage: a graded start goes to the host whose signed-in room in its tighter window leads the first host\'s by 10 points', () => {
+  const at = (p5, p7) => ({ five: { pct: p5, resetsAt: null }, seven: { pct: p7, resetsAt: null } });
+  const signedIn = (host, windows, models = {}) => ({ host, reader: 'test', state: 'read', accounts: [{ host, id: 'signed-in', active: true, disabled: false, status: 'ok', age: 0, five: null, seven: null, ...windows, models }] });
+  const CLAUDE = { host: 'claude', model: 'opus' }, CODEX = { host: 'codex', model: 'gpt-5.5' }, AGY = { host: 'antigravity', model: 'gemini-pro' };
+  // Claude's room is 50 (its 7-day window); account 2 has more but is not signed in. Antigravity has only its model group's windows.
+  const claude = signedIn('claude', at(30, 50));
+  claude.accounts.push(account(2));
+  const usage = (codex5, agy = at(10, 15), first = claude) => ({ state: 'on', hosts: [first, signedIn('codex', at(codex5, 20)), signedIn('antigravity', {}, { 'gemini-pro': agy })] });
+  const order = (u, { graded = true, critical = false, started = {} } = {}, candidates = [CLAUDE, CODEX]) => routed(candidates, { graded, critical, usage: u, started }).map((c) => c.host);
+  // Codex's tighter window is its 5-hour one: room 60 leads by 10, room 59 by 9.
+  assert.deepEqual(order(usage(40)), ['codex', 'claude']);
+  assert.deepEqual(order(usage(41)), ['claude', 'codex']);
+  assert.deepEqual(order(usage(40), { started: { codex: 1 } }), ['claude', 'codex']);
+  // Antigravity's model group leaves 85, most room first; three starts on it this poll leave 55.
+  assert.deepEqual(order(usage(40), {}, [CLAUDE, CODEX, AGY]), ['antigravity', 'codex', 'claude']);
+  assert.deepEqual(order(usage(40), { started: { antigravity: 3 } }, [CLAUDE, CODEX, AGY]), ['codex', 'claude', 'antigravity']);
+  // A first host with 5 points left keeps its place without a 10-point lead, and the others follow by room (14 before 12).
+  assert.deepEqual(order(usage(88, at(86, 10), signedIn('claude', at(95, 50))), {}, [CLAUDE, CODEX, AGY]), ['claude', 'antigravity', 'codex']);
+  // Unknown room keeps its place: an unknown first host stays first, an unknown other host is passed only by a leader.
+  assert.deepEqual(order(usage(0, at(10, 15), { host: 'claude', reader: 'test', state: 'unknown', why: 'test' }), {}, [CLAUDE, CODEX, AGY]), ['claude', 'antigravity', 'codex']);
+  assert.deepEqual(order({ state: 'on', hosts: [claude, signedIn('antigravity', {}, { 'gemini-pro': at(10, 15) })] }, {}, [CLAUDE, CODEX, AGY]), ['antigravity', 'claude', 'codex']);
+  assert.deepEqual(order({ state: 'off', why: 'test' }), ['claude', 'codex']);
+  // A strict list keeps its order, and critical work keeps the first host alone.
+  assert.deepEqual(order(usage(0), { graded: false }), ['claude', 'codex']);
+  assert.deepEqual(order(usage(0), { critical: true }), ['claude']);
+});
+
 test('account usage: Codex at 95 % of its 5-hour window adds no room, and a host without a reading starts by the other terms', () => {
   const window = (usedPercent, windowDurationMins, resetsAt) => ({ usedPercent, windowDurationMins, resetsAt });
   const codex = parseCodexRateLimits({ rateLimitsByLimitId: { codex: { limitId: 'codex', normalModelSlug: null, primary: window(95, 300, NOW / 1000 + 3 * 3600), secondary: window(20, 10080, NOW / 1000 + 3 * 86400) } }, accountId: 'acct-1' });
   const usage = { state: 'on', hosts: [{ host: 'codex', reader: 'codex app-server', state: 'read', accounts: [codex] }] };
   assert.deepEqual(terms(usage, NO_BURN, { host: 'codex', model: 'gpt-5.5' }), [['usage-5h', 0]]);
-  const unknown = usageTerms(usage, NO_BURN, OPUS, NOW);
+  const unknown = usageTerms(usage, NO_BURN, OPUS, NOW, LINES);
   assert.deepEqual([unknown.terms, Boolean(unknown.lead)], [[], true]);
+});
+
+test('account usage: with cswap a Claude account stops at cswap\'s lines and its own threshold, and a host without them at the machine config\'s', () => {
+  const config = (threshold, weekly) => parseCswapConfig(JSON.stringify({ schemaVersion: 1, path: '/x/settings.json', settings: [{ key: 'autoswitch.threshold', value: threshold, isSet: true }, { key: 'autoswitch.weeklyThreshold', value: weekly, isSet: weekly !== null }] }));
+  const row = (p5, p7, extra = {}) => ({ number: 1, active: true, usageStatus: 'ok', usageAgeSeconds: 30, ...extra, usage: { fiveHour: { pct: p5, resetsAt: '2026-12-02T18:00:00Z' }, sevenDay: { pct: p7, resetsAt: '2026-12-06T02:00:00Z' } } });
+  const cswap = (lines, ...rows) => read(...parseCswap(JSON.stringify({ schemaVersion: 1, accounts: rows }), lines));
+  // A weekly line of 98 lets an account at 96 % of its week start; 95 does not.
+  assert.deepEqual(terms(cswap(config(95, 98), row(0, 96))), []);
+  assert.deepEqual(terms(cswap(config(95, 95), row(0, 96))), [['usage-7d', 0], ['usage-5h', 0]]);
+  // A 5-hour line of 95 lets an account at 92 % start; without a weekly line the week stops at 95 too.
+  assert.deepEqual(terms(cswap(config(95, null), row(92, 0))), []);
+  assert.deepEqual(terms(cswap(config(95, null), row(0, 95))), [['usage-7d', 0], ['usage-5h', 0]]);
+  // The account's own threshold (cswap threshold 1 85) replaces autoswitch.threshold.
+  assert.deepEqual(terms(cswap(config(95, null), row(92, 0, { threshold: 85 }))), [['usage-5h', 0]]);
+  assert.throws(() => config(0, null), /autoswitch.threshold/);
+  // A cswap that prints no weeklyThreshold has none set.
+  assert.deepEqual(parseCswapConfig(JSON.stringify({ schemaVersion: 1, settings: [{ key: 'autoswitch.threshold', value: 95 }] })), { threshold: 95, weeklyThreshold: null });
+  // Codex without cswap: a machine config 5-hour line of 80 holds an account at 85 %.
+  const codex = { state: 'on', hosts: [{ host: 'codex', reader: 'codex-auth', state: 'read', accounts: [{ ...account(1, { active: true, p5: 85 }), host: 'codex' }] }] };
+  const gpt = { host: 'codex', model: 'gpt-5.5' };
+  assert.deepEqual(terms(codex, NO_BURN, gpt, { ...LINES, codex: { fiveHour: 80, weekly: 95 } }), [['usage-5h', 0]]);
+  assert.deepEqual(terms(codex, NO_BURN, gpt), []);
 });
 
 test('account usage: the burn reading keeps account numbers and percentages only', () => {
   const text = JSON.stringify({ schemaVersion: 1, activeAccountNumber: 2, accounts: [
     { number: 2, email: 'someone@example.com', organizationName: 'Example Org', alias: 'main', active: true, usageStatus: 'ok', usageAgeSeconds: 30, usage: { fiveHour: { pct: 33, resetsAt: '2026-12-02T14:00:00Z' }, sevenDay: { pct: 61, resetsAt: '2026-12-06T12:00:00Z' }, scoped: [{ name: 'Model-A', pct: 19, resetsAt: '2026-12-06T12:00:00Z' }] } },
   ] });
-  const snapshot = snapshotOf(claude(...parseCswap(text)), 3, NOW);
+  const snapshot = snapshotOf(claude(...parseCswap(text, CSWAP)), 3, NOW);
   assert.deepEqual(snapshot, { at: NOW, working: 3, accounts: { 2: { p5: 33, r5: Date.parse('2026-12-02T14:00:00Z'), p7: 61, r7: Date.parse('2026-12-06T12:00:00Z') } } });
   assert.doesNotMatch(JSON.stringify(nextUsageSamples({ reading: null, samples: [] }, snapshot)), /example|main/i);
 });

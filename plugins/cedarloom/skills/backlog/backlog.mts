@@ -7,7 +7,7 @@ import { appendFileSync, chmodSync, lstatSync, mkdirSync, readFileSync, realpath
 import { delimiter, dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { RATE_LIMIT } from '../coordinate/policy.mjs';
+import { RATE_LIMIT } from '../../watcher/policy.mjs';
 import { GIT, NO_FSMONITOR, gitOptions } from '../audit/token-budget.mts';
 
 type Gh = (args: string[], input?: string) => string;

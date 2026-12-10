@@ -22,7 +22,7 @@ const clone = (name) => {
 };
 const adapter = join(root, 'adapter.mjs');
 writeFileSync(adapter, `const args = process.argv.slice(2);
-console.log(JSON.stringify(args[0] === 'start' ? { job: 'job-' + args[args.indexOf('--branch') + 1].split('-').pop() } : { job: args[1], stopped: true }));
+console.log(JSON.stringify(args[0] === 'start' ? { job: 'job-' + args[args.indexOf('--branch') + 1].split('-').pop() } : args[0] === 'status' ? { job: args[1], status: 'running', result: null } : { job: args[1], stopped: true }));
 `);
 mkdirSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom'), { recursive: true });
 writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, runtime: adapter, readyIssues: { enabled: true }, watch: { repos: { 'o/hi': { path: clone('hi'), priority: 'high' }, 'o/lo': { path: clone('lo'), priority: 'low' } } } }));
@@ -31,7 +31,7 @@ writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), 
 // (cl:p1) and open issue #3 without the label; me marked each ready and has write access; no issue has a blocker.
 const bin = join(root, 'bin');
 mkdirSync(bin);
-const head = '{"target":{"oid":"' + 'd'.repeat(40) + '","statusCheckRollup":{"state":"SUCCESS"}}}';
+const head = '{"target":{"oid":"' + 'd'.repeat(40) + '","statusCheckRollup":{"state":"SUCCESS"},"history":{"nodes":[{"oid":"' + 'd'.repeat(40) + '","author":{"email":"me@example.com"}}]}}}';
 const issue = (n, labels, createdAt) => `{"number":${n},"title":"Issue ${n}","labels":[${labels.map((l) => `{"name":"${l}"}`).join(',')}],"createdAt":"${createdAt}","updatedAt":"2026-12-09T00:00:00Z","body":""}`;
 writeFileSync(join(bin, 'gh'), `#!/bin/sh
 cat > /dev/null
@@ -52,15 +52,15 @@ esac
 process.env.PATH = `${bin}:${process.env.PATH}`;
 
 const { cycle } = await import('../watcher/cedarloom.mts');
-const memory = () => ({ seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), readyLabelled: new Set(), labelers: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), machine: { incident: null } });
-// The log lines of one cycle, and the coordinators it started, as [repository, issues].
-const run = () => {
-  writeFileSync(join(dir, 'jobs.json'), '[]');
+const memory = () => ({ scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), readyLabelled: new Set(), labelers: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Set(), machine: { incident: null } });
+// The log lines of one cycle from the running jobs given, and the coordinators it started, as [repository, issues].
+const run = (jobs = []) => {
+  writeFileSync(join(dir, 'jobs.json'), JSON.stringify(jobs));
   const lines = [];
   const log = console.log;
   console.log = (line) => lines.push(String(line).slice(25));
   try { cycle(memory()); } finally { console.log = log; }
-  return { lines, started: JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8')).map((j) => [j.repo, j.issues]) };
+  return { lines, started: JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8')).filter((j) => j.issues).map((j) => [j.repo, j.issues]) };
 };
 
 test('watcher start order: with one slot free, the high repository\'s ready issue starts before the low repository\'s cl:p1 issue, and order.json holds both starts', () => {
@@ -79,4 +79,37 @@ test('watcher queue: a queued issue without the ready label in the low repositor
   const { lines, started } = run();
   assert.deepEqual(started, [['o/lo', [3]]]);
   assert.ok(lines.includes('o/hi#2: not picked: it waits for room under the worker cap, behind o/lo#3'), lines.join('\n'));
+});
+
+test('watcher limits: a low repository starts one issue at a time, its default maxWorkers, and the log names that limit', () => {
+  writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 2, runtime: adapter, readyIssues: { enabled: true }, watch: { repos: { 'o/hi': { enabled: false }, 'o/lo': { path: join(root, 'lo'), priority: 'low' } } } }));
+  writeFileSync(join(dir, 'queue.json'), JSON.stringify(['o/lo#3']));
+  const { lines, started } = run();
+  assert.deepEqual(started, [['o/lo', [3]]]);
+  assert.ok(lines.some((l) => l.startsWith('o/lo#1: not picked: it waits for room under repo o/lo maxWorkers 1 (')), lines.join('\n'));
+});
+
+test('watcher limits: a fix worker without a pull request yet counts toward maxOpenPullRequests and holds a ready issue', () => {
+  writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 2, runtime: adapter, readyIssues: { enabled: true }, watch: { repos: { 'o/hi': { enabled: false }, 'o/lo': { path: join(root, 'lo'), maxWorkers: 3, maxOpenPullRequests: 1 } } } }));
+  writeFileSync(join(dir, 'queue.json'), JSON.stringify(['o/lo#3']));
+  const fix = { job: 'fix-1', runtime: adapter, repo: 'o/lo', branch: 'cedarloom/dependabot-1', alerts: ['dependabot-1'], started: new Date().toISOString() };
+  const { lines, started } = run([fix]);
+  assert.deepEqual(started, []);
+  assert.ok(lines.includes('o/lo#3: not picked: it waits for room under repo o/lo maxOpenPullRequests 1 (0 open, 1 starting)'), lines.join('\n'));
+});
+
+test('watcher scheduled runs: a due maintain run waits while a pickable ready issue of its repository waits, and starts once none does', () => {
+  // maintain last started two weeks ago at an older head, so its time is due with one merge since.
+  const twoWeeks = new Date(Date.now() - 14 * 86_400_000).toISOString();
+  writeFileSync(join(dir, 'schedules.json'), JSON.stringify({ 'o/lo maintain': { last: twoWeeks, slot: twoWeeks, head: 'e'.repeat(40) } }));
+  const config = (readyIssues) => writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 3, runtime: adapter, readyIssues: { enabled: readyIssues }, schedules: { runs: { maintain: { enabled: true } } }, watch: { repos: { 'o/hi': { enabled: false }, 'o/lo': { path: join(root, 'lo'), maxWorkers: 3, maxOpenPullRequests: 1 } } } }));
+  config(true);
+  writeFileSync(join(dir, 'queue.json'), JSON.stringify(['o/lo#3']));
+  const fix = { job: 'fix-1', runtime: adapter, repo: 'o/lo', branch: 'cedarloom/dependabot-1', alerts: ['dependabot-1'], started: new Date().toISOString() };
+  const held = run([fix]);
+  assert.ok(held.lines.includes('o/lo maintain run: held: a ready issue waits, behind o/lo#1'), held.lines.join('\n'));
+  config(false);
+  writeFileSync(join(dir, 'queue.json'), '[]');
+  run([fix]);
+  assert.deepEqual(JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8')).filter((j) => j.schedule).map((j) => [j.repo, j.schedule]), [['o/lo', 'maintain']]);
 });

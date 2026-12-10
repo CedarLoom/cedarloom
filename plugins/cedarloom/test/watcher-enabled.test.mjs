@@ -16,13 +16,15 @@ writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), 
   repos: { 'o/off': { enabled: false }, 'o/on': {} },
 } }));
 
-// gh: o/off has no open pull request and its #7 merged; every other call fails, so no polled repository gets past its login read.
+// gh: o/off has no open pull request and its #7 merged, with no runs, texts or labels; every other call fails, so no polled repository gets past its login read.
 const bin = join(root, 'bin');
 mkdirSync(bin);
 writeFileSync(join(bin, 'gh'), `#!/bin/sh
 case "$*" in
   "pr list -R o/off --state open"*) echo '[]' ;;
   "pr view 7 -R o/off --json state") echo '{"state":"MERGED"}' ;;
+  "pr view 7 -R o/off --json createdAt,closedAt,mergedAt,headRefName,commits") echo '{"createdAt":"2026-12-09T01:00:00Z","closedAt":"2026-12-09T03:00:00Z","mergedAt":"2026-12-09T03:00:00Z","headRefName":"feat/5-x","commits":[]}' ;;
+  "api --paginate repos/o/off/actions/runs"*|"api repos/o/off/issues/7/"*|"api repos/o/off/pulls/7/"*) ;;
   *) exit 1 ;;
 esac
 `, { mode: 0o755 });
@@ -43,7 +45,7 @@ test('watcher poll: a switched-off repository is not polled, a switched-on one u
   writeFileSync(calls, '');
   writeFileSync(join(dir, 'jobs.json'), JSON.stringify([{ job: 'j', runtime, repo: 'o/off', branch: 'feat/5-x', issue: 5, pr: 7, started: '2026-12-09T00:00:00Z', handled: true }]));
   const listed = (name) => ({ nameWithOwner: name, isArchived: false, isFork: false, viewerPermission: 'WRITE' });
-  const memory = { seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), unanswered: new Map(), readyLabelled: new Set(), labelers: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(),
+  const memory = { scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), unanswered: new Map(), readyLabelled: new Set(), labelers: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(),
     discovered: new Map([['beta', { at: Date.now(), listed: [listed('beta/app'), listed('beta/off')] }]]) };
   const { repos } = cycle(memory);
   assert.deepEqual(repos.map(([repo]) => repo).sort(), ['acme/api', 'beta/app', 'o/on']);

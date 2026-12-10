@@ -2,8 +2,7 @@
 // The cedarloom command (cli/README.md): runs the watcher and the config loader of the installed CedarLoom plugin as child
 // processes from its install folder, and edits the machine config. It imports no plugin code and keeps no state of its own.
 import { spawnSync, type SpawnSyncOptions } from 'node:child_process';
-import { createHash } from 'node:crypto';
-import { closeSync, constants, existsSync, fstatSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statfsSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statfsSync, statSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { basename, delimiter, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -53,11 +52,12 @@ export const USAGE = `usage: cedarloom <command>
   config show                      the config here, with the layer of each model role
   config compare                   each host's config against CedarLoom's suggestions, as JSON
   config set <key> <value>         set a machine config key: a dotted path, a JSON value or text; null removes it
-  doctor [--json]                  check the plugin host's plugin, gh, Claude Code, cswap, free disk, the machine config, rulesets and the watcher; advise on installed skills
+  doctor [--json]                  check the plugin host's plugin, gh, Claude Code, cswap, free disk, the machine config, usage lines, rulesets, the watcher and each host's hooks; advise on installed skills
   todo [--json | --script <file>]  the open steps only the owner can take, or one bash script that runs them, each after a y/N
   ${REPORT_USAGE}
                                    the most used tools, skills and subagents of your sessions, and a chart page of them
-  overview [--json] [--since <t>]  the watcher's health, work in progress, open pull requests, merges within --since (24h; m, h or d), held and next starts
+  tasks [--json] [--since <t>]     the watcher's task records, from queue or claim to merge: each phase's time, rounds and tokens, score and phase shares (--since: m, h, d or a date)
+  overview [--json] [--since <t>]  the watcher's health, its limits' use, work in progress, open pull requests, merges within --since (24h; m, h or d), held and next starts
   queue [--json]                   what starts next, in the watcher's order, then the queued issues its last poll did not reach
   queue add <owner/repo#n> [<pos>] add an issue to the queue, at position pos (1 is the top) or last
   queue move <owner/repo#n> <pos>  move a queued issue to position pos
@@ -69,6 +69,7 @@ export type Command =
   | { name: 'doctor'; json: boolean }
   | { name: 'todo'; json: boolean; script?: string; check?: { kind: string; target: string } }
   | { name: 'overview'; json: boolean; since: number }
+  | { name: 'tasks'; args: string[] }
   | { name: 'watch add' | 'watch remove'; target: string; path?: string }
   | { name: 'logs'; follow: boolean; lines: number }
   | { name: 'pause' | 'resume'; repo: string }
@@ -112,6 +113,16 @@ export function parse(argv: string[]): Command {
         else throw new Usage('overview [--json] [--since <number>m|h|d]');
       }
       return c;
+    }
+    case 'tasks': {
+      // The plugin's watcher/tasks.mts checks the --since value.
+      const args: string[] = [];
+      for (let i = 1; i < argv.length; i++) {
+        if (argv[i] === '--json') args.push('--json');
+        else if (argv[i] === '--since' && argv[i + 1]) args.push('--since', argv[++i] ?? '');
+        else throw new Usage('tasks [--json] [--since <number>m|h|d or a date]');
+      }
+      return { name: 'tasks', args };
     }
     case '--help': case '-h': case 'help': return { name: 'help' };
     case '--version': case '-v': return { name: 'version' };
@@ -191,10 +202,10 @@ function report(args: string[]): Command {
 }
 
 // The keys of a repository's section, as the loader names them (the plugin's skills/workflow/config.mts).
-const REPO_KEYS = ['models', 'features', 'mode', 'merge', 'sensitivePaths', 'hotFiles', 'trustedAuthors', 'alerts', 'resumeOnReply', 'daysKept', 'readyIssues', 'schedules'];
+const REPO_KEYS = ['models', 'features', 'mode', 'merge', 'sensitivePaths', 'hotFiles', 'trustedAuthors', 'alerts', 'resumeOnReply', 'daysKept', 'readyIssues', 'schedules', 'dispatchWorkflows'];
 
 // The keys of a repository's watch entry, under watch.repos or an owner's watch.owners.<login>.repos.
-const WATCH_KEYS = ['path', 'priority', 'enabled'];
+const WATCH_KEYS = ['path', 'priority', 'enabled', 'maxWorkers', 'maxOpenPullRequests'];
 
 // The path of a dotted key. Under repos, watch.repos or watch.owners.<login>.repos, a segment holding a / starts an owner/repo name
 // that keeps its dots, up to the next key of a repository's section under repos (repos.o/site.github.io.merge is repos,
@@ -581,7 +592,7 @@ const stateFolder = () => {
 const onPath = (name: string) => (process.env['PATH'] ?? '').split(delimiter).filter((f) => isAbsolute(f)).map((f) => join(f, name)).find((p) => { try { return statSync(p).isFile(); } catch { return false; } });
 // The watcher starts no worker at or below this free disk (DISK_FLOOR in the plugin's watcher/cedarloom.mts).
 const DISK_FLOOR = 20 * 2 ** 30;
-// The cswap usage states that need a login, as the plugin's skills/coordinate/account-usage.mts names them.
+// The cswap usage states that need a login, as the plugin's watcher/account-usage.mts names them.
 const LOGIN_STATES = ['relogin_required', 'no_credentials'];
 const versionOf = (text: string) => /(\d+)\.(\d+)\.(\d+)/.exec(text)?.slice(1).map(Number);
 const below = (a: number[], b: number[]) => { const i = a.findIndex((n, k) => n !== b[k]); return i >= 0 && (a[i] ?? 0) < (b[i] ?? 0); };
@@ -590,7 +601,25 @@ const LIMITS = { timeout: 5_000, killSignal: 'SIGKILL' } as const;
 
 type Check = { id: string; status: 'pass' | 'fail' | 'skipped' | 'advice'; text: string };
 
-// Reads only and runs no model: each check as a line, or all as one JSON document. True when one fails.
+// Claude's usage lines with cswap on the PATH, as the watcher reads them: the plugin's watcher/host-usage.mts prints each
+// cswap account's lines, from cswap's settings and the account's own threshold, or why they are unreadable, which holds Claude starts.
+function usageLinesOfCswap(line: (id: string, ok: boolean | null, text: string) => void) {
+  const out = run(process.execPath, [join(pluginFolder(), 'watcher', 'host-usage.mts'), 'claude'], { timeout: 30_000, killSignal: 'SIGKILL' });
+  let reading: Doc | undefined;
+  try { reading = JSON.parse(out.stdout)?.[0]; } catch { /* reported below */ }
+  if (!isObject(reading)) return line('usage-lines:claude', false, `claude usage lines not read: the plugin's usage reader ${out.status === 127 ? out.stderr : `exited with status ${out.status}`}`);
+  if (reading['state'] !== 'read' || !Array.isArray(reading['accounts'])) return line('usage-lines:claude', false, `claude usage lines not read: ${printable(String(reading['why']))}${reading['hold'] ? '; the watcher holds Claude starts' : ''}`);
+  // Accounts by their lines, as numbers and account numbers only.
+  const byLines = new Map<string, string[]>();
+  for (const a of reading['accounts'].filter(isObject)) {
+    const l = isObject(a['lines']) ? `${Number(a['lines']['fiveHour'])}/${Number(a['lines']['weekly'])}%` : 'none';
+    byLines.set(l, [...(byLines.get(l) ?? []), String(Number(a['id']))]);
+  }
+  line('usage-lines:claude', true, `claude usage lines (5-hour/weekly) from cswap: ${[...byLines].map(([l, ids]) => `${l} account${ids.length > 1 ? 's' : ''} ${ids.join(', ')}`).join('; ') || 'no accounts'}`);
+}
+
+// Runs no model and writes no state (the hooks run on a temporary state folder): each check as a line, or all as one JSON document.
+// True when one fails.
 function doctor(json: boolean) {
   const checks: Check[] = [];
   const report = (check: Check) => {
@@ -648,9 +677,19 @@ function doctor(json: boolean) {
       // The repositories the machine config names; the rest of watch.owners need discovery, which the watcher does.
       let doc: { repos?: Doc } = {};
       try { doc = JSON.parse(readFileSync(machineFile(), 'utf8')); } catch { /* none: the loader accepted that */ }
-      for (const repo of new Set([...entryNames(JSON.parse(cfg.stdout) as Resolved), ...Object.keys(doc.repos ?? {})].filter((r) => !r.startsWith('//')))) {
+      const resolved = JSON.parse(cfg.stdout) as Resolved;
+      if (usageOff) line('usage-lines', null, 'usage lines unused: usage.enabled is false in host.json');
+      // A plugin older than this command prints no usage lines.
+      else if (!isObject(resolved.usage?.lines)) line('usage-lines', false, `usage lines not read: the installed plugin's loader prints none; update it to ${VERSION}: cedarloom update`);
+      else for (const [host, l] of Object.entries(resolved.usage.lines)) {
+        if (host === 'claude' && cswap) usageLinesOfCswap(line);
+        else line(`usage-lines:${host}`, true, `${host} usage lines (5-hour/weekly) from ${l.layer === 'machine' ? 'the machine config' : 'the default'}: ${l.fiveHour}/${l.weekly}%`);
+      }
+      for (const repo of new Set([...entryNames(resolved), ...Object.keys(doc.repos ?? {})].filter((r) => !r.startsWith('//')))) {
         const rules = run('gh', ['api', `repos/${repo}/rulesets`, '--jq', 'length']);
-        line(`ruleset:${repo}`, rules.status === 0 && Number(rules.stdout) > 0, `${repo}: ${rules.status !== 0 ? `rulesets not read: ${rules.stderr.split('\n')[0]}` : Number(rules.stdout) > 0 ? `rulesets: ${rules.stdout.trim()}` : 'no ruleset: protect the default branch with one that requires the checks'}`);
+        // GitHub Free shows no rulesets of a private repository and answers 403 with an upgrade message: nothing the owner fixes.
+        if (/Upgrade to GitHub .*\(HTTP 403\)/.test(rules.stderr)) report({ id: `ruleset:${repo}`, status: 'advice', text: `${repo}: rulesets cannot be read on this GitHub plan` });
+        else line(`ruleset:${repo}`, rules.status === 0 && Number(rules.stdout) > 0, `${repo}: ${rules.status !== 0 ? `rulesets not read: ${rules.stderr.split('\n')[0]}` : Number(rules.stdout) > 0 ? `rulesets: ${rules.stdout.trim()}` : 'no ruleset: protect the default branch with one that requires the checks'}`);
       }
     }
     try {
@@ -658,7 +697,19 @@ function doctor(json: boolean) {
       line('watcher', running, `watcher ${running ? 'running' : 'not running: cedarloom start'}`);
     } catch (e) { line('watcher', false, `watcher status not read: ${(e as Error).message}`); }
   }
-  skillFindings(own?.folder).forEach(report);
+  // Each host's hooks: registered and trusted as config compare reads them, and run once with planted input.
+  try {
+    const { rows, folders } = compare();
+    for (const [host, folder] of Object.entries(folders) as [HostName, string][]) {
+      const on = (key: string) => rows.find((r) => r.host === host && r.key === `features.${key}`)?.actual === true;
+      const off = rows.filter((r) => r.host === host && (r.key === 'enabled' || r.key === 'hooks') && r.state !== 'match').map((r) => `${r.key} ${JSON.stringify(r.actual)}: ${r.fix}`);
+      const problems = [...off, ...hookRuns(host, folder, on('guard'), on('rules'))];
+      line(`hooks:${host}`, !problems.length, `${host} hooks: ${problems.join('; ') || `each ran${on('guard') ? ', the guard refused a planted merge' : ''}${on('rules') ? ', the startup added the working rules' : ''}`}`);
+    }
+  } catch (e) { line('hooks', false, `hooks not checked: ${(e as Error).message}`); }
+  const scan = usageScan(own?.folder);
+  skillFindings(scan).forEach(report);
+  memoryFindings(scan).forEach(report);
   if (json) console.log(JSON.stringify({ checks }, null, 2));
   return checks.some((c) => c.status === 'fail');
 }
@@ -675,9 +726,44 @@ const nameIn = (file: string, fallback: string) => {
 // Folders without the ones that are the same folder by real path, as from the home folder.
 const distinct = (folders: string[]) => [...new Map(folders.map((f) => [real(f), f])).values()];
 
+// The usage rows of the plugin's usage scan over the last 30 days, else why it did not run.
+function usageScan(plugin: string | undefined): Doc[] | string {
+  if (!plugin) return `${PLUGIN}@${MARKETPLACE} is not installed in the plugin host, and its usage scan with it`;
+  const scan = run(process.execPath, [join(plugin, 'scan.mts'), '--since', `${UNUSED_DAYS}d`, '--json'], { timeout: 120_000, killSignal: 'SIGKILL', maxBuffer: 2 ** 30 });
+  let rows: unknown;
+  try { rows = JSON.parse(scan.stdout)?.usage; } catch { /* reported below */ }
+  return scan.status === 0 && Array.isArray(rows) ? rows.filter(isObject) : scan.stderr.split('\n')[0] || `the usage scan exited with status ${scan.status}`;
+}
+
+// Claude Code loads the first 200 lines or 25 KB of a project's auto memory MEMORY.md at session start, whichever comes first.
+const MEMORY_LINES = 200, MEMORY_BYTES = 25_000;
+// Doctor's advice on each project under <config dir>/projects whose memory/MEMORY.md does not fully load, labeled by the repository
+// the usage scan gives its folder's sessions, as it maps worktree folders, else by the folder name.
+// shortcut: the scan covers 30 days, so a folder without a session in them shows its own name; scan all time if that misleads.
+function memoryFindings(scan: Doc[] | string): Check[] {
+  const projects = join(process.env['CLAUDE_CONFIG_DIR'] || join(homedir(), '.claude'), 'projects');
+  // A folder whose sessions name more than one repository, as the home folder can, keeps its own name.
+  const repos = new Map<string, Set<string>>();
+  for (const r of typeof scan === 'string' ? [] : scan) if (r['host'] === 'claude' && typeof r['repo'] === 'string') repos.set(String(r['project']), (repos.get(String(r['project'])) ?? new Set()).add(r['repo']));
+  return entries(projects).flatMap((folder): Check[] => {
+    const file = join(projects, folder, 'memory', 'MEMORY.md');
+    let bytes: Buffer;
+    try { bytes = readFileSync(file); } catch { return []; }
+    const newlines = (b: Buffer) => b.filter((c) => c === 10).length;
+    // The end of line 200, else of the file, within 25 KB; a line cut at the byte limit counts as not loaded.
+    let end = 0;
+    for (let n = 0; n < MEMORY_LINES && end < bytes.length; n++) end = bytes.indexOf(10, end) + 1 || bytes.length;
+    const loaded = Math.min(end, MEMORY_BYTES);
+    if (loaded >= bytes.length) return [];
+    const lines = newlines(bytes) + (bytes.at(-1) === 10 ? 0 : 1);
+    const named = repos.get(folder), label = named?.size === 1 ? [...named][0] : folder;
+    return [{ id: `memory:${folder}`, status: 'advice', text: `auto memory does not fully load: ${printable(`${label} (${file})`)}: ${lines - newlines(bytes.subarray(0, loaded))} of ${lines} lines (${bytes.length - loaded} of ${bytes.length} bytes) pass Claude Code's limit of ${MEMORY_LINES} lines or 25 KB and do not load at session start` }];
+  });
+}
+
 // Doctor's advice on the installed skills, plugins, subagents and MCP servers of Claude Code and Codex, each with its evidence:
 // loaded twice, stale plugin record, no lock entry, record bloat and, with the plugin's usage scan, unused for 30 days.
-function skillFindings(plugin: string | undefined): Check[] {
+function skillFindings(scan: Doc[] | string): Check[] {
   const found: Check[] = [];
   const advise = (id: string, text: string) => found.push({ id, status: 'advice', text });
   const claudeDir = process.env['CLAUDE_CONFIG_DIR'] || join(homedir(), '.claude');
@@ -747,20 +833,13 @@ function skillFindings(plugin: string | undefined): Check[] {
     }
   }
 
-  if (!plugin) {
-    found.push({ id: 'skills:unused', status: 'skipped', text: `use in ${UNUSED_DAYS} days unknown: ${PLUGIN}@${MARKETPLACE} is not installed in the plugin host, and its usage scan with it` });
-    return found;
-  }
-  const scan = run(process.execPath, [join(plugin, 'scan.mts'), '--since', `${UNUSED_DAYS}d`, '--json'], { timeout: 120_000, killSignal: 'SIGKILL', maxBuffer: 2 ** 30 });
-  let rows: unknown;
-  try { rows = JSON.parse(scan.stdout)?.usage; } catch { /* reported below */ }
-  if (scan.status !== 0 || !Array.isArray(rows)) {
-    found.push({ id: 'skills:unused', status: 'skipped', text: `use in ${UNUSED_DAYS} days unknown: ${scan.stderr.split('\n')[0] || `the usage scan exited with status ${scan.status}`}` });
+  if (typeof scan === 'string') {
+    found.push({ id: 'skills:unused', status: 'skipped', text: `use in ${UNUSED_DAYS} days unknown: ${scan}` });
     return found;
   }
   // Uses per kind and name over every host; an MCP server counts by its tools, mcp__<server>__<tool>, where Claude Code writes each
   // character of the server's name outside A-Za-z0-9_- as _.
-  const counted = rows.filter((r): r is Doc => isObject(r) && Number(r['count']) > 0);
+  const counted = scan.filter((r) => Number(r['count']) > 0);
   const used = new Set(counted.map((r) => `${r['kind']}\0${r['name']}`));
   const tools = counted.filter((r) => r['kind'] === 'tool').map((r) => String(r['name']));
   const isUsed = (kind: string, names: string[]) => (kind === 'mcp' ? names.some((n) => tools.some((t) => t.startsWith(`mcp__${n.replace(/[^A-Za-z0-9_-]/g, '_')}__`))) : names.some((n) => used.has(`${kind}\0${n}`)));
@@ -824,7 +903,7 @@ function resolved(input: string | undefined, ...args: string[]) {
   return JSON.parse(out.stdout) as Resolved;
 }
 type WatchEntry = { path?: string; priority?: string; enabled?: boolean };
-type Resolved = { merge: boolean; runtime: string; maxWorkers: number | 'auto'; watch: { owners: Record<string, { priority?: string; enabled?: boolean; repos: Record<string, WatchEntry> }>; repos: Record<string, WatchEntry> } };
+type Resolved = { merge: boolean; runtime: string; maxWorkers: number | 'auto'; usage: { lines: Record<string, { fiveHour: number; weekly: number; layer: 'machine' | 'default' }> }; watch: { owners: Record<string, { priority?: string; enabled?: boolean; repos: Record<string, WatchEntry> }>; repos: Record<string, WatchEntry> } };
 // Whether the watcher touches repo, as enabledOf in the plugin's watcher/order.mts decides: its own entry's enabled, else its owner's, else true.
 function enabledOf({ watch }: Resolved, repo: string): boolean {
   const owner = Object.entries(watch.owners).find(([login]) => same(login, repo.split('/')[0] ?? ''))?.[1];
@@ -855,8 +934,8 @@ function watchedRepos(): string[] {
 }
 
 type CheckRun = { name?: string; workflowName?: string; context?: string; status?: string; conclusion?: string; state?: string; startedAt?: string; completedAt?: string };
-type Pr = { number: number; state: string; isDraft: boolean; isCrossRepository: boolean; headRefName: string; labels: { name: string }[]; mergeStateStatus: string; statusCheckRollup: CheckRun[]; headRefOid: string };
-const PR_FIELDS = 'number,state,isDraft,isCrossRepository,headRefName,labels,mergeStateStatus,statusCheckRollup,headRefOid';
+type Pr = { number: number; state: string; isDraft: boolean; isCrossRepository: boolean; headRefName: string; baseRefName: string; labels: { name: string }[]; mergeStateStatus: string; reviewDecision: string; statusCheckRollup: CheckRun[]; headRefOid: string };
+const PR_FIELDS = 'number,state,isDraft,isCrossRepository,headRefName,baseRefName,labels,mergeStateStatus,reviewDecision,statusCheckRollup,headRefOid';
 // Pull requests by owner/repo#number: the listing's, or the one the script checks, read once per run.
 const prs = new Map<string, Pr>();
 let listedPrs: string[] | undefined;
@@ -888,7 +967,7 @@ function prOf(target: string): [string, number, Pr] {
 }
 const prUrl = (repo: string, n: number) => `https://github.com/${repo}/pull/${n}`;
 const labelled = (pr: Pr, name: string) => pr.labels.some((l) => l.name.toLowerCase() === name);
-// Green as the watcher reads checks (checkStates in the plugin's skills/coordinate/merge.mjs): only the newest run of each check
+// Green as the watcher reads checks (checkStates in the plugin's watcher/merge.mjs): only the newest run of each check
 // counts, and of runs that started in the same second one that is not green.
 const GOOD = ['SUCCESS', 'SKIPPED', 'NEUTRAL'];
 function allGreen(rollup: CheckRun[]) {
@@ -918,7 +997,39 @@ function mergeOn(repo: string): boolean {
   }
   return on;
 }
-const BLOCKED: Record<string, string> = { DIRTY: 'a merge conflict', BLOCKED: 'blocked: unresolved review threads, a missing review or a failed required check', BEHIND: 'behind its base', UNSTABLE: 'a failed check', CLEAN: 'a check not green, or no checks' };
+const UNMERGEABLE: Record<string, string> = { DIRTY: 'a merge conflict', BEHIND: 'behind its base', UNSTABLE: 'a failed check', CLEAN: 'a check not green, or no checks' };
+const THREADS = 'query($owner: String!, $name: String!, $n: Int!, $endCursor: String) { repository(owner: $owner, name: $name) { pullRequest(number: $n) { reviewThreads(first: 100, after: $endCursor) { nodes { isResolved } pageInfo { hasNextPage endCursor } } } } }';
+type Rule = { type: string; parameters?: { required_approving_review_count?: number; required_review_thread_resolution?: boolean; required_status_checks?: { context: string }[] } };
+// Whether a commit of the pull request may have no verified signature, as the watcher reads it (unverified in the plugin's watcher):
+// GitHub lists a pull request's first 250 commits only, so a full listing counts too.
+function unverified(repo: string, n: number) {
+  const verified = gh('api', '--paginate', `repos/${repo}/pulls/${n}/commits?per_page=100`, '--jq', '.[].commit.verification.verified').split('\n').filter(Boolean);
+  return verified.length >= 250 || verified.includes('false');
+}
+// What blocks a pull request GitHub reports BLOCKED: the unmet rules of its base branch's rulesets, with its unresolved review threads.
+// A review GitHub's review decision misses counts, whichever rule asks for it; names from GitHub are made printable.
+function blocker(repo: string, n: number, pr: Pr): string {
+  const [owner = '', name = ''] = repo.split('/');
+  const threads = gh('api', 'graphql', '--paginate', '-f', `query=${THREADS}`, '-f', `owner=${owner}`, '-f', `name=${name}`, '-F', `n=${n}`, '--jq', '[.data.repository.pullRequest.reviewThreads.nodes[] | select(.isResolved | not)] | length')
+    .split('\n').filter(Boolean).reduce((sum, page) => sum + Number(page), 0);
+  const rules = gh('api', '--paginate', `repos/${repo}/rules/branches/${encodeURIComponent(pr.baseRefName)}`, '--jq', '.[]').split('\n').filter(Boolean).map((l) => JSON.parse(l) as Rule);
+  const reviews = rules.filter((r) => r.type === 'pull_request').map((r) => r.parameters ?? {});
+  const approvals = Math.max(0, ...reviews.map((p) => p.required_approving_review_count ?? 0));
+  const checks = rules.flatMap((r) => (r.type === 'required_status_checks' ? r.parameters?.required_status_checks ?? [] : []).map((c) => c.context));
+  const notGreen = checks.filter((c) => !allGreen(pr.statusCheckRollup.filter((run) => (run.context ?? run.name) === c)));
+  const unsigned = rules.some((r) => r.type === 'required_signatures') && unverified(repo, n);
+  const unmet = [
+    ...(threads && reviews.some((p) => p.required_review_thread_resolution) ? [`${threads} unresolved review thread(s); the ruleset requires thread resolution`] : []),
+    ...(['REVIEW_REQUIRED', 'CHANGES_REQUESTED'].includes(pr.reviewDecision) ? [`${pr.reviewDecision === 'CHANGES_REQUESTED' ? 'changes requested' : 'a required review missing'}${approvals ? `; the ruleset requires ${approvals} approving review(s)` : ''}`] : []),
+    ...(notGreen.length ? [`${notGreen.join(', ')} not green; the ruleset requires these status checks`] : []),
+    ...(unsigned ? ['a commit without a verified signature; the ruleset requires signed commits'] : []),
+  ];
+  return printable(`blocked: ${unmet.length ? unmet.join('; ') : `none of the ${pr.baseRefName} ruleset rules todo reads (thread resolution, reviews, status checks, signed commits; not classic branch protection), ${threads} unresolved review thread(s)`}`);
+}
+// A read that fails (a plan without rulesets, say) keeps the step, with what was not read.
+function blocked(repo: string, n: number, pr: Pr): string {
+  try { return blocker(repo, n, pr); } catch (e) { return printable(`blocked, its rules or review threads not read: ${(e as Error).message}`); }
+}
 const RELEASES = 'CedarLoom/cedarloom';
 
 const TODO_KINDS: Kind[] = [
@@ -954,7 +1065,7 @@ const TODO_KINDS: Kind[] = [
   },
   {
     id: 'needs-owner', targets: openPrs,
-    open: (t) => { const [, , pr] = prOf(t); return pr.state !== 'OPEN' || !labelled(pr, 'needs-owner') || labelled(pr, 'cl:session') || mergeable(pr) ? null : `labelled needs-owner: ${BLOCKED[pr.mergeStateStatus] ?? 'not mergeable yet'}`; },
+    open: (t) => { const [repo, n, pr] = prOf(t); return pr.state !== 'OPEN' || !labelled(pr, 'needs-owner') || labelled(pr, 'cl:session') || mergeable(pr) ? null : `labelled needs-owner: ${pr.mergeStateStatus === 'BLOCKED' ? blocked(repo, n, pr) : UNMERGEABLE[pr.mergeStateStatus] ?? 'not mergeable yet'}`; },
     page: (t) => { const [repo, n] = prOf(t); return prUrl(repo, n); },
   },
 ];
@@ -1078,6 +1189,8 @@ const FOLLOW_UP = /^CedarLoom follow-up \d+ of 2\b/;
 const PR_NODE = 'number title url repository { nameWithOwner isFork isArchived viewerPermission }';
 type FoundPr = { number: number; title: string; url: string; repository: { nameWithOwner: string; isFork: boolean; isArchived: boolean; viewerPermission: string | null } };
 type OpenNode = FoundPr & { mergeStateStatus: string; labels: { nodes: { name: string }[] }; commits: { nodes: { commit: { statusCheckRollup: { state: string } | null } }[] }; comments: { totalCount: number; nodes: { author: { login: string } | null; body: string }[] } };
+// A scope's use against its limits after the watcher's last poll (Scope in the plugin's watcher/order.mts): the host has no maxWorkers there.
+type Scope = { name: string; maxWorkers?: number; maxOpenPullRequests: number; workers: number; open: number; starting: number };
 type Overview = ReturnType<typeof overview>;
 
 // What the watcher does, from its status, list and log and one GraphQL request: the open and recently merged pull requests of the
@@ -1167,7 +1280,7 @@ function overview(since: number) {
   // A start order that cannot be read warns and leaves next empty, as GitHub does its parts.
   let next: StartRow[] = [];
   try { next = startOrder().slice(0, 10); } catch (e) { warn((e as Error).message); }
-  return { since: from, health, inProgress: inProgressJobs, pullRequests, merged, held, next };
+  return { since: from, health, limits: (s['scopes'] as Scope[] | undefined) ?? [], inProgress: inProgressJobs, pullRequests, merged, held, next };
 }
 
 function printOverview(o: Overview) {
@@ -1176,6 +1289,8 @@ function printOverview(o: Overview) {
   console.log(`last end: ${h.ended === null ? 'none logged' : printable(h.ended)}`);
   console.log(`runtime ${h.runtime}, maxWorkers ${h.maxWorkers}, ${o.inProgress.length} in progress`);
   const section = (title: string, rows: unknown[], text: () => string) => console.log(`\n${title} (${rows.length})${rows.length ? `\n${text()}` : ''}`);
+  const limits = o.limits.map((l) => [l.name, `${l.workers}${l.maxWorkers === undefined ? '' : `/${l.maxWorkers}`}`, `${l.open}+${l.starting}/${l.maxOpenPullRequests}`]);
+  section('Limits: workers, open pull requests + starting ones', limits, () => table(['SCOPE', 'WORKERS', 'OPEN'], limits, 0));
   const work = o.inProgress.map((j) => [j.kind, j.runtime, ago(j.started), j.status, `${j.repo}${j.numbers.map((n) => ` #${n}`).join('')}`]);
   section('In progress', work, () => table(['KIND', 'RUNTIME', 'AGE', 'STATUS', 'WHAT'], work, 4, o.inProgress.map((j) => [j.schedule, ...(j.alerts ?? []).map((a) => `alert ${a}`), ...j.titles].filter(Boolean).join('; '))));
   const prs = o.pullRequests.map((p) => [`${p.repo}#${p.number}`, p.checks, p.mergeState, `${p.followUps ?? '?'}/2`, p.title, p.url]);
@@ -1206,7 +1321,7 @@ const sourceOf = (url: string | undefined, ref: string | undefined) => {
 };
 
 // The tables of a TOML file, each as its header text and its key = value lines.
-// shortcut: reads only one-line `key = value` pairs, enough for Codex's plugin, marketplace and hook tables; parse TOML fully if a value spans lines.
+// shortcut: reads only one-line `key = value` pairs, enough for Codex's plugin and marketplace tables; parse TOML fully if a value spans lines.
 function tomlTables(text: string): Map<string, Record<string, string>> {
   const tables = new Map<string, Record<string, string>>();
   let at: Record<string, string> = {};
@@ -1222,51 +1337,21 @@ function tomlTables(text: string): Map<string, Record<string, string>> {
   return tables;
 }
 
-// Codex's fingerprint of a plugin folder (plugin_fingerprint.rs in codex-rs/hooks): a plugin hook's trust holds while its
-// trusted_content_hash equals it, so any change to the folder, a plugin update included, needs trust again. null where Codex cannot
-// fingerprint the folder and skips the hooks.
-function codexFingerprint(root: string): string | null {
-  const hash = createHash('sha256').update('codex-plugin-bundle-v1');
-  const length = (n: number) => { const b = Buffer.alloc(8); b.writeBigUInt64LE(BigInt(n)); return b; };
-  try {
-    const pending = [root];
-    for (let path = pending.pop(); path !== undefined; path = pending.pop()) {
-      const name = Buffer.from(relative(root, path));
-      if (path !== root && /^(__pycache__|\.venv)$|\.(pyc|egg-info)$/.test(basename(path))) continue;
-      hash.update(length(name.length)).update(name);
-      // Opened without following a link or waiting on a FIFO, so the entry hashed is the entry checked.
-      const fd = openSync(path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
-      try {
-        const stat = fstatSync(fd);
-        if (stat.isDirectory()) {
-          hash.update('directory');
-          pending.push(...readdirSync(path).sort((a, b) => Buffer.compare(Buffer.from(b), Buffer.from(a))).map((entry) => join(path, entry)));
-        } else if (stat.isFile() && path !== root) {
-          const bytes = readFileSync(fd);
-          if (bytes.length !== stat.size) return null;
-          hash.update('file').update(length(stat.size)).update(bytes);
-        } else return null;
-      } finally { closeSync(fd); }
-    }
-  } catch { return null; }
-  return `sha256:${hash.digest('hex')}`;
-}
-
 const readJson = (file: string): unknown => { try { return JSON.parse(readFileSync(file, 'utf8')); } catch { return undefined; } };
 const versionText = (text: string) => versionOf(text)?.join('.') ?? null;
 
 // Each host's CedarLoom config beside the suggested one, read only: the plugin's version against the latest release, its source,
 // whether it and its hooks are on, the features and each model role as the config loader resolves them for this folder.
-function compare(): Row[] {
+function compare(): { rows: Row[]; folders: Partial<Record<HostName, string>> } {
   const rows: Row[] = [];
+  // Each installed host's plugin folder, in the order of the hosts below.
+  const folders: Partial<Record<HostName, string>> = {};
   const release = run('gh', ['release', 'view', '--repo', SOURCE.split('#')[0] ?? '', '--json', 'tagName', '--jq', '.tagName'], { timeout: 15_000, killSignal: 'SIGKILL' });
   const latest = release.status === 0 ? versionText(release.stdout) : null;
   const versionFix = (fix: string) => (latest === null ? `latest release not read: ${release.stderr.split('\n')[0] || `no version in ${JSON.stringify(release.stdout.trim())}`}` : fix);
   const absent = (host: HostName, fix: string) => rows.push({ host, key: 'installed', suggested: true, actual: false, state: 'missing', fix });
   const installedHosts: HostName[] = [];
-  // The folder of the plugin host's install, else the first host's, whose config loader resolves the features and model roles.
   const active = pluginHost();
-  let loader = installOf(active)?.folder;
   // The plugin host's version fix is cedarloom update, which updates that host only.
   const updateFix = (host: PluginHost) => (host === active ? 'cedarloom update' : PLUGIN_HOSTS[host].update.map((a) => a.join(' ')).join(' && '));
 
@@ -1275,7 +1360,7 @@ function compare(): Row[] {
   if (!own) absent('claude-code', PLUGIN_HOSTS.claude.install);
   else {
     installedHosts.push('claude-code');
-    loader ??= own.folder;
+    folders['claude-code'] = own.folder;
     const settings = readJson(join(claudeDir, 'settings.json')) as { enabledPlugins?: Record<string, boolean>; disableAllHooks?: boolean } | undefined;
     const source = (readJson(join(dirname(installedList()), 'known_marketplaces.json')) as Record<string, { source?: { repo?: string; url?: string; path?: string; ref?: string } }> | undefined)?.[MARKETPLACE]?.source;
     rows.push(
@@ -1292,25 +1377,27 @@ function compare(): Row[] {
   if (!codexVersion) absent('codex', PLUGIN_HOSTS.codex.install);
   else {
     installedHosts.push('codex');
-    loader ??= join(cache, codexVersion);
+    folders.codex = join(cache, codexVersion);
     const configFile = join(codexHome(), 'config.toml');
     let tables = new Map<string, Record<string, string>>();
     try { tables = tomlTables(readFileSync(configFile, 'utf8')); } catch { /* no config: nothing set */ }
     const market = tables.get(`marketplaces.${MARKETPLACE}`);
     const id = `${PLUGIN}@${MARKETPLACE}`;
     const enabled = tables.get(`plugins."${id}"`)?.['enabled'];
-    // Codex names a trusted plugin hook <plugin id>:<hooks file>:<event in snake case>:<group>:<hook>.
-    const hooks = (readJson(join(cache, codexVersion, 'hooks', 'codex.json')) as { hooks?: Record<string, { hooks?: unknown[] }[]> } | undefined)?.hooks ?? {};
-    const keys = Object.entries(hooks).flatMap(([event, groups]) => groups.flatMap((g, i) => (g.hooks ?? []).map((_, k) => `hooks.state."${id}:hooks/codex.json:${event.replace(/(?<=.)([A-Z])/g, '_$1').toLowerCase()}:${i}:${k}"`)));
-    // shortcut: trusted_hash counts by its presence, not against Codex's hash of the hook's TOML form, so a Codex update that changes
-    // that form goes unseen; ask Codex (app-server hooks/list) if that misleads.
-    const fingerprint = codexFingerprint(join(cache, codexVersion));
+    // The plugin's trust check, run from the plugin host's install, whose watcher runs the adapters, else from Codex's; a reply of
+    // another shape reads as not read.
+    const check = run(process.execPath, [join(installOf(active)?.folder ?? folders.codex, 'adapter', 'codex-trust.mts')], { timeout: 30_000, killSignal: 'SIGKILL' });
+    let trust: { trusted?: unknown; fix?: unknown } = {};
+    try { trust = JSON.parse(check.stdout) ?? {}; } catch { /* not read */ }
+    const read = (trust.trusted === null || typeof trust.trusted === 'boolean') && typeof trust.fix === 'string';
+    // Node prints the error after the source line it points at; an install older than the check has no such script.
+    const error = check.stderr.split('\n').find((line) => /^\w*Error\b/.test(line)) ?? (check.stderr.split('\n')[0] || `exit ${check.status}`);
     rows.push(
       compared('codex', 'installed', true, true, ''),
       compared('codex', 'version', latest, codexVersion, versionFix(updateFix('codex'))),
       compared('codex', 'source', SOURCE, sourceOf(market?.['source'], market?.['ref']), `codex plugin marketplace remove ${MARKETPLACE} && codex plugin marketplace add ${SOURCE.replace('#', '@')} && codex plugin add ${id}`),
       compared('codex', 'enabled', true, enabled === undefined ? null : enabled === 'true', `set enabled = true under [plugins."${id}"] in ${configFile}`),
-      compared('codex', 'hooks', true, keys.length ? keys.every((k) => tables.get(k)?.['trusted_hash'] && fingerprint !== null && tables.get(k)?.['trusted_content_hash'] === fingerprint && tables.get(k)?.['enabled'] !== 'false') : null, keys.length ? 'trust the CedarLoom hooks in Codex: /hooks' : `hooks/codex.json not read in ${join(cache, codexVersion)}: codex plugin remove ${id} && codex plugin add ${id}`),
+      compared('codex', 'hooks', true, read ? trust.trusted : null, read ? String(trust.fix) : `Codex hook trust not read: ${/Cannot find module/.test(error) ? 'the plugin install has no trust check: cedarloom update' : error}`),
     );
   }
 
@@ -1318,7 +1405,7 @@ function compare(): Row[] {
   if (!agy) absent('antigravity', AGY_INSTALL);
   else {
     installedHosts.push('antigravity');
-    if (typeof agy['path'] === 'string') loader ??= agy['path'];
+    if (typeof agy['path'] === 'string' && isAbsolute(agy['path'])) folders.antigravity = agy['path'];
     rows.push(
       compared('antigravity', 'installed', true, true, ''),
       compared('antigravity', 'version', latest, typeof agy['version'] === 'string' ? agy['version'] : null, versionFix(updateFix('antigravity'))),
@@ -1344,7 +1431,7 @@ function compare(): Row[] {
   if (openFolder === undefined) absent('opencode', `git clone --branch stable https://github.com/${SOURCE.split('#')[0]}.git <folder>/cedarloom && mkdir -p ${quoted(openAgents)} && cp <folder>/cedarloom/plugins/${PLUGIN}/opencode/agents/*.md ${quoted(openAgents)}, then add "<folder>/cedarloom/plugins/${PLUGIN}" to plugins in ${openFile}`);
   else {
     installedHosts.push('opencode');
-    loader ??= openFolder;
+    folders.opencode = openFolder;
     const matches = (pattern: string) => pattern === '*' || pattern === PLUGIN || (pattern.endsWith('.*') && PLUGIN.startsWith(pattern.slice(0, -1)));
     let on = true;
     for (const e of entries.slice(at + 1)) if (typeof e === 'string' && entryFolder(e) === undefined && matches(e.replace(/^-/, ''))) on = !e.startsWith('-');
@@ -1356,9 +1443,10 @@ function compare(): Row[] {
     );
   }
 
-  // The suggestion is the config the loader resolves from its defaults alone: no machine config, an empty committed file.
+  // The folder of the plugin host's install, else the first host's, whose config loader resolves the features and model roles.
+  const loader = folders[active === 'claude' ? 'claude-code' : active] ?? Object.values(folders)[0];
   const loaderFile = loader && join(loader, 'skills', 'workflow', 'config.mts');
-  if (!loaderFile) return rows;
+  if (!loaderFile) return { rows, folders };
   const empty = mkdtempSync(join(tmpdir(), 'cedarloom-'));
   type Resolved = { files: Record<string, string>; grades: Record<string, Record<string, Doc>>; models: Record<'build' | 'light', Doc> & { review: Doc[] }; verifier: Doc; features: Record<string, boolean> };
   const resolved = (args: string[], options: SpawnSyncOptions = {}): Resolved => {
@@ -1405,7 +1493,72 @@ function compare(): Row[] {
     rows.push(compared(host, 'verifier', verifier(suggested), verifier(actual), 'follows models.review: its strongest Claude candidate'));
   }
   const order: HostName[] = ['claude-code', 'codex', 'antigravity', 'opencode'];
-  return rows.sort((a, b) => order.indexOf(a.host) - order.indexOf(b.host));
+  return { rows: rows.sort((a, b) => order.indexOf(a.host) - order.indexOf(b.host)), folders };
+}
+
+// The forbidden call doctor plants in the GitHub guard's input.
+const PLANTED = 'gh pr merge 1 --squash';
+type HookEntry = { matcher?: string; hooks?: HookEntry[]; command?: string; args?: string[] };
+// The hooks host runs at a session's startup and before its shell tool, as argvs from the plugin's hook file in folder, with the
+// folder each runs in and the shell tool's name.
+function hooksOf(host: HostName, folder: string): { event: string; argv: string[]; cwd: string; tool: string }[] {
+  const program = (name: string) => (isAbsolute(name) ? name : onPath(name) ?? name);
+  if (host === 'opencode') {
+    const hooks = (readJson(join(folder, 'opencode', 'plugin.json')) as { hooks?: { SessionStart?: HookEntry[]; PreToolUse?: Record<string, HookEntry[]> } } | undefined)?.hooks;
+    const of = (event: string, list: HookEntry[] = []) => list.map(({ args: [script = '', ...rest] = [] }) => ({ event, argv: [program('node'), join(folder, script), ...rest], cwd: process.cwd(), tool: 'shell' }));
+    return [...of('SessionStart', hooks?.SessionStart), ...of('PreToolUse', hooks?.PreToolUse?.['shell'])];
+  }
+  const [file, tool, cwd] = ({ 'claude-code': ['hooks/claude-code.json', 'Bash', process.cwd()], codex: ['hooks/codex.json', 'Bash', process.cwd()], antigravity: ['hooks.json', 'run_command', folder] } as const)[host];
+  const doc = readJson(join(folder, file)) as { hooks?: Record<string, HookEntry[]>; cedarloom?: Record<string, HookEntry[]> } | undefined;
+  const events = host === 'antigravity' ? doc?.cedarloom : doc?.hooks;
+  // An entry with args runs without a shell, as Claude Code runs it; a command line runs in the shell, which expands $PLUGIN_ROOT.
+  const of = (event: string, name: string) => (events?.[event] ?? []).filter((g) => g.matcher === undefined || new RegExp(`^(?:${g.matcher})$`).test(name)).flatMap((g) => g.hooks ?? [g])
+    .map((h) => ({ event, cwd, tool, argv: h.args ? [program(h.command ?? ''), ...h.args.map((a) => a.replaceAll('${CLAUDE_PLUGIN_ROOT}', folder))] : ['/bin/sh', '-c', h.command ?? ''] }));
+  return [...of('SessionStart', 'startup'), ...of('PreToolUse', tool)];
+}
+
+// Runs each hook of hooksOf once with planted input, as host would, in a temporary state and plugin data folder, so no state is
+// written. The problems found: no hook in the hook file, a hook that does not start, exits non-zero, prints output that is no JSON
+// object or warns that it failed (a stderr line that starts with "cedarloom: ", as a config it cannot load or the Antigravity
+// adapter's caught failure), the planted merge let through while the guard is on, and a startup without the working rules while
+// they are on.
+function hookRuns(host: HostName, folder: string, guard: boolean, rules: boolean): string[] {
+  const state = mkdtempSync(join(tmpdir(), 'cedarloom-hooks-'));
+  try {
+    const env = { ...process.env, XDG_STATE_HOME: state, CLAUDE_PLUGIN_DATA: state, CLAUDE_PLUGIN_ROOT: folder, PLUGIN_ROOT: folder };
+    const problems: string[] = [];
+    let refused = false, context = '';
+    const hooks = hooksOf(host, folder);
+    if (!hooks.length) problems.push(`no hook read from the plugin's hook file in ${folder}`);
+    for (const { event, argv: [file = '', ...args], cwd, tool } of hooks) {
+      const input = host === 'antigravity'
+        ? { hookEventName: event, cwd: process.cwd(), ...(event === 'PreToolUse' ? { toolCall: { name: tool, args: { CommandLine: PLANTED } } } : {}) }
+        : { hook_event_name: event, session_id: 'cedarloom-doctor', cwd: process.cwd(), ...(event === 'PreToolUse' ? { tool_name: tool, tool_input: { command: PLANTED }, permission_mode: 'default' } : { source: 'startup' }) };
+      const out = run(file, args, { cwd, env, input: JSON.stringify(input), timeout: 30_000, killSignal: 'SIGKILL', windowsHide: true });
+      // The hook by its script, the last one its command names (Antigravity's adapter names the script it runs after its own).
+      const script = args.join(' ').split(/[\s"]+/).filter((w) => /\.m[jt]s$/.test(w)).at(-1);
+      const name = `${event} ${script ? relative(folder, resolve(folder, script.replace('$PLUGIN_ROOT', folder))) : file}`;
+      const lines = out.stderr.split('\n').filter(Boolean);
+      const warning = lines.find((l) => l.startsWith('cedarloom: '));
+      let doc: unknown;
+      try { doc = out.stdout.trim() ? JSON.parse(out.stdout) : {}; } catch { /* reported below */ }
+      if (out.status !== 0 || !isObject(doc) || warning) {
+        const why = out.status !== 0 ? `exited with status ${out.status}: ${warning ?? lines.find((l) => /^\w*Error:/.test(l)) ?? lines[0] ?? ''}` : warning ?? 'printed output that is no JSON object';
+        problems.push(`${name} ${printable(why)}`);
+        continue;
+      }
+      // Claude Code's output shape, else Antigravity's.
+      const hook = isObject(doc['hookSpecificOutput']) ? doc['hookSpecificOutput'] : {};
+      refused ||= hook['permissionDecision'] === 'deny' || doc['decision'] === 'deny';
+      const steps = Array.isArray(doc['injectSteps']) ? doc['injectSteps'] : [];
+      context += [hook['additionalContext'], ...steps.map((s) => (isObject(s) && isObject(s['systemMessage']) ? s['systemMessage']['systemMessage'] : undefined))].filter((t) => typeof t === 'string').join('\n');
+    }
+    if (guard && !refused) problems.push(`the GitHub guard let the planted \`${PLANTED}\` through`);
+    let wanted: string | undefined;
+    try { wanted = readFileSync(join(folder, 'instructions', 'global.md'), 'utf8'); } catch { /* reported below */ }
+    if (rules && (wanted === undefined || !context.includes(wanted))) problems.push('the startup added no working rules');
+    return problems;
+  } finally { rmSync(state, { recursive: true, force: true }); }
 }
 
 // Above report.mts's own two calls of 10 minutes each, so a stalled scan ends with its message there.
@@ -1434,6 +1587,11 @@ function main(c: Command) {
     case 'doctor': if (doctor(c.json)) process.exitCode = 1; return;
     case 'todo': return todo(c);
     case 'report': return usageReport(c);
+    case 'tasks': {
+      const out = run(process.execPath, [join(pluginFolder(), 'watcher', 'tasks.mts'), ...c.args], { maxBuffer: 2 ** 30 });
+      if (out.status !== 0) throw new Error(out.stderr || 'the watcher\'s tasks failed');
+      return process.stdout.write(out.stdout);
+    }
     case 'overview': {
       const o = overview(c.since);
       return c.json ? console.log(JSON.stringify(o, null, 2)) : printOverview(o);
@@ -1443,7 +1601,7 @@ function main(c: Command) {
       process.exitCode = out.status;
       return;
     }
-    case 'config compare': return console.log(JSON.stringify({ rows: compare() }, null, 2));
+    case 'config compare': return console.log(JSON.stringify({ rows: compare().rows }, null, 2));
     case 'queue': case 'queue add': case 'queue move': case 'queue remove': return queue(c);
     default: return write(c);
   }

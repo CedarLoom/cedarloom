@@ -6,7 +6,8 @@ import { accessSync, appendFileSync, closeSync, constants, existsSync, fstatSync
 import { devNull, homedir } from 'node:os';
 import { delimiter, dirname, isAbsolute, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
-import { prompt as firstPrompt, workerOf } from './hosts.mts';
+import { refuseUntrustedHooks } from './codex-trust.mts';
+import { prompt as firstPrompt, refuseBranchHooks, workerOf } from './hosts.mts';
 import { jobContainers, readResult, removeContainers, RESULT, type Result } from './plain.mts';
 
 type Job = { job: string; repo: string; worktreeId: string; worktree: string; paneKey: string; branch: string; stopped: boolean };
@@ -177,7 +178,10 @@ function start(argv: string[]) {
   const { repo, branch, base, 'brief-file': briefFile } = values;
   if (!repo || !isAbsolute(repo)) throw new Error('usage: --repo must be an absolute path');
   if (!branch || !briefFile) throw new Error('usage: --branch and --brief-file are required');
-  const { host, mode, model, effort } = workerOf(values);
+  const worker = workerOf(values);
+  const { host, mode, model, effort } = worker;
+  // Orca starts Codex without --dangerously-bypass-hook-trust.
+  refuseUntrustedHooks(host);
   // Orca's agent launch takes no permission flag and answers the workspace trust question only for agents it starts, so the worker runs in the mode of Orca's own setting.
   if (mode !== undefined) console.error(`--permission-mode ${mode} is ignored: Orca's agent permission setting applies`);
   // check-ref-format refuses a name that starts with "-", so no name below becomes an option.
@@ -186,6 +190,10 @@ function start(argv: string[]) {
   const from = base ?? branch;
   // Read before git and Orca, so a missing file leaves no worktree.
   const brief = readFileSync(briefFile, 'utf8');
+  // The explicit refspec updates the remote-tracking ref whatever fetch refspec the clone has, and never takes a tag of that name.
+  git(repo, 'fetch', '--quiet', '--no-recurse-submodules', 'origin', `+refs/heads/${from}:refs/remotes/origin/${from}`);
+  // Orca makes the worktree and starts the agent in one call, so the branch's .codex is read from its commit.
+  if (host === 'codex') refuseBranchHooks(worker, { commit: `refs/remotes/origin/${from}`, lsTree: (tree) => git(repo, 'ls-tree', '-z', tree) }, dirname(git(repo, 'rev-parse', '--path-format=absolute', '--git-common-dir')));
   // worktree create with an agent answers a repository Orca does not know only with an unknown launch outcome, so one it does not know is added first.
   try {
     orca('repo', 'show', `--repo=path:${repo}`);
@@ -193,8 +201,6 @@ function start(argv: string[]) {
     if ((e as { code?: string }).code !== 'repo_not_found') throw e;
     orca('repo', 'add', `--path=${repo}`);
   }
-  // The explicit refspec updates the remote-tracking ref whatever fetch refspec the clone has, and never takes a tag of that name.
-  git(repo, 'fetch', '--quiet', '--no-recurse-submodules', 'origin', `+refs/heads/${from}:refs/remotes/origin/${from}`);
   excludeResult(repo);
 
   const job = randomUUID();

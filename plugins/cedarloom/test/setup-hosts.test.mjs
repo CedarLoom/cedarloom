@@ -37,7 +37,7 @@ test('setup hosts: strict keeps each list and adds its grade\'s row on each prop
 test('setup hosts: room counts the accounts under both switch lines and per model group, leaving out disabled accounts and stale readings, without reading an address', () => {
   const account = (number, five, seven, fable, extra = {}) => ({ number, active: number === 1, usageStatus: 'ok', usageAgeSeconds: 10, ...extra, email: `a${number}@example.com`, usage: { fiveHour: { pct: five }, sevenDay: { pct: seven }, scoped: [{ name: 'Fable', pct: fable }] } });
   const text = JSON.stringify({ schemaVersion: 1, accounts: [account(1, 10, 20, 0), account(2, 90, 20, 96), account(3, 0, 95, 3), account(5, 0, 0, 0, { disabled: true }), account(6, 0, 0, 0, { usageAgeSeconds: 3600 }), { number: 4, active: false, usageStatus: 'no_credentials' }] });
-  assert.deepEqual(cswapRoom(text), { accounts: 6, room: ['1 of 6 under the lines', 'fable 2 of 6 under the line'] });
+  assert.deepEqual(cswapRoom(text, JSON.stringify({ schemaVersion: 1, settings: [{ key: 'autoswitch.threshold', value: 90 }, { key: 'autoswitch.weeklyThreshold', value: 95 }] })), { accounts: 6, room: ['1 of 6 under the lines', 'fable 2 of 6 under the line'] });
 });
 
 test('setup hosts: an OpenCode row with its version, and no roles proposed on it', () => {

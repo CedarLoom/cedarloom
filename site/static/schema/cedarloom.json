@@ -91,14 +91,14 @@
             "on": {
               "$ref": "#/$defs/off",
               "default": false,
-              "description": "false switches the merges trigger off; its count stays set. The watcher does not read this trigger."
+              "description": "false switches the merges trigger off; its count stays set."
             },
             "count": {
               "type": "integer",
               "minimum": 1,
               "maximum": 1000,
               "default": 25,
-              "description": "The merges the merges trigger counts. This file may only raise it above what your machine config and its repos section give. The watcher starts runs by their time alone and does not read this trigger."
+              "description": "The merges on the default branch since the run's last start that start it, an app's left out. This file may only raise it above what your machine config and its repos section give."
             }
           },
           "description": "The run's merges trigger."
@@ -203,7 +203,7 @@
         "minLength": 1,
         "pattern": "^(?!/)(?!(?:.*/)?\\.{1,2}(?:/|$))(?!.*//)(?!.*/$)[^*?\\\\]+$"
       },
-      "description": "Files from the repository root, each one literal path, that at most one open pull request or starting ready issue changes at a time: a ready issue that names one waits while an open pull request changes it, and a worker whose change touches one another open pull request changes parks. Entries add up over the config layers; no folders or wildcards. Add a file that many changes touch and that often conflicts.",
+      "description": "Files from the repository root, each one literal path, that at most one open pull request or starting ready issue changes at a time: a ready issue that names one waits while an open pull request changes it, and a worker whose change touches one another open pull request changes opens a draft labelled cl:parked, which the watcher resumes once no other open pull request changes it. Entries add up over the config layers; no folders or wildcards. Add a file that many changes touch and that often conflicts.",
       "examples": [["CHANGELOG.md", "docs/config.md"]]
     },
     "trustedAuthors": {
@@ -243,24 +243,33 @@
           "$ref": "#/$defs/off",
           "default": false,
           "description": "false keeps the watcher from building the issues marked ready here. Your machine config or its repos section switches it on and sets the label."
+        }
+      },
+      "description": "The watcher's coordinator for issues a person with write access labelled ready (cl:ready by default). This file may only switch it off. Set it off for a repository whose issues you build yourself.",
+      "examples": [{ "enabled": false }]
+    },
+    "limits": {
+      "type": "object",
+      "additionalProperties": false,
+      "patternProperties": {
+        "^//": {}
+      },
+      "properties": {
+        "maxWorkers": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 64,
+          "description": "The most workers the watcher runs at once in this repository. A value here counts only where it is below what your machine config gives: the repository's watch entry, else its priority (high 4, normal 2, low 1)."
         },
         "maxOpenPullRequests": {
           "type": "integer",
           "minimum": 1,
-          "maximum": 100,
-          "default": 5,
-          "description": "No new ready issue starts while this many of the watcher's own pull requests without needs-owner are open. This file may only lower it below what your machine config and its repos section give."
-        },
-        "batch": {
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 100,
-          "default": 2,
-          "description": "The most ready issues one coordinator starts at once. This file may only lower it below what your machine config and its repos section give."
+          "maximum": 1000,
+          "description": "No new ready issue or alert fix starts here while this many of the watcher's own pull requests without needs-owner are open, its workers without a pull request yet counted. A value here counts only where it is below what your machine config gives: the repository's watch entry, else its priority (high 8, normal 5, low 2)."
         }
       },
-      "description": "The watcher's coordinator for issues a person with write access labelled ready (cl:ready by default). This file may only switch it off and lower its limits. Set it off for a repository whose issues you build yourself.",
-      "examples": [{ "enabled": false }]
+      "description": "The watcher's limits for this repository. A red default branch's fix and a follow-up on an open pull request skip maxOpenPullRequests but take a worker. Lower them for a repository whose pull requests conflict often.",
+      "examples": [{ "maxWorkers": 1, "maxOpenPullRequests": 2 }]
     },
     "schedules": {
       "type": "object",
