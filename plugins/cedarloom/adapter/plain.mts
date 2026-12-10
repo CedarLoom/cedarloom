@@ -218,18 +218,15 @@ export function startJob(argv: string[], root: string, excluded: string[], launc
   return { job, worktree, branch };
 }
 
-// The session id of a Claude Code worker whose last run ended its turn while a subagent still ran, which the session then stopped
-// (its result object's subagent_stats), else null. output: the job's output.jsonl.
-function stoppedSubagent(output: string): string | null {
-  let last: { type?: unknown; session_id?: unknown; subagent_stats?: { killed?: { system?: unknown } } } | undefined;
-  for (const line of output.split('\n')) {
-    try {
-      const v = JSON.parse(line) as typeof last;
-      if (v?.type === 'result') last = v;
-    } catch { /* not a JSON line */ }
-  }
-  return typeof last?.session_id === 'string' && Number(last.subagent_stats?.killed?.system) > 0 ? last.session_id : null;
-}
+// One entry per Claude Code run in output (the job's output.jsonl), from its result object: the session id when the run ended its turn
+// while a subagent still ran, which the session then stopped (subagent_stats), else null.
+type ResultObject = { type?: unknown; session_id?: unknown; subagent_stats?: { killed?: { system?: unknown } } } | null;
+const stoppedSubagents = (output: string) => output.split('\n').flatMap((line) => {
+  let v: ResultObject;
+  try { v = JSON.parse(line) as ResultObject; } catch { return []; }
+  if (v?.type !== 'result') return [];
+  return [typeof v.session_id === 'string' && Number(v.subagent_stats?.killed?.system) > 0 ? v.session_id : null];
+});
 const RESUME = `Your turn ended while a subagent you started still ran, and the headless session stopped it. Run it again in the foreground, wait for it in this turn, and go on with ${BRIEF}.`;
 
 // The job's process, in the worktree: runs the worker's CLI, and once more on its session when it ended its turn with a running
@@ -238,7 +235,7 @@ function run(output: string, cli: string, json: string) {
   const worker = JSON.parse(json) as Worker;
   const once = (argv: string[]) => spawnSync(cli, argv, { stdio: 'inherit', windowsHide: true });
   once(args(worker, 'print', PROMPT));
-  const session = worker.host === 'claude' && !existsSync(RESULT) ? stoppedSubagent(readFileSync(output, 'utf8')) : null;
+  const session = worker.host === 'claude' && !existsSync(RESULT) ? stoppedSubagents(readFileSync(output, 'utf8')).at(-1) : null;
   if (session) once(args(worker, 'print', RESUME, ['--resume', session]));
 }
 
@@ -281,8 +278,9 @@ function status(id: string) {
   if (!result) {
     let output = '';
     try { output = readFileSync(join(jobsDir(), id, 'output.jsonl'), 'utf8'); } catch { /* none: no host output to read */ }
-    // run resumed it once already.
-    const reason = stoppedSubagent(output) ? 'the worker ended its turn while a subagent still ran, also after its one resume, and the session stopped the subagent' : `the worker ended without ${RESULT}`;
+    // Its last two runs, the first and run's one resume, each ended that way.
+    const runs = stoppedSubagents(output);
+    const reason = runs.length > 1 && runs.at(-1) && runs.at(-2) ? 'the worker ended its turn while a subagent still ran, also after its one resume, and the session stopped the subagent' : `the worker ended without ${RESULT}`;
     return { job: id, status: 'failed', worktree: job.worktree, branch: job.branch, result: null, reason };
   }
   return { job: id, status: result.reason === null ? 'done' : 'failed', worktree: job.worktree, branch: job.branch, result };

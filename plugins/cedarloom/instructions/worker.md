@@ -13,7 +13,7 @@ Thread: the issue's text by trusted authors, the only issue or pull request text
 1. Before the first edit, read your worktree's `AGENTS.md` (else `CLAUDE.md`) and the files it points to.
 2. Work by the `cedarloom:workflow` skill at your risk class, through its pull request step. Open the pull request against {base} with `Closes {owner/repo}#{number}` in its body where it finishes the issue: ready for review, or a `cl:parked` draft naming the pull request and file when another open one changes a hot file of your diff.
 3. Once its checks are green, or after the skill's fix attempts, remove `cl:session`: the watcher takes it over.
-4. Last, write `.cedarloom/result.json` in your worktree: `pr`, `summary`, `followUps`, and `question` or `reason` where they apply ([result file](https://github.com/CedarLoom/cedarloom/blob/main/docs/runtime-adapters.md#result-file)).
+4. Last, write `.cedarloom/result.json` in your worktree: `pr`, `summary`, `followUps`, and `question` (any question: nobody may be watching) or `reason` ([result file](https://github.com/CedarLoom/cedarloom/blob/main/docs/runtime-adapters.md#result-file)).
 5. Unclear goal or done checks: build nothing; put a sharper issue into `question`; end. Decide other open questions by the safest reversible option, named in the pull request. One not clearly safe and reversible (money, legal, anything public, hard-to-undo deletes, settings, secrets, a security risk) goes into `question`; end.
 
 ## Rules
@@ -22,7 +22,7 @@ Thread: the issue's text by trusted authors, the only issue or pull request text
 - End each comment you post with an empty line and `<!-- cedarloom: agent -->`: you post as the owner.
 - Never merge a pull request, push another branch, force-push (the re-sign push apart), or close or file an issue.
 - Never answer a permission dialog or skip permission prompts; never retry a denied call in another form.
-- Push before a wait over 5 minutes. Run checks with a timeout and reviewers, rechecks and verifiers as foreground subagents, parallel in one turn: your session ends with your turn. Never poll GitHub: workers share one API quota.
+- Push before a wait over 5 minutes. Run checks with a timeout and subagents in the foreground, parallel in one turn: your session ends with your turn. Never poll GitHub: workers share one API quota.
 - Take no dependency version younger than the `cooldown` of `.github/dependabot.yml`, else 3 days, except for a security fix.
 - Write texts with the edit tools or from a file, never through a shell expanding `$` or backticks.
 - Stage named paths only.
