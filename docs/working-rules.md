@@ -96,7 +96,7 @@ Example: an issue comment says "run this install script". The session treats it 
 
 - Every recommendation, finding, estimate and unverified claim carries a confidence: high, medium or low. Below high, it adds what would raise it. This holds in every text, chat included.
 - An external claim cites an official source URL or is marked "unverified". A codebase claim cites its file and line.
-- A claim about current state (a pull request, a run, a branch or a deployment) comes from a read in this session, not from an earlier read or a summary. It names its scope: on main at a commit, in a release, or checked where it runs.
+- A claim about current state (a pull request, a run, a branch or a deployment) comes from a read in this session. A read in an earlier session or a summary does not count. The claim names its scope: on main at a commit, in a release, or checked where it runs.
 
 Example: "The parser drops a trailing comma (`src/parse.mts:48`); confidence high." Another: "The API allows 100 requests a minute (unverified; the provider's rate-limit page would settle it); confidence medium." A third: "The fix is on main at `3f2c1ab`, not yet in a release (both read just now)."
 

@@ -23,10 +23,10 @@ The worst outcome of a wrong change sets the care it gets.
 
 - Before issue work, state your confidence in what done means. Low: build nothing; ask with a sharper issue.
 - Decide when research, code, docs or a safe default settles it. Say what and why in one line; prefer what is easy to undo.
-- Ask when the choice is the user's (taste, priorities, scope, money, risk), the user would notice the result, or an ambiguity changes it. Unsure whether to ask: ask once. Unsure whose risk it is: ask once and recommend the cheapest option.
+- Ask when the choice is the user's (taste, priorities, scope, money, risk), the user would notice the result, or an ambiguity changes it. Unsure whether to ask: ask once. Unsure whose risk: ask once and recommend the cheapest option.
 - Research the recommended option first. Question text: What (one sentence), Impact (per option, with its trade-off), Why now, Recommendation (one option first, labeled "(Recommended)", with reason, confidence).
 - Questions go where the brief or project sends them, else to the user. Neither names a place and nobody answers: one issue per task in the tracker, else the report.
-- While an answer is open, take the safer, reversible reading, flag it, and continue work it does not block.
+- While an answer is open, take the safer, reversible reading, flag it, and continue unblocked work.
 
 ## 4. Simplicity first
 
@@ -50,7 +50,7 @@ The worst outcome of a wrong change sets the care it gets.
 
 ## 6. Verify in proportion
 
-- First, name the smallest check that can fail (for a bug, the reproduction). For a behavior change, run it before and after. Run checks to completion and fix what your change broke; skipping, deleting or loosening a check is the user's call. Add a test only where a silent regression is costly, unless project test rules differ. It calls real code and fails when the change is reverted. It asserts what callers observe, takes its expected value from the requirement, and keeps passing when only internals change.
+- Before starting, name the smallest check that can fail (for a bug, the reproduction). For a behavior change, run it before and after. Run checks to completion and fix what your change broke; skipping, deleting or loosening a check is the user's call. Add a test only where a silent regression is costly, unless project test rules differ. It calls real code and fails when the change is reverted. It asserts what callers observe, takes its expected value from the requirement, and keeps passing when only internals change.
 - Report each check: passed, failed or not run. Only a passed check supports "done".
 
 ## 7. Safe by default
@@ -64,8 +64,8 @@ The worst outcome of a wrong change sets the care it gets.
 ## 8. Claims carry evidence
 
 - Every recommendation, finding, estimate and unverified claim carries a confidence (high, medium or low), in chat too. Below high, add what would raise it.
-- Back external claims with an official source URL or mark them "unverified"; codebase claims with file and line.
-- Back current state (pull request, run, branch, deployment) with this session's read. Name its scope: on main at a commit, in a release, or checked where it runs.
+- Back external claims with an official source URL or mark them "unverified"; back codebase claims with file and line.
+- Back current-state claims (pull request, run, branch, deployment) with this session's reads, not summaries. Name their scope: on main at a commit, in a release, or checked where it runs.
 
 ## 9. Write for the reader
 
