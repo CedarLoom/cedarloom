@@ -1,13 +1,13 @@
 #!/usr/bin/env node
 // Token budget for instruction files and docs: estimated tokens per file, protected spans, cuts by line range, dead references.
-// Usage: node token-budget.mjs <measure|protect|cut|baseline|check> [options]   (USAGE below; exit 0 ok, 1 check failed, 2 usage error or a failure such as git's)
+// Usage: node token-budget.mts <measure|protect|cut|baseline|check> [options]   (USAGE below; exit 0 ok, 1 check failed, 2 usage error or a failure such as git's)
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, posix, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const USAGE = `node token-budget.mjs <command> [--root <dir>]
+const USAGE = `node token-budget.mts <command> [--root <dir>]
   measure [files...] [--json]        lines, bytes, estimated, always-loaded and listed tokens and sha256 per file
   protect --suggest [files...]       candidate spans that must stay, as JSON line ranges
   protect --add <file>:<start>-<end> ...   copy these lines into the protect list of the config
@@ -24,19 +24,34 @@ const INCLUDE = [
 ];
 const EXCLUDE = ['**/node_modules/**', '**/CHANGELOG.md'];
 
-// A token is counted as four bytes: an offline estimate. Compare changes, not absolute values.
-const tokensOf = (text) => Math.ceil(Buffer.byteLength(text, 'utf8') / 4);
-const sha256 = (text) => createHash('sha256').update(text).digest('hex');
-const norm = (s) => s.replace(/\s+/g, ' ').trim();
-const linesOf = (text) => (text === '' ? [] : text.replace(/\r?\n$/, '').split(/\r?\n/));
-const sum = (values) => values.reduce((n, v) => n + v, 0);
-// Code-unit order, the same on every machine: localeCompare would follow the locale and reorder the stored baseline.
-const byCodeUnit = (a, b) => Number(a > b) - Number(a < b);
+// The config file as JSON.parse gives it, unchecked: budgetErrors checks the budget, the rest is read as typed here.
+type Protect = { file: string; text: string };
+type RawConfig = { include?: string[]; exclude?: string[]; budget?: unknown; alwaysLoadedFiles?: string[]; protect?: Protect[]; baseline?: Record<string, number>; ignoreRefs?: string[] };
+type Budget = { alwaysLoaded?: number; listed?: number; files?: Record<string, number>; skills?: unknown };
+type Config = ReturnType<typeof loadConfig>;
+type FileInfo = { lines: number; bytes: number; tokens: number; listed: number; sha256: string; always?: number };
+type Measure = ReturnType<typeof measure>;
+// A front matter field; parts are dropped once value is set.
+type Field = { parts?: string[]; line: number; end: number; value?: string };
+type Range = { start: number; end: number; reason: string };
+type Cut = { file: string; start: number; end: number; reason?: string; sha256?: string };
+type Plan = { cuts?: Cut[] };
+type Ref = { file: string; line: number; kind: string; target: string; level: string };
+type Options = { _: string[]; root?: string; plan?: string; against?: string; json?: boolean; suggest?: boolean; add?: boolean; apply?: boolean; write?: boolean; 'budget-only'?: boolean };
 
-function globRegex(glob) {
+// A token is counted as four bytes: an offline estimate. Compare changes, not absolute values.
+const tokensOf = (text: string) => Math.ceil(Buffer.byteLength(text, 'utf8') / 4);
+const sha256 = (text: string) => createHash('sha256').update(text).digest('hex');
+const norm = (s: string) => s.replace(/\s+/g, ' ').trim();
+const linesOf = (text: string): string[] => (text === '' ? [] : text.replace(/\r?\n$/, '').split(/\r?\n/));
+const sum = (values: number[]) => values.reduce((n, v) => n + v, 0);
+// Code-unit order, the same on every machine: localeCompare would follow the locale and reorder the stored baseline.
+const byCodeUnit = (a: string, b: string) => Number(a > b) - Number(a < b);
+
+function globRegex(glob: string) {
   let re = '';
   for (let i = 0; i < glob.length; i++) {
-    const c = glob[i];
+    const c = glob[i]!;
     if (c === '*' && glob[i + 1] === '*') {
       i++;
       if (glob[i + 1] === '/') { i++; re += '(?:.*/)?'; } else re += '.*';
@@ -48,20 +63,20 @@ function globRegex(glob) {
 }
 
 // The raw config is what `protect --add` and `baseline --write` write back; the defaults never land in the file.
-export function loadConfig(root) {
+export function loadConfig(root: string) {
   const file = join(root, CONFIG);
-  const raw = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {};
+  const raw: RawConfig = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {};
   // A protect entry names its file as measure does (`./AGENTS.md` is `AGENTS.md`), so that the guard finds the file a cut changes.
   const protect = (raw.protect ?? []).map((p) => ({ ...p, file: posix.normalize(p.file) }));
-  return { raw, include: raw.include ?? INCLUDE, exclude: raw.exclude ?? EXCLUDE, budget: raw.budget ?? {}, alwaysLoadedFiles: raw.alwaysLoadedFiles ?? [], protect, baseline: raw.baseline ?? {}, ignoreRefs: (raw.ignoreRefs ?? []).map((p) => new RegExp(p)) };
+  return { raw, include: raw.include ?? INCLUDE, exclude: raw.exclude ?? EXCLUDE, budget: (raw.budget ?? {}) as Budget, alwaysLoadedFiles: raw.alwaysLoadedFiles ?? [], protect, baseline: raw.baseline ?? {}, ignoreRefs: (raw.ignoreRefs ?? []).map((p) => new RegExp(p)) };
 }
 
-function saveConfig(root, raw) {
+function saveConfig(root: string, raw: RawConfig) {
   mkdirSync(dirname(join(root, CONFIG)), { recursive: true });
   writeFileSync(join(root, CONFIG), `${JSON.stringify(raw, null, 2)}\n`);
 }
 
-function walk(root, dir = '') {
+function walk(root: string, dir = ''): string[] {
   return readdirSync(join(root, dir), { withFileTypes: true }).flatMap((entry) => {
     if (entry.name === '.git' || entry.name === 'node_modules') return [];
     const path = dir ? `${dir}/${entry.name}` : entry.name;
@@ -71,7 +86,7 @@ function walk(root, dir = '') {
 
 // git from a system folder, so the PATH search does not decide which program runs. On macOS the developer tools' git comes
 // before /usr/bin/git, a shim that runs it through xcrun, which fails in Claude Code's sandbox when it cannot write its cache.
-export const GIT = ['/Library/Developer/CommandLineTools/usr/bin/git', '/Applications/Xcode.app/Contents/Developer/usr/bin/git', '/usr/bin/git', '/usr/local/bin/git', '/opt/homebrew/bin/git', join(process.env.ProgramFiles ?? 'C:\\Program Files', 'Git', 'cmd', 'git.exe')].find((p) => existsSync(p));
+export const GIT = ['/Library/Developer/CommandLineTools/usr/bin/git', '/Applications/Xcode.app/Contents/Developer/usr/bin/git', '/usr/bin/git', '/usr/local/bin/git', '/opt/homebrew/bin/git', join(process.env['ProgramFiles'] ?? 'C:\\Program Files', 'Git', 'cmd', 'git.exe')].find((p) => existsSync(p));
 
 // Started from a hook or `git rebase --exec`, these variables name another repository or index and carry that command's -c settings;
 // outside a hook the GIT_CONFIG_* ones are the caller's own settings (safe.directory of a checkout another user owns) and reach git.
@@ -84,14 +99,14 @@ const gitEnv = () => {
 
 // No fsmonitor, which the repository's configuration could start; a git that hangs is killed after a minute.
 export const NO_FSMONITOR = ['-c', 'core.fsmonitor=false'];
-export const gitOptions = () => ({ env: gitEnv(), windowsHide: true, timeout: 60_000, killSignal: 'SIGKILL' });
+export const gitOptions = () => ({ env: gitEnv(), windowsHide: true, timeout: 60_000, killSignal: 'SIGKILL' as const });
 
 // Whether `dir` or a folder above it holds a .git entry, intact or not.
-const gitAtOrAbove = (dir) => existsSync(join(dir, '.git')) || (dirname(dir) !== dir && gitAtOrAbove(dirname(dir)));
+const gitAtOrAbove = (dir: string): boolean => existsSync(join(dir, '.git')) || (dirname(dir) !== dir && gitAtOrAbove(dirname(dir)));
 
 // Tracked and untracked files that git does not ignore; outside a git repository (no .git in root or above) or without git, every file.
 // Any other git failure (a timeout, dubious ownership, a damaged .git) throws: every file would count the ones git ignores.
-function repoFiles(root) {
+function repoFiles(root: string): string[] {
   if (!GIT) return walk(root);
   const r = spawnSync(GIT, [...NO_FSMONITOR, 'ls-files', '-z', '--cached', '--others', '--exclude-standard'], { ...gitOptions(), cwd: root, encoding: 'utf8', maxBuffer: 1 << 26, stdio: ['ignore', 'pipe', 'pipe'] });
   if (r.status === 0) return r.stdout.split('\0').filter(Boolean);
@@ -100,7 +115,7 @@ function repoFiles(root) {
 }
 
 // Whether git ignores `path`; false outside a git repository, without git, or when git cannot check the path (exit 128).
-function ignored(root, path) {
+function ignored(root: string, path: string) {
   if (!GIT) return false;
   try {
     execFileSync(GIT, [...NO_FSMONITOR, 'check-ignore', '-q', '--', path], { ...gitOptions(), cwd: root, stdio: 'ignore' });
@@ -110,7 +125,7 @@ function ignored(root, path) {
   }
 }
 
-function scope(root, cfg) {
+function scope(root: string, cfg: Config) {
   const inc = cfg.include.map(globRegex);
   const exc = cfg.exclude.map(globRegex);
   return [...new Set(repoFiles(root))].filter((p) => inc.some((re) => re.test(p)) && !exc.some((re) => re.test(p)) && existsSync(join(root, p))).sort(byCodeUnit);
@@ -118,19 +133,19 @@ function scope(root, cfg) {
 
 // Front matter as `key: value` fields (quotes dropped) with their first and last line, and the number of its closing `---` line;
 // end 0 when there is none. Indented lines continue the field above: a folded or literal block, or a wrapped value.
-function frontMatter(lines) {
+function frontMatter(lines: string[]): { fields: Record<string, Field>; end: number } {
   if (lines[0] !== '---') return { fields: {}, end: 0 };
   const close = lines.indexOf('---', 1);
   if (close < 0) return { fields: {}, end: 0 };
-  const fields = {};
-  let last;
+  const fields: Record<string, Field> = {};
+  let last: Field | undefined;
   for (let i = 1; i < close; i++) {
-    const kv = /^([A-Za-z][\w-]*):(.*)$/.exec(lines[i]);
-    if (kv) last = fields[kv[1]] = { parts: [kv[2].trim()], line: i + 1, end: i + 1 };
-    else if (last && /^\s+\S/.test(lines[i])) { last.parts.push(lines[i].trim()); last.end = i + 1; }
+    const kv = /^([A-Za-z][\w-]*):(.*)$/.exec(lines[i]!);
+    if (kv) last = fields[kv[1]!] = { parts: [kv[2]!.trim()], line: i + 1, end: i + 1 };
+    else if (last && /^\s+\S/.test(lines[i]!)) { last.parts!.push(lines[i]!.trim()); last.end = i + 1; }
   }
   for (const f of Object.values(fields)) {
-    const parts = /^[|>][1-9+-]*$/.test(f.parts[0]) ? f.parts.slice(1) : f.parts;
+    const parts = /^[|>][1-9+-]*$/.test(f.parts![0]!) ? f.parts!.slice(1) : f.parts!;
     f.value = parts.join(' ').replace(/^(["'])(.*)\1$/, '$2');
     delete f.parts;
   }
@@ -143,15 +158,15 @@ const COMMAND = /^\.claude\/commands\/.+\.md$/;
 
 // A skill whose agents/openai.yaml sets `allow_implicit_invocation: false` as a direct child of `policy` is not listed in Codex;
 // Codex does not read .claude/skills.
-function codexHides(root, path) {
+function codexHides(root: string, path: string) {
   if (path.startsWith('.claude/')) return true;
   const yaml = join(root, dirname(path), 'agents', 'openai.yaml');
   if (!existsSync(yaml)) return false;
   let policy = false;
-  let indent;
+  let indent: number | undefined;
   for (const line of linesOf(readFileSync(yaml, 'utf8'))) {
     if (/^\s*(#|$)/.test(line)) continue;
-    const lead = /^ */.exec(line)[0].length;
+    const lead = /^ */.exec(line)![0].length;
     if (!lead) { policy = /^policy:\s*(#.*)?$/.test(line); indent = undefined; }
     else if (policy && lead === (indent ??= lead) && /^\s*allow_implicit_invocation:\s*false\s*(#.*)?$/.test(line)) return true;
   }
@@ -161,43 +176,43 @@ function codexHides(root, path) {
 // The description line of a skill or command the model can start, or of a subagent: it sits in every session's listing.
 // A skill counts as listed when either host lists it; Claude Code hides one with `disable-model-invocation: true`
 // (https://code.claude.com/docs/en/skills). A .claude/commands file is a skill to Claude Code; Codex does not read it.
-function routing(path, lines, root) {
+function routing(path: string, lines: string[], root: string) {
   const { fields } = frontMatter(lines);
   const hidden = fields['disable-model-invocation']?.value === 'true';
   const listed = (SKILL.test(path) && !(hidden && codexHides(root, path))) || (COMMAND.test(path) && !hidden) || AGENT.test(path);
-  return listed && fields.description ? fields : null;
+  return listed && fields['description'] ? fields : null;
 }
 
 // Listing cost: name and description, and for a skill `when_to_use`, cut at 1,536 characters as Claude Code cuts them.
 // A command has no `name` field: the file name is its name.
-function listedTokens(path, lines, root = '.') {
+function listedTokens(path: string, lines: string[], root = '.') {
   const fields = routing(path, lines, root);
   if (!fields) return 0;
-  const text = [fields.description.value, fields.when_to_use?.value].filter(Boolean).join(' ');
+  const text = [fields['description']!.value, fields['when_to_use']?.value].filter(Boolean).join(' ');
   const command = COMMAND.test(path);
-  return tokensOf(`${command ? posix.basename(path, '.md') : fields.name?.value ?? ''}: ${SKILL.test(path) || command ? text.slice(0, 1536) : text}`);
+  return tokensOf(`${command ? posix.basename(path, '.md') : fields['name']?.value ?? ''}: ${SKILL.test(path) || command ? text.slice(0, 1536) : text}`);
 }
 
 const ROOT_INSTRUCTIONS = /^(\.claude\/)?(CLAUDE|AGENTS)\.md$/;
 const IMPORT = /(^|\s)@([\w./-]*[/.][\w/-]+)/g;
-const importsOf = (path, text) => [...prose(linesOf(text))].flatMap(([, line]) => [...line.replace(/`[^`]*`/g, ' ').matchAll(IMPORT)].map((m) => posix.join(posix.dirname(path), m[2])));
+const importsOf = (path: string, text: string) => [...prose(linesOf(text))].flatMap(([, line]) => [...line.replace(/`[^`]*`/g, ' ').matchAll(IMPORT)].map((m) => posix.join(posix.dirname(path), m[2]!)));
 
 // Text every session loads in at least one host, so the sum is an upper bound. Counted whole: root CLAUDE.md and AGENTS.md
 // (also in .claude/), root .claude/rules without `paths`, the files in alwaysLoadedFiles, and in-scope files these import up to
 // four hops (https://code.claude.com/docs/en/memory). Every other file counts its listing text.
 // Returns the always-loaded text it cannot count: imported files in the repository that git does not ignore outside the
 // measured set, and alwaysLoadedFiles patterns that match no measured file.
-function classify(root, cfg, files, texts) {
+function classify(root: string, cfg: Config, files: Record<string, FileInfo>, texts: Record<string, string>) {
   const extra = cfg.alwaysLoadedFiles.map(globRegex);
-  const unscopedRule = (p) => /^\.claude\/rules\/.+\.md$/.test(p) && !('paths' in frontMatter(linesOf(texts[p])).fields);
+  const unscopedRule = (p: string) => /^\.claude\/rules\/.+\.md$/.test(p) && !('paths' in frontMatter(linesOf(texts[p]!)).fields);
   const paths = Object.keys(files);
-  const unmeasured = cfg.alwaysLoadedFiles.filter((_, i) => !paths.some((p) => extra[i].test(p))).map((g) => `alwaysLoadedFiles ${g} matches no measured file`);
+  const unmeasured = cfg.alwaysLoadedFiles.filter((_, i) => !paths.some((p) => extra[i]!.test(p))).map((g) => `alwaysLoadedFiles ${g} matches no measured file`);
   let hop = paths.filter((p) => ROOT_INSTRUCTIONS.test(p) || unscopedRule(p) || extra.some((re) => re.test(p)));
   const whole = new Set(hop);
   for (let depth = 0; depth < 4 && hop.length; depth++) {
-    const next = new Set();
+    const next = new Set<string>();
     for (const from of hop) {
-      for (const p of importsOf(from, texts[from])) {
+      for (const p of importsOf(from, texts[from]!)) {
         if (Object.hasOwn(files, p)) { if (!whole.has(p)) next.add(p); }
         else if (!p.startsWith('../') && isFile(join(root, p)) && !ignored(root, p)) unmeasured.push(`${p}: loads every session (imported by ${from}) but is not measured (include, exclude)`);
       }
@@ -206,7 +221,7 @@ function classify(root, cfg, files, texts) {
     for (const p of hop) whole.add(p);
   }
   // A CLAUDE.md that links to AGENTS.md is one text: count each target once.
-  const seen = new Set();
+  const seen = new Set<string>();
   for (const [p, f] of Object.entries(files)) {
     const real = whole.has(p) ? realpathSync(join(root, p)) : null;
     f.always = real && !seen.has(real) ? f.tokens : f.listed;
@@ -215,21 +230,21 @@ function classify(root, cfg, files, texts) {
   return [...new Set(unmeasured)];
 }
 
-export function measure(root, cfg, only = []) {
-  const files = {};
-  const texts = {};
+export function measure(root: string, cfg: Config, only: string[] = []) {
+  const files: Record<string, FileInfo> = {};
+  const texts: Record<string, string> = {};
   for (const path of only.length ? only.map((p) => posix.normalize(p)) : scope(root, cfg)) {
     const text = texts[path] = readFileSync(join(root, path), 'utf8');
     files[path] = { lines: linesOf(text).length, bytes: Buffer.byteLength(text, 'utf8'), tokens: tokensOf(text), listed: listedTokens(path, linesOf(text), root), sha256: sha256(text) };
   }
   const unmeasured = classify(root, cfg, files, texts);
   const all = Object.values(files);
-  return { files, total: sum(all.map((f) => f.tokens)), listed: sum(all.map((f) => f.listed)), alwaysLoaded: sum(all.map((f) => f.always)), unmeasured };
+  return { files, total: sum(all.map((f) => f.tokens)), listed: sum(all.map((f) => f.listed)), alwaysLoaded: sum(all.map((f) => f.always!)), unmeasured };
 }
 
 // The 1-based line range that holds a protected span, whatever the line breaks and spacing are now; null when the text is gone.
-function locate(lines, span) {
-  const starts = [];
+function locate(lines: string[], span: string) {
+  const starts: [number, number][] = [];
   let joined = '';
   lines.forEach((line, i) => {
     const n = norm(line);
@@ -240,19 +255,19 @@ function locate(lines, span) {
   });
   const at = joined.indexOf(span);
   if (at < 0) return null;
-  const lineAt = (offset) => starts.findLast(([o]) => o <= offset)[1];
+  const lineAt = (offset: number) => starts.findLast(([o]) => o <= offset)![1];
   return { start: lineAt(at), end: lineAt(at + span.length - 1) };
 }
 
 // Lines outside code fences, as [1-based number, text].
-function* prose(lines) {
-  let fence;
+function* prose(lines: string[]): Generator<[number, string]> {
+  let fence: string | undefined;
   for (let i = 0; i < lines.length; i++) {
-    const mark = /^ {0,3}(`{3,}|~{3,})/.exec(lines[i])?.[1];
+    const mark = /^ {0,3}(`{3,}|~{3,})/.exec(lines[i]!)?.[1];
     if (mark) {
       if (!fence) fence = mark;
       else if (mark[0] === fence[0] && mark.length >= fence.length) fence = undefined;
-    } else if (!fence) yield [i + 1, lines[i]];
+    } else if (!fence) yield [i + 1, lines[i]!];
   }
 }
 
@@ -264,18 +279,18 @@ const HEADING = /^ {0,3}(#{1,6})[ \t](.*)$/;
 
 // Candidates only: the patterns miss rules worded another way, so the reader of the file adds those by hand.
 // A listed description is one line whose trigger and boundary sentences ("Use when", "Do not use") route every session.
-function suggest(lines, path = '', root = '.') {
-  const ranges = [];
-  const text = (n) => lines[n - 1] ?? '';
-  const description = routing(path, lines, root)?.description;
+function suggest(lines: string[], path = '', root = '.') {
+  const ranges: Range[] = [];
+  const text = (n: number) => lines[n - 1] ?? '';
+  const description = routing(path, lines, root)?.['description'];
   if (description) ranges.push({ start: description.line, end: description.end, reason: 'routing description' });
   for (const [no, line] of prose(lines)) {
     const h = HEADING.exec(line);
-    if (h && h[1].length > 1 && SECTION.test(h[2])) {
+    if (h && h[1]!.length > 1 && SECTION.test(h[2]!)) {
       let end = no;
-      while (end < lines.length && !(HEADING.exec(text(end + 1))?.[1].length <= h[1].length)) end++;
+      while (end < lines.length && !((HEADING.exec(text(end + 1))?.[1]!.length ?? Infinity) <= h[1]!.length)) end++;
       while (end > no && !text(end).trim()) end--;
-      ranges.push({ start: no, end, reason: `section "${h[2].trim()}"` });
+      ranges.push({ start: no, end, reason: `section "${h[2]!.trim()}"` });
     } else if (!h && (RULE.test(line) || LEGAL.test(line))) {
       let start = no;
       let end = no;
@@ -285,7 +300,7 @@ function suggest(lines, path = '', root = '.') {
     }
   }
   ranges.sort((a, b) => a.start - b.start || b.end - a.end);
-  const merged = [];
+  const merged: Range[] = [];
   for (const r of ranges) {
     const last = merged.at(-1);
     if (last && r.start <= last.end + 1) last.end = Math.max(last.end, r.end);
@@ -294,18 +309,19 @@ function suggest(lines, path = '', root = '.') {
   return merged;
 }
 
-function addProtected(root, cfg, refs) {
+function addProtected(root: string, cfg: Config, refs: string[]) {
   const protect = [...cfg.protect];
   const files = scope(root, cfg);
   for (const ref of refs) {
     const m = /^(.+):(\d+)-(\d+)$/.exec(ref);
     if (!m) throw new Error(`protect --add takes <file>:<start>-<end>, got ${ref}`);
-    const [, typed, start, end] = m;
+    // The three groups always match.
+    const [, typed, start, end] = m as unknown as [string, string, string, string];
     const file = posix.normalize(typed);
     if (!files.includes(file)) throw new Error(`${ref}: not a measured file (include, exclude)`);
     const lines = linesOf(readFileSync(join(root, file), 'utf8'));
     if (+start < 1 || +end > lines.length || +start > +end) throw new Error(`${ref}: the file has ${lines.length} lines`);
-    const text = norm(lines.slice(start - 1, end).join(' '));
+    const text = norm(lines.slice(+start - 1, +end).join(' '));
     if (text && !protect.some((p) => p.file === file && p.text === text)) protect.push({ file, text });
   }
   saveConfig(root, { ...cfg.raw, protect });
@@ -314,9 +330,9 @@ function addProtected(root, cfg, refs) {
 
 // The protect entries that guard nothing, each with its message: the text is gone from its file, or the file is not measured,
 // so no cut and no check reads it. `contents` stands in for files on disk.
-function lostSpans(root, cfg, contents = {}) {
+function lostSpans(root: string, cfg: Config, contents: Record<string, string> = {}) {
   const files = scope(root, cfg);
-  const read = (path) => contents[path] ?? readFileSync(join(root, path), 'utf8');
+  const read = (path: string) => contents[path] ?? readFileSync(join(root, path), 'utf8');
   return cfg.protect.flatMap((entry) => {
     const { file, text } = entry;
     const quote = `"${text.slice(0, 80)}"`;
@@ -328,14 +344,14 @@ function lostSpans(root, cfg, contents = {}) {
 }
 
 // A plan is { "cuts": [{ "file", "start", "end", "reason", "sha256" }] }. Cuts delete whole lines; nothing is reworded.
-function planCuts(root, cfg, plan) {
-  const errors = [];
-  const warnings = [];
-  const contents = {};
-  const rows = [];
+function planCuts(root: string, cfg: Config, plan: Plan) {
+  const errors: string[] = [];
+  const warnings: string[] = [];
+  const contents: Record<string, string> = {};
+  const rows: { file: string; start: number; end: number; freed: number; reason: string | undefined }[] = [];
   const inScope = new Set(scope(root, cfg));
   // Each planned file as read once: its sha256 check and both protect checks judge the same bytes.
-  const original = {};
+  const original: Record<string, string> = {};
   const byFile = Map.groupBy(plan.cuts ?? [], (c) => c.file);
   for (const [file, cuts] of byFile) {
     // The config holds the protect list: a cut there could remove the guard that checks this plan.
@@ -348,7 +364,7 @@ function planCuts(root, cfg, plan) {
     const raw = text.split(/(?<=\n)/).filter(Boolean);
     cuts.sort((a, b) => a.start - b.start);
     const head = frontMatter(lines).end;
-    const inFile = (c) => Number.isInteger(c.start) && Number.isInteger(c.end) && c.start >= 1 && c.end <= lines.length && c.start <= c.end;
+    const inFile = (c: Cut) => Number.isInteger(c.start) && Number.isInteger(c.end) && c.start >= 1 && c.end <= lines.length && c.start <= c.end;
     for (const [i, c] of cuts.entries()) {
       const at = `${file}:${c.start}-${c.end}`;
       if (!inFile(c)) errors.push(`${at}: not a line range of this file (${lines.length} lines)`);
@@ -356,7 +372,7 @@ function planCuts(root, cfg, plan) {
       if (!c.reason?.trim()) errors.push(`${at}: no reason`);
       if (!c.sha256) errors.push(`${at}: no sha256: take it from measure --json`);
       else if (c.sha256 !== sha256(text)) errors.push(`${at}: the file changed since the plan was made; measure again`);
-      if (i && c.start <= cuts[i - 1].end) errors.push(`${at}: overlaps ${file}:${cuts[i - 1].start}-${cuts[i - 1].end}`);
+      if (i && c.start <= cuts[i - 1]!.end) errors.push(`${at}: overlaps ${file}:${cuts[i - 1]!.start}-${cuts[i - 1]!.end}`);
     }
     // Only ranges inside the file: an end far beyond it would allocate one entry per line number.
     const drop = new Set(cuts.filter(inFile).flatMap((c) => Array.from({ length: Math.max(0, c.end - c.start + 1) }, (_, k) => c.start + k)));
@@ -368,7 +384,7 @@ function planCuts(root, cfg, plan) {
   // A protect entry on an unmeasured file guards nothing, so it refuses the plan; text gone before the plan is the plan's to report, not to refuse,
   // unless the plan cuts a copy of it from another file: that copy can be the last one.
   const goneBefore = new Set(lostSpans(root, cfg, original).map((l) => l.entry));
-  const cutsCopy = (text) => Object.keys(contents).some((p) => locate(linesOf(original[p]), text) && !locate(linesOf(contents[p]), text));
+  const cutsCopy = (text: string) => Object.keys(contents).some((p) => locate(linesOf(original[p]!), text) && !locate(linesOf(contents[p]!), text));
   for (const { entry, message } of lostSpans(root, cfg, contents)) {
     if (!inScope.has(entry.file)) errors.push(`refused, a protect entry guards no measured file:${message}`);
     else if (goneBefore.has(entry) && !cutsCopy(entry.text)) warnings.push(`already gone before this plan: ${message}`);
@@ -380,30 +396,30 @@ function planCuts(root, cfg, plan) {
   // Per file the lines its spans cover, so overlapping spans count once.
   const floor = sum([...Map.groupBy(cfg.protect.filter((p) => before.files[p.file]), (p) => p.file)].map(([file, spans]) => {
     const lines = linesOf(readFileSync(join(root, file), 'utf8'));
-    const keep = new Set(spans.map((p) => locate(lines, p.text)).filter(Boolean).flatMap((r) => Array.from({ length: r.end - r.start + 1 }, (_, k) => r.start + k)));
+    const keep = new Set(spans.map((p) => locate(lines, p.text)).filter((r) => r !== null).flatMap((r) => Array.from({ length: r.end - r.start + 1 }, (_, k) => r.start + k)));
     return tokensOf(lines.filter((_, i) => keep.has(i + 1)).map((l) => `${l}\n`).join(''));
   }));
   return { errors, warnings, contents, rows, before: before.total, after: sum(Object.values(after)), floor };
 }
 
 // A heading's text without its closing `#` sequence.
-const headingText = (text) => {
+const headingText = (text: string) => {
   const t = text.trim();
   let end = t.length;
   while (end > 0 && t[end - 1] === '#') end--;
   return t.slice(0, end).trimEnd();
 };
-const slug = (heading) => heading.replace(/\[([^[\]]*)\]\([^()]*\)/g, '$1').replace(/[`*]/g, '').trim().toLowerCase().replace(/[^\p{L}\p{N} _-]/gu, '').replace(/ /g, '-');
+const slug = (heading: string) => heading.replace(/\[([^[\]]*)\]\([^()]*\)/g, '$1').replace(/[`*]/g, '').trim().toLowerCase().replace(/[^\p{L}\p{N} _-]/gu, '').replace(/ /g, '-');
 
 // Heading anchors as GitHub builds them (a repeated heading gets -1, -2), plus explicit name and id attributes.
-function anchorsOf(text) {
-  const out = new Set();
-  const seen = new Map();
+function anchorsOf(text: string) {
+  const out = new Set<string>();
+  const seen = new Map<string, number>();
   for (const [, line] of prose(linesOf(text))) {
-    for (const [, id] of line.matchAll(/<[a-z]+\s[^>]*\b(?:name|id)="([^"]+)"/g)) out.add(id.toLowerCase());
+    for (const [, id] of line.matchAll(/<[a-z]+\s[^>]*\b(?:name|id)="([^"]+)"/g)) out.add(id!.toLowerCase());
     const h = HEADING.exec(line);
     if (!h) continue;
-    const base = slug(headingText(h[2]));
+    const base = slug(headingText(h[2]!));
     const n = seen.get(base) ?? 0;
     seen.set(base, n + 1);
     out.add(n ? `${base}-${n}` : base);
@@ -411,13 +427,13 @@ function anchorsOf(text) {
   return out;
 }
 
-const isFile = (p) => existsSync(p) && statSync(p).isFile();
-const decode = (s) => { try { return decodeURIComponent(s); } catch { return s; } };
+const isFile = (p: string) => existsSync(p) && statSync(p).isFile();
+const decode = (s: string) => { try { return decodeURIComponent(s); } catch { return s; } };
 
 // The path in a backticked token, without trailing punctuation, a `#fragment` or a `:line` or `:start-end` suffix.
-function pathOf(token) {
+function pathOf(token: string) {
   let end = token.length;
-  while (end > 0 && '.,;:'.includes(token[end - 1])) end--;
+  while (end > 0 && '.,;:'.includes(token[end - 1]!)) end--;
   const t = token.slice(0, end);
   const hash = t.indexOf('#');
   if (hash >= 0) return t.slice(0, hash);
@@ -429,18 +445,18 @@ function pathOf(token) {
 // or bare with backslash escapes and balanced parentheses (three levels, the depth the spec asks for); an inline link may
 // close with a title in "", '' or (), where a backslash escapes the delimiter.
 const CHAR = String.raw`\\.|[^()\s\\]`;
-const nest = (inner) => String.raw`\((?:${CHAR}${inner})*\)`;
+const nest = (inner: string): string => String.raw`\((?:${CHAR}${inner})*\)`;
 const DESTINATION = String.raw`(?:<((?:\\.|[^<>\n\\])*)>|(?!<)((?:${CHAR}|${nest(`|${nest(`|${nest('')}`)}`)})+))`;
 const INLINE = new RegExp(String.raw`\]\(\s*${DESTINATION}(?:\s+(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\((?:\\.|[^()\\])*\)))?\s*\)`, 'g');
 const DEFINITION = new RegExp(String.raw`^ {0,3}\[(?!\^)[^\]]+\]:\s*${DESTINATION}`);
-const unescape = (s) => s.replace(/\\([!-/:-@[-`{-~])/g, '$1');
+const unescape = (s: string) => s.replace(/\\([!-/:-@[-`{-~])/g, '$1');
 
 // Claude Code replaces ${CLAUDE_PLUGIN_ROOT} with the plugin folder when it loads a plugin file
 // (https://code.claude.com/docs/en/plugins-reference#environment-variables).
 const PLUGIN_ROOT = '${CLAUDE_PLUGIN_ROOT}/';
 
 // The plugin folder that holds a file: the nearest folder from `dir` up to `root` with .claude-plugin/plugin.json.
-function pluginFolder(root, dir) {
+function pluginFolder(root: string, dir: string) {
   for (let d = dir; ; d = dirname(d)) {
     if (existsSync(join(d, '.claude-plugin', 'plugin.json'))) return d;
     if (d === root || d === dirname(d)) return undefined;
@@ -448,102 +464,103 @@ function pluginFolder(root, dir) {
 }
 
 // Dead references: links, heading anchors and CLAUDE.md imports are errors; a backticked path is a warning, as that match is a heuristic.
-function deadRefs(root, cfg, paths = scope(root, cfg)) {
-  const out = [];
-  const anchors = new Map();
-  const anchorsIn = (abs) => anchors.get(abs) ?? anchors.set(abs, anchorsOf(readFileSync(abs, 'utf8'))).get(abs);
-  const ignored = (target) => cfg.ignoreRefs.some((re) => re.test(target));
+function deadRefs(root: string, cfg: Config, paths = scope(root, cfg)) {
+  const out: Ref[] = [];
+  const anchors = new Map<string, Set<string>>();
+  const anchorsIn = (abs: string) => anchors.get(abs) ?? anchors.set(abs, anchorsOf(readFileSync(abs, 'utf8'))).get(abs)!;
+  const ignored = (target: string) => cfg.ignoreRefs.some((re) => re.test(target));
   for (const file of paths) {
     const abs = join(root, file);
     const dir = dirname(abs);
     const imports = /(^|\/)CLAUDE(\.local)?\.md$/.test(file);
     for (const [line, raw] of prose(linesOf(readFileSync(abs, 'utf8')))) {
       const plain = raw.replace(/`[^`]*`/g, (m) => ' '.repeat(m.length));
-      const dead = (kind, target, level = 'error') => { if (!ignored(target)) out.push({ file, line, kind, target, level }); };
+      const dead = (kind: string, target: string, level = 'error') => { if (!ignored(target)) out.push({ file, line, kind, target, level }); };
       // Inline links, and the definition of a reference link (`[s]: #setup`); a footnote (`[^1]:`) is no link.
       const definition = DEFINITION.exec(plain);
-      for (const target of [...plain.matchAll(INLINE), ...(definition ? [definition] : [])].map((m) => unescape(m[1] ?? m[2]))) {
+      for (const target of [...plain.matchAll(INLINE), ...(definition ? [definition] : [])].map((m) => unescape(m[1] ?? m[2]!))) {
         if (/^([a-z][a-z0-9+.-]*:|\/\/)/i.test(target)) continue;
         const [path, fragment] = target.split('#');
-        const clean = decode(path.split('?')[0]);
+        const clean = decode(path!.split('?')[0]!);
         const plugin = clean.startsWith(PLUGIN_ROOT) && pluginFolder(root, dir);
         const to = !clean ? abs : plugin ? join(plugin, clean.slice(PLUGIN_ROOT.length)) : clean.startsWith('/') ? join(root, clean) : join(dir, clean);
         if (!existsSync(to)) dead('link', target);
         else if (fragment && to.endsWith('.md') && isFile(to) && !anchorsIn(to).has(decode(fragment).toLowerCase())) dead('anchor', target);
       }
-      if (imports) for (const [, , target] of plain.matchAll(IMPORT)) if (!existsSync(join(dir, target))) dead('import', `@${target}`);
+      if (imports) for (const [, , target] of plain.matchAll(IMPORT)) if (!existsSync(join(dir, target!))) dead('import', `@${target}`);
       for (const [, token] of raw.matchAll(/`([^`\s]+)`/g)) {
-        const path = pathOf(token);
+        const path = pathOf(token!);
         if (!/^(\.{1,2}\/)?[\w@.-]+(\/[\w@.-]+)+\/?$/.test(path)) continue;
         if ([dir, root].some((base) => existsSync(join(base, path)))) continue;
-        const first = path.split('/')[0];
-        if (first.startsWith('.') ? /^\.{1,2}$/.test(first) || existsSync(join(root, first)) : [dir, root].some((base) => existsSync(join(base, first)))) dead('path', token, 'warning');
+        const first = path.split('/')[0]!;
+        if (first.startsWith('.') ? /^\.{1,2}$/.test(first) || existsSync(join(root, first)) : [dir, root].some((base) => existsSync(join(base, first)))) dead('path', token!, 'warning');
       }
     }
   }
   return out;
 }
 
-const signed = (n) => (n > 0 ? `+${n}` : `${n}`);
-const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
-const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
+const signed = (n: number) => (n > 0 ? `+${n}` : `${n}`);
+const isObject = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v);
+const isNumber = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 
 // What invoking each skill loads before the files the config names as read first: its SKILL.md body, as the front matter is
 // listing text. Every skill's body can load: `user-invocable` and `disable-model-invocation` change only who invokes it
 // (https://code.claude.com/docs/en/skills).
-function measuredSkills(root, files) {
+function measuredSkills(root: string, files: Record<string, FileInfo>) {
   return Object.fromEntries(Object.keys(files).filter((p) => SKILL.test(p)).map((p) => {
     const lines = linesOf(readFileSync(join(root, p), 'utf8'));
     return [p, tokensOf(lines.slice(frontMatter(lines).end).join('\n'))];
   }));
 }
-const isPaths = (v) => Array.isArray(v) && v.every((f) => typeof f === 'string');
-const readFirstTokens = (root, entry) => sum((isPaths(entry.readFirst) ? entry.readFirst : []).filter((f) => isFile(join(root, f))).map((f) => tokensOf(readFileSync(join(root, f), 'utf8'))));
+const isPaths = (v: unknown): v is string[] => Array.isArray(v) && v.every((f) => typeof f === 'string');
+const readFirstTokens = (root: string, entry: Record<string, unknown>) => sum((isPaths(entry['readFirst']) ? entry['readFirst'] : []).filter((f) => isFile(join(root, f))).map((f) => tokensOf(readFileSync(join(root, f), 'utf8'))));
 // The headroom rule for a new limit: the measured load plus 10 percent, rounded up to the next 100.
-const suggested = (tokens) => Math.ceil((tokens * 11) / 1000) * 100;
-const entryHint = (p, tokens) => `"${p}": { "max": ${suggested(tokens)} } in budget.skills`;
+const suggested = (tokens: number) => Math.ceil((tokens * 11) / 1000) * 100;
+const entryHint = (p: string, tokens: number) => `"${p}": { "max": ${suggested(tokens)} } in budget.skills`;
 
 const BUDGET_KEYS = ['alwaysLoaded', 'listed', 'files', 'skills'];
 const SKILL_KEYS = ['max', 'readFirst'];
 // The cap of a skill without an entry of its own.
 const DEFAULT = 'default';
-const limitErrors = (at, max) => (!isNumber(max) ? [`${at} is not a number`] : max < 0 ? [`${at} is negative`] : []);
+const limitErrors = (at: string, max: unknown) => (!isNumber(max) ? [`${at} is not a number`] : max < 0 ? [`${at} is negative`] : []);
 
 // A budget the caps cannot read would pass silently: a misspelled key, a string, a capped file that is no longer measured,
 // a skill without a cap.
-function budgetErrors(root, budget, files, skills) {
+function budgetErrors(root: string, budget: unknown, files: Record<string, FileInfo>, skills: Record<string, number>) {
   if (!isObject(budget)) return ['budget is not an object'];
   const out = Object.keys(budget).filter((k) => !BUDGET_KEYS.includes(k)).map((k) => `budget.${k} is not a budget key (${BUDGET_KEYS.join(', ')})`);
   out.push(...['alwaysLoaded', 'listed'].filter((k) => k in budget && !isNumber(budget[k])).map((k) => `budget.${k} is not a number`));
-  if ('files' in budget && !isObject(budget.files)) out.push('budget.files is not an object');
-  for (const [p, max] of Object.entries(isObject(budget.files) ? budget.files : {})) {
+  if ('files' in budget && !isObject(budget['files'])) out.push('budget.files is not an object');
+  for (const [p, max] of Object.entries(isObject(budget['files']) ? budget['files'] : {})) {
     out.push(...limitErrors(`budget.files ${p}`, max));
     if (!Object.hasOwn(files, p)) out.push(`budget.files ${p} is not a measured file`);
   }
   if (!('skills' in budget)) return out;
-  if (!isObject(budget.skills)) return [...out, 'budget.skills is not an object'];
-  for (const [p, entry] of Object.entries(budget.skills)) {
+  const skillEntries = budget['skills'];
+  if (!isObject(skillEntries)) return [...out, 'budget.skills is not an object'];
+  for (const [p, entry] of Object.entries(skillEntries)) {
     const at = `budget.skills ${p}`;
     const keys = p === DEFAULT ? ['max'] : SKILL_KEYS;
     if (p !== DEFAULT && !Object.hasOwn(skills, p)) out.push(`${at} is not a measured skill`);
     if (!isObject(entry)) { out.push(`${at} is not an object`); continue; }
     out.push(...Object.keys(entry).filter((k) => !keys.includes(k)).map((k) => `${at}: ${k} is not a key (${keys.join(', ')})`));
-    out.push(...limitErrors(`${at}: max`, entry.max));
+    out.push(...limitErrors(`${at}: max`, entry['max']));
     if (!('readFirst' in entry) || p === DEFAULT) continue;
-    if (!isPaths(entry.readFirst)) out.push(`${at}: readFirst is not a list of paths`);
-    else out.push(...entry.readFirst.filter((f) => !isFile(join(root, f))).map((f) => `${at}: read-first file ${f} does not exist`));
+    if (!isPaths(entry['readFirst'])) out.push(`${at}: readFirst is not a list of paths`);
+    else out.push(...entry['readFirst'].filter((f) => !isFile(join(root, f))).map((f) => `${at}: read-first file ${f} does not exist`));
   }
-  if (!Object.hasOwn(budget.skills, DEFAULT)) {
-    out.push(...Object.entries(skills).filter(([p]) => !Object.hasOwn(budget.skills, p)).map(([p, tokens]) => `${p}: ${tokens} on invocation and no budget.skills entry or default; add ${entryHint(p, tokens)}`));
+  if (!Object.hasOwn(skillEntries, DEFAULT)) {
+    out.push(...Object.entries(skills).filter(([p]) => !Object.hasOwn(skillEntries, p)).map(([p, tokens]) => `${p}: ${tokens} on invocation and no budget.skills entry or default; add ${entryHint(p, tokens)}`));
   }
   return out;
 }
-const change = (before, now) => `${before == null ? '' : `${before} before, `}${now} now`;
+const change = (before: number | undefined, now: number) => `${before == null ? '' : `${before} before, `}${now} now`;
 
 // The report of the CI check and of the skill's verify step, as Markdown.
-export function check(root, cfg, against, budgetOnly = false) {
+export function check(root: string, cfg: Config, against?: Measure, budgetOnly = false) {
   const now = measure(root, cfg);
-  const prev = against ? Object.fromEntries(Object.entries(against.files).map(([p, f]) => [p, f.tokens])) : cfg.baseline;
+  const prev: Record<string, number> = against ? Object.fromEntries(Object.entries(against.files).map(([p, f]) => [p, f.tokens])) : cfg.baseline;
   const known = Object.keys(prev).length > 0;
   const paths = [...new Set([...Object.keys(prev), ...Object.keys(now.files)])].sort(byCodeUnit);
   const changed = paths.filter((p) => (prev[p] ?? 0) !== (now.files[p]?.tokens ?? 0));
@@ -558,15 +575,15 @@ export function check(root, cfg, against, budgetOnly = false) {
   const refs = deadRefs(root, cfg);
   const broken = [...lostSpans(root, cfg).map((l) => l.message),...refs.filter((r) => r.level === 'error').map((r) => `${r.file}:${r.line}: dead ${r.kind} ${r.target}`)];
   const skills = measuredSkills(root, now.files);
-  const entries = isObject(cfg.budget.skills) ? cfg.budget.skills : {};
+  const entries: Record<string, unknown> = isObject(cfg.budget.skills) ? cfg.budget.skills : {};
   const fallback = isObject(entries[DEFAULT]) ? entries[DEFAULT] : undefined;
   const loads = Object.keys(skills).flatMap((p) => {
     const own = Object.hasOwn(entries, p) && isObject(entries[p]) ? entries[p] : undefined;
     const entry = own ?? fallback;
-    const tokens = skills[p] + (own ? readFirstTokens(root, own) : 0);
+    const tokens = skills[p]! + (own ? readFirstTokens(root, own) : 0);
     // Raising an existing entry changes only its max, so its read-first files stay counted.
     const fix = own ? `raise its max in budget.skills to ${suggested(tokens)}` : `add ${entryHint(p, tokens)}`;
-    return entry ? [{ path: p, tokens, max: entry.max, by: own ? 'its budget' : 'the default budget', fix }] : [];
+    return entry ? [{ path: p, tokens, max: entry['max'] as number, by: own ? 'its budget' : 'the default budget', fix }] : [];
   });
   const failures = [
     // The raw value: loadConfig reads a null budget as none.
@@ -575,7 +592,7 @@ export function check(root, cfg, against, budgetOnly = false) {
     ...(budgetOnly ? [] : broken),
     ...(cfg.budget.alwaysLoaded != null && now.alwaysLoaded > cfg.budget.alwaysLoaded ? [`always loaded ${now.alwaysLoaded} is above the budget ${cfg.budget.alwaysLoaded}`] : []),
     ...(cfg.budget.listed != null && now.listed > cfg.budget.listed ? [`listed ${now.listed} is above the budget ${cfg.budget.listed}`] : []),
-    ...Object.entries(cfg.budget.files ?? {}).filter(([p, max]) => max >= 0 && Object.hasOwn(now.files, p) && now.files[p].tokens > max).map(([p, max]) => `${p}: ${now.files[p].tokens} is above its budget ${max}`),
+    ...Object.entries(cfg.budget.files ?? {}).filter(([p, max]) => max >= 0 && Object.hasOwn(now.files, p) && now.files[p]!.tokens > max).map(([p, max]) => `${p}: ${now.files[p]!.tokens} is above its budget ${max}`),
     ...loads.filter((l) => l.max >= 0 && l.tokens > l.max).map((l) => `${l.path}: ${l.tokens} on invocation is above ${l.by} ${l.max}; to raise it, ${l.fix}`),
   ];
   const warnings = [...(budgetOnly ? broken : []), ...refs.filter((r) => r.level === 'warning').map((r) => `${r.file}:${r.line}: path ${r.target} not found`)];
@@ -589,17 +606,18 @@ export function check(root, cfg, against, budgetOnly = false) {
   return { ok: failures.length === 0, failures, warnings, text: out.join('\n'), total: now.total };
 }
 
-function options(argv) {
-  const opts = { _: [] };
+function options(argv: string[]) {
+  const opts: Options = { _: [] };
   for (let i = 0; i < argv.length; i++) {
-    if (['--root', '--plan', '--against'].includes(argv[i])) opts[argv[i].slice(2)] = argv[++i];
-    else if (argv[i].startsWith('--')) opts[argv[i].slice(2)] = true;
-    else opts._.push(argv[i]);
+    const arg = argv[i]!;
+    if (['--root', '--plan', '--against'].includes(arg)) (opts as Record<string, unknown>)[arg.slice(2)] = argv[++i];
+    else if (arg.startsWith('--')) (opts as Record<string, unknown>)[arg.slice(2)] = true;
+    else opts._.push(arg);
   }
   return opts;
 }
 
-export function run(argv, print = console.log) {
+export function run(argv: string[], print: (line: string) => void = console.log) {
   const [command, ...rest] = argv;
   const opts = options(rest);
   const root = resolve(opts.root ?? '.');
@@ -629,7 +647,7 @@ export function run(argv, print = console.log) {
     return 0;
   }
   if (command === 'cut' && opts.plan) {
-    const plan = JSON.parse(readFileSync(opts.plan, 'utf8'));
+    const plan: Plan = JSON.parse(readFileSync(opts.plan, 'utf8'));
     const p = planCuts(root, cfg, plan);
     for (const r of p.rows) print(`${String(-r.freed).padStart(7)}  ${r.file}:${r.start}-${r.end}  ${r.reason ?? ''}`);
     print(`total ${p.before} -> ${p.after} estimated tokens; protected floor ${p.floor}`);
@@ -638,7 +656,7 @@ export function run(argv, print = console.log) {
     if (p.errors.length) return 1;
     if (!opts.apply) { print('dry run: nothing written (add --apply)'); return 0; }
     // A save since planCuts read the files would be overwritten: check every file again, then write all or nothing.
-    const changed = Object.keys(p.contents).filter((file) => sha256(readFileSync(join(root, file), 'utf8')) !== plan.cuts.find((c) => c.file === file).sha256);
+    const changed = Object.keys(p.contents).filter((file) => sha256(readFileSync(join(root, file), 'utf8')) !== plan.cuts!.find((c) => c.file === file)!.sha256);
     for (const file of changed) print(`error: ${file}: the file changed since the plan was checked; measure again`);
     if (changed.length) return 1;
     for (const [file, text] of Object.entries(p.contents)) writeFileSync(join(root, file), text);
@@ -666,7 +684,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToP
     process.exitCode = run(process.argv.slice(2));
   } catch (error) {
     // The message can carry git's text or a path: a control or format character there could rewrite the terminal line.
-    console.error(error.message.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, '?'));
+    console.error((error as Error).message.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, '?'));
     process.exitCode = 2;
   }
 }

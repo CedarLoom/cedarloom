@@ -14,7 +14,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { ADAPTERS } from '../../adapter/runtime.mts';
 import { gitProgram, program } from '../../hooks/git-program.mts';
-import { HOST_OPEN, limitsOf, PRIORITY, type Limits, type Watch as Watched } from '../../watcher/order.mts';
+import { HOST_OPEN, limitsOf, PRIORITY, type Limits, type Priority, type Watch as Watched } from '../../watcher/order.mts';
 
 // Rank for "never lower": the model first, then the effort. An effort below medium is refused on every host.
 export const MODELS = ['haiku', 'sonnet', 'opus', 'fable'];
@@ -39,15 +39,16 @@ const HOST_NAMES = { claude: 'Claude', codex: 'Codex', antigravity: 'Antigravity
 const DEFAULTS = fileURLToPath(new URL('models.json', import.meta.url));
 const HOST_MODELS = fileURLToPath(new URL('host-models.mts', import.meta.url));
 // The settings a repo layer (local or committed) may hold besides models, and those only the machine config may hold.
-const REPO_SETTINGS = ['features', 'mode', 'merge', 'sensitivePaths', 'hotFiles', 'trustedAuthors', 'alerts', 'resumeOnReply', 'daysKept', 'readyIssues', 'schedules'];
+const REPO_SETTINGS = ['features', 'mode', 'merge', 'sensitivePaths', 'hotFiles', 'trustedAuthors', 'alerts', 'resumeOnReply', 'daysKept', 'readyIssues', 'schedules', 'dispatchWorkflows'];
 // workerPermissionMode, runtime and terminalCommand are machine-only: a committed file must not raise what a worker may do or name a
 // command this machine runs; nor may it send this machine's notifications elsewhere (notify) or name the engine whose failure holds
 // its starts (containerEngine).
-// hosts and grades are machine-only for the same reason: only the owner names a host other than Claude.
-const MACHINE_ONLY = ['hosts', 'grades', 'maxWorkers', 'maxOpenPullRequests', 'workerPermissionMode', 'runtime', 'terminalCommand', 'worktreesBesideClone', 'coordinatorHours', 'sessionHours', 'watch', 'notify', 'containerEngine'];
-// daysKept decides what this machine deletes, and mode whether its sessions ask the user: a committed file, which any merged pull
-// request can change, may set neither.
-const NOT_COMMITTED = [...MACHINE_ONLY, 'daysKept', 'mode'];
+// hosts and grades are machine-only for the same reason: only the owner names a host other than Claude. pluginHost names the host whose
+// plugin install the cedarloom command runs on this machine. usage sets the accounts this machine's workers use up.
+const MACHINE_ONLY = ['hosts', 'grades', 'pluginHost', 'usage', 'maxWorkers', 'maxOpenPullRequests', 'workerPermissionMode', 'runtime', 'terminalCommand', 'worktreesBesideClone', 'coordinatorHours', 'sessionHours', 'watch', 'notify', 'containerEngine'];
+// daysKept decides what this machine deletes, mode whether its sessions ask the user, and dispatchWorkflows which workflows the GitHub
+// guard lets a session dispatch: a committed file, which any merged pull request can change, may set none of them.
+const NOT_COMMITTED = [...MACHINE_ONLY, 'daysKept', 'mode', 'dispatchWorkflows'];
 // The features each hook checks first, with their defaults. A committed file may turn a feature on, never off: a cloned
 // repository must not weaken a check or what the owner set on this machine.
 const FEATURES = { rules: true, guard: true, away: true, monitor: false };
@@ -56,14 +57,21 @@ const MODES = ['here', 'away'];
 // The machine config's keys; `monitor` holds the mishap log's folder, which mishap.mts reads and checks alone.
 const MACHINE_KEYS = ['$schema', 'models', 'monitor', 'repos', ...REPO_SETTINGS, ...MACHINE_ONLY];
 const REPO_KEYS = ['models', ...REPO_SETTINGS];
-// The committed file holds only these keys; limits, its repository's watcher limits, only it: the machine config sets them in watch.
-const COMMITTED_KEYS = ['$schema', ...REPO_KEYS.filter((k) => !NOT_COMMITTED.includes(k)), 'limits'];
+// The committed file holds only these keys; priority and limits, its repository's watcher limits, only there, as the machine config's
+// watch entry sets them on this machine.
+const COMMITTED_KEYS = ['$schema', 'priority', ...REPO_KEYS.filter((k) => !NOT_COMMITTED.includes(k)), 'limits'];
 const DAYS_KEPT = 7;
 const CLEANUP_TIME = '03:00';
 // The hours a coordinator or scheduled run of the watcher runs before the watcher stops it.
 const COORDINATOR_HOURS = 8;
 // The hours a pull request with cl:session and no worker on it stays unchanged before the watcher removes the label.
 const SESSION_HOURS = 2;
+// The hosts whose plugin install the cedarloom command runs (pluginHost), claude by default.
+const PLUGIN_HOSTS = ['claude', 'codex', 'antigravity'];
+// The hosts with a usage reader (skills/coordinate/host-usage.mts), and the used percent of an account's 5-hour and weekly windows at
+// which the watcher starts no more workers on it, by default.
+const USAGE_HOSTS = ['claude', 'codex', 'antigravity'] as const;
+const USAGE_LINES = { fiveHour: 90, weekly: 95 };
 // The most workers maxWorkers may allow: HARD_MAX of skills/coordinate/host-capacity.mts.
 const MAX_WORKERS = 64;
 // The most open pull requests a maxOpenPullRequests may allow.
@@ -85,6 +93,8 @@ const MERGES = 25;
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const AT = /^(?:(2w )?(Mon|Tue|Wed|Thu|Fri|Sat|Sun)|(1st|2nd|3rd|[4-9]th|1\dth|20th|21st|22nd|23rd|2[4-8]th)) ([01]\d|2[0-3]):([0-5]\d)$/;
 const AT_RULE = 'must be a weekday and time as "Mon 04:00", every 2 weeks as "2w Tue 04:00", or a day of the month from 1st to 28th as "1st 04:00", time 00:00 to 23:59';
+// A workflow file name as gh workflow run takes it: no folder, no leading - or ., no character a shell expands.
+const WORKFLOW_FILE = /^[A-Za-z0-9_][A-Za-z0-9._-]*\.ya?ml$/;
 // A GitHub label name: at most 50 characters, no comma (gh's --label splits on it), no space at either end, no leading - (gh would
 // read an option), no control or format character, and none of the watcher's own labels, which its claim sets and removes.
 const LABEL = /^(?![\s-])(?!.*\s$)(?!(?:cl:session|needs-owner)$)[^,\p{Cc}\p{Cf}\p{Zl}\p{Zp}]{1,50}$/iu;
@@ -122,8 +132,11 @@ type Resolved = {
   sensitivePaths: string[];
   hotFiles: string[];
   trustedAuthors: string[];
+  dispatchWorkflows: string[];
   alerts: boolean;
   daysKept: number;
+  pluginHost: string;
+  usage: { lines: Record<(typeof USAGE_HOSTS)[number], { fiveHour: number; weekly: number; layer: 'machine' | 'default' }> };
   maxWorkers: number | 'auto';
   maxOpenPullRequests: number;
   workerPermissionMode: string;
@@ -135,6 +148,7 @@ type Resolved = {
   sessionHours: number;
   resumeOnReply: boolean;
   readyIssues: { enabled: boolean; label: string };
+  priority: Priority | null;
   // The repository's watcher limits, null where no repository is named.
   limits: Limits | null;
   schedules: { enabled: boolean; minRoom: number; runs: Record<keyof typeof RUN_TIMES, ScheduledRun> };
@@ -383,6 +397,8 @@ function settingErrors(section: Record<string, unknown>, prefix: string, layer: 
   if (section['sensitivePaths'] !== undefined && !isPaths(section['sensitivePaths'])) found.push(`${prefix}sensitivePaths: ${PATHS}`);
   if (section['hotFiles'] !== undefined && !isFiles(section['hotFiles'])) found.push(`${prefix}hotFiles: ${FILES}`);
   if (section['trustedAuthors'] !== undefined && !isStrings(section['trustedAuthors'])) found.push(`${prefix}trustedAuthors: must be a list of non-empty strings`);
+  const dispatch = section['dispatchWorkflows'];
+  if (dispatch !== undefined && !(Array.isArray(dispatch) && dispatch.every((f) => typeof f === 'string' && WORKFLOW_FILE.test(f)))) found.push(`${prefix}dispatchWorkflows: must be a list of workflow file names as snapshots.yml, without a folder`);
   if (section['alerts'] !== undefined && typeof section['alerts'] !== 'boolean') found.push(`${prefix}alerts: must be true or false`);
   if (section['resumeOnReply'] !== undefined && typeof section['resumeOnReply'] !== 'boolean') found.push(`${prefix}resumeOnReply: must be true or false`);
   const days = section['daysKept'];
@@ -402,11 +418,12 @@ function settingErrors(section: Record<string, unknown>, prefix: string, layer: 
   return found;
 }
 
-// An https URL with a topic path and nothing else: the topic name is the secret, so it travels encrypted (https://docs.ntfy.sh/publish/).
-function ntfyTopic(value: unknown): boolean {
-  if (typeof value !== 'string' || !URL.canParse(value)) return false;
+// An https URL with a path and nothing else: the path is the secret, as an ntfy topic name (https://docs.ntfy.sh/publish/) or a
+// healthchecks.io ping URL is, so it travels encrypted. A bare `?` or `#`, which URL drops, and white space, which it trims, are refused too.
+export function secretUrl(value: unknown): boolean {
+  if (typeof value !== 'string' || /[?#\s\p{Cc}]/u.test(value) || !URL.canParse(value)) return false;
   const url = new URL(value);
-  return url.protocol === 'https:' && !url.username && !url.password && !url.search && !url.hash && url.pathname.length > 1;
+  return url.protocol === 'https:' && !url.username && !url.password && /[^/]/.test(url.pathname);
 }
 
 // The errors of the limits of a watch entry or the committed file at path: maxWorkers and maxOpenPullRequests, each a whole number.
@@ -437,6 +454,22 @@ function machineErrors(doc: unknown, defaults: Grades): string[] {
   found.push(...badGrades);
   if (doc['hosts'] !== undefined && !badGrades.length) found.push(...hostsErrors(doc['hosts'], 'hosts', gradeTable(defaults, doc['grades'])));
   found.push(...settingErrors(doc, '', 'machine'));
+  if (doc['pluginHost'] !== undefined && !PLUGIN_HOSTS.includes(doc['pluginHost'] as string)) found.push(`pluginHost: must be one of ${PLUGIN_HOSTS.join(', ')}`);
+  const usage = doc['usage'];
+  if (usage !== undefined) {
+    const bad = unknownKeys(usage, 'usage', ['lines']);
+    const lines = isObject(usage) ? usage['lines'] : undefined;
+    if (bad.length || lines === undefined) found.push(...bad);
+    else {
+      const badHosts = unknownKeys(lines, 'usage.lines', [...USAGE_HOSTS]);
+      found.push(...badHosts);
+      for (const [host, entry] of badHosts.length ? [] : entries(lines as Record<string, unknown>)) {
+        const badLines = unknownKeys(entry, `usage.lines.${host}`, ['fiveHour', 'weekly']);
+        found.push(...badLines);
+        if (!badLines.length) for (const [key, pct] of entries(entry as Record<string, unknown>)) if (!(typeof pct === 'number' && pct >= 1 && pct <= 100)) found.push(`usage.lines.${host}.${key}: must be a percent from 1 to 100`);
+      }
+    }
+  }
   const max = doc['maxWorkers'];
   if (max !== undefined && max !== 'auto' && !(typeof max === 'number' && Number.isInteger(max) && max >= 1 && max <= MAX_WORKERS)) found.push(`maxWorkers: must be "auto" or a whole number from 1 to ${MAX_WORKERS}`);
   if (doc['maxOpenPullRequests'] !== undefined && !isWhole(doc['maxOpenPullRequests'], 1, MAX_OPEN)) found.push(`maxOpenPullRequests: must be a whole number from 1 to ${MAX_OPEN}`);
@@ -456,9 +489,12 @@ function machineErrors(doc: unknown, defaults: Grades): string[] {
   if (doc['containerEngine'] !== undefined && doc['containerEngine'] !== 'podman') found.push('containerEngine: must be "podman", the only engine the machine checks know');
   const notify = doc['notify'];
   if (notify !== undefined) {
-    const bad = unknownKeys(notify, 'notify', ['ntfy']);
+    const bad = unknownKeys(notify, 'notify', ['ntfy', 'heartbeat']);
     if (bad.length || !isObject(notify)) found.push(...bad);
-    else if (notify['ntfy'] !== undefined && !ntfyTopic(notify['ntfy'])) found.push('notify.ntfy: must be the https URL of an ntfy topic, as https://ntfy.sh/<topic>');
+    else {
+      if (notify['ntfy'] !== undefined && !secretUrl(notify['ntfy'])) found.push('notify.ntfy: must be the https URL of an ntfy topic, as https://ntfy.sh/<topic>');
+      if (notify['heartbeat'] !== undefined && !secretUrl(notify['heartbeat'])) found.push('notify.heartbeat: must be the https ping URL of a heartbeat check, as https://hc-ping.com/<uuid>');
+    }
   }
   const watch = doc['watch'];
   if (watch !== undefined) {
@@ -567,7 +603,7 @@ function gitEnv() {
   const fromHook = Object.keys(process.env).some((k) => REPO_VARS.test(k));
   return { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !REPO_VARS.test(k) && !(fromHook && CONFIG_VARS.test(k)))), GIT_TERMINAL_PROMPT: '0' };
 }
-const runGit = (git: string, folder: string, args: string[]) => execFileSync(git, ['-C', folder, ...args], { env: gitEnv(), encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 10_000, killSignal: 'SIGKILL', windowsHide: true }).trim();
+export const runGit = (git: string, folder: string, args: string[]) => execFileSync(git, ['-C', folder, ...args], { env: gitEnv(), encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 10_000, killSignal: 'SIGKILL', windowsHide: true }).trim();
 
 // The owner/repo the project's origin names, or undefined without git, a repository or an origin.
 function originRepo(project: string): string | undefined {
@@ -625,9 +661,10 @@ const unknownCommitted = (doc: Record<string, unknown>) => entries(doc).map(([k]
 // The errors of the committed file: machine config keys it may not hold, the repo settings and models.
 function committedErrors(doc: Record<string, unknown>): string[] {
   const machine = MACHINE_KEYS.filter((k) => doc[k] !== undefined && !COMMITTED_KEYS.includes(k) && !NOT_COMMITTED.includes(k)).map((k) => `${k}: machine config only, set it there`);
+  const priority = doc['priority'] !== undefined && !(PRIORITY as readonly unknown[]).includes(doc['priority']) ? [`priority: must be one of ${PRIORITY.join(', ')}`] : [];
   const limits = doc['limits'] === undefined ? [] : unknownKeys(doc['limits'], 'limits', ['maxWorkers', 'maxOpenPullRequests']);
   if (!limits.length && isObject(doc['limits'])) limits.push(...limitErrors(doc['limits'], 'limits'));
-  return [...machine, ...limits, ...settingErrors(doc, '', 'committed'), ...(doc['models'] === undefined ? [] : modelErrors(doc['models'], 'models', true))];
+  return [...machine, ...priority, ...limits, ...settingErrors(doc, '', 'committed'), ...(doc['models'] === undefined ? [] : modelErrors(doc['models'], 'models', true))];
 }
 
 // The parsed committed file, or undefined when it does not exist; every refusal is marked as the committed file's.
@@ -713,8 +750,8 @@ function candidate({ host, model, effort }: Candidate, reviews = false): Candida
 const reviewerKey = (r: Reviewer) => JSON.stringify('command' in r ? r.command : r.candidates);
 const sameReviewer = (a: Reviewer, b: Reviewer) => ('command' in a) === ('command' in b) && reviewerKey(a) === reviewerKey(b);
 
-// { files, ignored, hosts, grades, models, verifier, features, mode, merge, sensitivePaths, hotFiles, trustedAuthors, alerts, daysKept, maxWorkers, maxOpenPullRequests, workerPermissionMode, runtime,
-// terminalCommand, containerEngine, worktreesBesideClone, coordinatorHours, sessionHours, resumeOnReply, readyIssues, schedules, limits, watch }: build's and light's { grade, candidates, layer }, each layer replacing the ones before it role by role, the committed file's
+// { files, ignored, hosts, grades, models, verifier, features, mode, merge, sensitivePaths, hotFiles, trustedAuthors, dispatchWorkflows, alerts, daysKept, pluginHost, usage, maxWorkers, maxOpenPullRequests, workerPermissionMode, runtime, terminalCommand,
+// containerEngine, worktreesBesideClone, coordinatorHours, sessionHours, resumeOnReply, readyIssues, priority, schedules, limits, watch }: build's and light's { grade, candidates, layer }, each layer replacing the ones before it role by role, the committed file's
 // list keeping the other hosts' candidates before it. A grade names its row of the grade table on each of the machine config's hosts,
 // in their order (claude alone by default); the machine config's grades replace the default rows one by one. A repo
 // layer (local or committed) may raise a role above the layers before it, never lower it: each of its Claude candidates, a grade's by its row, ranks at least
@@ -727,8 +764,9 @@ const sameReviewer = (a: Reviewer, b: Reviewer) => ('command' in a) === ('comman
 // on only while no layer turns them off. Each switch of readyIssues and schedules is off once any layer turns it off, else on once
 // one turns it on (only the machine or local layer can), else its default; each of their values comes from the last layer that sets
 // it, a committed time or merge count only moves later, rarer or higher than the layers before it, and a committed limit only lower. trustedAuthors adds up over
-// the layers too, so a repo layer adds logins and never drops the machine's. Each feature, mode and daysKept come from the last
-// layer that sets them. ignored: the committed file's top-level keys this version does not know (unknownCommitted).
+// the layers too, so a repo layer adds logins and never drops the machine's; so does dispatchWorkflows, which only the machine config and
+// its repos section set. Each feature, mode and daysKept come from the last
+// layer that sets them. priority: the committed file's, which only lowers the watch entry's (order.mts priorityOf), else null. ignored: the committed file's top-level keys this version does not know (unknownCommitted).
 export function resolveConfig({ project = '.', repository, repo, env = process.env, skipMachine, skipCommitted, listHosts }: Lookup = {}): Resolved {
   const found = layers({ project, repository, repo, env, skipMachine, skipCommitted, listHosts });
   const machine = found.find(({ layer }) => layer === 'machine')?.settings ?? {};
@@ -831,7 +869,7 @@ export function resolveConfig({ project = '.', repository, repo, env = process.e
   // The repository's limits where repo names it: its watch entry's, else its priority's, each the smaller of that and the committed
   // file's, so the file only lowers them. A higher committed value is not refused: the bound differs from machine to machine.
   const lowered = repoFile?.settings['limits'] as Partial<Limits> | undefined;
-  const limits = repo ? limitsOf(watch, repo).repo : null;
+  const limits = repo ? limitsOf(watch, repo, repoFile?.settings['priority'] as Priority | undefined).repo : null;
   for (const key of ['maxWorkers', 'maxOpenPullRequests'] as const) {
     const value = lowered?.[key];
     if (limits && value !== undefined) limits[key] = Math.min(limits[key], value);
@@ -848,6 +886,7 @@ export function resolveConfig({ project = '.', repository, repo, env = process.e
   const sensitivePaths = [...new Set(found.flatMap(({ settings }) => (settings['sensitivePaths'] as string[] | undefined) ?? []))];
   const hotFiles = [...new Set(found.flatMap(({ settings }) => (settings['hotFiles'] as string[] | undefined) ?? []))];
   const trustedAuthors = [...new Set(found.flatMap(({ settings }) => (settings['trustedAuthors'] as string[] | undefined) ?? []))];
+  const dispatchWorkflows = [...new Set(found.flatMap(({ settings }) => (settings['dispatchWorkflows'] as string[] | undefined) ?? []))];
   const alerts = found.every(({ settings }) => settings['alerts'] !== false);
   const resumeOnReply = found.every(({ settings }) => settings['resumeOnReply'] !== false);
   const daysKept = (found.findLast(({ settings }) => settings['daysKept'] !== undefined)?.settings['daysKept'] as number | undefined) ?? DAYS_KEPT;
@@ -864,8 +903,14 @@ export function resolveConfig({ project = '.', repository, repo, env = process.e
     sensitivePaths,
     hotFiles,
     trustedAuthors,
+    dispatchWorkflows,
     alerts,
     daysKept,
+    pluginHost: (machine['pluginHost'] as string | undefined) ?? 'claude',
+    usage: { lines: Object.fromEntries(USAGE_HOSTS.map((host) => {
+      const set = (machine['usage'] as { lines?: Record<string, Partial<typeof USAGE_LINES>> } | undefined)?.lines?.[host];
+      return [host, { fiveHour: set?.fiveHour ?? USAGE_LINES.fiveHour, weekly: set?.weekly ?? USAGE_LINES.weekly, layer: set?.fiveHour !== undefined || set?.weekly !== undefined ? 'machine' : 'default' }];
+    })) as Resolved['usage']['lines'] },
     maxWorkers: (machine['maxWorkers'] as number | 'auto' | undefined) ?? 'auto',
     maxOpenPullRequests: (machine['maxOpenPullRequests'] as number | undefined) ?? HOST_OPEN,
     workerPermissionMode: (machine['workerPermissionMode'] as string | undefined) ?? 'auto',
@@ -877,6 +922,7 @@ export function resolveConfig({ project = '.', repository, repo, env = process.e
     sessionHours: (machine['sessionHours'] as number | undefined) ?? SESSION_HOURS,
     resumeOnReply,
     readyIssues,
+    priority: (repoFile?.settings['priority'] as Priority | undefined) ?? null,
     schedules,
     limits,
     watch,
@@ -907,14 +953,14 @@ function leftOut(project: string, env: Env = process.env, listHosts = false): { 
   }
 }
 
-// The features and mode a hook in project reads before anything else. A refused file is left out, as for the SessionStart hook,
-// which warns of it; a config that cannot be resolved at all gives the defaults.
-export function hookSettings(project = '.', env: Env = process.env): { features: Features; mode: string } {
+// The features, mode and dispatchWorkflows a hook in project reads before anything else. A refused file is left out, as for the
+// SessionStart hook, which warns of it; a config that cannot be resolved at all gives the defaults and no workflow.
+export function hookSettings(project = '.', env: Env = process.env): { features: Features; mode: string; dispatchWorkflows: string[] } {
   try {
-    const { features, mode } = leftOut(project, env).result;
-    return { features, mode };
+    const { features, mode, dispatchWorkflows } = leftOut(project, env).result;
+    return { features, mode, dispatchWorkflows };
   } catch {
-    return { features: { ...FEATURES }, mode: 'here' };
+    return { features: { ...FEATURES }, mode: 'here', dispatchWorkflows: [] };
   }
 }
 
@@ -971,8 +1017,11 @@ function main() {
   console.log(`sensitivePaths, besides the built-in list: ${list(result.sensitivePaths)}`);
   console.log(`hotFiles: ${list(result.hotFiles)}`);
   console.log(`trustedAuthors: ${list(result.trustedAuthors)}`);
+  console.log(`dispatchWorkflows: ${list(result.dispatchWorkflows)}`);
   console.log(`alerts: ${result.alerts ? 'on' : 'off'}`);
   console.log(`daysKept: ${result.daysKept}`);
+  console.log(`pluginHost: ${result.pluginHost}`);
+  console.log(`usage.lines: ${Object.entries(result.usage.lines).map(([host, l]) => `${host} ${l.fiveHour}/${l.weekly} (${l.layer})`).join(', ')}`);
   console.log(`maxWorkers: ${result.maxWorkers}`);
   console.log(`maxOpenPullRequests: ${result.maxOpenPullRequests}`);
   if (result.limits) console.log(`limits: maxWorkers ${result.limits.maxWorkers}, maxOpenPullRequests ${result.limits.maxOpenPullRequests}`);
@@ -986,6 +1035,7 @@ function main() {
   console.log(`resumeOnReply: ${result.resumeOnReply ? 'on' : 'off'}`);
   const on = (value: boolean) => (value ? 'on' : 'off');
   console.log(`readyIssues: ${on(result.readyIssues.enabled)}, label ${shown(result.readyIssues.label)}`);
+  console.log(`priority, the committed file's: ${result.priority ?? 'none'}`);
   console.log(`schedules: ${on(result.schedules.enabled)}, minRoom ${result.schedules.minRoom}`);
   for (const [name, r] of Object.entries(result.schedules.runs)) console.log(`schedules.runs.${name}: ${on(r.enabled)}, time ${on(r.time.on)} ${r.time.at}, merges ${on(r.merges.on)} ${r.merges.count}${r.models ? `, models ${ranked(r.models)}` : ''}`);
   console.log(`watch.cleanupTime: ${result.watch.cleanupTime}`);

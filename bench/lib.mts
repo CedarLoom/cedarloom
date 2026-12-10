@@ -3,8 +3,7 @@ import { spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, isAbsolute, join, resolve } from 'node:path';
-import { LINE_5H, LINE_7D } from '../plugins/cedarloom/skills/coordinate/account-usage.mts';
-import type { Window } from '../plugins/cedarloom/skills/coordinate/host-usage.mts';
+import type { Lines, Window } from '../plugins/cedarloom/skills/coordinate/host-usage.mts';
 
 export const BENCH = import.meta.dirname;
 export const ROOT = resolve(BENCH, '..');
@@ -33,10 +32,10 @@ export type Result = {
   timeout_min: number; run_dir: string;
 };
 
-// Why a campaign stops before its next run at the active account's reading, or null to go on: the watcher's usage lines.
-export function lineStop(id: string, five: Window, seven: Window): string | null {
-  if (five.pct >= LINE_5H) return `account ${id} is at ${five.pct}% of its 5-hour window, at or above the line ${LINE_5H}%`;
-  if (seven.pct >= LINE_7D) return `account ${id} is at ${seven.pct}% of its 7-day window, at or above the line ${LINE_7D}%`;
+// Why a campaign stops before its next run at the active account's reading, or null to go on: the account's usage lines, which the watcher uses too.
+export function lineStop(id: string, five: Window, seven: Window, lines: Lines): string | null {
+  if (five.pct >= lines.fiveHour) return `account ${id} is at ${five.pct}% of its 5-hour window, at or above the line ${lines.fiveHour}%`;
+  if (seven.pct >= lines.weekly) return `account ${id} is at ${seven.pct}% of its 7-day window, at or above the line ${lines.weekly}%`;
   return null;
 }
 

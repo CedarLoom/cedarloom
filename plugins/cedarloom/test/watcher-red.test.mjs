@@ -66,7 +66,7 @@ test('watcher red default branch: the fix of a red default branch comes first in
   assert.ok(lines.some((l) => l.startsWith('o/r main: red at bbbbbbb, merges held, the fix waits: ')), lines.join('\n'));
   // The owner issue opens while the fix waits.
   assert.match(gh, /^issue create -R o\/r --title Main red at bbbbbbb --label needs-owner /m);
-  assert.ok(lines.includes('o/a#1: follow-up held: the fix of red o/r goes first'), lines.join('\n'));
+  assert.ok(lines.includes('o/a#1: follow-up held: the fix of red o/r goes first, behind o/r main'), lines.join('\n'));
 });
 
 test('watcher red default branch: a fix worker that ended without a pull request leaves the owner issue with needs-owner and its reason, and no second worker starts for that commit', () => {

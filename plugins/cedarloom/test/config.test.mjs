@@ -203,6 +203,13 @@ test('config: a committed key a newer plugin version brings is ignored and named
   assert.throws(() => resolveConfig(setup({ committed: { repos: {} } })), /cedarloom\.json: repos: machine config only/);
 });
 
+test('config: dispatchWorkflows adds up over the machine config and its repos section; a committed file or a path is refused', () => {
+  const at = setup({ machine: { dispatchWorkflows: ['snapshots.yml'], repos: { 'owner/repo': { dispatchWorkflows: ['docs.yaml', 'snapshots.yml'] } } } });
+  assert.deepEqual(resolveConfig({ ...at, repo: 'owner/repo' }).dispatchWorkflows, ['snapshots.yml', 'docs.yaml']);
+  assert.throws(() => resolveConfig(setup({ committed: { dispatchWorkflows: ['snapshots.yml'] } })), /cedarloom\.json: dispatchWorkflows:/);
+  for (const file of ['.github/workflows/snapshots.yml', 'snapshots', '-x.yml', '$x.yml']) assert.throws(() => resolveConfig(setup({ machine: { dispatchWorkflows: [file] } })), /dispatchWorkflows:/, file);
+});
+
 test('config: merge is on only where the owner turns it on and no layer turns it off; sensitivePaths, hotFiles and trustedAuthors add up; machine-only keys stay on the machine', () => {
   const merged = (machine, committed) => resolveConfig({ ...setup({ machine, committed }), repo: 'owner/repo' }).merge;
   const local = (settings) => ({ repos: { 'owner/repo': settings } });
@@ -383,6 +390,12 @@ test('config: a repository\'s limits come from its watch entry, else its priorit
   assert.equal(resolveConfig(setup({ committed: { limits: { maxWorkers: 1 } } })).limits, null);
 });
 
+test('config: a committed file may set priority to high, normal or low, and nothing else', () => {
+  const priority = (committed) => resolveConfig({ ...setup({ committed }), repo: 'owner/repo' });
+  assert.deepEqual([priority({ priority: 'low' }).priority, priority({ priority: 'low' }).ignored, priority({}).priority], ['low', [], null]);
+  assert.throws(() => priority({ priority: 'urgent' }), /cedarloom\.json: priority: must be one of high, normal, low/);
+});
+
 test('config: the owner/repo of a remote URL on gh\'s host as gh reads it', () => {
   for (const [url, repo, host] of [
     ['https://github.com/owner/repo.git', 'owner/repo'],
@@ -507,11 +520,33 @@ test('config: the committed file from stdin at a commit, so a working-tree edit 
   assert.deepEqual(models.build, role('opus', 'high', 'local'));
 });
 
-test('config: notify.ntfy is an https topic URL and containerEngine is podman, in the machine config only', () => {
-  assert.doesNotThrow(() => resolveConfig({ ...setup({ machine: { notify: { ntfy: 'https://ntfy.sh/cl-3f9a1c7e5b2d4086' }, containerEngine: 'podman' } }), repo: 'owner/repo' }));
+test('config: pluginHost is claude, codex or antigravity, in the machine config only', () => {
+  assert.equal(resolveConfig({ ...setup({ machine: { pluginHost: 'antigravity' } }), repo: 'owner/repo' }).pluginHost, 'antigravity');
+  for (const [files, message] of [
+    [{ machine: { pluginHost: 'opencode' } }, /pluginHost: must be one of claude, codex, antigravity/],
+    [{ committed: { pluginHost: 'codex' } }, /cedarloom\.json: pluginHost: machine-only/],
+  ]) assert.throws(() => resolveConfig({ ...setup(files), repo: 'owner/repo' }), message);
+});
+
+test('config: usage.lines sets a host\'s 5-hour and weekly lines from 1 to 100, each 90 and 95 by default, in the machine config only', () => {
+  assert.deepEqual(resolveConfig({ ...setup({ machine: { usage: { lines: { codex: { fiveHour: 80 } } } } }), repo: 'owner/repo' }).usage.lines, {
+    claude: { fiveHour: 90, weekly: 95, layer: 'default' }, codex: { fiveHour: 80, weekly: 95, layer: 'machine' }, antigravity: { fiveHour: 90, weekly: 95, layer: 'default' },
+  });
+  for (const [files, message] of [
+    [{ machine: { usage: { lines: { opencode: { fiveHour: 80 } } } } }, /usage\.lines\.opencode: unknown key, expected one of claude, codex, antigravity/],
+    [{ machine: { usage: { lines: { codex: { monthly: 80 } } } } }, /usage\.lines\.codex\.monthly: unknown key/],
+    ...[0, 100.5, '90'].map((pct) => [{ machine: { usage: { lines: { claude: { weekly: pct } } } } }, /usage\.lines\.claude\.weekly: must be a percent from 1 to 100/]),
+    [{ machine: { usage: { enabled: false } } }, /usage\.enabled: unknown key, expected one of lines/],
+    [{ committed: { usage: { lines: {} } } }, /cedarloom\.json: usage: machine-only/],
+  ]) assert.throws(() => resolveConfig({ ...setup(files), repo: 'owner/repo' }), message);
+});
+
+test('config: notify.ntfy and notify.heartbeat are https URLs and containerEngine is podman, in the machine config only', () => {
+  assert.doesNotThrow(() => resolveConfig({ ...setup({ machine: { notify: { ntfy: 'https://ntfy.sh/cl-3f9a1c7e5b2d4086', heartbeat: 'https://hc-ping.com/0d2b3c4e-5f60-4a7b-8c9d-0e1f2a3b4c5d' }, containerEngine: 'podman' } }), repo: 'owner/repo' }));
   for (const [files, message] of [
     ...['http://ntfy.sh/topic', 'https://ntfy.sh/', 'https://ntfy.sh/topic?x=1', 'https://user:pw@ntfy.sh/topic', 'ntfy.sh/topic', 7].map((ntfy) => [{ machine: { notify: { ntfy } } }, /notify\.ntfy: must be the https URL of an ntfy topic/]),
-    [{ machine: { notify: { email: 'a@b.c' } } }, /notify\.email: unknown key, expected one of ntfy/],
+    ...['http://hc-ping.com/uuid', 'https://hc-ping.com/', 'https://hc-ping.com/uuid?create=1', 'https://hc-ping.com/uuid?', 'https://hc-ping.com/uuid#', ' https://hc-ping.com/uuid', 'https://hc-ping.com//', 'ftp://hc-ping.com/uuid'].map((heartbeat) => [{ machine: { notify: { heartbeat } } }, /notify\.heartbeat: must be the https ping URL of a heartbeat check/]),
+    [{ machine: { notify: { email: 'a@b.c' } } }, /notify\.email: unknown key, expected one of ntfy, heartbeat/],
     [{ committed: { notify: { ntfy: 'https://ntfy.sh/topic' } } }, /cedarloom\.json: notify: machine-only/],
     [{ machine: { containerEngine: 'docker' } }, /containerEngine: must be "podman"/],
     [{ committed: { containerEngine: 'podman' } }, /cedarloom\.json: containerEngine: machine-only/],

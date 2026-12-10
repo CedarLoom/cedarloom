@@ -44,10 +44,10 @@ Coverage floors (`.github/coverage.json`):
   - plugin boundary,
   - generated docs and host files ([Hosts](plugins.md#hosts)),
   - no GitHub link to a repository file or folder in `site/docs` (`site-links.mjs`): a page there links it by its relative path, which the site build links at the release tag or `main`.
-- The bench campaign's stop at the usage lines (`bench/lib.test.mjs`).
+- The bench campaign's stop at the usage lines (`bench/lib.test.mjs`) and the baseline's rates (`bench/baseline.test.mjs`).
 - The shape of `brand/sites.json`, the top bar every CedarLoom site shares (`brand/sites.test.mjs`).
 - The vendored charts: `.github/scripts/vendor-charts.mjs --check` fails while a file in `plugins/cedarloom/vendor/` differs from its root `devDependencies` package. Its error names the one command that copies them, `npm ci --ignore-scripts --no-audit --no-fund && node .github/scripts/vendor-charts.mjs`. A Dependabot bump of chart.js or chartjs-chart-matrix fails it. When `dependabot[bot]` is in `trustedAuthors` of `cedarloom.json`, the watcher starts a follow-up worker for the failed check ([Watcher](watcher.md#what-it-does)), which can fix it with that command and push the copies to the same branch.
-- The token budget (`token-budget.mjs check --budget-only`), the only budget check that fails.
+- The token budget (`token-budget.mts check --budget-only`), the only budget check that fails.
 
 The plugin boundary check (`.github/scripts/plugin-boundary.mjs`) fails when a tracked file under `plugins/*/` (the generated `CHANGELOG.md` apart):
 
@@ -60,7 +60,7 @@ The plugin boundary check (`.github/scripts/plugin-boundary.mjs`) fails when a t
 
 `token-budget.yml` runs on pull requests that change the files agents load (`include` in `.github/token-budget.json`: instruction files, plugin skills, agents, rules and host notes, `docs/agents/`; the README, other docs and the issue and pull request templates are not measured). It never fails on the budget. It:
 
-- measures base and head with `plugins/cedarloom/skills/audit/token-budget.mjs`,
+- measures base and head with `plugins/cedarloom/skills/audit/token-budget.mts`,
 - writes the change into its job summary and into a block in the pull request description (pull requests from this repository only).
 
 Budgets cap what loads, not the total:
@@ -72,7 +72,7 @@ Budgets cap what loads, not the total:
 
 A new limit is the measured load plus 10 percent, rounded up to the next 100; a failure names the load and, by that rule, the entry to add or the `max` to raise.
 
-`checks-core` runs the same check and fails when the head is above a budget or a budget cannot be applied (an unknown key, a non-numeric value, an always-loaded file outside `include`, a missing read-first file, a skill with neither an entry nor a default). Lost protected text and dead links are warnings there. `node plugins/cedarloom/skills/audit/token-budget.mjs baseline --write` stores counts moved on purpose.
+`checks-core` runs the same check and fails when the head is above a budget or a budget cannot be applied (an unknown key, a non-numeric value, an always-loaded file outside `include`, a missing read-first file, a skill with neither an entry nor a default). Lost protected text and dead links are warnings there. `node plugins/cedarloom/skills/audit/token-budget.mts baseline --write` stores counts moved on purpose.
 
 `.github/scripts/token-budget-block.mjs` writes the block between `<!-- token-budget -->` and `<!-- /token-budget -->`, with a do-not-edit note on the next line:
 

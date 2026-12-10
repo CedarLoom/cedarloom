@@ -1,6 +1,6 @@
 {
   "name": "@cedarloom/cli",
-  "version": "0.23.0",
+  "version": "0.25.0",
   "description": "The cedarloom command: starts, stops and steers the CedarLoom watcher and edits the machine config of the installed CedarLoom plugins.",
   "license": "MIT",
   "type": "module",

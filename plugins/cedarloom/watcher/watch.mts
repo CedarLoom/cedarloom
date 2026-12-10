@@ -20,9 +20,13 @@ const COUNT = new RegExp(`^CedarLoom follow-up \\d+ of ${MAX_FOLLOW_UPS}\\b`);
 // A merge conflict alone has its own count, one follow-up per head of the default branch: each move of it can bring a new conflict.
 const CONFLICT = 'CedarLoom conflict follow-up at';
 const MAX_CONFLICT_FOLLOW_UPS = 1;
+// The tail of a count comment when a worker starts; a rerun in place of a worker has another.
+const WORKER = 'A worker is on it.';
+// A counted follow-up's comment when a worker started: the head it started on and its reasons.
+const STARTED = new RegExp(`${COUNT.source} at (\\S+): ([^]*)\\. ${WORKER.replace('.', '\\.')}`);
 // The comment the watcher posts for a follow-up, which COUNT or, for a conflict follow-up at "<default branch> <head>", CONFLICT counts.
 // reran: the runs the watcher reruns in place of a worker.
-export const countLine = (d: FollowUp, reran: string[] = []) => `${'n' in d ? `CedarLoom follow-up ${d.n} of ${MAX_FOLLOW_UPS}` : `${CONFLICT} ${d.conflict}`}: ${d.reasons.join('; ')}. ${reran.length ? `The watcher reruns the failed jobs of ${reran.join(', ')}: the run failed outside the code.` : 'A worker is on it.'}`;
+export const countLine = (d: FollowUp, reran: string[] = []) => `${'n' in d ? `CedarLoom follow-up ${d.n} of ${MAX_FOLLOW_UPS} at ${d.head}` : `${CONFLICT} ${d.conflict}`}: ${d.reasons.join('; ')}. ${reran.length ? `The watcher reruns the failed jobs of ${reran.join(', ')}: the run failed outside the code.` : WORKER}`;
 // Whether a follow-up's reasons hold a merge conflict, which its worker resolves by merging the base in.
 export const conflicted = (reasons: string[]) => reasons.some((r) => r.startsWith('a merge conflict'));
 // The reason for a commit of the pull request without a verified signature on a base whose rules require signed commits; its worker re-signs.
@@ -58,8 +62,8 @@ export type Trust = { writes: (login: string | undefined) => boolean; trustedAut
 // An unresolved review thread by its opening comment (threads.mts list): id, the node the worker resolves; comment, the opening
 // comment's id the worker replies to; bot, an app opened it (author then its <slug>[bot] login, as trustedAuthors names it).
 export type Thread = { id: string; comment: string | null; bot: boolean; author: string | null; path: string; line: number | null; outdated: boolean; url: string; body: string };
-// n: a counted follow-up's number; conflict: a conflict follow-up's "<default branch> <head>"; threads: the review threads it answers.
-export type FollowUp = { reasons: string[]; failed: string[]; texts: Text[]; resume?: Text; threads?: Thread[] } & ({ n: number } | { conflict: string });
+// n: a counted follow-up's number, head: the pull request's head it starts on; conflict: a conflict follow-up's "<default branch> <head>"; threads: the review threads it answers.
+export type FollowUp = { reasons: string[]; failed: string[]; texts: Text[]; resume?: Text; threads?: Thread[] } & ({ n: number; head: string } | { conflict: string });
 // comment: posted on the pull request before the label.
 export type Decision =
   | { action: 'skip' | 'wait' | 'needs-owner'; reason: string; comment?: string }
@@ -130,6 +134,16 @@ export function workerEnd(s: { status: string; result: { question: string | null
 // The heading of the comment with which the watcher removes a stale cl:session (staleSession); sessionEnd reads it back.
 export const RELEASED = 'CedarLoom released this pull request:';
 export const releaseComment = (hours: number) => `${RELEASED} it had \`${SESSION}\` with no CedarLoom worker on it and no push, comment or review for ${hours} hours, so the session that set the label is taken as gone. The watcher follows it up and merges it by its usual rules from now on. To hold it while you work on it, add \`${SESSION}\` again and push, comment or review at least every ${hours} hours.`;
+
+// The comment for a follow-up on review threads that waits for room, or null: one for other reasons gets none, and a head with this
+// comment by the watcher's own login (self) gets no second. Why it waits stays in the local log, which names the machine's state.
+const HELD = 'CedarLoom holds the follow-up for the review threads at';
+export function heldThreads(d: Decision, head: string, texts: Text[], self: string): string | null {
+  if (d.action !== 'follow-up' || !d.threads?.length) return null;
+  const onHead = `${HELD} ${head}:`;
+  if (texts.some((t) => t.kind === 'comment' && t.author?.toLowerCase() === self.toLowerCase() && byAgent(t.body) && t.body.startsWith(onHead))) return null;
+  return `${onHead} ${d.threads.length} unresolved review thread(s) block the merge. Their follow-up worker waits until the watcher has room to start one (its worker cap, the machine's limits or a red default branch's fix first).`;
+}
 
 // Whether pr's cl:session outlived the session that set it: no worker the watcher tracks runs (running) or waits (waiting) on it,
 // nothing but the label would keep the watcher from handling it and it has no needs-owner (it stays the owner's), and pr has not changed for
@@ -276,7 +290,8 @@ export function redBrief({ repo, base, oid, branch, issue, workflow }: { repo: s
 export function decide(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boolean; texts: Text[]; trust: Trust; headDate: string; sessionEnd: string | null; running: boolean; waiting: boolean; resume: NeedsOwner | null; merge: boolean; paused: boolean; defaultBranch: string; defaultHead: DefaultHead | null; redFixes: string[]; self: string; codeOwners: string[] }): Decision {
   const skipped = held(pr, c.running, c.waiting, c.resume !== null, [c.self, ...c.trust.trustedAuthors, ...c.codeOwners]);
   if (skipped) return { action: 'skip', reason: skipped };
-  const counted = followUps(c.texts, c.trust).map((t) => Date.parse(t.at));
+  const counts = followUps(c.texts, c.trust).sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+  const counted = counts.map((t) => Date.parse(t.at));
   // A needs-owner pull request gets every follow-up within the same caps, keeps the label and never merges; where a follow-up would
   // add the label, it waits. While its question waits for a reply, only a conflict follow-up starts. A reply to the question that set
   // the label lifts it and brings the change requests along (held let it through).
@@ -295,12 +310,17 @@ export function decide(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boo
   const conflicts = c.texts.filter((t) => t.kind === 'comment' && t.body.startsWith(`${CONFLICT} `) && trustOf(t, c.trust) !== null);
   // Text a session or an earlier follow-up could have seen is answered; an unreadable date leaves no text after the baseline.
   // After a follow-up its comment is the baseline, not the head: text posted while its worker ran is newer than the worker's brief.
-  const baseline = Math.max(...(counted.length ? counted : [Date.parse(c.headDate)]), ...conflicts.map((t) => Date.parse(t.at)), ...(c.sessionEnd ? [Date.parse(c.sessionEnd)] : []));
+  // A conflict follow-up answers no text, so neither its comment nor, once one ran after the session, the head (maybe its push, which
+  // can come before its comment when that post is retried) moves the baseline; an unreadable comment date counts as after the session.
+  const session = c.sessionEnd ? Date.parse(c.sessionEnd) : -Infinity;
+  const merged = conflicts.some((t) => !(Date.parse(t.at) <= session));
+  const baseline = Math.max(...(counted.length ? counted : merged ? [] : [Date.parse(c.headDate)]), session);
   const requested = requests(c.texts, c.trust, baseline, counted.length > 0);
   const asked = answer.length ? c.texts.filter((t) => requested.includes(t) || answer.includes(t)) : requested;
   const checks = checkStates(pr.statusCheckRollup);
   // A cancelled check has nothing to fix, but the watcher reruns its run once (infrastructure).
-  const failed = checks.filter((x) => x.state === 'red' && (FAILED.includes(x.conclusion) || x.conclusion === 'CANCELLED')).map((x) => x.name);
+  // Sorted, so a count comment names the same checks in the same order on every head.
+  const failed = checks.filter((x) => x.state === 'red' && (FAILED.includes(x.conclusion) || x.conclusion === 'CANCELLED')).map((x) => x.name).sort();
   const conflict = pr.mergeable === 'CONFLICTING' && own ? [`a merge conflict with ${pr.baseRefName}`] : [];
   // GitHub blocks the merge of an unsigned commit, so only a blocked pull request reads the rules and commits (to save API calls).
   const unsigned = pr.mergeStateStatus === 'BLOCKED' && c.unsigned();
@@ -313,8 +333,19 @@ export function decide(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boo
   const paused = { action: 'wait', reason: `${PAUSED}, no follow-up for ${reasons.join('; ')}` } as const;
   // A conflict rides along in a counted follow-up; alone, or past the cap, it gets a conflict follow-up.
   if (reasons.length > conflict.length && !asking) {
-    if (counted.length < MAX_FOLLOW_UPS) return c.paused ? paused : { action: 'follow-up', n: counted.length + 1, reasons, failed, texts: asked, ...(answer.length && question ? { resume: question } : {}) };
-    if (!owner) return { action: 'needs-owner', reason: `${counted.length} follow-ups ran and still ${reasons.join('; ')}` };
+    // The last counted follow-up's worker changed nothing: it left the head, or its new head fails the same checks. New trusted text
+    // (a change request, a reply to a question) goes on; so does a head that a conflict follow-up made since.
+    const last = counts.at(-1);
+    const [, head, since] = (!asked.length && last?.body.match(STARTED)) || [];
+    const merged = conflicts.some((t) => Date.parse(t.at) > Date.parse(last?.at ?? ''));
+    // shortcut: only a cancelled check counts as outside the code, so the caller can rerun it; a lost runner's failure counts as the
+    // same failure. Pass the head's runs to decide once that sends too many pull requests to the owner.
+    const cancelled = checks.some((x) => x.state === 'red' && x.conclusion === 'CANCELLED');
+    const ci = `CI red: ${failed.join(', ')}`;
+    const stuck = head === pr.headRefOid ? `a follow-up left the head at ${head}`
+      : failed.length && !merged && !cancelled && (since === ci || since?.startsWith(`${ci}; `)) ? 'the same checks failed after a follow-up' : null;
+    if (counted.length < MAX_FOLLOW_UPS && !stuck) return c.paused ? paused : { action: 'follow-up', n: counted.length + 1, head: pr.headRefOid, reasons, failed, texts: asked, ...(answer.length && question ? { resume: question } : {}) };
+    if (!owner) return { action: 'needs-owner', reason: stuck ?? `${counted.length} follow-ups ran and still ${reasons.join('; ')}` };
   }
   if (conflict.length) {
     const merged = conflicts.filter((t) => t.body.startsWith(`${CONFLICT} ${at}:`)).length;
@@ -332,11 +363,11 @@ export function decide(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boo
     if (others.length) return owner ? { action: 'skip', reason: `${waits}: ${others.length} review thread(s) by a person or an app outside trustedAuthors` } : { action: 'needs-owner', reason: `${others.length} review thread(s) by a person or an app outside trustedAuthors`, comment: `CedarLoom leaves these review threads to you: a person or an app outside \`trustedAuthors\` opened them, and a follow-up worker resolves only a review bot's.\n\n${others.map((t) => `- ${t.url}`).join('\n')}` };
     // The count comment names the head, so each head gets one follow-up for its threads.
     const onHead = `review thread(s) at ${pr.headRefOid}`;
-    const left = followUps(c.texts, c.trust).some((t) => t.body.includes(onHead)) ? `a follow-up answered the ${onHead} and ${threads.length} stay unresolved`
+    const left = counts.some((t) => t.body.includes(onHead)) ? `a follow-up answered the ${onHead} and ${threads.length} stay unresolved`
       : counted.length >= MAX_FOLLOW_UPS ? `${counted.length} follow-ups ran and still ${threads.length} unresolved ${onHead}` : null;
     if (left) return owner ? { action: 'skip', reason: `${waits}: ${left}` } : { action: 'needs-owner', reason: left };
     if (c.paused) return { action: 'wait', reason: `${PAUSED}, no follow-up for ${threads.length} unresolved ${onHead}` };
-    return { action: 'follow-up', n: counted.length + 1, reasons: [`${threads.length} unresolved ${onHead}`], failed: [], texts: [], threads };
+    return { action: 'follow-up', n: counted.length + 1, head: pr.headRefOid, reasons: [`${threads.length} unresolved ${onHead}`], failed: [], texts: [], threads };
   }
   if (owner) return { action: 'skip', reason: waits };
   if (!c.merge) return { action: 'wait', reason: 'merge is off' };

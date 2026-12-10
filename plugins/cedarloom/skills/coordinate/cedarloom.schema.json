@@ -227,6 +227,11 @@
       "description": "true lets your reply to a worker's question on a pull request lift needs-owner and start the follow-up worker with your answer. false leaves a worker's question on a needs-owner pull request for you to take up by hand. false in any config layer wins. Set false where you answer workers' questions by hand.",
       "examples": [false]
     },
+    "priority": {
+      "enum": ["high", "normal", "low"],
+      "description": "The repository priority in the watcher's start order, which may only lower what the watch entry of your machine config gives: a higher value than that entry's counts as the entry's. Set low for a repository whose work may wait behind your other repositories.",
+      "examples": ["low"]
+    },
     "readyIssues": {
       "type": "object",
       "additionalProperties": false,

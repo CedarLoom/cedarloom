@@ -126,12 +126,12 @@ const GROUPS = {
     ['Host files', [node('.github/scripts/host-files.mjs', '--check')]],
     // The site's pages link repository files by relative path, so a release build links them at its tag.
     ['Site links', [node('.github/scripts/site-links.mjs')]],
-    // The bench campaign stops at the watcher's usage lines.
-    ['Bench', [node('--test', 'bench/lib.test.mjs')]],
+    // The bench campaign stops at the watcher's usage lines; the baseline counts the watcher's recorded runs.
+    ['Bench', [node('--test', 'bench/lib.test.mjs', 'bench/baseline.test.mjs')]],
     // brand/sites.json, the top bar every CedarLoom site shares.
     ['Site list', [node('--test', 'brand/sites.test.mjs')]],
     // The budget in .github/token-budget.json binds here, a required check; token-budget.yml only reports the change.
-    ['Token budget', [node('--test', '.github/scripts/token-budget-block.test.mjs'), node('plugins/cedarloom/skills/audit/token-budget.mjs', 'check', '--budget-only')]],
+    ['Token budget', [node('--test', '.github/scripts/token-budget-block.test.mjs'), node('plugins/cedarloom/skills/audit/token-budget.mts', 'check', '--budget-only')]],
   ],
   // The plugin's scripts and hooks under Node.js alone: no app and no install.
   plugin: [['Plugin tests', [tests('plugin', 'plugins', ...readdirSync(join(root, 'plugins')).map(p => `plugins/${p}/test`)), () => changedLines('plugin', 'plugins/')]]],

@@ -134,7 +134,7 @@ test('watcher cleanup: only an ended, handled worker goes, once its pull request
     [{}, 'running', 'MERGED', 0],
     [{}, 'needs-you', 'MERGED', 0],
     [{ handled: false }, 'done', 'MERGED', 0],
-    [{ count: 'CedarLoom follow-up 1 of 2: x' }, 'done', 'MERGED', 0],
+    [{ count: `CedarLoom follow-up 1 of 2 at ${'a'.repeat(40)}: x` }, 'done', 'MERGED', 0],
   ]) assert.equal(retire(job(over), status, state, now, days), null, JSON.stringify({ over, status, state, days }));
 });
 

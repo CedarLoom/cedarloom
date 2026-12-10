@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-const HOOK = fileURLToPath(new URL('../hooks/working-rules.mjs', import.meta.url));
+const HOOK = fileURLToPath(new URL('../hooks/working-rules.mts', import.meta.url));
 const ENV = process.env;
 // A machine config that holds features, as XDG_CONFIG_HOME for the hook.
 const config = (features) => {
@@ -32,9 +32,9 @@ test('working rules hook: adds the rules at session start by default and nothing
 test('working rules hook: a missing rules file adds nothing, warns the user and the session starts', () => {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'working-rules-')));
   mkdirSync(join(root, 'hooks'));
-  copyFileSync(HOOK, join(root, 'hooks', 'working-rules.mjs'));
+  copyFileSync(HOOK, join(root, 'hooks', 'working-rules.mts'));
   symlinkSync(fileURLToPath(new URL('../skills', import.meta.url)), join(root, 'skills'));
-  const r = spawnSync(process.execPath, [join(root, 'hooks', 'working-rules.mjs')], { input: JSON.stringify(SESSION), env: ENV, encoding: 'utf8' });
+  const r = spawnSync(process.execPath, [join(root, 'hooks', 'working-rules.mts')], { input: JSON.stringify(SESSION), env: ENV, encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr);
   const warning = `cedarloom: cannot read ${join(root, 'instructions', 'global.md')} (ENOENT), the working rules were not added`;
   assert.deepEqual(JSON.parse(r.stdout), { systemMessage: warning });

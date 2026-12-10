@@ -5,8 +5,8 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { GIT } from '../skills/audit/token-budget.mjs';
-import { BadInput, Refused, readBase, writeBase } from '../skills/maintain/knowledge.mjs';
+import { GIT } from '../skills/audit/token-budget.mts';
+import { BadInput, Refused, readBase, writeBase } from '../skills/maintain/knowledge.mts';
 
 const A_SHA = '037ecd1db38c230c248787e60fd7bfc0cb0101b187b59535b6e7483be762d350';
 const NOW = new Date('2026-03-31T12:00:00Z');
@@ -282,7 +282,7 @@ test('write: refuses a link in the base path, a tracked base and a base git does
 });
 
 test('the script exits 1 when refused, 2 on bad input and 3 outside a repository', () => {
-  const script = join(dirname(fileURLToPath(import.meta.url)), '../skills/maintain/knowledge.mjs');
+  const script = join(dirname(fileURLToPath(import.meta.url)), '../skills/maintain/knowledge.mts');
   const run = (cwd, args, input = '', env = process.env) => spawnSync(process.execPath, [script, ...args], { cwd, input, env, encoding: 'utf8' }).status;
   const linked = repo();
   symlinkSync(mkdtempSync(join(tmpdir(), 'elsewhere-')), join(linked.root, '.cedarloom'));
