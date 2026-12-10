@@ -86,7 +86,7 @@ export function burn(samples: BurnSample[]): Burn {
 
 // A start's room on candidate in percent: the signed-in account's share left in the tighter of its host windows and the candidate
 // model's windows (Antigravity's model group); null while the host's reading or that account's is unknown.
-function roomOf(usage: Usage, { host, model }: Candidate): number | null {
+export function roomOf(usage: Usage, { host, model }: Candidate): number | null {
   const reading = usage.state === 'on' ? usage.hosts.find((h) => h.host === host) : undefined;
   const a = reading?.state === 'read' ? counted(reading.accounts).find((x) => x.active) : undefined;
   const m = a?.models[model.toLowerCase()];

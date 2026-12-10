@@ -91,14 +91,14 @@
             "on": {
               "$ref": "#/$defs/off",
               "default": false,
-              "description": "false switches the merges trigger off; its count stays set. The watcher does not read this trigger."
+              "description": "false switches the merges trigger off; its count stays set."
             },
             "count": {
               "type": "integer",
               "minimum": 1,
               "maximum": 1000,
               "default": 25,
-              "description": "The merges the merges trigger counts. This file may only raise it above what your machine config and its repos section give. The watcher starts runs by their time alone and does not read this trigger."
+              "description": "The merges on the default branch since the run's last start that start it, an app's left out. This file may only raise it above what your machine config and its repos section give."
             }
           },
           "description": "The run's merges trigger."
