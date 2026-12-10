@@ -28,10 +28,12 @@ test('events: a listener stopped for a pull request no longer handled deletes on
   const deleted = join(dir, 'deleted');
   const types = ['check_suite.status.changed', 'head.changed', 'merge_conflict', 'review.submitted', 'state.changed'].map((e) => `com.github.pull_request.${e}.v1`);
   const pr = 'https://github.com/o/r/pull/1';
+  // Ours last: a wrong match is deleted before it.
   const subs = [
-    { id: 'sub_ours', resourceUrl: pr, eventTypes: types },
     { id: 'sub_other_events', resourceUrl: pr, eventTypes: types.slice(1) },
+    { id: 'sub_more_events', resourceUrl: pr, eventTypes: [...types, 'com.github.pull_request.opened.v1'] },
     { id: 'sub_other_pr', resourceUrl: 'https://github.com/o/r/pull/2', eventTypes: types },
+    { id: 'sub_ours', resourceUrl: pr, eventTypes: types },
   ];
   writeFileSync(join(dir, 'subs.json'), JSON.stringify(subs));
   const gh = join(dir, 'gh');
@@ -40,7 +42,7 @@ test('events: a listener stopped for a pull request no longer handled deletes on
   const l = listeners(gh, process.env, () => {}, (line) => logs.push(line));
   l.update([pr], []);
   l.update([], []);
-  for (let i = 0; i < 500 && !existsSync(deleted); i++) await new Promise((done) => setTimeout(done, 10));
+  for (let i = 0; i < 500 && !(existsSync(deleted) && readFileSync(deleted, 'utf8').endsWith('sub_ours\n')); i++) await new Promise((done) => setTimeout(done, 10));
   l.stopAll();
   assert.equal(readFileSync(deleted, 'utf8'), 'sub_ours\n');
   assert.deepEqual(logs, []);
