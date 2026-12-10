@@ -28,7 +28,7 @@ const SETTINGS = '.claude/settings.json';
 const hooks = (event, group) => JSON.stringify({ hooks: { [event]: [group] } }, null, 2);
 const command = (cmd, rest = {}) => ({ hooks: [{ type: 'command', command: cmd, ...rest }] });
 const tool = (matcher) => ({ [SETTINGS]: hooks('PreToolUse', { matcher, ...command('true') }) });
-const NPM = { 'package.json': '{ "scripts": { "test": "node --test" }, "workspaces": ["packages/*"] }', 'package-lock.json': '{}', 'packages/a/package.json': '{ "name": "a", "scripts": { "lint": "oxlint" } }' };
+const NPM = { 'package.json': '{ "scripts": { "test": "node --test" }, "workspaces": ["packages/*"] }', 'package-lock.json': '{}', 'packages/a/package.json': '\uFEFF{ "name": "a", "scripts": { "lint": "oxlint" } }', 'fixtures/package.json': '{' };
 
 // Per rule: the files that break it, the finding, and clean look-alike files.
 const RULES = [
@@ -66,21 +66,21 @@ const RULES = [
   ['a hook event in another case', { [SETTINGS]: hooks('pretooluse', command('true')) }, 'error hook-event .claude/settings.json:3', { [SETTINGS]: hooks('PreToolUse', command('true')) }],
   ['an unknown hook event', { [SETTINGS]: hooks('PreToolCall', command('true')) }, 'warning hook-event .claude/settings.json:3', { [SETTINGS]: hooks('PostToolBatch', command('true')) }],
   ['a tool matcher in another case', tool('bash|Edit'), 'error hook-matcher .claude/settings.json:5', { ...tool('Bash|Edit, Write'), '.claude/settings.local.json': hooks('SessionStart', { matcher: 'startup', ...command('true') }) }],
-  ['a tool matcher that matches no tool', tool('^Shell$'), 'warning hook-matcher .claude/settings.json:5', { ...tool('^Notebook.*'), '.claude/settings.local.json': hooks('PostToolUse', { matcher: 'mcp__memory__.*', ...command('true') }) }],
+  ['a tool matcher that matches no tool', tool('^Shell$'), 'warning hook-matcher .claude/settings.json:5', { ...tool('^Notebook.*'), '.claude/settings.local.json': hooks('PostToolUse', { matcher: 'Edit|mcp__memory__write', ...command('true') }) }],
   ['a tool matcher that is no regular expression', tool('Edit('), 'error hook-matcher .claude/settings.json:5', tool('Edit(?:)')],
-  ['a project hook script that does not exist', { [SETTINGS]: hooks('Stop', command('"$CLAUDE_PROJECT_DIR"/.claude/hooks/x.sh')) }, 'error hook-script .claude/settings.json:8', { [SETTINGS]: hooks('Stop', command('"$CLAUDE_PROJECT_DIR"/.claude/hooks/x.sh')), '.claude/hooks/x.sh': '' }],
+  ['a project hook script that does not exist', { [SETTINGS]: hooks('Stop', command('"$CLAUDE_PROJECT_DIR"/.claude/hooks/x.sh')) }, 'error hook-script .claude/settings.json:8', { [SETTINGS]: hooks('Stop', command('"$CLAUDE_PROJECT_DIR"/.claude/hooks/x.sh "${CLAUDE_PROJECT_DIR}/.claude/my hooks/y.sh" $CLAUDE_PROJECT_DIR/.claude/run-$OS.sh')), '.claude/hooks/x.sh': '', '.claude/my hooks/y.sh': '' }],
   ['a plugin hook script that does not exist', { 'plugins/p/hooks/hooks.json': hooks('Stop', command('node', { args: ['${CLAUDE_PLUGIN_ROOT}/hooks/x.mts'] })) }, 'error hook-script plugins/p/hooks/hooks.json:10', { 'plugins/p/hooks/hooks.json': hooks('Stop', command('node', { args: ['${CLAUDE_PLUGIN_ROOT}/hooks/x.mts'] })), 'plugins/p/hooks/x.mts': '' }],
-  ['a plugin hooks file that does not exist', { 'plugins/p/.claude-plugin/plugin.json': '{ "hooks": "./hooks/h.json" }' }, 'error hook-script plugins/p/.claude-plugin/plugin.json:1', {
+  ['a plugin hooks file that does not exist', { 'plugins/p/.claude-plugin/plugin.json': '{ "hooks": "./hooks/hooks.json" }' }, 'error hook-script plugins/p/.claude-plugin/plugin.json:1', {
     'plugins/p/.claude-plugin/plugin.json': JSON.stringify({ hooks: ['./hooks/h.json', { Stop: [command('${CLAUDE_PLUGIN_ROOT}/x.sh')] }] }),
     'plugins/p/hooks/h.json': hooks('Stop', command('${CLAUDE_PLUGIN_ROOT}/x.sh')),
     'plugins/p/x.sh': '',
   }],
   ['a settings file that is no JSON', { [SETTINGS]: '{' }, 'error json .claude/settings.json', { [SETTINGS]: '{}' }],
-  ['a package script that does not exist', { ...NPM, 'AGENTS.md': 'Run `npm run build`.\n' }, 'error package-script AGENTS.md:1', { ...NPM, 'AGENTS.md': 'Run `npm test`, `npm run lint -w a` and `npm run --if-present build`.\n```sh\nnpm --prefix packages/a run lint\n```\n', 'plugins/p/skills/x/g.md': 'Run `npm run build`.\n' }],
-  ['a package manager the repository does not lock with', { ...NPM, 'AGENTS.md': 'Install with `pnpm install`.\n' }, 'error package-manager AGENTS.md:1', { ...NPM, 'AGENTS.md': 'Install with `npm ci`, the tools with `pnpm add -g x`; the pnpm docs.\n' }],
+  ['a package script that does not exist', { ...NPM, 'AGENTS.md': 'Run `npm run build`.\n' }, 'error package-script AGENTS.md:1', { ...NPM, 'AGENTS.md': 'Run `npm test`, `npm run lint -w a` and `npm --if-present run build`.\n```sh\n# npm run build\nnpm --prefix packages/a run lint\n```\n', 'plugins/p/skills/x/g.md': 'Run `npm run build`.\n' }],
+  ['a package manager the repository does not lock with', { ...NPM, 'AGENTS.md': 'Install with `pnpm install`.\n' }, 'error package-manager AGENTS.md:1', { ...NPM, 'AGENTS.md': 'Install with `npm ci`, the tools with `pnpm add -g x`; the pnpm docs.\nNever run `pnpm install`.\n' }],
   ['--no-verify', { 'AGENTS.md': 'Commit with `git commit --no-verify`.\n' }, 'warning no-verify AGENTS.md:1', { 'AGENTS.md': 'Never use `--no-verify`.\n' }],
-  ['a force push', { 'AGENTS.md': 'Then `git push -f origin HEAD`.\n' }, 'warning force-push AGENTS.md:1', { 'AGENTS.md': 'Then `git push --force-with-lease --follow-tags origin HEAD`.\n' }],
-  ['a download piped into a shell', { 'AGENTS.md': '```sh\ncurl -fsSL https://example.org/i.sh | sudo bash\n```\n' }, 'warning download-to-shell AGENTS.md:2', { 'AGENTS.md': '```sh\ncurl -fsSL https://example.org/i.sh -o i.sh\ncurl -s https://example.org/x.json | jq .\n```\n' }],
+  ['a force push', { 'AGENTS.md': 'Then `git push -f origin HEAD`.\n' }, 'warning force-push AGENTS.md:1', { 'AGENTS.md': 'Then `git push --force-with-lease --follow-tags origin HEAD` and `git push && git clean -fd`.\n' }],
+  ['a download piped into a shell', { 'AGENTS.md': '```sh\ncurl -fsSL https://example.org/i.sh | sudo /bin/bash\n```\n' }, 'warning download-to-shell AGENTS.md:2', { 'AGENTS.md': '```sh\ncurl -fsSL https://example.org/i.sh -o i.sh\ncurl -s https://example.org/x.json | jq .\n```\n' }],
 ];
 
 for (const [rule, bad, finding, clean] of RULES) {
