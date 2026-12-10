@@ -24,6 +24,8 @@ test('cli: each command parses to its arguments, and a wrong one is refused', ()
     [['doctor'], { name: 'doctor', json: false }],
     [['doctor', '--json'], { name: 'doctor', json: true }],
     [['report', '7d', '--project', 'x'], { name: 'report', since: '7d', project: 'x', hashProjects: false }],
+    [['lint'], { name: 'lint', path: process.cwd(), json: false }],
+    [['lint', '--json', 'repo'], { name: 'lint', path: resolve('repo'), json: true }],
     [['todo', '--script', 'todo.sh'], { name: 'todo', json: false, script: resolve('todo.sh') }],
     [['logs'], { name: 'logs', follow: false, lines: 50 }],
     [['logs', '-n', '5', '-f'], { name: 'logs', follow: true, lines: 5 }],
@@ -42,7 +44,7 @@ test('cli: each command parses to its arguments, and a wrong one is refused', ()
     [['config', 'set', 'watch.repos.o/site.priority.io.path', '/srv/site'], { name: 'config set', key: ['watch', 'repos', 'o/site.priority.io', 'path'], value: '/srv/site' }],
     [['config', 'set', 'watch.repos.o/site.github.io.enabled', 'false'], { name: 'config set', key: ['watch', 'repos', 'o/site.github.io', 'enabled'], value: false }],
   ]) assert.deepEqual(parse(argv), command, argv.join(' '));
-  for (const argv of [[], ['begin'], ['start', 'now'], ['pause'], ['pause', 'acme'], ['pause', 'o/r.git'], ['merge', 'yes', 'o/r'], ['watch', 'remove', 'o/r', 'path'], ['watch', 'list'], ['config', 'set', 'a..b', '1'], ['config', 'set', '__proto__.maxWorkers', '1'], ['config', 'set', 'merge'], ['watch', 'add', 'o/r', ''], ['logs', '-n'], ['logs', '-n', '-5'], ['logs', '-x'], ['doctor', '--yaml'], ['doctor', '--json', '--json'], ['todo', '--script'], ['todo', '--json', '--script', 'f'], ['report', '3w'], ['report', '--project', '--hash-projects'], ['queue', 'add', 'o/r'], ['queue', 'move', 'o/r#1'], ['queue', 'add', 'o/r#1', '0'], ['queue', 'list'], ['tasks', '--since'], ['tasks', '--yaml']]) {
+  for (const argv of [[], ['begin'], ['start', 'now'], ['pause'], ['pause', 'acme'], ['pause', 'o/r.git'], ['merge', 'yes', 'o/r'], ['watch', 'remove', 'o/r', 'path'], ['watch', 'list'], ['config', 'set', 'a..b', '1'], ['config', 'set', '__proto__.maxWorkers', '1'], ['config', 'set', 'merge'], ['watch', 'add', 'o/r', ''], ['logs', '-n'], ['logs', '-n', '-5'], ['logs', '-x'], ['doctor', '--yaml'], ['doctor', '--json', '--json'], ['todo', '--script'], ['todo', '--json', '--script', 'f'], ['report', '3w'], ['report', '--project', '--hash-projects'], ['queue', 'add', 'o/r'], ['queue', 'move', 'o/r#1'], ['queue', 'add', 'o/r#1', '0'], ['queue', 'list'], ['tasks', '--since'], ['tasks', '--yaml'], ['lint', 'a', 'b'], ['lint', '--yaml'], ['lint', '--json', '--json']]) {
     assert.throws(() => parse(argv), Error, argv.join(' '));
   }
 });
@@ -629,6 +631,21 @@ test('cli: report prints the usage table and the chart page path, and a refused 
   const refused = run('report', '--since', '3w');
   assert.equal(refused.status, 1);
   assert.match(refused.stderr, /^scan: --since takes .* not 3w$/m);
+});
+
+test('cli: lint passes the plugin lint\'s findings and exit status through', () => {
+  const { home, cli } = setup('{}');
+  const repo = join(home, 'repo');
+  mkdirSync(repo);
+  writeFileSync(join(repo, 'CLAUDE.md'), '@docs/missing.md\n');
+  const out = cli('lint', repo, '--json');
+  assert.equal(out.status, 1, out.stderr);
+  assert.deepEqual(JSON.parse(out.stdout).findings.map((f) => [f.rule, f.file, f.line]), [['import', 'CLAUDE.md', 1]]);
+  writeFileSync(join(repo, 'CLAUDE.md'), 'Rules.\n');
+  const clean = cli('lint', repo);
+  assert.equal(clean.status, 0, clean.stderr);
+  assert.equal(clean.stdout, '1 files, 0 errors, 0 warnings\n');
+  assert.equal(cli('lint', join(repo, 'missing')).status, 2);
 });
 
 test('cli: tasks prints the watcher\'s task records, and a refused --since exits 1 with its message', () => {

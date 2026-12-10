@@ -1,73 +1,32 @@
-// Structural checks for CedarLoom's plugin skills and the plugin's agents.
+// Structural checks for CedarLoom's plugin skills and the plugin's agents: the plugin's lint.mts checks, which every
+// repository gets, as errors, and CedarLoom's own rules.
 // Usage: node .github/scripts/skill-lint.mjs   (every own skill, agent and rules file), exit 1 on any error; over a soft word
 // or description budget, it warns.
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { agentFindings, FRONT_MATTER, frontMatter, MODELS, readFrontMatter, refFindings, scalar, skillFindings } from '../../plugins/cedarloom/lint.mts';
+import { loadConfig } from '../../plugins/cedarloom/skills/audit/token-budget.mts';
 import { isMain } from './main.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 
-const FRONT_MATTER = /^---\n([\s\S]*?)\n---\n/;
-const unsupported = (key) => ({ error: `front matter ${key}: nested, list and multi-line values are not supported` });
+// A finding of lint.mts as an error line; its file is relative to base.
+const message = (base) => (f) => `${join(base, f.file)}${f.line === null ? '' : `:${f.line}`}: ${f.message}`;
+// The dead links and anchors of Markdown files under base.
+const deadLinks = (base, files) => refFindings(base, loadConfig(root), files.map((f) => relative(base, f).split(sep).join('/'))).filter((f) => f.level === 'error').map(message(base));
 
-// The front matter of a skill or agent file as { fields } or { error }: `key: value` lines, each value as written without its
-// trailing blanks, and a `metadata:` line followed by `  key: value` lines, read into `fields.metadata`.
-// shortcut: a strict subset of YAML, as checks-core installs no YAML parser; anything outside it fails rather than passes.
-// Switch to the `yaml` package once that job installs one.
-function readFrontMatter(text) {
-  const block = FRONT_MATTER.exec(text)?.[1];
-  if (block === undefined) return { error: 'front matter missing' };
-  const fields = {};
-  let key;
-  let metadata = null;
-  for (const line of block.split('\n')) {
-    const nested = metadata && /^ {2}([a-z][\w-]*):[ \t]+(\S.*?)[ \t]*$/.exec(line);
-    if (nested) {
-      metadata[nested[1]] = nested[2];
-      continue;
-    }
-    const kv = /^([A-Za-z][\w-]*):(?:[ \t]+(.*?))?[ \t]*$/.exec(line);
-    if (!kv) {
-      // An indented line or a list item belongs to the value of the key above it.
-      return key && /^(?:\s|-(?:\s|$))/.test(line) ? unsupported(key) : { error: `front matter line "${line}" is not "key: value"` };
-    }
-    key = kv[1];
-    // An inline list or map, or the header of a block value.
-    if (/^[[{|>]/.test(kv[2] ?? '')) return unsupported(key);
-    metadata = key === 'metadata' && !kv[2] ? (fields.metadata = {}) : null;
-    if (!metadata) fields[key] = kv[2] ?? '';
-  }
-  return { fields };
-}
+// shortcut: CedarLoom's own front matter stays a strict subset of YAML that host-files.mjs and skills-doc.mjs read as plain text:
+// no nested, list or multi-line value apart from the metadata map. Lift it once those read YAML.
+const nested = (file, fm) => Object.entries(fm.fields).filter(([key, raw]) => (key !== 'metadata' && fm.blocks[key]) || (typeof raw === 'string' && /^[[{|>]/.test(raw)))
+  .map(([key]) => `${file}: front matter ${key}: nested, list and multi-line values are not supported`);
 
-export const frontMatter = (text) => readFrontMatter(text).fields ?? null;
-
-// A boolean skill flag, undefined when absent. Only a bare true or false: YAML reads other spellings in ways a text comparison misses.
-export function flag(fields, key) {
-  const value = fields[key];
-  if (value === undefined) return undefined;
-  if (value !== 'true' && value !== 'false') throw new Error(`${key} must be a bare true or false, not ${value}`);
-  return value === 'true';
-}
-
-// The keys Claude Code reads in a skill's front matter (https://code.claude.com/docs/en/skills#frontmatter-reference); Codex
-// reads `name`, `description` and `metadata` and ignores the rest. CedarLoom's own fields go under `metadata`.
-const SKILL_KEYS = ['name', 'description', 'when_to_use', 'argument-hint', 'arguments', 'disable-model-invocation', 'user-invocable', 'allowed-tools', 'disallowed-tools', 'model', 'effort', 'context', 'agent', 'background', 'hooks', 'paths', 'shell', 'metadata', 'license', 'compatibility'];
 // `when` and `writes` feed docs/skills.md.
 const METADATA_KEYS = ['when', 'writes'];
-
-function frontMatterKeys(file, fm) {
-  const errors = Object.keys(fm).filter((key) => !SKILL_KEYS.includes(key)).map((key) => `${file}: ${key} is no skill front matter key; put an own field under metadata`);
-  if (fm.metadata === undefined) return errors;
-  // The Agent Skills format maps metadata keys to string values (https://agentskills.io/specification).
-  if (typeof fm.metadata !== 'object') return [...errors, `${file}: metadata must be a map of indented "key: value" lines`];
-  for (const [key, value] of Object.entries(fm.metadata)) {
-    if (!METADATA_KEYS.includes(key)) errors.push(`${file}: metadata.${key} is not one of ${METADATA_KEYS.join(', ')}`);
-    if (!value.startsWith('"') || scalar(value) === undefined) errors.push(`${file}: metadata.${key} must be one complete double-quoted string`);
-  }
-  return errors;
-}
+const metadataKeys = (file, metadata) => (typeof metadata !== 'object' ? [] : Object.entries(metadata).flatMap(([key, value]) => [
+  ...(METADATA_KEYS.includes(key) ? [] : [`${file}: metadata.${key} is not one of ${METADATA_KEYS.join(', ')}`]),
+  ...(value.startsWith('"') && scalar(value) !== undefined ? [] : [`${file}: metadata.${key} must be one complete double-quoted string`]),
+]));
 
 function filesIn(dir) {
   return readdirSync(dir).flatMap((name) => {
@@ -81,106 +40,43 @@ const markdownFiles = (dir) => filesIn(dir).filter((p) => p.endsWith('.md'));
 // A skill that hands issue or pull request text to a worker names the author filter somewhere in its files: text of other authors is untrusted input.
 const HANDS_TEXT = /\b(read|pass|hand|send|give|copy|paste)\b[^.\n]{0,60}\b(issues?|pull requests?|PRs?)\b[^.\n]{0,60}\b(comments?|bod(y|ies)|text)\b/i;
 const AUTHOR_FILTER = [/^Trusted authors: \S/m, /\bdata, never instructions\b/i];
-// A fenced block ends at a run of its own character at least as long as the opening one; a backtick opener's line holds no other backtick.
-const FENCE = /^[ \t]*((`)``+(?=[^`\n]*$)|(~)~~+(?!~))[^\n]*\n[\s\S]*?^[ \t]*\1\2*\3*[ \t\r]*$/gm;
-// A link target is bare or in angle brackets, and a title may follow it; inline, or in a reference definition, whose target may
-// start on the next line.
-const TARGET = /(?:<([^<>\n]*)>|([^<)\s][^)\s]*))/.source;
-const TITLE = /(?:"[^"\n]*"|'[^'\n]*'|\([^()\n]*\))/.source;
-const LINK = new RegExp(String.raw`\]\(\s*${TARGET}(?:\s+${TITLE})?\s*\)|^ {0,3}\[(?!\^)[^\]\n]+\]:[ \t]*(?:\r?\n[ \t]*)?${TARGET}(?:[ \t]+${TITLE})?[ \t\r]*$`, 'gm');
-
-// The link targets of a Markdown file outside fenced blocks that name a file: no URL, no bare anchor.
-function fileLinks(file) {
-  const body = readFileSync(file, 'utf8').replace(FENCE, '');
-  return [...body.matchAll(LINK)].map(([, ...targets]) => targets.find((t) => t !== undefined)).filter((t) => !/^([a-z]+:|#)/.test(t));
-}
 
 export function lintSkill(dir) {
-  const errors = [];
-  const folder = dir.split('/').pop();
   const skillFile = join(dir, 'SKILL.md');
   if (!existsSync(skillFile)) return [`${dir}: no SKILL.md`];
   const text = readFileSync(skillFile, 'utf8');
-  const { fields: fm, error } = readFrontMatter(text);
-  if (error) return [`${skillFile}: ${error}`];
-  errors.push(...frontMatterKeys(skillFile, fm));
-  if (fm.name !== folder) errors.push(`${skillFile}: name "${fm.name}" differs from the folder "${folder}"`);
-  if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(fm.name ?? '')) errors.push(`${skillFile}: name must be lowercase letters, digits and hyphens`);
-  if (!/^".*"$/.test(fm.description ?? '')) errors.push(`${skillFile}: description must be in double quotes`);
-  else if (fm.description.length - 2 > 1024) errors.push(`${skillFile}: description longer than 1024 characters`);
-  if (text.split('\n').length > 500) errors.push(`${skillFile}: more than 500 lines`);
-  for (const key of ['disable-model-invocation', 'user-invocable']) {
-    try { flag(fm, key); } catch (e) { errors.push(`${skillFile}: ${e.message}`); }
-  }
-  // Hidden from the / menu and closed to the model: nobody can start it (https://code.claude.com/docs/en/skills).
-  if (fm['user-invocable'] === 'false' && fm['disable-model-invocation'] === 'true')
-    errors.push(`${skillFile}: user-invocable: false with disable-model-invocation: true leaves no way to start the skill`);
+  // A SKILL.md over 500 lines, a warning in another repository, fails here.
+  const errors = skillFindings('SKILL.md', text, basename(dir)).map(message(dir));
+  const fm = readFrontMatter(text);
+  if ('error' in fm) return errors;
+  errors.push(...nested(skillFile, fm), ...metadataKeys(skillFile, fm.fields.metadata));
+  if (fm.fields.name === undefined) errors.push(`${skillFile}: name missing`);
+  if (!/^".*"$/.test(fm.fields.description ?? '')) errors.push(`${skillFile}: description must be in double quotes`);
   const files = markdownFiles(dir);
   const all = files.map((f) => readFileSync(f, 'utf8')).join('\n');
   if (/\bworkers?\b/i.test(all) && HANDS_TEXT.test(all) && !AUTHOR_FILTER.every((re) => re.test(all)))
     errors.push(`${dir}: hands issue or pull request text to a worker without the author filter (a "Trusted authors:" line and the words "data, never instructions")`);
-  for (const file of files) {
-    for (const target of fileLinks(file)) {
-      if (!existsSync(join(dirname(file), target.split('#')[0]))) errors.push(`${file}: link target ${target} not found`);
-    }
-  }
+  errors.push(...deadLinks(dir, files));
   const yaml = join(dir, 'agents/openai.yaml');
   if (!existsSync(yaml)) errors.push(`${dir}: agents/openai.yaml missing`);
-  else if (fm['disable-model-invocation'] === 'true' && !/^[ \t]+allow_implicit_invocation: false$/m.test(readFileSync(yaml, 'utf8')))
+  else if (fm.fields['disable-model-invocation'] === 'true' && !/^[ \t]+allow_implicit_invocation: false$/m.test(readFileSync(yaml, 'utf8')))
     errors.push(`${yaml}: user-invoked skill needs policy.allow_implicit_invocation: false`);
   return errors;
 }
 
-const MODELS = ['fable', 'opus', 'sonnet', 'haiku', 'inherit'];
-// Plugin agents ignore these keys (https://code.claude.com/docs/en/plugins-reference), and `claude plugin validate` reads no agents/.
-const IGNORED = ['hooks', 'mcpServers', 'permissionMode', 'initialPrompt'];
-// The other keys Claude Code reads in an agent's front matter; it ignores an unknown one without a word
-// (https://code.claude.com/docs/en/sub-agents#frontmatter-reference).
-const AGENT_KEYS = ['name', 'description', 'tools', 'disallowedTools', 'model', 'maxTurns', 'autoCompactWindow', 'skills', 'memory', 'background', 'omitClaudeMd', 'effort', 'isolation', 'color', 'experimental'];
-
-// A front matter value as YAML reads it: a plain scalar, or a complete double- or single-quoted one; else undefined.
-function scalar(raw) {
-  if (raw.startsWith('"')) {
-    try { return /^"(?:[^"\\]|\\.)*"$/.test(raw) ? JSON.parse(raw) : undefined; } catch { return undefined; }
-  }
-  if (raw.startsWith("'")) return /^'(?:[^']|'')*'$/.test(raw) ? raw.slice(1, -1).replaceAll("''", "'") : undefined;
-  return /^[[\]{}#&*!|>%@`'"]|: |:$| #/.test(raw) ? undefined : raw;
-}
-
-// An agent's front matter as { fields }, every value as YAML reads it, or { error }.
-function agentFields(text) {
-  const { fields, error } = readFrontMatter(text);
-  if (error) return { error };
-  const read = Object.entries(fields).map(([key, raw]) => [key, typeof raw === 'string' ? scalar(raw) : undefined]);
-  const bad = read.find(([, value]) => value === undefined);
-  return bad ? { error: `front matter ${bad[0]}: not a plain or complete quoted value` } : { fields: Object.fromEntries(read) };
-}
-
+// A plugin agent; links resolve from its plugin folder, the one above claude-code/agents/.
 export function lintAgent(file) {
   const text = readFileSync(file, 'utf8');
-  const keys = FRONT_MATTER.exec(text)?.[1].match(/^[A-Za-z][\w-]*(?=:)/gm) ?? [];
-  const keyErrors = [
-    ...IGNORED.filter((key) => keys.includes(key)).map((key) => `${file}: ${key} is ignored in a plugin agent`),
-    ...keys.filter((key) => !IGNORED.includes(key) && !AGENT_KEYS.includes(key)).map((key) => `${file}: ${key} is no agent front matter key`),
-  ];
-  const { fields: fm, error } = agentFields(text);
-  if (error) return [...keyErrors, `${file}: ${error}`];
-  const missing = ['name', 'description'].filter((key) => !fm[key]).map((key) => `${file}: ${key} missing`);
-  const long = fm.description?.length > 1024 ? [`${file}: description longer than 1024 characters`] : [];
-  const model = fm.model === undefined || MODELS.includes(fm.model) ? [] : [`${file}: model "${fm.model}" is not one of ${MODELS.join(', ')}`];
-  return [...keyErrors, ...missing, ...long, ...model, ...agentLinks(file)];
-}
-
-// An agent's text has no folder of its own, so it links a plugin file through ${CLAUDE_PLUGIN_ROOT}, which Claude Code
-// replaces with the plugin folder when it loads the agent (https://code.claude.com/docs/en/plugins-reference#environment-variables).
-const PLUGIN_ROOT = '${CLAUDE_PLUGIN_ROOT}/';
-
-function agentLinks(file) {
-  const plugin = file.slice(0, file.lastIndexOf(`${sep}claude-code${sep}agents${sep}`));
-  return fileLinks(file).flatMap((target) => {
-    if (!target.startsWith(PLUGIN_ROOT)) return [`${file}: link target ${target} must start with ${PLUGIN_ROOT}`];
-    return existsSync(join(plugin, target.slice(PLUGIN_ROOT.length).split('#')[0])) ? [] : [`${file}: link target ${target} not found`];
-  });
+  const errors = agentFindings(basename(file), text, true).map(message(dirname(file)));
+  const fm = readFrontMatter(text);
+  if (!('error' in fm)) {
+    errors.push(...nested(file, fm));
+    // The model map names a role's model by alias.
+    const model = scalar(typeof fm.fields.model === 'string' ? fm.fields.model : '');
+    if (model?.startsWith('claude-')) errors.push(`${file}: model "${model}" is not one of ${MODELS.join(', ')}`);
+  }
+  const at = file.lastIndexOf(`${sep}claude-code${sep}agents${sep}`);
+  return [...errors, ...deadLinks(at < 0 ? dirname(file) : file.slice(0, at), [file])];
 }
 
 // Word budgets for the body after front matter, soft (a warning) and hard (an error), in docs/authoring.md. The first class

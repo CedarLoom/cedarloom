@@ -40,7 +40,7 @@ Coverage floors (`.github/coverage.json`):
 - No host's command prefix (`/cedarloom:`, `$cedarloom:`), tool or built-in command in the shared `instructions/`, `skills/`, `claude-code/agents/` and `hooks/` files of a plugin, the host hook files apart ([Hosts](plugins.md#hosts)).
 - The TypeScript check (a plugin script written in TypeScript is a `.mts` file that Node.js runs as it is, with no `.mjs` beside it, and imports name the `.mts` file): `npm ci --ignore-scripts --no-audit --no-fund` of the root `package.json` (TypeScript, Oxlint and `@types/node`, for development and CI only), then `tsc -p .`, which type-checks the `.mts` files under `plugins/`, `cli/src/` and `bench/` and writes nothing (`noEmit`). Then `npx --no -- oxlint plugins` lints the plugin's `.mts` files by `.oxlintrc.json` at the repository root, type-aware, and fails on any finding; a rule the current sources break is off there with a one-line reason. Last, `.github/scripts/typescript-sources.mjs` fails on a plugin `.mjs` outside `test/` that is not on its list of unconverted scripts, on a `.mjs` and `.mts` of the same name side by side, and on a listed script that is no longer tracked.
 - The `.github/scripts/` tests and checks:
-  - skill lint with the word budgets of [Authoring](authoring.md),
+  - skill lint with the word budgets of [Authoring](authoring.md), then `plugins/cedarloom/lint.mts`, the instruction lint of `cedarloom lint`, over the repository: an error fails, warnings print,
   - plugin boundary,
   - generated docs and host files ([Hosts](plugins.md#hosts)),
   - no GitHub link to a repository file or folder in `site/docs` (`site-links.mjs`): a page there links it by its relative path, which the site build links at the release tag or `main`.

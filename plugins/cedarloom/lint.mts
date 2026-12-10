@@ -1,0 +1,211 @@
+#!/usr/bin/env node
+// Lints a repository's agent instruction files offline: skill, agent and command front matter keys, values and names, dead
+// links, anchors, @imports and backticked paths, a CLAUDE.md beside an AGENTS.md it does not import, and long files. It reads
+// the files of `include` in .github/token-budget.json, else the default instruction files (skills/audit/token-budget.mts).
+// Usage: node lint.mts [<repository folder>] [--json]   (USAGE below; exit 0 clean or only warnings, 1 errors, 2 usage error
+// or a failure such as git's)
+import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
+import { join, posix, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { AGENT, COMMAND, deadRefs, importsOf, linesOf, links, loadConfig, PLUGIN_ROOT, scope, SKILL, type Config } from './skills/audit/token-budget.mts';
+
+const USAGE = `node lint.mts [<repository folder>] [--json]
+  checks the agent instruction files of the folder (the current one by default); --json prints
+  { "files", "errors", "warnings", "findings": [{ "level", "rule", "file", "line", "message" }] }`;
+
+export type Finding = { level: 'error' | 'warning'; rule: string; file: string; line: number | null; message: string };
+const error = (rule: string, file: string, line: number | null, message: string): Finding => ({ level: 'error', rule, file, line, message });
+const warning = (rule: string, file: string, line: number | null, message: string): Finding => ({ level: 'warning', rule, file, line, message });
+
+// The keys Claude Code reads in a skill's front matter (https://code.claude.com/docs/en/skills#frontmatter-reference), which a
+// command file shares; Codex reads `name`, `description` and `metadata` and ignores the rest. Own fields go under `metadata`.
+export const SKILL_KEYS = ['name', 'description', 'when_to_use', 'argument-hint', 'arguments', 'disable-model-invocation', 'user-invocable', 'allowed-tools', 'disallowed-tools', 'model', 'effort', 'context', 'agent', 'background', 'hooks', 'paths', 'shell', 'metadata', 'license', 'compatibility'];
+export const MODELS = ['fable', 'opus', 'sonnet', 'haiku', 'inherit'];
+// Plugin agents ignore these keys (https://code.claude.com/docs/en/plugins-reference); a project's agents read them.
+export const PLUGIN_IGNORED = ['hooks', 'mcpServers', 'permissionMode', 'initialPrompt'];
+// The other keys Claude Code reads in an agent's front matter; it ignores an unknown one without a word
+// (https://code.claude.com/docs/en/sub-agents#frontmatter-reference).
+export const AGENT_KEYS = ['name', 'description', 'tools', 'disallowedTools', 'model', 'maxTurns', 'autoCompactWindow', 'skills', 'memory', 'background', 'omitClaudeMd', 'effort', 'isolation', 'color', 'experimental'];
+
+export const FRONT_MATTER = /^---\n([\s\S]*?)\n---\n/;
+export type Fields = Record<string, string | Record<string, string>>;
+// Each top-level key's value as written without its trailing blanks, the 1-based file line of each key, and the indented or
+// `- ` lines under a key (a nested map, a list or a block scalar) as that key's block. `metadata` with a block of indented
+// `key: value` lines is read as a map.
+export type FrontMatter = { fields: Fields; lines: Record<string, number>; blocks: Record<string, string[]> };
+
+// shortcut: a subset of YAML that reads top-level keys and leaves nested values unread, as the plugin loads no packages; a YAML
+// parser once one can ship with the plugin.
+export function readFrontMatter(text: string): FrontMatter | { error: string } {
+  const block = FRONT_MATTER.exec(text.replace(/\r\n/g, '\n'))?.[1];
+  if (block === undefined) return { error: 'front matter missing' };
+  const fm: FrontMatter = { fields: {}, lines: {}, blocks: {} };
+  let key: string | undefined;
+  for (const [i, line] of block.split('\n').entries()) {
+    if (/^\s*(#|$)/.test(line)) continue;
+    if (key && /^(?:\s|-(?:\s|$))/.test(line)) { (fm.blocks[key] ??= []).push(line); continue; }
+    const kv = /^([A-Za-z][\w-]*):(?:[ \t]+(.*?))?[ \t]*$/.exec(line);
+    if (!kv) return { error: `front matter line "${line}" is not "key: value"` };
+    key = kv[1]!;
+    fm.fields[key] = kv[2] ?? '';
+    fm.lines[key] = i + 2;
+  }
+  const meta = fm.blocks['metadata']?.map((l) => /^[ \t]+([A-Za-z][\w-]*):[ \t]+(\S.*?)[ \t]*$/.exec(l));
+  if (fm.fields['metadata'] === '' && meta?.every((m) => m)) fm.fields['metadata'] = Object.fromEntries(meta.map((m) => [m![1]!, m![2]!]));
+  return fm;
+}
+
+// The front matter fields, or null when there is none or it cannot be read.
+export const frontMatter = (text: string) => {
+  const fm = readFrontMatter(text);
+  return 'error' in fm ? null : fm.fields;
+};
+
+// A front matter value as YAML reads it: a plain scalar, or a complete double- or single-quoted one; else undefined.
+export function scalar(raw: string) {
+  if (raw.startsWith('"')) {
+    try { return /^"(?:[^"\\]|\\.)*"$/.test(raw) ? (JSON.parse(raw) as string) : undefined; } catch { return undefined; }
+  }
+  if (raw.startsWith("'")) return /^'(?:[^']|'')*'$/.test(raw) ? raw.slice(1, -1).replaceAll("''", "'") : undefined;
+  return /^[[\]{}#&*!|>%@`'"]|: |:$| #/.test(raw) ? undefined : raw;
+}
+
+// A boolean flag, undefined when absent. Only a bare true or false: YAML reads other spellings in ways a text comparison misses.
+export function flag(fields: Fields, key: string) {
+  const value = fields[key];
+  if (value === undefined) return undefined;
+  if (value !== 'true' && value !== 'false') throw new Error(`${key} must be a bare true or false, not ${String(value)}`);
+  return value === 'true';
+}
+
+// A value as YAML reads it; undefined when absent, nested or unreadable.
+const read = (fields: Fields, key: string) => {
+  const raw = fields[key];
+  return typeof raw === 'string' ? scalar(raw) : undefined;
+};
+
+// Unknown keys, and inline values YAML would read otherwise than written or not at all: a flow collection or a block header
+// is YAML, an unclosed quote or a `: ` inside a plain value is not.
+function frontMatterFindings(file: string, fm: FrontMatter, keys: string[], rule: string, kind: string): Finding[] {
+  return Object.entries(fm.fields).flatMap(([key, raw]): Finding[] => {
+    const line = fm.lines[key] ?? null;
+    if (!keys.includes(key)) return [error(rule, file, line, `${key} is no ${kind} front matter key`)];
+    if (typeof raw !== 'string' || raw === '' || /^[[{|>]/.test(raw) || scalar(raw) !== undefined) return [];
+    return [error('front-matter', file, line, `front matter ${key}: not a plain or complete quoted value`)];
+  });
+}
+
+const flagFindings = (file: string, fm: FrontMatter, rule: string) => ['disable-model-invocation', 'user-invocable'].flatMap((key) => {
+  try { flag(fm.fields, key); return []; } catch (e) { return [error(rule, file, fm.lines[key] ?? null, (e as Error).message)]; }
+});
+
+const tooLong = (file: string, fm: FrontMatter, rule: string) => ((read(fm.fields, 'description')?.length ?? 0) > 1024 ? [error(rule, file, fm.lines['description'] ?? null, 'description longer than 1024 characters')] : []);
+
+// A skill: its SKILL.md text and the name of its folder.
+export function skillFindings(file: string, text: string, folder: string): Finding[] {
+  const fm = readFrontMatter(text);
+  if ('error' in fm) return [error('front-matter', file, null, fm.error)];
+  const out = [...frontMatterFindings(file, fm, SKILL_KEYS, 'skill-key', 'skill'), ...flagFindings(file, fm, 'skill-value'), ...tooLong(file, fm, 'skill-value')];
+  const at = (key: string) => fm.lines[key] ?? null;
+  // The Agent Skills format maps metadata keys to string values (https://agentskills.io/specification).
+  if ('metadata' in fm.fields && typeof fm.fields['metadata'] !== 'object') out.push(error('skill-value', file, at('metadata'), 'metadata must be a map of indented "key: value" lines'));
+  const name = read(fm.fields, 'name');
+  if (name !== undefined && !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(name)) out.push(error('skill-value', file, at('name'), 'name must be lowercase letters, digits and hyphens'));
+  if (name !== undefined && name !== folder) out.push(error('skill-value', file, at('name'), `name "${name}" differs from the folder "${folder}"`));
+  // Hidden from the / menu and closed to the model: nobody can start it (https://code.claude.com/docs/en/skills).
+  if (fm.fields['user-invocable'] === 'false' && fm.fields['disable-model-invocation'] === 'true')
+    out.push(error('skill-value', file, at('user-invocable'), 'user-invocable: false with disable-model-invocation: true leaves no way to start the skill'));
+  const lines = linesOf(text).length;
+  if (lines > 500) out.push(warning('long-file', file, null, `more than 500 lines (${lines}): move details into files the skill links`));
+  return out;
+}
+
+// An agent; a plugin's agent ignores some keys and has no folder of its own, so it links a plugin file through
+// ${CLAUDE_PLUGIN_ROOT}, which Claude Code replaces with the plugin folder (https://code.claude.com/docs/en/plugins-reference#environment-variables).
+export function agentFindings(file: string, text: string, plugin: boolean): Finding[] {
+  const fm = readFrontMatter(text);
+  if ('error' in fm) return [error('front-matter', file, null, fm.error)];
+  const out = [...frontMatterFindings(file, fm, [...AGENT_KEYS, ...PLUGIN_IGNORED], 'agent-key', 'agent'), ...tooLong(file, fm, 'agent-value')];
+  if (plugin) out.push(...PLUGIN_IGNORED.filter((key) => key in fm.fields).map((key) => error('agent-key', file, fm.lines[key] ?? null, `${key} is ignored in a plugin agent`)));
+  out.push(...['name', 'description'].filter((key) => !read(fm.fields, key)).map((key) => error('agent-value', file, fm.lines[key] ?? null, `${key} missing`)));
+  const model = read(fm.fields, 'model');
+  if (model !== undefined && !MODELS.includes(model) && !/^claude-[\w.-]+$/.test(model))
+    out.push(error('agent-value', file, fm.lines['model'] ?? null, `model "${model}" is not one of ${MODELS.join(', ')} or a claude- model id`));
+  if (plugin) out.push(...links(text).filter(([, target]) => !/^([a-z][a-z0-9+.-]*:|\/\/|#)/i.test(target) && !target.startsWith(PLUGIN_ROOT)).map(([line, target]) => error('agent-link', file, line, `link target ${target} must start with ${PLUGIN_ROOT}`)));
+  return out;
+}
+
+// A command file: front matter is optional, and the file name is the command's name.
+export function commandFindings(file: string, text: string): Finding[] {
+  if (!text.startsWith('---')) return [];
+  const fm = readFrontMatter(text);
+  if ('error' in fm) return [error('front-matter', file, null, fm.error)];
+  return [...frontMatterFindings(file, fm, SKILL_KEYS, 'command-key', 'command'), ...flagFindings(file, fm, 'command-value')];
+}
+
+const REF_MESSAGES: Record<string, (target: string) => string> = {
+  link: (t) => `link target ${t} not found`,
+  anchor: (t) => `anchor of ${t} not found`,
+  import: (t) => `import ${t} not found`,
+  path: (t) => `path ${t} not found`,
+};
+
+// Dead links, anchors and CLAUDE.md imports (errors) and backticked paths (warnings) of the files, relative to root.
+export const refFindings = (root: string, cfg: Config, paths: string[]): Finding[] =>
+  deadRefs(root, cfg, paths).map((r) => ({ level: r.level === 'error' ? 'error' : 'warning', rule: r.kind, file: r.file, line: r.line, message: REF_MESSAGES[r.kind]!(r.target) }));
+
+// The findings for the files, as paths relative to root with / separators.
+export function lintFiles(root: string, cfg: Config, paths: string[]): Finding[] {
+  const out = paths.flatMap((path) => {
+    const text = readFileSync(join(root, path), 'utf8');
+    const name = posix.basename(path);
+    const found: Finding[] = [];
+    if (SKILL.test(path)) found.push(...skillFindings(path, text, posix.basename(posix.dirname(path))));
+    else if (AGENT.test(path)) found.push(...agentFindings(path, text, !/(^|\/)\.claude\/agents\//.test(path)));
+    else if (COMMAND.test(path)) found.push(...commandFindings(path, text));
+    const lines = linesOf(text).length;
+    // Claude Code loads these whole into every session (https://code.claude.com/docs/en/memory).
+    if ((name === 'CLAUDE.md' || name === 'AGENTS.md') && lines > 200) found.push(warning('long-file', path, null, `more than 200 lines (${lines}): move details into files it links`));
+    // Claude Code reads CLAUDE.md, and AGENTS.md beside it only through an import.
+    const agents = posix.join(posix.dirname(path), 'AGENTS.md');
+    if (name === 'CLAUDE.md' && existsSync(join(root, agents)) && realpathSync(join(root, path)) !== realpathSync(join(root, agents)) && !importsOf(path, text).includes(agents))
+      found.push(error('claude-md-import', path, null, `does not import ${agents} with @AGENTS.md, so Claude Code does not read it`));
+    return found;
+  });
+  return [...out, ...refFindings(root, cfg, paths)];
+}
+
+export function lint(root: string) {
+  const cfg = loadConfig(root);
+  const paths = scope(root, cfg);
+  return { files: paths.length, findings: lintFiles(root, cfg, paths) };
+}
+
+export function run(argv: string[], print: (line: string) => void = console.log) {
+  const json = argv.includes('--json');
+  const rest = argv.filter((a) => a !== '--json');
+  const root = resolve(rest[0] ?? '.');
+  if (rest.length > 1 || rest.some((a) => a.startsWith('-')) || !existsSync(root) || !statSync(root).isDirectory()) {
+    print(USAGE);
+    return 2;
+  }
+  const { files, findings } = lint(root);
+  const errors = findings.filter((f) => f.level === 'error').length;
+  const warnings = findings.length - errors;
+  if (json) print(JSON.stringify({ files, errors, warnings, findings }, null, 2));
+  else {
+    for (const f of findings) print(`${f.file}${f.line === null ? '' : `:${f.line}`}: ${f.level} ${f.rule}: ${f.message}`);
+    print(`${files} files, ${errors} errors, ${warnings} warnings`);
+  }
+  return errors ? 1 : 0;
+}
+
+if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
+  try {
+    process.exitCode = run(process.argv.slice(2));
+  } catch (e) {
+    // The message can carry git's text or a path: a control or format character there could rewrite the terminal line.
+    console.error((e as Error).message.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, '?'));
+    process.exitCode = 2;
+  }
+}

@@ -1,0 +1,67 @@
+import assert from 'node:assert/strict';
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { test } from 'node:test';
+import { lint, run } from '../lint.mts';
+
+function repo(files) {
+  const root = mkdtempSync(join(tmpdir(), 'lint-'));
+  for (const [path, text] of Object.entries(files)) {
+    mkdirSync(dirname(join(root, path)), { recursive: true });
+    writeFileSync(join(root, path), text);
+  }
+  return root;
+}
+const found = (files) => lint(repo(files)).findings.map((f) => `${f.level} ${f.rule} ${f.file}${f.line === null ? '' : `:${f.line}`}`);
+
+const SKILL = '.claude/skills/s/SKILL.md';
+const skill = (fields, body = 'Body.\n') => ({ [SKILL]: `---\nname: s\ndescription: Does s.\n${fields}---\n${body}` });
+const AGENT = '.claude/agents/a.md';
+const PLUGIN_AGENT = 'plugins/p/agents/a.md';
+const agent = (path, fields, body = 'Body.\n') => ({ [path]: `---\nname: a\n${fields}---\n${body}` });
+const PLUGIN = { 'plugins/p/.claude-plugin/plugin.json': '{}', 'plugins/p/skills/x/g.md': 'Guide.\n' };
+const lines = (n) => 'x\n'.repeat(n);
+
+// Per rule: the files that break it, the finding, and clean look-alike files.
+const RULES = [
+  ['an unreadable value', skill('when_to_use: Use when: asked\n'), 'error front-matter .claude/skills/s/SKILL.md:4', skill('when_to_use: "Use when: asked"\n')],
+  ['an unknown skill key', skill('writes: x\n'), 'error skill-key .claude/skills/s/SKILL.md:4', skill('metadata:\n  writes: x\n')],
+  ['metadata that is no map', skill('metadata: x\n'), 'error skill-value .claude/skills/s/SKILL.md:4', skill('metadata:\n  writes: x\n')],
+  ['a skill name other than its folder', { [SKILL]: '---\nname: t\n---\n' }, 'error skill-value .claude/skills/s/SKILL.md:2', { [SKILL]: '---\nname: "s"\n---\n' }],
+  ['a skill name with capitals', { '.claude/skills/S/SKILL.md': '---\nname: S\n---\n' }, 'error skill-value .claude/skills/S/SKILL.md:2', { '.claude/skills/s-1/SKILL.md': '---\nname: s-1\n---\n' }],
+  ['a flag that is no bare boolean', skill('user-invocable: False\n'), 'error skill-value .claude/skills/s/SKILL.md:4', skill('user-invocable: false\n')],
+  ['a skill nobody can start', skill('user-invocable: false\ndisable-model-invocation: true\n'), 'error skill-value .claude/skills/s/SKILL.md:4', skill('disable-model-invocation: true\n')],
+  ['a description over 1024 characters', { [SKILL]: `---\ndescription: ${'d'.repeat(1025)}\n---\n` }, 'error skill-value .claude/skills/s/SKILL.md:2', { [SKILL]: `---\ndescription: ${'d'.repeat(1024)}\n---\n` }],
+  ['a SKILL.md over 500 lines', skill('', lines(497)), 'warning long-file .claude/skills/s/SKILL.md', skill('', lines(496))],
+  ['an unknown agent key', agent(AGENT, 'description: Helps.\nwrites: x\n'), 'error agent-key .claude/agents/a.md:4', agent(AGENT, 'description: Helps.\npermissionMode: plan\n')],
+  ['a key plugin agents ignore', { ...PLUGIN, ...agent(PLUGIN_AGENT, 'description: Helps.\npermissionMode: plan\n') }, 'error agent-key plugins/p/agents/a.md:4', { ...PLUGIN, ...agent(PLUGIN_AGENT, 'description: Helps.\nmodel: sonnet\n') }],
+  ['an agent without a description', agent(AGENT, ''), 'error agent-value .claude/agents/a.md', agent(AGENT, 'description: Helps.\n')],
+  ['an agent model that is no model', agent(AGENT, 'description: Helps.\nmodel: gpt-5\n'), 'error agent-value .claude/agents/a.md:4', agent(AGENT, 'description: Helps.\nmodel: claude-opus-5-5\n')],
+  ['a plugin agent link outside the plugin root', { ...PLUGIN, ...agent(PLUGIN_AGENT, 'description: Helps.\n', '[g](../skills/x/g.md)\n') }, 'error agent-link plugins/p/agents/a.md:5', { ...PLUGIN, ...agent(PLUGIN_AGENT, 'description: Helps.\n', '[g](${CLAUDE_PLUGIN_ROOT}/skills/x/g.md)\n') }],
+  ['an unknown command key', { '.claude/commands/c.md': '---\nwrites: x\n---\n' }, 'error command-key .claude/commands/c.md:2', { '.claude/commands/c.md': '---\nargument-hint: "[x]"\n---\n', '.claude/commands/d.md': 'No front matter.\n' }],
+  ['a command flag that is no bare boolean', { '.claude/commands/c.md': '---\ndisable-model-invocation: yes\n---\n' }, 'error command-value .claude/commands/c.md:2', { '.claude/commands/c.md': '---\ndisable-model-invocation: true\n---\n' }],
+  ['a dead link', { 'AGENTS.md': 'See [x](docs/y.md).\n', 'docs/x.md': '# Setup\n' }, 'error link AGENTS.md:1', { 'AGENTS.md': 'See [x](docs/x.md).\n', 'docs/x.md': '# Setup\n' }],
+  ['a dead anchor', { 'AGENTS.md': 'See [x](docs/x.md#set-up).\n', 'docs/x.md': '# Setup\n' }, 'error anchor AGENTS.md:1', { 'AGENTS.md': 'See [x](docs/x.md#setup).\n', 'docs/x.md': '# Setup\n' }],
+  ['a dead import', { 'CLAUDE.md': '@docs/y.md\n', 'docs/x.md': 'x\n' }, 'error import CLAUDE.md:1', { 'CLAUDE.md': '@docs/x.md\n', 'docs/x.md': 'x\n' }],
+  ['a dead path', { 'AGENTS.md': 'Edit `docs/y.md`.\n', 'docs/x.md': 'x\n' }, 'warning path AGENTS.md:1', { 'AGENTS.md': 'Edit `docs/x.md`.\n', 'docs/x.md': 'x\n' }],
+  ['a CLAUDE.md beside AGENTS.md without its import', { 'CLAUDE.md': 'Read AGENTS.md.\n', 'AGENTS.md': 'Rules.\n' }, 'error claude-md-import CLAUDE.md', { 'CLAUDE.md': '@AGENTS.md\n', 'AGENTS.md': 'Rules.\n' }],
+  ['an AGENTS.md over 200 lines', { 'AGENTS.md': lines(201) }, 'warning long-file AGENTS.md', { 'AGENTS.md': lines(200) }],
+];
+
+for (const [rule, bad, finding, clean] of RULES) {
+  test(`lint: ${rule} is found, and its clean look-alike passes`, () => {
+    assert.deepEqual(found(bad), [finding]);
+    assert.deepEqual(found(clean), []);
+  });
+}
+
+test('lint: exits 1 on an error, 0 on warnings alone, 2 on a usage error, and --json prints the counts and findings', () => {
+  const out = [];
+  const print = (line) => out.push(line);
+  assert.equal(run([repo({ 'CLAUDE.md': '@docs/y.md\n' }), '--json'], print), 1);
+  assert.deepEqual(JSON.parse(out.pop()), { files: 1, errors: 1, warnings: 0, findings: [{ level: 'error', rule: 'import', file: 'CLAUDE.md', line: 1, message: 'import @docs/y.md not found' }] });
+  assert.equal(run([repo({ 'AGENTS.md': lines(201) })], print), 0);
+  assert.deepEqual(out.splice(0), ['AGENTS.md: warning long-file: more than 200 lines (201): move details into files it links', '1 files, 0 errors, 1 warnings']);
+  for (const argv of [['a', 'b'], ['--yaml'], [join(tmpdir(), 'no-such-folder-1034')]]) assert.equal(run(argv, print), 2, argv.join(' '));
+});

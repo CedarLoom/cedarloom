@@ -103,7 +103,7 @@ For each item, say what it is and whether it still works, checked in its executi
 After the apply step, give the diff (`git diff` against the default branch plus untracked files, and the machine config's diff) and the plan to a review subagent. It reports each failed item with the file and line:
 - Every command and tool named in the touched `AGENTS.md` files exists where that file says it runs (container or host). Instructions for a tool whose skills or binary this run removed are gone.
 - Statements in `AGENTS.md` that the run checked (commands, test status, build output, reproducibility) match what the checks showed.
-- Each link in a touched `AGENTS.md` resolves. A new `AGENTS.md` has its sections in the order above, and a new `CLAUDE.md` is exactly `@AGENTS.md`. An existing `AGENTS.md`: its diff holds only the parts the user picked, and `CLAUDE.md` is unchanged.
+- `node <skill folder>/../../lint.mts` names no error in a touched file. A new `AGENTS.md` has its sections in the order above, and a new `CLAUDE.md` is exactly `@AGENTS.md`. An existing `AGENTS.md`: its diff holds only the parts the user picked, and `CLAUDE.md` is unchanged.
 - A folder `AGENTS.md` or `CLAUDE.md` added inside a docs or site source folder is excluded from that build (for example `exclude_docs` in MkDocs).
 - Each removal left no folder or lock entry.
 - Where step 4 followed [config.md](config.md), its Review and report checks.
