@@ -2,7 +2,7 @@
 // --host, --permission-mode, --model and --effort here.
 import { lstatSync } from 'node:fs';
 import { join } from 'node:path';
-import { HOSTS, type Host } from '../skills/coordinate/host-usage.mts';
+import { HOSTS, type Host } from '../watcher/host-usage.mts';
 import { CODEX_EFFORTS, EFFORTS, LOW, MODELS, VENDOR_MODEL, WORKER_MODES } from '../skills/workflow/config.mts';
 
 export type { Host };
@@ -65,7 +65,7 @@ export function refuseBranchHooks(w: Worker, worktree: string, main: string) {
 export const prompt = (host: Host, text: string) => (host === 'codex' ? `${text}\n\nIf the sandbox refuses a git command that writes (add, commit, push), as it keeps this worktree's git folder read-only, rerun it with escalated permissions.` : text);
 
 // The arguments after the host's program for a worker that starts on text: print runs one turn, writes JSON with its usage to stdout
-// and ends; session stays open for a person to watch and answer. extra: options of Claude Code's session (its --settings).
+// and ends; session stays open for a person to watch and answer. extra: further Claude Code options (--settings, --resume).
 export function args(w: Worker, how: 'print' | 'session', text: string, extra: string[] = []): string[] {
   const first = prompt(w.host, text);
   if (w.host === 'claude') return [...(how === 'print' ? ['-p', '--output-format', 'json'] : []), ...flags(w), ...extra, first];

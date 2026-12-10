@@ -3,7 +3,7 @@
 import { spawnSync } from 'node:child_process';
 import { readdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { readUsage } from '../plugins/cedarloom/skills/coordinate/host-usage.mts';
+import { readUsage } from '../plugins/cedarloom/watcher/host-usage.mts';
 import { BENCH, lineStop, options, parseArms, program, readResults, readTask, whole } from './lib.mts';
 
 const HELP = `node bench/campaign.mts --model <m> --passes <n> [options]
@@ -19,8 +19,8 @@ function usageStop(): string | null {
   const [usage] = readUsage(['claude']);
   if (!usage || usage.state === 'unknown') return `usage unknown: ${usage?.why ?? 'no reading'}`;
   const active = usage.accounts.find((a) => a.active);
-  if (!active?.five || !active.seven) return 'usage unknown: no active account with both windows';
-  return lineStop(active.id, active.five, active.seven);
+  if (!active?.five || !active.seven || !active.lines) return 'usage unknown: no active account with both windows and its lines';
+  return lineStop(active.id, active.five, active.seven, active.lines);
 }
 
 function main(argv: string[]) {

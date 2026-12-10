@@ -19,6 +19,15 @@ test('fill numbers the review items', () => {
   assert.equal(review.text, 'Review of abc1234: one finding.\n\n1. **Important: Lock released early** (a.mjs:12) Fixed in def5678.\n');
 });
 
+test('fill lists the screenshots of seven changed views as proof of a pull request', () => {
+  const views = ['Login', 'Settings page', 'Dashboard', 'Profile', 'Billing history', 'Team members', 'Audit log'];
+  const proof = views.map((view) => { const file = view.toLowerCase().replace(' ', '-'); return `${view}: ![${view} before](./${file}-before.png) ![${view} after](./${file}-after.png)`; });
+  const pr = fill('pr', { summary: 'The theme changes.', before: ['Light.'], after: ['Dark.'], how: ['The theme file.'], why: ['Contrast.'], proof, checks: ['The tests passed.'], tests: 'None.', risk: 'Low.' });
+  assert.deepEqual(pr.problems, []);
+  assert.ok(pr.text.includes('**Proof:**\n- Login: ![Login before](./login-before.png) ![Login after](./login-after.png)\n- Settings page: ![Settings page before](./settings-page-before.png)'));
+  assert.ok(pr.text.includes('- Audit log: ![Audit log before](./audit-log-before.png) ![Audit log after](./audit-log-after.png)\n\n'));
+});
+
 test('fill refuses missing, unknown, too many and too long fields', () => {
   assert.deepEqual(problems('comment', { points: ['One.'], extra: 'x' }), ['extra: unknown field', 'summary: missing']);
   assert.deepEqual(problems('goal', { summary: 'Ship it.', done: ['a', 'b', 'c', 'd', 'e', 'f'], size: 'XL' }), ['done: 6 items, not 1 to 5', 'size: one of S, M, L']);

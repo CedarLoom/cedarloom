@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { brief, changedOwners, codeOwners, countLine, decide, infraReruns, infrastructure, questionComment, rateGate, redBrief, reruns, stepLog, releaseComment, requests, reviewers, rulesetTeams, sensitiveFiles, sessionEnd, staleSession, wantsReview, watchable, weakenedTests, workerEnd } from '../watcher/watch.mts';
+import { brief, changedOwners, codeOwners, countLine, decide, greenWait, infraReruns, infrastructure, questionComment, rateGate, redBrief, reruns, stepLog, releaseComment, requests, reviewers, rulesetTeams, sensitiveFiles, sessionEnd, staleSession, wantsReview, watchable, weakenedTests, workerEnd } from '../watcher/watch.mts';
 
 const HEAD = 'a'.repeat(40);
 const AGENT = '\n\n<!-- cedarloom: agent -->';
@@ -43,6 +43,22 @@ test('watch: the merge gate merges a green, clean pull request with merge on, an
     sensitiveFiles(['src/a.ts', '.github/workflows/ci.yml', 'pkg/AGENTS.md', 'cedarloom.json', 'infra/main.tf', 'docker-compose.yml', 'src/.Claude/settings.json'], ['infra']),
     ['.github/workflows/ci.yml', 'pkg/AGENTS.md', 'cedarloom.json', 'infra/main.tf', 'docker-compose.yml', 'src/.Claude/settings.json'],
   );
+  assert.deepEqual(sensitiveFiles(['plugins/cedarloom/pipeline/gate.mts', 'src/pipeline/x.ts', 'plugins/cedarloom/watcher/order.mts'], []), ['plugins/cedarloom/pipeline/gate.mts']);
+  const decision = ['plugins/cedarloom/watcher/policy.mjs', 'plugins/cedarloom/watcher/merge-checks.mjs', 'plugins/cedarloom/watcher/merge.mjs', 'plugins/cedarloom/watcher/delete-branch.mjs', 'plugins/cedarloom/pipeline/precheck.mjs', 'plugins/cedarloom/pipeline/thread.mjs'];
+  assert.deepEqual(sensitiveFiles(decision, []), decision);
+});
+
+test('watch: a head first seen green merges once it is still green 3 minutes later, and a new head starts the wait again', () => {
+  const first = greenWait(undefined, 'a', 0);
+  assert.deepEqual(first, { merges: false, green: { head: 'a', since: 0 } });
+  const waits = greenWait(first.green, 'a', 179_000);
+  assert.deepEqual(waits, { merges: false, green: { head: 'a', since: 0 } });
+  assert.deepEqual(greenWait(waits.green, 'a', 180_000), { merges: true, green: { head: 'a', since: 0 } });
+  const moved = greenWait(waits.green, 'b', 120_000);
+  assert.deepEqual(moved, { merges: false, green: { head: 'b', since: 120_000 } });
+  const still = greenWait(moved.green, 'b', 299_000);
+  assert.deepEqual(still, { merges: false, green: { head: 'b', since: 120_000 } });
+  assert.deepEqual(greenWait(still.green, 'b', 300_000), { merges: true, green: { head: 'b', since: 120_000 } });
 });
 
 test('watch: a deleted test file and an added .skip( in one weaken tests, an added test and a deleted source file do not', () => {
@@ -182,6 +198,19 @@ test('watch: a session, a draft, a fork or a running follow-up keeps the watcher
   ]) assert.equal(decide(pr({ ...red, ...over }), ctx({ running })).action, 'skip', JSON.stringify({ over, running }));
 });
 
+test('watch: a parked draft never merges or gets a follow-up while it waits, and once nothing holds it a counted follow-up resumes it', () => {
+  const draft = pr({ isDraft: true, labels: [{ name: 'cl:parked' }], mergeStateStatus: 'DRAFT', mergeable: 'CONFLICTING', ...red });
+  assert.deepEqual(decide(draft, ctx({ parkedBy: '#12 changes hot file docs/watcher.md' })), { action: 'skip', reason: 'parked: #12 changes hot file docs/watcher.md' });
+  const d = decide(draft, ctx({ parkedBy: null }));
+  assert.deepEqual(d, { action: 'follow-up', n: 1, head: HEAD, reasons: ['parked, and no other open pull request changes its hot files', 'CI red: checks', 'a merge conflict with main'], failed: ['checks'], texts: [] });
+  assert.ok(brief({ repo: 'o/r', pr: draft, ...d }).includes('Then mark it ready with `gh pr ready 7 -R o/r` and remove the label with `gh pr edit 7 -R o/r --remove-label cl:parked`.'));
+  // A green parked draft with no hold resumes too, and one whose resume left the head goes to the owner.
+  assert.equal(decide(pr({ isDraft: true, labels: [{ name: 'cl:parked' }], mergeStateStatus: 'DRAFT' }), ctx({ parkedBy: null })).action, 'follow-up');
+  assert.deepEqual(decide(draft, ctx({ parkedBy: null, texts: [say('me', 'OWNER', `${countLine(d)}${AGENT}`, '2026-12-01T10:00:00Z')] })), { action: 'needs-owner', reason: `a follow-up left the head at ${HEAD}` });
+  // A labelled draft that is not the watcher's own (no parkedBy) stays a draft: anyone with triage rights can set the label.
+  assert.deepEqual(decide(draft, ctx()), { action: 'skip', reason: 'a draft' });
+});
+
 test('watch: a pull request that waits for a review asks the owners of its changed files, else the fallback, never its author or anyone asked', () => {
   const blocked = { mergeStateStatus: 'BLOCKED', reviewDecision: 'REVIEW_REQUIRED' };
   assert.equal(wantsReview(pr(blocked)), true);
@@ -215,6 +244,22 @@ test('watch: a needs-owner pull request with a conflict gets a conflict follow-u
   const merged = say('me', 'OWNER', `CedarLoom conflict follow-up at main ${'b'.repeat(40)}: a merge conflict with main. A worker is on it.${AGENT}`, '2026-12-01T13:00:00Z');
   assert.equal(decide(owned, ctx({ texts: [count(1), count(2), merged], ...at('b'.repeat(40)) })).action, 'skip');
   assert.equal(decide(owned, ctx({ texts: [count(1), count(2), merged], ...at('c'.repeat(40)) })).action, 'follow-up');
+});
+
+test('watch: the owner\'s change request before a conflict follow-up still counts once the owner removes needs-owner', () => {
+  const ask = say('me', 'OWNER', 'Rename foo to bar.', '2026-12-01T12:30:00Z');
+  const merged = say('me', 'OWNER', `CedarLoom conflict follow-up at main ${'b'.repeat(40)}: a merge conflict with main. A worker is on it.${AGENT}`, '2026-12-01T13:00:00Z');
+  // The conflict follow-up's push is the head.
+  const after = { headDate: '2026-12-01T13:30:00Z', defaultHead: { oid: 'b'.repeat(40), state: 'SUCCESS' } };
+  // After 2 counted follow-ups it goes to the owner.
+  const count = (n) => say('me', 'OWNER', `CedarLoom follow-up ${n} of 2: CI red: checks. A worker is on it.${AGENT}`, `2026-12-01T1${n}:00:00Z`);
+  assert.equal(decide(pr(), ctx({ texts: [count(1), count(2), ask, merged], ...after })).action, 'needs-owner');
+  // While a worker's question waited for a reply, a follow-up takes it, also when the conflict comment was posted after the push.
+  const question = say('me', 'OWNER', `${questionComment('Which name?')}${AGENT}`, '2026-12-01T12:00:00Z');
+  const late = { ...merged, at: '2026-12-01T13:45:00Z' };
+  const followUp = decide(pr(), ctx({ texts: [question, ask, late], sessionEnd: '2026-12-01T11:59:59Z', resume: { labelled: '2026-12-01T12:00:01Z', unlabelled: '2026-12-01T14:00:00Z' }, ...after }));
+  assert.equal(followUp.n, 1);
+  assert.deepEqual(followUp.texts, [ask]);
 });
 
 test('watch: a worker that ended loses cl:session, also after its question or stop; one that waits for an answer keeps it', () => {

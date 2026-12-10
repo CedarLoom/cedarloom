@@ -1,0 +1,12 @@
+# Screenshots
+
+A visible change alters what a user sees in a view: its layout, style or shown text. Its pull request carries a before and an after screenshot of each changed view; a new view has an after image only.
+
+1. **Capture.** Drive the app with the project's run skill or visual test setup. Use sample data, no secrets, real accounts or personal data, and capture the app's view alone: no desktop, other windows or local paths. Look at each image before the upload.
+2. **Before.** On a clean tree, note the head commit, then `git switch --detach origin/<default branch>` for the before images. Switch back to the head commit before the pull request. Add no worktree and use no stash.
+3. **Save** the images in the folder of the body file, never in the repository.
+4. **Proof.** In the `proof` field, write one item per view: its name, then a Markdown image of each file's relative path, alt text `<view> before` or `<view> after`.
+5. **Attach.** Pass each file to `gh pr create` with `--attach`: it uploads the files and points each reference at its upload. On a public repository the images are public.
+6. **Partial upload.** A non-zero exit that still prints the pull request's URL means the pull request exists. Attach the failed files with `gh pr edit <n> --attach`, or replace their item with N/A and the reason.
+
+Proof is N/A with the reason and the evidence that the change works when the project has no way to run its app, or cannot run it on sample data. It is N/A too when `gh` cannot attach: before 2.99.0, on GitHub Enterprise Server, or without push access to the repository.

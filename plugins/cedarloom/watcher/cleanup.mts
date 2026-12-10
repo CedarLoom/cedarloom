@@ -3,6 +3,7 @@
 // a kept worker and which old session scratch folders go, and when the next run is due. It never deletes work that only this machine holds.
 import { type Dirent, existsSync, lstatSync, readdirSync, readFileSync, realpathSync, rmSync, statSync } from 'node:fs';
 import { basename, isAbsolute, join, resolve, sep } from 'node:path';
+import { BRANCH } from './policy.mjs';
 
 type Git = (...args: string[]) => string;
 type Merged = { number: number; headRefOid: string };
@@ -11,7 +12,6 @@ type Failure = { path: string; why: string };
 
 const DAY = 86_400_000;
 const HOUR = 3_600_000;
-const BRANCH = /^(?!-)(?!.*\.\.)(?!HEAD$)[A-Za-z0-9._/-]+$/;
 const failure = (e: unknown) => `not checked: ${String((e as { stderr?: string }).stderr || (e as Error).message).trim().split('\n')[0]}`;
 const DEPENDENCIES = new Set(['node_modules', '.venv', 'dist', 'build', '.turbo']);
 // The job ids the adapters give and Claude Code's session ids: a job or session folder's name.

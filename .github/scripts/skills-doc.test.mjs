@@ -65,7 +65,7 @@ test('--check fails on a page that differs from its sources', () => {
     writeFileSync(schema, '{}\n');
     assert.throws(() => execFileSync(process.execPath, [join(dir, '.github/scripts/skills-doc.mjs'), '--check'], { stdio: 'pipe' }), (e) => e.status === 1 && /site\/static\/schema\/cedarloom\.json differs/.test(e.stdout));
     execFileSync(process.execPath, [join(dir, '.github/scripts/skills-doc.mjs')]);
-    assert.equal(readFileSync(schema, 'utf8'), readFileSync(join(root, 'plugins/cedarloom/skills/coordinate/cedarloom.schema.json'), 'utf8'));
+    assert.equal(readFileSync(schema, 'utf8'), readFileSync(join(root, 'plugins/cedarloom/skills/workflow/cedarloom.schema.json'), 'utf8'));
   } finally {
     rmSync(tmp, { recursive: true, force: true });
   }

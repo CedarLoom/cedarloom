@@ -2,7 +2,7 @@
 import { existsSync } from 'node:fs';
 import { devNull } from 'node:os';
 import { join } from 'node:path';
-import { gitProgram } from '../../hooks/git-program.mts';
+import { gitProgram } from '../hooks/git-program.mts';
 import { OWN, partialClone, redacted, settings, sh } from './policy.mjs';
 
 // Settings of the repository's own config (local or worktree scope, which a worker can write) that run a command or send a fetch elsewhere, but hook.<name>, which -c turns off here.

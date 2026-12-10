@@ -32,7 +32,9 @@ A committed file with a wrong value, a key it may not hold or an unknown key ins
 
 `priority` may only lower the repository priority that your machine config's `watch` entry gives; a higher value counts as the entry's and is not refused.
 
-In `readyIssues` and `schedules` the file may only switch off, lower `readyIssues.maxOpenPullRequests` and `readyIssues.batch`, raise a run's `merges.count` and name a later or rarer `time.at`. The watcher starts a run by its time alone and does not read `merges`. A switch set to `true`, a higher limit, a lower count or an earlier or more frequent time is refused the same way: only your machine config or its `repos` section switches something on. They also hold `readyIssues.label`, `schedules.minRoom` and a run's `models`, which this file cannot set:
+`limits` may only lower the repository's `maxWorkers` and `maxOpenPullRequests` that your machine config gives; a higher value counts as the machine config's and is not refused.
+
+In `readyIssues` and `schedules` the file may only switch off, raise a run's `merges.count` and name a later or rarer `time.at`. The watcher starts a run by its time alone and does not read `merges`. A switch set to `true`, a lower count or an earlier or more frequent time is refused the same way: only your machine config or its `repos` section switches something on. They also hold `readyIssues.label`, `schedules.minRoom` and a run's `models`, which this file cannot set:
 
 ```json
 {
@@ -45,7 +47,7 @@ A key that starts with `//` is a comment. A setting you leave out takes its defa
 
 Each model role is a grade (`frontier`, `standard` or `fast`), which runs that grade's model on each host your machine config names, or a list of candidates `{ host, model, effort }`, first one first: in order of preference. This file names `claude` candidates only; Codex, Antigravity and OpenCode candidates, the hosts and the grade table go in your machine config ([Model map](../../docs/plugins.md#model-map)).
 
-The machine-only keys `hosts`, `grades`, `pluginHost`, `maxWorkers`, `workerPermissionMode`, `runtime`, `terminalCommand`, `worktreesBesideClone`, `coordinatorHours`, `sessionHours`, `watch`, `notify`, `containerEngine` and `daysKept` go in your machine config, never in this file.
+The machine-only keys `hosts`, `grades`, `pluginHost`, `usage`, `maxWorkers`, `maxOpenPullRequests`, `workerPermissionMode`, `runtime`, `terminalCommand`, `worktreesBesideClone`, `coordinatorHours`, `sessionHours`, `watch`, `notify`, `containerEngine`, `daysKept` and `dispatchWorkflows` go in your machine config, never in this file.
 
 In depth: [Watcher config](../../docs/watcher.md#config)
 
@@ -125,10 +127,18 @@ The account-usage check reads each host a candidate of the run's role names, wit
 
 | Host | Reader | Accounts it reads |
 |---|---|---|
-| Claude Code | `cswap list --json`, when `cswap` is on the PATH; else Claude Code's `get_usage` control request, through a `claude -p` session that runs no hook and no model turn | every account `cswap` has enabled, else the signed-in one |
+| Claude Code | `cswap list --json` with `cswap config list --json`, when `cswap` is on the PATH; else Claude Code's `get_usage` control request, through a `claude -p` session that runs no hook and no model turn | every account `cswap` has enabled, else the signed-in one |
 | Codex | `codex-auth list --json --skip-api`, when `codex-auth` is on the PATH; else `account/rateLimits/read` through `codex app-server` | every `codex-auth` account, else the signed-in one |
 | Antigravity | `agy usage --json` and `agy models` | the signed-in account; each model group's windows count for the models it lists |
 
-CedarLoom only reads `cswap` and never switches accounts. A host whose reader is missing or fails reads unknown, as does Claude Code signed in with an API key, which has no plan limits. Its starts then wait only for memory, load, disk and the worker cap. A reading older than 15 minutes does not count.
+CedarLoom only reads `cswap` and never switches accounts or changes its settings. A host whose reader is missing or fails reads unknown, as does Claude Code signed in with an API key, which has no plan limits. Its starts then wait only for memory, load, disk and the worker cap. A reading older than 15 minutes does not count.
 
-CedarLoom's own lines apply to every host alike: an account is used up to 90 % of its 5-hour window and 95 % of its 7-day window. The week is not paced, so an account can use its 7-day room early in the week. A host has room while any account it reaches is under both lines over the next two hours. Where the reading has a window for the candidate's model, that window must be under its lines on some account too; otherwise the next candidate of the role is checked. The room left below the lines, divided by one worker's measured burn on that host over the next two hours, sets how many workers start, so fewer start near a line and none once the room is smaller than one worker's burn. A host whose readings change too rarely to measure a burn starts by the lines alone.
+Each host has its own lines: an account is used up to its 5-hour line in its 5-hour windows and its weekly line in its 7-day windows, its model windows' included. With `cswap` on the PATH, a Claude account's lines are cswap's: its 5-hour line is the account's own `cswap threshold`, else `autoswitch.threshold`, and its weekly line `autoswitch.weeklyThreshold`, else its 5-hour line. While cswap's lines cannot be read, no Claude worker starts, and the watcher's log line names the cause. Without `cswap`, and for Codex and Antigravity, the machine config's `usage.lines` sets each host's lines, 90 % and 95 % by default ([Watcher config](../../docs/watcher.md#config)):
+
+```json
+{
+  "usage": { "lines": { "codex": { "fiveHour": 80, "weekly": 95 } } }
+}
+```
+
+`cedarloom doctor` prints each host's lines and their source: cswap, the machine config or the default. The week is not paced, so an account can use its 7-day room early in the week. A host has room while any account it reaches is under both lines over the next two hours. Where the reading has a window for the candidate's model, that window must be under its lines on some account too; otherwise the next candidate of the role is checked. The room left below the lines, divided by one worker's measured burn on that host over the next two hours, sets how many workers start, so fewer start near a line and none once the room is smaller than one worker's burn. A host whose readings change too rarely to measure a burn starts by the lines alone.

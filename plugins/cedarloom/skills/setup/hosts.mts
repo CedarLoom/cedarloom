@@ -11,8 +11,8 @@ import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { program } from '../../hooks/git-program.mts';
-import { counted, LINE_5H, LINE_7D } from '../coordinate/account-usage.mts';
-import { parseCswap } from '../coordinate/host-usage.mts';
+import { counted } from '../../watcher/account-usage.mts';
+import { parseCswap, parseCswapConfig, type Account } from '../../watcher/host-usage.mts';
 import { GRADES, listedModels, rank, resolveConfig } from '../workflow/config.mts';
 
 type Candidate = { host: string; model: string; effort?: string };
@@ -50,13 +50,14 @@ export function propose(current: Models, mode: 'balanced' | 'strict', hosts: str
   return { build: one(current.build), review, light: one(current.light) };
 }
 
-// cswap's room now among all its accounts: the ones with a fresh reading, on, under both switch lines, and per model group the ones
-// under the 7-day line.
-export function cswapRoom(text: string): { accounts: number; room: string[] } {
-  const accounts = parseCswap(text);
+// cswap's room now among all its accounts (`cswap list --json`): the ones with a fresh reading, on, under both of their lines (`cswap
+// config list --json` and their own threshold), and per model group the ones under their weekly line.
+export function cswapRoom(listText: string, configText: string): { accounts: number; room: string[] } {
+  const accounts = parseCswap(listText, parseCswapConfig(configText));
   const on = counted(accounts).filter((a) => !a.disabled);
-  const room = [`${on.filter((a) => (a.five?.pct ?? 100) < LINE_5H && (a.seven?.pct ?? 100) < LINE_7D).length} of ${accounts.length} under the lines`];
-  for (const group of [...new Set(on.flatMap((a) => Object.keys(a.models)))]) room.push(`${group} ${on.filter((a) => (a.models[group]?.seven?.pct ?? 100) < LINE_7D).length} of ${accounts.length} under the line`);
+  const weekly = (a: Account) => a.lines?.weekly ?? 0;
+  const room = [`${on.filter((a) => (a.five?.pct ?? 100) < (a.lines?.fiveHour ?? 0) && (a.seven?.pct ?? 100) < weekly(a)).length} of ${accounts.length} under the lines`];
+  for (const group of [...new Set(on.flatMap((a) => Object.keys(a.models)))]) room.push(`${group} ${on.filter((a) => (a.models[group]?.seven?.pct ?? 100) < weekly(a)).length} of ${accounts.length} under the line`);
   return { accounts: accounts.length, room };
 }
 
@@ -76,7 +77,7 @@ function hostRow(host: 'claude' | 'codex' | 'antigravity' | 'opencode', file: st
   if (!found) return row;
   if (switcher === 'codex-auth') return { ...row, switcher: 'codex-auth, accounts not read' };
   try {
-    const { accounts, room } = cswapRoom(output(found, ['list', '--json']));
+    const { accounts, room } = cswapRoom(output(found, ['list', '--json']), output(found, ['config', 'list', '--json']));
     return { ...row, switcher: `cswap, ${accounts} accounts`, room };
   } catch {
     return { ...row, switcher: 'cswap, accounts not read' };
@@ -142,7 +143,7 @@ function main() {
 
   const shown = (v: Value) => (isGrade(v) ? [`${v}: ${hosts.map((h) => described(row(h, v, grades))).join(', ')}`] : v.map((c, i) => `${i + 1} ${described(c)}`));
   for (const { mode, models, doc } of modes) {
-    lines.push('', mode === 'balanced' ? `Proposed roles, balanced: each role a grade, its row on each host, ties in this order: ${hosts.join(', ')}` : 'Proposed roles, strict: each role a candidate list, first with room wins');
+    lines.push('', mode === 'balanced' ? `Proposed roles, balanced: each role a grade, its row on each host; a run goes to the host with the most room, the first host unless another leads by 10 points, ties in this order: ${hosts.join(', ')}` : 'Proposed roles, strict: each role a candidate list, first with room wins');
     const role = (name: string, v: Value) => shown(v).forEach((line, i) => lines.push(` ${(i ? '' : name).padEnd(10)}${line}`));
     role('build', models.build);
     models.review.forEach((r, i) => {

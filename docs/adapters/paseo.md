@@ -38,7 +38,7 @@ The worker pushes `HEAD:refs/heads/<branch>` and writes `.cedarloom/result.json`
 
 ```sh
 node adapter/paseo.mts status 3f2c…
-{"job":"3f2c…","status":"done","worktree":"…","branch":"feat/login","result":{"pr":"https://github.com/…/pull/7","summary":"…","followUps":[],"parked":[],"question":null,"reason":null}}
+{"job":"3f2c…","status":"done","worktree":"…","branch":"feat/login","result":{"pr":"https://github.com/…/pull/7","summary":"…","followUps":[],"question":null,"reason":null}}
 ```
 
 | Paseo reports for the job's agent | `status` |

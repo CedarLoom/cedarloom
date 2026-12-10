@@ -33,7 +33,7 @@ It fetches the branch (or, with `--base`, the base) from `origin` and adds a det
 
 ```sh
 node adapter/herdr.mts status 3f2c…
-{"job":"3f2c…","status":"done","worktree":"…","branch":"feat/login","result":{"pr":"https://github.com/…/pull/7","summary":"…","followUps":[],"parked":[],"question":null,"reason":null}}
+{"job":"3f2c…","status":"done","worktree":"…","branch":"feat/login","result":{"pr":"https://github.com/…/pull/7","summary":"…","followUps":[],"question":null,"reason":null}}
 ```
 
 | Herdr reports for the agent in the worktree or a folder inside it | `status` |

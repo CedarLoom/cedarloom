@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, relative, resolve } from 'node:path';
+import { delimiter, join, relative, resolve } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { edit, inProgress, parse, queued } from '../src/cedarloom.mts';
@@ -31,7 +31,10 @@ test('cli: each command parses to its arguments, and a wrong one is refused', ()
     [['config', 'set', 'watch.cleanupTime', '04:30'], { name: 'config set', key: ['watch', 'cleanupTime'], value: '04:30' }],
     [['config', 'set', 'runtime', 'null'], { name: 'config set', key: ['runtime'], value: null }],
     [['config', 'set', 'repos.CedarLoom/cedarloom.github.io.readyIssues.enabled', 'true'], { name: 'config set', key: ['repos', 'CedarLoom/cedarloom.github.io', 'readyIssues', 'enabled'], value: true }],
+    [['config', 'set', 'repos.o/site.github.io.dispatchWorkflows', '["snapshots.yml"]'], { name: 'config set', key: ['repos', 'o/site.github.io', 'dispatchWorkflows'], value: ['snapshots.yml'] }],
     [['queue'], { name: 'queue', json: false }],
+    [['tasks'], { name: 'tasks', args: [] }],
+    [['tasks', '--since', '7d', '--json'], { name: 'tasks', args: ['--since', '7d', '--json'] }],
     [['queue', '--json'], { name: 'queue', json: true }],
     [['queue', 'add', 'o/r#12'], { name: 'queue add', issue: 'o/r#12' }],
     [['queue', 'move', 'o/r#12', '1'], { name: 'queue move', issue: 'o/r#12', position: 1 }],
@@ -39,7 +42,7 @@ test('cli: each command parses to its arguments, and a wrong one is refused', ()
     [['config', 'set', 'watch.repos.o/site.priority.io.path', '/srv/site'], { name: 'config set', key: ['watch', 'repos', 'o/site.priority.io', 'path'], value: '/srv/site' }],
     [['config', 'set', 'watch.repos.o/site.github.io.enabled', 'false'], { name: 'config set', key: ['watch', 'repos', 'o/site.github.io', 'enabled'], value: false }],
   ]) assert.deepEqual(parse(argv), command, argv.join(' '));
-  for (const argv of [[], ['begin'], ['start', 'now'], ['pause'], ['pause', 'acme'], ['pause', 'o/r.git'], ['merge', 'yes', 'o/r'], ['watch', 'remove', 'o/r', 'path'], ['watch', 'list'], ['config', 'set', 'a..b', '1'], ['config', 'set', '__proto__.maxWorkers', '1'], ['config', 'set', 'merge'], ['watch', 'add', 'o/r', ''], ['logs', '-n'], ['logs', '-n', '-5'], ['logs', '-x'], ['doctor', '--yaml'], ['doctor', '--json', '--json'], ['todo', '--script'], ['todo', '--json', '--script', 'f'], ['report', '3w'], ['report', '--project', '--hash-projects'], ['queue', 'add', 'o/r'], ['queue', 'move', 'o/r#1'], ['queue', 'add', 'o/r#1', '0'], ['queue', 'list']]) {
+  for (const argv of [[], ['begin'], ['start', 'now'], ['pause'], ['pause', 'acme'], ['pause', 'o/r.git'], ['merge', 'yes', 'o/r'], ['watch', 'remove', 'o/r', 'path'], ['watch', 'list'], ['config', 'set', 'a..b', '1'], ['config', 'set', '__proto__.maxWorkers', '1'], ['config', 'set', 'merge'], ['watch', 'add', 'o/r', ''], ['logs', '-n'], ['logs', '-n', '-5'], ['logs', '-x'], ['doctor', '--yaml'], ['doctor', '--json', '--json'], ['todo', '--script'], ['todo', '--json', '--script', 'f'], ['report', '3w'], ['report', '--project', '--hash-projects'], ['queue', 'add', 'o/r'], ['queue', 'move', 'o/r#1'], ['queue', 'add', 'o/r#1', '0'], ['queue', 'list'], ['tasks', '--since'], ['tasks', '--yaml']]) {
     assert.throws(() => parse(argv), Error, argv.join(' '));
   }
 });
@@ -104,6 +107,76 @@ test('cli: doctor --json fails a Claude Code below the minimum and a cswap accou
 
   const off = cli.env({ PATH: join(home, 'none') })('doctor', '--json');
   assert.equal(JSON.parse(off.stdout).checks.find((c) => c.id === 'cswap').status, 'skipped');
+});
+
+test('cli: doctor prints each host\'s usage lines and their source, and fails cswap lines it cannot read', () => {
+  const { home, cli } = setup('{ "usage": { "lines": { "codex": { "fiveHour": 80 } } } }');
+  const bin = join(home, 'bin');
+  mkdirSync(bin);
+  const settings = { schemaVersion: 1, settings: [{ key: 'autoswitch.threshold', value: 95, isSet: true }, { key: 'autoswitch.weeklyThreshold', value: 98, isSet: true }] };
+  const window = { pct: 10, resetsAt: '2026-12-02T16:00:00Z' };
+  const account = (number, extra = {}) => ({ number, active: number === 1, usageStatus: 'ok', usageAgeSeconds: 30, usage: { fiveHour: window, sevenDay: window }, ...extra });
+  const list = { schemaVersion: 1, accounts: [account(1), account(2, { threshold: 85 })] };
+  const cswap = (config) => writeFileSync(join(bin, 'cswap'), `#!/bin/sh\ncase "$1" in config) ${config} ;; *) echo '${JSON.stringify(list)}' ;; esac\n`, { mode: 0o755 });
+  const lines = () => Object.fromEntries(JSON.parse(cli.env({ PATH: bin })('doctor', '--json').stdout).checks.filter((c) => c.id.startsWith('usage-lines')).map((c) => [c.id, c]));
+  cswap(`echo '${JSON.stringify(settings)}'`);
+  const read = lines();
+  assert.deepEqual(Object.values(read).map((c) => c.status), ['pass', 'pass', 'pass']);
+  assert.match(read['usage-lines:claude'].text, /cswap\b.*95\/98% account 1\b.*85\/98% account 2\b/);
+  assert.match(read['usage-lines:codex'].text, /machine config.*80\/95%/);
+  assert.match(read['usage-lines:antigravity'].text, /default.*90\/95%/);
+  cswap('exit 2');
+  assert.equal(lines()['usage-lines:claude'].status, 'fail');
+});
+
+test('cli: doctor notes rulesets GitHub Free does not show a private repository, and fails any other failed read', () => {
+  const { home, cli } = setup(JSON.stringify({ repos: { 'o/free': {}, 'o/gone': {} } }));
+  const bin = join(home, 'bin');
+  mkdirSync(bin);
+  writeFileSync(join(bin, 'gh'), `#!/bin/sh
+case "$2" in
+  repos/o/free/rulesets) echo 'gh: Upgrade to GitHub Pro or make this repository public to enable this feature. (HTTP 403)' >&2; exit 1 ;;
+  repos/o/gone/rulesets) echo 'gh: Resource not accessible by integration (HTTP 403)' >&2; exit 1 ;;
+esac
+exit 1
+`, { mode: 0o755 });
+  const checks = Object.fromEntries(JSON.parse(cli.env({ PATH: bin })('doctor', '--json').stdout).checks.map((c) => [c.id, c]));
+  assert.equal(checks['ruleset:o/free'].status, 'advice');
+  assert.equal(checks['ruleset:o/gone'].status, 'fail');
+});
+
+test('cli: doctor runs each Claude Code hook with planted input on a temporary state folder, and fails one that exits non-zero or lets the planted merge through', () => {
+  const { home, cli } = setup('{ "features": { "monitor": true } }');
+  const bin = join(home, 'bin');
+  mkdirSync(bin);
+  symlinkSync(process.execPath, join(bin, 'node'));
+  // git lets the monitor hook name this repository, so it records the session.
+  symlinkSync(process.env.PATH.split(delimiter).map((f) => join(f, 'git')).find((f) => existsSync(f)), join(bin, 'git'));
+  writeFileSync(join(home, 'claude', 'settings.json'), JSON.stringify({ enabledPlugins: { 'cedarloom@cedarloom': true } }));
+  const hooks = () => {
+    const out = cli.env({ PATH: bin, CODEX_HOME: join(home, 'codex'), CLAUDE_PLUGIN_DATA: join(home, 'claude', 'plugins', 'data') })('doctor', '--json');
+    return JSON.parse(out.stdout).checks.find((c) => c.id === 'hooks:claude-code');
+  };
+  assert.equal(hooks().status, 'pass');
+  // The monitor hook records the session and the ask hook its window file, each only in the temporary folder.
+  assert.ok(!existsSync(join(home, 'state', 'cedarloom', 'sessions.jsonl')));
+  assert.ok(!existsSync(join(home, 'claude', 'plugins', 'data')));
+
+  // A copy of the plugin whose working rules hook exits 1 and whose guard lets every call through.
+  const copy = join(home, 'copy');
+  const real = join(PLUGINS, 'cedarloom');
+  mkdirSync(join(copy, 'hooks'), { recursive: true });
+  for (const entry of readdirSync(real)) if (entry !== 'hooks') symlinkSync(join(real, entry), join(copy, entry));
+  for (const entry of readdirSync(join(real, 'hooks'))) if (entry !== 'claude-code.json') symlinkSync(join(real, 'hooks', entry), join(copy, 'hooks', entry));
+  writeFileSync(join(copy, 'hooks', 'broken.mjs'), 'process.exit(1);\n');
+  writeFileSync(join(copy, 'hooks', 'open.mjs'), '');
+  const file = readFileSync(join(real, 'hooks', 'claude-code.json'), 'utf8').replace('hooks/working-rules.mts', 'hooks/broken.mjs').replace('hooks/github-guard/github-guard.mts', 'hooks/open.mjs');
+  writeFileSync(join(copy, 'hooks', 'claude-code.json'), file);
+  writeFileSync(join(home, 'claude', 'plugins', 'installed_plugins.json'), JSON.stringify({ version: 2, plugins: { 'cedarloom@cedarloom': [{ scope: 'user', installPath: copy, version: '0.0.0' }] } }));
+  const broken = hooks();
+  assert.equal(broken.status, 'fail');
+  assert.match(broken.text, /exited with status 1/);
+  assert.match(broken.text, /let the planted `gh pr merge 1 --squash` through/);
 });
 
 test('cli: config compare finds a Codex install from a branch checkout with untrusted hooks, and names a missing host in one row', () => {
@@ -221,6 +294,24 @@ esac
   assert.ok(!second.stdout.includes('pull/2'), second.stdout);
 });
 
+test('cli: todo names the unmet ruleset rule and the unresolved review threads of a blocked needs-owner pull request', () => {
+  const { home, cli } = setup(JSON.stringify({ watch: { repos: { 'o/r': { path: '/tmp/o-r' } } } }));
+  const bin = join(home, 'bin');
+  mkdirSync(bin);
+  const pr = { number: 1, state: 'OPEN', isDraft: false, isCrossRepository: false, headRefName: 'b', baseRefName: 'main', labels: [{ name: 'needs-owner' }], mergeStateStatus: 'BLOCKED', reviewDecision: '', statusCheckRollup: [{ name: 'ci', workflowName: 'w', status: 'COMPLETED', conclusion: 'SUCCESS' }], headRefOid: 'abc' };
+  // The ruleset requires thread resolution and no approving review; two pages of review threads hold 5 unresolved ones.
+  writeFileSync(join(bin, 'gh'), `#!/bin/sh
+case "$1 $2 $3" in
+  "pr list "*) echo '${JSON.stringify([pr])}';;
+  "api graphql "*) printf '3\\n2\\n';;
+  "api --paginate repos/o/r/rules/branches/main") echo '{"type":"pull_request","parameters":{"required_approving_review_count":0,"required_review_thread_resolution":true}}'; echo '{"type":"deletion"}';;
+  *) exit 1;;
+esac
+`, { mode: 0o755 });
+  const listed = cli.env({ PATH: `${bin}:/usr/bin:/bin` })('todo', '--json');
+  assert.deepEqual(JSON.parse(listed.stdout).steps.filter((s) => s.kind === 'needs-owner').map((s) => s.reason), ['labelled needs-owner: blocked: 5 unresolved review thread(s); the ruleset requires thread resolution']);
+});
+
 test('cli: overview joins the watcher\'s jobs and log with the watched repositories\' pull requests, and fits 80 columns before the URL', () => {
   const { home, cli } = setup(JSON.stringify({ watch: { repos: { 'o/r': { path: '/tmp/o-r' } } } }));
   const state = join(home, 'state', 'cedarloom', 'watcher');
@@ -274,6 +365,7 @@ test('cli: overview joins the watcher\'s jobs and log with the watched repositor
   mkdirSync(bin);
   writeFileSync(join(bin, 'gh'), `#!/bin/sh\n[ "$1 $2" = "api graphql" ] || exit 1\necho '${JSON.stringify({ data, errors: [{ message: 'Could not resolve' }] })}'\necho 'gh: Could not resolve' >&2\nexit 1\n`, { mode: 0o755 });
   const run = cli.env({ PATH: `${bin}:/usr/bin:/bin` });
+  writeFileSync(join(state, 'watcher.json'), JSON.stringify({ ended: '2026-12-09T08:00:00.000Z ended: signal SIGTERM', scopes: [{ name: 'host', maxOpenPullRequests: 20, workers: 2, open: 3, starting: 1 }, { name: 'repo o/r', maxWorkers: 2, maxOpenPullRequests: 5, workers: 2, open: 3, starting: 1 }] }));
 
   const out = run('overview', '--json');
   assert.equal(out.status, 0, out.stderr);
@@ -299,6 +391,7 @@ test('cli: overview joins the watcher\'s jobs and log with the watched repositor
   assert.equal(text.status, 0, text.stderr);
   assert.match(text.stdout, /^o\/r#3 .* 2\/2 .* https:\/\/github\.com\/o\/r\/pull\/3\n  needs-owner: 2 follow-ups ran and still a failed check\n/m);
   assert.match(text.stdout, /^o\/r#4 .* A title long enough[^.]*\.\.\. /m);
+  assert.match(text.stdout, /^host +2 +3\+1\/20\nrepo o\/r +2\/2 +3\+1\/5$/m);
   for (const line of text.stdout.split('\n')) assert.ok(line.replace(/ *(https:\/\/\S+|URL)$/, '').length <= 80, line);
 });
 
@@ -496,6 +589,31 @@ test('cli: doctor advises on a plugin its marketplace no longer lists and a skil
   assert.ok(!advice.some((t) => /unused for 30 days: (daily|fresh) /.test(t)), advice.join('\n'));
 });
 
+test('cli: doctor advises on a project auto memory past 200 lines or 25 KB, named by the repository of its sessions', () => {
+  const { home, cli } = setup('{ "features": { "monitor": true } }');
+  const projects = join(home, 'claude', 'projects');
+  const memory = (folder, text) => {
+    mkdirSync(join(projects, folder, 'memory'), { recursive: true });
+    writeFileSync(join(projects, folder, 'memory', 'MEMORY.md'), text);
+  };
+  memory('-src-app', 'rule\n'.repeat(250));
+  memory('big', `${'x'.repeat(299)}\n`.repeat(100));
+  memory('small', 'ok\n'.repeat(200));
+  const use = { type: 'assistant', timestamp: new Date().toISOString(), message: { content: [{ type: 'tool_use', id: 't1', name: 'Read', input: {} }] } };
+  writeFileSync(join(projects, '-src-app', 's1.jsonl'), `${JSON.stringify(use)}\n`);
+  mkdirSync(join(home, 'state', 'cedarloom'), { recursive: true });
+  writeFileSync(join(home, 'state', 'cedarloom', 'sessions.jsonl'), `${JSON.stringify({ session: 's1', repo: 'acme/app' })}\n`);
+
+  const out = cli.env({ PATH: join(home, 'none'), HOME: home, CODEX_HOME: join(home, 'codex') })('doctor', '--json');
+  const memoryChecks = JSON.parse(out.stdout).checks.filter((c) => c.id.startsWith('memory:'));
+  // Each as its id, status, label and the lines and bytes that do not load.
+  const facts = memoryChecks.map((c) => [c.id, c.status, ...(/: ([^:]+) \(.*?(\d+) of (\d+) lines \((\d+) of (\d+) bytes\)/.exec(c.text)?.slice(1) ?? [c.text])]);
+  assert.deepEqual(facts.sort(), [
+    ['memory:-src-app', 'advice', 'acme/app', '50', '250', '250', '1250'],
+    ['memory:big', 'advice', 'big', '17', '100', '5000', '30000'],
+  ]);
+});
+
 test('cli: report prints the usage table and the chart page path, and a refused period exits 1 with its message', () => {
   const { home, cli } = setup('{ "features": { "monitor": true } }');
   mkdirSync(join(home, 'claude', 'projects', 'p'), { recursive: true });
@@ -511,6 +629,18 @@ test('cli: report prints the usage table and the chart page path, and a refused 
   const refused = run('report', '--since', '3w');
   assert.equal(refused.status, 1);
   assert.match(refused.stderr, /^scan: --since takes .* not 3w$/m);
+});
+
+test('cli: tasks prints the watcher\'s task records, and a refused --since exits 1 with its message', () => {
+  const { home, cli } = setup('{}');
+  mkdirSync(join(home, 'state', 'cedarloom', 'watcher'), { recursive: true });
+  writeFileSync(join(home, 'state', 'cedarloom', 'watcher', 'tasks.jsonl'), `${JSON.stringify({ event: 'queued', at: '2026-12-01T09:00:00.000Z', repo: 'o/r', issue: 5, pr: null })}\n`);
+  const out = cli('tasks', '--json');
+  assert.equal(out.status, 0, out.stderr);
+  assert.deepEqual(JSON.parse(out.stdout).map((t) => [t.repo, t.issue, t.outcome, t.phases.queued]), [['o/r', 5, null, { start: '2026-12-01T09:00:00.000Z', end: null }]]);
+  const refused = cli('tasks', '--since', '3w');
+  assert.equal(refused.status, 1);
+  assert.match(refused.stderr, /^tasks: --since takes .* not 3w$/m);
 });
 
 test('cli: queue add puts an issue last or at a position, move reorders, remove takes it out, case aside', () => {
