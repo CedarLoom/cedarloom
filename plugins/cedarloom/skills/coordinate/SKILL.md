@@ -13,7 +13,7 @@ Arguments: $ARGUMENTS, a repository path, then issue numbers, a goal, or `status
 
 1. **Names.** In the repository path, `gh repo view --json nameWithOwner --jq .nameWithOwner` gives `<owner/repo>`. Then `ISSUE <owner/repo> --json` prints `base`, the `<default branch>`. It exits 1 when the name is not plain or not the repository of the clone's origin: stop and report its error.
 2. **Issues.**
-   - Numbers: `ISSUE <owner/repo> <n> --json` each. A value with a `reason` (`issue-closed`, `untrusted-issue`) starts nothing: name it. A failed read (exit 1): report its error; start nothing for that issue.
+   - Numbers: `ISSUE <owner/repo> <n> --json` each. A value whose `reason` is not null (`issue-closed`, `untrusted-issue`) starts nothing: name it. A failed read (exit 1): report its error; start nothing for that issue.
    - A goal: [goal.md](goal.md).
    - `status`: go to step 5.
 3. **Brief.** Per issue, fill [the worker brief](../../instructions/worker.md) whole into `${XDG_STATE_HOME:-$HOME/.local/state}/cedarloom/coordinate/<owner>-<repo>-<number>.md`, written new with the file tool.

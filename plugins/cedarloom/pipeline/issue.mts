@@ -16,7 +16,7 @@ import { byAgent } from './thread.mjs';
 
 const LOADER = fileURLToPath(new URL('../skills/workflow/config.mts', import.meta.url));
 const USAGE = 'usage: node issue.mts <owner/repo> [<number>] --json';
-const CONFIG = 'query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { defaultBranchRef { name } object(expression: "HEAD:cedarloom.json") { ... on Blob { text isTruncated } } } }';
+const CONFIG = 'query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { nameWithOwner defaultBranchRef { name } object(expression: "HEAD:cedarloom.json") { ... on Blob { text isTruncated } } } }';
 
 // An issue or a comment as the REST API gives it; user null for a deleted account.
 type Item = { user: { login: string } | null; author_association: string; body: string | null; created_at: string; html_url: string };
@@ -35,12 +35,16 @@ function repository(repo: string, clone: string) {
   if (!REPO_NAME.test(repo) || repo.toLowerCase() !== origin.toLowerCase()) throw new Error(`the repository ${escaped(repo)} is not the clone's origin ${origin}`);
   const gh = (...args: string[]) => sh(clone, program('gh'), args);
   const [owner = '', name = ''] = repo.split('/');
-  const found = (JSON.parse(gh('api', 'graphql', '-f', `query=${CONFIG}`, '-f', `owner=${owner}`, '-f', `name=${name}`)) as { data: { repository: { defaultBranchRef: { name: string } | null; object: { text?: string | null; isTruncated?: boolean } | null } } }).data.repository;
+  const found = (JSON.parse(gh('api', 'graphql', '-f', `query=${CONFIG}`, '-f', `owner=${owner}`, '-f', `name=${name}`)) as { data: { repository: { nameWithOwner: string; defaultBranchRef: { name: string } | null; object: { text?: string | null; isTruncated?: boolean } | null } } }).data.repository;
+  // GitHub answers for a renamed or moved repository under its new name, whose config and trust this read does not decide.
+  if (found.nameWithOwner.toLowerCase() !== repo.toLowerCase()) throw new Error(`${repo} is now ${escaped(found.nameWithOwner)}: point the clone's origin there`);
   const base = found.defaultBranchRef?.name;
   if (base === undefined || !BRANCH.test(base)) throw new Error(`${repo} has no default branch with a plain name`);
+  // As the watcher reads it (cedarloom.mts repoConfig): no blob, such as a folder, is no file; a blob that is not text is refused.
   const blob = found.object;
-  if (blob && (typeof blob.text !== 'string' || blob.isTruncated)) throw new Error(`cedarloom.json on ${base} cannot be read as text`);
-  return { gh, base, committed: blob?.text ?? undefined };
+  if (!blob || !('text' in blob)) return { gh, base, committed: undefined };
+  if (typeof blob.text !== 'string' || blob.isTruncated) throw new Error(`cedarloom.json on ${base} cannot be read as text`);
+  return { gh, base, committed: blob.text };
 }
 
 function readIssue(repo: string, number: number, clone: string) {

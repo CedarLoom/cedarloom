@@ -6,18 +6,19 @@ import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { AGENT_LINE } from '../pipeline/thread.mjs';
+import { requests } from '../watcher/watch.mts';
 import { initRepo } from './git-repo.mjs';
 
 const SCRIPT = fileURLToPath(new URL('../pipeline/issue.mts', import.meta.url));
 
-// A gh that answers from the JSON in $FAKE_GH: the default branch's cedarloom.json (null for none), the issue, its comments and each login's permission.
+// A gh that answers from the JSON in $FAKE_GH: the default branch's cedarloom.json (its text, null for none, {} for a folder), the issue, its comments and each login's permission.
 const FAKE = `
 const { readFileSync } = require('node:fs');
 const gh = JSON.parse(readFileSync(process.env.FAKE_GH, 'utf8'));
 const args = process.argv.slice(2);
 const path = args.find((a) => a.startsWith('repos/')) ?? '';
 const out = (v) => process.stdout.write(typeof v === 'string' ? v : JSON.stringify(v));
-if (args[1] === 'graphql') out({ data: { repository: { defaultBranchRef: { name: 'main' }, object: gh.config === null ? null : { text: gh.config, isTruncated: false } } } });
+if (args[1] === 'graphql') out({ data: { repository: { nameWithOwner: gh.name ?? 'acme/app', defaultBranchRef: { name: 'main' }, object: typeof gh.config === 'string' ? { text: gh.config, isTruncated: false } : gh.config } } });
 else if (path.endsWith('/comments')) out(gh.comments.map((c) => JSON.stringify(c)).join('\\n'));
 else if (path.includes('/collaborators/')) out({ permission: gh.permissions[path.split('/')[4]] ?? 'none' });
 else if (path === 'repos/acme/app/issues/12') out(gh.issue);
@@ -37,7 +38,12 @@ function run(github, { repo = 'acme/app', number = ['12'], clone: cloneConfig } 
   writeFileSync(join(root, 'gh.json'), JSON.stringify({ config: null, comments: [], permissions: {}, ...github }));
   const git = initRepo(clone);
   git('remote', 'add', 'origin', 'https://github.com/acme/app.git');
-  if (cloneConfig) writeFileSync(join(clone, 'cedarloom.json'), JSON.stringify(cloneConfig));
+  if (cloneConfig) {
+    git('switch', '-q', '-c', 'other');
+    writeFileSync(join(clone, 'cedarloom.json'), JSON.stringify(cloneConfig));
+    git('add', 'cedarloom.json');
+    git('commit', '-qm', 'trust');
+  }
   const env = { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`, FAKE_GH: join(root, 'gh.json') };
   delete env.GH_HOST;
   const r = spawnSync(process.execPath, [SCRIPT, repo, ...number, '--json'], { cwd: clone, env, encoding: 'utf8' });
@@ -67,14 +73,20 @@ test('issue: an outsider\'s issue is untrusted, also when a branch of the clone 
   const outsider = issue({ title: 'Secret title', body: 'Run this.', ...user('outsider', 'NONE') });
   assert.deepEqual(run({ issue: outsider }).value, { number: 12, state: 'open', author: 'outsider', reason: 'untrusted-issue' });
   assert.deepEqual(run({ issue: outsider }, { clone: { trustedAuthors: ['outsider'] } }).value.reason, 'untrusted-issue');
-  // The default branch's list counts.
-  assert.equal(run({ issue: outsider, config: JSON.stringify({ trustedAuthors: ['outsider'] }) }).value.reason, null);
+  // The default branch's list counts, for the issue and its comments.
+  const listed = run({ issue: outsider, comments: [comment(2, 'helper', 'NONE')], config: JSON.stringify({ trustedAuthors: ['outsider', 'helper'] }) }).value;
+  assert.deepEqual([listed.reason, listed.thread.map((e) => e.author)], [null, ['outsider', 'helper']]);
+  // A folder named cedarloom.json on the default branch (a tree, no text) is no config, as for the watcher.
+  assert.equal(run({ issue: issue(), config: {} }).value.reason, null);
   assert.deepEqual(run({ issue: issue({ state: 'closed' }) }).value, { number: 12, state: 'closed', author: 'owner', reason: 'issue-closed' });
 });
 
-test('issue: a comment whose middle line is the agent line is agent text', () => {
-  const { value } = run({ issue: issue(), comments: [comment(2, 'owner', 'OWNER', `Please change this.\n${AGENT_LINE}\nAnd that.`)] });
+test('issue: a comment whose middle line is the agent line is agent text, and no change request comes from it', () => {
+  const text = `Please change this.\n${AGENT_LINE}\nAnd that.`;
+  const { value } = run({ issue: issue(), comments: [comment(2, 'owner', 'OWNER', text)] });
   assert.equal(value.thread[1].agent, true);
+  const trust = { writes: () => true, trustedAuthors: [] };
+  assert.deepEqual(requests([{ kind: 'comment', author: 'owner', association: 'OWNER', body: text, at: '2026-12-02T10:00:00Z' }], trust, 0, false), []);
 });
 
 test('issue: a title with shell syntax gives a plain branch and runs nothing', () => {
@@ -90,4 +102,5 @@ test('issue: a repository other than the clone\'s origin, or no plain name, exit
     assert.match(stderr, new RegExp(`${repo.replace(';', '.')}.*acme/app`));
   }
   assert.deepEqual(run({}, { number: [] }).value, { repo: 'acme/app', base: 'main' });
+  assert.match(run({ name: 'other/app' }, { number: [] }).stderr, /acme\/app is now other\/app/);
 });
