@@ -880,8 +880,8 @@ function watchedRepos(): string[] {
 }
 
 type CheckRun = { name?: string; workflowName?: string; context?: string; status?: string; conclusion?: string; state?: string; startedAt?: string; completedAt?: string };
-type Pr = { number: number; state: string; isDraft: boolean; isCrossRepository: boolean; headRefName: string; labels: { name: string }[]; mergeStateStatus: string; statusCheckRollup: CheckRun[]; headRefOid: string };
-const PR_FIELDS = 'number,state,isDraft,isCrossRepository,headRefName,labels,mergeStateStatus,statusCheckRollup,headRefOid';
+type Pr = { number: number; state: string; isDraft: boolean; isCrossRepository: boolean; headRefName: string; baseRefName: string; labels: { name: string }[]; mergeStateStatus: string; reviewDecision: string; statusCheckRollup: CheckRun[]; headRefOid: string };
+const PR_FIELDS = 'number,state,isDraft,isCrossRepository,headRefName,baseRefName,labels,mergeStateStatus,reviewDecision,statusCheckRollup,headRefOid';
 // Pull requests by owner/repo#number: the listing's, or the one the script checks, read once per run.
 const prs = new Map<string, Pr>();
 let listedPrs: string[] | undefined;
@@ -943,7 +943,39 @@ function mergeOn(repo: string): boolean {
   }
   return on;
 }
-const BLOCKED: Record<string, string> = { DIRTY: 'a merge conflict', BLOCKED: 'blocked: unresolved review threads, a missing review or a failed required check', BEHIND: 'behind its base', UNSTABLE: 'a failed check', CLEAN: 'a check not green, or no checks' };
+const UNMERGEABLE: Record<string, string> = { DIRTY: 'a merge conflict', BEHIND: 'behind its base', UNSTABLE: 'a failed check', CLEAN: 'a check not green, or no checks' };
+const THREADS = 'query($owner: String!, $name: String!, $n: Int!, $endCursor: String) { repository(owner: $owner, name: $name) { pullRequest(number: $n) { reviewThreads(first: 100, after: $endCursor) { nodes { isResolved } pageInfo { hasNextPage endCursor } } } } }';
+type Rule = { type: string; parameters?: { required_approving_review_count?: number; required_review_thread_resolution?: boolean; required_status_checks?: { context: string }[] } };
+// Whether a commit of the pull request may have no verified signature, as the watcher reads it (unverified in the plugin's watcher):
+// GitHub lists a pull request's first 250 commits only, so a full listing counts too.
+function unverified(repo: string, n: number) {
+  const verified = gh('api', '--paginate', `repos/${repo}/pulls/${n}/commits?per_page=100`, '--jq', '.[].commit.verification.verified').split('\n').filter(Boolean);
+  return verified.length >= 250 || verified.includes('false');
+}
+// What blocks a pull request GitHub reports BLOCKED: the unmet rules of its base branch's rulesets, with its unresolved review threads.
+// A review GitHub's review decision misses counts, whichever rule asks for it; names from GitHub are made printable.
+function blocker(repo: string, n: number, pr: Pr): string {
+  const [owner = '', name = ''] = repo.split('/');
+  const threads = gh('api', 'graphql', '--paginate', '-f', `query=${THREADS}`, '-f', `owner=${owner}`, '-f', `name=${name}`, '-F', `n=${n}`, '--jq', '[.data.repository.pullRequest.reviewThreads.nodes[] | select(.isResolved | not)] | length')
+    .split('\n').filter(Boolean).reduce((sum, page) => sum + Number(page), 0);
+  const rules = gh('api', '--paginate', `repos/${repo}/rules/branches/${encodeURIComponent(pr.baseRefName)}`, '--jq', '.[]').split('\n').filter(Boolean).map((l) => JSON.parse(l) as Rule);
+  const reviews = rules.filter((r) => r.type === 'pull_request').map((r) => r.parameters ?? {});
+  const approvals = Math.max(0, ...reviews.map((p) => p.required_approving_review_count ?? 0));
+  const checks = rules.flatMap((r) => (r.type === 'required_status_checks' ? r.parameters?.required_status_checks ?? [] : []).map((c) => c.context));
+  const notGreen = checks.filter((c) => !allGreen(pr.statusCheckRollup.filter((run) => (run.context ?? run.name) === c)));
+  const unsigned = rules.some((r) => r.type === 'required_signatures') && unverified(repo, n);
+  const unmet = [
+    ...(threads && reviews.some((p) => p.required_review_thread_resolution) ? [`${threads} unresolved review thread(s); the ruleset requires thread resolution`] : []),
+    ...(['REVIEW_REQUIRED', 'CHANGES_REQUESTED'].includes(pr.reviewDecision) ? [`${pr.reviewDecision === 'CHANGES_REQUESTED' ? 'changes requested' : 'a required review missing'}${approvals ? `; the ruleset requires ${approvals} approving review(s)` : ''}`] : []),
+    ...(notGreen.length ? [`${notGreen.join(', ')} not green; the ruleset requires these status checks`] : []),
+    ...(unsigned ? ['a commit without a verified signature; the ruleset requires signed commits'] : []),
+  ];
+  return printable(`blocked: ${unmet.length ? unmet.join('; ') : `none of the ${pr.baseRefName} ruleset rules todo reads (thread resolution, reviews, status checks, signed commits; not classic branch protection), ${threads} unresolved review thread(s)`}`);
+}
+// A read that fails (a plan without rulesets, say) keeps the step, with what was not read.
+function blocked(repo: string, n: number, pr: Pr): string {
+  try { return blocker(repo, n, pr); } catch (e) { return printable(`blocked, its rules or review threads not read: ${(e as Error).message}`); }
+}
 const RELEASES = 'CedarLoom/cedarloom';
 
 const TODO_KINDS: Kind[] = [
@@ -979,7 +1011,7 @@ const TODO_KINDS: Kind[] = [
   },
   {
     id: 'needs-owner', targets: openPrs,
-    open: (t) => { const [, , pr] = prOf(t); return pr.state !== 'OPEN' || !labelled(pr, 'needs-owner') || labelled(pr, 'cl:session') || mergeable(pr) ? null : `labelled needs-owner: ${BLOCKED[pr.mergeStateStatus] ?? 'not mergeable yet'}`; },
+    open: (t) => { const [repo, n, pr] = prOf(t); return pr.state !== 'OPEN' || !labelled(pr, 'needs-owner') || labelled(pr, 'cl:session') || mergeable(pr) ? null : `labelled needs-owner: ${pr.mergeStateStatus === 'BLOCKED' ? blocked(repo, n, pr) : UNMERGEABLE[pr.mergeStateStatus] ?? 'not mergeable yet'}`; },
     page: (t) => { const [repo, n] = prOf(t); return prUrl(repo, n); },
   },
 ];

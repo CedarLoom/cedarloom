@@ -31,7 +31,7 @@ import { ENTRY, resolve } from './queue.mts';
 import { coordinatorBrief, limits, paths, pick, PRIORITIES, tier, type Open } from './ready.mts';
 import { supervise } from './supervisor.mts';
 import { due, kept, runBrief, runReport, RUNS, runTitle, scheduled, type Run, type Schedules } from './schedules.mts';
-import { brief, changedOwners, codeOwners, conflicted, countLine, decide, held, infraReruns, isRed, labelQuestion, NEEDS_OWNER, PAUSED, questionComment, rateGate, redBrief, releaseComment, reruns, reviewers, rulesetTeams, sensitiveFiles, SESSION, sessionEnd, skipReason, staleSession, stepLog, wantsReview, watchable, weakenedTests, workerEnd, type Decision, type DefaultHead, type Listed, type Pr, type RequiredReviewer, type RunJob, type StepLog, type Text, type Thread, type Trust, type WorkflowRun } from './watch.mts';
+import { brief, changedOwners, codeOwners, conflicted, countLine, decide, held, heldThreads, infraReruns, isRed, labelQuestion, NEEDS_OWNER, PAUSED, questionComment, rateGate, redBrief, releaseComment, reruns, reviewers, rulesetTeams, sensitiveFiles, SESSION, sessionEnd, skipReason, staleSession, stepLog, wantsReview, watchable, weakenedTests, workerEnd, type Decision, type DefaultHead, type Listed, type Pr, type RequiredReviewer, type RunJob, type StepLog, type Text, type Thread, type Trust, type WorkflowRun } from './watch.mts';
 
 // pr: its pull request, for a fix worker once it opened one; alerts: the alert keys a fix worker fixes; red: the red default branch
 // commit a fix worker fixes; issue: the owner issue of the failed fix job a fix worker retries, a red fix worker's owner issue, or the
@@ -859,10 +859,11 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
       const state = JSON.stringify([pr.updatedAt, pr.mergeable, pr.mergeStateStatus, pr.reviewDecision, pr.statusCheckRollup, defaultHead?.oid, cfg.resumeOnReply, cfg.trustedAuthors, running, waiting !== undefined]);
       const skipped = held(pr, running, waiting !== undefined, cfg.resumeOnReply, mergers) ?? (quiet?.state === state ? quiet.reason : null);
       let d: Decision;
+      let all: Text[] = [];
       if (skipped) d = { action: 'skip', reason: skipped };
       else {
         if (!COMMIT.test(pr.headRefOid)) throw new Error('no head commit');
-        const all = texts(repo, pr.number);
+        all = texts(repo, pr.number);
         const trust: Trust = { writes, trustedAuthors: cfg.trustedAuthors };
         const headDate = gh('api', `repos/${repo}/commits/${pr.headRefOid}`, '--jq', '.commit.committer.date').trim();
         // The label events, oldest first: when cl:session was last removed, and when needs-owner was last added and removed.
@@ -890,7 +891,12 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
             const room = admitted(poll, cfg.models.build);
             const merges = conflicted(f.reasons);
             if (merges && poll.merging.has(repo.toLowerCase())) return hold(`follow-up held: a conflict follow-up runs in ${repo}`);
-            if (!room.fits) return hold(`follow-up held: ${room.line}`);
+            if (!room.fits) {
+              // The owner sees on the pull request why its review threads stay open, once per head.
+              const said = heldThreads(f, pr.headRefOid, all, poll.self ?? '');
+              if (said) comment(repo, pr.number, said);
+              return hold(`follow-up held: ${room.line}`);
+            }
             // A reply to a question: the worker that still waits for its answer goes, and so does the label.
             if (f.resume) {
               if (waiting) { adapter(waiting.runtime, 'stop', waiting.job); delete waiting.waits; }

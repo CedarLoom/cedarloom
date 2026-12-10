@@ -263,6 +263,24 @@ esac
   assert.ok(!second.stdout.includes('pull/2'), second.stdout);
 });
 
+test('cli: todo names the unmet ruleset rule and the unresolved review threads of a blocked needs-owner pull request', () => {
+  const { home, cli } = setup(JSON.stringify({ watch: { repos: { 'o/r': { path: '/tmp/o-r' } } } }));
+  const bin = join(home, 'bin');
+  mkdirSync(bin);
+  const pr = { number: 1, state: 'OPEN', isDraft: false, isCrossRepository: false, headRefName: 'b', baseRefName: 'main', labels: [{ name: 'needs-owner' }], mergeStateStatus: 'BLOCKED', reviewDecision: '', statusCheckRollup: [{ name: 'ci', workflowName: 'w', status: 'COMPLETED', conclusion: 'SUCCESS' }], headRefOid: 'abc' };
+  // The ruleset requires thread resolution and no approving review; two pages of review threads hold 5 unresolved ones.
+  writeFileSync(join(bin, 'gh'), `#!/bin/sh
+case "$1 $2 $3" in
+  "pr list "*) echo '${JSON.stringify([pr])}';;
+  "api graphql "*) printf '3\\n2\\n';;
+  "api --paginate repos/o/r/rules/branches/main") echo '{"type":"pull_request","parameters":{"required_approving_review_count":0,"required_review_thread_resolution":true}}'; echo '{"type":"deletion"}';;
+  *) exit 1;;
+esac
+`, { mode: 0o755 });
+  const listed = cli.env({ PATH: `${bin}:/usr/bin:/bin` })('todo', '--json');
+  assert.deepEqual(JSON.parse(listed.stdout).steps.filter((s) => s.kind === 'needs-owner').map((s) => s.reason), ['labelled needs-owner: blocked: 5 unresolved review thread(s); the ruleset requires thread resolution']);
+});
+
 test('cli: overview joins the watcher\'s jobs and log with the watched repositories\' pull requests, and fits 80 columns before the URL', () => {
   const { home, cli } = setup(JSON.stringify({ watch: { repos: { 'o/r': { path: '/tmp/o-r' } } } }));
   const state = join(home, 'state', 'cedarloom', 'watcher');
