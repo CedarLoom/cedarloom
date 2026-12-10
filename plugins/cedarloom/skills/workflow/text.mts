@@ -169,8 +169,11 @@ const entries = (folder: string) => { try { return readdirSync(folder); } catch 
 const FRONT_MATTER = /^---\r?\n[\s\S]*?\r?\n---(?:\r?\n)+/;
 // A shown line of a server's or a program's text: no control or bidirectional characters that rewrite the terminal.
 const shown = (value: string) => (value.trim().split('\n')[0] ?? '').replace(/[\p{Cc}\p{Cf}]/gu, '?');
-// A template file of the checkout, never through a link (one could copy a file from outside it into a public body) or a FIFO.
-const readOwn = (file: string) => {
+// A template file of the checkout, never through a link in its folder or at the file (one could copy a file from outside it into a public body) or a FIFO.
+const readOwn = (folder: string, place: string, name: string) => {
+  const dir = join(folder, place);
+  if (realpathSync(dir) !== join(realpathSync(folder), place)) throw new Error(`${dir} is a link`);
+  const file = join(dir, name);
   const fd = openSync(file, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
   try {
     if (!fstatSync(fd).isFile()) throw new Error(`${file} is no regular file`);
@@ -189,7 +192,7 @@ export function template(kind: 'pr' | 'issue', owner: string, folder = '.', gh =
   const fallback = `fill the ${kind === 'pr' ? 'pr' : 'goal or bug'} kind`;
   for (const place of places) {
     const found = entries(join(folder, place))?.find((entry) => entry.toLowerCase() === name);
-    if (found) return { text: body(readOwn(join(folder, place, found))), from: join(place, found) };
+    if (found) return { text: body(readOwn(folder, place, found)), from: join(place, found) };
   }
   if (kind === 'issue' && entries(join(folder, '.github', 'ISSUE_TEMPLATE'))?.length) return { text: null, note: `the repository's own issue templates hold no ${name}: ${fallback}` };
   if (!gh) return { text: null, note: `gh is not on PATH, so ${owner}/.github was not read: ${fallback}` };
@@ -216,7 +219,7 @@ export function template(kind: 'pr' | 'issue', owner: string, folder = '.', gh =
   }
 }
 
-// O_NOFOLLOW: a link planted at the out path never redirects the write to another file.
+// O_NOFOLLOW: a link planted at the out path never redirects the write to another file; the folders of the path are the caller's.
 const write = (to: string, text: string) => {
   const fd = openSync(to, constants.O_WRONLY | constants.O_CREAT | constants.O_TRUNC | constants.O_NOFOLLOW, 0o644);
   try { writeFileSync(fd, text); } finally { closeSync(fd); }

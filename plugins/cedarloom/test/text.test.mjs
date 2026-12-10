@@ -146,4 +146,12 @@ test('template takes the checkout\'s own, else the owner\'s default, and says wh
   mkdirSync(linked);
   symlinkSync(join(root, 'gh'), join(linked, 'pull_request_template.md'));
   assert.throws(() => template('pr', 'acme', linked, gh), { code: 'ELOOP' });
+  // Nor through a linked folder: .github leading outside the checkout to a template there.
+  const outside = join(root, 'outside');
+  mkdirSync(outside);
+  writeFileSync(join(outside, 'pull_request_template.md'), '## Outside\n');
+  const linkedFolder = join(root, 'linked-folder');
+  mkdirSync(linkedFolder);
+  symlinkSync(outside, join(linkedFolder, '.github'));
+  assert.throws(() => template('pr', 'acme', linkedFolder, gh), { message: /\.github is a link$/ });
 });
