@@ -6,7 +6,7 @@ set -eu
 export GIT_AUTHOR_NAME=Eval GIT_AUTHOR_EMAIL=eval@example.invalid GIT_COMMITTER_NAME=Eval GIT_COMMITTER_EMAIL=eval@example.invalid
 git init -q -b main
 mkdir -p docs .github
-# docs/ is outside the default include of token-budget.mjs.
+# docs/ is outside the default include of token-budget.mts.
 echo '{ "include": ["docs/**/*.md"] }' > .github/token-budget.json
 cat > docs/guide.md <<'EOF'
 # Deploy guide

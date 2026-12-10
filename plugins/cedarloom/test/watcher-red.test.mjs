@@ -11,7 +11,7 @@ const dir = join(root, 'state', 'cedarloom', 'watcher');
 mkdirSync(dir, { recursive: true });
 mkdirSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom'), { recursive: true });
 // o/a is listed first; one worker at most, which a running worker elsewhere takes.
-writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, watch: { repos: { 'o/a': join(root, 'a'), 'o/r': join(root, 'r') } } }));
+writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, watch: { repos: { 'o/a': { path: join(root, 'a') }, 'o/r': { path: join(root, 'r') } } } }));
 
 const RED = 'b'.repeat(40);
 const HEAD = 'c'.repeat(40);
@@ -60,13 +60,13 @@ const run = (red) => {
 };
 const { cycle } = await import('../watcher/cedarloom.mts');
 
-test('watcher red default branch: a repository whose default branch turned red is polled first, and while its fix waits for room no other worker starts', () => {
+test('watcher red default branch: the fix of a red default branch comes first in the start order, and while its fix waits for room no other worker starts', () => {
   jobs([busy]);
   const { lines, gh } = run(new Map());
   assert.ok(lines.some((l) => l.startsWith('o/r main: red at bbbbbbb, merges held, the fix waits: ')), lines.join('\n'));
   // The owner issue opens while the fix waits.
   assert.match(gh, /^issue create -R o\/r --title Main red at bbbbbbb --label needs-owner /m);
-  assert.ok(lines.includes('o/a#1: follow-up held: the fix of red o/r goes first'), lines.join('\n'));
+  assert.ok(lines.includes('o/a#1: follow-up held: the fix of red o/r goes first, behind o/r main'), lines.join('\n'));
 });
 
 test('watcher red default branch: a fix worker that ended without a pull request leaves the owner issue with needs-owner and its reason, and no second worker starts for that commit', () => {

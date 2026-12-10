@@ -32,15 +32,15 @@ test('antigravity adapter: a guard refusal becomes a deny with its reason, and a
 });
 
 test('antigravity adapter: the working rules arrive as an injected system message, and nothing while the feature is off', () => {
-  const [step] = answer('hooks/working-rules.mjs', { hookEventName: 'SessionStart' }).injectSteps;
+  const [step] = answer('hooks/working-rules.mts', { hookEventName: 'SessionStart' }).injectSteps;
   assert.ok(step.systemMessage.systemMessage.length > 0);
-  assert.deepEqual(answer('hooks/working-rules.mjs', { hookEventName: 'SessionStart' }, { features: { rules: false } }), {});
+  assert.deepEqual(answer('hooks/working-rules.mts', { hookEventName: 'SessionStart' }, { features: { rules: false } }), {});
 });
 
 test('antigravity adapter: the question tool is refused while the mode is away and allowed while here', () => {
   const ask = { hookEventName: 'PreToolUse', toolCall: { id: 't2', name: 'ask_question', args: { questions: [] } } };
-  assert.equal(answer('hooks/ask/ask.mjs --host antigravity', ask, { mode: 'away' }).decision, 'deny');
-  assert.deepEqual(answer('hooks/ask/ask.mjs --host antigravity', ask), { decision: 'allow' });
+  assert.equal(answer('hooks/ask/ask.mts --host antigravity', ask, { mode: 'away' }).decision, 'deny');
+  assert.deepEqual(answer('hooks/ask/ask.mts --host antigravity', ask), { decision: 'allow' });
 });
 
 test('antigravity adapter: --away 2h refuses the question tool in the next session, and --away off allows it again', () => {
@@ -48,9 +48,9 @@ test('antigravity adapter: --away 2h refuses the question tool in the next sessi
   const away = (arg) => spawnSync(process.execPath, [ADAPTER, '--away', arg], { cwd: mkdtempSync(join(tmpdir(), 'agy-project-')), encoding: 'utf8', env: { ...process.env, XDG_CONFIG_HOME: config, CLAUDE_PLUGIN_DATA: join(config, 'data') } });
   const ask = { hookEventName: 'PreToolUse', toolCall: { id: 't3', name: 'ask_question', args: { questions: [] } } };
   assert.equal(away('2h').status, 0);
-  assert.equal(answer('hooks/ask/ask.mjs --host antigravity', ask, {}, config).decision, 'deny');
+  assert.equal(answer('hooks/ask/ask.mts --host antigravity', ask, {}, config).decision, 'deny');
   assert.equal(away('off').status, 0);
-  assert.deepEqual(answer('hooks/ask/ask.mjs --host antigravity', ask, {}, config), { decision: 'allow' });
+  assert.deepEqual(answer('hooks/ask/ask.mts --host antigravity', ask, {}, config), { decision: 'allow' });
 });
 
 test('antigravity adapter: with the mode away, --away off changes nothing, so a run nobody watches cannot end the machine-wide away', () => {
@@ -70,7 +70,7 @@ function raw(script, input) {
 const missing = join(tmpdir(), 'no-such-folder-cedarloom');
 
 test('antigravity adapter: at session start a missing agent folder or a failed hook still reaches the session as a warning', () => {
-  const rules = raw('hooks/working-rules.mjs', JSON.stringify({ hookEventName: 'SessionStart', cwd: missing, workspacePaths: [missing] }));
+  const rules = raw('hooks/working-rules.mts', JSON.stringify({ hookEventName: 'SessionStart', cwd: missing, workspacePaths: [missing] }));
   assert.equal(rules.status, 0);
   assert.match(rules.out.injectSteps[0].systemMessage.systemMessage, /no agent folder exists/);
   const failed = raw('hooks/no-such-hook.mjs', JSON.stringify({ hookEventName: 'SessionStart', cwd: tmpdir() }));

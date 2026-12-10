@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"$PLUGIN_ROOT/hooks/ask/ask.mjs\" --host codex"
+            "command": "node \"$PLUGIN_ROOT/hooks/ask/ask.mts\" --host codex"
           },
           {
             "type": "command",
@@ -20,7 +20,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"$PLUGIN_ROOT/hooks/working-rules.mjs\"",
+            "command": "node \"$PLUGIN_ROOT/hooks/working-rules.mts\"",
             "additionalContextLimit": 4000
           },
           {
@@ -36,7 +36,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"$PLUGIN_ROOT/hooks/github-guard/github-guard.mts\""
+            "command": "node \"$PLUGIN_ROOT/hooks/github-guard/github-guard.mts\" --host codex"
           }
         ]
       }

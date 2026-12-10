@@ -38,15 +38,16 @@ Coverage floors (`.github/coverage.json`):
 - No em dash or emoji in text files (lockfiles, PNG files and changelogs apart).
 - No `2.1.x` version other than `2.1.330`, the Claude Code minimum in the README's Requirements, written into `check.mjs` (other version lines pass; changelogs, tests, package manifests, lockfiles, workflows, the `plugin-checks` pin and `bench/README.md` apart).
 - No host's command prefix (`/cedarloom:`, `$cedarloom:`), tool or built-in command in the shared `instructions/`, `skills/`, `claude-code/agents/` and `hooks/` files of a plugin, the host hook files apart ([Hosts](plugins.md#hosts)).
-- The TypeScript check (a plugin script written in TypeScript is a `.mts` file that Node.js runs as it is, with no `.mjs` beside it, and imports name the `.mts` file): `npm ci --ignore-scripts --no-audit --no-fund` of the root `package.json` (TypeScript and `@types/node`, for development and CI only), then `tsc -p .`, which type-checks the `.mts` files under `plugins/`, `cli/src/` and `bench/` and writes nothing (`noEmit`). Last, `.github/scripts/typescript-sources.mjs` fails on a plugin `.mjs` outside `test/` that is not on its list of unconverted scripts, on a `.mjs` and `.mts` of the same name side by side, and on a listed script that is no longer tracked.
+- The TypeScript check (a plugin script written in TypeScript is a `.mts` file that Node.js runs as it is, with no `.mjs` beside it, and imports name the `.mts` file): `npm ci --ignore-scripts --no-audit --no-fund` of the root `package.json` (TypeScript, Oxlint and `@types/node`, for development and CI only), then `tsc -p .`, which type-checks the `.mts` files under `plugins/`, `cli/src/` and `bench/` and writes nothing (`noEmit`). Then `npx --no -- oxlint plugins` lints the plugin's `.mts` files by `.oxlintrc.json` at the repository root, type-aware, and fails on any finding; a rule the current sources break is off there with a one-line reason. Last, `.github/scripts/typescript-sources.mjs` fails on a plugin `.mjs` outside `test/` that is not on its list of unconverted scripts, on a `.mjs` and `.mts` of the same name side by side, and on a listed script that is no longer tracked.
 - The `.github/scripts/` tests and checks:
   - skill lint with the word budgets of [Authoring](authoring.md),
   - plugin boundary,
   - generated docs and host files ([Hosts](plugins.md#hosts)),
   - no GitHub link to a repository file or folder in `site/docs` (`site-links.mjs`): a page there links it by its relative path, which the site build links at the release tag or `main`.
+- The bench campaign's stop at the usage lines (`bench/lib.test.mjs`) and the baseline's rates (`bench/baseline.test.mjs`).
 - The shape of `brand/sites.json`, the top bar every CedarLoom site shares (`brand/sites.test.mjs`).
 - The vendored charts: `.github/scripts/vendor-charts.mjs --check` fails while a file in `plugins/cedarloom/vendor/` differs from its root `devDependencies` package. Its error names the one command that copies them, `npm ci --ignore-scripts --no-audit --no-fund && node .github/scripts/vendor-charts.mjs`. A Dependabot bump of chart.js or chartjs-chart-matrix fails it. When `dependabot[bot]` is in `trustedAuthors` of `cedarloom.json`, the watcher starts a follow-up worker for the failed check ([Watcher](watcher.md#what-it-does)), which can fix it with that command and push the copies to the same branch.
-- The token budget (`token-budget.mjs check --budget-only`), the only budget check that fails.
+- The token budget (`token-budget.mts check --budget-only`), the only budget check that fails.
 
 The plugin boundary check (`.github/scripts/plugin-boundary.mjs`) fails when a tracked file under `plugins/*/` (the generated `CHANGELOG.md` apart):
 
@@ -59,7 +60,7 @@ The plugin boundary check (`.github/scripts/plugin-boundary.mjs`) fails when a t
 
 `token-budget.yml` runs on pull requests that change the files agents load (`include` in `.github/token-budget.json`: instruction files, plugin skills, agents, rules and host notes, `docs/agents/`; the README, other docs and the issue and pull request templates are not measured). It never fails on the budget. It:
 
-- measures base and head with `plugins/cedarloom/skills/audit/token-budget.mjs`,
+- measures base and head with `plugins/cedarloom/skills/audit/token-budget.mts`,
 - writes the change into its job summary and into a block in the pull request description (pull requests from this repository only).
 
 Budgets cap what loads, not the total:
@@ -71,7 +72,7 @@ Budgets cap what loads, not the total:
 
 A new limit is the measured load plus 10 percent, rounded up to the next 100; a failure names the load and, by that rule, the entry to add or the `max` to raise.
 
-`checks-core` runs the same check and fails when the head is above a budget or a budget cannot be applied (an unknown key, a non-numeric value, an always-loaded file outside `include`, a missing read-first file, a skill with neither an entry nor a default). Lost protected text and dead links are warnings there. `node plugins/cedarloom/skills/audit/token-budget.mjs baseline --write` stores counts moved on purpose.
+`checks-core` runs the same check and fails when the head is above a budget or a budget cannot be applied (an unknown key, a non-numeric value, an always-loaded file outside `include`, a missing read-first file, a skill with neither an entry nor a default). Lost protected text and dead links are warnings there. `node plugins/cedarloom/skills/audit/token-budget.mts baseline --write` stores counts moved on purpose.
 
 `.github/scripts/token-budget-block.mjs` writes the block between `<!-- token-budget -->` and `<!-- /token-budget -->`, with a do-not-edit note on the next line:
 

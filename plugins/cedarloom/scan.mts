@@ -166,7 +166,7 @@ async function scan(args: string[]) {
     },
   });
   // A file's records; a line that is not JSON counts as skipped. Unknown records and fields are ignored: no host documents its transcript format.
-  async function* records(file: string): AsyncGenerator<unknown> {
+  async function* records(file: string): AsyncGenerator {
     for await (const text of lines(file)) {
       if (!text.trim()) continue;
       try { yield JSON.parse(text); } catch { skipped++; }

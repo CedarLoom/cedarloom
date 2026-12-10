@@ -3,6 +3,7 @@ import { spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, isAbsolute, join, resolve } from 'node:path';
+import type { Lines, Window } from '../plugins/cedarloom/skills/coordinate/host-usage.mts';
 
 export const BENCH = import.meta.dirname;
 export const ROOT = resolve(BENCH, '..');
@@ -30,6 +31,13 @@ export type Result = {
   diff_lines_outside: number | null; review_calls: number | null; review_findings: number | null;
   timeout_min: number; run_dir: string;
 };
+
+// Why a campaign stops before its next run at the active account's reading, or null to go on: the account's usage lines, which the watcher uses too.
+export function lineStop(id: string, five: Window, seven: Window, lines: Lines): string | null {
+  if (five.pct >= lines.fiveHour) return `account ${id} is at ${five.pct}% of its 5-hour window, at or above the line ${lines.fiveHour}%`;
+  if (seven.pct >= lines.weekly) return `account ${id} is at ${seven.pct}% of its 7-day window, at or above the line ${lines.weekly}%`;
+  return null;
+}
 
 const SHA = /^[0-9a-f]{40}$/;
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);

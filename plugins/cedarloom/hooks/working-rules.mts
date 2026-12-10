@@ -9,11 +9,11 @@ const RULES = new URL('../instructions/global.md', import.meta.url);
 if (!hookSettings().features.rules) process.exit(0);
 
 // The hook output: the rules as context, or a warning shown to the user when the file cannot be read, so the session still starts.
-const output = (event) => {
+const output = (event: string) => {
   try {
     return { hookSpecificOutput: { hookEventName: event, additionalContext: readFileSync(RULES, 'utf8') } };
   } catch (error) {
-    const warning = `cedarloom: cannot read ${fileURLToPath(RULES)} (${error.code ?? error.message}), the working rules were not added`;
+    const warning = `cedarloom: cannot read ${fileURLToPath(RULES)} (${(error as NodeJS.ErrnoException).code ?? (error as Error).message}), the working rules were not added`;
     process.stderr.write(`${warning}\n`);
     return { systemMessage: warning };
   }

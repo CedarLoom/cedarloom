@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { initRepo } from './git-repo.mjs';
 
 const HOOK = fileURLToPath(new URL('../hooks/github-guard/github-guard.mts', import.meta.url));
 
@@ -203,4 +204,75 @@ test('github guard: gh release new is refused like gh release create', () => {
 
 test('github guard: it fails open on input it cannot read', () => {
   assert.equal(decide('not json'), null);
+});
+
+// A repository of o/r with main as origin/HEAD, the pushed branch feat/x and the tag v1, whose machine config allows snapshots.yml; returns
+// its folder, git runner, and the hook's answer to a command run there with the input's other fields and the hook's environment changes given.
+function dispatchRepo(machine = { repos: { 'o/r': { dispatchWorkflows: ['snapshots.yml'] } } }) {
+  const dir = mkdtempSync(join(tmpdir(), 'guard-dispatch-'));
+  const git = initRepo(dir);
+  git('remote', 'add', 'origin', 'https://github.com/o/r.git');
+  for (const branch of ['main', 'feat/x']) git('update-ref', `refs/remotes/origin/${branch}`, 'HEAD');
+  git('symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/main');
+  git('tag', 'v1');
+  const home = mkdtempSync(join(tmpdir(), 'guard-dispatch-config-'));
+  mkdirSync(join(home, 'cedarloom'));
+  writeFileSync(join(home, 'cedarloom', 'cedarloom.json'), typeof machine === 'string' ? machine : JSON.stringify(machine));
+  const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(GH_REPO|GH_HOST|GIT_.*)$/.test(k)));
+  const run = (command, input = {}, extra = {}, args = []) => {
+    const r = spawnSync(process.execPath, [HOOK, ...args], { cwd: dir, input: JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command, ...input } }), env: { ...env, ...extra, XDG_CONFIG_HOME: home }, encoding: 'utf8' });
+    assert.equal(r.status, 0, r.stderr);
+    return r.stdout ? JSON.parse(r.stdout).hookSpecificOutput.permissionDecisionReason : null;
+  };
+  return { dir, git, run };
+}
+
+test('github guard: gh workflow run of an allowed file on a pushed branch other than the default branch passes', () => {
+  const { dir, run } = dispatchRepo();
+  for (const command of ['gh workflow run snapshots.yml --ref feat/x', 'gh workflow run snapshots.yml --ref=feat/x']) assert.equal(run(command), null, command);
+  assert.equal(run('gh workflow run snapshots.yml --ref feat/x', { workdir: dir }), null);
+});
+
+test('github guard: every other workflow dispatch stays refused', () => {
+  const { run } = dispatchRepo();
+  for (const command of [
+    'gh workflow run other.yml --ref feat/x',
+    'gh workflow run Snapshots --ref feat/x',
+    'gh workflow run 12345 --ref feat/x',
+    'gh workflow run snapshots.yml',
+    'gh workflow run snapshots.yml --ref main',
+    'gh workflow run snapshots.yml --ref MAIN',
+    'gh workflow run snapshots.yml --ref HEAD',
+    'gh workflow run snapshots.yml --ref refs/heads/main',
+    'gh workflow run snapshots.yml --ref v1',
+    'gh workflow run snapshots.yml --ref feat/unpushed',
+    'gh workflow run snapshots.yml --ref feat/x --ref main',
+    'gh workflow run snapshots.yml --ref feat/x -f a=$(echo b --ref main)',
+    'gh workflow run snapshots.yml --ref feat/x -f {a=b,--ref=main}',
+    'gh workflow run -R o/x snapshots.yml --ref feat/x',
+    'GH_REPO=o/x gh workflow run snapshots.yml --ref feat/x',
+    'env -C /tmp gh workflow run snapshots.yml --ref feat/x',
+    'cd /tmp && gh workflow run snapshots.yml --ref feat/x',
+    'gh api repos/o/r/actions/workflows/snapshots.yml/dispatches -f ref=feat/x',
+  ]) assert.match(run(command) ?? '', /refused a release/, command);
+  assert.match(run('gh workflow run snapshots.yml --ref feat/x', { workdir: tmpdir() }) ?? '', /refused a release/);
+  // A host whose hook input does not name the shell's folder.
+  for (const host of ['codex', 'antigravity']) assert.match(run('gh workflow run snapshots.yml --ref feat/x', {}, {}, ['--host', host]) ?? '', /refused a release/, host);
+  assert.match(run('gh workflow run snapshots.yml --ref feat/x', {}, { GH_REPO: 'o/x' }) ?? '', /refused a release/);
+  // gh picks the repository set-default named, or another remote, over origin; without origin/HEAD the default branch is unknown.
+  // An origin/HEAD outside origin or on a branch gone after a rename and a prune; a remote branch named like a tag.
+  for (const change of [
+    ['config', 'remote.origin.gh-resolved', 'o/x'],
+    ['remote', 'add', 'upstream', 'https://github.com/o/x.git'],
+    ['symbolic-ref', '--delete', 'refs/remotes/origin/HEAD'],
+    ['symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/heads/main'],
+    ['symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/master'],
+    ['tag', 'feat/x'],
+  ]) {
+    const other = dispatchRepo();
+    other.git(...change);
+    assert.match(other.run('gh workflow run snapshots.yml --ref feat/x') ?? '', /refused a release/, change.join(' '));
+  }
+  // A machine config that cannot be read allows no workflow.
+  assert.match(dispatchRepo('{').run('gh workflow run snapshots.yml --ref feat/x') ?? '', /refused a release/);
 });
