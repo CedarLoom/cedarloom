@@ -15,17 +15,19 @@ async function step(folder: string): Promise<Outcome> {
   if (typeof branch !== 'string' || !BRANCH.test(branch) || typeof base !== 'string' || !BRANCH.test(base)) throw new Error('issue.json names no plain branch and base');
   const path = join(folder, 'worktree');
   const git = hookFreeGit(clone);
+  let found;
   try {
-    lstatSync(path);
+    found = lstatSync(path);
   } catch (e) {
     if ((e as { code?: string }).code !== 'ENOENT') throw e;
     return add(git, path, branch, base);
   }
-  // A folder that is not this clone's worktree on the branch is a state code does not repair.
-  const [top, common, head] = hookFreeGit(path)('rev-parse', '--path-format=absolute', '--show-toplevel', '--git-common-dir', '--abbrev-ref', 'HEAD').trim().split('\n');
+  // A link, or a folder that is not this clone's worktree on the branch, is a state code does not repair.
+  if (!found.isDirectory()) return { kind: 'needs-owner', reason: `${path} is no worktree of ${clone}` };
+  const [top, common, head] = hookFreeGit(path)('rev-parse', '--path-format=absolute', '--show-toplevel', '--git-common-dir', '--symbolic-full-name', 'HEAD').trim().split('\n');
   const own = git('rev-parse', '--path-format=absolute', '--git-common-dir').trim();
-  if (top !== realpathSync(path) || common !== own) return { kind: 'needs-owner', reason: `${path} is no worktree of ${clone}` };
-  if (head !== branch) return { kind: 'needs-owner', reason: `the worktree is on ${escaped(head ?? '')}, not on ${branch}` };
+  if (top !== join(realpathSync(folder), 'worktree') || common !== own) return { kind: 'needs-owner', reason: `${path} is no worktree of ${clone}` };
+  if (head !== `refs/heads/${branch}`) return { kind: 'needs-owner', reason: `the worktree is on ${escaped(head ?? '')}, not on refs/heads/${branch}` };
   return { kind: 'done' };
 }
 

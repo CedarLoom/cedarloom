@@ -10,18 +10,20 @@ import { outcomeOf, type Outcome } from './outcome.mts';
 
 const HERE = fileURLToPath(new URL('.', import.meta.url));
 const TAIL = 60;
+// shortcut: one limit for every step, enough for the issue and worktree steps with their retries; a step that runs a session needs its own.
+const TIMEOUT = 600_000;
 
 // steps and dir name the step scripts, <dir>/<step>.mts; the tests pass their own.
 export function runJob(folder: string, steps: readonly string[] = STEPS, dir = HERE): Outcome {
   const job = readJob(folder);
   for (const step of steps.slice(steps.indexOf(job.step ?? '') + 1)) {
     const started = Date.now();
-    const r = spawnSync(process.execPath, [join(dir, `${step}.mts`), folder], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 << 20, windowsHide: true });
+    const r = spawnSync(process.execPath, [join(dir, `${step}.mts`), folder], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 << 20, timeout: TIMEOUT, killSignal: 'SIGKILL', windowsHide: true });
     // The step's log is its stderr; output that is no outcome joins it, so the tail shows what the step printed.
-    const outcome = r.status === 0 ? outcomeOf(r.stdout) : null;
-    const log = `${r.stderr ?? ''}${r.error ? `${r.error.message}\n` : ''}${outcome ? '' : (r.stdout ?? '')}`;
-    writeFileSync(jobFile(folder, `${step}.log`), `${log.trimEnd().split('\n').slice(-TAIL).join('\n')}\n`);
-    const result: Outcome = outcome ?? { kind: 'needs-owner', reason: `the ${step} step ${r.status === 0 ? 'printed no outcome' : 'failed'}; its last ${TAIL} log lines are in ${step}.log` };
+    const outcome = !r.error && r.status === 0 ? outcomeOf(r.stdout) : null;
+    const log = [r.stderr, r.error?.message, r.signal ? `ended by ${r.signal}` : '', outcome ? '' : r.stdout].filter(Boolean).map((part) => String(part).trimEnd()).join('\n');
+    writeFileSync(jobFile(folder, `${step}.log`), `${log.split('\n').slice(-TAIL).join('\n')}\n`);
+    const result: Outcome = outcome ?? { kind: 'needs-owner', reason: `the ${step} step ${!r.error && r.status === 0 ? 'printed no outcome' : 'failed'}; its last ${TAIL} log lines are in ${step}.log` };
     appendFileSync(jobFile(folder, 'steps.jsonl'), `${JSON.stringify({ step, ...result, at: new Date(started).toISOString(), seconds: Math.round((Date.now() - started) / 1000) })}\n`);
     switch (result.kind) {
       case 'done':

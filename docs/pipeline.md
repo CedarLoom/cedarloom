@@ -4,7 +4,7 @@ The pipeline runs one issue through fixed steps, one script per step, in code. E
 
 ## The runner
 
-`node plugins/cedarloom/pipeline/run.mts <job folder>` runs the steps in order: `issue`, then `worktree`. It starts each step as `node plugins/cedarloom/pipeline/<step>.mts <job folder>`, reads the outcome the step prints and goes on while the outcome is `done`. It prints the run's outcome as JSON and exits 0 when every step is done, else 1.
+`node plugins/cedarloom/pipeline/run.mts <job folder>` runs the steps in order: `issue`, then `worktree`. It starts each step as `node plugins/cedarloom/pipeline/<step>.mts <job folder>`, reads the outcome the step prints and goes on while the outcome is `done`. A step that runs longer than 10 minutes is ended. It prints the run's outcome as JSON and exits 0 when every step is done, else 1.
 
 The runner resumes a job: it skips each step up to the last finished one in `job.json`. A step that runs again reads the actual state, such as the branch and its head, and does only what is missing.
 
@@ -20,7 +20,7 @@ The caller creates the job folder and its `job.json`. A step reads `job.json` an
 | `issue.json` | `issue` | the issue as one trusted value |
 | `worktree/` | `worktree` | the job's worktree of the clone |
 
-A file name in the job folder is one lower-case word with `.json`, `.jsonl` or `.log` (`pipeline/job.mts`).
+A file name in the job folder starts with a lower-case letter, holds only lower-case letters, digits and hyphens, and ends in `.json`, `.jsonl` or `.log` (`pipeline/job.mts`).
 
 ## Outcomes
 
@@ -43,4 +43,4 @@ A `gh` or `git` call that reaches the network retries a transient error up to 3 
 | Step | Reads | Does | Outcomes |
 | --- | --- | --- | --- |
 | `issue` | `job.json` | reads the issue through `pipeline/issue.mts`, which decides whose text counts, and writes `issue.json`: number, title, state, author, labels, default branch (`base`), branch, trusted thread and the number of comments left out | `done`; `refused` with `issue-closed` or `untrusted-issue` |
-| `worktree` | `job.json`, `issue.json` | adds `worktree/` on the issue's branch: from the clone's local branch when it has one, else from the remote branch, else from the default branch. A worktree already there on the branch stays as it is | `done`; `needs-owner` for a folder that is not the clone's worktree or is on another branch |
+| `worktree` | `job.json`, `issue.json` | adds `worktree/` on the issue's branch: from the clone's local branch when it has one, else from the remote branch, else from the default branch. A worktree already there on the branch stays as it is | `done`; `needs-owner` for a link, a folder that is not the clone's worktree, or a worktree on another branch |

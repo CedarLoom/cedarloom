@@ -6,7 +6,7 @@ import { REPO_NAME } from '../skills/workflow/config.mts';
 
 // The steps in the order the runner runs them; each is pipeline/<step>.mts.
 export const STEPS = ['issue', 'worktree'] as const;
-export type Job = { repo: string; issue: number; clone: string; step?: string };
+type Job = { repo: string; issue: number; clone: string; step?: string };
 
 // A plain lower-case file name, so a name cannot leave the folder or meet another file by case.
 const NAME = /^[a-z][a-z0-9-]*\.(?:json|jsonl|log)$/;
@@ -30,5 +30,6 @@ export function readJob(folder: string): Job {
     || typeof clone !== 'string' || !isAbsolute(clone) || (step !== undefined && !(STEPS as readonly unknown[]).includes(step))) {
     throw new Error(`${join(folder, 'job.json')} needs repo (owner/name), issue (a number), clone (an absolute path) and at most a known step`);
   }
-  return step === undefined ? { repo, issue, clone } : { repo, issue, clone, step: step as string };
+  // The caller's other fields stay, so the runner's rewrite keeps them.
+  return job as Job;
 }
