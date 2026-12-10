@@ -52,6 +52,19 @@ export const MESSAGE_IDS = [
   'ui.steps.empty',
   'ui.steps.machine',
   'ui.steps.script',
+  'ui.tasks.all',
+  'ui.tasks.back',
+  'ui.tasks.duration',
+  'ui.tasks.filter',
+  'ui.tasks.link',
+  'ui.tasks.none',
+  'ui.tasks.outcome',
+  'ui.tasks.period',
+  'ui.tasks.phase',
+  'ui.tasks.section',
+  'ui.tasks.sort',
+  'ui.tasks.summary',
+  'ui.tasks.trend',
   'ui.title',
   'ui.undo',
   'ui.undo.apply',
@@ -112,6 +125,19 @@ export interface MessagePlaceholders {
   'ui.steps.empty': never;
   'ui.steps.machine': never;
   'ui.steps.script': never;
+  'ui.tasks.all': 'filter';
+  'ui.tasks.back': never;
+  'ui.tasks.duration': 'amount' | 'unit';
+  'ui.tasks.filter': 'filter';
+  'ui.tasks.link': 'item' | 'kind';
+  'ui.tasks.none': never;
+  'ui.tasks.outcome': 'key' | 'outcome';
+  'ui.tasks.period': 'period';
+  'ui.tasks.phase': 'phase';
+  'ui.tasks.section': 'section';
+  'ui.tasks.sort': 'sort';
+  'ui.tasks.summary': 'outcome' | 'rounds' | 'score' | 'toMerge' | 'tokens';
+  'ui.tasks.trend': 'trend';
   'ui.title': never;
   'ui.undo': never;
   'ui.undo.apply': never;

@@ -8,6 +8,8 @@ import {
   RepoName,
   SetupChecks,
   StartQueue,
+  type TaskList,
+  TaskRecords,
   type WatchedRepos,
   WatcherOverview,
   type WatcherShortcuts,
@@ -99,6 +101,12 @@ export const watcherOverview = (exec: Exec): Promise<Opened<WatcherOverview & { 
 /** The start order of the watcher's last poll and the unreached local queue entries, from `cedarloom queue --json`. */
 export const startQueue = (exec: Exec): Promise<Opened<StartQueue & { findings: Finding[] }>> =>
   partial(exec, ['queue', '--json'], StartQueue);
+
+/** The watcher's task records with their scores and phase shares, from `cedarloom tasks --json`, which reads only local files. */
+export const taskList = async (exec: Exec): Promise<Opened<TaskList>> => {
+  const read = await whole(exec, 'cedarloom', ['tasks', '--json'], TaskRecords);
+  return read.ok ? { ok: true, value: { tasks: read.value } } : read;
+};
 
 /** The checks of `cedarloom doctor --json`, which exits 1 with all of them when one fails. */
 export const setupChecks = async (exec: Exec): Promise<Opened<SetupChecks>> => {

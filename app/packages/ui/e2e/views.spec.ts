@@ -1,6 +1,6 @@
 import { type ChildProcessByStdio, spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -430,6 +430,40 @@ test('the Setup view shows the checks of cedarloom doctor', async ({ page }) => 
   await expect(panel.getByRole('row', { name: /disk/ })).toContainText('free disk 12 GiB');
   await expect(panel).toContainText('cswap: not on the PATH');
   await inBothSchemes(page, 'setup');
+});
+
+const tasks = JSON.parse(
+  readFileSync(new URL('../../use-cases/src/fixtures/tasks.json', import.meta.url), 'utf8'),
+) as unknown;
+
+test('the Tasks view sorts and filters the tasks, shows weekly trends and opens a task', async ({ page }) => {
+  await runsWith(page, { 'GET /api/tasks': () => [200, { tasks }] }, '/tasks');
+  const panel = page.getByRole('tabpanel', { name: 'Tasks' });
+  const trends = panel.getByRole('table').nth(1);
+  await expect(trends.locator('tbody tr')).toHaveText([
+    '2026-11-2398100%2M',
+    '2026-11-30450%3.9M',
+    '2026-12-0799100%1M',
+  ]);
+  await inBothSchemes(page, 'tasks');
+  await panel.getByLabel('Sort').selectOption({ label: 'Lowest score first' });
+  await expect(panel.getByRole('table').first().getByRole('button').first()).toHaveText('acme/app#15');
+  await panel.getByLabel('Model').selectOption('gpt-6');
+  await expect(panel.getByRole('table').first().getByRole('button')).toHaveText(['acme/site#7']);
+  await panel.getByRole('button', { name: 'acme/site#7' }).click();
+  await expect(panel.getByRole('link', { name: 'Issue acme/site#7' })).toHaveAttribute(
+    'href',
+    'https://github.com/acme/site/issues/7',
+  );
+  await expect(panel.getByRole('link', { name: 'Pull request acme/site#9' })).toHaveAttribute(
+    'href',
+    'https://github.com/acme/site/pull/9',
+  );
+  await expect(panel.getByRole('row', { name: /Waiting for you/ })).toContainText('16%');
+  await expect(panel.getByRole('row', { name: /Follow-up and conflict fixes/ })).toContainText('1M');
+  await inBothSchemes(page, 'task');
+  await panel.getByRole('button', { name: 'All tasks' }).click();
+  await expect(panel.getByRole('button', { name: 'acme/site#7' })).toBeFocused();
 });
 
 test('the Config and Owner steps views show what cedarloom prints, ready to copy', async ({ page }) => {

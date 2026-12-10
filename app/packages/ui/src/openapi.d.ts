@@ -1005,6 +1005,59 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/tasks': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['TaskList'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ApplyRefusal'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/queue/move': {
     parameters: {
       query?: never;
@@ -2082,6 +2135,93 @@ export interface components {
         text: string;
       }[];
     };
+    TaskListInput: {
+      tasks: {
+        repo: string;
+        issue: number | null;
+        pr: number | null;
+        outcome: string | null;
+        /** Format: date-time */
+        start: string;
+        end: string | null;
+        phases: {
+          queued: {
+            /** Format: date-time */
+            start: string;
+            end: string | null;
+          } | null;
+          claimed: {
+            /** Format: date-time */
+            start: string;
+            end: string | null;
+          } | null;
+          build: {
+            /** Format: date-time */
+            start: string;
+            end: string | null;
+          } | null;
+          push: {
+            /** Format: date-time */
+            start: string;
+            end: string | null;
+          } | null;
+          ci: {
+            /** Format: date-time */
+            start: string;
+            /** Format: date-time */
+            end: string;
+            /** @enum {string} */
+            result: 'red' | 'green';
+          }[];
+          review: {
+            /** Format: date-time */
+            start: string;
+            /** Format: date-time */
+            end: string;
+          }[];
+          fix: {
+            /** Format: date-time */
+            start: string;
+            /** Format: date-time */
+            end: string;
+          }[];
+          owner: {
+            /** Format: date-time */
+            start: string;
+            end: string | null;
+          }[];
+          merge: {
+            /** Format: date-time */
+            start: string;
+            end: string | null;
+          } | null;
+        };
+        counts: {
+          followUps: number;
+          conflicts: number;
+        };
+        jobs: {
+          kind: string;
+          tokens:
+            | {
+                model: string;
+                input_tokens: number;
+                output_tokens: number;
+                cache_creation_input_tokens: number;
+              }[]
+            | null;
+        }[];
+        score: number | null;
+        shares: {
+          time: {
+            [key: string]: number;
+          };
+          tokens: {
+            [key: string]: number;
+          } | null;
+        };
+      }[];
+    };
     QueueMoveInput: {
       issue: string;
       /** @enum {string} */
@@ -3054,6 +3194,93 @@ export interface components {
         id: string;
         status: string;
         text: string;
+      }[];
+    };
+    TaskList: {
+      tasks: {
+        repo: string;
+        issue: number | null;
+        pr: number | null;
+        outcome: string | null;
+        /** Format: date-time */
+        start: string;
+        end: string | null;
+        phases: {
+          queued: {
+            /** Format: date-time */
+            start: string;
+            end: string | null;
+          } | null;
+          claimed: {
+            /** Format: date-time */
+            start: string;
+            end: string | null;
+          } | null;
+          build: {
+            /** Format: date-time */
+            start: string;
+            end: string | null;
+          } | null;
+          push: {
+            /** Format: date-time */
+            start: string;
+            end: string | null;
+          } | null;
+          ci: {
+            /** Format: date-time */
+            start: string;
+            /** Format: date-time */
+            end: string;
+            /** @enum {string} */
+            result: 'red' | 'green';
+          }[];
+          review: {
+            /** Format: date-time */
+            start: string;
+            /** Format: date-time */
+            end: string;
+          }[];
+          fix: {
+            /** Format: date-time */
+            start: string;
+            /** Format: date-time */
+            end: string;
+          }[];
+          owner: {
+            /** Format: date-time */
+            start: string;
+            end: string | null;
+          }[];
+          merge: {
+            /** Format: date-time */
+            start: string;
+            end: string | null;
+          } | null;
+        };
+        counts: {
+          followUps: number;
+          conflicts: number;
+        };
+        jobs: {
+          kind: string;
+          tokens:
+            | {
+                model: string;
+                input_tokens: number;
+                output_tokens: number;
+                cache_creation_input_tokens: number;
+              }[]
+            | null;
+        }[];
+        score: number | null;
+        shares: {
+          time: {
+            [key: string]: number;
+          };
+          tokens: {
+            [key: string]: number;
+          } | null;
+        };
       }[];
     };
     QueueMove: {

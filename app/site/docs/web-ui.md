@@ -15,7 +15,7 @@ cedarloom-app
 
 Doctor and Runs show the project. The Runs view also undoes a run: it shows the undo's plan first, which changes nothing, and applies it on your click. The UI follows the light or dark theme of your system.
 
-Config, Overview, Queue, Owner steps, Setup and Shortcuts read the output of the `cedarloom` command, which the app runs on this machine. Without the command they say how to install it: `npm install --global @cedarloom/cli`. They change no file of the project; only the buttons of Queue and Shortcuts run commands that change the watcher's queue or state.
+Config, Overview, Queue, Owner steps, Setup, Shortcuts and Tasks read the output of the `cedarloom` command, which the app runs on this machine. Without the command they say how to install it: `npm install --global @cedarloom/cli`. They change no file of the project; only the buttons of Queue and Shortcuts run commands that change the watcher's queue or state.
 
 | View        | Shows                                                                                                                                                                             |
 | ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -27,6 +27,7 @@ Config, Overview, Queue, Owner steps, Setup and Shortcuts read the output of the
 | Owner steps | `cedarloom todo`: the steps only you can take, each with its command or page. The app runs none of them.                                                                          |
 | Setup       | `cedarloom doctor`: the checks of the plugin, gh, the accounts, free disk, the machine config, the rulesets and the watcher.                                                      |
 | Shortcuts   | The usage report, the watcher's status and last log lines, `cedarloom list` and your pull requests labeled `needs-owner`; its buttons run `cedarloom poll`, `pause` and `resume`. |
+| Tasks       | `cedarloom tasks`: finished and running tasks with score, outcome, time to merge, rounds and tokens, by repository, model and period; each task's phases; weekly trends.          |
 
 ![The Doctor view: the checks Node.js and Project, each Passed, then the link to the cedarloom plugin.](/img/web-ui-doctor-light.png#gh-light-mode-only)![The Doctor view: the checks Node.js and Project, each Passed, then the link to the cedarloom plugin.](/img/web-ui-doctor-dark.png#gh-dark-mode-only)
 

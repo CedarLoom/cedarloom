@@ -1,0 +1,316 @@
+[
+  {
+    "repo": "acme/app",
+    "issue": 12,
+    "pr": 20,
+    "outcome": "merged",
+    "start": "2026-11-23T08:00:00.000Z",
+    "end": "2026-11-23T11:30:00.000Z",
+    "phases": {
+      "queued": { "start": "2026-11-23T08:00:00.000Z", "end": "2026-11-23T08:10:00.000Z" },
+      "claimed": { "start": "2026-11-23T08:10:00.000Z", "end": "2026-11-23T09:35:00.000Z" },
+      "build": { "start": "2026-11-23T08:12:00.000Z", "end": "2026-11-23T09:40:00.000Z" },
+      "push": { "start": "2026-11-23T09:35:00.000Z", "end": "2026-11-23T09:38:00.000Z" },
+      "ci": [{ "start": "2026-11-23T09:35:00.000Z", "end": "2026-11-23T09:55:00.000Z", "result": "green" }],
+      "review": [
+        {
+          "start": "2026-11-23T09:35:00.000Z",
+          "end": "2026-11-23T10:20:00.000Z",
+          "findings": { "blocking": 0, "important": 1, "minor": 2 }
+        }
+      ],
+      "fix": [],
+      "owner": [],
+      "merge": { "start": "2026-11-23T09:55:00.000Z", "end": "2026-11-23T11:30:00.000Z" }
+    },
+    "counts": {
+      "ciRed": 0,
+      "ciGreen": 1,
+      "findings": { "blocking": 0, "important": 1, "minor": 2 },
+      "followUps": 0,
+      "conflicts": 0,
+      "questions": 0
+    },
+    "jobs": [
+      {
+        "kind": "build",
+        "start": "2026-11-23T08:12:00.000Z",
+        "end": "2026-11-23T09:40:00.000Z",
+        "outcome": null,
+        "runtime": "plain",
+        "host": "claude-code",
+        "tokens": [
+          {
+            "host": "claude-code",
+            "model": "claude-opus-5-5",
+            "account": null,
+            "input_tokens": 1200000,
+            "output_tokens": 300000,
+            "cache_creation_input_tokens": 500000,
+            "cache_read_input_tokens": 9000000
+          }
+        ]
+      }
+    ],
+    "score": 98,
+    "shares": {
+      "time": { "queued": 0.048, "claimed": 0.012, "build": 0.405, "ci": 0.095, "review": 0.119, "merge": 0.321 },
+      "tokens": { "build": 1 }
+    }
+  },
+  {
+    "repo": "acme/site",
+    "issue": 7,
+    "pr": 9,
+    "outcome": "merged",
+    "start": "2026-11-30T09:00:00.000Z",
+    "end": "2026-12-01T16:00:00.000Z",
+    "phases": {
+      "queued": null,
+      "claimed": { "start": "2026-11-30T09:00:00.000Z", "end": "2026-11-30T10:25:00.000Z" },
+      "build": { "start": "2026-11-30T09:02:00.000Z", "end": "2026-11-30T10:30:00.000Z" },
+      "push": { "start": "2026-11-30T10:25:00.000Z", "end": "2026-11-30T10:28:00.000Z" },
+      "ci": [
+        { "start": "2026-11-30T10:25:00.000Z", "end": "2026-11-30T10:50:00.000Z", "result": "red" },
+        { "start": "2026-12-01T08:55:00.000Z", "end": "2026-12-01T09:15:00.000Z", "result": "green" }
+      ],
+      "review": [
+        {
+          "start": "2026-11-30T10:25:00.000Z",
+          "end": "2026-11-30T11:30:00.000Z",
+          "findings": { "blocking": 1, "important": 2, "minor": 0 }
+        }
+      ],
+      "fix": [{ "start": "2026-12-01T07:30:00.000Z", "end": "2026-12-01T09:00:00.000Z", "kind": "follow-up" }],
+      "owner": [{ "start": "2026-12-01T10:00:00.000Z", "end": "2026-12-01T15:00:00.000Z" }],
+      "merge": { "start": "2026-12-01T09:15:00.000Z", "end": "2026-12-01T16:00:00.000Z" }
+    },
+    "counts": {
+      "ciRed": 1,
+      "ciGreen": 1,
+      "findings": { "blocking": 1, "important": 2, "minor": 0 },
+      "followUps": 1,
+      "conflicts": 0,
+      "questions": 1
+    },
+    "jobs": [
+      {
+        "kind": "build",
+        "start": "2026-11-30T09:02:00.000Z",
+        "end": "2026-11-30T10:30:00.000Z",
+        "outcome": null,
+        "runtime": "plain",
+        "host": "codex",
+        "tokens": [
+          {
+            "host": "codex",
+            "model": "gpt-6",
+            "account": null,
+            "input_tokens": 2500000,
+            "output_tokens": 400000,
+            "cache_creation_input_tokens": 0,
+            "cache_read_input_tokens": 4000000
+          }
+        ]
+      },
+      {
+        "kind": "follow-up",
+        "start": "2026-12-01T07:30:00.000Z",
+        "end": "2026-12-01T09:00:00.000Z",
+        "outcome": null,
+        "runtime": "plain",
+        "host": "codex",
+        "tokens": [
+          {
+            "host": "codex",
+            "model": "gpt-6",
+            "account": null,
+            "input_tokens": 900000,
+            "output_tokens": 100000,
+            "cache_creation_input_tokens": 0,
+            "cache_read_input_tokens": 2000000
+          }
+        ]
+      }
+    ],
+    "score": 57,
+    "shares": {
+      "time": {
+        "claimed": 0.001,
+        "build": 0.044,
+        "ci": 0.033,
+        "review": 0.016,
+        "fix": 0.044,
+        "owner": 0.161,
+        "merge": 0.045,
+        "wait": 0.656
+      },
+      "tokens": { "build": 0.744, "fix": 0.256 }
+    }
+  },
+  {
+    "repo": "acme/app",
+    "issue": 15,
+    "pr": null,
+    "outcome": "failed",
+    "start": "2026-12-02T13:00:00.000Z",
+    "end": "2026-12-02T14:00:00.000Z",
+    "phases": {
+      "queued": null,
+      "claimed": { "start": "2026-12-02T13:00:00.000Z", "end": "2026-12-02T14:00:00.000Z" },
+      "build": { "start": "2026-12-02T13:01:00.000Z", "end": "2026-12-02T14:00:00.000Z" },
+      "push": null,
+      "ci": [],
+      "review": [],
+      "fix": [],
+      "owner": [],
+      "merge": null
+    },
+    "counts": {
+      "ciRed": 0,
+      "ciGreen": 0,
+      "findings": { "blocking": 0, "important": 0, "minor": 0 },
+      "followUps": 0,
+      "conflicts": 0,
+      "questions": 0
+    },
+    "jobs": [
+      {
+        "kind": "build",
+        "start": "2026-12-02T13:01:00.000Z",
+        "end": "2026-12-02T14:00:00.000Z",
+        "outcome": "failed",
+        "runtime": "plain",
+        "host": "claude-code",
+        "tokens": null
+      }
+    ],
+    "score": 33,
+    "shares": { "time": { "claimed": 0.017, "build": 0.983 }, "tokens": null }
+  },
+  {
+    "repo": "acme/site",
+    "issue": 11,
+    "pr": 14,
+    "outcome": "merged",
+    "start": "2026-12-08T07:00:00.000Z",
+    "end": "2026-12-08T10:00:00.000Z",
+    "phases": {
+      "queued": null,
+      "claimed": { "start": "2026-12-08T07:00:00.000Z", "end": "2026-12-08T08:30:00.000Z" },
+      "build": { "start": "2026-12-08T07:01:00.000Z", "end": "2026-12-08T08:32:00.000Z" },
+      "push": { "start": "2026-12-08T08:30:00.000Z", "end": "2026-12-08T08:31:00.000Z" },
+      "ci": [{ "start": "2026-12-08T08:30:00.000Z", "end": "2026-12-08T08:50:00.000Z", "result": "green" }],
+      "review": [],
+      "fix": [],
+      "owner": [],
+      "merge": { "start": "2026-12-08T08:50:00.000Z", "end": "2026-12-08T10:00:00.000Z" }
+    },
+    "counts": {
+      "ciRed": 0,
+      "ciGreen": 1,
+      "findings": { "blocking": 0, "important": 0, "minor": 0 },
+      "followUps": 0,
+      "conflicts": 0,
+      "questions": 0
+    },
+    "jobs": [
+      {
+        "kind": "build",
+        "start": "2026-12-08T07:01:00.000Z",
+        "end": "2026-12-08T08:32:00.000Z",
+        "outcome": null,
+        "runtime": "plain",
+        "host": "claude-code",
+        "tokens": [
+          {
+            "host": "claude-code",
+            "model": "claude-sonnet-5-5",
+            "account": null,
+            "input_tokens": 600000,
+            "output_tokens": 150000,
+            "cache_creation_input_tokens": 250000,
+            "cache_read_input_tokens": 3000000
+          }
+        ]
+      }
+    ],
+    "score": 99,
+    "shares": {
+      "time": { "claimed": 0.006, "build": 0.5, "ci": 0.111, "merge": 0.389 },
+      "tokens": { "build": 1 }
+    }
+  },
+  {
+    "repo": "acme/app",
+    "issue": 18,
+    "pr": 22,
+    "outcome": null,
+    "start": "2026-12-09T08:00:00.000Z",
+    "end": null,
+    "phases": {
+      "queued": { "start": "2026-12-09T08:00:00.000Z", "end": "2026-12-09T08:30:00.000Z" },
+      "claimed": { "start": "2026-12-09T08:30:00.000Z", "end": "2026-12-09T10:00:00.000Z" },
+      "build": { "start": "2026-12-09T08:31:00.000Z", "end": "2026-12-09T10:00:00.000Z" },
+      "push": null,
+      "ci": [],
+      "review": [],
+      "fix": [{ "start": "2026-12-09T14:00:00.000Z", "end": "2026-12-09T15:00:00.000Z", "kind": "follow-up" }],
+      "owner": [],
+      "merge": null
+    },
+    "counts": {
+      "ciRed": 0,
+      "ciGreen": 0,
+      "findings": { "blocking": 0, "important": 0, "minor": 0 },
+      "followUps": 1,
+      "conflicts": 0,
+      "questions": 0
+    },
+    "jobs": [
+      {
+        "kind": "build",
+        "start": "2026-12-09T08:31:00.000Z",
+        "end": "2026-12-09T10:00:00.000Z",
+        "outcome": null,
+        "runtime": "plain",
+        "host": "claude-code",
+        "tokens": [
+          {
+            "host": "claude-code",
+            "model": "claude-opus-5-5",
+            "account": null,
+            "input_tokens": 800000,
+            "output_tokens": 200000,
+            "cache_creation_input_tokens": 300000,
+            "cache_read_input_tokens": 5000000
+          }
+        ]
+      },
+      {
+        "kind": "follow-up",
+        "start": "2026-12-09T14:00:00.000Z",
+        "end": "2026-12-09T15:00:00.000Z",
+        "outcome": null,
+        "runtime": "plain",
+        "host": "claude-code",
+        "tokens": [
+          {
+            "host": "claude-code",
+            "model": "claude-opus-5-5",
+            "account": null,
+            "input_tokens": 300000,
+            "output_tokens": 50000,
+            "cache_creation_input_tokens": 50000,
+            "cache_read_input_tokens": 1500000
+          }
+        ]
+      }
+    ],
+    "score": null,
+    "shares": {
+      "time": { "queued": 0.063, "claimed": 0.002, "build": 0.185, "fix": 0.125, "wait": 0.625 },
+      "tokens": { "build": 0.765, "fix": 0.235 }
+    }
+  }
+]

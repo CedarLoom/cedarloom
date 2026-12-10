@@ -11,6 +11,7 @@ const answers = {
   'doctor --json': () => recorded('doctor.json'),
   'overview --json': () => recorded('overview.json'),
   'queue --json': () => recorded('queue.json'),
+  'tasks --json': () => recorded('tasks.json'),
   'queue move': () => `1. ${args[2]}\n`,
   status: () => 'watcher: running, process 4\n',
   'logs -n 20': () => 'polled acme/site\n',

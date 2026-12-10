@@ -31,13 +31,14 @@ The [Getting started guide](https://cedarloom.github.io/app/getting-started) wal
 
 ## CedarLoom on this machine
 
-Where the [`cedarloom` command](https://github.com/CedarLoom/cedarloom/tree/main/cli) and `gh` are installed, six more views read their output:
+Where the [`cedarloom` command](https://github.com/CedarLoom/cedarloom/tree/main/cli) and `gh` are installed, seven more views read their output:
 
 - Config: each host's config against CedarLoom's suggestions (`cedarloom config compare`), each fix ready to copy. The app writes no config file.
 - Overview: the watcher's health, its work in progress, your open and merged pull requests, held and next starts (`cedarloom overview --json`), read again every minute.
 - Queue: what starts next from every source, in start order (`cedarloom queue --json`). To top and To bottom move an entry of your local queue with `cedarloom queue move`.
 - Owner steps: the steps only you can take (`cedarloom todo --json`), each with its command or page, and `cedarloom todo --script <file>` ready to copy.
 - Setup: the checks of the plugin, gh, the accounts, free disk, the machine config, the rulesets and the watcher (`cedarloom doctor --json`).
+- Tasks: the watcher's finished and running tasks (`cedarloom tasks --json`) with score, outcome, time to merge, rounds and tokens, sorted and filtered by repository, model and period. A task opens its phases with their time and tokens and links its issue and pull request. Charts show the score, first-time green rate and tokens per merged change per week. The view reads the command once when it opens and works on that read.
 - Shortcuts: the usage report, the watcher's status, its last log lines, `cedarloom list` and your open pull requests labeled `needs-owner`. Its buttons run `cedarloom poll`, `cedarloom pause` and `cedarloom resume`, which change only the watcher on this machine.
 
 The app reads only the output of these commands and imports no plugin code. Without the `cedarloom` command, these views say how to install it: `npm install --global @cedarloom/cli`.

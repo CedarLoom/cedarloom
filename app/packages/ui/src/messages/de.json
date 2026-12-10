@@ -49,6 +49,18 @@
           "priority": ["Priorität"],
           "detail": ["Detail"],
           "move": ["Verschieben"],
+          "task": ["Aufgabe"],
+          "outcome": ["Ergebnis"],
+          "score": ["Punkte"],
+          "to_merge": ["Zeit bis zum Merge"],
+          "rounds": ["Runden"],
+          "tokens": ["Tokens"],
+          "phase": ["Phase"],
+          "share": ["Zeitanteil"],
+          "timeline": ["Zeitachse"],
+          "week": ["Woche"],
+          "green": ["Beim ersten Mal grün"],
+          "per_merged": ["Tokens je gemergter Änderung"],
           "other": [["column"]]
         }
       ]
@@ -218,6 +230,119 @@
     "ui.steps.script": [
       "Dieser Befehl schreibt alle offenen Schritte als ein Bash-Skript, das jeden Schritt erneut prüft und vor dem Ausführen nachfragt:"
     ],
+    "ui.tasks.all": [
+      ["filter", "select", { "repo": ["Alle Repositorys"], "model": ["Alle Modelle"], "other": ["Alle"] }]
+    ],
+    "ui.tasks.back": ["Alle Aufgaben"],
+    "ui.tasks.duration": [["unit", "select", { "minutes": [["amount"], " Min."], "other": [["amount"], " Std."] }]],
+    "ui.tasks.filter": [
+      [
+        "filter",
+        "select",
+        {
+          "repo": ["Repository"],
+          "model": ["Modell"],
+          "period": ["Zeitraum"],
+          "sort": ["Sortierung"],
+          "other": [["filter"]]
+        }
+      ]
+    ],
+    "ui.tasks.link": [["kind", "select", { "issue": ["Issue ", ["item"]], "other": ["Pull Request ", ["item"]] }]],
+    "ui.tasks.none": ["keine"],
+    "ui.tasks.outcome": [
+      [
+        "key",
+        "select",
+        {
+          "running": ["Läuft"],
+          "merged": ["Gemergt"],
+          "closed": ["Geschlossen"],
+          "failed": ["Fehlgeschlagen"],
+          "stopped": ["Gestoppt"],
+          "timed_out": ["Zeit überschritten"],
+          "other": [["outcome"]]
+        }
+      ]
+    ],
+    "ui.tasks.period": [
+      [
+        "period",
+        "select",
+        {
+          "week": ["Letzte 7 Tage"],
+          "month": ["Letzte 30 Tage"],
+          "quarter": ["Letzte 90 Tage"],
+          "other": ["Gesamte Zeit"]
+        }
+      ]
+    ],
+    "ui.tasks.phase": [
+      [
+        "phase",
+        "select",
+        {
+          "queued": ["In der Warteschlange"],
+          "claimed": ["Übernommen"],
+          "build": ["Bau"],
+          "push": ["Push"],
+          "ci": ["CI"],
+          "review": ["Review"],
+          "fix": ["Nacharbeit und Konfliktlösung"],
+          "owner": ["Wartet auf Sie"],
+          "merge": ["Merge"],
+          "wait": ["Wartet"],
+          "other": [["phase"]]
+        }
+      ]
+    ],
+    "ui.tasks.section": [
+      [
+        "section",
+        "select",
+        { "trends": ["Verlauf je Woche"], "timeline": ["Zeitachse der Phasen"], "other": [["section"]] }
+      ]
+    ],
+    "ui.tasks.sort": [
+      [
+        "sort",
+        "select",
+        {
+          "newest": ["Neueste zuerst"],
+          "oldest": ["Älteste zuerst"],
+          "worst": ["Niedrigste Punkte zuerst"],
+          "best": ["Höchste Punkte zuerst"],
+          "slowest": ["Längste Zeit bis zum Merge zuerst"],
+          "rounds": ["Meiste Runden zuerst"],
+          "tokens": ["Meiste Tokens zuerst"],
+          "other": [["sort"]]
+        }
+      ]
+    ],
+    "ui.tasks.summary": [
+      ["outcome"],
+      ". Punkte: ",
+      ["score"],
+      ". Zeit bis zum Merge: ",
+      ["toMerge"],
+      ". Runden: ",
+      ["rounds"],
+      ". Tokens: ",
+      ["tokens"],
+      "."
+    ],
+    "ui.tasks.trend": [
+      [
+        "trend",
+        "select",
+        {
+          "score": ["Mittlere Punkte"],
+          "green": ["Quote beim ersten Mal grün"],
+          "tokens": ["Tokens je gemergter Änderung"],
+          "other": [["trend"]]
+        }
+      ]
+    ],
     "ui.title": ["CedarLoom"],
     "ui.undo": ["Rückgängig machen"],
     "ui.undo.apply": ["Diesen Lauf rückgängig machen"],
@@ -246,6 +371,7 @@
           "overview": ["Übersicht"],
           "queue": ["Warteschlange"],
           "setup": ["Einrichtung"],
+          "tasks": ["Aufgaben"],
           "other": [["view"]]
         }
       ]

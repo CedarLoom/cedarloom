@@ -13,7 +13,7 @@ msgstr "Loading"
 
 #. js-lingui-explicit-id
 msgid "ui.view"
-msgstr "{view, select, doctor {Doctor} runs {Runs} config {Config} steps {Owner steps} shortcuts {Shortcuts} overview {Overview} queue {Queue} setup {Setup} other {{view}}}"
+msgstr "{view, select, doctor {Doctor} runs {Runs} config {Config} steps {Owner steps} shortcuts {Shortcuts} overview {Overview} queue {Queue} setup {Setup} tasks {Tasks} other {{view}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.doctor.check"
@@ -29,7 +29,7 @@ msgstr "Claude Code gets CedarLoom from the cedarloom plugin:"
 
 #. js-lingui-explicit-id
 msgid "ui.column"
-msgstr "{column, select, check {Check} status {Status} run {Run} action {Action} subject {Subject} started {Started} operation {Operation} path {Path} setting {Setting} suggested {Suggested} actual {Actual} state {State} fix {Fix} target {Target} reason {Reason} repo {Repository} kind {Kind} what {What} title {Title} checks {Checks} merge {Merge state} note {Note} merged {Merged} time {Time} position {Position} class {Class} source {Source} priority {Priority} detail {Detail} move {Move} other {{column}}}"
+msgstr "{column, select, check {Check} status {Status} run {Run} action {Action} subject {Subject} started {Started} operation {Operation} path {Path} setting {Setting} suggested {Suggested} actual {Actual} state {State} fix {Fix} target {Target} reason {Reason} repo {Repository} kind {Kind} what {What} title {Title} checks {Checks} merge {Merge state} note {Note} merged {Merged} time {Time} position {Position} class {Class} source {Source} priority {Priority} detail {Detail} move {Move} task {Task} outcome {Outcome} score {Score} to_merge {Time to merge} rounds {Rounds} tokens {Tokens} phase {Phase} share {Share of time} timeline {Timeline} week {Week} green {First-time green} per_merged {Tokens per merged change} other {{column}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.run.status"
@@ -226,3 +226,55 @@ msgstr "{issue} moves to the {to, select, top {top} other {bottom}} of your queu
 #. js-lingui-explicit-id
 msgid "ui.queue.later"
 msgstr "The start order shows this after the watcher's next poll."
+
+#. js-lingui-explicit-id
+msgid "ui.tasks.outcome"
+msgstr "{key, select, running {Running} merged {Merged} closed {Closed} failed {Failed} stopped {Stopped} timed_out {Timed out} other {{outcome}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.tasks.filter"
+msgstr "{filter, select, repo {Repository} model {Model} period {Period} sort {Sort} other {{filter}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.tasks.all"
+msgstr "{filter, select, repo {All repositories} model {All models} other {All}}"
+
+#. js-lingui-explicit-id
+msgid "ui.tasks.period"
+msgstr "{period, select, week {Last 7 days} month {Last 30 days} quarter {Last 90 days} other {All time}}"
+
+#. js-lingui-explicit-id
+msgid "ui.tasks.sort"
+msgstr "{sort, select, newest {Newest first} oldest {Oldest first} worst {Lowest score first} best {Highest score first} slowest {Longest time to merge first} rounds {Most rounds first} tokens {Most tokens first} other {{sort}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.tasks.section"
+msgstr "{section, select, trends {Trends per week} timeline {Phase timeline} other {{section}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.tasks.trend"
+msgstr "{trend, select, score {Average score} green {First-time green rate} tokens {Tokens per merged change} other {{trend}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.tasks.phase"
+msgstr "{phase, select, queued {Queued} claimed {Claimed} build {Build} push {Push} ci {CI} review {Review} fix {Follow-up and conflict fixes} owner {Waiting for you} merge {Merge} wait {Waiting} other {{phase}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.tasks.duration"
+msgstr "{unit, select, minutes {{amount} min} other {{amount} h}}"
+
+#. js-lingui-explicit-id
+msgid "ui.tasks.link"
+msgstr "{kind, select, issue {Issue {item}} other {Pull request {item}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.tasks.summary"
+msgstr "{outcome}. Score: {score}. Time to merge: {toMerge}. Rounds: {rounds}. Tokens: {tokens}."
+
+#. js-lingui-explicit-id
+msgid "ui.tasks.back"
+msgstr "All tasks"
+
+#. js-lingui-explicit-id
+msgid "ui.tasks.none"
+msgstr "none"

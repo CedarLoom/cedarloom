@@ -13,7 +13,7 @@ msgstr "Wird geladen"
 
 #. js-lingui-explicit-id
 msgid "ui.view"
-msgstr "{view, select, doctor {Diagnose} runs {Läufe} config {Konfiguration} steps {Ihre Schritte} shortcuts {Kurzwege} overview {Übersicht} queue {Warteschlange} setup {Einrichtung} other {{view}}}"
+msgstr "{view, select, doctor {Diagnose} runs {Läufe} config {Konfiguration} steps {Ihre Schritte} shortcuts {Kurzwege} overview {Übersicht} queue {Warteschlange} setup {Einrichtung} tasks {Aufgaben} other {{view}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.doctor.check"
@@ -29,7 +29,7 @@ msgstr "Claude Code erhält CedarLoom über das Plugin cedarloom:"
 
 #. js-lingui-explicit-id
 msgid "ui.column"
-msgstr "{column, select, check {Prüfung} status {Status} run {Lauf} action {Aktion} subject {Gegenstand} started {Gestartet} operation {Operation} path {Pfad} setting {Einstellung} suggested {Vorschlag} actual {Aktuell} state {Zustand} fix {Korrektur} target {Ziel} reason {Grund} repo {Repository} kind {Art} what {Was} title {Titel} checks {Checks} merge {Merge-Status} note {Hinweis} merged {Gemergt} time {Zeit} position {Position} class {Klasse} source {Quelle} priority {Priorität} detail {Detail} move {Verschieben} other {{column}}}"
+msgstr "{column, select, check {Prüfung} status {Status} run {Lauf} action {Aktion} subject {Gegenstand} started {Gestartet} operation {Operation} path {Pfad} setting {Einstellung} suggested {Vorschlag} actual {Aktuell} state {Zustand} fix {Korrektur} target {Ziel} reason {Grund} repo {Repository} kind {Art} what {Was} title {Titel} checks {Checks} merge {Merge-Status} note {Hinweis} merged {Gemergt} time {Zeit} position {Position} class {Klasse} source {Quelle} priority {Priorität} detail {Detail} move {Verschieben} task {Aufgabe} outcome {Ergebnis} score {Punkte} to_merge {Zeit bis zum Merge} rounds {Runden} tokens {Tokens} phase {Phase} share {Zeitanteil} timeline {Zeitachse} week {Woche} green {Beim ersten Mal grün} per_merged {Tokens je gemergter Änderung} other {{column}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.run.status"
@@ -226,3 +226,55 @@ msgstr "{issue} rückt {to, select, top {an den Anfang} other {an das Ende}} Ihr
 #. js-lingui-explicit-id
 msgid "ui.queue.later"
 msgstr "Die Startreihenfolge zeigt das nach der nächsten Abfrage des Watchers."
+
+#. js-lingui-explicit-id
+msgid "ui.tasks.outcome"
+msgstr "{key, select, running {Läuft} merged {Gemergt} closed {Geschlossen} failed {Fehlgeschlagen} stopped {Gestoppt} timed_out {Zeit überschritten} other {{outcome}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.tasks.filter"
+msgstr "{filter, select, repo {Repository} model {Modell} period {Zeitraum} sort {Sortierung} other {{filter}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.tasks.all"
+msgstr "{filter, select, repo {Alle Repositorys} model {Alle Modelle} other {Alle}}"
+
+#. js-lingui-explicit-id
+msgid "ui.tasks.period"
+msgstr "{period, select, week {Letzte 7 Tage} month {Letzte 30 Tage} quarter {Letzte 90 Tage} other {Gesamte Zeit}}"
+
+#. js-lingui-explicit-id
+msgid "ui.tasks.sort"
+msgstr "{sort, select, newest {Neueste zuerst} oldest {Älteste zuerst} worst {Niedrigste Punkte zuerst} best {Höchste Punkte zuerst} slowest {Längste Zeit bis zum Merge zuerst} rounds {Meiste Runden zuerst} tokens {Meiste Tokens zuerst} other {{sort}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.tasks.section"
+msgstr "{section, select, trends {Verlauf je Woche} timeline {Zeitachse der Phasen} other {{section}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.tasks.trend"
+msgstr "{trend, select, score {Mittlere Punkte} green {Quote beim ersten Mal grün} tokens {Tokens je gemergter Änderung} other {{trend}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.tasks.phase"
+msgstr "{phase, select, queued {In der Warteschlange} claimed {Übernommen} build {Bau} push {Push} ci {CI} review {Review} fix {Nacharbeit und Konfliktlösung} owner {Wartet auf Sie} merge {Merge} wait {Wartet} other {{phase}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.tasks.duration"
+msgstr "{unit, select, minutes {{amount} Min.} other {{amount} Std.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.tasks.link"
+msgstr "{kind, select, issue {Issue {item}} other {Pull Request {item}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.tasks.summary"
+msgstr "{outcome}. Punkte: {score}. Zeit bis zum Merge: {toMerge}. Runden: {rounds}. Tokens: {tokens}."
+
+#. js-lingui-explicit-id
+msgid "ui.tasks.back"
+msgstr "Alle Aufgaben"
+
+#. js-lingui-explicit-id
+msgid "ui.tasks.none"
+msgstr "keine"

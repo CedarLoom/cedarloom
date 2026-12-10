@@ -10,6 +10,7 @@ import {
   RepoName,
   SetupChecks,
   StartQueueResult,
+  TaskList,
   WatchedRepos,
   WatcherOverviewResult,
   WatcherShortcuts,
@@ -23,6 +24,7 @@ import {
   queueMove,
   setupChecks,
   startQueue,
+  taskList,
   watchedRepos,
   watcherCommand,
   watcherOverview,
@@ -55,6 +57,7 @@ const BODIES = {
   overview: WatcherOverviewResult.meta({ id: 'WatcherOverview' }),
   queue: StartQueueResult.meta({ id: 'StartQueue' }),
   setup: SetupChecks.meta({ id: 'SetupChecks' }),
+  tasks: TaskList.meta({ id: 'TaskList' }),
   move: QueueMove.meta({ id: 'QueueMove' }),
 };
 
@@ -72,7 +75,7 @@ const output = (reply: FastifyReply, done: Opened<string>) =>
 const read = <T extends z.ZodType>(body: T) => ({ schema: { response: { 200: body, ...ERRORS } } });
 
 /**
- * GET /api/config, /api/todo, /api/watcher, /api/watcher/repos, /api/needs-owner, /api/overview, /api/queue and /api/setup: the
+ * GET /api/config, /api/todo, /api/watcher, /api/watcher/repos, /api/needs-owner, /api/overview, /api/queue, /api/setup and /api/tasks: the
  * reads of the cedarloom command and gh. POST /api/watcher/poll, /api/watcher/pause, /api/watcher/resume and /api/queue/move:
  * the commands that change only the local watcher and its queue. POST /api/report: opens the usage report.
  */
@@ -103,6 +106,7 @@ export const watcherRoutes = (app: FastifyInstance, machine: Machine): void => {
   routes.get('/api/overview', read(BODIES.overview), async (_req, reply) => answer(reply, await watcherOverview(exec)));
   routes.get('/api/queue', read(BODIES.queue), async (_req, reply) => answer(reply, await startQueue(exec)));
   routes.get('/api/setup', read(BODIES.setup), async (_req, reply) => answer(reply, await setupChecks(exec)));
+  routes.get('/api/tasks', read(BODIES.tasks), async (_req, reply) => answer(reply, await taskList(exec)));
   // The queue after the move: its unreached entries show it at once, its start order after the watcher's next poll.
   const move = { schema: { body: BODIES.move, response: { 200: BODIES.queue, ...ERRORS } } };
   routes.post('/api/queue/move', move, async ({ body }, reply) => {

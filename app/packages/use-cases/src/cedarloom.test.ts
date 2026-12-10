@@ -7,6 +7,7 @@ import {
   queueMove,
   setupChecks,
   startQueue,
+  taskList,
   watchedRepos,
   watcherCommand,
   watcherOverview,
@@ -207,5 +208,26 @@ describe('the watcher dashboards', () => {
     await queueMove(exec, { issue: 'acme/docs#3', to: 'top' });
     await queueMove(exec, { issue: 'acme/site#14', to: 'bottom' });
     expect(ran).toEqual(['cedarloom queue move acme/docs#3 1', 'cedarloom queue move acme/site#14 999999']);
+  });
+});
+
+describe('the task records', () => {
+  it('gives the task records with their scores, and refuses a tasks that exits 1', async () => {
+    const { exec } = fake({ 'cedarloom tasks --json': printed(recorded('tasks.json')) });
+    const read = await taskList(exec);
+    expect(read.ok && read.value.tasks.map(({ repo, issue, outcome, score }) => [repo, issue, outcome, score])).toEqual(
+      [
+        ['acme/app', 12, 'merged', 98],
+        ['acme/site', 7, 'merged', 57],
+        ['acme/app', 15, 'failed', 33],
+        ['acme/site', 11, 'merged', 99],
+        ['acme/app', 18, null, null],
+      ],
+    );
+    const failing = fake({ 'cedarloom tasks --json': printed('', 1) });
+    expect(await taskList(failing.exec)).toEqual({
+      ok: false,
+      refusal: { code: 'command.failed', params: { command: 'cedarloom tasks --json', exitCode: 1 } },
+    });
   });
 });

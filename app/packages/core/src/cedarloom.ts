@@ -136,3 +136,60 @@ const QueuedIssue = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9
 /** Moves an entry of the local queue to its top or its bottom. */
 export const QueueMove = z.strictObject({ issue: QueuedIssue, to: z.enum(['top', 'bottom']) });
 export type QueueMove = z.infer<typeof QueueMove>;
+
+// A phase's span: its end null when it never closed, so it lasts to the task's end, or to now while the task runs.
+// Times as toISOString writes them, so they order as text.
+const Span = z.object({ start: z.iso.datetime(), end: z.iso.datetime().nullable() });
+const Ended = z.object({ start: z.iso.datetime(), end: z.iso.datetime() });
+
+/**
+ * `cedarloom tasks --json`: the watcher's task records, from queue or claim to merge, each with its phases, its follow-up
+ * and conflict rounds, its workers' tokens per model, its score (null while it runs) and each phase's share of its time
+ * and tokens.
+ */
+export const TaskRecords = z.array(
+  z.object({
+    repo: RepoName,
+    issue: z.int().positive().nullable(),
+    pr: z.int().positive().nullable(),
+    outcome: z.string().nullable(),
+    start: z.iso.datetime(),
+    end: z.iso.datetime().nullable(),
+    phases: z.object({
+      queued: Span.nullable(),
+      claimed: Span.nullable(),
+      build: Span.nullable(),
+      push: Span.nullable(),
+      ci: z.array(Ended.extend({ result: z.enum(['red', 'green']) })),
+      review: z.array(Ended),
+      fix: z.array(Ended),
+      owner: z.array(Span),
+      merge: Span.nullable(),
+    }),
+    counts: z.object({ followUps: z.int(), conflicts: z.int() }),
+    jobs: z.array(
+      z.object({
+        kind: z.string(),
+        tokens: z
+          .array(
+            z.object({
+              model: z.string(),
+              input_tokens: z.int(),
+              output_tokens: z.int(),
+              cache_creation_input_tokens: z.int(),
+            }),
+          )
+          .nullable(),
+      }),
+    ),
+    score: z.number().nullable(),
+    shares: z.object({
+      time: z.record(z.string(), z.number()),
+      tokens: z.record(z.string(), z.number()).nullable(),
+    }),
+  }),
+);
+export type TaskRecords = z.infer<typeof TaskRecords>;
+/** The task records as the app answers them. */
+export const TaskList = z.object({ tasks: TaskRecords });
+export type TaskList = z.infer<typeof TaskList>;

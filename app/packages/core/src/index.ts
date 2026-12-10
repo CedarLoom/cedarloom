@@ -20,6 +20,8 @@ export {
   SetupChecks,
   StartQueue,
   StartQueueResult,
+  TaskList,
+  TaskRecords,
   WatchedRepos,
   WatcherOverview,
   WatcherOverviewResult,

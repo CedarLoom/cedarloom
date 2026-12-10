@@ -32,7 +32,19 @@ type Column =
   | 'source'
   | 'priority'
   | 'detail'
-  | 'move';
+  | 'move'
+  | 'task'
+  | 'outcome'
+  | 'score'
+  | 'to_merge'
+  | 'rounds'
+  | 'tokens'
+  | 'phase'
+  | 'share'
+  | 'timeline'
+  | 'week'
+  | 'green'
+  | 'per_merged';
 
 /** A table: a header of the named columns, then a row per entry (its key, then its cells); `empty`, if given, for none. */
 export const Listing = ({

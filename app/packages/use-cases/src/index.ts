@@ -6,6 +6,7 @@ export {
   queueMove,
   setupChecks,
   startQueue,
+  taskList,
   watchedRepos,
   watcherCommand,
   watcherOverview,

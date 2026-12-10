@@ -7,7 +7,17 @@ import {
   useLocation,
   useNavigate,
 } from '@tanstack/react-router';
-import { Activity, History, ListOrdered, ListTodo, SlidersHorizontal, Stethoscope, Wrench, Zap } from 'lucide-react';
+import {
+  Activity,
+  Gauge,
+  History,
+  ListOrdered,
+  ListTodo,
+  SlidersHorizontal,
+  Stethoscope,
+  Wrench,
+  Zap,
+} from 'lucide-react';
 import type { ReactNode } from 'react';
 import type { Api } from './api.ts';
 import { Config } from './config.tsx';
@@ -19,6 +29,7 @@ import { Queue } from './queue.tsx';
 import { Run, Runs } from './runs.tsx';
 import { Setup } from './setup.tsx';
 import { Shortcuts } from './shortcuts.tsx';
+import { Tasks } from './tasks.tsx';
 
 // Each tab's path; a run's path falls under its view's tab.
 const TABS = [
@@ -30,6 +41,7 @@ const TABS = [
   { to: '/overview', view: 'overview', icon: <Activity size={16} /> },
   { to: '/queue', view: 'queue', icon: <ListOrdered size={16} /> },
   { to: '/setup', view: 'setup', icon: <Wrench size={16} /> },
+  { to: '/tasks', view: 'tasks', icon: <Gauge size={16} /> },
 ] as const;
 
 const Views = (): ReactNode => {
@@ -84,6 +96,7 @@ const routeTree = root.addChildren([
   createRoute({ getParentRoute: () => root, path: '/overview', component: () => <Overview client={useClient()} /> }),
   createRoute({ getParentRoute: () => root, path: '/queue', component: () => <Queue client={useClient()} /> }),
   createRoute({ getParentRoute: () => root, path: '/setup', component: () => <Setup client={useClient()} /> }),
+  createRoute({ getParentRoute: () => root, path: '/tasks', component: () => <Tasks client={useClient()} /> }),
 ]);
 
 /** The views by URL, in the browser's history, for the session's `client`; `cedarloom-app` answers each path with the UI. */

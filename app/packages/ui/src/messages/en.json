@@ -49,6 +49,18 @@
           "priority": ["Priority"],
           "detail": ["Detail"],
           "move": ["Move"],
+          "task": ["Task"],
+          "outcome": ["Outcome"],
+          "score": ["Score"],
+          "to_merge": ["Time to merge"],
+          "rounds": ["Rounds"],
+          "tokens": ["Tokens"],
+          "phase": ["Phase"],
+          "share": ["Share of time"],
+          "timeline": ["Timeline"],
+          "week": ["Week"],
+          "green": ["First-time green"],
+          "per_merged": ["Tokens per merged change"],
           "other": [["column"]]
         }
       ]
@@ -214,6 +226,102 @@
     "ui.steps.script": [
       "This command writes all open steps as one bash script, which checks each step again and asks before it runs it:"
     ],
+    "ui.tasks.all": [["filter", "select", { "repo": ["All repositories"], "model": ["All models"], "other": ["All"] }]],
+    "ui.tasks.back": ["All tasks"],
+    "ui.tasks.duration": [["unit", "select", { "minutes": [["amount"], " min"], "other": [["amount"], " h"] }]],
+    "ui.tasks.filter": [
+      [
+        "filter",
+        "select",
+        { "repo": ["Repository"], "model": ["Model"], "period": ["Period"], "sort": ["Sort"], "other": [["filter"]] }
+      ]
+    ],
+    "ui.tasks.link": [["kind", "select", { "issue": ["Issue ", ["item"]], "other": ["Pull request ", ["item"]] }]],
+    "ui.tasks.none": ["none"],
+    "ui.tasks.outcome": [
+      [
+        "key",
+        "select",
+        {
+          "running": ["Running"],
+          "merged": ["Merged"],
+          "closed": ["Closed"],
+          "failed": ["Failed"],
+          "stopped": ["Stopped"],
+          "timed_out": ["Timed out"],
+          "other": [["outcome"]]
+        }
+      ]
+    ],
+    "ui.tasks.period": [
+      [
+        "period",
+        "select",
+        { "week": ["Last 7 days"], "month": ["Last 30 days"], "quarter": ["Last 90 days"], "other": ["All time"] }
+      ]
+    ],
+    "ui.tasks.phase": [
+      [
+        "phase",
+        "select",
+        {
+          "queued": ["Queued"],
+          "claimed": ["Claimed"],
+          "build": ["Build"],
+          "push": ["Push"],
+          "ci": ["CI"],
+          "review": ["Review"],
+          "fix": ["Follow-up and conflict fixes"],
+          "owner": ["Waiting for you"],
+          "merge": ["Merge"],
+          "wait": ["Waiting"],
+          "other": [["phase"]]
+        }
+      ]
+    ],
+    "ui.tasks.section": [
+      ["section", "select", { "trends": ["Trends per week"], "timeline": ["Phase timeline"], "other": [["section"]] }]
+    ],
+    "ui.tasks.sort": [
+      [
+        "sort",
+        "select",
+        {
+          "newest": ["Newest first"],
+          "oldest": ["Oldest first"],
+          "worst": ["Lowest score first"],
+          "best": ["Highest score first"],
+          "slowest": ["Longest time to merge first"],
+          "rounds": ["Most rounds first"],
+          "tokens": ["Most tokens first"],
+          "other": [["sort"]]
+        }
+      ]
+    ],
+    "ui.tasks.summary": [
+      ["outcome"],
+      ". Score: ",
+      ["score"],
+      ". Time to merge: ",
+      ["toMerge"],
+      ". Rounds: ",
+      ["rounds"],
+      ". Tokens: ",
+      ["tokens"],
+      "."
+    ],
+    "ui.tasks.trend": [
+      [
+        "trend",
+        "select",
+        {
+          "score": ["Average score"],
+          "green": ["First-time green rate"],
+          "tokens": ["Tokens per merged change"],
+          "other": [["trend"]]
+        }
+      ]
+    ],
     "ui.title": ["CedarLoom"],
     "ui.undo": ["Undo"],
     "ui.undo.apply": ["Undo this run"],
@@ -240,6 +348,7 @@
           "overview": ["Overview"],
           "queue": ["Queue"],
           "setup": ["Setup"],
+          "tasks": ["Tasks"],
           "other": [["view"]]
         }
       ]
