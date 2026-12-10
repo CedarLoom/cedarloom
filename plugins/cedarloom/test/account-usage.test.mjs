@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { burn, nextUsageSamples, parseUsageSamples, snapshotOf, usageTerms } from '../skills/coordinate/account-usage.mts';
-import { parseAgyUsage, parseCodexAuth, parseCodexRateLimits, parseCswap, parseCswapConfig } from '../skills/coordinate/host-usage.mts';
+import { burn, nextUsageSamples, parseUsageSamples, snapshotOf, usageTerms } from '../watcher/account-usage.mts';
+import { parseAgyUsage, parseCodexAuth, parseCodexRateLimits, parseCswap, parseCswapConfig } from '../watcher/host-usage.mts';
 
 const H = 3_600_000, DAY = 24 * H, NOW = Date.parse('2026-12-02T12:00:00Z');
 const account = (number, { active = false, p5 = 0, r5 = NOW + 4 * H, p7 = 0, r7 = NOW + 2 * H + 3.5 * DAY, status = 'ok', age = 60, models = {} } = {}) =>

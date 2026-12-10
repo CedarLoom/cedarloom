@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { hookFreeGit } from '../skills/coordinate/delete-branch.mjs';
+import { hookFreeGit } from '../watcher/delete-branch.mjs';
 import { initRepo } from './git-repo.mjs';
 
 // A checkout with one commit, and a git runner in it.

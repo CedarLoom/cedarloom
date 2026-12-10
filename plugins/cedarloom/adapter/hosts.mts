@@ -2,7 +2,7 @@
 // --host, --permission-mode, --model and --effort here.
 import { lstatSync } from 'node:fs';
 import { join } from 'node:path';
-import { HOSTS, type Host } from '../skills/coordinate/host-usage.mts';
+import { HOSTS, type Host } from '../watcher/host-usage.mts';
 import { CODEX_EFFORTS, EFFORTS, LOW, MODELS, VENDOR_MODEL, WORKER_MODES } from '../skills/workflow/config.mts';
 
 export type { Host };

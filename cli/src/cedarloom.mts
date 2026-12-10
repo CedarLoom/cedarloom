@@ -593,7 +593,7 @@ const stateFolder = () => {
 const onPath = (name: string) => (process.env['PATH'] ?? '').split(delimiter).filter((f) => isAbsolute(f)).map((f) => join(f, name)).find((p) => { try { return statSync(p).isFile(); } catch { return false; } });
 // The watcher starts no worker at or below this free disk (DISK_FLOOR in the plugin's watcher/cedarloom.mts).
 const DISK_FLOOR = 20 * 2 ** 30;
-// The cswap usage states that need a login, as the plugin's skills/coordinate/account-usage.mts names them.
+// The cswap usage states that need a login, as the plugin's watcher/account-usage.mts names them.
 const LOGIN_STATES = ['relogin_required', 'no_credentials'];
 const versionOf = (text: string) => /(\d+)\.(\d+)\.(\d+)/.exec(text)?.slice(1).map(Number);
 const below = (a: number[], b: number[]) => { const i = a.findIndex((n, k) => n !== b[k]); return i >= 0 && (a[i] ?? 0) < (b[i] ?? 0); };
@@ -602,10 +602,10 @@ const LIMITS = { timeout: 5_000, killSignal: 'SIGKILL' } as const;
 
 type Check = { id: string; status: 'pass' | 'fail' | 'skipped' | 'advice'; text: string };
 
-// Claude's usage lines with cswap on the PATH, as the watcher reads them: the plugin's skills/coordinate/host-usage.mts prints each
+// Claude's usage lines with cswap on the PATH, as the watcher reads them: the plugin's watcher/host-usage.mts prints each
 // cswap account's lines, from cswap's settings and the account's own threshold, or why they are unreadable, which holds Claude starts.
 function usageLinesOfCswap(line: (id: string, ok: boolean | null, text: string) => void) {
-  const out = run(process.execPath, [join(pluginFolder(), 'skills', 'coordinate', 'host-usage.mts'), 'claude'], { timeout: 30_000, killSignal: 'SIGKILL' });
+  const out = run(process.execPath, [join(pluginFolder(), 'watcher', 'host-usage.mts'), 'claude'], { timeout: 30_000, killSignal: 'SIGKILL' });
   let reading: Doc | undefined;
   try { reading = JSON.parse(out.stdout)?.[0]; } catch { /* reported below */ }
   if (!isObject(reading)) return line('usage-lines:claude', false, `claude usage lines not read: the plugin's usage reader ${out.status === 127 ? out.stderr : `exited with status ${out.status}`}`);
@@ -955,7 +955,7 @@ function prOf(target: string): [string, number, Pr] {
 }
 const prUrl = (repo: string, n: number) => `https://github.com/${repo}/pull/${n}`;
 const labelled = (pr: Pr, name: string) => pr.labels.some((l) => l.name.toLowerCase() === name);
-// Green as the watcher reads checks (checkStates in the plugin's skills/coordinate/merge.mjs): only the newest run of each check
+// Green as the watcher reads checks (checkStates in the plugin's watcher/merge.mjs): only the newest run of each check
 // counts, and of runs that started in the same second one that is not green.
 const GOOD = ['SUCCESS', 'SKIPPED', 'NEUTRAL'];
 function allGreen(rollup: CheckRun[]) {

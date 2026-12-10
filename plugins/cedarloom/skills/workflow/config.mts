@@ -68,11 +68,11 @@ const COORDINATOR_HOURS = 8;
 const SESSION_HOURS = 2;
 // The hosts whose plugin install the cedarloom command runs (pluginHost), claude by default.
 const PLUGIN_HOSTS = ['claude', 'codex', 'antigravity'];
-// The hosts with a usage reader (skills/coordinate/host-usage.mts), and the used percent of an account's 5-hour and weekly windows at
+// The hosts with a usage reader (watcher/host-usage.mts), and the used percent of an account's 5-hour and weekly windows at
 // which the watcher starts no more workers on it, by default.
 const USAGE_HOSTS = ['claude', 'codex', 'antigravity'] as const;
 const USAGE_LINES = { fiveHour: 90, weekly: 95 };
-// The most workers maxWorkers may allow: HARD_MAX of skills/coordinate/host-capacity.mts.
+// The most workers maxWorkers may allow: HARD_MAX of watcher/host-capacity.mts.
 const MAX_WORKERS = 64;
 // The most open pull requests a maxOpenPullRequests may allow.
 const MAX_OPEN = 1000;

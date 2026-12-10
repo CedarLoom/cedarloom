@@ -11,8 +11,8 @@ import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { program } from '../../hooks/git-program.mts';
-import { counted } from '../coordinate/account-usage.mts';
-import { parseCswap, parseCswapConfig, type Account } from '../coordinate/host-usage.mts';
+import { counted } from '../../watcher/account-usage.mts';
+import { parseCswap, parseCswapConfig, type Account } from '../../watcher/host-usage.mts';
 import { GRADES, listedModels, rank, resolveConfig } from '../workflow/config.mts';
 
 type Candidate = { host: string; model: string; effort?: string };
