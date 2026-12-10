@@ -179,6 +179,18 @@ export function skipReason(pr: Pr, running: boolean): string | null {
   return running ? 'its follow-up worker runs' : null;
 }
 
+// The watcher's poll interval.
+export const POLL = 3 * 60_000;
+export type Green = { head: string; since: number };
+
+// Whether a head the gate would merge merges now, and the record of it to keep. A slow workflow may not have reported on a fresh head
+// yet: the head merges once it is green on polls at least POLL apart, also when an event woke the poll early. green: the head last
+// seen green and since when; a new head starts the wait again.
+export function greenWait(green: Green | undefined, head: string, now: number): { merges: boolean; green: Green } {
+  if (green?.head !== head) return { merges: false, green: { head, since: now } };
+  return { merges: now - green.since >= POLL, green };
+}
+
 // The CODEOWNERS file's owners: @login entries and @org/team entries; email entries and comments are left out.
 export function codeOwners(text: string): { logins: string[]; teams: [string, string][] } {
   const owners = text.split(/\r?\n/).flatMap((line) => line.replace(/(^|\s)#.*$/, '').trim().split(/\s+/).slice(1));
