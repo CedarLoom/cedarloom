@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { paths, pick } from '../watcher/ready.mts';
+import { parkedBehind, paths, pick } from '../watcher/ready.mts';
 
 const issue = (number, labeler, labels = [], blockers = [], named = []) => ({ number, labeler, blockers, named, labels: labels.map((name) => ({ name })) });
 const trusted = (login) => login === 'owner' || login === 'collab';
@@ -69,4 +69,18 @@ test('ready: a queued issue needs no ready label and starts before a labelled cl
   const { picked, skipped } = pick([issue(1, 'owner', ['cl:p1']), queued], { trusted, room: 1, waits: 'room', hot: [], open: [] });
   assert.deepEqual(picked, [9]);
   assert.deepEqual(skipped, [{ number: 1, reason: 'it waits for room' }]);
+});
+
+test('ready: a parked draft waits while another open pull request changes its hot file, and drafts on one file resume oldest first', () => {
+  const open = [
+    { by: '#3', number: 3, parked: true, files: ['docs/watcher.md', 'src/a.ts'] },
+    { by: '#5', number: 5, parked: true, files: ['docs/watcher.md'] },
+    { by: '#8', number: 8, parked: false, files: ['src/a.ts', 'src/b.ts'] },
+  ];
+  const hot = ['docs/watcher.md', 'src/a.ts'];
+  assert.equal(parkedBehind(3, open, hot), '#8 changes hot file src/a.ts');
+  assert.equal(parkedBehind(5, open, hot), '#3 changes hot file docs/watcher.md');
+  // A younger parked draft holds no file of an older one, and a file outside hotFiles holds nothing.
+  assert.equal(parkedBehind(3, open.slice(0, 2), hot), null);
+  assert.equal(parkedBehind(3, open, ['docs/watcher.md']), null);
 });

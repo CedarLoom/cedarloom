@@ -69,7 +69,7 @@ test('start passes the worker options to paseo agent run, and status maps paseo 
   assert.deepEqual(status(), ['failed', 'Paseo reports an error for the worker, which left no .cedarloom/result.json']);
   writeFileSync(join(worktree, '.cedarloom/result.json'), '{"summary":"s","question":"q"}');
   agent({ Status: 'idle' });
-  assert.deepEqual(adapter('status', job).out.result, { pr: null, summary: 's', followUps: [], parked: [], question: 'q', reason: null });
+  assert.deepEqual(adapter('status', job).out.result, { pr: null, summary: 's', followUps: [], question: 'q', reason: null });
   assert.deepEqual(status(), ['done', null]);
   writeFileSync(join(worktree, '.cedarloom/result.json'), '{"reason":"r"}');
   assert.deepEqual(status(), ['failed', null]);

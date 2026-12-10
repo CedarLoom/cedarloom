@@ -73,7 +73,6 @@ The worker writes `.cedarloom/result.json` in its worktree before it ends. The b
 | `pr` | string, number or null | the URL of the pull request the worker opened or updated, in the repository its clone's `origin` names; a positive whole number `n` stands for `https://github.com/<owner>/<repo>/pull/<n>` (the `GH_HOST` host when set), and `status` reports either form as that URL |
 | `summary` | string or null | what the worker did, in a few sentences |
 | `followUps` | list of strings | work it found and left for later |
-| `parked` | list of strings | the hot files that made it park: its change touches them and another open pull request changes them, so it opened no pull request ([Ready issues](watcher.md#ready-issues)) |
 | `question` | string or null | what it needs answered before the work can go on; nobody may be watching its session, so it ends with the question here and its status is `done` |
 | `reason` | string or null | why it gave up; its status is then `failed` |
 
