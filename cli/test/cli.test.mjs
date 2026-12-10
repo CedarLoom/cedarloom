@@ -258,6 +258,7 @@ test('cli: todo lists the open owner steps, and its script checks each again, as
   const rollup = [{ name: 'ci', workflowName: 'w', status: 'COMPLETED', conclusion: 'FAILURE', startedAt: '2026-01-01T00:00:00Z' }, { name: 'ci', workflowName: 'w', status: 'COMPLETED', conclusion: 'SUCCESS', startedAt: '2026-01-01T01:00:00Z' }];
   const pr = (n, mergeStateStatus, state = 'OPEN') => ({ number: n, state, isDraft: false, isCrossRepository: false, headRefName: 'b', labels: [{ name: 'needs-owner' }], mergeStateStatus, statusCheckRollup: rollup, headRefOid: 'abc' });
   writeFileSync(join(bin, 'gh'), `#!/bin/sh
+[ -e '${home}/offline' ] && exit 1
 case "$1 $2" in
   "api user") echo me;;
   "api repos/CedarLoom/cedarloom/releases/latest") echo cedarloom-v0.0.0;;
@@ -291,6 +292,11 @@ esac
   const pause = new Int32Array(new SharedArrayBuffer(4));
   for (const end = Date.now() + 60_000; Date.now() < end && !readFileSync(counts, 'utf8');) Atomics.wait(pause, 0, 0, 200);
   assert.equal(todo('statusline').stdout, line);
+  // A step not read leaves the earlier counts.
+  writeFileSync(join(home, 'offline'), '');
+  assert.equal(todo('status').status, 1);
+  assert.equal(todo('statusline').stdout, line);
+  rmSync(join(home, 'offline'));
 
   const file = join(home, 'todo.sh');
   assert.equal(todo('todo', '--script', file).status, 0);

@@ -1,10 +1,11 @@
 // Claude Code's status line and the summary line of `cedarloom status`: running jobs, the owner's open steps and the next start, from
 // status-line.json in the watcher's state folder, which `cedarloom status` writes. It reads that file alone, never GitHub.
-// Usage: node status-line.mts
+// Usage: node status-line.mts [<counts file>]
 import { readFileSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { escaped } from './policy.mjs';
 
 // Older counts name their age.
 const STALE = 15 * 60_000;
@@ -24,11 +25,12 @@ export function statusLine(file = FILE, now = Date.now()): string {
   return [
     `cedarloom: ${s.running} running`,
     `${s.steps} owner step${s.steps === 1 ? '' : 's'}`,
-    ...(s.next ? [`next ${s.next.replace(/[\p{Cc}\p{Cf}]/gu, '?')}`] : []),
+    ...(s.next ? [`next ${escaped(s.next)}`] : []),
   ].join(', ') + (now - at > STALE ? ` (${Math.floor((now - at) / 60_000)}m ago)` : '');
 }
 
 const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } };
 if (isMain()) {
-  try { const out = statusLine(); if (out) console.log(out); } catch (e) { console.error(`${FILE}: ${(e as Error).message}`); process.exitCode = 1; }
+  const file = process.argv[2] ?? FILE;
+  try { const out = statusLine(file); if (out) console.log(out); } catch (e) { console.error(`${file}: ${(e as Error).message}`); process.exitCode = 1; }
 }

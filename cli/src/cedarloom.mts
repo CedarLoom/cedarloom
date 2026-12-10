@@ -489,19 +489,28 @@ const shown = (value: unknown) => (value === null || value === undefined ? 'neve
 const statusFile = () => join(stateFolder(), 'status-line.json');
 // The status line refreshes older counts, so a waiting step shows within minutes and no render reads GitHub.
 const STATUS_TTL = 5 * 60_000;
-const statusPrint = (options: SpawnSyncOptions = {}) => run(process.execPath, [join(pluginFolder(), 'watcher', 'status-line.mts')], options);
+const statusPrint = (args: string[], options: SpawnSyncOptions = {}) => run(process.execPath, [join(pluginFolder(), 'watcher', 'status-line.mts'), ...args], options);
+
+// The count line. Counts with a step that was not read replace no earlier ones, which then show their age.
+function summaryLine() {
+  const next = startOrder().find((r) => r.held !== null);
+  let notRead = 0;
+  const steps = openSteps((text) => { notRead += 1; warn(text); });
+  const summary = { at: new Date().toISOString(), running: watcher<Job[]>('list').filter((j) => j.status === 'running').length, steps: steps.length, next: next ? `${next.repo}${next.number === null ? '' : `#${next.number}`}` : null };
+  const file = statusFile();
+  const own = `${file}.${process.pid}`;
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(own, JSON.stringify(summary));
+  const line = statusPrint([own]);
+  if (notRead) rmSync(own);
+  else renameSync(own, file);
+  if (line.status !== 0) throw new Error(line.stderr || 'the plugin\'s status line failed');
+  process.stdout.write(line.stdout);
+}
 
 function status() {
   const s = watcher('status');
-  const next = startOrder().find((r) => r.held !== null);
-  const summary = { at: new Date().toISOString(), running: watcher<Job[]>('list').filter((j) => j.status === 'running').length, steps: openSteps().length, next: next ? `${next.repo}${next.number === null ? '' : `#${next.number}`}` : null };
-  const file = statusFile();
-  mkdirSync(dirname(file), { recursive: true });
-  writeFileSync(`${file}.${process.pid}`, JSON.stringify(summary));
-  renameSync(`${file}.${process.pid}`, file);
-  const line = statusPrint();
-  if (line.status !== 0) throw new Error(line.stderr || 'the plugin\'s status line failed');
-  process.stdout.write(line.stdout);
+  try { summaryLine(); } catch (e) { warn(`count line: ${(e as Error).message}`); }
   console.log(s['running'] ? `watcher: running, process ${s['pid']}` : 'watcher: not running');
   // Absent before a first start; null after a SIGKILL or a power loss.
   if ('ended' in s) console.log(`last end: ${s['ended'] ?? 'not logged'}`);
@@ -517,14 +526,14 @@ function statusLine() {
   const file = statusFile();
   let age = Infinity;
   try { age = Date.now() - statSync(file).mtimeMs; } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; }
-  if (age > STATUS_TTL) {
-    if (age === Infinity) {
-      mkdirSync(dirname(file), { recursive: true });
-      try { writeFileSync(file, '', { flag: 'wx' }); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e; }
-    } else utimesSync(file, new Date(), new Date());
-    spawn(process.execPath, [realpathSync(process.argv[1] ?? ''), 'status'], { detached: true, stdio: 'ignore' }).unref();
-  }
-  process.exitCode = statusPrint({ stdio: 'inherit' }).status;
+  let refresh = age > STATUS_TTL;
+  if (refresh && age === Infinity) {
+    mkdirSync(dirname(file), { recursive: true });
+    // Another render created it first and refreshes.
+    try { writeFileSync(file, '', { flag: 'wx' }); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e; refresh = false; }
+  } else if (refresh) utimesSync(file, new Date(), new Date());
+  process.exitCode = statusPrint([], { stdio: 'inherit' }).status;
+  if (refresh && process.exitCode === 0) spawn(process.execPath, [realpathSync(process.argv[1] ?? ''), 'status'], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
 }
 
 // The watcher's log, at the path its status names, through tail.
@@ -1103,16 +1112,16 @@ const TODO_KINDS: Kind[] = [
   },
 ];
 
-function openSteps(): Step[] {
+function openSteps(notRead = warn): Step[] {
   const steps: Step[] = [];
   for (const kind of TODO_KINDS) {
     let targets: string[];
-    try { targets = kind.targets(); } catch (e) { warn(`${kind.id}: not read: ${(e as Error).message}`); continue; }
+    try { targets = kind.targets(); } catch (e) { notRead(`${kind.id}: not read: ${(e as Error).message}`); continue; }
     for (const target of targets) {
       try {
         const reason = kind.open(target);
         if (reason !== null) steps.push({ kind: kind.id, target, reason, ...(kind.command ? { command: kind.command(target) } : {}), ...(kind.page ? { page: kind.page(target) } : {}) });
-      } catch (e) { warn(`${kind.id} ${target}: not read: ${(e as Error).message}`); }
+      } catch (e) { notRead(`${kind.id} ${target}: not read: ${(e as Error).message}`); }
     }
   }
   return steps;
