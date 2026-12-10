@@ -5,8 +5,8 @@ locale = "en-us"
 extend-ignore-re = ["U\\+[0-9A-F]{4}(-[0-9A-F]{4})?"]
 
 [files]
-# de.po and de.json are the German message catalogs.
-extend-exclude = ["pnpm-lock.yaml", "package-lock.json", "LICENSES/", "LICENSE", "de.po", "de.json"]
+# de.po and de.json are the German message catalogs; release-please generates CHANGELOG.md, and its commit hashes are not words.
+extend-exclude = ["CHANGELOG.md", "pnpm-lock.yaml", "package-lock.json", "LICENSES/", "LICENSE", "de.po", "de.json"]
 
 # The prefix of Node's HTTP parser error codes.
 [default.extend-words]
