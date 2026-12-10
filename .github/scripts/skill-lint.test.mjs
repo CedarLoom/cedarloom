@@ -25,8 +25,8 @@ test('a valid skill passes', () => {
 test('a missing link target fails', () => assert.match(lintSkill(skill('a', { body: 'see [ref](missing.md)' })).join(), /missing\.md not found/));
 test('links inside code fences and URLs are ignored', () => assert.deepEqual(lintSkill(skill('a', { body: '# Top\n```\n[x](nope.md)\n```\n~~~md\n[x](nope.md)\n~~~\n~~~~md\n~~~\n[x](nope.md)\n~~~~\n  ````\n  ```\n  [x](nope.md)\n  `````\n[y](https://example.com "Title") [z](#top)\n[w]: https://example.com\n[^1]: A footnote.\n[note]: this is prose' })), []));
 test('a link with a title or angle brackets and a reference definition are checked', () => {
-  const body = '[a](one.md "Title")\n[b](<two words.md>)\n[c]: three.md\n  [d]: <four.md> \'Title\'';
-  const targets = ['one.md', 'two words.md', 'three.md', 'four.md'];
+  const body = '[a](one.md "Title")\n[b](<two words.md>)\n[c]: three.md\n  [d]: <four.md> \'Title\'\n[e]:\n  five.md';
+  const targets = ['one.md', 'two words.md', 'three.md', 'four.md', 'five.md'];
   const errors = lintSkill(skill('a', { body })).join('\n');
   for (const target of targets) assert.match(errors, new RegExp(`link target ${target} not found`), target);
   const dir = skill('a', { body });
@@ -34,6 +34,7 @@ test('a link with a title or angle brackets and a reference definition are check
   assert.deepEqual(lintSkill(dir), []);
 });
 test('name must equal the folder', () => assert.match(lintSkill(skill('a', { fm: 'name: b\ndescription: "x"' })).join(), /differs from the folder/));
+test('the name is the folder name as written', () => assert.match(lintSkill(skill('a', { fm: 'name: "a"\ndescription: "x"' })).join(), /name must be a as written/));
 test('name charset', () => assert.match(lintSkill(skill('A_b', { fm: 'name: A_b\ndescription: "x"' })).join(), /lowercase/));
 test('unquoted description fails', () => assert.match(lintSkill(skill('a', { fm: 'name: a\ndescription: x: y' })).join(), /double quotes/));
 test('long description fails', () => assert.match(lintSkill(skill('a', { fm: `name: a\ndescription: "${'x'.repeat(1025)}"` })).join(), /1024/));

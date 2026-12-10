@@ -103,13 +103,31 @@ const filled = (fm: FrontMatter, key: string) => {
   return typeof raw !== 'string' || Boolean(fm.blocks[key]) || /^[[{|>]/.test(raw) || scalar(raw) !== '';
 };
 
-// Unknown keys, and inline values YAML would read otherwise than written or not at all: a flow collection or a block header
-// is YAML, an unclosed quote or a `: ` inside a plain value is not.
+// Whether a flow collection, over one or more lines, closes its brackets outside quotes and comments, with at most a comment after.
+function closedFlow(text: string) {
+  let depth = 0;
+  let quote = '';
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i]!;
+    if (quote) {
+      if (c === '\\' && quote === '"') i++;
+      else if (c === quote) quote = '';
+    } else if ((c === '"' || c === "'") && /[[{,:]\s*$/.test(text.slice(0, i))) quote = c;
+    else if (c === '#' && /\s/.test(text[i - 1] ?? '')) i = text.includes('\n', i) ? text.indexOf('\n', i) : text.length;
+    else if (c === '[' || c === '{') depth++;
+    else if ((c === ']' || c === '}') && --depth === 0) return /^[ \t]*(#.*)?$/.test(text.slice(i + 1));
+  }
+  return false;
+}
+
+// Unknown keys, and inline values YAML would read otherwise than written or not at all: a closed flow collection or a block
+// header is YAML, an unclosed quote or bracket or a `: ` inside a plain value is not.
 function frontMatterFindings(file: string, fm: FrontMatter, keys: string[], rule: string, kind: string): Finding[] {
   return Object.entries(fm.fields).flatMap(([key, raw]): Finding[] => {
     const line = fm.lines[key] ?? null;
     if (!keys.includes(key)) return [error(rule, file, line, `${key} is no ${kind} front matter key`)];
-    if (typeof raw !== 'string' || raw === '' || /^[[{|>]/.test(raw) || scalar(raw) !== undefined) return [];
+    if (typeof raw !== 'string' || raw === '' || /^[|>]/.test(raw) || scalar(raw) !== undefined) return [];
+    if (/^[[{]/.test(raw)) return closedFlow([raw, ...(fm.blocks[key] ?? [])].join('\n')) ? [] : [error('front-matter', file, line, `front matter ${key}: flow collection not closed`)];
     return [error('front-matter', file, line, `front matter ${key}: not a plain or complete quoted value`)];
   });
 }
@@ -118,7 +136,12 @@ const flagFindings = (file: string, fm: FrontMatter, rule: string) => ['disable-
   try { flag(fm.fields, key); return []; } catch (e) { return [error(rule, file, fm.lines[key] ?? null, (e as Error).message)]; }
 });
 
-const tooLong = (file: string, fm: FrontMatter, rule: string) => ((read(fm.fields, 'description')?.length ?? 0) > 1024 ? [error(rule, file, fm.lines['description'] ?? null, 'description longer than 1024 characters')] : []);
+const tooLong = (file: string, fm: FrontMatter, rule: string) => {
+  const raw = fm.fields['description'];
+  // A block scalar, measured by its lines without their indentation.
+  const value = typeof raw === 'string' && /^[|>]/.test(raw) ? (fm.blocks['description'] ?? []).map((l) => l.trim()).join(raw[0] === '|' ? '\n' : ' ') : read(fm.fields, 'description');
+  return (value?.length ?? 0) > 1024 ? [error(rule, file, fm.lines['description'] ?? null, 'description longer than 1024 characters')] : [];
+};
 
 // A skill: its SKILL.md text and the name of its folder.
 export function skillFindings(file: string, text: string, folder: string): Finding[] {
@@ -131,7 +154,7 @@ export function skillFindings(file: string, text: string, folder: string): Findi
   if (metadata !== undefined && typeof metadata !== 'object' && !/^\{.*\}$/.test(metadata)) out.push(error('skill-value', file, at('metadata'), 'metadata must be a map of "key: value" lines'));
   // Claude Code takes any name and starts the skill by its folder too; Codex and the Agent Skills format need these two rules.
   const name = read(fm.fields, 'name');
-  if (name !== undefined && !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(name)) out.push(warning('skill-name', file, at('name'), 'name must be lowercase letters, digits and hyphens in the Agent Skills format'));
+  if (name !== undefined && (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(name) || name.length > 64)) out.push(warning('skill-name', file, at('name'), 'name must be at most 64 lowercase letters, digits and hyphens in the Agent Skills format'));
   if (name !== undefined && name !== folder) out.push(warning('skill-name', file, at('name'), `name "${name}" differs from the folder "${folder}", which the Agent Skills format requires`));
   // Hidden from the / menu and closed to the model: nobody can start it (https://code.claude.com/docs/en/skills).
   if (fm.fields['user-invocable'] === 'false' && fm.fields['disable-model-invocation'] === 'true')
@@ -149,6 +172,10 @@ export function agentFindings(file: string, text: string, plugin: boolean): Find
   const out = [...frontMatterFindings(file, fm, [...AGENT_KEYS, ...PLUGIN_IGNORED], 'agent-key', 'agent'), ...tooLong(file, fm, 'agent-value')];
   if (plugin) out.push(...PLUGIN_IGNORED.filter((key) => key in fm.fields).map((key) => error('agent-key', file, fm.lines[key] ?? null, `${key} is ignored in a plugin agent`)));
   out.push(...['name', 'description'].filter((key) => !filled(fm, key)).map((key) => error('agent-value', file, fm.lines[key] ?? null, `${key} missing`)));
+  // Claude Code skips such an agent (https://code.claude.com/docs/en/sub-agents#subagent-files-claude-code-skips).
+  const name = read(fm.fields, 'name');
+  if (name && (name.startsWith('-') || name.includes(':') || name.length > 256))
+    out.push(error('agent-value', file, fm.lines['name'] ?? null, 'name starts with -, holds a colon or is longer than 256 characters, so Claude Code skips the agent'));
   const model = read(fm.fields, 'model');
   if (model && !MODELS.includes(model) && !MODEL_ID.test(model))
     out.push(error('agent-value', file, fm.lines['model'] ?? null, `model "${model}" is not one of ${MODELS.join(', ')} or a Claude model id`));
@@ -202,6 +229,9 @@ export function lint(root: string) {
   return { files: paths.length, findings: lintFiles(root, cfg, paths) };
 }
 
+// A file name, link target or error text with control and format characters as `?`, so that it cannot rewrite the terminal.
+const shown = (text: string) => text.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, '?');
+
 export function run(argv: string[], print: (line: string) => void = console.log, fail: (line: string) => void = console.error) {
   const folders = argv.filter((a) => a !== '--json');
   const json = argv.length - folders.length;
@@ -218,7 +248,7 @@ export function run(argv: string[], print: (line: string) => void = console.log,
   const warnings = findings.length - errors;
   if (json) print(JSON.stringify({ files, errors, warnings, findings }, null, 2));
   else {
-    for (const f of findings) print(`${f.file}${f.line === null ? '' : `:${f.line}`}: ${f.level} ${f.rule}: ${f.message}`);
+    for (const f of findings) print(`${shown(f.file)}${f.line === null ? '' : `:${f.line}`}: ${f.level} ${f.rule}: ${shown(f.message)}`);
     print(`${files} files, ${errors} errors, ${warnings} warnings`);
   }
   return errors ? 1 : 0;
@@ -228,8 +258,8 @@ if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToP
   try {
     process.exitCode = run(process.argv.slice(2));
   } catch (e) {
-    // The message can carry git's text or a path: a control or format character there could rewrite the terminal line.
-    console.error((e as Error).message.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, '?'));
+    // The message can carry git's text or a path.
+    console.error(shown((e as Error).message));
     process.exitCode = 2;
   }
 }

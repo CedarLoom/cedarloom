@@ -50,7 +50,8 @@ export function lintSkill(dir) {
   const fm = readFrontMatter(text);
   if ('error' in fm) return errors;
   errors.push(...nested(skillFile, fm), ...metadataKeys(skillFile, fm.fields.metadata));
-  if (fm.fields.name === undefined) errors.push(`${skillFile}: name missing`);
+  // skills-doc.mjs and the site read the name as written: the folder name, without quotes or a comment.
+  if (fm.fields.name !== basename(dir)) errors.push(`${skillFile}: name must be ${basename(dir)} as written, the folder name`);
   if (!/^".*"$/.test(fm.fields.description ?? '')) errors.push(`${skillFile}: description must be in double quotes`);
   const files = markdownFiles(dir);
   const all = files.map((f) => readFileSync(f, 'utf8')).join('\n');

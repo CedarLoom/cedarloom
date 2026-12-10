@@ -259,15 +259,25 @@ function locate(lines: string[], span: string) {
   return { start: lineAt(at), end: lineAt(at + span.length - 1) };
 }
 
-// Lines outside code fences, as [1-based number, text]; a fence inside a list item is indented by any amount.
+// Lines outside code fences, as [1-based number, text]. A fence is indented up to 3 spaces, inside a list item by any amount;
+// deeper at the top level, it is indented code.
 function* prose(lines: string[]): Generator<[number, string]> {
   let fence: string | undefined;
+  // The content column of the open list item, 0 outside a list.
+  let item = 0;
   for (let i = 0; i < lines.length; i++) {
-    const mark = /^[ \t]*(`{3,}|~{3,})/.exec(lines[i]!)?.[1];
-    if (mark) {
+    const line = lines[i]!;
+    const [, indent, mark] = /^([ \t]*)(`{3,}|~{3,})?/.exec(line)!;
+    if (mark && (indent!.length <= 3 || item)) {
       if (!fence) fence = mark;
       else if (mark[0] === fence[0] && mark.length >= fence.length) fence = undefined;
-    } else if (!fence) yield [i + 1, lines[i]!];
+      continue;
+    }
+    if (fence) continue;
+    const marker = /^[ \t]*(?:[-*+]|\d{1,9}[.)])(?:[ \t]+|$)/.exec(line)?.[0];
+    if (marker) item = marker.length;
+    else if (line.trim() && indent!.length < item) item = 0;
+    yield [i + 1, line];
   }
 }
 
@@ -468,13 +478,19 @@ function pluginFolder(root: string, dir: string) {
 
 const blankCode = (line: string) => line.replace(/`[^`]*`/g, (m) => ' '.repeat(m.length));
 // The link destinations of a prose line with its code spans blanked: inline links, and the definition of a reference link
-// (`[s]: #setup`); a footnote (`[^1]:`) is no link.
-const lineLinks = (plain: string) => {
-  const definition = DEFINITION.exec(plain);
+// (`[s]: #setup`), whose destination may stand on the next line; a footnote (`[^1]:`) is no link.
+const LABEL = /^ {0,3}\[(?!\^)[^\]]+\]:\s*$/;
+const lineLinks = (plain: string, next?: string) => {
+  const definition = DEFINITION.exec(next !== undefined && LABEL.test(plain) ? `${plain} ${next}` : plain);
   return [...plain.matchAll(INLINE), ...(definition ? [definition] : [])].map((m) => unescape(m[1] ?? m[2]!));
 };
+// The links of prose row j, read with the next row when that is the next line.
+const rowLinks = (rows: [number, string][], j: number) => lineLinks(blankCode(rows[j]![1]), rows[j + 1]?.[0] === rows[j]![0] + 1 ? blankCode(rows[j + 1]![1]) : undefined);
 // The link destinations of a Markdown text outside code, as [line, target].
-export const links = (text: string) => [...prose(linesOf(text))].flatMap(([line, raw]) => lineLinks(blankCode(raw)).map((target) => [line, target] as const));
+export const links = (text: string) => {
+  const rows = [...prose(linesOf(text))];
+  return rows.flatMap(([line], j) => rowLinks(rows, j).map((target) => [line, target] as const));
+};
 
 // Dead references: links, heading anchors and CLAUDE.md imports are errors; a backticked path is a warning, as that match is a heuristic.
 export function deadRefs(root: string, cfg: Config, paths = scope(root, cfg)) {
@@ -486,10 +502,11 @@ export function deadRefs(root: string, cfg: Config, paths = scope(root, cfg)) {
     const abs = join(root, file);
     const dir = dirname(abs);
     const imports = /(^|\/)CLAUDE(\.local)?\.md$/.test(file);
-    for (const [line, raw] of prose(linesOf(readFileSync(abs, 'utf8')))) {
+    const rows = [...prose(linesOf(readFileSync(abs, 'utf8')))];
+    for (const [j, [line, raw]] of rows.entries()) {
       const plain = blankCode(raw);
       const dead = (kind: string, target: string, level = 'error') => { if (!ignored(target)) out.push({ file, line, kind, target, level }); };
-      for (const target of lineLinks(plain)) {
+      for (const target of rowLinks(rows, j)) {
         if (/^([a-z][a-z0-9+.-]*:|\/\/)/i.test(target)) continue;
         const [path, fragment] = target.split('#');
         const clean = decode(path!.split('?')[0]!);
