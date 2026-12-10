@@ -54,6 +54,8 @@ export const USAGE = `usage: cedarloom <command>
   config show                      the config here, with the layer of each model role
   config compare                   each host's config against CedarLoom's suggestions, as JSON
   config set <key> <value>         set a machine config key: a dotted path, a JSON value or text; null removes it
+  lint [<path>] [--json]           check the agent instruction files of a repository (the current folder): skill, agent and command
+                                   front matter, dead links, imports and paths, CLAUDE.md beside AGENTS.md, long files; exit 1 on an error
   doctor [--json]                  check the plugin host's plugin, gh, Claude Code, cswap, free disk, the machine config, usage lines, rulesets, the watcher and each host's hooks; advise on installed skills
   todo [--json | --script <file>]  the open steps only the owner can take, or one bash script that runs them, each after a y/N
   ${REPORT_USAGE}
@@ -78,6 +80,7 @@ export type Command =
   | { name: 'merge'; on: boolean; repo: string }
   | { name: 'config set'; key: string[]; value: unknown }
   | { name: 'report'; since: string; host?: string; project?: string; hashProjects: boolean }
+  | { name: 'lint'; path: string; json: boolean }
   | { name: 'queue'; json: boolean } | { name: 'queue add' | 'queue move'; issue: string; position?: number } | { name: 'queue remove'; issue: string };
 
 class Usage extends Error {}
@@ -125,6 +128,16 @@ export function parse(argv: string[]): Command {
         else throw new Usage('tasks [--json] [--since <number>m|h|d or a date]');
       }
       return { name: 'tasks', args };
+    }
+    case 'lint': {
+      const c: Command = { name: 'lint', path: process.cwd(), json: false };
+      let path = false;
+      for (const arg of argv.slice(1)) {
+        if (arg === '--json' && !c.json) c.json = true;
+        else if (!path && arg && !arg.startsWith('-')) { c.path = resolve(arg); path = true; }
+        else throw new Usage('lint [<path>] [--json]');
+      }
+      return c;
     }
     case '--help': case '-h': case 'help': return { name: 'help' };
     case '--version': case '-v': return { name: 'version' };
@@ -1630,6 +1643,14 @@ function main(c: Command) {
     case 'doctor': if (doctor(c.json)) process.exitCode = 1; return;
     case 'todo': return todo(c);
     case 'report': return usageReport(c);
+    // The plugin's lint prints its findings and exits 0, 1 on an error or 2 on a usage error; its status is this command's.
+    case 'lint': {
+      const out = run(process.execPath, [join(pluginFolder(), 'lint.mts'), c.path, ...(c.json ? ['--json'] : [])], { maxBuffer: 2 ** 30 });
+      process.stdout.write(out.stdout);
+      if (out.stderr) console.error(out.stderr);
+      process.exitCode = out.status;
+      return;
+    }
     case 'tasks': {
       const out = run(process.execPath, [join(pluginFolder(), 'watcher', 'tasks.mts'), ...c.args], { maxBuffer: 2 ** 30 });
       if (out.status !== 0) throw new Error(out.stderr || 'the watcher\'s tasks failed');

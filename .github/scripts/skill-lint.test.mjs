@@ -19,11 +19,11 @@ function skill(name, { fm = `name: ${name}\ndescription: "Does a thing. Use when
 
 test('a valid skill passes', () => {
   const dir = skill('good-one', { body: '[ref](ref.md#x)' });
-  writeFileSync(join(dir, 'ref.md'), 'x');
+  writeFileSync(join(dir, 'ref.md'), '# X\n');
   assert.deepEqual(lintSkill(dir), []);
 });
 test('a missing link target fails', () => assert.match(lintSkill(skill('a', { body: 'see [ref](missing.md)' })).join(), /missing\.md not found/));
-test('links inside code fences and URLs are ignored', () => assert.deepEqual(lintSkill(skill('a', { body: '```\n[x](nope.md)\n```\n~~~md\n[x](nope.md)\n~~~\n~~~~md\n~~~\n[x](nope.md)\n~~~~\n  ````\n  ```\n  [x](nope.md)\n  `````\n[y](https://example.com "Title") [z](#top)\n[w]: https://example.com\n[^1]: A footnote.\n[note]: this is prose' })), []));
+test('links inside code fences and URLs are ignored', () => assert.deepEqual(lintSkill(skill('a', { body: '# Top\n```\n[x](nope.md)\n```\n~~~md\n[x](nope.md)\n~~~\n~~~~md\n~~~\n[x](nope.md)\n~~~~\n  ````\n  ```\n  [x](nope.md)\n  `````\n[y](https://example.com "Title") [z](#top)\n[w]: https://example.com\n[^1]: A footnote.\n[note]: this is prose' })), []));
 test('a link with a title or angle brackets and a reference definition are checked', () => {
   const body = '[a](one.md "Title")\n[b](<two words.md>)\n[c]: three.md\n  [d]: <four.md> \'Title\'\n[e]:\n  five.md';
   const targets = ['one.md', 'two words.md', 'three.md', 'four.md', 'five.md'];
@@ -34,6 +34,7 @@ test('a link with a title or angle brackets and a reference definition are check
   assert.deepEqual(lintSkill(dir), []);
 });
 test('name must equal the folder', () => assert.match(lintSkill(skill('a', { fm: 'name: b\ndescription: "x"' })).join(), /differs from the folder/));
+test('the name is the folder name as written', () => assert.match(lintSkill(skill('a', { fm: 'name: "a"\ndescription: "x"' })).join(), /name must be a as written/));
 test('name charset', () => assert.match(lintSkill(skill('A_b', { fm: 'name: A_b\ndescription: "x"' })).join(), /lowercase/));
 test('unquoted description fails', () => assert.match(lintSkill(skill('a', { fm: 'name: a\ndescription: x: y' })).join(), /double quotes/));
 test('long description fails', () => assert.match(lintSkill(skill('a', { fm: `name: a\ndescription: "${'x'.repeat(1025)}"` })).join(), /1024/));
@@ -140,12 +141,17 @@ test('an agent links a plugin file through ${CLAUDE_PLUGIN_ROOT}, to a file that
   const plugin = mkdtempSync(join(tmpdir(), 'lint-'));
   mkdirSync(join(plugin, 'claude-code', 'agents'), { recursive: true });
   mkdirSync(join(plugin, 'skills', 'x'), { recursive: true });
-  writeFileSync(join(plugin, 'skills', 'x', 'guide.md'), 'Guide.\n');
+  mkdirSync(join(plugin, '.claude-plugin'));
+  writeFileSync(join(plugin, '.claude-plugin', 'plugin.json'), '{}');
+  writeFileSync(join(plugin, 'skills', 'x', 'guide.md'), '# Part\n');
   const file = join(plugin, 'claude-code', 'agents', 'a.md');
   const lint = (body) => (writeFileSync(file, `---\nname: a\ndescription: "x"\n---\n\n${body}\n`), lintAgent(file));
   assert.deepEqual(lint('Read [guide](${CLAUDE_PLUGIN_ROOT}/skills/x/guide.md#part) and [site](https://example.com).'), []);
-  assert.deepEqual(lint('Read [guide](${CLAUDE_PLUGIN_ROOT}/skills/x/gide.md).'), [`${file}: link target \${CLAUDE_PLUGIN_ROOT}/skills/x/gide.md not found`]);
-  assert.deepEqual(lint('Read [guide](../skills/x/guide.md).'), [`${file}: link target ../skills/x/guide.md must start with \${CLAUDE_PLUGIN_ROOT}/`]);
+  for (const target of ['${CLAUDE_PLUGIN_ROOT}/skills/x/gide.md', '../../skills/x/guide.md']) {
+    const errors = lint(`Read [guide](${target}).`);
+    assert.equal(errors.length, 1, target);
+    assert.ok(errors[0].startsWith(`${file}:6: `) && errors[0].includes(target), errors[0]);
+  }
 });
 
 const words = (n) => 'word '.repeat(n);
@@ -192,7 +198,8 @@ test('a listed description over 300 characters warns; an agent description over 
   assert.deepEqual(descriptionWarnings(skill('a', { fm: `name: a\ndescription: "${'x'.repeat(300)}"` })), []);
   const file = join(mkdtempSync(join(tmpdir(), 'lint-')), 'a.md');
   writeFileSync(file, `---\nname: a\ndescription: "${'x'.repeat(1025)}"\n---\n\nBody.\n`);
-  assert.deepEqual(lintAgent(file), [`${file}: description longer than 1024 characters`]);
+  assert.equal(lintAgent(file).length, 1);
+  assert.ok(lintAgent(file)[0].startsWith(`${file}:3: `));
 });
 
 test('a plugin file that starts claude with --bare fails, in a command line and in a spawn call', () => {

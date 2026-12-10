@@ -111,8 +111,9 @@ const GROUPS = {
     ['TypeScript check', [['npm', 'ci', '--ignore-scripts', '--no-audit', '--no-fund'], node('node_modules/typescript/bin/tsc', '-p', '.'), ['npx', '--no', '--', 'oxlint', 'plugins'], node('.github/scripts/typescript-sources.mjs')]],
     // The chart libraries the usage report inlines into its page equal the installed root devDependencies.
     ['Vendored charts', [node('.github/scripts/vendor-charts.mjs', '--check')]],
-    // Own skills: front matter, name, quoted description, size, link targets, Codex policy.
-    ['Skill lint', [node('--test', '.github/scripts/skill-lint.test.mjs'), node('.github/scripts/skill-lint.mjs')]],
+    // Own skills: front matter, name, quoted description, size, link targets, Codex policy; then the instruction lint every
+    // repository gets (plugins/cedarloom/lint.mts), which fails on an error and prints its warnings.
+    ['Skill lint', [node('--test', '.github/scripts/skill-lint.test.mjs'), node('.github/scripts/skill-lint.mjs'), node('plugins/cedarloom/lint.mts')]],
     ['PR title pattern', [node('--test', '.github/scripts/pr-title.test.mjs')]],
     // The CedarLoom Directory reads brand/capabilities.json at a pinned commit.
     ['Brand capabilities', [node('--test', '.github/scripts/brand-capabilities.test.mjs')]],
