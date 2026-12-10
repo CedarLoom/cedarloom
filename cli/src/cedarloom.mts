@@ -1547,24 +1547,33 @@ function hooksOf(host: HostName, folder: string): { event: string; argv: string[
 }
 
 // Runs each hook of hooksOf once with planted input, as host would, in a temporary state and plugin data folder, so no state is
-// written. The problems found: a hook that does not start, exits non-zero or prints no JSON, the planted merge let through while the
-// guard is on, and a start without the working rules while they are on.
+// written. The problems found: no hook in the hook file, a hook that does not start, exits non-zero, prints output that is no JSON
+// object or warns that it failed (a stderr line that starts with "cedarloom: ", as a config it cannot load or the Antigravity
+// adapter's caught failure), the planted merge let through while the guard is on, and a startup without the working rules while
+// they are on.
 function hookRuns(host: HostName, folder: string, guard: boolean, rules: boolean): string[] {
   const state = mkdtempSync(join(tmpdir(), 'cedarloom-hooks-'));
   try {
     const env = { ...process.env, XDG_STATE_HOME: state, CLAUDE_PLUGIN_DATA: state, CLAUDE_PLUGIN_ROOT: folder, PLUGIN_ROOT: folder };
     const problems: string[] = [];
     let refused = false, context = '';
-    for (const { event, argv: [file = '', ...args], cwd, tool } of hooksOf(host, folder)) {
+    const hooks = hooksOf(host, folder);
+    if (!hooks.length) problems.push(`no hook read from the plugin's hook file in ${folder}`);
+    for (const { event, argv: [file = '', ...args], cwd, tool } of hooks) {
       const input = host === 'antigravity'
         ? { hookEventName: event, cwd: process.cwd(), ...(event === 'PreToolUse' ? { toolCall: { name: tool, args: { CommandLine: PLANTED } } } : {}) }
         : { hook_event_name: event, session_id: 'cedarloom-doctor', cwd: process.cwd(), ...(event === 'PreToolUse' ? { tool_name: tool, tool_input: { command: PLANTED }, permission_mode: 'default' } : { source: 'startup' }) };
       const out = run(file, args, { cwd, env, input: JSON.stringify(input), timeout: 30_000, killSignal: 'SIGKILL', windowsHide: true });
-      const name = `${event} ${/[\w/-]+\.mts/.exec(args.join(' '))?.[0] ?? file}`;
+      // The hook by its script, the last one its command names (Antigravity's adapter names the script it runs after its own).
+      const script = args.join(' ').split(/[\s"]+/).filter((w) => /\.m[jt]s$/.test(w)).at(-1);
+      const name = `${event} ${script ? relative(folder, resolve(folder, script.replace('$PLUGIN_ROOT', folder))) : file}`;
+      const lines = out.stderr.split('\n').filter(Boolean);
+      const warning = lines.find((l) => l.startsWith('cedarloom: '));
       let doc: unknown;
       try { doc = out.stdout.trim() ? JSON.parse(out.stdout) : {}; } catch { /* reported below */ }
-      if (out.status !== 0 || !isObject(doc)) {
-        problems.push(`${name} ${out.status !== 0 ? `exited with status ${out.status}: ${printable(out.stderr.split('\n')[0] ?? '')}` : 'printed no JSON'}`);
+      if (out.status !== 0 || !isObject(doc) || warning) {
+        const why = out.status !== 0 ? `exited with status ${out.status}: ${warning ?? lines.find((l) => /^\w*Error:/.test(l)) ?? lines[0] ?? ''}` : warning ?? 'printed output that is no JSON object';
+        problems.push(`${name} ${printable(why)}`);
         continue;
       }
       // Claude Code's output shape, else Antigravity's.
