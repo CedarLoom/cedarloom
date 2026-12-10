@@ -85,7 +85,7 @@ test('plain adapter: start runs the host\'s CLI in the permission mode, model an
   const PROMPT = 'Read .cedarloom/brief.md in this folder and do what it says.';
   assert.equal(log(clean.job), `-p --output-format json --permission-mode acceptEdits --model sonnet --effort high ${PROMPT}\nrepo-${clean.job.slice(0, 8)}\n`);
   assert.equal(readFileSync(join(root, 'state', 'cedarloom', 'plain-adapter', clean.job, 'worker.log'), 'utf8'), 'notice\n');
-  assert.deepEqual(adapter('cleanup', clean.job), { code: 0, out: { job: clean.job, removed: true, containers: { removed: [], kept: [] } } });
+  assert.deepEqual(adapter('cleanup', clean.job), { code: 0, out: { job: clean.job, removed: true, containers: { removed: [], images: [], kept: [] } } });
   assert.equal(existsSync(clean.worktree), false);
 
   // Codex and Antigravity run unattended in auto and bypassPermissions only, each with its own flags.
@@ -140,7 +140,7 @@ test('plain adapter: start runs the host\'s CLI in the permission mode, model an
   assert.equal(beside.worktree, join(realpathSync(root), 'repo.worktrees', beside.job));
   assert.equal((await finished(beside.job)).status, 'done');
   assert.equal(existsSync(join(root, 'state', 'cedarloom', 'plain-adapter', beside.job, 'job.json')), true);
-  assert.deepEqual(adapter('cleanup', beside.job), { code: 0, out: { job: beside.job, removed: true, containers: { removed: [], kept: [] } } });
+  assert.deepEqual(adapter('cleanup', beside.job), { code: 0, out: { job: beside.job, removed: true, containers: { removed: [], images: [], kept: [] } } });
   assert.equal(existsSync(beside.worktree), false);
   assert.equal(existsSync(join(root, 'state', 'cedarloom', 'plain-adapter', beside.job)), false);
 

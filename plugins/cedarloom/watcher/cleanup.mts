@@ -1,8 +1,9 @@
 // The watcher's daily cleanup (docs/watcher.md#daily-cleanup), without gh or the adapter: which ended worker goes, which local branch
 // of a merged pull request goes, which agent worktree goes, which job folder no jobs.json record lists, which dependency folders of
-// a kept worker and which old session scratch folders go, and when the next run is due. It never deletes work that only this machine holds.
+// a kept worker, which stopped worker containers and which old session scratch folders go, and when the next run is due. It never deletes work that only this machine holds.
 import { type Dirent, existsSync, lstatSync, readdirSync, readFileSync, realpathSync, rmSync, statSync } from 'node:fs';
 import { basename, isAbsolute, join, resolve, sep } from 'node:path';
+import type { Containers } from '../adapter/plain.mts';
 import { BRANCH } from './policy.mjs';
 
 type Git = (...args: string[]) => string;
@@ -251,6 +252,20 @@ export function cleanUnlisted(root: string, listed: Set<string>, now: number, da
     }
   }
   return { removed, kept };
+}
+
+// The stopped containers of found whose job folder (the label folder up to its first job id, else the label folder) is gone and that
+// were created and last stopped more than a day before now; the others become kept lines. A job folder that still exists belongs to a job
+// whose own cleanup removes its containers: a waiting worker keeps its container and volumes.
+export function staleContainers(found: Containers, now: number): Containers {
+  const why = (c: Containers['stopped'][number]) => {
+    const parts = c.folder.split(sep), job = parts.findIndex((part) => ID.test(part));
+    const folder = job < 0 ? c.folder : parts.slice(0, job + 1).join(sep);
+    if (existsSync(folder)) return `its folder ${folder} still exists`;
+    if (Number.isNaN(c.ended)) return 'stopped at an unknown time';
+    return now - c.ended > DAY ? '' : 'stopped less than a day ago';
+  };
+  return { stopped: found.stopped.filter((c) => !why(c)), kept: [...found.kept, ...found.stopped.filter(why).map((c) => `${c.name} ${why(c)}, kept`)] };
 }
 
 // The first time of day time (HH:MM, local) after last (ms).

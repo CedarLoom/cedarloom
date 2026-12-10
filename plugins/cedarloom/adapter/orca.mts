@@ -258,7 +258,7 @@ function cleanup(id: string) {
     const unpushed = Number(git(job.worktree, 'rev-list', '--count', 'HEAD', '--not', '--remotes=origin'));
     if (unpushed) return refuse(`${unpushed} commits that no origin branch holds`);
   }
-  const containers = jobContainers(job.worktree);
+  const containers = jobContainers([job.worktree]);
   // Orca removes the worktree with git (which refuses a dirty one without --force), closes its terminals and deletes the job's local branch, whose commits origin holds.
   try {
     orca('worktree', 'rm', `--worktree=id:${job.worktreeId}`, '--delete-branch');

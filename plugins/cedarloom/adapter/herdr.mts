@@ -274,11 +274,11 @@ function cleanup(id: string) {
     closePanes(job, found);
     const after = unsaved();
     if (after) return refuse(after);
-    containers = jobContainers(job.worktree);
+    containers = jobContainers([job.worktree]);
     git(job.repo, 'worktree', 'remove', job.worktree);
   } else {
     closePanes(job, found);
-    containers = jobContainers(job.worktree);
+    containers = jobContainers([job.worktree]);
     git(job.repo, 'worktree', 'prune');
   }
   rmSync(join(jobsDir(), id), { recursive: true, force: true });
