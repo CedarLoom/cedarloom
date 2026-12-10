@@ -358,24 +358,25 @@ const builtFor = (labels: Record<string, string>, ours: (folder: string | undefi
 };
 
 // Removes the stopped containers jobContainers found, with their anonymous volumes, each followed by the images built for it, so no
-// container goes without its images tried: once it is gone, nothing links them to a job. Without --force the engine refuses a container
-// that started since and an image a container uses, and of an image with more names it removes only the one named. A cleanup's output
-// names each removed and each kept. No container starts after 20 seconds, and each engine call takes at most 10, so with a few images a
-// container the cleanup returns before the watcher's 120-second adapter timeout even after a slow discovery; the rest stay, named as kept.
+// container goes without its images tried: once it is gone, nothing links them to a job. A container whose engine cannot list its
+// images stays for a later run. Without --force the engine refuses a container that started since and an image a container uses, and
+// of an image with more names it removes only the one named. A cleanup's output names each removed and each kept. No container starts
+// after 20 seconds; each engine call takes at most 10. shortcut: a container with many images can run the cleanup past the watcher's
+// 120-second adapter timeout after a slow discovery; bound the image removals when an engine shows it.
 export function removeContainers(found: Containers) {
   const removed: string[] = [], images: string[] = [], kept = [...found.kept];
   const end = Date.now() + 20_000;
-  // Each engine's image names, read once at its first removed container, without those removed since.
+  // Each engine's image names, read once before its first removal, without those removed since.
   const listed = new Map<string, string[]>();
   for (const c of found.stopped) {
     if (Date.now() > end) { kept.push(`${c.name} not removed: no time left`); continue; }
-    try { engine(c.engine, ['rm', '--volumes', c.id]); removed.push(c.name); } catch (e) { kept.push(`${c.name} not removed: ${firstLine(e)}`); continue; }
     const name = basename(c.engine);
     let refs = listed.get(c.engine);
     if (!refs) {
-      try { refs = engine(c.engine, ['images', '--format', '{{.Repository}}:{{.Tag}}']).split('\n').filter(Boolean); } catch (e) { refs = []; kept.push(`${name} images not read: ${firstLine(e)}`); }
+      try { refs = engine(c.engine, ['images', '--format', '{{.Repository}}:{{.Tag}}']).split('\n').filter(Boolean); } catch (e) { kept.push(`${c.name} not removed: ${name} images not read: ${firstLine(e)}`); continue; }
       listed.set(c.engine, refs);
     }
+    try { engine(c.engine, ['rm', '--volumes', c.id]); removed.push(c.name); } catch (e) { kept.push(`${c.name} not removed: ${firstLine(e)}`); continue; }
     // Podman names a local image localhost/<repository>; a child image (a longer name) goes before its parent.
     for (const ref of refs.filter((ref) => c.built(ref.replace(/^localhost\//, '').replace(/:[^:/]*$/, ''))).sort((a, b) => b.length - a.length)) {
       try { engine(c.engine, ['rmi', ref]); images.push(`${name} ${ref}`); refs.splice(refs.indexOf(ref), 1); } catch (e) { kept.push(`${name} image ${ref} not removed: ${firstLine(e)}`); }
