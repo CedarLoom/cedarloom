@@ -7,7 +7,7 @@ import { devNull, homedir } from 'node:os';
 import { delimiter, dirname, isAbsolute, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { refuseUntrustedHooks } from './codex-trust.mts';
-import { CODEX_HOOK_PATHS, prompt as firstPrompt, refuseBranchHooks, workerOf } from './hosts.mts';
+import { prompt as firstPrompt, refuseBranchHooks, workerOf } from './hosts.mts';
 import { jobContainers, readResult, removeContainers, RESULT, type Result } from './plain.mts';
 
 type Job = { job: string; repo: string; worktreeId: string; worktree: string; paneKey: string; branch: string; stopped: boolean };
@@ -193,7 +193,7 @@ function start(argv: string[]) {
   // The explicit refspec updates the remote-tracking ref whatever fetch refspec the clone has, and never takes a tag of that name.
   git(repo, 'fetch', '--quiet', '--no-recurse-submodules', 'origin', `+refs/heads/${from}:refs/remotes/origin/${from}`);
   // Orca makes the worktree and starts the agent in one call, so the branch's .codex is read from its commit.
-  if (host === 'codex') refuseBranchHooks(worker, { tree: git(repo, 'ls-tree', '-z', `refs/remotes/origin/${from}`, '--', ...CODEX_HOOK_PATHS) }, dirname(git(repo, 'rev-parse', '--path-format=absolute', '--git-common-dir')));
+  if (host === 'codex') refuseBranchHooks(worker, { commit: `refs/remotes/origin/${from}`, lsTree: (tree) => git(repo, 'ls-tree', '-z', tree) }, dirname(git(repo, 'rev-parse', '--path-format=absolute', '--git-common-dir')));
   // worktree create with an agent answers a repository Orca does not know only with an unknown launch outcome, so one it does not know is added first.
   try {
     orca('repo', 'show', `--repo=path:${repo}`);

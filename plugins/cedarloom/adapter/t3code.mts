@@ -7,7 +7,7 @@ import { devNull, homedir } from 'node:os';
 import { delimiter, dirname, isAbsolute, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { refuseUntrustedHooks } from './codex-trust.mts';
-import { CODEX_HOOK_PATHS, prompt, refuseBranchHooks, workerOf } from './hosts.mts';
+import { prompt, refuseBranchHooks, workerOf } from './hosts.mts';
 import { jobContainers, readResult, removeContainers, RESULT, type Containers, type Result } from './plain.mts';
 
 // worktree is empty and t3Branch null until T3 Code reports them.
@@ -129,7 +129,7 @@ function start(argv: string[]) {
     // The explicit refspec updates the remote-tracking ref whatever fetch refspec the clone has, and never takes a tag of that name.
     git(repo, 'fetch', '--quiet', '--no-recurse-submodules', 'origin', `+refs/heads/${from}:refs/remotes/origin/${from}`);
     // T3 Code makes the worktree and starts the agent in one call, so the branch's .codex is read from its commit.
-    if (host === 'codex') refuseBranchHooks(worker, { tree: git(repo, 'ls-tree', '-z', `refs/remotes/origin/${from}`, '--', ...CODEX_HOOK_PATHS) }, dirname(git(repo, 'rev-parse', '--path-format=absolute', '--git-common-dir')));
+    if (host === 'codex') refuseBranchHooks(worker, { commit: `refs/remotes/origin/${from}`, lsTree: (tree) => git(repo, 'ls-tree', '-z', tree) }, dirname(git(repo, 'rev-parse', '--path-format=absolute', '--git-common-dir')));
     // Keeps the result file out of the worker's commits; info/exclude is shared by every worktree of the repository.
     const exclude = resolve(repo, git(repo, 'rev-parse', '--git-path', 'info/exclude'));
     let excluded = '';

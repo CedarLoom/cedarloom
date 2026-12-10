@@ -11,7 +11,10 @@ import type { Host } from './hosts.mts';
 
 const ID = 'cedarloom@cedarloom';
 // trusted: null where the plugin or its hooks file is not read. fix: what to do, empty when trusted.
-export type Trust = { trusted: boolean | null; fix: string };
+type Trust = { trusted: boolean | null; fix: string };
+
+// A line without its comment; a # inside a quoted string stays.
+const uncommented = (line: string) => line.replace(/("[^"]*"|'[^']*')|#.*/g, (_, quoted?: string) => quoted ?? '');
 
 // The tables of a TOML file, each as its header text and its key = value lines.
 // shortcut: reads only one-line `key = value` pairs, enough for Codex's plugin and hook tables; a value it misses reads as unset, so a
@@ -19,15 +22,26 @@ export type Trust = { trusted: boolean | null; fix: string };
 function tomlTables(text: string): Map<string, Record<string, string>> {
   const tables = new Map<string, Record<string, string>>();
   let at: Record<string, string> = {};
+  // The quotes that close a multi-line string an earlier line opened: its lines are no keys or headers.
+  let open: string | undefined;
   for (const line of text.split('\n').map((l) => l.trim())) {
-    // An array of tables keeps its keys out of the table before it.
-    if (line.startsWith('[[')) at = {};
-    const header = /^\[([^[\]]+)\]\s*(#.*)?$/.exec(line)?.[1];
-    if (header !== undefined) tables.set(header.trim(), (at = tables.get(header.trim()) ?? {}));
+    if (open !== undefined) {
+      if (line.includes(open)) open = undefined;
+      continue;
+    }
+    if (line.startsWith('[')) {
+      // A header this pattern misses, an array of tables among them, keeps the keys below it out of every table read.
+      const header = /^\[((?:[^[\]"']|"[^"]*"|'[^']*')+)\]$/.exec(uncommented(line).trim())?.[1]?.trim();
+      at = {};
+      if (header !== undefined) tables.set(header, (at = tables.get(header) ?? at));
+      continue;
+    }
     // A bare or quoted key; a string value in double quotes, whichever quotes it had, so a string reads apart from a boolean; else the
     // value up to a comment.
     const pair = /^(?:"([\w-]+)"|'([\w-]+)'|([\w-]+))\s*=\s*(?:"([^"]*)"|'([^']*)'|([^#\s]*))/.exec(line);
     if (pair) at[pair[1] ?? pair[2] ?? pair[3] ?? ''] = pair[6] ?? `"${pair[4] ?? pair[5] ?? ''}"`;
+    const multi = /=\s*("""|''')/.exec(line)?.[1];
+    if (multi !== undefined && line.split(multi).length === 2) open = multi;
   }
   return tables;
 }
@@ -98,23 +112,29 @@ function pluginFolder(codexHome: string): string | undefined {
   return version === undefined ? undefined : join(cache, version);
 }
 
-export function codexHooks(codexHome: string): Trust {
+// systemConfig: Codex's system config, whose features apply too.
+export function codexHooks(codexHome: string, systemConfig = '/etc/codex/config.toml'): Trust {
   const folder = pluginFolder(codexHome);
   if (folder === undefined) return { trusted: null, fix: `install the cedarloom plugin in Codex (no plugin folder in ${codexHome})` };
   let hooks: Record<string, { hooks?: unknown[] }[]> = {};
-  try { hooks = (JSON.parse(readFileSync(join(folder, 'hooks', 'codex.json'), 'utf8')) as { hooks?: typeof hooks }).hooks ?? {}; } catch { /* not read */ }
+  try {
+    // Opened without following a link or waiting on a FIFO, as the fingerprint opens it.
+    const fd = openSync(join(folder, 'hooks', 'codex.json'), constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
+    try {
+      if (fstatSync(fd).isFile()) hooks = (JSON.parse(readFileSync(fd, 'utf8')) as { hooks?: typeof hooks }).hooks ?? {};
+    } finally { closeSync(fd); }
+  } catch { /* not read */ }
   // Codex names a trusted plugin hook <plugin id>:<hooks file>:<event in snake case>:<group>:<hook>.
   const keys = Object.entries(hooks).flatMap(([event, groups]) => groups.flatMap((g, i) => (g.hooks ?? []).map((_, k) => `hooks.state."${ID}:hooks/codex.json:${event.replace(/(?<=.)([A-Z])/g, '_$1').toLowerCase()}:${i}:${k}"`)));
   if (!keys.length) return { trusted: null, fix: `hooks/codex.json not read in ${folder}: codex plugin remove ${ID} && codex plugin add ${ID}` };
   const configFile = join(codexHome, 'config.toml');
   let text = '';
   try { text = readFileSync(configFile, 'utf8'); } catch { /* no config: nothing trusted */ }
-  // Codex's system config applies its features too.
   let system = '';
-  try { system = readFileSync('/etc/codex/config.toml', 'utf8'); } catch { /* none */ }
+  try { system = readFileSync(systemConfig, 'utf8'); } catch { /* none */ }
   // Codex's hooks or plugins feature off, in any table or profile, runs no plugin hook.
   // shortcut: matches the key in any table, so an unrelated key of that name and value refuses too.
-  if (`${system}\n${text}`.split('\n').some((line) => /(^|[\s{,.])["']?(hooks|codex_hooks|plugins)["']?\s*=\s*false\b/.test(line.replace(/#.*/, '')))) {
+  if (`${system}\n${text}`.split('\n').some((line) => /(^|[\s{,.])["']?(hooks|codex_hooks|plugins)["']?\s*=\s*false\b/.test(uncommented(line)))) {
     return { trusted: false, fix: `turn Codex's hooks and plugins features on: codex features enable hooks && codex features enable plugins, and remove any profile's false value from ${configFile}` };
   }
   const tables = tomlTables(text);

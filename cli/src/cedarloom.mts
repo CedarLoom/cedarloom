@@ -1321,7 +1321,7 @@ const sourceOf = (url: string | undefined, ref: string | undefined) => {
 };
 
 // The tables of a TOML file, each as its header text and its key = value lines.
-// shortcut: reads only one-line `key = value` pairs, enough for Codex's plugin, marketplace and hook tables; parse TOML fully if a value spans lines.
+// shortcut: reads only one-line `key = value` pairs, enough for Codex's plugin and marketplace tables; parse TOML fully if a value spans lines.
 function tomlTables(text: string): Map<string, Record<string, string>> {
   const tables = new Map<string, Record<string, string>>();
   let at: Record<string, string> = {};
@@ -1388,14 +1388,16 @@ function compare(): { rows: Row[]; folders: Partial<Record<HostName, string>> } 
     // another shape reads as not read.
     const check = run(process.execPath, [join(installOf(active)?.folder ?? folders.codex, 'adapter', 'codex-trust.mts')], { timeout: 30_000, killSignal: 'SIGKILL' });
     let trust: { trusted?: unknown; fix?: unknown } = {};
-    try { trust = JSON.parse(check.stdout); } catch { /* not read */ }
+    try { trust = JSON.parse(check.stdout) ?? {}; } catch { /* not read */ }
     const read = (trust.trusted === null || typeof trust.trusted === 'boolean') && typeof trust.fix === 'string';
+    // Node prints the error after the source line it points at; an install older than the check has no such script.
+    const error = check.stderr.split('\n').find((line) => /^\w*Error\b/.test(line)) ?? `exit ${check.status}`;
     rows.push(
       compared('codex', 'installed', true, true, ''),
       compared('codex', 'version', latest, codexVersion, versionFix(updateFix('codex'))),
       compared('codex', 'source', SOURCE, sourceOf(market?.['source'], market?.['ref']), `codex plugin marketplace remove ${MARKETPLACE} && codex plugin marketplace add ${SOURCE.replace('#', '@')} && codex plugin add ${id}`),
       compared('codex', 'enabled', true, enabled === undefined ? null : enabled === 'true', `set enabled = true under [plugins."${id}"] in ${configFile}`),
-      compared('codex', 'hooks', true, read ? trust.trusted : null, read ? String(trust.fix) : `Codex hook trust not read: ${check.stderr.split('\n')[0] || `exit ${check.status}`}`),
+      compared('codex', 'hooks', true, read ? trust.trusted : null, read ? String(trust.fix) : `Codex hook trust not read: ${/Cannot find module/.test(error) ? 'the plugin install has no trust check: cedarloom update' : error}`),
     );
   }
 

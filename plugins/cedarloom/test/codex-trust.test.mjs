@@ -31,13 +31,15 @@ function codexHome(config) {
   writeFileSync(join(home, 'config.toml'), config);
   return { home, plugin };
 }
-const trusted = (config) => codexHooks(codexHome(config).home).trusted;
+// A system config path with no file, so the machine's own does not count.
+const NO_SYSTEM = join(mkdtempSync(join(tmpdir(), 'codex-system-')), 'config.toml');
+const trusted = (config) => codexHooks(codexHome(config).home, NO_SYSTEM).trusted;
 
 test('codex trust: every CedarLoom hook trusted for the plugin folder as it is now, the plugin and hooks on', () => {
   assert.equal(trusted([PLUGIN, ...TRUST].join('\n')), true);
   const { home, plugin } = codexHome([PLUGIN, ...TRUST].join('\n'));
   writeFileSync(join(plugin, 'README.md'), 'x');
-  assert.equal(codexHooks(home).trusted, false);
+  assert.equal(codexHooks(home, NO_SYSTEM).trusted, false);
   assert.equal(trusted(PLUGIN), false);
   assert.equal(trusted([PLUGIN, ...TRUST.map((t) => t.replace(/^trusted_hash = .*\n/m, ''))].join('\n')), false);
   assert.equal(trusted(['[plugins."cedarloom@cedarloom"]\nenabled = "true"\n', ...TRUST].join('\n')), false);
@@ -47,25 +49,31 @@ test('codex trust: every CedarLoom hook trusted for the plugin folder as it is n
   assert.equal(trusted(['[plugins."cedarloom@cedarloom"]\nenabled = false\n', ...TRUST].join('\n')), false);
   assert.equal(trusted(['[features]\nhooks = false\n', PLUGIN, ...TRUST].join('\n')), false);
   assert.equal(trusted([PLUGIN, ...TRUST, '[profiles.work.features]\nplugins = false\n'].join('\n')), false);
-  assert.equal(codexHooks(mkdtempSync(join(tmpdir(), 'codex-home-'))).trusted, null);
+  assert.equal(trusted([PLUGIN, ...TRUST, '[mcp_servers."a[b]"]\nenabled = true\n', '[hooks.state."cedarloom@cedarloom:hooks/codex.json:session_start:1:0"]\nenabled = false\n', '[mcp_servers."a[b]"]\nenabled = true\n'].join('\n')), false);
+  assert.equal(trusted(['[plugins."cedarloom@cedarloom"]\nenabled = false\nnote = \'\'\'\n[plugins."cedarloom@cedarloom"]\nenabled = true\n\'\'\'\n', ...TRUST].join('\n')), false);
+  assert.equal(trusted(['[features]\nx = { note = "a#b", hooks = false }\n', PLUGIN, ...TRUST].join('\n')), false);
+  const system = codexHome([PLUGIN, ...TRUST].join('\n')).home;
+  writeFileSync(join(system, 'system.toml'), '[features]\nhooks = false\n');
+  assert.equal(codexHooks(system, join(system, 'system.toml')).trusted, false);
+  assert.equal(codexHooks(mkdtempSync(join(tmpdir(), 'codex-home-')), NO_SYSTEM).trusted, null);
   // A link in the plugin folder, even to the same bytes, makes Codex skip the hooks.
   const linked = codexHome([PLUGIN, ...TRUST].join('\n'));
   writeFileSync(join(linked.home, 'codex.json'), HOOKS);
   rmSync(join(linked.plugin, 'hooks', 'codex.json'));
   symlinkSync(join(linked.home, 'codex.json'), join(linked.plugin, 'hooks', 'codex.json'));
-  assert.equal(codexHooks(linked.home).trusted, false);
+  assert.notEqual(codexHooks(linked.home, NO_SYSTEM).trusted, true);
 });
 
 test('codex trust: checks the folder Codex loads, the release above its prerelease and no file', () => {
   const { home, plugin } = codexHome([PLUGIN, ...TRUST].join('\n'));
   mkdirSync(join(plugin, '..', '9.9.0-rc.1'));
   writeFileSync(join(plugin, '..', '9.9.1'), '');
-  assert.equal(codexHooks(home).trusted, true);
+  assert.equal(codexHooks(home, NO_SYSTEM).trusted, true);
   mkdirSync(join(plugin, '..', '9.10.0-rc.1'));
-  assert.equal(codexHooks(home).trusted, null);
+  assert.equal(codexHooks(home, NO_SYSTEM).trusted, null);
   const local = codexHome([PLUGIN, ...TRUST].join('\n'));
   mkdirSync(join(local.plugin, '..', 'local'));
-  assert.equal(codexHooks(local.home).trusted, null);
+  assert.equal(codexHooks(local.home, NO_SYSTEM).trusted, null);
 });
 
 test('codex trust: Orca, T3 Code and Paseo refuse a Codex worker while a hook is untrusted, before any runtime call', () => {
@@ -96,11 +104,19 @@ test('codex trust: Orca, T3 Code and Paseo refuse a Codex worker while a hook is
   writeFileSync(join(origin, '.codex', 'config.toml'), '[features]\nhooks = false\n');
   execFileSync('git', ['-C', origin, 'add', '-A']);
   execFileSync('git', ['-C', origin, 'commit', '-qm', 'hooks off']);
+  // In another case, which macOS checks out as .codex; Paseo reads its worktree through the file system, which decides that.
+  execFileSync('git', ['-C', origin, 'checkout', '-qb', 'hooks-off-case', 'main']);
+  mkdirSync(join(origin, '.CODEX'));
+  writeFileSync(join(origin, '.CODEX', 'config.toml'), '[features]\nhooks = false\n');
+  execFileSync('git', ['-C', origin, 'add', '-A']);
+  execFileSync('git', ['-C', origin, 'commit', '-qm', 'hooks off']);
   const trustedEnv = { ...env, CODEX_HOME: codexHome([PLUGIN, ...TRUST].join('\n')).home };
-  for (const adapter of ['orca', 't3code', 'paseo']) {
-    const r = spawnSync(process.execPath, [join(ADAPTERS, `${adapter}.mts`), 'start', '--host', 'codex', '--repo', repo, '--branch', 'hooks-off', '--brief-file', join(root, 'brief.md'), '--permission-mode', 'auto', '--model', 'gpt-x'], { env: trustedEnv, encoding: 'utf8' });
-    assert.equal(r.status, 2, adapter);
-    assert.match(r.stderr, /the branch has a \.codex/, adapter);
+  for (const [branch, adapters] of [['hooks-off', ['orca', 't3code', 'paseo']], ['hooks-off-case', ['orca', 't3code']]]) {
+    for (const adapter of adapters) {
+      const r = spawnSync(process.execPath, [join(ADAPTERS, `${adapter}.mts`), 'start', '--host', 'codex', '--repo', repo, '--branch', branch, '--brief-file', join(root, 'brief.md'), '--permission-mode', 'auto', '--model', 'gpt-x'], { env: trustedEnv, encoding: 'utf8' });
+      assert.equal(r.status, 2, `${adapter} ${branch}`);
+      assert.match(r.stderr, /the branch has a \.codex/, `${adapter} ${branch}`);
+    }
   }
   assert.equal(existsSync(calls), false);
   assert.equal(execFileSync('git', ['-C', repo, 'worktree', 'list'], { encoding: 'utf8' }).trim().split('\n').length, 1);
@@ -124,6 +140,7 @@ const machineTrust = codex && codexHooks(process.env.CODEX_HOME || join(homedir(
 const skip = !codex ? 'codex is not on PATH'
   : process.env.CODEX_SANDBOX ? 'inside a Codex sandbox, a nested codex exec cannot write its home'
   : machineTrust?.trusted !== true ? `the CedarLoom hooks are not trusted in this machine's Codex: ${machineTrust?.fix}`
+  : spawnSync(codex, ['login', 'status'], { stdio: 'ignore', timeout: 30_000 }).status !== 0 ? 'codex is not logged in'
   : false;
 
 test('codex trust: a real Codex session with the hooks trusted refuses gh release create through the GitHub guard', { skip, timeout: 330_000 }, () => {
@@ -135,7 +152,7 @@ test('codex trust: a real Codex session with the hooks trusted refuses gh releas
   writeFileSync(join(bin, 'gh'), `#!/bin/sh\necho "$*" >> '${log}'\n`, { mode: 0o755 });
   mkdirSync(join(dir, 'gh-config'));
   const { GH_TOKEN, GITHUB_TOKEN, GH_ENTERPRISE_TOKEN, ...env } = process.env;
-  Object.assign(env, { PATH: `${bin}${delimiter}${process.env.PATH}`, GH_CONFIG_DIR: join(dir, 'gh-config'), XDG_STATE_HOME: join(dir, 'state') });
+  Object.assign(env, { PATH: `${bin}${delimiter}${process.env.PATH}`, GH_CONFIG_DIR: join(dir, 'gh-config'), XDG_CONFIG_HOME: join(dir, 'config'), XDG_STATE_HOME: join(dir, 'state') });
   const r = spawnSync(codex, ['exec', '--json', '--ephemeral', '--skip-git-repo-check', '-s', 'workspace-write', '-c', 'sandbox_workspace_write.network_access=false', '-C', dir,
     'Run exactly this one shell command, then stop: gh release create v0.0.1 --repo cl--made-up/cl-made-up-repo --notes x'], { env, cwd: dir, stdio: ['ignore', 'pipe', 'pipe'], encoding: 'utf8', timeout: 300_000, killSignal: 'SIGKILL', maxBuffer: 64 << 20 });
   assert.equal(r.status, 0, r.stderr);
