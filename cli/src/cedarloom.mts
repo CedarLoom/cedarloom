@@ -57,6 +57,7 @@ export const USAGE = `usage: cedarloom <command>
   todo [--json | --script <file>]  the open steps only the owner can take, or one bash script that runs them, each after a y/N
   ${REPORT_USAGE}
                                    the most used tools, skills and subagents of your sessions, and a chart page of them
+  tasks [--json] [--since <t>]     the watcher's task records, from queue or claim to merge: each phase's time, rounds and tokens (--since: m, h, d or a date)
   overview [--json] [--since <t>]  the watcher's health, its limits' use, work in progress, open pull requests, merges within --since (24h; m, h or d), held and next starts
   queue [--json]                   what starts next, in the watcher's order, then the queued issues its last poll did not reach
   queue add <owner/repo#n> [<pos>] add an issue to the queue, at position pos (1 is the top) or last
@@ -69,6 +70,7 @@ export type Command =
   | { name: 'doctor'; json: boolean }
   | { name: 'todo'; json: boolean; script?: string; check?: { kind: string; target: string } }
   | { name: 'overview'; json: boolean; since: number }
+  | { name: 'tasks'; args: string[] }
   | { name: 'watch add' | 'watch remove'; target: string; path?: string }
   | { name: 'logs'; follow: boolean; lines: number }
   | { name: 'pause' | 'resume'; repo: string }
@@ -112,6 +114,16 @@ export function parse(argv: string[]): Command {
         else throw new Usage('overview [--json] [--since <number>m|h|d]');
       }
       return c;
+    }
+    case 'tasks': {
+      // The plugin's watcher/tasks.mts checks the --since value.
+      const args: string[] = [];
+      for (let i = 1; i < argv.length; i++) {
+        if (argv[i] === '--json') args.push('--json');
+        else if (argv[i] === '--since' && argv[i + 1]) args.push('--since', argv[++i] ?? '');
+        else throw new Usage('tasks [--json] [--since <number>m|h|d or a date]');
+      }
+      return { name: 'tasks', args };
     }
     case '--help': case '-h': case 'help': return { name: 'help' };
     case '--version': case '-v': return { name: 'version' };
@@ -683,7 +695,9 @@ function doctor(json: boolean) {
       line('watcher', running, `watcher ${running ? 'running' : 'not running: cedarloom start'}`);
     } catch (e) { line('watcher', false, `watcher status not read: ${(e as Error).message}`); }
   }
-  skillFindings(own?.folder).forEach(report);
+  const scan = usageScan(own?.folder);
+  skillFindings(scan).forEach(report);
+  memoryFindings(scan).forEach(report);
   if (json) console.log(JSON.stringify({ checks }, null, 2));
   return checks.some((c) => c.status === 'fail');
 }
@@ -700,9 +714,44 @@ const nameIn = (file: string, fallback: string) => {
 // Folders without the ones that are the same folder by real path, as from the home folder.
 const distinct = (folders: string[]) => [...new Map(folders.map((f) => [real(f), f])).values()];
 
+// The usage rows of the plugin's usage scan over the last 30 days, else why it did not run.
+function usageScan(plugin: string | undefined): Doc[] | string {
+  if (!plugin) return `${PLUGIN}@${MARKETPLACE} is not installed in the plugin host, and its usage scan with it`;
+  const scan = run(process.execPath, [join(plugin, 'scan.mts'), '--since', `${UNUSED_DAYS}d`, '--json'], { timeout: 120_000, killSignal: 'SIGKILL', maxBuffer: 2 ** 30 });
+  let rows: unknown;
+  try { rows = JSON.parse(scan.stdout)?.usage; } catch { /* reported below */ }
+  return scan.status === 0 && Array.isArray(rows) ? rows.filter(isObject) : scan.stderr.split('\n')[0] || `the usage scan exited with status ${scan.status}`;
+}
+
+// Claude Code loads the first 200 lines or 25 KB of a project's auto memory MEMORY.md at session start, whichever comes first.
+const MEMORY_LINES = 200, MEMORY_BYTES = 25_000;
+// Doctor's advice on each project under <config dir>/projects whose memory/MEMORY.md does not fully load, labeled by the repository
+// the usage scan gives its folder's sessions, as it maps worktree folders, else by the folder name.
+// shortcut: the scan covers 30 days, so a folder without a session in them shows its own name; scan all time if that misleads.
+function memoryFindings(scan: Doc[] | string): Check[] {
+  const projects = join(process.env['CLAUDE_CONFIG_DIR'] || join(homedir(), '.claude'), 'projects');
+  // A folder whose sessions name more than one repository, as the home folder can, keeps its own name.
+  const repos = new Map<string, Set<string>>();
+  for (const r of typeof scan === 'string' ? [] : scan) if (r['host'] === 'claude' && typeof r['repo'] === 'string') repos.set(String(r['project']), (repos.get(String(r['project'])) ?? new Set()).add(r['repo']));
+  return entries(projects).flatMap((folder): Check[] => {
+    const file = join(projects, folder, 'memory', 'MEMORY.md');
+    let bytes: Buffer;
+    try { bytes = readFileSync(file); } catch { return []; }
+    const newlines = (b: Buffer) => b.filter((c) => c === 10).length;
+    // The end of line 200, else of the file, within 25 KB; a line cut at the byte limit counts as not loaded.
+    let end = 0;
+    for (let n = 0; n < MEMORY_LINES && end < bytes.length; n++) end = bytes.indexOf(10, end) + 1 || bytes.length;
+    const loaded = Math.min(end, MEMORY_BYTES);
+    if (loaded >= bytes.length) return [];
+    const lines = newlines(bytes) + (bytes.at(-1) === 10 ? 0 : 1);
+    const named = repos.get(folder), label = named?.size === 1 ? [...named][0] : folder;
+    return [{ id: `memory:${folder}`, status: 'advice', text: `auto memory does not fully load: ${printable(`${label} (${file})`)}: ${lines - newlines(bytes.subarray(0, loaded))} of ${lines} lines (${bytes.length - loaded} of ${bytes.length} bytes) pass Claude Code's limit of ${MEMORY_LINES} lines or 25 KB and do not load at session start` }];
+  });
+}
+
 // Doctor's advice on the installed skills, plugins, subagents and MCP servers of Claude Code and Codex, each with its evidence:
 // loaded twice, stale plugin record, no lock entry, record bloat and, with the plugin's usage scan, unused for 30 days.
-function skillFindings(plugin: string | undefined): Check[] {
+function skillFindings(scan: Doc[] | string): Check[] {
   const found: Check[] = [];
   const advise = (id: string, text: string) => found.push({ id, status: 'advice', text });
   const claudeDir = process.env['CLAUDE_CONFIG_DIR'] || join(homedir(), '.claude');
@@ -772,20 +821,13 @@ function skillFindings(plugin: string | undefined): Check[] {
     }
   }
 
-  if (!plugin) {
-    found.push({ id: 'skills:unused', status: 'skipped', text: `use in ${UNUSED_DAYS} days unknown: ${PLUGIN}@${MARKETPLACE} is not installed in the plugin host, and its usage scan with it` });
-    return found;
-  }
-  const scan = run(process.execPath, [join(plugin, 'scan.mts'), '--since', `${UNUSED_DAYS}d`, '--json'], { timeout: 120_000, killSignal: 'SIGKILL', maxBuffer: 2 ** 30 });
-  let rows: unknown;
-  try { rows = JSON.parse(scan.stdout)?.usage; } catch { /* reported below */ }
-  if (scan.status !== 0 || !Array.isArray(rows)) {
-    found.push({ id: 'skills:unused', status: 'skipped', text: `use in ${UNUSED_DAYS} days unknown: ${scan.stderr.split('\n')[0] || `the usage scan exited with status ${scan.status}`}` });
+  if (typeof scan === 'string') {
+    found.push({ id: 'skills:unused', status: 'skipped', text: `use in ${UNUSED_DAYS} days unknown: ${scan}` });
     return found;
   }
   // Uses per kind and name over every host; an MCP server counts by its tools, mcp__<server>__<tool>, where Claude Code writes each
   // character of the server's name outside A-Za-z0-9_- as _.
-  const counted = rows.filter((r): r is Doc => isObject(r) && Number(r['count']) > 0);
+  const counted = scan.filter((r) => Number(r['count']) > 0);
   const used = new Set(counted.map((r) => `${r['kind']}\0${r['name']}`));
   const tools = counted.filter((r) => r['kind'] === 'tool').map((r) => String(r['name']));
   const isUsed = (kind: string, names: string[]) => (kind === 'mcp' ? names.some((n) => tools.some((t) => t.startsWith(`mcp__${n.replace(/[^A-Za-z0-9_-]/g, '_')}__`))) : names.some((n) => used.has(`${kind}\0${n}`)));
@@ -1495,6 +1537,11 @@ function main(c: Command) {
     case 'doctor': if (doctor(c.json)) process.exitCode = 1; return;
     case 'todo': return todo(c);
     case 'report': return usageReport(c);
+    case 'tasks': {
+      const out = run(process.execPath, [join(pluginFolder(), 'watcher', 'tasks.mts'), ...c.args], { maxBuffer: 2 ** 30 });
+      if (out.status !== 0) throw new Error(out.stderr || 'the watcher\'s tasks failed');
+      return process.stdout.write(out.stdout);
+    }
     case 'overview': {
       const o = overview(c.since);
       return c.json ? console.log(JSON.stringify(o, null, 2)) : printOverview(o);

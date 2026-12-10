@@ -51,7 +51,7 @@ td.n { text-align: right; }
   <section class="tiles" id="tiles"></section>
   <div id="tiles-table"></div>
   <section class="card"><h2>Tokens per day</h2><p class="sub" id="tokens-sub">Input, output and cache writes; cache reads left out.</p><fieldset class="choice" id="split"><legend>Split by</legend></fieldset><div class="plot"><canvas id="tokens"></canvas></div></section>
-  <section class="card"><h2>Worker outcomes per day</h2><p class="sub">The watcher's workers by how they ended: merged by the watcher, failed, stopped or timed out.</p><div class="plot"><canvas id="outcomes"></canvas></div></section>
+  <section class="card"><h2>Task outcomes per day</h2><p class="sub">The watcher's tasks by how they ended: merged, closed, failed, stopped or timed out.</p><div class="plot"><canvas id="outcomes"></canvas></div></section>
   <section class="card"><h2>Tool error rate per day</h2><p class="sub">Tool calls whose result was an error, of all tool calls that day.</p><div class="plot"><canvas id="errors"></canvas></div></section>
   <section class="pair">
     <div class="card"><h2>Top skills</h2><p class="sub">Uses per host, errors marked.</p><div class="plot"><canvas id="skills"></canvas></div></div>
@@ -115,7 +115,7 @@ const pick = (project) => go({ project });
 addEventListener('hashchange', () => location.reload());
 const inProject = (r) => !PROJECT || (REPO_PICKED ? r.repo === PROJECT : r.project === PROJECT);
 const shown = (r) => (!HOST || r.host === HOST) && inProject(r);
-// The watcher records no host for its workers: with a host picked, the worker outcomes read "not recorded".
+// A task's outcome counts for no host: with a host picked, the task outcomes read "not recorded".
 const outcomes = HOST ? [] : REPO_PICKED ? DATA.outcomes.filter(inProject) : DATA.outcomes;
 const scan = { ...DATA.scan, usage: DATA.scan.usage.filter(shown), tokens: DATA.scan.tokens.filter(shown) };
 scan.sessions = new Set([...scan.usage, ...scan.tokens].map((r) => `${r.host}\0${r.project}\0${r.session}`)).size;
@@ -198,7 +198,7 @@ const legend = (n) => ({ display: n >= 2, position: 'bottom', labels: { boxWidth
 {
   const showing = [HOST && `host ${HOSTS[HOST]}`, PROJECT && `${REPO_PICKED ? 'repository' : 'project'} ${PROJECT}`].filter(Boolean);
   const by = [HOST && 'host', PROJECT && (REPO_PICKED ? 'repository' : 'project')].filter(Boolean).join(' or ');
-  const unfiltered = PROJECT && !REPO_PICKED && !HOST ? 'the transcript file and skipped line counts, the worker outcomes and the mishap charts' : 'the transcript file and skipped line counts and the mishap charts';
+  const unfiltered = PROJECT && !REPO_PICKED && !HOST ? 'the transcript file and skipped line counts, the task outcomes and the mishap charts' : 'the transcript file and skipped line counts and the mishap charts';
   document.getElementById('scope').textContent = `${scan.since ? `Since ${scan.since.slice(0, 10)}` : 'All time'}: ${full.format(scan.files)} transcript files, ${full.format(scan.skipped_lines)} unreadable lines skipped.${showing.length ? ` Showing ${showing.join(' and ')}; ${unfiltered} are not filtered by ${by}.` : ''}`;
 }
 
@@ -220,7 +220,7 @@ const tiles = [
   ['Tool calls', compact.format(calls), callsPerDay, full],
   ['Tool error rate', calls ? percent.format(sum(tools, (r) => r.errors) / calls) : 'none', ratePerDay, percent],
   ['Tokens', compact.format(sum(scan.tokens, spent)), tokensPerDay, full],
-  ['Worker merge rate', HOST ? 'not recorded' : ends ? percent.format(sum(merged, (r) => r.count) / ends) : 'none', mergeRatePerDay, percent],
+  ['Task merge rate', HOST ? 'not recorded' : ends ? percent.format(sum(merged, (r) => r.count) / ends) : 'none', mergeRatePerDay, percent],
 ];
 for (const [label, value, series, format] of tiles) {
   const tile = document.createElement('div');
@@ -235,7 +235,7 @@ for (const [label, value, series, format] of tiles) {
     options: { plugins: { legend: { display: false }, tooltip: { intersect: false, mode: 'index', callbacks: { label: (c) => format.format(c.parsed.y) } } }, scales: { x: { display: false }, y: { display: false, beginAtZero: true } } },
   });
 }
-table(document.getElementById('tiles-table'), ['Day', 'Sessions', 'Tool calls', 'Tool error rate', 'Tokens', 'Worker merge rate'], DAYS.map((d, i) => [d, sessionsPerDay[i], callsPerDay[i], ratePerDay[i] === null ? '' : percent.format(ratePerDay[i]), tokensPerDay[i], HOST ? 'not recorded' : mergeRatePerDay[i] === null ? '' : percent.format(mergeRatePerDay[i])]));
+table(document.getElementById('tiles-table'), ['Day', 'Sessions', 'Tool calls', 'Tool error rate', 'Tokens', 'Task merge rate'], DAYS.map((d, i) => [d, sessionsPerDay[i], callsPerDay[i], ratePerDay[i] === null ? '' : percent.format(ratePerDay[i]), tokensPerDay[i], HOST ? 'not recorded' : mergeRatePerDay[i] === null ? '' : percent.format(mergeRatePerDay[i])]));
 
 // Tokens per day, split by model or by host. Past eight models, the seven with the most tokens stay and the rest fold into other,
 // which takes the last slot; the kept models take the slots in name order, so a model's color follows its name, not its rank. The
@@ -259,14 +259,14 @@ const modelOf = (m) => (models.includes(m) ? m : 'other');
   table(canvas, ['Day', ...groups.map(([label]) => label)], DAYS.map((d, i) => [d, ...series.map((s) => s[i])]));
 }
 
-// Worker outcomes per day, stacked; each outcome keeps its color whichever occur.
+// Task outcomes per day, stacked; each outcome keeps its color whichever occur.
 if (HOST) {
   const note = document.createElement('p');
-  note.textContent = 'Not recorded: the watcher records no host for its workers.';
+  note.textContent = 'Not recorded: a task outcome counts for no host.';
   document.getElementById('outcomes').closest('.plot').replaceWith(note);
 } else {
   const canvas = document.getElementById('outcomes');
-  const kinds = ['merged', 'failed', 'stopped', 'timed out'];
+  const kinds = ['merged', 'closed', 'failed', 'stopped', 'timed out'];
   const series = kinds.map((k) => perDay(outcomes.filter((r) => r.outcome === k), (r) => r.count));
   new Chart(canvas, {
     type: 'bar',
