@@ -33,6 +33,8 @@ test('cli: each command parses to its arguments, and a wrong one is refused', ()
     [['config', 'set', 'repos.CedarLoom/cedarloom.github.io.readyIssues.enabled', 'true'], { name: 'config set', key: ['repos', 'CedarLoom/cedarloom.github.io', 'readyIssues', 'enabled'], value: true }],
     [['config', 'set', 'repos.o/site.github.io.dispatchWorkflows', '["snapshots.yml"]'], { name: 'config set', key: ['repos', 'o/site.github.io', 'dispatchWorkflows'], value: ['snapshots.yml'] }],
     [['queue'], { name: 'queue', json: false }],
+    [['tasks'], { name: 'tasks', args: [] }],
+    [['tasks', '--since', '7d', '--json'], { name: 'tasks', args: ['--since', '7d', '--json'] }],
     [['queue', '--json'], { name: 'queue', json: true }],
     [['queue', 'add', 'o/r#12'], { name: 'queue add', issue: 'o/r#12' }],
     [['queue', 'move', 'o/r#12', '1'], { name: 'queue move', issue: 'o/r#12', position: 1 }],
@@ -40,7 +42,7 @@ test('cli: each command parses to its arguments, and a wrong one is refused', ()
     [['config', 'set', 'watch.repos.o/site.priority.io.path', '/srv/site'], { name: 'config set', key: ['watch', 'repos', 'o/site.priority.io', 'path'], value: '/srv/site' }],
     [['config', 'set', 'watch.repos.o/site.github.io.enabled', 'false'], { name: 'config set', key: ['watch', 'repos', 'o/site.github.io', 'enabled'], value: false }],
   ]) assert.deepEqual(parse(argv), command, argv.join(' '));
-  for (const argv of [[], ['begin'], ['start', 'now'], ['pause'], ['pause', 'acme'], ['pause', 'o/r.git'], ['merge', 'yes', 'o/r'], ['watch', 'remove', 'o/r', 'path'], ['watch', 'list'], ['config', 'set', 'a..b', '1'], ['config', 'set', '__proto__.maxWorkers', '1'], ['config', 'set', 'merge'], ['watch', 'add', 'o/r', ''], ['logs', '-n'], ['logs', '-n', '-5'], ['logs', '-x'], ['doctor', '--yaml'], ['doctor', '--json', '--json'], ['todo', '--script'], ['todo', '--json', '--script', 'f'], ['report', '3w'], ['report', '--project', '--hash-projects'], ['queue', 'add', 'o/r'], ['queue', 'move', 'o/r#1'], ['queue', 'add', 'o/r#1', '0'], ['queue', 'list']]) {
+  for (const argv of [[], ['begin'], ['start', 'now'], ['pause'], ['pause', 'acme'], ['pause', 'o/r.git'], ['merge', 'yes', 'o/r'], ['watch', 'remove', 'o/r', 'path'], ['watch', 'list'], ['config', 'set', 'a..b', '1'], ['config', 'set', '__proto__.maxWorkers', '1'], ['config', 'set', 'merge'], ['watch', 'add', 'o/r', ''], ['logs', '-n'], ['logs', '-n', '-5'], ['logs', '-x'], ['doctor', '--yaml'], ['doctor', '--json', '--json'], ['todo', '--script'], ['todo', '--json', '--script', 'f'], ['report', '3w'], ['report', '--project', '--hash-projects'], ['queue', 'add', 'o/r'], ['queue', 'move', 'o/r#1'], ['queue', 'add', 'o/r#1', '0'], ['queue', 'list'], ['tasks', '--since'], ['tasks', '--yaml']]) {
     assert.throws(() => parse(argv), Error, argv.join(' '));
   }
 });
@@ -573,6 +575,18 @@ test('cli: report prints the usage table and the chart page path, and a refused 
   const refused = run('report', '--since', '3w');
   assert.equal(refused.status, 1);
   assert.match(refused.stderr, /^scan: --since takes .* not 3w$/m);
+});
+
+test('cli: tasks prints the watcher\'s task records, and a refused --since exits 1 with its message', () => {
+  const { home, cli } = setup('{}');
+  mkdirSync(join(home, 'state', 'cedarloom', 'watcher'), { recursive: true });
+  writeFileSync(join(home, 'state', 'cedarloom', 'watcher', 'tasks.jsonl'), `${JSON.stringify({ event: 'queued', at: '2026-12-01T09:00:00.000Z', repo: 'o/r', issue: 5, pr: null })}\n`);
+  const out = cli('tasks', '--json');
+  assert.equal(out.status, 0, out.stderr);
+  assert.deepEqual(JSON.parse(out.stdout).map((t) => [t.repo, t.issue, t.outcome, t.phases.queued]), [['o/r', 5, null, { start: '2026-12-01T09:00:00.000Z', end: null }]]);
+  const refused = cli('tasks', '--since', '3w');
+  assert.equal(refused.status, 1);
+  assert.match(refused.stderr, /^tasks: --since takes .* not 3w$/m);
 });
 
 test('cli: queue add puts an issue last or at a position, move reorders, remove takes it out, case aside', () => {

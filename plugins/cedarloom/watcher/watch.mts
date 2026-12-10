@@ -419,6 +419,8 @@ const quoted = (text: string) => text.split(/\r?\n/).map((line) => `> ${line}`).
 
 // A GitHub Actions run of a pull request's head that did not pass, with its jobs, in the REST API's fields.
 type RunStep = { name: string; conclusion: string | null; started_at: string | null; completed_at: string | null };
+// The conclusions of a GitHub Actions run that did not pass.
+export const NOT_PASSED = ['failure', 'timed_out', 'cancelled', 'startup_failure'];
 export type RunJob = { id: number; name: string; conclusion: string | null; started_at: string | null; completed_at: string | null; steps?: RunStep[] };
 export type WorkflowRun = { id: number; name: string; conclusion: string | null; run_attempt: number; jobs: RunJob[] };
 // The last lines of a failed step, for the brief.
