@@ -256,7 +256,7 @@ const save = (file: string, value: unknown, notes: string[]) => {
   } catch (e) { notes.push(`${file} not saved (${(e as NodeJS.ErrnoException).code ?? (e as Error).message})`); }
 };
 
-// The decision of the host-limit precheck from what measure() read and the files of the host lock folder, whose samples, swap counter and usage readings it saves. byHost: the working workers on each host, which that host's usage sample counts. lines: each host's usage lines of the machine config. candidates: the run's role in rank order; the first one that fits is the start's, and the limit is its own, else the last one's. Never throws. A start it admits is charged to memory only once reserved (reserved()).
+// The decision of the host-limit precheck from what measure() read and the files of the host lock folder, whose samples, swap counter and usage readings it saves. byHost: the working workers on each host, which that host's usage sample counts. lines: each host's usage lines of the machine config. candidates: the run's role in the order its start tries them (account-usage.mts routed()); the first one that fits is the start's, and the limit is its own, else the last one's. Never throws. A start it admits is charged to memory only once reserved (reserved()).
 export function capacity<C extends Candidate>(input: { folder: string; working: number; byHost: Partial<Record<Host, number>>; lines: Record<Host, Lines>; diskFloor: number; candidates: C[] }, measured: Measured, now: () => number = Date.now): { limit: number; fits: boolean; limitedBy: LimitedBy; line: string; candidate: C | null } {
   const { folder, working, byHost, lines, diskFloor, candidates } = input;
   const { config, machine, taken, usage } = measured;

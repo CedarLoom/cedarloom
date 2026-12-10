@@ -996,8 +996,8 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
         } else {
           line = null;
           queue(poll, { repo, work: 'follow-up', at, number: pr.number, title: pr.title, age: pr.createdAt }, (hold) => {
-            // A critical fix waits for the owner (needs-owner), so its follow-up is critical work.
-            const room = admitted(poll, cfg.models.build, false, false, pr.labels.some((l) => l.name.toLowerCase() === NEEDS_OWNER));
+            // A critical fix waits for the owner (needs-owner), so a follow-up there is critical work; a reply lifts a label its question set.
+            const room = admitted(poll, cfg.models.build, false, false, !f.resume && pr.labels.some((l) => l.name.toLowerCase() === NEEDS_OWNER));
             const merges = conflicted(f.reasons);
             if (merges && poll.merging.has(repo.toLowerCase())) return hold(`follow-up held: a conflict follow-up runs in ${repo}`);
             // A resume swaps the worker that waits on this pull request for a new one, so it adds no worker to any scope.

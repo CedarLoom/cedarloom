@@ -8,9 +8,10 @@ export const LOOK_AHEAD_MS = 2 * 3_600_000;
 const STALE_S = 15 * 60;
 const BURN_KEPT = 200, BURN_MIN = 5, PAIR_MIN_MS = 10 * 60_000, PAIR_MAX_MS = 60 * 60_000;
 // A graded start leaves its role's first host only for a host whose room leads by at least LEAD points.
-export const LEAD = 10;
-// shortcut: each start of a poll takes a fixed STARTED points off its host's room, which the reading does not show yet; take each window's measured burn over the look-ahead once every host has one.
-export const STARTED = 10;
+const LEAD = 10;
+// shortcut: each start of a poll takes a fixed STARTED points off its host's room for that poll only, so a later poll whose reading
+// does not show the start's use yet can send the next start to the same host; charge each running worker its measured burn once every host has one.
+const STARTED = 10;
 const LOGIN = ['relogin_required', 'no_credentials'];
 
 // A model on a host, as a role's candidate names it.
@@ -85,7 +86,7 @@ export function burn(samples: BurnSample[]): Burn {
 
 // A start's room on candidate in percent: the signed-in account's share left in the tighter of its host windows and the candidate
 // model's windows (Antigravity's model group); null while the host's reading or that account's is unknown.
-export function roomOf(usage: Usage, { host, model }: Candidate): number | null {
+function roomOf(usage: Usage, { host, model }: Candidate): number | null {
   const reading = usage.state === 'on' ? usage.hosts.find((h) => h.host === host) : undefined;
   const a = reading?.state === 'read' ? counted(reading.accounts).find((x) => x.active) : undefined;
   const m = a?.models[model.toLowerCase()];
@@ -93,17 +94,20 @@ export function roomOf(usage: Usage, { host, model }: Candidate): number | null 
   return used.length ? 100 - Math.max(...used) : null;
 }
 
-// The order a start tries its candidates in. Critical work takes the first candidate alone. A grade's candidates (graded) put first
-// those whose room, less STARTED points per start of this poll on their host (started), leads the first candidate's by LEAD points,
-// most room first, then the rest in their order: a candidate of unknown room keeps its place, and an unknown first one keeps the
-// order. A strict list keeps its order.
+// The order a start tries its candidates in. Critical work takes the first candidate alone, and a strict list keeps its order. A
+// grade's candidates (graded) rank by room, less STARTED points per start of this poll on their host (started): another candidate
+// goes before the first one only when it leads that one's known room by LEAD points, and after the first one the others follow by
+// room, most first, ties in their order. A candidate of unknown room keeps its place.
 export function routed<C extends Candidate>(candidates: C[], { graded, critical, usage, started }: { graded: boolean; critical: boolean; usage: Usage; started: Partial<Record<Host, number>> }): C[] {
-  if (critical) return candidates.slice(0, 1);
-  const room = (c: C) => { const r = roomOf(usage, c); return r === null ? null : r - STARTED * (started[c.host] ?? 0); };
-  const base = graded && candidates[0] ? room(candidates[0]) : null;
-  if (base === null) return candidates;
-  const ahead = candidates.flatMap((c) => { const r = room(c); return r !== null && r >= base + LEAD ? [{ c, r }] : []; }).sort((x, y) => y.r - x.r).map(({ c }) => c);
-  return [...ahead, ...candidates.filter((c) => !ahead.includes(c))];
+  const [first, ...others] = candidates;
+  if (critical || !first) return candidates.slice(0, 1);
+  if (!graded) return candidates;
+  const room = new Map(candidates.map((c) => { const r = roomOf(usage, c); return [c, r === null ? null : r - STARTED * (started[c.host] ?? 0)]; }));
+  const known = others.filter((c) => room.get(c) !== null).sort((x, y) => (room.get(y) as number) - (room.get(x) as number));
+  const base = room.get(first) ?? null;
+  const ahead = base === null ? [] : known.filter((c) => (room.get(c) as number) >= base + LEAD);
+  const rest = known.filter((c) => !ahead.includes(c));
+  return [...ahead, first, ...others.filter((c) => !ahead.includes(c)).map((c) => (room.get(c) === null ? c : (rest.shift() as C)))];
 }
 
 // Each host's reading for the report: its reader and each account's 5-hour and 7-day percentages.

@@ -98,8 +98,10 @@ test('account usage: a graded start goes to the host whose signed-in room in its
   // Antigravity's model group leaves 85, most room first; three starts on it this poll leave 55.
   assert.deepEqual(order(usage(40), {}, [CLAUDE, CODEX, AGY]), ['antigravity', 'codex', 'claude']);
   assert.deepEqual(order(usage(40), { started: { antigravity: 3 } }, [CLAUDE, CODEX, AGY]), ['codex', 'claude', 'antigravity']);
-  // Unknown room keeps its place: an unknown first host keeps the order, an unknown other host is passed only by a leader.
-  assert.deepEqual(order(usage(0, at(10, 15), { host: 'claude', reader: 'test', state: 'unknown', why: 'test' }), {}, [CLAUDE, CODEX, AGY]), ['claude', 'codex', 'antigravity']);
+  // A first host with 5 points left keeps its place without a 10-point lead, and the others follow by room (14 before 12).
+  assert.deepEqual(order(usage(88, at(86, 10), signedIn('claude', at(95, 50))), {}, [CLAUDE, CODEX, AGY]), ['claude', 'antigravity', 'codex']);
+  // Unknown room keeps its place: an unknown first host stays first, an unknown other host is passed only by a leader.
+  assert.deepEqual(order(usage(0, at(10, 15), { host: 'claude', reader: 'test', state: 'unknown', why: 'test' }), {}, [CLAUDE, CODEX, AGY]), ['claude', 'antigravity', 'codex']);
   assert.deepEqual(order({ state: 'on', hosts: [claude, signedIn('antigravity', {}, { 'gemini-pro': at(10, 15) })] }, {}, [CLAUDE, CODEX, AGY]), ['antigravity', 'claude', 'codex']);
   assert.deepEqual(order({ state: 'off', why: 'test' }), ['claude', 'codex']);
   // A strict list keeps its order, and critical work keeps the first host alone.
