@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { check as lint, fill } from '../skills/workflow/text.mts';
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { delimiter, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { check as lint, fill, template } from '../skills/workflow/text.mts';
 
 const problems = (kind, values) => fill(kind, values).problems;
 const check = (text, template) => lint(text, template).problems;
@@ -22,7 +27,7 @@ test('fill numbers the review items', () => {
 test('fill lists the screenshots of seven changed views as proof of a pull request', () => {
   const views = ['Login', 'Settings page', 'Dashboard', 'Profile', 'Billing history', 'Team members', 'Audit log'];
   const proof = views.map((view) => { const file = view.toLowerCase().replace(' ', '-'); return `${view}: ![${view} before](./${file}-before.png) ![${view} after](./${file}-after.png)`; });
-  const pr = fill('pr', { summary: 'The theme changes.', before: ['Light.'], after: ['Dark.'], how: ['The theme file.'], why: ['Contrast.'], proof, checks: ['The tests passed.'], tests: 'None.', risk: 'Low.' });
+  const pr = fill('pr', { summary: 'The theme changes.', before: ['Light.'], after: ['Dark.'], how: ['The theme file.'], why: ['Contrast.'], closes: ['none'], proof, checks: ['The tests passed.'], tests: 'None.', risk: 'Low.' });
   assert.deepEqual(pr.problems, []);
   assert.ok(pr.text.includes('**Proof:**\n- Login: ![Login before](./login-before.png) ![Login after](./login-after.png)\n- Settings page: ![Settings page before](./settings-page-before.png)'));
   assert.ok(pr.text.includes('- Audit log: ![Audit log before](./audit-log-before.png) ![Audit log after](./audit-log-after.png)\n\n'));
@@ -96,4 +101,43 @@ test('the question kind keeps the question short, named and free of IDs', () => 
   ]);
   assert.deepEqual(problems('question', { ...base, decision: 'Land abc12345 now?' }), ['"Land abc12345 now?" holds an ID: name the thing in words, and give the ID in where or state']);
   assert.equal(problems('question', { ...base, decision: `${'Merge '.repeat(22)}now?` })[0], 'question: "CedarLoom plugins: Merge Merge Merge Mer..." is 155 characters with where, over 140');
+});
+
+test('a pull request names the issue it closes, or none', () => {
+  const pr = { summary: 'The theme changes.', before: ['Light.'], after: ['Dark.'], how: ['The theme file.'], why: ['Contrast.'], proof: ['N/A: no view.'], checks: ['The tests passed.'], tests: 'None.', risk: 'Low.' };
+  assert.deepEqual(problems('pr', pr), ['closes: missing']);
+  assert.ok(fill('pr', { ...pr, closes: ['acme/app#7'] }).text.includes('## Linked issue\n\nCloses acme/app#7\n'));
+  assert.ok(fill('pr', { ...pr, closes: ['none'] }).text.includes('## Linked issue\n\nNone\n'));
+  assert.deepEqual(problems('pr', { ...pr, closes: ['none', 'acme/app#7'] }), ['closes: none is no owner/repo#number']);
+});
+
+test('check refuses a template closing line left empty', () => {
+  const template = '## Linked issue\n\n<!-- The issue this closes. -->\n\nCloses #\n';
+  assert.deepEqual(check('## Linked issue\n\nCloses #\n', template), ["closing line: write Closes owner/repo#number for the task's issue, or None when it has none"]);
+  assert.deepEqual(check('## Linked issue\n\nRelated: acme/app#7\n', template), ["closing line: write Closes owner/repo#number for the task's issue, or None when it has none"]);
+  assert.deepEqual(check('## Linked issue\n\nCloses acme/app#7\n', template), []);
+  assert.deepEqual(check('## Linked issue\n\nNone\n', template), []);
+});
+
+test('template takes the checkout\'s own, else the owner\'s default, and says why there is none', () => {
+  const root = mkdtempSync(join(tmpdir(), 'text-template-'));
+  // A fake gh: prints the path it was asked for, or fails as gh does for a missing file.
+  const gh = join(root, 'gh');
+  writeFileSync(gh, '#!/bin/sh\nprintf -- "---\\nname: x\\n---\\n\\n## From %s\\n" "$4"\n', { mode: 0o755 });
+  const missing = join(root, 'gh-404');
+  writeFileSync(missing, '#!/bin/sh\necho "gh: Not Found (HTTP 404)" >&2\nexit 1\n', { mode: 0o755 });
+  const own = join(root, 'own');
+  mkdirSync(join(own, 'docs'), { recursive: true });
+  writeFileSync(join(own, 'docs', 'PULL_REQUEST_TEMPLATE.md'), '## Own\n');
+  assert.deepEqual(template('pr', 'acme', own, gh), { text: '## Own\n', from: join('docs', 'PULL_REQUEST_TEMPLATE.md') });
+  // A checkout without one: the command reads the owner's default through the gh on PATH and drops its front matter.
+  const bare = join(root, 'bare');
+  mkdirSync(bare);
+  const out = execFileSync(process.execPath, [fileURLToPath(new URL('../skills/workflow/text.mts', import.meta.url)), 'template', 'pr', 'acme', 'pr.md'], { cwd: bare, env: { ...process.env, PATH: `${root}${delimiter}${process.env.PATH}` }, encoding: 'utf8' });
+  assert.equal(out, 'pr.md (from acme/.github/.github/pull_request_template.md)\n');
+  assert.equal(readFileSync(join(bare, 'pr.md'), 'utf8'), '## From repos/acme/.github/contents/.github/pull_request_template.md\n');
+  assert.deepEqual(template('issue', 'acme', bare, missing), { text: null, note: 'neither the checkout nor acme/.github has a work issue template: fill the goal or bug kind' });
+  mkdirSync(join(own, '.github', 'ISSUE_TEMPLATE'), { recursive: true });
+  writeFileSync(join(own, '.github', 'ISSUE_TEMPLATE', 'bug.yml'), 'name: Bug\n');
+  assert.deepEqual(template('issue', 'acme', own, gh), { text: null, note: "the repository's own issue templates hold no work.md: fill the goal or bug kind" });
 });

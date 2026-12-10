@@ -228,13 +228,16 @@ Agents write GitHub texts as field values; one script fills the template of the 
 node plugins/cedarloom/skills/workflow/text.mts <kind>                          # the kind's fields and limits, as JSON
 node plugins/cedarloom/skills/workflow/text.mts <kind> <fields file> <out file> # fill, lint, write
 node plugins/cedarloom/skills/workflow/text.mts check <file> [<template file>]  # lint a text from a project's own template
+node plugins/cedarloom/skills/workflow/text.mts template <pr|issue> <owner> <out file>  # write the template a pull request or work issue starts from
 ```
 
 - Kinds: `goal` and `bug` (issues), `pr`, `review` (findings or the answers to them), `comment` (item comments and reports), `question` (the question tool and an item ask, as JSON with both forms), `release`.
 - Each kind opens with its summary: the result, decision or request. Then come what changed and why, the evidence, open points and reference detail.
 - The `comment` and `review` kinds take `agent`: `yes` for a comment posted under the owner's login, which then ends with the agent line.
-- `check` skips each line that the template file also holds: that text is the project's.
-- Exit 0 writes the file and prints its path; it never writes through a link. Exit 1 prints one line per problem and writes nothing. Exit 2 is a usage error or a file it cannot read.
+- `check` skips each line that the template file also holds: that text is the project's. A template with an empty closing line (`Closes #`) needs the text to fill it as `Closes owner/repo#number`, or say `None`.
+- The `pr` kind's `closes` is required: the task's issue as `owner/repo#number`, or `none` for a task without one.
+- `template`, run in the checkout's root, writes the repository's own template: for `pr` a `pull_request_template.md` in `.github/`, the root or `docs/` (any case), for `issue` `.github/ISSUE_TEMPLATE/work.md`. Without it, it reads the owner's default (`.github/pull_request_template.md` or `.github/ISSUE_TEMPLATE/work.md` of `<owner>/.github`) through `gh api`, as GitHub shows it for a repository without its own. YAML front matter is left out. The written file is the run's copy: read it once per run. Exit 1 writes nothing and prints why: no template, the repository's own issue templates without `work.md`, or a failed read with gh's message; the agent then writes the kind.
+- Exit 0 writes the file and prints its path (`template` adds where it came from); it never writes through a link. Exit 1 prints one line per problem and writes nothing. Exit 2 is a usage error or a file it cannot read.
 - The lint refuses:
   - a missing or unknown field, a list outside its item range, a value over its word limit;
   - a sentence over 25 words (20 in a step), a value over 6 sentences (a summary over 3);

@@ -2,10 +2,15 @@
 // Usage: node text.mts <kind> <fields file> <out file>: fills the kind's template from the fields (JSON), lints it and writes <out file>
 // for --body-file (the question kind writes JSON with both question forms); prints the path. Exit 1 prints one line per problem and writes nothing.
 // Usage: node text.mts check <file> [<template file>]: lints a text written to a project's own template, the template's own lines left out; exit 1 on a problem.
+// Usage: node text.mts template <pr|issue> <owner> <out file>: writes the template a new pull request or work issue starts from, the
+// checkout's own, else the owner's default in <owner>/.github, and prints where it came from; exit 1 prints why there is none.
 // A "warning:" line (two sentences that may say one fact twice) changes no exit code.
 // Exit 2 on a usage error or a file it cannot read.
-import { closeSync, constants, openSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { closeSync, constants, openSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { program } from '../../hooks/git-program.mts';
 import { KIND_CHECKS, KINDS, type Field, type Values } from './text-kinds.mts';
 
 const SENTENCE_WORDS = 25;
@@ -145,18 +150,67 @@ export function fill(kind: string, values: Values): { text: string; problems: []
 
 // A text written without a template script: prose lines only, so tables, headings and HTML comments pass.
 // Lines that the project's own template holds are its text, not the writer's: they pass too.
+// A template's closing line left for the writer (`Closes #`) needs the issue filled in, or None for a task without one.
 export const check = (text: string, template = '') => {
   const fixed = new Set(template.split('\n').map((line) => line.trim()).filter(Boolean));
-  return lint(uncommented(text.replace(/```[\s\S]*?```|~~~[\s\S]*?~~~/g, '')).split(/\n\s*\n/)
+  const result = lint(uncommented(text.replace(/```[\s\S]*?```|~~~[\s\S]*?~~~/g, '')).split(/\n\s*\n/)
     .map((block) => block.split('\n').filter((line) => !/^\s*(\||#{1,6}(\s|$))/.test(line) && !fixed.has(line.trim())).join('\n'))
     .map((value, i) => ({ where: `paragraph ${i + 1}`, value, instruction: false })));
+  if (/^\s*(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?) #\s*$/im.test(template) && !/^\s*(?:(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?) [\w.-]+\/[\w.-]+#[1-9]\d*|none)\s*$/im.test(uncommented(text))) {
+    result.problems.push("closing line: write Closes owner/repo#number for the task's issue, or None when it has none");
+  }
+  return result;
+};
+
+const entries = (folder: string) => { try { return readdirSync(folder); } catch { return undefined; } };
+const FRONT_MATTER = /^---\r?\n[\s\S]*?\r?\n---\r?\n+/;
+// A shown line of a server's or a program's text: no control or bidirectional characters that rewrite the terminal.
+const shown = (value: string) => (value.trim().split('\n')[0] ?? '').replace(/[\p{Cc}\p{Cf}]/gu, '?');
+
+// The template a new pull request (pr) or work issue (issue) starts from, as GitHub finds it: the checkout's own (any case of the
+// name; a pull request's in .github/, the root or docs/), else the owner's default in <owner>/.github, read through gh.
+// A checkout with issue templates of its own and no work.md among them gets none: GitHub then shows no default of the owner.
+export function template(kind: 'pr' | 'issue', owner: string, folder = '.', gh = program('gh')): { text: string; from: string } | { text: null; note: string } {
+  const name = kind === 'pr' ? 'pull_request_template.md' : 'work.md';
+  const fallback = `fill the ${kind === 'pr' ? 'pr' : 'goal or bug'} kind`;
+  for (const place of kind === 'pr' ? ['.github', '', 'docs'] : [join('.github', 'ISSUE_TEMPLATE')]) {
+    const found = entries(join(folder, place))?.find((entry) => entry.toLowerCase() === name);
+    if (found) return { text: readFileSync(join(folder, place, found), 'utf8').replace(FRONT_MATTER, ''), from: join(place, found) };
+  }
+  if (kind === 'issue' && entries(join(folder, '.github', 'ISSUE_TEMPLATE'))?.length) return { text: null, note: `the repository's own issue templates hold no ${name}: ${fallback}` };
+  const path = `.github/${kind === 'pr' ? name : `ISSUE_TEMPLATE/${name}`}`;
+  if (!gh) return { text: null, note: `gh is not on PATH, so ${owner}/.github/${path} was not read: ${fallback}` };
+  try {
+    const text = execFileSync(gh, ['api', '-H', 'Accept: application/vnd.github.raw+json', `repos/${owner}/.github/contents/${path}`], {
+      env: { ...process.env, GH_PROMPT_DISABLED: '1' }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 30_000, killSignal: 'SIGKILL', windowsHide: true,
+    });
+    return { text: text.replace(FRONT_MATTER, ''), from: `${owner}/.github/${path}` };
+  } catch (error) {
+    const said = shown(String((error as { stderr?: unknown }).stderr ?? '')) || shown((error as Error).message);
+    return { text: null, note: /HTTP 404/.test(said) ? `neither the checkout nor ${owner}/.github has a ${kind === 'pr' ? 'pull request' : 'work issue'} template: ${fallback}` : `could not read ${owner}/.github/${path} (${said}): ${fallback}` };
+  }
+}
+
+// O_NOFOLLOW: a link planted at the out path never redirects the write to another file.
+const write = (to: string, text: string) => {
+  const fd = openSync(to, constants.O_WRONLY | constants.O_CREAT | constants.O_TRUNC | constants.O_NOFOLLOW, 0o644);
+  try { writeFileSync(fd, text); } finally { closeSync(fd); }
 };
 
 const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } };
 if (isMain()) {
   const [kind, from, to, extra] = process.argv.slice(2);
   try {
-    if (kind === 'check' && from !== undefined && extra === undefined) {
+    if (kind === 'template' && (from === 'pr' || from === 'issue') && to !== undefined && /^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/.test(to) && extra !== undefined && process.argv.length === 6) {
+      const found = template(from, to);
+      if (found.text === null) {
+        console.error(found.note);
+        process.exitCode = 1;
+      } else {
+        write(extra, found.text);
+        console.log(`${extra} (from ${found.from})`);
+      }
+    } else if (kind === 'check' && from !== undefined && extra === undefined) {
       const { problems, warnings } = check(readFileSync(from, 'utf8'), to === undefined ? '' : readFileSync(to, 'utf8'));
       for (const line of [...problems, ...warnings.map((w) => `warning: ${w}`)]) console.error(line);
       process.exitCode = problems.length ? 1 : 0;
@@ -169,12 +223,10 @@ if (isMain()) {
       for (const line of [...result.problems, ...result.warnings.map((w) => `warning: ${w}`)]) console.error(line);
       if (result.text === null) process.exitCode = 1;
       else {
-        // O_NOFOLLOW: a link planted at the out path never redirects the write to another file.
-        const fd = openSync(to, constants.O_WRONLY | constants.O_CREAT | constants.O_TRUNC | constants.O_NOFOLLOW, 0o644);
-        try { writeFileSync(fd, result.text); } finally { closeSync(fd); }
+        write(to, result.text);
         console.log(to);
       }
-    } else throw new Error(`usage: node text.mts <kind> [<fields file> <out file>] or check <file> [<template file>]; kinds: ${Object.keys(KINDS).join(', ')}`);
+    } else throw new Error(`usage: node text.mts <kind> [<fields file> <out file>], check <file> [<template file>] or template <pr|issue> <owner> <out file>; kinds: ${Object.keys(KINDS).join(', ')}`);
   } catch (error) {
     console.error(error instanceof Error ? error.message : String(error));
     process.exitCode = 2;
