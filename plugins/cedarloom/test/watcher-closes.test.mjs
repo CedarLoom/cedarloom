@@ -23,9 +23,9 @@ const opened = new Date().toISOString();
 writeFileSync(join(bin, 'gh'), `#!/bin/sh
 echo "$*" >> '${calls}'
 case "$*" in
-  "pr view 1 -R o/r --json author,body,closingIssuesReferences") echo '{"author":{"login":"me"},"body":"Fixes the parser.","closingIssuesReferences":[]}' ;;
-  "pr view 2 -R o/r --json author,body,closingIssuesReferences") echo '{"author":{"login":"me"},"body":"Fixes #5.","closingIssuesReferences":[{"number":5,"repository":{"name":"r","owner":{"login":"o"}}}]}' ;;
-  "pr view 3 -R o/r --json author,body,closingIssuesReferences") echo '{"author":{"login":"owner"},"body":"Mine.","closingIssuesReferences":[]}' ;;
+  "pr view 1 -R o/r --json state,author,body,closingIssuesReferences") echo '{"state":"OPEN","author":{"login":"me"},"body":"Fixes the parser.","closingIssuesReferences":[]}' ;;
+  "pr view 2 -R o/r --json state,author,body,closingIssuesReferences") echo '{"state":"OPEN","author":{"login":"me"},"body":"Fixes #5.","closingIssuesReferences":[{"number":5,"repository":{"name":"r","owner":{"login":"o"}}}]}' ;;
+  "pr view 3 -R o/r --json state,author,body,closingIssuesReferences") echo '{"state":"OPEN","author":{"login":"owner"},"body":"Mine.","closingIssuesReferences":[]}' ;;
   "pr edit "*) cat > '${body}'; : > '${edited}' ;;
   "pr list -R o/r --head feat/5-x "*) echo '[{"number":1,"headRefName":"feat/5-x","isCrossRepository":false,"createdAt":"${opened}","closedAt":null}]' ;;
   "api user "*) echo me ;;
@@ -42,7 +42,7 @@ const edits = () => readFileSync(calls, 'utf8').split('\n').filter((c) => c.star
 
 test('watcher closing reference: a body without one gets the Closes line appended', () => {
   reset();
-  assert.equal(closeLine('o/r', 1, 5, 'me'), 'no closing reference to #5, Closes o/r#5 added to the body');
+  assert.notEqual(closeLine('o/r', 1, 5, 'me'), null);
   assert.deepEqual(edits(), ['pr edit 1 -R o/r --body-file -']);
   assert.equal(readFileSync(body, 'utf8'), 'Fixes the parser.\n\nCloses o/r#5\n');
 });

@@ -1340,12 +1340,12 @@ function unfinished(repo: string, n: number): boolean {
   }
 }
 
-// The fallback for the brief's `Closes` line, so the merge closes issue: pull request n of repo, by the watcher's login (self), gets
+// The fallback for the brief's `Closes` line, so the merge closes issue: open pull request n of repo, by the watcher's login (self), gets
 // `Closes <repo>#<issue>` appended to its body when GitHub links no closing reference to that issue. Another author's text stays as it
 // is. The log line, or null when nothing changed.
 export function closeLine(repo: string, n: number, issue: number, self: string): string | null {
-  const pr = JSON.parse(gh('pr', 'view', String(n), '-R', repo, '--json', 'author,body,closingIssuesReferences')) as { author: { login: string } | null; body: string; closingIssuesReferences: { number: number; repository: { name: string; owner: { login: string } } }[] };
-  if (pr.author?.login.toLowerCase() !== self.toLowerCase() || pr.closingIssuesReferences.some((i) => i.number === issue && `${i.repository.owner.login}/${i.repository.name}`.toLowerCase() === repo.toLowerCase())) return null;
+  const pr = JSON.parse(gh('pr', 'view', String(n), '-R', repo, '--json', 'state,author,body,closingIssuesReferences')) as { state: string; author: { login: string } | null; body: string; closingIssuesReferences: { number: number; repository: { name: string; owner: { login: string } } }[] };
+  if (pr.state !== 'OPEN' || pr.author?.login.toLowerCase() !== self.toLowerCase() || pr.closingIssuesReferences.some((i) => i.number === issue && `${i.repository.owner.login}/${i.repository.name}`.toLowerCase() === repo.toLowerCase())) return null;
   ghRun(['pr', 'edit', String(n), '-R', repo, '--body-file', '-'], `${pr.body.trimEnd()}\n\nCloses ${repo}#${issue}\n`);
   return `no closing reference to #${issue}, Closes ${repo}#${issue} added to the body`;
 }
