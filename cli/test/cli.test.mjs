@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join, relative, resolve } from 'node:path';
 import { test } from 'node:test';
@@ -187,7 +187,8 @@ test('cli: config compare finds a Codex install from a branch checkout with untr
   const codex = join(home, 'codex');
   // Codex's cache holds this repository's plugin, whose hooks/codex.json has more hooks than the one trusted below.
   mkdirSync(join(codex, 'plugins', 'cache', 'cedarloom', 'cedarloom'), { recursive: true });
-  symlinkSync(join(PLUGINS, 'cedarloom'), join(codex, 'plugins', 'cache', 'cedarloom', 'cedarloom', '9.9.0'));
+  // A copy, as Codex installs it: Codex loads no linked version folder.
+  cpSync(join(PLUGINS, 'cedarloom'), join(codex, 'plugins', 'cache', 'cedarloom', 'cedarloom', '9.9.0'), { recursive: true });
   writeFileSync(join(codex, 'config.toml'), [
     '[marketplaces.cedarloom]', 'source_type = "local"', 'source = "/src/cedarloom"', '',
     '[plugins."cedarloom@cedarloom"]', 'enabled = true', '',
@@ -242,28 +243,6 @@ test('cli: config compare names a machine grade row as the fix of a default role
   assert.deepEqual(row('models.build'), { host: 'claude-code', key: 'models.build', suggested: 'opus high', actual: 'fable high', state: 'differs', fix: 'cedarloom config set grades.claude.frontier null' });
   assert.equal(row('models.review').actual, 'claude sonnet high');
   assert.equal(row('models.review').fix, 'cedarloom config set models.review null');
-});
-
-test('cli: config compare finds Codex hook trust stale once the plugin folder changes', () => {
-  const { home, cli } = setup('{}');
-  const bin = join(home, 'bin');
-  mkdirSync(bin);
-  writeFileSync(join(bin, 'gh'), '#!/bin/sh\necho cedarloom-v9.9.0\n', { mode: 0o755 });
-  const codex = join(home, 'codex');
-  const plugin = join(codex, 'plugins', 'cache', 'cedarloom', 'cedarloom', '9.9.0');
-  mkdirSync(join(plugin, 'hooks'), { recursive: true });
-  mkdirSync(join(plugin, '.codex-plugin'));
-  writeFileSync(join(plugin, 'hooks', 'codex.json'), '{"hooks":{"PreToolUse":[{"hooks":[{"type":"command","command":"true"}]}]}}');
-  writeFileSync(join(plugin, '.codex-plugin', 'plugin.json'), '{"name":"cedarloom","version":"9.9.0","hooks":"./hooks/codex.json"}');
-  // The content hash codex-cli 0.174.0 lists for this folder (app-server hooks/list).
-  writeFileSync(join(codex, 'config.toml'), [
-    '[hooks.state."cedarloom@cedarloom:hooks/codex.json:pre_tool_use:0:0"]', 'trusted_hash = "sha256:a"',
-    'trusted_content_hash = "sha256:3bc2c3eaadeb80928e697f96c987c52f18a4b50fe35b6150e240e97ffa85f197"', '',
-  ].join('\n'));
-  const hooks = () => JSON.parse(cli.env({ PATH: bin, CODEX_HOME: codex })('config', 'compare').stdout).rows.find((r) => r.host === 'codex' && r.key === 'hooks')?.state;
-  assert.equal(hooks(), 'match');
-  writeFileSync(join(plugin, 'README.md'), 'x');
-  assert.equal(hooks(), 'differs');
 });
 
 test('cli: update names a worker or coordinator that runs or waits for an answer as kept running, not one that stopped or ended', () => {

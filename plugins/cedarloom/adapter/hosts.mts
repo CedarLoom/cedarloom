@@ -45,18 +45,34 @@ export function flags({ host, mode, model, effort }: Worker): string[] {
   return [...(mode === 'auto' ? ['--mode', 'auto'] : mode === 'bypassPermissions' ? ['--dangerously-skip-permissions'] : []), ...(model === undefined ? [] : ['--model', model])];
 }
 
+// The entries of a checkout's .codex that can name hooks for Codex or turn its hooks off.
+const CODEX_HOOK_FILES = ['hooks.json', 'hooks', 'config.toml'];
+
 // With --dangerously-bypass-hook-trust, Codex would also run hooks the branch itself carries, unreviewed and outside its sandbox, and
-// in a linked worktree those of the main checkout too: a Codex worker does not start where either one's .codex is no folder or holds
-// anything that can name hooks. Nothing is read: a config's text can hide a key in escapes, and a link could point anywhere.
-// main: the main checkout, the folder that holds the repository's common git folder.
-export function refuseBranchHooks(w: Worker, worktree: string, main: string) {
+// in a linked worktree those of the main checkout too; without it, a project config.toml can turn the CedarLoom hooks off. So a Codex
+// worker does not start where either one's .codex is no folder or holds anything that can name hooks. Nothing is read: a config's text
+// can hide a key in escapes, and a link could point anywhere.
+// branch: the branch's worktree, or, where the runtime makes the worktree itself, its commit and a lister that prints git ls-tree -z
+// of a tree-ish. Tree names compare case-folded, and any non-ASCII name in .codex refuses, since macOS checks out names that differ
+// in case or by a ligature (conﬁg.toml) as one. main: the main checkout, the folder that holds the repository's common git folder.
+export function refuseBranchHooks(w: Worker, branch: string | { commit: string; lsTree: (tree: string) => string }, main: string) {
   if (w.host !== 'codex') return;
   const there = (path: string) => { try { lstatSync(path); return true; } catch { return false; } };
-  for (const [checkout, what] of [[worktree, 'the branch'], [main, 'the main checkout']] as const) {
+  const holds = (checkout: string) => {
     const dir = join(checkout, '.codex');
-    if (there(dir) && (!lstatSync(dir).isDirectory() || ['hooks.json', 'hooks', 'config.toml'].some((name) => there(join(dir, name))))) {
-      throw new Error(`${what} has a .codex that is no folder, or .codex/hooks.json, .codex/hooks or .codex/config.toml, which a Codex worker could run as hooks unreviewed: start it on another host`);
-    }
+    return there(dir) && (!lstatSync(dir).isDirectory() || CODEX_HOOK_FILES.some((name) => there(join(dir, name))));
+  };
+  const inTree = ({ commit, lsTree }: { commit: string; lsTree: (tree: string) => string }) => {
+    // Each entry of ls-tree -z: "<mode> <type> <object>\t<name>".
+    const entries = (tree: string) => lsTree(tree).split('\0').filter(Boolean).map((entry) => {
+      const [meta = '', name = ''] = entry.split('\t');
+      const [, type, object = ''] = meta.split(' ');
+      return { type, object, name: name.toUpperCase().toLowerCase() };
+    });
+    return entries(commit).some((e) => e.name === '.codex' && (e.type !== 'tree' || entries(e.object).some((c) => CODEX_HOOK_FILES.includes(c.name) || /[^\x20-\x7e]/.test(c.name))));
+  };
+  for (const [has, what] of [[typeof branch === 'string' ? holds(branch) : inTree(branch), 'the branch'], [holds(main), 'the main checkout']] as const) {
+    if (has) throw new Error(`${what} has a .codex that is no folder, or .codex/hooks.json, .codex/hooks or .codex/config.toml, which could run hooks unreviewed in a Codex worker or turn its CedarLoom hooks off: start it on another host`);
   }
 }
 

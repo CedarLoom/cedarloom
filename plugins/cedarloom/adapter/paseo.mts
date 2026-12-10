@@ -3,6 +3,7 @@
 // Usage: node paseo.mts start --repo <path> --branch <name> [--base <name>] --brief-file <path> --host <host> --permission-mode <mode> [--model <model>]
 //   [--effort <level>] [--worktrees-beside-clone] | status <job> | stop <job> | cleanup <job>
 import { execFileSync } from 'node:child_process';
+import { refuseUntrustedHooks } from './codex-trust.mts';
 import { prompt, type Host } from './hosts.mts';
 import { BRIEF, git, program, PROMPT, readJob, readResult, removeJob, RESULT, startJob, stateDir, writeBrief, writeJob, type Result } from './plain.mts';
 
@@ -61,6 +62,8 @@ const PASEO_MODES: Record<Host, Record<string, string>> = {
 function start(argv: string[]) {
   return startJob(argv, jobsDir(), [RESULT, BRIEF], ({ job, worktree, repo, branch, brief, worker }) => {
     const { host, mode = '', model, effort } = worker;
+    // Paseo starts Codex without --dangerously-bypass-hook-trust; startJob removes the worktree on the throw.
+    refuseUntrustedHooks(host);
     const paseoMode = PASEO_MODES[host][mode];
     if (paseoMode === undefined) throw new Error(`Paseo runs ${host} in no ${mode} mode: set workerPermissionMode to another mode`);
     writeBrief(worktree, brief);
