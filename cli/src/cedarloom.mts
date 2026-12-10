@@ -57,7 +57,7 @@ export const USAGE = `usage: cedarloom <command>
   todo [--json | --script <file>]  the open steps only the owner can take, or one bash script that runs them, each after a y/N
   ${REPORT_USAGE}
                                    the most used tools, skills and subagents of your sessions, and a chart page of them
-  overview [--json] [--since <t>]  the watcher's health, work in progress, open pull requests, merges within --since (24h; m, h or d), held and next starts
+  overview [--json] [--since <t>]  the watcher's health, its limits' use, work in progress, open pull requests, merges within --since (24h; m, h or d), held and next starts
   queue [--json]                   what starts next, in the watcher's order, then the queued issues its last poll did not reach
   queue add <owner/repo#n> [<pos>] add an issue to the queue, at position pos (1 is the top) or last
   queue move <owner/repo#n> <pos>  move a queued issue to position pos
@@ -194,7 +194,7 @@ function report(args: string[]): Command {
 const REPO_KEYS = ['models', 'features', 'mode', 'merge', 'sensitivePaths', 'hotFiles', 'trustedAuthors', 'alerts', 'resumeOnReply', 'daysKept', 'readyIssues', 'schedules', 'dispatchWorkflows'];
 
 // The keys of a repository's watch entry, under watch.repos or an owner's watch.owners.<login>.repos.
-const WATCH_KEYS = ['path', 'priority', 'enabled'];
+const WATCH_KEYS = ['path', 'priority', 'enabled', 'maxWorkers', 'maxOpenPullRequests'];
 
 // The path of a dotted key. Under repos, watch.repos or watch.owners.<login>.repos, a segment holding a / starts an owner/repo name
 // that keeps its dots, up to the next key of a repository's section under repos (repos.o/site.github.io.merge is repos,
@@ -1135,6 +1135,8 @@ const FOLLOW_UP = /^CedarLoom follow-up \d+ of 2\b/;
 const PR_NODE = 'number title url repository { nameWithOwner isFork isArchived viewerPermission }';
 type FoundPr = { number: number; title: string; url: string; repository: { nameWithOwner: string; isFork: boolean; isArchived: boolean; viewerPermission: string | null } };
 type OpenNode = FoundPr & { mergeStateStatus: string; labels: { nodes: { name: string }[] }; commits: { nodes: { commit: { statusCheckRollup: { state: string } | null } }[] }; comments: { totalCount: number; nodes: { author: { login: string } | null; body: string }[] } };
+// A scope's use against its limits after the watcher's last poll (Scope in the plugin's watcher/order.mts): the host has no maxWorkers there.
+type Scope = { name: string; maxWorkers?: number; maxOpenPullRequests: number; workers: number; open: number; starting: number };
 type Overview = ReturnType<typeof overview>;
 
 // What the watcher does, from its status, list and log and one GraphQL request: the open and recently merged pull requests of the
@@ -1224,7 +1226,7 @@ function overview(since: number) {
   // A start order that cannot be read warns and leaves next empty, as GitHub does its parts.
   let next: StartRow[] = [];
   try { next = startOrder().slice(0, 10); } catch (e) { warn((e as Error).message); }
-  return { since: from, health, inProgress: inProgressJobs, pullRequests, merged, held, next };
+  return { since: from, health, limits: (s['scopes'] as Scope[] | undefined) ?? [], inProgress: inProgressJobs, pullRequests, merged, held, next };
 }
 
 function printOverview(o: Overview) {
@@ -1233,6 +1235,8 @@ function printOverview(o: Overview) {
   console.log(`last end: ${h.ended === null ? 'none logged' : printable(h.ended)}`);
   console.log(`runtime ${h.runtime}, maxWorkers ${h.maxWorkers}, ${o.inProgress.length} in progress`);
   const section = (title: string, rows: unknown[], text: () => string) => console.log(`\n${title} (${rows.length})${rows.length ? `\n${text()}` : ''}`);
+  const limits = o.limits.map((l) => [l.name, `${l.workers}${l.maxWorkers === undefined ? '' : `/${l.maxWorkers}`}`, `${l.open}+${l.starting}/${l.maxOpenPullRequests}`]);
+  section('Limits: workers, open pull requests + starting ones', limits, () => table(['SCOPE', 'WORKERS', 'OPEN'], limits, 0));
   const work = o.inProgress.map((j) => [j.kind, j.runtime, ago(j.started), j.status, `${j.repo}${j.numbers.map((n) => ` #${n}`).join('')}`]);
   section('In progress', work, () => table(['KIND', 'RUNTIME', 'AGE', 'STATUS', 'WHAT'], work, 4, o.inProgress.map((j) => [j.schedule, ...(j.alerts ?? []).map((a) => `alert ${a}`), ...j.titles].filter(Boolean).join('; '))));
   const prs = o.pullRequests.map((p) => [`${p.repo}#${p.number}`, p.checks, p.mergeState, `${p.followUps ?? '?'}/2`, p.title, p.url]);
