@@ -1,5 +1,30 @@
 # Changelog
 
+## [0.3.0](https://github.com/CedarLoom/app/compare/v0.2.0...v0.3.0) (2026-12-10)
+
+
+### ⚠ BREAKING CHANGES
+
+* remove the workflow viewer and the cl-workflow plugin locator ([#203](https://github.com/CedarLoom/app/issues/203))
+
+### Features
+
+* a Tasks dashboard with scores, phase timelines and trends ([#214](https://github.com/CedarLoom/app/issues/214)) ([9e8af70](https://github.com/CedarLoom/app/commit/9e8af706a9f29d1c5cca14ac6ab932965e904a8f))
+* dashboards for the watcher, the start queue, owner steps and setup checks ([#211](https://github.com/CedarLoom/app/issues/211)) ([fa8619c](https://github.com/CedarLoom/app/commit/fa8619c4e7860274b27f5ee6ac63866ed88d9d63))
+* show CedarLoom's host config, owner steps and shortcuts ([#210](https://github.com/CedarLoom/app/issues/210)) ([972f350](https://github.com/CedarLoom/app/commit/972f3500cf6c373d1c795a0af7eb726794c6fd06))
+
+
+### Bug Fixes
+
+* **deps:** bump css-what from 6.2.2 to 8.1.0 ([#212](https://github.com/CedarLoom/app/issues/212)) ([a13b7bc](https://github.com/CedarLoom/app/commit/a13b7bcc765c30c076611c9f99ed0c72f9b573f4))
+* **release:** publish in the environment npm that the trusted publisher names ([#206](https://github.com/CedarLoom/app/issues/206)) ([606994f](https://github.com/CedarLoom/app/commit/606994f1afc749e74ad8fabb5f0b3b257bb9332c))
+* **typos:** leave the generated CHANGELOG.md out of the spelling check ([#213](https://github.com/CedarLoom/app/issues/213)) ([e7e9f09](https://github.com/CedarLoom/app/commit/e7e9f09f4b53dcbc03b4ba16bff7a7b87b7481f7))
+
+
+### Code Refactoring
+
+* remove the workflow viewer and the cl-workflow plugin locator ([#203](https://github.com/CedarLoom/app/issues/203)) ([11562ba](https://github.com/CedarLoom/app/commit/11562ba407e76a06bd9ab67035b7e430a698d35d))
+
 ## [0.2.0](https://github.com/CedarLoom/app/compare/v0.1.0...v0.2.0) (2026-12-09)
 
 
