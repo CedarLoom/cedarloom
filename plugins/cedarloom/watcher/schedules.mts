@@ -1,6 +1,6 @@
 // The watcher's scheduled runs (docs/watcher.md#scheduled-runs), without I/O: whether a run is on and due, the brief it gets and the
 // issue it leaves. Each run is a skill audit that changes nothing; the owner runs the approved part in a session.
-import type { Host } from '../skills/coordinate/host-usage.mts';
+import type { Host } from './host-usage.mts';
 import { PUBLIC } from './alerts.mts';
 
 // Each run's skill and its arguments.

@@ -4,8 +4,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { admit, capacity, estimate, measure, parseHost, parsePs, parseSysctl, parseVmStat, reserved, SWAP_BURST, SWAP_DRIFT, SWAP_RATE } from '../skills/coordinate/host-capacity.mts';
-import { readHost } from '../skills/coordinate/host-usage.mts';
+import { admit, capacity, estimate, measure, parseHost, parsePs, parseSysctl, parseVmStat, reserved, SWAP_BURST, SWAP_DRIFT, SWAP_RATE } from '../watcher/host-capacity.mts';
+import { readHost } from '../watcher/host-usage.mts';
 
 const GiB = 2 ** 30;
 const OFF = { state: 'off', why: 'usage.enabled is false' };

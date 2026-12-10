@@ -1,11 +1,11 @@
 // The watcher's decisions for one open pull request, without I/O (docs/watcher.md): whose text counts, how many follow-ups ran,
 // whether to start one, hand the pull request to the owner, merge it or wait, and the brief a follow-up worker gets.
 import { fileURLToPath } from 'node:url';
-import { checkStates, FAILED, type Check } from '../skills/coordinate/merge.mjs';
-import { ownerOnly, unsafe } from '../skills/coordinate/merge-checks.mjs';
-import { OWNER_ONLY, OWNER_ONLY_NAMES, RATE_LIMIT } from '../skills/coordinate/policy.mjs';
-import { trusts } from '../skills/coordinate/precheck.mjs';
-import { AGENT_LINE, byAgent } from '../skills/coordinate/thread.mjs';
+import { checkStates, FAILED, type Check } from './merge.mjs';
+import { ownerOnly, unsafe } from './merge-checks.mjs';
+import { OWNER_ONLY, OWNER_ONLY_NAMES, RATE_LIMIT } from './policy.mjs';
+import { trusts } from '../pipeline/precheck.mjs';
+import { AGENT_LINE, byAgent } from '../pipeline/thread.mjs';
 import { PUBLIC } from './alerts.mts';
 
 const MAX_FOLLOW_UPS = 2;

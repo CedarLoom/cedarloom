@@ -3,7 +3,7 @@ import { spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, isAbsolute, join, resolve } from 'node:path';
-import type { Lines, Window } from '../plugins/cedarloom/skills/coordinate/host-usage.mts';
+import type { Lines, Window } from '../plugins/cedarloom/watcher/host-usage.mts';
 
 export const BENCH = import.meta.dirname;
 export const ROOT = resolve(BENCH, '..');

@@ -10,8 +10,8 @@ import { homedir } from 'node:os';
 import { basename, delimiter, dirname, isAbsolute, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { hookFreeGit } from '../skills/coordinate/delete-branch.mjs';
-import { repoOf } from '../skills/coordinate/policy.mjs';
+import { hookFreeGit } from '../watcher/delete-branch.mjs';
+import { repoOf } from '../watcher/policy.mjs';
 import { args, PROGRAMS, refuseBranchHooks, workerOf, type Worker } from './hosts.mts';
 
 type Job = { job: string; pid: number; started: string; repo: string; worktree: string; branch: string };
