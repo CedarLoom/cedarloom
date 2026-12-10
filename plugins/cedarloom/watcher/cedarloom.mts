@@ -17,7 +17,7 @@ import { hookFreeGit } from './delete-branch.mjs';
 import { capacity, measure, reserved } from './host-capacity.mts';
 import type { Host, Lines } from './host-usage.mts';
 import { checkStates } from './merge.mjs';
-import { escaped, repoOf } from './policy.mjs';
+import { BRANCH, escaped, repoOf } from './policy.mjs';
 import { writers } from '../pipeline/precheck.mjs';
 import { agentPost } from '../pipeline/thread.mjs';
 import { secretUrl } from '../skills/workflow/config.mts';
@@ -75,7 +75,6 @@ const COORDINATE = fileURLToPath(new URL('../skills/coordinate/SKILL.md', import
 // The config loader, run as a command for each read.
 const LOADER = fileURLToPath(new URL('../skills/workflow/config.mts', import.meta.url));
 const WORKFLOW = join(dirname(LOADER), 'SKILL.md');
-const BRANCH = /^(?!-)(?!.*\.\.)(?!HEAD$)[A-Za-z0-9._/-]+$/;
 const COMMIT = /^[0-9a-f]{40}$/;
 // The XDG spec ignores a relative XDG_STATE_HOME.
 const XDG = process.env['XDG_STATE_HOME'];
