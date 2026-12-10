@@ -129,6 +129,22 @@ test('cli: doctor prints each host\'s usage lines and their source, and fails cs
   assert.equal(lines()['usage-lines:claude'].status, 'fail');
 });
 
+test('cli: doctor notes rulesets GitHub Free does not show a private repository, and fails any other failed read', () => {
+  const { home, cli } = setup(JSON.stringify({ repos: { 'o/free': {}, 'o/gone': {} } }));
+  const bin = join(home, 'bin');
+  mkdirSync(bin);
+  writeFileSync(join(bin, 'gh'), `#!/bin/sh
+case "$2" in
+  repos/o/free/rulesets) echo 'gh: Upgrade to GitHub Pro or make this repository public to enable this feature. (HTTP 403)' >&2; exit 1 ;;
+  repos/o/gone/rulesets) echo 'gh: Not Found (HTTP 404)' >&2; exit 1 ;;
+esac
+exit 1
+`, { mode: 0o755 });
+  const checks = Object.fromEntries(JSON.parse(cli.env({ PATH: bin })('doctor', '--json').stdout).checks.map((c) => [c.id, c]));
+  assert.deepEqual(checks['ruleset:o/free'], { id: 'ruleset:o/free', status: 'advice', text: 'o/free: rulesets cannot be read on this GitHub plan' });
+  assert.equal(checks['ruleset:o/gone'].status, 'fail');
+});
+
 test('cli: config compare finds a Codex install from a branch checkout with untrusted hooks, and names a missing host in one row', () => {
   const { home, cli } = setup('{}');
   const bin = join(home, 'bin');

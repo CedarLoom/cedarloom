@@ -687,7 +687,9 @@ function doctor(json: boolean) {
       }
       for (const repo of new Set([...entryNames(resolved), ...Object.keys(doc.repos ?? {})].filter((r) => !r.startsWith('//')))) {
         const rules = run('gh', ['api', `repos/${repo}/rulesets`, '--jq', 'length']);
-        line(`ruleset:${repo}`, rules.status === 0 && Number(rules.stdout) > 0, `${repo}: ${rules.status !== 0 ? `rulesets not read: ${rules.stderr.split('\n')[0]}` : Number(rules.stdout) > 0 ? `rulesets: ${rules.stdout.trim()}` : 'no ruleset: protect the default branch with one that requires the checks'}`);
+        // GitHub Free shows no rulesets of a private repository and answers 403 with an upgrade message: nothing the owner fixes.
+        if (/Upgrade to GitHub .*\(HTTP 403\)/.test(rules.stderr)) report({ id: `ruleset:${repo}`, status: 'advice', text: `${repo}: rulesets cannot be read on this GitHub plan` });
+        else line(`ruleset:${repo}`, rules.status === 0 && Number(rules.stdout) > 0, `${repo}: ${rules.status !== 0 ? `rulesets not read: ${rules.stderr.split('\n')[0]}` : Number(rules.stdout) > 0 ? `rulesets: ${rules.stdout.trim()}` : 'no ruleset: protect the default branch with one that requires the checks'}`);
       }
     }
     try {
