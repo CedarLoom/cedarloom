@@ -203,6 +203,13 @@ test('config: a committed key a newer plugin version brings is ignored and named
   assert.throws(() => resolveConfig(setup({ committed: { repos: {} } })), /cedarloom\.json: repos: machine config only/);
 });
 
+test('config: dispatchWorkflows adds up over the machine config and its repos section; a committed file or a path is refused', () => {
+  const at = setup({ machine: { dispatchWorkflows: ['snapshots.yml'], repos: { 'owner/repo': { dispatchWorkflows: ['docs.yaml', 'snapshots.yml'] } } } });
+  assert.deepEqual(resolveConfig({ ...at, repo: 'owner/repo' }).dispatchWorkflows, ['snapshots.yml', 'docs.yaml']);
+  assert.throws(() => resolveConfig(setup({ committed: { dispatchWorkflows: ['snapshots.yml'] } })), /cedarloom\.json: dispatchWorkflows:/);
+  for (const file of ['.github/workflows/snapshots.yml', 'snapshots', '-x.yml', '$x.yml']) assert.throws(() => resolveConfig(setup({ machine: { dispatchWorkflows: [file] } })), /dispatchWorkflows:/, file);
+});
+
 test('config: merge is on only where the owner turns it on and no layer turns it off; sensitivePaths, hotFiles and trustedAuthors add up; machine-only keys stay on the machine', () => {
   const merged = (machine, committed) => resolveConfig({ ...setup({ machine, committed }), repo: 'owner/repo' }).merge;
   const local = (settings) => ({ repos: { 'owner/repo': settings } });
