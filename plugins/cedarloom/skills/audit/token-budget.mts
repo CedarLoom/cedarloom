@@ -4,7 +4,7 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, statSync, writeFileSync } from 'node:fs';
-import { dirname, join, posix, resolve } from 'node:path';
+import { basename, dirname, join, posix, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const USAGE = `node token-budget.mts <command> [--root <dir>]
@@ -28,7 +28,7 @@ const EXCLUDE = ['**/node_modules/**', '**/CHANGELOG.md'];
 type Protect = { file: string; text: string };
 type RawConfig = { include?: string[]; exclude?: string[]; budget?: unknown; alwaysLoadedFiles?: string[]; protect?: Protect[]; baseline?: Record<string, number>; ignoreRefs?: string[] };
 type Budget = { alwaysLoaded?: number; listed?: number; files?: Record<string, number>; skills?: unknown };
-type Config = ReturnType<typeof loadConfig>;
+export type Config = ReturnType<typeof loadConfig>;
 type FileInfo = { lines: number; bytes: number; tokens: number; listed: number; sha256: string; always?: number };
 type Measure = ReturnType<typeof measure>;
 // A front matter field; parts are dropped once value is set.
@@ -43,7 +43,7 @@ type Options = { _: string[]; root?: string; plan?: string; against?: string; js
 const tokensOf = (text: string) => Math.ceil(Buffer.byteLength(text, 'utf8') / 4);
 const sha256 = (text: string) => createHash('sha256').update(text).digest('hex');
 const norm = (s: string) => s.replace(/\s+/g, ' ').trim();
-const linesOf = (text: string): string[] => (text === '' ? [] : text.replace(/\r?\n$/, '').split(/\r?\n/));
+export const linesOf = (text: string): string[] => (text === '' ? [] : text.replace(/\r?\n$/, '').split(/\r?\n/));
 const sum = (values: number[]) => values.reduce((n, v) => n + v, 0);
 // Code-unit order, the same on every machine: localeCompare would follow the locale and reorder the stored baseline.
 const byCodeUnit = (a: string, b: string) => Number(a > b) - Number(a < b);
@@ -125,7 +125,7 @@ function ignored(root: string, path: string) {
   }
 }
 
-function scope(root: string, cfg: Config) {
+export function scope(root: string, cfg: Config) {
   const inc = cfg.include.map(globRegex);
   const exc = cfg.exclude.map(globRegex);
   return [...new Set(repoFiles(root))].filter((p) => inc.some((re) => re.test(p)) && !exc.some((re) => re.test(p)) && existsSync(join(root, p))).sort(byCodeUnit);
@@ -152,9 +152,9 @@ function frontMatter(lines: string[]): { fields: Record<string, Field>; end: num
   return { fields, end: close + 1 };
 }
 
-const SKILL = /(^|\/)skills\/[^/]+\/SKILL\.md$/;
-const AGENT = /(^|\/)(\.claude|plugins\/[^/]+(\/claude-code)?)\/agents\/.+\.md$/;
-const COMMAND = /^\.claude\/commands\/.+\.md$/;
+export const SKILL = /(^|\/)skills\/[^/]+\/SKILL\.md$/;
+export const AGENT = /(^|\/)(\.claude|plugins\/[^/]+(\/claude-code)?)\/agents\/.+\.md$/;
+export const COMMAND = /^\.claude\/commands\/.+\.md$/;
 
 // A skill whose agents/openai.yaml sets `allow_implicit_invocation: false` as a direct child of `policy` is not listed in Codex;
 // Codex does not read .claude/skills.
@@ -195,7 +195,7 @@ function listedTokens(path: string, lines: string[], root = '.') {
 
 const ROOT_INSTRUCTIONS = /^(\.claude\/)?(CLAUDE|AGENTS)\.md$/;
 const IMPORT = /(^|\s)@([\w./-]*[/.][\w/-]+)/g;
-const importsOf = (path: string, text: string) => [...prose(linesOf(text))].flatMap(([, line]) => [...line.replace(/`[^`]*`/g, ' ').matchAll(IMPORT)].map((m) => posix.join(posix.dirname(path), m[2]!)));
+export const importsOf = (path: string, text: string) => [...prose(linesOf(text))].flatMap(([, line]) => [...line.replace(/`[^`]*`/g, ' ').matchAll(IMPORT)].map((m) => posix.join(posix.dirname(path), m[2]!)));
 
 // Text every session loads in at least one host, so the sum is an upper bound. Counted whole: root CLAUDE.md and AGENTS.md
 // (also in .claude/), root .claude/rules without `paths`, the files in alwaysLoadedFiles, and in-scope files these import up to
@@ -259,15 +259,25 @@ function locate(lines: string[], span: string) {
   return { start: lineAt(at), end: lineAt(at + span.length - 1) };
 }
 
-// Lines outside code fences, as [1-based number, text].
+// Lines outside code fences, as [1-based number, text]. A fence is indented up to 3 spaces, inside a list item by any amount;
+// deeper at the top level, it is indented code.
 function* prose(lines: string[]): Generator<[number, string]> {
   let fence: string | undefined;
+  // The content column of the open list item, 0 outside a list.
+  let item = 0;
   for (let i = 0; i < lines.length; i++) {
-    const mark = /^ {0,3}(`{3,}|~{3,})/.exec(lines[i]!)?.[1];
-    if (mark) {
+    const line = lines[i]!;
+    const [, indent, mark] = /^([ \t]*)(`{3,}|~{3,})?/.exec(line)!;
+    if (mark && (indent!.length <= 3 || item)) {
       if (!fence) fence = mark;
       else if (mark[0] === fence[0] && mark.length >= fence.length) fence = undefined;
-    } else if (!fence) yield [i + 1, lines[i]!];
+      continue;
+    }
+    if (fence) continue;
+    const marker = /^[ \t]*(?:[-*+]|\d{1,9}[.)])(?:[ \t]+|$)/.exec(line)?.[0];
+    if (marker) item = marker.length;
+    else if (line.trim() && indent!.length < item) item = 0;
+    yield [i + 1, line];
   }
 }
 
@@ -447,24 +457,43 @@ function pathOf(token: string) {
 const CHAR = String.raw`\\.|[^()\s\\]`;
 const nest = (inner: string): string => String.raw`\((?:${CHAR}${inner})*\)`;
 const DESTINATION = String.raw`(?:<((?:\\.|[^<>\n\\])*)>|(?!<)((?:${CHAR}|${nest(`|${nest(`|${nest('')}`)}`)})+))`;
-const INLINE = new RegExp(String.raw`\]\(\s*${DESTINATION}(?:\s+(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\((?:\\.|[^()\\])*\)))?\s*\)`, 'g');
-const DEFINITION = new RegExp(String.raw`^ {0,3}\[(?!\^)[^\]]+\]:\s*${DESTINATION}`);
+const TITLE = String.raw`(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\((?:\\.|[^()\\])*\))`;
+const INLINE = new RegExp(String.raw`\]\(\s*${DESTINATION}(?:\s+${TITLE})?\s*\)`, 'g');
+// A definition holds nothing after its destination and title: `[note]: this is prose` is text.
+const DEFINITION = new RegExp(String.raw`^ {0,3}\[(?!\^)[^\]]+\]:\s*${DESTINATION}(?:\s+${TITLE})?\s*$`);
 const unescape = (s: string) => s.replace(/\\([!-/:-@[-`{-~])/g, '$1');
 
 // Claude Code replaces ${CLAUDE_PLUGIN_ROOT} with the plugin folder when it loads a plugin file
 // (https://code.claude.com/docs/en/plugins-reference#environment-variables).
-const PLUGIN_ROOT = '${CLAUDE_PLUGIN_ROOT}/';
+export const PLUGIN_ROOT = '${CLAUDE_PLUGIN_ROOT}/';
 
-// The plugin folder that holds a file: the nearest folder from `dir` up to `root` with .claude-plugin/plugin.json.
+// The plugin folder that holds a file: the nearest folder from `dir` up to `root` with .claude-plugin/plugin.json, or one
+// right under a `plugins` folder, as the manifest is optional (https://code.claude.com/docs/en/plugins-reference).
 function pluginFolder(root: string, dir: string) {
   for (let d = dir; ; d = dirname(d)) {
-    if (existsSync(join(d, '.claude-plugin', 'plugin.json'))) return d;
+    if (existsSync(join(d, '.claude-plugin', 'plugin.json')) || basename(dirname(d)) === 'plugins') return d;
     if (d === root || d === dirname(d)) return undefined;
   }
 }
 
+const blankCode = (line: string) => line.replace(/`[^`]*`/g, (m) => ' '.repeat(m.length));
+// The link destinations of a prose line with its code spans blanked: inline links, and the definition of a reference link
+// (`[s]: #setup`), whose destination may stand on the next line; a footnote (`[^1]:`) is no link.
+const LABEL = /^ {0,3}\[(?!\^)[^\]]+\]:\s*$/;
+const lineLinks = (plain: string, next?: string) => {
+  const definition = DEFINITION.exec(next !== undefined && LABEL.test(plain) ? `${plain} ${next}` : plain);
+  return [...plain.matchAll(INLINE), ...(definition ? [definition] : [])].map((m) => unescape(m[1] ?? m[2]!));
+};
+// The links of prose row j, read with the next row when that is the next line.
+const rowLinks = (rows: [number, string][], j: number) => lineLinks(blankCode(rows[j]![1]), rows[j + 1]?.[0] === rows[j]![0] + 1 ? blankCode(rows[j + 1]![1]) : undefined);
+// The link destinations of a Markdown text outside code, as [line, target].
+export const links = (text: string) => {
+  const rows = [...prose(linesOf(text))];
+  return rows.flatMap(([line], j) => rowLinks(rows, j).map((target) => [line, target] as const));
+};
+
 // Dead references: links, heading anchors and CLAUDE.md imports are errors; a backticked path is a warning, as that match is a heuristic.
-function deadRefs(root: string, cfg: Config, paths = scope(root, cfg)) {
+export function deadRefs(root: string, cfg: Config, paths = scope(root, cfg)) {
   const out: Ref[] = [];
   const anchors = new Map<string, Set<string>>();
   const anchorsIn = (abs: string) => anchors.get(abs) ?? anchors.set(abs, anchorsOf(readFileSync(abs, 'utf8'))).get(abs)!;
@@ -473,12 +502,11 @@ function deadRefs(root: string, cfg: Config, paths = scope(root, cfg)) {
     const abs = join(root, file);
     const dir = dirname(abs);
     const imports = /(^|\/)CLAUDE(\.local)?\.md$/.test(file);
-    for (const [line, raw] of prose(linesOf(readFileSync(abs, 'utf8')))) {
-      const plain = raw.replace(/`[^`]*`/g, (m) => ' '.repeat(m.length));
+    const rows = [...prose(linesOf(readFileSync(abs, 'utf8')))];
+    for (const [j, [line, raw]] of rows.entries()) {
+      const plain = blankCode(raw);
       const dead = (kind: string, target: string, level = 'error') => { if (!ignored(target)) out.push({ file, line, kind, target, level }); };
-      // Inline links, and the definition of a reference link (`[s]: #setup`); a footnote (`[^1]:`) is no link.
-      const definition = DEFINITION.exec(plain);
-      for (const target of [...plain.matchAll(INLINE), ...(definition ? [definition] : [])].map((m) => unescape(m[1] ?? m[2]!))) {
+      for (const target of rowLinks(rows, j)) {
         if (/^([a-z][a-z0-9+.-]*:|\/\/)/i.test(target)) continue;
         const [path, fragment] = target.split('#');
         const clean = decode(path!.split('?')[0]!);
