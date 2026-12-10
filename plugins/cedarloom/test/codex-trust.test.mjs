@@ -52,6 +52,7 @@ test('codex trust: every CedarLoom hook trusted for the plugin folder as it is n
   assert.equal(trusted([PLUGIN, ...TRUST, '[mcp_servers."a[b]"]\nenabled = true\n', '[hooks.state."cedarloom@cedarloom:hooks/codex.json:session_start:1:0"]\nenabled = false\n', '[mcp_servers."a[b]"]\nenabled = true\n'].join('\n')), false);
   assert.equal(trusted(['[plugins."cedarloom@cedarloom"]\nenabled = false\nnote = \'\'\'\n[plugins."cedarloom@cedarloom"]\nenabled = true\n\'\'\'\n', ...TRUST].join('\n')), false);
   assert.equal(trusted(['[features]\nx = { note = "a#b", hooks = false }\n', PLUGIN, ...TRUST].join('\n')), false);
+  assert.equal(trusted([PLUGIN, ...TRUST.slice(0, 3), TRUST[3].replace(/\n$/, '  # was = """ before\nenabled = false\n'), '[mcp_servers.z]\ndescription = """doc"""\n'].join('\n')), false);
   const system = codexHome([PLUGIN, ...TRUST].join('\n')).home;
   writeFileSync(join(system, 'system.toml'), '[features]\nhooks = false\n');
   assert.equal(codexHooks(system, join(system, 'system.toml')).trusted, false);
@@ -76,7 +77,10 @@ test('codex trust: checks the folder Codex loads, the release above its prerelea
   assert.equal(codexHooks(local.home, NO_SYSTEM).trusted, null);
 });
 
-test('codex trust: Orca, T3 Code and Paseo refuse a Codex worker while a hook is untrusted, before any runtime call', () => {
+// The adapters read the machine's system Codex config, whose features apply over the fixture's.
+const systemConfig = existsSync('/etc/codex/config.toml') && 'this machine has a system Codex config';
+
+test('codex trust: Orca, T3 Code and Paseo refuse a Codex worker while a hook is untrusted, before any runtime call', { skip: systemConfig }, () => {
   const root = mkdtempSync(join(tmpdir(), 'codex-refuse-'));
   const origin = join(root, 'origin');
   mkdirSync(origin);
@@ -104,14 +108,21 @@ test('codex trust: Orca, T3 Code and Paseo refuse a Codex worker while a hook is
   writeFileSync(join(origin, '.codex', 'config.toml'), '[features]\nhooks = false\n');
   execFileSync('git', ['-C', origin, 'add', '-A']);
   execFileSync('git', ['-C', origin, 'commit', '-qm', 'hooks off']);
-  // In another case, which macOS checks out as .codex; Paseo reads its worktree through the file system, which decides that.
+  // In another case, which macOS checks out as .codex; Paseo reads its worktree through the file system, which decides that, so only
+  // Orca and T3 Code run these.
   execFileSync('git', ['-C', origin, 'checkout', '-qb', 'hooks-off-case', 'main']);
   mkdirSync(join(origin, '.CODEX'));
   writeFileSync(join(origin, '.CODEX', 'config.toml'), '[features]\nhooks = false\n');
   execFileSync('git', ['-C', origin, 'add', '-A']);
   execFileSync('git', ['-C', origin, 'commit', '-qm', 'hooks off']);
+  // A ligature, which macOS checks out as config.toml too.
+  execFileSync('git', ['-C', origin, 'checkout', '-qb', 'hooks-off-fold', 'main']);
+  mkdirSync(join(origin, '.codex'));
+  writeFileSync(join(origin, '.codex', 'con\ufb01g.toml'), '[features]\nhooks = false\n');
+  execFileSync('git', ['-C', origin, 'add', '-A']);
+  execFileSync('git', ['-C', origin, 'commit', '-qm', 'hooks off']);
   const trustedEnv = { ...env, CODEX_HOME: codexHome([PLUGIN, ...TRUST].join('\n')).home };
-  for (const [branch, adapters] of [['hooks-off', ['orca', 't3code', 'paseo']], ['hooks-off-case', ['orca', 't3code']]]) {
+  for (const [branch, adapters] of [['hooks-off', ['orca', 't3code', 'paseo']], ['hooks-off-case', ['orca', 't3code']], ['hooks-off-fold', ['orca', 't3code']]]) {
     for (const adapter of adapters) {
       const r = spawnSync(process.execPath, [join(ADAPTERS, `${adapter}.mts`), 'start', '--host', 'codex', '--repo', repo, '--branch', branch, '--brief-file', join(root, 'brief.md'), '--permission-mode', 'auto', '--model', 'gpt-x'], { env: trustedEnv, encoding: 'utf8' });
       assert.equal(r.status, 2, `${adapter} ${branch}`);

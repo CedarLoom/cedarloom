@@ -26,7 +26,7 @@ function tomlTables(text: string): Map<string, Record<string, string>> {
   let open: string | undefined;
   for (const line of text.split('\n').map((l) => l.trim())) {
     if (open !== undefined) {
-      if (line.includes(open)) open = undefined;
+      if (open === "'''" ? line.includes(open) : /(?<!\\)"""/.test(line)) open = undefined;
       continue;
     }
     if (line.startsWith('[')) {
@@ -40,8 +40,10 @@ function tomlTables(text: string): Map<string, Record<string, string>> {
     // value up to a comment.
     const pair = /^(?:"([\w-]+)"|'([\w-]+)'|([\w-]+))\s*=\s*(?:"([^"]*)"|'([^']*)'|([^#\s]*))/.exec(line);
     if (pair) at[pair[1] ?? pair[2] ?? pair[3] ?? ''] = pair[6] ?? `"${pair[4] ?? pair[5] ?? ''}"`;
-    const multi = /=\s*("""|''')/.exec(line)?.[1];
-    if (multi !== undefined && line.split(multi).length === 2) open = multi;
+    // A multi-line string this line opens as a value or an array element and does not close; none in a comment.
+    const code = uncommented(line);
+    const multi = /[=[,]\s*("""|''')/.exec(code)?.[1];
+    if (multi !== undefined && code.split(multi).length === 2) open = multi;
   }
   return tables;
 }

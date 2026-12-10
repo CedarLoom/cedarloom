@@ -1391,7 +1391,7 @@ function compare(): { rows: Row[]; folders: Partial<Record<HostName, string>> } 
     try { trust = JSON.parse(check.stdout) ?? {}; } catch { /* not read */ }
     const read = (trust.trusted === null || typeof trust.trusted === 'boolean') && typeof trust.fix === 'string';
     // Node prints the error after the source line it points at; an install older than the check has no such script.
-    const error = check.stderr.split('\n').find((line) => /^\w*Error\b/.test(line)) ?? `exit ${check.status}`;
+    const error = check.stderr.split('\n').find((line) => /^\w*Error\b/.test(line)) ?? (check.stderr.split('\n')[0] || `exit ${check.status}`);
     rows.push(
       compared('codex', 'installed', true, true, ''),
       compared('codex', 'version', latest, codexVersion, versionFix(updateFix('codex'))),
