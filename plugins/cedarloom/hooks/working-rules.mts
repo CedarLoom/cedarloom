@@ -20,17 +20,17 @@ try {
   warnings.push(warning);
 }
 
-// The organization layer after the rules. A hook cannot stop a session start on every host, so a broken one asks the host to stop
-// (continue), warns the user and tells the model to do no work.
-const org = loaded.config?.organizationRules();
-let stop: string | undefined;
+// The organization layer after the rules, under its heading. A hook cannot stop a session start (Claude Code proceeds), so a broken
+// one warns the user with the error and tells the model, in a fixed line without the file's path, to do no work.
+const { config } = loaded;
+const org = config?.organizationRules();
 if (org && 'error' in org) {
-  stop = `cedarloom: the organization rules file (rules.extra) was not added: ${org.error}`;
-  process.stderr.write(`${stop}\n`);
-  warnings.push(stop);
-  context.push(`CedarLoom: this machine's organization rules file could not be added (${org.error}). Do no work in this session: tell the user to fix rules.extra in the machine config, and end. Unattended, end with that as your reason.`);
-} else if (org) context.push(org.text);
+  const warning = `cedarloom: the organization rules file (rules.extra) was not added: ${org.error}`;
+  process.stderr.write(`${warning}\n`);
+  warnings.push(warning);
+  context.push("CedarLoom: this machine's organization rules file (rules.extra) could not be added; the hook's warning names the error. Do no work in this session: tell the user to fix rules.extra in the machine config, and end.");
+} else if (org && config) context.push(`${config.ORGANIZATION_HEADING}${org.text}`);
 if (loaded.notice) context.push(loaded.notice);
 
 const { hook_event_name: event } = JSON.parse(readFileSync(0, 'utf8'));
-process.stdout.write(JSON.stringify({ ...(stop ? { continue: false, stopReason: stop } : {}), ...(warnings.length ? { systemMessage: warnings.join('\n') } : {}), ...(context.length ? { hookSpecificOutput: { hookEventName: event, additionalContext: context.join('\n') } } : {}) }));
+process.stdout.write(JSON.stringify({ ...(warnings.length ? { systemMessage: warnings.join('\n') } : {}), ...(context.length ? { hookSpecificOutput: { hookEventName: event, additionalContext: context.join('\n') } } : {}) }));

@@ -1601,7 +1601,8 @@ function hookRuns(host: HostName, folder: string, guard: boolean, rules: boolean
       if (out.status !== 0 || !isObject(doc) || warning) {
         const why = out.status !== 0 ? `exited with status ${out.status}: ${warning ?? lines.find((l) => /^\w*Error:/.test(l)) ?? lines[0] ?? ''}` : warning ?? 'printed output that is no JSON object';
         problems.push(`${name} ${printable(why)}`);
-        continue;
+        // A warning beside JSON output, as a broken organization rules file gives, still counts what the hook added.
+        if (!isObject(doc)) continue;
       }
       // Claude Code's output shape, else Antigravity's.
       const hook = isObject(doc['hookSpecificOutput']) ? doc['hookSpecificOutput'] : {};

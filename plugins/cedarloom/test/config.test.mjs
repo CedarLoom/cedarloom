@@ -556,12 +556,19 @@ test('config: notify.ntfy and notify.heartbeat are https URLs and containerEngin
   ]) assert.throws(() => resolveConfig({ ...setup(files), repo: 'owner/repo' }), message);
 });
 
-test('config: --json names each instruction layer the working rules hook adds, with its file', () => {
-  const at = setup({ machine: { rules: { extra: '/nonexistent/org-rules.md' } } });
-  const json = spawnSync(process.execPath, [script, at.project, '--json'], { encoding: 'utf8', env: { ...process.env, ...at.env } });
-  assert.equal(json.status, 0, json.stderr);
-  assert.deepEqual(JSON.parse(json.stdout).instructions, [
-    { name: 'working rules', file: fileURLToPath(new URL('../instructions/global.md', import.meta.url)) },
+test('config: --json names each instruction layer the working rules hook adds, with its file, and the error that keeps one out', () => {
+  const rules = fileURLToPath(new URL('../instructions/global.md', import.meta.url));
+  const org = join(mkdtempSync(join(tmpdir(), 'config-org-')), 'org.md');
+  writeFileSync(org, 'Org rule.\n');
+  const layers = (extra) => {
+    const at = setup({ machine: { rules: { extra } } });
+    const json = spawnSync(process.execPath, [script, at.project, '--json'], { encoding: 'utf8', env: { ...process.env, ...at.env } });
+    assert.equal(json.status, 0, json.stderr);
+    return JSON.parse(json.stdout).instructions;
+  };
+  assert.deepEqual(layers(org), [{ name: 'working rules', file: rules }, { name: 'organization', file: org }]);
+  assert.deepEqual(layers('/nonexistent/org-rules.md'), [
+    { name: 'working rules', file: rules },
     { name: 'organization', file: '/nonexistent/org-rules.md', error: '/nonexistent/org-rules.md: cannot be read: ENOENT' },
   ]);
 });

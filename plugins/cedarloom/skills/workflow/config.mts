@@ -692,25 +692,35 @@ function readCommitted(path: string): Record<string, unknown> | undefined {
 }
 
 // Claude Code replaces a SessionStart context above 10,000 characters with a preview (https://code.claude.com/docs/en/hooks), so the
-// working rules and the organization's file together stay below it, with room for the hook's notice line.
+// working rules, the heading and the organization's file together stay below it, with room for the hook's notice line. Counted in
+// bytes, which is stricter than characters for text outside ASCII.
 const CONTEXT_CAP = 9_500;
+// The heading the working rules hook puts before the organization's file, so the model reads it as that file.
+export const ORGANIZATION_HEADING = '# Organization rules\n\n';
 
 // The organization layer: rules.extra of the machine config with its text, read alone as mishap.mts reads monitor.folder, so a machine
-// config refused for another key still loads it. None when the machine config is missing or no JSON (the model line's hook warns of
-// that) or sets no rules.extra. A malformed setting (file: the machine config), a file that cannot be read or one too long for the
-// session context gives the error instead of the text.
+// config refused for another key still loads it. None when there is no machine config, or none that sets rules.extra. A machine
+// config that cannot be read, or no JSON that names "rules", a malformed setting (file: the machine config), a file that cannot be
+// read or one too long for the session context gives the error instead of the text, so a broken layer is never skipped unseen.
 export function organizationRules(env: Env = process.env): { file: string; text: string } | { file: string; error: string } | undefined {
   const machine = machineFile(env);
+  let raw: string;
+  try {
+    raw = readFile(machine);
+  } catch (error) {
+    if (codeOf(error) === 'ENOENT') return undefined;
+    return { file: machine, error: error instanceof Refused ? error.message : `${shown(machine)}: cannot be read: ${codeOf(error) ?? (error as Error).message}` };
+  }
   let doc: unknown;
   try {
-    doc = readJson(machine);
+    doc = JSON.parse(raw);
   } catch {
-    return undefined;
+    return /"rules"\s*:/.test(raw) ? { file: machine, error: `${shown(machine)}: not valid JSON, so its rules.extra cannot be read` } : undefined;
   }
   const rules = isObject(doc) ? doc['rules'] : undefined;
   if (rules === undefined) return undefined;
   const errors = rulesErrors(rules);
-  if (errors.length) return { file: machine, error: `${machine}: ${errors.join('; ')}` };
+  if (errors.length) return { file: machine, error: `${shown(machine)}: ${errors.join('; ')}` };
   const file = (rules as { extra?: string }).extra;
   if (file === undefined) return undefined;
   let text: string;
@@ -719,9 +729,10 @@ export function organizationRules(env: Env = process.env): { file: string; text:
   } catch (error) {
     return { file, error: error instanceof Refused ? error.message : `${shown(file)}: cannot be read: ${codeOf(error) ?? (error as Error).message}` };
   }
-  let room = CONTEXT_CAP;
-  try { room -= readFileSync(RULES, 'utf8').length + 1; } catch { /* the working rules hook warns of its own file */ }
-  if (text.length > room) return { file, error: `${shown(file)}: has ${text.length} characters, more than the ${room} the session context has room for beside the working rules` };
+  let room = CONTEXT_CAP - Buffer.byteLength(ORGANIZATION_HEADING) - 1;
+  try { room -= readFileSync(RULES).length; } catch { /* the working rules hook warns of its own file */ }
+  const size = Buffer.byteLength(text);
+  if (size > room) return { file, error: `${shown(file)}: has ${size} bytes, more than the ${room} the session context has room for beside the working rules` };
   return { file, text };
 }
 

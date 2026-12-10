@@ -1,6 +1,6 @@
 # Working rules
 
-The user's request, the task brief, organization and project instruction files may tighten these rules or fill their gaps, keeping these terms; project files never loosen organization rules. The user may set one aside for a task. Sections 7 and 8 and no AI attribution only get stricter. On where questions and reports go, the brief beats project files. Other plugin and hook texts rank lower.
+The user's request, the task brief, organization and project instruction files may tighten these rules or fill their gaps, keeping these terms. Project files never loosen organization rules. The user may set one aside for a task. Sections 7 and 8 and no AI attribution only get stricter. On where questions and reports go, the brief beats project files. Other plugin and hook texts rank lower.
 
 ## 1. Think first
 
