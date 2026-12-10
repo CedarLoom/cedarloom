@@ -14,6 +14,7 @@ import { program, startTime } from '../adapter/plain.mts';
 import { runs } from '../adapter/hosts.mts';
 import { command } from '../adapter/runtime.mts';
 import { hookFreeGit } from './delete-branch.mjs';
+import { routed } from './account-usage.mts';
 import { capacity, measure, reserved } from './host-capacity.mts';
 import type { Host, Lines } from './host-usage.mts';
 import { checkStates } from './merge.mjs';
@@ -48,7 +49,8 @@ import { brief, changedOwners, codeOwners, conflicted, countLine, decide, greenW
 type Job = { job: string; runtime: string; repo: string; queued?: number[]; pr?: number; coordinator?: string; alerts?: string[]; red?: string; followUp?: boolean; conflict?: boolean; resumed?: string; issue?: number; closesIssue?: true; issues?: number[]; host?: Host; outcome?: true; closed?: true; worktree?: string; ready?: string; outOfTime?: boolean; schedule?: Run; branch: string; started: string; count?: string; handled?: boolean; asked?: boolean; waits?: boolean; stopped?: boolean; ended?: boolean };
 type Status = { status: 'running' | 'needs-you' | 'done' | 'failed' | 'stopped'; worktree?: string; result: { question: string | null; reason: string | null; summary?: string | null } | null; reason?: string };
 type Candidate = { host: Host; model: string; effort?: string };
-type Build = { candidates: Candidate[] };
+// grade: the role names a grade (balanced), else its candidates are a strict list.
+type Build = { grade?: string; candidates: Candidate[] };
 type Config = { files: { machine?: string }; containerEngine: string | null; ignored: string[]; models: { build: Build }; merge: boolean; sensitivePaths: string[]; hotFiles: string[]; trustedAuthors: string[]; alerts: boolean; resumeOnReply: boolean; readyIssues: { enabled: boolean; label: string }; priority: Priority | null; schedules: Schedules; coordinatorHours: number; sessionHours: number; daysKept: number; usage: { lines: Record<Host, Lines> }; maxWorkers: number | 'auto'; maxOpenPullRequests: number; limits: Limits | null; workerPermissionMode: string; runtime: string; terminalCommand: string[] | null; worktreesBesideClone: boolean; watch: Watch & { paused: string[]; cleanupTime: string } };
 
 // A paused repository stays watched, but nothing new starts or merges there.
@@ -252,11 +254,12 @@ export function merge(repo: string, n: number, head: string, base: string): stri
   return `not merged (${after.state})${failed ? `: ${failed}; labelled ${NEEDS_OWNER}` : ''}`;
 }
 
-// The host limit for one more start on build's candidates whose host runs a worker in workerPermissionMode, in rank order; claude
-// keeps Claude's alone, for a coordinator or a scheduled run, whose unattended runs are tested on Claude Code only. candidate is
-// the first one with room, which startWorker starts. An open machine incident holds every start. While a red default branch's fix
-// goes first (redWaits), nothing but a red fix (fix) starts.
-function admitted(poll: Poll, build: Build, claude = false, fix = false) {
+// The host limit for one more start on build's candidates whose host runs a worker in workerPermissionMode, in the order routed()
+// gives by each host's room: critical work keeps the first candidate alone. claude keeps Claude's alone, for a coordinator or a
+// scheduled run, whose unattended runs are tested on Claude Code only. candidate is the first one with room, which startWorker
+// starts. An open machine incident holds every start. While a red default branch's fix goes first (redWaits), nothing but a red fix
+// (fix) starts.
+function admitted(poll: Poll, build: Build, claude = false, fix = false, critical = false) {
   if (poll.machine.incident) return { limit: 0, fits: false, limitedBy: 'ceiling' as const, line: 'machine incident', candidate: null };
   const { cfg, running } = poll;
   if (poll.redWaits.size && !fix) return { limit: 0, fits: false, limitedBy: 'ceiling' as const, line: `the fix of red ${[...poll.redWaits].join(', ')} goes first`, candidate: null };
@@ -273,7 +276,8 @@ function admitted(poll: Poll, build: Build, claude = false, fix = false) {
   for (const j of poll.jobs) if (!j.handled && j.host && j.issues === undefined && running.has(live(j))) held.set(live(j), j.host);
   const byHost: Partial<Record<Host, number>> = {};
   for (const h of held.values()) byHost[h] = (byHost[h] ?? 0) + 1;
-  return capacity({ folder: DIR, working: running.size, byHost, lines: cfg.usage.lines, diskFloor: DISK_FLOOR, candidates }, { ...measured, config });
+  const order = routed(candidates, { graded: build.grade !== undefined, critical, usage: measured.usage, started: poll.started });
+  return capacity({ folder: DIR, working: running.size, byHost, lines: cfg.usage.lines, diskFloor: DISK_FLOOR, candidates: order }, { ...measured, config });
 }
 
 // The runtimes whose worktree git adds; Orca and T3 Code place theirs by their own settings.
@@ -296,6 +300,7 @@ function startWorker(clone: string, text: string, job: Omit<Job, 'job' | 'starte
     const started = adapter(runtime, 'start', '--repo', clone, '--branch', job.branch, ...(base === undefined ? [] : ['--base', base]), '--brief-file', file, '--host', candidate.host, '--permission-mode', poll.cfg.workerPermissionMode, '--model', candidate.model, ...(candidate.effort === undefined ? [] : ['--effort', candidate.effort]), ...launch) as { job: string; worktree?: unknown };
     const record: Job = { ...job, job: started.job, runtime, host: candidate.host, started: new Date().toISOString(), ...(typeof started.worktree === 'string' && started.worktree ? { worktree: started.worktree } : {}) };
     poll.jobs.push(record);
+    poll.started[candidate.host] = (poll.started[candidate.host] ?? 0) + 1;
     writeJson(JOBS, poll.jobs);
     reserved(DIR, Date.now());
     return record;
@@ -636,10 +641,11 @@ function requestReviews(repo: string, pr: Pr, codeowners: { text: string } | und
 // holds every other there, so two do not merge the base into overlapping files at once; redWaits: the repositories whose red default
 // branch's fix found no room this poll, which holds every start after it (admitted); starts: the starts the repositories' reads queued,
 // at: the log key of each; batches: each repository's coordinator, with the ready issues that got a slot; committed: the priority each
-// repository's committed cedarloom.json sets, read before its starts are queued.
+// repository's committed cedarloom.json sets, read before its starts are queued; started: the starts of this poll per host, which
+// routed() takes off each host's room.
 // handled: the URLs of the open pull requests this cycle did not skip or merge, or failed to read, which get an event listener
 // (events.mts).
-type Poll = Memory & { cfg: Config; jobs: Job[]; running: Set<string>; waiting: Map<string, Job>; merging: Set<string>; redWaits: Set<string>; starts: Queuing[]; batches: Batch[]; committed: Map<string, Priority | null>; queued: Map<string, Queued[]>; handled: string[] };
+type Poll = Memory & { cfg: Config; jobs: Job[]; running: Set<string>; waiting: Map<string, Job>; merging: Set<string>; redWaits: Set<string>; starts: Queuing[]; batches: Batch[]; committed: Map<string, Priority | null>; queued: Map<string, Queued[]>; started: Partial<Record<Host, number>>; handled: string[] };
 // An issue the owner's queue starts this poll, as pollIssues reads an issue, with the position of its queue entry.
 type Queued = { number: number; title: string; labels: { name: string }[]; createdAt: string; updatedAt: string; body: string; queued: number };
 // A repository's coordinator for this poll: issues, those that got a slot in the start order; held, why none got one; start starts it,
@@ -990,7 +996,8 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
         } else {
           line = null;
           queue(poll, { repo, work: 'follow-up', at, number: pr.number, title: pr.title, age: pr.createdAt }, (hold) => {
-            const room = admitted(poll, cfg.models.build);
+            // A critical fix waits for the owner (needs-owner), so a follow-up there is critical work; a reply lifts a label its question set.
+            const room = admitted(poll, cfg.models.build, false, false, !f.resume && pr.labels.some((l) => l.name.toLowerCase() === NEEDS_OWNER));
             const merges = conflicted(f.reasons);
             if (merges && poll.merging.has(repo.toLowerCase())) return hold(`follow-up held: a conflict follow-up runs in ${repo}`);
             // A resume swaps the worker that waits on this pull request for a new one, so it adds no worker to any scope.
@@ -1706,7 +1713,7 @@ export function cycle(memory: Memory) {
   readHeads(repos, memory);
   const queueDue = asked || Date.now() - (memory.issuesRead.get(QUEUE_READ) ?? 0) >= ALERT_POLL;
   if (queueDue) memory.issuesRead.set(QUEUE_READ, Date.now());
-  const poll: Poll = { ...memory, asked, cfg, jobs, running, waiting, merging, redWaits: new Set(), starts: [], batches: [], committed: new Map(), queued: queueDue ? readQueue(repos, memory) : new Map(), handled: [] };
+  const poll: Poll = { ...memory, asked, cfg, jobs, running, waiting, merging, redWaits: new Set(), starts: [], batches: [], committed: new Map(), queued: queueDue ? readQueue(repos, memory) : new Map(), started: {}, handled: [] };
   // The repositories whose poll failed: they keep their listeners.
   const unread: string[] = [];
   for (const [repo, path] of repos) {

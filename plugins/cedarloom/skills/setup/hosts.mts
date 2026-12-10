@@ -143,7 +143,7 @@ function main() {
 
   const shown = (v: Value) => (isGrade(v) ? [`${v}: ${hosts.map((h) => described(row(h, v, grades))).join(', ')}`] : v.map((c, i) => `${i + 1} ${described(c)}`));
   for (const { mode, models, doc } of modes) {
-    lines.push('', mode === 'balanced' ? `Proposed roles, balanced: each role a grade, its row on each host, ties in this order: ${hosts.join(', ')}` : 'Proposed roles, strict: each role a candidate list, first with room wins');
+    lines.push('', mode === 'balanced' ? `Proposed roles, balanced: each role a grade, its row on each host; a run goes to the host with the most room, the first host unless another leads by 10 points, ties in this order: ${hosts.join(', ')}` : 'Proposed roles, strict: each role a candidate list, first with room wins');
     const role = (name: string, v: Value) => shown(v).forEach((line, i) => lines.push(` ${(i ? '' : name).padEnd(10)}${line}`));
     role('build', models.build);
     models.review.forEach((r, i) => {
