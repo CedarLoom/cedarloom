@@ -2,7 +2,7 @@
 
 Every CedarLoom session works by nine working rules. They cover thinking first, risk, asking, simplicity, surgical changes, verification, safety, evidence and writing. This page states each rule with what it asks, its limits and an example. The quick tour: [Principles](https://cedarloom.github.io/cedarloom/principles).
 
-The text agents load is [instructions/global.md](../plugins/cedarloom/instructions/global.md). With `features.rules` on (the default), a hook adds it to each session at start, after `/clear` and after compaction; Codex runs that hook only once you trust it ([Hosts](plugins.md#hosts)). Subagents get no copy and work from their brief ([Working rules](plugins.md#working-rules)). What each host runs: [Hosts](plugins.md#hosts).
+The text agents load is [instructions/global.md](../plugins/cedarloom/instructions/global.md). With `features.rules` on (the default), a hook adds it to each session at start, after `/clear` and after compaction; Codex runs that hook only once you trust it ([Hosts](plugins.md#hosts)). In Claude Code a subagent gets sections 7 and 8, except the plugin's own agents, which carry their own lines; on other hosts a subagent gets no copy. Every subagent works from its brief ([Working rules](plugins.md#working-rules)). What each host runs: [Hosts](plugins.md#hosts).
 
 ## Precedence
 

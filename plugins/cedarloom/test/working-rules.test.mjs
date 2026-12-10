@@ -30,6 +30,17 @@ test('working rules hook: adds the rules at session start by default and nothing
   assert.equal(run(SESSION, { env: config({ rules: false }) }), null);
 });
 
+test('working rules hook: gives a built-in subagent sections 7 and 8 alone, a cedarloom agent nothing, and nothing when the feature rules is off', () => {
+  const subagent = (agent_type) => ({ hook_event_name: 'SubagentStart', agent_id: 'agent-1', agent_type });
+  const out = run(subagent('Explore'), { env: organization('Org rule: none.\n').env });
+  assert.equal(out.hookEventName, 'SubagentStart');
+  assert.ok(out.additionalContext.startsWith('## 7. Safe by default\n'));
+  assert.ok(out.additionalContext.includes('\n## 8. Claims carry evidence\n'));
+  assert.ok(!/## [1-69]\.|Organization rules/.test(out.additionalContext), out.additionalContext);
+  assert.equal(run(subagent('cedarloom:review')), null);
+  assert.equal(run(subagent('Explore'), { env: config({ rules: false }) }), null);
+});
+
 test('working rules hook: a missing rules file adds nothing, warns the user and the session starts', () => {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'working-rules-')));
   mkdirSync(join(root, 'hooks'));
