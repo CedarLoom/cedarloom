@@ -16,6 +16,9 @@ metadata:
 3. **Review once.** Each configured reviewer reviews the branch's diff by [reviewers.md](reviewers.md); a Claude reviewer also runs the built-in review command of your host notes at level `high`. A review that reports void (its context compacted) reruns as parts, one fresh reviewer each. A routine, behavior-free change (docs text, comments, copy, a rename) skips steps 3 and 4.
 4. **Fix once.** Fix the real Blocking and Important findings of all reviewers ([review-findings.md](review-findings.md)), then a fresh subagent (`cedarloom:recheck`) rechecks the fix diff alone. Left after it: Blocking keeps the pull request open and goes to the coordinator or owner; Important becomes a follow-up issue; nits drop.
 5. **Pull request.** Run the project's full gate once after the last edit, push, and open the pull request. Add the label `cl:session` where the repository has it.
+   - A visible change alters what a user sees in a view: its layout, style or shown text. Screenshot each changed view at the default branch and at the head, on sample data without secrets or personal data. Drive the app with the project's run skill or visual test setup.
+   - Save the images beside the body file, never in the repository. In the proof field, put each as a Markdown image of its relative path, alt text `<view> before` or `<view> after`. Pass each file to `gh pr create` with `--attach`.
+   - Proof is N/A with the reason when the project has no way to run its app, or `gh` cannot attach (before 2.99.0, GitHub Enterprise Server).
 6. **Follow up until done.** Wait on CI with a blocking watch (`gh pr checks <n> --watch --interval 30`).
    - Red CI: at most 2 fix attempts, each with the recheck of step 4, then hand off with the failing log.
    - Answer or fix each trusted review comment once. Review bots get the leftover rule of step 4 and start no new round.

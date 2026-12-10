@@ -91,7 +91,7 @@ export const KINDS: Record<string, Kind> = {
       notTaken: { about: 'options not taken, each with its reason', optional: true, items: [1, 5], words: 40 },
       closes: { about: 'the issues this closes, as owner/repo#number', optional: true, items: [1, 5], plain: true },
       related: { about: 'issues it refers to without closing them, as owner/repo#number', optional: true, items: [1, 5], plain: true },
-      proof: { about: 'a screenshot or preview link, or N/A with the evidence that it works', words: 50 },
+      proof: { about: 'per changed view, its before and after screenshots; else N/A with the reason and the evidence that it works', words: 50 },
       checks: { about: 'each check: the command and passed, failed or not run, with why', items: [1, 12], words: 30 },
       tests: { about: 'the tests added and that each fails without the change, or why none was added', words: 60 },
       review: { about: 'per reviewer: each finding taken or rejected, with its one-line reason', optional: true, items: [1, 100], words: 40 },

@@ -49,6 +49,9 @@ Routine and elevated changes run six steps.
 3. **Review once**: each configured reviewer reviews the branch's diff ([Review loop](review-loop.md)).
 4. **Fix once**: the session fixes the real Blocking and Important findings, then a fresh recheck subagent reviews the fix diff alone. Findings left after it follow [Left after the last round](review-loop.md#left-after-the-last-round).
 5. **Pull request**: the session runs the project's full gate once after the last edit, pushes and opens the pull request. It adds the label `cl:session` where the repository has it.
+   - A visible change alters what a user sees in a view: its layout, style or shown text. The session screenshots each changed view at the default branch and at the head, on sample data without secrets or personal data. It drives the app with the project's run skill or visual test setup; CedarLoom brings no browser of its own.
+   - The images stay outside the repository. The proof field references the before and after image of each view, and `gh pr create --attach` uploads them into the pull request body (`gh` 2.99.0 or later), so a headless session needs no second branch.
+   - Proof is N/A with the reason when the project has no way to run its app, or `gh` cannot attach (an older `gh`, GitHub Enterprise Server).
 6. **Follow up until done**: the session waits on CI with a blocking watch, `gh pr checks <n> --watch --interval 30`.
    - Red CI gets at most 2 fix attempts, each with the recheck of step 4. Then the session hands off with the failing log.
    - Each trusted review comment gets one answer or one fix ([Review loop](review-loop.md#once)). Review bots get the leftover rule of step 4 and start no new round.
