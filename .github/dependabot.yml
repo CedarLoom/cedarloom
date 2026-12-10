@@ -16,6 +16,7 @@ updates:
       actions:
         patterns: ['*']
   # @types/node stays on the major of the Node.js runtime floor (22), so a newer Node API fails the type check.
+  # The npm ecosystem updates pnpm-lock.yaml with pnpm.
   - package-ecosystem: npm
     directory: /
     schedule:

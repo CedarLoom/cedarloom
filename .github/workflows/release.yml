@@ -138,6 +138,7 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22.24.0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       # Trusted publishing needs npm 11.5.1 or later; Node.js 22 ships npm 10. The publish runs prepack, which builds the
       # JavaScript with the TypeScript of the root package.json.
       - name: Publish the cedarloom command
@@ -145,7 +146,7 @@ jobs:
           VERSION: ${{ needs.release.outputs.version }}
         run: | # zizmor: ignore[adhoc-packages] an exact npm version, for trusted publishing
           npm install --global npm@11.21.3 --no-audit --no-fund
-          npm ci --ignore-scripts --no-audit --no-fund
+          pnpm install --frozen-lockfile --ignore-scripts
           # A rerun after the publish finds the version on npm.
           if npm view "@cedarloom/cli@$VERSION" version | grep -q .; then echo "@cedarloom/cli $VERSION is on npm already"; exit 0; fi
           npm publish ./cli --provenance --access public

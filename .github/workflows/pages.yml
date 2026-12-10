@@ -73,13 +73,16 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22.24.0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: next/package.json
       # No install scripts: the site needs none.
       - name: Install
         working-directory: next/site
-        run: npm ci --ignore-scripts --no-audit --no-fund
+        run: pnpm install --frozen-lockfile --ignore-scripts
       - name: Types
         working-directory: next/site
-        run: npm run typecheck
+        run: pnpm run typecheck
       # onBrokenLinks, onBrokenAnchors and onBrokenMarkdownLinks are `throw`: a broken link fails each build. A pull
       # request builds the root mode, which the release tag builds later and no push can fix.
       - name: Build
@@ -87,23 +90,23 @@ jobs:
         env:
           SITE_NEXT: ${{ env.DEPLOY }}
           SITE_RELEASE_TAG: ${{ steps.release.outputs.tag }}
-        run: npm run build
+        run: pnpm run build
       # Lighthouse in the runner's Chrome, light and dark mode: fails below an accessibility score of 95 or on a contrast
       # failure (site/lighthouserc.cjs). Not on a deploy: its build of main serves under /next/, which the audited URLs miss.
       - if: env.DEPLOY != 'true'
         name: Accessibility
         working-directory: next/site
-        run: npm run a11y
+        run: pnpm run a11y
       - if: env.DEPLOY == 'true'
         name: Install the release
         working-directory: release/site
-        run: npm ci --ignore-scripts --no-audit --no-fund
+        run: pnpm install --frozen-lockfile --ignore-scripts
       - if: env.DEPLOY == 'true'
         name: Build the release
         working-directory: release/site
         env:
           SITE_RELEASE_TAG: ${{ steps.release.outputs.tag }}
-        run: npm run build
+        run: pnpm run build
       - if: env.DEPLOY == 'true'
         name: Put main under /next/
         run: |

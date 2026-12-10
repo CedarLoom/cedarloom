@@ -1,0 +1,3 @@
+# One YAML document in pnpm-lock.yaml: with the packageManager pin enforced, pnpm writes a second one first, and GitHub's
+# dependency graph then finds no dependency in the file (no Dependabot alerts). CI installs the pinned version itself.
+pmOnFail: ignore

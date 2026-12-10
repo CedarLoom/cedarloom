@@ -33,7 +33,7 @@ Measured on `main` at 51f03cb:
 - Imports name the source file (`./policy.mts`), since Node requires the real file extension ([Node.js TypeScript](https://nodejs.org/api/typescript.html)); `allowImportingTsExtensions` with `noEmit` lets `tsc` check them.
 - Node ignores `tsconfig.json` and only strips types, so every source must be JavaScript plus erasable types: `erasableSyntaxOnly` refuses enums, namespaces and parameter properties, and `verbatimModuleSyntax` requires `import type` for a type-only import, which stripping removes whole.
 - Stripping replaces types with whitespace, so line and column numbers in a stack trace match the source; no source maps.
-- The toolchain stays a private root `package.json` with exact `devDependencies` and its `package-lock.json`, for development and CI only. It sits outside every plugin folder, so Claude Code's dependency install, which runs only for a `package.json` with a lockfile at a plugin's root ([Plugin loading](https://code.claude.com/docs/en/plugins/loading#node-js-package-dependencies)), stays off.
+- The toolchain stays a private root `package.json` with exact `devDependencies` and its `pnpm-lock.yaml`, for development and CI only. It sits outside every plugin folder, so Claude Code's dependency install, which runs only for a `package.json` with a lockfile at a plugin's root ([Plugin loading](https://code.claude.com/docs/en/plugins/loading#node-js-package-dependencies)), stays off.
 - One `tsconfig.json` and one `.oxlintrc.json` at the repository root: a plugin installs as its folder alone and the plugin boundary check refuses a `../` path in any plugin file, so a per-plugin config could not extend a shared base. One program is safe because the boundary check already refuses imports across plugin folders.
 
 ## Runtime floor
@@ -118,7 +118,7 @@ Measured on macOS (Apple silicon), 30 runs each, a 1,083-line hook script with t
 
 ## Checks
 
-- Step "TypeScript check" of `.github/scripts/check.mjs`, which job `checks-core` runs and a local check runs the same way: `npm ci --ignore-scripts --no-audit --no-fund`, `tsc -p .`, `npx --no -- oxlint plugins`, `node .github/scripts/typescript-sources.mjs`.
+- Step "TypeScript check" of `.github/scripts/check.mjs`, which job `checks-core` runs and a local check runs the same way: `pnpm install --frozen-lockfile --ignore-scripts`, `tsc -p .`, `pnpm exec oxlint plugins`, `node .github/scripts/typescript-sources.mjs`.
 - `typescript-sources.mjs` fails on a tracked `.mjs` under `plugins/*/` outside `test/` that is not on its list of unconverted scripts, on a `.mjs` and `.mts` of the same name side by side, and on a listed path that no longer exists. Each conversion removes the scripts it converts from the list; the last one empties it, so from then on a new `.mjs` script fails.
 - `plugin-tests` keeps running `node --test` on the sources users run, with no install and no build, on Linux. From PR 2 it also runs on Node.js 22.18.0 exactly, the lowest supported version, besides the current version.
 - `plugin-checks` runs `claude plugin validate --strict` and the install test on the plugin folder as it is; both passed on `main` at 1cf4111 with `.mts` files in the workflow and orchestration parts.

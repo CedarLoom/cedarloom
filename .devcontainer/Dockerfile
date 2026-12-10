@@ -7,4 +7,7 @@ RUN apt-get update \
     ripgrep=13.0.0-4+b2 procps=2:4.0.2-3 \
   && rm -rf /var/lib/apt/lists/*
 
+# pnpm at the version that packageManager in package.json pins, for the installs of check.mjs and the site.
+RUN npm install --global pnpm@12.28.0 --no-audit --no-fund
+
 USER node
