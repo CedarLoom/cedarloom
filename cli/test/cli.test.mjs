@@ -109,6 +109,28 @@ test('cli: doctor --json fails a Claude Code below the minimum and a cswap accou
   assert.equal(JSON.parse(off.stdout).checks.find((c) => c.id === 'cswap').status, 'skipped');
 });
 
+test('cli: doctor prints each watched repository\'s gate and where it comes from, and fails one with neither gate nor check', () => {
+  const { home, cli } = setup(JSON.stringify({ repos: { 'o/a': { gate: ['make', 'check'] } }, watch: { repos: { 'o/a': {}, 'o/b': {}, 'o/c': {} } } }));
+  const bin = join(home, 'bin');
+  mkdirSync(bin);
+  // o/b's default branch holds a cedarloom.json with check; o/a and o/c have none.
+  writeFileSync(join(bin, 'gh'), `#!/bin/sh
+case "$*" in
+  *repos/o/b/contents/cedarloom.json) echo '{"check":["npm","test"]}' ;;
+  *contents/cedarloom.json) echo 'gh: Not Found (HTTP 404)' >&2; exit 1 ;;
+  *rulesets*) echo 1 ;;
+esac
+`, { mode: 0o755 });
+  const out = cli.env({ PATH: bin })('doctor', '--json');
+  const gates = Object.fromEntries(JSON.parse(out.stdout).checks.filter((c) => c.id.startsWith('gate:')).map((c) => [c.id, [c.status, c.text]]));
+  assert.deepEqual(gates, {
+    'gate:o/a': ['pass', 'o/a: gate make check (gate in its repos section of the machine config)'],
+    'gate:o/b': ['pass', 'o/b: gate npm test (check in its cedarloom.json)'],
+    'gate:o/c': ['fail', 'o/c: no gate and no check command, no work starts: cedarloom config set repos.o/c.gate \'["<program>","<argument>"]\''],
+  });
+  assert.equal(out.status, 1);
+});
+
 test('cli: doctor prints each host\'s usage lines and their source, and fails cswap lines it cannot read', () => {
   const { home, cli } = setup('{ "usage": { "lines": { "codex": { "fiveHour": 80 } } } }');
   const bin = join(home, 'bin');

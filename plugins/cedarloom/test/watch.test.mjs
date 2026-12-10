@@ -84,9 +84,10 @@ test('watch: a pull request that would merge waits while the default branch is r
   // Another author's pull request on the fix branch, and the fix with needs-owner, do not merge.
   assert.equal(decide(pr({ ...fix, author: { login: 'lead' } }), ctx({ ...head('FAILURE'), codeOwners: ['lead'] })).action, 'wait');
   assert.equal(decide(pr({ ...fix, labels: [{ name: 'needs-owner' }] }), ctx(head('FAILURE'))).action, 'skip');
-  // The fix worker pushes to the branch decide lets through, closes the owner issue, and holds a critical fix for the owner.
-  const text = redBrief({ repo: 'o/r', base: 'main', oid: 'b'.repeat(40), branch: 'cedarloom/red-bbbbbbb', issue: 4, workflow: '/w/SKILL.md' });
-  for (const part of ['git push origin HEAD:refs/heads/cedarloom/red-bbbbbbb', 'Closes #4', '`needs-owner`']) assert.ok(text.includes(part), part);
+  // The fix worker pushes to the branch decide lets through, closes the owner issue, holds a critical fix for the owner and runs the
+  // repository's gate as one shell line.
+  const text = redBrief({ repo: 'o/r', base: 'main', oid: 'b'.repeat(40), branch: 'cedarloom/red-bbbbbbb', issue: 4, workflow: '/w/SKILL.md', gate: ['npm', 'run', "it's $HOME"] });
+  for (const part of ['git push origin HEAD:refs/heads/cedarloom/red-bbbbbbb', 'Closes #4', '`needs-owner`', "```sh\nnpm run 'it'\\''s $HOME'\n```"]) assert.ok(text.includes(part), part);
 });
 
 test('watch: a green pull request blocked by a bot review thread gets one follow-up per head, by a person\'s thread the owner', () => {
@@ -94,7 +95,7 @@ test('watch: a green pull request blocked by a bot review thread gets one follow
   const thread = (bot, author = bot ? 'rabbit[bot]' : 'collab') => ({ id: 'PRRT_1', comment: '41', bot, author, path: 'src/a.ts', url: 'https://github.com/o/r/pull/7#discussion_r1', body: 'handle null' });
   const d = decide(blocked, ctx({ threads: () => [thread(true)] }));
   assert.equal(d.action, 'follow-up');
-  assert.ok(brief({ repo: 'o/r', pr: blocked, ...d }).includes('thread PRRT_1, comment 41, by rabbit[bot] on src/a.ts, https://github.com/o/r/pull/7#discussion_r1:\n\n> handle null'));
+  assert.ok(brief({ repo: 'o/r', pr: blocked, gate: ['true'], ...d }).includes('thread PRRT_1, comment 41, by rabbit[bot] on src/a.ts, https://github.com/o/r/pull/7#discussion_r1:\n\n> handle null'));
   const count = say('me', 'OWNER', `CedarLoom follow-up 1 of 2 at ${HEAD}: 1 unresolved review thread(s) at ${HEAD}. A worker is on it.${AGENT}`, '2026-12-01T10:00:00Z');
   assert.equal(decide(blocked, ctx({ texts: [count], threads: () => [thread(true)] })).action, 'needs-owner');
   // An app outside trustedAuthors is no review bot.
@@ -132,7 +133,7 @@ test('watch: only trusted text after the baseline asks for changes, and only it 
   assert.deepEqual(requests(texts, trust, Date.parse('2026-12-01T09:00:00Z'), false).map((t) => t.body), ['rename foo', 'add a test', 'nit: handle null']);
   const d = decide(pr(), ctx({ texts }));
   assert.equal(d.action, 'follow-up');
-  const text = brief({ repo: 'o/r', pr: pr(), ...d });
+  const text = brief({ repo: 'o/r', pr: pr(), gate: ['true'], ...d });
   for (const body of ['rename foo', 'add a test', 'nit: handle null']) assert.ok(text.includes(`> ${body}`), body);
   for (const body of ['READER', 'STRANGER', 'GHOST', 'AGENT TEXT', 'BOT SUMMARY', 'OLD TEXT']) assert.ok(!text.includes(body), body);
   // A person in trustedAuthors keeps a person's say: a plain comment still asks for changes.
@@ -268,7 +269,7 @@ test('watch: a person\'s reply after the worker\'s question lifts the needs-owne
   assert.equal(resumed.action, 'follow-up');
   assert.deepEqual(resumed.texts.map((t) => t.body), ['Call it bar.']);
   // The brief quotes the question the reply answers, so the worker reads no comment itself.
-  const text = brief({ repo: 'o/r', pr: owned, ...resumed });
+  const text = brief({ repo: 'o/r', pr: owned, gate: ['true'], ...resumed });
   assert.ok(text.includes('> Call it bar.') && text.includes('> > Which name?'));
   const skipped = (over) => assert.equal(decide(owned, ctx({ texts: [question, reply], resume: labels, ...over })).action, 'skip', JSON.stringify(over));
   // The reply keeps the other reasons, as a red check.
@@ -358,7 +359,7 @@ test('watch: a run that lost a runner is rerun in place of a worker, a code fail
   const log = '\uFEFF2026-12-07T15:53:39.9Z setup\n2026-12-07T15:53:41.1Z \x1b[31mexpected 2, got 3\x1b[0m\n2026-12-07T15:53:59.5Z exit 1\n2026-12-07T15:54:00.2Z cleanup';
   const lines = stepLog(log, unit.steps[0]);
   assert.deepEqual(lines, ['expected 2, got 3', 'exit 1']);
-  assert.match(brief({ repo: 'o/r', pr: pr(), ...d, logs: [{ run: 'Checks', job: 'unit', step: 'Test', lines }] }), /> expected 2, got 3\n> exit 1/);
+  assert.match(brief({ repo: 'o/r', pr: pr(), gate: ['true'], ...d, logs: [{ run: 'Checks', job: 'unit', step: 'Test', lines }] }), /> expected 2, got 3\n> exit 1/);
   assert.equal(stepLog(Array.from({ length: 70 }, (_, i) => `2026-12-07T15:53:50Z l${i}`).join('\n'), unit.steps[0]).length, 60);
 });
 

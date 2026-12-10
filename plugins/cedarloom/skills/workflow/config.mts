@@ -33,22 +33,27 @@ export const VENDOR_MODEL = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$/;
 // An OpenCode model is provider/model; its variant goes in effort.
 const OPENCODE_MODEL = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}\/[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$/;
 const COMMAND = /^(?=.*\S)[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}]{1,1000}$/u;
+// A gate command: the program, then its arguments, each a command line's characters, so none breaks the line of a brief.
+const isGate = (v: unknown) => Array.isArray(v) && v.length > 0 && v.every((s) => typeof s === 'string' && COMMAND.test(s));
+const GATE = 'must be a list of strings, the program first, each 1 to 1000 characters, not only spaces, without a control character';
 // The hosts a candidate names; a host without a candidate in a role runs its default model there.
 const HOSTS = ['claude', 'codex', 'antigravity', 'opencode'] as const;
 const HOST_NAMES = { claude: 'Claude', codex: 'Codex', antigravity: 'Antigravity', opencode: 'OpenCode' };
 const DEFAULTS = fileURLToPath(new URL('models.json', import.meta.url));
 const HOST_MODELS = fileURLToPath(new URL('host-models.mts', import.meta.url));
 // The settings a repo layer (local or committed) may hold besides models, and those only the machine config may hold.
-const REPO_SETTINGS = ['features', 'mode', 'merge', 'sensitivePaths', 'hotFiles', 'trustedAuthors', 'alerts', 'resumeOnReply', 'daysKept', 'readyIssues', 'schedules', 'dispatchWorkflows'];
+const REPO_SETTINGS = ['features', 'mode', 'merge', 'sensitivePaths', 'hotFiles', 'trustedAuthors', 'alerts', 'resumeOnReply', 'daysKept', 'readyIssues', 'schedules', 'dispatchWorkflows', 'gate'];
 // workerPermissionMode, runtime and terminalCommand are machine-only: a committed file must not raise what a worker may do or name a
 // command this machine runs; nor may it send this machine's notifications elsewhere (notify) or name the engine whose failure holds
-// its starts (containerEngine).
+// its starts (containerEngine). Its one command is check, the repository's gate: a worker runs it only in its job's worktree, where it
+// runs the repository's own code in any case, and the watcher takes it only from the default branch.
 // hosts and grades are machine-only for the same reason: only the owner names a host other than Claude. pluginHost names the host whose
 // plugin install the cedarloom command runs on this machine. usage sets the accounts this machine's workers use up.
 const MACHINE_ONLY = ['hosts', 'grades', 'pluginHost', 'usage', 'maxWorkers', 'maxOpenPullRequests', 'workerPermissionMode', 'runtime', 'terminalCommand', 'worktreesBesideClone', 'coordinatorHours', 'sessionHours', 'watch', 'notify', 'containerEngine'];
 // daysKept decides what this machine deletes, mode whether its sessions ask the user, and dispatchWorkflows which workflows the GitHub
-// guard lets a session dispatch: a committed file, which any merged pull request can change, may set none of them.
-const NOT_COMMITTED = [...MACHINE_ONLY, 'daysKept', 'mode', 'dispatchWorkflows'];
+// guard lets a session dispatch, and gate is the owner's command, which check replaces only where the owner set none: a committed file,
+// which any merged pull request can change, may set none of them.
+const NOT_COMMITTED = [...MACHINE_ONLY, 'daysKept', 'mode', 'dispatchWorkflows', 'gate'];
 // The features each hook checks first, with their defaults. A committed file may turn a feature on, never off: a cloned
 // repository must not weaken a check or what the owner set on this machine.
 const FEATURES = { rules: true, guard: true, away: true, monitor: false };
@@ -58,8 +63,8 @@ const MODES = ['here', 'away'];
 const MACHINE_KEYS = ['$schema', 'models', 'monitor', 'repos', ...REPO_SETTINGS, ...MACHINE_ONLY];
 const REPO_KEYS = ['models', ...REPO_SETTINGS];
 // The committed file holds only these keys; priority and limits, its repository's watcher limits, only there, as the machine config's
-// watch entry sets them on this machine.
-const COMMITTED_KEYS = ['$schema', 'priority', ...REPO_KEYS.filter((k) => !NOT_COMMITTED.includes(k)), 'limits'];
+// watch entry sets them on this machine; check, the repository's gate command, only there.
+const COMMITTED_KEYS = ['$schema', 'priority', ...REPO_KEYS.filter((k) => !NOT_COMMITTED.includes(k)), 'limits', 'check'];
 const DAYS_KEPT = 7;
 const CLEANUP_TIME = '03:00';
 // The hours a coordinator or scheduled run of the watcher runs before the watcher stops it.
@@ -118,6 +123,9 @@ type Reviewer = Role | { command: string; run: string; layer: Layer };
 type Found = { layer: Layer; path: string; at: string; models: unknown; settings: Record<string, unknown> };
 type ScheduledRun = { enabled: boolean; time: { on: boolean; at: string }; merges: { on: boolean; count: number }; models?: Candidate[] };
 type Watch = Watched & { paused: string[]; cleanupTime: string };
+// The command a worker runs before each push, and the layer that names it: gate in the machine config or its repos section, else check
+// in the committed file.
+type Gate = { command: string[]; layer: Exclude<Layer, 'default'> };
 export type Features = Record<keyof typeof FEATURES, boolean>;
 type Resolved = {
   files: Partial<Record<Layer, string>>;
@@ -133,6 +141,7 @@ type Resolved = {
   hotFiles: string[];
   trustedAuthors: string[];
   dispatchWorkflows: string[];
+  gate: Gate | null;
   alerts: boolean;
   daysKept: number;
   pluginHost: string;
@@ -399,6 +408,7 @@ function settingErrors(section: Record<string, unknown>, prefix: string, layer: 
   if (section['trustedAuthors'] !== undefined && !isStrings(section['trustedAuthors'])) found.push(`${prefix}trustedAuthors: must be a list of non-empty strings`);
   const dispatch = section['dispatchWorkflows'];
   if (dispatch !== undefined && !(Array.isArray(dispatch) && dispatch.every((f) => typeof f === 'string' && WORKFLOW_FILE.test(f)))) found.push(`${prefix}dispatchWorkflows: must be a list of workflow file names as snapshots.yml, without a folder`);
+  if (section['gate'] !== undefined && !isGate(section['gate'])) found.push(`${prefix}gate: ${GATE}`);
   if (section['alerts'] !== undefined && typeof section['alerts'] !== 'boolean') found.push(`${prefix}alerts: must be true or false`);
   if (section['resumeOnReply'] !== undefined && typeof section['resumeOnReply'] !== 'boolean') found.push(`${prefix}resumeOnReply: must be true or false`);
   const days = section['daysKept'];
@@ -664,7 +674,8 @@ function committedErrors(doc: Record<string, unknown>): string[] {
   const priority = doc['priority'] !== undefined && !(PRIORITY as readonly unknown[]).includes(doc['priority']) ? [`priority: must be one of ${PRIORITY.join(', ')}`] : [];
   const limits = doc['limits'] === undefined ? [] : unknownKeys(doc['limits'], 'limits', ['maxWorkers', 'maxOpenPullRequests']);
   if (!limits.length && isObject(doc['limits'])) limits.push(...limitErrors(doc['limits'], 'limits'));
-  return [...machine, ...priority, ...limits, ...settingErrors(doc, '', 'committed'), ...(doc['models'] === undefined ? [] : modelErrors(doc['models'], 'models', true))];
+  const check = doc['check'] === undefined || isGate(doc['check']) ? [] : [`check: ${GATE}`];
+  return [...machine, ...priority, ...limits, ...check, ...settingErrors(doc, '', 'committed'), ...(doc['models'] === undefined ? [] : modelErrors(doc['models'], 'models', true))];
 }
 
 // The parsed committed file, or undefined when it does not exist; every refusal is marked as the committed file's.
@@ -750,7 +761,7 @@ function candidate({ host, model, effort }: Candidate, reviews = false): Candida
 const reviewerKey = (r: Reviewer) => JSON.stringify('command' in r ? r.command : r.candidates);
 const sameReviewer = (a: Reviewer, b: Reviewer) => ('command' in a) === ('command' in b) && reviewerKey(a) === reviewerKey(b);
 
-// { files, ignored, hosts, grades, models, verifier, features, mode, merge, sensitivePaths, hotFiles, trustedAuthors, dispatchWorkflows, alerts, daysKept, pluginHost, usage, maxWorkers, maxOpenPullRequests, workerPermissionMode, runtime, terminalCommand,
+// { files, ignored, hosts, grades, models, verifier, features, mode, merge, sensitivePaths, hotFiles, trustedAuthors, dispatchWorkflows, gate, alerts, daysKept, pluginHost, usage, maxWorkers, maxOpenPullRequests, workerPermissionMode, runtime, terminalCommand,
 // containerEngine, worktreesBesideClone, coordinatorHours, sessionHours, resumeOnReply, readyIssues, priority, schedules, limits, watch }: build's and light's { grade, candidates, layer }, each layer replacing the ones before it role by role, the committed file's
 // list keeping the other hosts' candidates before it. A grade names its row of the grade table on each of the machine config's hosts,
 // in their order (claude alone by default); the machine config's grades replace the default rows one by one. A repo
@@ -766,7 +777,7 @@ const sameReviewer = (a: Reviewer, b: Reviewer) => ('command' in a) === ('comman
 // it, a committed time or merge count only moves later, rarer or higher than the layers before it, and a committed limit only lower. trustedAuthors adds up over
 // the layers too, so a repo layer adds logins and never drops the machine's; so does dispatchWorkflows, which only the machine config and
 // its repos section set. Each feature, mode and daysKept come from the last
-// layer that sets them. priority: the committed file's, which only lowers the watch entry's (order.mts priorityOf), else null. ignored: the committed file's top-level keys this version does not know (unknownCommitted).
+// layer that sets them. gate: the last machine or local gate, else the committed check, else null. priority: the committed file's, which only lowers the watch entry's (order.mts priorityOf), else null. ignored: the committed file's top-level keys this version does not know (unknownCommitted).
 export function resolveConfig({ project = '.', repository, repo, env = process.env, skipMachine, skipCommitted, listHosts }: Lookup = {}): Resolved {
   const found = layers({ project, repository, repo, env, skipMachine, skipCommitted, listHosts });
   const machine = found.find(({ layer }) => layer === 'machine')?.settings ?? {};
@@ -887,6 +898,9 @@ export function resolveConfig({ project = '.', repository, repo, env = process.e
   const hotFiles = [...new Set(found.flatMap(({ settings }) => (settings['hotFiles'] as string[] | undefined) ?? []))];
   const trustedAuthors = [...new Set(found.flatMap(({ settings }) => (settings['trustedAuthors'] as string[] | undefined) ?? []))];
   const dispatchWorkflows = [...new Set(found.flatMap(({ settings }) => (settings['dispatchWorkflows'] as string[] | undefined) ?? []))];
+  const ownGate = owners.findLast(({ settings }) => settings['gate'] !== undefined);
+  const check = repoFile?.settings['check'] as string[] | undefined;
+  const gate: Gate | null = ownGate ? { command: ownGate.settings['gate'] as string[], layer: ownGate.layer as Gate['layer'] } : check ? { command: check, layer: 'committed' } : null;
   const alerts = found.every(({ settings }) => settings['alerts'] !== false);
   const resumeOnReply = found.every(({ settings }) => settings['resumeOnReply'] !== false);
   const daysKept = (found.findLast(({ settings }) => settings['daysKept'] !== undefined)?.settings['daysKept'] as number | undefined) ?? DAYS_KEPT;
@@ -904,6 +918,7 @@ export function resolveConfig({ project = '.', repository, repo, env = process.e
     hotFiles,
     trustedAuthors,
     dispatchWorkflows,
+    gate,
     alerts,
     daysKept,
     pluginHost: (machine['pluginHost'] as string | undefined) ?? 'claude',
@@ -1018,6 +1033,7 @@ function main() {
   console.log(`hotFiles: ${list(result.hotFiles)}`);
   console.log(`trustedAuthors: ${list(result.trustedAuthors)}`);
   console.log(`dispatchWorkflows: ${list(result.dispatchWorkflows)}`);
+  console.log(`gate: ${result.gate ? `${result.gate.command.map(shown).join(' ')} (${result.gate.layer})` : 'none, the watcher starts no work here'}`);
   console.log(`alerts: ${result.alerts ? 'on' : 'off'}`);
   console.log(`daysKept: ${result.daysKept}`);
   console.log(`pluginHost: ${result.pluginHost}`);

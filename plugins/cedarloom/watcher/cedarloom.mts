@@ -49,7 +49,7 @@ type Job = { job: string; runtime: string; repo: string; queued?: number[]; pr?:
 type Status = { status: 'running' | 'needs-you' | 'done' | 'failed' | 'stopped'; worktree?: string; result: { question: string | null; reason: string | null; summary?: string | null; parked?: string[] } | null; reason?: string };
 type Candidate = { host: Host; model: string; effort?: string };
 type Build = { candidates: Candidate[] };
-type Config = { files: { machine?: string }; containerEngine: string | null; ignored: string[]; models: { build: Build }; merge: boolean; sensitivePaths: string[]; hotFiles: string[]; trustedAuthors: string[]; alerts: boolean; resumeOnReply: boolean; readyIssues: { enabled: boolean; label: string }; priority: Priority | null; schedules: Schedules; coordinatorHours: number; sessionHours: number; daysKept: number; usage: { lines: Record<Host, Lines> }; maxWorkers: number | 'auto'; maxOpenPullRequests: number; limits: Limits | null; workerPermissionMode: string; runtime: string; terminalCommand: string[] | null; worktreesBesideClone: boolean; watch: Watch & { paused: string[]; cleanupTime: string } };
+type Config = { files: { machine?: string }; containerEngine: string | null; ignored: string[]; gate: { command: string[] } | null; models: { build: Build }; merge: boolean; sensitivePaths: string[]; hotFiles: string[]; trustedAuthors: string[]; alerts: boolean; resumeOnReply: boolean; readyIssues: { enabled: boolean; label: string }; priority: Priority | null; schedules: Schedules; coordinatorHours: number; sessionHours: number; daysKept: number; usage: { lines: Record<Host, Lines> }; maxWorkers: number | 'auto'; maxOpenPullRequests: number; limits: Limits | null; workerPermissionMode: string; runtime: string; terminalCommand: string[] | null; worktreesBesideClone: boolean; watch: Watch & { paused: string[]; cleanupTime: string } };
 
 // A paused repository stays watched, but nothing new starts or merges there.
 const isPaused = (cfg: Config, repo: string) => cfg.watch.paused.some((r) => r.toLowerCase() === repo.toLowerCase());
@@ -348,7 +348,7 @@ function failedLogs(repo: string, runs: WorkflowRun[]): StepLog[] {
 }
 
 // d.signed: the rules of the base require signed commits; d.logs: the failed steps of the head's runs.
-function startFollowUp(repo: string, clone: string, pr: Pr, d: Extract<Decision, { action: 'follow-up' }> & { signed: boolean; logs: StepLog[] }, candidate: Candidate | null, poll: Poll) {
+function startFollowUp(repo: string, clone: string, pr: Pr, d: Extract<Decision, { action: 'follow-up' }> & { signed: boolean; logs: StepLog[]; gate: string[] }, candidate: Candidate | null, poll: Poll) {
   // The adapter fetches the head only: a conflict's merge needs origin's base as it is now, also in a clone made just before.
   if (!BRANCH.test(pr.baseRefName)) throw new Error('the base branch has no plain name');
   hookFreeGit(clone)('fetch', '--quiet', 'origin', `+refs/heads/${pr.baseRefName}:refs/remotes/origin/${pr.baseRefName}`);
@@ -414,8 +414,9 @@ const markRed = (red: Memory['red'], repo: string, oid: string | null) => {
 // the runs are read until that is decided, and a rerun still running decides whether the commit stays red. Then the owner issue,
 // written again only when its text changes: while the repository is paused or no build candidate can run a worker, it is all. Else one
 // fix worker on cedarloom/red-<sha> from base, once the fix of an earlier red commit has ended and its pull request (open: the open
-// pull requests) is closed, queued first in the start order (startAll); a fix without room holds every start after it (admitted).
-function fixRed(repo: string, base: string, oid: string, clone: () => string, build: Build, paused: boolean, open: number[], poll: Poll) {
+// pull requests) is closed, queued first in the start order (startAll); a fix without room holds every start after it (admitted). gate:
+// the repository's gate command, without which no fix starts.
+function fixRed(repo: string, base: string, oid: string, clone: () => string, build: Build, gate: string[] | null, paused: boolean, open: number[], poll: Poll) {
   const at = `${repo} ${base}`;
   const red = `red at ${oid.slice(0, 7)}, merges held`;
   const mark = poll.red.get(repo.toLowerCase()) ?? { oid };
@@ -437,6 +438,7 @@ function fixRed(repo: string, base: string, oid: string, clone: () => string, bu
     return mark.issue;
   };
   if (paused) return note(poll, at, `${red}, no fix: ${PAUSED}, owner issue #${issue({ paused: true })}`);
+  if (!gate) return note(poll, at, `${red}, no fix: ${NO_GATE}, owner issue #${issue({ none: NO_GATE })}`);
   if (!build.candidates.some((c) => runs(c.host, poll.cfg.workerPermissionMode))) {
     const none = `models.build names no candidate whose host runs a worker in workerPermissionMode ${poll.cfg.workerPermissionMode}`;
     return note(poll, at, `${red}, no fix: ${none}, owner issue #${issue({ none })}`);
@@ -456,7 +458,7 @@ function fixRed(repo: string, base: string, oid: string, clone: () => string, bu
     const limit = scopeHeld(poll, repo, false);
     if (limit) return hold(`${red}, the fix waits: ${limit}`);
     try {
-      const job = startWorker(clone(), redBrief({ repo, base, oid, branch, issue: n, workflow: WORKFLOW }), { repo, branch, red: oid, issue: n }, base, room.candidate, poll);
+      const job = startWorker(clone(), redBrief({ repo, base, oid, branch, issue: n, workflow: WORKFLOW, gate }), { repo, branch, red: oid, issue: n }, base, room.candidate, poll);
       poll.running.add(live(job));
       mark.fixed = true;
       note(poll, at, `${red}, fix worker ${job.job} started on ${branch}, owner issue #${n}`);
@@ -477,8 +479,8 @@ function endRed(job: Job & { red: string; issue: number }, s: Status): string {
 
 // The open Dependabot and code scanning alerts of repo: a fix worker per group of fixable ones, within the cap, and an owner issue
 // for each other one. An alert key in alerts.json or in a job is handled and gets nothing again, until the owner closes the issue of
-// its failed fix job (retry). open: the open pull requests.
-function pollAlerts(repo: string, clone: () => string, base: string, open: OpenPr[], build: Build, poll: Poll, paused: boolean) {
+// its failed fix job (retry). open: the open pull requests; gate: the repository's gate command, without which no fix starts.
+function pollAlerts(repo: string, clone: () => string, base: string, open: OpenPr[], build: Build, gate: string[] | null, poll: Poll, paused: boolean) {
   const read: Partial<Record<Kind, RawAlert[]>> = {};
   for (const [kind, path] of Object.entries(KINDS) as [Kind, string][]) {
     try {
@@ -510,6 +512,7 @@ function pollAlerts(repo: string, clone: () => string, base: string, open: OpenP
     if (!first) continue;
     const at = `${repo} ${first.kind} alert #${first.number}`;
     if (paused) { note(poll, at, `fix held: ${PAUSED}`); continue; }
+    if (!gate) { note(poll, at, `fix held: ${NO_GATE}`); continue; }
     const issue = group.map((a) => handled[a.key]?.retry).find((n) => n !== undefined);
     queue(poll, { repo, work: 'alert', at, number: first.number, title: `${first.kind} alert${first.fix ? ` in ${first.fix.package}` : ''}` }, (hold) => {
       try {
@@ -518,7 +521,7 @@ function pollAlerts(repo: string, clone: () => string, base: string, open: OpenP
         const limit = scopeHeld(poll, repo, true);
         if (limit) return hold(`fix held: ${limit}`);
         const branch = `cedarloom/${first.kind}-${first.number}`;
-        const job = startWorker(clone(), alertBrief({ repo, base, branch, group }), { repo, branch, alerts: group.map((a) => a.key), ...(issue === undefined ? {} : { issue }) }, base, room.candidate, poll);
+        const job = startWorker(clone(), alertBrief({ repo, base, branch, group, gate }), { repo, branch, alerts: group.map((a) => a.key), ...(issue === undefined ? {} : { issue }) }, base, room.candidate, poll);
         // Read again: other repositories' starts wrote alerts.json since this repository's read.
         const now = readJson<Handled>(ALERTS, {});
         for (const a of group) now[a.key] = { job: job.job };
@@ -769,6 +772,10 @@ export function defaultBranch(ref: { name: string } | null | undefined): string 
 // The lines logged for committed keys this plugin version ignores: once per repository and keys in a watcher process, which runs one
 // plugin version (`cedarloom update` restarts it).
 const ignoredLogged = new Set<string>();
+// A repository without a gate starts no worker: nothing it pushed would have passed a local check. Logged once per repository and
+// watcher process, in lower case.
+const NO_GATE = 'no gate and no check command';
+const ungatedLogged = new Set<string>();
 const VERSION = (JSON.parse(readFileSync(fileURLToPath(new URL('../package.json', import.meta.url)), 'utf8')) as { version: string }).version;
 
 // The default branch, its newest commit (defaultHead), its CODEOWNERS file, and the config with the cedarloom.json the default branch holds, never a pull request's
@@ -891,6 +898,11 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
     return;
   }
   const { base, defaultHead, codeowners, cfg } = read;
+  const gate = cfg.gate?.command ?? null;
+  if (configRead && !gate && !ungatedLogged.has(repo.toLowerCase())) {
+    log(`${repo}: ${NO_GATE}, no work starts`);
+    ungatedLogged.add(repo.toLowerCase());
+  }
   poll.committed.set(repo.toLowerCase(), cfg.priority);
   if (cfg.limits) scoped.limits = cfg.limits;
   // Made or checked only once a worker starts or a merge lists its files.
@@ -912,7 +924,7 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
   if (configRead) markRed(poll.red, repo, red);
   const ofRepo = (j: Job) => j.repo.toLowerCase() === repo.toLowerCase();
   if (red !== null && !poll.red.get(repo.toLowerCase())?.fixed && !poll.jobs.some((j) => ofRepo(j) && j.red === red)) {
-    try { fixRed(repo, base, red, clone, cfg.models.build, paused, prs.map((pr) => pr.number), poll); } catch (e) { note(poll, `${repo} ${base}`, `red at ${red.slice(0, 7)}, merges held, fix not started: ${message(e)}`); }
+    try { fixRed(repo, base, red, clone, cfg.models.build, gate, paused, prs.map((pr) => pr.number), poll); } catch (e) { note(poll, `${repo} ${base}`, `red at ${red.slice(0, 7)}, merges held, fix not started: ${message(e)}`); }
   }
   const redFixes = red === null ? [] : poll.jobs.filter((j) => ofRepo(j) && j.red !== undefined).map((j) => j.branch);
 
@@ -976,7 +988,8 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
         if (reran.length) {
           comment(repo, pr.number, countLine(f, reran.map((r) => r.name)));
           line = `follow-up${'n' in f ? ` ${f.n}` : ''}: reran ${reran.map((r) => `${r.name} (${r.id})`).join(', ')}, no worker`;
-        } else {
+        } else if (!gate) line = `follow-up held: ${NO_GATE}`;
+        else {
           line = null;
           queue(poll, { repo, work: 'follow-up', at, number: pr.number, title: pr.title, age: pr.createdAt }, (hold) => {
             const room = admitted(poll, cfg.models.build);
@@ -996,7 +1009,7 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
               unlabel(repo, pr.number);
               pr.labels = pr.labels.filter((l) => l.name.toLowerCase() !== NEEDS_OWNER);
             }
-            startFollowUp(repo, clone(), pr, { ...f, signed: signs(pr.baseRefName), logs: failedLogs(repo, runs) }, room.candidate, poll);
+            startFollowUp(repo, clone(), pr, { ...f, signed: signs(pr.baseRefName), logs: failedLogs(repo, runs), gate }, room.candidate, poll);
             poll.running.add(key(repo, pr.number));
             if (merges) poll.merging.add(repo.toLowerCase());
             note(poll, at, `${'n' in f ? `follow-up ${f.n}` : 'conflict follow-up'} started: ${f.reasons.join('; ')}`);
@@ -1041,14 +1054,15 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
   // The owner's queued issues on every poll, with readyIssues on or off; the labelled ones when their read is due.
   const labelled = cfg.readyIssues.enabled && issuesDue;
   if ((labelled || queued.length) && paused) note(poll, `${repo} ready issues`, `held: ${PAUSED}`);
+  else if ((labelled || queued.length) && !gate) note(poll, `${repo} ready issues`, `held: ${NO_GATE}`);
   else if (labelled || queued.length) {
     try { pollIssues(repo, clone, base, prs, cfg.readyIssues.label, cfg.hotFiles, writes, cfg.models.build, poll, queued, labelled); } catch (e) { note(poll, `${repo} ready issues`, message(e)); }
   }
   // Scheduled runs, on each poll that read the config.
-  if (configRead) {
+  if (configRead && gate) {
     try { pollSchedules(repo, clone, base, cfg, poll); } catch (e) { note(poll, `${repo} scheduled runs`, message(e)); }
   }
-  if (cfg.alerts && alertsDue) pollAlerts(repo, clone, base, prs, cfg.models.build, poll, paused);
+  if (cfg.alerts && alertsDue) pollAlerts(repo, clone, base, prs, cfg.models.build, gate, poll, paused);
 }
 
 // The closed event of pull request n of repo (tasks.mts closing): its times, the Actions runs of its commits on its branch, its texts and

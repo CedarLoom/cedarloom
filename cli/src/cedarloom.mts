@@ -53,7 +53,7 @@ export const USAGE = `usage: cedarloom <command>
   config show                      the config here, with the layer of each model role
   config compare                   each host's config against CedarLoom's suggestions, as JSON
   config set <key> <value>         set a machine config key: a dotted path, a JSON value or text; null removes it
-  doctor [--json]                  check the plugin host's plugin, gh, Claude Code, cswap, free disk, the machine config, usage lines, rulesets and the watcher; advise on installed skills
+  doctor [--json]                  check the plugin host's plugin, gh, Claude Code, cswap, free disk, the machine config, usage lines, rulesets, each watched repository's gate and the watcher; advise on installed skills
   todo [--json | --script <file>]  the open steps only the owner can take, or one bash script that runs them, each after a y/N
   ${REPORT_USAGE}
                                    the most used tools, skills and subagents of your sessions, and a chart page of them
@@ -203,7 +203,7 @@ function report(args: string[]): Command {
 }
 
 // The keys of a repository's section, as the loader names them (the plugin's skills/workflow/config.mts).
-const REPO_KEYS = ['models', 'features', 'mode', 'merge', 'sensitivePaths', 'hotFiles', 'trustedAuthors', 'alerts', 'resumeOnReply', 'daysKept', 'readyIssues', 'schedules', 'dispatchWorkflows'];
+const REPO_KEYS = ['models', 'features', 'mode', 'merge', 'sensitivePaths', 'hotFiles', 'trustedAuthors', 'alerts', 'resumeOnReply', 'daysKept', 'readyIssues', 'schedules', 'dispatchWorkflows', 'gate'];
 
 // The keys of a repository's watch entry, under watch.repos or an owner's watch.owners.<login>.repos.
 const WATCH_KEYS = ['path', 'priority', 'enabled', 'maxWorkers', 'maxOpenPullRequests'];
@@ -619,6 +619,9 @@ function usageLinesOfCswap(line: (id: string, ok: boolean | null, text: string) 
   line('usage-lines:claude', true, `claude usage lines (5-hour/weekly) from cswap: ${[...byLines].map(([l, ids]) => `${l} account${ids.length > 1 ? 's' : ''} ${ids.join(', ')}`).join('; ') || 'no accounts'}`);
 }
 
+// Where a repository's gate comes from, by the loader's layer.
+const GATE_FROM = { machine: 'gate in the machine config', local: 'gate in its repos section of the machine config', committed: 'check in its cedarloom.json' };
+
 // Reads only and runs no model: each check as a line, or all as one JSON document. True when one fails.
 function doctor(json: boolean) {
   const checks: Check[] = [];
@@ -689,6 +692,16 @@ function doctor(json: boolean) {
         const rules = run('gh', ['api', `repos/${repo}/rulesets`, '--jq', 'length']);
         line(`ruleset:${repo}`, rules.status === 0 && Number(rules.stdout) > 0, `${repo}: ${rules.status !== 0 ? `rulesets not read: ${rules.stderr.split('\n')[0]}` : Number(rules.stdout) > 0 ? `rulesets: ${rules.stdout.trim()}` : 'no ruleset: protect the default branch with one that requires the checks'}`);
       }
+      // Each watched repository's gate as the watcher reads it: without one it starts no worker there.
+      try {
+        for (const repo of watchedRepos()) {
+          try {
+            const gate = repoConfig(repo).gate;
+            if (gate === undefined) line(`gate:${repo}`, false, `${repo}: gate not read: the installed plugin's loader prints none; update it to ${VERSION}: cedarloom update`);
+            else line(`gate:${repo}`, gate !== null, gate ? `${repo}: gate ${printable(gate.command.join(' '))} (${GATE_FROM[gate.layer]})` : `${repo}: no gate and no check command, no work starts: cedarloom config set repos.${repo}.gate '["<program>","<argument>"]'`);
+          } catch (e) { line(`gate:${repo}`, false, `${repo}: gate not read: ${(e as Error).message}`); }
+        }
+      } catch (e) { line('gate', false, `gates not read: ${(e as Error).message}`); }
     }
     try {
       const running = watcher('status')['running'] === true;
@@ -891,7 +904,7 @@ function resolved(input: string | undefined, ...args: string[]) {
   return JSON.parse(out.stdout) as Resolved;
 }
 type WatchEntry = { path?: string; priority?: string; enabled?: boolean };
-type Resolved = { merge: boolean; runtime: string; maxWorkers: number | 'auto'; usage: { lines: Record<string, { fiveHour: number; weekly: number; layer: 'machine' | 'default' }> }; watch: { owners: Record<string, { priority?: string; enabled?: boolean; repos: Record<string, WatchEntry> }>; repos: Record<string, WatchEntry> } };
+type Resolved = { merge: boolean; gate?: { command: string[]; layer: 'machine' | 'local' | 'committed' } | null; runtime: string; maxWorkers: number | 'auto'; usage: { lines: Record<string, { fiveHour: number; weekly: number; layer: 'machine' | 'default' }> }; watch: { owners: Record<string, { priority?: string; enabled?: boolean; repos: Record<string, WatchEntry> }>; repos: Record<string, WatchEntry> } };
 // Whether the watcher touches repo, as enabledOf in the plugin's watcher/order.mts decides: its own entry's enabled, else its owner's, else true.
 function enabledOf({ watch }: Resolved, repo: string): boolean {
   const owner = Object.entries(watch.owners).find(([login]) => same(login, repo.split('/')[0] ?? ''))?.[1];
@@ -973,17 +986,17 @@ function allGreen(rollup: CheckRun[]) {
 const mergeable = (pr: Pr) => pr.state === 'OPEN' && !pr.isDraft && !labelled(pr, 'cl:session') && pr.mergeStateStatus === 'CLEAN' && allGreen(pr.statusCheckRollup);
 // Why the watcher leaves a mergeable pull request to the owner whatever merge says (skipReason in the plugin's watcher/watch.mts).
 const ownersMerge = (pr: Pr) => (labelled(pr, 'needs-owner') ? 'labelled needs-owner' : pr.isCrossRepository ? 'from a fork' : pr.headRefName.startsWith('release-please--') ? 'a release-please pull request' : null);
-// merge as the watcher reads it: the machine config with the cedarloom.json of the default branch, when there is one.
-const merges = new Map<string, boolean>();
-function mergeOn(repo: string): boolean {
-  let on = merges.get(repo);
-  if (on === undefined) {
+// repo's config as the watcher reads it: the machine config with the cedarloom.json of the default branch, when there is one.
+const configs = new Map<string, Resolved>();
+function repoConfig(repo: string): Resolved {
+  let cfg = configs.get(repo);
+  if (cfg === undefined) {
     const file = run('gh', ['api', '-H', 'Accept: application/vnd.github.raw', `repos/${repo}/contents/cedarloom.json`], GH_LIMITS);
     if (file.status !== 0 && !file.stderr.includes('HTTP 404')) throw new Error(`${repo}: cedarloom.json not read: ${file.stderr.split('\n')[0]}`);
-    on = (file.status === 0 ? resolved(file.stdout, '--repository', '-', '--repo', repo) : resolved(undefined, '--repo', repo)).merge;
-    merges.set(repo, on);
+    cfg = file.status === 0 ? resolved(file.stdout, '--repository', '-', '--repo', repo) : resolved(undefined, '--repo', repo);
+    configs.set(repo, cfg);
   }
-  return on;
+  return cfg;
 }
 const UNMERGEABLE: Record<string, string> = { DIRTY: 'a merge conflict', BEHIND: 'behind its base', UNSTABLE: 'a failed check', CLEAN: 'a check not green, or no checks' };
 const THREADS = 'query($owner: String!, $name: String!, $n: Int!, $endCursor: String) { repository(owner: $owner, name: $name) { pullRequest(number: $n) { reviewThreads(first: 100, after: $endCursor) { nodes { isResolved } pageInfo { hasNextPage endCursor } } } } }';
@@ -1046,7 +1059,7 @@ const TODO_KINDS: Kind[] = [
     id: 'merge', targets: openPrs,
     open: (t) => {
       const [repo, n, pr] = prOf(t);
-      const why = !mergeable(pr) ? null : ownersMerge(pr) ?? (mergeOn(repo) ? null : 'merge is off');
+      const why = !mergeable(pr) ? null : ownersMerge(pr) ?? (repoConfig(repo).merge ? null : 'merge is off');
       return why && `green and clean, ${why}: ${prUrl(repo, n)}`;
     },
     command: (t) => { const [repo, n, pr] = prOf(t); return ['gh', 'pr', 'merge', String(n), '-R', repo, '--squash', '--match-head-commit', pr.headRefOid]; },

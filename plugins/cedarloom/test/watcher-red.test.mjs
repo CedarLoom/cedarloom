@@ -11,7 +11,7 @@ const dir = join(root, 'state', 'cedarloom', 'watcher');
 mkdirSync(dir, { recursive: true });
 mkdirSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom'), { recursive: true });
 // o/a is listed first; one worker at most, which a running worker elsewhere takes.
-writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, watch: { repos: { 'o/a': { path: join(root, 'a') }, 'o/r': { path: join(root, 'r') } } } }));
+writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ gate: ['true'], maxWorkers: 1, watch: { repos: { 'o/a': { path: join(root, 'a') }, 'o/r': { path: join(root, 'r') } } } }));
 
 const RED = 'b'.repeat(40);
 const HEAD = 'c'.repeat(40);
@@ -79,4 +79,23 @@ test('watcher red default branch: a fix worker that ended without a pull request
   // No fix starts or waits for the commit, and the other repository's start is not held for it.
   assert.ok(!lines.some((l) => l.startsWith('o/r main: ')), lines.join('\n'));
   assert.ok(!lines.some((l) => l.includes('the fix of red')), lines.join('\n'));
+});
+
+test('watcher red default branch: a repository with no gate and no check command starts no fix or follow-up and says so once per watcher process', () => {
+  const file = join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json');
+  const before = readFileSync(file, 'utf8');
+  // Room for both workers: only the missing gate holds them.
+  writeFileSync(file, JSON.stringify({ maxWorkers: 2, watch: { repos: { 'o/a': { path: join(root, 'a') }, 'o/r': { path: join(root, 'r') } } } }));
+  try {
+    jobs([]);
+    const first = run(new Map());
+    const second = run(new Map());
+    for (const repo of ['o/a', 'o/r']) {
+      const refused = `${repo}: no gate and no check command, no work starts`;
+      assert.deepEqual([first, second].map(({ lines }) => lines.filter((l) => l === refused).length), [1, 0], first.lines.join('\n'));
+    }
+    assert.ok(first.lines.some((l) => l.startsWith('o/r main: red at bbbbbbb, merges held, no fix: no gate and no check command, owner issue #')), first.lines.join('\n'));
+    assert.ok(first.lines.includes('o/a#1: follow-up held: no gate and no check command'), first.lines.join('\n'));
+    assert.deepEqual(JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8')), []);
+  } finally { writeFileSync(file, before); }
 });

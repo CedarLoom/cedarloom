@@ -11,7 +11,7 @@ const dir = join(root, 'state', 'cedarloom', 'watcher');
 mkdirSync(dir, { recursive: true });
 mkdirSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom'), { recursive: true });
 // One worker at most, which a running worker elsewhere takes.
-writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, trustedAuthors: ['review-bot[bot]'], watch: { repos: { 'o/a': { path: join(root, 'a') } } } }));
+writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ gate: ['true'], maxWorkers: 1, trustedAuthors: ['review-bot[bot]'], watch: { repos: { 'o/a': { path: join(root, 'a') } } } }));
 
 const HEAD = 'c'.repeat(40);
 // gh: o/a has the green pull request #1 that GitHub blocks for one unresolved review bot thread; its comments are those in the file

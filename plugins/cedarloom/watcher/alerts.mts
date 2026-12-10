@@ -31,6 +31,18 @@ const VERSION = /^[A-Za-z0-9][A-Za-z0-9.+_~-]{0,63}$/;
 const SEVERITIES = ['low', 'medium', 'high', 'critical'];
 // The brief line of both watcher workers, follow-up (watch.mts) and fix.
 export const PUBLIC = 'The `question`, `reason` and `summary` you write may be posted publicly: they name no local path, account or secret.';
+// The Gate section of the follow-up, red fix and alert fix briefs: the repository's gate command as one shell line, each argument the
+// shell would read otherwise in single quotes. The loader admits no line break in it, so the line cannot end the code block.
+export const gateSection = (gate: string[]) => [
+  '## Gate',
+  '',
+  'Run this command in the worktree before each push, and push only once it passes. Fix what it fails; never skip, delete or loosen a check.',
+  '',
+  '```sh',
+  gate.map((arg) => (/^[\w@%+=:,./-]+$/.test(arg) ? arg : `'${arg.replaceAll("'", `'\\''`)}'`)).join(' '),
+  '```',
+  '',
+];
 const field = (v: unknown, pattern: RegExp) => (typeof v === 'string' && pattern.test(v) ? v : null);
 
 // Each open alert with its key "<owner/repo in lower case> <kind>-<number>-<fix|report>": the action is part of it, so an alert first
@@ -102,7 +114,7 @@ export function retry(alerts: Alert[], handled: Handled, closed: (issue: number)
 }
 
 // The fix worker's brief, from the structured fields of one group only.
-export function alertBrief({ repo, base, branch, group }: { repo: string; base: string; branch: string; group: Alert[] }): string {
+export function alertBrief({ repo, base, branch, group, gate }: { repo: string; base: string; branch: string; group: Alert[]; gate: string[] }): string {
   const fix = group[0]?.fix;
   if (!fix) throw new Error('a fix brief needs a fixable alert');
   const versions = [...new Set(group.map((a) => a.fix?.version))].join(', ');
@@ -118,10 +130,11 @@ export function alertBrief({ repo, base, branch, group }: { repo: string; base: 
     `- Patched versions: \`${versions}\``,
     ...group.map((a) => `- Alert #${a.number}, severity ${a.severity}: ${a.url}`),
     '',
+    ...gateSection(gate),
     '## Steps',
     '',
     `- Update \`${fix.package}\` in \`${fix.manifest}\`, and its lockfile, to the lowest release at or above every patched version listed. Change nothing else.`,
-    `- Run the project's checks, commit by the repository's conventions, and push with \`git push origin HEAD:refs/heads/${branch}\`. Never force-push.`,
+    `- Run the gate, commit by the repository's conventions, and push with \`git push origin HEAD:refs/heads/${branch}\`. Never force-push.`,
     '- Run every `devcontainer up` and `devcontainer exec` with the `COMPOSE_PROJECT_NAME` your environment sets, where set, and never change it: it keeps your dev container apart from other workers\'.',
     `- Open a pull request into \`${base}\` from \`${branch}\` with \`gh pr create\`, titled as the repository's conventions want (\`${title}\` if it has none). Its body names the package, the old and new version and the alert links.`,
     `- End the pull request body and each comment you post with an empty line and \`${AGENT_LINE}\`.`,

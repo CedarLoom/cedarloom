@@ -271,6 +271,13 @@
       "description": "The watcher's limits for this repository. A red default branch's fix and a follow-up on an open pull request skip maxOpenPullRequests but take a worker. Lower them for a repository whose pull requests conflict often.",
       "examples": [{ "maxWorkers": 1, "maxOpenPullRequests": 2 }]
     },
+    "check": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "type": "string", "minLength": 1, "maxLength": 1000, "pattern": "\\S" },
+      "description": "The repository's gate: the command a worker runs in its worktree before each push, the program first, each argument one string without a line break. The watcher reads it from the default branch only, and a gate in your machine config or its repos section wins over it. A watched repository with neither gets no worker. Set the command of this repository's full check.",
+      "examples": [["npm", "test"]]
+    },
     "schedules": {
       "type": "object",
       "additionalProperties": false,

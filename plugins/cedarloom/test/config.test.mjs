@@ -210,6 +210,20 @@ test('config: dispatchWorkflows adds up over the machine config and its repos se
   for (const file of ['.github/workflows/snapshots.yml', 'snapshots', '-x.yml', '$x.yml']) assert.throws(() => resolveConfig(setup({ machine: { dispatchWorkflows: [file] } })), /dispatchWorkflows:/, file);
 });
 
+test('config: the gate is the machine config\'s or its repos section\'s gate, else the committed check; a committed gate is refused', () => {
+  const gate = (machine, committed) => resolveConfig({ ...setup({ machine, committed }), repo: 'owner/repo' }).gate;
+  assert.equal(gate(undefined, undefined), null);
+  assert.deepEqual(gate(undefined, { check: ['npm', 'test'] }), { command: ['npm', 'test'], layer: 'committed' });
+  assert.deepEqual(gate({ gate: ['make', 'check'] }, { check: ['npm', 'test'] }), { command: ['make', 'check'], layer: 'machine' });
+  assert.deepEqual(gate({ gate: ['make', 'check'], repos: { 'owner/repo': { gate: ['just', 'ci'] } } }, { check: ['npm', 'test'] }), { command: ['just', 'ci'], layer: 'local' });
+  assert.throws(() => resolveConfig(setup({ committed: { gate: ['npm', 'test'] } })), /cedarloom\.json: gate: set it in the machine config or its repos section/);
+  assert.throws(() => resolveConfig(setup({ machine: { check: ['npm', 'test'] } })), /cedarloom\.json: check: unknown key/);
+  for (const bad of ['npm test', [], ['npm', ''], ['npm', 'a\nb'], ['npm', 7]]) {
+    assert.throws(() => resolveConfig(setup({ committed: { check: bad } })), /cedarloom\.json: check: must be a list of strings/, JSON.stringify(bad));
+    assert.throws(() => resolveConfig(setup({ machine: { repos: { 'owner/repo': { gate: bad } } } })), /repos\["owner\/repo"\]\.gate: must be a list of strings/, JSON.stringify(bad));
+  }
+});
+
 test('config: merge is on only where the owner turns it on and no layer turns it off; sensitivePaths, hotFiles and trustedAuthors add up; machine-only keys stay on the machine', () => {
   const merged = (machine, committed) => resolveConfig({ ...setup({ machine, committed }), repo: 'owner/repo' }).merge;
   const local = (settings) => ({ repos: { 'owner/repo': settings } });
