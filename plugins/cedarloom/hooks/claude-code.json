@@ -16,6 +16,11 @@
         ]
       }
     ],
+    "SubagentStart": [
+      {
+        "hooks": [{ "type": "command", "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/hooks/working-rules.mts"] }]
+      }
+    ],
     "UserPromptExpansion": [
       {
         "matcher": "^cedarloom:away$",
