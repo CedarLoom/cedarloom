@@ -53,3 +53,36 @@ test('working rules hook: a config that cannot be resolved still adds the rules 
   assert.ok(out.hookSpecificOutput.additionalContext.startsWith('# Working rules\n'));
   assert.match(out.hookSpecificOutput.additionalContext, /working rules hook could not load its config/);
 });
+
+// A machine config whose rules.extra names a file in its folder, with text when given.
+const organization = (text) => {
+  const home = mkdtempSync(join(tmpdir(), 'working-rules-org-'));
+  mkdirSync(join(home, 'cedarloom'));
+  const file = join(home, 'org.md');
+  if (text !== undefined) writeFileSync(file, text);
+  writeFileSync(join(home, 'cedarloom', 'cedarloom.json'), JSON.stringify({ rules: { extra: file } }));
+  return { file, env: { XDG_CONFIG_HOME: home } };
+};
+
+test('working rules hook: the organization rules file follows the working rules', () => {
+  const { env } = organization('Org rule: send inference through gateway.example only.\n');
+  const r = spawnSync(process.execPath, [HOOK], { input: JSON.stringify(SESSION), env: { ...ENV, ...env }, encoding: 'utf8' });
+  const out = JSON.parse(r.stdout);
+  assert.equal(out.continue, undefined);
+  assert.ok(out.hookSpecificOutput.additionalContext.startsWith('# Working rules\n'));
+  assert.ok(out.hookSpecificOutput.additionalContext.endsWith('\nOrg rule: send inference through gateway.example only.\n'));
+});
+
+test('working rules hook: an organization rules file that is missing or too long asks to stop, warns the user and tells the model', () => {
+  for (const [text, reason] of [[undefined, 'cannot be read: ENOENT'], ['x'.repeat(9_000), 'has 9000 characters']]) {
+    const { file, env } = organization(text);
+    const r = spawnSync(process.execPath, [HOOK], { input: JSON.stringify(SESSION), env: { ...ENV, ...env }, encoding: 'utf8' });
+    const out = JSON.parse(r.stdout);
+    assert.equal(out.continue, false);
+    assert.ok(out.stopReason.startsWith(`cedarloom: the organization rules file (rules.extra) was not added: ${file}: ${reason}`), out.stopReason);
+    assert.equal(out.systemMessage, out.stopReason);
+    assert.ok(out.hookSpecificOutput.additionalContext.startsWith('# Working rules\n'));
+    assert.ok(!out.hookSpecificOutput.additionalContext.includes('xxxx'));
+    assert.match(out.hookSpecificOutput.additionalContext, /\nCedarLoom: this machine's organization rules file could not be added .*Do no work in this session/);
+  }
+});

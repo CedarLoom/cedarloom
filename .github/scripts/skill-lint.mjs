@@ -87,7 +87,7 @@ const BUDGETS = [
   { kind: 'SKILL.md', path: /\/skills\/[^/]+\/SKILL\.md$/, soft: 1200, hard: 3000 },
   { kind: 'skill reference file', path: /\/skills\/[^/]+\/.+\.md$/, soft: 1500, hard: 3000 },
   { kind: 'subagent prompt', path: /(^|\/)plugins\/[^/]+\/claude-code\/agents\/.+\.md$/, soft: 400, hard: 600 },
-  { kind: 'working rules file', path: /(^|\/)plugins\/[^/]+\/instructions\/global\.md$/, soft: 1257, hard: 1257 },
+  { kind: 'working rules file', path: /(^|\/)plugins\/[^/]+\/instructions\/global\.md$/, soft: 1263, hard: 1263 },
   { kind: 'rules file', path: /(^|\/)plugins\/[^/]+\/instructions\/.+\.md$/, soft: 450, hard: 600 },
 ];
 

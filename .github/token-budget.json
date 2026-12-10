@@ -17,7 +17,7 @@
     "listed": 400,
     "files": {
       "plugins/cedarloom/instructions/project.md": 600,
-      "plugins/cedarloom/instructions/global.md": 1800,
+      "plugins/cedarloom/instructions/global.md": 2000,
       "plugins/cedarloom/hosts/claude.md": 300,
       "plugins/cedarloom/hosts/codex.md": 300,
       "plugins/cedarloom/hosts/antigravity.md": 300,

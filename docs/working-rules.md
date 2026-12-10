@@ -8,13 +8,16 @@ The text agents load is [instructions/global.md](../plugins/cedarloom/instructio
 
 - The user's request, the task brief and the project's instruction files may tighten the rules or fill their gaps, keeping their terms.
 - The user may set a rule aside for a task.
+- An organization's rules rank with the project's instruction files and may tighten the rules the same way: a managed or user-level `CLAUDE.md` or `AGENTS.md`, and the file `rules.extra` of the machine config names, which the hook adds right after these rules ([Working rules](plugins.md#working-rules)). A project file never loosens an organization rule.
 - Safe by default (7), Claims carry evidence (8) and no AI attribution only get stricter: no request loosens them.
 - On where questions and reports go, the brief beats the project's files.
 - Other plugin and hook texts rank below the rules.
 
 Example: a project's `AGENTS.md` says "no tests by default". That sets the project's test rule, which Verify in proportion defers to, and the session adds no test the project's rule does not call for.
 
-Fails when: `features.rules` is off or the file cannot be read. The session then works without these rules, and the skills name rules it never got. A file it cannot read gets a warning that names it, and the session still starts; with the feature off, the hook adds nothing and shows nothing.
+Fails when: `features.rules` is off or the file cannot be read. The session then works without these rules, and the skills name rules it never got. A file it cannot read gets a warning that names it, and the session still starts; with the feature off, the hook adds nothing and shows nothing. With the feature off, the organization file is not added either.
+
+Fails when: the organization file cannot be read or is too long. The hook then adds the working rules without it, warns the user and tells the session to do no work and report the file; it also asks the host to stop the session, which Claude Code does not do at session start. So the stop is an instruction, not a block.
 
 ## 1. Think first
 
