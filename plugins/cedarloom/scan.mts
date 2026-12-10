@@ -180,6 +180,7 @@ async function scan(args: string[]) {
   // <session>/subagents/ and count for that session.
   const claude = join(process.env['CLAUDE_CONFIG_DIR'] || join(homedir(), '.claude'), 'projects');
   const accounts = new Map<string, string>();
+  const away = new Set<string>();
   for (const folder of wanted('claude') ? entries(claude, false) : []) {
     if (values.worktree !== undefined && folder !== folderOf(values.worktree)) continue;
     let found: string[];
@@ -188,13 +189,23 @@ async function scan(args: string[]) {
       const file = join(claude, folder, entry);
       if (!entry.endsWith('.jsonl') || !recent(file)) continue;
       const session = name(entry.split(sep)[0]?.replace(/\.jsonl$/, ''));
-      read.push([folder, session]);
+      if (away.has(session)) continue;
       const count = counter('claude', folder, session);
       let command: string | undefined;
       // The signed-in account its session-owner records name, as a hash, for the tokens after them; a subagent's transcript, which
       // names none, takes its session's, read first in name order.
       let account = accounts.get(session) ?? null;
+      // --worktree: the folder name stands for other paths too (job_a for job-a), so the session's first working folder decides; its
+      // subagents' transcripts, read after it in name order, follow it.
+      let checked = values.worktree === undefined || entry.includes(sep);
       for await (const line of records(file) as AsyncIterable<Line | null>) {
+        if (!checked && typeof line?.cwd === 'string') {
+          checked = true;
+          if (elsewhere(line.cwd)) {
+            away.add(session);
+            break;
+          }
+        }
         note(session, line?.cwd);
         if (typeof line?.accountUuid === 'string') accounts.set(session, (account = createHash('sha256').update(line.accountUuid).digest('hex').slice(0, 12)));
         const day = dayOf(line?.timestamp);
@@ -241,6 +252,7 @@ async function scan(args: string[]) {
           }
         }
       }
+      if (!away.has(session)) read.push([folder, session]);
     }
   }
 

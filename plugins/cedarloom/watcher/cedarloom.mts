@@ -113,8 +113,9 @@ const lines = <T,>(...args: string[]) => gh(...args).split('\n').filter(Boolean)
 const writeJson = (file: string, value: unknown) => { const tmp = `${file}.${process.pid}.tmp`; writeFileSync(tmp, `${JSON.stringify(value, null, 2)}\n`); renameSync(tmp, file); };
 const readJson = <T,>(file: string, empty: T): T => { try { return JSON.parse(readFileSync(file, 'utf8')) as T; } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') return empty; throw e; } };
 
-// One task event per line in tasks.jsonl (tasks.mts). A failed write of an event the poll goes on without loses that event, not the poll.
-const task = (event: Event) => appendFileSync(TASKS, `${JSON.stringify(event)}\n`);
+// One task event per line in tasks.jsonl (tasks.mts), each after a line break: a write a crash cut off stays a line of its own, which
+// read() skips. A failed write of an event the poll goes on without loses that event, not the poll.
+const task = (event: Event) => appendFileSync(TASKS, `\n${JSON.stringify(event)}`);
 function record(event: Event, at: string) {
   try { task(event); } catch (e) { log(`${at}: task event ${event.event} not written: ${message(e)}`); }
 }

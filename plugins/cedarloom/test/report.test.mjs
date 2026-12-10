@@ -36,8 +36,9 @@ test('report: the page counts the watcher\'s ended tasks per day of their end, o
   mkdirSync(watcher, { recursive: true });
   mkdirSync(join(root, 'config', 'cedarloom'), { recursive: true });
   writeFileSync(join(root, 'config', 'cedarloom', 'cedarloom.json'), JSON.stringify({ features: { monitor: true } }));
-  // A task still open (its worker ended done, its pull request open) has no end.
+  // A task still open (its worker ended done, its pull request open) has no end; one that ended after today, on a clock ahead, is left out.
   writeFileSync(join(watcher, 'tasks.jsonl'), lines([
+    failed('acme/widget', 12, '2999-01-01T10:00:00.000Z'),
     closed('Acme/Widget', 7, '2026-11-02T10:00:00.000Z'),
     failed('acme/widget', 8, '2026-11-01T10:00:00.000Z'),
     closed('acme/tool', 9, '2026-11-02T11:00:00.000Z', 'closed'),

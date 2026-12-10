@@ -146,14 +146,16 @@ test('scan: sessions in two folders of one repository count as one repo, a repos
 
 test('scan: --worktree keeps the sessions of one working folder, their tokens per account its session-owner records name, hashed', () => {
   const root = mkdtempSync(join(tmpdir(), 'scan-worktree-'));
-  const transcript = (cwd, lines) => {
+  const transcript = (cwd, lines, session = 's1') => {
     const folder = join(root, 'claude', 'projects', cwd.replace(/[^a-zA-Z0-9]/g, '-'));
     mkdirSync(folder, { recursive: true });
-    writeFileSync(join(folder, 's1.jsonl'), lines.map((l) => `${JSON.stringify({ cwd, timestamp: '2026-12-02T08:00:00.000Z', ...l })}\n`).join(''));
+    writeFileSync(join(folder, `${session}.jsonl`), lines.map((l) => `${JSON.stringify({ cwd, timestamp: '2026-12-02T08:00:00.000Z', ...l })}\n`).join(''));
   };
   const reply = (id, input) => ({ type: 'assistant', message: { id, model: 'claude-opus-5-5', content: [], usage: { input_tokens: input, output_tokens: 1 } } });
   transcript('/w/job-a', [{ type: 'session-owner', accountUuid: 'acct-1' }, reply('m1', 10), { type: 'session-owner', accountUuid: 'acct-2' }, reply('m2', 20), reply('m3', 30)]);
   transcript('/w/job-b', [reply('m4', 40)]);
+  // /w/job_a shares the folder name of /w/job-a.
+  transcript('/w/job_a', [reply('m6', 60)], 's2');
   // A subagent's transcript names no account: its tokens count for its session's.
   const folder = join(root, 'claude', 'projects', '-w-job-a', 's1', 'subagents');
   mkdirSync(folder, { recursive: true });

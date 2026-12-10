@@ -44,7 +44,7 @@ It counts per host, project, session and day (UTC):
 - subagents: the `subagent_type` of an `Agent` or `Task` call (`general-purpose` when it names none), the `agent_type` of a Codex `spawn_agent` call and the `TypeName` of an Antigravity `invoke_subagent` call (`other` when either names none);
 - tokens per model: input, output, cache write and cache read. Codex counts reasoning tokens as output; Antigravity reports no cache writes, and a compaction's tokens count for the model before it.
 
-It skips records it does not know and counts the lines it cannot parse. `--project` keeps the sessions whose repository or folder name contains the text, in any case, or whose label is the text. `--worktree <path>` keeps the sessions whose working folder is the path, and reads no other transcript: the watcher reads a worker's tokens with it. `--json` prints the counts instead of the table. For cost, use [ccusage](https://github.com/ryoppippi/ccusage): the plugin keeps no price table.
+It skips records it does not know and counts the lines it cannot parse. `--project` keeps the sessions whose repository or folder name contains the text, in any case, or whose label is the text. `--worktree <path>` keeps the sessions whose first working folder is the path, and reads no other transcript past that folder: the watcher reads a worker's tokens with it. `--json` prints the counts instead of the table. For cost, use [ccusage](https://github.com/ryoppippi/ccusage): the plugin keeps no price table.
 
 ## What is stored
 
@@ -115,7 +115,7 @@ Its `counts` hold the red and green CI rounds, the review findings by severity (
 - `failed`: its last worker failed, or ended without a pull request; one that opened a pull request on its branch but left no readable result file counts as done, not failed;
 - `stopped`: `cedarloom stop` stopped its last worker, or something else did before it opened a pull request;
 - `timed out`: the watcher stopped its last worker at its time limit;
-- `null`: no end yet, such as a worker that ended done while its pull request is open.
+- `null`: no end yet, such as a worker that ended done while its pull request is open, or a claim after its last worker ended, as a retry starts.
 
 An event holds times, counts, outcomes, runtime and host names, model names, job ids and hashed account ids only, as the usage scan stores them ([What is stored](#what-is-stored)): never a prompt, reply, code, path or command. The report page counts the records that ended per day of their end, outcome and repository (hashed with `--hash-projects`) from the start of its period to today and drops every other field; the merge rate is merged of all ends. A repository pick on the page narrows them; `--project` does not.
 

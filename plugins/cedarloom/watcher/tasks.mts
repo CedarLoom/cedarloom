@@ -103,8 +103,9 @@ export function fold(events: Event[]): Task[] {
     const claimedAt = es.find((e) => e.event === 'claimed')?.at;
     const builds = jobs.filter((j) => j.kind === 'build' || j.kind === 'fix');
     const build = builds.length ? { start: builds[0]!.start, end: builds.at(-1)!.end } : null;
-    // A claim or a worker after the close is the issue's next attempt, whose jobs decide.
-    const after = closed ? jobs.filter((j) => j.start > closed.at) : jobs;
+    // A claim or a worker after the close is the issue's next attempt, whose jobs decide; a claim's workers start when it does.
+    const claim = es.findLast((e) => e.event === 'claimed')?.at;
+    const after = jobs.filter((j) => (!closed || j.start > closed.at) && (!claim || j.start >= claim));
     const retried = closed !== undefined && (after.length > 0 || es.some((e) => e.event === 'claimed' && e.at > closed.at));
     const outcome = closed && !retried ? closed.state : after.at(-1)?.outcome ?? null;
     const ci = closed?.ci ?? [];

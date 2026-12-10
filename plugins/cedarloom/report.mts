@@ -41,9 +41,11 @@ function json(script: string, args: string[]): unknown {
 // repository name, hashed as the scan hashes it with --hash-projects) from since (an ISO date) to today; no other field reaches the page.
 function outcomes(file: string, since: string | null, hashed: boolean): { day: string; outcome: string; repo: string | null; count: number }[] {
   const counts = new Map<string, number>();
+  const today = new Date().toISOString().slice(0, 10);
   for (const t of fold(read(file))) {
     const day = t.end?.slice(0, 10);
-    if (!day || !t.outcome || (since && day < since.slice(0, 10))) continue;
+    // A clock that ran ahead can write an end after today.
+    if (!day || !t.outcome || day > today || (since && day < since.slice(0, 10))) continue;
     // In lower case, as the scan names a repository.
     const named = USAGE_REPO.test(t.repo) ? t.repo.toLowerCase() : '';
     const repo = named && hashed ? createHash('sha256').update(named).digest('hex').slice(0, 12) : named;
