@@ -10,9 +10,9 @@ import { appendFileSync, closeSync, constants, existsSync, fstatSync, mkdirSync,
 import { homedir, tmpdir } from 'node:os';
 import { dirname, isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { program, startTime } from '../adapter/plain.mts';
+import { jobContainers, program, removeContainers, startTime } from '../adapter/plain.mts';
 import { runs } from '../adapter/hosts.mts';
-import { command } from '../adapter/runtime.mts';
+import { ADAPTERS, command } from '../adapter/runtime.mts';
 import { hookFreeGit } from './delete-branch.mjs';
 import { roomOf, routed } from './account-usage.mts';
 import { capacity, measure, reserved } from './host-capacity.mts';
@@ -24,7 +24,7 @@ import { agentPost } from '../pipeline/thread.mjs';
 import { secretUrl } from '../skills/workflow/config.mts';
 import { THREADS, UNRESOLVED } from '../skills/workflow/threads.mts';
 import { alertBrief, issueText, KINDS, retry, todo, triage, type Alert, type Handled, type Kind, type OpenPr, type RawAlert } from './alerts.mts';
-import { cleanAgentWorktrees, cleanBranches, cleanUnlisted, heldPaths, nextCleanup, pruneDependencies, retire, sweepSessions } from './cleanup.mts';
+import { cleanAgentWorktrees, cleanBranches, cleanUnlisted, heldPaths, nextCleanup, pruneDependencies, retire, staleContainers, sweepSessions } from './cleanup.mts';
 import { listeners, waker } from './events.mts';
 import { ANSWERS, readings, step, type Incident } from './machine.mts';
 import { enabledOf, limitsOf, priorityOf, scopeRoom, startInOrder, type Limits, type Priority, type Scope, type Start, type Watch } from './order.mts';
@@ -155,9 +155,12 @@ function adapter(runtime: string, ...args: string[]) {
   }
 }
 
-// An adapter's cleanup output: the built-in adapters name the containers of the job's worktree they removed and those they kept.
-type Cleaned = { removed: boolean; reason?: string; containers?: { removed: string[]; kept: string[] } };
-const cleaned = (out: Cleaned) => (out.removed ? ['removed', ...(out.containers?.removed.length ? [`containers ${out.containers.removed.join(', ')} removed`] : []), ...(out.containers?.kept ?? [])].join('; ') : `kept: ${out.reason}`);
+// An adapter's cleanup output: the built-in adapters name the containers of the job's worktree and the images built for them that
+// they removed, and those they kept; an adapter of your own may leave out images.
+type Removed = { removed: string[]; images?: string[]; kept: string[] };
+type Cleaned = { removed: boolean; reason?: string; containers?: Removed };
+const removals = (c: Removed) => [...(c.removed.length ? [`containers ${c.removed.join(', ')} removed`] : []), ...(c.images?.length ? [`images ${c.images.join(', ')} removed`] : []), ...c.kept];
+const cleaned = (out: Cleaned) => (out.removed ? ['removed', ...(out.containers ? removals(out.containers) : [])].join('; ') : `kept: ${out.reason}`);
 
 // A status read that failed on a missing job folder or job.json: each adapter prints the read's error on a line of its stderr.
 const gone = (e: unknown, id: string) => /^ENOENT: .*[\\/]([^\\/]+)[\\/]job\.json'$/m.exec(String((e as { stderr?: string }).stderr ?? ''))?.[1] === id;
@@ -1862,11 +1865,12 @@ const configDirs = () => {
   return set && isAbsolute(set) ? [...dirs, set] : dirs;
 };
 
-// The daily cleanup, on this machine only: removes ended workers through the adapter (their stopped containers too), also for a
+// The daily cleanup, on this machine only: removes ended workers through the adapter (their stopped containers and images too), also for a
 // repository whose config is refused, as daysKept is the machine's; prunes worktrees whose folder is gone,
 // removes merged agent worktrees and deletes local branches of merged pull requests in the watched clones that exist; it makes no clone and deletes none. In a worker it
 // keeps it removes old dependency folders, and it removes old Claude Code session scratch folders; without lsof both stay. Work only
-// this machine holds stays, listed in the log, and so do stopped containers of no job and low disk. watched: what the last poll watched; the
+// this machine holds stays, listed in the log, and so do stopped containers outside the job folders and low disk. Stopped containers a
+// worker started in a job folder that is gone go a day after they stopped, with the images built for them. watched: what the last poll watched; the
 // repositories of jobs.json that it no longer watches (archived, switched off, no longer pushable) get the cleanup too. A job folder of
 // UNLISTED_RUNTIMES that no jobs.json record lists goes through the adapter's cleanup daysKept days after its last change.
 export function cleanup(watched: [string, string | undefined][], daysKept: number) {
@@ -1950,6 +1954,11 @@ export function cleanup(watched: [string, string | undefined][], daysKept: numbe
       for (const k of kept) log(`cleanup: ${runtime} job folder ${k.job}, which no jobs.json record lists, kept: ${k.why}`);
     } catch (e) { log(`cleanup: ${runtime} job folders not read: ${message(e)}`); }
   }
+  // The stopped containers a worker started in a job folder that is gone, which no job's cleanup reaches, and the images built for them.
+  try {
+    const lines = removals(removeContainers(staleContainers(jobContainers(ADAPTERS.map((runtime) => join(DIR, '..', `${runtime}-adapter`))), Date.now())));
+    if (lines.length) log(`cleanup: worker containers: ${lines.join('; ')}`);
+  } catch (e) { log(`cleanup: worker containers: ${message(e)}`); }
   for (const engine of ['podman', 'docker']) {
     let path: string;
     try { path = program(engine); } catch { continue; }
