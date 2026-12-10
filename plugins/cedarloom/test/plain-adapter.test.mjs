@@ -227,3 +227,41 @@ test('plain adapter: cleanup removes the stopped containers started from the job
   assert.equal(readFileSync(join(wtC, 'notes.txt'), 'utf8'), 'only here\n');
   assert.deepEqual(removedIds(), ['mine', 'composed', 'done']);
 });
+
+test('plain adapter: a Claude Code worker that ends its turn while a subagent runs, which the session then stops, is resumed once on its session, and a second such end fails with that reason', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'plain-resume-'));
+  const origin = join(root, 'origin');
+  mkdirSync(origin);
+  initRepo(origin);
+  const repo = join(root, 'repo');
+  execFileSync('git', ['clone', '-q', origin, repo]);
+  const bin = join(root, 'bin');
+  mkdirSync(bin);
+  // Ends with Claude Code's result object of a stopped subagent and no result file, unless it runs resumed on session s1 with the brief "once".
+  writeFileSync(join(bin, 'claude'), `#!/bin/sh
+case "$*" in *"--resume s1 "*) if [ "$(cat .cedarloom/brief.md)" = once ]; then
+  printf '{"summary":"%s"}\\n' "$*" > .cedarloom/result.json
+  exit 0
+fi ;; esac
+echo '{"type":"result","session_id":"s1","subagent_stats":{"killed":{"parent":0,"user":0,"system":1}}}'
+`, { mode: 0o755 });
+  const env = { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`, XDG_STATE_HOME: join(root, 'state') };
+  const adapter = (...args) => JSON.parse(spawnSync(process.execPath, [SCRIPT, ...args], { env, encoding: 'utf8' }).stdout);
+  const finished = async (text) => {
+    writeFileSync(join(root, text), text);
+    const { job } = adapter('start', '--host', 'claude', '--repo', repo, '--branch', 'main', '--brief-file', join(root, text), '--permission-mode', 'auto');
+    for (let i = 0; i < 100; i++) {
+      const out = adapter('status', job);
+      if (out.status !== 'running') return out;
+      await sleep(100);
+    }
+    throw new Error('the fake worker did not end');
+  };
+
+  const resumed = await finished('once');
+  assert.equal(resumed.status, 'done');
+  assert.match(resumed.result.summary, /^-p --output-format json --permission-mode auto --resume s1 Your turn ended while a subagent you started still ran/);
+  const stopped = await finished('twice');
+  assert.equal(stopped.status, 'failed');
+  assert.equal(stopped.reason, 'the worker ended its turn while a subagent still ran, also after its one resume, and the session stopped the subagent');
+});
