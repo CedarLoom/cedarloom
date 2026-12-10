@@ -132,8 +132,9 @@ export function fold(events: Event[]): Task[] {
         ciRed: ci.filter((r) => r.result === 'red').length,
         ciGreen: ci.filter((r) => r.result === 'green').length,
         findings: review.reduce((s, r) => ({ blocking: s.blocking + r.findings.blocking, important: s.important + r.findings.important, minor: s.minor + r.findings.minor }), { blocking: 0, important: 0, minor: 0 }),
-        followUps: fix.filter((f) => f.kind === 'follow-up').length,
-        conflicts: fix.filter((f) => f.kind === 'conflict').length,
+        // A run that stopped at its usage limit is no round: the run that continues it is.
+        followUps: jobs.filter((j) => j.kind === 'follow-up' && j.outcome !== 'limit').length,
+        conflicts: jobs.filter((j) => j.kind === 'conflict' && j.outcome !== 'limit').length,
         questions: closed?.questions ?? 0,
       },
       jobs,

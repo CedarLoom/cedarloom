@@ -112,7 +112,7 @@ A record holds `repo`, `issue`, `pr`, `outcome`, `start` and `end` (`null` until
 - `owner`: per `needs-owner` label, until its removal or the close;
 - `merge`: from the end of the last green CI round to the merge.
 
-Its `counts` hold the red and green CI rounds, the review findings by severity (the `Blocking`, `Important` and `Minor` lines of the review text kind), the follow-up and conflict rounds and the watcher's questions. The `outcome` is one of:
+Its `counts` hold the red and green CI rounds, the review findings by severity (the `Blocking`, `Important` and `Minor` lines of the review text kind), the follow-up and conflict rounds (a run that stopped at its usage limit apart, as the run that continues it counts) and the watcher's questions. The `outcome` is one of:
 
 - `merged` or `closed`: its pull request merged or closed;
 - `failed`: its last worker failed, or ended without a pull request; one that opened a pull request on its branch but left no readable result file counts as done, not failed;

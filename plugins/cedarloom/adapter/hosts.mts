@@ -80,18 +80,20 @@ export function refuseBranchHooks(w: Worker, branch: string | { commit: string; 
 // auto-reviewer approves a git write only when the worker asks for escalated permissions.
 export const prompt = (host: Host, text: string) => (host === 'codex' ? `${text}\n\nIf the sandbox refuses a git command that writes (add, commit, push), as it keeps this worktree's git folder read-only, rerun it with escalated permissions.` : text);
 
-// The last JSON value of a host's output, one per line; a line that is no JSON is skipped.
-const lastJson = (output: string, keep: (v: Record<string, unknown>) => boolean) => output.split('\n').flatMap((line) => {
-  let v: unknown;
-  try { v = JSON.parse(line); } catch { return []; }
-  const o = typeof v === 'object' && v !== null && !Array.isArray(v) ? v as Record<string, unknown> : null;
-  return o && keep(o) ? [o] : [];
-}).at(-1);
+// The last JSON object of a host's output, one per line, among those keep takes; a line that is no JSON is skipped. Output that holds
+// no such line is read as one JSON document, as a CLI may print its one object across lines.
+function lastJson(output: string, keep: (v: Record<string, unknown>) => boolean): Record<string, unknown> | undefined {
+  const object = (text: string): Record<string, unknown> | null => {
+    let v: unknown;
+    try { v = JSON.parse(text); } catch { return null; }
+    return typeof v === 'object' && v !== null && !Array.isArray(v) && keep(v as Record<string, unknown>) ? v as Record<string, unknown> : null;
+  };
+  return output.split('\n').map(object).filter((o) => o !== null).at(-1) ?? object(output) ?? undefined;
+}
 const text = (v: unknown) => (typeof v === 'string' ? v : '');
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
 const DAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
 // The first time after at, in this machine's time zone, that a clock time names (hour 1 to 12, am or pm), on a weekday where given.
-// shortcut: the hosts print the reset in the local zone without naming it; read a zone name too once a host prints one.
 function nextClock(at: number, hour: number, minute: number, half: string, day?: string): number | null {
   if (hour < 1 || hour > 12 || minute > 59) return null;
   const t = new Date(at);
@@ -104,21 +106,24 @@ function nextClock(at: number, hour: number, minute: number, half: string, day?:
 // A run's end at host's usage limit, read from the host's own JSON output of its last run (the plain adapter's output.jsonl), with the
 // reset time it names (ms, null when it names none); null for any other end. at: when the output was last written, which a reset
 // given as a clock time or a wait counts from. Only the host's error record counts, never the model's own text:
-// - Claude Code: the result object with is_error and "You've hit your [session|weekly|usage|<model>] limit · resets 2pm" (or
-//   "3:45pm", "Mon 12:00am"); a spend or credit limit is none.
-// - Codex: the error or turn.failed event "You've hit your usage limit[ for <model>]. ... try again at 2:00 PM." (or "at Dec 11th,
-//   2026 2:00 PM").
-// - Antigravity: the error object of its JSON output, a TerminalQuotaError or "exhausted your capacity", with "reset after 2h30m5s".
+// - Claude Code: the last result object, with is_error and "You've hit your [session|weekly|usage|<model>] limit · resets 2pm" (or
+//   "3:45pm", "Mon 12:00am"); a spend or credit limit is none. A time zone name after the time other than this machine's gives no
+//   reset, which the watcher then takes from elsewhere.
+// - Codex: the last of its error, turn.failed and turn.completed events, an error or turn.failed with "You've hit your usage limit[
+//   for <model>]. ... try again at 2:00 PM." (or "at Dec 11th, 2026 2:00 PM").
+// - Antigravity: the error object of its last JSON object, a TerminalQuotaError or "exhausted your capacity", with "reset after
+//   2h30m5s"; a RetryableQuotaError, a per-minute limit it retries, is none.
 export function limitOf(host: Host, output: string, at: number): { resetsAt: number | null } | null {
   if (host === 'claude') {
     const r = lastJson(output, (v) => v['type'] === 'result');
     const said = r?.['is_error'] === true ? text(r['result']) : '';
     if (!/^You['’]ve hit your (?:(?:session|weekly|usage|opus|sonnet|haiku|fable) )?limit\b/i.test(said)) return null;
-    const m = /\bresets (?:(Sun|Mon|Tue|Wed|Thu|Fri|Sat) )?(\d{1,2})(?::(\d{2}))?\s?(am|pm)\b/i.exec(said);
-    return { resetsAt: m ? nextClock(at, Number(m[2]), Number(m[3] ?? 0), m[4] as string, m[1]) : null };
+    const m = /\bresets (?:(Sun|Mon|Tue|Wed|Thu|Fri|Sat) )?(\d{1,2})(?::(\d{2}))?\s?(am|pm)\b(?:\s*\(([^)]+)\))?/i.exec(said);
+    const local = !m?.[5] || m[5] === Intl.DateTimeFormat().resolvedOptions().timeZone;
+    return { resetsAt: m && local ? nextClock(at, Number(m[2]), Number(m[3] ?? 0), m[4] as string, m[1]) : null };
   }
   if (host === 'codex') {
-    const e = lastJson(output, (v) => v['type'] === 'error' || v['type'] === 'turn.failed');
+    const e = lastJson(output, (v) => v['type'] === 'error' || v['type'] === 'turn.failed' || v['type'] === 'turn.completed');
     const said = e?.['type'] === 'error' ? text(e['message']) : text((e?.['error'] as Record<string, unknown> | undefined)?.['message']);
     if (!/^You['’]ve hit your usage limit\b/.test(said)) return null;
     const m = /\bagain at (?:([A-Z][a-z]{2}) (\d{1,2})(?:st|nd|rd|th), (\d{4}) )?(\d{1,2}):(\d{2}) ([AP]M)\b/.exec(said);
@@ -129,8 +134,9 @@ export function limitOf(host: Host, output: string, at: number): { resetsAt: num
     return { resetsAt: nextClock(from, Number(m[4]), Number(m[5]), m[6] as string) };
   }
   if (host !== 'antigravity') return null;
-  const e = lastJson(output, (v) => typeof v['error'] === 'object' && v['error'] !== null)?.['error'] as Record<string, unknown> | undefined;
-  if (!e || !(e['type'] === 'TerminalQuotaError' || /exhausted your capacity|RESOURCE_EXHAUSTED/i.test(text(e['message'])))) return null;
+  const last = lastJson(output, () => true)?.['error'];
+  const e = typeof last === 'object' && last !== null ? last as Record<string, unknown> : undefined;
+  if (!e || e['type'] === 'RetryableQuotaError' || !(e['type'] === 'TerminalQuotaError' || /exhausted your capacity/i.test(text(e['message'])))) return null;
   const m = /\breset after (?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s)?/.exec(text(e['message']));
   const wait = m && (m[1] || m[2] || m[3]) ? ((Number(m[1] ?? 0) * 60 + Number(m[2] ?? 0)) * 60 + Number(m[3] ?? 0)) * 1000 : null;
   return { resetsAt: wait === null ? null : at + wait };

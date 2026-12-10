@@ -28,13 +28,18 @@ test('usage limit: each host\'s limit output gives its reset, and no other end o
   assert.deepEqual(limitOf('claude', JSON.stringify({ type: 'result', is_error: true, result: 'You\'ve hit your weekly limit · resets Mon 12:00am' }), at), { resetsAt: new Date(2026, 11, 7, 0, 0).getTime() });
   assert.deepEqual(limitOf('codex', JSON.stringify({ type: 'error', message: 'You’ve hit your usage limit. Try again at Dec 11th, 2026 2:00 PM.' }), at), { resetsAt: new Date(2026, 11, 11, 14, 0).getTime() });
   assert.deepEqual(limitOf('codex', JSON.stringify({ type: 'turn.failed', error: { message: 'You’ve hit your usage limit. Try again later.' } }), at), { resetsAt: null });
+  // One object across lines, as a CLI may print it; a zone other than this machine's names no reset the watcher can trust.
+  assert.deepEqual(limitOf('antigravity', JSON.stringify(JSON.parse(fixture('antigravity')), null, 2), at), { resetsAt: at + (2 * 3600 + 30 * 60 + 5) * 1000 });
+  assert.deepEqual(limitOf('claude', JSON.stringify({ type: 'result', is_error: true, result: 'You\'ve hit your limit · resets 2pm (Nowhere/Else)' }), at), { resetsAt: null });
   for (const [host, output] of [
     ['claude', JSON.stringify({ type: 'result', is_error: false, result: 'You’ve hit your session limit · resets 2pm' })],
     ['claude', JSON.stringify({ type: 'result', is_error: true, result: 'You\'ve hit your monthly spend limit' })],
     ['claude', JSON.stringify({ type: 'result', is_error: true, result: 'API Error: 500' })],
     ['codex', JSON.stringify({ type: 'item.completed', item: { type: 'agent_message', text: 'You’ve hit your usage limit. Try again at 2:00 PM.' } })],
     ['codex', JSON.stringify({ type: 'error', message: 'stream disconnected before completion' })],
-    ['antigravity', JSON.stringify({ error: { type: 'RetryableQuotaError', message: 'Rate limit, retrying', code: 429 } })],
+    ['codex', `${fixture('codex')}${JSON.stringify({ type: 'turn.completed', usage: {} })}\n`],
+    ['antigravity', JSON.stringify({ error: { type: 'RetryableQuotaError', message: 'RESOURCE_EXHAUSTED: exhausted your capacity for this minute', code: 429 } })],
+    ['antigravity', `${fixture('antigravity')}${JSON.stringify({ response: 'done' })}\n`],
     ['antigravity', JSON.stringify({ response: 'You have exhausted your capacity on this model.' })],
     ['claude', fixture('codex')],
     ['antigravity', ''],
@@ -62,7 +67,8 @@ test('usage limit: without a reset in the output the pause lasts until the readi
   assert.equal(resetOf(null, { state: 'on', hosts: [{ ...usage.hosts[0], accounts: [{ ...account, five: window(80, two) }] }] }, 'codex', at), at + 3_600_000);
 });
 
-// Claude stops at its limit after an uncommitted edit; Codex, started on the job again, finds the edit and ends with the brief's last line.
+// Claude stops at its limit after an uncommitted edit; Codex, started on the job again with a brief that goes on past the first one's
+// last line, finds the edit and ends done.
 const FAKE = (limit) => `#!/bin/sh
 brief=$(tail -n 1 .cedarloom/brief.md)
 if [ "$brief" = build ]; then
@@ -71,7 +77,7 @@ if [ "$brief" = build ]; then
   exit 1
 fi
 [ -f wip.txt ] || exit 1
-printf '{"pr":null,"summary":"%s","followUps":[]}\\n' "$brief" > .cedarloom/result.json
+printf '{"pr":null,"summary":"continued","followUps":[]}\\n' > .cedarloom/result.json
 `;
 
 test('plain adapter: a run at its usage limit reports limit, and continue runs the brief again on another host in the same worktree, uncommitted edits included', async () => {
@@ -112,7 +118,7 @@ test('plain adapter: a run at its usage limit reports limit, and continue runs t
   assert.equal(next.branch, 'main');
   const done = await ended(next.job);
   assert.equal(done.status, 'done');
-  assert.equal(done.result.summary, 'The previous run stopped at its usage limit; continue from the worktree\'s state.');
+  assert.equal(done.result.summary, 'continued');
   assert.equal(readFileSync(join(next.worktree, 'wip.txt'), 'utf8'), 'wip\n');
   assert.equal(existsSync(first.worktree), false);
   // The old job is gone: only the new one reaches the worktree.

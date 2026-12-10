@@ -150,17 +150,6 @@ export function writeBrief(worktree: string, brief: number | string) {
   writeFileSync(join(worktree, BRIEF), typeof brief === 'number' ? readFileSync(brief) : brief, { flag: 'wx' });
 }
 
-// The brief writeBrief left in the worktree: a link or a FIFO in its place is neither followed nor waited on.
-function readBrief(worktree: string) {
-  const fd = openSync(join(worktree, BRIEF), constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
-  try {
-    if (!fstatSync(fd).isFile()) throw new Error(`${BRIEF} is no regular file`);
-    return readFileSync(fd, 'utf8');
-  } finally {
-    closeSync(fd);
-  }
-}
-
 // What a runtime's launch gets: the job, its folder and worktree, the checked arguments, the worker they name, the other options
 // and the brief, open for reading.
 export type Started = { job: string; dir: string; worktree: string; repo: string; branch: string; worker: Worker; brief: number; values: Record<string, string | undefined> };
@@ -277,17 +266,21 @@ function launch(job: string, dir: string, worktree: string, repo: string, branch
 
 function start(argv: string[]) {
   return startJob(argv, jobsDir(), [RESULT, BRIEF], ({ job, dir, worktree, repo, branch, worker, brief }) => {
-    writeBrief(worktree, brief);
+    const text = readFileSync(brief, 'utf8');
+    writeBrief(worktree, text);
+    // The job's own copy, out of the worker's reach, which continue runs again.
+    writeFileSync(join(dir, 'brief.md'), text, { flag: 'wx' });
     launch(job, dir, worktree, repo, branch, worker);
   });
 }
 
 // The line a continued run's brief ends with.
-export const CONTINUE = 'The previous run stopped at its usage limit; continue from the worktree\'s state.';
+const CONTINUE = 'The previous run stopped at its usage limit; continue from the worktree\'s state.';
 
 // A new run of an ended job on another host, model or effort, after its run stopped at its usage limit: the new job takes over the
 // worktree and branch as they are, uncommitted edits included, moved to its own folder by git, and the old job's folder goes, so
-// no later call reaches the worktree through it. Its brief is the old one with CONTINUE added. A launch that fails moves the worktree
+// no later call reaches the worktree through it. Its brief is the old job's copy with CONTINUE added. The stopped containers of the
+// old worktree go first, as a cleanup removes them, since their label names the old path. A launch that fails moves the worktree
 // back, so the old job keeps it; nothing here removes a worktree.
 function continueJob(id: string, argv: string[]) {
   const old = readJob<Job>(jobsDir(), id);
@@ -295,12 +288,14 @@ function continueJob(id: string, argv: string[]) {
   const { values } = parseArgs({ args: argv, options: Object.fromEntries(['host', 'permission-mode', 'model', 'effort'].map((o) => [o, { type: 'string' as const }])), strict: true });
   if (values['permission-mode'] === undefined) throw new Error('usage: --permission-mode is required');
   const worker = workerOf(values);
-  const text = readBrief(old.worktree);
+  const text = readFileSync(join(jobsDir(), id, 'brief.md'), 'utf8');
+  const next = text.trimEnd().endsWith(CONTINUE) ? text : `${text.trimEnd()}\n\n${CONTINUE}\n`;
   const job = randomUUID();
   const dir = join(jobsDir(), job);
   // In its job folder, or beside the clone (--worktrees-beside-clone) under the new job's id.
   const worktree = old.worktree === join(jobsDir(), id, 'worktree') ? join(dir, 'worktree') : join(dirname(old.worktree), job);
   refuseBranchHooks(worker, old.worktree, dirname(git(old.worktree, 'rev-parse', '--path-format=absolute', '--git-common-dir')));
+  const containers = removeContainers(jobContainers([old.worktree]));
   mkdirSync(dir);
   try {
     git(old.repo, 'worktree', 'move', old.worktree, worktree);
@@ -309,8 +304,12 @@ function continueJob(id: string, argv: string[]) {
     throw e;
   }
   try {
-    rmSync(join(worktree, BRIEF), { force: true });
-    writeBrief(worktree, text.trimEnd().endsWith(CONTINUE) ? text : `${text.trimEnd()}\n\n${CONTINUE}\n`);
+    // Only inside a .cedarloom folder: a link there must not send the removal elsewhere. writeBrief refuses any other .cedarloom.
+    let folder = false;
+    try { folder = lstatSync(join(worktree, '.cedarloom')).isDirectory(); } catch { /* none: writeBrief makes it */ }
+    if (folder) rmSync(join(worktree, BRIEF), { force: true });
+    writeBrief(worktree, next);
+    writeFileSync(join(dir, 'brief.md'), next, { flag: 'wx' });
     launch(job, dir, worktree, old.repo, old.branch, worker);
   } catch (e) {
     // A move back that fails throws here and leaves the new folder, with the worktree, in place.
@@ -319,7 +318,7 @@ function continueJob(id: string, argv: string[]) {
     throw e;
   }
   rmSync(join(jobsDir(), id), { recursive: true, force: true });
-  return { job, worktree, branch: old.branch };
+  return { job, worktree, branch: old.branch, containers };
 }
 
 function status(id: string) {
