@@ -1066,7 +1066,7 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
     // A parked draft that still waits holds no hot file for the ready issues.
     const idle = new Set([...parkedBy].flatMap(([n, by]) => (by ? [`#${n}`] : [])));
     try { pollIssues(repo, clone, base, prs, idle, cfg.readyIssues.label, cfg.hotFiles, writes, cfg.models.build, poll, queued, labelled); } catch (e) { note(poll, `${repo} ready issues`, message(e)); }
-  } else if (!cfg.readyIssues.enabled) poll.readyWaits.delete(repo.toLowerCase());
+  } else if (configRead && !cfg.readyIssues.enabled) poll.readyWaits.delete(repo.toLowerCase());
   // Scheduled runs, on each poll that read the config.
   if (configRead) {
     try { pollSchedules(repo, clone, base, defaultHead?.oid, history, cfg, poll); } catch (e) { note(poll, `${repo} scheduled runs`, message(e)); }
@@ -1158,10 +1158,11 @@ function retireClosed(repo: string, prs: Pick<Pr, 'number' | 'headRefName' | 'is
 function pollIssues(repo: string, clone: () => string, base: string, prs: Pr[], idle: Set<string>, ready: string, hot: string[], writes: (login: string) => boolean, build: Build, poll: Poll, queued: Queued[], labelled: boolean) {
   const at = `${repo} ready issues`;
   const running = poll.jobs.filter((j) => j.issues !== undefined && !j.handled && j.repo.toLowerCase() === repo.toLowerCase());
-  if (running.length) return note(poll, at, `a coordinator runs (${running.map((j) => j.job).join(', ')})`);
-  // Set again below while a pickable issue waits for room; such an issue is read again on the next poll.
+  // Set again below while a pickable issue waits for room; such an issue is read again on the next poll. While a coordinator runs,
+  // none is pickable.
   const waiting = () => poll.readyWaits.add(repo.toLowerCase());
   poll.readyWaits.delete(repo.toLowerCase());
+  if (running.length) return note(poll, at, `a coordinator runs (${running.map((j) => j.job).join(', ')})`);
   // Without --force, so an owner's color and description stay.
   const labelKey = `${repo.toLowerCase()} ${ready.toLowerCase()}`;
   if (labelled && !poll.readyLabelled.has(labelKey)) {
@@ -1307,14 +1308,14 @@ function pollSchedules(repo: string, clone: () => string, base: string, head: st
     const on = scheduled(cfg.schedules, run);
     const s = stored[k] !== null && typeof stored[k] === 'object' ? stored[k] as Record<string, unknown> : {};
     const was: Kept = { last: time(s['last']), slot: time(s['slot']), head: typeof s['head'] === 'string' && COMMIT.test(s['head']) ? s['head'] : undefined };
-    // While off, and first seen on, the head moves up to the default branch's.
-    const keep: Kept = { last: kept({ on, last: was.last, at: r.time.at, now }), slot: was.slot, head: on && was.head !== undefined ? was.head : head ?? was.head };
+    // First seen on, the head is the default branch's; while off, none.
+    const keep: Kept = { last: kept({ on, last: was.last, at: r.time.at, now }), slot: was.slot, head: on ? was.head ?? head : undefined };
     if (JSON.stringify(keep) !== JSON.stringify(was)) save(k, keep);
     const fired = on ? trigger({ run, r, last: was.last, used: was.slot, merges: mergesSince(history, keep.head), now }) : null;
     if (!fired) continue;
     if (fired.by === 'skip') {
       save(k, { ...keep, slot: fired.slot });
-      note(poll, at, 'skipped: no merge since its last start');
+      note(poll, at, `skipped its time ${new Date(fired.slot).toISOString()}: no merge since its last start`);
       continue;
     }
     // A run held by a pause starts once on the first poll after the resume.
@@ -1326,7 +1327,7 @@ function pollSchedules(repo: string, clone: () => string, base: string, head: st
       if (other) return hold(`held: the ${other.schedule} run ${other.job} runs`);
       const room = admitted(poll, r.models ? { candidates: r.models } : cfg.models.build, true);
       if (!room.fits) return hold(`held: ${room.line}`);
-      if (room.room !== null && room.room <= cfg.schedules.minRoom) return hold(`held: usage room ${room.room}% is not above minRoom ${cfg.schedules.minRoom}%`);
+      if (room.room !== null && room.room <= cfg.schedules.minRoom) return hold(`held: the usage room of ${room.candidate?.host} is not above minRoom ${cfg.schedules.minRoom}%`);
       const limit = scopeHeld(poll, repo, false);
       if (limit) return hold(`held: ${limit}`);
       save(k, { last: now, slot: fired.slot, head: head ?? keep.head });
@@ -1340,7 +1341,7 @@ function pollSchedules(repo: string, clone: () => string, base: string, head: st
 }
 
 // The end of a scheduled run: a done one's summary goes to the owner as one issue labelled needs-owner, or as a comment on the open issue
-// an earlier run filed. Any other end, and a filing that fails, files nothing; the run runs again at its next time.
+// an earlier run filed. Any other end, and a filing that fails, files nothing; the run runs again on its next trigger.
 function endRun(job: Job & { schedule: Run }, s: Status): string {
   const summary = s.result?.summary;
   const reason = s.result?.reason || s.reason;

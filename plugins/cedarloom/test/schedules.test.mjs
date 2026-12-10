@@ -86,8 +86,9 @@ test('schedules: the merge count leaves out an app\'s commits and counts down to
   const history = [{ oid: 'c', bot: false }, { oid: 'b', bot: true }, { oid: 'a', bot: false }, { oid: 'z', bot: false }];
   assert.equal(mergesSince(history, 'a'), 1);
   assert.equal(mergesSince(history, 'c'), 0);
-  // A head older than the newest commits read: each of them that is no app's.
+  // A head older than the newest commits read: each of them that is no app's. No head kept: none.
   assert.equal(mergesSince(history, 'y'), 3);
+  assert.equal(mergesSince(history, undefined), 0);
 });
 
 test('schedules: a start by merges uses up the next time; maintain without a merge skips its time, backlog does not', () => {
@@ -104,4 +105,6 @@ test('schedules: a start by merges uses up the next time; maintain without a mer
   const quiet = { last: at(0, 4, 3), used: at(0, 4), merges: 0, now: at(7, 4, 1) };
   assert.deepEqual(trigger({ run: 'maintain', r, ...quiet }), { by: 'skip', slot: at(7, 4) });
   assert.deepEqual(trigger({ run: 'backlog', r, ...quiet }), { by: 'time', slot: at(7, 4) });
+  // Every 2 weeks: a start by merges after Monday's time uses up the time two weeks on.
+  assert.deepEqual(trigger({ run: 'maintain', r: { ...r, time: { on: true, at: '2w Mon 04:00' } }, last: at(7, 4, 3), used: at(7, 4), merges: 3, now: at(7, 20) }), { by: 'merges', slot: at(21, 4) });
 });

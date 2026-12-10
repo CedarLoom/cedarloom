@@ -70,13 +70,14 @@ export function due({ at, last, now }: { at: string; last: number | undefined; n
 }
 
 // What schedules.json keeps per repository and run: last, as kept gives it; slot, the time the last start or skip used up; head, the
-// default branch's head at the last start, and while the run is off, so a run switched on counts merges from then.
+// default branch's head at the last start, none while the run is off, so a run switched on counts merges from then.
 export type Kept = { last: number | undefined; slot: number | undefined; head: string | undefined };
 
 // The merges since head: the commits of history (the default branch's, newest first) before head, an app's (bot) left out.
 // shortcut: history holds the newest 100 commits, so a head older than those counts the others among them, and a count above that waits
 // for a start by time; page through the history once a repository needs a count near 100.
 export function mergesSince(history: { oid: string; bot: boolean }[], head: string | undefined): number {
+  if (head === undefined) return 0;
   const end = history.findIndex((c) => c.oid === head);
   return history.slice(0, end < 0 ? undefined : end).filter((c) => !c.bot).length;
 }
@@ -90,9 +91,11 @@ export function trigger({ run, r, last, used, merges, now }: { run: Run; r: Sche
   if (r.time.on && due({ at: r.time.at, last, now }) && (used === undefined || latest > used)) return { by: run === 'maintain' && !merges ? 'skip' : 'time', slot: latest };
   if (!r.merges.on || merges < r.merges.count) return null;
   const next = new Date(latest);
-  // setDate and setMonth keep the local time across a daylight saving change.
-  if (kindOf(r.time.at) === 'monthly') next.setMonth(next.getMonth() + 1);
-  else next.setDate(next.getDate() + 7);
+  // setDate and setMonth keep the local time across a daylight saving change. Every 2 weeks, the time 2 weeks on: due() holds the
+  // one a week on in any case.
+  const kind = kindOf(r.time.at);
+  if (kind === 'monthly') next.setMonth(next.getMonth() + 1);
+  else next.setDate(next.getDate() + (kind === 'biweekly' ? 14 : 7));
   return { by: 'merges', slot: next.getTime() };
 }
 
