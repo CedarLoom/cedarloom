@@ -26,8 +26,8 @@ const DAY = 86_400_000;
 const GAP = { weekly: 6 * DAY, biweekly: 13 * DAY, monthly: 27 * DAY };
 const kindOf = (at: string) => (at.startsWith('2w ') ? 'biweekly' : /^\d/.test(at) ? 'monthly' : 'weekly');
 
-// Whether the run is switched on: schedules, the run and its time trigger. The watcher starts runs by their time alone.
-export const scheduled = (schedules: Schedules, run: Run) => schedules.enabled && schedules.runs[run].enabled && schedules.runs[run].time.on;
+// Whether the run is switched on: schedules, the run and one of its triggers.
+export const scheduled = (schedules: Schedules, run: Run) => schedules.enabled && schedules.runs[run].enabled && (schedules.runs[run].time.on || schedules.runs[run].merges.on);
 
 // The latest time at or before now that falls on at ("Mon 04:00", "2w Tue 04:00" or "1st 04:00", the loader checked it): its
 // weekday or day of the month and its time, in machine time.
@@ -69,6 +69,33 @@ export function due({ at, last, now }: { at: string; last: number | undefined; n
   return last < s.getTime() && latest - last >= GAP[kind];
 }
 
+// What schedules.json keeps per repository and run: last, as kept gives it; slot, the time the last start or skip used up; head, the
+// default branch's head at the last start, and while the run is off, so a run switched on counts merges from then.
+export type Kept = { last: number | undefined; slot: number | undefined; head: string | undefined };
+
+// The merges since head: the commits of history (the default branch's, newest first) before head, an app's (bot) left out.
+// shortcut: history holds the newest 100 commits, so a head older than those counts the others among them, and a count above that waits
+// for a start by time; page through the history once a repository needs a count near 100.
+export function mergesSince(history: { oid: string; bot: boolean }[], head: string | undefined): number {
+  const end = history.findIndex((c) => c.oid === head);
+  return history.slice(0, end < 0 ? undefined : end).filter((c) => !c.bot).length;
+}
+
+// Why a switched-on run starts now, or null: its time trigger is due and its latest time is not used up, else its merges trigger
+// counts at least its count (merges: since its last start). A maintain run due by time with no merge since its last start is skipped.
+// slot: the time the start or skip uses up, the latest one by time, else the next one, so a run that merges started on Sunday does
+// not start again at Monday 04:00.
+export function trigger({ run, r, last, used, merges, now }: { run: Run; r: ScheduledRun; last: number | undefined; used: number | undefined; merges: number; now: number }): { by: 'time' | 'merges' | 'skip'; slot: number } | null {
+  const latest = slot(r.time.at, now);
+  if (r.time.on && due({ at: r.time.at, last, now }) && (used === undefined || latest > used)) return { by: run === 'maintain' && !merges ? 'skip' : 'time', slot: latest };
+  if (!r.merges.on || merges < r.merges.count) return null;
+  const next = new Date(latest);
+  // setDate and setMonth keep the local time across a daylight saving change.
+  if (kindOf(r.time.at) === 'monthly') next.setMonth(next.getMonth() + 1);
+  else next.setDate(next.getDate() + 7);
+  return { by: 'merges', slot: next.getTime() };
+}
+
 // The run's brief: the skill (its SKILL.md in this plugin) on the worker's own worktree, audit only.
 export function runBrief({ repo, run, skill }: { repo: string; run: Run; skill: string }): string {
   return [
@@ -89,7 +116,7 @@ export function runBrief({ repo, run, skill }: { repo: string; run: Run; skill: 
 }
 
 // The issue of a run's report: one per repository and run, by this title, which a later run's report comments on while it is open.
-export const runTitle = (run: Run) => `CedarLoom scheduled ${run} audit`;
+export const runTitle = (run: Run) => `CedarLoom ${run} audit`;
 export function runReport(run: Run, summary: string): string {
   const text = summary.length > MAX_SUMMARY ? `${summary.slice(0, MAX_SUMMARY)}\n\n(Cut at ${MAX_SUMMARY} characters.)` : summary;
   return `The watcher's scheduled \`${run} ${RUNS[run]}\` run audits only: it was told to change nothing. Run the part you approve in a session with \`/cedarloom:${run}\`, then close this issue: while it is open, the next run's report goes here as a comment.\n\n${text}`;
