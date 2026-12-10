@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
@@ -28,8 +28,9 @@ else { process.stderr.write('HTTP 404: Not Found'); process.exit(1); }
 const user = (login, association) => ({ user: { login }, author_association: association });
 const comment = (n, login, association, body = `comment ${n}`) => ({ ...user(login, association), body, created_at: `2026-12-0${n}T10:00:00Z`, html_url: `https://github.com/acme/app/issues/12#issuecomment-${n}` });
 
-// Runs issue.mts in a clone of acme/app (holding clone, a cedarloom.json of its own when given) against a fake GitHub.
-function run(github, { repo = 'acme/app', number = ['12'], clone: cloneConfig } = {}) {
+// Runs issue.mts in a clone of acme/app (holding clone, a cedarloom.json of its own when given) against a fake GitHub; with step, as the
+// pipeline's issue step on a job folder for issue 12.
+function run(github, { repo = 'acme/app', number = ['12'], clone: cloneConfig, step = false } = {}) {
   const root = mkdtempSync(join(tmpdir(), 'issue-'));
   const bin = join(root, 'bin'), clone = join(root, 'clone');
   mkdirSync(bin);
@@ -46,8 +47,11 @@ function run(github, { repo = 'acme/app', number = ['12'], clone: cloneConfig } 
   }
   const env = { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`, FAKE_GH: join(root, 'gh.json') };
   delete env.GH_HOST;
-  const r = spawnSync(process.execPath, [SCRIPT, repo, ...number, '--json'], { cwd: clone, env, encoding: 'utf8' });
-  return { status: r.status, stderr: r.stderr, value: r.status === 0 ? JSON.parse(r.stdout) : null, clone };
+  const job = join(root, 'job');
+  mkdirSync(job);
+  writeFileSync(join(job, 'job.json'), JSON.stringify({ repo, issue: 12, clone }));
+  const r = spawnSync(process.execPath, step ? [SCRIPT, job] : [SCRIPT, repo, ...number, '--json'], { cwd: clone, env, encoding: 'utf8' });
+  return { status: r.status, stderr: r.stderr, value: r.status === 0 ? JSON.parse(r.stdout) : null, clone, job };
 }
 
 const issue = (fields = {}) => ({ number: 12, title: 'Read issues in code', state: 'open', ...user('owner', 'OWNER'), labels: [], body: 'Goal.', created_at: '2026-12-01T09:00:00Z', html_url: 'https://github.com/acme/app/issues/12', repository_url: 'https://api.github.com/repos/acme/app', ...fields });
@@ -59,7 +63,7 @@ test('issue: the thread holds the body and the comments of trusted authors oldes
     permissions: { writer: 'write', reader: 'read', stranger: 'admin' },
   });
   assert.deepEqual(value, {
-    number: 12, title: 'Read issues in code', state: 'open', author: 'owner', labels: ['Bug'], branch: 'fix/12-read-issues-in-code',
+    number: 12, title: 'Read issues in code', state: 'open', author: 'owner', labels: ['Bug'], base: 'main', branch: 'fix/12-read-issues-in-code',
     thread: [
       { kind: 'body', author: 'owner', at: '2026-12-01T09:00:00Z', url: 'https://github.com/acme/app/issues/12', agent: false, text: 'Goal.' },
       { kind: 'comment', author: 'owner', at: '2026-12-04T10:00:00Z', url: 'https://github.com/acme/app/issues/12#issuecomment-4', agent: false, text: 'comment 4' },
@@ -103,4 +107,14 @@ test('issue: a repository other than the clone\'s origin, or no plain name, exit
   }
   assert.deepEqual(run({}, { number: [] }).value, { repo: 'acme/app', base: 'main' });
   assert.match(run({ name: 'other/app' }, { number: [] }).stderr, /acme\/app is now other\/app/);
+});
+
+test('issue: the pipeline step writes the trusted value to issue.json of its job folder, and a closed issue refuses the job', () => {
+  const open = run({ issue: issue() }, { step: true });
+  assert.deepEqual(open.value, { kind: 'done' });
+  const written = JSON.parse(readFileSync(join(open.job, 'issue.json'), 'utf8'));
+  assert.deepEqual([written.branch, written.base, written.thread.map((e) => e.text)], ['feat/12-read-issues-in-code', 'main', ['Goal.']]);
+  const closed = run({ issue: issue({ state: 'closed' }) }, { step: true });
+  assert.deepEqual(closed.value, { kind: 'refused', reason: 'issue-closed' });
+  assert.equal(existsSync(join(closed.job, 'issue.json')), false);
 });
