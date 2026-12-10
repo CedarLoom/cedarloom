@@ -285,6 +285,7 @@ else appendFileSync(${JSON.stringify(state)} + '.' + cmd, rest.at(-1) + '\\n');
       container('unknown', false, undefined, undefined, { 'devcontainer.local_folder': worktree }),
       container('myapp', false, '2026-12-01T12:00:00Z', '2026-12-02T12:00:00Z', { 'com.docker.compose.project.working_dir': worktree, 'com.docker.compose.project': 'myapp', 'com.docker.compose.service': 'app' }),
       container('live', false, '2026-12-01T12:00:00Z', '2026-12-02T12:00:00Z', { 'devcontainer.local_folder': join(live, '00000000-0000-4000-8000-00000000000c', 'worktree') }),
+      container('nested', false, '2026-12-01T12:00:00Z', '2026-12-02T12:00:00Z', { 'com.docker.compose.project.working_dir': join(live, '00000000-0000-4000-8000-00000000000c', 'worktree', '.devcontainer') }),
       container('mixed', false, '2026-12-01T12:00:00Z', '2026-12-02T12:00:00Z', { 'com.docker.compose.project.working_dir': worktree, 'devcontainer.local_folder': '/elsewhere/project' }),
       container('outside', false, '2026-12-01T12:00:00Z', '2026-12-02T12:00:00Z', { 'com.docker.compose.project.working_dir': '/elsewhere/project', 'com.docker.compose.project': 'elsewhere', 'com.docker.compose.service': 'app' }),
       container('sibling', false, '2026-12-01T12:00:00Z', '2026-12-02T12:00:00Z', { 'devcontainer.local_folder': '/cedarloom-test/state/cedarloom/plain-adapter-old/00000000-0000-4000-8000-00000000000b/worktree' }),
@@ -314,5 +315,5 @@ else appendFileSync(${JSON.stringify(state)} + '.' + cmd, rest.at(-1) + '\\n');
     'cl-00000000-app:latest',
   ]);
   assert.deepEqual(out.removed, ['podman vsc', 'podman composed', 'podman myapp', 'podman mixed']);
-  for (const kept of ['running', 'young', 'fresh', 'unknown', 'live']) assert.ok(out.kept.some((line) => line.startsWith(`podman ${kept} `)), kept);
+  for (const kept of ['running', 'young', 'fresh', 'unknown', 'live', 'nested']) assert.ok(out.kept.some((line) => line.startsWith(`podman ${kept} `)), kept);
 });

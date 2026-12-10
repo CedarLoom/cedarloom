@@ -254,12 +254,14 @@ export function cleanUnlisted(root: string, listed: Set<string>, now: number, da
   return { removed, kept };
 }
 
-// The stopped containers of found whose label folder is gone and that were created and last stopped more than a day before now; the
-// others become kept lines. A folder that still exists belongs to a job whose own cleanup removes its containers: a waiting worker keeps
-// its container and volumes.
+// The stopped containers of found whose job folder (the label folder up to its first job id, else the label folder) is gone and that
+// were created and last stopped more than a day before now; the others become kept lines. A job folder that still exists belongs to a job
+// whose own cleanup removes its containers: a waiting worker keeps its container and volumes.
 export function staleContainers(found: Containers, now: number): Containers {
   const why = (c: Containers['stopped'][number]) => {
-    if (existsSync(c.folder)) return `its folder ${c.folder} still exists`;
+    const parts = c.folder.split(sep), job = parts.findIndex((part) => ID.test(part));
+    const folder = job < 0 ? c.folder : parts.slice(0, job + 1).join(sep);
+    if (existsSync(folder)) return `its folder ${folder} still exists`;
     if (Number.isNaN(c.ended)) return 'stopped at an unknown time';
     return now - c.ended > DAY ? '' : 'stopped less than a day ago';
   };
