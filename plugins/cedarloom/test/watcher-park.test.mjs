@@ -41,7 +41,7 @@ else console.log(JSON.stringify({ job: id, status: 'done', result: null }));
   const started = new Date(Date.now() - 60_000).toISOString();
   writeFileSync(join(dir, 'jobs.json'), JSON.stringify([{ job: 'coord', runtime: adapter, repo: 'o/r', issues: [5], ready: 'cl:ready', branch: 'cedarloom/coordinate-5', started }]));
   writeFileSync(join(state, 'cedarloom', 'coordinate', 'o-r-5.job'), JSON.stringify({ job: 'worker', runtime: adapter }));
-  cycle({ seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), readyLabelled: new Set(), labelers: new Map(), redIssued: new Map(), prFiles: new Map() });
+  cycle({ seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), readyLabelled: new Set(), labelers: new Map(), red: new Map(), prFiles: new Map() });
   assert.deepEqual(JSON.parse(readFileSync(join(dir, 'parked.json'), 'utf8')), { 'o/r#5': { files: ['docs/watcher.md'], branch: 'feat/5-x' } });
   const log = readFileSync(calls, 'utf8');
   assert.match(log, /-X POST repos\/o\/r\/issues\/5\/labels -f labels\[\]=cl:ready/);

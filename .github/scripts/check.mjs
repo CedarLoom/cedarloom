@@ -106,8 +106,9 @@ const GROUPS = {
     ['Claude Code version', [noMatch('(?<![\\d.])2\\.1\\.(?!330(?!\\d))\\d+', [':!*CHANGELOG.md', ':!.github/claude-code', ':!*.test.*', ':!*/test/*', ':!.github/workflows', ':!*package-lock.json', ':!*package.json', ':!bench/README.md'])]],
     // The rules, skills, agents and hook lines every host loads hold on every host: a host's command prefix (Antigravity's bare slash apart), tool or built-in command belongs in its notes, plugins/*/hosts/<host>.md. OpenCode's tools are common words, so they count as tools in code form before "tool". The host hook files are exempt; the generated host folders lie outside the scope.
     ['Host-neutral text', [noMatch('/cedarloom:|\\$cedarloom:|@cedarloom-|AskUserQuestion|EnterPlanMode|ask_question|run_command|`(?:question|shell|subagent|skill|webfetch|websearch)` tool|/code-review|/security-review|/skill-doctor|(?<![\\w.-])/(?:clear|compact)\\b', [':!plugins/*/hooks/claude-code.json', ':!plugins/*/hooks/codex.json', ':!plugins/*/hooks/antigravity.mts', ':!plugins/*/hooks/opencode.mts'], [':(glob)plugins/*/instructions/**', ':(glob)plugins/*/skills/**', ':(glob)plugins/*/claude-code/agents/**', ':(glob)plugins/*/hooks/**'])]],
-    // tsc type-checks the .mts sources Node runs as they are (noEmit); every plugin script outside the unconverted list is a .mts.
-    ['TypeScript check', [['npm', 'ci', '--ignore-scripts', '--no-audit', '--no-fund'], node('node_modules/typescript/bin/tsc', '-p', '.'), node('.github/scripts/typescript-sources.mjs')]],
+    // tsc type-checks the .mts sources Node runs as they are (noEmit), Oxlint lints the plugin's .mts sources by .oxlintrc.json;
+    // every plugin script outside the unconverted list is a .mts.
+    ['TypeScript check', [['npm', 'ci', '--ignore-scripts', '--no-audit', '--no-fund'], node('node_modules/typescript/bin/tsc', '-p', '.'), ['npx', '--no', '--', 'oxlint', 'plugins'], node('.github/scripts/typescript-sources.mjs')]],
     // The chart libraries the usage report inlines into its page equal the installed root devDependencies.
     ['Vendored charts', [node('.github/scripts/vendor-charts.mjs', '--check')]],
     // Own skills: front matter, name, quoted description, size, link targets, Codex policy.
@@ -125,10 +126,12 @@ const GROUPS = {
     ['Host files', [node('.github/scripts/host-files.mjs', '--check')]],
     // The site's pages link repository files by relative path, so a release build links them at its tag.
     ['Site links', [node('.github/scripts/site-links.mjs')]],
+    // The bench campaign stops at the watcher's usage lines; the baseline counts the watcher's recorded runs.
+    ['Bench', [node('--test', 'bench/lib.test.mjs', 'bench/baseline.test.mjs')]],
     // brand/sites.json, the top bar every CedarLoom site shares.
     ['Site list', [node('--test', 'brand/sites.test.mjs')]],
     // The budget in .github/token-budget.json binds here, a required check; token-budget.yml only reports the change.
-    ['Token budget', [node('--test', '.github/scripts/token-budget-block.test.mjs'), node('plugins/cedarloom/skills/audit/token-budget.mjs', 'check', '--budget-only')]],
+    ['Token budget', [node('--test', '.github/scripts/token-budget-block.test.mjs'), node('plugins/cedarloom/skills/audit/token-budget.mts', 'check', '--budget-only')]],
   ],
   // The plugin's scripts and hooks under Node.js alone: no app and no install.
   plugin: [['Plugin tests', [tests('plugin', 'plugins', ...readdirSync(join(root, 'plugins')).map(p => `plugins/${p}/test`)), () => changedLines('plugin', 'plugins/')]]],

@@ -6,7 +6,7 @@ import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { applyPlan, fetchIssues, parsePlan, preview, trustedOnly } from '../skills/backlog/backlog.mts';
-import { GIT } from '../skills/audit/token-budget.mjs';
+import { GIT } from '../skills/audit/token-budget.mts';
 
 const SCRIPT = fileURLToPath(new URL('../skills/backlog/backlog.mts', import.meta.url));
 

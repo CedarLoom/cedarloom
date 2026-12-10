@@ -16,11 +16,7 @@ const UNCONVERTED = [
   'plugins/cedarloom/skills/coordinate/policy.mjs',
   'plugins/cedarloom/skills/coordinate/precheck.mjs',
   'plugins/cedarloom/skills/coordinate/thread.mjs',
-  'plugins/cedarloom/skills/audit/token-budget.mjs',
-  'plugins/cedarloom/skills/maintain/knowledge.mjs',
   'plugins/cedarloom/skills/setup/labels.mjs',
-  'plugins/cedarloom/hooks/working-rules.mjs',
-  'plugins/cedarloom/hooks/ask/ask.mjs',
 ];
 
 const tracked = new Set(execFileSync('/usr/bin/git', ['ls-files', '-z', '--', 'plugins'], { cwd: root, encoding: 'utf8' }).split('\0').filter(Boolean));

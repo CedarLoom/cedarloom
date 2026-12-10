@@ -10,6 +10,7 @@ The bench replays merged tasks of this repository in four arms of Claude Code. I
 | `node bench/run.mts --verify <task>` | Makes no model call: the acceptance must fail on `start` and pass on `merge`. Exits 1 otherwise. |
 | `node bench/campaign.mts --model <m> --passes <n>` | Runs every task in every arm for each pass. It skips a run already in `results.jsonl` with the same model, effort and pass, so a stopped campaign resumes. A run whose transcript check could not run (`invalid` is `null`) runs again. |
 | `node bench/summary.mts <folder>` | Prints the summary of a results folder and writes it to `<folder>/summary.md`. |
+| `node bench/baseline.mts --log <watcher log> --since <date> --until <date>` | Prints the [baseline](#baseline) of the builds the watcher ran in that window; `--json` prints the same numbers as JSON. |
 
 `<task>` is an id under `bench/tasks/` or a task folder. Options of `run.mts`, each recorded in the result line:
 
@@ -22,16 +23,17 @@ The bench replays merged tasks of this repository in four arms of Claude Code. I
 `campaign.mts` takes the same options, plus:
 
 - `--passes <n>`: the number of passes.
-- `--stop-at <pct>` (default 80): stops before the next run when the active `cswap` account's 5-hour or 7-day window is at or above it. An unreadable reading stops too.
-- `--max-runs <n>` (default 20): without `cswap`, stops after that many runs.
+- `--max-runs <n>` (default 20): stops after that many runs.
+
+With `cswap` installed, the campaign also stops before the next run when the active account reaches its usage lines from cswap, which the watcher uses too: its 5-hour line or its weekly line ([Watcher](../docs/watcher.md#what-it-does)). An unreadable reading, or unreadable lines, stops too.
 
 ## The arms
 
 | Arm | What loads |
 | --- | --- |
 | `vanilla` | Claude Code with no CedarLoom plugin and no hook. |
-| `rules` | The working-rules hook only. A `--settings` file holds the `working-rules.mjs` entry of `plugins/cedarloom/hooks/claude-code.json`, with the plugin folder written in. |
-| `minimal` | The protected hooks only: the GitHub guard and the ask switch. A `--settings` file holds the `github-guard.mts` and `ask.mjs` entries of `plugins/cedarloom/hooks/claude-code.json`, with the plugin folder written in. |
+| `rules` | The working-rules hook only. A `--settings` file holds the `working-rules.mts` entry of `plugins/cedarloom/hooks/claude-code.json`, with the plugin folder written in. |
+| `minimal` | The protected hooks only: the GitHub guard and the ask switch. A `--settings` file holds the `github-guard.mts` and `ask.mts` entries of `plugins/cedarloom/hooks/claude-code.json`, with the plugin folder written in. |
 | `full` | `plugins/cedarloom` (`--plugin-dir`). |
 
 The plugin folder comes from the checkout the runner runs from, not from the task's clone. Every arm runs `claude -p --output-format json` with the same `--model`, `--effort`, `--permission-mode acceptEdits` and `--allowed-tools` (Bash, Read, Edit, Write, Glob, Grep, Skill, Agent). Every arm also gets `--setting-sources project` and `--strict-mcp-config`. Claude Code runs with only `PATH`, `HOME`, the user, shell, locale, terminal and temp variables, so no `CLAUDE_*` variable of a calling session loads its plugins.
@@ -98,6 +100,19 @@ The run folder also keeps the command, Claude Code's JSON output and stderr, the
 - Per arm, paired by task: accepted tasks, regressions, `diff_lines_outside` and cost per accepted task. A task counts as accepted when more than half of its passes are. A total with an unread task reads `-`, and the cut rule leaves it out of its cost test.
 - The cut rules for `full` against `rules` (the workflow) and `rules` against `minimal` (the rules text), paired by task. The arm without the element wins a cut when it accepts at least as many tasks, or one fewer at most, and costs at least 20% less in total tokens or in wall time. The element stays when removing it loses two or more tasks. Anything between reads "needs more runs".
 - `minimal` against `vanilla`: the numbers only. Its hooks are protected and never cut.
+
+## Baseline
+
+The baseline gives the rates a change to the build flow is judged against. It reads the watcher's log (`watcher.log` in the watcher's state folder, [Watcher](../docs/watcher.md)) and makes no model call.
+
+- A build is an issue a coordinator started for between `--since` and `--until` (UTC days, both included). An issue started again counts once.
+- Its pull request is the one of the issue's repository that closes the issue, read with `gh`: the merged one, else an open one, else a closed one. A build without one is closed unmerged once its issue is closed, else still open.
+- Its follow-ups are the follow-up starts the log holds for that pull request, at any time. A conflict follow-up is one started for a merge conflict.
+- `needs-owner` counts a build whose issue or pull request carries the label now.
+
+Per repository it prints the issues of its builds. Per repository and in total, it prints the builds and, each as a share of the builds: merged, merged without a follow-up, follow-ups, conflict follow-ups, `needs-owner`, closed unmerged and still open.
+
+Choose the window before the change under test reached the watcher, and end it at least a few days before the run, so most of its pull requests have merged or closed. A window of a week or more evens out the days with few builds.
 
 ## Limit
 

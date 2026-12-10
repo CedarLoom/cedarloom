@@ -1,9 +1,9 @@
-// Usage: node hosts.mts <agent>... (the selected agents: claude, codex, antigravity)
+// Usage: node hosts.mts <agent>... (the selected agents: claude, codex, antigravity, opencode)
 // Prints the hosts on this machine (version, account switcher, room now) and the model roles setup proposes in each mode, then, after
 // "balanced:" and "strict:", the keys to write into the machine config as JSON: the roles it already sets and those that changed.
 // Balanced names each role by its grade, whose row runs on each proposed host; strict names each role by a candidate list that gains the
 // grade's row on each proposed host it lacks. The proposed hosts are Claude and each other selected host whose model list reads and
-// holds every model of its grade rows. It reads no sign-in: cswap's accounts are counted by number, never by address.
+// holds every model of its grade rows; OpenCode has no list, so setup proposes no roles on it. It reads no sign-in: cswap's accounts are counted by number, never by address.
 // A machine config the loader refuses: the hosts, then its errors, and exit 1.
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
@@ -11,8 +11,8 @@ import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { program } from '../../hooks/git-program.mts';
-import { counted, LINE_5H, LINE_7D } from '../coordinate/account-usage.mts';
-import { parseCswap } from '../coordinate/host-usage.mts';
+import { counted } from '../coordinate/account-usage.mts';
+import { parseCswap, parseCswapConfig, type Account } from '../coordinate/host-usage.mts';
 import { GRADES, listedModels, rank, resolveConfig } from '../workflow/config.mts';
 
 type Candidate = { host: string; model: string; effort?: string };
@@ -50,13 +50,14 @@ export function propose(current: Models, mode: 'balanced' | 'strict', hosts: str
   return { build: one(current.build), review, light: one(current.light) };
 }
 
-// cswap's room now among all its accounts: the ones with a fresh reading, on, under both switch lines, and per model group the ones
-// under the 7-day line.
-export function cswapRoom(text: string): { accounts: number; room: string[] } {
-  const accounts = parseCswap(text);
+// cswap's room now among all its accounts (`cswap list --json`): the ones with a fresh reading, on, under both of their lines (`cswap
+// config list --json` and their own threshold), and per model group the ones under their weekly line.
+export function cswapRoom(listText: string, configText: string): { accounts: number; room: string[] } {
+  const accounts = parseCswap(listText, parseCswapConfig(configText));
   const on = counted(accounts).filter((a) => !a.disabled);
-  const room = [`${on.filter((a) => (a.five?.pct ?? 100) < LINE_5H && (a.seven?.pct ?? 100) < LINE_7D).length} of ${accounts.length} under the lines`];
-  for (const group of [...new Set(on.flatMap((a) => Object.keys(a.models)))]) room.push(`${group} ${on.filter((a) => (a.models[group]?.seven?.pct ?? 100) < LINE_7D).length} of ${accounts.length} under the line`);
+  const weekly = (a: Account) => a.lines?.weekly ?? 0;
+  const room = [`${on.filter((a) => (a.five?.pct ?? 100) < (a.lines?.fiveHour ?? 0) && (a.seven?.pct ?? 100) < weekly(a)).length} of ${accounts.length} under the lines`];
+  for (const group of [...new Set(on.flatMap((a) => Object.keys(a.models)))]) room.push(`${group} ${on.filter((a) => (a.models[group]?.seven?.pct ?? 100) < weekly(a)).length} of ${accounts.length} under the line`);
   return { accounts: accounts.length, room };
 }
 
@@ -69,14 +70,14 @@ const version = (file: string) => {
 };
 
 // room is unknown where no usage reader exists for the host yet.
-function hostRow(host: 'claude' | 'codex' | 'antigravity', file: string) {
+function hostRow(host: 'claude' | 'codex' | 'antigravity' | 'opencode', file: string) {
   const row = { host, version: version(file), switcher: 'none', room: ['unknown'] };
   const switcher = host === 'claude' ? 'cswap' : host === 'codex' ? 'codex-auth' : undefined;
   const found = switcher && program(switcher);
   if (!found) return row;
   if (switcher === 'codex-auth') return { ...row, switcher: 'codex-auth, accounts not read' };
   try {
-    const { accounts, room } = cswapRoom(output(found, ['list', '--json']));
+    const { accounts, room } = cswapRoom(output(found, ['list', '--json']), output(found, ['config', 'list', '--json']));
     return { ...row, switcher: `cswap, ${accounts} accounts`, room };
   } catch {
     return { ...row, switcher: 'cswap, accounts not read' };
@@ -96,18 +97,18 @@ function verifierOf(doc: object, grades: Table): string {
 }
 
 function main() {
-  const bins = { claude: 'claude', codex: 'codex', antigravity: 'agy' } as const;
+  const bins = { claude: 'claude', codex: 'codex', antigravity: 'agy', opencode: 'opencode' } as const;
   const selected = process.argv.slice(2);
   const unknown = selected.filter((a) => !(a in bins));
   if (!selected.length || unknown.length) throw new Error(`usage: node hosts.mts <agent>..., each of ${Object.keys(bins).join(', ')}${unknown.length ? `; unknown: ${unknown.join(', ')}` : ''}`);
   const others: { host: string; names: string[] | undefined }[] = [];
   const lines = ['CedarLoom setup: hosts on this machine', '', ` ${'host'.padEnd(12)}${'version'.padEnd(10)}${'switcher'.padEnd(30)}room now`];
-  for (const host of ['claude', 'codex', 'antigravity'] as const) {
+  for (const host of ['claude', 'codex', 'antigravity', 'opencode'] as const) {
     const file = program(bins[host]);
     if (!file) continue;
     const r = hostRow(host, file);
     r.room.forEach((room, i) => lines.push(i ? ` ${''.padEnd(52)}${room}` : ` ${r.host.padEnd(12)}${r.version.padEnd(10)}${r.switcher.padEnd(30)}${room}`));
-    if (host !== 'claude' && selected.includes(host)) others.push({ host, names: listedModels(host, process.env) });
+    if (host !== 'claude' && host !== 'opencode' && selected.includes(host)) others.push({ host, names: listedModels(host, process.env) });
   }
   // The table comes first, so a refused machine config still shows the hosts.
   console.log(lines.join('\n'));
@@ -125,8 +126,9 @@ function main() {
     else if (missing.length) notProposed.push(`${host} (lists no model ${missing.join(', ')} of its grade rows; set grades.${host} in the machine config)`);
     else proposable.push(host);
   }
-  // The current hosts stay in their order, those setup asks about only where proposable; OpenCode, which setup does not ask about, stays.
-  const hosts = [...config.hosts.filter((h) => h === 'claude' || !(h in bins) || proposable.includes(h)), ...proposable.filter((h) => !(config.hosts as string[]).includes(h))];
+  if (selected.includes('opencode') && program('opencode') && !(config.hosts as string[]).includes('opencode')) notProposed.push('opencode (no model list read; set grades.opencode and hosts in the machine config)');
+  // The current hosts stay in their order, Codex and Antigravity only where proposable; OpenCode, on which setup proposes no roles, stays.
+  const hosts = [...config.hosts.filter((h) => h === 'claude' || h === 'opencode' || proposable.includes(h)), ...proposable.filter((h) => !(config.hosts as string[]).includes(h))];
   for (const h of config.hosts) if (!hosts.includes(h)) notProposed.push(`${h} (leaves hosts: not selected, or its list does not hold its grade rows)`);
   // A role the machine config leaves to the defaults stays unwritten unless it changes, so later defaults still reach it.
   const set = { build: resolved.build.layer !== 'default', review: resolved.review.some((r) => r.layer !== 'default'), light: resolved.light.layer !== 'default' };

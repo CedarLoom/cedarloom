@@ -43,7 +43,7 @@ Measured on `main` at 51f03cb:
 - The fail-closed behavior depends on the Claude Code version: Claude Code supports `"onFailure": "block"` from a release before the README minimum of 2.1.330, so every supported setup has it ([Hooks](https://code.claude.com/docs/en/hooks#block-the-action-when-a-hook-fails)). On a Claude Code without it a failing hook is a non-blocking error and the call goes ahead.
 - The README states the requirement and the error a user sees below it, for Claude Code and Codex: "Node.js 22.18.0 or later in the 22 line, or 24.3.0 or later; an LTS release (22 or 24) is recommended. On an older Node.js the hooks exit with `ERR_UNKNOWN_FILE_EXTENSION`: the question tool and plan mode stay refused, the GitHub guard checks nothing, and the session-start hooks add no context." A troubleshooting line says to run `node --version` in the same environment Claude Code or Codex starts from. A runtime version check is left out: it would need an entry file that is not `.mts`.
 - Node refuses to strip a file under a `node_modules` path (`ERR_UNSUPPORTED_NODE_MODULES_TYPE_STRIPPING`), to discourage publishing npm packages written in TypeScript ([Node.js TypeScript](https://nodejs.org/api/typescript.html#type-stripping-in-dependencies)). Plugins run in place from a host's cache, not from `node_modules`: Claude Code uses `cache/<marketplace>/<plugin>/<version>/` under its plugins root, `~/.claude/plugins` unless `CLAUDE_CODE_PLUGIN_CACHE_DIR` moves it ([Find plugins on disk](https://code.claude.com/docs/en/plugins/loading#find-plugins-on-disk)), and Codex uses `~/.codex/plugins/cache/<marketplace>/<plugin>/<version>/` ([Codex plugins](https://developers.openai.com/codex/plugins/build/)). A plugin cache or `--plugin-dir` checkout on a path that contains `node_modules` makes every hook exit 1; the README says so in one line. The install test only installs the plugins and runs no hook.
-- CI runs the plugin tests on Node.js 22.23.4 and, from PR 2, on exactly 22.18.0. The floor needs its own job because its stripper differs: Node.js 22.18.0 bundles amaro 1.1.0, while 24.22.2 and 26.13.0 bundle 1.1.11, so syntax a newer stripper accepts can fail to load on the floor. `@types/node` stays on major 22, so a Node API newer than 22 fails the type check.
+- CI runs the plugin tests on Node.js 22.24.0 and, from PR 2, on exactly 22.18.0. The floor needs its own job because its stripper differs: Node.js 22.18.0 bundles amaro 1.1.0, while 24.22.2 and 26.13.0 bundle 1.1.11, so syntax a newer stripper accepts can fail to load on the floor. `@types/node` stays on major 22, so a Node API newer than 22 fails the type check.
 
 ## Hook latency
 
@@ -112,42 +112,9 @@ Measured on macOS (Apple silicon), 30 runs each, a 1,083-line hook script with t
 - `target` and `lib` `es2024`: Node.js 22 runs ES2024, and no script on `main` uses a newer library API (census below).
 - `noPropertyAccessFromIndexSignature` turns `process.env.NAME` into `process.env['NAME']` (17 lines on `main`).
 
-`.oxlintrc.json`, with `oxlint` 1.95.0 and `oxlint-tsgolint` 7.0.2008 as exact `devDependencies`:
+`.oxlintrc.json` at the repository root, with `oxlint` 1.96.0 and `oxlint-tsgolint` 7.0.2009 as exact `devDependencies`, holds the lint config: the `typescript`, `unicorn`, `oxc`, `import` and `node` plugins, the `correctness`, `suspicious` and `perf` categories as errors, type-aware with warnings denied, and the size and style rules of this plan (complexity 10, depth 3, 50 lines per function, 4 parameters). A rule the current `.mts` sources break is off there, its limits kept, with a one-line reason.
 
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["typescript", "unicorn", "oxc", "import", "node"],
-  "categories": { "correctness": "error", "suspicious": "error", "perf": "error" },
-  "options": { "typeAware": true, "denyWarnings": true, "reportUnusedDisableDirectives": "error" },
-  "ignorePatterns": ["**/*.mjs", "**/*.js"],
-  "rules": {
-    "complexity": ["error", { "max": 10 }],
-    "max-depth": ["error", { "max": 3 }],
-    "max-lines-per-function": ["error", { "max": 50, "skipBlankLines": true, "skipComments": true }],
-    "max-params": ["error", { "max": 4 }],
-    "no-nested-ternary": "error",
-    "no-else-return": "error",
-    "no-lonely-if": "error",
-    "no-unneeded-ternary": "error",
-    "no-useless-return": "error",
-    "no-useless-catch": "error",
-    "prefer-const": "error",
-    "import/no-cycle": "error",
-    "unicorn/prefer-node-protocol": "error",
-    "typescript/no-unnecessary-type-assertion": "error",
-    "typescript/no-unnecessary-boolean-literal-compare": "error",
-    "typescript/no-unnecessary-type-parameters": "error",
-    "typescript/no-non-null-assertion": "error",
-    "typescript/no-explicit-any": "error",
-    "typescript/ban-ts-comment": "error",
-    "typescript/no-floating-promises": "error",
-    "typescript/triple-slash-reference": ["error", { "types": "never", "lib": "never", "path": "never" }]
-  }
-}
-```
-
-- No suppression file and no per-file override: a finding is fixed in the code. `ignorePatterns` leaves out the files that are not TypeScript yet; a file enters the lint when it becomes `.mts`.
+- No suppression file and no per-file override: a finding is fixed in the code, or its rule is off for the whole lint in `.oxlintrc.json` with a one-line reason. `ignorePatterns` leaves out the files that are not TypeScript yet; a file enters the lint when it becomes `.mts`.
 
 ## Checks
 
@@ -173,7 +140,7 @@ Census: every script renamed to `.mts` with no types added gives 2,376 errors wi
 |---|---|---|---|---|
 | 1 (merged) | Toolchain, CI step, orphan check; both copies of `hooks/ansi-c-quote` and `hooks/git-program`; workflow `ask/window`, `ask/window-file`, `role-guard` | 7 | 1,353 | 259 |
 | 2 | Layout: the seven emitted `.mjs` files removed; `tsconfig.json` as above; imports, `hooks/claude-code.json`, tests and docs name the `.mts` files; the drift check, the `.gitattributes` lines, the skill-lint sibling skip and the reprint diff removed; `typescript-sources.mjs` rewritten as above; a `plugin-tests` job on Node.js 22.18.0; README requirement Node.js 22.18.0 or later in the 22 line, or 24.3.0 or later, with the error below it and the `node_modules` line | 0 | 0 | 0 |
-| 3 | Oxlint: config, packages and CI step; the seven PR 1 sources refactored to the lint | 0 | 1,353 | 0 |
+| 3 | Oxlint: config, packages and CI step; each rule the `.mts` sources break fixed in the code or off with its reason | 0 | 0 | 0 |
 | 4 | orchestration merge checks: `policy`, `merge-checks` | 2 | 87 | not counted |
 | 5 | orchestration watcher helpers: `precheck`, `thread`, `merge` | 3 | 47 | not counted |
 | 6 | orchestration remaining coordinate script: `delete-branch` | 1 | 34 | not counted |

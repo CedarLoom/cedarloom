@@ -34,7 +34,7 @@ jobs:
       contents: read
     env:
       LC_ALL: C.UTF-8
-      TB: head/plugins/cedarloom/skills/audit/token-budget.mjs
+      TB: head/plugins/cedarloom/skills/audit/token-budget.mts
     steps:
       # Two folders side by side: a base checkout inside the head's tree would count as untracked files of the head.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -47,7 +47,7 @@ jobs:
         run: git -C head worktree add --detach ../base HEAD^1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 22.23.4
+          node-version: 22.24.0
       - name: Measure the base
         run: node "$TB" measure --json --root base > "$RUNNER_TEMP/base.json"
       - name: Check the head
@@ -88,7 +88,7 @@ jobs:
           path: ${{ runner.temp }}
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 22.23.4
+          node-version: 22.24.0
       - name: Report in the pull request description
         env:
           GH_TOKEN: ${{ github.token }}

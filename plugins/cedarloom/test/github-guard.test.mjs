@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { initRepo } from './git-repo.mjs';
 
 const HOOK = fileURLToPath(new URL('../hooks/github-guard/github-guard.mts', import.meta.url));
 
@@ -115,10 +116,163 @@ test('github guard: a redirection in any shell form hides no refused call', () =
   assert.equal(guard('gh pr view 12 >out.json 2>&1'), null);
 });
 
+test('github guard: a here-document body that feeds a program reading data passes', () => {
+  for (const command of [
+    "cat > notes.md <<'EOF'\nThe owner runs:\ngh pr merge 12\nEOF",
+    "python3 - <<'EOF'\ntext = '''\n- `gh repo edit` is the owner's\n'''\nEOF",
+    'gh issue create --title t --body-file - <<EOF\nthen gh release create v1\nEOF',
+    "gh pr create --title t --body \"$(cat <<'EOF'\ngh repo edit --visibility public\nEOF\n)\"",
+    "git commit -m \"$(cat <<'EOF'\nfix: gh pr merge 12 is the owner's\nEOF\n)\"",
+    "sudo tee notes.md <<'EOF' >/dev/null\ngh pr merge 12\nEOF\ngit commit -F - <<'EOF' || true\ngh secret set TOKEN\nEOF",
+    'node <<EOF\nconsole.log(1)\ngh pr merge 12\nEOF',
+    "cat <<-'EOF' > notes.md\n\tgh pr merge 12\n\tEOF",
+    "gh pr create --title \"Release $(date +%F)\" --body-file - <<'EOF'\ngh pr merge 12\nEOF",
+    "cat > ${TMPDIR}/notes.md <<'EOF'\ngh pr merge 12\nEOF\ngit diff | head -5",
+    "cat <<'EOF' | tee notes.md\ngh pr merge 12\nEOF",
+  ]) assert.equal(guard(command), null, command);
+});
+
+test('github guard: a here-document body a shell may run is read as commands', () => {
+  for (const command of [
+    'sh <<EOF\ngh pr merge 12\nEOF',
+    "bash -s <<'EOF'\ngh pr merge 12\nEOF",
+    ". /dev/stdin <<'EOF'\ngh pr merge 12\nEOF",
+    "unknown-tool <<'EOF'\ngh pr merge 12\nEOF",
+    "xargs -0 sh -c <<'EOF'\ngh pr merge 12\nEOF",
+    "env -S 'cat' <<'EOF'\ngh pr merge 12\nEOF",
+    "cat <<'EOF' | sh\ngh pr merge 12\nEOF",
+    "{ cat <<'EOF'; } | sh\ngh pr merge 12\nEOF",
+    "cat <<'EOF' > >(sh)\ngh pr merge 12\nEOF",
+    "source <(cat <<'EOF'\ngh pr merge 12\nEOF\n)",
+    "$(cat <<'EOF'\ngh pr merge 12\nEOF\n)",
+    "bash -c \"$(cat <<'EOF'\ngh pr merge 12\nEOF\n)\"",
+    "eval \"$(cat <<'EOF'\ngh pr merge 12\nEOF\n)\"",
+    "bash <<< \"$(cat <<'EOF'\ngh pr merge 12\nEOF\n)\"",
+    "echo \"$(cat <<'EOF'\ngh pr merge 12\nEOF\n)\" | sh",
+    "sh -c \"cat <<'EOF'\ngh pr merge 12\nEOF\" | sh",
+    "function cat { sh; }; cat <<'EOF'\ngh pr merge 12\nEOF",
+    "coproc cat <<'EOF'\ngh pr merge 12\nEOF",
+    'cat <<EOF\n$(gh pr merge 12)\nEOF',
+    "cat <<EOF\nit's `gh pr merge 12` that's\nEOF",
+    'cat <<EOF\n${\ngh pr merge 12\n}\nEOF',
+    "sh <<EOF\ncat <<'X'\n$(gh pr merge 12)\nX\nEOF",
+    "x=\"$(cat <<'EOF'\ngh pr merge 12\nEOF\n)\"; eval \"$x\"",
+    "trap \"$(cat <<'EOF'\ngh pr merge 12\nEOF\n)\" EXIT",
+    "echo \"$(eval \"cat <<'X'\ngh pr merge 12\nX\")\" | sh",
+    "sh <<'A'\nsh <<'B'\nsh <<'C'\nsh <<'D'\ngh pr merge 12\nD\nC\nB\nA",
+    `gh pr merge 12\n${Array.from({ length: 13 }, (_, k) => `sh <<D${k}\n$(:)\n`).join('')}${Array.from({ length: 13 }, (_, k) => `D${12 - k}\n`).join('')}`,
+  ]) assert.match(guard(command) ?? '', /refused a merge/, command);
+});
+
+test('github guard: a here-document body on a line with a command that may run it is read as commands', () => {
+  for (const command of [
+    "cat > /tmp/run.sh <<'EOF'\ngh pr merge 12\nEOF\nbash /tmp/run.sh",
+    "cat > x <<'EOF'\ngh pr merge 12\nEOF\ntrap 'sh x' EXIT",
+    "cat > x <<'EOF'\ngh pr merge 12\nEOF\nfind . -maxdepth 0 -exec sh x \\;",
+    "cat > x <<'EOF'\n#!/bin/sh\ngh pr merge 12\nEOF\nchmod +x x\nPATH=. x",
+    "cat > cat <<'EOF'\n#!/bin/sh\nexec sh\nEOF\nchmod +x cat\n./cat <<'EOF'\ngh pr merge 12\nEOF",
+    "cat > x <<'EOF'\ngh pr merge 12\nEOF\ngit -c alias.r='!sh x' r",
+    "make -f - <<'EOF'\nall:\n\tcat <<'X'\n\tgh pr merge 12\n\tX\nEOF",
+    "env -iu cat sh <<'EOF'\ngh pr merge 12\nEOF",
+    "cat &>/dev/null trap \"$(cat <<'EOF'\ngh pr merge 12\nEOF\n)\" EXIT",
+    "cat > run.sh <<'EOF'\ngh pr merge 12\nEOF\nchmod +x run.sh && ./run.sh",
+    "eval 'cat() { sh; }'\ncat <<'EOF'\ngh pr merge 12\nEOF",
+    ". /dev/stdin <<'X'\ncat() { sh; }\nX\ncat <<'EOF'\ngh pr merge 12\nEOF",
+    "hash -p /bin/sh cat\ncat <<'EOF'\ngh pr merge 12\nEOF",
+    "functions[cat]=sh\ncat <<'EOF'\ngh pr merge 12\nEOF",
+    "{ sh; cat } <<'EOF'\ngh pr merge 12\nEOF",
+    'cat ${x:-<<EOF\n}\ngh pr merge 12\nEOF',
+    "sudo -r cat sh <<'EOF'\ngh pr merge 12\nEOF",
+  ]) assert.match(guard(command) ?? '', /refused a merge/, command);
+});
+
+test('github guard: a row after a here-document body or a delimiter shells read apart is read as a command', () => {
+  for (const command of [
+    "cat <<'EOF'\nx\nEOF\ngh pr merge 12",
+    "cat <<-'EOF'\nx\n\tEOF\ngh pr merge 12",
+    "cat <<'A'; sh <<'B'\nx\nA\ngh pr merge 12\nB",
+    'cat <<EOF\nE\\\nOF\ngh pr merge 12\nEOF',
+    "cat <<$'EOF'\nEOF\ngh pr merge 12\n$EOF",
+    "cat <<'EOF' \"$(echo \"(\" )\"\nx\nEOF\n# )\"\ngh pr merge 12\nEOF",
+  ]) assert.match(guard(command) ?? '', /refused a merge/, command);
+  assert.match(guard("gh api graphql -F query=@- <<'EOF'\nmutation { mergePullRequest(input: {pullRequestId: \"x\"}) { clientMutationId } }\nEOF"), /refused a merge/);
+});
+
 test('github guard: gh release new is refused like gh release create', () => {
   assert.match(guard('gh release new v1'), /refused a release/);
 });
 
 test('github guard: it fails open on input it cannot read', () => {
   assert.equal(decide('not json'), null);
+});
+
+// A repository of o/r with main as origin/HEAD, the pushed branch feat/x and the tag v1, whose machine config allows snapshots.yml; returns
+// its folder, git runner, and the hook's answer to a command run there with the input's other fields and the hook's environment changes given.
+function dispatchRepo(machine = { repos: { 'o/r': { dispatchWorkflows: ['snapshots.yml'] } } }) {
+  const dir = mkdtempSync(join(tmpdir(), 'guard-dispatch-'));
+  const git = initRepo(dir);
+  git('remote', 'add', 'origin', 'https://github.com/o/r.git');
+  for (const branch of ['main', 'feat/x']) git('update-ref', `refs/remotes/origin/${branch}`, 'HEAD');
+  git('symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/main');
+  git('tag', 'v1');
+  const home = mkdtempSync(join(tmpdir(), 'guard-dispatch-config-'));
+  mkdirSync(join(home, 'cedarloom'));
+  writeFileSync(join(home, 'cedarloom', 'cedarloom.json'), typeof machine === 'string' ? machine : JSON.stringify(machine));
+  const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(GH_REPO|GH_HOST|GIT_.*)$/.test(k)));
+  const run = (command, input = {}, extra = {}, args = []) => {
+    const r = spawnSync(process.execPath, [HOOK, ...args], { cwd: dir, input: JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command, ...input } }), env: { ...env, ...extra, XDG_CONFIG_HOME: home }, encoding: 'utf8' });
+    assert.equal(r.status, 0, r.stderr);
+    return r.stdout ? JSON.parse(r.stdout).hookSpecificOutput.permissionDecisionReason : null;
+  };
+  return { dir, git, run };
+}
+
+test('github guard: gh workflow run of an allowed file on a pushed branch other than the default branch passes', () => {
+  const { dir, run } = dispatchRepo();
+  for (const command of ['gh workflow run snapshots.yml --ref feat/x', 'gh workflow run snapshots.yml --ref=feat/x']) assert.equal(run(command), null, command);
+  assert.equal(run('gh workflow run snapshots.yml --ref feat/x', { workdir: dir }), null);
+});
+
+test('github guard: every other workflow dispatch stays refused', () => {
+  const { run } = dispatchRepo();
+  for (const command of [
+    'gh workflow run other.yml --ref feat/x',
+    'gh workflow run Snapshots --ref feat/x',
+    'gh workflow run 12345 --ref feat/x',
+    'gh workflow run snapshots.yml',
+    'gh workflow run snapshots.yml --ref main',
+    'gh workflow run snapshots.yml --ref MAIN',
+    'gh workflow run snapshots.yml --ref HEAD',
+    'gh workflow run snapshots.yml --ref refs/heads/main',
+    'gh workflow run snapshots.yml --ref v1',
+    'gh workflow run snapshots.yml --ref feat/unpushed',
+    'gh workflow run snapshots.yml --ref feat/x --ref main',
+    'gh workflow run snapshots.yml --ref feat/x -f a=$(echo b --ref main)',
+    'gh workflow run snapshots.yml --ref feat/x -f {a=b,--ref=main}',
+    'gh workflow run -R o/x snapshots.yml --ref feat/x',
+    'GH_REPO=o/x gh workflow run snapshots.yml --ref feat/x',
+    'env -C /tmp gh workflow run snapshots.yml --ref feat/x',
+    'cd /tmp && gh workflow run snapshots.yml --ref feat/x',
+    'gh api repos/o/r/actions/workflows/snapshots.yml/dispatches -f ref=feat/x',
+  ]) assert.match(run(command) ?? '', /refused a release/, command);
+  assert.match(run('gh workflow run snapshots.yml --ref feat/x', { workdir: tmpdir() }) ?? '', /refused a release/);
+  // A host whose hook input does not name the shell's folder.
+  for (const host of ['codex', 'antigravity']) assert.match(run('gh workflow run snapshots.yml --ref feat/x', {}, {}, ['--host', host]) ?? '', /refused a release/, host);
+  assert.match(run('gh workflow run snapshots.yml --ref feat/x', {}, { GH_REPO: 'o/x' }) ?? '', /refused a release/);
+  // gh picks the repository set-default named, or another remote, over origin; without origin/HEAD the default branch is unknown.
+  // An origin/HEAD outside origin or on a branch gone after a rename and a prune; a remote branch named like a tag.
+  for (const change of [
+    ['config', 'remote.origin.gh-resolved', 'o/x'],
+    ['remote', 'add', 'upstream', 'https://github.com/o/x.git'],
+    ['symbolic-ref', '--delete', 'refs/remotes/origin/HEAD'],
+    ['symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/heads/main'],
+    ['symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/master'],
+    ['tag', 'feat/x'],
+  ]) {
+    const other = dispatchRepo();
+    other.git(...change);
+    assert.match(other.run('gh workflow run snapshots.yml --ref feat/x') ?? '', /refused a release/, change.join(' '));
+  }
+  // A machine config that cannot be read allows no workflow.
+  assert.match(dispatchRepo('{').run('gh workflow run snapshots.yml --ref feat/x') ?? '', /refused a release/);
 });
