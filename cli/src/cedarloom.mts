@@ -51,7 +51,7 @@ export const USAGE = `usage: cedarloom <command>
   pause | resume <owner/repo>      start and merge nothing in a watched repository, or again
   merge on | off <owner/repo>      let the watcher merge there, or not
   update                           update the plugin host's plugin and this command, and restart a running watcher; its workers keep running
-  config show                      the config here, with the layer of each model role
+  config show [--json]             the config here, with the layer of each model role and the instruction layers the rules hook adds
   config compare                   each host's config against CedarLoom's suggestions, as JSON
   config set <key> <value>         set a machine config key: a dotted path, a JSON value or text; null removes it
   lint [<path>] [--json]           check the agent instruction files of a repository (the current folder): skill, agent and command
@@ -69,7 +69,8 @@ export const USAGE = `usage: cedarloom <command>
   --help | --version`;
 
 export type Command =
-  | { name: 'start' | 'stop' | 'status' | 'statusline' | 'list' | 'poll' | 'update' | 'config show' | 'config compare' | 'help' | 'version' }
+  | { name: 'start' | 'stop' | 'status' | 'statusline' | 'list' | 'poll' | 'update' | 'config compare' | 'help' | 'version' }
+  | { name: 'config show'; json: boolean }
   | { name: 'doctor'; json: boolean }
   | { name: 'todo'; json: boolean; script?: string; check?: { kind: string; target: string } }
   | { name: 'overview'; json: boolean; since: number }
@@ -184,8 +185,8 @@ export function parse(argv: string[]): Command {
     }
     case 'config':
       if (second === 'show') {
-        count(2);
-        return { name: 'config show' };
+        if (argv.length > 3 || (third !== undefined && third !== '--json')) throw new Usage('config show [--json]');
+        return { name: 'config show', json: third === '--json' };
       }
       if (second === 'compare') {
         count(2);
@@ -1600,7 +1601,8 @@ function hookRuns(host: HostName, folder: string, guard: boolean, rules: boolean
       if (out.status !== 0 || !isObject(doc) || warning) {
         const why = out.status !== 0 ? `exited with status ${out.status}: ${warning ?? lines.find((l) => /^\w*Error:/.test(l)) ?? lines[0] ?? ''}` : warning ?? 'printed output that is no JSON object';
         problems.push(`${name} ${printable(why)}`);
-        continue;
+        // A warning beside JSON output of a hook that exited 0, as a broken organization rules file gives, still counts what it added.
+        if (out.status !== 0 || !isObject(doc)) continue;
       }
       // Claude Code's output shape, else Antigravity's.
       const hook = isObject(doc['hookSpecificOutput']) ? doc['hookSpecificOutput'] : {};
@@ -1661,7 +1663,7 @@ function main(c: Command) {
       return c.json ? console.log(JSON.stringify(o, null, 2)) : printOverview(o);
     }
     case 'config show': {
-      const out = run(process.execPath, [loaderPath(), process.cwd()], { stdio: 'inherit' });
+      const out = run(process.execPath, [loaderPath(), process.cwd(), ...(c.json ? ['--json'] : [])], { stdio: 'inherit' });
       process.exitCode = out.status;
       return;
     }

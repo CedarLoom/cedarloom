@@ -53,3 +53,36 @@ test('working rules hook: a config that cannot be resolved still adds the rules 
   assert.ok(out.hookSpecificOutput.additionalContext.startsWith('# Working rules\n'));
   assert.match(out.hookSpecificOutput.additionalContext, /working rules hook could not load its config/);
 });
+
+// A machine config whose rules.extra names a file in its folder, with text when given, and other keys; or the config's raw text.
+const organization = (text, other = {}, raw) => {
+  const home = mkdtempSync(join(tmpdir(), 'working-rules-org-'));
+  mkdirSync(join(home, 'cedarloom'));
+  const file = join(home, 'org.md');
+  if (text !== undefined) writeFileSync(file, text);
+  writeFileSync(join(home, 'cedarloom', 'cedarloom.json'), raw ?? JSON.stringify({ rules: { extra: file }, ...other }));
+  return { file, env: { XDG_CONFIG_HOME: home } };
+};
+const start = (env) => {
+  const r = spawnSync(process.execPath, [HOOK], { input: JSON.stringify(SESSION), env: { ...ENV, ...env }, encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  return JSON.parse(r.stdout);
+};
+
+test('working rules hook: the organization rules file follows the working rules, also beside a key the loader refuses', () => {
+  for (const other of [{}, { futureKey: 1 }]) {
+    const out = start(organization('Org rule: send inference through gateway.example only.\n', other).env);
+    assert.ok(out.hookSpecificOutput.additionalContext.startsWith('# Working rules\n'));
+    assert.ok(out.hookSpecificOutput.additionalContext.includes('\n# Organization rules\n\nOrg rule: send inference through gateway.example only.\n'));
+  }
+});
+
+test('working rules hook: an organization rules file that is missing or too long, or a machine config naming rules that is no JSON, is not added and warns the user', () => {
+  for (const [text, reason, raw] of [[undefined, 'ENOENT'], ['x'.repeat(9_000), '9000'], [undefined, '', '{ "rules": { "extra": "/x" }, }'], [undefined, '', '{"rules"'], [undefined, '', '{ "r\\u0075les": {} ']]) {
+    const { file, env } = organization(text, {}, raw);
+    const out = start(env);
+    assert.ok(out.systemMessage.includes(raw ? join(env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json') : file) && out.systemMessage.includes(reason), out.systemMessage);
+    assert.ok(out.hookSpecificOutput.additionalContext.startsWith('# Working rules\n'));
+    assert.ok(!out.hookSpecificOutput.additionalContext.includes('# Organization rules') && !out.hookSpecificOutput.additionalContext.includes(file));
+  }
+});

@@ -14,6 +14,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { ADAPTERS } from '../../adapter/runtime.mts';
 import { gitProgram, program } from '../../hooks/git-program.mts';
+import { RULES } from '../../hooks/hook-config.mts';
 import { HOST_OPEN, limitsOf, PRIORITY, type Limits, type Priority, type Watch as Watched } from '../../watcher/order.mts';
 
 // Rank for "never lower": the model first, then the effort. An effort below medium is refused on every host.
@@ -54,8 +55,9 @@ const NOT_COMMITTED = [...MACHINE_ONLY, 'daysKept', 'mode', 'dispatchWorkflows']
 const FEATURES = { rules: true, guard: true, away: true, monitor: false };
 // How a session starts: here (the user answers its questions) or away.
 const MODES = ['here', 'away'];
-// The machine config's keys; `monitor` holds the mishap log's folder, which mishap.mts reads and checks alone.
-const MACHINE_KEYS = ['$schema', 'models', 'monitor', 'repos', ...REPO_SETTINGS, ...MACHINE_ONLY];
+// The machine config's keys; `monitor` holds the mishap log's folder, which mishap.mts reads and checks alone, and `rules` the
+// organization's rules file (organizationRules). A committed file holds neither: it must not add instructions to every session.
+const MACHINE_KEYS = ['$schema', 'models', 'monitor', 'repos', 'rules', ...REPO_SETTINGS, ...MACHINE_ONLY];
 const REPO_KEYS = ['models', ...REPO_SETTINGS];
 // The committed file holds only these keys; priority and limits, its repository's watcher limits, only there, as the machine config's
 // watch entry sets them on this machine.
@@ -454,6 +456,7 @@ function machineErrors(doc: unknown, defaults: Grades): string[] {
   found.push(...badGrades);
   if (doc['hosts'] !== undefined && !badGrades.length) found.push(...hostsErrors(doc['hosts'], 'hosts', gradeTable(defaults, doc['grades'])));
   found.push(...settingErrors(doc, '', 'machine'));
+  if (doc['rules'] !== undefined) found.push(...rulesErrors(doc['rules']));
   if (doc['pluginHost'] !== undefined && !PLUGIN_HOSTS.includes(doc['pluginHost'] as string)) found.push(`pluginHost: must be one of ${PLUGIN_HOSTS.join(', ')}`);
   const usage = doc['usage'];
   if (usage !== undefined) {
@@ -534,6 +537,13 @@ function machineErrors(doc: unknown, defaults: Grades): string[] {
     if (bad.length || !isObject(entry)) return bad;
     return [...(entry['models'] !== undefined ? modelErrors(entry['models'], `${at}.models`) : []), ...settingErrors(entry, `${at}.`, 'local')];
   })];
+}
+
+// The errors of the machine config's rules: { extra }, the absolute path of the organization's rules file.
+function rulesErrors(rules: unknown): string[] {
+  const bad = unknownKeys(rules, 'rules', ['extra']);
+  if (bad.length || !isObject(rules)) return bad;
+  return rules['extra'] === undefined || (typeof rules['extra'] === 'string' && isAbsolute(rules['extra'])) ? [] : ['rules.extra: must be the absolute path of a rules file'];
 }
 
 // The largest file read; the SessionStart hook reads the repository's file in every session.
@@ -679,6 +689,61 @@ function readCommitted(path: string): Record<string, unknown> | undefined {
   } catch (error) {
     throw error instanceof Refused ? new Refused(error.message, 'committed') : error;
   }
+}
+
+// Claude Code replaces a SessionStart context above 10,000 characters with a preview (https://code.claude.com/docs/en/hooks), so the
+// working rules, the heading and the organization's file together stay below it, with room for the hook's notice line. Counted in
+// bytes, which is stricter than characters for text outside ASCII.
+const CONTEXT_CAP = 9_500;
+// The heading the working rules hook puts before the organization's file, so the model reads it as that file.
+export const ORGANIZATION_HEADING = '# Organization rules\n\n';
+
+// The organization layer: rules.extra of the machine config with its text, read alone as mishap.mts reads monitor.folder, so a machine
+// config refused for another key still loads it. None when there is no machine config, or none that sets rules.extra. A machine
+// config that cannot be read, or no JSON that names "rules", a malformed setting (file: the machine config), a file that cannot be
+// read or one too long for the session context gives the error instead of the text, so a broken layer is never skipped unseen.
+export function organizationRules(env: Env = process.env): { file: string; text: string } | { file: string; error: string } | undefined {
+  const machine = machineFile(env);
+  let raw: string;
+  try {
+    raw = readFile(machine);
+  } catch (error) {
+    if (codeOf(error) === 'ENOENT') return undefined;
+    return { file: machine, error: error instanceof Refused ? error.message : `${shown(machine)}: cannot be read: ${codeOf(error) ?? (error as Error).message}` };
+  }
+  let doc: unknown;
+  try {
+    doc = JSON.parse(raw);
+  } catch {
+    // The key may be cut off before its colon or spelled with \u escapes; decoding them catches every spelling of "rules".
+    const namesRules = /"rules"/.test(raw.replace(/\\u([0-9a-fA-F]{4})/g, (_, hex: string) => String.fromCharCode(parseInt(hex, 16))));
+    return namesRules ? { file: machine, error: `${shown(machine)}: not valid JSON, so its rules.extra cannot be read` } : undefined;
+  }
+  const rules = isObject(doc) ? doc['rules'] : undefined;
+  if (rules === undefined) return undefined;
+  const errors = rulesErrors(rules);
+  if (errors.length) return { file: machine, error: `${shown(machine)}: ${errors.join('; ')}` };
+  const file = (rules as { extra?: string }).extra;
+  if (file === undefined) return undefined;
+  let text: string;
+  try {
+    text = readFile(file);
+  } catch (error) {
+    return { file, error: error instanceof Refused ? error.message : `${shown(file)}: cannot be read: ${codeOf(error) ?? (error as Error).message}` };
+  }
+  let room = CONTEXT_CAP - Buffer.byteLength(ORGANIZATION_HEADING) - 1;
+  try { room -= readFileSync(RULES).length; } catch { /* the working rules hook warns of its own file */ }
+  const size = Buffer.byteLength(text);
+  if (size > room) return { file, error: `${shown(file)}: has ${size} bytes, more than the ${room} the session context has room for beside the working rules` };
+  return { file, text };
+}
+
+// The instruction layers the working rules hook adds, each with its file, and an organization layer's error that keeps it out; none
+// with the rules feature off.
+function instructionLayers(features: Features, env: Env): { name: string; file: string; error?: string }[] {
+  if (!features.rules) return [];
+  const org = organizationRules(env);
+  return [{ name: 'working rules', file: fileURLToPath(RULES) }, ...(org ? [{ name: 'organization', file: org.file, ...('error' in org ? { error: org.error } : {}) }] : [])];
 }
 
 // The layers in order; a file that does not exist is left out, and so are the machine config without env, the local section
@@ -999,8 +1064,10 @@ function main() {
     const messages = [...warnings.map(({ shown }) => shown), ...(result.ignored.length ? [ignoredLine(result)] : [])];
     return console.log(JSON.stringify({ ...(messages.length ? { systemMessage: messages.join('\n') } : {}), hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext } }));
   }
-  if (json) return console.log(JSON.stringify(result, null, 2));
+  const instructions = instructionLayers(result.features, process.env);
+  if (json) return console.log(JSON.stringify({ ...result, instructions }, null, 2));
   console.log(`Files: ${Object.entries(result.files).map(([layer, path]) => `${layer} ${path}`).join('; ')}`);
+  console.log(`instructions: ${instructions.length ? instructions.map((l) => `${l.name} ${shown(l.file)}${l.error ? ` (not added: ${l.error})` : ''}`).join('; ') : 'none, the rules feature is off'}`);
   if (result.ignored.length) console.log(ignoredLine(result));
   // Each candidate list in its order of preference.
   const ranked = (candidates: Candidate[]) => candidates.map(described).join(' or ');
