@@ -57,7 +57,7 @@ export const USAGE = `usage: cedarloom <command>
   todo [--json | --script <file>]  the open steps only the owner can take, or one bash script that runs them, each after a y/N
   ${REPORT_USAGE}
                                    the most used tools, skills and subagents of your sessions, and a chart page of them
-  tasks [--json] [--since <t>]     the watcher's task records, from queue or claim to merge: each phase's time, rounds and tokens (--since: m, h, d or a date)
+  tasks [--json] [--since <t>]     the watcher's task records, from queue or claim to merge: each phase's time, rounds and tokens, score and phase shares (--since: m, h, d or a date)
   overview [--json] [--since <t>]  the watcher's health, its limits' use, work in progress, open pull requests, merges within --since (24h; m, h or d), held and next starts
   queue [--json]                   what starts next, in the watcher's order, then the queued issues its last poll did not reach
   queue add <owner/repo#n> [<pos>] add an issue to the queue, at position pos (1 is the top) or last

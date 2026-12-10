@@ -167,18 +167,70 @@ function since(value: string): string {
 }
 
 const total = (t: Tokens[] | null) => t?.reduce((s, r) => s + r.input_tokens + r.output_tokens + r.cache_creation_input_tokens, 0);
+// A task's tokens (input, output and cache writes), null unless each of its workers' are known.
+const spentBy = (t: Task) => (t.jobs.length && t.jobs.every((j) => j.tokens) ? t.jobs.reduce((s, j) => s + total(j.tokens)!, 0) : null);
+const clamp = (x: number) => Math.min(1, Math.max(0, x));
+// The follow-up and conflict workers a task took.
+export const rounds = (t: Task) => t.counts.followUps + t.counts.conflicts;
+// Hours from a merged task's start to its merge, else null.
+export const hoursToMerge = (t: Task) => (t.outcome === 'merged' && t.end ? (Date.parse(t.end) - Date.parse(t.start)) / 3_600_000 : null);
 
-// The tasks that ended at or after --since, or have not ended, oldest first.
+// The score of a finished task from 0 to 100, null for a running one, by the weights of docs/monitor.md#task-scores: each component
+// earns its weight times a part from 0 to 1, and one the record holds no data for is left out, the rest scaled to 100.
+export function score(t: Task): number | null {
+  if (t.outcome === null) return null;
+  const hours = hoursToMerge(t);
+  const tokens = spentBy(t);
+  const parts: [number, number | null][] = [
+    [40, t.outcome === 'merged' ? 1 : 0],
+    [15, t.phases.ci.length ? Number(t.phases.ci[0]!.result === 'green') : null],
+    [15, clamp(1 - rounds(t) / 3)],
+    [10, clamp(1 - (t.phases.owner.length + t.counts.questions) / 2)],
+    [10, hours === null ? 0 : clamp((25 - hours) / 24)],
+    [10, tokens === null ? null : clamp((11e6 - tokens) / 10e6)],
+  ];
+  const known = parts.filter((p): p is [number, number] => p[1] !== null);
+  return Math.round((100 * known.reduce((s, [w, p]) => s + w * p, 0)) / known.reduce((s, [w]) => s + w, 0));
+}
+
+// The phases in the order that takes an instant two of them share: the owner's wait first, then CI, so a slow CI shows as CI while a
+// worker waits on it. An instant in none is wait.
+const ORDER = ['owner', 'ci', 'review', 'fix', 'build', 'push', 'merge', 'claimed', 'queued'] as const;
+export type Shares = { time: Partial<Record<(typeof ORDER)[number] | 'wait', number>>; tokens: Partial<Record<'build' | 'fix', number>> | null };
+const share = (parts: Record<string, number>, whole: number) => Object.fromEntries(Object.entries(parts).filter(([, n]) => n > 0).map(([k, n]) => [k, Math.round((n / whole) * 1000) / 1000]));
+// Each phase's share of a task's time from its start to its end, or to now while it runs, and of its tokens: a build or fix worker's
+// count for build, a follow-up or conflict worker's for fix; tokens null unless each worker's are known.
+export function shares(t: Task, now: string): Shares {
+  const end = t.end ?? now;
+  const spans = ORDER.map((p) => [p, ([] as (Span | null)[]).concat(t.phases[p]).filter((s): s is Span => s !== null)] as const);
+  const cuts = [...new Set([t.start, end, ...spans.flatMap(([, ss]) => ss.flatMap((s) => [s.start, s.end ?? end]))])].filter((c) => c >= t.start && c <= end).sort();
+  const ms: Record<string, number> = {};
+  for (const [i, a] of cuts.slice(0, -1).entries()) {
+    const b = cuts[i + 1]!;
+    const p = spans.find(([, ss]) => ss.some((s) => s.start <= a && (s.end ?? end) >= b))?.[0] ?? 'wait';
+    ms[p] = (ms[p] ?? 0) + Date.parse(b) - Date.parse(a);
+  }
+  const tokens = spentBy(t);
+  const byPhase: Record<string, number> = {};
+  for (const j of t.jobs) {
+    const p = j.kind === 'build' || j.kind === 'fix' ? 'build' : 'fix';
+    byPhase[p] = (byPhase[p] ?? 0) + (total(j.tokens) ?? 0);
+  }
+  return { time: share(ms, Date.parse(end) - Date.parse(t.start)), tokens: tokens === null ? null : share(byPhase, tokens) };
+}
+
+// The tasks that ended at or after --since, or have not ended, oldest first, each with its score and phase shares.
 function main(args: string[]) {
   const { values } = parseArgs({ args, options: { json: { type: 'boolean' }, since: { type: 'string' } } });
   const from = values.since === undefined ? '' : since(values.since);
-  const tasks = fold(read(tasksFile())).filter((t) => t.end === null || t.end >= from).sort((a, b) => a.start.localeCompare(b.start));
+  const now = new Date().toISOString();
+  const tasks = fold(read(tasksFile())).filter((t) => t.end === null || t.end >= from).sort((a, b) => a.start.localeCompare(b.start)).map((t) => ({ ...t, score: score(t), shares: shares(t, now) }));
   if (values.json) return console.log(JSON.stringify(tasks, null, 2));
   if (!tasks.length) return console.log('no tasks');
-  const rows = [['TASK', 'OUTCOME', 'START', 'END', 'CI RED/GREEN', 'FINDINGS B/I/M', 'FOLLOW-UPS', 'QUESTIONS', 'TOKENS'], ...tasks.map((t) => {
+  const rows = [['TASK', 'OUTCOME', 'SCORE', 'START', 'END', 'CI RED/GREEN', 'FINDINGS B/I/M', 'FOLLOW-UPS', 'QUESTIONS', 'TOKENS'], ...tasks.map((t) => {
     const tokens = t.jobs.map((j) => total(j.tokens));
     return [
-      `${t.repo}${t.issue === null ? '' : `#${t.issue}`}${t.pr === null ? '' : ` pr #${t.pr}`}`, t.outcome ?? 'open', t.start.slice(0, 16), t.end?.slice(0, 16) ?? '',
+      `${t.repo}${t.issue === null ? '' : `#${t.issue}`}${t.pr === null ? '' : ` pr #${t.pr}`}`, t.outcome ?? 'open', t.score === null ? '' : String(t.score), t.start.slice(0, 16), t.end?.slice(0, 16) ?? '',
       `${t.counts.ciRed}/${t.counts.ciGreen}`, `${t.counts.findings.blocking}/${t.counts.findings.important}/${t.counts.findings.minor}`,
       String(t.counts.followUps + t.counts.conflicts), String(t.counts.questions), tokens.some((n) => n === undefined) ? 'not read' : String(tokens.reduce((s, n) => s! + n!, 0)),
     ];

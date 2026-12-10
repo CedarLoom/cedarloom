@@ -52,7 +52,7 @@ test('tasks: one record per task from its queue to its merge, a pull request\'s 
   assert.equal(r.status, 0, r.stderr);
   const [six, five, seven, ...rest] = JSON.parse(r.stdout);
   assert.deepEqual([six.issue, six.pr, six.outcome, six.end], [6, 12, 'failed', t('12:00')]);
-  assert.deepEqual([seven.issue, seven.outcome, seven.end], [7, null, null]);
+  assert.deepEqual([seven.issue, seven.outcome, seven.end, seven.score], [7, null, null, null]);
   assert.deepEqual(rest, []);
   assert.deepEqual(five, {
     repo: 'o/r', issue: 5, pr: 9, outcome: 'merged', start: t('09:00'), end: t('14:00'),
@@ -72,5 +72,10 @@ test('tasks: one record per task from its queue to its merge, a pull request\'s 
       { kind: 'build', start: t('10:00'), end: t('11:00'), outcome: null, runtime: 'plain', host: null, tokens },
       { kind: 'follow-up', start: t('12:30'), end: t('13:00'), outcome: null, runtime: 'plain', host: 'codex', tokens: null },
     ],
+    // Merged 40, first CI red 0 of 15, one round 10 of 15, three owner touches 0 of 10, 5 hours to merge 8.33 of 10; the follow-up's
+    // tokens unknown, so tokens are left out: 58.33 of 90.
+    score: 65,
+    // Of 300 minutes: queued 60, build 45 (beside the claim), CI 30, review 35, owner 60, fix 30, merge 30, and 10 in no phase.
+    shares: { time: { queued: 0.2, build: 0.15, ci: 0.1, review: 0.117, owner: 0.2, wait: 0.033, fix: 0.1, merge: 0.1 }, tokens: null },
   });
 });

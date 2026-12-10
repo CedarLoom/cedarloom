@@ -30,7 +30,7 @@ test('report: the page holds the scan and mishap data but none of the prompt tex
   assert.doesNotMatch(page, /MARKER|SECRET|\/home\//);
 });
 
-test('report: the page counts the watcher\'s ended tasks per day of their end, outcome and repository', () => {
+test('report: the page holds each ended task of the watcher with its day, outcome, repository, score and splits', () => {
   const root = mkdtempSync(join(tmpdir(), 'report-'));
   const watcher = join(root, 'state', 'cedarloom', 'watcher');
   mkdirSync(watcher, { recursive: true });
@@ -42,13 +42,22 @@ test('report: the page counts the watcher\'s ended tasks per day of their end, o
     closed('Acme/Widget', 7, '2026-11-02T10:00:00.000Z'),
     failed('acme/widget', 8, '2026-11-01T10:00:00.000Z'),
     closed('acme/tool', 9, '2026-11-02T11:00:00.000Z', 'closed'),
+    // A red branch's fix worker carries its owner issue, and is a fix.
+    { ...failed('acme/tool', 20, '2026-11-01T12:00:00.000Z'), kind: 'fix' },
     { ...failed('acme/tool', 10, '2026-11-02T12:00:00.000Z'), outcome: null, pr: 11 },
   ]));
   const r = spawnSync(process.execPath, [SCRIPT, '--since', 'all'], { env: { ...process.env, CLAUDE_CONFIG_DIR: FIXTURES, CODEX_HOME: join(FIXTURES, 'codex'), HOME: root, XDG_STATE_HOME: join(root, 'state'), XDG_CONFIG_HOME: join(root, 'config') }, encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr);
   const page = readFileSync(join(root, 'state', 'cedarloom', 'report.html'), 'utf8');
   const data = JSON.parse(/<script type="application\/json" id="data">(.*?)<\/script>/s.exec(page)[1]);
-  assert.deepEqual(data.outcomes, [{ day: '2026-11-01', outcome: 'failed', repo: 'acme/widget', count: 1 }, { day: '2026-11-02', outcome: 'closed', repo: 'acme/tool', count: 1 }, { day: '2026-11-02', outcome: 'merged', repo: 'acme/widget', count: 1 }]);
+  // Merged with nothing against it: 75 of the 75 known points. Not merged and without CI or tokens: rounds 15 and owner 10 of 75.
+  const row = { before: false, hours: null, rounds: 0, shares: { time: {}, tokens: null }, model: null, host: null, pr: null, issue: null };
+  assert.deepEqual(data.tasks, [
+    { ...row, day: '2026-11-01', outcome: 'failed', repo: 'acme/widget', score: 33, host: 'claude', work: 'issue', issue: 8 },
+    { ...row, day: '2026-11-01', outcome: 'failed', repo: 'acme/tool', score: 33, host: 'claude', work: 'fix', issue: 20 },
+    { ...row, day: '2026-11-02', outcome: 'merged', repo: 'acme/widget', score: 100, hours: 0, work: 'follow-up', pr: 7 },
+    { ...row, day: '2026-11-02', outcome: 'closed', repo: 'acme/tool', score: 33, work: 'follow-up', pr: 9 },
+  ]);
 });
 
 // CHROME_PATH, else the Chrome of GitHub's runners at its default path; a local run without either skips, CI fails.
