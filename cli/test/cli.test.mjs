@@ -57,7 +57,7 @@ function setup(machine) {
   const file = join(home, 'config', 'cedarloom', 'cedarloom.json');
   mkdirSync(join(home, 'config', 'cedarloom'), { recursive: true });
   writeFileSync(file, machine);
-  const env = { ...process.env, CLAUDE_CONFIG_DIR: join(home, 'claude'), XDG_CONFIG_HOME: join(home, 'config'), XDG_STATE_HOME: join(home, 'state') };
+  const env = { ...process.env, HOME: home, CLAUDE_CONFIG_DIR: join(home, 'claude'), XDG_CONFIG_HOME: join(home, 'config'), XDG_STATE_HOME: join(home, 'state'), XDG_CACHE_HOME: join(home, 'cache') };
   delete env.CLAUDE_CODE_PLUGIN_CACHE_DIR;
   const run = (extra) => (...args) => spawnSync(process.execPath, [CLI, ...args], { env: { ...env, ...extra }, encoding: 'utf8' });
   return { home, file, cli: Object.assign(run({}), { env: run }) };
@@ -587,6 +587,42 @@ test('cli: doctor advises on a plugin its marketplace no longer lists and a skil
   assert.ok(advice.some((t) => t.startsWith('unused for 30 days: dusty ')), advice.join('\n'));
   assert.ok(advice.some((t) => t.startsWith('unused for 30 days: helper:scout ')), advice.join('\n'));
   assert.ok(!advice.some((t) => /unused for 30 days: (daily|fresh) /.test(t)), advice.join('\n'));
+});
+
+test('cli: doctor shows the Directory\'s score and flags of each installed skill and plugin, a commit it did not rate, and an unrated one', () => {
+  const { home, cli } = setup('{}');
+  // The skills CLI's lock and a plugin from a GitHub marketplace, as installed.
+  mkdirSync(join(home, '.agents'), { recursive: true });
+  writeFileSync(join(home, '.agents', '.skill-lock.json'), JSON.stringify({ version: 3, skills: {
+    'pdf-forms': { source: 'example-org/skills', sourceType: 'github', skillPath: 'pdf-forms/SKILL.md', skillFolderHash: 'f'.repeat(40) },
+    'own-notes': { source: 'someone/notes', sourceType: 'github', skillPath: 'SKILL.md', skillFolderHash: 'e'.repeat(40) },
+  } }));
+  const claude = join(home, 'claude'), market = join(home, 'market');
+  mkdirSync(join(market, '.claude-plugin'), { recursive: true });
+  writeFileSync(join(market, '.claude-plugin', 'marketplace.json'), JSON.stringify({ name: 'hub', plugins: [{ name: 'code-review', source: './code-review' }] }));
+  writeFileSync(join(claude, 'plugins', 'known_marketplaces.json'), JSON.stringify({ hub: { source: { source: 'github', repo: 'example-org/plugins' }, installLocation: market } }));
+  const list = JSON.parse(readFileSync(join(claude, 'plugins', 'installed_plugins.json'), 'utf8'));
+  list.plugins['code-review@hub'] = [{ scope: 'user', installPath: join(home, 'none'), version: '1.0.0', gitCommitSha: '1'.repeat(40) }];
+  writeFileSync(join(claude, 'plugins', 'installed_plugins.json'), JSON.stringify(list));
+  // The Directory's response, as recorded, in the day's cache.
+  const data = join(home, 'cache', 'cedarloom', 'directory');
+  mkdirSync(join(data, 'records', 'skill'), { recursive: true });
+  mkdirSync(join(data, 'records', 'plugin'), { recursive: true });
+  writeFileSync(join(data, 'index.json'), JSON.stringify({ schemaVersion: 3, items: [
+    { id: 'gh.example-org.skills.pdf-forms', kind: 'skill', name: 'pdf-forms', owner: 'example-org', repo: 'skills', score: 84.08, flagCount: 1 },
+    { id: 'gh.example-org.plugins.code-review', kind: 'plugin', name: 'code-review', owner: 'example-org', repo: 'plugins', score: 76.12, flagCount: 0 },
+  ] }));
+  writeFileSync(join(data, 'records', 'skill', 'gh.example-org.skills.pdf-forms.json'), JSON.stringify({ schemaVersion: 10, id: 'gh.example-org.skills.pdf-forms', flags: ['pipe-to-shell'], ratedCommit: '0'.repeat(40) }));
+  writeFileSync(join(data, 'records', 'plugin', 'gh.example-org.plugins.code-review.json'), JSON.stringify({ schemaVersion: 7, id: 'gh.example-org.plugins.code-review', flags: [], maintenance: { headSha: '2'.repeat(40) } }));
+
+  const env = { PATH: join(home, 'none'), CODEX_HOME: join(home, 'codex') };
+  const text = cli.env(env)('doctor');
+  assert.ok(text.stdout.includes('note Directory: pdf-forms (skill, example-org/skills/pdf-forms): score 84.08, flags pipe-to-shell\n'), text.stdout);
+  const checks = Object.fromEntries(JSON.parse(cli.env(env)('doctor', '--json').stdout).checks.map((c) => [c.id, c]));
+  assert.deepEqual(checks['directory:skill:pdf-forms'].directory, { source: 'example-org/skills/pdf-forms', installedCommit: null, rating: { id: 'gh.example-org.skills.pdf-forms', score: 84.08, flags: ['pipe-to-shell'], ratedCommit: '0'.repeat(40) } });
+  assert.equal(checks['directory:plugin:code-review@hub'].text, 'Directory: code-review@hub (plugin, example-org/plugins/code-review): score 76.12, no flags, installed commit 111111111111 is not the rated 222222222222');
+  assert.equal(checks['directory:skill:own-notes'].text, 'Directory: own-notes (skill, someone/notes): unrated');
+  assert.equal(checks['directory:skill:own-notes'].status, 'advice');
 });
 
 test('cli: doctor advises on a project auto memory past 200 lines or 25 KB, named by the repository of its sessions', () => {

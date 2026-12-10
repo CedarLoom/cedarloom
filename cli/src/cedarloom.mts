@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // The cedarloom command (cli/README.md): runs the watcher and the config loader of the installed CedarLoom plugin as child
-// processes from its install folder, and edits the machine config. It imports no plugin code and keeps no state of its own.
+// processes from its install folder, and edits the machine config. It imports no plugin code and keeps no state of its own but
+// doctor's cache of the CedarLoom Directory's data.
 import { spawnSync, type SpawnSyncOptions } from 'node:child_process';
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statfsSync, statSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
@@ -599,7 +600,7 @@ const below = (a: number[], b: number[]) => { const i = a.findIndex((n, k) => n 
 const gib = (bytes: number) => `${(bytes / 2 ** 30).toFixed(1)} GiB`;
 const LIMITS = { timeout: 5_000, killSignal: 'SIGKILL' } as const;
 
-type Check = { id: string; status: 'pass' | 'fail' | 'skipped' | 'advice'; text: string };
+type Check = { id: string; status: 'pass' | 'fail' | 'skipped' | 'advice'; text: string; directory?: { source: string; installedCommit: string | null; rating: Rating | null } };
 
 // Claude's usage lines with cswap on the PATH, as the watcher reads them: the plugin's watcher/host-usage.mts prints each
 // cswap account's lines, from cswap's settings and the account's own threshold, or why they are unreadable, which holds Claude starts.
@@ -618,9 +619,10 @@ function usageLinesOfCswap(line: (id: string, ok: boolean | null, text: string) 
   line('usage-lines:claude', true, `claude usage lines (5-hour/weekly) from cswap: ${[...byLines].map(([l, ids]) => `${l} account${ids.length > 1 ? 's' : ''} ${ids.join(', ')}`).join('; ') || 'no accounts'}`);
 }
 
-// Runs no model and writes no state (the hooks run on a temporary state folder): each check as a line, or all as one JSON document.
+// Runs no model and writes no state but the Directory cache (the hooks run on a temporary state folder): each check as a line, or
+// all as one JSON document.
 // True when one fails.
-function doctor(json: boolean) {
+async function doctor(json: boolean) {
   const checks: Check[] = [];
   const report = (check: Check) => {
     checks.push(check);
@@ -710,6 +712,7 @@ function doctor(json: boolean) {
   const scan = usageScan(own?.folder);
   skillFindings(scan).forEach(report);
   memoryFindings(scan).forEach(report);
+  (await directoryFindings()).forEach(report);
   if (json) console.log(JSON.stringify({ checks }, null, 2));
   return checks.some((c) => c.status === 'fail');
 }
@@ -882,6 +885,108 @@ function skillFindings(scan: Doc[] | string): Check[] {
     advise(`skills:unused:${kind}:${names[0]}`, `unused for ${UNUSED_DAYS} days: ${names[0]} (${kind === 'mcp' ? 'MCP server' : kind}, ${entry})`);
   }
   return found;
+}
+
+// The CedarLoom Directory's published data: its index, and one record per item doctor matches, each cached for a day. Only
+// these public files are requested: nothing local leaves the machine.
+const DIRECTORY = 'https://cedarloom.github.io/directory/data/v1/';
+const DIRECTORY_ID = /^gh(\.[a-z0-9_-]+)+$/;
+const directoryCache = () => {
+  const xdg = process.env['XDG_CACHE_HOME'];
+  return join(xdg && isAbsolute(xdg) ? xdg : join(homedir(), '.cache'), 'cedarloom', 'directory');
+};
+async function directoryFile(path: string): Promise<unknown> {
+  const file = join(directoryCache(), path);
+  try { if (Date.now() - statSync(file).mtimeMs < 24 * HOUR) return JSON.parse(readFileSync(file, 'utf8')); } catch { /* fetched below */ }
+  const res = await fetch(new URL(path, DIRECTORY), { signal: AbortSignal.timeout(15_000) });
+  if (!res.ok) throw new Error(`${path}: HTTP ${res.status}`);
+  const text = await res.text();
+  const doc = JSON.parse(text) as unknown;
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, text);
+  return doc;
+}
+
+// A Directory id segment, as the Directory's collector writes it: `_`, `.` and `/` escaped as `_5f`, `_2e` and `_2f`.
+const idSegment = (part: string) => part.replace(/[._/]/g, (c) => `_${c.charCodeAt(0).toString(16)}`);
+// A relative path without `.` segments and slashes at its ends; '' is the root.
+const cleanPath = (path: string) => path.split('/').filter((p) => p && p !== '.').join('/');
+// The id gh.<owner>.<repo>[.<path segments>] of a location, path clean.
+const locationId = (repo: string, path: string) => ['gh', ...[...repo.split('/'), ...(path ? path.split('/') : [])].map(idSegment)].join('.').toLowerCase();
+// A GitHub repository as owner/repo from an owner/repo text or a github.com URL, else undefined.
+const githubRepo = (text: unknown) => {
+  const repo = typeof text === 'string' ? text.replace(/^https:\/\/github\.com\//, '').replace(/\.git$/, '').replace(/\/$/, '') : '';
+  return REPO.test(repo) ? repo : undefined;
+};
+
+type Installed = { kind: 'skill' | 'plugin'; name: string; source: string; id: string; commit: string | null };
+// The third-party skills of the skills CLI's lock file and the plugins of Claude Code's records, each with its GitHub location,
+// its Directory id, and the installed commit where the record keeps one.
+// shortcut: reads no Codex plugin and no agent outside a plugin, as neither records a source; add them once one does.
+function installedItems(): Installed[] {
+  const items: Installed[] = [];
+  const lock = (readJson(join(homedir(), '.agents', '.skill-lock.json')) as { skills?: Record<string, { source?: unknown; sourceType?: unknown; skillPath?: unknown }> } | undefined)?.skills ?? {};
+  for (const [name, s] of Object.entries(lock)) {
+    const repo = s.sourceType === 'github' ? githubRepo(s.source) : undefined;
+    if (!repo || typeof s.skillPath !== 'string') continue;
+    // The lock keeps the skill folder's tree hash, not a commit.
+    const path = cleanPath(dirname(s.skillPath));
+    items.push({ kind: 'skill', name, source: path ? `${repo}/${path}` : repo, id: locationId(repo, path), commit: null });
+  }
+  const recordsFile = installedList();
+  const records = (readJson(recordsFile) as { plugins?: Record<string, { scope?: string; gitCommitSha?: unknown }[]> } | undefined)?.plugins ?? {};
+  const markets = (readJson(join(dirname(recordsFile), 'known_marketplaces.json')) ?? {}) as Record<string, { source?: { repo?: unknown; url?: unknown }; installLocation?: string }>;
+  for (const [id, list] of Object.entries(records)) {
+    if (id === `${PLUGIN}@${MARKETPLACE}`) continue;
+    const at = id.lastIndexOf('@'), name = id.slice(0, at), market = markets[id.slice(at + 1)];
+    const marketRepo = githubRepo(market?.source?.repo ?? market?.source?.url);
+    const catalog = market?.installLocation ? readJson(join(market.installLocation, '.claude-plugin', 'marketplace.json')) as { plugins?: { name?: unknown; source?: unknown }[] } | undefined : undefined;
+    const source = Array.isArray(catalog?.plugins) ? catalog.plugins.find((p) => p?.name === name)?.source : undefined;
+    const repo = typeof source === 'string' ? marketRepo : isObject(source) ? githubRepo(source['repo'] ?? source['url']) : undefined;
+    if (!marketRepo || !repo) continue;
+    const path = cleanPath(typeof source === 'string' ? source : isObject(source) && typeof source['path'] === 'string' ? source['path'] : '');
+    // As the Directory ids a plugin: by its location, unless that is its marketplace's own, then by marketplace and name.
+    const location = locationId(repo, path);
+    const sha = (list.find((r) => r.scope === 'user') ?? list[0])?.gitCommitSha;
+    items.push({
+      kind: 'plugin', name: id, source: path ? `${repo}/${path}` : repo,
+      id: location === locationId(marketRepo, '') ? `${location}._.${idSegment(name).toLowerCase()}` : location,
+      commit: typeof sha === 'string' ? sha : null,
+    });
+  }
+  return items;
+}
+
+type Rating = { id: string; score: number; flags: string[]; ratedCommit: string | null };
+// Doctor's advice per installed third-party item: its Directory score and safety flags, a note when the installed commit is not
+// the rated one, or that it is unrated. Advice only: a flag fails no check, and one skipped line says why the Directory was not read.
+async function directoryFindings(): Promise<Check[]> {
+  const items = installedItems();
+  if (!items.length) return [];
+  try {
+    const index = await directoryFile('index.json');
+    const listed = isObject(index) && Array.isArray(index['items']) ? index['items'].filter(isObject) : [];
+    if (!listed.length) throw new Error('index.json lists no items');
+    return await Promise.all(items.map(async ({ kind, name, source, id, commit }): Promise<Check> => {
+      const entry = DIRECTORY_ID.test(id) ? listed.find((i) => i['kind'] === kind && i['id'] === id) : undefined;
+      let rating: Rating | null = null;
+      if (entry) {
+        const record = await directoryFile(`records/${kind}/${id}.json`);
+        const r = isObject(record) ? record : {};
+        const rated = r['ratedCommit'] ?? (isObject(r['maintenance']) ? r['maintenance']['headSha'] : undefined);
+        rating = {
+          id, score: Number(entry['score']),
+          flags: Array.isArray(r['flags']) ? r['flags'].map(String) : [],
+          ratedCommit: typeof rated === 'string' && /^[0-9a-f]{40}$/.test(rated) ? rated : null,
+        };
+      }
+      const differs = rating?.ratedCommit && commit && rating.ratedCommit !== commit ? `, installed commit ${commit.slice(0, 12)} is not the rated ${rating.ratedCommit.slice(0, 12)}` : '';
+      const text = rating ? `score ${rating.score}, ${rating.flags.length ? `flags ${rating.flags.join(', ')}` : 'no flags'}${differs}` : 'unrated';
+      return { id: `directory:${kind}:${name}`, status: 'advice', text: printable(`Directory: ${name} (${kind}, ${source}): ${text}`), directory: { source, installedCommit: commit, rating } };
+    }));
+  } catch (e) {
+    return [{ id: 'directory', status: 'skipped', text: printable(`Directory ratings not read: ${(e as Error).message}`) }];
+  }
 }
 
 // The owner's steps: each kind finds its open steps from live state and checks one again when the script runs it. A kind with a
@@ -1573,7 +1678,7 @@ function usageReport(c: Extract<Command, { name: 'report' }>) {
   }
 }
 
-function main(c: Command) {
+async function main(c: Command) {
   switch (c.name) {
     case 'help': return console.log(`${USAGE}\n\n${hostLine()}`);
     case 'version': return console.log(VERSION);
@@ -1584,7 +1689,7 @@ function main(c: Command) {
     case 'logs': return logs(c.follow, c.lines);
     case 'poll': return console.log(`watcher: ${watcher('poll')['watcher']}`);
     case 'update': return update();
-    case 'doctor': if (doctor(c.json)) process.exitCode = 1; return;
+    case 'doctor': if (await doctor(c.json)) process.exitCode = 1; return;
     case 'todo': return todo(c);
     case 'report': return usageReport(c);
     case 'tasks': {
@@ -1611,7 +1716,7 @@ function main(c: Command) {
 const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } };
 if (isMain()) {
   try {
-    main(parse(process.argv.slice(2)));
+    await main(parse(process.argv.slice(2)));
   } catch (e) {
     console.error(e instanceof Usage ? `${e.message}\n\n${USAGE}` : (e as Error).message);
     process.exitCode = e instanceof Usage ? 2 : 1;
