@@ -954,13 +954,13 @@ function leftOut(project: string, env: Env = process.env, listHosts = false): { 
 }
 
 // The features, mode and dispatchWorkflows a hook in project reads before anything else. A refused file is left out, as for the
-// SessionStart hook, which warns of it; a config that cannot be resolved at all gives the defaults and no workflow.
-export function hookSettings(project = '.', env: Env = process.env): { features: Features; mode: string; dispatchWorkflows: string[] } {
+// SessionStart hook, which warns of it; a config that cannot be resolved at all gives the defaults, no workflow and the error.
+export function hookSettings(project = '.', env: Env = process.env): { features: Features; mode: string; dispatchWorkflows: string[]; error?: string } {
   try {
     const { features, mode, dispatchWorkflows } = leftOut(project, env).result;
     return { features, mode, dispatchWorkflows };
-  } catch {
-    return { features: { ...FEATURES }, mode: 'here', dispatchWorkflows: [] };
+  } catch (error) {
+    return { features: { ...FEATURES }, mode: 'here', dispatchWorkflows: [], error: error instanceof Error ? error.message : String(error) };
   }
 }
 
