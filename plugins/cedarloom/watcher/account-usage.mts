@@ -7,6 +7,10 @@ import type { Account, Host, HostUsage, Lines, Window, Windows } from './host-us
 export const LOOK_AHEAD_MS = 2 * 3_600_000;
 const STALE_S = 15 * 60;
 const BURN_KEPT = 200, BURN_MIN = 5, PAIR_MIN_MS = 10 * 60_000, PAIR_MAX_MS = 60 * 60_000;
+// A graded start leaves its role's first host only for a host whose room leads by at least LEAD points.
+export const LEAD = 10;
+// shortcut: each start of a poll takes a fixed STARTED points off its host's room, which the reading does not show yet; take each window's measured burn over the look-ahead once every host has one.
+export const STARTED = 10;
 const LOGIN = ['relogin_required', 'no_credentials'];
 
 // A model on a host, as a role's candidate names it.
@@ -77,6 +81,29 @@ export function burn(samples: BurnSample[]): Burn {
   const hours = samples.reduce((s, x) => s + x.workerHours, 0);
   const rate = (points: number) => (hours > 0 && points > 0 ? points / hours : null);
   return { b5: rate(samples.reduce((s, x) => s + x.points5, 0)), b7: rate(samples.reduce((s, x) => s + x.points7, 0)) };
+}
+
+// A start's room on candidate in percent: the signed-in account's share left in the tighter of its host windows and the candidate
+// model's windows (Antigravity's model group); null while the host's reading or that account's is unknown.
+export function roomOf(usage: Usage, { host, model }: Candidate): number | null {
+  const reading = usage.state === 'on' ? usage.hosts.find((h) => h.host === host) : undefined;
+  const a = reading?.state === 'read' ? counted(reading.accounts).find((x) => x.active) : undefined;
+  const m = a?.models[model.toLowerCase()];
+  const used = [a?.five, a?.seven, m?.five, m?.seven].flatMap((w) => (w ? [w.pct] : []));
+  return used.length ? 100 - Math.max(...used) : null;
+}
+
+// The order a start tries its candidates in. Critical work takes the first candidate alone. A grade's candidates (graded) put first
+// those whose room, less STARTED points per start of this poll on their host (started), leads the first candidate's by LEAD points,
+// most room first, then the rest in their order: a candidate of unknown room keeps its place, and an unknown first one keeps the
+// order. A strict list keeps its order.
+export function routed<C extends Candidate>(candidates: C[], { graded, critical, usage, started }: { graded: boolean; critical: boolean; usage: Usage; started: Partial<Record<Host, number>> }): C[] {
+  if (critical) return candidates.slice(0, 1);
+  const room = (c: C) => { const r = roomOf(usage, c); return r === null ? null : r - STARTED * (started[c.host] ?? 0); };
+  const base = graded && candidates[0] ? room(candidates[0]) : null;
+  if (base === null) return candidates;
+  const ahead = candidates.flatMap((c) => { const r = room(c); return r !== null && r >= base + LEAD ? [{ c, r }] : []; }).sort((x, y) => y.r - x.r).map(({ c }) => c);
+  return [...ahead, ...candidates.filter((c) => !ahead.includes(c))];
 }
 
 // Each host's reading for the report: its reader and each account's 5-hour and 7-day percentages.
