@@ -79,7 +79,7 @@ const MAX_OPEN = 1000;
 // Claude Code's permission modes (https://code.claude.com/docs/en/permission-modes) without plan, which does no work headless; the
 // runtimes accept the same list.
 export const WORKER_MODES = ['default', 'acceptEdits', 'auto', 'dontAsk', 'bypassPermissions'];
-const REPO_NAME = /^[A-Za-z0-9][A-Za-z0-9-]*\/(?!\.\.?$)[A-Za-z0-9._-]+$/;
+export const REPO_NAME = /^[A-Za-z0-9][A-Za-z0-9-]*\/(?!\.\.?$)[A-Za-z0-9._-]+$/;
 // A GitHub user or organization login.
 const LOGIN = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/;
 const READY_LABEL = 'cl:ready';

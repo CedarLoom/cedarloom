@@ -284,7 +284,7 @@ The coordinator and the [watcher](watcher.md) pass workers only issue and pull r
 
 | Text | How it reaches an agent |
 |---|---|
-| Issue title, body and comments | the coordinator writes the trusted thread into the brief's `Thread:` block and counts the comments left out. A body or comment with the line `<!-- cedarloom: agent -->`, which every worker post ends with since agents post under the owner's login, is headed `Agent text` |
+| Issue title, body and comments | `pipeline/issue.mts` decides whose text counts, and the coordinator writes the trusted thread it prints into the brief's `Thread:` block and counts the comments left out. A body or comment with the line `<!-- cedarloom: agent -->`, which every worker post ends with since agents post under the owner's login, is headed `Agent text` |
 | Review comments and threads | the watcher passes the trusted ones to the worker it starts for a follow-up |
 | Any other comment or review | not passed: `instructions/worker.md` tells workers to read none themselves |
 
