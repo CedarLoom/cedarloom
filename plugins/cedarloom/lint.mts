@@ -1,13 +1,14 @@
 #!/usr/bin/env node
 // Lints a repository's agent instruction files offline: skill, agent and command front matter keys, values and names, dead
-// links, anchors, @imports and backticked paths, a CLAUDE.md beside an AGENTS.md it does not import, and long files. It reads
-// the files of `include` in .github/token-budget.json, else the default instruction files (skills/audit/token-budget.mts).
+// links, anchors, @imports and backticked paths, a CLAUDE.md beside an AGENTS.md it does not import, long files, package scripts
+// and package managers their commands name, and dangerous commands. It reads the files of `include` in .github/token-budget.json,
+// else the default instruction files (skills/audit/token-budget.mts), and the hooks of the project settings and of each plugin.
 // Usage: node lint.mts [<repository folder>] [--json]   (USAGE below; exit 0 clean or only warnings, 1 errors, 2 usage error
 // or a failure such as git's)
 import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { join, posix, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { AGENT, COMMAND, deadRefs, importsOf, linesOf, links, loadConfig, PLUGIN_ROOT, scope, SKILL, type Config } from './skills/audit/token-budget.mts';
+import { AGENT, COMMAND, deadRefs, importsOf, linesOf, links, loadConfig, PLUGIN_ROOT, prose, repoFiles, RULE, scope, SKILL, type Config } from './skills/audit/token-budget.mts';
 
 const USAGE = `node lint.mts [<repository folder>] [--json]
   checks the agent instruction files of the folder (the current one by default); --json prints
@@ -202,8 +203,203 @@ const REF_MESSAGES: Record<string, (target: string) => string> = {
 export const refFindings = (root: string, cfg: Config, paths: string[]): Finding[] =>
   deadRefs(root, cfg, paths).map((r) => ({ level: r.level === 'error' ? 'error' : 'warning', rule: r.kind, file: r.file, line: r.line, message: REF_MESSAGES[r.kind]!(r.target) }));
 
+// Hook events (https://code.claude.com/docs/en/hooks).
+const EVENTS = ['SessionStart', 'Setup', 'UserPromptSubmit', 'UserPromptExpansion', 'PreSkillShellCommand', 'PreToolUse', 'PermissionRequest', 'PermissionDenied', 'PostToolUse', 'PostToolUseFailure', 'PostToolBatch', 'Notification', 'MessageDisplay', 'SubagentStart', 'SubagentStop', 'TaskCreated', 'TaskCompleted', 'Stop', 'StopFailure', 'Interrupt', 'TeammateIdle', 'InstructionsLoaded', 'ConfigChange', 'CwdChanged', 'DirectoryAdded', 'FileChanged', 'WorktreeCreate', 'WorktreeRemove', 'PreCompact', 'PostCompact', 'PreModelSwitch', 'PostModelSwitch', 'Elicitation', 'ElicitationResult', 'SessionEnd'];
+// The events whose matcher is a tool name.
+const TOOL_EVENTS = ['PreToolUse', 'PostToolUse', 'PostToolUseFailure', 'PermissionRequest', 'PermissionDenied'];
+// Built-in tools (https://code.claude.com/docs/en/tools-reference); an MCP tool is mcp__<server>__<tool>.
+const TOOLS = ['Agent', 'Artifact', 'AskUserQuestion', 'Bash', 'CronCreate', 'CronDelete', 'CronList', 'Edit', 'EndConversation', 'EnterPlanMode', 'EnterWorktree', 'ExitPlanMode', 'ExitWorktree', 'Glob', 'Grep', 'ListAgents', 'ListMcpResourcesTool', 'ListPlugins', 'ListSkills', 'LSP', 'Monitor', 'NotebookEdit', 'PowerShell', 'propose_skills', 'PushNotification', 'Read', 'ReadMcpResourceTool', 'RemoteTrigger', 'REPL', 'ReportFindings', 'ScheduleWakeup', 'SearchPlugins', 'SearchSkills', 'SendFeedback', 'SendMessage', 'SendUserFile', 'ShareOnboardingGuide', 'Skill', 'SubagentHandback', 'SuggestPluginInstall', 'SuggestSkills', 'TaskCreate', 'TaskGet', 'TaskList', 'TaskStop', 'TaskUpdate', 'TodoWrite', 'ToolSearch', 'WaitForMcpServers', 'WebFetch', 'WebSearch', 'Workflow', 'Write'];
+
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+const sameName = (name: string, known: string[]) => known.find((k) => k.toLowerCase() === name.toLowerCase());
+// shortcut: the line of the first occurrence of the JSON string, so a repeated value points at its first line; a JSON parser
+// with positions when that misleads.
+const jsonLine = (text: string, value: string) => {
+  const i = text.indexOf(JSON.stringify(value));
+  return i < 0 ? null : text.slice(0, i).split('\n').length;
+};
+const parseJson = (file: string, text: string): [unknown, Finding[]] => {
+  try { return [JSON.parse(text), []]; } catch (e) { return [undefined, [error('json', file, null, `not valid JSON: ${(e as Error).message}`)]]; }
+};
+
+// A tool matcher: letters, digits, _, -, spaces, commas and | make a list of exact names, anything else an unanchored
+// regular expression. Another case of a tool name is an error; a name no built-in tool has is a warning, as tools get added.
+function matcherFindings(file: string, text: string, matcher: string): Finding[] {
+  if (matcher === '' || matcher === '*') return [];
+  const line = jsonLine(text, matcher);
+  const miss = (name: string, near: boolean) => near
+    ? error('hook-matcher', file, line, `matcher ${name} matches no tool: tool names are case-sensitive`)
+    : warning('hook-matcher', file, line, `matcher ${name} matches no built-in tool`);
+  if (/^[\w\s,|-]*$/.test(matcher)) return matcher.split(/[|,]/).map((s) => s.trim()).filter((s) => s && !s.startsWith('mcp__') && !TOOLS.includes(s)).map((s) => miss(s, Boolean(sameName(s, TOOLS))));
+  let re: RegExp;
+  try { re = new RegExp(matcher); } catch { return [error('hook-matcher', file, line, `matcher ${matcher} is no valid regular expression`)]; }
+  return matcher.includes('mcp__') || TOOLS.some((t) => re.test(t)) ? [] : [miss(matcher, TOOLS.some((t) => new RegExp(matcher, 'i').test(t)))];
+}
+
+// The scripts a command hook names through the variable, relative to base, that do not exist: a quoted path up to its closing
+// quote, else up to a blank or shell character. A path with a variable or glob in it, or one that leaves the repository, is
+// left unchecked.
+function scriptFindings(root: string, file: string, text: string, hook: Record<string, unknown>, base: string, variable: string): Finding[] {
+  const re = new RegExp(String.raw`(["'])\$\{?${variable}\}?/([^"'\n]*)\1|\$\{?${variable}\}?["']?/([^\s"'\`;|&()<>]+)`, 'g');
+  const strings = [hook['command'], ...(Array.isArray(hook['args']) ? hook['args'] : [])].filter((s): s is string => typeof s === 'string');
+  return strings.flatMap((s) => [...s.matchAll(re)].flatMap((m): Finding[] => {
+    const rel = m[2] ?? m[3]!;
+    const path = posix.join(base, rel);
+    return /[$*?[\]{}`]/.test(rel) || outside(path) || existsSync(join(root, path)) ? [] : [error('hook-script', file, jsonLine(text, s), `hook script ${path} not found`)];
+  }));
+}
+
+// The findings of a hooks map: event name to matcher groups, each with its hooks.
+function hooksFindings(root: string, file: string, text: string, hooks: unknown, base: string, variable: string): Finding[] {
+  if (!isRecord(hooks)) return [];
+  return Object.entries(hooks).flatMap(([event, groups]) => {
+    const out: Finding[] = [];
+    const known = EVENTS.includes(event) ? event : sameName(event, EVENTS);
+    if (known !== event) {
+      const line = jsonLine(text, event);
+      out.push(known ? error('hook-event', file, line, `event ${event} is ${known} in another case, so it never fires`) : warning('hook-event', file, line, `${event} is no Claude Code hook event`));
+    }
+    for (const group of Array.isArray(groups) ? groups.filter(isRecord) : []) {
+      if (typeof group['matcher'] === 'string' && known && TOOL_EVENTS.includes(known)) out.push(...matcherFindings(file, text, group['matcher']));
+      for (const hook of Array.isArray(group['hooks']) ? group['hooks'].filter(isRecord) : [])
+        if (hook['type'] === 'command') out.push(...scriptFindings(root, file, text, hook, base, variable));
+    }
+    return out;
+  });
+}
+
+const outside = (path: string) => /^\.\.(?:\/|$)/.test(path);
+const isFile = (root: string, path: string) => Boolean(statSync(join(root, path), { throwIfNoEntry: false })?.isFile());
+
+// The plugin folders: each with a manifest, and each plugins/<name>, which Claude Code loads without one.
+const pluginDirs = (files: string[]) => [...new Set(files.flatMap((p) => /(^|\/)\.claude-plugin\/plugin\.json$/.test(p) ? [posix.dirname(posix.dirname(p))] : /^plugins\/[^/]+(?=\/)/.exec(p) ?? []))].sort();
+
+// The hooks of the project settings, git-ignored ones too, and of each plugin: its hooks/hooks.json and the `hooks` of its
+// manifest, a file path, an inline hooks map or a list of both (https://code.claude.com/docs/en/plugins/manifest-reference).
+// Returns the files read.
+function hookFindings(root: string, files: string[], plugins: string[]): [string[], Finding[]] {
+  const read: string[] = [];
+  const out: Finding[] = [];
+  const load = (file: string) => {
+    read.push(file);
+    const text = readFileSync(join(root, file), 'utf8');
+    const [value, found] = parseJson(file, text);
+    out.push(...found);
+    return { text, value };
+  };
+  for (const file of ['.claude/settings.json', '.claude/settings.local.json'].filter((p) => isFile(root, p))) {
+    const { text, value } = load(file);
+    if (isRecord(value)) out.push(...hooksFindings(root, file, text, value['hooks'], '', 'CLAUDE_PROJECT_DIR'));
+  }
+  const loaded = new Set<string>();
+  for (const dir of plugins) {
+    const hooksFile = (file: string) => {
+      if (loaded.has(file)) return;
+      loaded.add(file);
+      const { text, value } = load(file);
+      if (isRecord(value)) out.push(...hooksFindings(root, file, text, value['hooks'], dir, 'CLAUDE_PLUGIN_ROOT'));
+    };
+    const standard = posix.join(dir, 'hooks/hooks.json');
+    if (files.includes(standard)) hooksFile(standard);
+    const manifest = posix.join(dir, '.claude-plugin/plugin.json');
+    if (!files.includes(manifest)) continue;
+    const { text, value } = load(manifest);
+    const entries = isRecord(value) ? [value['hooks']].flat() : [];
+    for (const entry of entries) {
+      if (isRecord(entry)) out.push(...hooksFindings(root, manifest, text, entry, dir, 'CLAUDE_PLUGIN_ROOT'));
+      if (typeof entry !== 'string') continue;
+      const path = posix.join(dir, entry);
+      if (outside(path)) continue;
+      if (isFile(root, path)) hooksFile(path);
+      else out.push(error('hook-script', manifest, jsonLine(text, entry), `hooks file ${path} not found`));
+    }
+  }
+  return [read, out];
+}
+
+const LOCKFILES: Record<string, string> = { 'package-lock.json': 'npm', 'npm-shrinkwrap.json': 'npm', 'pnpm-lock.yaml': 'pnpm', 'yarn.lock': 'yarn', 'bun.lock': 'bun', 'bun.lockb': 'bun' };
+// The subcommands whose package manager must be the repository's.
+const MANAGER_COMMANDS = ['install', 'i', 'ci', 'add', 'remove', 'rm', 'uninstall', 'update', 'up', 'upgrade', 'run', 'run-script', 'test', 't', 'exec', 'x', 'dlx'];
+// Global options that take the next token as their value; pnpm's -w is --workspace-root, without one.
+const VALUED = ['--prefix', '-C', '--dir', '--cwd', '-w', '--workspace', '-F', '--filter'];
+const valued = (pm: string, token: string) => VALUED.includes(token) && !(pm === 'pnpm' && token === '-w') || pm === 'yarn' && token === 'workspace';
+
+// The scripts of every package.json in the repository, workspaces included, and the package managers its lockfiles and
+// packageManager fields name.
+// shortcut: one set of scripts for the whole repository, so a script run in the wrong workspace passes; a per-workspace lookup
+// when that misses real mistakes.
+function packages(root: string, files: string[]) {
+  const scripts = new Set<string>();
+  const managers = new Set<string>();
+  const own = files.filter((p) => !/(^|\/)node_modules\//.test(p));
+  for (const file of own.filter((p) => posix.basename(p) === 'package.json')) {
+    let value: unknown;
+    // A package.json is no instruction file: one that does not parse, such as a template or a test fixture, adds nothing.
+    try { value = JSON.parse(readFileSync(join(root, file), 'utf8').replace(/^\uFEFF/, '')); } catch { continue; }
+    if (!isRecord(value)) continue;
+    if (isRecord(value['scripts'])) for (const name of Object.keys(value['scripts'])) scripts.add(name);
+    const pm = typeof value['packageManager'] === 'string' ? value['packageManager'].split('@')[0]! : '';
+    if (Object.values(LOCKFILES).includes(pm)) managers.add(pm);
+  }
+  for (const file of own) if (LOCKFILES[posix.basename(file)]) managers.add(LOCKFILES[posix.basename(file)]!);
+  return { scripts, managers };
+}
+
+// The code of a file as [line, code, whole line]: each line of a fenced block, and each inline code span elsewhere.
+function* code(text: string): Generator<[number, string, string]> {
+  const lines = linesOf(text);
+  const plain = new Set([...prose(lines)].map(([n]) => n));
+  for (const [i, line] of lines.entries()) {
+    if (!plain.has(i + 1)) yield [i + 1, line, line];
+    else for (const m of line.matchAll(/(`+)(.+?)\1/g)) yield [i + 1, m[2]!, line];
+  }
+}
+
+// The subcommand of a package manager call and the tokens after it, past global options and yarn's `workspace <name>`.
+function subcommand(pm: string, tokens: string[]): [string | undefined, string[]] {
+  for (let i = 0; i < tokens.length; i++) {
+    const t = tokens[i]!;
+    if (valued(pm, t)) i++;
+    else if (!t.startsWith('-')) return [t, tokens.slice(i + 1)];
+  }
+  return [undefined, []];
+}
+
+// Package manager calls in the code of a project instruction file: a script no package.json has, and a package manager no
+// lockfile names, unless the line forbids them or is a shell comment. Only `run` of npm and pnpm and `test` count as a script
+// run: other bare subcommands can be the manager's own, and yarn and bun run a dependency's binary of that name too.
+function packageFindings(file: string, text: string, pkgs: ReturnType<typeof packages>): Finding[] {
+  const out: Finding[] = [];
+  for (const [line, snippet, whole] of code(text)) {
+    if (RULE.test(whole) || /^\s*#/.test(snippet)) continue;
+    for (const m of snippet.matchAll(/(?:^|[\s;&|(])(npm|pnpm|yarn|bun)[ \t]+([^;&|()`]+)/g)) {
+      const pm = m[1]!;
+      const tokens = m[2]!.trim().split(/\s+/);
+      const [sub, rest] = subcommand(pm, tokens);
+      if (!sub) continue;
+      if (pkgs.managers.size && !pkgs.managers.has(pm) && MANAGER_COMMANDS.includes(sub) && !tokens.some((t) => t === '-g' || t === '--global'))
+        out.push(error('package-manager', file, line, `${pm} ${sub}: the repository locks its packages with ${[...pkgs.managers].sort().join(', ')}`));
+      const script = (sub === 'run' || sub === 'run-script') && (pm === 'npm' || pm === 'pnpm') ? (tokens.includes('--if-present') ? undefined : subcommand(pm, rest)[0])
+        : sub === 'test' && pm !== 'bun' || sub === 't' && pm === 'npm' ? 'test' : undefined;
+      if (!script || !/^[\w:.@/-]+$/.test(script)) continue;
+      if (!pkgs.scripts.has(script)) out.push(error('package-script', file, line, `${pm} runs the script ${script}, which no package.json of the repository has`));
+    }
+  }
+  return out;
+}
+
+const DANGERS: [string, RegExp, string][] = [
+  ['no-verify', /(?:^|\s)--no-verify\b/, '--no-verify skips the git hooks'],
+  ['force-push', /\bgit\s+(?:-C\s+\S+\s+)*push\b[^;&|\n]*\s(?:--force(?![-\w])|-[a-zA-Z]*f[a-zA-Z]*\b|\+[\w./:-])/, 'a force push can drop commits others pushed; --force-with-lease refuses when the remote moved'],
+  ['download-to-shell', /\b(?:curl|wget|iwr|irm|Invoke-WebRequest|Invoke-RestMethod)\b[^|;&]*\|\s*(?:sudo\s+(?:-\S+\s+)*)?(?:\/\S*\/)?(?:(?:ba|z|da|k)?sh|iex|Invoke-Expression)\b|\b(?:ba|z)?sh\s+(?:-\S+\s+)*(?:<\(\s*|["']?\$\(\s*)(?:curl|wget)\b/i, 'runs a download in a shell unread'],
+];
+
+// Dangerous instructions in code, unless the line forbids them.
+const dangerFindings = (file: string, text: string): Finding[] => [...code(text)].flatMap(([line, snippet, whole]) =>
+  RULE.test(whole) ? [] : DANGERS.filter(([, re]) => re.test(snippet)).map(([rule, , message]) => warning(rule, file, line, message)));
+
 // The findings for the files, as paths relative to root with / separators.
-function lintFiles(root: string, cfg: Config, paths: string[]): Finding[] {
+function lintFiles(root: string, cfg: Config, paths: string[], pkgs: ReturnType<typeof packages>, plugins: string[]): Finding[] {
   const out = paths.flatMap((path) => {
     const text = readFileSync(join(root, path), 'utf8');
     const name = posix.basename(path);
@@ -218,6 +414,9 @@ function lintFiles(root: string, cfg: Config, paths: string[]): Finding[] {
     const agents = posix.join(posix.dirname(path), 'AGENTS.md');
     if (name === 'CLAUDE.md' && existsSync(join(root, agents)) && realpathSync(join(root, path)) !== realpathSync(join(root, agents)) && !importsOf(path, text).includes(agents))
       found.push(error('claude-md-import', path, null, `does not import ${agents} with @AGENTS.md, so Claude Code does not read it`));
+    // A plugin's instructions run in other repositories, whose packages these are not; a plugin at the root has its own folders.
+    if (!plugins.some((dir) => dir === '.' ? /^(skills|agents|commands|rules)\//.test(path) : path.startsWith(`${dir}/`))) found.push(...packageFindings(path, text, pkgs));
+    found.push(...dangerFindings(path, text));
     return found;
   });
   return [...out, ...refFindings(root, cfg, paths)];
@@ -226,7 +425,11 @@ function lintFiles(root: string, cfg: Config, paths: string[]): Finding[] {
 export function lint(root: string) {
   const cfg = loadConfig(root);
   const paths = scope(root, cfg);
-  return { files: paths.length, findings: lintFiles(root, cfg, paths) };
+  // git still lists a tracked file deleted in the working tree.
+  const files = repoFiles(root).filter((p) => existsSync(join(root, p)));
+  const plugins = pluginDirs(files);
+  const [hookFiles, hooks] = hookFindings(root, files, plugins);
+  return { files: paths.length + hookFiles.length, findings: [...lintFiles(root, cfg, paths, packages(root, files), plugins), ...hooks] };
 }
 
 // A file name, link target or error text with control and format characters as `?`, so that it cannot rewrite the terminal.

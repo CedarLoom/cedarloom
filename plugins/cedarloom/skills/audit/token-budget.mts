@@ -106,7 +106,7 @@ const gitAtOrAbove = (dir: string): boolean => existsSync(join(dir, '.git')) || 
 
 // Tracked and untracked files that git does not ignore; outside a git repository (no .git in root or above) or without git, every file.
 // Any other git failure (a timeout, dubious ownership, a damaged .git) throws: every file would count the ones git ignores.
-function repoFiles(root: string): string[] {
+export function repoFiles(root: string): string[] {
   if (!GIT) return walk(root);
   const r = spawnSync(GIT, [...NO_FSMONITOR, 'ls-files', '-z', '--cached', '--others', '--exclude-standard'], { ...gitOptions(), cwd: root, encoding: 'utf8', maxBuffer: 1 << 26, stdio: ['ignore', 'pipe', 'pipe'] });
   if (r.status === 0) return r.stdout.split('\0').filter(Boolean);
@@ -261,7 +261,7 @@ function locate(lines: string[], span: string) {
 
 // Lines outside code fences, as [1-based number, text]. A fence is indented up to 3 spaces, inside a list item by any amount;
 // deeper at the top level, it is indented code.
-function* prose(lines: string[]): Generator<[number, string]> {
+export function* prose(lines: string[]): Generator<[number, string]> {
   let fence: string | undefined;
   // The content column of the open list item, 0 outside a list.
   let item = 0;
@@ -281,7 +281,7 @@ function* prose(lines: string[]): Generator<[number, string]> {
   }
 }
 
-const RULE = /\b(never|must not|do not|don't|may not|forbidden|prohibited)\b/i;
+export const RULE = /\b(never|must not|do not|don't|may not|forbidden|prohibited)\b/i;
 const LEGAL = /\b(licen[sc]e[sd]?|copyright|SPDX-License-Identifier|warranty|liabilit(y|ies)|trademarks?)\b/i;
 const SECTION = /\b(never|safety|security|legal|licen[sc]e|constraints?|rules|decisions?)\b/i;
 const ITEM = /^\s*([-*+]|\d+[.)])\s/;
