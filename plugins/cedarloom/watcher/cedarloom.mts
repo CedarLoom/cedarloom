@@ -1870,7 +1870,7 @@ const configDirs = () => {
 // removes merged agent worktrees and deletes local branches of merged pull requests in the watched clones that exist; it makes no clone and deletes none. In a worker it
 // keeps it removes old dependency folders, and it removes old Claude Code session scratch folders; without lsof both stay. Work only
 // this machine holds stays, listed in the log, and so do stopped containers outside the job folders and low disk. Stopped containers a
-// worker started in a job folder go a day after they stopped, with the images built for them. watched: what the last poll watched; the
+// worker started in a job folder that is gone go a day after they stopped, with the images built for them. watched: what the last poll watched; the
 // repositories of jobs.json that it no longer watches (archived, switched off, no longer pushable) get the cleanup too. A job folder of
 // UNLISTED_RUNTIMES that no jobs.json record lists goes through the adapter's cleanup daysKept days after its last change.
 export function cleanup(watched: [string, string | undefined][], daysKept: number) {
@@ -1954,7 +1954,7 @@ export function cleanup(watched: [string, string | undefined][], daysKept: numbe
       for (const k of kept) log(`cleanup: ${runtime} job folder ${k.job}, which no jobs.json record lists, kept: ${k.why}`);
     } catch (e) { log(`cleanup: ${runtime} job folders not read: ${message(e)}`); }
   }
-  // The stopped containers a worker started in a job folder, that no job's cleanup reached, and the images built for them.
+  // The stopped containers a worker started in a job folder that is gone, which no job's cleanup reaches, and the images built for them.
   try {
     const lines = removals(removeContainers(staleContainers(jobContainers(ADAPTERS.map((runtime) => join(DIR, '..', `${runtime}-adapter`))), Date.now())));
     if (lines.length) log(`cleanup: worker containers: ${lines.join('; ')}`);

@@ -247,7 +247,7 @@ test('watcher cleanup: an unlisted job folder goes through the adapter once days
   assert.deepEqual([clean, dirty, young, listed].map((job) => existsSync(join(jobs, job))), [false, true, true, true]);
 });
 
-test('watcher cleanup: a stopped worker container in a job folder goes a day after it stopped, with the images built for it; a running, a young one, one of unknown age and one outside the job folders stay, and so do an image of a project without the job id, of a folder outside them and of a name with a slash', (t) => {
+test('watcher cleanup: a stopped worker container in a job folder goes a day after it stopped, with the images built for it; a running, a young one, one of unknown age, one whose folder still exists and one outside the job folders stay, and so do an image of a project without the job id, of a folder outside them and of a name with a slash', (t) => {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'watcher-containers-')));
   const bin = join(root, 'bin');
   mkdirSync(bin);
@@ -269,6 +269,9 @@ else appendFileSync(${JSON.stringify(state)} + '.' + cmd, rest.at(-1) + '\\n');
   t.after(() => { process.env.PATH = path; });
 
   const jobs = '/cedarloom-test/state/cedarloom/plain-adapter';
+  // A job whose folder still exists: its own cleanup removes its containers.
+  const live = join(root, 'terminal-adapter');
+  mkdirSync(join(live, '00000000-0000-4000-8000-00000000000c', 'worktree'), { recursive: true });
   const worktree = `${jobs}/00000000-0000-4000-8000-00000000000a/worktree`;
   const now = Date.parse('2026-12-09T12:00:00Z');
   const container = (Id, Running, Created, FinishedAt, Labels) => ({ Id, Name: Id, Created, State: { Running, FinishedAt }, Config: { Labels } });
@@ -281,6 +284,7 @@ else appendFileSync(${JSON.stringify(state)} + '.' + cmd, rest.at(-1) + '\\n');
       container('fresh', false, '2026-12-09T11:00:00Z', '0001-01-01T00:00:00Z', { 'devcontainer.local_folder': worktree }),
       container('unknown', false, undefined, undefined, { 'devcontainer.local_folder': worktree }),
       container('myapp', false, '2026-12-01T12:00:00Z', '2026-12-02T12:00:00Z', { 'com.docker.compose.project.working_dir': worktree, 'com.docker.compose.project': 'myapp', 'com.docker.compose.service': 'app' }),
+      container('live', false, '2026-12-01T12:00:00Z', '2026-12-02T12:00:00Z', { 'devcontainer.local_folder': join(live, '00000000-0000-4000-8000-00000000000c', 'worktree') }),
       container('mixed', false, '2026-12-01T12:00:00Z', '2026-12-02T12:00:00Z', { 'com.docker.compose.project.working_dir': worktree, 'devcontainer.local_folder': '/elsewhere/project' }),
       container('outside', false, '2026-12-01T12:00:00Z', '2026-12-02T12:00:00Z', { 'com.docker.compose.project.working_dir': '/elsewhere/project', 'com.docker.compose.project': 'elsewhere', 'com.docker.compose.service': 'app' }),
       container('sibling', false, '2026-12-01T12:00:00Z', '2026-12-02T12:00:00Z', { 'devcontainer.local_folder': '/cedarloom-test/state/cedarloom/plain-adapter-old/00000000-0000-4000-8000-00000000000b/worktree' }),
@@ -301,7 +305,7 @@ else appendFileSync(${JSON.stringify(state)} + '.' + cmd, rest.at(-1) + '\\n');
   }));
   const logged = (cmd) => (existsSync(`${state}.${cmd}`) ? readFileSync(`${state}.${cmd}`, 'utf8').trim().split('\n') : []);
 
-  const out = removeContainers(staleContainers(jobContainers([jobs]), now));
+  const out = removeContainers(staleContainers(jobContainers([jobs, live]), now));
   assert.deepEqual(logged('rm'), ['vsc', 'composed', 'myapp', 'mixed']);
   assert.deepEqual(logged('rmi'), [
     'localhost/vsc-worktree-4466b54949e5596c013e5bb898a763b6444b8144f3b821d45f9978bc3a941d3d-uid:latest',
@@ -310,5 +314,5 @@ else appendFileSync(${JSON.stringify(state)} + '.' + cmd, rest.at(-1) + '\\n');
     'cl-00000000-app:latest',
   ]);
   assert.deepEqual(out.removed, ['podman vsc', 'podman composed', 'podman myapp', 'podman mixed']);
-  for (const kept of ['running', 'young', 'fresh', 'unknown']) assert.ok(out.kept.some((line) => line.startsWith(`podman ${kept} `)), kept);
+  for (const kept of ['running', 'young', 'fresh', 'unknown', 'live']) assert.ok(out.kept.some((line) => line.startsWith(`podman ${kept} `)), kept);
 });
