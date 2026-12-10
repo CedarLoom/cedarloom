@@ -43,11 +43,13 @@ test('working rules hook: a missing rules file adds nothing, warns the user and 
   assert.equal(r.stderr, `${warning}\n`);
 });
 
-test('working rules hook: a config that cannot be resolved adds no rules and warns the user and the model', () => {
-  const { git, env } = brokenConfig({ rules: false });
+test('working rules hook: a config that cannot be resolved still adds the rules and warns the user and the model', () => {
+  const { env } = brokenConfig({ rules: false });
   const r = spawnSync(process.execPath, [HOOK], { input: JSON.stringify(SESSION), env, encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr);
-  const warning = `cedarloom: the working rules hook could not load its config: .: git could not read origin's URL: Command failed: ${git} -C . remote get-url origin`;
-  assert.deepEqual(JSON.parse(r.stdout), { systemMessage: warning, hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: 'CedarLoom: the working rules hook could not load its config; the user sees the error.' } });
-  assert.equal(r.stderr, `${warning}\n`);
+  const out = JSON.parse(r.stdout);
+  assert.match(out.systemMessage, /^cedarloom: the working rules hook could not load its config: .*git could not read origin's URL/);
+  assert.equal(r.stderr, `${out.systemMessage}\n`);
+  assert.ok(out.hookSpecificOutput.additionalContext.startsWith('# Working rules\n'));
+  assert.match(out.hookSpecificOutput.additionalContext, /working rules hook could not load its config/);
 });

@@ -29,5 +29,5 @@ if (repo) {
     process.stderr.write(`cedarloom: the session's repository was not recorded: ${(error as Error).message}\n`);
   }
 }
-// A config that cannot load records nothing and adds no mishap line: the user sees the warning, the model a fixed line.
+// A config that cannot load runs on the default, monitor off: it records nothing and adds no mishap line, only the warning and notice.
 process.stdout.write(JSON.stringify('warning' in loaded ? { systemMessage: loaded.warning, hookSpecificOutput: { hookEventName: event, additionalContext: loaded.notice } } : { hookSpecificOutput: { hookEventName: event, additionalContext: line } }));

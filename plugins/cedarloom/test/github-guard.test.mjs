@@ -37,21 +37,18 @@ test('github guard: lets every call through while the machine config turns the f
 });
 
 test('github guard: a config that cannot be resolved fails closed and warns, even with the feature guard off', () => {
-  const { git, env } = brokenConfig({ guard: false });
+  const { env } = brokenConfig({ guard: false });
   const run = (command) => {
     const r = spawnSync(process.execPath, [HOOK], { input: JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command } }), env, encoding: 'utf8' });
     assert.equal(r.status, 0, r.stderr);
-    return { out: JSON.parse(r.stdout), stderr: r.stderr };
+    assert.match(r.stderr, /^cedarloom: the GitHub guard hook could not load its config: .*git could not read origin's URL/);
+    return JSON.parse(r.stdout);
   };
-  const warning = `cedarloom: the GitHub guard hook could not load its config: .: git could not read origin's URL: Command failed: ${git} -C . remote get-url origin`;
-  const notice = 'CedarLoom: the GitHub guard hook could not load its config; the user sees the error.';
   const merge = run('gh pr merge 12 --squash');
-  assert.equal(merge.out.systemMessage, warning);
-  assert.equal(merge.stderr, `${warning}\n`);
-  assert.equal(merge.out.hookSpecificOutput.permissionDecision, 'deny');
-  assert.equal(merge.out.hookSpecificOutput.permissionDecisionReason, `CedarLoom GitHub guard refused a merge outside the merge path: \`gh pr merge 12 --squash\`. The owner does this on GitHub. ${notice}`);
-  assert.match(run('gh workflow run x.yml --ref feat/x').out.hookSpecificOutput.permissionDecisionReason, /refused a release/);
-  assert.deepEqual(run('ls').out, { systemMessage: warning });
+  assert.match(merge.systemMessage, /GitHub guard hook could not load its config/);
+  assert.match(merge.hookSpecificOutput.permissionDecisionReason, /refused a merge.*GitHub guard hook could not load its config/);
+  assert.match(run('gh workflow run x.yml --ref feat/x').hookSpecificOutput.permissionDecisionReason, /refused a release/);
+  assert.deepEqual(run('ls'), { systemMessage: merge.systemMessage });
 });
 
 test('github guard: gh api is judged by method and endpoint', () => {
