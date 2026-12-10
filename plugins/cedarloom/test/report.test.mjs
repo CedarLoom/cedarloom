@@ -116,7 +116,7 @@ test('report: --summary writes rates with no project, session, path, skill or se
   assert.match(file, /summary-\d{4}-\d\d-\d\d\.md$/);
   const text = readFileSync(file, 'utf8');
   assert.equal(text.replace(/^plugin_version: .*$/m, 'plugin_version: X'), `---
-schema_version: 1
+schema_version: 2
 plugin_version: X
 host: all
 period: all
@@ -154,7 +154,7 @@ days: 4
 | claude-sonnet-5 | 1.16 |
 | gpt-6.2-sol | 20.46 |
 
-## Worker outcomes
+## Task outcomes
 
 | outcome | share of ends (%) |
 | --- | --- |

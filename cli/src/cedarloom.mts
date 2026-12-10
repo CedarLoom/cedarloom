@@ -1508,7 +1508,7 @@ function main(c: Command) {
     case 'todo': return todo(c);
     case 'report': return usageReport(c);
     case 'tasks': {
-      const out = run(process.execPath, [join(pluginFolder(), 'watcher', 'tasks.mts'), ...c.args]);
+      const out = run(process.execPath, [join(pluginFolder(), 'watcher', 'tasks.mts'), ...c.args], { maxBuffer: 2 ** 30 });
       if (out.status !== 0) throw new Error(out.stderr || 'the watcher\'s tasks failed');
       return process.stdout.write(out.stdout);
     }

@@ -128,13 +128,15 @@ function spent(job: Job): Tokens[] | null {
     return null;
   }
 }
-// The ended event of a worker, once: coordinators and scheduled runs are no workers. outcome null: it ended done, and its pull request's
-// close decides the task.
-function ended(job: Job, outcome: Exclude<Outcome, 'merged' | 'closed'> | null) {
+// The ended event of a worker, once it is written: coordinators and scheduled runs are no workers. outcome null: it ended done, and its
+// pull request's close decides the task. A runtime given as a path is stored as other. strict: a failed write throws.
+function ended(job: Job, outcome: Exclude<Outcome, 'merged' | 'closed'> | null, strict = false) {
   if (job.issues !== undefined || job.schedule !== undefined || job.outcome) return;
-  job.outcome = true;
   const kind = job.followUp ? (job.conflict ? 'conflict' : 'follow-up') : job.alerts || job.red ? 'fix' : 'build';
-  record({ event: 'ended', at: new Date().toISOString(), repo: job.repo, issue: job.issue ?? null, pr: job.pr ?? null, job: job.job, kind, start: job.started, outcome, runtime: job.runtime, host: job.host ?? null, tokens: spent(job) }, `${job.repo}: worker ${job.job}`);
+  const event: Event = { event: 'ended', at: new Date().toISOString(), repo: job.repo, issue: job.issue ?? null, pr: job.pr ?? null, job: job.job, kind, start: job.started, outcome, runtime: /^[\w.:@-]{1,100}$/.test(job.runtime) ? job.runtime : 'other', host: job.host ?? null, tokens: spent(job) };
+  if (strict) task(event);
+  else try { task(event); } catch (e) { return log(`${job.repo}: worker ${job.job}: task event ended not written: ${message(e)}`); }
+  job.outcome = true;
 }
 // The outcome of a worker that ended. One with a pull request that is done, or stopped other than by `cedarloom stop` (the watcher
 // stops a waiting worker when a reply starts the next), has none: the merge or close of that pull request decides.
@@ -293,8 +295,8 @@ function startWorker(clone: string, text: string, job: Omit<Job, 'job' | 'starte
       ...(runtime === 'terminal' && terminalCommand ? ['--terminal-command', JSON.stringify(terminalCommand)] : []),
       ...(worktreesBesideClone && BESIDE_CLONE.includes(runtime) ? ['--worktrees-beside-clone'] : []),
     ];
-    const started = adapter(runtime, 'start', '--repo', clone, '--branch', job.branch, ...(base === undefined ? [] : ['--base', base]), '--brief-file', file, '--host', candidate.host, '--permission-mode', poll.cfg.workerPermissionMode, '--model', candidate.model, ...(candidate.effort === undefined ? [] : ['--effort', candidate.effort]), ...launch) as { job: string };
-    const record: Job = { ...job, job: started.job, runtime, host: candidate.host, started: new Date().toISOString() };
+    const started = adapter(runtime, 'start', '--repo', clone, '--branch', job.branch, ...(base === undefined ? [] : ['--base', base]), '--brief-file', file, '--host', candidate.host, '--permission-mode', poll.cfg.workerPermissionMode, '--model', candidate.model, ...(candidate.effort === undefined ? [] : ['--effort', candidate.effort]), ...launch) as { job: string; worktree?: unknown };
+    const record: Job = { ...job, job: started.job, runtime, host: candidate.host, started: new Date().toISOString(), ...(typeof started.worktree === 'string' && started.worktree ? { worktree: started.worktree } : {}) };
     poll.jobs.push(record);
     writeJson(JOBS, poll.jobs);
     reserved(DIR, Date.now());
@@ -1056,7 +1058,13 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
 function closeTask(repo: string, n: number, issue: number | null): Event {
   const pr = JSON.parse(gh('pr', 'view', String(n), '-R', repo, '--json', 'createdAt,closedAt,mergedAt,headRefName,commits')) as { createdAt: string; closedAt: string; mergedAt: string | null; headRefName: string; commits: { oid: string }[] };
   const oids = new Set(pr.commits.map((c) => c.oid));
-  const runs = BRANCH.test(pr.headRefName) ? lines<{ head_sha: string; created_at: string; updated_at: string; status: string; conclusion: string | null }>('api', '--paginate', `repos/${repo}/actions/runs?branch=${encodeURIComponent(pr.headRefName)}&per_page=100`, '--jq', '.workflow_runs[] | {head_sha, created_at, updated_at, status, conclusion}').filter((r) => oids.has(r.head_sha)) : [];
+  // Runs that cannot be read (a token without Actions access, Actions off) leave the task without CI rounds, logged.
+  let runs: { head_sha: string; created_at: string; updated_at: string; status: string; conclusion: string | null }[] = [];
+  if (BRANCH.test(pr.headRefName)) {
+    try { runs = lines<(typeof runs)[number]>('api', '--paginate', `repos/${repo}/actions/runs?branch=${encodeURIComponent(pr.headRefName)}&per_page=100`, '--jq', '.workflow_runs[] | {head_sha, created_at, updated_at, status, conclusion}').filter((r) => oids.has(r.head_sha)); } catch (e) {
+      log(`${repo}#${n}: runs not read, its task has no CI rounds: ${message(e)}`);
+    }
+  }
   return closing({ repo, issue, pr: n, state: pr.mergedAt ? 'merged' : 'closed', opened: pr.createdAt, at: pr.mergedAt ?? pr.closedAt, runs, texts: texts(repo, n), labels: labelEvents(repo, n) });
 }
 
@@ -1080,7 +1088,6 @@ function retireClosed(repo: string, prs: Pick<Pr, 'number' | 'headRefName' | 'is
       const { state } = JSON.parse(gh('pr', 'view', String(job.pr), '-R', repo, '--json', 'state')) as { state: string };
       if (state === 'OPEN') continue;
       // The task's events first, so its jobs leave jobs.json only once they are written; a failed read or write keeps them for the next poll.
-      ended(job, job.handled ? null : 'stopped');
       const same = poll.jobs.filter((j) => ofRepo(j) && j.pr === job.pr);
       if (!same.some((j) => j.closed)) {
         task(closeTask(repo, job.pr, same.find((j) => j.issue !== undefined)?.issue ?? null));
@@ -1090,6 +1097,7 @@ function retireClosed(repo: string, prs: Pick<Pr, 'number' | 'headRefName' | 'is
       // job holds none: a running follow-up on the same pull request holds that key.
       const taken = job.handled ? [] : [key(repo, job.pr), ...(linked.has(job) ? [branchKey(repo, job.branch)] : [])].filter((k) => poll.running.has(k));
       if (taken.length) { adapter(job.runtime, 'stop', job.job); delete job.waits; for (const k of taken) poll.running.delete(k); }
+      ended(job, job.handled ? null : 'stopped', true);
       const out = adapter(job.runtime, 'cleanup', job.job) as Cleaned;
       if (out.removed) poll.jobs.splice(poll.jobs.indexOf(job), 1);
       note(poll, `${repo}#${job.pr} worker ${job.job}`, `${state.toLowerCase()}, ${cleaned(out)}`);
@@ -1342,10 +1350,10 @@ function endCoordinator(job: Job & { issues: number[]; ready: string }, jobs: Jo
       let s: Status | null = null;
       try { s = adapter(worker.runtime, 'status', worker.job) as Status; } catch { /* unreadable: handled, as one that ended */ }
       const done = !s || !['running', 'needs-you'].includes(s.status);
+      if (s?.worktree) worker.worktree = s.worktree;
       // Its pull request, by its branch, stands for it as in cycle; an unreadable one has no outcome.
       if (s && done) {
         prOf(worker);
-        if (s.worktree) worker.worktree = s.worktree;
         ended(worker, outcomeOf(worker, worker.pr === undefined ? s.status : withPr(s, worker.pr).status));
         // Recorded first, so a failed label or comment below is retried from it on the next poll. A worker that failed or asked goes to
         // the owner instead.
@@ -1811,7 +1819,8 @@ export function cleanup(watched: [string, string | undefined][], daysKept: numbe
           try {
             s = adapter(job.runtime, 'status', job.job) as Status;
           } catch (e) {
-            if (job.handled && job.count === undefined && missingJob(e)) {
+            // A job with a pull request stays until its pull request's closed event is written (retireClosed).
+            if (job.handled && job.count === undefined && (job.pr === undefined || job.closed) && missingJob(e)) {
               jobs.splice(jobs.indexOf(job), 1);
               log(`${at}: worker ${job.job}: state gone, removed from jobs.json`);
               continue;
@@ -1819,7 +1828,7 @@ export function cleanup(watched: [string, string | undefined][], daysKept: numbe
             throw e;
           }
           const state = job.pr === undefined ? null : (JSON.parse(gh('pr', 'view', String(job.pr), '-R', repo, '--json', 'state')) as { state: string }).state;
-          const why = retire(job, s.status, state, Date.now(), days);
+          const why = job.pr === undefined || job.closed ? retire(job, s.status, state, Date.now(), days) : null;
           if (why) {
             // The adapter refuses a running worker and a worktree with uncommitted, untracked or unpushed work.
             const out = adapter(job.runtime, 'cleanup', job.job) as Cleaned;

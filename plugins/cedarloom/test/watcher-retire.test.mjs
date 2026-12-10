@@ -63,18 +63,19 @@ test('watcher poll: a running coordinator worker whose branch\'s pull request me
   assert.deepEqual(asked('stop'), ['w']);
   assert.deepEqual(asked('cleanup'), ['c', 'w']);
   assert.deepEqual(left(), kept);
-  // Before it left jobs.json, the worker's end (stopped, as it still ran) and its pull request's merge went to tasks.jsonl.
+  // Before it left jobs.json, its pull request's merge and then the worker's end (stopped, as it still ran) went to tasks.jsonl.
   const events = readFileSync(join(dir, 'tasks.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
   assert.deepEqual(events.map(({ event, issue, pr, outcome, state, ci }) => ({ event, issue, pr, outcome, state, ci })), [
-    { event: 'ended', issue: 5, pr: 7, outcome: 'stopped', state: undefined, ci: undefined },
     { event: 'closed', issue: 5, pr: 7, outcome: undefined, state: 'merged', ci: [{ start: '2026-12-09T01:30:00.000Z', end: '2026-12-09T02:00:00.000Z', result: 'green' }] },
+    { event: 'ended', issue: 5, pr: 7, outcome: 'stopped', state: undefined, ci: undefined },
   ]);
 });
 
-test('watcher daily cleanup: a refused repository config still retires an ended worker older than daysKept', () => {
+test('watcher daily cleanup: a refused repository config still retires an ended worker older than daysKept, but not one whose merged pull request has no closed event yet', () => {
   writeFileSync(calls, '');
-  jobs([{ job: 'old', runtime, repo: 'o/r', branch: 'fix/1-x', issue: 1, started: '2026-11-01T00:00:00Z', handled: true }]);
+  const merged = { job: 'pr7', runtime, repo: 'o/r', branch: 'feat/5-x', issue: 5, pr: 7, started: '2026-11-01T00:00:00Z', handled: true };
+  jobs([{ job: 'old', runtime, repo: 'o/r', branch: 'fix/1-x', issue: 1, started: '2026-11-01T00:00:00Z', handled: true }, merged]);
   cleanup([['o/r', undefined]], 7);
   assert.deepEqual(asked('cleanup'), ['old']);
-  assert.deepEqual(left(), []);
+  assert.deepEqual(left(), [merged]);
 });

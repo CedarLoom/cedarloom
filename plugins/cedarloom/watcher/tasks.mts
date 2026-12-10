@@ -8,7 +8,7 @@ import { homedir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { NOT_PASSED, QUESTION, type Text } from './watch.mts';
+import { NEEDS_OWNER, NOT_PASSED, QUESTION, type Text } from './watch.mts';
 
 export type Outcome = 'merged' | 'closed' | 'failed' | 'stopped' | 'timed out';
 export type Span = { start: string; end: string | null };
@@ -58,8 +58,8 @@ export function findings(body: string): Findings {
 type Run = { head_sha: string; created_at: string; updated_at: string; status: string; conclusion: string | null };
 type LabelEvent = { event: string; label: string; at: string };
 // The closed event of pull request pr from GitHub's data: its CI rounds (the Actions runs of each of its heads, from the first created
-// to the last updated, once all completed: red when one did not pass), its reviews (a GitHub review with a body or a verdict, or a
-// comment with findings, each from the last push before it), the watcher's questions on it and each needs-owner label's time on it.
+// to the last updated, once all completed: red when one did not pass), its reviews (a submitted GitHub review with a body or a verdict,
+// or a comment with findings, each from the last push before it), the watcher's questions on it and each needs-owner label's time on it.
 export function closing(c: { repo: string; issue: number | null; pr: number; state: 'merged' | 'closed'; opened: string; at: string; runs: Run[]; texts: Text[]; labels: LabelEvent[] }): Event {
   const heads = Map.groupBy(c.runs, (r) => r.head_sha);
   const ci = [...heads.values()].filter((rs) => rs.every((r) => r.status === 'completed')).map((rs): Ci => ({
@@ -68,11 +68,11 @@ export function closing(c: { repo: string; issue: number | null; pr: number; sta
     result: rs.some((r) => NOT_PASSED.includes(r.conclusion ?? '')) ? 'red' : 'green',
   })).sort((a, b) => a.start.localeCompare(b.start));
   const opened = iso(c.opened);
-  const reviews = c.texts.filter((t) => (t.kind === 'review' && (t.body.trim() || ['APPROVED', 'CHANGES_REQUESTED'].includes(t.state ?? ''))) || (t.kind === 'comment' && Object.values(findings(t.body)).some(Boolean)))
+  const reviews = c.texts.filter((t) => !Number.isNaN(Date.parse(t.at))).filter((t) => (t.kind === 'review' && (t.body.trim() || ['APPROVED', 'CHANGES_REQUESTED'].includes(t.state ?? ''))) || (t.kind === 'comment' && Object.values(findings(t.body)).some(Boolean)))
     .map((t): Review => ({ start: ci.findLast((r) => r.start <= iso(t.at))?.start ?? opened, end: iso(t.at), findings: findings(t.body) }))
     .sort((a, b) => a.end.localeCompare(b.end));
   const owner: Span[] = [];
-  for (const e of c.labels.filter((e) => e.label === 'needs-owner').sort((a, b) => a.at.localeCompare(b.at))) {
+  for (const e of c.labels.filter((e) => e.label === NEEDS_OWNER).sort((a, b) => a.at.localeCompare(b.at))) {
     const open = owner.at(-1)?.end === null ? owner.at(-1) : undefined;
     if (e.event === 'labeled' && !open) owner.push({ start: iso(e.at), end: null });
     else if (e.event === 'unlabeled' && open) open.end = iso(e.at);
@@ -103,7 +103,10 @@ export function fold(events: Event[]): Task[] {
     const claimedAt = es.find((e) => e.event === 'claimed')?.at;
     const builds = jobs.filter((j) => j.kind === 'build' || j.kind === 'fix');
     const build = builds.length ? { start: builds[0]!.start, end: builds.at(-1)!.end } : null;
-    const outcome = closed ? closed.state : jobs.at(-1)?.outcome ?? null;
+    // A claim or a worker after the close is the issue's next attempt, whose jobs decide.
+    const after = closed ? jobs.filter((j) => j.start > closed.at) : jobs;
+    const retried = closed !== undefined && (after.length > 0 || es.some((e) => e.event === 'claimed' && e.at > closed.at));
+    const outcome = closed && !retried ? closed.state : after.at(-1)?.outcome ?? null;
     const ci = closed?.ci ?? [];
     const fix = jobs.flatMap((j) => (j.kind === 'follow-up' || j.kind === 'conflict' ? [{ start: j.start, end: j.end, kind: j.kind }] : []));
     const review = closed?.reviews ?? [];
@@ -114,7 +117,7 @@ export function fold(events: Event[]): Task[] {
       pr: es.findLast((e) => e.pr !== null)?.pr ?? null,
       outcome,
       start: first([...es.map((e) => e.at), ...jobs.map((j) => j.start), closed?.pushed])!,
-      end: outcome === null ? null : closed?.at ?? jobs.at(-1)?.end ?? null,
+      end: outcome === null ? null : closed && !retried ? closed.at : after.at(-1)?.end ?? null,
       phases: {
         queued: queuedAt ? { start: queuedAt, end: first([claimedAt, build?.start]) } : null,
         claimed: claimedAt ? { start: claimedAt, end: closed?.pushed ?? build?.end ?? null } : null,

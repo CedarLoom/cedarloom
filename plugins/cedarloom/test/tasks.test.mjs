@@ -24,6 +24,8 @@ test('tasks: one record per task from its queue to its merge, a pull request\'s 
       text('review', '13:20', '', 'APPROVED'),
       text('review', '13:21', '', 'COMMENTED'),
       text('comment', '11:30', 'CedarLoom follow-up question:\n\n> why?'),
+      // A pending review, which has no submit time, is no round.
+      { kind: 'review', author: 'me', association: 'OWNER', body: '1. **Blocking: q** r', at: null, state: 'PENDING' },
     ],
     labels: [label('labeled', 'cl:session', '10:00'), label('labeled', 'needs-owner', '11:30'), label('unlabeled', 'needs-owner', '12:20'), label('labeled', 'needs-owner', '13:50')],
   });
@@ -33,6 +35,10 @@ test('tasks: one record per task from its queue to its merge, a pull request\'s 
     { event: 'ended', at: t('11:00'), repo: 'o/r', issue: 5, pr: 9, job: 'b1', kind: 'build', start: t('10:00'), outcome: null, runtime: 'plain', host: null, tokens },
     { event: 'ended', at: t('13:00'), repo: 'o/r', issue: null, pr: 9, job: 'f1', kind: 'follow-up', start: t('12:30'), outcome: null, runtime: 'plain', host: 'codex', tokens: null },
     closed,
+    // Issue 6's pull request closed unmerged, then a new claim's worker failed: that attempt decides.
+    { ...closing({ repo: 'o/r', issue: 6, pr: 12, state: 'closed', opened: '2026-12-01T08:00:00Z', at: '2026-12-01T09:00:00Z', runs: [], texts: [], labels: [] }) },
+    { event: 'claimed', at: t('10:00'), repo: 'o/r', issue: 6, pr: null },
+    { event: 'ended', at: t('12:00'), repo: 'o/r', issue: 6, pr: null, job: 'b2', kind: 'build', start: t('10:00'), outcome: 'failed', runtime: 'plain', host: 'claude', tokens: null },
     // A fix worker without an issue or pull request is a task of its own, which ended before --since.
     { event: 'ended', at: '2026-11-01T10:00:00.000Z', repo: 'o/r', issue: null, pr: null, job: 'x1', kind: 'fix', start: '2026-11-01T09:00:00.000Z', outcome: 'failed', runtime: 'plain', host: 'claude', tokens: null },
   ];
@@ -41,7 +47,9 @@ test('tasks: one record per task from its queue to its merge, a pull request\'s 
   writeFileSync(join(state, 'cedarloom', 'watcher', 'tasks.jsonl'), `${events.map((e) => JSON.stringify(e)).join('\n')}\n{"cut off`);
   const r = spawnSync(process.execPath, [SCRIPT, '--json', '--since', '2026-11-15'], { env: { ...process.env, XDG_STATE_HOME: state }, encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr);
-  assert.deepEqual(JSON.parse(r.stdout), [{
+  const [six, ...rest] = JSON.parse(r.stdout);
+  assert.deepEqual([six.issue, six.pr, six.outcome, six.end], [6, 12, 'failed', t('12:00')]);
+  assert.deepEqual(rest, [{
     repo: 'o/r', issue: 5, pr: 9, outcome: 'merged', start: t('09:00'), end: t('14:00'),
     phases: {
       queued: { start: t('09:00'), end: t('10:00') },

@@ -179,6 +179,7 @@ async function scan(args: string[]) {
   // Claude Code: <config dir>/projects/<project folder>/<session>.jsonl; a session's subagent transcripts lie under
   // <session>/subagents/ and count for that session.
   const claude = join(process.env['CLAUDE_CONFIG_DIR'] || join(homedir(), '.claude'), 'projects');
+  const accounts = new Map<string, string>();
   for (const folder of wanted('claude') ? entries(claude, false) : []) {
     if (values.worktree !== undefined && folder !== folderOf(values.worktree)) continue;
     let found: string[];
@@ -190,11 +191,12 @@ async function scan(args: string[]) {
       read.push([folder, session]);
       const count = counter('claude', folder, session);
       let command: string | undefined;
-      // The signed-in account its session-owner records name, as a hash, for the tokens after them.
-      let account: string | null = null;
+      // The signed-in account its session-owner records name, as a hash, for the tokens after them; a subagent's transcript, which
+      // names none, takes its session's, read first in name order.
+      let account = accounts.get(session) ?? null;
       for await (const line of records(file) as AsyncIterable<Line | null>) {
         note(session, line?.cwd);
-        if (typeof line?.accountUuid === 'string') account = createHash('sha256').update(line.accountUuid).digest('hex').slice(0, 12);
+        if (typeof line?.accountUuid === 'string') accounts.set(session, (account = createHash('sha256').update(line.accountUuid).digest('hex').slice(0, 12)));
         const day = dayOf(line?.timestamp);
         if (!line || !day) continue;
         const message = line.message;
