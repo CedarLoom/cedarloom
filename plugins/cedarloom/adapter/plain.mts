@@ -281,7 +281,7 @@ const CONTINUE = 'The previous run stopped at its usage limit; continue from the
 // worktree and branch as they are, uncommitted edits included, moved to its own folder by git, and the old job's folder goes, so
 // no later call reaches the worktree through it. Its brief is the old job's copy with CONTINUE added. The stopped containers of the
 // old worktree go first, as a cleanup removes them, since their label names the old path. A launch that fails moves the worktree
-// back, so the old job keeps it; nothing here removes a worktree.
+// back, so the old job keeps it; nothing here removes a worktree. An old folder that cannot go stays, named in left.
 function continueJob(id: string, argv: string[]) {
   const old = readJob<Job>(jobsDir(), id);
   if (running(old)) throw new Error('the worker is running; stop it first');
@@ -317,8 +317,10 @@ function continueJob(id: string, argv: string[]) {
     rmSync(dir, { recursive: true, force: true });
     throw e;
   }
-  rmSync(join(jobsDir(), id), { recursive: true, force: true });
-  return { job, worktree, branch: old.branch, containers };
+  // The new run is out and its id must reach the caller: a folder that stays is reported, not thrown.
+  let left: string | undefined;
+  try { rmSync(join(jobsDir(), id), { recursive: true, force: true }); } catch (e) { left = (e as Error).message; }
+  return { job, worktree, branch: old.branch, containers, ...(left === undefined ? {} : { left }) };
 }
 
 function status(id: string) {

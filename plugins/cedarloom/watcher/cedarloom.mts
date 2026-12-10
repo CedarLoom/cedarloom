@@ -47,8 +47,8 @@ import { brief, changedOwners, codeOwners, conflicted, countLine, decide, greenW
 // schedule: the scheduled run it is; coordinator: the coordinator job that started this worker; queued: a coordinator's issues the
 // owner's queue started, which have no ready label; role: what admitted() started it on, which its continuation takes again;
 // limited: it stopped at its host's usage limit (limitEnd) and waits to continue on the next candidate (continueLimited); stuck: its
-// continue failed, so it ends as a worker that failed.
-type Job = { job: string; runtime: string; repo: string; queued?: number[]; pr?: number; coordinator?: string; alerts?: string[]; red?: string; followUp?: boolean; conflict?: boolean; resumed?: string; issue?: number; closesIssue?: true; issues?: number[]; host?: Host; outcome?: true; closed?: true; worktree?: string; ready?: string; outOfTime?: boolean; schedule?: Run; branch: string; started: string; count?: string; handled?: boolean; asked?: boolean; waits?: boolean; stopped?: boolean; ended?: boolean; role?: Role; limited?: true; stuck?: true };
+// continue failed, so it ends as a worker that failed; first: the first run's id of a job that continued, which its ended event names.
+type Job = { job: string; runtime: string; repo: string; queued?: number[]; pr?: number; coordinator?: string; alerts?: string[]; red?: string; followUp?: boolean; conflict?: boolean; resumed?: string; issue?: number; closesIssue?: true; issues?: number[]; host?: Host; outcome?: true; closed?: true; worktree?: string; ready?: string; outOfTime?: boolean; schedule?: Run; branch: string; started: string; count?: string; handled?: boolean; asked?: boolean; waits?: boolean; stopped?: boolean; ended?: boolean; role?: Role; limited?: true; stuck?: true; first?: string };
 // limit: the run stopped at its host's usage limit, with the reset its output named (docs/runtime-adapters.md#command).
 type Limit = { host: Host; resetsAt: string | null };
 type Status = { status: 'running' | 'needs-you' | 'done' | 'failed' | 'stopped'; worktree?: string; result: { question: string | null; reason: string | null; summary?: string | null } | null; reason?: string; limit?: Limit };
@@ -141,7 +141,7 @@ function spent(job: Job): Tokens[] | null {
 function ended(job: Job, outcome: Exclude<Outcome, 'merged' | 'closed'> | null, strict = false) {
   if (job.issues !== undefined || job.schedule !== undefined || job.outcome) return;
   const kind = job.followUp ? (job.conflict ? 'conflict' : 'follow-up') : job.alerts || job.red ? 'fix' : 'build';
-  const event: Event = { event: 'ended', at: new Date().toISOString(), repo: job.repo, issue: job.issue ?? null, pr: job.pr ?? null, job: job.job, kind, start: job.started, outcome, runtime: /^[\w.:@-]{1,100}$/.test(job.runtime) ? job.runtime : 'other', host: job.host ?? null, tokens: spent(job) };
+  const event: Event = { event: 'ended', at: new Date().toISOString(), repo: job.repo, issue: job.issue ?? null, pr: job.pr ?? null, job: job.job, kind, start: job.started, outcome, runtime: /^[\w.:@-]{1,100}$/.test(job.runtime) ? job.runtime : 'other', host: job.host ?? null, tokens: spent(job), ...(job.first === undefined ? {} : { first: job.first }) };
   if (strict) task(event);
   else try { task(event); } catch (e) { return log(`${job.repo}: worker ${job.job}: task event ended not written: ${message(e)}`); }
   job.outcome = true;
@@ -1109,7 +1109,8 @@ function closeTask(repo: string, n: number, issue: number | null): Event {
 
 // Merged or closed: each job of a pull request of repo that prs (its open ones) no longer lists is stopped if it runs or waits and
 // goes through the adapter's cleanup (worktree, job folder, containers), and its review request is forgotten. A coordinator's worker
-// gets its pull request by its branch first (prOf); a coordinator goes once it ended and no job in jobs.json is a worker it started.
+// and a job that waits after its usage limit get their pull request by their branch first (prOf); a coordinator goes once it ended
+// and no job in jobs.json is a worker it started.
 // The adapter refuses a worktree with work only this machine holds: the job stays, logged, for the next poll and the daily cleanup.
 function retireClosed(repo: string, prs: Pick<Pr, 'number' | 'headRefName' | 'isCrossRepository'>[], poll: Poll) {
   const ofRepo = (j: Job) => j.repo.toLowerCase() === repo.toLowerCase();
@@ -1119,7 +1120,7 @@ function retireClosed(repo: string, prs: Pick<Pr, 'number' | 'headRefName' | 'is
   for (const at of poll.reviewsAsked.keys()) if (at.startsWith(`${repo}#`) && !open.has(Number(at.slice(repo.length + 1)))) poll.reviewsAsked.delete(at);
   // A worker that ended was linked at its end; one that runs or waits only here, while no open pull request has its branch.
   const linked = new Set<Job>();
-  for (const job of poll.jobs.filter((j) => ofRepo(j) && !j.handled && j.coordinator !== undefined && j.pr === undefined && !heads.has(j.branch))) {
+  for (const job of poll.jobs.filter((j) => ofRepo(j) && !j.handled && (j.coordinator !== undefined || j.limited) && j.pr === undefined && !heads.has(j.branch))) {
     try { if (prOf(job)) linked.add(job); } catch (e) { note(poll, `${repo} ${job.branch} worker ${job.job}`, `pull request not read: ${message(e)}`); }
   }
   for (const job of poll.jobs.filter((j): j is Job & { pr: number } => j.pr !== undefined && ofRepo(j) && !open.has(j.pr))) {
@@ -1625,8 +1626,8 @@ function continueLimited(poll: Poll) {
       const room = admitted(poll, job.role ?? { build: poll.cfg.models.build });
       if (!room.fits || !room.candidate) { note(poll, at, `worker ${job.job} waits to continue after its usage limit: ${room.line}`); continue; }
       const c = room.candidate;
-      const out = adapter(job.runtime, 'continue', job.job, '--host', c.host, '--permission-mode', poll.cfg.workerPermissionMode, '--model', c.model, ...(c.effort === undefined ? [] : ['--effort', c.effort])) as { job: string; worktree?: unknown };
-      const next: Job = { ...job, job: out.job, host: c.host, resumed: new Date().toISOString() };
+      const out = adapter(job.runtime, 'continue', job.job, '--host', c.host, '--permission-mode', poll.cfg.workerPermissionMode, '--model', c.model, ...(c.effort === undefined ? [] : ['--effort', c.effort])) as { job: string; worktree?: unknown; left?: unknown };
+      const next: Job = { ...job, job: out.job, first: job.first ?? job.job, host: c.host, resumed: new Date().toISOString() };
       for (const k of ['limited', 'outcome', 'worktree', 'ended', 'waits', 'asked'] as const) delete next[k];
       if (typeof out.worktree === 'string' && out.worktree) next.worktree = out.worktree;
       poll.jobs[poll.jobs.indexOf(job)] = next;
@@ -1634,7 +1635,7 @@ function continueLimited(poll: Poll) {
       for (const k of slots(next)) poll.running.add(k);
       poll.started[c.host] = (poll.started[c.host] ?? 0) + 1;
       writeJson(JOBS, poll.jobs);
-      note(poll, at, `worker ${job.job} continues as ${out.job} on ${c.host} ${c.model}`);
+      note(poll, at, `worker ${job.job} continues as ${out.job} on ${c.host} ${c.model}${typeof out.left === 'string' ? `; its old job folder stays: ${out.left}` : ''}`);
       // The new run is tracked: what follows logs its failure and leaves the job as it is.
       try {
         reserved(DIR, Date.now());
@@ -1728,6 +1729,8 @@ export function cycle(memory: Memory) {
       // A worker that waits for an answer still lives: no second worker beside it, and a merge, a close or a reply stops it.
       if (s.status === 'needs-you') { for (const k of slots(job)) running.add(k); waiting.set(live(job), job); }
       if (s.status === 'needs-you' && job.asked) continue;
+      // `stop` found it already ended at its usage limit: it ends as stopped, as one that waited to continue would.
+      if (s.limit && job.ended && job.issues === undefined) { job.stopped = true; delete job.ended; }
       // A coordinator is no step of its issue: it ends as below.
       if (s.limit && job.issues === undefined && !job.stopped && !job.outOfTime && !job.limited && !job.closed) {
         limitEnd(job, s.limit, jobs);

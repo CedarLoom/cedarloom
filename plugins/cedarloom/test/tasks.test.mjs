@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { closing } from '../watcher/tasks.mts';
+import { closing, fold } from '../watcher/tasks.mts';
 
 const SCRIPT = fileURLToPath(new URL('../watcher/tasks.mts', import.meta.url));
 const t = (hhmm) => `2026-12-01T${hhmm}:00.000Z`;
@@ -78,4 +78,11 @@ test('tasks: one record per task from its queue to its merge, a pull request\'s 
     // Of 300 minutes: queued 60, build 45 (beside the claim), CI 30, review 35, owner 60, fix 30, merge 30, and 10 in no phase.
     shares: { time: { queued: 0.2, build: 0.15, ci: 0.1, review: 0.117, owner: 0.2, wait: 0.033, fix: 0.1, merge: 0.1 }, tokens: null },
   });
+});
+
+test('tasks: a fix job that stopped at its usage limit before its pull request and the run that continued it are one task', () => {
+  const end = (job, at, pr, outcome, first) => ({ event: 'ended', at: t(at), repo: 'o/r', issue: null, pr, job, kind: 'fix', start: t('09:00'), outcome, runtime: 'plain', host: 'claude', tokens: null, ...(first ? { first } : {}) });
+  const closed = closing({ repo: 'o/r', issue: null, pr: 15, state: 'merged', opened: '2026-12-01T11:00:00Z', at: '2026-12-01T12:00:00Z', runs: [], texts: [], labels: [] });
+  const tasks = fold([end('a', '10:00', null, 'limit'), end('b', '11:30', 15, null, 'a'), closed]);
+  assert.deepEqual(tasks.map((k) => [k.pr, k.outcome, k.jobs.map((j) => j.outcome)]), [[15, 'merged', ['limit', null]]]);
 });

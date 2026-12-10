@@ -45,8 +45,20 @@ test('watcher usage limit: a follow-up that stopped at the claude limit pauses c
   assert.deepEqual(JSON.parse(readFileSync(join(dir, 'limits.json'), 'utf8')), { claude: '2099-12-03T14:00:00.000Z' });
   assert.ok(readFileSync(runs, 'utf8').split('\n').includes('continue old --host antigravity --permission-mode bypassPermissions --model gemini-3-pro-high'));
   const [job, ...more] = JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8'));
-  assert.deepEqual([{ ...job, resumed: undefined }, more], [{ job: 'new', runtime: adapter, repo: 'o/r', pr: 7, followUp: true, branch: 'feat/7-x', started, host: 'antigravity', role, resumed: undefined, worktree: '/w/new' }, []]);
+  assert.deepEqual([{ ...job, resumed: undefined }, more], [{ job: 'new', runtime: adapter, repo: 'o/r', pr: 7, followUp: true, branch: 'feat/7-x', started, host: 'antigravity', role, first: 'old', resumed: undefined, worktree: '/w/new' }, []]);
   const [{ at, tokens, ...event }] = readFileSync(join(dir, 'tasks.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
   assert.deepEqual(event, { event: 'ended', repo: 'o/r', issue: null, pr: 7, job: 'old', kind: 'follow-up', start: started, outcome: 'limit', runtime: 'other', host: 'claude' });
   assert.deepEqual(readFileSync(calls, 'utf8').split('\n').filter(Boolean), ['pr list -R o/r --state open --limit 200 --json number,headRefName,isCrossRepository']);
+});
+
+test('watcher usage limit: a worker that `cedarloom stop` found ended at its limit ends as stopped and does not continue', () => {
+  writeFileSync(runs, '');
+  writeFileSync(join(dir, 'jobs.json'), JSON.stringify([{ job: 'old', runtime: adapter, repo: 'o/r', pr: 7, followUp: true, branch: 'feat/7-x', started: new Date().toISOString(), host: 'claude', ended: true }]));
+  const log = console.log;
+  console.log = () => {};
+  try { cycle(memory()); } finally { console.log = log; }
+
+  assert.ok(!readFileSync(runs, 'utf8').includes('continue'));
+  const [job] = JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8'));
+  assert.deepEqual([job.job, job.stopped, job.limited], ['old', true, undefined]);
 });

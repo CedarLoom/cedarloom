@@ -95,10 +95,10 @@ An event names `at` (UTC), `repo` (`owner/repo`), `issue` and `pr` (`null` where
 
 - `queued`: the [start order](watcher.md#start-order) first held the ready issue in this watcher run;
 - `claimed`: a coordinator started for the issue;
-- `ended`: one of the watcher's workers ended, coordinators and scheduled runs apart: its job id, `kind` (`build`, `follow-up`, `conflict` or `fix`), `start`, `outcome`, `runtime`, `host` (where the watcher started it, the host a `limit` end names for a coordinator's worker, else `null` for one) and `tokens`;
+- `ended`: one of the watcher's workers ended, coordinators and scheduled runs apart: its job id, `kind` (`build`, `follow-up`, `conflict` or `fix`), `start`, `outcome`, `runtime`, `host` (where the watcher started it, the host a `limit` end names for a coordinator's worker, else `null` for one), `tokens` and, for a run that continues a job after its usage limit, `first` (the job id of its first run);
 - `closed`: its pull request merged or closed, with what GitHub holds of it: `state`, `pushed` (the first push), `opened`, the CI rounds, the reviews, the watcher's questions and each `needs-owner` label's time.
 
-The events of a pull request join those of the issue an event names beside it; a fix worker with neither is a task of its own. A worker's `tokens` come from the [usage scan](#usage-report) of its worktree's transcripts since it started: per host, model and account, its input, output, cache write and cache read tokens. They are `null` while the monitor is off, since the scan refuses then.
+The events of a pull request join those of the issue an event names beside it, and the runs of one `first` join the task any of them names; a fix worker with neither is a task of its own. A worker's `tokens` come from the [usage scan](#usage-report) of its worktree's transcripts since it started: per host, model and account, its input, output, cache write and cache read tokens. They are `null` while the monitor is off, since the scan refuses then.
 
 A record holds `repo`, `issue`, `pr`, `outcome`, `start` and `end` (`null` until it has an outcome), its jobs, and a start and end per phase:
 
