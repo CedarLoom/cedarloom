@@ -715,7 +715,9 @@ export function organizationRules(env: Env = process.env): { file: string; text:
   try {
     doc = JSON.parse(raw);
   } catch {
-    return /"rules"\s*:/.test(raw) ? { file: machine, error: `${shown(machine)}: not valid JSON, so its rules.extra cannot be read` } : undefined;
+    // The key may be cut off before its colon or spelled with \u escapes; decoding them catches every spelling of "rules".
+    const namesRules = /"rules"/.test(raw.replace(/\\u([0-9a-fA-F]{4})/g, (_, hex: string) => String.fromCharCode(parseInt(hex, 16))));
+    return namesRules ? { file: machine, error: `${shown(machine)}: not valid JSON, so its rules.extra cannot be read` } : undefined;
   }
   const rules = isObject(doc) ? doc['rules'] : undefined;
   if (rules === undefined) return undefined;
