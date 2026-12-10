@@ -3,7 +3,7 @@
 // processes from its install folder, and edits the machine config. It imports no plugin code and keeps no state of its own but
 // doctor's cache of the CedarLoom Directory's data.
 import { spawnSync, type SpawnSyncOptions } from 'node:child_process';
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statfsSync, statSync, writeFileSync } from 'node:fs';
+import { closeSync, existsSync, fstatSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statfsSync, statSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { basename, delimiter, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -897,7 +897,12 @@ const directoryCache = () => {
 };
 async function directoryFile(path: string): Promise<unknown> {
   const file = join(directoryCache(), path);
-  try { if (Date.now() - statSync(file).mtimeMs < 24 * HOUR) return JSON.parse(readFileSync(file, 'utf8')); } catch { /* fetched below */ }
+  // One handle for the age and the text, so both are of the same file.
+  let fd: number | undefined;
+  try {
+    fd = openSync(file, 'r');
+    if (Date.now() - fstatSync(fd).mtimeMs < 24 * HOUR) return JSON.parse(readFileSync(fd, 'utf8'));
+  } catch { /* fetched below */ } finally { if (fd !== undefined) closeSync(fd); }
   const res = await fetch(new URL(path, DIRECTORY), { signal: AbortSignal.timeout(15_000) });
   if (!res.ok) throw new Error(`${path}: HTTP ${res.status}`);
   const text = await res.text();
