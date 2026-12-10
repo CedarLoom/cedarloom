@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { delimiter, join, relative, resolve } from 'node:path';
+import { delimiter, dirname, join, relative, resolve } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { edit, inProgress, parse, queued } from '../src/cedarloom.mts';
@@ -276,6 +276,22 @@ esac
     ['needs-owner', 'o/r#2', 'https://github.com/o/r/pull/2'],
   ]);
 
+  // status counts them; the status line prints its counts, and without counts it prints none and starts a status that writes them.
+  const order = join(home, 'state', 'cedarloom', 'watcher', 'order.json');
+  mkdirSync(dirname(order), { recursive: true });
+  const start = (repo, number, held) => ({ class: 'issue', source: 'queue', repo, number, title: 't', priority: 'normal', held });
+  writeFileSync(order, JSON.stringify([start('o/r', 4, null), start('o/r', 5, 'the worker cap')]));
+  const line = 'cedarloom: 0 running, 3 owner steps, next o/r#5\n';
+  const status = todo('status');
+  assert.equal(status.stdout.split('\n')[0], line.trim(), status.stderr);
+  assert.equal(todo('statusline').stdout, line);
+  const counts = join(dirname(order), 'status-line.json');
+  rmSync(counts);
+  assert.equal(todo('statusline').stdout, '');
+  const pause = new Int32Array(new SharedArrayBuffer(4));
+  for (const end = Date.now() + 60_000; Date.now() < end && !readFileSync(counts, 'utf8');) Atomics.wait(pause, 0, 0, 200);
+  assert.equal(todo('statusline').stdout, line);
+
   const file = join(home, 'todo.sh');
   assert.equal(todo('todo', '--script', file).status, 0);
   const bash = (input) => spawnSync('bash', [file], { env: { PATH: `${bin}:/usr/bin:/bin`, CLAUDE_CONFIG_DIR: join(home, 'claude'), XDG_CONFIG_HOME: join(home, 'config'), XDG_STATE_HOME: join(home, 'state') }, input, encoding: 'utf8' });
@@ -491,7 +507,7 @@ if [ "$2" = list ]; then echo '${JSON.stringify([{ name: 'cedarloom', path: join
 
   // Without Claude Code's install, each other host's own one runs.
   const noClaude = { CLAUDE_CONFIG_DIR: join(home, 'none') };
-  const missing = run('codex', 'status', noClaude);
+  const missing = run('codex', 'list', noClaude);
   assert.equal(missing.status, 1);
   assert.match(missing.stderr, /Codex.*codex plugin add cedarloom@cedarloom/);
   // The newest version folder of Codex's cache; the older one holds no plugin.
@@ -500,7 +516,7 @@ if [ "$2" = list ]; then echo '${JSON.stringify([{ name: 'cedarloom', path: join
   // The new host's loader checks a change of pluginHost.
   rmSync(file);
   assert.equal(cli.env({ ...noClaude, CODEX_HOME: codex })('config', 'set', 'pluginHost', 'codex').status, 0);
-  assert.equal(run('codex', 'status', noClaude).status, 0);
+  assert.equal(run('codex', 'list', noClaude).status, 0);
   const codexUpdate = run('codex', 'update', noClaude);
   assert.equal(codexUpdate.status, 0, codexUpdate.stderr);
   assert.equal(codexUpdate.calls, 'codex plugin marketplace upgrade cedarloom\ncodex plugin add cedarloom@cedarloom\n');

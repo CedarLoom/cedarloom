@@ -1,6 +1,6 @@
 # CedarLoom config, watcher, labels and issue template
 
-Contents: [Current config](#current-config), [Repo config](#repo-config), [Machine config](#machine-config), [Watcher start and stop](#watcher-start-and-stop), [Labels](#labels), [Issue template](#issue-template), [Review and report](#review-and-report).
+Contents: [Current config](#current-config), [Repo config](#repo-config), [Machine config](#machine-config), [Watcher start and stop](#watcher-start-and-stop), [Status line](#status-line), [Labels](#labels), [Issue template](#issue-template), [Review and report](#review-and-report).
 
 `<owner/repo>` is the repository `git remote get-url origin` names, so a fork's clone never reaches its upstream. `<workflow skill folder>` is the folder of the `cedarloom:workflow` skill. `check` below is `node <workflow skill folder>/config.mts`, the loader every CedarLoom caller reads the config through. Its keys, layers and values are the only ones setup writes ([Model map](https://github.com/CedarLoom/cedarloom/blob/main/docs/plugins.md#model-map), [watcher config](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher.md#config)); `check` exits 0 for a config it takes, and each error line names the file and the key: every check also reads the machine config, so an error that names it is the machine config's.
 
@@ -60,6 +60,10 @@ node <plugin folder>/watcher/cedarloom.mts stop
 
 Resolve `<plugin folder>` when the skill runs: the `installPath` of the `"scope": "user"` entry of `cedarloom@cedarloom` in Claude Code's `installed_plugins.json` (in `$CLAUDE_CODE_PLUGIN_CACHE_DIR` when set, else in `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/plugins`). Say that each plugin update moves it. Without a user-scope install, print the commands with the placeholder and link [Start and stop](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher.md#start-and-stop).
 
+## Status line
+
+Offer, with Claude Code selected and the `cedarloom` command on PATH, where `statusLine` is unset in `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/settings.json`: Claude Code's status line with the watcher's running jobs, the owner's open steps and the next start, recommending it. It reads counts `cedarloom status` refreshes every 5 minutes in the background, never GitHub on a render. Accepted, it is the user's step, as the skill writes no user settings: add `"statusLine": { "type": "command", "command": "cedarloom statusline" }` to that file; removing the key switches it off.
+
 ## Labels
 
 `labels.mjs` below is `node <skill folder>/labels.mjs` (`<skill folder>` is the folder of this skill; Claude Code: `${CLAUDE_SKILL_DIR}`); it holds the label set and each label's meaning.
@@ -74,4 +78,4 @@ Offer, accepted or declined: where the repository has no `.github/ISSUE_TEMPLATE
 ## Review and report
 
 - Review: each new or changed config passes `check` (the machine config as above), and holds only the keys and values the plan named. No refused key stays. The machine config's `models` and `hosts` changed only where the user answered to write the roles or named the changes, and other keys only as answered.
-- Report: each config item with each stale key it dropped, the watcher's start and stop commands, and each label not created.
+- Report: each config item with each stale key it dropped, the watcher's start and stop commands, the accepted status line step, and each label not created.

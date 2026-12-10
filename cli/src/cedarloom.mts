@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 // The cedarloom command (cli/README.md): runs the watcher and the config loader of the installed CedarLoom plugin as child
-// processes from its install folder, and edits the machine config. It imports no plugin code and keeps no state of its own.
-import { spawnSync, type SpawnSyncOptions } from 'node:child_process';
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statfsSync, statSync, writeFileSync } from 'node:fs';
+// processes from its install folder, and edits the machine config. It imports no plugin code and keeps no state of its own but the
+// status line's counts.
+import { spawn, spawnSync, type SpawnSyncOptions } from 'node:child_process';
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statfsSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { basename, delimiter, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -39,7 +40,8 @@ const HOUR = 3_600_000;
 const REPORT_USAGE = 'report [24h | 7d | 30d | all] [--since <period or date>] [--host <host>] [--project <name>] [--hash-projects]';
 export const USAGE = `usage: cedarloom <command>
 
-  start | stop | status            start, stop or check the watcher (stop also stops its workers)
+  start | stop | status            start, stop or check the watcher (stop also stops its workers); status also counts running jobs and owner steps and names the next start
+  statusline                       that count line for Claude Code's status line, from the counts status last wrote, refreshed in the background every 5 minutes
   logs [-f] [-n <lines>]           the last lines of the watcher's log (50), -f to follow it
   list                             the watcher's workers, coordinators and scheduled runs
   poll                             wake the watcher for a poll now
@@ -65,7 +67,7 @@ export const USAGE = `usage: cedarloom <command>
   --help | --version`;
 
 export type Command =
-  | { name: 'start' | 'stop' | 'status' | 'list' | 'poll' | 'update' | 'config show' | 'config compare' | 'help' | 'version' }
+  | { name: 'start' | 'stop' | 'status' | 'statusline' | 'list' | 'poll' | 'update' | 'config show' | 'config compare' | 'help' | 'version' }
   | { name: 'doctor'; json: boolean }
   | { name: 'todo'; json: boolean; script?: string; check?: { kind: string; target: string } }
   | { name: 'overview'; json: boolean; since: number }
@@ -92,7 +94,7 @@ export function parse(argv: string[]): Command {
   const count = (n: number) => { if (argv.length !== n) throw new Usage(`${first}: wrong number of arguments`); };
   if (extra.length) throw new Usage('too many arguments');
   switch (first) {
-    case 'start': case 'stop': case 'status': case 'list': case 'poll': case 'update':
+    case 'start': case 'stop': case 'status': case 'statusline': case 'list': case 'poll': case 'update':
       count(1);
       return { name: first };
     case 'doctor':
@@ -483,8 +485,23 @@ const startTable = (rows: StartRow[]) => table(['#', 'CLASS', 'SOURCE', 'PRIORIT
 
 const shown = (value: unknown) => (value === null || value === undefined ? 'never' : String(value));
 
+// The counts status writes and the plugin's watcher/status-line.mts prints, in the watcher's state folder.
+const statusFile = () => join(stateFolder(), 'status-line.json');
+// The status line refreshes older counts, so a waiting step shows within minutes and no render reads GitHub.
+const STATUS_TTL = 5 * 60_000;
+const statusPrint = (options: SpawnSyncOptions = {}) => run(process.execPath, [join(pluginFolder(), 'watcher', 'status-line.mts')], options);
+
 function status() {
   const s = watcher('status');
+  const next = startOrder().find((r) => r.held !== null);
+  const summary = { at: new Date().toISOString(), running: watcher<Job[]>('list').filter((j) => j.status === 'running').length, steps: openSteps().length, next: next ? `${next.repo}${next.number === null ? '' : `#${next.number}`}` : null };
+  const file = statusFile();
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(`${file}.${process.pid}`, JSON.stringify(summary));
+  renameSync(`${file}.${process.pid}`, file);
+  const line = statusPrint();
+  if (line.status !== 0) throw new Error(line.stderr || 'the plugin\'s status line failed');
+  process.stdout.write(line.stdout);
   console.log(s['running'] ? `watcher: running, process ${s['pid']}` : 'watcher: not running');
   // Absent before a first start; null after a SIGKILL or a power loss.
   if ('ended' in s) console.log(`last end: ${s['ended'] ?? 'not logged'}`);
@@ -492,6 +509,22 @@ function status() {
   console.log(`log: ${s['log']}`);
   const host = pluginHost();
   console.log(`cedarloom ${VERSION}; ${PLUGIN} ${installOf(host)?.version ?? 'not installed'} in ${PLUGIN_HOSTS[host].name}`);
+}
+
+// Claude Code's status line: the counts status last wrote. Older than STATUS_TTL, or none yet, they start one status in the
+// background; the file's time moves first, so the renders meanwhile start none.
+function statusLine() {
+  const file = statusFile();
+  let age = Infinity;
+  try { age = Date.now() - statSync(file).mtimeMs; } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; }
+  if (age > STATUS_TTL) {
+    if (age === Infinity) {
+      mkdirSync(dirname(file), { recursive: true });
+      try { writeFileSync(file, '', { flag: 'wx' }); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e; }
+    } else utimesSync(file, new Date(), new Date());
+    spawn(process.execPath, [realpathSync(process.argv[1] ?? ''), 'status'], { detached: true, stdio: 'ignore' }).unref();
+  }
+  process.exitCode = statusPrint({ stdio: 'inherit' }).status;
 }
 
 // The watcher's log, at the path its status names, through tail.
@@ -1580,6 +1613,7 @@ function main(c: Command) {
     case 'start': return start();
     case 'stop': return stop();
     case 'status': return status();
+    case 'statusline': return statusLine();
     case 'list': return list();
     case 'logs': return logs(c.follow, c.lines);
     case 'poll': return console.log(`watcher: ${watcher('poll')['watcher']}`);

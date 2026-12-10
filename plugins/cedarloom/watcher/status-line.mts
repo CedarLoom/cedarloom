@@ -1,0 +1,34 @@
+// Claude Code's status line and the summary line of `cedarloom status`: running jobs, the owner's open steps and the next start, from
+// status-line.json in the watcher's state folder, which `cedarloom status` writes. It reads that file alone, never GitHub.
+// Usage: node status-line.mts
+import { readFileSync, realpathSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { isAbsolute, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+// Older counts name their age.
+const STALE = 15 * 60_000;
+// The XDG spec ignores a relative XDG_STATE_HOME.
+const XDG = process.env['XDG_STATE_HOME'];
+const FILE = join(XDG && isAbsolute(XDG) ? XDG : join(homedir(), '.local', 'state'), 'cedarloom', 'watcher', 'status-line.json');
+
+// The line of the summary in file at now: empty while the file is absent or empty (a refresh runs); throws on any other content.
+export function statusLine(file = FILE, now = Date.now()): string {
+  let text = '';
+  try { text = readFileSync(file, 'utf8'); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; }
+  if (!text) return '';
+  const s = JSON.parse(text) as { at?: unknown; running?: unknown; steps?: unknown; next?: unknown } | null;
+  const count = (n: unknown): n is number => Number.isInteger(n) && (n as number) >= 0;
+  const at = typeof s?.at === 'string' ? Date.parse(s.at) : NaN;
+  if (!s || !count(s.running) || !count(s.steps) || Number.isNaN(at) || !(s.next === null || typeof s.next === 'string')) throw new Error('not a status summary; cedarloom status writes it again');
+  return [
+    `cedarloom: ${s.running} running`,
+    `${s.steps} owner step${s.steps === 1 ? '' : 's'}`,
+    ...(s.next ? [`next ${s.next.replace(/[\p{Cc}\p{Cf}]/gu, '?')}`] : []),
+  ].join(', ') + (now - at > STALE ? ` (${Math.floor((now - at) / 60_000)}m ago)` : '');
+}
+
+const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } };
+if (isMain()) {
+  try { const out = statusLine(); if (out) console.log(out); } catch (e) { console.error(`${FILE}: ${(e as Error).message}`); process.exitCode = 1; }
+}
