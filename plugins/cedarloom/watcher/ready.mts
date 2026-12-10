@@ -13,11 +13,12 @@ export type Open = { by: string; files: string[] };
 
 // The priority labels the watcher creates, with their descriptions. Any cl:p<number> ranks by its number, the lowest first.
 export const PRIORITIES = [['cl:p1', 'CedarLoom priority 1: starts before cl:p2'], ['cl:p2', 'CedarLoom priority 2, as an unlabelled issue: starts before cl:p3'], ['cl:p3', 'CedarLoom priority 3: starts after unlabelled ready issues']] as const;
-// An issue's priority: the lowest number of its cl:p<number> labels, 2 without one.
-const rank = (issue: ReadyIssue) => {
-  const numbers = issue.labels.flatMap((l) => /^cl:p(\d{1,9})$/i.exec(l.name)?.[1] ?? []).map(Number);
-  return numbers.length ? Math.min(...numbers) : 2;
-};
+// An issue's cl:p<number> label of the lowest number, in lower case; null without one.
+export const priority = (labels: { name: string }[]) => labels.map((l) => l.name.toLowerCase()).filter((n) => /^cl:p\d{1,9}$/.test(n)).sort((a, b) => Number(a.slice(4)) - Number(b.slice(4)))[0] ?? null;
+// An issue's priority: the number of its priority label, 2 without one.
+const rank = (issue: ReadyIssue) => Number(priority(issue.labels)?.slice(4) ?? 2);
+// The value of an issue body's Size line (`**Size:** M`), null without one.
+export const size = (body: string) => /^[*_\s]*Size[*_]*:[*_]*[ \t]*(\S.*?)[ \t]*$/im.exec(body)?.[1] ?? null;
 
 // The paths an issue's body names: each word with a / or a file extension, without a leading ./ or / and trailing punctuation, and
 // a link to a file on GitHub (`.../blob/<ref>/<path>`) as its path.

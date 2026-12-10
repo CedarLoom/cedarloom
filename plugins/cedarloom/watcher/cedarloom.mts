@@ -29,7 +29,7 @@ import { listeners, waker } from './events.mts';
 import { ANSWERS, readings, step, type Incident } from './machine.mts';
 import { enabledOf, limitsOf, priorityOf, scopeRoom, startInOrder, type Limits, type Priority, type Scope, type Start, type Watch } from './order.mts';
 import { ENTRY, resolve } from './queue.mts';
-import { coordinatorBrief, parkedBehind, paths, pick, PRIORITIES, tier, type Open } from './ready.mts';
+import { coordinatorBrief, parkedBehind, paths, pick, priority, PRIORITIES, size, tier, type Open } from './ready.mts';
 import { supervise } from './supervisor.mts';
 import { closing, tokensOf, type Event, type Outcome, type Tokens } from './tasks.mts';
 import { kept, mergesSince, runBrief, runReport, RUNS, runTitle, scheduled, trigger, type Kept, type Run, type Schedules } from './schedules.mts';
@@ -87,6 +87,8 @@ const COORDINATED = join(DIR, '..', 'coordinate');
 const QUEUE = join(DIR, 'queue.json');
 // order.json: the last poll's starts in the start order (startAll), which the cedarloom command's queue and overview print.
 const ORDER = join(DIR, 'order.json');
+// ready.json: each repository's ready issues as its last ready read found them (pollIssues), which the cedarloom command's overview prints.
+const READY = join(DIR, 'ready.json');
 // The queue's key in issuesRead, which no owner/repo is.
 const QUEUE_READ = 'queue';
 const JOBS = join(DIR, 'jobs.json'), WATCHER = join(DIR, 'watcher.json'), ALERTS = join(DIR, 'alerts.json'), SCHEDULES = join(DIR, 'schedules.json'), TASKS = join(DIR, 'tasks.jsonl');
@@ -1177,8 +1179,18 @@ function pollIssues(repo: string, clone: () => string, base: string, prs: Pr[], 
   const listed = labelled ? JSON.parse(gh('issue', 'list', '-R', repo, '--label', ready, '--state', 'open', '--limit', '100', '--json', 'number,title,labels,createdAt,updatedAt,body')) as Omit<Queued, 'queued'>[] : [];
   // shortcut: the newest 100 ready issues only; page through gh api once a repository keeps more ready.
   const issues: (Omit<Queued, 'queued'> & { queued?: number })[] = [...queued, ...listed.filter((i) => !queued.some((q) => q.number === i.number))];
-  if (!issues.length) return note(poll, at, 'none');
   const free = (i: (typeof issues)[number]) => !i.labels.some((l) => [SESSION, NEEDS_OWNER].includes(l.name.toLowerCase()));
+  // This read into ready.json; blockers null where it read none (a held issue, or no room). An unreadable file is this file's own
+  // cache, so it starts over.
+  // shortcut: a repository whose ready issues are no longer read keeps its last entry, with its read time; drop it when that misleads.
+  const board = (blockersOf: (i: (typeof issues)[number]) => string[] | null) => {
+    let kept: Record<string, unknown> = {};
+    try { kept = readJson(READY, {}); } catch { /* starts over */ }
+    const entry = { repo, read: new Date().toISOString(), issues: issues.map((i) => ({ number: i.number, title: i.title, priority: priority(i.labels), size: size(i.body), blockers: blockersOf(i) })) };
+    try { writeJson(READY, { ...kept, [repo.toLowerCase()]: entry }); } catch (e) { note(poll, 'ready', `not written: ${message(e)}`); }
+  };
+  board(() => null);
+  if (!issues.length) return note(poll, at, 'none');
   const first = issues.find(free);
   if (!first) return note(poll, at, `${issues.length} held`);
   // An issue as a ready start of the start order; waits: one held at this read, with why.
@@ -1213,6 +1225,7 @@ function pollIssues(repo: string, clone: () => string, base: string, prs: Pr[], 
   const open = openFiles(repo, prs, poll).filter((o) => !idle.has(o.by));
   // A queued issue's blockers were read with the queue: it comes here only once none is open.
   const candidates = issues.map((i) => ({ number: i.number, labels: i.labels, named: paths(i.body), ...(i.queued !== undefined ? { queued: i.queued, labeler: null, blockers: [] } : free(i) ? { labeler: labeler(i.number, i.updatedAt), blockers: blockers(i.number) } : { labeler: null, blockers: [] }) }));
+  board((i) => (free(i) || i.queued !== undefined ? candidates.find((c) => c.number === i.number)?.blockers ?? null : null));
   const { picked, skipped } = pick(candidates, { trusted: writes, ...limit, hot, open });
   for (const { number, reason } of skipped) {
     if (reason === `it waits for ${limit.waits}`) waiting();
