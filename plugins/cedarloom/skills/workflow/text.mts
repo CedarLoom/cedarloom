@@ -7,7 +7,7 @@
 // A "warning:" line (two sentences that may say one fact twice) changes no exit code.
 // Exit 2 on a usage error or a file it cannot read.
 import { execFileSync } from 'node:child_process';
-import { closeSync, constants, openSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { closeSync, constants, fstatSync, openSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { program } from '../../hooks/git-program.mts';
@@ -153,41 +153,66 @@ export function fill(kind: string, values: Values): { text: string; problems: []
 // A template's closing line left for the writer (`Closes #`) needs the issue filled in, or None for a task without one.
 export const check = (text: string, template = '') => {
   const fixed = new Set(template.split('\n').map((line) => line.trim()).filter(Boolean));
-  const result = lint(uncommented(text.replace(/```[\s\S]*?```|~~~[\s\S]*?~~~/g, '')).split(/\n\s*\n/)
+  const body = uncommented(text.replace(/```[\s\S]*?```|~~~[\s\S]*?~~~/g, ''));
+  const result = lint(body.split(/\n\s*\n/)
     .map((block) => block.split('\n').filter((line) => !/^\s*(\||#{1,6}(\s|$))/.test(line) && !fixed.has(line.trim())).join('\n'))
     .map((value, i) => ({ where: `paragraph ${i + 1}`, value, instruction: false })));
-  if (/^\s*(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?) #\s*$/im.test(template) && !/^\s*(?:(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?) [\w.-]+\/[\w.-]+#[1-9]\d*|none)\s*$/im.test(uncommented(text))) {
+  const empty = /^\s*(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?) #\s*$/im;
+  if (empty.test(template) && (empty.test(body) || !/^\s*(?:(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?) [\w.-]+\/[\w.-]+#[1-9]\d*|none)\s*$/im.test(body))) {
     result.problems.push("closing line: write Closes owner/repo#number for the task's issue, or None when it has none");
   }
   return result;
 };
 
 const entries = (folder: string) => { try { return readdirSync(folder); } catch { return undefined; } };
-const FRONT_MATTER = /^---\r?\n[\s\S]*?\r?\n---\r?\n+/;
+// An issue template's front matter (name, about, labels) is GitHub's, not part of the body.
+const FRONT_MATTER = /^---\r?\n[\s\S]*?\r?\n---(?:\r?\n)+/;
 // A shown line of a server's or a program's text: no control or bidirectional characters that rewrite the terminal.
 const shown = (value: string) => (value.trim().split('\n')[0] ?? '').replace(/[\p{Cc}\p{Cf}]/gu, '?');
+// A template file of the checkout, never through a link (one could copy a file from outside it into a public body) or a FIFO.
+const readOwn = (file: string) => {
+  const fd = openSync(file, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
+  try {
+    if (!fstatSync(fd).isFile()) throw new Error(`${file} is no regular file`);
+    return readFileSync(fd, 'utf8');
+  } finally { closeSync(fd); }
+};
+const notFound = (error: unknown) => /HTTP 404/.test(String((error as { stderr?: unknown }).stderr ?? ''));
 
-// The template a new pull request (pr) or work issue (issue) starts from, as GitHub finds it: the checkout's own (any case of the
-// name; a pull request's in .github/, the root or docs/), else the owner's default in <owner>/.github, read through gh.
+// The template a new pull request (pr) or work issue (issue) starts from, as GitHub finds it: the checkout's own, else the owner's
+// default in <owner>/.github, read through gh; either in any case of the name, a pull request's in .github/, the root or docs/.
 // A checkout with issue templates of its own and no work.md among them gets none: GitHub then shows no default of the owner.
 export function template(kind: 'pr' | 'issue', owner: string, folder = '.', gh = program('gh')): { text: string; from: string } | { text: null; note: string } {
   const name = kind === 'pr' ? 'pull_request_template.md' : 'work.md';
+  const places = kind === 'pr' ? ['.github', '', 'docs'] : ['.github/ISSUE_TEMPLATE'];
+  const body = (text: string) => (kind === 'issue' ? text.replace(FRONT_MATTER, '') : text);
   const fallback = `fill the ${kind === 'pr' ? 'pr' : 'goal or bug'} kind`;
-  for (const place of kind === 'pr' ? ['.github', '', 'docs'] : [join('.github', 'ISSUE_TEMPLATE')]) {
+  for (const place of places) {
     const found = entries(join(folder, place))?.find((entry) => entry.toLowerCase() === name);
-    if (found) return { text: readFileSync(join(folder, place, found), 'utf8').replace(FRONT_MATTER, ''), from: join(place, found) };
+    if (found) return { text: body(readOwn(join(folder, place, found))), from: join(place, found) };
   }
   if (kind === 'issue' && entries(join(folder, '.github', 'ISSUE_TEMPLATE'))?.length) return { text: null, note: `the repository's own issue templates hold no ${name}: ${fallback}` };
-  const path = `.github/${kind === 'pr' ? name : `ISSUE_TEMPLATE/${name}`}`;
-  if (!gh) return { text: null, note: `gh is not on PATH, so ${owner}/.github/${path} was not read: ${fallback}` };
+  if (!gh) return { text: null, note: `gh is not on PATH, so ${owner}/.github was not read: ${fallback}` };
+  const api = (path: string, raw: boolean) => execFileSync(gh, ['api', ...(raw ? ['-H', 'Accept: application/vnd.github.raw+json'] : []), `repos/${owner}/.github/contents/${path}`], {
+    env: { ...process.env, GH_PROMPT_DISABLED: '1' }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 30_000, killSignal: 'SIGKILL', windowsHide: true,
+  });
   try {
-    const text = execFileSync(gh, ['api', '-H', 'Accept: application/vnd.github.raw+json', `repos/${owner}/.github/contents/${path}`], {
-      env: { ...process.env, GH_PROMPT_DISABLED: '1' }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 30_000, killSignal: 'SIGKILL', windowsHide: true,
-    });
-    return { text: text.replace(FRONT_MATTER, ''), from: `${owner}/.github/${path}` };
+    for (const place of places) {
+      let listed: unknown;
+      try {
+        listed = JSON.parse(api(place, false));
+      } catch (error) {
+        if (notFound(error)) continue;
+        throw error;
+      }
+      const found = Array.isArray(listed) ? (listed as { name?: unknown; type?: unknown }[]).find((entry) => entry.type === 'file' && String(entry.name).toLowerCase() === name)?.name : undefined;
+      if (typeof found !== 'string') continue;
+      const path = place ? `${place}/${found}` : found;
+      return { text: body(api(path, true)), from: `${owner}/.github/${path}` };
+    }
+    return { text: null, note: `neither the checkout nor ${owner}/.github has a ${kind === 'pr' ? 'pull request' : 'work issue'} template: ${fallback}` };
   } catch (error) {
-    const said = shown(String((error as { stderr?: unknown }).stderr ?? '')) || shown((error as Error).message);
-    return { text: null, note: /HTTP 404/.test(said) ? `neither the checkout nor ${owner}/.github has a ${kind === 'pr' ? 'pull request' : 'work issue'} template: ${fallback}` : `could not read ${owner}/.github/${path} (${said}): ${fallback}` };
+    return { text: null, note: `could not read the templates of ${owner}/.github (${shown(String((error as { stderr?: unknown }).stderr ?? '')) || shown((error as Error).message)}): ${fallback}` };
   }
 }
 

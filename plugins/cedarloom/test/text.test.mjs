@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -116,28 +116,34 @@ test('check refuses a template closing line left empty', () => {
   assert.deepEqual(check('## Linked issue\n\nCloses #\n', template), ["closing line: write Closes owner/repo#number for the task's issue, or None when it has none"]);
   assert.deepEqual(check('## Linked issue\n\nRelated: acme/app#7\n', template), ["closing line: write Closes owner/repo#number for the task's issue, or None when it has none"]);
   assert.deepEqual(check('## Linked issue\n\nCloses acme/app#7\n', template), []);
+  assert.deepEqual(check('## Linked issue\n\nCloses #\n\n## Risk\n\nNone\n', template), ["closing line: write Closes owner/repo#number for the task's issue, or None when it has none"]);
   assert.deepEqual(check('## Linked issue\n\nNone\n', template), []);
 });
 
 test('template takes the checkout\'s own, else the owner\'s default, and says why there is none', () => {
   const root = mkdtempSync(join(tmpdir(), 'text-template-'));
-  // A fake gh: prints the path it was asked for, or fails as gh does for a missing file.
+  // A fake gh: lists an upper-case template in every folder and prints the path of a file it was asked for, or fails as gh does for a missing one.
   const gh = join(root, 'gh');
-  writeFileSync(gh, '#!/bin/sh\nprintf -- "---\\nname: x\\n---\\n\\n## From %s\\n" "$4"\n', { mode: 0o755 });
+  writeFileSync(gh, '#!/bin/sh\nif [ "$2" = -H ]; then printf -- "---\\n\\n## From %s\\n" "$4"; else echo \'[{"name":"PULL_REQUEST_TEMPLATE.md","type":"file"}]\'; fi\n', { mode: 0o755 });
   const missing = join(root, 'gh-404');
   writeFileSync(missing, '#!/bin/sh\necho "gh: Not Found (HTTP 404)" >&2\nexit 1\n', { mode: 0o755 });
   const own = join(root, 'own');
   mkdirSync(join(own, 'docs'), { recursive: true });
   writeFileSync(join(own, 'docs', 'PULL_REQUEST_TEMPLATE.md'), '## Own\n');
   assert.deepEqual(template('pr', 'acme', own, gh), { text: '## Own\n', from: join('docs', 'PULL_REQUEST_TEMPLATE.md') });
-  // A checkout without one: the command reads the owner's default through the gh on PATH and drops its front matter.
+  // A checkout without one: the command reads the owner's default through the gh on PATH, front matter kept for a pull request.
   const bare = join(root, 'bare');
   mkdirSync(bare);
   const out = execFileSync(process.execPath, [fileURLToPath(new URL('../skills/workflow/text.mts', import.meta.url)), 'template', 'pr', 'acme', 'pr.md'], { cwd: bare, env: { ...process.env, PATH: `${root}${delimiter}${process.env.PATH}` }, encoding: 'utf8' });
-  assert.equal(out, 'pr.md (from acme/.github/.github/pull_request_template.md)\n');
-  assert.equal(readFileSync(join(bare, 'pr.md'), 'utf8'), '## From repos/acme/.github/contents/.github/pull_request_template.md\n');
+  assert.equal(out, 'pr.md (from acme/.github/.github/PULL_REQUEST_TEMPLATE.md)\n');
+  assert.equal(readFileSync(join(bare, 'pr.md'), 'utf8'), '---\n\n## From repos/acme/.github/contents/.github/PULL_REQUEST_TEMPLATE.md\n');
   assert.deepEqual(template('issue', 'acme', bare, missing), { text: null, note: 'neither the checkout nor acme/.github has a work issue template: fill the goal or bug kind' });
   mkdirSync(join(own, '.github', 'ISSUE_TEMPLATE'), { recursive: true });
   writeFileSync(join(own, '.github', 'ISSUE_TEMPLATE', 'bug.yml'), 'name: Bug\n');
   assert.deepEqual(template('issue', 'acme', own, gh), { text: null, note: "the repository's own issue templates hold no work.md: fill the goal or bug kind" });
+  // A linked template is never read: it could copy a file from outside the checkout into a public body.
+  const linked = join(root, 'linked');
+  mkdirSync(linked);
+  symlinkSync(join(root, 'gh'), join(linked, 'pull_request_template.md'));
+  assert.throws(() => template('pr', 'acme', linked, gh), { code: 'ELOOP' });
 });
