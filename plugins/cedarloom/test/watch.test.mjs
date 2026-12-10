@@ -205,8 +205,8 @@ test('watch: a parked draft never merges or gets a follow-up while it waits, and
   // A green parked draft with no hold resumes too, and one whose resume left the head goes to the owner.
   assert.equal(decide(pr({ isDraft: true, labels: [{ name: 'cl:parked' }], mergeStateStatus: 'DRAFT' }), ctx({ parkedBy: null })).action, 'follow-up');
   assert.deepEqual(decide(draft, ctx({ parkedBy: null, texts: [say('me', 'OWNER', `${countLine(d)}${AGENT}`, '2026-12-01T10:00:00Z')] })), { action: 'needs-owner', reason: `a follow-up left the head at ${HEAD}` });
-  // The label on a pull request that is no draft parks nothing.
-  assert.equal(decide(pr({ labels: [{ name: 'cl:parked' }] }), ctx({ parkedBy: 'held' })).action, 'merge');
+  // A labelled draft that is not the watcher's own (no parkedBy) stays a draft: anyone with triage rights can set the label.
+  assert.deepEqual(decide(draft, ctx()), { action: 'skip', reason: 'a draft' });
 });
 
 test('watch: a pull request that waits for a review asks the owners of its changed files, else the fallback, never its author or anyone asked', () => {

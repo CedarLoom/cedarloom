@@ -930,10 +930,12 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
   const ownerTakes = (pr: Pr) => { label(repo, pr.number); pr.labels = [...pr.labels, { name: NEEDS_OWNER }]; };
   // Read once a pull request may lose a stale cl:session.
   let coordinated: ((branch: string) => boolean) | undefined;
-  // Why each parked draft still waits (ready.mts parkedBehind); the files are read only while the repository has one.
-  const files = prs.some(parked) ? openFiles(repo, prs, poll) : [];
-  const open = prs.map((pr, i) => ({ by: `#${pr.number}`, files: files[i]?.files ?? [], number: pr.number, parked: parked(pr) }));
-  const parkedBy = new Map(prs.filter(parked).map((pr) => [pr.number, parkedBehind(pr.number, open, cfg.hotFiles)]));
+  // Why each parked draft still waits (ready.mts parkedBehind); the files are read only while the repository has one. Only the watcher's
+  // own drafts count as parked: anyone with triage rights can set the label.
+  const ours = (pr: Pr) => parked(pr) && pr.author?.login.toLowerCase() === poll.self?.toLowerCase();
+  const files = prs.some(ours) ? openFiles(repo, prs, poll) : [];
+  const open = prs.map((pr, i) => ({ by: `#${pr.number}`, files: files[i]?.files ?? [], number: pr.number, parked: ours(pr) }));
+  const parkedBy = new Map(prs.filter(ours).map((pr) => [pr.number, parkedBehind(pr.number, open, cfg.hotFiles)]));
   for (const pr of prs) {
     // After a rate limit the rest of this poll leaves GitHub alone: the next poll reads the repository again.
     if (ghRun.paused()) throw new Error('GitHub calls paused after a rate limit, the rest of this repository waits for the next poll');
@@ -949,8 +951,8 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
         log(`${at}: ${SESSION} removed, no worker on it and quiet for ${cfg.sessionHours} hours`);
       }
       const quiet = poll.unanswered.get(at);
-      const state = JSON.stringify([pr.updatedAt, pr.mergeable, pr.mergeStateStatus, pr.reviewDecision, pr.statusCheckRollup, defaultHead?.oid, cfg.resumeOnReply, cfg.trustedAuthors, running, waiting !== undefined]);
-      const skipped = held(pr, running, waiting !== undefined, cfg.resumeOnReply, mergers, parkedBy.get(pr.number) ?? null) ?? (quiet?.state === state ? quiet.reason : null);
+      const state = JSON.stringify([pr.updatedAt, pr.mergeable, pr.mergeStateStatus, pr.reviewDecision, pr.statusCheckRollup, defaultHead?.oid, cfg.resumeOnReply, cfg.trustedAuthors, running, waiting !== undefined, parkedBy.get(pr.number)]);
+      const skipped = held(pr, running, waiting !== undefined, cfg.resumeOnReply, mergers, parkedBy.get(pr.number)) ?? (quiet?.state === state ? quiet.reason : null);
       let d: Decision;
       let all: Text[] = [];
       if (skipped) d = { action: 'skip', reason: skipped };
@@ -963,7 +965,7 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
         const last = labelTimes(repo, pr.number);
         const resume = cfg.resumeOnReply ? { labelled: last('labeled', NEEDS_OWNER), unlabelled: last('unlabeled', NEEDS_OWNER) } : null;
         const unsigned = () => signs(pr.baseRefName) && unverified(repo, pr.number);
-        d = decide(pr, { threads: () => reviewThreads(repo, pr.number), unsigned, texts: all, trust, headDate, sessionEnd: sessionEnd(all, poll.self ?? '', last('labeled', SESSION), last('unlabeled', SESSION), last('unlabeled', SESSION, last('labeled', SESSION))), running, waiting: waiting !== undefined, resume, merge: cfg.merge, paused, defaultBranch: base, defaultHead, redFixes, self: poll.self ?? '', codeOwners: owners, parkedBy: parkedBy.get(pr.number) ?? null });
+        d = decide(pr, { threads: () => reviewThreads(repo, pr.number), unsigned, texts: all, trust, headDate, sessionEnd: sessionEnd(all, poll.self ?? '', last('labeled', SESSION), last('unlabeled', SESSION), last('unlabeled', SESSION, last('labeled', SESSION))), running, waiting: waiting !== undefined, resume, merge: cfg.merge, paused, defaultBranch: base, defaultHead, redFixes, self: poll.self ?? '', codeOwners: owners, parkedBy: parkedBy.get(pr.number) });
       }
       // null: the start order logs it (startAll).
       let line: string | null = `${d.action}: ${'reason' in d ? d.reason : d.reasons.join('; ')}`;

@@ -19,6 +19,8 @@ const pr = (number, over) => ({ number, url: `https://github.com/o/a/pull/${numb
 // #7: the watcher's parked draft, which changes the hot file docs/watcher.md; #12: another author's pull request that changes it too.
 const parkedDraft = pr(7, { isDraft: true, labels: [{ name: 'cl:parked' }], mergeStateStatus: 'DRAFT' });
 const other = pr(12, { author: { login: 'stranger' } });
+// #9: a labelled draft of another author, which is no parked draft of the watcher's.
+const labelled = pr(9, { isDraft: true, labels: [{ name: 'cl:parked' }], mergeStateStatus: 'DRAFT', author: { login: 'lead' } });
 // gh: the open pull requests are those in the file prs; each call is logged.
 const bin = join(root, 'bin');
 mkdirSync(bin);
@@ -68,6 +70,7 @@ test('watcher resume: a parked draft waits while another open pull request chang
   // The label exists before any worker sets it.
   assert.match(waits.gh, /label create cl:parked -R o\/a --force/);
 
-  const free = run([parkedDraft]);
+  const free = run([parkedDraft, labelled]);
   assert.ok(free.lines.some((l) => l.startsWith('o/a#7: follow-up held: ')), free.lines.join('\n'));
+  assert.ok(free.lines.includes('o/a#9: skip: a draft'), free.lines.join('\n'));
 });
