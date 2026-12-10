@@ -42,7 +42,8 @@ export function listeners(gh: string, env: NodeJS.ProcessEnv, hint: () => void, 
   const run = (args: string[]) => new Promise<string>((done, fail) => {
     execFile(gh, args, { env, encoding: 'utf8', timeout: 60_000, killSignal: 'SIGKILL', windowsHide: true }, (e, out) => (e ? fail(e) : done(out)));
   });
-  // Only the subscription of this pull request with exactly the watcher's event types: another session's listen on it keeps its own.
+  // Only the subscription of this pull request with exactly the watcher's event types: a listen with other types keeps its own, and
+  // another watcher on this gh login listening on the pull request shares this one, so it may lose its events until its next restart.
   // A failed delete leaves the subscription to expire, 24 hours after creation.
   const unsubscribe = async (url: string) => {
     try {
@@ -51,7 +52,7 @@ export function listeners(gh: string, env: NodeJS.ProcessEnv, hint: () => void, 
       // A listener started again meanwhile reuses the subscription.
       for (const s of ours) if (!live.has(url)) await run(['event', 'subscription', 'delete', s.id]);
     } catch (e) {
-      log(`${url}: event subscription not deleted (${e instanceof Error ? e.message.trim().split('\n').at(-1) : e}); it expires 24 hours after creation`);
+      log(`${url}: event subscription not deleted (${e instanceof Error ? e.message.trim().split('\n').at(-1) : String(e)}); it expires 24 hours after creation`);
     }
   };
   return {
