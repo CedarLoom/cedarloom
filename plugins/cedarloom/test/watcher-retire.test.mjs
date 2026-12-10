@@ -12,7 +12,7 @@ mkdirSync(dir, { recursive: true });
 mkdirSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom'), { recursive: true });
 writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ watch: { repos: { 'o/r': { path: join(root, 'clone') } } } }));
 
-// gh: pull request #7 on feat/5-x is merged, feat/9-z has only #3, closed before its worker started, the only open pull request is a
+// gh: pull request #7 on feat/5-x is merged after one green run of its commit (a red one of another pull request on the branch name), feat/9-z has only #3, closed before its worker started, the only open pull request is a
 // fork's #8 on a branch also named feat/5-x, and the repository's config query fails as a refused config does.
 const bin = join(root, 'bin');
 mkdirSync(bin);
@@ -23,6 +23,9 @@ case "$*" in
   "pr list -R o/r --head feat/5-x --state all"*) echo '[{"number":7,"headRefName":"feat/5-x","isCrossRepository":false,"createdAt":"2026-12-09T01:00:00Z"}]' ;;
   "pr list -R o/r --head feat/9-z --state all"*) echo '[{"number":3,"headRefName":"feat/9-z","isCrossRepository":false,"createdAt":"2026-12-01T00:00:00Z"}]' ;;
   "pr view 7 -R o/r --json state") echo '{"state":"MERGED"}' ;;
+  "pr view 7 -R o/r --json createdAt,closedAt,mergedAt,headRefName,commits") echo '{"createdAt":"2026-12-09T01:00:00Z","closedAt":"2026-12-09T03:00:00Z","mergedAt":"2026-12-09T03:00:00Z","headRefName":"feat/5-x","commits":[{"oid":"a1"}]}' ;;
+  "api --paginate repos/o/r/actions/runs?branch=feat%2F5-x&per_page=100"*) echo '{"head_sha":"a1","created_at":"2026-12-09T01:30:00Z","updated_at":"2026-12-09T02:00:00Z","status":"completed","conclusion":"success"}'; echo '{"head_sha":"b2","created_at":"2026-12-01T01:30:00Z","updated_at":"2026-12-01T02:00:00Z","status":"completed","conclusion":"failure"}' ;;
+  "api repos/o/r/issues/7/"*|"api repos/o/r/pulls/7/"*) ;;
   *) echo "cedarloom.json: refused" >&2; exit 1 ;;
 esac
 `, { mode: 0o755 });
@@ -60,6 +63,12 @@ test('watcher poll: a running coordinator worker whose branch\'s pull request me
   assert.deepEqual(asked('stop'), ['w']);
   assert.deepEqual(asked('cleanup'), ['c', 'w']);
   assert.deepEqual(left(), kept);
+  // Before it left jobs.json, the worker's end (stopped, as it still ran) and its pull request's merge went to tasks.jsonl.
+  const events = readFileSync(join(dir, 'tasks.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+  assert.deepEqual(events.map(({ event, issue, pr, outcome, state, ci }) => ({ event, issue, pr, outcome, state, ci })), [
+    { event: 'ended', issue: 5, pr: 7, outcome: 'stopped', state: undefined, ci: undefined },
+    { event: 'closed', issue: 5, pr: 7, outcome: undefined, state: 'merged', ci: [{ start: '2026-12-09T01:30:00.000Z', end: '2026-12-09T02:00:00.000Z', result: 'green' }] },
+  ]);
 });
 
 test('watcher daily cleanup: a refused repository config still retires an ended worker older than daysKept', () => {

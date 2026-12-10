@@ -8,6 +8,10 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const SCRIPT = fileURLToPath(new URL('../report.mts', import.meta.url));
 const FIXTURES = fileURLToPath(new URL('fixtures', import.meta.url));
+// tasks.jsonl lines: a pull request of repo merged or closed at at, and a worker without one that ended at at.
+const closed = (repo, pr, at, state = 'merged') => ({ event: 'closed', at, repo, issue: null, pr, state, pushed: at, opened: at, ci: [], reviews: [], questions: 0, owner: [] });
+const failed = (repo, issue, at) => ({ event: 'ended', at, repo, issue, pr: null, job: `j${issue}`, kind: 'build', start: at, outcome: 'failed', runtime: 'plain', host: 'claude', tokens: null });
+const lines = (events) => events.map((e) => `${JSON.stringify(e)}\n`).join('');
 
 test('report: the page holds the scan and mishap data but none of the prompt text, paths or cause text in their sources', () => {
   const root = mkdtempSync(join(tmpdir(), 'report-'));
@@ -26,22 +30,24 @@ test('report: the page holds the scan and mishap data but none of the prompt tex
   assert.doesNotMatch(page, /MARKER|SECRET|\/home\//);
 });
 
-test('report: the page counts the watcher worker ends per day, outcome and repository', () => {
+test('report: the page counts the watcher\'s ended tasks per day of their end, outcome and repository', () => {
   const root = mkdtempSync(join(tmpdir(), 'report-'));
   const watcher = join(root, 'state', 'cedarloom', 'watcher');
   mkdirSync(watcher, { recursive: true });
   mkdirSync(join(root, 'config', 'cedarloom'), { recursive: true });
   writeFileSync(join(root, 'config', 'cedarloom', 'cedarloom.json'), JSON.stringify({ features: { monitor: true } }));
-  writeFileSync(join(watcher, 'outcomes.jsonl'), [
-    { day: '2026-11-02', outcome: 'merged', runtime: 'plain', model: 'opus', repo: 'acme/widget', issue: 7 },
-    { day: '2026-11-01', outcome: 'failed', runtime: 'plain', model: 'opus', issue: 8 },
-    { day: '2026-11-02', outcome: 'merged', runtime: 'orca', model: null, issue: 9 },
-  ].map((end) => `${JSON.stringify(end)}\n`).join(''));
+  // A task still open (its worker ended done, its pull request open) has no end.
+  writeFileSync(join(watcher, 'tasks.jsonl'), lines([
+    closed('Acme/Widget', 7, '2026-11-02T10:00:00.000Z'),
+    failed('acme/widget', 8, '2026-11-01T10:00:00.000Z'),
+    closed('acme/tool', 9, '2026-11-02T11:00:00.000Z', 'closed'),
+    { ...failed('acme/tool', 10, '2026-11-02T12:00:00.000Z'), outcome: null, pr: 11 },
+  ]));
   const r = spawnSync(process.execPath, [SCRIPT, '--since', 'all'], { env: { ...process.env, CLAUDE_CONFIG_DIR: FIXTURES, CODEX_HOME: join(FIXTURES, 'codex'), HOME: root, XDG_STATE_HOME: join(root, 'state'), XDG_CONFIG_HOME: join(root, 'config') }, encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr);
   const page = readFileSync(join(root, 'state', 'cedarloom', 'report.html'), 'utf8');
   const data = JSON.parse(/<script type="application\/json" id="data">(.*?)<\/script>/s.exec(page)[1]);
-  assert.deepEqual(data.outcomes, [{ day: '2026-11-01', outcome: 'failed', repo: null, count: 1 }, { day: '2026-11-02', outcome: 'merged', repo: null, count: 1 }, { day: '2026-11-02', outcome: 'merged', repo: 'acme/widget', count: 1 }]);
+  assert.deepEqual(data.outcomes, [{ day: '2026-11-01', outcome: 'failed', repo: 'acme/widget', count: 1 }, { day: '2026-11-02', outcome: 'closed', repo: 'acme/tool', count: 1 }, { day: '2026-11-02', outcome: 'merged', repo: 'acme/widget', count: 1 }]);
 });
 
 // CHROME_PATH, else the Chrome of GitHub's runners at its default path; a local run without either skips, CI fails.
@@ -103,11 +109,7 @@ test('report: --summary writes rates with no project, session, path, skill or se
   mkdirSync(join(root, 'config', 'cedarloom'), { recursive: true });
   writeFileSync(join(root, 'config', 'cedarloom', 'cedarloom.json'), JSON.stringify({ features: { monitor: true } }));
   writeFileSync(join(state, 'mishaps', 'secret-slug.md'), '# Secret slug\n\n- Who: SECRET-WHO in /home/dev/alpha\n- Kind: failure\n- Cost: SECRET-COST\n- Status: accepted 2026-12-01\n\nSECRET-TEXT\n\n## Seen\n- 2026-12-01 SECRET-WHO: SECRET-COST\n- 2026-12-02 SECRET-WHO: SECRET-COST\n');
-  writeFileSync(join(state, 'watcher', 'outcomes.jsonl'), [
-    { day: '2026-12-01', outcome: 'merged', runtime: 'plain', model: 'opus', issue: 7 },
-    { day: '2026-12-02', outcome: 'merged', runtime: 'plain', model: 'opus', issue: 8 },
-    { day: '2026-12-02', outcome: 'failed', runtime: 'orca', model: null, issue: 9 },
-  ].map((end) => `${JSON.stringify(end)}\n`).join(''));
+  writeFileSync(join(state, 'watcher', 'tasks.jsonl'), lines([closed('o/r', 7, '2026-12-01T10:00:00.000Z'), closed('o/r', 8, '2026-12-02T10:00:00.000Z'), failed('o/r', 9, '2026-12-02T11:00:00.000Z')]));
   const r = spawnSync(process.execPath, [SCRIPT, '--since', 'all', '--summary'], { env: { ...process.env, CLAUDE_CONFIG_DIR: FIXTURES, CODEX_HOME: join(FIXTURES, 'codex'), HOME: root, XDG_STATE_HOME: join(root, 'state'), XDG_CONFIG_HOME: join(root, 'config') }, encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr);
   const file = r.stdout.trim();

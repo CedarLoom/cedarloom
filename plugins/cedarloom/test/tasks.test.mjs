@@ -1,0 +1,63 @@
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { closing } from '../watcher/tasks.mts';
+
+const SCRIPT = fileURLToPath(new URL('../watcher/tasks.mts', import.meta.url));
+const t = (hhmm) => `2026-12-01T${hhmm}:00.000Z`;
+
+test('tasks: one record per task from its queue to its merge, a pull request\'s events joined to its issue\'s, --since leaving out older ends', () => {
+  const tokens = [{ host: 'claude', model: 'claude-opus-5-5', account: 'ba36a4edd92d', input_tokens: 100, output_tokens: 10, cache_creation_input_tokens: 5, cache_read_input_tokens: 1000 }];
+  const run = (sha, created, updated, conclusion, status = 'completed') => ({ head_sha: sha, created_at: `2026-12-01T${created}:00Z`, updated_at: `2026-12-01T${updated}:00Z`, status, conclusion });
+  const text = (kind, at, body, state) => ({ kind, author: 'someone', association: 'OWNER', body, at: `2026-12-01T${at}:00Z`, ...(state ? { state } : {}) });
+  const label = (event, name, at) => ({ event, label: name, at: `2026-12-01T${at}:00Z` });
+  const closed = closing({
+    repo: 'o/r', issue: null, pr: 9, state: 'merged', opened: '2026-12-01T10:50:00Z', at: '2026-12-01T14:00:00Z',
+    // Head a: one run red, so its round is red; head b green; head c still runs, so it is no round.
+    runs: [run('a', '10:45', '10:55', 'success'), run('a', '10:50', '11:05', 'failure'), run('b', '13:00', '13:10', 'success'), run('c', '13:30', '13:40', null, 'in_progress')],
+    texts: [
+      text('comment', '12:00', 'Review at a.\n\n1. **Blocking: x** y\n2. **Important: z** w\n3. **Minor: m** n'),
+      text('review', '13:20', '', 'APPROVED'),
+      text('review', '13:21', '', 'COMMENTED'),
+      text('comment', '11:30', 'CedarLoom follow-up question:\n\n> why?'),
+    ],
+    labels: [label('labeled', 'cl:session', '10:00'), label('labeled', 'needs-owner', '11:30'), label('unlabeled', 'needs-owner', '12:20'), label('labeled', 'needs-owner', '13:50')],
+  });
+  const events = [
+    { event: 'queued', at: t('09:00'), repo: 'o/r', issue: 5, pr: null },
+    { event: 'claimed', at: t('10:00'), repo: 'o/r', issue: 5, pr: null },
+    { event: 'ended', at: t('11:00'), repo: 'o/r', issue: 5, pr: 9, job: 'b1', kind: 'build', start: t('10:00'), outcome: null, runtime: 'plain', host: null, tokens },
+    { event: 'ended', at: t('13:00'), repo: 'o/r', issue: null, pr: 9, job: 'f1', kind: 'follow-up', start: t('12:30'), outcome: null, runtime: 'plain', host: 'codex', tokens: null },
+    closed,
+    // A fix worker without an issue or pull request is a task of its own, which ended before --since.
+    { event: 'ended', at: '2026-11-01T10:00:00.000Z', repo: 'o/r', issue: null, pr: null, job: 'x1', kind: 'fix', start: '2026-11-01T09:00:00.000Z', outcome: 'failed', runtime: 'plain', host: 'claude', tokens: null },
+  ];
+  const state = mkdtempSync(join(tmpdir(), 'tasks-'));
+  mkdirSync(join(state, 'cedarloom', 'watcher'), { recursive: true });
+  writeFileSync(join(state, 'cedarloom', 'watcher', 'tasks.jsonl'), `${events.map((e) => JSON.stringify(e)).join('\n')}\n{"cut off`);
+  const r = spawnSync(process.execPath, [SCRIPT, '--json', '--since', '2026-11-15'], { env: { ...process.env, XDG_STATE_HOME: state }, encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(JSON.parse(r.stdout), [{
+    repo: 'o/r', issue: 5, pr: 9, outcome: 'merged', start: t('09:00'), end: t('14:00'),
+    phases: {
+      queued: { start: t('09:00'), end: t('10:00') },
+      claimed: { start: t('10:00'), end: t('10:45') },
+      build: { start: t('10:00'), end: t('11:00') },
+      push: { start: t('10:45'), end: t('10:50') },
+      ci: [{ start: t('10:45'), end: t('11:05'), result: 'red' }, { start: t('13:00'), end: t('13:10'), result: 'green' }],
+      review: [{ start: t('10:45'), end: t('12:00'), findings: { blocking: 1, important: 1, minor: 1 } }, { start: t('13:00'), end: t('13:20'), findings: { blocking: 0, important: 0, minor: 0 } }],
+      fix: [{ start: t('12:30'), end: t('13:00'), kind: 'follow-up' }],
+      owner: [{ start: t('11:30'), end: t('12:20') }, { start: t('13:50'), end: t('14:00') }],
+      merge: { start: t('13:10'), end: t('14:00') },
+    },
+    counts: { ciRed: 1, ciGreen: 1, findings: { blocking: 1, important: 1, minor: 1 }, followUps: 1, conflicts: 0, questions: 1 },
+    jobs: [
+      { kind: 'build', start: t('10:00'), end: t('11:00'), outcome: null, runtime: 'plain', host: null, tokens },
+      { kind: 'follow-up', start: t('12:30'), end: t('13:00'), outcome: null, runtime: 'plain', host: 'codex', tokens: null },
+    ],
+  }]);
+});
