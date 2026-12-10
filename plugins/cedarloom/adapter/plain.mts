@@ -359,14 +359,14 @@ const builtFor = (labels: Record<string, string>, ours: (folder: string | undefi
 
 // Removes the stopped containers jobContainers found, with their anonymous volumes, each followed by the images built for it, so no
 // container goes without its images tried: once it is gone, nothing links them to a job. A container whose engine cannot list its
-// images stays for a later run. Without --force the engine refuses a container that started since and an image a container uses, and
-// of an image with more names it removes only the one named. A cleanup's output names each removed and each kept. No container starts
+// images stays, named as kept; the watcher's daily cleanup retries it only inside a job folder. Without --force the engine refuses a
+// container that started since and an image a container uses, and of an image with more names it removes only the one named. A cleanup's output names each removed and each kept. No container starts
 // after 20 seconds; each engine call takes at most 10. shortcut: a container with many images can run the cleanup past the watcher's
 // 120-second adapter timeout after a slow discovery; bound the image removals when an engine shows it.
 export function removeContainers(found: Containers) {
   const removed: string[] = [], images: string[] = [], kept = [...found.kept];
   const end = Date.now() + 20_000;
-  // Each engine's image names, read once before its first removal, without those removed since.
+  // Each engine's image names, read before its first removal until a read succeeds, without those removed since.
   const listed = new Map<string, string[]>();
   for (const c of found.stopped) {
     if (Date.now() > end) { kept.push(`${c.name} not removed: no time left`); continue; }
