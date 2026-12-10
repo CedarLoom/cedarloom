@@ -53,7 +53,7 @@ export const USAGE = `usage: cedarloom <command>
   config show                      the config here, with the layer of each model role
   config compare                   each host's config against CedarLoom's suggestions, as JSON
   config set <key> <value>         set a machine config key: a dotted path, a JSON value or text; null removes it
-  doctor [--json]                  check the plugin host's plugin, gh, Claude Code, cswap, free disk, the machine config, usage lines, rulesets and the watcher; advise on installed skills
+  doctor [--json]                  check the plugin host's plugin, gh, Claude Code, cswap, free disk, the machine config, usage lines, rulesets, the watcher and each host's hooks; advise on installed skills
   todo [--json | --script <file>]  the open steps only the owner can take, or one bash script that runs them, each after a y/N
   ${REPORT_USAGE}
                                    the most used tools, skills and subagents of your sessions, and a chart page of them
@@ -619,7 +619,8 @@ function usageLinesOfCswap(line: (id: string, ok: boolean | null, text: string) 
   line('usage-lines:claude', true, `claude usage lines (5-hour/weekly) from cswap: ${[...byLines].map(([l, ids]) => `${l} account${ids.length > 1 ? 's' : ''} ${ids.join(', ')}`).join('; ') || 'no accounts'}`);
 }
 
-// Reads only and runs no model: each check as a line, or all as one JSON document. True when one fails.
+// Runs no model and writes no state (the hooks run on a temporary state folder): each check as a line, or all as one JSON document.
+// True when one fails.
 function doctor(json: boolean) {
   const checks: Check[] = [];
   const report = (check: Check) => {
@@ -697,6 +698,16 @@ function doctor(json: boolean) {
       line('watcher', running, `watcher ${running ? 'running' : 'not running: cedarloom start'}`);
     } catch (e) { line('watcher', false, `watcher status not read: ${(e as Error).message}`); }
   }
+  // Each host's hooks: registered and trusted as config compare reads them, and run once with planted input.
+  try {
+    const { rows, folders } = compare();
+    for (const [host, folder] of Object.entries(folders) as [HostName, string][]) {
+      const on = (key: string) => rows.find((r) => r.host === host && r.key === `features.${key}`)?.actual === true;
+      const off = rows.filter((r) => r.host === host && (r.key === 'enabled' || r.key === 'hooks') && r.state !== 'match').map((r) => `${r.key} ${JSON.stringify(r.actual)}: ${r.fix}`);
+      const problems = [...off, ...hookRuns(host, folder, on('guard'), on('rules'))];
+      line(`hooks:${host}`, !problems.length, `${host} hooks: ${problems.join('; ') || `each ran${on('guard') ? ', the guard refused a planted merge' : ''}${on('rules') ? ', the startup added the working rules' : ''}`}`);
+    }
+  } catch (e) { line('hooks', false, `hooks not checked: ${(e as Error).message}`); }
   const scan = usageScan(own?.folder);
   skillFindings(scan).forEach(report);
   memoryFindings(scan).forEach(report);
@@ -1362,16 +1373,16 @@ const versionText = (text: string) => versionOf(text)?.join('.') ?? null;
 
 // Each host's CedarLoom config beside the suggested one, read only: the plugin's version against the latest release, its source,
 // whether it and its hooks are on, the features and each model role as the config loader resolves them for this folder.
-function compare(): Row[] {
+function compare(): { rows: Row[]; folders: Partial<Record<HostName, string>> } {
   const rows: Row[] = [];
+  // Each installed host's plugin folder, in the order of the hosts below.
+  const folders: Partial<Record<HostName, string>> = {};
   const release = run('gh', ['release', 'view', '--repo', SOURCE.split('#')[0] ?? '', '--json', 'tagName', '--jq', '.tagName'], { timeout: 15_000, killSignal: 'SIGKILL' });
   const latest = release.status === 0 ? versionText(release.stdout) : null;
   const versionFix = (fix: string) => (latest === null ? `latest release not read: ${release.stderr.split('\n')[0] || `no version in ${JSON.stringify(release.stdout.trim())}`}` : fix);
   const absent = (host: HostName, fix: string) => rows.push({ host, key: 'installed', suggested: true, actual: false, state: 'missing', fix });
   const installedHosts: HostName[] = [];
-  // The folder of the plugin host's install, else the first host's, whose config loader resolves the features and model roles.
   const active = pluginHost();
-  let loader = installOf(active)?.folder;
   // The plugin host's version fix is cedarloom update, which updates that host only.
   const updateFix = (host: PluginHost) => (host === active ? 'cedarloom update' : PLUGIN_HOSTS[host].update.map((a) => a.join(' ')).join(' && '));
 
@@ -1380,7 +1391,7 @@ function compare(): Row[] {
   if (!own) absent('claude-code', PLUGIN_HOSTS.claude.install);
   else {
     installedHosts.push('claude-code');
-    loader ??= own.folder;
+    folders['claude-code'] = own.folder;
     const settings = readJson(join(claudeDir, 'settings.json')) as { enabledPlugins?: Record<string, boolean>; disableAllHooks?: boolean } | undefined;
     const source = (readJson(join(dirname(installedList()), 'known_marketplaces.json')) as Record<string, { source?: { repo?: string; url?: string; path?: string; ref?: string } }> | undefined)?.[MARKETPLACE]?.source;
     rows.push(
@@ -1397,7 +1408,7 @@ function compare(): Row[] {
   if (!codexVersion) absent('codex', PLUGIN_HOSTS.codex.install);
   else {
     installedHosts.push('codex');
-    loader ??= join(cache, codexVersion);
+    folders.codex = join(cache, codexVersion);
     const configFile = join(codexHome(), 'config.toml');
     let tables = new Map<string, Record<string, string>>();
     try { tables = tomlTables(readFileSync(configFile, 'utf8')); } catch { /* no config: nothing set */ }
@@ -1423,7 +1434,7 @@ function compare(): Row[] {
   if (!agy) absent('antigravity', AGY_INSTALL);
   else {
     installedHosts.push('antigravity');
-    if (typeof agy['path'] === 'string') loader ??= agy['path'];
+    if (typeof agy['path'] === 'string' && isAbsolute(agy['path'])) folders.antigravity = agy['path'];
     rows.push(
       compared('antigravity', 'installed', true, true, ''),
       compared('antigravity', 'version', latest, typeof agy['version'] === 'string' ? agy['version'] : null, versionFix(updateFix('antigravity'))),
@@ -1449,7 +1460,7 @@ function compare(): Row[] {
   if (openFolder === undefined) absent('opencode', `git clone --branch stable https://github.com/${SOURCE.split('#')[0]}.git <folder>/cedarloom && mkdir -p ${quoted(openAgents)} && cp <folder>/cedarloom/plugins/${PLUGIN}/opencode/agents/*.md ${quoted(openAgents)}, then add "<folder>/cedarloom/plugins/${PLUGIN}" to plugins in ${openFile}`);
   else {
     installedHosts.push('opencode');
-    loader ??= openFolder;
+    folders.opencode = openFolder;
     const matches = (pattern: string) => pattern === '*' || pattern === PLUGIN || (pattern.endsWith('.*') && PLUGIN.startsWith(pattern.slice(0, -1)));
     let on = true;
     for (const e of entries.slice(at + 1)) if (typeof e === 'string' && entryFolder(e) === undefined && matches(e.replace(/^-/, ''))) on = !e.startsWith('-');
@@ -1461,9 +1472,10 @@ function compare(): Row[] {
     );
   }
 
-  // The suggestion is the config the loader resolves from its defaults alone: no machine config, an empty committed file.
+  // The folder of the plugin host's install, else the first host's, whose config loader resolves the features and model roles.
+  const loader = folders[active === 'claude' ? 'claude-code' : active] ?? Object.values(folders)[0];
   const loaderFile = loader && join(loader, 'skills', 'workflow', 'config.mts');
-  if (!loaderFile) return rows;
+  if (!loaderFile) return { rows, folders };
   const empty = mkdtempSync(join(tmpdir(), 'cedarloom-'));
   type Resolved = { files: Record<string, string>; grades: Record<string, Record<string, Doc>>; models: Record<'build' | 'light', Doc> & { review: Doc[] }; verifier: Doc; features: Record<string, boolean> };
   const resolved = (args: string[], options: SpawnSyncOptions = {}): Resolved => {
@@ -1510,7 +1522,72 @@ function compare(): Row[] {
     rows.push(compared(host, 'verifier', verifier(suggested), verifier(actual), 'follows models.review: its strongest Claude candidate'));
   }
   const order: HostName[] = ['claude-code', 'codex', 'antigravity', 'opencode'];
-  return rows.sort((a, b) => order.indexOf(a.host) - order.indexOf(b.host));
+  return { rows: rows.sort((a, b) => order.indexOf(a.host) - order.indexOf(b.host)), folders };
+}
+
+// The forbidden call doctor plants in the GitHub guard's input.
+const PLANTED = 'gh pr merge 1 --squash';
+type HookEntry = { matcher?: string; hooks?: HookEntry[]; command?: string; args?: string[] };
+// The hooks host runs at a session's startup and before its shell tool, as argvs from the plugin's hook file in folder, with the
+// folder each runs in and the shell tool's name.
+function hooksOf(host: HostName, folder: string): { event: string; argv: string[]; cwd: string; tool: string }[] {
+  const program = (name: string) => (isAbsolute(name) ? name : onPath(name) ?? name);
+  if (host === 'opencode') {
+    const hooks = (readJson(join(folder, 'opencode', 'plugin.json')) as { hooks?: { SessionStart?: HookEntry[]; PreToolUse?: Record<string, HookEntry[]> } } | undefined)?.hooks;
+    const of = (event: string, list: HookEntry[] = []) => list.map(({ args: [script = '', ...rest] = [] }) => ({ event, argv: [program('node'), join(folder, script), ...rest], cwd: process.cwd(), tool: 'shell' }));
+    return [...of('SessionStart', hooks?.SessionStart), ...of('PreToolUse', hooks?.PreToolUse?.['shell'])];
+  }
+  const [file, tool, cwd] = ({ 'claude-code': ['hooks/claude-code.json', 'Bash', process.cwd()], codex: ['hooks/codex.json', 'Bash', process.cwd()], antigravity: ['hooks.json', 'run_command', folder] } as const)[host];
+  const doc = readJson(join(folder, file)) as { hooks?: Record<string, HookEntry[]>; cedarloom?: Record<string, HookEntry[]> } | undefined;
+  const events = host === 'antigravity' ? doc?.cedarloom : doc?.hooks;
+  // An entry with args runs without a shell, as Claude Code runs it; a command line runs in the shell, which expands $PLUGIN_ROOT.
+  const of = (event: string, name: string) => (events?.[event] ?? []).filter((g) => g.matcher === undefined || new RegExp(`^(?:${g.matcher})$`).test(name)).flatMap((g) => g.hooks ?? [g])
+    .map((h) => ({ event, cwd, tool, argv: h.args ? [program(h.command ?? ''), ...h.args.map((a) => a.replaceAll('${CLAUDE_PLUGIN_ROOT}', folder))] : ['/bin/sh', '-c', h.command ?? ''] }));
+  return [...of('SessionStart', 'startup'), ...of('PreToolUse', tool)];
+}
+
+// Runs each hook of hooksOf once with planted input, as host would, in a temporary state and plugin data folder, so no state is
+// written. The problems found: no hook in the hook file, a hook that does not start, exits non-zero, prints output that is no JSON
+// object or warns that it failed (a stderr line that starts with "cedarloom: ", as a config it cannot load or the Antigravity
+// adapter's caught failure), the planted merge let through while the guard is on, and a startup without the working rules while
+// they are on.
+function hookRuns(host: HostName, folder: string, guard: boolean, rules: boolean): string[] {
+  const state = mkdtempSync(join(tmpdir(), 'cedarloom-hooks-'));
+  try {
+    const env = { ...process.env, XDG_STATE_HOME: state, CLAUDE_PLUGIN_DATA: state, CLAUDE_PLUGIN_ROOT: folder, PLUGIN_ROOT: folder };
+    const problems: string[] = [];
+    let refused = false, context = '';
+    const hooks = hooksOf(host, folder);
+    if (!hooks.length) problems.push(`no hook read from the plugin's hook file in ${folder}`);
+    for (const { event, argv: [file = '', ...args], cwd, tool } of hooks) {
+      const input = host === 'antigravity'
+        ? { hookEventName: event, cwd: process.cwd(), ...(event === 'PreToolUse' ? { toolCall: { name: tool, args: { CommandLine: PLANTED } } } : {}) }
+        : { hook_event_name: event, session_id: 'cedarloom-doctor', cwd: process.cwd(), ...(event === 'PreToolUse' ? { tool_name: tool, tool_input: { command: PLANTED }, permission_mode: 'default' } : { source: 'startup' }) };
+      const out = run(file, args, { cwd, env, input: JSON.stringify(input), timeout: 30_000, killSignal: 'SIGKILL', windowsHide: true });
+      // The hook by its script, the last one its command names (Antigravity's adapter names the script it runs after its own).
+      const script = args.join(' ').split(/[\s"]+/).filter((w) => /\.m[jt]s$/.test(w)).at(-1);
+      const name = `${event} ${script ? relative(folder, resolve(folder, script.replace('$PLUGIN_ROOT', folder))) : file}`;
+      const lines = out.stderr.split('\n').filter(Boolean);
+      const warning = lines.find((l) => l.startsWith('cedarloom: '));
+      let doc: unknown;
+      try { doc = out.stdout.trim() ? JSON.parse(out.stdout) : {}; } catch { /* reported below */ }
+      if (out.status !== 0 || !isObject(doc) || warning) {
+        const why = out.status !== 0 ? `exited with status ${out.status}: ${warning ?? lines.find((l) => /^\w*Error:/.test(l)) ?? lines[0] ?? ''}` : warning ?? 'printed output that is no JSON object';
+        problems.push(`${name} ${printable(why)}`);
+        continue;
+      }
+      // Claude Code's output shape, else Antigravity's.
+      const hook = isObject(doc['hookSpecificOutput']) ? doc['hookSpecificOutput'] : {};
+      refused ||= hook['permissionDecision'] === 'deny' || doc['decision'] === 'deny';
+      const steps = Array.isArray(doc['injectSteps']) ? doc['injectSteps'] : [];
+      context += [hook['additionalContext'], ...steps.map((s) => (isObject(s) && isObject(s['systemMessage']) ? s['systemMessage']['systemMessage'] : undefined))].filter((t) => typeof t === 'string').join('\n');
+    }
+    if (guard && !refused) problems.push(`the GitHub guard let the planted \`${PLANTED}\` through`);
+    let wanted: string | undefined;
+    try { wanted = readFileSync(join(folder, 'instructions', 'global.md'), 'utf8'); } catch { /* reported below */ }
+    if (rules && (wanted === undefined || !context.includes(wanted))) problems.push('the startup added no working rules');
+    return problems;
+  } finally { rmSync(state, { recursive: true, force: true }); }
 }
 
 // Above report.mts's own two calls of 10 minutes each, so a stalled scan ends with its message there.
@@ -1553,7 +1630,7 @@ function main(c: Command) {
       process.exitCode = out.status;
       return;
     }
-    case 'config compare': return console.log(JSON.stringify({ rows: compare() }, null, 2));
+    case 'config compare': return console.log(JSON.stringify({ rows: compare().rows }, null, 2));
     case 'queue': case 'queue add': case 'queue move': case 'queue remove': return queue(c);
     default: return write(c);
   }
