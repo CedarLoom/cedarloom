@@ -36,7 +36,7 @@ import { brief, changedOwners, codeOwners, conflicted, countLine, decide, greenW
 
 // pr: its pull request, for a fix worker once it opened one; alerts: the alert keys a fix worker fixes; red: the red default branch
 // commit a fix worker fixes; issue: the owner issue of the failed fix job a fix worker retries, a red fix worker's owner issue, or the
-// issue a coordinator's worker builds; outcome: its ended event in tasks.jsonl was written; closed: its pull request's closed event
+// issue a coordinator's worker builds; closesIssue: its pull request's body was checked for a closing reference to issue (closeLine); outcome: its ended event in tasks.jsonl was written; closed: its pull request's closed event
 // was; worktree: its worktree, as its last status named it, for its tokens; started: when the watcher started it (ISO); count: its count comment while not yet posted;
 // handled: its end was dealt with; asked: its needs-you was posted; waits: its last poll read needs-you; stopped: `stop` ended it;
 // ended: `stop` found it already not running, keeping its result for the next poll;
@@ -45,7 +45,7 @@ import { brief, changedOwners, codeOwners, conflicted, countLine, decide, greenW
 // worker the watcher started on pr; conflict: its follow-up merges the base in; resumed: when it last ran again after it waited (ISO);
 // schedule: the scheduled run it is; coordinator: the coordinator job that started this worker; queued: a coordinator's issues the
 // owner's queue started, which have no ready label.
-type Job = { job: string; runtime: string; repo: string; queued?: number[]; pr?: number; coordinator?: string; alerts?: string[]; red?: string; followUp?: boolean; conflict?: boolean; resumed?: string; issue?: number; issues?: number[]; host?: Host; outcome?: true; closed?: true; worktree?: string; ready?: string; outOfTime?: boolean; schedule?: Run; branch: string; started: string; count?: string; handled?: boolean; asked?: boolean; waits?: boolean; stopped?: boolean; ended?: boolean };
+type Job = { job: string; runtime: string; repo: string; queued?: number[]; pr?: number; coordinator?: string; alerts?: string[]; red?: string; followUp?: boolean; conflict?: boolean; resumed?: string; issue?: number; closesIssue?: true; issues?: number[]; host?: Host; outcome?: true; closed?: true; worktree?: string; ready?: string; outOfTime?: boolean; schedule?: Run; branch: string; started: string; count?: string; handled?: boolean; asked?: boolean; waits?: boolean; stopped?: boolean; ended?: boolean };
 type Status = { status: 'running' | 'needs-you' | 'done' | 'failed' | 'stopped'; worktree?: string; result: { question: string | null; reason: string | null; summary?: string | null } | null; reason?: string };
 type Candidate = { host: Host; model: string; effort?: string };
 type Build = { candidates: Candidate[] };
@@ -965,6 +965,13 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
         const last = labelTimes(repo, pr.number);
         const resume = cfg.resumeOnReply ? { labelled: last('labeled', NEEDS_OWNER), unlabelled: last('unlabeled', NEEDS_OWNER) } : null;
         const unsigned = () => signs(pr.baseRefName) && unverified(repo, pr.number);
+        // Once per job that names an issue, before any merge: a failed check throws and holds the pull request until the next poll.
+        const job = poll.jobs.find((j) => ofRepo(j) && j.pr === pr.number && j.issue !== undefined && !j.closesIssue);
+        if (job?.issue !== undefined) {
+          const added = closeLine(repo, pr.number, job.issue, poll.self ?? '');
+          job.closesIssue = true;
+          if (added) log(`${at}: ${added}`);
+        }
         d = decide(pr, { threads: () => reviewThreads(repo, pr.number), unsigned, texts: all, trust, headDate, sessionEnd: sessionEnd(all, poll.self ?? '', last('labeled', SESSION), last('unlabeled', SESSION), last('unlabeled', SESSION, last('labeled', SESSION))), running, waiting: waiting !== undefined, resume, merge: cfg.merge, paused, defaultBranch: base, defaultHead, redFixes, self: poll.self ?? '', codeOwners: owners, parkedBy: parkedBy.get(pr.number) });
       }
       // null: the start order logs it (startAll).
@@ -1334,6 +1341,16 @@ function unfinished(repo: string, n: number): boolean {
   }
 }
 
+// The fallback for the brief's `Closes` line, so the merge closes issue: open pull request n of repo, by the watcher's login (self), gets
+// `Closes <repo>#<issue>` appended to its body when GitHub links no closing reference to that issue. Another author's text stays as it
+// is. The log line, or null when nothing changed.
+export function closeLine(repo: string, n: number, issue: number, self: string): string | null {
+  const pr = JSON.parse(gh('pr', 'view', String(n), '-R', repo, '--json', 'state,author,body,closingIssuesReferences')) as { state: string; author: { login: string } | null; body: string; closingIssuesReferences: { number: number; repository: { name: string; owner: { login: string } } }[] };
+  if (pr.state !== 'OPEN' || pr.author?.login.toLowerCase() !== self.toLowerCase() || pr.closingIssuesReferences.some((i) => i.number === issue && `${i.repository.owner.login}/${i.repository.name}`.toLowerCase() === repo.toLowerCase())) return null;
+  ghRun(['pr', 'edit', String(n), '-R', repo, '--body-file', '-'], `${pr.body.trimEnd()}\n\nCloses ${repo}#${issue}\n`);
+  return `no closing reference to #${issue}, Closes ${repo}#${issue} added to the body`;
+}
+
 // Issue n of repo goes to the owner when it is unfinished (above): one comment that says why (none when why is null, after `stop`) and
 // quotes detail, then needs-owner, which ends unfinished, so a failed comment is posted again next poll. lead: the coordinator that took
 // it, whose ready label or queue the retry names. True when it went.
@@ -1350,8 +1367,9 @@ function toOwner(repo: string, n: number, why: string | null, lead: Pick<Job, 'r
 // it. An issue whose worker still runs or waits keeps cl:session, so nothing starts it again, and that worker decides it at its end
 // (settle). Every other issue loses cl:session, and one it left unfinished goes to the owner (toOwner), never back to the ready label,
 // so a failing coordinator starts nothing again. Each issue dealt with leaves job.issues, so a failed call retries only the rest. Its
-// session is stopped, so none stays open in an interactive runtime.
-function endCoordinator(job: Job & { issues: number[]; ready: string }, jobs: Job[], status: string): string {
+// session is stopped, so none stays open in an interactive runtime. Each pull request of an ended worker gets its issue's closing
+// reference (closeLine) before the unfinished check; a failed check is logged and left to pollRepo.
+function endCoordinator(job: Job & { issues: number[]; ready: string }, jobs: Job[], status: string, self: string): string {
   const back: string[] = [], later: string[] = [];
   for (const n of [...job.issues]) {
     for (const worker of coordinated(job, n)) {
@@ -1363,6 +1381,13 @@ function endCoordinator(job: Job & { issues: number[]; ready: string }, jobs: Jo
       // Its pull request, by its branch, stands for it as in cycle; an unreadable one has no outcome.
       if (s && done) {
         prOf(worker);
+        if (worker.pr !== undefined) {
+          try {
+            const line = closeLine(job.repo, worker.pr, n, self);
+            worker.closesIssue = true;
+            if (line) log(`${job.repo}#${worker.pr}: ${line}`);
+          } catch (e) { log(`${job.repo}#${worker.pr}: closing reference to #${n} not checked: ${message(e)}`); }
+        }
         ended(worker, outcomeOf(worker, worker.pr === undefined ? s.status : withPr(s, worker.pr).status));
       }
       jobs.push(done ? { ...worker, handled: true } : worker);
@@ -1590,7 +1615,7 @@ export function cycle(memory: Memory) {
       if (job.issues !== undefined) {
         // A coordinator that waits for an answer: the owner answers in its runtime.
         if (s.status === 'needs-you') continue;
-        const line = endCoordinator(job as Job & { issues: number[]; ready: string }, jobs, s.status);
+        const line = endCoordinator(job as Job & { issues: number[]; ready: string }, jobs, s.status, memory.self ||= gh('api', 'user', '--jq', '.login').trim());
         job.handled = true;
         const reason = s.result?.reason || s.reason;
         log(`${job.repo}: coordinator ${job.job} ${s.status}${job.stopped ? ', stopped by cedarloom stop' : job.outOfTime ? `, stopped after coordinatorHours (${cfg.coordinatorHours})` : ''}: ${line}${reason ? `; ${reason}` : ''}`);
