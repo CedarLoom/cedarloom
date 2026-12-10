@@ -1630,15 +1630,20 @@ function continueLimited(poll: Poll) {
       for (const k of ['limited', 'outcome', 'worktree', 'ended', 'waits', 'asked'] as const) delete next[k];
       if (typeof out.worktree === 'string' && out.worktree) next.worktree = out.worktree;
       poll.jobs[poll.jobs.indexOf(job)] = next;
+      // The new run counts at once, so the next waiting job finds its room taken.
+      for (const k of slots(next)) poll.running.add(k);
       poll.started[c.host] = (poll.started[c.host] ?? 0) + 1;
       writeJson(JOBS, poll.jobs);
-      reserved(DIR, Date.now());
-      if (job.alerts) {
-        const handled = readJson<Handled>(ALERTS, {});
-        for (const k of job.alerts) if (handled[k]?.job === job.job) handled[k] = { ...handled[k], job: out.job };
-        writeJson(ALERTS, handled);
-      }
       note(poll, at, `worker ${job.job} continues as ${out.job} on ${c.host} ${c.model}`);
+      // The new run is tracked: what follows logs its failure and leaves the job as it is.
+      try {
+        reserved(DIR, Date.now());
+        if (job.alerts) {
+          const handled = readJson<Handled>(ALERTS, {});
+          for (const k of job.alerts) if (handled[k]?.job === job.job) handled[k] = { ...handled[k], job: out.job };
+          writeJson(ALERTS, handled);
+        }
+      } catch (e) { note(poll, at, `worker ${out.job}: after its continue: ${message(e)}`); }
     } catch (e) {
       // Its failed end replaces the limit end.
       job.stuck = true;
