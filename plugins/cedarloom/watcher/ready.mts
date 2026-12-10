@@ -18,7 +18,7 @@ export const priority = (labels: { name: string }[]) => labels.map((l) => l.name
 // An issue's priority: the number of its priority label, 2 without one.
 const rank = (issue: ReadyIssue) => Number(priority(issue.labels)?.slice(4) ?? 2);
 // The value of an issue body's Size line (`**Size:** M`), null without one.
-export const size = (body: string) => /^[*_\s]*Size[*_]*:[*_]*[ \t]*(\S.*?)[ \t]*$/im.exec(body)?.[1] ?? null;
+export const size = (body: string) => /^[*_ \t]*Size[*_]*:[*_]*[ \t]*(\S.*?)[ \t]*$/im.exec(body)?.[1] ?? null;
 
 // The paths an issue's body names: each word with a / or a file extension, without a leading ./ or / and trailing punctuation, and
 // a link to a file on GitHub (`.../blob/<ref>/<path>`) as its path.

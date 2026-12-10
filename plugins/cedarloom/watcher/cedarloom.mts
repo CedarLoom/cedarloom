@@ -1180,14 +1180,17 @@ function pollIssues(repo: string, clone: () => string, base: string, prs: Pr[], 
   // shortcut: the newest 100 ready issues only; page through gh api once a repository keeps more ready.
   const issues: (Omit<Queued, 'queued'> & { queued?: number })[] = [...queued, ...listed.filter((i) => !queued.some((q) => q.number === i.number))];
   const free = (i: (typeof issues)[number]) => !i.labels.some((l) => [SESSION, NEEDS_OWNER].includes(l.name.toLowerCase()));
-  // This read into ready.json; blockers null where it read none (a held issue, or no room). An unreadable file is this file's own
-  // cache, so it starts over.
+  // A labelled read into ready.json (a queue-only read lists no labelled issue); blockers null where it read none (a held issue, or no
+  // room). An unreadable file is this file's own cache, so it starts over.
   // shortcut: a repository whose ready issues are no longer read keeps its last entry, with its read time; drop it when that misleads.
   const board = (blockersOf: (i: (typeof issues)[number]) => string[] | null) => {
-    let kept: Record<string, unknown> = {};
+    if (!labelled) return;
+    let kept: unknown = {};
     try { kept = readJson(READY, {}); } catch { /* starts over */ }
+    if (!kept || typeof kept !== 'object' || Array.isArray(kept)) kept = {};
+    const others = kept as Record<string, unknown>;
     const entry = { repo, read: new Date().toISOString(), issues: issues.map((i) => ({ number: i.number, title: i.title, priority: priority(i.labels), size: size(i.body), blockers: blockersOf(i) })) };
-    try { writeJson(READY, { ...kept, [repo.toLowerCase()]: entry }); } catch (e) { note(poll, 'ready', `not written: ${message(e)}`); }
+    try { writeJson(READY, { ...others, [repo.toLowerCase()]: entry }); } catch (e) { note(poll, 'ready', `not written: ${message(e)}`); }
   };
   board(() => null);
   if (!issues.length) return note(poll, at, 'none');
