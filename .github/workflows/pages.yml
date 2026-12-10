@@ -4,7 +4,7 @@ name: Pages
 # cedarloom-v* release at the root and main under /next/. The deploy runs after each run of the Release workflow, which
 # runs on every push to main and publishes the releases: a Release created with GITHUB_TOKEN starts no `release` run,
 # and a run started from a tag may not deploy to the github-pages environment. The Skills page reads the skill front
-# matter through .github/scripts, so those files are in the paths too.
+# matter through .github/scripts/skills-doc.mjs and the plugin's lint.mts, so those files are in the paths too.
 on:
   pull_request:
     paths:
@@ -20,7 +20,6 @@ on:
       - 'LICENSES/**'
       - 'REUSE.toml'
       - '.github/scripts/skills-doc.mjs'
-      - '.github/scripts/skill-lint.mjs'
       - '.github/scripts/main.mjs'
       - '.github/workflows/pages.yml'
   # The run builds main and a release tag it looks up itself, and reads nothing of the Release run.

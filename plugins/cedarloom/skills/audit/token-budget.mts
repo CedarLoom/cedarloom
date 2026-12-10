@@ -4,7 +4,7 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, statSync, writeFileSync } from 'node:fs';
-import { dirname, join, posix, resolve } from 'node:path';
+import { basename, dirname, join, posix, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const USAGE = `node token-budget.mts <command> [--root <dir>]
@@ -259,11 +259,11 @@ function locate(lines: string[], span: string) {
   return { start: lineAt(at), end: lineAt(at + span.length - 1) };
 }
 
-// Lines outside code fences, as [1-based number, text].
+// Lines outside code fences, as [1-based number, text]; a fence inside a list item is indented by any amount.
 function* prose(lines: string[]): Generator<[number, string]> {
   let fence: string | undefined;
   for (let i = 0; i < lines.length; i++) {
-    const mark = /^ {0,3}(`{3,}|~{3,})/.exec(lines[i]!)?.[1];
+    const mark = /^[ \t]*(`{3,}|~{3,})/.exec(lines[i]!)?.[1];
     if (mark) {
       if (!fence) fence = mark;
       else if (mark[0] === fence[0] && mark.length >= fence.length) fence = undefined;
@@ -457,10 +457,11 @@ const unescape = (s: string) => s.replace(/\\([!-/:-@[-`{-~])/g, '$1');
 // (https://code.claude.com/docs/en/plugins-reference#environment-variables).
 export const PLUGIN_ROOT = '${CLAUDE_PLUGIN_ROOT}/';
 
-// The plugin folder that holds a file: the nearest folder from `dir` up to `root` with .claude-plugin/plugin.json.
+// The plugin folder that holds a file: the nearest folder from `dir` up to `root` with .claude-plugin/plugin.json, or one
+// right under a `plugins` folder, as the manifest is optional (https://code.claude.com/docs/en/plugins-reference).
 function pluginFolder(root: string, dir: string) {
   for (let d = dir; ; d = dirname(d)) {
-    if (existsSync(join(d, '.claude-plugin', 'plugin.json'))) return d;
+    if (existsSync(join(d, '.claude-plugin', 'plugin.json')) || basename(dirname(d)) === 'plugins') return d;
     if (d === root || d === dirname(d)) return undefined;
   }
 }

@@ -25,7 +25,7 @@ const nested = (file, fm) => Object.entries(fm.fields).filter(([key, raw]) => (k
 const METADATA_KEYS = ['when', 'writes'];
 const metadataKeys = (file, metadata) => (typeof metadata !== 'object' ? [] : Object.entries(metadata).flatMap(([key, value]) => [
   ...(METADATA_KEYS.includes(key) ? [] : [`${file}: metadata.${key} is not one of ${METADATA_KEYS.join(', ')}`]),
-  ...(value.startsWith('"') && scalar(value) !== undefined ? [] : [`${file}: metadata.${key} must be one complete double-quoted string`]),
+  ...(/^".*"$/.test(value) && scalar(value) !== undefined ? [] : [`${file}: metadata.${key} must be one complete double-quoted string`]),
 ]));
 
 function filesIn(dir) {
@@ -73,7 +73,7 @@ export function lintAgent(file) {
     errors.push(...nested(file, fm));
     // The model map names a role's model by alias.
     const model = scalar(typeof fm.fields.model === 'string' ? fm.fields.model : '');
-    if (model?.startsWith('claude-')) errors.push(`${file}: model "${model}" is not one of ${MODELS.join(', ')}`);
+    if (model && !MODELS.includes(model)) errors.push(`${file}: model "${model}" is not one of ${MODELS.join(', ')}`);
   }
   const at = file.lastIndexOf(`${sep}claude-code${sep}agents${sep}`);
   return [...errors, ...deadLinks(at < 0 ? dirname(file) : file.slice(0, at), [file])];

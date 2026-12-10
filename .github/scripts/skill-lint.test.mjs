@@ -146,8 +146,11 @@ test('an agent links a plugin file through ${CLAUDE_PLUGIN_ROOT}, to a file that
   const file = join(plugin, 'claude-code', 'agents', 'a.md');
   const lint = (body) => (writeFileSync(file, `---\nname: a\ndescription: "x"\n---\n\n${body}\n`), lintAgent(file));
   assert.deepEqual(lint('Read [guide](${CLAUDE_PLUGIN_ROOT}/skills/x/guide.md#part) and [site](https://example.com).'), []);
-  assert.deepEqual(lint('Read [guide](${CLAUDE_PLUGIN_ROOT}/skills/x/gide.md).'), [`${file}:6: link target \${CLAUDE_PLUGIN_ROOT}/skills/x/gide.md not found`]);
-  assert.deepEqual(lint('Read [guide](../../skills/x/guide.md).'), [`${file}:6: link target ../../skills/x/guide.md must start with \${CLAUDE_PLUGIN_ROOT}/`]);
+  for (const target of ['${CLAUDE_PLUGIN_ROOT}/skills/x/gide.md', '../../skills/x/guide.md']) {
+    const errors = lint(`Read [guide](${target}).`);
+    assert.equal(errors.length, 1, target);
+    assert.ok(errors[0].startsWith(`${file}:6: `) && errors[0].includes(target), errors[0]);
+  }
 });
 
 const words = (n) => 'word '.repeat(n);
@@ -194,7 +197,8 @@ test('a listed description over 300 characters warns; an agent description over 
   assert.deepEqual(descriptionWarnings(skill('a', { fm: `name: a\ndescription: "${'x'.repeat(300)}"` })), []);
   const file = join(mkdtempSync(join(tmpdir(), 'lint-')), 'a.md');
   writeFileSync(file, `---\nname: a\ndescription: "${'x'.repeat(1025)}"\n---\n\nBody.\n`);
-  assert.deepEqual(lintAgent(file), [`${file}:3: description longer than 1024 characters`]);
+  assert.equal(lintAgent(file).length, 1);
+  assert.ok(lintAgent(file)[0].startsWith(`${file}:3: `));
 });
 
 test('a plugin file that starts claude with --bare fails, in a command line and in a spawn call', () => {

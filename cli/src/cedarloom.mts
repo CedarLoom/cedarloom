@@ -132,7 +132,7 @@ export function parse(argv: string[]): Command {
       let path = false;
       for (const arg of argv.slice(1)) {
         if (arg === '--json' && !c.json) c.json = true;
-        else if (!path && !arg.startsWith('-')) { c.path = resolve(arg); path = true; }
+        else if (!path && arg && !arg.startsWith('-')) { c.path = resolve(arg); path = true; }
         else throw new Usage('lint [<path>] [--json]');
       }
       return c;
