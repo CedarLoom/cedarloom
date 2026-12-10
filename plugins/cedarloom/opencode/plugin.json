@@ -42,7 +42,9 @@
       "shell": [
         {
           "args": [
-            "hooks/github-guard/github-guard.mts"
+            "hooks/github-guard/github-guard.mts",
+            "--host",
+            "opencode"
           ]
         }
       ]

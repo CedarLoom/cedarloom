@@ -89,9 +89,9 @@ export const KINDS: Record<string, Kind> = {
       how: { about: 'the mechanism: files, modules and how they do it', items: [1, 10], words: 40 },
       why: { about: 'why this approach', items: [1, 6], words: 50 },
       notTaken: { about: 'options not taken, each with its reason', optional: true, items: [1, 5], words: 40 },
-      closes: { about: 'the issues this closes, as owner/repo#number', optional: true, items: [1, 5], plain: true },
+      closes: { about: 'the task\'s issue and any other issue this finishes, as owner/repo#number; none when the task has no issue', items: [1, 5], plain: true },
       related: { about: 'issues it refers to without closing them, as owner/repo#number', optional: true, items: [1, 5], plain: true },
-      proof: { about: 'a screenshot or preview link, or N/A with the evidence that it works', words: 50 },
+      proof: { about: 'one item per changed view with its before and after screenshots; else one item: a preview link, or N/A with the reason and the evidence that it works', items: [1, 25], words: 50 },
       checks: { about: 'each check: the command and passed, failed or not run, with why', items: [1, 12], words: 30 },
       tests: { about: 'the tests added and that each fails without the change, or why none was added', words: 60 },
       review: { about: 'per reviewer: each finding taken or rejected, with its one-line reason', optional: true, items: [1, 100], words: 40 },
@@ -105,8 +105,8 @@ export const KINDS: Record<string, Kind> = {
       `## What changed\n\n**Before:**\n${bullets(list(v, 'before'))}\n\n**After:**\n${bullets(list(v, 'after'))}\n\n**How:**\n${bullets(list(v, 'how'))}`,
       part('## Why', bullets(list(v, 'why'))),
       part('**Not taken:**', bullets(list(v, 'notTaken'))),
-      `## Linked issue\n\n${[...list(v, 'closes').map((ref) => `Closes ${ref}`), ...list(v, 'related').map((ref) => `Related: ${ref}`)].join('\n') || 'None'}`,
-      `## Evidence\n\n**Proof:** ${text(v, 'proof')}\n\n${bullets(list(v, 'checks'))}\n\n**Tests:** ${text(v, 'tests')}`,
+      `## Linked issue\n\n${[...list(v, 'closes').filter((ref) => ref !== 'none').map((ref) => `Closes ${ref}`), ...list(v, 'related').map((ref) => `Related: ${ref}`)].join('\n') || 'None'}`,
+      `## Evidence\n\n**Proof:**\n${bullets(list(v, 'proof'))}\n\n${bullets(list(v, 'checks'))}\n\n**Tests:** ${text(v, 'tests')}`,
       part('**Review findings:**', bullets(list(v, 'review'))),
       part('## Risk and revert', text(v, 'risk')),
       part('## Owner to confirm', bullets(list(v, 'confirm'))),
@@ -216,7 +216,12 @@ export const KINDS: Record<string, Kind> = {
 
 // Kind-level checks beyond the field limits.
 export const KIND_CHECKS: Record<string, (v: Values) => string[]> = {
-  pr: (v) => ['closes', 'related'].flatMap((name) => list(v, name).filter((ref) => !/^[\w.-]+\/[\w.-]+#[1-9]\d*$/.test(ref)).map((ref) => `${name}: ${ref} is no owner/repo#number`)),
+  pr: (v) => {
+    // closes: [none] says the task has no issue; none next to a reference is no reference.
+    const closes = list(v, 'closes');
+    const refs = { closes: closes.length === 1 && closes[0] === 'none' ? [] : closes, related: list(v, 'related') };
+    return Object.entries(refs).flatMap(([name, given]) => given.filter((ref) => !/^[\w.-]+\/[\w.-]+#[1-9]\d*$/.test(ref)).map((ref) => `${name}: ${ref} is no owner/repo#number`));
+  },
   question: (v) => {
     const ask = `${text(v, 'where')}: ${text(v, 'decision')}`;
     return [

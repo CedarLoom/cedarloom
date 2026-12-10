@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.25.0](https://github.com/CedarLoom/cedarloom/compare/cedarloom-v0.24.0...cedarloom-v0.25.0) (2026-12-09)
+
+
+### Features
+
+* **bench:** baseline rates of the watcher's recorded runs ([#1017](https://github.com/CedarLoom/cedarloom/issues/1017)) ([8f39448](https://github.com/CedarLoom/cedarloom/commit/8f39448ef4f80c274e59ed37310daa41deada94f))
+* **cli:** the cedarloom command runs the plugin install of the host pluginHost names ([#1023](https://github.com/CedarLoom/cedarloom/issues/1023)) ([6bf7d16](https://github.com/CedarLoom/cedarloom/commit/6bf7d1648469a2c3d51f05c99eca67d06f108b17))
+* **watcher:** a follow-up that left the same head or the same failure goes to the owner ([#1018](https://github.com/CedarLoom/cedarloom/issues/1018)) ([740ebc5](https://github.com/CedarLoom/cedarloom/commit/740ebc5cd2764c3210b0d0db1dfb91f2bca0a236))
+
 ## [0.24.0](https://github.com/CedarLoom/cedarloom/compare/cedarloom-v0.23.0...cedarloom-v0.24.0) (2026-12-09)
 
 

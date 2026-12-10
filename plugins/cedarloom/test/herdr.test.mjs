@@ -84,7 +84,7 @@ test('status maps the agent states of herdr pane list', () => {
   assert.deepEqual(status(), ['needs-you', 'the worker waits at its prompt without .cedarloom/result.json']);
   writeFileSync(join(worktree, '.cedarloom/result.json'), '{"summary":"s","question":"q"}');
   pane({ agent_status: 'done' });
-  assert.deepEqual(adapter('status', job).out.result, { pr: null, summary: 's', followUps: [], parked: [], question: 'q', reason: null });
+  assert.deepEqual(adapter('status', job).out.result, { pr: null, summary: 's', followUps: [], question: 'q', reason: null });
   assert.deepEqual(status(), ['done', null]);
   // A finished worker's session closes on stop, which does not mark it stopped: without its result it reads as failed below.
   const open = panes()[0];
@@ -130,7 +130,7 @@ test('cleanup refuses a running worker and unpushed work, then removes the workt
   git(repo, 'config', '--unset', 'filter.x.clean');
 
   git(worktree, 'push', '-q', 'origin', 'HEAD:refs/heads/feat/x');
-  assert.deepEqual(adapter('cleanup', job), { code: 0, out: { job, removed: true, containers: { removed: [], kept: [] } } });
+  assert.deepEqual(adapter('cleanup', job), { code: 0, out: { job, removed: true, containers: { removed: [], images: [], kept: [] } } });
   assert.equal(existsSync(worktree), false);
   assert.deepEqual(panes(), []);
 });

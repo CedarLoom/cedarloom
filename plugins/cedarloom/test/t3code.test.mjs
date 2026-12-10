@@ -65,7 +65,7 @@ test('status maps the states of t3 thread show and the result file', () => {
 
   mkdirSync(join(started.worktree, '.cedarloom'));
   writeFileSync(join(started.worktree, '.cedarloom', 'result.json'), '{"summary":"ok"}');
-  assert.deepEqual(status(), { job: started.job, status: 'done', worktree: started.worktree, branch: 'main', result: { pr: null, summary: 'ok', followUps: [], parked: [], question: null, reason: null } });
+  assert.deepEqual(status(), { job: started.job, status: 'done', worktree: started.worktree, branch: 'main', result: { pr: null, summary: 'ok', followUps: [], question: null, reason: null } });
   writeFileSync(join(started.worktree, '.cedarloom', 'result.json'), '{"reason":"tests fail"}');
   thread('thread-1', { status: 'interrupted' });
   assert.equal(status().status, 'failed');
@@ -86,7 +86,7 @@ test('cleanup refuses a running worker and unpushed work, then removes the workt
   assert.equal(existsSync(join(job.worktree, 'x.txt')), true);
 
   git(job.worktree, 'push', '-q', 'origin', 'HEAD:refs/heads/feat/x');
-  assert.deepEqual(adapter('cleanup', job.job), { code: 0, out: { job: job.job, removed: true, containers: { removed: [], kept: [] } } });
+  assert.deepEqual(adapter('cleanup', job.job), { code: 0, out: { job: job.job, removed: true, containers: { removed: [], images: [], kept: [] } } });
   assert.equal(existsSync(job.worktree), false);
   assert.equal(git(repo, 'for-each-ref', '--format=%(refname)', 'refs/heads/t3/'), 'refs/heads/t3/00000002');
   assert.equal(git(repo, 'for-each-ref', '--format=%(refname)', 'refs/t3/'), 'refs/t3/orchestration-v2/checkpoints/OGFkNjM2ZTg4OGE0NTJiYjUyNDM4MzExNWM4ZTE4ZWI/ordinal/0');

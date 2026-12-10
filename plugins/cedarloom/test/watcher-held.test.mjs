@@ -1,0 +1,73 @@
+import assert from 'node:assert/strict';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+
+// One state folder per test file: the watcher reads XDG_STATE_HOME once, on import.
+const root = mkdtempSync(join(tmpdir(), 'watcher-held-'));
+process.env.XDG_STATE_HOME = join(root, 'state');
+const dir = join(root, 'state', 'cedarloom', 'watcher');
+mkdirSync(dir, { recursive: true });
+mkdirSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom'), { recursive: true });
+// One worker at most, which a running worker elsewhere takes.
+writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, trustedAuthors: ['review-bot[bot]'], watch: { repos: { 'o/a': { path: join(root, 'a') } } } }));
+
+const HEAD = 'c'.repeat(40);
+// gh: o/a has the green pull request #1 that GitHub blocks for one unresolved review bot thread; its comments are those in the file
+// comments. Each call is logged with its input on one line (only shell builtins: PATH holds bin alone).
+const bin = join(root, 'bin');
+mkdirSync(bin);
+const calls = join(root, 'gh.log');
+const comments = join(root, 'comments');
+const thread = { id: 'T1', comment: 11, path: 'a.js', line: 1, outdated: false, author: 'review-bot[bot]', bot: true, url: 'https://github.com/o/a/pull/1#discussion_r11', body: 'A finding.' };
+writeFileSync(join(bin, 'gh'), `#!/bin/sh
+input=''
+while IFS= read -r line || [ -n "$line" ]; do input="$input $line"; done
+echo "$* <<$input>>" >> '${calls}'
+case "$*" in
+  "api user --jq .login") echo me ;;
+  *"r0: repository"*) echo '{"data":{"r0":{"defaultBranchRef":{"target":{"oid":"${'d'.repeat(40)}","statusCheckRollup":{"state":"SUCCESS"}}}}}}' ;;
+  *defaultBranchRef*name=a) echo '{"data":{"repository":{"defaultBranchRef":{"name":"main","target":{"oid":"${'d'.repeat(40)}","statusCheckRollup":{"state":"SUCCESS"}}},"f0":null,"f1":null,"f2":null,"f3":null}}}' ;;
+  "pr list -R o/a --state open"*) echo '[{"number":1,"url":"https://github.com/o/a/pull/1","title":"x","author":{"login":"me"},"headRefName":"feat/1-x","headRefOid":"${HEAD}","baseRefName":"main","isDraft":false,"isCrossRepository":false,"labels":[],"mergeable":"MERGEABLE","mergeStateStatus":"BLOCKED","reviewDecision":"","statusCheckRollup":[{"name":"checks","workflowName":"ci","status":"COMPLETED","conclusion":"SUCCESS"}],"updatedAt":"2026-12-09T00:00:00Z"}]' ;;
+  "pr list"*|"issue list"*) echo '[]' ;;
+  *reviewThreads*) echo '${JSON.stringify(thread)}' ;;
+  "api repos/o/a/commits/${HEAD} "*) echo 2026-12-08T00:00:00Z ;;
+  "api repos/o/a/issues/1/comments "*) while IFS= read -r line; do printf '%s\\n' "$line"; done < '${comments}' ;;
+  *) ;;
+esac
+`, { mode: 0o755 });
+process.env.PATH = bin;
+Object.assign(process.env, { HOME: root, XDG_DATA_HOME: join(root, 'data') });
+
+const runtime = join(root, 'adapter.mjs');
+writeFileSync(runtime, `const [cmd, id] = process.argv.slice(2);
+console.log(JSON.stringify(cmd === 'status' ? { job: id, status: 'running', result: null } : { job: id, stopped: true }));
+`);
+writeFileSync(join(dir, 'jobs.json'), JSON.stringify([{ job: 'busy', runtime, repo: 'o/x', pr: 3, followUp: true, branch: 'feat/3-x', started: new Date().toISOString() }]));
+const memory = () => ({ scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), readyLabelled: new Set(), labelers: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), machine: { incident: null } });
+// The log lines of one cycle, and the gh calls it made.
+const run = () => {
+  writeFileSync(calls, '');
+  const lines = [];
+  const log = console.log;
+  console.log = (line) => lines.push(String(line).slice(25));
+  try { cycle(memory()); } finally { console.log = log; }
+  return { lines, gh: readFileSync(calls, 'utf8') };
+};
+const { cycle } = await import('../watcher/cedarloom.mts');
+
+test('watcher held follow-up: a follow-up for review threads that waits for room says so once per head on the pull request', () => {
+  writeFileSync(comments, '');
+  const first = run();
+  assert.ok(first.lines.some((l) => l.startsWith('o/a#1: follow-up held: ')), first.lines.join('\n'));
+  const posted = first.gh.split('\n').filter((l) => l.startsWith('pr comment 1 -R o/a '));
+  assert.equal(posted.length, 1, first.gh);
+  assert.match(posted[0], new RegExp(`CedarLoom holds the follow-up for the review threads at ${HEAD}: 1 unresolved review thread\\(s\\) block the merge`));
+
+  // The next poll finds its comment on the head and posts none.
+  writeFileSync(comments, `${JSON.stringify({ author: 'me', association: 'OWNER', body: `CedarLoom holds the follow-up for the review threads at ${HEAD}: 1 unresolved review thread(s) block the merge.\n\n<!-- cedarloom: agent -->`, at: '2026-12-09T00:01:00Z' })}\n`);
+  const second = run();
+  assert.ok(second.lines.some((l) => l.startsWith('o/a#1: follow-up held: ')), second.lines.join('\n'));
+  assert.ok(!second.gh.includes('pr comment'), second.gh);
+});

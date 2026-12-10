@@ -1,0 +1,248 @@
+// The task records (docs/monitor.md#task-records): the watcher appends one event per line to tasks.jsonl in its state folder, keyed by
+// repository and issue or pull request, before a job leaves jobs.json; fold() reads them back as one record per task, from its queue
+// or claim to the merge or close of its pull request. An event holds times, counts, outcomes, hosts, model names and hashed account
+// ids only: no prompt, reply, code, path or command.
+// Usage: node tasks.mts [--json] [--since <n>m|h|d | <date>]
+import { readFileSync, realpathSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { isAbsolute, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
+import { NEEDS_OWNER, NOT_PASSED, QUESTION, type Text } from './watch.mts';
+
+export type Outcome = 'merged' | 'closed' | 'failed' | 'stopped' | 'timed out';
+export type Span = { start: string; end: string | null };
+type Kind = 'build' | 'follow-up' | 'conflict' | 'fix';
+type Findings = { blocking: number; important: number; minor: number };
+// A job's tokens per host, model and account, summed from the usage scan's rows of its worktree.
+export type Tokens = { host: string; model: string; account: string | null; input_tokens: number; output_tokens: number; cache_creation_input_tokens: number; cache_read_input_tokens: number };
+type Ci = { start: string; end: string; result: 'red' | 'green' };
+type Review = { start: string; end: string; findings: Findings };
+// queued: the start order first held the issue; claimed: a coordinator started for it; ended: one of the watcher's workers ended
+// (outcome null: done, its pull request decides); closed: its pull request merged or closed, with what GitHub holds of it.
+export type Event = { at: string; repo: string; issue: number | null; pr: number | null } & (
+  | { event: 'queued' | 'claimed' }
+  | { event: 'ended'; job: string; kind: Kind; start: string; outcome: Exclude<Outcome, 'merged' | 'closed'> | null; runtime: string; host: string | null; tokens: Tokens[] | null }
+  | { event: 'closed'; state: 'merged' | 'closed'; pushed: string; opened: string; ci: Ci[]; reviews: Review[]; questions: number; owner: Span[] }
+);
+type Job = { kind: Kind; start: string; end: string; outcome: Outcome | null; runtime: string; host: string | null; tokens: Tokens[] | null };
+export type Task = {
+  repo: string; issue: number | null; pr: number | null; outcome: Outcome | null; start: string; end: string | null;
+  phases: { queued: Span | null; claimed: Span | null; build: Span | null; push: Span | null; ci: Ci[]; review: Review[]; fix: (Span & { kind: Kind })[]; owner: Span[]; merge: Span | null };
+  counts: { ciRed: number; ciGreen: number; findings: Findings; followUps: number; conflicts: number; questions: number };
+  jobs: Job[];
+};
+
+// All times as toISOString writes them, so they order as text.
+const iso = (t: string) => new Date(t).toISOString();
+const first = (times: (string | null | undefined)[]) => times.filter((t): t is string => typeof t === 'string').sort()[0] ?? null;
+
+// The scan's token rows (scan.mts --json) summed per model and account.
+export function tokensOf(rows: Tokens[]): Tokens[] {
+  const sums = new Map<string, Tokens>();
+  for (const r of rows) {
+    const k = `${r.host}\0${r.model}\0${r.account}`;
+    const sum = sums.get(k) ?? { host: r.host, model: r.model, account: r.account, input_tokens: 0, output_tokens: 0, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 };
+    for (const n of ['input_tokens', 'output_tokens', 'cache_creation_input_tokens', 'cache_read_input_tokens'] as const) sum[n] += r[n];
+    sums.set(k, sum);
+  }
+  return [...sums.values()];
+}
+
+// The findings of a review text, as the review kind of the workflow's text.mts renders them: `1. **Blocking: ...`.
+export function findings(body: string): Findings {
+  const count = (label: string) => body.match(new RegExp(`^\\s*\\d+\\. \\*\\*${label}:`, 'gm'))?.length ?? 0;
+  return { blocking: count('Blocking'), important: count('Important'), minor: count('Minor') };
+}
+
+type Run = { head_sha: string; created_at: string; updated_at: string; status: string; conclusion: string | null };
+type LabelEvent = { event: string; label: string; at: string };
+// The closed event of pull request pr from GitHub's data: its CI rounds (the Actions runs of each of its heads, from the first created
+// to the last updated, once all completed: red when one did not pass), its reviews (a submitted GitHub review with a body or a verdict,
+// or a comment with findings, each from the last push before it), the watcher's questions on it and each needs-owner label's time on it.
+export function closing(c: { repo: string; issue: number | null; pr: number; state: 'merged' | 'closed'; opened: string; at: string; runs: Run[]; texts: Text[]; labels: LabelEvent[] }): Event {
+  const heads = Map.groupBy(c.runs, (r) => r.head_sha);
+  const ci = [...heads.values()].filter((rs) => rs.every((r) => r.status === 'completed')).map((rs): Ci => ({
+    start: iso(first(rs.map((r) => r.created_at)) ?? ''),
+    end: iso(rs.map((r) => r.updated_at).sort().at(-1) ?? ''),
+    result: rs.some((r) => NOT_PASSED.includes(r.conclusion ?? '')) ? 'red' : 'green',
+  })).sort((a, b) => a.start.localeCompare(b.start));
+  const opened = iso(c.opened);
+  const reviews = c.texts.filter((t) => !Number.isNaN(Date.parse(t.at))).filter((t) => (t.kind === 'review' && (t.body.trim() || ['APPROVED', 'CHANGES_REQUESTED'].includes(t.state ?? ''))) || (t.kind === 'comment' && Object.values(findings(t.body)).some(Boolean)))
+    .map((t): Review => ({ start: ci.findLast((r) => r.start <= iso(t.at))?.start ?? opened, end: iso(t.at), findings: findings(t.body) }))
+    .sort((a, b) => a.end.localeCompare(b.end));
+  const owner: Span[] = [];
+  for (const e of c.labels.filter((e) => e.label === NEEDS_OWNER).sort((a, b) => a.at.localeCompare(b.at))) {
+    const open = owner.at(-1)?.end === null ? owner.at(-1) : undefined;
+    if (e.event === 'labeled' && !open) owner.push({ start: iso(e.at), end: null });
+    else if (e.event === 'unlabeled' && open) open.end = iso(e.at);
+  }
+  const at = iso(c.at);
+  for (const span of owner) span.end ??= at;
+  return { event: 'closed', at, repo: c.repo, issue: c.issue, pr: c.pr, state: c.state, pushed: first([...ci.map((r) => r.start), opened]) ?? opened, opened, ci, reviews, questions: c.texts.filter((t) => t.kind === 'comment' && t.body.startsWith(QUESTION)).length, owner };
+}
+
+// One record per task: the events of a pull request join those of the issue that an event names beside it; a job with neither is a
+// task of its own. A job's ended event counts once, its last.
+export function fold(events: Event[]): Task[] {
+  const sorted = events.toSorted((a, b) => a.at.localeCompare(b.at));
+  const issueOf = new Map<string, number>();
+  for (const e of sorted) if (e.issue !== null && e.pr !== null) issueOf.set(`${e.repo.toLowerCase()}#${e.pr}`, e.issue);
+  const groups = new Map<string, Event[]>();
+  for (const e of sorted) {
+    const repo = e.repo.toLowerCase();
+    const issue = e.issue ?? (e.pr === null ? undefined : issueOf.get(`${repo}#${e.pr}`));
+    const k = issue !== undefined ? `${repo} issue ${issue}` : e.pr !== null ? `${repo} pr ${e.pr}` : `${repo} job ${'job' in e ? e.job : e.at}`;
+    groups.set(k, [...(groups.get(k) ?? []), e]);
+  }
+  return [...groups.values()].map((es) => {
+    const ended = [...new Map(es.flatMap((e) => (e.event === 'ended' ? [[e.job, e] as const] : []))).values()];
+    const jobs: Job[] = ended.map((e) => ({ kind: e.kind, start: iso(e.start), end: e.at, outcome: e.outcome, runtime: e.runtime, host: e.host, tokens: e.tokens }));
+    const closed = es.findLast((e) => e.event === 'closed');
+    const queuedAt = es.find((e) => e.event === 'queued')?.at;
+    const claimedAt = es.find((e) => e.event === 'claimed')?.at;
+    const builds = jobs.filter((j) => j.kind === 'build' || j.kind === 'fix');
+    const build = builds.length ? { start: builds[0]!.start, end: builds.at(-1)!.end } : null;
+    // A claim or a worker after the close is the issue's next attempt, whose jobs decide; a claim's workers start when it does.
+    const claim = es.findLast((e) => e.event === 'claimed')?.at;
+    const after = jobs.filter((j) => (!closed || j.start > closed.at) && (!claim || j.start >= claim));
+    const retried = closed !== undefined && (after.length > 0 || es.some((e) => e.event === 'claimed' && e.at > closed.at));
+    const outcome = closed && !retried ? closed.state : after.at(-1)?.outcome ?? null;
+    const ci = closed?.ci ?? [];
+    const fix = jobs.flatMap((j) => (j.kind === 'follow-up' || j.kind === 'conflict' ? [{ start: j.start, end: j.end, kind: j.kind }] : []));
+    const review = closed?.reviews ?? [];
+    const last = es.at(-1)!;
+    return {
+      repo: last.repo,
+      issue: es.find((e) => e.issue !== null)?.issue ?? null,
+      pr: es.findLast((e) => e.pr !== null)?.pr ?? null,
+      outcome,
+      start: first([...es.map((e) => e.at), ...jobs.map((j) => j.start), closed?.pushed])!,
+      end: outcome === null ? null : closed && !retried ? closed.at : after.at(-1)?.end ?? null,
+      phases: {
+        queued: queuedAt ? { start: queuedAt, end: first([claimedAt, build?.start]) } : null,
+        claimed: claimedAt ? { start: claimedAt, end: closed?.pushed ?? build?.end ?? null } : null,
+        build,
+        push: closed ? { start: closed.pushed, end: closed.opened } : null,
+        ci, review, fix,
+        owner: closed?.owner ?? [],
+        merge: closed?.state === 'merged' ? { start: ci.findLast((r) => r.result === 'green')?.end ?? closed.opened, end: closed.at } : null,
+      },
+      counts: {
+        ciRed: ci.filter((r) => r.result === 'red').length,
+        ciGreen: ci.filter((r) => r.result === 'green').length,
+        findings: review.reduce((s, r) => ({ blocking: s.blocking + r.findings.blocking, important: s.important + r.findings.important, minor: s.minor + r.findings.minor }), { blocking: 0, important: 0, minor: 0 }),
+        followUps: fix.filter((f) => f.kind === 'follow-up').length,
+        conflicts: fix.filter((f) => f.kind === 'conflict').length,
+        questions: closed?.questions ?? 0,
+      },
+      jobs,
+    };
+  });
+}
+
+// The events of file; a line that is no event (a write a crash cut off) is skipped.
+export function read(file: string): Event[] {
+  let text = '';
+  try { text = readFileSync(file, 'utf8'); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; }
+  return text.split('\n').flatMap((line) => {
+    let e: Partial<Event> | null;
+    try { e = JSON.parse(line) as Partial<Event> | null; } catch { return []; }
+    return e && typeof e.at === 'string' && !Number.isNaN(Date.parse(e.at)) && typeof e.repo === 'string' && ['queued', 'claimed', 'ended', 'closed'].includes(String(e.event)) ? [e as Event] : [];
+  });
+}
+
+// The watcher's tasks.jsonl, as the watcher finds its state folder.
+export function tasksFile() {
+  const xdg = process.env['XDG_STATE_HOME'];
+  return join(xdg && isAbsolute(xdg) ? xdg : join(homedir(), '.local', 'state'), 'cedarloom', 'watcher', 'tasks.jsonl');
+}
+
+// --since: <n>m, <n>h, <n>d before now, or a date or time.
+function since(value: string): string {
+  const span = /^([1-9]\d{0,5})([mhd])$/.exec(value);
+  const at = span ? Date.now() - Number(span[1]) * { m: 60_000, h: 3_600_000, d: 86_400_000 }[span[2] as 'm' | 'h' | 'd'] : /^\d{4}-\d\d-\d\d/.test(value) ? Date.parse(value) : NaN;
+  if (Number.isNaN(at)) throw new Error(`--since takes <n>m, <n>h, <n>d or a date such as 2026-12-01, not ${value}`);
+  return new Date(at).toISOString();
+}
+
+const total = (t: Tokens[] | null) => t?.reduce((s, r) => s + r.input_tokens + r.output_tokens + r.cache_creation_input_tokens, 0);
+// A task's tokens (input, output and cache writes), null unless each of its workers' are known.
+const spentBy = (t: Task) => (t.jobs.length && t.jobs.every((j) => j.tokens) ? t.jobs.reduce((s, j) => s + total(j.tokens)!, 0) : null);
+const clamp = (x: number) => Math.min(1, Math.max(0, x));
+// The follow-up and conflict workers a task took.
+export const rounds = (t: Task) => t.counts.followUps + t.counts.conflicts;
+// Hours from a merged task's start to its merge, else null.
+export const hoursToMerge = (t: Task) => (t.outcome === 'merged' && t.end ? (Date.parse(t.end) - Date.parse(t.start)) / 3_600_000 : null);
+
+// The score of a finished task from 0 to 100, null for a running one, by the weights of docs/monitor.md#task-scores: each component
+// earns its weight times a part from 0 to 1, and one the record holds no data for is left out, the rest scaled to 100.
+export function score(t: Task): number | null {
+  if (t.outcome === null) return null;
+  const hours = hoursToMerge(t);
+  const tokens = spentBy(t);
+  const parts: [number, number | null][] = [
+    [40, t.outcome === 'merged' ? 1 : 0],
+    [15, t.phases.ci.length ? Number(t.phases.ci[0]!.result === 'green') : null],
+    [15, clamp(1 - rounds(t) / 3)],
+    [10, clamp(1 - (t.phases.owner.length + t.counts.questions) / 2)],
+    [10, hours === null ? 0 : clamp((25 - hours) / 24)],
+    [10, tokens === null ? null : clamp((11e6 - tokens) / 10e6)],
+  ];
+  const known = parts.filter((p): p is [number, number] => p[1] !== null);
+  return Math.round((100 * known.reduce((s, [w, p]) => s + w * p, 0)) / known.reduce((s, [w]) => s + w, 0));
+}
+
+// The phases in the order that takes an instant two of them share: the owner's wait first, then CI, so a slow CI shows as CI while a
+// worker waits on it. An instant in none is wait.
+const ORDER = ['owner', 'ci', 'review', 'fix', 'build', 'push', 'merge', 'claimed', 'queued'] as const;
+export type Shares = { time: Partial<Record<(typeof ORDER)[number] | 'wait', number>>; tokens: Partial<Record<'build' | 'fix', number>> | null };
+const share = (parts: Record<string, number>, whole: number) => Object.fromEntries(Object.entries(parts).filter(([, n]) => n > 0).map(([k, n]) => [k, Math.round((n / whole) * 1000) / 1000]));
+// Each phase's share of a task's time from its start to its end, or to now while it runs, and of its tokens: a build or fix worker's
+// count for build, a follow-up or conflict worker's for fix; tokens null unless each worker's are known.
+export function shares(t: Task, now: string): Shares {
+  const end = t.end ?? now;
+  const spans = ORDER.map((p) => [p, ([] as (Span | null)[]).concat(t.phases[p]).filter((s): s is Span => s !== null)] as const);
+  const cuts = [...new Set([t.start, end, ...spans.flatMap(([, ss]) => ss.flatMap((s) => [s.start, s.end ?? end]))])].filter((c) => c >= t.start && c <= end).sort();
+  const ms: Record<string, number> = {};
+  for (const [i, a] of cuts.slice(0, -1).entries()) {
+    const b = cuts[i + 1]!;
+    const p = spans.find(([, ss]) => ss.some((s) => s.start <= a && (s.end ?? end) >= b))?.[0] ?? 'wait';
+    ms[p] = (ms[p] ?? 0) + Date.parse(b) - Date.parse(a);
+  }
+  const tokens = spentBy(t);
+  const byPhase: Record<string, number> = {};
+  for (const j of t.jobs) {
+    const p = j.kind === 'build' || j.kind === 'fix' ? 'build' : 'fix';
+    byPhase[p] = (byPhase[p] ?? 0) + (total(j.tokens) ?? 0);
+  }
+  return { time: share(ms, Date.parse(end) - Date.parse(t.start)), tokens: tokens === null ? null : share(byPhase, tokens) };
+}
+
+// The tasks that ended at or after --since, or have not ended, oldest first, each with its score and phase shares.
+function main(args: string[]) {
+  const { values } = parseArgs({ args, options: { json: { type: 'boolean' }, since: { type: 'string' } } });
+  const from = values.since === undefined ? '' : since(values.since);
+  const now = new Date().toISOString();
+  const tasks = fold(read(tasksFile())).filter((t) => t.end === null || t.end >= from).sort((a, b) => a.start.localeCompare(b.start)).map((t) => ({ ...t, score: score(t), shares: shares(t, now) }));
+  if (values.json) return console.log(JSON.stringify(tasks, null, 2));
+  if (!tasks.length) return console.log('no tasks');
+  const rows = [['TASK', 'OUTCOME', 'SCORE', 'START', 'END', 'CI RED/GREEN', 'FINDINGS B/I/M', 'FOLLOW-UPS', 'QUESTIONS', 'TOKENS'], ...tasks.map((t) => {
+    const tokens = t.jobs.map((j) => total(j.tokens));
+    return [
+      `${t.repo}${t.issue === null ? '' : `#${t.issue}`}${t.pr === null ? '' : ` pr #${t.pr}`}`, t.outcome ?? 'open', t.score === null ? '' : String(t.score), t.start.slice(0, 16), t.end?.slice(0, 16) ?? '',
+      `${t.counts.ciRed}/${t.counts.ciGreen}`, `${t.counts.findings.blocking}/${t.counts.findings.important}/${t.counts.findings.minor}`,
+      String(t.counts.followUps + t.counts.conflicts), String(t.counts.questions), tokens.some((n) => n === undefined) ? 'not read' : String(tokens.reduce((s, n) => s! + n!, 0)),
+    ];
+  })];
+  const widths = rows[0]!.map((_, i) => Math.max(...rows.map((r) => r[i]!.length)));
+  for (const r of rows) console.log(r.map((c, i) => c.padEnd(widths[i]!)).join('  ').trimEnd());
+}
+
+const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } };
+if (isMain()) {
+  try { main(process.argv.slice(2)); } catch (e) {
+    console.error(`tasks: ${(e as Error).message}`);
+    process.exitCode = 1;
+  }
+}

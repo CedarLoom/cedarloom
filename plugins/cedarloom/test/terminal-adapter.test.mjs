@@ -12,7 +12,7 @@ import { initRepo } from './git-repo.mjs';
 const SCRIPT = fileURLToPath(new URL('../adapter/terminal.mts', import.meta.url));
 
 test('terminal adapter: the status follows the result file first, then the recorded worker and the hooks\' state', () => {
-  const result = (reason) => ({ pr: null, summary: 's', followUps: [], parked: [], question: null, reason });
+  const result = (reason) => ({ pr: null, summary: 's', followUps: [], question: null, reason });
   const at = (o) => terminalStatus({ alive: true, state: null, message: null, result: null, error: null, writing: false, ...o });
   assert.deepEqual(at({ result: result(null) }), { status: 'done', result: result(null) });
   assert.deepEqual(at({ alive: false, result: result('gave up') }), { status: 'failed', result: result('gave up') });
@@ -85,6 +85,6 @@ test('terminal adapter: start launches the script through the prefix, claude get
   writeFileSync(join(root, 'go'), '');
   await until(job, 'done');
   const { pid } = JSON.parse(readFileSync(join(dir, 'job.json'), 'utf8'));
-  assert.deepEqual(adapter('cleanup', job), { code: 0, out: { job, removed: true, containers: { removed: [], kept: [] } } });
+  assert.deepEqual(adapter('cleanup', job), { code: 0, out: { job, removed: true, containers: { removed: [], images: [], kept: [] } } });
   assert.throws(() => process.kill(pid, 0), { code: 'ESRCH' });
 });

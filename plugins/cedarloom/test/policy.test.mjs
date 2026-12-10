@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { test } from 'node:test';
-import { sh } from '../skills/coordinate/policy.mjs';
+import { sh } from '../watcher/policy.mjs';
 
 test('policy: sh kills a command that outlives its timeout, also one that ignores SIGTERM', () => {
   const ignoring = 'process.on("SIGTERM", () => {}); setTimeout(() => {}, 4000);';
@@ -10,7 +10,7 @@ test('policy: sh kills a command that outlives its timeout, also one that ignore
 });
 
 test('schema: every property has a description, which the settings reference on the site prints', () => {
-  const schema = JSON.parse(readFileSync(new URL('../skills/coordinate/cedarloom.schema.json', import.meta.url), 'utf8'));
+  const schema = JSON.parse(readFileSync(new URL('../skills/workflow/cedarloom.schema.json', import.meta.url), 'utf8'));
   const missing = [];
   const walk = (node, path) => {
     if (node === null || typeof node !== 'object') return;

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { due, kept, scheduled, slot } from '../watcher/schedules.mts';
+import { due, kept, mergesSince, scheduled, slot, trigger } from '../watcher/schedules.mts';
 
 // Machine time; 7 December 2026 is a Monday.
 const at = (day, hours, minutes = 0) => new Date(2026, 11, day, hours, minutes).getTime();
@@ -72,11 +72,39 @@ test('schedules: a monthly run is due once a month on its day; every 2 weeks, on
   assert.equal(biweekly(at(21, 4, 1), at(35, 4, 1)), true);
 });
 
-test('schedules: a run is switched on only while schedules, the run and its time trigger are', () => {
+test('schedules: a run is switched on only while schedules, the run and one of its triggers are', () => {
   const run = { enabled: true, time: { on: true, at: 'Mon 04:00' }, merges: { on: false, count: 25 } };
   const of = (schedules, r) => scheduled({ enabled: schedules, minRoom: 30, runs: { maintain: r, backlog: run } }, 'maintain');
   assert.equal(of(true, run), true);
   assert.equal(of(false, run), false);
   assert.equal(of(true, { ...run, enabled: false }), false);
   assert.equal(of(true, { ...run, time: { on: false, at: 'Mon 04:00' } }), false);
+  assert.equal(of(true, { ...run, time: { on: false, at: 'Mon 04:00' }, merges: { on: true, count: 25 } }), true);
+});
+
+test('schedules: the merge count leaves out an app\'s commits and counts down to the stored head', () => {
+  const history = [{ oid: 'c', bot: false }, { oid: 'b', bot: true }, { oid: 'a', bot: false }, { oid: 'z', bot: false }];
+  assert.equal(mergesSince(history, 'a'), 1);
+  assert.equal(mergesSince(history, 'c'), 0);
+  // A head older than the newest commits read: each of them that is no app's. No head kept: none.
+  assert.equal(mergesSince(history, 'y'), 3);
+  assert.equal(mergesSince(history, undefined), 0);
+});
+
+test('schedules: a start by merges uses up the next time; maintain without a merge skips its time, backlog does not', () => {
+  const r = { enabled: true, time: { on: true, at: 'Mon 04:00' }, merges: { on: true, count: 3 } };
+  // Last started Monday 30 November. Merges reach the count on Sunday 6 December: started, using up Monday 7 December 04:00.
+  const sunday = trigger({ run: 'maintain', r, last: at(0, 4, 3), used: at(0, 4), merges: 3, now: at(6, 12) });
+  assert.deepEqual(sunday, { by: 'merges', slot: at(7, 4) });
+  assert.equal(trigger({ run: 'maintain', r, last: at(6, 12), used: at(7, 4), merges: 0, now: at(7, 4, 1) }), null);
+  assert.equal(trigger({ run: 'maintain', r, last: at(6, 12), used: at(7, 4), merges: 2, now: at(14, 4, 1) })?.by, 'time');
+  // A start by merges after Monday's time uses up the next Monday's.
+  assert.deepEqual(trigger({ run: 'maintain', r, last: at(7, 4, 3), used: at(7, 4), merges: 3, now: at(7, 20) }), { by: 'merges', slot: at(14, 4) });
+  assert.equal(trigger({ run: 'maintain', r, last: at(7, 20), used: at(14, 4), merges: 1, now: at(14, 4, 1) }), null);
+  // Due by time with no merge since the last start: maintain skips that time, backlog starts.
+  const quiet = { last: at(0, 4, 3), used: at(0, 4), merges: 0, now: at(7, 4, 1) };
+  assert.deepEqual(trigger({ run: 'maintain', r, ...quiet }), { by: 'skip', slot: at(7, 4) });
+  assert.deepEqual(trigger({ run: 'backlog', r, ...quiet }), { by: 'time', slot: at(7, 4) });
+  // Every 2 weeks: a start by merges after Monday's time uses up the time two weeks on.
+  assert.deepEqual(trigger({ run: 'maintain', r: { ...r, time: { on: true, at: '2w Mon 04:00' } }, last: at(7, 4, 3), used: at(7, 4), merges: 3, now: at(7, 20) }), { by: 'merges', slot: at(21, 4) });
 });

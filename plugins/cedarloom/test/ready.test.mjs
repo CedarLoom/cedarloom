@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { limits, paths, pick } from '../watcher/ready.mts';
+import { parkedBehind, paths, pick } from '../watcher/ready.mts';
 
 const issue = (number, labeler, labels = [], blockers = [], named = []) => ({ number, labeler, blockers, named, labels: labels.map((name) => ({ name })) });
 const trusted = (login) => login === 'owner' || login === 'collab';
@@ -25,7 +25,7 @@ test('ready: a coordinator takes only issues a person with write access marked r
 
 test('ready: cl:p1 issues start first, then cl:p2 and unlabelled ones, then cl:p3, each oldest first; the rest wait for what the room names', () => {
   const issues = [issue(2, 'owner'), issue(3, 'owner', ['cl:p3']), issue(5, 'owner', ['CL:P1']), issue(4, 'owner', ['cl:p2']), issue(1, 'owner', ['cl:p3'])];
-  const { picked, skipped } = pick(issues, { trusted, room: 3, waits: 'the next batch', hot: [], open: [] });
+  const { picked, skipped } = pick(issues, { trusted, room: 3, waits: 'room under the worker cap', hot: [], open: [] });
   assert.deepEqual(picked, [5, 2, 4]);
   assert.deepEqual(skipped.map((s) => s.number), [1, 3]);
 });
@@ -39,19 +39,6 @@ test('ready: an issue with an open blocking issue waits, in this repository or a
   const { picked, skipped } = pick([issue(3, 'owner', [], ['#2', 'acme/lib#7']), issue(4, 'owner')], { trusted, waits: 'room', room: 5, hot: [], open: [] });
   assert.deepEqual(picked, [4]);
   assert.deepEqual(skipped, [{ number: 3, reason: 'blocked by #2, acme/lib#7' }]);
-});
-
-test('ready: a repository starts at most batch issues, none while maxOpenPullRequests of the watcher\'s pull requests without needs-owner are open', () => {
-  const pr = (login, labels = []) => ({ author: login === null ? null : { login }, labels: labels.map((name) => ({ name })) });
-  const others = [pr('stranger'), pr(null), pr('me', ['Needs-Owner'])];
-  const batch = limits({ workers: 6, batch: 2, max: 5, prs: [pr('me'), ...others], self: 'me' });
-  assert.equal(batch.room, 2);
-  assert.match(batch.waits, /readyIssues\.batch 2/);
-  assert.equal(limits({ workers: 1, batch: 2, max: 5, prs: [], self: 'me' }).room, 1);
-  assert.equal(limits({ workers: 6, batch: 2, max: 5, prs: [pr('me'), pr('me'), pr('me'), pr('me')], self: 'me' }).room, 1);
-  const full = limits({ workers: 6, batch: 2, max: 2, prs: [pr('me'), pr('me'), pr('me'), ...others], self: 'me' });
-  assert.equal(full.room, 0);
-  assert.match(full.waits, /3 .*readyIssues\.maxOpenPullRequests 2/);
 });
 
 test('ready: an issue naming a hot file that an open pull request or an earlier pick changes waits, and issues overlapping no open pull request go first', () => {
@@ -82,4 +69,18 @@ test('ready: a queued issue needs no ready label and starts before a labelled cl
   const { picked, skipped } = pick([issue(1, 'owner', ['cl:p1']), queued], { trusted, room: 1, waits: 'room', hot: [], open: [] });
   assert.deepEqual(picked, [9]);
   assert.deepEqual(skipped, [{ number: 1, reason: 'it waits for room' }]);
+});
+
+test('ready: a parked draft waits while another open pull request changes its hot file, and drafts on one file resume oldest first', () => {
+  const open = [
+    { by: '#3', number: 3, parked: true, files: ['docs/watcher.md', 'src/a.ts'] },
+    { by: '#5', number: 5, parked: true, files: ['docs/watcher.md'] },
+    { by: '#8', number: 8, parked: false, files: ['src/a.ts', 'src/b.ts'] },
+  ];
+  const hot = ['docs/watcher.md', 'src/a.ts'];
+  assert.equal(parkedBehind(3, open, hot), '#8 changes hot file src/a.ts');
+  assert.equal(parkedBehind(5, open, hot), '#3 changes hot file docs/watcher.md');
+  // A younger parked draft holds no file of an older one, and a file outside hotFiles holds nothing.
+  assert.equal(parkedBehind(3, open.slice(0, 2), hot), null);
+  assert.equal(parkedBehind(3, open, ['docs/watcher.md']), null);
 });

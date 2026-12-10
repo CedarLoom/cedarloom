@@ -195,11 +195,12 @@ test('config: a committed key a newer plugin version brings, at any depth, is ig
     trustedAuthors: ['bob'],
     features: { monitor: true, newSwitch: true, 'a\u001bb': false },
     readyIssues: { future: 1 },
+    limits: { future: 1 },
     schedules: { future: 1, runs: { weekly: { enabled: true }, maintain: { future: 1, time: { future: 1, at: 'Sun 04:00' } } } },
     models: { depth: {}, light: [{ ...candidate('claude', 'opus', 'high'), future: 1 }] },
   } });
   const resolved = resolveConfig(at);
-  assert.deepEqual(resolved.ignored, ['futureKey', 'features.newSwitch', 'features.a?b', 'readyIssues.future', 'schedules.future', 'schedules.runs.weekly', 'schedules.runs.maintain.future', 'schedules.runs.maintain.time.future', 'models.depth', 'models.light[0].future']);
+  assert.deepEqual(resolved.ignored, ['futureKey', 'limits.future', 'features.newSwitch', 'features.a?b', 'readyIssues.future', 'schedules.future', 'schedules.runs.weekly', 'schedules.runs.maintain.future', 'schedules.runs.maintain.time.future', 'models.depth', 'models.light[0].future']);
   assert.deepEqual(resolved.trustedAuthors, ['bob']);
   assert.equal(resolved.features.monitor, true);
   assert.equal(resolved.schedules.runs.maintain.time.at, 'Sun 04:00');
@@ -212,11 +213,18 @@ test('config: a committed key a newer plugin version brings, at any depth, is ig
   // An unknown key beside a wrong value of a known key: the value still refuses the file.
   for (const [committed, message] of [
     [{ features: { newSwitch: true, rules: false } }, /features\.rules: a committed file may only turn a feature on/],
-    [{ readyIssues: { future: 1, batch: 0 } }, /readyIssues\.batch: must be a whole number from 1 to 100/],
+    [{ limits: { future: 1, maxWorkers: 0 } }, /limits\.maxWorkers: must be a whole number from 1 to 64/],
     [{ models: { depth: {}, light: pair('sonnet', 'low') } }, /models\.light\[0\]\.effort: must be one of/],
     [{ models: { light: [{ ...candidate('claude', 'sonnet', 'low'), future: 1 }] } }, /models\.light\[0\]\.effort: must be one of/],
     [{ schedules: { runs: { maintain: { future: 1, enabled: true } } } }, /schedules\.runs\.maintain\.enabled: a committed file may only switch off/],
   ]) assert.throws(() => resolveConfig(setup({ committed })), message);
+});
+
+test('config: dispatchWorkflows adds up over the machine config and its repos section; a committed file or a path is refused', () => {
+  const at = setup({ machine: { dispatchWorkflows: ['snapshots.yml'], repos: { 'owner/repo': { dispatchWorkflows: ['docs.yaml', 'snapshots.yml'] } } } });
+  assert.deepEqual(resolveConfig({ ...at, repo: 'owner/repo' }).dispatchWorkflows, ['snapshots.yml', 'docs.yaml']);
+  assert.throws(() => resolveConfig(setup({ committed: { dispatchWorkflows: ['snapshots.yml'] } })), /cedarloom\.json: dispatchWorkflows:/);
+  for (const file of ['.github/workflows/snapshots.yml', 'snapshots', '-x.yml', '$x.yml']) assert.throws(() => resolveConfig(setup({ machine: { dispatchWorkflows: [file] } })), /dispatchWorkflows:/, file);
 });
 
 test('config: merge is on only where the owner turns it on and no layer turns it off; sensitivePaths, hotFiles and trustedAuthors add up; machine-only keys stay on the machine', () => {
@@ -307,7 +315,7 @@ test('config: readyIssues and schedules switch on only in the machine config or 
   const run = (at) => ({ enabled: false, time: { on: true, at }, merges: { on: false, count: 25 } });
   const none = resolved(undefined, undefined);
   assert.deepEqual({ readyIssues: none.readyIssues, schedules: none.schedules }, {
-    readyIssues: { enabled: false, label: 'cl:ready', maxOpenPullRequests: 5, batch: 2 },
+    readyIssues: { enabled: false, label: 'cl:ready' },
     schedules: { enabled: true, minRoom: 30, runs: { maintain: run('Mon 04:00'), backlog: run('Thu 04:00') } },
   });
   for (const [machine, committed, enabled] of [
@@ -338,7 +346,14 @@ test('config: a malformed readyIssues or schedules is refused', () => {
     [{ committed: { coordinatorHours: 4 } }, /cedarloom\.json: coordinatorHours: machine-only/],
     [{ machine: { coordinatorHours: 4, repos: { 'owner/repo': { coordinatorHours: 4 } } } }, /repos\["owner\/repo"\]\.coordinatorHours: unknown key/],
     ...[0, 169, 2.5, '8'].map((hours) => [{ machine: { coordinatorHours: hours } }, /coordinatorHours: must be a whole number from 1 to 168/]),
-    ...[0, 101, 2.5, '3'].flatMap((n) => ['maxOpenPullRequests', 'batch'].map((limit) => [{ machine: { readyIssues: { [limit]: n } } }, new RegExp(`readyIssues\\.${limit}: must be a whole number from 1 to 100`)])),
+    [{ machine: { readyIssues: { size: 2 } } }, /readyIssues\.size: unknown key, expected one of enabled, label/],
+    ...[0, 1001, 2.5, '3'].flatMap((n) => [
+      [{ machine: { maxOpenPullRequests: n } }, /^.*: maxOpenPullRequests: must be a whole number from 1 to 1000/],
+      [{ machine: { watch: { owners: { acme: { maxOpenPullRequests: n } } } } }, /watch\.owners\["acme"\]\.maxOpenPullRequests: must be a whole number from 1 to 1000/],
+      [{ committed: { limits: { maxOpenPullRequests: n } } }, /cedarloom\.json: limits\.maxOpenPullRequests: must be a whole number from 1 to 1000/],
+    ]),
+    ...[0, 65, 2.5, '3'].map((n) => [{ machine: { watch: { repos: { 'owner/repo': { maxWorkers: n } } } } }, /watch\.repos\["owner\/repo"\]\.maxWorkers: must be a whole number from 1 to 64/]),
+    [{ machine: { limits: { maxWorkers: 1 } } }, /limits: unknown key/],
     ...['', 'a,b', ' ready', 'ready ', '-ready', 'CL:Session', 'needs-owner', 'x'.repeat(51), 'a\u0007b', 7].map((label) => [{ machine: { readyIssues: { label } } }, /readyIssues\.label: must be a label name of 1 to 50 characters/]),
   ]) assert.throws(() => resolveConfig({ ...setup(files), repo: 'owner/repo' }), message);
 });
@@ -381,13 +396,14 @@ test('config: a committed file may only switch off, raise merges.count or name a
   assert.throws(() => resolved(local(count(40)), count(30)), /merges\.count: 30 is below 40/);
 });
 
-test('config: a committed file may only lower readyIssues.maxOpenPullRequests and readyIssues.batch', () => {
-  const ready = (machine, committed) => resolveConfig({ ...setup({ machine, committed }), repo: 'owner/repo' }).readyIssues;
-  const local = (readyIssues) => ({ repos: { 'owner/repo': { readyIssues } } });
-  assert.deepEqual(ready(local({ maxOpenPullRequests: 8, batch: 3 }), { readyIssues: { maxOpenPullRequests: 4, batch: 1 } }), { enabled: false, label: 'cl:ready', maxOpenPullRequests: 4, batch: 1 });
-  assert.equal(ready(local({ batch: 3 }), { readyIssues: { batch: 3 } }).batch, 3);
-  assert.throws(() => ready(undefined, { readyIssues: { maxOpenPullRequests: 6 } }), /cedarloom\.json: readyIssues\.maxOpenPullRequests: 6 is above 5 .* a committed file may only lower it/);
-  assert.throws(() => ready(local({ batch: 3 }), { readyIssues: { batch: 4 } }), /readyIssues\.batch: 4 is above 3/);
+test('config: a repository\'s limits come from its watch entry, else its priority, and a committed value counts only below them', () => {
+  const limits = (machine, committed) => resolveConfig({ ...setup({ machine, committed }), repo: 'owner/repo' }).limits;
+  const entry = (e) => ({ watch: { repos: { 'owner/repo': e } } });
+  assert.deepEqual(limits(undefined, undefined), { maxWorkers: 2, maxOpenPullRequests: 5 });
+  assert.deepEqual(limits(entry({ priority: 'high' }), { limits: { maxWorkers: 3 } }), { maxWorkers: 3, maxOpenPullRequests: 8 });
+  assert.deepEqual(limits(entry({ maxWorkers: 6, maxOpenPullRequests: 3 }), { limits: { maxWorkers: 6 } }), { maxWorkers: 6, maxOpenPullRequests: 3 });
+  assert.deepEqual(limits(entry({ priority: 'low' }), { limits: { maxWorkers: 2, maxOpenPullRequests: 6 } }), { maxWorkers: 1, maxOpenPullRequests: 2 });
+  assert.equal(resolveConfig(setup({ committed: { limits: { maxWorkers: 1 } } })).limits, null);
 });
 
 test('config: a committed file may set priority to high, normal or low, and nothing else', () => {
@@ -525,6 +541,19 @@ test('config: pluginHost is claude, codex or antigravity, in the machine config 
   for (const [files, message] of [
     [{ machine: { pluginHost: 'opencode' } }, /pluginHost: must be one of claude, codex, antigravity/],
     [{ committed: { pluginHost: 'codex' } }, /cedarloom\.json: pluginHost: machine-only/],
+  ]) assert.throws(() => resolveConfig({ ...setup(files), repo: 'owner/repo' }), message);
+});
+
+test('config: usage.lines sets a host\'s 5-hour and weekly lines from 1 to 100, each 90 and 95 by default, in the machine config only', () => {
+  assert.deepEqual(resolveConfig({ ...setup({ machine: { usage: { lines: { codex: { fiveHour: 80 } } } } }), repo: 'owner/repo' }).usage.lines, {
+    claude: { fiveHour: 90, weekly: 95, layer: 'default' }, codex: { fiveHour: 80, weekly: 95, layer: 'machine' }, antigravity: { fiveHour: 90, weekly: 95, layer: 'default' },
+  });
+  for (const [files, message] of [
+    [{ machine: { usage: { lines: { opencode: { fiveHour: 80 } } } } }, /usage\.lines\.opencode: unknown key, expected one of claude, codex, antigravity/],
+    [{ machine: { usage: { lines: { codex: { monthly: 80 } } } } }, /usage\.lines\.codex\.monthly: unknown key/],
+    ...[0, 100.5, '90'].map((pct) => [{ machine: { usage: { lines: { claude: { weekly: pct } } } } }, /usage\.lines\.claude\.weekly: must be a percent from 1 to 100/]),
+    [{ machine: { usage: { enabled: false } } }, /usage\.enabled: unknown key, expected one of lines/],
+    [{ committed: { usage: { lines: {} } } }, /cedarloom\.json: usage: machine-only/],
   ]) assert.throws(() => resolveConfig({ ...setup(files), repo: 'owner/repo' }), message);
 });
 

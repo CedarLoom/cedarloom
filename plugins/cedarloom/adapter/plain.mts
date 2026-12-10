@@ -3,19 +3,20 @@
 // The other adapters share its result file parser; the terminal and Paseo runtimes (terminal.mts, paseo.mts) also share its worktree
 // setup, brief and cleanup, exported here.
 // Usage: node plain.mts start --repo <path> --branch <name> [--base <name>] --brief-file <path> --host <host> --permission-mode <mode> [--model <model>] [--effort <level>] [--worktrees-beside-clone] | status <job> | stop <job> | cleanup <job>
-import { execFileSync, spawn } from 'node:child_process';
-import { randomUUID } from 'node:crypto';
+// (run <output file> <cli> <worker>: the job's own process, which start launches)
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
+import { createHash, randomUUID } from 'node:crypto';
 import { accessSync, appendFileSync, closeSync, constants, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, delimiter, dirname, isAbsolute, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { hookFreeGit } from '../skills/coordinate/delete-branch.mjs';
-import { repoOf } from '../skills/coordinate/policy.mjs';
+import { hookFreeGit } from '../watcher/delete-branch.mjs';
+import { repoOf } from '../watcher/policy.mjs';
 import { args, PROGRAMS, refuseBranchHooks, workerOf, type Worker } from './hosts.mts';
 
 type Job = { job: string; pid: number; started: string; repo: string; worktree: string; branch: string };
-export type Result = { pr: string | null; summary: string | null; followUps: string[]; parked: string[]; question: string | null; reason: string | null };
+export type Result = { pr: string | null; summary: string | null; followUps: string[]; question: string | null; reason: string | null };
 
 export const RESULT = '.cedarloom/result.json';
 const JOB_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -129,10 +130,8 @@ export function readResult(worktree: string, origin: () => string): Result | nul
     };
     const followUps = r['followUps'] ?? [];
     if (!Array.isArray(followUps) || followUps.some((f) => typeof f !== 'string')) throw new Error(`${RESULT}: followUps is no list of strings`);
-    const parked = r['parked'] ?? [];
-    if (!Array.isArray(parked) || parked.some((f) => typeof f !== 'string')) throw new Error(`${RESULT}: parked is no list of strings`);
     const pr = r['pr'] ?? null;
-    return { pr: pr === null ? null : prOf(pr, origin), summary: text('summary'), followUps: followUps as string[], parked: parked as string[], question: text('question'), reason: text('reason') };
+    return { pr: pr === null ? null : prOf(pr, origin), summary: text('summary'), followUps: followUps as string[], question: text('question'), reason: text('reason') };
   } finally {
     closeSync(fd);
   }
@@ -219,6 +218,27 @@ export function startJob(argv: string[], root: string, excluded: string[], launc
   return { job, worktree, branch };
 }
 
+// One entry per Claude Code run in output (the job's output.jsonl), from its result object: the session id when the run ended its turn
+// while a subagent still ran, which the session then stopped (subagent_stats), else null.
+type ResultObject = { type?: unknown; session_id?: unknown; subagent_stats?: { killed?: { system?: unknown } } } | null;
+const stoppedSubagents = (output: string) => output.split('\n').flatMap((line) => {
+  let v: ResultObject;
+  try { v = JSON.parse(line) as ResultObject; } catch { return []; }
+  if (v?.type !== 'result') return [];
+  return [typeof v.session_id === 'string' && Number(v.subagent_stats?.killed?.system) > 0 ? v.session_id : null];
+});
+const RESUME = `Your turn ended while a subagent you started still ran, and the headless session stopped it. Run it again in the foreground, wait for it in this turn, and go on with ${BRIEF}.`;
+
+// The job's process, in the worktree: runs the worker's CLI, and once more on its session when it ended its turn with a running
+// subagent and wrote no result file, since a headless session ends with its turn. The CLI writes to this process's stdout and stderr.
+function run(output: string, cli: string, json: string) {
+  const worker = JSON.parse(json) as Worker;
+  const once = (argv: string[]) => spawnSync(cli, argv, { stdio: 'inherit', windowsHide: true });
+  once(args(worker, 'print', PROMPT));
+  const session = worker.host === 'claude' && !existsSync(RESULT) ? stoppedSubagents(readFileSync(output, 'utf8')).at(-1) : null;
+  if (session) once(args(worker, 'print', RESUME, ['--resume', session]));
+}
+
 function start(argv: string[]) {
   return startJob(argv, jobsDir(), [RESULT, BRIEF], ({ job, dir, worktree, repo, branch, worker, brief }) => {
     const cli = program(PROGRAMS[worker.host]);
@@ -227,7 +247,7 @@ function start(argv: string[]) {
     const log = openSync(join(dir, 'worker.log'), 'a');
     // The CLI's JSON output, with the run's token usage.
     const output = openSync(join(dir, 'output.jsonl'), 'a');
-    const child = spawn(cli, args(worker, 'print', PROMPT), { cwd: worktree, env: { ...workerEnv(), COMPOSE_PROJECT_NAME: composeProject(repo, job) }, detached: true, stdio: ['ignore', output, log], windowsHide: true });
+    const child = spawn(process.execPath, [...process.execArgv, fileURLToPath(import.meta.url), 'run', join(dir, 'output.jsonl'), cli, JSON.stringify(worker)], { cwd: worktree, env: { ...workerEnv(), COMPOSE_PROJECT_NAME: composeProject(repo, job) }, detached: true, stdio: ['ignore', output, log], windowsHide: true });
     // A spawn that fails emits 'error' later; the missing pid below reports it now.
     child.on('error', () => {});
     closeSync(log);
@@ -255,7 +275,14 @@ function status(id: string) {
   } catch (e) {
     return { job: id, status: 'failed', worktree: job.worktree, branch: job.branch, result: null, reason: (e as Error).message };
   }
-  if (!result) return { job: id, status: 'failed', worktree: job.worktree, branch: job.branch, result: null, reason: `the worker ended without ${RESULT}` };
+  if (!result) {
+    let output = '';
+    try { output = readFileSync(join(jobsDir(), id, 'output.jsonl'), 'utf8'); } catch { /* none: no host output to read */ }
+    // Its last two runs, the first and run's one resume, each ended that way.
+    const runs = stoppedSubagents(output);
+    const reason = runs.length > 1 && runs.at(-1) && runs.at(-2) ? 'the worker ended its turn while a subagent still ran, also after its one resume, and the session stopped the subagent' : `the worker ended without ${RESULT}`;
+    return { job: id, status: 'failed', worktree: job.worktree, branch: job.branch, result: null, reason };
+  }
   return { job: id, status: result.reason === null ? 'done' : 'failed', worktree: job.worktree, branch: job.branch, result };
 }
 
@@ -272,22 +299,24 @@ function stop(id: string) {
 
 // The folder each tool labels a container with: the dev container CLI's workspace folder, Compose's project folder.
 const FOLDER_LABELS = ['devcontainer.local_folder', 'com.docker.compose.project.working_dir'];
-type Inspected = { Id: string; Name: string; State?: { Running?: boolean; Paused?: boolean; Restarting?: boolean }; Config?: { Labels?: Record<string, string> | null } };
-// stopped: those a cleanup removes; kept: a line for each one it keeps (a running one) and each engine it cannot list.
-export type Containers = { stopped: { engine: string; id: string; name: string }[]; kept: string[] };
+type Inspected = { Id: string; Name: string; Created?: string; State?: { Running?: boolean; Paused?: boolean; Restarting?: boolean; FinishedAt?: string }; Config?: { Labels?: Record<string, string> | null } };
+// stopped: those a cleanup removes, each with its label folder that matched, when it was created or last stopped, whichever is later
+// (ms, NaN when unread), and which image repositories were built for it; kept: a line for each one it keeps (a running one) and each
+// engine it cannot list.
+export type Containers = { stopped: { engine: string; id: string; name: string; folder: string; ended: number; built: (repository: string) => boolean }[]; kept: string[] };
 // 10 seconds a call, so a hung engine leaves the cleanup inside the watcher's 2 minutes.
 const engine = (file: string, args: string[]) => execFileSync(file, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 << 20, timeout: 10_000, killSignal: 'SIGKILL', windowsHide: true });
 const firstLine = (e: unknown) => String((e as { stderr?: string }).stderr || (e as Error).message).trim().split('\n')[0] ?? '';
 
-// The Podman and Docker containers a worker started from worktree: those whose label folder is worktree or inside it, by its path
-// and, while it exists, its real path; read before the worktree goes. A running, paused or restarting one is kept, never stopped: the
+// The Podman and Docker containers a worker started from one of folders: those whose label folder is such a folder or inside it, by its
+// path and, while it exists, its real path; read before the worktree goes. A running, paused or restarting one is kept, never stopped: the
 // worktree's own checks guard its work, and the container keeps its files. An engine whose listing fails holds nothing back: one
 // installed with its service off runs no container. A docker that is Podman's shim lists the same containers once.
-export function jobContainers(worktree: string): Containers {
+export function jobContainers(folders: string[]): Containers {
   const found: Containers = { stopped: [], kept: [] };
-  if (!isAbsolute(worktree) || resolve(worktree) === sep) return found;
   const real = (path: string) => { try { return [resolve(path), realpathSync(path)]; } catch { return [resolve(path)]; } };
-  const dirs = real(worktree);
+  const dirs = folders.filter((folder) => isAbsolute(folder) && resolve(folder) !== sep).flatMap(real);
+  if (!dirs.length) return found;
   // A label is the folder's path as the tool saw it: compared after .. and links are resolved.
   const ours = (folder: string | undefined) => folder !== undefined && isAbsolute(folder) && real(folder).some((f) => dirs.some((dir) => f === dir || f.startsWith(dir + sep)));
   const seen = new Set<string>();
@@ -303,31 +332,60 @@ export function jobContainers(worktree: string): Containers {
       try { listed = engine(file, ['inspect', '--type', 'container', ...ids]); } catch (e) { listed = (e as { stdout?: string }).stdout ?? ''; if (!listed.trim()) throw e; }
       for (const c of JSON.parse(listed) as Inspected[]) {
         const labels = c.Config?.Labels ?? {};
-        if (seen.has(c.Id) || !FOLDER_LABELS.some((label) => ours(labels[label]))) continue;
+        const folder = FOLDER_LABELS.map((label) => labels[label]).find(ours);
+        if (seen.has(c.Id) || folder === undefined) continue;
         seen.add(c.Id);
         const shown = `${name} ${c.Name.replace(/^\//, '')}`;
         if (c.State?.Running || c.State?.Paused || c.State?.Restarting) found.kept.push(`${shown} runs, kept`);
-        else found.stopped.push({ engine: file, id: c.Id, name: shown });
+        else found.stopped.push({ engine: file, id: c.Id, name: shown, folder, ended: Math.max(Date.parse(c.Created ?? ''), Date.parse(c.State?.FinishedAt ?? '')), built: builtFor(labels, ours, folder) });
       }
     } catch (e) { found.kept.push(`${name} containers not read: ${firstLine(e)}`); }
   }
   return found;
 }
 
-// Removes the stopped containers jobContainers found, with their anonymous volumes; without --force the engine refuses one that
-// started since. A cleanup's output names each removed and each kept. The removals end within 30 seconds (none starts after 20, each takes at most 10), so the
-// cleanup returns before the watcher's 120-second adapter timeout even after a slow discovery; the rest stay, named as kept.
+// The image repositories built for a container, by its labels: Compose names its build <project>_<service> (podman-compose) or
+// <project>-<service> (Docker Compose), the dev container CLI vsc-<folder name>-<sha256 of the folder>, with -features and -uid builds on top.
+// Only the labels whose folder ours accepts count. A Compose project counts only when it ends with the first 8 characters of the job id
+// in matched, the label folder that matched, as composeProject names it (the dev container CLI drops - and _ for an older Compose):
+// without COMPOSE_PROJECT_NAME, the project is the compose file's name, which the repository's own clone shares.
+const builtFor = (labels: Record<string, string>, ours: (folder: string | undefined) => boolean, matched: string) => {
+  const project = labels['com.docker.compose.project'], service = labels['com.docker.compose.service'], folder = labels['devcontainer.local_folder'];
+  const job = matched.split(sep).find((part) => JOB_ID.test(part))?.slice(0, 8);
+  const compose = project && service && job && project.replace(/[-_]/g, '').endsWith(job) ? [`${project}_${service}`, `${project}-${service}`] : [];
+  const vsc = folder !== undefined && ours(folder) ? new RegExp(`^vsc-[^/]*-${createHash('sha256').update(folder).digest('hex')}(-features)?(-uid)?$`) : null;
+  return (repository: string) => compose.includes(repository) || !!vsc?.test(repository);
+};
+
+// Removes the stopped containers jobContainers found, with their anonymous volumes, each followed by the images built for it, so no
+// container goes without its images tried: once it is gone, nothing links them to a job. A container whose engine cannot list its
+// images stays, named as kept; the watcher's daily cleanup retries it only inside a job folder. Without --force the engine refuses a
+// container that started since and an image a container uses, and of an image with more names it removes only the one named. A cleanup's output names each removed and each kept. No container starts
+// after 20 seconds; each engine call takes at most 10. shortcut: a container with many images can run the cleanup past the watcher's
+// 120-second adapter timeout after a slow discovery; bound the image removals when an engine shows it.
 export function removeContainers(found: Containers) {
-  const removed: string[] = [], kept = [...found.kept];
+  const removed: string[] = [], images: string[] = [], kept = [...found.kept];
   const end = Date.now() + 20_000;
+  // Each engine's image names, read before its first removal until a read succeeds, without those removed since.
+  const listed = new Map<string, string[]>();
   for (const c of found.stopped) {
     if (Date.now() > end) { kept.push(`${c.name} not removed: no time left`); continue; }
-    try { engine(c.engine, ['rm', '--volumes', c.id]); removed.push(c.name); } catch (e) { kept.push(`${c.name} not removed: ${firstLine(e)}`); }
+    const name = basename(c.engine);
+    let refs = listed.get(c.engine);
+    if (!refs) {
+      try { refs = engine(c.engine, ['images', '--format', '{{.Repository}}:{{.Tag}}']).split('\n').filter(Boolean); } catch (e) { kept.push(`${c.name} not removed: ${name} images not read: ${firstLine(e)}`); continue; }
+      listed.set(c.engine, refs);
+    }
+    try { engine(c.engine, ['rm', '--volumes', c.id]); removed.push(c.name); } catch (e) { kept.push(`${c.name} not removed: ${firstLine(e)}`); continue; }
+    // Podman names a local image localhost/<repository>; a child image (a longer name) goes before its parent.
+    for (const ref of refs.filter((ref) => c.built(ref.replace(/^localhost\//, '').replace(/:[^:/]*$/, ''))).sort((a, b) => b.length - a.length)) {
+      try { engine(c.engine, ['rmi', ref]); images.push(`${name} ${ref}`); refs.splice(refs.indexOf(ref), 1); } catch (e) { kept.push(`${name} image ${ref} not removed: ${firstLine(e)}`); }
+    }
   }
-  return { removed, kept };
+  return { removed, images, kept };
 }
 
-// Removes the worktree, the folder and the stopped containers of a job whose worker no longer runs, or refuses a worktree with
+// Removes the worktree, the folder, the stopped containers and the images built for them of a job whose worker no longer runs, or refuses a worktree with
 // uncommitted changes, untracked files or commits no origin branch holds.
 export function removeJob(root: string, id: string, job: { repo: string; worktree: string }) {
   const refuse = (reason: string) => ({ job: id, removed: false, reason });
@@ -338,7 +396,7 @@ export function removeJob(root: string, id: string, job: { repo: string; worktre
     const unpushed = Number(git(job.worktree, 'rev-list', '--count', 'HEAD', '--not', '--remotes=origin'));
     if (unpushed) return refuse(`${unpushed} commits that no origin branch holds`);
   }
-  const containers = jobContainers(job.worktree);
+  const containers = jobContainers([job.worktree]);
   if (existsSync(job.worktree)) git(job.repo, 'worktree', 'remove', job.worktree);
   else git(job.repo, 'worktree', 'prune');
   rmSync(join(root, id), { recursive: true, force: true });
@@ -353,6 +411,8 @@ function cleanup(id: string) {
 
 function main() {
   const [command, ...rest] = process.argv.slice(2);
+  // Its stdout is the host's output file: nothing of its own goes there.
+  if (command === 'run') return run(rest[0] ?? '', rest[1] ?? '', rest[2] ?? '');
   try {
     const out = command === 'start' ? start(rest)
       : command === 'status' ? status(rest[0] ?? '')

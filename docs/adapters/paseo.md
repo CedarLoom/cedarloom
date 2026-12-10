@@ -27,7 +27,7 @@ node adapter/paseo.mts start --repo /work/app --base main --branch feat/login --
 {"job":"3f2c…","worktree":"/home/me/.local/state/cedarloom/paseo-adapter/3f2c…/worktree","branch":"feat/login"}
 ```
 
-It fetches the branch (or, with `--base`, the base) from `origin` and adds a detached worktree at its remote head, as the plain adapter does, also beside the clone with `--worktrees-beside-clone`. The brief goes to `.cedarloom/brief.md` in the worktree; a `.cedarloom` folder the branch tracks is used, a file or link there fails the start. A new Paseo workspace opens on the worktree, titled with the branch, and an agent of the `--host` provider starts in it with a prompt to follow that brief.
+It fetches the branch (or, with `--base`, the base) from `origin` and adds a detached worktree at its remote head, as the plain adapter does, also beside the clone with `--worktrees-beside-clone`. The brief goes to `.cedarloom/brief.md` in the worktree; a `.cedarloom` folder the branch tracks is used, a file or link there fails the start. A new Paseo workspace opens on the worktree, titled with the branch, and an agent of the `--host` provider starts in it with a prompt to follow that brief. It refuses a Codex worker with exit 2 while Codex would skip a CedarLoom hook ([Known limits](#known-limits)).
 
 - `--permission-mode <mode>` becomes the agent's Paseo mode. For Claude Code it is the same [permission mode](https://code.claude.com/docs/en/permission-modes): `default`, `acceptEdits`, `auto` or `bypassPermissions`. Paseo has no `dontAsk` mode for Claude Code, so `start` refuses `dontAsk` with exit 2 and starts nothing, and the config loader refuses a machine config with `runtime` `"paseo"` and `workerPermissionMode` `"dontAsk"`. For Codex, `auto` becomes `auto-review` (Codex's auto-reviewer answers approvals) and `bypassPermissions` becomes `full-access`; for Antigravity, `auto` stays `auto` and `bypassPermissions` becomes `full-access`. Another value exits 2.
 - `--model <model>` goes to Paseo's `--model`, and `--effort <level>` to its `--thinking`, with the values of [Command](../runtime-adapters.md#command); another value exits 2.
@@ -38,7 +38,7 @@ The worker pushes `HEAD:refs/heads/<branch>` and writes `.cedarloom/result.json`
 
 ```sh
 node adapter/paseo.mts status 3f2c…
-{"job":"3f2c…","status":"done","worktree":"…","branch":"feat/login","result":{"pr":"https://github.com/…/pull/7","summary":"…","followUps":[],"parked":[],"question":null,"reason":null}}
+{"job":"3f2c…","status":"done","worktree":"…","branch":"feat/login","result":{"pr":"https://github.com/…/pull/7","summary":"…","followUps":[],"question":null,"reason":null}}
 ```
 
 | Paseo reports for the job's agent | `status` |
@@ -69,7 +69,7 @@ node adapter/paseo.mts cleanup 3f2c…
 {"job":"3f2c…","removed":false,"reason":"1 commits that no origin branch holds"}
 ```
 
-It refuses (exit 1) while the worker is `running` or `needs-you`. Otherwise it archives the agent, without `--force` (or the workspace, for a job whose start recorded no agent; a workspace Paseo no longer knows counts as archived), so no message sent to it in Paseo writes in the worktree after the check. Then it refuses (exit 1) while the worktree holds uncommitted changes, untracked files or commits that no `origin` branch holds; the archived agent keeps its history and the worktree stays. Otherwise it removes the worktree, the job's state and the stopped containers of the worktree, archives the Paseo workspace and prints `{"job", "removed": true, "containers"}` ([Command](../runtime-adapters.md#command)). When the workspace archive fails, a stderr line names the workspace and the exit status stays 0, since the worktree is gone.
+It refuses (exit 1) while the worker is `running` or `needs-you`. Otherwise it archives the agent, without `--force` (or the workspace, for a job whose start recorded no agent; a workspace Paseo no longer knows counts as archived), so no message sent to it in Paseo writes in the worktree after the check. Then it refuses (exit 1) while the worktree holds uncommitted changes, untracked files or commits that no `origin` branch holds; the archived agent keeps its history and the worktree stays. Otherwise it removes the worktree, the job's state, the stopped containers of the worktree and the images built for them, archives the Paseo workspace and prints `{"job", "removed": true, "containers"}` ([Command](../runtime-adapters.md#command)). When the workspace archive fails, a stderr line names the workspace and the exit status stays 0, since the worktree is gone.
 
 ## How it uses Paseo
 
@@ -89,7 +89,7 @@ Paseo can make worktrees itself, but its worktree modes check out or create a na
 
 ## Known limits
 
-- **Codex hook trust.** Paseo starts Codex itself, so a Codex worker gets no `--dangerously-bypass-hook-trust`: Codex skips the CedarLoom hooks, the GitHub guard included, until you trust them again in its `/hooks` after a plugin update ([Command](../runtime-adapters.md#command)).
+- **Codex hook trust.** Paseo starts Codex itself, without `--dangerously-bypass-hook-trust`. Codex skips a CedarLoom hook it does not trust, the GitHub guard included, and runs the tool call anyway. So `start` refuses a Codex worker with exit 2 until each CedarLoom hook is trusted for the plugin's files as they are now, the plugin is enabled and Codex's `hooks` and `plugins` features are on, in its `config.toml` and `/etc/codex/config.toml`. It also refuses one where the branch or the main checkout has `.codex/hooks.json`, `.codex/hooks` or `.codex/config.toml`, or a `.codex` that is no folder, since a project config can turn the hooks off. The error names the fix; after a plugin update, that is trusting the hooks again in Codex's `/hooks`. The check reads the `CODEX_HOME` of the caller of `start` (the watcher), else `~/.codex`, not that of the Codex Paseo starts. It counts a hook's declaration hash as present without comparing it, so after a Codex update check `/hooks` too. It does not read a managed `allow_managed_hooks_only` policy, under which Codex runs no plugin hook ([Command](../runtime-adapters.md#command)).
 - Not yet tested against a real Paseo: the tests use a fake `paseo` that prints the output shapes above.
 - `workerPermissionMode` `dontAsk` does not work with Paseo; the config loader refuses that pair.
 - An agent stays open after its turn: a finished worker stays `done` with its agent idle until `cleanup` or `stop` archives it.

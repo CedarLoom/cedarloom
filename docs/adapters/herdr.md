@@ -33,7 +33,7 @@ It fetches the branch (or, with `--base`, the base) from `origin` and adds a det
 
 ```sh
 node adapter/herdr.mts status 3f2c…
-{"job":"3f2c…","status":"done","worktree":"…","branch":"feat/login","result":{"pr":"https://github.com/…/pull/7","summary":"…","followUps":[],"parked":[],"question":null,"reason":null}}
+{"job":"3f2c…","status":"done","worktree":"…","branch":"feat/login","result":{"pr":"https://github.com/…/pull/7","summary":"…","followUps":[],"question":null,"reason":null}}
 ```
 
 | Herdr reports for the agent in the worktree or a folder inside it | `status` |
@@ -63,7 +63,7 @@ node adapter/herdr.mts cleanup 3f2c…
 {"job":"3f2c…","removed":false,"reason":"1 commits that no origin branch holds"}
 ```
 
-It refuses (exit 1) while the worker is `running` or `needs-you`, and while the worktree holds uncommitted changes, untracked files or commits that no `origin` branch holds. Otherwise it closes every pane in the worktree or a folder inside it, checks the worktree again for what the worker did before its pane closed, removes the worktree, the job's state and the stopped containers of the worktree and prints `{"job", "removed": true, "containers"}` ([Command](../runtime-adapters.md#command)). It exits 2 for a worktree that holds a checked-out submodule, whose own git config `git status` would use.
+It refuses (exit 1) while the worker is `running` or `needs-you`, and while the worktree holds uncommitted changes, untracked files or commits that no `origin` branch holds. Otherwise it closes every pane in the worktree or a folder inside it, checks the worktree again for what the worker did before its pane closed, removes the worktree, the job's state, the stopped containers of the worktree and the images built for them and prints `{"job", "removed": true, "containers"}` ([Command](../runtime-adapters.md#command)). It exits 2 for a worktree that holds a checked-out submodule, whose own git config `git status` would use.
 
 ## How it uses Herdr
 
