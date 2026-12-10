@@ -57,7 +57,7 @@ export const uiRoutes = (app: FastifyInstance, root: string): void => {
   // Files, not API routes: the OpenAPI document leaves them out.
   const schema = { hide: true };
   // The paths of the UI's router (packages/ui/src/views.tsx): a reload or a link opens the view it names.
-  for (const path of ['/', '/runs', '/runs/:id']) {
+  for (const path of ['/', '/runs', '/runs/:id', '/config', '/steps', '/shortcuts']) {
     app.get(path, { schema }, (_req, reply) => send(reply, '.', 'index.html'));
   }
   app.get<{ Params: { '*': string } }>('/assets/*', { schema }, (req, reply) => send(reply, 'assets', req.params['*']));

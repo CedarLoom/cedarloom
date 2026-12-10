@@ -237,3 +237,92 @@ test('browser Back from a run focuses the link of the run it left', async ({ pag
   await page.goBack();
   await expect(page.getByRole('link', { name: 'r1' })).toBeFocused();
 });
+
+const compared = {
+  rows: [
+    { host: 'claude-code', key: 'version', suggested: '0.25.0', actual: '0.25.0', state: 'match' },
+    {
+      host: 'claude-code',
+      key: 'features.monitor',
+      suggested: false,
+      actual: true,
+      state: 'differs',
+      fix: 'cedarloom config set features.monitor false',
+    },
+  ],
+};
+const ownerSteps = {
+  steps: [
+    { kind: 'merge', target: 'acme/site#12', reason: 'green and clean', command: ['gh', 'pr', 'merge', '12'] },
+    {
+      kind: 'needs-owner',
+      target: 'acme/docs#7',
+      reason: 'review threads',
+      page: 'https://github.com/acme/docs/pull/7',
+    },
+  ],
+};
+const shortcuts = {
+  status: 'watcher: running, process 4\n',
+  logs: 'polled acme/site\n',
+  list: 'no workers\n',
+};
+const pullRequests = [
+  { repo: 'acme/docs', number: 7, title: 'feat: search', url: 'https://github.com/acme/docs/pull/7' },
+];
+const machine: Answers = {
+  'GET /api/config': () => [200, compared],
+  'GET /api/todo': () => [200, { ...ownerSteps, findings: [] }],
+  'GET /api/needs-owner': () => [200, { pullRequests }],
+  'GET /api/watcher': () => [200, shortcuts],
+  'GET /api/watcher/repos': () => [200, { repos: ['acme/site'] }],
+};
+
+test('the Config and Owner steps views show what cedarloom prints, ready to copy', async ({ page }) => {
+  await runsWith(page, machine, '/config');
+  const monitor = page.getByRole('row', { name: /features\.monitor/ });
+  await expect(monitor.getByText('cedarloom config set features.monitor false')).toBeVisible();
+  await expect(monitor.getByRole('button', { name: 'Copy' })).toBeVisible();
+  await accessible(page);
+  await opened(page, '/steps', 'Owner steps');
+  await expect(page.getByText('gh pr merge 12')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'https://github.com/acme/docs/pull/7' })).toBeVisible();
+  await expect(page.getByText('cedarloom todo --script owner-steps.sh')).toBeVisible();
+  await accessible(page);
+});
+
+test('the Shortcuts view pauses a repository and notes a missing usage report', async ({ page }) => {
+  let sent: unknown;
+  const report = { code: 'report.missing', params: { path: '/state/cedarloom/report.html' } };
+  await runsWith(
+    page,
+    {
+      ...machine,
+      'POST /api/watcher/pause': () => [200, { output: 'paused acme/site\n' }],
+      'POST /api/report': () => [404, report],
+    },
+    '/shortcuts',
+  );
+  page.on('request', (request) => {
+    if (request.method() === 'POST' && request.url().endsWith('/pause')) sent = request.postDataJSON();
+  });
+  await expect(page.getByText('watcher: running, process 4')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'acme/docs#7' })).toBeVisible();
+  await page.getByRole('button', { name: 'Pause acme/site' }).click();
+  await expect(page.getByText('paused acme/site')).toBeVisible();
+  expect(sent).toEqual({ repo: 'acme/site' });
+  await page.getByRole('button', { name: 'Open the usage report' }).click();
+  await expect(page.getByRole('alert')).toContainText('/state/cedarloom/report.html');
+  await accessible(page);
+});
+
+test('the new views read in the dark scheme at phone width', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.setViewportSize({ width: 375, height: 740 });
+  await runsWith(page, machine, '/config');
+  await expect(page.getByRole('row', { name: /features\.monitor/ })).toBeVisible();
+  await accessible(page);
+  await opened(page, '/shortcuts', 'Shortcuts');
+  await expect(page.getByRole('button', { name: 'Pause acme/site' })).toBeVisible();
+  await accessible(page);
+});

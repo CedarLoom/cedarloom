@@ -20,6 +20,10 @@ export const MESSAGE_IDS = [
   'cli.missing-argument',
   'cli.surplus-argument',
   'cli.unknown-flag',
+  'command.failed',
+  'command.missing',
+  'command.partial',
+  'command.unreadable',
   'node.version-unsupported',
   'plan.file-changed',
   'plan.folder-denied',
@@ -37,6 +41,7 @@ export const MESSAGE_IDS = [
   'project.not-found',
   'project.path-unresolvable',
   'recovery.skipped',
+  'report.missing',
   'run.already-undone',
   'run.not-found',
   'server.listen-failed',
@@ -74,6 +79,10 @@ export interface MessagePlaceholders {
   'cli.missing-argument': 'argument' | 'command';
   'cli.surplus-argument': 'argument' | 'command';
   'cli.unknown-flag': 'command' | 'flag';
+  'command.failed': 'command' | 'exitCode';
+  'command.missing': 'command';
+  'command.partial': 'command' | 'exitCode';
+  'command.unreadable': 'command';
   'node.version-unsupported': 'found' | 'required';
   'plan.file-changed': 'path';
   'plan.folder-denied': 'denied' | 'path';
@@ -91,6 +100,7 @@ export interface MessagePlaceholders {
   'project.not-found': 'cwd';
   'project.path-unresolvable': 'path';
   'recovery.skipped': 'path' | 'run';
+  'report.missing': 'path';
   'run.already-undone': 'by' | 'run';
   'run.not-found': 'run';
   'server.listen-failed': 'error' | 'port';

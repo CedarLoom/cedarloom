@@ -2,7 +2,23 @@ import { Table, Text } from '@mantine/core';
 import type { ReactNode } from 'react';
 import { text } from './message.ts';
 
-type Column = 'check' | 'status' | 'run' | 'action' | 'subject' | 'started' | 'operation' | 'path';
+type Column =
+  | 'check'
+  | 'status'
+  | 'run'
+  | 'action'
+  | 'subject'
+  | 'started'
+  | 'operation'
+  | 'path'
+  | 'setting'
+  | 'suggested'
+  | 'actual'
+  | 'state'
+  | 'fix'
+  | 'target'
+  | 'reason'
+  | 'repo';
 
 /** A table: a header of the named columns, then a row per entry (its key, then its cells); `empty`, if given, for none. */
 export const Listing = ({
@@ -17,22 +33,24 @@ export const Listing = ({
   rows.length === 0 && empty !== undefined ? (
     <Text>{empty}</Text>
   ) : (
-    <Table>
-      <Table.Thead>
-        <Table.Tr>
-          {columns.map((column) => (
-            <Table.Th key={column}>{text('ui.column', { column })}</Table.Th>
-          ))}
-        </Table.Tr>
-      </Table.Thead>
-      <Table.Tbody>
-        {rows.map(([key, ...cells]) => (
-          <Table.Tr key={key}>
-            {cells.map((cell, index) => (
-              <Table.Td key={columns[index]}>{cell}</Table.Td>
+    <Table.ScrollContainer minWidth={480}>
+      <Table>
+        <Table.Thead>
+          <Table.Tr>
+            {columns.map((column) => (
+              <Table.Th key={column}>{text('ui.column', { column })}</Table.Th>
             ))}
           </Table.Tr>
-        ))}
-      </Table.Tbody>
-    </Table>
+        </Table.Thead>
+        <Table.Tbody>
+          {rows.map(([key, ...cells]) => (
+            <Table.Tr key={key}>
+              {cells.map((cell, index) => (
+                <Table.Td key={columns[index]}>{cell}</Table.Td>
+              ))}
+            </Table.Tr>
+          ))}
+        </Table.Tbody>
+      </Table>
+    </Table.ScrollContainer>
   );

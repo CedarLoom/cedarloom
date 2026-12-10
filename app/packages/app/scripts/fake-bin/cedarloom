@@ -1,0 +1,24 @@
+#!/usr/bin/env node
+// A cedarloom for Schemathesis, first on its PATH: the recorded documents of use-cases' fixtures,
+// and fixed text for the watcher's commands, so it needs no installed cedarloom and changes no real watcher.
+import { readFileSync } from 'node:fs';
+
+const recorded = (name) => readFileSync(new URL(`../../../use-cases/src/fixtures/${name}`, import.meta.url), 'utf8');
+const args = process.argv.slice(2);
+const answers = {
+  'config compare': () => recorded('config-compare.json'),
+  'todo --json': () => recorded('todo.json'),
+  'doctor --json': () => recorded('doctor.json'),
+  status: () => 'watcher: running, process 4\n',
+  'logs -n 20': () => 'polled acme/site\n',
+  list: () => 'no workers\n',
+  poll: () => 'watcher: woken\n',
+  pause: () => `paused ${args[1]}\n`,
+  resume: () => `resumed ${args[1]}\n`,
+};
+const answer = answers[args.join(' ')] ?? (args.length === 2 ? answers[args[0]] : undefined);
+if (answer === undefined) {
+  process.stderr.write(`not recorded: cedarloom ${args.join(' ')}\n`);
+  process.exit(2);
+}
+process.stdout.write(answer());

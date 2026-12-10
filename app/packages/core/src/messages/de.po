@@ -202,3 +202,23 @@ msgstr "Diese Optionen können nicht zusammen verwendet werden: {flags}."
 #. js-lingui-explicit-id
 msgid "cli.internal"
 msgstr "CedarLoom wurde durch einen unerwarteten Fehler beendet. Bitte melden Sie ihn mit der Ausgabe oben."
+
+#. js-lingui-explicit-id
+msgid "command.missing"
+msgstr "Der Befehl {command} ist nicht installiert oder nicht im PATH von cedarloom-app. Installieren Sie ihn und laden Sie diese Seite dann neu."
+
+#. js-lingui-explicit-id
+msgid "command.failed"
+msgstr "{command} wurde mit dem Exit-Code {exitCode} beendet. Führen Sie den Befehl in einem Terminal aus, um den Grund zu sehen."
+
+#. js-lingui-explicit-id
+msgid "command.unreadable"
+msgstr "{command} hat eine Ausgabe geschrieben, die diese App nicht lesen kann. Aktualisieren Sie diesen Befehl und laden Sie diese Seite dann neu."
+
+#. js-lingui-explicit-id
+msgid "command.partial"
+msgstr "{command} wurde nach einer Warnung mit dem Exit-Code {exitCode} beendet, daher können Schritte fehlen. Führen Sie den Befehl in einem Terminal aus, um die Warnung zu sehen."
+
+#. js-lingui-explicit-id
+msgid "report.missing"
+msgstr "Es gibt noch keinen Nutzungsbericht: {path} existiert nicht. Führen Sie cedarloom report aus, um ihn zu schreiben."

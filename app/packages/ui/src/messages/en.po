@@ -13,7 +13,7 @@ msgstr "Loading"
 
 #. js-lingui-explicit-id
 msgid "ui.view"
-msgstr "{view, select, doctor {Doctor} runs {Runs} other {{view}}}"
+msgstr "{view, select, doctor {Doctor} runs {Runs} config {Config} steps {Owner steps} shortcuts {Shortcuts} other {{view}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.doctor.check"
@@ -29,7 +29,7 @@ msgstr "Claude Code gets CedarLoom from the cedarloom plugin:"
 
 #. js-lingui-explicit-id
 msgid "ui.column"
-msgstr "{column, select, check {Check} status {Status} run {Run} action {Action} subject {Subject} started {Started} operation {Operation} path {Path} other {{column}}}"
+msgstr "{column, select, check {Check} status {Status} run {Run} action {Action} subject {Subject} started {Started} operation {Operation} path {Path} setting {Setting} suggested {Suggested} actual {Actual} state {State} fix {Fix} target {Target} reason {Reason} repo {Repository} other {{column}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.run.status"
@@ -90,3 +90,75 @@ msgstr "Changes"
 #. js-lingui-explicit-id
 msgid "ui.diff.withheld"
 msgstr "{reason, select, credentials {This file holds credentials: its text is never shown.} unwritten {This step wrote nothing.} missing {Neither the project nor the run store still holds the texts of this step.} oversized {This change is too large to show as a diff.} other {{reason}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.copy"
+msgstr "{copied, select, true {Copied} other {Copy}}"
+
+#. js-lingui-explicit-id
+msgid "ui.config.intro"
+msgstr "Each host's CedarLoom config against CedarLoom's suggestions, as cedarloom config compare prints it. The app writes no config file: copy a fix and run it in a terminal."
+
+#. js-lingui-explicit-id
+msgid "ui.config.state"
+msgstr "{state, select, match {Matches} differs {Differs} missing {Missing} other {{state}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.steps.machine"
+msgstr "This machine"
+
+#. js-lingui-explicit-id
+msgid "ui.steps.empty"
+msgstr "No open steps."
+
+#. js-lingui-explicit-id
+msgid "ui.steps.script"
+msgstr "This command writes all open steps as one bash script, which checks each step again and asks before it runs it:"
+
+#. js-lingui-explicit-id
+msgid "ui.shortcuts.local"
+msgstr "The buttons on this page change only the watcher on this machine."
+
+#. js-lingui-explicit-id
+msgid "ui.shortcuts.report"
+msgstr "Usage report"
+
+#. js-lingui-explicit-id
+msgid "ui.shortcuts.open-report"
+msgstr "Open the usage report"
+
+#. js-lingui-explicit-id
+msgid "ui.shortcuts.opened"
+msgstr "Opened {path}."
+
+#. js-lingui-explicit-id
+msgid "ui.shortcuts.watcher"
+msgstr "Watcher"
+
+#. js-lingui-explicit-id
+msgid "ui.shortcuts.logs"
+msgstr "Last log lines"
+
+#. js-lingui-explicit-id
+msgid "ui.shortcuts.list"
+msgstr "Workers, coordinators and scheduled runs"
+
+#. js-lingui-explicit-id
+msgid "ui.shortcuts.needs-owner"
+msgstr "Open pull requests labeled needs-owner"
+
+#. js-lingui-explicit-id
+msgid "ui.shortcuts.repos"
+msgstr "Watched repositories"
+
+#. js-lingui-explicit-id
+msgid "ui.shortcuts.none"
+msgstr "None."
+
+#. js-lingui-explicit-id
+msgid "ui.shortcuts.command"
+msgstr "{command, select, poll {Poll now} pause {Pause} resume {Resume} other {{command}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.shortcuts.command-repo"
+msgstr "{command, select, pause {Pause} resume {Resume} other {{command}}} {repo}"

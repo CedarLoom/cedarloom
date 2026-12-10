@@ -13,7 +13,7 @@ import {
 } from '@cedarloom/core';
 import coreGerman from '@cedarloom/core/messages/de.json' with { type: 'json' };
 import core from '@cedarloom/core/messages/en.json' with { type: 'json' };
-import { projectRoot, resolvedStoreDir, type StoreClock } from '@cedarloom/use-cases';
+import { type Exec, projectRoot, resolvedStoreDir, type StoreClock } from '@cedarloom/use-cases';
 import type { MessagePlaceholders } from './messages/catalog.ts';
 import ownGerman from './messages/de.json' with { type: 'json' };
 import own from './messages/en.json' with { type: 'json' };
@@ -39,8 +39,13 @@ export interface AppIo extends SessionSource {
   required: string;
   /** The package's version, which --version prints. */
   version: string;
-  /** Opens a file in its default program: the redirect page in the browser. */
+  /** Opens a file in its default program: the redirect page in the browser, the usage report. */
   open: (path: string) => void;
+  /** Runs the cedarloom and gh commands in a folder. */
+  exec: (cwd: string) => Exec;
+  /** The path of CedarLoom's usage report, and whether a path exists. */
+  report: string;
+  exists: (path: string) => boolean;
   platform: NodeJS.Platform;
   stdout: (text: string) => void;
   stderr: (text: string) => void;
@@ -245,7 +250,8 @@ export const start = async (io: AppIo): Promise<Started> => {
   };
   const session = new Session(io, removePage);
   const project = { root, storeDir, clock: io.clock, node: io.node, required: io.required, cwd };
-  const app = await buildServer({ session, log: io.stderr, project, ui: io.uiDir });
+  const machine = { exec: io.exec(cwd), report: io.report, exists: io.exists, open: io.open };
+  const app = await buildServer({ session, log: io.stderr, project, machine, ui: io.uiDir });
   try {
     await app.listen({ host: '127.0.0.1', port: options.port });
   } catch (error) {

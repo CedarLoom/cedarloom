@@ -1,0 +1,9 @@
+#!/usr/bin/env node
+// A gh for Schemathesis, first on its PATH: the recorded needs-owner search of use-cases' fixtures.
+import { readFileSync } from 'node:fs';
+
+if (process.argv[2] !== 'search' || process.argv[3] !== 'prs') {
+  process.stderr.write(`not recorded: gh ${process.argv.slice(2).join(' ')}\n`);
+  process.exit(1);
+}
+process.stdout.write(readFileSync(new URL('../../../use-cases/src/fixtures/gh-needs-owner.json', import.meta.url), 'utf8'));

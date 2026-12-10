@@ -17,12 +17,14 @@ import { z } from 'zod';
 import { apiRoutes, ERRORS, type Project } from './api.ts';
 import { cookieName, cookieValues, frameworkErrors, guard, portOf, type Session } from './session.ts';
 import { uiRoutes } from './ui-files.ts';
+import { type Machine, watcherRoutes } from './watcher-api.ts';
 
 export interface ServerOptions {
   session: Session;
   /** Where errors the client does not see go: the server's terminal. */
   log: (text: string) => void;
   project: Project;
+  machine: Machine;
   /** The built UI's folder; the server starts without it and answers 404 for its files. */
   ui: string;
 }
@@ -145,7 +147,7 @@ const SERVER = {
 } as const;
 
 /** The local server: session security on every request, Refusal bodies for every error, the API and the UI's files. */
-export const buildServer = async ({ session, log, project, ui }: ServerOptions): Promise<FastifyInstance> => {
+export const buildServer = async ({ session, log, project, machine, ui }: ServerOptions): Promise<FastifyInstance> => {
   const app = Fastify(SERVER);
   app.server.on('request', (req, res) => track(req.socket, res));
   // Zod schemas validate requests and responses and make the OpenAPI document; swagger collects the routes added after it.
@@ -178,6 +180,7 @@ export const buildServer = async ({ session, log, project, ui }: ServerOptions):
   errors(app, log);
   sessionRoutes(app, session);
   apiRoutes(app, project);
+  watcherRoutes(app, machine);
   uiRoutes(app, ui);
   return app;
 };

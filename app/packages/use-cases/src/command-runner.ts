@@ -1,0 +1,66 @@
+import { execFile } from 'node:child_process';
+import { constants, accessSync, statSync } from 'node:fs';
+import { posix, win32 } from 'node:path';
+
+/** What a finished command printed, and its exit code. */
+export interface Executed {
+  exitCode: number;
+  stdout: string;
+  stderr: string;
+}
+
+/** Runs one of the commands the app reads; null when it is not installed. */
+export type Exec = (command: 'cedarloom' | 'gh', args: readonly string[]) => Promise<Executed | null>;
+
+/**
+ * The first file of a command in the absolute folders of PATH that `runnable` accepts, or null. By a bare name, Windows
+ * looks in the working folder, the project, before PATH, and a relative PATH folder is the project's too.
+ */
+export const onPath = (
+  command: string,
+  path: string | undefined,
+  platform: NodeJS.Platform,
+  runnable: (file: string) => boolean,
+): string | null => {
+  const paths = platform === 'win32' ? win32 : posix;
+  // execFile starts no .cmd or .bat file without a shell, so only these.
+  const names = platform === 'win32' ? [`${command}.com`, `${command}.exe`] : [command];
+  for (const folder of (path ?? '').split(paths.delimiter).filter((entry) => paths.isAbsolute(entry))) {
+    const found = names.map((name) => paths.join(folder, name)).find(runnable);
+    if (found !== undefined) return found;
+  }
+  return null;
+};
+
+const runnable = (file: string): boolean => {
+  try {
+    accessSync(file, constants.X_OK);
+    return statSync(file).isFile();
+  } catch (error) {
+    // A system error (a missing file, no permission) means not runnable; any other is a bug.
+    if (error instanceof Error && 'code' in error) return false;
+    throw error;
+  }
+};
+
+/**
+ * Runs a command from PATH in cwd by its full path and without a shell, so no argument is parsed again; a command killed
+ * by its timeout or over the output limit rejects.
+ */
+// shortcut: on Windows npm installs cedarloom as a .cmd file, which execFile cannot start without a shell; add a cmd.exe path when the watcher runs there.
+export const execIn =
+  (cwd: string): Exec =>
+  (command, args) =>
+    new Promise((resolve, reject) => {
+      const file = onPath(command, process.env['PATH'], process.platform, runnable);
+      if (file === null) {
+        resolve(null);
+        return;
+      }
+      execFile(file, args, { cwd, timeout: 120_000, maxBuffer: 16 * 1024 * 1024 }, (error, stdout, stderr) => {
+        if (error === null) resolve({ exitCode: 0, stdout, stderr });
+        else if (error.code === 'ENOENT') resolve(null);
+        else if (typeof error.code === 'number') resolve({ exitCode: error.code, stdout, stderr });
+        else reject(error);
+      });
+    });

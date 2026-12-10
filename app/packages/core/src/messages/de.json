@@ -46,6 +46,27 @@
       " --help aus, um die Hilfe zu sehen."
     ],
     "cli.unknown-flag": [["command"], " hat keine Option ", ["flag"], "."],
+    "command.failed": [
+      ["command"],
+      " wurde mit dem Exit-Code ",
+      ["exitCode"],
+      " beendet. Führen Sie den Befehl in einem Terminal aus, um den Grund zu sehen."
+    ],
+    "command.missing": [
+      "Der Befehl ",
+      ["command"],
+      " ist nicht installiert oder nicht im PATH von cedarloom-app. Installieren Sie ihn und laden Sie diese Seite dann neu."
+    ],
+    "command.partial": [
+      ["command"],
+      " wurde nach einer Warnung mit dem Exit-Code ",
+      ["exitCode"],
+      " beendet, daher können Schritte fehlen. Führen Sie den Befehl in einem Terminal aus, um die Warnung zu sehen."
+    ],
+    "command.unreadable": [
+      ["command"],
+      " hat eine Ausgabe geschrieben, die diese App nicht lesen kann. Aktualisieren Sie diesen Befehl und laden Sie diese Seite dann neu."
+    ],
     "node.version-unsupported": ["Node.js ", ["found"], " läuft; CedarLoom braucht Node.js ", ["required"], "."],
     "plan.file-changed": [
       ["path"],
@@ -121,6 +142,11 @@
       " war vom unterbrochenen Lauf ",
       ["run"],
       " übrig und ließ sich nicht bereinigen: Das Dateisystem hat dort eine Änderung verweigert, oder ein Link ist im Weg. Bis zur Bereinigung wird nichts geändert."
+    ],
+    "report.missing": [
+      "Es gibt noch keinen Nutzungsbericht: ",
+      ["path"],
+      " existiert nicht. Führen Sie cedarloom report aus, um ihn zu schreiben."
     ],
     "run.already-undone": ["Lauf ", ["run"], " wurde bereits durch Lauf ", ["by"], " rückgängig gemacht."],
     "run.not-found": ["Kein Lauf mit der ID ", ["run"], "."],

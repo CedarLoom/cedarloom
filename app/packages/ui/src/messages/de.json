@@ -13,10 +13,29 @@
           "started": ["Gestartet"],
           "operation": ["Operation"],
           "path": ["Pfad"],
+          "setting": ["Einstellung"],
+          "suggested": ["Vorschlag"],
+          "actual": ["Aktuell"],
+          "state": ["Zustand"],
+          "fix": ["Korrektur"],
+          "target": ["Ziel"],
+          "reason": ["Grund"],
+          "repo": ["Repository"],
           "other": [["column"]]
         }
       ]
     ],
+    "ui.config.intro": [
+      "Die CedarLoom-Konfiguration jedes Hosts im Vergleich mit den Vorschlägen von CedarLoom, wie cedarloom config compare sie ausgibt. Die App schreibt keine Konfigurationsdatei: Kopieren Sie eine Korrektur und führen Sie sie in einem Terminal aus."
+    ],
+    "ui.config.state": [
+      [
+        "state",
+        "select",
+        { "match": ["Stimmt überein"], "differs": ["Weicht ab"], "missing": ["Fehlt"], "other": [["state"]] }
+      ]
+    ],
+    "ui.copy": [["copied", "select", { "true": ["Kopiert"], "other": ["Kopieren"] }]],
     "ui.diff": ["Änderungen"],
     "ui.diff.withheld": [
       [
@@ -75,6 +94,33 @@
     ],
     "ui.runs.back": ["Alle Läufe"],
     "ui.runs.empty": ["Noch keine Läufe."],
+    "ui.shortcuts.command": [
+      [
+        "command",
+        "select",
+        { "poll": ["Jetzt abfragen"], "pause": ["Pausieren"], "resume": ["Fortsetzen"], "other": [["command"]] }
+      ]
+    ],
+    "ui.shortcuts.command-repo": [
+      ["command", "select", { "pause": ["Pausieren"], "resume": ["Fortsetzen"], "other": [["command"]] }],
+      " ",
+      ["repo"]
+    ],
+    "ui.shortcuts.list": ["Worker, Koordinatoren und geplante Läufe"],
+    "ui.shortcuts.local": ["Die Schaltflächen auf dieser Seite ändern nur den Watcher auf diesem Rechner."],
+    "ui.shortcuts.logs": ["Letzte Protokollzeilen"],
+    "ui.shortcuts.needs-owner": ["Offene Pull Requests mit dem Label needs-owner"],
+    "ui.shortcuts.none": ["Keine."],
+    "ui.shortcuts.open-report": ["Nutzungsbericht öffnen"],
+    "ui.shortcuts.opened": [["path"], " geöffnet."],
+    "ui.shortcuts.report": ["Nutzungsbericht"],
+    "ui.shortcuts.repos": ["Beobachtete Repositorys"],
+    "ui.shortcuts.watcher": ["Watcher"],
+    "ui.steps.empty": ["Keine offenen Schritte."],
+    "ui.steps.machine": ["Dieser Rechner"],
+    "ui.steps.script": [
+      "Dieser Befehl schreibt alle offenen Schritte als ein Bash-Skript, das jeden Schritt erneut prüft und vor dem Ausführen nachfragt:"
+    ],
     "ui.title": ["CedarLoom"],
     "ui.undo": ["Rückgängig machen"],
     "ui.undo.apply": ["Diesen Lauf rückgängig machen"],
@@ -90,6 +136,19 @@
     "ui.unreachable": [
       "Die CedarLoom-App antwortet nicht. Starten Sie cedarloom-app neu und öffnen Sie den ausgegebenen Link."
     ],
-    "ui.view": [["view", "select", { "doctor": ["Diagnose"], "runs": ["Läufe"], "other": [["view"]] }]]
+    "ui.view": [
+      [
+        "view",
+        "select",
+        {
+          "doctor": ["Diagnose"],
+          "runs": ["Läufe"],
+          "config": ["Konfiguration"],
+          "steps": ["Ihre Schritte"],
+          "shortcuts": ["Kurzwege"],
+          "other": [["view"]]
+        }
+      ]
+    ]
   }
 }

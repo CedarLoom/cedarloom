@@ -3,7 +3,7 @@ import { once } from 'node:events';
 import { mkdirSync, mkdtempSync, realpathSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { homedir, tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { delimiter, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { storeDir } from '@cedarloom/use-cases';
@@ -15,7 +15,13 @@ import { recordRun } from './recorded-run.ts';
 // its run.
 const root = realpathSync(mkdtempSync(join(tmpdir(), 'cedarloom-schemathesis-')));
 mkdirSync(join(root, '.git'));
-const env = { ...process.env, CEDARLOOM_STATE_DIR: join(root, '.state') };
+// The fake cedarloom and gh first on the PATH, and a state folder without a usage report: no route changes or opens real ones.
+const env = {
+  ...process.env,
+  CEDARLOOM_STATE_DIR: join(root, '.state'),
+  XDG_STATE_HOME: join(root, '.state'),
+  PATH: `${fileURLToPath(new URL('fake-bin', import.meta.url))}${delimiter}${process.env['PATH'] ?? ''}`,
+};
 const machine = { env, platform: process.platform, home: homedir(), cwd: root };
 const store = storeDir({ ...machine, projectRoot: root, realpath: realpathSync.native });
 recordRun(root, store);

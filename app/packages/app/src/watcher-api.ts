@@ -1,0 +1,97 @@
+import {
+  type Code,
+  CommandOutput,
+  ConfigCompare,
+  NeedsOwner,
+  Owner,
+  OwnerStepsResult,
+  type Refusal,
+  RepoName,
+  WatchedRepos,
+  WatcherShortcuts,
+} from '@cedarloom/core';
+import {
+  configCompare,
+  needsOwner,
+  type Exec,
+  type Opened,
+  ownerSteps,
+  watchedRepos,
+  watcherCommand,
+  watcherShortcuts,
+} from '@cedarloom/use-cases';
+import type { FastifyInstance, FastifyReply } from 'fastify';
+import type { ZodTypeProvider } from 'fastify-type-provider-zod';
+import { z } from 'zod';
+import { ERRORS } from './api.ts';
+
+/** What the watcher routes act on: the cedarloom and gh commands, and CedarLoom's usage report and its opener. */
+export interface Machine {
+  exec: Exec;
+  /** The path of the usage report, which may not exist. */
+  report: string;
+  exists: (path: string) => boolean;
+  /** Opens a file in its default program. */
+  open: (path: string) => void;
+}
+
+const BODIES = {
+  config: ConfigCompare.meta({ id: 'ConfigCompare' }),
+  steps: OwnerStepsResult.meta({ id: 'OwnerSteps' }),
+  needsOwner: NeedsOwner.meta({ id: 'NeedsOwner' }),
+  shortcuts: WatcherShortcuts.meta({ id: 'WatcherShortcuts' }),
+  repos: WatchedRepos.meta({ id: 'WatchedRepos' }),
+  output: CommandOutput.meta({ id: 'CommandOutput' }),
+  repo: z.strictObject({ repo: RepoName }).meta({ id: 'WatchedRepo' }),
+  report: z.strictObject({ path: z.string() }).meta({ id: 'ReportOpened' }),
+};
+
+// A command that is not installed is no fault of the request; one that failed is a fault of the command.
+const STATUS: Partial<Record<Code, number>> = { 'command.missing': 503, 'report.missing': 404 };
+
+const refuse = (reply: FastifyReply, refusal: Refusal): FastifyReply =>
+  reply.code(STATUS[refusal.code] ?? 502).send(refusal);
+
+// The value a read or command gave, or its refusal; a command's value is what it printed.
+const answer = <T>(reply: FastifyReply, done: Opened<T>) => (done.ok ? done.value : refuse(reply, done.refusal));
+const output = (reply: FastifyReply, done: Opened<string>) =>
+  done.ok ? { output: done.value } : refuse(reply, done.refusal);
+
+const read = <T extends z.ZodType>(body: T) => ({ schema: { response: { 200: body, ...ERRORS } } });
+
+/**
+ * GET /api/config, /api/todo, /api/watcher, /api/watcher/repos and /api/needs-owner: the reads of the cedarloom command and gh. POST
+ * /api/watcher/poll, /api/watcher/pause and /api/watcher/resume: the commands that change only the local watcher. POST
+ * /api/report: opens the usage report.
+ */
+export const watcherRoutes = (app: FastifyInstance, machine: Machine): void => {
+  const routes = app.withTypeProvider<ZodTypeProvider>();
+  const { exec } = machine;
+  routes.get('/api/config', read(BODIES.config), async (_req, reply) => answer(reply, await configCompare(exec)));
+  routes.get('/api/todo', read(BODIES.steps), async (_req, reply) => answer(reply, await ownerSteps(exec)));
+  routes.get('/api/watcher', read(BODIES.shortcuts), async (_req, reply) =>
+    answer(reply, await watcherShortcuts(exec)),
+  );
+  routes.get('/api/watcher/repos', read(BODIES.repos), async (_req, reply) => answer(reply, await watchedRepos(exec)));
+  // One owner or several, as ?owner=a&owner=b; at most 10, since gh's search query has a length limit.
+  const owners = z.strictObject({ owner: z.union([Owner, z.array(Owner).min(1).max(10)]) });
+  const pulls = { schema: { querystring: owners, response: { 200: BODIES.needsOwner, ...ERRORS } } };
+  routes.get('/api/needs-owner', pulls, async ({ query: { owner } }, reply) =>
+    answer(reply, await needsOwner(exec, typeof owner === 'string' ? [owner] : owner)),
+  );
+  routes.post('/api/watcher/poll', read(BODIES.output), async (_req, reply) =>
+    output(reply, await watcherCommand(exec, ['poll'])),
+  );
+  const repo = { schema: { body: BODIES.repo, response: { 200: BODIES.output, ...ERRORS } } };
+  for (const command of ['pause', 'resume'] as const) {
+    routes.post(`/api/watcher/${command}`, repo, async ({ body }, reply) =>
+      output(reply, await watcherCommand(exec, [command, body.repo])),
+    );
+  }
+  routes.post('/api/report', read(BODIES.report), async (_req, reply) => {
+    const path = machine.report;
+    if (!machine.exists(path)) return refuse(reply, { code: 'report.missing', params: { path } });
+    machine.open(path);
+    return { path };
+  });
+};

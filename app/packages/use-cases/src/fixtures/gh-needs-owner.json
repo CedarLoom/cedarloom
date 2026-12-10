@@ -1,0 +1,8 @@
+[
+  {
+    "number": 7,
+    "repository": { "name": "docs", "nameWithOwner": "acme/docs" },
+    "title": "feat: add the search page",
+    "url": "https://github.com/acme/docs/pull/7"
+  }
+]

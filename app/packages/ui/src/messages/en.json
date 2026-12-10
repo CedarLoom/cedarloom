@@ -13,10 +13,29 @@
           "started": ["Started"],
           "operation": ["Operation"],
           "path": ["Path"],
+          "setting": ["Setting"],
+          "suggested": ["Suggested"],
+          "actual": ["Actual"],
+          "state": ["State"],
+          "fix": ["Fix"],
+          "target": ["Target"],
+          "reason": ["Reason"],
+          "repo": ["Repository"],
           "other": [["column"]]
         }
       ]
     ],
+    "ui.config.intro": [
+      "Each host's CedarLoom config against CedarLoom's suggestions, as cedarloom config compare prints it. The app writes no config file: copy a fix and run it in a terminal."
+    ],
+    "ui.config.state": [
+      [
+        "state",
+        "select",
+        { "match": ["Matches"], "differs": ["Differs"], "missing": ["Missing"], "other": [["state"]] }
+      ]
+    ],
+    "ui.copy": [["copied", "select", { "true": ["Copied"], "other": ["Copy"] }]],
     "ui.diff": ["Changes"],
     "ui.diff.withheld": [
       [
@@ -71,6 +90,29 @@
     ],
     "ui.runs.back": ["All runs"],
     "ui.runs.empty": ["No runs yet."],
+    "ui.shortcuts.command": [
+      ["command", "select", { "poll": ["Poll now"], "pause": ["Pause"], "resume": ["Resume"], "other": [["command"]] }]
+    ],
+    "ui.shortcuts.command-repo": [
+      ["command", "select", { "pause": ["Pause"], "resume": ["Resume"], "other": [["command"]] }],
+      " ",
+      ["repo"]
+    ],
+    "ui.shortcuts.list": ["Workers, coordinators and scheduled runs"],
+    "ui.shortcuts.local": ["The buttons on this page change only the watcher on this machine."],
+    "ui.shortcuts.logs": ["Last log lines"],
+    "ui.shortcuts.needs-owner": ["Open pull requests labeled needs-owner"],
+    "ui.shortcuts.none": ["None."],
+    "ui.shortcuts.open-report": ["Open the usage report"],
+    "ui.shortcuts.opened": ["Opened ", ["path"], "."],
+    "ui.shortcuts.report": ["Usage report"],
+    "ui.shortcuts.repos": ["Watched repositories"],
+    "ui.shortcuts.watcher": ["Watcher"],
+    "ui.steps.empty": ["No open steps."],
+    "ui.steps.machine": ["This machine"],
+    "ui.steps.script": [
+      "This command writes all open steps as one bash script, which checks each step again and asks before it runs it:"
+    ],
     "ui.title": ["CedarLoom"],
     "ui.undo": ["Undo"],
     "ui.undo.apply": ["Undo this run"],
@@ -84,6 +126,19 @@
       ", and its steps before the stop may have changed files."
     ],
     "ui.unreachable": ["The CedarLoom app does not answer. Start cedarloom-app again and open the link it prints."],
-    "ui.view": [["view", "select", { "doctor": ["Doctor"], "runs": ["Runs"], "other": [["view"]] }]]
+    "ui.view": [
+      [
+        "view",
+        "select",
+        {
+          "doctor": ["Doctor"],
+          "runs": ["Runs"],
+          "config": ["Config"],
+          "steps": ["Owner steps"],
+          "shortcuts": ["Shortcuts"],
+          "other": [["view"]]
+        }
+      ]
+    ]
   }
 }

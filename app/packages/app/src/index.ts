@@ -1,11 +1,11 @@
 import { spawn } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
-import { realpathSync } from 'node:fs';
+import { existsSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { printable } from '@cedarloom/core';
-import { storeDir } from '@cedarloom/use-cases';
+import { execIn, storeDir, usageReport } from '@cedarloom/use-cases';
 import { opener } from './opener.ts';
 import { type AppIo, crashed, type Started, start } from './start.ts';
 
@@ -75,6 +75,9 @@ export const run = (manifest: { version: string; engines: { node: string } }): v
     now: () => performance.now(),
     secret: () => randomBytes(32).toString('base64url'),
     open: openFile,
+    exec: execIn,
+    report: usageReport(process.env, home),
+    exists: existsSync,
     platform: process.platform,
     stdout: (text) => process.stdout.write(text),
     stderr: (text) => process.stderr.write(text),

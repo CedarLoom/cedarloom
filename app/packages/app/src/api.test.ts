@@ -51,7 +51,8 @@ const served = async (begun: (notes: string) => void = () => undefined) => {
   };
   const clock = { now: () => new Date('2026-11-19T07:00:00.000Z'), newRunId };
   const project = { root, storeDir, clock, node: '26.13.0', required: '>=26', cwd: root };
-  const app = await buildServer({ session, log: () => undefined, project, ui: join(root, 'ui') });
+  const machine = { exec: async () => null, report: '', exists: () => false, open: () => undefined };
+  const app = await buildServer({ session, log: () => undefined, project, machine, ui: join(root, 'ui') });
   onTestFinished(() => app.close());
   await app.inject({ method: 'POST', url: '/api/session', headers: { host: HOST }, payload: { token: 'secret-0' } });
   return { app, notes, root, storeDir };

@@ -1,0 +1,147 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { configCompare, needsOwner, ownerSteps, watchedRepos, watcherCommand, watcherShortcuts } from './cedarloom.ts';
+import type { Exec, Executed } from './command-runner.ts';
+
+const recorded = (name: string): string => readFileSync(new URL(`fixtures/${name}`, import.meta.url), 'utf8');
+const printed = (stdout: string, exitCode = 0): Executed => ({ exitCode, stdout, stderr: '' });
+
+// A cedarloom and a gh that answer each command line from `answers`, and record the lines they ran.
+const fake = (answers: Record<string, Executed | null>) => {
+  const ran: string[] = [];
+  const exec: Exec = async (command, args) => {
+    const line = [command, ...args].join(' ');
+    ran.push(line);
+    const answer = answers[line];
+    if (answer === undefined) throw new Error(`not recorded: ${line}`);
+    return answer;
+  };
+  return { exec, ran };
+};
+
+const NEEDS_OWNER =
+  'gh search prs --label needs-owner --state open --owner acme --owner beta --json repository,number,title,url --limit 100';
+
+describe('the cedarloom reads', () => {
+  it('gives the rows of cedarloom config compare', async () => {
+    const { exec } = fake({ 'cedarloom config compare': printed(recorded('config-compare.json')) });
+    const compared = await configCompare(exec);
+    expect(compared.ok && compared.value.rows.map(({ key, state, fix }) => [key, state, fix])).toEqual([
+      ['version', 'match', undefined],
+      ['features.monitor', 'differs', 'cedarloom config set features.monitor false'],
+      ['installed', 'missing', 'opencode plugin add cedarloom'],
+    ]);
+  });
+
+  it('gives the steps of a todo that exits 1 after a warning, with a warning', async () => {
+    const { exec } = fake({ 'cedarloom todo --json': printed(recorded('todo.json'), 1) });
+    const steps = await ownerSteps(exec);
+    expect(
+      steps.ok && steps.value.steps.map((step) => [step.target, 'page' in step ? step.page : step.command[0]]),
+    ).toEqual([
+      ['acme/site#12', 'gh'],
+      ['acme/docs#7', 'https://github.com/acme/docs/pull/7'],
+    ]);
+    expect(steps.ok && steps.value.findings).toEqual([
+      { code: 'command.partial', severity: 'warning', params: { command: 'cedarloom todo --json', exitCode: 1 } },
+    ]);
+  });
+
+  it('names the repositories of the ruleset checks of cedarloom doctor', async () => {
+    const { exec } = fake({ 'cedarloom doctor --json': printed(recorded('doctor.json'), 1) });
+    expect(await watchedRepos(exec)).toEqual({ ok: true, value: { repos: ['acme/site', 'acme/docs'] } });
+  });
+
+  it('gives the watcher texts', async () => {
+    const { exec } = fake({
+      'cedarloom status': printed('watcher: running, process 4\n'),
+      'cedarloom logs -n 20': printed('no watcher log yet: /state/watcher.log\n'),
+      'cedarloom list': printed('no workers\n'),
+    });
+    expect(await watcherShortcuts(exec)).toEqual({
+      ok: true,
+      value: {
+        status: 'watcher: running, process 4\n',
+        logs: 'no watcher log yet: /state/watcher.log\n',
+        list: 'no workers\n',
+      },
+    });
+  });
+});
+
+describe('the needs-owner search', () => {
+  it("gives the needs-owner pull requests of the owners' repositories", async () => {
+    const { exec } = fake({ [NEEDS_OWNER]: printed(recorded('gh-needs-owner.json')) });
+    expect(await needsOwner(exec, ['acme', 'beta'])).toEqual({
+      ok: true,
+      value: {
+        pullRequests: [
+          {
+            repo: 'acme/docs',
+            number: 7,
+            title: 'feat: add the search page',
+            url: 'https://github.com/acme/docs/pull/7',
+          },
+        ],
+      },
+    });
+  });
+});
+
+describe('the refusals', () => {
+  it('names a command that is not installed', async () => {
+    const { exec } = fake({ 'cedarloom config compare': null });
+    expect(await configCompare(exec)).toEqual({
+      ok: false,
+      refusal: { code: 'command.missing', params: { command: 'cedarloom' } },
+    });
+  });
+
+  it('names the exit code of a command that printed no document', async () => {
+    const { exec } = fake({ 'cedarloom todo --json': printed('', 1) });
+    expect(await ownerSteps(exec)).toEqual({
+      ok: false,
+      refusal: { code: 'command.failed', params: { command: 'cedarloom todo --json', exitCode: 1 } },
+    });
+  });
+
+  it('refuses a document of another shape', async () => {
+    const { exec } = fake({ 'cedarloom config compare': printed('{"rows": [{"host": "codex"}]}') });
+    expect(await configCompare(exec)).toEqual({
+      ok: false,
+      refusal: { code: 'command.unreadable', params: { command: 'cedarloom config compare' } },
+    });
+  });
+
+  it('refuses the needs-owner pull requests when gh is not installed', async () => {
+    const { exec } = fake({ [NEEDS_OWNER]: null });
+    expect(await needsOwner(exec, ['acme', 'beta'])).toEqual({
+      ok: false,
+      refusal: { code: 'command.missing', params: { command: 'gh' } },
+    });
+  });
+
+  it('refuses a config compare that exits 1, also with a document', async () => {
+    const { exec } = fake({ 'cedarloom config compare': printed(recorded('config-compare.json'), 1) });
+    expect(await configCompare(exec)).toEqual({
+      ok: false,
+      refusal: { code: 'command.failed', params: { command: 'cedarloom config compare', exitCode: 1 } },
+    });
+  });
+});
+
+describe('the watcher commands', () => {
+  it('pauses a repository and gives what the command printed', async () => {
+    const { exec, ran } = fake({ 'cedarloom pause acme/site': printed('paused acme/site\n') });
+    expect(await watcherCommand(exec, ['pause', 'acme/site'])).toEqual({ ok: true, value: 'paused acme/site\n' });
+    expect(ran).toEqual(['cedarloom pause acme/site']);
+  });
+
+  it('refuses a poll that fails', async () => {
+    const { exec } = fake({ 'cedarloom poll': printed('', 1) });
+    expect(await watcherCommand(exec, ['poll'])).toEqual({
+      ok: false,
+      refusal: { code: 'command.failed', params: { command: 'cedarloom poll', exitCode: 1 } },
+    });
+  });
+});

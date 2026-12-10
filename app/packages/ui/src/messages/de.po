@@ -13,7 +13,7 @@ msgstr "Wird geladen"
 
 #. js-lingui-explicit-id
 msgid "ui.view"
-msgstr "{view, select, doctor {Diagnose} runs {Läufe} other {{view}}}"
+msgstr "{view, select, doctor {Diagnose} runs {Läufe} config {Konfiguration} steps {Ihre Schritte} shortcuts {Kurzwege} other {{view}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.doctor.check"
@@ -29,7 +29,7 @@ msgstr "Claude Code erhält CedarLoom über das Plugin cedarloom:"
 
 #. js-lingui-explicit-id
 msgid "ui.column"
-msgstr "{column, select, check {Prüfung} status {Status} run {Lauf} action {Aktion} subject {Gegenstand} started {Gestartet} operation {Operation} path {Pfad} other {{column}}}"
+msgstr "{column, select, check {Prüfung} status {Status} run {Lauf} action {Aktion} subject {Gegenstand} started {Gestartet} operation {Operation} path {Pfad} setting {Einstellung} suggested {Vorschlag} actual {Aktuell} state {Zustand} fix {Korrektur} target {Ziel} reason {Grund} repo {Repository} other {{column}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.run.status"
@@ -90,3 +90,75 @@ msgstr "Änderungen"
 #. js-lingui-explicit-id
 msgid "ui.diff.withheld"
 msgstr "{reason, select, credentials {Diese Datei enthält Zugangsdaten: Ihr Text wird nie angezeigt.} unwritten {Dieser Schritt hat nichts geschrieben.} missing {Weder das Projekt noch der Laufspeicher enthält die Texte dieses Schritts noch.} oversized {Diese Änderung ist zu groß, um sie als Diff anzuzeigen.} other {{reason}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.copy"
+msgstr "{copied, select, true {Kopiert} other {Kopieren}}"
+
+#. js-lingui-explicit-id
+msgid "ui.config.intro"
+msgstr "Die CedarLoom-Konfiguration jedes Hosts im Vergleich mit den Vorschlägen von CedarLoom, wie cedarloom config compare sie ausgibt. Die App schreibt keine Konfigurationsdatei: Kopieren Sie eine Korrektur und führen Sie sie in einem Terminal aus."
+
+#. js-lingui-explicit-id
+msgid "ui.config.state"
+msgstr "{state, select, match {Stimmt überein} differs {Weicht ab} missing {Fehlt} other {{state}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.steps.machine"
+msgstr "Dieser Rechner"
+
+#. js-lingui-explicit-id
+msgid "ui.steps.empty"
+msgstr "Keine offenen Schritte."
+
+#. js-lingui-explicit-id
+msgid "ui.steps.script"
+msgstr "Dieser Befehl schreibt alle offenen Schritte als ein Bash-Skript, das jeden Schritt erneut prüft und vor dem Ausführen nachfragt:"
+
+#. js-lingui-explicit-id
+msgid "ui.shortcuts.local"
+msgstr "Die Schaltflächen auf dieser Seite ändern nur den Watcher auf diesem Rechner."
+
+#. js-lingui-explicit-id
+msgid "ui.shortcuts.report"
+msgstr "Nutzungsbericht"
+
+#. js-lingui-explicit-id
+msgid "ui.shortcuts.open-report"
+msgstr "Nutzungsbericht öffnen"
+
+#. js-lingui-explicit-id
+msgid "ui.shortcuts.opened"
+msgstr "{path} geöffnet."
+
+#. js-lingui-explicit-id
+msgid "ui.shortcuts.watcher"
+msgstr "Watcher"
+
+#. js-lingui-explicit-id
+msgid "ui.shortcuts.logs"
+msgstr "Letzte Protokollzeilen"
+
+#. js-lingui-explicit-id
+msgid "ui.shortcuts.list"
+msgstr "Worker, Koordinatoren und geplante Läufe"
+
+#. js-lingui-explicit-id
+msgid "ui.shortcuts.needs-owner"
+msgstr "Offene Pull Requests mit dem Label needs-owner"
+
+#. js-lingui-explicit-id
+msgid "ui.shortcuts.repos"
+msgstr "Beobachtete Repositorys"
+
+#. js-lingui-explicit-id
+msgid "ui.shortcuts.none"
+msgstr "Keine."
+
+#. js-lingui-explicit-id
+msgid "ui.shortcuts.command"
+msgstr "{command, select, poll {Jetzt abfragen} pause {Pausieren} resume {Fortsetzen} other {{command}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.shortcuts.command-repo"
+msgstr "{command, select, pause {Pausieren} resume {Fortsetzen} other {{command}}} {repo}"

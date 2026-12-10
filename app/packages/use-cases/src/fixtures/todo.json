@@ -1,0 +1,26 @@
+{
+  "steps": [
+    {
+      "kind": "merge",
+      "target": "acme/site#12",
+      "reason": "green and clean, a release-please pull request: https://github.com/acme/site/pull/12",
+      "command": [
+        "gh",
+        "pr",
+        "merge",
+        "12",
+        "-R",
+        "acme/site",
+        "--squash",
+        "--match-head-commit",
+        "2ecc00ad1135573d144797f4ed2b608fc97f0f48"
+      ]
+    },
+    {
+      "kind": "needs-owner",
+      "target": "acme/docs#7",
+      "reason": "labeled needs-owner: blocked: unresolved review threads, a missing review or a failed required check",
+      "page": "https://github.com/acme/docs/pull/7"
+    }
+  ]
+}

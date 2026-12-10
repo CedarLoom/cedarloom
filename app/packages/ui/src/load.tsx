@@ -38,10 +38,13 @@ export const Load = <T,>({
   if (answer === null) return <Loader role="status" aria-label={text('ui.loading')} />;
   if (answer === 'unreachable') return <Failed message={text('ui.unreachable')} focus={focus} />;
   if (answer.response.ok && answer.data !== undefined) return children(answer.data);
-  // Another answer than the server's own, such as a 503 while it closes or an empty body, is no refusal.
-  const refusal = Refusal.safeParse(answer.error);
-  const message = refusal.success ? text(refusal.data.code, refusal.data.params) : text('ui.unreachable');
-  return <Failed message={message} focus={focus} />;
+  return <Failed message={refusalText(answer.error)} focus={focus} />;
+};
+
+/** The message of the server's refusal; another answer, such as a 503 while it closes or an empty body, is none. */
+export const refusalText = (error: unknown): string => {
+  const refusal = Refusal.safeParse(error);
+  return refusal.success ? text(refusal.data.code, refusal.data.params) : text('ui.unreachable');
 };
 
 /** A ref that focuses its element when it mounts, as where the element that had the focus is gone. */
