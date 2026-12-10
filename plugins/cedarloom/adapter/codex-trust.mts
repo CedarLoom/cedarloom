@@ -24,9 +24,10 @@ function tomlTables(text: string): Map<string, Record<string, string>> {
     if (line.startsWith('[[')) at = {};
     const header = /^\[([^[\]]+)\]\s*(#.*)?$/.exec(line)?.[1];
     if (header !== undefined) tables.set(header.trim(), (at = tables.get(header.trim()) ?? {}));
-    // A quoted value without its quotes, else the value up to a comment.
-    const pair = /^([\w-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^#\s]*))/.exec(line);
-    if (pair) at[pair[1] ?? ''] = pair[2] ?? pair[3] ?? pair[4] ?? '';
+    // A bare or quoted key; a string value in double quotes, whichever quotes it had, so a string reads apart from a boolean; else the
+    // value up to a comment.
+    const pair = /^(?:"([\w-]+)"|'([\w-]+)'|([\w-]+))\s*=\s*(?:"([^"]*)"|'([^']*)'|([^#\s]*))/.exec(line);
+    if (pair) at[pair[1] ?? pair[2] ?? pair[3] ?? ''] = pair[6] ?? `"${pair[4] ?? pair[5] ?? ''}"`;
   }
   return tables;
 }
@@ -108,18 +109,25 @@ export function codexHooks(codexHome: string): Trust {
   const configFile = join(codexHome, 'config.toml');
   let text = '';
   try { text = readFileSync(configFile, 'utf8'); } catch { /* no config: nothing trusted */ }
+  // Codex's system config applies its features too.
+  let system = '';
+  try { system = readFileSync('/etc/codex/config.toml', 'utf8'); } catch { /* none */ }
   // Codex's hooks or plugins feature off, in any table or profile, runs no plugin hook.
   // shortcut: matches the key in any table, so an unrelated key of that name and value refuses too.
-  if (text.split('\n').some((line) => /(^|[\s{,.])(hooks|codex_hooks|plugins)\s*=\s*false\b/.test(line.replace(/#.*/, '')))) {
+  if (`${system}\n${text}`.split('\n').some((line) => /(^|[\s{,.])["']?(hooks|codex_hooks|plugins)["']?\s*=\s*false\b/.test(line.replace(/#.*/, '')))) {
     return { trusted: false, fix: `turn Codex's hooks and plugins features on: codex features enable hooks && codex features enable plugins, and remove any profile's false value from ${configFile}` };
   }
   const tables = tomlTables(text);
   if (tables.get(`plugins."${ID}"`)?.['enabled'] !== 'true') return { trusted: false, fix: `set enabled = true under [plugins."${ID}"] in ${configFile}` };
   const content = fingerprint(folder);
   // A hook without trusted_content_hash counts as untrusted, though Codex may still trust it from an older record: this fails closed.
-  // shortcut: trusted_hash counts by its presence, not against Codex's hash of the hook's TOML form, so a Codex update that changes
-  // that form goes unseen; ask Codex (app-server hooks/list) if that misleads.
-  const trusted = content !== null && keys.every((k) => tables.get(k)?.['trusted_hash'] && tables.get(k)?.['trusted_content_hash'] === content && tables.get(k)?.['enabled'] !== 'false');
+  // Codex skips a state entry whose value has another type, so enabled must be absent or a bare true, the hashes strings.
+  // shortcut: trusted_hash counts as any non-empty string, not against Codex's hash of the hook's TOML form, so a Codex update that
+  // changes that form goes unseen; ask Codex (app-server hooks/list) if that misleads.
+  const trusted = content !== null && keys.every((k) => {
+    const state = tables.get(k) ?? {};
+    return /^".+"$/.test(state['trusted_hash'] ?? '') && state['trusted_content_hash'] === `"${content}"` && [undefined, 'true'].includes(state['enabled']);
+  });
   return trusted ? { trusted, fix: '' } : { trusted, fix: 'trust the CedarLoom hooks in Codex: /hooks' };
 }
 

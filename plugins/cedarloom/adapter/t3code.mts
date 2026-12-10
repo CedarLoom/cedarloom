@@ -7,7 +7,7 @@ import { devNull, homedir } from 'node:os';
 import { delimiter, dirname, isAbsolute, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { refuseUntrustedHooks } from './codex-trust.mts';
-import { prompt, workerOf } from './hosts.mts';
+import { CODEX_HOOK_PATHS, prompt, refuseBranchHooks, workerOf } from './hosts.mts';
 import { jobContainers, readResult, removeContainers, RESULT, type Containers, type Result } from './plain.mts';
 
 // worktree is empty and t3Branch null until T3 Code reports them.
@@ -106,7 +106,8 @@ function start(argv: string[]) {
   const { repo, branch, base, 'brief-file': briefFile } = values;
   if (!repo || !isAbsolute(repo)) throw new Error('usage: --repo must be an absolute path');
   if (!branch || !briefFile) throw new Error('usage: --branch and --brief-file are required');
-  const { host, mode, model, effort } = workerOf(values);
+  const worker = workerOf(values);
+  const { host, mode, model, effort } = worker;
   // T3 Code starts Codex without --dangerously-bypass-hook-trust.
   refuseUntrustedHooks(host);
   // T3 Code's Claude models are full model ids, not the aliases a role names: a Claude worker runs on the project's default provider
@@ -127,6 +128,8 @@ function start(argv: string[]) {
   try {
     // The explicit refspec updates the remote-tracking ref whatever fetch refspec the clone has, and never takes a tag of that name.
     git(repo, 'fetch', '--quiet', '--no-recurse-submodules', 'origin', `+refs/heads/${from}:refs/remotes/origin/${from}`);
+    // T3 Code makes the worktree and starts the agent in one call, so the branch's .codex is read from its commit.
+    if (host === 'codex') refuseBranchHooks(worker, { tree: git(repo, 'ls-tree', '-z', `refs/remotes/origin/${from}`, '--', ...CODEX_HOOK_PATHS) }, dirname(git(repo, 'rev-parse', '--path-format=absolute', '--git-common-dir')));
     // Keeps the result file out of the worker's commits; info/exclude is shared by every worktree of the repository.
     const exclude = resolve(repo, git(repo, 'rev-parse', '--git-path', 'info/exclude'));
     let excluded = '';
