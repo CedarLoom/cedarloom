@@ -4,7 +4,7 @@
 import { spawnSync, type SpawnSyncOptions } from 'node:child_process';
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statfsSync, statSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
-import { basename, delimiter, dirname, isAbsolute, join, resolve } from 'node:path';
+import { basename, delimiter, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const VERSION = (JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { version: string }).version;
@@ -1384,8 +1384,9 @@ function compare(): { rows: Row[]; folders: Partial<Record<HostName, string>> } 
     const market = tables.get(`marketplaces.${MARKETPLACE}`);
     const id = `${PLUGIN}@${MARKETPLACE}`;
     const enabled = tables.get(`plugins."${id}"`)?.['enabled'];
-    // The plugin's trust check, run from the install that runs the config loader; a reply of another shape reads as not read.
-    const check = run(process.execPath, [join(loader, 'adapter', 'codex-trust.mts')], { timeout: 30_000, killSignal: 'SIGKILL' });
+    // The plugin's trust check, run from the plugin host's install, whose watcher runs the adapters, else from Codex's; a reply of
+    // another shape reads as not read.
+    const check = run(process.execPath, [join(installOf(active)?.folder ?? folders.codex, 'adapter', 'codex-trust.mts')], { timeout: 30_000, killSignal: 'SIGKILL' });
     let trust: { trusted?: unknown; fix?: unknown } = {};
     try { trust = JSON.parse(check.stdout); } catch { /* not read */ }
     const read = (trust.trusted === null || typeof trust.trusted === 'boolean') && typeof trust.fix === 'string';
