@@ -1,5 +1,51 @@
 # Changelog
 
+## [0.26.0](https://github.com/CedarLoom/cedarloom/compare/cedarloom-v0.25.0...cedarloom-v0.26.0) (2026-12-10)
+
+
+### ⚠ BREAKING CHANGES
+
+* **watcher:** Orca, T3 Code and Paseo refuse a Codex worker while the hook trust is stale ([#1066](https://github.com/CedarLoom/cedarloom/issues/1066))
+* **watcher:** scheduled runs start by time or merges, after ready work, one per repository at a time ([#1061](https://github.com/CedarLoom/cedarloom/issues/1061))
+* **watcher:** parked work opens a draft pull request, and an issue whose worker still runs never goes to the owner ([#1054](https://github.com/CedarLoom/cedarloom/issues/1054))
+* **watcher:** a durable task record from claim to merge, per phase ([#1045](https://github.com/CedarLoom/cedarloom/issues/1045))
+* **watcher:** worker and open pull request limits per owner and repository, with defaults by priority ([#1044](https://github.com/CedarLoom/cedarloom/issues/1044))
+
+### Features
+
+* **cli:** doctor advises on a project auto memory that does not fully load ([#1046](https://github.com/CedarLoom/cedarloom/issues/1046)) ([ed5d076](https://github.com/CedarLoom/cedarloom/commit/ed5d076136abf0fefabb26e011bfe4c141ed0658))
+* **cli:** doctor runs each CedarLoom hook with planted input ([#1060](https://github.com/CedarLoom/cedarloom/issues/1060)) ([70aeaf8](https://github.com/CedarLoom/cedarloom/commit/70aeaf87e86c873ce56207ca49ea292ae12b85ed))
+* **cli:** status and an optional status line show what waits on the owner ([#1080](https://github.com/CedarLoom/cedarloom/issues/1080)) ([d214f9c](https://github.com/CedarLoom/cedarloom/commit/d214f9cb7c1b403ccc189a71543921d09358f3b3))
+* **guard:** gh workflow run passes for a listed workflow on a non-default branch ([#1028](https://github.com/CedarLoom/cedarloom/issues/1028)) ([30cfba7](https://github.com/CedarLoom/cedarloom/commit/30cfba7a14e6d1f610ea19908563a3da176a2f4b))
+* **lint:** cedarloom lint checks a repository's agent instruction files ([#1079](https://github.com/CedarLoom/cedarloom/issues/1079)) ([072fcee](https://github.com/CedarLoom/cedarloom/commit/072fceeec3df65f8d2a732070284eabaf4370d49))
+* **mishaps:** propose a check before more instruction text for a repeated miss ([#1078](https://github.com/CedarLoom/cedarloom/issues/1078)) ([760a609](https://github.com/CedarLoom/cedarloom/commit/760a6092c279e8266f23d92c8a57fcffa57f1371))
+* **monitor:** task scores and phase shares in the usage report ([#1049](https://github.com/CedarLoom/cedarloom/issues/1049)) ([9e6329f](https://github.com/CedarLoom/cedarloom/commit/9e6329f8297d5b305d17fc2cccc857bb8d6d0a09))
+* **pipeline:** a runner, a job folder and a closed outcome union, with the issue and worktree steps ([#1071](https://github.com/CedarLoom/cedarloom/issues/1071)) ([6b57c36](https://github.com/CedarLoom/cedarloom/commit/6b57c36b1fb80b9a8617f10ff1bc4d70fb827e90))
+* **pipeline:** one module reads a ready issue into a trusted value ([#1057](https://github.com/CedarLoom/cedarloom/issues/1057)) ([28cbf01](https://github.com/CedarLoom/cedarloom/commit/28cbf01a1d8e82bc168b77fabde34459981189a5))
+* **rules:** organization instruction layer with defined precedence ([#1085](https://github.com/CedarLoom/cedarloom/issues/1085)) ([da5e541](https://github.com/CedarLoom/cedarloom/commit/da5e541bbe6b9ee2d88032493b080a4b20192360))
+* **watcher:** a durable task record from claim to merge, per phase ([#1045](https://github.com/CedarLoom/cedarloom/issues/1045)) ([abc16bd](https://github.com/CedarLoom/cedarloom/commit/abc16bdc9cd4111005dd0c6baaaab7f3f8284195))
+* **watcher:** balanced routing sends each run to the host with the most room for its grade ([#1056](https://github.com/CedarLoom/cedarloom/issues/1056)) ([4add4a4](https://github.com/CedarLoom/cedarloom/commit/4add4a4e7d569c0dc3256509a54015e24c061ba2))
+* **watcher:** name the blocking rule in todo, and post a held thread follow-up on the pull request ([#1041](https://github.com/CedarLoom/cedarloom/issues/1041)) ([d00a4a3](https://github.com/CedarLoom/cedarloom/commit/d00a4a36f5695abc2d5299b3b8d5223b101349e9))
+* **watcher:** parked work opens a draft pull request, and an issue whose worker still runs never goes to the owner ([#1054](https://github.com/CedarLoom/cedarloom/issues/1054)) ([fecb450](https://github.com/CedarLoom/cedarloom/commit/fecb45061c36b20dc6b41840d8c79df6641ad14e))
+* **watcher:** per-host usage lines, from cswap when installed, else the machine config ([#1026](https://github.com/CedarLoom/cedarloom/issues/1026)) ([72046f9](https://github.com/CedarLoom/cedarloom/commit/72046f9625fcf616f829a96090239d31c1337656))
+* **watcher:** scheduled runs start by time or merges, after ready work, one per repository at a time ([#1061](https://github.com/CedarLoom/cedarloom/issues/1061)) ([61ea038](https://github.com/CedarLoom/cedarloom/commit/61ea0387179e18da5b200ecb653c85a4441dbd45))
+* **watcher:** the daily cleanup removes stopped worker containers and the images built for them ([#1070](https://github.com/CedarLoom/cedarloom/issues/1070)) ([de0bb43](https://github.com/CedarLoom/cedarloom/commit/de0bb438d05a83f286f75806239b33636e6022ee))
+* **watcher:** worker and open pull request limits per owner and repository, with defaults by priority ([#1044](https://github.com/CedarLoom/cedarloom/issues/1044)) ([e19d25f](https://github.com/CedarLoom/cedarloom/commit/e19d25f777e41b5cc60b3e35c87cca695fb97df2))
+* **workflow:** UI pull requests attach before and after screenshots of each changed view ([#1043](https://github.com/CedarLoom/cedarloom/issues/1043)) ([5f5ebb5](https://github.com/CedarLoom/cedarloom/commit/5f5ebb58eec1b7990f5d8471377619277010ea16))
+
+
+### Bug Fixes
+
+* **cedarloom:** headless workers keep subagents in the foreground, and the plain runtime resumes one stopped mid-subagent ([#1062](https://github.com/CedarLoom/cedarloom/issues/1062)) ([7e9858d](https://github.com/CedarLoom/cedarloom/commit/7e9858dcc915ec964e3e849b0600492a118d0081))
+* **cli:** doctor reports unreadable rulesets on GitHub Free as a note ([#1055](https://github.com/CedarLoom/cedarloom/issues/1055)) ([e8ba248](https://github.com/CedarLoom/cedarloom/commit/e8ba248bc6cf9c534e10e630afe86f16461bfa46))
+* **hooks:** a hook that cannot load its config reports it, and the guard fails closed ([#1047](https://github.com/CedarLoom/cedarloom/issues/1047)) ([7c77dd1](https://github.com/CedarLoom/cedarloom/commit/7c77dd1767beb2416d4cca6066b088d055de380e))
+* **watcher:** a conflict follow-up no longer moves the review text baseline ([#1040](https://github.com/CedarLoom/cedarloom/issues/1040)) ([f57bc66](https://github.com/CedarLoom/cedarloom/commit/f57bc662bde631c35eb3519288b88eea7e094832))
+* **watcher:** add the missing Closes line to a worker's pull request before it merges ([#1052](https://github.com/CedarLoom/cedarloom/issues/1052)) ([9cc23bd](https://github.com/CedarLoom/cedarloom/commit/9cc23bdf78b44c7b37154462916b4a13b3528bbe))
+* **watcher:** delete a pull request's event subscription when its listener stops ([#1042](https://github.com/CedarLoom/cedarloom/issues/1042)) ([3d6a100](https://github.com/CedarLoom/cedarloom/commit/3d6a10084c40f8d6421d7e44175f5a0c0e3be045))
+* **watcher:** Orca, T3 Code and Paseo refuse a Codex worker while the hook trust is stale ([#1066](https://github.com/CedarLoom/cedarloom/issues/1066)) ([42333ca](https://github.com/CedarLoom/cedarloom/commit/42333cafbc5d20710b83e2b9ccf643a643090a5b))
+* **watcher:** tests pin the merge execution, and the pipeline folder joins the owner-only paths ([#1048](https://github.com/CedarLoom/cedarloom/issues/1048)) ([eaab846](https://github.com/CedarLoom/cedarloom/commit/eaab8466abd4453db9c35292210e5f642ab94c2d))
+* **workflow:** agents fill the owner's default pull request template and its Closes line ([#1064](https://github.com/CedarLoom/cedarloom/issues/1064)) ([acad212](https://github.com/CedarLoom/cedarloom/commit/acad212390289784429f34f538dacfc01a44ca29))
+
 ## [0.25.0](https://github.com/CedarLoom/cedarloom/compare/cedarloom-v0.24.0...cedarloom-v0.25.0) (2026-12-09)
 
 
