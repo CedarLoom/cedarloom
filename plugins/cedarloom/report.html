@@ -354,7 +354,8 @@ for (const [id, m] of [['score', 1], ['hours', 2], ['rounds', 3]]) {
     // A hashed or local repository has no address.
     if (!r.repo?.includes('/') || r.repo.startsWith('local/') || (r.pr === null && r.issue === null)) return text;
     const a = document.createElement('a');
-    a.href = `https://github.com/${r.repo}/${r.pr !== null ? `pull/${r.pr}` : `issues/${r.issue}`}`;
+    // Each path part encoded, so no page value adds a path, query or markup to the address.
+    a.href = `https://github.com/${r.repo.split('/').map(encodeURIComponent).join('/')}/${r.pr !== null ? `pull/${encodeURIComponent(r.pr)}` : `issues/${encodeURIComponent(r.issue)}`}`;
     a.textContent = text;
     return a;
   };
