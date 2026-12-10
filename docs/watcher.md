@@ -242,6 +242,7 @@ The watcher never merges a pull request that changes, adds, removes or renames a
 | `orca.yaml` | from the root | Orca runs its scripts on the host. |
 | `.release-please-manifest.json` | from the root | Every release pull request changes it, so releases stay yours. |
 | `plugins/cedarloom/skills/coordinate/` `policy.mjs`, `merge-checks.mjs`, `merge.mjs`, `precheck.mjs`, `thread.mjs`, `delete-branch.mjs`; `plugins/cedarloom/hooks/git-program.mts`; `plugins/cedarloom/watcher/` `watch.mts`, `cedarloom.mts`; `plugins/cedarloom/skills/workflow/config.mts` | from the root | The watcher's merge decision: the sensitive paths, which checks count as green, whose text counts and which is an agent's, the git program that lists a pull request's changed files, the config loader and the merge itself. A change to them reaches a watcher only through a release you merge. |
+| `plugins/cedarloom/pipeline` | from the root | The pipeline step scripts live there: they decide what a pull request runs before it merges. |
 | `AGENTS.md`, `CLAUDE.md`, `.claude`, `.codex`, `.cursor` | as a segment at any depth | Agents load these instructions and settings, nested ones too. |
 | `.mcp.json`, `.vscode`, `.husky`, `.githooks`, `.pre-commit-config.yaml` | as a segment at any depth | Their servers, tasks and hooks run commands on the host. |
 | `.devcontainer`, `.devcontainer.json`, names with `dockerfile` or `containerfile`, `*compose*.yml` and `.yaml`, `.env*`, lefthook configs | by name at any depth | A container's or a hook's commands run on the host. |

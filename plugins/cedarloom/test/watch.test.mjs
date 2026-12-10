@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { brief, changedOwners, codeOwners, countLine, decide, infraReruns, infrastructure, questionComment, rateGate, redBrief, reruns, stepLog, releaseComment, requests, reviewers, rulesetTeams, sensitiveFiles, sessionEnd, staleSession, wantsReview, watchable, weakenedTests, workerEnd } from '../watcher/watch.mts';
+import { brief, changedOwners, codeOwners, countLine, decide, greenWait, infraReruns, infrastructure, questionComment, rateGate, redBrief, reruns, stepLog, releaseComment, requests, reviewers, rulesetTeams, sensitiveFiles, sessionEnd, staleSession, wantsReview, watchable, weakenedTests, workerEnd } from '../watcher/watch.mts';
 
 const HEAD = 'a'.repeat(40);
 const AGENT = '\n\n<!-- cedarloom: agent -->';
@@ -43,6 +43,20 @@ test('watch: the merge gate merges a green, clean pull request with merge on, an
     sensitiveFiles(['src/a.ts', '.github/workflows/ci.yml', 'pkg/AGENTS.md', 'cedarloom.json', 'infra/main.tf', 'docker-compose.yml', 'src/.Claude/settings.json'], ['infra']),
     ['.github/workflows/ci.yml', 'pkg/AGENTS.md', 'cedarloom.json', 'infra/main.tf', 'docker-compose.yml', 'src/.Claude/settings.json'],
   );
+  assert.deepEqual(sensitiveFiles(['plugins/cedarloom/pipeline/gate.mts', 'src/pipeline/x.ts', 'plugins/cedarloom/watcher/order.mts'], []), ['plugins/cedarloom/pipeline/gate.mts']);
+});
+
+test('watch: a head first seen green merges once it is still green 3 minutes later, and a new head starts the wait again', () => {
+  const first = greenWait(undefined, 'a', 0);
+  assert.deepEqual(first, { merges: false, green: { head: 'a', since: 0 } });
+  const waits = greenWait(first.green, 'a', 179_000);
+  assert.deepEqual(waits, { merges: false, green: { head: 'a', since: 0 } });
+  assert.deepEqual(greenWait(waits.green, 'a', 180_000), { merges: true, green: { head: 'a', since: 0 } });
+  const moved = greenWait(waits.green, 'b', 120_000);
+  assert.deepEqual(moved, { merges: false, green: { head: 'b', since: 120_000 } });
+  const still = greenWait(moved.green, 'b', 299_000);
+  assert.deepEqual(still, { merges: false, green: { head: 'b', since: 120_000 } });
+  assert.deepEqual(greenWait(still.green, 'b', 300_000), { merges: true, green: { head: 'b', since: 120_000 } });
 });
 
 test('watch: a deleted test file and an added .skip( in one weaken tests, an added test and a deleted source file do not', () => {
