@@ -936,18 +936,23 @@ const directoryCache = () => {
   const xdg = process.env['XDG_CACHE_HOME'];
   return join(xdg && isAbsolute(xdg) ? xdg : join(homedir(), '.cache'), 'cedarloom', 'directory');
 };
-async function directoryFile(path: string): Promise<unknown> {
+// A file that fails `valid` is never returned or cached: a cached one is fetched again, a fetched one throws.
+async function directoryFile<T>(path: string, valid: (doc: unknown) => doc is T): Promise<T> {
   const file = join(directoryCache(), path);
   // One handle for the age and the text, so both are of the same file.
   let fd: number | undefined;
   try {
     fd = openSync(file, 'r');
-    if (Date.now() - fstatSync(fd).mtimeMs < 24 * HOUR) return JSON.parse(readFileSync(fd, 'utf8'));
+    if (Date.now() - fstatSync(fd).mtimeMs < 24 * HOUR) {
+      const cached = JSON.parse(readFileSync(fd, 'utf8')) as unknown;
+      if (valid(cached)) return cached;
+    }
   } catch { /* fetched below */ } finally { if (fd !== undefined) closeSync(fd); }
   const res = await fetch(new URL(path, DIRECTORY), { signal: AbortSignal.timeout(15_000) });
   if (!res.ok) throw new Error(`${path}: HTTP ${res.status}`);
   const text = await res.text();
   const doc = JSON.parse(text) as unknown;
+  if (!valid(doc)) throw new Error(`${path} is not in the Directory's format`);
   // The cache is best effort: an unwritable one leaves the data read. A rename keeps a concurrent reader off a partial file.
   try {
     mkdirSync(dirname(file), { recursive: true });
@@ -1038,12 +1043,12 @@ type Rating = { id: string; score: number; flags: string[]; ratedCommit: string 
 // An item's Directory rating from its index entry and its record. The rated commit is the record's ratedCommit, else, on a record
 // from before it, the default branch head the collector read, unless the marketplace pins the item to a commit or ref.
 async function ratingOf(kind: string, id: string, entry: Doc): Promise<Rating> {
-  const r = await directoryFile(`records/${kind}/${id}.json`);
-  const flags = isObject(r) ? r['flags'] : undefined;
-  if (typeof entry['score'] !== 'number' || !Number.isFinite(entry['score']) || !Array.isArray(flags) || !flags.every((f) => typeof f === 'string')) throw new Error(`records/${kind}/${id}.json or its index entry holds no score or flags`);
-  const head = isObject(r) && isObject(r['maintenance']) && (r['pin'] === undefined || r['pin'] === 'marketplace-commit' || r['pin'] === 'none') ? r['maintenance']['headSha'] : undefined;
-  const rated = isObject(r) ? r['ratedCommit'] ?? head : undefined;
-  return { id, score: entry['score'], flags, ratedCommit: typeof rated === 'string' && SHA.test(rated) ? rated : null };
+  if (typeof entry['score'] !== 'number' || !Number.isFinite(entry['score'])) throw new Error('its index entry holds no score');
+  const r = await directoryFile(`records/${kind}/${id}.json`, (d): d is Doc & { flags: string[] } =>
+    isObject(d) && Array.isArray(d['flags']) && d['flags'].every((f) => typeof f === 'string'));
+  const head = isObject(r['maintenance']) && (r['pin'] === undefined || r['pin'] === 'marketplace-commit' || r['pin'] === 'none') ? r['maintenance']['headSha'] : undefined;
+  const rated = r['ratedCommit'] ?? head;
+  return { id, score: entry['score'], flags: r.flags, ratedCommit: typeof rated === 'string' && SHA.test(rated) ? rated : null };
 }
 
 // Doctor's advice per installed third-party item: its Directory score and safety flags, a note when the installed commit is not
@@ -1053,9 +1058,8 @@ async function directoryFindings(): Promise<Check[]> {
   try {
     items = installedItems();
     if (!items.length) return [];
-    const index = await directoryFile('index.json');
-    listed = isObject(index) && Array.isArray(index['items']) ? index['items'].filter(isObject) : [];
-    if (!listed.length) throw new Error('index.json lists no items');
+    const index = await directoryFile('index.json', (d): d is { items: unknown[] } => isObject(d) && Array.isArray(d['items']) && d['items'].some(isObject));
+    listed = index.items.filter(isObject);
   } catch (e) {
     return [{ id: 'directory', status: 'skipped', text: printable(`Directory ratings not read: ${(e as Error).message}`) }];
   }
