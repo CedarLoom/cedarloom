@@ -139,7 +139,7 @@ const diff = {
     { path: '.claude/.credentials.json', withheld: 'credentials' },
   ],
 };
-type Answers = Record<string, (() => [number, unknown]) | undefined>;
+type Answers = Record<string, (() => [number, unknown] | Promise<[number, unknown]>) | undefined>;
 
 // The view at `path`, by default Runs, with the API answered by `answers`, by method and path: no recorded run is
 // needed. An unlisted request fails as one the server never answered.
@@ -156,7 +156,7 @@ const runsWith = async (page: Page, answers: Answers, path = '/runs'): Promise<v
     const request = route.request();
     const answer = all[`${request.method()} ${new URL(request.url()).pathname}`];
     if (answer === undefined) return route.abort();
-    const [status, json] = answer();
+    const [status, json] = await answer();
     return route.fulfill({ status, json });
   });
   await page.goto(new URL(path, url).href);
@@ -278,6 +278,160 @@ const machine: Answers = {
   'GET /api/watcher/repos': () => [200, { repos: ['acme/site'] }],
 };
 
+const start = (number: number, title: string, source: string, held: string | null = null) => ({
+  class: 'issue',
+  source,
+  repo: 'acme/app',
+  number,
+  title,
+  priority: 'normal',
+  held,
+});
+const overview = {
+  since: '2026-11-18T06:00:00Z',
+  health: {
+    running: true,
+    pid: 4242,
+    polled: '2026-11-19T05:58:00.000Z',
+    ended: null,
+    runtime: 'plain',
+    maxWorkers: 'auto',
+  },
+  inProgress: [
+    {
+      kind: 'coordinator',
+      repo: 'acme/app',
+      numbers: [12, 13],
+      titles: ['Add the export', 'Fix the import'],
+      runtime: 'plain',
+      started: '2026-11-19T05:40:00.000Z',
+      status: 'running',
+      job: 'coordinator-acme-app-12',
+    },
+  ],
+  pullRequests: [
+    {
+      repo: 'acme/app',
+      number: 20,
+      title: 'Add the export',
+      url: 'https://github.com/acme/app/pull/20',
+      checks: 'pending',
+      mergeState: 'blocked',
+      watcher: 'skip: its follow-up worker runs',
+      needsOwner: null,
+    },
+  ],
+  merged: [
+    {
+      repo: 'acme/site',
+      number: 7,
+      title: 'Fix the footer',
+      url: 'https://github.com/acme/site/pull/7',
+      mergedAt: '2026-11-19T04:00:00Z',
+    },
+  ],
+  held: [{ at: 'acme/app#14', time: '2026-11-19T05:50:00.000Z', reason: 'not picked: blocked by acme/app#12' }],
+  next: [start(20, 'Add the export', 'follow-up')],
+  findings: [
+    { code: 'command.partial', severity: 'warning', params: { command: 'cedarloom overview --json', exitCode: 1 } },
+  ],
+};
+const queue = {
+  starts: [
+    start(20, 'Add the export', 'follow-up'),
+    start(14, 'Sort the list', 'queue'),
+    start(15, 'Name the files', 'queue', 'not picked: it waits for room under the worker cap, behind acme/app#14'),
+  ],
+  unreached: ['acme/site#3'],
+  findings: [],
+};
+const setup = {
+  checks: [
+    { id: 'gh', status: 'pass', text: 'gh: logged in' },
+    { id: 'disk', status: 'fail', text: 'free disk 12 GiB, at or below the floor of 20 GiB' },
+    { id: 'cswap', status: 'skipped', text: 'cswap: not on the PATH' },
+  ],
+};
+const dashboards: Answers = {
+  'GET /api/overview': () => [200, overview],
+  'GET /api/queue': () => [200, queue],
+  'GET /api/setup': () => [200, setup],
+};
+
+// The page in a color scheme passes axe and matches its screenshot (compared in CI only).
+const inScheme = async (page: Page, name: string, colorScheme: 'light' | 'dark'): Promise<void> => {
+  await page.emulateMedia({ colorScheme });
+  // The brand tokens follow the media query at once, Mantine's own colors once its listener sets the scheme.
+  await expect(page.locator('html')).toHaveAttribute('data-mantine-color-scheme', colorScheme);
+  await accessible(page);
+  // Soft: one run renders every missing or changed screenshot, light and dark.
+  await expect.soft(page).toHaveScreenshot(`${name}-${colorScheme}.png`, { fullPage: true });
+};
+const inBothSchemes = async (page: Page, name: string): Promise<void> => {
+  await inScheme(page, name, 'light');
+  await inScheme(page, name, 'dark');
+};
+
+test('the Overview view shows the watcher and keeps it while it asks again a minute later', async ({ page }) => {
+  await page.clock.install();
+  let asked = 0;
+  const again = Promise.withResolvers<void>();
+  const stopped = { ...overview, health: { ...overview.health, running: false, pid: null } };
+  await runsWith(
+    page,
+    {
+      'GET /api/overview': async () => [200, asked++ === 0 ? overview : await again.promise.then(() => stopped)],
+    },
+    '/overview',
+  );
+  const panel = page.getByRole('tabpanel', { name: 'Overview' });
+  await expect(panel).toContainText('4242');
+  await expect(panel.getByRole('listitem')).toContainText('cedarloom overview --json');
+  await expect(panel.getByRole('link', { name: 'acme/app#20' })).toHaveAttribute(
+    'href',
+    'https://github.com/acme/app/pull/20',
+  );
+  await expect(panel).toContainText('not picked: blocked by acme/app#12');
+  await inBothSchemes(page, 'overview');
+  await page.clock.runFor(60_000);
+  await expect.poll(() => asked).toBe(2);
+  // While the second answer is open, the first stays and no loader shows.
+  await expect(panel).toContainText('4242');
+  await expect(page.getByRole('status')).toHaveCount(0);
+  again.resolve();
+  await expect(panel).not.toContainText('4242');
+});
+
+test('the Queue view moves local entries to the top or the bottom with the queue command', async ({ page }) => {
+  const sent: unknown[] = [];
+  const reordered = { ...queue, unreached: [] };
+  await runsWith(page, { ...dashboards, 'POST /api/queue/move': () => [200, reordered] }, '/queue');
+  page.on('request', (request) => {
+    if (request.method() === 'POST') sent.push(request.postDataJSON());
+  });
+  const panel = page.getByRole('tabpanel', { name: 'Queue' });
+  await expect(panel.getByRole('table')).toHaveCount(2);
+  await expect(panel.getByRole('button', { name: 'To top: acme/app#20' })).toHaveCount(0);
+  await inBothSchemes(page, 'queue');
+  await panel.getByRole('button', { name: 'To top: acme/site#3' }).click();
+  await expect(page.locator(':focus')).toContainText('acme/site#3');
+  await expect(panel.getByRole('table')).toHaveCount(1);
+  await panel.getByRole('button', { name: 'To bottom: acme/app#14' }).click();
+  await expect(page.locator(':focus')).toContainText('acme/app#14');
+  expect(sent).toEqual([
+    { issue: 'acme/site#3', to: 'top' },
+    { issue: 'acme/app#14', to: 'bottom' },
+  ]);
+});
+
+test('the Setup view shows the checks of cedarloom doctor', async ({ page }) => {
+  await runsWith(page, dashboards, '/setup');
+  const panel = page.getByRole('tabpanel', { name: 'Setup' });
+  await expect(panel.getByRole('row', { name: /disk/ })).toContainText('free disk 12 GiB');
+  await expect(panel).toContainText('cswap: not on the PATH');
+  await inBothSchemes(page, 'setup');
+});
+
 test('the Config and Owner steps views show what cedarloom prints, ready to copy', async ({ page }) => {
   await runsWith(page, machine, '/config');
   const monitor = page.getByRole('row', { name: /features\.monitor/ });
@@ -288,7 +442,7 @@ test('the Config and Owner steps views show what cedarloom prints, ready to copy
   await expect(page.getByText('gh pr merge 12')).toBeVisible();
   await expect(page.getByRole('link', { name: 'https://github.com/acme/docs/pull/7' })).toBeVisible();
   await expect(page.getByText('cedarloom todo --script owner-steps.sh')).toBeVisible();
-  await accessible(page);
+  await inBothSchemes(page, 'steps');
 });
 
 test('the Shortcuts view pauses a repository and notes a missing usage report', async ({ page }) => {

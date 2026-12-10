@@ -1,5 +1,19 @@
 {
   "messages": {
+    "ui.checks": [
+      [
+        "checks",
+        "select",
+        {
+          "success": ["Bestanden"],
+          "failure": ["Fehlgeschlagen"],
+          "pending": ["Ausstehend"],
+          "error": ["Fehler"],
+          "none": ["Keine"],
+          "other": [["checks"]]
+        }
+      ]
+    ],
     "ui.column": [
       [
         "column",
@@ -21,6 +35,20 @@
           "target": ["Ziel"],
           "reason": ["Grund"],
           "repo": ["Repository"],
+          "kind": ["Art"],
+          "what": ["Was"],
+          "title": ["Titel"],
+          "checks": ["Checks"],
+          "merge": ["Merge-Status"],
+          "note": ["Hinweis"],
+          "merged": ["Gemergt"],
+          "time": ["Zeit"],
+          "position": ["Position"],
+          "class": ["Klasse"],
+          "source": ["Quelle"],
+          "priority": ["Priorität"],
+          "detail": ["Detail"],
+          "move": ["Verschieben"],
           "other": [["column"]]
         }
       ]
@@ -56,11 +84,37 @@
       [
         "status",
         "select",
-        { "pass": ["Bestanden"], "warn": ["Warnung"], "fail": ["Fehlgeschlagen"], "other": [["status"]] }
+        {
+          "pass": ["Bestanden"],
+          "warn": ["Warnung"],
+          "fail": ["Fehlgeschlagen"],
+          "skipped": ["Übersprungen"],
+          "advice": ["Hinweis"],
+          "other": [["status"]]
+        }
       ]
     ],
+    "ui.empty": ["Keine."],
     "ui.findings": ["Befunde"],
+    "ui.job.status": [
+      ["key", "select", { "running": ["Läuft"], "needs_you": ["Wartet auf Sie"], "other": [["status"]] }]
+    ],
     "ui.loading": ["Wird geladen"],
+    "ui.merge-state": [
+      [
+        "state",
+        "select",
+        {
+          "clean": ["Bereit"],
+          "blocked": ["Blockiert"],
+          "behind": ["Veraltet"],
+          "dirty": ["Konflikt"],
+          "unstable": ["Instabil"],
+          "draft": ["Entwurf"],
+          "other": [["state"]]
+        }
+      ]
+    ],
     "ui.operation.kind": [
       ["kind", "select", { "create": ["Anlegen"], "replace": ["Ersetzen"], "delete": ["Löschen"], "other": [["kind"]] }]
     ],
@@ -78,6 +132,48 @@
         }
       ]
     ],
+    "ui.overview.ended": ["Sein letztes Ende: ", ["ended"]],
+    "ui.overview.health": [
+      [
+        "running",
+        "select",
+        { "yes": ["Der Watcher läuft als Prozess ", ["pid"], "."], "other": ["Der Watcher läuft nicht."] }
+      ],
+      " Letzte Abfrage: ",
+      ["polled", "select", { "none": ["nie"], "other": [["polled"]] }],
+      ". Laufzeit: ",
+      ["runtime"],
+      ". Worker-Obergrenze: ",
+      ["maxWorkers"],
+      "."
+    ],
+    "ui.overview.merged": ["Gemergt seit ", ["since"]],
+    "ui.overview.section": [
+      [
+        "section",
+        "select",
+        {
+          "progress": ["In Arbeit"],
+          "pulls": ["Offene Pull Requests"],
+          "held": ["Zurückgehaltene Starts"],
+          "next": ["Nächste Starts"],
+          "other": [["section"]]
+        }
+      ]
+    ],
+    "ui.priority": [
+      ["priority", "select", { "high": ["Hoch"], "normal": ["Normal"], "low": ["Niedrig"], "other": [["priority"]] }]
+    ],
+    "ui.queue.later": ["Die Startreihenfolge zeigt das nach der nächsten Abfrage des Watchers."],
+    "ui.queue.move": [["to", "select", { "top": ["Nach oben"], "other": ["Nach unten"] }]],
+    "ui.queue.move-label": [["to", "select", { "top": ["Nach oben"], "other": ["Nach unten"] }], ": ", ["issue"]],
+    "ui.queue.moved": [
+      ["issue"],
+      " rückt ",
+      ["to", "select", { "top": ["an den Anfang"], "other": ["an das Ende"] }],
+      " Ihrer Warteschlange."
+    ],
+    "ui.queue.unreached": ["In der Warteschlange, von der letzten Abfrage nicht erreicht"],
     "ui.run.empty": ["Dieser Lauf hat keine Operationen."],
     "ui.run.status": [
       [
@@ -116,6 +212,7 @@
     "ui.shortcuts.report": ["Nutzungsbericht"],
     "ui.shortcuts.repos": ["Beobachtete Repositorys"],
     "ui.shortcuts.watcher": ["Watcher"],
+    "ui.start.started": ["Gestartet"],
     "ui.steps.empty": ["Keine offenen Schritte."],
     "ui.steps.machine": ["Dieser Rechner"],
     "ui.steps.script": [
@@ -146,7 +243,29 @@
           "config": ["Konfiguration"],
           "steps": ["Ihre Schritte"],
           "shortcuts": ["Kurzwege"],
+          "overview": ["Übersicht"],
+          "queue": ["Warteschlange"],
+          "setup": ["Einrichtung"],
           "other": [["view"]]
+        }
+      ]
+    ],
+    "ui.work": [
+      [
+        "key",
+        "select",
+        {
+          "red": ["Fix des roten Branches"],
+          "alert": ["Fix einer Warnung"],
+          "follow_up": ["Nacharbeit"],
+          "ready": ["Bereites Issue"],
+          "scheduled": ["Geplanter Lauf"],
+          "queue": ["Ihre Warteschlange"],
+          "label": ["Bereit-Label"],
+          "coordinator": ["Koordinator"],
+          "worker": ["Worker"],
+          "fix": ["Fix"],
+          "other": [["work"]]
         }
       ]
     ]

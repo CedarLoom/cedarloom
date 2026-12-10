@@ -1,0 +1,60 @@
+{
+  "since": "2026-11-18T06:00:00Z",
+  "health": {
+    "running": true,
+    "pid": 4242,
+    "polled": "2026-11-19T05:58:00.000Z",
+    "ended": null,
+    "runtime": "plain",
+    "maxWorkers": "auto",
+    "log": "/home/me/.local/state/cedarloom/watcher/watcher.log"
+  },
+  "inProgress": [
+    {
+      "kind": "coordinator",
+      "repo": "acme/site",
+      "numbers": [12, 13],
+      "titles": ["Add the export", "Fix the import"],
+      "runtime": "plain",
+      "started": "2026-11-19T05:40:00.000Z",
+      "status": "running",
+      "job": "1d3c2b9e-6a7f-4f6e-9c1d-2b8a7e5f4c3d"
+    }
+  ],
+  "pullRequests": [
+    {
+      "repo": "acme/site",
+      "number": 20,
+      "title": "Add the export",
+      "url": "https://github.com/acme/site/pull/20",
+      "checks": "pending",
+      "mergeState": "blocked",
+      "watcher": "skip: its follow-up worker runs",
+      "followUps": 0,
+      "needsOwner": null
+    }
+  ],
+  "merged": [
+    {
+      "repo": "acme/docs",
+      "number": 7,
+      "title": "Fix the footer",
+      "url": "https://github.com/acme/docs/pull/7",
+      "mergedAt": "2026-11-19T04:00:00Z"
+    }
+  ],
+  "held": [
+    { "at": "acme/site#14", "time": "2026-11-19T05:50:00.000Z", "reason": "not picked: blocked by acme/site#12" }
+  ],
+  "next": [
+    {
+      "class": "follow-up",
+      "source": "follow-up",
+      "repo": "acme/site",
+      "number": 20,
+      "title": "Add the export",
+      "priority": "normal",
+      "held": null
+    }
+  ]
+}

@@ -1,19 +1,11 @@
-import { Anchor, Code, Group, List, Stack, Text, Title } from '@mantine/core';
+import { Anchor, Code, Group, List, Stack, Text } from '@mantine/core';
 import type { ReactNode } from 'react';
 import { Action } from './action.tsx';
 import type { Api } from './api.ts';
 import { Listing } from './listing.tsx';
 import { Load } from './load.tsx';
+import { Section } from './section.tsx';
 import { text } from './message.ts';
-
-const Section = ({ title, children }: { title: string; children: ReactNode }): ReactNode => (
-  <Stack gap="xs">
-    <Title order={2} size="h4">
-      {title}
-    </Title>
-    {children}
-  </Stack>
-);
 
 const Printed = ({ output }: { output: string }): ReactNode => (
   <Code block style={{ whiteSpace: 'pre-wrap' }}>

@@ -1181,6 +1181,347 @@
         "required": ["path"],
         "additionalProperties": false
       },
+      "WatcherOverviewInput": {
+        "type": "object",
+        "properties": {
+          "since": { "type": "string" },
+          "health": {
+            "type": "object",
+            "properties": {
+              "running": { "type": "boolean" },
+              "pid": {
+                "anyOf": [
+                  { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                  { "type": "null" }
+                ]
+              },
+              "polled": { "type": ["string", "null"] },
+              "ended": { "type": ["string", "null"] },
+              "runtime": { "type": "string" },
+              "maxWorkers": {
+                "anyOf": [
+                  { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                  { "type": "string" }
+                ]
+              }
+            },
+            "required": ["running", "pid", "polled", "ended", "runtime", "maxWorkers"]
+          },
+          "inProgress": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "kind": { "type": "string" },
+                "repo": { "type": "string" },
+                "numbers": {
+                  "type": "array",
+                  "items": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 }
+                },
+                "titles": { "type": "array", "items": { "type": "string" } },
+                "schedule": { "type": "string" },
+                "alerts": { "type": "array", "items": { "type": "string" } },
+                "runtime": { "type": "string" },
+                "started": { "type": "string" },
+                "status": { "type": "string" },
+                "job": { "type": "string" }
+              },
+              "required": ["kind", "repo", "numbers", "titles", "runtime", "started", "status", "job"]
+            }
+          },
+          "pullRequests": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "repo": { "type": "string" },
+                "number": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                "title": { "type": "string" },
+                "url": { "type": "string", "format": "uri" },
+                "checks": { "type": "string" },
+                "mergeState": { "type": "string" },
+                "watcher": { "type": ["string", "null"] },
+                "needsOwner": { "type": ["string", "null"] }
+              },
+              "required": ["repo", "number", "title", "url", "checks", "mergeState", "watcher", "needsOwner"]
+            }
+          },
+          "merged": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "repo": { "type": "string" },
+                "number": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                "title": { "type": "string" },
+                "url": { "type": "string", "format": "uri" },
+                "mergedAt": { "type": "string" }
+              },
+              "required": ["repo", "number", "title", "url", "mergedAt"]
+            }
+          },
+          "held": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "at": { "type": "string" },
+                "time": { "type": "string" },
+                "reason": { "type": "string" }
+              },
+              "required": ["at", "time", "reason"]
+            }
+          },
+          "next": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "class": { "type": "string" },
+                "source": { "type": "string" },
+                "repo": { "type": "string" },
+                "number": {
+                  "anyOf": [
+                    { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                    { "type": "null" }
+                  ]
+                },
+                "title": { "type": "string" },
+                "priority": { "type": "string" },
+                "held": { "type": ["string", "null"] }
+              },
+              "required": ["class", "source", "repo", "number", "title", "priority", "held"]
+            }
+          },
+          "findings": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "string",
+                  "enum": [
+                    "api.bad-fields",
+                    "api.bad-request",
+                    "api.internal",
+                    "api.not-found",
+                    "apply.backup-failed",
+                    "apply.no-hard-links",
+                    "apply.recovered",
+                    "apply.unsettled",
+                    "apply.write-mismatch",
+                    "cli.bad-value",
+                    "cli.flag-conflict",
+                    "cli.internal",
+                    "cli.missing-argument",
+                    "cli.surplus-argument",
+                    "cli.unknown-flag",
+                    "command.failed",
+                    "command.missing",
+                    "command.partial",
+                    "command.unreadable",
+                    "node.version-unsupported",
+                    "plan.file-changed",
+                    "plan.folder-denied",
+                    "plan.name-not-portable",
+                    "plan.name-too-long",
+                    "plan.not-text",
+                    "plan.path-nested",
+                    "plan.path-outside-roots",
+                    "plan.path-through-file",
+                    "plan.spelling-clash",
+                    "plan.stale",
+                    "plan.symlink",
+                    "plan.text-mismatch",
+                    "project.git-unreadable",
+                    "project.not-found",
+                    "project.path-unresolvable",
+                    "recovery.skipped",
+                    "report.missing",
+                    "run.already-undone",
+                    "run.not-found",
+                    "server.listen-failed",
+                    "server.port-in-use",
+                    "session.cookie",
+                    "session.csrf",
+                    "session.host",
+                    "session.origin",
+                    "session.token",
+                    "store.locked",
+                    "store.unreadable",
+                    "store.version-unsupported",
+                    "undo.backup-changed",
+                    "undo.backup-missing",
+                    "undo.file-changed",
+                    "undo.replaced",
+                    "undo.result-kept",
+                    "undo.unsettled"
+                  ]
+                },
+                "severity": { "type": "string", "enum": ["error", "warning", "info"] },
+                "params": {
+                  "type": "object",
+                  "propertyNames": { "type": "string" },
+                  "additionalProperties": {
+                    "anyOf": [
+                      { "type": "string" },
+                      { "type": "number" },
+                      { "type": "boolean" },
+                      { "type": "null" },
+                      { "type": "array", "items": { "type": "string" } }
+                    ]
+                  }
+                }
+              },
+              "required": ["code", "severity", "params"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["since", "health", "inProgress", "pullRequests", "merged", "held", "next", "findings"]
+      },
+      "StartQueueInput": {
+        "type": "object",
+        "properties": {
+          "starts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "class": { "type": "string" },
+                "source": { "type": "string" },
+                "repo": { "type": "string" },
+                "number": {
+                  "anyOf": [
+                    { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                    { "type": "null" }
+                  ]
+                },
+                "title": { "type": "string" },
+                "priority": { "type": "string" },
+                "held": { "type": ["string", "null"] }
+              },
+              "required": ["class", "source", "repo", "number", "title", "priority", "held"]
+            }
+          },
+          "unreached": { "type": "array", "items": { "type": "string" } },
+          "findings": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "string",
+                  "enum": [
+                    "api.bad-fields",
+                    "api.bad-request",
+                    "api.internal",
+                    "api.not-found",
+                    "apply.backup-failed",
+                    "apply.no-hard-links",
+                    "apply.recovered",
+                    "apply.unsettled",
+                    "apply.write-mismatch",
+                    "cli.bad-value",
+                    "cli.flag-conflict",
+                    "cli.internal",
+                    "cli.missing-argument",
+                    "cli.surplus-argument",
+                    "cli.unknown-flag",
+                    "command.failed",
+                    "command.missing",
+                    "command.partial",
+                    "command.unreadable",
+                    "node.version-unsupported",
+                    "plan.file-changed",
+                    "plan.folder-denied",
+                    "plan.name-not-portable",
+                    "plan.name-too-long",
+                    "plan.not-text",
+                    "plan.path-nested",
+                    "plan.path-outside-roots",
+                    "plan.path-through-file",
+                    "plan.spelling-clash",
+                    "plan.stale",
+                    "plan.symlink",
+                    "plan.text-mismatch",
+                    "project.git-unreadable",
+                    "project.not-found",
+                    "project.path-unresolvable",
+                    "recovery.skipped",
+                    "report.missing",
+                    "run.already-undone",
+                    "run.not-found",
+                    "server.listen-failed",
+                    "server.port-in-use",
+                    "session.cookie",
+                    "session.csrf",
+                    "session.host",
+                    "session.origin",
+                    "session.token",
+                    "store.locked",
+                    "store.unreadable",
+                    "store.version-unsupported",
+                    "undo.backup-changed",
+                    "undo.backup-missing",
+                    "undo.file-changed",
+                    "undo.replaced",
+                    "undo.result-kept",
+                    "undo.unsettled"
+                  ]
+                },
+                "severity": { "type": "string", "enum": ["error", "warning", "info"] },
+                "params": {
+                  "type": "object",
+                  "propertyNames": { "type": "string" },
+                  "additionalProperties": {
+                    "anyOf": [
+                      { "type": "string" },
+                      { "type": "number" },
+                      { "type": "boolean" },
+                      { "type": "null" },
+                      { "type": "array", "items": { "type": "string" } }
+                    ]
+                  }
+                }
+              },
+              "required": ["code", "severity", "params"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["starts", "unreached", "findings"]
+      },
+      "SetupChecksInput": {
+        "type": "object",
+        "properties": {
+          "checks": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": { "type": "string" },
+                "status": { "type": "string" },
+                "text": { "type": "string" }
+              },
+              "required": ["id", "status", "text"]
+            }
+          }
+        },
+        "required": ["checks"]
+      },
+      "QueueMoveInput": {
+        "type": "object",
+        "properties": {
+          "issue": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}\\/[A-Za-z0-9._-]{1,100}#[1-9][0-9]{0,9}$"
+          },
+          "to": { "type": "string", "enum": ["top", "bottom"] }
+        },
+        "required": ["issue", "to"],
+        "additionalProperties": false
+      },
       "SessionExchangeInput": {
         "type": "object",
         "properties": { "token": { "type": "string" } },
@@ -2376,6 +2717,358 @@
         "required": ["path"],
         "additionalProperties": false
       },
+      "WatcherOverview": {
+        "type": "object",
+        "properties": {
+          "since": { "type": "string" },
+          "health": {
+            "type": "object",
+            "properties": {
+              "running": { "type": "boolean" },
+              "pid": {
+                "anyOf": [
+                  { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                  { "type": "null" }
+                ]
+              },
+              "polled": { "type": ["string", "null"] },
+              "ended": { "type": ["string", "null"] },
+              "runtime": { "type": "string" },
+              "maxWorkers": {
+                "anyOf": [
+                  { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                  { "type": "string" }
+                ]
+              }
+            },
+            "required": ["running", "pid", "polled", "ended", "runtime", "maxWorkers"],
+            "additionalProperties": false
+          },
+          "inProgress": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "kind": { "type": "string" },
+                "repo": { "type": "string" },
+                "numbers": {
+                  "type": "array",
+                  "items": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 }
+                },
+                "titles": { "type": "array", "items": { "type": "string" } },
+                "schedule": { "type": "string" },
+                "alerts": { "type": "array", "items": { "type": "string" } },
+                "runtime": { "type": "string" },
+                "started": { "type": "string" },
+                "status": { "type": "string" },
+                "job": { "type": "string" }
+              },
+              "required": ["kind", "repo", "numbers", "titles", "runtime", "started", "status", "job"],
+              "additionalProperties": false
+            }
+          },
+          "pullRequests": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "repo": { "type": "string" },
+                "number": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                "title": { "type": "string" },
+                "url": { "type": "string", "format": "uri" },
+                "checks": { "type": "string" },
+                "mergeState": { "type": "string" },
+                "watcher": { "type": ["string", "null"] },
+                "needsOwner": { "type": ["string", "null"] }
+              },
+              "required": ["repo", "number", "title", "url", "checks", "mergeState", "watcher", "needsOwner"],
+              "additionalProperties": false
+            }
+          },
+          "merged": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "repo": { "type": "string" },
+                "number": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                "title": { "type": "string" },
+                "url": { "type": "string", "format": "uri" },
+                "mergedAt": { "type": "string" }
+              },
+              "required": ["repo", "number", "title", "url", "mergedAt"],
+              "additionalProperties": false
+            }
+          },
+          "held": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "at": { "type": "string" },
+                "time": { "type": "string" },
+                "reason": { "type": "string" }
+              },
+              "required": ["at", "time", "reason"],
+              "additionalProperties": false
+            }
+          },
+          "next": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "class": { "type": "string" },
+                "source": { "type": "string" },
+                "repo": { "type": "string" },
+                "number": {
+                  "anyOf": [
+                    { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                    { "type": "null" }
+                  ]
+                },
+                "title": { "type": "string" },
+                "priority": { "type": "string" },
+                "held": { "type": ["string", "null"] }
+              },
+              "required": ["class", "source", "repo", "number", "title", "priority", "held"],
+              "additionalProperties": false
+            }
+          },
+          "findings": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "string",
+                  "enum": [
+                    "api.bad-fields",
+                    "api.bad-request",
+                    "api.internal",
+                    "api.not-found",
+                    "apply.backup-failed",
+                    "apply.no-hard-links",
+                    "apply.recovered",
+                    "apply.unsettled",
+                    "apply.write-mismatch",
+                    "cli.bad-value",
+                    "cli.flag-conflict",
+                    "cli.internal",
+                    "cli.missing-argument",
+                    "cli.surplus-argument",
+                    "cli.unknown-flag",
+                    "command.failed",
+                    "command.missing",
+                    "command.partial",
+                    "command.unreadable",
+                    "node.version-unsupported",
+                    "plan.file-changed",
+                    "plan.folder-denied",
+                    "plan.name-not-portable",
+                    "plan.name-too-long",
+                    "plan.not-text",
+                    "plan.path-nested",
+                    "plan.path-outside-roots",
+                    "plan.path-through-file",
+                    "plan.spelling-clash",
+                    "plan.stale",
+                    "plan.symlink",
+                    "plan.text-mismatch",
+                    "project.git-unreadable",
+                    "project.not-found",
+                    "project.path-unresolvable",
+                    "recovery.skipped",
+                    "report.missing",
+                    "run.already-undone",
+                    "run.not-found",
+                    "server.listen-failed",
+                    "server.port-in-use",
+                    "session.cookie",
+                    "session.csrf",
+                    "session.host",
+                    "session.origin",
+                    "session.token",
+                    "store.locked",
+                    "store.unreadable",
+                    "store.version-unsupported",
+                    "undo.backup-changed",
+                    "undo.backup-missing",
+                    "undo.file-changed",
+                    "undo.replaced",
+                    "undo.result-kept",
+                    "undo.unsettled"
+                  ]
+                },
+                "severity": { "type": "string", "enum": ["error", "warning", "info"] },
+                "params": {
+                  "type": "object",
+                  "propertyNames": { "type": "string" },
+                  "additionalProperties": {
+                    "anyOf": [
+                      { "type": "string" },
+                      { "type": "number" },
+                      { "type": "boolean" },
+                      { "type": "null" },
+                      { "type": "array", "items": { "type": "string" } }
+                    ]
+                  }
+                }
+              },
+              "required": ["code", "severity", "params"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["since", "health", "inProgress", "pullRequests", "merged", "held", "next", "findings"],
+        "additionalProperties": false
+      },
+      "StartQueue": {
+        "type": "object",
+        "properties": {
+          "starts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "class": { "type": "string" },
+                "source": { "type": "string" },
+                "repo": { "type": "string" },
+                "number": {
+                  "anyOf": [
+                    { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                    { "type": "null" }
+                  ]
+                },
+                "title": { "type": "string" },
+                "priority": { "type": "string" },
+                "held": { "type": ["string", "null"] }
+              },
+              "required": ["class", "source", "repo", "number", "title", "priority", "held"],
+              "additionalProperties": false
+            }
+          },
+          "unreached": { "type": "array", "items": { "type": "string" } },
+          "findings": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "string",
+                  "enum": [
+                    "api.bad-fields",
+                    "api.bad-request",
+                    "api.internal",
+                    "api.not-found",
+                    "apply.backup-failed",
+                    "apply.no-hard-links",
+                    "apply.recovered",
+                    "apply.unsettled",
+                    "apply.write-mismatch",
+                    "cli.bad-value",
+                    "cli.flag-conflict",
+                    "cli.internal",
+                    "cli.missing-argument",
+                    "cli.surplus-argument",
+                    "cli.unknown-flag",
+                    "command.failed",
+                    "command.missing",
+                    "command.partial",
+                    "command.unreadable",
+                    "node.version-unsupported",
+                    "plan.file-changed",
+                    "plan.folder-denied",
+                    "plan.name-not-portable",
+                    "plan.name-too-long",
+                    "plan.not-text",
+                    "plan.path-nested",
+                    "plan.path-outside-roots",
+                    "plan.path-through-file",
+                    "plan.spelling-clash",
+                    "plan.stale",
+                    "plan.symlink",
+                    "plan.text-mismatch",
+                    "project.git-unreadable",
+                    "project.not-found",
+                    "project.path-unresolvable",
+                    "recovery.skipped",
+                    "report.missing",
+                    "run.already-undone",
+                    "run.not-found",
+                    "server.listen-failed",
+                    "server.port-in-use",
+                    "session.cookie",
+                    "session.csrf",
+                    "session.host",
+                    "session.origin",
+                    "session.token",
+                    "store.locked",
+                    "store.unreadable",
+                    "store.version-unsupported",
+                    "undo.backup-changed",
+                    "undo.backup-missing",
+                    "undo.file-changed",
+                    "undo.replaced",
+                    "undo.result-kept",
+                    "undo.unsettled"
+                  ]
+                },
+                "severity": { "type": "string", "enum": ["error", "warning", "info"] },
+                "params": {
+                  "type": "object",
+                  "propertyNames": { "type": "string" },
+                  "additionalProperties": {
+                    "anyOf": [
+                      { "type": "string" },
+                      { "type": "number" },
+                      { "type": "boolean" },
+                      { "type": "null" },
+                      { "type": "array", "items": { "type": "string" } }
+                    ]
+                  }
+                }
+              },
+              "required": ["code", "severity", "params"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["starts", "unreached", "findings"],
+        "additionalProperties": false
+      },
+      "SetupChecks": {
+        "type": "object",
+        "properties": {
+          "checks": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": { "type": "string" },
+                "status": { "type": "string" },
+                "text": { "type": "string" }
+              },
+              "required": ["id", "status", "text"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["checks"],
+        "additionalProperties": false
+      },
+      "QueueMove": {
+        "type": "object",
+        "properties": {
+          "issue": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}\\/[A-Za-z0-9._-]{1,100}#[1-9][0-9]{0,9}$"
+          },
+          "to": { "type": "string", "enum": ["top", "bottom"] }
+        },
+        "required": ["issue", "to"],
+        "additionalProperties": false
+      },
       "SessionExchange": {
         "type": "object",
         "properties": { "token": { "type": "string" } },
@@ -2747,6 +3440,82 @@
           "200": {
             "description": "Default Response",
             "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommandOutput" } } }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApplyRefusal" } } }
+          }
+        }
+      }
+    },
+    "/api/overview": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/WatcherOverview" } } }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApplyRefusal" } } }
+          }
+        }
+      }
+    },
+    "/api/queue": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/StartQueue" } } }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApplyRefusal" } } }
+          }
+        }
+      }
+    },
+    "/api/setup": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SetupChecks" } } }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApplyRefusal" } } }
+          }
+        }
+      }
+    },
+    "/api/queue/move": {
+      "post": {
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/QueueMoveInput" } } }
+        },
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/StartQueue" } } }
           },
           "4XX": {
             "description": "Default Response",

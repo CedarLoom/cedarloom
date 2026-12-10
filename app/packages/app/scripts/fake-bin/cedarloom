@@ -9,6 +9,9 @@ const answers = {
   'config compare': () => recorded('config-compare.json'),
   'todo --json': () => recorded('todo.json'),
   'doctor --json': () => recorded('doctor.json'),
+  'overview --json': () => recorded('overview.json'),
+  'queue --json': () => recorded('queue.json'),
+  'queue move': () => `1. ${args[2]}\n`,
   status: () => 'watcher: running, process 4\n',
   'logs -n 20': () => 'polled acme/site\n',
   list: () => 'no workers\n',
@@ -16,7 +19,10 @@ const answers = {
   pause: () => `paused ${args[1]}\n`,
   resume: () => `resumed ${args[1]}\n`,
 };
-const answer = answers[args.join(' ')] ?? (args.length === 2 ? answers[args[0]] : undefined);
+const answer =
+  answers[args.join(' ')] ??
+  (args.length === 2 ? answers[args[0]] : undefined) ??
+  (args.length === 4 ? answers[args.slice(0, 2).join(' ')] : undefined);
 if (answer === undefined) {
   process.stderr.write(`not recorded: cedarloom ${args.join(' ')}\n`);
   process.exit(2);

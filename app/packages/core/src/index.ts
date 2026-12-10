@@ -15,8 +15,14 @@ export {
   Owner,
   OwnerSteps,
   OwnerStepsResult,
+  QueueMove,
   RepoName,
+  SetupChecks,
+  StartQueue,
+  StartQueueResult,
   WatchedRepos,
+  WatcherOverview,
+  WatcherOverviewResult,
   WatcherShortcuts,
 } from './cedarloom.ts';
 export { canonicalHash, canonicalJson, type Hasher, JsonValue } from './canonical-json.ts';

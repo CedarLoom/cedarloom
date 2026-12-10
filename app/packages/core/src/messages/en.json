@@ -46,13 +46,19 @@
     "command.missing": [
       "The ",
       ["command"],
-      " command is not installed or not on the PATH of cedarloom-app. Install it, then load this page again."
+      " command is not installed or not on the PATH of cedarloom-app. ",
+      [
+        "command",
+        "select",
+        { "cedarloom": ["Install it with npm install --global @cedarloom/cli"], "other": ["Install it"] }
+      ],
+      ", then load this page again."
     ],
     "command.partial": [
       ["command"],
       " stopped with exit code ",
       ["exitCode"],
-      " after a warning, so some steps may be missing. Run it in a terminal to see the warning."
+      " after a warning, so parts of this view may be missing. Run it in a terminal to see the warning."
     ],
     "command.unreadable": [
       ["command"],

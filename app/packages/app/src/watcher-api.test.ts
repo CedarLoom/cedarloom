@@ -82,6 +82,35 @@ describe('the watcher routes', () => {
   });
 });
 
+describe('the queue move', () => {
+  it('moves an entry to the bottom with cedarloom queue move, then answers the queue', async () => {
+    const queue = { starts: [], unreached: ['acme/docs#3', 'acme/site#14'] };
+    const { send, ran } = await served({
+      'cedarloom queue move acme/docs#3 999999': '1. acme/site#14\n2. acme/docs#3\n',
+      'cedarloom queue --json': JSON.stringify(queue),
+    });
+    expect(await send('POST', '/api/queue/move', { issue: 'acme/docs#3', to: 'bottom' })).toEqual([
+      200,
+      { ...queue, findings: [] },
+    ]);
+    expect(ran).toEqual(['cedarloom queue move acme/docs#3 999999', 'cedarloom queue --json']);
+  });
+
+  it.each([
+    [{ issue: '--help', to: 'top' }, 'issue'],
+    [{ issue: 'acme/site#0', to: 'top' }, 'issue'],
+    [{ issue: 'acme/site#1 & calc', to: 'top' }, 'issue'],
+    [{ issue: 'acme/site#1', to: 'up' }, 'to'],
+  ])('runs nothing for the move %j', async (payload, field) => {
+    const { send, ran } = await served({});
+    expect(await send('POST', '/api/queue/move', payload)).toEqual([
+      400,
+      { code: 'api.bad-fields', params: { issues: [field] } },
+    ]);
+    expect(ran).toEqual([]);
+  });
+});
+
 describe('the usage report', () => {
   it('opens the report', async () => {
     const { send, opened } = await served({}, true);

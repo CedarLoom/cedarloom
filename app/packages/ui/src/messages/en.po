@@ -13,7 +13,7 @@ msgstr "Loading"
 
 #. js-lingui-explicit-id
 msgid "ui.view"
-msgstr "{view, select, doctor {Doctor} runs {Runs} config {Config} steps {Owner steps} shortcuts {Shortcuts} other {{view}}}"
+msgstr "{view, select, doctor {Doctor} runs {Runs} config {Config} steps {Owner steps} shortcuts {Shortcuts} overview {Overview} queue {Queue} setup {Setup} other {{view}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.doctor.check"
@@ -21,7 +21,7 @@ msgstr "{id, select, node {Node.js} project {Project} other {{id}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.doctor.status"
-msgstr "{status, select, pass {Passed} warn {Warning} fail {Failed} other {{status}}}"
+msgstr "{status, select, pass {Passed} warn {Warning} fail {Failed} skipped {Skipped} advice {Advice} other {{status}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.doctor.plugin"
@@ -29,7 +29,7 @@ msgstr "Claude Code gets CedarLoom from the cedarloom plugin:"
 
 #. js-lingui-explicit-id
 msgid "ui.column"
-msgstr "{column, select, check {Check} status {Status} run {Run} action {Action} subject {Subject} started {Started} operation {Operation} path {Path} setting {Setting} suggested {Suggested} actual {Actual} state {State} fix {Fix} target {Target} reason {Reason} repo {Repository} other {{column}}}"
+msgstr "{column, select, check {Check} status {Status} run {Run} action {Action} subject {Subject} started {Started} operation {Operation} path {Path} setting {Setting} suggested {Suggested} actual {Actual} state {State} fix {Fix} target {Target} reason {Reason} repo {Repository} kind {Kind} what {What} title {Title} checks {Checks} merge {Merge state} note {Note} merged {Merged} time {Time} position {Position} class {Class} source {Source} priority {Priority} detail {Detail} move {Move} other {{column}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.run.status"
@@ -162,3 +162,67 @@ msgstr "{command, select, poll {Poll now} pause {Pause} resume {Resume} other {{
 #. js-lingui-explicit-id
 msgid "ui.shortcuts.command-repo"
 msgstr "{command, select, pause {Pause} resume {Resume} other {{command}}} {repo}"
+
+#. js-lingui-explicit-id
+msgid "ui.empty"
+msgstr "None."
+
+#. js-lingui-explicit-id
+msgid "ui.overview.health"
+msgstr "{running, select, yes {The watcher runs as process {pid}.} other {The watcher does not run.}} Last poll: {polled, select, none {never} other {{polled}}}. Runtime: {runtime}. Worker cap: {maxWorkers}."
+
+#. js-lingui-explicit-id
+msgid "ui.overview.ended"
+msgstr "Its last end: {ended}"
+
+#. js-lingui-explicit-id
+msgid "ui.overview.section"
+msgstr "{section, select, progress {In progress} pulls {Open pull requests} held {Held starts} next {Next starts} other {{section}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.overview.merged"
+msgstr "Merged since {since}"
+
+#. js-lingui-explicit-id
+msgid "ui.work"
+msgstr "{key, select, red {Red branch fix} alert {Alert fix} follow_up {Follow-up} ready {Ready issue} scheduled {Scheduled run} queue {Your queue} label {Ready label} coordinator {Coordinator} worker {Worker} fix {Fix} other {{work}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.job.status"
+msgstr "{key, select, running {Running} needs_you {Waits for you} other {{status}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.checks"
+msgstr "{checks, select, success {Passed} failure {Failed} pending {Pending} error {Error} none {None} other {{checks}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.merge-state"
+msgstr "{state, select, clean {Clean} blocked {Blocked} behind {Behind} dirty {Conflict} unstable {Unstable} draft {Draft} other {{state}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.priority"
+msgstr "{priority, select, high {High} normal {Normal} low {Low} other {{priority}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.start.started"
+msgstr "Started"
+
+#. js-lingui-explicit-id
+msgid "ui.queue.unreached"
+msgstr "Queued, not reached by the last poll"
+
+#. js-lingui-explicit-id
+msgid "ui.queue.move"
+msgstr "{to, select, top {To top} other {To bottom}}"
+
+#. js-lingui-explicit-id
+msgid "ui.queue.move-label"
+msgstr "{to, select, top {To top} other {To bottom}}: {issue}"
+
+#. js-lingui-explicit-id
+msgid "ui.queue.moved"
+msgstr "{issue} moves to the {to, select, top {top} other {bottom}} of your queue."
+
+#. js-lingui-explicit-id
+msgid "ui.queue.later"
+msgstr "The start order shows this after the watcher's next poll."

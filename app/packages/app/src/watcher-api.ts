@@ -5,9 +5,13 @@ import {
   NeedsOwner,
   Owner,
   OwnerStepsResult,
+  QueueMove,
   type Refusal,
   RepoName,
+  SetupChecks,
+  StartQueueResult,
   WatchedRepos,
+  WatcherOverviewResult,
   WatcherShortcuts,
 } from '@cedarloom/core';
 import {
@@ -16,8 +20,12 @@ import {
   type Exec,
   type Opened,
   ownerSteps,
+  queueMove,
+  setupChecks,
+  startQueue,
   watchedRepos,
   watcherCommand,
+  watcherOverview,
   watcherShortcuts,
 } from '@cedarloom/use-cases';
 import type { FastifyInstance, FastifyReply } from 'fastify';
@@ -44,6 +52,10 @@ const BODIES = {
   output: CommandOutput.meta({ id: 'CommandOutput' }),
   repo: z.strictObject({ repo: RepoName }).meta({ id: 'WatchedRepo' }),
   report: z.strictObject({ path: z.string() }).meta({ id: 'ReportOpened' }),
+  overview: WatcherOverviewResult.meta({ id: 'WatcherOverview' }),
+  queue: StartQueueResult.meta({ id: 'StartQueue' }),
+  setup: SetupChecks.meta({ id: 'SetupChecks' }),
+  move: QueueMove.meta({ id: 'QueueMove' }),
 };
 
 // A command that is not installed is no fault of the request; one that failed is a fault of the command.
@@ -60,9 +72,9 @@ const output = (reply: FastifyReply, done: Opened<string>) =>
 const read = <T extends z.ZodType>(body: T) => ({ schema: { response: { 200: body, ...ERRORS } } });
 
 /**
- * GET /api/config, /api/todo, /api/watcher, /api/watcher/repos and /api/needs-owner: the reads of the cedarloom command and gh. POST
- * /api/watcher/poll, /api/watcher/pause and /api/watcher/resume: the commands that change only the local watcher. POST
- * /api/report: opens the usage report.
+ * GET /api/config, /api/todo, /api/watcher, /api/watcher/repos, /api/needs-owner, /api/overview, /api/queue and /api/setup: the
+ * reads of the cedarloom command and gh. POST /api/watcher/poll, /api/watcher/pause, /api/watcher/resume and /api/queue/move:
+ * the commands that change only the local watcher and its queue. POST /api/report: opens the usage report.
  */
 export const watcherRoutes = (app: FastifyInstance, machine: Machine): void => {
   const routes = app.withTypeProvider<ZodTypeProvider>();
@@ -88,6 +100,15 @@ export const watcherRoutes = (app: FastifyInstance, machine: Machine): void => {
       output(reply, await watcherCommand(exec, [command, body.repo])),
     );
   }
+  routes.get('/api/overview', read(BODIES.overview), async (_req, reply) => answer(reply, await watcherOverview(exec)));
+  routes.get('/api/queue', read(BODIES.queue), async (_req, reply) => answer(reply, await startQueue(exec)));
+  routes.get('/api/setup', read(BODIES.setup), async (_req, reply) => answer(reply, await setupChecks(exec)));
+  // The queue after the move: its unreached entries show it at once, its start order after the watcher's next poll.
+  const move = { schema: { body: BODIES.move, response: { 200: BODIES.queue, ...ERRORS } } };
+  routes.post('/api/queue/move', move, async ({ body }, reply) => {
+    const moved = await queueMove(exec, body);
+    return moved.ok ? answer(reply, await startQueue(exec)) : refuse(reply, moved.refusal);
+  });
   routes.post('/api/report', read(BODIES.report), async (_req, reply) => {
     const path = machine.report;
     if (!machine.exists(path)) return refuse(reply, { code: 'report.missing', params: { path } });

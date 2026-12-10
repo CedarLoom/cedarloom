@@ -1,5 +1,19 @@
 {
   "messages": {
+    "ui.checks": [
+      [
+        "checks",
+        "select",
+        {
+          "success": ["Passed"],
+          "failure": ["Failed"],
+          "pending": ["Pending"],
+          "error": ["Error"],
+          "none": ["None"],
+          "other": [["checks"]]
+        }
+      ]
+    ],
     "ui.column": [
       [
         "column",
@@ -21,6 +35,20 @@
           "target": ["Target"],
           "reason": ["Reason"],
           "repo": ["Repository"],
+          "kind": ["Kind"],
+          "what": ["What"],
+          "title": ["Title"],
+          "checks": ["Checks"],
+          "merge": ["Merge state"],
+          "note": ["Note"],
+          "merged": ["Merged"],
+          "time": ["Time"],
+          "position": ["Position"],
+          "class": ["Class"],
+          "source": ["Source"],
+          "priority": ["Priority"],
+          "detail": ["Detail"],
+          "move": ["Move"],
           "other": [["column"]]
         }
       ]
@@ -53,10 +81,40 @@
     "ui.doctor.check": [["id", "select", { "node": ["Node.js"], "project": ["Project"], "other": [["id"]] }]],
     "ui.doctor.plugin": ["Claude Code gets CedarLoom from the cedarloom plugin:"],
     "ui.doctor.status": [
-      ["status", "select", { "pass": ["Passed"], "warn": ["Warning"], "fail": ["Failed"], "other": [["status"]] }]
+      [
+        "status",
+        "select",
+        {
+          "pass": ["Passed"],
+          "warn": ["Warning"],
+          "fail": ["Failed"],
+          "skipped": ["Skipped"],
+          "advice": ["Advice"],
+          "other": [["status"]]
+        }
+      ]
     ],
+    "ui.empty": ["None."],
     "ui.findings": ["Findings"],
+    "ui.job.status": [
+      ["key", "select", { "running": ["Running"], "needs_you": ["Waits for you"], "other": [["status"]] }]
+    ],
     "ui.loading": ["Loading"],
+    "ui.merge-state": [
+      [
+        "state",
+        "select",
+        {
+          "clean": ["Clean"],
+          "blocked": ["Blocked"],
+          "behind": ["Behind"],
+          "dirty": ["Conflict"],
+          "unstable": ["Unstable"],
+          "draft": ["Draft"],
+          "other": [["state"]]
+        }
+      ]
+    ],
     "ui.operation.kind": [
       ["kind", "select", { "create": ["Create"], "replace": ["Replace"], "delete": ["Delete"], "other": [["kind"]] }]
     ],
@@ -74,6 +132,48 @@
         }
       ]
     ],
+    "ui.overview.ended": ["Its last end: ", ["ended"]],
+    "ui.overview.health": [
+      [
+        "running",
+        "select",
+        { "yes": ["The watcher runs as process ", ["pid"], "."], "other": ["The watcher does not run."] }
+      ],
+      " Last poll: ",
+      ["polled", "select", { "none": ["never"], "other": [["polled"]] }],
+      ". Runtime: ",
+      ["runtime"],
+      ". Worker cap: ",
+      ["maxWorkers"],
+      "."
+    ],
+    "ui.overview.merged": ["Merged since ", ["since"]],
+    "ui.overview.section": [
+      [
+        "section",
+        "select",
+        {
+          "progress": ["In progress"],
+          "pulls": ["Open pull requests"],
+          "held": ["Held starts"],
+          "next": ["Next starts"],
+          "other": [["section"]]
+        }
+      ]
+    ],
+    "ui.priority": [
+      ["priority", "select", { "high": ["High"], "normal": ["Normal"], "low": ["Low"], "other": [["priority"]] }]
+    ],
+    "ui.queue.later": ["The start order shows this after the watcher's next poll."],
+    "ui.queue.move": [["to", "select", { "top": ["To top"], "other": ["To bottom"] }]],
+    "ui.queue.move-label": [["to", "select", { "top": ["To top"], "other": ["To bottom"] }], ": ", ["issue"]],
+    "ui.queue.moved": [
+      ["issue"],
+      " moves to the ",
+      ["to", "select", { "top": ["top"], "other": ["bottom"] }],
+      " of your queue."
+    ],
+    "ui.queue.unreached": ["Queued, not reached by the last poll"],
     "ui.run.empty": ["This run has no operations."],
     "ui.run.status": [
       [
@@ -108,6 +208,7 @@
     "ui.shortcuts.report": ["Usage report"],
     "ui.shortcuts.repos": ["Watched repositories"],
     "ui.shortcuts.watcher": ["Watcher"],
+    "ui.start.started": ["Started"],
     "ui.steps.empty": ["No open steps."],
     "ui.steps.machine": ["This machine"],
     "ui.steps.script": [
@@ -136,7 +237,29 @@
           "config": ["Config"],
           "steps": ["Owner steps"],
           "shortcuts": ["Shortcuts"],
+          "overview": ["Overview"],
+          "queue": ["Queue"],
+          "setup": ["Setup"],
           "other": [["view"]]
+        }
+      ]
+    ],
+    "ui.work": [
+      [
+        "key",
+        "select",
+        {
+          "red": ["Red branch fix"],
+          "alert": ["Alert fix"],
+          "follow_up": ["Follow-up"],
+          "ready": ["Ready issue"],
+          "scheduled": ["Scheduled run"],
+          "queue": ["Your queue"],
+          "label": ["Ready label"],
+          "coordinator": ["Coordinator"],
+          "worker": ["Worker"],
+          "fix": ["Fix"],
+          "other": [["work"]]
         }
       ]
     ]

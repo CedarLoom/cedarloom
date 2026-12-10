@@ -6,33 +6,46 @@ import { text } from './message.ts';
 export type Answer<T> = { response: Response } & ({ data: T; error?: never } | { data?: never; error: Refusal });
 
 /**
- * The answer of `request`, sent once when it mounts: a loader until it arrives, then its data or its refusal, or an
- * alert when the server cannot be reached or answers with neither; with `focus`, the alert takes the focus.
+ * The answer of `request`, sent when it mounts and, with `every`, again every that many milliseconds: a loader until
+ * the first arrives, then the latest answer's data or its refusal, or an alert when the server cannot be reached or
+ * answers with neither; with `focus`, the alert takes the focus.
  */
 export const Load = <T,>({
   request,
   children,
   focus = false,
+  every,
 }: {
   request: () => Promise<Answer<T>>;
   children: (data: T) => ReactNode;
   focus?: boolean;
+  every?: number;
 }): ReactNode => {
   const [answer, setAnswer] = useState<Answer<T> | 'unreachable' | null>(null);
-  // Sent once: a parent remounts it with a key to ask again.
+  // Sent once, or again `every` after each answer, so a slow answer never overlaps the next request; a parent remounts
+  // it with a key to ask again.
   useEffect(() => {
     let mounted = true;
-    void request().then(
-      (received) => {
-        if (mounted) setAnswer(received);
-      },
-      (error: unknown) => {
-        if (mounted) setAnswer('unreachable');
-        throw error;
-      },
-    );
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const next = (): void => {
+      if (mounted && every !== undefined) timer = setTimeout(ask, every);
+    };
+    const ask = (): void =>
+      void request().then(
+        (received) => {
+          if (mounted) setAnswer(received);
+          next();
+        },
+        (error: unknown) => {
+          if (mounted) setAnswer('unreachable');
+          next();
+          throw error;
+        },
+      );
+    ask();
     return () => {
       mounted = false;
+      clearTimeout(timer);
     };
   }, []);
   if (answer === null) return <Loader role="status" aria-label={text('ui.loading')} />;

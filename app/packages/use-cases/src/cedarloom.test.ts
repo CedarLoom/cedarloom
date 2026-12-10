@@ -1,6 +1,17 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { configCompare, needsOwner, ownerSteps, watchedRepos, watcherCommand, watcherShortcuts } from './cedarloom.ts';
+import {
+  configCompare,
+  needsOwner,
+  ownerSteps,
+  queueMove,
+  setupChecks,
+  startQueue,
+  watchedRepos,
+  watcherCommand,
+  watcherOverview,
+  watcherShortcuts,
+} from './cedarloom.ts';
 import type { Exec, Executed } from './command-runner.ts';
 
 const recorded = (name: string): string => readFileSync(new URL(`fixtures/${name}`, import.meta.url), 'utf8');
@@ -143,5 +154,58 @@ describe('the watcher commands', () => {
       ok: false,
       refusal: { code: 'command.failed', params: { command: 'cedarloom poll', exitCode: 1 } },
     });
+  });
+});
+
+describe('the watcher dashboards', () => {
+  it('gives the overview without its log path, and a warning when it exits 1 after GitHub was not read', async () => {
+    const { exec } = fake({ 'cedarloom overview --json': printed(recorded('overview.json'), 1) });
+    const read = await watcherOverview(exec);
+    expect(read.ok && [read.value.health, read.value.findings]).toEqual([
+      {
+        running: true,
+        pid: 4242,
+        polled: '2026-11-19T05:58:00.000Z',
+        ended: null,
+        runtime: 'plain',
+        maxWorkers: 'auto',
+      },
+      [
+        {
+          code: 'command.partial',
+          severity: 'warning',
+          params: { command: 'cedarloom overview --json', exitCode: 1 },
+        },
+      ],
+    ]);
+  });
+
+  it('gives the start order and the unreached queue entries', async () => {
+    const { exec } = fake({ 'cedarloom queue --json': printed(recorded('queue.json')) });
+    const read = await startQueue(exec);
+    expect(
+      read.ok && [read.value.starts.map(({ number }) => number), read.value.unreached, read.value.findings],
+    ).toEqual([[14], ['acme/docs#3'], []]);
+  });
+
+  it('gives every check of a doctor that exits 1 for a failed one', async () => {
+    const { exec } = fake({ 'cedarloom doctor --json': printed(recorded('doctor.json'), 1) });
+    const read = await setupChecks(exec);
+    expect(read.ok && read.value.checks.map(({ id, status }) => `${id} ${status}`)).toEqual([
+      'plugin pass',
+      'ruleset:acme/site pass',
+      'ruleset:acme/docs fail',
+      'watcher pass',
+    ]);
+  });
+
+  it('moves a queue entry to the top as position 1 and to the bottom past the end', async () => {
+    const { exec, ran } = fake({
+      'cedarloom queue move acme/docs#3 1': printed('1. acme/docs#3\n'),
+      'cedarloom queue move acme/site#14 999999': printed('1. acme/docs#3\n2. acme/site#14\n'),
+    });
+    await queueMove(exec, { issue: 'acme/docs#3', to: 'top' });
+    await queueMove(exec, { issue: 'acme/site#14', to: 'bottom' });
+    expect(ran).toEqual(['cedarloom queue move acme/docs#3 1', 'cedarloom queue move acme/site#14 999999']);
   });
 });

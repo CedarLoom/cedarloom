@@ -3,9 +3,13 @@ import {
   type Finding,
   type NeedsOwner,
   OwnerSteps,
+  type QueueMove,
   type Refusal,
   RepoName,
+  SetupChecks,
+  StartQueue,
   type WatchedRepos,
+  WatcherOverview,
   type WatcherShortcuts,
 } from '@cedarloom/core';
 import { z } from 'zod';
@@ -70,15 +74,44 @@ const whole = async <T>(
 export const configCompare = (exec: Exec): Promise<Opened<ConfigCompare>> =>
   whole(exec, 'cedarloom', ['config', 'compare'], ConfigCompare);
 
-/** The steps only the owner can take, from `cedarloom todo --json`; a warning when it could not read them all. */
-export const ownerSteps = async (exec: Exec): Promise<Opened<OwnerSteps & { findings: Finding[] }>> => {
-  const read = await document(exec, 'cedarloom', ['todo', '--json'], OwnerSteps);
+// The document of a cedarloom read that prints it whole, or with exit code 1 after a warning, and then a warning.
+const partial = async <T extends object>(
+  exec: Exec,
+  args: readonly string[],
+  schema: z.ZodType<T>,
+): Promise<Opened<T & { findings: Finding[] }>> => {
+  const read = await document(exec, 'cedarloom', args, schema);
   if (!read.ok) return read;
   const { data, exitCode } = read.value;
-  const params = { command: 'cedarloom todo --json', exitCode };
+  const params = { command: ['cedarloom', ...args].join(' '), exitCode };
   const findings: Finding[] = exitCode === 0 ? [] : [{ code: 'command.partial', severity: 'warning', params }];
   return { ok: true, value: { ...data, findings } };
 };
+
+/** The steps only the owner can take, from `cedarloom todo --json`; a warning when it could not read them all. */
+export const ownerSteps = (exec: Exec): Promise<Opened<OwnerSteps & { findings: Finding[] }>> =>
+  partial(exec, ['todo', '--json'], OwnerSteps);
+
+/** The watcher's health, work, pull requests and starts, from `cedarloom overview --json`; a warning when GitHub was not read. */
+export const watcherOverview = (exec: Exec): Promise<Opened<WatcherOverview & { findings: Finding[] }>> =>
+  partial(exec, ['overview', '--json'], WatcherOverview);
+
+/** The start order of the watcher's last poll and the unreached local queue entries, from `cedarloom queue --json`. */
+export const startQueue = (exec: Exec): Promise<Opened<StartQueue & { findings: Finding[] }>> =>
+  partial(exec, ['queue', '--json'], StartQueue);
+
+/** The checks of `cedarloom doctor --json`, which exits 1 with all of them when one fails. */
+export const setupChecks = async (exec: Exec): Promise<Opened<SetupChecks>> => {
+  const read = await document(exec, 'cedarloom', ['doctor', '--json'], SetupChecks);
+  return read.ok ? { ok: true, value: read.value.data } : read;
+};
+
+// The largest position cedarloom queue move takes; it moves an entry past the end to the end.
+const BOTTOM = '999999';
+
+/** Moves an entry of the local queue to its top or bottom with `cedarloom queue move`, which wakes the watcher. */
+export const queueMove = (exec: Exec, { issue, to }: QueueMove): Promise<Opened<string>> =>
+  printed(exec, 'cedarloom', ['queue', 'move', issue, to === 'top' ? '1' : BOTTOM]);
 
 const DoctorChecks = z.object({ checks: z.array(z.object({ id: z.string() })) });
 

@@ -61,3 +61,78 @@ export type WatchedRepos = z.infer<typeof WatchedRepos>;
 /** What a watcher command printed. */
 export const CommandOutput = z.strictObject({ output: z.string() });
 export type CommandOutput = z.infer<typeof CommandOutput>;
+
+/** A start of the watcher's start order: held with its reason, or null when it started. */
+const Start = z.object({
+  class: z.string(),
+  source: z.string(),
+  repo: z.string(),
+  number: z.int().nullable(),
+  title: z.string(),
+  priority: z.string(),
+  held: z.string().nullable(),
+});
+
+// An open or merged pull request of the owner's; its page is an https address, so the UI may link it.
+const PullRequest = { repo: z.string(), number: z.int(), title: z.string(), url: z.url({ protocol: /^https$/ }) };
+
+/** `cedarloom overview --json`: the watcher's health, its work in progress, the owner's pull requests, held and next starts. */
+export const WatcherOverview = z.object({
+  since: z.string(),
+  health: z.object({
+    running: z.boolean(),
+    pid: z.int().nullable(),
+    polled: z.string().nullable(),
+    ended: z.string().nullable(),
+    runtime: z.string(),
+    maxWorkers: z.union([z.int(), z.string()]),
+  }),
+  inProgress: z.array(
+    z.object({
+      kind: z.string(),
+      repo: z.string(),
+      numbers: z.array(z.int()),
+      titles: z.array(z.string()),
+      schedule: z.string().optional(),
+      alerts: z.array(z.string()).optional(),
+      runtime: z.string(),
+      started: z.string(),
+      status: z.string(),
+      job: z.string(),
+    }),
+  ),
+  pullRequests: z.array(
+    z.object({
+      ...PullRequest,
+      checks: z.string(),
+      mergeState: z.string(),
+      watcher: z.string().nullable(),
+      needsOwner: z.string().nullable(),
+    }),
+  ),
+  merged: z.array(z.object({ ...PullRequest, mergedAt: z.string() })),
+  held: z.array(z.object({ at: z.string(), time: z.string(), reason: z.string() })),
+  next: z.array(Start),
+});
+export type WatcherOverview = z.infer<typeof WatcherOverview>;
+/** The overview, and a warning when it could not read GitHub. */
+export const WatcherOverviewResult = WatcherOverview.extend({ findings: z.array(Finding) });
+
+/** `cedarloom queue --json`: the last poll's start order, then the local queue's entries it did not reach. */
+export const StartQueue = z.object({ starts: z.array(Start), unreached: z.array(z.string()) });
+export type StartQueue = z.infer<typeof StartQueue>;
+/** The start queue, and a warning when the command stopped after one. */
+export const StartQueueResult = StartQueue.extend({ findings: z.array(Finding) });
+
+/** `cedarloom doctor --json`: each check of the machine's CedarLoom setup. */
+export const SetupChecks = z.object({
+  checks: z.array(z.object({ id: z.string(), status: z.string(), text: z.string() })),
+});
+export type SetupChecks = z.infer<typeof SetupChecks>;
+
+/** An issue as the queue names it, owner/repo#number; it starts with no dash, so no command takes it for a flag. */
+const QueuedIssue = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9._-]{1,100}#[1-9][0-9]{0,9}$/);
+
+/** Moves an entry of the local queue to its top or its bottom. */
+export const QueueMove = z.strictObject({ issue: QueuedIssue, to: z.enum(['top', 'bottom']) });
+export type QueueMove = z.infer<typeof QueueMove>;

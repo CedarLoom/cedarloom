@@ -1,5 +1,16 @@
 export { apply, StepFailed } from './apply.ts';
-export { configCompare, needsOwner, ownerSteps, watchedRepos, watcherCommand, watcherShortcuts } from './cedarloom.ts';
+export {
+  configCompare,
+  needsOwner,
+  ownerSteps,
+  queueMove,
+  setupChecks,
+  startQueue,
+  watchedRepos,
+  watcherCommand,
+  watcherOverview,
+  watcherShortcuts,
+} from './cedarloom.ts';
 export { type Exec, type Executed, execIn } from './command-runner.ts';
 export { type DoctorRequest, doctor } from './doctor.ts';
 export { projectRoot } from './project-root.ts';

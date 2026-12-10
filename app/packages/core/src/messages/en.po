@@ -205,7 +205,7 @@ msgstr "CedarLoom stopped on an unexpected error. Please report it with the outp
 
 #. js-lingui-explicit-id
 msgid "command.missing"
-msgstr "The {command} command is not installed or not on the PATH of cedarloom-app. Install it, then load this page again."
+msgstr "The {command} command is not installed or not on the PATH of cedarloom-app. {command, select, cedarloom {Install it with npm install --global @cedarloom/cli} other {Install it}}, then load this page again."
 
 #. js-lingui-explicit-id
 msgid "command.failed"
@@ -217,7 +217,7 @@ msgstr "{command} printed output this app cannot read. Update that command, then
 
 #. js-lingui-explicit-id
 msgid "command.partial"
-msgstr "{command} stopped with exit code {exitCode} after a warning, so some steps may be missing. Run it in a terminal to see the warning."
+msgstr "{command} stopped with exit code {exitCode} after a warning, so parts of this view may be missing. Run it in a terminal to see the warning."
 
 #. js-lingui-explicit-id
 msgid "report.missing"

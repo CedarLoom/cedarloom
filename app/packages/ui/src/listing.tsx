@@ -18,7 +18,21 @@ type Column =
   | 'fix'
   | 'target'
   | 'reason'
-  | 'repo';
+  | 'repo'
+  | 'kind'
+  | 'what'
+  | 'title'
+  | 'checks'
+  | 'merge'
+  | 'note'
+  | 'merged'
+  | 'time'
+  | 'position'
+  | 'class'
+  | 'source'
+  | 'priority'
+  | 'detail'
+  | 'move';
 
 /** A table: a header of the named columns, then a row per entry (its key, then its cells); `empty`, if given, for none. */
 export const Listing = ({
