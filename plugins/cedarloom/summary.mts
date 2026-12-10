@@ -15,7 +15,7 @@ node summary.mts merge <file or folder>...
 
 export class Refused extends Error {}
 
-const SCHEMA_VERSION = 1;
+const SCHEMA_VERSION = 2;
 const DAY = 86_400_000;
 // A usage row whose errors per 100 uses reach this counts as a high error rate in the aggregate.
 const HIGH = 10;
@@ -23,7 +23,7 @@ const oneOf = (list: string[]) => new RegExp(`^(${list.join('|')})$`);
 const NAME = /^[\w.:@-]{1,100}$/;
 const NUMBER = /^\d{1,9}(\.\d{1,2})?$/;
 const PERCENT = /^(100|\d{1,2}(\.\d{1,2})?)$/;
-const OUTCOMES = ['merged', 'failed', 'stopped', 'timed out'];
+const OUTCOMES = ['merged', 'closed', 'failed', 'stopped', 'timed out'];
 const FRONT: Record<string, RegExp> = {
   schema_version: /^\d{1,6}$/,
   plugin_version: /^\d{1,6}\.\d{1,6}\.\d{1,6}$/,
@@ -35,7 +35,7 @@ const FRONT: Record<string, RegExp> = {
 const TABLES: Record<string, { keys: number; columns: [string, RegExp][] }> = {
   Usage: { keys: 2, columns: [['kind', oneOf(['tool', 'skill', 'subagent'])], ['name', NAME], ['uses per session', NUMBER], ['errors per 100 uses', PERCENT]] },
   Tokens: { keys: 1, columns: [['model', NAME], ['token share (%)', PERCENT]] },
-  'Worker outcomes': { keys: 1, columns: [['outcome', oneOf(OUTCOMES)], ['share of ends (%)', PERCENT]] },
+  'Task outcomes': { keys: 1, columns: [['outcome', oneOf(OUTCOMES)], ['share of ends (%)', PERCENT]] },
   Mishaps: { keys: 2, columns: [['kind', oneOf(['failure', 'correction', 'rule blocked work', 'waste', 'other'])], ['status', oneOf(['new', 'proposed', 'accepted', 'declined', 'done', 'other'])], ['causes', /^\d{1,6}$/], ['seen per week', NUMBER]] },
 };
 const TITLE = '# CedarLoom summary';
@@ -181,7 +181,7 @@ export function summary(data: Data, meta: { plugin_version: string; host: string
   const tables = {
     Usage: scan.sessions ? sum(scan.usage, (r) => [r.kind, shared(r.host, r.kind, r.name)], (r) => [r.count, r.errors]).filter(([, [count = 0]]) => count > 0).map(([k, [count = 0, errors = 0]]) => [...k, num(count / scan.sessions), num((errors * 100) / count)]) : [],
     Tokens: shares(sum(scan.tokens, (r) => [MODEL.test(r.model) ? r.model : 'other'], (r) => [r.input_tokens + r.output_tokens + r.cache_creation_input_tokens])),
-    'Worker outcomes': shares(sum(data.outcomes, (r) => [r.outcome], (r) => [r.count])),
+    'Task outcomes': shares(sum(data.outcomes, (r) => [r.outcome], (r) => [r.count])),
     Mishaps: sum(data.mishaps.causes.map((c, n) => ({ ...c, n: seen[n]!.length })), (c) => [c.kind, c.status], (c) => [1, c.n]).map(([k, [causes = 0, n = 0]]) => [...k, String(causes), num((n * 7) / days)]),
   };
   const text = render({ schema_version: String(SCHEMA_VERSION), ...meta, days: String(days) }, tables, TITLE, (name) => TABLES[name]!.columns.map(([column]) => column));

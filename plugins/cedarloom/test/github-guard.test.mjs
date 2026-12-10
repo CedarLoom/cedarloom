@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { brokenConfig } from './broken-config.mjs';
 import { initRepo } from './git-repo.mjs';
 
 const HOOK = fileURLToPath(new URL('../hooks/github-guard/github-guard.mts', import.meta.url));
@@ -33,6 +34,21 @@ test('github guard: lets every call through while the machine config turns the f
   const r = spawnSync(process.execPath, [HOOK], { input, env: { ...process.env, XDG_CONFIG_HOME: home }, encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr);
   assert.equal(r.stdout, '');
+});
+
+test('github guard: a config that cannot be resolved fails closed and warns, even with the feature guard off', () => {
+  const { env } = brokenConfig({ guard: false });
+  const run = (command) => {
+    const r = spawnSync(process.execPath, [HOOK], { input: JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command } }), env, encoding: 'utf8' });
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stderr, /^cedarloom: the GitHub guard hook could not load its config: .*git could not read origin's URL/);
+    return JSON.parse(r.stdout);
+  };
+  const merge = run('gh pr merge 12 --squash');
+  assert.match(merge.systemMessage, /GitHub guard hook could not load its config/);
+  assert.match(merge.hookSpecificOutput.permissionDecisionReason, /refused a merge.*GitHub guard hook could not load its config/);
+  assert.match(run('gh workflow run x.yml --ref feat/x').hookSpecificOutput.permissionDecisionReason, /refused a release/);
+  assert.deepEqual(run('ls'), { systemMessage: merge.systemMessage });
 });
 
 test('github guard: gh api is judged by method and endpoint', () => {

@@ -1,10 +1,11 @@
 // PreToolUse guard for Bash, Monitor and PowerShell: refuses the gh calls that are the owner's to make on GitHub (admin settings,
 // merges outside the merge path, releases, the gh token). It fails open: it refuses only what it recognizes, and an error of its
-// own lets the call through. It stops a mistaken session, not one that works around it. Off while the feature guard is off.
+// own lets the call through. A config that cannot load fails closed: the guard runs as if on, lets no dispatch through and says why.
+// It stops a mistaken session, not one that works around it. Off while the feature guard is off.
 import { realpathSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { text } from 'node:stream/consumers';
-import { hookSettings, runGit } from '../../skills/workflow/config.mts';
+import { hookConfig } from '../hook-config.mts';
 import { gitProgram } from '../git-program.mts';
 
 const SHELLS = new Set(['sh', 'bash', 'zsh', 'dash', 'ksh']);
@@ -397,7 +398,7 @@ const ELSEWHERE = ['GH_REPO', 'GH_HOST', 'GIT_DIR', 'GIT_WORK_TREE', 'GIT_COMMON
 // Whether the tool call is gh workflow run of a workflow file on the allowed list with --ref on a pushed branch of origin other than
 // its default branch (origin/HEAD), in this folder's repository and no other. folders: the folders the hook input names (the session's,
 // OpenCode's workdir). Any error in the check refuses.
-function dispatchAllowed(command: string, folders: unknown[], allowed: string[]) {
+function dispatchAllowed(command: string, folders: unknown[], allowed: string[], runGit: (git: string, folder: string, args: string[]) => string) {
   try {
     const [, file = '', ref = ''] = DISPATCH.exec(command.trim()) ?? [];
     if (!allowed.includes(file) || /^(head|refs|heads|tags|remotes)(\/|$)/i.test(ref) || ELSEWHERE.some((name) => process.env[name] !== undefined)) return false;
@@ -435,18 +436,22 @@ function refusal(command: string) {
   return null;
 }
 
-const settings = hookSettings();
+const loaded = await hookConfig('GitHub guard');
 // The hosts whose hook input names the folder the shell command runs in; the others (--host codex, antigravity) dispatch nothing.
 const argv = process.argv.slice(2);
 const unseen = !['claude', 'opencode'].includes(argv.includes('--host') ? (argv[argv.indexOf('--host') + 1] ?? '') : 'claude');
-if (settings.features.guard) {
+if ('warning' in loaded || loaded.settings.features.guard) {
+  let reason = null;
   try {
     const input = JSON.parse(await text(process.stdin));
     const command = input?.tool_input?.command;
     const folders = [input?.cwd, input?.tool_input?.workdir, input?.tool_input?.cwd];
-    const reason = typeof command === 'string' && (unseen || !dispatchAllowed(command, folders, settings.dispatchWorkflows)) ? refusal(command) : null;
-    if (reason) process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: reason } }));
+    reason = typeof command === 'string' && ('warning' in loaded || unseen || !dispatchAllowed(command, folders, loaded.settings.dispatchWorkflows, loaded.config.runGit)) ? refusal(command) : null;
   } catch {
     // Fails open: input the guard cannot read passes.
   }
+  // The model gets the fixed notice, the user the warning with the error.
+  const warned = 'warning' in loaded ? { systemMessage: loaded.warning } : {};
+  const denied = reason ? { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: 'warning' in loaded ? `${reason} ${loaded.notice}` : reason } } : {};
+  if (reason || 'warning' in loaded) process.stdout.write(JSON.stringify({ ...warned, ...denied }));
 }
