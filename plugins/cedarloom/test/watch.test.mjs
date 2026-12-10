@@ -198,6 +198,19 @@ test('watch: a session, a draft, a fork or a running follow-up keeps the watcher
   ]) assert.equal(decide(pr({ ...red, ...over }), ctx({ running })).action, 'skip', JSON.stringify({ over, running }));
 });
 
+test('watch: a parked draft never merges or gets a follow-up while it waits, and once nothing holds it a counted follow-up resumes it', () => {
+  const draft = pr({ isDraft: true, labels: [{ name: 'cl:parked' }], mergeStateStatus: 'DRAFT', mergeable: 'CONFLICTING', ...red });
+  assert.deepEqual(decide(draft, ctx({ parkedBy: '#12 changes hot file docs/watcher.md' })), { action: 'skip', reason: 'parked: #12 changes hot file docs/watcher.md' });
+  const d = decide(draft, ctx({ parkedBy: null }));
+  assert.deepEqual(d, { action: 'follow-up', n: 1, head: HEAD, reasons: ['parked, and no other open pull request changes its hot files', 'CI red: checks', 'a merge conflict with main'], failed: ['checks'], texts: [] });
+  assert.ok(brief({ repo: 'o/r', pr: draft, ...d }).includes('Then mark it ready with `gh pr ready 7 -R o/r` and remove the label with `gh pr edit 7 -R o/r --remove-label cl:parked`.'));
+  // A green parked draft with no hold resumes too, and one whose resume left the head goes to the owner.
+  assert.equal(decide(pr({ isDraft: true, labels: [{ name: 'cl:parked' }], mergeStateStatus: 'DRAFT' }), ctx({ parkedBy: null })).action, 'follow-up');
+  assert.deepEqual(decide(draft, ctx({ parkedBy: null, texts: [say('me', 'OWNER', `${countLine(d)}${AGENT}`, '2026-12-01T10:00:00Z')] })), { action: 'needs-owner', reason: `a follow-up left the head at ${HEAD}` });
+  // A labelled draft that is not the watcher's own (no parkedBy) stays a draft: anyone with triage rights can set the label.
+  assert.deepEqual(decide(draft, ctx()), { action: 'skip', reason: 'a draft' });
+});
+
 test('watch: a pull request that waits for a review asks the owners of its changed files, else the fallback, never its author or anyone asked', () => {
   const blocked = { mergeStateStatus: 'BLOCKED', reviewDecision: 'REVIEW_REQUIRED' };
   assert.equal(wantsReview(pr(blocked)), true);
