@@ -600,7 +600,7 @@ const below = (a: number[], b: number[]) => { const i = a.findIndex((n, k) => n 
 const gib = (bytes: number) => `${(bytes / 2 ** 30).toFixed(1)} GiB`;
 const LIMITS = { timeout: 5_000, killSignal: 'SIGKILL' } as const;
 
-type Check = { id: string; status: 'pass' | 'fail' | 'skipped' | 'advice'; text: string; directory?: { source: string; installedCommit: string | null; rating: Rating | null } };
+type Check = { id: string; status: 'pass' | 'fail' | 'skipped' | 'advice'; text: string; directory?: { source: string | null; installedCommit: string | null; rating: Rating | null } };
 
 // Claude's usage lines with cswap on the PATH, as the watcher reads them: the plugin's watcher/host-usage.mts prints each
 // cswap account's lines, from cswap's settings and the account's own threshold, or why they are unreadable, which holds Claude starts.
@@ -902,8 +902,12 @@ async function directoryFile(path: string): Promise<unknown> {
   if (!res.ok) throw new Error(`${path}: HTTP ${res.status}`);
   const text = await res.text();
   const doc = JSON.parse(text) as unknown;
-  mkdirSync(dirname(file), { recursive: true });
-  writeFileSync(file, text);
+  // The cache is best effort: an unwritable one leaves the data read. A rename keeps a concurrent reader off a partial file.
+  try {
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(`${file}.${process.pid}`, text);
+    renameSync(`${file}.${process.pid}`, file);
+  } catch { /* read again next time */ }
   return doc;
 }
 
@@ -913,80 +917,116 @@ const idSegment = (part: string) => part.replace(/[._/]/g, (c) => `_${c.charCode
 const cleanPath = (path: string) => path.split('/').filter((p) => p && p !== '.').join('/');
 // The id gh.<owner>.<repo>[.<path segments>] of a location, path clean.
 const locationId = (repo: string, path: string) => ['gh', ...[...repo.split('/'), ...(path ? path.split('/') : [])].map(idSegment)].join('.').toLowerCase();
-// A GitHub repository as owner/repo from an owner/repo text or a github.com URL, else undefined.
+// A GitHub repository as owner/repo from an owner/repo text or a github.com HTTPS or SSH URL, else undefined.
 const githubRepo = (text: unknown) => {
-  const repo = typeof text === 'string' ? text.replace(/^https:\/\/github\.com\//, '').replace(/\.git$/, '').replace(/\/$/, '') : '';
+  const repo = typeof text === 'string' ? text.replace(/^(https:\/\/github\.com\/|git@github\.com:|ssh:\/\/git@github\.com\/)/i, '').replace(/\/$/, '').replace(/\.git$/, '') : '';
   return REPO.test(repo) ? repo : undefined;
 };
+const SHA = /^[0-9a-f]{40}$/;
 
-type Installed = { kind: 'skill' | 'plugin'; name: string; source: string; id: string; commit: string | null };
-// The third-party skills of the skills CLI's lock file and the plugins of Claude Code's records, each with its GitHub location,
-// its Directory id, and the installed commit where the record keeps one.
-// shortcut: reads no Codex plugin and no agent outside a plugin, as neither records a source; add them once one does.
+// An installed item: its GitHub location as owner/repo/path and its Directory id, both null where it has none, and the installed
+// commit where its host records one.
+type Installed = { kind: 'skill' | 'plugin'; name: string; host?: string; source: string | null; id: string | null; commit: string | null };
+
+// A plugin of a marketplace, located and identified as the Directory's collector does: by its GitHub location, unless that is the
+// marketplace's own or it has none, then by marketplace and name. Unlisted in its catalog or off GitHub, it has no id.
+function pluginItem(host: string, plugin: string, marketSource: unknown, catalogFile: string | undefined, sha: unknown): Installed {
+  const name = plugin.slice(0, plugin.lastIndexOf('@'));
+  const marketRepo = githubRepo(marketSource);
+  const listed = catalogFile ? (readJson(catalogFile) as { plugins?: unknown } | undefined)?.plugins : undefined;
+  const source = Array.isArray(listed) ? listed.filter(isObject).find((p) => p['name'] === name)?.['source'] : undefined;
+  const repo = typeof source === 'string' ? marketRepo : isObject(source) ? githubRepo(source['repo'] ?? source['url']) : undefined;
+  const path = cleanPath(typeof source === 'string' ? source : isObject(source) && typeof source['path'] === 'string' ? source['path'] : '');
+  const location = repo && locationId(repo, path), own = marketRepo && locationId(marketRepo, '');
+  return {
+    kind: 'plugin', name: plugin, host, source: repo ? (path ? `${repo}/${path}` : repo) : null,
+    id: source === undefined ? null : location && location !== own ? location : own ? `${own}._.${idSegment(name).toLowerCase()}` : null,
+    commit: typeof sha === 'string' && SHA.test(sha) ? sha : null,
+  };
+}
+
+// The third-party skills of the skills CLI's lock file and the plugins of Claude Code and Codex, CedarLoom's own aside.
+// shortcut: reads no agent outside a plugin and no Codex catalog but the Claude Code format, as the Directory rates; add them once
+// either records a source.
 function installedItems(): Installed[] {
   const items: Installed[] = [];
-  const lock = (readJson(join(homedir(), '.agents', '.skill-lock.json')) as { skills?: Record<string, { source?: unknown; sourceType?: unknown; skillPath?: unknown }> } | undefined)?.skills ?? {};
-  for (const [name, s] of Object.entries(lock)) {
-    const repo = s.sourceType === 'github' ? githubRepo(s.source) : undefined;
-    if (!repo || typeof s.skillPath !== 'string') continue;
+  const own = `${PLUGIN}@${MARKETPLACE}`;
+  const lock = readJson(join(homedir(), '.agents', '.skill-lock.json'));
+  for (const [name, s] of Object.entries(isObject(lock) && isObject(lock['skills']) ? lock['skills'] : {})) {
+    if (!isObject(s) || s['sourceType'] === 'local') continue;
+    const repo = s['sourceType'] === 'github' ? githubRepo(s['source']) : undefined;
+    const path = typeof s['skillPath'] === 'string' ? cleanPath(dirname(s['skillPath'])) : undefined;
     // The lock keeps the skill folder's tree hash, not a commit.
-    const path = cleanPath(dirname(s.skillPath));
-    items.push({ kind: 'skill', name, source: path ? `${repo}/${path}` : repo, id: locationId(repo, path), commit: null });
+    items.push({
+      kind: 'skill', name, source: repo ? (path ? `${repo}/${path}` : repo) : typeof s['source'] === 'string' ? s['source'] : null,
+      id: repo && path !== undefined ? locationId(repo, path) : null, commit: null,
+    });
   }
   const recordsFile = installedList();
-  const records = (readJson(recordsFile) as { plugins?: Record<string, { scope?: string; gitCommitSha?: unknown }[]> } | undefined)?.plugins ?? {};
-  const markets = (readJson(join(dirname(recordsFile), 'known_marketplaces.json')) ?? {}) as Record<string, { source?: { repo?: unknown; url?: unknown }; installLocation?: string }>;
-  for (const [id, list] of Object.entries(records)) {
-    if (id === `${PLUGIN}@${MARKETPLACE}`) continue;
-    const at = id.lastIndexOf('@'), name = id.slice(0, at), market = markets[id.slice(at + 1)];
-    const marketRepo = githubRepo(market?.source?.repo ?? market?.source?.url);
-    const catalog = market?.installLocation ? readJson(join(market.installLocation, '.claude-plugin', 'marketplace.json')) as { plugins?: { name?: unknown; source?: unknown }[] } | undefined : undefined;
-    const source = Array.isArray(catalog?.plugins) ? catalog.plugins.find((p) => p?.name === name)?.source : undefined;
-    const repo = typeof source === 'string' ? marketRepo : isObject(source) ? githubRepo(source['repo'] ?? source['url']) : undefined;
-    if (!marketRepo || !repo) continue;
-    const path = cleanPath(typeof source === 'string' ? source : isObject(source) && typeof source['path'] === 'string' ? source['path'] : '');
-    // As the Directory ids a plugin: by its location, unless that is its marketplace's own, then by marketplace and name.
-    const location = locationId(repo, path);
-    const sha = (list.find((r) => r.scope === 'user') ?? list[0])?.gitCommitSha;
-    items.push({
-      kind: 'plugin', name: id, source: path ? `${repo}/${path}` : repo,
-      id: location === locationId(marketRepo, '') ? `${location}._.${idSegment(name).toLowerCase()}` : location,
-      commit: typeof sha === 'string' ? sha : null,
-    });
+  const records = readJson(recordsFile), markets = readJson(join(dirname(recordsFile), 'known_marketplaces.json'));
+  for (const [plugin, list] of Object.entries(isObject(records) && isObject(records['plugins']) ? records['plugins'] : {})) {
+    const installs = Array.isArray(list) ? list.filter(isObject) : [];
+    const record = installs.find((r) => r['scope'] === 'user') ?? installs[0];
+    if (plugin === own || !plugin.includes('@') || !record) continue;
+    const market = isObject(markets) ? markets[plugin.slice(plugin.lastIndexOf('@') + 1)] : undefined;
+    const source = isObject(market) && isObject(market['source']) ? market['source']['repo'] ?? market['source']['url'] : undefined;
+    const location = isObject(market) && typeof market['installLocation'] === 'string' ? market['installLocation'] : undefined;
+    items.push(pluginItem('Claude Code', plugin, source, location && join(location, '.claude-plugin', 'marketplace.json'), record['gitCommitSha']));
+  }
+  const codex = codexHome();
+  let tables = new Map<string, Record<string, string>>();
+  try { tables = tomlTables(readFileSync(join(codex, 'config.toml'), 'utf8')); } catch { /* no config: no plugin */ }
+  for (const header of tables.keys()) {
+    const plugin = /^plugins\."([^"]+@[^"/]+)"$/.exec(header)?.[1];
+    if (!plugin || plugin === own) continue;
+    const market = plugin.slice(plugin.lastIndexOf('@') + 1);
+    // Codex clones each marketplace there, with the commit it installed from.
+    const clone = join(codex, '.tmp', 'marketplaces', market);
+    const revision = (readJson(join(clone, '.codex-marketplace-install.json')) as { revision?: unknown } | undefined)?.revision;
+    items.push(pluginItem('Codex', plugin, tables.get(`marketplaces.${market}`)?.['source'], join(clone, '.claude-plugin', 'marketplace.json'), revision));
   }
   return items;
 }
 
 type Rating = { id: string; score: number; flags: string[]; ratedCommit: string | null };
+// An item's Directory rating from its index entry and its record. The rated commit is the record's ratedCommit, else, on a record
+// from before it, the default branch head the collector read, unless the marketplace pins the item to a commit or ref.
+async function ratingOf(kind: string, id: string, entry: Doc): Promise<Rating> {
+  const r = await directoryFile(`records/${kind}/${id}.json`);
+  const flags = isObject(r) ? r['flags'] : undefined;
+  if (typeof entry['score'] !== 'number' || !Number.isFinite(entry['score']) || !Array.isArray(flags) || !flags.every((f) => typeof f === 'string')) throw new Error(`records/${kind}/${id}.json or its index entry holds no score or flags`);
+  const head = isObject(r) && isObject(r['maintenance']) && (r['pin'] === undefined || r['pin'] === 'marketplace-commit' || r['pin'] === 'none') ? r['maintenance']['headSha'] : undefined;
+  const rated = isObject(r) ? r['ratedCommit'] ?? head : undefined;
+  return { id, score: entry['score'], flags, ratedCommit: typeof rated === 'string' && SHA.test(rated) ? rated : null };
+}
+
 // Doctor's advice per installed third-party item: its Directory score and safety flags, a note when the installed commit is not
-// the rated one, or that it is unrated. Advice only: a flag fails no check, and one skipped line says why the Directory was not read.
+// the rated one, or that it is unrated. Advice only: a flag fails no check, and a skipped line says what the Directory did not give.
 async function directoryFindings(): Promise<Check[]> {
-  const items = installedItems();
-  if (!items.length) return [];
+  let items: Installed[], listed: Doc[];
   try {
+    items = installedItems();
+    if (!items.length) return [];
     const index = await directoryFile('index.json');
-    const listed = isObject(index) && Array.isArray(index['items']) ? index['items'].filter(isObject) : [];
+    listed = isObject(index) && Array.isArray(index['items']) ? index['items'].filter(isObject) : [];
     if (!listed.length) throw new Error('index.json lists no items');
-    return await Promise.all(items.map(async ({ kind, name, source, id, commit }): Promise<Check> => {
-      const entry = DIRECTORY_ID.test(id) ? listed.find((i) => i['kind'] === kind && i['id'] === id) : undefined;
-      let rating: Rating | null = null;
-      if (entry) {
-        const record = await directoryFile(`records/${kind}/${id}.json`);
-        const r = isObject(record) ? record : {};
-        const rated = r['ratedCommit'] ?? (isObject(r['maintenance']) ? r['maintenance']['headSha'] : undefined);
-        rating = {
-          id, score: Number(entry['score']),
-          flags: Array.isArray(r['flags']) ? r['flags'].map(String) : [],
-          ratedCommit: typeof rated === 'string' && /^[0-9a-f]{40}$/.test(rated) ? rated : null,
-        };
-      }
-      const differs = rating?.ratedCommit && commit && rating.ratedCommit !== commit ? `, installed commit ${commit.slice(0, 12)} is not the rated ${rating.ratedCommit.slice(0, 12)}` : '';
-      const text = rating ? `score ${rating.score}, ${rating.flags.length ? `flags ${rating.flags.join(', ')}` : 'no flags'}${differs}` : 'unrated';
-      return { id: `directory:${kind}:${name}`, status: 'advice', text: printable(`Directory: ${name} (${kind}, ${source}): ${text}`), directory: { source, installedCommit: commit, rating } };
-    }));
   } catch (e) {
     return [{ id: 'directory', status: 'skipped', text: printable(`Directory ratings not read: ${(e as Error).message}`) }];
   }
+  return Promise.all(items.map(async ({ kind, name, host, source, id, commit }): Promise<Check> => {
+    const check = `directory:${kind}:${host ? `${host.toLowerCase().replace(' ', '-')}:` : ''}${name}`;
+    const label = `Directory: ${name} (${kind}${host ? ` in ${host}` : ''}${source ? `, ${source}` : ''})`;
+    const entry = id && DIRECTORY_ID.test(id) ? listed.find((i) => i['kind'] === kind && i['id'] === id) : undefined;
+    let rating: Rating | null = null;
+    try {
+      if (id && entry) rating = await ratingOf(kind, id, entry);
+    } catch (e) {
+      return { id: check, status: 'skipped', text: printable(`${label}: rating not read: ${(e as Error).message}`) };
+    }
+    const differs = rating?.ratedCommit && commit && rating.ratedCommit !== commit ? `, installed commit ${commit.slice(0, 12)} is not the rated ${rating.ratedCommit.slice(0, 12)}` : '';
+    const text = rating ? `score ${rating.score}, ${rating.flags.length ? `flags ${rating.flags.join(', ')}` : 'no flags'}${differs}` : 'unrated';
+    return { id: check, status: 'advice', text: printable(`${label}: ${text}`), directory: { source, installedCommit: commit, rating } };
+  }));
 }
 
 // The owner's steps: each kind finds its open steps from live state and checks one again when the script runs it. A kind with a

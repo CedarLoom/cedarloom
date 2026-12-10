@@ -620,9 +620,9 @@ test('cli: doctor shows the Directory\'s score and flags of each installed skill
   assert.ok(text.stdout.includes('note Directory: pdf-forms (skill, example-org/skills/pdf-forms): score 84.08, flags pipe-to-shell\n'), text.stdout);
   const checks = Object.fromEntries(JSON.parse(cli.env(env)('doctor', '--json').stdout).checks.map((c) => [c.id, c]));
   assert.deepEqual(checks['directory:skill:pdf-forms'].directory, { source: 'example-org/skills/pdf-forms', installedCommit: null, rating: { id: 'gh.example-org.skills.pdf-forms', score: 84.08, flags: ['pipe-to-shell'], ratedCommit: '0'.repeat(40) } });
-  assert.equal(checks['directory:plugin:code-review@hub'].text, 'Directory: code-review@hub (plugin, example-org/plugins/code-review): score 76.12, no flags, installed commit 111111111111 is not the rated 222222222222');
+  assert.equal(checks['directory:skill:pdf-forms'].status, 'advice');
+  assert.equal(checks['directory:plugin:claude-code:code-review@hub'].text, 'Directory: code-review@hub (plugin in Claude Code, example-org/plugins/code-review): score 76.12, no flags, installed commit 111111111111 is not the rated 222222222222');
   assert.equal(checks['directory:skill:own-notes'].text, 'Directory: own-notes (skill, someone/notes): unrated');
-  assert.equal(checks['directory:skill:own-notes'].status, 'advice');
 });
 
 test('cli: doctor advises on a project auto memory past 200 lines or 25 KB, named by the repository of its sessions', () => {
