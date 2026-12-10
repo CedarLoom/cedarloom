@@ -42,6 +42,8 @@ test('report: the page holds each ended task of the watcher with its day, outcom
     closed('Acme/Widget', 7, '2026-11-02T10:00:00.000Z'),
     failed('acme/widget', 8, '2026-11-01T10:00:00.000Z'),
     closed('acme/tool', 9, '2026-11-02T11:00:00.000Z', 'closed'),
+    // A red branch's fix worker carries its owner issue, and is a fix.
+    { ...failed('acme/tool', 20, '2026-11-01T12:00:00.000Z'), kind: 'fix' },
     { ...failed('acme/tool', 10, '2026-11-02T12:00:00.000Z'), outcome: null, pr: 11 },
   ]));
   const r = spawnSync(process.execPath, [SCRIPT, '--since', 'all'], { env: { ...process.env, CLAUDE_CONFIG_DIR: FIXTURES, CODEX_HOME: join(FIXTURES, 'codex'), HOME: root, XDG_STATE_HOME: join(root, 'state'), XDG_CONFIG_HOME: join(root, 'config') }, encoding: 'utf8' });
@@ -49,9 +51,10 @@ test('report: the page holds each ended task of the watcher with its day, outcom
   const page = readFileSync(join(root, 'state', 'cedarloom', 'report.html'), 'utf8');
   const data = JSON.parse(/<script type="application\/json" id="data">(.*?)<\/script>/s.exec(page)[1]);
   // Merged with nothing against it: 75 of the 75 known points. Not merged and without CI or tokens: rounds 15 and owner 10 of 75.
-  const row = { hours: null, rounds: 0, shares: { time: {}, tokens: null }, model: null, host: null, pr: null, issue: null };
+  const row = { before: false, hours: null, rounds: 0, shares: { time: {}, tokens: null }, model: null, host: null, pr: null, issue: null };
   assert.deepEqual(data.tasks, [
     { ...row, day: '2026-11-01', outcome: 'failed', repo: 'acme/widget', score: 33, host: 'claude', work: 'issue', issue: 8 },
+    { ...row, day: '2026-11-01', outcome: 'failed', repo: 'acme/tool', score: 33, host: 'claude', work: 'fix', issue: 20 },
     { ...row, day: '2026-11-02', outcome: 'merged', repo: 'acme/widget', score: 100, hours: 0, work: 'follow-up', pr: 7 },
     { ...row, day: '2026-11-02', outcome: 'closed', repo: 'acme/tool', score: 33, work: 'follow-up', pr: 9 },
   ]);

@@ -59,7 +59,7 @@ td.n { text-align: right; }
     <div class="card"><h2>Rounds to merge per day</h2><p class="sub">The mean follow-up and conflict rounds of the merged tasks.</p><div class="plot"><canvas id="rounds"></canvas></div></div>
   </section>
   <section class="card"><h2>Phase shares</h2><p class="sub">Each phase's mean share of a task's time and tokens, this period and the one before.</p><div class="plot"><canvas id="phases"></canvas></div></section>
-  <section class="card"><h2>Tasks by group</h2><p class="sub">Each task metric per group, this period beside the one before.</p><fieldset class="choice" id="by"><legend>Split by</legend></fieldset><div id="groups"></div></section>
+  <section class="card"><h2>Tasks by group</h2><p class="sub">Each task metric and the largest phase shares per group, this period beside the one before.</p><fieldset class="choice" id="by"><legend>Split by</legend></fieldset><div id="groups"></div></section>
   <section class="card"><h2>Lowest scores</h2><p class="sub">The ten tasks of the period with the lowest scores.</p><div id="worst"></div></section>
   <section class="card"><h2>Tool error rate per day</h2><p class="sub">Tool calls whose result was an error, of all tool calls that day.</p><div class="plot"><canvas id="errors"></canvas></div></section>
   <section class="pair">
@@ -108,7 +108,7 @@ const HOSTS = { claude: 'Claude Code', codex: 'Codex', antigravity: 'Antigravity
 const HOST_IDS = Object.keys(HOSTS);
 // The hosts with sessions in the data, which the host filter offers.
 const PRESENT = HOST_IDS.filter((h) => [...DATA.scan.usage, ...DATA.scan.tokens].some((r) => r.host === h));
-// The picks in the URL fragment (#project=<name>&host=<host>&split=host), else all hosts, all projects and tokens by model. A change
+// The picks in the URL fragment (#project=<name>&host=<host>&split=host&by=model|host|work), else all hosts, all projects and tokens by model. A change
 // reloads the page, which draws everything again from the inlined data.
 const PICKS = new Set([...REPOS].flatMap(([repo, { folders }]) => [...(repo === null ? [] : [repo]), ...folders.keys()]));
 const wanted = new URLSearchParams(location.hash.slice(1));
@@ -127,10 +127,9 @@ const inProject = (r) => !PROJECT || (REPO_PICKED ? r.repo === PROJECT : r.proje
 const shown = (r) => (!HOST || r.host === HOST) && inProject(r);
 // The watcher's finished tasks of the period and of the one before it, as long (none for all): a host pick keeps the tasks with their
 // most tokens on that host, a repository pick the repository's tasks.
-const SINCE = DATA.scan.since?.slice(0, 10) ?? '';
 const taskRows = DATA.tasks.filter((r) => (!HOST || r.host === HOST) && (!REPO_PICKED || r.repo === PROJECT));
-const TASKS = taskRows.filter((r) => r.day >= SINCE);
-const BEFORE = SINCE ? taskRows.filter((r) => r.day < SINCE) : null;
+const TASKS = taskRows.filter((r) => !r.before);
+const BEFORE = DATA.scan.since ? taskRows.filter((r) => r.before) : null;
 const scan = { ...DATA.scan, usage: DATA.scan.usage.filter(shown), tokens: DATA.scan.tokens.filter(shown) };
 scan.sessions = new Set([...scan.usage, ...scan.tokens].map((r) => `${r.host}\0${r.project}\0${r.session}`)).size;
 {
@@ -242,6 +241,10 @@ const TASK_METRICS = [
   ['Hours to merge', (rs) => median(rs.filter(isMerged).map((r) => r.hours)), decimal],
   ['Rounds to merge', (rs) => mean(rs.filter(isMerged).map((r) => r.rounds)), decimal],
 ];
+// The phases of a task, and the mean share of phase p in the time or tokens (key) of the tasks rs that have that measure; a task of no
+// duration has no time shares.
+const PHASES = ['queued', 'claimed', 'build', 'push', 'ci', 'review', 'fix', 'owner', 'merge', 'wait'];
+const phaseShare = (rs, key, p) => mean(rs.filter((r) => Object.keys(r.shares[key] ?? {}).length).map((r) => r.shares[key][p] ?? 0)) ?? 0;
 const tasksByDay = byDay(TASKS);
 const taskSeries = TASK_METRICS.map(([, f]) => DAYS.map((d) => f(tasksByDay.get(d) ?? [])));
 const tiles = [
@@ -317,14 +320,13 @@ for (const [id, m] of [['score', 1], ['hours', 2], ['rounds', 3]]) {
 // Phase shares: per phase, its mean share of a task's time, and of its tokens over the tasks whose tokens are known.
 {
   const canvas = document.getElementById('phases');
-  const phases = ['queued', 'claimed', 'build', 'push', 'ci', 'review', 'fix', 'owner', 'merge', 'wait'];
   const colors = [...SERIES, RAMP[6], token('--axis')];
   const bars = [['Time', TASKS, 'time'], ...(BEFORE ? [['Time, period before', BEFORE, 'time']] : []), ['Tokens', TASKS, 'tokens'], ...(BEFORE ? [['Tokens, period before', BEFORE, 'tokens']] : [])];
-  const share = ([, rs, key], p) => mean(rs.filter((r) => r.shares[key]).map((r) => r.shares[key][p] ?? 0)) ?? 0;
-  const shown = phases.filter((p) => bars.some((b) => share(b, p) > 0));
+  const share = ([, rs, key], p) => phaseShare(rs, key, p);
+  const shown = PHASES.filter((p) => bars.some((b) => share(b, p) > 0));
   new Chart(canvas, {
     type: 'bar',
-    data: { labels: bars.map(([label]) => label), datasets: shown.map((p) => ({ label: p, data: bars.map((b) => share(b, p)), backgroundColor: colors[phases.indexOf(p)], borderColor: SURFACE, borderWidth: 1, maxBarThickness: 24 })) },
+    data: { labels: bars.map(([label]) => label), datasets: shown.map((p) => ({ label: p, data: bars.map((b) => share(b, p)), backgroundColor: colors[PHASES.indexOf(p)], borderColor: SURFACE, borderWidth: 1, maxBarThickness: 24 })) },
     options: { indexAxis: 'y', plugins: { legend: legend(shown.length), tooltip: { mode: 'index', callbacks: { label: (c) => `${c.dataset.label}: ${percent.format(c.parsed.x)}` } } }, scales: { x: { stacked: true, beginAtZero: true, max: 1, ticks: { callback: (v) => percent.format(v) } }, y: { stacked: true, grid: { display: false } } } },
   });
   table(canvas, ['Phase', ...bars.map(([label]) => label)], shown.map((p) => [p, ...bars.map((b) => percent.format(share(b, p)))]));
@@ -336,7 +338,9 @@ for (const [id, m] of [['score', 1], ['hours', 2], ['rounds', 3]]) {
   const name = (v) => (v === null ? 'not recorded' : key === 'host' ? HOSTS[v] ?? v : v);
   const groups = [...new Set([...TASKS, ...(BEFORE ?? [])].map((r) => r[key]))].sort((a, b) => (a === null) - (b === null) || (a < b ? -1 : 1));
   const periods = [TASKS, ...(BEFORE ? [BEFORE] : [])];
-  const metrics = [['Tasks', (rs) => rs.length, full], ...TASK_METRICS];
+  const largest = (rs, key) => PHASES.map((p) => [p, phaseShare(rs, key, p)]).filter(([, v]) => v > 0).sort(([, a], [, b]) => b - a)[0] ?? null;
+  const phase = { format: ([p, v]) => `${p} ${percent.format(v)}` };
+  const metrics = [['Tasks', (rs) => rs.length, full], ...TASK_METRICS, ['Largest share of time', (rs) => largest(rs, 'time'), phase], ['Largest share of tokens', (rs) => largest(rs, 'tokens'), phase]];
   const head = [{ repo: 'Repository', model: 'Model', host: 'Host', work: 'Work class' }[key], ...metrics.flatMap(([label]) => (BEFORE ? [label, `${label}, before`] : [label]))];
   const rows = groups.map((g) => [name(g), ...metrics.flatMap(([, f, format]) => periods.map((rs) => shownAs(f(rs.filter((r) => r[key] === g)), format)))]);
   document.getElementById('groups').append(rows.length ? grid(head, rows) : 'No finished tasks.');

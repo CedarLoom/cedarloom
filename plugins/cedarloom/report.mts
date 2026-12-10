@@ -38,37 +38,44 @@ function json(script: string, args: string[]): unknown {
   return JSON.parse(r.stdout);
 }
 
-// A finished task of the watcher on the page: the day of its end, its outcome, repository (null when it is no repository name, hashed
-// as the scan hashes it with --hash-projects), score, hours to merge, rounds, phase shares, the model and host of its most tokens
-// (the host of its first worker where no tokens are known), its work class, issue and pull request; no other field reaches the page.
-type Row = { day: string; outcome: string; repo: string | null; score: number; hours: number | null; rounds: number; shares: Shares; model: string | null; host: string | null; work: 'issue' | 'fix' | 'follow-up'; issue: number | null; pr: number | null };
+// A finished task of the watcher on the page: the day of its end, whether it ended in the period before, its outcome, repository (null
+// when it is no repository name, hashed as the scan hashes it with --hash-projects), score, hours to merge, rounds, phase shares, the
+// model and the host with its most tokens (the host of its first worker where no tokens are known), its work class, issue and pull
+// request; no other field reaches the page.
+type Row = { day: string; before: boolean; outcome: string; repo: string | null; score: number; hours: number | null; rounds: number; shares: Shares; model: string | null; host: string | null; work: 'issue' | 'fix' | 'follow-up'; issue: number | null; pr: number | null };
 
-// The watcher's tasks (watcher/tasks.jsonl) that ended from the start of the period before since (an ISO date; as long as since to
-// now) to today, so the page compares the two; with since null, all.
+// The key of rows with the most tokens, null without tokens.
+function most(rows: Tokens[], key: (r: Tokens) => string): string | null {
+  const sums = new Map<string, number>();
+  for (const r of rows) sums.set(key(r), (sums.get(key(r)) ?? 0) + r.input_tokens + r.output_tokens + r.cache_creation_input_tokens);
+  return [...sums].filter(([, n]) => n > 0).sort(([, a], [, b]) => b - a)[0]?.[0] ?? null;
+}
+
+// The watcher's tasks (watcher/tasks.jsonl) that ended from the start of the period before since (an ISO time; as long as since to
+// now) to today, so the page compares the two; with since null, all, none before.
 function tasks(file: string, since: string | null, hashed: boolean): Row[] {
   const now = new Date().toISOString();
-  const from = since ? new Date(2 * Date.parse(since) - Date.parse(now)).toISOString().slice(0, 10) : '';
+  const from = since ? new Date(2 * Date.parse(since) - Date.parse(now)).toISOString() : '';
   return fold(read(file)).flatMap((t): Row[] => {
-    const day = t.end?.slice(0, 10);
     // A clock that ran ahead can write an end after today.
-    if (!day || !t.outcome || day > now.slice(0, 10) || day < from) return [];
+    if (!t.end || !t.outcome || t.end.slice(0, 10) > now.slice(0, 10) || t.end < from) return [];
     // In lower case, as the scan names a repository.
     const named = USAGE_REPO.test(t.repo) ? t.repo.toLowerCase() : '';
     const repo = named && hashed ? createHash('sha256').update(named).digest('hex').slice(0, 12) : named;
-    const top = t.jobs.flatMap((j) => j.tokens ?? []).sort((a, b) => spent(b) - spent(a))[0];
+    const spent = t.jobs.flatMap((j) => j.tokens ?? []);
     return [{
-      day, outcome: t.outcome, repo: repo || null, score: score(t)!, hours: hoursToMerge(t), rounds: rounds(t), shares: shares(t, now),
-      model: top?.model ?? null, host: top?.host ?? t.jobs.find((j) => j.host)?.host ?? null,
-      work: t.issue !== null ? 'issue' : t.jobs.some((j) => j.kind === 'fix') ? 'fix' : 'follow-up', issue: t.issue, pr: t.pr,
+      day: t.end.slice(0, 10), before: since !== null && t.end < since, outcome: t.outcome, repo: repo || null, score: score(t)!, hours: hoursToMerge(t), rounds: rounds(t), shares: shares(t, now),
+      model: most(spent, (r) => r.model), host: most(spent, (r) => r.host) ?? t.jobs.toSorted((a, b) => a.start.localeCompare(b.start)).find((j) => j.host)?.host ?? null,
+      // A red branch's or an alert's fix worker can carry its owner issue: its fix decides.
+      work: t.jobs.some((j) => j.kind === 'fix') ? 'fix' : t.issue !== null ? 'issue' : 'follow-up', issue: t.issue, pr: t.pr,
     }];
   }).sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0));
 }
-const spent = (r: Tokens) => r.input_tokens + r.output_tokens + r.cache_creation_input_tokens;
 
-// The tasks of the period (from since, an ISO date, or all) counted per day of their end and outcome, for the summary.
-function outcomes(rows: Row[], since: string | null): { day: string; outcome: string; count: number }[] {
+// The tasks of the period counted per day of their end and outcome, for the summary.
+function outcomes(rows: Row[]): { day: string; outcome: string; count: number }[] {
   const counts = new Map<string, number>();
-  for (const r of rows.filter((r) => !since || r.day >= since.slice(0, 10))) counts.set(`${r.day}\0${r.outcome}`, (counts.get(`${r.day}\0${r.outcome}`) ?? 0) + 1);
+  for (const r of rows.filter((r) => !r.before)) counts.set(`${r.day}\0${r.outcome}`, (counts.get(`${r.day}\0${r.outcome}`) ?? 0) + 1);
   return [...counts].sort(([a], [b]) => (a < b ? -1 : 1)).map(([key, count]) => { const [day = '', outcome = ''] = key.split('\0'); return { day, outcome, count }; });
 }
 
@@ -83,7 +90,7 @@ function report(args: string[]) {
   const rows = tasks(join(dir, 'watcher', 'tasks.jsonl'), scan.since, values['hash-projects'] === true);
   const mishaps = json('mishap.mts', ['list', '--json']) as Parameters<typeof summary>[0]['mishaps'];
   if (values.summary) {
-    const data = { scan, mishaps, outcomes: outcomes(rows, scan.since) };
+    const data = { scan, mishaps, outcomes: outcomes(rows) };
     const { version } = JSON.parse(readFileSync(join(here, '.claude-plugin', 'plugin.json'), 'utf8')) as { version: string };
     const period = values.since ?? '7d';
     const text = summary(data, { plugin_version: version, host: values.host ?? 'all', period: /^\d{4}-\d\d-\d\d/.test(period) ? period.slice(0, 10) : period });
@@ -98,7 +105,8 @@ function report(args: string[]) {
   const parts: Record<string, string> = {
     '/*CHART*/': readFileSync(join(here, 'vendor/chart.umd.min.js'), 'utf8'),
     '/*MATRIX*/': readFileSync(join(here, 'vendor/chartjs-chart-matrix.min.js'), 'utf8'),
-    '/*DATA*/': JSON.stringify({ scan, mishaps, tasks: rows }).replaceAll('<', '\\u003c'),
+    // --host keeps the tasks with their most tokens on that host, as the page's host pick does.
+    '/*DATA*/': JSON.stringify({ scan, mishaps, tasks: values.host === undefined ? rows : rows.filter((r) => r.host === values.host) }).replaceAll('<', '\\u003c'),
   };
   const page = readFileSync(join(here, 'report.html'), 'utf8').replace(/\/\*(CHART|MATRIX|DATA)\*\//g, (marker) => parts[marker]!);
   mkdirSync(dir, { recursive: true });

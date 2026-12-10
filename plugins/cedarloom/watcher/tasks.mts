@@ -216,7 +216,7 @@ export function shares(t: Task, now: string): Shares {
     const p = j.kind === 'build' || j.kind === 'fix' ? 'build' : 'fix';
     byPhase[p] = (byPhase[p] ?? 0) + (total(j.tokens) ?? 0);
   }
-  return { time: share(ms, Date.parse(end) - Date.parse(t.start)), tokens: tokens ? share(byPhase, tokens) : null };
+  return { time: share(ms, Date.parse(end) - Date.parse(t.start)), tokens: tokens === null ? null : share(byPhase, tokens) };
 }
 
 // The tasks that ended at or after --since, or have not ended, oldest first, each with its score and phase shares.
