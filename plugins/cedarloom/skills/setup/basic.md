@@ -13,6 +13,7 @@ Basic adds only keys the machine config lacks and changes no key it sets, so a r
 - Features and mode: none written. A value a config layer sets stays; elsewhere the defaults hold (`rules`, `guard` and `away` on, `monitor` off, mode `here`).
 - Watch, with Claude Code selected: the repository's entry `{ "path": "<absolute path of the repository root>" }`, where no `watch` entry names the repository and owner discovery misses it: in `watch.repos["<owner/repo>"]` where `watch.owners` lacks its owner, else under `watch.owners["<owner>"].repos` where `gh repo view <owner/repo> --json isFork` reports a fork, which discovery skips.
 - Labels: the missing ones, as in [Labels](config.md#labels).
+- Status line: where [Status line](config.md#status-line) offers it, the plan names its setting as an optional user's step.
 - The warnings of [Warnings](SKILL.md#5-warnings).
 
 ## Plan and apply
