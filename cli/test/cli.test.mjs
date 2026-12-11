@@ -20,6 +20,7 @@ test('cli: each command parses to its arguments, and a wrong one is refused', ()
     [['watch', 'add', 'acme/site'], { name: 'watch add', target: 'acme/site' }],
     [['watch', 'add', 'acme/site', 'src/site'], { name: 'watch add', target: 'acme/site', path: resolve('src/site') }],
     [['watch', 'remove', 'acme/site'], { name: 'watch remove', target: 'acme/site' }],
+    [['watch', 'list', '--json'], { name: 'watch list', json: true }],
     [['config', 'show'], { name: 'config show', json: false }],
     [['config', 'show', '--json'], { name: 'config show', json: true }],
     [['doctor'], { name: 'doctor', json: false }],
@@ -45,7 +46,7 @@ test('cli: each command parses to its arguments, and a wrong one is refused', ()
     [['config', 'set', 'watch.repos.o/site.priority.io.path', '/srv/site'], { name: 'config set', key: ['watch', 'repos', 'o/site.priority.io', 'path'], value: '/srv/site' }],
     [['config', 'set', 'watch.repos.o/site.github.io.enabled', 'false'], { name: 'config set', key: ['watch', 'repos', 'o/site.github.io', 'enabled'], value: false }],
   ]) assert.deepEqual(parse(argv), command, argv.join(' '));
-  for (const argv of [[], ['begin'], ['start', 'now'], ['pause'], ['pause', 'acme'], ['pause', 'o/r.git'], ['merge', 'yes', 'o/r'], ['watch', 'remove', 'o/r', 'path'], ['watch', 'list'], ['config', 'set', 'a..b', '1'], ['config', 'set', '__proto__.maxWorkers', '1'], ['config', 'set', 'merge'], ['watch', 'add', 'o/r', ''], ['logs', '-n'], ['logs', '-n', '-5'], ['logs', '-x'], ['doctor', '--yaml'], ['doctor', '--json', '--json'], ['todo', '--script'], ['todo', '--json', '--script', 'f'], ['report', '3w'], ['report', '--project', '--hash-projects'], ['queue', 'add', 'o/r'], ['queue', 'move', 'o/r#1'], ['queue', 'add', 'o/r#1', '0'], ['queue', 'list'], ['tasks', '--since'], ['tasks', '--yaml'], ['lint', 'a', 'b'], ['lint', '--yaml'], ['lint', '--json', '--json'], ['lint', '']]) {
+  for (const argv of [[], ['begin'], ['start', 'now'], ['pause'], ['pause', 'acme'], ['pause', 'o/r.git'], ['merge', 'yes', 'o/r'], ['watch', 'remove', 'o/r', 'path'], ['watch', 'list', 'acme'], ['config', 'set', 'a..b', '1'], ['config', 'set', '__proto__.maxWorkers', '1'], ['config', 'set', 'merge'], ['watch', 'add', 'o/r', ''], ['logs', '-n'], ['logs', '-n', '-5'], ['logs', '-x'], ['doctor', '--yaml'], ['doctor', '--json', '--json'], ['todo', '--script'], ['todo', '--json', '--script', 'f'], ['report', '3w'], ['report', '--project', '--hash-projects'], ['queue', 'add', 'o/r'], ['queue', 'move', 'o/r#1'], ['queue', 'add', 'o/r#1', '0'], ['queue', 'list'], ['tasks', '--since'], ['tasks', '--yaml'], ['lint', 'a', 'b'], ['lint', '--yaml'], ['lint', '--json', '--json'], ['lint', '']]) {
     assert.throws(() => parse(argv), Error, argv.join(' '));
   }
 });
@@ -741,6 +742,22 @@ test('cli: watch add and remove keep one entry per repository, under its owner o
   assert.deepEqual(edit({ watch: { owners: { acme: { enabled: false } } } }, parse(['watch', 'add', 'acme/api'])).watch.owners.acme, { enabled: false, repos: { 'acme/api': { enabled: true } } });
   assert.throws(() => edit(doc, parse(['watch', 'add', 'other/x'])), /give the path of its clone, or watch its owner/);
   assert.deepEqual(edit(doc, parse(['watch', 'remove', 'acme'])).watch.owners, {});
+});
+
+test('cli: watch list prints each owner\'s repositories but the switched-off one, the single repository, and their pause and merge', () => {
+  const { home, cli } = setup(JSON.stringify({ merge: true, repos: { 'o/r': { merge: false } }, watch: { owners: { acme: { repos: { 'acme/old': { enabled: false } } } }, repos: { 'o/r': { path: '/tmp/o-r' } }, paused: ['acme/site'] } }));
+  const bin = join(home, 'bin');
+  mkdirSync(bin);
+  const node = (name, extra = {}) => JSON.stringify({ nameWithOwner: name, isArchived: false, isFork: false, viewerPermission: 'WRITE', ...extra });
+  writeFileSync(join(bin, 'gh'), `#!/bin/sh
+case "$1 $2" in
+  "api graphql") printf '%s\\n' '${node('acme/site')}' '${node('acme/old')}' '${node('acme/fork', { isFork: true })}' '${node('acme/api', { viewerPermission: 'READ' })}';;
+  *) echo 'gh: Not Found (HTTP 404)' >&2; exit 1;;
+esac
+`, { mode: 0o755 });
+  const out = cli.env({ PATH: `${bin}:/usr/bin:/bin` })('watch', 'list', '--json');
+  assert.equal(out.status, 0, out.stderr);
+  assert.deepEqual(JSON.parse(out.stdout), { repos: [{ repo: 'acme/site', paused: true, merge: true }, { repo: 'o/r', paused: false, merge: false }] });
 });
 
 test('cli: queue writes the queue file in the watcher\'s state folder and lists it, and refuses an issue queued twice', () => {
