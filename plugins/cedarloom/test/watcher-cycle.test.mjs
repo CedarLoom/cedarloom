@@ -65,6 +65,8 @@ test('watcher: ended names sessions of its worktree with their tokens', () => {
   const reply = (id) => JSON.stringify({ cwd: '/w/job-s', timestamp: new Date().toISOString(), type: 'assistant', message: { id, model: 'claude-opus-5-5', content: [], usage: { input_tokens: 10, output_tokens: 1 } } });
   writeFileSync(join(folder, 's1.jsonl'), `${reply('m1')}\n`);
   writeFileSync(join(folder, 's2.jsonl'), `${reply('m2')}\n`);
+  // An interrupted turn: a tool call under the <synthetic> model, which used no tokens.
+  writeFileSync(join(folder, 's3.jsonl'), `${JSON.stringify({ cwd: '/w/job-s', timestamp: new Date().toISOString(), type: 'assistant', message: { id: 'm3', model: '<synthetic>', content: [{ type: 'tool_use', id: 't3', name: 'Bash', input: {} }], usage: { input_tokens: 0, output_tokens: 0 } } })}\n`);
   const [event] = poll([{ job: 'failed', runtime: adapter, repo: 'o/r', branch: 'fix/1-x', issue: 1, started, host: 'claude' }]);
-  assert.deepEqual([event.sessions, event.tokens], [['s1', 's2'], [{ host: 'claude', model: 'claude-opus-5-5', account: null, input_tokens: 20, output_tokens: 2, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 }]]);
+  assert.deepEqual([event.sessions, event.tokens], [['s1', 's2', 's3'], [{ host: 'claude', model: 'claude-opus-5-5', account: null, input_tokens: 20, output_tokens: 2, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 }]]);
 });

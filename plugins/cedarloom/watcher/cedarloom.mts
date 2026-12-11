@@ -135,10 +135,12 @@ const SCAN = fileURLToPath(new URL('../scan.mts', import.meta.url));
 function spent(job: Job): { tokens: Tokens[] | null; sessions: string[] | null } {
   const none = (why: string) => { log(`${job.repo}: job ${job.job}: tokens not read: ${why}`); return { tokens: null, sessions: null }; };
   if (!job.worktree) return none('its status named no worktree');
-  let rows: (Tokens & { session: string })[];
-  try { rows = (JSON.parse(exec(process.execPath, [SCAN, '--json', '--since', job.started, ...(job.host ? ['--host', job.host] : []), '--worktree', job.worktree])) as { tokens: (Tokens & { session: string })[] }).tokens; } catch (e) { return none(message(e)); }
-  if (!rows.length) log(`${job.repo}: job ${job.job}: no session found in its worktree since its start`);
-  return { tokens: tokensOf(rows), sessions: [...new Set(rows.map((r) => r.session))] };
+  let scan: { usage: { session: string }[]; tokens: (Tokens & { session: string })[] };
+  try { scan = JSON.parse(exec(process.execPath, [SCAN, '--json', '--since', job.started, ...(job.host ? ['--host', job.host] : []), '--worktree', job.worktree])); } catch (e) { return none(message(e)); }
+  // A session can have tool rows and no token row: an interrupted turn's <synthetic> model used no tokens.
+  const sessions = [...new Set([...scan.tokens, ...scan.usage].map((r) => r.session))];
+  if (!sessions.length) log(`${job.repo}: job ${job.job}: no session found in its worktree since its start`);
+  return { tokens: tokensOf(scan.tokens), sessions };
 }
 // A runtime, model or effort name as stored; one given as a path is stored as other.
 const NAME = /^[\w.:@-]{1,100}$/;
