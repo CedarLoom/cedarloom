@@ -39,7 +39,7 @@ jobs:
           inputs: .github
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 22.24.0
+          node-version: 26.13.0
       - name: Install pnpm
         run: | # zizmor: ignore[adhoc-packages] the exact version that packageManager in package.json pins
           npm install --global "$(node -p 'require("./package.json").packageManager')" --no-audit --no-fund
@@ -62,7 +62,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 22.24.0
+          node-version: 26.13.0
       - name: Install pnpm
         run: | # zizmor: ignore[adhoc-packages] the exact version that packageManager in package.json pins
           npm install --global "$(node -p 'require("./package.json").packageManager')" --no-audit --no-fund
@@ -99,7 +99,7 @@ jobs:
       fail-fast: false
       matrix:
         # 22.18.0 is the lowest Node.js that strips types by default (README Requirements): its bundled stripper is older than the current one's.
-        node: ['22.24.0', '22.18.0']
+        node: ['26.13.0', '22.18.0']
     runs-on: ubuntu-latest
     timeout-minutes: 8
     permissions:
@@ -134,7 +134,7 @@ jobs:
           fetch-depth: 2
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 22.24.0
+          node-version: 26.13.0
       - name: Install pnpm
         run: | # zizmor: ignore[adhoc-packages] the exact version that packageManager in package.json pins
           npm install --global "$(node -p 'require("./package.json").packageManager')" --no-audit --no-fund

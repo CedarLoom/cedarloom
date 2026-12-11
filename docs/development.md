@@ -31,7 +31,7 @@ Coverage floors (`.github/coverage.json`):
 
 `cli` runs the tests in `cli/test/` on Linux, then installs the root `package.json` with pnpm and packs the `cedarloom` command with `npm pack` (its `prepack` builds `cli/src/*.mts` to JavaScript with the root TypeScript), installs the package into an empty prefix and runs `cedarloom --help` ([npm](releasing.md#npm)).
 
-`plugin-tests` runs the tests in `plugins/*/test/` with Node.js alone (no install, no app) on Linux, on Node.js 22.24.0 and 22.18.0, the lowest version the README's Requirements admit. No job runs on macOS: run the plugin tests on a Mac before you push a change to platform-specific code. The report page test renders the page in `CHROME_PATH`, else in Google Chrome at its default path, as on the runners; locally it skips without either.
+`plugin-tests` runs the tests in `plugins/*/test/` with Node.js alone (no install, no app) on Linux, on Node.js 26.13.0 (the dev container's version) and 22.18.0 (the lowest version the README's Requirements admit). Every other job runs Node.js 26.13.0. No job runs on macOS: run the plugin tests on a Mac before you push a change to platform-specific code. The report page test renders the page in `CHROME_PATH`, else in Google Chrome at its default path, as on the runners; locally it skips without either.
 
 `checks-core` runs:
 
