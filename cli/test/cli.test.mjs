@@ -370,7 +370,7 @@ test('cli: overview joins the watcher\'s jobs and log with the watched repositor
     '',
   ].join('\n'));
   const open = (n, repo, title, labels, comments) => ({ number: n, title, url: `https://github.com/${repo}/pull/${n}`, repository: { nameWithOwner: repo }, mergeStateStatus: 'BLOCKED', labels: { nodes: labels.map((name) => ({ name })) }, commits: { nodes: [{ commit: { statusCheckRollup: { state: 'FAILURE' } } }] }, comments: { nodes: comments } });
-  const followUp = (login, n) => ({ author: { login }, body: `CedarLoom follow-up ${n} of 2 at ${'a'.repeat(40)}: CI red: checks. A worker is on it.` });
+  const followUp = (login, n) => ({ author: { login }, body: `CedarLoom follow-up ${n} of 6 at ${'a'.repeat(40)}: CI red: checks. A worker is on it.` });
   const data = {
     viewer: { login: 'me' },
     open: { issueCount: 3, nodes: [
@@ -415,7 +415,7 @@ test('cli: overview joins the watcher\'s jobs and log with the watched repositor
 
   const text = run('overview');
   assert.equal(text.status, 0, text.stderr);
-  assert.match(text.stdout, /^o\/r#3 .* 2\/2 .* https:\/\/github\.com\/o\/r\/pull\/3\n  needs-owner: 2 follow-ups ran and still a failed check\n/m);
+  assert.match(text.stdout, /^o\/r#3 .* 2 .* https:\/\/github\.com\/o\/r\/pull\/3\n  needs-owner: 2 follow-ups ran and still a failed check\n/m);
   assert.match(text.stdout, /^o\/r#4 .* A title long enough[^.]*\.\.\. /m);
   assert.match(text.stdout, /^host +2 +3\+1\/20\nrepo o\/r +2\/2 +3\+1\/5$/m);
   for (const line of text.stdout.split('\n')) assert.ok(line.replace(/ *(https:\/\/\S+|URL)$/, '').length <= 80, line);

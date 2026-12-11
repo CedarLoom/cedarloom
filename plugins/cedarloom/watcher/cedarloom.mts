@@ -602,7 +602,7 @@ function countJob(job: Job, jobs: Job[]) {
 // to it, and fixed: its fix worker started or ended; empty: the repositories logged as having no commits;
 // reviewsAsked: the head each pull request last had its reviews requested at (requestReviews); prFiles: the files each open pull request
 // changes, by key(repo, n), and the head they were read at; scoped: each watched repository at its last read, by its name in lower case:
-// the open pull requests of the watcher's login (mine), which count toward maxOpenPullRequests while they lack needs-owner, read as a
+// the open pull requests the watcher's workers opened (mine), which count toward maxOpenPullRequests while they lack needs-owner, read as a
 // start checks its room since a follow-up's resume removes the label, the heads of its open pull requests, and its limits; refused: the
 // hosts that refused a worker's start or work since the watcher started, which get no start until it restarts.
 type Memory = { scoped: Map<string, { repo: string; mine: Pick<Pr, 'labels'>[]; heads: string[]; limits: Limits }>; seen: Map<string, string>; green: Map<string, Green>; labelled: Set<string>; alerted: Map<string, number>; issuesRead: Map<string, number>; asked?: boolean; discovered: Map<string, { at: number; listed: Listed[] }>; unanswered: Map<string, { state: string; reason: string }>; readyLabelled: Set<string>; labelers: Map<string, { updatedAt: string; login: string | null }>; red: Map<string, { oid: string; checked?: true; issue?: number; body?: string; fixed?: true }>; empty: Set<string>; reviewsAsked: Map<string, string>; prFiles: Map<string, { head: string; files: string[] }>; readyWaits: Set<string>; refused: Set<Host>; cleaned?: number; self?: string; machine: { incident: Incident | null } };
@@ -910,9 +910,13 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
   if (prs.length === 200) note(poll, `${repo} pull requests`, 'only the newest 200 open pull requests are watched');
   // Oldest first: the conflicts an owner's merge leaves are resolved in pull request order.
   prs.sort((a, b) => a.number - b.number);
-  // A full list may leave out some of the watcher's own: those are read on their own for maxOpenPullRequests, up to 1000, the highest
+  // Only the pull requests the watcher's workers opened count toward maxOpenPullRequests: one a job of jobs.json other than a follow-up
+  // opened, by its number or, before it is linked, its branch, and one on the branch of a worker that runs (a coordinator's).
+  const worker = (pr: Pick<Pr, 'number' | 'headRefName' | 'isCrossRepository'>) => !pr.isCrossRepository
+    && (poll.jobs.some((j) => j.repo.toLowerCase() === repo.toLowerCase() && !j.followUp && (j.pr === undefined ? j.branch === pr.headRefName : j.pr === pr.number)) || poll.running.has(branchKey(repo, pr.headRefName)));
+  // A full list may leave out some of the workers' own: the watcher's are read on their own, up to 1000, the highest
   // maxOpenPullRequests (MAX_OPEN in config.mts), each as the list's object where it has one, so a label this poll changes on it counts.
-  const mine = prs.length < 200 ? prs.filter((pr) => pr.author?.login === poll.self) : (JSON.parse(gh('pr', 'list', '-R', repo, '--state', 'open', '--author', '@me', '--limit', '1000', '--json', 'number,labels')) as Pick<Pr, 'number' | 'labels'>[]).map((o) => prs.find((pr) => pr.number === o.number) ?? o);
+  const mine = (prs.length < 200 ? prs : (JSON.parse(gh('pr', 'list', '-R', repo, '--state', 'open', '--author', '@me', '--limit', '1000', '--json', 'number,labels,headRefName,isCrossRepository')) as Pick<Pr, 'number' | 'labels' | 'headRefName' | 'isCrossRepository'>[]).map((o) => prs.find((pr) => pr.number === o.number) ?? o)).filter(worker);
   // Its limits stay those of its last config read until the next one.
   const scoped = {
     repo,
