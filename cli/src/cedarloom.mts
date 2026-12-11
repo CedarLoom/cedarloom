@@ -1797,7 +1797,7 @@ function compare(): { rows: Row[]; folders: Partial<Record<HostName, string>> } 
     // OpenCode's defaults hold no grade row and setup proposes no roles on it, so its roles have no suggestion to compare.
     if (host === 'opencode') continue;
     // A candidate's model and effort; a graded role's row on the host, else its first candidate there, else the host's default, as the
-    // loader's session line names it.
+    // loader's session line names build and light; for a graded reviewer, the row on the host, without the usage room pick.
     const model = (c: Doc | undefined) => (c ? [c['model'], c['effort']].filter(Boolean).join(' ') : 'default');
     const own = host === 'claude-code' ? 'claude' : host;
     const pair = (r: Resolved, v: Doc) => model((typeof v['grade'] === 'string' ? r.grades[own]?.[v['grade']] : undefined) ?? (v['candidates'] as Doc[]).find((c) => c['host'] === own));

@@ -276,7 +276,7 @@ export async function readHost(host: Host, now = Date.now()): Promise<HostUsage>
 export function readUsage(hosts: Host[]): HostUsage[] {
   if (!hosts.length) return [];
   try {
-    const read = JSON.parse(execFileSync(process.execPath, [SELF, ...hosts], { encoding: 'utf8', env: process.env, stdio: ['ignore', 'pipe', 'ignore'], timeout: READ_MS, killSignal: 'SIGKILL', maxBuffer: 16 << 20, windowsHide: true }));
+    const read = JSON.parse(execFileSync(process.execPath, [SELF, ...hosts], { encoding: 'utf8', cwd: homedir(), env: process.env, stdio: ['ignore', 'pipe', 'ignore'], timeout: READ_MS, killSignal: 'SIGKILL', maxBuffer: 16 << 20, windowsHide: true }));
     if (Array.isArray(read) && read.length === hosts.length) return read as HostUsage[];
   } catch { /* each host reads unknown below */ }
   return hosts.map((host) => ({ host, reader: 'host-usage.mts', state: 'unknown', why: 'the usage readers failed' }));
