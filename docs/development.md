@@ -31,7 +31,7 @@ Coverage floors (`.github/coverage.json`):
 - With `--changed`, a floor lower than at the merge base fails: a floor only rises, by an edit of `.github/coverage.json`.
 - On a pull request, `plugin-tests` and `cli` pass `--changed HEAD^1`: the checkout is the merge commit, whose first parent is the base.
 
-`cli` runs the tests in `cli/test/` on Linux, then installs the root `package.json` with pnpm and packs the `cedarloom` command with `npm pack` (its `prepack` builds `cli/src/*.mts` to JavaScript with the root TypeScript), installs the package into an empty prefix and runs `cedarloom --help` ([npm](releasing.md#npm)).
+`cli` runs the tests in `cli/test/` on Linux, then packs the `cedarloom` command with `npm pack` (its `prepack` builds `cli/src/*.mts` to JavaScript with the root TypeScript), installs the package into an empty prefix and runs `cedarloom --help` ([npm](releasing.md#npm)).
 
 `plugin-tests` runs the tests in `plugins/*/test/` with Vitest from the root install and no app on Linux, on Node.js 26.13.0 (the dev container's version) and 22.18.0 (the lowest version the README's Requirements admit). Every other job that sets up Node.js runs 26.13.0. No job runs on macOS: run the plugin tests on a Mac before you push a change to platform-specific code. The report page test renders the page in `CHROME_PATH`, else in Google Chrome at its default path, as on the runners; locally it skips without either.
 

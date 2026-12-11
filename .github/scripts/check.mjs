@@ -37,7 +37,7 @@ function tests(group, pkg, ...dirs) {
   const { lines, branches, functions } = floors[group];
   return vitest('--coverage.enabled', '--coverage.autoAttachSubprocess', `--coverage.include=${pkg}/**/*.{mjs,mts}`, '--coverage.exclude=**/test/**',
     '--coverage.exclude=**/*.d.mts', '--coverage.exclude=**/vendor/**', `--coverage.thresholds.lines=${lines}`, `--coverage.thresholds.branches=${branches}`,
-    `--coverage.thresholds.functions=${functions}`, '--coverage.reporter=text-summary', '--coverage.reporter=lcov', `--coverage.reportsDirectory=${join(tmp, group)}`, ...files);
+    `--coverage.thresholds.functions=${functions}`, '--coverage.reporter=text-summary', '--coverage.reporter=lcovonly', `--coverage.reportsDirectory=${join(tmp, group)}`, ...files);
 }
 
 // With --changed: the group's floors are no lower than at the merge base, and the changed lines of the package's scripts are

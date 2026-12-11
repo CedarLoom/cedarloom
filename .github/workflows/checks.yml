@@ -150,7 +150,6 @@ jobs:
         run: node .github/scripts/check.mjs --only cli ${BASE:+--changed "$BASE"}
       - name: Pack, install and run
         run: | # zizmor: ignore[adhoc-packages] the package just packed
-          pnpm install --frozen-lockfile --ignore-scripts
           npm pack ./cli --pack-destination "$RUNNER_TEMP"
           npm install --global --prefix "$RUNNER_TEMP/prefix" --no-audit --no-fund "$RUNNER_TEMP"/cedarloom-cli-*.tgz
           "$RUNNER_TEMP/prefix/bin/cedarloom" --help

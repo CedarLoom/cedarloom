@@ -108,7 +108,7 @@ Measured on macOS (Apple silicon), 30 runs each, a 1,083-line hook script with t
 ```
 
 - `strict` and each flag it sets are spelled out, so a reader sees the full set; the pull request that writes this file confirms with `tsc --showConfig` that TypeScript 7 accepts each one.
-- One layer: every plugin script and test runs in Node.js alone, so `lib` is `es2024` with no `dom`, and `types` is `node` only. A script that needs another runtime gets its own config with its own `lib` and `types`.
+- One layer: every plugin script and test runs in Node.js (the tests under Vitest), so `lib` is `es2024` with no `dom`, and `types` is `node` only. A script that needs another runtime gets its own config with its own `lib` and `types`.
 - `target` and `lib` `es2024`: Node.js 22 runs ES2024, and no script on `main` uses a newer library API (census below).
 - `noPropertyAccessFromIndexSignature` turns `process.env.NAME` into `process.env['NAME']` (17 lines on `main`).
 
@@ -128,7 +128,7 @@ Measured on macOS (Apple silicon), 30 runs each, a 1,083-line hook script with t
 ## Tests
 
 - In each conversion pull request the tests stay `.mjs` and change only the paths they import and start (`../hooks/github-guard/github-guard.mts`), so they keep checking the files users run, as a user runs them: 28 of the 41 test files start child processes.
-- After the scripts, the tests convert to `.test.mts` per plugin under the same `tsconfig.json` and lint, so every file in `plugins/` outside the workflow runtime is type-checked. The first test pull request changes the test selection in `plugin-tests` and in the AGENTS.md command so that it runs every `.test.mjs` and `.test.mts` file of each plugin, works for a plugin with only one of the two, and never passes an unmatched pattern to `node`; the last one selects `*.test.mts` alone.
+- After the scripts, the tests convert to `.test.mts` per plugin under the same `tsconfig.json` and lint, so every file in `plugins/` outside the workflow runtime is type-checked. The first test pull request changes the test selection in `.github/scripts/check.mjs` so that it runs every `.test.mjs` and `.test.mts` file of each plugin and works for a plugin with only one of the two; the last one selects `*.test.mts` alone.
 
 ## Conversion order
 

@@ -43,16 +43,23 @@ async function copyAcceptance(task: Task, repo: string) {
 
 const accept = async (task: Task, repo: string) => run(task.acceptance.command, { cwd: repo, timeoutMs: ACCEPT_MS });
 
-// The plugin test files of the clone that pass, each run alone with the test command of AGENTS.md; null without that command.
+// The plugin test files of the clone that pass, each run alone with the test command of the clone's AGENTS.md; null without that
+// command or when the clone's root install fails. A clone with vitest.config.mjs runs them on Vitest after that install; an older
+// commit runs them on node:test.
 async function passingTests(repo: string, only?: string[]): Promise<Map<string, boolean> | null> {
   if (!existsSync(join(repo, TEST_ENV))) return null;
+  const vitest = existsSync(join(repo, 'vitest.config.mjs'));
+  if (vitest) {
+    const install = await run(['pnpm', 'install', '--frozen-lockfile', '--ignore-scripts'], { cwd: repo, timeoutMs: TEST_MS });
+    if (install.code !== 0 || install.timedOut) return null;
+  }
   const files = only ?? readdirSync(join(repo, 'plugins')).flatMap((p) => {
     const dir = join(repo, 'plugins', p, 'test');
     return existsSync(dir) ? readdirSync(dir).filter((f) => f.endsWith('.test.mjs')).sort().map((f) => `plugins/${p}/test/${f}`) : [];
   });
   const passed = new Map<string, boolean>();
   for (const f of files) {
-    const r = await run([process.execPath, '--import', TEST_ENV, '--test', f], { cwd: repo, timeoutMs: TEST_MS });
+    const r = await run(vitest ? [process.execPath, 'node_modules/vitest/vitest.mjs', 'run', f] : [process.execPath, '--import', TEST_ENV, '--test', f], { cwd: repo, timeoutMs: TEST_MS });
     passed.set(f, r.code === 0 && !r.timedOut);
   }
   return passed;

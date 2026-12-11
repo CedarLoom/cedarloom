@@ -57,7 +57,7 @@ A task is a folder with `task.md` (the issue text) and `task.json`:
 
 `start`, `merge` and `ref` must be in the repository the runner runs from.
 
-Each task replays a merged pull request from its parent commit. Its acceptance is the pull request's test file at `merge`, run with the test command of `AGENTS.md`. A pull request without a test file or check cannot be a task.
+Each task replays a merged pull request from its parent commit. Its acceptance is the pull request's test file at `merge`, run with the test command of the clone's `AGENTS.md`. A pull request without a test file or check cannot be a task.
 
 | Task | Pull request | Type |
 | --- | --- | --- |
@@ -77,7 +77,7 @@ Each task replays a merged pull request from its parent commit. Its acceptance i
 
 1. The diff against `start` is saved to `diff.patch` and counted.
 2. The acceptance `paths` are copied over the clone and `command` runs.
-3. Regressions: each plugin test file outside the acceptance paths runs alone with the test command of `AGENTS.md`, at `start` and after the run. A file that passes at `start` and fails after counts.
+3. Regressions: each plugin test file outside the acceptance paths runs alone with the test command of the clone's `AGENTS.md` (Vitest after the root install where the clone has `vitest.config.mjs`, else `node --test`), at `start` and after the run. A file that passes at `start` and fails after counts.
 4. The transcript check reads the session's start records: the attachments before the first answer, never a tool result. The run is `invalid` when they show an element the arm lacks: the opening line of `plugins/cedarloom/instructions/global.md` outside `rules` and `full`, the `cedarloom:workflow` skill outside `full`, or any hook output in `vanilla`. The clone's own `AGENTS.md` loads in every arm. `check.json` holds what the check saw.
 
 ## Result fields
