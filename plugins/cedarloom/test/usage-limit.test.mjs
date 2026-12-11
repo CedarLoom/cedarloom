@@ -70,6 +70,7 @@ test('usage limit: without a reset in the output the pause lasts until the readi
 // Claude stops at its limit after an uncommitted edit; Codex, started on the job again with a brief that goes on past the first one's
 // last line, finds the edit and ends done.
 const FAKE = (limit) => `#!/bin/sh
+if [ "$1" = --version ]; then echo '2.1.345 (Claude Code)'; exit 0; fi
 brief=$(tail -n 1 .cedarloom/brief.md)
 if [ "$brief" = build ]; then
   echo wip > wip.txt
