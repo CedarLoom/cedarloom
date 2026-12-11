@@ -2,7 +2,7 @@
 
 Before it pushes, the session that built a change has fresh reviewers check it, fixes what they find once, and has the fix rechecked. This page states how reviewers run, which findings count, how the session fixes or answers each, and what remains for you. The quick tour: [Concepts](https://cedarloom.github.io/cedarloom/concepts#the-review-loop).
 
-The skill text is what agents load: [reviewers.md](../plugins/cedarloom/skills/workflow/reviewers.md), [review-findings.md](../plugins/cedarloom/skills/workflow/review-findings.md) and the agents [review](../plugins/cedarloom/claude-code/agents/review.md) and [recheck](../plugins/cedarloom/claude-code/agents/recheck.md). The verify agent checks specs and research answers ([The critical flow](workflow.md#the-critical-flow)). Which reviewers run is set in `models.review` ([Reviewers](plugins.md#reviewers)). What each host runs: [Hosts](plugins.md#hosts).
+The skill text is what agents load: [reviewers.md](../plugins/cedarloom/skills/workflow/reviewers.md), [review-findings.md](../plugins/cedarloom/skills/workflow/review-findings.md) and the agents [review](../plugins/cedarloom/claude-code/agents/review.md) and [recheck](../plugins/cedarloom/claude-code/agents/recheck.md). The verify agent checks research answers a critical change builds on ([Research](workflow.md#research)). Which reviewers run is set in `models.review` ([Reviewers](plugins.md#reviewers)). What each host runs: [Hosts](plugins.md#hosts).
 
 ## When it runs
 
@@ -28,7 +28,7 @@ Default: one reviewer on the grade `frontier`, `opus` at effort `high` on Claude
 What a review subagent checks:
 
 - The rules and the repository's `docs/agents/review-checklist.md` as the start of the range has them, so a change cannot loosen the rules that judge it.
-- Each acceptance row, marked met or not met (met only when a check proves it), and every changed line traced to the task.
+- The diff against the task: each requirement built, each acceptance row marked met or not met (met only when a check proves it), and every changed line traced to the task.
 - The connected code: callers, tests, fixtures, configuration and docs the change must reach.
 - The instrument of each acceptance row CI does not run.
 - Every claim of the implementer (report, commit message, pull request body, code comment) against the code; a claim it cannot verify it marks unverified.
@@ -60,7 +60,7 @@ Unless the repository's instructions allow it, Important also covers:
 - dead code the change adds, or code it makes unused.
 
 - A reviewer leaves out a finding without a failure scenario. Three kinds stay: a Blocking finding, one on validation where data enters, and a missing test the project's rule calls for.
-- A defect the change neither made nor exposed is a follow-up, not a finding, unless it is Blocking. A Blocking one stays a finding tagged Pre-existing and never blocks the change: left after the last round, it becomes a follow-up issue.
+- A defect the change neither made nor exposed is a follow-up, not a finding, unless it is Blocking. A Blocking one stays a finding tagged Pre-existing.
 - The review also lists follow-ups, the claims it could not verify and what it did not check.
 
 ## Real or not
@@ -102,8 +102,9 @@ Each finding and each comment gets one fix or one answer.
 | Blocking | keeps the pull request open and goes to the coordinator or owner |
 | Important | becomes one follow-up issue that names the pull request |
 | Minor | drops |
+| Pre-existing, any severity | gets no fix in the change and becomes one follow-up issue that names the pull request |
 
-This holds after the recheck of the default flow. In the critical flow, every finding left after round 2 goes to the owner, and the pull request stays open ([The critical flow](workflow.md#the-critical-flow)).
+This holds after the recheck of the default flow. In the critical flow, every finding left after round 2, Pre-existing ones apart, goes to the owner, and the pull request stays open ([The critical flow](workflow.md#the-critical-flow)).
 
 Example: the recheck finds the fix of an Important finding incomplete. The pull request opens, and one follow-up issue names it and the finding.
 

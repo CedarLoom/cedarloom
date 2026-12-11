@@ -196,7 +196,7 @@ Each role takes a grade (balanced) or a candidate list (strict):
 
 ### Reviewers
 
-`models.review` holds a grade, one reviewer on it, or a non-empty list of reviewers. Each reviewer reviews the same diff in step 3 of the workflow and in the critical flow's review, and they are the docs pass's analysts (two instances of a single one; a Claude analyst is a general subagent on its model and effort).
+`models.review` holds a grade, one reviewer on it, or a non-empty list of reviewers. Each reviewer reviews the same diff in step 3 of the workflow and in the critical flow's completion check, and they are the docs pass's analysts (two instances of a single one; a Claude analyst is a general subagent on its model and effort).
 
 | Reviewer | Runs |
 |---|---|
