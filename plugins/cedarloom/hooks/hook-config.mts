@@ -1,9 +1,14 @@
+// The working rules the working rules hook adds and the config loader names.
+export const RULES = new URL('../instructions/global.md', import.meta.url);
+
 // The config a hook reads first, loaded inside its error handling: config.mts is imported here, not at the hook's start, so a module
-// that fails to load is caught like a config that cannot be resolved. Either gives a warning, and the hook runs on its defaults.
+// that fails to load is caught like a config that cannot be resolved. Either gives a warning, and the hook runs on its defaults; a
+// module that loaded comes back with it, for what it reads alone.
 export async function hookConfig(hook: string) {
   let reason: string;
+  let config: typeof import('../skills/workflow/config.mts') | undefined;
   try {
-    const config = await import('../skills/workflow/config.mts');
+    config = await import('../skills/workflow/config.mts');
     const settings = config.hookSettings();
     if (settings.error === undefined) return { config, settings };
     reason = settings.error;
@@ -13,5 +18,5 @@ export async function hookConfig(hook: string) {
   // warning, with the error, is for the user (systemMessage) and stderr; notice, a fixed line, is for the model.
   const warning = `cedarloom: the ${hook} hook could not load its config: ${reason.split('\n')[0]}`;
   process.stderr.write(`${warning}\n`);
-  return { warning, notice: `CedarLoom: the ${hook} hook could not load its config and ran on its defaults; its warning names the error.` };
+  return { warning, notice: `CedarLoom: the ${hook} hook could not load its config and ran on its defaults; its warning names the error.`, config };
 }

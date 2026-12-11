@@ -14,7 +14,7 @@ reviews:
     ignore_usernames:
       - "dependabot[bot]"
   path_filters:
-    - "!**/package-lock.json"
+    - "!**/pnpm-lock.yaml"
     - "!**/CHANGELOG.md"
     - "!.release-please-manifest.json"
   path_instructions:

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { delimiter, join, relative, resolve } from 'node:path';
+import { delimiter, dirname, join, relative, resolve } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { edit, inProgress, parse, queued } from '../src/cedarloom.mts';
@@ -20,10 +20,13 @@ test('cli: each command parses to its arguments, and a wrong one is refused', ()
     [['watch', 'add', 'acme/site'], { name: 'watch add', target: 'acme/site' }],
     [['watch', 'add', 'acme/site', 'src/site'], { name: 'watch add', target: 'acme/site', path: resolve('src/site') }],
     [['watch', 'remove', 'acme/site'], { name: 'watch remove', target: 'acme/site' }],
-    [['config', 'show'], { name: 'config show' }],
+    [['config', 'show'], { name: 'config show', json: false }],
+    [['config', 'show', '--json'], { name: 'config show', json: true }],
     [['doctor'], { name: 'doctor', json: false }],
     [['doctor', '--json'], { name: 'doctor', json: true }],
     [['report', '7d', '--project', 'x'], { name: 'report', since: '7d', project: 'x', hashProjects: false }],
+    [['lint'], { name: 'lint', path: process.cwd(), json: false }],
+    [['lint', '--json', 'repo'], { name: 'lint', path: resolve('repo'), json: true }],
     [['todo', '--script', 'todo.sh'], { name: 'todo', json: false, script: resolve('todo.sh') }],
     [['logs'], { name: 'logs', follow: false, lines: 50 }],
     [['logs', '-n', '5', '-f'], { name: 'logs', follow: true, lines: 5 }],
@@ -42,7 +45,7 @@ test('cli: each command parses to its arguments, and a wrong one is refused', ()
     [['config', 'set', 'watch.repos.o/site.priority.io.path', '/srv/site'], { name: 'config set', key: ['watch', 'repos', 'o/site.priority.io', 'path'], value: '/srv/site' }],
     [['config', 'set', 'watch.repos.o/site.github.io.enabled', 'false'], { name: 'config set', key: ['watch', 'repos', 'o/site.github.io', 'enabled'], value: false }],
   ]) assert.deepEqual(parse(argv), command, argv.join(' '));
-  for (const argv of [[], ['begin'], ['start', 'now'], ['pause'], ['pause', 'acme'], ['pause', 'o/r.git'], ['merge', 'yes', 'o/r'], ['watch', 'remove', 'o/r', 'path'], ['watch', 'list'], ['config', 'set', 'a..b', '1'], ['config', 'set', '__proto__.maxWorkers', '1'], ['config', 'set', 'merge'], ['watch', 'add', 'o/r', ''], ['logs', '-n'], ['logs', '-n', '-5'], ['logs', '-x'], ['doctor', '--yaml'], ['doctor', '--json', '--json'], ['todo', '--script'], ['todo', '--json', '--script', 'f'], ['report', '3w'], ['report', '--project', '--hash-projects'], ['queue', 'add', 'o/r'], ['queue', 'move', 'o/r#1'], ['queue', 'add', 'o/r#1', '0'], ['queue', 'list'], ['tasks', '--since'], ['tasks', '--yaml']]) {
+  for (const argv of [[], ['begin'], ['start', 'now'], ['pause'], ['pause', 'acme'], ['pause', 'o/r.git'], ['merge', 'yes', 'o/r'], ['watch', 'remove', 'o/r', 'path'], ['watch', 'list'], ['config', 'set', 'a..b', '1'], ['config', 'set', '__proto__.maxWorkers', '1'], ['config', 'set', 'merge'], ['watch', 'add', 'o/r', ''], ['logs', '-n'], ['logs', '-n', '-5'], ['logs', '-x'], ['doctor', '--yaml'], ['doctor', '--json', '--json'], ['todo', '--script'], ['todo', '--json', '--script', 'f'], ['report', '3w'], ['report', '--project', '--hash-projects'], ['queue', 'add', 'o/r'], ['queue', 'move', 'o/r#1'], ['queue', 'add', 'o/r#1', '0'], ['queue', 'list'], ['tasks', '--since'], ['tasks', '--yaml'], ['lint', 'a', 'b'], ['lint', '--yaml'], ['lint', '--json', '--json'], ['lint', '']]) {
     assert.throws(() => parse(argv), Error, argv.join(' '));
   }
 });
@@ -258,6 +261,7 @@ test('cli: todo lists the open owner steps, and its script checks each again, as
   const rollup = [{ name: 'ci', workflowName: 'w', status: 'COMPLETED', conclusion: 'FAILURE', startedAt: '2026-01-01T00:00:00Z' }, { name: 'ci', workflowName: 'w', status: 'COMPLETED', conclusion: 'SUCCESS', startedAt: '2026-01-01T01:00:00Z' }];
   const pr = (n, mergeStateStatus, state = 'OPEN') => ({ number: n, state, isDraft: false, isCrossRepository: false, headRefName: 'b', labels: [{ name: 'needs-owner' }], mergeStateStatus, statusCheckRollup: rollup, headRefOid: 'abc' });
   writeFileSync(join(bin, 'gh'), `#!/bin/sh
+[ -e '${home}/offline' ] && exit 1
 case "$1 $2" in
   "api user") echo me;;
   "api repos/CedarLoom/cedarloom/releases/latest") echo cedarloom-v0.0.0;;
@@ -275,6 +279,27 @@ esac
     ['merge', 'o/r#1', ['gh', 'pr', 'merge', '1', '-R', 'o/r', '--squash', '--match-head-commit', 'abc']],
     ['needs-owner', 'o/r#2', 'https://github.com/o/r/pull/2'],
   ]);
+
+  // status counts them; the status line prints its counts, and without counts it prints none and starts a status that writes them.
+  const order = join(home, 'state', 'cedarloom', 'watcher', 'order.json');
+  mkdirSync(dirname(order), { recursive: true });
+  const start = (repo, number, held) => ({ class: 'issue', source: 'queue', repo, number, title: 't', priority: 'normal', held });
+  writeFileSync(order, JSON.stringify([start('o/r', 4, null), start('o/r', 5, 'the worker cap')]));
+  const line = 'cedarloom: 0 running, 3 owner steps, next o/r#5\n';
+  const status = todo('status');
+  assert.equal(status.stdout.split('\n')[0], line.trim(), status.stderr);
+  assert.equal(todo('statusline').stdout, line);
+  const counts = join(dirname(order), 'status-line.json');
+  rmSync(counts);
+  assert.equal(todo('statusline').stdout, '');
+  const pause = new Int32Array(new SharedArrayBuffer(4));
+  for (const end = Date.now() + 60_000; Date.now() < end && !readFileSync(counts, 'utf8');) Atomics.wait(pause, 0, 0, 200);
+  assert.equal(todo('statusline').stdout, line);
+  // A step not read leaves the earlier counts.
+  writeFileSync(join(home, 'offline'), '');
+  assert.equal(todo('status').status, 1);
+  assert.equal(todo('statusline').stdout, line);
+  rmSync(join(home, 'offline'));
 
   const file = join(home, 'todo.sh');
   assert.equal(todo('todo', '--script', file).status, 0);
@@ -491,7 +516,7 @@ if [ "$2" = list ]; then echo '${JSON.stringify([{ name: 'cedarloom', path: join
 
   // Without Claude Code's install, each other host's own one runs.
   const noClaude = { CLAUDE_CONFIG_DIR: join(home, 'none') };
-  const missing = run('codex', 'status', noClaude);
+  const missing = run('codex', 'list', noClaude);
   assert.equal(missing.status, 1);
   assert.match(missing.stderr, /Codex.*codex plugin add cedarloom@cedarloom/);
   // The newest version folder of Codex's cache; the older one holds no plugin.
@@ -500,7 +525,7 @@ if [ "$2" = list ]; then echo '${JSON.stringify([{ name: 'cedarloom', path: join
   // The new host's loader checks a change of pluginHost.
   rmSync(file);
   assert.equal(cli.env({ ...noClaude, CODEX_HOME: codex })('config', 'set', 'pluginHost', 'codex').status, 0);
-  assert.equal(run('codex', 'status', noClaude).status, 0);
+  assert.equal(run('codex', 'list', noClaude).status, 0);
   const codexUpdate = run('codex', 'update', noClaude);
   assert.equal(codexUpdate.status, 0, codexUpdate.stderr);
   assert.equal(codexUpdate.calls, 'codex plugin marketplace upgrade cedarloom\ncodex plugin add cedarloom@cedarloom\n');
@@ -629,6 +654,23 @@ test('cli: report prints the usage table and the chart page path, and a refused 
   const refused = run('report', '--since', '3w');
   assert.equal(refused.status, 1);
   assert.match(refused.stderr, /^scan: --since takes .* not 3w$/m);
+});
+
+test('cli: lint passes the plugin lint\'s findings and exit status through', () => {
+  const { home, cli } = setup('{}');
+  const repo = join(home, 'repo');
+  mkdirSync(repo);
+  writeFileSync(join(repo, 'CLAUDE.md'), '@docs/missing.md\n');
+  const out = cli('lint', repo, '--json');
+  assert.equal(out.status, 1, out.stderr);
+  assert.deepEqual(JSON.parse(out.stdout).findings.map((f) => [f.rule, f.file, f.line]), [['import', 'CLAUDE.md', 1]]);
+  writeFileSync(join(repo, 'CLAUDE.md'), 'Rules.\n');
+  const clean = cli('lint', repo, '--json');
+  assert.equal(clean.status, 0, clean.stderr);
+  assert.deepEqual(JSON.parse(clean.stdout).findings, []);
+  const missing = cli('lint', join(repo, 'missing'), '--json');
+  assert.equal(missing.status, 2);
+  assert.equal(missing.stdout, '');
 });
 
 test('cli: tasks prints the watcher\'s task records, and a refused --since exits 1 with its message', () => {

@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 // The cedarloom command (cli/README.md): runs the watcher and the config loader of the installed CedarLoom plugin as child
-// processes from its install folder, and edits the machine config. It imports no plugin code and keeps no state of its own.
-import { spawnSync, type SpawnSyncOptions } from 'node:child_process';
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statfsSync, statSync, writeFileSync } from 'node:fs';
+// processes from its install folder, and edits the machine config. It imports no plugin code and keeps no state of its own but the
+// status line's counts.
+import { spawn, spawnSync, type SpawnSyncOptions } from 'node:child_process';
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statfsSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { basename, delimiter, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -39,7 +40,8 @@ const HOUR = 3_600_000;
 const REPORT_USAGE = 'report [24h | 7d | 30d | all] [--since <period or date>] [--host <host>] [--project <name>] [--hash-projects]';
 export const USAGE = `usage: cedarloom <command>
 
-  start | stop | status            start, stop or check the watcher (stop also stops its workers)
+  start | stop | status            start, stop or check the watcher (stop also stops its workers); status also counts running jobs and owner steps and names the next start
+  statusline                       that count line for Claude Code's status line, from the counts status last wrote, refreshed in the background every 5 minutes
   logs [-f] [-n <lines>]           the last lines of the watcher's log (50), -f to follow it
   list                             the watcher's workers, coordinators and scheduled runs
   poll                             wake the watcher for a poll now
@@ -49,9 +51,11 @@ export const USAGE = `usage: cedarloom <command>
   pause | resume <owner/repo>      start and merge nothing in a watched repository, or again
   merge on | off <owner/repo>      let the watcher merge there, or not
   update                           update the plugin host's plugin and this command, and restart a running watcher; its workers keep running
-  config show                      the config here, with the layer of each model role
+  config show [--json]             the config here, with the layer of each model role and the instruction layers the rules hook adds
   config compare                   each host's config against CedarLoom's suggestions, as JSON
   config set <key> <value>         set a machine config key: a dotted path, a JSON value or text; null removes it
+  lint [<path>] [--json]           check the agent instruction files of a repository (the current folder): skill, agent and command
+                                   front matter, dead links, imports and paths, CLAUDE.md beside AGENTS.md, long files; exit 1 on an error
   doctor [--json]                  check the plugin host's plugin, gh, Claude Code, cswap, free disk, the machine config, usage lines, rulesets, the watcher and each host's hooks; advise on installed skills
   todo [--json | --script <file>]  the open steps only the owner can take, or one bash script that runs them, each after a y/N
   ${REPORT_USAGE}
@@ -65,7 +69,8 @@ export const USAGE = `usage: cedarloom <command>
   --help | --version`;
 
 export type Command =
-  | { name: 'start' | 'stop' | 'status' | 'list' | 'poll' | 'update' | 'config show' | 'config compare' | 'help' | 'version' }
+  | { name: 'start' | 'stop' | 'status' | 'statusline' | 'list' | 'poll' | 'update' | 'config compare' | 'help' | 'version' }
+  | { name: 'config show'; json: boolean }
   | { name: 'doctor'; json: boolean }
   | { name: 'todo'; json: boolean; script?: string; check?: { kind: string; target: string } }
   | { name: 'overview'; json: boolean; since: number }
@@ -76,6 +81,7 @@ export type Command =
   | { name: 'merge'; on: boolean; repo: string }
   | { name: 'config set'; key: string[]; value: unknown }
   | { name: 'report'; since: string; host?: string; project?: string; hashProjects: boolean }
+  | { name: 'lint'; path: string; json: boolean }
   | { name: 'queue'; json: boolean } | { name: 'queue add' | 'queue move'; issue: string; position?: number } | { name: 'queue remove'; issue: string };
 
 class Usage extends Error {}
@@ -92,7 +98,7 @@ export function parse(argv: string[]): Command {
   const count = (n: number) => { if (argv.length !== n) throw new Usage(`${first}: wrong number of arguments`); };
   if (extra.length) throw new Usage('too many arguments');
   switch (first) {
-    case 'start': case 'stop': case 'status': case 'list': case 'poll': case 'update':
+    case 'start': case 'stop': case 'status': case 'statusline': case 'list': case 'poll': case 'update':
       count(1);
       return { name: first };
     case 'doctor':
@@ -123,6 +129,16 @@ export function parse(argv: string[]): Command {
         else throw new Usage('tasks [--json] [--since <number>m|h|d or a date]');
       }
       return { name: 'tasks', args };
+    }
+    case 'lint': {
+      const c: Command = { name: 'lint', path: process.cwd(), json: false };
+      let path = false;
+      for (const arg of argv.slice(1)) {
+        if (arg === '--json' && !c.json) c.json = true;
+        else if (!path && arg && !arg.startsWith('-')) { c.path = resolve(arg); path = true; }
+        else throw new Usage('lint [<path>] [--json]');
+      }
+      return c;
     }
     case '--help': case '-h': case 'help': return { name: 'help' };
     case '--version': case '-v': return { name: 'version' };
@@ -169,8 +185,8 @@ export function parse(argv: string[]): Command {
     }
     case 'config':
       if (second === 'show') {
-        count(2);
-        return { name: 'config show' };
+        if (argv.length > 3 || (third !== undefined && third !== '--json')) throw new Usage('config show [--json]');
+        return { name: 'config show', json: third === '--json' };
       }
       if (second === 'compare') {
         count(2);
@@ -483,8 +499,32 @@ const startTable = (rows: StartRow[]) => table(['#', 'CLASS', 'SOURCE', 'PRIORIT
 
 const shown = (value: unknown) => (value === null || value === undefined ? 'never' : String(value));
 
+// The counts status writes and the plugin's watcher/status-line.mts prints, in the watcher's state folder.
+const statusFile = () => join(stateFolder(), 'status-line.json');
+// The status line refreshes older counts, so a waiting step shows within minutes and no render reads GitHub.
+const STATUS_TTL = 5 * 60_000;
+const statusPrint = (args: string[], options: SpawnSyncOptions = {}) => run(process.execPath, [join(pluginFolder(), 'watcher', 'status-line.mts'), ...args], options);
+
+// The count line. Counts with a step that was not read replace no earlier ones, which then show their age.
+function summaryLine() {
+  const next = startOrder().find((r) => r.held !== null);
+  let notRead = 0;
+  const steps = openSteps((text) => { notRead += 1; warn(text); });
+  const summary = { at: new Date().toISOString(), running: watcher<Job[]>('list').filter((j) => j.status === 'running').length, steps: steps.length, next: next ? `${next.repo}${next.number === null ? '' : `#${next.number}`}` : null };
+  const file = statusFile();
+  const own = `${file}.${process.pid}`;
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(own, JSON.stringify(summary));
+  const line = statusPrint([own]);
+  if (notRead) rmSync(own);
+  else renameSync(own, file);
+  if (line.status !== 0) throw new Error(line.stderr || 'the plugin\'s status line failed');
+  process.stdout.write(line.stdout);
+}
+
 function status() {
   const s = watcher('status');
+  try { summaryLine(); } catch (e) { warn(`count line: ${(e as Error).message}`); }
   console.log(s['running'] ? `watcher: running, process ${s['pid']}` : 'watcher: not running');
   // Absent before a first start; null after a SIGKILL or a power loss.
   if ('ended' in s) console.log(`last end: ${s['ended'] ?? 'not logged'}`);
@@ -492,6 +532,22 @@ function status() {
   console.log(`log: ${s['log']}`);
   const host = pluginHost();
   console.log(`cedarloom ${VERSION}; ${PLUGIN} ${installOf(host)?.version ?? 'not installed'} in ${PLUGIN_HOSTS[host].name}`);
+}
+
+// Claude Code's status line: the counts status last wrote. Older than STATUS_TTL, or none yet, they start one status in the
+// background; the file's time moves first, so the renders meanwhile start none.
+function statusLine() {
+  const file = statusFile();
+  let age = Infinity;
+  try { age = Date.now() - statSync(file).mtimeMs; } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; }
+  let refresh = age > STATUS_TTL;
+  if (refresh && age === Infinity) {
+    mkdirSync(dirname(file), { recursive: true });
+    // Another render created it first and refreshes.
+    try { writeFileSync(file, '', { flag: 'wx' }); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e; refresh = false; }
+  } else if (refresh) utimesSync(file, new Date(), new Date());
+  process.exitCode = statusPrint([], { stdio: 'inherit' }).status;
+  if (refresh && process.exitCode === 0) spawn(process.execPath, [realpathSync(process.argv[1] ?? ''), 'status'], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
 }
 
 // The watcher's log, at the path its status names, through tail.
@@ -1070,16 +1126,16 @@ const TODO_KINDS: Kind[] = [
   },
 ];
 
-function openSteps(): Step[] {
+function openSteps(notRead = warn): Step[] {
   const steps: Step[] = [];
   for (const kind of TODO_KINDS) {
     let targets: string[];
-    try { targets = kind.targets(); } catch (e) { warn(`${kind.id}: not read: ${(e as Error).message}`); continue; }
+    try { targets = kind.targets(); } catch (e) { notRead(`${kind.id}: not read: ${(e as Error).message}`); continue; }
     for (const target of targets) {
       try {
         const reason = kind.open(target);
         if (reason !== null) steps.push({ kind: kind.id, target, reason, ...(kind.command ? { command: kind.command(target) } : {}), ...(kind.page ? { page: kind.page(target) } : {}) });
-      } catch (e) { warn(`${kind.id} ${target}: not read: ${(e as Error).message}`); }
+      } catch (e) { notRead(`${kind.id} ${target}: not read: ${(e as Error).message}`); }
     }
   }
   return steps;
@@ -1545,7 +1601,8 @@ function hookRuns(host: HostName, folder: string, guard: boolean, rules: boolean
       if (out.status !== 0 || !isObject(doc) || warning) {
         const why = out.status !== 0 ? `exited with status ${out.status}: ${warning ?? lines.find((l) => /^\w*Error:/.test(l)) ?? lines[0] ?? ''}` : warning ?? 'printed output that is no JSON object';
         problems.push(`${name} ${printable(why)}`);
-        continue;
+        // A warning beside JSON output of a hook that exited 0, as a broken organization rules file gives, still counts what it added.
+        if (out.status !== 0 || !isObject(doc)) continue;
       }
       // Claude Code's output shape, else Antigravity's.
       const hook = isObject(doc['hookSpecificOutput']) ? doc['hookSpecificOutput'] : {};
@@ -1561,14 +1618,15 @@ function hookRuns(host: HostName, folder: string, guard: boolean, rules: boolean
   } finally { rmSync(state, { recursive: true, force: true }); }
 }
 
-// Above report.mts's own two calls of 10 minutes each, so a stalled scan ends with its message there.
-const REPORT_LIMITS = { timeout: 1_260_000, killSignal: 'SIGKILL' } as const;
-// The usage table of scan.mts, then the page path report.mts prints; a refusal or timeout of either exits 1.
+// Above report.mts's own two calls of 10 minutes each and its GitHub reads of at most 2 minutes, so a stalled scan ends with its message there.
+const REPORT_LIMITS = { timeout: 1_440_000, killSignal: 'SIGKILL' } as const;
+// The usage table of scan.mts, then the page path report.mts prints, each with its warnings; a refusal or timeout of either exits 1.
 function usageReport(c: Extract<Command, { name: 'report' }>) {
   const args = [`--since=${c.since}`, ...(c.host === undefined ? [] : [`--host=${c.host}`]), ...(c.project === undefined ? [] : [`--project=${c.project}`]), ...(c.hashProjects ? ['--hash-projects'] : [])];
   for (const script of ['scan.mts', 'report.mts']) {
     const out = run(process.execPath, [join(pluginFolder(), script), ...args], REPORT_LIMITS);
     if (out.status !== 0) throw new Error(out.stderr || `${script} failed`);
+    if (out.stderr) console.error(out.stderr);
     process.stdout.write(out.stdout);
   }
 }
@@ -1580,6 +1638,7 @@ function main(c: Command) {
     case 'start': return start();
     case 'stop': return stop();
     case 'status': return status();
+    case 'statusline': return statusLine();
     case 'list': return list();
     case 'logs': return logs(c.follow, c.lines);
     case 'poll': return console.log(`watcher: ${watcher('poll')['watcher']}`);
@@ -1587,6 +1646,14 @@ function main(c: Command) {
     case 'doctor': if (doctor(c.json)) process.exitCode = 1; return;
     case 'todo': return todo(c);
     case 'report': return usageReport(c);
+    // The plugin's lint prints its findings and exits 0, 1 on an error or 2 on a usage error; its status is this command's.
+    case 'lint': {
+      const out = run(process.execPath, [join(pluginFolder(), 'lint.mts'), c.path, ...(c.json ? ['--json'] : [])], { maxBuffer: 2 ** 30 });
+      process.stdout.write(out.stdout);
+      if (out.stderr) console.error(out.stderr);
+      process.exitCode = out.status;
+      return;
+    }
     case 'tasks': {
       const out = run(process.execPath, [join(pluginFolder(), 'watcher', 'tasks.mts'), ...c.args], { maxBuffer: 2 ** 30 });
       if (out.status !== 0) throw new Error(out.stderr || 'the watcher\'s tasks failed');
@@ -1597,7 +1664,7 @@ function main(c: Command) {
       return c.json ? console.log(JSON.stringify(o, null, 2)) : printOverview(o);
     }
     case 'config show': {
-      const out = run(process.execPath, [loaderPath(), process.cwd()], { stdio: 'inherit' });
+      const out = run(process.execPath, [loaderPath(), process.cwd(), ...(c.json ? ['--json'] : [])], { stdio: 'inherit' });
       process.exitCode = out.status;
       return;
     }

@@ -181,6 +181,9 @@ test('config: a file is refused for a key outside the three roles, a value off t
     [{ machine: { repos: { 'owner/repo': { grades: {} } } } }, /repos\["owner\/repo"\]\.grades: unknown key/],
     [{ machine: { startLabel: 'ready', models: {} } }, /cedarloom\.json: startLabel: unknown key, expected one of \$schema, models, monitor, repos/],
     [{ machine: { repos: { 'owner/repo': { monitor: {} } } } }, /repos\["owner\/repo"\]\.monitor: unknown key, expected one of models/],
+    [{ committed: { rules: { extra: '/etc/org-rules.md' } } }, /cedarloom\.json: rules: machine config only, set it there/],
+    [{ machine: { repos: { 'owner/repo': { rules: { extra: '/etc/org-rules.md' } } } } }, /repos\["owner\/repo"\]\.rules: unknown key/],
+    [{ machine: { rules: { extra: 'org-rules.md' } } }, /rules\.extra: must be the absolute path of a rules file/],
     [{ machine: { repos: { 'owner/repo': { models: { review: [pair('opus', 'top')] } } } } }, /repos\["owner\/repo"\]\.models\.review\[0\]\[0\]\.effort: must be one of/],
     [{ machine: { repos: { 'https://github.com/owner/repo': {} } } }, /repos\["https:\/\/github\.com\/owner\/repo"\]: must name a repository as owner\/repo/],
     [{ machine: { repos: { 'owner/repo': {}, 'Owner/Repo': {} } } }, /repos\["Owner\/Repo"\]: names the same repository as repos\["owner\/repo"\]/],
@@ -567,4 +570,20 @@ test('config: notify.ntfy and notify.heartbeat are https URLs and containerEngin
     [{ machine: { containerEngine: 'docker' } }, /containerEngine: must be "podman"/],
     [{ committed: { containerEngine: 'podman' } }, /cedarloom\.json: containerEngine: machine-only/],
   ]) assert.throws(() => resolveConfig({ ...setup(files), repo: 'owner/repo' }), message);
+});
+
+test('config: --json names each instruction layer the working rules hook adds, with its file, and the error that keeps one out', () => {
+  const rules = fileURLToPath(new URL('../instructions/global.md', import.meta.url));
+  const org = join(mkdtempSync(join(tmpdir(), 'config-org-')), 'org.md');
+  writeFileSync(org, 'Org rule.\n');
+  const layers = (extra) => {
+    const at = setup({ machine: { rules: { extra } } });
+    const json = spawnSync(process.execPath, [script, at.project, '--json'], { encoding: 'utf8', env: { ...process.env, ...at.env } });
+    assert.equal(json.status, 0, json.stderr);
+    return JSON.parse(json.stdout).instructions;
+  };
+  assert.deepEqual(layers(org), [{ name: 'working rules', file: rules }, { name: 'organization', file: org }]);
+  const [, broken] = layers('/nonexistent/org-rules.md');
+  assert.deepEqual({ ...broken, error: undefined }, { name: 'organization', file: '/nonexistent/org-rules.md', error: undefined });
+  assert.ok(broken.error.includes('ENOENT'), broken.error);
 });

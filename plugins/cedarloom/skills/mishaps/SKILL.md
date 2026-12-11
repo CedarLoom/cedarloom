@@ -12,6 +12,7 @@ metadata:
 1. Run `node <skill folder>/../../mishap.mts list` (Claude Code: `<skill folder>` is `${CLAUDE_SKILL_DIR}`). It prints the folder, then each cause with its Seen count, slug and status, most seen first.
 2. Take the five most seen causes with status `new` or `proposed`. None: say so and stop.
 3. Read each of the five files. For each, write for the user: the title, the Seen count, the kind, the cost, and one proposal: the smallest change that removes the cause (which rule, skill, script, setting or habit, and where), with your confidence.
+   - For a repeated miss of a rule that text already states, propose a check: a hook, lint rule, test or CI gate. Name the check and where it runs. Propose more text only when no check can catch the miss.
 4. Ask the user to decide each proposal: accept, decline, or later.
 5. Set the `- Status:` line of each file the user decided on to the status and today's date in UTC (`date -u +%F`), for example `- Status: accepted 2026-12-06`, and change nothing else in it:
    - `accepted` or `declined` for the user's decision;
