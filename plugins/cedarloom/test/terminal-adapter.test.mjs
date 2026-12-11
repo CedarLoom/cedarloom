@@ -27,8 +27,9 @@ test('terminal adapter: the status follows the result file first, then the recor
 });
 
 // A stand-in for interactive claude: records its process id, its arguments and its Compose project, waits for the test's go, writes the result file and stays open, as a session does.
+// The process id file appears whole: an empty one would read as 0, and kill(-0) ends the test runner's own process group.
 const FAKE_CLAUDE = `#!/bin/sh
-echo $$ > "$PID_FILE"
+echo $$ > "$PID_FILE.tmp" && mv "$PID_FILE.tmp" "$PID_FILE"
 printf '%s\\n%s\\n' "$*" "$COMPOSE_PROJECT_NAME" > "$ARGS_FILE"
 while [ ! -e "$GO_FILE" ]; do sleep 0.1; done
 mkdir -p .cedarloom
