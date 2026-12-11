@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { NEEDS_OWNER, NOT_PASSED, QUESTION, type Text } from './watch.mts';
 
-export type Outcome = 'merged' | 'closed' | 'failed' | 'stopped' | 'timed out';
+export type Outcome = 'merged' | 'closed' | 'failed' | 'stopped' | 'timed out' | 'limit';
 export type Span = { start: string; end: string | null };
 type Kind = 'build' | 'follow-up' | 'conflict' | 'fix';
 type Findings = { blocking: number; important: number; minor: number };
@@ -19,10 +19,11 @@ export type Tokens = { host: string; model: string; account: string | null; inpu
 type Ci = { start: string; end: string; result: 'red' | 'green' };
 type Review = { start: string; end: string; findings: Findings };
 // queued: the start order first held the issue; claimed: a coordinator started for it; ended: one of the watcher's workers ended
-// (outcome null: done, its pull request decides); closed: its pull request merged or closed, with what GitHub holds of it.
+// (outcome null: done, its pull request decides; first: the first run of a job that continued after its usage limit); closed: its
+// pull request merged or closed, with what GitHub holds of it.
 export type Event = { at: string; repo: string; issue: number | null; pr: number | null } & (
   | { event: 'queued' | 'claimed' }
-  | { event: 'ended'; job: string; kind: Kind; start: string; outcome: Exclude<Outcome, 'merged' | 'closed'> | null; runtime: string; host: string | null; tokens: Tokens[] | null }
+  | { event: 'ended'; job: string; kind: Kind; start: string; outcome: Exclude<Outcome, 'merged' | 'closed'> | null; runtime: string; host: string | null; tokens: Tokens[] | null; first?: string }
   | { event: 'closed'; state: 'merged' | 'closed'; pushed: string; opened: string; ci: Ci[]; reviews: Review[]; questions: number; owner: Span[] }
 );
 type Job = { kind: Kind; start: string; end: string; outcome: Outcome | null; runtime: string; host: string | null; tokens: Tokens[] | null };
@@ -82,17 +83,21 @@ export function closing(c: { repo: string; issue: number | null; pr: number; sta
   return { event: 'closed', at, repo: c.repo, issue: c.issue, pr: c.pr, state: c.state, pushed: first([...ci.map((r) => r.start), opened]) ?? opened, opened, ci, reviews, questions: c.texts.filter((t) => t.kind === 'comment' && t.body.startsWith(QUESTION)).length, owner };
 }
 
-// One record per task: the events of a pull request join those of the issue that an event names beside it; a job with neither is a
-// task of its own. A job's ended event counts once, its last.
+// One record per task: the events of a pull request join those of the issue that an event names beside it, and the runs of one job
+// (first) the task any of them names; a job with neither is a task of its own. A job's ended event counts once, its last.
 export function fold(events: Event[]): Task[] {
   const sorted = events.toSorted((a, b) => a.at.localeCompare(b.at));
   const issueOf = new Map<string, number>();
   for (const e of sorted) if (e.issue !== null && e.pr !== null) issueOf.set(`${e.repo.toLowerCase()}#${e.pr}`, e.issue);
+  const run = (e: Event) => (e.event === 'ended' ? `${e.repo.toLowerCase()} ${e.first ?? e.job}` : '');
+  const named = new Map<string, Event>();
+  for (const e of sorted) if (run(e) && (e.issue !== null || e.pr !== null) && !named.has(run(e))) named.set(run(e), e);
   const groups = new Map<string, Event[]>();
   for (const e of sorted) {
     const repo = e.repo.toLowerCase();
-    const issue = e.issue ?? (e.pr === null ? undefined : issueOf.get(`${repo}#${e.pr}`));
-    const k = issue !== undefined ? `${repo} issue ${issue}` : e.pr !== null ? `${repo} pr ${e.pr}` : `${repo} job ${'job' in e ? e.job : e.at}`;
+    const at = e.issue === null && e.pr === null ? named.get(run(e)) ?? e : e;
+    const issue = at.issue ?? (at.pr === null ? undefined : issueOf.get(`${repo}#${at.pr}`));
+    const k = issue !== undefined ? `${repo} issue ${issue}` : at.pr !== null ? `${repo} pr ${at.pr}` : `${repo} job ${'job' in e ? e.first ?? e.job : e.at}`;
     groups.set(k, [...(groups.get(k) ?? []), e]);
   }
   return [...groups.values()].map((es) => {
@@ -132,8 +137,9 @@ export function fold(events: Event[]): Task[] {
         ciRed: ci.filter((r) => r.result === 'red').length,
         ciGreen: ci.filter((r) => r.result === 'green').length,
         findings: review.reduce((s, r) => ({ blocking: s.blocking + r.findings.blocking, important: s.important + r.findings.important, minor: s.minor + r.findings.minor }), { blocking: 0, important: 0, minor: 0 }),
-        followUps: fix.filter((f) => f.kind === 'follow-up').length,
-        conflicts: fix.filter((f) => f.kind === 'conflict').length,
+        // A run that stopped at its usage limit is no round: the run that continues it is.
+        followUps: jobs.filter((j) => j.kind === 'follow-up' && j.outcome !== 'limit').length,
+        conflicts: jobs.filter((j) => j.kind === 'conflict' && j.outcome !== 'limit').length,
         questions: closed?.questions ?? 0,
       },
       jobs,

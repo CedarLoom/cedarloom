@@ -1,0 +1,126 @@
+import assert from 'node:assert/strict';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { delimiter, join } from 'node:path';
+import { test } from 'node:test';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { fileURLToPath } from 'node:url';
+import { limitOf } from '../adapter/hosts.mts';
+import { resetOf, routed, unpaused } from '../watcher/account-usage.mts';
+import { initRepo } from './git-repo.mjs';
+
+// Each host's output of a run that stopped at its usage limit, as the plain adapter keeps it in output.jsonl. Reconstructed from each
+// host's source and docs (Codex: codex-rs/protocol/src/error.rs; Claude Code: its error texts; Antigravity: Gemini CLI's JSON error),
+// not captured from a live run.
+const fixture = (host) => readFileSync(fileURLToPath(new URL(`./fixtures/limit/${host}.jsonl`, import.meta.url)), 'utf8');
+// Local times, as the hosts print them.
+const at = new Date(2026, 11, 3, 13, 0).getTime();
+const two = new Date(2026, 11, 3, 14, 0).getTime();
+const usageOff = { state: 'off', why: 'test' };
+
+test('usage limit: each host\'s limit output gives its reset, and no other end or model text counts as a limit', () => {
+  assert.deepEqual(limitOf('claude', fixture('claude'), at), { resetsAt: two });
+  assert.deepEqual(limitOf('codex', fixture('codex'), at), { resetsAt: two });
+  assert.deepEqual(limitOf('antigravity', fixture('antigravity'), at), { resetsAt: at + (2 * 3600 + 30 * 60 + 5) * 1000 });
+  // A reset past now rolls to the next day; a weekday and a Codex date name their day.
+  assert.deepEqual(limitOf('claude', fixture('claude'), new Date(2026, 11, 3, 15, 0).getTime()), { resetsAt: new Date(2026, 11, 4, 14, 0).getTime() });
+  assert.deepEqual(limitOf('claude', JSON.stringify({ type: 'result', is_error: true, result: 'You\'ve hit your weekly limit · resets Mon 12:00am' }), at), { resetsAt: new Date(2026, 11, 7, 0, 0).getTime() });
+  assert.deepEqual(limitOf('codex', JSON.stringify({ type: 'error', message: 'You’ve hit your usage limit. Try again at Dec 11th, 2026 2:00 PM.' }), at), { resetsAt: new Date(2026, 11, 11, 14, 0).getTime() });
+  assert.deepEqual(limitOf('codex', JSON.stringify({ type: 'turn.failed', error: { message: 'You’ve hit your usage limit. Try again later.' } }), at), { resetsAt: null });
+  // One object across lines, as a CLI may print it; a zone other than this machine's names no reset the watcher can trust.
+  assert.deepEqual(limitOf('antigravity', JSON.stringify(JSON.parse(fixture('antigravity')), null, 2), at), { resetsAt: at + (2 * 3600 + 30 * 60 + 5) * 1000 });
+  assert.deepEqual(limitOf('claude', JSON.stringify({ type: 'result', is_error: true, result: 'You\'ve hit your limit · resets 2pm (Nowhere/Else)' }), at), { resetsAt: null });
+  for (const [host, output] of [
+    ['claude', JSON.stringify({ type: 'result', is_error: false, result: 'You’ve hit your session limit · resets 2pm' })],
+    ['claude', JSON.stringify({ type: 'result', is_error: true, result: 'You\'ve hit your monthly spend limit' })],
+    ['claude', JSON.stringify({ type: 'result', is_error: true, result: 'API Error: 500' })],
+    ['codex', JSON.stringify({ type: 'item.completed', item: { type: 'agent_message', text: 'You’ve hit your usage limit. Try again at 2:00 PM.' } })],
+    ['codex', JSON.stringify({ type: 'error', message: 'stream disconnected before completion' })],
+    ['codex', `${fixture('codex')}${JSON.stringify({ type: 'turn.completed', usage: {} })}\n`],
+    ['antigravity', JSON.stringify({ error: { type: 'RetryableQuotaError', message: 'RESOURCE_EXHAUSTED: exhausted your capacity for this minute', code: 429 } })],
+    ['antigravity', `${fixture('antigravity')}${JSON.stringify({ response: 'done' })}\n`],
+    ['antigravity', JSON.stringify({ response: 'You have exhausted your capacity on this model.' })],
+    ['claude', fixture('codex')],
+    ['antigravity', ''],
+  ]) assert.equal(limitOf(host, output, at), null, `${host}: ${output}`);
+});
+
+test('usage limit: a Claude result naming the usage limit and a reset at 14:00 pauses claude until 14:00 and continues on an antigravity candidate', () => {
+  const limit = limitOf('claude', fixture('claude'), at);
+  const paused = { claude: resetOf(limit.resetsAt, usageOff, 'claude', at) };
+  assert.equal(paused.claude, two);
+  const candidates = [{ host: 'claude', model: 'opus' }, { host: 'antigravity', model: 'gemini-3-pro-high' }];
+  const order = (critical) => routed(candidates, { graded: false, critical, usage: usageOff, started: {} });
+  assert.deepEqual(unpaused(order(false), paused, at + 60_000), [{ host: 'antigravity', model: 'gemini-3-pro-high' }]);
+  // Critical work waits for its first candidate's host, which has room again at its reset.
+  assert.deepEqual(unpaused(order(true), paused, at + 60_000), []);
+  assert.deepEqual(unpaused(order(true), paused, two), [{ host: 'claude', model: 'opus' }]);
+});
+
+test('usage limit: without a reset in the output the pause lasts until the reading\'s used-up window resets, else 60 minutes', () => {
+  const window = (pct, resetsAt) => ({ pct, resetsAt });
+  const account = { host: 'codex', id: 'a', active: true, disabled: false, status: 'ok', age: 0, five: window(100, two), seven: window(40, at + 86_400_000), models: {} };
+  const usage = { state: 'on', hosts: [{ host: 'codex', reader: 'test', state: 'read', accounts: [account] }] };
+  assert.equal(resetOf(null, usage, 'codex', at), two);
+  assert.equal(resetOf(null, usage, 'claude', at), at + 3_600_000);
+  assert.equal(resetOf(null, { state: 'on', hosts: [{ ...usage.hosts[0], accounts: [{ ...account, five: window(80, two) }] }] }, 'codex', at), at + 3_600_000);
+});
+
+// Claude stops at its limit after an uncommitted edit; Codex, started on the job again with a brief that goes on past the first one's
+// last line, finds the edit and ends done.
+const FAKE = (limit) => `#!/bin/sh
+brief=$(tail -n 1 .cedarloom/brief.md)
+if [ "$brief" = build ]; then
+  echo wip > wip.txt
+  cat '${limit}'
+  exit 1
+fi
+[ -f wip.txt ] || exit 1
+printf '{"pr":null,"summary":"continued","followUps":[]}\\n' > .cedarloom/result.json
+`;
+
+test('plain adapter: a run at its usage limit reports limit, and continue runs the brief again on another host in the same worktree, uncommitted edits included', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'usage-limit-'));
+  const origin = join(root, 'origin');
+  mkdirSync(origin);
+  initRepo(origin);
+  const repo = join(root, 'repo');
+  execFileSync('git', ['clone', '-q', origin, repo]);
+  const bin = join(root, 'bin');
+  mkdirSync(bin);
+  const limit = join(root, 'limit.jsonl');
+  writeFileSync(limit, fixture('claude'));
+  for (const cli of ['claude', 'codex']) writeFileSync(join(bin, cli), FAKE(limit), { mode: 0o755 });
+  const env = { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`, XDG_STATE_HOME: join(root, 'state') };
+  const script = fileURLToPath(new URL('../adapter/plain.mts', import.meta.url));
+  const adapter = (...args) => spawnSync(process.execPath, [script, ...args], { env, encoding: 'utf8' });
+  const ended = async (job) => {
+    for (let i = 0; i < 100; i++) {
+      const out = JSON.parse(adapter('status', job).stdout);
+      if (out.status !== 'running') return out;
+      await sleep(100);
+    }
+    throw new Error('the fake worker did not end');
+  };
+  const brief = join(root, 'brief.md');
+  writeFileSync(brief, 'build\n');
+
+  const first = JSON.parse(adapter('start', '--repo', repo, '--branch', 'main', '--brief-file', brief, '--host', 'claude', '--permission-mode', 'auto').stdout);
+  const stopped = await ended(first.job);
+  assert.equal(stopped.status, 'failed');
+  assert.equal(stopped.limit.host, 'claude');
+  const reset = new Date(stopped.limit.resetsAt);
+  assert.deepEqual([reset.getHours(), reset.getMinutes()], [14, 0]);
+
+  const next = JSON.parse(adapter('continue', first.job, '--host', 'codex', '--permission-mode', 'auto').stdout);
+  assert.notEqual(next.job, first.job);
+  assert.equal(next.branch, 'main');
+  const done = await ended(next.job);
+  assert.equal(done.status, 'done');
+  assert.equal(done.result.summary, 'continued');
+  assert.equal(readFileSync(join(next.worktree, 'wip.txt'), 'utf8'), 'wip\n');
+  assert.equal(existsSync(first.worktree), false);
+  // The old job is gone: only the new one reaches the worktree.
+  assert.equal(adapter('status', first.job).status, 2);
+});

@@ -96,10 +96,10 @@ An event names `at` (UTC), `repo` (`owner/repo`), `issue` and `pr` (`null` where
 
 - `queued`: the [start order](watcher.md#start-order) first held the ready issue in this watcher run;
 - `claimed`: a coordinator started for the issue;
-- `ended`: one of the watcher's workers ended, coordinators and scheduled runs apart: its job id, `kind` (`build`, `follow-up`, `conflict` or `fix`), `start`, `outcome`, `runtime`, `host` (where the watcher started it, `null` for a coordinator's worker) and `tokens`;
+- `ended`: one of the watcher's workers ended, coordinators and scheduled runs apart: its job id, `kind` (`build`, `follow-up`, `conflict` or `fix`), `start`, `outcome`, `runtime`, `host` (where the watcher started it, the host a `limit` end names for a coordinator's worker, else `null` for one), `tokens` and, for a run that continues a job after its usage limit, `first` (the job id of its first run);
 - `closed`: its pull request merged or closed, with what GitHub holds of it: `state`, `pushed` (the first push), `opened`, the CI rounds, the reviews, the watcher's questions and each `needs-owner` label's time.
 
-The events of a pull request join those of the issue an event names beside it; a fix worker with neither is a task of its own. A worker's `tokens` come from the [usage scan](#usage-report) of its worktree's transcripts since it started: per host, model and account, its input, output, cache write and cache read tokens. They are `null` while the monitor is off, since the scan refuses then.
+The events of a pull request join those of the issue an event names beside it, and the runs of one `first` join the task any of them names; a fix worker with neither is a task of its own. A worker's `tokens` come from the [usage scan](#usage-report) of its worktree's transcripts since it started: per host, model and account, its input, output, cache write and cache read tokens. They are `null` while the monitor is off, since the scan refuses then.
 
 A record holds `repo`, `issue`, `pr`, `outcome`, `start` and `end` (`null` until it has an outcome), its jobs, and a start and end per phase:
 
@@ -113,12 +113,13 @@ A record holds `repo`, `issue`, `pr`, `outcome`, `start` and `end` (`null` until
 - `owner`: per `needs-owner` label, until its removal or the close;
 - `merge`: from the end of the last green CI round to the merge.
 
-Its `counts` hold the red and green CI rounds, the review findings by severity (the `Blocking`, `Important` and `Minor` lines of the review text kind), the follow-up and conflict rounds and the watcher's questions. The `outcome` is one of:
+Its `counts` hold the red and green CI rounds, the review findings by severity (the `Blocking`, `Important` and `Minor` lines of the review text kind), the follow-up and conflict rounds (a run that stopped at its usage limit apart, as the run that continues it counts) and the watcher's questions. The `outcome` is one of:
 
 - `merged` or `closed`: its pull request merged or closed;
 - `failed`: its last worker failed, or ended without a pull request; one that opened a pull request on its branch but left no readable result file counts as done, not failed;
 - `stopped`: `cedarloom stop` stopped its last worker, or something else did before it opened a pull request;
 - `timed out`: the watcher stopped its last worker at its time limit;
+- `limit`: its last worker stopped at its host's usage limit, and the run that continues it has not ended yet ([Usage limit](watcher.md#what-it-does));
 - `null`: no end yet, such as a worker that ended done while its pull request is open, or a claim after its last worker ended, as a retry starts.
 
 An event holds times, counts, outcomes, runtime and host names, model names, job ids and hashed account ids only, as the usage scan stores them ([What is stored](#what-is-stored)): never a prompt, reply, code, path or command. The report page holds per record that ended from the start of the period before its own to today: the day of its end, whether it ended in the period before, its outcome, repository (hashed with `--hash-projects`), score, hours to merge (`null` unless merged), hours from ready to merge, rounds (its follow-up and conflict workers), phase shares, model, host, tokens per host and model (input, output and cache writes; `null` unless each worker's are known), work class, issue and pull request; it drops every other field. Hours from ready to merge run from the last time its issue got the `readyIssues.label` of this machine's config before the merge; they are `null` unless it merged with an issue on GitHub whose label event was read. The merge rate is merged of all ends. A repository pick on the page narrows them; `--project` does not.
