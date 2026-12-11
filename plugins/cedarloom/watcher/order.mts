@@ -63,8 +63,8 @@ export const HOST_OPEN = 20;
 
 // The limits of repo's owner and of repo: each entry's own, else its priority's (a repository's maxWorkers REPO_WORKERS), repo's with
 // the priority committed lowers (priorityOf).
-// An owner without an entry or without a priority allows, per limit it does not set, the most one of its repositories' entries allows,
-// so it never holds one of them below that repository's own limits.
+// An owner without an entry or without a priority allows, per limit it does not set, the most its repositories' entries allow as an
+// owner of their priority would, or their own number, so it never holds one of them below that repository's own limits.
 export function limitsOf(watch: Watch, repo: string, committed?: Priority | null): { owner: Limits; repo: Limits } {
   const login = repo.split('/')[0] ?? '';
   const owner = named(watch.owners, login);

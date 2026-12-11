@@ -398,7 +398,7 @@ test('config: a project config may only switch off, raise merges.count or name a
   assert.throws(() => resolved(local(count(40)), count(30)), /merges\.count: 30 is below 40/);
 });
 
-test('config: a repository\'s limits come from its watch entry, else its priority, and a project value counts only below them', () => {
+test('config: a repository\'s limits come from its watch entry, else the defaults, and a project value counts only below them', () => {
   const limits = (user, project) => resolveConfig({ ...setup({ user, project }), repo: 'owner/repo' }).limits;
   const entry = (e) => ({ watch: { repos: { 'owner/repo': e } } });
   assert.deepEqual(limits(undefined, undefined), { maxWorkers: 2, maxOpenPullRequests: 5 });
