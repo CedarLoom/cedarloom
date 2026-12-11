@@ -1,5 +1,38 @@
 # Changelog
 
+## [0.29.0](https://github.com/CedarLoom/cedarloom/compare/cedarloom-v0.28.0...cedarloom-v0.29.0) (2026-12-11)
+
+
+### ⚠ BREAKING CHANGES
+
+* **workflow:** the critical flow runs one completion check ([#1173](https://github.com/CedarLoom/cedarloom/issues/1173))
+* **config:** the config scopes are named user, project and local ([#1166](https://github.com/CedarLoom/cedarloom/issues/1166))
+* **adapter:** Claude workers need Claude Code 2.1.345 and resume across an account switch ([#1159](https://github.com/CedarLoom/cedarloom/issues/1159))
+* **workflow:** the goal kind has six fields, at most 200 words and 1 to 4 checked done items ([#1157](https://github.com/CedarLoom/cedarloom/issues/1157))
+* **ci:** remove the coverage floors ([#1156](https://github.com/CedarLoom/cedarloom/issues/1156))
+
+### Features
+
+* **cli:** cedarloom watch list prints the repositories the watcher polls ([#1169](https://github.com/CedarLoom/cedarloom/issues/1169)) ([f78b5a2](https://github.com/CedarLoom/cedarloom/commit/f78b5a2886594cf01c91b264d1a61bef240f1e33))
+* **config:** the Codex and Gemini grade rows follow each vendor's tiers ([#1153](https://github.com/CedarLoom/cedarloom/issues/1153)) ([cc3ff9b](https://github.com/CedarLoom/cedarloom/commit/cc3ff9b9ccb76c1c221a0566e30eb76fe126a465))
+* **config:** the config scopes are named user, project and local ([#1166](https://github.com/CedarLoom/cedarloom/issues/1166)) ([06ae9f5](https://github.com/CedarLoom/cedarloom/commit/06ae9f53eb67a011fcd5c2a7cfe4a8786f52989f))
+* **tasks:** the task score counts failed tool calls and compares tokens with the kind median ([#1165](https://github.com/CedarLoom/cedarloom/issues/1165)) ([b9ca1d9](https://github.com/CedarLoom/cedarloom/commit/b9ca1d91f3f4544f486b0af631b55ec874d0665d))
+* **workflow:** the critical flow runs one completion check ([#1173](https://github.com/CedarLoom/cedarloom/issues/1173)) ([7544436](https://github.com/CedarLoom/cedarloom/commit/7544436ded40a38002c80bc80c56a62954f73b37))
+* **workflow:** the goal kind has six fields, at most 200 words and 1 to 4 checked done items ([#1157](https://github.com/CedarLoom/cedarloom/issues/1157)) ([9915be6](https://github.com/CedarLoom/cedarloom/commit/9915be61e7dd03438c894b96a581c53f10da4954))
+
+
+### Bug Fixes
+
+* **adapter:** Claude workers need Claude Code 2.1.345 and resume across an account switch ([#1159](https://github.com/CedarLoom/cedarloom/issues/1159)) ([9efd4bc](https://github.com/CedarLoom/cedarloom/commit/9efd4bc16d42080b1c617bcd364b0fb20cc6e52e))
+* **adapter:** the cleanup stops and removes a finished worker's running dev container ([#1140](https://github.com/CedarLoom/cedarloom/issues/1140)) ([5f652dd](https://github.com/CedarLoom/cedarloom/commit/5f652dd59532decf873983ec884c22d9129d092a))
+* **watcher:** every job the watcher starts records its host, model and tokens when it ends ([#1158](https://github.com/CedarLoom/cedarloom/issues/1158)) ([56f9a59](https://github.com/CedarLoom/cedarloom/commit/56f9a59c62328cf79d9b55e3b5a0448b38d257f3))
+* **workflow:** text.mts checks no sentence length or sentence count ([#1155](https://github.com/CedarLoom/cedarloom/issues/1155)) ([b2b9c61](https://github.com/CedarLoom/cedarloom/commit/b2b9c61dce4153ca10903cd0d61d55508f2e382c))
+
+
+### Miscellaneous Chores
+
+* **ci:** remove the coverage floors ([#1156](https://github.com/CedarLoom/cedarloom/issues/1156)) ([aeb4586](https://github.com/CedarLoom/cedarloom/commit/aeb45866eee67e37565edce5125583a79bbadf83))
+
 ## [0.28.0](https://github.com/CedarLoom/cedarloom/compare/cedarloom-v0.27.0...cedarloom-v0.28.0) (2026-12-11)
 
 

@@ -38,7 +38,7 @@ Each path with what it holds and how it reaches a session.
   - Linked as context the rules hook adds at session start, in Claude Code, Codex and Antigravity, and before each model request in OpenCode; no setup installs it as a rule file.
 - `plugins/*/skills/<name>`: the skills, described in [Skills](skills.md).
   - Linked as plugin skills `cedarloom:<name>`.
-- [plugins/cedarloom/claude-code/agents](../plugins/cedarloom/claude-code/agents): the workflow's subagents (review, recheck, verify, gather, research), each with its role's model and effort and its tools. The workflow starts the reviewer and the rechecker for each change, the verifier in the critical flow, and one research agent per item when research runs items in parallel.
+- [plugins/cedarloom/claude-code/agents](../plugins/cedarloom/claude-code/agents): the workflow's subagents (review, recheck, verify, gather, research), each with its role's model and effort and its tools. The workflow starts the reviewer and the rechecker for each change, the verifier for a research answer a critical change builds on, and one research agent per item when research runs items in parallel.
   - Linked as Claude Code plugin agents `cedarloom:<role>`; generated as Codex agent roles `cedarloom-<role>` and Antigravity subagents `<role>` in `agents/` ([hosts](plugins.md#hosts)).
 - [plugins/cedarloom/hooks/ask](../plugins/cedarloom/hooks/ask/ask.mts): refuses the question tool and plan mode while `/cedarloom:away` or the config key `mode` has the session away, and sets that state ([plugins](plugins.md#terminal-questions)).
   - Linked as Claude Code plugin hooks, on while the plugin is enabled and hooks are not disabled.

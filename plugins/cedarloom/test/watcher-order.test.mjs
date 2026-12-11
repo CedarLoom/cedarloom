@@ -32,7 +32,7 @@ writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), 
 const bin = join(root, 'bin');
 mkdirSync(bin);
 const head = '{"target":{"oid":"' + 'd'.repeat(40) + '","statusCheckRollup":{"state":"SUCCESS"},"history":{"nodes":[{"oid":"' + 'd'.repeat(40) + '","author":{"email":"me@example.com"}}]}}}';
-const issue = (n, labels, createdAt) => `{"number":${n},"title":"Issue ${n}","labels":[${labels.map((l) => `{"name":"${l}"}`).join(',')}],"createdAt":"${createdAt}","updatedAt":"2026-12-09T00:00:00Z","body":""}`;
+const issue = (n, labels, createdAt, body = '') => `{"number":${n},"title":"Issue ${n}","labels":[${labels.map((l) => `{"name":"${l}"}`).join(',')}],"createdAt":"${createdAt}","updatedAt":"2026-12-09T00:00:00Z","body":${JSON.stringify(body)}}`;
 writeFileSync(join(bin, 'gh'), `#!/bin/sh
 cat > /dev/null
 case "$*" in
@@ -41,7 +41,7 @@ case "$*" in
   *closedByPullRequestsReferences*n=3*) echo '{"data":{"repository":{"issue":{"state":"OPEN","title":"Issue 3","createdAt":"2026-12-08T00:00:00Z","updatedAt":"2026-12-09T00:00:00Z","body":"","labels":{"nodes":[]},"closedByPullRequestsReferences":{"nodes":[]}}}}}' ;;
   *defaultBranchRef*) echo '{"data":{"repository":{"defaultBranchRef":{"name":"main",${head.slice(1, -1)}},"f0":null,"f1":null,"f2":null,"f3":null}}}' ;;
   "issue list -R o/hi"*) echo '[${issue(2, [], '2026-11-01T00:00:00Z')}]' ;;
-  "issue list -R o/lo"*) echo '[${issue(1, ['cl:p1'], '2026-10-01T00:00:00Z')}]' ;;
+  "issue list -R o/lo"*) echo '[${issue(1, ['cl:p1'], '2026-10-01T00:00:00Z', '**Size:** S')}]' ;;
   *collaborators/me/permission*) echo '{"permission":"admin"}' ;;
   *timeline*) echo '{"label":"cl:ready","actor":"me"}' ;;
   *--slurp*) echo '[[]]' ;;
@@ -63,7 +63,7 @@ const run = (jobs = []) => {
   return { lines, started: JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8')).filter((j) => j.issues).map((j) => [j.repo, j.issues]) };
 };
 
-test('watcher start order: with one slot free, the high repository\'s ready issue starts before the low repository\'s cl:p1 issue, and order.json holds both starts', () => {
+test('watcher start order: with one slot free, the high repository\'s ready issue starts before the low repository\'s cl:p1 issue, order.json holds both starts and ready.json the issue not started', () => {
   rmSync(join(dir, 'queue.json'), { force: true });
   const { lines, started } = run();
   assert.deepEqual(started, [['o/hi', [2]]]);
@@ -71,6 +71,11 @@ test('watcher start order: with one slot free, the high repository\'s ready issu
   assert.deepEqual(JSON.parse(readFileSync(join(dir, 'order.json'), 'utf8')), [
     { class: 'ready', source: 'label', repo: 'o/hi', number: 2, title: 'Issue 2', priority: 'high', held: null },
     { class: 'ready', source: 'label', repo: 'o/lo', number: 1, title: 'Issue 1', priority: 'low', held: 'not picked: it waits for room under the worker cap' },
+  ]);
+  const ready = JSON.parse(readFileSync(join(dir, 'ready.json'), 'utf8'));
+  assert.deepEqual([ready['o/hi'].issues, ready['o/lo'].issues], [
+    [],
+    [{ number: 1, title: 'Issue 1', priority: 'cl:p1', size: 'S', blockers: [] }],
   ]);
 });
 
@@ -82,7 +87,7 @@ test('watcher queue: a queued issue without the ready label in the low repositor
 });
 
 test('watcher limits: a low repository starts one issue at a time, its default maxWorkers, and the log names that limit', () => {
-  writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 2, runtime: adapter, readyIssues: { enabled: true }, watch: { repos: { 'o/hi': { enabled: false }, 'o/lo': { path: join(root, 'lo'), priority: 'low' } } } }));
+  writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 2, runtime: adapter, readyIssues: { enabled: true }, watch: { repos: { 'o/hi': { enabled: false }, 'o/lo': { path: join(root, 'lo'), priority: 'low', maxOpenPullRequests: 2 } } } }));
   writeFileSync(join(dir, 'queue.json'), JSON.stringify(['o/lo#3']));
   const { lines, started } = run();
   assert.deepEqual(started, [['o/lo', [3]]]);

@@ -2,7 +2,7 @@
 // Resolves CedarLoom's config key by key, each layer over the one before: the defaults (models.json beside this file), the user
 // config, its repos["<owner/repo>"] section (the local config) and the project config: <project path>/cedarloom.json, or the
 // --repository file (- for stdin). The project's owner/repo comes from its origin, or from --repo. Prints each model role with the
-// layer that set it, then the features, the mode and the watcher's settings; a file it refuses prints each error and exits 1. With --hook, it prints the
+// layer that set it, then the features, the mode and the watcher's settings, and the layer that set each of them; a file it refuses prints each error and exits 1. With --hook, it prints the
 // SessionStart hook's JSON: a refused user config or project config is named in one warning and left out, and the other layers apply.
 // --host (claude, codex, antigravity or opencode) names the models the hook's host runs: a graded role's row on that host, else its
 // first candidate there; the hook adds that host's notes (hosts/<host>.md).
@@ -62,6 +62,16 @@ const REPO_KEYS = ['models', ...REPO_SETTINGS];
 // The project config holds only these keys; priority and limits, its repository's watcher limits, only there, as the user config's
 // watch entry sets them on this machine.
 const PROJECT_KEYS = ['$schema', 'priority', ...REPO_KEYS.filter((k) => !NOT_PROJECT.includes(k)), 'limits'];
+// The keys sources names: each feature and each setting, readyIssues and schedules by their fields; the model roles carry their own layer.
+const SOURCE_KEYS = [
+  ...Object.keys(FEATURES).map((k) => `features.${k}`),
+  ...REPO_SETTINGS.filter((k) => !['features', 'readyIssues', 'schedules'].includes(k)),
+  'readyIssues.enabled', 'readyIssues.label', 'schedules.enabled', 'schedules.minRoom', 'schedules.runs',
+  ...USER_ONLY, 'priority',
+];
+// The switches any layer turns off, and the lists that add up over the layers (resolveConfig).
+const OFF_WINS = ['merge', 'alerts', 'resumeOnReply', 'readyIssues.enabled', 'schedules.enabled'];
+const ADDED_UP = ['sensitivePaths', 'hotFiles', 'trustedAuthors', 'dispatchWorkflows'];
 const DAYS_KEPT = 7;
 const CLEANUP_TIME = '03:00';
 // The hours a coordinator or scheduled run of the watcher runs before the watcher stops it.
@@ -124,6 +134,8 @@ type Watch = Watched & { paused: string[]; cleanupTime: string };
 export type Features = Record<keyof typeof FEATURES, boolean>;
 type Resolved = {
   files: Partial<Record<Layer, string>>;
+  // The layer that set each feature (features.<key>) and setting, see SOURCE_KEYS, and each limit (limits.<key>) where repo names one.
+  sources: Record<string, Layer>;
   ignored: string[];
   hosts: Host[];
   grades: Grades;
@@ -899,8 +911,9 @@ export function resolveConfig({ project = '.', repository, repo, env = process.e
   const merges = found.flatMap(({ layer, settings }) => (typeof settings['merge'] === 'boolean' ? [{ layer, on: settings['merge'] }] : []));
   const merge = merges.some(({ layer, on }) => on && (layer === 'user' || layer === 'local')) && merges.every(({ on }) => on);
   // The watcher's switches and values, field by field over the layers.
+  const valueAt = (settings: Record<string, unknown>, keys: string[]) => keys.reduce<unknown>((o, k) => (isObject(o) ? o[k] : undefined), settings);
   const valuesIn = (layers: Found[], keys: string[]) => layers.flatMap(({ settings }) => {
-    const value = keys.reduce<unknown>((o, k) => (isObject(o) ? o[k] : undefined), settings);
+    const value = valueAt(settings, keys);
     return value === undefined ? [] : [value];
   });
   const switched = (keys: string[], fallback: boolean) => {
@@ -963,9 +976,35 @@ export function resolveConfig({ project = '.', repository, repo, env = process.e
   const dispatchWorkflows = [...new Set(found.flatMap(({ settings }) => (settings['dispatchWorkflows'] as string[] | undefined) ?? []))];
   const alerts = found.every(({ settings }) => settings['alerts'] !== false);
   const resumeOnReply = found.every(({ settings }) => settings['resumeOnReply'] !== false);
+  // The layer that decides each key, as it resolves: a switch any layer turns off names the first layer turning it off, merge the
+  // last user or local layer turning it on, a list the last layer adding to it, any other key the last layer that sets it (for
+  // schedules.runs, any of its fields; an object with no field set, such as "runs": {}, sets nothing); else default.
+  const setsField = (value: unknown): boolean => (isObject(value) ? Object.values(value).some(setsField) : value !== undefined);
+  const sourceOf = (key: string): Layer => {
+    const keys = key.split('.');
+    const set = found.filter(({ layer, settings }) => {
+      const value = valueAt(settings, keys);
+      return layer !== 'default' && (ADDED_UP.includes(key) ? Array.isArray(value) && value.length > 0 : setsField(value));
+    });
+    const off = OFF_WINS.includes(key) ? set.find(({ settings }) => valueAt(settings, keys) === false) : undefined;
+    return (off ?? set.findLast(({ layer }) => key !== 'merge' || layer !== 'project'))?.layer ?? 'default';
+  };
+  // A limit names the layer whose value holds: the project config where its value lowers it, else the user config where its watch
+  // entries change it, else the project config where its priority does, else default.
+  const committed = repoFile?.settings['priority'] as Priority | undefined;
+  const none = { owners: {}, repos: {} };
+  const limitSources = limits && repo ? (['maxWorkers', 'maxOpenPullRequests'] as const).map((key) => {
+    const value = lowered?.[key];
+    const layer: Layer = value !== undefined && value === limits[key] ? 'project'
+      : limitsOf(none, repo, committed).repo[key] !== limitsOf(watch, repo, committed).repo[key] ? 'user'
+      : limitsOf(none, repo, committed).repo[key] !== limitsOf(none, repo).repo[key] ? 'project' : 'default';
+    return [`limits.${key}`, layer];
+  }) : [];
+  const sources = Object.fromEntries([...SOURCE_KEYS.map((key) => [key, sourceOf(key)]), ...limitSources]);
   const daysKept = (found.findLast(({ settings }) => settings['daysKept'] !== undefined)?.settings['daysKept'] as number | undefined) ?? DAYS_KEPT;
   return {
     files,
+    sources,
     ignored: repoFile?.ignored ?? [],
     hosts,
     grades,
@@ -1074,7 +1113,8 @@ function main() {
     return console.log(JSON.stringify({ ...(messages.length ? { systemMessage: messages.join('\n') } : {}), hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext } }));
   }
   const instructions = instructionLayers(result.features, process.env);
-  if (json) return console.log(JSON.stringify({ ...result, instructions }, null, 2));
+  // repo: the owner/repo of the local layer, which cedarloom config set --scope local writes.
+  if (json) return console.log(JSON.stringify({ ...result, instructions, repo: repo ?? (lookup.project ? originRepo(lookup.project) : undefined) ?? null }, null, 2));
   console.log(`Files: ${Object.entries(result.files).map(([layer, path]) => `${layer} ${path}`).join('; ')}`);
   console.log(`instructions: ${instructions.length ? instructions.map((l) => `${l.name} ${shown(l.file)}${l.error ? ` (not added: ${l.error})` : ''}`).join('; ') : 'none, the rules feature is off'}`);
   if (result.ignored.length) console.log(ignoredLine(result));
@@ -1120,6 +1160,7 @@ function main() {
   console.log(`watch.owners: ${list(Object.entries(result.watch.owners).map(([login, o]) => `${entry(login, o)}${Object.keys(o.repos ?? {}).length ? ` (${Object.entries(o.repos ?? {}).map(([r, e]) => entry(r, e)).join(', ')})` : ''}`))}`);
   console.log(`watch.repos: ${list(Object.entries(result.watch.repos).map(([repo, e]) => entry(repo, e)))}`);
   console.log(`watch.paused: ${list(result.watch.paused)}`);
+  console.log(`set outside the defaults: ${list(Object.entries(result.sources).filter(([, layer]) => layer !== 'default').map(([key, layer]) => `${key} (${layer})`))}`);
 }
 
 // Compared as real paths, so the command line also runs through a symlinked folder.

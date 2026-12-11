@@ -40,7 +40,7 @@ Before Claude edits anything, it classifies the change and writes one line you c
 |---|---|---|
 | routine | effects stay local and are easy to undo | the default flow: builds the change, has a fresh reviewer check it once, fixes once, opens the pull request, then follows CI and review comments until it is merged or handed off; docs, comments and renames skip the review |
 | elevated | a mistake can break the build, a release or another component, or the change adds a dependency | the default flow |
-| critical | a mistake can weaken security, lose data or money, or cannot be undone | the critical flow: a spec with an acceptance table that a fresh verifier checks, up to 2 review rounds and a security pass |
+| critical | a mistake can weaken security, lose data or money, or cannot be undone | the critical flow: a spec with an acceptance table, one completion check against it, up to 2 review rounds and a security pass |
 
 At the end you get a short report: each check Claude ran and its result.
 
