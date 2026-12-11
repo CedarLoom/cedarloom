@@ -1445,8 +1445,7 @@ type Overview = ReturnType<typeof overview>;
 function overview(since: number) {
   const s = watcher('status');
   const cfg = resolved(undefined);
-  const listed = watcher<Job[]>('list');
-  const jobs = inProgress(listed);
+  const jobs = inProgress(watcher<Job[]>('list'));
   const log = logged(String(s['log']));
   const health = { running: s['running'] === true, pid: (s['pid'] as number | undefined) ?? null, polled: (s['polled'] as string | null) ?? null, ended: 'ended' in s ? (s['ended'] as string | null) : log.ended, runtime: cfg.runtime, maxWorkers: cfg.maxWorkers, log: String(s['log']) };
   const kindOf = (j: Job) => (j.issues ? 'coordinator' : j.schedule ? 'scheduled' : j.alerts || j.red ? 'fix' : j.followUp ? 'follow-up' : 'worker');
@@ -1466,10 +1465,9 @@ function overview(since: number) {
   const refs = new Map<string, { repo: string; numbers: Set<number>; head: boolean }>();
   const ref = (repo: string) => refs.get(repo.toLowerCase()) ?? refs.set(repo.toLowerCase(), { repo, numbers: new Set(), head: false }).get(repo.toLowerCase())!;
   for (const j of jobs) if (REPO.test(j.repo)) numbersOf(j).forEach((n) => ref(j.repo).numbers.add(n));
-  // A ready issue a job the watcher has not handled took is no longer ready; the rest read their state and how many open issues they block.
-  const claimed = new Set(listed.flatMap((j) => numbersOf(j).map((n) => `${j.repo}#${n}`.toLowerCase())));
+  // The ready issues read their state and how many open issues they block.
   let board: ReturnType<typeof readyBoard> = [];
-  try { board = readyBoard().map((b) => ({ ...b, issues: b.issues.filter((i) => !claimed.has(`${b.repo}#${i.number}`.toLowerCase())) })); } catch (e) { warn((e as Error).message); }
+  try { board = readyBoard(); } catch (e) { warn((e as Error).message); }
   for (const b of board) b.issues.forEach((i) => ref(b.repo).numbers.add(i.number));
   for (const l of holds) {
     const item = itemOf(l.key), red = redRepo(l);

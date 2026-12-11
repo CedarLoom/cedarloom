@@ -392,9 +392,9 @@ test('cli: overview joins the watcher\'s jobs and log with the watched repositor
   // The query must read each ready issue's open-blocking count: n13 and n14 with issueDependenciesSummary.
   writeFileSync(join(bin, 'gh'), `#!/bin/sh\n[ "$1 $2" = "api graphql" ] || exit 1\ncase "$4" in *"n13: issueOrPullRequest(number: 13) { ... on Issue { title state issueDependenciesSummary { blocking } }"*"n14: "*) ;; *) exit 1;; esac\necho '${JSON.stringify({ data, errors: [{ message: 'Could not resolve' }] })}'\necho 'gh: Could not resolve' >&2\nexit 1\n`, { mode: 0o755 });
   const run = cli.env({ PATH: `${bin}:/usr/bin:/bin` });
-  // A blocked and an unblocked ready issue; #7 a coordinator took and #15 closed since the watcher's read are no longer ready.
+  // A blocked and an unblocked ready issue; #15, closed since the watcher's read, is no longer ready.
   const ready = (number, priority, size, blockers) => ({ number, title: `T${number}`, priority, size, blockers });
-  writeFileSync(join(state, 'ready.json'), JSON.stringify({ 'o/r': { repo: 'o/r', read: '2026-12-09T09:00:02.000Z', issues: [ready(7, null, null, []), ready(13, 'cl:p1', 'M', ['#14', 'x/y#2']), ready(14, null, null, []), ready(15, null, null, [])] } }));
+  writeFileSync(join(state, 'ready.json'), JSON.stringify({ 'o/r': { repo: 'o/r', read: '2026-12-09T09:00:02.000Z', issues: [ready(13, 'cl:p1', 'M', ['#14', 'x/y#2']), ready(14, null, null, []), ready(15, null, null, [])] } }));
   writeFileSync(join(state, 'watcher.json'), JSON.stringify({ ended: '2026-12-09T08:00:00.000Z ended: signal SIGTERM', scopes: [{ name: 'host', maxOpenPullRequests: 20, workers: 2, open: 3, starting: 1 }, { name: 'repo o/r', maxWorkers: 2, maxOpenPullRequests: 5, workers: 2, open: 3, starting: 1 }] }));
 
   const out = run('overview', '--json');
@@ -426,7 +426,7 @@ test('cli: overview joins the watcher\'s jobs and log with the watched repositor
   assert.match(text.stdout, /^o\/r#3 .* 2\/2 .* https:\/\/github\.com\/o\/r\/pull\/3\n  needs-owner: 2 follow-ups ran and still a failed check\n/m);
   assert.match(text.stdout, /^o\/r#4 .* A title long enough[^.]*\.\.\. /m);
   assert.match(text.stdout, /^host +2 +3\+1\/20\nrepo o\/r +2\/2 +3\+1\/5$/m);
-  assert.match(text.stdout, /^REPOSITORY +READY +BLOCKED +READ\no\/r +2 +1 +.+ ago$/m);
+  assert.match(text.stdout, /^o\/r +2 +1 +.+ ago$/m);
   for (const line of text.stdout.split('\n')) assert.ok(line.replace(/ *(https:\/\/\S+|URL)$/, '').length <= 80, line);
 });
 

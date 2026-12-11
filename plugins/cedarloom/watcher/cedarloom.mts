@@ -1221,16 +1221,16 @@ function pollIssues(repo: string, clone: () => string, base: string, prs: Pr[], 
   // shortcut: the newest 100 ready issues only; page through gh api once a repository keeps more ready.
   const issues: (Omit<Queued, 'queued'> & { queued?: number })[] = [...queued, ...listed.filter((i) => !queued.some((q) => q.number === i.number))];
   const free = (i: (typeof issues)[number]) => !i.labels.some((l) => [SESSION, NEEDS_OWNER].includes(l.name.toLowerCase()));
-  // A labelled read into ready.json (a queue-only read lists no labelled issue); blockers null where it read none (a held issue, or no
-  // room). An unreadable file is this file's own cache, so it starts over.
+  // A labelled read into ready.json (a queue-only read lists no labelled issue), without the issues a coordinator took; blockers null
+  // where it read none (a held issue, or no room). An unreadable file is this file's own cache, so it starts over.
   // shortcut: a repository whose ready issues are no longer read keeps its last entry, with its read time; drop it when that misleads.
-  const board = (blockersOf: (i: (typeof issues)[number]) => string[] | null) => {
+  const board = (blockersOf: (i: (typeof issues)[number]) => string[] | null, taken: number[] = []) => {
     if (!labelled) return;
     let kept: unknown = {};
     try { kept = readJson(READY, {}); } catch { /* starts over */ }
     if (!kept || typeof kept !== 'object' || Array.isArray(kept)) kept = {};
     const others = kept as Record<string, unknown>;
-    const entry = { repo, read: new Date().toISOString(), issues: issues.map((i) => ({ number: i.number, title: i.title, priority: priority(i.labels), size: size(i.body), blockers: blockersOf(i) })) };
+    const entry = { repo, read: new Date().toISOString(), issues: issues.filter((i) => !taken.includes(i.number)).map((i) => ({ number: i.number, title: i.title, priority: priority(i.labels), size: size(i.body), blockers: blockersOf(i) })) };
     try { writeJson(READY, { ...others, [repo.toLowerCase()]: entry }); } catch (e) { note(poll, 'ready', `not written: ${message(e)}`); }
   };
   board(() => null);
@@ -1269,7 +1269,8 @@ function pollIssues(repo: string, clone: () => string, base: string, prs: Pr[], 
   const open = openFiles(repo, prs, poll).filter((o) => !idle.has(o.by));
   // A queued issue's blockers were read with the queue: it comes here only once none is open.
   const candidates = issues.map((i) => ({ number: i.number, labels: i.labels, named: paths(i.body), ...(i.queued !== undefined ? { queued: i.queued, labeler: null, blockers: [] } : free(i) ? { labeler: labeler(i.number, i.updatedAt), blockers: blockers(i.number) } : { labeler: null, blockers: [] }) }));
-  board((i) => (free(i) || i.queued !== undefined ? candidates.find((c) => c.number === i.number)?.blockers ?? null : null));
+  const blockersRead = (i: (typeof issues)[number]) => (free(i) || i.queued !== undefined ? candidates.find((c) => c.number === i.number)?.blockers ?? null : null);
+  board(blockersRead);
   const { picked, skipped } = pick(candidates, { trusted: writes, ...limit, hot, open });
   for (const { number, reason } of skipped) {
     if (reason === `it waits for ${limit.waits}`) waiting();
@@ -1299,6 +1300,7 @@ function pollIssues(repo: string, clone: () => string, base: string, prs: Pr[], 
       try { addLabel(repo, n, SESSION); dropLabel(repo, n, ready); } catch (e) { unclaimed.push(n); log(`${repo}#${n}: claim not labelled, jobs.json holds it: ${message(e)}`); }
       poll.seen.delete(`${repo}#${n}`);
     }
+    board(blockersRead, coordinator.issues);
     note(poll, at, `coordinator ${job.job} started for ${coordinator.issues.map((n) => `#${n}`).join(', ')}${unclaimed.length ? `; ${unclaimed.length} not labelled` : ''}`);
   } };
   poll.batches.push(coordinator);

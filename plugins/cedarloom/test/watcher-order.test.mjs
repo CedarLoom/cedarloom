@@ -40,8 +40,8 @@ case "$*" in
   *"r0: repository"*) echo '{"data":{"r0":{"defaultBranchRef":${head}},"r1":{"defaultBranchRef":${head}}}}' ;;
   *closedByPullRequestsReferences*n=3*) echo '{"data":{"repository":{"issue":{"state":"OPEN","title":"Issue 3","createdAt":"2026-12-08T00:00:00Z","updatedAt":"2026-12-09T00:00:00Z","body":"","labels":{"nodes":[]},"closedByPullRequestsReferences":{"nodes":[]}}}}}' ;;
   *defaultBranchRef*) echo '{"data":{"repository":{"defaultBranchRef":{"name":"main",${head.slice(1, -1)}},"f0":null,"f1":null,"f2":null,"f3":null}}}' ;;
-  "issue list -R o/hi"*) echo '[${issue(2, [], '2026-11-01T00:00:00Z', '**Size:** S')}]' ;;
-  "issue list -R o/lo"*) echo '[${issue(1, ['cl:p1'], '2026-10-01T00:00:00Z')}]' ;;
+  "issue list -R o/hi"*) echo '[${issue(2, [], '2026-11-01T00:00:00Z')}]' ;;
+  "issue list -R o/lo"*) echo '[${issue(1, ['cl:p1'], '2026-10-01T00:00:00Z', '**Size:** S')}]' ;;
   *collaborators/me/permission*) echo '{"permission":"admin"}' ;;
   *timeline*) echo '{"label":"cl:ready","actor":"me"}' ;;
   *--slurp*) echo '[[]]' ;;
@@ -63,7 +63,7 @@ const run = (jobs = []) => {
   return { lines, started: JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8')).filter((j) => j.issues).map((j) => [j.repo, j.issues]) };
 };
 
-test('watcher start order: with one slot free, the high repository\'s ready issue starts before the low repository\'s cl:p1 issue, order.json holds both starts and ready.json both reads', () => {
+test('watcher start order: with one slot free, the high repository\'s ready issue starts before the low repository\'s cl:p1 issue, order.json holds both starts and ready.json the issue not started', () => {
   rmSync(join(dir, 'queue.json'), { force: true });
   const { lines, started } = run();
   assert.deepEqual(started, [['o/hi', [2]]]);
@@ -74,8 +74,8 @@ test('watcher start order: with one slot free, the high repository\'s ready issu
   ]);
   const ready = JSON.parse(readFileSync(join(dir, 'ready.json'), 'utf8'));
   assert.deepEqual([ready['o/hi'].issues, ready['o/lo'].issues], [
-    [{ number: 2, title: 'Issue 2', priority: null, size: 'S', blockers: [] }],
-    [{ number: 1, title: 'Issue 1', priority: 'cl:p1', size: null, blockers: [] }],
+    [],
+    [{ number: 1, title: 'Issue 1', priority: 'cl:p1', size: 'S', blockers: [] }],
   ]);
 });
 
