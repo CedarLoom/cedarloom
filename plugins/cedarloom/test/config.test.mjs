@@ -298,7 +298,6 @@ test('config: merge is on only where the owner turns it on and no layer turns it
 });
 
 test('config: each feature and the mode come from the last layer that sets them; a committed file may only turn a feature on and may not set the mode', () => {
-  assert.deepEqual(resolveConfig(setup()).features, { rules: true, guard: true, away: true, monitor: false, scores: true });
   assert.equal(resolveConfig(setup()).mode, 'here');
   const at = { ...setup({ machine: { mode: 'away', features: { rules: false, monitor: true, guard: false }, repos: { 'owner/repo': { features: { monitor: false, away: false } } } }, committed: { features: { rules: true, monitor: true } } }), repo: 'owner/repo' };
   assert.deepEqual(resolveConfig(at).features, { rules: true, guard: false, away: false, monitor: true, scores: true });

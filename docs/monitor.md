@@ -130,7 +130,7 @@ An event holds times, counts, outcomes, runtime and host names, model names and 
 
 ### Task scores
 
-A finished task scores 0 to 100, a running one has none. Each component earns its weight times a part from 0 to 1. A component the record holds no data for is left out, and the rest scale to 100, so a score follows from the record alone.
+A finished task scores 0 to 100, a running one has none. Each component earns its weight times a part from 0 to 1. A component the record holds no data for is left out, and the rest scale to 100. The tokens part also takes the median tokens of each worker kind over all task records, and `features.scores` off leaves out the efficiency part.
 
 | Component | Weight | Part | Why |
 |---|---|---|---|
@@ -139,7 +139,7 @@ A finished task scores 0 to 100, a running one has none. Each component earns it
 | Review and fix rounds | 10 | 1 − rounds / 3, at least 0; rounds are the follow-up and conflict workers | Each round costs a worker, a CI run and a review |
 | Owner touches | 10 | 1 − touches / 2, at least 0; touches are the `needs-owner` spans and the watcher's questions | The flow should not need the owner |
 | Time to merge | 10 | 1 at 1 hour or less, 0 at 25 hours or more, linear between; 0 when not merged | Faster merges unblock the next work |
-| Tokens per change | 10 | usual / (usual + tokens), where usual sums the median tokens of each worker's kind over all task records: 1/2 at the median, 2/3 at half of it, 1/3 at twice it; left out unless each worker's tokens are known | Tokens are the cost; input, output and cache writes count, cache reads do not. A kind's median ranks a job against the jobs like it |
+| Tokens per change | 10 | usual / (usual + tokens), where usual sums the median tokens of each worker's kind over all task records (a run that stopped at its usage limit counts its tokens, not a median of its own, and no median takes it in): 1/2 at the median, 2/3 at half of it, 1/3 at twice it; left out unless each worker's tokens are known | Tokens are the cost; input, output and cache writes count, cache reads do not. A kind's median ranks a job against the jobs like it |
 | Efficiency | 10 | 1 − (failed tool calls + repeated tool calls) / 10, at least 0, summed over its workers; left out unless each worker's calls are known, and while `features.scores` is off | An agent that works around stale instructions leaves failed and repeated calls behind, and they cost no model call to count |
 
 ### Phase shares

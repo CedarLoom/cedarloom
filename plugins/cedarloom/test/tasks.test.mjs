@@ -70,8 +70,8 @@ test('tasks: one record per task from its queue to its merge, a pull request\'s 
     },
     counts: { ciRed: 1, ciGreen: 1, findings: { blocking: 1, important: 1, minor: 1 }, followUps: 1, conflicts: 0, questions: 1 },
     jobs: [
-      { kind: 'build', start: t('10:00'), end: t('11:00'), outcome: null, runtime: 'plain', host: null, tokens, calls: null },
-      { kind: 'follow-up', start: t('12:30'), end: t('13:00'), outcome: null, runtime: 'plain', host: 'codex', tokens: null, calls: null },
+      { kind: 'build', start: t('10:00'), end: t('11:00'), outcome: null, runtime: 'plain', host: null, tokens },
+      { kind: 'follow-up', start: t('12:30'), end: t('13:00'), outcome: null, runtime: 'plain', host: 'codex', tokens: null },
     ],
     // Merged 40, first CI red 0 of 10, one round 6.67 of 10, three owner touches 0 of 10, 5 hours to merge 8.33 of 10; the follow-up's
     // tokens and both jobs' calls unknown, so tokens and efficiency are left out: 55 of 80.

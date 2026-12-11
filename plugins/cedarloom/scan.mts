@@ -164,6 +164,7 @@ async function scan(args: string[], scores: boolean) {
       return row;
     };
     // A repeat: a call with the same tool and input as an earlier call of its session, counted from a hash held in memory only.
+    // shortcut: a test rerun after an edit or a poll with the same input counts too; skip those once they dominate the counts.
     const seen = inputs.get(`${host}\0${session}`) ?? inputs.set(`${host}\0${session}`, new Set()).get(`${host}\0${session}`)!;
     const call = (day: string, tool: string, input: string) => {
       const row = bump(day, 'tool', tool);

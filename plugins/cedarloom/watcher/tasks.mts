@@ -108,8 +108,7 @@ export function fold(events: Event[]): Task[] {
   }
   return [...groups.values()].map((es) => {
     const ended = [...new Map(es.flatMap((e) => (e.event === 'ended' ? [[e.job, e] as const] : []))).values()];
-    // An ended event that holds no calls counts as one whose calls were not read.
-    const jobs: Job[] = ended.map((e) => ({ kind: e.kind, start: iso(e.start), end: e.at, outcome: e.outcome, runtime: e.runtime, host: e.host, tokens: e.tokens, calls: e.calls ?? null }));
+    const jobs: Job[] = ended.map((e) => ({ kind: e.kind, start: iso(e.start), end: e.at, outcome: e.outcome, runtime: e.runtime, host: e.host, tokens: e.tokens, calls: e.calls }));
     const closed = es.findLast((e) => e.event === 'closed');
     const queuedAt = es.find((e) => e.event === 'queued')?.at;
     const claimedAt = es.find((e) => e.event === 'claimed')?.at;
@@ -190,9 +189,11 @@ export const rounds = (t: Task) => t.counts.followUps + t.counts.conflicts;
 // Hours from a merged task's start to its merge, else null.
 export const hoursToMerge = (t: Task) => (t.outcome === 'merged' && t.end ? (Date.parse(t.end) - Date.parse(t.start)) / 3_600_000 : null);
 
-// The median tokens of each job kind, over the jobs of tasks whose tokens are known.
+// The median tokens of each job kind, over the jobs whose tokens are known. A run that stopped at its usage limit is part of a job, not
+// one: it is left out here and in a task's usual tokens, and its tokens count in the task's.
+const whole = (j: Job) => j.outcome !== 'limit';
 export function medians(tasks: Task[]): Map<Kind, number> {
-  const byKind = Map.groupBy(tasks.flatMap((t) => t.jobs).filter((j) => j.tokens), (j) => j.kind);
+  const byKind = Map.groupBy(tasks.flatMap((t) => t.jobs).filter((j) => j.tokens && whole(j)), (j) => j.kind);
   return new Map([...byKind].map(([kind, jobs]) => {
     const n = jobs.map((j) => total(j.tokens)!).sort((a, b) => a - b);
     return [kind, (n[(n.length - 1) >> 1]! + n[n.length >> 1]!) / 2];
@@ -207,7 +208,7 @@ export function score(t: Task, kinds: Map<Kind, number>, scores: boolean): numbe
   const hours = hoursToMerge(t);
   const tokens = spentBy(t);
   // The tokens its jobs' kinds take at their median.
-  const usual = t.jobs.reduce((s, j) => s + (kinds.get(j.kind) ?? NaN), 0);
+  const usual = t.jobs.filter(whole).reduce((s, j) => s + (kinds.get(j.kind) ?? NaN), 0);
   const calls = scores && t.jobs.length && t.jobs.every((j) => j.calls) ? t.jobs.reduce((s, j) => s + j.calls!.failed + j.calls!.repeated, 0) : null;
   const parts: [number, number | null][] = [
     [40, t.outcome === 'merged' ? 1 : 0],
