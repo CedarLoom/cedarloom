@@ -45,9 +45,10 @@ import { brief, changedOwners, codeOwners, conflicted, countLine, decide, greenW
 // yet; ready: its repository's readyIssues.label; outOfTime: the watcher stopped it at its time limit (late); followUp: a follow-up
 // worker the watcher started on pr; conflict: its follow-up merges the base in; resumed: when it last ran again after it waited (ISO);
 // schedule: the scheduled run it is; coordinator: the coordinator job that started this worker; queued: a coordinator's issues the
-// owner's queue started, which have no ready label.
-type Job = { job: string; runtime: string; repo: string; queued?: number[]; pr?: number; coordinator?: string; alerts?: string[]; red?: string; followUp?: boolean; conflict?: boolean; resumed?: string; issue?: number; closesIssue?: true; issues?: number[]; host?: Host; outcome?: true; closed?: true; worktree?: string; ready?: string; outOfTime?: boolean; schedule?: Run; branch: string; started: string; count?: string; handled?: boolean; asked?: boolean; waits?: boolean; stopped?: boolean; ended?: boolean };
-type Status = { status: 'running' | 'needs-you' | 'done' | 'failed' | 'stopped'; worktree?: string; result: { question: string | null; reason: string | null; summary?: string | null } | null; reason?: string };
+// owner's queue started, which have no ready label; refused: its status read it as a start its host refused.
+type Job = { job: string; runtime: string; repo: string; queued?: number[]; pr?: number; coordinator?: string; alerts?: string[]; red?: string; followUp?: boolean; conflict?: boolean; resumed?: string; issue?: number; closesIssue?: true; issues?: number[]; host?: Host; outcome?: true; closed?: true; worktree?: string; ready?: string; outOfTime?: boolean; schedule?: Run; branch: string; started: string; count?: string; handled?: boolean; asked?: boolean; waits?: boolean; stopped?: boolean; ended?: boolean; refused?: true };
+// refused: the host refused the worker's work (docs/runtime-adapters.md#command), a failed status that ends as a refused start.
+type Status = { status: 'running' | 'needs-you' | 'done' | 'failed' | 'stopped'; worktree?: string; result: { question: string | null; reason: string | null; summary?: string | null } | null; reason?: string; refused?: true };
 type Candidate = { host: Host; model: string; effort?: string };
 // grade: the role names a grade (balanced), else its candidates are a strict list.
 type Build = { grade?: string; candidates: Candidate[] };
@@ -139,7 +140,7 @@ function ended(job: Job, outcome: Exclude<Outcome, 'merged' | 'closed'> | null, 
 }
 // The outcome of a worker that ended. One with a pull request that is done, or stopped other than by `cedarloom stop` (the watcher
 // stops a waiting worker when a reply starts the next), has none: the merge or close of that pull request decides.
-export const outcomeOf = (job: Pick<Job, 'outOfTime' | 'stopped' | 'pr'>, status: string): Exclude<Outcome, 'merged' | 'closed'> | null => (job.outOfTime ? 'timed out' : job.stopped ? 'stopped' : status === 'failed' ? 'failed' : job.pr !== undefined ? null : status === 'stopped' ? 'stopped' : 'failed');
+export const outcomeOf = (job: Pick<Job, 'outOfTime' | 'stopped' | 'pr' | 'refused'>, status: string): Exclude<Outcome, 'merged' | 'closed'> | null => (job.outOfTime ? 'timed out' : job.stopped ? 'stopped' : status === 'failed' ? (job.refused ? 'refused' : 'failed') : job.pr !== undefined ? null : status === 'stopped' ? 'stopped' : 'failed');
 // A worker that failed without a readable result file (it ran out of turns after its push, or wrote a field of another type) but
 // opened pull request pr on its branch ended done: the pull request is its result and goes through the normal checks. Not for a
 // follow-up worker, whose pull request was there before it started.
@@ -265,9 +266,11 @@ function admitted(poll: Poll, build: Build, claude = false, fix = false, critica
   if (poll.machine.incident) return { limit: 0, fits: false, limitedBy: 'ceiling' as const, line: 'machine incident', candidate: null, room: null };
   const { cfg, running } = poll;
   if (poll.redWaits.size && !fix) return { limit: 0, fits: false, limitedBy: 'ceiling' as const, line: `the fix of red ${[...poll.redWaits].join(', ')} goes first`, candidate: null, room: null };
-  const candidates = build.candidates.filter((c) => (claude ? c.host === 'claude' : runs(c.host, cfg.workerPermissionMode)));
+  // A host that refused a start since the watcher started gets none (startWorker, cycle).
+  const candidates = build.candidates.filter((c) => (claude ? c.host === 'claude' : runs(c.host, cfg.workerPermissionMode)) && !poll.refused.has(c.host));
+  const refused = poll.refused.size ? `, as ${[...poll.refused].join(', ')} refused a start since the watcher started` : '';
   // Nothing can start: held before a scheduled run is marked as run or a clone is made.
-  if (!candidates.length) return { limit: 0, fits: false, limitedBy: 'ceiling' as const, line: claude ? 'models.build names no Claude candidate, and a coordinator or scheduled run starts on Claude Code' : `models.build names no candidate whose host runs a worker in workerPermissionMode ${cfg.workerPermissionMode}: Codex and Antigravity run in auto and bypassPermissions only, OpenCode in none`, candidate: null, room: null };
+  if (!candidates.length) return { limit: 0, fits: false, limitedBy: 'ceiling' as const, line: claude ? `models.build names no Claude candidate, and a coordinator or scheduled run starts on Claude Code${refused}` : `models.build names no candidate whose host runs a worker in workerPermissionMode ${cfg.workerPermissionMode}: Codex and Antigravity run in auto and bypassPermissions only, OpenCode in none${refused}`, candidate: null, room: null };
   const measured = measure(DIR, [...new Set(candidates.map((c) => c.host))]);
   // A number replaces the "auto" ceiling, as host.json's maxWorkers does; an invalid host.json (config null) still starts nothing.
   const config = typeof cfg.maxWorkers === 'number' && measured.config ? { ...measured.config, maxWorkers: cfg.maxWorkers } : measured.config;
@@ -307,6 +310,10 @@ function startWorker(clone: string, text: string, job: Omit<Job, 'job' | 'starte
     writeJson(JOBS, poll.jobs);
     reserved(DIR, Date.now());
     return record;
+  } catch (e) {
+    // Exit 3: the host refused the worker's mode for its account. The next start takes the next candidate; no attempt was counted.
+    if ((e as { status?: unknown }).status === 3) poll.refused.add(candidate.host);
+    throw e;
   } finally {
     rmSync(file, { force: true });
   }
@@ -564,8 +571,9 @@ function countJob(job: Job, jobs: Job[]) {
 // reviewsAsked: the head each pull request last had its reviews requested at (requestReviews); prFiles: the files each open pull request
 // changes, by key(repo, n), and the head they were read at; scoped: each watched repository at its last read, by its name in lower case:
 // the open pull requests of the watcher's login (mine), which count toward maxOpenPullRequests while they lack needs-owner, read as a
-// start checks its room since a follow-up's resume removes the label, the heads of its open pull requests, and its limits.
-type Memory = { scoped: Map<string, { repo: string; mine: Pick<Pr, 'labels'>[]; heads: string[]; limits: Limits }>; seen: Map<string, string>; green: Map<string, Green>; labelled: Set<string>; alerted: Map<string, number>; issuesRead: Map<string, number>; asked?: boolean; discovered: Map<string, { at: number; listed: Listed[] }>; unanswered: Map<string, { state: string; reason: string }>; readyLabelled: Set<string>; labelers: Map<string, { updatedAt: string; login: string | null }>; red: Map<string, { oid: string; checked?: true; issue?: number; body?: string; fixed?: true }>; empty: Set<string>; reviewsAsked: Map<string, string>; prFiles: Map<string, { head: string; files: string[] }>; readyWaits: Set<string>; cleaned?: number; self?: string; machine: { incident: Incident | null } };
+// start checks its room since a follow-up's resume removes the label, the heads of its open pull requests, and its limits; refused: the
+// hosts that refused a worker's start or work since the watcher started, which get no start until it restarts.
+type Memory = { scoped: Map<string, { repo: string; mine: Pick<Pr, 'labels'>[]; heads: string[]; limits: Limits }>; seen: Map<string, string>; green: Map<string, Green>; labelled: Set<string>; alerted: Map<string, number>; issuesRead: Map<string, number>; asked?: boolean; discovered: Map<string, { at: number; listed: Listed[] }>; unanswered: Map<string, { state: string; reason: string }>; readyLabelled: Set<string>; labelers: Map<string, { updatedAt: string; login: string | null }>; red: Map<string, { oid: string; checked?: true; issue?: number; body?: string; fixed?: true }>; empty: Set<string>; reviewsAsked: Map<string, string>; prFiles: Map<string, { head: string; files: string[] }>; readyWaits: Set<string>; refused: Set<Host>; cleaned?: number; self?: string; machine: { incident: Incident | null } };
 const LABELS = [[SESSION, 'A session works on this pull request'], [NEEDS_OWNER, 'Waits for the owner'], [PARKED, 'A parked draft: CedarLoom resumes it once no other open pull request changes its hot files']] as const;
 // GitHub reads the first of these that exists.
 const CODEOWNERS = ['.github/CODEOWNERS', 'CODEOWNERS', 'docs/CODEOWNERS'];
@@ -1607,6 +1615,11 @@ export function cycle(memory: Memory) {
         }
       }
       if (s.worktree) job.worktree = s.worktree;
+      // A host that refused the worker's work gets no start until the watcher restarts, as one that refused its start.
+      if (s.refused) {
+        job.refused = true;
+        if (job.host) memory.refused.add(job.host);
+      }
       if (overdue && (job.outOfTime || s.status === 'running' || (lead && s.status === 'needs-you'))) {
         if (!job.outOfTime) {
           try { adapter(job.runtime, 'stop', job.job); } catch (e) { log(`${job.repo}: ${what} ${job.job} not stopped: ${message(e)}`); }
@@ -2003,7 +2016,7 @@ async function run() {
   const listening = listeners(program('gh'), env(), wake.hint, log);
   // On a stop and on a crash; a watcher killed hard leaves them to `stop` (the supervisor's process group) or to their 1-hour timeout.
   process.on('exit', listening.stopAll);
-  const memory: Memory = { scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), readyLabelled: new Set(), labelers: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Set(), machine: { incident: null } };
+  const memory: Memory = { scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), readyLabelled: new Set(), labelers: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Set(), refused: new Set(), machine: { incident: null } };
   // `poll` wakes it as an event does, and its poll reads the ready issues too; with a handler Node also opens no inspector on the signal.
   process.on('SIGUSR1', () => { memory.asked = true; wake.hint(); });
   try { writeJson(WATCHER, self); } catch (e) { log(`watcher.json not written: ${message(e)}`); }

@@ -22,12 +22,12 @@ The machine config's `runtime` key ([Config](watcher.md#config)) picks the runti
 
 ## Command
 
-An adapter is one command with four subcommands. Each prints one JSON object on stdout. A usage or runtime error prints a message on stderr and exits 2.
+An adapter is one command with four subcommands. Each prints one JSON object on stdout. A usage or runtime error prints a message on stderr and exits 2. A `start` the host refuses for the worker's permission mode on its signed-in account prints the reason on stderr and exits 3: the watcher then starts no worker on that host until it restarts ([Worker cap](watcher.md#what-it-does)).
 
 | Subcommand | Arguments | Prints |
 |---|---|---|
 | `start` | `--repo <path> --branch <name> [--base <name>] --brief-file <path> --host <host> --permission-mode <mode> [--model <model>] [--effort <level>] [--worktrees-beside-clone]` | `{"job", "worktree", "branch"}` |
-| `status` | `<job>` | `{"job", "status", "worktree", "branch", "result"}`, and `reason` when it failed without a result |
+| `status` | `<job>` | `{"job", "status", "worktree", "branch", "result"}`, and `reason` when it failed without a result, and `"refused": true` when the host refused the worker's work |
 | `stop` | `<job>` | `{"job", "stopped": true}`, or `{"job", "stopped": false, "reason"}` when the worker was not running |
 | `cleanup` | `<job>` | `{"job", "removed": true, "containers": {"removed", "images", "kept"}}` (`containers` and `images` optional for an adapter of your own), or `{"job", "removed": false, "reason"}` and exit 1 |
 
@@ -56,7 +56,7 @@ An adapter is one command with four subcommands. Each prints one JSON object on 
   - `running`: the worker works.
   - `needs-you`: the worker waits for an answer; `result.question`, else the status's own `reason`, says what it asks.
   - `done`: the worker ended with a result file and no `reason`.
-  - `failed`: the worker ended with a `reason`, or without a result file; the plain adapter reports a restart or a `stop` this way too.
+  - `failed`: the worker ended with a `reason`, or without a result file; the plain adapter reports a restart or a `stop` this way too. With `refused`, its host denied the worker its work, as a start refused late: the watcher records the task as `refused`, not `failed`, and starts no worker on that host until it restarts.
   - `stopped`: a `stop` ended the worker without a result file, from an adapter that tells a `stop` apart.
 - `result` holds the parsed result file, or `null` while the worker runs or when it left none.
 - `stop` ends the worker. Its status then follows the result file it left, if any. An adapter that cannot stop a running worker exits with status 2 and a stderr message, as any runtime error, that names what to stop by hand.
@@ -81,6 +81,7 @@ Other fields are ignored. A result file that is not a JSON object, a field of an
 ## The plain adapter
 
 - `start` fetches the branch, or the base, from `origin`, adds the worktree with git, copies the brief to `.cedarloom/brief.md` in it, and runs the host's CLI there under a detached process of its own, with the options of [Command](#command) and the prompt `Read .cedarloom/brief.md in this folder and do what it says.`: `claude -p --output-format json`, `codex exec --json` or `agy --output-format json ... -p`. The user's and the repository's settings of that CLI still apply: Claude Code's deny rules hold, and an `ask` rule blocks its call, since nobody can answer a headless worker.
+- For an Antigravity worker in `auto`, `start` first runs `agy` with `--print-timeout 1ms` in the job's folder, which spends no tokens. When `agy` warns that `--mode auto` is not available for this account, `start` refuses with exit 3, as `agy` would run the worker in its default mode, which lets a headless worker read no file. `status` reports a worker whose output names a denied `read_file` and that left no result file as `failed` with `refused`.
 - It adds `/.cedarloom/result.json` and `/.cedarloom/brief.md` to the repository's `.git/info/exclude`, so the worker does not commit them and `cleanup` does not count them as untracked.
 - Each job has a folder in `$XDG_STATE_HOME/cedarloom/plain-adapter/<job>/` (`~/.local/state` when `XDG_STATE_HOME` is unset): `job.json` (process id and start time, repository, worktree, branch), `output.jsonl` (the CLI's JSON output with the run's token usage, one JSON value per line: Claude Code's and Antigravity's one result object per run with its `usage`, Codex's events with `usage` in `turn.completed`), `worker.log` (its stderr) and `worktree/`, or the worktree at `<repo>.worktrees/<job>` with `--worktrees-beside-clone`.
 - The worker runs with `COMPOSE_PROJECT_NAME` set to `<repo>-<first 8 characters of the job id>`, with `<repo>` the clone's folder name in lowercase, without characters other than `a-z`, `0-9`, `_` and `-`. Without it, `devcontainer up` derives the Compose project from the worktree's folder, `worktree` for every job unless `--worktrees-beside-clone` is set, and attaches parallel workers to one container. The worker, follow-up and security-fix briefs have each `devcontainer up` and `devcontainer exec` keep that name.

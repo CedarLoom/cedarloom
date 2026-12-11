@@ -229,6 +229,27 @@ const stoppedSubagents = (output: string) => output.split('\n').flatMap((line) =
 });
 const RESUME = `Your turn ended while a subagent you started still ran, and the headless session stopped it. Run it again in the foreground, wait for it in this turn, and go on with ${BRIEF}.`;
 
+// Whether output holds an Antigravity result object with a denied file read: its mode let the worker read no file, as agy's default
+// mode does in a headless run.
+const deniedReads = (output: string) => output.split('\n').some((line) => {
+  let v: { denied_actions?: unknown } | null;
+  try { v = JSON.parse(line) as { denied_actions?: unknown } | null; } catch { return false; }
+  return Array.isArray(v?.denied_actions) && v.denied_actions.some((a) => (a as { action?: unknown } | null)?.action === 'read_file');
+});
+
+// A start the host refuses for the worker's mode; main exits 3 with it, so the watcher starts no other worker on that host.
+const refusal = (reason: string) => Object.assign(new Error(reason), { refused: true });
+
+// agy runs a --mode the signed-in account lacks in its default mode, which denies a headless worker every file read, with one stderr
+// warning. A print run cut off after 1 ms prints that warning and spends no tokens, so the start is refused before the worker runs.
+function refuseFallback(cli: string, worker: Worker, dir: string) {
+  if (worker.host !== 'antigravity' || worker.mode !== 'auto') return;
+  const probe = spawnSync(cli, ['--print-timeout', '1ms', ...args(worker, 'print', 'Reply OK.')], { cwd: dir, env: workerEnv(), encoding: 'utf8', timeout: 60_000, windowsHide: true });
+  if (probe.error) throw probe.error;
+  const warned = /--mode \S+ is not available for this account/.exec(probe.stderr);
+  if (warned) throw refusal(`refused start: agy says ${warned[0]}, and its default mode lets a headless worker read no file`);
+}
+
 // The job's process, in the worktree: runs the worker's CLI, and once more on its session when it ended its turn with a running
 // subagent and wrote no result file, since a headless session ends with its turn. The CLI writes to this process's stdout and stderr.
 function run(output: string, cli: string, json: string) {
@@ -242,6 +263,7 @@ function run(output: string, cli: string, json: string) {
 function start(argv: string[]) {
   return startJob(argv, jobsDir(), [RESULT, BRIEF], ({ job, dir, worktree, repo, branch, worker, brief }) => {
     const cli = program(PROGRAMS[worker.host]);
+    refuseFallback(cli, worker, dir);
     writeBrief(worktree, brief);
     // Detached: the worker outlives this call in its own process group.
     const log = openSync(join(dir, 'worker.log'), 'a');
@@ -278,6 +300,7 @@ function status(id: string) {
   if (!result) {
     let output = '';
     try { output = readFileSync(join(jobsDir(), id, 'output.jsonl'), 'utf8'); } catch { /* none: no host output to read */ }
+    if (deniedReads(output)) return { job: id, status: 'failed', worktree: job.worktree, branch: job.branch, result: null, reason: 'refused start: the host denied the worker its file reads, as its permission mode allows none in a headless run', refused: true };
     // Its last two runs, the first and run's one resume, each ended that way.
     const runs = stoppedSubagents(output);
     const reason = runs.length > 1 && runs.at(-1) && runs.at(-2) ? 'the worker ended its turn while a subagent still ran, also after its one resume, and the session stopped the subagent' : `the worker ended without ${RESULT}`;
@@ -424,7 +447,7 @@ function main() {
   } catch (e) {
     // Text from git or the worker could steer the terminal: control characters go.
     console.error(String((e as Error).message).replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, '?'));
-    process.exitCode = 2;
+    process.exitCode = (e as { refused?: unknown }).refused ? 3 : 2;
   }
 }
 

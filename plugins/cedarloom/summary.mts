@@ -23,7 +23,7 @@ const oneOf = (list: string[]) => new RegExp(`^(${list.join('|')})$`);
 const NAME = /^[\w.:@-]{1,100}$/;
 const NUMBER = /^\d{1,9}(\.\d{1,2})?$/;
 const PERCENT = /^(100|\d{1,2}(\.\d{1,2})?)$/;
-const OUTCOMES = ['merged', 'closed', 'failed', 'stopped', 'timed out'];
+const OUTCOMES = ['merged', 'closed', 'failed', 'refused', 'stopped', 'timed out'];
 const FRONT: Record<string, RegExp> = {
   schema_version: /^\d{1,6}$/,
   plugin_version: /^\d{1,6}\.\d{1,6}\.\d{1,6}$/,
