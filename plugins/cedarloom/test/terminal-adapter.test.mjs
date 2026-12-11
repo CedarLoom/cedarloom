@@ -26,8 +26,9 @@ test('terminal adapter: the status follows the result file first, then the recor
   assert.deepEqual(at({ alive: false, state: 'needs-you' }), { status: 'stopped', result: null });
 });
 
-// A stand-in for interactive claude: records its arguments and its Compose project, waits for the test's go, writes the result file and stays open, as a session does.
+// A stand-in for interactive claude: lists one plugin, else records its arguments and its Compose project, waits for the test's go, writes the result file and stays open, as a session does.
 const FAKE_CLAUDE = `#!/bin/sh
+if [ "$1" = plugin ]; then echo '[{"id":"other@x"}]'; exit 0; fi
 printf '%s\\n%s\\n' "$*" "$COMPOSE_PROJECT_NAME" > "$ARGS_FILE"
 while [ ! -e "$GO_FILE" ]; do sleep 0.1; done
 mkdir -p .cedarloom
@@ -91,7 +92,10 @@ test('terminal adapter: start launches the script through the prefix, claude get
   assert.equal(readFileSync(join(worktree, '.cedarloom', 'brief.md'), 'utf8'), 'the brief');
   assert.equal(adapter('status', job).out.status, 'running');
 
-  const { hooks } = JSON.parse(readFileSync(join(dir, 'settings.json'), 'utf8'));
+  const { hooks, permissions, enabledPlugins } = JSON.parse(readFileSync(join(dir, 'settings.json'), 'utf8'));
+  // The plain worker's deny rules and plugin allowlist come with the hooks.
+  assert.ok(permissions.deny.includes('Bash(git stash:*)'));
+  assert.deepEqual(enabledPlugins, { 'other@x': false, 'cedarloom@cedarloom': true });
   const hook = (event, input) => assert.equal(spawnSync('/bin/sh', ['-c', hooks[event][0].hooks[0].command], { input, encoding: 'utf8' }).status, 0);
   hook('Notification', JSON.stringify({ hook_event_name: 'Notification', notification_type: 'permission_prompt', message: 'Claude needs your permission to use Bash' }));
   assert.deepEqual(adapter('status', job).out, { job, status: 'needs-you', worktree, branch: 'main', result: null, reason: 'Claude needs your permission to use Bash' });

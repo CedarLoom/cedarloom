@@ -8,7 +8,7 @@ import { delimiter, dirname, isAbsolute, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { refuseUntrustedHooks } from './codex-trust.mts';
 import { prompt, refuseBranchHooks, workerOf } from './hosts.mts';
-import { jobContainers, readResult, removeContainers, RESULT, type Containers, type Result } from './plain.mts';
+import { jobContainers, readBrief, readResult, removeContainers, RESULT, type Containers, type Result } from './plain.mts';
 
 // worktree is empty and t3Branch null until T3 Code reports them.
 type Job = { job: string; thread: string; repo: string; worktree: string; branch: string; t3Branch: string | null };
@@ -123,79 +123,75 @@ function start(argv: string[]) {
   // An existing branch starts at its remote head; a new one at its base's. The worker pushes HEAD:refs/heads/<branch> either way.
   const from = base ?? branch;
   program('t3');
-  // The brief goes in on stdin, so no text of it is read as an option; opened before git, so a missing file starts nothing.
-  const brief = openSync(briefFile, 'r');
+  // The brief goes in on stdin, so no text of it is read as an option; read before git, so a missing or blank file starts nothing.
+  const brief = readBrief(briefFile);
+  // The explicit refspec updates the remote-tracking ref whatever fetch refspec the clone has, and never takes a tag of that name.
+  git(repo, 'fetch', '--quiet', '--no-recurse-submodules', 'origin', `+refs/heads/${from}:refs/remotes/origin/${from}`);
+  // T3 Code makes the worktree and starts the agent in one call, so the branch's .codex is read from its commit.
+  if (host === 'codex') refuseBranchHooks(worker, { commit: `refs/remotes/origin/${from}`, lsTree: (tree) => git(repo, 'ls-tree', '-z', tree) }, dirname(git(repo, 'rev-parse', '--path-format=absolute', '--git-common-dir')));
+  // Keeps the result file out of the worker's commits; info/exclude is shared by every worktree of the repository.
+  const exclude = resolve(repo, git(repo, 'rev-parse', '--git-path', 'info/exclude'));
+  let excluded = '';
+  // The worker shares this git directory: a FIFO in its place must not make the read wait, nor a link make the append follow it.
+  let read: number | undefined;
   try {
-    // The explicit refspec updates the remote-tracking ref whatever fetch refspec the clone has, and never takes a tag of that name.
-    git(repo, 'fetch', '--quiet', '--no-recurse-submodules', 'origin', `+refs/heads/${from}:refs/remotes/origin/${from}`);
-    // T3 Code makes the worktree and starts the agent in one call, so the branch's .codex is read from its commit.
-    if (host === 'codex') refuseBranchHooks(worker, { commit: `refs/remotes/origin/${from}`, lsTree: (tree) => git(repo, 'ls-tree', '-z', tree) }, dirname(git(repo, 'rev-parse', '--path-format=absolute', '--git-common-dir')));
-    // Keeps the result file out of the worker's commits; info/exclude is shared by every worktree of the repository.
-    const exclude = resolve(repo, git(repo, 'rev-parse', '--git-path', 'info/exclude'));
-    let excluded = '';
-    // The worker shares this git directory: a FIFO in its place must not make the read wait, nor a link make the append follow it.
-    let read: number | undefined;
-    try {
-      read = openSync(exclude, constants.O_RDONLY | (constants.O_NONBLOCK ?? 0));
-    } catch (e) {
-      if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e;
-    }
-    if (read !== undefined) {
-      try {
-        if (!fstatSync(read).isFile()) throw new Error(`${exclude} is no regular file`);
-        excluded = readFileSync(read, 'utf8');
-      } finally {
-        closeSync(read);
-      }
-    }
-    if (!excluded.split(/\r?\n/).includes(`/${RESULT}`)) {
-      mkdirSync(dirname(exclude), { recursive: true });
-      const fd = openSync(exclude, constants.O_WRONLY | constants.O_APPEND | constants.O_CREAT | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
-      try {
-        appendFileSync(fd, `${excluded && !excluded.endsWith('\n') ? '\n' : ''}/${RESULT}\n`);
-      } finally {
-        closeSync(fd);
-      }
-    }
-    // T3 Code makes no detached worktree, and refuses a --branch that exists locally, as the branch of an earlier worker on it does:
-    // without --branch it checks out a new throwaway branch (t3/<id>) at origin/<from>, which stands in for the detached HEAD.
-    // The job folder is made before the launch, so a launched thread always gets its record.
-    mkdirSync(jobsDir(), { recursive: true });
-    const launched = t3(repo, ['thread', 'start', repo, '-', '--worktree', `origin/${from}`, ...selection, '--json'], prompt(host, readFileSync(brief, 'utf8'))) as { threadId?: unknown };
-    if (typeof launched.threadId !== 'string' || !launched.threadId) throw new Error('t3 thread start printed no thread id');
-    // Recorded at once, so status, stop and cleanup reach the thread even when the wait below fails.
-    const job: Job = { job: randomUUID(), thread: launched.threadId, repo, worktree: '', branch, t3Branch: null };
-    const failed = (why: string) => new Error(`T3 Code thread ${job.thread} (job ${job.job}) ${why}`);
-    try {
-      writeJob(job);
-    } catch (e) {
-      throw new Error(`T3 Code thread ${job.thread} started, but its job could not be recorded: ${(e as Error).message}`);
-    }
-    // T3 Code adds the worktree after the launch returns and reports its path once the checkout is done. The wait ends 100 seconds after
-    // this process started (performance.now counts from there), inside the watcher's two-minute limit on a start: past it, start returns
-    // the job without its worktree, which status reports once T3 Code does.
-    const wait = new Int32Array(new SharedArrayBuffer(4));
-    const deadline = 100_000;
-    while (!job.worktree && performance.now() < deadline) {
-      let shown: Show;
-      try {
-        shown = show(job, Math.max(1, Math.ceil(deadline - performance.now())));
-      } catch (e) {
-        // A read the deadline cut short ends the wait, as a read with no worktree would.
-        if (performance.now() >= deadline) break;
-        throw failed(`could not be read: ${(e as Error).message}`);
-      }
-      job.worktree = worktreeOf(job, shown);
-      job.t3Branch = shown.thread.branch ?? null;
-      if (!job.worktree && state(shown) === 'ended') throw failed(`ended before its worktree was ready${shown.error ? `: ${shown.error}` : ''}`);
-      if (!job.worktree) Atomics.wait(wait, 0, 0, 1000);
-    }
-    if (!job.worktree) console.error(`T3 Code thread ${job.thread} reported no worktree yet: status reports it once T3 Code does`);
-    writeJob(job);
-    return { job: job.job, worktree: job.worktree, branch };
-  } finally {
-    closeSync(brief);
+    read = openSync(exclude, constants.O_RDONLY | (constants.O_NONBLOCK ?? 0));
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e;
   }
+  if (read !== undefined) {
+    try {
+      if (!fstatSync(read).isFile()) throw new Error(`${exclude} is no regular file`);
+      excluded = readFileSync(read, 'utf8');
+    } finally {
+      closeSync(read);
+    }
+  }
+  if (!excluded.split(/\r?\n/).includes(`/${RESULT}`)) {
+    mkdirSync(dirname(exclude), { recursive: true });
+    const fd = openSync(exclude, constants.O_WRONLY | constants.O_APPEND | constants.O_CREAT | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
+    try {
+      appendFileSync(fd, `${excluded && !excluded.endsWith('\n') ? '\n' : ''}/${RESULT}\n`);
+    } finally {
+      closeSync(fd);
+    }
+  }
+  // T3 Code makes no detached worktree, and refuses a --branch that exists locally, as the branch of an earlier worker on it does:
+  // without --branch it checks out a new throwaway branch (t3/<id>) at origin/<from>, which stands in for the detached HEAD.
+  // The job folder is made before the launch, so a launched thread always gets its record.
+  mkdirSync(jobsDir(), { recursive: true });
+  const launched = t3(repo, ['thread', 'start', repo, '-', '--worktree', `origin/${from}`, ...selection, '--json'], prompt(host, brief)) as { threadId?: unknown };
+  if (typeof launched.threadId !== 'string' || !launched.threadId) throw new Error('t3 thread start printed no thread id');
+  // Recorded at once, so status, stop and cleanup reach the thread even when the wait below fails.
+  const job: Job = { job: randomUUID(), thread: launched.threadId, repo, worktree: '', branch, t3Branch: null };
+  const failed = (why: string) => new Error(`T3 Code thread ${job.thread} (job ${job.job}) ${why}`);
+  try {
+    writeJob(job);
+  } catch (e) {
+    throw new Error(`T3 Code thread ${job.thread} started, but its job could not be recorded: ${(e as Error).message}`);
+  }
+  // T3 Code adds the worktree after the launch returns and reports its path once the checkout is done. The wait ends 100 seconds after
+  // this process started (performance.now counts from there), inside the watcher's two-minute limit on a start: past it, start returns
+  // the job without its worktree, which status reports once T3 Code does.
+  const wait = new Int32Array(new SharedArrayBuffer(4));
+  const deadline = 100_000;
+  while (!job.worktree && performance.now() < deadline) {
+    let shown: Show;
+    try {
+      shown = show(job, Math.max(1, Math.ceil(deadline - performance.now())));
+    } catch (e) {
+      // A read the deadline cut short ends the wait, as a read with no worktree would.
+      if (performance.now() >= deadline) break;
+      throw failed(`could not be read: ${(e as Error).message}`);
+    }
+    job.worktree = worktreeOf(job, shown);
+    job.t3Branch = shown.thread.branch ?? null;
+    if (!job.worktree && state(shown) === 'ended') throw failed(`ended before its worktree was ready${shown.error ? `: ${shown.error}` : ''}`);
+    if (!job.worktree) Atomics.wait(wait, 0, 0, 1000);
+  }
+  if (!job.worktree) console.error(`T3 Code thread ${job.thread} reported no worktree yet: status reports it once T3 Code does`);
+  writeJob(job);
+  return { job: job.job, worktree: job.worktree, branch };
 }
 
 function status(id: string) {

@@ -8,7 +8,7 @@ import { delimiter, dirname, isAbsolute, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { refuseUntrustedHooks } from './codex-trust.mts';
 import { prompt as firstPrompt, refuseBranchHooks, workerOf } from './hosts.mts';
-import { jobContainers, readResult, removeContainers, RESULT, type Result } from './plain.mts';
+import { jobContainers, readBrief, readResult, removeContainers, RESULT, type Result } from './plain.mts';
 
 type Job = { job: string; repo: string; worktreeId: string; worktree: string; paneKey: string; branch: string; stopped: boolean };
 type Created = { worktree: { id: string; path: string }; launch?: { outcome?: { kind?: string; paneKey?: string }; receipt?: { detail?: string }; prompt?: { outcome?: string } } };
@@ -188,8 +188,8 @@ function start(argv: string[]) {
   for (const name of [branch, base]) if (name !== undefined) git(repo, 'check-ref-format', '--branch', name);
   // An existing branch starts at its remote head; a new one at its base's. The worker pushes HEAD:refs/heads/<branch> either way.
   const from = base ?? branch;
-  // Read before git and Orca, so a missing file leaves no worktree.
-  const brief = readFileSync(briefFile, 'utf8');
+  // Read before git and Orca, so a missing or blank file leaves no worktree.
+  const brief = readBrief(briefFile);
   // The explicit refspec updates the remote-tracking ref whatever fetch refspec the clone has, and never takes a tag of that name.
   git(repo, 'fetch', '--quiet', '--no-recurse-submodules', 'origin', `+refs/heads/${from}:refs/remotes/origin/${from}`);
   // Orca makes the worktree and starts the agent in one call, so the branch's .codex is read from its commit.

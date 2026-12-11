@@ -2,8 +2,8 @@
 // detached git worktree, with no runtime app.
 // The other adapters share its result file parser; the terminal and Paseo runtimes (terminal.mts, paseo.mts) also share its worktree
 // setup, brief and cleanup, exported here.
-// Usage: node plain.mts start --repo <path> --branch <name> [--base <name>] --brief-file <path> --host <host> --permission-mode <mode> [--model <model>] [--effort <level>] [--worktrees-beside-clone] | status <job> | stop <job> | cleanup <job>
-// | continue <job> --host <host> --permission-mode <mode> [--model <model>] [--effort <level>]
+// Usage: node plain.mts start --repo <path> --branch <name> [--base <name>] --brief-file <path> --host <host> --permission-mode <mode> [--model <model>] [--effort <level>] [--plugins <JSON list>] [--worktrees-beside-clone] | status <job> | stop <job> | cleanup <job>
+// | continue <job> --host <host> --permission-mode <mode> [--model <model>] [--effort <level>] [--plugins <JSON list>]
 // (run <output file> <cli> <worker>: the job's own process, which start launches)
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
@@ -14,6 +14,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { hookFreeGit } from '../watcher/delete-branch.mjs';
 import { repoOf } from '../watcher/policy.mjs';
+import { PLUGIN_ID } from '../skills/workflow/config.mts';
 import { args, limitOf, PROGRAMS, refuseBranchHooks, workerOf, type Host, type Worker } from './hosts.mts';
 
 type Job = { job: string; pid: number; started: string; repo: string; worktree: string; branch: string; host: Host };
@@ -141,18 +142,50 @@ export function readResult(worktree: string, origin: () => string): Result | nul
 // The brief every worker reads from its worktree, where each host reads without asking; its prompt names it.
 export const BRIEF = '.cedarloom/brief.md';
 export const PROMPT = `Read ${BRIEF} in this folder and do what it says.`;
-// Copies the open brief, or the brief's text, to BRIEF in the worktree. The worktree is the repository's: a tracked link at .cedarloom
-// or at the brief must not send this write elsewhere.
-export function writeBrief(worktree: string, brief: number | string) {
+// The text of the brief file at path; a blank one starts no worker, which would idle on it. Every runtime reads its brief here.
+export function readBrief(path: string) {
+  const text = readFileSync(path, 'utf8');
+  if (!text.trim()) throw new Error(`brief-empty: the brief file ${path} holds no text`);
+  return text;
+}
+
+// Writes the brief's text to BRIEF in the worktree. The worktree is the repository's: a tracked link at .cedarloom or at the brief
+// must not send this write elsewhere.
+export function writeBrief(worktree: string, brief: string) {
   const folder = join(worktree, '.cedarloom');
   mkdirSync(folder, { recursive: true });
   if (!lstatSync(folder).isDirectory()) throw new Error('.cedarloom in the worktree is no folder');
-  writeFileSync(join(worktree, BRIEF), typeof brief === 'number' ? readFileSync(brief) : brief, { flag: 'wx' });
+  writeFileSync(join(worktree, BRIEF), brief, { flag: 'wx' });
+}
+
+// The plugin ids of a --plugins value, a JSON list; none when it is not given.
+export function pluginsOf(given: string | undefined): string[] {
+  if (given === undefined) return [];
+  let list: unknown;
+  try { list = JSON.parse(given); } catch { list = null; }
+  if (!Array.isArray(list) || list.some((id) => typeof id !== 'string' || !PLUGIN_ID.test(id))) throw new Error('usage: --plugins must be a JSON list of Claude Code plugin ids, each <name>@<marketplace>');
+  return list as string[];
+}
+
+// Commands no worker runs, each reaching past its own job: git stash and git gc act on the git folder every worktree of the clone
+// shares, gh pr merge is the owner's merge, and podman system reset removes every container and image of the machine.
+const DENY = ['git stash', 'git gc', 'gh pr merge', 'podman system reset'].map((command) => `Bash(${command}:*)`);
+// The plugin every worker loads.
+const CEDARLOOM = 'cedarloom@cedarloom';
+
+// A Claude Code worker's settings, passed with --settings, which outranks the user's, project's and local settings key by key: DENY,
+// and each plugin claude plugin list knows in worktree switched off but CedarLoom and plugins (the user config's workers.plugins).
+// Claude Code's own plugins (@builtin) stay as they are. A listing that fails fails the start.
+export function workerSettings(worktree: string, plugins: string[]) {
+  const listed: unknown = JSON.parse(execFileSync(program('claude'), ['plugin', 'list', '--json'], { cwd: worktree, env: workerEnv(), encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 << 20, timeout: 60_000, killSignal: 'SIGKILL', windowsHide: true }));
+  if (!Array.isArray(listed) || listed.some((p) => typeof (p as { id?: unknown } | null)?.id !== 'string')) throw new Error('claude plugin list --json printed no list of plugins with ids');
+  const off = (listed as { id: string }[]).map((p) => p.id).filter((id) => !id.endsWith('@builtin'));
+  return { permissions: { deny: DENY }, enabledPlugins: Object.fromEntries([...off.map((id) => [id, false]), ...[CEDARLOOM, ...plugins].map((id) => [id, true])]) };
 }
 
 // What a runtime's launch gets: the job, its folder and worktree, the checked arguments, the worker they name, the other options
-// and the brief, open for reading.
-export type Started = { job: string; dir: string; worktree: string; repo: string; branch: string; worker: Worker; brief: number; values: Record<string, string | undefined> };
+// and the brief's text.
+export type Started = { job: string; dir: string; worktree: string; repo: string; branch: string; worker: Worker; brief: string; values: Record<string, string | undefined> };
 
 // A runtime's start: checks the arguments, fetches the branch or its base, adds the job's detached worktree in a new folder under
 // root, or with --worktrees-beside-clone at <repo>.worktrees/<job> beside a new job folder under root, adds excluded (paths in the
@@ -173,8 +206,8 @@ export function startJob(argv: string[], root: string, excluded: string[], launc
   for (const name of [branch, base]) if (name !== undefined) git(repo, 'check-ref-format', '--branch', name);
   // An existing branch starts at its remote head; a new one at its base's. The worker pushes HEAD:refs/heads/<branch> either way.
   const from = base ?? branch;
-  // Opened before git, so a missing file leaves no worktree.
-  const brief = openSync(briefFile, 'r');
+  // Read before git, so a missing or blank file leaves no worktree.
+  const brief = readBrief(briefFile);
   // The explicit refspec updates the remote-tracking ref whatever fetch refspec the clone has, and never takes a tag of that name.
   git(repo, 'fetch', '--quiet', 'origin', `+refs/heads/${from}:refs/remotes/origin/${from}`);
 
@@ -215,7 +248,6 @@ export function startJob(argv: string[], root: string, excluded: string[], launc
     rmSync(dir, { recursive: true, force: true });
     throw e;
   }
-  closeSync(brief);
   return { job, worktree, branch };
 }
 
@@ -267,20 +299,24 @@ function refuseFallback(cli: string, worker: Worker, dir: string) {
   if (warned) throw refusal(`refused start: agy says ${warned[0]}, and its default mode lets a headless worker read no file`);
 }
 
-// The job's process, in the worktree: runs the worker's CLI, and once more on its session when it ended its turn with a running
-// subagent and wrote no result file, since a headless session ends with its turn. The CLI writes to this process's stdout and stderr.
+// The job's process, in the worktree: runs the worker's CLI, a Claude Code worker with the job's settings.json, and once more on its
+// session when it ended its turn with a running subagent and wrote no result file, since a headless session ends with its turn. The
+// CLI writes to this process's stdout and stderr.
 function run(output: string, cli: string, json: string) {
   const worker = JSON.parse(json) as Worker;
   const once = (argv: string[]) => spawnSync(cli, argv, { stdio: 'inherit', windowsHide: true });
-  once(args(worker, 'print', PROMPT));
+  const settings = ['--settings', join(dirname(output), 'settings.json')];
+  once(args(worker, 'print', PROMPT, settings));
   const session = worker.host === 'claude' && !existsSync(RESULT) ? stoppedSubagents(readFileSync(output, 'utf8')).at(-1) : null;
   // The watcher may have switched the Claude account since the first run.
-  if (session) once(args(worker, 'print', RESUME, ['--resume', session, '--allow-account-switch']));
+  if (session) once(args(worker, 'print', RESUME, [...settings, '--resume', session, '--allow-account-switch']));
 }
 
-// Runs the worker's CLI for job in worktree under a detached run of its own, and writes job.json.
-function launch(job: string, dir: string, worktree: string, repo: string, branch: string, worker: Worker) {
+// Runs the worker's CLI for job in worktree under a detached run of its own, a Claude Code worker with workerSettings in the job's
+// settings.json, and writes job.json.
+function launch(job: string, dir: string, worktree: string, repo: string, branch: string, worker: Worker, plugins: string[]) {
   const cli = program(PROGRAMS[worker.host]);
+  if (worker.host === 'claude') writeFileSync(join(dir, 'settings.json'), `${JSON.stringify(workerSettings(worktree, plugins), null, 2)}\n`);
   // Detached: the worker outlives this call in its own process group.
   const log = openSync(join(dir, 'worker.log'), 'a');
   // The CLI's JSON output, with the run's token usage.
@@ -303,15 +339,15 @@ function launch(job: string, dir: string, worktree: string, repo: string, branch
 }
 
 function start(argv: string[]) {
-  return startJob(argv, jobsDir(), [RESULT, BRIEF], ({ job, dir, worktree, repo, branch, worker, brief }) => {
+  return startJob(argv, jobsDir(), [RESULT, BRIEF], ({ job, dir, worktree, repo, branch, worker, brief, values }) => {
+    const plugins = pluginsOf(values['plugins']);
     refuseOldClaude(program(PROGRAMS[worker.host]), worker, dir);
     refuseFallback(program(PROGRAMS[worker.host]), worker, dir);
-    const text = readFileSync(brief, 'utf8');
-    writeBrief(worktree, text);
+    writeBrief(worktree, brief);
     // The job's own copy, out of the worker's reach, which continue runs again.
-    writeFileSync(join(dir, 'brief.md'), text, { flag: 'wx' });
-    launch(job, dir, worktree, repo, branch, worker);
-  });
+    writeFileSync(join(dir, 'brief.md'), brief, { flag: 'wx' });
+    launch(job, dir, worktree, repo, branch, worker, plugins);
+  }, ['plugins']);
 }
 
 // The line a continued run's brief ends with.
@@ -325,9 +361,10 @@ const CONTINUE = 'The previous run stopped at its usage limit; continue from the
 function continueJob(id: string, argv: string[]) {
   const old = readJob<Job>(jobsDir(), id);
   if (running(old)) throw new Error('the worker is running; stop it first');
-  const { values } = parseArgs({ args: argv, options: Object.fromEntries(['host', 'permission-mode', 'model', 'effort'].map((o) => [o, { type: 'string' as const }])), strict: true });
+  const { values } = parseArgs({ args: argv, options: Object.fromEntries(['host', 'permission-mode', 'model', 'effort', 'plugins'].map((o) => [o, { type: 'string' as const }])), strict: true });
   if (values['permission-mode'] === undefined) throw new Error('usage: --permission-mode is required');
   const worker = workerOf(values);
+  const plugins = pluginsOf(values['plugins']);
   // Before anything moves or goes, so a refused continue leaves the old job as it was.
   refuseOldClaude(program(PROGRAMS[worker.host]), worker, join(jobsDir(), id));
   refuseFallback(program(PROGRAMS[worker.host]), worker, join(jobsDir(), id));
@@ -353,7 +390,7 @@ function continueJob(id: string, argv: string[]) {
     if (folder) rmSync(join(worktree, BRIEF), { force: true });
     writeBrief(worktree, next);
     writeFileSync(join(dir, 'brief.md'), next, { flag: 'wx' });
-    launch(job, dir, worktree, old.repo, old.branch, worker);
+    launch(job, dir, worktree, old.repo, old.branch, worker, plugins);
   } catch (e) {
     // A move back that fails throws here and leaves the new folder, with the worktree, in place.
     git(old.repo, 'worktree', 'move', worktree, old.worktree);

@@ -2,14 +2,14 @@
 // job in a new window of the user's terminal app, in a detached git worktree set up as the plain adapter does, so the user can watch
 // and answer it.
 // Usage: node terminal.mts start --repo <path> --branch <name> [--base <name>] --brief-file <path> --host <host> --permission-mode <mode>
-//   [--model <model>] [--effort <level>] [--terminal-command <JSON argv>] [--worktrees-beside-clone] | status <job> | stop <job> | cleanup <job>;
+//   [--model <model>] [--effort <level>] [--terminal-command <JSON argv>] [--plugins <JSON list>] [--worktrees-beside-clone] | status <job> | stop <job> | cleanup <job>;
 //   `record <job folder> <pid>` is the launch script's own call.
 import { spawn } from 'node:child_process';
 import { closeSync, constants, fstatSync, openSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { args, PROGRAMS } from './hosts.mts';
-import { BRIEF, composeProject, git, program, PROMPT, readJob, readResult, removeJob, RESULT, startJob, startTime, stateDir, workerEnv, writeBrief, writeJob, type Result } from './plain.mts';
+import { BRIEF, composeProject, git, pluginsOf, program, PROMPT, readJob, readResult, removeJob, RESULT, startJob, startTime, stateDir, workerEnv, workerSettings, writeBrief, writeJob, type Result } from './plain.mts';
 
 // pid and started: the worker's process, which the launch script records before start returns.
 type Job = { job: string; repo: string; worktree: string; branch: string; pid?: number; started?: string };
@@ -19,6 +19,9 @@ const SELF = fileURLToPath(import.meta.url);
 // The time a window gets to record its worker before start fails.
 const LAUNCH_WAIT = 30_000;
 const jobsDir = () => stateDir('terminal-adapter');
+
+// The variables that choose the plugins Claude Code loads.
+const CLAUDE_VARS = ['CLAUDE_CONFIG_DIR', 'CLAUDE_CODE_PLUGIN_CACHE_DIR', 'CLAUDE_CODE_PLUGIN_DIRS'];
 
 // A word for sh, whatever it holds.
 const quoted = (s: string) => `'${s.replaceAll("'", `'\\''`)}'`;
@@ -59,6 +62,7 @@ const alive = (job: Job) => job.pid !== undefined && startTime(job.pid) === job.
 function start(argv: string[]) {
   return startJob(argv, jobsDir(), [RESULT, BRIEF], ({ job, dir, worktree, repo, branch, worker, brief, values }) => {
     const launch = prefix(values['terminal-command']);
+    const plugins = pluginsOf(values['plugins']);
     const [first = '', ...rest] = launch;
     const launcher = isAbsolute(first) ? first : program(first);
     const cli = program(PROGRAMS[worker.host]);
@@ -79,7 +83,8 @@ function start(argv: string[]) {
     };
     // shortcut: Codex and Antigravity sessions get no such hooks, so they read as running until they end; add their hooks once a
     // worker on them waits unseen.
-    if (worker.host === 'claude') writeFileSync(join(dir, 'settings.json'), `${JSON.stringify(settings, null, 2)}\n`);
+    // With the deny rules and plugin allowlist of a plain worker.
+    if (worker.host === 'claude') writeFileSync(join(dir, 'settings.json'), `${JSON.stringify({ ...workerSettings(worktree, plugins), ...settings }, null, 2)}\n`);
     const extra = worker.host === 'claude' ? ['--settings', join(dir, 'settings.json')] : [];
     const script = join(dir, 'run.sh');
     writeFileSync(script, [
@@ -88,6 +93,8 @@ function start(argv: string[]) {
       'unset GIT_DIR GIT_WORK_TREE GIT_COMMON_DIR GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_NAMESPACE GIT_PREFIX',
       // In the script, since the window's environment is the terminal app's, not this call's.
       `export COMPOSE_PROJECT_NAME=${quoted(composeProject(repo, job))}`,
+      // Claude Code's config and plugin folders as the plugin listing of workerSettings read them, which the window's own may differ from.
+      ...CLAUDE_VARS.map((k) => { const v = process.env[k]; return v === undefined ? `unset ${k}` : `export ${k}=${quoted(v)}`; }),
       `cd ${quoted(worktree)} || exit 1`,
       // The job folder, not the job id: the window's environment may set another XDG_STATE_HOME than this call's.
       `${quoted(process.execPath)} ${quoted(SELF)} record ${quoted(dir)} "$$" || exit 1`,
@@ -109,7 +116,7 @@ function start(argv: string[]) {
       if (Date.now() > until) throw new Error(`no worker started in a terminal window within ${LAUNCH_WAIT / 1000} seconds: check terminalCommand; the launcher said: ${readFileSync(join(dir, 'launch.log'), 'utf8').trim().split('\n')[0] || 'nothing'}`);
       Atomics.wait(pause, 0, 0, 250);
     }
-  }, ['terminal-command']);
+  }, ['terminal-command', 'plugins']);
 }
 
 // The launch script's call: records its own process, which then becomes the host's CLI, so status and stop follow that process.

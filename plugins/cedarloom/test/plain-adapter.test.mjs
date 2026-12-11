@@ -11,9 +11,10 @@ import { initRepo } from './git-repo.mjs';
 const SCRIPT = fileURLToPath(new URL('../adapter/plain.mts', import.meta.url));
 const { readResult, startTime } = await import(SCRIPT);
 
-// A stand-in for each host's CLI: it prints Claude Code's lowest version a worker takes, else its arguments and its Compose project to its output and a line to stderr, reads the brief from the worktree, commits a file when the brief says so, and writes the result file.
+// A stand-in for each host's CLI: it prints Claude Code's lowest version a worker takes and the plugins of $FAKE_PLUGINS (none when unset), else its arguments and its Compose project to its output and a line to stderr, reads the brief from the worktree, commits a file when the brief says so, and writes the result file.
 const FAKE_CLAUDE = `#!/bin/sh
 if [ "$1" = --version ]; then echo '2.1.345 (Claude Code)'; exit 0; fi
+if [ "$1" = plugin ]; then echo "\${FAKE_PLUGINS:-[]}"; exit 0; fi
 echo "$@"
 echo "$COMPOSE_PROJECT_NAME"
 echo notice >&2
@@ -84,7 +85,7 @@ test('plain adapter: start runs the host\'s CLI in the permission mode, model an
   assert.equal((await finished(clean.job)).status, 'done');
   const log = (job) => readFileSync(join(root, 'state', 'cedarloom', 'plain-adapter', job, 'output.jsonl'), 'utf8');
   const PROMPT = 'Read .cedarloom/brief.md in this folder and do what it says.';
-  assert.equal(log(clean.job), `-p --output-format json --permission-mode acceptEdits --model sonnet --effort high ${PROMPT}\nrepo-${clean.job.slice(0, 8)}\n`);
+  assert.equal(log(clean.job), `-p --output-format json --permission-mode acceptEdits --model sonnet --effort high --settings ${join(root, 'state', 'cedarloom', 'plain-adapter', clean.job, 'settings.json')} ${PROMPT}\nrepo-${clean.job.slice(0, 8)}\n`);
   assert.equal(readFileSync(join(root, 'state', 'cedarloom', 'plain-adapter', clean.job, 'worker.log'), 'utf8'), 'notice\n');
   assert.deepEqual(adapter('cleanup', clean.job), { code: 0, out: { job: clean.job, removed: true, containers: { stopped: [], removed: [], images: [], kept: [] } } });
   assert.equal(existsSync(clean.worktree), false);
@@ -251,6 +252,7 @@ test('plain adapter: a Claude Code worker that ends its turn while a subagent ru
   // Each run writes its arguments, one per line, to first.args or resumed.args in root.
   writeFileSync(join(bin, 'claude'), `#!/bin/sh
 if [ "$1" = --version ]; then echo '2.1.345 (Claude Code)'; exit 0; fi
+if [ "$1" = plugin ]; then echo '[]'; exit 0; fi
 case "$*" in *"--resume s1 "*) printf '%s\\n' "$@" > '${root}/resumed.args' ;; *) printf '%s\\n' "$@" > '${root}/first.args' ;; esac
 case "$*" in *"--resume s1 "*) if [ "$(cat .cedarloom/brief.md)" = once ]; then
   printf '{"summary":"%s"}\\n' "$*" > .cedarloom/result.json
@@ -274,8 +276,9 @@ echo '{"type":"result","session_id":"s1","subagent_stats":{"killed":{"parent":0,
   const resumed = await finished('once');
   assert.equal(resumed.status, 'done');
   const argv = (name) => readFileSync(join(root, name), 'utf8').split('\n').slice(0, -2);
-  assert.deepEqual(argv('first.args'), ['-p', '--output-format', 'json', '--permission-mode', 'auto']);
-  assert.deepEqual(argv('resumed.args'), ['-p', '--output-format', 'json', '--permission-mode', 'auto', '--resume', 's1', '--allow-account-switch']);
+  const settings = join(root, 'state', 'cedarloom', 'plain-adapter', resumed.job, 'settings.json');
+  assert.deepEqual(argv('first.args'), ['-p', '--output-format', 'json', '--permission-mode', 'auto', '--settings', settings]);
+  assert.deepEqual(argv('resumed.args'), ['-p', '--output-format', 'json', '--permission-mode', 'auto', '--settings', settings, '--resume', 's1', '--allow-account-switch']);
   const stopped = await finished('twice');
   assert.equal(stopped.status, 'failed');
   assert.match(stopped.reason, /subagent/);
@@ -293,7 +296,7 @@ test('plain adapter: a Claude Code start whose claude version is below 2.1.345, 
   writeFileSync(join(root, 'brief'), 'build');
   const env = { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`, XDG_STATE_HOME: join(root, 'state') };
   const start = (version) => {
-    writeFileSync(join(bin, 'claude'), `#!/bin/sh\nif [ "$1" = --version ]; then echo '${version} (Claude Code)'; fi\n`, { mode: 0o755 });
+    writeFileSync(join(bin, 'claude'), `#!/bin/sh\nif [ "$1" = --version ]; then echo '${version} (Claude Code)'; fi\nif [ "$1" = plugin ]; then echo '[]'; fi\n`, { mode: 0o755 });
     return spawnSync(process.execPath, [SCRIPT, 'start', '--host', 'claude', '--repo', repo, '--branch', 'main', '--brief-file', join(root, 'brief'), '--permission-mode', 'auto'], { env, encoding: 'utf8' });
   };
   const worktrees = () => execFileSync('git', ['-C', repo, 'worktree', 'list', '--porcelain'], { encoding: 'utf8' }).match(/^worktree /gm).length;
@@ -341,4 +344,64 @@ esac
     return;
   }
   throw new Error('the fake worker did not end');
+});
+
+// A clone of a new origin, a fake claude (FAKE_CLAUDE) first on PATH that lists plugins, and the adapter, with the start's stderr and exit code.
+function withClaude(plugins) {
+  const root = mkdtempSync(join(tmpdir(), 'plain-settings-'));
+  const origin = join(root, 'origin');
+  mkdirSync(origin);
+  initRepo(origin);
+  const repo = join(root, 'repo');
+  execFileSync('git', ['clone', '-q', origin, repo]);
+  const bin = join(root, 'bin');
+  mkdirSync(bin);
+  writeFileSync(join(bin, 'claude'), FAKE_CLAUDE, { mode: 0o755 });
+  const env = { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`, XDG_STATE_HOME: join(root, 'state'), FAKE_PLUGINS: JSON.stringify(plugins) };
+  const brief = join(root, 'brief.md');
+  writeFileSync(brief, 'build');
+  const start = (...extra) => spawnSync(process.execPath, [SCRIPT, 'start', '--host', 'claude', '--repo', repo, '--branch', 'main', '--brief-file', brief, '--permission-mode', 'auto', ...extra], { env, encoding: 'utf8' });
+  const settings = async (...extra) => {
+    const r = start(...extra);
+    assert.equal(r.status, 0, r.stderr);
+    const { job } = JSON.parse(r.stdout);
+    for (let i = 0; i < 100; i++) {
+      if (JSON.parse(spawnSync(process.execPath, [SCRIPT, 'status', job], { env, encoding: 'utf8' }).stdout).status !== 'running') break;
+      await sleep(100);
+    }
+    const dir = join(root, 'state', 'cedarloom', 'plain-adapter', job);
+    assert.ok(readFileSync(join(dir, 'output.jsonl'), 'utf8').startsWith(`-p --output-format json --permission-mode auto --settings ${join(dir, 'settings.json')} `));
+    return JSON.parse(readFileSync(join(dir, 'settings.json'), 'utf8'));
+  };
+  return { root, origin, repo, bin, env, brief, start, settings };
+}
+
+test('plain adapter: worker settings: a Claude Code worker runs with --settings that deny git stash, git gc, gh pr merge and podman system reset', async () => {
+  const { permissions } = await withClaude([]).settings();
+  assert.deepEqual(permissions.deny, ['Bash(git stash:*)', 'Bash(git gc:*)', 'Bash(gh pr merge:*)', 'Bash(podman system reset:*)']);
+});
+
+test('plain adapter: plugin allowlist: a Claude Code worker loads CedarLoom and the --plugins plugins, every other plugin claude lists is off, Claude Code\'s own stay as set, and a --plugins value that is no list of plugin ids is refused', async () => {
+  const at = withClaude([{ id: 'cedarloom@cedarloom' }, { id: 'other@x' }, { id: 'wanted@y' }, { id: 'core@builtin' }]);
+  const { enabledPlugins } = await at.settings('--plugins', '["wanted@y"]');
+  assert.deepEqual(enabledPlugins, { 'cedarloom@cedarloom': true, 'other@x': false, 'wanted@y': true });
+  for (const bad of ['wanted@y', '["wanted"]', '[1]']) {
+    const r = at.start('--plugins', bad);
+    assert.equal(r.status, 2, bad);
+    assert.match(r.stderr, /--plugins must be a JSON list/);
+  }
+});
+
+test('plain adapter: brief-empty: a brief of whitespace only fetches nothing, starts no worker and fails with brief-empty', () => {
+  const { origin, repo, bin, brief, start } = withClaude([]);
+  // A branch only on origin: a start that fetched it would leave its remote-tracking ref.
+  execFileSync('git', ['-C', origin, 'branch', 'only-origin']);
+  // Any call of claude, the version probe first, leaves a mark.
+  writeFileSync(join(bin, 'claude'), `#!/bin/sh\ntouch '${join(bin, 'ran')}'\n`, { mode: 0o755 });
+  writeFileSync(brief, ' \n\t\n');
+  const r = start('--branch', 'only-origin');
+  assert.equal(r.status, 2);
+  assert.match(r.stderr, /^brief-empty: /);
+  assert.equal(spawnSync('git', ['-C', repo, 'rev-parse', '--verify', '--quiet', 'refs/remotes/origin/only-origin']).status, 1);
+  assert.equal(existsSync(join(bin, 'ran')), false);
 });
