@@ -40,6 +40,8 @@ The path of an issue that the watcher builds on its own. Each step names the par
 
 Other entries join this path at a later step. `/cedarloom:coordinate` in a session starts at step 3. An interactive session runs the workflow skill itself from step 5, and the watcher takes its pull request once `cl:session` is gone.
 
+Decisions on how work flows, each with the options it rejects: [0004 GitHub is the work queue, and one worker builds each ready issue](decisions/0004-github-work-queue-one-worker-per-issue.md), [0005 Owner-only paths](decisions/0005-owner-only-paths.md), [0006 One reviewer by default, picked by usage room](decisions/0006-one-reviewer-picked-by-usage-room.md), [0007 Specs checked once when written](decisions/0007-specs-checked-once-when-written.md).
+
 ## State
 
 CedarLoom keeps its state in files and on GitHub, never in a running process alone. A restarted watcher reads both and goes on.
