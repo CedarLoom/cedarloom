@@ -216,7 +216,7 @@ export function score(t: Task, kinds: Map<Kind, number>, scores: boolean): numbe
     [10, clamp(1 - rounds(t) / 3)],
     [10, clamp(1 - (t.phases.owner.length + t.counts.questions) / 2)],
     [10, hours === null ? 0 : clamp((25 - hours) / 24)],
-    [10, tokens === null || !usual ? null : usual / (usual + tokens)],
+    [10, tokens === null || !(usual + tokens) ? null : usual / (usual + tokens)],
     [10, calls === null ? null : clamp(1 - calls / 10)],
   ];
   const known = parts.filter((p): p is [number, number] => p[1] !== null);

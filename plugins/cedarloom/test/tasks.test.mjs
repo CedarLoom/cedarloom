@@ -114,6 +114,12 @@ test('tasks: tokens against median of the job kind, a job at half of it earning 
   assert.deepEqual(tasks.map((k) => score(k, medians(tasks), true)), [96, 94, 92]);
 });
 
+test('tasks: a median of zero tokens earns a job with tokens no part, and a job without tokens has the part left out', () => {
+  const tasks = fold([...merged(1, 0, null), ...merged(2, 0, null), ...merged(3, 100, null)]);
+  // The build median 0: merged, rounds, owner and time 70; tokens 0/0 left out (70 of 70), and 0 of 10 for 100 tokens (70 of 80).
+  assert.deepEqual(tasks.map((k) => score(k, medians(tasks), true)), [100, 100, 88]);
+});
+
 test('tasks: with the scores switch off, the scan counts no repeated tool calls and a task score has no efficiency part', () => {
   const home = mkdtempSync(join(tmpdir(), 'scores-'));
   const config = (scores) => {
