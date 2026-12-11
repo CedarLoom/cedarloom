@@ -1,0 +1,918 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CedarLoom</title>
+<style>
+/* The brand tokens of brand/tokens.css in CedarLoom/cedarloom, inlined for this preview. */
+@font-face {
+  font-family: "Albert Sans";
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("../../brand/fonts/albert-sans-latin-wght-normal.woff2") format("woff2");
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: "Albert Sans";
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("../../brand/fonts/albert-sans-latin-ext-wght-normal.woff2") format("woff2");
+  unicode-range:
+    U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+@font-face {
+  font-family: "Albert Sans Fallback";
+  src: local("Arial"), local("Liberation Sans");
+  size-adjust: 103.86%;
+  ascent-override: 91.47%;
+  descent-override: 24.07%;
+  line-gap-override: 0%;
+}
+
+:root {
+  --cl-font-family:
+    "Albert Sans", "Albert Sans Fallback", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial,
+    sans-serif;
+  --cl-font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  --cl-font-weight-display: 300;
+  --cl-font-weight-body: 400;
+  --cl-font-weight-strong: 600;
+  --cl-type-display-h1-font-size: 2.4rem;
+  --cl-type-display-h1-line-height: 1.25;
+  --cl-type-display-h1-font-weight: 300;
+  --cl-type-display-h1-letter-spacing: -0.02em;
+  --cl-type-h2-font-size: 1.75rem;
+  --cl-type-h3-font-size: 1.25rem;
+  --cl-type-lead-font-size: 1.125rem;
+  --cl-type-body-font-size: 1rem;
+  --cl-type-body-line-height: 1.7;
+  --cl-type-small-font-size: 0.875rem;
+  --cl-type-small-line-height: 1.5;
+  --cl-type-caption-font-size: 0.75rem;
+  --cl-type-caption-line-height: 1.4;
+  --cl-type-ui-h1-font-size: 1.5rem;
+  --cl-type-ui-h1-font-weight: 650;
+  --cl-type-ui-h2-font-size: 1.125rem;
+  --cl-type-ui-h2-font-weight: 600;
+  --cl-type-ui-h3-font-size: 1rem;
+  --cl-type-ui-h3-line-height: 1.35;
+  --cl-type-ui-h3-font-weight: 600;
+  --cl-type-ui-body-font-size: 0.9375rem;
+  --cl-type-ui-body-line-height: 1.55;
+  --cl-type-ui-small-font-size: 0.8125rem;
+  --cl-type-ui-small-line-height: 1.45;
+  --cl-type-code-font-size: 0.9em;
+  --cl-type-code-line-height: 1.45;
+  --cl-space-2xs: 0.25rem;
+  --cl-space-xs: 0.5rem;
+  --cl-space-sm: 0.625rem;
+  --cl-space-sm-md: 0.75rem;
+  --cl-space-md: 1rem;
+  --cl-space-lg: 1.25rem;
+  --cl-space-xl: 2rem;
+  --cl-space-2xl: 3.5rem;
+  --cl-space-3xl: 4.5rem;
+  --cl-radius-sm: 4px;
+  --cl-radius-md: 8px;
+  --cl-radius-lg: 12px;
+  --cl-size-target: 1.5rem;
+  --cl-size-target-coarse: 2.75rem;
+  --cl-size-measure: 38rem;
+  --cl-page: #ffffff;
+  --cl-surface: oklch(0.97 0.003 95);
+  --cl-raised: oklch(0.94 0.003 95);
+  --cl-line: oklch(0.88 0.004 250);
+  --cl-control-line: oklch(0.6 0.006 250);
+  --cl-ink: oklch(0.21 0.004 250);
+  --cl-ink-2: oklch(0.45 0.006 250);
+  --cl-accent: #2e5e4e;
+  --cl-accent-hover: #244b3e;
+  --cl-accent-soft: #e2e6e2;
+  --cl-on-accent: #ffffff;
+  --cl-accent-node: #a4472e;
+  --cl-focus: oklch(0.21 0.004 250);
+  --cl-danger: oklch(0.5 0.17 32);
+  --cl-danger-text: #c92a2a;
+  --cl-danger-fill: oklch(0.96 0.02 32);
+  --cl-warn-fill: #fff6db;
+  --cl-warn-line: oklch(0.62 0.12 85);
+  --cl-warn-text: #7a4f00;
+  --cl-shadow-raised: 0px 1px 2px 0px rgb(0 0 0 / 0.06), 0px 4px 12px 0px rgb(0 0 0 / 0.05);
+}
+
+/* Dark tokens apply under data-theme="dark", which the page script sets from the system scheme. */
+
+[data-theme="dark"] {
+  --cl-page: oklch(0.16 0.004 250);
+  --cl-surface: oklch(0.19 0.004 250);
+  --cl-raised: oklch(0.23 0.004 250);
+  --cl-line: oklch(0.31 0.005 250);
+  --cl-control-line: oklch(0.56 0.006 250);
+  --cl-ink: oklch(0.96 0.003 95);
+  --cl-ink-2: oklch(0.78 0.005 250);
+  --cl-accent: #7fbfa6;
+  --cl-accent-hover: #9fd0bc;
+  --cl-accent-soft: #1d2524;
+  --cl-on-accent: oklch(0.16 0.004 250);
+  --cl-accent-node: #e08566;
+  --cl-focus: #7fbfa6;
+  --cl-danger: oklch(0.78 0.13 35);
+  --cl-danger-text: #ffa8a8;
+  --cl-danger-fill: oklch(0.24 0.035 32);
+  --cl-warn-fill: #1a1a12;
+  --cl-warn-line: oklch(0.55 0.1 92);
+  --cl-warn-text: #f5c518;
+  --cl-shadow-raised: 0px 1px 2px 0px rgb(0 0 0 / 0.3);
+}
+</style>
+<style>
+/* Chart palette and success color: candidates for brand tokens. Validated with the dataviz validator:
+   light against #ffffff, dark against the dark card surface #121416; all slots >= 3:1, adjacent CVD dE >= 13.8.
+   Slots 1-4 are the four weekly task metrics (Tasks view); 5-6 are free for the next series. */
+:root {
+  color-scheme: light;
+  --cl-chart-1: #16855a; /* green */
+  --cl-chart-2: #3a6fd8; /* blue */
+  --cl-chart-3: #d1622b; /* clay */
+  --cl-chart-4: #7a55c7; /* violet */
+  --cl-chart-5: #9a7400; /* ocher */
+  --cl-chart-6: #c2408a; /* magenta */
+  --cl-success: #1b7a43;
+  --cl-success-fill: #e7f3ea;
+  --bg: var(--cl-surface);
+  --card: var(--cl-page);
+  --grid: oklch(0.93 0.003 250);
+  --axis: oklch(0.82 0.004 250);
+  --hover: oklch(0.97 0.003 95);
+  --nav-active: var(--cl-raised);
+  --lift: 0%;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --cl-chart-1: #3fae82; --cl-chart-2: #5f93ec; --cl-chart-3: #e07540;
+  --cl-chart-4: #9a80ec; --cl-chart-5: #bf981c; --cl-chart-6: #d9629f;
+  --cl-success: #5cc58f; --cl-success-fill: #0f2219;
+  --bg: var(--cl-page); --card: var(--cl-surface);
+  --grid: oklch(0.25 0.004 250); --axis: oklch(0.36 0.005 250);
+  --hover: oklch(0.21 0.004 250); --nav-active: var(--cl-raised); --lift: 30%;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0; background: var(--bg); color: var(--cl-ink);
+  font-family: var(--cl-font-family); font-size: var(--cl-type-ui-body-font-size);
+  line-height: var(--cl-type-ui-body-line-height); -webkit-font-smoothing: antialiased;
+}
+a { color: inherit; }
+button { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--cl-focus); outline-offset: 2px; border-radius: var(--cl-radius-sm); }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.num { font-variant-numeric: tabular-nums; }
+.muted { color: var(--cl-ink-2); }
+svg.i { width: 16px; height: 16px; flex: none; stroke: currentColor; fill: none; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+
+/* ---------- shell ---------- */
+.app { display: grid; grid-template-columns: 236px minmax(0, 1fr); min-height: 100vh; }
+.side {
+  position: sticky; top: 0; height: 100vh; overflow-y: auto; display: flex; flex-direction: column; gap: var(--cl-space-lg);
+  padding: var(--cl-space-lg) var(--cl-space-sm-md); border-right: 1px solid var(--cl-line); background: var(--bg);
+}
+.brand { display: flex; align-items: center; gap: var(--cl-space-xs); padding: 0 var(--cl-space-xs); text-decoration: none; }
+.brand-mark { width: 26px; height: 26px; flex: none; }
+.brand-name { font-weight: 650; font-size: 1.0625rem; letter-spacing: -0.01em; }
+.brand-name span { font-weight: 300; }
+.nav { display: flex; flex-direction: column; gap: var(--cl-space-lg); }
+.nav-group h2 {
+  margin: 0 0 var(--cl-space-2xs); padding: 0 var(--cl-space-xs);
+  font-size: var(--cl-type-caption-font-size); font-weight: 600; color: var(--cl-ink-2); letter-spacing: 0.04em; text-transform: uppercase;
+}
+.nav ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 1px; }
+.nav a {
+  display: flex; align-items: center; gap: var(--cl-space-xs); min-height: 34px; padding: 0 var(--cl-space-xs);
+  border-radius: var(--cl-radius-md); text-decoration: none; color: var(--cl-ink-2); font-weight: 500;
+  transition: background-color .12s, color .12s;
+}
+.nav a:hover { background: var(--hover); color: var(--cl-ink); }
+.nav a[aria-current="page"] { background: var(--nav-active); color: var(--cl-ink); font-weight: 600; }
+.nav a[aria-current="page"] svg { color: var(--cl-accent); }
+.nav .count {
+  margin-left: auto; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; display: inline-grid; place-items: center;
+  background: var(--cl-accent-node); color: var(--card); font-size: 0.75rem; font-weight: 650;
+}
+.side-foot { margin-top: auto; display: flex; flex-direction: column; gap: var(--cl-space-xs); }
+.watch-mini {
+  display: flex; align-items: center; gap: var(--cl-space-xs); padding: var(--cl-space-xs); border: 1px solid var(--cl-line);
+  border-radius: var(--cl-radius-md); background: var(--card); font-size: var(--cl-type-ui-small-font-size); text-decoration: none;
+}
+.watch-mini b { font-weight: 600; }
+.theme-btn {
+  display: inline-flex; align-items: center; gap: var(--cl-space-xs); min-height: 32px; padding: 0 var(--cl-space-xs);
+  border: 0; background: none; border-radius: var(--cl-radius-md); color: var(--cl-ink-2); cursor: pointer; font-size: var(--cl-type-ui-small-font-size);
+}
+.theme-btn:hover { background: var(--hover); color: var(--cl-ink); }
+.theme-btn kbd, .kbd { margin-left: auto; }
+kbd {
+  display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 5px; border-radius: var(--cl-radius-sm);
+  border: 1px solid var(--cl-line); border-bottom-width: 2px; background: var(--card); color: var(--cl-ink-2);
+  font: 600 0.6875rem/1 var(--cl-font-mono);
+}
+.theme-btn { width: 100%; }
+
+main { min-width: 0; padding: var(--cl-space-xl) clamp(16px, 4vw, 48px) var(--cl-space-2xl); }
+.view { max-width: 1240px; margin: 0 auto; }
+.view-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--cl-space-xs) var(--cl-space-md); margin-bottom: var(--cl-space-lg); }
+.view-head h1 { margin: 0; font-size: var(--cl-type-ui-h1-font-size); font-weight: var(--cl-type-ui-h1-font-weight); letter-spacing: -0.015em; line-height: 1.2; }
+.view-head p { margin: 4px 0 0; color: var(--cl-ink-2); font-size: var(--cl-type-ui-small-font-size); }
+
+/* ---------- primitives ---------- */
+.card { background: var(--card); border: 1px solid var(--cl-line); border-radius: var(--cl-radius-lg); }
+.badge {
+  display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 8px; border-radius: 999px; white-space: nowrap;
+  font-size: 0.75rem; font-weight: 600; line-height: 1; border: 1px solid transparent;
+  background: var(--cl-raised); color: var(--cl-ink-2);
+}
+.badge svg.i { width: 12px; height: 12px; stroke-width: 2.25; }
+.badge.ok { background: var(--cl-success-fill); color: var(--cl-success); }
+.badge.bad { background: var(--cl-danger-fill); color: var(--cl-danger-text); }
+.badge.warn { background: var(--cl-warn-fill); color: var(--cl-warn-text); border-color: color-mix(in oklab, var(--cl-warn-line) 40%, transparent); }
+.badge.accent { background: var(--cl-accent-soft); color: var(--cl-accent); }
+.badge.outline { background: transparent; border-color: var(--cl-line); color: var(--cl-ink-2); }
+.badge.prio-p1 { background: var(--cl-ink); color: var(--card); }
+.phase {
+  display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0 6px; border-radius: var(--cl-radius-sm); white-space: nowrap;
+  background: var(--cl-raised); color: var(--cl-ink); font: 500 0.71875rem/1 var(--cl-font-mono);
+}
+.phase .k { color: var(--cl-ink-2); }
+svg.i.ext { display: inline-block; width: 12px; height: 12px; vertical-align: -1px; margin-left: 2px; color: var(--cl-ink-2); opacity: .7; }
+a:hover svg.i.ext { opacity: 1; }
+.pulse { width: 7px; height: 7px; border-radius: 50%; background: currentColor; position: relative; }
+.pulse::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: currentColor; animation: pulse 1.8s ease-out infinite; }
+@keyframes pulse { from { transform: scale(1); opacity: .6; } to { transform: scale(2.6); opacity: 0; } }
+.dot { width: 8px; height: 8px; border-radius: 50%; flex: none; background: color-mix(in oklab, var(--repo, var(--cl-ink-2)), #fff var(--lift)); }
+.repo { display: inline-flex; align-items: center; gap: 6px; color: var(--cl-ink-2); font-size: var(--cl-type-ui-small-font-size); white-space: nowrap; min-width: 0; }
+.repo span { overflow: hidden; text-overflow: ellipsis; }
+time[title] { text-decoration: underline dotted color-mix(in oklab, currentColor 40%, transparent); text-underline-offset: 3px; cursor: help; }
+.gh {
+  display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: var(--cl-radius-md); color: var(--cl-ink-2); flex: none;
+}
+.gh:hover { background: var(--hover); color: var(--cl-ink); }
+
+/* ---------- overview ---------- */
+.callout {
+  display: flex; align-items: center; gap: var(--cl-space-sm-md); padding: var(--cl-space-sm-md) var(--cl-space-md); margin-bottom: var(--cl-space-lg);
+  border-radius: var(--cl-radius-lg); background: color-mix(in oklab, var(--cl-accent-node) 9%, var(--card));
+  border: 1px solid color-mix(in oklab, var(--cl-accent-node) 30%, var(--cl-line)); text-decoration: none;
+}
+.callout .ico { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; background: var(--cl-accent-node); color: var(--card); flex: none; }
+.callout b { font-weight: 650; }
+.callout .go { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; font-weight: 600; font-size: var(--cl-type-ui-small-font-size); white-space: nowrap; }
+.callout:hover .go svg { transform: translateX(2px); }
+.callout .go svg { transition: transform .15s; }
+
+.tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--cl-space-sm-md); }
+.tile {
+  display: flex; flex-direction: column; gap: 2px; padding: var(--cl-space-md) var(--cl-space-md) var(--cl-space-sm-md); text-decoration: none;
+  transition: border-color .15s, box-shadow .15s, transform .15s;
+}
+.tile:hover { border-color: var(--cl-control-line); box-shadow: var(--cl-shadow-raised); }
+.tile-top { display: flex; align-items: center; justify-content: space-between; color: var(--cl-ink-2); font-size: var(--cl-type-ui-small-font-size); font-weight: 500; }
+.tile-top svg.arrow { opacity: 0; transform: translateX(-4px); transition: opacity .15s, transform .15s; }
+.tile:hover .tile-top svg.arrow, .tile:focus-visible .tile-top svg.arrow { opacity: 1; transform: none; }
+.tile-value { font-size: 2.25rem; font-weight: 500; letter-spacing: -0.03em; line-height: 1.15; margin-top: 4px; }
+.tile-sub { font-size: var(--cl-type-ui-small-font-size); color: var(--cl-ink-2); display: flex; gap: 6px; align-items: center; flex-wrap: wrap; min-height: 22px; }
+
+.health { margin-top: var(--cl-space-sm-md); display: flex; flex-wrap: wrap; align-items: center; gap: var(--cl-space-sm-md) var(--cl-space-xl); padding: var(--cl-space-sm-md) var(--cl-space-md); }
+.health .h-item { display: flex; flex-direction: column; gap: 2px; }
+.health .h-label { font-size: var(--cl-type-caption-font-size); color: var(--cl-ink-2); font-weight: 500; }
+.health .h-val { font-size: var(--cl-type-ui-small-font-size); font-weight: 600; display: flex; align-items: center; gap: 8px; }
+.meter { display: inline-flex; gap: 3px; }
+.meter i { width: 18px; height: 8px; border-radius: 4px; background: var(--cl-raised); border: 1px solid var(--cl-line); }
+.meter i.on { background: var(--cl-accent); border-color: var(--cl-accent); }
+
+.sections { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: var(--cl-space-lg); margin-top: var(--cl-space-xl); align-items: start; }
+.col { display: flex; flex-direction: column; gap: var(--cl-space-lg); min-width: 0; }
+.sec { scroll-margin-top: var(--cl-space-lg); }
+.sec-head { display: flex; align-items: baseline; gap: var(--cl-space-xs); padding: var(--cl-space-sm-md) var(--cl-space-md); border-bottom: 1px solid var(--cl-line); }
+.sec-head h2 { margin: 0; font-size: var(--cl-type-ui-h3-font-size); font-weight: 600; }
+.sec-head .n { color: var(--cl-ink-2); font-size: var(--cl-type-ui-small-font-size); }
+.sec-head .aside { margin-left: auto; font-size: var(--cl-type-ui-small-font-size); color: var(--cl-ink-2); }
+.sec-head .aside a { color: var(--cl-accent); text-decoration: none; font-weight: 600; }
+.sec-head .aside a:hover { text-decoration: underline; }
+.sec:target { box-shadow: 0 0 0 2px var(--cl-accent); }
+.rows { list-style: none; margin: 0; padding: 0; }
+.row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px var(--cl-space-md); padding: var(--cl-space-sm-md) var(--cl-space-md); border-top: 1px solid var(--grid); }
+.row:first-child { border-top: 0; }
+.row-title { font-weight: 500; line-height: 1.4; }
+.row-title a { text-decoration: none; }
+.row-title a:hover { text-decoration: underline; text-underline-offset: 2px; }
+.row-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: 4px; font-size: var(--cl-type-ui-small-font-size); color: var(--cl-ink-2); }
+.row-side { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; font-size: var(--cl-type-ui-small-font-size); color: var(--cl-ink-2); white-space: nowrap; }
+.row-badges { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.needs { border: 1px solid color-mix(in oklab, var(--cl-accent-node) 35%, var(--cl-line)); display: flex; gap: 6px; align-items: flex-start; margin-top: 8px; padding: 6px 10px; border-radius: var(--cl-radius-md); background: color-mix(in oklab, var(--cl-accent-node) 8%, var(--card)); font-size: var(--cl-type-ui-small-font-size); }
+.needs svg { color: var(--cl-accent-node); margin-top: 2px; }
+.needs b { font-weight: 600; }
+.sub-num { color: var(--cl-ink-2); font-weight: 400; white-space: nowrap; }
+.order { width: 22px; height: 22px; border-radius: 50%; display: inline-grid; place-items: center; border: 1px solid var(--cl-line); font-size: 0.75rem; font-weight: 600; color: var(--cl-ink-2); flex: none; }
+
+/* ---------- board ---------- */
+.board-wrap { overflow-x: auto; margin: 0 calc(-1 * clamp(16px, 4vw, 48px)); padding: 0 clamp(16px, 4vw, 48px) var(--cl-space-sm-md); scroll-snap-type: x mandatory; scroll-padding: 0 clamp(16px, 4vw, 48px); }
+.board { display: grid; grid-template-columns: repeat(4, minmax(220px, 1fr)); gap: var(--cl-space-sm-md); min-width: min-content; }
+.lane { display: flex; flex-direction: column; gap: var(--cl-space-xs); padding: var(--cl-space-xs); border-radius: var(--cl-radius-lg); background: color-mix(in oklab, var(--cl-raised) 55%, var(--bg)); scroll-snap-align: start; min-width: 0; }
+.lane-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--cl-space-xs); padding: var(--cl-space-2xs) var(--cl-space-xs) var(--cl-space-2xs); }
+.lane-head h2 { white-space: nowrap; margin: 0; font-size: var(--cl-type-ui-small-font-size); font-weight: 650; }
+.lane-head .cnt { margin-left: auto; min-width: 22px; height: 20px; padding: 0 6px; border-radius: 10px; display: inline-grid; place-items: center; background: var(--card); border: 1px solid var(--cl-line); font-size: 0.75rem; font-weight: 600; color: var(--cl-ink-2); }
+.lane-head .hint { flex-basis: 100%; padding-left: 24px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: var(--cl-type-caption-font-size); color: var(--cl-ink-2); }
+.lane-sub { display: flex; align-items: center; gap: 6px; margin: var(--cl-space-xs) 0 0; padding: var(--cl-space-xs) var(--cl-space-xs) 2px; border-top: 1px dashed var(--cl-control-line); font-size: var(--cl-type-caption-font-size); font-weight: 650; color: var(--cl-ink-2); letter-spacing: .04em; text-transform: uppercase; }
+.lane-sub svg.i { width: 13px; height: 13px; }
+.filters { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: var(--cl-space-md); }
+.chip {
+  display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px; border-radius: 999px; cursor: pointer;
+  border: 1px solid var(--cl-line); background: var(--card); color: var(--cl-ink-2); font-size: var(--cl-type-ui-small-font-size); font-weight: 550;
+  transition: border-color .12s, background-color .12s, color .12s;
+}
+.chip:hover { border-color: var(--cl-control-line); color: var(--cl-ink); }
+.chip[aria-pressed="true"] { background: var(--cl-ink); border-color: var(--cl-ink); color: var(--card); }
+.chip[aria-pressed="true"] .dot { box-shadow: 0 0 0 1.5px var(--card); }
+.chip .c { font-variant-numeric: tabular-nums; font-weight: 500; }
+.order.pill { width: auto; padding: 0 7px; border-radius: 999px; border-color: color-mix(in oklab, var(--cl-accent) 35%, var(--cl-line)); background: var(--cl-accent-soft); color: var(--cl-accent); }
+.lane-ico { display: grid; place-items: center; color: var(--cl-ink-2); }
+.kcard {
+  position: relative; background: var(--card); border: 1px solid var(--cl-line); border-radius: var(--cl-radius-md); padding: var(--cl-space-sm-md) var(--cl-space-sm-md) var(--cl-space-sm-md) calc(var(--cl-space-sm-md) + 4px);
+  display: flex; flex-direction: column; gap: 8px; box-shadow: 0 1px 1px rgb(0 0 0 / 0.03); transition: border-color .15s, box-shadow .15s, transform .15s; cursor: default;
+}
+.kcard::before { content: ""; position: absolute; left: -1px; top: -1px; bottom: -1px; width: 4px; border-radius: var(--cl-radius-md) 0 0 var(--cl-radius-md); background: color-mix(in oklab, var(--stripe), #fff var(--lift)); }
+.kcard:hover { border-color: var(--cl-control-line); box-shadow: var(--cl-shadow-raised); transform: translateY(-1px); }
+.kcard:focus-visible { outline: 2px solid var(--cl-focus); outline-offset: 2px; }
+.kcard.blocked { background: repeating-linear-gradient(135deg, transparent 0 7px, color-mix(in oklab, var(--cl-line) 45%, transparent) 7px 8px), var(--card); }
+.k-top { display: flex; align-items: center; gap: 6px; min-height: 24px; }
+.k-top .repo { flex: 1; }
+.k-top .gh { margin: -4px -6px -4px 0; }
+.kcard.blocked .k-title { color: var(--cl-ink-2); font-weight: 500; }
+.k-title { font-weight: 550; line-height: 1.38; font-size: 0.9375rem; }
+.k-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.k-foot { display: block; font-size: var(--cl-type-ui-small-font-size); color: var(--cl-ink-2); }
+.k-foot .needs { margin: 0; width: 100%; }
+.lane-empty { padding: var(--cl-space-md); text-align: center; color: var(--cl-ink-2); font-size: var(--cl-type-ui-small-font-size); border: 1px dashed var(--cl-line); border-radius: var(--cl-radius-md); }
+
+/* ---------- tasks ---------- */
+.charts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--cl-space-sm-md); }
+.chart-card { padding: var(--cl-space-md) var(--cl-space-md) var(--cl-space-xs); position: relative; }
+.chart-card h2 .unit { font-weight: 400; }
+.chart-card h2 { margin: 0; font-size: var(--cl-type-ui-small-font-size); font-weight: 600; color: var(--cl-ink-2); }
+.chart-hero { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; margin-top: 2px; }
+.chart-hero .v { font-size: 2rem; font-weight: 500; letter-spacing: -0.03em; line-height: 1.2; }
+.delta { display: inline-flex; align-items: center; gap: 3px; font-size: var(--cl-type-ui-small-font-size); font-weight: 600; }
+.delta.good { color: var(--cl-success); }
+.delta.bad { color: var(--cl-danger-text); }
+.delta + .vs { font-size: var(--cl-type-ui-small-font-size); color: var(--cl-ink-2); }
+.plot { position: relative; height: 190px; margin-top: var(--cl-space-xs); border-radius: var(--cl-radius-sm); }
+.plot svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.plot text { font-family: var(--cl-font-family); font-size: 11px; fill: var(--cl-ink-2); font-variant-numeric: tabular-nums; }
+.plot .end-label { font-size: 12px; font-weight: 650; fill: var(--cl-ink); }
+.plot .gridl { stroke: var(--grid); stroke-width: 1; }
+.plot .base { stroke: var(--axis); stroke-width: 1; }
+.plot .line { fill: none; stroke: var(--series); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.plot .area { fill: var(--series); opacity: .1; }
+.plot .pt { fill: var(--series); stroke: var(--card); stroke-width: 2; }
+.chart-card h2 .sw { display: inline-block; width: 12px; height: 3px; border-radius: 2px; background: var(--series); vertical-align: middle; margin-right: 8px; }
+.plot .xh { stroke: var(--cl-control-line); stroke-width: 1; }
+.tip {
+  position: absolute; pointer-events: none; z-index: 2; min-width: 120px; padding: 8px 10px; border-radius: var(--cl-radius-md);
+  background: var(--card); border: 1px solid var(--cl-line); box-shadow: var(--cl-shadow-raised); font-size: var(--cl-type-ui-small-font-size);
+  opacity: 0; transform: translateY(2px); transition: opacity .1s, transform .1s;
+}
+.tip.on { opacity: 1; transform: none; }
+.tip .tv { font-weight: 650; font-size: 0.9375rem; display: flex; align-items: center; gap: 6px; }
+.tip .tv::before { content: ""; width: 12px; height: 3px; border-radius: 2px; background: var(--series); }
+.keys { list-style: none; margin: 0; padding: 0; }
+.keys-card { max-width: 40rem; }
+.keys li { display: flex; align-items: center; gap: var(--cl-space-sm-md); padding: var(--cl-space-sm-md) var(--cl-space-md); border-top: 1px solid var(--grid); }
+.keys li:first-child { border-top: 0; }
+.keys li span:first-child { flex: 1; }
+.tip .tl { color: var(--cl-ink-2); }
+details.tableview { margin-top: var(--cl-space-sm-md); }
+details.tableview summary { cursor: pointer; padding: var(--cl-space-sm-md) var(--cl-space-md); font-weight: 600; font-size: var(--cl-type-ui-small-font-size); list-style: none; display: flex; align-items: center; gap: 6px; border-radius: var(--cl-radius-lg); }
+details.tableview summary::-webkit-details-marker { display: none; }
+details.tableview summary svg { transition: transform .15s; }
+details[open].tableview summary svg { transform: rotate(90deg); }
+.tbl-scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: var(--cl-type-ui-small-font-size); }
+th, td { padding: 8px var(--cl-space-md); text-align: right; border-top: 1px solid var(--grid); white-space: nowrap; }
+th:first-child, td:first-child { text-align: left; }
+th { color: var(--cl-ink-2); font-weight: 600; }
+
+/* ---------- simple views ---------- */
+.empty { padding: var(--cl-space-2xl) var(--cl-space-lg); display: flex; flex-direction: column; align-items: center; text-align: center; gap: var(--cl-space-xs); }
+.empty .big { width: 48px; height: 48px; border-radius: 14px; display: grid; place-items: center; background: var(--cl-accent-soft); color: var(--cl-accent); margin-bottom: var(--cl-space-xs); }
+.empty .big svg { width: 22px; height: 22px; }
+.empty h2 { margin: 0; font-size: var(--cl-type-ui-h2-font-size); font-weight: 600; }
+.empty p { margin: 0; max-width: 34rem; color: var(--cl-ink-2); }
+.btn { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border-radius: var(--cl-radius-md); border: 1px solid var(--cl-control-line); background: var(--card); text-decoration: none; font-weight: 600; font-size: var(--cl-type-ui-small-font-size); white-space: nowrap; }
+.btn:hover { background: var(--hover); }
+.btn.primary { background: var(--cl-accent); border-color: var(--cl-accent); color: var(--cl-on-accent); }
+.btn.primary:hover { background: var(--cl-accent-hover); }
+
+/* ---------- responsive ---------- */
+@media (max-width: 1080px) {
+  .sections { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 860px) {
+  .app { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; }
+  .side { position: sticky; top: 0; z-index: 5; height: auto; flex-direction: row; flex-wrap: wrap; align-items: center; gap: var(--cl-space-xs) var(--cl-space-sm-md); padding: var(--cl-space-sm-md) var(--cl-space-md) 0; border-right: 0; border-bottom: 1px solid var(--cl-line); }
+  .side-foot { margin: 0 0 0 auto; flex-direction: row; align-items: center; order: 1; }
+  .watch-mini { border: 0; background: none; padding: 0; }
+  .watch-mini .wm-sub { display: none; }
+  .theme-btn .lbl, .theme-btn kbd { display: none; }
+  .theme-btn { width: auto; }
+  .nav { order: 2; flex-basis: 100%; flex-direction: row; gap: var(--cl-space-sm-md); overflow-x: auto; scrollbar-width: none; margin: 0 calc(-1 * var(--cl-space-md)); padding: 0 var(--cl-space-md) var(--cl-space-xs); }
+  .nav::-webkit-scrollbar { display: none; }
+  .nav-group { display: flex; align-items: center; gap: 2px; }
+  .nav-group + .nav-group { padding-left: var(--cl-space-sm-md); border-left: 1px solid var(--cl-line); }
+  .nav-group h2 { margin: 0; padding: 0 4px 0 0; }
+  .nav ul { flex-direction: row; }
+  .nav a { white-space: nowrap; min-height: 44px; }
+  .theme-btn, .btn, .chip { min-height: 44px; }
+  .theme-btn { min-width: 44px; justify-content: center; }
+  .gh { min-width: 44px; min-height: 44px; }
+  .k-top .gh { margin: -12px -14px -12px 0; }
+  .sec, #overview-health { scroll-margin-top: 120px; }
+  .nav.fade-r, .filters.fade-r { -webkit-mask-image: linear-gradient(to right, #000 85%, transparent); mask-image: linear-gradient(to right, #000 85%, transparent); }
+  .nav.fade-l, .filters.fade-l { -webkit-mask-image: linear-gradient(to left, #000 85%, transparent); mask-image: linear-gradient(to left, #000 85%, transparent); }
+  .nav.fade-l.fade-r, .filters.fade-l.fade-r { -webkit-mask-image: linear-gradient(to right, transparent, #000 15%, #000 85%, transparent); mask-image: linear-gradient(to right, transparent, #000 15%, #000 85%, transparent); }
+  .nav a svg { display: none; }
+  .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .charts { grid-template-columns: minmax(0, 1fr); }
+  main { padding-top: var(--cl-space-lg); }
+}
+@media (max-width: 560px) {
+  .board { grid-template-columns: repeat(4, min(84vw, 320px)); }
+  .row { grid-template-columns: minmax(0, 1fr); }
+  .row-side { align-items: flex-start; flex-direction: row-reverse; justify-content: flex-end; flex-wrap: wrap; }
+  .row-badges { justify-content: flex-start; }
+  .tile-value { font-size: 1.875rem; }
+  .health { gap: var(--cl-space-sm-md) var(--cl-space-lg); }
+  .callout .go .lbl { display: none; }
+  .callout { align-items: flex-start; }
+  .filters { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 calc(-1 * clamp(16px, 4vw, 48px)) var(--cl-space-sm-md); padding: 0 clamp(16px, 4vw, 48px) 2px; }
+  .chip { flex: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
+}
+@media (forced-colors: active) {
+  .badge, .kcard, .card { border: 1px solid CanvasText; }
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="side">
+    <a class="brand" href="#overview" aria-label="CedarLoom, overview">
+      <svg class="brand-mark" viewBox="0 0 26 26" aria-hidden="true">
+        <rect width="26" height="26" rx="7" fill="var(--cl-accent)"/>
+        <path d="M8 6v14M13 6v14M18 6v14" stroke="var(--cl-on-accent)" stroke-width="1.6" stroke-linecap="round" opacity=".55"/>
+        <path d="M6 13h14" stroke="var(--cl-on-accent)" stroke-width="2" stroke-linecap="round"/>
+        <circle cx="13" cy="13" r="2.6" fill="var(--cl-accent-node)" stroke="var(--cl-accent)" stroke-width="1.2"/>
+      </svg>
+      <span class="brand-name">Cedar<span>Loom</span></span>
+    </a>
+    <nav class="nav" aria-label="Main" id="nav"></nav>
+    <div class="side-foot">
+      <a class="watch-mini" href="#overview-health" id="watch-mini"></a>
+      <button class="theme-btn" type="button" id="theme-btn" aria-keyshortcuts="t"></button>
+    </div>
+  </header>
+  <main id="main" tabindex="-1"></main>
+</div>
+
+<script type="application/json" id="app-data">{
+ "overview": {
+  "since": "2026-12-09T06:00:00Z",
+  "now": "2026-12-10T16:00:00Z",
+  "health": {"running": true, "pid": 4242, "polled": "2026-12-10T15:58:30Z", "runtime": "plain", "maxWorkers": 3, "busyWorkers": 2},
+  "inProgress": [
+   {"kind": "worker", "repo": "CedarLoom/second-brain", "numbers": [96], "titles": ["A doing state for tasks and an overdue task list"], "started": "2026-12-10T15:20:00Z", "status": "running", "phase": "build"},
+   {"kind": "worker", "repo": "CedarLoom/app", "numbers": [202], "titles": ["Dependabot npm updates fail on the Mantine peer dependency"], "started": "2026-12-10T14:05:00Z", "status": "running", "phase": "review"},
+   {"kind": "coordinator", "repo": "CedarLoom/track-record", "numbers": [69, 70], "titles": ["Install as a plain Agent Skill", "Run the Windows hook check only on the release pull request"], "started": "2026-12-10T15:45:00Z", "status": "running", "phase": "ci"}
+  ],
+  "pullRequests": [
+   {"repo": "CedarLoom/second-brain", "number": 115, "title": "feat(core): an offline switch for skills that use the web", "checks": "passing", "mergeState": "clean", "needsOwner": "workflow file changed: the owner merges"},
+   {"repo": "CedarLoom/second-brain", "number": 87, "title": "feat(rules): audit lists likely secrets in notes", "checks": "failing", "mergeState": "blocked", "needsOwner": "CodeQL alert waits for a decision"},
+   {"repo": "CedarLoom/app", "number": 207, "title": "chore(main): release 0.3.0", "checks": "pending", "mergeState": "blocked", "needsOwner": null},
+   {"repo": "LandinHaus/handbook", "number": 13, "title": "docs: decision 0018, other operating systems in CI", "checks": "passing", "mergeState": "clean", "needsOwner": "decision page: the owner merges"}
+  ],
+  "merged": [
+   {"repo": "CedarLoom/second-brain", "number": 112, "title": "feat(hooks): turn session pointers off", "mergedAt": "2026-12-10T14:33:00Z"},
+   {"repo": "CedarLoom/second-brain", "number": 111, "title": "feat(dashboard): trend of tasks opened and closed per week", "mergedAt": "2026-12-10T13:01:00Z"},
+   {"repo": "CedarLoom/track-record", "number": 68, "title": "feat: log offers older vault wins", "mergedAt": "2026-12-10T11:40:00Z"},
+   {"repo": "CedarLoom/app", "number": 214, "title": "feat: a Tasks dashboard with scores, phase timelines and trends", "mergedAt": "2026-12-10T09:12:00Z"},
+   {"repo": "CedarLoom/app", "number": 213, "title": "fix(typos): leave the generated CHANGELOG.md out of the spelling check", "mergedAt": "2026-12-10T05:31:00Z"}
+  ],
+  "held": [
+   {"at": "CedarLoom/second-brain#133", "title": "A work-first Home tab with tiles, an attention list and trends", "time": "2026-12-10T15:50:00Z", "reason": "blocked by CedarLoom/second-brain#132"},
+   {"at": "CedarLoom/app#208", "title": "A work board of ready, running, review and done work", "time": "2026-12-10T15:50:00Z", "reason": "blocked by CedarLoom/app#219"}
+  ],
+  "next": [
+   {"repo": "CedarLoom/second-brain", "number": 116, "title": "Folders for large projects, people groups and research", "priority": "p2", "size": "L", "unblocks": 2},
+   {"repo": "CedarLoom/second-brain", "number": 118, "title": "Skill headers that strict importers accept", "priority": "p1", "size": "S", "unblocks": 1},
+   {"repo": "CedarLoom/cedarloom", "number": 1084, "title": "Chart series and status color tokens", "priority": "p1", "size": "S", "unblocks": 3},
+   {"repo": "CedarLoom/app", "number": 218, "title": "Run macOS and Windows only on the release pull request", "priority": null, "size": "S", "unblocks": 0}
+  ]
+ },
+ "ownerSteps": [
+  {"kind": "merge", "target": "CedarLoom/second-brain#115", "reason": "green and clean, workflow file changed"},
+  {"kind": "decide", "target": "CedarLoom/second-brain#87", "reason": "CodeQL alert 9 waits for a decision"},
+  {"kind": "merge", "target": "LandinHaus/workflows#35", "reason": "release 0.6.0 is green"}
+ ],
+ "repositories": [
+  {"repo": "CedarLoom/cedarloom", "color": "#2f6f4f"}, {"repo": "CedarLoom/second-brain", "color": "#6b4fa0"}, {"repo": "CedarLoom/app", "color": "#b5651d"}, {"repo": "CedarLoom/track-record", "color": "#1f6f8b"}, {"repo": "LandinHaus/handbook", "color": "#7a7a2a"}
+ ],
+ "taskWeeks": [
+  {"week": "2026-11-09", "score": 81, "firstGreen": 0.6, "tokensPerMerge": 2400000, "merged": 7},
+  {"week": "2026-11-16", "score": 77, "firstGreen": 0.55, "tokensPerMerge": 2900000, "merged": 9},
+  {"week": "2026-11-23", "score": 88, "firstGreen": 0.7, "tokensPerMerge": 2100000, "merged": 12},
+  {"week": "2026-11-30", "score": 74, "firstGreen": 0.5, "tokensPerMerge": 3300000, "merged": 8},
+  {"week": "2026-12-07", "score": 91, "firstGreen": 0.82, "tokensPerMerge": 1700000, "merged": 15}
+ ],
+ "setupChecks": [
+  {"id": "gh", "status": "pass", "text": "gh: logged in"}, {"id": "disk", "status": "fail", "text": "free disk 12 GiB, at or below the floor of 20 GiB"}, {"id": "cswap", "status": "skipped", "text": "cswap: not on the PATH"}
+ ]
+}</script>
+<script>
+(() => {
+const D = JSON.parse(document.getElementById('app-data').textContent);
+const O = D.overview;
+const NOW = Date.parse(O.now);
+const $ = (s, r = document) => r.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+/* ---------- icons (stroke, 24 grid) ---------- */
+const P = {
+  home: 'M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z',
+  board: 'M4 4h4v16H4zM10 4h4v10h-4zM16 4h4v13h-4z',
+  queue: 'M4 6h16M4 12h10M4 18h6',
+  runs: 'M5 4l14 8-14 8z',
+  tasks: 'M4 19V9M10 19V5M16 19v-7M22 19H2',
+  owner: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0',
+  doctor: 'M12 21s-8-4.5-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 6.5-8 11-8 11zM8 11h2.5l1.5-3 2 5 1-2H17',
+  setup: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z',
+  config: 'M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0M14 4v4M8 10v4M16 16v4',
+  keys: 'M3 7a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM7 9h.01M11 9h.01M15 9h.01M7 13h.01M17 9h.01M8 15h8',
+  check: 'M5 12.5l4.5 4.5L19 7.5',
+  x: 'M6 6l12 12M18 6 6 18',
+  clock: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3 2',
+  lock: 'M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3',
+  merge: 'M6 3v12M6 21a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM6 7a2 2 0 1 0 0-4M18 15a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM6 7c0 5 12 3 12 8',
+  pr: 'M6 3a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM6 7v10M6 21a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM18 21a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM18 17V9a3 3 0 0 0-3-3h-4M13 3.5 10.5 6 13 8.5',
+  ext: 'M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5',
+  arrow: 'M5 12h14M13 6l6 6-6 6',
+  chev: 'M9 6l6 6-6 6',
+  hand: 'M12 9v4M12 17h.01M10.3 3.9 2.6 17.5A2 2 0 0 0 4.3 20.5h15.4a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z',
+  up: 'M12 19V5M6 11l6-6 6 6',
+  down: 'M12 5v14M6 13l6 6 6-6',
+  unblock: 'M7 7h10v10M7 17 17 7',
+  sun: 'M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4',
+  moon: 'M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z',
+  pause: 'M8 5v14M16 5v14',
+  play: 'M7 4.5v15l12-7.5z',
+};
+const icon = (n, cls = 'i') => `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true"><path d="${P[n]}"/></svg>`;
+
+/* ---------- formatting ---------- */
+const MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const pad = n => String(n).padStart(2, '0');
+const absTime = iso => { const d = new Date(iso); return `${MON[d.getUTCMonth()]} ${d.getUTCDate()}, ${d.getUTCFullYear()} at ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())} UTC`; };
+const shortDate = iso => { const d = new Date(iso); return `${MON[d.getUTCMonth()]} ${d.getUTCDate()}`; };
+function rel(iso) {
+  const s = Math.round((NOW - Date.parse(iso)) / 1000);
+  if (s < 45) return 'just now';
+  const m = Math.round(s / 60);
+  if (m < 60) return `${m} min ago`;
+  const h = Math.floor(m / 60);
+  if (h < 24) return h < 2 && m % 60 ? `${h} h ${m % 60} min ago` : `${h} h ago`;
+  const d = Math.round(h / 24);
+  return d === 1 ? 'yesterday' : `${d} days ago`;
+}
+const t = (iso, prefix = '') => `<time datetime="${esc(iso)}" title="${esc(absTime(iso))}">${prefix}${rel(iso)}</time>`;
+const compact = v => v >= 1e6 ? (v / 1e6).toFixed(1).replace(/\.0$/, '') + 'M' : v >= 1e3 ? (v / 1e3).toFixed(1).replace(/\.0$/, '') + 'K' : String(v);
+
+const REPO = Object.fromEntries(D.repositories.map(r => [r.repo, r.color]));
+const repoShort = r => r.split('/')[1];
+const ghUrl = (repo, n, kind = 'issues') => `https://github.com/${repo}/${kind}/${n}`;
+const parseRef = ref => { const [repo, n] = ref.split('#'); return { repo, n: Number(n) }; };
+const repoTag = repo => `<span class="repo" title="${esc(repo)}"><i class="dot" style="--repo:${esc(REPO[repo] || 'var(--cl-ink-2)')}"></i><span>${esc(repo)}</span></span>`;
+const gh = (url, label) => `<a class="gh" href="${esc(url)}" target="_blank" rel="noopener" aria-label="${esc(label)} on GitHub" title="Open on GitHub">${icon('ext')}</a>`;
+
+/* ---------- badges: always icon + text, never color alone ---------- */
+const CHECKS = { passing: ['ok', 'check', 'Checks pass'], failing: ['bad', 'x', 'Checks fail'], pending: ['warn', 'clock', 'Checks running'] };
+const MERGE = { clean: ['ok', 'merge', 'Ready to merge'], blocked: ['outline', 'lock', 'Merge blocked'] };
+const badge = (cls, ic, text) => `<span class="badge ${cls}">${ic ? icon(ic) : ''}${esc(text)}</span>`;
+const checksBadge = c => badge(...(CHECKS[c] || ['outline', null, c]));
+const mergeBadge = m => badge(...(MERGE[m] || ['outline', null, m]));
+const runBadge = s => s === 'running' ? `<span class="badge accent"><i class="pulse" aria-hidden="true"></i>Running</span>` : badge('outline', null, s);
+const phaseBadge = p => `<span class="phase" title="Phase: ${esc({ build: 'building', review: 'in review', ci: 'waiting on CI' }[p] || p)}"><span class="k">phase</span>${esc(p)}</span>`;
+const EXT = icon('ext', 'i ext');
+const prioBadge = p => p ? `<span class="badge ${p === 'p1' ? 'prio-p1' : 'outline'}" title="Priority ${esc(p.toUpperCase())}">${esc(p.toUpperCase())}</span>` : `<span class="badge outline" title="No priority">No priority</span>`;
+const sizeBadge = s => `<span class="badge outline" title="Size ${esc(s)}">Size ${esc(s)}</span>`;
+const unblocksBadge = n => n > 0 ? `<span class="badge outline" title="Starting this unblocks ${n} issue${n > 1 ? 's' : ''}">${icon('unblock')}Unblocks ${n}</span>` : '';
+
+/* ---------- derived ---------- */
+const needOwnerPRs = O.pullRequests.filter(p => p.needsOwner).length;
+const steps = D.ownerSteps.length;
+
+/* ---------- navigation ---------- */
+const NAV = [
+  ['Work', [['overview', 'Overview', 'home'], ['board', 'Board', 'board'], ['queue', 'Queue', 'queue'], ['runs', 'Runs', 'runs'], ['tasks', 'Tasks', 'tasks'], ['owner', 'Owner steps', 'owner']]],
+  ['Setup', [['doctor', 'Doctor', 'doctor'], ['setup', 'Setup', 'setup'], ['config', 'Config', 'config'], ['shortcuts', 'Shortcuts', 'keys']]],
+];
+const doctorFails = D.setupChecks.filter(c => c.status === 'fail').length;
+$('#nav').innerHTML = NAV.map(([g, items]) => `<div class="nav-group"><h2>${g}</h2><ul>${items.map(([id, label, ic]) =>
+  `<li><a href="#${id}" data-view="${id}"${g === 'Work' ? ` aria-keyshortcuts="${items.findIndex(x => x[0] === id) + 1}"` : ''}>${icon(ic)}<span>${label}</span>${id === 'owner' && steps ? `<span class="count" aria-label="${steps} waiting">${steps}</span>` : ''}${id === 'doctor' && doctorFails ? `<span class="count" aria-label="${doctorFails} failing">${doctorFails}</span>` : ''}</a></li>`).join('')}</ul></div>`).join('');
+
+const H = O.health;
+$('#watch-mini').innerHTML = H.running
+  ? `<span class="badge ok">${icon('check')}Watcher</span><span class="wm-sub muted">polled ${t(H.polled)}</span>`
+  : `<span class="badge bad">${icon('x')}Watcher stopped</span>`;
+$('#watch-mini').setAttribute('aria-label', H.running ? `Watcher running, last poll ${rel(H.polled)}` : 'Watcher stopped');
+
+/* ---------- theme toggle (does not persist; data-theme set by the page wins) ---------- */
+const root = document.documentElement;
+const system = matchMedia('(prefers-color-scheme: dark)');
+if (!root.dataset.theme) root.dataset.theme = system.matches ? 'dark' : 'light';
+const dark = () => root.dataset.theme === 'dark';
+const paintThemeBtn = () => { const d = dark(); $('#theme-btn').setAttribute('aria-label', `Switch to ${d ? 'light' : 'dark'} theme`); $('#theme-btn').innerHTML = `${icon(d ? 'sun' : 'moon')}<span class="lbl">${d ? 'Light' : 'Dark'} theme</span><kbd aria-hidden="true">t</kbd>`; };
+$('#theme-btn').addEventListener('click', () => { root.dataset.theme = dark() ? 'light' : 'dark'; paintThemeBtn(); });
+system.addEventListener('change', () => { root.dataset.theme = system.matches ? 'dark' : 'light'; paintThemeBtn(); });
+paintThemeBtn();
+
+/* ---------- views ---------- */
+const head = (title, sub, right = '') => `<div class="view-head"><div><h1>${title}</h1>${sub ? `<p>${sub}</p>` : ''}</div>${right}</div>`;
+const sinceText = `${shortDate(O.since)}, ${pad(new Date(O.since).getUTCHours())}:${pad(new Date(O.since).getUTCMinutes())}`;
+const period = `since <time datetime="${esc(O.since)}" title="${esc(absTime(O.since))}">${sinceText}</time>`;
+
+function viewOverview() {
+  const wq = H.maxWorkers;
+  const coord = O.inProgress.filter(w => w.kind === 'coordinator').length;
+  const tiles = [
+    ['#overview-progress', 'In progress', O.inProgress.length, `${H.busyWorkers} of ${wq} workers busy, ${coord} coordinator${coord === 1 ? '' : 's'}`],
+    ['#overview-prs', 'Open pull requests', O.pullRequests.length, needOwnerPRs ? `<span class="badge warn">${icon('hand')}${needOwnerPRs} wait on you</span>` : 'none wait on you'],
+    ['#overview-merged', 'Merged', O.merged.length, period],
+    ['#overview-held', 'Held starts', O.held.length, O.held.length ? 'blocked by open issues' : 'nothing held'],
+  ];
+  const ownerCallout = steps ? `<a class="callout" href="#owner"><span class="ico">${icon('owner')}</span><span><b>${steps} steps wait for you</b><span class="muted"> · ${D.ownerSteps.filter(s => s.kind === 'merge').length} merges, ${D.ownerSteps.filter(s => s.kind === 'decide').length} decision</span></span><span class="go"><span class="lbl">Open owner steps</span>${icon('arrow')}</span></a>` : '';
+
+  const progress = O.inProgress.map(w => `<li class="row" style="--repo:${REPO[w.repo]}">
+      <div><div class="row-title">${w.numbers.map((n, i) => `<a href="${ghUrl(w.repo, n)}" target="_blank" rel="noopener">${esc(w.titles[i])} <span class="sub-num">#${n}${EXT}</span></a>`).join('<br>')}</div>
+      <div class="row-meta">${repoTag(w.repo)}<span>${w.kind === 'coordinator' ? `Coordinator · ${w.numbers.length} issues` : 'Worker'}</span></div></div>
+      <div class="row-side"><div class="row-badges">${phaseBadge(w.phase)}${runBadge(w.status)}</div><span>started ${t(w.started)}</span></div></li>`).join('');
+
+  const prs = O.pullRequests.map(p => `<li class="row">
+      <div><div class="row-title"><a href="${ghUrl(p.repo, p.number, 'pull')}" target="_blank" rel="noopener">${esc(p.title)} <span class="sub-num">#${p.number}${EXT}</span></a></div>
+      <div class="row-meta">${repoTag(p.repo)}</div>
+      ${p.needsOwner ? `<div class="needs">${icon('hand')}<span><b>Waits on you:</b> ${esc(p.needsOwner)}</span></div>` : ''}</div>
+      <div class="row-side"><div class="row-badges">${checksBadge(p.checks)}${mergeBadge(p.mergeState)}</div></div></li>`).join('');
+
+  const merged = O.merged.map(m => `<li class="row">
+      <div><div class="row-title"><a href="${ghUrl(m.repo, m.number, 'pull')}" target="_blank" rel="noopener">${esc(m.title)} <span class="sub-num">#${m.number}${EXT}</span></a></div>
+      <div class="row-meta">${repoTag(m.repo)}</div></div>
+      <div class="row-side"><span>${t(m.mergedAt)}</span></div></li>`).join('');
+
+  const held = O.held.map(h => { const a = parseRef(h.at); const b = h.reason.match(/blocked by (.+)$/); return `<li class="row">
+      <div><div class="row-title"><a href="${ghUrl(a.repo, a.n)}" target="_blank" rel="noopener">${esc(h.title)} <span class="sub-num">#${a.n}${EXT}</span></a></div>
+      <div class="row-meta">${repoTag(a.repo)}<span>held ${t(h.time)}</span></div></div>
+      <div class="row-side"><span class="badge warn">${icon('lock')}${b ? `Blocked by #${esc(parseRef(b[1]).n)}` : esc(h.reason)}</span></div></li>`; }).join('');
+
+  const next = O.next.map((n, i) => `<li class="row">
+      <div style="display:flex;gap:10px"><span class="order" aria-label="Starts ${ord(i)}">${i + 1}</span><div><div class="row-title"><a href="${ghUrl(n.repo, n.number)}" target="_blank" rel="noopener">${esc(n.title)} <span class="sub-num">#${n.number}${EXT}</span></a></div>
+      <div class="row-meta">${repoTag(n.repo)}${unblocksBadge(n.unblocks)}</div></div></div>
+      <div class="row-side"><div class="row-badges">${prioBadge(n.priority)}${sizeBadge(n.size)}</div></div></li>`).join('');
+
+  const sec = (id, title, count, body, aside = '') => `<section class="card sec" id="${id}" aria-labelledby="${id}-h"><div class="sec-head"><h2 id="${id}-h">${title}</h2><span class="n">${count}</span>${aside ? `<span class="aside">${aside}</span>` : ''}</div><ul class="rows">${body}</ul></section>`;
+
+  return head('Overview', `What runs, what waits on whom and what starts next · updated ${t(H.polled)}`)
+    + ownerCallout
+    + `<div class="tiles">${tiles.map(([href, label, v, sub]) => `<a class="card tile" href="${href}"><span class="tile-top">${label}${icon('arrow', 'i arrow')}</span><span class="tile-value">${v}</span><span class="tile-sub">${sub}</span></a>`).join('')}</div>`
+    + `<section class="card health" id="overview-health" aria-label="Watcher health">
+        <div class="h-item"><span class="h-label">Watcher</span><span class="h-val">${H.running ? `<span class="badge ok"><i class="pulse" aria-hidden="true"></i>Running</span>` : `<span class="badge bad">${icon('x')}Stopped</span>`}<span class="muted" style="font-weight:400">PID ${H.pid}</span></span></div>
+        <div class="h-item"><span class="h-label">Last poll</span><span class="h-val">${t(H.polled)}</span></div>
+        <div class="h-item"><span class="h-label">Workers busy</span><span class="h-val"><span class="meter" aria-hidden="true">${Array.from({ length: H.maxWorkers }, (_, i) => `<i class="${i < H.busyWorkers ? 'on' : ''}"></i>`).join('')}</span>${H.busyWorkers} of ${H.maxWorkers}</span></div>
+        <div class="h-item"><span class="h-label">Runtime</span><span class="h-val">${esc(H.runtime)}</span></div>
+      </section>`
+    + `<div class="sections"><div class="col">
+        ${sec('overview-progress', 'In progress', O.inProgress.length, progress, `<a href="#board">Board</a>`)}
+        ${sec('overview-prs', 'Open pull requests', O.pullRequests.length, prs)}
+      </div><div class="col">
+        ${sec('overview-next', 'Starts next', O.next.length, next, 'in start order')}
+        ${sec('overview-held', 'Held starts', O.held.length, held)}
+        ${sec('overview-merged', 'Merged', O.merged.length, merged, period)}
+      </div></div>`;
+}
+
+function kcard({ repo, n, kind = 'issues', title, top = '', meta = '', foot = '', blocked = false, label }) {
+  const url = ghUrl(repo, n, kind);
+  return `<article class="kcard${blocked ? ' blocked' : ''}" tabindex="0" data-url="${esc(url)}" style="--stripe:${esc(REPO[repo] || 'var(--cl-line)')}" aria-label="${esc(label || `${title}, ${repo} #${n}`)}">
+    <div class="k-top">${top}${repoTag(repo).replace('<span>' + esc(repo), '<span>' + esc(repoShort(repo)))}${gh(url, `${repo}#${n}`)}</div>
+    <div class="k-title">${esc(title)} <span class="sub-num num">#${n}</span></div>
+    ${meta ? `<div class="k-meta">${meta}</div>` : ''}${foot ? `<div class="k-foot">${foot}</div>` : ''}</article>`;
+}
+
+let repoFilter = null; // null shows every repository
+const ord = i => ['1st', '2nd', '3rd'][i] || `${i + 1}th`;
+function viewBoard() {
+  const on = r => !repoFilter || r === repoFilter;
+  const ready = O.next.map((x, i) => ({ x, i })).filter(({ x }) => on(x.repo)).map(({ x, i }) => kcard({ repo: x.repo, n: x.number, title: x.title,
+      top: `<span class="order pill" title="Starts ${ord(i)}">${ord(i)}</span>`,
+      meta: prioBadge(x.priority) + sizeBadge(x.size) + unblocksBadge(x.unblocks),
+      label: `Starts ${ord(i)}: ${x.title}, ${x.repo} #${x.number}` }));
+  const held = O.held.map(h => ({ h, a: parseRef(h.at) })).filter(({ a }) => on(a.repo)).map(({ h, a }) => { const b = h.reason.match(/blocked by (.+)$/); const bl = b ? parseRef(b[1]) : null;
+      return kcard({ repo: a.repo, n: a.n, title: h.title, blocked: true,
+        meta: `<span class="badge warn">${icon('lock')}${bl ? `Blocked by ${bl.repo === a.repo ? '' : esc(repoShort(bl.repo))}#${bl.n}` : esc(h.reason)}</span>`,
+        foot: `held ${t(h.time)}`, label: `Blocked: ${a.repo} #${a.n}, ${h.reason}` }); });
+  const prog = O.inProgress.filter(w => on(w.repo)).map(w => kcard({ repo: w.repo, n: w.numbers[0], title: w.titles.join(' · '),
+      meta: runBadge(w.status) + phaseBadge(w.phase) + (w.numbers.length > 1 ? badge('outline', null, `Also ${w.numbers.slice(1).map(n => '#' + n).join(', ')}`) : ''),
+      foot: `${w.kind === 'coordinator' ? 'Coordinator' : 'Worker'} · started ${t(w.started)}` }));
+  const review = O.pullRequests.filter(p => on(p.repo)).map(p => kcard({ repo: p.repo, n: p.number, kind: 'pull', title: p.title,
+      meta: checksBadge(p.checks) + mergeBadge(p.mergeState),
+      foot: p.needsOwner ? `<div class="needs">${icon('hand')}<span><b>Waits on you:</b> ${esc(p.needsOwner)}</span></div>` : `<span>Waits on checks</span>` }));
+  const done = O.merged.filter(m => on(m.repo)).map(m => kcard({ repo: m.repo, n: m.number, kind: 'pull', title: m.title,
+      meta: `<span class="badge ok">${icon('merge')}Merged</span><span class="muted" style="font-size:.8125rem">${t(m.mergedAt)}</span>` }));
+  const lane = (id, name, ic, items, hint, extra = '') => { const n = items.length;
+    return `<section class="lane" aria-labelledby="lane-${id}"><div class="lane-head"><span class="lane-ico">${icon(ic)}</span><h2 id="lane-${id}">${name}</h2><span class="cnt" aria-label="${n} cards">${n}</span><span class="hint">${hint}</span></div>${items.join('') || (extra ? '' : `<div class="lane-empty">Nothing here</div>`)}${extra}</section>`; };
+  const heldBlock = held.length ? `<h3 class="lane-sub">${icon('lock')}Held · ${held.length}</h3>${held.join('')}` : '';
+  const all = [...O.next.map(x => x.repo), ...O.held.map(h => parseRef(h.at).repo), ...O.inProgress.map(w => w.repo), ...O.pullRequests.map(p => p.repo), ...O.merged.map(m => m.repo)];
+  const cnt = r => all.filter(x => !r || x === r).length;
+  const chips = `<div class="filters" role="group" aria-label="Filter by repository">${[null, ...D.repositories.map(r => r.repo)].map(r =>
+    `<button type="button" class="chip" data-repo="${esc(r || '')}" aria-pressed="${repoFilter === r}">${r ? `<i class="dot" style="--repo:${esc(REPO[r])}"></i>${esc(repoShort(r))}` : 'All repositories'}<span class="c">${cnt(r)}</span></button>`).join('')}</div>`;
+  return head('Board', `From the next start to merged ${period}`) + chips
+    + `<div class="board-wrap" role="region" aria-label="Board columns" tabindex="0"><div class="board">
+      ${lane('ready', 'Ready', 'queue', ready, 'in start order, held ones last', heldBlock)}
+      ${lane('progress', 'In progress', 'play', prog, `${H.busyWorkers} of ${H.maxWorkers} workers busy`)}
+      ${lane('review', 'Review', 'pr', review, `${O.pullRequests.filter(p => on(p.repo) && p.needsOwner).length || 'none'} wait on you`)}
+      ${lane('done', 'Done', 'merge', done, `merged ${period}`)}
+    </div></div>`;
+}
+document.addEventListener('click', e => {
+  const c = e.target.closest?.('.chip[data-repo]');
+  if (!c) return;
+  repoFilter = c.dataset.repo || null;
+  render();
+  $(`.chip[data-repo="${CSS.escape(c.dataset.repo)}"]`)?.focus();
+});
+
+const METRICS = [
+  { key: 'score', title: 'Task score', unit: 'mean score, 0 to 100', min: 0, max: 100, ticks: [0, 50, 100], fmt: v => String(v), dfmt: d => `${Math.abs(d)} pts`, upGood: true },
+  { key: 'firstGreen', title: 'First-time green rate', unit: 'green on the first CI run', min: 0, max: 1, ticks: [0, .5, 1], fmt: v => Math.round(v * 100) + '%', dfmt: d => `${Math.round(Math.abs(d) * 100)} pts`, upGood: true },
+  { key: 'tokensPerMerge', title: 'Tokens per merged change', unit: 'lower is better', min: 0, max: 4e6, ticks: [0, 2e6, 4e6], fmt: compact, dfmt: d => compact(Math.abs(d)), upGood: false },
+  { key: 'merged', title: 'Merged changes', unit: 'per week', min: 0, max: 20, ticks: [0, 10, 20], fmt: v => String(v), dfmt: d => String(Math.abs(d)), upGood: true },
+];
+
+function viewTasks() {
+  const W = D.taskWeeks, last = W[W.length - 1], prev = W[W.length - 2];
+  const cards = METRICS.map((m, mi) => {
+    const d = last[m.key] - prev[m.key];
+    const good = (d >= 0) === m.upGood;
+    return `<section class="card chart-card" style="--series:var(--cl-chart-${mi + 1})" aria-labelledby="ch-${m.key}">
+      <h2 id="ch-${m.key}"><i class="sw" aria-hidden="true"></i>${m.title}<span class="unit"> · ${m.unit}</span></h2>
+      <div class="chart-hero"><span class="v">${m.fmt(last[m.key])}</span>
+        ${d ? `<span class="delta ${good ? 'good' : 'bad'}">${icon(d > 0 ? 'up' : 'down')}<span class="sr-only">${d > 0 ? 'up' : 'down'} </span>${m.dfmt(d)}</span><span class="vs">vs week of ${shortDate(prev.week)}</span>` : ''}
+      </div>
+      <div class="plot" data-metric="${m.key}" tabindex="0" role="img" aria-label="${esc(`${m.title} by week: ${W.map(w => `${shortDate(w.week)} ${m.fmt(w[m.key])}`).join(', ')}. Use arrow keys to read each week.`)}"></div>
+    </section>`;
+  }).join('');
+  const table = `<details class="card tableview"><summary>${icon('chev')}Table view</summary><div class="tbl-scroll"><table>
+      <thead><tr><th scope="col">Week of</th>${METRICS.map(m => `<th scope="col">${m.title}</th>`).join('')}</tr></thead>
+      <tbody>${W.map(w => `<tr><th scope="row" class="num" style="font-weight:500;color:var(--cl-ink)">${shortDate(w.week)}</th>${METRICS.map(m => `<td class="num">${m.fmt(w[m.key])}</td>`).join('')}</tr>`).join('')}</tbody></table></div></details>`;
+  return head('Tasks', `Weekly trends, ${W.length} weeks · latest: week of ${shortDate(last.week)}`) + `<div class="charts">${cards}</div>` + table;
+}
+
+/* ---------- line chart (inline SVG, crosshair + tooltip, keyboard) ---------- */
+const NS = 'http://www.w3.org/2000/svg';
+function drawLine(host) {
+  const m = METRICS.find(x => x.key === host.dataset.metric);
+  const W = D.taskWeeks, vals = W.map(w => w[m.key]);
+  const w = host.clientWidth, h = host.clientHeight;
+  const L = 38, R = 46, T = 14, B = 24;
+  const x = i => L + i * (w - L - R) / (vals.length - 1);
+  const y = v => T + (1 - (v - m.min) / (m.max - m.min)) * (h - T - B);
+  const pts = vals.map((v, i) => [x(i), y(v)]);
+  const line = pts.map((p, i) => (i ? 'L' : 'M') + p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join('');
+  const narrow = w < 300;
+  let s = `<svg viewBox="0 0 ${w} ${h}" aria-hidden="true">`;
+  m.ticks.forEach((tk, i) => { const yy = Math.round(y(tk)) + .5; s += `<line class="${i ? 'gridl' : 'base'}" x1="${L}" x2="${w - R + 12}" y1="${yy}" y2="${yy}"/><text x="${L - 8}" y="${yy + 4}" text-anchor="end">${m.fmt(tk)}</text>`; });
+  W.forEach((wk, i) => { if (!narrow || i === 0 || i === W.length - 1) s += `<text x="${x(i)}" y="${h - 4}" text-anchor="middle">${shortDate(wk.week)}</text>`; });
+  s += `<path class="area" d="${line}L${x(vals.length - 1)} ${y(m.min)}L${x(0)} ${y(m.min)}Z"/><path class="line" d="${line}"/>`;
+  s += `<line class="xh" y1="${T - 4}" y2="${h - B}" x1="0" x2="0" visibility="hidden"/><circle class="pt hov" r="4.5" visibility="hidden"/>`;
+  const [ex, ey] = pts[pts.length - 1];
+  s += `<circle class="pt" cx="${ex}" cy="${ey}" r="4.5"/><text class="end-label" x="${ex + 9}" y="${ey + 4}">${m.fmt(vals[vals.length - 1])}</text></svg><div class="tip" role="presentation"></div>`;
+  host.innerHTML = s;
+  const xh = host.querySelector('.xh'), hov = host.querySelector('.hov'), tip = host.querySelector('.tip');
+  const show = i => {
+    const [px, py] = pts[i];
+    xh.setAttribute('x1', px); xh.setAttribute('x2', px); xh.setAttribute('visibility', 'visible');
+    hov.setAttribute('cx', px); hov.setAttribute('cy', py); hov.setAttribute('visibility', i === pts.length - 1 ? 'hidden' : 'visible');
+    tip.innerHTML = `<div class="tv">${m.fmt(vals[i])}</div><div class="tl">Week of ${shortDate(W[i].week)}</div>`;
+    tip.classList.add('on');
+    const tw = tip.offsetWidth;
+    tip.style.left = Math.max(0, Math.min(w - tw, px + (px > w / 2 ? -tw - 12 : 12))) + 'px';
+    tip.style.top = Math.max(0, py - 54) + 'px';
+    host.dataset.i = i;
+  };
+  const hide = () => { xh.setAttribute('visibility', 'hidden'); hov.setAttribute('visibility', 'hidden'); tip.classList.remove('on'); };
+  host.onpointermove = e => { const r = host.getBoundingClientRect(); const px = e.clientX - r.left; let best = 0; pts.forEach((p, i) => { if (Math.abs(p[0] - px) < Math.abs(pts[best][0] - px)) best = i; }); show(best); };
+  host.onpointerleave = () => { if (document.activeElement !== host) hide(); };
+  host.onfocus = () => show(Number(host.dataset.i ?? pts.length - 1));
+  host.onblur = hide;
+  host.onkeydown = e => {
+    const i = Number(host.dataset.i ?? pts.length - 1);
+    const j = e.key === 'ArrowLeft' ? i - 1 : e.key === 'ArrowRight' ? i + 1 : e.key === 'Home' ? 0 : e.key === 'End' ? pts.length - 1 : null;
+    if (j === null) return;
+    e.preventDefault(); show(Math.max(0, Math.min(pts.length - 1, j)));
+  };
+}
+
+function viewOwner() {
+  return head('Owner steps', `${steps} steps wait for you`)
+    + `<section class="card"><ul class="rows">${D.ownerSteps.map(s => { const r = parseRef(s.target); const isMerge = s.kind === 'merge';
+      return `<li class="row"><div><div class="row-title">${isMerge ? 'Merge' : 'Decide on'} ${esc(repoShort(r.repo))} <span class="sub-num">#${r.n}</span></div><div class="row-meta">${repoTag(r.repo)}<span>${esc(s.reason)}</span></div></div>
+        <div class="row-side"><a class="btn ${isMerge ? 'primary' : ''}" href="${ghUrl(r.repo, r.n, 'pull')}" target="_blank" rel="noopener">${icon(isMerge ? 'merge' : 'hand')}${isMerge ? 'Merge on GitHub' : 'Open alert'}</a></div></li>`; }).join('')}</ul></section>`;
+}
+
+function viewDoctor() {
+  const S = { pass: ['ok', 'check', 'Pass'], fail: ['bad', 'x', 'Fail'], skipped: ['outline', 'pause', 'Skipped'] };
+  const fails = D.setupChecks.filter(c => c.status === 'fail').length;
+  return head('Doctor', `${D.setupChecks.length} checks · ${fails ? `${fails} needs attention` : 'all pass'}`)
+    + `<section class="card"><ul class="rows">${D.setupChecks.map(c => `<li class="row"><div><div class="row-title">${esc(c.text)}</div><div class="row-meta"><code>${esc(c.id)}</code></div></div><div class="row-side">${badge(...S[c.status])}</div></li>`).join('')}</ul></section>`;
+}
+
+const placeholder = (title, ic, text) => () => head(title, '') + `<section class="card empty"><span class="big">${icon(ic)}</span><h2>${title} is not part of this mockup</h2><p>${text}</p><a class="btn" href="#overview">${icon('home')}Back to overview</a></section>`;
+
+const KEYS = [
+  ...NAV[0][1].map(([id, label], i) => [String(i + 1), `Open ${label}`, id]),
+  ['t', 'Switch between light and dark theme'],
+  ['Enter', 'Open the focused card on GitHub'],
+  ['← →', 'Read a chart week by week (chart focused)'],
+];
+const viewShortcuts = () => head('Shortcuts', 'They work anywhere outside a text field.')
+  + `<section class="card keys-card"><ul class="keys">${KEYS.map(([k, label]) => `<li><span>${esc(label)}</span><kbd>${esc(k)}</kbd></li>`).join('')}</ul></section>`;
+
+const VIEWS = {
+  overview: viewOverview, board: viewBoard, tasks: viewTasks, owner: viewOwner, doctor: viewDoctor,
+  queue: placeholder('Queue', 'queue', 'Every open issue the watcher may start, ranked by priority, size and what it unblocks.'),
+  runs: placeholder('Runs', 'runs', 'Each worker and coordinator run with its phases, logs and the tokens it used.'),
+  setup: placeholder('Setup', 'setup', 'The repositories the watcher covers and the steps to add one.'),
+  config: placeholder('Config', 'config', 'The settings in cedarloom.json, with each feature switch and its current value.'),
+  shortcuts: viewShortcuts,
+};
+
+// The current view, always a key of VIEWS: route() takes it from that list, never from the URL text.
+let view = null;
+function render() {
+  const main = $('#main');
+  main.innerHTML = `<div class="view">${VIEWS[view]()}</div>`;
+  main.querySelectorAll('.plot').forEach(drawLine);
+  main.querySelectorAll('.filters').forEach(fadeStrip);
+}
+// Fade a sideways-scrolling strip only on a side where more items hide.
+const fadeStrip = el => { el.classList.toggle('fade-l', el.scrollLeft > 4); el.classList.toggle('fade-r', el.scrollLeft + el.clientWidth < el.scrollWidth - 4); };
+addEventListener('scroll', e => { if (e.target.matches?.('#nav, .filters')) fadeStrip(e.target); }, true);
+function route() {
+  const id = (location.hash.slice(1).split('-')[0]) || 'overview';
+  const v = Object.keys(VIEWS).find(k => k === id) ?? 'overview';
+  document.querySelectorAll('#nav a').forEach(a => a.dataset.view === v ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
+  const main = $('#main');
+  if (view !== v) { view = v; main.dataset.view = v; render(); document.title = `${NAV.flatMap(g => g[1]).find(n => n[0] === v)[1]} · CedarLoom`; }
+  const cur = $('#nav a[aria-current]'), nav = $('#nav');
+  if (nav.scrollWidth > nav.clientWidth) nav.scrollLeft += cur.getBoundingClientRect().left - nav.getBoundingClientRect().left - 60;
+  document.querySelectorAll('#nav, .filters').forEach(fadeStrip);
+  const target = location.hash.length > 1 && document.getElementById(location.hash.slice(1));
+  if (target && target !== main) target.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  else window.scrollTo(0, 0);
+}
+addEventListener('hashchange', route);
+let rz; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { document.querySelectorAll('.plot').forEach(drawLine); document.querySelectorAll('#nav, .filters').forEach(fadeStrip); }, 100); });
+
+/* global shortcuts: digits open the Work views, t toggles the theme */
+document.addEventListener('keydown', e => {
+  if (e.metaKey || e.ctrlKey || e.altKey || e.target.closest?.('input, textarea, select, [contenteditable]')) return;
+  const go = KEYS.find(k => k[0] === e.key && k[2]);
+  if (go) { e.preventDefault(); location.hash = go[2]; }
+  else if (e.key === 't') { e.preventDefault(); $('#theme-btn').click(); }
+});
+
+/* cards: Enter opens the issue or pull request */
+document.addEventListener('keydown', e => {
+  const c = e.target.closest?.('.kcard');
+  if (c && e.target === c && e.key === 'Enter') window.open(c.dataset.url, '_blank', 'noopener');
+});
+route();
+})();
+</script>
+</body>
+</html>
