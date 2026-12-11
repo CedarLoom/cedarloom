@@ -116,7 +116,7 @@ test('cleanup refuses a running worker and unpushed commits, then removes the wo
   assert.equal(existsSync(join(worktree, 'x.txt')), true);
 
   git('push', '-q', 'origin', 'HEAD:refs/heads/work');
-  assert.deepEqual(adapter('cleanup', job), { code: 0, out: { job, removed: true, containers: { removed: [], images: [], kept: [] } }, stderr: '' });
+  assert.deepEqual(adapter('cleanup', job), { code: 0, out: { job, removed: true, containers: { stopped: [], removed: [], images: [], kept: [] } }, stderr: '' });
   assert.equal(existsSync(worktree), false);
   assert.equal(paseo().workspaces.ws1.archived, true);
 });
@@ -133,6 +133,6 @@ test('a start that cannot archive its workspace keeps the job and the worktree, 
   assert.equal(worktrees(repo), 2);
   // A workspace Paseo no longer knows counts as archived.
   writeFileSync(paseoState, JSON.stringify({ ...paseo(), workspaces: {}, failWorkspaceArchive: false }));
-  assert.deepEqual(adapter('cleanup', job), { code: 0, out: { job, removed: true, containers: { removed: [], images: [], kept: [] } }, stderr: '' });
+  assert.deepEqual(adapter('cleanup', job), { code: 0, out: { job, removed: true, containers: { stopped: [], removed: [], images: [], kept: [] } }, stderr: '' });
   assert.equal(worktrees(repo), 1);
 });

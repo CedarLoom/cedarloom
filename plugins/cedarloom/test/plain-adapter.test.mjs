@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { initRepo } from './git-repo.mjs';
 
 const SCRIPT = fileURLToPath(new URL('../adapter/plain.mts', import.meta.url));
-const { readResult } = await import(SCRIPT);
+const { readResult, startTime } = await import(SCRIPT);
 
 // A stand-in for each host's CLI: it prints its arguments and its Compose project to its output and a line to stderr, reads the brief from the worktree, commits a file when the brief says so, and writes the result file.
 const FAKE_CLAUDE = `#!/bin/sh
@@ -85,7 +85,7 @@ test('plain adapter: start runs the host\'s CLI in the permission mode, model an
   const PROMPT = 'Read .cedarloom/brief.md in this folder and do what it says.';
   assert.equal(log(clean.job), `-p --output-format json --permission-mode acceptEdits --model sonnet --effort high ${PROMPT}\nrepo-${clean.job.slice(0, 8)}\n`);
   assert.equal(readFileSync(join(root, 'state', 'cedarloom', 'plain-adapter', clean.job, 'worker.log'), 'utf8'), 'notice\n');
-  assert.deepEqual(adapter('cleanup', clean.job), { code: 0, out: { job: clean.job, removed: true, containers: { removed: [], images: [], kept: [] } } });
+  assert.deepEqual(adapter('cleanup', clean.job), { code: 0, out: { job: clean.job, removed: true, containers: { stopped: [], removed: [], images: [], kept: [] } } });
   assert.equal(existsSync(clean.worktree), false);
 
   // Codex and Antigravity run unattended in auto and bypassPermissions only, each with its own flags.
@@ -140,7 +140,7 @@ test('plain adapter: start runs the host\'s CLI in the permission mode, model an
   assert.equal(beside.worktree, join(realpathSync(root), 'repo.worktrees', beside.job));
   assert.equal((await finished(beside.job)).status, 'done');
   assert.equal(existsSync(join(root, 'state', 'cedarloom', 'plain-adapter', beside.job, 'job.json')), true);
-  assert.deepEqual(adapter('cleanup', beside.job), { code: 0, out: { job: beside.job, removed: true, containers: { removed: [], images: [], kept: [] } } });
+  assert.deepEqual(adapter('cleanup', beside.job), { code: 0, out: { job: beside.job, removed: true, containers: { stopped: [], removed: [], images: [], kept: [] } } });
   assert.equal(existsSync(beside.worktree), false);
   assert.equal(existsSync(join(root, 'state', 'cedarloom', 'plain-adapter', beside.job)), false);
 
@@ -154,7 +154,7 @@ test('plain adapter: start runs the host\'s CLI in the permission mode, model an
   assert.equal(existsSync(join(dirty.worktree, 'x.txt')), true);
 });
 
-// A container engine that lists the containers of a JSON file, inspects them as Podman and Docker print them and logs each rm.
+// A container engine that lists the containers of a JSON file, inspects them as Podman and Docker print them and logs each stop and rm.
 const fakeEngine = (state) => `#!${process.execPath}
 const { appendFileSync, readFileSync } = require('node:fs');
 const [cmd, ...rest] = process.argv.slice(2);
@@ -162,10 +162,10 @@ const all = JSON.parse(readFileSync(${JSON.stringify(state)}, 'utf8'));
 const label = rest.find((a) => a.startsWith('label='))?.slice('label='.length);
 if (cmd === 'ps') console.log(all.filter((c) => c.Config.Labels && label in c.Config.Labels).map((c) => c.Id).join('\\n'));
 else if (cmd === 'inspect') console.log(JSON.stringify(all.filter((c) => rest.includes(c.Id))));
-else if (cmd === 'rm') appendFileSync(${JSON.stringify(state)} + '.rm', rest.at(-1) + '\\n');
+else if (cmd === 'stop' || cmd === 'rm') appendFileSync(${JSON.stringify(state)} + '.' + cmd, rest.at(-1) + '\\n');
 `;
 
-test('plain adapter: cleanup removes the stopped containers started from the job\'s worktree and keeps every other, a running one too, and none goes while work is uncommitted', () => {
+test('plain adapter: cleanup of a finished job removes the containers started from its worktree, a running finished container stopped first, and keeps every other; a live job keeps its own, and none goes while work is uncommitted', () => {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'plain-containers-')));
   const origin = join(root, 'origin');
   mkdirSync(origin);
@@ -178,13 +178,13 @@ test('plain adapter: cleanup removes the stopped containers started from the job
   writeFileSync(join(bin, 'podman'), fakeEngine(state), { mode: 0o755 });
   writeFileSync(join(bin, 'docker'), '#!/bin/sh\necho "Cannot connect to the Docker daemon" >&2\nexit 1\n', { mode: 0o755 });
   const env = { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`, XDG_STATE_HOME: join(root, 'state') };
-  // A job of an ended worker (no process has its pid's start time), its worktree detached at origin's head.
-  const job = (id) => {
+  // A job of an ended worker (no process has its pid's start time), or with live of this running process, its worktree detached at origin's head.
+  const job = (id, live = false) => {
     const worktree = join(root, `wt-${id}`);
     execFileSync('git', ['-C', repo, 'worktree', 'add', '-q', '--detach', worktree, 'origin/main']);
     const dir = join(root, 'state', 'cedarloom', 'plain-adapter', id);
     mkdirSync(dir, { recursive: true });
-    writeFileSync(join(dir, 'job.json'), JSON.stringify({ job: id, pid: 999999, started: 'never', repo, worktree, branch: 'main' }));
+    writeFileSync(join(dir, 'job.json'), JSON.stringify({ job: id, pid: live ? process.pid : 999999, started: live ? startTime(process.pid) : 'never', repo, worktree, branch: 'main' }));
     return worktree;
   };
   const container = (Id, Running, labels) => ({ Id, Name: `/${Id}-name`, State: { Running }, Config: { Labels: labels } });
@@ -192,7 +192,8 @@ test('plain adapter: cleanup removes the stopped containers started from the job
     const r = spawnSync(process.execPath, [SCRIPT, 'cleanup', id], { env, encoding: 'utf8' });
     return { code: r.status, out: JSON.parse(r.stdout) };
   };
-  const removedIds = () => (existsSync(`${state}.rm`) ? readFileSync(`${state}.rm`, 'utf8').trim().split('\n') : []);
+  const logged = (cmd) => (existsSync(`${state}.${cmd}`) ? readFileSync(`${state}.${cmd}`, 'utf8').trim().split('\n') : []);
+  const removedIds = () => logged('rm');
 
   const a = '00000000-0000-4000-8000-00000000000a';
   const wtA = job(a);
@@ -216,8 +217,16 @@ test('plain adapter: cleanup removes the stopped containers started from the job
   const removedB = cleanup(b);
   assert.equal(removedB.out.removed, true);
   assert.equal(existsSync(wtB), false);
-  assert.ok(removedB.out.containers.kept.some((line) => line.includes('busy-name')));
-  assert.deepEqual(removedIds(), ['mine', 'composed', 'done']);
+  assert.deepEqual(removedB.out.containers.stopped, ['podman busy-name']);
+  assert.deepEqual(logged('stop'), ['busy']);
+  assert.deepEqual(removedIds(), ['mine', 'composed', 'busy', 'done']);
+
+  const d = '00000000-0000-4000-8000-00000000000d';
+  const wtD = job(d, true);
+  writeFileSync(state, JSON.stringify([container('live', true, { 'devcontainer.local_folder': wtD })]));
+  assert.deepEqual(cleanup(d), { code: 1, out: { job: d, removed: false, reason: 'the worker is running; stop it first' } });
+  assert.deepEqual(logged('stop'), ['busy']);
+  assert.equal(existsSync(wtD), true);
 
   const c = '00000000-0000-4000-8000-00000000000c';
   const wtC = job(c);
@@ -225,7 +234,7 @@ test('plain adapter: cleanup removes the stopped containers started from the job
   writeFileSync(state, JSON.stringify([container('kept', false, { 'devcontainer.local_folder': wtC })]));
   assert.deepEqual(cleanup(c), { code: 1, out: { job: c, removed: false, reason: 'uncommitted changes in 1 paths' } });
   assert.equal(readFileSync(join(wtC, 'notes.txt'), 'utf8'), 'only here\n');
-  assert.deepEqual(removedIds(), ['mine', 'composed', 'done']);
+  assert.deepEqual(removedIds(), ['mine', 'composed', 'busy', 'done']);
 });
 
 test('plain adapter: a Claude Code worker that ends its turn while a subagent runs, which the session then stops, is resumed once on its session, and a second such end fails with that reason', async () => {
