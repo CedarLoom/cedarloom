@@ -111,6 +111,6 @@ Example: "The parser drops a trailing comma (`src/parse.mts:48`); confidence hig
 - The session cites issues and pull requests as `owner/repo#number` or a URL. Public text names no private repository or its items.
 - No em dash, emoji or emoticon.
 
-The text script checks several of these for GitHub texts: sentence length, AI attribution, em dashes and emojis, and bare `#number` references ([GitHub texts](plugins.md#github-texts)).
+The text script checks several of these for GitHub texts: AI attribution, em dashes and emojis, and bare `#number` references ([GitHub texts](plugins.md#github-texts)).
 
 Example: a pull request body opens with "Adds a `--json` flag to `status`", not with the history of the request.

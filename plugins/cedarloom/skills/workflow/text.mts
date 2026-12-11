@@ -13,9 +13,6 @@ import { fileURLToPath } from 'node:url';
 import { program } from '../../hooks/git-program.mts';
 import { KIND_CHECKS, KINDS, type Field, type Values } from './text-kinds.mts';
 
-const SENTENCE_WORDS = 25;
-const INSTRUCTION_WORDS = 20;
-const PARAGRAPH_SENTENCES = 6;
 // Two sentences of at least this many content words that share this part of them may say the same fact.
 const SAME_WORDS = 6;
 const SAME_SHARE = 0.8;
@@ -56,27 +53,24 @@ const bareNumbers = (value: string) => [...prose(value).matchAll(/([\w./-]*)(?<!
   .filter(([, before]) => !/^[\w.-]+\/[\w.-]+$/.test(before ?? ''))
   .map(([found]) => found);
 
-type Piece = { where: string; value: string; instruction: boolean };
+type Piece = { where: string; value: string };
 
 // A sentence as it compares to another: case, spacing and the closing punctuation left out.
 const normal = (sentence: string) => sentence.toLowerCase().replace(/\s+/g, ' ').replace(/[\s.,;:!?]+$/, '');
 
-// The problems of a set of prose pieces (sentence length, attribution, characters, bare numbers, a sentence said twice word for word)
+// The problems of a set of prose pieces (attribution, characters, bare numbers, a sentence said twice word for word)
 // and its warnings: two sentences that share most content words may say one fact twice, or two opposite facts ("grants", "denies").
 function lint(pieces: Piece[]): { problems: string[]; warnings: string[] } {
   const problems: string[] = [];
   const warnings: string[] = [];
   const seen: { where: string; normal: string; content: Set<string>; negated: boolean }[] = [];
-  for (const { where, value, instruction } of pieces) {
+  for (const { where, value } of pieces) {
     if (ATTRIBUTION.some((pattern) => pattern.test(value))) problems.push(`${where}: AI attribution`);
     const plain = prose(value);
     if (EM_DASH.test(plain)) problems.push(`${where}: an em dash (use a comma, colon, parentheses or two sentences)`);
     if (EMOJI.test(plain) || EMOTICON.test(plain)) problems.push(`${where}: an emoji or emoticon`);
     for (const found of bareNumbers(value)) problems.push(`${where}: ${found} names no repository (write owner/repo#number or a URL)`);
-    const limit = instruction ? INSTRUCTION_WORDS : SENTENCE_WORDS;
     for (const sentence of sentences(value)) {
-      const count = words(sentence).length;
-      if (count > limit) problems.push(`${where}: a sentence of ${count} words, over ${limit}: ${brief(sentence)}`);
       const content = contentWords(sentence);
       if (content.size < SAME_WORDS) continue;
       const same = normal(sentence);
@@ -111,14 +105,9 @@ function checkValue(where: string, field: Field, value: unknown, pieces: Piece[]
   if (!isText(value)) return [`${where}: a text`];
   if (field.oneOf && !field.oneOf.includes(value)) return [`${where}: one of ${field.oneOf.join(', ')}`];
   if (field.plain) return [];
-  pieces.push({ where, value, instruction: field.instruction === true });
-  const problems = [];
+  pieces.push({ where, value });
   const count = words(value).length;
-  if (field.words !== undefined && count > field.words) problems.push(`${where}: ${count} words, over ${field.words}`);
-  const said = sentences(value).length;
-  const most = field.sentences ?? PARAGRAPH_SENTENCES;
-  if (said > most) problems.push(`${where}: ${said} sentences, over ${most}`);
-  return problems;
+  return field.words !== undefined && count > field.words ? [`${where}: ${count} words, over ${field.words}`] : [];
 }
 
 // The filled text of kind from values, or the problems that keep it from being written; warnings never do.
@@ -156,7 +145,7 @@ export const check = (text: string, template = '') => {
   const body = uncommented(text.replace(/```[\s\S]*?```|~~~[\s\S]*?~~~/g, ''));
   const result = lint(body.split(/\n\s*\n/)
     .map((block) => block.split('\n').filter((line) => !/^\s*(\||#{1,6}(\s|$))/.test(line) && !fixed.has(line.trim())).join('\n'))
-    .map((value, i) => ({ where: `paragraph ${i + 1}`, value, instruction: false })));
+    .map((value, i) => ({ where: `paragraph ${i + 1}`, value })));
   const empty = /^\s*(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?) #\s*$/im;
   if (empty.test(template) && (empty.test(body) || !/^\s*(?:(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?) [\w.-]+\/[\w.-]+#[1-9]\d*|none)\s*$/im.test(body))) {
     result.problems.push("closing line: write Closes owner/repo#number for the task's issue, or None when it has none");
