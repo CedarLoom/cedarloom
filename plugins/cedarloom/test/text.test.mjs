@@ -35,7 +35,19 @@ test('fill lists the screenshots of seven changed views as proof of a pull reque
 
 test('fill refuses missing, unknown and too many fields', () => {
   assert.deepEqual(problems('comment', { points: ['One.'], extra: 'x' }), ['extra: unknown field', 'summary: missing']);
-  assert.deepEqual(problems('goal', { summary: 'Ship it.', done: ['a', 'b', 'c', 'd', 'e', 'f'], size: 'XL' }), ['done: 6 items, not 1 to 5', 'size: one of S, M, L']);
+  assert.deepEqual(problems('goal', { summary: 'Ship it.', done: ['Check: `true`'], size: 'XL' }), ['size: one of S, M, L']);
+});
+
+test('goal fields: no approach, a Goal of at most 40 words, 1 to 4 done items with a command check, at most 200 words', () => {
+  const done = 'The tests pass. Check: `node --test plugins/cedarloom/test/text.test.mjs`';
+  const goal = { summary: `${'word '.repeat(39)}\`a long command span\`.`, done: [done], size: 'S' };
+  assert.deepEqual(problems('goal', goal), []);
+  assert.deepEqual(problems('goal', { ...goal, approach: ['Edit the file.'] }), ['approach: unknown field']);
+  assert.deepEqual(problems('goal', { ...goal, summary: `${'word '.repeat(41).trim()}.` }), ['summary: 41 words, over 40']);
+  assert.deepEqual(problems('goal', { ...goal, done: [1, 2, 3, 4, 5].map((n) => `Step ${n} works. Check: \`test ${n}\``) }), ['done: 5 items, not 1 to 4']);
+  assert.deepEqual(problems('goal', { ...goal, done: ['The tests pass.', done] }), ['done[0]: no Check: with the command in a code span']);
+  const long = { ...goal, why: `${'why '.repeat(59)}now.`, done: [1, 2, 3, 4].map((n) => `${'item '.repeat(35)}${n}. Check: \`test ${n}\``) };
+  assert.deepEqual(problems('goal', long), ['body: 258 words, over 200']);
 });
 
 test('lint checks no sentence lengths or sentence counts, only the word caps of fields', () => {

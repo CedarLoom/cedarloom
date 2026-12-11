@@ -134,7 +134,10 @@ export function fill(kind: string, values: Values): { text: string; problems: []
   if (!problems.length) problems.push(...(KIND_CHECKS[kind]?.(values) ?? []));
   const { problems: found, warnings } = lint(pieces);
   problems.push(...found);
-  return problems.length ? { text: null, problems, warnings } : { text: spec.render(values), problems: [], warnings };
+  const text = problems.length ? '' : spec.render(values);
+  const count = words(text).length;
+  if (spec.words !== undefined && count > spec.words) problems.push(`body: ${count} words, over ${spec.words}`);
+  return problems.length ? { text: null, problems, warnings } : { text, problems: [], warnings };
 }
 
 // A text written without a template script: prose lines only, so tables, headings and HTML comments pass.
