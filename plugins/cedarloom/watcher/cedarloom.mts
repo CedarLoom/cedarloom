@@ -16,7 +16,7 @@ import { ADAPTERS, command } from '../adapter/runtime.mts';
 import { hookFreeGit } from './delete-branch.mjs';
 import { resetOf, roomOf, routed, unpaused } from './account-usage.mts';
 import { capacity, measure, reserved } from './host-capacity.mts';
-import type { Host, Lines } from './host-usage.mts';
+import { HOSTS, type Host, type Lines } from './host-usage.mts';
 import { checkStates } from './merge.mjs';
 import { BRANCH, escaped, repoOf } from './policy.mjs';
 import { writers } from '../pipeline/precheck.mjs';
@@ -49,7 +49,7 @@ import { brief, changedOwners, codeOwners, conflicted, countLine, decide, greenW
 // limited: it stopped at its host's usage limit (limitEnd) and waits to continue on the next candidate (continueLimited); stuck: its
 // continue failed, so it ends as a worker that failed; first: the first run's id of a job that continued, which its ended event names;
 // refused: its status read it as a start its host refused.
-type Job = { job: string; runtime: string; repo: string; queued?: number[]; pr?: number; coordinator?: string; alerts?: string[]; red?: string; followUp?: boolean; conflict?: boolean; resumed?: string; issue?: number; closesIssue?: true; issues?: number[]; host?: Host; outcome?: true; closed?: true; worktree?: string; ready?: string; outOfTime?: boolean; schedule?: Run; branch: string; started: string; count?: string; handled?: boolean; asked?: boolean; waits?: boolean; stopped?: boolean; ended?: boolean; role?: Role; limited?: true; stuck?: true; first?: string; refused?: true };
+type Job = { job: string; runtime: string; repo: string; queued?: number[]; pr?: number; coordinator?: string; alerts?: string[]; red?: string; followUp?: boolean; conflict?: boolean; resumed?: string; issue?: number; closesIssue?: true; issues?: number[]; host?: Host; model?: string; effort?: string; outcome?: true; closed?: true; worktree?: string; ready?: string; outOfTime?: boolean; schedule?: Run; branch: string; started: string; count?: string; handled?: boolean; asked?: boolean; waits?: boolean; stopped?: boolean; ended?: boolean; role?: Role; limited?: true; stuck?: true; first?: string; refused?: true };
 // limit: the run stopped at its host's usage limit, with the reset its output named; refused: the host refused the worker's work, a
 // failed status that ends as a refused start (docs/runtime-adapters.md#command).
 type Limit = { host: Host; resetsAt: string | null };
@@ -129,23 +129,28 @@ function record(event: Event, at: string) {
   try { task(event); } catch (e) { log(`${at}: task event ${event.event} not written: ${message(e)}`); }
 }
 const SCAN = fileURLToPath(new URL('../scan.mts', import.meta.url));
-// The tokens of job's sessions, as the usage scan reads them from the transcripts of its worktree since it started, on its host where
-// the watcher started it; null where its status named no worktree, and null, logged, where the scan refuses (the monitor off, say).
-function spent(job: Job): Tokens[] | null {
-  if (!job.worktree) return null;
-  try { return tokensOf((JSON.parse(exec(process.execPath, [SCAN, '--json', '--since', job.started, ...(job.host ? ['--host', job.host] : []), '--worktree', job.worktree])) as { tokens: Tokens[] }).tokens); } catch (e) {
-    log(`${job.repo}: worker ${job.job}: tokens not read: ${message(e)}`);
-    return null;
-  }
+// The tokens of job's sessions per host, model and account, and the ids of those sessions, as the usage scan reads them from the
+// transcripts of its worktree since it started, on its host where the watcher started it; both null, logged with why, where its status
+// named no worktree or the scan refuses (the monitor off, say). A scan that finds no session logs that too.
+function spent(job: Job): { tokens: Tokens[] | null; sessions: string[] | null } {
+  const none = (why: string) => { log(`${job.repo}: job ${job.job}: tokens not read: ${why}`); return { tokens: null, sessions: null }; };
+  if (!job.worktree) return none('its status named no worktree');
+  let rows: (Tokens & { session: string })[];
+  try { rows = (JSON.parse(exec(process.execPath, [SCAN, '--json', '--since', job.started, ...(job.host ? ['--host', job.host] : []), '--worktree', job.worktree])) as { tokens: (Tokens & { session: string })[] }).tokens; } catch (e) { return none(message(e)); }
+  if (!rows.length) log(`${job.repo}: job ${job.job}: no session found in its worktree since its start`);
+  return { tokens: tokensOf(rows), sessions: [...new Set(rows.map((r) => r.session))] };
 }
-// The ended event of a worker, once it is written: coordinators and scheduled runs are no workers. outcome null: it ended done, and its
-// pull request's close decides the task. A runtime given as a path is stored as other. strict: a failed write throws.
+// A runtime, model or effort name as stored; one given as a path is stored as other.
+const NAME = /^[\w.:@-]{1,100}$/;
+const named = (name: string) => (NAME.test(name) ? name : 'other');
+// The ended event of a job, once it is written. outcome null: it ended done; a worker's pull request's close decides its task.
+// strict: a failed write throws.
 function ended(job: Job, outcome: Exclude<Outcome, 'merged' | 'closed'> | null, strict = false) {
-  if (job.issues !== undefined || job.schedule !== undefined || job.outcome) return;
-  const kind = job.followUp ? (job.conflict ? 'conflict' : 'follow-up') : job.alerts || job.red ? 'fix' : 'build';
-  const event: Event = { event: 'ended', at: new Date().toISOString(), repo: job.repo, issue: job.issue ?? null, pr: job.pr ?? null, job: job.job, kind, start: job.started, outcome, runtime: /^[\w.:@-]{1,100}$/.test(job.runtime) ? job.runtime : 'other', host: job.host ?? null, tokens: spent(job), ...(job.first === undefined ? {} : { first: job.first }) };
+  if (job.outcome) return;
+  const kind = job.issues ? 'coordinator' : job.schedule ? 'schedule' : job.followUp ? (job.conflict ? 'conflict' : 'follow-up') : job.alerts || job.red ? 'fix' : 'build';
+  const event: Event = { event: 'ended', at: new Date().toISOString(), repo: job.repo, issue: job.issue ?? null, pr: job.pr ?? null, job: job.job, kind, start: job.started, outcome, runtime: named(job.runtime), host: job.host ?? null, model: job.model === undefined ? null : named(job.model), effort: job.effort === undefined ? null : named(job.effort), ...spent(job), ...(job.first === undefined ? {} : { first: job.first }) };
   if (strict) task(event);
-  else try { task(event); } catch (e) { return log(`${job.repo}: worker ${job.job}: task event ended not written: ${message(e)}`); }
+  else try { task(event); } catch (e) { return log(`${job.repo}: job ${job.job}: task event ended not written: ${message(e)}`); }
   job.outcome = true;
 }
 // The outcome of a worker that ended. One with a pull request that is done, or stopped other than by `cedarloom stop` (the watcher
@@ -292,8 +297,8 @@ function admitted(poll: Poll, role: Role) {
   const measured = measure(DIR, [...new Set(candidates.map((c) => c.host))]);
   // A number replaces the "auto" ceiling, as host.json's maxWorkers does; an invalid host.json (config null) still starts nothing.
   const config = typeof cfg.maxWorkers === 'number' && measured.config ? { ...measured.config, maxWorkers: cfg.maxWorkers } : measured.config;
-  // The running workers on each host. shortcut: a coordinator's workers count on no host, as their hosts are not recorded; count them
-  // once the coordinator records each worker's host.
+  // The running workers on each host. shortcut: a running coordinator's workers count on no host, as they join jobs.json at its end;
+  // count them by the host their .job files name once that matters.
   // Jobs are kept in start order: a follow-up that replaced a stopped worker on the same pull request counts under its own host.
   // A job that waits after its usage limit runs on no host.
   const held = new Map<string, Host>();
@@ -326,7 +331,7 @@ function startWorker(clone: string, text: string, job: Omit<Job, 'job' | 'starte
       ...(worktreesBesideClone && BESIDE_CLONE.includes(runtime) ? ['--worktrees-beside-clone'] : []),
     ];
     const started = adapter(runtime, 'start', '--repo', clone, '--branch', job.branch, ...(base === undefined ? [] : ['--base', base]), '--brief-file', file, '--host', candidate.host, '--permission-mode', poll.cfg.workerPermissionMode, '--model', candidate.model, ...(candidate.effort === undefined ? [] : ['--effort', candidate.effort]), ...launch) as { job: string; worktree?: unknown };
-    const record: Job = { ...job, job: started.job, runtime, host: candidate.host, role, started: new Date().toISOString(), ...(typeof started.worktree === 'string' && started.worktree ? { worktree: started.worktree } : {}) };
+    const record: Job = { ...job, job: started.job, runtime, host: candidate.host, model: candidate.model, ...(candidate.effort === undefined ? {} : { effort: candidate.effort }), role, started: new Date().toISOString(), ...(typeof started.worktree === 'string' && started.worktree ? { worktree: started.worktree } : {}) };
     poll.jobs.push(record);
     poll.started[candidate.host] = (poll.started[candidate.host] ?? 0) + 1;
     writeJson(JOBS, poll.jobs);
@@ -1648,8 +1653,9 @@ function continueLimited(poll: Poll) {
       if (!room.fits || !room.candidate) { note(poll, at, `worker ${job.job} waits to continue after its usage limit: ${room.line}`); continue; }
       c = room.candidate;
       const out = adapter(job.runtime, 'continue', job.job, '--host', c.host, '--permission-mode', poll.cfg.workerPermissionMode, '--model', c.model, ...(c.effort === undefined ? [] : ['--effort', c.effort])) as { job: string; worktree?: unknown; left?: unknown };
-      const next: Job = { ...job, job: out.job, first: job.first ?? job.job, host: c.host, resumed: new Date().toISOString() };
-      for (const k of ['limited', 'outcome', 'worktree', 'ended', 'waits', 'asked'] as const) delete next[k];
+      const next: Job = { ...job, job: out.job, first: job.first ?? job.job, host: c.host, model: c.model, resumed: new Date().toISOString() };
+      for (const k of ['limited', 'outcome', 'worktree', 'ended', 'waits', 'asked', 'effort'] as const) delete next[k];
+      if (c.effort !== undefined) next.effort = c.effort;
       if (typeof out.worktree === 'string' && out.worktree) next.worktree = out.worktree;
       poll.jobs[poll.jobs.indexOf(job)] = next;
       // The new run counts at once, so the next waiting job finds its room taken.
@@ -1774,6 +1780,7 @@ export function cycle(memory: Memory) {
       if (job.schedule) {
         // Nobody answers a scheduled run: one that waits is stopped. Handled before the report, so a run never files twice.
         if (s.status === 'needs-you') { try { adapter(job.runtime, 'stop', job.job); } catch (e) { log(`${job.repo}: ${job.schedule} run ${job.job} not stopped: ${message(e)}`); } }
+        ended(job, s.status === 'done' ? null : outcomeOf(job, s.status === 'needs-you' ? 'stopped' : s.status));
         job.handled = true;
         writeJson(JOBS, jobs);
         log(`${job.repo}: ${what} ${job.job} ${s.status}${job.stopped ? ', stopped by cedarloom stop' : job.outOfTime ? `, stopped after coordinatorHours (${cfg.coordinatorHours})` : ''}: ${endRun(job as Job & { schedule: Run }, s)}`);
@@ -1783,6 +1790,7 @@ export function cycle(memory: Memory) {
         // A coordinator that waits for an answer: the owner answers in its runtime.
         if (s.status === 'needs-you') continue;
         const line = endCoordinator(job as Job & { issues: number[]; ready: string }, jobs, s.status, memory.self ||= gh('api', 'user', '--jq', '.login').trim());
+        ended(job, s.status === 'done' ? null : outcomeOf(job, s.status));
         job.handled = true;
         const reason = s.result?.reason || s.reason;
         log(`${job.repo}: coordinator ${job.job} ${s.status}${job.stopped ? ', stopped by cedarloom stop' : job.outOfTime ? `, stopped after coordinatorHours (${cfg.coordinatorHours})` : ''}: ${line}${reason ? `; ${reason}` : ''}`);
@@ -2075,7 +2083,7 @@ export function cleanup(watched: [string, string | undefined][], daysKept: numbe
   try { coordinatorFiles = readdirSync(COORDINATED).filter((f) => f.endsWith('.job')); } catch (e) {
     if ((e as NodeJS.ErrnoException).code !== 'ENOENT') { log(`cleanup: ${COORDINATED} not read, no unlisted job folder removed: ${message(e)}`); coordinatorFiles = null; }
   }
-  const listed = new Set([...jobs.map((j) => j.job), ...(coordinatorFiles ?? []).flatMap((f) => jobId(f, 0) ?? [])]);
+  const listed = new Set([...jobs.map((j) => j.job), ...(coordinatorFiles ?? []).flatMap((f) => jobFile(f, 0)?.job ?? [])]);
   for (const runtime of coordinatorFiles ? UNLISTED_RUNTIMES : []) {
     try {
       const { removed, kept } = cleanUnlisted(join(DIR, '..', `${runtime}-adapter`), listed, Date.now(), daysKept, (id) => {
@@ -2209,8 +2217,9 @@ function coordinated(job: Job, n: number): Job[] {
   let files: string[];
   try { files = readdirSync(COORDINATED); } catch { return []; }
   return files.filter((f) => f.toLowerCase() === name).flatMap((f) => {
-    const id = jobId(f, Date.parse(job.started));
-    if (id === null) return [];
+    const linked = jobFile(f, Date.parse(job.started));
+    if (linked === null) return [];
+    const { job: id, ...started } = linked;
     let branch = `issue-${n}`;
     try {
       const s = adapter(job.runtime, 'status', id) as { branch?: unknown };
@@ -2219,20 +2228,22 @@ function coordinated(job: Job, n: number): Job[] {
       // The coordinator already cleaned up this worker's state folder: nothing left to track, stop or retire.
       if (missingJob(e)) return [];
     }
-    return [{ job: id, runtime: job.runtime, repo: job.repo, branch, issue: n, started: job.started, coordinator: job.job }];
+    return [{ job: id, runtime: job.runtime, repo: job.repo, branch, issue: n, started: job.started, coordinator: job.job, ...started }];
   });
 }
 
-// The job id of the .job file f in COORDINATED, written at or after since (ms), or null: a link or a FIFO in its place is neither
-// followed nor waited on.
-function jobId(f: string, since: number): string | null {
+// The job id of the .job file f in COORDINATED, written at or after since (ms), with the host, model and effort it names, or null: a
+// link or a FIFO in its place is neither followed nor waited on. A host outside HOSTS, or a model or effort no name, is left out.
+function jobFile(f: string, since: number): Pick<Job, 'job' | 'host' | 'model' | 'effort'> | null {
   let fd: number;
   try { fd = openSync(join(COORDINATED, f), constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0)); } catch { return null; }
   try {
     const stat = fstatSync(fd);
     if (!stat.isFile() || stat.size > 4096 || stat.mtimeMs < since) return null;
-    const { job: id } = JSON.parse(readFileSync(fd, 'utf8')) as { job?: unknown };
-    return typeof id === 'string' ? id : null;
+    const { job: id, host, model, effort } = JSON.parse(readFileSync(fd, 'utf8')) as Record<string, unknown>;
+    if (typeof id !== 'string') return null;
+    const name = (v: unknown): v is string => typeof v === 'string' && NAME.test(v);
+    return { job: id, ...(HOSTS.includes(host as Host) ? { host: host as Host } : {}), ...(name(model) ? { model } : {}), ...(name(effort) ? { effort } : {}) };
   } catch { return null; } finally { closeSync(fd); }
 }
 
@@ -2252,7 +2263,7 @@ function coordinatorHolds(repo: string, poll: Poll): (branch: string) => boolean
   try { files = readdirSync(COORDINATED); } catch { /* none written yet */ }
   for (const f of files) {
     const n = f.toLowerCase().startsWith(prefix) ? /^(\d+)\.job$/.exec(f.slice(prefix.length))?.[1] : undefined;
-    const id = n === undefined ? null : jobId(f, 0);
+    const id = n === undefined ? null : jobFile(f, 0)?.job ?? null;
     if (n === undefined || id === null) continue;
     try {
       const s = adapter(poll.cfg.runtime, 'status', id) as { status?: unknown; branch?: unknown };

@@ -13,17 +13,19 @@ import { NEEDS_OWNER, NOT_PASSED, QUESTION, type Text } from './watch.mts';
 export type Outcome = 'merged' | 'closed' | 'failed' | 'refused' | 'stopped' | 'timed out' | 'limit';
 export type Span = { start: string; end: string | null };
 type Kind = 'build' | 'follow-up' | 'conflict' | 'fix';
+// A coordinator or scheduled run opens no pull request of its own: its ended event joins no task.
+type Lead = 'coordinator' | 'schedule';
 type Findings = { blocking: number; important: number; minor: number };
 // A job's tokens per host, model and account, summed from the usage scan's rows of its worktree.
 export type Tokens = { host: string; model: string; account: string | null; input_tokens: number; output_tokens: number; cache_creation_input_tokens: number; cache_read_input_tokens: number };
 type Ci = { start: string; end: string; result: 'red' | 'green' };
 type Review = { start: string; end: string; findings: Findings };
-// queued: the start order first held the issue; claimed: a coordinator started for it; ended: one of the watcher's workers ended
-// (outcome null: done, its pull request decides; first: the first run of a job that continued after its usage limit); closed: its
-// pull request merged or closed, with what GitHub holds of it.
+// queued: the start order first held the issue; claimed: a coordinator started for it; ended: one of the watcher's jobs ended
+// (outcome null: done, a worker's pull request decides; sessions: the ids of its host's sessions in its worktree; first: the first run
+// of a job that continued after its usage limit); closed: its pull request merged or closed, with what GitHub holds of it.
 export type Event = { at: string; repo: string; issue: number | null; pr: number | null } & (
   | { event: 'queued' | 'claimed' }
-  | { event: 'ended'; job: string; kind: Kind; start: string; outcome: Exclude<Outcome, 'merged' | 'closed'> | null; runtime: string; host: string | null; tokens: Tokens[] | null; first?: string }
+  | { event: 'ended'; job: string; kind: Kind | Lead; start: string; outcome: Exclude<Outcome, 'merged' | 'closed'> | null; runtime: string; host: string | null; model: string | null; effort: string | null; tokens: Tokens[] | null; sessions: string[] | null; first?: string }
   | { event: 'closed'; state: 'merged' | 'closed'; pushed: string; opened: string; ci: Ci[]; reviews: Review[]; questions: number; owner: Span[] }
 );
 type Job = { kind: Kind; start: string; end: string; outcome: Outcome | null; runtime: string; host: string | null; tokens: Tokens[] | null };
@@ -83,16 +85,17 @@ export function closing(c: { repo: string; issue: number | null; pr: number; sta
   return { event: 'closed', at, repo: c.repo, issue: c.issue, pr: c.pr, state: c.state, pushed: first([...ci.map((r) => r.start), opened]) ?? opened, opened, ci, reviews, questions: c.texts.filter((t) => t.kind === 'comment' && t.body.startsWith(QUESTION)).length, owner };
 }
 
+type Step = Exclude<Event, { event: 'ended' }> | (Extract<Event, { event: 'ended' }> & { kind: Kind });
 // One record per task: the events of a pull request join those of the issue that an event names beside it, and the runs of one job
 // (first) the task any of them names; a job with neither is a task of its own. A job's ended event counts once, its last.
 export function fold(events: Event[]): Task[] {
-  const sorted = events.toSorted((a, b) => a.at.localeCompare(b.at));
+  const sorted = events.filter((e): e is Step => e.event !== 'ended' || (e.kind !== 'coordinator' && e.kind !== 'schedule')).toSorted((a, b) => a.at.localeCompare(b.at));
   const issueOf = new Map<string, number>();
   for (const e of sorted) if (e.issue !== null && e.pr !== null) issueOf.set(`${e.repo.toLowerCase()}#${e.pr}`, e.issue);
   const run = (e: Event) => (e.event === 'ended' ? `${e.repo.toLowerCase()} ${e.first ?? e.job}` : '');
   const named = new Map<string, Event>();
   for (const e of sorted) if (run(e) && (e.issue !== null || e.pr !== null) && !named.has(run(e))) named.set(run(e), e);
-  const groups = new Map<string, Event[]>();
+  const groups = new Map<string, Step[]>();
   for (const e of sorted) {
     const repo = e.repo.toLowerCase();
     const at = e.issue === null && e.pr === null ? named.get(run(e)) ?? e : e;
