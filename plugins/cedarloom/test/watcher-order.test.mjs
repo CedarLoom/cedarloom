@@ -81,14 +81,6 @@ test('watcher queue: a queued issue without the ready label in the low repositor
   assert.ok(lines.includes('o/hi#2: not picked: it waits for room under the worker cap, behind o/lo#3'), lines.join('\n'));
 });
 
-test('watcher limits: a low repository starts one issue at a time, its default maxWorkers, and the log names that limit', () => {
-  writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 2, runtime: adapter, readyIssues: { enabled: true }, watch: { repos: { 'o/hi': { enabled: false }, 'o/lo': { path: join(root, 'lo'), priority: 'low' } } } }));
-  writeFileSync(join(dir, 'queue.json'), JSON.stringify(['o/lo#3']));
-  const { lines, started } = run();
-  assert.deepEqual(started, [['o/lo', [3]]]);
-  assert.ok(lines.some((l) => l.startsWith('o/lo#1: not picked: it waits for room under repo o/lo maxWorkers 1 (')), lines.join('\n'));
-});
-
 test('watcher limits: a fix worker without a pull request yet counts toward maxOpenPullRequests and holds a ready issue', () => {
   writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 2, runtime: adapter, readyIssues: { enabled: true }, watch: { repos: { 'o/hi': { enabled: false }, 'o/lo': { path: join(root, 'lo'), maxWorkers: 3, maxOpenPullRequests: 1 } } } }));
   writeFileSync(join(dir, 'queue.json'), JSON.stringify(['o/lo#3']));

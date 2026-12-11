@@ -55,11 +55,14 @@ export function enabledOf(watch: Watch, repo: string): boolean {
   return named(owner?.repos, repo)?.enabled ?? named(watch.repos, repo)?.enabled ?? owner?.enabled ?? true;
 }
 
-// Each priority's limits where its entry sets none, and the host's maxOpenPullRequests by default.
-const LIMITS: Record<Priority, Limits> = { high: { maxWorkers: 4, maxOpenPullRequests: 8 }, normal: { maxWorkers: 2, maxOpenPullRequests: 5 }, low: { maxWorkers: 1, maxOpenPullRequests: 2 } };
+// Each priority's limits where its entry sets none, and the host's maxOpenPullRequests by default. A repository's maxWorkers is
+// REPO_WORKERS whatever its priority, and no owner's default is below it.
+const LIMITS: Record<Priority, Limits> = { high: { maxWorkers: 4, maxOpenPullRequests: 8 }, normal: { maxWorkers: 2, maxOpenPullRequests: 5 }, low: { maxWorkers: 2, maxOpenPullRequests: 2 } };
+const REPO_WORKERS = 2;
 export const HOST_OPEN = 20;
 
-// The limits of repo's owner and of repo: each entry's own, else its priority's, repo's with the priority committed lowers (priorityOf).
+// The limits of repo's owner and of repo: each entry's own, else its priority's (a repository's maxWorkers REPO_WORKERS), repo's with
+// the priority committed lowers (priorityOf).
 // An owner without an entry or without a priority allows, per limit it does not set, the most one of its repositories' entries allows,
 // so it never holds one of them below that repository's own limits.
 export function limitsOf(watch: Watch, repo: string, committed?: Priority | null): { owner: Limits; repo: Limits } {
@@ -70,7 +73,7 @@ export function limitsOf(watch: Watch, repo: string, committed?: Priority | null
   const mine = entries.map((e) => of(e, LIMITS[e.priority ?? 'normal']));
   const most = (key: keyof Limits) => Math.max(...mine.map((l) => l[key]));
   const implicit = owner?.priority ? LIMITS[owner.priority] : mine.length ? { maxWorkers: most('maxWorkers'), maxOpenPullRequests: most('maxOpenPullRequests') } : LIMITS.normal;
-  return { owner: of(owner, implicit), repo: of(named(owner?.repos, repo) ?? named(watch.repos, repo), LIMITS[priorityOf(watch, repo, committed)]) };
+  return { owner: of(owner, implicit), repo: of(named(owner?.repos, repo) ?? named(watch.repos, repo), { ...LIMITS[priorityOf(watch, repo, committed)], maxWorkers: REPO_WORKERS }) };
 }
 
 // A scope's use against its limits: the host (no maxWorkers: its capacity check counts its workers), an owner or a repository. workers:
