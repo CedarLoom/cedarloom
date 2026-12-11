@@ -28,7 +28,7 @@ Default: one reviewer on the grade `frontier`, `opus` at effort `high` on Claude
 What a review subagent checks:
 
 - The rules and the repository's `docs/agents/review-checklist.md` as the start of the range has them, so a change cannot loosen the rules that judge it.
-- Every acceptance row met by code a check proves, and every changed line traced to the task.
+- Each acceptance row, marked met or not met (met only when a check proves it), and every changed line traced to the task.
 - The connected code: callers, tests, fixtures, configuration and docs the change must reach.
 - The instrument of each acceptance row CI does not run.
 - Every claim of the implementer (report, commit message, pull request body, code comment) against the code; a claim it cannot verify it marks unverified.
@@ -60,7 +60,7 @@ Unless the repository's instructions allow it, Important also covers:
 - dead code the change adds, or code it makes unused.
 
 - A reviewer leaves out a finding without a failure scenario. Three kinds stay: a Blocking finding, one on validation where data enters, and a missing test the project's rule calls for.
-- A defect the change neither made nor exposed is a follow-up, not a finding, unless it is Blocking. A Blocking one is tagged Pre-existing and never blocks the change: left after the last round, it becomes a follow-up issue.
+- A defect the change neither made nor exposed is a follow-up, not a finding, unless it is Blocking. A Blocking one stays a finding tagged Pre-existing and never blocks the change: left after the last round, it becomes a follow-up issue.
 - The review also lists follow-ups, the claims it could not verify and what it did not check.
 
 ## Real or not
