@@ -20,6 +20,9 @@ const SELF = fileURLToPath(import.meta.url);
 const LAUNCH_WAIT = 30_000;
 const jobsDir = () => stateDir('terminal-adapter');
 
+// The variables that choose the plugins Claude Code loads.
+const CLAUDE_VARS = ['CLAUDE_CONFIG_DIR', 'CLAUDE_CODE_PLUGIN_CACHE_DIR', 'CLAUDE_CODE_PLUGIN_DIRS'];
+
 // A word for sh, whatever it holds.
 const quoted = (s: string) => `'${s.replaceAll("'", `'\\''`)}'`;
 
@@ -90,6 +93,8 @@ function start(argv: string[]) {
       'unset GIT_DIR GIT_WORK_TREE GIT_COMMON_DIR GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_NAMESPACE GIT_PREFIX',
       // In the script, since the window's environment is the terminal app's, not this call's.
       `export COMPOSE_PROJECT_NAME=${quoted(composeProject(repo, job))}`,
+      // Claude Code's config and plugin folders as the plugin listing of workerSettings read them, which the window's own may differ from.
+      ...CLAUDE_VARS.map((k) => { const v = process.env[k]; return v === undefined ? `unset ${k}` : `export ${k}=${quoted(v)}`; }),
       `cd ${quoted(worktree)} || exit 1`,
       // The job folder, not the job id: the window's environment may set another XDG_STATE_HOME than this call's.
       `${quoted(process.execPath)} ${quoted(SELF)} record ${quoted(dir)} "$$" || exit 1`,
