@@ -247,7 +247,6 @@ node plugins/cedarloom/skills/workflow/text.mts template <pr|issue> <owner> <out
 - Exit 0 of a fill or `template` writes the file and prints its path (`template` adds where it came from); it never writes through a link at the out file itself. Exit 0 of `check` writes nothing. Exit 1 prints one line per problem and writes nothing. Exit 2 is a usage error or a file it cannot read.
 - The lint refuses:
   - a missing or unknown field, a list outside its item range, a value over its word limit;
-  - a sentence over 25 words (20 in a step), a value over 6 sentences (a summary over 3);
   - AI attribution, an em dash, an emoji or emoticon;
   - a `#number` without `owner/repo` before it;
   - a sentence of at least 6 content words said again word for word (case, spacing and closing punctuation aside).

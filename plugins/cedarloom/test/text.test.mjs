@@ -36,15 +36,16 @@ test('fill lists the screenshots of seven changed views as proof of a pull reque
 test('fill refuses missing, unknown, too many and too long fields', () => {
   assert.deepEqual(problems('comment', { points: ['One.'], extra: 'x' }), ['extra: unknown field', 'summary: missing']);
   assert.deepEqual(problems('goal', { summary: 'Ship it.', done: ['a', 'b', 'c', 'd', 'e', 'f'], size: 'XL' }), ['done: 6 items, not 1 to 5', 'size: one of S, M, L']);
-  assert.deepEqual(problems('comment', { summary: 'One. Two. Three. Four.' }), ['summary: 4 sentences, over 3']);
 });
 
-test('lint counts a sentence over 25 words, or 20 in a step, and a code span or URL as one word', () => {
-  const long = `${'word '.repeat(26).trim()}.`;
-  assert.deepEqual(check(long), ['paragraph 1: a sentence of 26 words, over 25: "word word word word word word word word..."']);
-  assert.deepEqual(check(`${'word '.repeat(22)}\`a b c d e\` https://example.com/a b.`), []);
-  assert.deepEqual(check(`${'word '.repeat(26).trim()}.`, `${'word '.repeat(26).trim()}.`), []);
-  assert.deepEqual(problems('bug', { summary: 'It fails.', impact: 'All users.', steps: [`${'Click '.repeat(21).trim()}.`], expected: 'It works.', actual: 'It fails.', evidence: ['The log.'] }), ['steps[0]: 21 words, over 20', 'steps[0]: a sentence of 21 words, over 20: "Click Click Click Click Click Click Click Click..."']);
+test('lint checks no sentence lengths or sentence counts, only the word caps of fields', () => {
+  const root = mkdtempSync(join(tmpdir(), 'text-sentences-'));
+  const file = join(root, 'body.md');
+  writeFileSync(file, `${'word '.repeat(40).trim()}.\n`);
+  const out = execFileSync(process.execPath, [fileURLToPath(new URL('../skills/workflow/text.mts', import.meta.url)), 'check', file], { encoding: 'utf8' });
+  assert.equal(out, '');
+  assert.deepEqual(problems('comment', { summary: 'One. Two. Three. Four.' }), []);
+  assert.deepEqual(problems('bug', { summary: 'It fails.', impact: 'All users.', steps: [`${'Click '.repeat(21).trim()}.`], expected: 'It works.', actual: 'It fails.', evidence: ['The log.'] }), ['steps[0]: 21 words, over 20']);
 });
 
 test('lint refuses AI attribution, em dashes, emojis and emoticons', () => {

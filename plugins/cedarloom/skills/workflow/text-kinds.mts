@@ -6,15 +6,11 @@ export type Field = {
   optional?: true;
   // Most words of the value, or of each list item or item key.
   words?: number;
-  // Most sentences of a text value (default 6, a paragraph).
-  sentences?: number;
   // A list: the fewest and most items.
   items?: [number, number];
   // A list of objects with these keys.
   keys?: Record<string, Field>;
   oneOf?: string[];
-  // Steps: sentences of at most 20 words, not 25.
-  instruction?: true;
   // An identifier (a commit, a repository, a word from oneOf): no prose checks.
   plain?: true;
 };
@@ -31,7 +27,7 @@ const numbered = (items: string[]) => items.map((item, i) => `${i + 1}. ${item}`
 const blocks = (...parts: (string | false)[]) => `${parts.filter(Boolean).join('\n\n')}\n`;
 const part = (heading: string, body: string) => body !== '' && `${heading}\n\n${body}`;
 
-const SUMMARY = (about: string): Field => ({ about, words: 70, sentences: 3 });
+const SUMMARY = (about: string): Field => ({ about, words: 70 });
 const OPEN: Field = { about: 'open points, risks and the defaults taken, one per item', optional: true, items: [1, 20], words: 50 };
 // An issue or pull request number, a commit id, or a task, dispatch or message id.
 const ID = /(?:[\w.-]+\/[\w.-]+)?#\d+|\b[0-9a-f]{7,40}\b|\b(?:task|ctx|msg)_[0-9a-z]+\b/;
@@ -64,7 +60,7 @@ export const KINDS: Record<string, Kind> = {
     fields: {
       summary: SUMMARY('what is wrong, in one to three sentences'),
       impact: { about: 'who or what it breaks, and how badly', words: 50 },
-      steps: { about: 'how to reproduce it, one instruction per item', optional: true, items: [1, 10], words: 20, instruction: true },
+      steps: { about: 'how to reproduce it, one instruction per item', optional: true, items: [1, 10], words: 20 },
       expected: { about: 'what should happen', words: 40 },
       actual: { about: 'what happens', words: 40 },
       evidence: { about: 'logs, links and file:line that show it', items: [1, 12], words: 50 },
@@ -98,7 +94,7 @@ export const KINDS: Record<string, Kind> = {
       risk: { about: 'what could break and for whom, and how to undo it', words: 100 },
       confirm: { about: 'departures and consequences the owner should confirm, one per item', optional: true, items: [1, 16], words: 50 },
       open: OPEN,
-      steps: { about: 'the migration steps for existing users, in order', optional: true, items: [1, 20], words: 40, instruction: true },
+      steps: { about: 'the migration steps for existing users, in order', optional: true, items: [1, 20], words: 40 },
     },
     render: (v) => blocks(
       part('## Summary', text(v, 'summary')),
@@ -158,9 +154,9 @@ export const KINDS: Record<string, Kind> = {
   question: {
     fields: {
       where: { about: 'the repository, pull request or item, named in plain words (an ID may follow its name)', words: 15 },
-      decision: { about: 'the question, ending in ?; with where, at most 140 characters, and no ID', words: 25, sentences: 1 },
+      decision: { about: 'the question, ending in ?; with where, at most 140 characters, and no ID', words: 25 },
       header: { about: 'a chip label of at most 12 characters', plain: true },
-      state: { about: 'the current state, in one or two sentences', words: 40, sentences: 2 },
+      state: { about: 'the current state, in one or two sentences', words: 40 },
       detail: { about: 'facts the answer needs beyond the state, one per item; they follow it', optional: true, items: [1, 6], words: 30 },
       options: {
         about: 'the options, the recommended one first',
