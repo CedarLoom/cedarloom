@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.4.0](https://github.com/CedarLoom/app/compare/v0.3.0...v0.4.0) (2026-12-11)
+
+
+### Features
+
+* **ui:** a task page shows a timeline per role, with scores, artifacts and metadata ([#235](https://github.com/CedarLoom/app/issues/235)) ([5be91ca](https://github.com/CedarLoom/app/commit/5be91cadd3fd1607c05c9dc8d39e606af922a915))
+* **ui:** views that read at a glance: tiles, badges, relative times and grouped navigation ([#223](https://github.com/CedarLoom/app/issues/223)) ([7b1cd0f](https://github.com/CedarLoom/app/commit/7b1cd0f47be42b1a835ee342db012ac1dae1a337))
+
 ## [0.3.0](https://github.com/CedarLoom/app/compare/v0.2.0...v0.3.0) (2026-12-10)
 
 
