@@ -183,7 +183,8 @@ const shown = (key: string) => key.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, '?');
 function unknownKeys(value: unknown, path: string, allowed: string[], ignored?: string[]): string[] {
   if (!isObject(value)) return [`${path}: must be an object`];
   const unknown = entries(value).filter(([k]) => !allowed.includes(k)).map(([k]) => `${path}.${shown(k)}`);
-  if (ignored) { ignored.push(...unknown); return []; }
+  // A loop, not push(...unknown): spreading a file's 100,000s of keys overflows the stack.
+  if (ignored) { for (const at of unknown) ignored.push(at); return []; }
   return unknown.map((at) => `${at}: unknown key, expected one of ${allowed.join(', ')}`);
 }
 
@@ -675,7 +676,7 @@ type Lookup = { project?: string | null; repository?: string | undefined; repo?:
 // does not know, at any depth, go to ignored by their paths: a newer version's settings, which this one never reads, so they are
 // named instead of refusing the file. A machine config key the committed file may not hold is known and refused.
 function committedErrors(doc: Record<string, unknown>, ignored: string[]): string[] {
-  ignored.push(...entries(doc).map(([k]) => k).filter((k) => !COMMITTED_KEYS.includes(k) && !MACHINE_KEYS.includes(k)).map(shown));
+  for (const [k] of entries(doc)) if (!COMMITTED_KEYS.includes(k) && !MACHINE_KEYS.includes(k)) ignored.push(shown(k));
   const machine = MACHINE_KEYS.filter((k) => doc[k] !== undefined && !COMMITTED_KEYS.includes(k) && !NOT_COMMITTED.includes(k)).map((k) => `${k}: machine config only, set it there`);
   const priority = doc['priority'] !== undefined && !(PRIORITY as readonly unknown[]).includes(doc['priority']) ? [`priority: must be one of ${PRIORITY.join(', ')}`] : [];
   const limits = doc['limits'] === undefined ? [] : unknownKeys(doc['limits'], 'limits', ['maxWorkers', 'maxOpenPullRequests'], ignored);

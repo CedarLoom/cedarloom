@@ -200,10 +200,10 @@ test('config: a committed key a newer plugin version brings, at any depth, is ig
     readyIssues: { future: 1 },
     limits: { future: 1 },
     schedules: { future: 1, runs: { weekly: { enabled: true }, maintain: { future: 1, time: { future: 1, at: 'Sun 04:00' } } } },
-    models: { depth: {}, light: [{ ...candidate('claude', 'opus', 'high'), future: 1 }] },
+    models: { depth: {}, review: [[{ ...candidate('claude', 'opus', 'high'), future: 1 }]], light: [{ ...candidate('claude', 'opus', 'high'), future: 1 }] },
   } });
   const resolved = resolveConfig(at);
-  assert.deepEqual(resolved.ignored, ['futureKey', 'limits.future', 'features.newSwitch', 'features.a?b', 'readyIssues.future', 'schedules.future', 'schedules.runs.weekly', 'schedules.runs.maintain.future', 'schedules.runs.maintain.time.future', 'models.depth', 'models.light[0].future']);
+  assert.deepEqual(resolved.ignored, ['futureKey', 'limits.future', 'features.newSwitch', 'features.a?b', 'readyIssues.future', 'schedules.future', 'schedules.runs.weekly', 'schedules.runs.maintain.future', 'schedules.runs.maintain.time.future', 'models.depth', 'models.review[0][0].future', 'models.light[0].future']);
   assert.deepEqual(resolved.trustedAuthors, ['bob']);
   assert.equal(resolved.features.monitor, true);
   assert.equal(resolved.schedules.runs.maintain.time.at, 'Sun 04:00');
@@ -217,9 +217,9 @@ test('config: a committed key a newer plugin version brings, at any depth, is ig
   for (const [committed, message] of [
     [{ features: { newSwitch: true, rules: false } }, /features\.rules: a committed file may only turn a feature on/],
     [{ limits: { future: 1, maxWorkers: 0 } }, /limits\.maxWorkers: must be a whole number from 1 to 64/],
-    [{ models: { depth: {}, light: pair('sonnet', 'low') } }, /models\.light\[0\]\.effort: must be one of/],
     [{ models: { light: [{ ...candidate('claude', 'sonnet', 'low'), future: 1 }] } }, /models\.light\[0\]\.effort: must be one of/],
     [{ schedules: { runs: { maintain: { future: 1, enabled: true } } } }, /schedules\.runs\.maintain\.enabled: a committed file may only switch off/],
+    [{ readyIssues: { future: 1, enabled: true } }, /readyIssues\.enabled: a committed file may only switch off/],
   ]) assert.throws(() => resolveConfig(setup({ committed })), message);
 });
 
@@ -453,7 +453,7 @@ test('config: the command prints each role with its layer, and exits 1 on a refu
 test('config: the hook leaves out a refused committed cedarloom.json, naming it and its first refused key, and reads no FIFO or endless file', () => {
   // Linux only: /proc/self/pagemap reads as a regular file of size 0 that never ends.
   const plant = [
-    (file) => (writeFileSync(file, JSON.stringify({ features: { plantedFeature: true, rules: false }, models: { light: pair('opus', 'high') } })), true),
+    (file) => (writeFileSync(file, JSON.stringify({ models: { review: [{ command: 'x', plantedFeature: true }], light: pair('opus', 'high') } })), true),
     (file) => spawnSync('mkfifo', [file]).status === 0,
     ...(process.platform === 'linux' ? [(file) => (symlinkSync('/proc/self/pagemap', file), true)] : []),
   ];
