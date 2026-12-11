@@ -1,0 +1,34 @@
+# 0003: TypeScript that Node.js runs without a build
+
+## Context
+
+The plugin's scripts run from a host's plugin cache: hooks before tool calls and at session start, the watcher, the adapters and the skill scripts. A host installs a plugin as its folder and runs `node` on these files. Users should need nothing beyond Node.js.
+
+Types catch errors that tests miss. A build step would put a generated file between the reviewed source and the file a user runs.
+
+## Decision
+
+Each plugin script is one `.mts` file that Node.js runs directly. Node removes the types when it loads the file ([type stripping](https://nodejs.org/api/typescript.html#type-stripping)). Nothing is built or committed beside the source. A few older scripts are still `.mjs` until their conversion; `.github/scripts/typescript-sources.mjs` lists them and refuses a new one.
+
+- In CI, `tsc` type-checks the `.mts` sources of the plugin, the CLI and the benchmarks, and Oxlint lints the plugin's `.mts` sources. The toolchain sits in a private root `package.json` outside every plugin folder.
+- Sources use only erasable syntax: no enums, namespaces or parameter properties, and `import type` for type-only imports.
+- Imports name the real file, as in `./policy.mts`.
+- The CLI is the one build: `tsc` emits `dist/` when the npm package is packed. Node refuses to strip types under a `node_modules` path, where npm installs it.
+
+The details and the conversion steps: [TypeScript plan](../typescript-plan.md).
+
+## Consequences
+
+- The file a user runs is the file that was reviewed, and stack traces match the source lines without source maps.
+- Node.js 22.18.0 or later in the 22 line, or 24.3.0 or later, is required. Node.js before 22.18.0, or 23.0.0 to 23.5.x, fails each hook with `ERR_UNKNOWN_FILE_EXTENSION`. Node.js 23.6.0 to 24.2.x runs the hooks but prints an extra `ExperimentalWarning` on stderr.
+- Each hook call loads the stripper: about 20 to 36 ms more per call.
+- A plugin cache on a path that contains `node_modules` makes every hook fail.
+- CI runs the plugin tests on the floor version too, since its stripper accepts less syntax.
+
+## Rejected options
+
+- **Plain JavaScript.** It leaves type errors to tests and review.
+- **JavaScript with JSDoc types.** It checks types with a longer, weaker syntax and still needs `tsc` in CI.
+- **TypeScript with emitted JavaScript committed.** Source and output can drift, and review sees two files for one change.
+- **A bundler or a build on install.** Hosts run no build when they install a plugin, so users would run a build or a generated file.
+- **Another language, such as Go or Rust.** The plugin would ship or build a binary per platform, where one script folder now serves all.
