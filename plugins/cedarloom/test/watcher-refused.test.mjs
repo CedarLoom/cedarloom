@@ -1,0 +1,93 @@
+import assert from 'node:assert/strict';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { initRepo } from './git-repo.mjs';
+
+// One state folder per test file: the watcher reads XDG_STATE_HOME once, on import.
+const root = mkdtempSync(join(tmpdir(), 'watcher-refused-'));
+process.env.XDG_STATE_HOME = join(root, 'state');
+const dir = join(root, 'state', 'cedarloom', 'watcher');
+mkdirSync(dir, { recursive: true });
+Object.assign(process.env, { HOME: join(root, 'no-home'), XDG_DATA_HOME: join(root, 'data') });
+const clone = join(root, 'r');
+mkdirSync(clone);
+initRepo(clone)('remote', 'add', 'origin', 'https://github.com/o/r.git');
+
+// The runtime adapter: an Antigravity start or continue is refused as the plain adapter refuses one that agy would run in its default
+// mode (exit 3); every other one runs. Job "denied" ended after its host denied its file reads.
+const runtime = join(root, 'adapter.mjs');
+writeFileSync(runtime, `const args = process.argv.slice(2);
+const host = args[args.indexOf('--host') + 1];
+if ((args[0] === 'start' || args[0] === 'continue') && host === 'antigravity') {
+  console.error('refused start: agy says --mode auto is not available for this account, and its default mode lets a headless worker read no file');
+  process.exit(3);
+}
+console.log(JSON.stringify(args[0] === 'start' || args[0] === 'continue' ? { job: 'job-' + host } : args[0] === 'status' && args[1] === 'denied' ? { job: args[1], status: 'failed', result: null, reason: 'refused start: the host denied the worker its file reads', refused: true } : args[0] === 'status' ? { job: args[1], status: 'running', result: null } : { job: args[1], stopped: true }));
+`);
+mkdirSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom'), { recursive: true });
+writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 2, runtime, workerPermissionMode: 'auto', models: { build: [{ host: 'antigravity', model: 'gemini-x-high' }, { host: 'claude', model: 'opus', effort: 'high' }] }, watch: { repos: { 'o/r': { path: clone } } } }));
+
+// gh: o/r's default branch is red at RED, with no pull requests or issues, so its fix is the one start.
+const RED = 'b'.repeat(40);
+const bin = join(root, 'bin');
+mkdirSync(bin);
+const target = `"target":{"oid":"${RED}","statusCheckRollup":{"state":"FAILURE"}}`;
+writeFileSync(join(bin, 'gh'), `#!/bin/sh
+cat > /dev/null
+case "$*" in
+  "api user --jq .login") echo me ;;
+  *"r0: repository"*) echo '{"data":{"r0":{"defaultBranchRef":{${target}}}}}' ;;
+  *defaultBranchRef*) echo '{"data":{"repository":{"defaultBranchRef":{"name":"main",${target}},"f0":null,"f1":null,"f2":null,"f3":null}}}' ;;
+  "issue create -R o/r"*) echo https://github.com/o/r/issues/5 ;;
+  "pr list"*|"issue list"*) echo '[]' ;;
+  *) ;;
+esac
+`, { mode: 0o755 });
+process.env.PATH = `${bin}:${process.env.PATH}`;
+
+const { cycle } = await import('../watcher/cedarloom.mts');
+const memory = () => ({ scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), readyLabelled: new Set(), labelers: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Set(), refused: new Set(), machine: { incident: null } });
+const jobs = () => JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8'));
+// One cycle, its log lines kept out of the test output.
+const run = (m) => {
+  const log = console.log;
+  console.log = () => {};
+  try { cycle(m); } finally { console.log = log; }
+};
+
+test('watcher refused start: an Antigravity start agy would run in its default mode starts nothing, and the next poll starts the next candidate', () => {
+  writeFileSync(join(dir, 'jobs.json'), '[]');
+  const m = memory();
+  run(m);
+  assert.deepEqual(jobs(), []);
+  run(m);
+  assert.deepEqual(jobs().map((j) => j.host), ['claude']);
+});
+
+test('watcher refused start: a worker whose host denied its work ends as refused', () => {
+  writeFileSync(join(dir, 'jobs.json'), JSON.stringify([{ job: 'denied', runtime, repo: 'o/x', branch: 'feat/1-x', issue: 1, host: 'antigravity', started: new Date().toISOString() }]));
+  run(memory());
+  const ended = readFileSync(join(dir, 'tasks.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l)).filter((e) => e.job === 'denied');
+  assert.deepEqual(ended.map((e) => e.outcome), ['refused']);
+});
+
+test('watcher refused start: a continue after a usage limit that Antigravity refuses keeps the job waiting, and the next poll continues it on the next candidate', () => {
+  const role = { build: { candidates: [{ host: 'antigravity', model: 'gemini-x-high' }, { host: 'claude', model: 'opus' }] } };
+  writeFileSync(join(dir, 'jobs.json'), JSON.stringify([{ job: 'old', runtime, repo: 'o/x', pr: 9, followUp: true, branch: 'feat/9-x', host: 'claude', role, limited: true, outcome: true, started: new Date().toISOString() }]));
+  const m = memory();
+  run(m);
+  assert.deepEqual(jobs().filter((j) => j.repo === 'o/x').map((j) => [j.job, j.limited, j.stuck]), [['old', true, undefined]]);
+  run(m);
+  assert.deepEqual(jobs().filter((j) => j.repo === 'o/x').map((j) => [j.job, j.host, j.first]), [['job-claude', 'claude', 'old']]);
+});
+
+test('watcher refused start: a job waiting after its usage limit whose every candidate host refused ends as failed', () => {
+  const role = { build: { candidates: [{ host: 'antigravity', model: 'gemini-x-high' }] } };
+  writeFileSync(join(dir, 'jobs.json'), JSON.stringify([{ job: 'gone', runtime, repo: 'o/x', pr: 9, followUp: true, branch: 'feat/9-x', host: 'claude', role, limited: true, outcome: true, started: new Date().toISOString() }]));
+  const m = memory();
+  m.refused.add('antigravity');
+  run(m);
+  assert.deepEqual(jobs().filter((j) => j.repo === 'o/x').map((j) => [j.job, j.stuck]), [['gone', true]]);
+});

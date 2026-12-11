@@ -265,3 +265,37 @@ echo '{"type":"result","session_id":"s1","subagent_stats":{"killed":{"parent":0,
   assert.equal(stopped.status, 'failed');
   assert.match(stopped.reason, /subagent/);
 });
+
+test('plain adapter: an Antigravity start in auto that agy would run in its default mode is refused with exit 3 and leaves no worktree, and a worker whose reads were denied ends as a refused start', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'plain-agy-'));
+  const origin = join(root, 'origin');
+  mkdirSync(origin);
+  initRepo(origin);
+  const repo = join(root, 'repo');
+  execFileSync('git', ['clone', '-q', origin, repo]);
+  const bin = join(root, 'bin');
+  mkdirSync(bin);
+  // agy 1.5's output on an account without --mode auto: the warning on its probe, else one result object with a denied read and no result file.
+  writeFileSync(join(bin, 'agy'), `#!/bin/sh
+case "$*" in
+  *--print-timeout*) echo 'warning: --mode auto is not available for this account; continuing in the default mode.' >&2 ;;
+  *) echo '{"status":"SUCCESS","num_turns":1,"denied_actions":[{"action":"read_file","display_name":"ReadFile"}]}' ;;
+esac
+`, { mode: 0o755 });
+  const env = { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`, XDG_STATE_HOME: join(root, 'state') };
+  const start = (mode) => spawnSync(process.execPath, [SCRIPT, 'start', '--host', 'antigravity', '--repo', repo, '--branch', 'main', '--brief-file', join(root, 'brief'), '--permission-mode', mode, '--model', 'gemini-x'], { env, encoding: 'utf8' });
+  writeFileSync(join(root, 'brief'), 'build');
+
+  const refused = start('auto');
+  assert.equal(refused.status, 3);
+  assert.equal(execFileSync('git', ['-C', repo, 'worktree', 'list', '--porcelain'], { encoding: 'utf8' }).match(/^worktree /gm).length, 1);
+
+  const { job } = JSON.parse(start('bypassPermissions').stdout);
+  for (let i = 0; i < 100; i++) {
+    const out = JSON.parse(spawnSync(process.execPath, [SCRIPT, 'status', job], { env, encoding: 'utf8' }).stdout);
+    if (out.status === 'running') { await sleep(100); continue; }
+    assert.deepEqual([out.status, out.refused, out.result], ['failed', true, null]);
+    return;
+  }
+  throw new Error('the fake worker did not end');
+});
