@@ -26,7 +26,7 @@ test('github guard: each category refuses its command and names it', () => {
   for (const command of ['gh auth status --show-token=true', 'gh auth status -t=1']) assert.match(guard(command), /prints or changes the gh token/, command);
 });
 
-test('github guard: lets every call through while the machine config turns the feature guard off', () => {
+test('github guard: lets every call through while the user config turns the feature guard off', () => {
   const home = mkdtempSync(join(tmpdir(), 'guard-config-'));
   mkdirSync(join(home, 'cedarloom'));
   writeFileSync(join(home, 'cedarloom', 'cedarloom.json'), JSON.stringify({ features: { guard: false } }));
@@ -222,7 +222,7 @@ test('github guard: it fails open on input it cannot read', () => {
   assert.equal(decide('not json'), null);
 });
 
-// A repository of o/r with main as origin/HEAD, the pushed branch feat/x and the tag v1, whose machine config allows snapshots.yml; returns
+// A repository of o/r with main as origin/HEAD, the pushed branch feat/x and the tag v1, whose user config allows snapshots.yml; returns
 // its folder, git runner, and the hook's answer to a command run there with the input's other fields and the hook's environment changes given.
 function dispatchRepo(machine = { repos: { 'o/r': { dispatchWorkflows: ['snapshots.yml'] } } }) {
   const dir = mkdtempSync(join(tmpdir(), 'guard-dispatch-'));
@@ -289,6 +289,6 @@ test('github guard: every other workflow dispatch stays refused', () => {
     other.git(...change);
     assert.match(other.run('gh workflow run snapshots.yml --ref feat/x') ?? '', /refused a release/, change.join(' '));
   }
-  // A machine config that cannot be read allows no workflow.
+  // A user config that cannot be read allows no workflow.
   assert.match(dispatchRepo('{').run('gh workflow run snapshots.yml --ref feat/x') ?? '', /refused a release/);
 });

@@ -110,6 +110,22 @@ export function routed<C extends Candidate>(candidates: C[], { graded, critical,
   return [...ahead, first, ...others.filter((c) => !ahead.includes(c)).map((c) => (room.get(c) === null ? c : (rest.shift() as C)))];
 }
 
+// The candidates of order whose host is not at its usage limit at now; paused: each host's reset time (ms) after a run stopped at
+// its limit. Critical work keeps its first candidate alone (routed), so it waits for that host's reset.
+export const unpaused = <C extends Candidate>(order: C[], paused: Partial<Record<Host, number>>, now: number) => order.filter((c) => !((paused[c.host] ?? 0) > now));
+
+// When host has room again after a run stopped at its usage limit (ms): the reset its run output named (said), also one already past,
+// else the latest reset of the signed-in account's windows that its reading shows used up, else UNREAD_PAUSE from now.
+const UNREAD_PAUSE = 60 * 60_000;
+export function resetOf(said: number | null, usage: Usage, host: Host, now: number): number {
+  if (said !== null) return said;
+  const reading = usage.state === 'on' ? usage.hosts.find((h) => h.host === host) : undefined;
+  const a = reading?.state === 'read' ? counted(reading.accounts).find((x) => x.active) : undefined;
+  const resets = (a ? [a.five, a.seven, ...Object.values(a.models).flatMap((m) => [m.five, m.seven])] : [])
+    .flatMap((w) => (w && w.pct >= 100 && w.resetsAt !== null && w.resetsAt > now ? [w.resetsAt] : []));
+  return resets.length ? Math.max(...resets) : now + UNREAD_PAUSE;
+}
+
 // Each host's reading for the report: its reader and each account's 5-hour and 7-day percentages.
 export function usageNumbers(usage: Usage): string[] {
   if (usage.state === 'off') return [`usage: off (${usage.why})`];
@@ -118,7 +134,7 @@ export function usageNumbers(usage: Usage): string[] {
   return usage.hosts.map((h) => `${h.host} usage by ${h.reader}: ${h.state === 'unknown' ? `unknown (${h.why})` : h.accounts.map((a) => `${a.active ? '*' : ''}${a.id} ${a.status === 'ok' ? `${windows(a)}${a.age > STALE_S ? ' stale' : ''}${a.disabled ? ' off' : ''}` : a.status}`).join(', ') || 'no accounts'}`);
 }
 
-// The usage terms of the host limit for a start on candidate, each a total of workers, and the lead of the report when its host's usage is unknown, which leaves the start to the other terms; a reader whose lines are unreadable (hold) holds the start instead. Each account is used up to its own lines where the reader gives them (cswap), else up to lines[host], the machine config's, and the week is not paced. The candidate's host has room on any reachable account under both lines with the look-ahead; where the reading has a window for its model, that window must be under its lines on some reachable account. Each room is clamped at 0 per account, since a switcher leaves an account past its line.
+// The usage terms of the host limit for a start on candidate, each a total of workers, and the lead of the report when its host's usage is unknown, which leaves the start to the other terms; a reader whose lines are unreadable (hold) holds the start instead. Each account is used up to its own lines where the reader gives them (cswap), else up to lines[host], the user config's, and the week is not paced. The candidate's host has room on any reachable account under both lines with the look-ahead; where the reading has a window for its model, that window must be under its lines on some reachable account. Each room is clamped at 0 per account, since a switcher leaves an account past its line.
 export function usageTerms(usage: Usage, rate: Burn, candidate: Candidate | null, now: number, lines: Record<Host, Lines>): { terms: UsageTerm[]; lead: string | null; numbers: string[] } {
   if (usage.state === 'off' || candidate === null) return { terms: [], lead: null, numbers: [] };
   const { host, model } = candidate;

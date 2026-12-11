@@ -4,7 +4,7 @@ name: Pages
 # cedarloom-v* release at the root and main under /next/. The deploy runs after each run of the Release workflow, which
 # runs on every push to main and publishes the releases: a Release created with GITHUB_TOKEN starts no `release` run,
 # and a run started from a tag may not deploy to the github-pages environment. The Skills page reads the skill front
-# matter through .github/scripts, so those files are in the paths too.
+# matter through .github/scripts/skills-doc.mjs and the plugin's lint.mts, so those files are in the paths too.
 on:
   pull_request:
     paths:
@@ -20,9 +20,10 @@ on:
       - 'LICENSES/**'
       - 'REUSE.toml'
       - '.github/scripts/skills-doc.mjs'
-      - '.github/scripts/skill-lint.mjs'
       - '.github/scripts/main.mjs'
       - '.github/workflows/pages.yml'
+      # packageManager: the pnpm version of the site install.
+      - 'package.json'
   # The run builds main and a release tag it looks up itself, and reads nothing of the Release run.
   workflow_run: # zizmor: ignore[dangerous-triggers]
     workflows: [Release]
@@ -73,14 +74,17 @@ jobs:
           path: release
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 22.24.0
+          node-version: 26.13.0
+      - name: Install pnpm
+        run: | # zizmor: ignore[adhoc-packages] the exact version that packageManager in package.json pins
+          npm install --global "$(node -p 'require("./next/package.json").packageManager')" --no-audit --no-fund
       # No install scripts: the site needs none.
       - name: Install
         working-directory: next/site
-        run: npm ci --ignore-scripts --no-audit --no-fund
+        run: pnpm install --frozen-lockfile --ignore-scripts
       - name: Types
         working-directory: next/site
-        run: npm run typecheck
+        run: pnpm run typecheck
       # onBrokenLinks, onBrokenAnchors and onBrokenMarkdownLinks are `throw`: a broken link fails each build. A pull
       # request builds the root mode, which the release tag builds later and no push can fix.
       - name: Build
@@ -88,23 +92,23 @@ jobs:
         env:
           SITE_NEXT: ${{ env.DEPLOY }}
           SITE_RELEASE_TAG: ${{ steps.release.outputs.tag }}
-        run: npm run build
+        run: pnpm run build
       # Lighthouse in the runner's Chrome, light and dark mode: fails below an accessibility score of 95 or on a contrast
       # failure (site/lighthouserc.cjs). Not on a deploy: its build of main serves under /next/, which the audited URLs miss.
       - if: env.DEPLOY != 'true'
         name: Accessibility
         working-directory: next/site
-        run: npm run a11y
+        run: pnpm run a11y
       - if: env.DEPLOY == 'true'
         name: Install the release
         working-directory: release/site
-        run: npm ci --ignore-scripts --no-audit --no-fund
+        run: pnpm install --frozen-lockfile --ignore-scripts
       - if: env.DEPLOY == 'true'
         name: Build the release
         working-directory: release/site
         env:
           SITE_RELEASE_TAG: ${{ steps.release.outputs.tag }}
-        run: npm run build
+        run: pnpm run build
       - if: env.DEPLOY == 'true'
         name: Put main under /next/
         run: |

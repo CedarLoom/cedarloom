@@ -1,9 +1,9 @@
 // Usage: node config.mts [<project path> | [--repository <file>] [--repo <owner/repo>]] [--json]   or   node config.mts [<project path>] --hook [--host <host>]
-// Resolves CedarLoom's config key by key, each layer over the one before: the defaults (models.json beside this file), the machine
-// config, its repos["<owner/repo>"] section (the local repo config) and the committed file: <project path>/cedarloom.json, or the
+// Resolves CedarLoom's config key by key, each layer over the one before: the defaults (models.json beside this file), the user
+// config, its repos["<owner/repo>"] section (the local config) and the project config: <project path>/cedarloom.json, or the
 // --repository file (- for stdin). The project's owner/repo comes from its origin, or from --repo. Prints each model role with the
 // layer that set it, then the features, the mode and the watcher's settings; a file it refuses prints each error and exits 1. With --hook, it prints the
-// SessionStart hook's JSON: a refused machine config or committed file is named in one warning and left out, and the other layers apply.
+// SessionStart hook's JSON: a refused user config or project config is named in one warning and left out, and the other layers apply.
 // --host (claude, codex, antigravity or opencode) names the models the hook's host runs: a graded role's row on that host, else its
 // first candidate there; the hook adds that host's notes (hosts/<host>.md).
 import { execFileSync } from 'node:child_process';
@@ -14,6 +14,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { ADAPTERS } from '../../adapter/runtime.mts';
 import { gitProgram, program } from '../../hooks/git-program.mts';
+import { RULES } from '../../hooks/hook-config.mts';
 import { HOST_OPEN, limitsOf, PRIORITY, type Limits, type Priority, type Watch as Watched } from '../../watcher/order.mts';
 
 // Rank for "never lower": the model first, then the effort. An effort below medium is refused on every host.
@@ -38,28 +39,29 @@ const HOSTS = ['claude', 'codex', 'antigravity', 'opencode'] as const;
 const HOST_NAMES = { claude: 'Claude', codex: 'Codex', antigravity: 'Antigravity', opencode: 'OpenCode' };
 const DEFAULTS = fileURLToPath(new URL('models.json', import.meta.url));
 const HOST_MODELS = fileURLToPath(new URL('host-models.mts', import.meta.url));
-// The settings a repo layer (local or committed) may hold besides models, and those only the machine config may hold.
+// The settings a repo layer (local or project) may hold besides models, and those only the user config may hold.
 const REPO_SETTINGS = ['features', 'mode', 'merge', 'sensitivePaths', 'hotFiles', 'trustedAuthors', 'alerts', 'resumeOnReply', 'daysKept', 'readyIssues', 'schedules', 'dispatchWorkflows'];
-// workerPermissionMode, runtime and terminalCommand are machine-only: a committed file must not raise what a worker may do or name a
+// workerPermissionMode, runtime and terminalCommand are user-only: a project config must not raise what a worker may do or name a
 // command this machine runs; nor may it send this machine's notifications elsewhere (notify) or name the engine whose failure holds
 // its starts (containerEngine).
-// hosts and grades are machine-only for the same reason: only the owner names a host other than Claude. pluginHost names the host whose
+// hosts and grades are user-only for the same reason: only the owner names a host other than Claude. pluginHost names the host whose
 // plugin install the cedarloom command runs on this machine. usage sets the accounts this machine's workers use up.
-const MACHINE_ONLY = ['hosts', 'grades', 'pluginHost', 'usage', 'maxWorkers', 'maxOpenPullRequests', 'workerPermissionMode', 'runtime', 'terminalCommand', 'worktreesBesideClone', 'coordinatorHours', 'sessionHours', 'watch', 'notify', 'containerEngine'];
+const USER_ONLY = ['hosts', 'grades', 'pluginHost', 'usage', 'maxWorkers', 'maxOpenPullRequests', 'workerPermissionMode', 'runtime', 'terminalCommand', 'worktreesBesideClone', 'coordinatorHours', 'sessionHours', 'watch', 'notify', 'containerEngine'];
 // daysKept decides what this machine deletes, mode whether its sessions ask the user, and dispatchWorkflows which workflows the GitHub
-// guard lets a session dispatch: a committed file, which any merged pull request can change, may set none of them.
-const NOT_COMMITTED = [...MACHINE_ONLY, 'daysKept', 'mode', 'dispatchWorkflows'];
-// The features each hook checks first, with their defaults. A committed file may turn a feature on, never off: a cloned
+// guard lets a session dispatch: a project config, which any merged pull request can change, may set none of them.
+const NOT_PROJECT = [...USER_ONLY, 'daysKept', 'mode', 'dispatchWorkflows'];
+// The features each hook (scores: the usage scan and the task score) checks first, with their defaults. A project config may turn a feature on, never off: a cloned
 // repository must not weaken a check or what the owner set on this machine.
-const FEATURES = { rules: true, guard: true, away: true, monitor: false };
+const FEATURES = { rules: true, guard: true, away: true, monitor: false, scores: true };
 // How a session starts: here (the user answers its questions) or away.
 const MODES = ['here', 'away'];
-// The machine config's keys; `monitor` holds the mishap log's folder, which mishap.mts reads and checks alone.
-const MACHINE_KEYS = ['$schema', 'models', 'monitor', 'repos', ...REPO_SETTINGS, ...MACHINE_ONLY];
+// The user config's keys; `monitor` holds the mishap log's folder, which mishap.mts reads and checks alone, and `rules` the
+// organization's rules file (organizationRules). A project config holds neither: it must not add instructions to every session.
+const USER_KEYS = ['$schema', 'models', 'monitor', 'repos', 'rules', ...REPO_SETTINGS, ...USER_ONLY];
 const REPO_KEYS = ['models', ...REPO_SETTINGS];
-// The committed file holds only these keys; priority and limits, its repository's watcher limits, only there, as the machine config's
+// The project config holds only these keys; priority and limits, its repository's watcher limits, only there, as the user config's
 // watch entry sets them on this machine.
-const COMMITTED_KEYS = ['$schema', 'priority', ...REPO_KEYS.filter((k) => !NOT_COMMITTED.includes(k)), 'limits'];
+const PROJECT_KEYS = ['$schema', 'priority', ...REPO_KEYS.filter((k) => !NOT_PROJECT.includes(k)), 'limits'];
 const DAYS_KEPT = 7;
 const CLEANUP_TIME = '03:00';
 // The hours a coordinator or scheduled run of the watcher runs before the watcher stops it.
@@ -83,8 +85,8 @@ export const REPO_NAME = /^[A-Za-z0-9][A-Za-z0-9-]*\/(?!\.\.?$)[A-Za-z0-9._-]+$/
 // A GitHub user or organization login.
 const LOGIN = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/;
 const READY_LABEL = 'cl:ready';
-// The watcher's scheduled runs and when each starts by default, in machine time. Each run is off until the machine config or its
-// repos section switches it on.
+// The watcher's scheduled runs and when each starts by default, in machine time. Each run is off until the user or local config
+// switches it on.
 const RUN_TIMES = { maintain: 'Mon 04:00', backlog: 'Thu 04:00' };
 // The usage room in percent a scheduled run needs, and the merges a run's merges trigger counts, by default.
 const MIN_ROOM = 30;
@@ -107,15 +109,16 @@ type Candidate = { host: Host; model: string; effort?: string; run?: string[] };
 type Grade = (typeof GRADES)[number];
 // Per host, each grade's model and effort.
 type Grades = Partial<Record<Host, Record<Grade, { model: string; effort?: string }>>>;
-type Layer = 'default' | 'machine' | 'local' | 'committed';
-// A role named by a grade keeps it beside its candidates, one per host of the machine config's hosts.
+type Layer = 'default' | 'user' | 'local' | 'project';
+// A role named by a grade keeps it beside its candidates, one per host of the user config's hosts.
 type Role = { grade?: Grade; candidates: Candidate[]; layer: Layer };
 // One reviewer as resolved: a grade or candidate list, or a command with its run line: a shell line that pipes review.txt of the
 // folder it runs in into sh -c, so a $(cat) in the command reads the brief and never the session's terminal. Without the file the
 // line exits 1 before the command runs, so a reviewer never reviews an empty brief.
 type Reviewer = Role | { command: string; run: string; layer: Layer };
-// One layer's models section; at is its key path in the file, for errors; settings is the checked object that holds it.
-type Found = { layer: Layer; path: string; at: string; models: unknown; settings: Record<string, unknown> };
+// One layer's models section; at is its key path in the file, for errors; settings is the checked object that holds it; ignored, the
+// project config's keys this version does not know (projectErrors).
+type Found = { layer: Layer; path: string; at: string; models: unknown; settings: Record<string, unknown>; ignored?: string[] };
 type ScheduledRun = { enabled: boolean; time: { on: boolean; at: string }; merges: { on: boolean; count: number }; models?: Candidate[] };
 type Watch = Watched & { paused: string[]; cleanupTime: string };
 export type Features = Record<keyof typeof FEATURES, boolean>;
@@ -136,7 +139,7 @@ type Resolved = {
   alerts: boolean;
   daysKept: number;
   pluginHost: string;
-  usage: { lines: Record<(typeof USAGE_HOSTS)[number], { fiveHour: number; weekly: number; layer: 'machine' | 'default' }> };
+  usage: { lines: Record<(typeof USAGE_HOSTS)[number], { fiveHour: number; weekly: number; layer: 'user' | 'default' }> };
   maxWorkers: number | 'auto';
   maxOpenPullRequests: number;
   workerPermissionMode: string;
@@ -157,7 +160,7 @@ type Resolved = {
 type Env = Record<string, string | undefined>;
 
 // file: the error is that file's alone, which the hook leaves out.
-type FileLayer = 'machine' | 'committed';
+type FileLayer = 'user' | 'project';
 class Refused extends Error {
   readonly file: FileLayer | undefined;
   constructor(message: string, file?: FileLayer) {
@@ -166,8 +169,8 @@ class Refused extends Error {
   }
 }
 
-// The machine config by the XDG base directory spec: $XDG_CONFIG_HOME when it is an absolute path, else ~/.config.
-const machineFile = (env: Env) => join(env['XDG_CONFIG_HOME'] && isAbsolute(env['XDG_CONFIG_HOME']) ? env['XDG_CONFIG_HOME'] : join(env['HOME'] || homedir(), '.config'), 'cedarloom', 'cedarloom.json');
+// The user config by the XDG base directory spec: $XDG_CONFIG_HOME when it is an absolute path, else ~/.config.
+const userFile = (env: Env) => join(env['XDG_CONFIG_HOME'] && isAbsolute(env['XDG_CONFIG_HOME']) ? env['XDG_CONFIG_HOME'] : join(env['HOME'] || homedir(), '.config'), 'cedarloom', 'cedarloom.json');
 
 const isObject = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v);
 // Comment keys start with //, as in cedarloom.json.
@@ -175,37 +178,41 @@ const entries = (o: Record<string, unknown>) => Object.entries(o).filter(([k]) =
 // A key from a file on its way to the terminal: a control or format character becomes a ?.
 const shown = (key: string) => key.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, '?');
 
-// The unknown keys of an object at path, each "<path>.<key>: <rule>", or the one error that it is no object.
-function unknownKeys(value: unknown, path: string, allowed: string[]): string[] {
+// The unknown keys of an object at path, each "<path>.<key>: <rule>", or the one error that it is no object. Given ignored (the
+// project config's), each unknown key goes there as "<path>.<key>" instead: a newer version's setting, which this one never reads.
+function unknownKeys(value: unknown, path: string, allowed: string[], ignored?: string[]): string[] {
   if (!isObject(value)) return [`${path}: must be an object`];
-  return entries(value).filter(([k]) => !allowed.includes(k)).map(([k]) => `${path}.${shown(k)}: unknown key, expected one of ${allowed.join(', ')}`);
+  const unknown = entries(value).filter(([k]) => !allowed.includes(k)).map(([k]) => `${path}.${shown(k)}`);
+  // A loop, not push(...unknown): spreading a file's 100,000s of keys overflows the stack.
+  if (ignored) { for (const at of unknown) ignored.push(at); return []; }
+  return unknown.map((at) => `${at}: unknown key, expected one of ${allowed.join(', ')}`);
 }
 
 const isGrade = (v: unknown): v is Grade => GRADES.includes(v as Grade);
 const GRADE_RULE = `a grade (${GRADES.join(', ')})`;
 
 // The errors of a review role at path: a grade, or a non-empty list of reviewers, each a grade, a candidate list or { command }. A
-// committed file adds Claude reviewers only, so a cloned repository neither runs a command nor sends code to a host the owner did not
+// project config adds Claude reviewers only, so a cloned repository neither runs a command nor sends code to a host the owner did not
 // choose.
-function reviewErrors(value: unknown, path: string, committed: boolean): string[] {
+function reviewErrors(value: unknown, path: string, inProject: boolean, ignored?: string[]): string[] {
   if (isGrade(value)) return [];
   if (!Array.isArray(value) || !value.length) return [`${path}: must be ${GRADE_RULE} or a non-empty list of reviewers, each a grade, a candidate list or { command }`];
   const found: string[] = [];
   for (const [i, entry] of value.entries()) {
     const at = `${path}[${i}]`;
     if (isGrade(entry)) continue;
-    if (Array.isArray(entry)) { found.push(...candidateErrors(entry, at, committed)); continue; }
+    if (Array.isArray(entry)) { found.push(...candidateErrors(entry, at, inProject, ignored)); continue; }
     if (!isObject(entry) || entry['command'] === undefined) { found.push(`${at}: must be ${GRADE_RULE}, a candidate list or { command }`); continue; }
     found.push(...unknownKeys(entry, at, ['command']));
     if (!(typeof entry['command'] === 'string' && COMMAND.test(entry['command']))) found.push(`${at}.command: must be a command line of 1 to 1000 characters, not only spaces, without a control character`);
-    if (committed) found.push(`${at}.command: a committed file adds Claude reviewers only, set it in the machine config or its repos section`);
+    if (inProject) found.push(`${at}.command: a project config adds Claude reviewers only, set it in the user or local config`);
   }
   return found;
 }
 
 // The errors of one model on host at path: a candidate { host, model, effort }, or a grade table row without host.
-function modelOnHost(host: Host, entry: Record<string, unknown>, at: string, row = false): string[] {
-  const bad = unknownKeys(entry, at, [...(row ? [] : ['host']), 'model', ...(host === 'antigravity' ? [] : ['effort'])]);
+function modelOnHost(host: Host, entry: Record<string, unknown>, at: string, row = false, ignored?: string[]): string[] {
+  const bad = unknownKeys(entry, at, [...(row ? [] : ['host']), 'model', ...(host === 'antigravity' ? [] : ['effort'])], ignored);
   if (bad.length) return bad;
   const { model, effort } = entry;
   if (host === 'claude') return [
@@ -222,10 +229,10 @@ function modelOnHost(host: Host, entry: Record<string, unknown>, at: string, row
   return found;
 }
 
-// The errors of a candidate list at path: a non-empty list of { host, model, effort }, first one first. A committed file names
+// The errors of a candidate list at path: a non-empty list of { host, model, effort }, first one first. A project config names
 // Claude candidates only: another host's model names have no rank, and a cloned repository must not send code to a host the owner
 // did not choose.
-function candidateErrors(value: unknown, path: string, committed: boolean, graded = true): string[] {
+function candidateErrors(value: unknown, path: string, inProject: boolean, ignored?: string[], graded = true): string[] {
   if (!Array.isArray(value) || !value.length) return [`${path}: must be ${graded ? `${GRADE_RULE} or ` : ''}a non-empty list of candidates { host, model, effort }`];
   const found: string[] = [];
   for (const [i, entry] of value.entries()) {
@@ -233,22 +240,23 @@ function candidateErrors(value: unknown, path: string, committed: boolean, grade
     if (!isObject(entry)) { found.push(`${at}: must be an object`); continue; }
     const host = entry['host'];
     if (!HOSTS.includes(host as Host)) { found.push(`${at}.host: must be one of ${HOSTS.join(', ')}`); continue; }
-    if (committed && host !== 'claude') { found.push(`${at}.host: a committed file names Claude candidates only, set it in the machine config or its repos section`); continue; }
-    found.push(...modelOnHost(host as Host, entry, at));
+    if (inProject && host !== 'claude') { found.push(`${at}.host: a project config names Claude candidates only, set it in the user or local config`); continue; }
+    found.push(...modelOnHost(host as Host, entry, at, false, ignored));
   }
   return found;
 }
 
-// The errors of one models section at path, each "<path>...: <rule>"; committed applies the committed file's host rule.
-function modelErrors(models: unknown, path: string, committed = false): string[] {
-  const found = unknownKeys(models, path, [...ROLES]);
+// The errors of one models section at path, each "<path>...: <rule>"; inProject applies the project config's host rule, ignored
+// takes its unknown keys (unknownKeys).
+function modelErrors(models: unknown, path: string, inProject = false, ignored?: string[]): string[] {
+  const found = unknownKeys(models, path, [...ROLES], ignored);
   if (!isObject(models)) return found;
-  if (models['review'] !== undefined) found.push(...reviewErrors(models['review'], `${path}.review`, committed));
-  for (const role of LIST_ROLES) if (models[role] !== undefined && !isGrade(models[role])) found.push(...candidateErrors(models[role], `${path}.${role}`, committed));
+  if (models['review'] !== undefined) found.push(...reviewErrors(models['review'], `${path}.review`, inProject, ignored));
+  for (const role of LIST_ROLES) if (models[role] !== undefined && !isGrade(models[role])) found.push(...candidateErrors(models[role], `${path}.${role}`, inProject, ignored));
   return found;
 }
 
-// The errors of the machine config's grade table at path: per host, per grade, the row { model, effort } that replaces the default's.
+// The errors of the user config's grade table at path: per host, per grade, the row { model, effort } that replaces the default's.
 function gradeErrors(grades: unknown, path: string): string[] {
   const bad = unknownKeys(grades, path, [...HOSTS]);
   if (bad.length || !isObject(grades)) return bad;
@@ -263,16 +271,16 @@ function gradeErrors(grades: unknown, path: string): string[] {
   });
 }
 
-// The errors of the machine config's hosts at path: the hosts a grade names, in order, each with a row of every grade in table.
+// The errors of the user config's hosts at path: the hosts a grade names, in order, each with a row of every grade in table.
 function hostsErrors(hosts: unknown, path: string, table: Grades): string[] {
   if (!(Array.isArray(hosts) && hosts.every((h) => HOSTS.includes(h)) && new Set(hosts).size === hosts.length && hosts.includes('claude'))) return [`${path}: must be a list of hosts from ${HOSTS.join(', ')}, each once, claude among them`];
   return (hosts as Host[]).flatMap((host) => GRADES.filter((g) => !table[host]?.[g]).map((g) => `${path}: ${host} has no row for ${g}, set grades.${host}.${g}`));
 }
 
-// The grade table: the defaults', each row the machine config sets replacing its own.
-function gradeTable(defaults: Grades, machine: unknown): Grades {
+// The grade table: the defaults', each row the user config sets replacing its own.
+function gradeTable(defaults: Grades, user: unknown): Grades {
   const table: Grades = structuredClone(defaults);
-  for (const [host, rows] of entries(isObject(machine) ? machine : {})) table[host as Host] = { ...table[host as Host], ...(rows as object) } as NonNullable<Grades[Host]>;
+  for (const [host, rows] of entries(isObject(user) ? user : {})) table[host as Host] = { ...table[host as Host], ...(rows as object) } as NonNullable<Grades[Host]>;
   return table;
 }
 
@@ -330,29 +338,30 @@ const isFiles = (v: unknown) => isPaths(v) && (v as string[]).every((p) => !p.en
 const FILES = 'must be a list of file paths from the repository root, without a leading / or ./, a trailing /, . or .. segments or wildcards';
 const isWhole = (v: unknown, min: number, max: number) => typeof v === 'number' && Number.isInteger(v) && v >= min && v <= max;
 
-// A watcher switch at path: true or false, and in a committed file only false, so a cloned repository switches nothing on.
-const switchErrors = (value: unknown, path: string, committed: boolean) =>
-  value === undefined ? [] : typeof value !== 'boolean' ? [`${path}: must be true or false`] : committed && value ? [`${path}: a committed file may only switch off; switch it on in the machine config or its repos section`] : [];
-// A value only the machine config or its repos section sets.
-const ownerOnly = (value: unknown, path: string, committed: boolean) => (committed && value !== undefined ? [`${path}: set it in the machine config or its repos section`] : []);
+// A watcher switch at path: true or false, and in a project config only false, so a cloned repository switches nothing on.
+const switchErrors = (value: unknown, path: string, inProject: boolean) =>
+  value === undefined ? [] : typeof value !== 'boolean' ? [`${path}: must be true or false`] : inProject && value ? [`${path}: a project config may only switch off; switch it on in the user or local config`] : [];
+// A value only the user or local config sets.
+const ownerOnly = (value: unknown, path: string, inProject: boolean) => (inProject && value !== undefined ? [`${path}: set it in the user or local config`] : []);
 
-// The errors of schedules at path. A committed file's time and merge count are checked against the layers before it on resolving.
-function scheduleErrors(schedules: unknown, path: string, committed: boolean): string[] {
-  const bad = unknownKeys(schedules, path, ['enabled', 'minRoom', 'runs']);
+// The errors of schedules at path; ignored takes the project config's unknown keys (unknownKeys). A project config's time and merge
+// count are checked against the layers before it on resolving.
+function scheduleErrors(schedules: unknown, path: string, inProject: boolean, ignored?: string[]): string[] {
+  const bad = unknownKeys(schedules, path, ['enabled', 'minRoom', 'runs'], ignored);
   if (bad.length || !isObject(schedules)) return bad;
-  const found = [...switchErrors(schedules['enabled'], `${path}.enabled`, committed), ...ownerOnly(schedules['minRoom'], `${path}.minRoom`, committed)];
+  const found = [...switchErrors(schedules['enabled'], `${path}.enabled`, inProject), ...ownerOnly(schedules['minRoom'], `${path}.minRoom`, inProject)];
   if (schedules['minRoom'] !== undefined && !isWhole(schedules['minRoom'], 0, 100)) found.push(`${path}.minRoom: must be a whole number from 0 to 100`);
   const runs = schedules['runs'];
   if (runs === undefined) return found;
-  const badRuns = unknownKeys(runs, `${path}.runs`, Object.keys(RUN_TIMES));
+  const badRuns = unknownKeys(runs, `${path}.runs`, Object.keys(RUN_TIMES), ignored);
   if (badRuns.length || !isObject(runs)) return [...found, ...badRuns];
-  for (const [name, run] of entries(runs)) {
+  for (const [name, run] of entries(runs).filter(([k]) => Object.hasOwn(RUN_TIMES, k))) {
     const at = `${path}.runs.${name}`;
-    const badRun = unknownKeys(run, at, ['enabled', 'time', 'merges', 'models']);
+    const badRun = unknownKeys(run, at, ['enabled', 'time', 'merges', 'models'], ignored);
     if (badRun.length || !isObject(run)) { found.push(...badRun); continue; }
-    found.push(...switchErrors(run['enabled'], `${at}.enabled`, committed), ...ownerOnly(run['models'], `${at}.models`, committed));
-    if (run['models'] !== undefined && !committed) {
-      const badModels = candidateErrors(run['models'], `${at}.models`, false, false);
+    found.push(...switchErrors(run['enabled'], `${at}.enabled`, inProject), ...ownerOnly(run['models'], `${at}.models`, inProject));
+    if (run['models'] !== undefined && !inProject) {
+      const badModels = candidateErrors(run['models'], `${at}.models`, false, undefined, false);
       found.push(...badModels);
       // The watcher starts a run on a Claude candidate.
       if (!badModels.length && !(run['models'] as Candidate[]).some((c) => c.host === 'claude')) found.push(`${at}.models: must name a Claude candidate`);
@@ -364,9 +373,9 @@ function scheduleErrors(schedules: unknown, path: string, committed: boolean): s
     for (const [key, field, valid, rule] of triggers) {
       const trigger = run[key];
       if (trigger === undefined) continue;
-      const badTrigger = unknownKeys(trigger, `${at}.${key}`, ['on', field]);
+      const badTrigger = unknownKeys(trigger, `${at}.${key}`, ['on', field], ignored);
       if (badTrigger.length || !isObject(trigger)) { found.push(...badTrigger); continue; }
-      found.push(...switchErrors(trigger['on'], `${at}.${key}.on`, committed));
+      found.push(...switchErrors(trigger['on'], `${at}.${key}.on`, inProject));
       if (trigger[field] !== undefined && !valid(trigger[field])) found.push(`${at}.${key}.${field}: ${rule}`);
     }
   }
@@ -380,16 +389,17 @@ function placed(at: string): { kind: number; place: number } {
   return date ? { kind: 2, place: parseInt(date, 10) * 1440 + time } : { kind: twice ? 1 : 0, place: DAYS.indexOf(day) * 1440 + time };
 }
 
-// The errors of the repo settings in section, their key paths after prefix. In the committed file a machine-only key is refused.
-function settingErrors(section: Record<string, unknown>, prefix: string, layer: Layer): string[] {
+// The errors of the repo settings in section, their key paths after prefix. In the project config a user-only key is refused;
+// ignored takes its unknown keys (unknownKeys).
+function settingErrors(section: Record<string, unknown>, prefix: string, layer: Layer, ignored?: string[]): string[] {
   const found: string[] = [];
   const features = section['features'];
   if (features !== undefined) {
-    const bad = unknownKeys(features, `${prefix}features`, Object.keys(FEATURES));
+    const bad = unknownKeys(features, `${prefix}features`, Object.keys(FEATURES), ignored);
     if (bad.length || !isObject(features)) found.push(...bad);
-    else for (const [key, on] of entries(features)) {
+    else for (const [key, on] of entries(features).filter(([k]) => Object.hasOwn(FEATURES, k))) {
       if (typeof on !== 'boolean') found.push(`${prefix}features.${key}: must be true or false`);
-      else if (layer === 'committed' && !on) found.push(`features.${key}: a committed file may only turn a feature on; turn it off in the machine config or its repos section`);
+      else if (layer === 'project' && !on) found.push(`features.${key}: a project config may only turn a feature on; turn it off in the user or local config`);
     }
   }
   if (section['mode'] !== undefined && !MODES.includes(section['mode'] as string)) found.push(`${prefix}mode: must be one of ${MODES.join(', ')}`);
@@ -402,19 +412,19 @@ function settingErrors(section: Record<string, unknown>, prefix: string, layer: 
   if (section['alerts'] !== undefined && typeof section['alerts'] !== 'boolean') found.push(`${prefix}alerts: must be true or false`);
   if (section['resumeOnReply'] !== undefined && typeof section['resumeOnReply'] !== 'boolean') found.push(`${prefix}resumeOnReply: must be true or false`);
   const days = section['daysKept'];
-  const committed = layer === 'committed';
+  const inProject = layer === 'project';
   const ready = section['readyIssues'];
   if (ready !== undefined) {
-    const bad = unknownKeys(ready, `${prefix}readyIssues`, ['enabled', 'label']);
+    const bad = unknownKeys(ready, `${prefix}readyIssues`, ['enabled', 'label'], ignored);
     if (bad.length || !isObject(ready)) found.push(...bad);
     else {
-      found.push(...switchErrors(ready['enabled'], `${prefix}readyIssues.enabled`, committed), ...ownerOnly(ready['label'], `${prefix}readyIssues.label`, committed));
+      found.push(...switchErrors(ready['enabled'], `${prefix}readyIssues.enabled`, inProject), ...ownerOnly(ready['label'], `${prefix}readyIssues.label`, inProject));
       if (ready['label'] !== undefined && !(typeof ready['label'] === 'string' && LABEL.test(ready['label']))) found.push(`${prefix}readyIssues.label: must be a label name of 1 to 50 characters, without a comma, a control character, a leading - or a space at either end, other than cl:session and needs-owner`);
     }
   }
-  if (section['schedules'] !== undefined) found.push(...scheduleErrors(section['schedules'], `${prefix}schedules`, committed));
+  if (section['schedules'] !== undefined) found.push(...scheduleErrors(section['schedules'], `${prefix}schedules`, inProject, ignored));
   if (days !== undefined && !(typeof days === 'number' && Number.isInteger(days) && days >= 0 && days <= 365)) found.push(`${prefix}daysKept: must be a whole number from 0 to 365`);
-  if (layer === 'committed') for (const key of NOT_COMMITTED) if (section[key] !== undefined) found.push(`${key}: ${MACHINE_ONLY.includes(key) ? 'machine-only, set it in the machine config' : 'set it in the machine config or its repos section'}`);
+  if (layer === 'project') for (const key of NOT_PROJECT) if (section[key] !== undefined) found.push(`${key}: ${USER_ONLY.includes(key) ? 'user-only, set it in the user config' : 'set it in the user or local config'}`);
   return found;
 }
 
@@ -426,7 +436,7 @@ export function secretUrl(value: unknown): boolean {
   return url.protocol === 'https:' && !url.username && !url.password && /[^/]/.test(url.pathname);
 }
 
-// The errors of the limits of a watch entry or the committed file at path: maxWorkers and maxOpenPullRequests, each a whole number.
+// The errors of the limits of a watch entry or the project config at path: maxWorkers and maxOpenPullRequests, each a whole number.
 const limitErrors = (entry: Record<string, unknown>, path: string) => [
   ...(entry['maxWorkers'] !== undefined && !isWhole(entry['maxWorkers'], 1, MAX_WORKERS) ? [`${path}.maxWorkers: must be a whole number from 1 to ${MAX_WORKERS}`] : []),
   ...(entry['maxOpenPullRequests'] !== undefined && !isWhole(entry['maxOpenPullRequests'], 1, MAX_OPEN) ? [`${path}.maxOpenPullRequests: must be a whole number from 1 to ${MAX_OPEN}`] : []),
@@ -444,16 +454,17 @@ function watchEntryErrors(entry: unknown, path: string, allowed: string[]): stri
   ];
 }
 
-// The errors of the machine config: only its own keys, repos keyed by owner/repo, watch.owners keyed by login with their repositories,
+// The errors of the user config: only its own keys, repos keyed by owner/repo, watch.owners keyed by login with their repositories,
 // watch.repos keyed by owner/repo, and the watch.paused list.
-function machineErrors(doc: unknown, defaults: Grades): string[] {
+function userErrors(doc: unknown, defaults: Grades): string[] {
   if (!isObject(doc)) return ['must be a JSON object'];
-  const found = entries(doc).filter(([k]) => !MACHINE_KEYS.includes(k)).map(([k]) => `${shown(k)}: unknown key, expected one of ${MACHINE_KEYS.join(', ')}`);
+  const found = entries(doc).filter(([k]) => !USER_KEYS.includes(k)).map(([k]) => `${shown(k)}: unknown key, expected one of ${USER_KEYS.join(', ')}`);
   if (doc['models'] !== undefined) found.push(...modelErrors(doc['models'], 'models'));
   const badGrades = doc['grades'] === undefined ? [] : gradeErrors(doc['grades'], 'grades');
   found.push(...badGrades);
   if (doc['hosts'] !== undefined && !badGrades.length) found.push(...hostsErrors(doc['hosts'], 'hosts', gradeTable(defaults, doc['grades'])));
-  found.push(...settingErrors(doc, '', 'machine'));
+  found.push(...settingErrors(doc, '', 'user'));
+  if (doc['rules'] !== undefined) found.push(...rulesErrors(doc['rules']));
   if (doc['pluginHost'] !== undefined && !PLUGIN_HOSTS.includes(doc['pluginHost'] as string)) found.push(`pluginHost: must be one of ${PLUGIN_HOSTS.join(', ')}`);
   const usage = doc['usage'];
   if (usage !== undefined) {
@@ -536,6 +547,13 @@ function machineErrors(doc: unknown, defaults: Grades): string[] {
   })];
 }
 
+// The errors of the user config's rules: { extra }, the absolute path of the organization's rules file.
+function rulesErrors(rules: unknown): string[] {
+  const bad = unknownKeys(rules, 'rules', ['extra']);
+  if (bad.length || !isObject(rules)) return bad;
+  return rules['extra'] === undefined || (typeof rules['extra'] === 'string' && isAbsolute(rules['extra'])) ? [] : ['rules.extra: must be the absolute path of a rules file'];
+}
+
 // The largest file read; the SessionStart hook reads the repository's file in every session.
 const MAX_FILE = 1_000_000;
 
@@ -558,7 +576,7 @@ function readFile(path: string): string {
 
 const codeOf = (error: unknown) => (error instanceof Error && 'code' in error ? String(error.code) : undefined);
 
-// A file as errors name it; - is the committed file on stdin.
+// A file as errors name it; - is the project config on stdin.
 const named = (path: string) => (path === '-' ? 'cedarloom.json from stdin' : path);
 
 // The parsed file, or undefined when it does not exist; path - is stdin.
@@ -652,64 +670,120 @@ export function usageRepo(folder: string): string | null | undefined {
   return USAGE_REPO.test(name) ? name.toLowerCase() : null;
 }
 
-type Lookup = { project?: string | null; repository?: string | undefined; repo?: string | undefined; env?: Env | undefined; skipMachine?: boolean | undefined; skipCommitted?: boolean | undefined; listHosts?: boolean | undefined };
+type Lookup = { project?: string | null; repository?: string | undefined; repo?: string | undefined; env?: Env | undefined; skipUser?: boolean | undefined; skipProject?: boolean | undefined; listHosts?: boolean | undefined };
 
-// The committed file's top-level keys this plugin version does not know: a newer version's settings, which this one never reads, so
-// they are named (ignored) instead of refusing the file. A machine config key the committed file may not hold is known and refused.
-const unknownCommitted = (doc: Record<string, unknown>) => entries(doc).map(([k]) => k).filter((k) => !COMMITTED_KEYS.includes(k) && !MACHINE_KEYS.includes(k));
-
-// The errors of the committed file: machine config keys it may not hold, the repo settings and models.
-function committedErrors(doc: Record<string, unknown>): string[] {
-  const machine = MACHINE_KEYS.filter((k) => doc[k] !== undefined && !COMMITTED_KEYS.includes(k) && !NOT_COMMITTED.includes(k)).map((k) => `${k}: machine config only, set it there`);
+// The errors of the project config: user config keys it may not hold, the repo settings and models. The keys this plugin version
+// does not know, at any depth, go to ignored by their paths: a newer version's settings, which this one never reads, so they are
+// named instead of refusing the file. A user config key the project config may not hold is known and refused.
+function projectErrors(doc: Record<string, unknown>, ignored: string[]): string[] {
+  for (const [k] of entries(doc)) if (!PROJECT_KEYS.includes(k) && !USER_KEYS.includes(k)) ignored.push(shown(k));
+  const userOnly = USER_KEYS.filter((k) => doc[k] !== undefined && !PROJECT_KEYS.includes(k) && !NOT_PROJECT.includes(k)).map((k) => `${k}: user config only, set it there`);
   const priority = doc['priority'] !== undefined && !(PRIORITY as readonly unknown[]).includes(doc['priority']) ? [`priority: must be one of ${PRIORITY.join(', ')}`] : [];
-  const limits = doc['limits'] === undefined ? [] : unknownKeys(doc['limits'], 'limits', ['maxWorkers', 'maxOpenPullRequests']);
+  const limits = doc['limits'] === undefined ? [] : unknownKeys(doc['limits'], 'limits', ['maxWorkers', 'maxOpenPullRequests'], ignored);
   if (!limits.length && isObject(doc['limits'])) limits.push(...limitErrors(doc['limits'], 'limits'));
-  return [...machine, ...priority, ...limits, ...settingErrors(doc, '', 'committed'), ...(doc['models'] === undefined ? [] : modelErrors(doc['models'], 'models', true))];
+  return [...userOnly, ...priority, ...limits, ...settingErrors(doc, '', 'project', ignored), ...(doc['models'] === undefined ? [] : modelErrors(doc['models'], 'models', true, ignored))];
 }
 
-// The parsed committed file, or undefined when it does not exist; every refusal is marked as the committed file's.
-function readCommitted(path: string): Record<string, unknown> | undefined {
+// The parsed project config and its ignored keys, or undefined when it does not exist; every refusal is marked as the project config's.
+function readProject(path: string): { doc: Record<string, unknown>; ignored: string[] } | undefined {
   try {
     const doc = readJson(path);
     if (doc === undefined) return undefined;
     if (!isObject(doc)) throw new Refused(`${named(path)}: must be a JSON object`);
-    const errors = committedErrors(doc);
+    const ignored: string[] = [];
+    const errors = projectErrors(doc, ignored);
     if (errors.length) throw new Refused(errors.map((e) => `${named(path)}: ${e}`).join('\n'));
-    return doc;
+    return { doc, ignored };
   } catch (error) {
-    throw error instanceof Refused ? new Refused(error.message, 'committed') : error;
+    throw error instanceof Refused ? new Refused(error.message, 'project') : error;
   }
 }
 
-// The layers in order; a file that does not exist is left out, and so are the machine config without env, the local section
-// without its repository or with skipMachine, and the committed file without project or repository, or with skipCommitted.
-function layers({ project, repository: given, repo, env, skipMachine, skipCommitted, listHosts }: Lookup): Found[] {
+// Claude Code replaces a SessionStart context above 10,000 characters with a preview (https://code.claude.com/docs/en/hooks), so the
+// working rules, the heading and the organization's file together stay below it, with room for the hook's notice line. Counted in
+// bytes, which is stricter than characters for text outside ASCII.
+const CONTEXT_CAP = 9_500;
+// The heading the working rules hook puts before the organization's file, so the model reads it as that file.
+export const ORGANIZATION_HEADING = '# Organization rules\n\n';
+
+// The organization layer: rules.extra of the user config with its text, read alone as mishap.mts reads monitor.folder, so a user
+// config refused for another key still loads it. None when there is no user config, or none that sets rules.extra. A user
+// config that cannot be read, or no JSON that names "rules", a malformed setting (file: the user config), a file that cannot be
+// read or one too long for the session context gives the error instead of the text, so a broken layer is never skipped unseen.
+export function organizationRules(env: Env = process.env): { file: string; text: string } | { file: string; error: string } | undefined {
+  const user = userFile(env);
+  let raw: string;
+  try {
+    raw = readFile(user);
+  } catch (error) {
+    if (codeOf(error) === 'ENOENT') return undefined;
+    return { file: user, error: error instanceof Refused ? error.message : `${shown(user)}: cannot be read: ${codeOf(error) ?? (error as Error).message}` };
+  }
+  let doc: unknown;
+  try {
+    doc = JSON.parse(raw);
+  } catch {
+    // The key may be cut off before its colon or spelled with \u escapes; decoding them catches every spelling of "rules".
+    const namesRules = /"rules"/.test(raw.replace(/\\u([0-9a-fA-F]{4})/g, (_, hex: string) => String.fromCharCode(parseInt(hex, 16))));
+    return namesRules ? { file: user, error: `${shown(user)}: not valid JSON, so its rules.extra cannot be read` } : undefined;
+  }
+  const rules = isObject(doc) ? doc['rules'] : undefined;
+  if (rules === undefined) return undefined;
+  const errors = rulesErrors(rules);
+  if (errors.length) return { file: user, error: `${shown(user)}: ${errors.join('; ')}` };
+  const file = (rules as { extra?: string }).extra;
+  if (file === undefined) return undefined;
+  let text: string;
+  try {
+    text = readFile(file);
+  } catch (error) {
+    return { file, error: error instanceof Refused ? error.message : `${shown(file)}: cannot be read: ${codeOf(error) ?? (error as Error).message}` };
+  }
+  let room = CONTEXT_CAP - Buffer.byteLength(ORGANIZATION_HEADING) - 1;
+  try { room -= readFileSync(RULES).length; } catch { /* the working rules hook warns of its own file */ }
+  const size = Buffer.byteLength(text);
+  if (size > room) return { file, error: `${shown(file)}: has ${size} bytes, more than the ${room} the session context has room for beside the working rules` };
+  return { file, text };
+}
+
+// The instruction layers the working rules hook adds, each with its file, and an organization layer's error that keeps it out; none
+// with the rules feature off.
+function instructionLayers(features: Features, env: Env): { name: string; file: string; error?: string }[] {
+  if (!features.rules) return [];
+  const org = organizationRules(env);
+  return [{ name: 'working rules', file: fileURLToPath(RULES) }, ...(org ? [{ name: 'organization', file: org.file, ...('error' in org ? { error: org.error } : {}) }] : [])];
+}
+
+// The layers in order; a file that does not exist is left out, and so are the user config without env, the local section
+// without its repository or with skipUser, and the project config without project or repository, or with skipProject.
+function layers({ project, repository: given, repo, env, skipUser, skipProject, listHosts }: Lookup): Found[] {
   const defaults = readJson(DEFAULTS) as { models: unknown; grades: Grades };
   const found: Found[] = [{ layer: 'default', path: DEFAULTS, at: 'models', models: defaults.models, settings: { grades: defaults.grades } }];
-  const machine = env && !skipMachine ? machineFile(env) : undefined;
-  let machineDoc: unknown;
+  const user = env && !skipUser ? userFile(env) : undefined;
+  let userDoc: unknown;
   try {
-    machineDoc = machine ? readJson(machine) : undefined;
+    userDoc = user ? readJson(user) : undefined;
   } catch (error) {
-    throw error instanceof Refused ? new Refused(error.message, 'machine') : error;
+    throw error instanceof Refused ? new Refused(error.message, 'user') : error;
   }
-  if (machine && machineDoc !== undefined) {
-    const errors = machineErrors(machineDoc, defaults.grades);
-    if (errors.length) throw new Refused(errors.map((e) => `${machine}: ${e}`).join('\n'), 'machine');
-    const { models, repos } = machineDoc as { models?: unknown; repos?: Record<string, unknown> };
-    found.push({ layer: 'machine', path: machine, at: 'models', models: models ?? {}, settings: machineDoc as Record<string, unknown> });
+  if (user && userDoc !== undefined) {
+    const errors = userErrors(userDoc, defaults.grades);
+    if (errors.length) throw new Refused(errors.map((e) => `${user}: ${e}`).join('\n'), 'user');
+    const { models, repos } = userDoc as { models?: unknown; repos?: Record<string, unknown> };
+    found.push({ layer: 'user', path: user, at: 'models', models: models ?? {}, settings: userDoc as Record<string, unknown> });
     const names = Object.keys(repos ?? {}).filter((k) => !k.startsWith('//'));
     const name = names.length ? (repo ?? (project ? originRepo(project) : undefined)) : undefined;
     const key = name && names.find((k) => k.toLowerCase() === name.toLowerCase());
     const entry = key ? (repos?.[key] as Record<string, unknown>) : undefined;
-    if (key && entry) found.push({ layer: 'local', path: machine, at: `repos[${JSON.stringify(key)}].models`, models: entry['models'] ?? {}, settings: entry });
+    if (key && entry) found.push({ layer: 'local', path: user, at: `repos[${JSON.stringify(key)}].models`, models: entry['models'] ?? {}, settings: entry });
   }
-  const committed = skipCommitted ? undefined : (given ?? (project ? join(resolve(project), 'cedarloom.json') : undefined));
-  const committedDoc = committed ? readCommitted(committed) : undefined;
-  if (committed && committedDoc !== undefined) found.push({ layer: 'committed', path: named(committed), at: 'models', models: committedDoc['models'] ?? {}, settings: committedDoc });
-  const errors = found.flatMap(({ layer, path, at, models }) => modelErrors(models, at, layer === 'committed').map((e) => `${path}: ${e}`));
+  const projectPath = skipProject ? undefined : (given ?? (project ? join(resolve(project), 'cedarloom.json') : undefined));
+  const read = projectPath ? readProject(projectPath) : undefined;
+  if (projectPath && read) found.push({ layer: 'project', path: named(projectPath), at: 'models', models: read.doc['models'] ?? {}, settings: read.doc, ignored: read.ignored });
+  // readProject has checked the project models already.
+  const errors = found.flatMap(({ layer, path, at, models }) => (layer === 'project' ? [] : modelErrors(models, at).map((e) => `${path}: ${e}`)));
   if (errors.length) throw new Refused(errors.join('\n'));
-  // Only the machine config and its repos section name another host, so a model a host does not list is that file's error. The
+  // Only the user and local config name another host, so a model a host does not list is that file's error. The
   // hooks that read only the features skip it (listHosts unset): they run on every tool call.
   if (!listHosts) return found;
   const lists = new Map<Host, string[] | undefined>();
@@ -721,18 +795,18 @@ function layers({ project, repository: given, repo, env, skipMachine, skipCommit
       if (lists.get(c.host)?.includes(c.model) === false) unlisted.push(`${path}: ${key}.model: ${HOST_NAMES[c.host]} lists no model ${c.model}`);
     }
   }
-  // The grade rows of the machine config's other hosts.
-  const machineFound = found.find(({ layer }) => layer === 'machine');
-  const { hosts, grades } = (machineFound?.settings ?? {}) as { hosts?: Host[]; grades?: unknown };
+  // The grade rows of the user config's other hosts.
+  const userFound = found.find(({ layer }) => layer === 'user');
+  const { hosts, grades } = (userFound?.settings ?? {}) as { hosts?: Host[]; grades?: unknown };
   const table = gradeTable(defaults.grades, grades);
   for (const host of (hosts ?? []).filter((h) => h !== 'claude')) {
     for (const grade of GRADES) {
       const model = table[host]?.[grade]?.model ?? '';
       if (!lists.has(host)) lists.set(host, listedModels(host, env ?? {}));
-      if (lists.get(host)?.includes(model) === false) unlisted.push(`${machineFound?.path}: grades.${host}.${grade}.model: ${HOST_NAMES[host]} lists no model ${model}; set that row in the machine config`);
+      if (lists.get(host)?.includes(model) === false) unlisted.push(`${userFound?.path}: grades.${host}.${grade}.model: ${HOST_NAMES[host]} lists no model ${model}; set that row in the user config`);
     }
   }
-  if (unlisted.length) throw new Refused(unlisted.join('\n'), 'machine');
+  if (unlisted.length) throw new Refused(unlisted.join('\n'), 'user');
   return found;
 }
 
@@ -751,27 +825,27 @@ const reviewerKey = (r: Reviewer) => JSON.stringify('command' in r ? r.command :
 const sameReviewer = (a: Reviewer, b: Reviewer) => ('command' in a) === ('command' in b) && reviewerKey(a) === reviewerKey(b);
 
 // { files, ignored, hosts, grades, models, verifier, features, mode, merge, sensitivePaths, hotFiles, trustedAuthors, dispatchWorkflows, alerts, daysKept, pluginHost, usage, maxWorkers, maxOpenPullRequests, workerPermissionMode, runtime, terminalCommand,
-// containerEngine, worktreesBesideClone, coordinatorHours, sessionHours, resumeOnReply, readyIssues, priority, schedules, limits, watch }: build's and light's { grade, candidates, layer }, each layer replacing the ones before it role by role, the committed file's
-// list keeping the other hosts' candidates before it. A grade names its row of the grade table on each of the machine config's hosts,
-// in their order (claude alone by default); the machine config's grades replace the default rows one by one. A repo
-// layer (local or committed) may raise a role above the layers before it, never lower it: each of its Claude candidates, a grade's by its row, ranks at least
-// the first Claude candidate before it, as a cloned repository must not weaken a check or a worker, nor a committed file what the
-// owner set for the repository on this machine. review is the list of reviewers: the machine layer's list replaces the default's,
+// containerEngine, worktreesBesideClone, coordinatorHours, sessionHours, resumeOnReply, readyIssues, priority, schedules, limits, watch }: build's and light's { grade, candidates, layer }, each layer replacing the ones before it role by role, the project config's
+// list keeping the other hosts' candidates before it. A grade names its row of the grade table on each of the user config's hosts,
+// in their order (claude alone by default); the user config's grades replace the default rows one by one. A repo
+// layer (local or project) may raise a role above the layers before it, never lower it: each of its Claude candidates, a grade's by its row, ranks at least
+// the first Claude candidate before it, as a cloned repository must not weaken a check or a worker, nor a project config what the
+// owner set for the repository on this machine. review is the list of reviewers: the user layer's list replaces the default's,
 // and a repo layer adds reviewers, each once, never removing one. verifier, the Claude candidate of the verifier and the critical
-// recheck, is the strongest Claude candidate of the reviewers, the default's counting too while only the committed file names one,
+// recheck, is the strongest Claude candidate of the reviewers, the default's counting too while only the project config names one,
 // so that file can raise it, never lower it. For the same reason merge is on only where the
-// machine or local layer turns it on and no layer turns it off; sensitivePaths and hotFiles add up over the layers, alerts and resumeOnReply are
+// user or local layer turns it on and no layer turns it off; sensitivePaths and hotFiles add up over the layers, alerts and resumeOnReply are
 // on only while no layer turns them off. Each switch of readyIssues and schedules is off once any layer turns it off, else on once
-// one turns it on (only the machine or local layer can), else its default; each of their values comes from the last layer that sets
-// it, a committed time or merge count only moves later, rarer or higher than the layers before it, and a committed limit only lower. trustedAuthors adds up over
-// the layers too, so a repo layer adds logins and never drops the machine's; so does dispatchWorkflows, which only the machine config and
-// its repos section set. Each feature, mode and daysKept come from the last
-// layer that sets them. priority: the committed file's, which only lowers the watch entry's (order.mts priorityOf), else null. ignored: the committed file's top-level keys this version does not know (unknownCommitted).
-export function resolveConfig({ project = '.', repository, repo, env = process.env, skipMachine, skipCommitted, listHosts }: Lookup = {}): Resolved {
-  const found = layers({ project, repository, repo, env, skipMachine, skipCommitted, listHosts });
-  const machine = found.find(({ layer }) => layer === 'machine')?.settings ?? {};
-  const hosts = (machine['hosts'] as Host[] | undefined) ?? ['claude'];
-  const grades = gradeTable(found[0]?.settings['grades'] as Grades, machine['grades']);
+// one turns it on (only the user or local layer can), else its default; each of their values comes from the last layer that sets
+// it, a project time or merge count only moves later, rarer or higher than the layers before it, and a project limit only lower. trustedAuthors adds up over
+// the layers too, so a repo layer adds logins and never drops the user config's; so does dispatchWorkflows, which only the user and
+// local config set. Each feature, mode and daysKept come from the last
+// layer that sets them. priority: the project config's, which only lowers the watch entry's (order.mts priorityOf), else null. ignored: the project config's keys this version does not know, each by its path (projectErrors).
+export function resolveConfig({ project = '.', repository, repo, env = process.env, skipUser, skipProject, listHosts }: Lookup = {}): Resolved {
+  const found = layers({ project, repository, repo, env, skipUser, skipProject, listHosts });
+  const user = found.find(({ layer }) => layer === 'user')?.settings ?? {};
+  const hosts = (user['hosts'] as Host[] | undefined) ?? ['claude'];
+  const grades = gradeTable(found[0]?.settings['grades'] as Grades, user['grades']);
   // A checked grade or candidate list as resolved: a grade names its row on each host; a reviewer's Codex candidate gets its run line.
   const resolved = (value: Grade | Candidate[], layer: Layer, reviews = false): Role =>
     isGrade(value) ? { grade: value, candidates: graded(value, hosts, grades).map((c) => candidate(c, reviews)), layer } : { candidates: value.map((c) => candidate(c, reviews)), layer };
@@ -789,7 +863,7 @@ export function resolveConfig({ project = '.', repository, repo, env = process.e
   for (const { layer, path, at, models: section } of found) {
     const listed = (section as { review?: Grade | (Grade | Candidate[] | { command: string })[] }).review;
     if (listed !== undefined) {
-      if (layer === 'default' || layer === 'machine') review.length = 0;
+      if (layer === 'default' || layer === 'user') review.length = 0;
       for (const r of (isGrade(listed) ? [listed] : listed).map((e) => reviewer(e, layer))) if (!review.some((s) => sameReviewer(s, r))) review.push(r);
       if (layer === 'default') defaults = claudeOf(review).map(({ c }) => c);
     }
@@ -799,13 +873,13 @@ export function resolveConfig({ project = '.', repository, repo, env = process.e
       if (!value) continue;
       const next = resolved(value, layer);
       const floor = floors[role];
-      const repoLayer = layer === 'local' || layer === 'committed';
+      const repoLayer = layer === 'local' || layer === 'project';
       const below = !floor || !repoLayer ? [] : isGrade(value)
         ? next.candidates.filter((c) => c.host === 'claude' && rank(c) < rank(floor.c)).map((c) => `${at}.${role} is ${label(c, value)}, below ${floor.name} from the ${floor.layer} layer`)
         : value.flatMap((c, i) => (c.host === 'claude' && rank(c) < rank(floor.c) ? [`${at}.${role}[${i}] is ${label(c)}, below ${floor.name} from the ${floor.layer} layer`] : []));
       if (below.length) { lowered.push(...below); continue; }
-      // The committed file names no other host itself, so the owner's candidates before it on the hosts its value leaves out stay after its own.
-      const kept = layer === 'committed' ? (models[role]?.candidates ?? []).filter((c) => !next.candidates.some((n) => n.host === c.host)) : [];
+      // The project config names no other host itself, so the owner's candidates before it on the hosts its value leaves out stay after its own.
+      const kept = layer === 'project' ? (models[role]?.candidates ?? []).filter((c) => !next.candidates.some((n) => n.host === c.host)) : [];
       models[role] = { ...next, candidates: [...next.candidates, ...kept] };
       const first = firstClaude(next.candidates);
       if (first) floors[role] = { c: first, name: label(first, next.grade), layer };
@@ -815,15 +889,15 @@ export function resolveConfig({ project = '.', repository, repo, env = process.e
       lowLayers.push(layer);
     }
   }
-  // A local section that lowers a role is the machine config's error.
-  if (low.length) throw new Refused(low.join('\n'), lowLayers.every((l) => l === 'committed') ? 'committed' : 'machine');
+  // A local section that lowers a role is the user config's error.
+  if (low.length) throw new Refused(low.join('\n'), lowLayers.every((l) => l === 'project') ? 'project' : 'user');
   const claude = claudeOf(review);
-  const pool = claude.some(({ layer }) => layer !== 'committed') ? claude.map(({ c }) => c) : [...defaults, ...claude.map(({ c }) => c)];
+  const pool = claude.some(({ layer }) => layer !== 'project') ? claude.map(({ c }) => c) : [...defaults, ...claude.map(({ c }) => c)];
   const verifier = pool.reduce((a, b) => (rank(b) > rank(a) ? b : a));
   const files: Resolved['files'] = {};
   for (const { layer, path, at } of found) files[layer] = layer === 'local' ? `${path} ${at.replace(/\.models$/, '')}` : path;
   const merges = found.flatMap(({ layer, settings }) => (typeof settings['merge'] === 'boolean' ? [{ layer, on: settings['merge'] }] : []));
-  const merge = merges.some(({ layer, on }) => on && (layer === 'machine' || layer === 'local')) && merges.every(({ on }) => on);
+  const merge = merges.some(({ layer, on }) => on && (layer === 'user' || layer === 'local')) && merges.every(({ on }) => on);
   // The watcher's switches and values, field by field over the layers.
   const valuesIn = (layers: Found[], keys: string[]) => layers.flatMap(({ settings }) => {
     const value = keys.reduce<unknown>((o, k) => (isObject(o) ? o[k] : undefined), settings);
@@ -834,8 +908,8 @@ export function resolveConfig({ project = '.', repository, repo, env = process.e
     return set.includes(false) ? false : set.includes(true) || fallback;
   };
   const lastOf = <T,>(layers: Found[], keys: string[], fallback: T) => (valuesIn(layers, keys).at(-1) as T | undefined) ?? fallback;
-  const owners = found.filter(({ layer }) => layer !== 'committed');
-  const repoFile = found.find(({ layer }) => layer === 'committed');
+  const owners = found.filter(({ layer }) => layer !== 'project');
+  const repoFile = found.find(({ layer }) => layer === 'project');
   const sooner: string[] = [];
   const runs = {} as Resolved['schedules']['runs'];
   for (const [name, time] of Object.entries(RUN_TIMES) as [keyof typeof RUN_TIMES, string][]) {
@@ -846,8 +920,8 @@ export function resolveConfig({ project = '.', repository, repo, env = process.e
     const [repoCount] = repoFile ? valuesIn([repoFile], key('merges', 'count')) as number[] : [];
     const before = placed(at);
     const after = repoAt === undefined ? before : placed(repoAt);
-    if (after.kind < before.kind || (after.kind === before.kind && after.place < before.place)) sooner.push(`schedules.runs.${name}.time.at: ${repoAt} is earlier or more often than ${at} from the layers before it; a committed file may only name a later or rarer time`);
-    if (repoCount !== undefined && repoCount < count) sooner.push(`schedules.runs.${name}.merges.count: ${repoCount} is below ${count} from the layers before it; a committed file may only raise it`);
+    if (after.kind < before.kind || (after.kind === before.kind && after.place < before.place)) sooner.push(`schedules.runs.${name}.time.at: ${repoAt} is earlier or more often than ${at} from the layers before it; a project config may only name a later or rarer time`);
+    if (repoCount !== undefined && repoCount < count) sooner.push(`schedules.runs.${name}.merges.count: ${repoCount} is below ${count} from the layers before it; a project config may only raise it`);
     const models = lastOf<Candidate[] | undefined>(owners, key('models'), undefined);
     runs[name] = {
       enabled: switched(key('enabled'), false),
@@ -856,7 +930,7 @@ export function resolveConfig({ project = '.', repository, repo, env = process.e
       ...(models ? { models: models.map((c) => candidate(c)) } : {}),
     };
   }
-  const given = (machine['watch'] as Partial<Watch> | undefined) ?? {};
+  const given = (user['watch'] as Partial<Watch> | undefined) ?? {};
   const watch: Watch = {
     owners: Object.fromEntries(entries(given.owners ?? {}).map(([login, o]) => {
       const { repos, ...rest } = o as Watched['owners'][string];
@@ -866,15 +940,15 @@ export function resolveConfig({ project = '.', repository, repo, env = process.e
     paused: given.paused ?? [],
     cleanupTime: given.cleanupTime ?? CLEANUP_TIME,
   };
-  // The repository's limits where repo names it: its watch entry's, else its priority's, each the smaller of that and the committed
-  // file's, so the file only lowers them. A higher committed value is not refused: the bound differs from machine to machine.
+  // The repository's limits where repo names it: its watch entry's, else its priority's, each the smaller of that and the project
+  // config's, so the file only lowers them. A higher project value is not refused: the bound differs from machine to machine.
   const lowered = repoFile?.settings['limits'] as Partial<Limits> | undefined;
   const limits = repo ? limitsOf(watch, repo, repoFile?.settings['priority'] as Priority | undefined).repo : null;
   for (const key of ['maxWorkers', 'maxOpenPullRequests'] as const) {
     const value = lowered?.[key];
     if (limits && value !== undefined) limits[key] = Math.min(limits[key], value);
   }
-  if (sooner.length && repoFile) throw new Refused(sooner.map((e) => `${repoFile.path}: ${e}`).join('\n'), 'committed');
+  if (sooner.length && repoFile) throw new Refused(sooner.map((e) => `${repoFile.path}: ${e}`).join('\n'), 'project');
   const readyIssues = { enabled: switched(['readyIssues', 'enabled'], false), label: lastOf(found, ['readyIssues', 'label'], READY_LABEL) };
   const schedules = { enabled: switched(['schedules', 'enabled'], true), minRoom: lastOf(found, ['schedules', 'minRoom'], MIN_ROOM), runs };
   const features = { ...FEATURES };
@@ -892,7 +966,7 @@ export function resolveConfig({ project = '.', repository, repo, env = process.e
   const daysKept = (found.findLast(({ settings }) => settings['daysKept'] !== undefined)?.settings['daysKept'] as number | undefined) ?? DAYS_KEPT;
   return {
     files,
-    ignored: repoFile ? unknownCommitted(repoFile.settings).map(shown) : [],
+    ignored: repoFile?.ignored ?? [],
     hosts,
     grades,
     models: { ...models, review } as Resolved['models'],
@@ -906,20 +980,20 @@ export function resolveConfig({ project = '.', repository, repo, env = process.e
     dispatchWorkflows,
     alerts,
     daysKept,
-    pluginHost: (machine['pluginHost'] as string | undefined) ?? 'claude',
+    pluginHost: (user['pluginHost'] as string | undefined) ?? 'claude',
     usage: { lines: Object.fromEntries(USAGE_HOSTS.map((host) => {
-      const set = (machine['usage'] as { lines?: Record<string, Partial<typeof USAGE_LINES>> } | undefined)?.lines?.[host];
-      return [host, { fiveHour: set?.fiveHour ?? USAGE_LINES.fiveHour, weekly: set?.weekly ?? USAGE_LINES.weekly, layer: set?.fiveHour !== undefined || set?.weekly !== undefined ? 'machine' : 'default' }];
+      const set = (user['usage'] as { lines?: Record<string, Partial<typeof USAGE_LINES>> } | undefined)?.lines?.[host];
+      return [host, { fiveHour: set?.fiveHour ?? USAGE_LINES.fiveHour, weekly: set?.weekly ?? USAGE_LINES.weekly, layer: set?.fiveHour !== undefined || set?.weekly !== undefined ? 'user' : 'default' }];
     })) as Resolved['usage']['lines'] },
-    maxWorkers: (machine['maxWorkers'] as number | 'auto' | undefined) ?? 'auto',
-    maxOpenPullRequests: (machine['maxOpenPullRequests'] as number | undefined) ?? HOST_OPEN,
-    workerPermissionMode: (machine['workerPermissionMode'] as string | undefined) ?? 'auto',
-    runtime: (machine['runtime'] as string | undefined) ?? 'plain',
-    terminalCommand: (machine['terminalCommand'] as string[] | undefined) ?? null,
-    containerEngine: (machine['containerEngine'] as string | undefined) ?? null,
-    worktreesBesideClone: machine['worktreesBesideClone'] === true,
-    coordinatorHours: (machine['coordinatorHours'] as number | undefined) ?? COORDINATOR_HOURS,
-    sessionHours: (machine['sessionHours'] as number | undefined) ?? SESSION_HOURS,
+    maxWorkers: (user['maxWorkers'] as number | 'auto' | undefined) ?? 'auto',
+    maxOpenPullRequests: (user['maxOpenPullRequests'] as number | undefined) ?? HOST_OPEN,
+    workerPermissionMode: (user['workerPermissionMode'] as string | undefined) ?? 'auto',
+    runtime: (user['runtime'] as string | undefined) ?? 'plain',
+    terminalCommand: (user['terminalCommand'] as string[] | undefined) ?? null,
+    containerEngine: (user['containerEngine'] as string | undefined) ?? null,
+    worktreesBesideClone: user['worktreesBesideClone'] === true,
+    coordinatorHours: (user['coordinatorHours'] as number | undefined) ?? COORDINATOR_HOURS,
+    sessionHours: (user['sessionHours'] as number | undefined) ?? SESSION_HOURS,
     resumeOnReply,
     readyIssues,
     priority: (repoFile?.settings['priority'] as Priority | undefined) ?? null,
@@ -930,20 +1004,20 @@ export function resolveConfig({ project = '.', repository, repo, env = process.e
 }
 
 type Warning = { shown: string; layer: FileLayer };
-// A warning's file text, cut short: a committed file is the repository's text, so only the user sees it, never the model.
+// A warning's file text, cut short: a project config is the repository's text, so only the user sees it, never the model.
 const cut = (text: string) => (text.length > 300 ? `${text.slice(0, 300)}...` : text);
-const ignoredLine = (result: Resolved) => `CedarLoom config: ${result.files.committed}: keys this plugin version does not know, ignored: ${cut(result.ignored.join(', '))}. A newer version's setting needs a plugin update; remove a stale key.`;
+const ignoredLine = (result: Resolved) => `CedarLoom config: ${result.files.project}: keys this plugin version does not know, ignored: ${cut(result.ignored.join(', '))}. A newer version's setting needs a plugin update; remove a stale key.`;
 
-// The config of project for a hook: a refused machine config or committed file does not fail a session, it is left out with a
+// The config of project for a hook: a refused user config or project config does not fail a session, it is left out with a
 // warning and the other layers apply.
 function leftOut(project: string, env: Env = process.env, listHosts = false): { result: Resolved; warnings: Warning[] } {
-  const skip = { skipMachine: false, skipCommitted: false };
+  const skip = { skipUser: false, skipProject: false };
   const warnings: Warning[] = [];
   for (;;) {
     try {
       return { result: resolveConfig({ project, env, listHosts, ...skip }), warnings };
     } catch (error) {
-      const key = error instanceof Refused && error.file ? (error.file === 'machine' ? 'skipMachine' : 'skipCommitted') : undefined;
+      const key = error instanceof Refused && error.file ? (error.file === 'user' ? 'skipUser' : 'skipProject') : undefined;
       if (!key || skip[key]) throw error;
       skip[key] = true;
       // The first error (cut).
@@ -992,15 +1066,17 @@ function main() {
   const verifier = host === 'claude' ? model(result.verifier) : fallback;
   if (hook) {
     // Kept short, as it loads in every session. Claude Code shows systemMessage to the user as a warning, not as a hook failure.
-    const roles = `CedarLoom model roles: build ${onHost(result.models.build)} (a session CedarLoom starts; yours runs on your model), reviewers ${result.models.review.map(runs).join('; ')} (each reviews: one on a model of this host or as review agent in a review subagent; another by its run line from config.mts --json), verifier ${verifier} (verify, and the recheck when critical), light ${onHost(result.models.light)} (gather, research, recheck). Critical work runs this host's reviewers and the verifier one effort step higher (${(host === 'codex' ? CODEX_EFFORTS : EFFORTS).join(', ')}; the highest stays).`;
+    const roles = `CedarLoom model roles: build ${onHost(result.models.build)} (a session CedarLoom starts; yours runs on your model), reviewers ${result.models.review.map(runs).join('; ')} (each reviews: one on a model of this host or as review agent in a review subagent; another by its run line from config.mts --json), verifier ${verifier} (verify, and the recheck when critical), light ${onHost(result.models.light)} (gather, research, recheck). Critical work runs this host's reviewers and the verifier at effort high, or their own when higher.`;
     // The host notes: what differs per host, which the shared rules, skills and agents leave out.
     const notes = readFileSync(fileURLToPath(new URL(`../../hosts/${host}.md`, import.meta.url)), 'utf8').trim();
-    const additionalContext = [...warnings.map(({ layer }) => `CedarLoom config: the ${layer === 'machine' ? 'machine config' : "repository's cedarloom.json"} was refused and left out.`), roles, notes].join('\n');
+    const additionalContext = [...warnings.map(({ layer }) => `CedarLoom config: the ${layer} config was refused and left out.`), roles, notes].join('\n');
     const messages = [...warnings.map(({ shown }) => shown), ...(result.ignored.length ? [ignoredLine(result)] : [])];
     return console.log(JSON.stringify({ ...(messages.length ? { systemMessage: messages.join('\n') } : {}), hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext } }));
   }
-  if (json) return console.log(JSON.stringify(result, null, 2));
+  const instructions = instructionLayers(result.features, process.env);
+  if (json) return console.log(JSON.stringify({ ...result, instructions }, null, 2));
   console.log(`Files: ${Object.entries(result.files).map(([layer, path]) => `${layer} ${path}`).join('; ')}`);
+  console.log(`instructions: ${instructions.length ? instructions.map((l) => `${l.name} ${shown(l.file)}${l.error ? ` (not added: ${l.error})` : ''}`).join('; ') : 'none, the rules feature is off'}`);
   if (result.ignored.length) console.log(ignoredLine(result));
   // Each candidate list in its order of preference.
   const ranked = (candidates: Candidate[]) => candidates.map(described).join(' or ');
@@ -1035,7 +1111,7 @@ function main() {
   console.log(`resumeOnReply: ${result.resumeOnReply ? 'on' : 'off'}`);
   const on = (value: boolean) => (value ? 'on' : 'off');
   console.log(`readyIssues: ${on(result.readyIssues.enabled)}, label ${shown(result.readyIssues.label)}`);
-  console.log(`priority, the committed file's: ${result.priority ?? 'none'}`);
+  console.log(`priority, the project config's: ${result.priority ?? 'none'}`);
   console.log(`schedules: ${on(result.schedules.enabled)}, minRoom ${result.schedules.minRoom}`);
   for (const [name, r] of Object.entries(result.schedules.runs)) console.log(`schedules.runs.${name}: ${on(r.enabled)}, time ${on(r.time.on)} ${r.time.at}, merges ${on(r.merges.on)} ${r.merges.count}${r.models ? `, models ${ranked(r.models)}` : ''}`);
   console.log(`watch.cleanupTime: ${result.watch.cleanupTime}`);

@@ -1,0 +1,2 @@
+# The flat layout: the plugin-checks job of checks.yml puts node_modules/@anthropic-ai/claude-code-linux-x64 on PATH.
+nodeLinker: hoisted

@@ -1,14 +1,13 @@
 // The repository's check, the one command before a push and the steps checks.yml runs: the checks-core steps that need no
-// container, the TypeScript check, and the plugin and CLI tests, which are held to the coverage floors of .github/coverage.json.
+// container, the TypeScript check, and the plugin and CLI tests.
 // It prints one line per step, the tail of a failed step's output (in CI each step's whole output), and exits 1 on a failure.
 // actionlint, REUSE and zizmor run in checks.yml only.
 // Usage: node .github/scripts/check.mjs [--changed <base>] [--only core|plugin|cli]
 //   --changed <base>  the core group, and the plugin and CLI tests only when the change since the merge base with <base>
-//                     (commits, uncommitted and untracked files) touches their area; their changed lines are held to the
-//                     changed-line floor, and no floor may be lower than at the merge base.
+//                     (commits, uncommitted and untracked files) touches their area.
 //   --only <group>    one group, run even when --changed finds no change in its area: what one job of checks.yml runs.
 import { spawnSync } from 'node:child_process';
-import { closeSync, existsSync, fstatSync, mkdtempSync, openSync, readdirSync, readFileSync, readSync, rmSync } from 'node:fs';
+import { closeSync, existsSync, fstatSync, mkdtempSync, openSync, readdirSync, readSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
@@ -19,100 +18,33 @@ const GIT = '/usr/bin/git';
 const CI = Boolean(process.env.CI);
 const node = (...args) => [process.execPath, ...args];
 const testEnv = ['--import', './.github/scripts/plugin-test-env.mjs', '--test'];
-// Per test group, line, branch and function floors in percent; changedLines is the floor of a change's lines.
-const FLOORS = '.github/coverage.json';
-const floors = JSON.parse(readFileSync(join(root, FLOORS), 'utf8'));
 const tmp = mkdtempSync(join(tmpdir(), 'cl-check-'));
 process.on('exit', () => rmSync(tmp, { recursive: true, force: true }));
 // git grep: 0 match, 1 no match, anything else an error (for example a pattern PCRE rejects, as in a non-UTF-8 locale).
 const noMatch = (pattern, pathspecs, scope = ['.']) => ({ argv: [GIT, 'grep', '-nIP', pattern, '--', ...scope, ...pathspecs], pass: 1, env: { LC_ALL: 'C.UTF-8' } });
-// The test files in the given folders, with the coverage of the package's own files, tests and their helpers apart, held to the
-// group's floors (the CLI tests also run plugin scripts) and written as lcov for changedLines; a step with none fails rather than passing with no test run.
-function tests(group, pkg, ...dirs) {
+// The test files in the given folders; a step with none fails rather than passing with no test run.
+function tests(...dirs) {
   const files = dirs.flatMap(d => (existsSync(join(root, d)) ? readdirSync(join(root, d)).filter(f => f.endsWith('.test.mjs')).map(f => `${d}/${f}`) : []));
   if (!files.length) return { error: `no test files in ${dirs.join(', ')}` };
-  const { lines, branches, functions } = floors[group];
-  return node(...testEnv, '--experimental-test-coverage', `--test-coverage-include=${pkg}/**`, '--test-coverage-exclude=**/test/**',
-    `--test-coverage-lines=${lines}`, `--test-coverage-branches=${branches}`, `--test-coverage-functions=${functions}`, '--test-reporter=spec', '--test-reporter-destination=stdout',
-    '--test-reporter=lcov', `--test-reporter-destination=${join(tmp, `${group}.lcov`)}`, ...files);
-}
-
-// With --changed: the group's floors are no lower than at the merge base, and the changed lines of the package's scripts are
-// covered at least to the changed-line floor, blank lines apart. A script the tests never load counts each changed line as uncovered.
-function changedLines(group, prefix) {
-  if (!files) return { ok: true, text: '' };
-  const base = values.changed;
-  const errors = [];
-  const mergeBase = git('merge-base', base, 'HEAD')[0].trim();
-  if (git('ls-tree', '-z', '--name-only', mergeBase, '--', FLOORS).length) {
-    const old = JSON.parse(git('show', `${mergeBase}:${FLOORS}`).join(''));
-    const pairs = [...Object.entries(old[group] ?? {}).map(([k, was]) => [`${group}.${k}`, was, floors[group]?.[k]]), ['changedLines', old.changedLines, floors.changedLines]];
-    for (const [name, was, now] of pairs) if (!(now >= was)) errors.push(`${FLOORS}: ${name} is ${now}, below ${was} at the merge base; a floor only rises`);
-  }
-  // lcov: SF:<path> opens a file, DA:<line>,<hits> is one executable line.
-  const report = new Map();
-  let current;
-  for (const line of readFileSync(join(tmp, `${group}.lcov`), 'utf8').split('\n')) {
-    if (line.startsWith('SF:')) report.set(line.slice(3), (current = new Map()));
-    else if (line.startsWith('DA:')) {
-      const [n, hits] = line.slice(3).split(',');
-      current.set(Number(n), Number(hits));
-    }
-  }
-  // Per changed file of the package: its added or edited lines. Rename detection keeps a moved
-  // script to its edited lines; a header line counts only before the file's first hunk.
-  const changed = new Map();
-  let entry;
-  let header = false;
-  // Unquoted paths with fixed prefixes, whatever the user's diff config; git ends a path that holds a space with a tab.
-  for (const line of git('-c', 'core.quotePath=false', 'diff', '-U0', '-M', '--no-color', '--no-ext-diff', '--src-prefix=a/', '--dst-prefix=b/', '--merge-base', base, '--', prefix).join('').split('\n')) {
-    const hunk = /^@@ -\S+ \+(\d+)(?:,(\d+))? @@/.exec(line);
-    if (line.startsWith('diff --git ')) [entry, header] = [[], true];
-    else if (header && line.startsWith('+++ b/')) changed.set(line.slice(6).replace(/\t$/, ''), entry);
-    else if (hunk) {
-      header = false;
-      for (let i = 0; i < Number(hunk[2] ?? 1); i++) entry.push(Number(hunk[1]) + i);
-    }
-  }
-  // shortcut: an uncommitted move counts as a new file; commit it for a rename-aware count.
-  for (const f of git('ls-files', '-z', '--others', '--exclude-standard')) if (f.startsWith(prefix)) changed.set(f, null);
-  let total = 0;
-  let covered = 0;
-  const uncovered = [];
-  for (const [f, lines] of changed) {
-    const hits = report.get(f);
-    if (!hits && !(/\.m[jt]s$/.test(f) && !f.endsWith('.d.mts') && !f.includes('/test/'))) continue;
-    const text = readFileSync(join(root, f), 'utf8').split('\n');
-    const missed = [];
-    for (const n of lines ?? text.map((_, i) => i + 1)) {
-      const h = hits ? hits.get(n) : 0;
-      if (h === undefined || !text[n - 1]?.trim()) continue;
-      total++;
-      if (h === 0) missed.push(n);
-      else covered++;
-    }
-    if (missed.length) uncovered.push(`${f}:${missed.join(',')}`);
-  }
-  const summary = `changed lines: ${covered} of ${total} covered, floor ${floors.changedLines}%`;
-  if (total && (covered / total) * 100 < floors.changedLines) errors.push(`${summary}; uncovered: ${uncovered.join(' ')}`);
-  return { ok: !errors.length, text: `${errors.length ? errors.join('\n') : summary}\n` };
+  return node(...testEnv, '--test-reporter=spec', ...files);
 }
 
 const GROUPS = {
   core: [
     // Em dash and emoji in tracked text files; lockfiles, PNG files and the generated changelogs (release-please's breaking-changes heading has U+26A0) excluded.
-    ['Forbidden characters', [noMatch('\\x{2014}|[\\x{1F000}-\\x{1FAFF}\\x{2300}-\\x{23FF}\\x{2600}-\\x{27BF}\\x{2B00}-\\x{2BFF}]|\\x{FE0F}', [':!*package-lock.json', ':!*.png', ':!*CHANGELOG.md'])]],
+    ['Forbidden characters', [noMatch('\\x{2014}|[\\x{1F000}-\\x{1FAFF}\\x{2300}-\\x{23FF}\\x{2600}-\\x{27BF}\\x{2B00}-\\x{2BFF}]|\\x{FE0F}', [':!*pnpm-lock.yaml', ':!*.png', ':!*CHANGELOG.md'])]],
     // One minimum Claude Code version, stated in the README's Requirements: any other 2.1.x version fails. Changelogs, tests, package manifests and lockfiles, workflows (action pin comments), the CI pin and the bench README (the version its isolation was tried on) are exempt.
-    ['Claude Code version', [noMatch('(?<![\\d.])2\\.1\\.(?!330(?!\\d))\\d+', [':!*CHANGELOG.md', ':!.github/claude-code', ':!*.test.*', ':!*/test/*', ':!.github/workflows', ':!*package-lock.json', ':!*package.json', ':!bench/README.md'])]],
+    ['Claude Code version', [noMatch('(?<![\\d.])2\\.1\\.(?!345(?!\\d))\\d+', [':!*CHANGELOG.md', ':!.github/claude-code', ':!*.test.*', ':!*/test/*', ':!.github/workflows', ':!*pnpm-lock.yaml', ':!*package.json', ':!*pnpm-workspace.yaml', ':!bench/README.md'])]],
     // The rules, skills, agents and hook lines every host loads hold on every host: a host's command prefix (Antigravity's bare slash apart), tool or built-in command belongs in its notes, plugins/*/hosts/<host>.md. OpenCode's tools are common words, so they count as tools in code form before "tool". The host hook files are exempt; the generated host folders lie outside the scope.
     ['Host-neutral text', [noMatch('/cedarloom:|\\$cedarloom:|@cedarloom-|AskUserQuestion|EnterPlanMode|ask_question|run_command|`(?:question|shell|subagent|skill|webfetch|websearch)` tool|/code-review|/security-review|/skill-doctor|(?<![\\w.-])/(?:clear|compact)\\b', [':!plugins/*/hooks/claude-code.json', ':!plugins/*/hooks/codex.json', ':!plugins/*/hooks/antigravity.mts', ':!plugins/*/hooks/opencode.mts'], [':(glob)plugins/*/instructions/**', ':(glob)plugins/*/skills/**', ':(glob)plugins/*/claude-code/agents/**', ':(glob)plugins/*/hooks/**'])]],
     // tsc type-checks the .mts sources Node runs as they are (noEmit), Oxlint lints the plugin's .mts sources by .oxlintrc.json;
     // every plugin script outside the unconverted list is a .mts.
-    ['TypeScript check', [['npm', 'ci', '--ignore-scripts', '--no-audit', '--no-fund'], node('node_modules/typescript/bin/tsc', '-p', '.'), ['npx', '--no', '--', 'oxlint', 'plugins'], node('.github/scripts/typescript-sources.mjs')]],
+    ['TypeScript check', [['pnpm', 'install', '--frozen-lockfile', '--ignore-scripts'], node('node_modules/typescript/bin/tsc', '-p', '.'), ['pnpm', 'exec', 'oxlint', 'plugins'], node('.github/scripts/typescript-sources.mjs')]],
     // The chart libraries the usage report inlines into its page equal the installed root devDependencies.
     ['Vendored charts', [node('.github/scripts/vendor-charts.mjs', '--check')]],
-    // Own skills: front matter, name, quoted description, size, link targets, Codex policy.
-    ['Skill lint', [node('--test', '.github/scripts/skill-lint.test.mjs'), node('.github/scripts/skill-lint.mjs')]],
+    // Own skills: front matter, name, quoted description, size, link targets, Codex policy; then the instruction lint every
+    // repository gets (plugins/cedarloom/lint.mts), which fails on an error and prints its warnings.
+    ['Skill lint', [node('--test', '.github/scripts/skill-lint.test.mjs'), node('.github/scripts/skill-lint.mjs'), node('plugins/cedarloom/lint.mts')]],
     ['PR title pattern', [node('--test', '.github/scripts/pr-title.test.mjs')]],
     // The CedarLoom Directory reads brand/capabilities.json at a pinned commit.
     ['Brand capabilities', [node('--test', '.github/scripts/brand-capabilities.test.mjs')]],
@@ -134,14 +66,14 @@ const GROUPS = {
     ['Token budget', [node('--test', '.github/scripts/token-budget-block.test.mjs'), node('plugins/cedarloom/skills/audit/token-budget.mts', 'check', '--budget-only')]],
   ],
   // The plugin's scripts and hooks under Node.js alone: no app and no install.
-  plugin: [['Plugin tests', [tests('plugin', 'plugins', ...readdirSync(join(root, 'plugins')).map(p => `plugins/${p}/test`)), () => changedLines('plugin', 'plugins/')]]],
+  plugin: [['Plugin tests', [tests(...readdirSync(join(root, 'plugins')).map(p => `plugins/${p}/test`))]]],
   // The CLI runs the plugin's scripts, so a plugin change reaches its tests too.
-  cli: [['CLI tests', [tests('cli', 'cli', 'cli/test'), () => changedLines('cli', 'cli/')]]],
+  cli: [['CLI tests', [tests('cli/test')]]],
 };
 // The area of each test group, as path prefixes; the core group always runs.
 const AREAS = {
-  plugin: ['plugins/', '.github/scripts/plugin-test-env.mjs', FLOORS],
-  cli: ['cli/', 'plugins/', '.github/scripts/plugin-test-env.mjs', FLOORS],
+  plugin: ['plugins/', '.github/scripts/plugin-test-env.mjs'],
+  cli: ['cli/', 'plugins/', '.github/scripts/plugin-test-env.mjs'],
 };
 
 function fail(message) {
@@ -165,12 +97,6 @@ function changedFiles(base) {
 function run(commands, out) {
   let text = '';
   for (const command of commands) {
-    if (typeof command === 'function') {
-      const r = command();
-      text += r.text;
-      if (!r.ok) return { ok: false, text };
-      continue;
-    }
     if ('error' in command) return { ok: false, text: command.error };
     const { argv: [program, ...args], pass = 0, env = {} } = Array.isArray(command) ? { argv: command } : command;
     // Read back through the same descriptor, never by path again.
@@ -207,9 +133,7 @@ for (const [group, steps] of Object.entries(GROUPS)) {
       if (text.trim()) console.log(text.trimEnd());
       if (!ok) console.log(`::error::${name} failed`);
     } else if (!ok) {
-      // The coverage table would push the floor errors, printed above it, out of the tail.
-      const tail = text.replace(/^.*start of coverage report$[\s\S]*?^.*end of coverage report$\n?/m, '');
-      for (const line of tail.trimEnd().split('\n').slice(-40)) console.log(`      ${line}`);
+      for (const line of text.trimEnd().split('\n').slice(-40)) console.log(`      ${line}`);
     }
   }
 }

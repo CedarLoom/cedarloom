@@ -9,7 +9,7 @@ import { summary } from '../summary.mts';
 
 const SCRIPT = fileURLToPath(new URL('../summary.mts', import.meta.url));
 
-const file = ({ version = '2', extra = '', usage, tokens }) => `---
+const file = ({ version = '3', extra = '', usage, tokens }) => `---
 schema_version: ${version}
 plugin_version: 0.21.0
 host: claude

@@ -1,11 +1,11 @@
 ---
 name: setup
-description: "Sets up CedarLoom for a repository and this machine in Claude Code, Codex, Antigravity and OpenCode: by default a basic setup (the machine config, the watched repository and the labels); full adds repo config, feature and model questions, and offers of AGENTS.md, an issue template, a dev container and release config. Use when the user asks to set up, onboard, update, or audit a project's agent setup."
+description: "Sets up CedarLoom for a repository and this machine in Claude Code, Codex, Antigravity and OpenCode: by default a basic setup (the user config, the watched repository and the labels); full adds repo config, feature and model questions, and offers of AGENTS.md, an issue template, a dev container and release config. Use when the user asks to set up, onboard, update, or audit a project's agent setup."
 disable-model-invocation: true
 argument-hint: "[full | agents | config | agents-md | devcontainer | release | cleanup]"
 metadata:
   when: "On request, in the repository root, in one of three forms: without an argument, the basic setup, one plan and one yes; `full` for every section; a section name (`agents`, `config`, `agents-md`, `devcontainer`, `release`, `cleanup`) to rerun that section."
-  writes: "Each item only after you approve it. Basic: the keys the machine config lacks (`hosts` and the model roles for the agents it finds, and the current repository's `watch` entry) and the CedarLoom labels the repository lacks. Full and its sections: the machine config (`~/.config/cedarloom/cedarloom.json`, or under `$XDG_CONFIG_HOME`) with the model roles, the features, the mode and the watcher's settings and, for a local repo config, its `repos` section; a committed `cedarloom.json` for a shared repo config; `AGENTS.md` (commands, repo rules, code, tests, first-class targets, footgun docs, pointers, and the lines of the plugin's `instructions/project.md` you pick) and, with Claude Code, `CLAUDE.md` with only `@AGENTS.md`, where `AGENTS.md` is new (into an existing `AGENTS.md`, only the parts you pick); with Claude Code, where nothing says how to run the app, `.claude/skills/verify/SKILL.md`; short footgun docs under `docs/agents/`; the dev container configuration; where the repository releases, `.github/workflows/release.yml`, `release-please-config.json` and `.release-please-manifest.json`; `.github/ISSUE_TEMPLATE/work.md` where the repository has no issue templates, and the CedarLoom labels the repository lacks; and the removals you confirm when the skill lists other agent configuration: skills, plugin and marketplace entries, MCP servers, hooks, other agent rules files and tool folders."
+  writes: "Each item only after you approve it. Basic: the keys the user config lacks (`hosts` and the model roles for the agents it finds, and the current repository's `watch` entry) and the CedarLoom labels the repository lacks. Full and its sections: the user config (`~/.config/cedarloom/cedarloom.json`, or under `$XDG_CONFIG_HOME`) with the model roles, the features, the mode and the watcher's settings and, for a local config, its `repos` section; a project config (`cedarloom.json`) for a shared repo config; `AGENTS.md` (commands, repo rules, code, tests, first-class targets, footgun docs, pointers, and the lines of the plugin's `instructions/project.md` you pick) and, with Claude Code, `CLAUDE.md` with only `@AGENTS.md`, where `AGENTS.md` is new (into an existing `AGENTS.md`, only the parts you pick); with Claude Code, where nothing says how to run the app, `.claude/skills/verify/SKILL.md`; short footgun docs under `docs/agents/`; the dev container configuration; where the repository releases, `.github/workflows/release.yml`, `release-please-config.json` and `.release-please-manifest.json`; `.github/ISSUE_TEMPLATE/work.md` where the repository has no issue templates, and the CedarLoom labels the repository lacks; and the removals you confirm when the skill lists other agent configuration: skills, plugin and marketplace entries, MCP servers, hooks, other agent rules files and tool folders."
 ---
 
 # Setting up projects
@@ -13,7 +13,7 @@ metadata:
 Run in the repository root. $ARGUMENTS (Codex: the text after the skill name) picks the form:
 - None: the [basic setup](basic.md), and nothing below.
 - `full`: every section below.
-- A section: [Agent selection](#agent-selection), that section, then [Warnings](#5-warnings), by the process below. `agents`: the `models` part of [Machine config](config.md#machine-config) with the new selection. `config`: the deploy-on-merge question of [3](#3-agentsmd-and-claudemd), then [4](#4-cedarloom-config-ask). `agents-md`: [1](#1-stack), the question of [2](#2-where-the-agent-runs-ask) without its dev container offer, and [3](#3-agentsmd-and-claudemd) without its release offer; a `sensitivePaths` answer goes into the repo config as in [4](#4-cedarloom-config-ask). `devcontainer`: [1](#1-stack) and [2](#2-where-the-agent-runs-ask) with its offer; the report names `agents-md` where the Commands need the `devcontainer exec` prefix. `release`: [1](#1-stack) and [release.md](release.md). `cleanup`: [6](#6-other-configuration-ask).
+- A section: [Agent selection](#agent-selection), that section, then [Warnings](#5-warnings), by the process below. `agents`: the `models` part of [User config](config.md#user-config) with the new selection. `config`: the deploy-on-merge question of [3](#3-agentsmd-and-claudemd), then [4](#4-cedarloom-config-ask). `agents-md`: [1](#1-stack), the question of [2](#2-where-the-agent-runs-ask) without its dev container offer, and [3](#3-agentsmd-and-claudemd) without its release offer; a `sensitivePaths` answer goes into the repo config as in [4](#4-cedarloom-config-ask). `devcontainer`: [1](#1-stack) and [2](#2-where-the-agent-runs-ask) with its offer; the report names `agents-md` where the Commands need the `devcontainer exec` prefix. `release`: [1](#1-stack) and [release.md](release.md). `cleanup`: [6](#6-other-configuration-ask).
 - Anything else: name the forms and stop.
 
 On a repository or machine that already has CedarLoom config, devcontainer configuration or `AGENTS.md`, every step compares the current state with what it would create and proposes only the differences. Setup writes CedarLoom's configs and nothing else CedarLoom-specific into the repository; each other file is an offer the user accepts or declines.
@@ -24,7 +24,7 @@ Process: plan first, then apply. Its questions and approvals go to the user in t
 - **Apply.** Apply only approved items, including container launch and verification. Right before each destructive item, show the diff or list and ask again.
 - **Review and report.** Run [Review](#7-review), then [Report](#8-report).
 
-Never run sudo or AUR installs (give the user the command). Outside the repository, write only the machine config: change nothing else at user scope (the user's settings, rules, plugins and skills). When another user-scope step is needed (the CedarLoom plugin is missing for a selected agent, for example), stop and give the user the command.
+Never run sudo or AUR installs (give the user the command). Outside the repository, write only the user config: change nothing else at user scope (the user's settings, rules, plugins and skills). When another user-scope step is needed (the CedarLoom plugin is missing for a selected agent, for example), stop and give the user the command.
 
 ## Agent selection
 
@@ -56,7 +56,7 @@ A repository without an `AGENTS.md` gets the offer of it, and with Claude Code s
 6. `## Every change considers`: the first-class targets every change keeps working (platforms, runtimes, entry points such as a CLI, a server or a UI, browsers or devices, languages), then one link per risky area to a short footgun doc (for example git and child processes, platform paths). Link an existing doc; write a missing one under `docs/agents/`, a few lines on what goes wrong and how to avoid it, only for a risk the code shows.
 7. `## Pointers`: `docs/agents/` (domain, issue tracker, triage labels), the styleguide and design tokens of a project with a UI, and other docs an agent needs. Link deeper docs instead of copying them.
 
-Deploy on merge (ask): list the workflows that deploy or publish on a push to the default branch (for example GitHub Pages on changes under `docs/` or `site/`): a reviewed merge then publishes, and merge steps read the diff, not the workflows. Ask per workflow, recommending the first: its trigger paths go into the repo config's `sensitivePaths` ([config.md](config.md#repo-config)), so the owner merges each change to them, or its deploy is part of a normal merge, said in one line under Commands and in its footgun doc. Entries are literal folders or files, never globs: `docs/**/*.md` becomes `docs/`. A workflow whose trigger no literal entry covers (no `paths:` filter, or a root-level glob such as `*.md`): offer only the second option, and say that merging left off in the machine config keeps its deploys the owner's.
+Deploy on merge (ask): list the workflows that deploy or publish on a push to the default branch (for example GitHub Pages on changes under `docs/` or `site/`): a reviewed merge then publishes, and merge steps read the diff, not the workflows. Ask per workflow, recommending the first: its trigger paths go into the repo config's `sensitivePaths` ([config.md](config.md#repo-config)), so the owner merges each change to them, or its deploy is part of a normal merge, said in one line under Commands and in its footgun doc. Entries are literal folders or files, never globs: `docs/**/*.md` becomes `docs/`. A workflow whose trigger no literal entry covers (no `paths:` filter, or a root-level glob such as `*.md`): offer only the second option, and say that merging left off in the user config keeps its deploys the owner's.
 
 Releases: where the repository releases (tags, GitHub Releases, npm packages, Pages from a release), offer [release.md](release.md).
 
@@ -73,13 +73,13 @@ A repository that has an `AGENTS.md`: merge nothing into it unasked, and leave `
 
 ## 4. CedarLoom config (ask)
 
-Follow [config.md](config.md): the repo config, committed or local, and the machine config, with the model roles, the features, the mode, the watcher's settings and its start and stop commands, the labels and the issue template.
+Follow [config.md](config.md): the repo config, project or local, and the user config, with the model roles, the features, the mode, the watcher's settings and its start and stop commands, the labels and the issue template.
 
 ## 5. Warnings
 
 Read only, shown at the top of the plan and again in the report; none stops the run:
 - `node <skill folder>/warnings.mts <owner/repo> [<release tag>]` (`<skill folder>` is the folder of this skill; Claude Code: `${CLAUDE_SKILL_DIR}`), with the newest release's tag, or the first tag a planned release config gives. It prints one warning per line: a gh login that is an admin of the repository, no active ruleset that blocks deleting or moving the release tags, or force pushes to and deletion of a branch `stable`, on an Apple silicon Mac a Podman machine without Rosetta, and each read that failed.
-- A local repo config ([config.md](config.md#repo-config)), once.
+- A local config ([config.md](config.md#repo-config)), once.
 - Each key the loader refuses or no longer knows ([config.md](config.md#current-config)).
 - Always, this line: "On a machine other people use too, run agents in a sandbox or under a separate OS user."
 
@@ -100,14 +100,14 @@ For each item, say what it is and whether it still works, checked in its executi
 
 ## 7. Review
 
-After the apply step, give the diff (`git diff` against the default branch plus untracked files, and the machine config's diff) and the plan to a review subagent. It reports each failed item with the file and line:
-- Every command and tool named in the touched `AGENTS.md` files exists where that file says it runs (container or host). Instructions for a tool whose skills or binary this run removed are gone.
-- Statements in `AGENTS.md` that the run checked (commands, test status, build output, reproducibility) match what the checks showed.
-- Each link in a touched `AGENTS.md` resolves. A new `AGENTS.md` has its sections in the order above, and a new `CLAUDE.md` is exactly `@AGENTS.md`. An existing `AGENTS.md`: its diff holds only the parts the user picked, and `CLAUDE.md` is unchanged.
+After the apply step, give the diff (`git diff` against the default branch plus untracked files, and the user config's diff) and the plan to a review subagent. It reports each failed item with the file and line:
+- Every command and tool in the touched `AGENTS.md` files exists where that file says it runs (container or host). Instructions for a tool whose skills or binary this run removed are gone.
+- Statements in `AGENTS.md` that the run checked (commands, test status, build output, reproducibility) match the checks.
+- Each link in a touched `AGENTS.md` resolves. `node <skill folder>/../../lint.mts` exits 0, or 1 for errors in untouched files. A new `AGENTS.md` has its sections in the order above, and a new `CLAUDE.md` is exactly `@AGENTS.md`. An existing `AGENTS.md`: its diff holds only the parts the user picked, and `CLAUDE.md` is unchanged.
 - A folder `AGENTS.md` or `CLAUDE.md` added inside a docs or site source folder is excluded from that build (for example `exclude_docs` in MkDocs).
 - Each removal left no folder or lock entry.
 - Where step 4 followed [config.md](config.md), its Review and report checks.
-- The branch merges cleanly into the default branch. Otherwise merge the default branch in and resolve the conflicts before pushing.
+- The branch merges cleanly into the default branch. Otherwise merge it in and resolve the conflicts before pushing.
 
 Fix the findings within the approved plan. Report the others.
 

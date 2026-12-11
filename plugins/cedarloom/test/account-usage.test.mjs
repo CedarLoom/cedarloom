@@ -10,7 +10,7 @@ const claude = (...accounts) => ({ host: 'claude', reader: 'cswap', state: 'read
 const read = (...accounts) => ({ state: 'on', hosts: [claude(...accounts)] });
 const NO_BURN = { b5: null, b7: null };
 const OPUS = { host: 'claude', model: 'opus' };
-// The machine config's default lines on every host, and cswap's as its defaults set them.
+// The user config's default lines on every host, and cswap's as its defaults set them.
 const LINES = { claude: { fiveHour: 90, weekly: 95 }, codex: { fiveHour: 90, weekly: 95 }, antigravity: { fiveHour: 90, weekly: 95 } };
 const CSWAP = { threshold: 90, weeklyThreshold: 95 };
 // [by, value] of each usage term, for a start on candidate.
@@ -118,7 +118,7 @@ test('account usage: Codex at 95 % of its 5-hour window adds no room, and a host
   assert.deepEqual([unknown.terms, Boolean(unknown.lead)], [[], true]);
 });
 
-test('account usage: with cswap a Claude account stops at cswap\'s lines and its own threshold, and a host without them at the machine config\'s', () => {
+test('account usage: with cswap a Claude account stops at cswap\'s lines and its own threshold, and a host without them at the user config\'s', () => {
   const config = (threshold, weekly) => parseCswapConfig(JSON.stringify({ schemaVersion: 1, path: '/x/settings.json', settings: [{ key: 'autoswitch.threshold', value: threshold, isSet: true }, { key: 'autoswitch.weeklyThreshold', value: weekly, isSet: weekly !== null }] }));
   const row = (p5, p7, extra = {}) => ({ number: 1, active: true, usageStatus: 'ok', usageAgeSeconds: 30, ...extra, usage: { fiveHour: { pct: p5, resetsAt: '2026-12-02T18:00:00Z' }, sevenDay: { pct: p7, resetsAt: '2026-12-06T02:00:00Z' } } });
   const cswap = (lines, ...rows) => read(...parseCswap(JSON.stringify({ schemaVersion: 1, accounts: rows }), lines));
@@ -133,7 +133,7 @@ test('account usage: with cswap a Claude account stops at cswap\'s lines and its
   assert.throws(() => config(0, null), /autoswitch.threshold/);
   // A cswap that prints no weeklyThreshold has none set.
   assert.deepEqual(parseCswapConfig(JSON.stringify({ schemaVersion: 1, settings: [{ key: 'autoswitch.threshold', value: 95 }] })), { threshold: 95, weeklyThreshold: null });
-  // Codex without cswap: a machine config 5-hour line of 80 holds an account at 85 %.
+  // Codex without cswap: a user config 5-hour line of 80 holds an account at 85 %.
   const codex = { state: 'on', hosts: [{ host: 'codex', reader: 'codex-auth', state: 'read', accounts: [{ ...account(1, { active: true, p5: 85 }), host: 'codex' }] }] };
   const gpt = { host: 'codex', model: 'gpt-5.5' };
   assert.deepEqual(terms(codex, NO_BURN, gpt, { ...LINES, codex: { fiveHour: 80, weekly: 95 } }), [['usage-5h', 0]]);

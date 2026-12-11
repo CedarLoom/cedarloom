@@ -31,7 +31,7 @@ test('schedules: a scheduled run is due on the first poll after its time, once a
 });
 
 test('schedules: a time moved later after this period\'s run starts no second run in that period', () => {
-  // Started Monday at 04:00; a committed file then names Wednesday, the next month's 3rd, or 2w Wednesday.
+  // Started Monday at 04:00; a project config then names Wednesday, the next month's 3rd, or 2w Wednesday.
   for (const when of ['Wed 04:00', 'Sun 03:00', '9th 04:00', '2w Wed 04:00']) assert.equal(due({ at: when, last: at(7, 4), now: at(10, 5) }), false, when);
   assert.equal(due({ at: 'Wed 04:00', last: at(7, 4), now: at(16, 5) }), true);
 });

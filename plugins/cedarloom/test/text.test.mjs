@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -33,18 +33,32 @@ test('fill lists the screenshots of seven changed views as proof of a pull reque
   assert.ok(pr.text.includes('- Audit log: ![Audit log before](./audit-log-before.png) ![Audit log after](./audit-log-after.png)\n\n'));
 });
 
-test('fill refuses missing, unknown, too many and too long fields', () => {
+test('fill refuses missing, unknown and too many fields', () => {
   assert.deepEqual(problems('comment', { points: ['One.'], extra: 'x' }), ['extra: unknown field', 'summary: missing']);
-  assert.deepEqual(problems('goal', { summary: 'Ship it.', done: ['a', 'b', 'c', 'd', 'e', 'f'], size: 'XL' }), ['done: 6 items, not 1 to 5', 'size: one of S, M, L']);
-  assert.deepEqual(problems('comment', { summary: 'One. Two. Three. Four.' }), ['summary: 4 sentences, over 3']);
+  assert.deepEqual(problems('goal', { summary: 'Ship it.', done: ['Check: `true`'], size: 'XL' }), ['size: one of S, M, L']);
 });
 
-test('lint counts a sentence over 25 words, or 20 in a step, and a code span or URL as one word', () => {
-  const long = `${'word '.repeat(26).trim()}.`;
-  assert.deepEqual(check(long), ['paragraph 1: a sentence of 26 words, over 25: "word word word word word word word word..."']);
-  assert.deepEqual(check(`${'word '.repeat(22)}\`a b c d e\` https://example.com/a b.`), []);
-  assert.deepEqual(check(`${'word '.repeat(26).trim()}.`, `${'word '.repeat(26).trim()}.`), []);
-  assert.deepEqual(problems('bug', { summary: 'It fails.', impact: 'All users.', steps: [`${'Click '.repeat(21).trim()}.`], expected: 'It works.', actual: 'It fails.', evidence: ['The log.'] }), ['steps[0]: 21 words, over 20', 'steps[0]: a sentence of 21 words, over 20: "Click Click Click Click Click Click Click Click..."']);
+test('goal fields: no approach, a Goal of at most 40 words, 1 to 4 done items with a command check, at most 200 words', () => {
+  const done = 'The tests pass. Check: `node --test plugins/cedarloom/test/text.test.mjs`';
+  const goal = { summary: `${'word '.repeat(39)}\`a long command span\`.`, done: [done], size: 'S' };
+  assert.deepEqual(problems('goal', goal), []);
+  assert.deepEqual(problems('goal', { ...goal, approach: ['Edit the file.'] }), ['approach: unknown field']);
+  assert.deepEqual(problems('goal', { ...goal, summary: `${'word '.repeat(41).trim()}.` }), ['summary: 41 words, over 40']);
+  assert.deepEqual(problems('goal', { ...goal, done: [1, 2, 3, 4, 5].map((n) => `Step ${n} works. Check: \`test ${n}\``) }), ['done: 5 items, not 1 to 4']);
+  assert.deepEqual(problems('goal', { ...goal, done: ['The tests pass.', done] }), ['done[0]: no Check: with the command in a code span']);
+  const long = { ...goal, why: `${'why '.repeat(59)}now.`, done: [1, 2, 3, 4].map((n) => `${'item '.repeat(35)}${n}. Check: \`test ${n}\``) };
+  assert.deepEqual(problems('goal', long), ['body: 258 words, over 200']);
+});
+
+test('lint checks no sentence lengths or sentence counts, only the word caps of fields', () => {
+  const root = mkdtempSync(join(tmpdir(), 'text-sentences-'));
+  const file = join(root, 'body.md');
+  writeFileSync(file, `${'word '.repeat(40).trim()}.\n`);
+  const out = execFileSync(process.execPath, [fileURLToPath(new URL('../skills/workflow/text.mts', import.meta.url)), 'check', file], { encoding: 'utf8' });
+  rmSync(root, { recursive: true });
+  assert.equal(out, '');
+  assert.deepEqual(problems('comment', { summary: 'One. Two. Three. Four.' }), []);
+  assert.deepEqual(problems('bug', { summary: 'It fails.', impact: 'All users.', steps: [`${'Click '.repeat(21).trim()}.`], expected: 'It works.', actual: 'It fails.', evidence: ['The log.'] }), ['steps[0]: 21 words, over 20']);
 });
 
 test('lint refuses AI attribution, em dashes, emojis and emoticons', () => {
@@ -61,6 +75,7 @@ test('lint refuses a #number without its repository, outside code', () => {
     'paragraph 1: #406 names no repository (write owner/repo#number or a URL)',
     'paragraph 1: directory#111 names no repository (write owner/repo#number or a URL)',
   ]);
+  assert.deepEqual(check('Fixed in #406.', 'Fixed in #406.'), []);
   assert.deepEqual(check('#406 is fixed.\n\n## Summary'), ['paragraph 1: #406 names no repository (write owner/repo#number or a URL)']);
   assert.deepEqual(check('Fixed in CedarLoom/cedarloom#406, see `#1` and https://github.com/a/b/pull/2#issuecomment-3.'), []);
 });

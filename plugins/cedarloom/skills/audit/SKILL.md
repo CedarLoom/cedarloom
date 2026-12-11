@@ -38,7 +38,7 @@ Read [fix.md](fix.md) and follow it in the session. Only fix mode edits files, e
    - [docs](docs.md): READMEs, `docs/`, guides, templates.
    - [drift](drift.md): the code claims in docs, against the code.
    - [code](code.md): source and tests.
-2. Measure (instructions, docs and drift). From the repository root, run `node <skill folder>/token-budget.mts measure`, for a path target with the instruction files and docs of step 1 as arguments so that its total is theirs, and the same script with `check`. Its token counts and dead references are inputs for step 4, not findings yet.
+2. Measure (instructions, docs and drift). From the repository root, run `node <skill folder>/token-budget.mts measure`, for a path target with the instruction files and docs of step 1 as arguments so that its total is theirs, and the same script with `check`. For instructions, also run `node <skill folder>/../../lint.mts`: front matter, imports, dead references, long files, hooks, package scripts and managers, and dangerous commands. Their output is input for step 4, not findings yet.
 3. Read every file in scope in full, with line numbers. Do not audit from a summary or from an earlier read.
 4. Collect candidates with the patterns of the lens.
 5. Verify each candidate before it becomes a finding. Drop what fails.

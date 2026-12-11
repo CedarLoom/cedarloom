@@ -9,7 +9,7 @@ import shim from '../hooks/opencode.mts';
 
 const SHIM = fileURLToPath(new URL('../hooks/opencode.mts', import.meta.url));
 
-// A machine config folder holding machine, set for the scripts the shim starts.
+// A user config folder holding machine, set for the scripts the shim starts.
 function machineConfig(machine = {}) {
   const config = mkdtempSync(join(tmpdir(), 'opencode-config-'));
   mkdirSync(join(config, 'cedarloom'));

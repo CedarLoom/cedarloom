@@ -13,7 +13,7 @@ Budgets count the words of the body after the front matter, the same on every ho
 | Workflow entry skill: every file in `skills/workflow/` | 450 | 900 |
 | Subagent prompt (`plugins/*/claude-code/agents/`) | 400 | 600 |
 | Rules file (`plugins/*/instructions/`) | 450 | 600 |
-| Working rules (`plugins/cedarloom/instructions/global.md`) | 1,257 | 1,257 |
+| Working rules (`plugins/cedarloom/instructions/global.md`) | 1,263 | 1,263 |
 | Listed description of a skill or an agent | 300 characters | 1,024 characters |
 
 A file the owner allows over its cap is listed in `AT_SIZE` in the lint at that size: it may shrink, never grow. When it shrinks, lower its entry in the same change, or remove the entry once the file fits its cap.

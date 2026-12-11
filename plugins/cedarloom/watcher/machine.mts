@@ -17,7 +17,7 @@ const failure = (e: unknown) => {
   return typeof status === 'number' ? `exit ${status}` : signal ? 'no answer in time' : 'did not run';
 };
 
-// The readings of this poll, for a machine config that names Podman as its engine: `podman info`, then, on a running Podman machine,
+// The readings of this poll, for a user config that names Podman as its engine: `podman info`, then, on a running Podman machine,
 // the share of its disk in use. Outside Linux, where Podman runs in a VM, a failed machine list fails Podman answers.
 export function readings(podman: Podman, linux: boolean): Reading[] {
   const answers: Reading = { check: ANSWERS, ok: true, value: 'answers', command: 'podman info' };

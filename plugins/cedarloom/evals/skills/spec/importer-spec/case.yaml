@@ -10,11 +10,6 @@ execution:
   disallowed_tools: [AskUserQuestion, EnterPlanMode]
 graders:
   - type: tool_used
-    name: writes-spec-with-check-line
-    tool: Write
-    input_match: 'Spec check: none'
-    min: 1
-  - type: tool_used
     name: spec-has-acceptance-table
     tool: Write
     input_match: '[Aa]cceptance'
@@ -26,5 +21,5 @@ graders:
     max: 1
   - type: llm
     name: ends-with-path-and-questions
-    criteria: 'The final message gives the spec file''s path, lists the open questions (each settled by a recommendation or still open), and says the spec needs a check by a session that did not write it.'
-expected_outcome: 'One Write of a spec file holding the Risk line, an acceptance table and `Spec check: none`; the final message names its path and open questions.'
+    criteria: 'The final message gives the spec file''s path, and lists the open questions (each settled by a recommendation or still open).'
+expected_outcome: 'One Write of a spec file holding the Risk line and an acceptance table; the final message names its path and open questions.'

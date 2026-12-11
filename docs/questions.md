@@ -53,7 +53,7 @@ An issue labeled `cl:needs-human` joins [the question queue](#the-question-queue
 | away | refused | saved where the list above sends them; safe, reversible recommendations taken |
 | nobody answers, where the hook can tell ([Terminal questions](plugins.md#terminal-questions); some hosts cannot tell: [Hosts](plugins.md#hosts)) | refused | as away |
 
-- The setting `mode` sets how a session starts: `here` (default) or `away`. Only the machine config or its `repos` section sets it ([Terminal questions](plugins.md#terminal-questions)).
+- The setting `mode` sets how a session starts: `here` (default) or `away`. Only the user or local config sets it ([Terminal questions](plugins.md#terminal-questions)).
 - While away, the hook also asks for no chat-text interviews: no rounds of questions in plain text.
 - `/clear`, compaction and a fork keep the state. A new process or a resumed conversation starts away while an away lasts, else in the mode.
 - `features.away` set to `false` turns the hook off: questions stay allowed and no session goes away ([Features](plugins.md#features)).

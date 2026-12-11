@@ -126,7 +126,7 @@ test('orca adapter: cleanup refuses a live worker, unpushed work and command-run
   assert.equal(existsSync(worktree), true);
   git(repo, 'config', '--unset', 'core.sshCommand');
 
-  assert.deepEqual(adapter('cleanup', job), { code: 0, out: { job, removed: true, containers: { removed: [], images: [], kept: [] } } });
+  assert.deepEqual(adapter('cleanup', job), { code: 0, out: { job, removed: true, containers: { stopped: [], removed: [], images: [], kept: [] } } });
   assert.equal(existsSync(worktree), false);
   assert.ok(orca().log.at(-1).includes('--delete-branch'));
 });

@@ -36,7 +36,7 @@ type Node = {
 };
 type Schema = Node & {$defs: Record<string, Node>};
 
-// Reads each setting, its fields, defaults and example from the schema of the committed cedarloom.json, so the page cannot drift from it.
+// Reads each setting, its fields, defaults and example from the schema of the project config, cedarloom.json, so the page cannot drift from it.
 export default function settingsPlugin(context: LoadContext): Plugin<Setting[]> {
   const root = resolve(context.siteDir, '..');
   const workflow = join(root, 'plugins/cedarloom/skills/workflow');

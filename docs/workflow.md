@@ -89,37 +89,36 @@ Use it when:
 
 When each part can ship and revert on its own, split it into issues of one pull request each instead (the `coordinate` skill, [Skills](skills.md)).
 
-1. **Split**: list the parts, each with its files, its risk line and what it shares with the others. Mark each critical part. Each critical part gets its own spec and spec check, steps 1 and 2 of [the critical flow](#the-critical-flow), before its build starts.
+1. **Split**: list the parts, each with its files, its risk line and what it shares with the others. Mark each critical part. Each critical part gets its own spec, step 1 of [the critical flow](#the-critical-flow), before its build starts.
 2. **Build in parallel**: each part gets its own branch from the same head commit and its own session. That session runs the targeted checks of its part and commits. A critical part builds against its spec, one acceptance row at a time. No part session runs a review or opens a pull request.
 3. **Fold once**: one session merges the part branches into the change's branch, one after another, and resolves the conflicts.
 4. **Gate once**: the project's full gate runs on the folded tree.
 5. **Review once**: each configured reviewer reviews the whole diff ([Review loop](review-loop.md)). A change to a UI adds one walk through the changed screens in a browser.
-6. **Critical parts**: each critical part also gets the review of [the critical flow](#the-critical-flow), step 4, with the acceptance rows of its spec. It reviews the part's files on the folded branch (`git diff <head commit> HEAD -- <part files>`), so the conflict resolutions of the fold are in it.
-7. **Fix** in the same pull request: the session fixes on the change's branch. A finding of the whole-diff review gets one fix and the recheck of step 4 of the default flow. A finding of a critical review runs the rounds of [the critical flow](#the-critical-flow), step 5: at most 2, and findings left go to the owner while the pull request stays open. Pull request and follow-up run as steps 5 and 6 of [the default flow](#the-default-flow).
+6. **Critical parts**: each critical part also gets the completion check of [the critical flow](#the-critical-flow), step 3, with the acceptance rows of its spec. It reviews the part's files on the folded branch (`git diff <head commit> HEAD -- <part files>`), so the conflict resolutions of the fold are in it.
+7. **Fix** in the same pull request: the session fixes on the change's branch. A finding of the whole-diff review gets one fix and the recheck of step 4 of the default flow. A finding of a completion check runs the rounds of [the critical flow](#the-critical-flow), step 4: at most 2, and findings left go to the owner while the pull request stays open. Pull request and follow-up run as steps 5 and 6 of [the default flow](#the-default-flow).
 
 One review of the whole diff replaces one review per part: it sees where the parts meet, and it runs once instead of per part. The separate review keeps the stronger check on the parts where a wrong change does the most harm.
 
 Fails when: the parts share files and the fold conflicts heavily. Build those parts one after another instead. A part branch that starts from another commit brings unrelated changes into the fold: start every part from the same head.
 
-Example: a UI change of many steps splits into parts, one of which changes a permission check. The permission part gets a checked spec first. The parts build in parallel and fold into one branch. The full gate, one review of the whole diff and one browser walk run once. The permission part gets its own critical review of its files on the folded branch, and the fixes land in the same pull request.
+Example: a UI change of many steps splits into parts, one of which changes a permission check. The permission part gets a spec first. The parts build in parallel and fold into one branch. The full gate, one review of the whole diff and one browser walk run once. The permission part gets its own completion check of its files on the folded branch, and the fixes land in the same pull request.
 
 ## The critical flow
 
-A critical change replaces steps 2 to 4 of the default flow with five steps, then runs steps 5 and 6. Its text: [critical.md](../plugins/cedarloom/skills/workflow/critical.md).
+A critical change replaces steps 2 to 4 of the default flow with four steps, then runs steps 5 and 6. Its text: [critical.md](../plugins/cedarloom/skills/workflow/critical.md).
 
 1. **Spec**: the session settles goal, scope and risks ([Settle](#settle)) and writes a spec outside the repository. The spec holds the steps, every place the change must reach, and an acceptance table.
    - Each row of the table names the requirement, the instrument (test, command, screenshot), the wrong implementation it rejects, and where the result is observed.
    - A spec the task brings, from the `spec` skill, a bot or the user, counts when it has that table.
-2. **Spec check**: a fresh verify subagent checks the spec against the code and the task. The session fixes its findings once; findings left go to the user with the spec. A pass adds the line `Spec check: passed (verify)` to the spec. A later edit of the spec removes the line, and a spec with the line skips this step.
-3. **Build** against the spec, one acceptance row at a time, with a targeted check after each edit. Before an irreversible step, the session states the way back (a revert, a restore, an existing flag) and waits for the user's yes.
-4. **Review** by each configured reviewer. Each brief adds the acceptance rows CI does not run and a security pass over trust boundaries, permissions, secrets and input handling. A Claude reviewer runs the built-in code review at level `xhigh` and a security review on the hosts that have one ([Hosts](plugins.md#hosts)), and skips them where the [review loop](review-loop.md#reviewers) says.
-5. **Rounds**: a Blocking or Important finding starts a round, with one fix by the session and a scoped recheck of the fix diff. At most 2 rounds run. Findings left after round 2 go to the owner, and the pull request stays open.
+2. **Build** against the spec, one acceptance row at a time, with a targeted check after each edit. Before an irreversible step, the session states the way back (a revert, a restore, an existing flag) and waits for the user's yes.
+3. **Completion check**: each configured reviewer reviews the branch once. Each brief adds the spec's acceptance rows, each marked met or not met, and a security pass over trust boundaries, permissions, secrets and input handling. A Claude reviewer runs the built-in code review at level `high` and a security review on the hosts that have one ([Hosts](plugins.md#hosts)), and skips them where the [review loop](review-loop.md#reviewers) says.
+4. **Rounds**: a Blocking or Important finding starts a round, unless the reviewer tagged it Pre-existing (on code the change neither made nor exposed, [Review loop](review-loop.md#left-after-the-last-round)), with one fix by the session and a scoped recheck of the fix diff. At most 2 rounds run. Findings left after round 2 go to the owner, and the pull request stays open.
 
-Models: each reviewer on the session's host runs one effort step above its own (`medium`, `high`, `xhigh`, `max`), so a `frontier` reviewer on Claude runs at `xhigh`. Verify and recheck run on the verifier, the strongest Claude candidate of the reviewers, by the same rule ([Model map](plugins.md#model-map)).
+Models: each reviewer on the session's host runs at effort `high`, or its own when higher. The recheck runs on the verifier, the strongest Claude candidate of the reviewers, by the same rule ([Model map](plugins.md#model-map)).
 
-Example: a change to an API's token check writes a spec with one row per requirement. One row: "an expired token is refused", test `auth.test.mjs`, rejects code that skips the expiry. The verify subagent passes the spec, the session builds row by row, and the reviewers add a security pass.
+Example: a change to an API's token check writes a spec with one row per requirement. One row: "an expired token is refused", test `auth.test.mjs`, rejects code that skips the expiry. The session builds row by row, and the reviewers mark that row met or not met and add a security pass.
 
-Fails when: findings of the spec check are left after its one fix (they go to the user with the spec), or a finding survives round 2 (it goes to the owner, and the pull request stays open).
+Fails when: a finding survives round 2 (it goes to the owner, and the pull request stays open).
 
 ## Settle
 
@@ -207,7 +206,7 @@ Example: a test that fails since last week gets `git bisect run node --test test
 |---|---|---|
 | review | `review` | one review of the diff before the pull request |
 | recheck | `light`; the verifier in the critical flow | a re-review of the fix diff against the earlier findings |
-| verify | the verifier | the spec of a critical change, or a research answer it builds on |
+| verify | the verifier | a research answer a critical change builds on |
 | research | `light` | one research item when items run in parallel |
 | gather | `light` | read-only lookups |
 

@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 // The cedarloom command (cli/README.md): runs the watcher and the config loader of the installed CedarLoom plugin as child
-// processes from its install folder, and edits the machine config. It imports no plugin code and keeps no state of its own.
-import { spawnSync, type SpawnSyncOptions } from 'node:child_process';
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statfsSync, statSync, writeFileSync } from 'node:fs';
+// processes from its install folder, and edits the user config. It imports no plugin code and keeps no state of its own but
+// doctor's cache of the CedarLoom Directory's data and the status line's counts.
+import { spawn, spawnSync, type SpawnSyncOptions } from 'node:child_process';
+import { closeSync, existsSync, fstatSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statfsSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { basename, delimiter, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -14,7 +15,7 @@ const PLUGIN = 'cedarloom';
 const SOURCE = 'CedarLoom/cedarloom#stable';
 // Antigravity installs the plugin folder of that branch; the same command again replaces the installed copy.
 const AGY_INSTALL = `agy plugin install https://github.com/${SOURCE.replace('#', '/tree/')}/plugins/${PLUGIN}`;
-// The hosts whose plugin install this command runs, by the machine config's pluginHost: each one's name, install command and update
+// The hosts whose plugin install this command runs, by the user config's pluginHost: each one's name, install command and update
 // commands, and whether an update replaces the installed folder in place. Antigravity has no update command: installing again
 // replaces its copy.
 type PluginHost = 'claude' | 'codex' | 'antigravity';
@@ -39,20 +40,24 @@ const HOUR = 3_600_000;
 const REPORT_USAGE = 'report [24h | 7d | 30d | all] [--since <period or date>] [--host <host>] [--project <name>] [--hash-projects]';
 export const USAGE = `usage: cedarloom <command>
 
-  start | stop | status            start, stop or check the watcher (stop also stops its workers)
+  start | stop | status            start, stop or check the watcher (stop also stops its workers); status also counts running jobs and owner steps and names the next start
+  statusline                       that count line for Claude Code's status line, from the counts status last wrote, refreshed in the background every 5 minutes
   logs [-f] [-n <lines>]           the last lines of the watcher's log (50), -f to follow it
   list                             the watcher's workers, coordinators and scheduled runs
   poll                             wake the watcher for a poll now
   watch add <owner>                watch every repository of a GitHub user or organization
   watch add <owner/repo> [<path>]  watch a repository: its clone's path, or none when its owner is watched
   watch remove <owner | owner/repo>
+  watch list [--json]              the repositories the watcher polls, with whether each is paused and whether it merges there
   pause | resume <owner/repo>      start and merge nothing in a watched repository, or again
   merge on | off <owner/repo>      let the watcher merge there, or not
   update                           update the plugin host's plugin and this command, and restart a running watcher; its workers keep running
-  config show                      the config here, with the layer of each model role
+  config show [--json]             the config here, with the layer of each model role and the instruction layers the rules hook adds
   config compare                   each host's config against CedarLoom's suggestions, as JSON
-  config set <key> <value>         set a machine config key: a dotted path, a JSON value or text; null removes it
-  doctor [--json]                  check the plugin host's plugin, gh, Claude Code, cswap, free disk, the machine config, usage lines, rulesets, the watcher and each host's hooks; advise on installed skills
+  config set <key> <value>         set a user config key: a dotted path, a JSON value or text; null removes it
+  lint [<path>] [--json]           check the agent instruction files of a repository (the current folder): skill, agent and command
+                                   front matter, dead links, imports and paths, CLAUDE.md beside AGENTS.md, long files; exit 1 on an error
+  doctor [--json]                  check the plugin host's plugin, gh, Claude Code, cswap, free disk, the user config, usage lines, rulesets, the watcher and each host's hooks; advise on installed skills
   todo [--json | --script <file>]  the open steps only the owner can take, or one bash script that runs them, each after a y/N
   ${REPORT_USAGE}
                                    the most used tools, skills and subagents of your sessions, and a chart page of them
@@ -65,17 +70,20 @@ export const USAGE = `usage: cedarloom <command>
   --help | --version`;
 
 export type Command =
-  | { name: 'start' | 'stop' | 'status' | 'list' | 'poll' | 'update' | 'config show' | 'config compare' | 'help' | 'version' }
+  | { name: 'start' | 'stop' | 'status' | 'statusline' | 'list' | 'poll' | 'update' | 'config compare' | 'help' | 'version' }
+  | { name: 'config show'; json: boolean }
   | { name: 'doctor'; json: boolean }
   | { name: 'todo'; json: boolean; script?: string; check?: { kind: string; target: string } }
   | { name: 'overview'; json: boolean; since: number }
   | { name: 'tasks'; args: string[] }
   | { name: 'watch add' | 'watch remove'; target: string; path?: string }
+  | { name: 'watch list'; json: boolean }
   | { name: 'logs'; follow: boolean; lines: number }
   | { name: 'pause' | 'resume'; repo: string }
   | { name: 'merge'; on: boolean; repo: string }
   | { name: 'config set'; key: string[]; value: unknown }
   | { name: 'report'; since: string; host?: string; project?: string; hashProjects: boolean }
+  | { name: 'lint'; path: string; json: boolean }
   | { name: 'queue'; json: boolean } | { name: 'queue add' | 'queue move'; issue: string; position?: number } | { name: 'queue remove'; issue: string };
 
 class Usage extends Error {}
@@ -92,7 +100,7 @@ export function parse(argv: string[]): Command {
   const count = (n: number) => { if (argv.length !== n) throw new Usage(`${first}: wrong number of arguments`); };
   if (extra.length) throw new Usage('too many arguments');
   switch (first) {
-    case 'start': case 'stop': case 'status': case 'list': case 'poll': case 'update':
+    case 'start': case 'stop': case 'status': case 'statusline': case 'list': case 'poll': case 'update':
       count(1);
       return { name: first };
     case 'doctor':
@@ -124,6 +132,16 @@ export function parse(argv: string[]): Command {
       }
       return { name: 'tasks', args };
     }
+    case 'lint': {
+      const c: Command = { name: 'lint', path: process.cwd(), json: false };
+      let path = false;
+      for (const arg of argv.slice(1)) {
+        if (arg === '--json' && !c.json) c.json = true;
+        else if (!path && arg && !arg.startsWith('-')) { c.path = resolve(arg); path = true; }
+        else throw new Usage('lint [<path>] [--json]');
+      }
+      return c;
+    }
     case '--help': case '-h': case 'help': return { name: 'help' };
     case '--version': case '-v': return { name: 'version' };
     case 'logs': {
@@ -153,7 +171,8 @@ export function parse(argv: string[]): Command {
       return { name: `queue ${second}`, issue: third, position: Number(fourth) };
     }
     case 'watch': {
-      if (second !== 'add' && second !== 'remove') throw new Usage('watch add | remove <owner or owner/repo>');
+      if (second === 'list' && (argv.length === 2 || (argv.length === 3 && third === '--json'))) return { name: 'watch list', json: third === '--json' };
+      if (second !== 'add' && second !== 'remove') throw new Usage('watch add | remove <owner or owner/repo> | watch list [--json]');
       const name = `watch ${second}` as const;
       if (third !== undefined && LOGIN.test(third)) {
         count(3);
@@ -169,8 +188,8 @@ export function parse(argv: string[]): Command {
     }
     case 'config':
       if (second === 'show') {
-        count(2);
-        return { name: 'config show' };
+        if (argv.length > 3 || (third !== undefined && third !== '--json')) throw new Usage('config show [--json]');
+        return { name: 'config show', json: third === '--json' };
       }
       if (second === 'compare') {
         count(2);
@@ -233,13 +252,13 @@ const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 // The object at key in doc, made when missing.
 function section(doc: Doc, key: string): Doc {
   const found = doc[key] ?? (doc[key] = {});
-  if (!isObject(found)) throw new Error(`${key} in the machine config is no object`);
+  if (!isObject(found)) throw new Error(`${key} in the user config is no object`);
   return found;
 }
 // The list at key in doc, made when missing.
 function listOf(doc: Doc, key: string): string[] {
   const found = doc[key] ?? (doc[key] = []);
-  if (!(Array.isArray(found) && found.every((v) => typeof v === 'string'))) throw new Error(`${key} in the machine config is no list of names`);
+  if (!(Array.isArray(found) && found.every((v) => typeof v === 'string'))) throw new Error(`${key} in the user config is no list of names`);
   return found;
 }
 const add = (list: string[], name: string) => { if (!list.some((n) => same(n, name))) list.push(name); };
@@ -247,7 +266,7 @@ const drop = (list: string[], name: string) => { for (let i = list.length - 1; i
 // The key of repo in a section keyed by owner/repo, as it is written there, or repo.
 const keyOf = (doc: Doc, repo: string) => Object.keys(doc).find((k) => same(k, repo)) ?? repo;
 
-// The machine config after the command: a change to the parsed file, without checking it (write does).
+// The user config after the command: a change to the parsed file, without checking it (write does).
 export function edit(doc: Doc, c: Command): Doc {
   if (c.name === 'config set') {
     let at = doc;
@@ -334,10 +353,10 @@ function installOf(host: PluginHost): Install | undefined {
   return typeof agy?.['path'] === 'string' && isAbsolute(agy['path']) ? { folder: agy['path'], version: typeof agy['version'] === 'string' ? agy['version'] : 'unknown' } : undefined;
 }
 
-// The host whose install this command runs: the machine config's pluginHost, read here since the loader is the plugin's own, claude
+// The host whose install this command runs: the user config's pluginHost, read here since the loader is the plugin's own, claude
 // without the file or the key. Any other value is refused, as the loader refuses it, so no install the owner did not name runs.
 function pluginHost(): PluginHost {
-  const file = machineFile();
+  const file = userFile();
   let doc: unknown;
   try { doc = JSON.parse(readFileSync(file, 'utf8')); } catch (e) {
     if ((e as NodeJS.ErrnoException).code === 'ENOENT') return 'claude';
@@ -345,7 +364,7 @@ function pluginHost(): PluginHost {
   }
   return hostIn(doc, file);
 }
-// The host a machine config document names, read from file.
+// The host a user config document names, read from file.
 function hostIn(doc: unknown, file: string): PluginHost {
   if (!isObject(doc)) throw new Error(`${file}: not a JSON object, fix it first`);
   const host = doc['pluginHost'];
@@ -354,15 +373,15 @@ function hostIn(doc: unknown, file: string): PluginHost {
   throw new Error(`pluginHost in ${file}: must be one of ${Object.keys(PLUGIN_HOSTS).join(', ')}`);
 }
 const pluginInstall = () => installOf(pluginHost());
-// Help prints it in place of the host when the machine config cannot name one.
-const hostLine = () => { try { return `plugin host: ${PLUGIN_HOSTS[pluginHost()].name} (pluginHost in ${machineFile()}, claude by default)`; } catch (e) { return `plugin host: ${(e as Error).message}`; } };
+// Help prints it in place of the host when the user config cannot name one.
+const hostLine = () => { try { return `plugin host: ${PLUGIN_HOSTS[pluginHost()].name} (pluginHost in ${userFile()}, claude by default)`; } catch (e) { return `plugin host: ${(e as Error).message}`; } };
 
 let warned = false;
 // The install folder of the plugin host's plugin, with a warning when its version differs from this command's. Throws when it is not
 // installed there.
 function pluginFolder(host = pluginHost()): string {
   const install = installOf(host);
-  if (!install) throw new Error(`the plugin ${PLUGIN}@${MARKETPLACE} is not installed in ${PLUGIN_HOSTS[host].name}, the plugin host (pluginHost in ${machineFile()}): ${PLUGIN_HOSTS[host].install}`);
+  if (!install) throw new Error(`the plugin ${PLUGIN}@${MARKETPLACE} is not installed in ${PLUGIN_HOSTS[host].name}, the plugin host (pluginHost in ${userFile()}): ${PLUGIN_HOSTS[host].install}`);
   if (install.version !== VERSION && !warned) {
     warned = true;
     console.error(`warning: cedarloom ${VERSION} runs ${PLUGIN} ${install.version}; update both to one version: cedarloom update`);
@@ -386,16 +405,16 @@ function watcher<T = Record<string, unknown>>(...args: string[]): T {
   return JSON.parse(out.stdout);
 }
 
-// The machine config, as the loader finds it: $XDG_CONFIG_HOME when absolute, else ~/.config.
-const machineFile = () => {
+// The user config, as the loader finds it: $XDG_CONFIG_HOME when absolute, else ~/.config.
+const userFile = () => {
   const xdg = process.env['XDG_CONFIG_HOME'];
   return join(xdg && isAbsolute(xdg) ? xdg : join(homedir(), '.config'), 'cedarloom', 'cedarloom.json');
 };
 
-// Changes the machine config by c, after the watcher's own loader accepted the result, through a temporary file and a rename, and
+// Changes the user config by c, after the watcher's own loader accepted the result, through a temporary file and a rename, and
 // wakes a running watcher so it reads it.
 function write(c: Command) {
-  const file = machineFile();
+  const file = userFile();
   let text = '{}';
   try { text = readFileSync(file, 'utf8'); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; }
   let doc: unknown;
@@ -415,7 +434,7 @@ function write(c: Command) {
   } finally {
     rmSync(check, { recursive: true, force: true });
   }
-  // Onto a link's target, so a linked machine config (dotfiles, say) stays a link.
+  // Onto a link's target, so a linked user config (dotfiles, say) stays a link.
   let target = file;
   try { target = realpathSync(file); } catch { mkdirSync(dirname(file), { recursive: true }); }
   writeFileSync(`${target}.tmp`, next);
@@ -501,8 +520,32 @@ const startTable = (rows: StartRow[]) => table(['#', 'CLASS', 'SOURCE', 'PRIORIT
 
 const shown = (value: unknown) => (value === null || value === undefined ? 'never' : String(value));
 
+// The counts status writes and the plugin's watcher/status-line.mts prints, in the watcher's state folder.
+const statusFile = () => join(stateFolder(), 'status-line.json');
+// The status line refreshes older counts, so a waiting step shows within minutes and no render reads GitHub.
+const STATUS_TTL = 5 * 60_000;
+const statusPrint = (args: string[], options: SpawnSyncOptions = {}) => run(process.execPath, [join(pluginFolder(), 'watcher', 'status-line.mts'), ...args], options);
+
+// The count line. Counts with a step that was not read replace no earlier ones, which then show their age.
+function summaryLine() {
+  const next = startOrder().find((r) => r.held !== null);
+  let notRead = 0;
+  const steps = openSteps((text) => { notRead += 1; warn(text); });
+  const summary = { at: new Date().toISOString(), running: watcher<Job[]>('list').filter((j) => j.status === 'running').length, steps: steps.length, next: next ? `${next.repo}${next.number === null ? '' : `#${next.number}`}` : null };
+  const file = statusFile();
+  const own = `${file}.${process.pid}`;
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(own, JSON.stringify(summary));
+  const line = statusPrint([own]);
+  if (notRead) rmSync(own);
+  else renameSync(own, file);
+  if (line.status !== 0) throw new Error(line.stderr || 'the plugin\'s status line failed');
+  process.stdout.write(line.stdout);
+}
+
 function status() {
   const s = watcher('status');
+  try { summaryLine(); } catch (e) { warn(`count line: ${(e as Error).message}`); }
   console.log(s['running'] ? `watcher: running, process ${s['pid']}` : 'watcher: not running');
   // Absent before a first start; null after a SIGKILL or a power loss.
   if ('ended' in s) console.log(`last end: ${s['ended'] ?? 'not logged'}`);
@@ -510,6 +553,22 @@ function status() {
   console.log(`log: ${s['log']}`);
   const host = pluginHost();
   console.log(`cedarloom ${VERSION}; ${PLUGIN} ${installOf(host)?.version ?? 'not installed'} in ${PLUGIN_HOSTS[host].name}`);
+}
+
+// Claude Code's status line: the counts status last wrote. Older than STATUS_TTL, or none yet, they start one status in the
+// background; the file's time moves first, so the renders meanwhile start none.
+function statusLine() {
+  const file = statusFile();
+  let age = Infinity;
+  try { age = Date.now() - statSync(file).mtimeMs; } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; }
+  let refresh = age > STATUS_TTL;
+  if (refresh && age === Infinity) {
+    mkdirSync(dirname(file), { recursive: true });
+    // Another render created it first and refreshes.
+    try { writeFileSync(file, '', { flag: 'wx' }); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e; refresh = false; }
+  } else if (refresh) utimesSync(file, new Date(), new Date());
+  process.exitCode = statusPrint([], { stdio: 'inherit' }).status;
+  if (refresh && process.exitCode === 0) spawn(process.execPath, [realpathSync(process.argv[1] ?? ''), 'status'], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
 }
 
 // The watcher's log, at the path its status names, through tail.
@@ -617,7 +676,7 @@ const below = (a: number[], b: number[]) => { const i = a.findIndex((n, k) => n 
 const gib = (bytes: number) => `${(bytes / 2 ** 30).toFixed(1)} GiB`;
 const LIMITS = { timeout: 5_000, killSignal: 'SIGKILL' } as const;
 
-type Check = { id: string; status: 'pass' | 'fail' | 'skipped' | 'advice'; text: string };
+type Check = { id: string; status: 'pass' | 'fail' | 'skipped' | 'advice'; text: string; directory?: { source: string | null; installedCommit: string | null; rating: Rating | null } };
 
 // Claude's usage lines with cswap on the PATH, as the watcher reads them: the plugin's watcher/host-usage.mts prints each
 // cswap account's lines, from cswap's settings and the account's own threshold, or why they are unreadable, which holds Claude starts.
@@ -636,9 +695,10 @@ function usageLinesOfCswap(line: (id: string, ok: boolean | null, text: string) 
   line('usage-lines:claude', true, `claude usage lines (5-hour/weekly) from cswap: ${[...byLines].map(([l, ids]) => `${l} account${ids.length > 1 ? 's' : ''} ${ids.join(', ')}`).join('; ') || 'no accounts'}`);
 }
 
-// Runs no model and writes no state (the hooks run on a temporary state folder): each check as a line, or all as one JSON document.
+// Runs no model and writes no state but the Directory cache (the hooks run on a temporary state folder): each check as a line, or
+// all as one JSON document.
 // True when one fails.
-function doctor(json: boolean) {
+async function doctor(json: boolean) {
   const checks: Check[] = [];
   const report = (check: Check) => {
     checks.push(check);
@@ -690,18 +750,18 @@ function doctor(json: boolean) {
     else line('claude-code', !below(have, min), `Claude Code ${have.join('.')}${below(have, min) ? `, below the minimum ${min.join('.')}: claude update` : ''}`);
 
     const cfg = run(process.execPath, [loaderPath(), '--json']);
-    line('config', cfg.status === 0, cfg.status === 0 ? `machine config ${machineFile()}` : `machine config: ${cfg.stderr}`);
+    line('config', cfg.status === 0, cfg.status === 0 ? `user config ${userFile()}` : `user config: ${cfg.stderr}`);
     if (cfg.status === 0) {
-      // The repositories the machine config names; the rest of watch.owners need discovery, which the watcher does.
+      // The repositories the user config names; the rest of watch.owners need discovery, which the watcher does.
       let doc: { repos?: Doc } = {};
-      try { doc = JSON.parse(readFileSync(machineFile(), 'utf8')); } catch { /* none: the loader accepted that */ }
+      try { doc = JSON.parse(readFileSync(userFile(), 'utf8')); } catch { /* none: the loader accepted that */ }
       const resolved = JSON.parse(cfg.stdout) as Resolved;
       if (usageOff) line('usage-lines', null, 'usage lines unused: usage.enabled is false in host.json');
       // A plugin older than this command prints no usage lines.
       else if (!isObject(resolved.usage?.lines)) line('usage-lines', false, `usage lines not read: the installed plugin's loader prints none; update it to ${VERSION}: cedarloom update`);
       else for (const [host, l] of Object.entries(resolved.usage.lines)) {
         if (host === 'claude' && cswap) usageLinesOfCswap(line);
-        else line(`usage-lines:${host}`, true, `${host} usage lines (5-hour/weekly) from ${l.layer === 'machine' ? 'the machine config' : 'the default'}: ${l.fiveHour}/${l.weekly}%`);
+        else line(`usage-lines:${host}`, true, `${host} usage lines (5-hour/weekly) from ${l.layer === 'user' ? 'the user config' : 'the default'}: ${l.fiveHour}/${l.weekly}%`);
       }
       for (const repo of new Set([...entryNames(resolved), ...Object.keys(doc.repos ?? {})].filter((r) => !r.startsWith('//')))) {
         const rules = run('gh', ['api', `repos/${repo}/rulesets`, '--jq', 'length']);
@@ -728,6 +788,7 @@ function doctor(json: boolean) {
   const scan = usageScan(own?.folder);
   skillFindings(scan).forEach(report);
   memoryFindings(scan).forEach(report);
+  (await directoryFindings()).forEach(report);
   if (json) console.log(JSON.stringify({ checks }, null, 2));
   return checks.some((c) => c.status === 'fail');
 }
@@ -902,6 +963,164 @@ function skillFindings(scan: Doc[] | string): Check[] {
   return found;
 }
 
+// The CedarLoom Directory's published data: its index, and one record per item doctor matches, each cached for a day. Only
+// these public files are requested: nothing local leaves the machine.
+const DIRECTORY = 'https://cedarloom.github.io/directory/data/v1/';
+const DIRECTORY_ID = /^gh(\.[a-z0-9_-]+)+$/;
+const directoryCache = () => {
+  const xdg = process.env['XDG_CACHE_HOME'];
+  return join(xdg && isAbsolute(xdg) ? xdg : join(homedir(), '.cache'), 'cedarloom', 'directory');
+};
+// A file that fails `valid` is never returned or cached: a cached one is fetched again, a fetched one throws.
+async function directoryFile<T>(path: string, valid: (doc: unknown) => doc is T): Promise<T> {
+  const file = join(directoryCache(), path);
+  // One handle for the age and the text, so both are of the same file.
+  let fd: number | undefined;
+  try {
+    fd = openSync(file, 'r');
+    if (Date.now() - fstatSync(fd).mtimeMs < 24 * HOUR) {
+      const cached = JSON.parse(readFileSync(fd, 'utf8')) as unknown;
+      if (valid(cached)) return cached;
+    }
+  } catch { /* fetched below */ } finally { if (fd !== undefined) closeSync(fd); }
+  const res = await fetch(new URL(path, DIRECTORY), { signal: AbortSignal.timeout(15_000) });
+  if (!res.ok) throw new Error(`${path}: HTTP ${res.status}`);
+  const text = await res.text();
+  const doc = JSON.parse(text) as unknown;
+  if (!valid(doc)) throw new Error(`${path} is not in the Directory's format`);
+  // The cache is best effort: an unwritable one leaves the data read. A rename keeps a concurrent reader off a partial file.
+  try {
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(`${file}.${process.pid}`, text);
+    renameSync(`${file}.${process.pid}`, file);
+  } catch { /* read again next time */ }
+  return doc;
+}
+
+// A Directory id segment, as the Directory's collector writes it: `_`, `.` and `/` escaped as `_5f`, `_2e` and `_2f`.
+const idSegment = (part: string) => part.replace(/[._/]/g, (c) => `_${c.charCodeAt(0).toString(16)}`);
+// A relative path without `.` segments and slashes at its ends; '' is the root.
+const cleanPath = (path: string) => path.split('/').filter((p) => p && p !== '.').join('/');
+// The id gh.<owner>.<repo>[.<path segments>] of a location, path clean.
+const locationId = (repo: string, path: string) => ['gh', ...[...repo.split('/'), ...(path ? path.split('/') : [])].map(idSegment)].join('.').toLowerCase();
+// A GitHub repository as owner/repo from an owner/repo text or a github.com HTTPS or SSH URL, else undefined.
+const githubRepo = (text: unknown) => {
+  const repo = typeof text === 'string' ? text.replace(/^(https:\/\/github\.com\/|git@github\.com:|ssh:\/\/git@github\.com\/)/i, '').replace(/\/$/, '').replace(/\.git$/, '') : '';
+  return REPO.test(repo) ? repo : undefined;
+};
+const SHA = /^[0-9a-f]{40}$/;
+// A file that lists installed items: undefined while missing; unreadable or invalid, it throws, so doctor skips the Directory with its name.
+const readListing = (file: string): unknown => {
+  try { return JSON.parse(readFileSync(file, 'utf8')); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw new Error(`${file}: not read: ${(e as Error).message}`); }
+  return undefined;
+};
+
+// An installed item: its GitHub location as owner/repo/path and its Directory id, both null where it has none, and the installed
+// commit where its host records one.
+type Installed = { kind: 'skill' | 'plugin'; name: string; host?: string; source: string | null; id: string | null; commit: string | null };
+
+// A plugin of a marketplace, located and identified as the Directory's collector does: by its GitHub location, unless that is the
+// marketplace's own or it has none, then by marketplace and name. Unlisted in its catalog or off GitHub, it has no id. A sha of the
+// marketplace's clone is the plugin's commit only where the plugin sits in the marketplace's repository.
+function pluginItem(host: string, plugin: string, marketSource: unknown, catalogFile: string | undefined, sha: unknown, shaOfMarket = false): Installed {
+  const name = plugin.slice(0, plugin.lastIndexOf('@'));
+  const marketRepo = githubRepo(marketSource);
+  const listed = catalogFile ? (readListing(catalogFile) as { plugins?: unknown } | undefined)?.plugins : undefined;
+  const source = Array.isArray(listed) ? listed.filter(isObject).find((p) => p['name'] === name)?.['source'] : undefined;
+  const repo = typeof source === 'string' ? marketRepo : isObject(source) ? githubRepo(source['repo'] ?? source['url']) : undefined;
+  const path = cleanPath(typeof source === 'string' ? source : isObject(source) && typeof source['path'] === 'string' ? source['path'] : '');
+  const location = repo && locationId(repo, path), own = marketRepo && locationId(marketRepo, '');
+  const inMarket = typeof source === 'string' || (!!repo && repo.toLowerCase() === marketRepo?.toLowerCase());
+  return {
+    kind: 'plugin', name: plugin, host, source: repo ? (path ? `${repo}/${path}` : repo) : null,
+    id: source === undefined ? null : location && location !== own ? location : own ? `${own}._.${idSegment(name).toLowerCase()}` : null,
+    commit: typeof sha === 'string' && SHA.test(sha) && (!shaOfMarket || inMarket) ? sha : null,
+  };
+}
+
+// The third-party skills of the skills CLI's lock file and the plugins of Claude Code and Codex, CedarLoom's own aside.
+// shortcut: reads no agent outside a plugin and no Codex catalog but the Claude Code format, as the Directory rates; add them once
+// either records a source.
+function installedItems(): Installed[] {
+  const items: Installed[] = [];
+  const own = `${PLUGIN}@${MARKETPLACE}`;
+  const lock = readListing(join(homedir(), '.agents', '.skill-lock.json'));
+  for (const [name, s] of Object.entries(isObject(lock) && isObject(lock['skills']) ? lock['skills'] : {})) {
+    if (!isObject(s) || s['sourceType'] === 'local') continue;
+    const repo = s['sourceType'] === 'github' ? githubRepo(s['source']) : undefined;
+    const path = typeof s['skillPath'] === 'string' ? cleanPath(dirname(s['skillPath'])) : undefined;
+    // The lock keeps the skill folder's tree hash, not a commit.
+    items.push({
+      kind: 'skill', name, source: repo ? (path ? `${repo}/${path}` : repo) : typeof s['source'] === 'string' ? s['source'] : null,
+      id: repo && path !== undefined ? locationId(repo, path) : null, commit: null,
+    });
+  }
+  const recordsFile = installedList();
+  const records = readListing(recordsFile), markets = readListing(join(dirname(recordsFile), 'known_marketplaces.json'));
+  for (const [plugin, list] of Object.entries(isObject(records) && isObject(records['plugins']) ? records['plugins'] : {})) {
+    const installs = Array.isArray(list) ? list.filter(isObject) : [];
+    const record = installs.find((r) => r['scope'] === 'user') ?? installs[0];
+    if (plugin === own || !plugin.includes('@') || !record) continue;
+    const market = isObject(markets) ? markets[plugin.slice(plugin.lastIndexOf('@') + 1)] : undefined;
+    const source = isObject(market) && isObject(market['source']) ? market['source']['repo'] ?? market['source']['url'] : undefined;
+    const location = isObject(market) && typeof market['installLocation'] === 'string' ? market['installLocation'] : undefined;
+    items.push(pluginItem('Claude Code', plugin, source, location && join(location, '.claude-plugin', 'marketplace.json'), record['gitCommitSha']));
+  }
+  const codex = codexHome();
+  let tables = new Map<string, Record<string, string>>();
+  try { tables = tomlTables(readFileSync(join(codex, 'config.toml'), 'utf8')); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw new Error(`${join(codex, 'config.toml')}: not read: ${(e as Error).message}`); }
+  for (const header of tables.keys()) {
+    const plugin = /^plugins\."([^"]+@[^"/]+)"$/.exec(header)?.[1];
+    if (!plugin || plugin === own) continue;
+    const market = plugin.slice(plugin.lastIndexOf('@') + 1);
+    // Codex clones each marketplace there, with the commit it installed from.
+    const clone = join(codex, '.tmp', 'marketplaces', market);
+    const revision = (readListing(join(clone, '.codex-marketplace-install.json')) as { revision?: unknown } | undefined)?.revision;
+    items.push(pluginItem('Codex', plugin, tables.get(`marketplaces.${market}`)?.['source'], join(clone, '.claude-plugin', 'marketplace.json'), revision, true));
+  }
+  return items;
+}
+
+type Rating = { id: string; score: number; flags: string[]; ratedCommit: string | null };
+// An item's Directory rating from its index entry and its record. The rated commit is the record's ratedCommit, else, on a record
+// from before it, the default branch head the collector read, unless the marketplace pins the item to a commit or ref.
+async function ratingOf(kind: string, id: string, entry: Doc): Promise<Rating> {
+  if (typeof entry['score'] !== 'number' || !Number.isFinite(entry['score'])) throw new Error('its index entry holds no score');
+  const r = await directoryFile(`records/${kind}/${id}.json`, (d): d is Doc & { flags: string[] } =>
+    isObject(d) && Array.isArray(d['flags']) && d['flags'].every((f) => typeof f === 'string'));
+  const head = isObject(r['maintenance']) && (r['pin'] === undefined || r['pin'] === 'marketplace-commit' || r['pin'] === 'none') ? r['maintenance']['headSha'] : undefined;
+  const rated = r['ratedCommit'] ?? head;
+  return { id, score: entry['score'], flags: r.flags, ratedCommit: typeof rated === 'string' && SHA.test(rated) ? rated : null };
+}
+
+// Doctor's advice per installed third-party item: its Directory score and safety flags, a note when the installed commit is not
+// the rated one, or that it is unrated. Advice only: a flag fails no check, and a skipped line says what the Directory did not give.
+async function directoryFindings(): Promise<Check[]> {
+  let items: Installed[], listed: Doc[];
+  try {
+    items = installedItems();
+    if (!items.length) return [];
+    const index = await directoryFile('index.json', (d): d is { items: unknown[] } => isObject(d) && Array.isArray(d['items']) && d['items'].some(isObject));
+    listed = index.items.filter(isObject);
+  } catch (e) {
+    return [{ id: 'directory', status: 'skipped', text: printable(`Directory ratings not read: ${(e as Error).message}`) }];
+  }
+  return Promise.all(items.map(async ({ kind, name, host, source, id, commit }): Promise<Check> => {
+    const check = `directory:${kind}:${host ? `${host.toLowerCase().replace(' ', '-')}:` : ''}${name}`;
+    const label = `Directory: ${name} (${kind}${host ? ` in ${host}` : ''}${source ? `, ${source}` : ''})`;
+    const entry = id && DIRECTORY_ID.test(id) ? listed.find((i) => i['kind'] === kind && i['id'] === id) : undefined;
+    let rating: Rating | null = null;
+    try {
+      if (id && entry) rating = await ratingOf(kind, id, entry);
+    } catch (e) {
+      return { id: check, status: 'skipped', text: printable(`${label}: rating not read: ${(e as Error).message}`), directory: { source, installedCommit: commit, rating: null } };
+    }
+    const differs = rating?.ratedCommit && commit && rating.ratedCommit !== commit ? `, installed commit ${commit.slice(0, 12)} is not the rated ${rating.ratedCommit.slice(0, 12)}` : '';
+    const text = rating ? `score ${rating.score}, ${rating.flags.length ? `flags ${rating.flags.join(', ')}` : 'no flags'}${differs}` : 'unrated';
+    return { id: check, status: 'advice', text: printable(`${label}: ${text}`), directory: { source, installedCommit: commit, rating } };
+  }));
+}
+
 // The owner's steps: each kind finds its open steps from live state and checks one again when the script runs it. A kind with a
 // command runs in the script after a y/N; one with a page is printed at the script's end. A new kind is one entry of TODO_KINDS.
 type Step = { kind: string; target: string; reason: string; command?: string[]; page?: string };
@@ -914,14 +1133,14 @@ const gh = (...args: string[]) => {
   if (out.status !== 0) throw new Error(`gh ${args.slice(0, 2).join(' ')}: ${out.stderr.split('\n')[0] || `exit status ${out.status}`}`);
   return out.stdout;
 };
-// The loader's config outside any project folder: the machine config's, for one repository with --repo, input on stdin.
+// The loader's config outside any project folder: the user config's, for one repository with --repo, input on stdin.
 function resolved(input: string | undefined, ...args: string[]) {
   const out = run(process.execPath, [loaderPath(), ...args, '--json'], { cwd: tmpdir(), ...(input === undefined ? {} : { input }) });
-  if (out.status !== 0) throw new Error(`machine config: ${out.stderr}`);
+  if (out.status !== 0) throw new Error(`user config: ${out.stderr}`);
   return JSON.parse(out.stdout) as Resolved;
 }
 type WatchEntry = { path?: string; priority?: string; enabled?: boolean };
-type Resolved = { merge: boolean; runtime: string; maxWorkers: number | 'auto'; usage: { lines: Record<string, { fiveHour: number; weekly: number; layer: 'machine' | 'default' }> }; watch: { owners: Record<string, { priority?: string; enabled?: boolean; repos: Record<string, WatchEntry> }>; repos: Record<string, WatchEntry> } };
+type Resolved = { merge: boolean; runtime: string; maxWorkers: number | 'auto'; usage: { lines: Record<string, { fiveHour: number; weekly: number; layer: 'user' | 'default' }> }; watch: { owners: Record<string, { priority?: string; enabled?: boolean; repos: Record<string, WatchEntry> }>; repos: Record<string, WatchEntry>; paused: string[] } };
 // Whether the watcher touches repo, as enabledOf in the plugin's watcher/order.mts decides: its own entry's enabled, else its owner's, else true.
 function enabledOf({ watch }: Resolved, repo: string): boolean {
   const owner = Object.entries(watch.owners).find(([login]) => same(login, repo.split('/')[0] ?? ''))?.[1];
@@ -936,8 +1155,7 @@ const DISCOVER = 'query($owner: String!, $endCursor: String) { repositoryOwner(l
 type Listed = { nameWithOwner: string; isArchived: boolean; isFork: boolean; viewerPermission: string | null };
 // The watched repositories: those with a watch entry, and each switched-on watch.owners login's own ones, not archived or forks, that
 // it can push to; of them those switched on.
-function watchedRepos(): string[] {
-  const cfg = resolved(undefined);
+function watchedRepos(cfg = resolved(undefined)): string[] {
   const { watch } = cfg;
   const all = new Map<string, string>();
   for (const owner of Object.keys(watch.owners).filter((o) => watch.owners[o]?.enabled !== false)) {
@@ -949,6 +1167,16 @@ function watchedRepos(): string[] {
   }
   for (const repo of entryNames(cfg)) all.set(repo.toLowerCase(), repo);
   return [...all.values()];
+}
+
+// watch list: each watched repository, by name, with whether it is paused and whether the watcher merges there.
+function watchList(json: boolean) {
+  const cfg = resolved(undefined);
+  const repos = watchedRepos(cfg).sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase()))
+    .map((repo) => ({ repo, paused: cfg.watch.paused.some((p) => same(p, repo)), merge: mergeOn(repo) }));
+  if (json) return console.log(JSON.stringify({ repos }, null, 2));
+  const width = Math.max(0, ...repos.map((r) => r.repo.length));
+  for (const r of repos) console.log(`${r.repo.padEnd(width)}  merge ${r.merge ? 'on' : 'off'}${r.paused ? '  paused' : ''}`);
 }
 
 type CheckRun = { name?: string; workflowName?: string; context?: string; status?: string; conclusion?: string; state?: string; startedAt?: string; completedAt?: string };
@@ -1003,7 +1231,7 @@ function allGreen(rollup: CheckRun[]) {
 const mergeable = (pr: Pr) => pr.state === 'OPEN' && !pr.isDraft && !labelled(pr, 'cl:session') && pr.mergeStateStatus === 'CLEAN' && allGreen(pr.statusCheckRollup);
 // Why the watcher leaves a mergeable pull request to the owner whatever merge says (skipReason in the plugin's watcher/watch.mts).
 const ownersMerge = (pr: Pr) => (labelled(pr, 'needs-owner') ? 'labelled needs-owner' : pr.isCrossRepository ? 'from a fork' : pr.headRefName.startsWith('release-please--') ? 'a release-please pull request' : null);
-// merge as the watcher reads it: the machine config with the cedarloom.json of the default branch, when there is one.
+// merge as the watcher reads it: the user config with the cedarloom.json of the default branch, when there is one.
 const merges = new Map<string, boolean>();
 function mergeOn(repo: string): boolean {
   let on = merges.get(repo);
@@ -1088,16 +1316,16 @@ const TODO_KINDS: Kind[] = [
   },
 ];
 
-function openSteps(): Step[] {
+function openSteps(notRead = warn): Step[] {
   const steps: Step[] = [];
   for (const kind of TODO_KINDS) {
     let targets: string[];
-    try { targets = kind.targets(); } catch (e) { warn(`${kind.id}: not read: ${(e as Error).message}`); continue; }
+    try { targets = kind.targets(); } catch (e) { notRead(`${kind.id}: not read: ${(e as Error).message}`); continue; }
     for (const target of targets) {
       try {
         const reason = kind.open(target);
         if (reason !== null) steps.push({ kind: kind.id, target, reason, ...(kind.command ? { command: kind.command(target) } : {}), ...(kind.page ? { page: kind.page(target) } : {}) });
-      } catch (e) { warn(`${kind.id} ${target}: not read: ${(e as Error).message}`); }
+      } catch (e) { notRead(`${kind.id} ${target}: not read: ${(e as Error).message}`); }
     }
   }
   return steps;
@@ -1451,7 +1679,7 @@ function compare(): { rows: Row[]; folders: Partial<Record<HostName, string>> } 
   // OpenCode loads the plugin folder its global config's plugins list names, relative to that file; a later "-<id>" entry, or a
   // pattern of it ("-*", "-<prefix>.*"), turns it off and a later "<id>" back on.
   // shortcut: reads opencode.json as plain JSON (no comments, not opencode.jsonc) and IDs only after the folder's entry; parse JSONC if a setup goes unseen.
-  const openFile = join(dirname(dirname(machineFile())), 'opencode', 'opencode.json');
+  const openFile = join(dirname(dirname(userFile())), 'opencode', 'opencode.json');
   const openAgents = join(dirname(openFile), 'agents');
   const openPlugins = onPath('opencode') ? (readJson(openFile) as { plugins?: unknown } | undefined)?.plugins : undefined;
   const entries = Array.isArray(openPlugins) ? openPlugins : [];
@@ -1492,15 +1720,15 @@ function compare(): { rows: Row[]; folders: Partial<Record<HostName, string>> } 
   let suggested: Resolved;
   try { suggested = resolved(['--repository', '-'], { cwd: empty, input: '{}', env: { ...process.env, XDG_CONFIG_HOME: empty } }); } finally { rmSync(empty, { recursive: true, force: true }); }
   const actual = resolved([process.cwd()]);
-  // The fix of a feature goes to the last layer that sets it, which the loader takes: the committed file, the machine config's
-  // repos section (files.local names it as <machine config> repos["<owner/repo>"]), else the machine config.
-  const committedFile = actual.files['committed'];
+  // The fix of a feature goes to the last layer that sets it, which the loader takes: the project config, the user config's
+  // repos section (files.local names it as <user config> repos["<owner/repo>"]), else the user config.
+  const projectFile = actual.files['project'];
   const localRepo = /repos\[(".*")\]$/.exec(actual.files['local'] ?? '')?.[1];
   const featureFix = (key: string, on: boolean) => {
     const setIn = (doc: unknown) => isObject(doc) && isObject(doc['features']) && typeof doc['features'][key] === 'boolean';
-    if (committedFile && setIn(readJson(committedFile))) return `edit features.${key} in ${committedFile}`;
+    if (projectFile && setIn(readJson(projectFile))) return `edit features.${key} in ${projectFile}`;
     const repo = localRepo === undefined ? undefined : String(JSON.parse(localRepo));
-    const repos = (readJson(machineFile()) as { repos?: Doc } | undefined)?.repos;
+    const repos = (readJson(userFile()) as { repos?: Doc } | undefined)?.repos;
     if (repo !== undefined && setIn(repos?.[repo])) return `cedarloom config set repos.${repo}.features.${key} ${on}`;
     return `cedarloom config set features.${key} ${on}`;
   };
@@ -1516,10 +1744,10 @@ function compare(): { rows: Row[]; folders: Partial<Record<HostName, string>> } 
     // Each reviewer as its grade and row on the host, its candidate list in order, or a command by its text.
     const reviewers = (r: Resolved) => r.models.review.map((v) => (v['command'] !== undefined ? `command ${v['command']}` : typeof v['grade'] === 'string' ? `${v['grade']} ${pair(r, v)}` : (v['candidates'] as Doc[]).map((c) => [c['host'], c['model'], c['effort']].filter(Boolean).join(' ')).join(' or '))).join('; ');
     const verifier = (r: Resolved) => (host === 'claude-code' ? model(r.verifier) : 'default');
-    // A default role differs only by the machine config's row of its grade.
+    // A default role differs only by the user config's row of its grade.
     const fix = (role: string, v: Doc | undefined) => {
       const layer = v?.['layer'];
-      if (layer === 'machine') return `cedarloom config set models.${role} null`;
+      if (layer === 'user') return `cedarloom config set models.${role} null`;
       if ((layer === 'default' || layer === undefined) && typeof v?.['grade'] === 'string') return `cedarloom config set grades.${own}.${v['grade']} null`;
       return `edit models.${role} in ${actual.files[String(layer)] ?? 'the layer cedarloom config show names'}`;
     };
@@ -1580,7 +1808,8 @@ function hookRuns(host: HostName, folder: string, guard: boolean, rules: boolean
       if (out.status !== 0 || !isObject(doc) || warning) {
         const why = out.status !== 0 ? `exited with status ${out.status}: ${warning ?? lines.find((l) => /^\w*Error:/.test(l)) ?? lines[0] ?? ''}` : warning ?? 'printed output that is no JSON object';
         problems.push(`${name} ${printable(why)}`);
-        continue;
+        // A warning beside JSON output of a hook that exited 0, as a broken organization rules file gives, still counts what it added.
+        if (out.status !== 0 || !isObject(doc)) continue;
       }
       // Claude Code's output shape, else Antigravity's.
       const hook = isObject(doc['hookSpecificOutput']) ? doc['hookSpecificOutput'] : {};
@@ -1596,32 +1825,43 @@ function hookRuns(host: HostName, folder: string, guard: boolean, rules: boolean
   } finally { rmSync(state, { recursive: true, force: true }); }
 }
 
-// Above report.mts's own two calls of 10 minutes each, so a stalled scan ends with its message there.
-const REPORT_LIMITS = { timeout: 1_260_000, killSignal: 'SIGKILL' } as const;
-// The usage table of scan.mts, then the page path report.mts prints; a refusal or timeout of either exits 1.
+// Above report.mts's own two calls of 10 minutes each and its GitHub reads of at most 2 minutes, so a stalled scan ends with its message there.
+const REPORT_LIMITS = { timeout: 1_440_000, killSignal: 'SIGKILL' } as const;
+// The usage table of scan.mts, then the page path report.mts prints, each with its warnings; a refusal or timeout of either exits 1.
 function usageReport(c: Extract<Command, { name: 'report' }>) {
   const args = [`--since=${c.since}`, ...(c.host === undefined ? [] : [`--host=${c.host}`]), ...(c.project === undefined ? [] : [`--project=${c.project}`]), ...(c.hashProjects ? ['--hash-projects'] : [])];
   for (const script of ['scan.mts', 'report.mts']) {
     const out = run(process.execPath, [join(pluginFolder(), script), ...args], REPORT_LIMITS);
     if (out.status !== 0) throw new Error(out.stderr || `${script} failed`);
+    if (out.stderr) console.error(out.stderr);
     process.stdout.write(out.stdout);
   }
 }
 
-function main(c: Command) {
+async function main(c: Command) {
   switch (c.name) {
     case 'help': return console.log(`${USAGE}\n\n${hostLine()}`);
     case 'version': return console.log(VERSION);
     case 'start': return start();
     case 'stop': return stop();
     case 'status': return status();
+    case 'statusline': return statusLine();
     case 'list': return list();
     case 'logs': return logs(c.follow, c.lines);
     case 'poll': return console.log(`watcher: ${watcher('poll')['watcher']}`);
     case 'update': return update();
-    case 'doctor': if (doctor(c.json)) process.exitCode = 1; return;
+    case 'doctor': if (await doctor(c.json)) process.exitCode = 1; return;
     case 'todo': return todo(c);
+    case 'watch list': return watchList(c.json);
     case 'report': return usageReport(c);
+    // The plugin's lint prints its findings and exits 0, 1 on an error or 2 on a usage error; its status is this command's.
+    case 'lint': {
+      const out = run(process.execPath, [join(pluginFolder(), 'lint.mts'), c.path, ...(c.json ? ['--json'] : [])], { maxBuffer: 2 ** 30 });
+      process.stdout.write(out.stdout);
+      if (out.stderr) console.error(out.stderr);
+      process.exitCode = out.status;
+      return;
+    }
     case 'tasks': {
       const out = run(process.execPath, [join(pluginFolder(), 'watcher', 'tasks.mts'), ...c.args], { maxBuffer: 2 ** 30 });
       if (out.status !== 0) throw new Error(out.stderr || 'the watcher\'s tasks failed');
@@ -1632,7 +1872,7 @@ function main(c: Command) {
       return c.json ? console.log(JSON.stringify(o, null, 2)) : printOverview(o);
     }
     case 'config show': {
-      const out = run(process.execPath, [loaderPath(), process.cwd()], { stdio: 'inherit' });
+      const out = run(process.execPath, [loaderPath(), process.cwd(), ...(c.json ? ['--json'] : [])], { stdio: 'inherit' });
       process.exitCode = out.status;
       return;
     }
@@ -1646,7 +1886,7 @@ function main(c: Command) {
 const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } };
 if (isMain()) {
   try {
-    main(parse(process.argv.slice(2)));
+    await main(parse(process.argv.slice(2)));
   } catch (e) {
     console.error(e instanceof Usage ? `${e.message}\n\n${USAGE}` : (e as Error).message);
     process.exitCode = e instanceof Usage ? 2 : 1;

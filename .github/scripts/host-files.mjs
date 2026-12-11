@@ -9,7 +9,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isMain } from './main.mjs';
-import { flag, frontMatter } from './skill-lint.mjs';
+import { flag, frontMatter } from '../../plugins/cedarloom/lint.mts';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const plugin = join(root, 'plugins/cedarloom');
@@ -24,7 +24,7 @@ const TOOLS = {
 };
 // The scripts that take the host they run on.
 const HOST_ARG = ['skills/workflow/config.mts', 'hooks/ask/ask.mts', 'hooks/github-guard/github-guard.mts'];
-// The events the other hosts have; UserPromptExpansion has no counterpart.
+// The events the other hosts get; UserPromptExpansion and SubagentStart stay with Claude Code.
 const EVENTS = ['SessionStart', 'PreToolUse'];
 // Codex cuts SessionStart context above about 2,500 tokens; the working rules and the host notes arrive whole under this limit.
 const CONTEXT_LIMITS = { 'hooks/working-rules.mts': 4000, 'skills/workflow/config.mts': 4000 };

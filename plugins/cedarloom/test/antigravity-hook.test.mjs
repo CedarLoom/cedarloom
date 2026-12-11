@@ -8,14 +8,14 @@ import { fileURLToPath } from 'node:url';
 
 const ADAPTER = fileURLToPath(new URL('../hooks/antigravity.mts', import.meta.url));
 
-// A machine config folder holding machine.
+// A user config folder holding machine.
 function machineConfig(machine = {}) {
   const config = mkdtempSync(join(tmpdir(), 'agy-config-'));
   mkdirSync(join(config, 'cedarloom'));
   writeFileSync(join(config, 'cedarloom', 'cedarloom.json'), JSON.stringify(machine));
   return config;
 }
-// The adapter's answer to an Antigravity hook input for one plugin script (with its hooks.json arguments), with the machine config given.
+// The adapter's answer to an Antigravity hook input for one plugin script (with its hooks.json arguments), with the user config given.
 function answer(script, input, machine = {}, config = machineConfig(machine)) {
   const cwd = mkdtempSync(join(tmpdir(), 'agy-project-'));
   const run = spawnSync(process.execPath, [ADAPTER, ...script.split(' ')], { input: JSON.stringify({ cwd, ...input }), encoding: 'utf8', env: { ...process.env, XDG_CONFIG_HOME: config, CLAUDE_PLUGIN_DATA: join(config, 'data') } });
@@ -62,7 +62,7 @@ test('antigravity adapter: with the mode away, --away off changes nothing, so a 
   assert.equal(existsSync(join(config, 'data', 'ask', 'all.json')), true);
 });
 
-// The adapter's exit code and stdout for a raw input, with an empty machine config, started where Antigravity starts it.
+// The adapter's exit code and stdout for a raw input, with an empty user config, started where Antigravity starts it.
 function raw(script, input) {
   const run = spawnSync(process.execPath, [ADAPTER, script], { cwd: fileURLToPath(new URL('..', import.meta.url)), input, encoding: 'utf8', env: { ...process.env, XDG_CONFIG_HOME: mkdtempSync(join(tmpdir(), 'agy-config-')) } });
   return { status: run.status, out: run.stdout ? JSON.parse(run.stdout) : null };

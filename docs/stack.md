@@ -1,6 +1,6 @@
 # Stack
 
-This page lists the tools CedarLoom works with and where each part of the plugin lives in this repository. It is for readers who want to know how CedarLoom is built. The quick tour: [Concepts](https://cedarloom.github.io/cedarloom/concepts).
+This page lists the tools CedarLoom works with and where each part of the plugin lives in this repository. It is for readers who want to know how CedarLoom is built. The quick tour: [Concepts](https://cedarloom.github.io/cedarloom/concepts). How the parts work together: [Architecture](architecture.md).
 
 CedarLoom ships as one plugin, [cedarloom](../plugins/cedarloom), for Claude Code, Codex, Antigravity and OpenCode ([hosts](plugins.md#hosts)). It holds the workflow, repository, orchestration, rules and monitor features and the runtime adapters for Orca, T3 Code, Herdr and Paseo; `features` in `cedarloom.json` switch the hooks ([plugins](plugins.md#features)). The [`cedarloom` command](../cli/README.md) is an npm package. Install steps: [README](../README.md#install).
 
@@ -38,7 +38,7 @@ Each path with what it holds and how it reaches a session.
   - Linked as context the rules hook adds at session start, in Claude Code, Codex and Antigravity, and before each model request in OpenCode; no setup installs it as a rule file.
 - `plugins/*/skills/<name>`: the skills, described in [Skills](skills.md).
   - Linked as plugin skills `cedarloom:<name>`.
-- [plugins/cedarloom/claude-code/agents](../plugins/cedarloom/claude-code/agents): the workflow's subagents (review, recheck, verify, gather, research), each with its role's model and effort and its tools. The workflow starts the reviewer and the rechecker for each change, the verifier in the critical flow, and one research agent per item when research runs items in parallel.
+- [plugins/cedarloom/claude-code/agents](../plugins/cedarloom/claude-code/agents): the workflow's subagents (review, recheck, verify, gather, research), each with its role's model and effort and its tools. The workflow starts the reviewer and the rechecker for each change, the verifier for a research answer a critical change builds on, and one research agent per item when research runs items in parallel.
   - Linked as Claude Code plugin agents `cedarloom:<role>`; generated as Codex agent roles `cedarloom-<role>` and Antigravity subagents `<role>` in `agents/` ([hosts](plugins.md#hosts)).
 - [plugins/cedarloom/hooks/ask](../plugins/cedarloom/hooks/ask/ask.mts): refuses the question tool and plan mode while `/cedarloom:away` or the config key `mode` has the session away, and sets that state ([plugins](plugins.md#terminal-questions)).
   - Linked as Claude Code plugin hooks, on while the plugin is enabled and hooks are not disabled.

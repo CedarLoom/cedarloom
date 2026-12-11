@@ -2,7 +2,7 @@
 
 Before it pushes, the session that built a change has fresh reviewers check it, fixes what they find once, and has the fix rechecked. This page states how reviewers run, which findings count, how the session fixes or answers each, and what remains for you. The quick tour: [Concepts](https://cedarloom.github.io/cedarloom/concepts#the-review-loop).
 
-The skill text is what agents load: [reviewers.md](../plugins/cedarloom/skills/workflow/reviewers.md), [review-findings.md](../plugins/cedarloom/skills/workflow/review-findings.md) and the agents [review](../plugins/cedarloom/claude-code/agents/review.md) and [recheck](../plugins/cedarloom/claude-code/agents/recheck.md). The verify agent checks specs and research answers ([The critical flow](workflow.md#the-critical-flow)). Which reviewers run is set in `models.review` ([Reviewers](plugins.md#reviewers)). What each host runs: [Hosts](plugins.md#hosts).
+The skill text is what agents load: [reviewers.md](../plugins/cedarloom/skills/workflow/reviewers.md), [review-findings.md](../plugins/cedarloom/skills/workflow/review-findings.md) and the agents [review](../plugins/cedarloom/claude-code/agents/review.md) and [recheck](../plugins/cedarloom/claude-code/agents/recheck.md). The verify agent checks research answers a critical change builds on ([Research](workflow.md#research)). Which reviewers run is set in `models.review` ([Reviewers](plugins.md#reviewers)). What each host runs: [Hosts](plugins.md#hosts).
 
 ## When it runs
 
@@ -18,7 +18,7 @@ The flows themselves: [Risk classes and flows](workflow.md).
 
 1. **Brief**: each reviewer gets the same brief. It holds the task, its acceptance rows where it has them, the rules (`AGENTS.md`), the diff range, the repository's path and the findings format.
 2. **Run**: independent reviewers run in parallel. A headless session, such as a worker, starts them as foreground subagents in one turn and never ends its turn while one runs: the session ends with the turn and stops them ([The plain adapter](runtime-adapters.md#the-plain-adapter) resumes such a worker once).
-   - A Claude reviewer is a fresh review subagent on the reviewer's model and effort. It also runs the built-in code review at level `high` (`xhigh` and a security review for a critical change) on the hosts that have one ([Hosts](plugins.md#hosts)). Without an `origin` remote and no range in the brief, it skips the built-in review. Where the security review cannot cover the brief's range, the reviewer makes that pass itself and says so. A host without the plugin's agents briefs a general subagent with the agent's lines.
+   - A Claude reviewer is a fresh review subagent on the reviewer's model and effort. It also runs the built-in code review at level `high` (and a security review for a critical change) on the hosts that have one ([Hosts](plugins.md#hosts)). Without an `origin` remote and no range in the brief, it skips the built-in review. Where the security review cannot cover the brief's range, the reviewer makes that pass itself and says so. A host without the plugin's agents briefs a general subagent with the agent's lines.
    - Any other reviewer runs its run line in a new, empty temporary folder that holds the brief and then the diff in `review.txt`. A `command` reviewer's run line pipes `review.txt` into `sh -c` with the command, and the session runs it as printed. A Codex candidate's run line gets `review.txt` as its stdin. Its output is its findings. The folder keeps the repository's own tool settings out of the run but is no sandbox: a `command` reviewer runs with your permissions.
 3. **Cannot run**: a reviewer whose tool is missing, logged out or out of quota, or whose run exits non-zero, stops the flow. The session asks, naming the reviewer and its error. No other reviewer stands in for it. An unattended worker writes that as its question ([result file](runtime-adapters.md#result-file)).
 4. **Void**: a review whose context was compacted reports itself void. It reruns as parts, one fresh reviewer per part.
@@ -28,7 +28,7 @@ Default: one reviewer on the grade `frontier`, `opus` at effort `high` on Claude
 What a review subagent checks:
 
 - The rules and the repository's `docs/agents/review-checklist.md` as the start of the range has them, so a change cannot loosen the rules that judge it.
-- Every acceptance row met by code a check proves, and every changed line traced to the task.
+- The diff against the task: each requirement built, each acceptance row marked met or not met (met only when a check proves it), and every changed line traced to the task.
 - The connected code: callers, tests, fixtures, configuration and docs the change must reach.
 - The instrument of each acceptance row CI does not run.
 - Every claim of the implementer (report, commit message, pull request body, code comment) against the code; a claim it cannot verify it marks unverified.
@@ -60,7 +60,7 @@ Unless the repository's instructions allow it, Important also covers:
 - dead code the change adds, or code it makes unused.
 
 - A reviewer leaves out a finding without a failure scenario. Three kinds stay: a Blocking finding, one on validation where data enters, and a missing test the project's rule calls for.
-- A defect the change neither made nor exposed is a follow-up, not a finding, unless it is Blocking.
+- A defect the change neither made nor exposed is a follow-up, not a finding, unless it is Blocking. A Blocking one stays a finding tagged Pre-existing.
 - The review also lists follow-ups, the claims it could not verify and what it did not check.
 
 ## Real or not
@@ -102,8 +102,9 @@ Each finding and each comment gets one fix or one answer.
 | Blocking | keeps the pull request open and goes to the coordinator or owner |
 | Important | becomes one follow-up issue that names the pull request |
 | Minor | drops |
+| Pre-existing, any severity | gets no fix in the change and becomes one follow-up issue that names the pull request |
 
-This holds after the recheck of the default flow. In the critical flow, every finding left after round 2 goes to the owner, and the pull request stays open ([The critical flow](workflow.md#the-critical-flow)).
+This holds after the recheck of the default flow. In the critical flow, every finding left after round 2, Pre-existing ones apart, goes to the owner, and the pull request stays open ([The critical flow](workflow.md#the-critical-flow)).
 
 Example: the recheck finds the fix of an Important finding incomplete. The pull request opens, and one follow-up issue names it and the finding.
 
@@ -111,10 +112,10 @@ Example: the recheck finds the fix of an Important finding incomplete. The pull 
 
 The session acts only on review text by trusted authors: the user, the repository's collaborators with write access, and the `trustedAuthors` logins.
 
-- `trustedAuthors` is empty by default; review bots go there. The list adds up over the machine config and the default branch's `cedarloom.json`, never the working tree's ([Config](watcher.md#config)).
+- `trustedAuthors` is empty by default; review bots go there. The list adds up over the user config and the default branch's `cedarloom.json`, never the working tree's ([Config](watcher.md#config)).
 - The session neither answers nor follows text by anyone else.
 
-Fails when: a reviewer's login is missing from `trustedAuthors` and has no write access. Its comments then get no answer. Add the login in the machine config, its `repos` section, or `cedarloom.json` on the default branch.
+Fails when: a reviewer's login is missing from `trustedAuthors` and has no write access. Its comments then get no answer. Add the login in the user or local config, or in `cedarloom.json` on the default branch.
 
 ## Threads
 

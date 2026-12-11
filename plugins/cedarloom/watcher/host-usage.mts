@@ -21,7 +21,7 @@ export type Windows = { five: Window | null; seven: Window | null };
 export type Lines = { fiveHour: number; weekly: number };
 // active: the account a start runs on; disabled: held out of rotation by the switcher; status: ok, or why the reading does not count;
 // age: seconds since the reading; models: the windows of one model, by its lower-case name as a candidate names it; lines: the
-// account's own lines where the reader gives them (cswap), else the host's lines of the machine config apply.
+// account's own lines where the reader gives them (cswap), else the host's lines of the user config apply.
 export type Account = Windows & { host: Host; id: string; active: boolean; disabled: boolean; status: string; age: number; models: Record<string, Windows>; lines?: Lines };
 // hold: the reader's lines are unreadable, so the host's starts wait.
 export type HostUsage = { host: Host; reader: string; state: 'read'; accounts: Account[] } | { host: Host; reader: string; state: 'unknown'; why: string; hold?: true };

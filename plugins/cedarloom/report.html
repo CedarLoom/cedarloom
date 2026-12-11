@@ -52,11 +52,19 @@ td.n { text-align: right; }
   <section class="tiles" id="tiles"></section>
   <div id="tiles-table"></div>
   <section class="card"><h2>Tokens per day</h2><p class="sub" id="tokens-sub">Input, output and cache writes; cache reads left out.</p><fieldset class="choice" id="split"><legend>Split by</legend></fieldset><div class="plot"><canvas id="tokens"></canvas></div></section>
-  <section class="card"><h2>Task outcomes per day</h2><p class="sub">The watcher's tasks by how they ended: merged, closed, failed, stopped or timed out.</p><div class="plot"><canvas id="outcomes"></canvas></div></section>
+  <section class="card"><h2>Task outcomes per day</h2><p class="sub">The watcher's tasks by how they ended: merged, closed, failed, refused, stopped, timed out or stopped at a usage limit.</p><div class="plot"><canvas id="outcomes"></canvas></div></section>
   <section class="card"><h2>Task score per day</h2><p class="sub">The mean score, 0 to 100, of the tasks that ended that day.</p><div class="plot"><canvas id="score"></canvas></div></section>
   <section class="pair">
     <div class="card"><h2>Hours to merge per day</h2><p class="sub">The median hours from a merged task's start to its merge.</p><div class="plot"><canvas id="hours"></canvas></div></div>
     <div class="card"><h2>Rounds to merge per day</h2><p class="sub">The mean follow-up and conflict rounds of the merged tasks.</p><div class="plot"><canvas id="rounds"></canvas></div></div>
+  </section>
+  <section class="pair">
+    <div class="card"><h2>Hours from ready to merge per day</h2><p class="sub">The median hours from a merged issue's ready label to its merge.</p><div class="plot"><canvas id="lead"></canvas></div></div>
+    <div class="card"><h2>Merges per day</h2><p class="sub">The merged tasks per repository.</p><div class="plot"><canvas id="merges"></canvas></div></div>
+  </section>
+  <section class="pair">
+    <div class="card"><h2>Held starts by reason</h2><p class="sub">The starts the watcher held in the period, each once until its reason class changes; not filtered by host or repository.</p><div class="plot"><canvas id="held"></canvas></div></div>
+    <div class="card"><h2>Tokens per merge</h2><p class="sub">Input, output and cache writes per merged task, by model and host, over the merged tasks whose tokens are known.</p><div class="plot"><canvas id="merge-tokens"></canvas></div></div>
   </section>
   <section class="card"><h2>Phase shares</h2><p class="sub">Each phase's mean share of a task's time and tokens, this period and the one before.</p><div class="plot"><canvas id="phases"></canvas></div></section>
   <section class="card"><h2>Tasks by group</h2><p class="sub">Each task metric and the largest phase shares per group, this period beside the one before.</p><fieldset class="choice" id="by"><legend>Split by</legend></fieldset><div id="groups"></div></section>
@@ -240,6 +248,8 @@ const TASK_METRICS = [
   ['Task score', (rs) => mean(rs.map((r) => r.score)), decimal],
   ['Hours to merge', (rs) => median(rs.filter(isMerged).map((r) => r.hours)), decimal],
   ['Rounds to merge', (rs) => mean(rs.filter(isMerged).map((r) => r.rounds)), decimal],
+  ['Hours from ready to merge', (rs) => median(rs.filter((r) => isMerged(r) && r.lead !== null).map((r) => r.lead)), decimal],
+  ['Tokens per merge', (rs) => mean(rs.filter((r) => isMerged(r) && r.tokens !== null).map((r) => sum(r.tokens, (t) => t.tokens))), compact],
 ];
 // The phases of a task, and the mean share of phase p in the time or tokens (key) of the tasks rs that have that measure; a task of no
 // duration has no time shares.
@@ -295,7 +305,7 @@ const modelOf = (m) => (models.includes(m) ? m : 'other');
 // Task outcomes per day, stacked; each outcome keeps its color whichever occur.
 {
   const canvas = document.getElementById('outcomes');
-  const kinds = ['merged', 'closed', 'failed', 'stopped', 'timed out'];
+  const kinds = ['merged', 'closed', 'failed', 'refused', 'stopped', 'timed out', 'limit'];
   const series = kinds.map((k) => perDay(TASKS.filter((r) => r.outcome === k), () => 1));
   new Chart(canvas, {
     type: 'bar',
@@ -306,7 +316,7 @@ const modelOf = (m) => (models.includes(m) ? m : 'other');
 }
 
 // Task score, hours and rounds to merge per day, from the task metrics.
-for (const [id, m] of [['score', 1], ['hours', 2], ['rounds', 3]]) {
+for (const [id, m] of [['score', 1], ['hours', 2], ['rounds', 3], ['lead', 4]]) {
   const canvas = document.getElementById(id);
   const [label, , format] = TASK_METRICS[m];
   new Chart(canvas, {
@@ -315,6 +325,25 @@ for (const [id, m] of [['score', 1], ['hours', 2], ['rounds', 3]]) {
     options: { interaction: { mode: 'index', intersect: false }, plugins: { legend: legend(1), tooltip: { callbacks: { label: (c) => `${label}: ${format.format(c.parsed.y)}` } } }, scales: { x: { grid: { display: false } }, y: { beginAtZero: true } } },
   });
   table(canvas, ['Day', label], DAYS.map((d, i) => [d, taskSeries[m][i] === null ? '' : format.format(taskSeries[m][i])]));
+}
+
+// Merges per day, stacked per repository: past eight, the seven with the most merges and other.
+{
+  const canvas = document.getElementById('merges');
+  const merged = TASKS.filter(isMerged);
+  const name = (r) => r.repo ?? 'no repository';
+  const counts = new Map();
+  for (const r of merged) counts.set(name(r), (counts.get(name(r)) ?? 0) + 1);
+  const order = [...counts.keys()].sort((a, b) => counts.get(b) - counts.get(a) || (a < b ? -1 : 1));
+  const repos = order.length > 8 ? [...order.slice(0, 7), 'other'] : order;
+  const of = (r) => (repos.includes(name(r)) ? name(r) : 'other');
+  const series = repos.map((g) => perDay(merged.filter((r) => of(r) === g), () => 1));
+  new Chart(canvas, {
+    type: 'bar',
+    data: { labels: DAYS, datasets: repos.map((g, i) => ({ label: g, data: series[i], backgroundColor: SERIES[i], borderColor: SURFACE, borderWidth: 1, borderRadius: i === repos.length - 1 ? 4 : 0, maxBarThickness: 24 })) },
+    options: { plugins: { legend: legend(repos.length), tooltip: { mode: 'index', callbacks: { label: (c) => `${c.dataset.label}: ${full.format(c.parsed.y)}` } } }, scales: { x: { stacked: true, grid: { display: false } }, y: { stacked: true, beginAtZero: true, ticks: { precision: 0 } } } },
+  });
+  table(canvas, ['Day', ...repos], DAYS.map((d, i) => [d, ...series.map((s) => s[i])]));
 }
 
 // Phase shares: per phase, its mean share of a task's time, and of its tokens over the tasks whose tokens are known.
@@ -375,11 +404,11 @@ for (const [id, m] of [['score', 1], ['hours', 2], ['rounds', 3]]) {
   table(canvas, ['Day', 'Tool calls', 'Errors', 'Error rate'], DAYS.map((d, i) => [d, callsPerDay[i], errorsPerDay[i], ratePerDay[i] === null ? '' : percent.format(ratePerDay[i])]));
 }
 
-// Ranked horizontal bars of the ten largest; with errors, the error part of each bar is a second, labeled series.
+// Ranked horizontal bars of the largest, at most max of them; with errors, the error part of each bar is a second, labeled series.
 // A click on a bar passes its name to onPick, when given.
-function ranked(id, rows, unit, withErrors, onPick) {
+function ranked(id, rows, unit, withErrors, onPick, max = 10) {
   const canvas = document.getElementById(id);
-  const top = rows.sort((a, b) => b.count - a.count || (a.name < b.name ? -1 : 1)).slice(0, 10);
+  const top = rows.sort((a, b) => b.count - a.count || (a.name < b.name ? -1 : 1)).slice(0, max);
   const datasets = [{ label: withErrors ? `${unit} without error` : unit, data: top.map((r) => r.count - (r.errors ?? 0)), backgroundColor: SERIES[0], borderColor: SURFACE, borderWidth: 1, borderRadius: withErrors ? 0 : 4, maxBarThickness: 24 }];
   if (withErrors) datasets.push({ label: 'Errors', data: top.map((r) => r.errors), backgroundColor: token('--critical'), borderColor: SURFACE, borderWidth: 1, borderRadius: 4, maxBarThickness: 24 });
   new Chart(canvas, {
@@ -408,6 +437,21 @@ ranked('tools', totals('tool'), 'Calls', true);
   const byProject = new Map();
   for (const r of scan.tokens) byProject.set(r.project, (byProject.get(r.project) ?? 0) + spent(r));
   ranked('projects', [...byProject].map(([name, count]) => ({ name, count })), 'Tokens', false, pick);
+}
+
+// Held starts per reason over the period, and tokens per merged task per model and host: each pair's tokens over the merged tasks
+// with known tokens, so the bars add up to the mean tokens per merge. Both show every entry, so they add up to their totals.
+{
+  const reasons = new Map();
+  for (const r of DATA.held) reasons.set(r.reason, (reasons.get(r.reason) ?? 0) + r.count);
+  ranked('held', [...reasons].map(([name, count]) => ({ name, count })), 'Holds', false, undefined, Infinity);
+  const known = TASKS.filter((r) => isMerged(r) && r.tokens !== null);
+  const pairs = new Map();
+  for (const t of known.flatMap((r) => r.tokens)) {
+    const name = `${t.model} (${HOSTS[t.host] ?? t.host})`;
+    pairs.set(name, (pairs.get(name) ?? 0) + t.tokens);
+  }
+  ranked('merge-tokens', [...pairs].map(([name, n]) => ({ name, count: Math.round(n / known.length) })), 'Tokens per merge', false, undefined, Infinity);
 }
 
 // Mishap causes as a heat strip: one row per cause, one cell per day from the first Seen date to today.

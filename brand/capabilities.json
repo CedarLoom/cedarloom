@@ -68,7 +68,7 @@
     },
     {
       "id": "cli",
-      "text": "Starts, stops and steers the watcher and edits the machine config from any terminal.",
+      "text": "Starts, stops and steers the watcher and edits the user config from any terminal.",
       "owner": "@cedarloom/cli"
     }
   ]

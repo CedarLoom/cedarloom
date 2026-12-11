@@ -6,7 +6,7 @@ The adapter is one command, [`adapter/t3code.mts`](../../plugins/cedarloom/adapt
 
 ## Install
 
-The adapter ships in the `cedarloom` plugin, as one command that Node.js runs as it is. Choose it by setting the machine config's `runtime` to `"t3code"` ([adapters for other runtimes](../runtime-adapters.md#adapters-for-other-runtimes)). Nothing else installs.
+The adapter ships in the `cedarloom` plugin, as one command that Node.js runs as it is. Choose it by setting the user config's `runtime` to `"t3code"` ([adapters for other runtimes](../runtime-adapters.md#adapters-for-other-runtimes)). Nothing else installs.
 
 It needs Node.js 22.18 or later in the 22 line, or 24.3 or later.
 

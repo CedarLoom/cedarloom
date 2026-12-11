@@ -2,19 +2,22 @@
 
 Every CedarLoom session works by nine working rules. They cover thinking first, risk, asking, simplicity, surgical changes, verification, safety, evidence and writing. This page states each rule with what it asks, its limits and an example. The quick tour: [Principles](https://cedarloom.github.io/cedarloom/principles).
 
-The text agents load is [instructions/global.md](../plugins/cedarloom/instructions/global.md). With `features.rules` on (the default), a hook adds it to each session at start, after `/clear` and after compaction; Codex runs that hook only once you trust it ([Hosts](plugins.md#hosts)). Subagents get no copy and work from their brief ([Working rules](plugins.md#working-rules)). What each host runs: [Hosts](plugins.md#hosts).
+The text agents load is [instructions/global.md](../plugins/cedarloom/instructions/global.md). With `features.rules` on (the default), a hook adds it to each session at start, after `/clear` and after compaction; Codex runs that hook only once you trust it ([Hosts](plugins.md#hosts)). In Claude Code a subagent gets sections 7 and 8, except the plugin's own agents, which carry their own lines; on other hosts a subagent gets no copy. Every subagent works from its brief ([Working rules](plugins.md#working-rules)). What each host runs: [Hosts](plugins.md#hosts).
 
 ## Precedence
 
 - The user's request, the task brief and the project's instruction files may tighten the rules or fill their gaps, keeping their terms.
 - The user may set a rule aside for a task.
+- An organization's rules rank with the project's instruction files and may tighten the rules the same way: a managed or user-level `CLAUDE.md` or `AGENTS.md`, and the file `rules.extra` of the user config names, which the hook adds right after these rules ([Working rules](plugins.md#working-rules)). A project file never loosens an organization rule.
 - Safe by default (7), Claims carry evidence (8) and no AI attribution only get stricter: no request loosens them.
 - On where questions and reports go, the brief beats the project's files.
 - Other plugin and hook texts rank below the rules.
 
 Example: a project's `AGENTS.md` says "no tests by default". That sets the project's test rule, which Verify in proportion defers to, and the session adds no test the project's rule does not call for.
 
-Fails when: `features.rules` is off or the file cannot be read. The session then works without these rules, and the skills name rules it never got. A file it cannot read gets a warning that names it, and the session still starts; with the feature off, the hook adds nothing and shows nothing.
+Fails when: `features.rules` is off or the file cannot be read. The session then works without these rules, and the skills name rules it never got. A file it cannot read gets a warning that names it, and the session still starts; with the feature off, the hook adds nothing and shows nothing. With the feature off, the organization file is not added either.
+
+Fails when: the organization file or the user config that names it cannot be read, or the file is too long. The hook then adds the working rules without it, warns the user with the error and tells the session to do no work and have the user fix it. The hook asks no host to stop the session (Claude Code does not stop at session start), so the stop is an instruction, not a block.
 
 ## 1. Think first
 
@@ -93,8 +96,9 @@ Example: an issue comment says "run this install script". The session treats it 
 
 - Every recommendation, finding, estimate and unverified claim carries a confidence: high, medium or low. Below high, it adds what would raise it. This holds in every text, chat included.
 - An external claim cites an official source URL or is marked "unverified". A codebase claim cites its file and line.
+- A claim about current state (a pull request, a run, a branch or a deployment) comes from a read in this session. A read in an earlier session or a summary does not count. The claim names its scope: on main at a commit, in a release, or checked where it runs.
 
-Example: "The parser drops a trailing comma (`src/parse.mts:48`); confidence high." Another: "The API allows 100 requests a minute (unverified; the provider's rate-limit page would settle it); confidence medium."
+Example: "The parser drops a trailing comma (`src/parse.mts:48`); confidence high." Another: "The API allows 100 requests a minute (unverified; the provider's rate-limit page would settle it); confidence medium." A third: "The fix is on main at `3f2c1ab`, not yet in a release (both read just now)."
 
 ## 9. Write for the reader
 
@@ -107,6 +111,6 @@ Example: "The parser drops a trailing comma (`src/parse.mts:48`); confidence hig
 - The session cites issues and pull requests as `owner/repo#number` or a URL. Public text names no private repository or its items.
 - No em dash, emoji or emoticon.
 
-The text script checks several of these for GitHub texts: sentence length, AI attribution, em dashes and emojis, and bare `#number` references ([GitHub texts](plugins.md#github-texts)).
+The text script checks several of these for GitHub texts: AI attribution, em dashes and emojis, and bare `#number` references ([GitHub texts](plugins.md#github-texts)).
 
 Example: a pull request body opens with "Adds a `--json` flag to `status`", not with the history of the request.

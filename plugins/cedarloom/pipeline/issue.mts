@@ -1,7 +1,7 @@
 // A ready issue as one trusted value, for the coordinate skill: `node issue.mts <owner/repo> <number> --json`, run in the clone.
 // Without a number it prints the repository and its default branch: { repo, base }, after the same name check.
 // The pipeline's issue step: `node issue.mts <job folder>` writes the value to issue.json there (docs/pipeline.md).
-// Code, not a session, decides whose text counts: the repository owner, a trustedAuthors login of the machine config and the default
+// Code, not a session, decides whose text counts: the repository owner, a trustedAuthors login of the user config and the default
 // branch's cedarloom.json (never a clone's or a pull request's), or a member or collaborator with write access (precheck.mjs).
 // A closed issue gives reason issue-closed, one by an untrusted author untrusted-issue, both without its text; neither starts anything.
 import { execFileSync } from 'node:child_process';
