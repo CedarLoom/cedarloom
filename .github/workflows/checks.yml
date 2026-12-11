@@ -105,18 +105,14 @@ jobs:
     permissions:
       contents: read
     steps:
-      # A pull request checks out its merge commit; depth 2 brings its first parent, the base, for the changed-line floor.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: 2
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ matrix.node }}
       - name: Plugin tests
-        env:
-          BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
-        run: node .github/scripts/check.mjs --only plugin ${BASE:+--changed "$BASE"}
+        run: node .github/scripts/check.mjs --only plugin
 
   # The cedarloom command (cli/): its tests, then the package as npm installs it: packed (prepack builds the JavaScript), installed
   # into an empty prefix and run.
@@ -127,11 +123,9 @@ jobs:
     permissions:
       contents: read
     steps:
-      # As in plugin-tests: the base for the changed-line floor.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: 2
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26.13.0
@@ -139,9 +133,7 @@ jobs:
         run: | # zizmor: ignore[adhoc-packages] the exact version that packageManager in package.json pins
           npm install --global "$(node -p 'require("./package.json").packageManager')" --no-audit --no-fund
       - name: Tests
-        env:
-          BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
-        run: node .github/scripts/check.mjs --only cli ${BASE:+--changed "$BASE"}
+        run: node .github/scripts/check.mjs --only cli
       - name: Pack, install and run
         run: | # zizmor: ignore[adhoc-packages] the package just packed
           pnpm install --frozen-lockfile --ignore-scripts

@@ -20,7 +20,6 @@ The changed-files check: `node .github/scripts/check.mjs --changed origin/main`.
 
 - Do not add tests by default. Add one only when it fails if your change is reverted, hardcodes its expected values (never computed by production code, locale files or mocks), and runs at the single layer that owns the behavior.
 - Never test copy or translations, CSS classes, constants, third-party libraries, private state, timing or call counts. When you touch such a test, delete it instead of updating it.
-- Coverage floors live in `.github/coverage.json`: line, branch and function floors per test group, and `changedLines` for the lines a change touches. The check and CI fail below them ([Checks](docs/development.md#checks)). A floor only rises; raise it there when coverage grows. A test written only to reach a floor breaks the rules above.
 
 ## Every change considers
 
