@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -33,7 +33,7 @@ test('fill lists the screenshots of seven changed views as proof of a pull reque
   assert.ok(pr.text.includes('- Audit log: ![Audit log before](./audit-log-before.png) ![Audit log after](./audit-log-after.png)\n\n'));
 });
 
-test('fill refuses missing, unknown, too many and too long fields', () => {
+test('fill refuses missing, unknown and too many fields', () => {
   assert.deepEqual(problems('comment', { points: ['One.'], extra: 'x' }), ['extra: unknown field', 'summary: missing']);
   assert.deepEqual(problems('goal', { summary: 'Ship it.', done: ['a', 'b', 'c', 'd', 'e', 'f'], size: 'XL' }), ['done: 6 items, not 1 to 5', 'size: one of S, M, L']);
 });
@@ -43,6 +43,7 @@ test('lint checks no sentence lengths or sentence counts, only the word caps of 
   const file = join(root, 'body.md');
   writeFileSync(file, `${'word '.repeat(40).trim()}.\n`);
   const out = execFileSync(process.execPath, [fileURLToPath(new URL('../skills/workflow/text.mts', import.meta.url)), 'check', file], { encoding: 'utf8' });
+  rmSync(root, { recursive: true });
   assert.equal(out, '');
   assert.deepEqual(problems('comment', { summary: 'One. Two. Three. Four.' }), []);
   assert.deepEqual(problems('bug', { summary: 'It fails.', impact: 'All users.', steps: [`${'Click '.repeat(21).trim()}.`], expected: 'It works.', actual: 'It fails.', evidence: ['The log.'] }), ['steps[0]: 21 words, over 20']);
@@ -62,6 +63,7 @@ test('lint refuses a #number without its repository, outside code', () => {
     'paragraph 1: #406 names no repository (write owner/repo#number or a URL)',
     'paragraph 1: directory#111 names no repository (write owner/repo#number or a URL)',
   ]);
+  assert.deepEqual(check('Fixed in #406.', 'Fixed in #406.'), []);
   assert.deepEqual(check('#406 is fixed.\n\n## Summary'), ['paragraph 1: #406 names no repository (write owner/repo#number or a URL)']);
   assert.deepEqual(check('Fixed in CedarLoom/cedarloom#406, see `#1` and https://github.com/a/b/pull/2#issuecomment-3.'), []);
 });
