@@ -48,6 +48,7 @@ export const USAGE = `usage: cedarloom <command>
   watch add <owner>                watch every repository of a GitHub user or organization
   watch add <owner/repo> [<path>]  watch a repository: its clone's path, or none when its owner is watched
   watch remove <owner | owner/repo>
+  watch list [--json]              the repositories the watcher polls, with whether each is paused and whether it merges there
   pause | resume <owner/repo>      start and merge nothing in a watched repository, or again
   merge on | off <owner/repo>      let the watcher merge there, or not
   update                           update the plugin host's plugin and this command, and restart a running watcher; its workers keep running
@@ -79,6 +80,7 @@ export type Command =
   | { name: 'overview'; json: boolean; since: number }
   | { name: 'tasks'; args: string[] }
   | { name: 'watch add' | 'watch remove'; target: string; path?: string }
+  | { name: 'watch list'; json: boolean }
   | { name: 'logs'; follow: boolean; lines: number }
   | { name: 'pause' | 'resume'; repo: string }
   | { name: 'merge'; on: boolean; repo: string }
@@ -177,7 +179,8 @@ export function parse(argv: string[]): Command {
       return { name: `queue ${second}`, issue: third, position: Number(fourth) };
     }
     case 'watch': {
-      if (second !== 'add' && second !== 'remove') throw new Usage('watch add | remove <owner or owner/repo>');
+      if (second === 'list' && (argv.length === 2 || (argv.length === 3 && third === '--json'))) return { name: 'watch list', json: third === '--json' };
+      if (second !== 'add' && second !== 'remove') throw new Usage('watch add | remove <owner or owner/repo> | watch list [--json]');
       const name = `watch ${second}` as const;
       if (third !== undefined && LOGIN.test(third)) {
         count(3);
@@ -1175,7 +1178,7 @@ function resolved(input: string | undefined, ...args: string[]) {
   return JSON.parse(out.stdout) as Resolved;
 }
 type WatchEntry = { path?: string; priority?: string; enabled?: boolean };
-type Resolved = { merge: boolean; runtime: string; maxWorkers: number | 'auto'; usage: { lines: Record<string, { fiveHour: number; weekly: number; layer: 'user' | 'default' }> }; watch: { owners: Record<string, { priority?: string; enabled?: boolean; repos: Record<string, WatchEntry> }>; repos: Record<string, WatchEntry> } };
+type Resolved = { merge: boolean; runtime: string; maxWorkers: number | 'auto'; usage: { lines: Record<string, { fiveHour: number; weekly: number; layer: 'user' | 'default' }> }; watch: { owners: Record<string, { priority?: string; enabled?: boolean; repos: Record<string, WatchEntry> }>; repos: Record<string, WatchEntry>; paused: string[] } };
 // Whether the watcher touches repo, as enabledOf in the plugin's watcher/order.mts decides: its own entry's enabled, else its owner's, else true.
 function enabledOf({ watch }: Resolved, repo: string): boolean {
   const owner = Object.entries(watch.owners).find(([login]) => same(login, repo.split('/')[0] ?? ''))?.[1];
@@ -1190,8 +1193,7 @@ const DISCOVER = 'query($owner: String!, $endCursor: String) { repositoryOwner(l
 type Listed = { nameWithOwner: string; isArchived: boolean; isFork: boolean; viewerPermission: string | null };
 // The watched repositories: those with a watch entry, and each switched-on watch.owners login's own ones, not archived or forks, that
 // it can push to; of them those switched on.
-function watchedRepos(): string[] {
-  const cfg = resolved(undefined);
+function watchedRepos(cfg = resolved(undefined)): string[] {
   const { watch } = cfg;
   const all = new Map<string, string>();
   for (const owner of Object.keys(watch.owners).filter((o) => watch.owners[o]?.enabled !== false)) {
@@ -1203,6 +1205,16 @@ function watchedRepos(): string[] {
   }
   for (const repo of entryNames(cfg)) all.set(repo.toLowerCase(), repo);
   return [...all.values()];
+}
+
+// watch list: each watched repository, by name, with whether it is paused and whether the watcher merges there.
+function watchList(json: boolean) {
+  const cfg = resolved(undefined);
+  const repos = watchedRepos(cfg).sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase()))
+    .map((repo) => ({ repo, paused: cfg.watch.paused.some((p) => same(p, repo)), merge: mergeOn(repo) }));
+  if (json) return console.log(JSON.stringify({ repos }, null, 2));
+  const width = Math.max(0, ...repos.map((r) => r.repo.length));
+  for (const r of repos) console.log(`${r.repo.padEnd(width)}  merge ${r.merge ? 'on' : 'off'}${r.paused ? '  paused' : ''}`);
 }
 
 type CheckRun = { name?: string; workflowName?: string; context?: string; status?: string; conclusion?: string; state?: string; startedAt?: string; completedAt?: string };
@@ -1861,6 +1873,7 @@ async function main(c: Command) {
     case 'update': return update();
     case 'doctor': if (await doctor(c.json)) process.exitCode = 1; return;
     case 'todo': return todo(c);
+    case 'watch list': return watchList(c.json);
     case 'report': return usageReport(c);
     // The plugin's lint prints its findings and exits 0, 1 on an error or 2 on a usage error; its status is this command's.
     case 'lint': {
