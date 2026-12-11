@@ -59,7 +59,7 @@ function setup(machine) {
   const file = join(home, 'config', 'cedarloom', 'cedarloom.json');
   mkdirSync(join(home, 'config', 'cedarloom'), { recursive: true });
   writeFileSync(file, machine);
-  const env = { ...process.env, HOME: home, CLAUDE_CONFIG_DIR: join(home, 'claude'), XDG_CONFIG_HOME: join(home, 'config'), XDG_STATE_HOME: join(home, 'state'), XDG_CACHE_HOME: join(home, 'cache') };
+  const env = { ...process.env, HOME: home, CLAUDE_CONFIG_DIR: join(home, 'claude'), XDG_CONFIG_HOME: join(home, 'config'), XDG_STATE_HOME: join(home, 'state'), XDG_CACHE_HOME: join(home, 'cache'), CODEX_HOME: join(home, 'codex') };
   delete env.CLAUDE_CODE_PLUGIN_CACHE_DIR;
   const run = (extra) => (...args) => spawnSync(process.execPath, [CLI, ...args], { env: { ...env, ...extra }, encoding: 'utf8' });
   return { home, file, cli: Object.assign(run({}), { env: run }) };

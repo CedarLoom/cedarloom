@@ -987,25 +987,32 @@ const githubRepo = (text: unknown) => {
   return REPO.test(repo) ? repo : undefined;
 };
 const SHA = /^[0-9a-f]{40}$/;
+// A file that lists installed items: undefined while missing; unreadable or invalid, it throws, so doctor skips the Directory with its name.
+const readListing = (file: string): unknown => {
+  try { return JSON.parse(readFileSync(file, 'utf8')); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw new Error(`${file}: not read: ${(e as Error).message}`); }
+  return undefined;
+};
 
 // An installed item: its GitHub location as owner/repo/path and its Directory id, both null where it has none, and the installed
 // commit where its host records one.
 type Installed = { kind: 'skill' | 'plugin'; name: string; host?: string; source: string | null; id: string | null; commit: string | null };
 
 // A plugin of a marketplace, located and identified as the Directory's collector does: by its GitHub location, unless that is the
-// marketplace's own or it has none, then by marketplace and name. Unlisted in its catalog or off GitHub, it has no id.
-function pluginItem(host: string, plugin: string, marketSource: unknown, catalogFile: string | undefined, sha: unknown): Installed {
+// marketplace's own or it has none, then by marketplace and name. Unlisted in its catalog or off GitHub, it has no id. A sha of the
+// marketplace's clone is the plugin's commit only where the plugin sits in the marketplace's repository.
+function pluginItem(host: string, plugin: string, marketSource: unknown, catalogFile: string | undefined, sha: unknown, shaOfMarket = false): Installed {
   const name = plugin.slice(0, plugin.lastIndexOf('@'));
   const marketRepo = githubRepo(marketSource);
-  const listed = catalogFile ? (readJson(catalogFile) as { plugins?: unknown } | undefined)?.plugins : undefined;
+  const listed = catalogFile ? (readListing(catalogFile) as { plugins?: unknown } | undefined)?.plugins : undefined;
   const source = Array.isArray(listed) ? listed.filter(isObject).find((p) => p['name'] === name)?.['source'] : undefined;
   const repo = typeof source === 'string' ? marketRepo : isObject(source) ? githubRepo(source['repo'] ?? source['url']) : undefined;
   const path = cleanPath(typeof source === 'string' ? source : isObject(source) && typeof source['path'] === 'string' ? source['path'] : '');
   const location = repo && locationId(repo, path), own = marketRepo && locationId(marketRepo, '');
+  const inMarket = typeof source === 'string' || (!!repo && repo.toLowerCase() === marketRepo?.toLowerCase());
   return {
     kind: 'plugin', name: plugin, host, source: repo ? (path ? `${repo}/${path}` : repo) : null,
     id: source === undefined ? null : location && location !== own ? location : own ? `${own}._.${idSegment(name).toLowerCase()}` : null,
-    commit: typeof sha === 'string' && SHA.test(sha) ? sha : null,
+    commit: typeof sha === 'string' && SHA.test(sha) && (!shaOfMarket || inMarket) ? sha : null,
   };
 }
 
@@ -1015,7 +1022,7 @@ function pluginItem(host: string, plugin: string, marketSource: unknown, catalog
 function installedItems(): Installed[] {
   const items: Installed[] = [];
   const own = `${PLUGIN}@${MARKETPLACE}`;
-  const lock = readJson(join(homedir(), '.agents', '.skill-lock.json'));
+  const lock = readListing(join(homedir(), '.agents', '.skill-lock.json'));
   for (const [name, s] of Object.entries(isObject(lock) && isObject(lock['skills']) ? lock['skills'] : {})) {
     if (!isObject(s) || s['sourceType'] === 'local') continue;
     const repo = s['sourceType'] === 'github' ? githubRepo(s['source']) : undefined;
@@ -1027,7 +1034,7 @@ function installedItems(): Installed[] {
     });
   }
   const recordsFile = installedList();
-  const records = readJson(recordsFile), markets = readJson(join(dirname(recordsFile), 'known_marketplaces.json'));
+  const records = readListing(recordsFile), markets = readListing(join(dirname(recordsFile), 'known_marketplaces.json'));
   for (const [plugin, list] of Object.entries(isObject(records) && isObject(records['plugins']) ? records['plugins'] : {})) {
     const installs = Array.isArray(list) ? list.filter(isObject) : [];
     const record = installs.find((r) => r['scope'] === 'user') ?? installs[0];
@@ -1039,15 +1046,15 @@ function installedItems(): Installed[] {
   }
   const codex = codexHome();
   let tables = new Map<string, Record<string, string>>();
-  try { tables = tomlTables(readFileSync(join(codex, 'config.toml'), 'utf8')); } catch { /* no config: no plugin */ }
+  try { tables = tomlTables(readFileSync(join(codex, 'config.toml'), 'utf8')); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw new Error(`${join(codex, 'config.toml')}: not read: ${(e as Error).message}`); }
   for (const header of tables.keys()) {
     const plugin = /^plugins\."([^"]+@[^"/]+)"$/.exec(header)?.[1];
     if (!plugin || plugin === own) continue;
     const market = plugin.slice(plugin.lastIndexOf('@') + 1);
     // Codex clones each marketplace there, with the commit it installed from.
     const clone = join(codex, '.tmp', 'marketplaces', market);
-    const revision = (readJson(join(clone, '.codex-marketplace-install.json')) as { revision?: unknown } | undefined)?.revision;
-    items.push(pluginItem('Codex', plugin, tables.get(`marketplaces.${market}`)?.['source'], join(clone, '.claude-plugin', 'marketplace.json'), revision));
+    const revision = (readListing(join(clone, '.codex-marketplace-install.json')) as { revision?: unknown } | undefined)?.revision;
+    items.push(pluginItem('Codex', plugin, tables.get(`marketplaces.${market}`)?.['source'], join(clone, '.claude-plugin', 'marketplace.json'), revision, true));
   }
   return items;
 }
@@ -1084,7 +1091,7 @@ async function directoryFindings(): Promise<Check[]> {
     try {
       if (id && entry) rating = await ratingOf(kind, id, entry);
     } catch (e) {
-      return { id: check, status: 'skipped', text: printable(`${label}: rating not read: ${(e as Error).message}`) };
+      return { id: check, status: 'skipped', text: printable(`${label}: rating not read: ${(e as Error).message}`), directory: { source, installedCommit: commit, rating: null } };
     }
     const differs = rating?.ratedCommit && commit && rating.ratedCommit !== commit ? `, installed commit ${commit.slice(0, 12)} is not the rated ${rating.ratedCommit.slice(0, 12)}` : '';
     const text = rating ? `score ${rating.score}, ${rating.flags.length ? `flags ${rating.flags.join(', ')}` : 'no flags'}${differs}` : 'unrated';
