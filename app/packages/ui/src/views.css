@@ -1,0 +1,175 @@
+/* The page: the brand, the navigation and the theme switch beside the main content, above it on a phone. */
+.shell {
+  display: grid;
+  grid-template-columns: 14.75rem minmax(0, 1fr);
+  min-height: 100vh;
+}
+
+.side {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--cl-space-lg);
+  padding: var(--cl-space-lg) var(--cl-space-sm-md);
+  border-right: 1px solid var(--cl-line);
+}
+
+.brand {
+  padding: 0 var(--cl-space-xs);
+  font-size: 1.0625rem;
+  font-weight: 650;
+}
+
+.nav {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cl-space-lg);
+}
+
+.nav-label {
+  display: block;
+  padding: 0 var(--cl-space-xs) var(--cl-space-2xs);
+  color: var(--cl-ink-2);
+  font-size: var(--cl-type-caption-font-size);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.nav ul {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.nav a {
+  display: flex;
+  align-items: center;
+  gap: var(--cl-space-xs);
+  min-height: 2.125rem;
+  padding: 0 var(--cl-space-xs);
+  border-radius: var(--cl-radius-md);
+  color: var(--cl-ink-2);
+  font-weight: 500;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.nav a:hover,
+.nav a[aria-current="page"] {
+  background: var(--cl-raised);
+  color: var(--cl-ink);
+}
+
+.nav a[aria-current="page"] {
+  font-weight: 600;
+}
+
+.nav a[aria-current="page"] svg {
+  color: var(--cl-accent);
+}
+
+.shell a:focus-visible {
+  outline: 2px solid var(--cl-focus);
+  outline-offset: 2px;
+}
+
+.theme {
+  margin-top: auto;
+}
+
+main {
+  min-width: 0;
+  padding: var(--cl-space-xl) clamp(1rem, 4vw, 3rem) var(--cl-space-2xl);
+}
+
+/* The main content takes the focus only to start the next Tab there. */
+main:focus {
+  outline: none;
+}
+
+.skip {
+  position: absolute;
+  top: var(--cl-space-xs);
+  left: var(--cl-space-xs);
+  z-index: 10;
+  padding: var(--cl-space-xs) var(--cl-space-sm-md);
+  border-radius: var(--cl-radius-md);
+  background: var(--cl-page);
+  color: var(--cl-ink);
+  transform: translateY(-200%);
+}
+
+.skip:focus {
+  transform: none;
+}
+
+@media (max-width: 48em) {
+  .shell {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .side {
+    position: static;
+    height: auto;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--cl-space-xs) var(--cl-space-md);
+    padding: var(--cl-space-sm-md) var(--cl-space-md) 0;
+    border-right: 0;
+    border-bottom: 1px solid var(--cl-line);
+  }
+
+  .theme {
+    margin: 0 0 0 auto;
+  }
+
+  .nav {
+    flex-basis: 100%;
+    flex-direction: row;
+    overflow-x: auto;
+    gap: var(--cl-space-md);
+    /* Room for the focus ring, which the scrolling navigation would clip. */
+    padding: var(--cl-space-2xs) var(--cl-space-2xs) var(--cl-space-xs);
+  }
+
+  .nav-group {
+    display: flex;
+    align-items: center;
+  }
+
+  .nav ul {
+    flex-direction: row;
+  }
+
+  main {
+    padding: var(--cl-space-lg) var(--cl-space-md) var(--cl-space-xl);
+  }
+
+  /* On a phone, every control is at least 44 px tall. */
+  .skip,
+  .shell td .mantine-Anchor-root {
+    display: inline-flex;
+    align-items: center;
+  }
+
+  .skip,
+  .shell td .mantine-Anchor-root,
+  .nav a,
+  .shell .mantine-Button-root,
+  .shell .mantine-NativeSelect-input {
+    min-height: var(--cl-size-target-coarse);
+  }
+
+  .shell .mantine-ActionIcon-root {
+    min-width: var(--cl-size-target-coarse);
+    min-height: var(--cl-size-target-coarse);
+  }
+}

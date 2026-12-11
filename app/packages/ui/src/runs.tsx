@@ -6,6 +6,8 @@ import { text } from './message.ts';
 import { Listing } from './listing.tsx';
 import { focused, Load } from './load.tsx';
 import { Undo } from './undo.tsx';
+import { StatusBadge } from './badge.tsx';
+import { When } from './when.tsx';
 
 declare module '@tanstack/react-router' {
   interface HistoryState {
@@ -54,7 +56,9 @@ export const Run = ({ client, id }: { client: Api; id: string }): ReactNode => (
       {(run) => (
         <>
           <Title order={2}>{run.id}</Title>
-          <Text>{text('ui.run.status', { status: run.status })}</Text>
+          <StatusBadge kind="run" status={run.status}>
+            {text('ui.run.status', { status: run.status })}
+          </StatusBadge>
           <Listing
             columns={['operation', 'path', 'status']}
             rows={run.operations.map(({ kind, path, status }, index) => [
@@ -62,7 +66,9 @@ export const Run = ({ client, id }: { client: Api; id: string }): ReactNode => (
               String(index),
               text('ui.operation.kind', { kind }),
               path,
-              text('ui.operation.status', { status }),
+              <StatusBadge kind="operation" status={status}>
+                {text('ui.operation.status', { status })}
+              </StatusBadge>,
             ])}
             empty={text('ui.run.empty')}
           />
@@ -100,8 +106,10 @@ export const Runs = ({ client }: { client: Api }): ReactNode => {
             </Anchor>,
             action,
             subject,
-            text('ui.run.status', { status }),
-            startedAt,
+            <StatusBadge kind="run" status={status}>
+              {text('ui.run.status', { status })}
+            </StatusBadge>,
+            <When time={startedAt} />,
           ])}
           empty={text('ui.runs.empty')}
         />

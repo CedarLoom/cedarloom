@@ -1,11 +1,12 @@
-import { Tabs } from '@mantine/core';
+import './views.css';
+import { Text, Title } from '@mantine/core';
 import {
   createRootRouteWithContext,
   createRoute,
   createRouter,
+  Link,
   Outlet,
   useLocation,
-  useNavigate,
 } from '@tanstack/react-router';
 import {
   Activity,
@@ -18,10 +19,11 @@ import {
   Wrench,
   Zap,
 } from 'lucide-react';
-import type { ReactNode } from 'react';
-import type { Api } from './api.ts';
+import { createContext, type ReactNode, use, useEffect, useRef, useState } from 'react';
+import { type Api, api } from './api.ts';
 import { Config } from './config.tsx';
 import { Doctor } from './doctor.tsx';
+import { type Answer, Load } from './load.tsx';
 import { text } from './message.ts';
 import { Overview } from './overview.tsx';
 import { OwnerSteps } from './owner-steps.tsx';
@@ -30,52 +32,108 @@ import { Run, Runs } from './runs.tsx';
 import { Setup } from './setup.tsx';
 import { Shortcuts } from './shortcuts.tsx';
 import { Tasks } from './tasks.tsx';
+import { ThemeSwitch } from './theme-switch.tsx';
+import { Clock } from './when.tsx';
 
-// Each tab's path; a run's path falls under its view's tab.
-const TABS = [
-  { to: '/', view: 'doctor', icon: <Stethoscope size={16} /> },
-  { to: '/runs', view: 'runs', icon: <History size={16} /> },
-  { to: '/config', view: 'config', icon: <SlidersHorizontal size={16} /> },
-  { to: '/steps', view: 'steps', icon: <ListTodo size={16} /> },
-  { to: '/shortcuts', view: 'shortcuts', icon: <Zap size={16} /> },
-  { to: '/overview', view: 'overview', icon: <Activity size={16} /> },
-  { to: '/queue', view: 'queue', icon: <ListOrdered size={16} /> },
-  { to: '/setup', view: 'setup', icon: <Wrench size={16} /> },
-  { to: '/tasks', view: 'tasks', icon: <Gauge size={16} /> },
+// Each view's path, in its group of the navigation; a run's path falls under its view.
+const VIEWS = [
+  { to: '/overview', view: 'overview', group: 'work', icon: <Activity size={16} aria-hidden /> },
+  { to: '/queue', view: 'queue', group: 'work', icon: <ListOrdered size={16} aria-hidden /> },
+  { to: '/runs', view: 'runs', group: 'work', icon: <History size={16} aria-hidden /> },
+  { to: '/tasks', view: 'tasks', group: 'work', icon: <Gauge size={16} aria-hidden /> },
+  { to: '/steps', view: 'steps', group: 'work', icon: <ListTodo size={16} aria-hidden /> },
+  { to: '/', view: 'doctor', group: 'setup', icon: <Stethoscope size={16} aria-hidden /> },
+  { to: '/setup', view: 'setup', group: 'setup', icon: <Wrench size={16} aria-hidden /> },
+  { to: '/config', view: 'config', group: 'setup', icon: <SlidersHorizontal size={16} aria-hidden /> },
+  { to: '/shortcuts', view: 'shortcuts', group: 'setup', icon: <Zap size={16} aria-hidden /> },
 ] as const;
 
-const Views = (): ReactNode => {
-  const navigate = useNavigate();
-  const top = useLocation({ select: ({ pathname }) => `/${pathname.split('/')[1]}` });
-  const active = TABS.find(({ to }) => to === top);
+// The views by group; a link marks its view as the current page, Doctor's only on its own path.
+const Nav = (): ReactNode => (
+  <nav className="nav" aria-label={text('ui.nav')}>
+    {(['work', 'setup'] as const).map((group) => (
+      <div key={group} className="nav-group" role="group" aria-labelledby={`nav-${group}`}>
+        <span id={`nav-${group}`} className="nav-label">
+          {text('ui.nav.group', { group })}
+        </span>
+        <ul>
+          {VIEWS.filter((view) => view.group === group).map(({ to, view, icon }) => (
+            <li key={to}>
+              <Link to={to} activeOptions={{ exact: to === '/' }}>
+                {icon}
+                {text('ui.view', { view })}
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </div>
+    ))}
+  </nav>
+);
+
+type Session = () => Promise<Answer<{ csrf: string }>>;
+
+const ClientContext = createContext<Api | null>(null);
+const useClient = (): Api => {
+  const client = use(ClientContext);
+  if (client === null) throw new Error('A view renders only in an open session.');
+  return client;
+};
+
+// The views reach the server with the session's CSRF value.
+const Opened = ({ csrf }: { csrf: string }): ReactNode => {
+  const [client] = useState(() => api({ 'x-cedarloom-csrf': csrf }));
   return (
-    // Arrow keys move between the tabs without opening each one: a view opened is a history entry and a request.
-    <Tabs
-      activateTabWithKeyboard={false}
-      value={active?.to ?? null}
-      onChange={(value) => {
-        const tab = TABS.find(({ to }) => to === value);
-        if (tab !== undefined) void navigate({ to: tab.to });
-      }}
-    >
-      <Tabs.List>
-        {TABS.map(({ to, view, icon }) => (
-          <Tabs.Tab key={to} value={to} leftSection={icon}>
-            {text('ui.view', { view })}
-          </Tabs.Tab>
-        ))}
-      </Tabs.List>
-      {active !== undefined && (
-        <Tabs.Panel value={active.to} pt="md">
-          <Outlet />
-        </Tabs.Panel>
-      )}
-    </Tabs>
+    <ClientContext value={client}>
+      <Outlet />
+    </ClientContext>
   );
 };
 
-const root = createRootRouteWithContext<{ client: Api }>()({ component: Views });
-const useClient = (): Api => root.useRouteContext({ select: ({ client }) => client });
+// After a view change, the focus moves to the main content, where the next Tab starts.
+const Shell = (): ReactNode => {
+  const session: Session = root.useRouteContext({ select: (context) => context.session });
+  const top = useLocation({ select: ({ pathname }) => `/${pathname.split('/')[1] ?? ''}` });
+  const active = VIEWS.find(({ to }) => to === top);
+  const main = useRef<HTMLElement>(null);
+  const shown = useRef(top);
+  useEffect(() => {
+    if (shown.current === top) return;
+    shown.current = top;
+    main.current?.focus();
+  }, [top]);
+  return (
+    <div className="shell">
+      <a
+        className="skip"
+        href="#main"
+        onClick={(event) => {
+          event.preventDefault();
+          main.current?.focus();
+        }}
+      >
+        {text('ui.skip')}
+      </a>
+      <header className="side">
+        <Text className="brand">{text('ui.title')}</Text>
+        <Nav />
+        <ThemeSwitch className="theme" />
+      </header>
+      <main id="main" tabIndex={-1} ref={main}>
+        {active !== undefined && (
+          <Title order={1} size="h2" mb="lg">
+            {text('ui.view', { view: active.view })}
+          </Title>
+        )}
+        <Clock now={Date.now}>
+          <Load request={session}>{({ csrf }) => <Opened csrf={csrf} />}</Load>
+        </Clock>
+      </main>
+    </div>
+  );
+};
+
+const root = createRootRouteWithContext<{ session: Session }>()({ component: Shell });
 
 const runRoute = createRoute({
   getParentRoute: () => root,
@@ -99,8 +157,8 @@ const routeTree = root.addChildren([
   createRoute({ getParentRoute: () => root, path: '/tasks', component: () => <Tasks client={useClient()} /> }),
 ]);
 
-/** The views by URL, in the browser's history, for the session's `client`; `cedarloom-app` answers each path with the UI. */
-export const routerFor = (client: Api) => createRouter({ routeTree, context: { client } });
+/** The views by URL, in the browser's history, once `session` opens; `cedarloom-app` answers each path with the UI. */
+export const routerFor = (session: Session) => createRouter({ routeTree, context: { session } });
 
 declare module '@tanstack/react-router' {
   interface Register {

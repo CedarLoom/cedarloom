@@ -169,15 +169,11 @@ msgstr "None."
 
 #. js-lingui-explicit-id
 msgid "ui.overview.health"
-msgstr "{running, select, yes {The watcher runs as process {pid}.} other {The watcher does not run.}} Last poll: {polled, select, none {never} other {{polled}}}. Runtime: {runtime}. Worker cap: {maxWorkers}."
-
-#. js-lingui-explicit-id
-msgid "ui.overview.ended"
-msgstr "Its last end: {ended}"
+msgstr "{item, select, watcher {Watcher} polled {Last poll} runtime {Runtime} workers {Worker cap} ended {Last end} other {{item}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.overview.section"
-msgstr "{section, select, progress {In progress} pulls {Open pull requests} held {Held starts} next {Next starts} other {{section}}}"
+msgstr "{section, select, progress {In progress} pulls {Open pull requests} merged {Merged} held {Held starts} next {Next starts} other {{section}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.overview.merged"
@@ -269,7 +265,7 @@ msgstr "{kind, select, issue {Issue {item}} other {Pull request {item}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.tasks.summary"
-msgstr "{outcome}. Score: {score}. Time to merge: {toMerge}. Rounds: {rounds}. Tokens: {tokens}."
+msgstr "Score: {score}. Time to merge: {toMerge}. Rounds: {rounds}. Tokens: {tokens}."
 
 #. js-lingui-explicit-id
 msgid "ui.tasks.back"
@@ -278,3 +274,27 @@ msgstr "All tasks"
 #. js-lingui-explicit-id
 msgid "ui.tasks.none"
 msgstr "none"
+
+#. js-lingui-explicit-id
+msgid "ui.overview.watcher"
+msgstr "{running, select, yes {Running, process {pid}} other {Stopped}}"
+
+#. js-lingui-explicit-id
+msgid "ui.overview.never"
+msgstr "Never"
+
+#. js-lingui-explicit-id
+msgid "ui.nav"
+msgstr "Views"
+
+#. js-lingui-explicit-id
+msgid "ui.nav.group"
+msgstr "{group, select, work {Work} other {Setup}}"
+
+#. js-lingui-explicit-id
+msgid "ui.skip"
+msgstr "Skip to the main content"
+
+#. js-lingui-explicit-id
+msgid "ui.theme"
+msgstr "Dark theme"

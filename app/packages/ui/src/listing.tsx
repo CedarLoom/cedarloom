@@ -1,4 +1,5 @@
-import { Table, Text } from '@mantine/core';
+import { Stack, Table, Text, ThemeIcon } from '@mantine/core';
+import { Inbox } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { text } from './message.ts';
 
@@ -46,6 +47,16 @@ type Column =
   | 'green'
   | 'per_merged';
 
+/** What a view or a section shows when it holds nothing: `children` below an icon. */
+export const Empty = ({ children }: { children: ReactNode }): ReactNode => (
+  <Stack align="center" gap="xs" py="xl">
+    <ThemeIcon variant="light" size="xl" radius="md">
+      <Inbox size={22} aria-hidden />
+    </ThemeIcon>
+    <Text c="dimmed">{children}</Text>
+  </Stack>
+);
+
 /** A table: a header of the named columns, then a row per entry (its key, then its cells); `empty`, if given, for none. */
 export const Listing = ({
   columns,
@@ -57,7 +68,7 @@ export const Listing = ({
   empty?: string;
 }): ReactNode =>
   rows.length === 0 && empty !== undefined ? (
-    <Text>{empty}</Text>
+    <Empty>{empty}</Empty>
   ) : (
     <Table.ScrollContainer minWidth={480}>
       <Table>

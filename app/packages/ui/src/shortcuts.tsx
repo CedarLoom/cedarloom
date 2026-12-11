@@ -2,7 +2,7 @@ import { Anchor, Code, Group, List, Stack, Text } from '@mantine/core';
 import type { ReactNode } from 'react';
 import { Action } from './action.tsx';
 import type { Api } from './api.ts';
-import { Listing } from './listing.tsx';
+import { Empty, Listing } from './listing.tsx';
 import { Load } from './load.tsx';
 import { Section } from './section.tsx';
 import { text } from './message.ts';
@@ -16,12 +16,12 @@ const Printed = ({ output }: { output: string }): ReactNode => (
 // The open pull requests labeled needs-owner in the repositories of these owners; gh reads them apart from the watcher.
 const Pulls = ({ client, owners }: { client: Api; owners: string[] }): ReactNode =>
   owners.length === 0 ? (
-    <Text>{text('ui.shortcuts.none')}</Text>
+    <Empty>{text('ui.shortcuts.none')}</Empty>
   ) : (
     <Load request={() => client.GET('/api/needs-owner', { params: { query: { owner: owners } } })}>
       {({ pullRequests }) =>
         pullRequests.length === 0 ? (
-          <Text>{text('ui.shortcuts.none')}</Text>
+          <Empty>{text('ui.shortcuts.none')}</Empty>
         ) : (
           <List>
             {pullRequests.map(({ repo, number, title, url }) => (

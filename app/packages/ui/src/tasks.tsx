@@ -6,7 +6,9 @@ import { focused, Load } from './load.tsx';
 import { text } from './message.ts';
 import { itemOf } from './starts.tsx';
 import { outcomeText, TaskDetail } from './task.tsx';
-import { durationText, numberText, timeText, tokensText } from './task-format.ts';
+import { durationText, numberText, tokensText } from './task-format.ts';
+import { StatusBadge } from './badge.tsx';
+import { When } from './when.tsx';
 import {
   filtered,
   hoursToMerge,
@@ -106,12 +108,14 @@ const taskRow = (task: Task, open: (key: string) => void, left: string | null): 
     <Anchor component="button" type="button" onClick={() => open(key)} ref={key === left ? focused : undefined}>
       {itemOf({ repo: task.repo, number: task.issue ?? task.pr })}
     </Anchor>,
-    outcomeText(task.outcome),
+    <StatusBadge kind="outcome" status={task.outcome ?? 'running'}>
+      {outcomeText(task.outcome)}
+    </StatusBadge>,
     numberText(task.score),
     durationText(hours === null ? null : hours * 3_600_000),
     String(roundsOf(task)),
     tokensText(tokensOf(task)),
-    timeText(task.start),
+    <When time={task.start} />,
   ];
 };
 

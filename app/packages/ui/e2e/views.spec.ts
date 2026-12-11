@@ -50,11 +50,15 @@ const accessible = async (page: Page): Promise<void> => {
   expect(violations).toEqual([]);
 };
 
+// The navigation's link to the view named `view`.
+const viewLink = (page: Page, view: string) =>
+  page.getByRole('navigation', { name: 'Views' }).getByRole('link', { name: view, exact: true });
+
 // The view at `path`, opened by URL, once its request is answered without an error.
-const opened = async (page: Page, path: string, tab: string): Promise<void> => {
+const opened = async (page: Page, path: string, view: string): Promise<void> => {
   await page.goto(new URL(path, url).href);
-  await expect(page.getByRole('tab', { name: tab, selected: true })).toBeVisible();
-  await expect(page.getByRole('tabpanel', { name: tab })).toBeVisible();
+  await expect(viewLink(page, view)).toHaveAttribute('aria-current', 'page');
+  await expect(page.getByRole('main').getByRole('heading', { level: 1 })).toHaveText(view);
   await expect(page.getByRole('status')).toHaveCount(0);
   await expect(page.getByRole('alert')).toHaveCount(0);
 };
@@ -64,7 +68,7 @@ test('the token in the fragment opens the session, leaves the address and each v
   await page.goto(new URL('/', url).href);
   await expect(page.getByRole('alert')).toBeVisible();
   await page.goto(url);
-  await expect(page.getByRole('tabpanel', { name: 'Doctor' }).getByRole('table')).toBeVisible();
+  await expect(page.getByRole('main').getByRole('table')).toBeVisible();
   const plugin = 'https://cedarloom.github.io/cedarloom/';
   await expect(page.getByRole('link', { name: plugin })).toHaveAttribute('href', plugin);
   expect(page.url()).toBe(new URL('/', url).href);
@@ -72,15 +76,15 @@ test('the token in the fragment opens the session, leaves the address and each v
   await opened(page, '/runs', 'Runs');
   await accessible(page);
   await opened(page, '/', 'Doctor');
-  // A tab changes the URL, and Back returns to the view before it.
-  await page.getByRole('tab', { name: 'Runs' }).click();
+  // A view's link changes the URL, and Back returns to the view before it.
+  await viewLink(page, 'Runs').click();
   await expect(page).toHaveURL(new URL('/runs', url).href);
   await page.goBack();
-  await expect(page.getByRole('tab', { name: 'Doctor', selected: true })).toBeVisible();
+  await expect(viewLink(page, 'Doctor')).toHaveAttribute('aria-current', 'page');
   // The printed link opened again: its token is spent, the cookie of the first opening holds.
   const again = await page.context().newPage();
   await again.goto(url);
-  await expect(again.getByRole('tabpanel', { name: 'Doctor' }).getByRole('table')).toBeVisible();
+  await expect(again.getByRole('main').getByRole('table')).toBeVisible();
 });
 
 test.describe('with a browser that prefers German', () => {
@@ -97,7 +101,7 @@ test.describe('with a browser that prefers German', () => {
 test('without the token the session is refused and no view renders', async ({ page }) => {
   await page.goto(new URL('/', url).href);
   await expect(page.getByRole('alert')).toBeVisible();
-  await expect(page.getByRole('tab')).toHaveCount(0);
+  await expect(page.getByRole('main').getByRole('table')).toHaveCount(0);
   await accessible(page);
 });
 
@@ -177,7 +181,7 @@ test('the Runs view previews the undo of a run, applies it and shows its finding
   await accessible(page);
   await page.getByRole('button', { name: 'Undo this run' }).click();
   await expect(page.locator(':focus')).toContainText('u1');
-  await expect(page.getByRole('listitem')).toContainText('.claude/other.md');
+  await expect(page.getByRole('main').getByRole('listitem')).toContainText('.claude/other.md');
   expect(sent).toEqual({ planHash: HASH });
   await accessible(page);
 });
@@ -218,7 +222,7 @@ test('All runs that fails shows an alert that takes the focus', async ({ page })
 
 test('a run opened by URL stays on reload, and its list link focuses the run it left', async ({ page }) => {
   await runsWith(page, {}, '/runs/r1');
-  await expect(page.getByRole('tab', { name: 'Runs', selected: true })).toBeVisible();
+  await expect(viewLink(page, 'Runs')).toHaveAttribute('aria-current', 'page');
   await expect(page.getByRole('table')).toHaveCount(2);
   await accessible(page);
   await page.reload();
@@ -361,8 +365,9 @@ const dashboards: Answers = {
 // The page in a color scheme passes axe and matches its screenshot (compared in CI only).
 const inScheme = async (page: Page, name: string, colorScheme: 'light' | 'dark'): Promise<void> => {
   await page.emulateMedia({ colorScheme });
-  // The brand tokens follow the media query at once, Mantine's own colors once its listener sets the scheme.
+  // Mantine's colors follow its attribute once its listener sets the scheme, the brand tokens data-theme after it.
   await expect(page.locator('html')).toHaveAttribute('data-mantine-color-scheme', colorScheme);
+  await expect(page.locator('html')).toHaveAttribute('data-theme', colorScheme);
   await accessible(page);
   // Soft: one run renders every missing or changed screenshot, light and dark.
   await expect.soft(page).toHaveScreenshot(`${name}-${colorScheme}.png`, { fullPage: true });
@@ -373,7 +378,8 @@ const inBothSchemes = async (page: Page, name: string): Promise<void> => {
 };
 
 test('the Overview view shows the watcher and keeps it while it asks again a minute later', async ({ page }) => {
-  await page.clock.install();
+  // Twelve minutes after the last poll.
+  await page.clock.install({ time: new Date('2026-11-19T06:10:00.000Z') });
   let asked = 0;
   const again = Promise.withResolvers<void>();
   const stopped = { ...overview, health: { ...overview.health, running: false, pid: null } };
@@ -384,8 +390,10 @@ test('the Overview view shows the watcher and keeps it while it asks again a min
     },
     '/overview',
   );
-  const panel = page.getByRole('tabpanel', { name: 'Overview' });
+  const panel = page.getByRole('main');
   await expect(panel).toContainText('4242');
+  await expect(panel.getByRole('link', { name: /^Open pull requests/ })).toHaveAttribute('href', '#overview-pulls');
+  await expect(panel.locator('time[datetime="2026-11-19T05:58:00.000Z"]')).toContainText('12 minutes ago');
   await expect(panel.getByRole('listitem')).toContainText('cedarloom overview --json');
   await expect(panel.getByRole('link', { name: 'acme/app#20' })).toHaveAttribute(
     'href',
@@ -409,7 +417,7 @@ test('the Queue view moves local entries to the top or the bottom with the queue
   page.on('request', (request) => {
     if (request.method() === 'POST') sent.push(request.postDataJSON());
   });
-  const panel = page.getByRole('tabpanel', { name: 'Queue' });
+  const panel = page.getByRole('main');
   await expect(panel.getByRole('table')).toHaveCount(2);
   await expect(panel.getByRole('button', { name: 'To top: acme/app#20' })).toHaveCount(0);
   await inBothSchemes(page, 'queue');
@@ -426,7 +434,7 @@ test('the Queue view moves local entries to the top or the bottom with the queue
 
 test('the Setup view shows the checks of cedarloom doctor', async ({ page }) => {
   await runsWith(page, dashboards, '/setup');
-  const panel = page.getByRole('tabpanel', { name: 'Setup' });
+  const panel = page.getByRole('main');
   await expect(panel.getByRole('row', { name: /disk/ })).toContainText('free disk 12 GiB');
   await expect(panel).toContainText('cswap: not on the PATH');
   await inBothSchemes(page, 'setup');
@@ -437,8 +445,10 @@ const tasks = JSON.parse(
 ) as unknown;
 
 test('the Tasks view sorts and filters the tasks, shows weekly trends and opens a task', async ({ page }) => {
+  // The day after the last task: its relative times and running task stay the same between runs.
+  await page.clock.setFixedTime(new Date('2026-12-10T12:00:00.000Z'));
   await runsWith(page, { 'GET /api/tasks': () => [200, { tasks }] }, '/tasks');
-  const panel = page.getByRole('tabpanel', { name: 'Tasks' });
+  const panel = page.getByRole('main');
   const trends = panel.getByRole('table').nth(1);
   await expect(trends.locator('tbody tr')).toHaveText([
     '2026-11-2398100%2M',
@@ -512,5 +522,40 @@ test('the new views read in the dark scheme at phone width', async ({ page }) =>
   await accessible(page);
   await opened(page, '/shortcuts', 'Shortcuts');
   await expect(page.getByRole('button', { name: 'Pause acme/site' })).toBeVisible();
+  await accessible(page);
+  // A link in a table is a control too: at least 44 px tall on a phone.
+  await opened(page, '/steps', 'Owner steps');
+  const box = await page.getByRole('link', { name: 'https://github.com/acme/docs/pull/7' }).boundingBox();
+  expect(box?.height).toBeGreaterThanOrEqual(44);
+});
+
+test('the views group into Work and Setup, the main content takes the focus, and t switches the theme', async ({
+  page,
+}) => {
+  await page.emulateMedia({ colorScheme: 'light' });
+  await runsWith(page, dashboards, '/overview');
+  const nav = page.getByRole('navigation', { name: 'Views' });
+  await expect(nav.getByRole('group', { name: 'Work' }).getByRole('link')).toHaveText([
+    'Overview',
+    'Queue',
+    'Runs',
+    'Tasks',
+    'Owner steps',
+  ]);
+  await expect(nav.getByRole('group', { name: 'Setup' }).getByRole('link')).toHaveText([
+    'Doctor',
+    'Setup',
+    'Config',
+    'Shortcuts',
+  ]);
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('link', { name: 'Skip to the main content' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('main')).toBeFocused();
+  await viewLink(page, 'Queue').click();
+  await expect(page.getByRole('main')).toBeFocused();
+  await page.keyboard.press('t');
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await expect(page.getByRole('button', { name: 'Dark theme' })).toHaveAttribute('aria-pressed', 'true');
   await accessible(page);
 });

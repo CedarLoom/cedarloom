@@ -5,6 +5,7 @@ import { WithFindings } from './findings.tsx';
 import { text } from './message.ts';
 import { Listing } from './listing.tsx';
 import { Load } from './load.tsx';
+import { StatusBadge } from './badge.tsx';
 
 const PLUGIN = 'https://cedarloom.github.io/cedarloom/';
 
@@ -18,7 +19,9 @@ export const Doctor = ({ client }: { client: Api }): ReactNode => (
           rows={checks.map(({ id, status }) => [
             id,
             text('ui.doctor.check', { id }),
-            text('ui.doctor.status', { status }),
+            <StatusBadge kind="doctor" status={status}>
+              {text('ui.doctor.status', { status })}
+            </StatusBadge>,
           ])}
         />
         <Text>

@@ -9,11 +9,12 @@ import {
   parseThemeColor,
   type VariantColorsResolver,
 } from '@mantine/core';
+import { RouterProvider } from '@tanstack/react-router';
 import { api } from './api.ts';
 import { createRoot } from 'react-dom/client';
-import { App } from './app.tsx';
 import { language } from './message.ts';
 import { openSession } from './session.ts';
+import { routerFor } from './views.tsx';
 
 // The accent from brand/tokens.css, mixed toward white (0 to 5) and black (7 to 9) around shade 6, the shade that fills use.
 const accent = (share: number, end: 'white' | 'black'): string =>
@@ -25,6 +26,7 @@ const tokens = {
   '--mantine-color-dimmed': 'var(--cl-ink-2)',
   '--mantine-color-error': 'var(--cl-danger)',
   '--mantine-color-anchor': 'var(--cl-ink)',
+  '--mantine-color-default-border': 'var(--cl-line)',
 };
 // Accent fills take the primary contrast color, which the dark scheme sets to the surface: white on its light accent is 2.1:1.
 const variantColorResolver: VariantColorsResolver = (input) => {
@@ -75,8 +77,12 @@ addEventListener('hashchange', () => {
   if (location.hash.startsWith('#t=')) location.reload();
 });
 
+// The session takes the token out of the address before the router reads it.
+const session = openSession(api(), location, history);
+const router = routerFor(() => session);
+
 createRoot(document.body.appendChild(document.createElement('div'))).render(
   <MantineProvider theme={theme} cssVariablesResolver={cssVariablesResolver} defaultColorScheme="auto">
-    <App session={() => openSession(api(), location, history)} />
+    <RouterProvider router={router} />
   </MantineProvider>,
 );

@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { StatusBadge } from './badge.tsx';
 import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
 
@@ -21,5 +22,7 @@ export const startCells = (start: Start, index: number): ReactNode[] => [
   workText(start.class),
   workText(start.source),
   text('ui.priority', { priority: start.priority }),
-  start.held ?? text('ui.start.started'),
+  <StatusBadge kind="start" status={start.held === null ? 'started' : 'held'}>
+    {start.held ?? text('ui.start.started')}
+  </StatusBadge>,
 ];

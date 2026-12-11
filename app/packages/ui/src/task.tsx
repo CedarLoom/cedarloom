@@ -1,5 +1,6 @@
 import { Anchor, Box, Button, Group, Stack, Text, Title } from '@mantine/core';
 import type { ReactNode } from 'react';
+import { StatusBadge } from './badge.tsx';
 import { Listing } from './listing.tsx';
 import { focused } from './load.tsx';
 import { text } from './message.ts';
@@ -46,7 +47,7 @@ const Timeline = ({ task, phase, now }: { task: Task; phase: Phase; now: number 
           pos="absolute"
           top={0}
           h={12}
-          bg="var(--mantine-primary-color-filled)"
+          bg="var(--cl-chart-1)"
           style={{
             left: `${String(at(span.start) * 100)}%`,
             width: `max(2px, ${String((at(span.end) - at(span.start)) * 100)}%)`,
@@ -107,9 +108,11 @@ export const TaskDetail = ({ task, now, back }: { task: Task; now: number; back:
           </Anchor>
         )}
       </Group>
+      <StatusBadge kind="outcome" status={task.outcome ?? 'running'}>
+        {outcomeText(task.outcome)}
+      </StatusBadge>
       <Text>
         {text('ui.tasks.summary', {
-          outcome: outcomeText(task.outcome),
           score: numberText(task.score),
           toMerge: durationText(hours === null ? null : hours * 3_600_000),
           rounds: String(roundsOf(task)),

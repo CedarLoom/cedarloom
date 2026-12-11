@@ -1,0 +1,93 @@
+import './badge.css';
+import {
+  ArrowDown,
+  Check,
+  CheckCheck,
+  CircleDot,
+  CirclePause,
+  CircleSlash,
+  CircleStop,
+  CircleX,
+  Clock,
+  GitMerge,
+  Hand,
+  Info,
+  Lock,
+  type LucideIcon,
+  Minus,
+  PencilLine,
+  Play,
+  TriangleAlert,
+  X,
+} from 'lucide-react';
+import type { ReactNode } from 'react';
+
+type Tone = 'ok' | 'bad' | 'warn' | 'accent' | 'neutral';
+
+type Looks = Record<string, readonly [Tone, LucideIcon]>;
+
+// Each kind's statuses as their tone and icon; a status this app does not know shows neutral, without an icon.
+const LOOKS = {
+  checks: {
+    success: ['ok', Check],
+    failure: ['bad', X],
+    error: ['bad', X],
+    pending: ['warn', Clock],
+    none: ['neutral', Minus],
+  },
+  merge: {
+    clean: ['ok', GitMerge],
+    blocked: ['neutral', Lock],
+    behind: ['warn', ArrowDown],
+    dirty: ['bad', TriangleAlert],
+    unstable: ['warn', TriangleAlert],
+    draft: ['neutral', PencilLine],
+  },
+  run: { running: ['accent', CircleDot], done: ['ok', Check], failed: ['bad', X], interrupted: ['warn', CirclePause] },
+  operation: {
+    pending: ['neutral', Clock],
+    done: ['ok', Check],
+    failed: ['bad', X],
+    settled: ['ok', CheckCheck],
+    untouched: ['neutral', Minus],
+  },
+  job: { running: ['accent', CircleDot], 'needs-you': ['warn', Hand] },
+  outcome: {
+    running: ['accent', CircleDot],
+    merged: ['ok', GitMerge],
+    closed: ['neutral', CircleSlash],
+    failed: ['bad', X],
+    stopped: ['warn', CircleStop],
+    'timed out': ['bad', Clock],
+  },
+  doctor: {
+    pass: ['ok', Check],
+    warn: ['warn', TriangleAlert],
+    fail: ['bad', X],
+    skipped: ['neutral', Minus],
+    advice: ['neutral', Info],
+  },
+  config: { match: ['ok', Check], differs: ['warn', TriangleAlert], missing: ['bad', CircleX] },
+  watcher: { running: ['ok', Check], stopped: ['bad', X] },
+  start: { held: ['warn', Lock], started: ['accent', Play] },
+} satisfies Record<string, Looks>;
+
+/** A status of `kind` as a badge: an icon and its text `children`, colored from the brand's status tokens. */
+export const StatusBadge = ({
+  kind,
+  status,
+  children,
+}: {
+  kind: keyof typeof LOOKS;
+  status: string;
+  children: ReactNode;
+}): ReactNode => {
+  const looks: Looks = LOOKS[kind];
+  const [tone, Icon] = (Object.hasOwn(looks, status) ? looks[status] : undefined) ?? (['neutral', null] as const);
+  return (
+    <span className="badge" data-tone={tone}>
+      {Icon !== null && <Icon size={12} strokeWidth={2.25} aria-hidden />}
+      {children}
+    </span>
+  );
+};

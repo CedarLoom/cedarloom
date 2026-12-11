@@ -1,6 +1,7 @@
-import { Anchor, Text } from '@mantine/core';
-import type { ReactNode } from 'react';
+import { Anchor, Group, Paper, SimpleGrid, Stack, Text } from '@mantine/core';
+import { type ReactNode, useEffect } from 'react';
 import type { Api } from './api.ts';
+import { StatusBadge } from './badge.tsx';
 import { WithFindings } from './findings.tsx';
 import { Listing } from './listing.tsx';
 import { Load } from './load.tsx';
@@ -8,29 +9,81 @@ import { Section } from './section.tsx';
 import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
 import { itemOf, START_COLUMNS, startCells, workText } from './starts.tsx';
+import { timeText } from './task-format.ts';
+import { When } from './when.tsx';
 
 type Watched = components['schemas']['WatcherOverview'];
 
 // cedarloom overview reads GitHub once per run, so a minute keeps it current without spending the API quota.
 const REFRESH_MS = 60_000;
 
-const Health = ({ health }: { health: Watched['health'] }): ReactNode => (
-  <>
-    <Text>
-      {text('ui.overview.health', {
-        running: health.running ? 'yes' : 'no',
-        pid: health.pid ?? '',
-        polled: health.polled ?? 'none',
-        runtime: health.runtime,
-        maxWorkers: String(health.maxWorkers),
-      })}
+// The sections a tile counts and leads to.
+const TILES = ['progress', 'pulls', 'merged', 'held'] as const;
+type Tile = (typeof TILES)[number];
+
+const Tiles = ({ counts }: { counts: Record<Tile, number> }): ReactNode => {
+  // The sections show only after the data loads, so a link to one scrolls there once, when they first show.
+  useEffect(() => {
+    document.getElementById(location.hash.slice(1))?.scrollIntoView();
+  }, []);
+  return (
+    <SimpleGrid cols={{ base: 2, sm: 4 }}>
+      {TILES.map((tile) => (
+        <Paper
+          key={tile}
+          component="a"
+          href={`#overview-${tile}`}
+          withBorder
+          radius="lg"
+          p="md"
+          c="inherit"
+          style={{ textDecoration: 'none' }}
+        >
+          <Text size="sm" c="dimmed" fw={500}>
+            {text('ui.overview.section', { section: tile })}
+          </Text>
+          <Text fz={32} fw={500} lh={1.2}>
+            {String(counts[tile])}
+          </Text>
+        </Paper>
+      ))}
+    </SimpleGrid>
+  );
+};
+
+const Item = ({ item, children }: { item: string; children: ReactNode }): ReactNode => (
+  <Stack gap={2}>
+    <Text size="sm" c="dimmed">
+      {text('ui.overview.health', { item })}
     </Text>
-    {health.ended !== null && <Text>{text('ui.overview.ended', { ended: health.ended })}</Text>}
-  </>
+    <Text component="div" fw={600}>
+      {children}
+    </Text>
+  </Stack>
+);
+
+const Health = ({ health }: { health: Watched['health'] }): ReactNode => (
+  <Paper withBorder radius="lg" px="md" py="sm">
+    <Group gap="xl">
+      <Item item="watcher">
+        <StatusBadge kind="watcher" status={health.running ? 'running' : 'stopped'}>
+          {text('ui.overview.watcher', { running: health.running ? 'yes' : 'no', pid: health.pid ?? '' })}
+        </StatusBadge>
+      </Item>
+      <Item item="polled">{health.polled === null ? text('ui.overview.never') : <When time={health.polled} />}</Item>
+      <Item item="runtime">{health.runtime}</Item>
+      <Item item="workers">{String(health.maxWorkers)}</Item>
+      {health.ended !== null && (
+        <Item item="ended">
+          <When time={health.ended} />
+        </Item>
+      )}
+    </Group>
+  </Paper>
 );
 
 const InProgress = ({ jobs }: { jobs: Watched['inProgress'] }): ReactNode => (
-  <Section title={text('ui.overview.section', { section: 'progress' })}>
+  <Section id="overview-progress" title={text('ui.overview.section', { section: 'progress' })}>
     <Listing
       columns={['kind', 'what', 'title', 'status', 'started']}
       empty={text('ui.empty')}
@@ -39,8 +92,10 @@ const InProgress = ({ jobs }: { jobs: Watched['inProgress'] }): ReactNode => (
         workText(job.kind),
         `${job.repo}${job.numbers.map((number) => ` #${String(number)}`).join('')}${job.schedule === undefined ? '' : ` ${job.schedule}`}`,
         job.titles.join('; '),
-        text('ui.job.status', { key: job.status.replaceAll('-', '_'), status: job.status }),
-        job.started,
+        <StatusBadge kind="job" status={job.status}>
+          {text('ui.job.status', { key: job.status.replaceAll('-', '_'), status: job.status })}
+        </StatusBadge>,
+        <When time={job.started} />,
       ])}
     />
   </Section>
@@ -54,14 +109,18 @@ const pullCells = (pull: { repo: string; number: number; url: string; title: str
 ];
 
 const PullRequests = ({ pulls }: { pulls: Watched['pullRequests'] }): ReactNode => (
-  <Section title={text('ui.overview.section', { section: 'pulls' })}>
+  <Section id="overview-pulls" title={text('ui.overview.section', { section: 'pulls' })}>
     <Listing
       columns={['what', 'title', 'checks', 'merge', 'note']}
       empty={text('ui.empty')}
       rows={pulls.map((pull) => [
         ...pullCells(pull),
-        text('ui.checks', { checks: pull.checks }),
-        text('ui.merge-state', { state: pull.mergeState }),
+        <StatusBadge kind="checks" status={pull.checks}>
+          {text('ui.checks', { checks: pull.checks })}
+        </StatusBadge>,
+        <StatusBadge kind="merge" status={pull.mergeState}>
+          {text('ui.merge-state', { state: pull.mergeState })}
+        </StatusBadge>,
         pull.needsOwner ?? pull.watcher ?? '',
       ])}
     />
@@ -69,29 +128,47 @@ const PullRequests = ({ pulls }: { pulls: Watched['pullRequests'] }): ReactNode 
 );
 
 const Merged = ({ since, pulls }: { since: string; pulls: Watched['merged'] }): ReactNode => (
-  <Section title={text('ui.overview.merged', { since })}>
+  <Section
+    id="overview-merged"
+    title={text('ui.overview.merged', { since: Number.isNaN(Date.parse(since)) ? since : timeText(since) })}
+  >
     <Listing
       columns={['what', 'title', 'merged']}
       empty={text('ui.empty')}
-      rows={pulls.map((pull) => [...pullCells(pull), pull.mergedAt])}
+      rows={pulls.map((pull) => [...pullCells(pull), <When time={pull.mergedAt} />])}
     />
   </Section>
 );
 
-/** The watcher's health, its work in progress, the owner's open and merged pull requests, held and next starts. */
+/** Tiles that count and lead to its sections, the watcher's health, its work in progress, the owner's open and merged pull requests, held and next starts. */
 export const Overview = ({ client }: { client: Api }): ReactNode => (
   <Load request={() => client.GET('/api/overview')} every={REFRESH_MS}>
     {({ since, health, inProgress, pullRequests, merged, held, next, findings }) => (
       <WithFindings findings={findings}>
+        <Tiles
+          counts={{
+            progress: inProgress.length,
+            pulls: pullRequests.length,
+            merged: merged.length,
+            held: held.length,
+          }}
+        />
         <Health health={health} />
         <InProgress jobs={inProgress} />
         <PullRequests pulls={pullRequests} />
         <Merged since={since} pulls={merged} />
-        <Section title={text('ui.overview.section', { section: 'held' })}>
+        <Section id="overview-held" title={text('ui.overview.section', { section: 'held' })}>
           <Listing
             columns={['what', 'reason', 'time']}
             empty={text('ui.empty')}
-            rows={held.map(({ at, reason, time }) => [`${at} ${time}`, at, reason, time])}
+            rows={held.map(({ at, reason, time }) => [
+              `${at} ${time}`,
+              at,
+              <StatusBadge kind="start" status="held">
+                {reason}
+              </StatusBadge>,
+              <When time={time} />,
+            ])}
           />
         </Section>
         <Section title={text('ui.overview.section', { section: 'next' })}>

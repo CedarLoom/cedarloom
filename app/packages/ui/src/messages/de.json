@@ -127,6 +127,8 @@
         }
       ]
     ],
+    "ui.nav": ["Ansichten"],
+    "ui.nav.group": [["group", "select", { "work": ["Arbeit"], "other": ["Einrichtung"] }]],
     "ui.operation.kind": [
       ["kind", "select", { "create": ["Anlegen"], "replace": ["Ersetzen"], "delete": ["Löschen"], "other": [["kind"]] }]
     ],
@@ -144,22 +146,22 @@
         }
       ]
     ],
-    "ui.overview.ended": ["Sein letztes Ende: ", ["ended"]],
     "ui.overview.health": [
       [
-        "running",
+        "item",
         "select",
-        { "yes": ["Der Watcher läuft als Prozess ", ["pid"], "."], "other": ["Der Watcher läuft nicht."] }
-      ],
-      " Letzte Abfrage: ",
-      ["polled", "select", { "none": ["nie"], "other": [["polled"]] }],
-      ". Laufzeit: ",
-      ["runtime"],
-      ". Worker-Obergrenze: ",
-      ["maxWorkers"],
-      "."
+        {
+          "watcher": ["Watcher"],
+          "polled": ["Letzte Abfrage"],
+          "runtime": ["Laufzeit"],
+          "workers": ["Worker-Obergrenze"],
+          "ended": ["Letztes Ende"],
+          "other": [["item"]]
+        }
+      ]
     ],
     "ui.overview.merged": ["Gemergt seit ", ["since"]],
+    "ui.overview.never": ["Nie"],
     "ui.overview.section": [
       [
         "section",
@@ -167,12 +169,14 @@
         {
           "progress": ["In Arbeit"],
           "pulls": ["Offene Pull Requests"],
+          "merged": ["Gemergt"],
           "held": ["Zurückgehaltene Starts"],
           "next": ["Nächste Starts"],
           "other": [["section"]]
         }
       ]
     ],
+    "ui.overview.watcher": [["running", "select", { "yes": ["Läuft, Prozess ", ["pid"]], "other": ["Gestoppt"] }]],
     "ui.priority": [
       ["priority", "select", { "high": ["Hoch"], "normal": ["Normal"], "low": ["Niedrig"], "other": [["priority"]] }]
     ],
@@ -224,6 +228,7 @@
     "ui.shortcuts.report": ["Nutzungsbericht"],
     "ui.shortcuts.repos": ["Beobachtete Repositorys"],
     "ui.shortcuts.watcher": ["Watcher"],
+    "ui.skip": ["Zum Hauptinhalt springen"],
     "ui.start.started": ["Gestartet"],
     "ui.steps.empty": ["Keine offenen Schritte."],
     "ui.steps.machine": ["Dieser Rechner"],
@@ -320,8 +325,7 @@
       ]
     ],
     "ui.tasks.summary": [
-      ["outcome"],
-      ". Punkte: ",
+      "Punkte: ",
       ["score"],
       ". Zeit bis zum Merge: ",
       ["toMerge"],
@@ -343,6 +347,7 @@
         }
       ]
     ],
+    "ui.theme": ["Dunkles Design"],
     "ui.title": ["CedarLoom"],
     "ui.undo": ["Rückgängig machen"],
     "ui.undo.apply": ["Diesen Lauf rückgängig machen"],
