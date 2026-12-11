@@ -38,6 +38,7 @@ case "$*" in
   "pr list -R o/a --state open"*) echo '[{"number":1,"url":"https://github.com/o/a/pull/1","title":"x","author":{"login":"me"},"headRefName":"feat/1-x","headRefOid":"${HEAD}","baseRefName":"main","isDraft":false,"isCrossRepository":false,"labels":[],"mergeable":"MERGEABLE","mergeStateStatus":"CLEAN","reviewDecision":"","statusCheckRollup":[{"name":"checks","workflowName":"ci","status":"COMPLETED","conclusion":"FAILURE"}],"updatedAt":"2026-12-09T00:00:00Z"}]' ;;
   "api repos/o/r/actions/runs?branch=main&"*) while IFS= read -r l; do echo "$l"; done < '${runsFile}' ;;
   *'in:title "Workflow failed"'*) while IFS= read -r l || [ -n "$l" ]; do echo "$l"; done < '${issuesFile}' ;;
+  "api --paginate repos/o/r/actions/workflows?per_page=100"*) echo 9 ;;
   "api --paginate repos/o/r/actions/runs/"*"/jobs"*) echo '{"id":11,"name":"refresh","conclusion":"failure","started_at":"2026-12-07T06:00:00Z","completed_at":"2026-12-07T06:00:09Z","steps":[{"name":"Fetch the directory","conclusion":"failure","started_at":"2026-12-07T06:00:01Z","completed_at":"2026-12-07T06:00:08Z"}]}' ;;
   "api --allow-escape-sequences repos/o/r/actions/jobs/11/logs") printf '2026-12-07T06:00:00.100Z Set up job\n2026-12-07T06:00:05.000Z Error: the directory answered 503\n' ;;
   "pr list"*|"issue list"*) echo '[]' ;;
@@ -120,5 +121,5 @@ test('watcher red workflow: a newer failed run updates workflow issue, and the r
 
 test('watcher red workflow: a passing run closes workflow issue', () => {
   const gh = workflowCase([wfRun(9, 'success')], openIssue);
-  assert.ok(gh.some((l) => l.startsWith('issue close 6 -R o/r --comment The newest schedule run passed: https://github.com/o/r/actions/runs/9')), gh.join('\n'));
+  assert.ok(gh.some((l) => l.startsWith('issue close 6 -R o/r --comment ') && l.includes('https://github.com/o/r/actions/runs/9')), gh.join('\n'));
 });

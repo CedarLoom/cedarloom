@@ -521,7 +521,8 @@ function endRed(job: Job & { red: string; issue: number }, s: Status): string {
 }
 
 // The events of default-branch runs that never turn its head red (scheduled and deploy runs); a red push run is a red default branch.
-const OFF_HEAD = ['schedule', 'workflow_dispatch', 'repository_dispatch', 'release', 'deployment'];
+// A release run's branch is its tag, so the read by branch never lists one.
+const OFF_HEAD = ['schedule', 'workflow_dispatch', 'repository_dispatch', 'deployment'];
 // A failed run of these conclusions gets the owner issue; a cancelled or skipped one changes nothing.
 const RUN_FAILED = ['failure', 'timed_out', 'startup_failure'];
 const WORKFLOW_FAILED = 'Workflow failed';
@@ -548,7 +549,7 @@ function workflowText(run: BranchRun, logs: StepLog[]) {
   };
 }
 
-// The newest OFF_HEAD run of each workflow on repo's default branch base: a failed one opens or updates the workflow's one owner issue,
+// The newest OFF_HEAD run of each active workflow on repo's default branch base (a deleted or disabled one never passes again): a failed one opens or updates the workflow's one owner issue,
 // found by its title among the watcher's issues and reopened once closed, unless it already quotes that run (an issue the owner closed
 // on it stays closed); a passing one closes it.
 // shortcut: the newest 100 completed runs on base only; page further once other runs push a workflow's newest out of them between polls.
@@ -557,6 +558,9 @@ function pollWorkflows(repo: string, base: string, poll: Poll) {
   for (const r of lines<BranchRun>('api', `repos/${repo}/actions/runs?branch=${encodeURIComponent(base)}&status=completed&per_page=100`, '--jq', '.workflow_runs[]')) {
     if (OFF_HEAD.includes(r.event) && (newest.get(r.workflow_id)?.created_at ?? '') < r.created_at) newest.set(r.workflow_id, r);
   }
+  if (!newest.size) return;
+  const active = new Set(lines<number>('api', '--paginate', `repos/${repo}/actions/workflows?per_page=100`, '--jq', '.workflows[] | select(.state == "active") | .id'));
+  for (const id of newest.keys()) if (!active.has(id)) newest.delete(id);
   if (!newest.size) return;
   const issues = JSON.parse(gh('issue', 'list', '-R', repo, '--state', 'all', '--search', `in:title "${WORKFLOW_FAILED}" author:@me`, '--json', 'number,title,state,body', '--limit', '100')) as { number: number; title: string; state: string; body: string }[];
   for (const run of newest.values()) {
