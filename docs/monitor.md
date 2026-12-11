@@ -70,7 +70,7 @@ It never stores prompt text, assistant text, thinking, tool input or output, fil
 
 `node report.mts --summary` writes `summary-<date>.md` (UTC date) to `${XDG_STATE_HOME:-~/.local/state}/cedarloom/` in place of the page and prints its path. It takes `--since` and `--host` as the page does, and no `--project`. It reads only what the page reads, and holds rates instead of totals, so users with different volumes compare.
 
-The front matter holds `schema_version` (2), `plugin_version`, `host` (the `--host` value, else `all`), `period` (the `--since` value, a date cut to the day, default `7d`) and `days`: the whole days of the period (`7d` is 7, `<n>h` its started days, a date to today), for `all` the first to the last day with usage, tokens, task outcomes or Seen lines. Four tables follow:
+The front matter holds `schema_version` (3), `plugin_version`, `host` (the `--host` value, else `all`), `period` (the `--since` value, a date cut to the day, default `7d`) and `days`: the whole days of the period (`7d` is 7, `<n>h` its started days, a date to today), for `all` the first to the last day with usage, tokens, task outcomes or Seen lines. Four tables follow:
 
 - Usage: per kind and name, uses per session and errors per 100 uses, over the projects of the period and the hosts `--host` keeps.
 - Tokens: per model, its share of the tokens (input, output and cache writes), over the same hosts.

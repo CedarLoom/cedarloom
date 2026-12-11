@@ -244,7 +244,7 @@ const refusal = (reason: string) => Object.assign(new Error(reason), { refused: 
 // warning. A print run cut off after 1 ms prints that warning and spends no tokens, so the start is refused before the worker runs.
 function refuseFallback(cli: string, worker: Worker, dir: string) {
   if (worker.host !== 'antigravity' || worker.mode !== 'auto') return;
-  const probe = spawnSync(cli, ['--print-timeout', '1ms', ...args(worker, 'print', 'Reply OK.')], { cwd: dir, env: workerEnv(), encoding: 'utf8', timeout: 60_000, windowsHide: true });
+  const probe = spawnSync(cli, ['--print-timeout', '1ms', ...args(worker, 'print', 'Reply OK.')], { cwd: dir, env: workerEnv(), encoding: 'utf8', timeout: 20_000, killSignal: 'SIGKILL', windowsHide: true });
   if (probe.error) throw probe.error;
   const warned = /--mode \S+ is not available for this account/.exec(probe.stderr);
   if (warned) throw refusal(`refused start: agy says ${warned[0]}, and its default mode lets a headless worker read no file`);

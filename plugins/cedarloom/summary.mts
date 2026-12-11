@@ -15,7 +15,7 @@ node summary.mts merge <file or folder>...
 
 export class Refused extends Error {}
 
-const SCHEMA_VERSION = 2;
+const SCHEMA_VERSION = 3;
 const DAY = 86_400_000;
 // A usage row whose errors per 100 uses reach this counts as a high error rate in the aggregate.
 const HIGH = 10;

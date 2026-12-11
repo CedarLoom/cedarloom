@@ -1432,6 +1432,7 @@ function endCoordinator(job: Job & { issues: number[]; ready: string }, jobs: Jo
             if (line) log(`${job.repo}#${worker.pr}: ${line}`);
           } catch (e) { log(`${job.repo}#${worker.pr}: closing reference to #${n} not checked: ${message(e)}`); }
         }
+        if (s.refused) worker.refused = true;
         ended(worker, outcomeOf(worker, worker.pr === undefined ? s.status : withPr(s, worker.pr).status));
       }
       jobs.push(done ? { ...worker, handled: true } : worker);
@@ -1615,10 +1616,11 @@ export function cycle(memory: Memory) {
         }
       }
       if (s.worktree) job.worktree = s.worktree;
-      // A host that refused the worker's work gets no start until the watcher restarts, as one that refused its start.
+      // A host that refused the worker's work gets no start until the watcher restarts, as one that refused its start; a worker whose
+      // pull request withPr reads as done below did work.
       if (s.refused) {
         job.refused = true;
-        if (job.host) memory.refused.add(job.host);
+        if (job.host && (job.pr === undefined || job.followUp)) memory.refused.add(job.host);
       }
       if (overdue && (job.outOfTime || s.status === 'running' || (lead && s.status === 'needs-you'))) {
         if (!job.outOfTime) {

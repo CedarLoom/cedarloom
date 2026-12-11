@@ -197,7 +197,7 @@ test('report: --summary writes rates with no project, session, path, skill or se
   assert.match(file, /summary-\d{4}-\d\d-\d\d\.md$/);
   const text = readFileSync(file, 'utf8');
   assert.equal(text.replace(/^plugin_version: .*$/m, 'plugin_version: X'), `---
-schema_version: 2
+schema_version: 3
 plugin_version: X
 host: all
 period: all
