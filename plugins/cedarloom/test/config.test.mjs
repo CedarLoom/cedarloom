@@ -401,10 +401,10 @@ test('config: a project config may only switch off, raise merges.count or name a
 test('config: a repository\'s limits come from its watch entry, else its priority, and a project value counts only below them', () => {
   const limits = (user, project) => resolveConfig({ ...setup({ user, project }), repo: 'owner/repo' }).limits;
   const entry = (e) => ({ watch: { repos: { 'owner/repo': e } } });
-  assert.deepEqual(limits(undefined, undefined), { maxWorkers: 2, maxOpenPullRequests: 5 });
-  assert.deepEqual(limits(entry({ priority: 'high' }), { limits: { maxWorkers: 3 } }), { maxWorkers: 3, maxOpenPullRequests: 8 });
+  assert.deepEqual(limits(undefined, undefined), { maxWorkers: 2, maxOpenPullRequests: 2 });
+  assert.deepEqual(limits(entry({ priority: 'high' }), { limits: { maxWorkers: 3 } }), { maxWorkers: 3, maxOpenPullRequests: 4 });
   assert.deepEqual(limits(entry({ maxWorkers: 6, maxOpenPullRequests: 3 }), { limits: { maxWorkers: 6 } }), { maxWorkers: 6, maxOpenPullRequests: 3 });
-  assert.deepEqual(limits(entry({ priority: 'low' }), { limits: { maxWorkers: 2, maxOpenPullRequests: 6 } }), { maxWorkers: 1, maxOpenPullRequests: 2 });
+  assert.deepEqual(limits(entry({ priority: 'low' }), { limits: { maxWorkers: 2, maxOpenPullRequests: 6 } }), { maxWorkers: 1, maxOpenPullRequests: 1 });
   assert.equal(resolveConfig(setup({ project: { limits: { maxWorkers: 1 } } })).limits, null);
 });
 
