@@ -437,13 +437,17 @@ test('cli: overview joins the watcher\'s jobs and log with the watched repositor
       { number: 6, title: 'Elsewhere', url: 'https://github.com/x/y/pull/6', repository: { nameWithOwner: 'x/y' }, mergedAt: new Date().toISOString() },
     ] },
     // An alias that fails (a deleted issue) makes gh exit 1 with the rest printed: the pull requests still count.
-    r0: { head: { target: { statusCheckRollup: { state: 'FAILURE' } } }, n7: { title: 'Seven', state: 'OPEN' }, n3: { title: 'Three', state: 'OPEN' }, n8: { title: 'Eight', state: 'OPEN' }, n12: { title: 'Twelve', state: 'OPEN' }, n11: { title: 'Eleven', state: 'MERGED' } },
+    r0: { head: { target: { statusCheckRollup: { state: 'FAILURE' } } }, n7: { title: 'Seven', state: 'OPEN' }, n3: { title: 'Three', state: 'OPEN' }, n8: { title: 'Eight', state: 'OPEN' }, n12: { title: 'Twelve', state: 'OPEN' }, n11: { title: 'Eleven', state: 'MERGED' }, n13: { title: 'Thirteen', state: 'OPEN', issueDependenciesSummary: { blocking: 0 } }, n14: { title: 'Fourteen', state: 'OPEN', issueDependenciesSummary: { blocking: 2 } }, n15: { title: 'Fifteen', state: 'CLOSED', issueDependenciesSummary: { blocking: 0 } } },
     r1: { head: { target: { statusCheckRollup: { state: 'SUCCESS' } } } },
   };
   const bin = join(home, 'bin');
   mkdirSync(bin);
-  writeFileSync(join(bin, 'gh'), `#!/bin/sh\n[ "$1 $2" = "api graphql" ] || exit 1\necho '${JSON.stringify({ data, errors: [{ message: 'Could not resolve' }] })}'\necho 'gh: Could not resolve' >&2\nexit 1\n`, { mode: 0o755 });
+  // The query must read each ready issue's open-blocking count: n13 and n14 with issueDependenciesSummary.
+  writeFileSync(join(bin, 'gh'), `#!/bin/sh\n[ "$1 $2" = "api graphql" ] || exit 1\ncase "$4" in *"n13: issueOrPullRequest(number: 13) { ... on Issue { title state issueDependenciesSummary { blocking } }"*"n14: "*) ;; *) exit 1;; esac\necho '${JSON.stringify({ data, errors: [{ message: 'Could not resolve' }] })}'\necho 'gh: Could not resolve' >&2\nexit 1\n`, { mode: 0o755 });
   const run = cli.env({ PATH: `${bin}:/usr/bin:/bin` });
+  // A blocked and an unblocked ready issue; #15, closed since the watcher's read, is no longer ready.
+  const ready = (number, priority, size, blockers) => ({ number, title: `T${number}`, priority, size, blockers });
+  writeFileSync(join(state, 'ready.json'), JSON.stringify({ 'o/r': { repo: 'o/r', read: '2026-12-09T09:00:02.000Z', issues: [ready(13, 'cl:p1', 'M', ['#14', 'x/y#2']), ready(14, null, null, []), ready(15, null, null, [])] } }));
   writeFileSync(join(state, 'watcher.json'), JSON.stringify({ ended: '2026-12-09T08:00:00.000Z ended: signal SIGTERM', scopes: [{ name: 'host', maxOpenPullRequests: 20, workers: 2, open: 3, starting: 1 }, { name: 'repo o/r', maxWorkers: 2, maxOpenPullRequests: 5, workers: 2, open: 3, starting: 1 }] }));
 
   const out = run('overview', '--json');
@@ -462,6 +466,10 @@ test('cli: overview joins the watcher\'s jobs and log with the watched repositor
     ['o/r ready issues', 'coordinator held: host: ceiling 2'],
     ['o/r main', 'red at abc1234, merges held, owner issue #10'],
   ]);
+  assert.deepEqual(o.ready, [{ repo: 'o/r', read: '2026-12-09T09:00:02.000Z', issues: [
+    { number: 13, title: 'T13', priority: 'cl:p1', size: 'M', blockers: ['#14', 'x/y#2'], blocks: 0 },
+    { number: 14, title: 'T14', priority: null, size: null, blockers: [], blocks: 2 },
+  ] }]);
 
   writeFileSync(join(state, 'order.json'), JSON.stringify(Array.from({ length: 11 }, (_, i) => ({ class: 'ready', source: 'label', repo: 'o/r', number: 20 + i, title: 'T', priority: 'normal', held: null }))));
   assert.deepEqual(JSON.parse(run('overview', '--json').stdout).next.map((r) => r.number), [20, 21, 22, 23, 24, 25, 26, 27, 28, 29]);
@@ -471,6 +479,7 @@ test('cli: overview joins the watcher\'s jobs and log with the watched repositor
   assert.match(text.stdout, /^o\/r#3 .* 2\/2 .* https:\/\/github\.com\/o\/r\/pull\/3\n  needs-owner: 2 follow-ups ran and still a failed check\n/m);
   assert.match(text.stdout, /^o\/r#4 .* A title long enough[^.]*\.\.\. /m);
   assert.match(text.stdout, /^host +2 +3\+1\/20\nrepo o\/r +2\/2 +3\+1\/5$/m);
+  assert.match(text.stdout, /^o\/r +2 +1 +.+ ago$/m);
   for (const line of text.stdout.split('\n')) assert.ok(line.replace(/ *(https:\/\/\S+|URL)$/, '').length <= 80, line);
 });
 
