@@ -154,11 +154,11 @@ Each role takes a grade (balanced) or a candidate list (strict):
 
 | Grade | `claude` | `codex` | `antigravity` |
 |---|---|---|---|
-| `frontier` | `opus` `high` | `gpt-6.2-astra` `high` | `gemini-4-carbon-high` |
-| `standard` | `sonnet` `medium` | `gpt-6.2-sol` `medium` | `gemini-4-neon-medium` |
+| `frontier` | `opus` `high` | `gpt-6.2-sol` `high` | `gemini-4-neon-high` |
+| `standard` | `sonnet` `medium` | `gpt-6.1-terra` `medium` | `gemini-4-hydrogen-high` |
 | `fast` | `haiku` `medium` | `gpt-6-luna` `medium` | `gemini-4-hydrogen-medium` |
 
-- The Codex and Antigravity rows are the models each vendor places in the tier of the Claude row: [Codex models](https://developers.openai.com/codex/models), [Gemini 4 in Antigravity](https://antigravity.google/blog/gemini-4-neon-in-google-antigravity/). The Antigravity row names Gemini models, though Antigravity also lists Claude ones.
+- The Codex and Antigravity rows are the models each vendor places in the tier of the Claude row: [Codex models](https://learn.chatgpt.com/docs/models), [Gemini 4 in Antigravity](https://antigravity.google/blog/gemini-4-neon-in-google-antigravity/). Each vendor's top model (GPT-6.2 Astra, Gemini 4 Carbon) ranks above Opus, so no row names it. The Antigravity row names Gemini models, though Antigravity also lists Claude ones.
 - The machine config's `grades` replaces rows one by one, such as `{ "grades": { "codex": { "fast": { "model": "gpt-6.1-sol", "effort": "medium" } } } }`; a row is checked as a candidate of its host, without `host`. Its `hosts` is a list of `claude`, `codex`, `antigravity` and `opencode`, each once and `claude` among them, each with a row of every grade (OpenCode has none by default). `hosts` and `grades` are machine-only. Where a host's list can be read, a row of a host in `hosts` that names a model the host does not list refuses the machine config.
 - Critical work runs each reviewer on the session's host and the verifier at effort `high`, or its own when higher. No default runs at `xhigh` or `max`; a role reaches them only by its configured effort.
 

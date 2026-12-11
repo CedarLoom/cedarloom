@@ -2,7 +2,7 @@
 name: review
 description: "Reviewer of the CedarLoom workflow: one review of a branch's diff before its pull request. Not for direct use."
 tools: [read_file, run_command, invoke_subagent, search_web]
-model: gemini-4-carbon-high
+model: gemini-4-neon-high
 mainAgent: false
 subagent: true
 ---

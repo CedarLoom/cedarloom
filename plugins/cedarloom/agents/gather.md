@@ -2,7 +2,7 @@
 name: gather
 description: "Read-only lookup for the CedarLoom workflow: file searches, logs, CI output, inventories, pull request status. Not for direct use."
 tools: [read_file, run_command]
-model: gemini-4-neon-medium
+model: gemini-4-hydrogen-high
 mainAgent: false
 subagent: true
 ---
