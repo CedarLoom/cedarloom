@@ -25,7 +25,7 @@ db.exec('CREATE TABLE trajectory_metadata_blob (id text, data blob)');
 db.prepare("INSERT INTO trajectory_metadata_blob VALUES ('main', ?)").run(Buffer.concat([Buffer.from([0x0a, 0x16]), Buffer.from('file:///home/dev/gamma'), Buffer.from([0x32, 0x21]), Buffer.from('MARKER-NEXT-FIELD-OF-THE-METADATA')]));
 db.close();
 
-// A machine config with the feature monitor set to on, as XDG_CONFIG_HOME.
+// A user config with the feature monitor set to on, as XDG_CONFIG_HOME.
 const monitor = (on) => {
   const home = mkdtempSync(join(tmpdir(), 'scan-config-'));
   mkdirSync(join(home, 'cedarloom'));

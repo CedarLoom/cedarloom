@@ -74,7 +74,7 @@ function spentOf(rows: Tokens[]): Spent[] {
 // machine, resolved once per repository.
 const labels = new Map<string, string>();
 const readyAt: ReadyAt = (repo, issue, merged, ms) => {
-  const label = labels.get(repo) ?? labels.set(repo, resolveConfig({ project: null, repo, skipCommitted: true }).readyIssues.label.toLowerCase()).get(repo)!;
+  const label = labels.get(repo) ?? labels.set(repo, resolveConfig({ project: null, repo, skipProject: true }).readyIssues.label.toLowerCase()).get(repo)!;
   const out = execFileSync(program('gh'), ['api', '--paginate', `repos/${repo}/issues/${issue}/events`, '--jq', '.[] | select(.event == "labeled") | [(.label.name // ""), .created_at] | @tsv'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: ms, killSignal: 'SIGKILL', windowsHide: true });
   return out.split('\n').map((l) => l.split('\t')).filter(([name, at]) => name?.toLowerCase() === label && at && Date.parse(at) <= Date.parse(merged)).map(([, at]) => at!).sort().at(-1) ?? null;
 };

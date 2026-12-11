@@ -60,7 +60,7 @@ type Build = { grade?: string; candidates: Candidate[] };
 // A start's role for admitted(): the build role's candidates, from the repository's resolved config, and whether it starts on Claude
 // alone (claude), is a red default branch's fix (fix) or critical work (critical).
 type Role = { build: Build; claude?: true; fix?: true; critical?: true };
-type Config = { files: { machine?: string }; containerEngine: string | null; ignored: string[]; models: { build: Build }; merge: boolean; sensitivePaths: string[]; hotFiles: string[]; trustedAuthors: string[]; alerts: boolean; resumeOnReply: boolean; readyIssues: { enabled: boolean; label: string }; priority: Priority | null; schedules: Schedules; coordinatorHours: number; sessionHours: number; daysKept: number; usage: { lines: Record<Host, Lines> }; maxWorkers: number | 'auto'; maxOpenPullRequests: number; limits: Limits | null; workerPermissionMode: string; runtime: string; terminalCommand: string[] | null; worktreesBesideClone: boolean; watch: Watch & { paused: string[]; cleanupTime: string } };
+type Config = { files: { user?: string }; containerEngine: string | null; ignored: string[]; models: { build: Build }; merge: boolean; sensitivePaths: string[]; hotFiles: string[]; trustedAuthors: string[]; alerts: boolean; resumeOnReply: boolean; readyIssues: { enabled: boolean; label: string }; priority: Priority | null; schedules: Schedules; coordinatorHours: number; sessionHours: number; daysKept: number; usage: { lines: Record<Host, Lines> }; maxWorkers: number | 'auto'; maxOpenPullRequests: number; limits: Limits | null; workerPermissionMode: string; runtime: string; terminalCommand: string[] | null; worktreesBesideClone: boolean; watch: Watch & { paused: string[]; cleanupTime: string } };
 
 // A paused repository stays watched, but nothing new starts or merges there.
 const isPaused = (cfg: Config, repo: string) => cfg.watch.paused.some((r) => r.toLowerCase() === repo.toLowerCase());
@@ -321,7 +321,7 @@ function admitted(poll: Poll, role: Role) {
 // The runtimes whose worktree git adds; Orca and T3 Code place theirs by their own settings.
 const BESIDE_CLONE = ['plain', 'terminal', 'paseo', 'herdr'];
 
-// Starts a worker in the machine config's runtime with text as its brief, in its workerPermissionMode (and terminalCommand for the
+// Starts a worker in the user config's runtime with text as its brief, in its workerPermissionMode (and terminalCommand for the
 // terminal runtime, worktreesBesideClone for BESIDE_CLONE) on the build candidate admitted() picked (room), and records it with its
 // host and role in jobs.json.
 function startWorker(clone: string, text: string, job: Omit<Job, 'job' | 'started' | 'runtime'>, base: string | undefined, { candidate, role }: { candidate: Candidate | null; role: Role }, poll: Poll): Job {
@@ -1915,7 +1915,7 @@ export function cycle(memory: Memory) {
   return { cfg, repos, handled: poll.handled, unread, scopes: scopesNow(poll) };
 }
 
-// The machine checks (machine.mts), before each poll, on the engine the machine config names (containerEngine) and no other: an unused
+// The machine checks (machine.mts), before each poll, on the engine the user config names (containerEngine) and no other: an unused
 // Podman holds nothing. Each failed check is logged; a notification goes out at an incident's start and at its recovery, and a Podman
 // that does not answer gets one `podman machine start` per incident, which the poll does not wait for.
 export async function checkMachine(machine: { incident: Incident | null }) {
@@ -1936,16 +1936,16 @@ export async function checkMachine(machine: { incident: Incident | null }) {
     const done = (e: unknown) => log(e ? `machine check: podman machine start failed: ${message(e)}` : 'machine check: podman machine start ran');
     try { execFile(program('podman'), ['machine', 'start'], { env: env(), timeout: 5 * 60_000, killSignal: 'SIGKILL', windowsHide: true }, done); } catch (e) { done(e); }
   }
-  if (notification) await notify(notification, cfg.files.machine);
+  if (notification) await notify(notification, cfg.files.user);
 }
 
-// The machine config's notify URL of key, a secret: read here alone and never logged. Checked again, as the file may have changed since
+// The user config's notify URL of key, a secret: read here alone and never logged. Checked again, as the file may have changed since
 // the loader read it at the poll's start; an unreadable file or a URL no longer valid sends nothing and is logged as `<what> not sent`.
-function notifyUrl(machineFile: string | undefined, key: 'ntfy' | 'heartbeat', what: string): string | undefined {
-  if (machineFile === undefined) return undefined;
+function notifyUrl(userFile: string | undefined, key: 'ntfy' | 'heartbeat', what: string): string | undefined {
+  if (userFile === undefined) return undefined;
   let url: unknown;
   // Not the error's text: a JSON error quotes the file.
-  try { url = readJson<{ notify?: Record<string, unknown> }>(machineFile, {}).notify?.[key]; } catch { log(`${what} not sent: the machine config was not read`); return undefined; }
+  try { url = readJson<{ notify?: Record<string, unknown> }>(userFile, {}).notify?.[key]; } catch { log(`${what} not sent: the user config was not read`); return undefined; }
   if (url === undefined) return undefined;
   if (secretUrl(url)) return url as string;
   log(`${what} not sent: notify.${key} is no https URL as the config needs`);
@@ -1961,16 +1961,16 @@ async function send(url: string, init: RequestInit, what: string) {
   } catch (e) { log(`${what} not sent: ${message(e)}`); }
 }
 
-// With notify.heartbeat in the machine config, one GET to that URL after a finished poll, to `<url>/fail` while a machine incident is
+// With notify.heartbeat in the user config, one GET to that URL after a finished poll, to `<url>/fail` while a machine incident is
 // open, so a service such as healthchecks.io reports a watcher that went quiet (https://healthchecks.io/docs/signaling_failures/).
-export async function heartbeat(machineFile: string | undefined, failing: boolean) {
-  const url = notifyUrl(machineFile, 'heartbeat', 'heartbeat');
+export async function heartbeat(userFile: string | undefined, failing: boolean) {
+  const url = notifyUrl(userFile, 'heartbeat', 'heartbeat');
   if (url) await send(failing ? `${url.replace(/\/+$/, '')}/fail` : url, {}, 'heartbeat');
 }
 
 // A notification to the log, the desktop (osascript on macOS, notify-send on Linux where installed) and, with notify.ntfy in the
-// machine config, one POST to that ntfy topic.
-async function notify(text: string, machineFile: string | undefined) {
+// user config, one POST to that ntfy topic.
+async function notify(text: string, userFile: string | undefined) {
   log(text);
   let local: [string, string[]] | null = null;
   try {
@@ -1978,7 +1978,7 @@ async function notify(text: string, machineFile: string | undefined) {
     else local = [program('notify-send'), ['CedarLoom', text]];
   } catch { /* no notifier installed */ }
   if (local) try { exec(...local); } catch (e) { log(`desktop notification not shown: ${message(e)}`); }
-  const ntfy = notifyUrl(machineFile, 'ntfy', 'ntfy notification');
+  const ntfy = notifyUrl(userFile, 'ntfy', 'ntfy notification');
   if (ntfy) await send(ntfy, { method: 'POST', body: text }, 'ntfy notification');
 }
 
@@ -2028,7 +2028,7 @@ export function cleanup(watched: [string, string | undefined][], daysKept: numbe
   const clones: string[] = [];
   for (const [repo, path] of repos.values()) {
     const at = `cleanup ${repo}`;
-    // The workers need only daysKept, which the committed file may not set: they go also when the repository's config is refused.
+    // The workers need only daysKept, which the project config may not set: they go also when the repository's config is refused.
     try {
       const { daysKept: days } = loader(['--repo', repo]);
       for (const job of jobs.filter((j) => j.repo.toLowerCase() === repo.toLowerCase())) {
@@ -2167,7 +2167,7 @@ async function run() {
         memory.cleaned = Date.now();
         try { cleanup(repos, cfg.daysKept); } catch (e) { log(`cleanup failed: ${message(e)}`); }
       }
-      await heartbeat(cfg.files.machine, memory.machine.incident !== null);
+      await heartbeat(cfg.files.user, memory.machine.incident !== null);
     } catch (e) { log(`poll failed: ${message(e)}`); }
     // When the last poll ended, for `status`. The record names this process and its supervisor, as its start wrote them.
     self.polled = new Date().toISOString();
@@ -2197,7 +2197,7 @@ async function superviseWatcher() {
 }
 
 function start() {
-  // Reads the machine config once, so a bad config or loader fails here and not in the log.
+  // Reads the user config once, so a bad config or loader fails here and not in the log.
   loader([]);
   mkdirSync(DIR, { recursive: true });
   const w = readJson<Watcher | null>(WATCHER, null);

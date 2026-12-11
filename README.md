@@ -47,7 +47,7 @@ At the end you get a short report: each check Claude ran and its result.
 The plugin also changes two things in every session:
 
 - Claude gets a short set of [working rules](plugins/cedarloom/instructions/global.md). One example: make the smallest change that does the whole task. For the full simplicity rules, add the [ponytail](https://github.com/DietrichGebert/ponytail) plugin as a companion.
-- Claude Code no longer merges pull requests, publishes releases, changes repository settings or prints your GitHub token with `gh`. You do those yourself on GitHub; the one exception is the optional watcher, which merges only where your machine config allows. A hook (a check that runs before each command) refuses the `gh` commands it recognizes and lets through any it cannot read, so also protect your main branch and release tags on GitHub ([details](docs/plugins.md#github-guard)).
+- Claude Code no longer merges pull requests, publishes releases, changes repository settings or prints your GitHub token with `gh`. You do those yourself on GitHub; the one exception is the optional watcher, which merges only where your user config allows. A hook (a check that runs before each command) refuses the `gh` commands it recognizes and lets through any it cannot read, so also protect your main branch and release tags on GitHub ([details](docs/plugins.md#github-guard)).
 
 ## Useful commands
 
@@ -68,7 +68,7 @@ The orchestration part of the plugin starts a Claude Code, Codex or Antigravity 
 
 1. In a Claude Code session, run `/cedarloom:coordinate <repository path> <issue numbers>`, or give it a goal instead of numbers. It turns a goal into issues once you approve them.
 2. Each worker builds its issue in its own worktree, has fresh review subagents check the change and opens a pull request.
-3. Start the [watcher](docs/watcher.md) with `cedarloom start`. It follows up on failed checks and review comments, posts a worker's question on its pull request, and merges only where you turned `merge` on in your machine config. It never merges a change to a sensitive path, or one that deletes a JS or TS test file or adds `.only(` or `.skip(` to one ([limits](docs/watcher.md#sensitive-paths)). Releases always stay yours. By default it does nothing else; switch `readyIssues` on and it also builds the issues you mark `cl:ready`, switch a run of `schedules` on and it also runs that audit on its schedule.
+3. Start the [watcher](docs/watcher.md) with `cedarloom start`. It follows up on failed checks and review comments, posts a worker's question on its pull request, and merges only where you turned `merge` on in your user config. It never merges a change to a sensitive path, or one that deletes a JS or TS test file or adds `.only(` or `.skip(` to one ([limits](docs/watcher.md#sensitive-paths)). Releases always stay yours. By default it does nothing else; switch `readyIssues` on and it also builds the issues you mark `cl:ready`, switch a run of `schedules` on and it also runs that audit on its schedule.
 
 `/cedarloom:coordinate <repository path> status` shows where the workers stand.
 
@@ -165,7 +165,7 @@ After a `git pull`, copy the agents again. You load a skill with `@cedarloom-` a
 | `/assistant [<request>]` | Reports the watcher's state, files the issues you ask for and starts work on an issue only on your word, from any session, your phone included. |
 | `/scout` | Reads the changelogs and releases of the tools and dependencies the repository builds on and reports what it could gain or must handle. |
 | `/mishaps` | Ranks the mishap log's causes and proposes a fix for each of the top five, for you to decide. |
-| `cedarloom <command>` | In a terminal: starts, stops, pauses and checks the [watcher](docs/watcher.md) and edits the machine config; `cedarloom start`, `stop`, `status`, `list`, `overview`, `poll` and the rest are in [the `cedarloom` command](cli/README.md), installed with `npm install --global @cedarloom/cli`. |
+| `cedarloom <command>` | In a terminal: starts, stops, pauses and checks the [watcher](docs/watcher.md) and edits the user config; `cedarloom start`, `stop`, `status`, `list`, `overview`, `poll` and the rest are in [the `cedarloom` command](cli/README.md), installed with `npm install --global @cedarloom/cli`. |
 
 Each command also runs by its long form, such as `/cedarloom:spec`, which works even where another plugin has a command of the same name. What each command writes: [Skills](docs/skills.md).
 

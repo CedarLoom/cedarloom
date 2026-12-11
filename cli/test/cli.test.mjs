@@ -50,29 +50,29 @@ test('cli: each command parses to its arguments, and a wrong one is refused', ()
   }
 });
 
-// A Claude Code config whose installed plugin list names this repository's cedarloom plugin, a machine config holding machine,
+// A Claude Code config whose installed plugin list names this repository's cedarloom plugin, a user config holding user,
 // and an empty watcher state; returns a run of the command line.
-function setup(machine) {
+function setup(user) {
   const home = mkdtempSync(join(tmpdir(), 'cli-'));
   const list = { version: 2, plugins: { 'cedarloom@cedarloom': [{ scope: 'user', installPath: join(PLUGINS, 'cedarloom'), version: '0.0.0' }] } };
   mkdirSync(join(home, 'claude', 'plugins'), { recursive: true });
   writeFileSync(join(home, 'claude', 'plugins', 'installed_plugins.json'), JSON.stringify(list));
   const file = join(home, 'config', 'cedarloom', 'cedarloom.json');
   mkdirSync(join(home, 'config', 'cedarloom'), { recursive: true });
-  writeFileSync(file, machine);
+  writeFileSync(file, user);
   const env = { ...process.env, HOME: home, CLAUDE_CONFIG_DIR: join(home, 'claude'), XDG_CONFIG_HOME: join(home, 'config'), XDG_STATE_HOME: join(home, 'state'), XDG_CACHE_HOME: join(home, 'cache'), CODEX_HOME: join(home, 'codex') };
   delete env.CLAUDE_CODE_PLUGIN_CACHE_DIR;
   const run = (extra) => (...args) => spawnSync(process.execPath, [CLI, ...args], { env: { ...env, ...extra }, encoding: 'utf8' });
   return { home, file, cli: Object.assign(run({}), { env: run }) };
 }
 
-test('cli: config set writes only what the loader accepts, and names the machine config in a refusal', () => {
-  const machine = '{\n  "maxWorkers": 2\n}\n';
-  const { file, cli } = setup(machine);
+test('cli: config set writes only what the loader accepts, and names the user config in a refusal', () => {
+  const user = '{\n  "maxWorkers": 2\n}\n';
+  const { file, cli } = setup(user);
   const refused = cli('config', 'set', 'maxWorkers', '0');
   assert.equal(refused.status, 1);
   assert.ok(refused.stderr.includes(file), refused.stderr);
-  assert.equal(readFileSync(file, 'utf8'), machine);
+  assert.equal(readFileSync(file, 'utf8'), user);
 
   const set = cli('config', 'set', 'watch.cleanupTime', '04:30');
   assert.equal(set.status, 0, set.stderr);
@@ -126,7 +126,7 @@ test('cli: doctor prints each host\'s usage lines and their source, and fails cs
   const read = lines();
   assert.deepEqual(Object.values(read).map((c) => c.status), ['pass', 'pass', 'pass']);
   assert.match(read['usage-lines:claude'].text, /cswap\b.*95\/98% account 1\b.*85\/98% account 2\b/);
-  assert.match(read['usage-lines:codex'].text, /machine config.*80\/95%/);
+  assert.match(read['usage-lines:codex'].text, /user config.*80\/95%/);
   assert.match(read['usage-lines:antigravity'].text, /default.*90\/95%/);
   cswap('exit 2');
   assert.equal(lines()['usage-lines:claude'].status, 'fail');
@@ -235,7 +235,7 @@ test('cli: config compare finds an OpenCode install by its plugins entry, turned
   assert.equal(state('features.guard'), 'match');
 });
 
-test('cli: config compare names a machine grade row as the fix of a default role, and a machine reviewer list by its candidates', () => {
+test('cli: config compare names a user grade row as the fix of a default role, and a user reviewer list by its candidates', () => {
   const { home, cli } = setup(JSON.stringify({ grades: { claude: { frontier: { model: 'fable', effort: 'high' } } }, models: { review: [[{ host: 'claude', model: 'sonnet', effort: 'high' }]] } }));
   const bin = join(home, 'bin');
   mkdirSync(bin);
@@ -489,7 +489,7 @@ console.log(JSON.stringify(cmd === 'status' ? { job: id, status: 'running', bran
   }
 });
 
-test('cli: each command runs the install of the machine config\'s pluginHost, and update runs that host\'s update commands', () => {
+test('cli: each command runs the install of the user config\'s pluginHost, and update runs that host\'s update commands', () => {
   const { home, file, cli } = setup('{}\n');
   const bin = join(home, 'bin');
   mkdirSync(bin);

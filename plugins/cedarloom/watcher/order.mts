@@ -7,7 +7,7 @@
 // a coordinator's ready issue, a scheduled run.
 export const WORK = ['red', 'alert', 'follow-up', 'ready', 'scheduled'] as const;
 export type Work = (typeof WORK)[number];
-// A repository's priority in the machine config's watch, the highest first.
+// A repository's priority in the user config's watch, the highest first.
 export const PRIORITY = ['high', 'normal', 'low'] as const;
 export type Priority = (typeof PRIORITY)[number];
 
@@ -35,7 +35,7 @@ export function startInOrder<S extends Start>(starts: S[], run: (start: S) => st
 
 // A scope's limits: its running workers, and its open pull requests with the workers that have none yet.
 export type Limits = { maxWorkers: number; maxOpenPullRequests: number };
-// A repository entry of the machine config's watch, alone (watch.repos) or under its owner (watch.owners.<login>.repos).
+// A repository entry of the user config's watch, alone (watch.repos) or under its owner (watch.owners.<login>.repos).
 type Entry = Partial<Limits> & { path?: string; priority?: Priority; enabled?: boolean };
 export type Watch = { owners: Record<string, Partial<Limits> & { priority?: Priority; enabled?: boolean; repos?: Record<string, Entry> }>; repos: Record<string, Entry> };
 

@@ -1,10 +1,10 @@
 // Usage: node hosts.mts <agent>... (the selected agents: claude, codex, antigravity, opencode)
 // Prints the hosts on this machine (version, account switcher, room now) and the model roles setup proposes in each mode, then, after
-// "balanced:" and "strict:", the keys to write into the machine config as JSON: the roles it already sets and those that changed.
+// "balanced:" and "strict:", the keys to write into the user config as JSON: the roles it already sets and those that changed.
 // Balanced names each role by its grade, whose row runs on each proposed host; strict names each role by a candidate list that gains the
 // grade's row on each proposed host it lacks. The proposed hosts are Claude and each other selected host whose model list reads and
 // holds every model of its grade rows; OpenCode has no list, so setup proposes no roles on it. It reads no sign-in: cswap's accounts are counted by number, never by address.
-// A machine config the loader refuses: the hosts, then its errors, and exit 1.
+// A user config the loader refuses: the hosts, then its errors, and exit 1.
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
@@ -90,7 +90,7 @@ function verifierOf(doc: object, grades: Table): string {
   try {
     mkdirSync(join(folder, 'cedarloom'));
     writeFileSync(join(folder, 'cedarloom', 'cedarloom.json'), JSON.stringify({ ...doc, grades }));
-    return described(resolveConfig({ project: null, env: { XDG_CONFIG_HOME: folder }, skipCommitted: true }).verifier);
+    return described(resolveConfig({ project: null, env: { XDG_CONFIG_HOME: folder }, skipProject: true }).verifier);
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }
@@ -110,11 +110,11 @@ function main() {
     r.room.forEach((room, i) => lines.push(i ? ` ${''.padEnd(52)}${room}` : ` ${r.host.padEnd(12)}${r.version.padEnd(10)}${r.switcher.padEnd(30)}${room}`));
     if (host !== 'claude' && host !== 'opencode' && selected.includes(host)) others.push({ host, names: listedModels(host, process.env) });
   }
-  // The table comes first, so a refused machine config still shows the hosts.
+  // The table comes first, so a refused user config still shows the hosts.
   console.log(lines.join('\n'));
   lines.length = 0;
-  // The machine layer over the defaults: the roles setup writes, without a repository's layers.
-  const config = resolveConfig({ project: null, skipCommitted: true });
+  // The user layer over the defaults: the roles setup writes, without a repository's layers.
+  const config = resolveConfig({ project: null, skipProject: true });
   const { models: resolved, grades } = config;
   const value = (r: { grade?: Grade; candidates: Candidate[] }): Value => r.grade ?? r.candidates.map(plain);
   const current: Models = { build: value(resolved.build), review: resolved.review.map((r) => ('command' in r ? { command: r.command } : value(r))), light: value(resolved.light) };
@@ -123,14 +123,14 @@ function main() {
   for (const { host, names } of others) {
     const missing = GRADES.map((g) => grades[host as 'codex']?.[g]?.model ?? '').filter((m) => !names?.includes(m));
     if (!names) notProposed.push(`${host} (no model list read)`);
-    else if (missing.length) notProposed.push(`${host} (lists no model ${missing.join(', ')} of its grade rows; set grades.${host} in the machine config)`);
+    else if (missing.length) notProposed.push(`${host} (lists no model ${missing.join(', ')} of its grade rows; set grades.${host} in the user config)`);
     else proposable.push(host);
   }
-  if (selected.includes('opencode') && program('opencode') && !(config.hosts as string[]).includes('opencode')) notProposed.push('opencode (no model list read; set grades.opencode and hosts in the machine config)');
+  if (selected.includes('opencode') && program('opencode') && !(config.hosts as string[]).includes('opencode')) notProposed.push('opencode (no model list read; set grades.opencode and hosts in the user config)');
   // The current hosts stay in their order, Codex and Antigravity only where proposable; OpenCode, on which setup proposes no roles, stays.
   const hosts = [...config.hosts.filter((h) => h === 'claude' || h === 'opencode' || proposable.includes(h)), ...proposable.filter((h) => !(config.hosts as string[]).includes(h))];
   for (const h of config.hosts) if (!hosts.includes(h)) notProposed.push(`${h} (leaves hosts: not selected, or its list does not hold its grade rows)`);
-  // A role the machine config leaves to the defaults stays unwritten unless it changes, so later defaults still reach it.
+  // A role the user config leaves to the defaults stays unwritten unless it changes, so later defaults still reach it.
   const set = { build: resolved.build.layer !== 'default', review: resolved.review.some((r) => r.layer !== 'default'), light: resolved.light.layer !== 'default' };
   const changed = (models: Models) => Object.fromEntries((Object.keys(models) as (keyof Models)[]).filter((role) => set[role] || JSON.stringify(models[role]) !== JSON.stringify(current[role])).map((role) => [role, models[role]]));
   const modes = (['balanced', 'strict'] as const).map((mode) => {
@@ -165,7 +165,7 @@ if (isMain()) {
   try {
     main();
   } catch (error) {
-    // A machine config the loader refuses: its errors, for the owner to fix before setup proposes roles.
+    // A user config the loader refuses: its errors, for the owner to fix before setup proposes roles.
     console.error((error as Error).message);
     process.exitCode = 1;
   }

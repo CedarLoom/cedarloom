@@ -1,4 +1,4 @@
-// The command of a machine config's runtime (docs/runtime-adapters.md#choose-a-runtime), for the watcher and the coordinator.
+// The command of a user config's runtime (docs/runtime-adapters.md#choose-a-runtime), for the watcher and the coordinator.
 // Usage: node runtime.mts <runtime> <subcommand> [arguments]: runs the runtime's adapter with its stdout, stderr and exit status.
 import { spawnSync } from 'node:child_process';
 import { existsSync, realpathSync } from 'node:fs';
@@ -14,7 +14,7 @@ export function command(runtime: string): [string, string[]] {
   if (ADAPTERS.includes(runtime)) return [process.execPath, [fileURLToPath(new URL(`${runtime}.mts`, import.meta.url))]];
   if (!isAbsolute(runtime)) throw new Error(`the runtime ${runtime} is none of ${ADAPTERS.join(', ')} and no absolute path`);
   // The loader checks only that a path is absolute: the file may come and go.
-  if (!existsSync(runtime)) throw new Error(`the runtime ${runtime} is no file: set runtime in the machine config to the adapter's current path`);
+  if (!existsSync(runtime)) throw new Error(`the runtime ${runtime} is no file: set runtime in the user config to the adapter's current path`);
   return /\.(mts|mjs|js)$/.test(runtime) ? [process.execPath, [runtime]] : [runtime, []];
 }
 

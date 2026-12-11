@@ -23,7 +23,7 @@ const typed = (args) => ({ ...BASE, permission_mode: 'acceptEdits', prompt_id: '
 const start = (source) => ({ ...BASE, hook_event_name: 'SessionStart', source });
 const off = typed('off');
 
-// Every run carries one CLAUDE_PID, as the hooks of one Claude Code process do, the terminal's entrypoint and no machine config
+// Every run carries one CLAUDE_PID, as the hooks of one Claude Code process do, the terminal's entrypoint and no user config
 // unless a test names one.
 const ENV = { ...Object.fromEntries(Object.entries(process.env).filter(([key]) => key !== 'CLAUDE_CODE_ENTRYPOINT')), CLAUDE_CODE_ENTRYPOINT: 'cli' };
 const spawn = (data, input, env = {}) => spawnSync(process.execPath, [HOOK], { input: JSON.stringify(input), env: { ...ENV, CLAUDE_PLUGIN_DATA: data, CLAUDE_PID: '4242', ...env }, encoding: 'utf8' });
@@ -32,7 +32,7 @@ const run = (data, input, env = {}) => {
   assert.equal(r.status, 0, r.stderr);
   return r.stdout === '' ? null : JSON.parse(r.stdout).hookSpecificOutput;
 };
-// A machine config with these settings, as XDG_CONFIG_HOME for the hook.
+// A user config with these settings, as XDG_CONFIG_HOME for the hook.
 const config = (settings) => {
   const home = mkdtempSync(join(tmpdir(), 'ask-config-'));
   mkdirSync(join(home, 'cedarloom'));

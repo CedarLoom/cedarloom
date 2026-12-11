@@ -19,7 +19,7 @@
       "properties": {
         "host": {
           "enum": ["claude"],
-          "description": "The host that runs the model. A repository file names Claude candidates only; a Codex, Antigravity or OpenCode candidate goes in your machine config."
+          "description": "The host that runs the model. A project config names Claude candidates only; a Codex, Antigravity or OpenCode candidate goes in your user config."
         },
         "model": {
           "enum": ["haiku", "sonnet", "opus", "fable"],
@@ -40,7 +40,7 @@
     "grade": {
       "title": "grade",
       "enum": ["fast", "standard", "frontier"],
-      "description": "A grade, which the grade table maps to a model and effort on each host your machine config names: on Claude, frontier is opus high, standard sonnet medium, fast haiku medium."
+      "description": "A grade, which the grade table maps to a model and effort on each host your user config names: on Claude, frontier is opus high, standard sonnet medium, fast haiku medium."
     },
     "role": {
       "anyOf": [{ "$ref": "#/$defs/grade" }, { "$ref": "#/$defs/candidates" }]
@@ -59,7 +59,7 @@
         "enabled": {
           "$ref": "#/$defs/off",
           "default": false,
-          "description": "false switches this run off here. Your machine config or its repos section switches it on."
+          "description": "false switches this run off here. Your user or local config switches it on."
         },
         "time": {
           "type": "object",
@@ -76,7 +76,7 @@
             "at": {
               "type": "string",
               "pattern": "^(?:(2w )?(Mon|Tue|Wed|Thu|Fri|Sat|Sun)|(1st|2nd|3rd|[4-9]th|1[0-9]th|20th|21st|22nd|23rd|2[4-8]th)) ([01][0-9]|2[0-3]):[0-5][0-9]$",
-              "description": "When the run starts, in the time of the machine the watcher runs on: a weekday (\"Mon 04:00\"), every 2 weeks (\"2w Tue 04:00\") or a day of the month from 1st to 28th (\"1st 04:00\"). Defaults: maintain \"Mon 04:00\", backlog \"Thu 04:00\". This file may only name a later time in the same period, or a rarer one (weekly, then every 2 weeks, then monthly), than your machine config and its repos section give."
+              "description": "When the run starts, in the time of the machine the watcher runs on: a weekday (\"Mon 04:00\"), every 2 weeks (\"2w Tue 04:00\") or a day of the month from 1st to 28th (\"1st 04:00\"). Defaults: maintain \"Mon 04:00\", backlog \"Thu 04:00\". This file may only name a later time in the same period, or a rarer one (weekly, then every 2 weeks, then monthly), than your user and local config give."
             }
           },
           "description": "The run's time trigger."
@@ -98,7 +98,7 @@
               "minimum": 1,
               "maximum": 1000,
               "default": 25,
-              "description": "The merges on the default branch since the run's last start that start it, an app's left out. This file may only raise it above what your machine config and its repos section give."
+              "description": "The merges on the default branch since the run's last start that start it, an app's left out. This file may only raise it above what your user and local config give."
             }
           },
           "description": "The run's merges trigger."
@@ -138,7 +138,7 @@
             { "$ref": "#/$defs/grade" },
             { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/role" } }
           ],
-          "description": "The reviewers of a change: a grade, or a list of reviewers, each a grade or a list of candidates, each reviewer reviewing the same diff; the docs pass runs them as its analysts. A repository file adds reviewers to those of your machine config and never removes one. The strongest Claude candidate of the reviewers also runs the critical flow's spec check and recheck.",
+          "description": "The reviewers of a change: a grade, or a list of reviewers, each a grade or a list of candidates, each reviewer reviewing the same diff; the docs pass runs them as its analysts. A project config adds reviewers to those of your user config and never removes one. The strongest Claude candidate of the reviewers also runs the critical flow's spec check and recheck.",
           "default": "frontier"
         },
         "light": {
@@ -147,7 +147,7 @@
           "default": "standard"
         }
       },
-      "description": "The model of each role in this project, over CedarLoom's defaults and your machine config: a grade (balanced: the grade's model on each host of your machine config), or a list of { host, model, effort } in order of preference (strict). A repository file may raise build and light, never lower them: each of its Claude candidates, a grade's by its Claude row, ranks at least the first Claude candidate before it. It may add reviewers. Change a role only when its cost or quality needs it.",
+      "description": "The model of each role in this project, over CedarLoom's defaults and your user config: a grade (balanced: the grade's model on each host of your user config), or a list of { host, model, effort } in order of preference (strict). A project config may raise build and light, never lower them: each of its Claude candidates, a grade's by its Claude row, ranks at least the first Claude candidate before it. It may add reviewers. Change a role only when its cost or quality needs it.",
       "examples": [{ "build": [{ "host": "claude", "model": "opus", "effort": "xhigh" }], "review": ["frontier", "standard"] }]
     },
     "features": {
@@ -188,13 +188,13 @@
           "description": "true lets the usage scan count repeated tool calls and adds the efficiency part, a task's failed and repeated tool calls, to the task score."
         }
       },
-      "description": "The features this repository turns on, over your machine config. This file may only turn a feature on; your machine config or its repos section turns one off. Turn one on here when every session in this repository should have it.",
+      "description": "The features this repository turns on, over your user config. This file may only turn a feature on; your user or local config turns one off. Turn one on here when every session in this repository should have it.",
       "examples": [{ "monitor": true }]
     },
     "merge": {
       "type": "boolean",
       "default": false,
-      "description": "false keeps the watcher from merging pull requests here. true alone turns nothing on: the watcher merges only where your machine config turns merge on and no layer turns it off. Set false in a repository whose pull requests you merge yourself.",
+      "description": "false keeps the watcher from merging pull requests here. true alone turns nothing on: the watcher merges only where your user config turns merge on and no layer turns it off. Set false in a repository whose pull requests you merge yourself.",
       "examples": [false]
     },
     "sensitivePaths": {
@@ -235,7 +235,7 @@
     },
     "priority": {
       "enum": ["high", "normal", "low"],
-      "description": "The repository priority in the watcher's start order, which may only lower what the watch entry of your machine config gives: a higher value than that entry's counts as the entry's. Set low for a repository whose work may wait behind your other repositories.",
+      "description": "The repository priority in the watcher's start order, which may only lower what the watch entry of your user config gives: a higher value than that entry's counts as the entry's. Set low for a repository whose work may wait behind your other repositories.",
       "examples": ["low"]
     },
     "readyIssues": {
@@ -248,7 +248,7 @@
         "enabled": {
           "$ref": "#/$defs/off",
           "default": false,
-          "description": "false keeps the watcher from building the issues marked ready here. Your machine config or its repos section switches it on and sets the label."
+          "description": "false keeps the watcher from building the issues marked ready here. Your user or local config switches it on and sets the label."
         }
       },
       "description": "The watcher's coordinator for issues a person with write access labelled ready (cl:ready by default). This file may only switch it off. Set it off for a repository whose issues you build yourself.",
@@ -265,13 +265,13 @@
           "type": "integer",
           "minimum": 1,
           "maximum": 64,
-          "description": "The most workers the watcher runs at once in this repository. A value here counts only where it is below what your machine config gives: the repository's watch entry, else its priority (high 4, normal 2, low 1)."
+          "description": "The most workers the watcher runs at once in this repository. A value here counts only where it is below what your user config gives: the repository's watch entry, else its priority (high 4, normal 2, low 1)."
         },
         "maxOpenPullRequests": {
           "type": "integer",
           "minimum": 1,
           "maximum": 1000,
-          "description": "No new ready issue or alert fix starts here while this many of the watcher's own pull requests without needs-owner are open, its workers without a pull request yet counted. A value here counts only where it is below what your machine config gives: the repository's watch entry, else its priority (high 8, normal 5, low 2)."
+          "description": "No new ready issue or alert fix starts here while this many of the watcher's own pull requests without needs-owner are open, its workers without a pull request yet counted. A value here counts only where it is below what your user config gives: the repository's watch entry, else its priority (high 8, normal 5, low 2)."
         }
       },
       "description": "The watcher's limits for this repository. A red default branch's fix and a follow-up on an open pull request skip maxOpenPullRequests but take a worker. Lower them for a repository whose pull requests conflict often.",
@@ -308,7 +308,7 @@
           "description": "Each scheduled run. Each changes nothing and files its report as one issue labelled needs-owner, or comments on the one still open."
         }
       },
-      "description": "The watcher's scheduled audit runs. A run starts only where your machine config or its repos section switches it on; this file may only switch off, raise a merge count or name a later or rarer time. Off in any config layer wins. minRoom and a run's models go in your machine config. Switch a run off, or move it later, where its reports come too often.",
+      "description": "The watcher's scheduled audit runs. A run starts only where your user or local config switches it on; this file may only switch off, raise a merge count or name a later or rarer time. Off in any config layer wins. minRoom and a run's models go in your user config. Switch a run off, or move it later, where its reports come too often.",
       "examples": [{ "runs": { "maintain": { "time": { "at": "2w Mon 05:00" } }, "backlog": { "enabled": false } } }]
     }
   }

@@ -53,7 +53,7 @@ const xdg = (name: string, fallback: string) => {
   return value && isAbsolute(value) ? value : join(homedir(), fallback);
 };
 
-// monitor.folder of the machine config when it sets one, else the default; other keys of the config are not read.
+// monitor.folder of the user config when it sets one, else the default; other keys of the config are not read.
 function folder() {
   const config = join(xdg('XDG_CONFIG_HOME', '.config'), 'cedarloom', 'cedarloom.json');
   let text: string | undefined;

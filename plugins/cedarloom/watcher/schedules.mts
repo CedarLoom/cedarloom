@@ -21,7 +21,7 @@ const MAX_SUMMARY = 60_000;
 
 const DAY = 86_400_000;
 // The least time from a run's last start to the time it starts at again: its period less a day, so two starts lie at least that
-// far apart whatever time a committed file names. A start about a day late or more (in hours, so 23 across a daylight saving change)
+// far apart whatever time a project config names. A start about a day late or more (in hours, so 23 across a daylight saving change)
 // skips the next time instead of drifting from it.
 const GAP = { weekly: 6 * DAY, biweekly: 13 * DAY, monthly: 27 * DAY };
 const kindOf = (at: string) => (at.startsWith('2w ') ? 'biweekly' : /^\d/.test(at) ? 'monthly' : 'weekly');
