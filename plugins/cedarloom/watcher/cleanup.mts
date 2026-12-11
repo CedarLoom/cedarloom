@@ -260,10 +260,13 @@ export function cleanUnlisted(root: string, listed: Set<string>, now: number, da
 // never ran its own cleanup. Elsewhere only a stopped container goes, once its job folder is gone and it was created and last stopped
 // more than a day before now: a job folder that still exists belongs to a job whose own cleanup removes its containers.
 export function staleContainers(found: Containers, now: number, plain: string, runs: (id: string) => boolean): Containers {
+  // A label names the folder as the worker saw it: through a link, or by its real path.
+  const roots = [resolve(plain)];
+  try { roots.push(realpathSync(plain)); } catch { /* none: no plain job folder exists */ }
   const why = (c: Containers['containers'][number]) => {
     const parts = c.folder.split(sep), job = parts.findIndex((part) => ID.test(part));
     const folder = job < 0 ? c.folder : parts.slice(0, job + 1).join(sep);
-    if (job > 0 && parts.slice(0, job).join(sep) === resolve(plain)) {
+    if (job > 0 && roots.includes(parts.slice(0, job).join(sep))) {
       if (!existsSync(folder)) return '';
       try { return runs(parts[job] ?? '') ? `its job ${parts[job]} runs` : ''; } catch (e) { return `its job ${parts[job]} not read: ${reason(e)}`; }
     }
@@ -272,7 +275,9 @@ export function staleContainers(found: Containers, now: number, plain: string, r
     if (Number.isNaN(c.ended)) return 'stopped at an unknown time';
     return now - c.ended > DAY ? '' : 'stopped less than a day ago';
   };
-  return { containers: found.containers.filter((c) => !why(c)), kept: [...found.kept, ...found.containers.filter(why).map((c) => `${c.name} ${why(c)}, kept`)] };
+  // Judged once: a job's state read twice could put a container in both lists.
+  const judged = found.containers.map((c) => ({ c, why: why(c) }));
+  return { containers: judged.filter((j) => !j.why).map((j) => j.c), kept: [...found.kept, ...judged.filter((j) => j.why).map((j) => `${j.c.name} ${j.why}, kept`)] };
 }
 
 // The first time of day time (HH:MM, local) after last (ms).

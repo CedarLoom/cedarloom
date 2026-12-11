@@ -320,7 +320,9 @@ else appendFileSync(${JSON.stringify(state)} + '.' + cmd, rest.at(-1) + '\\n');
   }));
   const logged = (cmd) => (existsSync(`${state}.${cmd}`) ? readFileSync(`${state}.${cmd}`, 'utf8').trim().split('\n') : []);
 
-  const out = removeContainers(staleContainers(jobContainers([jobs, live, plain]), now, plain, runs));
+  // The cleanup names the plain root through a link; the labels hold its real path.
+  symlinkSync(plain, join(root, 'plain-link'));
+  const out = removeContainers(staleContainers(jobContainers([jobs, live, plain]), now, join(root, 'plain-link'), runs));
   assert.deepEqual(logged('stop'), ['unheld', 'orphan']);
   assert.deepEqual(out.stopped, ['podman unheld', 'podman orphan']);
   assert.deepEqual(logged('rm'), ['vsc', 'composed', 'myapp', 'mixed', 'unheld', 'orphan']);
