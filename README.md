@@ -206,6 +206,7 @@ Removing the marketplace uninstalls the plugin. Files the plugin wrote into your
 - [The plugin](docs/plugins.md): the features, the hooks, their settings and their limits
 - [Skills](docs/skills.md): what each skill does, who starts it and what it writes
 - [Stack](docs/stack.md): the tools CedarLoom works with
+- [Architecture](docs/architecture.md): how the parts fit together, from issue to merge, where state lives and the trust boundaries
 - [How to report a vulnerability](SECURITY.md)
 
 ## License
