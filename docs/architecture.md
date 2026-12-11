@@ -42,6 +42,8 @@ Other entries join this path at a later step. `/cedarloom:coordinate` in a sessi
 
 Decisions on how work flows, each with the options it rejects: [0004 GitHub is the work queue, and one worker builds each ready issue](decisions/0004-github-work-queue-one-worker-per-issue.md), [0005 Owner-only paths](decisions/0005-owner-only-paths.md), [0006 One reviewer by default, picked by usage room](decisions/0006-one-reviewer-picked-by-usage-room.md), [0007 Specs checked once when written](decisions/0007-specs-checked-once-when-written.md).
 
+The decision on what a harness layer must prove to stay, with the options it rejects: [0008 Measure, route and improve](decisions/0008-measure-route-improve.md).
+
 ## State
 
 CedarLoom keeps its state in files and on GitHub, never in a running process alone. A restarted watcher reads both and goes on.
