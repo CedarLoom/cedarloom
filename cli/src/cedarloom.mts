@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 // The cedarloom command (cli/README.md): runs the watcher and the config loader of the installed CedarLoom plugin as child
-// processes from its install folder, and edits the machine config. It imports no plugin code and keeps no state of its own but the
-// status line's counts.
+// processes from its install folder, and edits the machine config. It imports no plugin code and keeps no state of its own but
+// doctor's cache of the CedarLoom Directory's data and the status line's counts.
 import { spawn, spawnSync, type SpawnSyncOptions } from 'node:child_process';
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statfsSync, statSync, utimesSync, writeFileSync } from 'node:fs';
+import { closeSync, existsSync, fstatSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statfsSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { basename, delimiter, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -655,7 +655,7 @@ const below = (a: number[], b: number[]) => { const i = a.findIndex((n, k) => n 
 const gib = (bytes: number) => `${(bytes / 2 ** 30).toFixed(1)} GiB`;
 const LIMITS = { timeout: 5_000, killSignal: 'SIGKILL' } as const;
 
-type Check = { id: string; status: 'pass' | 'fail' | 'skipped' | 'advice'; text: string };
+type Check = { id: string; status: 'pass' | 'fail' | 'skipped' | 'advice'; text: string; directory?: { source: string | null; installedCommit: string | null; rating: Rating | null } };
 
 // Claude's usage lines with cswap on the PATH, as the watcher reads them: the plugin's watcher/host-usage.mts prints each
 // cswap account's lines, from cswap's settings and the account's own threshold, or why they are unreadable, which holds Claude starts.
@@ -674,9 +674,10 @@ function usageLinesOfCswap(line: (id: string, ok: boolean | null, text: string) 
   line('usage-lines:claude', true, `claude usage lines (5-hour/weekly) from cswap: ${[...byLines].map(([l, ids]) => `${l} account${ids.length > 1 ? 's' : ''} ${ids.join(', ')}`).join('; ') || 'no accounts'}`);
 }
 
-// Runs no model and writes no state (the hooks run on a temporary state folder): each check as a line, or all as one JSON document.
+// Runs no model and writes no state but the Directory cache (the hooks run on a temporary state folder): each check as a line, or
+// all as one JSON document.
 // True when one fails.
-function doctor(json: boolean) {
+async function doctor(json: boolean) {
   const checks: Check[] = [];
   const report = (check: Check) => {
     checks.push(check);
@@ -766,6 +767,7 @@ function doctor(json: boolean) {
   const scan = usageScan(own?.folder);
   skillFindings(scan).forEach(report);
   memoryFindings(scan).forEach(report);
+  (await directoryFindings()).forEach(report);
   if (json) console.log(JSON.stringify({ checks }, null, 2));
   return checks.some((c) => c.status === 'fail');
 }
@@ -938,6 +940,164 @@ function skillFindings(scan: Doc[] | string): Check[] {
     advise(`skills:unused:${kind}:${names[0]}`, `unused for ${UNUSED_DAYS} days: ${names[0]} (${kind === 'mcp' ? 'MCP server' : kind}, ${entry})`);
   }
   return found;
+}
+
+// The CedarLoom Directory's published data: its index, and one record per item doctor matches, each cached for a day. Only
+// these public files are requested: nothing local leaves the machine.
+const DIRECTORY = 'https://cedarloom.github.io/directory/data/v1/';
+const DIRECTORY_ID = /^gh(\.[a-z0-9_-]+)+$/;
+const directoryCache = () => {
+  const xdg = process.env['XDG_CACHE_HOME'];
+  return join(xdg && isAbsolute(xdg) ? xdg : join(homedir(), '.cache'), 'cedarloom', 'directory');
+};
+// A file that fails `valid` is never returned or cached: a cached one is fetched again, a fetched one throws.
+async function directoryFile<T>(path: string, valid: (doc: unknown) => doc is T): Promise<T> {
+  const file = join(directoryCache(), path);
+  // One handle for the age and the text, so both are of the same file.
+  let fd: number | undefined;
+  try {
+    fd = openSync(file, 'r');
+    if (Date.now() - fstatSync(fd).mtimeMs < 24 * HOUR) {
+      const cached = JSON.parse(readFileSync(fd, 'utf8')) as unknown;
+      if (valid(cached)) return cached;
+    }
+  } catch { /* fetched below */ } finally { if (fd !== undefined) closeSync(fd); }
+  const res = await fetch(new URL(path, DIRECTORY), { signal: AbortSignal.timeout(15_000) });
+  if (!res.ok) throw new Error(`${path}: HTTP ${res.status}`);
+  const text = await res.text();
+  const doc = JSON.parse(text) as unknown;
+  if (!valid(doc)) throw new Error(`${path} is not in the Directory's format`);
+  // The cache is best effort: an unwritable one leaves the data read. A rename keeps a concurrent reader off a partial file.
+  try {
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(`${file}.${process.pid}`, text);
+    renameSync(`${file}.${process.pid}`, file);
+  } catch { /* read again next time */ }
+  return doc;
+}
+
+// A Directory id segment, as the Directory's collector writes it: `_`, `.` and `/` escaped as `_5f`, `_2e` and `_2f`.
+const idSegment = (part: string) => part.replace(/[._/]/g, (c) => `_${c.charCodeAt(0).toString(16)}`);
+// A relative path without `.` segments and slashes at its ends; '' is the root.
+const cleanPath = (path: string) => path.split('/').filter((p) => p && p !== '.').join('/');
+// The id gh.<owner>.<repo>[.<path segments>] of a location, path clean.
+const locationId = (repo: string, path: string) => ['gh', ...[...repo.split('/'), ...(path ? path.split('/') : [])].map(idSegment)].join('.').toLowerCase();
+// A GitHub repository as owner/repo from an owner/repo text or a github.com HTTPS or SSH URL, else undefined.
+const githubRepo = (text: unknown) => {
+  const repo = typeof text === 'string' ? text.replace(/^(https:\/\/github\.com\/|git@github\.com:|ssh:\/\/git@github\.com\/)/i, '').replace(/\/$/, '').replace(/\.git$/, '') : '';
+  return REPO.test(repo) ? repo : undefined;
+};
+const SHA = /^[0-9a-f]{40}$/;
+// A file that lists installed items: undefined while missing; unreadable or invalid, it throws, so doctor skips the Directory with its name.
+const readListing = (file: string): unknown => {
+  try { return JSON.parse(readFileSync(file, 'utf8')); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw new Error(`${file}: not read: ${(e as Error).message}`); }
+  return undefined;
+};
+
+// An installed item: its GitHub location as owner/repo/path and its Directory id, both null where it has none, and the installed
+// commit where its host records one.
+type Installed = { kind: 'skill' | 'plugin'; name: string; host?: string; source: string | null; id: string | null; commit: string | null };
+
+// A plugin of a marketplace, located and identified as the Directory's collector does: by its GitHub location, unless that is the
+// marketplace's own or it has none, then by marketplace and name. Unlisted in its catalog or off GitHub, it has no id. A sha of the
+// marketplace's clone is the plugin's commit only where the plugin sits in the marketplace's repository.
+function pluginItem(host: string, plugin: string, marketSource: unknown, catalogFile: string | undefined, sha: unknown, shaOfMarket = false): Installed {
+  const name = plugin.slice(0, plugin.lastIndexOf('@'));
+  const marketRepo = githubRepo(marketSource);
+  const listed = catalogFile ? (readListing(catalogFile) as { plugins?: unknown } | undefined)?.plugins : undefined;
+  const source = Array.isArray(listed) ? listed.filter(isObject).find((p) => p['name'] === name)?.['source'] : undefined;
+  const repo = typeof source === 'string' ? marketRepo : isObject(source) ? githubRepo(source['repo'] ?? source['url']) : undefined;
+  const path = cleanPath(typeof source === 'string' ? source : isObject(source) && typeof source['path'] === 'string' ? source['path'] : '');
+  const location = repo && locationId(repo, path), own = marketRepo && locationId(marketRepo, '');
+  const inMarket = typeof source === 'string' || (!!repo && repo.toLowerCase() === marketRepo?.toLowerCase());
+  return {
+    kind: 'plugin', name: plugin, host, source: repo ? (path ? `${repo}/${path}` : repo) : null,
+    id: source === undefined ? null : location && location !== own ? location : own ? `${own}._.${idSegment(name).toLowerCase()}` : null,
+    commit: typeof sha === 'string' && SHA.test(sha) && (!shaOfMarket || inMarket) ? sha : null,
+  };
+}
+
+// The third-party skills of the skills CLI's lock file and the plugins of Claude Code and Codex, CedarLoom's own aside.
+// shortcut: reads no agent outside a plugin and no Codex catalog but the Claude Code format, as the Directory rates; add them once
+// either records a source.
+function installedItems(): Installed[] {
+  const items: Installed[] = [];
+  const own = `${PLUGIN}@${MARKETPLACE}`;
+  const lock = readListing(join(homedir(), '.agents', '.skill-lock.json'));
+  for (const [name, s] of Object.entries(isObject(lock) && isObject(lock['skills']) ? lock['skills'] : {})) {
+    if (!isObject(s) || s['sourceType'] === 'local') continue;
+    const repo = s['sourceType'] === 'github' ? githubRepo(s['source']) : undefined;
+    const path = typeof s['skillPath'] === 'string' ? cleanPath(dirname(s['skillPath'])) : undefined;
+    // The lock keeps the skill folder's tree hash, not a commit.
+    items.push({
+      kind: 'skill', name, source: repo ? (path ? `${repo}/${path}` : repo) : typeof s['source'] === 'string' ? s['source'] : null,
+      id: repo && path !== undefined ? locationId(repo, path) : null, commit: null,
+    });
+  }
+  const recordsFile = installedList();
+  const records = readListing(recordsFile), markets = readListing(join(dirname(recordsFile), 'known_marketplaces.json'));
+  for (const [plugin, list] of Object.entries(isObject(records) && isObject(records['plugins']) ? records['plugins'] : {})) {
+    const installs = Array.isArray(list) ? list.filter(isObject) : [];
+    const record = installs.find((r) => r['scope'] === 'user') ?? installs[0];
+    if (plugin === own || !plugin.includes('@') || !record) continue;
+    const market = isObject(markets) ? markets[plugin.slice(plugin.lastIndexOf('@') + 1)] : undefined;
+    const source = isObject(market) && isObject(market['source']) ? market['source']['repo'] ?? market['source']['url'] : undefined;
+    const location = isObject(market) && typeof market['installLocation'] === 'string' ? market['installLocation'] : undefined;
+    items.push(pluginItem('Claude Code', plugin, source, location && join(location, '.claude-plugin', 'marketplace.json'), record['gitCommitSha']));
+  }
+  const codex = codexHome();
+  let tables = new Map<string, Record<string, string>>();
+  try { tables = tomlTables(readFileSync(join(codex, 'config.toml'), 'utf8')); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw new Error(`${join(codex, 'config.toml')}: not read: ${(e as Error).message}`); }
+  for (const header of tables.keys()) {
+    const plugin = /^plugins\."([^"]+@[^"/]+)"$/.exec(header)?.[1];
+    if (!plugin || plugin === own) continue;
+    const market = plugin.slice(plugin.lastIndexOf('@') + 1);
+    // Codex clones each marketplace there, with the commit it installed from.
+    const clone = join(codex, '.tmp', 'marketplaces', market);
+    const revision = (readListing(join(clone, '.codex-marketplace-install.json')) as { revision?: unknown } | undefined)?.revision;
+    items.push(pluginItem('Codex', plugin, tables.get(`marketplaces.${market}`)?.['source'], join(clone, '.claude-plugin', 'marketplace.json'), revision, true));
+  }
+  return items;
+}
+
+type Rating = { id: string; score: number; flags: string[]; ratedCommit: string | null };
+// An item's Directory rating from its index entry and its record. The rated commit is the record's ratedCommit, else, on a record
+// from before it, the default branch head the collector read, unless the marketplace pins the item to a commit or ref.
+async function ratingOf(kind: string, id: string, entry: Doc): Promise<Rating> {
+  if (typeof entry['score'] !== 'number' || !Number.isFinite(entry['score'])) throw new Error('its index entry holds no score');
+  const r = await directoryFile(`records/${kind}/${id}.json`, (d): d is Doc & { flags: string[] } =>
+    isObject(d) && Array.isArray(d['flags']) && d['flags'].every((f) => typeof f === 'string'));
+  const head = isObject(r['maintenance']) && (r['pin'] === undefined || r['pin'] === 'marketplace-commit' || r['pin'] === 'none') ? r['maintenance']['headSha'] : undefined;
+  const rated = r['ratedCommit'] ?? head;
+  return { id, score: entry['score'], flags: r.flags, ratedCommit: typeof rated === 'string' && SHA.test(rated) ? rated : null };
+}
+
+// Doctor's advice per installed third-party item: its Directory score and safety flags, a note when the installed commit is not
+// the rated one, or that it is unrated. Advice only: a flag fails no check, and a skipped line says what the Directory did not give.
+async function directoryFindings(): Promise<Check[]> {
+  let items: Installed[], listed: Doc[];
+  try {
+    items = installedItems();
+    if (!items.length) return [];
+    const index = await directoryFile('index.json', (d): d is { items: unknown[] } => isObject(d) && Array.isArray(d['items']) && d['items'].some(isObject));
+    listed = index.items.filter(isObject);
+  } catch (e) {
+    return [{ id: 'directory', status: 'skipped', text: printable(`Directory ratings not read: ${(e as Error).message}`) }];
+  }
+  return Promise.all(items.map(async ({ kind, name, host, source, id, commit }): Promise<Check> => {
+    const check = `directory:${kind}:${host ? `${host.toLowerCase().replace(' ', '-')}:` : ''}${name}`;
+    const label = `Directory: ${name} (${kind}${host ? ` in ${host}` : ''}${source ? `, ${source}` : ''})`;
+    const entry = id && DIRECTORY_ID.test(id) ? listed.find((i) => i['kind'] === kind && i['id'] === id) : undefined;
+    let rating: Rating | null = null;
+    try {
+      if (id && entry) rating = await ratingOf(kind, id, entry);
+    } catch (e) {
+      return { id: check, status: 'skipped', text: printable(`${label}: rating not read: ${(e as Error).message}`), directory: { source, installedCommit: commit, rating: null } };
+    }
+    const differs = rating?.ratedCommit && commit && rating.ratedCommit !== commit ? `, installed commit ${commit.slice(0, 12)} is not the rated ${rating.ratedCommit.slice(0, 12)}` : '';
+    const text = rating ? `score ${rating.score}, ${rating.flags.length ? `flags ${rating.flags.join(', ')}` : 'no flags'}${differs}` : 'unrated';
+    return { id: check, status: 'advice', text: printable(`${label}: ${text}`), directory: { source, installedCommit: commit, rating } };
+  }));
 }
 
 // The owner's steps: each kind finds its open steps from live state and checks one again when the script runs it. A kind with a
@@ -1631,7 +1791,7 @@ function usageReport(c: Extract<Command, { name: 'report' }>) {
   }
 }
 
-function main(c: Command) {
+async function main(c: Command) {
   switch (c.name) {
     case 'help': return console.log(`${USAGE}\n\n${hostLine()}`);
     case 'version': return console.log(VERSION);
@@ -1643,7 +1803,7 @@ function main(c: Command) {
     case 'logs': return logs(c.follow, c.lines);
     case 'poll': return console.log(`watcher: ${watcher('poll')['watcher']}`);
     case 'update': return update();
-    case 'doctor': if (doctor(c.json)) process.exitCode = 1; return;
+    case 'doctor': if (await doctor(c.json)) process.exitCode = 1; return;
     case 'todo': return todo(c);
     case 'report': return usageReport(c);
     // The plugin's lint prints its findings and exits 0, 1 on an error or 2 on a usage error; its status is this command's.
@@ -1678,7 +1838,7 @@ function main(c: Command) {
 const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } };
 if (isMain()) {
   try {
-    main(parse(process.argv.slice(2)));
+    await main(parse(process.argv.slice(2)));
   } catch (e) {
     console.error(e instanceof Usage ? `${e.message}\n\n${USAGE}` : (e as Error).message);
     process.exitCode = e instanceof Usage ? 2 : 1;
