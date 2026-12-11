@@ -278,9 +278,9 @@ function admitted(poll: Poll, role: Role) {
   if (poll.machine.incident) return { limit: 0, fits: false, limitedBy: 'ceiling' as const, line: 'machine incident', candidate: null, room: null, role };
   const { cfg, running } = poll;
   if (poll.redWaits.size && !fix) return { limit: 0, fits: false, limitedBy: 'ceiling' as const, line: `the fix of red ${[...poll.redWaits].join(', ')} goes first`, candidate: null, room: null, role };
-  // A host that refused a start since the watcher started gets none (startWorker, cycle).
+  // A host that refused a worker's start or work since the watcher started gets none (startWorker, continueLimited, cycle).
   const candidates = build.candidates.filter((c) => (claude ? c.host === 'claude' : runs(c.host, cfg.workerPermissionMode)) && !poll.refused.has(c.host));
-  const refused = poll.refused.size ? `, as ${[...poll.refused].join(', ')} refused a start since the watcher started` : '';
+  const refused = poll.refused.size ? `, as ${[...poll.refused].join(', ')} refused a worker since the watcher started, until it restarts` : '';
   // Nothing can start: held before a scheduled run is marked as run or a clone is made.
   if (!candidates.length) return { limit: 0, fits: false, limitedBy: 'ceiling' as const, line: claude ? `models.build names no Claude candidate, and a coordinator or scheduled run starts on Claude Code${refused}` : `models.build names no candidate whose host runs a worker in workerPermissionMode ${cfg.workerPermissionMode}: Codex and Antigravity run in auto and bypassPermissions only, OpenCode in none${refused}`, candidate: null, room: null, role };
   const measured = measure(DIR, [...new Set(candidates.map((c) => c.host))]);
@@ -466,8 +466,8 @@ function fixRed(repo: string, base: string, oid: string, clone: () => string, bu
     return mark.issue;
   };
   if (paused) return note(poll, at, `${red}, no fix: ${PAUSED}, owner issue #${issue({ paused: true })}`);
-  if (!build.candidates.some((c) => runs(c.host, poll.cfg.workerPermissionMode))) {
-    const none = `models.build names no candidate whose host runs a worker in workerPermissionMode ${poll.cfg.workerPermissionMode}`;
+  if (!build.candidates.some((c) => runs(c.host, poll.cfg.workerPermissionMode) && !poll.refused.has(c.host))) {
+    const none = `models.build names no candidate whose host runs a worker in workerPermissionMode ${poll.cfg.workerPermissionMode} and has not refused one since the watcher started`;
     return note(poll, at, `${red}, no fix: ${none}, owner issue #${issue({ none })}`);
   }
   const before = poll.jobs.find((j) => j.repo.toLowerCase() === repo.toLowerCase() && j.red !== undefined && j.red !== oid && (!j.handled || (j.pr !== undefined && open.includes(j.pr))));
@@ -1634,8 +1634,11 @@ function continueLimited(poll: Poll) {
     const at = `${job.repo}${job.pr === undefined ? ` ${job.branch}` : `#${job.pr}`}`;
     // The candidate continue starts the new run on, which a refusal (exit 3) names.
     let c: Candidate | null = null;
+    const role = job.role ?? { build: poll.cfg.models.build };
     try {
-      const room = admitted(poll, job.role ?? { build: poll.cfg.models.build });
+      // No host is left to continue on before a restart: it ends as failed, as a continue that fails.
+      if (role.build.candidates.every((x) => poll.refused.has(x.host))) throw new Error(`every candidate's host refused a worker since the watcher started: ${[...new Set(role.build.candidates.map((x) => x.host))].join(', ')}`);
+      const room = admitted(poll, role);
       if (!room.fits || !room.candidate) { note(poll, at, `worker ${job.job} waits to continue after its usage limit: ${room.line}`); continue; }
       c = room.candidate;
       const out = adapter(job.runtime, 'continue', job.job, '--host', c.host, '--permission-mode', poll.cfg.workerPermissionMode, '--model', c.model, ...(c.effort === undefined ? [] : ['--effort', c.effort])) as { job: string; worktree?: unknown; left?: unknown };

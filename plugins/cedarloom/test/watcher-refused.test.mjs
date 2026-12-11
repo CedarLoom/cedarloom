@@ -82,3 +82,12 @@ test('watcher refused start: a continue after a usage limit that Antigravity ref
   run(m);
   assert.deepEqual(jobs().filter((j) => j.repo === 'o/x').map((j) => [j.job, j.host, j.first]), [['job-claude', 'claude', 'old']]);
 });
+
+test('watcher refused start: a job waiting after its usage limit whose every candidate host refused ends as failed', () => {
+  const role = { build: { candidates: [{ host: 'antigravity', model: 'gemini-x-high' }] } };
+  writeFileSync(join(dir, 'jobs.json'), JSON.stringify([{ job: 'gone', runtime, repo: 'o/x', pr: 9, followUp: true, branch: 'feat/9-x', host: 'claude', role, limited: true, outcome: true, started: new Date().toISOString() }]));
+  const m = memory();
+  m.refused.add('antigravity');
+  run(m);
+  assert.deepEqual(jobs().filter((j) => j.repo === 'o/x').map((j) => [j.job, j.stuck]), [['gone', true]]);
+});

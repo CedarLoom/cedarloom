@@ -264,7 +264,6 @@ function run(output: string, cli: string, json: string) {
 // Runs the worker's CLI for job in worktree under a detached run of its own, and writes job.json.
 function launch(job: string, dir: string, worktree: string, repo: string, branch: string, worker: Worker) {
   const cli = program(PROGRAMS[worker.host]);
-  refuseFallback(cli, worker, dir);
   // Detached: the worker outlives this call in its own process group.
   const log = openSync(join(dir, 'worker.log'), 'a');
   // The CLI's JSON output, with the run's token usage.
@@ -288,6 +287,7 @@ function launch(job: string, dir: string, worktree: string, repo: string, branch
 
 function start(argv: string[]) {
   return startJob(argv, jobsDir(), [RESULT, BRIEF], ({ job, dir, worktree, repo, branch, worker, brief }) => {
+    refuseFallback(program(PROGRAMS[worker.host]), worker, dir);
     const text = readFileSync(brief, 'utf8');
     writeBrief(worktree, text);
     // The job's own copy, out of the worker's reach, which continue runs again.
@@ -310,6 +310,8 @@ function continueJob(id: string, argv: string[]) {
   const { values } = parseArgs({ args: argv, options: Object.fromEntries(['host', 'permission-mode', 'model', 'effort'].map((o) => [o, { type: 'string' as const }])), strict: true });
   if (values['permission-mode'] === undefined) throw new Error('usage: --permission-mode is required');
   const worker = workerOf(values);
+  // Before anything moves or goes, so a refused continue leaves the old job as it was.
+  refuseFallback(program(PROGRAMS[worker.host]), worker, join(jobsDir(), id));
   const text = readFileSync(join(jobsDir(), id, 'brief.md'), 'utf8');
   const next = text.trimEnd().endsWith(CONTINUE) ? text : `${text.trimEnd()}\n\n${CONTINUE}\n`;
   const job = randomUUID();
@@ -362,11 +364,11 @@ function status(id: string) {
       const fd = openSync(join(jobsDir(), id, 'output.jsonl'), 'r');
       try { at = fstatSync(fd).mtimeMs; output = readFileSync(fd, 'utf8'); } finally { closeSync(fd); }
     } catch { /* none: no host output to read */ }
-    if (deniedReads(output)) return { job: id, status: 'failed', worktree: job.worktree, branch: job.branch, result: null, reason: 'refused start: the host denied the worker its file reads, as its permission mode allows none in a headless run', refused: true };
     // Its last two runs, the first and run's one resume, each ended that way.
     const runs = stoppedSubagents(output);
     const limit = limitOf(job.host, output, at);
     if (limit) return { job: id, status: 'failed', worktree: job.worktree, branch: job.branch, result: null, reason: `the worker stopped at the ${job.host} usage limit`, limit: { host: job.host, resetsAt: limit.resetsAt === null ? null : new Date(limit.resetsAt).toISOString() } };
+    if (deniedReads(output)) return { job: id, status: 'failed', worktree: job.worktree, branch: job.branch, result: null, reason: 'refused start: the host denied the worker its file reads, as its permission mode allows none in a headless run', refused: true };
     const reason = runs.length > 1 && runs.at(-1) && runs.at(-2) ? 'the worker ended its turn while a subagent still ran, also after its one resume, and the session stopped the subagent' : `the worker ended without ${RESULT}`;
     return { job: id, status: 'failed', worktree: job.worktree, branch: job.branch, result: null, reason };
   }
