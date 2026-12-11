@@ -5,9 +5,9 @@
   "packageManager": "pnpm@12.28.0",
   "devDependencies": {
     "@types/node": "22.20.7",
-    "chart.js": "4.6.2",
+    "chart.js": "4.6.3",
     "chartjs-chart-matrix": "3.1.0",
-    "oxlint": "1.96.0",
+    "oxlint": "1.97.0",
     "oxlint-tsgolint": "7.0.2009",
     "typescript": "7.0.2"
   }
