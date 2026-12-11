@@ -1495,7 +1495,7 @@ function table(head: string[], rows: string[][], flex: number, details: string[]
 }
 
 // The follow-up comment the watcher posts and counts (countLine and COUNT in the plugin's watcher/watch.mts).
-const FOLLOW_UP = /^CedarLoom follow-up \d+ of 2\b/;
+const FOLLOW_UP = /^CedarLoom follow-up \d+ of \d+\b/;
 const PR_NODE = 'number title url repository { nameWithOwner isFork isArchived viewerPermission }';
 type FoundPr = { number: number; title: string; url: string; repository: { nameWithOwner: string; isFork: boolean; isArchived: boolean; viewerPermission: string | null } };
 type OpenNode = FoundPr & { mergeStateStatus: string; labels: { nodes: { name: string }[] }; commits: { nodes: { commit: { statusCheckRollup: { state: string } | null } }[] }; comments: { totalCount: number; nodes: { author: { login: string } | null; body: string }[] } };
@@ -1559,11 +1559,9 @@ function overview(since: number) {
   }
 
   // A repository with a watch entry, else one of an owner the watcher would list (watchable in the plugin's watcher/watch.mts).
-  // Fewer than 2 among the newest 100 comments of a pull request with more is not known: null.
-  const followUps = (p: OpenNode) => {
-    const n = p.comments.nodes.filter((c) => c.author?.login === data?.viewer?.login && FOLLOW_UP.test(c.body)).length;
-    return n < 2 && p.comments.totalCount > p.comments.nodes.length ? null : n;
-  };
+  // The count of a pull request with more comments than the newest 100 read is not known: null.
+  const followUps = (p: OpenNode) => p.comments.totalCount > p.comments.nodes.length ? null
+    : p.comments.nodes.filter((c) => c.author?.login === data?.viewer?.login && FOLLOW_UP.test(c.body)).length;
   const watched = (r: FoundPr['repository']) => entryNames(cfg).some((k) => same(k, r.nameWithOwner))
     || (Object.keys(cfg.watch.owners).some((o) => same(o, r.nameWithOwner.split('/')[0] ?? '')) && !r.isArchived && !r.isFork
       && ['ADMIN', 'MAINTAIN', 'WRITE'].includes(r.viewerPermission ?? '') && enabledOf(cfg, r.nameWithOwner));
@@ -1613,7 +1611,7 @@ function printOverview(o: Overview) {
   section('Limits: workers, open pull requests + starting ones', limits, () => table(['SCOPE', 'WORKERS', 'OPEN'], limits, 0));
   const work = o.inProgress.map((j) => [j.kind, j.runtime, ago(j.started), j.status, `${j.repo}${j.numbers.map((n) => ` #${n}`).join('')}`]);
   section('In progress', work, () => table(['KIND', 'RUNTIME', 'AGE', 'STATUS', 'WHAT'], work, 4, o.inProgress.map((j) => [j.schedule, ...(j.alerts ?? []).map((a) => `alert ${a}`), ...j.titles].filter(Boolean).join('; '))));
-  const prs = o.pullRequests.map((p) => [`${p.repo}#${p.number}`, p.checks, p.mergeState, `${p.followUps ?? '?'}/2`, p.title, p.url]);
+  const prs = o.pullRequests.map((p) => [`${p.repo}#${p.number}`, p.checks, p.mergeState, String(p.followUps ?? '?'), p.title, p.url]);
   section('Open pull requests', prs, () => table(['PR', 'CHECKS', 'MERGE', 'FU', 'TITLE', 'URL'], prs, 4, o.pullRequests.map((p) => p.needsOwner ?? p.watcher ?? '')));
   const merged = o.merged.map((p) => [`${p.repo}#${p.number}`, `${ago(p.mergedAt)} ago`, p.title, p.url]);
   section(`Merged since ${o.since}`, merged, () => table(['PR', 'MERGED', 'TITLE', 'URL'], merged, 2));
