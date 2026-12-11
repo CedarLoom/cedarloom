@@ -252,6 +252,7 @@ node plugins/cedarloom/skills/workflow/text.mts template <pr|issue> <owner> <out
   - a sentence of at least 6 content words said again word for word (case, spacing and closing punctuation aside).
 - The lint warns, on a `warning:` line that changes no exit code, about two sentences of at least 6 content words that share 80% of them: the same fact twice, or two opposite facts ("grants", "denies").
 - Word counts skip code blocks; a code span or a URL counts as one word.
+- The goal kind also refuses a filled text over 200 words (its headings count) and a Done when item without `Check:` and a command in a code span.
 - The question kind also refuses a question over 140 characters and a `where` that names the thing by an ID alone. It refuses an issue, commit or task ID in the question or an option label.
 
 ## Review threads
