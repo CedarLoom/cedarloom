@@ -11,13 +11,13 @@
       "fast": { "model": "haiku", "effort": "medium" }
     },
     "codex": {
-      "frontier": { "model": "gpt-6.2-astra", "effort": "high" },
-      "standard": { "model": "gpt-6.2-sol", "effort": "medium" },
+      "frontier": { "model": "gpt-6.2-sol", "effort": "high" },
+      "standard": { "model": "gpt-6.1-terra", "effort": "medium" },
       "fast": { "model": "gpt-6-luna", "effort": "medium" }
     },
     "antigravity": {
-      "frontier": { "model": "gemini-4-carbon-high" },
-      "standard": { "model": "gemini-4-neon-medium" },
+      "frontier": { "model": "gemini-4-neon-high" },
+      "standard": { "model": "gemini-4-hydrogen-high" },
       "fast": { "model": "gemini-4-hydrogen-medium" }
     }
   }

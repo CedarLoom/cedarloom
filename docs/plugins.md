@@ -154,8 +154,8 @@ Each role takes a grade (balanced) or a candidate list (strict):
 
 | Grade | `claude` | `codex` | `antigravity` |
 |---|---|---|---|
-| `frontier` | `opus` `high` | `gpt-6.2-astra` `high` | `gemini-4-carbon-high` |
-| `standard` | `sonnet` `medium` | `gpt-6.2-sol` `medium` | `gemini-4-neon-medium` |
+| `frontier` | `opus` `high` | `gpt-6.2-sol` `high` | `gemini-4-neon-high` |
+| `standard` | `sonnet` `medium` | `gpt-6.1-terra` `medium` | `gemini-4-hydrogen-high` |
 | `fast` | `haiku` `medium` | `gpt-6-luna` `medium` | `gemini-4-hydrogen-medium` |
 
 - The Codex and Antigravity rows are the models each vendor places in the tier of the Claude row: [Codex models](https://developers.openai.com/codex/models), [Gemini 4 in Antigravity](https://antigravity.google/blog/gemini-4-neon-in-google-antigravity/). The Antigravity row names Gemini models, though Antigravity also lists Claude ones.

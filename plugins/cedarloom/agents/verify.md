@@ -2,7 +2,7 @@
 name: verify
 description: "Verifier for the CedarLoom workflow: the spec of a critical change, or a research answer a critical change builds on, before use. Not for direct use."
 tools: [read_file, run_command, search_web]
-model: gemini-4-carbon-high
+model: gemini-4-neon-high
 mainAgent: false
 subagent: true
 ---

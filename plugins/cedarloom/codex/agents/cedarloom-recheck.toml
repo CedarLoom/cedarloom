@@ -1,6 +1,6 @@
 name = "cedarloom-recheck"
 description = "Re-review of a fix for the CedarLoom workflow: the fix range and the earlier findings only. Not for direct use."
-model = "gpt-6.2-sol"
+model = "gpt-6.1-terra"
 model_reasoning_effort = "medium"
 developer_instructions = """
 You re-review a fix of a software change under the CedarLoom workflow, in a fresh context. You did not write the code and you change no file.

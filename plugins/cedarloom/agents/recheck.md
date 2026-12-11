@@ -2,7 +2,7 @@
 name: recheck
 description: "Re-review of a fix for the CedarLoom workflow: the fix range and the earlier findings only. Not for direct use."
 tools: [read_file, run_command, search_web]
-model: gemini-4-neon-medium
+model: gemini-4-hydrogen-high
 mainAgent: false
 subagent: true
 ---
