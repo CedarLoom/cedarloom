@@ -8,18 +8,18 @@ The rules, the workflow and the watcher are the same work on every host and runt
 
 ## Decision
 
-The core names no host and no runtime. Two thin layers hold the differences.
+The rules, skills, agents and hooks name no host and no runtime. Two thin layers hold the differences.
 
 - **Hosts.** The rules, skills, agents and hook scripts are the same on every host. Each host's differences live in its host notes, `hosts/<host>.md`, which a session-start hook adds. The Claude Code files are the source; `host-files.mjs` writes the other hosts' files from them. The `Host-neutral text` check fails on a host's command prefix, tool or built-in command in the rules, skills, agents or hooks.
-- **Runtimes.** A runtime adapter is one command with `start`, `status`, `stop`, `continue` and `cleanup`, each printing one JSON object ([Runtime adapters](../runtime-adapters.md)). The watcher and the coordinator reach every runtime through [adapter/runtime.mts](../../plugins/cedarloom/adapter/runtime.mts). The rest of the plugin imports no adapter.
+- **Runtimes.** A runtime adapter is one command with `start`, `status`, `stop` and `cleanup`, and `continue` where it reports a `limit` end, each printing one JSON object ([Runtime adapters](../runtime-adapters.md)). The watcher and the coordinator reach every runtime through [adapter/runtime.mts](../../plugins/cedarloom/adapter/runtime.mts). The rest of the plugin runs no adapter itself; it imports only shared helpers of `plain.mts`, such as `program`.
 
 ## Consequences
 
-- A new host needs host notes, generated host files and a run of the session features ([Supported hosts](../stack.md#supported-hosts)). The core does not change.
-- A new runtime needs one adapter that keeps the contract. The machine config's `runtime` key can name it, or name an absolute path to an adapter outside the plugin.
-- A feature a host cannot support shows as "no" or "partial" in the hosts table and in its host notes. The core does not branch on the host.
+- A new host needs host notes, generated host files and a run of the session features ([Supported hosts](../stack.md#supported-hosts)). The config loader's `HOSTS` list must name it, and the watcher's host lists must name it to run its workers and read its usage.
+- A new runtime needs one adapter that keeps the contract. A built-in adapter also joins `ADAPTERS` in `adapter/runtime.mts`, so the machine config's `runtime` key can name it; the key can instead name the absolute path of an adapter outside the plugin.
+- A feature a host cannot support shows as "no" or "partial" in the hosts table and in its host notes. The rules, skills and hooks do not branch on the host.
 - Text for agents refers to "your host notes" instead of a command, tool or prefix.
-- Every adapter carries the contract's full surface, even where its runtime offers more.
+- Every adapter keeps to the contract's surface, even where its runtime offers more.
 
 ## Rejected options
 

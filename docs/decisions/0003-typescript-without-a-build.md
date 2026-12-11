@@ -8,9 +8,9 @@ Types catch errors that tests miss. A build step would put a generated file betw
 
 ## Decision
 
-Each plugin script is one `.mts` file that Node.js runs directly. Node removes the types when it loads the file ([type stripping](https://nodejs.org/api/typescript.html#type-stripping)). Nothing is built or committed beside the source.
+Each plugin script is one `.mts` file that Node.js runs directly. Node removes the types when it loads the file ([type stripping](https://nodejs.org/api/typescript.html#type-stripping)). Nothing is built or committed beside the source. A few older scripts are still `.mjs` until their conversion; `.github/scripts/typescript-sources.mjs` lists them and refuses a new one.
 
-- `tsc` type-checks and Oxlint lints every source in CI. The toolchain sits in a private root `package.json` outside every plugin folder.
+- In CI, `tsc` type-checks the `.mts` sources of the plugin, the CLI and the benchmarks, and Oxlint lints the plugin's `.mts` sources. The toolchain sits in a private root `package.json` outside every plugin folder.
 - Sources use only erasable syntax: no enums, namespaces or parameter properties, and `import type` for type-only imports.
 - Imports name the real file, as in `./policy.mts`.
 - The CLI is the one build: `tsc` emits `dist/` when the npm package is packed. Node refuses to strip types under a `node_modules` path, where npm installs it.
@@ -20,7 +20,7 @@ The details and the conversion steps: [TypeScript plan](../typescript-plan.md).
 ## Consequences
 
 - The file a user runs is the file that was reviewed, and stack traces match the source lines without source maps.
-- Node.js 22.18.0 or later in the 22 line, or 24.3.0 or later, is required. An older Node.js fails each hook with `ERR_UNKNOWN_FILE_EXTENSION`.
+- Node.js 22.18.0 or later in the 22 line, or 24.3.0 or later, is required. Node.js before 22.18.0, or 23.0.0 to 23.5.x, fails each hook with `ERR_UNKNOWN_FILE_EXTENSION`. Node.js 23.6.0 to 24.2.x runs the hooks but prints an extra `ExperimentalWarning` on stderr.
 - Each hook call loads the stripper: about 20 to 36 ms more per call.
 - A plugin cache on a path that contains `node_modules` makes every hook fail.
 - CI runs the plugin tests on the floor version too, since its stripper accepts less syntax.
