@@ -60,7 +60,7 @@ type Build = { grade?: string; candidates: Candidate[] };
 // A start's role for admitted(): the build role's candidates, from the repository's resolved config, and whether it starts on Claude
 // alone (claude), is a red default branch's fix (fix) or critical work (critical).
 type Role = { build: Build; claude?: true; fix?: true; critical?: true };
-type Config = { files: { user?: string }; containerEngine: string | null; ignored: string[]; models: { build: Build }; merge: boolean; sensitivePaths: string[]; hotFiles: string[]; trustedAuthors: string[]; alerts: boolean; resumeOnReply: boolean; readyIssues: { enabled: boolean; label: string }; priority: Priority | null; schedules: Schedules; coordinatorHours: number; sessionHours: number; daysKept: number; usage: { lines: Record<Host, Lines> }; maxWorkers: number | 'auto'; maxOpenPullRequests: number; limits: Limits | null; workerPermissionMode: string; runtime: string; terminalCommand: string[] | null; worktreesBesideClone: boolean; watch: Watch & { paused: string[]; cleanupTime: string } };
+type Config = { files: { user?: string }; containerEngine: string | null; ignored: string[]; models: { build: Build }; merge: boolean; sensitivePaths: string[]; hotFiles: string[]; trustedAuthors: string[]; alerts: boolean; resumeOnReply: boolean; readyIssues: { enabled: boolean; label: string }; priority: Priority | null; schedules: Schedules; coordinatorHours: number; sessionHours: number; daysKept: number; usage: { lines: Record<Host, Lines> }; maxWorkers: number | 'auto'; maxOpenPullRequests: number; limits: Limits | null; workerPermissionMode: string; workers: { plugins: string[] }; runtime: string; terminalCommand: string[] | null; worktreesBesideClone: boolean; watch: Watch & { paused: string[]; cleanupTime: string } };
 
 // A paused repository stays watched, but nothing new starts or merges there.
 const isPaused = (cfg: Config, repo: string) => cfg.watch.paused.some((r) => r.toLowerCase() === repo.toLowerCase());
@@ -320,9 +320,13 @@ function admitted(poll: Poll, role: Role) {
 
 // The runtimes whose worktree git adds; Orca and T3 Code place theirs by their own settings.
 const BESIDE_CLONE = ['plain', 'terminal', 'paseo', 'herdr'];
+// The runtimes that start Claude Code with the worker settings, and so take --plugins.
+const PLUGINS = ['plain', 'terminal'];
+// The --plugins option of runtime for the user config's workers.plugins; none where it is empty or the runtime takes none.
+const pluginArgs = (runtime: string, { plugins }: { plugins: string[] }) => (plugins.length && PLUGINS.includes(runtime) ? ['--plugins', JSON.stringify(plugins)] : []);
 
 // Starts a worker in the user config's runtime with text as its brief, in its workerPermissionMode (and terminalCommand for the
-// terminal runtime, worktreesBesideClone for BESIDE_CLONE) on the build candidate admitted() picked (room), and records it with its
+// terminal runtime, worktreesBesideClone for BESIDE_CLONE, workers.plugins for PLUGINS) on the build candidate admitted() picked (room), and records it with its
 // host and role in jobs.json.
 function startWorker(clone: string, text: string, job: Omit<Job, 'job' | 'started' | 'runtime'>, base: string | undefined, { candidate, role }: { candidate: Candidate | null; role: Role }, poll: Poll): Job {
   if (!candidate) throw new Error('no build candidate has room');
@@ -334,6 +338,7 @@ function startWorker(clone: string, text: string, job: Omit<Job, 'job' | 'starte
     const launch = [
       ...(runtime === 'terminal' && terminalCommand ? ['--terminal-command', JSON.stringify(terminalCommand)] : []),
       ...(worktreesBesideClone && BESIDE_CLONE.includes(runtime) ? ['--worktrees-beside-clone'] : []),
+      ...pluginArgs(runtime, poll.cfg.workers),
     ];
     const started = adapter(runtime, 'start', '--repo', clone, '--branch', job.branch, ...(base === undefined ? [] : ['--base', base]), '--brief-file', file, '--host', candidate.host, '--permission-mode', poll.cfg.workerPermissionMode, '--model', candidate.model, ...(candidate.effort === undefined ? [] : ['--effort', candidate.effort]), ...launch) as { job: string; worktree?: unknown };
     const record: Job = { ...job, job: started.job, runtime, host: candidate.host, model: candidate.model, ...(candidate.effort === undefined ? {} : { effort: candidate.effort }), role, started: new Date().toISOString(), ...(typeof started.worktree === 'string' && started.worktree ? { worktree: started.worktree } : {}) };
@@ -1657,7 +1662,7 @@ function continueLimited(poll: Poll) {
       const room = admitted(poll, role);
       if (!room.fits || !room.candidate) { note(poll, at, `worker ${job.job} waits to continue after its usage limit: ${room.line}`); continue; }
       c = room.candidate;
-      const out = adapter(job.runtime, 'continue', job.job, '--host', c.host, '--permission-mode', poll.cfg.workerPermissionMode, '--model', c.model, ...(c.effort === undefined ? [] : ['--effort', c.effort])) as { job: string; worktree?: unknown; left?: unknown };
+      const out = adapter(job.runtime, 'continue', job.job, '--host', c.host, '--permission-mode', poll.cfg.workerPermissionMode, '--model', c.model, ...(c.effort === undefined ? [] : ['--effort', c.effort]), ...pluginArgs(job.runtime, poll.cfg.workers)) as { job: string; worktree?: unknown; left?: unknown };
       const next: Job = { ...job, job: out.job, first: job.first ?? job.job, host: c.host, model: c.model, resumed: new Date().toISOString() };
       for (const k of ['limited', 'outcome', 'worktree', 'ended', 'waits', 'asked', 'effort'] as const) delete next[k];
       if (c.effort !== undefined) next.effort = c.effort;

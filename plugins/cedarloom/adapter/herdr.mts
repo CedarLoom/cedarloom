@@ -7,7 +7,7 @@ import { devNull, homedir } from 'node:os';
 import { delimiter, dirname, isAbsolute, join, resolve, sep } from 'node:path';
 import { parseArgs } from 'node:util';
 import { flags, PROGRAMS, prompt, refuseBranchHooks, workerOf } from './hosts.mts';
-import { jobContainers, readResult, removeContainers, RESULT, type Containers, type Result } from './plain.mts';
+import { jobContainers, readBrief, readResult, removeContainers, RESULT, type Containers, type Result } from './plain.mts';
 
 type Job = { job: string; repo: string; worktree: string; branch: string; herdrEnv: Record<string, string>; stopped?: true };
 // A pane of `herdr pane list` (PaneInfo in Herdr's API schema): agent is the detected agent's label, null when none runs.
@@ -153,8 +153,8 @@ function start(argv: string[]) {
   for (const name of [branch, base]) if (name !== undefined) git(repo, 'check-ref-format', '--branch', name);
   // An existing branch starts at its remote head; a new one at its base's. The worker pushes HEAD:refs/heads/<branch> either way.
   const from = base ?? branch;
-  // Read before git, so a missing file leaves no worktree.
-  const brief = readFileSync(briefFile);
+  // Read before git, so a missing or blank file leaves no worktree.
+  const brief = readBrief(briefFile);
   const herdrEnv = Object.fromEntries(HERDR_VARS.flatMap((k) => (process.env[k] === undefined ? [] : [[k, process.env[k]]])));
   // The explicit refspec updates the remote-tracking ref whatever fetch refspec the clone has, and never takes a tag of that name.
   git(repo, 'fetch', '--quiet', '--no-recurse-submodules', 'origin', `+refs/heads/${from}:refs/remotes/origin/${from}`);
