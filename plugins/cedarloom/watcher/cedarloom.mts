@@ -520,6 +520,57 @@ function endRed(job: Job & { red: string; issue: number }, s: Status): string {
   return opened ? `opened #${job.pr}, owner issue #${issue} links it` : `no pull request${s.status === 'needs-you' ? ', stopped' : ''}, owner issue #${issue}`;
 }
 
+// The events of default-branch runs that never turn its head red (scheduled and deploy runs); a red push run is a red default branch.
+const OFF_HEAD = ['schedule', 'workflow_dispatch', 'repository_dispatch', 'release', 'deployment'];
+// A failed run of these conclusions gets the owner issue; a cancelled or skipped one changes nothing.
+const RUN_FAILED = ['failure', 'timed_out', 'startup_failure'];
+const WORKFLOW_FAILED = 'Workflow failed';
+const QUOTED_STEPS = 5;
+type BranchRun = Listing & { path: string; html_url: string };
+
+// The owner issue of run, a failed run of OFF_HEAD, quoting the last log lines of its first failed steps (logs). Each quote is fenced
+// by more backticks than any line holds, so no log line ends it or mentions anyone.
+function workflowText(run: BranchRun, logs: StepLog[]) {
+  const fenced = (text: string) => {
+    const fence = '`'.repeat(Math.max(3, ...[...text.matchAll(/`+/g)].map((m) => m[0].length + 1)));
+    return `${fence}text\n${text}\n${fence}`;
+  };
+  const more = logs.length - QUOTED_STEPS;
+  return {
+    title: `${WORKFLOW_FAILED}: ${run.path}`,
+    body: [
+      `The newest ${run.event} run of \`${run.path}\` on the default branch failed (${run.conclusion}): ${run.html_url}`,
+      '',
+      'No push runs it, so the default branch stays green. The CedarLoom watcher updates this issue on each newer failed run and closes it once one passes.',
+      ...(logs.length ? logs.slice(0, QUOTED_STEPS).flatMap((l) => ['', `${l.job} / ${l.step}, the last lines:`, '', fenced(l.lines.join('\n').slice(-4000))]) : ['', 'No step failed with a log: the run page shows the cause.']),
+      ...(more > 0 ? ['', `${more} more failed steps: the run page shows them.`] : []),
+    ].join('\n'),
+  };
+}
+
+// The newest OFF_HEAD run of each workflow on repo's default branch base: a failed one opens or updates the workflow's one owner issue,
+// found by its title among the watcher's issues and reopened once closed, unless it already quotes that run (an issue the owner closed
+// on it stays closed); a passing one closes it.
+// shortcut: the newest 100 completed runs on base only; page further once other runs push a workflow's newest out of them between polls.
+function pollWorkflows(repo: string, base: string, poll: Poll) {
+  const newest = new Map<number, BranchRun>();
+  for (const r of lines<BranchRun>('api', `repos/${repo}/actions/runs?branch=${encodeURIComponent(base)}&status=completed&per_page=100`, '--jq', '.workflow_runs[]')) {
+    if (OFF_HEAD.includes(r.event) && (newest.get(r.workflow_id)?.created_at ?? '') < r.created_at) newest.set(r.workflow_id, r);
+  }
+  if (!newest.size) return;
+  const issues = JSON.parse(gh('issue', 'list', '-R', repo, '--state', 'all', '--search', `in:title "${WORKFLOW_FAILED}" author:@me`, '--json', 'number,title,state,body', '--limit', '100')) as { number: number; title: string; state: string; body: string }[];
+  for (const run of newest.values()) {
+    const at = `${repo} ${run.path}`;
+    const found = issues.find((i) => i.title === `${WORKFLOW_FAILED}: ${run.path}`);
+    if (run.conclusion === 'success' && found?.state === 'OPEN') {
+      gh('issue', 'close', String(found.number), '-R', repo, '--comment', agentPost(`The newest ${run.event} run passed: ${run.html_url}`));
+      note(poll, at, `passed, owner issue #${found.number} closed`);
+    } else if (RUN_FAILED.includes(run.conclusion ?? '') && !found?.body.includes(run.html_url)) {
+      note(poll, at, `failed, owner issue #${ownerIssue(repo, workflowText(run, failedLogs(repo, failedRuns(repo, [run]))), true, found?.number)}`);
+    }
+  }
+}
+
 // The open Dependabot and code scanning alerts of repo: a fix worker per group of fixable ones, within the cap, and an owner issue
 // for each other one. An alert key in alerts.json or in a job is handled and gets nothing again, until the owner closes the issue of
 // its failed fix job (retry). open: the open pull requests.
@@ -1114,6 +1165,8 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
   if (configRead) {
     try { pollSchedules(repo, clone, base, defaultHead?.oid, history, cfg, poll); } catch (e) { note(poll, `${repo} scheduled runs`, message(e)); }
   }
+  // Failed scheduled and deploy runs on the default branch, every 10 minutes, with alerts on or off and in a paused repository too.
+  if (alertsDue) try { pollWorkflows(repo, base, poll); } catch (e) { note(poll, `${repo} workflow runs`, message(e)); }
   if (cfg.alerts && alertsDue) pollAlerts(repo, clone, base, prs, cfg.models.build, poll, paused);
 }
 

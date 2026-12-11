@@ -20,6 +20,10 @@ const HEAD = 'c'.repeat(40);
 const bin = join(root, 'bin');
 mkdirSync(bin);
 const calls = join(root, 'gh.log');
+// o/r's completed runs on main, one JSON line each, and the watcher's issues titled "Workflow failed", as each test sets them.
+const runsFile = join(root, 'runs'), issuesFile = join(root, 'issues');
+writeFileSync(runsFile, '');
+writeFileSync(issuesFile, '[]');
 const head = (name, state) => `{"target":{"oid":"${name === 'r' ? RED : 'd'.repeat(40)}","statusCheckRollup":{"state":"${state}"}}}`;
 const repo = (name, state) => `{"data":{"repository":{"defaultBranchRef":{"name":"main","target":{"oid":"${name === 'r' ? RED : 'd'.repeat(40)}","statusCheckRollup":{"state":"${state}"}}},"f0":null,"f1":null,"f2":null,"f3":null}}}`;
 writeFileSync(join(bin, 'gh'), `#!/bin/sh
@@ -32,9 +36,13 @@ case "$*" in
   *defaultBranchRef*name=r) echo '${repo('r', 'FAILURE')}' ;;
   *defaultBranchRef*name=a) echo '${repo('a', 'SUCCESS')}' ;;
   "pr list -R o/a --state open"*) echo '[{"number":1,"url":"https://github.com/o/a/pull/1","title":"x","author":{"login":"me"},"headRefName":"feat/1-x","headRefOid":"${HEAD}","baseRefName":"main","isDraft":false,"isCrossRepository":false,"labels":[],"mergeable":"MERGEABLE","mergeStateStatus":"CLEAN","reviewDecision":"","statusCheckRollup":[{"name":"checks","workflowName":"ci","status":"COMPLETED","conclusion":"FAILURE"}],"updatedAt":"2026-12-09T00:00:00Z"}]' ;;
+  "api repos/o/r/actions/runs?branch=main&"*) while IFS= read -r l; do echo "$l"; done < '${runsFile}' ;;
+  *'in:title "Workflow failed"'*) while IFS= read -r l || [ -n "$l" ]; do echo "$l"; done < '${issuesFile}' ;;
+  "api --paginate repos/o/r/actions/runs/"*"/jobs"*) echo '{"id":11,"name":"refresh","conclusion":"failure","started_at":"2026-12-07T06:00:00Z","completed_at":"2026-12-07T06:00:09Z","steps":[{"name":"Fetch the directory","conclusion":"failure","started_at":"2026-12-07T06:00:01Z","completed_at":"2026-12-07T06:00:08Z"}]}' ;;
+  "api --allow-escape-sequences repos/o/r/actions/jobs/11/logs") printf '2026-12-07T06:00:00.100Z Set up job\n2026-12-07T06:00:05.000Z Error: the directory answered 503\n' ;;
   "pr list"*|"issue list"*) echo '[]' ;;
   "issue create -R o/r"*) echo https://github.com/o/r/issues/5 ;;
-  "issue view 4 -R o/r --json state") echo '{"state":"OPEN"}' ;;
+  "issue view 4 -R o/r --json state"|"issue view 6 -R o/r --json state") echo '{"state":"OPEN"}' ;;
   *) ;;
 esac
 `, { mode: 0o755 });
@@ -48,7 +56,7 @@ console.log(JSON.stringify(cmd === 'status' ? { job: id, status: id === 'busy' ?
 `);
 const busy = { job: 'busy', runtime, repo: 'o/x', pr: 3, followUp: true, branch: 'feat/3-x', started: new Date().toISOString() };
 const jobs = (list) => writeFileSync(join(dir, 'jobs.json'), JSON.stringify(list));
-const memory = (red) => ({ scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), readyLabelled: new Set(), labelers: new Map(), red, empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), refused: new Set(), machine: { incident: null } });
+const memory = (red) => ({ scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), readyLabelled: new Set(), readyWaits: new Set(), labelers: new Map(), red, empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), refused: new Set(), machine: { incident: null } });
 // The log lines of one cycle, and the gh calls it made.
 const run = (red) => {
   writeFileSync(calls, '');
@@ -79,4 +87,38 @@ test('watcher red default branch: a fix worker that ended without a pull request
   // No fix starts or waits for the commit, and the other repository's start is not held for it.
   assert.ok(!lines.some((l) => l.startsWith('o/r main: ')), lines.join('\n'));
   assert.ok(!lines.some((l) => l.includes('the fix of red')), lines.join('\n'));
+});
+
+const WORKFLOW = '.github/workflows/refresh.yml';
+const TITLE = `Workflow failed: ${WORKFLOW}`;
+const wfRun = (id, conclusion, event = 'schedule') => JSON.stringify({ id, name: 'refresh', path: WORKFLOW, event, conclusion, status: 'completed', run_attempt: 1, workflow_id: 9, created_at: `2026-12-0${id}T06:00:00Z`, html_url: `https://github.com/o/r/actions/runs/${id}` });
+const workflowCase = (runs, issues) => {
+  writeFileSync(runsFile, `${runs.join('\n')}\n`);
+  writeFileSync(issuesFile, JSON.stringify(issues));
+  jobs([busy]);
+  return run(new Map()).gh.split('\n');
+};
+const openIssue = [{ number: 6, title: TITLE, state: 'OPEN', body: 'https://github.com/o/r/actions/runs/7' }];
+
+test('watcher red workflow: a failed scheduled run opens one owner issue that quotes failing step, and a newer passing push run leaves it', () => {
+  const gh = workflowCase([wfRun(8, 'success', 'push'), wfRun(7, 'failure')], []);
+  const created = gh.filter((l) => l.startsWith(`issue create -R o/r --title ${TITLE} --label needs-owner `));
+  assert.equal(created.length, 1, gh.join('\n'));
+  assert.match(created[0], /https:\/\/github\.com\/o\/r\/actions\/runs\/7/);
+  assert.match(created[0], /refresh \/ Fetch the directory/);
+  assert.match(created[0], /Error: the directory answered 503/);
+  assert.doesNotMatch(created[0], /Set up job/);
+});
+
+test('watcher red workflow: a newer failed run updates workflow issue, and the run it quotes already changes nothing', () => {
+  const edit = workflowCase([wfRun(8, 'failure')], openIssue).find((l) => l.startsWith('issue edit 6 -R o/r '));
+  assert.match(edit, /--title Workflow failed: \.github\/workflows\/refresh\.yml --add-label needs-owner /);
+  assert.match(edit, /actions\/runs\/8/);
+  const again = workflowCase([wfRun(7, 'failure')], openIssue);
+  assert.ok(!again.some((l) => l.startsWith('issue edit 6 ') || l.startsWith(`issue create -R o/r --title ${TITLE}`)), again.join('\n'));
+});
+
+test('watcher red workflow: a passing run closes workflow issue', () => {
+  const gh = workflowCase([wfRun(9, 'success')], openIssue);
+  assert.ok(gh.some((l) => l.startsWith('issue close 6 -R o/r --comment The newest schedule run passed: https://github.com/o/r/actions/runs/9')), gh.join('\n'));
 });
