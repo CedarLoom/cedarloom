@@ -1,92 +1,165 @@
-import { Anchor, Box, Button, Group, Stack, Text, Title } from '@mantine/core';
+import { Anchor, Box, Button, Group, Stack, Tabs, Text, Title } from '@mantine/core';
 import type { ReactNode } from 'react';
 import { StatusBadge } from './badge.tsx';
-import { Listing } from './listing.tsx';
+import { Empty, Listing } from './listing.tsx';
 import { focused } from './load.tsx';
 import { text } from './message.ts';
 import { Section } from './section.tsx';
 import { itemOf } from './starts.tsx';
 import { durationText, numberText, percentText, tokensText } from './task-format.ts';
-import { durationOf, hoursToMerge, phaseTokens, roundsOf, type Task, tokensOf } from './task-measures.ts';
+import {
+  durationOf,
+  hoursToMerge,
+  jobTokens,
+  phaseTokens,
+  roundsOf,
+  statusOf,
+  type Task,
+  tokensOf,
+} from './task-measures.ts';
+import { type Bar, spansOf, timelineOf } from './task-timeline.ts';
 
-/** A task's outcome, or Running while it has none. */
-export const outcomeText = (outcome: string | null): string =>
-  text('ui.tasks.outcome', { key: (outcome ?? 'running').replaceAll(' ', '_'), outcome: outcome ?? '' });
+/** A task's status: its outcome, or Running or Waiting for you while it has none. */
+export const statusText = (status: string): string =>
+  text('ui.tasks.outcome', { key: status.replaceAll(' ', '_'), outcome: status });
 
 // The phases in cedarloom's order of their share, then the time in none of them.
 const PHASES = ['queued', 'claimed', 'build', 'push', 'ci', 'review', 'fix', 'owner', 'merge', 'wait'] as const;
-type Phase = (typeof PHASES)[number];
 
-const spansOf = (task: Task, phase: Phase): { start: string; end: string | null }[] =>
-  phase === 'wait'
-    ? []
-    : ([] as ({ start: string; end: string | null } | null)[])
-        .concat(task.phases[phase])
-        .filter((span) => span !== null);
+const percent = (fraction: number): string => `${String(fraction * 100)}%`;
 
-// A phase's spans on the task's time from its start to its end, or to `now` while it runs; the table holds their times.
-const Timeline = ({ task, phase, now }: { task: Task; phase: Phase; now: number }): ReactNode => {
-  const start = Date.parse(task.start);
-  const whole = Math.max(durationOf(task, now), 1);
-  const end = task.end ?? new Date(now).toISOString();
-  // A span without an end lasts to the task's end; one that reaches past its start or end shows up to it.
-  const at = (time: string | null): number => Math.min(1, Math.max(0, (Date.parse(time ?? end) - start) / whole));
+// Bars on a track of the task's time; a bar with a label shows it, and the track without labels is hidden from readers.
+const Track = ({ bars, label }: { bars: readonly Bar[]; label?: (bar: Bar) => string }): ReactNode => (
+  <Box
+    pos="relative"
+    // Each labeled bar gets its own row, so the labels of close gaps never overlap.
+    h={label === undefined ? 12 : 20 * bars.length}
+    miw={240}
+    // A label may run past its bar, so a short gap still shows its length.
+    style={{ overflow: label === undefined ? 'hidden' : 'visible' }}
+    bg={label === undefined ? 'var(--mantine-color-default-border)' : 'transparent'}
+    aria-hidden={label === undefined}
+  >
+    {bars.map((bar, index) => (
+      <Box
+        // Two reviews after one CI round share their start.
+        key={index}
+        pos="absolute"
+        top={label === undefined ? 0 : 20 * index}
+        h={label === undefined ? '100%' : 20}
+        bg={label === undefined ? 'var(--cl-chart-1)' : 'transparent'}
+        style={{
+          left: percent(bar.from),
+          width: `max(2px, ${percent(bar.to - bar.from)})`,
+          border: label === undefined ? undefined : '1px dashed var(--mantine-color-dimmed)',
+        }}
+      >
+        {label !== undefined && (
+          <Text size="xs" px={4} style={{ whiteSpace: 'nowrap' }}>
+            {label(bar)}
+          </Text>
+        )}
+      </Box>
+    ))}
+  </Box>
+);
+
+const idleText = (bar: Bar): string => text('ui.tasks.idle', { time: durationText(bar.ms) });
+
+const timeOf = (bars: readonly Bar[]): string => durationText(bars.reduce((sum, { ms }) => sum + ms, 0));
+
+// A lane per role with its time and its phases' bars, then the gaps in which the task sat idle.
+const Lanes = ({ task, now }: { task: Task; now: number }): ReactNode => {
+  const { lanes, idle } = timelineOf(task, now);
   return (
-    <Box
-      pos="relative"
-      h={12}
-      miw={160}
-      style={{ overflow: 'hidden' }}
-      bg="var(--mantine-color-default-border)"
-      aria-hidden
-    >
-      {spansOf(task, phase).map((span, index) => (
-        <Box
-          // Two reviews after one CI round share their start.
-          key={index}
-          pos="absolute"
-          top={0}
-          h={12}
-          bg="var(--cl-chart-1)"
-          style={{
-            left: `${String(at(span.start) * 100)}%`,
-            width: `max(2px, ${String((at(span.end) - at(span.start)) * 100)}%)`,
-          }}
-        />
-      ))}
-    </Box>
+    <Listing
+      columns={['phase', 'time', 'timeline']}
+      rows={[
+        ...lanes.map(({ lane, bars }): [string, ...ReactNode[]] => [
+          lane,
+          text('ui.tasks.phase', { phase: lane }),
+          timeOf(bars),
+          <Track bars={bars} />,
+        ]),
+        ...(idle.length === 0
+          ? []
+          : [
+              [
+                'wait',
+                text('ui.tasks.phase', { phase: 'wait' }),
+                timeOf(idle),
+                <Track bars={idle} label={idleText} />,
+              ] as const,
+            ]),
+      ]}
+    />
   );
 };
 
-// Each phase the task spent time in: its time, share of time, tokens and spans.
+// Each phase the task spent time in: its time, share of time and tokens.
 const Phases = ({ task, now }: { task: Task; now: number }): ReactNode => {
   const tokens = phaseTokens(task);
   const whole = durationOf(task, now);
   const shown = PHASES.filter((phase) => (task.shares.time[phase] ?? 0) > 0 || spansOf(task, phase).length > 0);
   return (
-    <Box w="100%">
-      <Section title={text('ui.tasks.section', { section: 'timeline' })}>
-        <Listing
-          columns={['phase', 'time', 'share', 'tokens', 'timeline']}
-          rows={shown.map((phase) => {
-            const share = task.shares.time[phase] ?? 0;
-            const spent = phase === 'build' || phase === 'fix' ? tokens[phase] : undefined;
-            return [
-              phase,
-              text('ui.tasks.phase', { phase }),
-              durationText(share * whole),
-              percentText(share),
-              spent === undefined ? '' : tokensText(spent),
-              <Timeline task={task} phase={phase} now={now} />,
-            ];
-          })}
-        />
-      </Section>
-    </Box>
+    <Section title={text('ui.tasks.section', { section: 'phases' })}>
+      <Listing
+        columns={['phase', 'time', 'share', 'tokens']}
+        rows={shown.map((phase) => {
+          const share = task.shares.time[phase] ?? 0;
+          const spent = phase === 'build' || phase === 'fix' ? tokens[phase] : undefined;
+          return [
+            phase,
+            text('ui.tasks.phase', { phase }),
+            durationText(share * whole),
+            percentText(share),
+            spent === undefined ? '' : tokensText(spent),
+          ];
+        })}
+      />
+    </Section>
   );
 };
 
-/** A task's links, outcome and measures, then its phases; `back` returns to the list. */
+// The issue and the pull request of the task.
+const Artifacts = ({ task }: { task: Task }): ReactNode =>
+  task.issue === null && task.pr === null ? (
+    <Empty>{text('ui.empty')}</Empty>
+  ) : (
+    <Group>
+      {task.issue !== null && (
+        <Anchor href={`https://github.com/${task.repo}/issues/${String(task.issue)}`}>
+          {text('ui.tasks.link', { kind: 'issue', item: itemOf({ repo: task.repo, number: task.issue }) })}
+        </Anchor>
+      )}
+      {task.pr !== null && (
+        <Anchor href={`https://github.com/${task.repo}/pull/${String(task.pr)}`}>
+          {text('ui.tasks.link', { kind: 'pr', item: itemOf({ repo: task.repo, number: task.pr }) })}
+        </Anchor>
+      )}
+    </Group>
+  );
+
+// Each worker of the task: its host, the models and hashed accounts its tokens went to, and its tokens.
+const Metadata = ({ task }: { task: Task }): ReactNode => (
+  <Listing
+    columns={['kind', 'host', 'model', 'account', 'tokens']}
+    empty={text('ui.empty')}
+    rows={task.jobs.map((job, index): [string, ...ReactNode[]] => [
+      String(index),
+      job.kind,
+      job.host ?? text('ui.tasks.none'),
+      [...new Set(job.tokens?.map(({ model }) => model))].join(', ') || text('ui.tasks.none'),
+      [...new Set(job.tokens?.flatMap(({ account }) => (account === null ? [] : [account])))].join(', ') ||
+        text('ui.tasks.none'),
+      tokensText(jobTokens(job)),
+    ])}
+  />
+);
+
+const TABS = ['timeline', 'scores', 'artifacts', 'metadata'] as const;
+
+/** A task's outcome, then tabs of its timeline, scores, artifacts and metadata; `back` returns to the list. */
 export const TaskDetail = ({ task, now, back }: { task: Task; now: number; back: () => void }): ReactNode => {
   const hours = hoursToMerge(task);
   return (
@@ -96,30 +169,40 @@ export const TaskDetail = ({ task, now, back }: { task: Task; now: number; back:
         {text('ui.tasks.back')}
       </Button>
       <Title order={2}>{itemOf({ repo: task.repo, number: task.issue ?? task.pr })}</Title>
-      <Group>
-        {task.issue !== null && (
-          <Anchor href={`https://github.com/${task.repo}/issues/${String(task.issue)}`}>
-            {text('ui.tasks.link', { kind: 'issue', item: itemOf({ repo: task.repo, number: task.issue }) })}
-          </Anchor>
-        )}
-        {task.pr !== null && (
-          <Anchor href={`https://github.com/${task.repo}/pull/${String(task.pr)}`}>
-            {text('ui.tasks.link', { kind: 'pr', item: itemOf({ repo: task.repo, number: task.pr }) })}
-          </Anchor>
-        )}
-      </Group>
-      <StatusBadge kind="outcome" status={task.outcome ?? 'running'}>
-        {outcomeText(task.outcome)}
+      <StatusBadge kind="outcome" status={statusOf(task)}>
+        {statusText(statusOf(task))}
       </StatusBadge>
-      <Text>
-        {text('ui.tasks.summary', {
-          score: numberText(task.score),
-          toMerge: durationText(hours === null ? null : hours * 3_600_000),
-          rounds: String(roundsOf(task)),
-          tokens: tokensText(tokensOf(task)),
-        })}
-      </Text>
-      <Phases task={task} now={now} />
+      <Tabs defaultValue="timeline" w="100%">
+        <Tabs.List>
+          {TABS.map((tab) => (
+            <Tabs.Tab key={tab} value={tab}>
+              {text('ui.tasks.tab', { tab })}
+            </Tabs.Tab>
+          ))}
+        </Tabs.List>
+        <Tabs.Panel value="timeline" pt="md">
+          <Lanes task={task} now={now} />
+        </Tabs.Panel>
+        <Tabs.Panel value="scores" pt="md">
+          <Stack>
+            <Text>
+              {text('ui.tasks.summary', {
+                score: numberText(task.score),
+                toMerge: durationText(hours === null ? null : hours * 3_600_000),
+                rounds: String(roundsOf(task)),
+                tokens: tokensText(tokensOf(task)),
+              })}
+            </Text>
+            <Phases task={task} now={now} />
+          </Stack>
+        </Tabs.Panel>
+        <Tabs.Panel value="artifacts" pt="md">
+          <Artifacts task={task} />
+        </Tabs.Panel>
+        <Tabs.Panel value="metadata" pt="md">
+          <Metadata task={task} />
+        </Tabs.Panel>
+      </Tabs>
     </Stack>
   );
 };

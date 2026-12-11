@@ -1779,6 +1779,7 @@
                     "type": "object",
                     "properties": {
                       "kind": { "type": "string" },
+                      "host": { "type": ["string", "null"] },
                       "tokens": {
                         "anyOf": [
                           {
@@ -1787,6 +1788,7 @@
                               "type": "object",
                               "properties": {
                                 "model": { "type": "string" },
+                                "account": { "type": ["string", "null"] },
                                 "input_tokens": {
                                   "type": "integer",
                                   "minimum": -9007199254740991,
@@ -1803,14 +1805,20 @@
                                   "maximum": 9007199254740991
                                 }
                               },
-                              "required": ["model", "input_tokens", "output_tokens", "cache_creation_input_tokens"]
+                              "required": [
+                                "model",
+                                "account",
+                                "input_tokens",
+                                "output_tokens",
+                                "cache_creation_input_tokens"
+                              ]
                             }
                           },
                           { "type": "null" }
                         ]
                       }
                     },
-                    "required": ["kind", "tokens"]
+                    "required": ["kind", "host", "tokens"]
                   }
                 },
                 "score": { "type": ["number", "null"] },
@@ -3681,6 +3689,7 @@
                     "type": "object",
                     "properties": {
                       "kind": { "type": "string" },
+                      "host": { "type": ["string", "null"] },
                       "tokens": {
                         "anyOf": [
                           {
@@ -3689,6 +3698,7 @@
                               "type": "object",
                               "properties": {
                                 "model": { "type": "string" },
+                                "account": { "type": ["string", "null"] },
                                 "input_tokens": {
                                   "type": "integer",
                                   "minimum": -9007199254740991,
@@ -3705,7 +3715,13 @@
                                   "maximum": 9007199254740991
                                 }
                               },
-                              "required": ["model", "input_tokens", "output_tokens", "cache_creation_input_tokens"],
+                              "required": [
+                                "model",
+                                "account",
+                                "input_tokens",
+                                "output_tokens",
+                                "cache_creation_input_tokens"
+                              ],
                               "additionalProperties": false
                             }
                           },
@@ -3713,7 +3729,7 @@
                         ]
                       }
                     },
-                    "required": ["kind", "tokens"],
+                    "required": ["kind", "host", "tokens"],
                     "additionalProperties": false
                   }
                 },

@@ -144,7 +144,7 @@ const Ended = z.object({ start: z.iso.datetime(), end: z.iso.datetime() });
 
 /**
  * `cedarloom tasks --json`: the watcher's task records, from queue or claim to merge, each with its phases, its follow-up
- * and conflict rounds, its workers' tokens per model, its score (null while it runs) and each phase's share of its time
+ * and conflict rounds, its workers' hosts and tokens per model and hashed account, its score (null while it runs) and each phase's share of its time
  * and tokens.
  */
 export const TaskRecords = z.array(
@@ -170,10 +170,12 @@ export const TaskRecords = z.array(
     jobs: z.array(
       z.object({
         kind: z.string(),
+        host: z.string().nullable(),
         tokens: z
           .array(
             z.object({
               model: z.string(),
+              account: z.string().nullable(),
               input_tokens: z.int(),
               output_tokens: z.int(),
               cache_creation_input_tokens: z.int(),

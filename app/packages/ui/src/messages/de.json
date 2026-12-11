@@ -58,6 +58,9 @@
           "phase": ["Phase"],
           "share": ["Zeitanteil"],
           "timeline": ["Zeitachse"],
+          "host": ["Host"],
+          "model": ["Modell"],
+          "account": ["Konto"],
           "week": ["Woche"],
           "green": ["Beim ersten Mal grün"],
           "per_merged": ["Tokens je gemergter Änderung"],
@@ -236,7 +239,11 @@
       "Dieser Befehl schreibt alle offenen Schritte als ein Bash-Skript, das jeden Schritt erneut prüft und vor dem Ausführen nachfragt:"
     ],
     "ui.tasks.all": [
-      ["filter", "select", { "repo": ["Alle Repositorys"], "model": ["Alle Modelle"], "other": ["Alle"] }]
+      [
+        "filter",
+        "select",
+        { "repo": ["Alle Repositorys"], "model": ["Alle Modelle"], "status": ["Alle Status"], "other": ["Alle"] }
+      ]
     ],
     "ui.tasks.back": ["Alle Aufgaben"],
     "ui.tasks.duration": [["unit", "select", { "minutes": [["amount"], " Min."], "other": [["amount"], " Std."] }]],
@@ -247,12 +254,14 @@
         {
           "repo": ["Repository"],
           "model": ["Modell"],
+          "status": ["Status"],
           "period": ["Zeitraum"],
           "sort": ["Sortierung"],
           "other": [["filter"]]
         }
       ]
     ],
+    "ui.tasks.idle": [["time"], " untätig"],
     "ui.tasks.link": [["kind", "select", { "issue": ["Issue ", ["item"]], "other": ["Pull Request ", ["item"]] }]],
     "ui.tasks.none": ["keine"],
     "ui.tasks.outcome": [
@@ -261,6 +270,7 @@
         "select",
         {
           "running": ["Läuft"],
+          "owner": ["Wartet auf Sie"],
           "merged": ["Gemergt"],
           "closed": ["Geschlossen"],
           "failed": ["Fehlgeschlagen"],
@@ -302,11 +312,7 @@
       ]
     ],
     "ui.tasks.section": [
-      [
-        "section",
-        "select",
-        { "trends": ["Verlauf je Woche"], "timeline": ["Zeitachse der Phasen"], "other": [["section"]] }
-      ]
+      ["section", "select", { "trends": ["Verlauf je Woche"], "phases": ["Zeit je Phase"], "other": [["section"]] }]
     ],
     "ui.tasks.sort": [
       [
@@ -334,6 +340,13 @@
       ". Tokens: ",
       ["tokens"],
       "."
+    ],
+    "ui.tasks.tab": [
+      [
+        "tab",
+        "select",
+        { "timeline": ["Zeitachse"], "scores": ["Bewertung"], "artifacts": ["Artefakte"], "other": ["Metadaten"] }
+      ]
     ],
     "ui.tasks.trend": [
       [

@@ -29,7 +29,7 @@ msgstr "Claude Code erhält CedarLoom über das Plugin cedarloom:"
 
 #. js-lingui-explicit-id
 msgid "ui.column"
-msgstr "{column, select, check {Prüfung} status {Status} run {Lauf} action {Aktion} subject {Gegenstand} started {Gestartet} operation {Operation} path {Pfad} setting {Einstellung} suggested {Vorschlag} actual {Aktuell} state {Zustand} fix {Korrektur} target {Ziel} reason {Grund} repo {Repository} kind {Art} what {Was} title {Titel} checks {Checks} merge {Merge-Status} note {Hinweis} merged {Gemergt} time {Zeit} position {Position} class {Klasse} source {Quelle} priority {Priorität} detail {Detail} move {Verschieben} task {Aufgabe} outcome {Ergebnis} score {Punkte} to_merge {Zeit bis zum Merge} rounds {Runden} tokens {Tokens} phase {Phase} share {Zeitanteil} timeline {Zeitachse} week {Woche} green {Beim ersten Mal grün} per_merged {Tokens je gemergter Änderung} other {{column}}}"
+msgstr "{column, select, check {Prüfung} status {Status} run {Lauf} action {Aktion} subject {Gegenstand} started {Gestartet} operation {Operation} path {Pfad} setting {Einstellung} suggested {Vorschlag} actual {Aktuell} state {Zustand} fix {Korrektur} target {Ziel} reason {Grund} repo {Repository} kind {Art} what {Was} title {Titel} checks {Checks} merge {Merge-Status} note {Hinweis} merged {Gemergt} time {Zeit} position {Position} class {Klasse} source {Quelle} priority {Priorität} detail {Detail} move {Verschieben} task {Aufgabe} outcome {Ergebnis} score {Punkte} to_merge {Zeit bis zum Merge} rounds {Runden} tokens {Tokens} phase {Phase} share {Zeitanteil} timeline {Zeitachse} host {Host} model {Modell} account {Konto} week {Woche} green {Beim ersten Mal grün} per_merged {Tokens je gemergter Änderung} other {{column}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.run.status"
@@ -225,15 +225,15 @@ msgstr "Die Startreihenfolge zeigt das nach der nächsten Abfrage des Watchers."
 
 #. js-lingui-explicit-id
 msgid "ui.tasks.outcome"
-msgstr "{key, select, running {Läuft} merged {Gemergt} closed {Geschlossen} failed {Fehlgeschlagen} stopped {Gestoppt} timed_out {Zeit überschritten} other {{outcome}}}"
+msgstr "{key, select, running {Läuft} owner {Wartet auf Sie} merged {Gemergt} closed {Geschlossen} failed {Fehlgeschlagen} stopped {Gestoppt} timed_out {Zeit überschritten} other {{outcome}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.tasks.filter"
-msgstr "{filter, select, repo {Repository} model {Modell} period {Zeitraum} sort {Sortierung} other {{filter}}}"
+msgstr "{filter, select, repo {Repository} model {Modell} status {Status} period {Zeitraum} sort {Sortierung} other {{filter}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.tasks.all"
-msgstr "{filter, select, repo {Alle Repositorys} model {Alle Modelle} other {Alle}}"
+msgstr "{filter, select, repo {Alle Repositorys} model {Alle Modelle} status {Alle Status} other {Alle}}"
 
 #. js-lingui-explicit-id
 msgid "ui.tasks.period"
@@ -245,7 +245,7 @@ msgstr "{sort, select, newest {Neueste zuerst} oldest {Älteste zuerst} worst {N
 
 #. js-lingui-explicit-id
 msgid "ui.tasks.section"
-msgstr "{section, select, trends {Verlauf je Woche} timeline {Zeitachse der Phasen} other {{section}}}"
+msgstr "{section, select, trends {Verlauf je Woche} phases {Zeit je Phase} other {{section}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.tasks.trend"
@@ -270,6 +270,14 @@ msgstr "Punkte: {score}. Zeit bis zum Merge: {toMerge}. Runden: {rounds}. Tokens
 #. js-lingui-explicit-id
 msgid "ui.tasks.back"
 msgstr "Alle Aufgaben"
+
+#. js-lingui-explicit-id
+msgid "ui.tasks.tab"
+msgstr "{tab, select, timeline {Zeitachse} scores {Bewertung} artifacts {Artefakte} other {Metadaten}}"
+
+#. js-lingui-explicit-id
+msgid "ui.tasks.idle"
+msgstr "{time} untätig"
 
 #. js-lingui-explicit-id
 msgid "ui.tasks.none"

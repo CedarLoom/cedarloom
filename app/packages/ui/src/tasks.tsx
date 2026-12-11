@@ -5,7 +5,7 @@ import { Listing } from './listing.tsx';
 import { focused, Load } from './load.tsx';
 import { text } from './message.ts';
 import { itemOf } from './starts.tsx';
-import { outcomeText, TaskDetail } from './task.tsx';
+import { statusText, TaskDetail } from './task.tsx';
 import { durationText, numberText, tokensText } from './task-format.ts';
 import { StatusBadge } from './badge.tsx';
 import { When } from './when.tsx';
@@ -18,6 +18,9 @@ import {
   PERIOD_NAMES,
   type Period,
   roundsOf,
+  STATUS_NAMES,
+  type Status,
+  statusOf,
   sorted,
   type Task,
   tokensOf,
@@ -36,7 +39,7 @@ const Choice = <T extends string>({
   label,
   choose,
 }: {
-  filter: 'repo' | 'model' | 'period' | 'sort';
+  filter: 'repo' | 'model' | 'status' | 'period' | 'sort';
   value: T;
   values: readonly T[];
   label: (value: T) => string;
@@ -53,7 +56,7 @@ const Choice = <T extends string>({
   />
 );
 
-type Shown = { repo: string; model: string; period: Period; order: Order };
+type Shown = { repo: string; model: string; status: '' | Status; period: Period; order: Order };
 
 // '' for all, then each value once, sorted.
 const allOf = (values: readonly string[]): string[] => ['', ...new Set(values.toSorted())];
@@ -83,6 +86,13 @@ const Filters = ({
       choose={(model) => show({ model })}
     />
     <Choice
+      filter="status"
+      value={shown.status}
+      values={['', ...STATUS_NAMES]}
+      label={(status) => (status ? statusText(status) : text('ui.tasks.all', { filter: 'status' }))}
+      choose={(status) => show({ status })}
+    />
+    <Choice
       filter="period"
       value={shown.period}
       values={PERIOD_NAMES}
@@ -108,8 +118,8 @@ const taskRow = (task: Task, open: (key: string) => void, left: string | null): 
     <Anchor component="button" type="button" onClick={() => open(key)} ref={key === left ? focused : undefined}>
       {itemOf({ repo: task.repo, number: task.issue ?? task.pr })}
     </Anchor>,
-    <StatusBadge kind="outcome" status={task.outcome ?? 'running'}>
-      {outcomeText(task.outcome)}
+    <StatusBadge kind="outcome" status={statusOf(task)}>
+      {statusText(statusOf(task))}
     </StatusBadge>,
     numberText(task.score),
     durationText(hours === null ? null : hours * 3_600_000),
@@ -123,7 +133,7 @@ const taskRow = (task: Task, open: (key: string) => void, left: string | null): 
 const Dashboard = ({ tasks }: { tasks: Task[] }): ReactNode => {
   // When the read arrived: the shares of a running task are those of that time.
   const [now] = useState(Date.now);
-  const [shown, setShown] = useState<Shown>({ repo: '', model: '', period: 'all', order: 'newest' });
+  const [shown, setShown] = useState<Shown>({ repo: '', model: '', status: '', period: 'all', order: 'newest' });
   const [open, setOpen] = useState<string | null>(null);
   // The task left for the list: its button takes the focus back.
   const [left, setLeft] = useState<string | null>(null);

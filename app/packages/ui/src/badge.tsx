@@ -54,6 +54,7 @@ const LOOKS = {
   job: { running: ['accent', CircleDot], 'needs-you': ['warn', Hand] },
   outcome: {
     running: ['accent', CircleDot],
+    owner: ['warn', Hand],
     merged: ['ok', GitMerge],
     closed: ['neutral', CircleSlash],
     failed: ['bad', X],

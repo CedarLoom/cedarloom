@@ -22,7 +22,7 @@ export default defineConfig({
     ],
     coverage: {
       provider: 'v8',
-      // ui has no unit tests: its e2e tests cover it.
+      // ui is measured by its e2e tests, not by coverage.
       include: ['packages/{core,use-cases,app}/src/**/*.{ts,js}'],
       exclude: ['**/*.test.ts', '**/*.d.ts', 'packages/*/src/messages/catalog.ts'],
       reporter: ['text-summary', 'lcovonly'],

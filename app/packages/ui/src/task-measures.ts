@@ -7,8 +7,8 @@ type Job = Task['jobs'][number];
 const HOUR_MS = 3_600_000;
 const DAY_MS = 24 * HOUR_MS;
 
-// A worker's tokens as cedarloom counts them: input, output and cache writes; null when the usage scan did not read it.
-const jobTokens = ({ tokens }: Job): number | null =>
+/** A worker's tokens as cedarloom counts them: input, output and cache writes; null when the usage scan did not read it. */
+export const jobTokens = ({ tokens }: Job): number | null =>
   tokens?.reduce((sum, row) => sum + row.input_tokens + row.output_tokens + row.cache_creation_input_tokens, 0) ?? null;
 
 /** A task's tokens, null unless each of its workers' are known. */
@@ -48,10 +48,17 @@ export const PERIOD_NAMES = ['week', 'month', 'quarter', 'all'] as const;
 export type Period = (typeof PERIOD_NAMES)[number];
 const PERIODS: Record<Period, number | null> = { week: 7, month: 30, quarter: 90, all: null };
 
-/** The tasks of a repository and a model ('' for all) that ended within the period before `now`, or still run. */
+export const STATUS_NAMES = ['running', 'owner', 'merged', 'failed', 'stopped'] as const;
+export type Status = (typeof STATUS_NAMES)[number];
+
+/** A task's outcome; while it has none, owner when its last needs-owner wait is open, else running. */
+export const statusOf = (task: Task): string =>
+  task.outcome ?? (task.phases.owner.at(-1)?.end === null ? 'owner' : 'running');
+
+/** The tasks of a repository, a model and a status ('' for all) that ended within the period before `now`, or still run. */
 export const filtered = (
   tasks: readonly Task[],
-  { repo, model, period }: { repo: string; model: string; period: Period },
+  { repo, model, status, period }: { repo: string; model: string; status: '' | Status; period: Period },
   now: number,
 ): Task[] => {
   const days = PERIODS[period];
@@ -60,6 +67,7 @@ export const filtered = (
     (task) =>
       (repo === '' || task.repo === repo) &&
       (model === '' || modelsOf(task).includes(model)) &&
+      (status === '' || statusOf(task) === status) &&
       (task.end === null || task.end >= from),
   );
 };

@@ -43,6 +43,9 @@ type Column =
   | 'phase'
   | 'share'
   | 'timeline'
+  | 'host'
+  | 'model'
+  | 'account'
   | 'week'
   | 'green'
   | 'per_merged';

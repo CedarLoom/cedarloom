@@ -444,11 +444,15 @@ const tasks = JSON.parse(
   readFileSync(new URL('../../use-cases/src/fixtures/tasks.json', import.meta.url), 'utf8'),
 ) as unknown;
 
-test('the Tasks view sorts and filters the tasks, shows weekly trends and opens a task', async ({ page }) => {
-  // The day after the last task: its relative times and running task stay the same between runs.
+// The Tasks view the day after the last task: its relative times and running task stay the same between runs.
+const tasksView = async (page: Page) => {
   await page.clock.setFixedTime(new Date('2026-12-10T12:00:00.000Z'));
   await runsWith(page, { 'GET /api/tasks': () => [200, { tasks }] }, '/tasks');
-  const panel = page.getByRole('main');
+  return page.getByRole('main');
+};
+
+test('the Tasks view sorts and filters the tasks and shows weekly trends', async ({ page }) => {
+  const panel = await tasksView(page);
   const trends = panel.getByRole('table').nth(1);
   await expect(trends.locator('tbody tr')).toHaveText([
     '2026-11-2398100%2M',
@@ -458,9 +462,28 @@ test('the Tasks view sorts and filters the tasks, shows weekly trends and opens 
   await inBothSchemes(page, 'tasks');
   await panel.getByLabel('Sort').selectOption({ label: 'Lowest score first' });
   await expect(panel.getByRole('table').first().getByRole('button').first()).toHaveText('acme/app#15');
+  await panel.getByLabel('Status').selectOption({ label: 'Running' });
+  await expect(panel.getByRole('table').first().getByRole('button')).toHaveText(['acme/app#18']);
+  await panel.getByLabel('Status').selectOption({ label: 'All statuses' });
   await panel.getByLabel('Model').selectOption('gpt-6');
   await expect(panel.getByRole('table').first().getByRole('button')).toHaveText(['acme/site#7']);
+});
+
+test('a task opens on its timeline, with tabs of its scores, artifacts and metadata', async ({ page }) => {
+  const panel = await tasksView(page);
   await panel.getByRole('button', { name: 'acme/site#7' }).click();
+  await expect(panel.getByRole('tabpanel').getByRole('row')).toHaveText([
+    'PhaseTimeTimeline',
+    'Build1.5 h',
+    'Review1.1 h',
+    'Follow-up and conflict fixes1.5 h',
+    'CI45 min',
+    'Waiting for you5 h',
+    'Merge6.8 h',
+    'Waiting20 hIdle for 20 h',
+  ]);
+  await inBothSchemes(page, 'task');
+  await panel.getByRole('tab', { name: 'Artifacts' }).click();
   await expect(panel.getByRole('link', { name: 'Issue acme/site#7' })).toHaveAttribute(
     'href',
     'https://github.com/acme/site/issues/7',
@@ -469,9 +492,15 @@ test('the Tasks view sorts and filters the tasks, shows weekly trends and opens 
     'href',
     'https://github.com/acme/site/pull/9',
   );
+  await panel.getByRole('tab', { name: 'Scores' }).click();
   await expect(panel.getByRole('row', { name: /Waiting for you/ })).toContainText('16%');
   await expect(panel.getByRole('row', { name: /Follow-up and conflict fixes/ })).toContainText('1M');
-  await inBothSchemes(page, 'task');
+  await panel.getByRole('tab', { name: 'Metadata' }).click();
+  await expect(panel.getByRole('tabpanel').locator('tbody tr')).toHaveText([
+    'buildcodexgpt-6none2.9M',
+    'follow-upcodexgpt-6none1M',
+  ]);
+  await accessible(page);
   await panel.getByRole('button', { name: 'All tasks' }).click();
   await expect(panel.getByRole('button', { name: 'acme/site#7' })).toBeFocused();
 });

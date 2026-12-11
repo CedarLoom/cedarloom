@@ -58,6 +58,9 @@
           "phase": ["Phase"],
           "share": ["Share of time"],
           "timeline": ["Timeline"],
+          "host": ["Host"],
+          "model": ["Model"],
+          "account": ["Account"],
           "week": ["Week"],
           "green": ["First-time green"],
           "per_merged": ["Tokens per merged change"],
@@ -231,16 +234,30 @@
     "ui.steps.script": [
       "This command writes all open steps as one bash script, which checks each step again and asks before it runs it:"
     ],
-    "ui.tasks.all": [["filter", "select", { "repo": ["All repositories"], "model": ["All models"], "other": ["All"] }]],
+    "ui.tasks.all": [
+      [
+        "filter",
+        "select",
+        { "repo": ["All repositories"], "model": ["All models"], "status": ["All statuses"], "other": ["All"] }
+      ]
+    ],
     "ui.tasks.back": ["All tasks"],
     "ui.tasks.duration": [["unit", "select", { "minutes": [["amount"], " min"], "other": [["amount"], " h"] }]],
     "ui.tasks.filter": [
       [
         "filter",
         "select",
-        { "repo": ["Repository"], "model": ["Model"], "period": ["Period"], "sort": ["Sort"], "other": [["filter"]] }
+        {
+          "repo": ["Repository"],
+          "model": ["Model"],
+          "status": ["Status"],
+          "period": ["Period"],
+          "sort": ["Sort"],
+          "other": [["filter"]]
+        }
       ]
     ],
+    "ui.tasks.idle": ["Idle for ", ["time"]],
     "ui.tasks.link": [["kind", "select", { "issue": ["Issue ", ["item"]], "other": ["Pull request ", ["item"]] }]],
     "ui.tasks.none": ["none"],
     "ui.tasks.outcome": [
@@ -249,6 +266,7 @@
         "select",
         {
           "running": ["Running"],
+          "owner": ["Waiting for you"],
           "merged": ["Merged"],
           "closed": ["Closed"],
           "failed": ["Failed"],
@@ -285,7 +303,7 @@
       ]
     ],
     "ui.tasks.section": [
-      ["section", "select", { "trends": ["Trends per week"], "timeline": ["Phase timeline"], "other": [["section"]] }]
+      ["section", "select", { "trends": ["Trends per week"], "phases": ["Time per phase"], "other": [["section"]] }]
     ],
     "ui.tasks.sort": [
       [
@@ -313,6 +331,13 @@
       ". Tokens: ",
       ["tokens"],
       "."
+    ],
+    "ui.tasks.tab": [
+      [
+        "tab",
+        "select",
+        { "timeline": ["Timeline"], "scores": ["Scores"], "artifacts": ["Artifacts"], "other": ["Metadata"] }
+      ]
     ],
     "ui.tasks.trend": [
       [

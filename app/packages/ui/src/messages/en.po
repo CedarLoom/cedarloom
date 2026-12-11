@@ -29,7 +29,7 @@ msgstr "Claude Code gets CedarLoom from the cedarloom plugin:"
 
 #. js-lingui-explicit-id
 msgid "ui.column"
-msgstr "{column, select, check {Check} status {Status} run {Run} action {Action} subject {Subject} started {Started} operation {Operation} path {Path} setting {Setting} suggested {Suggested} actual {Actual} state {State} fix {Fix} target {Target} reason {Reason} repo {Repository} kind {Kind} what {What} title {Title} checks {Checks} merge {Merge state} note {Note} merged {Merged} time {Time} position {Position} class {Class} source {Source} priority {Priority} detail {Detail} move {Move} task {Task} outcome {Outcome} score {Score} to_merge {Time to merge} rounds {Rounds} tokens {Tokens} phase {Phase} share {Share of time} timeline {Timeline} week {Week} green {First-time green} per_merged {Tokens per merged change} other {{column}}}"
+msgstr "{column, select, check {Check} status {Status} run {Run} action {Action} subject {Subject} started {Started} operation {Operation} path {Path} setting {Setting} suggested {Suggested} actual {Actual} state {State} fix {Fix} target {Target} reason {Reason} repo {Repository} kind {Kind} what {What} title {Title} checks {Checks} merge {Merge state} note {Note} merged {Merged} time {Time} position {Position} class {Class} source {Source} priority {Priority} detail {Detail} move {Move} task {Task} outcome {Outcome} score {Score} to_merge {Time to merge} rounds {Rounds} tokens {Tokens} phase {Phase} share {Share of time} timeline {Timeline} host {Host} model {Model} account {Account} week {Week} green {First-time green} per_merged {Tokens per merged change} other {{column}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.run.status"
@@ -225,15 +225,15 @@ msgstr "The start order shows this after the watcher's next poll."
 
 #. js-lingui-explicit-id
 msgid "ui.tasks.outcome"
-msgstr "{key, select, running {Running} merged {Merged} closed {Closed} failed {Failed} stopped {Stopped} timed_out {Timed out} other {{outcome}}}"
+msgstr "{key, select, running {Running} owner {Waiting for you} merged {Merged} closed {Closed} failed {Failed} stopped {Stopped} timed_out {Timed out} other {{outcome}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.tasks.filter"
-msgstr "{filter, select, repo {Repository} model {Model} period {Period} sort {Sort} other {{filter}}}"
+msgstr "{filter, select, repo {Repository} model {Model} status {Status} period {Period} sort {Sort} other {{filter}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.tasks.all"
-msgstr "{filter, select, repo {All repositories} model {All models} other {All}}"
+msgstr "{filter, select, repo {All repositories} model {All models} status {All statuses} other {All}}"
 
 #. js-lingui-explicit-id
 msgid "ui.tasks.period"
@@ -245,7 +245,7 @@ msgstr "{sort, select, newest {Newest first} oldest {Oldest first} worst {Lowest
 
 #. js-lingui-explicit-id
 msgid "ui.tasks.section"
-msgstr "{section, select, trends {Trends per week} timeline {Phase timeline} other {{section}}}"
+msgstr "{section, select, trends {Trends per week} phases {Time per phase} other {{section}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.tasks.trend"
@@ -270,6 +270,14 @@ msgstr "Score: {score}. Time to merge: {toMerge}. Rounds: {rounds}. Tokens: {tok
 #. js-lingui-explicit-id
 msgid "ui.tasks.back"
 msgstr "All tasks"
+
+#. js-lingui-explicit-id
+msgid "ui.tasks.tab"
+msgstr "{tab, select, timeline {Timeline} scores {Scores} artifacts {Artifacts} other {Metadata}}"
+
+#. js-lingui-explicit-id
+msgid "ui.tasks.idle"
+msgstr "Idle for {time}"
 
 #. js-lingui-explicit-id
 msgid "ui.tasks.none"

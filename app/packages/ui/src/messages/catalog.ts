@@ -60,6 +60,7 @@ export const MESSAGE_IDS = [
   'ui.tasks.back',
   'ui.tasks.duration',
   'ui.tasks.filter',
+  'ui.tasks.idle',
   'ui.tasks.link',
   'ui.tasks.none',
   'ui.tasks.outcome',
@@ -68,6 +69,7 @@ export const MESSAGE_IDS = [
   'ui.tasks.section',
   'ui.tasks.sort',
   'ui.tasks.summary',
+  'ui.tasks.tab',
   'ui.tasks.trend',
   'ui.theme',
   'ui.title',
@@ -138,6 +140,7 @@ export interface MessagePlaceholders {
   'ui.tasks.back': never;
   'ui.tasks.duration': 'amount' | 'unit';
   'ui.tasks.filter': 'filter';
+  'ui.tasks.idle': 'time';
   'ui.tasks.link': 'item' | 'kind';
   'ui.tasks.none': never;
   'ui.tasks.outcome': 'key' | 'outcome';
@@ -146,6 +149,7 @@ export interface MessagePlaceholders {
   'ui.tasks.section': 'section';
   'ui.tasks.sort': 'sort';
   'ui.tasks.summary': 'rounds' | 'score' | 'toMerge' | 'tokens';
+  'ui.tasks.tab': 'tab';
   'ui.tasks.trend': 'trend';
   'ui.theme': never;
   'ui.title': never;
