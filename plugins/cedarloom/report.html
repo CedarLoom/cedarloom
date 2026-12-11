@@ -63,7 +63,7 @@ td.n { text-align: right; }
     <div class="card"><h2>Merges per day</h2><p class="sub">The merged tasks per repository.</p><div class="plot"><canvas id="merges"></canvas></div></div>
   </section>
   <section class="pair">
-    <div class="card"><h2>Held starts by reason</h2><p class="sub">The starts the watcher held in the period, once per change of reason; not filtered by host or repository.</p><div class="plot"><canvas id="held"></canvas></div></div>
+    <div class="card"><h2>Held starts by reason</h2><p class="sub">The starts the watcher held in the period, each once until its reason class changes; not filtered by host or repository.</p><div class="plot"><canvas id="held"></canvas></div></div>
     <div class="card"><h2>Tokens per merge</h2><p class="sub">Input, output and cache writes per merged task, by model and host, over the merged tasks whose tokens are known.</p><div class="plot"><canvas id="merge-tokens"></canvas></div></div>
   </section>
   <section class="card"><h2>Phase shares</h2><p class="sub">Each phase's mean share of a task's time and tokens, this period and the one before.</p><div class="plot"><canvas id="phases"></canvas></div></section>
