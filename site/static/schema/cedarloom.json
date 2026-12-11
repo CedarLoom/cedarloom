@@ -138,7 +138,7 @@
             { "$ref": "#/$defs/grade" },
             { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/role" } }
           ],
-          "description": "The reviewers of a change: a grade, or a list of reviewers, each a grade or a list of candidates, each reviewer reviewing the same diff; the docs pass runs them as its analysts. A project config adds reviewers to those of your user config and never removes one. The strongest Claude candidate of the reviewers also runs the critical flow's spec check and recheck.",
+          "description": "The reviewers of a change: a grade, or a list of reviewers, each a grade or a list of candidates, each reviewer reviewing the same diff; the docs pass runs them as its analysts. A project config adds reviewers to those of your user config and never removes one. The strongest Claude candidate of the reviewers also runs the critical flow's recheck.",
           "default": "frontier"
         },
         "light": {
@@ -209,7 +209,7 @@
         "minLength": 1,
         "pattern": "^(?!/)(?!(?:.*/)?\\.{1,2}(?:/|$))(?!.*//)(?!.*/$)[^*?\\\\]+$"
       },
-      "description": "Files from the repository root, each one literal path, that at most one open pull request or starting ready issue changes at a time: a ready issue that names one waits while an open pull request changes it, and a worker whose change touches one another open pull request changes opens a draft labelled cl:parked, which the watcher resumes once no other open pull request changes it. Entries add up over the config layers; no folders or wildcards. Add a file that many changes touch and that often conflicts.",
+      "description": "Files from the repository root, each one literal path, that at most one open pull request or starting ready issue changes at a time: a ready issue that names one waits while an open pull request changes it, and a worker whose change touches one another open pull request changes opens a draft labelled cl:parked, which the watcher resumes once no other open pull request changes it. Entries add up over the config layers; no folders or wildcards. Add a file only from its conflict history (merge conflicts, conflict follow-ups or fix rounds it caused), never by guess.",
       "examples": [["CHANGELOG.md", "docs/config.md"]]
     },
     "trustedAuthors": {
@@ -271,11 +271,11 @@
           "type": "integer",
           "minimum": 1,
           "maximum": 1000,
-          "description": "No new ready issue or alert fix starts here while this many of the watcher's own pull requests without needs-owner are open, its workers without a pull request yet counted. A value here counts only where it is below what your user config gives: the repository's watch entry, else its priority (high 8, normal 5, low 2)."
+          "description": "No new ready issue or alert fix starts here while this many of the watcher's own pull requests without needs-owner are open, its workers without a pull request yet counted. A value here counts only where it is below what your user config gives: the repository's watch entry, else its priority (high 4, normal 2, low 1)."
         }
       },
       "description": "The watcher's limits for this repository. A red default branch's fix and a follow-up on an open pull request skip maxOpenPullRequests but take a worker. Lower them for a repository whose pull requests conflict often.",
-      "examples": [{ "maxWorkers": 1, "maxOpenPullRequests": 2 }]
+      "examples": [{ "maxWorkers": 1, "maxOpenPullRequests": 1 }]
     },
     "schedules": {
       "type": "object",

@@ -56,7 +56,7 @@ export function enabledOf(watch: Watch, repo: string): boolean {
 }
 
 // Each priority's limits where its entry sets none, and the host's maxOpenPullRequests by default.
-const LIMITS: Record<Priority, Limits> = { high: { maxWorkers: 4, maxOpenPullRequests: 8 }, normal: { maxWorkers: 2, maxOpenPullRequests: 5 }, low: { maxWorkers: 1, maxOpenPullRequests: 2 } };
+const LIMITS: Record<Priority, Limits> = { high: { maxWorkers: 4, maxOpenPullRequests: 4 }, normal: { maxWorkers: 2, maxOpenPullRequests: 2 }, low: { maxWorkers: 1, maxOpenPullRequests: 1 } };
 export const HOST_OPEN = 20;
 
 // The limits of repo's owner and of repo: each entry's own, else its priority's, repo's with the priority committed lowers (priorityOf).
