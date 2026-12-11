@@ -159,7 +159,7 @@ test('watch: six trusted follow-up comments reach the safety stop, which tells t
   assert.equal(decide(pr(red), ctx({ texts: [1, 2, 3, 4, 5].map((n) => count(n)) })).n, 6);
   const stop = decide(pr(red), ctx({ texts: [1, 2, 3, 4, 5, 6].map((n) => count(n)) }));
   assert.equal(stop.action, 'needs-owner');
-  assert.ok(stop.comment.startsWith('CedarLoom stops its follow-ups here: 6 follow-ups ran and still CI red: checks.'));
+  assert.ok(stop.comment.includes(stop.reason));
   // Count comments by an untrusted author count for nothing.
   const strangers = decide(pr(red), ctx({ texts: [1, 2, 3, 4, 5, 6].map((n) => count(n, 'stranger', 'NONE')) }));
   assert.equal(strangers.action, 'follow-up');

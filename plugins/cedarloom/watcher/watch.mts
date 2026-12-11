@@ -41,7 +41,7 @@ const UNSIGNED = 'unsigned commits';
 // The heading of the comment that posts a worker's question; it marks why the watcher set needs-owner, so a reply can lift it (replies).
 export const QUESTION = 'CedarLoom follow-up question:';
 // The comment with which the watcher hands a pull request to the owner when its safety stop ends the follow-ups.
-const stopComment = (why: string) => `CedarLoom stops its follow-ups here: ${why}. Its safety stop against endless fix loops: at most ${MAX_FOLLOW_UPS} follow-ups per pull request, and none after one that changed nothing (it left the head, the same checks failed after two follow-ups in a row, review threads stay unresolved on the head it answered, or a conflict stays after the conflict follow-up at the same head of the default branch). To hand it back, push a fix and remove \`${NEEDS_OWNER}\`; or merge or close it yourself.`;
+const stopComment = (why: string) => `CedarLoom stops its follow-ups here: ${why}. Its safety stop against endless fix loops: at most ${MAX_FOLLOW_UPS} follow-ups per pull request, and none after one that changed nothing (it left the head, the same checks failed after two follow-ups in a row, review threads stay unresolved on the head it answered, or a conflict stays after the conflict follow-up at the same head of the default branch). It starts no more follow-ups for those reasons: push a fix and remove \`${NEEDS_OWNER}\`, and it merges by its usual rules once green; or merge or close it yourself.`;
 export const questionComment = (question: string) => `${QUESTION}\n\n${question.split(/\r?\n/).map((l) => `> ${l}`).join('\n')}`;
 
 export type Pr = {
