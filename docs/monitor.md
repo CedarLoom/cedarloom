@@ -52,7 +52,7 @@ It skips records it does not know and counts the lines it cannot parse. `--proje
 
 ## What is stored
 
-The scan writes no file, the report only its page or its [shareable summary](#shareable-summary). The scan, the summary and the mishap list make no network call. The page reads, with `gh`, the label events of each merged task's issue, once per run, for its [hours from ready to merge](#task-records); a read that fails leaves that task's value out and prints a warning. Nothing else leaves the machine. Its output, the table or the JSON, holds only these fields, and the script refuses to print any other key:
+The scan writes no file, the report only its page or its [shareable summary](#shareable-summary). The scan, the summary and the mishap list make no network call. The page reads, with `gh`, the label events of each merged task's issue, once per run, for its [hours from ready to merge](#task-records), for at most 2 minutes; the first read that fails ends the reads, and the tasks left unread get no value and a warning. Nothing else leaves the machine. Its output, the table or the JSON, holds only these fields, and the script refuses to print any other key:
 
 - the host: `claude`, `codex` or `antigravity`;
 - tool, skill, subagent, plugin and MCP server names, each one word of letters, digits and `. _ : @ -` (anything else becomes `other`);
@@ -146,7 +146,7 @@ A finished task scores 0 to 100, a running one has none. Each component earns it
 
 ## Held starts
 
-The watcher logs a start it holds to `watcher.log` in its state folder, once per change of its reason. The report page counts these lines of the period per day and reason class: `blocked` (an open blocking issue), `hot file`, `rate limit`, `paused`, `conflict follow-up`, `worker cap`, `usage` (host usage room), `machine` (memory, load or disk), `limit` (a scope's limit) and `other`. It holds the classes and counts only, never a log line, and no host or repository pick filters them.
+The watcher logs a start it holds to `watcher.log` in its state folder, again each time the text of its reason changes. The report page counts the held starts of the period per reason class, each start once until its class changes or another line about it ends the hold: `blocked` (an open blocking issue), `hot file`, `red branch` (an earlier red fix runs), `rate limit`, `paused`, `conflict follow-up`, `machine` (memory, load, disk or a machine incident), `usage` (host usage, account or model window), `worker cap`, `limit` (a scope's limit) and `other`. It holds the classes and counts only, never a log line, and no host or repository pick filters them. A log it cannot read leaves the counts empty with a warning.
 
 ## JSON output
 

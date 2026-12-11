@@ -60,7 +60,9 @@ test('report: the page holds each ended task of the watcher with its day, outcom
   ]);
 });
 
-test('report: a merged issue gets its hours from the ready label, its tokens per host and model, and the log its held starts per reason', () => {
+// The page of a period with two merged issues: acme/widget#5 with its tokens known and a ready label 12 hours before its merge, and
+// acme/tool#6, whose label events gh cannot read and whose tokens are unknown; and a watcher log with held starts.
+function throughput() {
   const root = mkdtempSync(join(tmpdir(), 'report-'));
   const watcher = join(root, 'state', 'cedarloom', 'watcher');
   const bin = join(root, 'bin');
@@ -68,10 +70,10 @@ test('report: a merged issue gets its hours from the ready label, its tokens per
   mkdirSync(bin);
   mkdirSync(join(root, 'config', 'cedarloom'), { recursive: true });
   writeFileSync(join(root, 'config', 'cedarloom', 'cedarloom.json'), JSON.stringify({ features: { monitor: true }, readyIssues: { label: 'cl:ready-for-agent' } }));
-  // gh prints what its --jq keeps of the issue events: the label (lower case) and time of each labelled event; issue 6 cannot be read.
+  // gh prints what its --jq keeps of the issue events: the label and time of each labelled event; issue 6 cannot be read.
   writeFileSync(join(bin, 'gh'), `#!${process.execPath}
 const path = process.argv[4];
-if (path === 'repos/acme/widget/issues/5/events') process.stdout.write('bug\\t2026-11-01T20:00:00Z\\ncl:ready-for-agent\\t2026-11-01T21:00:00Z\\ncl:ready-for-agent\\t2026-11-01T22:00:00Z\\ncl:ready-for-agent\\t2026-11-03T08:00:00Z\\n');
+if (path === 'repos/acme/widget/issues/5/events') process.stdout.write('bug\\t2026-11-01T20:00:00Z\\nCL:Ready-For-Agent\\t2026-11-01T21:00:00Z\\ncl:ready-for-agent\\t2026-11-01T22:00:00Z\\ncl:ready-for-agent\\t2026-11-03T08:00:00Z\\n');
 else { process.stderr.write('HTTP 404: Not Found'); process.exit(1); }
 `, { mode: 0o755 });
   const tokens = (host, model, account, input) => ({ host, model, account, input_tokens: input, output_tokens: 10, cache_creation_input_tokens: 5, cache_read_input_tokens: 1000 });
@@ -82,29 +84,31 @@ else { process.stderr.write('HTTP 404: Not Found'); process.exit(1); }
     job('acme/tool', 6, 8, '2026-11-02T09:00:00.000Z', null),
     { ...closed('acme/tool', 8, '2026-11-02T11:00:00.000Z'), issue: 6 },
   ]));
+  // acme/widget#5 is held twice for a hot file with other texts (one start), and its coordinator held twice for usage around a start.
   writeFileSync(join(watcher, 'watcher.log'), [
     '2026-11-02T09:00:00.000Z acme/widget#5: not picked: blocked by #4, behind acme/widget#3',
-    '2026-11-02T09:05:00.000Z acme/widget ready issues: coordinator held: host: claude opus: limit 2, full; usage-5h: claude 5-hour room 40 points',
+    '2026-11-02T09:05:00.000Z acme/widget ready issues: coordinator held: host: claude opus: limit 2, full; claude usage unknown (x); usage-5h: claude 5-hour room 40 points',
     '2026-11-02T09:10:00.000Z acme/widget#5: not picked: #9 changes hot file docs/a.md',
+    '2026-11-02T09:12:00.000Z acme/widget#5: not picked: #9 changes hot file docs/a.md, behind acme/widget#4',
     '2026-11-02T09:20:00.000Z acme/widget ready issues: coordinator 1234 started for #5',
+    '2026-11-02T09:30:00.000Z acme/widget ready issues: coordinator held: host: claude opus: limit 2; usage-7d: claude 7-day room 1 points',
     '2026-11-03T09:10:00.000Z acme/tool#6: not picked: blocked by #4',
     'not a log line',
   ].join('\n'));
   const r = spawnSync(process.execPath, [SCRIPT, '--since', 'all'], { env: { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`, CLAUDE_CONFIG_DIR: FIXTURES, CODEX_HOME: join(FIXTURES, 'codex'), HOME: root, XDG_STATE_HOME: join(root, 'state'), XDG_CONFIG_HOME: join(root, 'config') }, encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr);
-  assert.match(r.stderr, /the ready label of 1 merged issues not read/);
-  const data = JSON.parse(/<script type="application\/json" id="data">(.*?)<\/script>/s.exec(readFileSync(join(root, 'state', 'cedarloom', 'report.html'), 'utf8'))[1]);
-  // The last ready label before the merge at 10:00: 12 hours; cache reads and accounts left out of the tokens.
+  return { root, file: join(root, 'state', 'cedarloom', 'report.html') };
+}
+
+test('report: a merged issue gets its hours from the ready label, its tokens per host and model, and the log its held starts per reason', () => {
+  const { file } = throughput();
+  const data = JSON.parse(/<script type="application\/json" id="data">(.*?)<\/script>/s.exec(readFileSync(file, 'utf8'))[1]);
+  // The last ready label before the merge at 10:00, in any case: 12 hours; cache reads and accounts left out of the tokens.
   assert.deepEqual(data.tasks.map(({ repo, lead, tokens }) => ({ repo, lead, tokens })), [
     { repo: 'acme/widget', lead: 12, tokens: [{ host: 'claude', model: 'opus', tokens: 330 }, { host: 'codex', model: 'gpt-5', tokens: 65 }] },
     { repo: 'acme/tool', lead: null, tokens: null },
   ]);
-  assert.deepEqual(data.held, [
-    { day: '2026-11-02', reason: 'blocked', count: 1 },
-    { day: '2026-11-02', reason: 'hot file', count: 1 },
-    { day: '2026-11-02', reason: 'usage', count: 1 },
-    { day: '2026-11-03', reason: 'blocked', count: 1 },
-  ]);
+  assert.deepEqual(data.held, [{ reason: 'blocked', count: 2 }, { reason: 'hot file', count: 1 }, { reason: 'usage', count: 2 }]);
 });
 
 // CHROME_PATH, else the Chrome of GitHub's runners at its default path; a local run without either skips, CI fails.
@@ -156,6 +160,21 @@ test('report: the picker lists each repository once and only the folders without
   const select = /<select id="project"[^>]*>(.*?)<\/select>/s.exec(chrome.stdout)?.[1] ?? '';
   const options = [...select.replace(/<optgroup[^>]*>(.*?)<\/optgroup>/gs, (_, inner) => inner.replace(/value="/g, 'value="group:')).matchAll(/<option value="([^"]*)"/g)].map((m) => m[1]);
   assert.deepEqual(options, ['', 'acme/widget', 'local/tool', 'group:-tmp-scratch'], chrome.error?.message ?? chrome.stderr);
+});
+
+test('report: the page shows the throughput numbers of its tasks and held starts', { skip: !process.env.CHROME_PATH && !existsSync(CHROME) && !process.env.CI && 'no Chrome: set CHROME_PATH' }, () => {
+  const { root, file } = throughput();
+  const chrome = spawnSync(CHROME, ['--headless', '--no-sandbox', '--disable-gpu', `--user-data-dir=${join(root, 'chrome')}`, '--dump-dom', pathToFileURL(file).href], { encoding: 'utf8', timeout: 60_000, maxBuffer: 64 * 1024 * 1024 });
+  const dom = chrome.stdout;
+  const tile = (label) => new RegExp(`<div class="label">${label}</div><div class="value">([^<]*)<`).exec(dom)?.[1];
+  // Each table as rows of cell texts, found by its head row.
+  const tables = [...dom.matchAll(/<table>(.*?)<\/table>/gs)].map(([, t]) => [...t.matchAll(/<tr>(.*?)<\/tr>/gs)].map(([, tr]) => [...tr.matchAll(/<t[hd][^>]*>(.*?)<\/t[hd]>/gs)].map(([, c]) => c)));
+  const table = (head) => tables.find((t) => t[0].join('|') === head);
+  // One of the two merges has a ready label read, one has its tokens known: 330 + 65.
+  assert.deepEqual([tile('Hours from ready to merge'), tile('Tokens per merge')], ['12', '395'], chrome.error?.message ?? chrome.stderr);
+  assert.deepEqual(table('Day|acme/tool|acme/widget')?.find(([day]) => day === '2026-11-02'), ['2026-11-02', '1', '1']);
+  assert.deepEqual(table('Name|Holds')?.slice(1), [['blocked', '2'], ['usage', '2'], ['hot file', '1']]);
+  assert.deepEqual(table('Name|Tokens per merge')?.slice(1), [['opus (Claude Code)', '330'], ['gpt-5 (Codex)', '65']]);
 });
 
 test('report: --summary writes rates with no project, session, path, skill or server a user names, nor mishap text', () => {
