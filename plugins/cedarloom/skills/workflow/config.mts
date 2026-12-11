@@ -62,8 +62,16 @@ const REPO_KEYS = ['models', ...REPO_SETTINGS];
 // The project config holds only these keys; priority and limits, its repository's watcher limits, only there, as the user config's
 // watch entry sets them on this machine.
 const PROJECT_KEYS = ['$schema', 'priority', ...REPO_KEYS.filter((k) => !NOT_PROJECT.includes(k)), 'limits'];
-// The keys sources names: each feature and each setting; the model roles carry their own layer.
-const SOURCE_KEYS = [...Object.keys(FEATURES).map((k) => `features.${k}`), ...REPO_SETTINGS.filter((k) => k !== 'features'), ...USER_ONLY, 'priority'];
+// The keys sources names: each feature and each setting, readyIssues and schedules by their fields; the model roles carry their own layer.
+const SOURCE_KEYS = [
+  ...Object.keys(FEATURES).map((k) => `features.${k}`),
+  ...REPO_SETTINGS.filter((k) => !['features', 'readyIssues', 'schedules'].includes(k)),
+  'readyIssues.enabled', 'readyIssues.label', 'schedules.enabled', 'schedules.minRoom', 'schedules.runs',
+  ...USER_ONLY, 'priority',
+];
+// The switches any layer turns off, and the lists that add up over the layers (resolveConfig).
+const OFF_WINS = ['merge', 'alerts', 'resumeOnReply', 'readyIssues.enabled', 'schedules.enabled'];
+const ADDED_UP = ['sensitivePaths', 'hotFiles', 'trustedAuthors', 'dispatchWorkflows'];
 const DAYS_KEPT = 7;
 const CLEANUP_TIME = '03:00';
 // The hours a coordinator or scheduled run of the watcher runs before the watcher stops it.
@@ -968,8 +976,19 @@ export function resolveConfig({ project = '.', repository, repo, env = process.e
   const dispatchWorkflows = [...new Set(found.flatMap(({ settings }) => (settings['dispatchWorkflows'] as string[] | undefined) ?? []))];
   const alerts = found.every(({ settings }) => settings['alerts'] !== false);
   const resumeOnReply = found.every(({ settings }) => settings['resumeOnReply'] !== false);
-  // The last layer that sets a key, else default; a list that adds up over the layers names the last layer adding to it.
-  const sources = Object.fromEntries(SOURCE_KEYS.map((key) => [key, found.findLast(({ layer, settings }) => layer !== 'default' && valueAt(settings, key.split('.')) !== undefined)?.layer ?? 'default']));
+  // The layer that decides each key, as it resolves: a switch any layer turns off names the first layer turning it off, merge the
+  // last user or local layer turning it on, a list the last layer adding to it, any other key the last layer that sets it (for
+  // schedules.runs, any of its fields); else default.
+  const sourceOf = (key: string): Layer => {
+    const keys = key.split('.');
+    const set = found.filter(({ layer, settings }) => {
+      const value = valueAt(settings, keys);
+      return layer !== 'default' && (ADDED_UP.includes(key) ? Array.isArray(value) && value.length > 0 : value !== undefined);
+    });
+    const off = OFF_WINS.includes(key) ? set.find(({ settings }) => valueAt(settings, keys) === false) : undefined;
+    return (off ?? set.findLast(({ layer }) => key !== 'merge' || layer !== 'project'))?.layer ?? 'default';
+  };
+  const sources = Object.fromEntries(SOURCE_KEYS.map((key) => [key, sourceOf(key)]));
   const daysKept = (found.findLast(({ settings }) => settings['daysKept'] !== undefined)?.settings['daysKept'] as number | undefined) ?? DAYS_KEPT;
   return {
     files,

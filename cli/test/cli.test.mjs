@@ -85,7 +85,7 @@ test('cli: config set writes only what the loader accepts, and names the user co
 function inRepository(env) {
   const folder = realpathSync(mkdtempSync(join(tmpdir(), 'cli-repo-')));
   for (const args of [['init', '--quiet'], ['remote', 'add', 'origin', 'https://github.com/Acme/Site.git']]) assert.equal(spawnSync('git', ['-C', folder, ...args]).status, 0);
-  return { project: join(folder, 'cedarloom.json'), set: (...args) => spawnSync(process.execPath, [CLI, 'config', 'set', ...args], { cwd: folder, env, encoding: 'utf8' }) };
+  return { folder, project: join(folder, 'cedarloom.json'), set: (...args) => spawnSync(process.execPath, [CLI, 'config', 'set', ...args], { cwd: folder, env, encoding: 'utf8' }) };
 }
 
 test('cli: config set scope project writes the repository\'s cedarloom.json, and scope local the user config\'s entry of its origin, case aside', () => {
@@ -112,6 +112,25 @@ test('cli: config set --scope refuses a key the scope may not hold with the scop
     assert.ok(refused.stderr.includes(project), refused.stderr);
     assert.equal(existsSync(project), false);
   }
+  // A local value is checked under the project config: a project run time earlier than the local one is refused there.
+  writeFileSync(project, JSON.stringify({ schedules: { runs: { maintain: { time: { at: 'Tue 04:00' } } } } }));
+  const local = set('--scope', 'local', 'schedules.runs.maintain.time.at', 'Wed 04:00');
+  assert.equal(local.status, 1);
+  assert.match(local.stderr, /a project config may only name a later or rarer time/);
+});
+
+test('cli: config set --scope project follows no link the repository holds, and writes nothing outside it', () => {
+  const { home, env } = setup('{}\n');
+  const { folder, project, set } = inRepository(env);
+  const outside = join(home, 'outside.json');
+  writeFileSync(outside, '{}\n');
+  for (const link of [project, `${project}.tmp`]) {
+    symlinkSync(outside, link);
+    assert.equal(set('--scope', 'project', 'features.monitor', 'true').status, 1);
+    assert.equal(readFileSync(outside, 'utf8'), '{}\n');
+    rmSync(link);
+  }
+  assert.deepEqual(readdirSync(folder).filter((f) => f.startsWith('cedarloom')), []);
 });
 
 test('cli: logs prints the last lines of the watcher log, or that there is none', () => {

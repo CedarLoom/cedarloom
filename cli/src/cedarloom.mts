@@ -3,7 +3,7 @@
 // processes from its install folder, and edits the user config. It imports no plugin code and keeps no state of its own but
 // doctor's cache of the CedarLoom Directory's data and the status line's counts.
 import { spawn, spawnSync, type SpawnSyncOptions } from 'node:child_process';
-import { closeSync, existsSync, fstatSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statfsSync, statSync, utimesSync, writeFileSync } from 'node:fs';
+import { closeSync, constants, existsSync, fstatSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statfsSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { basename, delimiter, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -265,13 +265,13 @@ const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 // The object at key in doc, made when missing.
 function section(doc: Doc, key: string): Doc {
   const found = doc[key] ?? (doc[key] = {});
-  if (!isObject(found)) throw new Error(`${key} in the user config is no object`);
+  if (!isObject(found)) throw new Error(`${key} is no object`);
   return found;
 }
 // The list at key in doc, made when missing.
 function listOf(doc: Doc, key: string): string[] {
   const found = doc[key] ?? (doc[key] = []);
-  if (!(Array.isArray(found) && found.every((v) => typeof v === 'string'))) throw new Error(`${key} in the user config is no list of names`);
+  if (!(Array.isArray(found) && found.every((v) => typeof v === 'string'))) throw new Error(`${key} is no list of names`);
   return found;
 }
 const add = (list: string[], name: string) => { if (!list.some((n) => same(n, name))) list.push(name); };
@@ -433,19 +433,38 @@ function write(c: Command) {
   if (scope !== 'user') {
     const here = run(process.execPath, [loaderPath(), process.cwd(), '--json']);
     if (here.status !== 0) throw new Error(`not written: the config here is refused, fix it first:\n${here.stderr}`);
-    repo = (JSON.parse(here.stdout) as { repo: string | null }).repo;
+    const { repo: named } = JSON.parse(here.stdout) as { repo?: string | null };
+    if (named === undefined) throw new Error('the installed plugin names no repository here; update both to one version: cedarloom update');
+    repo = named;
   }
   if (scope === 'local' && !repo) throw new Error('--scope local: no origin here names a GitHub repository');
   // The project config is the repository's own file: only its top folder, where git keeps .git, holds it.
   if (scope === 'project' && !existsSync(join(process.cwd(), '.git'))) throw new Error('--scope project: run it in the top folder of a git repository');
   const file = scope === 'project' ? join(process.cwd(), 'cedarloom.json') : userFile();
+  // The project config is the repository's own file: a link there, which a clone can hold, would read or write a file elsewhere,
+  // and a FIFO would hang the read.
+  const read = () => {
+    if (scope !== 'project') return readFileSync(file, 'utf8');
+    const fd = openSync(file, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
+    try {
+      if (!fstatSync(fd).isFile()) throw new Error(`${file}: is no regular file, so nothing is written`);
+      return readFileSync(fd, 'utf8');
+    } finally {
+      closeSync(fd);
+    }
+  };
   let text = '{}';
-  try { text = readFileSync(file, 'utf8'); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; }
+  try { text = read(); } catch (e) {
+    const code = (e as NodeJS.ErrnoException).code;
+    if (code === 'ELOOP') throw new Error(`${file}: is a link, so nothing is written; --scope project writes only the repository's own file`);
+    if (code !== 'ENOENT') throw e;
+  }
   let doc: unknown;
   try { doc = JSON.parse(text); } catch (e) { throw new Error(`${file}: not valid JSON, fix it first: ${(e as Error).message}`); }
   if (!isObject(doc)) throw new Error(`${file}: not a JSON object, fix it first`);
   const repos = isObject(doc['repos']) ? doc['repos'] : {};
-  const edited = edit(doc, c.name === 'config set' && repo && scope === 'local' ? { ...c, key: ['repos', keyOf(repos, repo), ...c.key] } : c);
+  let edited: Doc;
+  try { edited = edit(doc, c.name === 'config set' && repo && scope === 'local' ? { ...c, key: ['repos', keyOf(repos, repo), ...c.key] } : c); } catch (e) { throw new Error(`${file}: ${(e as Error).message}`); }
   const next = `${JSON.stringify(edited, null, 2)}\n`;
   // The host the result names checks it, so a change of pluginHost needs only the new host's install.
   const loader = loaderPath(scope === 'project' ? undefined : hostIn(edited, file));
@@ -455,10 +474,11 @@ function write(c: Command) {
     mkdirSync(dirname(candidate));
     writeFileSync(candidate, next);
     const named = repo ? ['--repo', repo] : [];
-    // A project config is checked over the user config and the local section, as the hooks read it.
+    // Checked with the other layers of the folder here, as the hooks read them: a project config over the user config and the local
+    // section, a user config under the project config.
     const out = scope === 'project'
       ? run(process.execPath, [loader, '--repository', candidate, ...named, '--json'], { cwd: check })
-      : run(process.execPath, [loader, ...named, '--json'], { cwd: check, env: { ...process.env, XDG_CONFIG_HOME: check } });
+      : run(process.execPath, [loader, ...(scope === 'local' ? ['--repository', join(process.cwd(), 'cedarloom.json')] : []), ...named, '--json'], { cwd: check, env: { ...process.env, XDG_CONFIG_HOME: check } });
     if (out.status !== 0) throw new Error(`not written: the loader refuses the result:\n${out.stderr.replaceAll(candidate, file)}`);
     // A project key this plugin version does not know is written, as a newer version's may be, and named.
     const { ignored } = JSON.parse(out.stdout) as { ignored: string[] };
@@ -466,10 +486,11 @@ function write(c: Command) {
   } finally {
     rmSync(check, { recursive: true, force: true });
   }
-  // Onto a link's target, so a linked user config (dotfiles, say) stays a link.
+  // Onto a link's target, so a linked user config (dotfiles, say) stays a link. The project config is replaced in place, through a
+  // temporary file that must not exist yet, so a link the clone holds there is never followed.
   let target = file;
-  try { target = realpathSync(file); } catch { mkdirSync(dirname(file), { recursive: true }); }
-  writeFileSync(`${target}.tmp`, next);
+  if (scope !== 'project') try { target = realpathSync(file); } catch { mkdirSync(dirname(file), { recursive: true }); }
+  writeFileSync(`${target}.tmp`, next, { flag: scope === 'project' ? 'wx' : 'w' });
   renameSync(`${target}.tmp`, target);
   console.log(`written: ${file}`);
   wake();

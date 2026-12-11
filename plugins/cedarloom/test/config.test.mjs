@@ -456,14 +456,17 @@ test('config: --json names the files by the layer names default, user, local and
   assert.deepEqual(Object.keys(JSON.parse(printed.stdout).files), ['default', 'user', 'local', 'project']);
 });
 
-test('config: --json gives sources per key: the last layer that sets each feature and setting, else default', () => {
-  const at = setup({ user: { mode: 'away', maxWorkers: 2, features: { rules: false }, repos: { 'owner/repo': { features: { monitor: true }, hotFiles: ['a.md'] } } }, project: { features: { rules: true }, hotFiles: ['b.md'] } });
+test('config: --json gives sources per key: the layer that decides each feature and setting, else default', () => {
+  const at = setup({
+    user: { mode: 'away', maxWorkers: 2, features: { rules: false }, alerts: false, repos: { 'owner/repo': { features: { monitor: true }, hotFiles: ['a.md'], merge: true, readyIssues: { label: 'go' } } } },
+    project: { features: { rules: true }, hotFiles: [], alerts: true, merge: true },
+  });
   const printed = spawnSync(process.execPath, [script, '--repository', join(at.project, 'cedarloom.json'), '--repo', 'owner/repo', '--json'], { encoding: 'utf8', env: { ...process.env, ...at.env } });
   assert.equal(printed.status, 0, printed.stderr);
   const { sources } = JSON.parse(printed.stdout);
   assert.deepEqual(
-    Object.fromEntries(['features.rules', 'features.monitor', 'features.guard', 'mode', 'maxWorkers', 'hotFiles', 'daysKept'].map((key) => [key, sources[key]])),
-    { 'features.rules': 'project', 'features.monitor': 'local', 'features.guard': 'default', mode: 'user', maxWorkers: 'user', hotFiles: 'project', daysKept: 'default' },
+    Object.fromEntries(['features.rules', 'features.monitor', 'features.guard', 'mode', 'maxWorkers', 'hotFiles', 'alerts', 'merge', 'readyIssues.enabled', 'readyIssues.label', 'daysKept'].map((key) => [key, sources[key]])),
+    { 'features.rules': 'project', 'features.monitor': 'local', 'features.guard': 'default', mode: 'user', maxWorkers: 'user', hotFiles: 'local', alerts: 'user', merge: 'local', 'readyIssues.enabled': 'default', 'readyIssues.label': 'local', daysKept: 'default' },
   );
 });
 
