@@ -19,7 +19,7 @@ It is one free plugin. You install it inside Claude Code; there is no separate a
 
 ## Quick start
 
-1. Check that you have the [requirements](#requirements). In a terminal, `claude --version` should print 2.1.330 or later, `node --version` 22.18.0 or later in the 22 line, or 24.3.0 or later, and `gh --version` any version.
+1. Check that you have the [requirements](#requirements). In a terminal, `claude --version` should print 2.1.345 or later, `node --version` 22.18.0 or later in the 22 line, or 24.3.0 or later, and `gh --version` any version.
 2. Start Claude Code in any project (`claude`) and type these two lines at its prompt, one at a time:
 
    ```text
@@ -78,7 +78,7 @@ How an issue moves, step by step: [Lifecycle](https://cedarloom.github.io/cedarl
 
 ## Requirements
 
-- [Claude Code](https://code.claude.com/docs/en/setup) 2.1.330 or later. Check with `claude --version`.
+- [Claude Code](https://code.claude.com/docs/en/setup) 2.1.345 or later. Check with `claude --version`.
 - [Node.js](https://nodejs.org/) on the PATH: 22.18.0 or later in the 22 line, or 24.3.0 or later; an LTS release (22 or 24) is recommended. Check with `node --version` in the shell Claude Code starts from. The plugins run TypeScript files directly in Node.js ([type stripping](https://nodejs.org/api/typescript.html#type-stripping)), which older versions cannot do.
 - [Git](https://git-scm.com/) and the [GitHub CLI](https://cli.github.com/) (`gh`), signed in with `gh auth login`.
 

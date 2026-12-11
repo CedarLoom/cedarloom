@@ -96,7 +96,7 @@ test('cli: doctor --json fails a Claude Code below the minimum and a cswap accou
   const { home, cli } = setup('{}');
   const bin = join(home, 'bin');
   mkdirSync(bin);
-  // 2.1.4 sorts after 2.1.330 as text, before it as a version.
+  // 2.1.4 sorts after 2.1.345 as text, before it as a version.
   writeFileSync(join(bin, 'claude'), '#!/bin/sh\necho "2.1.4 (Claude Code)"\n', { mode: 0o755 });
   writeFileSync(join(bin, 'cswap'), `#!/bin/sh\necho '${JSON.stringify({ schemaVersion: 1, accounts: [{ number: 1, usageStatus: 'ok' }, { number: 2, usageStatus: 'relogin_required', email: 'a@example.com' }] })}'\n`, { mode: 0o755 });
   const out = cli.env({ PATH: bin })('doctor', '--json');

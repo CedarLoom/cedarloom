@@ -11,8 +11,9 @@ import { initRepo } from './git-repo.mjs';
 const SCRIPT = fileURLToPath(new URL('../adapter/plain.mts', import.meta.url));
 const { readResult, startTime } = await import(SCRIPT);
 
-// A stand-in for each host's CLI: it prints its arguments and its Compose project to its output and a line to stderr, reads the brief from the worktree, commits a file when the brief says so, and writes the result file.
+// A stand-in for each host's CLI: it prints Claude Code's lowest version a worker takes, else its arguments and its Compose project to its output and a line to stderr, reads the brief from the worktree, commits a file when the brief says so, and writes the result file.
 const FAKE_CLAUDE = `#!/bin/sh
+if [ "$1" = --version ]; then echo '2.1.345 (Claude Code)'; exit 0; fi
 echo "$@"
 echo "$COMPOSE_PROJECT_NAME"
 echo notice >&2
@@ -237,7 +238,7 @@ test('plain adapter: cleanup of a finished job removes the containers started fr
   assert.deepEqual(removedIds(), ['mine', 'composed', 'busy', 'done']);
 });
 
-test('plain adapter: a Claude Code worker that ends its turn while a subagent runs, which the session then stops, is resumed once on its session, and a second such end fails with that reason', async () => {
+test('plain adapter: a Claude Code worker that ends its turn while a subagent runs, which the session then stops, is resumed once on its session with an account switch allowed, and a second such end fails with that reason', async () => {
   const root = mkdtempSync(join(tmpdir(), 'plain-resume-'));
   const origin = join(root, 'origin');
   mkdirSync(origin);
@@ -247,7 +248,10 @@ test('plain adapter: a Claude Code worker that ends its turn while a subagent ru
   const bin = join(root, 'bin');
   mkdirSync(bin);
   // Ends with Claude Code's result object of a stopped subagent and no result file, unless it runs resumed on session s1 with the brief "once".
+  // Each run writes its arguments, one per line, to first.args or resumed.args in root.
   writeFileSync(join(bin, 'claude'), `#!/bin/sh
+if [ "$1" = --version ]; then echo '2.1.345 (Claude Code)'; exit 0; fi
+case "$*" in *"--resume s1 "*) printf '%s\\n' "$@" > '${root}/resumed.args' ;; *) printf '%s\\n' "$@" > '${root}/first.args' ;; esac
 case "$*" in *"--resume s1 "*) if [ "$(cat .cedarloom/brief.md)" = once ]; then
   printf '{"summary":"%s"}\\n' "$*" > .cedarloom/result.json
   exit 0
@@ -269,10 +273,40 @@ echo '{"type":"result","session_id":"s1","subagent_stats":{"killed":{"parent":0,
 
   const resumed = await finished('once');
   assert.equal(resumed.status, 'done');
-  assert.match(resumed.result.summary, /^-p --output-format json --permission-mode auto --resume s1 /);
+  const argv = (name) => readFileSync(join(root, name), 'utf8').split('\n').slice(0, -2);
+  assert.deepEqual(argv('first.args'), ['-p', '--output-format', 'json', '--permission-mode', 'auto']);
+  assert.deepEqual(argv('resumed.args'), ['-p', '--output-format', 'json', '--permission-mode', 'auto', '--resume', 's1', '--allow-account-switch']);
   const stopped = await finished('twice');
   assert.equal(stopped.status, 'failed');
   assert.match(stopped.reason, /subagent/);
+});
+
+test('plain adapter: a Claude Code start whose claude version is below 2.1.345, by number and not by text, is refused with exit 3 naming 2.1.345 and leaves no worktree', () => {
+  const root = mkdtempSync(join(tmpdir(), 'plain-version-'));
+  const origin = join(root, 'origin');
+  mkdirSync(origin);
+  initRepo(origin);
+  const repo = join(root, 'repo');
+  execFileSync('git', ['clone', '-q', origin, repo]);
+  const bin = join(root, 'bin');
+  mkdirSync(bin);
+  writeFileSync(join(root, 'brief'), 'build');
+  const env = { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`, XDG_STATE_HOME: join(root, 'state') };
+  const start = (version) => {
+    writeFileSync(join(bin, 'claude'), `#!/bin/sh\nif [ "$1" = --version ]; then echo '${version} (Claude Code)'; fi\n`, { mode: 0o755 });
+    return spawnSync(process.execPath, [SCRIPT, 'start', '--host', 'claude', '--repo', repo, '--branch', 'main', '--brief-file', join(root, 'brief'), '--permission-mode', 'auto'], { env, encoding: 'utf8' });
+  };
+  const worktrees = () => execFileSync('git', ['-C', repo, 'worktree', 'list', '--porcelain'], { encoding: 'utf8' }).match(/^worktree /gm).length;
+
+  // 2.1.99 sorts after 2.1.345 as text.
+  for (const version of ['2.1.344', '2.1.99']) {
+    const refused = start(version);
+    assert.equal(refused.status, 3, version);
+    assert.match(refused.stderr, /2\.1\.345/);
+    assert.equal(worktrees(), 1);
+  }
+  assert.equal(start('2.1.1000').status, 0);
+  assert.equal(worktrees(), 2);
 });
 
 test('plain adapter: an Antigravity start in auto that agy would run in its default mode is refused with exit 3 and leaves no worktree, and a worker whose reads were denied ends as a refused start', async () => {

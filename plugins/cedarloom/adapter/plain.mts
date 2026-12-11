@@ -238,8 +238,24 @@ const deniedReads = (output: string) => output.split('\n').some((line) => {
   return Array.isArray(v?.denied_actions) && v.denied_actions.some((a) => (a as { action?: unknown } | null)?.action === 'read_file');
 });
 
-// A start the host refuses for the worker's mode; main exits 3 with it, so the watcher starts no other worker on that host.
+// A start the host refuses for the worker's mode or its CLI's version; main exits 3 with it, so the watcher starts no other worker
+// on that host.
 const refusal = (reason: string) => Object.assign(new Error(reason), { refused: true });
+
+// A Claude Code below the plugin's engines.claude-code stalls subagents, and its -p stops before resuming a session of another
+// account, as the one resume of run may be after an account switch. An unreadable version refuses too.
+function refuseOldClaude(cli: string, worker: Worker, dir: string) {
+  if (worker.host !== 'claude') return;
+  const version = (text: string) => /(\d+)\.(\d+)\.(\d+)/.exec(text)?.slice(1).map(Number);
+  const manifest = JSON.parse(readFileSync(new URL('../.claude-plugin/plugin.json', import.meta.url), 'utf8')) as { engines?: { 'claude-code'?: unknown } };
+  const min = version(String(manifest.engines?.['claude-code'] ?? ''));
+  if (!min) throw new Error('the plugin\'s .claude-plugin/plugin.json names no Claude Code minimum in engines.claude-code');
+  const probe = spawnSync(cli, ['--version'], { cwd: dir, env: workerEnv(), encoding: 'utf8', timeout: 20_000, killSignal: 'SIGKILL', windowsHide: true });
+  if (probe.error) throw probe.error;
+  const have = probe.status === 0 ? version(probe.stdout) : undefined;
+  const below = !have || ((have[0] ?? 0) - (min[0] ?? 0) || (have[1] ?? 0) - (min[1] ?? 0) || (have[2] ?? 0) - (min[2] ?? 0)) < 0;
+  if (below) throw refusal(`refused start: claude --version prints ${have ? have.join('.') : 'no version'}, and a worker needs Claude Code ${min.join('.')} or later: run claude update, then restart the watcher`);
+}
 
 // agy runs a --mode the signed-in account lacks in its default mode, which denies a headless worker every file read, with one stderr
 // warning. A print run cut off after 1 ms prints that warning and spends no tokens, so the start is refused before the worker runs.
@@ -258,7 +274,8 @@ function run(output: string, cli: string, json: string) {
   const once = (argv: string[]) => spawnSync(cli, argv, { stdio: 'inherit', windowsHide: true });
   once(args(worker, 'print', PROMPT));
   const session = worker.host === 'claude' && !existsSync(RESULT) ? stoppedSubagents(readFileSync(output, 'utf8')).at(-1) : null;
-  if (session) once(args(worker, 'print', RESUME, ['--resume', session]));
+  // The watcher may have switched the Claude account since the first run.
+  if (session) once(args(worker, 'print', RESUME, ['--resume', session, '--allow-account-switch']));
 }
 
 // Runs the worker's CLI for job in worktree under a detached run of its own, and writes job.json.
@@ -287,6 +304,7 @@ function launch(job: string, dir: string, worktree: string, repo: string, branch
 
 function start(argv: string[]) {
   return startJob(argv, jobsDir(), [RESULT, BRIEF], ({ job, dir, worktree, repo, branch, worker, brief }) => {
+    refuseOldClaude(program(PROGRAMS[worker.host]), worker, dir);
     refuseFallback(program(PROGRAMS[worker.host]), worker, dir);
     const text = readFileSync(brief, 'utf8');
     writeBrief(worktree, text);
@@ -311,6 +329,7 @@ function continueJob(id: string, argv: string[]) {
   if (values['permission-mode'] === undefined) throw new Error('usage: --permission-mode is required');
   const worker = workerOf(values);
   // Before anything moves or goes, so a refused continue leaves the old job as it was.
+  refuseOldClaude(program(PROGRAMS[worker.host]), worker, join(jobsDir(), id));
   refuseFallback(program(PROGRAMS[worker.host]), worker, join(jobsDir(), id));
   const text = readFileSync(join(jobsDir(), id, 'brief.md'), 'utf8');
   const next = text.trimEnd().endsWith(CONTINUE) ? text : `${text.trimEnd()}\n\n${CONTINUE}\n`;
