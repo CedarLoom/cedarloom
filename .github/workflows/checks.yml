@@ -40,11 +40,14 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22.24.0
+      - name: Install pnpm
+        run: | # zizmor: ignore[adhoc-packages] the exact version that packageManager in package.json pins
+          npm install --global "$(node -p 'require("./package.json").packageManager')" --no-audit --no-fund
       # The steps that need no container: forbidden characters, Claude Code version, TypeScript and the .github/scripts checks.
       - name: Core checks
         run: node .github/scripts/check.mjs --only core
 
-  # Each plugin as Claude Code reads it: manifest and skill front matter (strict), the marketplace file, the mod tests, an install of each plugin. Claude Code is pinned by `.github/claude-code/package-lock.json` at the minimum in the README's Requirements, which `engines` in each `.claude-plugin/plugin.json` declares; bump it by hand.
+  # Each plugin as Claude Code reads it: manifest and skill front matter (strict), the marketplace file, the mod tests, an install of each plugin. Claude Code is pinned by `.github/claude-code/pnpm-lock.yaml` at the minimum in the README's Requirements, which `engines` in each `.claude-plugin/plugin.json` declares; bump it by hand.
   plugin-checks:
     if: github.repository == 'CedarLoom/cedarloom'
     runs-on: ubuntu-latest
@@ -60,10 +63,13 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22.24.0
+      - name: Install pnpm
+        run: | # zizmor: ignore[adhoc-packages] the exact version that packageManager in package.json pins
+          npm install --global "$(node -p 'require("./package.json").packageManager')" --no-audit --no-fund
       - name: Install Claude Code
         working-directory: .github/claude-code
         # No install scripts: the native binary of the runner's platform package goes on PATH instead of the postinstall copy.
-        run: npm ci --ignore-scripts --no-audit --no-fund && echo "$PWD/node_modules/@anthropic-ai/claude-code-linux-x64" >> "$GITHUB_PATH"
+        run: pnpm install --frozen-lockfile --ignore-scripts && echo "$PWD/node_modules/@anthropic-ai/claude-code-linux-x64" >> "$GITHUB_PATH"
       - name: Validate the plugins and the marketplace
         run: |
           shopt -s failglob
@@ -129,13 +135,16 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22.24.0
+      - name: Install pnpm
+        run: | # zizmor: ignore[adhoc-packages] the exact version that packageManager in package.json pins
+          npm install --global "$(node -p 'require("./package.json").packageManager')" --no-audit --no-fund
       - name: Tests
         env:
           BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
         run: node .github/scripts/check.mjs --only cli ${BASE:+--changed "$BASE"}
       - name: Pack, install and run
         run: | # zizmor: ignore[adhoc-packages] the package just packed
-          npm ci --ignore-scripts --no-audit --no-fund
+          pnpm install --frozen-lockfile --ignore-scripts
           npm pack ./cli --pack-destination "$RUNNER_TEMP"
           npm install --global --prefix "$RUNNER_TEMP/prefix" --no-audit --no-fund "$RUNNER_TEMP"/cedarloom-cli-*.tgz
           "$RUNNER_TEMP/prefix/bin/cedarloom" --help

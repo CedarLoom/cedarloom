@@ -8,7 +8,7 @@ The plugin (in `plugins/cedarloom/`, Node.js alone, no install): `node --import 
 
 The CLI (in `cli/`): `node --import ./.github/scripts/plugin-test-env.mjs --test cli/test/*.test.mjs`.
 
-The changed-files check: `node .github/scripts/check.mjs --changed origin/main`. It runs the `checks-core` steps that need no container, the TypeScript check, and the plugin and CLI tests where the change touches their area ([Checks](docs/development.md#checks)); without `--changed` it runs all of them.
+The changed-files check: `node .github/scripts/check.mjs --changed origin/main`. It runs the `checks-core` steps that need no container, the TypeScript check, and the plugin and CLI tests where the change touches their area ([Checks](docs/development.md#checks)); without `--changed` it runs all of them. It needs the pnpm version `package.json` pins.
 
 ## Before you push
 
