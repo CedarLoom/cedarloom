@@ -1,0 +1,71 @@
+# Architecture
+
+This page shows how the parts of CedarLoom fit together: what each part is, how an issue becomes a merged pull request, where state lives and which text and actions each part trusts. Read it before you change a part, then the reference page it links for the details.
+
+## Parts
+
+CedarLoom is one plugin, [plugins/cedarloom](../plugins/cedarloom), and one command, [`cedarloom`](../cli/README.md). Nothing else runs: no server, no app, no database.
+
+| Part | Where | What it does | Runs when |
+|---|---|---|---|
+| Hooks | [hooks](../plugins/cedarloom/hooks) | Add the working rules, the model line and the host notes at session start; refuse the question tool while away; refuse owner-only `gh` calls (the GitHub guard); add the mishap line. | The host runs them at session start, subagent start and before a tool call. Each checks its feature in `cedarloom.json` first. |
+| Skills | [skills](../plugins/cedarloom/skills) | Instructions for one kind of work. `workflow` sets the risk class and the flow; `coordinate` starts workers; `setup`, `away`, `assistant` and the maintenance passes serve you. | A user or a brief starts them. |
+| Agents | [claude-code/agents](../plugins/cedarloom/claude-code/agents) | The workflow's subagents: `review`, `recheck`, `verify`, `gather` and `research`, each with its model role and tools. | The workflow skill starts them. |
+| Instructions | [instructions](../plugins/cedarloom/instructions) | `global.md` holds the working rules the rules hook adds; `worker.md` is the brief template of every worker. | Read through a hook or a brief, never installed as a rule file. |
+| Runtime adapters | [adapter](../plugins/cedarloom/adapter) | One command per runtime with `start`, `status`, `stop`, `continue` and `cleanup`. The plain adapter runs headless workers in git worktrees; the terminal runtime and the adapters for Orca, T3 Code, Herdr and Paseo run them elsewhere. | The watcher or a coordinator calls them. |
+| Watcher | [watcher](../plugins/cedarloom/watcher) | A Node process under a supervisor. It polls GitHub every 3 minutes, follows up and merges pull requests, starts coordinators for ready issues, fix workers for alerts and a red default branch, and scheduled audits. | From `cedarloom start` to `cedarloom stop`. It runs no model itself. |
+| Pipeline | [pipeline](../plugins/cedarloom/pipeline) | Step scripts with fixed outcomes. `issue.mts` reads an issue into one trusted value for a brief. Nothing starts the runner yet. | A coordinator runs `issue.mts`. |
+| CLI | [cli](../cli) | Starts and steers the watcher and edits the machine config. It runs the installed plugin's scripts as child processes and imports no plugin code. | You run it in a terminal. |
+
+The Claude Code files are the source of the host files: `host-files.mjs` writes the Codex, Antigravity and OpenCode files from them ([Hosts](plugins.md#hosts)). Every host runs the same hook scripts.
+
+Reference pages: [The plugin](plugins.md), [Skills](skills.md), [Risk classes and flows](workflow.md), [The review loop](review-loop.md), [Runtime adapters](runtime-adapters.md), [The watcher](watcher.md), [Pipeline](pipeline.md).
+
+## From issue to merge
+
+The path of an issue that the watcher builds on its own. Each step names the part that takes it.
+
+1. **Ready.** You label an issue `cl:ready` in a repository where `readyIssues` is on. The watcher picks it when the labeler has write access, no open issue blocks it and no open pull request changes a hot file it names ([Ready issues](watcher.md#ready-issues)).
+2. **Order and room.** The watcher puts every start of the poll in one [start order](watcher.md#start-order): red default branch fixes, alert fixes and follow-ups go before ready issues. Each start needs room under the [worker cap](watcher.md#what-it-does) and the [limits per scope](watcher.md#limits-per-scope).
+3. **Coordinator.** The watcher starts one coordinator per repository through the runtime adapter, in a detached worktree at the default branch. The coordinator is a session of the `coordinate` skill. The watcher claims each of its issues with `cl:session`. The coordinator reads each issue's trusted text through `pipeline/issue.mts` and fills the [worker brief](../plugins/cedarloom/instructions/worker.md).
+4. **Worker.** The coordinator starts one worker per issue with the adapter's `start`. The adapter creates a worktree on a new branch and runs the host's CLI with the prompt to read `.cedarloom/brief.md`.
+5. **Build and review.** The worker follows the [workflow skill](workflow.md): it writes the risk line, builds, has fresh `review` agents check the diff, fixes once and has a `recheck` agent check the fix. A critical change also gets a spec that the `verify` agent checks.
+6. **Pull request.** The worker runs the project's gate, pushes and opens a pull request that closes the issue. It parks the pull request as a `cl:parked` draft when another open one changes the same hot file. Once its checks are green, it removes `cl:session`, writes `.cedarloom/result.json` and ends.
+7. **Track.** The coordinator reads each worker's `status` about every 5 minutes and posts a worker's question on its pull request with `needs-owner`. It ends once every worker has ended; the watcher then takes over its workers in `jobs.json`.
+8. **Follow up.** Each poll, the watcher checks the pull request. A failed check, a conflict, unsigned commits or a trusted change request starts a one-shot follow-up worker, at most 2 per pull request; after that the pull request gets `needs-owner` ([What it does](watcher.md#what-it-does)).
+9. **Merge.** Where `merge` is on, the watcher squash-merges once every check is green, GitHub reports the merge state `CLEAN`, the default branch is not red and the same head stayed green on two polls 3 minutes apart. It refuses a change to a [sensitive path](watcher.md#sensitive-paths) or a weakened test with `needs-owner`; you merge those.
+10. **Clean up.** Once the pull request is merged or closed, the watcher removes the worker's worktree, job folder and containers through the adapter's `cleanup`.
+
+Other entries join this path at a later step. `/cedarloom:coordinate` in a session starts at step 3. An interactive session runs the workflow skill itself from step 5, and the watcher takes its pull request once `cl:session` is gone.
+
+## State
+
+CedarLoom keeps its state in files and on GitHub, never in a running process alone. A restarted watcher reads both and goes on.
+
+| State | Where | Written by |
+|---|---|---|
+| Machine config | `$XDG_CONFIG_HOME/cedarloom/cedarloom.json`, with a `repos["<owner/repo>"]` section per repository | you, `setup` and `cedarloom config` |
+| Repository config | `cedarloom.json` in the repository root, committed; it can only tighten the machine config ([Features](plugins.md#features), [Config](watcher.md#config)) | the repository's maintainers |
+| Watcher state | `$XDG_STATE_HOME/cedarloom/watcher/`: `jobs.json` (its workers), `alerts.json`, `schedules.json`, `queue.json`, `order.json`, `limits.json`, `tasks.jsonl`, `watcher.json` and `watcher.log` | the watcher |
+| Watcher clones | `$XDG_DATA_HOME/cedarloom/clones/<owner>/<repo>` | the watcher |
+| Coordinator briefs | `$XDG_STATE_HOME/cedarloom/coordinate/`: one brief and one `.job` file per worker | the coordinator |
+| Adapter jobs | one folder per job, for the plain adapter `$XDG_STATE_HOME/cedarloom/plain-adapter/<job>/`: `job.json`, the brief and the host's output | the adapter |
+| Worker files | `.cedarloom/brief.md` and `.cedarloom/result.json` in the worker's worktree, excluded from git ([Result file](runtime-adapters.md#result-file)) | the adapter and the worker |
+| Away state | `ask/all.json` and one file per Claude Code process in the plugin's data folder ([Terminal questions](plugins.md#terminal-questions)) | the away hook |
+| Questions | issues labeled `cl:needs-human`, and the clone's `.cedarloom/questions/` ([Questions and away](questions.md)) | sessions while you are away |
+| Mishap log | `$XDG_STATE_HOME/cedarloom/mishaps`, or `monitor.folder` ([Mishap log](plugins.md#mishap-log)) | sessions with `monitor` on |
+| Pull request state | GitHub: the labels `cl:session`, `needs-owner`, `cl:ready`, `cl:p<n>` and `cl:parked`, and the watcher's `CedarLoom follow-up` comments, which it counts | the watcher, the workers and you |
+
+`~/.config`, `~/.local/state` and `~/.local/share` stand in where an `XDG_` variable is unset or not absolute.
+
+## Trust boundaries
+
+Under one gh login, you, the watcher and every worker post as the same account. Trust therefore rests on who wrote a text and on checks in code, not on who posted it.
+
+- **Text.** Issue and pull request text counts only from the repository owner, a collaborator with write access or a login in `trustedAuthors`. Other text never reaches a brief ([Untrusted input](plugins.md#untrusted-input), [Trusted text](watcher.md#trusted-text)). Text with the line `<!-- cedarloom: agent -->` is an agent's and never counts as an instruction or a reply.
+- **Config.** A committed `cedarloom.json` can turn a feature on, add sensitive paths and lower limits. It cannot turn a feature off, turn `merge` on or raise a limit, so a cloned repository cannot weaken what you set on this machine.
+- **Pull requests.** The watcher follows up and merges only pull requests by its own login, a `trustedAuthors` login or a code owner, and never one from a fork.
+- **Merge.** CI, GitHub's merge state, the sensitive paths and the test check gate a merge; a review comment is advisory. The watcher merges only where the machine config turns `merge` on, and never a change to its own merge code, the agent instructions or the CI workflows ([Sensitive paths](watcher.md#sensitive-paths)).
+- **Sessions.** The GitHub guard refuses merges, releases, admin operations and token commands in every session and subagent ([GitHub guard](plugins.md#github-guard)). It stops a session that forgets, not one that works around it, so protect the default branch with a ruleset as well.
+- **Workers.** A worker runs unattended in the machine config's `workerPermissionMode`, with your host sign-in, git credentials and `gh` login ([Command](runtime-adapters.md#command)). Run unattended work only on a machine or container you can restore, with tokens scoped to the repositories it needs.
+- **Releases.** No session and no watcher publishes a release: releases stay yours ([Releasing](releasing.md)).
