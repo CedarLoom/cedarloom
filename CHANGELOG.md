@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.27.0](https://github.com/CedarLoom/cedarloom/compare/cedarloom-v0.26.0...cedarloom-v0.27.0) (2026-12-11)
+
+
+### Features
+
+* **brand:** chart series and success color tokens ([#1090](https://github.com/CedarLoom/cedarloom/issues/1090)) ([aeaa02c](https://github.com/CedarLoom/cedarloom/commit/aeaa02c9822a699262ad4c3ac71064b961448ca6))
+* **hooks:** subagents get the safety and evidence rules through SubagentStart ([#1091](https://github.com/CedarLoom/cedarloom/issues/1091)) ([2363638](https://github.com/CedarLoom/cedarloom/commit/2363638a1fc23aeeb1dab765ac52f74eb15940f3))
+* **lint:** hooks, package scripts and managers, and dangerous commands ([#1087](https://github.com/CedarLoom/cedarloom/issues/1087)) ([240dadf](https://github.com/CedarLoom/cedarloom/commit/240dadfcb05b1d601c1c7feb5fd36de021d9ad66))
+* **report:** a throughput view of merges, lead time and held starts ([#1095](https://github.com/CedarLoom/cedarloom/issues/1095)) ([f9f03a8](https://github.com/CedarLoom/cedarloom/commit/f9f03a838e1738c7d899612ec719c02c8f4ed65e))
+* **rules:** a claim about current state comes from a read in this session ([#1089](https://github.com/CedarLoom/cedarloom/issues/1089)) ([cecf742](https://github.com/CedarLoom/cedarloom/commit/cecf7428962d6ba8c912cc0530806a13fdd29997))
+
 ## [0.26.0](https://github.com/CedarLoom/cedarloom/compare/cedarloom-v0.25.0...cedarloom-v0.26.0) (2026-12-10)
 
 
