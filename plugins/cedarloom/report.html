@@ -404,11 +404,11 @@ for (const [id, m] of [['score', 1], ['hours', 2], ['rounds', 3], ['lead', 4]]) 
   table(canvas, ['Day', 'Tool calls', 'Errors', 'Error rate'], DAYS.map((d, i) => [d, callsPerDay[i], errorsPerDay[i], ratePerDay[i] === null ? '' : percent.format(ratePerDay[i])]));
 }
 
-// Ranked horizontal bars of the ten largest; with errors, the error part of each bar is a second, labeled series.
+// Ranked horizontal bars of the largest, at most max of them; with errors, the error part of each bar is a second, labeled series.
 // A click on a bar passes its name to onPick, when given.
-function ranked(id, rows, unit, withErrors, onPick) {
+function ranked(id, rows, unit, withErrors, onPick, max = 10) {
   const canvas = document.getElementById(id);
-  const top = rows.sort((a, b) => b.count - a.count || (a.name < b.name ? -1 : 1)).slice(0, 10);
+  const top = rows.sort((a, b) => b.count - a.count || (a.name < b.name ? -1 : 1)).slice(0, max);
   const datasets = [{ label: withErrors ? `${unit} without error` : unit, data: top.map((r) => r.count - (r.errors ?? 0)), backgroundColor: SERIES[0], borderColor: SURFACE, borderWidth: 1, borderRadius: withErrors ? 0 : 4, maxBarThickness: 24 }];
   if (withErrors) datasets.push({ label: 'Errors', data: top.map((r) => r.errors), backgroundColor: token('--critical'), borderColor: SURFACE, borderWidth: 1, borderRadius: 4, maxBarThickness: 24 });
   new Chart(canvas, {
@@ -440,18 +440,18 @@ ranked('tools', totals('tool'), 'Calls', true);
 }
 
 // Held starts per reason over the period, and tokens per merged task per model and host: each pair's tokens over the merged tasks
-// with known tokens, so the bars add up to the mean tokens per merge.
+// with known tokens, so the bars add up to the mean tokens per merge. Both show every entry, so they add up to their totals.
 {
   const reasons = new Map();
   for (const r of DATA.held) reasons.set(r.reason, (reasons.get(r.reason) ?? 0) + r.count);
-  ranked('held', [...reasons].map(([name, count]) => ({ name, count })), 'Holds', false);
+  ranked('held', [...reasons].map(([name, count]) => ({ name, count })), 'Holds', false, undefined, Infinity);
   const known = TASKS.filter((r) => isMerged(r) && r.tokens !== null);
   const pairs = new Map();
   for (const t of known.flatMap((r) => r.tokens)) {
     const name = `${t.model} (${HOSTS[t.host] ?? t.host})`;
     pairs.set(name, (pairs.get(name) ?? 0) + t.tokens);
   }
-  ranked('merge-tokens', [...pairs].map(([name, n]) => ({ name, count: Math.round(n / known.length) })), 'Tokens per merge', false);
+  ranked('merge-tokens', [...pairs].map(([name, n]) => ({ name, count: Math.round(n / known.length) })), 'Tokens per merge', false, undefined, Infinity);
 }
 
 // Mishap causes as a heat strip: one row per cause, one cell per day from the first Seen date to today.

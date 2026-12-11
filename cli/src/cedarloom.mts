@@ -1618,14 +1618,15 @@ function hookRuns(host: HostName, folder: string, guard: boolean, rules: boolean
   } finally { rmSync(state, { recursive: true, force: true }); }
 }
 
-// Above report.mts's own two calls of 10 minutes each and its GitHub reads of at most 2.5 minutes, so a stalled scan ends with its message there.
+// Above report.mts's own two calls of 10 minutes each and its GitHub reads of at most 2 minutes, so a stalled scan ends with its message there.
 const REPORT_LIMITS = { timeout: 1_440_000, killSignal: 'SIGKILL' } as const;
-// The usage table of scan.mts, then the page path report.mts prints; a refusal or timeout of either exits 1.
+// The usage table of scan.mts, then the page path report.mts prints, each with its warnings; a refusal or timeout of either exits 1.
 function usageReport(c: Extract<Command, { name: 'report' }>) {
   const args = [`--since=${c.since}`, ...(c.host === undefined ? [] : [`--host=${c.host}`]), ...(c.project === undefined ? [] : [`--project=${c.project}`]), ...(c.hashProjects ? ['--hash-projects'] : [])];
   for (const script of ['scan.mts', 'report.mts']) {
     const out = run(process.execPath, [join(pluginFolder(), script), ...args], REPORT_LIMITS);
     if (out.status !== 0) throw new Error(out.stderr || `${script} failed`);
+    if (out.stderr) console.error(out.stderr);
     process.stdout.write(out.stdout);
   }
 }

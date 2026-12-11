@@ -146,7 +146,7 @@ A finished task scores 0 to 100, a running one has none. Each component earns it
 
 ## Held starts
 
-The watcher logs a start it holds to `watcher.log` in its state folder, again each time the text of its reason changes. The report page counts the held starts of the period per reason class, each start once until its class changes or another line about it ends the hold: `blocked` (an open blocking issue), `hot file`, `red branch` (an earlier red fix runs), `rate limit`, `paused`, `conflict follow-up`, `machine` (memory, load, disk or a machine incident), `usage` (host usage, account or model window), `worker cap`, `limit` (a scope's limit) and `other`. It holds the classes and counts only, never a log line, and no host or repository pick filters them. A log it cannot read leaves the counts empty with a warning.
+The watcher logs a start it holds to `watcher.log` in its state folder, again each time the text of its reason changes. The report page counts the held starts of the period per reason class, each start once until its class changes or another line about it, or the start of the coordinator that claims it, ends the hold. The classes: `blocked` (an open blocking issue), `hot file`, `red branch` (an earlier red fix runs), `rate limit`, `paused`, `conflict follow-up`, `machine` (memory, load, disk or a machine incident), `usage` (host usage, account or model window), `worker cap`, `limit` (a scope's limit) and `other`. A hold for lack of capacity takes the class of the last model the watcher tried. It holds the classes and counts only, never a log line, and no host or repository pick filters them. A log it cannot read leaves the counts empty with a warning.
 
 ## JSON output
 

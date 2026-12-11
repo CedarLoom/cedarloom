@@ -84,7 +84,9 @@ else { process.stderr.write('HTTP 404: Not Found'); process.exit(1); }
     job('acme/tool', 6, 8, '2026-11-02T09:00:00.000Z', null),
     { ...closed('acme/tool', 8, '2026-11-02T11:00:00.000Z'), issue: 6 },
   ]));
-  // acme/widget#5 is held twice for a hot file with other texts (one start), and its coordinator held twice for usage around a start.
+  // acme/widget#5 is held twice for a hot file with other texts (one start), then again after its coordinator's start claimed it; its
+  // coordinator held twice for usage around that start; a start waits behind a paused-looking key and a host tried two models, the last
+  // one full at its ceiling: worker cap both.
   writeFileSync(join(watcher, 'watcher.log'), [
     '2026-11-02T09:00:00.000Z acme/widget#5: not picked: blocked by #4, behind acme/widget#3',
     '2026-11-02T09:05:00.000Z acme/widget ready issues: coordinator held: host: claude opus: limit 2, full; claude usage unknown (x); usage-5h: claude 5-hour room 40 points',
@@ -92,6 +94,9 @@ else { process.stderr.write('HTTP 404: Not Found'); process.exit(1); }
     '2026-11-02T09:12:00.000Z acme/widget#5: not picked: #9 changes hot file docs/a.md, behind acme/widget#4',
     '2026-11-02T09:20:00.000Z acme/widget ready issues: coordinator 1234 started for #5',
     '2026-11-02T09:30:00.000Z acme/widget ready issues: coordinator held: host: claude opus: limit 2; usage-7d: claude 7-day room 1 points',
+    '2026-11-02T09:40:00.000Z acme/widget#5: not picked: #9 changes hot file docs/a.md',
+    '2026-11-02T09:50:00.000Z acme/paused-tools#2: not picked: it waits for room under the worker cap, behind acme/paused-tools#1',
+    '2026-11-02T09:55:00.000Z acme/tool ready issues: coordinator held: host: claude opus: limit 2, full; usage-5h: claude 5-hour room 0 points; codex gpt-5: limit 2, full; ceiling: ceiling 2; 2 worker jobs running',
     '2026-11-03T09:10:00.000Z acme/tool#6: not picked: blocked by #4',
     'not a log line',
   ].join('\n'));
@@ -108,7 +113,7 @@ test('report: a merged issue gets its hours from the ready label, its tokens per
     { repo: 'acme/widget', lead: 12, tokens: [{ host: 'claude', model: 'opus', tokens: 330 }, { host: 'codex', model: 'gpt-5', tokens: 65 }] },
     { repo: 'acme/tool', lead: null, tokens: null },
   ]);
-  assert.deepEqual(data.held, [{ reason: 'blocked', count: 2 }, { reason: 'hot file', count: 1 }, { reason: 'usage', count: 2 }]);
+  assert.deepEqual(data.held, [{ reason: 'blocked', count: 2 }, { reason: 'hot file', count: 2 }, { reason: 'usage', count: 2 }, { reason: 'worker cap', count: 2 }]);
 });
 
 // CHROME_PATH, else the Chrome of GitHub's runners at its default path; a local run without either skips, CI fails.
@@ -173,7 +178,7 @@ test('report: the page shows the throughput numbers of its tasks and held starts
   // One of the two merges has a ready label read, one has its tokens known: 330 + 65.
   assert.deepEqual([tile('Hours from ready to merge'), tile('Tokens per merge')], ['12', '395'], chrome.error?.message ?? chrome.stderr);
   assert.deepEqual(table('Day|acme/tool|acme/widget')?.find(([day]) => day === '2026-11-02'), ['2026-11-02', '1', '1']);
-  assert.deepEqual(table('Name|Holds')?.slice(1), [['blocked', '2'], ['usage', '2'], ['hot file', '1']]);
+  assert.deepEqual(table('Name|Holds')?.slice(1), [['blocked', '2'], ['hot file', '2'], ['usage', '2'], ['worker cap', '2']]);
   assert.deepEqual(table('Name|Tokens per merge')?.slice(1), [['opus (Claude Code)', '330'], ['gpt-5 (Codex)', '65']]);
 });
 

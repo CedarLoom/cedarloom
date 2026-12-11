@@ -48,8 +48,8 @@ function json(script: string, args: string[]): unknown {
 // class, issue and pull request; no other field reaches the page.
 type Row = { day: string; before: boolean; outcome: string; repo: string | null; score: number; hours: number | null; lead: number | null; rounds: number; shares: Shares; model: string | null; host: string | null; tokens: Spent[] | null; work: 'issue' | 'fix' | 'follow-up'; issue: number | null; pr: number | null };
 type Spent = { host: string; model: string; tokens: number };
-// The time the issue last got its label before the merge, null without one; throws when GitHub cannot be read.
-type ReadyAt = (repo: string, issue: number, merged: string) => string | null;
+// The time the issue last got its label before the merge, null without one, read within ms; throws when GitHub cannot be read in time.
+type ReadyAt = (repo: string, issue: number, merged: string, ms: number) => string | null;
 // The page's reads of the ready label: ready, for the tasks of host (all with undefined), until the time given by until (ms).
 type Reads = { ready: ReadyAt; host: string | undefined; until: number };
 
@@ -73,9 +73,9 @@ function spentOf(rows: Tokens[]): Spent[] {
 // The ready label's time from the issue's label events, read with gh; the label is the repository's readyIssues.label of this
 // machine, resolved once per repository.
 const labels = new Map<string, string>();
-const readyAt: ReadyAt = (repo, issue, merged) => {
+const readyAt: ReadyAt = (repo, issue, merged, ms) => {
   const label = labels.get(repo) ?? labels.set(repo, resolveConfig({ project: null, repo, skipCommitted: true }).readyIssues.label.toLowerCase()).get(repo)!;
-  const out = execFileSync(program('gh'), ['api', '--paginate', `repos/${repo}/issues/${issue}/events`, '--jq', '.[] | select(.event == "labeled") | [(.label.name // ""), .created_at] | @tsv'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 30_000, killSignal: 'SIGKILL', windowsHide: true });
+  const out = execFileSync(program('gh'), ['api', '--paginate', `repos/${repo}/issues/${issue}/events`, '--jq', '.[] | select(.event == "labeled") | [(.label.name // ""), .created_at] | @tsv'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: ms, killSignal: 'SIGKILL', windowsHide: true });
   return out.split('\n').map((l) => l.split('\t')).filter(([name, at]) => name?.toLowerCase() === label && at && Date.parse(at) <= Date.parse(merged)).map(([, at]) => at!).sort().at(-1) ?? null;
 };
 // The first line of gh's error output, else of the error.
@@ -99,9 +99,10 @@ function tasks(file: string, since: string | null, hashed: boolean, reads?: Read
     let labelled: string | null = null;
     // A local/ repository has no issues on GitHub; a task --host leaves out needs no read.
     if (reads && t.outcome === 'merged' && t.issue !== null && named && !named.startsWith('local/') && (reads.host === undefined || host === reads.host)) {
-      if (!stop && Date.now() > reads.until) stop = 'the reads ran out of time';
+      const left = reads.until - Date.now();
+      if (!stop && left <= 0) stop = 'the reads ran out of time';
       if (stop) unread += 1;
-      else try { labelled = reads.ready(named, t.issue, t.end); } catch (e) { unread += 1; stop = `${named}#${t.issue}: ${why(e)}`; }
+      else try { labelled = reads.ready(named, t.issue, t.end, Math.min(left, 30_000)); } catch (e) { unread += 1; stop = `${named}#${t.issue}: ${why(e)}`; }
     }
     return [{
       day: t.end.slice(0, 10), before: since !== null && t.end < since, outcome: t.outcome, repo: repo || null, score: score(t)!, hours: hoursToMerge(t),
@@ -116,7 +117,8 @@ function tasks(file: string, since: string | null, hashed: boolean, reads?: Read
 }
 
 // The reason classes of a held start, matched in order on the reason the watcher logs; any other is other. A room line names its
-// binding term after the host's limit and an optional usage lead: limit 4, full; memory: ...
+// binding term after the host's limit and an optional usage lead: limit 4, full; memory: ... The match starts at the last candidate's
+// limit, whose decision holds the start, and leaves out the start the held one waits behind.
 const REASONS: [string, RegExp][] = [
   ['blocked', /^blocked by /], ['hot file', /changes hot file /], ['red branch', /^waits for the fix of /], ['rate limit', /rate limit/],
   ['paused', /paused/], ['conflict follow-up', /a conflict follow-up runs/], ['machine', /; (?:memory|load|disk): |machine incident/],
@@ -125,10 +127,12 @@ const REASONS: [string, RegExp][] = [
 // A watcher log line: its time, the key of what it is about, its text.
 const LINE = /^(\d{4}-\d\d-\d\dT\S+) ([^:]+): (.*)$/;
 // A held start's text and its reason; a red default branch's fix that waits for an earlier one has no colon.
-const HELD = /^(?:(?:(?:coordinator |follow-up |fix |due, )?held|not picked|red at \w+, merges held, the fix waits): |red at \w+, merges held, the fix (?=waits for the fix of ))(.+)$/;
+const HELD = /^(?:(?:(?:coordinator |follow-up |fix |due, )?held|not picked|red at \w+, merges held, the fix waits): |red at \w+, merges held, the fix (?=waits for the fix of ))(.+?)(?:, behind [^,]+)?$/;
+// A coordinator's start, which claims the issues it names and so ends their holds.
+const CLAIMED = /^coordinator \S+ started for ((?:#\d+(?:, )?)+)/;
 // The starts the watcher log (watcher/watcher.log) holds as held since the given time (null: all), counted per reason class. The watcher
-// logs a held start again each time its text changes, so a start counts once until its class changes or another line about it ends the
-// hold. A log that cannot be read leaves the counts empty with a warning.
+// logs a held start again each time its text changes, so a start counts once until its class changes or another line about it, or the
+// start of the coordinator that claims it, ends the hold. A log that cannot be read leaves the counts empty with a warning.
 function held(file: string, since: string | null): { reason: string; count: number }[] {
   let text = '';
   try { text = readFileSync(file, 'utf8'); } catch (e) {
@@ -140,8 +144,14 @@ function held(file: string, since: string | null): { reason: string; count: numb
     const [, at = '', key = '', said = ''] = LINE.exec(line) ?? [];
     if (Number.isNaN(Date.parse(at))) continue;
     const [, reason] = HELD.exec(said) ?? [];
-    if (reason === undefined) { last.delete(key); continue; }
-    const kind = REASONS.find(([, re]) => re.test(reason))?.[0] ?? 'other';
+    if (reason === undefined) {
+      last.delete(key);
+      const repo = key.replace(/ ready issues$/, '');
+      for (const n of CLAIMED.exec(said)?.[1]?.match(/\d+/g) ?? []) last.delete(`${repo}#${n}`);
+      continue;
+    }
+    const decided = reason.replace(/^.*: limit \d+/, '');
+    const kind = REASONS.find(([, re]) => re.test(decided))?.[0] ?? 'other';
     if (last.get(key) === kind) continue;
     last.set(key, kind);
     if (!since || at >= since) counts.set(kind, (counts.get(kind) ?? 0) + 1);
