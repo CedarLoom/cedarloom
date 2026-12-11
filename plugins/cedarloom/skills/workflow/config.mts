@@ -978,12 +978,13 @@ export function resolveConfig({ project = '.', repository, repo, env = process.e
   const resumeOnReply = found.every(({ settings }) => settings['resumeOnReply'] !== false);
   // The layer that decides each key, as it resolves: a switch any layer turns off names the first layer turning it off, merge the
   // last user or local layer turning it on, a list the last layer adding to it, any other key the last layer that sets it (for
-  // schedules.runs, any of its fields); else default.
+  // schedules.runs, any of its fields; an object with no field set, such as "runs": {}, sets nothing); else default.
+  const setsField = (value: unknown): boolean => (isObject(value) ? Object.values(value).some(setsField) : value !== undefined);
   const sourceOf = (key: string): Layer => {
     const keys = key.split('.');
     const set = found.filter(({ layer, settings }) => {
       const value = valueAt(settings, keys);
-      return layer !== 'default' && (ADDED_UP.includes(key) ? Array.isArray(value) && value.length > 0 : value !== undefined);
+      return layer !== 'default' && (ADDED_UP.includes(key) ? Array.isArray(value) && value.length > 0 : setsField(value));
     });
     const off = OFF_WINS.includes(key) ? set.find(({ settings }) => valueAt(settings, keys) === false) : undefined;
     return (off ?? set.findLast(({ layer }) => key !== 'merge' || layer !== 'project'))?.layer ?? 'default';
