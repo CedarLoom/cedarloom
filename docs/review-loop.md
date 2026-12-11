@@ -18,7 +18,7 @@ The flows themselves: [Risk classes and flows](workflow.md).
 
 1. **Brief**: each reviewer gets the same brief. It holds the task, its acceptance rows where it has them, the rules (`AGENTS.md`), the diff range, the repository's path and the findings format.
 2. **Run**: independent reviewers run in parallel. A headless session, such as a worker, starts them as foreground subagents in one turn and never ends its turn while one runs: the session ends with the turn and stops them ([The plain adapter](runtime-adapters.md#the-plain-adapter) resumes such a worker once).
-   - A Claude reviewer is a fresh review subagent on the reviewer's model and effort. It also runs the built-in code review at level `high` (and a security review for a critical change) on the hosts that have one ([Hosts](plugins.md#hosts)). Without an `origin` remote and no range in the brief, it skips the built-in review. Where the security review cannot cover the brief's range, the reviewer makes that pass itself and says so. A host without the plugin's agents briefs a general subagent with the agent's lines.
+   - A Claude reviewer is a fresh review subagent on the reviewer's model and effort. On the hosts that have one ([Hosts](plugins.md#hosts)), its pass over the code is the built-in code review at level `high`, with a security review for a critical change only; it makes no second pass of its own. Without an `origin` remote and no range in the brief, it skips the built-in review and makes the pass itself. Where the security review cannot cover the brief's range, the reviewer makes that pass itself and says so. A host without the plugin's agents briefs a general subagent with the agent's lines.
    - Any other reviewer runs its run line in a new, empty temporary folder that holds the brief and then the diff in `review.txt`. A `command` reviewer's run line pipes `review.txt` into `sh -c` with the command, and the session runs it as printed. A Codex candidate's run line gets `review.txt` as its stdin. Its output is its findings. The folder keeps the repository's own tool settings out of the run but is no sandbox: a `command` reviewer runs with your permissions.
 3. **Cannot run**: a reviewer whose tool is missing, logged out or out of quota, or whose run exits non-zero, stops the flow. The session asks, naming the reviewer and its error. No other reviewer stands in for it. An unattended worker writes that as its question ([result file](runtime-adapters.md#result-file)).
 4. **Void**: a review whose context was compacted reports itself void. It reruns as parts, one fresh reviewer per part.
@@ -28,8 +28,8 @@ Default: one reviewer on the grade `frontier`, `opus` at effort `high` on Claude
 What a review subagent checks:
 
 - The rules and the repository's `docs/agents/review-checklist.md` as the start of the range has them, so a change cannot loosen the rules that judge it.
-- The diff against the task: each requirement built, each acceptance row marked met or not met (met only when a check proves it), and every changed line traced to the task.
-- The connected code: callers, tests, fixtures, configuration and docs the change must reach.
+- The diff against the task: each requirement built, and each acceptance row marked met or not met (met only when a check proves it).
+- Without a built-in code review: every changed line traced to the task, and the connected code (callers, tests, fixtures, configuration and docs the change must reach).
 - The instrument of each acceptance row CI does not run.
 - Every claim of the implementer (report, commit message, pull request body, code comment) against the code; a claim it cannot verify it marks unverified.
 
