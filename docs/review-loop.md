@@ -60,7 +60,7 @@ Unless the repository's instructions allow it, Important also covers:
 - dead code the change adds, or code it makes unused.
 
 - A reviewer leaves out a finding without a failure scenario. Three kinds stay: a Blocking finding, one on validation where data enters, and a missing test the project's rule calls for.
-- A defect the change neither made nor exposed is a follow-up, not a finding, unless it is Blocking.
+- A defect the change neither made nor exposed is a follow-up, not a finding, unless it is Blocking. A Blocking one is tagged Pre-existing and never blocks the change: left after the last round, it becomes a follow-up issue.
 - The review also lists follow-ups, the claims it could not verify and what it did not check.
 
 ## Real or not
