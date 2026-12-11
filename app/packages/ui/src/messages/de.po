@@ -13,7 +13,7 @@ msgstr "Wird geladen"
 
 #. js-lingui-explicit-id
 msgid "ui.view"
-msgstr "{view, select, doctor {Diagnose} runs {Läufe} config {Konfiguration} steps {Ihre Schritte} shortcuts {Kurzwege} overview {Übersicht} queue {Warteschlange} setup {Einrichtung} tasks {Aufgaben} other {{view}}}"
+msgstr "{view, select, doctor {Diagnose} runs {Läufe} config {Konfiguration} steps {Ihre Schritte} shortcuts {Kurzwege} overview {Übersicht} queue {Warteschlange} setup {Einrichtung} tasks {Aufgaben} agents {Agenten} other {{view}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.doctor.check"
@@ -29,7 +29,7 @@ msgstr "Claude Code erhält CedarLoom über das Plugin cedarloom:"
 
 #. js-lingui-explicit-id
 msgid "ui.column"
-msgstr "{column, select, check {Prüfung} status {Status} run {Lauf} action {Aktion} subject {Gegenstand} started {Gestartet} operation {Operation} path {Pfad} setting {Einstellung} suggested {Vorschlag} actual {Aktuell} state {Zustand} fix {Korrektur} target {Ziel} reason {Grund} repo {Repository} kind {Art} what {Was} title {Titel} checks {Checks} merge {Merge-Status} note {Hinweis} merged {Gemergt} time {Zeit} position {Position} class {Klasse} source {Quelle} priority {Priorität} detail {Detail} move {Verschieben} task {Aufgabe} outcome {Ergebnis} score {Punkte} to_merge {Zeit bis zum Merge} rounds {Runden} tokens {Tokens} phase {Phase} share {Zeitanteil} timeline {Zeitachse} host {Host} model {Modell} account {Konto} week {Woche} green {Beim ersten Mal grün} per_merged {Tokens je gemergter Änderung} other {{column}}}"
+msgstr "{column, select, check {Prüfung} status {Status} run {Lauf} action {Aktion} subject {Gegenstand} started {Gestartet} operation {Operation} path {Pfad} setting {Einstellung} suggested {Vorschlag} actual {Aktuell} state {Zustand} fix {Korrektur} target {Ziel} reason {Grund} repo {Repository} kind {Art} what {Was} title {Titel} checks {Checks} merge {Merge-Status} note {Hinweis} merged {Gemergt} time {Zeit} position {Position} class {Klasse} source {Quelle} priority {Priorität} detail {Detail} move {Verschieben} task {Aufgabe} outcome {Ergebnis} score {Punkte} to_merge {Zeit bis zum Merge} rounds {Runden} tokens {Tokens} phase {Phase} share {Zeitanteil} timeline {Zeitachse} host {Host} model {Modell} account {Konto} week {Woche} green {Beim ersten Mal grün} per_merged {Tokens je gemergter Änderung} role {Rolle} effort {Aufwand} layer {Ebene} merges {Merges} other {{column}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.run.status"
@@ -102,6 +102,18 @@ msgstr "Die CedarLoom-Konfiguration jedes Hosts im Vergleich mit den Vorschläge
 #. js-lingui-explicit-id
 msgid "ui.config.state"
 msgstr "{state, select, match {Stimmt überein} differs {Weicht ab} missing {Fehlt} other {{state}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.agents.intro"
+msgstr "Welches Modell jede Rolle ausführt und was von selbst startet, wie cedarloom config show es ausgibt. Eine Ebene nennt die Konfiguration, die die Rolle festlegt: default, machine, local oder committed."
+
+#. js-lingui-explicit-id
+msgid "ui.agents.section"
+msgstr "{section, select, roles {Modellrollen} other {Geplante Läufe}}"
+
+#. js-lingui-explicit-id
+msgid "ui.agents.state"
+msgstr "{state, select, on {An} other {Aus}}"
 
 #. js-lingui-explicit-id
 msgid "ui.steps.machine"

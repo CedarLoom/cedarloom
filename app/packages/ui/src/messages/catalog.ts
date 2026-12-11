@@ -5,6 +5,9 @@
  * @public a catalog lists every id, whether its package reads the list or not.
  */
 export const MESSAGE_IDS = [
+  'ui.agents.intro',
+  'ui.agents.section',
+  'ui.agents.state',
   'ui.checks',
   'ui.column',
   'ui.config.intro',
@@ -85,6 +88,9 @@ export const MESSAGE_IDS = [
 
 /** The ICU arguments of each message, by id: the parameter names of its code. */
 export interface MessagePlaceholders {
+  'ui.agents.intro': never;
+  'ui.agents.section': 'section';
+  'ui.agents.state': 'state';
   'ui.checks': 'checks';
   'ui.column': 'column';
   'ui.config.intro': never;

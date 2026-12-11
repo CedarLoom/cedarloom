@@ -1,0 +1,57 @@
+{
+  "files": {
+    "default": "/plugin/skills/workflow/models.json",
+    "machine": "/home/owner/.config/cedarloom/cedarloom.json",
+    "local": "/home/owner/.config/cedarloom/cedarloom.json",
+    "committed": "/work/acme/app/cedarloom.json"
+  },
+  "ignored": [],
+  "hosts": ["claude", "codex", "antigravity"],
+  "grades": {},
+  "models": {
+    "build": {
+      "candidates": [
+        { "host": "claude", "model": "opus", "effort": "high" },
+        { "host": "antigravity", "model": "gemini-4-neon-high" }
+      ],
+      "layer": "machine"
+    },
+    "light": {
+      "grade": "fast",
+      "candidates": [{ "host": "claude", "model": "sonnet", "effort": "medium" }],
+      "layer": "default"
+    },
+    "review": [
+      {
+        "candidates": [{ "host": "codex", "model": "gpt-6", "effort": "xhigh", "run": ["codex", "exec", "-"] }],
+        "layer": "local"
+      },
+      {
+        "command": "review-bot --diff \"$(cat)\"",
+        "run": "sh -c 'cat review.txt | sh -c \"review-bot --diff \\\"$(cat)\\\"\"'",
+        "layer": "committed"
+      }
+    ]
+  },
+  "verifier": { "host": "claude", "model": "opus", "effort": "max" },
+  "features": { "rules": true },
+  "mode": "here",
+  "merge": true,
+  "schedules": {
+    "enabled": true,
+    "minRoom": 30,
+    "runs": {
+      "maintain": {
+        "enabled": true,
+        "time": { "on": true, "at": "Mon 04:00" },
+        "merges": { "on": false, "count": 25 }
+      },
+      "backlog": {
+        "enabled": false,
+        "time": { "on": false, "at": "Thu 04:00" },
+        "merges": { "on": true, "count": 40 }
+      }
+    }
+  },
+  "instructions": []
+}

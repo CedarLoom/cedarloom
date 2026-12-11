@@ -19,6 +19,53 @@ export const ConfigCompare = z.object({
 });
 export type ConfigCompare = z.infer<typeof ConfigCompare>;
 
+const Layer = z.enum(['default', 'machine', 'local', 'committed']);
+const Candidate = z.object({ host: z.string(), model: z.string(), effort: z.string().optional() });
+const Role = z.object({ candidates: z.array(Candidate), layer: Layer });
+
+/** `cedarloom config show --json`: the model of each role with the config layer that set it, and the scheduled runs. */
+export const ConfigShow = z.object({
+  models: z.object({
+    build: Role,
+    light: Role,
+    review: z.array(z.union([Role, z.object({ command: z.string(), layer: Layer })])),
+  }),
+  verifier: Candidate,
+  schedules: z.object({
+    enabled: z.boolean(),
+    runs: z.record(
+      z.string(),
+      z.object({
+        enabled: z.boolean(),
+        time: z.object({ on: z.boolean(), at: z.string() }),
+        merges: z.object({ on: z.boolean(), count: z.int() }),
+      }),
+    ),
+  }),
+});
+export type ConfigShow = z.infer<typeof ConfigShow>;
+
+/**
+ * The agents: a row per model candidate of each role, a command reviewer's with its command in place of host and model, and the
+ * verifier without a layer; a row per scheduled run, on while the schedules, the run and one of its triggers are.
+ */
+export const AgentSetup = z.strictObject({
+  roles: z.array(
+    z.strictObject({
+      role: z.enum(['build', 'light', 'review', 'verifier']),
+      host: z.string().nullable(),
+      model: z.string().nullable(),
+      command: z.string().nullable(),
+      effort: z.string().nullable(),
+      layer: Layer.nullable(),
+    }),
+  ),
+  automations: z.array(
+    z.strictObject({ run: z.string(), on: z.boolean(), time: z.string().nullable(), merges: z.int().nullable() }),
+  ),
+});
+export type AgentSetup = z.infer<typeof AgentSetup>;
+
 /** `cedarloom todo --json`: the steps only the owner can take, each with its command (an argv) or its page. */
 export const OwnerSteps = z.object({
   steps: z.array(

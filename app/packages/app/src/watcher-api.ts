@@ -1,4 +1,5 @@
 import {
+  AgentSetup,
   type Code,
   CommandOutput,
   ConfigCompare,
@@ -16,6 +17,7 @@ import {
   WatcherShortcuts,
 } from '@cedarloom/core';
 import {
+  agentSetup,
   configCompare,
   needsOwner,
   type Exec,
@@ -47,6 +49,7 @@ export interface Machine {
 
 const BODIES = {
   config: ConfigCompare.meta({ id: 'ConfigCompare' }),
+  agents: AgentSetup.meta({ id: 'AgentSetup' }),
   steps: OwnerStepsResult.meta({ id: 'OwnerSteps' }),
   needsOwner: NeedsOwner.meta({ id: 'NeedsOwner' }),
   shortcuts: WatcherShortcuts.meta({ id: 'WatcherShortcuts' }),
@@ -75,7 +78,7 @@ const output = (reply: FastifyReply, done: Opened<string>) =>
 const read = <T extends z.ZodType>(body: T) => ({ schema: { response: { 200: body, ...ERRORS } } });
 
 /**
- * GET /api/config, /api/todo, /api/watcher, /api/watcher/repos, /api/needs-owner, /api/overview, /api/queue, /api/setup and /api/tasks: the
+ * GET /api/config, /api/agents, /api/todo, /api/watcher, /api/watcher/repos, /api/needs-owner, /api/overview, /api/queue, /api/setup and /api/tasks: the
  * reads of the cedarloom command and gh. POST /api/watcher/poll, /api/watcher/pause, /api/watcher/resume and /api/queue/move:
  * the commands that change only the local watcher and its queue. POST /api/report: opens the usage report.
  */
@@ -83,6 +86,7 @@ export const watcherRoutes = (app: FastifyInstance, machine: Machine): void => {
   const routes = app.withTypeProvider<ZodTypeProvider>();
   const { exec } = machine;
   routes.get('/api/config', read(BODIES.config), async (_req, reply) => answer(reply, await configCompare(exec)));
+  routes.get('/api/agents', read(BODIES.agents), async (_req, reply) => answer(reply, await agentSetup(exec)));
   routes.get('/api/todo', read(BODIES.steps), async (_req, reply) => answer(reply, await ownerSteps(exec)));
   routes.get('/api/watcher', read(BODIES.shortcuts), async (_req, reply) =>
     answer(reply, await watcherShortcuts(exec)),

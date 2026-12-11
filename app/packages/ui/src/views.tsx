@@ -10,6 +10,7 @@ import {
 } from '@tanstack/react-router';
 import {
   Activity,
+  Bot,
   Gauge,
   History,
   ListOrdered,
@@ -20,6 +21,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { createContext, type ReactNode, use, useEffect, useRef, useState } from 'react';
+import { Agents } from './agents.tsx';
 import { type Api, api } from './api.ts';
 import { Config } from './config.tsx';
 import { Doctor } from './doctor.tsx';
@@ -45,6 +47,7 @@ const VIEWS = [
   { to: '/', view: 'doctor', group: 'setup', icon: <Stethoscope size={16} aria-hidden /> },
   { to: '/setup', view: 'setup', group: 'setup', icon: <Wrench size={16} aria-hidden /> },
   { to: '/config', view: 'config', group: 'setup', icon: <SlidersHorizontal size={16} aria-hidden /> },
+  { to: '/agents', view: 'agents', group: 'setup', icon: <Bot size={16} aria-hidden /> },
   { to: '/shortcuts', view: 'shortcuts', group: 'setup', icon: <Zap size={16} aria-hidden /> },
 ] as const;
 
@@ -149,6 +152,7 @@ const routeTree = root.addChildren([
   createRoute({ getParentRoute: () => root, path: '/runs', component: () => <Runs client={useClient()} /> }),
   runRoute,
   createRoute({ getParentRoute: () => root, path: '/config', component: () => <Config client={useClient()} /> }),
+  createRoute({ getParentRoute: () => root, path: '/agents', component: () => <Agents client={useClient()} /> }),
   createRoute({ getParentRoute: () => root, path: '/steps', component: () => <OwnerSteps client={useClient()} /> }),
   createRoute({ getParentRoute: () => root, path: '/shortcuts', component: () => <Shortcuts client={useClient()} /> }),
   createRoute({ getParentRoute: () => root, path: '/overview', component: () => <Overview client={useClient()} /> }),

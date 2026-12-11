@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
+  agentSetup,
   configCompare,
   needsOwner,
   ownerSteps,
@@ -33,6 +34,44 @@ const fake = (answers: Record<string, Executed | null>) => {
 
 const NEEDS_OWNER =
   'gh search prs --label needs-owner --state open --owner acme --owner beta --json repository,number,title,url --limit 100';
+
+const agents = () => agentSetup(fake({ 'cedarloom config show --json': printed(recorded('config-show.json')) }).exec);
+
+describe('the agent setup of cedarloom config show', () => {
+  it('agents roles: a row per candidate with its host, model, effort and layer, a command reviewer by its command', async () => {
+    const roles = await agents();
+    expect(roles.ok && roles.value.roles).toEqual([
+      { role: 'build', host: 'claude', model: 'opus', command: null, effort: 'high', layer: 'machine' },
+      {
+        role: 'build',
+        host: 'antigravity',
+        model: 'gemini-4-neon-high',
+        command: null,
+        effort: null,
+        layer: 'machine',
+      },
+      { role: 'light', host: 'claude', model: 'sonnet', command: null, effort: 'medium', layer: 'default' },
+      { role: 'review', host: 'codex', model: 'gpt-6', command: null, effort: 'xhigh', layer: 'local' },
+      {
+        role: 'review',
+        host: null,
+        model: null,
+        command: 'review-bot --diff "$(cat)"',
+        effort: null,
+        layer: 'committed',
+      },
+      { role: 'verifier', host: 'claude', model: 'opus', command: null, effort: 'max', layer: null },
+    ]);
+  });
+
+  it('agents automations: a row per scheduled run with its state, time and merge count', async () => {
+    const automations = await agents();
+    expect(automations.ok && automations.value.automations).toEqual([
+      { run: 'maintain', on: true, time: 'Mon 04:00', merges: null },
+      { run: 'backlog', on: false, time: null, merges: 40 },
+    ]);
+  });
+});
 
 describe('the cedarloom reads', () => {
   it('gives the rows of cedarloom config compare', async () => {

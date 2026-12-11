@@ -1006,6 +1006,53 @@
         },
         "required": ["rows"]
       },
+      "AgentSetupInput": {
+        "type": "object",
+        "properties": {
+          "roles": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "role": { "type": "string", "enum": ["build", "light", "review", "verifier"] },
+                "host": { "type": ["string", "null"] },
+                "model": { "type": ["string", "null"] },
+                "command": { "type": ["string", "null"] },
+                "effort": { "type": ["string", "null"] },
+                "layer": {
+                  "anyOf": [
+                    { "type": "string", "enum": ["default", "machine", "local", "committed"] },
+                    { "type": "null" }
+                  ]
+                }
+              },
+              "required": ["role", "host", "model", "command", "effort", "layer"],
+              "additionalProperties": false
+            }
+          },
+          "automations": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "run": { "type": "string" },
+                "on": { "type": "boolean" },
+                "time": { "type": ["string", "null"] },
+                "merges": {
+                  "anyOf": [
+                    { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                    { "type": "null" }
+                  ]
+                }
+              },
+              "required": ["run", "on", "time", "merges"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["roles", "automations"],
+        "additionalProperties": false
+      },
       "OwnerStepsInput": {
         "type": "object",
         "properties": {
@@ -2891,6 +2938,53 @@
         "required": ["rows"],
         "additionalProperties": false
       },
+      "AgentSetup": {
+        "type": "object",
+        "properties": {
+          "roles": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "role": { "type": "string", "enum": ["build", "light", "review", "verifier"] },
+                "host": { "type": ["string", "null"] },
+                "model": { "type": ["string", "null"] },
+                "command": { "type": ["string", "null"] },
+                "effort": { "type": ["string", "null"] },
+                "layer": {
+                  "anyOf": [
+                    { "type": "string", "enum": ["default", "machine", "local", "committed"] },
+                    { "type": "null" }
+                  ]
+                }
+              },
+              "required": ["role", "host", "model", "command", "effort", "layer"],
+              "additionalProperties": false
+            }
+          },
+          "automations": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "run": { "type": "string" },
+                "on": { "type": "boolean" },
+                "time": { "type": ["string", "null"] },
+                "merges": {
+                  "anyOf": [
+                    { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                    { "type": "null" }
+                  ]
+                }
+              },
+              "required": ["run", "on", "time", "merges"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["roles", "automations"],
+        "additionalProperties": false
+      },
       "OwnerSteps": {
         "type": "object",
         "properties": {
@@ -4008,6 +4102,24 @@
           "200": {
             "description": "Default Response",
             "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ConfigCompare" } } }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApplyRefusal" } } }
+          }
+        }
+      }
+    },
+    "/api/agents": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AgentSetup" } } }
           },
           "4XX": {
             "description": "Default Response",

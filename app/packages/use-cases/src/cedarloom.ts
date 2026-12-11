@@ -1,5 +1,7 @@
 import {
+  type AgentSetup,
   ConfigCompare,
+  ConfigShow,
   type Finding,
   type NeedsOwner,
   OwnerSteps,
@@ -75,6 +77,47 @@ const whole = async <T>(
 /** Each host's config against CedarLoom's suggestions, from `cedarloom config compare`. */
 export const configCompare = (exec: Exec): Promise<Opened<ConfigCompare>> =>
   whole(exec, 'cedarloom', ['config', 'compare'], ConfigCompare);
+
+type RoleRow = AgentSetup['roles'][number];
+const candidate = (
+  role: RoleRow['role'],
+  { host, model, effort }: ConfigShow['verifier'],
+  layer: RoleRow['layer'],
+): RoleRow => ({ role, host, model, command: null, effort: effort ?? null, layer });
+
+/** Each model role and scheduled run, from `cedarloom config show --json`. */
+export const agentSetup = async (exec: Exec): Promise<Opened<AgentSetup>> => {
+  const read = await whole(exec, 'cedarloom', ['config', 'show', '--json'], ConfigShow);
+  if (!read.ok) return read;
+  const { models, verifier, schedules } = read.value;
+  const roles = [
+    ...(['build', 'light'] as const).flatMap((role) =>
+      models[role].candidates.map((c) => candidate(role, c, models[role].layer)),
+    ),
+    ...models.review.flatMap((reviewer) =>
+      'command' in reviewer
+        ? [
+            {
+              role: 'review' as const,
+              host: null,
+              model: null,
+              command: reviewer.command,
+              effort: null,
+              layer: reviewer.layer,
+            },
+          ]
+        : reviewer.candidates.map((c) => candidate('review', c, reviewer.layer)),
+    ),
+    candidate('verifier', verifier, null),
+  ];
+  const automations = Object.entries(schedules.runs).map(([run, { enabled, time, merges }]) => ({
+    run,
+    on: schedules.enabled && enabled && (time.on || merges.on),
+    time: time.on ? time.at : null,
+    merges: merges.on ? merges.count : null,
+  }));
+  return { ok: true, value: { roles, automations } };
+};
 
 // The document of a cedarloom read that prints it whole, or with exit code 1 after a warning, and then a warning.
 const partial = async <T extends object>(

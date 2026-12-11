@@ -48,7 +48,11 @@ type Column =
   | 'account'
   | 'week'
   | 'green'
-  | 'per_merged';
+  | 'per_merged'
+  | 'role'
+  | 'effort'
+  | 'layer'
+  | 'merges';
 
 /** What a view or a section shows when it holds nothing: `children` below an icon. */
 export const Empty = ({ children }: { children: ReactNode }): ReactNode => (

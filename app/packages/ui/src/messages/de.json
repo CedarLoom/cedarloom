@@ -1,5 +1,10 @@
 {
   "messages": {
+    "ui.agents.intro": [
+      "Welches Modell jede Rolle ausführt und was von selbst startet, wie cedarloom config show es ausgibt. Eine Ebene nennt die Konfiguration, die die Rolle festlegt: default, machine, local oder committed."
+    ],
+    "ui.agents.section": [["section", "select", { "roles": ["Modellrollen"], "other": ["Geplante Läufe"] }]],
+    "ui.agents.state": [["state", "select", { "on": ["An"], "other": ["Aus"] }]],
     "ui.checks": [
       [
         "checks",
@@ -64,6 +69,10 @@
           "week": ["Woche"],
           "green": ["Beim ersten Mal grün"],
           "per_merged": ["Tokens je gemergter Änderung"],
+          "role": ["Rolle"],
+          "effort": ["Aufwand"],
+          "layer": ["Ebene"],
+          "merges": ["Merges"],
           "other": [["column"]]
         }
       ]
@@ -390,6 +399,7 @@
           "queue": ["Warteschlange"],
           "setup": ["Einrichtung"],
           "tasks": ["Aufgaben"],
+          "agents": ["Agenten"],
           "other": [["view"]]
         }
       ]

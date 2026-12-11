@@ -9,8 +9,10 @@ export {
   UndoPreview,
 } from './api.ts';
 export {
+  AgentSetup,
   CommandOutput,
   ConfigCompare,
+  ConfigShow,
   NeedsOwner,
   Owner,
   OwnerSteps,

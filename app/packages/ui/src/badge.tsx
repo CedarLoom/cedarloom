@@ -71,6 +71,7 @@ const LOOKS = {
   config: { match: ['ok', Check], differs: ['warn', TriangleAlert], missing: ['bad', CircleX] },
   watcher: { running: ['ok', Check], stopped: ['bad', X] },
   start: { held: ['warn', Lock], started: ['accent', Play] },
+  schedule: { on: ['ok', Check], off: ['neutral', Minus] },
 } satisfies Record<string, Looks>;
 
 /** A status of `kind` as a badge: an icon and its text `children`, colored from the brand's status tokens. */

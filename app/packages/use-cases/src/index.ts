@@ -1,5 +1,6 @@
 export { apply, StepFailed } from './apply.ts';
 export {
+  agentSetup,
   configCompare,
   needsOwner,
   ownerSteps,

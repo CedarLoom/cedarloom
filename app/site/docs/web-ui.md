@@ -15,13 +15,14 @@ cedarloom-app
 
 Doctor and Runs show the project. The Runs view also undoes a run: it shows the undo's plan first, which changes nothing, and applies it on your click. The UI follows the light or dark theme of your system.
 
-Config, Overview, Queue, Owner steps, Setup, Shortcuts and Tasks read the output of the `cedarloom` command, which the app runs on this machine. Without the command they say how to install it: `npm install --global @cedarloom/cli`. They change no file of the project; only the buttons of Queue and Shortcuts run commands that change the watcher's queue or state.
+Config, Agents, Overview, Queue, Owner steps, Setup, Shortcuts and Tasks read the output of the `cedarloom` command, which the app runs on this machine. Without the command they say how to install it: `npm install --global @cedarloom/cli`. They change no file of the project; only the buttons of Queue and Shortcuts run commands that change the watcher's queue or state.
 
 | View        | Shows                                                                                                                                                                             |
 | ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Doctor      | The checks of Node.js and the project, then a link to the cedarloom plugin.                                                                                                       |
 | Runs        | The recorded runs, the steps and diffs of each and the plan of its undo.                                                                                                          |
 | Config      | `cedarloom config compare`: each host's config against CedarLoom's suggestions, each fix ready to copy.                                                                           |
+| Agents      | `cedarloom config show`: the model, host, effort and config layer of each role, and each scheduled run with its state, time and merge count.                                      |
 | Overview    | `cedarloom overview`: the watcher's health, its work in progress, your open and merged pull requests, held and next starts; it asks again every minute.                           |
 | Queue       | `cedarloom queue`: what starts next from every source, in start order. To top and To bottom move an entry of your local queue with `cedarloom queue move`.                        |
 | Owner steps | `cedarloom todo`: the steps only you can take, each with its command or page. The app runs none of them.                                                                          |
