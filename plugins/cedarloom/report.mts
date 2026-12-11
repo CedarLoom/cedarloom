@@ -10,8 +10,8 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { Refused, summary } from './summary.mts';
 import { program } from './adapter/plain.mts';
-import { resolveConfig, USAGE_REPO } from './skills/workflow/config.mts';
-import { fold, hoursToMerge, read, rounds, score, shares, tokensKnown, total, type Shares, type Tokens } from './watcher/tasks.mts';
+import { hookSettings, resolveConfig, USAGE_REPO } from './skills/workflow/config.mts';
+import { fold, hoursToMerge, medians, read, rounds, score, shares, tokensKnown, total, type Shares, type Tokens } from './watcher/tasks.mts';
 
 const HELP = `Usage report page: charts of the usage scan, the mishap log and the watcher's tasks in \${XDG_STATE_HOME:-~/.local/state}/cedarloom/report.html.
 
@@ -88,7 +88,10 @@ function tasks(file: string, since: string | null, hashed: boolean, reads?: Read
   const now = new Date().toISOString();
   const from = since ? new Date(2 * Date.parse(since) - Date.parse(now)).toISOString() : '';
   let unread = 0, stop = '';
-  const rows = fold(read(file)).flatMap((t): Row[] => {
+  const all = fold(read(file));
+  const kinds = medians(all);
+  const { scores } = hookSettings().features;
+  const rows = all.flatMap((t): Row[] => {
     // A clock that ran ahead can write an end after today.
     if (!t.end || !t.outcome || t.end.slice(0, 10) > now.slice(0, 10) || t.end < from) return [];
     // In lower case, as the scan names a repository.
@@ -105,7 +108,7 @@ function tasks(file: string, since: string | null, hashed: boolean, reads?: Read
       else try { labelled = reads.ready(named, t.issue, t.end, Math.min(left, 30_000)); } catch (e) { unread += 1; stop = `${named}#${t.issue}: ${why(e)}`; }
     }
     return [{
-      day: t.end.slice(0, 10), before: since !== null && t.end < since, outcome: t.outcome, repo: repo || null, score: score(t)!, hours: hoursToMerge(t),
+      day: t.end.slice(0, 10), before: since !== null && t.end < since, outcome: t.outcome, repo: repo || null, score: score(t, kinds, scores)!, hours: hoursToMerge(t),
       lead: labelled === null ? null : (Date.parse(t.end) - Date.parse(labelled)) / 3_600_000, rounds: rounds(t), shares: shares(t, now),
       model: most(spent, (r) => r.model), host, tokens: tokensKnown(t) ? spentOf(spent) : null,
       // A red branch's or an alert's fix worker can carry its owner issue: its fix decides.

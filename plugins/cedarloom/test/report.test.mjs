@@ -50,13 +50,13 @@ test('report: the page holds each ended task of the watcher with its day, outcom
   assert.equal(r.status, 0, r.stderr);
   const page = readFileSync(join(root, 'state', 'cedarloom', 'report.html'), 'utf8');
   const data = JSON.parse(/<script type="application\/json" id="data">(.*?)<\/script>/s.exec(page)[1]);
-  // Merged with nothing against it: 75 of the 75 known points. Not merged and without CI or tokens: rounds 15 and owner 10 of 75.
+  // Merged with nothing against it: 70 of the 70 known points. Not merged and without CI, tokens or calls: rounds 10 and owner 10 of 70.
   const row = { before: false, hours: null, lead: null, rounds: 0, shares: { time: {}, tokens: null }, model: null, host: null, tokens: null, pr: null, issue: null };
   assert.deepEqual(data.tasks, [
-    { ...row, day: '2026-11-01', outcome: 'failed', repo: 'acme/widget', score: 33, host: 'claude', work: 'issue', issue: 8 },
-    { ...row, day: '2026-11-01', outcome: 'failed', repo: 'acme/tool', score: 33, host: 'claude', work: 'fix', issue: 20 },
+    { ...row, day: '2026-11-01', outcome: 'failed', repo: 'acme/widget', score: 29, host: 'claude', work: 'issue', issue: 8 },
+    { ...row, day: '2026-11-01', outcome: 'failed', repo: 'acme/tool', score: 29, host: 'claude', work: 'fix', issue: 20 },
     { ...row, day: '2026-11-02', outcome: 'merged', repo: 'acme/widget', score: 100, hours: 0, work: 'follow-up', pr: 7 },
-    { ...row, day: '2026-11-02', outcome: 'closed', repo: 'acme/tool', score: 33, work: 'follow-up', pr: 9 },
+    { ...row, day: '2026-11-02', outcome: 'closed', repo: 'acme/tool', score: 29, work: 'follow-up', pr: 9 },
   ]);
 });
 

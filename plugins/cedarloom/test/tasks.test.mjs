@@ -5,9 +5,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { closing, fold } from '../watcher/tasks.mts';
+import { closing, fold, medians, score } from '../watcher/tasks.mts';
 
 const SCRIPT = fileURLToPath(new URL('../watcher/tasks.mts', import.meta.url));
+const SCAN = fileURLToPath(new URL('../scan.mts', import.meta.url));
 const t = (hhmm) => `2026-12-01T${hhmm}:00.000Z`;
 
 test('tasks: one record per task from its queue to its merge, a pull request\'s events joined to its issue\'s, --since leaving out older ends', () => {
@@ -72,9 +73,9 @@ test('tasks: one record per task from its queue to its merge, a pull request\'s 
       { kind: 'build', start: t('10:00'), end: t('11:00'), outcome: null, runtime: 'plain', host: null, tokens },
       { kind: 'follow-up', start: t('12:30'), end: t('13:00'), outcome: null, runtime: 'plain', host: 'codex', tokens: null },
     ],
-    // Merged 40, first CI red 0 of 15, one round 10 of 15, three owner touches 0 of 10, 5 hours to merge 8.33 of 10; the follow-up's
-    // tokens unknown, so tokens are left out: 58.33 of 90.
-    score: 65,
+    // Merged 40, first CI red 0 of 10, one round 6.67 of 10, three owner touches 0 of 10, 5 hours to merge 8.33 of 10; the follow-up's
+    // tokens and both jobs' calls unknown, so tokens and efficiency are left out: 55 of 80.
+    score: 69,
     // Of 300 minutes: queued 60, build 45 (beside the claim), CI 30, review 35, owner 60, fix 30, merge 30, and 10 in no phase.
     shares: { time: { queued: 0.2, build: 0.15, ci: 0.1, review: 0.117, owner: 0.2, wait: 0.033, fix: 0.1, merge: 0.1 }, tokens: null },
   });
@@ -91,4 +92,56 @@ test('tasks: the ended event of a coordinator or scheduled run joins no task', (
   const end = (job, kind, issue) => ({ event: 'ended', at: t('10:00'), repo: 'o/r', issue, pr: null, job, kind, start: t('09:00'), outcome: null, runtime: 'plain', host: 'claude', model: 'opus', effort: 'high', tokens: null, sessions: null });
   const tasks = fold([{ event: 'claimed', at: t('09:00'), repo: 'o/r', issue: 3, pr: null }, end('c1', 'coordinator', 3), end('r1', 'schedule', null)]);
   assert.deepEqual(tasks.map((k) => [k.issue, k.jobs.length]), [[3, 0]]);
+});
+
+// Issue n's task: one build worker from 10:00 to 11:00 with its tokens (input only) and calls, its pull request merged at 11:00 with no
+// CI round, so merged, rounds, owner touches and time each earn their whole weight.
+const merged = (n, input, calls) => [
+  { event: 'ended', at: t('11:00'), repo: 'o/r', issue: n, pr: 100 + n, job: `b${n}`, kind: 'build', start: t('10:00'), outcome: null, runtime: 'plain', host: 'claude', model: 'opus', effort: 'high', sessions: [], calls,
+    tokens: input === null ? null : [{ host: 'claude', model: 'opus', account: null, input_tokens: input, output_tokens: 0, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 }] },
+  closing({ repo: 'o/r', issue: n, pr: 100 + n, state: 'merged', opened: '2026-12-01T10:30:00Z', at: '2026-12-01T11:00:00Z', runs: [], texts: [], labels: [] }),
+];
+
+test('tasks: four failed tool calls and one repeated command earn half the efficiency part', () => {
+  const [task] = fold(merged(1, null, { failed: 4, repeated: 1 }));
+  // Merged 40, rounds 10, owner 10, time 10, efficiency 1 - 5/10 = 0.5 of 10; CI and tokens left out: 75 of 80.
+  assert.equal(score(task, medians([task]), true), 94);
+});
+
+test('tasks: tokens against median of the job kind, a job at half of it earning 2/3 of the part and one at twice 1/3', () => {
+  const tasks = fold([...merged(1, 1e6, null), ...merged(2, 2e6, null), ...merged(3, 4e6, null)]);
+  // The build median 2M: merged, rounds, owner and time 70, tokens 10 × 2/3, 1/2 and 1/3; CI and efficiency left out: of 80.
+  assert.deepEqual(tasks.map((k) => score(k, medians(tasks), true)), [96, 94, 92]);
+});
+
+test('tasks: a median of zero tokens earns a job with tokens no part, and a job without tokens has the part left out', () => {
+  const tasks = fold([...merged(1, 0, null), ...merged(2, 0, null), ...merged(3, 100, null)]);
+  // The build median 0: merged, rounds, owner and time 70; tokens 0/0 left out (70 of 70), and 0 of 10 for 100 tokens (70 of 80).
+  assert.deepEqual(tasks.map((k) => score(k, medians(tasks), true)), [100, 100, 88]);
+});
+
+test('tasks: with the scores switch off, the scan counts no repeated tool calls and a task score has no efficiency part', () => {
+  const home = mkdtempSync(join(tmpdir(), 'scores-'));
+  const config = (scores) => {
+    mkdirSync(join(home, `config-${scores}`, 'cedarloom'), { recursive: true });
+    writeFileSync(join(home, `config-${scores}`, 'cedarloom', 'cedarloom.json'), JSON.stringify({ features: { monitor: true, scores } }));
+    return { ...process.env, HOME: home, XDG_CONFIG_HOME: join(home, `config-${scores}`), XDG_STATE_HOME: join(home, 'state'), CLAUDE_CONFIG_DIR: join(home, 'claude'), CODEX_HOME: join(home, 'codex') };
+  };
+  // A Claude Code session that runs `ls` twice.
+  mkdirSync(join(home, 'claude', 'projects', '-w'), { recursive: true });
+  const call = (id) => JSON.stringify({ type: 'assistant', timestamp: '2026-12-01T10:00:00.000Z', cwd: '/w', message: { id, content: [{ type: 'tool_use', id, name: 'Bash', input: { command: 'ls' } }] } });
+  writeFileSync(join(home, 'claude', 'projects', '-w', 's1.jsonl'), `${call('a')}\n${call('b')}\n`);
+  const bash = (scores) => {
+    const r = spawnSync(process.execPath, [SCAN, '--since', 'all', '--json'], { env: config(scores), encoding: 'utf8' });
+    assert.equal(r.status, 0, r.stderr);
+    return JSON.parse(r.stdout).usage.map(({ name, count, repeats }) => ({ name, count, repeats }));
+  };
+  assert.deepEqual(bash(true), [{ name: 'Bash', count: 2, repeats: 1 }]);
+  assert.deepEqual(bash(false), [{ name: 'Bash', count: 2, repeats: undefined }]);
+  mkdirSync(join(home, 'state', 'cedarloom', 'watcher'), { recursive: true });
+  writeFileSync(join(home, 'state', 'cedarloom', 'watcher', 'tasks.jsonl'), merged(1, null, { failed: 4, repeated: 1 }).map((e) => JSON.stringify(e)).join('\n'));
+  const r = spawnSync(process.execPath, [SCRIPT, '--json'], { env: config(false), encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  // Merged, rounds, owner and time: 70 of 70.
+  assert.equal(JSON.parse(r.stdout)[0].score, 100);
 });

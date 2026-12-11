@@ -1,5 +1,5 @@
-// The usage scan: counts the tools, skills, subagents, tool errors and tokens in the session transcripts of Claude Code, Codex and
-// Antigravity per host, repository, project, session and day.
+// The usage scan: counts the tools, skills, subagents, tool errors, repeated tool calls and tokens in the session transcripts of
+// Claude Code, Codex and Antigravity per host, repository, project, session and day.
 // Usage: node scan.mts [--since 24h|7d|30d|all|<n>h|<n>d|<date>] [--host claude|codex|antigravity] [--project <name>] [--worktree <path>] [--hash-projects] [--json] | --help
 import { createHash } from 'node:crypto';
 import { createReadStream, readdirSync, statSync } from 'node:fs';
@@ -22,9 +22,9 @@ It reads transcripts and sessions.jsonl of the CedarLoom state folder and writes
 days, session ids, model names, hashed account ids, repository and project labels and token totals only.
 It runs while the feature monitor is on in cedarloom.json.`;
 
-const SCHEMA_VERSION = 4;
+const SCHEMA_VERSION = 5;
 // Every key the output may hold; the output is checked against it before it is printed.
-const ALLOWED = new Set(['schema_version', 'since', 'files', 'sessions', 'skipped_lines', 'usage', 'tokens', 'host', 'project', 'repo', 'session', 'day', 'kind', 'name', 'count', 'errors', 'model', 'account', 'input_tokens', 'output_tokens', 'cache_creation_input_tokens', 'cache_read_input_tokens']);
+const ALLOWED = new Set(['schema_version', 'since', 'files', 'sessions', 'skipped_lines', 'usage', 'tokens', 'host', 'project', 'repo', 'session', 'day', 'kind', 'name', 'count', 'errors', 'repeats', 'model', 'account', 'input_tokens', 'output_tokens', 'cache_creation_input_tokens', 'cache_read_input_tokens']);
 const TOKENS = ['input_tokens', 'output_tokens', 'cache_creation_input_tokens', 'cache_read_input_tokens'] as const;
 const HOSTS = ['claude', 'codex', 'antigravity'] as const;
 const HOST_NAMES = { claude: 'Claude Code', codex: 'Codex', antigravity: 'Antigravity' };
@@ -37,10 +37,10 @@ const folderOf = (path: string) => path.replace(/[^a-zA-Z0-9]/g, '-');
 type Host = (typeof HOSTS)[number];
 type Kind = 'tool' | 'skill' | 'subagent';
 type Spent = Record<(typeof TOKENS)[number], number>;
-type Usage = { host: Host; project: string; session: string; day: string; kind: Kind; name: string; count: number; errors: number };
+type Usage = { host: Host; project: string; session: string; day: string; kind: Kind; name: string; count: number; errors: number; repeats?: number };
 type Tokens = { host: Host; project: string; session: string; day: string; model: string; account: string | null } & Spent;
-// The counts of one session: a tool call's rows, and the tokens of a model response.
-type Counter = { bump: (day: string, kind: Kind, n: string) => Usage; spend: (day: string, model: string, used: Spent, account?: string | null) => void };
+// The counts of one session: a tool call's rows (call: the tool's, with its input), and the tokens of a model response.
+type Counter = { bump: (day: string, kind: Kind, n: string) => Usage; call: (day: string, tool: string, input: string) => Usage; spend: (day: string, model: string, used: Spent, account?: string | null) => void };
 type Block = { type?: unknown; id?: unknown; name?: unknown; input?: Record<string, unknown>; text?: unknown; tool_use_id?: unknown; is_error?: unknown };
 type Line = { type?: unknown; timestamp?: unknown; cwd?: unknown; accountUuid?: unknown; isMeta?: unknown; sourceToolUseID?: unknown; message?: { id?: unknown; model?: unknown; content?: unknown; usage?: Record<string, unknown> } };
 type CodexLine = { type?: unknown; timestamp?: unknown; payload?: { type?: unknown; id?: unknown; role?: unknown; content?: unknown; cwd?: unknown; source?: { subagent?: { thread_spawn?: { parent_thread_id?: unknown } } }; name?: unknown; call_id?: unknown; input?: unknown; arguments?: unknown; output?: unknown; model?: unknown; response_id?: unknown; usage?: Record<string, unknown> } };
@@ -126,7 +126,8 @@ function parsed(text: unknown): unknown {
   try { return JSON.parse(String(text)); } catch { return undefined; }
 }
 
-async function scan(args: string[]) {
+// scores: count each tool's repeated calls (features.scores).
+async function scan(args: string[], scores: boolean) {
   const { values } = parseArgs({ args, options: { since: { type: 'string', default: '7d' }, host: { type: 'string' }, project: { type: 'string' }, worktree: { type: 'string' }, 'hash-projects': { type: 'boolean' }, json: { type: 'boolean' } } });
   if (values.host !== undefined && !(HOSTS as readonly string[]).includes(values.host)) throw new Refused(`--host takes ${HOSTS.join(', ')}, not ${values.host}`);
   const from = since(values.since);
@@ -138,6 +139,7 @@ async function scan(args: string[]) {
   // A resumed or forked session repeats records of the session it continues: each message and tool call counts once, for the first file in name order.
   const messages = new Set<string>();
   const calls = new Map<unknown, Usage[]>(); // tool call id: the rows its error counts for
+  const inputs = new Map<string, Set<string>>(); // per host and session: the hashes of its tool calls' tool and input
   let skipped = 0;
 
   const wanted = (host: Host) => values.host === undefined || values.host === host;
@@ -153,21 +155,32 @@ async function scan(args: string[]) {
     if (typeof cwd === 'string' && isAbsolute(cwd) && seen.at(-1) !== cwd) seen.push(cwd);
   };
   const read: [folder: string, session: string][] = [];
-  const counter = (host: Host, project: string, session: string): Counter => ({
-    bump: (day, kind, n) => {
+  const counter = (host: Host, project: string, session: string): Counter => {
+    const bump = (day: string, kind: Kind, n: string) => {
       const key = [host, project, session, day, kind, n].join('\0');
       const row = usage.get(key) ?? { host, project, session, day, kind, name: n, count: 0, errors: 0 };
       row.count++;
       usage.set(key, row);
       return row;
-    },
-    spend: (day, model, used, account = null) => {
+    };
+    // A repeat: a call with the same tool and input as an earlier call of its session, counted from a hash held in memory only.
+    // shortcut: a test rerun after an edit or a poll with the same input counts too; skip those once they dominate the counts.
+    const seen = inputs.get(`${host}\0${session}`) ?? inputs.set(`${host}\0${session}`, new Set()).get(`${host}\0${session}`)!;
+    const call = (day: string, tool: string, input: string) => {
+      const row = bump(day, 'tool', tool);
+      if (!scores) return row;
+      const hash = createHash('sha256').update(`${tool}\0${input}`).digest('hex');
+      row.repeats = (row.repeats ?? 0) + Number(seen.has(hash));
+      seen.add(hash);
+      return row;
+    };
+    return { bump, call, spend: (day, model, used, account = null) => {
       const key = [host, project, session, day, model, account].join('\0');
       const row = tokens.get(key) ?? { host, project, session, day, model, account, input_tokens: 0, output_tokens: 0, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 };
       for (const k of TOKENS) row[k] += used[k];
       tokens.set(key, row);
-    },
-  });
+    } };
+  };
   // A file's records; a line that is not JSON counts as skipped. Unknown records and fields are ignored: no host documents its transcript format.
   async function* records(file: string): AsyncGenerator {
     for await (const text of lines(file)) {
@@ -228,7 +241,7 @@ async function scan(args: string[]) {
             if (block.type !== 'tool_use' || (call && calls.has(call))) continue;
             const tool = name(block.name);
             const input = block.input ?? {};
-            const rows = [count.bump(day, 'tool', tool)];
+            const rows = [count.call(day, tool, JSON.stringify(input))];
             if (tool === 'Agent' || tool === 'Task') rows.push(count.bump(day, 'subagent', name(input['subagent_type'] ?? 'general-purpose')));
             if (tool === 'Skill') rows.push(count.bump(day, 'skill', name(input['skill'])));
             const path = input['file_path'];
@@ -289,10 +302,10 @@ async function scan(args: string[]) {
         const call = typeof p.call_id === 'string' && p.call_id ? p.call_id : undefined;
         if (call && calls.has(call)) continue;
         const tool = name(p.name);
-        const rows = [count.bump(day, 'tool', tool)];
+        const input = String(p.input ?? p.arguments ?? '');
+        const rows = [count.call(day, tool, input)];
         if (tool === 'spawn_agent') rows.push(count.bump(day, 'subagent', name((parsed(p.arguments) as { agent_type?: unknown } | undefined)?.agent_type)));
         // Codex reads a skill with a shell command or a script: each SKILL.md path in the call's input counts for its folder.
-        const input = String(p.input ?? p.arguments ?? '');
         for (const skill of new Set([...input.matchAll(/([^\s/'"`]+)\/SKILL\.md\b/g)].map((m) => m[1]))) rows.push(count.bump(day, 'skill', name(skill)));
         if (call) calls.set(call, rows);
       } else if (line?.type === 'response_item' && p.type === 'message' && p.role === 'user') {
@@ -346,7 +359,7 @@ async function scan(args: string[]) {
           if (!day) return [];
           const tool = name(call?.name);
           const path = call?.args?.Path;
-          const rows = [count.bump(day, 'tool', tool)];
+          const rows = [count.call(day, tool, JSON.stringify(call?.args ?? null))];
           if (tool === 'invoke_subagent') rows.push(count.bump(day, 'subagent', name(call?.args?.TypeName)));
           if (tool === 'read_file' && typeof path === 'string' && basename(path) === 'SKILL.md') rows.push(count.bump(day, 'skill', name(basename(dirname(path)))));
           return rows;
@@ -434,8 +447,11 @@ function markdown(report: { since: string | null; files: number; sessions: numbe
 const args = process.argv.slice(2);
 try {
   if (args.includes('--help')) console.log(HELP);
-  else if (!hookSettings().features.monitor) throw new Refused('the feature monitor is off: turn it on in cedarloom.json with /cedarloom:setup config');
-  else await scan(args);
+  else {
+    const { features } = hookSettings();
+    if (!features.monitor) throw new Refused('the feature monitor is off: turn it on in cedarloom.json with /cedarloom:setup config');
+    await scan(args, features.scores);
+  }
 } catch (error) {
   if (!(error instanceof Refused) && !(error instanceof TypeError && 'code' in error)) throw error;
   console.error(`scan: ${error.message}`);

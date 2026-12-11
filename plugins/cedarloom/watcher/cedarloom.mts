@@ -21,7 +21,7 @@ import { checkStates } from './merge.mjs';
 import { BRANCH, escaped, repoOf } from './policy.mjs';
 import { writers } from '../pipeline/precheck.mjs';
 import { agentPost } from '../pipeline/thread.mjs';
-import { secretUrl } from '../skills/workflow/config.mts';
+import { hookSettings, secretUrl } from '../skills/workflow/config.mts';
 import { THREADS, UNRESOLVED } from '../skills/workflow/threads.mts';
 import { alertBrief, issueText, KINDS, retry, todo, triage, type Alert, type Handled, type Kind, type OpenPr, type RawAlert } from './alerts.mts';
 import { cleanAgentWorktrees, cleanBranches, cleanUnlisted, heldPaths, nextCleanup, pruneDependencies, retire, staleContainers, sweepSessions } from './cleanup.mts';
@@ -31,7 +31,7 @@ import { enabledOf, limitsOf, priorityOf, scopeRoom, startInOrder, type Limits, 
 import { ENTRY, resolve } from './queue.mts';
 import { coordinatorBrief, parkedBehind, paths, pick, PRIORITIES, tier, type Open } from './ready.mts';
 import { supervise } from './supervisor.mts';
-import { closing, tokensOf, type Event, type Outcome, type Tokens } from './tasks.mts';
+import { closing, tokensOf, type Calls, type Event, type Outcome, type Tokens } from './tasks.mts';
 import { kept, mergesSince, runBrief, runReport, RUNS, runTitle, scheduled, trigger, type Kept, type Run, type Schedules } from './schedules.mts';
 import { brief, changedOwners, codeOwners, conflicted, countLine, decide, greenWait, held, heldThreads, infraReruns, isRed, labelQuestion, NEEDS_OWNER, PARKED, parked, PAUSED, POLL, questionComment, rateGate, redBrief, releaseComment, reruns, reviewers, rulesetTeams, sensitiveFiles, SESSION, sessionEnd, skipReason, staleSession, NOT_PASSED, stepLog, wantsReview, watchable, weakenedTests, workerEnd, type Decision, type DefaultHead, type Green, type Listed, type Pr, type RequiredReviewer, type RunJob, type StepLog, type Text, type Thread, type Trust, type WorkflowRun } from './watch.mts';
 
@@ -129,18 +129,21 @@ function record(event: Event, at: string) {
   try { task(event); } catch (e) { log(`${at}: task event ${event.event} not written: ${message(e)}`); }
 }
 const SCAN = fileURLToPath(new URL('../scan.mts', import.meta.url));
-// The tokens of job's sessions per host, model and account, and the ids of those sessions, as the usage scan reads them from the
-// transcripts of its worktree since it started, on its host where the watcher started it; both null, logged with why, where its status
-// named no worktree or the scan refuses (the monitor off, say). A scan that finds no session logs that too.
-function spent(job: Job): { tokens: Tokens[] | null; sessions: string[] | null } {
-  const none = (why: string) => { log(`${job.repo}: job ${job.job}: tokens not read: ${why}`); return { tokens: null, sessions: null }; };
+// The tokens of job's sessions per host, model and account, the ids of those sessions and their failed and repeated tool calls (null
+// with features.scores off), as the usage scan reads them from the transcripts of its worktree since it started, on its host where the
+// watcher started it; all null, logged with why, where its status named no worktree, the scan refuses (the monitor off, say) or finds
+// no session: unread, not a job that spent nothing.
+function spent(job: Job): { tokens: Tokens[] | null; sessions: string[] | null; calls: Calls | null } {
+  const none = (why: string) => { log(`${job.repo}: job ${job.job}: tokens not read: ${why}`); return { tokens: null, sessions: null, calls: null }; };
   if (!job.worktree) return none('its status named no worktree');
-  let scan: { usage: { session: string }[]; tokens: (Tokens & { session: string })[] };
+  let scan: { usage: { session: string; kind: string; errors: number; repeats?: number }[]; tokens: (Tokens & { session: string })[] };
   try { scan = JSON.parse(exec(process.execPath, [SCAN, '--json', '--since', job.started, ...(job.host ? ['--host', job.host] : []), '--worktree', job.worktree])); } catch (e) { return none(message(e)); }
   // A session can have tool rows and no token row: an interrupted turn's <synthetic> model used no tokens.
   const sessions = [...new Set([...scan.tokens, ...scan.usage].map((r) => r.session))];
-  if (!sessions.length) log(`${job.repo}: job ${job.job}: no session found in its worktree since its start`);
-  return { tokens: tokensOf(scan.tokens), sessions };
+  if (!sessions.length) return none('no session found in its worktree since its start');
+  const tools = scan.usage.filter((r) => r.kind === 'tool');
+  const calls = hookSettings().features.scores ? { failed: tools.reduce((s, r) => s + r.errors, 0), repeated: tools.reduce((s, r) => s + (r.repeats ?? 0), 0) } : null;
+  return { tokens: tokensOf(scan.tokens), sessions, calls };
 }
 // A runtime, model or effort name as stored; one given as a path is stored as other.
 const NAME = /^[\w.:@-]{1,100}$/;
