@@ -22,6 +22,8 @@ on:
       - '.github/scripts/skills-doc.mjs'
       - '.github/scripts/main.mjs'
       - '.github/workflows/pages.yml'
+      # packageManager: the pnpm version of the site install.
+      - 'package.json'
   # The run builds main and a release tag it looks up itself, and reads nothing of the Release run.
   workflow_run: # zizmor: ignore[dangerous-triggers]
     workflows: [Release]
@@ -73,9 +75,9 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22.24.0
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-        with:
-          package_json_file: next/package.json
+      - name: Install pnpm
+        run: | # zizmor: ignore[adhoc-packages] the exact version that packageManager in package.json pins
+          npm install --global "$(node -p 'require("./next/package.json").packageManager')" --no-audit --no-fund
       # No install scripts: the site needs none.
       - name: Install
         working-directory: next/site

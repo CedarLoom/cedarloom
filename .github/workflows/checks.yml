@@ -40,7 +40,9 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22.24.0
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - name: Install pnpm
+        run: | # zizmor: ignore[adhoc-packages] the exact version that packageManager in package.json pins
+          npm install --global "$(node -p 'require("./package.json").packageManager')" --no-audit --no-fund
       # The steps that need no container: forbidden characters, Claude Code version, TypeScript and the .github/scripts checks.
       - name: Core checks
         run: node .github/scripts/check.mjs --only core
@@ -61,7 +63,9 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22.24.0
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - name: Install pnpm
+        run: | # zizmor: ignore[adhoc-packages] the exact version that packageManager in package.json pins
+          npm install --global "$(node -p 'require("./package.json").packageManager')" --no-audit --no-fund
       - name: Install Claude Code
         working-directory: .github/claude-code
         # No install scripts: the native binary of the runner's platform package goes on PATH instead of the postinstall copy.
@@ -131,7 +135,9 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22.24.0
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - name: Install pnpm
+        run: | # zizmor: ignore[adhoc-packages] the exact version that packageManager in package.json pins
+          npm install --global "$(node -p 'require("./package.json").packageManager')" --no-audit --no-fund
       - name: Tests
         env:
           BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}

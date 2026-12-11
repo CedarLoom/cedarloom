@@ -9,7 +9,7 @@ Every workflow:
 - Has `permissions: {}` at the top and per job, `timeout-minutes` on every job and a `concurrency` group that cancels superseded pull request runs.
 - Runs its jobs only in `CedarLoom/cedarloom` (`if: github.repository == 'CedarLoom/cedarloom'`), so a fork or a copy runs none. `dependency-review` also skips in a private repository, CodeQL and Scorecard in one that is not public.
 - Pins its actions to commit SHAs with a version comment. Dependabot (`.github/dependabot.yml`) updates the `uses:` pins and the root `package.json` weekly.
-- Installs packages with pnpm at the version `packageManager` in the root `package.json` pins (`pnpm/action-setup` reads it), by `pnpm install --frozen-lockfile --ignore-scripts`. The root, `site/` and `.github/claude-code` each have their own `pnpm-lock.yaml`.
+- Installs packages with pnpm at the version `packageManager` in the root `package.json` pins (each job installs that version with npm), by `pnpm install --frozen-lockfile --ignore-scripts`. The root, `site/` and `.github/claude-code` each have their own `pnpm-lock.yaml`.
 
 The required checks:
 
