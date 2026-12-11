@@ -212,7 +212,7 @@ export const KINDS: Record<string, Kind> = {
 
 // Kind-level checks beyond the field limits.
 export const KIND_CHECKS: Record<string, (v: Values) => string[]> = {
-  goal: (v) => list(v, 'done').flatMap((item, i) => (/\bCheck: `[^`\n]+`/.test(item) ? [] : [`done[${i}]: no Check: with the command in a code span`])),
+  goal: (v) => list(v, 'done').flatMap((item, i) => (/\bCheck: `[^`\n]*\S[^`\n]*`/.test(item) ? [] : [`done[${i}]: no Check: with the command in a code span`])),
   pr: (v) => {
     // closes: [none] says the task has no issue; none next to a reference is no reference.
     const closes = list(v, 'closes');

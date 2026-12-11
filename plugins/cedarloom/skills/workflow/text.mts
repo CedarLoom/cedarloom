@@ -1,4 +1,4 @@
-// Usage: node text.mts <kind>: prints the kind's fields, each with what it holds and its limits, as JSON.
+// Usage: node text.mts <kind>: prints the most words of the filled text, where the kind has a cap, and the kind's fields, each with what it holds and its limits, as JSON.
 // Usage: node text.mts <kind> <fields file> <out file>: fills the kind's template from the fields (JSON), lints it and writes <out file>
 // for --body-file (the question kind writes JSON with both question forms); prints the path. Exit 1 prints one line per problem and writes nothing.
 // Usage: node text.mts check <file> [<template file>]: lints a text written to a project's own template, the template's own lines left out; exit 1 on a problem.
@@ -235,7 +235,7 @@ if (isMain()) {
       for (const line of [...problems, ...warnings.map((w) => `warning: ${w}`)]) console.error(line);
       process.exitCode = problems.length ? 1 : 0;
     } else if (kind !== undefined && Object.hasOwn(KINDS, kind) && from === undefined) {
-      console.log(JSON.stringify(KINDS[kind]?.fields, null, 2));
+      console.log(JSON.stringify({ words: KINDS[kind]?.words, fields: KINDS[kind]?.fields }, null, 2));
     } else if (kind !== undefined && Object.hasOwn(KINDS, kind) && from !== undefined && to !== undefined && extra === undefined) {
       const values: unknown = JSON.parse(readFileSync(from, 'utf8'));
       if (typeof values !== 'object' || values === null || Array.isArray(values)) throw new Error(`${from}: no JSON object`);
