@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.28.0](https://github.com/CedarLoom/cedarloom/compare/cedarloom-v0.27.0...cedarloom-v0.28.0) (2026-12-11)
+
+
+### Features
+
+* **cli:** doctor shows the Directory's safety flags for installed third-party skills ([#1077](https://github.com/CedarLoom/cedarloom/issues/1077)) ([7e4f733](https://github.com/CedarLoom/cedarloom/commit/7e4f733a6db9eef2d5da12065f40db9ef90c769f))
+* **config:** ignore unknown nested keys in the committed cedarloom.json ([#1102](https://github.com/CedarLoom/cedarloom/issues/1102)) ([0faf261](https://github.com/CedarLoom/cedarloom/commit/0faf261be93393c0155b5f37538c6ef9a2005df9))
+* **watcher:** a run stopped at its usage limit continues on the next candidate ([#1072](https://github.com/CedarLoom/cedarloom/issues/1072)) ([3de332b](https://github.com/CedarLoom/cedarloom/commit/3de332bb9555248bed14eda6bfe4a9d3f3431443))
+
+
+### Bug Fixes
+
+* **adapter:** an Antigravity worker starts only in a mode that can read files ([#1103](https://github.com/CedarLoom/cedarloom/issues/1103)) ([853aacf](https://github.com/CedarLoom/cedarloom/commit/853aacf41cfef860dc6f54c1768ceb4c9c367e12))
+* **cedarloom:** critical work and the verify agent run at effort high, not xhigh ([#1097](https://github.com/CedarLoom/cedarloom/issues/1097)) ([05c0a49](https://github.com/CedarLoom/cedarloom/commit/05c0a490d8f2803da0faf4a976308fda1c428131))
+
 ## [0.27.0](https://github.com/CedarLoom/cedarloom/compare/cedarloom-v0.26.0...cedarloom-v0.27.0) (2026-12-11)
 
 
