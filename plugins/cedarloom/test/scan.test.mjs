@@ -98,7 +98,7 @@ test('scan: counts tools, skills, subagents, errors and tokens per host, project
 test('scan: the output holds only allowlisted keys and none of the prompt, thinking, tool input or output text or paths in the transcripts', () => {
   const { stdout } = scan();
   assert.doesNotMatch(stdout, /MARKER|\/home\//);
-  const allowed = ['schema_version', 'since', 'files', 'sessions', 'skipped_lines', 'usage', 'tokens', 'host', 'project', 'repo', 'session', 'day', 'kind', 'name', 'count', 'errors', 'model', 'account', 'input_tokens', 'output_tokens', 'cache_creation_input_tokens', 'cache_read_input_tokens'];
+  const allowed = ['schema_version', 'since', 'files', 'sessions', 'skipped_lines', 'usage', 'tokens', 'host', 'project', 'repo', 'session', 'day', 'kind', 'name', 'count', 'errors', 'repeats', 'model', 'account', 'input_tokens', 'output_tokens', 'cache_creation_input_tokens', 'cache_read_input_tokens'];
   const keys = (value) => (Array.isArray(value) ? value.flatMap(keys) : value && typeof value === 'object' ? Object.entries(value).flatMap(([k, v]) => [k, ...keys(v)]) : []);
   assert.deepEqual([...new Set(keys(JSON.parse(stdout)))].filter((k) => !allowed.includes(k)), []);
 });

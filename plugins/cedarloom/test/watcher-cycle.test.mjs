@@ -39,7 +39,7 @@ test('watcher: a job whose job folder is gone leaves jobs.json after its task ev
   // A coordinator's worker, tracked by its branch, whose job folder in plain-adapter/ a clean-up removed.
   const job = { job: '0b1c2d3e-4f50-4a6b-8c7d-9e0f1a2b3c4d', runtime: 'plain', repo: 'o/r', branch: 'fix/1-x', issue: 1, started: '2026-12-07T10:00:00Z' };
   // Its task keeps its end: it failed, with no worktree to read tokens from.
-  assert.deepEqual(poll([job]), [{ event: 'ended', repo: 'o/r', issue: 1, pr: null, job: job.job, kind: 'build', start: job.started, outcome: 'failed', runtime: 'plain', host: null, model: null, effort: null, tokens: null, sessions: null }]);
+  assert.deepEqual(poll([job]), [{ event: 'ended', repo: 'o/r', issue: 1, pr: null, job: job.job, kind: 'build', start: job.started, outcome: 'failed', runtime: 'plain', host: null, model: null, effort: null, tokens: null, sessions: null, calls: null }]);
   assert.deepEqual(JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8')), []);
 });
 
@@ -47,7 +47,7 @@ test("watcher: ended names host, model and effort of a coordinator's worker as i
   mkdirSync(join(root, 'state', 'cedarloom', 'coordinate'), { recursive: true });
   writeFileSync(join(root, 'state', 'cedarloom', 'coordinate', 'o-r-1.job'), JSON.stringify({ job: 'w1', runtime: adapter, host: 'codex', model: 'gpt-5.5', effort: 'xhigh' }));
   const coordinator = { job: 'c1', runtime: adapter, repo: 'o/r', branch: 'cedarloom/coordinate-1', issues: [1], ready: 'ready', started, host: 'claude', model: 'opus', effort: 'high' };
-  const ended = { event: 'ended', repo: 'o/r', pr: null, start: started, runtime: 'other', tokens: null, sessions: null };
+  const ended = { event: 'ended', repo: 'o/r', pr: null, start: started, runtime: 'other', tokens: null, sessions: null, calls: null };
   assert.deepEqual(poll([coordinator]), [
     { ...ended, issue: 1, job: 'w1', kind: 'build', outcome: 'failed', host: 'codex', model: 'gpt-5.5', effort: 'xhigh' },
     { ...ended, issue: null, job: 'c1', kind: 'coordinator', outcome: null, host: 'claude', model: 'opus', effort: 'high' },
@@ -56,7 +56,7 @@ test("watcher: ended names host, model and effort of a coordinator's worker as i
 
 test('watcher: a scheduled run ended done writes its ended event with kind schedule', () => {
   const run = { job: 'r1', runtime: adapter, repo: 'o/r', branch: 'cedarloom/scout', schedule: 'scout', started, host: 'claude', model: 'sonnet' };
-  assert.deepEqual(poll([run]), [{ event: 'ended', repo: 'o/r', issue: null, pr: null, job: 'r1', kind: 'schedule', start: started, outcome: null, runtime: 'other', host: 'claude', model: 'sonnet', effort: null, tokens: null, sessions: null }]);
+  assert.deepEqual(poll([run]), [{ event: 'ended', repo: 'o/r', issue: null, pr: null, job: 'r1', kind: 'schedule', start: started, outcome: null, runtime: 'other', host: 'claude', model: 'sonnet', effort: null, tokens: null, sessions: null, calls: null }]);
 });
 
 test('watcher: ended names sessions of its worktree with their tokens', () => {

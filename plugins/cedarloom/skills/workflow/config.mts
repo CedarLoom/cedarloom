@@ -50,9 +50,9 @@ const MACHINE_ONLY = ['hosts', 'grades', 'pluginHost', 'usage', 'maxWorkers', 'm
 // daysKept decides what this machine deletes, mode whether its sessions ask the user, and dispatchWorkflows which workflows the GitHub
 // guard lets a session dispatch: a committed file, which any merged pull request can change, may set none of them.
 const NOT_COMMITTED = [...MACHINE_ONLY, 'daysKept', 'mode', 'dispatchWorkflows'];
-// The features each hook checks first, with their defaults. A committed file may turn a feature on, never off: a cloned
+// The features each hook (scores: the usage scan and the task score) checks first, with their defaults. A committed file may turn a feature on, never off: a cloned
 // repository must not weaken a check or what the owner set on this machine.
-const FEATURES = { rules: true, guard: true, away: true, monitor: false };
+const FEATURES = { rules: true, guard: true, away: true, monitor: false, scores: true };
 // How a session starts: here (the user answers its questions) or away.
 const MODES = ['here', 'away'];
 // The machine config's keys; `monitor` holds the mishap log's folder, which mishap.mts reads and checks alone, and `rules` the

@@ -35,7 +35,7 @@ This table is the source of the differences between hosts:
 
 ## Features
 
-The plugin has one `features` block in `cedarloom.json`. Each feature switches one hook and what depends on it:
+The plugin has one `features` block in `cedarloom.json`. Each feature switches one hook, or for `scores` one count, and what depends on it:
 
 | Feature | Default | Switches |
 |---|---|---|
@@ -43,6 +43,7 @@ The plugin has one `features` block in `cedarloom.json`. Each feature switches o
 | `guard` | on | the [GitHub guard](#github-guard) hook |
 | `away` | on | the [terminal-questions](#terminal-questions) hook: the question-tool switch and `/cedarloom:away` |
 | `monitor` | off | the [mishap line](#mishap-log) and the session's repository line at session start, and the usage report `cedarloom report` |
+| `scores` | on | the usage scan's count of repeated tool calls and the efficiency part of the [task score](monitor.md#task-scores); it makes no model call |
 
 - The block sits in the machine config (`$XDG_CONFIG_HOME/cedarloom/cedarloom.json`, `~/.config/cedarloom/cedarloom.json` when that variable is unset or not absolute), in its `repos["<owner/repo>"]` section (the local repo config) and in the committed `cedarloom.json`. Each feature comes from the last layer that sets it.
 - The committed file may only turn a feature on (`true`): a cloned repository must not weaken a check or what you set on this machine, so the loader refuses a committed `false`. Turn a feature off in the machine config or its `repos` section.
@@ -273,7 +274,7 @@ node plugins/cedarloom/skills/workflow/threads.mts resolve <thread id>...       
 
 Every switch except the features and one environment variable is a Claude Code setting: in `.claude/settings.json` it holds for everyone in the project, in `.claude/settings.local.json` for you alone, and managed settings override both ([Settings files](https://code.claude.com/docs/en/settings)). A rule denied at one level cannot be allowed at another ([Permissions](https://code.claude.com/docs/en/permissions)).
 
-- A feature: `features.rules`, `features.guard`, `features.away` and `features.monitor` in the machine config or its `repos` section ([Features](#features)); the committed file only turns a feature on.
+- A feature: `features.rules`, `features.guard`, `features.away`, `features.monitor` and `features.scores` in the machine config or its `repos` section ([Features](#features)); the committed file only turns a feature on.
 - The plugin: `"cedarloom@cedarloom": false` under `enabledPlugins` removes all skills, agents and hooks of CedarLoom in the project ([`enabledPlugins`](https://code.claude.com/docs/en/settings-reference)).
 - A copy loaded with `--plugin-dir` has its own key, `cedarloom@inline`, which the `@cedarloom` key does not reach. With only `"cedarloom@inline": false` the installed copy loads instead; set both keys to `false` to remove the plugin ([CLI reference](https://code.claude.com/docs/en/plugins/cli-reference)).
 - The `workflow` skill: `Skill(cedarloom:workflow)` blocks the skill by its plugin name, `Skill(skill:workflow)` by any of its names ([Restrict Claude's skill access](https://code.claude.com/docs/en/skills)). It is the only skill of the plugin the model can call on its own. `/cedarloom:research` loads it first and stops when that load is refused.

@@ -8,6 +8,7 @@ import { homedir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+import { hookSettings } from '../skills/workflow/config.mts';
 import { NEEDS_OWNER, NOT_PASSED, QUESTION, type Text } from './watch.mts';
 
 export type Outcome = 'merged' | 'closed' | 'failed' | 'refused' | 'stopped' | 'timed out' | 'limit';
@@ -18,17 +19,19 @@ type Lead = 'coordinator' | 'schedule';
 type Findings = { blocking: number; important: number; minor: number };
 // A job's tokens per host, model and account, summed from the usage scan's rows of its worktree.
 export type Tokens = { host: string; model: string; account: string | null; input_tokens: number; output_tokens: number; cache_creation_input_tokens: number; cache_read_input_tokens: number };
+// A job's failed tool calls and its repeated ones (the same tool and input as an earlier call of its session), from the usage scan.
+export type Calls = { failed: number; repeated: number };
 type Ci = { start: string; end: string; result: 'red' | 'green' };
 type Review = { start: string; end: string; findings: Findings };
 // queued: the start order first held the issue; claimed: a coordinator started for it; ended: one of the watcher's jobs ended
-// (outcome null: done, a worker's pull request decides; sessions: the ids of its host's sessions in its worktree; first: the first run
-// of a job that continued after its usage limit); closed: its pull request merged or closed, with what GitHub holds of it.
+// (outcome null: done, a worker's pull request decides; sessions: the ids of its host's sessions in its worktree; calls: null with
+// features.scores off; first: the first run of a job that continued after its usage limit); closed: its pull request merged or closed, with what GitHub holds of it.
 export type Event = { at: string; repo: string; issue: number | null; pr: number | null } & (
   | { event: 'queued' | 'claimed' }
-  | { event: 'ended'; job: string; kind: Kind | Lead; start: string; outcome: Exclude<Outcome, 'merged' | 'closed'> | null; runtime: string; host: string | null; model: string | null; effort: string | null; tokens: Tokens[] | null; sessions: string[] | null; first?: string }
+  | { event: 'ended'; job: string; kind: Kind | Lead; start: string; outcome: Exclude<Outcome, 'merged' | 'closed'> | null; runtime: string; host: string | null; model: string | null; effort: string | null; tokens: Tokens[] | null; sessions: string[] | null; calls: Calls | null; first?: string }
   | { event: 'closed'; state: 'merged' | 'closed'; pushed: string; opened: string; ci: Ci[]; reviews: Review[]; questions: number; owner: Span[] }
 );
-type Job = { kind: Kind; start: string; end: string; outcome: Outcome | null; runtime: string; host: string | null; tokens: Tokens[] | null };
+type Job = { kind: Kind; start: string; end: string; outcome: Outcome | null; runtime: string; host: string | null; tokens: Tokens[] | null; calls: Calls | null };
 export type Task = {
   repo: string; issue: number | null; pr: number | null; outcome: Outcome | null; start: string; end: string | null;
   phases: { queued: Span | null; claimed: Span | null; build: Span | null; push: Span | null; ci: Ci[]; review: Review[]; fix: (Span & { kind: Kind })[]; owner: Span[]; merge: Span | null };
@@ -105,7 +108,8 @@ export function fold(events: Event[]): Task[] {
   }
   return [...groups.values()].map((es) => {
     const ended = [...new Map(es.flatMap((e) => (e.event === 'ended' ? [[e.job, e] as const] : []))).values()];
-    const jobs: Job[] = ended.map((e) => ({ kind: e.kind, start: iso(e.start), end: e.at, outcome: e.outcome, runtime: e.runtime, host: e.host, tokens: e.tokens }));
+    // An ended event that holds no calls counts as one whose calls were not read.
+    const jobs: Job[] = ended.map((e) => ({ kind: e.kind, start: iso(e.start), end: e.at, outcome: e.outcome, runtime: e.runtime, host: e.host, tokens: e.tokens, calls: e.calls ?? null }));
     const closed = es.findLast((e) => e.event === 'closed');
     const queuedAt = es.find((e) => e.event === 'queued')?.at;
     const claimedAt = es.find((e) => e.event === 'claimed')?.at;
@@ -186,19 +190,33 @@ export const rounds = (t: Task) => t.counts.followUps + t.counts.conflicts;
 // Hours from a merged task's start to its merge, else null.
 export const hoursToMerge = (t: Task) => (t.outcome === 'merged' && t.end ? (Date.parse(t.end) - Date.parse(t.start)) / 3_600_000 : null);
 
+// The median tokens of each job kind, over the jobs of tasks whose tokens are known.
+export function medians(tasks: Task[]): Map<Kind, number> {
+  const byKind = Map.groupBy(tasks.flatMap((t) => t.jobs).filter((j) => j.tokens), (j) => j.kind);
+  return new Map([...byKind].map(([kind, jobs]) => {
+    const n = jobs.map((j) => total(j.tokens)!).sort((a, b) => a - b);
+    return [kind, (n[(n.length - 1) >> 1]! + n[n.length >> 1]!) / 2];
+  }));
+}
+
 // The score of a finished task from 0 to 100, null for a running one, by the weights of docs/monitor.md#task-scores: each component
-// earns its weight times a part from 0 to 1, and one the record holds no data for is left out, the rest scaled to 100.
-export function score(t: Task): number | null {
+// earns its weight times a part from 0 to 1, and one the record holds no data for is left out, the rest scaled to 100. kinds: the
+// median tokens per job kind (medians()); scores: features.scores, without which the efficiency part is left out.
+export function score(t: Task, kinds: Map<Kind, number>, scores: boolean): number | null {
   if (t.outcome === null) return null;
   const hours = hoursToMerge(t);
   const tokens = spentBy(t);
+  // The tokens its jobs' kinds take at their median.
+  const usual = t.jobs.reduce((s, j) => s + (kinds.get(j.kind) ?? NaN), 0);
+  const calls = scores && t.jobs.length && t.jobs.every((j) => j.calls) ? t.jobs.reduce((s, j) => s + j.calls!.failed + j.calls!.repeated, 0) : null;
   const parts: [number, number | null][] = [
     [40, t.outcome === 'merged' ? 1 : 0],
-    [15, t.phases.ci.length ? Number(t.phases.ci[0]!.result === 'green') : null],
-    [15, clamp(1 - rounds(t) / 3)],
+    [10, t.phases.ci.length ? Number(t.phases.ci[0]!.result === 'green') : null],
+    [10, clamp(1 - rounds(t) / 3)],
     [10, clamp(1 - (t.phases.owner.length + t.counts.questions) / 2)],
     [10, hours === null ? 0 : clamp((25 - hours) / 24)],
-    [10, tokens === null ? null : clamp((11e6 - tokens) / 10e6)],
+    [10, tokens === null || !usual ? null : usual / (usual + tokens)],
+    [10, calls === null ? null : clamp(1 - calls / 10)],
   ];
   const known = parts.filter((p): p is [number, number] => p[1] !== null);
   return Math.round((100 * known.reduce((s, [w, p]) => s + w * p, 0)) / known.reduce((s, [w]) => s + w, 0));
@@ -235,7 +253,10 @@ function main(args: string[]) {
   const { values } = parseArgs({ args, options: { json: { type: 'boolean' }, since: { type: 'string' } } });
   const from = values.since === undefined ? '' : since(values.since);
   const now = new Date().toISOString();
-  const tasks = fold(read(tasksFile())).filter((t) => t.end === null || t.end >= from).sort((a, b) => a.start.localeCompare(b.start)).map((t) => ({ ...t, score: score(t), shares: shares(t, now) }));
+  const all = fold(read(tasksFile()));
+  const kinds = medians(all);
+  const { scores } = hookSettings().features;
+  const tasks = all.filter((t) => t.end === null || t.end >= from).sort((a, b) => a.start.localeCompare(b.start)).map((t) => ({ ...t, score: score(t, kinds, scores), shares: shares(t, now) }));
   if (values.json) return console.log(JSON.stringify(tasks, null, 2));
   if (!tasks.length) return console.log('no tasks');
   const rows = [['TASK', 'OUTCOME', 'SCORE', 'START', 'END', 'CI RED/GREEN', 'FINDINGS B/I/M', 'FOLLOW-UPS', 'QUESTIONS', 'TOKENS'], ...tasks.map((t) => {
