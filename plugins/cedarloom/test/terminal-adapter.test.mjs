@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
@@ -35,7 +35,10 @@ printf '{"pr":null,"summary":"done","followUps":[]}\\n' > .cedarloom/result.json
 exec sleep 30
 `;
 
-test('terminal adapter: start launches the script through the prefix, claude gets the mode and the settings, the hooks set needs-you and running, a written result is done while the session stays open, cleanup ends it and removes the worktree', async () => {
+// Runs body with a temporary repository, a fake claude first on PATH and the terminal adapter, then ends the fake claude and its
+// children even when body throws. The adapter starts the launch script detached, so the worker it records before start returns, which
+// becomes the fake claude, leads its own process group.
+async function withFakeClaude(body) {
   const root = mkdtempSync(join(tmpdir(), 'terminal-adapter-'));
   const origin = join(root, 'origin');
   mkdirSync(origin);
@@ -62,6 +65,19 @@ test('terminal adapter: start launches the script through the prefix, claude get
     assert.equal(status.status, wanted);
     return status;
   };
+  try {
+    await body({ root, repo, state, adapter, until });
+  } finally {
+    const jobs = join(state, 'cedarloom', 'terminal-adapter');
+    for (const job of existsSync(jobs) ? readdirSync(jobs) : []) {
+      const { pid } = JSON.parse(readFileSync(join(jobs, job, 'job.json'), 'utf8'));
+      // A job without a recorded worker has no process group to end: kill(-0) would end the test runner's own.
+      if (pid) try { process.kill(-pid, 'SIGKILL'); } catch (e) { if (e.code !== 'ESRCH') throw e; }
+    }
+  }
+}
+
+test('terminal adapter: start launches the script through the prefix, claude gets the mode and the settings, the hooks set needs-you and running, a written result is done while the session stays open, cleanup ends it and removes the worktree', () => withFakeClaude(async ({ root, repo, state, adapter, until }) => {
   writeFileSync(join(root, 'brief.md'), 'the brief');
 
   const { job, worktree } = adapter('start', '--host', 'claude', '--repo', repo, '--branch', 'main', '--brief-file', join(root, 'brief.md'), '--permission-mode', 'acceptEdits', '--terminal-command', '["/bin/sh"]').out;
@@ -87,4 +103,18 @@ test('terminal adapter: start launches the script through the prefix, claude get
   const { pid } = JSON.parse(readFileSync(join(dir, 'job.json'), 'utf8'));
   assert.deepEqual(adapter('cleanup', job), { code: 0, out: { job, removed: true, containers: { removed: [], images: [], kept: [] } } });
   assert.throws(() => process.kill(pid, 0), { code: 'ESRCH' });
+}));
+
+test('terminal adapter: a test that fails while its worker waits leaves no fake agent running', async () => {
+  let pid;
+  await assert.rejects(withFakeClaude(async ({ root, repo, state, adapter }) => {
+    writeFileSync(join(root, 'brief.md'), 'the brief');
+    const { job } = adapter('start', '--host', 'claude', '--repo', repo, '--branch', 'main', '--brief-file', join(root, 'brief.md'), '--permission-mode', 'acceptEdits', '--terminal-command', '["/bin/sh"]').out;
+    ({ pid } = JSON.parse(readFileSync(join(state, 'cedarloom', 'terminal-adapter', job, 'job.json'), 'utf8')));
+    throw new Error('the test failed');
+  }), { message: 'the test failed' });
+  // A killed process stays in the process table until its new parent reaps it.
+  const gone = () => { try { process.kill(pid, 0); return false; } catch (e) { return e.code === 'ESRCH'; } };
+  for (let i = 0; i < 50 && !gone(); i++) await sleep(100);
+  assert.ok(gone(), `the fake claude ${pid} still runs`);
 });
