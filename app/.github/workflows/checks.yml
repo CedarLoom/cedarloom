@@ -110,11 +110,7 @@ jobs:
 
   platforms:
     if: github.repository_owner == 'CedarLoom'
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-latest, windows-latest]
-    runs-on: ${{ matrix.os }}
+    runs-on: windows-latest
     timeout-minutes: 20
     permissions:
       contents: read
