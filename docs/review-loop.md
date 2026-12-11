@@ -114,7 +114,7 @@ The session acts only on review text by trusted authors: the user, the repositor
 - `trustedAuthors` is empty by default; review bots go there. The list adds up over the user config and the default branch's `cedarloom.json`, never the working tree's ([Config](watcher.md#config)).
 - The session neither answers nor follows text by anyone else.
 
-Fails when: a reviewer's login is missing from `trustedAuthors` and has no write access. Its comments then get no answer. Add the login in the user config, its `repos` section, or `cedarloom.json` on the default branch.
+Fails when: a reviewer's login is missing from `trustedAuthors` and has no write access. Its comments then get no answer. Add the login in the user or local config, or in `cedarloom.json` on the default branch.
 
 ## Threads
 

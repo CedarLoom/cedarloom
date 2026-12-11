@@ -26,4 +26,4 @@ Apply: where the plan has a user config item, write the file two-space indented 
 
 - `cedarloom doctor`: each line that does not start with `ok`.
 - The watcher's start and stop commands, as in [Watcher start and stop](config.md#watcher-start-and-stop), with Claude Code selected.
-- What the `full` form would add here, one line each with its section name, read only: no `AGENTS.md` (`agents-md`), no project config (`cedarloom.json`) (`config`), no `.devcontainer/` (`devcontainer`), tags or GitHub Releases without `release-please-config.json` (`release`), and agent configuration that [Other configuration](SKILL.md#6-other-configuration-ask) lists (`cleanup`).
+- What the `full` form would add here, one line each with its section name, read only: no `AGENTS.md` (`agents-md`), no project config (`config`), no `.devcontainer/` (`devcontainer`), tags or GitHub Releases without `release-please-config.json` (`release`), and agent configuration that [Other configuration](SKILL.md#6-other-configuration-ask) lists (`cleanup`).
