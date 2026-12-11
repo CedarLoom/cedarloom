@@ -93,7 +93,7 @@ const BUDGETS = [
 
 // Files over their hard cap, each capped at its exact size: it may shrink, never grow, and a cut lowers or removes the entry.
 const AT_SIZE = {
-  'plugins/cedarloom/claude-code/agents/review.md': 669,
+  'plugins/cedarloom/claude-code/agents/review.md': 664,
   'plugins/cedarloom/instructions/worker.md': 607,
 };
 
