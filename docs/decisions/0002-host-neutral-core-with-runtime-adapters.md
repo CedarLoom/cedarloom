@@ -1,0 +1,29 @@
+# 0002: A host-neutral core with runtime adapters
+
+## Context
+
+CedarLoom serves four hosts: Claude Code, Codex, Antigravity and OpenCode. Their hook events, tool names, commands and agent formats differ ([Hosts](../plugins.md#hosts)). Workers can run in several runtimes: headless, in a terminal window, or in apps such as Orca, T3 Code, Herdr and Paseo.
+
+The rules, the workflow and the watcher are the same work on every host and runtime. Code or text that names one host or runtime ties that part to it.
+
+## Decision
+
+The core names no host and no runtime. Two thin layers hold the differences.
+
+- **Hosts.** The rules, skills, agents and hook scripts are the same on every host. Each host's differences live in its host notes, `hosts/<host>.md`, which a session-start hook adds. The Claude Code files are the source; `host-files.mjs` writes the other hosts' files from them. The `Host-neutral text` check fails on a host's command prefix, tool or built-in command in the rules, skills, agents or hooks.
+- **Runtimes.** A runtime adapter is one command with `start`, `status`, `stop`, `continue` and `cleanup`, each printing one JSON object ([Runtime adapters](../runtime-adapters.md)). The watcher and the coordinator reach every runtime through [adapter/runtime.mts](../../plugins/cedarloom/adapter/runtime.mts). The rest of the plugin imports no adapter.
+
+## Consequences
+
+- A new host needs host notes, generated host files and a run of the session features ([Supported hosts](../stack.md#supported-hosts)). The core does not change.
+- A new runtime needs one adapter that keeps the contract. The machine config's `runtime` key can name it, or name an absolute path to an adapter outside the plugin.
+- A feature a host cannot support shows as "no" or "partial" in the hosts table and in its host notes. The core does not branch on the host.
+- Text for agents refers to "your host notes" instead of a command, tool or prefix.
+- Every adapter carries the contract's full surface, even where its runtime offers more.
+
+## Rejected options
+
+- **One plugin per host.** Each copy of the rules and the workflow would drift from the others.
+- **Branches on the host inside the core.** Every script and skill would grow a case per host, and each new host would touch all of them.
+- **One runtime built in.** Tying workers to one app would make that app a requirement, against [0001](0001-plugin-and-cli-only.md).
+- **Adapters as libraries the watcher imports.** A command with JSON output lets an adapter live outside the plugin, in any language, and keeps a broken adapter's crash out of the watcher.

@@ -19,6 +19,8 @@ CedarLoom is one plugin, [plugins/cedarloom](../plugins/cedarloom), and one comm
 
 The Claude Code files are the source of the host files: `host-files.mjs` writes the Codex, Antigravity and OpenCode files from them ([Hosts](plugins.md#hosts)). Every host runs the same hook scripts.
 
+Decisions behind this shape, each with the options it rejects: [0001 A plugin and a CLI only](decisions/0001-plugin-and-cli-only.md), [0002 A host-neutral core with runtime adapters](decisions/0002-host-neutral-core-with-runtime-adapters.md), [0003 TypeScript without a build](decisions/0003-typescript-without-a-build.md).
+
 Reference pages: [The plugin](plugins.md), [Skills](skills.md), [Risk classes and flows](workflow.md), [The review loop](review-loop.md), [Runtime adapters](runtime-adapters.md), [The watcher](watcher.md), [Pipeline](pipeline.md).
 
 ## From issue to merge
