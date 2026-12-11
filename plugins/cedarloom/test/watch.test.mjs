@@ -118,6 +118,20 @@ test('watch: a needs-owner pull request gets a review bot thread follow-up, unle
   assert.equal(decide(owned, ctx({ ...c, texts: [question], resume: true, needsOwner: { labelled: '2026-12-01T10:00:01Z', unlabelled: null } })).action, 'skip');
 });
 
+test('watch: the watcher\'s needs-owner for review threads waits on open threads and stays under a change request or a later label', () => {
+  const left = say('me', 'OWNER', `CedarLoom leaves the unresolved review threads to you at ${'c'.repeat(40)}: 2 follow-ups ran and still 1 unresolved review thread(s) at ${'c'.repeat(40)}.${AGENT}`, '2026-12-01T10:00:00Z');
+  const needsOwner = { labelled: '2026-12-01T10:00:01Z', unlabelled: null };
+  const owned = (over = {}) => pr({ labels: [{ name: 'needs-owner' }], reviewDecision: '', ...over });
+  assert.equal(decide(owned(), ctx({ texts: [left], needsOwner })).action, 'lift');
+  // Blocked with a review bot thread open after the follow-up cap: a wait, which the poll does not cache, not a skip.
+  const count = (n) => say('me', 'OWNER', `CedarLoom follow-up ${n} of 2 at ${'c'.repeat(40)}: CI red: checks. A worker is on it.${AGENT}`, `2026-12-01T0${n}:00:00Z`);
+  const thread = { id: 'PRRT_1', bot: true, author: 'rabbit[bot]', path: 'src/a.ts', url: 'https://github.com/o/r/pull/7#discussion_r1', body: 'handle null' };
+  assert.equal(decide(owned({ mergeStateStatus: 'BLOCKED' }), ctx({ texts: [count(1), count(2), left], needsOwner, threads: () => [thread] })).action, 'wait');
+  // A standing change request, or a label added minutes after the comment (a person's): the label stays.
+  assert.equal(decide(owned({ mergeStateStatus: 'BLOCKED', reviewDecision: 'CHANGES_REQUESTED' }), ctx({ texts: [left], needsOwner })).action, 'skip');
+  assert.equal(decide(owned(), ctx({ texts: [left], needsOwner: { labelled: '2026-12-01T10:05:00Z', unlabelled: null } })).action, 'skip');
+});
+
 test('watch: only trusted text after the baseline asks for changes, and only it reaches the brief', () => {
   const texts = [
     say('owner', 'OWNER', 'rename foo', '2026-12-01T10:00:00Z'),
