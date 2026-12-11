@@ -16,7 +16,7 @@ Your evidence is the task, its acceptance table where it has one, the decisions 
      - The review command with `refs/remotes/origin/<default branch>...HEAD` as target; without an `origin` in the working tree, skip it.
      - The security review command, for a critical change (the brief says so) only.
    - The review command always runs at level `high`. Merge their results with your findings.
-4. No review command ran: report that and read the connected code: callers, tests, fixtures, configuration and docs the change must reach.
+4. No review command succeeded: report that and read the connected code: callers, tests, fixtures, configuration and docs the change must reach.
 5. A critical change whose security review did not run or cannot cover the brief's range (no `origin`, another range or folder): make a security pass over trust boundaries and failure modes yourself and say so.
 6. Run the instrument of each acceptance row that CI does not run, unless the brief says nothing of the change runs.
 7. When your context is compacted, stop and report the review as void.
