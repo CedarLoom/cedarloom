@@ -3,7 +3,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
-import { after, test } from 'node:test';
+import { afterAll, test } from 'vitest';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 
@@ -22,7 +22,7 @@ printf '{"pr":null,"summary":"%s","followUps":[]}\\n' "$brief" > .cedarloom/resu
 `;
 
 const root = realpathSync(mkdtempSync(join(tmpdir(), 'herdr-adapter-')));
-after(() => rmSync(root, { recursive: true, force: true }));
+afterAll(() => rmSync(root, { recursive: true, force: true }));
 
 function setup(name, claude = false) {
   const dir = join(root, name);

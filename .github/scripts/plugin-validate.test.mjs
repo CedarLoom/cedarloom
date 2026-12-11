@@ -5,7 +5,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { test } from 'node:test';
+import { test } from 'vitest';
 
 const MANIFEST = { name: 'demo', version: '1.0.0', description: 'A demo.', author: { name: 'demo' }, license: 'MIT' };
 const SKILL = '---\nname: demo\ndescription: "A demo."\n---\n# Demo\n';

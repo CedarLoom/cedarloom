@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { test } from 'vitest';
 import { rosettaWarnings, warnings } from '../skills/setup/warnings.mts';
 
 const ruleset = (target, include, types, extra = {}) => ({ target, enforcement: 'active', conditions: { ref_name: { include, exclude: [] } }, rules: types.map((type) => ({ type })), ...extra });

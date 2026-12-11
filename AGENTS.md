@@ -4,9 +4,7 @@
 
 Commands run on the host. The dev container in `.devcontainer/` is an option for a contributor who wants the toolchain isolated: `devcontainer up --docker-path podman --workspace-folder .`, then `devcontainer exec --docker-path podman --workspace-folder . <command>`; git still runs on the host, since the container mounts the git metadata read-only.
 
-The plugin (in `plugins/cedarloom/`, Node.js alone, no install): `node --import ./.github/scripts/plugin-test-env.mjs --test plugins/cedarloom/test/*.test.mjs`.
-
-The CLI (in `cli/`): `node --import ./.github/scripts/plugin-test-env.mjs --test cli/test/*.test.mjs`.
+Tests run on Vitest after the root install (`pnpm install --frozen-lockfile --ignore-scripts`). The plugin (in `plugins/cedarloom/`): `pnpm exec vitest run plugins/cedarloom/test`. The CLI (in `cli/`): `pnpm exec vitest run cli/test`.
 
 The changed-files check: `node .github/scripts/check.mjs --changed origin/main`. It runs the `checks-core` steps that need no container, the TypeScript check, and the plugin and CLI tests where the change touches their area ([Checks](docs/development.md#checks)); without `--changed` it runs all of them. It needs the pnpm version `package.json` pins.
 

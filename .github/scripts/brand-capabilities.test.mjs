@@ -1,5 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs';
-import { test } from 'node:test';
+import { test } from 'vitest';
 import assert from 'node:assert/strict';
 
 const root = new URL('../../', import.meta.url);

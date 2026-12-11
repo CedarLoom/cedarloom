@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { test } from 'vitest';
 import { tally } from './baseline.mts';
 
 const LOG = `2026-11-30T23:00:00.000Z o/r ready issues: coordinator plain-0 started for #9

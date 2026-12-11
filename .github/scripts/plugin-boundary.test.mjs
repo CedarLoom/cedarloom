@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { test } from 'node:test';
+import { test } from 'vitest';
 import assert from 'node:assert/strict';
 import { offences, scan } from './plugin-boundary.mjs';
 
@@ -38,6 +38,9 @@ test('imports must stay inside the plugin or name a Node built-in or the Claude 
   assert.deepEqual(names('x/a.mjs', "export {\n  x,\n} from 'left-pad';"), ['import-outside']);
   assert.deepEqual(names('view.jsx', "import x from 'left-pad';"), ['import-outside']);
   assert.deepEqual(names('a.mjs', "import fs from 'node:fs'; import x from 'left-pad';"), ['import-outside']);
+  assert.deepEqual(names('test/a.test.mjs', "import { test } from 'vitest';"), []);
+  assert.deepEqual(names('x/a.mjs', "import { test } from 'vitest';"), ['import-outside']);
+  assert.deepEqual(names('test/a.test.mjs', "import x from 'left-pad';"), ['import-outside']);
   assert.deepEqual(names('a.mjs', 'const message = "import \'cache\' failed"; // require(\'x\')\n/* import \'y\' */ const t = `import \'z\'`;'), []);
   assert.deepEqual(names('a.mjs', "const m = await import(/* chunk */ 'left-pad');"), ['import-outside']);
   assert.deepEqual(names('a.mjs', "import { x }\n  from\n  'left-pad';"), ['import-outside']);

@@ -3,7 +3,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
-import { test } from 'node:test';
+import { test } from 'vitest';
 import { fileURLToPath } from 'node:url';
 import { applyPlan, fetchIssues, parsePlan, preview, trustedOnly } from '../skills/backlog/backlog.mts';
 import { GIT } from '../skills/audit/token-budget.mts';

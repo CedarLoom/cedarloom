@@ -18,7 +18,9 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const GIT = '/usr/bin/git';
 const CI = Boolean(process.env.CI);
 const node = (...args) => [process.execPath, ...args];
-const testEnv = ['--import', './.github/scripts/plugin-test-env.mjs', '--test'];
+// Vitest under this Node.js, with vitest.config.mjs; it needs the root install, which each group runs before its tests.
+const vitest = (...args) => node('node_modules/vitest/vitest.mjs', 'run', ...args);
+const install = ['pnpm', 'install', '--frozen-lockfile', '--ignore-scripts'];
 // Per test group, line, branch and function floors in percent; changedLines is the floor of a change's lines.
 const FLOORS = '.github/coverage.json';
 const floors = JSON.parse(readFileSync(join(root, FLOORS), 'utf8'));
@@ -26,15 +28,16 @@ const tmp = mkdtempSync(join(tmpdir(), 'cl-check-'));
 process.on('exit', () => rmSync(tmp, { recursive: true, force: true }));
 // git grep: 0 match, 1 no match, anything else an error (for example a pattern PCRE rejects, as in a non-UTF-8 locale).
 const noMatch = (pattern, pathspecs, scope = ['.']) => ({ argv: [GIT, 'grep', '-nIP', pattern, '--', ...scope, ...pathspecs], pass: 1, env: { LC_ALL: 'C.UTF-8' } });
-// The test files in the given folders, with the coverage of the package's own files, tests and their helpers apart, held to the
-// group's floors (the CLI tests also run plugin scripts) and written as lcov for changedLines; a step with none fails rather than passing with no test run.
+// The test files in the given folders, with the coverage of the package's own scripts (in the test processes and the processes they
+// start), tests, their helpers and the vendored charts apart, held to the group's floors (the CLI tests also run plugin scripts)
+// and written as lcov for changedLines; a step with none fails rather than passing with no test run.
 function tests(group, pkg, ...dirs) {
   const files = dirs.flatMap(d => (existsSync(join(root, d)) ? readdirSync(join(root, d)).filter(f => f.endsWith('.test.mjs')).map(f => `${d}/${f}`) : []));
   if (!files.length) return { error: `no test files in ${dirs.join(', ')}` };
   const { lines, branches, functions } = floors[group];
-  return node(...testEnv, '--experimental-test-coverage', `--test-coverage-include=${pkg}/**`, '--test-coverage-exclude=**/test/**',
-    `--test-coverage-lines=${lines}`, `--test-coverage-branches=${branches}`, `--test-coverage-functions=${functions}`, '--test-reporter=spec', '--test-reporter-destination=stdout',
-    '--test-reporter=lcov', `--test-reporter-destination=${join(tmp, `${group}.lcov`)}`, ...files);
+  return vitest('--coverage.enabled', '--coverage.autoAttachSubprocess', `--coverage.include=${pkg}/**/*.{mjs,mts}`, '--coverage.exclude=**/test/**',
+    '--coverage.exclude=**/*.d.mts', '--coverage.exclude=**/vendor/**', `--coverage.thresholds.lines=${lines}`, `--coverage.thresholds.branches=${branches}`,
+    `--coverage.thresholds.functions=${functions}`, '--coverage.reporter=text-summary', '--coverage.reporter=lcov', `--coverage.reportsDirectory=${join(tmp, group)}`, ...files);
 }
 
 // With --changed: the group's floors are no lower than at the merge base, and the changed lines of the package's scripts are
@@ -52,7 +55,7 @@ function changedLines(group, prefix) {
   // lcov: SF:<path> opens a file, DA:<line>,<hits> is one executable line.
   const report = new Map();
   let current;
-  for (const line of readFileSync(join(tmp, `${group}.lcov`), 'utf8').split('\n')) {
+  for (const line of readFileSync(join(tmp, group, 'lcov.info'), 'utf8').split('\n')) {
     if (line.startsWith('SF:')) report.set(line.slice(3), (current = new Map()));
     else if (line.startsWith('DA:')) {
       const [n, hits] = line.slice(3).split(',');
@@ -108,41 +111,41 @@ const GROUPS = {
     ['Host-neutral text', [noMatch('/cedarloom:|\\$cedarloom:|@cedarloom-|AskUserQuestion|EnterPlanMode|ask_question|run_command|`(?:question|shell|subagent|skill|webfetch|websearch)` tool|/code-review|/security-review|/skill-doctor|(?<![\\w.-])/(?:clear|compact)\\b', [':!plugins/*/hooks/claude-code.json', ':!plugins/*/hooks/codex.json', ':!plugins/*/hooks/antigravity.mts', ':!plugins/*/hooks/opencode.mts'], [':(glob)plugins/*/instructions/**', ':(glob)plugins/*/skills/**', ':(glob)plugins/*/claude-code/agents/**', ':(glob)plugins/*/hooks/**'])]],
     // tsc type-checks the .mts sources Node runs as they are (noEmit), Oxlint lints the plugin's .mts sources by .oxlintrc.json;
     // every plugin script outside the unconverted list is a .mts.
-    ['TypeScript check', [['pnpm', 'install', '--frozen-lockfile', '--ignore-scripts'], node('node_modules/typescript/bin/tsc', '-p', '.'), ['pnpm', 'exec', 'oxlint', 'plugins'], node('.github/scripts/typescript-sources.mjs')]],
+    ['TypeScript check', [install, node('node_modules/typescript/bin/tsc', '-p', '.'), ['pnpm', 'exec', 'oxlint', 'plugins'], node('.github/scripts/typescript-sources.mjs')]],
     // The chart libraries the usage report inlines into its page equal the installed root devDependencies.
     ['Vendored charts', [node('.github/scripts/vendor-charts.mjs', '--check')]],
     // Own skills: front matter, name, quoted description, size, link targets, Codex policy; then the instruction lint every
     // repository gets (plugins/cedarloom/lint.mts), which fails on an error and prints its warnings.
-    ['Skill lint', [node('--test', '.github/scripts/skill-lint.test.mjs'), node('.github/scripts/skill-lint.mjs'), node('plugins/cedarloom/lint.mts')]],
-    ['PR title pattern', [node('--test', '.github/scripts/pr-title.test.mjs')]],
+    ['Skill lint', [vitest('.github/scripts/skill-lint.test.mjs'), node('.github/scripts/skill-lint.mjs'), node('plugins/cedarloom/lint.mts')]],
+    ['PR title pattern', [vitest('.github/scripts/pr-title.test.mjs')]],
     // The CedarLoom Directory reads brand/capabilities.json at a pinned commit.
-    ['Brand capabilities', [node('--test', '.github/scripts/brand-capabilities.test.mjs')]],
+    ['Brand capabilities', [vitest('.github/scripts/brand-capabilities.test.mjs')]],
     // A plugin installs as its folder alone: paths outside it, imports of other packages and another plugin's matcher prefix fail, and Orca text fails outside the orchestration parts (adapters, watcher, coordinate and assistant skills, worker rules, tests).
-    ['Plugin boundary', [node('--test', '.github/scripts/plugin-boundary.test.mjs'), node('.github/scripts/plugin-boundary.mjs')]],
+    ['Plugin boundary', [vitest('.github/scripts/plugin-boundary.test.mjs'), node('.github/scripts/plugin-boundary.mjs')]],
     // release.yml never lets a later push cancel the release job.
-    ['Release workflows', [node('--test', '.github/scripts/release-workflows.test.mjs')]],
+    ['Release workflows', [vitest('.github/scripts/release-workflows.test.mjs')]],
     // The docs/skills.md table is generated from the skills' front matter.
-    ['Skills page', [node('--test', '.github/scripts/skills-doc.test.mjs'), node('.github/scripts/skills-doc.mjs', '--check')]],
+    ['Skills page', [vitest('.github/scripts/skills-doc.test.mjs'), node('.github/scripts/skills-doc.mjs', '--check')]],
     // The Codex, Antigravity and OpenCode files of the plugin are generated from its Claude Code hooks, agents, skills and manifest.
     ['Host files', [node('.github/scripts/host-files.mjs', '--check')]],
     // The site's pages link repository files by relative path, so a release build links them at its tag.
     ['Site links', [node('.github/scripts/site-links.mjs')]],
     // The bench campaign stops at the watcher's usage lines; the baseline counts the watcher's recorded runs.
-    ['Bench', [node('--test', 'bench/lib.test.mjs', 'bench/baseline.test.mjs')]],
+    ['Bench', [vitest('bench/lib.test.mjs', 'bench/baseline.test.mjs')]],
     // brand/sites.json, the top bar every CedarLoom site shares.
-    ['Site list', [node('--test', 'brand/sites.test.mjs')]],
+    ['Site list', [vitest('brand/sites.test.mjs')]],
     // The budget in .github/token-budget.json binds here, a required check; token-budget.yml only reports the change.
-    ['Token budget', [node('--test', '.github/scripts/token-budget-block.test.mjs'), node('plugins/cedarloom/skills/audit/token-budget.mts', 'check', '--budget-only')]],
+    ['Token budget', [vitest('.github/scripts/token-budget-block.test.mjs'), node('plugins/cedarloom/skills/audit/token-budget.mts', 'check', '--budget-only')]],
   ],
-  // The plugin's scripts and hooks under Node.js alone: no app and no install.
-  plugin: [['Plugin tests', [tests('plugin', 'plugins', ...readdirSync(join(root, 'plugins')).map(p => `plugins/${p}/test`)), () => changedLines('plugin', 'plugins/')]]],
+  // The plugin's scripts and hooks as Node.js runs them, with no app; the root install brings only the test runner.
+  plugin: [['Plugin tests', [install, tests('plugin', 'plugins', ...readdirSync(join(root, 'plugins')).map(p => `plugins/${p}/test`)), () => changedLines('plugin', 'plugins/')]]],
   // The CLI runs the plugin's scripts, so a plugin change reaches its tests too.
-  cli: [['CLI tests', [tests('cli', 'cli', 'cli/test'), () => changedLines('cli', 'cli/')]]],
+  cli: [['CLI tests', [install, tests('cli', 'cli', 'cli/test'), () => changedLines('cli', 'cli/')]]],
 };
 // The area of each test group, as path prefixes; the core group always runs.
 const AREAS = {
-  plugin: ['plugins/', '.github/scripts/plugin-test-env.mjs', FLOORS],
-  cli: ['cli/', 'plugins/', '.github/scripts/plugin-test-env.mjs', FLOORS],
+  plugin: ['plugins/', '.github/scripts/plugin-test-env.mjs', 'vitest.config.mjs', 'pnpm-lock.yaml', FLOORS],
+  cli: ['cli/', 'plugins/', '.github/scripts/plugin-test-env.mjs', 'vitest.config.mjs', 'pnpm-lock.yaml', FLOORS],
 };
 
 function fail(message) {
@@ -208,9 +211,7 @@ for (const [group, steps] of Object.entries(GROUPS)) {
       if (text.trim()) console.log(text.trimEnd());
       if (!ok) console.log(`::error::${name} failed`);
     } else if (!ok) {
-      // The coverage table would push the floor errors, printed above it, out of the tail.
-      const tail = text.replace(/^.*start of coverage report$[\s\S]*?^.*end of coverage report$\n?/m, '');
-      for (const line of tail.trimEnd().split('\n').slice(-40)) console.log(`      ${line}`);
+      for (const line of text.trimEnd().split('\n').slice(-40)) console.log(`      ${line}`);
     }
   }
 }

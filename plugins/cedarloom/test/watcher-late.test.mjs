@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { test } from 'vitest';
 import { defaultBranch, late, outcomeOf, withPr } from '../watcher/cedarloom.mts';
 
 const started = '2026-12-01T10:00:00Z';

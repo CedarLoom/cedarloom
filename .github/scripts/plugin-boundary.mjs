@@ -24,6 +24,8 @@ const QUOTED = /^(\s*)(['"])_*\2\s*$/;
 const LITERALS = /\/\/[^\n]*|\/\*[\s\S]*?\*\/|'(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*"|`(?:\\[\s\S]|[^`\\])*`/g;
 // What Claude Code supplies to a plugin's mods besides Node's built-ins.
 const PROVIDED = /^(?:node:|claude-code(?:\/|$))/;
+// A plugin's test folder, which never runs where the plugin is installed: its tests may import the repository's test runner.
+const TESTS = /^plugins\/[^/]+\/test\//;
 // A path that climbs from the file's folder, in any file: a plugin is installed as its folder alone.
 const PARENT = /(?<![\w./-])(?:[\w.-]+\/)*\.\.\/[^\s'"`)\]]*/g;
 const ABOVE_ROOT = /CLAUDE_PLUGIN_ROOT\}?\/\.\.(?![\w.])/;
@@ -100,7 +102,7 @@ export function offences(path, text, plugin, name) {
     });
     for (const { indices } of [...code.matchAll(STATIC), ...code.matchAll(DYNAMIC), ...created, ...loads]) {
       const spec = text.slice(...indices[2]);
-      if (spec.startsWith('.') ? outside(spec) : !PROVIDED.test(spec)) found.add('import-outside');
+      if (spec.startsWith('.') ? outside(spec) : !PROVIDED.test(spec) && !(spec === 'vitest' && TESTS.test(path))) found.add('import-outside');
     }
     // The string arguments of a join or resolve call, taken from the file's folder.
     for (const call of code.matchAll(JOIN)) {

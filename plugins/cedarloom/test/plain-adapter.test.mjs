@@ -3,7 +3,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
-import { test } from 'node:test';
+import { test } from 'vitest';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { initRepo } from './git-repo.mjs';
@@ -28,7 +28,7 @@ printf '{"pr":null,"summary":"%s","followUps":[]}\\n' "$brief" > .cedarloom/resu
 
 test('readResult turns a pr number into the pull request URL of origin\'s repository and refuses a pr of another', (t) => {
   const ghHost = process.env.GH_HOST;
-  t.after(() => { if (ghHost !== undefined) process.env.GH_HOST = ghHost; });
+  t.onTestFinished(() => { if (ghHost !== undefined) process.env.GH_HOST = ghHost; });
   delete process.env.GH_HOST;
   const worktree = mkdtempSync(join(tmpdir(), 'result-'));
   mkdirSync(join(worktree, '.cedarloom'));

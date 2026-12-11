@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { test } from 'node:test';
+import { test } from 'vitest';
 import { listeners, plan, waker } from '../watcher/events.mts';
 
 test('events: listeners stop for pull requests no longer handled and start for new ones up to the cap, failed ones excluded', () => {

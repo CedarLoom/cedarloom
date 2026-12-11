@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { test } from 'vitest';
 import { burn, nextUsageSamples, parseUsageSamples, routed, snapshotOf, usageTerms } from '../watcher/account-usage.mts';
 import { parseAgyUsage, parseCodexAuth, parseCodexRateLimits, parseCswap, parseCswapConfig } from '../watcher/host-usage.mts';
 

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { test } from 'vitest';
 import { readings, step } from '../watcher/machine.mts';
 
 // A podman that answers each call by its first two arguments and records them; an Error with a status stands for a failed exit.

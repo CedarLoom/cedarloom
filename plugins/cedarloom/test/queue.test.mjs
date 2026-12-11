@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { test } from 'vitest';
 import { resolve } from '../watcher/queue.mts';
 
 // Issues by owner/repo#number: open or not, labels, and open blockers.

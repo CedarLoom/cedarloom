@@ -3,7 +3,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
-import { after, test } from 'node:test';
+import { afterAll, test } from 'vitest';
 import { fileURLToPath } from 'node:url';
 import { initRepo } from './git-repo.mjs';
 
@@ -11,7 +11,7 @@ const SCRIPT = fileURLToPath(new URL('../adapter/paseo.mts', import.meta.url));
 const FAKE_PASEO = fileURLToPath(new URL('./fake-paseo.mjs', import.meta.url));
 
 const root = realpathSync(mkdtempSync(join(tmpdir(), 'paseo-adapter-')));
-after(() => rmSync(root, { recursive: true, force: true }));
+afterAll(() => rmSync(root, { recursive: true, force: true }));
 
 function setup(name, more = {}) {
   const dir = join(root, name);

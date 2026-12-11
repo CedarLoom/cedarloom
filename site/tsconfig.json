@@ -7,5 +7,6 @@
     // Node runs the scripts with their .mts imports as written
     "allowImportingTsExtensions": true
   },
-  "exclude": [".docusaurus", "build"]
+  // The test files import Vitest, which only the root package.json installs.
+  "exclude": [".docusaurus", "build", "scripts/*.test.mts"]
 }

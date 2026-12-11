@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { test } from 'vitest';
 import { ownerOnly, unsafe } from '../watcher/merge-checks.mjs';
 import { OWNER_ONLY, OWNER_ONLY_NAMES } from '../watcher/policy.mjs';
 

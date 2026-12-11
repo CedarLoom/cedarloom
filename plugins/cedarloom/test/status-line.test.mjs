@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { test } from 'node:test';
+import { test } from 'vitest';
 import { statusLine } from '../watcher/status-line.mts';
 
 test('status line: running jobs, waiting owner steps and the next start, or none waiting, and the age of old counts', () => {

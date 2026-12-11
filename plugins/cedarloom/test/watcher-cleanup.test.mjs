@@ -3,7 +3,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
-import { test } from 'node:test';
+import { test } from 'vitest';
 import { jobContainers, removeContainers } from '../adapter/plain.mts';
 import { hookFreeGit } from '../watcher/delete-branch.mjs';
 import { cleanAgentWorktrees, cleanBranches, cleanUnlisted, heldPaths, pruneDependencies, retire, staleContainers, sweepSessions } from '../watcher/cleanup.mts';
@@ -266,7 +266,7 @@ else appendFileSync(${JSON.stringify(state)} + '.' + cmd, rest.at(-1) + '\\n');
   writeFileSync(join(bin, 'docker'), '#!/bin/sh\necho "Cannot connect to the Docker daemon" >&2\nexit 1\n', { mode: 0o755 });
   const path = process.env.PATH;
   process.env.PATH = `${bin}${delimiter}${path}`;
-  t.after(() => { process.env.PATH = path; });
+  t.onTestFinished(() => { process.env.PATH = path; });
 
   const jobs = '/cedarloom-test/state/cedarloom/plain-adapter';
   // A job whose folder still exists: its own cleanup removes its containers.

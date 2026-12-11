@@ -86,13 +86,16 @@ jobs:
             grep -q '"modules"' "$mods" || [ -n "$(find "$dir/hooks" -name '*.test.ts' -o -name '*.test.tsx')" ] || continue
             claude plugin test "$dir"
           done
+      # Vitest, for the two test files below.
+      - name: Install the root packages
+        run: pnpm install --frozen-lockfile --ignore-scripts
       # A broken manifest and a broken skill front matter must fail the validation (fixtures built from a valid scratch plugin).
       - name: Validation fixtures
-        run: node --test .github/scripts/plugin-validate.test.mjs
+        run: pnpm exec vitest run .github/scripts/plugin-validate.test.mjs
       - name: Install each plugin and the bundle into an empty config
-        run: node --test .github/scripts/plugin-install.test.mjs
+        run: pnpm exec vitest run .github/scripts/plugin-install.test.mjs
 
-  # The plugins' scripts and hooks under Node.js alone: no app and no install.
+  # The plugins' scripts and hooks as Node.js runs them, with no app; check.mjs installs the root packages for Vitest.
   plugin-tests:
     if: github.repository == 'CedarLoom/cedarloom'
     strategy:
@@ -113,6 +116,9 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ matrix.node }}
+      - name: Install pnpm
+        run: | # zizmor: ignore[adhoc-packages] the exact version that packageManager in package.json pins
+          npm install --global "$(node -p 'require("./package.json").packageManager')" --no-audit --no-fund
       - name: Plugin tests
         env:
           BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}

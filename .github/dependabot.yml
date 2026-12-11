@@ -1,5 +1,5 @@
-# Version updates for the `uses:` pins (SHA plus version comment) and the root package.json: the TypeScript toolchain and the
-# chart libraries of the usage report (after a bump, the Vendored charts check names the command that updates the copies).
+# Version updates for the `uses:` pins (SHA plus version comment) and the root package.json: the TypeScript toolchain, Vitest and
+# the chart libraries of the usage report (after a bump, the Vendored charts check names the command that updates the copies).
 # Not covered, bumped by hand: the actionlint image digest in checks.yml, node-version in the workflows, the Node image
 # and the pnpm version of .devcontainer/Dockerfile, and packageManager in package.json (the pnpm of CI), which match. Each
 # version update waits until the release is 3 days old (cooldown): a release withdrawn within that time never reaches a

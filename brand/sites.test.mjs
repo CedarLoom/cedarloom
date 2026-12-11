@@ -1,7 +1,7 @@
 // The shape of brand/sites.json, the top bar every CedarLoom site shares.
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {test} from 'node:test';
+import { test } from 'vitest';
 
 const sites = JSON.parse(readFileSync(new URL('sites.json', import.meta.url), 'utf8'));
 

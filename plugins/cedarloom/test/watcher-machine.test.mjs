@@ -3,7 +3,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileS
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { test } from 'node:test';
+import { test, vi } from 'vitest';
 
 test('watcher machine check: with containerEngine podman, a Podman that does not answer gets one machine start and a notification at the incident\'s start and end', async () => {
   const root = mkdtempSync(join(tmpdir(), 'watcher-machine-'));
@@ -48,8 +48,9 @@ test('watcher heartbeat: one GET to notify.heartbeat, to <url>/fail during a mac
   const file = join(root, 'cedarloom.json');
   const sent = [];
   let answer = () => new Response('OK');
-  t.mock.method(globalThis, 'fetch', async (url, init) => { sent.push(`${init.method ?? 'GET'} ${url}`); return answer(); });
-  const logged = t.mock.method(console, 'log', () => {});
+  t.onTestFinished(() => vi.restoreAllMocks());
+  vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => { sent.push(`${init.method ?? 'GET'} ${url}`); return answer(); });
+  const logged = vi.spyOn(console, 'log').mockImplementation(() => {});
   writeFileSync(file, JSON.stringify({}));
   await heartbeat(file, false);
   await heartbeat(undefined, false);
@@ -65,7 +66,7 @@ test('watcher heartbeat: one GET to notify.heartbeat, to <url>/fail during a mac
   writeFileSync(file, JSON.stringify({ notify: { heartbeat: 'http://hc-ping.com/secret-uuid' } }));
   await heartbeat(file, true);
   assert.ok(sent.every((s) => !s.includes('http://')), sent.join('\n'));
-  const lines = logged.mock.calls.map((c) => String(c.arguments[0]));
+  const lines = logged.mock.calls.map((c) => String(c[0]));
   assert.ok(lines.some((l) => l.endsWith('heartbeat not sent: getaddrinfo ENOTFOUND hc-ping.com')), lines.join('\n'));
   assert.ok(lines.some((l) => l.endsWith('heartbeat not sent: HTTP 404')), lines.join('\n'));
   assert.ok(lines.some((l) => l.endsWith('heartbeat not sent: notify.heartbeat is no https URL as the config needs')), lines.join('\n'));

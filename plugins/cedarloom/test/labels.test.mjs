@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { test } from 'vitest';
 import { create, missing } from '../skills/setup/labels.mjs';
 
 const names = (labels) => labels.map((label) => label.name);

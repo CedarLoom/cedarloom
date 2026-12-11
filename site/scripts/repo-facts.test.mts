@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { test } from 'node:test'
+import { test } from 'vitest'
 import { repoFacts } from './repo-facts.mts'
 
 const json = (body: unknown, status = 200) => Response.json(body, { status })

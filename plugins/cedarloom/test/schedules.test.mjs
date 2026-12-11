@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { test } from 'vitest';
 import { due, kept, mergesSince, scheduled, slot, trigger } from '../watcher/schedules.mts';
 
 // Machine time; 7 December 2026 is a Monday.
