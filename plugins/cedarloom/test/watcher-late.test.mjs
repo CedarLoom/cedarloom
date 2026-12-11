@@ -41,7 +41,7 @@ function transcripts(files) {
   }
   return dir;
 }
-const quiet = (job, dir, time) => stalled({ started, ...job }, at(time), lastWrite('/w/job-a', [dir]));
+const quiet = (job, dir, time, watching = 0) => stalled({ started, ...job }, at(time), lastWrite('/w/job-a', [dir]), watching);
 
 test('watcher: a worker stalls after 15 minutes without a transcript write, a coordinator or scheduled run and a worker with no transcript never', () => {
   const dir = transcripts({ 's1.jsonl': '10:05:00' });
@@ -55,6 +55,9 @@ test('watcher: a worker stalls after 15 minutes without a transcript write, a co
     [{ pr: 9, stopped: true }, '12:00:00', false],
   ]) assert.equal(quiet(job, dir, time), out, JSON.stringify({ job, time }));
   assert.equal(quiet({ pr: 9 }, transcripts({}), '12:00:00'), false);
+  // The watcher woke from a sleep or started at 11:50: the time before it does not count.
+  assert.equal(quiet({ pr: 9 }, dir, '12:04:59', at('11:50:00')), false);
+  assert.equal(quiet({ pr: 9 }, dir, '12:05:00', at('11:50:00')), true);
   assert.equal(outcomeOf({ outOfTime: true, stalled: true, pr: 9 }, 'stopped'), 'stalled');
 });
 

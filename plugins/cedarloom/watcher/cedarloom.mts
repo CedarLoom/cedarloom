@@ -671,7 +671,7 @@ function countJob(job: Job, jobs: Job[]) {
 // the open pull requests the watcher's workers opened (mine), which count toward maxOpenPullRequests while they lack needs-owner, read as a
 // start checks its room since a follow-up's resume removes the label, the heads of its open pull requests, and its limits; refused: the
 // hosts that refused a worker's start or work since the watcher started, which get no start until it restarts.
-type Memory = { scoped: Map<string, { repo: string; mine: Pick<Pr, 'labels'>[]; heads: string[]; limits: Limits }>; seen: Map<string, string>; green: Map<string, Green>; labelled: Set<string>; alerted: Map<string, number>; issuesRead: Map<string, number>; asked?: boolean; discovered: Map<string, { at: number; listed: Listed[] }>; unanswered: Map<string, { state: string; reason: string }>; readyLabelled: Set<string>; labelers: Map<string, { updatedAt: string; login: string | null }>; red: Map<string, { oid: string; checked?: true; issue?: number; body?: string; fixed?: true }>; empty: Set<string>; reviewsAsked: Map<string, string>; prFiles: Map<string, { head: string; files: string[] }>; readyWaits: Set<string>; refused: Set<Host>; cleaned?: number; self?: string; machine: { incident: Incident | null } };
+type Memory = { scoped: Map<string, { repo: string; mine: Pick<Pr, 'labels'>[]; heads: string[]; limits: Limits }>; seen: Map<string, string>; green: Map<string, Green>; labelled: Set<string>; alerted: Map<string, number>; issuesRead: Map<string, number>; asked?: boolean; discovered: Map<string, { at: number; listed: Listed[] }>; unanswered: Map<string, { state: string; reason: string }>; readyLabelled: Set<string>; labelers: Map<string, { updatedAt: string; login: string | null }>; red: Map<string, { oid: string; checked?: true; issue?: number; body?: string; fixed?: true }>; empty: Set<string>; reviewsAsked: Map<string, string>; prFiles: Map<string, { head: string; files: string[] }>; readyWaits: Set<string>; refused: Set<Host>; clock?: { wall: number; mono: number }; watching?: number; cleaned?: number; self?: string; machine: { incident: Incident | null } };
 const LABELS = [[SESSION, 'A session works on this pull request'], [NEEDS_OWNER, 'Waits for the owner'], [PARKED, 'A parked draft: CedarLoom resumes it once no other open pull request changes its hot files']] as const;
 // GitHub reads the first of these that exists.
 const CODEOWNERS = ['.github/CODEOWNERS', 'CODEOWNERS', 'docs/CODEOWNERS'];
@@ -1635,12 +1635,12 @@ export function late(job: Pick<Job, 'issues' | 'schedule' | 'followUp' | 'alerts
   return Boolean(job.followUp || job.alerts || job.red) && !job.waits && now - Date.parse(job.resumed ?? job.started) >= WORKER_HOURS * HOUR;
 }
 
-// Whether worker job stalled at now: its newest transcript write (written), its start and its last run again after it waited all lie
-// STALL_MINUTES back. A coordinator, a scheduled run, a worker that waited at the last poll, one that ended and one with no transcript
-// found (written null) never stall.
-export function stalled(job: Pick<Job, 'issues' | 'schedule' | 'handled' | 'stopped' | 'outOfTime' | 'ended' | 'started' | 'waits' | 'resumed'>, now: number, written: number | null): boolean {
+// Whether worker job stalled at now: its newest transcript write (written), its start, its last run again after it waited and the time
+// since which the watcher watched without a gap (watching) all lie STALL_MINUTES back. A coordinator, a scheduled run, a worker that
+// waited at the last poll, one that ended and one with no transcript found (written null) never stall.
+export function stalled(job: Pick<Job, 'issues' | 'schedule' | 'handled' | 'stopped' | 'outOfTime' | 'ended' | 'started' | 'waits' | 'resumed'>, now: number, written: number | null, watching: number): boolean {
   if (written === null || job.handled || job.stopped || job.outOfTime || job.ended || job.waits || job.issues !== undefined || job.schedule !== undefined) return false;
-  return now - Math.max(written, Date.parse(job.resumed ?? job.started)) >= STALL_MINUTES * 60_000;
+  return now - Math.max(written, Date.parse(job.resumed ?? job.started), watching) >= STALL_MINUTES * 60_000;
 }
 
 // The newest write of a Claude Code transcript of worktree in any config folder of dirs, its sessions' and their subagents'
@@ -1817,6 +1817,11 @@ export function cycle(memory: Memory) {
   const running = new Set<string>();
   const waiting = new Map<string, Job>();
   const merging = new Set<string>();
+  // A watcher start, or a sleep (wall time that ran on while the monotonic clock stood still), restarts watching: workers were
+  // suspended too, so time the watcher did not see never counts toward a stall.
+  const wall = Date.now(), mono = performance.now();
+  if (!memory.clock || wall - memory.clock.wall - (mono - memory.clock.mono) > 60_000) memory.watching = wall;
+  memory.clock = { wall, mono };
   for (const job of jobs) {
     try {
       countJob(job, jobs);
@@ -1840,7 +1845,7 @@ export function cycle(memory: Memory) {
       // Only Claude Code transcripts are read: a run that continues on another host keeps the old run's in its worktree.
       let quiet = false;
       if (job.worktree && (job.host ?? 'claude') === 'claude') {
-        try { quiet = stalled(job, now, lastWrite(job.worktree, configDirs())); } catch (e) { log(`${job.repo}: ${what} ${job.job}: transcripts not read: ${message(e)}`); }
+        try { quiet = stalled(job, now, lastWrite(job.worktree, configDirs()), memory.watching ?? wall); } catch (e) { log(`${job.repo}: ${what} ${job.job}: transcripts not read: ${message(e)}`); }
       }
       const overdue = quiet || late(job, now, cfg.coordinatorHours);
       let s: Status;
@@ -1944,7 +1949,7 @@ export function cycle(memory: Memory) {
       // to the owner (settle), with its question or reason.
       if (job.pr === undefined && !job.alerts && !job.red && !prOf(job)) {
         const question = s.result?.question || (s.status === 'needs-you' ? s.reason || null : null);
-        settle(job, jobs, `The CedarLoom worker for this issue ${question ? 'asked a question' : s.status === 'failed' ? 'failed' : `ended (${s.status})`} after its coordinator ended, without a pull request`, question || s.result?.reason || null);
+        settle(job, jobs, `The CedarLoom worker for this issue ${question ? 'asked a question' : job.outOfTime ? `ran out of time (${limitOf(job)})` : s.status === 'failed' ? 'failed' : `ended (${s.status})`} after its coordinator ended, without a pull request`, question || s.result?.reason || null);
         // Nobody would answer a waiting one with no pull request to ask on.
         if (s.status === 'needs-you') adapter(job.runtime, 'stop', job.job);
         job.handled = true;
