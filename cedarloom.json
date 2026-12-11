@@ -3,13 +3,10 @@
   "sensitivePaths": [".github/scripts/token-budget-block.mjs"],
   "hotFiles": [
     "plugins/cedarloom/watcher/cedarloom.mts",
-    "plugins/cedarloom/test/watch.test.mjs",
+    "plugins/cedarloom/skills/workflow/config.mts",
     "docs/watcher.md",
     "docs/plugins.md",
-    "docs/skills.md",
-    "docs/development.md",
-    "README.md",
-    ".github/workflows/checks.yml"
+    "docs/skills.md"
   ],
   "trustedAuthors": ["coderabbitai[bot]", "dependabot[bot]"]
 }
