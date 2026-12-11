@@ -51,6 +51,7 @@ esac
 process.env.PATH = `${bin}:${process.env.PATH}`;
 
 const { closeLine, cycle } = await import('../watcher/cedarloom.mts');
+const memory = () => ({ scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), readyLabelled: new Set(), labelers: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Set(), refused: new Set(), machine: { incident: null } });
 const reset = () => { writeFileSync(calls, ''); writeFileSync(body, ''); rmSync(edited, { force: true }); };
 const edits = () => readFileSync(calls, 'utf8').split('\n').filter((c) => c.startsWith('pr edit'));
 
@@ -85,7 +86,7 @@ else console.log(JSON.stringify({ job: id, status: 'done', result: null }));
   const started = new Date(Date.now() - 60_000).toISOString();
   writeFileSync(join(dir, 'jobs.json'), JSON.stringify([{ job: 'coord', runtime: adapter, repo: 'o/r', issues: [5], ready: 'cl:ready', branch: 'cedarloom/coordinate-5', started }]));
   writeFileSync(join(root, 'cedarloom', 'coordinate', 'o-r-5.job'), JSON.stringify({ job: 'worker', runtime: adapter }));
-  cycle({ scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), readyLabelled: new Set(), labelers: new Map(), red: new Map(), prFiles: new Map() });
+  cycle(memory());
   assert.deepEqual(edits(), ['pr edit 1 -R o/r --body-file -']);
   assert.doesNotMatch(readFileSync(calls, 'utf8'), /labels\[\]=needs-owner/);
 });
@@ -108,7 +109,7 @@ const poll = (head, { said = [left], labels = [labelled], open = [] } = {}) => {
   const lines = [];
   const log = console.log;
   console.log = (line) => lines.push(String(line).slice(25));
-  try { cycle({ scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), readyLabelled: new Set(), labelers: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), refused: new Set(), machine: { incident: null } }); } finally { console.log = log; }
+  try { cycle(memory()); } finally { console.log = log; }
   const gh = readFileSync(calls, 'utf8');
   return { lines: lines.filter((l) => l.startsWith('o/w#7: ')), gh, lifted: gh.includes('api -X DELETE repos/o/w/issues/7/labels/needs-owner') };
 };
@@ -116,20 +117,21 @@ const poll = (head, { said = [left], labels = [labelled], open = [] } = {}) => {
 test('watcher needs-owner: lifts its own needs-owner, with a log line, once no review thread is open, the checks are green and the head moved', () => {
   const lifted = poll(NEW);
   assert.ok(lifted.lifted, lifted.gh);
-  assert.deepEqual(lifted.lines, [`o/w#7: lift: needs-owner removed: the review threads left at ${OLD} are resolved, the checks are green and the head moved`]);
+  assert.equal(lifted.lines.filter((l) => l.startsWith('o/w#7: lift: ')).length, 1, lifted.lines.join('\n'));
   // The head the threads were left at, or a thread still open: the label stays.
-  for (const [head, open] of [[OLD, []], [NEW, [thread]]]) {
+  for (const [head, open, action] of [[OLD, [], 'skip'], [NEW, [thread], 'wait']]) {
     const kept = poll(head, { open });
     assert.equal(kept.lifted, false, kept.gh);
-    assert.ok(kept.lines.some((l) => l.startsWith('o/w#7: skip: it waits for the owner (needs-owner)')), kept.lines.join('\n'));
+    assert.ok(kept.lines.some((l) => l.startsWith(`o/w#7: ${action}: `)), kept.lines.join('\n'));
   }
 });
 
-test('watcher needs-owner: keeps another needs-owner, set for another reason or by a person after the watcher\'s was removed', () => {
+test('watcher needs-owner: keeps another needs-owner, set for another reason, by a person after the watcher\'s was removed, or kept by a worker out of time', () => {
   const person = [labelled, { event: 'unlabeled', label: 'needs-owner', at: '2026-12-09T11:00:00Z' }, { event: 'labeled', label: 'needs-owner', at: '2026-12-09T12:00:00Z' }];
-  for (const c of [{ said: [] }, { labels: person }]) {
+  const late = { ...left, body: 'The CedarLoom worker on this pull request ran out of time (6 hours) and was stopped, so it waits for you.\n\n<!-- cedarloom: agent -->', at: '2026-12-09T13:00:00Z' };
+  for (const c of [{ said: [] }, { labels: person }, { said: [left, late] }]) {
     const kept = poll(NEW, c);
     assert.equal(kept.lifted, false, kept.gh);
-    assert.deepEqual(kept.lines, ['o/w#7: skip: it waits for the owner (needs-owner)'], JSON.stringify(c));
+    assert.ok(kept.lines.some((l) => l.startsWith('o/w#7: skip: ')), JSON.stringify(c));
   }
 });

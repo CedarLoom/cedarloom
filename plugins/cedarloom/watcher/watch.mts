@@ -42,6 +42,8 @@ export const QUESTION = 'CedarLoom follow-up question:';
 export const questionComment = (question: string) => `${QUESTION}\n\n${question.split(/\r?\n/).map((l) => `> ${l}`).join('\n')}`;
 // The heading of the comment that marks needs-owner as set for review threads still open after their follow-ups; the head follows it.
 const THREADS_LEFT = 'CedarLoom leaves the unresolved review threads to you at';
+// The comment of a worker that ran out of time on a pull request, which sets needs-owner, or keeps one already on for that reason.
+export const OUT_OF_TIME = 'The CedarLoom worker on this pull request ran out of time';
 
 export type Pr = {
   number: number;
@@ -316,7 +318,7 @@ export function decide(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boo
   const counts = followUps(c.texts, c.trust).sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
   const counted = counts.map((t) => Date.parse(t.at));
   // A needs-owner pull request gets every follow-up within the same caps, keeps the label and never merges; where a follow-up would
-  // add the label, it waits. While its question waits for a reply, only a conflict follow-up starts. A reply to the question that set
+  // add the label, it waits. A label set for review threads goes once they are resolved (lift). While its question waits for a reply, only a conflict follow-up starts. A reply to the question that set
   // the label lifts it and brings the change requests along (held let it through).
   const owner = labelled(pr);
   const question = c.resume && owner ? labelComment(c.texts, c.self, c.needsOwner, QUESTION) : null;
@@ -395,11 +397,16 @@ export function decide(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boo
     if (c.paused) return { action: 'wait', reason: `${PAUSED}, no follow-up for ${threads.length} unresolved ${onHead}` };
     return { action: 'follow-up', n: counted.length + 1, head: pr.headRefOid, reasons: [`${threads.length} unresolved ${onHead}`], failed: [], texts: [], threads };
   }
-  // The label the watcher set for the review threads left at a head goes once none is open, the checks are green and the head moved
-  // (threads read above found none). A label set for another reason or by a person stays.
+  // The label the watcher set for the review threads left at a head goes once none is open, the checks are green, the head moved and
+  // nothing else holds the pull request (threads read above found none). A label set for another reason, by a person or kept by a
+  // worker out of time since stays. Open threads wait, uncached, so their resolution alone lifts it.
   const by = owner ? labelComment(c.texts, c.self, c.needsOwner, THREADS_LEFT) : null;
   const from = by?.body.slice(THREADS_LEFT.length + 1, THREADS_LEFT.length + 41);
-  if (from && green && from !== pr.headRefOid && (read || !c.threads().length)) return { action: 'lift', reason: `${NEEDS_OWNER} removed: the review threads left at ${from} are resolved, the checks are green and the head moved` };
+  const late = Date.parse(lastPost(c.texts, c.self, OUT_OF_TIME)?.at ?? '') > Date.parse(by?.at ?? '');
+  if (from && green && from !== pr.headRefOid && !reasons.length && !late) {
+    const open = read ? 0 : c.threads().length;
+    return open ? { action: 'wait', reason: `${waits}: ${open} review thread(s) open, it goes once they are resolved` } : { action: 'lift', reason: `${NEEDS_OWNER} removed: the review threads left at ${from} are resolved, the checks are green and the head moved` };
+  }
   if (owner) return { action: 'skip', reason: waits };
   if (!c.merge) return { action: 'wait', reason: 'merge is off' };
   if (c.paused) return { action: 'wait', reason: `${PAUSED}, no merge` };

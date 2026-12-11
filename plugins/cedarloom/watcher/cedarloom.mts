@@ -33,7 +33,7 @@ import { coordinatorBrief, parkedBehind, paths, pick, PRIORITIES, tier, type Ope
 import { supervise } from './supervisor.mts';
 import { closing, tokensOf, type Calls, type Event, type Outcome, type Tokens } from './tasks.mts';
 import { kept, mergesSince, runBrief, runReport, RUNS, runTitle, scheduled, trigger, type Kept, type Run, type Schedules } from './schedules.mts';
-import { brief, changedOwners, codeOwners, conflicted, countLine, decide, greenWait, held, heldThreads, infraReruns, isRed, labelComment, NEEDS_OWNER, PARKED, parked, PAUSED, POLL, QUESTION, questionComment, rateGate, redBrief, releaseComment, reruns, reviewers, rulesetTeams, sensitiveFiles, SESSION, sessionEnd, skipReason, staleSession, NOT_PASSED, stepLog, wantsReview, watchable, weakenedTests, workerEnd, type Decision, type DefaultHead, type Green, type Listed, type Pr, type RequiredReviewer, type RunJob, type StepLog, type Text, type Thread, type Trust, type WorkflowRun } from './watch.mts';
+import { brief, changedOwners, codeOwners, conflicted, countLine, decide, greenWait, held, heldThreads, infraReruns, isRed, labelComment, NEEDS_OWNER, OUT_OF_TIME, PARKED, parked, PAUSED, POLL, QUESTION, questionComment, rateGate, redBrief, releaseComment, reruns, reviewers, rulesetTeams, sensitiveFiles, SESSION, sessionEnd, skipReason, staleSession, NOT_PASSED, stepLog, wantsReview, watchable, weakenedTests, workerEnd, type Decision, type DefaultHead, type Green, type Listed, type Pr, type RequiredReviewer, type RunJob, type StepLog, type Text, type Thread, type Trust, type WorkflowRun } from './watch.mts';
 
 // pr: its pull request, for a fix worker once it opened one; alerts: the alert keys a fix worker fixes; red: the red default branch
 // commit a fix worker fixes; issue: the owner issue of the failed fix job a fix worker retries, a red fix worker's owner issue, or the
@@ -1837,7 +1837,7 @@ export function cycle(memory: Memory) {
       if (job.outOfTime) {
         // The label first: a failed comment is posted again next poll, a posted one never twice.
         label(job.repo, job.pr);
-        comment(job.repo, job.pr, `The CedarLoom worker on this pull request ran out of time (${WORKER_HOURS} hours) and was stopped, so it waits for you.`);
+        comment(job.repo, job.pr, `${OUT_OF_TIME} (${WORKER_HOURS} hours) and was stopped, so it waits for you.`);
         job.handled = true;
         ended(job, 'timed out');
         log(`${job.repo}#${job.pr}: worker ${job.job} stopped after ${WORKER_HOURS} hours, labelled ${NEEDS_OWNER}`);
