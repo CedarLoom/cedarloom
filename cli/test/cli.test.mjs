@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join, relative, resolve } from 'node:path';
 import { test } from 'node:test';
@@ -31,22 +31,23 @@ test('cli: each command parses to its arguments, and a wrong one is refused', ()
     [['todo', '--script', 'todo.sh'], { name: 'todo', json: false, script: resolve('todo.sh') }],
     [['logs'], { name: 'logs', follow: false, lines: 50 }],
     [['logs', '-n', '5', '-f'], { name: 'logs', follow: true, lines: 5 }],
-    [['config', 'set', 'maxWorkers', '2'], { name: 'config set', key: ['maxWorkers'], value: 2 }],
-    [['config', 'set', 'watch.cleanupTime', '04:30'], { name: 'config set', key: ['watch', 'cleanupTime'], value: '04:30' }],
-    [['config', 'set', 'runtime', 'null'], { name: 'config set', key: ['runtime'], value: null }],
-    [['config', 'set', 'repos.CedarLoom/cedarloom.github.io.readyIssues.enabled', 'true'], { name: 'config set', key: ['repos', 'CedarLoom/cedarloom.github.io', 'readyIssues', 'enabled'], value: true }],
-    [['config', 'set', 'repos.o/site.github.io.dispatchWorkflows', '["snapshots.yml"]'], { name: 'config set', key: ['repos', 'o/site.github.io', 'dispatchWorkflows'], value: ['snapshots.yml'] }],
+    [['config', 'set', 'maxWorkers', '2'], { name: 'config set', scope: 'user', key: ['maxWorkers'], value: 2 }],
+    [['config', 'set', 'watch.cleanupTime', '04:30'], { name: 'config set', scope: 'user', key: ['watch', 'cleanupTime'], value: '04:30' }],
+    [['config', 'set', 'runtime', 'null'], { name: 'config set', scope: 'user', key: ['runtime'], value: null }],
+    [['config', 'set', '--scope', 'project', 'features.monitor', 'true'], { name: 'config set', scope: 'project', key: ['features', 'monitor'], value: true }],
+    [['config', 'set', 'repos.CedarLoom/cedarloom.github.io.readyIssues.enabled', 'true'], { name: 'config set', scope: 'user', key: ['repos', 'CedarLoom/cedarloom.github.io', 'readyIssues', 'enabled'], value: true }],
+    [['config', 'set', 'repos.o/site.github.io.dispatchWorkflows', '["snapshots.yml"]'], { name: 'config set', scope: 'user', key: ['repos', 'o/site.github.io', 'dispatchWorkflows'], value: ['snapshots.yml'] }],
     [['queue'], { name: 'queue', json: false }],
     [['tasks'], { name: 'tasks', args: [] }],
     [['tasks', '--since', '7d', '--json'], { name: 'tasks', args: ['--since', '7d', '--json'] }],
     [['queue', '--json'], { name: 'queue', json: true }],
     [['queue', 'add', 'o/r#12'], { name: 'queue add', issue: 'o/r#12' }],
     [['queue', 'move', 'o/r#12', '1'], { name: 'queue move', issue: 'o/r#12', position: 1 }],
-    [['config', 'set', 'watch.owners.CedarLoom.repos.CedarLoom/cedarloom.github.io.priority', 'high'], { name: 'config set', key: ['watch', 'owners', 'CedarLoom', 'repos', 'CedarLoom/cedarloom.github.io', 'priority'], value: 'high' }],
-    [['config', 'set', 'watch.repos.o/site.priority.io.path', '/srv/site'], { name: 'config set', key: ['watch', 'repos', 'o/site.priority.io', 'path'], value: '/srv/site' }],
-    [['config', 'set', 'watch.repos.o/site.github.io.enabled', 'false'], { name: 'config set', key: ['watch', 'repos', 'o/site.github.io', 'enabled'], value: false }],
+    [['config', 'set', 'watch.owners.CedarLoom.repos.CedarLoom/cedarloom.github.io.priority', 'high'], { name: 'config set', scope: 'user', key: ['watch', 'owners', 'CedarLoom', 'repos', 'CedarLoom/cedarloom.github.io', 'priority'], value: 'high' }],
+    [['config', 'set', 'watch.repos.o/site.priority.io.path', '/srv/site'], { name: 'config set', scope: 'user', key: ['watch', 'repos', 'o/site.priority.io', 'path'], value: '/srv/site' }],
+    [['config', 'set', 'watch.repos.o/site.github.io.enabled', 'false'], { name: 'config set', scope: 'user', key: ['watch', 'repos', 'o/site.github.io', 'enabled'], value: false }],
   ]) assert.deepEqual(parse(argv), command, argv.join(' '));
-  for (const argv of [[], ['begin'], ['start', 'now'], ['pause'], ['pause', 'acme'], ['pause', 'o/r.git'], ['merge', 'yes', 'o/r'], ['watch', 'remove', 'o/r', 'path'], ['watch', 'list', 'acme'], ['config', 'set', 'a..b', '1'], ['config', 'set', '__proto__.maxWorkers', '1'], ['config', 'set', 'merge'], ['watch', 'add', 'o/r', ''], ['logs', '-n'], ['logs', '-n', '-5'], ['logs', '-x'], ['doctor', '--yaml'], ['doctor', '--json', '--json'], ['todo', '--script'], ['todo', '--json', '--script', 'f'], ['report', '3w'], ['report', '--project', '--hash-projects'], ['queue', 'add', 'o/r'], ['queue', 'move', 'o/r#1'], ['queue', 'add', 'o/r#1', '0'], ['queue', 'list'], ['tasks', '--since'], ['tasks', '--yaml'], ['lint', 'a', 'b'], ['lint', '--yaml'], ['lint', '--json', '--json'], ['lint', '']]) {
+  for (const argv of [[], ['begin'], ['start', 'now'], ['pause'], ['pause', 'acme'], ['pause', 'o/r.git'], ['merge', 'yes', 'o/r'], ['watch', 'remove', 'o/r', 'path'], ['watch', 'list', 'acme'], ['config', 'set', 'a..b', '1'], ['config', 'set', '__proto__.maxWorkers', '1'], ['config', 'set', 'merge'], ['config', 'set', '--scope', 'team', 'merge', 'true'], ['config', 'set', '--scope', 'local', 'merge'], ['config', 'set', '--scope'], ['watch', 'add', 'o/r', ''], ['logs', '-n'], ['logs', '-n', '-5'], ['logs', '-x'], ['doctor', '--yaml'], ['doctor', '--json', '--json'], ['todo', '--script'], ['todo', '--json', '--script', 'f'], ['report', '3w'], ['report', '--project', '--hash-projects'], ['queue', 'add', 'o/r'], ['queue', 'move', 'o/r#1'], ['queue', 'add', 'o/r#1', '0'], ['queue', 'list'], ['tasks', '--since'], ['tasks', '--yaml'], ['lint', 'a', 'b'], ['lint', '--yaml'], ['lint', '--json', '--json'], ['lint', '']]) {
     assert.throws(() => parse(argv), Error, argv.join(' '));
   }
 });
@@ -64,7 +65,7 @@ function setup(user) {
   const env = { ...process.env, HOME: home, CLAUDE_CONFIG_DIR: join(home, 'claude'), XDG_CONFIG_HOME: join(home, 'config'), XDG_STATE_HOME: join(home, 'state'), XDG_CACHE_HOME: join(home, 'cache'), CODEX_HOME: join(home, 'codex') };
   delete env.CLAUDE_CODE_PLUGIN_CACHE_DIR;
   const run = (extra) => (...args) => spawnSync(process.execPath, [CLI, ...args], { env: { ...env, ...extra }, encoding: 'utf8' });
-  return { home, file, cli: Object.assign(run({}), { env: run }) };
+  return { home, file, env, cli: Object.assign(run({}), { env: run }) };
 }
 
 test('cli: config set writes only what the loader accepts, and names the user config in a refusal', () => {
@@ -79,6 +80,58 @@ test('cli: config set writes only what the loader accepts, and names the user co
   assert.equal(set.status, 0, set.stderr);
   assert.equal(cli('pause', 'acme/site').status, 0);
   assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), { maxWorkers: 2, watch: { cleanupTime: '04:30', paused: ['acme/site'] } });
+});
+
+// A git repository whose origin is Acme/Site on GitHub, and config set run in it.
+function inRepository(env) {
+  const folder = realpathSync(mkdtempSync(join(tmpdir(), 'cli-repo-')));
+  for (const args of [['init', '--quiet'], ['remote', 'add', 'origin', 'https://github.com/Acme/Site.git']]) assert.equal(spawnSync('git', ['-C', folder, ...args]).status, 0);
+  return { folder, project: join(folder, 'cedarloom.json'), set: (...args) => spawnSync(process.execPath, [CLI, 'config', 'set', ...args], { cwd: folder, env, encoding: 'utf8' }) };
+}
+
+test('cli: config set scope project writes the repository\'s cedarloom.json, and scope local the user config\'s entry of its origin, case aside', () => {
+  const { file, env } = setup('{\n  "repos": {\n    "acme/site": {\n      "merge": true\n    }\n  }\n}\n');
+  const { project, set } = inRepository(env);
+  const toProject = set('--scope', 'project', 'features.judge', 'true');
+  assert.equal(toProject.status, 0, toProject.stderr);
+  assert.deepEqual(JSON.parse(readFileSync(project, 'utf8')), { features: { judge: true } });
+  const toLocal = set('--scope', 'local', 'features.monitor', 'true');
+  assert.equal(toLocal.status, 0, toLocal.stderr);
+  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), { repos: { 'acme/site': { merge: true, features: { monitor: true } } } });
+});
+
+test('cli: config set --scope refuses a key the scope may not hold with the scope\'s rule, and writes nothing', () => {
+  const { env } = setup('{}\n');
+  const { project, set } = inRepository(env);
+  for (const [key, value, rule] of [
+    ['workerPermissionMode', 'auto', /workerPermissionMode: user-only, set it in the user config/],
+    ['features.guard', 'false', /features\.guard: a project config may only turn a feature on; turn it off in the user or local config/],
+  ]) {
+    const refused = set('--scope', 'project', key, value);
+    assert.equal(refused.status, 1);
+    assert.match(refused.stderr, rule);
+    assert.ok(refused.stderr.includes(project), refused.stderr);
+    assert.equal(existsSync(project), false);
+  }
+  // A local value is checked under the project config: a project run time earlier than the local one is refused there.
+  writeFileSync(project, JSON.stringify({ schedules: { runs: { maintain: { time: { at: 'Tue 04:00' } } } } }));
+  const local = set('--scope', 'local', 'schedules.runs.maintain.time.at', 'Wed 04:00');
+  assert.equal(local.status, 1);
+  assert.match(local.stderr, /a project config may only name a later or rarer time/);
+});
+
+test('cli: config set --scope project follows no link the repository holds, and writes nothing outside it', () => {
+  const { home, env } = setup('{}\n');
+  const { folder, project, set } = inRepository(env);
+  const outside = join(home, 'outside.json');
+  writeFileSync(outside, '{}\n');
+  for (const link of [project, `${project}.tmp`]) {
+    symlinkSync(outside, link);
+    assert.equal(set('--scope', 'project', 'features.monitor', 'true').status, 1);
+    assert.equal(readFileSync(outside, 'utf8'), '{}\n');
+    rmSync(link);
+  }
+  assert.deepEqual(readdirSync(folder).filter((f) => f.startsWith('cedarloom')), []);
 });
 
 test('cli: logs prints the last lines of the watcher log, or that there is none', () => {
@@ -384,13 +437,17 @@ test('cli: overview joins the watcher\'s jobs and log with the watched repositor
       { number: 6, title: 'Elsewhere', url: 'https://github.com/x/y/pull/6', repository: { nameWithOwner: 'x/y' }, mergedAt: new Date().toISOString() },
     ] },
     // An alias that fails (a deleted issue) makes gh exit 1 with the rest printed: the pull requests still count.
-    r0: { head: { target: { statusCheckRollup: { state: 'FAILURE' } } }, n7: { title: 'Seven', state: 'OPEN' }, n3: { title: 'Three', state: 'OPEN' }, n8: { title: 'Eight', state: 'OPEN' }, n12: { title: 'Twelve', state: 'OPEN' }, n11: { title: 'Eleven', state: 'MERGED' } },
+    r0: { head: { target: { statusCheckRollup: { state: 'FAILURE' } } }, n7: { title: 'Seven', state: 'OPEN' }, n3: { title: 'Three', state: 'OPEN' }, n8: { title: 'Eight', state: 'OPEN' }, n12: { title: 'Twelve', state: 'OPEN' }, n11: { title: 'Eleven', state: 'MERGED' }, n13: { title: 'Thirteen', state: 'OPEN', issueDependenciesSummary: { blocking: 0 } }, n14: { title: 'Fourteen', state: 'OPEN', issueDependenciesSummary: { blocking: 2 } }, n15: { title: 'Fifteen', state: 'CLOSED', issueDependenciesSummary: { blocking: 0 } } },
     r1: { head: { target: { statusCheckRollup: { state: 'SUCCESS' } } } },
   };
   const bin = join(home, 'bin');
   mkdirSync(bin);
-  writeFileSync(join(bin, 'gh'), `#!/bin/sh\n[ "$1 $2" = "api graphql" ] || exit 1\necho '${JSON.stringify({ data, errors: [{ message: 'Could not resolve' }] })}'\necho 'gh: Could not resolve' >&2\nexit 1\n`, { mode: 0o755 });
+  // The query must read each ready issue's open-blocking count: n13 and n14 with issueDependenciesSummary.
+  writeFileSync(join(bin, 'gh'), `#!/bin/sh\n[ "$1 $2" = "api graphql" ] || exit 1\ncase "$4" in *"n13: issueOrPullRequest(number: 13) { ... on Issue { title state issueDependenciesSummary { blocking } }"*"n14: "*) ;; *) exit 1;; esac\necho '${JSON.stringify({ data, errors: [{ message: 'Could not resolve' }] })}'\necho 'gh: Could not resolve' >&2\nexit 1\n`, { mode: 0o755 });
   const run = cli.env({ PATH: `${bin}:/usr/bin:/bin` });
+  // A blocked and an unblocked ready issue; #15, closed since the watcher's read, is no longer ready.
+  const ready = (number, priority, size, blockers) => ({ number, title: `T${number}`, priority, size, blockers });
+  writeFileSync(join(state, 'ready.json'), JSON.stringify({ 'o/r': { repo: 'o/r', read: '2026-12-09T09:00:02.000Z', issues: [ready(13, 'cl:p1', 'M', ['#14', 'x/y#2']), ready(14, null, null, []), ready(15, null, null, [])] } }));
   writeFileSync(join(state, 'watcher.json'), JSON.stringify({ ended: '2026-12-09T08:00:00.000Z ended: signal SIGTERM', scopes: [{ name: 'host', maxOpenPullRequests: 20, workers: 2, open: 3, starting: 1 }, { name: 'repo o/r', maxWorkers: 2, maxOpenPullRequests: 5, workers: 2, open: 3, starting: 1 }] }));
 
   const out = run('overview', '--json');
@@ -409,6 +466,10 @@ test('cli: overview joins the watcher\'s jobs and log with the watched repositor
     ['o/r ready issues', 'coordinator held: host: ceiling 2'],
     ['o/r main', 'red at abc1234, merges held, owner issue #10'],
   ]);
+  assert.deepEqual(o.ready, [{ repo: 'o/r', read: '2026-12-09T09:00:02.000Z', issues: [
+    { number: 13, title: 'T13', priority: 'cl:p1', size: 'M', blockers: ['#14', 'x/y#2'], blocks: 0 },
+    { number: 14, title: 'T14', priority: null, size: null, blockers: [], blocks: 2 },
+  ] }]);
 
   writeFileSync(join(state, 'order.json'), JSON.stringify(Array.from({ length: 11 }, (_, i) => ({ class: 'ready', source: 'label', repo: 'o/r', number: 20 + i, title: 'T', priority: 'normal', held: null }))));
   assert.deepEqual(JSON.parse(run('overview', '--json').stdout).next.map((r) => r.number), [20, 21, 22, 23, 24, 25, 26, 27, 28, 29]);
@@ -418,6 +479,7 @@ test('cli: overview joins the watcher\'s jobs and log with the watched repositor
   assert.match(text.stdout, /^o\/r#3 .* 2\/2 .* https:\/\/github\.com\/o\/r\/pull\/3\n  needs-owner: 2 follow-ups ran and still a failed check\n/m);
   assert.match(text.stdout, /^o\/r#4 .* A title long enough[^.]*\.\.\. /m);
   assert.match(text.stdout, /^host +2 +3\+1\/20\nrepo o\/r +2\/2 +3\+1\/5$/m);
+  assert.match(text.stdout, /^o\/r +2 +1 +.+ ago$/m);
   for (const line of text.stdout.split('\n')) assert.ok(line.replace(/ *(https:\/\/\S+|URL)$/, '').length <= 80, line);
 });
 

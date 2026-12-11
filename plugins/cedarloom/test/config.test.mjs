@@ -401,10 +401,10 @@ test('config: a project config may only switch off, raise merges.count or name a
 test('config: a repository\'s limits come from its watch entry, else its priority, and a project value counts only below them', () => {
   const limits = (user, project) => resolveConfig({ ...setup({ user, project }), repo: 'owner/repo' }).limits;
   const entry = (e) => ({ watch: { repos: { 'owner/repo': e } } });
-  assert.deepEqual(limits(undefined, undefined), { maxWorkers: 2, maxOpenPullRequests: 5 });
-  assert.deepEqual(limits(entry({ priority: 'high' }), { limits: { maxWorkers: 3 } }), { maxWorkers: 3, maxOpenPullRequests: 8 });
+  assert.deepEqual(limits(undefined, undefined), { maxWorkers: 2, maxOpenPullRequests: 2 });
+  assert.deepEqual(limits(entry({ priority: 'high' }), { limits: { maxWorkers: 3 } }), { maxWorkers: 3, maxOpenPullRequests: 4 });
   assert.deepEqual(limits(entry({ maxWorkers: 6, maxOpenPullRequests: 3 }), { limits: { maxWorkers: 6 } }), { maxWorkers: 6, maxOpenPullRequests: 3 });
-  assert.deepEqual(limits(entry({ priority: 'low' }), { limits: { maxWorkers: 2, maxOpenPullRequests: 6 } }), { maxWorkers: 1, maxOpenPullRequests: 2 });
+  assert.deepEqual(limits(entry({ priority: 'low' }), { limits: { maxWorkers: 2, maxOpenPullRequests: 6 } }), { maxWorkers: 1, maxOpenPullRequests: 1 });
   assert.equal(resolveConfig(setup({ project: { limits: { maxWorkers: 1 } } })).limits, null);
 });
 
@@ -454,6 +454,20 @@ test('config: --json names the files by the layer names default, user, local and
   const printed = spawnSync(process.execPath, [script, '--repository', join(at.project, 'cedarloom.json'), '--repo', 'owner/repo', '--json'], { encoding: 'utf8', env: { ...process.env, ...at.env } });
   assert.equal(printed.status, 0, printed.stderr);
   assert.deepEqual(Object.keys(JSON.parse(printed.stdout).files), ['default', 'user', 'local', 'project']);
+});
+
+test('config: --json gives sources per key: the layer that decides each feature and setting, else default', () => {
+  const at = setup({
+    user: { mode: 'away', maxWorkers: 2, features: { rules: false }, alerts: false, repos: { 'owner/repo': { features: { monitor: true }, hotFiles: ['a.md'], merge: true, readyIssues: { label: 'go' } } }, watch: { repos: { 'owner/repo': { maxOpenPullRequests: 3 } } } },
+    project: { features: { rules: true }, hotFiles: [], alerts: true, merge: true, limits: { maxWorkers: 1 }, schedules: { runs: {} } },
+  });
+  const printed = spawnSync(process.execPath, [script, '--repository', join(at.project, 'cedarloom.json'), '--repo', 'owner/repo', '--json'], { encoding: 'utf8', env: { ...process.env, ...at.env } });
+  assert.equal(printed.status, 0, printed.stderr);
+  const { sources } = JSON.parse(printed.stdout);
+  assert.deepEqual(
+    Object.fromEntries(['features.rules', 'features.monitor', 'features.guard', 'mode', 'maxWorkers', 'hotFiles', 'alerts', 'merge', 'readyIssues.enabled', 'readyIssues.label', 'daysKept', 'limits.maxWorkers', 'limits.maxOpenPullRequests', 'schedules.runs'].map((key) => [key, sources[key]])),
+    { 'features.rules': 'project', 'features.monitor': 'local', 'features.guard': 'default', mode: 'user', maxWorkers: 'user', hotFiles: 'local', alerts: 'user', merge: 'local', 'readyIssues.enabled': 'default', 'readyIssues.label': 'local', daysKept: 'default', 'limits.maxWorkers': 'project', 'limits.maxOpenPullRequests': 'user', 'schedules.runs': 'default' },
+  );
 });
 
 test('config: the hook leaves out a refused project cedarloom.json, naming it and its first refused key, and reads no FIFO or endless file', () => {
