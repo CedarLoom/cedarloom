@@ -9,6 +9,6 @@ The configured reviewers are on the SessionStart model line. A host without that
      - A command's `run` line is one shell line that pipes `review.txt` into `sh -c`. Run it in that folder exactly as printed. Never add a redirection to it or to the command: a `$(cat)` in the command then reads the session's stdin and hangs.
      - A candidate's `run` line is a list of arguments. Run it in that folder as one process with `review.txt` as its stdin.
 3. **Cannot run.** A reviewer's tool is missing, logged out or out of quota, or its run exits non-zero: stop the flow and ask, naming the reviewer and its error. No other reviewer stands in for it.
-4. **Findings format.** One entry per finding: id (`<reviewer>-<n>`), file and line, severity (Blocking, Important or Minor), evidence, proposed change.
+4. **Findings format.** One entry per finding: id (`<reviewer>-<n>`), file and line, severity (Blocking, Important or Minor), the tag Pre-existing where it applies ([review-findings.md](review-findings.md)), evidence, proposed change.
 5. **Merge.** This session drops duplicates (the same defect at the same file and line), keeping the first reviewer's. It checks each finding at its file and line ([review-findings.md](review-findings.md)), then takes or rejects it with a one-line reason. The fix round fixes the taken ones.
 6. **Report.** The report and the pull request body (the `pr` kind's `review` field) list the findings taken and rejected per reviewer.

@@ -46,6 +46,4 @@ Risk: routine (ordering only)
 
 ## Open questions
 None.
-
-Spec check: none
 EOF

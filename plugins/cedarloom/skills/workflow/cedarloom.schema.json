@@ -138,7 +138,7 @@
             { "$ref": "#/$defs/grade" },
             { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/role" } }
           ],
-          "description": "The reviewers of a change: a grade, or a list of reviewers, each a grade or a list of candidates, each reviewer reviewing the same diff; the docs pass runs them as its analysts. A project config adds reviewers to those of your user config and never removes one. The strongest Claude candidate of the reviewers also runs the critical flow's spec check and recheck.",
+          "description": "The reviewers of a change: a grade, or a list of reviewers, each a grade or a list of candidates, each reviewer reviewing the same diff; the docs pass runs them as its analysts. A project config adds reviewers to those of your user config and never removes one. The strongest Claude candidate of the reviewers also runs the critical flow's recheck.",
           "default": "frontier"
         },
         "light": {
