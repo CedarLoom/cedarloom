@@ -9,7 +9,7 @@ import { brokenConfig } from './broken-config.mjs';
 
 const HOOK = fileURLToPath(new URL('../hooks/working-rules.mts', import.meta.url));
 const ENV = process.env;
-// A machine config that holds features, as XDG_CONFIG_HOME for the hook.
+// A user config that holds features, as XDG_CONFIG_HOME for the hook.
 const config = (features) => {
   const home = mkdtempSync(join(tmpdir(), 'working-rules-config-'));
   mkdirSync(join(home, 'cedarloom'));
@@ -65,7 +65,7 @@ test('working rules hook: a config that cannot be resolved still adds the rules 
   assert.match(out.hookSpecificOutput.additionalContext, /working rules hook could not load its config/);
 });
 
-// A machine config whose rules.extra names a file in its folder, with text when given, and other keys; or the config's raw text.
+// A user config whose rules.extra names a file in its folder, with text when given, and other keys; or the config's raw text.
 const organization = (text, other = {}, raw) => {
   const home = mkdtempSync(join(tmpdir(), 'working-rules-org-'));
   mkdirSync(join(home, 'cedarloom'));
@@ -88,7 +88,7 @@ test('working rules hook: the organization rules file follows the working rules,
   }
 });
 
-test('working rules hook: an organization rules file that is missing or too long, or a machine config naming rules that is no JSON, is not added and warns the user', () => {
+test('working rules hook: an organization rules file that is missing or too long, or a user config naming rules that is no JSON, is not added and warns the user', () => {
   for (const [text, reason, raw] of [[undefined, 'ENOENT'], ['x'.repeat(9_000), '9000'], [undefined, '', '{ "rules": { "extra": "/x" }, }'], [undefined, '', '{"rules"'], [undefined, '', '{ "r\\u0075les": {} ']]) {
     const { file, env } = organization(text, {}, raw);
     const out = start(env);

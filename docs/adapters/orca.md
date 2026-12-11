@@ -4,7 +4,7 @@ Runs CedarLoom's workers in [Orca](https://github.com/stablyai/orca). Each worke
 
 ## Install
 
-The adapter ships in the `cedarloom` plugin, as one command that Node.js runs as it is. Choose it by setting the machine config's `runtime` to `"orca"` ([adapters for other runtimes](../runtime-adapters.md#adapters-for-other-runtimes)). Nothing else installs.
+The adapter ships in the `cedarloom` plugin, as one command that Node.js runs as it is. Choose it by setting the user config's `runtime` to `"orca"` ([adapters for other runtimes](../runtime-adapters.md#adapters-for-other-runtimes)). Nothing else installs.
 
 ## What the runtime must provide
 

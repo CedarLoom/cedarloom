@@ -98,7 +98,7 @@
     },
     {
       "name": "setup",
-      "description": "Sets up CedarLoom for a repository and this machine in Claude Code, Codex, Antigravity and OpenCode: by default a basic setup (the machine config, the watched repository and the labels); full adds repo config, feature and model questions, and offers of AGENTS.md, an issue template, a dev container and release config. Use when the user asks to set up, onboard, update, or audit a project's agent setup.",
+      "description": "Sets up CedarLoom for a repository and this machine in Claude Code, Codex, Antigravity and OpenCode: by default a basic setup (the user config, the watched repository and the labels); full adds repo config, feature and model questions, and offers of AGENTS.md, an issue template, a dev container and release config. Use when the user asks to set up, onboard, update, or audit a project's agent setup.",
       "autoinvoke": false
     },
     {

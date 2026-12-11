@@ -2,7 +2,7 @@ import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 
-// The environment of a hook whose config cannot be resolved: a machine config with features and a repos section, so the loader
+// The environment of a hook whose config cannot be resolved: a user config with features and a repos section, so the loader
 // asks git for origin's URL, and a git first on PATH that exits 3. state is the hook's XDG_STATE_HOME.
 export function brokenConfig(features) {
   const home = mkdtempSync(join(tmpdir(), 'broken-config-'));

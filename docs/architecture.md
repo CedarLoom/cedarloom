@@ -15,7 +15,7 @@ CedarLoom is one plugin, [plugins/cedarloom](../plugins/cedarloom), and one comm
 | Runtime adapters | [adapter](../plugins/cedarloom/adapter) | One command per runtime with `start`, `status`, `stop`, `continue` and `cleanup`. The plain adapter runs headless workers in git worktrees; the terminal runtime and the adapters for Orca, T3 Code, Herdr and Paseo run them elsewhere. | The watcher or a coordinator calls them. |
 | Watcher | [watcher](../plugins/cedarloom/watcher) | A Node process under a supervisor. It polls GitHub every 3 minutes, follows up and merges pull requests, starts coordinators for ready issues, fix workers for alerts and a red default branch, and scheduled audits. | From `cedarloom start` to `cedarloom stop`. It runs no model itself. |
 | Pipeline | [pipeline](../plugins/cedarloom/pipeline) | Step scripts with fixed outcomes. `issue.mts` reads an issue into one trusted value for a brief. Nothing starts the runner yet. | A coordinator runs `issue.mts`. |
-| CLI | [cli](../cli) | Starts and steers the watcher and edits the machine config. It runs the installed plugin's scripts as child processes and imports no plugin code. | You run it in a terminal. |
+| CLI | [cli](../cli) | Starts and steers the watcher and edits the user config. It runs the installed plugin's scripts as child processes and imports no plugin code. | You run it in a terminal. |
 
 The Claude Code files are the source of the host files: `host-files.mjs` writes the Codex, Antigravity and OpenCode files from them ([Hosts](plugins.md#hosts)). Every host runs the same hook scripts.
 
@@ -50,8 +50,8 @@ CedarLoom keeps its state in files and on GitHub, never in a running process alo
 
 | State | Where | Written by |
 |---|---|---|
-| Machine config | `$XDG_CONFIG_HOME/cedarloom/cedarloom.json`, with a `repos["<owner/repo>"]` section per repository | you, `setup` and `cedarloom config` |
-| Repository config | `cedarloom.json` in the repository root, committed; it can only tighten the machine config ([Features](plugins.md#features), [Config](watcher.md#config)) | the repository's maintainers |
+| User config | `$XDG_CONFIG_HOME/cedarloom/cedarloom.json`, with a `repos["<owner/repo>"]` section per repository | you, `setup` and `cedarloom config` |
+| Project config | `cedarloom.json` in the repository root, in git; it can only tighten the user config ([Features](plugins.md#features), [Config](watcher.md#config)) | the repository's maintainers |
 | Watcher state | `$XDG_STATE_HOME/cedarloom/watcher/`: `jobs.json` (its workers), `alerts.json`, `schedules.json`, `queue.json`, `order.json`, `limits.json`, `tasks.jsonl`, `watcher.json` and `watcher.log` | the watcher |
 | Watcher clones | `$XDG_DATA_HOME/cedarloom/clones/<owner>/<repo>` | the watcher |
 | Coordinator briefs | `$XDG_STATE_HOME/cedarloom/coordinate/`: one brief and one `.job` file per worker | the coordinator |
@@ -69,9 +69,9 @@ CedarLoom keeps its state in files and on GitHub, never in a running process alo
 Under one gh login, you, the watcher and every worker post as the same account. Trust therefore rests on who wrote a text and on checks in code, not on who posted it.
 
 - **Text.** Issue and pull request text counts only from the repository owner, a collaborator with write access or a login in `trustedAuthors`. Other text never reaches a brief ([Untrusted input](plugins.md#untrusted-input), [Trusted text](watcher.md#trusted-text)). Text with the line `<!-- cedarloom: agent -->` is an agent's and never counts as an instruction or a reply.
-- **Config.** A committed `cedarloom.json` can turn a feature on, add sensitive paths and lower limits. It cannot turn a feature off, turn `merge` on or raise a limit, so a cloned repository cannot weaken what you set on this machine.
+- **Config.** A project config (`cedarloom.json`) can turn a feature on, add sensitive paths and lower limits. It cannot turn a feature off, turn `merge` on or raise a limit, so a cloned repository cannot weaken what you set on this machine.
 - **Pull requests.** The watcher follows up and merges only pull requests by its own login, a `trustedAuthors` login or a code owner, and never one from a fork.
-- **Merge.** CI, GitHub's merge state, the sensitive paths and the test check gate a merge; a review comment is advisory. The watcher merges only where the machine config turns `merge` on, and never a change to its own merge code, the agent instructions or the CI workflows ([Sensitive paths](watcher.md#sensitive-paths)).
+- **Merge.** CI, GitHub's merge state, the sensitive paths and the test check gate a merge; a review comment is advisory. The watcher merges only where the user config turns `merge` on, and never a change to its own merge code, the agent instructions or the CI workflows ([Sensitive paths](watcher.md#sensitive-paths)).
 - **Sessions.** The GitHub guard refuses merges, releases, admin operations and token commands in every session and subagent ([GitHub guard](plugins.md#github-guard)). It stops a session that forgets, not one that works around it, so protect the default branch with a ruleset as well.
-- **Workers.** A worker runs unattended in the machine config's `workerPermissionMode`, with your host sign-in, git credentials and `gh` login ([Command](runtime-adapters.md#command)). Run unattended work only on a machine or container you can restore, with tokens scoped to the repositories it needs.
+- **Workers.** A worker runs unattended in the user config's `workerPermissionMode`, with your host sign-in, git credentials and `gh` login ([Command](runtime-adapters.md#command)). Run unattended work only on a machine or container you can restore, with tokens scoped to the repositories it needs.
 - **Releases.** No session and no watcher publishes a release: releases stay yours ([Releasing](releasing.md)).

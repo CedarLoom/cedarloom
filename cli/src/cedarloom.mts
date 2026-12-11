@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // The cedarloom command (cli/README.md): runs the watcher and the config loader of the installed CedarLoom plugin as child
-// processes from its install folder, and edits the machine config. It imports no plugin code and keeps no state of its own but
+// processes from its install folder, and edits the user config. It imports no plugin code and keeps no state of its own but
 // doctor's cache of the CedarLoom Directory's data and the status line's counts.
 import { spawn, spawnSync, type SpawnSyncOptions } from 'node:child_process';
 import { closeSync, existsSync, fstatSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statfsSync, statSync, utimesSync, writeFileSync } from 'node:fs';
@@ -15,7 +15,7 @@ const PLUGIN = 'cedarloom';
 const SOURCE = 'CedarLoom/cedarloom#stable';
 // Antigravity installs the plugin folder of that branch; the same command again replaces the installed copy.
 const AGY_INSTALL = `agy plugin install https://github.com/${SOURCE.replace('#', '/tree/')}/plugins/${PLUGIN}`;
-// The hosts whose plugin install this command runs, by the machine config's pluginHost: each one's name, install command and update
+// The hosts whose plugin install this command runs, by the user config's pluginHost: each one's name, install command and update
 // commands, and whether an update replaces the installed folder in place. Antigravity has no update command: installing again
 // replaces its copy.
 type PluginHost = 'claude' | 'codex' | 'antigravity';
@@ -53,10 +53,10 @@ export const USAGE = `usage: cedarloom <command>
   update                           update the plugin host's plugin and this command, and restart a running watcher; its workers keep running
   config show [--json]             the config here, with the layer of each model role and the instruction layers the rules hook adds
   config compare                   each host's config against CedarLoom's suggestions, as JSON
-  config set <key> <value>         set a machine config key: a dotted path, a JSON value or text; null removes it
+  config set <key> <value>         set a user config key: a dotted path, a JSON value or text; null removes it
   lint [<path>] [--json]           check the agent instruction files of a repository (the current folder): skill, agent and command
                                    front matter, dead links, imports and paths, CLAUDE.md beside AGENTS.md, long files; exit 1 on an error
-  doctor [--json]                  check the plugin host's plugin, gh, Claude Code, cswap, free disk, the machine config, usage lines, rulesets, the watcher and each host's hooks; advise on installed skills
+  doctor [--json]                  check the plugin host's plugin, gh, Claude Code, cswap, free disk, the user config, usage lines, rulesets, the watcher and each host's hooks; advise on installed skills
   todo [--json | --script <file>]  the open steps only the owner can take, or one bash script that runs them, each after a y/N
   ${REPORT_USAGE}
                                    the most used tools, skills and subagents of your sessions, and a chart page of them
@@ -249,13 +249,13 @@ const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 // The object at key in doc, made when missing.
 function section(doc: Doc, key: string): Doc {
   const found = doc[key] ?? (doc[key] = {});
-  if (!isObject(found)) throw new Error(`${key} in the machine config is no object`);
+  if (!isObject(found)) throw new Error(`${key} in the user config is no object`);
   return found;
 }
 // The list at key in doc, made when missing.
 function listOf(doc: Doc, key: string): string[] {
   const found = doc[key] ?? (doc[key] = []);
-  if (!(Array.isArray(found) && found.every((v) => typeof v === 'string'))) throw new Error(`${key} in the machine config is no list of names`);
+  if (!(Array.isArray(found) && found.every((v) => typeof v === 'string'))) throw new Error(`${key} in the user config is no list of names`);
   return found;
 }
 const add = (list: string[], name: string) => { if (!list.some((n) => same(n, name))) list.push(name); };
@@ -263,7 +263,7 @@ const drop = (list: string[], name: string) => { for (let i = list.length - 1; i
 // The key of repo in a section keyed by owner/repo, as it is written there, or repo.
 const keyOf = (doc: Doc, repo: string) => Object.keys(doc).find((k) => same(k, repo)) ?? repo;
 
-// The machine config after the command: a change to the parsed file, without checking it (write does).
+// The user config after the command: a change to the parsed file, without checking it (write does).
 export function edit(doc: Doc, c: Command): Doc {
   if (c.name === 'config set') {
     let at = doc;
@@ -350,10 +350,10 @@ function installOf(host: PluginHost): Install | undefined {
   return typeof agy?.['path'] === 'string' && isAbsolute(agy['path']) ? { folder: agy['path'], version: typeof agy['version'] === 'string' ? agy['version'] : 'unknown' } : undefined;
 }
 
-// The host whose install this command runs: the machine config's pluginHost, read here since the loader is the plugin's own, claude
+// The host whose install this command runs: the user config's pluginHost, read here since the loader is the plugin's own, claude
 // without the file or the key. Any other value is refused, as the loader refuses it, so no install the owner did not name runs.
 function pluginHost(): PluginHost {
-  const file = machineFile();
+  const file = userFile();
   let doc: unknown;
   try { doc = JSON.parse(readFileSync(file, 'utf8')); } catch (e) {
     if ((e as NodeJS.ErrnoException).code === 'ENOENT') return 'claude';
@@ -361,7 +361,7 @@ function pluginHost(): PluginHost {
   }
   return hostIn(doc, file);
 }
-// The host a machine config document names, read from file.
+// The host a user config document names, read from file.
 function hostIn(doc: unknown, file: string): PluginHost {
   if (!isObject(doc)) throw new Error(`${file}: not a JSON object, fix it first`);
   const host = doc['pluginHost'];
@@ -370,15 +370,15 @@ function hostIn(doc: unknown, file: string): PluginHost {
   throw new Error(`pluginHost in ${file}: must be one of ${Object.keys(PLUGIN_HOSTS).join(', ')}`);
 }
 const pluginInstall = () => installOf(pluginHost());
-// Help prints it in place of the host when the machine config cannot name one.
-const hostLine = () => { try { return `plugin host: ${PLUGIN_HOSTS[pluginHost()].name} (pluginHost in ${machineFile()}, claude by default)`; } catch (e) { return `plugin host: ${(e as Error).message}`; } };
+// Help prints it in place of the host when the user config cannot name one.
+const hostLine = () => { try { return `plugin host: ${PLUGIN_HOSTS[pluginHost()].name} (pluginHost in ${userFile()}, claude by default)`; } catch (e) { return `plugin host: ${(e as Error).message}`; } };
 
 let warned = false;
 // The install folder of the plugin host's plugin, with a warning when its version differs from this command's. Throws when it is not
 // installed there.
 function pluginFolder(host = pluginHost()): string {
   const install = installOf(host);
-  if (!install) throw new Error(`the plugin ${PLUGIN}@${MARKETPLACE} is not installed in ${PLUGIN_HOSTS[host].name}, the plugin host (pluginHost in ${machineFile()}): ${PLUGIN_HOSTS[host].install}`);
+  if (!install) throw new Error(`the plugin ${PLUGIN}@${MARKETPLACE} is not installed in ${PLUGIN_HOSTS[host].name}, the plugin host (pluginHost in ${userFile()}): ${PLUGIN_HOSTS[host].install}`);
   if (install.version !== VERSION && !warned) {
     warned = true;
     console.error(`warning: cedarloom ${VERSION} runs ${PLUGIN} ${install.version}; update both to one version: cedarloom update`);
@@ -402,16 +402,16 @@ function watcher<T = Record<string, unknown>>(...args: string[]): T {
   return JSON.parse(out.stdout);
 }
 
-// The machine config, as the loader finds it: $XDG_CONFIG_HOME when absolute, else ~/.config.
-const machineFile = () => {
+// The user config, as the loader finds it: $XDG_CONFIG_HOME when absolute, else ~/.config.
+const userFile = () => {
   const xdg = process.env['XDG_CONFIG_HOME'];
   return join(xdg && isAbsolute(xdg) ? xdg : join(homedir(), '.config'), 'cedarloom', 'cedarloom.json');
 };
 
-// Changes the machine config by c, after the watcher's own loader accepted the result, through a temporary file and a rename, and
+// Changes the user config by c, after the watcher's own loader accepted the result, through a temporary file and a rename, and
 // wakes a running watcher so it reads it.
 function write(c: Command) {
-  const file = machineFile();
+  const file = userFile();
   let text = '{}';
   try { text = readFileSync(file, 'utf8'); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; }
   let doc: unknown;
@@ -431,7 +431,7 @@ function write(c: Command) {
   } finally {
     rmSync(check, { recursive: true, force: true });
   }
-  // Onto a link's target, so a linked machine config (dotfiles, say) stays a link.
+  // Onto a link's target, so a linked user config (dotfiles, say) stays a link.
   let target = file;
   try { target = realpathSync(file); } catch { mkdirSync(dirname(file), { recursive: true }); }
   writeFileSync(`${target}.tmp`, next);
@@ -729,18 +729,18 @@ async function doctor(json: boolean) {
     else line('claude-code', !below(have, min), `Claude Code ${have.join('.')}${below(have, min) ? `, below the minimum ${min.join('.')}: claude update` : ''}`);
 
     const cfg = run(process.execPath, [loaderPath(), '--json']);
-    line('config', cfg.status === 0, cfg.status === 0 ? `machine config ${machineFile()}` : `machine config: ${cfg.stderr}`);
+    line('config', cfg.status === 0, cfg.status === 0 ? `user config ${userFile()}` : `user config: ${cfg.stderr}`);
     if (cfg.status === 0) {
-      // The repositories the machine config names; the rest of watch.owners need discovery, which the watcher does.
+      // The repositories the user config names; the rest of watch.owners need discovery, which the watcher does.
       let doc: { repos?: Doc } = {};
-      try { doc = JSON.parse(readFileSync(machineFile(), 'utf8')); } catch { /* none: the loader accepted that */ }
+      try { doc = JSON.parse(readFileSync(userFile(), 'utf8')); } catch { /* none: the loader accepted that */ }
       const resolved = JSON.parse(cfg.stdout) as Resolved;
       if (usageOff) line('usage-lines', null, 'usage lines unused: usage.enabled is false in host.json');
       // A plugin older than this command prints no usage lines.
       else if (!isObject(resolved.usage?.lines)) line('usage-lines', false, `usage lines not read: the installed plugin's loader prints none; update it to ${VERSION}: cedarloom update`);
       else for (const [host, l] of Object.entries(resolved.usage.lines)) {
         if (host === 'claude' && cswap) usageLinesOfCswap(line);
-        else line(`usage-lines:${host}`, true, `${host} usage lines (5-hour/weekly) from ${l.layer === 'machine' ? 'the machine config' : 'the default'}: ${l.fiveHour}/${l.weekly}%`);
+        else line(`usage-lines:${host}`, true, `${host} usage lines (5-hour/weekly) from ${l.layer === 'user' ? 'the user config' : 'the default'}: ${l.fiveHour}/${l.weekly}%`);
       }
       for (const repo of new Set([...entryNames(resolved), ...Object.keys(doc.repos ?? {})].filter((r) => !r.startsWith('//')))) {
         const rules = run('gh', ['api', `repos/${repo}/rulesets`, '--jq', 'length']);
@@ -1112,14 +1112,14 @@ const gh = (...args: string[]) => {
   if (out.status !== 0) throw new Error(`gh ${args.slice(0, 2).join(' ')}: ${out.stderr.split('\n')[0] || `exit status ${out.status}`}`);
   return out.stdout;
 };
-// The loader's config outside any project folder: the machine config's, for one repository with --repo, input on stdin.
+// The loader's config outside any project folder: the user config's, for one repository with --repo, input on stdin.
 function resolved(input: string | undefined, ...args: string[]) {
   const out = run(process.execPath, [loaderPath(), ...args, '--json'], { cwd: tmpdir(), ...(input === undefined ? {} : { input }) });
-  if (out.status !== 0) throw new Error(`machine config: ${out.stderr}`);
+  if (out.status !== 0) throw new Error(`user config: ${out.stderr}`);
   return JSON.parse(out.stdout) as Resolved;
 }
 type WatchEntry = { path?: string; priority?: string; enabled?: boolean };
-type Resolved = { merge: boolean; runtime: string; maxWorkers: number | 'auto'; usage: { lines: Record<string, { fiveHour: number; weekly: number; layer: 'machine' | 'default' }> }; watch: { owners: Record<string, { priority?: string; enabled?: boolean; repos: Record<string, WatchEntry> }>; repos: Record<string, WatchEntry> } };
+type Resolved = { merge: boolean; runtime: string; maxWorkers: number | 'auto'; usage: { lines: Record<string, { fiveHour: number; weekly: number; layer: 'user' | 'default' }> }; watch: { owners: Record<string, { priority?: string; enabled?: boolean; repos: Record<string, WatchEntry> }>; repos: Record<string, WatchEntry> } };
 // Whether the watcher touches repo, as enabledOf in the plugin's watcher/order.mts decides: its own entry's enabled, else its owner's, else true.
 function enabledOf({ watch }: Resolved, repo: string): boolean {
   const owner = Object.entries(watch.owners).find(([login]) => same(login, repo.split('/')[0] ?? ''))?.[1];
@@ -1201,7 +1201,7 @@ function allGreen(rollup: CheckRun[]) {
 const mergeable = (pr: Pr) => pr.state === 'OPEN' && !pr.isDraft && !labelled(pr, 'cl:session') && pr.mergeStateStatus === 'CLEAN' && allGreen(pr.statusCheckRollup);
 // Why the watcher leaves a mergeable pull request to the owner whatever merge says (skipReason in the plugin's watcher/watch.mts).
 const ownersMerge = (pr: Pr) => (labelled(pr, 'needs-owner') ? 'labelled needs-owner' : pr.isCrossRepository ? 'from a fork' : pr.headRefName.startsWith('release-please--') ? 'a release-please pull request' : null);
-// merge as the watcher reads it: the machine config with the cedarloom.json of the default branch, when there is one.
+// merge as the watcher reads it: the user config with the cedarloom.json of the default branch, when there is one.
 const merges = new Map<string, boolean>();
 function mergeOn(repo: string): boolean {
   let on = merges.get(repo);
@@ -1632,7 +1632,7 @@ function compare(): { rows: Row[]; folders: Partial<Record<HostName, string>> } 
   // OpenCode loads the plugin folder its global config's plugins list names, relative to that file; a later "-<id>" entry, or a
   // pattern of it ("-*", "-<prefix>.*"), turns it off and a later "<id>" back on.
   // shortcut: reads opencode.json as plain JSON (no comments, not opencode.jsonc) and IDs only after the folder's entry; parse JSONC if a setup goes unseen.
-  const openFile = join(dirname(dirname(machineFile())), 'opencode', 'opencode.json');
+  const openFile = join(dirname(dirname(userFile())), 'opencode', 'opencode.json');
   const openAgents = join(dirname(openFile), 'agents');
   const openPlugins = onPath('opencode') ? (readJson(openFile) as { plugins?: unknown } | undefined)?.plugins : undefined;
   const entries = Array.isArray(openPlugins) ? openPlugins : [];
@@ -1673,15 +1673,15 @@ function compare(): { rows: Row[]; folders: Partial<Record<HostName, string>> } 
   let suggested: Resolved;
   try { suggested = resolved(['--repository', '-'], { cwd: empty, input: '{}', env: { ...process.env, XDG_CONFIG_HOME: empty } }); } finally { rmSync(empty, { recursive: true, force: true }); }
   const actual = resolved([process.cwd()]);
-  // The fix of a feature goes to the last layer that sets it, which the loader takes: the committed file, the machine config's
-  // repos section (files.local names it as <machine config> repos["<owner/repo>"]), else the machine config.
-  const committedFile = actual.files['committed'];
+  // The fix of a feature goes to the last layer that sets it, which the loader takes: the project config, the user config's
+  // repos section (files.local names it as <user config> repos["<owner/repo>"]), else the user config.
+  const projectFile = actual.files['project'];
   const localRepo = /repos\[(".*")\]$/.exec(actual.files['local'] ?? '')?.[1];
   const featureFix = (key: string, on: boolean) => {
     const setIn = (doc: unknown) => isObject(doc) && isObject(doc['features']) && typeof doc['features'][key] === 'boolean';
-    if (committedFile && setIn(readJson(committedFile))) return `edit features.${key} in ${committedFile}`;
+    if (projectFile && setIn(readJson(projectFile))) return `edit features.${key} in ${projectFile}`;
     const repo = localRepo === undefined ? undefined : String(JSON.parse(localRepo));
-    const repos = (readJson(machineFile()) as { repos?: Doc } | undefined)?.repos;
+    const repos = (readJson(userFile()) as { repos?: Doc } | undefined)?.repos;
     if (repo !== undefined && setIn(repos?.[repo])) return `cedarloom config set repos.${repo}.features.${key} ${on}`;
     return `cedarloom config set features.${key} ${on}`;
   };
@@ -1697,10 +1697,10 @@ function compare(): { rows: Row[]; folders: Partial<Record<HostName, string>> } 
     // Each reviewer as its grade and row on the host, its candidate list in order, or a command by its text.
     const reviewers = (r: Resolved) => r.models.review.map((v) => (v['command'] !== undefined ? `command ${v['command']}` : typeof v['grade'] === 'string' ? `${v['grade']} ${pair(r, v)}` : (v['candidates'] as Doc[]).map((c) => [c['host'], c['model'], c['effort']].filter(Boolean).join(' ')).join(' or '))).join('; ');
     const verifier = (r: Resolved) => (host === 'claude-code' ? model(r.verifier) : 'default');
-    // A default role differs only by the machine config's row of its grade.
+    // A default role differs only by the user config's row of its grade.
     const fix = (role: string, v: Doc | undefined) => {
       const layer = v?.['layer'];
-      if (layer === 'machine') return `cedarloom config set models.${role} null`;
+      if (layer === 'user') return `cedarloom config set models.${role} null`;
       if ((layer === 'default' || layer === undefined) && typeof v?.['grade'] === 'string') return `cedarloom config set grades.${own}.${v['grade']} null`;
       return `edit models.${role} in ${actual.files[String(layer)] ?? 'the layer cedarloom config show names'}`;
     };

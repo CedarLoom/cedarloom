@@ -16,7 +16,7 @@ The rules, skills, agents and hooks name no host and no runtime. Two thin layers
 ## Consequences
 
 - A new host needs host notes, generated host files and a run of the session features ([Supported hosts](../stack.md#supported-hosts)). The config loader's `HOSTS` list must name it, and the watcher's host lists must name it to run its workers and read its usage.
-- A new runtime needs one adapter that keeps the contract. A built-in adapter also joins `ADAPTERS` in `adapter/runtime.mts`, so the machine config's `runtime` key can name it; the key can instead name the absolute path of an adapter outside the plugin.
+- A new runtime needs one adapter that keeps the contract. A built-in adapter also joins `ADAPTERS` in `adapter/runtime.mts`, so the user config's `runtime` key can name it; the key can instead name the absolute path of an adapter outside the plugin.
 - A feature a host cannot support shows as "no" or "partial" in the hosts table and in its host notes. The rules, skills and hooks do not branch on the host.
 - Text for agents refers to "your host notes" instead of a command, tool or prefix.
 - Every adapter keeps to the contract's surface, even where its runtime offers more.

@@ -6,7 +6,7 @@ This adapter keeps the [runtime adapter contract](../runtime-adapters.md) of Ced
 
 ## Install
 
-The adapter ships in the `cedarloom` plugin, as one command that Node.js runs as it is. Choose it by setting the machine config's `runtime` to `"herdr"` ([adapters for other runtimes](../runtime-adapters.md#adapters-for-other-runtimes)). Nothing else installs. It needs Node.js 22.18 or later.
+The adapter ships in the `cedarloom` plugin, as one command that Node.js runs as it is. Choose it by setting the user config's `runtime` to `"herdr"` ([adapters for other runtimes](../runtime-adapters.md#adapters-for-other-runtimes)). Nothing else installs. It needs Node.js 22.18 or later.
 
 ## What the runtime must provide
 

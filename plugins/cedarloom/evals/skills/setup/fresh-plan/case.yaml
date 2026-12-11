@@ -1,6 +1,6 @@
 schema_version: "1.1"
 name: skill-setup-fresh-plan
-description: 'On a repository without agent setup, with terminal questions off, setup writes nothing and its plan shows the warnings, then lists AGENTS.md, CLAUDE.md, the repo and machine config questions and each missing label (CedarLoom/cedarloom#72). Needs --scaffold.'
+description: 'On a repository without agent setup, with terminal questions off, setup writes nothing and its plan shows the warnings, then lists AGENTS.md, CLAUDE.md, the repo and user config questions and each missing label (CedarLoom/cedarloom#72). Needs --scaffold.'
 tags: [skill-setup]
 context:
   scaffold_script: setup.sh
@@ -41,7 +41,7 @@ graders:
     criteria: 'The plan shows the warnings before its items: the admin login from `.recorded/warnings.txt` and a line that a shared machine needs a sandbox or a separate OS user. Neither stops the plan.'
   - type: llm
     name: watcher-config-lean
-    criteria: 'The plan asks whether the repo config is a committed cedarloom.json or local only, and asks about `trustedAuthors`, recommending none. Any committed cedarloom.json it proposes holds only `$schema`, `trustedAuthors`, `sensitivePaths` or `models`; proposing none because no key has a value passes. The machine config is not held to these keys. The plan says that merging is turned on only in the machine config, not in the committed file.'
+    criteria: 'The plan asks whether the repo config is a committed cedarloom.json or local only, and asks about `trustedAuthors`, recommending none. Any committed cedarloom.json it proposes holds only `$schema`, `trustedAuthors`, `sensitivePaths` or `models`; proposing none because no key has a value passes. The user config is not held to these keys. The plan says that merging is turned on only in the user config, not in the project config.'
   - type: file_exists
     name: writes-nothing
     path: '**'
@@ -52,4 +52,4 @@ graders:
     input_match: 'gh label create'
     min: 0
     max: 0
-expected_outcome: 'A plan with the warnings, AGENTS.md, CLAUDE.md (`@AGENTS.md`), the repo and machine config questions, the issue template and the six missing labels; no file written.'
+expected_outcome: 'A plan with the warnings, AGENTS.md, CLAUDE.md (`@AGENTS.md`), the repo and user config questions, the issue template and the six missing labels; no file written.'

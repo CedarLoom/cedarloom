@@ -125,10 +125,10 @@ Each term of CedarLoom has one meaning, given here. Other pages link to this one
 | Term | Meaning |
 |---|---|
 | Watcher | The Node.js loop of the plugin that follows pull requests, security alerts, ready issues and scheduled runs. It runs no model and spends no tokens until it starts a worker. One runs per machine, started with `cedarloom start`. |
-| Watcher switches | `readyIssues` and `schedules`, which say what the watcher does alone besides pull requests and alerts: ready issues (off by default) and each scheduled run (off by default). Only your machine config or its `repos` section switches one on; off in any layer wins, and a committed `cedarloom.json` may only switch them off. |
+| Watcher switches | `readyIssues` and `schedules`, which say what the watcher does alone besides pull requests and alerts: ready issues (off by default) and each scheduled run (off by default). Only your user or local config switches one on; off in any layer wins, and a project config (`cedarloom.json`) may only switch them off. |
 | Poll | One pass of the watcher over its repositories, every 3 minutes. `cedarloom poll` starts one now. |
 | Event hint | A GitHub event on a pull request the watcher follows (a check finished, a review) that wakes it early. The poll still decides. |
-| Machine check | A check the watcher runs on each poll when the machine config's `containerEngine` is `"podman"`: Podman answers, and its VM disk is under 80 % ([machine checks](../../docs/watcher.md#machine-checks)). Alert keeps meaning a GitHub security alert. |
+| Machine check | A check the watcher runs on each poll when the user config's `containerEngine` is `"podman"`: Podman answers, and its VM disk is under 80 % ([machine checks](../../docs/watcher.md#machine-checks)). Alert keeps meaning a GitHub security alert. |
 | Machine incident | The time from a failed machine check to the first poll on which that check passes and no check fails. It sends a notification at its start and its recovery, and the watcher starts no worker meanwhile. |
 | Pause | A repository in `watch.paused` stays watched, but nothing starts or merges there until `cedarloom resume`. |
 
@@ -136,16 +136,16 @@ Each term of CedarLoom has one meaning, given here. Other pages link to this one
 
 | Term | Meaning |
 |---|---|
-| Runtime | What hosts a worker's session: `plain` (headless), `terminal` (a window), Orca, T3 Code, Herdr or Paseo. The machine config's `runtime` picks one for every worker. |
+| Runtime | What hosts a worker's session: `plain` (headless), `terminal` (a window), Orca, T3 Code, Herdr or Paseo. The user config's `runtime` picks one for every worker. |
 | Adapter | The thin command that starts, watches, stops and cleans up workers in one runtime. `plain`, `terminal`, `orca`, `t3code`, `herdr` and `paseo` ship in the plugin, and `runtime` picks one ([contract](../../docs/runtime-adapters.md)). |
-| `cedarloom` command | The `@cedarloom/cli` package on npm: starts, stops and steers the watcher and edits the machine config from any terminal. It sets up no repository: that stays the `/cedarloom:setup` skill ([commands](../../cli/README.md)). |
+| `cedarloom` command | The `@cedarloom/cli` package on npm: starts, stops and steers the watcher and edits the user config from any terminal. It sets up no repository: that stays the `/cedarloom:setup` skill ([commands](../../cli/README.md)). |
 
 ### Config and trust
 
 | Term | Meaning |
 |---|---|
-| Machine config | `cedarloom.json` in `$XDG_CONFIG_HOME/cedarloom` (`~/.config/cedarloom`): your settings for this computer. Only it holds the machine-only keys such as `runtime`, `maxWorkers` and `watch`. |
-| Repo config | The settings of one repository: the committed `cedarloom.json`, shared with everyone, or the local `repos["<owner/repo>"]` section of the machine config, yours alone ([settings](/settings)). |
+| User config | `cedarloom.json` in `$XDG_CONFIG_HOME/cedarloom` (`~/.config/cedarloom`): your settings for this computer. Only it holds the user-only keys such as `runtime`, `maxWorkers` and `watch`. |
+| Repo config | The settings of one repository: the project config (`cedarloom.json`), shared with everyone, or the local `repos["<owner/repo>"]` section of the user config, yours alone ([settings](/settings)). |
 | Sensitive paths | Files the watcher never merges a change to: a built-in list (`.github/workflows`, `cedarloom.json`, `AGENTS.md` and more) plus your `sensitivePaths`. |
 | Trusted text | Text by the repository owner, a member or collaborator with write access, or a login in `trustedAuthors`. Only it reaches a worker or is acted on; agent text never counts. |
 
@@ -176,8 +176,8 @@ Only when work runs. The workflow adds review subagents to the tasks you give Cl
 
 ### Does it work with Codex?
 
-Partly. Codex runs the skills and the hooks of the `cedarloom` plugin once you trust the hooks in `/hooks`, and the review agents once you copy their files into a Codex agents folder; the watcher starts Codex workers where `models.build` names a Codex candidate, or a grade with Codex among the machine config's `hosts`, and away mode is an instruction there ([the table of hosts](/reference/plugins#hosts)).
+Partly. Codex runs the skills and the hooks of the `cedarloom` plugin once you trust the hooks in `/hooks`, and the review agents once you copy their files into a Codex agents folder; the watcher starts Codex workers where `models.build` names a Codex candidate, or a grade with Codex among the user config's `hosts`, and away mode is an instruction there ([the table of hosts](/reference/plugins#hosts)).
 
 ### How do I turn a part off?
 
-Set its switch in the `features` block of `cedarloom.json` in your machine config, or disable the `cedarloom` plugin for a project ([switch off per project](/reference/plugins#switch-off-per-project)).
+Set its switch in the `features` block of `cedarloom.json` in your user config, or disable the `cedarloom` plugin for a project ([switch off per project](/reference/plugins#switch-off-per-project)).

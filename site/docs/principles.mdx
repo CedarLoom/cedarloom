@@ -45,7 +45,7 @@ In depth: [GitHub guard](/reference/plugins#github-guard)
 
 ## Untrusted input
 
-Anyone can write an issue or a comment, and that text can try to give the agent instructions. So the coordinator passes workers only [trusted text](/concepts#terms), and the watcher acts only on it. Its authors are the repository owner, the people listed under `trustedAuthors` in the machine config or `cedarloom.json`, and members or collaborators with write access. An author they cannot check counts as untrusted.
+Anyone can write an issue or a comment, and that text can try to give the agent instructions. So the coordinator passes workers only [trusted text](/concepts#terms), and the watcher acts only on it. Its authors are the repository owner, the people listed under `trustedAuthors` in the user config or `cedarloom.json`, and members or collaborators with write access. An author they cannot check counts as untrusted.
 
 <TrustCheck />
 
@@ -72,7 +72,7 @@ Some controls of the `cedarloom` plugin are code: a hook or the watcher checks t
 | The watcher merges only a head that stays green for 3 minutes after it first sees it green, with GitHub's merge state `CLEAN` and a default branch that is not red, never with `--admin` or `--auto` | [`watcher/watch.mts`](../../plugins/cedarloom/watcher/watch.mts), [`cedarloom.mts`](../../plugins/cedarloom/watcher/cedarloom.mts), [`merge.mjs`](../../plugins/cedarloom/watcher/merge.mjs) | Only with [`merge`](/settings#merge) on |
 | The watcher refuses a merge that touches a sensitive path, deletes a test file or adds `.only(` or `.skip(` | [`watcher/merge-checks.mjs`](../../plugins/cedarloom/watcher/merge-checks.mjs), [`policy.mjs`](../../plugins/cedarloom/watcher/policy.mjs), [`watch.mts`](../../plugins/cedarloom/watcher/watch.mts) | JS and TS test files only |
 | The watcher acts only on trusted text, and never takes text with the agent line as a person's reply or request | [`pipeline/precheck.mjs`](../../plugins/cedarloom/pipeline/precheck.mjs), [`thread.mjs`](../../plugins/cedarloom/pipeline/thread.mjs), [`watcher/watch.mts`](../../plugins/cedarloom/watcher/watch.mts) | |
-| A committed `cedarloom.json` cannot turn a feature off, turn `merge` on, set machine-only keys, lower a model role or remove a reviewer or sensitive path | [`skills/workflow/config.mts`](../../plugins/cedarloom/skills/workflow/config.mts) | |
+| A project config (`cedarloom.json`) cannot turn a feature off, turn `merge` on, set user-only keys, lower a model role or remove a reviewer or sensitive path | [`skills/workflow/config.mts`](../../plugins/cedarloom/skills/workflow/config.mts) | |
 
 ### Instructions only
 

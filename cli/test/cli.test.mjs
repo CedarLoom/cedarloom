@@ -50,7 +50,7 @@ test('cli: each command parses to its arguments, and a wrong one is refused', ()
   }
 });
 
-// A Claude Code config whose installed plugin list names this repository's cedarloom plugin, a machine config holding machine,
+// A Claude Code config whose installed plugin list names this repository's cedarloom plugin, a user config holding machine,
 // and an empty watcher state; returns a run of the command line.
 function setup(machine) {
   const home = mkdtempSync(join(tmpdir(), 'cli-'));
@@ -66,7 +66,7 @@ function setup(machine) {
   return { home, file, cli: Object.assign(run({}), { env: run }) };
 }
 
-test('cli: config set writes only what the loader accepts, and names the machine config in a refusal', () => {
+test('cli: config set writes only what the loader accepts, and names the user config in a refusal', () => {
   const machine = '{\n  "maxWorkers": 2\n}\n';
   const { file, cli } = setup(machine);
   const refused = cli('config', 'set', 'maxWorkers', '0');
@@ -126,7 +126,7 @@ test('cli: doctor prints each host\'s usage lines and their source, and fails cs
   const read = lines();
   assert.deepEqual(Object.values(read).map((c) => c.status), ['pass', 'pass', 'pass']);
   assert.match(read['usage-lines:claude'].text, /cswap\b.*95\/98% account 1\b.*85\/98% account 2\b/);
-  assert.match(read['usage-lines:codex'].text, /machine config.*80\/95%/);
+  assert.match(read['usage-lines:codex'].text, /user config.*80\/95%/);
   assert.match(read['usage-lines:antigravity'].text, /default.*90\/95%/);
   cswap('exit 2');
   assert.equal(lines()['usage-lines:claude'].status, 'fail');
@@ -489,7 +489,7 @@ console.log(JSON.stringify(cmd === 'status' ? { job: id, status: 'running', bran
   }
 });
 
-test('cli: each command runs the install of the machine config\'s pluginHost, and update runs that host\'s update commands', () => {
+test('cli: each command runs the install of the user config\'s pluginHost, and update runs that host\'s update commands', () => {
   const { home, file, cli } = setup('{}\n');
   const bin = join(home, 'bin');
   mkdirSync(bin);

@@ -1,5 +1,5 @@
 // SessionStart hook: adds the working rules (instructions/global.md) to the context of a session, then the organization's rules file
-// (rules.extra of the machine config), unless the feature rules is off. At SubagentStart (Claude Code alone) it adds sections 7 and 8
+// (rules.extra of the user config), unless the feature rules is off. At SubagentStart (Claude Code alone) it adds sections 7 and 8
 // of the rules to each subagent but the plugin's own, which carry their own lines; a subagent's brief carries the rest.
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -39,7 +39,7 @@ if (org && 'error' in org) {
   const warning = `cedarloom: the organization rules file (rules.extra) was not added: ${org.error}`;
   process.stderr.write(`${warning}\n`);
   warnings.push(warning);
-  context.push("CedarLoom: this machine's organization rules file (rules.extra) could not be added; the hook's warning names the error. Do no work in this session: tell the user to fix rules.extra in the machine config, and end.");
+  context.push("CedarLoom: this machine's organization rules file (rules.extra) could not be added; the hook's warning names the error. Do no work in this session: tell the user to fix rules.extra in the user config, and end.");
 } else if (org && config) context.push(`${config.ORGANIZATION_HEADING}${org.text}`);
 
 process.stdout.write(JSON.stringify({ ...(warnings.length ? { systemMessage: warnings.join('\n') } : {}), ...(context.length ? { hookSpecificOutput: { hookEventName: event, additionalContext: context.join('\n') } } : {}) }));
