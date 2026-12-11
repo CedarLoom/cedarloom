@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -51,12 +51,59 @@ test('report: the page holds each ended task of the watcher with its day, outcom
   const page = readFileSync(join(root, 'state', 'cedarloom', 'report.html'), 'utf8');
   const data = JSON.parse(/<script type="application\/json" id="data">(.*?)<\/script>/s.exec(page)[1]);
   // Merged with nothing against it: 75 of the 75 known points. Not merged and without CI or tokens: rounds 15 and owner 10 of 75.
-  const row = { before: false, hours: null, rounds: 0, shares: { time: {}, tokens: null }, model: null, host: null, pr: null, issue: null };
+  const row = { before: false, hours: null, lead: null, rounds: 0, shares: { time: {}, tokens: null }, model: null, host: null, tokens: null, pr: null, issue: null };
   assert.deepEqual(data.tasks, [
     { ...row, day: '2026-11-01', outcome: 'failed', repo: 'acme/widget', score: 33, host: 'claude', work: 'issue', issue: 8 },
     { ...row, day: '2026-11-01', outcome: 'failed', repo: 'acme/tool', score: 33, host: 'claude', work: 'fix', issue: 20 },
     { ...row, day: '2026-11-02', outcome: 'merged', repo: 'acme/widget', score: 100, hours: 0, work: 'follow-up', pr: 7 },
     { ...row, day: '2026-11-02', outcome: 'closed', repo: 'acme/tool', score: 33, work: 'follow-up', pr: 9 },
+  ]);
+});
+
+test('report: a merged issue gets its hours from the ready label, its tokens per host and model, and the log its held starts per reason', () => {
+  const root = mkdtempSync(join(tmpdir(), 'report-'));
+  const watcher = join(root, 'state', 'cedarloom', 'watcher');
+  const bin = join(root, 'bin');
+  mkdirSync(watcher, { recursive: true });
+  mkdirSync(bin);
+  mkdirSync(join(root, 'config', 'cedarloom'), { recursive: true });
+  writeFileSync(join(root, 'config', 'cedarloom', 'cedarloom.json'), JSON.stringify({ features: { monitor: true }, readyIssues: { label: 'cl:ready-for-agent' } }));
+  // gh prints what its --jq keeps of the issue events: the label (lower case) and time of each labelled event; issue 6 cannot be read.
+  writeFileSync(join(bin, 'gh'), `#!${process.execPath}
+const path = process.argv[4];
+if (path === 'repos/acme/widget/issues/5/events') process.stdout.write('bug\\t2026-11-01T20:00:00Z\\ncl:ready-for-agent\\t2026-11-01T21:00:00Z\\ncl:ready-for-agent\\t2026-11-01T22:00:00Z\\ncl:ready-for-agent\\t2026-11-03T08:00:00Z\\n');
+else { process.stderr.write('HTTP 404: Not Found'); process.exit(1); }
+`, { mode: 0o755 });
+  const tokens = (host, model, account, input) => ({ host, model, account, input_tokens: input, output_tokens: 10, cache_creation_input_tokens: 5, cache_read_input_tokens: 1000 });
+  const job = (repo, issue, pr, at, spent) => ({ event: 'ended', at, repo, issue, pr, job: `j${issue}`, kind: 'build', start: '2026-11-02T08:00:00.000Z', outcome: null, runtime: 'plain', host: 'claude', tokens: spent });
+  writeFileSync(join(watcher, 'tasks.jsonl'), lines([
+    job('acme/widget', 5, 7, '2026-11-02T09:00:00.000Z', [tokens('claude', 'opus', 'a1', 100), tokens('claude', 'opus', 'b2', 200), tokens('codex', 'gpt-5', null, 50)]),
+    { ...closed('acme/widget', 7, '2026-11-02T10:00:00.000Z'), issue: 5 },
+    job('acme/tool', 6, 8, '2026-11-02T09:00:00.000Z', null),
+    { ...closed('acme/tool', 8, '2026-11-02T11:00:00.000Z'), issue: 6 },
+  ]));
+  writeFileSync(join(watcher, 'watcher.log'), [
+    '2026-11-02T09:00:00.000Z acme/widget#5: not picked: blocked by #4, behind acme/widget#3',
+    '2026-11-02T09:05:00.000Z acme/widget ready issues: coordinator held: host: claude opus: limit 2, full; usage-5h: claude 5-hour room 40 points',
+    '2026-11-02T09:10:00.000Z acme/widget#5: not picked: #9 changes hot file docs/a.md',
+    '2026-11-02T09:20:00.000Z acme/widget ready issues: coordinator 1234 started for #5',
+    '2026-11-03T09:10:00.000Z acme/tool#6: not picked: blocked by #4',
+    'not a log line',
+  ].join('\n'));
+  const r = spawnSync(process.execPath, [SCRIPT, '--since', 'all'], { env: { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`, CLAUDE_CONFIG_DIR: FIXTURES, CODEX_HOME: join(FIXTURES, 'codex'), HOME: root, XDG_STATE_HOME: join(root, 'state'), XDG_CONFIG_HOME: join(root, 'config') }, encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stderr, /the ready label of 1 merged issues not read/);
+  const data = JSON.parse(/<script type="application\/json" id="data">(.*?)<\/script>/s.exec(readFileSync(join(root, 'state', 'cedarloom', 'report.html'), 'utf8'))[1]);
+  // The last ready label before the merge at 10:00: 12 hours; cache reads and accounts left out of the tokens.
+  assert.deepEqual(data.tasks.map(({ repo, lead, tokens }) => ({ repo, lead, tokens })), [
+    { repo: 'acme/widget', lead: 12, tokens: [{ host: 'claude', model: 'opus', tokens: 330 }, { host: 'codex', model: 'gpt-5', tokens: 65 }] },
+    { repo: 'acme/tool', lead: null, tokens: null },
+  ]);
+  assert.deepEqual(data.held, [
+    { day: '2026-11-02', reason: 'blocked', count: 1 },
+    { day: '2026-11-02', reason: 'hot file', count: 1 },
+    { day: '2026-11-02', reason: 'usage', count: 1 },
+    { day: '2026-11-03', reason: 'blocked', count: 1 },
   ]);
 });
 
