@@ -269,7 +269,7 @@ Under one gh login the watcher, the workers and you post as the same account, so
 
 ## Config
 
-The keys live in the config the plugin's loader resolves ([Model map](plugins.md#model-map)): the user config `~/.config/cedarloom/cedarloom.json`, its `repos["<owner/repo>"]` section and the repository's `cedarloom.json`. `cedarloom config show` prints the config for the current folder; `cedarloom config set`, `watch`, `pause`, `resume` and `merge` change the user config, checked by the loader first ([the `cedarloom` command](../cli/README.md)). The watcher reads the user config on each poll.
+The keys live in the config the plugin's loader resolves ([Model map](plugins.md#model-map)): the user config `~/.config/cedarloom/cedarloom.json`, its `repos["<owner/repo>"]` section and the repository's `cedarloom.json`. `cedarloom config show` prints the config for the current folder and the layer that set each value; `cedarloom config set` changes the user config, its local entry or the project config (`--scope`), and `watch`, `pause`, `resume` and `merge` the user config, each checked by the loader first ([the `cedarloom` command](../cli/README.md)). The watcher reads the user config on each poll.
 
 | Key | Layers | Default | Rule |
 |---|---|---|---|

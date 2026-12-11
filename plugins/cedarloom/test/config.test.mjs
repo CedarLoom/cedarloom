@@ -456,6 +456,17 @@ test('config: --json names the files by the layer names default, user, local and
   assert.deepEqual(Object.keys(JSON.parse(printed.stdout).files), ['default', 'user', 'local', 'project']);
 });
 
+test('config: --json gives sources per key: the last layer that sets each feature and setting, else default', () => {
+  const at = setup({ user: { mode: 'away', maxWorkers: 2, features: { rules: false }, repos: { 'owner/repo': { features: { monitor: true }, hotFiles: ['a.md'] } } }, project: { features: { rules: true }, hotFiles: ['b.md'] } });
+  const printed = spawnSync(process.execPath, [script, '--repository', join(at.project, 'cedarloom.json'), '--repo', 'owner/repo', '--json'], { encoding: 'utf8', env: { ...process.env, ...at.env } });
+  assert.equal(printed.status, 0, printed.stderr);
+  const { sources } = JSON.parse(printed.stdout);
+  assert.deepEqual(
+    Object.fromEntries(['features.rules', 'features.monitor', 'features.guard', 'mode', 'maxWorkers', 'hotFiles', 'daysKept'].map((key) => [key, sources[key]])),
+    { 'features.rules': 'project', 'features.monitor': 'local', 'features.guard': 'default', mode: 'user', maxWorkers: 'user', hotFiles: 'project', daysKept: 'default' },
+  );
+});
+
 test('config: the hook leaves out a refused project cedarloom.json, naming it and its first refused key, and reads no FIFO or endless file', () => {
   // Linux only: /proc/self/pagemap reads as a regular file of size 0 that never ends.
   const plant = [

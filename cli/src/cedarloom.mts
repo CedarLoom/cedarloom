@@ -51,9 +51,12 @@ export const USAGE = `usage: cedarloom <command>
   pause | resume <owner/repo>      start and merge nothing in a watched repository, or again
   merge on | off <owner/repo>      let the watcher merge there, or not
   update                           update the plugin host's plugin and this command, and restart a running watcher; its workers keep running
-  config show [--json]             the config here, with the layer of each model role and the instruction layers the rules hook adds
+  config show [--json]             the config here, with the layer that set each model role, feature and setting and the instruction layers the rules hook adds
   config compare                   each host's config against CedarLoom's suggestions, as JSON
-  config set <key> <value>         set a user config key: a dotted path, a JSON value or text; null removes it
+  config set [--scope user|project|local] <key> <value>
+                                   set a config key: a dotted path, a JSON value or text; null removes it. user (the default): the
+                                   user config; project: the cedarloom.json of the repository whose top folder is here; local: the
+                                   user config's repos entry of the repository whose origin is here
   lint [<path>] [--json]           check the agent instruction files of a repository (the current folder): skill, agent and command
                                    front matter, dead links, imports and paths, CLAUDE.md beside AGENTS.md, long files; exit 1 on an error
   doctor [--json]                  check the plugin host's plugin, gh, Claude Code, cswap, free disk, the user config, usage lines, rulesets, the watcher and each host's hooks; advise on installed skills
@@ -79,12 +82,16 @@ export type Command =
   | { name: 'logs'; follow: boolean; lines: number }
   | { name: 'pause' | 'resume'; repo: string }
   | { name: 'merge'; on: boolean; repo: string }
-  | { name: 'config set'; key: string[]; value: unknown }
+  | { name: 'config set'; scope: ConfigScope; key: string[]; value: unknown }
   | { name: 'report'; since: string; host?: string; project?: string; hashProjects: boolean }
   | { name: 'lint'; path: string; json: boolean }
   | { name: 'queue'; json: boolean } | { name: 'queue add' | 'queue move'; issue: string; position?: number } | { name: 'queue remove'; issue: string };
 
 class Usage extends Error {}
+
+// The config files config set writes, named as the loader names its layers.
+const SCOPES = ['user', 'project', 'local'] as const;
+type ConfigScope = (typeof SCOPES)[number];
 
 const repoArg = (value: string | undefined) => {
   if (!value || !REPO.test(value) || /\.git$/i.test(value)) throw new Usage(`not a repository as owner/repo: ${value ?? '(none)'}`);
@@ -95,6 +102,7 @@ const repoArg = (value: string | undefined) => {
 export function parse(argv: string[]): Command {
   const [first = '', second, third, fourth, ...extra] = argv;
   if (first === 'report') return report(argv.slice(1));
+  if (first === 'config' && second === 'set') return configSet(argv.slice(2));
   const count = (n: number) => { if (argv.length !== n) throw new Usage(`${first}: wrong number of arguments`); };
   if (extra.length) throw new Usage('too many arguments');
   switch (first) {
@@ -192,10 +200,7 @@ export function parse(argv: string[]): Command {
         count(2);
         return { name: 'config compare' };
       }
-      if (second !== 'set') throw new Usage('config show | compare | set <key> <value>');
-      count(4);
-      if (!third || third.split('.').some((k) => !k || k === '__proto__')) throw new Usage(`not a key: ${third ?? '(none)'}`);
-      return { name: 'config set', key: keyPath(third), value: valueOf(fourth ?? '') };
+      throw new Usage('config show | compare | set [--scope user|project|local] <key> <value>');
     default:
       throw new Usage(first ? `unknown command: ${first}` : 'no command');
   }
@@ -215,6 +220,17 @@ function report(args: string[]): Command {
     } else throw new Usage(`report: not an argument here: ${arg}`);
   }
   return c;
+}
+
+// config set's arguments: [--scope <scope>] <key> <value>.
+function configSet(args: string[]): Command {
+  const scoped = args[0] === '--scope';
+  const scope = scoped ? args[1] : 'user';
+  const [key, value, ...extra] = args.slice(scoped ? 2 : 0);
+  if (!SCOPES.includes(scope as ConfigScope)) throw new Usage(`config set: --scope must be one of ${SCOPES.join(', ')}`);
+  if (value === undefined || extra.length) throw new Usage('config set: wrong number of arguments');
+  if (!key || key.split('.').some((k) => !k || k === '__proto__')) throw new Usage(`not a key: ${key || '(none)'}`);
+  return { name: 'config set', scope: scope as ConfigScope, key: keyPath(key), value: valueOf(value) };
 }
 
 // The keys of a repository's section, as the loader names them (the plugin's skills/workflow/config.mts).
@@ -408,26 +424,45 @@ const userFile = () => {
   return join(xdg && isAbsolute(xdg) ? xdg : join(homedir(), '.config'), 'cedarloom', 'cedarloom.json');
 };
 
-// Changes the user config by c, after the watcher's own loader accepted the result, through a temporary file and a rename, and
-// wakes a running watcher so it reads it.
+// Changes the config file of c's scope (the user config for any other command) by c, after the watcher's own loader accepted the
+// result, through a temporary file and a rename, and wakes a running watcher so it reads it.
 function write(c: Command) {
-  const file = userFile();
+  const scope = c.name === 'config set' ? c.scope : 'user';
+  // The repository here, as the loader finds it from origin: the local scope's section, and the local layer a project value is checked over.
+  let repo: string | null = null;
+  if (scope !== 'user') {
+    const here = run(process.execPath, [loaderPath(), process.cwd(), '--json']);
+    if (here.status !== 0) throw new Error(`not written: the config here is refused, fix it first:\n${here.stderr}`);
+    repo = (JSON.parse(here.stdout) as { repo: string | null }).repo;
+  }
+  if (scope === 'local' && !repo) throw new Error('--scope local: no origin here names a GitHub repository');
+  // The project config is the repository's own file: only its top folder, where git keeps .git, holds it.
+  if (scope === 'project' && !existsSync(join(process.cwd(), '.git'))) throw new Error('--scope project: run it in the top folder of a git repository');
+  const file = scope === 'project' ? join(process.cwd(), 'cedarloom.json') : userFile();
   let text = '{}';
   try { text = readFileSync(file, 'utf8'); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; }
   let doc: unknown;
   try { doc = JSON.parse(text); } catch (e) { throw new Error(`${file}: not valid JSON, fix it first: ${(e as Error).message}`); }
   if (!isObject(doc)) throw new Error(`${file}: not a JSON object, fix it first`);
-  const edited = edit(doc, c);
+  const repos = isObject(doc['repos']) ? doc['repos'] : {};
+  const edited = edit(doc, c.name === 'config set' && repo && scope === 'local' ? { ...c, key: ['repos', keyOf(repos, repo), ...c.key] } : c);
   const next = `${JSON.stringify(edited, null, 2)}\n`;
   // The host the result names checks it, so a change of pluginHost needs only the new host's install.
-  const loader = loaderPath(hostIn(edited, file));
+  const loader = loaderPath(scope === 'project' ? undefined : hostIn(edited, file));
   const check = mkdtempSync(join(tmpdir(), 'cedarloom-'));
   try {
     const candidate = join(check, 'cedarloom', 'cedarloom.json');
     mkdirSync(dirname(candidate));
     writeFileSync(candidate, next);
-    const out = run(process.execPath, [loader, '--json'], { cwd: check, env: { ...process.env, XDG_CONFIG_HOME: check } });
+    const named = repo ? ['--repo', repo] : [];
+    // A project config is checked over the user config and the local section, as the hooks read it.
+    const out = scope === 'project'
+      ? run(process.execPath, [loader, '--repository', candidate, ...named, '--json'], { cwd: check })
+      : run(process.execPath, [loader, ...named, '--json'], { cwd: check, env: { ...process.env, XDG_CONFIG_HOME: check } });
     if (out.status !== 0) throw new Error(`not written: the loader refuses the result:\n${out.stderr.replaceAll(candidate, file)}`);
+    // A project key this plugin version does not know is written, as a newer version's may be, and named.
+    const { ignored } = JSON.parse(out.stdout) as { ignored: string[] };
+    if (ignored.length) console.error(`warning: ${file}: keys this plugin version does not know, ignored: ${ignored.join(', ')}`);
   } finally {
     rmSync(check, { recursive: true, force: true });
   }
@@ -1682,7 +1717,7 @@ function compare(): { rows: Row[]; folders: Partial<Record<HostName, string>> } 
     if (projectFile && setIn(readJson(projectFile))) return `edit features.${key} in ${projectFile}`;
     const repo = localRepo === undefined ? undefined : String(JSON.parse(localRepo));
     const repos = (readJson(userFile()) as { repos?: Doc } | undefined)?.repos;
-    if (repo !== undefined && setIn(repos?.[repo])) return `cedarloom config set repos.${repo}.features.${key} ${on}`;
+    if (repo !== undefined && setIn(repos?.[repo])) return `cedarloom config set --scope local features.${key} ${on}`;
     return `cedarloom config set features.${key} ${on}`;
   };
   for (const host of installedHosts) {
