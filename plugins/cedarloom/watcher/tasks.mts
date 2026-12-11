@@ -166,9 +166,11 @@ function since(value: string): string {
   return new Date(at).toISOString();
 }
 
-const total = (t: Tokens[] | null) => t?.reduce((s, r) => s + r.input_tokens + r.output_tokens + r.cache_creation_input_tokens, 0);
+export const total = (t: Tokens[] | null) => t?.reduce((s, r) => s + r.input_tokens + r.output_tokens + r.cache_creation_input_tokens, 0);
+// Whether each of a task's workers' tokens are known.
+export const tokensKnown = (t: Task) => t.jobs.length > 0 && t.jobs.every((j) => j.tokens);
 // A task's tokens (input, output and cache writes), null unless each of its workers' are known.
-const spentBy = (t: Task) => (t.jobs.length && t.jobs.every((j) => j.tokens) ? t.jobs.reduce((s, j) => s + total(j.tokens)!, 0) : null);
+const spentBy = (t: Task) => (tokensKnown(t) ? t.jobs.reduce((s, j) => s + total(j.tokens)!, 0) : null);
 const clamp = (x: number) => Math.min(1, Math.max(0, x));
 // The follow-up and conflict workers a task took.
 export const rounds = (t: Task) => t.counts.followUps + t.counts.conflicts;

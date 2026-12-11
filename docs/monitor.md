@@ -10,10 +10,11 @@ Shows what your agents do: a [mishap log](plugins.md#mishap-log) with `/mishaps`
 
 `cedarloom report [24h | 7d | 30d | all] [--since <period or date>] [--host <host>] [--project <name>] [--hash-projects]` runs `scan.mts` and prints one table: the ten most used tools, skills and subagents of the period (default `7d`), each with its host and error count. `--host claude`, `codex` or `antigravity` keeps one host's sessions.
 
-Then it runs `report.mts`, which writes one HTML page to `${XDG_STATE_HOME:-~/.local/state}/cedarloom/report.html` and prints its path. The page takes the same arguments (the mishap charts always cover the whole log), holds the output of `scan.mts --json` and `mishap.mts list --json` and the [watcher's finished tasks](#task-records) and nothing else, and opens offline from the file, in light and dark. It shows:
+Then it runs `report.mts`, which writes one HTML page to `${XDG_STATE_HOME:-~/.local/state}/cedarloom/report.html` and prints its path. The page takes the same arguments (the mishap charts always cover the whole log), holds the output of `scan.mts --json` and `mishap.mts list --json`, the [watcher's finished tasks](#task-records) and its [held starts](#held-starts) and nothing else, and opens offline from the file, in light and dark. It shows:
 
-- tiles for sessions, tool calls, tool error rate, tokens (input, output and cache writes), and the task merge rate, mean [task score](#task-scores), median hours to merge and mean rounds to merge, each with a sparkline per day; a task tile also shows its value in the period before, as long as this one (none for `all`);
-- tokens per day, split by model or by host with a toggle, the task outcomes per day, the task score, hours to merge and rounds to merge per day, and the tool error rate per day;
+- tiles for sessions, tool calls, tool error rate, tokens (input, output and cache writes), and the task merge rate, mean [task score](#task-scores), median hours to merge, mean rounds to merge, median hours from ready to merge and mean tokens per merge, each with a sparkline per day; a task tile also shows its value in the period before, as long as this one (none for `all`);
+- tokens per day, split by model or by host with a toggle, the task outcomes per day, the task score, hours to merge, rounds to merge and hours from ready to merge per day, and the tool error rate per day;
+- the merges per day per repository, the held starts of the period by reason, and the tokens per merge by model and host: each pair's tokens over the merged tasks whose tokens are known, so the bars add up to the mean tokens per merge;
 - the [phase shares](#phase-shares): each phase's mean share of a task's time and of its tokens, in this period and the one before;
 - the task metrics and the largest share of time and of tokens per repository, model, host or work class with a toggle, this period beside the one before; a task's model and host are the model and the host with its most tokens summed over its workers (its first worker's host where none are known), its work class `fix` (it has a worker for a red default branch or a security alert), `issue` (a ready issue) or `follow-up` (a pull request alone);
 - the ten tasks of the period with the lowest scores, each linked to its pull request or issue on GitHub (no link for a hashed or `local/` repository), with its largest share of time;
@@ -51,7 +52,7 @@ It skips records it does not know and counts the lines it cannot parse. `--proje
 
 ## What is stored
 
-The scan writes no file, the report only its page or its [shareable summary](#shareable-summary), and none of them makes a network call; nothing leaves the machine. Its output, the table or the JSON, holds only these fields, and the script refuses to print any other key:
+The scan writes no file, the report only its page or its [shareable summary](#shareable-summary). The scan, the summary and the mishap list make no network call. The page reads, with `gh`, the label events of each merged task's issue, once per run, for its [hours from ready to merge](#task-records), for at most 2 minutes; the first read that fails ends the reads, and the tasks left unread get no value and a warning. Nothing else leaves the machine. Its output, the table or the JSON, holds only these fields, and the script refuses to print any other key:
 
 - the host: `claude`, `codex` or `antigravity`;
 - tool, skill, subagent, plugin and MCP server names, each one word of letters, digits and `. _ : @ -` (anything else becomes `other`);
@@ -120,7 +121,7 @@ Its `counts` hold the red and green CI rounds, the review findings by severity (
 - `timed out`: the watcher stopped its last worker at its time limit;
 - `null`: no end yet, such as a worker that ended done while its pull request is open, or a claim after its last worker ended, as a retry starts.
 
-An event holds times, counts, outcomes, runtime and host names, model names, job ids and hashed account ids only, as the usage scan stores them ([What is stored](#what-is-stored)): never a prompt, reply, code, path or command. The report page holds per record that ended from the start of the period before its own to today: the day of its end, whether it ended in the period before, its outcome, repository (hashed with `--hash-projects`), score, hours to merge (`null` unless merged), rounds (its follow-up and conflict workers), phase shares, model, host, work class, issue and pull request; it drops every other field. The merge rate is merged of all ends. A repository pick on the page narrows them; `--project` does not.
+An event holds times, counts, outcomes, runtime and host names, model names, job ids and hashed account ids only, as the usage scan stores them ([What is stored](#what-is-stored)): never a prompt, reply, code, path or command. The report page holds per record that ended from the start of the period before its own to today: the day of its end, whether it ended in the period before, its outcome, repository (hashed with `--hash-projects`), score, hours to merge (`null` unless merged), hours from ready to merge, rounds (its follow-up and conflict workers), phase shares, model, host, tokens per host and model (input, output and cache writes; `null` unless each worker's are known), work class, issue and pull request; it drops every other field. Hours from ready to merge run from the last time its issue got the `readyIssues.label` of this machine's config before the merge; they are `null` unless it merged with an issue on GitHub whose label event was read. The merge rate is merged of all ends. A repository pick on the page narrows them; `--project` does not.
 
 `cedarloom tasks --json` adds to each record its `score` (`null` while it runs) and its `shares`, so every reader takes them from one source. The table adds the score.
 
@@ -142,6 +143,10 @@ A finished task scores 0 to 100, a running one has none. Each component earns it
 `shares.time` gives each phase its share of the task's time, from its start to its end, or to now while it runs. Phases overlap, so an instant goes to the first phase active in this order: `owner`, `ci`, `review`, `fix`, `build`, `push`, `merge`, `claimed`, `queued`. So a slow CI shows as `ci` while a worker waits on it, and a review as `review` once CI is done. An instant in no phase is `wait`.
 
 `shares.tokens` gives each phase its share of the task's tokens: a `build` or `fix` worker's count for `build`, a `follow-up` or `conflict` worker's for `fix`. It is `null` unless each worker's tokens are known. A share is a fraction rounded to three digits; a phase without time or tokens is left out.
+
+## Held starts
+
+The watcher logs a start it holds to `watcher.log` in its state folder, again each time the text of its reason changes. The report page counts the held starts of the period per reason class, each start once until its class changes or another line about it, or the start of the coordinator that claims it, ends the hold. The classes: `blocked` (an open blocking issue), `hot file`, `red branch` (an earlier red fix runs), `rate limit`, `paused`, `conflict follow-up`, `machine` (memory, load, disk or a machine incident), `usage` (host usage, account or model window), `worker cap`, `limit` (a scope's limit) and `other`. A hold for lack of capacity takes the class of the last model the watcher tried. It holds the classes and counts only, never a log line, and no host or repository pick filters them. A log it cannot read leaves the counts empty with a warning.
 
 ## JSON output
 
