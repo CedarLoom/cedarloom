@@ -33,7 +33,7 @@ import { coordinatorBrief, parkedBehind, paths, pick, PRIORITIES, tier, type Ope
 import { supervise } from './supervisor.mts';
 import { closing, tokensOf, type Calls, type Event, type Outcome, type Tokens } from './tasks.mts';
 import { kept, mergesSince, runBrief, runReport, RUNS, runTitle, scheduled, trigger, type Kept, type Run, type Schedules } from './schedules.mts';
-import { brief, changedOwners, codeOwners, conflicted, countLine, decide, greenWait, held, heldThreads, infraReruns, isRed, labelQuestion, NEEDS_OWNER, PARKED, parked, PAUSED, POLL, questionComment, rateGate, redBrief, releaseComment, reruns, reviewers, rulesetTeams, sensitiveFiles, SESSION, sessionEnd, skipReason, staleSession, NOT_PASSED, stepLog, wantsReview, watchable, weakenedTests, workerEnd, type Decision, type DefaultHead, type Green, type Listed, type Pr, type RequiredReviewer, type RunJob, type StepLog, type Text, type Thread, type Trust, type WorkflowRun } from './watch.mts';
+import { brief, changedOwners, codeOwners, conflicted, countLine, decide, greenWait, held, heldThreads, infraReruns, isRed, labelComment, NEEDS_OWNER, OUT_OF_TIME, PARKED, parked, PAUSED, POLL, QUESTION, questionComment, rateGate, redBrief, releaseComment, reruns, reviewers, rulesetTeams, sensitiveFiles, SESSION, sessionEnd, skipReason, staleSession, NOT_PASSED, stepLog, wantsReview, watchable, weakenedTests, workerEnd, type Decision, type DefaultHead, type Green, type Listed, type Pr, type RequiredReviewer, type RunJob, type StepLog, type Text, type Thread, type Trust, type WorkflowRun } from './watch.mts';
 
 // pr: its pull request, for a fix worker once it opened one; alerts: the alert keys a fix worker fixes; red: the red default branch
 // commit a fix worker fixes; issue: the owner issue of the failed fix job a fix worker retries, a red fix worker's owner issue, or the
@@ -1015,7 +1015,7 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
         const headDate = gh('api', `repos/${repo}/commits/${pr.headRefOid}`, '--jq', '.commit.committer.date').trim();
         // The label events, oldest first: when cl:session was last removed, and when needs-owner was last added and removed.
         const last = labelTimes(repo, pr.number);
-        const resume = cfg.resumeOnReply ? { labelled: last('labeled', NEEDS_OWNER), unlabelled: last('unlabeled', NEEDS_OWNER) } : null;
+        const needsOwner = { labelled: last('labeled', NEEDS_OWNER), unlabelled: last('unlabeled', NEEDS_OWNER) };
         const unsigned = () => signs(pr.baseRefName) && unverified(repo, pr.number);
         // Once per job that names an issue, before any merge: a failed check throws and holds the pull request until the next poll.
         const job = poll.jobs.find((j) => ofRepo(j) && j.pr === pr.number && j.issue !== undefined && !j.closesIssue);
@@ -1024,7 +1024,7 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
           job.closesIssue = true;
           if (added) log(`${at}: ${added}`);
         }
-        d = decide(pr, { threads: () => reviewThreads(repo, pr.number), unsigned, texts: all, trust, headDate, sessionEnd: sessionEnd(all, poll.self ?? '', last('labeled', SESSION), last('unlabeled', SESSION), last('unlabeled', SESSION, last('labeled', SESSION))), running, waiting: waiting !== undefined, resume, merge: cfg.merge, paused, defaultBranch: base, defaultHead, redFixes, self: poll.self ?? '', codeOwners: owners, parkedBy: parkedBy.get(pr.number) });
+        d = decide(pr, { threads: () => reviewThreads(repo, pr.number), unsigned, texts: all, trust, headDate, sessionEnd: sessionEnd(all, poll.self ?? '', last('labeled', SESSION), last('unlabeled', SESSION), last('unlabeled', SESSION, last('labeled', SESSION))), running, waiting: waiting !== undefined, needsOwner, resume: cfg.resumeOnReply, merge: cfg.merge, paused, defaultBranch: base, defaultHead, redFixes, self: poll.self ?? '', codeOwners: owners, parkedBy: parkedBy.get(pr.number) });
       }
       // null: the start order logs it (startAll).
       let line: string | null = `${d.action}: ${'reason' in d ? d.reason : d.reasons.join('; ')}`;
@@ -1069,6 +1069,9 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
       } else if (d.action === 'needs-owner') {
         if (d.comment) comment(repo, pr.number, d.comment);
         ownerTakes(pr);
+      } else if (d.action === 'lift') {
+        unlabel(repo, pr.number);
+        pr.labels = pr.labels.filter((l) => l.name.toLowerCase() !== NEEDS_OWNER);
       } else if (d.action === 'merge' && !wait?.merges) {
         line = 'wait: green, merges once still green 3 minutes after it was first seen green';
       } else if (d.action === 'merge') {
@@ -1757,7 +1760,7 @@ export function cycle(memory: Memory) {
         if (cfg.resumeOnReply) {
           memory.self ||= gh('api', 'user', '--jq', '.login').trim();
           const last = labelTimes(job.repo, job.pr);
-          if (labelQuestion(texts(job.repo, job.pr), memory.self, { labelled: last('labeled', NEEDS_OWNER), unlabelled: last('unlabeled', NEEDS_OWNER) })) {
+          if (labelComment(texts(job.repo, job.pr), memory.self, { labelled: last('labeled', NEEDS_OWNER), unlabelled: last('unlabeled', NEEDS_OWNER) }, QUESTION)) {
             unlabel(job.repo, job.pr);
             log(`${job.repo}#${job.pr}: worker ${job.job} was answered in its runtime and is ${s.status}, ${NEEDS_OWNER} removed`);
           }
@@ -1834,7 +1837,7 @@ export function cycle(memory: Memory) {
       if (job.outOfTime) {
         // The label first: a failed comment is posted again next poll, a posted one never twice.
         label(job.repo, job.pr);
-        comment(job.repo, job.pr, `The CedarLoom worker on this pull request ran out of time (${WORKER_HOURS} hours) and was stopped, so it waits for you.`);
+        comment(job.repo, job.pr, `${OUT_OF_TIME} (${WORKER_HOURS} hours) and was stopped, so it waits for you.`);
         job.handled = true;
         ended(job, 'timed out');
         log(`${job.repo}#${job.pr}: worker ${job.job} stopped after ${WORKER_HOURS} hours, labelled ${NEEDS_OWNER}`);
