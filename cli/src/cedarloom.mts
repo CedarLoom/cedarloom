@@ -65,7 +65,7 @@ export const USAGE = `usage: cedarloom <command>
   ${REPORT_USAGE}
                                    the most used tools, skills and subagents of your sessions, and a chart page of them
   tasks [--json] [--since <t>]     the watcher's task records, from queue or claim to merge: each phase's time, rounds and tokens, score and phase shares (--since: m, h, d or a date)
-  overview [--json] [--since <t>]  the watcher's health, its limits' use, work in progress, open pull requests, merges within --since (24h; m, h or d), held and next starts
+  overview [--json] [--since <t>]  the watcher's health, its limits' use, work in progress, open pull requests, merges within --since (24h; m, h or d), ready issues with their blockers, held and next starts
   queue [--json]                   what starts next, in the watcher's order, then the queued issues its last poll did not reach
   queue add <owner/repo#n> [<pos>] add an issue to the queue, at position pos (1 is the top) or last
   queue move <owner/repo#n> <pos>  move a queued issue to position pos
@@ -559,6 +559,24 @@ function startOrder(): StartRow[] {
     && (r['number'] === null || Number.isInteger(r['number'])) && (r['held'] === null || text(r['held']));
   if (!(Array.isArray(rows) && rows.every(isRow))) throw new Error(`${file}: not a list of starts; the watcher writes it again on its next poll`);
   return rows as StartRow[];
+}
+// An entry of ready.json, which the watcher writes on each read of a repository's ready issues (pollIssues in the plugin's
+// watcher/cedarloom.mts): priority, the cl:p label; size, the body's Size line; blockers, the open issues that block it (`#12`, or
+// `owner/repo#12` in another repository), null where that read read none.
+type ReadyIssue = { number: number; title: string; priority: string | null; size: string | null; blockers: string[] | null };
+function readyBoard(): { repo: string; read: string; issues: ReadyIssue[] }[] {
+  const file = join(stateFolder(), 'ready.json');
+  let board: unknown = {};
+  try { board = JSON.parse(readFileSync(file, 'utf8')); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw new Error(`${file}: not read: ${(e as Error).message}`); }
+  const text = (v: unknown) => typeof v === 'string';
+  const textOrNull = (v: unknown) => v === null || text(v);
+  const isIssue = (i: unknown) => isObject(i) && Number.isInteger(i['number']) && (i['number'] as number) > 0 && text(i['title']) && textOrNull(i['priority']) && textOrNull(i['size'])
+    && (i['blockers'] === null || (Array.isArray(i['blockers']) && i['blockers'].every(text)));
+  const entries = isObject(board) ? Object.values(board) : null;
+  if (!entries?.every((e) => isObject(e) && text(e['repo']) && REPO.test(e['repo'] as string) && text(e['read']) && Array.isArray(e['issues']) && e['issues'].every(isIssue))) {
+    throw new Error(`${file}: not the ready issues by repository; the watcher writes it again on its next read`);
+  }
+  return entries as { repo: string; read: string; issues: ReadyIssue[] }[];
 }
 // The rows as a table, each start's hold on the line under it.
 const startTable = (rows: StartRow[]) => table(['#', 'CLASS', 'SOURCE', 'PRIORITY', 'WHAT', 'TITLE'],
@@ -1511,19 +1529,23 @@ function overview(since: number) {
   const refs = new Map<string, { repo: string; numbers: Set<number>; head: boolean }>();
   const ref = (repo: string) => refs.get(repo.toLowerCase()) ?? refs.set(repo.toLowerCase(), { repo, numbers: new Set(), head: false }).get(repo.toLowerCase())!;
   for (const j of jobs) if (REPO.test(j.repo)) numbersOf(j).forEach((n) => ref(j.repo).numbers.add(n));
+  // The ready issues read their state and how many open issues they block.
+  let board: ReturnType<typeof readyBoard> = [];
+  try { board = readyBoard(); } catch (e) { warn((e as Error).message); }
+  for (const b of board) b.issues.forEach((i) => ref(b.repo).numbers.add(i.number));
   for (const l of holds) {
     const item = itemOf(l.key), red = redRepo(l);
     if (item) ref(item.repo).numbers.add(item.n);
     if (red) ref(red).head = true;
   }
   const aliases = [...refs.values()];
-  const lookups = aliases.map((r, i) => `r${i}: repository(owner: ${JSON.stringify(r.repo.split('/')[0])}, name: ${JSON.stringify(r.repo.split('/')[1])}) { ${r.head ? 'head: defaultBranchRef { target { ... on Commit { statusCheckRollup { state } } } } ' : ''}${[...r.numbers].map((n) => `n${n}: issueOrPullRequest(number: ${n}) { ... on Issue { title state } ... on PullRequest { title state } }`).join(' ')} }`).join(' ');
+  const lookups = aliases.map((r, i) => `r${i}: repository(owner: ${JSON.stringify(r.repo.split('/')[0])}, name: ${JSON.stringify(r.repo.split('/')[1])}) { ${r.head ? 'head: defaultBranchRef { target { ... on Commit { statusCheckRollup { state } } } } ' : ''}${[...r.numbers].map((n) => `n${n}: issueOrPullRequest(number: ${n}) { ... on Issue { title state issueDependenciesSummary { blocking } } ... on PullRequest { title state } }`).join(' ')} }`).join(' ');
   const lookup = (repo: string) => data?.[`r${aliases.findIndex((r) => same(r.repo, repo))}`];
   // shortcut: the newest 100 of each search, comments of a pull request its last 100; page through them once the watcher has more.
   const query = `query($open: String!, $merged: String!) { viewer { login } open: search(type: ISSUE, query: $open, first: 100) { issueCount nodes { ... on PullRequest { ${PR_NODE} mergeStateStatus labels(first: 50) { nodes { name } } commits(last: 1) { nodes { commit { statusCheckRollup { state } } } } comments(last: 100) { totalCount nodes { author { login } body } } } } } merged: search(type: ISSUE, query: $merged, first: 100) { issueCount nodes { ... on PullRequest { ${PR_NODE} mergedAt } } } ${lookups} }`;
   // One cutoff, to the second, for the search and the filter.
   const from = `${new Date(Date.now() - since).toISOString().slice(0, 19)}Z`;
-  type Item = { title: string; state: string } | null;
+  type Item = { title: string; state: string; issueDependenciesSummary?: { blocking: number } } | null;
   type Data = { viewer?: { login: string } | null; open?: { issueCount: number; nodes: OpenNode[] } | null; merged?: { issueCount: number; nodes: (FoundPr & { mergedAt: string })[] } | null } & Record<string, (Record<string, Item> & { head?: { target: { statusCheckRollup: { state: string } | null } } | null }) | null | undefined>;
   // gh exits 1 when an alias fails (an issue deleted or transferred) and still prints the rest: that alias stays null.
   const out = run('gh', ['api', 'graphql', '-f', `query=${query}`, '-f', 'open=is:pr is:open archived:false author:@me', '-f', `merged=is:pr is:merged author:@me merged:>=${from}`], GH_LIMITS);
@@ -1567,10 +1589,16 @@ function overview(since: number) {
     return !['FAILURE', 'ERROR'].includes(read.head?.target.statusCheckRollup?.state ?? '');
   };
   const held = holds.filter((l) => !over(l)).map((l) => ({ at: l.key, time: l.time, reason: l.text }));
+  // Once its repository was read, an issue no longer open is no longer ready; blocks: null while it was not read.
+  const ready = board.map((b) => ({ repo: b.repo, read: b.read, issues: b.issues.flatMap((i) => {
+    const found = lookup(b.repo)?.[`n${i.number}`];
+    if (lookup(b.repo) && found?.state !== 'OPEN') return [];
+    return [{ ...i, blocks: found?.issueDependenciesSummary?.blocking ?? null }];
+  }) }));
   // A start order that cannot be read warns and leaves next empty, as GitHub does its parts.
   let next: StartRow[] = [];
   try { next = startOrder().slice(0, 10); } catch (e) { warn((e as Error).message); }
-  return { since: from, health, limits: (s['scopes'] as Scope[] | undefined) ?? [], inProgress: inProgressJobs, pullRequests, merged, held, next };
+  return { since: from, health, limits: (s['scopes'] as Scope[] | undefined) ?? [], inProgress: inProgressJobs, pullRequests, merged, held, ready, next };
 }
 
 function printOverview(o: Overview) {
@@ -1588,6 +1616,11 @@ function printOverview(o: Overview) {
   const merged = o.merged.map((p) => [`${p.repo}#${p.number}`, `${ago(p.mergedAt)} ago`, p.title, p.url]);
   section(`Merged since ${o.since}`, merged, () => table(['PR', 'MERGED', 'TITLE', 'URL'], merged, 2));
   const held = o.held.map((l) => [`${ago(l.time)} ago`, l.at]);
+  const ready = o.ready.map((b) => {
+    const unread = b.issues.filter((i) => i.blockers === null).length;
+    return [b.repo, String(b.issues.length), `${b.issues.filter((i) => i.blockers?.length).length}${unread ? ` (${unread} not read)` : ''}`, `${ago(b.read)} ago`];
+  });
+  section('Ready issues: ready, blocked by an open issue', ready, () => table(['REPOSITORY', 'READY', 'BLOCKED', 'READ'], ready, 0));
   section('Held starts', held, () => table(['SINCE', 'WHERE'], held, 1, o.held.map((l) => l.reason)));
   section('Next starts, the first 10 of the last poll', o.next, () => startTable(o.next));
 }
