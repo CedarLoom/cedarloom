@@ -26,8 +26,9 @@ test('terminal adapter: the status follows the result file first, then the recor
   assert.deepEqual(at({ alive: false, state: 'needs-you' }), { status: 'stopped', result: null });
 });
 
-// A stand-in for interactive claude: records its arguments and its Compose project, waits for the test's go, writes the result file and stays open, as a session does.
+// A stand-in for interactive claude: records its process id, its arguments and its Compose project, waits for the test's go, writes the result file and stays open, as a session does.
 const FAKE_CLAUDE = `#!/bin/sh
+echo $$ > "$PID_FILE"
 printf '%s\\n%s\\n' "$*" "$COMPOSE_PROJECT_NAME" > "$ARGS_FILE"
 while [ ! -e "$GO_FILE" ]; do sleep 0.1; done
 mkdir -p .cedarloom
@@ -35,7 +36,9 @@ printf '{"pr":null,"summary":"done","followUps":[]}\\n' > .cedarloom/result.json
 exec sleep 30
 `;
 
-test('terminal adapter: start launches the script through the prefix, claude gets the mode and the settings, the hooks set needs-you and running, a written result is done while the session stays open, cleanup ends it and removes the worktree', async () => {
+// Runs body with a temporary repository, a fake claude first on PATH and the terminal adapter, then ends the fake claude and its
+// children even when body throws. The adapter starts the launch script detached, so the fake claude leads its own process group.
+async function withFakeClaude(body) {
   const root = mkdtempSync(join(tmpdir(), 'terminal-adapter-'));
   const origin = join(root, 'origin');
   mkdirSync(origin);
@@ -47,7 +50,7 @@ test('terminal adapter: start launches the script through the prefix, claude get
   writeFileSync(join(bin, 'claude'), FAKE_CLAUDE, { mode: 0o755 });
   // A space and a quote in the state folder: every path in the launch script and the hooks is quoted for sh.
   const state = join(root, "st a't'e");
-  const env = { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`, XDG_STATE_HOME: state, ARGS_FILE: join(root, 'args'), GO_FILE: join(root, 'go') };
+  const env = { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`, XDG_STATE_HOME: state, PID_FILE: join(root, 'pid'), ARGS_FILE: join(root, 'args'), GO_FILE: join(root, 'go') };
   const adapter = (...args) => {
     const r = spawnSync(process.execPath, [SCRIPT, ...args], { env, encoding: 'utf8' });
     assert.equal(r.stderr, '');
@@ -62,6 +65,14 @@ test('terminal adapter: start launches the script through the prefix, claude get
     assert.equal(status.status, wanted);
     return status;
   };
+  try {
+    await body({ root, repo, state, adapter, until });
+  } finally {
+    try { process.kill(-Number(readFileSync(join(root, 'pid'), 'utf8')), 'SIGKILL'); } catch (e) { if (!['ENOENT', 'ESRCH'].includes(e.code)) throw e; }
+  }
+}
+
+test('terminal adapter: start launches the script through the prefix, claude gets the mode and the settings, the hooks set needs-you and running, a written result is done while the session stays open, cleanup ends it and removes the worktree', () => withFakeClaude(async ({ root, repo, state, adapter, until }) => {
   writeFileSync(join(root, 'brief.md'), 'the brief');
 
   const { job, worktree } = adapter('start', '--host', 'claude', '--repo', repo, '--branch', 'main', '--brief-file', join(root, 'brief.md'), '--permission-mode', 'acceptEdits', '--terminal-command', '["/bin/sh"]').out;
@@ -87,4 +98,19 @@ test('terminal adapter: start launches the script through the prefix, claude get
   const { pid } = JSON.parse(readFileSync(join(dir, 'job.json'), 'utf8'));
   assert.deepEqual(adapter('cleanup', job), { code: 0, out: { job, removed: true, containers: { removed: [], images: [], kept: [] } } });
   assert.throws(() => process.kill(pid, 0), { code: 'ESRCH' });
+}));
+
+test('terminal adapter: a test that fails while its worker waits leaves no fake agent running', async () => {
+  let pid;
+  await assert.rejects(withFakeClaude(async ({ root, repo, adapter }) => {
+    writeFileSync(join(root, 'brief.md'), 'the brief');
+    adapter('start', '--host', 'claude', '--repo', repo, '--branch', 'main', '--brief-file', join(root, 'brief.md'), '--permission-mode', 'acceptEdits', '--terminal-command', '["/bin/sh"]');
+    for (let i = 0; i < 100 && !existsSync(join(root, 'args')); i++) await sleep(100);
+    pid = Number(readFileSync(join(root, 'pid'), 'utf8'));
+    throw new Error('the test failed');
+  }), { message: 'the test failed' });
+  // A killed process stays in the process table until its new parent reaps it.
+  const gone = () => { try { process.kill(pid, 0); return false; } catch (e) { return e.code === 'ESRCH'; } };
+  for (let i = 0; i < 50 && !gone(); i++) await sleep(100);
+  assert.ok(gone(), `the fake claude ${pid} still runs`);
 });
