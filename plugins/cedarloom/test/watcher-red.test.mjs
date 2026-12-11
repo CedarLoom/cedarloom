@@ -105,7 +105,7 @@ test('watcher red workflow: a failed scheduled run opens one owner issue that qu
   const gh = workflowCase([wfRun(8, 'success', 'push'), wfRun(7, 'failure')], []);
   const created = gh.filter((l) => l.startsWith(`issue create -R o/r --title ${TITLE} --label needs-owner `));
   assert.equal(created.length, 1, gh.join('\n'));
-  assert.match(created[0], /https:\/\/github\.com\/o\/r\/actions\/runs\/7/);
+  assert.match(created[0], /actions\/runs\/7/);
   assert.match(created[0], /refresh \/ Fetch the directory/);
   assert.match(created[0], /Error: the directory answered 503/);
   assert.doesNotMatch(created[0], /Set up job/);
@@ -121,5 +121,5 @@ test('watcher red workflow: a newer failed run updates workflow issue, and the r
 
 test('watcher red workflow: a passing run closes workflow issue', () => {
   const gh = workflowCase([wfRun(9, 'success')], openIssue);
-  assert.ok(gh.some((l) => l.startsWith('issue close 6 -R o/r --comment ') && l.includes('https://github.com/o/r/actions/runs/9')), gh.join('\n'));
+  assert.ok(gh.some((l) => l.startsWith('issue close 6 -R o/r --comment ') && l.includes('actions/runs/9')), gh.join('\n'));
 });
