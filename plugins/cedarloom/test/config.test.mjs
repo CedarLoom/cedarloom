@@ -458,15 +458,15 @@ test('config: --json names the files by the layer names default, user, local and
 
 test('config: --json gives sources per key: the layer that decides each feature and setting, else default', () => {
   const at = setup({
-    user: { mode: 'away', maxWorkers: 2, features: { rules: false }, alerts: false, repos: { 'owner/repo': { features: { monitor: true }, hotFiles: ['a.md'], merge: true, readyIssues: { label: 'go' } } } },
-    project: { features: { rules: true }, hotFiles: [], alerts: true, merge: true },
+    user: { mode: 'away', maxWorkers: 2, features: { rules: false }, alerts: false, repos: { 'owner/repo': { features: { monitor: true }, hotFiles: ['a.md'], merge: true, readyIssues: { label: 'go' } } }, watch: { repos: { 'owner/repo': { maxOpenPullRequests: 3 } } } },
+    project: { features: { rules: true }, hotFiles: [], alerts: true, merge: true, limits: { maxWorkers: 1 } },
   });
   const printed = spawnSync(process.execPath, [script, '--repository', join(at.project, 'cedarloom.json'), '--repo', 'owner/repo', '--json'], { encoding: 'utf8', env: { ...process.env, ...at.env } });
   assert.equal(printed.status, 0, printed.stderr);
   const { sources } = JSON.parse(printed.stdout);
   assert.deepEqual(
-    Object.fromEntries(['features.rules', 'features.monitor', 'features.guard', 'mode', 'maxWorkers', 'hotFiles', 'alerts', 'merge', 'readyIssues.enabled', 'readyIssues.label', 'daysKept'].map((key) => [key, sources[key]])),
-    { 'features.rules': 'project', 'features.monitor': 'local', 'features.guard': 'default', mode: 'user', maxWorkers: 'user', hotFiles: 'local', alerts: 'user', merge: 'local', 'readyIssues.enabled': 'default', 'readyIssues.label': 'local', daysKept: 'default' },
+    Object.fromEntries(['features.rules', 'features.monitor', 'features.guard', 'mode', 'maxWorkers', 'hotFiles', 'alerts', 'merge', 'readyIssues.enabled', 'readyIssues.label', 'daysKept', 'limits.maxWorkers', 'limits.maxOpenPullRequests'].map((key) => [key, sources[key]])),
+    { 'features.rules': 'project', 'features.monitor': 'local', 'features.guard': 'default', mode: 'user', maxWorkers: 'user', hotFiles: 'local', alerts: 'user', merge: 'local', 'readyIssues.enabled': 'default', 'readyIssues.label': 'local', daysKept: 'default', 'limits.maxWorkers': 'project', 'limits.maxOpenPullRequests': 'user' },
   );
 });
 

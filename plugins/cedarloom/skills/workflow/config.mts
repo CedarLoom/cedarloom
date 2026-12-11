@@ -134,7 +134,7 @@ type Watch = Watched & { paused: string[]; cleanupTime: string };
 export type Features = Record<keyof typeof FEATURES, boolean>;
 type Resolved = {
   files: Partial<Record<Layer, string>>;
-  // The layer that set each feature (features.<key>) and setting; see SOURCE_KEYS.
+  // The layer that set each feature (features.<key>) and setting, see SOURCE_KEYS, and each limit (limits.<key>) where repo names one.
   sources: Record<string, Layer>;
   ignored: string[];
   hosts: Host[];
@@ -988,7 +988,18 @@ export function resolveConfig({ project = '.', repository, repo, env = process.e
     const off = OFF_WINS.includes(key) ? set.find(({ settings }) => valueAt(settings, keys) === false) : undefined;
     return (off ?? set.findLast(({ layer }) => key !== 'merge' || layer !== 'project'))?.layer ?? 'default';
   };
-  const sources = Object.fromEntries(SOURCE_KEYS.map((key) => [key, sourceOf(key)]));
+  // A limit names the layer whose value holds: the project config where its value lowers it, else the user config where its watch
+  // entries change it, else the project config where its priority does, else default.
+  const committed = repoFile?.settings['priority'] as Priority | undefined;
+  const none = { owners: {}, repos: {} };
+  const limitSources = limits && repo ? (['maxWorkers', 'maxOpenPullRequests'] as const).map((key) => {
+    const value = lowered?.[key];
+    const layer: Layer = value !== undefined && value === limits[key] ? 'project'
+      : limitsOf(none, repo, committed).repo[key] !== limitsOf(watch, repo, committed).repo[key] ? 'user'
+      : limitsOf(none, repo, committed).repo[key] !== limitsOf(none, repo).repo[key] ? 'project' : 'default';
+    return [`limits.${key}`, layer];
+  }) : [];
+  const sources = Object.fromEntries([...SOURCE_KEYS.map((key) => [key, sourceOf(key)]), ...limitSources]);
   const daysKept = (found.findLast(({ settings }) => settings['daysKept'] !== undefined)?.settings['daysKept'] as number | undefined) ?? DAYS_KEPT;
   return {
     files,

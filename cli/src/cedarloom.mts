@@ -493,8 +493,16 @@ function write(c: Command) {
   // temporary file that must not exist yet, so a link the clone holds there is never followed.
   let target = file;
   if (scope !== 'project') try { target = realpathSync(file); } catch { mkdirSync(dirname(file), { recursive: true }); }
-  writeFileSync(`${target}.tmp`, next, { flag: scope === 'project' ? 'wx' : 'w' });
-  renameSync(`${target}.tmp`, target);
+  const temporary = `${target}.tmp`;
+  const fd = openSync(temporary, scope === 'project' ? 'wx' : 'w');
+  // Only a temporary file this run created is removed, so a failed write leaves none to refuse the next one.
+  try {
+    try { writeFileSync(fd, next); } finally { closeSync(fd); }
+    renameSync(temporary, target);
+  } catch (e) {
+    rmSync(temporary, { force: true });
+    throw e;
+  }
   console.log(`written: ${file}`);
   wake();
 }
