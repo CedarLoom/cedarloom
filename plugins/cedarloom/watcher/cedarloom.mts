@@ -1780,7 +1780,7 @@ export function cycle(memory: Memory) {
       if (job.schedule) {
         // Nobody answers a scheduled run: one that waits is stopped. Handled before the report, so a run never files twice.
         if (s.status === 'needs-you') { try { adapter(job.runtime, 'stop', job.job); } catch (e) { log(`${job.repo}: ${job.schedule} run ${job.job} not stopped: ${message(e)}`); } }
-        ended(job, s.status === 'done' ? null : outcomeOf(job, s.status === 'needs-you' ? 'stopped' : s.status));
+        ended(job, s.status === 'done' && !job.stopped ? null : outcomeOf(job, s.status === 'needs-you' ? 'stopped' : s.status));
         job.handled = true;
         writeJson(JOBS, jobs);
         log(`${job.repo}: ${what} ${job.job} ${s.status}${job.stopped ? ', stopped by cedarloom stop' : job.outOfTime ? `, stopped after coordinatorHours (${cfg.coordinatorHours})` : ''}: ${endRun(job as Job & { schedule: Run }, s)}`);
@@ -1790,7 +1790,7 @@ export function cycle(memory: Memory) {
         // A coordinator that waits for an answer: the owner answers in its runtime.
         if (s.status === 'needs-you') continue;
         const line = endCoordinator(job as Job & { issues: number[]; ready: string }, jobs, s.status, memory.self ||= gh('api', 'user', '--jq', '.login').trim());
-        ended(job, s.status === 'done' ? null : outcomeOf(job, s.status));
+        ended(job, s.status === 'done' && !job.stopped ? null : outcomeOf(job, s.status));
         job.handled = true;
         const reason = s.result?.reason || s.reason;
         log(`${job.repo}: coordinator ${job.job} ${s.status}${job.stopped ? ', stopped by cedarloom stop' : job.outOfTime ? `, stopped after coordinatorHours (${cfg.coordinatorHours})` : ''}: ${line}${reason ? `; ${reason}` : ''}`);
