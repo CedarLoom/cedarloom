@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { repoOfUrl, resolveConfig } from '../skills/workflow/config.mts';
+import { pickReviewer, repoOfUrl, resolveConfig } from '../skills/workflow/config.mts';
 
 const script = fileURLToPath(new URL('../skills/workflow/config.mts', import.meta.url));
 
@@ -146,6 +146,35 @@ test('config: reviewers: the user list replaces the default in its order, repo l
     ...['review\nrm -rf ~', '   '].map((command) => [{ user: { models: { review: [{ command }] } } }, /models\.review\[0\]\.command: must be a command line/]),
     [{ user: { models: { review: [{ command: 'review', model: 'opus' }] } } }, /models\.review\[0\]\.model: unknown key, expected one of command/],
   ]) assert.throws(() => resolveConfig(setup(files)), message);
+});
+
+// The pick of a Claude session from the user config's reviewers on three hosts, each host's room as given (used percent 100 - room).
+function picked(review, room) {
+  const { models, grades } = resolveConfig(setup({ user: { hosts: ['claude', 'codex', 'antigravity'], models: { review } } }));
+  const window = (pct) => ({ pct, resetsAt: null });
+  const read = (hosts) => hosts.map((host) => ({ host, reader: 'test', state: 'read', accounts: [{ host, id: host, active: true, disabled: false, status: 'ok', age: 0, five: window(100 - room[host]), seven: window(0), models: {} }] }));
+  const { host, model } = pickReviewer(models.review[0], 'claude', grades, read);
+  return `${host} ${model}`;
+}
+
+test('config: reviewer room: another host whose room leads the session host\'s by 10 points takes a graded review', () => {
+  assert.equal(picked('frontier', { claude: 40, codex: 50, antigravity: 90 }), 'codex gpt-6.2-sol');
+});
+
+test('config: reviewer room: a lead below 10 points keeps a graded review on the session\'s host', () => {
+  assert.equal(picked('frontier', { claude: 40, codex: 49, antigravity: 90 }), 'claude opus');
+});
+
+test('config: reviewer room: on equal room a graded review goes to the other vendor', () => {
+  assert.equal(picked('frontier', { claude: 40, codex: 40, antigravity: 40 }), 'codex gpt-6.2-sol');
+});
+
+test('config: reviewer order: a candidate list keeps its order whatever the room', () => {
+  assert.equal(picked([[candidate('claude', 'opus', 'high'), candidate('codex', 'gpt-x', 'high')]], { claude: 5, codex: 90, antigravity: 90 }), 'claude opus');
+});
+
+test('config: reviewer order: a host without a read-only run line is skipped, whatever its room', () => {
+  assert.equal(picked('frontier', { claude: 10, codex: 15, antigravity: 95 }), 'claude opus');
 });
 
 test('config: a command reviewer run by its printed run line reads the brief, not the session stdin', () => {
