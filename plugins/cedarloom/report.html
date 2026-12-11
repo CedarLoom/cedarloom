@@ -305,7 +305,7 @@ const modelOf = (m) => (models.includes(m) ? m : 'other');
 // Task outcomes per day, stacked; each outcome keeps its color whichever occur.
 {
   const canvas = document.getElementById('outcomes');
-  const kinds = ['merged', 'closed', 'failed', 'refused', 'stopped', 'timed out', 'limit'];
+  const kinds = ['merged', 'closed', 'failed', 'refused', 'stopped', 'timed out', 'stalled', 'limit'];
   const series = kinds.map((k) => perDay(TASKS.filter((r) => r.outcome === k), () => 1));
   new Chart(canvas, {
     type: 'bar',

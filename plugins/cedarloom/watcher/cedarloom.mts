@@ -42,14 +42,14 @@ import { brief, changedOwners, codeOwners, conflicted, countLine, decide, greenW
 // handled: its end was dealt with; asked: its needs-you was posted; waits: its last poll read needs-you; stopped: `stop` ended it;
 // ended: `stop` found it already not running, keeping its result for the next poll;
 // runtime: the runtime it started in, which status, stop and cleanup use; issues: a coordinator's ready issues it has not given up
-// yet; ready: its repository's readyIssues.label; outOfTime: the watcher stopped it at its time limit (late); followUp: a follow-up
+// yet; ready: its repository's readyIssues.label; outOfTime: the watcher stopped it at its time limit (late), or as stalled (stalled); followUp: a follow-up
 // worker the watcher started on pr; conflict: its follow-up merges the base in; resumed: when it last ran again after it waited (ISO);
 // schedule: the scheduled run it is; coordinator: the coordinator job that started this worker; queued: a coordinator's issues the
 // owner's queue started, which have no ready label; role: what admitted() started it on, which its continuation takes again;
 // limited: it stopped at its host's usage limit (limitEnd) and waits to continue on the next candidate (continueLimited); stuck: its
 // continue failed, so it ends as a worker that failed; first: the first run's id of a job that continued, which its ended event names;
 // refused: its status read it as a start its host refused.
-type Job = { job: string; runtime: string; repo: string; queued?: number[]; pr?: number; coordinator?: string; alerts?: string[]; red?: string; followUp?: boolean; conflict?: boolean; resumed?: string; issue?: number; closesIssue?: true; issues?: number[]; host?: Host; model?: string; effort?: string; outcome?: true; closed?: true; worktree?: string; ready?: string; outOfTime?: boolean; schedule?: Run; branch: string; started: string; count?: string; handled?: boolean; asked?: boolean; waits?: boolean; stopped?: boolean; ended?: boolean; role?: Role; limited?: true; stuck?: true; first?: string; refused?: true };
+type Job = { job: string; runtime: string; repo: string; queued?: number[]; pr?: number; coordinator?: string; alerts?: string[]; red?: string; followUp?: boolean; conflict?: boolean; resumed?: string; issue?: number; closesIssue?: true; issues?: number[]; host?: Host; model?: string; effort?: string; outcome?: true; closed?: true; worktree?: string; ready?: string; outOfTime?: boolean; stalled?: true; schedule?: Run; branch: string; started: string; count?: string; handled?: boolean; asked?: boolean; waits?: boolean; stopped?: boolean; ended?: boolean; role?: Role; limited?: true; stuck?: true; first?: string; refused?: true };
 // limit: the run stopped at its host's usage limit, with the reset its output named; refused: the host refused the worker's work, a
 // failed status that ends as a refused start (docs/runtime-adapters.md#command).
 type Limit = { host: Host; resetsAt: string | null };
@@ -70,6 +70,10 @@ const HINT_GAP = 60_000;
 const HOUR = 60 * 60_000;
 // The hours a follow-up or fix worker runs before the watcher stops it.
 const WORKER_HOURS = 2;
+// The minutes without a transcript write after which the watcher stops a worker as stalled.
+const STALL_MINUTES = 15;
+// The time limit that stopped job, as the texts about its end name it.
+const limitOf = (job: Pick<Job, 'stalled'>) => (job.stalled ? `${STALL_MINUTES} minutes without a transcript write` : `${WORKER_HOURS} hours`);
 const ALERT_POLL = 10 * 60_000;
 const DISCOVERY = 60 * 60_000;
 // Above this many discovered repositories the log warns of the API cost (docs/watcher.md#limits).
@@ -162,7 +166,7 @@ function ended(job: Job, outcome: Exclude<Outcome, 'merged' | 'closed'> | null, 
 }
 // The outcome of a worker that ended. One with a pull request that is done, or stopped other than by `cedarloom stop` (the watcher
 // stops a waiting worker when a reply starts the next), has none: the merge or close of that pull request decides.
-export const outcomeOf = (job: Pick<Job, 'outOfTime' | 'stopped' | 'pr' | 'refused'>, status: string): Exclude<Outcome, 'merged' | 'closed'> | null => (job.outOfTime ? 'timed out' : job.stopped ? 'stopped' : status === 'failed' ? (job.refused ? 'refused' : 'failed') : job.pr !== undefined ? null : status === 'stopped' ? 'stopped' : 'failed');
+export const outcomeOf = (job: Pick<Job, 'outOfTime' | 'stalled' | 'stopped' | 'pr' | 'refused'>, status: string): Exclude<Outcome, 'merged' | 'closed'> | null => (job.outOfTime ? (job.stalled ? 'stalled' : 'timed out') : job.stopped ? 'stopped' : status === 'failed' ? (job.refused ? 'refused' : 'failed') : job.pr !== undefined ? null : status === 'stopped' ? 'stopped' : 'failed');
 // A worker that failed without a readable result file (it ran out of turns after its push, or wrote a field of another type) but
 // opened pull request pr on its branch ended done: the pull request is its result and goes through the normal checks. Not for a
 // follow-up worker, whose pull request was there before it started.
@@ -522,7 +526,7 @@ function fixRed(repo: string, base: string, oid: string, clone: () => string, bu
 function endRed(job: Job & { red: string; issue: number }, s: Status): string {
   const opened = prOf(job);
   if (!opened && s.status === 'needs-you') adapter(job.runtime, 'stop', job.job);
-  const end = { question: job.stopped ? null : s.result?.question || (s.status === 'needs-you' ? s.reason || null : null), reason: job.stopped ? 'It was stopped by `cedarloom stop`.' : job.outOfTime ? `It ran out of time (${WORKER_HOURS} hours).` : s.result?.reason || null };
+  const end = { question: job.stopped ? null : s.result?.question || (s.status === 'needs-you' ? s.reason || null : null), reason: job.stopped ? 'It was stopped by `cedarloom stop`.' : job.outOfTime ? `It ran out of time (${limitOf(job)}).` : s.result?.reason || null };
   const issue = ownerIssue(job.repo, redText(job.repo, job.red, { branch: job.branch, ...(job.pr === undefined ? { end } : { pr: job.pr }) }), false, job.issue);
   return opened ? `opened #${job.pr}, owner issue #${issue} links it` : `no pull request${s.status === 'needs-you' ? ', stopped' : ''}, owner issue #${issue}`;
 }
@@ -1613,7 +1617,7 @@ function endFix(job: Job & { alerts: string[] }, s: Status): string {
   if (status === 'needs-you') adapter(job.runtime, 'stop', job.job);
   // needs-you without a result file asks in its status's reason, as cycle reads it for a pull request. `stop` leaves no worker text.
   const question = job.stopped ? null : s.result?.question || (status === 'needs-you' ? s.reason || null : null);
-  const reason = job.stopped ? null : job.outOfTime ? `It ran out of time (${WORKER_HOURS} hours).` : s.result?.reason || null;
+  const reason = job.stopped ? null : job.outOfTime ? `It ran out of time (${limitOf(job)}).` : s.result?.reason || null;
   const issue = ownerIssue(job.repo, issueText(job.repo, job.alerts[0] ?? '', { job: job.job, branch: job.branch, alerts: job.alerts, question, reason, pushed }), true, job.issue);
   for (const k of job.alerts) handled[k] = { job: job.job, issue };
   writeJson(ALERTS, handled);
@@ -1629,6 +1633,31 @@ export function late(job: Pick<Job, 'issues' | 'schedule' | 'followUp' | 'alerts
   if (job.ended) return false;
   if (job.issues !== undefined || job.schedule !== undefined) return now - Date.parse(job.started) >= coordinatorHours * HOUR;
   return Boolean(job.followUp || job.alerts || job.red) && !job.waits && now - Date.parse(job.resumed ?? job.started) >= WORKER_HOURS * HOUR;
+}
+
+// Whether worker job stalled at now: its newest transcript write (written), its start and its last run again after it waited all lie
+// STALL_MINUTES back. A coordinator, a scheduled run, a worker that waited at the last poll, one that ended and one with no transcript
+// found (written null) never stall.
+export function stalled(job: Pick<Job, 'issues' | 'schedule' | 'handled' | 'stopped' | 'outOfTime' | 'ended' | 'started' | 'waits' | 'resumed'>, now: number, written: number | null): boolean {
+  if (written === null || job.handled || job.stopped || job.outOfTime || job.ended || job.waits || job.issues !== undefined || job.schedule !== undefined) return false;
+  return now - Math.max(written, Date.parse(job.resumed ?? job.started)) >= STALL_MINUTES * 60_000;
+}
+
+// The newest write of a Claude Code transcript of worktree in any config folder of dirs, its sessions' and their subagents'
+// (projects/<folder>/<session>.jsonl and <session>/subagents/*.jsonl, the folder named as scan.mts's folderOf names it); null without one.
+// shortcut: Codex and Antigravity transcripts are not read, so their workers never stall; read them once their workers stall too.
+export function lastWrite(worktree: string, dirs: string[]): number | null {
+  let newest: number | null = null;
+  for (const dir of dirs) {
+    const folder = join(dir, 'projects', worktree.replace(/[^a-zA-Z0-9]/g, '-'));
+    let names: string[];
+    try { names = readdirSync(folder, { encoding: 'utf8', recursive: true }); } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') continue; throw e; }
+    for (const name of names) {
+      if (!name.endsWith('.jsonl')) continue;
+      try { newest = Math.max(newest ?? 0, statSync(join(folder, name)).mtimeMs); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; }
+    }
+  }
+  return newest;
 }
 
 // A queued issue: its state, text, labels and the pull requests that close it.
@@ -1801,13 +1830,19 @@ export function cycle(memory: Memory) {
         if (job.conflict) merging.add(job.repo.toLowerCase());
         continue;
       }
-      // A job past its time limit (late) is stopped and ends below as out of time, also when its status or its stop fails (both
-      // logged), so a hung one never holds slots, ready issues, a pull request or the next time of a run. A follow-up or fix worker that
-      // waits for an answer is not stopped, and its time starts again once it runs again (resumed). Once out of time it stays
+      // A job past its time limit (late), or a worker that stalled, is stopped and ends below as out of time, also when its status or
+      // its stop fails (both logged), so a hung one never holds slots, ready issues, a pull request or the next time of a run. A worker
+      // that waits for an answer is not stopped, and its time starts again once it runs again (resumed). Once out of time it stays
       // ended, so an end that fails part-way is retried as one, whatever its status says.
       const lead = job.issues !== undefined || job.schedule !== undefined;
       const what = job.schedule ? `${job.schedule} run` : lead ? 'coordinator' : 'worker';
-      const overdue = late(job, Date.now(), cfg.coordinatorHours);
+      const now = Date.now();
+      // Only Claude Code transcripts are read: a run that continues on another host keeps the old run's in its worktree.
+      let quiet = false;
+      if (job.worktree && (job.host ?? 'claude') === 'claude') {
+        try { quiet = stalled(job, now, lastWrite(job.worktree, configDirs())); } catch (e) { log(`${job.repo}: ${what} ${job.job}: transcripts not read: ${message(e)}`); }
+      }
+      const overdue = quiet || late(job, now, cfg.coordinatorHours);
       let s: Status;
       try { s = adapter(job.runtime, 'status', job.job) as Status; } catch (e) {
         // A clean-up removed its job folder: it ends as failed by its usual end below, holds no slot and leaves jobs.json once handled.
@@ -1831,6 +1866,7 @@ export function cycle(memory: Memory) {
         if (!job.outOfTime) {
           try { adapter(job.runtime, 'stop', job.job); } catch (e) { log(`${job.repo}: ${what} ${job.job} not stopped: ${message(e)}`); }
           job.outOfTime = true;
+          if (quiet) job.stalled = true;
           writeJson(JOBS, jobs);
         }
         s = { status: 'stopped', result: null };
@@ -1899,7 +1935,7 @@ export function cycle(memory: Memory) {
           job.handled = true;
           ended(job, outcomeOf(job, s.status) ?? 'failed');
           const reason = s.result?.reason || s.reason;
-          log(`${job.repo}: fix worker ${job.job} ${s.status}${job.outOfTime ? `, stopped after ${WORKER_HOURS} hours` : ''}: ${line}${s.result?.question ? `; its question: ${s.result.question}` : reason ? `: ${reason}` : ''}`);
+          log(`${job.repo}: fix worker ${job.job} ${s.status}${job.outOfTime ? `, stopped after ${limitOf(job)}` : ''}: ${line}${s.result?.question ? `; its question: ${s.result.question}` : reason ? `: ${reason}` : ''}`);
           continue;
         }
         log(`${job.repo}: fix worker ${job.job} ${line}`);
@@ -1921,10 +1957,10 @@ export function cycle(memory: Memory) {
       if (job.outOfTime) {
         // The label first: a failed comment is posted again next poll, a posted one never twice.
         label(job.repo, job.pr);
-        comment(job.repo, job.pr, `${OUT_OF_TIME} (${WORKER_HOURS} hours) and was stopped, so it waits for you.`);
+        comment(job.repo, job.pr, `${OUT_OF_TIME} (${limitOf(job)}) and was stopped, so it waits for you.`);
         job.handled = true;
-        ended(job, 'timed out');
-        log(`${job.repo}#${job.pr}: worker ${job.job} stopped after ${WORKER_HOURS} hours, labelled ${NEEDS_OWNER}`);
+        ended(job, outcomeOf(job, s.status));
+        log(`${job.repo}#${job.pr}: worker ${job.job} stopped after ${limitOf(job)}, labelled ${NEEDS_OWNER}`);
         continue;
       }
       // needs-you is a question too, posted once while the worker waits (asked); its end still gets handled, with the question of
@@ -2442,7 +2478,7 @@ function list() {
   return readJson<Job[]>(JOBS, []).filter((j) => !j.handled).map((j) => ({
     job: j.job, runtime: j.runtime, repo: j.repo, branch: j.branch, started: j.started,
     ...(j.pr === undefined ? {} : { pr: j.pr }), ...(j.followUp ? { followUp: true } : {}), ...(j.alerts ? { alerts: j.alerts } : {}), ...(j.red ? { red: j.red } : {}), ...(j.issue === undefined ? {} : { issue: j.issue }), ...(j.issues ? { issues: j.issues } : {}), ...(j.schedule ? { schedule: j.schedule } : {}),
-    status: j.stopped ? 'stopped' : j.outOfTime ? 'out of time' : j.ended ? 'ended' : j.waits ? 'needs-you' : 'running',
+    status: j.stopped ? 'stopped' : j.outOfTime ? (j.stalled ? 'stalled' : 'out of time') : j.ended ? 'ended' : j.waits ? 'needs-you' : 'running',
   }));
 }
 
