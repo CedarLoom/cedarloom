@@ -45,9 +45,9 @@ test('watcher usage limit: a follow-up that stopped at the claude limit pauses c
   assert.deepEqual(JSON.parse(readFileSync(join(dir, 'limits.json'), 'utf8')), { claude: '2099-12-03T14:00:00.000Z' });
   assert.ok(readFileSync(runs, 'utf8').split('\n').includes('continue old --host antigravity --permission-mode bypassPermissions --model gemini-3-pro-high'));
   const [job, ...more] = JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8'));
-  assert.deepEqual([{ ...job, resumed: undefined }, more], [{ job: 'new', runtime: adapter, repo: 'o/r', pr: 7, followUp: true, branch: 'feat/7-x', started, host: 'antigravity', role, first: 'old', resumed: undefined, worktree: '/w/new' }, []]);
-  const [{ at, tokens, ...event }] = readFileSync(join(dir, 'tasks.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
-  assert.deepEqual(event, { event: 'ended', repo: 'o/r', issue: null, pr: 7, job: 'old', kind: 'follow-up', start: started, outcome: 'limit', runtime: 'other', host: 'claude' });
+  assert.deepEqual([{ ...job, resumed: undefined }, more], [{ job: 'new', runtime: adapter, repo: 'o/r', pr: 7, followUp: true, branch: 'feat/7-x', started, host: 'antigravity', model: 'gemini-3-pro-high', role, first: 'old', resumed: undefined, worktree: '/w/new' }, []]);
+  const [{ at, tokens, sessions, ...event }] = readFileSync(join(dir, 'tasks.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+  assert.deepEqual(event, { event: 'ended', repo: 'o/r', issue: null, pr: 7, job: 'old', kind: 'follow-up', start: started, outcome: 'limit', runtime: 'other', host: 'claude', model: null, effort: null });
   assert.deepEqual(readFileSync(calls, 'utf8').split('\n').filter(Boolean), ['pr list -R o/r --state open --limit 200 --json number,headRefName,isCrossRepository']);
 });
 

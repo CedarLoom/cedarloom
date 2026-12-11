@@ -4,7 +4,7 @@
 
 CedarLoom builds the issues you mark ready without a session of yours. That needs a queue of work, a way to start one worker per item and a way to track each worker until its pull request merges.
 
-The watcher starts one coordinator per repository: a model session of the `coordinate` skill. The coordinator reads each issue through `pipeline/issue.mts`, fills the worker brief, starts the workers through the runtime adapter and reads their status about every 5 minutes ([From issue to merge](../architecture.md#from-issue-to-merge)). Each of these steps has a fixed outcome. A coordinator starts on the Claude candidates alone, and its workers' hosts are not recorded, so their usage counts on no host ([Worker cap](../watcher.md#what-it-does)).
+The watcher starts one coordinator per repository: a model session of the `coordinate` skill. The coordinator reads each issue through `pipeline/issue.mts`, fills the worker brief, starts the workers through the runtime adapter and reads their status about every 5 minutes ([From issue to merge](../architecture.md#from-issue-to-merge)). Each of these steps has a fixed outcome. A coordinator starts on the Claude candidates alone, and its workers join `jobs.json` only at its end, so their usage counts on no host while it runs ([Worker cap](../watcher.md#what-it-does)).
 
 ## Decision
 
