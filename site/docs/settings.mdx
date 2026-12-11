@@ -20,9 +20,9 @@ The file holds only the keys below.
 
 :::warning
 
-A top-level key the installed plugin does not know, such as a setting of a newer version, is ignored: the loader names it (`ignored` in `--json`), the session hook warns of it, and the watcher logs it once per repository and plugin version. Update the plugin to use a newer setting; remove a stale key an older version left.
+A key of the committed file the installed plugin does not know, at the top level or inside a setting, such as a setting of a newer version, is ignored: the loader names it by its path, as `features.newSwitch` (`ignored` in `--json`), the session hook warns of it, and the watcher logs it once per repository and plugin version. Update the plugin to use a newer setting; remove a stale key an older version left.
 
-A committed file with a wrong value, a key it may not hold or an unknown key inside a setting is refused whole:
+A committed file with a wrong value or a key it may not hold is refused whole:
 
 - The loader refuses it and names each wrong key.
 - The session hook names it on one line, leaves the file out and applies the other layers.
