@@ -69,7 +69,7 @@ export const startTime = (pid: number) => {
     throw e;
   }
 };
-const running = (job: Job) => startTime(job.pid) === job.started;
+export const running = (job: { pid: number; started: string }) => startTime(job.pid) === job.started;
 // The worker leads its own process group (detached), so the group id is its pid. False when the group is gone.
 const signalGroup = (pid: number, signal: NodeJS.Signals | 0) => {
   try {
@@ -301,8 +301,8 @@ const CONTINUE = 'The previous run stopped at its usage limit; continue from the
 
 // A new run of an ended job on another host, model or effort, after its run stopped at its usage limit: the new job takes over the
 // worktree and branch as they are, uncommitted edits included, moved to its own folder by git, and the old job's folder goes, so
-// no later call reaches the worktree through it. Its brief is the old job's copy with CONTINUE added. The stopped containers of the
-// old worktree go first, as a cleanup removes them, since their label names the old path. A launch that fails moves the worktree
+// no later call reaches the worktree through it. Its brief is the old job's copy with CONTINUE added. The containers of the old
+// worktree go first, as a cleanup removes them, since their label names the old path. A launch that fails moves the worktree
 // back, so the old job keeps it; nothing here removes a worktree. An old folder that cannot go stays, named in left.
 function continueJob(id: string, argv: string[]) {
   const old = readJob<Job>(jobsDir(), id);
@@ -389,20 +389,19 @@ function stop(id: string) {
 // The folder each tool labels a container with: the dev container CLI's workspace folder, Compose's project folder.
 const FOLDER_LABELS = ['devcontainer.local_folder', 'com.docker.compose.project.working_dir'];
 type Inspected = { Id: string; Name: string; Created?: string; State?: { Running?: boolean; Paused?: boolean; Restarting?: boolean; FinishedAt?: string }; Config?: { Labels?: Record<string, string> | null } };
-// stopped: those a cleanup removes, each with its label folder that matched, when it was created or last stopped, whichever is later
-// (ms, NaN when unread), and which image repositories were built for it; kept: a line for each one it keeps (a running one) and each
-// engine it cannot list.
-export type Containers = { stopped: { engine: string; id: string; name: string; folder: string; ended: number; built: (repository: string) => boolean }[]; kept: string[] };
+// containers: those a cleanup removes, each with its label folder that matched, whether it runs (running, paused or restarting), when
+// it was created or last stopped, whichever is later (ms, NaN when unread), and which image repositories were built for it; kept: a
+// line for each engine it cannot list and each container a later step keeps.
+export type Containers = { containers: { engine: string; id: string; name: string; folder: string; running: boolean; ended: number; built: (repository: string) => boolean }[]; kept: string[] };
 // 10 seconds a call, so a hung engine leaves the cleanup inside the watcher's 2 minutes.
 const engine = (file: string, args: string[]) => execFileSync(file, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 << 20, timeout: 10_000, killSignal: 'SIGKILL', windowsHide: true });
 const firstLine = (e: unknown) => String((e as { stderr?: string }).stderr || (e as Error).message).trim().split('\n')[0] ?? '';
 
 // The Podman and Docker containers a worker started from one of folders: those whose label folder is such a folder or inside it, by its
-// path and, while it exists, its real path; read before the worktree goes. A running, paused or restarting one is kept, never stopped: the
-// worktree's own checks guard its work, and the container keeps its files. An engine whose listing fails holds nothing back: one
-// installed with its service off runs no container. A docker that is Podman's shim lists the same containers once.
+// path and, while it exists, its real path, running ones included; read before the worktree goes. An engine whose listing fails holds
+// nothing back: one installed with its service off runs no container. A docker that is Podman's shim lists the same containers once.
 export function jobContainers(folders: string[]): Containers {
-  const found: Containers = { stopped: [], kept: [] };
+  const found: Containers = { containers: [], kept: [] };
   const real = (path: string) => { try { return [resolve(path), realpathSync(path)]; } catch { return [resolve(path)]; } };
   const dirs = folders.filter((folder) => isAbsolute(folder) && resolve(folder) !== sep).flatMap(real);
   if (!dirs.length) return found;
@@ -424,9 +423,7 @@ export function jobContainers(folders: string[]): Containers {
         const folder = FOLDER_LABELS.map((label) => labels[label]).find(ours);
         if (seen.has(c.Id) || folder === undefined) continue;
         seen.add(c.Id);
-        const shown = `${name} ${c.Name.replace(/^\//, '')}`;
-        if (c.State?.Running || c.State?.Paused || c.State?.Restarting) found.kept.push(`${shown} runs, kept`);
-        else found.stopped.push({ engine: file, id: c.Id, name: shown, folder, ended: Math.max(Date.parse(c.Created ?? ''), Date.parse(c.State?.FinishedAt ?? '')), built: builtFor(labels, ours, folder) });
+        found.containers.push({ engine: file, id: c.Id, name: `${name} ${c.Name.replace(/^\//, '')}`, folder, running: !!(c.State?.Running || c.State?.Paused || c.State?.Restarting), ended: Math.max(Date.parse(c.Created ?? ''), Date.parse(c.State?.FinishedAt ?? '')), built: builtFor(labels, ours, folder) });
       }
     } catch (e) { found.kept.push(`${name} containers not read: ${firstLine(e)}`); }
   }
@@ -446,18 +443,19 @@ const builtFor = (labels: Record<string, string>, ours: (folder: string | undefi
   return (repository: string) => compose.includes(repository) || !!vsc?.test(repository);
 };
 
-// Removes the stopped containers jobContainers found, with their anonymous volumes, each followed by the images built for it, so no
-// container goes without its images tried: once it is gone, nothing links them to a job. A container whose engine cannot list its
-// images stays, named as kept; the watcher's daily cleanup retries it only inside a job folder. Without --force the engine refuses a
-// container that started since and an image a container uses, and of an image with more names it removes only the one named. A cleanup's output names each removed and each kept. No container starts
+// Removes the containers jobContainers found, a running one stopped first (5 seconds, then SIGKILL), with their anonymous volumes, each
+// followed by the images built for it, so no container goes without its images tried: once it is gone, nothing links them to a job. A
+// container whose engine cannot list its images stays, named as kept; the watcher's daily cleanup retries it only inside a job folder.
+// Without --force the engine refuses a container found stopped that started since and an image a container uses, and of an image with
+// more names it removes only the one named. A cleanup's output names each stopped, each removed and each kept. No container starts
 // after 20 seconds; each engine call takes at most 10. shortcut: a container with many images can run the cleanup past the watcher's
 // 120-second adapter timeout after a slow discovery; bound the image removals when an engine shows it.
 export function removeContainers(found: Containers) {
-  const removed: string[] = [], images: string[] = [], kept = [...found.kept];
+  const stopped: string[] = [], removed: string[] = [], images: string[] = [], kept = [...found.kept];
   const end = Date.now() + 20_000;
   // Each engine's image names, read before its first removal until a read succeeds, without those removed since.
   const listed = new Map<string, string[]>();
-  for (const c of found.stopped) {
+  for (const c of found.containers) {
     if (Date.now() > end) { kept.push(`${c.name} not removed: no time left`); continue; }
     const name = basename(c.engine);
     let refs = listed.get(c.engine);
@@ -465,16 +463,19 @@ export function removeContainers(found: Containers) {
       try { refs = engine(c.engine, ['images', '--format', '{{.Repository}}:{{.Tag}}']).split('\n').filter(Boolean); } catch (e) { kept.push(`${c.name} not removed: ${name} images not read: ${firstLine(e)}`); continue; }
       listed.set(c.engine, refs);
     }
+    if (c.running) {
+      try { engine(c.engine, ['stop', '-t', '5', c.id]); stopped.push(c.name); } catch (e) { kept.push(`${c.name} not stopped: ${firstLine(e)}`); continue; }
+    }
     try { engine(c.engine, ['rm', '--volumes', c.id]); removed.push(c.name); } catch (e) { kept.push(`${c.name} not removed: ${firstLine(e)}`); continue; }
     // Podman names a local image localhost/<repository>; a child image (a longer name) goes before its parent.
     for (const ref of refs.filter((ref) => c.built(ref.replace(/^localhost\//, '').replace(/:[^:/]*$/, ''))).sort((a, b) => b.length - a.length)) {
       try { engine(c.engine, ['rmi', ref]); images.push(`${name} ${ref}`); refs.splice(refs.indexOf(ref), 1); } catch (e) { kept.push(`${name} image ${ref} not removed: ${firstLine(e)}`); }
     }
   }
-  return { removed, images, kept };
+  return { stopped, removed, images, kept };
 }
 
-// Removes the worktree, the folder, the stopped containers and the images built for them of a job whose worker no longer runs, or refuses a worktree with
+// Removes the worktree, the folder, the containers and the images built for them of a job whose worker no longer runs, or refuses a worktree with
 // uncommitted changes, untracked files or commits no origin branch holds.
 export function removeJob(root: string, id: string, job: { repo: string; worktree: string }) {
   const refuse = (reason: string) => ({ job: id, removed: false, reason });

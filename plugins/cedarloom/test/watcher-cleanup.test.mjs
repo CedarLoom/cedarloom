@@ -247,7 +247,7 @@ test('watcher cleanup: an unlisted job folder goes through the adapter once days
   assert.deepEqual([clean, dirty, young, listed].map((job) => existsSync(join(jobs, job))), [false, true, true, true]);
 });
 
-test('watcher cleanup: a stopped worker container in a job folder goes a day after it stopped, with the images built for it; a running, a young one, one of unknown age, one whose folder still exists and one outside the job folders stay, and so do an image of a project without the job id, of a folder outside them and of a name with a slash', (t) => {
+test('watcher cleanup: an unheld container of a plain job folder (gone, or its worker ended) goes with the images built for it, a running one stopped first, and one of a live or unread plain job stays; in another job folder a stopped worker container goes a day after it stopped, with the images built for it; a running, a young one, one of unknown age, one whose folder still exists and one outside the job folders stay, and so do an image of a project without the job id, of a folder outside them and of a name with a slash', (t) => {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'watcher-containers-')));
   const bin = join(root, 'bin');
   mkdirSync(bin);
@@ -268,7 +268,13 @@ else appendFileSync(${JSON.stringify(state)} + '.' + cmd, rest.at(-1) + '\\n');
   process.env.PATH = `${bin}${delimiter}${path}`;
   t.after(() => { process.env.PATH = path; });
 
-  const jobs = '/cedarloom-test/state/cedarloom/plain-adapter';
+  const jobs = '/cedarloom-test/state/cedarloom/terminal-adapter';
+  // Plain job folders: e ended, f gone, g live, h unread.
+  const plain = join(root, 'plain-adapter');
+  const [e, f, g, h] = ['0000000e', '0000000f', '00000001', '00000002'].map((prefix) => `${prefix}-0000-4000-8000-000000000000`);
+  for (const id of [e, g, h]) mkdirSync(join(plain, id, 'worktree'), { recursive: true });
+  const runs = (id) => { if (id === h) throw new Error('job.json not read'); return id === g; };
+  const composed = (id, project) => ({ 'com.docker.compose.project.working_dir': join(plain, id, 'worktree', '.devcontainer'), 'com.docker.compose.project': project, 'com.docker.compose.service': 'app' });
   // A job whose folder still exists: its own cleanup removes its containers.
   const live = join(root, 'terminal-adapter');
   mkdirSync(join(live, '00000000-0000-4000-8000-00000000000c', 'worktree'), { recursive: true });
@@ -288,32 +294,46 @@ else appendFileSync(${JSON.stringify(state)} + '.' + cmd, rest.at(-1) + '\\n');
       container('nested', false, '2026-12-01T12:00:00Z', '2026-12-02T12:00:00Z', { 'com.docker.compose.project.working_dir': join(live, '00000000-0000-4000-8000-00000000000c', 'worktree', '.devcontainer') }),
       container('mixed', false, '2026-12-01T12:00:00Z', '2026-12-02T12:00:00Z', { 'com.docker.compose.project.working_dir': worktree, 'devcontainer.local_folder': '/elsewhere/project' }),
       container('outside', false, '2026-12-01T12:00:00Z', '2026-12-02T12:00:00Z', { 'com.docker.compose.project.working_dir': '/elsewhere/project', 'com.docker.compose.project': 'elsewhere', 'com.docker.compose.service': 'app' }),
+      container('unheld', true, '2026-12-09T11:00:00Z', '0001-01-01T00:00:00Z', composed(e, 'cl-0000000e')),
+      container('orphan', true, '2026-12-09T11:00:00Z', '0001-01-01T00:00:00Z', composed(f, 'cl-0000000f')),
+      container('held', true, '2026-12-01T12:00:00Z', '0001-01-01T00:00:00Z', composed(g, 'cl-00000001')),
+      container('unread', false, '2026-12-01T12:00:00Z', '2026-12-02T12:00:00Z', composed(h, 'cl-00000002')),
       container('sibling', false, '2026-12-01T12:00:00Z', '2026-12-02T12:00:00Z', { 'devcontainer.local_folder': '/cedarloom-test/state/cedarloom/plain-adapter-old/00000000-0000-4000-8000-00000000000b/worktree' }),
     ],
     images: [
-      'localhost/vsc-worktree-4466b54949e5596c013e5bb898a763b6444b8144f3b821d45f9978bc3a941d3d:latest',
-      'localhost/vsc-worktree-4466b54949e5596c013e5bb898a763b6444b8144f3b821d45f9978bc3a941d3d-uid:latest',
-      'localhost/vsc-other/worktree-4466b54949e5596c013e5bb898a763b6444b8144f3b821d45f9978bc3a941d3d:latest',
+      'localhost/vsc-worktree-e25b64321e828c153352b79f6ce808dfc4f2868a2fe27a3d6a14b1b1cb4d6a56:latest',
+      'localhost/vsc-worktree-e25b64321e828c153352b79f6ce808dfc4f2868a2fe27a3d6a14b1b1cb4d6a56-uid:latest',
+      'localhost/vsc-other/worktree-e25b64321e828c153352b79f6ce808dfc4f2868a2fe27a3d6a14b1b1cb4d6a56:latest',
       'localhost/vsc-project-8ce9a6181bfa46c13a48f2518cc10ebdf8db240b8946f052487cdf00ef014d56:latest',
       'localhost/cl-00000000_app:latest',
       'cl-00000000-app:latest',
       'localhost/myapp_app:latest',
       'localhost/young_app:latest',
       'localhost/elsewhere_app:latest',
+      'localhost/cl-0000000e_app:latest',
+      'localhost/cl-0000000f_app:latest',
+      'localhost/cl-00000001_app:latest',
+      'localhost/cl-00000002_app:latest',
       'docker.io/library/node:22',
       '<none>:<none>',
     ],
   }));
   const logged = (cmd) => (existsSync(`${state}.${cmd}`) ? readFileSync(`${state}.${cmd}`, 'utf8').trim().split('\n') : []);
 
-  const out = removeContainers(staleContainers(jobContainers([jobs, live]), now));
-  assert.deepEqual(logged('rm'), ['vsc', 'composed', 'myapp', 'mixed']);
+  // The cleanup names the plain root through a link; the labels hold its real path.
+  symlinkSync(plain, join(root, 'plain-link'));
+  const out = removeContainers(staleContainers(jobContainers([jobs, live, plain]), now, join(root, 'plain-link'), runs));
+  assert.deepEqual(logged('stop'), ['unheld', 'orphan']);
+  assert.deepEqual(out.stopped, ['podman unheld', 'podman orphan']);
+  assert.deepEqual(logged('rm'), ['vsc', 'composed', 'myapp', 'mixed', 'unheld', 'orphan']);
   assert.deepEqual(logged('rmi'), [
-    'localhost/vsc-worktree-4466b54949e5596c013e5bb898a763b6444b8144f3b821d45f9978bc3a941d3d-uid:latest',
-    'localhost/vsc-worktree-4466b54949e5596c013e5bb898a763b6444b8144f3b821d45f9978bc3a941d3d:latest',
+    'localhost/vsc-worktree-e25b64321e828c153352b79f6ce808dfc4f2868a2fe27a3d6a14b1b1cb4d6a56-uid:latest',
+    'localhost/vsc-worktree-e25b64321e828c153352b79f6ce808dfc4f2868a2fe27a3d6a14b1b1cb4d6a56:latest',
     'localhost/cl-00000000_app:latest',
     'cl-00000000-app:latest',
+    'localhost/cl-0000000e_app:latest',
+    'localhost/cl-0000000f_app:latest',
   ]);
-  assert.deepEqual(out.removed, ['podman vsc', 'podman composed', 'podman myapp', 'podman mixed']);
-  for (const kept of ['running', 'young', 'fresh', 'unknown', 'live', 'nested']) assert.ok(out.kept.some((line) => line.startsWith(`podman ${kept} `)), kept);
+  assert.deepEqual(out.removed, ['podman vsc', 'podman composed', 'podman myapp', 'podman mixed', 'podman unheld', 'podman orphan']);
+  for (const kept of ['running', 'young', 'fresh', 'unknown', 'live', 'nested', 'held', 'unread']) assert.ok(out.kept.some((line) => line.startsWith(`podman ${kept} `)), kept);
 });
