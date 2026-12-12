@@ -26,7 +26,7 @@ import { hookSettings, secretUrl } from '../skills/workflow/config.mts';
 import { size } from '../skills/workflow/text.mts';
 import { THREADS, UNRESOLVED } from '../skills/workflow/threads.mts';
 import { alertBrief, issueText, KINDS, REOPEN_DAYS, reopen, reopenText, retry, todo, triage, type Alert, type Handled, type Kind, type OpenPr, type RawAlert } from './alerts.mts';
-import { cleanAgentWorktrees, cleanBranches, cleanUnlisted, heldPaths, nextCleanup, pruneDependencies, retire, staleContainers, sweepSessions } from './cleanup.mts';
+import { cleanAgentWorktrees, cleanBranches, cleanUnlisted, detectMishaps, heldPaths, nextCleanup, pruneDependencies, retire, staleContainers, sweepSessions } from './cleanup.mts';
 import { listeners, waker } from './events.mts';
 import { ANSWERS, readings, step, type Incident } from './machine.mts';
 import { enabledOf, limitsOf, priorityOf, scopeRoom, startInOrder, type Limits, type Priority, type Scope, type Start, type Watch } from './order.mts';
@@ -62,7 +62,7 @@ type Build = { grade?: string; candidates: Candidate[] };
 // A start's role for admitted(): the build role's candidates, from the repository's resolved config, and whether it starts on Claude
 // alone (claude), is a red default branch's fix (fix) or critical work (critical).
 type Role = { build: Build; claude?: true; fix?: true; critical?: true };
-type Config = { files: { user?: string }; containerEngine: string | null; ignored: string[]; models: { build: Build }; merge: boolean; sensitivePaths: string[]; hotFiles: string[]; trustedAuthors: string[]; alerts: boolean; resumeOnReply: boolean; readyIssues: { enabled: boolean; label: string }; priority: Priority | null; schedules: Schedules; scheduleHours: number; sessionHours: number; daysKept: number; usage: { lines: Record<Host, Lines> }; maxWorkers: number | 'auto'; maxOpenPullRequests: number; limits: Limits | null; workerPermissionMode: string; workers: { plugins: string[] }; runtime: string; terminalCommand: string[] | null; worktreesBesideClone: boolean; watch: Watch & { paused: string[]; cleanupTime: string } };
+type Config = { files: { user?: string }; monitor: { scripts: boolean }; containerEngine: string | null; ignored: string[]; models: { build: Build }; merge: boolean; sensitivePaths: string[]; hotFiles: string[]; trustedAuthors: string[]; alerts: boolean; resumeOnReply: boolean; readyIssues: { enabled: boolean; label: string }; priority: Priority | null; schedules: Schedules; scheduleHours: number; sessionHours: number; daysKept: number; usage: { lines: Record<Host, Lines> }; maxWorkers: number | 'auto'; maxOpenPullRequests: number; limits: Limits | null; workerPermissionMode: string; workers: { plugins: string[] }; runtime: string; terminalCommand: string[] | null; worktreesBesideClone: boolean; watch: Watch & { paused: string[]; cleanupTime: string } };
 
 // A paused repository stays watched, but nothing new starts or merges there.
 const isPaused = (cfg: Config, repo: string) => cfg.watch.paused.some((r) => r.toLowerCase() === repo.toLowerCase());
@@ -2295,8 +2295,9 @@ const configDirs = () => {
 // started in a plain job folder that no live job holds go, running ones stopped first, and stopped ones in another job folder that is
 // gone a day after they stopped, each with the images built for it. watched: what the last poll watched; the
 // repositories of jobs.json that it no longer watches (archived, switched off, no longer pushable) get the cleanup too. A job folder of
-// UNLISTED_RUNTIMES that no jobs.json record lists goes through the adapter's cleanup daysKept days after its last change.
-export function cleanup(watched: [string, string | undefined][], daysKept: number) {
+// UNLISTED_RUNTIMES that no jobs.json record lists goes through the adapter's cleanup daysKept days after its last change. While
+// scripts (monitor.scripts) is on, the mishap detectors run last.
+export function cleanup(watched: [string, string | undefined][], daysKept: number, scripts: boolean) {
   log('cleanup started');
   const open = openPaths('dependency folders');
   const jobs = readJson<Job[]>(JOBS, []);
@@ -2398,6 +2399,7 @@ export function cleanup(watched: [string, string | undefined][], daysKept: numbe
       if (disk.bavail * disk.bsize < DISK_FLOOR) log(`cleanup: low disk: ${((disk.bavail * disk.bsize) / 2 ** 30).toFixed(1)} GiB free at ${path}, under ${DISK_FLOOR / 2 ** 30}`);
     } catch (e) { log(`cleanup: free disk at ${path} not read: ${message(e)}`); }
   }
+  try { for (const line of detectMishaps(scripts)) log(`cleanup: mishap ${line}`); } catch (e) { log(`cleanup: mishaps not detected: ${message(e)}`); }
   log('cleanup done');
 }
 
@@ -2437,7 +2439,7 @@ async function run() {
       // Once at start, after the catch-up, then on the first poll after each cleanupTime; a failed run waits for the next one.
       if (memory.cleaned === undefined || Date.now() >= nextCleanup(memory.cleaned, cfg.watch.cleanupTime)) {
         memory.cleaned = Date.now();
-        try { cleanup(repos, cfg.daysKept); } catch (e) { log(`cleanup failed: ${message(e)}`); }
+        try { cleanup(repos, cfg.daysKept, cfg.monitor.scripts); } catch (e) { log(`cleanup failed: ${message(e)}`); }
       }
       await heartbeat(cfg.files.user, memory.machine.incident !== null);
     } catch (e) { log(`poll failed: ${message(e)}`); }

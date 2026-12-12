@@ -71,3 +71,44 @@ test('mishap list --json: the output holds only allowlisted keys and never the t
   const keys = (value) => (Array.isArray(value) ? value.flatMap(keys) : value && typeof value === 'object' ? Object.entries(value).flatMap(([k, v]) => [k, ...keys(v)]) : []);
   assert.deepEqual([...new Set(keys(JSON.parse(stdout)))].filter((k) => !allowed.includes(k)), []);
 });
+
+test('mishap detect: the detectors record three failed ends in a row of one host and model, one job red on three pull requests within 7 days and held starts of no reason class, each once under its own date', () => {
+  const root = mkdtempSync(join(tmpdir(), 'mishap-'));
+  const env = { ...process.env, XDG_STATE_HOME: join(root, 'state'), XDG_CONFIG_HOME: join(root, 'config') };
+  const watcher = join(root, 'state', 'cedarloom', 'watcher');
+  mkdirSync(watcher, { recursive: true });
+  const end = (at, host, model, outcome, issue) => JSON.stringify({ event: 'ended', at, repo: 'o/r', issue, pr: null, host, model, outcome });
+  // gemini fails three times in a row; claude's row of failures breaks at a done end.
+  writeFileSync(join(watcher, 'tasks.jsonl'), [
+    end('2026-11-01T01:00:00.000Z', 'gemini', 'g-pro', 'failed', 1),
+    end('2026-11-01T02:00:00.000Z', 'claude', 'opus', 'failed', 4),
+    end('2026-11-01T03:00:00.000Z', 'gemini', 'g-pro', 'failed', 2),
+    end('2026-11-01T04:00:00.000Z', 'claude', 'opus', 'failed', 5),
+    end('2026-11-01T05:00:00.000Z', 'claude', 'opus', null, 6),
+    end('2026-11-02T01:00:00.000Z', 'claude', 'opus', 'failed', 7),
+    end('2026-11-02T03:00:00.000Z', 'gemini', 'g-pro', 'failed', 3),
+  ].join('\n') + '\n');
+  // test is red on #1, #2 and #3 within 6 days, lint on #1 alone; two of three held starts fit no reason class.
+  writeFileSync(join(watcher, 'watcher.log'), [
+    '2026-11-03T10:00:00.000Z o/r#1: follow-up: CI red: lint, test',
+    '2026-11-04T10:00:00.000Z o/r#1: follow-up 1 started: CI red: test',
+    '2026-11-05T10:00:00.000Z o/r#2: follow-up: CI red: test; a merge conflict with main',
+    '2026-11-06T08:00:00.000Z o/r#7: not picked: something new',
+    '2026-11-06T09:00:00.000Z o/r#8: not picked: o/r is paused',
+    '2026-11-06T09:30:00.000Z o/r#9: held: a reason nobody knows',
+    '2026-11-09T10:00:00.000Z o/r#3: follow-up: CI red: test',
+  ].join('\n') + '\n');
+  const run = (...args) => {
+    const r = spawnSync(process.execPath, [SCRIPT, ...args], { env, encoding: 'utf8' });
+    assert.equal(r.status, 0, r.stderr);
+    return r.stdout;
+  };
+  run('detect');
+  // A second run finds nothing new since the first.
+  run('detect');
+  assert.deepEqual(JSON.parse(run('list', '--json')).causes, [
+    { slug: 'ci-job-red-on-three-pull-requests', kind: 'failure', status: 'new', status_date: null, seen: ['2026-11-09'] },
+    { slug: 'start-held-for-reason-other', kind: 'rule blocked work', status: 'new', status_date: null, seen: ['2026-11-06'] },
+    { slug: 'worker-ends-failed', kind: 'failure', status: 'new', status_date: null, seen: ['2026-11-02'] },
+  ]);
+});

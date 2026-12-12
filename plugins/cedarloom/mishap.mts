@@ -1,9 +1,11 @@
 // The mishap log: one Markdown file per cause in the monitor folder; a cause seen again gets one more line under `## Seen`.
-// Usage: node mishap.mts add --slug <cause> --kind <kind> --cost <cost> --who <who> --text <text> [--idea <idea>] | list [--json] | --help
+// Usage: node mishap.mts add --slug <cause> --kind <kind> --cost <cost> --who <who> --text <text> [--idea <idea>] | detect | list [--json] | --help
 import { closeSync, constants, linkSync, mkdirSync, openSync, readFileSync, readdirSync, unlinkSync, writeFileSync, writeSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 import { parseArgs } from 'node:util';
+import { holds, LINE } from './watcher/log.mts';
+import { read, type Event } from './watcher/tasks.mts';
 
 const KINDS = ['failure', 'correction', 'rule blocked work', 'waste'];
 const SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/;
@@ -40,6 +42,10 @@ node mishap.mts add --slug <cause> --kind <kind> --cost <cost> --who <who> --tex
   --who   the agent or session, and the repository
   --text  up to two plain sentences a person understands without context
   --idea  optional, one line: a proposal only
+node mishap.mts detect
+  Records three causes from the watcher's tasks.jsonl and watcher.log, each under the date it happened, with no model call:
+  three failed ends in a row of one host and model, one CI job red on three pull requests of a repository within 7 days,
+  and a held start no reason class covers. Each run reads what happened since the last one. The watcher runs it daily.
 Every value is one line; a new file stays under ${MAX_FILE} bytes. Plain words: no secrets, tokens, personal data or quoted text from outside authors.
 A mishap is never a reason to change rules, skills, settings, memory or code yourself: the user decides in /mishaps.
 
@@ -73,18 +79,25 @@ function folder() {
 // The day in UTC, as list --json counts the days between a Seen date and a status date.
 const today = () => new Date().toISOString().slice(0, 10);
 
+// A cause to write: a new slug needs kind and text, a known one only cost and who.
+type Entry = { slug: string; kind?: string | undefined; cost: string; who: string; text?: string | undefined; idea?: string | undefined };
+
 function add(args: string[]) {
   const { values } = parseArgs({ args, options: Object.fromEntries(['slug', 'kind', 'cost', 'who', 'text', 'idea'].map((k) => [k, { type: 'string' }])) });
   const v = values as Record<string, string | undefined>;
   for (const key of ['slug', 'cost', 'who']) if (!v[key]?.trim()) throw new Refused(`add needs --${key}`);
   for (const [key, value] of Object.entries(v)) if (/[\r\n]/.test(value ?? '')) throw new Refused(`--${key} must be one line`);
-  const { slug, kind, cost, who, text, idea } = v as Record<'slug' | 'cost' | 'who', string> & { kind?: string; text?: string; idea?: string };
+  const { slug, kind } = v as { slug: string; kind?: string };
   // readme.md is the folder's README.md on a case-insensitive file system.
   if (!SLUG.test(slug) || slug === 'readme') throw new Refused('--slug takes lowercase words and hyphens other than readme, for example guard-refuses-shell-variable');
   if (kind !== undefined && !KINDS.includes(kind)) throw new Refused(`--kind takes one of: ${KINDS.join(', ')}`);
+  console.log(write(v as Entry, today()));
+}
+
+// Writes entry as seen on date: a new file for a new slug, else one more Seen line; returns what it did with the file's path.
+function write({ slug, kind, cost, who, text, idea }: Entry, date: string) {
   const dir = folder();
   const file = join(dir, `${slug}.md`);
-  const date = today();
   const seen = `- ${date} ${who}: ${cost}\n`;
   if (Buffer.byteLength(seen) > MAX_SEEN) throw new Refused(`the Seen line would be over ${MAX_SEEN} bytes: shorten --cost or --who`);
   mkdirSync(dir, { recursive: true });
@@ -98,8 +111,7 @@ function add(args: string[]) {
     writeFileSync(temp, body);
     try {
       linkSync(temp, file);
-      console.log(`new cause: ${file}`);
-      return;
+      return `new cause: ${file}`;
     } catch (error) {
       // A known cause, or another session wrote it first: append to its file.
       if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
@@ -119,7 +131,88 @@ function add(args: string[]) {
   } finally {
     closeSync(fd);
   }
-  console.log(`seen again: ${file}`);
+  return `seen again: ${file}`;
+}
+
+// A cause a detector found: when it happened, and the entry it records.
+type Found = Entry & { at: string; kind: string; text: string };
+// A value cut to max characters, so a detected Seen line stays under MAX_SEEN bytes.
+const cut = (value: string, max: number) => (value.length > max ? `${value.slice(0, max - 3)}...` : value);
+const found = (at: string, cause: Omit<Found, 'at' | 'who' | 'cost'>, who: string, cost: string): Found => ({ at, ...cause, who: cut(who, 60), cost: cut(cost, 100) });
+
+const FAILED_ENDS = { slug: 'worker-ends-failed', kind: 'failure', text: 'Three ends in a row of the watcher\'s workers on one host and model failed, with no done end between them, so that host and model produced nothing.' };
+const RED_JOB = { slug: 'ci-job-red-on-three-pull-requests', kind: 'failure', text: 'One CI job was red on three pull requests of a repository within 7 days, so the job itself may be broken rather than the changes.' };
+const HELD_OTHER = { slug: 'start-held-for-reason-other', kind: 'rule blocked work', text: 'The watcher held a start for a reason that none of the report\'s reason classes covers, so the report counts it as other.' };
+
+// Three failed ends in a row of one host and model, by the ended events of tasks.jsonl: a done end (outcome null) breaks the row, an
+// end of another outcome neither counts nor breaks it. Each third failed end records, and the row starts over.
+function failedEnds(events: Event[]): Found[] {
+  const rows = new Map<string, number>();
+  const out: Found[] = [];
+  for (const e of events.toSorted((x, y) => x.at.localeCompare(y.at))) {
+    if (e.event !== 'ended' || !e.host) continue;
+    const key = `${e.host} ${e.model ?? 'default model'}`;
+    if (e.outcome === null) rows.delete(key);
+    if (e.outcome !== 'failed') continue;
+    const n = (rows.get(key) ?? 0) + 1;
+    rows.set(key, n % 3);
+    const number = e.pr ?? e.issue;
+    if (n === 3) out.push(found(e.at, FAILED_ENDS, key, `3 failed ends in a row, the last ${e.repo}${number === null ? '' : `#${number}`}`));
+  }
+  return out;
+}
+
+// One CI job red on three pull requests of a repository within 7 days, by the watcher log's lines that name a pull request's failed
+// checks (`CI red: <job>, <job>`): each pull request counts once per job, at its first such line. Each third one records, and the count starts over.
+function redJobs(log: string): Found[] {
+  const first = new Map<string, { repo: string; job: string; prs: Map<number, string> }>();
+  for (const line of log.split('\n')) {
+    const [, at = '', key = '', said = ''] = LINE.exec(line) ?? [];
+    const pr = /^(\S+\/\S+)#(\d+)$/.exec(key);
+    const red = /CI red: ([^;]+)/.exec(said);
+    if (!pr || !red || Number.isNaN(Date.parse(at))) continue;
+    const [, repo = '', n = ''] = pr;
+    for (const job of red[1]!.split(', ')) {
+      const k = `${repo.toLowerCase()}\0${job}`;
+      const prs = (first.get(k) ?? first.set(k, { repo, job, prs: new Map() }).get(k)!).prs;
+      if (!prs.has(Number(n))) prs.set(Number(n), at);
+    }
+  }
+  const out: Found[] = [];
+  for (const { repo, job, prs } of first.values()) {
+    let row: [number, string][] = [];
+    for (const [n, at] of [...prs].sort(([, a], [, b]) => a.localeCompare(b))) {
+      row = [...row.filter(([, t]) => Date.parse(at) - Date.parse(t) <= 7 * DAY), [n, at]];
+      if (row.length < 3) continue;
+      out.push(found(at, RED_JOB, repo, `${job} red on ${row.map(([p]) => `#${p}`).join(', ')}`));
+      row = [];
+    }
+  }
+  return out;
+}
+
+// The held starts of the watcher log that no reason class covers (log.mts) after mark, one record per UTC day.
+function heldOther(log: string, mark: string): Found[] {
+  const days = Map.groupBy(holds(log).filter((h) => h.kind === 'other' && h.at > mark), (h) => h.at.slice(0, 10));
+  return [...days.values()].map((held) => found(held.at(-1)!.at, HELD_OTHER, 'watcher', `starts held for reason other: ${held.length}, the first: ${held[0]!.reason}`));
+}
+
+// The detectors over the watcher's tasks.jsonl and watcher.log: what they found since the last run records under its own date, and
+// the time this run started becomes the mark the next run starts from.
+function detect(args: string[]) {
+  parseArgs({ args, options: {} });
+  const now = new Date().toISOString();
+  const dir = join(xdg('XDG_STATE_HOME', '.local/state'), 'cedarloom', 'watcher');
+  const markFile = join(dir, 'mishaps-detected');
+  let mark = '';
+  try { mark = readFileSync(markFile, 'utf8').trim(); } catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }
+  if (mark && Number.isNaN(Date.parse(mark))) throw new Refused(`${markFile}: holds no time`);
+  let log = '';
+  try { log = readFileSync(join(dir, 'watcher.log'), 'utf8'); } catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }
+  const all = [...failedEnds(read(join(dir, 'tasks.jsonl'))), ...redJobs(log), ...heldOther(log, mark)].filter((f) => f.at > mark && f.at <= now);
+  for (const f of all.sort((a, b) => a.at.localeCompare(b.at))) console.log(`${write(f, f.at.slice(0, 10))}: ${f.who}: ${f.cost}`);
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(markFile, `${now}\n`);
 }
 
 function list(args: string[]) {
@@ -184,9 +277,10 @@ function check(value: unknown): void {
 const [command, ...rest] = process.argv.slice(2);
 try {
   if (command === 'add') add(rest);
+  else if (command === 'detect') detect(rest);
   else if (command === 'list') list(rest);
   else if (command === undefined || command === '--help' || command === 'help') console.log(HELP);
-  else throw new Refused(`unknown command ${command}: use add, list or --help`);
+  else throw new Refused(`unknown command ${command}: use add, detect, list or --help`);
 } catch (error) {
   if (!(error instanceof Refused) && !(error instanceof TypeError && 'code' in error)) throw error;
   console.error(`mishap: ${error.message}`);

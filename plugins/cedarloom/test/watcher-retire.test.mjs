@@ -79,7 +79,7 @@ test('watcher daily cleanup: a refused repository config still retires an ended 
   writeFileSync(calls, '');
   const merged = { job: 'pr7', runtime, repo: 'o/r', branch: 'feat/5-x', issue: 5, pr: 7, started: '2026-11-01T00:00:00Z', handled: true };
   jobs([{ job: 'old', runtime, repo: 'o/r', branch: 'fix/1-x', issue: 1, started: '2026-11-01T00:00:00Z', handled: true }, merged]);
-  cleanup([['o/r', undefined]], 7);
+  cleanup([['o/r', undefined]], 7, false);
   assert.deepEqual(asked('cleanup'), ['old']);
   assert.deepEqual(left(), [merged]);
 });

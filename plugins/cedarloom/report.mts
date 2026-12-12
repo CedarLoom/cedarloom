@@ -1,6 +1,6 @@
 // The usage report page: runs the usage scan and the mishap list as JSON and writes one HTML page with their charts, the chart
-// libraries and the data inlined, so it opens offline from the file; with --summary, the shareable summary Markdown instead.
-// Usage: node report.mts [--since <period>] [--host <host>] [--project <name>] [--hash-projects] [--summary] | --help
+// libraries and the data inlined, so it opens offline from the file.
+// Usage: node report.mts [--since <period>] [--host <host>] [--project <name>] [--hash-projects] | --help
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -8,22 +8,19 @@ import { homedir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { Refused, summary } from './summary.mts';
 import { program } from './adapter/plain.mts';
 import { hookSettings, resolveConfig, USAGE_REPO } from './skills/workflow/config.mts';
+import { holds } from './watcher/log.mts';
 import { fold, hoursToMerge, medians, read, rounds, score, shares, tokensKnown, total, type Shares, type Tokens } from './watcher/tasks.mts';
 
 const HELP = `Usage report page: charts of the usage scan, the mishap log and the watcher's tasks in \${XDG_STATE_HOME:-~/.local/state}/cedarloom/report.html.
 
-node report.mts [--since <period>] [--host <host>] [--project <name>] [--hash-projects] [--summary]
+node report.mts [--since <period>] [--host <host>] [--project <name>] [--hash-projects]
   The options are those of scan.mts. The page holds only what scan.mts --json and mishap.mts list --json print, the
   watcher's finished tasks: per task its day, outcome, repository, score, hours to merge and from the ready label to the merge,
   rounds to merge, phase shares, model, host, tokens per host and model, work class, issue and pull request; and the watcher
   log's held starts per reason. The ready label's time comes from GitHub through gh, one read per merged issue, for at most
-  2 minutes; a failed read ends the reads.
-  --summary  writes summary-<date>.md in the same folder instead of the page: rates per tool, skill, subagent, model, task
-             outcome and mishap kind, with no project, session, path, user name or text; read it before you share it.
-             It takes no --project.`;
+  2 minutes; a failed read ends the reads.`;
 
 const here = fileURLToPath(new URL('.', import.meta.url));
 
@@ -83,8 +80,8 @@ const why = (e: unknown) => ((e as { stderr?: unknown }).stderr ? String((e as {
 
 // The watcher's tasks (watcher/tasks.jsonl) that ended from the start of the period before since (an ISO time; as long as since to
 // now) to today, so the page compares the two; with since null, all, none before. reads gets a merged issue's ready label time, once
-// per task; without it, after the first failed read and past its time, the lead is null, and a warning names the unread.
-function tasks(file: string, since: string | null, hashed: boolean, reads?: Reads): Row[] {
+// per task; after the first failed read and past its time, the lead is null, and a warning names the unread.
+function tasks(file: string, since: string | null, hashed: boolean, reads: Reads): Row[] {
   const now = new Date().toISOString();
   const from = since ? new Date(2 * Date.parse(since) - Date.parse(now)).toISOString() : '';
   let unread = 0, stop = '';
@@ -101,7 +98,7 @@ function tasks(file: string, since: string | null, hashed: boolean, reads?: Read
     const host = most(spent, (r) => r.host) ?? t.jobs.toSorted((a, b) => a.start.localeCompare(b.start)).find((j) => j.host)?.host ?? null;
     let labelled: string | null = null;
     // A local/ repository has no issues on GitHub; a task --host leaves out needs no read.
-    if (reads && t.outcome === 'merged' && t.issue !== null && named && !named.startsWith('local/') && (reads.host === undefined || host === reads.host)) {
+    if (t.outcome === 'merged' && t.issue !== null && named && !named.startsWith('local/') && (reads.host === undefined || host === reads.host)) {
       const left = reads.until - Date.now();
       if (!stop && left <= 0) stop = 'the reads ran out of time';
       if (stop) unread += 1;
@@ -119,18 +116,6 @@ function tasks(file: string, since: string | null, hashed: boolean, reads?: Read
   return rows;
 }
 
-// The reason classes of a held start, matched in order on the reason the watcher logs; any other is other. A room line names its
-// binding term after the host's limit and an optional usage lead: limit 4, full; memory: ... The match starts at the last candidate's
-// limit, whose decision holds the start, and leaves out the start the held one waits behind.
-const REASONS: [string, RegExp][] = [
-  ['blocked', /^blocked by /], ['hot file', /changes hot file /], ['red branch', /^waits for the fix of /], ['rate limit', /rate limit/],
-  ['paused', /paused/], ['conflict follow-up', /a conflict follow-up runs/], ['machine', /; (?:memory|load|disk): |machine incident/],
-  ['usage', /; (?:usage-[\w-]+|model-window|account): |usage room/], ['worker cap', /worker cap|; ceiling: /], ['limit', /max\w+|limit/],
-];
-// A watcher log line: its time, the key of what it is about, its text.
-const LINE = /^(\d{4}-\d\d-\d\dT\S+) ([^:]+): (.*)$/;
-// A held start's text and its reason; a red default branch's fix that waits for an earlier one has no colon.
-const HELD = /^(?:(?:(?:follow-up |fix |due, )?held|not picked|red at \w+, merges held, the fix waits): |red at \w+, merges held, the fix (?=waits for the fix of ))(.+?)(?:, behind [^,]+)?$/;
 // The starts the watcher log (watcher/watcher.log) holds as held since the given time (null: all), counted per reason class. The watcher
 // logs a held start again each time its text changes, so a start counts once until its class changes or another line about it ends
 // the hold. A log that cannot be read leaves the counts empty with a warning.
@@ -139,54 +124,19 @@ function held(file: string, since: string | null): { reason: string; count: numb
   try { text = readFileSync(file, 'utf8'); } catch (e) {
     if ((e as NodeJS.ErrnoException).code !== 'ENOENT') console.error(`report: ${file} not read, no held starts shown: ${why(e)}`);
   }
-  const last = new Map<string, string>();
   const counts = new Map<string, number>();
-  for (const line of text.split('\n')) {
-    const [, at = '', key = '', said = ''] = LINE.exec(line) ?? [];
-    if (Number.isNaN(Date.parse(at))) continue;
-    const [, reason] = HELD.exec(said) ?? [];
-    if (reason === undefined) {
-      last.delete(key);
-      continue;
-    }
-    const decided = reason.replace(/^.*: limit \d+/, '');
-    const kind = REASONS.find(([, re]) => re.test(decided))?.[0] ?? 'other';
-    if (last.get(key) === kind) continue;
-    last.set(key, kind);
-    if (!since || at >= since) counts.set(kind, (counts.get(kind) ?? 0) + 1);
-  }
+  for (const { at, kind } of holds(text)) if (!since || at >= since) counts.set(kind, (counts.get(kind) ?? 0) + 1);
   return [...counts].sort(([a], [b]) => (a < b ? -1 : 1)).map(([reason, count]) => ({ reason, count }));
 }
 
-// The tasks of the period counted per day of their end and outcome, for the summary.
-function outcomes(rows: Row[]): { day: string; outcome: string; count: number }[] {
-  const counts = new Map<string, number>();
-  for (const r of rows.filter((r) => !r.before)) counts.set(`${r.day}\0${r.outcome}`, (counts.get(`${r.day}\0${r.outcome}`) ?? 0) + 1);
-  return [...counts].sort(([a], [b]) => (a < b ? -1 : 1)).map(([key, count]) => { const [day = '', outcome = ''] = key.split('\0'); return { day, outcome, count }; });
-}
-
 function report(args: string[]) {
-  // parseArgs refuses an unknown option before any scan runs; the values but --summary pass on to scan.mts as given.
-  const { values } = parseArgs({ args, options: { since: { type: 'string' }, host: { type: 'string' }, project: { type: 'string' }, 'hash-projects': { type: 'boolean' }, summary: { type: 'boolean' } } });
-  // A summary covers all projects, so the summaries of many users compare.
-  if (values.summary && values.project !== undefined) throw new Refused('--summary takes no --project');
-  const scan = json('scan.mts', ['--json', ...args.filter((arg) => arg !== '--summary')]) as Parameters<typeof summary>[0]['scan'];
+  // parseArgs refuses an unknown option before any scan runs; the values pass on to scan.mts as given.
+  const { values } = parseArgs({ args, options: { since: { type: 'string' }, host: { type: 'string' }, project: { type: 'string' }, 'hash-projects': { type: 'boolean' } } });
+  const scan = json('scan.mts', ['--json', ...args]) as { since: string | null };
   const state = process.env['XDG_STATE_HOME'];
   const dir = join(state && isAbsolute(state) ? state : join(homedir(), '.local/state'), 'cedarloom');
-  // The summary needs no lead time, so it reads nothing from GitHub.
-  const rows = tasks(join(dir, 'watcher', 'tasks.jsonl'), scan.since, values['hash-projects'] === true, values.summary ? undefined : { ready: readyAt, host: values.host, until: Date.now() + 120_000 });
-  const mishaps = json('mishap.mts', ['list', '--json']) as Parameters<typeof summary>[0]['mishaps'];
-  if (values.summary) {
-    const data = { scan, mishaps, outcomes: outcomes(rows) };
-    const { version } = JSON.parse(readFileSync(join(here, '.claude-plugin', 'plugin.json'), 'utf8')) as { version: string };
-    const period = values.since ?? '7d';
-    const text = summary(data, { plugin_version: version, host: values.host ?? 'all', period: /^\d{4}-\d\d-\d\d/.test(period) ? period.slice(0, 10) : period });
-    const file = join(dir, `summary-${new Date().toISOString().slice(0, 10)}.md`);
-    mkdirSync(dir, { recursive: true });
-    writeFileSync(file, text);
-    console.log(file);
-    return;
-  }
+  const rows = tasks(join(dir, 'watcher', 'tasks.jsonl'), scan.since, values['hash-projects'] === true, { ready: readyAt, host: values.host, until: Date.now() + 120_000 });
+  const mishaps = json('mishap.mts', ['list', '--json']);
   const file = join(dir, 'report.html');
   // `<` escaped, so no value can end the script element it sits in.
   const parts: Record<string, string> = {
@@ -206,7 +156,7 @@ try {
   if (args.includes('--help')) console.log(HELP);
   else report(args);
 } catch (error) {
-  if (!(error instanceof Refused) && !(error instanceof TypeError && 'code' in error)) throw error;
+  if (!(error instanceof TypeError && 'code' in error)) throw error;
   console.error(`report: ${error.message}`);
   process.exitCode = 1;
 }

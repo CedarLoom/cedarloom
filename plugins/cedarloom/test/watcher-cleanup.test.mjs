@@ -6,7 +6,7 @@ import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
 import { jobContainers, removeContainers } from '../adapter/plain.mts';
 import { hookFreeGit } from '../watcher/delete-branch.mjs';
-import { cleanAgentWorktrees, cleanBranches, cleanUnlisted, heldPaths, pruneDependencies, retire, staleContainers, sweepSessions } from '../watcher/cleanup.mts';
+import { cleanAgentWorktrees, cleanBranches, cleanUnlisted, detectMishaps, heldPaths, pruneDependencies, retire, staleContainers, sweepSessions } from '../watcher/cleanup.mts';
 import { initRepo } from './git-repo.mjs';
 
 test('watcher cleanup: deletes a branch only when its tip is in a merged head and no worktree holds it', () => {
@@ -348,4 +348,24 @@ else appendFileSync(${JSON.stringify(state)} + '.' + cmd, rest.at(-1) + '\\n');
   ]);
   assert.deepEqual(out.removed, ['podman vsc', 'podman composed', 'podman myapp', 'podman mixed', 'podman unheld', 'podman orphan']);
   for (const kept of ['running', 'young', 'fresh', 'unknown', 'live', 'nested', 'held', 'unread']) assert.ok(out.kept.some((line) => line.startsWith(`podman ${kept} `)), kept);
+});
+
+test('watcher cleanup: the daily detect records the mishaps of the watcher\'s files while monitor.scripts is on, and nothing while it is off', (t) => {
+  const saved = { XDG_STATE_HOME: process.env.XDG_STATE_HOME, XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME };
+  t.after(() => { for (const [k, v] of Object.entries(saved)) if (v === undefined) delete process.env[k]; else process.env[k] = v; });
+  // Three failed ends in a row of one host and model in the watcher's tasks.jsonl.
+  const state = (name) => {
+    const root = mkdtempSync(join(tmpdir(), `watcher-detect-${name}-`));
+    const watcher = join(root, 'state', 'cedarloom', 'watcher');
+    mkdirSync(watcher, { recursive: true });
+    writeFileSync(join(watcher, 'tasks.jsonl'), [1, 2, 3].map((n) => JSON.stringify({ event: 'ended', at: `2026-11-0${n}T00:00:00.000Z`, repo: 'o/r', issue: n, pr: null, host: 'gemini', model: 'g-pro', outcome: 'failed' })).join('\n') + '\n');
+    Object.assign(process.env, { XDG_STATE_HOME: join(root, 'state'), XDG_CONFIG_HOME: join(root, 'config') });
+    return join(root, 'state', 'cedarloom', 'mishaps');
+  };
+  const off = state('off');
+  detectMishaps(false);
+  assert.equal(existsSync(off), false);
+  const on = state('on');
+  detectMishaps(true);
+  assert.equal(existsSync(join(on, 'worker-ends-failed.md')), true);
 });
