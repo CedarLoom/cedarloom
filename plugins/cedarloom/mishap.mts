@@ -1,6 +1,6 @@
 // The mishap log: one Markdown file per cause in the monitor folder; a cause seen again gets one more line under `## Seen`.
 // Usage: node mishap.mts add --slug <cause> --kind <kind> --cost <cost> --who <who> --text <text> [--idea <idea>] | detect | list [--json] | --help
-import { closeSync, constants, linkSync, mkdirSync, openSync, readFileSync, readdirSync, unlinkSync, writeFileSync, writeSync } from 'node:fs';
+import { closeSync, constants, linkSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, unlinkSync, writeFileSync, writeSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 import { parseArgs } from 'node:util';
@@ -45,7 +45,8 @@ node mishap.mts add --slug <cause> --kind <kind> --cost <cost> --who <who> --tex
 node mishap.mts detect
   Records three causes from the watcher's tasks.jsonl and watcher.log, each under the date it happened, with no model call:
   three failed ends in a row of one host and model, one CI job red on three pull requests of a repository within 7 days,
-  and a held start no reason class covers. Each run reads what happened since the last one. The watcher runs it daily.
+  and the held starts no reason class covers, per day once it is over. Each run reads what happened since the last one.
+  The watcher runs it daily.
 Every value is one line; a new file stays under ${MAX_FILE} bytes. Plain words: no secrets, tokens, personal data or quoted text from outside authors.
 A mishap is never a reason to change rules, skills, settings, memory or code yourself: the user decides in /mishaps.
 
@@ -136,8 +137,13 @@ function write({ slug, kind, cost, who, text, idea }: Entry, date: string) {
 
 // A cause a detector found: when it happened, and the entry it records.
 type Found = Entry & { at: string; kind: string; text: string };
-// A value cut to max characters, so a detected Seen line stays under MAX_SEEN bytes.
-const cut = (value: string, max: number) => (value.length > max ? `${value.slice(0, max - 3)}...` : value);
+// A value cut to max bytes in UTF-8, so a detected cause stays under MAX_SEEN and MAX_FILE bytes.
+function cut(value: string, max: number) {
+  if (Buffer.byteLength(value) <= max) return value;
+  const chars = Array.from(new Intl.Segmenter().segment(value), (s) => s.segment);
+  while (Buffer.byteLength(chars.join('')) > max - 3) chars.pop();
+  return `${chars.join('')}...`;
+}
 const found = (at: string, cause: Omit<Found, 'at' | 'who' | 'cost'>, who: string, cost: string): Found => ({ at, ...cause, who: cut(who, 60), cost: cut(cost, 100) });
 
 const FAILED_ENDS = { slug: 'worker-ends-failed', kind: 'failure', text: 'Three ends in a row of the watcher\'s workers on one host and model failed, with no done end between them, so that host and model produced nothing.' };
@@ -163,7 +169,7 @@ function failedEnds(events: Event[]): Found[] {
 }
 
 // One CI job red on three pull requests of a repository within 7 days, by the watcher log's lines that name a pull request's failed
-// checks (`CI red: <job>, <job>`): each pull request counts once per job, at its first such line. Each third one records, and the count starts over.
+// checks (`CI red: <job>, <job>`; a matrix job's name holds `, ` within parentheses): each pull request counts once per job, at its first such line. Each third one records, and the count starts over.
 function redJobs(log: string): Found[] {
   const first = new Map<string, { repo: string; job: string; prs: Map<number, string> }>();
   for (const line of log.split('\n')) {
@@ -172,7 +178,7 @@ function redJobs(log: string): Found[] {
     const red = /CI red: ([^;]+)/.exec(said);
     if (!pr || !red || Number.isNaN(Date.parse(at))) continue;
     const [, repo = '', n = ''] = pr;
-    for (const job of red[1]!.split(', ')) {
+    for (const job of red[1]!.split(/, (?![^(]*\))/)) {
       const k = `${repo.toLowerCase()}\0${job}`;
       const prs = (first.get(k) ?? first.set(k, { repo, job, prs: new Map() }).get(k)!).prs;
       if (!prs.has(Number(n))) prs.set(Number(n), at);
@@ -191,14 +197,16 @@ function redJobs(log: string): Found[] {
   return out;
 }
 
-// The held starts of the watcher log that no reason class covers (log.mts) after mark, one record per UTC day.
-function heldOther(log: string, mark: string): Found[] {
-  const days = Map.groupBy(holds(log).filter((h) => h.kind === 'other' && h.at > mark), (h) => h.at.slice(0, 10));
+// The held starts of the watcher log that no reason class covers (log.mts), one record per UTC day once the day is over: the days from
+// the mark's, which the run at mark had not finished, to the one before now's.
+function heldOther(log: string, mark: string, now: string): Found[] {
+  const day = (at: string) => at.slice(0, 10);
+  const days = Map.groupBy(holds(log).filter((h) => h.kind === 'other' && day(h.at) >= day(mark) && day(h.at) < day(now)), (h) => day(h.at));
   return [...days.values()].map((held) => found(held.at(-1)!.at, HELD_OTHER, 'watcher', `starts held for reason other: ${held.length}, the first: ${held[0]!.reason}`));
 }
 
 // The detectors over the watcher's tasks.jsonl and watcher.log: what they found since the last run records under its own date, and
-// the time this run started becomes the mark the next run starts from.
+// the time this run started becomes the mark the next run starts from, written whole through a rename.
 function detect(args: string[]) {
   parseArgs({ args, options: {} });
   const now = new Date().toISOString();
@@ -209,10 +217,13 @@ function detect(args: string[]) {
   if (mark && Number.isNaN(Date.parse(mark))) throw new Refused(`${markFile}: holds no time`);
   let log = '';
   try { log = readFileSync(join(dir, 'watcher.log'), 'utf8'); } catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }
-  const all = [...failedEnds(read(join(dir, 'tasks.jsonl'))), ...redJobs(log), ...heldOther(log, mark)].filter((f) => f.at > mark && f.at <= now);
+  const since = (f: Found) => f.at > mark && f.at <= now;
+  const all = [...failedEnds(read(join(dir, 'tasks.jsonl'))).filter(since), ...redJobs(log).filter(since), ...heldOther(log, mark, now)];
   for (const f of all.sort((a, b) => a.at.localeCompare(b.at))) console.log(`${write(f, f.at.slice(0, 10))}: ${f.who}: ${f.cost}`);
   mkdirSync(dir, { recursive: true });
-  writeFileSync(markFile, `${now}\n`);
+  const temp = `${markFile}.${process.pid}.tmp`;
+  writeFileSync(temp, `${now}\n`);
+  renameSync(temp, markFile);
 }
 
 function list(args: string[]) {

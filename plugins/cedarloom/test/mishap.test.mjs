@@ -88,15 +88,16 @@ test('mishap detect: the detectors record three failed ends in a row of one host
     end('2026-11-02T01:00:00.000Z', 'claude', 'opus', 'failed', 7),
     end('2026-11-02T03:00:00.000Z', 'gemini', 'g-pro', 'failed', 3),
   ].join('\n') + '\n');
-  // test is red on #1, #2 and #3 within 6 days, lint on #1 alone; two of three held starts fit no reason class.
+  // The matrix job test (ubuntu, 22) is red on #1, #2 and #3 within 6 days, lint and test (macos, 22) on #1 alone; two of three held
+  // starts fit no reason class.
   writeFileSync(join(watcher, 'watcher.log'), [
-    '2026-11-03T10:00:00.000Z o/r#1: follow-up: CI red: lint, test',
-    '2026-11-04T10:00:00.000Z o/r#1: follow-up 1 started: CI red: test',
-    '2026-11-05T10:00:00.000Z o/r#2: follow-up: CI red: test; a merge conflict with main',
+    '2026-11-03T10:00:00.000Z o/r#1: follow-up 1 started: CI red: lint, test (macos, 22), test (ubuntu, 22)',
+    '2026-11-04T10:00:00.000Z o/r#1: follow-up 2 started: CI red: test (ubuntu, 22)',
+    '2026-11-05T10:00:00.000Z o/r#2: wait: o/r is paused, no follow-up for CI red: test (ubuntu, 22); a merge conflict with main',
     '2026-11-06T08:00:00.000Z o/r#7: not picked: something new',
     '2026-11-06T09:00:00.000Z o/r#8: not picked: o/r is paused',
     '2026-11-06T09:30:00.000Z o/r#9: held: a reason nobody knows',
-    '2026-11-09T10:00:00.000Z o/r#3: follow-up: CI red: test',
+    '2026-11-09T10:00:00.000Z o/r#3: follow-up 1 started: CI red: test (ubuntu, 22)',
   ].join('\n') + '\n');
   const run = (...args) => {
     const r = spawnSync(process.execPath, [SCRIPT, ...args], { env, encoding: 'utf8' });

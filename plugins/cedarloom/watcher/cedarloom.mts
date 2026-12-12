@@ -26,7 +26,7 @@ import { hookSettings, secretUrl } from '../skills/workflow/config.mts';
 import { size } from '../skills/workflow/text.mts';
 import { THREADS, UNRESOLVED } from '../skills/workflow/threads.mts';
 import { alertBrief, issueText, KINDS, REOPEN_DAYS, reopen, reopenText, retry, todo, triage, type Alert, type Handled, type Kind, type OpenPr, type RawAlert } from './alerts.mts';
-import { cleanAgentWorktrees, cleanBranches, cleanUnlisted, detectMishaps, heldPaths, nextCleanup, pruneDependencies, retire, staleContainers, sweepSessions } from './cleanup.mts';
+import { cleanAgentWorktrees, cleanBranches, cleanUnlisted, heldPaths, nextCleanup, pruneDependencies, retire, staleContainers, sweepSessions } from './cleanup.mts';
 import { listeners, waker } from './events.mts';
 import { ANSWERS, readings, step, type Incident } from './machine.mts';
 import { enabledOf, limitsOf, priorityOf, scopeRoom, startInOrder, type Limits, type Priority, type Scope, type Start, type Watch } from './order.mts';
@@ -94,6 +94,7 @@ const SELF = fileURLToPath(import.meta.url);
 const WORKER = fileURLToPath(new URL('../instructions/worker.md', import.meta.url));
 // The config loader, run as a command for each read.
 const LOADER = fileURLToPath(new URL('../skills/workflow/config.mts', import.meta.url));
+const MISHAP = fileURLToPath(new URL('../mishap.mts', import.meta.url));
 const WORKFLOW = join(dirname(LOADER), 'SKILL.md');
 const COMMIT = /^[0-9a-f]{40}$/;
 // The XDG spec ignores a relative XDG_STATE_HOME.
@@ -2399,7 +2400,8 @@ export function cleanup(watched: [string, string | undefined][], daysKept: numbe
       if (disk.bavail * disk.bsize < DISK_FLOOR) log(`cleanup: low disk: ${((disk.bavail * disk.bsize) / 2 ** 30).toFixed(1)} GiB free at ${path}, under ${DISK_FLOOR / 2 ** 30}`);
     } catch (e) { log(`cleanup: free disk at ${path} not read: ${message(e)}`); }
   }
-  try { for (const line of detectMishaps(scripts)) log(`cleanup: mishap ${line}`); } catch (e) { log(`cleanup: mishaps not detected: ${message(e)}`); }
+  // The mishap detectors print a line per cause they recorded.
+  if (scripts) try { for (const line of exec(process.execPath, [MISHAP, 'detect']).split('\n').filter(Boolean)) log(`cleanup: mishap ${line}`); } catch (e) { log(`cleanup: mishaps not detected: ${message(e)}`); }
   log('cleanup done');
 }
 

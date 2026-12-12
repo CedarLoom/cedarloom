@@ -59,8 +59,8 @@ const NOT_PROJECT = [...USER_ONLY, 'daysKept', 'mode', 'dispatchWorkflows', 'sco
 const FEATURES = { rules: true, guard: true, away: true, scores: true, judge: false };
 // The percent of finished jobs the judge grades, by default.
 const SAMPLE = 20;
-// The monitor's switches in the user config, with their defaults: scripts runs the usage scan, the task tokens and the session's
-// repository line; mishaps adds the mishap line to each session.
+// The monitor's switches in the user config, with their defaults: scripts runs the usage scan, the task tokens, the session's
+// repository line and the watcher's daily mishap detectors; mishaps adds the mishap line to each session.
 const MONITOR = { scripts: true, mishaps: false };
 // How a session starts: here (the user answers its questions) or away.
 const MODES = ['here', 'away'];

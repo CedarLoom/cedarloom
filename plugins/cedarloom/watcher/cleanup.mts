@@ -1,11 +1,8 @@
 // The watcher's daily cleanup (docs/watcher.md#daily-cleanup), without gh or the adapter: which ended worker goes, which local branch
 // of a merged pull request goes, which agent worktree goes, which job folder no jobs.json record lists, which dependency folders of
 // a kept worker, which worker containers and which old session scratch folders go, and when the next run is due. It never deletes work that only this machine holds.
-// It also runs the mishap detectors.
-import { execFileSync } from 'node:child_process';
 import { type Dirent, existsSync, lstatSync, readdirSync, readFileSync, realpathSync, rmSync, statSync } from 'node:fs';
 import { basename, isAbsolute, join, resolve, sep } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import type { Containers } from '../adapter/plain.mts';
 import { BRANCH } from './policy.mjs';
 
@@ -21,14 +18,6 @@ const failure = (e: unknown) => `not checked: ${stderr(e)}`;
 const DEPENDENCIES = new Set(['node_modules', '.venv', 'dist', 'build', '.turbo']);
 // The job ids the adapters give and Claude Code's session ids: a job or session folder's name.
 const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-
-const MISHAP = fileURLToPath(new URL('../mishap.mts', import.meta.url));
-
-// The mishap detectors (mishap.mts detect) while monitor.scripts is on: a line per cause they recorded, none while it is off.
-export function detectMishaps(scripts: boolean): string[] {
-  if (!scripts) return [];
-  return execFileSync(process.execPath, [MISHAP, 'detect'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 120_000, killSignal: 'SIGKILL', windowsHide: true }).split('\n').filter(Boolean);
-}
 
 // An ended worker whose end the watcher has dealt with: its question and count comment posted.
 const finished = (job: { handled?: boolean; count?: string }, status: string) => ['done', 'failed', 'stopped'].includes(status) && job.handled === true && job.count === undefined;
