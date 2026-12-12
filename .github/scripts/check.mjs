@@ -58,6 +58,8 @@ const GROUPS = {
     ['Host files', [node('.github/scripts/host-files.mjs', '--check')]],
     // The site's pages link repository files by relative path, so a release build links them at its tag.
     ['Site links', [node('.github/scripts/site-links.mjs')]],
+    // Backticked repository paths, the CLI's commands and the docs pages the docs name exist, and every docs page is linked.
+    ['Docs', [node(...testEnv, '.github/scripts/docs-check.test.mjs'), node('.github/scripts/docs-check.mjs')]],
     // The bench campaign stops at the watcher's usage lines; the baseline counts the watcher's recorded runs.
     ['Bench', [node('--test', 'bench/lib.test.mjs', 'bench/baseline.test.mjs')]],
     // brand/sites.json, the top bar every CedarLoom site shares.
