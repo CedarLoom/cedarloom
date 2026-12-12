@@ -13,7 +13,8 @@ Write `.cedarloom/backlog/plan.json` ([ledger.md](ledger.md), Plan): one action 
 | close as completed | `close` with `completed`, its evidence in `note` |
 | reject, obsolete | `close` with `not planned`, a neutral `note` |
 | reopen | `reopen` with its justification in `note`; needs the user's approval in every mode |
-| label, defer, prioritize | `labels` or `milestone`, by the repository's convention |
+| defer | `defer`: adds `cl:deferred`, so no worker starts the issue and the question queue skips it |
+| label, prioritize, mark ready | `labels` or `milestone`, by the repository's convention; the ready label only after the checks of [refine.md](refine.md), Ready |
 
 - An uncertain issue stays open.
 - The close reason is exact: rejected work is never `completed`.

@@ -52,7 +52,7 @@ Run them in order and record each result in the ledger as you go ([ledger.md](le
 1. Verify each issue against the code, pull requests and releases: [verify.md](verify.md).
 2. Map duplicates, conflicts and dependencies across the whole scope, before any close: [graph.md](graph.md).
 3. Challenge the features and ask the decisions: [challenge.md](challenge.md).
-4. Refine issues, priority, labels and milestones, and name the gaps: [refine.md](refine.md).
+4. Refine issues, priority, labels and milestones, and name the gaps: [refine.md](refine.md). Before a plan action adds the ready label, `node <workflow>/text.mts ready <body file>` passes on the issue's body, then one spec check (refine.md, Ready); `<workflow>` is the workflow skill's folder beside `<skill folder>`.
 5. Plan, preview and apply: [apply.md](apply.md).
 6. Reconcile: re-read each changed issue, update the coverage, report.
 

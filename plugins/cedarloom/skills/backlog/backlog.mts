@@ -1,7 +1,10 @@
-// The mechanical parts of the backlog skill (ledger.md): `fetch` stores every issue in scope, all pages, in the local ledger; `apply` runs the approved actions of a plan, a dry run unless --apply.
+// The mechanical parts of the backlog skill (ledger.md): `fetch` stores every issue in scope, all pages, in the local ledger; `apply` runs the approved actions of a plan, a dry run unless --apply;
+// `panel` merges several models' verdict files; `spec` reads a model's spec check reply (refine.md).
 // Usage, from a clone of the repository: node backlog.mts fetch <owner/repo> [--state open|closed|all] [--trusted-only]
 //        node backlog.mts apply --plan <file> [--apply]
-// Exit 0 ok, 1 something was not done (a refused ledger, a failed or skipped action, a run stopped by the rate limit), 2 bad input, 3 any other failure (git, gh, the file system).
+//        node backlog.mts panel <verdict file> <verdict file>...
+//        node backlog.mts spec <reply file>
+// Exit 0 ok, 1 something was not done (a refused ledger, a failed or skipped action, a run stopped by the rate limit, a spec that needs a rewrite), 2 bad input, 3 any other failure (git, gh, the file system).
 import { execFileSync, spawnSync } from 'node:child_process';
 import { appendFileSync, chmodSync, lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { delimiter, dirname, isAbsolute, join, resolve } from 'node:path';
@@ -11,7 +14,7 @@ import { RATE_LIMIT } from '../../watcher/policy.mjs';
 import { GIT, NO_FSMONITOR, gitOptions } from '../audit/token-budget.mts';
 
 type Gh = (args: string[], input?: string) => string;
-type Kind = 'comment' | 'edit' | 'labels' | 'milestone' | 'close' | 'reopen' | 'blocked-by';
+type Kind = 'comment' | 'edit' | 'labels' | 'defer' | 'milestone' | 'close' | 'reopen' | 'blocked-by';
 type Reason = 'completed' | 'not planned' | 'duplicate';
 type Action = {
   id: string; issue: number; kind: Kind; updatedAt: string; approved?: boolean;
@@ -27,7 +30,11 @@ const BASE = '.cedarloom/backlog';
 // No . or .. as the name: the plan's repository and a blocker's go into gh api paths.
 const REPO = /^[\w-]+\/(?!\.\.?$)[\w.-]+$/;
 const ID = /^[\w.-]+$/;
-const KINDS: Kind[] = ['comment', 'edit', 'labels', 'milestone', 'close', 'reopen', 'blocked-by'];
+const KINDS: Kind[] = ['comment', 'edit', 'labels', 'defer', 'milestone', 'close', 'reopen', 'blocked-by'];
+// The label the setup skill creates for an issue the owner parked: no worker starts it and the question queue skips it.
+const DEFERRED = 'cl:deferred';
+// The spec check's criteria, each scored 1 to 5 (refine.md, Ready); a score under 4 or a confidence under 70 asks for a rewrite.
+const CRITERIA = ['goal', 'checks', 'scope', 'context'];
 // A blocker in another repository: owner/repo#n.
 const REF = /^([\w-]+\/(?!\.\.?#)[\w.-]+)#([1-9]\d*)$/;
 // Each blocker as owner/repo#n, open or closed, the list the watcher reads (docs/watcher.md, Blocked).
@@ -206,6 +213,7 @@ function commandOf(plan: Plan, a: Action, id = `<id of ${a.kind === 'blocked-by'
       return a.body !== undefined ? { args: [...args, '--body-file', '-'], input: a.body } : { args };
     }
     case 'labels': return { args: [...head('edit'), ...(a.add ?? []).flatMap((l) => ['--add-label', l]), ...(a.remove ?? []).flatMap((l) => ['--remove-label', l])] };
+    case 'defer': return { args: [...head('edit'), '--add-label', DEFERRED] };
     case 'milestone': return { args: [...head('edit'), ...(a.milestone === null || a.milestone === undefined ? ['--remove-milestone'] : ['--milestone', a.milestone])] };
     case 'close': return { args: [...head('close'), ...(a.reason === 'duplicate' ? ['--duplicate-of', String(a.duplicateOf)] : ['--reason', a.reason ?? ''])] };
     case 'reopen': return { args: head('reopen') };
@@ -226,6 +234,7 @@ function shows(view: View, plan: Plan, a: Action, me: string): boolean {
     case 'comment': return posted(view, plan, a, me);
     case 'edit': return (a.title === undefined || view.title === a.title) && (a.body === undefined || trimmed(view.body) === trimmed(a.body));
     case 'labels': return (a.add ?? []).every((l) => labels.some((n) => same(n, l))) && !(a.remove ?? []).some((l) => labels.some((n) => same(n, l)));
+    case 'defer': return labels.some((n) => same(n, DEFERRED));
     case 'milestone': return a.milestone === null || a.milestone === undefined ? view.milestone === null : view.milestone?.title === a.milestone;
     case 'close': return view.state === 'CLOSED' && view.stateReason === STATE_REASON[a.reason ?? 'completed'];
     case 'reopen': return view.state === 'OPEN';
@@ -313,6 +322,42 @@ export function applyPlan(plan: Plan, log: LogEntry[], { gh, now, record }: { gh
   return { done: ran.filter((e) => e.result === 'done').map((e) => e.action), skipped: ran.filter((e) => e.result === 'skipped').map((e) => ({ id: e.action, why: e.why })), failed: ran.filter((e) => e.result === 'failed').map((e) => ({ id: e.action, why: e.why })), notApproved, remaining, stopped };
 }
 
+// Several models' verdict files merged: per issue each model's vote, the majority (the status with the most votes, null on a tie) and
+// its agreement count. A file is { model, verdicts: { "<issue>": { status, ... } } }, the ledger's verdicts of one model.
+export function panel(files: unknown[]) {
+  if (files.length < 2) throw new BadInput('a panel needs two verdict files or more');
+  const votes = new Map<number, Record<string, string>>();
+  for (const [i, file] of files.entries()) {
+    if (!isObject(file) || typeof file['model'] !== 'string' || !ID.test(file['model']) || !isObject(file['verdicts'])) throw new BadInput(`verdict file ${i + 1}: needs model, letters, digits, dot, dash or underscore, and verdicts per issue number`);
+    const model = file['model'];
+    if ([...votes.values()].some((v) => model in v)) throw new BadInput(`verdict file ${i + 1}: model ${model} is in another file too`);
+    for (const [key, verdict] of Object.entries(file['verdicts'])) {
+      const issue = Number(key);
+      if (!/^[1-9]\d*$/.test(key) || !Number.isSafeInteger(issue) || !isObject(verdict) || typeof verdict['status'] !== 'string' || verdict['status'] === '') throw new BadInput(`verdict file ${i + 1}: issue ${key} needs an issue number and a status`);
+      votes.set(issue, { ...votes.get(issue), [model]: verdict['status'] });
+    }
+  }
+  return [...votes.entries()].sort(([x], [y]) => x - y).map(([issue, byModel]) => {
+    const counts = new Map<string, number>();
+    for (const status of Object.values(byModel)) counts.set(status, (counts.get(status) ?? 0) + 1);
+    const ranked = [...counts.entries()].sort(([, x], [, y]) => y - x);
+    const [top, next] = ranked;
+    return { issue, votes: byModel, majority: top && top[1] !== next?.[1] ? top[0] : null, agreement: top?.[1] ?? 0 };
+  });
+}
+
+// A model's spec check reply, { scores: { <criterion>: 1 to 5 }, confidence: 0 to 100 }: a rewrite when a criterion scores under 4 or the confidence is under 70.
+export function specCheck(reply: unknown) {
+  const scores = isObject(reply) && isObject(reply['scores']) ? reply['scores'] : null;
+  const confidence = isObject(reply) ? reply['confidence'] : undefined;
+  const score = (v: unknown) => Number.isInteger(v) && (v as number) >= 1 && (v as number) <= 5;
+  if (!scores || !CRITERIA.every((c) => score(scores[c])) || !Number.isFinite(confidence) || (confidence as number) < 0 || (confidence as number) > 100) {
+    throw new BadInput(`the reply needs scores of ${CRITERIA.join(', ')}, each 1 to 5, and confidence from 0 to 100`);
+  }
+  const low = CRITERIA.filter((c) => (scores[c] as number) < 4);
+  return { rewrite: low.length > 0 || (confidence as number) < 70, low, confidence: confidence as number };
+}
+
 const gitArgs = (root: string, args: string[]) => [GIT ?? fail('git is not in the macOS developer tools, /usr/bin, /usr/local/bin, /opt/homebrew/bin or Program Files'), [...NO_FSMONITOR, '-C', root, ...args]] as const;
 const git = (root: string, ...args: string[]) => execFileSync(...gitArgs(root, args), { ...gitOptions(), encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 const ignored = (root: string, path: string) => {
@@ -389,7 +434,7 @@ const writers = (repo: string) => {
 const printable = (value: unknown) => JSON.stringify(value, null, 2).replace(/[\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
 
 function run(argv: string[], cwd: string, print: (s: string) => void): number {
-  const usage = 'usage: node backlog.mts fetch <owner/repo> [--state open|closed|all] [--trusted-only] | apply --plan <file> [--apply]';
+  const usage = 'usage: node backlog.mts fetch <owner/repo> [--state open|closed|all] [--trusted-only] | apply --plan <file> [--apply] | panel <verdict file> <verdict file>... | spec <reply file>';
   let parsed;
   try { parsed = parseArgs({ args: argv, allowPositionals: true, strict: true, options: { state: { type: 'string' }, plan: { type: 'string' }, apply: { type: 'boolean' }, 'trusted-only': { type: 'boolean' } } }); } catch (e) { throw new BadInput(`${firstLine(e)}; ${usage}`); }
   const { values, positionals } = parsed;
@@ -420,6 +465,16 @@ function run(argv: string[], cwd: string, print: (s: string) => void): number {
     const result = applyPlan(plan, log, { gh: realGh, now, record: (e) => { all.push(e); writeJson(dir, 'applied.json', { entries: all }); } });
     print(printable(result));
     return result.failed.length || result.skipped.length || result.remaining.length ? 1 : 0;
+  }
+  const json = (file: string): unknown => {
+    try { return JSON.parse(readFileSync(file, 'utf8')); } catch (e) { throw new BadInput(`${file}: ${firstLine(e)}`); }
+  };
+  const bare = !values.state && !values.plan && !values.apply && !values['trusted-only'];
+  if (command === 'panel' && bare) { print(printable(panel(rest.map(json)))); return 0; }
+  if (command === 'spec' && bare && rest.length === 1) {
+    const result = specCheck(json(rest[0] ?? ''));
+    print(printable(result));
+    return result.rewrite ? 1 : 0;
   }
   throw new BadInput(usage);
 }
