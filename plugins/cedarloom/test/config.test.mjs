@@ -86,6 +86,9 @@ test('config: the monitor roles take a grade or a candidate list from the user o
     [{ user: { models: { improve: pair('sonnet', 'low') } } }, /models\.improve\[0\]\.effort: must be one of medium, high, xhigh, max/],
     [{ project: { models: { analyze: 'frontier' } } }, /cedarloom\.json: models\.analyze: a project config may not set it/],
   ]) assert.throws(() => resolveConfig(setup(files)), message);
+  // A project config that raises light leaves the monitor roles on the owner's light.
+  const raised = resolveConfig(setup({ project: { models: { light: pair('fable', 'max') } } })).models;
+  assert.deepEqual(raised.judge, { grade: 'standard', candidates: pair('sonnet', 'medium'), layer: 'default', from: 'light' });
 });
 
 test('config: a grade names its row on each host of the user config\'s hosts in their order, the user config replacing rows, and the verifier reads it', () => {

@@ -903,7 +903,7 @@ const sameReviewer = (a: Reviewer, b: Reviewer) => ('command' in a) === ('comman
 
 // { files, ignored, hosts, grades, models, verifier, features, monitor, mode, merge, sensitivePaths, hotFiles, trustedAuthors, dispatchWorkflows, alerts, daysKept, pluginHost, usage, maxWorkers, maxOpenPullRequests, workerPermissionMode, workers, runtime, terminalCommand,
 // containerEngine, worktreesBesideClone, scheduleHours, sessionHours, resumeOnReply, readyIssues, priority, schedules, scoring, limits, watch }: build's, light's and each monitor role's { grade, candidates, layer }, each layer replacing the ones before it role by role, the project config's
-// list keeping the other hosts' candidates before it; a monitor role no layer sets is light's, marked from: light. A grade names its row of the grade table on each of the user config's hosts,
+// list keeping the other hosts' candidates before it; a monitor role no layer sets is light's of the layers before the project config, marked from: light. A grade names its row of the grade table on each of the user config's hosts,
 // in their order (claude alone by default); the user config's grades replace the default rows one by one. A repo
 // layer (local or project) may raise a role above the layers before it, never lower it: each of its Claude candidates, a grade's by its row, ranks at least
 // the first Claude candidate before it, as a cloned repository must not weaken a check or a worker, nor a project config what the
@@ -935,9 +935,12 @@ export function resolveConfig({ project = '.', repository, repo, env = process.e
   const review: Reviewer[] = [];
   const claudeOf = (list: Reviewer[]) => list.flatMap((r) => ('candidates' in r ? r.candidates.filter((c) => c.host === 'claude').map((c) => ({ c, layer: r.layer })) : []));
   let defaults: Candidate[] = [];
+  // The light role of the owner's layers: an unset monitor role runs as it, so a project config never picks one.
+  let ownersLight: Role | undefined;
   const low: string[] = [];
   const lowLayers: Layer[] = [];
   for (const { layer, path, at, models: section } of found) {
+    if (layer === 'project') ownersLight = models.light;
     const listed = (section as { review?: Grade | (Grade | Candidate[] | { command: string })[] }).review;
     if (listed !== undefined) {
       if (layer === 'default' || layer === 'user') review.length = 0;
@@ -968,7 +971,7 @@ export function resolveConfig({ project = '.', repository, repo, env = process.e
   }
   // A local section that lowers a role is the user config's error.
   if (low.length) throw new Refused(low.join('\n'), lowLayers.every((l) => l === 'project') ? 'project' : 'user');
-  for (const role of MONITOR_ROLES) models[role] ??= { ...(models.light as Role), from: 'light' };
+  for (const role of MONITOR_ROLES) models[role] ??= { ...((ownersLight ?? models.light) as Role), from: 'light' };
   const claude = claudeOf(review);
   const pool = claude.some(({ layer }) => layer !== 'project') ? claude.map(({ c }) => c) : [...defaults, ...claude.map(({ c }) => c)];
   const verifier = pool.reduce((a, b) => (rank(b) > rank(a) ? b : a));
