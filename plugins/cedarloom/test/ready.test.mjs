@@ -42,7 +42,7 @@ test('ready: an issue with an open blocking issue waits, in this repository or a
   assert.deepEqual(skipped, [{ number: 3, reason: 'blocked by #2, acme/lib#7' }]);
 });
 
-test('ready check skip: an issue whose body fails the ready check waits with its problems, also a queued one, and an unchecked claimed one names its claim', () => {
+test('ready check skip: an issue whose body fails the ready check waits with its problems, also a queued one; a claimed issue goes unchecked', () => {
   const issues = [issue(1, 'owner', [], [], [], '**Goal:** Add it?\n\n**Size:** L\n'), { ...issue(2, null, [], [], [], ''), queued: 0 }, issue(3, 'owner', ['cl:session'], [], [], ''), issue(4, 'owner')];
   const { picked, skipped } = pick(issues, { trusted, waits: 'room', room: 5, hot: [], open: [] });
   assert.deepEqual(picked, [4]);

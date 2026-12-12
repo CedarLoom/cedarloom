@@ -155,11 +155,13 @@ test('watcher ready comment: an issue whose body fails the ready check waits wit
     assert.deepEqual(started, []);
     assert.ok(lines.includes('o/hi#2: not picked: its body fails the ready check: size: L, not S or M (split larger work into several issues); done: 0 items, not 1 to 4'), lines.join('\n'));
     run();
-    assert.equal(readFileSync(comments, 'utf8'), 'issue comment 2 -R o/hi --body-file -\nNo CedarLoom worker starts for this issue yet: its body fails the ready check.\n\n- size: L, not S or M (split larger work into several issues)\n- done: 0 items, not 1 to 4\n\nEdit the body to fix them, and the watcher checks it again on its next ready read.\n\n<!-- cedarloom: agent -->\n');
+    const posts = () => readFileSync(comments, 'utf8').split('issue comment 2 -R o/hi --body-file -\n').slice(1);
+    assert.equal(posts().length, 1);
+    assert.ok(posts()[0].includes('```text\nsize: L, not S or M (split larger work into several issues)\ndone: 0 items, not 1 to 4\n```'), posts()[0]);
     body('**Size:** M\n');
     run();
     run();
-    assert.equal(readFileSync(comments, 'utf8').split('issue comment 2 -R o/hi').length - 1, 2);
-    assert.ok(readFileSync(comments, 'utf8').endsWith('ready check.\n\n- done: 0 items, not 1 to 4\n\nEdit the body to fix them, and the watcher checks it again on its next ready read.\n\n<!-- cedarloom: agent -->\n'));
+    assert.equal(posts().length, 2);
+    assert.ok(posts()[1].includes('```text\ndone: 0 items, not 1 to 4\n```'), posts()[1]);
   } finally { rmSync(join(root, 'issues-hi.json')); rmSync(comments, { force: true }); }
 });

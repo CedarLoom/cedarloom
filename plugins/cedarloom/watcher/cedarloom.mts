@@ -591,13 +591,14 @@ const WORKFLOW_FAILED = 'Workflow failed';
 const QUOTED_STEPS = 5;
 type BranchRun = Listing & { path: string; html_url: string };
 
-// The owner issue of run, a failed run of OFF_HEAD, quoting the last log lines of its first failed steps (logs). Each quote is fenced
-// by more backticks than any line holds, so no log line ends it or mentions anyone.
+// Text quoted in a post, fenced by more backticks than any line holds, so no line ends the fence or mentions anyone.
+const fenced = (text: string) => {
+  const fence = '`'.repeat(Math.max(3, ...[...text.matchAll(/`+/g)].map((m) => m[0].length + 1)));
+  return `${fence}text\n${text}\n${fence}`;
+};
+
+// The owner issue of run, a failed run of OFF_HEAD, quoting the last log lines of its first failed steps (logs), each fenced.
 function workflowText(run: BranchRun, logs: StepLog[]) {
-  const fenced = (text: string) => {
-    const fence = '`'.repeat(Math.max(3, ...[...text.matchAll(/`+/g)].map((m) => m[0].length + 1)));
-    return `${fence}text\n${text}\n${fence}`;
-  };
   const more = logs.length - QUOTED_STEPS;
   return {
     title: `${WORKFLOW_FAILED}: ${run.path}`,
@@ -1408,7 +1409,8 @@ function pollIssues(repo: string, clone: () => string, base: string, prs: Pr[], 
   const blockersRead = (i: (typeof issues)[number]) => (free(i) || i.queued !== undefined ? candidates.find((c) => c.number === i.number)?.blockers ?? null : null);
   board(blockersRead);
   const { picked, skipped } = pick(candidates, { trusted: writes, ...limit, hot, open });
-  readyComments(repo, issues, skipped.flatMap((s) => (s.problems ? [{ number: s.number, problems: s.problems }] : [])), labelled, poll);
+  const trusted = trusts({ trustedAuthors }, writes);
+  readyComments(repo, issues, skipped.flatMap((s) => (s.problems ? [{ number: s.number, problems: s.problems }] : [])), { labelled, trusted, ready }, poll);
   for (const { number, reason } of skipped) {
     if (reason === `it waits for ${limit.waits}`) waiting();
     const i = issues.find((i) => i.number === number), c = candidates.find((c) => c.number === number);
@@ -1416,7 +1418,6 @@ function pollIssues(repo: string, clone: () => string, base: string, prs: Pr[], 
   }
   if (!picked.length) return note(poll, at, 'none picked');
   note(poll, at, `picked ${picked.map((n) => `#${n}`).join(', ')}`);
-  const trusted = trusts({ trustedAuthors }, writes);
   // The issues this poll started a worker for, which leave ready.json.
   const started: number[] = [];
   for (const n of picked) {
@@ -1442,14 +1443,7 @@ function pollIssues(repo: string, clone: () => string, base: string, prs: Pr[], 
       if (claimed || (issue.queued === undefined && !has.includes(ready.toLowerCase()))) return hold(`not started: ${claimed ? `it has ${claimed}` : `it no longer has ${ready}`}`);
       const comments = lines<Item>('api', '--paginate', `repos/${repo}/issues/${n}/comments`, '--jq', '.[]');
       const brief = workerBrief({ repo, number: n, title: item.title, labels: item.labels.map((l) => l.name), base, hot, issue: item, comments, trusted, template: readFileSync(WORKER, 'utf8') });
-      // Not picked again: an issue whose body does not count goes to the owner, without its text.
-      if (!brief) {
-        const by = item.user?.login ?? 'a deleted account';
-        // needs-owner first: a failed call keeps the label, so the next poll tries again, and needs-owner alone already holds it.
-        toOwner(repo, n, `No CedarLoom worker started for this issue: its body is by ${by}, whose text does not count`, ready, issue.queued !== undefined, null);
-        dropLabel(repo, n, ready);
-        return hold(`not started: its body is by ${by}, whose text does not count; labelled ${NEEDS_OWNER}`);
-      }
+      if (!brief) return hold(`not started: ${bodyToOwner(repo, n, item, ready, issue.queued !== undefined)}`);
       // A retry continues the branch an earlier worker pushed; a new branch starts from the default branch.
       const fresh = !onOrigin({ repo, branch: brief.branch });
       const job = startWorker(clone(), brief.text, { repo, branch: brief.branch, issue: n, ready, ...(issue.queued === undefined ? {} : { queued: true }) }, fresh ? base : undefined, now, poll);
@@ -1464,10 +1458,20 @@ function pollIssues(repo: string, clone: () => string, base: string, prs: Pr[], 
   }
 }
 
-// One comment per body version on each issue whose body fails the ready check, naming its problems: an edited body is checked again on
-// the next read. ready-comments.json keeps the versions commented on across restarts; a labelled read drops the issues it no longer
-// lists. A failed comment is tried again on the next read; an unreadable file starts over, so each failing issue gets its comment again.
-function readyComments(repo: string, issues: { number: number; body: string }[], failing: { number: number; problems: string[] }[], labelled: boolean, poll: Poll) {
+// Not picked again: an issue whose body's author is not trusted goes to the owner, without its text. Gives why, for the log.
+function bodyToOwner(repo: string, n: number, item: Item, ready: string, queued: boolean) {
+  const by = item.user?.login ?? 'a deleted account';
+  // needs-owner first: a failed call keeps the label, so the next poll tries again, and needs-owner alone already holds it.
+  toOwner(repo, n, `No CedarLoom worker started for this issue: its body is by ${by}, whose text does not count`, ready, queued, null);
+  dropLabel(repo, n, ready);
+  return `its body is by ${by}, whose text does not count; labelled ${NEEDS_OWNER}`;
+}
+
+// One comment per body version on each issue whose body fails the ready check, its problems fenced: an edited body is checked again on
+// the next read. The issue is read as its start reads it, and one whose body's author is not trusted goes to the owner instead.
+// ready-comments.json keeps the versions commented on across restarts; a labelled read drops the issues it no longer lists. A failed
+// comment is tried again on the next read; an unreadable file starts over, so each failing issue gets its comment again.
+function readyComments(repo: string, issues: { number: number; body: string; queued?: number }[], failing: { number: number; problems: string[] }[], { labelled, trusted, ready }: { labelled: boolean; trusted: (item: Item) => boolean; ready: string }, poll: Poll) {
   let all: Record<string, Record<string, string>> = {};
   try {
     const kept = readJson<unknown>(READY_COMMENTS, {});
@@ -1475,10 +1479,16 @@ function readyComments(repo: string, issues: { number: number; body: string }[],
   } catch { /* starts over */ }
   const mine = Object.fromEntries(Object.entries(all[repo.toLowerCase()] ?? {}).filter(([n]) => !labelled || issues.some((i) => String(i.number) === n)));
   for (const { number, problems } of failing) {
-    const hash = createHash('sha256').update(issues.find((i) => i.number === number)?.body ?? '').digest('hex');
+    const issue = issues.find((i) => i.number === number);
+    const hash = createHash('sha256').update(issue?.body ?? '').digest('hex');
     if (mine[number] === hash) continue;
-    const text = `No CedarLoom worker starts for this issue yet: its body fails the ready check.\n\n${problems.map((p) => `- ${p}`).join('\n')}\n\nEdit the body to fix them, and the watcher checks it again on its next ready read.`;
+    const text = `No CedarLoom worker starts for this issue yet: its body fails the ready check.\n\n${fenced(problems.join('\n'))}\n\nEdit the body to fix them, and the watcher checks it again on its next ready read.`;
     try {
+      const item = JSON.parse(gh('api', `repos/${repo}/issues/${number}`)) as Item;
+      if (!trusted(item)) {
+        note(poll, `${key(repo, number)} ready check`, bodyToOwner(repo, number, item, ready, issue?.queued !== undefined));
+        continue;
+      }
       ghRun(['issue', 'comment', String(number), '-R', repo, '--body-file', '-'], agentPost(text));
       mine[number] = hash;
     } catch (e) { note(poll, `${key(repo, number)} ready check`, `comment failed: ${message(e)}`); }
