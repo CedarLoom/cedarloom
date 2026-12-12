@@ -1,9 +1,10 @@
-// How many workers this machine takes now (the watcher's worker cap, docs/watcher.md): measures each agent session's process tree and the machine's free memory, swap, load and disk, adds the usage terms of account-usage.mts for each candidate of the run's role and decides with admit(), up to host.json's maxWorkers.
+// How many workers this machine takes now (the watcher's worker cap, docs/watcher.md): measures each agent session's process tree and the machine's free memory, swap, load and disk, adds the usage terms of account-usage.mts for each candidate of the run's role and decides with admit(), up to host.json's maxWorkers. At a job's end it stops the containers the job started (endContainers), so they take no memory from the next workers.
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync, renameSync, statfsSync, statSync, writeFileSync } from 'node:fs';
 import { availableParallelism, freemem, homedir, loadavg, totalmem } from 'node:os';
 import { isAbsolute, join } from 'node:path';
+import { jobContainers, stopContainers } from '../adapter/plain.mts';
 import { burn, nextUsageSamples, parseUsageSamples, snapshotOf, usageNumbers, usageTerms, type Burn, type Candidate, type Usage, type UsageSamples, type UsageTerm } from './account-usage.mts';
 import { readUsage, type Host, type HostUsage, type Lines } from './host-usage.mts';
 
@@ -16,8 +17,6 @@ export const SEED = 3 * 2 ** 30;
 const MIN_WORKERS = 5;
 // Every agent session on the host gives a sample per precheck, so 2000 hold a few dozen prechecks of a busy host.
 const KEPT = 2000;
-// shortcut: a start reserved within RAMP_MS counts one estimate against available memory, since its worker has not grown yet; measure the started workers' own trees if starts still swap.
-export const RAMP_MS = 15 * 60_000;
 // The swap growth since a reading that holds every start: more than SWAP_RATE for each minute of the span (at least one) and more than SWAP_BURST plus SWAP_DRIFT for each minute, so a long gap between prechecks neither dilutes a squeeze nor holds slow growth. A busy Mac's swap swings by up to about 3 GiB in a minute and 4.3 GiB over a few, and back.
 export const SWAP_RATE = 4 * 2 ** 30;
 export const SWAP_BURST = 8 * 2 ** 30;
@@ -36,8 +35,12 @@ export type HostConfig = { maxWorkers: number | 'auto'; reservePct: number; usag
 export const DEFAULTS: HostConfig = { maxWorkers: 'auto', reservePct: 10, usage: 'auto' };
 // shortcut: a sample names its tree by pid, so a reused pid joins two workers' peaks into one; add the start time if that skews the estimate.
 export type Sample = { pid: number; bytes: number; at: number };
-// swap: the swap readings of the prechecks of the last minute, oldest first, after the newest one older than that; none before the first precheck, which counts as no growth. admitted: when each recent start was reserved.
-export type MemorySamples = { swap: { swapped: number; at: number }[]; admitted: number[]; samples: Sample[] };
+// A start reserved before its worker's session tree was sampled: when its start began and its job.
+export type Reserve = { at: number; job: string };
+// swap: the swap readings of the prechecks of the last minute, oldest first, after the newest one older than that; none before the first precheck, which counts as no growth. matched: the session trees that ended a reserve, which end no other.
+export type MemorySamples = { swap: { swapped: number; at: number }[]; reserves: Reserve[]; matched: number[]; samples: Sample[] };
+// A process tree outside the agent sessions, by its first process's program name.
+export type Tree = { name: string; bytes: number };
 export type LimitedBy = 'ceiling' | 'memory' | 'load' | 'disk' | UsageTerm['by'];
 export type Decision = { limit: number; limitedBy: LimitedBy; reason: string; numbers: string[] };
 
@@ -51,8 +54,9 @@ const count = (text: string, pattern: RegExp, what: string): number => {
   return n;
 };
 
-// One sample per agent session, from `ps -A -o pid=,ppid=,rss=,comm=` (rss in KiB): the resident memory of the session's process and all its descendants, its builds and tests included. A session started inside another one counts with the outer tree.
-export function parsePs(text: string): { pid: number; bytes: number }[] {
+// From `ps -A -o pid=,ppid=,rss=,comm=` (rss in KiB). sessions: one sample per agent session, the resident memory of the session's process and all its descendants, its builds and tests included; a session started inside another one counts with the outer tree. other: the largest tree outside the sessions, null when none holds memory. Such a tree starts at a process whose parent is the system's first process (ppid 0, as launchd or init) or not listed, and leaves out every agent session inside it.
+// shortcut: on Linux a desktop user's processes descend from systemd --user, which other then names; descend past it if a Linux host needs the name.
+export function parsePs(text: string): { sessions: { pid: number; bytes: number }[]; other: Tree | null } {
   const rows = text.split('\n').filter((line) => line.trim()).map((line) => {
     const found = /^\s*(\d+)\s+(\d+)\s+(\d+)\s+(\S.*)$/.exec(line);
     if (!found) throw new Error('ps output unreadable');
@@ -60,7 +64,7 @@ export function parsePs(text: string): { pid: number; bytes: number }[] {
     const path = String(comm).trim();
     const name = path.split('/').at(-1) ?? '';
     const agent = AGENTS.includes(name) || (name === 'antigravity' && path.includes('/antigravity-cli/'));
-    return { pid: Number(pid), ppid: Number(ppid), bytes: Number(kib) * 1024, agent };
+    return { pid: Number(pid), ppid: Number(ppid), bytes: Number(kib) * 1024, agent, name };
   });
   if (!rows.length) throw new Error('ps output empty');
   const byPid = new Map(rows.map((row) => [row.pid, row]));
@@ -74,17 +78,24 @@ export function parsePs(text: string): { pid: number; bytes: number }[] {
     }
     return false;
   };
-  return rows.filter((row) => row.agent && !insideAgent(row)).map((root) => {
+  // The memory of root's tree, without the trees of the rows skip names.
+  const tree = (root: (typeof rows)[number], skip: (row: (typeof rows)[number]) => boolean) => {
     let bytes = 0;
     const seen = new Set<number>(), todo = [root];
     for (let row = todo.pop(); row; row = todo.pop()) {
-      if (seen.has(row.pid)) continue;
+      if (seen.has(row.pid) || skip(row)) continue;
       seen.add(row.pid);
       bytes += row.bytes;
       todo.push(...(children.get(row.pid) ?? []));
     }
-    return { pid: root.pid, bytes };
-  }).filter(({ bytes }) => bytes > 0);
+    return bytes;
+  };
+  const sessions = rows.filter((row) => row.agent && !insideAgent(row)).map((root) => ({ pid: root.pid, bytes: tree(root, () => false) })).filter(({ bytes }) => bytes > 0);
+  const first = (row: (typeof rows)[number] | undefined) => row !== undefined && row.ppid === 0;
+  const other = rows.filter((row) => row.ppid !== 0 && (first(byPid.get(row.ppid)) || !byPid.has(row.ppid)))
+    .map((root) => ({ name: root.name, bytes: tree(root, (row) => row.agent) }))
+    .reduce<Tree | null>((top, t) => (t.bytes > (top?.bytes ?? 0) ? t : top), null);
+  return { sessions, other };
 }
 
 // { available, swapped } of `vm_stat`: free, inactive and purgeable pages count as available; swapped is the swap-outs less the swap-ins, in bytes.
@@ -128,10 +139,10 @@ export function parseMemorySamples(text: string | null): MemorySamples | null {
   let doc: unknown;
   try { doc = JSON.parse(text ?? ''); } catch { return null; }
   if (!isObject(doc)) return null;
-  const { swap, admitted, samples } = doc;
-  if (!Array.isArray(swap) || !swap.every((r: unknown) => isObject(r) && Number.isSafeInteger(r['swapped']) && whole(r['at'])) || !Array.isArray(admitted) || !admitted.every(whole) || !Array.isArray(samples)) return null;
+  const { swap, reserves, matched, samples } = doc;
+  if (!Array.isArray(swap) || !swap.every((r: unknown) => isObject(r) && Number.isSafeInteger(r['swapped']) && whole(r['at'])) || !Array.isArray(reserves) || !reserves.every((r: unknown) => isObject(r) && whole(r['at']) && typeof r['job'] === 'string') || !Array.isArray(matched) || !matched.every(whole) || !Array.isArray(samples)) return null;
   if (!samples.every((s: unknown) => isObject(s) && whole(s['pid']) && whole(s['bytes']) && s['bytes'] > 0 && whole(s['at']))) return null;
-  return { swap: swap as MemorySamples['swap'], admitted, samples: samples as Sample[] };
+  return { swap: swap as MemorySamples['swap'], reserves: reserves as Reserve[], matched, samples: samples as Sample[] };
 }
 
 // A new worker's memory: the 90th percentile (nearest rank) of each sampled session's peak; before MIN_WORKERS sessions, the seed.
@@ -146,7 +157,7 @@ export function estimate(samples: Sample[]): { bytes: number; workers: number; f
 type Term = { value: number; by: LimitedBy; reason: string };
 const USAGE_BY: LimitedBy[] = ['usage-5h', 'usage-7d', 'model-window', 'account', 'usage-lines'];
 
-// The host limit: the lowest of host.json's ceiling, what memory, load and disk allow beside the working workers, and the usage terms (account-usage.mts). Critical memory pressure, swap growing beyond SWAP_RATE, SWAP_BURST and SWAP_DRIFT allow, a load at or above every core and disk at the floor hold every start; warn pressure, which a busy Mac shows most of the time, holds none. Pure. machine null: unreadable, so the limit is at most FALLBACK. working counts the worker jobs, Orca's and the unfinished runs; others, those of them on another host than the candidate's, which its usage terms leave out; pending, the starts reserved within RAMP_MS. config null: host.json is invalid, so nothing starts. candidate: the start's host and model, whose host's burn is burn; null takes no usage term. lines: each host's usage lines of the user config.
+// The host limit: the lowest of host.json's ceiling, what memory, load and disk allow beside the working workers, and the usage terms (account-usage.mts). Critical memory pressure, swap growing beyond SWAP_RATE, SWAP_BURST and SWAP_DRIFT allow, a load at or above every core and disk at the floor hold every start; warn pressure, which a busy Mac shows most of the time, holds none. Pure. machine null: unreadable, so the limit is at most FALLBACK. working counts the worker jobs, Orca's and the unfinished runs; others, those of them on another host than the candidate's, which its usage terms leave out; pending, the reserved starts whose worker's session tree has no sample yet, each of which takes one estimate, since its worker has not grown yet. config null: host.json is invalid, so nothing starts. candidate: the start's host and model, whose host's burn is burn; null takes no usage term. lines: each host's usage lines of the user config.
 export function admit(input: { machine: Machine | null; memory: { estimate: number; pending: number; lastSwapped: number | null; lastSwappedAt: number | null }; usage: Usage; burn: Burn; config: HostConfig | null; working: number; others: number; candidate: Candidate | null; lines: Record<Host, Lines>; diskFloor: number; now: number }): Decision {
   const { machine: m, memory, usage, working, diskFloor, now } = input;
   const config = input.config ?? DEFAULTS;
@@ -169,7 +180,7 @@ export function admit(input: { machine: Machine | null; memory: { estimate: numb
       ...(m.load >= m.cores ? [{ value: working, by: 'load' as const, reason: `load ${m.load.toFixed(1)} at or above ${m.cores} cores` }] : []),
       ...(m.diskFree <= diskFloor ? [{ value: working, by: 'disk' as const, reason: `free disk ${gib(m.diskFree)} at or below ${gib(diskFloor)}` }] : []),
     ];
-    terms.push(refusals[0] ?? { value: working + room, by: 'memory', reason: `memory for ${room} more (${gib(m.available)} available, ${gib(reserve)} reserve${memory.pending ? `, ${memory.pending} recent starts` : ''})` });
+    terms.push(refusals[0] ?? { value: working + room, by: 'memory', reason: `memory for ${room} more (${gib(m.available)} available, ${gib(reserve)} reserve${memory.pending ? `, ${memory.pending} starts not yet measured` : ''})` });
     numbers.push(`available ${gib(m.available)} of ${gib(m.total)}`, `pressure ${m.pressure === null ? 'not read' : PRESSURE[m.pressure]}`, swap, `load ${m.load.toFixed(1)} of ${m.cores} cores`, `disk ${gib(m.diskFree)} free`);
   }
   const u = usageTerms(usage, input.burn, input.candidate, now, input.lines);
@@ -220,7 +231,8 @@ export function machineOf(r: Readings): Machine {
   throw new Error(`no readings on ${r.platform}`);
 }
 
-export type Measured = { config: HostConfig | null; machine: Machine | null; taken: { pid: number; bytes: number }[]; usage: Usage; notes: string[] };
+// taken: the agent sessions' samples; other: the largest process tree outside them (parsePs).
+export type Measured = { config: HostConfig | null; machine: Machine | null; taken: { pid: number; bytes: number }[]; other: Tree | null; usage: Usage; notes: string[] };
 
 const readText = (file: string, notes: string[]) => {
   try { return readFileSync(file, 'utf8'); } catch (e) {
@@ -232,7 +244,7 @@ const readText = (file: string, notes: string[]) => {
 // The readings that take time (host.json, the machine, ps and the usage of hosts), taken before the host lock. Never throws: what fails is noted.
 export function measure(folder: string, hosts: Host[], read: () => Readings = readings): Measured {
   const notes: string[] = [];
-  let config: HostConfig | null = null, r: Readings | null = null, machine: Machine | null = null, taken: Measured['taken'] = [];
+  let config: HostConfig | null = null, r: Readings | null = null, machine: Machine | null = null, taken: Measured['taken'] = [], other: Tree | null = null;
   const hostText = () => {
     try { return readFileSync(join(folder, 'host.json'), 'utf8'); } catch (e) {
       if ((e as NodeJS.ErrnoException).code === 'ENOENT') return null;
@@ -241,10 +253,10 @@ export function measure(folder: string, hosts: Host[], read: () => Readings = re
   };
   try { config = parseHost(hostText()); } catch (e) { notes.push((e as Error).message); }
   try { r = read(); machine = machineOf(r); } catch (e) { notes.push(`measuring failed: ${(e as Error).message}`); }
-  try { if (r) taken = parsePs(r.ps()); } catch (e) { notes.push(`no memory samples: ${(e as Error).message}`); }
+  try { if (r) ({ sessions: taken, other } = parsePs(r.ps())); } catch (e) { notes.push(`no memory samples: ${(e as Error).message}`); }
   const usage: Usage = (config ?? DEFAULTS).usage === false ? { state: 'off', why: 'usage.enabled is false' }
     : { state: 'on', hosts: r ? r.usage(hosts) : hosts.map((host) => ({ host, reader: 'host-capacity.mts', state: 'unknown', why: 'measuring failed' })) };
-  return { config, machine, taken, usage, notes };
+  return { config, machine, taken, other, usage, notes };
 }
 
 const save = (file: string, value: unknown, notes: string[]) => {
@@ -256,24 +268,34 @@ const save = (file: string, value: unknown, notes: string[]) => {
   } catch (e) { notes.push(`${file} not saved (${(e as NodeJS.ErrnoException).code ?? (e as Error).message})`); }
 };
 
-// The decision of the host-limit precheck from what measure() read and the files of the host lock folder, whose samples, swap counter and usage readings it saves. byHost: the working workers on each host, which that host's usage sample counts. lines: each host's usage lines of the user config. candidates: the run's role in the order its start tries them (account-usage.mts routed()); the first one that fits is the start's, and the limit is its own, else the last one's. Never throws. A start it admits is charged to memory only once reserved (reserved()).
-export function capacity<C extends Candidate>(input: { folder: string; working: number; byHost: Partial<Record<Host, number>>; lines: Record<Host, Lines>; diskFloor: number; candidates: C[] }, measured: Measured, now: () => number = Date.now): { limit: number; fits: boolean; limitedBy: LimitedBy; line: string; candidate: C | null } {
-  const { folder, working, byHost, lines, diskFloor, candidates } = input;
-  const { config, machine, taken, usage } = measured;
+// The decision of the host-limit precheck from what measure() read and the files of the host lock folder, whose samples, swap counter and usage readings it saves. byHost: the working workers on each host, which that host's usage sample counts. lines: each host's usage lines of the user config. candidates: the run's role in the order its start tries them (account-usage.mts routed()); the first one that fits is the start's, and the limit is its own, else the last one's. jobs: the jobs whose workers may still run, whose reserves count. Never throws. A start it admits is charged to memory only once reserved (reserved()). A line held by memory names the largest process tree outside the sessions, for the owner to free.
+export function capacity<C extends Candidate>(input: { folder: string; working: number; byHost: Partial<Record<Host, number>>; lines: Record<Host, Lines>; diskFloor: number; candidates: C[]; jobs: string[] }, measured: Measured, now: () => number = Date.now): { limit: number; fits: boolean; limitedBy: LimitedBy; line: string; candidate: C | null } {
+  const { folder, working, byHost, lines, diskFloor, candidates, jobs } = input;
+  const { config, machine, taken, other, usage } = measured;
   const notes = [...measured.notes];
   const memoryFile = join(folder, 'worker-memory.json'), usageFile = join(folder, 'usage-samples.json');
   const memoryText = readText(memoryFile, notes), parsed = parseMemorySamples(memoryText);
   if (memoryText !== null && !parsed) notes.push('worker-memory.json empty or corrupt, estimate from the seed');
-  const kept = parsed ?? { swap: [], admitted: [], samples: [] };
+  const kept = parsed ?? { swap: [], reserves: [], matched: [], samples: [] };
   const at = now();
-  const admitted = kept.admitted.filter((t) => t <= at && at - t < RAMP_MS);
+  // A reserve ends once a session tree first sampled at or after its start stands for its worker, or once its job no longer runs. Each tree stands for one reserve, the oldest first, also across prechecks (matched).
+  // shortcut: a chat started after a reserve can stand for its worker; link the tree to the worker by its working folder if that admits too many.
+  const firsts = new Map<number, number>();
+  for (const s of [...kept.samples, ...taken.map(({ pid }) => ({ pid, at }))]) firsts.set(s.pid, Math.min(firsts.get(s.pid) ?? Infinity, s.at));
+  const trees = [...firsts].filter(([pid]) => !kept.matched.includes(pid)).sort((a, b) => a[1] - b[1]);
+  const matched = kept.matched.filter((pid) => firsts.has(pid));
+  const reserves = kept.reserves.filter((r) => jobs.includes(r.job)).sort((a, b) => a.at - b.at).filter((r) => {
+    const i = trees.findIndex(([, first]) => first >= r.at);
+    if (i >= 0) matched.push(...trees.splice(i, 1).map(([pid]) => pid));
+    return i < 0;
+  });
   const usageKept: UsageSamples = parseUsageSamples(readText(usageFile, notes)) ?? {};
   const guess = estimate(kept.samples);
   // Swap growth counts from the newest reading at least a minute old, else the oldest, so prechecks seconds apart still see a minute's growth.
   const base = kept.swap.toReversed().find((r) => at - r.at >= 60_000) ?? kept.swap[0] ?? null;
   const tried: { c: C | null; d: Decision }[] = [];
   for (const c of candidates.length ? candidates : [null]) {
-    const d = admit({ machine, memory: { estimate: guess.bytes, pending: admitted.length, lastSwapped: base?.swapped ?? null, lastSwappedAt: base?.at ?? null }, usage, burn: burn(c ? (usageKept[c.host]?.samples ?? []) : []), config, working, others: c ? Object.entries(byHost).reduce((sum, [h, n]) => sum + (h === c.host ? 0 : n ?? 0), 0) : 0, candidate: c, lines, diskFloor, now: at });
+    const d = admit({ machine, memory: { estimate: guess.bytes, pending: reserves.length, lastSwapped: base?.swapped ?? null, lastSwappedAt: base?.at ?? null }, usage, burn: burn(c ? (usageKept[c.host]?.samples ?? []) : []), config, working, others: c ? Object.entries(byHost).reduce((sum, [h, n]) => sum + (h === c.host ? 0 : n ?? 0), 0) : 0, candidate: c, lines, diskFloor, now: at });
     tried.push({ c, d });
     // Only a usage term differs between candidates: past any other, the next one is held alike.
     if (working < d.limit || !USAGE_BY.includes(d.limitedBy)) break;
@@ -281,7 +303,9 @@ export function capacity<C extends Candidate>(input: { folder: string; working: 
   const { c: chosen, d: decision } = tried.at(-1) as { c: C | null; d: Decision };
   const fits = working < decision.limit;
   const swap = machine ? [...kept.swap.filter((r) => base !== null && r.at >= base.at), { swapped: machine.swapped, at }] : kept.swap;
-  save(memoryFile, { swap, admitted, samples: [...kept.samples, ...taken.map(({ pid, bytes }) => ({ pid, bytes, at }))].slice(-KEPT) }, notes);
+  const samples = [...kept.samples, ...taken.map(({ pid, bytes }) => ({ pid, bytes, at }))].slice(-KEPT);
+  // A matched tree is kept while its samples are: one whose samples aged out can no longer look new.
+  save(memoryFile, { swap, reserves, matched: matched.filter((pid) => samples.some((s) => s.pid === pid)), samples }, notes);
   // Off or unknown usage writes no burn sample and keeps the last reading. Each host's sample pairs its usage with its own workers.
   if (usage.state === 'on') {
     let changed = false;
@@ -294,13 +318,21 @@ export function capacity<C extends Candidate>(input: { folder: string; working: 
   }
   const named = (c: Candidate | null) => (c ? `${c.host} ${c.model}` : 'any model');
   const decisions = tried.map(({ c, d }) => `${named(c)}: limit ${d.limit}${working < d.limit ? '' : ', full'}; ${d.reason}`).join('; ');
-  const line = `host: ${decisions}; ${[...decision.numbers, ...usageNumbers(usage)].join(', ')}, ${taken.length} agent sessions measured, estimate from ${guess.from === 'seed' ? 'the seed' : `${guess.workers} sampled sessions (p90)`}${notes.length ? `; ${notes.join('; ')}` : ''}`;
+  const largest = !fits && decision.limitedBy === 'memory' && other ? [`largest process tree outside the workers: ${other.name} (${gib(other.bytes)})`] : [];
+  const line = `host: ${decisions}; ${[...decision.numbers, ...largest, ...usageNumbers(usage)].join(', ')}, ${taken.length} agent sessions measured, estimate from ${guess.from === 'seed' ? 'the seed' : `${guess.workers} sampled sessions (p90)`}${notes.length ? `; ${notes.join('; ')}` : ''}`;
   return { limit: decision.limit, fits, limitedBy: decision.limitedBy, line, candidate: fits ? chosen : null };
 }
 
-// Charges a reserved start to memory for RAMP_MS: called under the host lock once its prompt file exists.
-export function reserved(folder: string, at: number): void {
+// Charges a reserved start of job, begun at at, to memory until its worker's session tree is sampled (capacity()): called under the host lock once its prompt file exists.
+export function reserved(folder: string, at: number, job: string): void {
   const file = join(folder, 'worker-memory.json');
-  const kept = parseMemorySamples(readText(file, [])) ?? { swap: [], admitted: [], samples: [] };
-  save(file, { ...kept, admitted: [...kept.admitted, at] }, []);
+  const kept = parseMemorySamples(readText(file, [])) ?? { swap: [], reserves: [], matched: [], samples: [] };
+  save(file, { ...kept, reserves: [...kept.reserves, { at, job }] }, []);
+}
+
+// At a job's end, stops the running containers its worktree's tools started (jobContainers), on the user config's containerEngine
+// alone and none without one: a finished worker's app containers would hold memory no worker uses until the job's cleanup removes
+// them. Returns those it stopped and a line for each it did not.
+export function endContainers(worktree: string, containerEngine: string | null): { stopped: string[]; kept: string[] } {
+  return containerEngine === null ? { stopped: [], kept: [] } : stopContainers(jobContainers([worktree], [containerEngine]));
 }

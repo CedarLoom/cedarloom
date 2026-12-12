@@ -16,7 +16,7 @@ import { runs } from '../adapter/hosts.mts';
 import { ADAPTERS, command } from '../adapter/runtime.mts';
 import { hookFreeGit } from './delete-branch.mjs';
 import { resetOf, roomOf, routed, unpaused } from './account-usage.mts';
-import { capacity, measure, reserved } from './host-capacity.mts';
+import { capacity, endContainers, measure, reserved } from './host-capacity.mts';
 import { type Host, type Lines } from './host-usage.mts';
 import { checkStates } from './merge.mjs';
 import { BRANCH, escaped, repoOf } from './policy.mjs';
@@ -337,7 +337,9 @@ function admitted(poll: Poll, role: Role) {
     const why = [...new Set(candidates.map((c) => c.host))].flatMap((h) => ((paused[h] ?? 0) > now ? [`${h} at its usage limit until ${new Date(paused[h] as number).toISOString()}`] : quiet(h) > now ? [`${h} after ${NO_RESULT_ENDS} workers in a row without a result until ${new Date(quiet(h)).toISOString()}`] : []));
     return { limit: 0, fits: false, limitedBy: 'ceiling' as const, line: `no host starts: ${why.join(', ')}`, candidate: null, room: null, role };
   }
-  const decision = capacity({ folder: DIR, working: running.size, byHost, lines: cfg.usage.lines, diskFloor: DISK_FLOOR, candidates: order }, { ...measured, config });
+  // A reserve counts while its job may still run: not handled and not waiting after its usage limit.
+  const jobs = poll.jobs.filter((j) => !j.handled && !j.limited).map((j) => j.job);
+  const decision = capacity({ folder: DIR, working: running.size, byHost, lines: cfg.usage.lines, diskFloor: DISK_FLOOR, candidates: order, jobs }, { ...measured, config });
   return { ...decision, room: decision.candidate ? roomOf(measured.usage, decision.candidate) : null, role };
 }
 
@@ -367,12 +369,14 @@ function startWorker(clone: string, text: string, job: Omit<Job, 'job' | 'starte
       ...(worktreesBesideClone && BESIDE_CLONE.includes(runtime) ? ['--worktrees-beside-clone'] : []),
       ...pluginArgs(runtime, poll.cfg.workers),
     ];
+    // A session tree first sampled from here on can be this worker's (reserved).
+    const begun = Date.now();
     const started = adapter(runtime, 'start', '--repo', clone, '--branch', job.branch, ...(base === undefined ? [] : ['--base', base]), '--brief-file', file, '--host', candidate.host, '--permission-mode', poll.cfg.workerPermissionMode, '--model', candidate.model, ...(candidate.effort === undefined ? [] : ['--effort', candidate.effort]), ...launch) as { job: string; worktree?: unknown };
     const record: Job = { ...job, job: started.job, runtime, host: candidate.host, model: candidate.model, ...(candidate.effort === undefined ? {} : { effort: candidate.effort }), role, started: new Date().toISOString(), ...(cap === null ? {} : { cap }), ...(typeof started.worktree === 'string' && started.worktree ? { worktree: started.worktree } : {}) };
     poll.jobs.push(record);
     poll.started[candidate.host] = (poll.started[candidate.host] ?? 0) + 1;
     writeJson(JOBS, poll.jobs);
-    reserved(DIR, Date.now());
+    reserved(DIR, begun, record.job);
     return record;
   } catch (e) {
     // Exit 3: the host refused the worker's mode for its account, or its CLI's version. The next start takes the next candidate; no attempt was counted.
@@ -1898,6 +1902,7 @@ function continueLimited(poll: Poll) {
       const room = admitted(poll, role);
       if (!room.fits || !room.candidate) { note(poll, at, `worker ${job.job} waits to continue after its usage limit: ${room.line}`); continue; }
       c = room.candidate;
+      const begun = Date.now();
       const out = adapter(job.runtime, 'continue', job.job, '--host', c.host, '--permission-mode', poll.cfg.workerPermissionMode, '--model', c.model, ...(c.effort === undefined ? [] : ['--effort', c.effort]), ...pluginArgs(job.runtime, poll.cfg.workers)) as { job: string; worktree?: unknown; left?: unknown };
       const next: Job = { ...job, job: out.job, first: job.first ?? job.job, host: c.host, model: c.model, resumed: new Date().toISOString() };
       for (const k of ['limited', 'outcome', 'worktree', 'ended', 'waits', 'asked', 'effort'] as const) delete next[k];
@@ -1911,7 +1916,7 @@ function continueLimited(poll: Poll) {
       note(poll, at, `worker ${job.job} continues as ${out.job} on ${c.host} ${c.model}${typeof out.left === 'string' ? `; its old job folder stays: ${out.left}` : ''}`);
       // The new run is tracked: what follows logs its failure and leaves the job as it is.
       try {
-        reserved(DIR, Date.now());
+        reserved(DIR, begun, out.job);
         if (job.alerts) {
           const handled = readJson<Handled>(ALERTS, {});
           for (const k of job.alerts) if (handled[k]?.job === job.job) handled[k] = { ...handled[k], job: out.job };
@@ -1953,6 +1958,7 @@ export function cycle(memory: Memory) {
   const before = Math.min(memory.clock?.wall ?? wall, wall);
   if (!memory.clock || wall - memory.clock.wall - (mono - memory.clock.mono) > 60_000) memory.watching = wall;
   memory.clock = { wall, mono };
+  const unhandled = jobs.filter((j) => !j.handled);
   for (const job of jobs) {
     try {
       countJob(job, jobs);
@@ -2124,6 +2130,12 @@ export function cycle(memory: Memory) {
       }
       log(`${job.repo}${job.pr === undefined ? ` ${job.branch}` : `#${job.pr}`}: worker ${job.job}: ${message(e)}`);
     }
+  }
+  // A job that ended this poll stops its containers, so the next workers get their memory; its cleanup removes them later. One whose
+  // job folder is gone may still run: its containers stay.
+  for (const job of unhandled.filter((j) => j.handled && j.worktree && !dropped.has(j))) {
+    const lines = removals({ ...endContainers(job.worktree as string, cfg.containerEngine), removed: [] });
+    if (lines.length) log(`${job.repo}${job.pr === undefined ? ` ${job.branch}` : `#${job.pr}`}: worker ${job.job} ended: ${lines.join('; ')}`);
   }
   // A failed end without a result file and without a pull request (a follow-up's is its starting point) adds to its host's ends in a
   // row; any other end clears them. The NO_RESULT_ENDS-th holds the host's starts for an hour (admitted).

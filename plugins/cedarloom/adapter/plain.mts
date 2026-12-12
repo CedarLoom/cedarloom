@@ -455,11 +455,13 @@ export type Containers = { containers: { engine: string; id: string; name: strin
 // 10 seconds a call, so a hung engine leaves the cleanup inside the watcher's 2 minutes.
 const engine = (file: string, args: string[]) => execFileSync(file, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 << 20, timeout: 10_000, killSignal: 'SIGKILL', windowsHide: true });
 const firstLine = (e: unknown) => String((e as { stderr?: string }).stderr || (e as Error).message).trim().split('\n')[0] ?? '';
+// Stops a running container: 5 seconds, then SIGKILL.
+const stopOne = (c: Containers['containers'][number]) => engine(c.engine, ['stop', '-t', '5', c.id]);
 
-// The Podman and Docker containers a worker started from one of folders: those whose label folder is such a folder or inside it, by its
+// The containers of engines (Podman and Docker by default) a worker started from one of folders: those whose label folder is such a folder or inside it, by its
 // path and, while it exists, its real path, running ones included; read before the worktree goes. An engine whose listing fails holds
 // nothing back: one installed with its service off runs no container. A docker that is Podman's shim lists the same containers once.
-export function jobContainers(folders: string[]): Containers {
+export function jobContainers(folders: string[], engines: string[] = ['podman', 'docker']): Containers {
   const found: Containers = { containers: [], kept: [] };
   const real = (path: string) => { try { return [resolve(path), realpathSync(path)]; } catch { return [resolve(path)]; } };
   const dirs = folders.filter((folder) => isAbsolute(folder) && resolve(folder) !== sep).flatMap(real);
@@ -467,7 +469,7 @@ export function jobContainers(folders: string[]): Containers {
   // A label is the folder's path as the tool saw it: compared after .. and links are resolved.
   const ours = (folder: string | undefined) => folder !== undefined && isAbsolute(folder) && real(folder).some((f) => dirs.some((dir) => f === dir || f.startsWith(dir + sep)));
   const seen = new Set<string>();
-  for (const name of ['podman', 'docker']) {
+  for (const name of engines) {
     let file: string;
     try { file = program(name); } catch { continue; }
     try {
@@ -523,7 +525,7 @@ export function removeContainers(found: Containers) {
       listed.set(c.engine, refs);
     }
     if (c.running) {
-      try { engine(c.engine, ['stop', '-t', '5', c.id]); stopped.push(c.name); } catch (e) { kept.push(`${c.name} not stopped: ${firstLine(e)}`); continue; }
+      try { stopOne(c); stopped.push(c.name); } catch (e) { kept.push(`${c.name} not stopped: ${firstLine(e)}`); continue; }
     }
     try { engine(c.engine, ['rm', '--volumes', c.id]); removed.push(c.name); } catch (e) { kept.push(`${c.name} not removed: ${firstLine(e)}`); continue; }
     // Podman names a local image localhost/<repository>; a child image (a longer name) goes before its parent.
@@ -532,6 +534,16 @@ export function removeContainers(found: Containers) {
     }
   }
   return { stopped, removed, images, kept };
+}
+
+// Stops the running containers jobContainers found and keeps them all, for a later cleanup to remove. Its output names each stopped
+// and each kept.
+export function stopContainers(found: Containers) {
+  const stopped: string[] = [], kept = [...found.kept];
+  for (const c of found.containers.filter((c) => c.running)) {
+    try { stopOne(c); stopped.push(c.name); } catch (e) { kept.push(`${c.name} not stopped: ${firstLine(e)}`); }
+  }
+  return { stopped, kept };
 }
 
 // Removes the worktree, the folder, the containers and the images built for them of a job whose worker no longer runs, or refuses a worktree with
