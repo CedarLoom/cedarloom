@@ -46,9 +46,9 @@ import { brief, changedOwners, codeOwners, conflicted, countLine, decide, greenW
 // worker the watcher started on pr; conflict: its follow-up merges the base in; resumed: when it last ran again after it waited (ISO);
 // schedule: the scheduled run it is; queued: a build worker's issue came from the owner's queue and has no ready label; role: what admitted() started it on, which its continuation takes again;
 // limited: it stopped at its host's usage limit (limitEnd) and waits to continue on the next candidate (continueLimited); stuck: its
-// continue failed, so it ends as a worker that failed; first: the first run's id of a job that continued, which its ended event names;
+// continue failed, so it ends as a worker that failed; quick: a follow-up that crashed within QUICK_MINUTES of its start, decided at the first read of its end; first: the first run's id of a job that continued, which its ended event names;
 // refused: its status read it as a start its host refused.
-type Job = { job: string; runtime: string; repo: string; queued?: true; pr?: number; alerts?: string[]; red?: string; followUp?: boolean; conflict?: boolean; resumed?: string; issue?: number; closesIssue?: true; host?: Host; model?: string; effort?: string; outcome?: true; closed?: true; worktree?: string; ready?: string; outOfTime?: boolean; stalled?: true; schedule?: Run; branch: string; started: string; count?: string; handled?: boolean; asked?: boolean; waits?: boolean; stopped?: boolean; ended?: boolean; role?: Role; limited?: true; stuck?: true; first?: string; refused?: true };
+type Job = { job: string; runtime: string; repo: string; queued?: true; pr?: number; alerts?: string[]; red?: string; followUp?: boolean; conflict?: boolean; resumed?: string; issue?: number; closesIssue?: true; host?: Host; model?: string; effort?: string; outcome?: true; closed?: true; worktree?: string; ready?: string; outOfTime?: boolean; stalled?: true; schedule?: Run; branch: string; started: string; count?: string; handled?: boolean; asked?: boolean; waits?: boolean; stopped?: boolean; ended?: boolean; role?: Role; limited?: true; stuck?: true; first?: string; refused?: true; quick?: boolean };
 // limit: the run stopped at its host's usage limit, with the reset its output named; refused: the host refused the worker's work, a
 // failed status that ends as a refused start (docs/runtime-adapters.md#command).
 type Limit = { host: Host; resetsAt: string | null };
@@ -1796,9 +1796,13 @@ export function cycle(memory: Memory) {
   const merging = new Set<string>();
   // The status each job ended with this poll, for noResult.
   const ends = new Map<Job, Status>();
+  // A worker's own failure: failed without a result file, and not stopped, out of time, closed or gone.
+  const crashed = (job: Job, s: Status) => s.status === 'failed' && s.result === null && !job.stopped && !job.outOfTime && !job.closed && !dropped.has(job);
   // A watcher start, or a sleep (wall time that ran on while the monotonic clock stood still), restarts watching: workers were
   // suspended too, so time the watcher did not see never counts toward a stall.
   const wall = Date.now(), mono = performance.now();
+  // The last poll's time: a job it saw running ended since then.
+  const before = Math.min(memory.clock?.wall ?? wall, wall);
   if (!memory.clock || wall - memory.clock.wall - (mono - memory.clock.mono) > 60_000) memory.watching = wall;
   memory.clock = { wall, mono };
   for (const job of jobs) {
@@ -1941,8 +1945,10 @@ export function cycle(memory: Memory) {
       const { question, ended: end } = workerEnd(s, !!job.stopped);
       // A worker that ended leaves its pull request to the watcher. cl:session goes first, so a failed removal posts no question twice;
       // a call that fails holds the pull request this poll (running, in the catch) and is tried again next poll.
-      // A follow-up whose worker ended so soon without a result costs no try (decide); posted before its end, which a failed post holds.
-      const quick = end && job.followUp === true && s.status === 'failed' && s.result === null && Date.now() - Date.parse(job.started) < QUICK_MINUTES * 60_000;
+      // A follow-up that crashed within QUICK_MINUTES costs no try (decide): it may have ended right after the last poll. Posted before
+      // its end, so a failed post is posted again next poll.
+      if (end && job.followUp && crashed(job, s)) job.quick ??= before - Date.parse(job.started) < QUICK_MINUTES * 60_000;
+      const quick = end && job.quick === true;
       if (end) {
         dropLabel(job.repo, job.pr, SESSION);
         settle(job);
@@ -1973,7 +1979,7 @@ export function cycle(memory: Memory) {
   for (const [job, s] of ends) {
     if (!job.handled || !job.host) continue;
     const was = noResult.get(job.host) ?? { ends: 0, until: 0 };
-    const count = s.status === 'failed' && s.result === null && (job.pr === undefined || job.followUp === true) ? was.ends + 1 : 0;
+    const count = crashed(job, s) && (job.pr === undefined || job.followUp === true) ? was.ends + 1 : 0;
     if (count < NO_RESULT_ENDS) { noResult.set(job.host, { ...was, ends: count }); continue; }
     noResult.set(job.host, { ends: 0, until: Date.now() + HOUR });
     log(`${job.host}: ${NO_RESULT_ENDS} workers in a row ended without a result, no start on ${job.host} for an hour`);

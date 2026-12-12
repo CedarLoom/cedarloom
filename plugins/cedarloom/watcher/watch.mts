@@ -98,13 +98,13 @@ function trustOf(t: Text, { writes, trustedAuthors }: Trust): 'person' | 'listed
 }
 
 // The follow-up and conflict follow-up count comments: the watcher's own, agent text by a trusted author. Each of the first
-// MAX_NO_TRIES NO_TRY comments takes back the newest count comment before it.
-function followUps(texts: Text[], trust: Trust) {
-  const byDate = (a: Text, b: Text) => Date.parse(a.at) - Date.parse(b.at);
-  const own = texts.filter((t) => t.kind === 'comment' && trustOf(t, trust) !== null).sort(byDate);
-  const counts = own.filter((t) => COUNT.test(t.body) || t.body.startsWith(`${CONFLICT} `));
-  const taken = own.filter((t) => t.body.startsWith(NO_TRY)).slice(0, MAX_NO_TRIES).map((v) => counts.filter((t) => Date.parse(t.at) < Date.parse(v.at)).at(-1));
-  return counts.filter((t) => !taken.includes(t));
+// MAX_NO_TRIES NO_TRY comments by self takes back the newest count comment before it, by position: GitHub lists comments in the order
+// they were posted, and a count comment retried late can share its second with the NO_TRY.
+function followUps(texts: Text[], trust: Trust, self: string) {
+  const own = texts.filter((t) => t.kind === 'comment' && trustOf(t, trust) !== null).sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+  const isCount = (t: Text) => COUNT.test(t.body) || t.body.startsWith(`${CONFLICT} `);
+  const taken = own.flatMap((t, i) => (t.author === self && t.body.startsWith(NO_TRY) ? [own.slice(0, i).filter(isCount).at(-1)] : [])).slice(0, MAX_NO_TRIES);
+  return own.filter((t) => isCount(t) && !taken.includes(t));
 }
 
 // The trusted text after baseline (ms) that asks for changes: a review that requests changes or says something, an inline comment,
@@ -331,7 +331,7 @@ export function redBrief({ repo, base, oid, branch, issue, workflow }: { repo: s
 export function decide(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boolean; texts: Text[]; trust: Trust; headDate: string; sessionEnd: string | null; running: boolean; waiting: boolean; needsOwner: NeedsOwner; resume: boolean; merge: boolean; paused: boolean; defaultBranch: string; defaultHead: DefaultHead | null; redFixes: string[]; self: string; codeOwners: string[]; parkedBy?: string | null | undefined }): Decision {
   const skipped = held(pr, c.running, c.waiting, c.resume, [c.self, ...c.trust.trustedAuthors, ...c.codeOwners], c.parkedBy);
   if (skipped) return { action: 'skip', reason: skipped };
-  const kept = followUps(c.texts, c.trust);
+  const kept = followUps(c.texts, c.trust, c.self);
   const counts = kept.filter((t) => COUNT.test(t.body));
   const counted = counts.map((t) => Date.parse(t.at));
   // A needs-owner pull request gets every follow-up within the same caps, keeps the label and never merges; where a follow-up would
