@@ -50,8 +50,8 @@ import { brief, changedOwners, codeOwners, conflicted, countLine, decide, failed
 // limited: it stopped at its host's usage limit (limitEnd) and waits to continue on the next candidate (continueLimited); stuck: its
 // continue failed, so it ends as a worker that failed; quick: a follow-up that crashed within QUICK_MINUTES of its start, decided at the first read of its end; first: the first run's id of a job that continued, which its ended event names;
 // refused: its status read it as a start its host refused; cap: its usage cap in tokens, which its brief names (usageCap); capped: the
-// watcher stopped it as one out of time once its tokens passed cap.
-type Job = { job: string; runtime: string; repo: string; queued?: true; pr?: number; alerts?: string[]; red?: string; followUp?: boolean; conflict?: boolean; resumed?: string; issue?: number; closesIssue?: true; host?: Host; model?: string; effort?: string; outcome?: true; closed?: true; worktree?: string; ready?: string; outOfTime?: boolean; stalled?: true; schedule?: Run; branch: string; started: string; count?: string; handled?: boolean; asked?: boolean; waits?: boolean; stopped?: boolean; ended?: boolean; role?: Role; limited?: true; stuck?: true; first?: string; refused?: true; quick?: boolean; cap?: number; capped?: true };
+// watcher stopped it as one out of time once its tokens passed cap; prTried: openAfter5xx ran its one `gh pr create` for it.
+type Job = { job: string; runtime: string; repo: string; queued?: true; pr?: number; alerts?: string[]; red?: string; followUp?: boolean; conflict?: boolean; resumed?: string; issue?: number; closesIssue?: true; host?: Host; model?: string; effort?: string; outcome?: true; closed?: true; worktree?: string; ready?: string; outOfTime?: boolean; stalled?: true; schedule?: Run; branch: string; started: string; count?: string; handled?: boolean; asked?: boolean; waits?: boolean; stopped?: boolean; ended?: boolean; role?: Role; limited?: true; stuck?: true; first?: string; refused?: true; quick?: boolean; cap?: number; capped?: true; prTried?: true };
 // limit: the run stopped at its host's usage limit, with the reset its output named; refused: the host refused the worker's work, a
 // failed status that ends as a refused start (docs/runtime-adapters.md#command).
 type Limit = { host: Host; resetsAt: string | null };
@@ -458,8 +458,8 @@ function issueState(repo: string, n: number): string | null {
     throw e;
   }
 }
-// Whether origin has the job's branch: a new fix job on it could not push without force.
-const onOrigin = (job: Pick<Job, 'repo' | 'branch'>) => (JSON.parse(gh('api', `repos/${job.repo}/git/matching-refs/heads/${job.branch}`)) as { ref: string }[]).some((r) => r.ref === `refs/heads/${job.branch}`);
+// The commit of the job's branch on origin, or null when origin has no such branch: a new fix job on it could not push without force.
+const headOf = (job: Pick<Job, 'repo' | 'branch'>) => (JSON.parse(gh('api', `repos/${job.repo}/git/matching-refs/heads/${job.branch}`)) as { ref: string; object: { sha: string } }[]).find((r) => r.ref === `refs/heads/${job.branch}`)?.object.sha ?? null;
 
 // The owner issue of title: the issue a failed fix job retries (known) while it exists, else the one found by its exact title among
 // the watcher's own issues, else a new one, labelled needs-owner. An open one gets the current text and the label again. One the owner
@@ -1465,7 +1465,7 @@ function pollIssues(repo: string, clone: () => string, base: string, prs: Pr[], 
       const brief = workerBrief({ repo, number: n, title: item.title, labels: item.labels.map((l) => l.name), base, hot, issue: item, comments, trusted, template: readFileSync(WORKER, 'utf8') });
       if (!brief) return hold(`not started: ${bodyToOwner(repo, n, item, ready, issue.queued !== undefined)}`);
       // A retry continues the branch an earlier worker pushed; a new branch starts from the default branch.
-      const fresh = !onOrigin({ repo, branch: brief.branch });
+      const fresh = headOf({ repo, branch: brief.branch }) === null;
       const job = startWorker(clone(), brief.text, { repo, branch: brief.branch, issue: n, ready, ...(issue.queued === undefined ? {} : { queued: true }) }, fresh ? base : undefined, now, poll);
       poll.running.add(live(job));
       record({ event: 'claimed', at: job.started, repo, issue: n, pr: null }, `${repo}#${n}`);
@@ -1665,6 +1665,38 @@ function prOf(job: Job): boolean {
   return opened !== undefined;
 }
 
+// An HTTP 5xx answer from GitHub, as gh reports it (`HTTP 502`, `HTTP/2.0 500`).
+const SERVER_ERROR = /\bHTTP(?:\/[\d.]+)? 5\d\d\b/;
+
+// The pull request of a build worker without one, whose result's or status's reason names a GitHub 5xx (a failed
+// `gh pr create`): when its branch's head on origin is its own (committed after it started, less 10 minutes for this machine's clock,
+// as prOf), the watcher opens it as a ready pull request, titled as that commit, with the worker's summary and the `Closes` line of its
+// issue as body, and it stands for the worker from then on (job.pr). It skips the hot-file park a worker would make. One try per job
+// (prTried, set before the create): a failed create links a pull request GitHub made anyway (prOf), also on a later poll that retries
+// a failed end, else is logged and the worker ends without one. Never after `stop`. True when the worker has a pull request.
+function openAfter5xx(job: Job, s: Status): boolean {
+  if (job.stopped || job.prTried || ![s.result?.reason, s.reason].some((t) => t && SERVER_ERROR.test(t))) return false;
+  const sha = headOf(job);
+  if (sha === null) return false;
+  const { commit } = JSON.parse(gh('api', `repos/${job.repo}/commits/${sha}`)) as { commit: { message: string; committer: { date: string } | null } };
+  if (!commit.committer || Date.parse(commit.committer.date) < Date.parse(job.started) - 10 * 60_000) return false;
+  // Kept in jobs.json, written after the loop also when this end fails part-way.
+  job.prTried = true;
+  try {
+    const title = commit.message.split(/\r?\n/)[0]!.trim();
+    const body = [s.result?.summary?.trim(), job.issue === undefined ? '' : `Closes ${job.repo}#${job.issue}`].filter(Boolean).join('\n\n');
+    const url = ghRun(['pr', 'create', '-R', job.repo, '--head', job.branch, '--title', title, '--body-file', '-'], agentPost(body)).trim();
+    const n = Number(/\/pull\/(\d+)$/.exec(url)?.[1]);
+    if (!Number.isInteger(n) || n <= 0) throw new Error(`gh pr create named no pull request: ${url}`);
+    job.pr = n;
+    log(`${job.repo}#${n}: worker ${job.job} pushed ${job.branch} without a pull request after a GitHub 5xx, pull request opened`);
+    return true;
+  } catch (e) {
+    log(`${job.repo} ${job.branch}: worker ${job.job}: pull request not opened after a GitHub 5xx: ${message(e)}`);
+    return prOf(job);
+  }
+}
+
 // The end of a fix worker that has no pull request yet: without one, the job gets one owner issue that names all its alerts and quotes
 // the worker's own question or reason (the adapter's reason, which can name a local path, goes to the log only), and alerts.json records
 // the issue on each alert, so closing it retries them. A job `stop` ended frees its alerts instead, with no issue, unless its branch is
@@ -1673,7 +1705,7 @@ function prOf(job: Job): boolean {
 function endFix(job: Job & { alerts: string[] }, s: Status): string {
   const { status } = s;
   if (prOf(job)) return `opened #${job.pr}`;
-  const pushed = onOrigin(job);
+  const pushed = headOf(job) !== null;
   const handled = readJson<Handled>(ALERTS, {});
   if (job.stopped && !pushed) {
     // A stopped retry keeps its issue for the next one.
@@ -2032,9 +2064,9 @@ export function cycle(memory: Memory) {
         }
         log(`${job.repo}: fix worker ${job.job} ${line}`);
       }
-      // A build worker: its pull request, by its branch, from now on stands for it; without one its issue goes to the owner (settle),
-      // with its question or reason.
-      if (job.pr === undefined && !job.alerts && !job.red && !prOf(job)) {
+      // A build worker: its pull request, by its branch, or the one the watcher opens after a GitHub 5xx, from now on stands for it;
+      // without one its issue goes to the owner (settle), with its question or reason.
+      if (job.pr === undefined && !job.alerts && !job.red && !prOf(job) && !openAfter5xx(job, s)) {
         const question = s.result?.question || (s.status === 'needs-you' ? s.reason || null : null);
         settle(job, `The CedarLoom worker for this issue ${question ? 'asked a question' : job.outOfTime ? `ran out of time (${limitOf(job)})` : s.status === 'failed' ? 'failed' : `ended (${s.status})`} without a pull request`, question || s.result?.reason || null);
         // Nobody would answer a waiting one with no pull request to ask on.
