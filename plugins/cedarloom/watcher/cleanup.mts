@@ -142,12 +142,13 @@ export function cleanAgentWorktrees(gitAt: (dir: string) => Git, clone: string, 
         const unpushed = git('rev-list', '--count', head, '--not', '--remotes=origin').trim();
         if (unpushed !== '0') { keep(`detached with ${unpushed} commits that no origin branch holds`); continue; }
       } else { keep('neither on a branch nor detached'); continue; }
-      if (checked.dependencies.some((path) => walk(join(worktree, path)).git)) { keep('a dependency folder holds a .git'); continue; }
       if (cwds().some((dir) => dir === worktree || dir.startsWith(worktree + sep))) { keep('a process works in it'); continue; }
       if (JSON.stringify(state()) !== JSON.stringify(checked)) { keep('it changed during the check'); continue; }
+      // After the process check: git status does not look inside an ignored folder, so the state read misses a new .git there.
+      if (checked.dependencies.some((path) => walk(join(worktree, path)).git)) { keep('a dependency folder holds a .git'); continue; }
       // Without --force, git refuses a worktree that is locked, holds a submodule or has changed or untracked files.
-      // git drops the worktree's record before it deletes the files: one it cannot delete stays in a folder no later run lists.
-      try { git('worktree', 'remove', worktree); } catch (e) { keep(`its removal failed and may have left files without a worktree record: ${stderr(e)}`); continue; }
+      // git deletes the files, then the worktree's record even when a file could not go: what stays is in a folder no later run lists.
+      try { git('worktree', 'remove', worktree); } catch (e) { keep(`its removal failed (a refusal deletes nothing, a partial delete leaves files without a worktree record): ${stderr(e)}`); continue; }
       removed.push(worktree);
     } catch (e) { keep(failure(e)); }
   }
