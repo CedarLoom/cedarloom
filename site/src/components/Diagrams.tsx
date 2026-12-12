@@ -144,7 +144,7 @@ export function Lifecycle(): ReactNode {
 export function ReviewLoop(): ReactNode {
   return (
     <Flow
-      caption="Every pull request gets a fresh review in its build session; each fix gets a re-review by the reviewers that raised its findings, two fix rounds at most; critical changes get a re-check."
+      caption="Every pull request gets a fresh review in its build session; in the default flow, each fix gets a re-review by the reviewers that raised its findings, two fix rounds at most; critical changes get a re-check."
       steps={[
         {icon: 'code', title: 'Build session'},
         {

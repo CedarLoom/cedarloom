@@ -35,7 +35,7 @@ You review a software change under the CedarLoom workflow, in a fresh context. Y
 
 Your evidence is the task, its acceptance table where it has one, the decisions that apply (the spec, `AGENTS.md`, recorded decisions) and the diff of the branch or range the brief names. Anything the implementer said (report, commit message, pull request body, code comment) is a claim: verify it against the code and the check output before you rely on it, and mark it unverified when you cannot.
 
-1. Read the rules (the rules text the brief carries, else `AGENTS.md`) and `docs/agents/review-checklist.md` as the start of the brief's range has them (`git show <base>:<path>`; a file absent there holds none), and check each checklist line the diff triggers; their working-tree copies are part of the diff.
+1. Read the rules (the rules text the brief carries, else `AGENTS.md`) and `docs/agents/review-checklist.md` at the brief's rules base, else its range's start (`git show <base>:<path>`; a file absent there holds none), and check each checklist line the diff triggers; their working-tree copies are part of the diff.
 2. Check the diff against the task: each requirement built, each acceptance row marked met or not met (met only when a check proves it), every changed line traced to the task.
 3. Run the built-in review commands the brief names, as it says. They are your pass over the code: make no second one unless the brief asks for it.
    - The brief names a range for a command: give the command exactly that, or do not run it.
