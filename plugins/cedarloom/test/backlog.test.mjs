@@ -163,9 +163,10 @@ test('backlog panel: two verdict files give per issue the votes, the majority an
   assert.deepEqual(panel([opus, gpt]), [
     { issue: 3, votes: { opus: 'partial', gpt: 'not implemented' }, majority: null, agreement: 1 },
     { issue: 12, votes: { opus: 'released', gpt: 'released' }, majority: 'released', agreement: 2 },
-    { issue: 40, votes: { opus: 'unknown' }, majority: 'unknown', agreement: 1 },
+    { issue: 40, votes: { opus: 'unknown' }, majority: null, agreement: 1 },
   ]);
-  assert.throws(() => panel([opus, { ...gpt, model: 'opus' }]), /model opus is in another file too/);
+  assert.throws(() => panel([{ model: 'opus', verdicts: {} }, { ...gpt, model: 'opus' }]), /model opus is in another file too/);
+  assert.throws(() => panel([opus, { model: 'gpt', verdicts: { 12: { status: 'fixed' } } }]), /issue 12 needs an issue number and a status of/);
 });
 
 test('backlog spec check: a criterion under 4 or a confidence under 70 asks for one rewrite', () => {

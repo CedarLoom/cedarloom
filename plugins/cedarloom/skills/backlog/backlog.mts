@@ -31,8 +31,10 @@ const BASE = '.cedarloom/backlog';
 const REPO = /^[\w-]+\/(?!\.\.?$)[\w.-]+$/;
 const ID = /^[\w.-]+$/;
 const KINDS: Kind[] = ['comment', 'edit', 'labels', 'defer', 'milestone', 'close', 'reopen', 'blocked-by'];
-// The label the setup skill creates for an issue the owner parked: no worker starts it and the question queue skips it.
+// The label the setup skill creates for an issue the owner parked; the question queue skips it.
 const DEFERRED = 'cl:deferred';
+// The verdict statuses of verify.md, the only votes a panel counts.
+const STATUSES = ['not implemented', 'partial', 'on default branch', 'released', 'implemented differently', 'obsolete', 'cannot reproduce', 'unknown'];
 // The spec check's criteria, each scored 1 to 5 (refine.md, Ready); a score under 4 or a confidence under 70 asks for a rewrite.
 const CRITERIA = ['goal', 'checks', 'scope', 'context'];
 // A blocker in another repository: owner/repo#n.
@@ -322,18 +324,20 @@ export function applyPlan(plan: Plan, log: LogEntry[], { gh, now, record }: { gh
   return { done: ran.filter((e) => e.result === 'done').map((e) => e.action), skipped: ran.filter((e) => e.result === 'skipped').map((e) => ({ id: e.action, why: e.why })), failed: ran.filter((e) => e.result === 'failed').map((e) => ({ id: e.action, why: e.why })), notApproved, remaining, stopped };
 }
 
-// Several models' verdict files merged: per issue each model's vote, the majority (the status with the most votes, null on a tie) and
-// its agreement count. A file is { model, verdicts: { "<issue>": { status, ... } } }, the ledger's verdicts of one model.
+// Several models' verdict files merged: per issue each model's vote, the majority (the status more than half the files vote for, else
+// null, so a missing vote never counts as agreement) and the top status's agreement count. A file is { model, verdicts: { "<issue>": { status, ... } } }.
 export function panel(files: unknown[]) {
   if (files.length < 2) throw new BadInput('a panel needs two verdict files or more');
   const votes = new Map<number, Record<string, string>>();
+  const models = new Set<string>();
   for (const [i, file] of files.entries()) {
     if (!isObject(file) || typeof file['model'] !== 'string' || !ID.test(file['model']) || !isObject(file['verdicts'])) throw new BadInput(`verdict file ${i + 1}: needs model, letters, digits, dot, dash or underscore, and verdicts per issue number`);
     const model = file['model'];
-    if ([...votes.values()].some((v) => model in v)) throw new BadInput(`verdict file ${i + 1}: model ${model} is in another file too`);
+    if (models.has(model)) throw new BadInput(`verdict file ${i + 1}: model ${model} is in another file too`);
+    models.add(model);
     for (const [key, verdict] of Object.entries(file['verdicts'])) {
       const issue = Number(key);
-      if (!/^[1-9]\d*$/.test(key) || !Number.isSafeInteger(issue) || !isObject(verdict) || typeof verdict['status'] !== 'string' || verdict['status'] === '') throw new BadInput(`verdict file ${i + 1}: issue ${key} needs an issue number and a status`);
+      if (!/^[1-9]\d*$/.test(key) || !Number.isSafeInteger(issue) || !isObject(verdict) || typeof verdict['status'] !== 'string' || !STATUSES.includes(verdict['status'])) throw new BadInput(`verdict file ${i + 1}: issue ${key} needs an issue number and a status of ${STATUSES.join(', ')}`);
       votes.set(issue, { ...votes.get(issue), [model]: verdict['status'] });
     }
   }
@@ -341,8 +345,8 @@ export function panel(files: unknown[]) {
     const counts = new Map<string, number>();
     for (const status of Object.values(byModel)) counts.set(status, (counts.get(status) ?? 0) + 1);
     const ranked = [...counts.entries()].sort(([, x], [, y]) => y - x);
-    const [top, next] = ranked;
-    return { issue, votes: byModel, majority: top && top[1] !== next?.[1] ? top[0] : null, agreement: top?.[1] ?? 0 };
+    const [top] = ranked;
+    return { issue, votes: byModel, majority: top && top[1] * 2 > files.length ? top[0] : null, agreement: top?.[1] ?? 0 };
   });
 }
 

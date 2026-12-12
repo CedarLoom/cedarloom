@@ -20,9 +20,9 @@ Keep the original intent and the useful history: start from the current text, qu
 Add the ready label (`readyIssues.label`, `cl:ready` by default) only once both checks pass on the body the issue will have:
 
 1. `node <workflow>/text.mts ready <body file>` prints no problem.
-2. One spec check: a subagent on the grade `standard` (the workflow skill's `models.json`, or the user config's `grades`) reads the body alone. It replies only `{ "scores": { "goal": n, "checks": n, "scope": n, "context": n }, "confidence": n }`, each score 1 to 5, confidence 0 to 100 that a worker builds the right change from the body alone. `goal`: one outcome a reader can state back. `checks`: each Done when check fails today and passes once the goal holds. `scope`: what stays out is named. `context`: no open decision or missing fact. Save the reply in `.cedarloom/backlog/` and run `bl spec <reply file>`.
+2. One spec check: a subagent on the grade `standard` (the workflow skill's `models.json`, or the user config's `grades`) reads the body alone. It replies only `{ "scores": { "goal": n, "checks": n, "scope": n, "context": n }, "confidence": n }`, each score 1 to 5, confidence 0 to 100 that a worker builds the right change from the body alone. `goal`: one outcome a reader can state back. `checks`: each Done when check fails today and passes once the goal holds. `scope`: what stays out is named. `context`: no open decision or missing fact. Save the reply's JSON object alone in `.cedarloom/backlog/` and run `bl spec <reply file>`. Exit 2 (a malformed reply): ask the subagent once more; a second exit 2 counts as a rewrite.
 
-Exit 1 asks for one rewrite of the criteria it names: an approved `edit`, then both checks again. A shortfall left after it goes to the user on a decision card, never into a second rewrite. The spec check is a trial: it stays only while it flags weak specs and passes strong ones.
+Exit 1 asks for one rewrite: of the criteria it names, or of the whole body when only the confidence is low. The rewrite is an approved `edit`, then both checks again. A shortfall left after it goes to the user on a decision card, never into a second rewrite. The spec check is a trial: it stays only while it flags weak specs and passes strong ones.
 
 ## Priority
 

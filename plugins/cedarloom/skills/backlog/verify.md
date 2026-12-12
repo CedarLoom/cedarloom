@@ -26,4 +26,4 @@ For each issue in scope, decide what the code, the pull requests and the release
 
 ## Panel
 
-To cross-check verdicts, let several models verify the same issues, each a read-only subagent on its own model. Write each one's verdicts to `.cedarloom/backlog/verdicts-<model>.json` ([ledger.md](ledger.md)) and run `bl panel <file> <file>...`. Per issue it prints each model's vote, the majority (`null` on a tie) and its agreement count. Before any action on an issue whose votes split, check each vote's evidence yourself; a tie stays `unknown` until then.
+To cross-check verdicts, let several models verify the same issues, each a read-only subagent on its own model. Write each one's verdicts to `.cedarloom/backlog/verdicts-<model>.json` ([ledger.md](ledger.md)) and run `bl panel <file> <file>...`. Each vote is a status of the table above. Per issue it prints each model's vote, the majority (the status more than half the files vote for, else `null`) and the top status's agreement count. Before any action on an issue whose votes split or miss a model, check each vote's evidence yourself; one without a majority stays `unknown` until then.
