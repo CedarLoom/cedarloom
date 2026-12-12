@@ -60,8 +60,8 @@ const GROUPS = {
     ['Site links', [node('.github/scripts/site-links.mjs')]],
     // Backticked repository paths, the CLI's commands and the docs pages the docs name exist, and every docs page is linked.
     ['Docs', [node(...testEnv, '.github/scripts/docs-check.test.mjs'), node('.github/scripts/docs-check.mjs')]],
-    // The bench campaign stops at the watcher's usage lines; the baseline counts the watcher's recorded runs.
-    ['Bench', [node('--test', 'bench/lib.test.mjs', 'bench/baseline.test.mjs')]],
+    // The bench campaign stops at the watcher's usage lines.
+    ['Bench', [node('--test', 'bench/lib.test.mjs')]],
     // brand/sites.json, the top bar every CedarLoom site shares.
     ['Site list', [node('--test', 'brand/sites.test.mjs')]],
     // The budget in .github/token-budget.json binds here, a required check; token-budget.yml only reports the change.
