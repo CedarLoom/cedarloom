@@ -130,12 +130,10 @@ const REASONS: [string, RegExp][] = [
 // A watcher log line: its time, the key of what it is about, its text.
 const LINE = /^(\d{4}-\d\d-\d\dT\S+) ([^:]+): (.*)$/;
 // A held start's text and its reason; a red default branch's fix that waits for an earlier one has no colon.
-const HELD = /^(?:(?:(?:coordinator |follow-up |fix |due, )?held|not picked|red at \w+, merges held, the fix waits): |red at \w+, merges held, the fix (?=waits for the fix of ))(.+?)(?:, behind [^,]+)?$/;
-// A coordinator's start, which claims the issues it names and so ends their holds.
-const CLAIMED = /^coordinator \S+ started for ((?:#\d+(?:, )?)+)/;
+const HELD = /^(?:(?:(?:follow-up |fix |due, )?held|not picked|red at \w+, merges held, the fix waits): |red at \w+, merges held, the fix (?=waits for the fix of ))(.+?)(?:, behind [^,]+)?$/;
 // The starts the watcher log (watcher/watcher.log) holds as held since the given time (null: all), counted per reason class. The watcher
-// logs a held start again each time its text changes, so a start counts once until its class changes or another line about it, or the
-// start of the coordinator that claims it, ends the hold. A log that cannot be read leaves the counts empty with a warning.
+// logs a held start again each time its text changes, so a start counts once until its class changes or another line about it ends
+// the hold. A log that cannot be read leaves the counts empty with a warning.
 function held(file: string, since: string | null): { reason: string; count: number }[] {
   let text = '';
   try { text = readFileSync(file, 'utf8'); } catch (e) {
@@ -149,8 +147,6 @@ function held(file: string, since: string | null): { reason: string; count: numb
     const [, reason] = HELD.exec(said) ?? [];
     if (reason === undefined) {
       last.delete(key);
-      const repo = key.replace(/ ready issues$/, '');
-      for (const n of CLAIMED.exec(said)?.[1]?.match(/\d+/g) ?? []) last.delete(`${repo}#${n}`);
       continue;
     }
     const decided = reason.replace(/^.*: limit \d+/, '');

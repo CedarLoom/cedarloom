@@ -13,26 +13,17 @@ import { program } from '../adapter/plain.mts';
 import { REPO_NAME } from '../skills/workflow/config.mts';
 import { hookFreeGit } from '../watcher/delete-branch.mjs';
 import { BRANCH, escaped, repoOf, sh } from '../watcher/policy.mjs';
+import { branchOf, thread, type Item } from '../watcher/ready.mts';
 import { readJob, writeJson } from './job.mts';
 import { retried } from './network.mts';
 import type { Outcome } from './outcome.mts';
 import { trusts, writers } from './precheck.mjs';
-import { byAgent } from './thread.mjs';
 
 const LOADER = fileURLToPath(new URL('../skills/workflow/config.mts', import.meta.url));
 const USAGE = 'usage: node issue.mts <owner/repo> [<number>] --json | node issue.mts <job folder>';
 const CONFIG = 'query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { nameWithOwner defaultBranchRef { name } object(expression: "HEAD:cedarloom.json") { ... on Blob { text isTruncated } } } }';
 
-// An issue or a comment as the REST API gives it; user null for a deleted account.
-type Item = { user: { login: string } | null; author_association: string; body: string | null; created_at: string; html_url: string };
 type Issue = Item & { number: number; title: string; state: string; labels: { name: string }[]; repository_url: string; pull_request?: unknown };
-type Entry = { kind: 'body' | 'comment'; author: string | null; at: string; url: string; agent: boolean; text: string };
-
-// The branch of an issue: fix for a bug label, else feat, and a slug of the title in lower-case letters, digits and hyphens.
-function branchOf(number: number, title: string, labels: string[]): string {
-  const slug = title.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 50).replace(/-+$/, '');
-  return `${labels.some((l) => l.toLowerCase() === 'bug') ? 'fix' : 'feat'}/${number}-${slug || 'issue'}`;
-}
 
 // The repository's gh runner, default branch and committed cedarloom.json, once repo is a plain name and the clone's origin.
 function repository(repo: string, clone: string) {
@@ -66,12 +57,10 @@ function readIssue(repo: string, number: number, clone: string) {
   if (!trusted(issue)) return { number, state: issue.state, author, reason: 'untrusted-issue' as const };
 
   const comments = gh('api', '--paginate', `repos/${repo}/issues/${number}/comments`, '--jq', '.[]').split('\n').filter(Boolean).map((line) => JSON.parse(line) as Item);
-  const kept = comments.filter(trusted).sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at));
-  const entry = (kind: Entry['kind'], i: Item): Entry => ({ kind, author: i.user?.login ?? null, at: i.created_at, url: i.html_url, agent: byAgent(i.body), text: i.body ?? '' });
   const labels = issue.labels.map((l) => l.name);
   return {
     number, title: issue.title, state: issue.state, author, labels, base, branch: branchOf(number, issue.title, labels),
-    thread: [entry('body', issue), ...kept.map((c) => entry('comment', c))], left: comments.length - kept.length, reason: null,
+    ...thread(issue, comments, trusted), reason: null,
   };
 }
 

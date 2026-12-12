@@ -245,7 +245,7 @@
           "description": "false keeps the watcher from building the issues marked ready here. Your user or local config switches it on and sets the label."
         }
       },
-      "description": "The watcher's coordinator for issues a person with write access labelled ready (cl:ready by default). This file may only switch it off. Set it off for a repository whose issues you build yourself.",
+      "description": "The watcher's build workers for issues a person with write access labelled ready (cl:ready by default). This file may only switch it off. Set it off for a repository whose issues you build yourself.",
       "examples": [{ "enabled": false }]
     },
     "limits": {

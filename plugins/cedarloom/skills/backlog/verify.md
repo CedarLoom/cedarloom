@@ -23,3 +23,7 @@ For each issue in scope, decide what the code, the pull requests and the release
 - Partial work keeps the issue open: its remaining criteria go into the issue ([refine.md](refine.md)).
 - On default branch closes as completed only where the repository closes issues on merge (its history shows which); otherwise it stays open with a note.
 - An open pull request linked to the issue keeps the issue open.
+
+## Panel
+
+To cross-check verdicts, let several models verify the same issues, each a read-only subagent on its own model. Write each one's verdicts to `.cedarloom/backlog/verdicts-<model>.json` ([ledger.md](ledger.md)) and run `bl panel <file> <file>...`. Each vote is a status of the table above. Per issue it prints each model's vote, the majority (the status more than half the files vote for, else `null`) and the top status's agreement count. Before any action on an issue whose votes split or miss a model, check each vote's evidence yourself; one without a majority stays `unknown` until then.

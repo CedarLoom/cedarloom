@@ -42,6 +42,8 @@ case "$*" in
   *collaborators/me/permission*) echo '{"permission":"admin"}' ;;
   *timeline*) echo '{"label":"cl:ready","actor":"me"}' ;;
   *--slurp*) echo '[[]]' ;;
+  *matching-refs*) echo '[]' ;;
+  "api repos/o/a/issues/1") echo '{"number":1,"title":"Issue 1","state":"open","labels":[{"name":"cl:ready"}],"repository_url":"https://api.github.com/repos/o/a","user":{"login":"me"},"author_association":"OWNER","body":"Change docs/watcher.md.","created_at":"2026-11-01T00:00:00Z","html_url":"https://github.com/o/a/issues/1"}' ;;
   "pr list"*) echo '[]' ;;
   *) ;;
 esac
@@ -53,7 +55,7 @@ const pr = (number, over) => ({ number, url: `https://github.com/o/a/pull/${numb
 
 const { cycle } = await import('../watcher/cedarloom.mts');
 const memory = () => ({ scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), readyLabelled: new Set(), labelers: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Set(), refused: new Set(), machine: { incident: null } });
-// The log lines of one cycle on the open pull requests open, and the issues of the coordinators it started.
+// The log lines of one cycle on the open pull requests open, and the issues of the build workers it started.
 const run = (open) => {
   writeFileSync(prs, JSON.stringify(open));
   writeFileSync(join(dir, 'jobs.json'), '[]');
@@ -61,7 +63,7 @@ const run = (open) => {
   const log = console.log;
   console.log = (line) => lines.push(String(line).slice(25));
   try { cycle(memory()); } finally { console.log = log; }
-  return { lines, started: JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8')).flatMap((j) => j.issues ?? []) };
+  return { lines, started: JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8')).flatMap((j) => (j.ready ? [j.issue] : [])) };
 };
 
 test('watcher ready issues: a waiting parked draft holds no hot file, so a ready issue on that file starts; a ready pull request on it holds the issue', () => {

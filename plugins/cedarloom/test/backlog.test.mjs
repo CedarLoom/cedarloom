@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { applyPlan, fetchIssues, parsePlan, preview, trustedOnly } from '../skills/backlog/backlog.mts';
+import { applyPlan, fetchIssues, panel, parsePlan, preview, specCheck, trustedOnly } from '../skills/backlog/backlog.mts';
 import { GIT } from '../skills/audit/token-budget.mts';
 
 const SCRIPT = fileURLToPath(new URL('../skills/backlog/backlog.mts', import.meta.url));
@@ -144,6 +144,37 @@ test('backlog apply: a rerun with the log skips the actions it applied and runs 
   assert.deepEqual(writes, ['issue comment 8']);
   assert.deepEqual(result.done, ['a2']);
   assert.deepEqual(result.remaining, []);
+});
+
+test('backlog apply: an approved defer action adds cl:deferred; a rerun writes nothing', () => {
+  const issues = { 7: issue({ labels: [{ name: 'bug' }] }) };
+  const { gh, writes } = fakeGitHub(issues);
+  const p = plan([{ id: 'a1', issue: 7, kind: 'defer' }]);
+  const first = run(p, gh);
+  const again = run(p, gh);
+  assert.deepEqual(writes, ['issue edit 7']);
+  assert.deepEqual(issues[7].labels, [{ name: 'bug' }, { name: 'cl:deferred' }]);
+  assert.deepEqual([first.done, again.done], [['a1'], ['a1']]);
+});
+
+test('backlog panel: two verdict files give per issue the votes, the majority and its agreement count', () => {
+  const opus = { model: 'opus', verdicts: { 12: { status: 'released', evidence: ['v1.2.0'] }, 3: { status: 'partial' }, 40: { status: 'unknown' } } };
+  const gpt = { model: 'gpt', verdicts: { 12: { status: 'released' }, 3: { status: 'not implemented' } } };
+  assert.deepEqual(panel([opus, gpt]), [
+    { issue: 3, votes: { opus: 'partial', gpt: 'not implemented' }, majority: null, agreement: 1 },
+    { issue: 12, votes: { opus: 'released', gpt: 'released' }, majority: 'released', agreement: 2 },
+    { issue: 40, votes: { opus: 'unknown' }, majority: null, agreement: 1 },
+  ]);
+  assert.throws(() => panel([{ model: 'opus', verdicts: {} }, { ...gpt, model: 'opus' }]), /model opus is in another file too/);
+  assert.throws(() => panel([opus, { model: 'gpt', verdicts: { 12: { status: 'fixed' } } }]), /issue 12 needs an issue number and a status of/);
+});
+
+test('backlog spec check: a criterion under 4 or a confidence under 70 asks for one rewrite', () => {
+  const scores = { goal: 5, checks: 4, scope: 4, context: 5 };
+  assert.deepEqual(specCheck({ scores, confidence: 70 }), { rewrite: false, low: [], confidence: 70 });
+  assert.deepEqual(specCheck({ scores: { ...scores, checks: 3 }, confidence: 90 }), { rewrite: true, low: ['checks'], confidence: 90 });
+  assert.deepEqual(specCheck({ scores, confidence: 65 }), { rewrite: true, low: [], confidence: 65 });
+  assert.throws(() => specCheck({ scores: { goal: 5 }, confidence: 90 }), /needs scores of goal, checks, scope, context/);
 });
 
 test('backlog apply: blocked-by adds a blocker by its issue id, in this repository or another, and removes one; a rerun writes nothing', () => {

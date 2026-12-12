@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -9,31 +9,26 @@ const root = mkdtempSync(join(tmpdir(), 'watcher-closes-'));
 process.env.XDG_STATE_HOME = root;
 const dir = join(root, 'cedarloom', 'watcher');
 mkdirSync(dir, { recursive: true });
-mkdirSync(join(root, 'cedarloom', 'coordinate'), { recursive: true });
 mkdirSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom'), { recursive: true });
 writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ watch: { repos: { 'o/w': { path: join(root, 'w') } } } }));
 
 // gh, logged one call per line: pull request #1 of o/r by me (the watcher's login) has no closing reference, #2 by me closes o/r#5,
-// #3 by someone else has none. An edit's body goes to body.txt, and from then on GitHub links #1 to issue #5. The branch feat/5-x
-// has #1. The watched repository o/w has the open pull requests in prs; #7's comments, label events and unresolved review threads
+// #3 by someone else has none. An edit's body goes to body.txt. The watched repository o/w has the open pull requests in prs; #7's comments, label events and unresolved review threads
 // are in comments, events and threads. Any other call gets an empty list.
 const bin = join(root, 'bin');
 mkdirSync(bin);
 const calls = join(root, 'gh.log');
 const body = join(root, 'body.txt');
-const edited = join(root, 'edited');
 const [prs, comments, events, threads] = ['prs', 'comments', 'events', 'threads'].map((f) => join(root, f));
 for (const f of [prs, comments, events, threads]) writeFileSync(f, '');
 writeFileSync(prs, '[]');
-const opened = new Date().toISOString();
 writeFileSync(join(bin, 'gh'), `#!/bin/sh
 echo "$*" >> '${calls}'
 case "$*" in
   "pr view 1 -R o/r --json state,author,body,closingIssuesReferences") echo '{"state":"OPEN","author":{"login":"me"},"body":"Fixes the parser.","closingIssuesReferences":[]}' ;;
   "pr view 2 -R o/r --json state,author,body,closingIssuesReferences") echo '{"state":"OPEN","author":{"login":"me"},"body":"Fixes #5.","closingIssuesReferences":[{"number":5,"repository":{"name":"r","owner":{"login":"o"}}}]}' ;;
   "pr view 3 -R o/r --json state,author,body,closingIssuesReferences") echo '{"state":"OPEN","author":{"login":"owner"},"body":"Mine.","closingIssuesReferences":[]}' ;;
-  "pr edit "*) cat > '${body}'; : > '${edited}' ;;
-  "pr list -R o/r --head feat/5-x "*) echo '[{"number":1,"headRefName":"feat/5-x","isCrossRepository":false,"createdAt":"${opened}","closedAt":null}]' ;;
+  "pr edit "*) cat > '${body}' ;;
   "api user "*) echo me ;;
   "pr list -R o/w --state open"*) cat '${prs}' ;;
   "api repos/o/w/issues/7/comments "*) cat '${comments}' ;;
@@ -43,8 +38,7 @@ case "$*" in
   *reviewThreads*) cat '${threads}' ;;
   *"r0: repository"*) echo '{"data":{"r0":{"defaultBranchRef":{"target":{"oid":"${'d'.repeat(40)}","statusCheckRollup":{"state":"SUCCESS"}}}}}}' ;;
   *defaultBranchRef*name=w) echo '{"data":{"repository":{"defaultBranchRef":{"name":"main","target":{"oid":"${'d'.repeat(40)}","statusCheckRollup":{"state":"SUCCESS"}}},"f0":null,"f1":null,"f2":null,"f3":null}}}' ;;
-  *graphql*) if [ -f '${edited}' ]; then nodes='{"state":"OPEN","isCrossRepository":false}'; fi
-    echo '{"data":{"repository":{"issue":{"state":"OPEN","labels":{"nodes":[]},"closedByPullRequestsReferences":{"nodes":['"$nodes"']}}}}}' ;;
+  *graphql*) echo '{"data":{"repository":{"issue":{"state":"OPEN","labels":{"nodes":[]},"closedByPullRequestsReferences":{"nodes":[]}}}}}' ;;
   *) cat > /dev/null; echo "[]" ;;
 esac
 `, { mode: 0o755 });
@@ -52,7 +46,7 @@ process.env.PATH = `${bin}:${process.env.PATH}`;
 
 const { closeLine, cycle } = await import('../watcher/cedarloom.mts');
 const memory = () => ({ scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), readyLabelled: new Set(), labelers: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Set(), refused: new Set(), machine: { incident: null } });
-const reset = () => { writeFileSync(calls, ''); writeFileSync(body, ''); rmSync(edited, { force: true }); };
+const reset = () => { writeFileSync(calls, ''); writeFileSync(body, ''); };
 const edits = () => readFileSync(calls, 'utf8').split('\n').filter((c) => c.startsWith('pr edit'));
 
 test('watcher closing reference: a body without one gets the Closes line appended', () => {
@@ -72,23 +66,6 @@ test("watcher closing reference: another author's pull request is left as it is"
   reset();
   assert.equal(closeLine('o/r', 3, 5, 'me'), null);
   assert.deepEqual(edits(), []);
-});
-
-test("watcher closing reference: a coordinator's end adds the missing line before its unfinished check, so the issue gets no needs-owner", () => {
-  reset();
-  // A fake runtime: the coordinator has ended, its worker for #5 is done on feat/5-x.
-  const adapter = join(root, 'fake-adapter.mjs');
-  writeFileSync(adapter, `const [cmd, id] = process.argv.slice(2);
-if (cmd === 'stop') console.log(JSON.stringify({ job: id, stopped: true }));
-else if (id === 'worker') console.log(JSON.stringify({ job: id, status: 'done', branch: 'feat/5-x', result: { question: null, reason: null } }));
-else console.log(JSON.stringify({ job: id, status: 'done', result: null }));
-`);
-  const started = new Date(Date.now() - 60_000).toISOString();
-  writeFileSync(join(dir, 'jobs.json'), JSON.stringify([{ job: 'coord', runtime: adapter, repo: 'o/r', issues: [5], ready: 'cl:ready', branch: 'cedarloom/coordinate-5', started }]));
-  writeFileSync(join(root, 'cedarloom', 'coordinate', 'o-r-5.job'), JSON.stringify({ job: 'worker', runtime: adapter }));
-  cycle(memory());
-  assert.deepEqual(edits(), ['pr edit 1 -R o/r --body-file -']);
-  assert.doesNotMatch(readFileSync(calls, 'utf8'), /labels\[\]=needs-owner/);
 });
 
 // #7 of o/w: the watcher's green pull request, labelled needs-owner. The watcher labelled it for the review threads left at OLD.

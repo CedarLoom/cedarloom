@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { limitsOf, order, priorityOf, scopeRoom, startInOrder } from '../watcher/order.mts';
+import { limitsOf, order, priorityOf, scopeRoom } from '../watcher/order.mts';
 
 const start = (name, work, priority, tier = 0, age = '') => ({ name, work, priority, tier, age });
 
@@ -30,16 +30,6 @@ test('start order: a repository entry nested under its owner beats the owner\'s 
 test('start order: a committed priority lowers the watch entry\'s and never raises it', () => {
   const watch = { owners: {}, repos: { 'acme/site': { priority: 'normal' } } };
   assert.deepEqual(['low', 'high', null].map((committed) => priorityOf(watch, 'acme/site', committed)), ['low', 'normal', 'normal']);
-});
-
-test('start order: the coordinators start once, after the last ready issue and before the first scheduled run', () => {
-  const done = [];
-  const starts = [start('scheduled', 'scheduled', 'high'), start('ready', 'ready', 'low'), start('follow-up', 'follow-up', 'low'), start('red', 'red', 'normal')];
-  startInOrder(starts, (s) => done.push(s.name), () => done.push('coordinators'));
-  assert.deepEqual(done, ['red', 'follow-up', 'ready', 'coordinators', 'scheduled']);
-  done.length = 0;
-  startInOrder([start('follow-up', 'follow-up', 'low'), start('ready', 'ready', 'low')], (s) => done.push(s.name), () => done.push('coordinators'));
-  assert.deepEqual(done, ['follow-up', 'ready', 'coordinators']);
 });
 
 test('start order: a queued issue of a low repository starts before a high repository\'s cl:p1 issue, and after every follow-up', () => {

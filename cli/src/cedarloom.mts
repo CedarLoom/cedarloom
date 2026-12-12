@@ -43,7 +43,7 @@ export const USAGE = `usage: cedarloom <command>
   start | stop | status            start, stop or check the watcher (stop also stops its workers); status also counts running jobs and owner steps and names the next start
   statusline                       that count line for Claude Code's status line, from the counts status last wrote, refreshed in the background every 5 minutes
   logs [-f] [-n <lines>]           the last lines of the watcher's log (50), -f to follow it
-  list                             the watcher's workers, coordinators and scheduled runs
+  list                             the watcher's workers and scheduled runs
   poll                             wake the watcher for a poll now
   watch add <owner>                watch every repository of a GitHub user or organization
   watch add <owner/repo> [<path>]  watch a repository: its clone's path, or none when its owner is watched
@@ -645,9 +645,9 @@ function logs(follow: boolean, lines: number) {
 }
 
 // A job of the watcher's `list`.
-export type Job = { repo: string; pr?: number; followUp?: true; alerts?: string[]; red?: string; issue?: number; issues?: number[]; schedule?: string; runtime: string; started: string; status: string; job: string };
+export type Job = { repo: string; pr?: number; followUp?: true; alerts?: string[]; red?: string; issue?: number; schedule?: string; runtime: string; started: string; status: string; job: string };
 const row = (j: Job) => {
-  const what = j.pr !== undefined ? `${j.repo}#${j.pr}` : j.issues ? `${j.repo} issues ${j.issues.map((n) => `#${n}`).join(', ')}` : j.schedule ? `${j.repo} scheduled ${j.schedule}` : j.red ? `${j.repo} red ${j.red.slice(0, 7)}` : `${j.repo} alerts ${(j.alerts ?? []).join(', ')}`;
+  const what = j.pr !== undefined ? `${j.repo}#${j.pr}` : j.schedule ? `${j.repo} scheduled ${j.schedule}` : j.red ? `${j.repo} red ${j.red.slice(0, 7)}` : j.alerts ? `${j.repo} alerts ${j.alerts.join(', ')}` : `${j.repo} issue #${j.issue}`;
   return [what, j.runtime, j.status, j.job].join('\t');
 };
 
@@ -657,7 +657,7 @@ function list() {
   for (const j of jobs) console.log(row(j));
 }
 
-// The jobs an update keeps running: a worker, coordinator or scheduled run that runs or waits for an answer.
+// The jobs an update keeps running: a worker or scheduled run that runs or waits for an answer.
 export const inProgress = (jobs: Job[]) => jobs.filter((j) => j.status === 'running' || j.status === 'needs-you');
 
 function stop() {
@@ -1462,9 +1462,6 @@ function logged(file: string) {
     const m = /^(\S+) (.+?): (.*)$/.exec(line);
     if (!m?.[1] || !m[2] || m[3] === undefined) return;
     if (i > start) newest.set(m[2].toLowerCase(), { time: m[1], key: m[2], text: m[3] });
-    // A coordinator's start ends the earlier line of each issue it took, which the watcher logs under the repository alone.
-    const took = / ready issues$/.test(m[2]) ? /^coordinator \S+ started for (#\d+(?:, #\d+)*)/.exec(m[3])?.[1] : undefined;
-    if (i > start && took) for (const n of took.match(/\d+/g) ?? []) newest.delete(`${m[2].replace(/ ready issues$/, '')}#${n}`.toLowerCase());
     if (/needs-owner(?!\)$| removed)/.test(m[3])) owner.set(m[2].toLowerCase(), m[3]);
   });
   return { newest, owner, ended: lines.findLast((l) => /^\S+ (?:watcher )?ended: /.test(l)) ?? null };
@@ -1512,15 +1509,14 @@ function overview(since: number) {
   const jobs = inProgress(watcher<Job[]>('list'));
   const log = logged(String(s['log']));
   const health = { running: s['running'] === true, pid: (s['pid'] as number | undefined) ?? null, polled: (s['polled'] as string | null) ?? null, ended: 'ended' in s ? (s['ended'] as string | null) : log.ended, runtime: cfg.runtime, maxWorkers: cfg.maxWorkers, log: String(s['log']) };
-  const kindOf = (j: Job) => (j.issues ? 'coordinator' : j.schedule ? 'scheduled' : j.alerts || j.red ? 'fix' : j.followUp ? 'follow-up' : 'worker');
+  const kindOf = (j: Job) => (j.schedule ? 'scheduled' : j.alerts || j.red ? 'fix' : j.followUp ? 'follow-up' : 'worker');
   // Whole numbers only: they go into the GraphQL query.
-  const numbersOf = (j: Job) => (j.issues ?? [...(j.issue === undefined ? [] : [j.issue]), ...(j.pr === undefined ? [] : [j.pr])]).filter((n) => Number.isInteger(n) && n > 0);
+  const numbersOf = (j: Job) => [...(j.issue === undefined ? [] : [j.issue]), ...(j.pr === undefined ? [] : [j.pr])].filter((n) => Number.isInteger(n) && n > 0);
 
-  // The hold texts the watcher logs (fix held, follow-up held, coordinator held, held: paused, due, held, <n> held, merges held on a
-  // red default branch) and an issue not picked, as the newest line of each key since its start; an issue a running coordinator took
-  // is no longer held, nor one a job works on.
+  // The hold texts the watcher logs (fix held, follow-up held, held, due, held, <n> held, merges held on a red default branch) and an
+  // issue not picked, as the newest line of each key since its start; an issue a job works on is no longer held.
   const taken = new Set(jobs.flatMap((j) => numbersOf(j).map((n) => `${j.repo}#${n}`.toLowerCase())));
-  const holds = [...log.newest.values()].filter((l) => /^((follow-up|fix|coordinator|due,) )?held: |^\d+ held$|, merges held\b|^not picked: /.test(l.text) && !taken.has(l.key.toLowerCase()));
+  const holds = [...log.newest.values()].filter((l) => /^((follow-up|fix|due,) )?held: |^\d+ held$|, merges held\b|^not picked: /.test(l.text) && !taken.has(l.key.toLowerCase()));
   const itemOf = (key: string) => { const m = /^(\S+)#(\d+)$/.exec(key); return m?.[1] && REPO.test(m[1]) ? { repo: m[1], n: Number(m[2]) } : null; };
   const redRepo = (l: { key: string; text: string }) => (/^red at /.test(l.text) && REPO.test(l.key.split(' ')[0] ?? '') ? l.key.split(' ')[0] : undefined);
 
