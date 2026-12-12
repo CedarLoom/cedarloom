@@ -88,9 +88,9 @@ export function cleanBranches(git: Git, base: string, mergedOf: (branch: string)
 // squash merge writes no MERGE_HEAD, only its MERGE_AUTOSTASH.
 const OPERATIONS = ['rebase-merge', 'rebase-apply', 'MERGE_HEAD', 'MERGE_AUTOSTASH', 'CHERRY_PICK_HEAD', 'REVERT_HEAD', 'sequencer', 'BISECT_LOG'];
 
-// Removes each worktree under <clone>/.claude/worktrees/ (Claude Code's agent worktrees) that has no changed, untracked or ignored
-// file, no tracked file whose edits git status hides and no unfinished operation, whose HEAD is in the head of a merged pull request
-// of its branch (mergedOf) or, detached, in an origin branch, and that no process works in (cwds: the working folders of this
+// Removes each worktree under <clone>/.claude/worktrees/ (Claude Code's agent worktrees) that has no changed or untracked file, no
+// ignored file outside a dependency folder (DEPENDENCIES) that holds no .git, no tracked file whose edits git status hides and no
+// unfinished operation, whose HEAD is in the head of a merged pull request of its branch (mergedOf) or, detached, in an origin branch, and that no process works in (cwds: the working folders of this
 // machine's processes, read right before each removal). Its state is read again after the process check: a commit, an edit or an
 // ignored file made during the checks keeps it, and only one made in the moment before the remove can go. Worktrees elsewhere stay.
 // Run it before cleanBranches, which then takes the branch of each removed worktree. gitAt: a git runner in a folder. Returns what
@@ -114,13 +114,18 @@ export function cleanAgentWorktrees(gitAt: (dir: string) => Git, clone: string, 
       const state = () => {
         // ref: refs/heads/<branch>, or HEAD when detached.
         const [head = '', ref = ''] = at('rev-parse', 'HEAD', '--symbolic-full-name', 'HEAD').split('\n');
-        // Ignored files too: a worktree remove deletes them, and one may be a local .env or settings file found nowhere else.
-        const changed = at('status', '--porcelain', '--untracked-files=normal', '--ignored').trimEnd();
+        // Ignored files too: a worktree remove deletes them, and one may be a local .env or settings file found nowhere else. Only an
+        // ignored dependency folder, which an install rebuilds, may go. matching lists such a folder itself, never a parent folder that
+        // holds only ignored paths; it ends in a slash, unlike a link or a quoted path.
+        const entries = at('status', '--porcelain', '--untracked-files=normal', '--ignored=matching').split('\n').filter(Boolean);
+        const dependency = (line: string) => line.startsWith('!! ') && line.endsWith('/') && DEPENDENCIES.has(basename(line.slice(3, -1)));
+        const changed = entries.filter((line) => !dependency(line)).join('\n');
+        const dependencies = entries.filter(dependency).map((line) => line.slice(3, -1));
         // A lowercase tag is assume-unchanged, S skip-worktree: git status shows no edit of such a file, and a worktree remove deletes it.
         const hidden = at('ls-files', '-v', '-z').split('\0').filter((entry) => /^[a-zS] /.test(entry)).length;
         const paths = at('rev-parse', ...OPERATIONS.flatMap((name) => ['--git-path', name])).split('\n');
         const operations = OPERATIONS.filter((_, i) => existsSync(resolve(worktree, paths[i] ?? '')));
-        return { head, ref, changed, hidden, operations };
+        return { head, ref, changed, dependencies, hidden, operations };
       };
       const checked = state();
       const { head, ref } = checked;
@@ -136,6 +141,7 @@ export function cleanAgentWorktrees(gitAt: (dir: string) => Git, clone: string, 
         const unpushed = git('rev-list', '--count', head, '--not', '--remotes=origin').trim();
         if (unpushed !== '0') { keep(`detached with ${unpushed} commits that no origin branch holds`); continue; }
       } else { keep('neither on a branch nor detached'); continue; }
+      if (checked.dependencies.some((path) => walk(join(worktree, path)).git)) { keep('a dependency folder holds a .git'); continue; }
       if (cwds().some((dir) => dir === worktree || dir.startsWith(worktree + sep))) { keep('a process works in it'); continue; }
       if (JSON.stringify(state()) !== JSON.stringify(checked)) { keep('it changed during the check'); continue; }
       // Without --force, git refuses a worktree that is locked, holds a submodule or has changed or untracked files.

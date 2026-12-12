@@ -57,7 +57,7 @@ test('watcher cleanup: deletes a branch only when its tip is in a merged head an
   assert.deepEqual(git('for-each-ref', '--format=%(refname:lstrip=2)', 'refs/heads').toString().trim().split('\n').sort(), ['behind-head', 'develop', 'extra', 'held', 'main', 'open', 'unknown']);
 });
 
-test('watcher cleanup: removes a clean agent worktree whose HEAD a merged head holds, then its branch goes', () => {
+test('watcher cleanup: removes a clean or ignored-only dependency agent worktree whose HEAD a merged head holds, an ignored env file keeps one, then its branch goes', () => {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'watcher-agents-')));
   const dir = join(root, 'clone');
   mkdirSync(dir);
@@ -79,6 +79,18 @@ test('watcher cleanup: removes a clean agent worktree whose HEAD a merged head h
   const ignored = add('agent-ignored');
   writeFileSync(join(ignored.path, '.gitignore'), '.gitignore\nlocal.env\n');
   writeFileSync(join(ignored.path, 'local.env'), 'KEY=1\n');
+  // Ignored dependency folders only, one of them holding a git repository.
+  const dependencies = add('agent-dependencies'), repository = add('agent-repository');
+  for (const worktree of [dependencies, repository]) {
+    const { path } = worktree;
+    writeFileSync(join(path, '.gitignore'), 'node_modules/\n');
+    git('-C', path, 'add', '.gitignore');
+    git('-C', path, 'commit', '-qm', 'ignore');
+    worktree.head = git('-C', path, 'rev-parse', 'HEAD').toString().trim();
+    mkdirSync(join(path, 'packages', 'a', 'node_modules', 'b'), { recursive: true });
+    writeFileSync(join(path, 'packages', 'a', 'node_modules', 'b', 'index.js'), '\n');
+  }
+  mkdirSync(join(repository.path, 'packages', 'a', 'node_modules', 'b', '.git'));
   const outside = add('orca-merged', join(root, 'orca'));
   // Outside, but its gitdir file names it through .claude/worktrees/ and `..`.
   const escape = add('escape-merged', join(root, 'escape'));
@@ -108,17 +120,18 @@ test('watcher cleanup: removes a clean agent worktree whose HEAD a merged head h
     if (racingReads === 1 && !raced) { raced = true; git('-C', racing, 'commit', '-q', '--allow-empty', '-m', 'late'); }
     return [join(busy.path, 'src')];
   };
-  const prs = { 'agent-merged': merged, 'agent-untracked': untracked, 'agent-busy': busy, 'agent-ignored': ignored, 'agent-assumed': assumed, 'agent-skipped': skipped, 'orca-merged': outside, 'escape-merged': escape };
+  const prs = { 'agent-merged': merged, 'agent-untracked': untracked, 'agent-busy': busy, 'agent-ignored': ignored, 'agent-dependencies': dependencies, 'agent-repository': repository, 'agent-assumed': assumed, 'agent-skipped': skipped, 'orca-merged': outside, 'escape-merged': escape };
   const mergedOf = (name) => (prs[name] ? [{ number: 1, headRefOid: prs[name].head }] : []);
 
   const result = cleanAgentWorktrees(gitAt, dir, mergedOf, cwds);
   assert.equal(raced, true);
-  assert.deepEqual(result.removed.sort(), [merged.path, pushed].sort());
-  const keptPaths = [busy.path, ignored.path, local, untracked.path, unmerged.path, assumed.path, skipped.path, rebasing, racing];
+  assert.deepEqual(result.removed.sort(), [merged.path, dependencies.path, pushed].sort());
+  assert.equal(result.kept.find((k) => k.worktree === ignored.path)?.why, 'changed, untracked or ignored files in 2 paths');
+  const keptPaths = [busy.path, ignored.path, repository.path, local, untracked.path, unmerged.path, assumed.path, skipped.path, rebasing, racing];
   assert.deepEqual(result.kept.map((k) => k.worktree).sort(), keptPaths.sort());
-  for (const path of [merged.path, pushed]) assert.equal(existsSync(path), false, path);
+  for (const path of [merged.path, dependencies.path, pushed]) assert.equal(existsSync(path), false, path);
   for (const path of [...keptPaths, outside.path, escape.path]) assert.equal(existsSync(path), true, path);
-  assert.deepEqual(cleanBranches(hookFreeGit(dir), 'main', mergedOf).deleted, ['agent-merged']);
+  assert.deepEqual(cleanBranches(hookFreeGit(dir), 'main', mergedOf).deleted.sort(), ['agent-dependencies', 'agent-merged']);
 });
 
 test('watcher cleanup: only an ended, handled worker goes, once its pull request closed or daysKept days after its start', () => {
