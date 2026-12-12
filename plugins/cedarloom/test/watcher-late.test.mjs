@@ -8,7 +8,7 @@ import { defaultBranch, lastWrite, late, outcomeOf, stalled, withPr } from '../w
 const started = '2026-12-01T10:00:00Z';
 const at = (time) => Date.parse(`2026-12-01T${time}Z`);
 
-test('watcher: a follow-up or fix worker is out of time 2 hours after it started or ran again after it waited, a scheduled run after coordinatorHours', () => {
+test('watcher: a follow-up or fix worker is out of time 2 hours after it started or ran again after it waited, a scheduled run after scheduleHours', () => {
   for (const [job, time, out] of [
     [{ followUp: true, pr: 7 }, '11:59:59', false],
     [{ followUp: true, pr: 7 }, '12:00:00', true],

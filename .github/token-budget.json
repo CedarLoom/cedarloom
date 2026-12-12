@@ -28,9 +28,6 @@
       "default": {
         "max": 3700
       },
-      "plugins/cedarloom/skills/coordinate/SKILL.md": {
-        "max": 1200
-      },
       "plugins/cedarloom/skills/audit/SKILL.md": {
         "max": 1600
       },
@@ -65,7 +62,6 @@
     "docs/agents/git-and-processes.md": 910,
     "plugins/cedarloom/skills/mishaps/SKILL.md": 377,
     "plugins/cedarloom/instructions/worker.md": 715,
-    "plugins/cedarloom/skills/coordinate/SKILL.md": 1180,
     "plugins/cedarloom/instructions/project.md": 119,
     "plugins/cedarloom/skills/audit/SKILL.md": 1429,
     "plugins/cedarloom/skills/audit/code.md": 315,

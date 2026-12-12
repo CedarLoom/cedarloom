@@ -1,4 +1,4 @@
-// The command of a user config's runtime (docs/runtime-adapters.md#choose-a-runtime), for the watcher and the coordinator.
+// The command of a user config's runtime (docs/runtime-adapters.md#choose-a-runtime), for the watcher.
 // Usage: node runtime.mts <runtime> <subcommand> [arguments]: runs the runtime's adapter with its stdout, stderr and exit status.
 import { spawnSync } from 'node:child_process';
 import { existsSync, realpathSync } from 'node:fs';

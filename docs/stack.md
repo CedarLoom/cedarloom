@@ -32,8 +32,8 @@ Each path with what it holds and how it reaches a session.
   - Linked as `$HOME/.claude/plugins/`, `$HOME/.codex/plugins/`.
 - [plugins/cedarloom/instructions/project.md](../plugins/cedarloom/instructions/project.md): lines that point at the sections of a project's `AGENTS.md`.
   - Offered by `setup` for the project's `AGENTS.md`, each line alone; no hook loads it.
-- [plugins/cedarloom/instructions/worker.md](../plugins/cedarloom/instructions/worker.md): the brief template of the workers the coordinator starts.
-  - Linked as text in every worker spec and subagent brief of `coordinate`; no setup installs it as a rule file.
+- [plugins/cedarloom/instructions/worker.md](../plugins/cedarloom/instructions/worker.md): the brief template of the workers the watcher starts.
+  - Filled by the watcher for each build worker (`watcher/ready.mts`); no setup installs it as a rule file.
 - [plugins/cedarloom/instructions/global.md](../plugins/cedarloom/instructions/global.md): the working rules for every session ([plugins](plugins.md#working-rules)).
   - Linked as context the rules hook adds at session start, in Claude Code, Codex and Antigravity, and before each model request in OpenCode; no setup installs it as a rule file.
 - `plugins/*/skills/<name>`: the skills, described in [Skills](skills.md).

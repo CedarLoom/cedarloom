@@ -89,9 +89,9 @@ test('tasks: a fix job that stopped at its usage limit before its pull request a
   assert.deepEqual(tasks.map((k) => [k.pr, k.outcome, k.jobs.map((j) => j.outcome)]), [[15, 'merged', ['limit', null]]]);
 });
 
-test('tasks: the ended event of a coordinator or scheduled run joins no task', () => {
+test('tasks: the ended event of a scheduled run, or of a kind no worker has, joins no task', () => {
   const end = (job, kind, issue) => ({ event: 'ended', at: t('10:00'), repo: 'o/r', issue, pr: null, job, kind, start: t('09:00'), outcome: null, runtime: 'plain', host: 'claude', model: 'opus', effort: 'high', tokens: null, sessions: null });
-  const tasks = fold([{ event: 'claimed', at: t('09:00'), repo: 'o/r', issue: 3, pr: null }, end('c1', 'coordinator', 3), end('r1', 'schedule', null)]);
+  const tasks = fold([{ event: 'claimed', at: t('09:00'), repo: 'o/r', issue: 3, pr: null }, end('r1', 'schedule', 3), end('x1', 'other', null)]);
   assert.deepEqual(tasks.map((k) => [k.issue, k.jobs.length]), [[3, 0]]);
 });
 

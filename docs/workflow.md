@@ -75,14 +75,14 @@ Example: three routine bug fixes share one branch, one review and one pull reque
 
 ## Parallel parts
 
-A change too large for one session splits into parts that build in parallel and land on one branch and one pull request. No skill step runs this pattern: the owner or a coordinating session splits the change and starts the part sessions.
+A change too large for one session splits into parts that build in parallel and land on one branch and one pull request. No skill step runs this pattern: the owner splits the change and starts the part sessions.
 
 Use it when:
 
 - the change is one goal that ships whole, such as a UI change of many steps;
 - its parts touch mostly separate files, so they fold with few conflicts.
 
-When each part can ship and revert on its own, split it into issues of one pull request each instead (the `coordinate` skill, [Skills](skills.md)).
+When each part can ship and revert on its own, split it into issues of one pull request each instead (marked ready for the watcher: [Ready issues](watcher.md#ready-issues)).
 
 1. **Split**: list the parts, each with its files, its risk line and what it shares with the others. Mark each critical part. Each critical part gets its own spec, step 1 of [the critical flow](#the-critical-flow), before its build starts.
 2. **Build in parallel**: each part gets its own branch from the same head commit and its own session. That session runs the targeted checks of its part and commits. A critical part builds against its spec, one acceptance row at a time. No part session runs a review or opens a pull request.

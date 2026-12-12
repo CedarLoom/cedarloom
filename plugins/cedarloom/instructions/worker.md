@@ -1,6 +1,6 @@
 # Worker brief
 
-The coordinator fills each `{...}`; the whole text is the brief.
+The watcher fills each `{...}`; the whole text is the brief.
 
 Issue: {owner/repo}#{number}: {title}
 Branch: `{branch}`; worktree detached at origin/{branch} if it exists, else origin/{base}; push with `git push origin HEAD:refs/heads/{branch}`.

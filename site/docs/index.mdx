@@ -29,8 +29,8 @@ export const features = [
   {
     name: 'Orchestration',
     icon: 'layers',
-    text: 'Optional. A coordinator session starts one worker per GitHub issue. A watcher follows up on their pull requests and merges only where your settings allow.',
-    commands: ['/coordinate'],
+    text: 'Optional. A watcher starts one worker per GitHub issue you mark ready, follows up on their pull requests and merges only where your settings allow.',
+    commands: ['/assistant'],
   },
   {
     name: 'Rules',
@@ -116,6 +116,6 @@ The one `cedarloom` plugin holds all four parts. The `features` block in `cedarl
 
 ## Optional: workers for your issues
 
-With the orchestration part, run `/cedarloom:coordinate <path> <issues or goal>`. It starts one worker per issue, and each carries its issue to a reviewed pull request. The watcher follows up and merges by its rules. You pick the work and do the releases. Each step: [Lifecycle](/lifecycle).
+With the orchestration part, switch `readyIssues` on, start the watcher and mark an issue `cl:ready`. The watcher starts one worker per issue, and each carries its issue to a reviewed pull request. The watcher follows up and merges by its rules. You pick the work and do the releases. Each step: [Lifecycle](/lifecycle).
 
 <Lifecycle />

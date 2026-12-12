@@ -9,12 +9,12 @@ CedarLoom is one plugin, [plugins/cedarloom](../plugins/cedarloom), and one comm
 | Part | Where | What it does | Runs when |
 |---|---|---|---|
 | Hooks | [hooks](../plugins/cedarloom/hooks) | Add the working rules, the model line and the host notes at session start; refuse the question tool while away; refuse owner-only `gh` calls (the GitHub guard); add the mishap line. | The host runs them at session start, subagent start and before a tool call. Each checks its feature in `cedarloom.json` first. |
-| Skills | [skills](../plugins/cedarloom/skills) | Instructions for one kind of work. `workflow` sets the risk class and the flow; `coordinate` starts workers; `setup`, `away`, `assistant` and the maintenance passes serve you. | A user or a brief starts them. |
+| Skills | [skills](../plugins/cedarloom/skills) | Instructions for one kind of work. `workflow` sets the risk class and the flow; `setup`, `away`, `assistant` and the maintenance passes serve you. | A user or a brief starts them. |
 | Agents | [claude-code/agents](../plugins/cedarloom/claude-code/agents) | The workflow's subagents: `review`, `recheck`, `verify` and `research`, each with its model role and tools. | The workflow skill starts them. |
 | Instructions | [instructions](../plugins/cedarloom/instructions) | `global.md` holds the working rules the rules hook adds; `worker.md` is the brief template of every worker. | Read through a hook or a brief, never installed as a rule file. |
-| Runtime adapters | [adapter](../plugins/cedarloom/adapter) | One command per runtime with `start`, `status`, `stop`, `continue` and `cleanup`. The plain adapter runs headless workers in git worktrees; the terminal runtime and the adapters for Orca, T3 Code, Herdr and Paseo run them elsewhere. | The watcher or a coordinator calls them. |
+| Runtime adapters | [adapter](../plugins/cedarloom/adapter) | One command per runtime with `start`, `status`, `stop`, `continue` and `cleanup`. The plain adapter runs headless workers in git worktrees; the terminal runtime and the adapters for Orca, T3 Code, Herdr and Paseo run them elsewhere. | The watcher calls them. |
 | Watcher | [watcher](../plugins/cedarloom/watcher) | A Node process under a supervisor. It polls GitHub every 3 minutes, follows up and merges pull requests, starts build workers for ready issues, fix workers for alerts and a red default branch, and scheduled audits. | From `cedarloom start` to `cedarloom stop`. It runs no model itself. |
-| Pipeline | [pipeline](../plugins/cedarloom/pipeline) | Step scripts with fixed outcomes. `issue.mts` reads an issue into one trusted value for a brief. Nothing starts the runner yet. | A coordinator runs `issue.mts`. |
+| Pipeline | [pipeline](../plugins/cedarloom/pipeline) | Step scripts with fixed outcomes. `issue.mts` reads an issue into one trusted value for a brief. Nothing starts the runner yet. | Nothing yet. |
 | CLI | [cli](../cli) | Starts and steers the watcher and edits the user config. It runs the installed plugin's scripts as child processes and imports no plugin code. | You run it in a terminal. |
 
 The Claude Code files are the source of the host files: `host-files.mjs` writes the Codex, Antigravity and OpenCode files from them ([Hosts](plugins.md#hosts)). Every host runs the same hook scripts.
@@ -38,7 +38,7 @@ The path of an issue that the watcher builds on its own. Each step names the par
 9. **Merge.** Where `merge` is on, the watcher squash-merges once every check is green, GitHub reports the merge state `CLEAN`, the default branch is not red and the same head stayed green on two polls 3 minutes apart. It refuses a change to a [sensitive path](watcher.md#sensitive-paths) or a weakened test with `needs-owner`; you merge those.
 10. **Clean up.** Once the pull request is merged or closed, the watcher removes the worker's worktree, job folder and containers through the adapter's `cleanup`.
 
-Other entries join this path at a later step. `/cedarloom:coordinate` in a session starts at step 3 and tracks its own workers. An interactive session runs the workflow skill itself from step 5, and the watcher takes its pull request once it is open.
+Another entry joins this path at a later step: an interactive session runs the workflow skill itself from step 5, and the watcher takes its pull request once it is open.
 
 Decisions on how work flows, each with the options it rejects: [0004 GitHub is the work queue, and one worker builds each ready issue](decisions/0004-github-work-queue-one-worker-per-issue.md), [0005 Owner-only paths](decisions/0005-owner-only-paths.md), [0006 One reviewer by default, picked by usage room](decisions/0006-one-reviewer-picked-by-usage-room.md), [0007 Specs checked once when written](decisions/0007-specs-checked-once-when-written.md).
 
@@ -54,7 +54,6 @@ CedarLoom keeps its state in files and on GitHub, never in a running process alo
 | Project config | `cedarloom.json` in the repository root, in git; it can only tighten the user config ([Features](plugins.md#features), [Config](watcher.md#config)) | the repository's maintainers |
 | Watcher state | `$XDG_STATE_HOME/cedarloom/watcher/`: `jobs.json` (its workers), `alerts.json`, `schedules.json`, `queue.json`, `order.json`, `limits.json`, `tasks.jsonl`, `watcher.json` and `watcher.log` | the watcher |
 | Watcher clones | `$XDG_DATA_HOME/cedarloom/clones/<owner>/<repo>` | the watcher |
-| Coordinator briefs | `$XDG_STATE_HOME/cedarloom/coordinate/`: one brief and one `.job` file per worker | the coordinator |
 | Adapter jobs | one folder per job, for the plain adapter `$XDG_STATE_HOME/cedarloom/plain-adapter/<job>/`: `job.json`, the brief and the host's output | the adapter |
 | Worker files | `.cedarloom/brief.md` and `.cedarloom/result.json` in the worker's worktree, excluded from git ([Result file](runtime-adapters.md#result-file)) | the adapter and the worker |
 | Away state | `ask/all.json` and one file per Claude Code process in the plugin's data folder ([Terminal questions](plugins.md#terminal-questions)) | the away hook |

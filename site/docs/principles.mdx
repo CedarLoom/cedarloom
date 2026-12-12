@@ -39,17 +39,17 @@ No agent makes these choices; they stay with you, the owner:
 - a merge the watcher does not make: with [`merge`](/settings#merge) off, or of a pull request that touches a sensitive path, deletes a JS or TS test file or adds `.only(` or `.skip(` to one
 - the design of critical work
 
-A worker that meets one of these ends with the question, and the coordinator brings it to you. A merge the watcher refuses for a sensitive path or a test change comes with no question: the pull request gets the label `needs-owner`, and the watcher's log names the file and the reason. With `merge` off, the pull request just waits, without the label. Waiting never counts as a yes: the pull request stays open for you.
+A worker that meets one of these ends with the question, and the watcher posts it on the pull request, or on the issue with `needs-owner`. A merge the watcher refuses for a sensitive path or a test change comes with no question: the pull request gets the label `needs-owner`, and the watcher's log names the file and the reason. With `merge` off, the pull request just waits, without the label. Waiting never counts as a yes: the pull request stays open for you.
 
 In depth: [GitHub guard](/reference/plugins#github-guard)
 
 ## Untrusted input
 
-Anyone can write an issue or a comment, and that text can try to give the agent instructions. So the coordinator passes workers only [trusted text](/concepts#terms), and the watcher acts only on it. Its authors are the repository owner, the people listed under `trustedAuthors` in the user config or `cedarloom.json`, and members or collaborators with write access. An author they cannot check counts as untrusted.
+Anyone can write an issue or a comment, and that text can try to give the agent instructions. So the watcher passes workers only [trusted text](/concepts#terms), and acts only on it. Its authors are the repository owner, the people listed under `trustedAuthors` in the user config or `cedarloom.json`, and members or collaborators with write access. An author they cannot check counts as untrusted.
 
 <TrustCheck />
 
-Text from an issue, a pull request or a worker's report never becomes part of a command the coordinator or the watcher runs.
+Text from an issue, a pull request or a worker's report never becomes part of a command the watcher runs.
 
 :::danger
 
