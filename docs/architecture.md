@@ -14,7 +14,7 @@ CedarLoom is one plugin, [plugins/cedarloom](../plugins/cedarloom), and one comm
 | Instructions | [instructions](../plugins/cedarloom/instructions) | `global.md` holds the working rules the rules hook adds; `worker.md` is the brief template of every worker. | Read through a hook or a brief, never installed as a rule file. |
 | Runtime adapters | [adapter](../plugins/cedarloom/adapter) | One command per runtime with `start`, `status`, `stop`, `continue` and `cleanup`. The plain adapter runs headless workers in git worktrees; the terminal runtime and the adapters for Orca, T3 Code, Herdr and Paseo run them elsewhere. | The watcher calls them. |
 | Watcher | [watcher](../plugins/cedarloom/watcher) | A Node process under a supervisor. It polls GitHub every 3 minutes, follows up and merges pull requests, starts build workers for ready issues, fix workers for alerts and a red default branch, and scheduled audits. | From `cedarloom start` to `cedarloom stop`. It runs no model itself. |
-| Pipeline | [pipeline](../plugins/cedarloom/pipeline) | Step scripts with fixed outcomes. `issue.mts` reads an issue into one trusted value for a brief. Nothing starts the runner yet. | Nothing yet. |
+| Pipeline | [pipeline](../plugins/cedarloom/pipeline) | Step scripts with fixed outcomes. `issue.mts` reads an issue into one trusted value for a brief. | Nothing yet. |
 | CLI | [cli](../cli) | Starts and steers the watcher and edits the user config. It runs the installed plugin's scripts as child processes and imports no plugin code. | You run it in a terminal. |
 
 The Claude Code files are the source of the host files: `host-files.mjs` writes the Codex, Antigravity and OpenCode files from them ([Hosts](plugins.md#hosts)). Every host runs the same hook scripts.
