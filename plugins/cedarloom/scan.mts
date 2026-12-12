@@ -4,7 +4,7 @@
 import { createHash } from 'node:crypto';
 import { createReadStream, readdirSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { basename, dirname, isAbsolute, join, relative, sep } from 'node:path';
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { parseArgs } from 'node:util';
 import { hookSettings, USAGE_REPO, usageRepo } from './skills/workflow/config.mts';
 
@@ -136,8 +136,9 @@ async function scan(args: string[], scores: boolean) {
   const wanted = (host: Host) => values.host === undefined || values.host === host;
   // A host whose transcripts are read: --host's, and with --temp each, for its sessions below that folder.
   const scanned = (host: Host) => wanted(host) || values.temp !== undefined;
-  const temp = values.temp;
-  if (temp !== undefined && !isAbsolute(temp)) throw new Refused(`--temp takes an absolute path, not ${temp}`);
+  if (values.temp !== undefined && !isAbsolute(values.temp)) throw new Refused(`--temp takes an absolute path, not ${values.temp}`);
+  // Resolved, so that a trailing separator or a .. names the same folder.
+  const temp = values.temp === undefined ? undefined : resolve(values.temp);
   // --temp: a working folder that is the temporary folder or below it, where a worker runs its external reviewers.
   const below = (folder: unknown) => {
     if (temp === undefined || typeof folder !== 'string' || !isAbsolute(folder)) return false;
@@ -207,25 +208,52 @@ async function scan(args: string[], scores: boolean) {
   const claude = join(process.env['CLAUDE_CONFIG_DIR'] || join(homedir(), '.claude'), 'projects');
   const accounts = new Map<string, string>();
   const away = new Set<string>();
+  const passed = new Set<string>(); // the sessions whose first working folder passed the check below
+  // The first working folder a transcript names, without counting its lines.
+  const firstCwd = async (file: string) => {
+    for await (const text of lines(file)) {
+      const cwd = (parsed(text) as Line | undefined)?.cwd;
+      if (typeof cwd === 'string') return cwd;
+    }
+    return undefined;
+  };
+  // Every Claude Code project folder starts with -, the name of the root folder.
+  const tempPrefix = temp === undefined || folderOf(temp) === '-' ? '-' : `${folderOf(temp)}-`;
+  // Every session counts, its working folder unchecked: no --worktree, and no other --host.
+  const any = values.worktree === undefined && wanted('claude');
   for (const folder of scanned('claude') ? entries(claude, false) : []) {
     // A session below --temp has a folder named as the temporary folder or a longer name starting with it.
-    const tempFolder = temp !== undefined && (folder === folderOf(temp) || folder.startsWith(`${folderOf(temp)}-`));
+    const tempFolder = temp !== undefined && (folder === folderOf(temp) || folder.startsWith(tempPrefix));
     if (!tempFolder && (!wanted('claude') || (values.worktree !== undefined && folder !== folderOf(values.worktree)))) continue;
     let found: string[];
     try { found = readdirSync(join(claude, folder), { encoding: 'utf8', recursive: true }).sort(); } catch { continue; }
     for (const entry of found) {
       const file = join(claude, folder, entry);
       if (!entry.endsWith('.jsonl') || !recent(file)) continue;
-      const session = name(entry.split(sep)[0]?.replace(/\.jsonl$/, ''));
+      const stem = entry.split(sep)[0]!.replace(/\.jsonl$/, '');
+      const session = name(stem);
+      const subagent = entry.includes(sep);
       if (away.has(session)) continue;
-      const count = counter('claude', folder, session, entry.includes(sep));
+      // --worktree or --temp: the folder name stands for other paths too (job_a for job-a, tmp-r-x beside tmp-r), so the session's
+      // first working folder decides. Its subagents' transcripts, read after it in name order, follow it; when the session's own
+      // transcript is older than --since, its first working folder is read here, and a subagent's own decides when it names none.
+      if (subagent && !any && !passed.has(session)) {
+        const cwd = await firstCwd(join(claude, folder, `${stem}.jsonl`));
+        if (cwd !== undefined) {
+          if (skip('claude', cwd)) {
+            away.add(session);
+            continue;
+          }
+          note(session, cwd);
+          passed.add(session);
+        }
+      }
+      const count = counter('claude', folder, session, subagent);
       let command: string | undefined;
       // The signed-in account its session-owner records name, as a hash, for the tokens after them; a subagent's transcript, which
       // names none, takes its session's, read first in name order.
       let account = accounts.get(session) ?? null;
-      // --worktree: the folder name stands for other paths too (job_a for job-a), so the session's first working folder decides; its
-      // subagents' transcripts, read after it in name order, follow it.
-      let checked = (values.worktree === undefined && wanted('claude')) || entry.includes(sep);
+      let checked = any || passed.has(session);
       for await (const line of records(file) as AsyncIterable<Line | null>) {
         if (!checked && typeof line?.cwd === 'string') {
           checked = true;
@@ -233,6 +261,7 @@ async function scan(args: string[], scores: boolean) {
             away.add(session);
             break;
           }
+          passed.add(session);
         }
         note(session, line?.cwd);
         if (typeof line?.accountUuid === 'string') accounts.set(session, (account = createHash('sha256').update(line.accountUuid).digest('hex').slice(0, 12)));
