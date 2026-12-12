@@ -154,12 +154,19 @@ function spent(job: Job): { tokens: Tokens[] | null; sessions: string[] | null; 
 // A runtime, model or effort name as stored; one given as a path is stored as other.
 const NAME = /^[\w.:@-]{1,100}$/;
 const named = (name: string) => (NAME.test(name) ? name : 'other');
+// When job exited: the newest write of its transcripts since its start (lastWrite), as an ISO time; null without one or unread, logged.
+function exitOf(job: Job): string | null {
+  if (!job.worktree) return null;
+  let at: number | null;
+  try { at = lastWrite(job.worktree, configDirs()); } catch (e) { log(`${job.repo}: job ${job.job}: exit time not read: ${message(e)}`); return null; }
+  return at !== null && at >= Date.parse(job.started) ? new Date(at).toISOString() : null;
+}
 // The ended event of a job, once it is written. outcome null: it ended done; a worker's pull request's close decides its task.
 // strict: a failed write throws.
 function ended(job: Job, outcome: Exclude<Outcome, 'merged' | 'closed'> | null, strict = false) {
   if (job.outcome) return;
   const kind = job.issues ? 'coordinator' : job.schedule ? 'schedule' : job.followUp ? (job.conflict ? 'conflict' : 'follow-up') : job.alerts || job.red ? 'fix' : 'build';
-  const event: Event = { event: 'ended', at: new Date().toISOString(), repo: job.repo, issue: job.issue ?? null, pr: job.pr ?? null, job: job.job, kind, start: job.started, outcome, runtime: named(job.runtime), host: job.host ?? null, model: job.model === undefined ? null : named(job.model), effort: job.effort === undefined ? null : named(job.effort), ...spent(job), ...(job.first === undefined ? {} : { first: job.first }) };
+  const event: Event = { event: 'ended', at: new Date().toISOString(), repo: job.repo, issue: job.issue ?? null, pr: job.pr ?? null, job: job.job, kind, start: job.started, exitAt: exitOf(job), outcome, runtime: named(job.runtime), host: job.host ?? null, model: job.model === undefined ? null : named(job.model), effort: job.effort === undefined ? null : named(job.effort), ...spent(job), ...(job.first === undefined ? {} : { first: job.first }) };
   if (strict) task(event);
   else try { task(event); } catch (e) { return log(`${job.repo}: job ${job.job}: task event ended not written: ${message(e)}`); }
   job.outcome = true;

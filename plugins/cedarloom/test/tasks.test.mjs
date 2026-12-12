@@ -145,3 +145,8 @@ test('tasks: with the scores switch off, the scan counts no repeated tool calls 
   // Merged, rounds, owner and time: 70 of 70.
   assert.equal(JSON.parse(r.stdout)[0].score, 100);
 });
+
+test('tasks: a build span ends at exitAt, when the worker exited, not when the watcher found it', () => {
+  const ended = { event: 'ended', at: t('11:00'), repo: 'o/r', issue: 8, pr: null, job: 'b8', kind: 'build', start: t('10:00'), exitAt: t('10:40'), outcome: 'failed', runtime: 'plain', host: 'claude', model: 'opus', effort: 'high', tokens: null, sessions: null, calls: null };
+  assert.equal(fold([ended])[0].phases.build.end, t('10:40'));
+});

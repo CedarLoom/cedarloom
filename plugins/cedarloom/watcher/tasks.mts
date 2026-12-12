@@ -24,11 +24,11 @@ export type Calls = { failed: number; repeated: number };
 type Ci = { start: string; end: string; result: 'red' | 'green' };
 type Review = { start: string; end: string; findings: Findings };
 // queued: the start order first held the issue; claimed: a coordinator started for it; ended: one of the watcher's jobs ended
-// (outcome null: done, a worker's pull request decides; sessions: the ids of its host's sessions in its worktree; calls: null with
+// (exitAt: its newest transcript write, null unread; outcome null: done, a worker's pull request decides; sessions: the ids of its host's sessions in its worktree; calls: null with
 // features.scores off; first: the first run of a job that continued after its usage limit); closed: its pull request merged or closed, with what GitHub holds of it.
 export type Event = { at: string; repo: string; issue: number | null; pr: number | null } & (
   | { event: 'queued' | 'claimed' }
-  | { event: 'ended'; job: string; kind: Kind | Lead; start: string; outcome: Exclude<Outcome, 'merged' | 'closed'> | null; runtime: string; host: string | null; model: string | null; effort: string | null; tokens: Tokens[] | null; sessions: string[] | null; calls: Calls | null; first?: string }
+  | { event: 'ended'; job: string; kind: Kind | Lead; start: string; exitAt: string | null; outcome: Exclude<Outcome, 'merged' | 'closed'> | null; runtime: string; host: string | null; model: string | null; effort: string | null; tokens: Tokens[] | null; sessions: string[] | null; calls: Calls | null; first?: string }
   | { event: 'closed'; state: 'merged' | 'closed'; pushed: string; opened: string; ci: Ci[]; reviews: Review[]; questions: number; owner: Span[] }
 );
 type Job = { kind: Kind; start: string; end: string; outcome: Outcome | null; runtime: string; host: string | null; tokens: Tokens[] | null; calls: Calls | null };
@@ -108,7 +108,7 @@ export function fold(events: Event[]): Task[] {
   }
   return [...groups.values()].map((es) => {
     const ended = [...new Map(es.flatMap((e) => (e.event === 'ended' ? [[e.job, e] as const] : []))).values()];
-    const jobs: Job[] = ended.map((e) => ({ kind: e.kind, start: iso(e.start), end: e.at, outcome: e.outcome, runtime: e.runtime, host: e.host, tokens: e.tokens, calls: e.calls }));
+    const jobs: Job[] = ended.map((e) => ({ kind: e.kind, start: iso(e.start), end: e.exitAt ?? e.at, outcome: e.outcome, runtime: e.runtime, host: e.host, tokens: e.tokens, calls: e.calls }));
     const closed = es.findLast((e) => e.event === 'closed');
     const queuedAt = es.find((e) => e.event === 'queued')?.at;
     const claimedAt = es.find((e) => e.event === 'claimed')?.at;
