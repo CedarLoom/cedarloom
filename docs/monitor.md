@@ -49,7 +49,7 @@ It counts per host, project, session and day (UTC):
 - subagents: the `subagent_type` of an `Agent` or `Task` call (`general-purpose` when it names none), the `agent_type` of a Codex `spawn_agent` call and the `TypeName` of an Antigravity `invoke_subagent` call (`other` when either names none);
 - tokens per model: input, output, cache write and cache read. Codex counts reasoning tokens as output; Antigravity reports no cache writes, and a compaction's tokens count for the model before it.
 
-It skips records it does not know and counts the lines it cannot parse. `--project` keeps the sessions whose repository or folder name contains the text, in any case, or whose label is the text. `--worktree <path>` keeps the sessions whose first working folder is the path, and reads no other transcript past that folder: the watcher reads a worker's tokens with it. `--json` prints the counts instead of the table. For cost, use [ccusage](https://github.com/ryoppippi/ccusage): the plugin keeps no price table.
+It skips records it does not know and counts the lines it cannot parse. `--project` keeps the sessions whose repository or folder name contains the text, in any case, or whose label is the text. `--worktree <path>` keeps the sessions whose first working folder is the path, and reads no other transcript past that folder: the watcher reads a worker's tokens with it. `--temp <path>` also keeps the sessions whose first working folder is the path or below it and marks their token rows as a reviewer's: the watcher passes the temporary folder a runtime's `status` names, where a worker runs its external reviewers. `--json` prints the counts instead of the table. For cost, use [ccusage](https://github.com/ryoppippi/ccusage): the plugin keeps no price table.
 
 ## What is stored
 
@@ -100,7 +100,7 @@ An event names `at` (UTC), `repo` (`owner/repo`), `issue` and `pr` (`null` where
 - `ended`: one of the watcher's jobs ended: its job id, `kind` (`build`, `follow-up`, `conflict` or `fix` for a worker, or `schedule` for a scheduled run), `start`, `exitAt` (when it exited: the newest write of its Claude Code transcripts in its worktree since its start, read as the [stall check](watcher.md#what-it-does) reads them; `null` without one, on Codex or Antigravity, and for a job the watcher stopped out of time, which ends at its event's `at`), `outcome` (`null` for a scheduled run that ended done), `runtime`, `host`, `model` and `effort` (as the watcher started it; `null` where it names none, and the host a `limit` end names), `tokens`, `sessions` (the ids of its host's sessions in its worktree since its start) and `calls` (its `failed` and its `repeated` tool calls, `null` while `features.scores` is off), all three `unreadable` where they cannot be read (the reason in the watcher log), and, for a run that continues a job after its usage limit, `first` (the job id of its first run). A scheduled run opens no pull request: its event joins no task record;
 - `closed`: its pull request merged or closed, with what GitHub holds of it: `state`, `pushed` (the first push), `opened`, the CI rounds, the reviews, the watcher's questions and each `needs-owner` label's time.
 
-The events of a pull request join those of the issue an event names beside it, and the runs of one `first` join the task any of them names; a fix worker with neither is a task of its own. A job's `tokens`, `sessions` and `calls` come from the [usage scan](#usage-report) of its worktree's transcripts since it started: per host, model, account and subagent mark, its input, output, cache write and cache read tokens, the ids of its sessions, with or without tokens, and the errors and repeats of its tool rows. They are `unreadable` while `monitor.scripts` is off, since the scan refuses then.
+The events of a pull request join those of the issue an event names beside it, and the runs of one `first` join the task any of them names; a fix worker with neither is a task of its own. A job's `tokens`, `sessions` and `calls` come from the [usage scan](#usage-report) of its worktree's transcripts since it started, and of those below its temporary folder where its runtime names one: per host, model, account, subagent mark and reviewer mark, its input, output, cache write and cache read tokens, the ids of its sessions, with or without tokens, and the errors and repeats of its tool rows. They are `unreadable` while `monitor.scripts` is off, since the scan refuses then.
 
 A record holds `repo`, `issue`, `pr`, `outcome`, `start` and `end` (`null` until it has an outcome), its jobs (each ending at its `exitAt`, else at its event's `at`), and a start and end per phase:
 
@@ -128,7 +128,7 @@ Its `counts` hold the red and green CI rounds, the review findings by severity (
 
 An event holds times, counts, outcomes, runtime and host names, model names and efforts, job and session ids and hashed account ids only, as the usage scan stores them ([What is stored](#what-is-stored)): never a prompt, reply, code, path or command. The report page holds per record that ended from the start of the period before its own to today: the day of its end, whether it ended in the period before, its outcome, repository (hashed with `--hash-projects`), score, hours to merge (`null` unless merged), hours from ready to merge, rounds (its follow-up and conflict workers), phase shares, model, host, tokens per host and model (input, output and cache writes; `null` unless each worker's are known), work class, issue and pull request; it drops every other field. Hours from ready to merge run from the last time its issue got the `readyIssues.label` of this machine's config before the merge; they are `null` unless it merged with an issue on GitHub whose label event was read. The merge rate is merged of all ends. A repository pick on the page narrows them; `--project` does not.
 
-`cedarloom tasks --json` adds to each record its `score` (`null` while it runs), its `shares` and its `tokens`, so every reader takes them from one source. `tokens` holds `main` and `subagents`, the input, output and cache write tokens of its main sessions and of their subagents, and `cacheReads`, the cache reads of both; it is `null` unless each worker's tokens are known. The table adds the score.
+`cedarloom tasks --json` adds to each record its `score` (`null` while it runs), its `shares` and its `tokens`, so every reader takes them from one source. `tokens` holds `main` and `subagents`, the input, output and cache write tokens of its main sessions, an external reviewer's included, and of their subagents, and `cacheReads`, the cache reads of both; it is `null` unless each worker's tokens are known. The table adds the score.
 
 ### Task scores
 
@@ -166,12 +166,12 @@ The watcher logs a start it holds to `watcher.log` in its state folder, again ea
 
 ## JSON output
 
-`node scan.mts --json` prints one object, `schema_version` 6:
+`node scan.mts --json` prints one object, `schema_version` 7:
 
 | Field | Value |
 |---|---|
-| `schema_version` | `6`; a change to the fields below raises it |
+| `schema_version` | `7`; a change to the fields below raises it |
 | `since` | the start of the period (ISO 8601), `null` for `all` |
 | `files`, `sessions`, `skipped_lines` | transcript files read, sessions counted, lines that were not JSON |
 | `usage` | one row per host, project, session, day, kind and name: `host`, `project`, `repo` (the session's repository or `null`), `session`, `day`, `kind` (`tool`, `skill` or `subagent`), `name`, `count`, `errors`, and on a `tool` row while `features.scores` is on `repeats` (its repeated calls) |
-| `tokens` | one row per host, project, session, day, model, account and subagent mark: `host`, `project`, `repo`, `session`, `day`, `model`, `account`, `subagent` (`true` for a subagent transcript's tokens), `input_tokens`, `output_tokens`, `cache_creation_input_tokens`, `cache_read_input_tokens` |
+| `tokens` | one row per host, project, session, day, model, account and subagent mark: `host`, `project`, `repo`, `session`, `day`, `model`, `account`, `subagent` (`true` for a subagent transcript's tokens), `reviewer` (`true` for a session below `--temp`), `input_tokens`, `output_tokens`, `cache_creation_input_tokens`, `cache_read_input_tokens` |

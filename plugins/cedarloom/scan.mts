@@ -1,30 +1,31 @@
 // The usage scan: counts the tools, skills, subagents, tool errors, repeated tool calls and tokens in the session transcripts of
 // Claude Code, Codex and Antigravity per host, repository, project, session and day.
-// Usage: node scan.mts [--since 24h|7d|30d|all|<n>h|<n>d|<date>] [--host claude|codex|antigravity] [--project <name>] [--worktree <path>] [--hash-projects] [--json] | --help
+// Usage: node scan.mts [--since 24h|7d|30d|all|<n>h|<n>d|<date>] [--host claude|codex|antigravity] [--project <name>] [--worktree <path>] [--temp <path>] [--hash-projects] [--json] | --help
 import { createHash } from 'node:crypto';
 import { createReadStream, readdirSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { basename, dirname, isAbsolute, join, sep } from 'node:path';
+import { basename, dirname, isAbsolute, join, relative, sep } from 'node:path';
 import { parseArgs } from 'node:util';
 import { hookSettings, USAGE_REPO, usageRepo } from './skills/workflow/config.mts';
 
 const HELP = `Usage scan: counts what your agents used, from the session transcripts of Claude Code in \${CLAUDE_CONFIG_DIR:-~/.claude}/projects,
 Codex in \${CODEX_HOME:-~/.codex}/sessions and Antigravity in ~/.gemini/antigravity-cli.
 
-node scan.mts [--since <period>] [--host <host>] [--project <name>] [--worktree <path>] [--hash-projects] [--json]
+node scan.mts [--since <period>] [--host <host>] [--project <name>] [--worktree <path>] [--temp <path>] [--hash-projects] [--json]
   --since          24h, 7d (default), 30d, all, <n>h, <n>d or a date such as 2026-11-01
   --host           only the sessions of claude, codex or antigravity
   --project        only the sessions whose repository or folder name contains <name> (any case), or whose label is <name>
   --worktree       only the sessions whose working folder is <path>, as the watcher reads a worker's tokens
+  --temp           also the sessions whose working folder is <path> or below it, their token rows marked as a reviewer's
   --hash-projects  label each repository and project with a short hash of its name instead of the name
   --json           print the counts as JSON instead of the Markdown table of the top tools, skills and subagents
 It reads transcripts and sessions.jsonl of the CedarLoom state folder and writes nothing. The output holds host names, names, counts,
 days, session ids, model names, hashed account ids, repository and project labels and token totals only.
 It runs while monitor.scripts is on in the user config cedarloom.json, as it is by default.`;
 
-const SCHEMA_VERSION = 6;
+const SCHEMA_VERSION = 7;
 // Every key the output may hold; the output is checked against it before it is printed.
-const ALLOWED = new Set(['schema_version', 'since', 'files', 'sessions', 'skipped_lines', 'usage', 'tokens', 'host', 'project', 'repo', 'session', 'day', 'kind', 'name', 'count', 'errors', 'repeats', 'model', 'account', 'subagent', 'input_tokens', 'output_tokens', 'cache_creation_input_tokens', 'cache_read_input_tokens']);
+const ALLOWED = new Set(['schema_version', 'since', 'files', 'sessions', 'skipped_lines', 'usage', 'tokens', 'host', 'project', 'repo', 'session', 'day', 'kind', 'name', 'count', 'errors', 'repeats', 'model', 'account', 'subagent', 'reviewer', 'input_tokens', 'output_tokens', 'cache_creation_input_tokens', 'cache_read_input_tokens']);
 const TOKENS = ['input_tokens', 'output_tokens', 'cache_creation_input_tokens', 'cache_read_input_tokens'] as const;
 const HOSTS = ['claude', 'codex', 'antigravity'] as const;
 const HOST_NAMES = { claude: 'Claude Code', codex: 'Codex', antigravity: 'Antigravity' };
@@ -128,12 +129,20 @@ function parsed(text: unknown): unknown {
 
 // scores: count each tool's repeated calls (features.scores).
 async function scan(args: string[], scores: boolean) {
-  const { values } = parseArgs({ args, options: { since: { type: 'string', default: '7d' }, host: { type: 'string' }, project: { type: 'string' }, worktree: { type: 'string' }, 'hash-projects': { type: 'boolean' }, json: { type: 'boolean' } } });
+  const { values } = parseArgs({ args, options: { since: { type: 'string', default: '7d' }, host: { type: 'string' }, project: { type: 'string' }, worktree: { type: 'string' }, temp: { type: 'string' }, 'hash-projects': { type: 'boolean' }, json: { type: 'boolean' } } });
   if (values.host !== undefined && !(HOSTS as readonly string[]).includes(values.host)) throw new Refused(`--host takes ${HOSTS.join(', ')}, not ${values.host}`);
   const from = since(values.since);
   const filter = values.project?.toLowerCase();
-  // --worktree: a session's working folder, as each host names it; other sessions are skipped before their transcript is read.
-  const elsewhere = (folder: unknown) => values.worktree !== undefined && folder !== values.worktree;
+  const temp = values.temp;
+  if (temp !== undefined && !isAbsolute(temp)) throw new Refused(`--temp takes an absolute path, not ${temp}`);
+  // --temp: a working folder that is the temporary folder or below it, where a worker runs its external reviewers.
+  const below = (folder: unknown) => {
+    if (temp === undefined || typeof folder !== 'string' || !isAbsolute(folder)) return false;
+    const path = relative(temp, folder);
+    return path !== '..' && !path.startsWith(`..${sep}`) && !isAbsolute(path);
+  };
+  // --worktree: a session's working folder, as each host names it; other sessions, those below --temp apart, are skipped before their transcript is read.
+  const elsewhere = (folder: unknown) => values.worktree !== undefined && folder !== values.worktree && !below(folder);
   const usage = new Map<string, Usage>();
   const tokens = new Map<string, Tokens>();
   // A resumed or forked session repeats records of the session it continues: each message and tool call counts once, for the first file in name order.
@@ -196,7 +205,8 @@ async function scan(args: string[], scores: boolean) {
   const accounts = new Map<string, string>();
   const away = new Set<string>();
   for (const folder of wanted('claude') ? entries(claude, false) : []) {
-    if (values.worktree !== undefined && folder !== folderOf(values.worktree)) continue;
+    // A session below --temp has a folder named as the temporary folder or a longer name starting with it.
+    if (values.worktree !== undefined && folder !== folderOf(values.worktree) && !(temp !== undefined && (folder === folderOf(temp) || folder.startsWith(`${folderOf(temp)}-`)))) continue;
     let found: string[];
     try { found = readdirSync(join(claude, folder), { encoding: 'utf8', recursive: true }).sort(); } catch { continue; }
     for (const entry of found) {
@@ -392,7 +402,8 @@ async function scan(args: string[], scores: boolean) {
     const repo = repoOf(row.session);
     return kept(project, repo) ? [{ host, project: shown(project), repo: repo === null ? null : shown(repo), ...row }] : [];
   });
-  const rows = { usage: sorted(usage), tokens: sorted(tokens) };
+  // A reviewer's session: its first working folder is below --temp.
+  const rows = { usage: sorted(usage), tokens: sorted(tokens).map((row) => ({ ...row, reviewer: below(cwds.get(row.session)?.[0]) })) };
   const report = {
     schema_version: SCHEMA_VERSION,
     since: values.since === 'all' ? null : new Date(from).toISOString(),

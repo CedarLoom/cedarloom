@@ -99,7 +99,7 @@ test('scan: counts tools, skills, subagents, errors and tokens per host, project
 test('scan: the output holds only allowlisted keys and none of the prompt, thinking, tool input or output text or paths in the transcripts', () => {
   const { stdout } = scan();
   assert.doesNotMatch(stdout, /MARKER|\/home\//);
-  const allowed = ['schema_version', 'since', 'files', 'sessions', 'skipped_lines', 'usage', 'tokens', 'host', 'project', 'repo', 'session', 'day', 'kind', 'name', 'count', 'errors', 'repeats', 'model', 'account', 'subagent', 'input_tokens', 'output_tokens', 'cache_creation_input_tokens', 'cache_read_input_tokens'];
+  const allowed = ['schema_version', 'since', 'files', 'sessions', 'skipped_lines', 'usage', 'tokens', 'host', 'project', 'repo', 'session', 'day', 'kind', 'name', 'count', 'errors', 'repeats', 'model', 'account', 'subagent', 'reviewer', 'input_tokens', 'output_tokens', 'cache_creation_input_tokens', 'cache_read_input_tokens'];
   const keys = (value) => (Array.isArray(value) ? value.flatMap(keys) : value && typeof value === 'object' ? Object.entries(value).flatMap(([k, v]) => [k, ...keys(v)]) : []);
   assert.deepEqual([...new Set(keys(JSON.parse(stdout)))].filter((k) => !allowed.includes(k)), []);
 });
@@ -164,4 +164,21 @@ test('scan: --worktree keeps the sessions of one working folder, their tokens pe
   const r = spawn(ON, ['--worktree', '/w/job-a'], { CLAUDE_CONFIG_DIR: join(root, 'claude') });
   assert.equal(r.status, 0, r.stderr);
   assert.deepEqual(JSON.parse(r.stdout).tokens.map((t) => `${t.host} ${t.account} ${t.input_tokens}`), ['claude ba36a4edd92d 10', 'claude e19576827aa4 50', 'claude e19576827aa4 5']);
+});
+
+test('scan: --temp keeps the sessions below the temporary folder as reviewer rows, their subagents too, beside those of --worktree', () => {
+  const root = mkdtempSync(join(tmpdir(), 'scan-temp-'));
+  const transcript = (cwd, input, session, sub = '') => {
+    const folder = join(root, 'claude', 'projects', cwd.replace(/[^a-zA-Z0-9]/g, '-'), sub);
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(join(folder, `${sub ? 'agent-1' : session}.jsonl`), `${JSON.stringify({ cwd, timestamp: '2026-12-02T08:00:00.000Z', type: 'assistant', message: { id: `m-${session}-${input}`, model: 'claude-opus-5-5', content: [], usage: { input_tokens: input, output_tokens: 1 } } })}\n`);
+  };
+  transcript('/w/job-r', 10, 's1');
+  transcript('/w/tmp-r/rev1', 20, 's2');
+  transcript('/w/tmp-r/rev1', 5, 's2', join('s2', 'subagents'));
+  // /w/tmp-r-x has a folder name that starts with the temporary folder's, and is not below it.
+  transcript('/w/tmp-r-x', 40, 's3');
+  const r = spawn(ON, ['--worktree', '/w/job-r', '--temp', '/w/tmp-r'], { CLAUDE_CONFIG_DIR: join(root, 'claude') });
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(JSON.parse(r.stdout).tokens.map((t) => `${t.session} ${t.subagent} ${t.reviewer} ${t.input_tokens}`), ['s1 false false 10', 's2 false true 20', 's2 true true 5']);
 });

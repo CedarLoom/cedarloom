@@ -18,8 +18,9 @@ const KINDS = ['build', 'follow-up', 'conflict', 'fix'] as const;
 type Kind = (typeof KINDS)[number];
 type Lead = 'schedule';
 type Findings = { blocking: number; important: number; minor: number };
-// A job's tokens per host, model, account and whether a subagent spent them, summed from the usage scan's rows of its worktree.
-export type Tokens = { host: string; model: string; account: string | null; subagent: boolean; input_tokens: number; output_tokens: number; cache_creation_input_tokens: number; cache_read_input_tokens: number };
+// A job's tokens per host, model, account, whether a subagent spent them and whether an external reviewer it started did, summed from
+// the usage scan's rows of its worktree and its temporary folder.
+export type Tokens = { host: string; model: string; account: string | null; subagent: boolean; reviewer: boolean; input_tokens: number; output_tokens: number; cache_creation_input_tokens: number; cache_read_input_tokens: number };
 // A job's failed tool calls and its repeated ones (the same tool and input as an earlier call of its session), from the usage scan.
 export type Calls = { failed: number; repeated: number };
 type Ci = { start: string; end: string; result: 'red' | 'green' };
@@ -44,12 +45,12 @@ export type Task = {
 const iso = (t: string) => new Date(t).toISOString();
 const first = (times: (string | null | undefined)[]) => times.filter((t): t is string => typeof t === 'string').sort()[0] ?? null;
 
-// The scan's token rows (scan.mts --json) summed per model, account and subagent mark.
+// The scan's token rows (scan.mts --json) summed per model, account, subagent mark and reviewer mark.
 export function tokensOf(rows: Tokens[]): Tokens[] {
   const sums = new Map<string, Tokens>();
   for (const r of rows) {
-    const k = `${r.host}\0${r.model}\0${r.account}\0${r.subagent}`;
-    const sum = sums.get(k) ?? { host: r.host, model: r.model, account: r.account, subagent: r.subagent, input_tokens: 0, output_tokens: 0, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 };
+    const k = `${r.host}\0${r.model}\0${r.account}\0${r.subagent}\0${r.reviewer}`;
+    const sum = sums.get(k) ?? { host: r.host, model: r.model, account: r.account, subagent: r.subagent, reviewer: r.reviewer, input_tokens: 0, output_tokens: 0, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 };
     for (const n of ['input_tokens', 'output_tokens', 'cache_creation_input_tokens', 'cache_read_input_tokens'] as const) sum[n] += r[n];
     sums.set(k, sum);
   }

@@ -392,6 +392,22 @@ test('plain adapter: plugin allowlist: a Claude Code worker loads CedarLoom and 
   }
 });
 
+test('plain adapter: worker temp: a worker runs with TMPDIR, an existing folder in its job folder, which status names', async () => {
+  const { root, bin, env, start } = withClaude([]);
+  writeFileSync(join(bin, 'claude'), `#!/bin/sh
+if [ "$1" = --version ]; then echo '2.1.345 (Claude Code)'; exit 0; fi
+if [ "$1" = plugin ]; then echo '[]'; exit 0; fi
+[ -d "$TMPDIR" ] && echo "$TMPDIR"
+`, { mode: 0o755 });
+  const r = start();
+  assert.equal(r.status, 0, r.stderr);
+  const { job } = JSON.parse(r.stdout);
+  let out;
+  for (let i = 0; i < 100 && (out = JSON.parse(spawnSync(process.execPath, [SCRIPT, 'status', job], { env, encoding: 'utf8' }).stdout)).status === 'running'; i++) await sleep(100);
+  const temp = join(root, 'state', 'cedarloom', 'plain-adapter', job, 'tmp');
+  assert.deepEqual([readFileSync(join(root, 'state', 'cedarloom', 'plain-adapter', job, 'output.jsonl'), 'utf8'), out.temp], [`${temp}\n`, temp]);
+});
+
 test('plain adapter: brief-empty: a brief of whitespace only fetches nothing, starts no worker and fails with brief-empty', () => {
   const { origin, repo, bin, brief, start } = withClaude([]);
   // A branch only on origin: a start that fetched it would leave its remote-tracking ref.

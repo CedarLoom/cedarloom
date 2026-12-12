@@ -27,6 +27,8 @@ const STATE = process.env['XDG_STATE_HOME'];
 // A runtime's folder of job folders: plain-adapter, terminal-adapter.
 export const stateDir = (name: string) => join(STATE && isAbsolute(STATE) ? STATE : join(homedir(), '.local', 'state'), 'cedarloom', name);
 const jobsDir = () => stateDir('plain-adapter');
+// A job's temporary folder, the worker's TMPDIR: the usage scan finds the sessions of the external reviewers it starts there.
+const tempOf = (id: string) => join(jobsDir(), id, 'tmp');
 
 // A program from an absolute folder of PATH, never by its bare name (docs/agents/git-and-processes.md, Program lookup).
 export const program = (name: string) => {
@@ -312,8 +314,8 @@ function run(output: string, cli: string, json: string) {
   if (session) once(args(worker, 'print', RESUME, [...settings, '--resume', session, '--allow-account-switch']));
 }
 
-// Runs the worker's CLI for job in worktree under a detached run of its own, a Claude Code worker with workerSettings in the job's
-// settings.json, and writes job.json.
+// Runs the worker's CLI for job in worktree under a detached run of its own, with TMPDIR in the job's folder, a Claude Code worker
+// with workerSettings in the job's settings.json, and writes job.json.
 function launch(job: string, dir: string, worktree: string, repo: string, branch: string, worker: Worker, plugins: string[]) {
   const cli = program(PROGRAMS[worker.host]);
   if (worker.host === 'claude') writeFileSync(join(dir, 'settings.json'), `${JSON.stringify(workerSettings(worktree, plugins), null, 2)}\n`);
@@ -321,7 +323,8 @@ function launch(job: string, dir: string, worktree: string, repo: string, branch
   const log = openSync(join(dir, 'worker.log'), 'a');
   // The CLI's JSON output, with the run's token usage.
   const output = openSync(join(dir, 'output.jsonl'), 'a');
-  const child = spawn(process.execPath, [...process.execArgv, fileURLToPath(import.meta.url), 'run', join(dir, 'output.jsonl'), cli, JSON.stringify(worker)], { cwd: worktree, env: { ...workerEnv(), COMPOSE_PROJECT_NAME: composeProject(repo, job) }, detached: true, stdio: ['ignore', output, log], windowsHide: true });
+  mkdirSync(tempOf(job), { mode: 0o700 });
+  const child = spawn(process.execPath, [...process.execArgv, fileURLToPath(import.meta.url), 'run', join(dir, 'output.jsonl'), cli, JSON.stringify(worker)], { cwd: worktree, env: { ...workerEnv(), COMPOSE_PROJECT_NAME: composeProject(repo, job), TMPDIR: tempOf(job) }, detached: true, stdio: ['ignore', output, log], windowsHide: true });
   // A spawn that fails emits 'error' later; the missing pid below reports it now.
   child.on('error', () => {});
   closeSync(log);
@@ -405,13 +408,13 @@ function continueJob(id: string, argv: string[]) {
 
 function status(id: string) {
   const job = readJob<Job>(jobsDir(), id);
-  if (running(job)) return { job: id, status: 'running', worktree: job.worktree, branch: job.branch, result: null };
+  if (running(job)) return { job: id, status: 'running', worktree: job.worktree, temp: tempOf(id), branch: job.branch, result: null };
   // A worker that ended without a result (a crash, a stop, a restart) failed.
   let result: Result | null;
   try {
     result = readResult(job.worktree, () => git(job.repo, 'remote', 'get-url', 'origin'));
   } catch (e) {
-    return { job: id, status: 'failed', worktree: job.worktree, branch: job.branch, result: null, reason: (e as Error).message };
+    return { job: id, status: 'failed', worktree: job.worktree, temp: tempOf(id), branch: job.branch, result: null, reason: (e as Error).message };
   }
   if (!result) {
     // The output and when it was last written, the time a reset given as a wait counts from.
@@ -423,12 +426,12 @@ function status(id: string) {
     // Its last two runs, the first and run's one resume, each ended that way.
     const runs = stoppedSubagents(output);
     const limit = limitOf(job.host, output, at);
-    if (limit) return { job: id, status: 'failed', worktree: job.worktree, branch: job.branch, result: null, reason: `the worker stopped at the ${job.host} usage limit`, limit: { host: job.host, resetsAt: limit.resetsAt === null ? null : new Date(limit.resetsAt).toISOString() } };
-    if (deniedReads(output)) return { job: id, status: 'failed', worktree: job.worktree, branch: job.branch, result: null, reason: 'refused start: the host denied the worker its file reads, as its permission mode allows none in a headless run', refused: true };
+    if (limit) return { job: id, status: 'failed', worktree: job.worktree, temp: tempOf(id), branch: job.branch, result: null, reason: `the worker stopped at the ${job.host} usage limit`, limit: { host: job.host, resetsAt: limit.resetsAt === null ? null : new Date(limit.resetsAt).toISOString() } };
+    if (deniedReads(output)) return { job: id, status: 'failed', worktree: job.worktree, temp: tempOf(id), branch: job.branch, result: null, reason: 'refused start: the host denied the worker its file reads, as its permission mode allows none in a headless run', refused: true };
     const reason = runs.length > 1 && runs.at(-1) && runs.at(-2) ? 'the worker ended its turn while a subagent still ran, also after its one resume, and the session stopped the subagent' : `the worker ended without ${RESULT}`;
-    return { job: id, status: 'failed', worktree: job.worktree, branch: job.branch, result: null, reason };
+    return { job: id, status: 'failed', worktree: job.worktree, temp: tempOf(id), branch: job.branch, result: null, reason };
   }
-  return { job: id, status: result.reason === null ? 'done' : 'failed', worktree: job.worktree, branch: job.branch, result };
+  return { job: id, status: result.reason === null ? 'done' : 'failed', worktree: job.worktree, temp: tempOf(id), branch: job.branch, result };
 }
 
 function stop(id: string) {

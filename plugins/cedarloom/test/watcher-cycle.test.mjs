@@ -59,7 +59,24 @@ test('watcher: ended names sessions of its worktree with their tokens', () => {
   // An interrupted turn: a tool call under the <synthetic> model, which used no tokens.
   writeFileSync(join(folder, 's3.jsonl'), `${JSON.stringify({ cwd: '/w/job-s', timestamp: new Date().toISOString(), type: 'assistant', message: { id: 'm3', model: '<synthetic>', content: [{ type: 'tool_use', id: 't3', name: 'Bash', input: {} }], usage: { input_tokens: 0, output_tokens: 0 } } })}\n`);
   const [event] = poll([{ job: 'failed', runtime: adapter, repo: 'o/r', branch: 'fix/1-x', issue: 1, started, host: 'claude' }]);
-  assert.deepEqual([event.sessions, event.tokens], [['s1', 's2', 's3'], [{ host: 'claude', model: 'claude-opus-5-5', account: null, subagent: false, input_tokens: 20, output_tokens: 2, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 }]]);
+  assert.deepEqual([event.sessions, event.tokens], [['s1', 's2', 's3'], [{ host: 'claude', model: 'claude-opus-5-5', account: null, subagent: false, reviewer: false, input_tokens: 20, output_tokens: 2, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 }]]);
+});
+
+test('watcher: scan temp folder: ended counts the sessions below the temporary folder its status names as reviewer rows', () => {
+  const reply = (cwd, id, input) => JSON.stringify({ cwd, timestamp: new Date().toISOString(), type: 'assistant', message: { id, model: 'claude-opus-5-5', content: [], usage: { input_tokens: input, output_tokens: 1 } } });
+  for (const [cwd, session, input] of [['/w/job-v', 'v1', 10], ['/w/tmp-v/review', 'v2', 20]]) {
+    const folder = join(root, 'claude', 'projects', cwd.replace(/[^a-zA-Z0-9]/g, '-'));
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(join(folder, `${session}.jsonl`), `${reply(cwd, `m-${session}`, input)}\n`);
+  }
+  // An adapter whose worker ended done in /w/job-v with its temporary folder /w/tmp-v.
+  const temp = join(root, 'temp.mjs');
+  writeFileSync(temp, `const [cmd, id] = process.argv.slice(2);
+console.log(JSON.stringify(cmd === 'status' ? { job: id, status: 'done', result: null, branch: 'fix/1-x', worktree: '/w/job-v', temp: '/w/tmp-v' } : { job: id, stopped: true, removed: true, kept: [] }));
+`);
+  const [event] = poll([{ job: 'v', runtime: temp, repo: 'o/r', branch: 'fix/1-x', issue: 1, started, host: 'claude' }]);
+  const row = (reviewer, input) => ({ host: 'claude', model: 'claude-opus-5-5', account: null, subagent: false, reviewer, input_tokens: input, output_tokens: 1, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 });
+  assert.deepEqual([event.sessions, event.tokens], [['v1', 'v2'], [row(false, 10), row(true, 20)]]);
 });
 
 test('watcher: ended keeps exit time, the newest transcript write, not the poll that found it', () => {
