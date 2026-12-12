@@ -21,26 +21,35 @@ const bin = join(root, 'bin');
 mkdirSync(bin);
 const calls = join(root, 'gh.log');
 // o/r's completed runs on main, one JSON line each, and the watcher's issues titled "Workflow failed", as each test sets them.
-const runsFile = join(root, 'runs'), issuesFile = join(root, 'issues');
+// o/r's head state is the stateFile's.
+const runsFile = join(root, 'runs'), issuesFile = join(root, 'issues'), stateFile = join(root, 'head');
 writeFileSync(runsFile, '');
+writeFileSync(stateFile, 'FAILURE');
 writeFileSync(issuesFile, '[]');
+// The watcher's issues titled "Main red at bbbbbbb", and issue 9's last comment, as a test sets them.
+const ownFile = join(root, 'own'), commentFile = join(root, 'comment');
+writeFileSync(ownFile, '[]');
+writeFileSync(commentFile, '');
 const head = (name, state) => `{"target":{"oid":"${name === 'r' ? RED : 'd'.repeat(40)}","statusCheckRollup":{"state":"${state}"}}}`;
 const repo = (name, state) => `{"data":{"repository":{"defaultBranchRef":{"name":"main","target":{"oid":"${name === 'r' ? RED : 'd'.repeat(40)}","statusCheckRollup":{"state":"${state}"}}},"f0":null,"f1":null,"f2":null,"f3":null}}}`;
 writeFileSync(join(bin, 'gh'), `#!/bin/sh
 input=''
+read -r state < '${stateFile}'
 while IFS= read -r line || [ -n "$line" ]; do input="$input $line"; done
 echo "$* <<$input>>" >> '${calls}'
 case "$*" in
   "api user --jq .login") echo me ;;
-  *"r0: repository"*) echo '{"data":{"r0":{"defaultBranchRef":${head('a', 'SUCCESS')}},"r1":{"defaultBranchRef":${head('r', 'FAILURE')}}}}' ;;
-  *defaultBranchRef*name=r) echo '${repo('r', 'FAILURE')}' ;;
+  *"r0: repository"*) echo '{"data":{"r0":{"defaultBranchRef":${head('a', 'SUCCESS')}},"r1":{"defaultBranchRef":${head('r', `'"$state"'`)}}}}' ;;
+  *defaultBranchRef*name=r) echo '${repo('r', `'"$state"'`)}' ;;
   *defaultBranchRef*name=a) echo '${repo('a', 'SUCCESS')}' ;;
   "pr list -R o/a --state open"*) echo '[{"number":1,"url":"https://github.com/o/a/pull/1","title":"x","author":{"login":"me"},"headRefName":"feat/1-x","headRefOid":"${HEAD}","baseRefName":"main","isDraft":false,"isCrossRepository":false,"labels":[],"mergeable":"MERGEABLE","mergeStateStatus":"CLEAN","reviewDecision":"","statusCheckRollup":[{"name":"checks","workflowName":"ci","status":"COMPLETED","conclusion":"FAILURE"}],"updatedAt":"2026-12-09T00:00:00Z"}]' ;;
   "api repos/o/r/actions/runs?branch=main&"*) while IFS= read -r l; do echo "$l"; done < '${runsFile}' ;;
-  *'in:title "Workflow failed"'*) while IFS= read -r l || [ -n "$l" ]; do echo "$l"; done < '${issuesFile}' ;;
+  *'in:title "Workflow failed"'*|'issue list -R o/r --state open --search in:title "Main red at" '*) while IFS= read -r l || [ -n "$l" ]; do printf '%s\\n' "$l"; done < '${issuesFile}' ;;
   "api --paginate repos/o/r/actions/workflows?per_page=100"*) echo 9 ;;
   "api --paginate repos/o/r/actions/runs/"*"/jobs"*) echo '{"id":11,"name":"refresh","conclusion":"failure","started_at":"2026-12-07T06:00:00Z","completed_at":"2026-12-07T06:00:09Z","steps":[{"name":"Fetch the directory","conclusion":"failure","started_at":"2026-12-07T06:00:01Z","completed_at":"2026-12-07T06:00:08Z"}]}' ;;
   "api --allow-escape-sequences repos/o/r/actions/jobs/11/logs") printf '2026-12-07T06:00:00.100Z Set up job\n2026-12-07T06:00:05.000Z Error: the directory answered 503\n' ;;
+  'issue list -R o/r --state all --search in:title "Main red at bbbbbbb" '*) while IFS= read -r l || [ -n "$l" ]; do echo "$l"; done < '${ownFile}' ;;
+  "issue view 9 -R o/r --json comments"*) while IFS= read -r l || [ -n "$l" ]; do echo "$l"; done < '${commentFile}' ;;
   "pr list"*|"issue list"*) echo '[]' ;;
   "issue create -R o/r"*) echo https://github.com/o/r/issues/5 ;;
   "issue view 4 -R o/r --json state"|"issue view 6 -R o/r --json state") echo '{"state":"OPEN"}' ;;
@@ -122,4 +131,40 @@ test('watcher red workflow: a newer failed run updates workflow issue, and the r
 test('watcher red workflow: a passing run closes workflow issue', () => {
   const gh = workflowCase([wfRun(9, 'success')], openIssue);
   assert.ok(gh.some((l) => l.startsWith('issue close 6 -R o/r --comment ') && l.includes('actions/runs/9')), gh.join('\n'));
+});
+
+// The watcher's owner issue of a red commit and the owner's issue of the same title form, both under the one shared login.
+const redIssues = [{ number: 7, title: 'Main red at aaaaaaa', body: 'Red.\n\n<!-- cedarloom: agent -->' }, { number: 8, title: 'Main red at eeeeeee', body: 'Red, mine.' }];
+const headCase = (state) => {
+  writeFileSync(stateFile, state);
+  writeFileSync(runsFile, '');
+  writeFileSync(issuesFile, JSON.stringify(redIssues));
+  jobs([busy]);
+  try { return run(new Map()).gh.split('\n'); } finally { writeFileSync(stateFile, 'FAILURE'); }
+};
+
+test('watcher red default branch: a green head closes stale Main red issues of the watcher, naming the green commit, and an owner\'s stays open', () => {
+  const gh = headCase('SUCCESS');
+  assert.ok(gh.some((l) => l.startsWith('issue close 7 -R o/r --comment ') && l.includes(`https://github.com/o/r/commit/${RED}`)), gh.join('\n'));
+  assert.ok(!gh.some((l) => l.startsWith('issue close 8 ')), gh.join('\n'));
+});
+
+test('watcher red default branch: a head still pending closes no Main red issue', () => {
+  const gh = headCase('PENDING');
+  assert.ok(!gh.some((l) => l.startsWith('issue close ')), gh.join('\n'));
+});
+
+test('watcher red default branch: the same commit red again reopens the Main red issue the watcher closed as green, and one the owner closed stays closed', () => {
+  writeFileSync(ownFile, JSON.stringify([{ number: 9, title: 'Main red at bbbbbbb', state: 'CLOSED' }]));
+  try {
+    writeFileSync(commentFile, 'The default branch is green again at https://github.com/o/r/commit/x\n\n<!-- cedarloom: agent -->');
+    jobs([busy]);
+    assert.match(run(new Map()).gh, /^issue reopen 9 -R o\/r/m);
+    writeFileSync(commentFile, 'Fixed by hand.');
+    jobs([busy]);
+    const { gh } = run(new Map());
+    assert.doesNotMatch(gh, /^issue (reopen|edit) 9 /m);
+  } finally {
+    writeFileSync(ownFile, '[]');
+  }
 });
