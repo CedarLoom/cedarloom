@@ -1035,8 +1035,9 @@ const directoryCache = () => {
   const xdg = process.env['XDG_CACHE_HOME'];
   return join(xdg && isAbsolute(xdg) ? xdg : join(homedir(), '.cache'), 'cedarloom', 'directory');
 };
-// A file that fails `valid` is never returned or cached: a cached one is fetched again, a fetched one throws.
-async function directoryFile<T>(path: string, valid: (doc: unknown) => doc is T): Promise<T> {
+// A file that fails `valid` is never returned or cached: a cached one is fetched again, a fetched one throws, as does a
+// download over maxBytes, refused before the rest of its body is read.
+async function directoryFile<T>(path: string, maxBytes: number, valid: (doc: unknown) => doc is T): Promise<T> {
   const file = join(directoryCache(), path);
   // One handle for the age and the text, so both are of the same file.
   let fd: number | undefined;
@@ -1049,7 +1050,14 @@ async function directoryFile<T>(path: string, valid: (doc: unknown) => doc is T)
   } catch { /* fetched below */ } finally { if (fd !== undefined) closeSync(fd); }
   const res = await fetch(new URL(path, DIRECTORY), { signal: AbortSignal.timeout(15_000) });
   if (!res.ok) throw new Error(`${path}: HTTP ${res.status}`);
-  const text = await res.text();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  if (res.body) for await (const chunk of res.body) {
+    size += chunk.byteLength;
+    if (size > maxBytes) throw new Error(`${path} is over the ${maxBytes} byte cap`);
+    chunks.push(chunk);
+  }
+  const text = new TextDecoder().decode(Buffer.concat(chunks));
   const doc = JSON.parse(text) as unknown;
   if (!valid(doc)) throw new Error(`${path} is not in the Directory's format`);
   // The cache is best effort: an unwritable one leaves the data read. A rename keeps a concurrent reader off a partial file.
@@ -1150,7 +1158,7 @@ type Rating = { id: string; score: number; flags: string[]; ratedCommit: string 
 // from before it, the default branch head the collector read, unless the marketplace pins the item to a commit or ref.
 async function ratingOf(kind: string, id: string, entry: Doc): Promise<Rating> {
   if (typeof entry['score'] !== 'number' || !Number.isFinite(entry['score'])) throw new Error('its index entry holds no score');
-  const r = await directoryFile(`records/${kind}/${id}.json`, (d): d is Doc & { flags: string[] } =>
+  const r = await directoryFile(`records/${kind}/${id}.json`, 2 ** 20, (d): d is Doc & { flags: string[] } =>
     isObject(d) && Array.isArray(d['flags']) && d['flags'].every((f) => typeof f === 'string'));
   const head = isObject(r['maintenance']) && (r['pin'] === undefined || r['pin'] === 'marketplace-commit' || r['pin'] === 'none') ? r['maintenance']['headSha'] : undefined;
   const rated = r['ratedCommit'] ?? head;
@@ -1164,7 +1172,7 @@ async function directoryFindings(): Promise<Check[]> {
   try {
     items = installedItems();
     if (!items.length) return [];
-    const index = await directoryFile('index.json', (d): d is { items: unknown[] } => isObject(d) && Array.isArray(d['items']) && d['items'].some(isObject));
+    const index = await directoryFile('index.json', 32 * 2 ** 20, (d): d is { items: unknown[] } => isObject(d) && Array.isArray(d['items']) && d['items'].some(isObject));
     listed = index.items.filter(isObject);
   } catch (e) {
     return [{ id: 'directory', status: 'skipped', text: printable(`Directory ratings not read: ${(e as Error).message}`) }];
