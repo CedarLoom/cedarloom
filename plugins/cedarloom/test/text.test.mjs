@@ -271,7 +271,9 @@ test('red first refuses a body whose checks all pass on the default branch, and 
   const grep = 'Git finds it. Check: `git grep -q shipped done.txt`';
   // todo.txt is only in the clone's own commit, not on origin/main.
   const todo = 'The rest is done. Check: `test -f todo.txt`';
-  assert.equal(status([shipped, grep]), 1);
+  // A check that locks its worktree still leaves none behind.
+  const lock = 'It holds. Check: `git worktree lock "$PWD"`';
+  assert.equal(status([shipped, grep, lock]), 1);
   assert.equal(status([shipped, todo, grep]), 0);
   assert.equal(execFileSync('git', ['worktree', 'list'], { cwd: local, encoding: 'utf8' }).trim().split('\n').length, 1);
   rmSync(root, { recursive: true });

@@ -12,11 +12,11 @@
 // Exit 2 on a usage error or a file it cannot read.
 import { execFileSync, spawn } from 'node:child_process';
 import { closeSync, constants, fstatSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
-import { devNull, tmpdir } from 'node:os';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { gitProgram, program } from '../../hooks/git-program.mts';
-import { sh } from '../../watcher/policy.mjs';
+import { program } from '../../hooks/git-program.mts';
+import { hookFreeGit } from '../../watcher/delete-branch.mjs';
 import { CHECK, KIND_CHECKS, KINDS, type Field, type Values } from './text-kinds.mts';
 
 // Two sentences of at least this many content words that share this part of them may say the same fact.
@@ -212,7 +212,7 @@ export const ready = (body: string): string[] => {
   return problems;
 };
 
-// The only variables a check gets: no token of the session that runs it.
+// The only variables a check gets: no token from the environment. HOME still reaches the user's stored credentials, hence the sandbox.
 const CHECK_ENV = ['PATH', 'HOME', 'USER', 'LOGNAME', 'LANG', 'LC_ALL', 'LC_CTYPE', 'TMPDIR', 'TZ'];
 
 // Whether command passes in cwd: true, false, or 'slow' when it runs over cap milliseconds. The check and every process it starts run in
@@ -236,9 +236,9 @@ const passes = (command: string, cwd: string, cap: number) => new Promise<boolea
 // at repo (origin/HEAD as last fetched). One failing check ends it with no problem: the work is still to do. A body whose checks all
 // pass there describes work already done; a check over cap milliseconds is stopped and reported as too slow.
 export async function redFirst(body: string, repo = '.', cap = 60_000): Promise<string[]> {
-  const git = gitProgram();
-  if (!git) throw new Error('git is not on PATH');
-  const run = (...args: string[]) => sh(repo, git, ['-c', `core.hooksPath=${devNull}`, '-c', 'core.fsmonitor=false', ...args]).trim();
+  // A check can write the clone's git config: each call turns off its hooks and refuses a setting that runs a command.
+  const git = hookFreeGit(repo);
+  const run = (...args: string[]) => git(...args).trim();
   let branch: string;
   try {
     branch = run('symbolic-ref', '--short', 'refs/remotes/origin/HEAD');
@@ -263,7 +263,13 @@ export async function redFirst(body: string, repo = '.', cap = 60_000): Promise<
     }
     return [`done: every check already passes on ${branch} (${commit.slice(0, 12)}): the body describes work already done`];
   } finally {
-    try { run('worktree', 'remove', '--force', tree); } finally { rmSync(folder, { recursive: true, force: true }); }
+    // Twice forced, a check's lock does not keep the worktree; one holding a submodule is removed once its folder is gone.
+    try {
+      run('worktree', 'remove', '--force', '--force', tree);
+    } catch {
+      rmSync(folder, { recursive: true, force: true });
+      run('worktree', 'remove', '--force', '--force', tree);
+    } finally { rmSync(folder, { recursive: true, force: true }); }
   }
 }
 
