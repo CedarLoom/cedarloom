@@ -28,7 +28,7 @@ console.log(JSON.stringify(args[0] === 'start' ? { job: 'job-' + args[args.index
 mkdirSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom'), { recursive: true });
 writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, runtime: adapter, readyIssues: { enabled: true }, watch: { repos: { 'o/hi': { path: clone('hi'), priority: 'high' }, 'o/lo': { path: clone('lo'), priority: 'low' } } } }));
 
-// gh: both default branches green, no pull requests or alerts; o/hi has ready issue #2 (no priority label), or those of
+// gh: both default branches green, no pull requests or alerts but o/lo's Dependabot alerts of alerts-lo.json; o/hi has ready issue #2 (no priority label), or those of
 // issues-hi.json, o/lo ready issue #1 (cl:p1) and open issue #3 without the label; me marked each ready and has write access; no issue
 // has a blocker; each body passes the ready check. o/lo's open pull requests are those of prs-lo.json, none without it. Issue comments
 // go to the file comments, each its arguments and body.
@@ -49,6 +49,7 @@ case "$*" in
   "issue comment"*) printf '%s\\n%s\\n' "$*" "$in" >> '${join(root, 'comments')}' ;;
   *collaborators/me/permission*) echo '{"permission":"admin"}' ;;
   *timeline*) echo '{"label":"cl:ready","actor":"me"}' ;;
+  *repos/o/lo/dependabot/alerts*) cat '${join(root, 'alerts-lo.json')}' 2>/dev/null || echo '[[]]' ;;
   *--slurp*) echo '[[]]' ;;
   *matching-refs*) echo '[]' ;;
   *"/comments --jq"* | */dependencies/*) ;;
@@ -62,6 +63,8 @@ process.env.PATH = `${bin}:${process.env.PATH}`;
 
 const { cycle } = await import('../watcher/cedarloom.mts');
 const memory = () => ({ scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Set(), refused: new Set(), machine: { incident: null } });
+// An open draft of o/lo by me on branch headRefName, as gh pr list gives it.
+const pr = (number, headRefName, labels = []) => ({ number, url: `https://github.com/o/lo/pull/${number}`, title: `PR ${number}`, author: { login: 'me' }, headRefName, headRefOid: 'e'.repeat(40), baseRefName: 'main', isDraft: true, isCrossRepository: false, labels, mergeable: 'MERGEABLE', mergeStateStatus: 'DRAFT', reviewDecision: '', statusCheckRollup: [], createdAt: '2026-12-01T00:00:00Z', updatedAt: new Date().toISOString() });
 // The log lines of one cycle from the running jobs given, and the build workers it started, as [repository, issue].
 const run = (jobs = []) => {
   writeFileSync(join(dir, 'jobs.json'), JSON.stringify(jobs));
@@ -115,7 +118,6 @@ test('watcher limits: a fix worker without a pull request yet counts toward maxO
 test('watcher limits: only a pull request a worker opened counts toward maxOpenPullRequests, not a release or the owner\'s own', () => {
   writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 2, runtime: adapter, readyIssues: { enabled: true }, watch: { repos: { 'o/hi': { enabled: false }, 'o/lo': { path: join(root, 'lo'), maxWorkers: 3, maxOpenPullRequests: 1 } } } }));
   writeFileSync(join(dir, 'queue.json'), JSON.stringify(['o/lo#3']));
-  const pr = (number, headRefName) => ({ number, url: `https://github.com/o/lo/pull/${number}`, title: `PR ${number}`, author: { login: 'me' }, headRefName, headRefOid: 'e'.repeat(40), baseRefName: 'main', isDraft: true, isCrossRepository: false, labels: [], mergeable: 'MERGEABLE', mergeStateStatus: 'DRAFT', reviewDecision: '', statusCheckRollup: [], createdAt: '2026-12-01T00:00:00Z', updatedAt: new Date().toISOString() });
   writeFileSync(join(root, 'prs-lo.json'), JSON.stringify([pr(4, 'release-please--branches--main'), pr(5, 'my-own-change')]));
   try {
     assert.deepEqual(run().started, [['o/lo', 3]]);
@@ -125,6 +127,20 @@ test('watcher limits: only a pull request a worker opened counts toward maxOpenP
     assert.deepEqual(started, []);
     assert.ok(lines.includes('o/lo#3: not picked: it waits for room under repo o/lo maxOpenPullRequests 1 (1 open, 0 starting)'), lines.join('\n'));
   } finally { rmSync(join(root, 'prs-lo.json')); }
+});
+
+test('watcher limits: an alert fix skips open limit, so in a low repository with a parked draft a critical alert\'s fix starts and a ready issue stays held', () => {
+  writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 3, runtime: adapter, readyIssues: { enabled: true }, watch: { repos: { 'o/hi': { enabled: false }, 'o/lo': { path: join(root, 'lo'), priority: 'low', maxWorkers: 3 } } } }));
+  writeFileSync(join(dir, 'queue.json'), JSON.stringify(['o/lo#3']));
+  writeFileSync(join(root, 'prs-lo.json'), JSON.stringify([pr(6, 'issue-9', [{ name: 'cl:parked' }])]));
+  writeFileSync(join(root, 'alerts-lo.json'), JSON.stringify([[{ number: 7, security_advisory: { severity: 'critical' }, dependency: { package: { ecosystem: 'npm', name: 'lodash' }, manifest_path: 'package.json' }, security_vulnerability: { first_patched_version: { identifier: '4.17.21' } } }]]));
+  const parked = { job: 'worker-9', runtime: adapter, repo: 'o/lo', branch: 'issue-9', pr: 6, handled: true, started: new Date().toISOString() };
+  try {
+    const { lines, started } = run([parked]);
+    assert.deepEqual(started, []);
+    assert.deepEqual(JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8')).filter((j) => j.alerts).map((j) => [j.branch, j.alerts]), [['cedarloom/dependabot-7', ['o/lo dependabot-7-fix']]]);
+    assert.ok(lines.includes('o/lo#3: not picked: it waits for room under repo o/lo maxOpenPullRequests 1 (1 open, 1 starting), behind o/lo dependabot alert #7'), lines.join('\n'));
+  } finally { for (const f of [join(root, 'prs-lo.json'), join(root, 'alerts-lo.json'), join(dir, 'alerts.json')]) rmSync(f, { force: true }); }
 });
 
 test('watcher scheduled runs: a due maintain run waits while a pickable ready issue of its repository waits, and starts once none does', () => {
