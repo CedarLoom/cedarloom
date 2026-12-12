@@ -75,3 +75,13 @@ test('the judge switch: off grades nothing; on, the light role\'s other vendor g
   assert.deepEqual(score({ env: local.env, since: SINCE, judge: answer, now, log: () => {} }), []);
   assert.deepEqual(judgeOf({ candidates: [CLAUDE, CODEX] }, 'codex'), CLAUDE);
 });
+
+test('the judge role: unset, the judge comes from models.light; set, from models.judge', () => {
+  const answer = () => '{"label": "concise", "reason": "Short."}';
+  const judgeOfRows = (models) => {
+    const m = machine({ models, features: { judge: true }, scoring: { sample: 100, scorers: ['verbosity'] } }, [ended('job-1', ['s-clean'])]);
+    return score({ env: m.env, since: SINCE, judge: answer, now, log: () => {} }).map((r) => r.judge);
+  };
+  assert.deepEqual(judgeOfRows({ light: [CLAUDE] }), [CLAUDE]);
+  assert.deepEqual(judgeOfRows({ light: [CLAUDE], judge: 'fast' }), [{ host: 'claude', model: 'haiku', effort: 'medium' }]);
+});
