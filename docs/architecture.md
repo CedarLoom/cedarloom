@@ -59,7 +59,7 @@ CedarLoom keeps its state in files and on GitHub, never in a running process alo
 | Worker files | `.cedarloom/brief.md` and `.cedarloom/result.json` in the worker's worktree, excluded from git ([Result file](runtime-adapters.md#result-file)) | the adapter and the worker |
 | Away state | `ask/all.json` and one file per Claude Code process in the plugin's data folder ([Terminal questions](plugins.md#terminal-questions)) | the away hook |
 | Questions | issues labeled `cl:needs-human`, and the clone's `.cedarloom/questions/` ([Questions and away](questions.md)) | sessions while you are away |
-| Mishap log | `$XDG_STATE_HOME/cedarloom/mishaps`, or `monitor.folder` ([Mishap log](plugins.md#mishap-log)) | sessions with `monitor` on |
+| Mishap log | `$XDG_STATE_HOME/cedarloom/mishaps`, or `monitor.folder` ([Mishap log](plugins.md#mishap-log)) | sessions with `monitor.mishaps` on |
 | Pull request state | GitHub: the labels `cl:session`, `needs-owner`, `cl:ready`, `cl:p<n>` and `cl:parked`, and the watcher's `CedarLoom follow-up` comments, which it counts | the watcher, the workers and you |
 
 `~/.config`, `~/.local/state` and `~/.local/share` stand in where an `XDG_` variable is unset or not absolute.

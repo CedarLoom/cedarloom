@@ -110,7 +110,7 @@ The plugin holds these parts. The [features](docs/plugins.md#features) in `cedar
 | Orchestration | The coordinator, which starts one worker per issue, the [assistant](docs/skills.md#the-assistant), which reports status and files or starts issues on your word from any session, and the [watcher](docs/watcher.md), which follows up on and merges your open pull requests, fixes or reports security alerts and cleans up after its workers. | none (runs only when started) |
 | Rules | The working rules for every session. | `features.rules` |
 | Runtime adapters | Run the workers in [Orca](docs/adapters/orca.md), [T3 Code](docs/adapters/t3code.md), [Herdr](docs/adapters/herdr.md) or [Paseo](docs/adapters/paseo.md) instead of the default runtime ([Runtime adapters](docs/runtime-adapters.md)). Each needs its runtime app. | `runtime` |
-| Monitor | A mishap log, one file per cause, and `/mishaps` to rank the causes and decide on fixes; a [usage report](docs/monitor.md), `cedarloom report`, of the tools, skills and subagents your Claude Code, Codex and Antigravity sessions use. | `features.monitor` (off by default), `features.scores` for the task score's efficiency part |
+| Monitor | A mishap log, one file per cause, and `/mishaps` to rank the causes and decide on fixes; a [usage report](docs/monitor.md), `cedarloom report`, of the tools, skills and subagents your Claude Code, Codex and Antigravity sessions use. | `monitor.scripts` (on by default) and `monitor.mishaps` (the mishap line, off by default) in the user config, `features.scores` for the task score's efficiency part |
 
 ### Codex
 

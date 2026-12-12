@@ -54,10 +54,13 @@ const USER_ONLY = ['hosts', 'grades', 'pluginHost', 'usage', 'maxWorkers', 'maxO
 const NOT_PROJECT = [...USER_ONLY, 'daysKept', 'mode', 'dispatchWorkflows'];
 // The features each hook (scores: the usage scan and the task score) checks first, with their defaults. A project config may turn a feature on, never off: a cloned
 // repository must not weaken a check or what the owner set on this machine.
-const FEATURES = { rules: true, guard: true, away: true, monitor: false, scores: true };
+const FEATURES = { rules: true, guard: true, away: true, scores: true };
+// The monitor's switches in the user config, with their defaults: scripts runs the usage scan, the task tokens and the session's
+// repository line; mishaps adds the mishap line to each session.
+const MONITOR = { scripts: true, mishaps: false };
 // How a session starts: here (the user answers its questions) or away.
 const MODES = ['here', 'away'];
-// The user config's keys; `monitor` holds the mishap log's folder, which mishap.mts reads and checks alone, and `rules` the
+// The user config's keys; `monitor` holds the monitor's switches and the mishap log's folder, which mishap.mts reads and checks alone, and `rules` the
 // organization's rules file (organizationRules). A project config holds neither: it must not add instructions to every session.
 const USER_KEYS = ['$schema', 'models', 'monitor', 'repos', 'rules', ...REPO_SETTINGS, ...USER_ONLY];
 const REPO_KEYS = ['models', ...REPO_SETTINGS];
@@ -69,7 +72,7 @@ const SOURCE_KEYS = [
   ...Object.keys(FEATURES).map((k) => `features.${k}`),
   ...REPO_SETTINGS.filter((k) => !['features', 'readyIssues', 'schedules'].includes(k)),
   'readyIssues.enabled', 'readyIssues.label', 'schedules.enabled', 'schedules.minRoom', 'schedules.runs',
-  ...USER_ONLY, 'priority',
+  ...USER_ONLY, 'priority', ...Object.keys(MONITOR).map((k) => `monitor.${k}`),
 ];
 // The switches any layer turns off, and the lists that add up over the layers (resolveConfig).
 const OFF_WINS = ['merge', 'alerts', 'resumeOnReply', 'readyIssues.enabled', 'schedules.enabled'];
@@ -136,6 +139,7 @@ type Found = { layer: Layer; path: string; at: string; models: unknown; settings
 type ScheduledRun = { enabled: boolean; time: { on: boolean; at: string }; merges: { on: boolean; count: number }; models?: Candidate[] };
 type Watch = Watched & { paused: string[]; cleanupTime: string };
 export type Features = Record<keyof typeof FEATURES, boolean>;
+export type Monitor = Record<keyof typeof MONITOR, boolean>;
 type Resolved = {
   files: Partial<Record<Layer, string>>;
   // The layer that set each feature (features.<key>) and setting, see SOURCE_KEYS, and each limit (limits.<key>) where repo names one.
@@ -146,6 +150,7 @@ type Resolved = {
   models: Record<ListRole, Role> & { review: Reviewer[] };
   verifier: Candidate;
   features: Features;
+  monitor: Monitor;
   mode: string;
   merge: boolean;
   sensitivePaths: string[];
@@ -483,6 +488,12 @@ function userErrors(doc: unknown, defaults: Grades): string[] {
   if (doc['hosts'] !== undefined && !badGrades.length) found.push(...hostsErrors(doc['hosts'], 'hosts', gradeTable(defaults, doc['grades'])));
   found.push(...settingErrors(doc, '', 'user'));
   if (doc['rules'] !== undefined) found.push(...rulesErrors(doc['rules']));
+  const monitor = doc['monitor'];
+  if (monitor !== undefined) {
+    const bad = unknownKeys(monitor, 'monitor', ['folder', ...Object.keys(MONITOR)]);
+    if (bad.length || !isObject(monitor)) found.push(...bad);
+    else for (const key of Object.keys(MONITOR)) if (monitor[key] !== undefined && typeof monitor[key] !== 'boolean') found.push(`monitor.${key}: must be true or false`);
+  }
   if (doc['pluginHost'] !== undefined && !PLUGIN_HOSTS.includes(doc['pluginHost'] as string)) found.push(`pluginHost: must be one of ${PLUGIN_HOSTS.join(', ')}`);
   const usage = doc['usage'];
   if (usage !== undefined) {
@@ -864,7 +875,7 @@ function candidate({ host, model, effort }: Candidate, reviews = false): Candida
 const reviewerKey = (r: Reviewer) => JSON.stringify('command' in r ? r.command : r.candidates);
 const sameReviewer = (a: Reviewer, b: Reviewer) => ('command' in a) === ('command' in b) && reviewerKey(a) === reviewerKey(b);
 
-// { files, ignored, hosts, grades, models, verifier, features, mode, merge, sensitivePaths, hotFiles, trustedAuthors, dispatchWorkflows, alerts, daysKept, pluginHost, usage, maxWorkers, maxOpenPullRequests, workerPermissionMode, workers, runtime, terminalCommand,
+// { files, ignored, hosts, grades, models, verifier, features, monitor, mode, merge, sensitivePaths, hotFiles, trustedAuthors, dispatchWorkflows, alerts, daysKept, pluginHost, usage, maxWorkers, maxOpenPullRequests, workerPermissionMode, workers, runtime, terminalCommand,
 // containerEngine, worktreesBesideClone, coordinatorHours, sessionHours, resumeOnReply, readyIssues, priority, schedules, limits, watch }: build's and light's { grade, candidates, layer }, each layer replacing the ones before it role by role, the project config's
 // list keeping the other hosts' candidates before it. A grade names its row of the grade table on each of the user config's hosts,
 // in their order (claude alone by default); the user config's grades replace the default rows one by one. A repo
@@ -880,7 +891,7 @@ const sameReviewer = (a: Reviewer, b: Reviewer) => ('command' in a) === ('comman
 // it, a project time or merge count only moves later, rarer or higher than the layers before it, and a project limit only lower. trustedAuthors adds up over
 // the layers too, so a repo layer adds logins and never drops the user config's; so does dispatchWorkflows, which only the user and
 // local config set. Each feature, mode and daysKept come from the last
-// layer that sets them. priority: the project config's, which only lowers the watch entry's (order.mts priorityOf), else null. ignored: the project config's keys this version does not know, each by its path (projectErrors).
+// layer that sets them; monitor comes from the user config alone. priority: the project config's, which only lowers the watch entry's (order.mts priorityOf), else null. ignored: the project config's keys this version does not know, each by its path (projectErrors).
 export function resolveConfig({ project = '.', repository, repo, env = process.env, skipUser, skipProject, listHosts }: Lookup = {}): Resolved {
   const found = layers({ project, repository, repo, env, skipUser, skipProject, listHosts });
   const user = found.find(({ layer }) => layer === 'user')?.settings ?? {};
@@ -997,6 +1008,8 @@ export function resolveConfig({ project = '.', repository, repo, env = process.e
     const on = found.findLast(({ settings }) => typeof (settings['features'] as Partial<Features> | undefined)?.[key] === 'boolean')?.settings['features'] as Features | undefined;
     if (on) features[key] = on[key];
   }
+  const monitorSet = user['monitor'] as Partial<Monitor> | undefined;
+  const monitor = Object.fromEntries(Object.entries(MONITOR).map(([key, on]) => [key, monitorSet?.[key as keyof Monitor] ?? on])) as Monitor;
   const mode = (found.findLast(({ settings }) => settings['mode'] !== undefined)?.settings['mode'] as string | undefined) ?? 'here';
   const sensitivePaths = [...new Set(found.flatMap(({ settings }) => (settings['sensitivePaths'] as string[] | undefined) ?? []))];
   const hotFiles = [...new Set(found.flatMap(({ settings }) => (settings['hotFiles'] as string[] | undefined) ?? []))];
@@ -1039,6 +1052,7 @@ export function resolveConfig({ project = '.', repository, repo, env = process.e
     models: { ...models, review } as Resolved['models'],
     verifier: candidate(verifier),
     features,
+    monitor,
     mode,
     merge,
     sensitivePaths,
@@ -1095,14 +1109,14 @@ function leftOut(project: string, env: Env = process.env, listHosts = false): { 
   }
 }
 
-// The features, mode and dispatchWorkflows a hook in project reads before anything else. A refused file is left out, as for the
+// The features, the monitor's switches, mode and dispatchWorkflows a hook in project reads before anything else. A refused file is left out, as for the
 // SessionStart hook, which warns of it; a config that cannot be resolved at all gives the defaults, no workflow and the error.
-export function hookSettings(project = '.', env: Env = process.env): { features: Features; mode: string; dispatchWorkflows: string[]; error?: string } {
+export function hookSettings(project = '.', env: Env = process.env): { features: Features; monitor: Monitor; mode: string; dispatchWorkflows: string[]; error?: string } {
   try {
-    const { features, mode, dispatchWorkflows } = leftOut(project, env).result;
-    return { features, mode, dispatchWorkflows };
+    const { features, monitor, mode, dispatchWorkflows } = leftOut(project, env).result;
+    return { features, monitor, mode, dispatchWorkflows };
   } catch (error) {
-    return { features: { ...FEATURES }, mode: 'here', dispatchWorkflows: [], error: error instanceof Error ? error.message : String(error) };
+    return { features: { ...FEATURES }, monitor: { ...MONITOR }, mode: 'here', dispatchWorkflows: [], error: error instanceof Error ? error.message : String(error) };
   }
 }
 
@@ -1162,6 +1176,7 @@ function main() {
   console.log(`verifier: ${model(result.verifier)}`);
   const list = (values: string[]) => (values.length ? values.map(shown).join(', ') : 'none');
   console.log(`features: ${Object.entries(result.features).map(([key, on]) => `${key} ${on ? 'on' : 'off'}`).join(', ')}`);
+  console.log(`monitor: ${Object.entries(result.monitor).map(([key, on]) => `${key} ${on ? 'on' : 'off'}`).join(', ')}`);
   console.log(`mode: ${result.mode}`);
   console.log(`merge: ${result.merge ? 'on' : 'off'}`);
   console.log(`sensitivePaths, besides the built-in list: ${list(result.sensitivePaths)}`);
