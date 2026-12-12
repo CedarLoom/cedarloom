@@ -440,6 +440,7 @@ function ownerIssue(repo: string, { title, body }: { title: string; body: string
   return n;
 }
 
+const MAIN_RED = 'Main red at';
 // The owner issue of a red default branch: one per red commit, as a new red commit is a new break. state: paused, no fix worker can
 // start (none, why), or its fix worker's branch, with its pull request or, once it ended without one, its end.
 type RedState = { paused: true } | { none: string } | { branch: string; pr?: number; end?: { question: string | null; reason: string | null } };
@@ -455,9 +456,18 @@ function redText(repo: string, oid: string, state: RedState) {
   } else if (state.pr !== undefined) what = `The CedarLoom fix worker opened #${state.pr}, which ${rules}.`;
   else what = `A CedarLoom fix worker starts on the branch \`${state.branch}\` as soon as it has room. Its pull request ${rules}.`;
   return {
-    title: `Main red at ${oid.slice(0, 7)}`,
+    title: `${MAIN_RED} ${oid.slice(0, 7)}`,
     body: `The newest commit of the default branch, https://github.com/${repo}/commit/${oid}, has a failed check: https://github.com/${repo}/commit/${oid}/checks\n\nWhile it is red, the CedarLoom watcher merges no other pull request into it. ${what}`,
   };
+}
+
+// Once the default branch is green at oid, the watcher's own open owner issues of red commits (redText) close, naming oid; an issue of
+// that title by anyone else stays open.
+function closeRed(repo: string, at: string, oid: string, poll: Poll) {
+  const issues = JSON.parse(gh('issue', 'list', '-R', repo, '--state', 'open', '--search', `in:title "${MAIN_RED}" author:@me`, '--json', 'number,title,author', '--limit', '100')) as { number: number; title: string; author: { login: string } | null }[];
+  const mine = issues.filter((i) => new RegExp(`^${MAIN_RED} [0-9a-f]{7}$`).test(i.title) && poll.self !== undefined && i.author?.login.toLowerCase() === poll.self.toLowerCase());
+  for (const i of mine) gh('issue', 'close', String(i.number), '-R', repo, '--comment', agentPost(`The default branch is green again at https://github.com/${repo}/commit/${oid}`));
+  if (mine.length) log(`${at}: green at ${oid.slice(0, 7)}, owner issues closed: ${mine.map((i) => `#${i.number}`).join(', ')}`);
 }
 
 // The repository's entry in red: its default branch's red commit oid, or none for one not red. A new commit starts a new entry.
@@ -1030,6 +1040,10 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
   // order. A fix job of the commit in jobs.json, or its entry in red, keeps it to one, also across a restart.
   const red = defaultHead && isRed(defaultHead) ? defaultHead.oid : null;
   if (configRead) markRed(poll.red, repo, red);
+  // Read with the ready issues: readHeads already dropped a turned-green branch from red, so the turn itself is not seen here.
+  if (issuesDue && defaultHead?.state === 'SUCCESS') {
+    try { closeRed(repo, `${repo} ${base}`, defaultHead.oid, poll); } catch (e) { note(poll, `${repo} ${base} red issues`, `not closed: ${message(e)}`); }
+  }
   const ofRepo = (j: Job) => j.repo.toLowerCase() === repo.toLowerCase();
   if (red !== null && !poll.red.get(repo.toLowerCase())?.fixed && !poll.jobs.some((j) => ofRepo(j) && j.red === red)) {
     try { fixRed(repo, base, red, clone, cfg.models.build, paused, prs.map((pr) => pr.number), poll); } catch (e) { note(poll, `${repo} ${base}`, `red at ${red.slice(0, 7)}, merges held, fix not started: ${message(e)}`); }
