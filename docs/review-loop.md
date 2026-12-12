@@ -86,7 +86,6 @@ Example: a reviewer reports "the parser accepts an empty name". The session find
 - A recheck whose context was compacted reports itself void.
 - A verdict or finding it did not verify by running or reading the code carries a confidence.
 - The recheck runs on the verifier ([Model map](plugins.md#model-map)).
-- Red CI after the pull request gets at most 2 fix attempts; in the critical flow, each with its recheck.
 
 ## Once
 
