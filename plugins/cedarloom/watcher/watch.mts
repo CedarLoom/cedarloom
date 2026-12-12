@@ -27,6 +27,11 @@ const COUNT = /^CedarLoom follow-up \d+ of \d+\b/;
 // A merge conflict alone has its own count, one follow-up per head of the default branch: each move of it can bring a new conflict.
 const CONFLICT = 'CedarLoom conflict follow-up at';
 const MAX_CONFLICT_FOLLOW_UPS = 1;
+// A follow-up whose worker ended within this many minutes without a result costs no try: the watcher posts NO_TRY for it.
+export const QUICK_MINUTES = 5;
+export const NO_TRY = `CedarLoom counts no try for the last follow-up: its worker ended within ${QUICK_MINUTES} minutes without a result.`;
+// At most this many NO_TRY comments per pull request take a try back, so a worker that always crashes still reaches the safety stop.
+const MAX_NO_TRIES = 3;
 // The tail of a count comment when a worker starts; a rerun or a merge in code in place of a worker has another.
 const WORKER = 'A worker is on it.';
 // A counted follow-up's comment when a worker started: the head it started on and its reasons.
@@ -92,8 +97,15 @@ function trustOf(t: Text, { writes, trustedAuthors }: Trust): 'person' | 'listed
   return trustedAuthors.includes(t.author) ? 'listed' : null;
 }
 
-// The follow-up count comments: the watcher's own, agent text by a trusted author.
-const followUps = (texts: Text[], trust: Trust) => texts.filter((t) => t.kind === 'comment' && COUNT.test(t.body) && trustOf(t, trust) !== null);
+// The follow-up and conflict follow-up count comments: the watcher's own, agent text by a trusted author. Each of the first
+// MAX_NO_TRIES NO_TRY comments takes back the newest count comment before it.
+function followUps(texts: Text[], trust: Trust) {
+  const byDate = (a: Text, b: Text) => Date.parse(a.at) - Date.parse(b.at);
+  const own = texts.filter((t) => t.kind === 'comment' && trustOf(t, trust) !== null).sort(byDate);
+  const counts = own.filter((t) => COUNT.test(t.body) || t.body.startsWith(`${CONFLICT} `));
+  const taken = own.filter((t) => t.body.startsWith(NO_TRY)).slice(0, MAX_NO_TRIES).map((v) => counts.filter((t) => Date.parse(t.at) < Date.parse(v.at)).at(-1));
+  return counts.filter((t) => !taken.includes(t));
+}
 
 // The trusted text after baseline (ms) that asks for changes: a review that requests changes or says something, an inline comment,
 // and a person's comment (a review bot's comment is its summary). Agent text never counts; after a follow-up, a review bot's never does.
@@ -319,7 +331,8 @@ export function redBrief({ repo, base, oid, branch, issue, workflow }: { repo: s
 export function decide(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boolean; texts: Text[]; trust: Trust; headDate: string; sessionEnd: string | null; running: boolean; waiting: boolean; needsOwner: NeedsOwner; resume: boolean; merge: boolean; paused: boolean; defaultBranch: string; defaultHead: DefaultHead | null; redFixes: string[]; self: string; codeOwners: string[]; parkedBy?: string | null | undefined }): Decision {
   const skipped = held(pr, c.running, c.waiting, c.resume, [c.self, ...c.trust.trustedAuthors, ...c.codeOwners], c.parkedBy);
   if (skipped) return { action: 'skip', reason: skipped };
-  const counts = followUps(c.texts, c.trust).sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+  const kept = followUps(c.texts, c.trust);
+  const counts = kept.filter((t) => COUNT.test(t.body));
   const counted = counts.map((t) => Date.parse(t.at));
   // A needs-owner pull request gets every follow-up within the same caps, keeps the label and never merges; where a follow-up would
   // add the label, it waits. A label set for review threads goes once they are resolved (lift). While its question waits for a reply,
@@ -337,7 +350,7 @@ export function decide(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boo
   // A merge conflict with the default branch alone has its own count (conflicts); one with another base counts as the other reasons.
   const own = pr.baseRefName === c.defaultBranch;
   const at = `${c.defaultBranch} ${c.defaultHead?.oid ?? ''}`.trimEnd();
-  const conflicts = c.texts.filter((t) => t.kind === 'comment' && t.body.startsWith(`${CONFLICT} `) && trustOf(t, c.trust) !== null);
+  const conflicts = kept.filter((t) => t.body.startsWith(`${CONFLICT} `));
   // Text a session or an earlier follow-up could have seen is answered; an unreadable date leaves no text after the baseline.
   // After a follow-up its comment is the baseline, not the head: text posted while its worker ran is newer than the worker's brief.
   // A conflict follow-up answers no text, so neither its comment nor, once one ran after the session, the head (maybe its push, which
