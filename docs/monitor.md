@@ -149,7 +149,7 @@ Counts miss judgment failures, so a model grades a sample of finished jobs by ru
 - `heldStarts` and `heldByReason`, counted by reason class as the report page counts them;
 - `medianHours`, over the merged tasks: `claimToPr` (from the claim, else the task's start, to the pull request), `prToOwner` and `ownerToMerge` (from the pull request to the first `needs-owner` phase and from there to the merge, over the tasks with one), `claimToMerge`;
 - `ownerTouchesPerMerge`: the `needs-owner` phases and the watcher's questions per merged task;
-- `runs`: the ended tasks and the jobs the measures rest on, the jobs whose tokens are unread (missing from the tokens) and the merged tasks with an owner phase;
+- `runs`: the ended tasks (what `firstTryRate` rests on), the jobs, the jobs whose tokens are unread (missing from the tokens) and the merged tasks with an owner phase (what `prToOwner` and `ownerToMerge` rest on); the other medians and the per-merge measures rest on `merges`;
 - `window`: `since` and `until`.
 
 ## Held starts

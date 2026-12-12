@@ -173,10 +173,13 @@ export function tasksFile() {
   return join(xdg && isAbsolute(xdg) ? xdg : join(homedir(), '.local', 'state'), 'cedarloom', 'watcher', 'tasks.jsonl');
 }
 
-// --since: <n>m, <n>h, <n>d before now, or a date or time.
+// --since: <n>m, <n>h, <n>d before now, or a date or time. A day its month does not have, such as 2026-02-30, is no date: Date.parse
+// would roll it into the next month.
 export function since(value: string): string {
   const span = /^([1-9]\d{0,5})([mhd])$/.exec(value);
-  const at = span ? Date.now() - Number(span[1]) * { m: 60_000, h: 3_600_000, d: 86_400_000 }[span[2] as 'm' | 'h' | 'd'] : /^\d{4}-\d\d-\d\d/.test(value) ? Date.parse(value) : NaN;
+  const date = /^(\d{4})-(\d\d)-(\d\d)/.exec(value);
+  const real = date !== null && Number(date[3]) <= new Date(Date.UTC(Number(date[1]), Number(date[2]), 0)).getUTCDate();
+  const at = span ? Date.now() - Number(span[1]) * { m: 60_000, h: 3_600_000, d: 86_400_000 }[span[2] as 'm' | 'h' | 'd'] : real ? Date.parse(value) : NaN;
   if (Number.isNaN(at)) throw new Error(`--since takes <n>m, <n>h, <n>d or a date such as 2026-12-01, not ${value}`);
   return new Date(at).toISOString();
 }
