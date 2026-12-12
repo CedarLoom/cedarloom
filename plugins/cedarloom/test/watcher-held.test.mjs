@@ -41,10 +41,12 @@ process.env.PATH = bin;
 Object.assign(process.env, { HOME: root, XDG_DATA_HOME: join(root, 'data') });
 
 const runtime = join(root, 'adapter.mjs');
+// Jobs named crash-* ended failed without a result file; every other job runs.
 writeFileSync(runtime, `const [cmd, id] = process.argv.slice(2);
-console.log(JSON.stringify(cmd === 'status' ? { job: id, status: 'running', result: null } : { job: id, stopped: true }));
+console.log(JSON.stringify(cmd === 'status' ? { job: id, status: id.startsWith('crash-') ? 'failed' : 'running', result: null } : { job: id, stopped: true }));
 `);
-writeFileSync(join(dir, 'jobs.json'), JSON.stringify([{ job: 'busy', runtime, repo: 'o/x', pr: 3, followUp: true, branch: 'feat/3-x', started: new Date().toISOString() }]));
+const busy = { job: 'busy', runtime, repo: 'o/x', pr: 3, followUp: true, branch: 'feat/3-x', started: new Date().toISOString() };
+writeFileSync(join(dir, 'jobs.json'), JSON.stringify([busy]));
 const memory = () => ({ scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), readyLabelled: new Set(), labelers: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), refused: new Set(), machine: { incident: null } });
 // The log lines of one cycle, and the gh calls it made.
 const run = () => {
@@ -70,4 +72,27 @@ test('watcher held follow-up: a follow-up for review threads that waits for room
   const second = run();
   assert.ok(second.lines.some((l) => l.startsWith('o/a#1: follow-up held: ')), second.lines.join('\n'));
   assert.ok(!second.gh.includes('pr comment'), second.gh);
+});
+
+test('watcher held follow-up: a no-result pause holds a host whose last three workers ended without a result or pull request', () => {
+  writeFileSync(comments, '');
+  const crashed = [1, 2, 3].map((n) => ({ job: `crash-${n}`, runtime, repo: 'o/x', branch: `feat/${n}-y`, issue: n, host: 'claude', model: 'opus', started: '2026-12-09T00:00:00Z' }));
+  writeFileSync(join(dir, 'jobs.json'), JSON.stringify([busy, ...crashed]));
+  const { lines } = run();
+  assert.ok(lines.some((l) => /^o\/a#1: follow-up held: no host starts: claude after 3 workers in a row without a result until /.test(l)), lines.join('\n'));
+});
+
+test('watcher held follow-up: a quick crash of a follow-up worker costs no try', () => {
+  writeFileSync(comments, '');
+  writeFileSync(join(dir, 'jobs.json'), JSON.stringify([busy, { job: 'crash-quick', runtime, repo: 'o/a', pr: 1, followUp: true, branch: 'feat/1-x', host: 'claude', model: 'opus', started: new Date(Date.now() - 60_000).toISOString() }]));
+  const first = run();
+  assert.ok(first.gh.split('\n').some((l) => l.startsWith('pr comment 1 -R o/a ') && l.includes('CedarLoom counts no try for the last follow-up: its worker ended within 5 minutes without a result.')), first.gh);
+
+  // GitHub now holds its count comment and the no-try comment: the review threads at the head get their follow-up again, not the owner.
+  const count = `CedarLoom follow-up 1 of 6 at ${HEAD}: 1 unresolved review thread(s) at ${HEAD}. A worker is on it.\n\n<!-- cedarloom: agent -->`;
+  const noTry = 'CedarLoom counts no try for the last follow-up: its worker ended within 5 minutes without a result.\n\n<!-- cedarloom: agent -->';
+  writeFileSync(comments, [{ body: count, at: '2026-12-09T00:01:00Z' }, { body: noTry, at: '2026-12-09T00:03:00Z' }].map((c) => JSON.stringify({ author: 'me', association: 'OWNER', ...c })).join('\n') + '\n');
+  const second = run();
+  assert.ok(second.lines.some((l) => l.startsWith('o/a#1: follow-up held: ')), second.lines.join('\n'));
+  assert.ok(!second.gh.includes('labels[]=needs-owner'), second.gh);
 });
