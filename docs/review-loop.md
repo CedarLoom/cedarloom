@@ -79,18 +79,18 @@ Example: a reviewer reports "the parser accepts an empty name". The session find
 ## Fix rounds
 
 - A round fixes the real Blocking and Important findings of all reviewers in one fix.
-- In the default flow, each reviewer that raised one of them then reviews the fix diff, its brief with its findings. At most two rounds run.
+- In the default flow, each reviewer that raised one of them then reviews the fix diff. Per finding it says fixed or not fixed, with evidence at its file and line. It reads the rules and the review checklist as the first review's base has them, and a new finding counts only on a line the fix changed. At most two rounds run.
 - In the critical flow, a fresh recheck subagent reads only the fix range and the code it calls or that calls it. Per earlier finding it says fixed, not fixed, or dropped, and it drops one only with evidence at the cited line or in command output.
 - A new finding of the recheck counts only on a line the fix changed and with a failure scenario. A defect on an unchanged line is a follow-up, unless it is Blocking.
 - The recheck reads the rules and the review checklist as the start of the reviewed range has them, not the fix range's start.
 - A recheck whose context was compacted reports itself void.
 - A verdict or finding it did not verify by running or reading the code carries a confidence.
 - The recheck runs on the verifier ([Model map](plugins.md#model-map)).
-- Red CI after the pull request gets at most 2 fix attempts.
+- Red CI after the pull request gets at most 2 fix attempts; in the critical flow, each with its recheck.
 
 ## Once
 
-Each finding and each comment gets one fix or one answer.
+Each finding and each comment gets one answer, or one fix per round.
 
 - A real finding gets a fix. One that is not real, or that the head already fixes, gets a one-line answer with the evidence and no change.
 - A push that draws new comments from a review bot starts no new round.
@@ -105,7 +105,7 @@ Each finding and each comment gets one fix or one answer.
 | Minor | drops |
 | Pre-existing, any severity | gets no fix in the change and becomes one follow-up issue that names the pull request |
 
-This holds after round 2 of the default flow. In the critical flow, every finding left after round 2, Pre-existing ones apart, goes to the owner, and the pull request stays open ([The critical flow](workflow.md#the-critical-flow)).
+This holds after the last round of the default flow. In the critical flow, every finding left after round 2, Pre-existing ones apart, goes to the owner, and the pull request stays open ([The critical flow](workflow.md#the-critical-flow)).
 
 Example: in round 2, the reviewer finds the fix of an Important finding still incomplete. The pull request opens, and one follow-up issue names it and the finding.
 
