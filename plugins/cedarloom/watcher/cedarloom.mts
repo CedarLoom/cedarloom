@@ -421,6 +421,27 @@ function startFollowUp(repo: string, clone: string, pr: Pr, d: Extract<Decision,
   try { countJob(job, poll.jobs); } catch (e) { log(`${repo}#${pr.number}: count comment not posted yet: ${message(e)}`); }
 }
 
+// Merges origin's base into pr's head in the clone, with no working tree, and pushes the merge commit, signed where the base's rules
+// require it. Returns the pushed commit, or null on a conflict, which a conflict follow-up's worker resolves.
+function mergeBase(clone: string, pr: Pr, signed: boolean): string | null {
+  if (!BRANCH.test(pr.baseRefName) || !BRANCH.test(pr.headRefName)) throw new Error('a branch has no plain name');
+  const git = hookFreeGit(clone);
+  git('fetch', '--quiet', 'origin', `+refs/heads/${pr.baseRefName}:refs/remotes/origin/${pr.baseRefName}`, `+refs/heads/${pr.headRefName}:refs/remotes/origin/${pr.headRefName}`);
+  const tip = (branch: string) => git('rev-parse', '--verify', `refs/remotes/origin/${branch}^{commit}`).trim();
+  const head = tip(pr.headRefName), base = tip(pr.baseRefName);
+  if (head !== pr.headRefOid) throw new Error(`the head moved to ${head}`);
+  let tree: string;
+  // Exit 1: the merge conflicts; any other failure throws.
+  try { tree = git('merge-tree', '--write-tree', '--no-messages', head, base).split('\n')[0] ?? ''; } catch (e) {
+    if ((e as { status?: number }).status === 1) return null;
+    throw e;
+  }
+  const commit = git('commit-tree', ...(signed ? ['-S'] : []), '-p', head, '-p', base, '-m', `Merge branch '${pr.baseRefName}' into ${pr.headRefName}`, tree).trim();
+  // No force: a head pushed since the fetch rejects the push.
+  git('push', '--quiet', 'origin', `${commit}:refs/heads/${pr.headRefName}`);
+  return commit;
+}
+
 // The state of issue n, or null when there is none (deleted, say): gh reports that it cannot resolve the number.
 function issueState(repo: string, n: number): string | null {
   try { return (JSON.parse(gh('issue', 'view', String(n), '-R', repo, '--json', 'state')) as { state: string }).state; } catch (e) {
@@ -1132,7 +1153,17 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
       // null: the start order logs it (startAll).
       let line: string | null = `${d.action}: ${'reason' in d ? d.reason : d.reasons.join('; ')}`;
       const wait = d.action === 'merge' ? greenWait(poll.green.get(at), pr.headRefOid, Date.now()) : null;
-      if (d.action === 'follow-up') {
+      // A conflict alone is merged in code first, so only a real conflict takes a worker; a merge that fails (a moved head, a refused
+      // push or signature) leaves it to the worker too.
+      let pushed: string | null = null;
+      if (d.action === 'follow-up' && 'conflict' in d) {
+        try { pushed = mergeBase(clone(), pr, signs(pr.baseRefName)); } catch (e) { note(poll, `${at} merge`, `${pr.baseRefName} not merged in code: ${message(e)}`); }
+      }
+      if (pushed !== null && d.action === 'follow-up') {
+        // The comment counts it as the conflict follow-up at this head of the default branch, as decide reads one.
+        comment(repo, pr.number, countLine(d, [], pushed));
+        line = `conflict follow-up: merged ${pr.baseRefName} in code and pushed ${pushed}, no worker`;
+      } else if (d.action === 'follow-up') {
         const f = d;
         // Runs that cannot be read (a token without Actions access, say) leave the worker without logs.
         let runs: WorkflowRun[] = [];
