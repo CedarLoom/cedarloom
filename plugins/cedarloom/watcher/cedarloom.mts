@@ -1401,8 +1401,9 @@ function pollIssues(repo: string, clone: () => string, base: string, prs: Pr[], 
       // Not picked again: an issue whose body does not count goes to the owner, without its text.
       if (!brief) {
         const by = item.user?.login ?? 'a deleted account';
-        dropLabel(repo, n, ready);
+        // needs-owner first: a failed call keeps the label, so the next poll tries again, and needs-owner alone already holds it.
         toOwner(repo, n, `No CedarLoom worker started for this issue: its body is by ${by}, whose text does not count`, ready, issue.queued !== undefined, null);
+        dropLabel(repo, n, ready);
         return hold(`not started: its body is by ${by}, whose text does not count; labelled ${NEEDS_OWNER}`);
       }
       // A retry continues the branch an earlier worker pushed; a new branch starts from the default branch.
