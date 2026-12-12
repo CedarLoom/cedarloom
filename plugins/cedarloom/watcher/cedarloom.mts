@@ -50,7 +50,7 @@ import { brief, changedOwners, codeOwners, conflicted, countLine, decide, failed
 // limited: it stopped at its host's usage limit (limitEnd) and waits to continue on the next candidate (continueLimited); stuck: its
 // continue failed, so it ends as a worker that failed; quick: a follow-up that crashed within QUICK_MINUTES of its start, decided at the first read of its end; first: the first run's id of a job that continued, which its ended event names;
 // refused: its status read it as a start its host refused; cap: its usage cap in tokens, which its brief names (usageCap); capped: the
-// watcher stopped it as one out of time once its tokens passed cap.
+// watcher stopped it as one out of time once its tokens passed cap; prTried: openAfter5xx ran its one `gh pr create` for it.
 type Job = { job: string; runtime: string; repo: string; queued?: true; pr?: number; alerts?: string[]; red?: string; followUp?: boolean; conflict?: boolean; resumed?: string; issue?: number; closesIssue?: true; host?: Host; model?: string; effort?: string; outcome?: true; closed?: true; worktree?: string; ready?: string; outOfTime?: boolean; stalled?: true; schedule?: Run; branch: string; started: string; count?: string; handled?: boolean; asked?: boolean; waits?: boolean; stopped?: boolean; ended?: boolean; role?: Role; limited?: true; stuck?: true; first?: string; refused?: true; quick?: boolean; cap?: number; capped?: true; prTried?: true };
 // limit: the run stopped at its host's usage limit, with the reset its output named; refused: the host refused the worker's work, a
 // failed status that ends as a refused start (docs/runtime-adapters.md#command).
