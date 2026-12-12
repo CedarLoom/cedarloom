@@ -8,13 +8,14 @@ The state of a cleanup, so an interrupted or compacted run resumes without askin
 | `inventory.partial.json` | a `bl fetch` that stopped early (`complete` false) | the fields of `inventory.json`; it exists only while the last fetch stopped early, and the next complete fetch removes it |
 | `ledger.json` | you | see below |
 | `plan.json` | you | the plan below |
+| `verdicts-<model>.json` | you, one per model of a panel ([verify.md](verify.md)) | `model` and `verdicts`, that model's verdicts as `ledger.json` holds them |
 | `applied.json` | `bl apply` | one entry per attempted action: `plan`, `repo`, `action`, `kind`, `issue`, `result` (`done`, `skipped`, `failed`), `why`, `updatedAt` after the write, `at` |
 
 `ledger.json` holds:
 
 - `settings`: scope, depth, interaction, execution, and `delegations` (each a category of decisions the user handed over, its limits and when).
 - `coverage`: per issue number `pending`, `reviewed`, `excluded` or `blocked`, with the reason; per component path `inspected` or not.
-- `verdicts`: per issue the status from [verify.md](verify.md), the evidence and the confidence.
+- `verdicts`: per issue number `status` from [verify.md](verify.md), `evidence` and `confidence`.
 - `graph`: the edges from [graph.md](graph.md), each `from`, `to`, `type` and evidence.
 - `decisions`: per decision ID the issues, the card's recommendation, the user's answer and its rationale, and the date.
 - `prior`: per edited issue the title and body before the first edit, for recovery.
@@ -32,5 +33,5 @@ The state of a cleanup, so an interrupted or compacted run resumes without askin
 - `id` (the plan) and each action `id`: letters, digits, dot, dash or underscore. A new plan gets a new `id`, such as the date and time. Keep an action's ID once shown to the user; a changed action gets a new ID, but refreshing only its `updatedAt` keeps the ID, so a rerun finds a note it already posted. `bl apply` refuses a plan whose IDs the log holds for another repository, issue or kind.
 - `updatedAt`: the issue's `updatedAt` you planned against, from the inventory or a fresh read.
 - `approved`: `true` only for an action approved under the execution mode ([apply.md](apply.md)).
-- By `kind`: `comment` needs `body`; `edit` needs `title`, `body` or both, as the full new text; `labels` needs `add`, `remove` or both, names without commas; `milestone` needs a title or `null`; `close` needs `reason` (`completed`, `not planned`, `duplicate`), `duplicateOf` for a duplicate, and may carry `note`, the closing comment; `reopen` needs `note`, its justification; `blocked-by` needs `blocker`, an issue number of the plan's repository or `owner/repo#n` of another, and takes `unblock: true` to remove the relationship. A note is posted only once the close or reopen passes its checks, right before it.
+- By `kind`: `comment` needs `body`; `edit` needs `title`, `body` or both, as the full new text; `labels` needs `add`, `remove` or both, names without commas; `defer` needs nothing more and adds `cl:deferred`, which the setup skill creates; `milestone` needs a title or `null`; `close` needs `reason` (`completed`, `not planned`, `duplicate`), `duplicateOf` for a duplicate, and may carry `note`, the closing comment; `reopen` needs `note`, its justification; `blocked-by` needs `blocker`, an issue number of the plan's repository or `owner/repo#n` of another, and takes `unblock: true` to remove the relationship. A note is posted only once the close or reopen passes its checks, right before it.
 - `evidence`, `confidence`, `risk`, `dependsOn` and other fields are for the report; `bl` ignores them.
