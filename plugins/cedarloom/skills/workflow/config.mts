@@ -24,9 +24,12 @@ export const MODELS = ['haiku', 'sonnet', 'opus', 'fable'];
 export const EFFORTS = ['medium', 'high', 'xhigh', 'max'];
 // A role's grade, weakest first: the grade table maps each to a model and effort per host.
 export const GRADES = ['fast', 'standard', 'frontier'] as const;
-const ROLES = ['build', 'review', 'light'] as const;
+// The monitor's roles: judge (the rubric scorers of score.mts), improve (the tune skill's improvement step) and analyze. Each spends this
+// machine's usage, so only the user or local config sets one; an unset one runs as the light role of the layers before the project config.
+const MONITOR_ROLES = ['judge', 'improve', 'analyze'] as const;
+const ROLES = ['build', 'review', 'light', ...MONITOR_ROLES] as const;
 // The roles of one grade or candidate list; review holds a list of reviewers instead.
-const LIST_ROLES = ['build', 'light'] as const;
+const LIST_ROLES = ['build', 'light', ...MONITOR_ROLES] as const;
 // The efforts Codex takes, a vendor model name, and a command line: one line with a non-space character and no control or format
 // character.
 export const CODEX_EFFORTS = ['medium', 'high', 'xhigh'];
@@ -134,8 +137,9 @@ type Grade = (typeof GRADES)[number];
 // Per host, each grade's model and effort.
 type Grades = Partial<Record<Host, Record<Grade, { model: string; effort?: string }>>>;
 type Layer = 'default' | 'user' | 'local' | 'project';
-// A role named by a grade keeps it beside its candidates, one per host of the user config's hosts.
-type Role = { grade?: Grade; candidates: Candidate[]; layer: Layer };
+// A role named by a grade keeps it beside its candidates, one per host of the user config's hosts. from: light, on a monitor role no
+// layer sets, which runs as the light role.
+type Role = { grade?: Grade; candidates: Candidate[]; layer: Layer; from?: 'light' };
 // One reviewer as resolved: a grade or candidate list, or a command with its run line: a shell line that pipes review.txt of the
 // folder it runs in into sh -c, so a $(cat) in the command reads the brief and never the session's terminal. Without the file the
 // line exits 1 before the command runs, so a reviewer never reviews an empty brief.
@@ -312,6 +316,7 @@ function modelErrors(models: unknown, path: string, inProject = false, ignored?:
   if (!isObject(models)) return found;
   if (models['review'] !== undefined) found.push(...reviewErrors(models['review'], `${path}.review`, inProject, ignored));
   for (const role of LIST_ROLES) if (models[role] !== undefined && !isGrade(models[role])) found.push(...candidateErrors(models[role], `${path}.${role}`, inProject, ignored));
+  if (inProject) for (const role of MONITOR_ROLES) if (models[role] !== undefined) found.push(`${path}.${role}: a project config may not set it, as it spends this machine's usage; set it in the user or local config`);
   return found;
 }
 
@@ -925,8 +930,8 @@ const reviewerKey = (r: Reviewer) => JSON.stringify('command' in r ? r.command :
 const sameReviewer = (a: Reviewer, b: Reviewer) => ('command' in a) === ('command' in b) && reviewerKey(a) === reviewerKey(b);
 
 // { files, ignored, hosts, grades, models, verifier, features, monitor, mode, merge, sensitivePaths, hotFiles, trustedAuthors, dispatchWorkflows, alerts, daysKept, pluginHost, usage, maxWorkers, maxOpenPullRequests, workerPermissionMode, workers, runtime, terminalCommand,
-// containerEngine, worktreesBesideClone, scheduleHours, sessionHours, resumeOnReply, readyIssues, priority, schedules, scoring, limits, watch }: build's and light's { grade, candidates, layer }, each layer replacing the ones before it role by role, the project config's
-// list keeping the other hosts' candidates before it. A grade names its row of the grade table on each of the user config's hosts,
+// containerEngine, worktreesBesideClone, scheduleHours, sessionHours, resumeOnReply, readyIssues, priority, schedules, scoring, limits, watch }: build's, light's and each monitor role's { grade, candidates, layer }, each layer replacing the ones before it role by role, the project config's
+// list keeping the other hosts' candidates before it; a monitor role no layer sets is light's of the layers before the project config, marked from: light. A grade names its row of the grade table on each of the user config's hosts,
 // in their order (claude alone by default); the user config's grades replace the default rows one by one. A repo
 // layer (local or project) may raise a role above the layers before it, never lower it: each of its Claude candidates, a grade's by its row, ranks at least
 // the first Claude candidate before it, as a cloned repository must not weaken a check or a worker, nor a project config what the
@@ -958,9 +963,12 @@ export function resolveConfig({ project = '.', repository, repo, env = process.e
   const review: Reviewer[] = [];
   const claudeOf = (list: Reviewer[]) => list.flatMap((r) => ('candidates' in r ? r.candidates.filter((c) => c.host === 'claude').map((c) => ({ c, layer: r.layer })) : []));
   let defaults: Candidate[] = [];
+  // The light role of the owner's layers: an unset monitor role runs as it, so a project config never picks one.
+  let ownersLight: Role | undefined;
   const low: string[] = [];
   const lowLayers: Layer[] = [];
   for (const { layer, path, at, models: section } of found) {
+    if (layer === 'project') ownersLight = models.light;
     const listed = (section as { review?: Grade | (Grade | Candidate[] | { command: string })[] }).review;
     if (listed !== undefined) {
       if (layer === 'default' || layer === 'user') review.length = 0;
@@ -991,6 +999,7 @@ export function resolveConfig({ project = '.', repository, repo, env = process.e
   }
   // A local section that lowers a role is the user config's error.
   if (low.length) throw new Refused(low.join('\n'), lowLayers.every((l) => l === 'project') ? 'project' : 'user');
+  for (const role of MONITOR_ROLES) models[role] ??= { ...((ownersLight ?? models.light) as Role), from: 'light' };
   const claude = claudeOf(review);
   const pool = claude.some(({ layer }) => layer !== 'project') ? claude.map(({ c }) => c) : [...defaults, ...claude.map(({ c }) => c)];
   const verifier = pool.reduce((a, b) => (rank(b) > rank(a) ? b : a));
@@ -1204,7 +1213,7 @@ function main() {
   const verifier = host === 'claude' ? model(result.verifier) : fallback;
   if (hook) {
     // Kept short, as it loads in every session. Claude Code shows systemMessage to the user as a warning, not as a hook failure.
-    const roles = `CedarLoom model roles: build ${onHost(result.models.build)} (a session CedarLoom starts; yours runs on your model), reviewers ${result.models.review.map(runs).join('; ')} (each reviews: one on a model of this host or as review agent in a review subagent; another by its run line from config.mts --json), verifier ${verifier} (verify, and the recheck when critical), light ${onHost(result.models.light)} (research). Critical work runs this host's reviewers and the verifier at effort high, or their own when higher.`;
+    const roles = `CedarLoom model roles: build ${onHost(result.models.build)} (a session CedarLoom starts; yours runs on your model), reviewers ${result.models.review.map(runs).join('; ')} (each reviews: one on a model of this host or as review agent in a review subagent; another by its run line from config.mts --json), verifier ${verifier} (verify, and the recheck when critical), light ${onHost(result.models.light)} (research)${result.features.improve ? `, improve ${onHost(result.models.improve)} (the tune skill's improvement step)` : ''}. Critical work runs this host's reviewers and the verifier at effort high, or their own when higher.`;
     // The host notes: what differs per host, which the shared rules, skills and agents leave out.
     const notes = readFileSync(fileURLToPath(new URL(`../../hosts/${host}.md`, import.meta.url)), 'utf8').trim();
     const additionalContext = [...warnings.map(({ layer }) => `CedarLoom config: the ${layer} config was refused and left out.`), roles, notes].join('\n');
@@ -1220,7 +1229,7 @@ function main() {
   // Each candidate list in its order of preference.
   const ranked = (candidates: Candidate[]) => candidates.map(described).join(' or ');
   // A grade first, then the candidates it names.
-  const shownRole = (r: Role) => `${r.grade ? `${r.grade}: ` : ''}${ranked(r.candidates)}`;
+  const shownRole = (r: Role) => `${r.from ? `as ${r.from}, ` : ''}${r.grade ? `${r.grade}: ` : ''}${ranked(r.candidates)}`;
   console.log(`hosts: ${result.hosts.join(', ')}`);
   for (const role of LIST_ROLES) console.log(`${role}: ${shownRole(result.models[role])} (${result.models[role].layer})`);
   console.log(`review: ${result.models.review.map((r) => `${'candidates' in r ? shownRole(r) : command(r)} (${r.layer})`).join(', ')}`);

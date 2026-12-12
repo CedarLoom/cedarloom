@@ -46,14 +46,22 @@ test('scorer precedence: a project scorer replaces the user\'s of its name for t
   assert.deepEqual(graded(score({ env: m.env, project, since: SINCE, judge: first, now, log: () => {} })), [['job-a', 'verbosity', 'project-terse'], ['job-o', 'verbosity', 'user-terse']]);
 });
 
-test('scorer selection: scoring.scorers of the local or the project config narrows the run for that repository only', () => {
-  const m = machine({ models: { light: [CLAUDE] }, features: { judge: true }, scoring: { sample: 100 }, repos: { 'acme/app': { scoring: { scorers: ['efficiency'] } } } }, [ended('job-a', ['s-clean']), ended('job-o', ['s-clean'], { repo: 'acme/other' })]);
-  assert.deepEqual(graded(score({ env: m.env, since: SINCE, judge: first, now, log: () => {} })), [
-    ['job-a', 'efficiency', 'efficient'],
-    ['job-o', 'efficiency', 'efficient'], ['job-o', 'procedure-compliance', 'compliant'], ['job-o', 'redundant-tests', 'justified'], ['job-o', 'verbosity', 'concise'],
-  ]);
-  const project = clone('acme/app', { 'cedarloom.json': JSON.stringify({ scoring: { scorers: ['tidy'] } }), '.cedarloom/scorers/tidy/scorer.md': scorer('tidy', ['tidy', 'messy']) });
-  assert.deepEqual(graded(score({ env: m.env, project, since: SINCE, judge: first, now, log: () => {} })), [['job-a', 'tidy', 'tidy']]);
+test('scorer selection: scoring.scorers of the local config narrows the run for that repository only, and its project config narrows it further', () => {
+  const config = { models: { light: [CLAUDE] }, features: { judge: true }, scoring: { sample: 100 }, repos: { 'acme/app': { scoring: { scorers: ['efficiency', 'verbosity'] } } } };
+  const jobs = [ended('job-a', ['s-clean']), ended('job-o', ['s-clean'], { repo: 'acme/other' })];
+  const others = [['job-o', 'efficiency', 'efficient'], ['job-o', 'procedure-compliance', 'compliant'], ['job-o', 'redundant-tests', 'justified'], ['job-o', 'verbosity', 'concise']];
+  const local = machine(config, jobs);
+  assert.deepEqual(graded(score({ env: local.env, since: SINCE, judge: first, now, log: () => {} })), [['job-a', 'efficiency', 'efficient'], ['job-a', 'verbosity', 'concise'], ...others]);
+  // The project config narrows the owner's selection and adds no scorer to it.
+  const narrowed = machine(config, jobs);
+  const project = clone('acme/app', { 'cedarloom.json': JSON.stringify({ scoring: { scorers: ['verbosity', 'tidy'] } }), '.cedarloom/scorers/tidy/scorer.md': scorer('tidy', ['tidy', 'messy']) });
+  assert.deepEqual(graded(score({ env: narrowed.env, project, since: SINCE, judge: first, now, log: () => {} })), [['job-a', 'verbosity', 'concise'], ...others]);
+  // A refused project config leaves its repository's jobs ungraded, and only those.
+  const refused = machine(config, jobs);
+  const lines = [];
+  const sampled = clone('acme/app', { 'cedarloom.json': JSON.stringify({ scoring: { sample: 100 } }) });
+  assert.deepEqual(graded(score({ env: refused.env, project: sampled, since: SINCE, judge: first, now, log: (l) => lines.push(l) })), others);
+  assert.equal(lines.filter((l) => l.startsWith('acme/app: not graded')).length, 1);
 });
 
 test('a scorer file is read in the Open Factory Spec shape, and lint names what breaks it', () => {
@@ -105,4 +113,14 @@ test('the judge switch: off grades nothing; on, the light role\'s other vendor g
   const local = machine({ features: { judge: true }, repos: { 'acme/app': { features: { judge: false } } } }, jobs);
   assert.deepEqual(score({ env: local.env, since: SINCE, judge: answer, now, log: () => {} }), []);
   assert.deepEqual(judgeOf({ candidates: [CLAUDE, CODEX] }, 'codex'), CLAUDE);
+});
+
+test('the judge role: unset, the judge comes from models.light; set, from models.judge', () => {
+  const answer = () => '{"label": "concise", "reason": "Short."}';
+  const judgeOfRows = (models) => {
+    const m = machine({ models, features: { judge: true }, scoring: { sample: 100, scorers: ['verbosity'] } }, [ended('job-1', ['s-clean'])]);
+    return score({ env: m.env, since: SINCE, judge: answer, now, log: () => {} }).map((r) => r.judge);
+  };
+  assert.deepEqual(judgeOfRows({ light: [CLAUDE] }), [CLAUDE]);
+  assert.deepEqual(judgeOfRows({ light: [CLAUDE], judge: 'fast' }), [{ host: 'claude', model: 'haiku', effort: 'medium' }]);
 });

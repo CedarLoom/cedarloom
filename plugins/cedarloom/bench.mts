@@ -448,13 +448,11 @@ function suiteFolder(scope: Scope, env: Env): string {
   return projectFolder(top, 'bench');
 }
 
-// The suite file bench run reads for given: a suite name names the project's suite file, else the user's; anything else is a path
-// from the current folder.
-export function suiteFile(given: string, env: Env = process.env): string {
-  if (!SUITE_NAME.test(given)) return resolve(given);
-  const files = SCOPES.toReversed().map((scope) => join(suiteFolder(scope, env), `${given}.json`));
+// The file of the suite named name: the project's, else the user's.
+function namedSuite(name: string, env: Env = process.env): string {
+  const files = SCOPES.toReversed().map((scope) => join(suiteFolder(scope, env), `${name}.json`));
   const file = files.find((f) => plainFile(f) !== null);
-  if (!file) throw new Error(`no suite ${given}: neither ${files.join(' nor ')} exists`);
+  if (!file) throw new Error(`no suite ${name}: neither ${files.join(' nor ')} exists`);
   return file;
 }
 
@@ -644,8 +642,10 @@ async function main() {
   if (command !== 'run' || extra.length || values.suite !== undefined || values.scope !== undefined || !/^[1-9]\d?$/.test(k)) throw new Error(USAGE);
   const repo = git(process.cwd(), 'rev-parse', '--show-toplevel');
   if (!resolveConfig({ project: repo }).features.bench) throw new Error('features.bench is off: the bench spends this machine\'s usage. Turn it on in the user or local config: cedarloom config set features.bench true');
-  const file = given === undefined ? join(repo, 'bench', 'suite.json') : suiteFile(given);
-  const read = suiteOf(given === undefined ? JSON.parse(readFileSync(file, 'utf8')) : suiteDoc(file), file);
+  // A suite name names a suite of the suite folders; anything else is a file's path from the current folder.
+  const named = given !== undefined && SUITE_NAME.test(given);
+  const file = given === undefined ? join(repo, 'bench', 'suite.json') : named ? namedSuite(given) : resolve(given);
+  const read = suiteOf(named ? suiteDoc(file) : JSON.parse(readFileSync(file, 'utf8')), file);
   const suite = values.compare === undefined ? read : compared(read, values.compare);
   console.error(`${suite.name}: ${suite.tasks.length} tasks in ${suite.configurations.length} configurations, ${k} runs each: ${suite.tasks.length * suite.configurations.length * Number(k)} runs, each capped at ${suite.tokenCap} tokens`);
   const { runs, stopped, refused } = await runSuite(suite, { repo, k: Number(k) });

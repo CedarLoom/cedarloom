@@ -19,6 +19,8 @@ test('setup hosts: balanced names each role by the weakest grade that keeps its 
   assert.deepEqual(propose(current, 'balanced', ['claude', 'codex'], table), { build: 'frontier', review: ['frontier', command, 'standard'], light: 'frontier' });
   const fable = [claude('fable', 'max')];
   assert.deepEqual(propose({ ...current, build: fable, review: ['frontier', [claude('opus', 'high')]] }, 'balanced', ['claude'], table), { build: fable, review: ['frontier'], light: 'frontier' });
+  // A monitor role the user config sets is proposed like the others.
+  assert.deepEqual(propose({ ...current, judge: [claude('sonnet', 'medium')] }, 'balanced', ['claude'], table).judge, 'standard');
   // A list with a candidate on a host outside hosts keeps it.
   const codexToo = [claude('opus', 'high'), { host: 'codex', model: 'gpt-x', effort: 'high' }];
   assert.deepEqual(propose({ ...current, build: codexToo }, 'balanced', ['claude'], table).build, codexToo);
