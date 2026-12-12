@@ -25,7 +25,7 @@ console.log(JSON.stringify(cmd === 'status' ? { job: id, status: id === 'failed'
 mkdirSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom'), { recursive: true });
 writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ runtime: adapter, watch: { repos: {} } }));
 const memory = () => ({ scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Set(), refused: new Set(), machine: { incident: null } });
-const { cycle } = await import('../watcher/cedarloom.mts');
+const { cycle, limitsBlock } = await import('../watcher/cedarloom.mts');
 // One poll over jobs, and the ended events it wrote, without their time.
 const poll = (jobs) => {
   writeFileSync(join(dir, 'jobs.json'), JSON.stringify(jobs));
@@ -146,4 +146,16 @@ test('watcher: a ready issue whose body fails the ready check and is by an autho
   assert.deepEqual([jobs, starts], [[], []]);
   assert.match(calls, /api -X DELETE repos\/o\/r\/issues\/3\/labels\/cl%3Aready/);
   assert.match(calls, /api -X POST repos\/o\/r\/issues\/3\/labels -f labels\[\]=needs-owner/);
+});
+
+test('watcher: every brief names its limits: its stop time from its start and hours, the stall stop where transcripts are read, and the problem route', () => {
+  // A build worker on Claude Code: no time limit, the stall stop, and the block ends the brief.
+  const { starts } = readyPoll([readyIssue(5)]);
+  assert.match(starts[0].brief, /\n## Limits\n\n- Time: no time limit\.\n- Stall: [^\n]*15 minutes[^\n]*\n- [^\n]*`reason` in `\.cedarloom\/result\.json`, then end\.\n$/);
+  // A follow-up stops 2 hours after its start, a scheduled run after scheduleHours and never as stalled; the stop time drops the seconds.
+  const start = Date.parse('2026-12-12T10:00:30Z');
+  assert.match(limitsBlock({ followUp: true }, 'claude', start, 8), /stops you at 2026-12-12T12:00Z, 2 hours after your start/);
+  const run = limitsBlock({ schedule: 'scout' }, 'claude', start, 8);
+  assert.match(run, /stops you at 2026-12-12T18:00Z/);
+  assert.doesNotMatch(run, /Stall/);
 });
