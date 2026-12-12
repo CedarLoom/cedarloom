@@ -1057,7 +1057,7 @@ async function directoryFile<T>(path: string, maxBytes: number, valid: (doc: unk
     if (size > maxBytes) throw new Error(`${path} is over the ${maxBytes} byte cap`);
     chunks.push(chunk);
   }
-  const text = Buffer.concat(chunks).toString('utf8');
+  const text = new TextDecoder().decode(Buffer.concat(chunks));
   const doc = JSON.parse(text) as unknown;
   if (!valid(doc)) throw new Error(`${path} is not in the Directory's format`);
   // The cache is best effort: an unwritable one leaves the data read. A rename keeps a concurrent reader off a partial file.

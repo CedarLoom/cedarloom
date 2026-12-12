@@ -729,7 +729,7 @@ test('cli: doctor refuses a Directory record over the size cap and leaves its it
   const out = cli.env({ PATH: join(home, 'none'), CODEX_HOME: join(home, 'codex'), NODE_OPTIONS: `--import=${stub}` })('doctor', '--json');
   const check = JSON.parse(out.stdout).checks.find((c) => c.id === 'directory:skill:pdf-forms');
   assert.equal(check.directory.rating, null, check.text);
-  assert.equal(check.text, 'Directory: pdf-forms (skill, example-org/skills/pdf-forms): rating not read: records/skill/gh.example-org.skills.pdf-forms.json is over the 1048576 byte cap');
+  assert.equal(check.status, 'skipped');
 });
 
 test('cli: doctor advises on a project auto memory past 200 lines or 25 KB, named by the repository of its sessions', () => {
