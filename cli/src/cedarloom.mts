@@ -70,6 +70,8 @@ export const USAGE = `usage: cedarloom <command>
   queue add <owner/repo#n> [<pos>] add an issue to the queue, at position pos (1 is the top) or last
   queue move <owner/repo#n> <pos>  move a queued issue to position pos
   queue remove <owner/repo#n>      take an issue out of the queue
+  bench run [<suite>] [--k <n>]    run each task of a suite (bench/suite.json here by default) in each of its configurations k times (3),
+                                   graded by its checks, and print a matrix of tasks by configurations; needs features.bench
   --help | --version`;
 
 export type Command =
@@ -87,6 +89,7 @@ export type Command =
   | { name: 'config set'; scope: ConfigScope; key: string[]; value: unknown }
   | { name: 'report'; since: string; host?: string; project?: string; hashProjects: boolean }
   | { name: 'lint'; path: string; json: boolean }
+  | { name: 'bench run'; suite?: string; k: number }
   | { name: 'queue'; json: boolean } | { name: 'queue add' | 'queue move'; issue: string; position?: number } | { name: 'queue remove'; issue: string };
 
 class Usage extends Error {}
@@ -105,6 +108,7 @@ export function parse(argv: string[]): Command {
   const [first = '', second, third, fourth, ...extra] = argv;
   if (first === 'report') return report(argv.slice(1));
   if (first === 'config' && second === 'set') return configSet(argv.slice(2));
+  if (first === 'bench') return bench(argv.slice(1));
   const count = (n: number) => { if (argv.length !== n) throw new Usage(`${first}: wrong number of arguments`); };
   if (extra.length) throw new Usage('too many arguments');
   switch (first) {
@@ -221,6 +225,19 @@ function report(args: string[]): Command {
       else c[arg === '--host' ? 'host' : 'project'] = value;
       i++;
     } else throw new Usage(`report: not an argument here: ${arg}`);
+  }
+  return c;
+}
+
+// bench's arguments: run [<suite>] [--k <n>]; bench.mts checks the suite.
+function bench(args: string[]): Command {
+  const c: Command = { name: 'bench run', k: 3 };
+  if (args[0] !== 'run') throw new Usage('bench run [<suite>] [--k <n>]');
+  for (let i = 1; i < args.length; i++) {
+    const arg = args[i] ?? '';
+    if (arg === '--k' && /^[1-9]\d?$/.test(args[i + 1] ?? '')) c.k = Number(args[++i]);
+    else if (c.suite === undefined && arg && !arg.startsWith('-')) c.suite = resolve(arg);
+    else throw new Usage(`bench run: not an argument here: ${arg}; --k takes 1 to 99`);
   }
   return c;
 }
@@ -1923,6 +1940,12 @@ async function main(c: Command) {
       const out = run(process.execPath, [join(pluginFolder(), 'lint.mts'), c.path, ...(c.json ? ['--json'] : [])], { maxBuffer: 2 ** 30 });
       process.stdout.write(out.stdout);
       if (out.stderr) console.error(out.stderr);
+      process.exitCode = out.status;
+      return;
+    }
+    // The plugin's bench prints its progress and the matrix as it goes; its status is this command's.
+    case 'bench run': {
+      const out = run(process.execPath, [join(pluginFolder(), 'bench.mts'), 'run', ...(c.suite === undefined ? [] : [c.suite]), '--k', String(c.k)], { stdio: 'inherit' });
       process.exitCode = out.status;
       return;
     }
