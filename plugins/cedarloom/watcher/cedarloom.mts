@@ -1689,12 +1689,15 @@ export function late(job: Pick<Job, 'schedule' | 'followUp' | 'alerts' | 'red' |
 
 // The block every brief ends with: the UTC minute the watcher stops job on host when it started at start (hoursOf), the stall stop
 // where the watcher reads its transcripts (stalled, cycle: not for a scheduled run, on Claude Code only), and where a problem goes.
+// A run that continues after its usage limit keeps this block (continueLimited); a follow-up or fix worker's hours count again from
+// its own start (late), a scheduled run's from the first.
 export function limitsBlock(job: Pick<Job, 'schedule' | 'followUp' | 'alerts' | 'red'>, host: Host, start: number, scheduleHours: number): string {
   const hours = hoursOf(job, scheduleHours);
+  const span = `${hours} hour${hours === 1 ? '' : 's'}`;
   return [
     '## Limits',
     '',
-    hours === null ? '- Time: no time limit.' : `- Time: the watcher stops you at ${new Date(start + hours * HOUR).toISOString().slice(0, 16)}Z, ${hours} hours after your start.`,
+    hours === null ? '- Time: no time limit.' : `- Time: the watcher stops you at ${new Date(start + hours * HOUR).toISOString().slice(0, 16)}Z, ${span} after your start.${job.schedule === undefined ? ` A run that continues after a usage limit gets ${span} from its own start instead.` : ''}`,
     ...(job.schedule === undefined && host === 'claude' ? [`- Stall: the watcher stops you after ${STALL_MINUTES} minutes in which neither your session nor a subagent writes its transcript, as during one long command or wait.`] : []),
     '- A problem you cannot solve: put why in `reason` in `.cedarloom/result.json`, then end.',
     '',

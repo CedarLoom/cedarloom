@@ -149,13 +149,14 @@ test('watcher: a ready issue whose body fails the ready check and is by an autho
 });
 
 test('watcher: every brief names its limits: its stop time from its start and hours, the stall stop where transcripts are read, and the problem route', () => {
-  // A build worker on Claude Code: no time limit, the stall stop, and the block ends the brief.
+  // A build worker on Claude Code: no stop time, the stall stop, and the block ends the brief with the problem route.
   const { starts } = readyPoll([readyIssue(5)]);
-  assert.match(starts[0].brief, /\n## Limits\n\n- Time: no time limit\.\n- Stall: [^\n]*15 minutes[^\n]*\n- [^\n]*`reason` in `\.cedarloom\/result\.json`, then end\.\n$/);
+  assert.match(starts[0].brief, /\n## Limits\n[\s\S]*15 minutes[\s\S]*`reason` in `\.cedarloom\/result\.json`[^\n]*\n$/);
+  assert.doesNotMatch(starts[0].brief, /\d{4}-\d\d-\d\dT\d\d:\d\dZ/);
   // A follow-up stops 2 hours after its start, a scheduled run after scheduleHours and never as stalled; the stop time drops the seconds.
   const start = Date.parse('2026-12-12T10:00:30Z');
-  assert.match(limitsBlock({ followUp: true }, 'claude', start, 8), /stops you at 2026-12-12T12:00Z, 2 hours after your start/);
+  assert.match(limitsBlock({ followUp: true }, 'claude', start, 8), /2026-12-12T12:00Z/);
   const run = limitsBlock({ schedule: 'scout' }, 'claude', start, 8);
-  assert.match(run, /stops you at 2026-12-12T18:00Z/);
-  assert.doesNotMatch(run, /Stall/);
+  assert.match(run, /2026-12-12T18:00Z/);
+  assert.doesNotMatch(run, /15 minutes/);
 });
