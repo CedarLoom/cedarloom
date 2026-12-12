@@ -749,11 +749,9 @@ function ownersOf(repo: string, found: { file: string; text: string } | undefine
   }
   return logins;
 }
-// The marker of the comment for a head on which the watcher can ask nobody but the author for a review.
-const NO_REVIEWER = (head: string) => `CedarLoom requests no review of ${head}:`;
 
 // Requests the reviews pr needs to merge (wantsReview), once per head: the reviewers watch.mts reviewers picks, the code owners' and
-// rules' teams only of the repository's own organization. With nobody but its author to ask it posts one comment per head that says why.
+// rules' teams only of the repository's own organization. With nobody but its author to ask it logs why, once per head, and posts nothing.
 function requestReviews(repo: string, pr: Pr, codeowners: { text: string } | undefined, poll: Poll) {
   const at = `${repo}#${pr.number}`;
   if (!wantsReview(pr) || poll.reviewsAsked.get(at) === pr.headRefOid) return;
@@ -797,11 +795,6 @@ function requestReviews(repo: string, pr: Pr, codeowners: { text: string } | und
     }
     note(poll, `${at} reviews`, `at ${pr.headRefOid.slice(0, 7)}${asked.length ? ` review requested from ${asked.join(', ')}` : ''}${refused.length ? `; refused: ${refused.join(', ')}` : ''}`);
   } else if (r.none) {
-    // A watcher restart forgets reviewsAsked: the comment's marker keeps it to one per head.
-    const marker = NO_REVIEWER(pr.headRefOid);
-    if (!gh('api', '--paginate', `repos/${repo}/issues/${pr.number}/comments?per_page=100`, '--jq', '.[].body').includes(marker)) {
-      comment(repo, pr.number, `${marker} it waits for ${pr.labels.some((l) => l.name.toLowerCase() === NEEDS_OWNER) ? 'the owner' : 'a required review'}, and nobody but its author, ${pr.author?.login ?? '(deleted)'}, is a code owner of its changed files, a reviewer its rules require, or the repository's owner or an admin of it. GitHub refuses a review request to a pull request's author, so the review is yours to arrange.`);
-    }
     note(poll, `${at} reviews`, `no review requested at ${pr.headRefOid.slice(0, 7)}: nobody but the author to ask`);
   }
 }

@@ -65,6 +65,8 @@ case "$*" in
   "pr list -R o/a --state open"*) while IFS= read -r line || [ -n "$line" ]; do printf '%s\\n' "$line"; done < '${prs}' ;;
   "pr list"*|"issue list"*) echo '[]' ;;
   "api repos/o/a/commits/"*) echo 2026-12-08T00:00:00Z ;;
+  "api repos/o/a --jq"*) echo '{"type":"User","id":1}' ;;
+  "api repos/o/a/pulls/"*"/requested_reviewers --jq"*) echo '{"users":[],"teams":[]}' ;;
   *) ;;
 esac
 `, { mode: 0o755 });
@@ -135,4 +137,19 @@ test('watcher merge: a real conflict starts a worker, its conflict follow-up hel
   assert.equal(git(join(root, 'a'), 'rev-parse', 'refs/remotes/origin/feat/8-x'), head);
   assert.ok(lines.some((l) => l.startsWith('o/a#8: follow-up held: ') && !l.includes('conflict follow-up runs')), lines.join('\n'));
   assert.ok(!lines.some((l) => l.includes('in code')), lines.join('\n'));
+});
+
+test('watcher reviews: a single owner needs-owner pull request gets no comment, and one log line per head', () => {
+  // o/a is a user's repository, and its owner o opened #9: nobody but the author to ask for a review.
+  const head = 'c'.repeat(40);
+  writeFileSync(prs, JSON.stringify([{ number: 9, url: 'https://github.com/o/a/pull/9', title: 'x', author: { login: 'o' }, headRefName: 'feat/9-x', headRefOid: head, baseRefName: 'main', isDraft: false, isCrossRepository: false, labels: [{ name: 'needs-owner' }], mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN', reviewDecision: '', statusCheckRollup: [{ name: 'checks', workflowName: 'ci', status: 'COMPLETED', conclusion: 'SUCCESS' }], createdAt: '2026-12-08T00:00:00Z', updatedAt: '2026-12-09T00:00:00Z' }]));
+  writeFileSync(calls, '');
+  const m = memory();
+  const lines = [];
+  const log = console.log;
+  console.log = (line) => lines.push(String(line).slice(25));
+  try { cycle(m); cycle(m); } finally { console.log = log; }
+  assert.deepEqual(lines.filter((l) => l.startsWith('o/a#9 reviews: ')), ['o/a#9 reviews: no review requested at ccccccc: nobody but the author to ask']);
+  const gh = readFileSync(calls, 'utf8').split('\n');
+  assert.deepEqual(gh.filter((c) => /comment|requested_reviewers -f/.test(c)), []);
 });
