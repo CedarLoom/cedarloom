@@ -441,7 +441,7 @@ const isFile = (p: string) => existsSync(p) && statSync(p).isFile();
 const decode = (s: string) => { try { return decodeURIComponent(s); } catch { return s; } };
 
 // The path in a backticked token, without trailing punctuation, a `#fragment` or a `:line` or `:start-end` suffix.
-function pathOf(token: string) {
+export function pathOf(token: string) {
   let end = token.length;
   while (end > 0 && '.,;:'.includes(token[end - 1]!)) end--;
   const t = token.slice(0, end);

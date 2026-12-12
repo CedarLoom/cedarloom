@@ -1,0 +1,93 @@
+// Fails on stale docs, each finding with its file and line:
+// - a repository path in backticks in README.md, cli/README.md, docs/, site/docs/ or a plugin skill that names no tracked
+//   file or folder. A token counts as a repository path when its first folder is tracked at the repository root, beside the
+//   file, or (in a plugin) at the plugin's root; it holds when the whole path is tracked from one of them,
+// - a command of the CLI's usage text that the command table of cli/README.md does not list, or a row there for a command
+//   the usage text does not have,
+// - a page in docs/ that no other tracked Markdown page links, by relative path or GitHub URL.
+// Usage: node .github/scripts/docs-check.mjs [<repository folder>]
+import { spawnSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { dirname, join, posix, resolve } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { linesOf, links, pathOf, prose } from '../../plugins/cedarloom/skills/audit/token-budget.mts';
+import { isMain } from './main.mjs';
+
+// Paths the docs name in a repository CedarLoom works in, or in a plugin folder or a build, not in this repository.
+const ELSEWHERE = new Set([
+  '.claude-plugin/plugin.json', 'cli/dist/', 'docs/CODEOWNERS', 'docs/agents/review-checklist.md',
+  '.github/actions', '.github/agents', '.github/dependabot.yaml', '.github/instructions', '.github/prompts', '.github/rulesets', '.github/settings.yml',
+  '.github/mergify.yml', '.github/mergify.yaml', '.github/.kodiak.toml', '.github/renovate.json', '.github/renovate.json5', '.github/renovate.jsonc',
+]);
+const SCANNED = /^(README\.md|cli\/README\.md|(docs|site\/docs)\/.*\.mdx?|plugins\/[^/]+\/skills\/.*\.md)$/;
+const PATH = /^[\w@-][\w@.-]*(\/[\w@.-]+)+\/?$/;
+
+export function pathFindings(tracked, read) {
+  const files = new Set(tracked);
+  const folders = new Set(tracked.flatMap((f) => [...f.matchAll(/\//g)].map((m) => f.slice(0, m.index))));
+  const exists = (p) => files.has(p) || folders.has(p);
+  return tracked.filter((f) => SCANNED.test(f)).flatMap((file) => {
+    const bases = ['', posix.dirname(file), ...(/^plugins\/[^/]+/.exec(file) ?? [])];
+    return [...prose(linesOf(read(file)))].flatMap(([line, text]) => [...text.matchAll(/`([^`\s]+)`/g)].flatMap(([, token]) => {
+      const path = pathOf(token);
+      if (!PATH.test(path) || ELSEWHERE.has(path)) return [];
+      const at = bases.map((base) => posix.join(base, path).replace(/\/$/, ''));
+      if (!bases.some((base) => folders.has(posix.join(base, path.split('/')[0]))) || at.some(exists)) return [];
+      return [`${file}:${line}: \`${path}\` names no tracked file or folder`];
+    }));
+  });
+}
+
+// The command names of a syntax: its leading words, with `a | b` alternatives; `merge on | off` is `merge on` and `merge off`.
+export function commandNames(syntax) {
+  const words = [];
+  for (const token of syntax.trim().split(/\s+/)) if (/^[a-z]+$/.test(token) || token === '|') words.push(token); else break;
+  const groups = words.join(' ').split('|').map((g) => g.trim().split(' ').filter(Boolean)).filter((g) => g.length);
+  const prefix = groups[0]?.slice(0, -1) ?? [];
+  return groups.map((g) => (g.length < groups[0].length ? [...prefix, ...g] : g).join(' '));
+}
+
+export function commandFindings(usage, readme) {
+  // A usage line starts with two spaces, then the syntax up to two spaces; its wrapped description lines start deeper.
+  const used = new Set(usage.split('\n').slice(1).flatMap((l) => commandNames(/^ {2}(\S.*?)(?: {2,}|$)/.exec(l)?.[1] ?? '')));
+  const lines = linesOf(readme);
+  const rows = lines.flatMap((l, i) => commandNames((/^\| `cedarloom ([^`]*)`/.exec(l)?.[1] ?? '').replaceAll('\\|', '|')).map((name) => [name, i + 1]));
+  const listed = new Set(rows.map(([name]) => name));
+  const header = lines.findIndex((l) => /^\|\s*Command\s*\|/.test(l)) + 1 || 1;
+  return [
+    ...[...used].filter((name) => !listed.has(name)).map((name) => `cli/README.md:${header}: lists no \`cedarloom ${name}\` of the CLI's usage text`),
+    ...rows.filter(([name]) => !used.has(name)).map(([name, line]) => `cli/README.md:${line}: \`cedarloom ${name}\` is not in the CLI's usage text`),
+  ];
+}
+
+const decode = (s) => { try { return decodeURIComponent(s); } catch { return s; } };
+
+export function orphanFindings(tracked, read) {
+  const linked = new Set();
+  for (const file of tracked.filter((f) => /\.mdx?$/.test(f))) {
+    const text = read(file);
+    const targets = [
+      ...links(text).map(([, t]) => t.split(/[#?]/)[0]).filter((t) => t && !/^[a-z][a-z0-9+.-]*:|^\/\//i.test(t)).map((t) => posix.join(posix.dirname(file), decode(t))),
+      // GitHub reads the owner and repository without case.
+      ...[...text.matchAll(/github\.com\/CedarLoom\/cedarloom\/(?:blob|tree)\/[^/\s]+\/([^\s)#?>"'`]+)/gi)].map((m) => m[1].replace(/[.,;:]+$/, '')),
+    ];
+    for (const t of targets) if (t !== file) linked.add(t);
+  }
+  return tracked.filter((f) => /^docs\/.*\.md$/.test(f) && !linked.has(f)).map((f) => `${f}:1: no other page links this page`);
+}
+
+if (isMain(import.meta.url)) {
+  const root = resolve(process.argv[2] ?? join(dirname(fileURLToPath(import.meta.url)), '../..'));
+  const git = spawnSync('/usr/bin/git', ['ls-files', '-z'], { cwd: root, encoding: 'utf8' });
+  if (git.status !== 0) {
+    console.log(`::error::git ls-files failed: ${git.error?.message ?? git.stderr.trim()}`);
+    process.exit(1);
+  }
+  const tracked = git.stdout.split('\0').filter(Boolean);
+  const read = (f) => readFileSync(join(root, f), 'utf8');
+  const { USAGE } = await import(pathToFileURL(join(root, 'cli/src/cedarloom.mts')).href);
+  const findings = [...pathFindings(tracked, read), ...commandFindings(USAGE, read('cli/README.md')), ...orphanFindings(tracked, read)];
+  for (const f of findings) console.log(`::error::${f}`);
+  if (!findings.length) console.log('docs: every backticked path, CLI command and docs page checks out');
+  process.exit(findings.length ? 1 : 0);
+}
