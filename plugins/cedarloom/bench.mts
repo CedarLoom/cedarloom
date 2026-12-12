@@ -345,10 +345,11 @@ function suiteFolder(scope: Scope, env: Env): string {
   return join(top, '.cedarloom', 'bench');
 }
 
-// The suite file's document, checked by suiteOf; null when there is no such file. Its fields stay as written: a change writes them back.
+// The suite file's document, checked by suiteOf; null when there is no such file. A link or anything but a file is refused. Its
+// fields stay as written: a change writes them back.
 function suiteDoc(file: string): Doc | null {
-  let source: string;
-  try { source = readFileSync(file, 'utf8'); } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') return null; throw e; }
+  try { if (!lstatSync(file).isFile()) throw new Error(`${file} is a link or no plain file`); } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') return null; throw e; }
+  const source = readFileSync(file, 'utf8');
   let doc: unknown;
   try { doc = JSON.parse(source); } catch (e) { throw new Error(`${file}: ${(e as Error).message}`); }
   suiteOf(doc, file);
@@ -365,7 +366,7 @@ function writeSuite(file: string, doc: Doc) {
 }
 
 type Pr = { title: string; merged: boolean; mergedAt: string | null; baseRefOid: string; baseRepository: { nameWithOwner: string } | null };
-export type Issue = { title: string; body: string; closedByPullRequestsReferences: { nodes: Pr[] } };
+type Issue = { title: string; body: string; closedByPullRequestsReferences: { nodes: Pr[] } };
 const ISSUE_FIELDS = 'title body closedByPullRequestsReferences(first: 20, includeClosedPrs: true) { nodes { title merged mergedAt baseRefOid baseRepository { nameWithOwner } } }';
 // A conventional title's type: feat in feat(cli)!: ...
 const KIND = /^(\w+)(?:\([^)\n]*\))?!?:/;
@@ -373,7 +374,7 @@ const KIND = /^(\w+)(?:\([^)\n]*\))?!?:/;
 // The bench task of issue ref: its body the prompt, the Check: commands of its Done when items the success criteria, the base
 // commit of the newest merged pull request of its repository that closes it the start, and as tags its kind (the conventional type of its title, else
 // of that pull request's) and its Size. Throws each reason it cannot be one.
-export function taskOf(ref: string, issue: Issue): Task {
+function taskOf(ref: string, issue: Issue): Task {
   const body = issue.body.replace(/\r\n?/g, '\n').trim();
   const checks = doneItems(body).flatMap((item) => [...item.matchAll(new RegExp(CHECK.source, 'g'))].map((m) => m[1]!));
   const repo = ref.split('#')[0]!.toLowerCase();
@@ -417,7 +418,7 @@ const sameTitle = (t: unknown, ref: string) => isObject(t) && String(t['title'])
 
 // Adds the task of issue ref to the suite; a new suite gets the build configuration. A suite holds one repository's tasks: bench run
 // starts each at a commit of the repository it runs in. Returns what it did.
-export function addTask(ref: string, suite: string, scope: Scope, env: Env = process.env): string {
+function addTask(ref: string, suite: string, scope: Scope, env: Env = process.env): string {
   const [repo = '', n = ''] = ref.split('#');
   const { name, found } = issuesOf(repo, [Number(n)]);
   const issue = found.get(Number(n));
@@ -434,7 +435,7 @@ export function addTask(ref: string, suite: string, scope: Scope, env: Env = pro
 }
 
 // Takes the task of issue ref out of the suite. A suite keeps one task at least: it refuses the last one.
-export function removeTask(ref: string, suite: string, scope: Scope, env: Env = process.env): string {
+function removeTask(ref: string, suite: string, scope: Scope, env: Env = process.env): string {
   const file = join(suiteFolder(scope, env), `${suite}.json`);
   const doc = suiteDoc(file);
   if (doc === null) throw new Error(`${file}: no such suite`);
@@ -447,7 +448,7 @@ export function removeTask(ref: string, suite: string, scope: Scope, env: Env = 
 }
 
 // Each suite of the user and project suite folders with its tasks and their tags; a suite file suiteOf refuses is named with why.
-export function listSuites(env: Env = process.env): { lines: string[]; refused: number } {
+function listSuites(env: Env = process.env): { lines: string[]; refused: number } {
   const lines: string[] = [];
   let refused = 0;
   for (const scope of SCOPES) {
@@ -470,7 +471,7 @@ export function listSuites(env: Env = process.env): { lines: string[]; refused: 
 
 // The merged tasks of the watcher's task log that add would take, by kind, size and whether they merged on the first try, as a
 // table, and why a repository's issues went unread; it reads the issues from GitHub and writes nothing.
-export function suggest(): { lines: string[]; unread: string[] } {
+function suggest(): { lines: string[]; unread: string[] } {
   const byIssue = new Map<string, { repo: string; issue: number; first: boolean }>();
   for (const t of fold(read(tasksFile())).toSorted((a, b) => (a.end ?? '').localeCompare(b.end ?? ''))) {
     if (t.outcome === 'merged' && Number.isSafeInteger(t.issue) && t.issue! > 0 && REPO_NAME.test(t.repo)) byIssue.set(`${t.repo.toLowerCase()}#${t.issue}`, { repo: t.repo, issue: t.issue!, first: firstTry(t) });
