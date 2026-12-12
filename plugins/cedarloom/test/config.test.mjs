@@ -329,7 +329,7 @@ test('config: merge is on only where the owner turns it on and no layer turns it
 test('config: each feature and the mode come from the last layer that sets them; a project config may only turn a feature on and may not set the mode', () => {
   assert.equal(resolveConfig(setup()).mode, 'here');
   const at = { ...setup({ user: { mode: 'away', features: { rules: false, scores: true, guard: false }, repos: { 'owner/repo': { features: { scores: false, away: false } } } }, project: { features: { rules: true, scores: true } } }), repo: 'owner/repo' };
-  assert.deepEqual(resolveConfig(at).features, { rules: true, guard: false, away: false, scores: true, judge: false });
+  assert.deepEqual(resolveConfig(at).features, { rules: true, guard: false, away: false, scores: true, judge: false, improve: false });
   assert.equal(resolveConfig(at).mode, 'away');
   for (const [files, message] of [
     ...['rules', 'guard', 'away', 'scores'].map((key) => [{ project: { features: { [key]: false } } }, new RegExp(`cedarloom\\.json: features\\.${key}: a project config may only turn a feature on`)]),

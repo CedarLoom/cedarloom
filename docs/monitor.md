@@ -152,6 +152,17 @@ Counts miss judgment failures, so a model grades a sample of finished jobs by ru
 - `runs`: the ended tasks (what `firstTryRate` rests on), the jobs, the jobs whose tokens are unread (missing from the tokens) and the merged tasks with an owner phase (what `prToOwner` and `ownerToMerge` rest on); the other medians and the per-merge measures rest on `merges`;
 - `window`: `since` and `until`.
 
+### Improvements
+
+With `features.improve` on in the user config, off by default ([Features](plugins.md#features)), `/tune` adds an improvement step, run by `node skills/tune/improve.mts` in the plugin folder. It turns failures seen in two or more runs into draft pull requests that replace instruction text, so the rules do not grow a paragraph per failure:
+
+- `read [--since <time>] [--until <time>]` prints the window's failures as JSON, the last 7 days by default: each [rubric score](#rubric-scores) below passing, each job of `tasks.jsonl` that ended `failed`, `timed out`, `stalled` or `capped`, and each reply of the owner (the gh login) to the review agent on the pull requests that merged or closed in the window. A reply is the owner's text that is no agent text, after the review agent's review, inline comment or comment with findings and before its next one; it is feedback on the review agent, `plugins/cedarloom/agents/review.md`. A run is a job and the runs that continued it after a usage limit, a pull request, or a local session.
+- The model groups the failures by cause. Each cause names one file of the plugin under `skills/`, `instructions/`, `agents/` or `hosts/`, its runs, the existing rule it ignored, if any, and the change.
+- `rank <failures file> <causes file>` checks the causes against the failures, ranks them by runs times severity (3 for a failed job, 2 for an owner's reply, 1 for a failed score, the highest of its runs) and appends one row per cause to `improvements.jsonl` in the CedarLoom state folder: `at`, `window`, `cause`, `surface`, `runs`, `severity`, `score`, `proposal`, `reason` and `change`. A cause becomes a proposal when seen in at least two runs with no existing rule ignored, as more text would not prevent a failure that an ignored rule already names, and only the top three proposals do.
+- `check <base>` runs in a checkout of the CedarLoom repository and refuses a proposal's branch, before its push, unless its diff against `base` changes one file under `plugins/cedarloom/skills/`, `instructions/`, `agents/` or `hosts/` and adds no more lines than it removes.
+
+Each proposal that passes the check becomes a draft pull request; the skill merges none. With no proposal, it reports each cause's reason.
+
 ## Held starts
 
 The watcher logs a start it holds to `watcher.log` in its state folder, again each time the text of its reason changes. The report page counts the held starts of the period per reason class, each start once until its class changes or another line about it ends the hold. The classes: `blocked` (an open blocking issue), `hot file`, `red branch` (an earlier red fix runs), `rate limit`, `paused`, `conflict follow-up`, `machine` (memory, load, disk or a machine incident), `usage` (host usage, account or model window), `worker cap`, `limit` (a scope's limit) and `other`. A hold for lack of capacity takes the class of the last model the watcher tried. It holds the classes and counts only, never a log line, and no host or repository pick filters them. A log it cannot read leaves the counts empty with a warning.

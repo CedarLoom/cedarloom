@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { initRepo } from './git-repo.mjs';
 
 const SCRIPT = fileURLToPath(new URL('../skills/tune/tune.mts', import.meta.url));
 const WINDOW = ['--since', '2026-11-01', '--until', '2026-11-03'];
@@ -96,4 +97,102 @@ test('tune: an empty window prints zeros, no null', () => {
     runs: { tasks: 0, jobs: 0, tokensUnread: 0, withOwner: 0 },
     window: { since: '2026-11-01T00:00:00.000Z', until: '2026-11-03T00:00:00.000Z' },
   });
+});
+
+const IMPROVE = fileURLToPath(new URL('../skills/tune/improve.mts', import.meta.url));
+
+// improve.mts with args in cwd, with features.improve on in the user config; returns its exit status, output and state folder.
+function improve(args, cwd = tmpdir()) {
+  const home = mkdtempSync(join(tmpdir(), 'improve-'));
+  mkdirSync(join(home, 'config', 'cedarloom'), { recursive: true });
+  writeFileSync(join(home, 'config', 'cedarloom', 'cedarloom.json'), JSON.stringify({ features: { improve: true } }));
+  const r = spawnSync(process.execPath, [IMPROVE, ...args], { cwd, env: { ...process.env, XDG_CONFIG_HOME: join(home, 'config'), XDG_STATE_HOME: join(home, 'state') }, encoding: 'utf8' });
+  return { ...r, state: join(home, 'state', 'cedarloom') };
+}
+
+// rank over these failures (run and source each) and the model's causes, from files.
+function rank(failures, causes) {
+  const dir = mkdtempSync(join(tmpdir(), 'rank-'));
+  writeFileSync(join(dir, 'failures.json'), JSON.stringify({ window: { since: '2026-11-01T00:00:00.000Z', until: '2026-11-08T00:00:00.000Z' }, failures: failures.map(([run, source]) => ({ run, source, repo: 'acme/widget', pr: null })) }));
+  writeFileSync(join(dir, 'causes.json'), JSON.stringify(causes));
+  const r = improve(['rank', join(dir, 'failures.json'), join(dir, 'causes.json')]);
+  assert.equal(r.status, 0, r.stderr);
+  return { ranked: JSON.parse(r.stdout), state: r.state };
+}
+const cause = (name, runs, rule = null) => ({ cause: name, surface: 'skills/workflow/SKILL.md', runs, rule, change: `replace the line on ${name}` });
+
+test('improve: the improvement bar takes a cause seen in two runs, and neither one seen once nor an ignored existing rule', () => {
+  const { ranked, state } = rank([['acme/widget b1', 'job'], ['acme/widget b2', 'job'], ['acme/widget b3', 'score']], [
+    cause('once', ['acme/widget b3']),
+    cause('twice', ['acme/widget b1', 'acme/widget b2']),
+    cause('ruled', ['acme/widget b1', 'acme/widget b2'], 'Run the full gate before the push.'),
+  ]);
+  assert.deepEqual(ranked.map((c) => [c.cause, c.proposal, c.reason]), [
+    ['ruled', false, 'an existing rule was ignored, so more text would not prevent it: Run the full gate before the push.'],
+    ['twice', true, 'seen in 2 runs at severity 3'],
+    ['once', false, 'seen in 1 run, a proposal needs 2'],
+  ]);
+  const rows = readFileSync(join(state, 'improvements.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
+  assert.deepEqual(rows.map((r) => [r.cause, r.proposal, r.window.since]), [['ruled', false, '2026-11-01T00:00:00.000Z'], ['twice', true, '2026-11-01T00:00:00.000Z'], ['once', false, '2026-11-01T00:00:00.000Z']]);
+});
+
+test('improve: ranked causes order by runs affected times severity, and the top three become the proposals', () => {
+  const { ranked } = rank([
+    ['acme/widget j1', 'job'], ['acme/widget j2', 'job'],
+    ['acme/widget#1', 'review'], ['acme/widget#2', 'review'], ['acme/widget#3', 'review'],
+    ['acme/widget s1', 'score'], ['acme/widget s2', 'score'], ['acme/widget s3', 'score'], ['acme/widget s4', 'score'],
+  ], [
+    cause('scores', ['acme/widget s1', 'acme/widget s2', 'acme/widget s3', 'acme/widget s4']),
+    cause('two scores', ['acme/widget s1', 'acme/widget s2']),
+    cause('jobs', ['acme/widget j1', 'acme/widget j2']),
+    cause('reviews', ['acme/widget#1', 'acme/widget#2', 'acme/widget#3']),
+  ]);
+  assert.deepEqual(ranked.map((c) => [c.cause, c.runs, c.severity, c.score, c.proposal]), [
+    ['reviews', 3, 2, 6, true],
+    ['jobs', 2, 3, 6, true],
+    ['scores', 4, 1, 4, true],
+    ['two scores', 2, 1, 2, false],
+  ]);
+  assert.equal(ranked[3].reason, 'ranked below the top 3 proposals');
+});
+
+test('improve: the write surface check refuses a branch that changes a path outside the instruction surfaces', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'surface-'));
+  const git = initRepo(dir);
+  mkdirSync(join(dir, 'plugins/cedarloom/skills/tune'), { recursive: true });
+  mkdirSync(join(dir, 'plugins/cedarloom/watcher'), { recursive: true });
+  writeFileSync(join(dir, 'plugins/cedarloom/skills/tune/SKILL.md'), '# Tune\n\nOld rule.\n');
+  writeFileSync(join(dir, 'plugins/cedarloom/watcher/watch.mts'), 'export {};\n');
+  git('add', '-A');
+  git('commit', '-qm', 'base');
+  git('switch', '-qc', 'inside');
+  writeFileSync(join(dir, 'plugins/cedarloom/skills/tune/SKILL.md'), '# Tune\n\nNew rule.\n');
+  git('commit', '-qam', 'inside');
+  const inside = improve(['check', 'main'], dir);
+  assert.equal(inside.status, 0, inside.stderr);
+  git('switch', '-qc', 'outside', 'main');
+  writeFileSync(join(dir, 'plugins/cedarloom/watcher/watch.mts'), 'export const x = 1;\n');
+  git('commit', '-qam', 'outside');
+  const outside = improve(['check', 'main'], dir);
+  assert.equal(outside.status, 1);
+  assert.match(outside.stderr, /plugins\/cedarloom\/watcher\/watch\.mts is outside/);
+});
+
+test('improve: owner feedback is the owner\'s replies to the reviewer, each on the review agent', async () => {
+  const { feedback } = await import(IMPROVE);
+  const at = (m) => `2026-11-01T10:${m}:00Z`;
+  const review = '1. **Important: the test computes its expected value.**\n\n<!-- cedarloom: agent -->';
+  const inline = 'This check never fails.\n\n<!-- cedarloom: agent -->';
+  assert.deepEqual(feedback([
+    { kind: 'comment', author: 'owner', association: 'OWNER', body: 'Before any review.', at: at('00') },
+    { kind: 'comment', author: 'owner', association: 'OWNER', body: review, at: at('01') },
+    { kind: 'comment', author: 'someone', association: 'NONE', body: 'Not the owner.', at: at('02') },
+    { kind: 'comment', author: 'owner', association: 'OWNER', body: 'Wrong: the value is hardcoded.', at: at('03') },
+    { kind: 'comment', author: 'owner', association: 'OWNER', body: 'A worker question.\n\n<!-- cedarloom: agent -->', at: at('04') },
+    { kind: 'review comment', author: 'owner', association: 'OWNER', body: inline, at: at('05') },
+    { kind: 'review comment', author: 'Owner', association: 'OWNER', body: 'It fails on revert.', at: at('06') },
+  ], 'owner'), [
+    { review, reply: 'Wrong: the value is hardcoded.', at: at('03') },
+    { review: inline, reply: 'It fails on revert.', at: at('06') },
+  ]);
 });
