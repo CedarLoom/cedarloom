@@ -698,10 +698,11 @@ function pollAlerts(repo: string, clone: () => string, base: string, open: OpenP
   }
   // An urgent alert's owner issue closed REOPEN_DAYS ago reopens with one comment. Reopen first: a failed reopen posts nothing and is
   // tried on the next read, and a failed comment leaves the issue open, which ends the repeat. The closing times of the watcher's
-  // closed alert issues come from one search, made only once an urgent alert's issue asks for one.
+  // closed alert issues come from one search, made only once an urgent alert's issue asks for one. The search index can lag behind a
+  // reopen, so only an issue whose own state is closed counts.
   let closings: Map<number, string> | undefined;
   const closedAt = (n: number) => {
-    closings ??= new Map((JSON.parse(gh('issue', 'list', '-R', repo, '--state', 'closed', '--search', 'in:title "Security alert" author:@me', '--json', 'number,closedAt', '--limit', '1000')) as { number: number; closedAt: string }[]).map((i) => [i.number, i.closedAt]));
+    closings ??= new Map((JSON.parse(gh('issue', 'list', '-R', repo, '--state', 'closed', '--search', 'in:title "Security alert" author:@me', '--json', 'number,state,closedAt', '--limit', '1000')) as { number: number; state: string; closedAt: string }[]).filter((i) => i.state === 'CLOSED').map((i) => [i.number, i.closedAt]));
     return closings.get(n) ?? null;
   };
   let budget = ISSUES_PER_POLL;
