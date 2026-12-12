@@ -25,7 +25,7 @@ export const EFFORTS = ['medium', 'high', 'xhigh', 'max'];
 // A role's grade, weakest first: the grade table maps each to a model and effort per host.
 export const GRADES = ['fast', 'standard', 'frontier'] as const;
 // The monitor's roles: judge (the rubric scorers of score.mts), improve (the tune skill's improvement step) and analyze. Each spends this
-// machine's usage, so only the user or local config sets one; an unset one runs as the light role.
+// machine's usage, so only the user or local config sets one; an unset one runs as the light role of the layers before the project config.
 const MONITOR_ROLES = ['judge', 'improve', 'analyze'] as const;
 const ROLES = ['build', 'review', 'light', ...MONITOR_ROLES] as const;
 // The roles of one grade or candidate list; review holds a list of reviewers instead.
