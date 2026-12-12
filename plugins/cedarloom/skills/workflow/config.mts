@@ -5,7 +5,7 @@
 // layer that set it, then the features, the mode and the watcher's settings, and the layer that set each of them; a file it refuses prints each error and exits 1. With --hook, it prints the
 // SessionStart hook's JSON: a refused user config or project config is named in one warning and left out, and the other layers apply.
 // --host (claude, codex, antigravity or opencode) names the models the hook's host runs: a graded role's row on that host, else its
-// first candidate there; the hook adds that host's notes (hosts/<host>.md).
+// first candidate there, and each reviewer as pickReviewer() picks it; the hook adds that host's notes (hosts/<host>.md).
 import { execFileSync } from 'node:child_process';
 import { closeSync, constants, existsSync, fstatSync, openSync, readFileSync, readSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -15,6 +15,8 @@ import { parseArgs } from 'node:util';
 import { ADAPTERS } from '../../adapter/runtime.mts';
 import { gitProgram, program } from '../../hooks/git-program.mts';
 import { RULES } from '../../hooks/hook-config.mts';
+import { roomOf, routed, type Candidate as UsageCandidate, type Usage } from '../../watcher/account-usage.mts';
+import { readUsage, type HostUsage } from '../../watcher/host-usage.mts';
 import { HOST_OPEN, limitsOf, PRIORITY, type Limits, type Priority, type Watch as Watched } from '../../watcher/order.mts';
 
 // Rank for "never lower": the model first, then the effort. An effort below medium is refused on every host.
@@ -836,6 +838,22 @@ export const rank = (c: { model: string; effort?: string }) => MODELS.indexOf(c.
 const firstClaude = (list: Candidate[]) => list.find((c) => c.host === 'claude');
 const described = (c: Candidate) => [c.host, c.model, c.effort].filter(Boolean).join(' ');
 
+// The candidate a reviewer runs from a session on host: a candidate list's first one that runs there, on host or by its run line. A
+// grade runs its row on host or another host's row with a run line; that one takes the review when its usage room (read, only for
+// two or more and a usage reader on host) leads the row's by the build role's lead (routed()), or on equal room, as another vendor
+// than the session's builder.
+export function pickReviewer(r: Role, host: Host, grades: Grades, read: (hosts: UsageCandidate['host'][]) => HostUsage[] = readUsage): Candidate | undefined {
+  if (r.grade === undefined) return r.candidates.find((c) => c.host === host || c.run);
+  const row = grades[host]?.[r.grade];
+  const [first, ...others] = [...(row ? [candidate({ ...row, host })] : []), ...r.candidates.filter((c) => c.host !== host && c.run)];
+  if (!first || !others.length || !(USAGE_HOSTS as readonly string[]).includes(first.host)) return first;
+  const runnable = [first, ...others] as UsageCandidate[];
+  const usage: Usage = { state: 'on', hosts: read([...new Set(runnable.map((c) => c.host))]) };
+  const lead = routed(runnable, { graded: true, critical: false, usage, started: {} })[0] as Candidate;
+  const base = roomOf(usage, first as UsageCandidate);
+  return lead !== first || base === null ? lead : (others.find((c) => roomOf(usage, c as UsageCandidate) === base) ?? first);
+}
+
 // A checked candidate as resolved; a reviewer's Codex candidate gets its run line.
 function candidate({ host, model, effort }: Candidate, reviews = false): Candidate {
   const run = reviews && host === 'codex' ? { run: ['codex', 'exec', '--sandbox', 'read-only', '--skip-git-repo-check', '-m', model, '-c', `model_reasoning_effort="${effort}"`, '-'] } : {};
@@ -1107,10 +1125,15 @@ function main() {
   const onHost = (r: Role) => model(here(r));
   // A command shown in full would fill every session's context; its run line is in --json.
   const command = (r: { command: string }) => `command \`${shown(r.command.length > 100 ? `${r.command.slice(0, 100)}...` : r.command)}\``;
-  // On the hook's host a reviewer runs its first candidate that runs here: one on this host, or one with a run line.
+  // On the hook's host a reviewer runs the candidate pickReviewer() picks there; each host's usage is read once for all reviewers.
+  const readings = new Map<string, HostUsage>();
+  const read = (hosts: UsageCandidate['host'][]) => {
+    for (const h of readUsage(hosts.filter((h) => !readings.has(h)))) readings.set(h.host, h);
+    return hosts.map((h) => readings.get(h) as HostUsage);
+  };
   const runs = (r: Reviewer) => {
     if (!('candidates' in r)) return command(r);
-    const c = (r.grade === undefined ? undefined : here(r)) ?? r.candidates.find((c) => c.host === host || c.run);
+    const c = pickReviewer(r, host as Host, result.grades, read);
     return c ? described(c) : `review agent ${fallback}`;
   };
   const verifier = host === 'claude' ? model(result.verifier) : fallback;
