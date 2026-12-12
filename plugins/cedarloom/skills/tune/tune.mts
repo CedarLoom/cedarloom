@@ -1,5 +1,5 @@
 // The plan's measures of one window, as JSON, from the watcher's tasks.jsonl and watcher.log (docs/monitor.md#tune-measures). Reads
-// only; every measure is a number, 0 where the window holds nothing to measure.
+// only; every measure is a number or an object of numbers, 0 where the window holds nothing to measure.
 // Usage: node tune.mts [--since <n>m|h|d | <date>] [--until <n>m|h|d | <date>]   (default: the last 7 days)
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -28,8 +28,9 @@ function measures(events: Event[], log: string, from: string, until: string) {
   for (const r of jobs.flatMap((j) => j.tokens ?? [])) byHost[r.host] = (byHost[r.host] ?? 0) + total([r])!;
   const spent = Object.values(byHost).reduce((s, n) => s + n, 0);
   const perMerge = (n: number) => (merged.length ? Math.round(n / merged.length) : 0);
-  // A merged change's first try: one build or fix worker and no follow-up or conflict round.
-  const firstTry = merged.filter((t) => rounds(t) === 0 && t.jobs.filter((j) => j.kind === 'build' || j.kind === 'fix').length <= 1);
+  // A merged change's first try: one build or fix worker and no follow-up or conflict round. A run that stopped at its usage limit is
+  // part of the job that continues it, not a worker of its own.
+  const firstTry = merged.filter((t) => rounds(t) === 0 && t.jobs.filter((j) => (j.kind === 'build' || j.kind === 'fix') && j.outcome !== 'limit').length === 1);
   const held = holds(log).filter((h) => inWindow(h.at));
   const heldByReason: Record<string, number> = {};
   for (const h of held) heldByReason[h.kind] = (heldByReason[h.kind] ?? 0) + 1;

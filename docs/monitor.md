@@ -140,11 +140,11 @@ Counts miss judgment failures, so a model grades a sample of finished jobs by ru
 
 ### Tune measures
 
-`/tune` runs `node skills/tune/tune.mts [--since <time>] [--until <time>]` in the plugin folder, which reads `tasks.jsonl` and `watcher.log` and prints one JSON object for the window, the last 7 days by default. Both options take what `cedarloom tasks --since` takes. It counts the task records that ended in the window (a `limit` end apart), the jobs that ended in it, whatever their outcome, and the [held starts](#held-starts) logged in it. Every value is a number, 0 where the window holds nothing to measure:
+`/tune` runs `node skills/tune/tune.mts [--since <time>] [--until <time>]` in the plugin folder, which reads `tasks.jsonl` and `watcher.log` and prints one JSON object for the window, the last 7 days by default. Both options take what `cedarloom tasks --since` takes. It counts the task records that ended in the window (a `limit` end apart), the jobs that ended in it, whatever their outcome, and the [held starts](#held-starts) logged in it. Every measure is a number or an object of numbers, 0 where the window holds nothing to measure:
 
-- `tokensPerMerge`: the input, output and cache write tokens of every job in the window, failed, stopped and conflict jobs included, over the merged tasks; `tokensPerMergeByHost` splits it by host, so the hosts add up to it;
+- `tokensPerMerge`: the input, output and cache write tokens of every job in the window, failed, stopped and conflict jobs included, over the merged tasks; `tokensPerMergeByHost` splits it by host, so the hosts add up to it, up to rounding;
 - `merges` and `mergesPerDay`;
-- `firstTryRate`: the share of ended tasks that merged with one `build` or `fix` worker and no follow-up or conflict round;
+- `firstTryRate`: the share of ended tasks that merged with one `build` or `fix` worker (a run that stopped at its usage limit is part of the one that continues it) and no follow-up or conflict round;
 - `ownerStops`: the jobs that ended `stopped`;
 - `heldStarts` and `heldByReason`, counted by reason class as the report page counts them;
 - `medianHours`, over the merged tasks: `claimToPr` (from the claim, else the task's start, to the pull request), `prToOwner` and `ownerToMerge` (from the pull request to the first `needs-owner` phase and from there to the merge, over the tasks with one), `claimToMerge`;

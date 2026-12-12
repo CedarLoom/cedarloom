@@ -29,9 +29,10 @@ const merged = (issue, pr, opened, at, owner, questions) => ({ event: 'closed', 
 
 test('tune: the measures of a window with merged, failed and stopped tasks and held starts', () => {
   const out = tune([
-    // Issue 1 merges on its first try: claim to pull request 1 hour, to merge 4 hours.
+    // Issue 1 merges on its first try, its build paused at a usage limit: claim to pull request 1 hour, to merge 4 hours.
     claimed(1, '2026-11-01T09:00:00.000Z'),
-    ended(1, 'b1', 'build', '2026-11-01T09:00:00.000Z', '2026-11-01T10:00:00.000Z', null, tokens('claude', 1000)),
+    ended(1, 'b0', 'build', '2026-11-01T09:00:00.000Z', '2026-11-01T09:10:00.000Z', 'limit', []),
+    { ...ended(1, 'b1', 'build', '2026-11-01T09:20:00.000Z', '2026-11-01T10:00:00.000Z', null, tokens('claude', 1000)), first: 'b0' },
     merged(1, 10, '2026-11-01T10:00:00.000Z', '2026-11-01T13:00:00.000Z', [], 0),
     // Issue 2 takes a conflict round, a question and an owner phase: claim to pull request 2 hours, pull request to owner 4, owner to
     // merge 18, claim to merge 24.
@@ -64,7 +65,7 @@ test('tune: the measures of a window with merged, failed and stopped tasks and h
     heldByReason: { blocked: 1, 'hot file': 1 },
     medianHours: { claimToPr: 1.5, prToOwner: 4, ownerToMerge: 18, claimToMerge: 14 },
     ownerTouchesPerMerge: 1,
-    runs: { tasks: 4, jobs: 5, tokensUnread: 1, withOwner: 1 },
+    runs: { tasks: 4, jobs: 6, tokensUnread: 1, withOwner: 1 },
     window: { since: '2026-11-01T00:00:00.000Z', until: '2026-11-03T00:00:00.000Z' },
   });
 });
