@@ -44,7 +44,7 @@ git(join(root, 'a'), 'init', '--quiet');
 git(join(root, 'a'), 'remote', 'add', 'origin', 'git@github.com:o/a.git');
 
 // gh: pull request #7 of o/r is green and clean at the head in head.txt, and merged once a merge ran; o/a's open pull requests are
-// those in the file prs. Each call's arguments are logged on one line (only shell builtins and git: PATH holds bin and git's folder).
+// those in the file prs. Each call's arguments are logged on one line, and its input, if any, on the next (only shell builtins and git: PATH holds bin and git's folder).
 const bin = join(root, 'bin');
 mkdirSync(bin);
 const calls = join(root, 'gh.log');
@@ -54,6 +54,7 @@ writeFileSync(join(bin, 'gh'), `#!/bin/sh
 input=''
 while IFS= read -r line || [ -n "$line" ]; do input="$input $line"; done
 echo "$*" >> '${calls}'
+[ -z "$input" ] || echo "input:$input" >> '${calls}'
 read -r head < '${headFile}'
 case "$*" in
   "pr view 7 -R o/r --json number,"*) echo '{"number":7,"headRefName":"feat/7-x","headRefOid":"'"$head"'","baseRefName":"main","isDraft":false,"isCrossRepository":false,"labels":[],"statusCheckRollup":[{"name":"checks","workflowName":"ci","status":"COMPLETED","conclusion":"SUCCESS"}],"mergeStateStatus":"CLEAN"}' ;;
@@ -103,6 +104,7 @@ const memory = () => ({ scoped: new Map(), seen: new Map(), green: new Map(), la
 const conflicting = (n) => {
   const branch = `feat/${n}-x`;
   writeFileSync(prs, JSON.stringify([{ number: n, url: `https://github.com/o/a/pull/${n}`, title: 'x', author: { login: 'me' }, headRefName: branch, headRefOid: tip(branch), baseRefName: 'main', isDraft: false, isCrossRepository: false, labels: [], mergeable: 'CONFLICTING', mergeStateStatus: 'DIRTY', reviewDecision: '', statusCheckRollup: [{ name: 'checks', workflowName: 'ci', status: 'COMPLETED', conclusion: 'SUCCESS' }], createdAt: '2026-12-08T00:00:00Z', updatedAt: '2026-12-09T00:00:00Z' }]));
+  writeFileSync(calls, '');
   const lines = [];
   const log = console.log;
   console.log = (line) => lines.push(String(line).slice(25));
@@ -119,12 +121,18 @@ test('watcher merge: a conflict follow-up whose clean merge pushes with no worke
   assert.equal(git(origin, 'show', `${pushed}:a.txt`), '2');
   assert.equal(git(origin, 'show', `${pushed}:b.txt`), '2');
   assert.ok(!lines.some((l) => l.includes('follow-up held')), lines.join('\n'));
+  // Counted as the conflict follow-up at this head of main, so a conflict GitHub still reports reaches the safety stop.
+  const gh = readFileSync(calls, 'utf8');
+  assert.ok(gh.includes('pr comment 7 -R o/a --body-file -'), gh);
+  assert.match(gh, new RegExp(`CedarLoom conflict follow-up at main ${MAIN}: a merge conflict with main\\. The watcher merged the base in and pushed ${pushed}`));
 });
 
 test('watcher merge: a real conflict starts a worker, its conflict follow-up held only by the full worker cap, and pushes nothing', () => {
   const head = tip('feat/8-x');
   const lines = conflicting(8);
   assert.equal(tip('feat/8-x'), head);
+  // The merge in code fetched the head before it found the conflict.
+  assert.equal(git(join(root, 'a'), 'rev-parse', 'refs/remotes/origin/feat/8-x'), head);
   assert.ok(lines.some((l) => l.startsWith('o/a#8: follow-up held: ') && !l.includes('conflict follow-up runs')), lines.join('\n'));
   assert.ok(!lines.some((l) => l.includes('in code')), lines.join('\n'));
 });

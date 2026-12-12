@@ -1159,7 +1159,9 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
       if (d.action === 'follow-up' && 'conflict' in d) {
         try { pushed = mergeBase(clone(), pr, signs(pr.baseRefName)); } catch (e) { note(poll, `${at} merge`, `${pr.baseRefName} not merged in code: ${message(e)}`); }
       }
-      if (pushed !== null) {
+      if (pushed !== null && d.action === 'follow-up') {
+        // The comment counts it as the conflict follow-up at this head of the default branch, as decide reads one.
+        comment(repo, pr.number, countLine(d, [], pushed));
         line = `conflict follow-up: merged ${pr.baseRefName} in code and pushed ${pushed}, no worker`;
       } else if (d.action === 'follow-up') {
         const f = d;

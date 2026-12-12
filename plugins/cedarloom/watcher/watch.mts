@@ -27,13 +27,13 @@ const COUNT = /^CedarLoom follow-up \d+ of \d+\b/;
 // A merge conflict alone has its own count, one follow-up per head of the default branch: each move of it can bring a new conflict.
 const CONFLICT = 'CedarLoom conflict follow-up at';
 const MAX_CONFLICT_FOLLOW_UPS = 1;
-// The tail of a count comment when a worker starts; a rerun in place of a worker has another.
+// The tail of a count comment when a worker starts; a rerun or a merge in code in place of a worker has another.
 const WORKER = 'A worker is on it.';
 // A counted follow-up's comment when a worker started: the head it started on and its reasons.
 const STARTED = new RegExp(`${COUNT.source} at (\\S+): ([^]*)\\. ${WORKER.replace('.', '\\.')}`);
 // The comment the watcher posts for a follow-up, which COUNT or, for a conflict follow-up at "<default branch> <head>", CONFLICT counts.
-// reran: the runs the watcher reruns in place of a worker.
-export const countLine = (d: FollowUp, reran: string[] = []) => `${'n' in d ? `CedarLoom follow-up ${d.n} of ${MAX_FOLLOW_UPS} at ${d.head}` : `${CONFLICT} ${d.conflict}`}: ${d.reasons.join('; ')}. ${reran.length ? `The watcher reruns the failed jobs of ${reran.join(', ')}: the run failed outside the code.` : WORKER}`;
+// reran: the runs the watcher reruns in place of a worker; merged: the merge commit it pushed in place of a conflict follow-up's worker.
+export const countLine = (d: FollowUp, reran: string[] = [], merged?: string) => `${'n' in d ? `CedarLoom follow-up ${d.n} of ${MAX_FOLLOW_UPS} at ${d.head}` : `${CONFLICT} ${d.conflict}`}: ${d.reasons.join('; ')}. ${merged ? `The watcher merged the base in and pushed ${merged}: the merge applied cleanly.` : reran.length ? `The watcher reruns the failed jobs of ${reran.join(', ')}: the run failed outside the code.` : WORKER}`;
 // Whether a follow-up's reasons hold a merge conflict, which its worker resolves by merging the base in.
 export const conflicted = (reasons: string[]) => reasons.some((r) => r.startsWith('a merge conflict'));
 // The reason for a commit of the pull request without a verified signature on a base whose rules require signed commits; its worker re-signs.
