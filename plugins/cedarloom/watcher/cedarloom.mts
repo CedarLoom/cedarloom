@@ -142,18 +142,19 @@ function record(event: Event, at: string) {
 }
 const SCAN = fileURLToPath(new URL('../scan.mts', import.meta.url));
 // The tokens of job's sessions per host, model and account, the ids of those sessions and their failed and repeated tool calls (null
-// with features.scores off), as the usage scan reads them from the transcripts of its worktree since it started, and of the external
-// reviewers below its temporary folder as reviewer rows, on its host where the watcher started it; all unreadable, logged with why, where its status named no worktree, the scan refuses (monitor.scripts off, say) or finds
+// with features.scores off), as the usage scan reads them from the transcripts of its worktree since it started, on its host where the
+// watcher started it, and the tokens of the external reviewers below its temporary folder, on any host, as reviewer rows; all unreadable, logged with why, where its status named no worktree, the scan refuses (monitor.scripts off, say) or finds
 // no session: unreadable, not a job that spent nothing.
 export function spent(job: Pick<Job, 'repo' | 'job' | 'started' | 'host' | 'worktree' | 'temp'>): { tokens: Tokens[] | 'unreadable'; sessions: string[] | 'unreadable'; calls: Calls | 'unreadable' | null } {
   const none = (why: string) => { log(`${job.repo}: job ${job.job}: tokens not read: ${why}`); return { tokens: 'unreadable' as const, sessions: 'unreadable' as const, calls: 'unreadable' as const }; };
   if (!job.worktree) return none('its status named no worktree');
-  let scan: { usage: { session: string; kind: string; errors: number; repeats?: number }[]; tokens: (Tokens & { session: string })[] };
+  let scan: { usage: { session: string; kind: string; errors: number; repeats?: number; reviewer: boolean }[]; tokens: (Tokens & { session: string })[] };
   try { scan = JSON.parse(exec(process.execPath, [SCAN, '--json', '--since', job.started, ...(job.host ? ['--host', job.host] : []), '--worktree', job.worktree, ...(job.temp ? ['--temp', job.temp] : [])])); } catch (e) { return none(message(e)); }
-  // A session can have tool rows and no token row: an interrupted turn's <synthetic> model used no tokens.
-  const sessions = [...new Set([...scan.tokens, ...scan.usage].map((r) => r.session))];
+  // A session can have tool rows and no token row: an interrupted turn's <synthetic> model used no tokens. A reviewer's sessions and
+  // tool calls are not the worker's.
+  const sessions = [...new Set([...scan.tokens, ...scan.usage].filter((r) => !r.reviewer).map((r) => r.session))];
   if (!sessions.length) return none('no session found in its worktree since its start');
-  const tools = scan.usage.filter((r) => r.kind === 'tool');
+  const tools = scan.usage.filter((r) => r.kind === 'tool' && !r.reviewer);
   const calls = hookSettings().features.scores ? { failed: tools.reduce((s, r) => s + r.errors, 0), repeated: tools.reduce((s, r) => s + (r.repeats ?? 0), 0) } : null;
   return { tokens: tokensOf(scan.tokens), sessions, calls };
 }

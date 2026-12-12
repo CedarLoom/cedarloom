@@ -166,7 +166,7 @@ test('scan: --worktree keeps the sessions of one working folder, their tokens pe
   assert.deepEqual(JSON.parse(r.stdout).tokens.map((t) => `${t.host} ${t.account} ${t.input_tokens}`), ['claude ba36a4edd92d 10', 'claude e19576827aa4 50', 'claude e19576827aa4 5']);
 });
 
-test('scan: --temp keeps the sessions below the temporary folder as reviewer rows, their subagents too, beside those of --worktree', () => {
+test('scan: --temp keeps the sessions below the temporary folder as reviewer rows, their subagents too, on any host, beside those of --worktree and --host', () => {
   const root = mkdtempSync(join(tmpdir(), 'scan-temp-'));
   const transcript = (cwd, input, session, sub = '') => {
     const folder = join(root, 'claude', 'projects', cwd.replace(/[^a-zA-Z0-9]/g, '-'), sub);
@@ -178,7 +178,13 @@ test('scan: --temp keeps the sessions below the temporary folder as reviewer row
   transcript('/w/tmp-r/rev1', 5, 's2', join('s2', 'subagents'));
   // /w/tmp-r-x has a folder name that starts with the temporary folder's, and is not below it.
   transcript('/w/tmp-r-x', 40, 's3');
-  const r = spawn(ON, ['--worktree', '/w/job-r', '--temp', '/w/tmp-r'], { CLAUDE_CONFIG_DIR: join(root, 'claude') });
+  // A Codex reviewer below the temporary folder, and a Codex session in the worktree, which --host claude leaves out.
+  const codex = join(root, 'codex', 'sessions', '2026', '12', '02');
+  mkdirSync(codex, { recursive: true });
+  const rollout = (id, cwd, input) => [{ type: 'session_meta', payload: { id, cwd } }, { type: 'token_usage_record', payload: { model: 'gpt-x', response_id: `r-${id}`, usage: { input_tokens: input, output_tokens: 1 } } }].map((l) => `${JSON.stringify({ timestamp: '2026-12-02T08:00:00.000Z', ...l })}\n`).join('');
+  writeFileSync(join(codex, 'rollout-1.jsonl'), rollout('c1', '/w/tmp-r/rev2', 30));
+  writeFileSync(join(codex, 'rollout-2.jsonl'), rollout('c2', '/w/job-r', 50));
+  const r = spawn(ON, ['--worktree', '/w/job-r', '--temp', '/w/tmp-r', '--host', 'claude'], { CLAUDE_CONFIG_DIR: join(root, 'claude'), CODEX_HOME: join(root, 'codex') });
   assert.equal(r.status, 0, r.stderr);
-  assert.deepEqual(JSON.parse(r.stdout).tokens.map((t) => `${t.session} ${t.subagent} ${t.reviewer} ${t.input_tokens}`), ['s1 false false 10', 's2 false true 20', 's2 true true 5']);
+  assert.deepEqual(JSON.parse(r.stdout).tokens.map((t) => `${t.host} ${t.session} ${t.subagent} ${t.reviewer} ${t.input_tokens}`), ['claude s1 false false 10', 'claude s2 false true 20', 'claude s2 true true 5', 'codex c1 false true 30']);
 });

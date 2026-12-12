@@ -62,7 +62,7 @@ test('watcher: ended names sessions of its worktree with their tokens', () => {
   assert.deepEqual([event.sessions, event.tokens], [['s1', 's2', 's3'], [{ host: 'claude', model: 'claude-opus-5-5', account: null, subagent: false, reviewer: false, input_tokens: 20, output_tokens: 2, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 }]]);
 });
 
-test('watcher: scan temp folder: ended counts the sessions below the temporary folder its status names as reviewer rows', () => {
+test('watcher: scan temp folder: ended counts the tokens of the sessions below the temporary folder its status names as reviewer rows, and not their sessions', () => {
   const reply = (cwd, id, input) => JSON.stringify({ cwd, timestamp: new Date().toISOString(), type: 'assistant', message: { id, model: 'claude-opus-5-5', content: [], usage: { input_tokens: input, output_tokens: 1 } } });
   for (const [cwd, session, input] of [['/w/job-v', 'v1', 10], ['/w/tmp-v/review', 'v2', 20]]) {
     const folder = join(root, 'claude', 'projects', cwd.replace(/[^a-zA-Z0-9]/g, '-'));
@@ -76,7 +76,7 @@ console.log(JSON.stringify(cmd === 'status' ? { job: id, status: 'done', result:
 `);
   const [event] = poll([{ job: 'v', runtime: temp, repo: 'o/r', branch: 'fix/1-x', issue: 1, started, host: 'claude' }]);
   const row = (reviewer, input) => ({ host: 'claude', model: 'claude-opus-5-5', account: null, subagent: false, reviewer, input_tokens: input, output_tokens: 1, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 });
-  assert.deepEqual([event.sessions, event.tokens], [['v1', 'v2'], [row(false, 10), row(true, 20)]]);
+  assert.deepEqual([event.sessions, event.tokens], [['v1'], [row(false, 10), row(true, 20)]]);
 });
 
 test('watcher: ended keeps exit time, the newest transcript write, not the poll that found it', () => {

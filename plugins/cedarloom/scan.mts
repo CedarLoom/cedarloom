@@ -16,7 +16,7 @@ node scan.mts [--since <period>] [--host <host>] [--project <name>] [--worktree 
   --host           only the sessions of claude, codex or antigravity
   --project        only the sessions whose repository or folder name contains <name> (any case), or whose label is <name>
   --worktree       only the sessions whose working folder is <path>, as the watcher reads a worker's tokens
-  --temp           also the sessions whose working folder is <path> or below it, their token rows marked as a reviewer's
+  --temp           also the sessions whose working folder is <path> or below it, on any host, their rows marked as a reviewer's
   --hash-projects  label each repository and project with a short hash of its name instead of the name
   --json           print the counts as JSON instead of the Markdown table of the top tools, skills and subagents
 It reads transcripts and sessions.jsonl of the CedarLoom state folder and writes nothing. The output holds host names, names, counts,
@@ -133,6 +133,9 @@ async function scan(args: string[], scores: boolean) {
   if (values.host !== undefined && !(HOSTS as readonly string[]).includes(values.host)) throw new Refused(`--host takes ${HOSTS.join(', ')}, not ${values.host}`);
   const from = since(values.since);
   const filter = values.project?.toLowerCase();
+  const wanted = (host: Host) => values.host === undefined || values.host === host;
+  // A host whose transcripts are read: --host's, and with --temp each, for its sessions below that folder.
+  const scanned = (host: Host) => wanted(host) || values.temp !== undefined;
   const temp = values.temp;
   if (temp !== undefined && !isAbsolute(temp)) throw new Refused(`--temp takes an absolute path, not ${temp}`);
   // --temp: a working folder that is the temporary folder or below it, where a worker runs its external reviewers.
@@ -141,8 +144,9 @@ async function scan(args: string[], scores: boolean) {
     const path = relative(temp, folder);
     return path !== '..' && !path.startsWith(`..${sep}`) && !isAbsolute(path);
   };
-  // --worktree: a session's working folder, as each host names it; other sessions, those below --temp apart, are skipped before their transcript is read.
-  const elsewhere = (folder: unknown) => values.worktree !== undefined && folder !== values.worktree && !below(folder);
+  // A session skipped before its transcript is read, by its working folder as each host names it: one of another --host, or
+  // another --worktree; a session below --temp is kept on any host, since a worker runs a reviewer on another host there.
+  const skip = (host: Host, folder: unknown) => !below(folder) && (!wanted(host) || (values.worktree !== undefined && folder !== values.worktree));
   const usage = new Map<string, Usage>();
   const tokens = new Map<string, Tokens>();
   // A resumed or forked session repeats records of the session it continues: each message and tool call counts once, for the first file in name order.
@@ -151,7 +155,6 @@ async function scan(args: string[], scores: boolean) {
   const inputs = new Map<string, Set<string>>(); // per host and session: the hashes of its tool calls' tool and input
   let skipped = 0;
 
-  const wanted = (host: Host) => values.host === undefined || values.host === host;
   const recent = (file: string) => { try { return statSync(file).mtimeMs >= from; } catch { return false; } };
   const dayOf = (stamp: unknown) => {
     const at = typeof stamp === 'string' ? Date.parse(stamp) : NaN;
@@ -204,9 +207,10 @@ async function scan(args: string[], scores: boolean) {
   const claude = join(process.env['CLAUDE_CONFIG_DIR'] || join(homedir(), '.claude'), 'projects');
   const accounts = new Map<string, string>();
   const away = new Set<string>();
-  for (const folder of wanted('claude') ? entries(claude, false) : []) {
+  for (const folder of scanned('claude') ? entries(claude, false) : []) {
     // A session below --temp has a folder named as the temporary folder or a longer name starting with it.
-    if (values.worktree !== undefined && folder !== folderOf(values.worktree) && !(temp !== undefined && (folder === folderOf(temp) || folder.startsWith(`${folderOf(temp)}-`)))) continue;
+    const tempFolder = temp !== undefined && (folder === folderOf(temp) || folder.startsWith(`${folderOf(temp)}-`));
+    if (!tempFolder && (!wanted('claude') || (values.worktree !== undefined && folder !== folderOf(values.worktree)))) continue;
     let found: string[];
     try { found = readdirSync(join(claude, folder), { encoding: 'utf8', recursive: true }).sort(); } catch { continue; }
     for (const entry of found) {
@@ -221,11 +225,11 @@ async function scan(args: string[], scores: boolean) {
       let account = accounts.get(session) ?? null;
       // --worktree: the folder name stands for other paths too (job_a for job-a), so the session's first working folder decides; its
       // subagents' transcripts, read after it in name order, follow it.
-      let checked = values.worktree === undefined || entry.includes(sep);
+      let checked = (values.worktree === undefined && wanted('claude')) || entry.includes(sep);
       for await (const line of records(file) as AsyncIterable<Line | null>) {
         if (!checked && typeof line?.cwd === 'string') {
           checked = true;
-          if (elsewhere(line.cwd)) {
+          if (skip('claude', line.cwd)) {
             away.add(session);
             break;
           }
@@ -283,14 +287,14 @@ async function scan(args: string[], scores: boolean) {
   // Codex: <CODEX_HOME>/sessions/<year>/<month>/<day>/rollout-*.jsonl, one per session, whose session_meta record names its folder;
   // a subagent's file names its parent thread and counts for that session, marked as a subagent's.
   const codex = join(process.env['CODEX_HOME'] || join(homedir(), '.codex'), 'sessions');
-  for (const entry of wanted('codex') ? entries(codex, true) : []) {
+  for (const entry of scanned('codex') ? entries(codex, true) : []) {
     const file = join(codex, entry);
     if (!entry.endsWith('.jsonl') || !recent(file)) continue;
     let count: Counter | undefined;
     for await (const line of records(file) as AsyncIterable<CodexLine | null>) {
       const p = line?.payload;
       if (line?.type === 'session_meta' && !count) {
-        if (elsewhere(p?.cwd)) break;
+        if (skip('codex', p?.cwd)) break;
         const folder = typeof p?.cwd === 'string' && p.cwd ? folderOf(p.cwd) : 'other';
         const parent = p?.source?.subagent?.thread_spawn?.parent_thread_id;
         const session = name(parent ?? p?.id);
@@ -344,13 +348,13 @@ async function scan(args: string[], scores: boolean) {
   // Antigravity: brain/<conversation>/.system_generated/logs/transcript_full.jsonl, one per conversation, whose database in
   // conversations/ names its workspace. A subagent runs as a conversation of its own and counts as its own session, not marked as a subagent's.
   const antigravity = join(homedir(), '.gemini', 'antigravity-cli');
-  const conversations = wanted('antigravity') ? entries(join(antigravity, 'brain'), false) : [];
+  const conversations = scanned('antigravity') ? entries(join(antigravity, 'brain'), false) : [];
   const Sqlite = conversations.length ? await sqlite() : undefined;
   for (const id of conversations) {
     const file = join(antigravity, 'brain', id, '.system_generated', 'logs', 'transcript_full.jsonl');
     if (!Sqlite || !recent(file)) continue;
     const folder = workspace(Sqlite, join(antigravity, 'conversations', `${id}.db`));
-    if (elsewhere(folder)) continue;
+    if (skip('antigravity', folder)) continue;
     const session = name(id);
     const project = folder === undefined ? 'other' : folderOf(folder);
     read.push([project, session]);
@@ -403,7 +407,8 @@ async function scan(args: string[], scores: boolean) {
     return kept(project, repo) ? [{ host, project: shown(project), repo: repo === null ? null : shown(repo), ...row }] : [];
   });
   // A reviewer's session: its first working folder is below --temp.
-  const rows = { usage: sorted(usage), tokens: sorted(tokens).map((row) => ({ ...row, reviewer: below(cwds.get(row.session)?.[0]) })) };
+  const marked = <T extends { session: string }>(row: T) => ({ ...row, reviewer: below(cwds.get(row.session)?.[0]) });
+  const rows = { usage: sorted(usage).map(marked), tokens: sorted(tokens).map(marked) };
   const report = {
     schema_version: SCHEMA_VERSION,
     since: values.since === 'all' ? null : new Date(from).toISOString(),
