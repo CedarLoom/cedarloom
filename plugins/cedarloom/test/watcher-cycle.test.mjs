@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { initRepo } from './git-repo.mjs';
+import { SPEC } from './spec.mjs';
 
 // One state folder per test file: the watcher reads XDG_STATE_HOME once, on import.
 const root = mkdtempSync(join(tmpdir(), 'watcher-cycle-'));
@@ -93,7 +94,7 @@ console.log(JSON.stringify(args[0] === 'start' ? { job: 'job-' + branch.split('/
 `);
   writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ runtime: recording, maxWorkers: 2, readyIssues: { enabled: true }, watch: { repos: { 'o/r': { path: clone } } } }));
   const head = `{"target":{"oid":"${'d'.repeat(40)}","statusCheckRollup":{"state":"SUCCESS"},"history":{"nodes":[]}}}`;
-  const listed = issues.map((i) => ({ number: i.number, title: i.title, labels: i.labels, createdAt: i.created_at, updatedAt: '2026-12-09T00:00:00Z', body: '' }));
+  const listed = issues.map((i) => ({ number: i.number, title: i.title, labels: i.labels, createdAt: i.created_at, updatedAt: '2026-12-09T00:00:00Z', body: SPEC }));
   const gh = readFileSync(join(bin, 'gh'), 'utf8');
   writeFileSync(join(bin, 'gh'), `#!/bin/sh
 cat > /dev/null
@@ -103,7 +104,7 @@ case "$*" in
   *"r0: repository"*) echo '{"data":{"r0":{"defaultBranchRef":${head}}}}' ;;
   *defaultBranchRef*) echo '{"data":{"repository":{"defaultBranchRef":{"name":"main",${head.slice(1, -1)}},"f0":null,"f1":null,"f2":null,"f3":null}}}' ;;
   *closedByPullRequestsReferences*) echo '{"data":{"repository":{"issue":{"state":"OPEN","labels":{"nodes":[]},"closedByPullRequestsReferences":{"nodes":[]}}}}}' ;;
-  "issue list -R o/r"*) echo '${JSON.stringify(listed)}' ;;
+  "issue list -R o/r"*) printf '%s\\n' '${JSON.stringify(listed)}' ;;
   *collaborators/me/permission*) echo '{"permission":"admin"}' ;;
   *timeline*) echo '{"label":"cl:ready","actor":"me"}' ;;
   *--slurp*) echo '[[]]' ;;

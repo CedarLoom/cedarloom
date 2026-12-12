@@ -6,6 +6,7 @@
 // it early, as an event does, and that poll reads the ready issues too.
 // Usage: node cedarloom.mts start | stop | end | status | list | poll
 import { execFile, execFileSync, spawn } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, statfsSync, statSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, sep } from 'node:path';
@@ -22,6 +23,7 @@ import { BRANCH, escaped, repoOf } from './policy.mjs';
 import { trusts, writers } from '../pipeline/precheck.mjs';
 import { agentPost, byAgent } from '../pipeline/thread.mjs';
 import { hookSettings, secretUrl } from '../skills/workflow/config.mts';
+import { size } from '../skills/workflow/text.mts';
 import { THREADS, UNRESOLVED } from '../skills/workflow/threads.mts';
 import { alertBrief, issueText, KINDS, retry, todo, triage, type Alert, type Handled, type Kind, type OpenPr, type RawAlert } from './alerts.mts';
 import { cleanAgentWorktrees, cleanBranches, cleanUnlisted, heldPaths, nextCleanup, pruneDependencies, retire, staleContainers, sweepSessions } from './cleanup.mts';
@@ -29,7 +31,7 @@ import { listeners, waker } from './events.mts';
 import { ANSWERS, readings, step, type Incident } from './machine.mts';
 import { enabledOf, limitsOf, priorityOf, scopeRoom, startInOrder, type Limits, type Priority, type Scope, type Start, type Watch } from './order.mts';
 import { ENTRY, resolve } from './queue.mts';
-import { parkedBehind, paths, pick, priority, PRIORITIES, size, tier, workerBrief, type Item, type Open } from './ready.mts';
+import { parkedBehind, paths, pick, priority, PRIORITIES, tier, workerBrief, type Item, type Open } from './ready.mts';
 import { supervise } from './supervisor.mts';
 import { closing, tokensOf, type Calls, type Event, type Outcome, type Tokens } from './tasks.mts';
 import { kept, mergesSince, runBrief, runReport, RUNS, runTitle, scheduled, trigger, type Kept, type Run, type Schedules } from './schedules.mts';
@@ -102,6 +104,8 @@ const QUEUE = join(DIR, 'queue.json');
 const ORDER = join(DIR, 'order.json');
 // ready.json: each repository's ready issues as its last ready read found them (pollIssues), which the cedarloom command's overview prints.
 const READY = join(DIR, 'ready.json');
+// ready-comments.json: per repository, each issue whose body failed the ready check and the hash of the body it got a comment on (readyComments).
+const READY_COMMENTS = join(DIR, 'ready-comments.json');
 // The queue's key in issuesRead, which no owner/repo is.
 const QUEUE_READ = 'queue';
 // limits.json: each host at its usage limit and its reset time (ISO), before which it gets no start (limitEnd).
@@ -1400,10 +1404,11 @@ function pollIssues(repo: string, clone: () => string, base: string, prs: Pr[], 
   const blockers = (n: number) => openBlockers(repo, n).map((b) => (b.toLowerCase().startsWith(`${repo.toLowerCase()}#`) ? b.slice(repo.length) : b));
   const open = openFiles(repo, prs, poll).filter((o) => !idle.has(o.by));
   // A queued issue's blockers were read with the queue: it comes here only once none is open.
-  const candidates = issues.map((i) => ({ number: i.number, labels: i.labels, named: paths(i.body), ...(i.queued !== undefined ? { queued: i.queued, labeler: null, blockers: [] } : free(i) ? { labeler: labeler(i.number, i.updatedAt), blockers: blockers(i.number) } : { labeler: null, blockers: [] }) }));
+  const candidates = issues.map((i) => ({ number: i.number, labels: i.labels, named: paths(i.body), body: i.body, ...(i.queued !== undefined ? { queued: i.queued, labeler: null, blockers: [] } : free(i) ? { labeler: labeler(i.number, i.updatedAt), blockers: blockers(i.number) } : { labeler: null, blockers: [] }) }));
   const blockersRead = (i: (typeof issues)[number]) => (free(i) || i.queued !== undefined ? candidates.find((c) => c.number === i.number)?.blockers ?? null : null);
   board(blockersRead);
   const { picked, skipped } = pick(candidates, { trusted: writes, ...limit, hot, open });
+  readyComments(repo, issues, skipped.flatMap((s) => (s.problems ? [{ number: s.number, problems: s.problems }] : [])), labelled, poll);
   for (const { number, reason } of skipped) {
     if (reason === `it waits for ${limit.waits}`) waiting();
     const i = issues.find((i) => i.number === number), c = candidates.find((c) => c.number === number);
@@ -1457,6 +1462,28 @@ function pollIssues(repo: string, clone: () => string, base: string, prs: Pr[], 
       note(poll, `${repo}#${n}`, `build worker ${job.job} started on ${brief.branch}${claim}`);
     });
   }
+}
+
+// One comment per body version on each issue whose body fails the ready check, naming its problems: an edited body is checked again on
+// the next read. ready-comments.json keeps the versions commented on across restarts; a labelled read drops the issues it no longer
+// lists. A failed comment is tried again on the next read; an unreadable file starts over, so each failing issue gets its comment again.
+function readyComments(repo: string, issues: { number: number; body: string }[], failing: { number: number; problems: string[] }[], labelled: boolean, poll: Poll) {
+  let all: Record<string, Record<string, string>> = {};
+  try {
+    const kept = readJson<unknown>(READY_COMMENTS, {});
+    if (kept && typeof kept === 'object' && !Array.isArray(kept)) all = kept as typeof all;
+  } catch { /* starts over */ }
+  const mine = Object.fromEntries(Object.entries(all[repo.toLowerCase()] ?? {}).filter(([n]) => !labelled || issues.some((i) => String(i.number) === n)));
+  for (const { number, problems } of failing) {
+    const hash = createHash('sha256').update(issues.find((i) => i.number === number)?.body ?? '').digest('hex');
+    if (mine[number] === hash) continue;
+    const text = `No CedarLoom worker starts for this issue yet: its body fails the ready check.\n\n${problems.map((p) => `- ${p}`).join('\n')}\n\nEdit the body to fix them, and the watcher checks it again on its next ready read.`;
+    try {
+      ghRun(['issue', 'comment', String(number), '-R', repo, '--body-file', '-'], agentPost(text));
+      mine[number] = hash;
+    } catch (e) { note(poll, `${key(repo, number)} ready check`, `comment failed: ${message(e)}`); }
+  }
+  try { writeJson(READY_COMMENTS, { ...all, [repo.toLowerCase()]: mine }); } catch (e) { note(poll, 'ready comments', `not written: ${message(e)}`); }
 }
 
 // The files each open pull request changes: one GraphQL query per poll for those whose head is not read yet, kept by head.

@@ -1,12 +1,13 @@
 // The watcher's ready issues (docs/watcher.md#ready-issues), without I/O: which issues start a build worker, and the brief each
 // worker gets, with only the issue text whose author trusted(item) accepts.
 import { byAgent } from '../pipeline/thread.mjs';
+import { ready } from '../skills/workflow/text.mts';
 import { NEEDS_OWNER, SESSION } from './watch.mts';
 
 // An open issue with the ready label, the login of whoever last added that label (from its timeline), or null when no event names one,
-// its open blocking issues (`#12`, or `owner/repo#12` in another repository), and the files it names (named). queued: its position in
-// the owner's local queue, which needs no label: the owner put it there on this machine.
-export type ReadyIssue = { number: number; labels: { name: string }[]; labeler: string | null; blockers: string[]; named: string[]; queued?: number };
+// its open blocking issues (`#12`, or `owner/repo#12` in another repository), the files it names (named) and its body. queued: its
+// position in the owner's local queue, which needs no label: the owner put it there on this machine.
+export type ReadyIssue = { number: number; labels: { name: string }[]; labeler: string | null; blockers: string[]; named: string[]; body: string; queued?: number };
 // What changes files now: an open pull request (`#12`) and the files it changes.
 export type Open = { by: string; files: string[] };
 
@@ -16,8 +17,6 @@ export const PRIORITIES = [['cl:p1', 'CedarLoom priority 1: starts before cl:p2'
 export const priority = (labels: { name: string }[]) => labels.map((l) => l.name.toLowerCase()).filter((n) => /^cl:p\d{1,9}$/.test(n)).sort((a, b) => Number(a.slice(4)) - Number(b.slice(4)))[0] ?? null;
 // An issue's priority: the number of its priority label, 2 without one.
 const rank = (issue: ReadyIssue) => Number(priority(issue.labels)?.slice(4) ?? 2);
-// The value of an issue body's Size line (`**Size:** M`), null without one.
-export const size = (body: string) => /^[*_ \t]*Size[*_]*:[*_]*[ \t]*(\S.*?)[ \t]*$/im.exec(body)?.[1] ?? null;
 
 // The paths an issue's body names: each word with a / or a file extension, without a leading ./ or / and trailing punctuation, and
 // a link to a file on GitHub (`.../blob/<ref>/<path>`) as its path.
@@ -33,11 +32,11 @@ export const tier = (issue: ReadyIssue, open: Open[]) => rank(issue) * 2 + Numbe
 
 // The issues that start a build worker now and why each other one waits. trusted(login): write access to the repository; room: the
 // issues the worker cap allows now (the limits per scope hold each picked issue as its start comes); waits: what an issue past the room
-// waits for; hot: the repository's hotFiles; open: the open pull requests. An issue that names a hot file waits
-// while an open pull request or an issue picked before it changes that file. Queued issues go first in queue order, then by tier, then
-// the oldest.
-export function pick(issues: ReadyIssue[], { trusted, room, waits, hot, open }: { trusted: (login: string) => boolean; room: number; waits: string; hot: string[]; open: Open[] }): { picked: number[]; skipped: { number: number; reason: string }[] } {
-  const picked: number[] = [], skipped: { number: number; reason: string }[] = [];
+// waits for; hot: the repository's hotFiles; open: the open pull requests. An issue whose body fails the ready check (text.mts ready)
+// waits with its problems. An issue that names a hot file waits while an open pull request or an issue picked before it changes that
+// file. Queued issues go first in queue order, then by tier, then the oldest.
+export function pick(issues: ReadyIssue[], { trusted, room, waits, hot, open }: { trusted: (login: string) => boolean; room: number; waits: string; hot: string[]; open: Open[] }): { picked: number[]; skipped: { number: number; reason: string; problems?: string[] }[] } {
+  const picked: number[] = [], skipped: { number: number; reason: string; problems?: string[] }[] = [];
   const holders = [...open];
   const tiers = new Map(issues.map((issue) => [issue, tier(issue, open)]));
   const queued = (i: ReadyIssue) => i.queued ?? Number.MAX_SAFE_INTEGER;
@@ -48,10 +47,12 @@ export function pick(issues: ReadyIssue[], { trusted, room, waits, hot, open }: 
     const untrusted = issue.queued !== undefined ? null
       : issue.labeler === null ? 'no label event names who marked it ready'
       : !trusted(issue.labeler) ? `marked ready by ${issue.labeler}, who has no write access` : null;
+    const problems = labels.includes(SESSION) || labels.includes(NEEDS_OWNER) || untrusted ? [] : ready(issue.body);
     const reason = labels.includes(SESSION) ? `a worker holds it (${SESSION})`
       : labels.includes(NEEDS_OWNER) ? `it waits for the owner (${NEEDS_OWNER})`
-      : untrusted ?? (issue.blockers.length ? `blocked by ${issue.blockers.join(', ')}` : held ?? (picked.length >= room ? `it waits for ${waits}` : null));
-    if (reason) skipped.push({ number: issue.number, reason });
+      : untrusted ?? (problems.length ? `its body fails the ready check: ${problems.join('; ')}`
+      : issue.blockers.length ? `blocked by ${issue.blockers.join(', ')}` : held ?? (picked.length >= room ? `it waits for ${waits}` : null));
+    if (reason) skipped.push({ number: issue.number, reason, ...(problems.length ? { problems } : {}) });
     else {
       picked.push(issue.number);
       holders.push({ by: `#${issue.number}`, files: mine });

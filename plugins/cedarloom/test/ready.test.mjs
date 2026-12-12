@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { parkedBehind, paths, pick, workerBrief } from '../watcher/ready.mts';
+import { SPEC } from './spec.mjs';
 
-const issue = (number, labeler, labels = [], blockers = [], named = []) => ({ number, labeler, blockers, named, labels: labels.map((name) => ({ name })) });
+const issue = (number, labeler, labels = [], blockers = [], named = [], body = SPEC) => ({ number, labeler, blockers, named, body, labels: labels.map((name) => ({ name })) });
 const trusted = (login) => login === 'owner' || login === 'collab';
 
 test('ready: a worker starts only for issues a person with write access marked ready, unclaimed, oldest first, within the room', () => {
@@ -39,6 +40,17 @@ test('ready: an issue with an open blocking issue waits, in this repository or a
   const { picked, skipped } = pick([issue(3, 'owner', [], ['#2', 'acme/lib#7']), issue(4, 'owner')], { trusted, waits: 'room', room: 5, hot: [], open: [] });
   assert.deepEqual(picked, [4]);
   assert.deepEqual(skipped, [{ number: 3, reason: 'blocked by #2, acme/lib#7' }]);
+});
+
+test('ready check skip: an issue whose body fails the ready check waits with its problems, also a queued one, and an unchecked claimed one names its claim', () => {
+  const issues = [issue(1, 'owner', [], [], [], '**Goal:** Add it?\n\n**Size:** L\n'), { ...issue(2, null, [], [], [], ''), queued: 0 }, issue(3, 'owner', ['cl:session'], [], [], ''), issue(4, 'owner')];
+  const { picked, skipped } = pick(issues, { trusted, waits: 'room', room: 5, hot: [], open: [] });
+  assert.deepEqual(picked, [4]);
+  assert.deepEqual(skipped, [
+    { number: 2, reason: 'its body fails the ready check: size: no Size line, not S or M (split larger work into several issues); done: 0 items, not 1 to 4', problems: ['size: no Size line, not S or M (split larger work into several issues)', 'done: 0 items, not 1 to 4'] },
+    { number: 1, reason: 'its body fails the ready check: size: L, not S or M (split larger work into several issues); done: 0 items, not 1 to 4; open question (decide it before ready): "**Goal:** Add it?..."', problems: ['size: L, not S or M (split larger work into several issues)', 'done: 0 items, not 1 to 4', 'open question (decide it before ready): "**Goal:** Add it?..."'] },
+    { number: 3, reason: 'a worker holds it (cl:session)' },
+  ]);
 });
 
 test('ready: an issue naming a hot file that an open pull request or an earlier pick changes waits, and issues overlapping no open pull request go first', () => {

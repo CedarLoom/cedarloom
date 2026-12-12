@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { initRepo } from './git-repo.mjs';
+import { SPEC } from './spec.mjs';
 
 // One state folder per test file: the watcher reads XDG_STATE_HOME once, on import.
 const root = mkdtempSync(join(tmpdir(), 'watcher-order-'));
@@ -27,23 +28,25 @@ console.log(JSON.stringify(args[0] === 'start' ? { job: 'job-' + args[args.index
 mkdirSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom'), { recursive: true });
 writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, runtime: adapter, readyIssues: { enabled: true }, watch: { repos: { 'o/hi': { path: clone('hi'), priority: 'high' }, 'o/lo': { path: clone('lo'), priority: 'low' } } } }));
 
-// gh: both default branches green, no pull requests or alerts; o/hi has ready issue #2 (no priority label), o/lo ready issue #1
-// (cl:p1) and open issue #3 without the label; me marked each ready and has write access; no issue has a blocker. o/lo's open pull
-// requests are those of prs-lo.json, none without it.
+// gh: both default branches green, no pull requests or alerts; o/hi has ready issue #2 (no priority label), or those of
+// issues-hi.json, o/lo ready issue #1 (cl:p1) and open issue #3 without the label; me marked each ready and has write access; no issue
+// has a blocker; each body passes the ready check. o/lo's open pull requests are those of prs-lo.json, none without it. Issue comments
+// go to the file comments, each its arguments and body.
 const bin = join(root, 'bin');
 mkdirSync(bin);
 const head = '{"target":{"oid":"' + 'd'.repeat(40) + '","statusCheckRollup":{"state":"SUCCESS"},"history":{"nodes":[{"oid":"' + 'd'.repeat(40) + '","author":{"email":"me@example.com"}}]}}}';
-const issue = (n, labels, createdAt, body = '') => `{"number":${n},"title":"Issue ${n}","labels":[${labels.map((l) => `{"name":"${l}"}`).join(',')}],"createdAt":"${createdAt}","updatedAt":"2026-12-09T00:00:00Z","body":${JSON.stringify(body)}}`;
+const issue = (n, labels, createdAt, body = SPEC) => `{"number":${n},"title":"Issue ${n}","labels":[${labels.map((l) => `{"name":"${l}"}`).join(',')}],"createdAt":"${createdAt}","updatedAt":"2026-12-09T00:00:00Z","body":${JSON.stringify(body)}}`;
 writeFileSync(join(bin, 'gh'), `#!/bin/sh
-cat > /dev/null
+in=$(cat)
 case "$*" in
   "api user --jq .login") echo me ;;
   *"r0: repository"*) echo '{"data":{"r0":{"defaultBranchRef":${head}},"r1":{"defaultBranchRef":${head}}}}' ;;
-  *closedByPullRequestsReferences*n=3*) echo '{"data":{"repository":{"issue":{"state":"OPEN","title":"Issue 3","createdAt":"2026-12-08T00:00:00Z","updatedAt":"2026-12-09T00:00:00Z","body":"","labels":{"nodes":[]},"closedByPullRequestsReferences":{"nodes":[]}}}}}' ;;
+  *closedByPullRequestsReferences*n=3*) printf '%s\\n' '{"data":{"repository":{"issue":{"state":"OPEN","title":"Issue 3","createdAt":"2026-12-08T00:00:00Z","updatedAt":"2026-12-09T00:00:00Z","body":${JSON.stringify(SPEC)},"labels":{"nodes":[]},"closedByPullRequestsReferences":{"nodes":[]}}}}}' ;;
   *"files(first: 100)"*) echo '{"data":{"repository":{}}}' ;;
   *defaultBranchRef*) echo '{"data":{"repository":{"defaultBranchRef":{"name":"main",${head.slice(1, -1)}},"f0":null,"f1":null,"f2":null,"f3":null}}}' ;;
-  "issue list -R o/hi"*) echo '[${issue(2, [], '2026-11-01T00:00:00Z')}]' ;;
-  "issue list -R o/lo"*) echo '[${issue(1, ['cl:p1'], '2026-10-01T00:00:00Z', '**Size:** S')}]' ;;
+  "issue list -R o/hi"*) cat '${join(root, 'issues-hi.json')}' 2>/dev/null || printf '%s\\n' '[${issue(2, [], '2026-11-01T00:00:00Z')}]' ;;
+  "issue list -R o/lo"*) printf '%s\\n' '[${issue(1, ['cl:p1'], '2026-10-01T00:00:00Z')}]' ;;
+  "issue comment"*) printf '%s\\n%s\\n' "$*" "$in" >> '${join(root, 'comments')}' ;;
   *collaborators/me/permission*) echo '{"permission":"admin"}' ;;
   *timeline*) echo '{"label":"cl:ready","actor":"me"}' ;;
   *--slurp*) echo '[[]]' ;;
@@ -138,4 +141,25 @@ test('watcher scheduled runs: a due maintain run waits while a pickable ready is
   writeFileSync(join(dir, 'queue.json'), '[]');
   run([fix]);
   assert.deepEqual(JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8')).filter((j) => j.schedule).map((j) => [j.repo, j.schedule]), [['o/lo', 'maintain']]);
+});
+
+test('watcher ready comment: an issue whose body fails the ready check waits with one comment per body version, none again after a restart', () => {
+  writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, runtime: adapter, readyIssues: { enabled: true }, watch: { repos: { 'o/hi': { path: join(root, 'hi') }, 'o/lo': { enabled: false } } } }));
+  writeFileSync(join(dir, 'queue.json'), '[]');
+  const body = (text) => writeFileSync(join(root, 'issues-hi.json'), `[${issue(2, [], '2026-11-01T00:00:00Z', text)}]`);
+  const comments = join(root, 'comments');
+  body('**Size:** L\n');
+  try {
+    // Each run starts with an empty memory, as a restarted watcher does.
+    const { lines, started } = run();
+    assert.deepEqual(started, []);
+    assert.ok(lines.includes('o/hi#2: not picked: its body fails the ready check: size: L, not S or M (split larger work into several issues); done: 0 items, not 1 to 4'), lines.join('\n'));
+    run();
+    assert.equal(readFileSync(comments, 'utf8'), 'issue comment 2 -R o/hi --body-file -\nNo CedarLoom worker starts for this issue yet: its body fails the ready check.\n\n- size: L, not S or M (split larger work into several issues)\n- done: 0 items, not 1 to 4\n\nEdit the body to fix them, and the watcher checks it again on its next ready read.\n\n<!-- cedarloom: agent -->\n');
+    body('**Size:** M\n');
+    run();
+    run();
+    assert.equal(readFileSync(comments, 'utf8').split('issue comment 2 -R o/hi').length - 1, 2);
+    assert.ok(readFileSync(comments, 'utf8').endsWith('ready check.\n\n- done: 0 items, not 1 to 4\n\nEdit the body to fix them, and the watcher checks it again on its next ready read.\n\n<!-- cedarloom: agent -->\n'));
+  } finally { rmSync(join(root, 'issues-hi.json')); rmSync(comments, { force: true }); }
 });
