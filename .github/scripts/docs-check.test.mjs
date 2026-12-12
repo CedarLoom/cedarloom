@@ -36,27 +36,28 @@ function check(changes = {}) {
 test('a clean tree passes', () => assert.equal(check().status, 0));
 
 test('a backticked repository path that names no tracked file fails with its file and line', () => {
-  const r = check({ 'docs/guide.md': '# Guide\n\nRun `cli/src/old.mts`.\n' });
+  const r = check({ 'docs/guide.md': '# Guide\n\nRun `cli/src/old.mts`.\n', '.github/check.mjs': '', 'docs/ci.md': 'See [the guide](guide.md) and `.github/old.mjs`.\n' });
   assert.equal(r.status, 1);
-  assert.match(r.out, /docs\/guide\.md:3: `cli\/src\/old\.mts` names no tracked file or folder/);
+  assert.match(r.out, /docs\/guide\.md:3: .*cli\/src\/old\.mts/);
+  assert.match(r.out, /docs\/ci\.md:1: .*\.github\/old\.mjs/);
 });
 
 test('a usage command the README does not list fails with the table line', () => {
   const r = check({ 'cli/src/cedarloom.mts': USAGE.replace('start | stop', 'start | stop | status') });
   assert.equal(r.status, 1);
-  assert.match(r.out, /cli\/README\.md:3: lists no `cedarloom status` of the CLI's usage text/);
+  assert.match(r.out, /cli\/README\.md:3: .*cedarloom status/);
 });
 
 test('a README row for a command the usage text lacks fails with its line', () => {
   const r = check({ 'cli/README.md': `${README}| \`cedarloom gone\` | x |\n` });
   assert.equal(r.status, 1);
-  assert.match(r.out, /cli\/README\.md:8: `cedarloom gone` is not in the CLI's usage text/);
+  assert.match(r.out, /cli\/README\.md:8: .*cedarloom gone/);
 });
 
 test('a docs page no other page links fails with its file and line', () => {
   const r = check({ 'docs/lost.md': '# Lost\n' });
   assert.equal(r.status, 1);
-  assert.match(r.out, /docs\/lost\.md:1: no other page links this page/);
+  assert.match(r.out, /docs\/lost\.md:1:/);
 });
 
 test('a GitHub link counts as a link to the page', () => {

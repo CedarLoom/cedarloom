@@ -4,10 +4,10 @@
 //   file, or (in a plugin) at the plugin's root; it holds when the whole path is tracked from one of them,
 // - a command of the CLI's usage text that the command table of cli/README.md does not list, or a row there for a command
 //   the usage text does not have,
-// - a page in docs/ that no other tracked Markdown page links, by relative path or GitHub URL.
+// - a page in docs/ that no other tracked Markdown page links, by relative path or GitHub URL, and the site does not publish.
 // Usage: node .github/scripts/docs-check.mjs [<repository folder>]
 import { spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, posix, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { linesOf, links, pathOf, prose } from '../../plugins/cedarloom/skills/audit/token-budget.mts';
@@ -16,11 +16,12 @@ import { isMain } from './main.mjs';
 // Paths the docs name in a repository CedarLoom works in, or in a plugin folder or a build, not in this repository.
 const ELSEWHERE = new Set([
   '.claude-plugin/plugin.json', 'cli/dist/', 'docs/CODEOWNERS', 'docs/agents/review-checklist.md',
+  '.github/ISSUE_TEMPLATE', '.github/ISSUE_TEMPLATE/work.md', '.github/copilot-instructions.md',
   '.github/actions', '.github/agents', '.github/dependabot.yaml', '.github/instructions', '.github/prompts', '.github/rulesets', '.github/settings.yml',
   '.github/mergify.yml', '.github/mergify.yaml', '.github/.kodiak.toml', '.github/renovate.json', '.github/renovate.json5', '.github/renovate.jsonc',
 ]);
 const SCANNED = /^(README\.md|cli\/README\.md|(docs|site\/docs)\/.*\.mdx?|plugins\/[^/]+\/skills\/.*\.md)$/;
-const PATH = /^[\w@-][\w@.-]*(\/[\w@.-]+)+\/?$/;
+const PATH = /^(?!\.{1,2}\/)[\w@.-]+(\/[\w@.-]+)+\/?$/;
 
 export function pathFindings(tracked, read) {
   const files = new Set(tracked);
@@ -41,7 +42,7 @@ export function pathFindings(tracked, read) {
 // The command names of a syntax: its leading words, with `a | b` alternatives; `merge on | off` is `merge on` and `merge off`.
 export function commandNames(syntax) {
   const words = [];
-  for (const token of syntax.trim().split(/\s+/)) if (/^[a-z]+$/.test(token) || token === '|') words.push(token); else break;
+  for (const token of syntax.trim().split(/\s+/)) if (/^[a-z][a-z0-9-]*$/.test(token) || token === '|') words.push(token); else break;
   const groups = words.join(' ').split('|').map((g) => g.trim().split(' ').filter(Boolean)).filter((g) => g.length);
   const prefix = groups[0]?.slice(0, -1) ?? [];
   return groups.map((g) => (g.length < groups[0].length ? [...prefix, ...g] : g).join(' '));
@@ -73,6 +74,8 @@ export function orphanFindings(tracked, read) {
     ];
     for (const t of targets) if (t !== file) linked.add(t);
   }
+  // The site publishes the pages site/repo-links.ts lists as reference pages.
+  if (tracked.includes('site/repo-links.ts')) for (const [, page] of read('site/repo-links.ts').matchAll(/'(docs\/[^']+\.md)'/g)) linked.add(page);
   return tracked.filter((f) => /^docs\/.*\.md$/.test(f) && !linked.has(f)).map((f) => `${f}:1: no other page links this page`);
 }
 
@@ -83,7 +86,8 @@ if (isMain(import.meta.url)) {
     console.log(`::error::git ls-files failed: ${git.error?.message ?? git.stderr.trim()}`);
     process.exit(1);
   }
-  const tracked = git.stdout.split('\0').filter(Boolean);
+  // A tracked file deleted in the working tree is gone for the docs too.
+  const tracked = git.stdout.split('\0').filter((f) => f && existsSync(join(root, f)));
   const read = (f) => readFileSync(join(root, f), 'utf8');
   const { USAGE } = await import(pathToFileURL(join(root, 'cli/src/cedarloom.mts')).href);
   const findings = [...pathFindings(tracked, read), ...commandFindings(USAGE, read('cli/README.md')), ...orphanFindings(tracked, read)];
