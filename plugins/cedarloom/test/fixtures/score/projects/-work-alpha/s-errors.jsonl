@@ -1,0 +1,7 @@
+{"type":"user","cwd":"/work/alpha","message":{"role":"user","content":"Add a test for parse."}}
+{"type":"assistant","cwd":"/work/alpha","message":{"role":"assistant","content":[{"type":"tool_use","id":"b1","name":"Bash","input":{"command":"npm test"}}]}}
+{"type":"user","cwd":"/work/alpha","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"b1","is_error":true,"content":"npm: command not found"}]}}
+{"type":"assistant","cwd":"/work/alpha","message":{"role":"assistant","content":[{"type":"tool_use","id":"b2","name":"Bash","input":{"command":"npm test"}}]}}
+{"type":"user","cwd":"/work/alpha","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"b2","is_error":true,"content":[{"type":"text","text":"npm: command not found"}]}]}}
+{"type":"assistant","cwd":"/work/alpha","message":{"role":"assistant","content":[{"type":"tool_use","id":"w1","name":"Write","input":{"file_path":"/work/alpha/test/parse.test.mjs","content":"import x from 'y';\ntest('parse', () => {});\n"}}]}}
+{"type":"user","cwd":"/work/alpha","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"w1","content":"File created."}]}}

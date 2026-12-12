@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Lints a repository's agent instruction files offline: skill, agent and command front matter keys, values and names, dead
+// Lints a repository's agent instruction files offline: skill, agent and command front matter keys, values and names, scorer files, dead
 // links, anchors, @imports and backticked paths, a CLAUDE.md beside an AGENTS.md it does not import, long files, package scripts
 // and package managers their commands name, and dangerous commands. It reads the files of `include` in .github/token-budget.json,
 // else the default instruction files (skills/audit/token-budget.mts), and the hooks of the project settings and of each plugin.
@@ -31,11 +31,11 @@ const PLUGIN_IGNORED = ['hooks', 'mcpServers', 'permissionMode', 'initialPrompt'
 const AGENT_KEYS = ['name', 'description', 'tools', 'disallowedTools', 'model', 'maxTurns', 'autoCompactWindow', 'skills', 'memory', 'background', 'omitClaudeMd', 'effort', 'isolation', 'color', 'experimental'];
 
 export const FRONT_MATTER = /^---\n(?:([\s\S]*?)\n)?---(?:\n|$)/;
-type Fields = Record<string, string | Record<string, string>>;
+type Fields = Record<string, string | Record<string, string> | Record<string, string>[]>;
 // Each top-level key's value as written without its trailing blanks, the 1-based file line of each key, and the indented or
 // `- ` lines under a key (a nested map, a list, a block scalar or a scalar's next lines) as that key's block. A scalar that
 // goes on over its next lines is joined into one value, as YAML folds it; `metadata` with a block of indented `key: value`
-// lines is read as a map.
+// lines is read as a map, and a block of `- key: value` items, each going on in indented `key: value` lines, as a list of maps.
 type FrontMatter = { fields: Fields; lines: Record<string, number>; blocks: Record<string, string[]> };
 // Without a prototype, a key such as `constructor` is an own key like any other.
 const record = <T,>() => Object.create(null) as Record<string, T>;
@@ -62,7 +62,27 @@ export function readFrontMatter(text: string): FrontMatter | { error: string } {
   }
   const meta = fm.blocks['metadata']?.map((l) => /^[ \t]+([\w./-]+):[ \t]+(\S.*?)[ \t]*$/.exec(l));
   if (fm.fields['metadata'] === '' && meta?.every((m) => m)) fm.fields['metadata'] = Object.fromEntries(meta.map((m) => [m![1]!, m![2]!]));
+  for (const [k, block] of Object.entries(fm.blocks)) {
+    const items = fm.fields[k] === '' ? mapList(block) : undefined;
+    if (items) fm.fields[k] = items;
+  }
   return fm;
+}
+
+// The flat maps of a block of `- key: value` items, values as written; undefined for any other block or a key repeated in an item.
+// shortcut: indentation is not compared, so a deeper `key: value` line joins its item; a YAML parser once one can ship with the plugin.
+function mapList(block: string[]) {
+  const items: Record<string, string>[] = [];
+  for (const line of block) {
+    const m = /^[ \t]*(-[ \t]+)?([A-Za-z][\w-]*):[ \t]+(\S.*?)[ \t]*$/.exec(line);
+    if (!m || (!m[1] && !items.length)) return undefined;
+    if (m[1]) items.push(record());
+    const item = items.at(-1)!;
+    const key = m[2]!;
+    if (key in item) return undefined;
+    item[key] = m[3]!;
+  }
+  return items;
 }
 
 // The front matter fields, or null when there is none or it cannot be read.
@@ -152,7 +172,7 @@ export function skillFindings(file: string, text: string, folder: string): Findi
   const at = (key: string) => fm.lines[key] ?? null;
   // The Agent Skills format maps metadata keys to string values (https://agentskills.io/specification).
   const metadata = fm.fields['metadata'];
-  if (metadata !== undefined && typeof metadata !== 'object' && !/^\{.*\}$/.test(metadata)) out.push(error('skill-value', file, at('metadata'), 'metadata must be a map of "key: value" lines'));
+  if (metadata !== undefined && (Array.isArray(metadata) || (typeof metadata !== 'object' && !/^\{.*\}$/.test(metadata)))) out.push(error('skill-value', file, at('metadata'), 'metadata must be a map of "key: value" lines'));
   // Claude Code takes any name and starts the skill by its folder too; Codex and the Agent Skills format need these two rules.
   const name = read(fm.fields, 'name');
   if (name !== undefined && (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(name) || name.length > 64)) out.push(warning('skill-name', file, at('name'), 'name must be at most 64 lowercase letters, digits and hyphens in the Agent Skills format'));
@@ -190,6 +210,54 @@ function commandFindings(file: string, text: string): Finding[] {
   const fm = readFrontMatter(text);
   if ('error' in fm) return [error('front-matter', file, null, fm.error)];
   return [...frontMatterFindings(file, fm, SKILL_KEYS, 'command-key', 'command'), ...flagFindings(file, fm, 'command-value')];
+}
+
+// An Open Factory Spec scorer file (https://github.com/warpdotdev/open-factory-spec, SPEC.md 5.7 and schemas/scorer.schema.json):
+// its front matter keys besides x- ones, and a label's.
+export const SCORER = /(^|\/)scorers\/[^/]+\/scorer\.md$/;
+const SCORER_KEYS = ['name', 'description', 'workers', 'stages', 'scopeMode', 'output', 'labels', 'passingScore', 'samplingRate', 'model', 'runner', 'secrets', 'mcpServers'];
+const LABEL_KEYS = ['value', 'score', 'description'];
+export type Scorer = { name: string; description: string; labels: { value: string; score: number; description: string }[]; passingScore: number; samplingRate: number; rubric: string };
+
+// A plain decimal as YAML reads it, else undefined.
+const decimal = (raw: string | undefined) => {
+  const value = raw === undefined ? undefined : scalar(raw);
+  return value !== undefined && /^\d+(\.\d+)?$/.test(value) ? Number(value) : undefined;
+};
+
+// A scorer file's findings, and the scorer it defines where it has no error.
+export function scorerOf(file: string, text: string): { scorer?: Scorer; findings: Finding[] } {
+  const fm = readFrontMatter(text);
+  if ('error' in fm) return { findings: [error('front-matter', file, null, fm.error)] };
+  const bad = (key: string, message: string) => error('scorer-value', file, fm.lines[key] ?? null, message);
+  const out = frontMatterFindings(file, fm, [...SCORER_KEYS, ...Object.keys(fm.fields).filter((k) => k.startsWith('x-'))], 'scorer-key', 'scorer');
+  const name = read(fm.fields, 'name')?.trim();
+  if (!name) out.push(bad('name', 'name missing'));
+  const targets = ['workers', 'stages', 'scopeMode'].filter((k) => k in fm.fields);
+  if (targets.length !== 1) out.push(bad(targets[1] ?? 'name', 'name exactly one of workers, stages and scopeMode'));
+  if ('scopeMode' in fm.fields && read(fm.fields, 'scopeMode') !== 'task') out.push(bad('scopeMode', 'scopeMode must be task'));
+  const passingScore = decimal(fm.fields['passingScore'] as string | undefined);
+  if (passingScore === undefined || passingScore > 1) out.push(bad('passingScore', 'passingScore must be a number from 0 to 1'));
+  const samplingRate = 'samplingRate' in fm.fields ? decimal(fm.fields['samplingRate'] as string) : 100;
+  if (samplingRate === undefined || samplingRate > 100) out.push(bad('samplingRate', 'samplingRate must be a number from 0 to 100'));
+  const raw = fm.fields['labels'];
+  const labels = (Array.isArray(raw) ? raw : []).map((l) => ({ value: scalar(l['value'] ?? '')?.trim() ?? '', score: decimal(l['score']), description: scalar(l['description'] ?? '') ?? '', keys: Object.keys(l) }));
+  if (labels.length < 2) out.push(bad('labels', 'labels must be a list of at least 2 maps of value, score and description'));
+  for (const l of labels) {
+    const unknown = l.keys.filter((k) => !LABEL_KEYS.includes(k) && !k.startsWith('x-'));
+    if (unknown.length) out.push(bad('labels', `${unknown.join(', ')} is no label key`));
+    if (!l.value) out.push(bad('labels', 'a label has no value'));
+    if (l.score === undefined || l.score > 1) out.push(bad('labels', `label ${l.value}: score must be a number from 0 to 1`));
+  }
+  if (new Set(labels.map((l) => l.value)).size !== labels.length) out.push(bad('labels', 'label values must differ'));
+  if (passingScore !== undefined && labels.length >= 2 && !(labels.some((l) => (l.score ?? -1) >= passingScore) && labels.some((l) => (l.score ?? 2) < passingScore)))
+    out.push(bad('labels', 'labels need one score at or above passingScore and one below it'));
+  const rubric = text.replace(/\r\n/g, '\n').replace(FRONT_MATTER, '').trim();
+  if (!rubric) out.push(error('scorer-value', file, null, 'the rubric, the text after the front matter, is empty'));
+  if (out.some((f) => f.level === 'error')) return { findings: out };
+  const description = read(fm.fields, 'description') ?? '';
+  const scorer = { name: name!, description, labels: labels.map(({ value, score, description: d }) => ({ value, score: score!, description: d })), passingScore: passingScore!, samplingRate: samplingRate!, rubric };
+  return { scorer, findings: out };
 }
 
 const REF_MESSAGES: Record<string, (target: string) => string> = {
@@ -429,7 +497,9 @@ export function lint(root: string) {
   const files = repoFiles(root).filter((p) => existsSync(join(root, p)));
   const plugins = pluginDirs(files);
   const [hookFiles, hooks] = hookFindings(root, files, plugins);
-  return { files: paths.length + hookFiles.length, findings: [...lintFiles(root, cfg, paths, packages(root, files), plugins), ...hooks] };
+  const scorers = files.filter((p) => SCORER.test(p));
+  const scored = scorers.flatMap((p) => scorerOf(p, readFileSync(join(root, p), 'utf8')).findings);
+  return { files: paths.length + hookFiles.length + scorers.length, findings: [...lintFiles(root, cfg, paths, packages(root, files), plugins), ...hooks, ...scored] };
 }
 
 // A file name, link target or error text with control and format characters as `?`, so that it cannot rewrite the terminal.
