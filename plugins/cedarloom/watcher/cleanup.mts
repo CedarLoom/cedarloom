@@ -1,4 +1,4 @@
-// The watcher's daily cleanup (docs/watcher.md#daily-cleanup), without gh or the adapter: which ended worker goes, which local branch
+// The watcher's daily cleanup (docs/watcher-scheduled.md#daily-cleanup), without gh or the adapter: which ended worker goes, which local branch
 // of a merged pull request goes, which agent worktree goes, which job folder no jobs.json record lists, which dependency folders of
 // a kept worker, which worker containers and which old session scratch folders go, and when the next run is due. It never deletes work that only this machine holds.
 import { type Dirent, existsSync, lstatSync, readdirSync, readFileSync, realpathSync, rmSync, statSync } from 'node:fs';

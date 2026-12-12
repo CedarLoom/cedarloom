@@ -16,7 +16,7 @@ Before its first edit or command, the session writes one line: `Risk: <routine|e
 
 - The classes come from Classify the risk in the [working rules](working-rules.md#2-classify-the-risk).
 - A change to authentication, permissions, secrets, input validation, production data or deploy configuration is critical.
-- A change to a file under `sensitivePaths` of `cedarloom.json` is at least elevated ([Config](watcher.md#config)).
+- A change to a file under `sensitivePaths` of `cedarloom.json` is at least elevated ([Config](watcher-config.md#keys)).
 - When two classes fit, the higher one holds. When the session is unsure whether a task is critical, it is critical.
 - A class the user or a spec gives stays, or goes up. The session never lowers it.
 - Work that turns riskier gets a new risk line before the next edit.
@@ -82,7 +82,7 @@ Use it when:
 - the change is one goal that ships whole, such as a UI change of many steps;
 - its parts touch mostly separate files, so they fold with few conflicts.
 
-When each part can ship and revert on its own, split it into issues of one pull request each instead (marked ready for the watcher: [Ready issues](watcher.md#ready-issues)).
+When each part can ship and revert on its own, split it into issues of one pull request each instead (marked ready for the watcher: [Ready issues](watcher-start-order.md#ready-issues)).
 
 1. **Split**: list the parts, each with its files, its risk line and what it shares with the others. Mark each critical part. Each critical part gets its own spec, step 1 of [the critical flow](#the-critical-flow), before its build starts.
 2. **Build in parallel**: each part gets its own branch from the same head commit and its own session. That session runs the targeted checks of its part and commits. A critical part builds against its spec, one acceptance row at a time. No part session runs a review or opens a pull request.
@@ -208,6 +208,6 @@ Example: a test that fails since last week gets `git bisect run node --test test
 - Each subagent starts fresh: it sees its brief and the code, not the session's history.
 - Scratch files (fields, bodies, commit messages, notes, logs) go in a task-named subfolder of the session's scratch folder, never at its top level. Agents of one session share that folder, so each subagent's brief names its own subfolder, and one agent's pull request body never replaces another's.
 - The session writes GitHub texts as field values, and one script fills and checks them ([GitHub texts](plugins.md#github-texts)). A template wins: the script's `template` mode finds the repository's own, else the owner's default in `<owner>/.github`; the session fills its sections and checks the text with the script's `check` mode, given the issue's body. A pull request of a task with an issue always holds `Closes <owner/repo>#<n>` and marks each Done when item of the issue met or not met, with evidence; the script refuses a row count other than the issue's.
-- On a GitHub 403 or 429 the session stops the call and reports its status and `Retry-After` value. It never retries in a loop, and retries once at most, and only after the wait the answer names: agent volume is the likeliest cause of an account suspension, and a retry loop adds to a secondary rate limit. The watcher pauses its own calls ([Limits](watcher.md#limits)).
+- On a GitHub 403 or 429 the session stops the call and reports its status and `Retry-After` value. It never retries in a loop, and retries once at most, and only after the wait the answer names: agent volume is the likeliest cause of an account suspension, and a retry loop adds to a secondary rate limit. The watcher pauses its own calls ([Limits](watcher-config.md#limits)).
 - Questions go where the brief or the project sends them, else to you while you answer, else into one issue per task or the report ([Where questions go](questions.md#where-questions-go)).
 - The report says done only on passed checks ([Working rules](working-rules.md#6-verify-in-proportion)).

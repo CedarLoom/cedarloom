@@ -6,7 +6,7 @@ The plugin ships two runtimes that need no runtime app: [the plain adapter](#the
 
 ## Choose a runtime
 
-The user config's `runtime` key ([Config](watcher.md#config)) picks the runtime of every worker the watcher starts. A project config (`cedarloom.json`) and a `repos` section cannot set it.
+The user config's `runtime` key ([Config](watcher-config.md#keys)) picks the runtime of every worker the watcher starts. A project config (`cedarloom.json`) and a `repos` section cannot set it.
 
 | `runtime` | Command | Workers |
 |---|---|---|
@@ -22,7 +22,7 @@ The user config's `runtime` key ([Config](watcher.md#config)) picks the runtime 
 
 ## Command
 
-An adapter is one command with four subcommands, and a fifth, `continue`, where it reports a `limit` end. Each prints one JSON object on stdout. A usage or runtime error prints a message on stderr and exits 2. A `start` or `continue` the host refuses for the worker's permission mode on its signed-in account, or for its CLI's version, prints the reason on stderr and exits 3: the watcher then starts no worker on that host until it restarts ([Worker cap](watcher.md#what-it-does)).
+An adapter is one command with four subcommands, and a fifth, `continue`, where it reports a `limit` end. Each prints one JSON object on stdout. A usage or runtime error prints a message on stderr and exits 2. A `start` or `continue` the host refuses for the worker's permission mode on its signed-in account, or for its CLI's version, prints the reason on stderr and exits 3: the watcher then starts no worker on that host until it restarts ([Worker cap](watcher-start-order.md#worker-cap)).
 
 | Subcommand | Arguments | Prints |
 |---|---|---|
@@ -35,7 +35,7 @@ An adapter is one command with four subcommands, and a fifth, `continue`, where 
 - `start` makes a detached worktree and starts the worker in it with the brief. Without `--base`, the branch exists on `origin` and the worktree starts at `origin/<branch>`. With `--base`, the branch is new and the worktree starts at `origin/<base>`. The worker pushes `HEAD:refs/heads/<branch>` in both cases: from a detached HEAD, git creates a new branch only from a full ref name. `job` is the id the other subcommands take; `worktree` is the absolute path the runtime chose, or empty when the runtime has not reported it within the start (T3 Code); `status` then reports it. The worker outlives the process that started it: `cedarloom update` restarts the watcher while workers run, and the new watcher reads each one's `status` again.
 - Every built-in adapter reads the brief file before any fetch or worktree. A brief that is empty or only whitespace starts nothing: `start` prints `brief-empty: ...` on stderr and exits 2.
 - `--host` is the host the worker runs on: `claude` (Claude Code), `codex` or `antigravity`. Every adapter refuses another value, and refuses a mode, model or effort its host does not take.
-- `--permission-mode` is the permission mode the worker runs in, named as Claude Code names it: `default`, `acceptEdits`, `auto`, `dontAsk` or `bypassPermissions` ([permission modes](https://code.claude.com/docs/en/permission-modes)); the watcher passes the user config's `workerPermissionMode` ([Config](watcher.md#config)). `plan` does no work headless. Codex and Antigravity run a worker unattended in `auto` and `bypassPermissions` only, so an adapter refuses another mode for them:
+- `--permission-mode` is the permission mode the worker runs in, named as Claude Code names it: `default`, `acceptEdits`, `auto`, `dontAsk` or `bypassPermissions` ([permission modes](https://code.claude.com/docs/en/permission-modes)); the watcher passes the user config's `workerPermissionMode` ([Config](watcher-config.md#keys)). `plan` does no work headless. Codex and Antigravity run a worker unattended in `auto` and `bypassPermissions` only, so an adapter refuses another mode for them:
 
   | Mode | Claude Code | Codex | Antigravity |
   |---|---|---|---|
@@ -67,7 +67,7 @@ An adapter is one command with four subcommands, and a fifth, `continue`, where 
 - `stop` ends the worker. Its status then follows the result file it left, if any. An adapter that cannot stop a running worker exits with status 2 and a stderr message, as any runtime error, that names what to stop by hand.
 - `cleanup` refuses a running worker and a worktree that holds uncommitted changes, untracked files or commits no `origin` branch holds. Otherwise it removes the worktree and the job's state.
 - `cleanup` of each built-in adapter also handles the containers a worker started from its worktree: each `podman` and `docker` container whose `devcontainer.local_folder` (the dev container CLI's) or `com.docker.compose.project.working_dir` (Compose's) label is the worktree or a folder inside it. It reads them before the worktree goes. After the worktree and the job's state are gone, it stops each running, paused or restarting one with `stop -t 5` and lists it in `containers.stopped`, then removes each with `rm --volumes` (no `--force`), with their anonymous volumes, and lists them in `containers.removed`. Right after each one it removes, it removes the images built for it with `rmi` (no `--force`), a `-uid` or `-features` build before the image it builds on, and lists them in `containers.images`: Compose's `<project>_<service>` or `<project>-<service>` by the container's `com.docker.compose.project` and `com.docker.compose.service` labels, when the project ends with the first 8 characters of the job id in the folder label that matched, as `COMPOSE_PROJECT_NAME` of the plain and terminal runtimes names it, and the dev container CLI's `vsc-<folder name>-<SHA-256 of the folder>` by its `devcontainer.local_folder` label, when that label matched too. The engine refuses an image a container uses, and of an image with more names it removes only that name. A container it cannot stop or remove stays, and so does an image it cannot remove, a container whose engine cannot list its images, and a container it did not reach within 20 seconds; each is a line in `containers.kept`, as is an engine it cannot list (its service is off), which holds nothing back. No other container or image is touched, except the untagged parent images that `rmi` removes with an image when no other image, tag or container uses them.
-- The watcher's daily cleanup removes ignored dependency folders in the `worktree` that `status` names for an ended worker it keeps ([Daily cleanup](watcher.md#daily-cleanup)), when that folder is the top of a linked git worktree.
+- The watcher's daily cleanup removes ignored dependency folders in the `worktree` that `status` names for an ended worker it keeps ([Daily cleanup](watcher-scheduled.md#daily-cleanup)), when that folder is the top of a linked git worktree.
 
 ## Result file
 

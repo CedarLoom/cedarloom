@@ -1,4 +1,4 @@
-// The owner's local issue queue (docs/watcher.md#queue), without I/O: queue.json in the watcher's state folder lists owner/repo#number
+// The owner's local issue queue (docs/watcher-start-order.md#queue), without I/O: queue.json in the watcher's state folder lists owner/repo#number
 // entries across the watched repositories, the first to start first. An entry starts its open blockers first, depth first in their
 // listed order, then itself once they are closed.
 import { NEEDS_OWNER, SESSION } from './watch.mts';

@@ -1,4 +1,4 @@
-// The built-in sensitive paths of the watcher's merge (docs/watcher.md, Sensitive paths), and the child process and git helpers the watcher and hookFreeGit share.
+// The built-in sensitive paths of the watcher's merge (docs/watcher-follow-ups.md#sensitive-paths), and the child process and git helpers the watcher and hookFreeGit share.
 import { execFileSync } from 'node:child_process';
 
 // Pull requests on these paths are the owner's to merge on GitHub, and the config's sensitivePaths add to the list and cannot shorten it: what CI runs with its secrets and who reviews or merges (the workflows and actions, Dependabot, rulesets, the settings, update and merge bots, CODEOWNERS in every place GitHub reads it), the config and what agents are told (cedarloom.json, docs/agents, Copilot's instructions), orca.yaml, whose scripts run on the host, release-please's manifest, which every release pull request changes, and the files of the watcher's merge decision (the sensitive paths, green checks, trust, agent text, the config loader, the merge itself, the ready issues' trust and the pipeline step scripts), so no pull request loosens them.

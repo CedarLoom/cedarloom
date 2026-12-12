@@ -1,7 +1,7 @@
-// The one start order of a poll (docs/watcher.md#start-order), without I/O: the starts a poll found in all watched repositories go
+// The one start order of a poll (docs/watcher-start-order.md#start-order), without I/O: the starts a poll found in all watched repositories go
 // by work class, then the owner's local queue (queue.mts), then repository priority, then issue priority, then age. Tiers, never a
 // weighted score: the config and the queue alone tell the order. Each start then needs room under the limits of the host, its owner and
-// its repository (docs/watcher.md#limits-per-scope).
+// its repository (docs/watcher-start-order.md#limits-per-scope).
 
 // The work classes, the first to start first: a red default branch's fix, a security alert's fix, a follow-up on an open pull request,
 // a ready issue's build worker, a scheduled run.

@@ -24,7 +24,7 @@ The bench replays merged tasks of this repository in four arms of Claude Code. I
 - `--passes <n>`: the number of passes.
 - `--max-runs <n>` (default 20): stops after that many runs.
 
-With `cswap` installed, the campaign also stops before the next run when the active account reaches its usage lines from cswap, which the watcher uses too: its 5-hour line or its weekly line ([Watcher](../docs/watcher.md#what-it-does)). An unreadable reading, or unreadable lines, stops too.
+With `cswap` installed, the campaign also stops before the next run when the active account reaches its usage lines from cswap, which the watcher uses too: its 5-hour line or its weekly line ([Worker cap](../docs/watcher-start-order.md#worker-cap)). An unreadable reading, or unreadable lines, stops too.
 
 ## The arms
 

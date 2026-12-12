@@ -67,9 +67,9 @@ You can just describe a task. These commands start a specific kind of work:
 The orchestration part of the plugin starts a Claude Code, Codex or Antigravity worker for each issue you hand it, headless unless you pick another runtime, and its watcher looks after the pull requests.
 
 1. Switch `readyIssues` on in your user config for a repository the [watcher](docs/watcher.md) watches, and start the watcher with `cedarloom start`.
-2. Mark an issue `cl:ready`, yourself or through `/assistant`. The watcher starts one worker for it ([Ready issues](docs/watcher.md#ready-issues)).
+2. Mark an issue `cl:ready`, yourself or through `/assistant`. The watcher starts one worker for it ([Ready issues](docs/watcher-start-order.md#ready-issues)).
 3. Each worker builds its issue in its own worktree, has fresh review subagents check the change and opens a pull request.
-4. The watcher follows up on failed checks and review comments, posts a worker's question on its pull request, and merges only where you turned `merge` on in your user config. It never merges a change to a sensitive path, or one that deletes a JS or TS test file or adds `.only(` or `.skip(` to one ([limits](docs/watcher.md#sensitive-paths)). Releases always stay yours. Switch a run of `schedules` on and it also runs that audit on its schedule.
+4. The watcher follows up on failed checks and review comments, posts a worker's question on its pull request, and merges only where you turned `merge` on in your user config. It never merges a change to a sensitive path, or one that deletes a JS or TS test file or adds `.only(` or `.skip(` to one ([limits](docs/watcher-follow-ups.md#sensitive-paths)). Releases always stay yours. Switch a run of `schedules` on and it also runs that audit on its schedule.
 
 `cedarloom list` shows where the workers stand.
 

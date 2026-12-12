@@ -1,4 +1,4 @@
-// The watcher's security alerts (docs/watcher.md#security-alerts), without I/O: which open alert gets a fix worker and which an
+// The watcher's security alerts (docs/watcher-scheduled.md#security-alerts), without I/O: which open alert gets a fix worker and which an
 // issue for the owner, which closed owner issue reopens, the worker's brief and the issue's text. Alert text is GitHub's own, but only
 // checked structured fields (package, versions, severity, a link built here) leave this file; an advisory's summary or description
 // never does, and no secret is read.
