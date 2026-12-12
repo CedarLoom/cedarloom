@@ -453,13 +453,13 @@ type Inspected = { Id: string; Name: string; Created?: string; State?: { Running
 // line for each engine it cannot list and each container a later step keeps.
 export type Containers = { containers: { engine: string; id: string; name: string; folder: string; running: boolean; ended: number; built: (repository: string) => boolean }[]; kept: string[] };
 // 10 seconds a call, so a hung engine leaves the cleanup inside the watcher's 2 minutes.
-const engine = (file: string, args: string[]) => execFileSync(file, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 << 20, timeout: 10_000, killSignal: 'SIGKILL', windowsHide: true });
+export const engine = (file: string, args: string[]) => execFileSync(file, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 << 20, timeout: 10_000, killSignal: 'SIGKILL', windowsHide: true });
 const firstLine = (e: unknown) => String((e as { stderr?: string }).stderr || (e as Error).message).trim().split('\n')[0] ?? '';
 
-// The Podman and Docker containers a worker started from one of folders: those whose label folder is such a folder or inside it, by its
+// The containers of engines (Podman and Docker by default) a worker started from one of folders: those whose label folder is such a folder or inside it, by its
 // path and, while it exists, its real path, running ones included; read before the worktree goes. An engine whose listing fails holds
 // nothing back: one installed with its service off runs no container. A docker that is Podman's shim lists the same containers once.
-export function jobContainers(folders: string[]): Containers {
+export function jobContainers(folders: string[], engines: string[] = ['podman', 'docker']): Containers {
   const found: Containers = { containers: [], kept: [] };
   const real = (path: string) => { try { return [resolve(path), realpathSync(path)]; } catch { return [resolve(path)]; } };
   const dirs = folders.filter((folder) => isAbsolute(folder) && resolve(folder) !== sep).flatMap(real);
@@ -467,7 +467,7 @@ export function jobContainers(folders: string[]): Containers {
   // A label is the folder's path as the tool saw it: compared after .. and links are resolved.
   const ours = (folder: string | undefined) => folder !== undefined && isAbsolute(folder) && real(folder).some((f) => dirs.some((dir) => f === dir || f.startsWith(dir + sep)));
   const seen = new Set<string>();
-  for (const name of ['podman', 'docker']) {
+  for (const name of engines) {
     let file: string;
     try { file = program(name); } catch { continue; }
     try {

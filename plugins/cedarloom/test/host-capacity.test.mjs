@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { admit, capacity, estimate, measure, parseHost, parsePs, parseSysctl, parseVmStat, reserved, SWAP_BURST, SWAP_DRIFT, SWAP_RATE } from '../watcher/host-capacity.mts';
+import { admit, capacity, endContainers, estimate, measure, parseHost, parsePs, parseSysctl, parseVmStat, reserved, SWAP_BURST, SWAP_DRIFT, SWAP_RATE } from '../watcher/host-capacity.mts';
 import { readHost } from '../watcher/host-usage.mts';
 
 const GiB = 2 ** 30;
@@ -103,7 +103,7 @@ test('host capacity: ps gives one sample per outermost agent session, summing it
     '  800     1 900000 antigravity',
     '',
   ].join('\n');
-  assert.deepEqual(parsePs(ps), [
+  assert.deepEqual(parsePs(ps).sessions, [
     { pid: 200, bytes: 900000 * 1024 },
     { pid: 300, bytes: 400000 * 1024 },
     { pid: 500, bytes: 600000 * 1024 },
@@ -123,8 +123,8 @@ test('host capacity: vm_stat and sysctl give available memory, swap and pressure
 
 // The readings of a macOS machine with 10 GiB of memory, a 1 GiB reserve, room for the given number of 1 GiB workers and no usage reader.
 const VM = (gib, swapouts) => `Mach Virtual Memory Statistics: (page size of 16384 bytes)\nPages free: ${gib * 65536}.\nPages inactive: 0.\nPages purgeable: 0.\nSwapins: 0.\nSwapouts: ${swapouts}.\n`;
-const reader = ({ room = 1, swapouts = 100, vmStat, usage = (hosts) => hosts.map((host) => ({ host, reader: 'none', state: 'unknown', why: 'not on PATH' })) } = {}) => () => ({
-  platform: 'darwin', ps: () => '1 0 1000 /sbin/launchd\n', vmStat: () => vmStat ?? VM(room + 1, swapouts), sysctl: () => '1\n', procVmstat: () => '', usage, total: 10 * GiB, free: 0, load: 1, parallelism: 6, diskFree: 50 * GiB,
+const reader = ({ room = 1, swapouts = 100, vmStat, ps = '1 0 1000 /sbin/launchd\n', usage = (hosts) => hosts.map((host) => ({ host, reader: 'none', state: 'unknown', why: 'not on PATH' })) } = {}) => () => ({
+  platform: 'darwin', ps: () => ps, vmStat: () => vmStat ?? VM(room + 1, swapouts), sysctl: () => '1\n', procVmstat: () => '', usage, total: 10 * GiB, free: 0, load: 1, parallelism: 6, diskFree: 50 * GiB,
 });
 const folder = (files = {}) => {
   const dir = mkdtempSync(join(tmpdir(), 'cl-host-'));
@@ -132,13 +132,13 @@ const folder = (files = {}) => {
   return dir;
 };
 // Ten sampled sessions of 1 GiB each: a measured estimate of 1 GiB.
-const SAMPLED = { swap: [], admitted: [], samples: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((pid) => ({ pid, bytes: GiB, at: 1 })) };
+const SAMPLED = { swap: [], reserves: [], samples: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((pid) => ({ pid, bytes: GiB, at: 1 })) };
 const OPUS = { host: 'claude', model: 'opus' };
-const check = (dir, read, working = 0, candidates = [OPUS]) => capacity({ folder: dir, working, byHost: { claude: working }, lines: LINES, diskFloor: GiB, candidates }, measure(dir, [...new Set(candidates.map((c) => c.host))], read));
+const check = (dir, read, working = 0, candidates = [OPUS]) => capacity({ folder: dir, working, byHost: { claude: working }, lines: LINES, diskFloor: GiB, candidates, jobs: ['job-1'] }, measure(dir, [...new Set(candidates.map((c) => c.host))], read));
 
 test('host capacity: an empty or corrupt memory samples file measures with the seed', () => {
   // Room for two 1 GiB workers is less than the 3 GiB seed needs; room for three is enough.
-  for (const text of ['', '{corrupt', '{"swap":[],"admitted":[],"samples":[{"pid":1,"bytes":-5,"at":1}]}']) {
+  for (const text of ['', '{corrupt', '{"swap":[],"reserves":[],"samples":[{"pid":1,"bytes":-5,"at":1}]}']) {
     assert.equal(check(folder({ 'worker-memory.json': text }), reader({ room: 2 })).fits, false, text);
     assert.equal(check(folder({ 'worker-memory.json': text }), reader({ room: 3 })).fits, true, text);
   }
@@ -159,14 +159,70 @@ test('host capacity: a reserved start is charged to memory, a start that only fi
   assert.equal(check(dir, reader({ room: 1 })).fits, true);
   // A count without a reservation leaves the room free.
   assert.equal(check(dir, reader({ room: 1 })).fits, true);
-  reserved(dir, Date.now());
+  reserved(dir, Date.now(), 'job-1');
   assert.equal(check(dir, reader({ room: 1 })).fits, false);
   assert.equal(check(dir, reader({ room: 2 })).fits, true);
 });
 
+test('host capacity: a reserved start\'s pending ends on sample of a new session tree, or once its job no longer runs', () => {
+  // Hours later, its worker still unmeasured, a reserve holds.
+  const at = (dir, ps, jobs) => capacity({ folder: dir, working: 0, byHost: {}, lines: LINES, diskFloor: GiB, candidates: [OPUS], jobs }, measure(dir, ['claude'], reader({ room: 1, ps })), () => Date.now() + 5 * H).fits;
+  const idle = '1 0 1000 /sbin/launchd\n';
+  const dir = folder({ 'worker-memory.json': SAMPLED });
+  reserved(dir, Date.now(), 'job-1');
+  assert.equal(at(dir, idle, ['job-1']), false);
+  // The worker's session tree is sampled: its memory counts in what is available, and its reserve ends.
+  assert.equal(at(dir, `${idle}4242 1 300000 /Users/me/.local/bin/claude\n`, ['job-1']), true);
+  assert.equal(at(dir, idle, ['job-1']), true);
+  // A reserve whose job no longer runs ends unmeasured.
+  const gone = folder({ 'worker-memory.json': SAMPLED });
+  reserved(gone, Date.now(), 'job-2');
+  assert.equal(at(gone, idle, ['job-2']), false);
+  assert.equal(at(gone, idle, []), true);
+});
+
+test('host capacity: a line held by memory names largest other process tree and its size, beside the workers', () => {
+  // A Podman machine's VM of 9.2 GiB beside a terminal that runs a 2 GiB worker.
+  const ps = ['1 0 1000 /sbin/launchd', '50 1 9646899 /opt/homebrew/bin/vfkit', '60 1 200000 /Applications/Terminal.app/Contents/MacOS/Terminal', '61 60 2097152 /Users/me/.local/bin/claude', ''].join('\n');
+  const held = check(folder({ 'worker-memory.json': SAMPLED }), reader({ room: 0, ps }));
+  assert.deepEqual([held.fits, held.limitedBy], [false, 'memory']);
+  assert.match(held.line, /largest process tree outside the workers: vfkit \(9\.2 GiB\)/);
+  assert.doesNotMatch(check(folder({ 'worker-memory.json': SAMPLED }), reader({ room: 3, ps })).line, /largest process tree/);
+});
+
+test('host capacity: job end stops containers its worktree started, on containerEngine alone', () => {
+  const root = folder();
+  const worktree = join(root, 'worktree');
+  mkdirSync(worktree);
+  const calls = join(root, 'calls');
+  const running = { Running: true };
+  writeFileSync(join(root, 'inspect.json'), JSON.stringify([
+    { Id: 'a1', Name: '/app', State: running, Config: { Labels: { 'devcontainer.local_folder': worktree } } },
+    { Id: 'b2', Name: '/db', State: { Running: false }, Config: { Labels: { 'com.docker.compose.project.working_dir': join(worktree, 'compose') } } },
+    { Id: 'c3', Name: '/other', State: running, Config: { Labels: { 'devcontainer.local_folder': join(root, 'elsewhere') } } },
+  ]));
+  const bin = folder({
+    podman: `#!/bin/sh\necho "podman $*" >> '${calls}'\ncase "$1" in ps) echo a1; echo b2; echo c3 ;; inspect) /bin/cat '${join(root, 'inspect.json')}' ;; esac\n`,
+    docker: `#!/bin/sh\necho "docker $*" >> '${calls}'\n`,
+  });
+  chmodSync(join(bin, 'podman'), 0o755);
+  chmodSync(join(bin, 'docker'), 0o755);
+  const path = process.env.PATH;
+  let none, podman;
+  try {
+    process.env.PATH = bin;
+    none = endContainers(worktree, null);
+    podman = endContainers(worktree, 'podman');
+  } finally { process.env.PATH = path; }
+  assert.equal(none, null);
+  assert.equal(podman, '1 running containers stopped: podman app');
+  const called = readFileSync(calls, 'utf8').trim().split('\n');
+  assert.deepEqual(called.filter((c) => !c.startsWith('podman ps ') && !c.startsWith('podman inspect ')), ['podman stop -t 5 a1']);
+});
+
 test('host capacity: prechecks seconds apart hold every start once swap grows faster than its rate over a minute, and start again when it shrinks', () => {
   const dir = folder({ 'worker-memory.json': SAMPLED });
-  const at = (pages, t) => capacity({ folder: dir, working: 0, byHost: {}, lines: LINES, diskFloor: GiB, candidates: [OPUS] }, measure(dir, ['claude'], reader({ room: 5, swapouts: pages })), () => t).fits;
+  const at = (pages, t) => capacity({ folder: dir, working: 0, byHost: {}, lines: LINES, diskFloor: GiB, candidates: [OPUS], jobs: [] }, measure(dir, ['claude'], reader({ room: 5, swapouts: pages })), () => t).fits;
   // A precheck every 10 seconds while swap grows by 1.5 times the rate a minute (65536 pages of 16 KiB per step).
   const fits = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((k) => at(100 + 65536 * k, 10 ** 12 + 10_000 * k));
   assert.deepEqual(fits, [true, true, true, true, true, false, false, false, false, false, false, false, false]);
@@ -253,7 +309,7 @@ test('host capacity: each host\'s usage sample counts that host\'s workers', () 
   const dir = folder({ 'worker-memory.json': SAMPLED });
   const read = readings({ host: 'claude', reader: 'cswap', state: 'read', accounts: [account('claude', '1', 10)] }, { host: 'codex', reader: 'codex', state: 'read', accounts: [account('codex', '1', 10)] });
   const codex = { host: 'codex', model: 'gpt-x', effort: 'high' };
-  capacity({ folder: dir, working: 3, byHost: { claude: 1, codex: 2 }, lines: LINES, diskFloor: GiB, candidates: [OPUS, codex] }, measure(dir, ['claude', 'codex'], read));
+  capacity({ folder: dir, working: 3, byHost: { claude: 1, codex: 2 }, lines: LINES, diskFloor: GiB, candidates: [OPUS, codex], jobs: [] }, measure(dir, ['claude', 'codex'], read));
   const saved = JSON.parse(readFileSync(join(dir, 'usage-samples.json'), 'utf8'));
   assert.deepEqual([saved.claude.reading.working, saved.codex.reading.working], [1, 2]);
 });
