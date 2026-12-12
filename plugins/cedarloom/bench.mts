@@ -197,18 +197,24 @@ function pluginAt(source: string, version: string, dir: string): string {
   return plugin;
 }
 
-// The last line a failed child process wrote to stderr, else its error, escaped for the terminal.
-const said = (e: unknown) => escaped(String((e as { stderr?: unknown }).stderr ?? '').trim().split('\n').at(-1) || (e as Error).message);
+// What a failed child process wrote to stderr, escaped for the terminal: the message line of an uncaught Node.js error, else its last
+// line, else the error's own message.
+const said = (e: unknown) => {
+  const lines = String((e as { stderr?: unknown }).stderr ?? '').split('\n').map((l) => l.trim()).filter(Boolean);
+  return escaped(lines.find((l) => /^\w*Error: /.test(l)) ?? lines.at(-1) ?? (e as Error).message);
+};
 
 // Why a pinned plugin's own config loader would not run its workers on the variant's user config, undefined when it would: it refuses
 // that config (an older version refuses a key it does not know, and its hooks then leave the whole user config out), or no-rules does
-// not turn its rules off. The loader runs in a new empty project folder under dir.
+// not turn its rules off; a version without one is refused too. The loader runs in a new empty project folder under dir.
 function loaderRefusal(plugin: string, variant: Variant, user: Doc, env: Env, dir: string): string | undefined {
+  const loader = join(plugin, 'skills', 'workflow', 'config.mts');
+  try { readFileSync(loader); } catch { return 'it holds no config loader at plugins/cedarloom/skills/workflow/config.mts'; }
   const at = mkdtempSync(join(dir, 'loader-'));
   mkdirSync(join(at, 'project'));
   let features: unknown;
   try {
-    const out = execFileSync(process.execPath, [join(plugin, 'skills', 'workflow', 'config.mts'), join(at, 'project'), '--json'], { env: { ...env, XDG_CONFIG_HOME: configFolder(at, env, harness(variant, user, [], '').user) }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 << 20, timeout: 60_000, killSignal: 'SIGKILL', windowsHide: true });
+    const out = execFileSync(process.execPath, [loader, join(at, 'project'), '--json'], { env: { ...env, XDG_CONFIG_HOME: configFolder(at, env, harness(variant, user, [], '').user) }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 << 20, timeout: 60_000, killSignal: 'SIGKILL', windowsHide: true });
     features = (JSON.parse(out) as Doc)['features'];
   } catch (e) {
     return `its config loader refuses the run's user config: ${said(e)}`;
