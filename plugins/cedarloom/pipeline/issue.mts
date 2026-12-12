@@ -1,6 +1,4 @@
-// A ready issue as one trusted value: `node issue.mts <owner/repo> <number> --json`, run in the clone.
-// Without a number it prints the repository and its default branch: { repo, base }, after the same name check.
-// The pipeline's issue step: `node issue.mts <job folder>` writes the value to issue.json there (docs/pipeline.md).
+// The pipeline's issue step: `node issue.mts <job folder>` reads the job's issue as one trusted value into issue.json there (docs/pipeline.md).
 // Code, not a session, decides whose text counts: the repository owner, a trustedAuthors login of the user config and the default
 // branch's cedarloom.json (never a clone's or a pull request's), or a member or collaborator with write access (precheck.mjs).
 // A closed issue gives reason issue-closed, one by an untrusted author untrusted-issue, both without its text; neither starts anything.
@@ -20,7 +18,7 @@ import type { Outcome } from './outcome.mts';
 import { trusts, writers } from './precheck.mjs';
 
 const LOADER = fileURLToPath(new URL('../skills/workflow/config.mts', import.meta.url));
-const USAGE = 'usage: node issue.mts <owner/repo> [<number>] --json | node issue.mts <job folder>';
+const USAGE = 'usage: node issue.mts <job folder>';
 const CONFIG = 'query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { nameWithOwner defaultBranchRef { name } object(expression: "HEAD:cedarloom.json") { ... on Blob { text isTruncated } } } }';
 
 type Issue = Item & { number: number; title: string; state: string; labels: { name: string }[]; repository_url: string; pull_request?: unknown };
@@ -74,14 +72,10 @@ async function step(folder: string): Promise<Outcome> {
 }
 
 async function main() {
-  const { values, positionals } = parseArgs({ allowPositionals: true, options: { json: { type: 'boolean' } } });
-  const [repo, n] = positionals;
-  if (!values.json && positionals.length === 1 && repo !== undefined) {
-    console.log(JSON.stringify(await step(resolve(repo))));
-    return;
-  }
-  if (positionals.length > 2 || !values.json || repo === undefined || (n !== undefined && !/^[1-9][0-9]{0,9}$/.test(n))) throw new Error(USAGE);
-  console.log(JSON.stringify(n === undefined ? { repo, base: repository(repo, process.cwd()).base } : readIssue(repo, Number(n), process.cwd()), null, 2));
+  const { positionals } = parseArgs({ allowPositionals: true });
+  const [folder] = positionals;
+  if (positionals.length !== 1 || folder === undefined) throw new Error(USAGE);
+  console.log(JSON.stringify(await step(resolve(folder))));
 }
 
 const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } };

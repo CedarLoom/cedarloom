@@ -247,11 +247,11 @@ export function RiskMap(): ReactNode {
   );
 }
 
-type Lane = 'you' | 'worker' | 'watcher';
+type Lane = 'you' | 'watcher' | 'worker';
 const lanes: [Lane, string, IconName][] = [
   ['you', 'You', 'person'],
-  ['worker', 'Worker', 'code'],
   ['watcher', 'Watcher', 'eye'],
+  ['worker', 'Worker', 'code'],
 ];
 const laneIndex = (l: Lane) => lanes.findIndex(([key]) => key === l);
 const laneName = (l: Lane) => lanes[laneIndex(l)][1];

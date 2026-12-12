@@ -13,8 +13,9 @@ import { NEEDS_OWNER, NOT_PASSED, QUESTION, type Text } from './watch.mts';
 
 export type Outcome = 'merged' | 'closed' | 'failed' | 'refused' | 'stopped' | 'timed out' | 'stalled' | 'limit';
 export type Span = { start: string; end: string | null };
-type Kind = 'build' | 'follow-up' | 'conflict' | 'fix';
-// A scheduled run opens no pull request of its own: its ended event joins no task.
+// Only a worker's ended event joins a task: a scheduled run, or a job of any other kind, opens no pull request of its own.
+const KINDS = ['build', 'follow-up', 'conflict', 'fix'] as const;
+type Kind = (typeof KINDS)[number];
 type Lead = 'schedule';
 type Findings = { blocking: number; important: number; minor: number };
 // A job's tokens per host, model, account and whether a subagent spent them, summed from the usage scan's rows of its worktree.
@@ -92,7 +93,7 @@ type Step = Exclude<Event, { event: 'ended' }> | (Extract<Event, { event: 'ended
 // One record per task: the events of a pull request join those of the issue that an event names beside it, and the runs of one job
 // (first) the task any of them names; a job with neither is a task of its own. A job's ended event counts once, its last.
 export function fold(events: Event[]): Task[] {
-  const sorted = events.filter((e): e is Step => e.event !== 'ended' || e.kind !== 'schedule').toSorted((a, b) => a.at.localeCompare(b.at));
+  const sorted = events.filter((e): e is Step => e.event !== 'ended' || (KINDS as readonly string[]).includes(e.kind)).toSorted((a, b) => a.at.localeCompare(b.at));
   const issueOf = new Map<string, number>();
   for (const e of sorted) if (e.issue !== null && e.pr !== null) issueOf.set(`${e.repo.toLowerCase()}#${e.pr}`, e.issue);
   const run = (e: Event) => (e.event === 'ended' ? `${e.repo.toLowerCase()} ${e.first ?? e.job}` : '');
