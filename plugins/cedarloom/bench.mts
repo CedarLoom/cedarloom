@@ -3,7 +3,7 @@
 // new clone of the repository at the task's commit, grades a run by the task's checks, appends one line per run to bench.jsonl in the
 // CedarLoom state folder and prints a matrix of tasks by configurations. It runs only with features.bench on: it spends usage.
 // Usage: node bench.mts run [<suite file>] [--k <n>]
-import { spawn, spawnSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { appendFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
@@ -14,6 +14,7 @@ import { parseArgs } from 'node:util';
 import { accountHash } from './account.mts';
 import { flags, workerOf } from './adapter/hosts.mts';
 import { composeProject, git, program, workerEnv, workerSettings } from './adapter/plain.mts';
+import { escaped } from './watcher/policy.mjs';
 import { resolveConfig } from './skills/workflow/config.mts';
 
 type Env = Record<string, string | undefined>;
@@ -215,16 +216,29 @@ async function work(argv: string[], clone: string, env: Env, cap: number, timeou
   }
   const end = await closed;
   clearTimeout(timer);
-  const error = capped || timedOut ? null : stopped ? 'interrupted' : result === null ? `claude printed no result (${end})` : result['is_error'] === true ? `claude ended with an error: ${String(result['result'] ?? '').split('\n')[0]}` : null;
+  const error = capped || timedOut ? null : stopped ? 'interrupted' : result === null ? `claude printed no result (${end})` : result['is_error'] === true ? `claude ended with an error: ${escaped(String(result['result'] ?? '').split('\n')[0] ?? '')}` : null;
   return { tokens: tokens(), account: accountOf(env, session), capped, timedOut, error };
+}
+
+// A check run with /bin/sh in clone under its own process group, killed after CHECK_MS or when stop is called: its exit status, null when
+// killed.
+function check(command: string, clone: string, env: Env, onStop: (stop: () => void) => void): Promise<number | null> {
+  return new Promise((done) => {
+    const child = spawn('/bin/sh', ['-c', command], { cwd: clone, env, detached: true, stdio: 'ignore', windowsHide: true });
+    const kill = () => { try { process.kill(-child.pid!, 'SIGKILL'); } catch { /* it ended */ } };
+    onStop(kill);
+    const timer = setTimeout(kill, CHECK_MS);
+    child.on('close', (code) => { clearTimeout(timer); done(code); });
+    child.on('error', () => { clearTimeout(timer); done(null); });
+  });
 }
 
 type Options = { repo: string; k: number; now?: () => Date; log?: (line: string) => void; timeoutMs?: number };
 
 // The commit of each task's ref, after the checks a run would fail on, so a suite that cannot run spends nothing: each configuration
-// as a worker of the user config's workerPermissionMode, no-ponytail with a ponytail plugin in workers.plugins, and no-rules against
-// a project config at the commit that turns features.rules on.
-function preflight(suite: Suite, repo: string, config: ReturnType<typeof resolveConfig>): string[] {
+// as a worker of the user config's workerPermissionMode, no-ponytail with a ponytail plugin in workers.plugins, and no-rules by the
+// loader on the commit's project config under the no-rules user config: refused, or turning features.rules on.
+function preflight(suite: Suite, repo: string, config: ReturnType<typeof resolveConfig>, env: Env, user: Doc): string[] {
   for (const c of suite.configurations) {
     workerOf({ host: c.host, 'permission-mode': config.workerPermissionMode, model: c.model, effort: c.effort });
     if (c.variant === 'no-ponytail' && !config.workers.plugins.some((id) => id.startsWith('ponytail@'))) throw new Error(`${labelOf(c)}: workers.plugins of the user config names no ponytail plugin to switch off`);
@@ -234,22 +248,30 @@ function preflight(suite: Suite, repo: string, config: ReturnType<typeof resolve
     let sha: string;
     try { sha = git(repo, 'rev-parse', '--verify', '--end-of-options', `${ref}^{commit}`); } catch { throw new Error(`${t.title}: startingRepoRefs names ${ref}, no commit of ${repo}`); }
     if (suite.configurations.some((c) => c.variant === 'no-rules')) {
-      let project: unknown = null;
-      try { project = JSON.parse(git(repo, 'show', `${sha}:cedarloom.json`)); } catch { /* none, or one the run's loader refuses */ }
-      if (isObject(project) && isObject(project['features']) && project['features']['rules'] === true) throw new Error(`${t.title}: the project config at ${ref} turns features.rules on, which no-rules cannot switch off`);
+      const dir = mkdtempSync(join(tmpdir(), 'cedarloom-bench-'));
+      try {
+        let project: string | null = null;
+        try { project = git(repo, 'show', `${sha}:cedarloom.json`); } catch { /* the commit has none */ }
+        if (project !== null) writeFileSync(join(dir, 'cedarloom.json'), project);
+        let rules: boolean;
+        try { rules = resolveConfig({ project: dir, env: { ...env, XDG_CONFIG_HOME: configFolder(dir, env, harness('no-rules', user, [], '').user) } }).features.rules; } catch (e) { throw new Error(`${t.title}: no-rules at ${ref}: ${(e as Error).message}`); }
+        if (rules) throw new Error(`${t.title}: the project config at ${ref} turns features.rules on, which no-rules cannot switch off`);
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
     }
     return sha;
   });
 }
 
 // Runs each task in each configuration k times and appends each run to bench.jsonl as it ends. A run that passes its token cap or its
-// time limit is unsolved and runs no check; any other is solved when each check exits 0. A failed run stops the suite, and so do
-// SIGINT and SIGTERM, which kill the running worker; stopped names why.
+// time limit is unsolved and runs no check; any other is solved when each check exits 0. A failed run or an error stops the suite, and
+// so do SIGINT and SIGTERM, which kill the running worker or check and record nothing of that run; stopped names why.
 export async function runSuite(suite: Suite, { repo, k, now = () => new Date(), log = console.error, timeoutMs = RUN_MS }: Options): Promise<{ runs: Run[]; stopped: string | null }> {
   const env = workerEnv();
   const config = resolveConfig({ project: repo, env });
   const user = config.files.user === undefined ? {} : JSON.parse(readFileSync(config.files.user, 'utf8')) as Doc;
-  const shas = preflight(suite, repo, config);
+  const shas = preflight(suite, repo, config, env, user);
   const file = join(state(env), 'bench.jsonl');
   const runs: Run[] = [];
   let stop: (() => void) | null = null, interrupted = false;
@@ -268,7 +290,6 @@ export async function runSuite(suite: Suite, { repo, k, now = () => new Date(), 
           const temp = join(dir, 'tmp');
           mkdirSync(temp);
           const runEnv: Env = { ...env, XDG_CONFIG_HOME: configFolder(dir, env, h.user), TMPDIR: temp, COMPOSE_PROJECT_NAME: composeProject(clone, createHash('sha256').update(dir).digest('hex')) };
-          if (c.variant === 'no-rules' && resolveConfig({ project: clone, env: runEnv }).features.rules) throw new Error(`${labelOf(c)}: the config at ${task.startingRepoRefs[0]} turns features.rules on, which no-rules cannot switch off`);
           writeFileSync(join(dir, 'settings.json'), `${JSON.stringify(workerSettings(clone, h.plugins), null, 2)}\n`);
           const argv = ['-p', '--output-format', 'stream-json', '--verbose', ...flags(w), '--settings', join(dir, 'settings.json'), h.prompt];
           const started = Date.now();
@@ -277,7 +298,10 @@ export async function runSuite(suite: Suite, { repo, k, now = () => new Date(), 
           if (interrupted) return { runs, stopped: 'interrupted' };
           const wallMs = Date.now() - started;
           const checkEnv = Object.fromEntries(CHECK_VARS.filter((v) => runEnv[v] !== undefined).map((v) => [v, runEnv[v]]));
-          const checks = ran.capped || ran.timedOut || ran.error !== null ? [] : task.successCriteria.map((command) => spawnSync('/bin/sh', ['-c', command], { cwd: clone, env: checkEnv, stdio: 'ignore', timeout: CHECK_MS, killSignal: 'SIGKILL' }).status);
+          const checks: (number | null)[] = [];
+          if (!ran.capped && !ran.timedOut && ran.error === null) for (const command of task.successCriteria) checks.push(await check(command, clone, checkEnv, (s) => { stop = s; }));
+          stop = null;
+          if (interrupted) return { runs, stopped: 'interrupted' };
           const run: Run = { at: now().toISOString(), suite: suite.name, task: task.title, configuration: c, run: i, solved: checks.length > 0 && checks.every((s) => s === 0), capped: ran.capped, timedOut: ran.timedOut, error: ran.error, checks, account: ran.account, tokens: ran.tokens, wallMs };
           mkdirSync(state(env), { recursive: true });
           // Each line after a line break, as tasks.jsonl: a write a crash cut off stays a line of its own.
@@ -285,6 +309,8 @@ export async function runSuite(suite: Suite, { repo, k, now = () => new Date(), 
           runs.push(run);
           log(`${task.title} ${labelOf(c)} run ${i}/${k}: ${run.error ?? (run.capped ? 'capped' : run.timedOut ? 'timed out' : run.solved ? 'solved' : 'unsolved')}, ${spent(run.tokens)} tokens, ${Math.round(wallMs / 1000)}s`);
           if (run.error !== null) return { runs, stopped: `${task.title} ${labelOf(c)} run ${i}: ${run.error}` };
+        } catch (e) {
+          return { runs, stopped: interrupted ? 'interrupted' : `${task.title} ${labelOf(c)} run ${i}: ${escaped((e as Error).message)}` };
         } finally {
           rmSync(dir, { recursive: true, force: true });
         }
