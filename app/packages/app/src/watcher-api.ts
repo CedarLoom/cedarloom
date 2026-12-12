@@ -3,6 +3,8 @@ import {
   type Code,
   CommandOutput,
   ConfigCompare,
+  CostReport,
+  CostWindow,
   Flow,
   MeasureWindow,
   NeedsOwner,
@@ -21,6 +23,7 @@ import {
 import {
   agentSetup,
   configCompare,
+  costReport,
   flow,
   needsOwner,
   type Exec,
@@ -64,6 +67,7 @@ const BODIES = {
   queue: StartQueueResult.meta({ id: 'StartQueue' }),
   setup: SetupChecks.meta({ id: 'SetupChecks' }),
   tasks: TaskList.meta({ id: 'TaskList' }),
+  cost: CostReport.meta({ id: 'CostReport' }),
   flow: Flow.meta({ id: 'Flow' }),
   move: QueueMove.meta({ id: 'QueueMove' }),
 };
@@ -82,8 +86,8 @@ const output = (reply: FastifyReply, done: Opened<string>) =>
 const read = <T extends z.ZodType>(body: T) => ({ schema: { response: { 200: body, ...ERRORS } } });
 
 /**
- * GET /api/config, /api/agents, /api/todo, /api/watcher, /api/watcher/repos, /api/needs-owner, /api/overview, /api/queue, /api/setup, /api/tasks
- * and /api/flow: the reads of the cedarloom command and gh. POST /api/watcher/poll, /api/watcher/pause, /api/watcher/resume and /api/queue/move:
+ * GET /api/config, /api/agents, /api/todo, /api/watcher, /api/watcher/repos, /api/needs-owner, /api/overview, /api/queue, /api/setup,
+ * /api/tasks, /api/cost and /api/flow: the reads of the cedarloom command and gh. POST /api/watcher/poll, /api/watcher/pause, /api/watcher/resume and /api/queue/move:
  * the commands that change only the local watcher and its queue. POST /api/report: opens the usage report.
  */
 export const watcherRoutes = (app: FastifyInstance, machine: Machine): void => {
@@ -115,6 +119,9 @@ export const watcherRoutes = (app: FastifyInstance, machine: Machine): void => {
   routes.get('/api/queue', read(BODIES.queue), async (_req, reply) => answer(reply, await startQueue(exec)));
   routes.get('/api/setup', read(BODIES.setup), async (_req, reply) => answer(reply, await setupChecks(exec)));
   routes.get('/api/tasks', read(BODIES.tasks), async (_req, reply) => answer(reply, await taskList(exec)));
+  // The window as ?since=7d&by=day: only these values reach the command line.
+  const cost = { schema: { querystring: CostWindow, response: { 200: BODIES.cost, ...ERRORS } } };
+  routes.get('/api/cost', cost, async ({ query }, reply) => answer(reply, await costReport(exec, query)));
   const window = {
     schema: { querystring: z.strictObject({ since: MeasureWindow }), response: { 200: BODIES.flow, ...ERRORS } },
   };

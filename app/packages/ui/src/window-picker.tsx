@@ -15,7 +15,7 @@ export const WindowPicker = ({
   choose: (window: MeasureWindow) => void;
 }): ReactNode => (
   <Choice
-    filter="window"
+    name={text('ui.tasks.filter', { filter: 'window' })}
     value={value}
     values={MeasureWindow.options}
     label={(window) => text('ui.tasks.period', { period: PERIOD[window] })}

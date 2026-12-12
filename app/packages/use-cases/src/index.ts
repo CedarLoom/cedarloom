@@ -2,6 +2,7 @@ export { apply, StepFailed } from './apply.ts';
 export {
   agentSetup,
   configCompare,
+  costReport,
   flow,
   needsOwner,
   ownerSteps,

@@ -317,3 +317,50 @@ export const Flow = z.strictObject({
   days: z.array(z.strictObject({ day: z.iso.date(), opened: z.int(), merged: z.int(), jobs: JobCounts })),
 });
 export type Flow = z.infer<typeof Flow>;
+
+/** The window of the Cost view: the days before now that `cedarloom measures --since` reads, and its periods. */
+export const CostWindow = z.strictObject({ since: MeasureWindow, by: z.enum(['day', 'week']) });
+export type CostWindow = z.infer<typeof CostWindow>;
+
+/**
+ * `cedarloom measures --json --by day|week`: the tune measures of each UTC day or week from Monday the window touches, each
+ * cut to the window; tokens are input, output and cache writes, per merged change; firstTryRate is 0 where no task ended.
+ */
+export const PeriodMeasures = z.array(
+  z.object({
+    tokensPerMerge: z.int(),
+    tokensPerMergeByHost: z.record(z.string(), z.int()),
+    merges: z.int(),
+    firstTryRate: z.number(),
+    // The tasks that ended in the period, which firstTryRate rests on.
+    runs: z.object({ tasks: z.int() }),
+    window: z.object({ since: z.iso.datetime(), until: z.iso.datetime() }),
+  }),
+);
+
+/**
+ * `cedarloom measures --json --rows`: one row per job that ended in the window, by its end, with its tokens (null where
+ * unread), its failed and repeated tool calls (null where not counted) and its task's outcome and score.
+ */
+export const JobRows = z.array(
+  z.object({
+    repo: RepoName,
+    issue: z.int().positive().nullable(),
+    pr: z.int().positive().nullable(),
+    job: z.string(),
+    kind: z.string(),
+    host: z.string().nullable(),
+    start: z.iso.datetime(),
+    end: z.iso.datetime(),
+    outcome: z.string().nullable(),
+    tokens: z.int().nullable(),
+    // A job recorded before cedarloom counted tool calls prints no calls key.
+    calls: z.object({ failed: z.int(), repeated: z.int() }).nullable().default(null),
+    taskOutcome: z.string().nullable(),
+    taskScore: z.number().nullable(),
+  }),
+);
+
+/** The measures of the window per period and per job, and the task records the per-model and top-change numbers rest on. */
+export const CostReport = z.object({ periods: PeriodMeasures, rows: JobRows, tasks: TaskRecords });
+export type CostReport = z.infer<typeof CostReport>;

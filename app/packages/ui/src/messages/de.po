@@ -13,7 +13,7 @@ msgstr "Wird geladen"
 
 #. js-lingui-explicit-id
 msgid "ui.view"
-msgstr "{view, select, doctor {Diagnose} runs {Läufe} config {Konfiguration} steps {Ihre Schritte} board {Board} shortcuts {Kurzwege} overview {Übersicht} queue {Warteschlange} setup {Einrichtung} tasks {Aufgaben} flow {Fluss} agents {Agenten} other {{view}}}"
+msgstr "{view, select, doctor {Diagnose} runs {Läufe} config {Konfiguration} steps {Ihre Schritte} board {Board} shortcuts {Kurzwege} overview {Übersicht} queue {Warteschlange} setup {Einrichtung} tasks {Aufgaben} cost {Kosten} flow {Fluss} agents {Agenten} other {{view}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.doctor.check"
@@ -29,7 +29,7 @@ msgstr "Claude Code erhält CedarLoom über das Plugin cedarloom:"
 
 #. js-lingui-explicit-id
 msgid "ui.column"
-msgstr "{column, select, check {Prüfung} status {Status} run {Lauf} action {Aktion} subject {Gegenstand} started {Gestartet} operation {Operation} path {Pfad} setting {Einstellung} suggested {Vorschlag} actual {Aktuell} state {Zustand} fix {Korrektur} target {Ziel} reason {Grund} repo {Repository} kind {Art} what {Was} title {Titel} checks {Checks} merge {Merge-Status} note {Hinweis} merged {Gemergt} time {Zeit} position {Position} class {Klasse} source {Quelle} priority {Priorität} detail {Detail} move {Verschieben} task {Aufgabe} outcome {Ergebnis} score {Punkte} to_merge {Zeit bis zum Merge} rounds {Runden} tokens {Tokens} phase {Phase} share {Zeitanteil} timeline {Zeitachse} host {Host} model {Modell} account {Konto} week {Woche} green {Beim ersten Mal grün} per_merged {Tokens je gemergter Änderung} role {Rolle} effort {Aufwand} layer {Ebene} merges {Merges} day {Tag} opened {Geöffnet} build {Bau} follow_up {Nacharbeit} conflict {Konflikt} other {{column}}}"
+msgstr "{column, select, check {Prüfung} status {Status} run {Lauf} action {Aktion} subject {Gegenstand} started {Gestartet} operation {Operation} path {Pfad} setting {Einstellung} suggested {Vorschlag} actual {Aktuell} state {Zustand} fix {Korrektur} target {Ziel} reason {Grund} repo {Repository} kind {Art} what {Was} title {Titel} checks {Checks} merge {Merge-Status} note {Hinweis} merged {Gemergt} time {Zeit} position {Position} class {Klasse} source {Quelle} priority {Priorität} detail {Detail} move {Verschieben} task {Aufgabe} outcome {Ergebnis} score {Punkte} to_merge {Zeit bis zum Merge} rounds {Runden} tokens {Tokens} phase {Phase} share {Zeitanteil} timeline {Zeitachse} host {Host} model {Modell} account {Konto} week {Woche} green {Beim ersten Mal grün} per_merged {Tokens je gemergter Änderung} role {Rolle} effort {Aufwand} layer {Ebene} merges {Merges} period {Zeitraum} first_try {Quote beim ersten Versuch} hosts {Je Host} failed_calls {Fehlgeschlagene Tool-Aufrufe} repeated_calls {Wiederholte Tool-Aufrufe} jobs {Jobs} day {Tag} opened {Geöffnet} build {Bau} follow_up {Nacharbeit} conflict {Konflikt} other {{column}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.run.status"
@@ -370,6 +370,30 @@ msgstr "Wartet auf Sie: {reason}"
 #. js-lingui-explicit-id
 msgid "ui.board.columns"
 msgstr "Spalten des Boards"
+
+#. js-lingui-explicit-id
+msgid "ui.cost.filter"
+msgstr "{filter, select, since {Zeitfenster} other {Je}}"
+
+#. js-lingui-explicit-id
+msgid "ui.cost.since"
+msgstr "{since, select, 7d {Letzte 7 Tage} 30d {Letzte 30 Tage} other {Letzte 90 Tage}}"
+
+#. js-lingui-explicit-id
+msgid "ui.cost.by"
+msgstr "{by, select, day {Tag} other {Woche}}"
+
+#. js-lingui-explicit-id
+msgid "ui.cost.section"
+msgstr "{section, select, periods {Tokens je gemergter Änderung} jobs {Jobs vom {period}, die meisten Tokens zuerst} models {Tokens je gemergter Änderung und Modell} kinds {Tokens je Job-Art} other {Die 20 gemergten Änderungen mit den meisten Tokens}}"
+
+#. js-lingui-explicit-id
+msgid "ui.cost.chart"
+msgstr "Tokens je gemergter Änderung, Host und {by, select, day {Tag} other {Woche}}"
+
+#. js-lingui-explicit-id
+msgid "ui.cost.legend"
+msgstr "Hosts"
 
 #. js-lingui-explicit-id
 msgid "ui.flow.section"

@@ -120,6 +120,12 @@
           "effort": ["Aufwand"],
           "layer": ["Ebene"],
           "merges": ["Merges"],
+          "period": ["Zeitraum"],
+          "first_try": ["Quote beim ersten Versuch"],
+          "hosts": ["Je Host"],
+          "failed_calls": ["Fehlgeschlagene Tool-Aufrufe"],
+          "repeated_calls": ["Wiederholte Tool-Aufrufe"],
+          "jobs": ["Jobs"],
           "day": ["Tag"],
           "opened": ["Geöffnet"],
           "build": ["Bau"],
@@ -140,6 +146,29 @@
       ]
     ],
     "ui.copy": [["copied", "select", { "true": ["Kopiert"], "other": ["Kopieren"] }]],
+    "ui.cost.by": [["by", "select", { "day": ["Tag"], "other": ["Woche"] }]],
+    "ui.cost.chart": [
+      "Tokens je gemergter Änderung, Host und ",
+      ["by", "select", { "day": ["Tag"], "other": ["Woche"] }]
+    ],
+    "ui.cost.filter": [["filter", "select", { "since": ["Zeitfenster"], "other": ["Je"] }]],
+    "ui.cost.legend": ["Hosts"],
+    "ui.cost.section": [
+      [
+        "section",
+        "select",
+        {
+          "periods": ["Tokens je gemergter Änderung"],
+          "jobs": ["Jobs vom ", ["period"], ", die meisten Tokens zuerst"],
+          "models": ["Tokens je gemergter Änderung und Modell"],
+          "kinds": ["Tokens je Job-Art"],
+          "other": ["Die 20 gemergten Änderungen mit den meisten Tokens"]
+        }
+      ]
+    ],
+    "ui.cost.since": [
+      ["since", "select", { "7d": ["Letzte 7 Tage"], "30d": ["Letzte 30 Tage"], "other": ["Letzte 90 Tage"] }]
+    ],
     "ui.diff": ["Änderungen"],
     "ui.diff.withheld": [
       [
@@ -480,6 +509,7 @@
           "queue": ["Warteschlange"],
           "setup": ["Einrichtung"],
           "tasks": ["Aufgaben"],
+          "cost": ["Kosten"],
           "flow": ["Fluss"],
           "agents": ["Agenten"],
           "other": [["view"]]

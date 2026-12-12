@@ -26,6 +26,12 @@ export const MESSAGE_IDS = [
   'ui.config.intro',
   'ui.config.state',
   'ui.copy',
+  'ui.cost.by',
+  'ui.cost.chart',
+  'ui.cost.filter',
+  'ui.cost.legend',
+  'ui.cost.section',
+  'ui.cost.since',
   'ui.diff',
   'ui.diff.withheld',
   'ui.doctor.check',
@@ -124,6 +130,12 @@ export interface MessagePlaceholders {
   'ui.config.intro': never;
   'ui.config.state': 'state';
   'ui.copy': 'copied';
+  'ui.cost.by': 'by';
+  'ui.cost.chart': 'by';
+  'ui.cost.filter': 'filter';
+  'ui.cost.legend': never;
+  'ui.cost.section': 'period' | 'section';
+  'ui.cost.since': 'since';
   'ui.diff': never;
   'ui.diff.withheld': 'reason';
   'ui.doctor.check': 'id';

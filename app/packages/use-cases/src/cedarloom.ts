@@ -2,13 +2,17 @@ import {
   type AgentSetup,
   ConfigCompare,
   ConfigShow,
+  type CostReport,
+  type CostWindow,
   type Finding,
   type Flow,
+  JobRows,
   MeasureRows,
   Measures,
   type MeasureWindow,
   type NeedsOwner,
   OwnerSteps,
+  PeriodMeasures,
   type QueueMove,
   type Refusal,
   RepoName,
@@ -153,6 +157,28 @@ export const startQueue = (exec: Exec): Promise<Opened<StartQueue & { findings: 
 export const taskList = async (exec: Exec): Promise<Opened<TaskList>> => {
   const read = await whole(exec, 'cedarloom', ['tasks', '--json'], TaskRecords);
   return read.ok ? { ok: true, value: { tasks: read.value } } : read;
+};
+
+/**
+ * The tune measures of the window per period and per job, from `cedarloom measures --json` (0.31.0 or later), and the task
+ * records; the first refusal of the three reads.
+ */
+export const costReport = async (exec: Exec, { since, by }: CostWindow): Promise<Opened<CostReport>> => {
+  const window = ['measures', '--json', '--since', since];
+  const reads = [
+    whole(exec, 'cedarloom', [...window, '--by', by], PeriodMeasures),
+    whole(exec, 'cedarloom', [...window, '--rows'], JobRows),
+    taskList(exec),
+  ] as const;
+  // Every read settles first, so a refusal stands before the rejection of a read after it.
+  await Promise.allSettled(reads);
+  const periods = await reads[0];
+  if (!periods.ok) return periods;
+  const rows = await reads[1];
+  if (!rows.ok) return rows;
+  const tasks = await reads[2];
+  if (!tasks.ok) return tasks;
+  return { ok: true, value: { periods: periods.value, rows: rows.value, tasks: tasks.value.tasks } };
 };
 
 /**

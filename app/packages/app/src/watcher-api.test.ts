@@ -82,6 +82,26 @@ describe('the watcher routes', () => {
   });
 });
 
+describe('the cost route', () => {
+  it('reads the cost of the window the query names, and runs nothing for another window', async () => {
+    const { send, ran } = await served({
+      'cedarloom measures --json --since 7d --by day': '[]',
+      'cedarloom measures --json --since 7d --rows': '[]',
+      'cedarloom tasks --json': '[]',
+    });
+    expect(await send('GET', '/api/cost?since=7d&by=day')).toEqual([200, { periods: [], rows: [], tasks: [] }]);
+    expect(await send('GET', '/api/cost?since=--help&by=day')).toEqual([
+      400,
+      { code: 'api.bad-fields', params: { issues: ['since'] } },
+    ]);
+    expect(ran).toEqual([
+      'cedarloom measures --json --since 7d --by day',
+      'cedarloom measures --json --since 7d --rows',
+      'cedarloom tasks --json',
+    ]);
+  });
+});
+
 describe('the flow route', () => {
   it('passes a window of the flow to cedarloom as --since, and runs nothing for another', async () => {
     const { send, ran } = await served({});

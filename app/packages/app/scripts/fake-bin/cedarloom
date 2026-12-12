@@ -21,10 +21,11 @@ const answers = {
   pause: () => `paused ${args[1]}\n`,
   resume: () => `resumed ${args[1]}\n`,
 };
-// measures --json --since <window>, then nothing, --by day or --rows: the window's total serves as its one day.
+// measures --json --since <window>, then nothing, --by day|week or --rows: the window's total serves as its one period.
 const measures = {
   '': () => recorded('measures.json'),
   '--by day': () => `[${recorded('measures.json')}]`,
+  '--by week': () => `[${recorded('measures.json')}]`,
   '--rows': () => recorded('measures-rows.json'),
 };
 const answer =

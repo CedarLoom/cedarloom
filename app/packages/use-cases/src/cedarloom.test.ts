@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   agentSetup,
   configCompare,
+  costReport,
   flow,
   needsOwner,
   ownerSteps,
@@ -268,6 +269,72 @@ describe('the task records', () => {
     expect(await taskList(failing.exec)).toEqual({
       ok: false,
       refusal: { code: 'command.failed', params: { command: 'cedarloom tasks --json', exitCode: 1 } },
+    });
+  });
+});
+
+const PERIODS = 'cedarloom measures --json --since 30d --by week';
+const ROWS = 'cedarloom measures --json --since 30d --rows';
+const TASKS = 'cedarloom tasks --json';
+const cost = (answers: Record<string, Executed | null>) => costReport(fake(answers).exec, { since: '30d', by: 'week' });
+
+describe('the cost report', () => {
+  it('gives the measures of the window per period and per job, a job without counted calls with none, and the tasks', async () => {
+    const week = {
+      tokensPerMerge: 2,
+      tokensPerMergeByHost: { codex: 2 },
+      merges: 1,
+      firstTryRate: 1,
+      runs: { tasks: 1 },
+      window: { since: '2026-11-12T08:00:00.000Z', until: '2026-11-16T00:00:00.000Z' },
+    };
+    // A job that ended before cedarloom counted tool calls: its row has no calls key.
+    const job = {
+      repo: 'acme/app',
+      issue: 3,
+      pr: 4,
+      job: 'build-acme-app-3',
+      kind: 'build',
+      host: 'codex',
+      start: '2026-11-12T09:00:00.000Z',
+      end: '2026-11-12T10:00:00.000Z',
+      outcome: null,
+      tokens: 2,
+      taskOutcome: 'merged',
+      taskScore: 100,
+    };
+    const answers = { [PERIODS]: printed(JSON.stringify([week])), [ROWS]: printed(JSON.stringify([job])) };
+    const read = await cost({ ...answers, [TASKS]: printed(recorded('tasks.json')) });
+    expect(read.ok && [read.value.periods, read.value.rows, read.value.tasks.map(({ issue }) => issue)]).toEqual([
+      [week],
+      [{ ...job, calls: null }],
+      [12, 7, 15, 11, 18],
+    ]);
+  });
+
+  it('cost view refusal: a missing, failed or unreadable command refuses with its code', async () => {
+    expect(await cost({ [PERIODS]: null, [ROWS]: null, [TASKS]: null })).toEqual({
+      ok: false,
+      refusal: { code: 'command.missing', params: { command: 'cedarloom' } },
+    });
+    // cedarloom before 0.31.0 has no measures command and exits 1.
+    expect(await cost({ [PERIODS]: printed('[]'), [ROWS]: printed('', 1), [TASKS]: printed('[]') })).toEqual({
+      ok: false,
+      refusal: { code: 'command.failed', params: { command: ROWS, exitCode: 1 } },
+    });
+    expect(await cost({ [PERIODS]: printed('[]'), [ROWS]: printed('[]'), [TASKS]: printed('{"tasks": []}') })).toEqual({
+      ok: false,
+      refusal: { code: 'command.unreadable', params: { command: TASKS } },
+    });
+  });
+});
+
+describe('the cost report refusal order', () => {
+  it('gives the measures refusal when a later read rejects', async () => {
+    // The tasks read has no answer, so it rejects after the measures read refused.
+    expect(await cost({ [PERIODS]: printed('', 1), [ROWS]: printed('[]') })).toEqual({
+      ok: false,
+      refusal: { code: 'command.failed', params: { command: PERIODS, exitCode: 1 } },
     });
   });
 });

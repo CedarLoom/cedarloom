@@ -551,6 +551,39 @@ test('a task opens on its timeline, with tabs of its scores, artifacts and metad
   await expect(panel.getByRole('button', { name: 'acme/site#7' })).toBeFocused();
 });
 
+const costFixture = (name: string): unknown =>
+  JSON.parse(readFileSync(new URL(`../src/fixtures/${name}`, import.meta.url), 'utf8'));
+const cost = {
+  periods: costFixture('measures-days.json'),
+  rows: costFixture('measures-rows.json'),
+  tasks: costFixture('cost-tasks.json'),
+};
+
+test('the cost view shows tokens per merged change per day and host, opens a day and shows a refused read', async ({
+  page,
+}) => {
+  await page.clock.setFixedTime(new Date('2026-12-10T12:00:00.000Z'));
+  const asked: string[] = [];
+  page.on('request', (request) => {
+    if (request.url().includes('/api/cost')) asked.push(new URL(request.url()).search);
+  });
+  const refusal = { code: 'command.failed', params: { command: 'cedarloom measures --json', exitCode: 1 } };
+  let answered = 0;
+  await runsWith(page, { 'GET /api/cost': () => (answered++ === 0 ? [200, cost] : [502, refusal]) }, '/cost');
+  const panel = page.getByRole('main');
+  await expect(panel.getByRole('table').first().locator('tbody tr').first()).toHaveText(
+    '2026-12-07786%757.1Kclaude-code 400Kcodex 357.1K510',
+  );
+  await expect(panel.getByRole('table').last().locator('tbody tr').first()).toContainText('acme/app#1022.7M');
+  await inBothSchemes(page, 'cost');
+  await panel.getByRole('button', { name: '2026-12-09' }).click();
+  await expect(panel.getByRole('button', { name: '2026-12-09' })).toHaveAttribute('aria-expanded', 'true');
+  await expect(panel.getByRole('heading', { name: 'Jobs of 2026-12-09, most tokens first' })).toBeVisible();
+  await panel.getByLabel('Window').selectOption({ label: 'Last 30 days' });
+  await expect(page.getByRole('alert')).toContainText('cedarloom measures --json stopped with exit code 1.');
+  expect(asked).toEqual(['?since=7d&by=day', '?since=30d&by=day']);
+});
+
 // The flow of the 7 days to 2026-12-03 12:00 UTC, as the use case reads it from the fixtures of cedarloom measures and tasks.
 const noJobs = { build: 0, fix: 0, 'follow-up': 0, conflict: 0 };
 const flowDay = (day: string, open = 0, merged = 0, jobs = {}) => ({
@@ -707,6 +740,7 @@ test('the views group into Work and Setup, the main content takes the focus, and
     'Queue',
     'Runs',
     'Tasks',
+    'Cost',
     'Flow',
     'Owner steps',
   ]);

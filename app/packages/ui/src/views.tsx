@@ -12,6 +12,7 @@ import {
   Activity,
   Bot,
   ChartColumn,
+  Coins,
   Gauge,
   History,
   SquareKanban,
@@ -27,6 +28,7 @@ import { Agents } from './agents.tsx';
 import { Board } from './board.tsx';
 import { type Api, api } from './api.ts';
 import { Config } from './config.tsx';
+import { Cost } from './cost.tsx';
 import { Doctor } from './doctor.tsx';
 import { FlowView } from './flow.tsx';
 import { type Answer, Load } from './load.tsx';
@@ -48,6 +50,7 @@ const VIEWS = [
   { to: '/queue', view: 'queue', group: 'work', icon: <ListOrdered size={16} aria-hidden /> },
   { to: '/runs', view: 'runs', group: 'work', icon: <History size={16} aria-hidden /> },
   { to: '/tasks', view: 'tasks', group: 'work', icon: <Gauge size={16} aria-hidden /> },
+  { to: '/cost', view: 'cost', group: 'work', icon: <Coins size={16} aria-hidden /> },
   { to: '/flow', view: 'flow', group: 'work', icon: <ChartColumn size={16} aria-hidden /> },
   { to: '/steps', view: 'steps', group: 'work', icon: <ListTodo size={16} aria-hidden /> },
   { to: '/', view: 'doctor', group: 'setup', icon: <Stethoscope size={16} aria-hidden /> },
@@ -166,6 +169,7 @@ const routeTree = root.addChildren([
   createRoute({ getParentRoute: () => root, path: '/queue', component: () => <Queue client={useClient()} /> }),
   createRoute({ getParentRoute: () => root, path: '/setup', component: () => <Setup client={useClient()} /> }),
   createRoute({ getParentRoute: () => root, path: '/tasks', component: () => <Tasks client={useClient()} /> }),
+  createRoute({ getParentRoute: () => root, path: '/cost', component: () => <Cost client={useClient()} /> }),
   createRoute({ getParentRoute: () => root, path: '/flow', component: () => <FlowView client={useClient()} /> }),
 ]);
 

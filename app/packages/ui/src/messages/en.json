@@ -118,6 +118,12 @@
           "effort": ["Effort"],
           "layer": ["Layer"],
           "merges": ["Merges"],
+          "period": ["Period"],
+          "first_try": ["First-try rate"],
+          "hosts": ["Per host"],
+          "failed_calls": ["Failed tool calls"],
+          "repeated_calls": ["Repeated tool calls"],
+          "jobs": ["Jobs"],
           "day": ["Day"],
           "opened": ["Opened"],
           "build": ["Build"],
@@ -138,6 +144,29 @@
       ]
     ],
     "ui.copy": [["copied", "select", { "true": ["Copied"], "other": ["Copy"] }]],
+    "ui.cost.by": [["by", "select", { "day": ["Day"], "other": ["Week"] }]],
+    "ui.cost.chart": [
+      "Tokens per merged change per host and ",
+      ["by", "select", { "day": ["day"], "other": ["week"] }]
+    ],
+    "ui.cost.filter": [["filter", "select", { "since": ["Window"], "other": ["Per"] }]],
+    "ui.cost.legend": ["Hosts"],
+    "ui.cost.section": [
+      [
+        "section",
+        "select",
+        {
+          "periods": ["Tokens per merged change"],
+          "jobs": ["Jobs of ", ["period"], ", most tokens first"],
+          "models": ["Tokens per merged change per model"],
+          "kinds": ["Tokens per job kind"],
+          "other": ["The 20 merged changes with the most tokens"]
+        }
+      ]
+    ],
+    "ui.cost.since": [
+      ["since", "select", { "7d": ["Last 7 days"], "30d": ["Last 30 days"], "other": ["Last 90 days"] }]
+    ],
     "ui.diff": ["Changes"],
     "ui.diff.withheld": [
       [
@@ -467,6 +496,7 @@
           "queue": ["Queue"],
           "setup": ["Setup"],
           "tasks": ["Tasks"],
+          "cost": ["Cost"],
           "flow": ["Flow"],
           "agents": ["Agents"],
           "other": [["view"]]

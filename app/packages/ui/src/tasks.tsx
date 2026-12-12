@@ -48,35 +48,35 @@ const Filters = ({
 }): ReactNode => (
   <Group align="flex-end">
     <Choice
-      filter="repo"
+      name={text('ui.tasks.filter', { filter: 'repo' })}
       value={shown.repo}
       values={allOf(tasks.map((task) => task.repo))}
       label={(repo) => repo || text('ui.tasks.all', { filter: 'repo' })}
       choose={(repo) => show({ repo })}
     />
     <Choice
-      filter="model"
+      name={text('ui.tasks.filter', { filter: 'model' })}
       value={shown.model}
       values={allOf(tasks.flatMap(modelsOf))}
       label={(model) => model || text('ui.tasks.all', { filter: 'model' })}
       choose={(model) => show({ model })}
     />
     <Choice
-      filter="status"
+      name={text('ui.tasks.filter', { filter: 'status' })}
       value={shown.status}
       values={['', ...STATUS_NAMES]}
       label={(status) => (status ? statusText(status) : text('ui.tasks.all', { filter: 'status' }))}
       choose={(status) => show({ status })}
     />
     <Choice
-      filter="period"
+      name={text('ui.tasks.filter', { filter: 'period' })}
       value={shown.period}
       values={PERIOD_NAMES}
       label={(period) => text('ui.tasks.period', { period })}
       choose={(period) => show({ period })}
     />
     <Choice
-      filter="sort"
+      name={text('ui.tasks.filter', { filter: 'sort' })}
       value={shown.order}
       values={ORDER_NAMES}
       label={(sort) => text('ui.tasks.sort', { sort })}
