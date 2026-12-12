@@ -134,8 +134,8 @@ function main(args: string[]) {
   else {
     let log = '';
     try { log = readFileSync(join(dirname(file), 'watcher.log'), 'utf8'); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; }
-    // A held start's key names its repository first: owner/repo#n, or owner/repo and what it holds.
-    const held = holds(log).filter((h) => inScope(h.key.split(/[#\s]/)[0]!));
+    // A held start's key names its repository as its first owner/repo word: owner/repo#n, queue owner/repo#n, owner/repo ready issues.
+    const held = holds(log).filter((h) => inScope(/(?:^|\s)([^\s#]+\/[^\s#]+)/.exec(h.key)?.[1] ?? ''));
     out = by ? periods(from, until, by).map(([a, b]) => measures(tasks, held, a, b)) : measures(tasks, held, from, until);
   }
   console.log(JSON.stringify(out, null, 2));

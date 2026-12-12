@@ -1524,6 +1524,7 @@ const leaves = (v: unknown, path = ''): [string, string][] => (v !== null && typ
 // The tune script's JSON as columns: a window's measures one per line, a series one column per period by its start, rows one line per
 // job with a column per signal.
 function printMeasures(doc: Doc | Doc[], rows: boolean) {
+  if (rows && Array.isArray(doc) && !doc.length) return console.log('no jobs');
   const docs = (Array.isArray(doc) ? doc : [doc]).map((d) => new Map(leaves(d)));
   const paths = [...new Set(docs.flatMap((d) => [...d.keys()]))];
   let cells: string[][];

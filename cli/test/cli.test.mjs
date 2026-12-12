@@ -804,7 +804,7 @@ test('cli: tasks prints the watcher\'s task records, and a refused --since exits
 });
 
 // A watcher state folder with a merged task of 1000 tokens in acme/widget on 2026-11-01, a failed one with unread tokens in
-// other/app on 2026-11-02 and a held start in each; returns the setup's run of the command line.
+// other/app on 2026-11-02, a held start in each and a held queue entry of other/app; returns the setup's run of the command line.
 function measured() {
   const { home, cli } = setup('{}');
   const watcher = join(home, 'state', 'cedarloom', 'watcher');
@@ -818,7 +818,7 @@ function measured() {
     ended('other/app', 2, 'b2', '2026-11-02', 'failed', 'unreadable'),
   ];
   writeFileSync(join(watcher, 'tasks.jsonl'), events.map((e) => JSON.stringify(e)).join('\n') + '\n');
-  writeFileSync(join(watcher, 'watcher.log'), '2026-11-01T08:00:00.000Z acme/widget#3: held: blocked by #1\n2026-11-02T08:00:00.000Z other/app#4: held: blocked by #2\n');
+  writeFileSync(join(watcher, 'watcher.log'), '2026-11-01T08:00:00.000Z acme/widget#3: held: blocked by #1\n2026-11-02T08:00:00.000Z other/app#4: held: blocked by #2\n2026-11-02T08:30:00.000Z queue other/app#5: held: blocked by #2\n');
   return cli;
 }
 
@@ -827,7 +827,7 @@ test('cli: measures prints the tune script\'s measures as JSON, and a refusal ex
   const out = cli('measures', '--json', '--since', '2026-11-01');
   assert.equal(out.status, 0, out.stderr);
   const m = JSON.parse(out.stdout);
-  assert.deepEqual([m.tokensPerMerge, m.merges, m.firstTryRate, m.heldStarts, m.runs, m.window.since], [1000, 1, 0.5, 2, { tasks: 2, jobs: 2, tokensUnread: 1, withOwner: 0 }, '2026-11-01T00:00:00.000Z']);
+  assert.deepEqual([m.tokensPerMerge, m.merges, m.firstTryRate, m.heldStarts, m.runs, m.window.since], [1000, 1, 0.5, 3, { tasks: 2, jobs: 2, tokensUnread: 1, withOwner: 0 }, '2026-11-01T00:00:00.000Z']);
   const refused = cli('measures', '--by', 'year');
   assert.equal(refused.status, 1);
   assert.match(refused.stderr, /^tune: --by takes day or week, not year$/m);
@@ -839,7 +839,7 @@ test('cli: measures by day prints one measures object per UTC day, the first cut
   assert.deepEqual(JSON.parse(out.stdout).slice(0, 3).map((m) => [m.window.since, m.window.until, m.tokensPerMerge, m.merges, m.runs.tasks, m.heldStarts]), [
     ['2026-10-31T12:00:00.000Z', '2026-11-01T00:00:00.000Z', 0, 0, 0, 0],
     ['2026-11-01T00:00:00.000Z', '2026-11-02T00:00:00.000Z', 1000, 1, 1, 1],
-    ['2026-11-02T00:00:00.000Z', '2026-11-03T00:00:00.000Z', 0, 0, 1, 1],
+    ['2026-11-02T00:00:00.000Z', '2026-11-03T00:00:00.000Z', 0, 0, 1, 2],
   ]);
 });
 
@@ -847,7 +847,7 @@ test('cli: measures repo filter prints only that repository\'s numbers, case asi
   const out = measured()('measures', '--json', '--since', '2026-11-01', '--repo', 'Other/App');
   assert.equal(out.status, 0, out.stderr);
   const m = JSON.parse(out.stdout);
-  assert.deepEqual([m.tokensPerMerge, m.merges, m.firstTryRate, m.heldStarts, m.runs], [0, 0, 0, 1, { tasks: 1, jobs: 1, tokensUnread: 1, withOwner: 0 }]);
+  assert.deepEqual([m.tokensPerMerge, m.merges, m.firstTryRate, m.heldStarts, m.runs], [0, 0, 0, 2, { tasks: 1, jobs: 1, tokensUnread: 1, withOwner: 0 }]);
 });
 
 test('cli: queue add puts an issue last or at a position, move reorders, remove takes it out, case aside', () => {
