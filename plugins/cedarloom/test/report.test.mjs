@@ -10,7 +10,7 @@ const SCRIPT = fileURLToPath(new URL('../report.mts', import.meta.url));
 const FIXTURES = fileURLToPath(new URL('fixtures', import.meta.url));
 // tasks.jsonl lines: a pull request of repo merged or closed at at, and a worker without one that ended at at.
 const closed = (repo, pr, at, state = 'merged') => ({ event: 'closed', at, repo, issue: null, pr, state, pushed: at, opened: at, ci: [], reviews: [], questions: 0, owner: [] });
-const failed = (repo, issue, at) => ({ event: 'ended', at, repo, issue, pr: null, job: `j${issue}`, kind: 'build', start: at, outcome: 'failed', runtime: 'plain', host: 'claude', tokens: null });
+const failed = (repo, issue, at) => ({ event: 'ended', at, repo, issue, pr: null, job: `j${issue}`, kind: 'build', start: at, outcome: 'failed', runtime: 'plain', host: 'claude', tokens: 'unreadable' });
 const lines = (events) => events.map((e) => `${JSON.stringify(e)}\n`).join('');
 
 test('report: the page holds the scan and mishap data but none of the prompt text, paths or cause text in their sources', () => {

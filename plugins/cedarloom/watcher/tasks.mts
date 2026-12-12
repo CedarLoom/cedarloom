@@ -11,7 +11,7 @@ import { parseArgs } from 'node:util';
 import { hookSettings } from '../skills/workflow/config.mts';
 import { NEEDS_OWNER, NOT_PASSED, QUESTION, type Text } from './watch.mts';
 
-export type Outcome = 'merged' | 'closed' | 'failed' | 'refused' | 'stopped' | 'timed out' | 'stalled' | 'limit';
+export type Outcome = 'merged' | 'closed' | 'failed' | 'refused' | 'stopped' | 'timed out' | 'stalled' | 'capped' | 'limit';
 export type Span = { start: string; end: string | null };
 // Only a worker's ended event joins a task: a scheduled run, or a job of any other kind, opens no pull request of its own.
 const KINDS = ['build', 'follow-up', 'conflict', 'fix'] as const;
@@ -26,10 +26,10 @@ type Ci = { start: string; end: string; result: 'red' | 'green' };
 type Review = { start: string; end: string; findings: Findings };
 // queued: the start order first held the issue; claimed: a build worker started for it; ended: one of the watcher's jobs ended
 // (exitAt: its newest Claude Code transcript write, null without one and when the watcher stopped it out of time; outcome null: done, a worker's pull request decides; sessions: the ids of its host's sessions in its worktree; calls: null with
-// features.scores off; first: the first run of a job that continued after its usage limit); closed: its pull request merged or closed, with what GitHub holds of it.
+// features.scores off; tokens, sessions and calls: unreadable where the usage scan could not read them; first: the first run of a job that continued after its usage limit); closed: its pull request merged or closed, with what GitHub holds of it.
 export type Event = { at: string; repo: string; issue: number | null; pr: number | null } & (
   | { event: 'queued' | 'claimed' }
-  | { event: 'ended'; job: string; kind: Kind | Lead; start: string; exitAt: string | null; outcome: Exclude<Outcome, 'merged' | 'closed'> | null; runtime: string; host: string | null; model: string | null; effort: string | null; tokens: Tokens[] | null; sessions: string[] | null; calls: Calls | null; first?: string }
+  | { event: 'ended'; job: string; kind: Kind | Lead; start: string; exitAt: string | null; outcome: Exclude<Outcome, 'merged' | 'closed'> | null; runtime: string; host: string | null; model: string | null; effort: string | null; tokens: Tokens[] | 'unreadable'; sessions: string[] | 'unreadable'; calls: Calls | 'unreadable' | null; first?: string }
   | { event: 'closed'; state: 'merged' | 'closed'; pushed: string; opened: string; ci: Ci[]; reviews: Review[]; questions: number; owner: Span[] }
 );
 type Job = { kind: Kind; start: string; end: string; outcome: Outcome | null; runtime: string; host: string | null; tokens: Tokens[] | null; calls: Calls | null };
@@ -109,7 +109,7 @@ export function fold(events: Event[]): Task[] {
   }
   return [...groups.values()].map((es) => {
     const ended = [...new Map(es.flatMap((e) => (e.event === 'ended' ? [[e.job, e] as const] : []))).values()];
-    const jobs: Job[] = ended.map((e) => ({ kind: e.kind, start: iso(e.start), end: e.exitAt ?? e.at, outcome: e.outcome, runtime: e.runtime, host: e.host, tokens: e.tokens, calls: e.calls }));
+    const jobs: Job[] = ended.map((e) => ({ kind: e.kind, start: iso(e.start), end: e.exitAt ?? e.at, outcome: e.outcome, runtime: e.runtime, host: e.host, tokens: Array.isArray(e.tokens) ? e.tokens : null, calls: e.calls === 'unreadable' ? null : e.calls }));
     const closed = es.findLast((e) => e.event === 'closed');
     const queuedAt = es.find((e) => e.event === 'queued')?.at;
     const claimedAt = es.find((e) => e.event === 'claimed')?.at;
@@ -201,12 +201,20 @@ export const hoursToMerge = (t: Task) => (t.outcome === 'merged' && t.end ? (Dat
 // The median tokens of each job kind, over the jobs whose tokens are known. A run that stopped at its usage limit is part of a job, not
 // one: it is left out here and in a task's usual tokens, and its tokens count in the task's.
 const whole = (j: Job) => j.outcome !== 'limit';
+const median = (n: number[]) => {
+  const s = n.toSorted((a, b) => a - b);
+  return (s[(s.length - 1) >> 1]! + s[s.length >> 1]!) / 2;
+};
 export function medians(tasks: Task[]): Map<Kind, number> {
   const byKind = Map.groupBy(tasks.flatMap((t) => t.jobs).filter((j) => j.tokens && whole(j)), (j) => j.kind);
-  return new Map([...byKind].map(([kind, jobs]) => {
-    const n = jobs.map((j) => total(j.tokens)!).sort((a, b) => a - b);
-    return [kind, (n[(n.length - 1) >> 1]! + n[n.length >> 1]!) / 2];
-  }));
+  return new Map([...byKind].map(([kind, jobs]) => [kind, median(jobs.map((j) => total(j.tokens)!))]));
+}
+
+// The usage cap of a job of kind (docs/watcher.md#what-it-does): four times the median tokens of the last 50 ended jobs of that kind
+// whose tokens were read and are not 0, a run that stopped at its usage limit apart; null below 10 of them.
+export function usageCap(events: Event[], kind: Kind | Lead): number | null {
+  const n = events.flatMap((e) => (e.event === 'ended' && e.kind === kind && e.outcome !== 'limit' && Array.isArray(e.tokens) && total(e.tokens) ? [total(e.tokens)!] : [])).slice(-50);
+  return n.length < 10 ? null : Math.round(4 * median(n));
 }
 
 // The score of a finished task from 0 to 100, null for a running one, by the weights of docs/monitor.md#task-scores: each component
