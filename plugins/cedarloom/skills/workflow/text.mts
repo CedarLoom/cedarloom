@@ -2,6 +2,7 @@
 // Usage: node text.mts <kind> <fields file> <out file>: fills the kind's template from the fields (JSON), lints it and writes <out file>
 // for --body-file (the question kind writes JSON with both question forms); prints the path. Exit 1 prints one line per problem and writes nothing.
 // Usage: node text.mts check <file> [<template file>]: lints a text written to a project's own template, the template's own lines left out; exit 1 on a problem.
+// Usage: node text.mts ready <file>: checks an issue body against the goal rules of a ready spec; exit 1 prints one line per problem.
 // Usage: node text.mts template <pr|issue> <owner> <out file>: writes the template a new pull request or work issue starts from, the
 // checkout's own, else the owner's default in <owner>/.github, and prints where it came from; exit 1 prints why there is none.
 // A "warning:" line (two sentences that may say one fact twice) changes no exit code.
@@ -11,7 +12,8 @@ import { closeSync, constants, fstatSync, openSync, readdirSync, readFileSync, r
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { program } from '../../hooks/git-program.mts';
-import { KIND_CHECKS, KINDS, type Field, type Values } from './text-kinds.mts';
+import { size } from '../../watcher/ready.mts';
+import { CHECK, KIND_CHECKS, KINDS, type Field, type Values } from './text-kinds.mts';
 
 // Two sentences of at least this many content words that share this part of them may say the same fact.
 const SAME_WORDS = 6;
@@ -156,6 +158,26 @@ export const check = (text: string, template = '') => {
   return result;
 };
 
+// The ways an issue body breaks the goal rules of a ready spec (docs/decisions/0007-specs-checked-once-when-written.md): a Size of S or M,
+// at most the goal kind's words, 1 to 4 done items each with its check, no line left as an open question, no HTML comment left outside code.
+export const ready = (body: string): string[] => {
+  const problems: string[] = [];
+  const given = size(body);
+  if (given !== 'S' && given !== 'M') problems.push(`size: ${given ?? 'no Size line'}, not S or M (split larger work into several issues)`);
+  const count = words(body).length;
+  const most = KINDS['goal']?.words ?? 0;
+  if (count > most) problems.push(`body: ${count} words, over ${most}`);
+  const code = body.replace(/```[\s\S]*?```|~~~[\s\S]*?~~~/g, ' ');
+  // The Done when part runs to the next heading or bold label at a line's start.
+  const done = (/^[#*_ \t]*Done when\b[^\n]*\n([\s\S]*?)(?=^[ \t]*(?:#|\*\*\w)|(?![\s\S]))/im.exec(code)?.[1] ?? '')
+    .split('\n').filter((line) => /^[ \t]*(?:[-*+]|\d+[.)])[ \t]/.test(line));
+  if (done.length < 1 || done.length > 4) problems.push(`done: ${done.length} items, not 1 to 4`);
+  done.forEach((item, i) => { if (!CHECK.test(item)) problems.push(`done[${i}]: no Check: with the command in a code span`); });
+  for (const line of prose(body).split('\n')) if (/\?[\s*_]*$/.test(line)) problems.push(`open question (decide it before ready): ${brief(line.trim())}`);
+  if (code.replace(/`[^`\n]*`/g, ' ').includes('<!--')) problems.push('an HTML comment (<!--) left outside code: fill or delete the template guidance');
+  return problems;
+};
+
 const entries = (folder: string) => { try { return readdirSync(folder); } catch { return undefined; } };
 // An issue template's front matter (name, about, labels) is GitHub's, not part of the body.
 const FRONT_MATTER = /^---\r?\n[\s\S]*?\r?\n---(?:\r?\n)+/;
@@ -234,6 +256,10 @@ if (isMain()) {
       const { problems, warnings } = check(readFileSync(from, 'utf8'), to === undefined ? '' : readFileSync(to, 'utf8'));
       for (const line of [...problems, ...warnings.map((w) => `warning: ${w}`)]) console.error(line);
       process.exitCode = problems.length ? 1 : 0;
+    } else if (kind === 'ready' && from !== undefined && to === undefined) {
+      const problems = ready(readFileSync(from, 'utf8'));
+      for (const line of problems) console.error(line);
+      process.exitCode = problems.length ? 1 : 0;
     } else if (kind !== undefined && Object.hasOwn(KINDS, kind) && from === undefined) {
       console.log(JSON.stringify({ words: KINDS[kind]?.words, fields: KINDS[kind]?.fields }, null, 2));
     } else if (kind !== undefined && Object.hasOwn(KINDS, kind) && from !== undefined && to !== undefined && extra === undefined) {
@@ -246,7 +272,7 @@ if (isMain()) {
         write(to, result.text);
         console.log(to);
       }
-    } else throw new Error(`usage: node text.mts <kind> [<fields file> <out file>], check <file> [<template file>] or template <pr|issue> <owner> <out file>; kinds: ${Object.keys(KINDS).join(', ')}`);
+    } else throw new Error(`usage: node text.mts <kind> [<fields file> <out file>], check <file> [<template file>], ready <file> or template <pr|issue> <owner> <out file>; kinds: ${Object.keys(KINDS).join(', ')}`);
   } catch (error) {
     console.error(error instanceof Error ? error.message : String(error));
     process.exitCode = 2;

@@ -238,6 +238,7 @@ node plugins/cedarloom/skills/workflow/text.mts <kind>                          
 node plugins/cedarloom/skills/workflow/text.mts <kind> <fields file> <out file> # fill, lint, write
 node plugins/cedarloom/skills/workflow/text.mts check <file> [<template file>]  # lint a text from a project's own template
 node plugins/cedarloom/skills/workflow/text.mts template <pr|issue> <owner> <out file>  # write the template a pull request or work issue starts from
+node plugins/cedarloom/skills/workflow/text.mts ready <file>                      # check an issue body against the rules of a ready spec
 ```
 
 - Kinds: `goal` and `bug` (issues), `pr`, `review` (findings or the answers to them), `comment` (item comments and reports), `question` (the question tool and an item ask, as JSON with both forms), `release`.
@@ -255,6 +256,7 @@ node plugins/cedarloom/skills/workflow/text.mts template <pr|issue> <owner> <out
 - The lint warns, on a `warning:` line that changes no exit code, about two sentences of at least 6 content words that share 80% of them: the same fact twice, or two opposite facts ("grants", "denies").
 - Word counts skip code blocks; a code span or a URL counts as one word.
 - The goal kind also refuses a filled text over 200 words (its headings count) and a Done when item without `Check:` and a command in a code span.
+- `ready` checks an issue body, from the goal kind or a project's template, against the rules of a ready spec ([0007](decisions/0007-specs-checked-once-when-written.md)). It refuses a Size other than `S` or `M`, over 200 words as the lint counts them, Done when items other than 1 to 4 or one without `Check:` and a command in a code span, a line outside code ending in `?` (an open decision) and an HTML comment (`<!--`) outside code. Exit 1 prints one line per problem.
 - The question kind also refuses a question over 140 characters and a `where` that names the thing by an ID alone. It refuses an issue, commit or task ID in the question or an option label.
 
 ## Review threads
