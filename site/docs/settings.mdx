@@ -5,6 +5,7 @@ description: Every setting of the project config, cedarloom.json, and the watche
 toc_max_heading_level: 2
 ---
 
+import {ConfigScopes} from '@site/src/components/Diagrams';
 import SettingsReference from '@site/src/components/SettingsReference';
 
 # Settings reference
@@ -15,6 +16,8 @@ The file sits at the root of the repository. Two readers use it:
 
 - The model map loader, which gives each session its models. It layers the file over CedarLoom's defaults and your user config.
 - The [watcher](../../docs/watcher.md), which reads it from the default branch, so a change counts once you merge it.
+
+<ConfigScopes />
 
 The file holds only the keys below.
 

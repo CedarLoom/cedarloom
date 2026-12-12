@@ -4,7 +4,7 @@ title: Concepts
 description: How CedarLoom decides how much checking a task gets, who does what, and when it asks you.
 ---
 
-import {RiskMap, ReviewLoop} from '@site/src/components/Diagrams';
+import {Architecture, ImproveLoop, RiskMap, ReviewLoop} from '@site/src/components/Diagrams';
 
 # Concepts
 
@@ -62,6 +62,8 @@ In depth: [The default flow](../../docs/workflow.md#the-default-flow), [The crit
 
 The watcher and its workers run only when you start the watcher. Until then, you and Claude Code work as usual, with the workflow above.
 
+<Architecture />
+
 A guard in the plugin (`features.guard`, on by default) refuses `gh` merges, releases, GitHub settings changes and token commands in every session and subagent. You take releases and settings on GitHub. Of CedarLoom's parts, only the watcher merges, and only where [`merge`](/settings#merge) allows it.
 
 The guard is a hook: a check that runs before each command.
@@ -99,6 +101,14 @@ Before it pushes, the session that built a change has fresh review subagents che
 The reviewers rank each finding Blocking, Important or Minor. A Blocking or Important finding gets a fix and its re-review in the same session, two rounds at most; findings left after that come to you. Minor findings are listed, not fixed. A finding on code the change neither made nor exposed is tagged Pre-existing and becomes a follow-up issue.
 
 In depth: [The review loop](../../docs/review-loop.md), [Reviewers](/reference/plugins#reviewers)
+
+## Measure and improve
+
+Every job the watcher starts records its tokens and outcome. `/tune` reads those records, prints the measures headed by tokens per merged change, and proposes three changes at most, for you to decide. The bench runs merged tasks with and without a change: a layer stays only when it solves at least as many tasks at no more tokens per solved task.
+
+<ImproveLoop />
+
+In depth: [Task records](../../docs/monitor.md#task-records), [Bench](/reference/plugins#bench), [0008 Measure, route and improve](../../docs/decisions/0008-measure-route-improve.md)
 
 ## Terms
 
