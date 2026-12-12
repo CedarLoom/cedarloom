@@ -223,8 +223,8 @@ export const KINDS: Record<string, Kind> = {
   },
 };
 
-// A done item's check: Check: and the command in a code span, the command its first group.
-export const CHECK = /\bCheck: `([^`\n]*\S[^`\n]*)`/;
+// A done item's check: Check: and the command in a code span, the command its first group; it never runs into a further code span.
+export const CHECK = /\bCheck: `([^`\n]*[^`\s][^`\n]*)`/;
 
 // Kind-level checks beyond the field limits.
 export const KIND_CHECKS: Record<string, (v: Values) => string[]> = {

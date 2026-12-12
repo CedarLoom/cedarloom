@@ -75,6 +75,13 @@ export const USAGE = `usage: cedarloom <command>
   queue remove <owner/repo#n>      take an issue out of the queue
   bench run [<suite>] [--k <n>]    run each task of a suite (bench/suite.json here by default) in each of its configurations k times (3),
                                    graded by its checks, and print a matrix of tasks by configurations; needs features.bench
+  bench add <owner/repo#n> [--suite <name>] [--scope user|project]
+                                   add a merged issue to a suite (default) as a task: its body, its Check: commands, its pull
+                                   request's base commit, its kind and size; user (the default): your suite folder, project: .cedarloom/bench
+  bench remove <owner/repo#n> [--suite <name>] [--scope user|project]
+                                   take a task out of a suite
+  bench list                       the suites of your and this repository's suite folders, with their tasks
+  bench suggest                    merged tasks of the watcher's task log that bench add takes, by kind, size and first try; adds none
   --help | --version`;
 
 export type Command =
@@ -94,6 +101,7 @@ export type Command =
   | { name: 'report'; since: string; host?: string; project?: string; hashProjects: boolean }
   | { name: 'lint'; path: string; json: boolean }
   | { name: 'bench run'; suite?: string; k: number }
+  | { name: 'bench'; args: string[] }
   | { name: 'queue'; json: boolean } | { name: 'queue add' | 'queue move'; issue: string; position?: number } | { name: 'queue remove'; issue: string };
 
 class Usage extends Error {}
@@ -247,10 +255,23 @@ function report(args: string[]): Command {
   return c;
 }
 
-// bench's arguments: run [<suite>] [--k <n>]; bench.mts checks the suite.
+// bench's arguments: run [<suite>] [--k <n>]; add or remove <owner/repo#n> [--suite <name>] [--scope <scope>]; list; suggest.
+// bench.mts checks the suite and the option values.
 function bench(args: string[]): Command {
+  const [sub, issue, ...options] = args;
+  if (sub === 'add' || sub === 'remove') {
+    if (!issue || !ISSUE.test(issue)) throw new Usage(`not an issue as owner/repo#number: ${issue ?? '(none)'}`);
+    const seen = new Set<string>();
+    for (let i = 0; i < options.length; i += 2) {
+      const option = options[i]!, value = options[i + 1];
+      if (!['--suite', '--scope'].includes(option) || seen.has(option) || !value || value.startsWith('-')) throw new Usage(`bench ${sub}: not an argument here: ${option}`);
+      seen.add(option);
+    }
+    return { name: 'bench', args };
+  }
+  if ((sub === 'list' || sub === 'suggest') && args.length === 1) return { name: 'bench', args };
   const c: Command = { name: 'bench run', k: 3 };
-  if (args[0] !== 'run') throw new Usage('bench run [<suite>] [--k <n>]');
+  if (sub !== 'run') throw new Usage('bench run [<suite>] [--k <n>], bench add|remove <owner/repo#n> [--suite <name>] [--scope user|project], bench list or bench suggest');
   for (let i = 1; i < args.length; i++) {
     const arg = args[i] ?? '';
     if (arg === '--k' && /^[1-9]\d?$/.test(args[i + 1] ?? '')) c.k = Number(args[++i]);
@@ -1985,6 +2006,11 @@ async function main(c: Command) {
     // The plugin's bench prints its progress and the matrix as it goes; its status is this command's.
     case 'bench run': {
       const out = run(process.execPath, [join(pluginFolder(), 'bench.mts'), 'run', ...(c.suite === undefined ? [] : [c.suite]), '--k', String(c.k)], { stdio: 'inherit' });
+      process.exitCode = out.status;
+      return;
+    }
+    case 'bench': {
+      const out = run(process.execPath, [join(pluginFolder(), 'bench.mts'), ...c.args], { stdio: 'inherit' });
       process.exitCode = out.status;
       return;
     }
