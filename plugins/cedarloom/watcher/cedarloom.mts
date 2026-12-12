@@ -382,10 +382,14 @@ function newestRuns(repo: string, head: string): Listing[] {
   return [...newest.values()];
 }
 
-// The runs of newest that did not pass, with their jobs.
+// The runs of newest that did not pass, with their jobs and the log of each job with a failed step, or why it was not read (expired, say).
 function failedRuns(repo: string, newest: Listing[]): WorkflowRun[] {
+  const withLog = (j: RunJob): RunJob => {
+    if (!(j.steps ?? []).some((s) => s.conclusion === 'failure')) return j;
+    try { return { ...j, log: gh('api', '--allow-escape-sequences', `repos/${repo}/actions/jobs/${j.id}/logs`) }; } catch (e) { return { ...j, unread: message(e) }; }
+  };
   return newest.filter((r) => NOT_PASSED.includes(r.conclusion ?? ''))
-    .map((r) => ({ id: r.id, name: r.name, conclusion: r.conclusion, run_attempt: r.run_attempt, jobs: lines<RunJob>('api', '--paginate', `repos/${repo}/actions/runs/${r.id}/jobs?per_page=100`, '--jq', '.jobs[]') }));
+    .map((r) => ({ id: r.id, name: r.name, conclusion: r.conclusion, run_attempt: r.run_attempt, jobs: lines<RunJob>('api', '--paginate', `repos/${repo}/actions/runs/${r.id}/jobs?per_page=100`, '--jq', '.jobs[]').map(withLog) }));
 }
 
 // Reruns the failed jobs of runs and returns them; a refused rerun returns none, so the caller goes on as without one (reruns before it stay).
@@ -399,18 +403,9 @@ function rerunAll(repo: string, runs: WorkflowRun[], poll: Poll, at: string): Wo
   }
 }
 
-// The last lines of each failed step of runs; a log that cannot be read (expired, say) gives that as its line.
-function failedLogs(repo: string, runs: WorkflowRun[]): StepLog[] {
-  return runs.flatMap((r) => r.jobs.flatMap((j) => {
-    const steps = (j.steps ?? []).filter((s) => s.conclusion === 'failure');
-    if (!steps.length) return [];
-    let log: string;
-    try { log = gh('api', '--allow-escape-sequences', `repos/${repo}/actions/jobs/${j.id}/logs`); } catch (e) {
-      return steps.map((s) => ({ run: r.name, job: j.name, step: s.name, lines: [`(log not read: ${message(e)})`] }));
-    }
-    return steps.map((s) => ({ run: r.name, job: j.name, step: s.name, lines: stepLog(log, s) }));
-  }));
-}
+// The last lines of each failed step of runs (failedRuns); a log that was not read gives why as its line.
+const failedLogs = (runs: WorkflowRun[]): StepLog[] => runs.flatMap((r) => r.jobs.flatMap((j) => (j.steps ?? []).filter((s) => s.conclusion === 'failure')
+  .map((s) => ({ run: r.name, job: j.name, step: s.name, lines: j.unread === undefined ? stepLog(j.log ?? '', s) : [`(log not read: ${j.unread})`] }))));
 
 // d.signed: the rules of the base require signed commits; d.logs: the failed steps of the head's runs.
 function startFollowUp(repo: string, clone: string, pr: Pr, d: Extract<Decision, { action: 'follow-up' }> & { signed: boolean; logs: StepLog[] }, room: { candidate: Candidate | null; role: Role }, poll: Poll) {
@@ -629,7 +624,7 @@ function pollWorkflows(repo: string, base: string, poll: Poll) {
       gh('issue', 'close', String(found.number), '-R', repo, '--comment', agentPost(`The newest ${run.event} run passed: ${run.html_url}`));
       note(poll, at, `passed, owner issue #${found.number} closed`);
     } else if (RUN_FAILED.includes(run.conclusion ?? '') && !found?.body.includes(run.html_url)) {
-      note(poll, at, `failed, owner issue #${ownerIssue(repo, workflowText(run, failedLogs(repo, failedRuns(repo, [run]))), true, found?.number)}`);
+      note(poll, at, `failed, owner issue #${ownerIssue(repo, workflowText(run, failedLogs(failedRuns(repo, [run]))), true, found?.number)}`);
     }
   }
 }
@@ -1200,7 +1195,7 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
               unlabel(repo, pr.number);
               pr.labels = pr.labels.filter((l) => l.name.toLowerCase() !== NEEDS_OWNER);
             }
-            startFollowUp(repo, clone(), pr, { ...f, signed: signs(pr.baseRefName), logs: failedLogs(repo, runs) }, room, poll);
+            startFollowUp(repo, clone(), pr, { ...f, signed: signs(pr.baseRefName), logs: failedLogs(runs) }, room, poll);
             poll.running.add(key(repo, pr.number));
             if (merges) poll.merging.add(repo.toLowerCase());
             note(poll, at, `${'n' in f ? `follow-up ${f.n}` : 'conflict follow-up'} started: ${f.reasons.join('; ')}`);

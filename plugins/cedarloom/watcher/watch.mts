@@ -314,8 +314,7 @@ export function redBrief({ repo, base, oid, branch, issue, workflow }: { repo: s
     '## Steps',
     '',
     `- Find the failed check and its cause: \`gh run list -R ${repo} --commit ${oid}\`, then \`gh run view <run id> -R ${repo} --log-failed\`.`,
-    `- A failure outside the code (a flaky test, a lost runner, a network or service error): rerun the failed jobs once with \`gh run rerun <run id> --failed -R ${repo}\` and wait with \`gh run watch <run id> -R ${repo} --interval 30 --exit-status\`. They pass: give the rerun as \`reason\` in the result file and end, with no pull request. They fail again: go on below.`,
-    '- Fix the cause with the smallest change that makes the check pass. Never skip, delete or loosen a check or test.',
+    '- Fix the cause with the smallest change that makes the check pass. Never rerun, skip, delete or loosen a check or test.',
     `- Classify the fix's risk by step 1 of \`${workflow}\`.`,
     `- Run the project's checks, commit by the repository's conventions, and push with \`git push origin HEAD:refs/heads/${branch}\`. Never force-push.`,
     '- Run every `devcontainer up` and `devcontainer exec` with the `COMPOSE_PROJECT_NAME` your environment sets, where set, and never change it: it keeps your dev container apart from other workers\'.',
@@ -499,7 +498,8 @@ const quoted = (text: string) => text.split(/\r?\n/).map((line) => `> ${line}`).
 type RunStep = { name: string; conclusion: string | null; started_at: string | null; completed_at: string | null };
 // The conclusions of a GitHub Actions run that did not pass.
 export const NOT_PASSED = ['failure', 'timed_out', 'cancelled', 'startup_failure'];
-export type RunJob = { id: number; name: string; conclusion: string | null; started_at: string | null; completed_at: string | null; steps?: RunStep[] };
+// log: the job's log, read for a job with a failed step; unread: why it was not read.
+export type RunJob = { id: number; name: string; conclusion: string | null; started_at: string | null; completed_at: string | null; steps?: RunStep[]; log?: string; unread?: string };
 export type WorkflowRun = { id: number; name: string; conclusion: string | null; run_attempt: number; jobs: RunJob[] };
 // The last lines of a failed step, for the brief.
 export type StepLog = { run: string; job: string; step: string; lines: string[] };
@@ -507,14 +507,18 @@ export type StepLog = { run: string; job: string; step: string; lines: string[] 
 const failedStep = (j: RunJob) => (j.steps ?? []).some((s) => s.conclusion === 'failure');
 // A step that ended cancelled (a time-out, a fail-fast stop) shows the job ran its code, so it lost no runner.
 const ranCode = (j: RunJob) => (j.steps ?? []).some((s) => s.conclusion === 'failure' || s.conclusion === 'cancelled');
+// GitHub's error for a job no runner took, which can still end with a failed step.
+const LOST_RUNNER = 'not acquired by Runner';
+// A job that lost its runner: it did not pass, and its log names a lost runner or it ended with no failed or cancelled step.
+const lostRunner = (j: RunJob) => (j.conclusion === 'cancelled' || j.conclusion === 'failure') && (!!j.log?.includes(LOST_RUNNER) || !ranCode(j));
 
-// Whether a run failed outside the code: it was cancelled or failed to start, or a job of it ended with no failed or cancelled
-// step (a lost runner) and each job with a failed step started after that (a gate job over the others; a fail-fast job started before).
+// Whether a run failed outside the code: it was cancelled or failed to start, or a job of it lost its runner and each other job with
+// a failed step started after that (a gate job over the others; a fail-fast job started before).
 export function infrastructure(run: WorkflowRun): boolean {
   if (run.conclusion === 'cancelled' || run.conclusion === 'startup_failure') return true;
-  const lost = run.jobs.filter((j) => (j.conclusion === 'cancelled' || j.conclusion === 'failure') && !ranCode(j));
+  const lost = run.jobs.filter(lostRunner);
   const end = Math.max(...lost.map((j) => Date.parse(j.completed_at ?? '')));
-  return lost.length > 0 && run.jobs.filter(failedStep).every((j) => Date.parse(j.started_at ?? '') >= end);
+  return lost.length > 0 && run.jobs.filter((j) => failedStep(j) && !lost.includes(j)).every((j) => Date.parse(j.started_at ?? '') >= end);
 }
 
 // The runs that did not pass, when there is one and each failed outside the code and was not rerun yet; else none. The watcher
