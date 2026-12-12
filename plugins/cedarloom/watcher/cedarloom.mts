@@ -40,7 +40,8 @@ import { brief, changedOwners, codeOwners, conflicted, countLine, decide, failed
 // pr: its pull request, for a fix worker once it opened one; alerts: the alert keys a fix worker fixes; red: the red default branch
 // commit a fix worker fixes; issue: the owner issue of the failed fix job a fix worker retries, a red fix worker's owner issue, or the
 // ready issue a build worker builds; closesIssue: its pull request's body was checked for a closing reference to issue (closeLine); outcome: its ended event in tasks.jsonl was written; closed: its pull request's closed event
-// was; worktree: its worktree, as its last status named it, for its tokens; started: when the watcher started it (ISO); count: its count comment while not yet posted;
+// was; worktree: its worktree, as its last status named it, for its tokens; temp: its temporary folder, where it runs external
+// reviewers, as its last status named it, for their tokens; started: when the watcher started it (ISO); count: its count comment while not yet posted;
 // handled: its end was dealt with; asked: its needs-you was posted; waits: its last poll read needs-you; stopped: `stop` ended it;
 // ended: `stop` found it already not running, keeping its result for the next poll;
 // runtime: the runtime it started in, which status, stop and cleanup use; ready: a build worker's readyIssues.label, which marks a
@@ -51,11 +52,11 @@ import { brief, changedOwners, codeOwners, conflicted, countLine, decide, failed
 // continue failed, so it ends as a worker that failed; quick: a follow-up that crashed within QUICK_MINUTES of its start, decided at the first read of its end; first: the first run's id of a job that continued, which its ended event names;
 // refused: its status read it as a start its host refused; cap: its usage cap in tokens, which its brief names (usageCap); capped: the
 // watcher stopped it as one out of time once its tokens passed cap; prTried: openAfter5xx ran its one `gh pr create` for it.
-type Job = { job: string; runtime: string; repo: string; queued?: true; pr?: number; alerts?: string[]; red?: string; followUp?: boolean; conflict?: boolean; resumed?: string; issue?: number; closesIssue?: true; host?: Host; model?: string; effort?: string; outcome?: true; closed?: true; worktree?: string; ready?: string; outOfTime?: boolean; stalled?: true; schedule?: Run; branch: string; started: string; count?: string; handled?: boolean; asked?: boolean; waits?: boolean; stopped?: boolean; ended?: boolean; role?: Role; limited?: true; stuck?: true; first?: string; refused?: true; quick?: boolean; cap?: number; capped?: true; prTried?: true };
+type Job = { job: string; runtime: string; repo: string; queued?: true; pr?: number; alerts?: string[]; red?: string; followUp?: boolean; conflict?: boolean; resumed?: string; issue?: number; closesIssue?: true; host?: Host; model?: string; effort?: string; outcome?: true; closed?: true; worktree?: string; temp?: string; ready?: string; outOfTime?: boolean; stalled?: true; schedule?: Run; branch: string; started: string; count?: string; handled?: boolean; asked?: boolean; waits?: boolean; stopped?: boolean; ended?: boolean; role?: Role; limited?: true; stuck?: true; first?: string; refused?: true; quick?: boolean; cap?: number; capped?: true; prTried?: true };
 // limit: the run stopped at its host's usage limit, with the reset its output named; refused: the host refused the worker's work, a
 // failed status that ends as a refused start (docs/runtime-adapters.md#command).
 type Limit = { host: Host; resetsAt: string | null };
-type Status = { status: 'running' | 'needs-you' | 'done' | 'failed' | 'stopped'; worktree?: string; result: { question: string | null; reason: string | null; summary?: string | null } | null; reason?: string; limit?: Limit; refused?: true };
+type Status = { status: 'running' | 'needs-you' | 'done' | 'failed' | 'stopped'; worktree?: string; temp?: string; result: { question: string | null; reason: string | null; summary?: string | null } | null; reason?: string; limit?: Limit; refused?: true };
 type Candidate = { host: Host; model: string; effort?: string };
 // grade: the role names a grade (balanced), else its candidates are a strict list.
 type Build = { grade?: string; candidates: Candidate[] };
@@ -142,17 +143,18 @@ function record(event: Event, at: string) {
 const SCAN = fileURLToPath(new URL('../scan.mts', import.meta.url));
 // The tokens of job's sessions per host, model and account, the ids of those sessions and their failed and repeated tool calls (null
 // with features.scores off), as the usage scan reads them from the transcripts of its worktree since it started, on its host where the
-// watcher started it; all unreadable, logged with why, where its status named no worktree, the scan refuses (monitor.scripts off, say) or finds
+// watcher started it, and the tokens of the external reviewers below its temporary folder, on any host, as reviewer rows; all unreadable, logged with why, where its status named no worktree, the scan refuses (monitor.scripts off, say) or finds
 // no session: unreadable, not a job that spent nothing.
-export function spent(job: Pick<Job, 'repo' | 'job' | 'started' | 'host' | 'worktree'>): { tokens: Tokens[] | 'unreadable'; sessions: string[] | 'unreadable'; calls: Calls | 'unreadable' | null } {
+export function spent(job: Pick<Job, 'repo' | 'job' | 'started' | 'host' | 'worktree' | 'temp'>): { tokens: Tokens[] | 'unreadable'; sessions: string[] | 'unreadable'; calls: Calls | 'unreadable' | null } {
   const none = (why: string) => { log(`${job.repo}: job ${job.job}: tokens not read: ${why}`); return { tokens: 'unreadable' as const, sessions: 'unreadable' as const, calls: 'unreadable' as const }; };
   if (!job.worktree) return none('its status named no worktree');
-  let scan: { usage: { session: string; kind: string; errors: number; repeats?: number }[]; tokens: (Tokens & { session: string })[] };
-  try { scan = JSON.parse(exec(process.execPath, [SCAN, '--json', '--since', job.started, ...(job.host ? ['--host', job.host] : []), '--worktree', job.worktree])); } catch (e) { return none(message(e)); }
-  // A session can have tool rows and no token row: an interrupted turn's <synthetic> model used no tokens.
-  const sessions = [...new Set([...scan.tokens, ...scan.usage].map((r) => r.session))];
+  let scan: { usage: { session: string; kind: string; errors: number; repeats?: number; reviewer: boolean }[]; tokens: (Tokens & { session: string })[] };
+  try { scan = JSON.parse(exec(process.execPath, [SCAN, '--json', '--since', job.started, ...(job.host ? ['--host', job.host] : []), '--worktree', job.worktree, ...(job.temp ? ['--temp', job.temp] : [])])); } catch (e) { return none(message(e)); }
+  // A session can have tool rows and no token row: an interrupted turn's <synthetic> model used no tokens. A reviewer's sessions and
+  // tool calls are not the worker's.
+  const sessions = [...new Set([...scan.tokens, ...scan.usage].filter((r) => !r.reviewer).map((r) => r.session))];
   if (!sessions.length) return none('no session found in its worktree since its start');
-  const tools = scan.usage.filter((r) => r.kind === 'tool');
+  const tools = scan.usage.filter((r) => r.kind === 'tool' && !r.reviewer);
   const calls = hookSettings().features.scores ? { failed: tools.reduce((s, r) => s + r.errors, 0), repeated: tools.reduce((s, r) => s + (r.repeats ?? 0), 0) } : null;
   return { tokens: tokensOf(scan.tokens), sessions, calls };
 }
@@ -1987,6 +1989,7 @@ export function cycle(memory: Memory) {
         }
       }
       if (s.worktree) job.worktree = s.worktree;
+      if (typeof s.temp === 'string' && isAbsolute(s.temp)) job.temp = s.temp;
       // A host that refused the worker's work gets no start until the watcher restarts, as one that refused its start; a worker whose
       // pull request withPr reads as done below did work.
       if (s.refused) {

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { cpSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, utimesSync, writeFileSync } from 'node:fs';
 import { initRepo } from './git-repo.mjs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -99,7 +99,7 @@ test('scan: counts tools, skills, subagents, errors and tokens per host, project
 test('scan: the output holds only allowlisted keys and none of the prompt, thinking, tool input or output text or paths in the transcripts', () => {
   const { stdout } = scan();
   assert.doesNotMatch(stdout, /MARKER|\/home\//);
-  const allowed = ['schema_version', 'since', 'files', 'sessions', 'skipped_lines', 'usage', 'tokens', 'host', 'project', 'repo', 'session', 'day', 'kind', 'name', 'count', 'errors', 'repeats', 'model', 'account', 'subagent', 'input_tokens', 'output_tokens', 'cache_creation_input_tokens', 'cache_read_input_tokens'];
+  const allowed = ['schema_version', 'since', 'files', 'sessions', 'skipped_lines', 'usage', 'tokens', 'host', 'project', 'repo', 'session', 'day', 'kind', 'name', 'count', 'errors', 'repeats', 'model', 'account', 'subagent', 'reviewer', 'input_tokens', 'output_tokens', 'cache_creation_input_tokens', 'cache_read_input_tokens'];
   const keys = (value) => (Array.isArray(value) ? value.flatMap(keys) : value && typeof value === 'object' ? Object.entries(value).flatMap(([k, v]) => [k, ...keys(v)]) : []);
   assert.deepEqual([...new Set(keys(JSON.parse(stdout)))].filter((k) => !allowed.includes(k)), []);
 });
@@ -164,4 +164,35 @@ test('scan: --worktree keeps the sessions of one working folder, their tokens pe
   const r = spawn(ON, ['--worktree', '/w/job-a'], { CLAUDE_CONFIG_DIR: join(root, 'claude') });
   assert.equal(r.status, 0, r.stderr);
   assert.deepEqual(JSON.parse(r.stdout).tokens.map((t) => `${t.host} ${t.account} ${t.input_tokens}`), ['claude ba36a4edd92d 10', 'claude e19576827aa4 50', 'claude e19576827aa4 5']);
+});
+
+test('scan: --temp keeps the sessions below the temporary folder as reviewer rows, their subagents too, on any host, beside those of --worktree and --host', () => {
+  const root = mkdtempSync(join(tmpdir(), 'scan-temp-'));
+  const transcript = (cwd, input, session, sub = '') => {
+    const folder = join(root, 'claude', 'projects', cwd.replace(/[^a-zA-Z0-9]/g, '-'), sub);
+    mkdirSync(folder, { recursive: true });
+    const file = join(folder, `${sub ? 'agent-1' : session}.jsonl`);
+    writeFileSync(file, `${JSON.stringify({ cwd, timestamp: '2026-12-02T08:00:00.000Z', type: 'assistant', message: { id: `m-${session}-${input}`, model: 'claude-opus-5-5', content: [], usage: { input_tokens: input, output_tokens: 1 } } })}\n`);
+    return file;
+  };
+  const old = (file) => utimesSync(file, new Date('2026-11-01T00:00:00Z'), new Date('2026-11-01T00:00:00Z'));
+  transcript('/w/job-r', 10, 's1');
+  transcript('/w/tmp-r/rev1', 20, 's2');
+  transcript('/w/tmp-r/rev1', 5, 's2', join('s2', 'subagents'));
+  // /w/tmp-r-x has a folder name that starts with the temporary folder's, and is not below it.
+  transcript('/w/tmp-r-x', 40, 's3');
+  // Sessions whose own transcript is older than --since, with a recent subagent: one outside the temporary folder, one below it.
+  old(transcript('/w/tmp-r-y', 60, 's4'));
+  transcript('/w/tmp-r-y', 7, 's4', join('s4', 'subagents'));
+  old(transcript('/w/tmp-r/rev3', 70, 's5'));
+  transcript('/w/tmp-r/rev3', 9, 's5', join('s5', 'subagents'));
+  // A Codex reviewer below the temporary folder, and a Codex session in the worktree, which --host claude leaves out.
+  const codex = join(root, 'codex', 'sessions', '2026', '12', '02');
+  mkdirSync(codex, { recursive: true });
+  const rollout = (id, cwd, input) => [{ type: 'session_meta', payload: { id, cwd } }, { type: 'token_usage_record', payload: { model: 'gpt-x', response_id: `r-${id}`, usage: { input_tokens: input, output_tokens: 1 } } }].map((l) => `${JSON.stringify({ timestamp: '2026-12-02T08:00:00.000Z', ...l })}\n`).join('');
+  writeFileSync(join(codex, 'rollout-1.jsonl'), rollout('c1', '/w/tmp-r/rev2', 30));
+  writeFileSync(join(codex, 'rollout-2.jsonl'), rollout('c2', '/w/job-r', 50));
+  const r = spawn(ON, ['--since', '2026-12-01', '--worktree', '/w/job-r', '--temp', '/w/tmp-r/', '--host', 'claude'], { CLAUDE_CONFIG_DIR: join(root, 'claude'), CODEX_HOME: join(root, 'codex') });
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(JSON.parse(r.stdout).tokens.map((t) => `${t.host} ${t.session} ${t.subagent} ${t.reviewer} ${t.input_tokens}`), ['claude s1 false false 10', 'claude s2 false true 20', 'claude s2 true true 5', 'claude s5 true true 9', 'codex c1 false true 30']);
 });
