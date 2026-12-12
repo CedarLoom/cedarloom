@@ -6,17 +6,16 @@ The texts agents load: Decide or ask in the [working rules](../plugins/cedarloom
 
 ## Decide or ask
 
-- A session decides when research, the code, the docs or a safe default settles the choice. It says what and why in one line, and prefers what is easy to undo.
-- It asks when the choice is yours (taste, priorities, scope, money, risk), when you would notice the result, or when an ambiguity changes it.
-- Unsure whether to ask, it asks once. Unsure whose risk it is, it asks once and recommends the cheapest option.
-- While an answer is open, it takes the safer, reversible reading, flags it, and goes on with the work that does not depend on it.
+- A session decides when the code, the docs or a safe default settles the choice.
+- It asks when the choice is yours (taste, scope, money, risk) or when you would see the result.
+- While an answer is open, it takes the safer, reversible reading and goes on with the work that does not depend on it.
 - During a diagnosis, production access or production data waits for your explicit yes; a safe default never stands in for it ([Diagnose](workflow.md#diagnose)).
 
 Example: two names for a new setting fit equally. The session asks, recommends one, and goes on with the rest of the change meanwhile.
 
 ## The question format
 
-The session researches its recommended option first. Each question has four parts:
+Each question has four parts:
 
 | Part | Holds |
 |---|---|

@@ -4,7 +4,7 @@ An interview that settles a task before work on it starts: for a critical change
 
 1. **Read first.** Settle what the code, the docs and the conversation settle; ask the rest as Decide or ask in the working rules says.
 2. **List the open questions** under the four points. Each question decides one thing; drop one whose answer changes nothing that gets built or checked.
-3. **Ask a round** through the question tool: every question open at that moment, in as many calls as the tool needs. Each question takes the question text of Decide or ask (`node <this skill's folder>/text.mts question`).
+3. **Ask a round** through the question tool: every question open at that moment, in as many calls as the tool needs. Each question is the text of `node <this skill's folder>/text.mts question`.
 4. **Take the answers.** Note each decision, strike the questions it settles and add the ones it opens. An answer that contradicts an earlier answer, or the code or the docs without asking to change them: show the conflict and ask that question again in the next round.
 5. **Repeat** steps 3 and 4 until the four points are settled or the user ends the interview.
 6. **Report the settled points**: goal, scope, acceptance criteria and risks, then each default taken and each question still open with your recommendation.

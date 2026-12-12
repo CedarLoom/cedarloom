@@ -12,9 +12,9 @@ CedarLoom is a plugin that makes Claude Code plan, test and review its own work.
 
 ## Lean changes
 
-Make the smallest change that does the whole task, including the callers, tests, configuration and docs it breaks. Add nothing speculative: no option, flag, layer or "for later" code. Build a new requirement in as if it had been there from the start, with no flag, branch or wrapper beside the old design. In the code the change touches, remove dead code, redundant checks and stale references first, so that code ends simpler, or no larger. Grep each name the change added, renamed or removed, and drop what it left unused.
+Make the smallest change that does the whole task, including the callers, tests, configuration and docs it breaks. Add nothing speculative: no option, flag, layer or "for later" code. Build a new requirement in as if it had been there from the start, with no flag, branch or wrapper beside the old design. Grep each name the change renamed or removed.
 
-Tests follow the same rule: none by default. A new test must fail when the change is undone and spell out its expected values instead of computing them. It asserts what callers observe and keeps passing when only internals change. It runs at the one layer that owns the behavior. Copy, CSS classes, constants, timing and call counts stay untested, and coverage is no target.
+Tests follow the same rule: a test goes only where a silent regression is costly, and it fails when the change is undone. Coverage is no target.
 
 In depth: [Simplicity first](../../docs/working-rules.md#4-simplicity-first), [Surgical changes](../../docs/working-rules.md#5-surgical-changes)
 
