@@ -8,12 +8,18 @@ import { cellOf, compared, harness, labelOf, matrix, runSuite, suiteOf } from '.
 
 const CLAUDE = { host: 'claude', model: 'opus', effort: 'high', variant: 'full' };
 
-// A fake claude on PATH: plugin list prints none; a run appends the VERSION of its --plugin-dir (installed without one) to FAKE_PLUGINS,
-// prints its session, writes done unless its entry of FAKE_PLAN is fail, and streams 200 tokens (one message, printed twice); a cap run
-// then streams 5000 more and ends 10 seconds later.
+// A fake claude on PATH: plugin list prints the folder of --plugin-dir as cedarloom@inline when its manifest parses, else none; a run
+// appends the VERSION of its --plugin-dir (installed without one) to FAKE_PLUGINS, prints its session, writes done unless its entry of
+// FAKE_PLAN is fail, and streams 200 tokens (one message, printed twice); a cap run then streams 5000 more and ends 10 seconds later.
 const FAKE = `
 const { appendFileSync, readFileSync, writeFileSync } = require('node:fs');
-if (process.argv[2] === 'plugin') { process.stdout.write('[]'); process.exit(0); }
+if (process.argv.includes('plugin')) {
+  const at = process.argv.indexOf('--plugin-dir');
+  let listed = [];
+  if (at >= 0) try { JSON.parse(readFileSync(process.argv[at + 1] + '/.claude-plugin/plugin.json', 'utf8')); listed = [{ id: 'cedarloom@inline', enabled: true, installPath: process.argv[at + 1] }]; } catch {}
+  process.stdout.write(JSON.stringify(listed));
+  process.exit(0);
+}
 const dir = process.argv.indexOf('--plugin-dir');
 appendFileSync(process.env.FAKE_PLUGINS, (dir < 0 ? 'installed' : readFileSync(process.argv[dir + 1] + '/VERSION', 'utf8')) + '\\n');
 let n = 0;
@@ -48,7 +54,7 @@ function machine(plan, more = {}) {
 }
 
 // A CedarLoom repository whose plugin folder's VERSION reads one at the tag v1 and two on main, each with a config loader that reads
-// any user config; on the branch old, its loader refuses every user config.
+// any user config; on the branch old, its loader refuses every user config; on the branch broken, its manifest does not parse.
 function cedarloom() {
   const source = mkdtempSync(join(tmpdir(), 'bench-cedarloom-'));
   const plugin = join(source, 'plugins', 'cedarloom');
@@ -67,6 +73,9 @@ function cedarloom() {
   git('checkout', '-q', '-b', 'old');
   writeFileSync(join(plugin, 'skills', 'workflow', 'config.mts'), 'console.error(\'features.bench: unknown key\'); process.exit(1);\n');
   git('commit', '-q', '-am', 'old');
+  git('checkout', '-q', '-b', 'broken', 'main');
+  writeFileSync(join(plugin, '.claude-plugin', 'plugin.json'), '{"name":\n');
+  git('commit', '-q', '-am', 'broken');
   git('checkout', '-q', 'main');
   return source;
 }
@@ -128,15 +137,16 @@ test('bench: version columns, one per configuration pinned to a CedarLoom ref, e
   assert.equal(matrix(pinned, runs).split('\n')[0], 'TASK      claude/opus/high/full@v1  claude/opus/high/full@main');
 });
 
-test('bench: version refused, for its cell alone, when the ref does not resolve or its loader refuses the user config', async () => {
+test('bench: version refused, for its cell alone, when the ref does not resolve, Claude Code does not load it or its loader refuses the user config', async () => {
   const { repo, suite, plugins } = machine('pass');
-  const pinned = { ...suite, configurations: [CLAUDE, { ...CLAUDE, version: 'nope' }, { ...CLAUDE, version: 'old' }] };
+  const pinned = { ...suite, configurations: [CLAUDE, { ...CLAUDE, version: 'nope' }, { ...CLAUDE, version: 'old' }, { ...CLAUDE, version: 'broken' }] };
   const { runs, stopped, refused } = await runSuite(pinned, { repo, k: 1, log: () => {}, source: cedarloom() });
   assert.equal(stopped, null);
   assert.deepEqual(plugins(), ['installed']);
   assert.match(refused.get('claude/opus/high/full@nope'), /nope/);
   assert.match(refused.get('claude/opus/high/full@old'), /features\.bench: unknown key/);
-  assert.match(matrix(pinned, runs, refused).split('\n')[1], /^add done +1\/1 200t \d+s +refused +refused$/);
+  assert.match(refused.get('claude/opus/high/full@broken'), /does not load it as cedarloom@inline/);
+  assert.match(matrix(pinned, runs, refused).split('\n')[1], /^add done +1\/1 200t \d+s +refused +refused +refused$/);
 });
 
 test('bench: compare ref adds each configuration pinned to the ref after it', () => {

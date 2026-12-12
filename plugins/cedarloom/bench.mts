@@ -192,7 +192,7 @@ function cloneAt(repo: string, sha: string, dir: string): string {
 function pluginAt(source: string, version: string, dir: string): string {
   const checkout = mkdtempSync(join(dir, 'version-'));
   git(checkout, 'init', '-q');
-  const ref = version.startsWith('pull/') ? `refs/${version}/head` : version;
+  const ref = /^pull\/\d+$/.test(version) ? `refs/${version}/head` : version;
   try {
     git(checkout, 'fetch', '-q', '--depth', '1', '--no-tags', '--end-of-options', source, ref);
   } catch (e) {
@@ -204,11 +204,33 @@ function pluginAt(source: string, version: string, dir: string): string {
   return plugin;
 }
 
+// The id Claude Code gives a plugin loaded with --plugin-dir.
+const INLINE = 'cedarloom@inline';
+
+// Why Claude Code would not run a pinned plugin folder in a worker, undefined when it would: claude plugin list, started as the worker
+// is with --plugin-dir and settings that turn INLINE on, lists no INLINE plugin at that folder (its manifest is malformed), or lists it
+// off (a managed setting outranks --settings). It runs in dir, with env.
+function loadRefusal(plugin: string, env: Env, dir: string): string | undefined {
+  const settings = join(dir, 'inline.json');
+  writeFileSync(settings, `${JSON.stringify({ enabledPlugins: { [INLINE]: true } })}\n`);
+  let listed: unknown;
+  try {
+    listed = JSON.parse(execFileSync(program('claude'), ['--plugin-dir', plugin, '--settings', settings, 'plugin', 'list', '--json'], { cwd: dir, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 << 20, timeout: 60_000, killSignal: 'SIGKILL', windowsHide: true }));
+  } catch (e) {
+    return `claude plugin list fails on it: ${said(e)}`;
+  }
+  const path = realpathSync(plugin);
+  const found = Array.isArray(listed) ? listed.find((p) => isObject(p) && p['id'] === INLINE && typeof p['installPath'] === 'string' && realpathSync(p['installPath']) === path) : undefined;
+  if (found === undefined) return `Claude Code does not load it as ${INLINE} (claude plugin validate on its plugins/cedarloom folder names why)`;
+  if (found['enabled'] !== true) return `Claude Code keeps ${INLINE} off, which a managed setting can do`;
+  return undefined;
+}
+
 // What a failed child process wrote to stderr, escaped for the terminal: the message line of an uncaught Node.js error, else its last
 // line, else the error's own message.
 const said = (e: unknown) => {
   const lines = String((e as { stderr?: unknown }).stderr ?? '').split('\n').map((l) => l.trim()).filter(Boolean);
-  return escaped(lines.find((l) => /^\w*Error: /.test(l)) ?? lines.at(-1) ?? (e as Error).message);
+  return escaped(lines.find((l) => /^\w*Error(?: \[\w+\])?: /.test(l)) ?? lines.at(-1) ?? (e as Error).message);
 };
 
 // Why a pinned plugin's own config loader would not run its workers on the variant's user config, undefined when it would: it refuses
@@ -335,10 +357,11 @@ function preflight(suite: Suite, repo: string, config: ReturnType<typeof resolve
 }
 
 // Runs each task in each configuration k times and appends each run to bench.jsonl as it ends. A pinned configuration's workers load
-// its version's plugin folder with --plugin-dir; one whose version does not resolve, or whose config loader would not run it on the
-// variant's user config, is refused, with why, and runs nothing. A run that passes its token cap or its time limit is unsolved and
-// runs no check; any other is solved when each check exits 0. A failed run or an error stops the suite, and so do SIGINT and SIGTERM,
-// which kill the running worker or check and record nothing of that run; stopped names why.
+// its version's plugin folder with --plugin-dir, with INLINE turned on in their settings; one whose version does not resolve, that
+// Claude Code would not load, or whose config loader would not run it on the variant's user config, is refused, with why, and runs
+// nothing. A run that passes its token cap or its time limit is unsolved and runs no check; any other is solved when each check exits
+// 0. A failed run or an error stops the suite, and so do SIGINT and SIGTERM, which kill the running worker or check and record nothing
+// of that run; stopped names why.
 export async function runSuite(suite: Suite, { repo, k, now = () => new Date(), log = console.error, timeoutMs = RUN_MS, source = SOURCE }: Options): Promise<{ runs: Run[]; stopped: string | null; refused: Map<string, string> }> {
   const env = workerEnv();
   const config = resolveConfig({ project: repo, env });
@@ -354,14 +377,17 @@ export async function runSuite(suite: Suite, { repo, k, now = () => new Date(), 
   process.on('SIGTERM', signal);
   try {
     // Each pinned version is checked out once, before the first run.
-    const plugins = new Map<string, string>(), unresolved = new Map<string, string>();
+    const plugins = new Map<string, string>(), unusable = new Map<string, string>();
     for (const version of new Set(suite.configurations.flatMap((c) => (c.version === undefined ? [] : [c.version])))) {
-      try { plugins.set(version, pluginAt(source, version, versions)); } catch (e) { unresolved.set(version, (e as Error).message); }
+      let plugin: string;
+      try { plugin = pluginAt(source, version, versions); } catch (e) { unusable.set(version, (e as Error).message); continue; }
+      const why = loadRefusal(plugin, env, versions);
+      if (why === undefined) plugins.set(version, plugin); else unusable.set(version, why);
     }
     for (const c of suite.configurations) {
       if (c.version === undefined) continue;
       const plugin = plugins.get(c.version);
-      const why = plugin === undefined ? unresolved.get(c.version) : loaderRefusal(plugin, c.variant, user, env, versions);
+      const why = plugin === undefined ? unusable.get(c.version) : loaderRefusal(plugin, c.variant, user, env, versions);
       if (why !== undefined) { refused.set(labelOf(c), why); log(`${labelOf(c)}: refused, ${why}`); }
     }
     for (const [t, task] of suite.tasks.entries()) for (const c of suite.configurations) {
@@ -377,7 +403,7 @@ export async function runSuite(suite: Suite, { repo, k, now = () => new Date(), 
           const temp = join(dir, 'tmp');
           mkdirSync(temp);
           const runEnv: Env = { ...env, XDG_CONFIG_HOME: configFolder(dir, env, h.user), TMPDIR: temp, COMPOSE_PROJECT_NAME: composeProject(clone, createHash('sha256').update(dir).digest('hex')) };
-          writeFileSync(join(dir, 'settings.json'), `${JSON.stringify(workerSettings(clone, h.plugins), null, 2)}\n`);
+          writeFileSync(join(dir, 'settings.json'), `${JSON.stringify(workerSettings(clone, plugin === undefined ? h.plugins : [...h.plugins, INLINE]), null, 2)}\n`);
           const argv = ['-p', '--output-format', 'stream-json', '--verbose', ...flags(w), ...(plugin === undefined ? [] : ['--plugin-dir', plugin]), '--settings', join(dir, 'settings.json'), h.prompt];
           const started = Date.now();
           const ran = await work(argv, clone, runEnv, suite.tokenCap, timeoutMs, (s) => { stop = s; });
