@@ -12,7 +12,7 @@ mkdirSync(dir, { recursive: true });
 mkdirSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom'), { recursive: true });
 writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ watch: { repos: { 'o/r': { path: join(root, 'clone') } } } }));
 
-// gh: pull request #7 on feat/5-x is merged (its issue closed) after one green run of its commit (a red one of another pull request on the branch name), feat/9-z has only #3, closed before its worker started, the only open pull request is a
+// gh: pull request #11 on feat/6-y is closed unmerged with its issue open, #7 on feat/5-x is merged (its issue closed) after one green run of its commit (a red one of another pull request on the branch name), feat/9-z has only #3, closed before its worker started, the only open pull request is a
 // fork's #8 on a branch also named feat/5-x, and the repository's config query fails as a refused config does.
 const bin = join(root, 'bin');
 mkdirSync(bin);
@@ -27,6 +27,11 @@ case "$*" in
   "api --paginate repos/o/r/actions/runs?branch=feat%2F5-x&per_page=100"*) echo '{"head_sha":"a1","created_at":"2026-12-09T01:30:00Z","updated_at":"2026-12-09T02:00:00Z","status":"completed","conclusion":"success"}'; echo '{"head_sha":"b2","created_at":"2026-12-01T01:30:00Z","updated_at":"2026-12-01T02:00:00Z","status":"completed","conclusion":"failure"}' ;;
   "api repos/o/r/issues/7/"*|"api repos/o/r/pulls/7/"*) ;;
   "api -X DELETE repos/o/r/issues/5/labels/"*) echo "unlabel \${4##*/}" >> '${join(root, 'calls.log')}' ;;
+  "pr view 11 -R o/r --json state") echo '{"state":"CLOSED"}' ;;
+  "pr view 11 -R o/r --json createdAt,closedAt,mergedAt,headRefName,commits") echo '{"createdAt":"2026-12-09T01:00:00Z","closedAt":"2026-12-09T03:00:00Z","mergedAt":null,"headRefName":"feat/6-y","commits":[]}' ;;
+  "api --paginate repos/o/r/actions/runs?branch=feat%2F6-y"*|"api repos/o/r/issues/11/"*|"api repos/o/r/pulls/11/"*|"api -X DELETE repos/o/r/issues/6/labels/"*) ;;
+  "api -X POST repos/o/r/issues/6/labels -f labels[]=needs-owner"|"issue comment 6 -R o/r --body-file -") echo "\$1 \$2 6" >> '${join(root, 'calls.log')}' ;;
+  *closedByPullRequestsReferences*" n=6") echo '{"data":{"repository":{"issue":{"state":"OPEN","labels":{"nodes":[]},"closedByPullRequestsReferences":{"nodes":[{"state":"CLOSED","isCrossRepository":false}]}}}}}' ;;
   *closedByPullRequestsReferences*) echo '{"data":{"repository":{"issue":{"state":"CLOSED","labels":{"nodes":[]},"closedByPullRequestsReferences":{"nodes":[]}}}}}' ;;
   *) echo "cedarloom.json: refused" >&2; exit 1 ;;
 esac
@@ -75,4 +80,12 @@ test('watcher daily cleanup: a refused repository config still retires an ended 
   cleanup([['o/r', undefined]], 7);
   assert.deepEqual(asked('cleanup'), ['old']);
   assert.deepEqual(left(), [merged]);
+});
+
+test('watcher poll: an issue whose build worker ended with a pull request goes to the owner when that pull request closes unmerged', () => {
+  writeFileSync(calls, '');
+  jobs([{ job: 'h', runtime, repo: 'o/r', branch: 'feat/6-y', issue: 6, ready: 'cl:ready', pr: 11, handled: true, started: '2026-12-09T00:00:00Z' }]);
+  cycle({ scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), readyLabelled: new Set(), labelers: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map() });
+  assert.deepEqual(readFileSync(calls, 'utf8').trim().split('\n').filter((l) => / 6$/.test(l)), ['issue comment 6', 'api -X 6']);
+  assert.deepEqual(left(), []);
 });
