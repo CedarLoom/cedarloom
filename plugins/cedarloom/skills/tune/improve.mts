@@ -11,7 +11,7 @@ import { parseArgs } from 'node:util';
 import { program } from '../../hooks/git-program.mts';
 import { byAgent } from '../../pipeline/thread.mjs';
 import { hookFreeGit } from '../../watcher/delete-branch.mjs';
-import { sh } from '../../watcher/policy.mjs';
+import { escaped, sh } from '../../watcher/policy.mjs';
 import { findings, read, since, type Event } from '../../watcher/tasks.mts';
 import type { Text } from '../../watcher/watch.mts';
 import { resolveConfig } from '../workflow/config.mts';
@@ -78,11 +78,13 @@ function texts(gh: (...args: string[]) => string, repo: string, n: number): Text
 
 // The failures of [from, until): the failed rubric scores of scores.jsonl, the failed jobs of tasks.jsonl and the owner's replies to
 // the reviewer on the pull requests that merged or closed then. A run is a task: repo#issue, else repo#pr, as fold joins a pull
-// request to its issue (GitHub numbers both in one series); a job with neither, or a local session, is a run of its own.
+// request to its issue (GitHub numbers both in one series); a job with neither, or a local session, is a run of its own, one with
+// the jobs it continued (first).
 function failures(from: string, until: string, gh: (...args: string[]) => string): Failure[] {
   const inWindow = (t: string) => t >= from && t < until;
   const events = read(join(stateDir(), 'watcher', 'tasks.jsonl'));
   const ended = events.filter((e): e is Extract<Event, { event: 'ended' }> => e.event === 'ended');
+  const chainOf = new Map<string | null, string>(ended.map((e) => [e.job, e.first ?? e.job]));
   const issueOf = new Map(events.flatMap((e) => (e.issue !== null && e.pr !== null ? [[`${e.repo.toLowerCase()}#${e.pr}`, e.issue] as const] : [])));
   const taskOf = (repo: string, issue: number | null, pr: number | null, alone: string) => {
     const n = issue ?? (pr === null ? null : (issueOf.get(`${repo.toLowerCase()}#${pr}`) ?? pr));
@@ -94,7 +96,7 @@ function failures(from: string, until: string, gh: (...args: string[]) => string
   const closed = events.filter((e) => e.event === 'closed' && e.pr !== null && inWindow(e.at));
   return [
     ...scores.filter((r) => !r.passed && inWindow(r.at) && (r.repo || r.sessions.length)).map((r): Failure => ({
-      run: r.repo ? taskOf(r.repo, r.issue, r.pr, `${r.repo} ${r.job}`) : `session ${r.sessions[0]}`, source: 'score', repo: r.repo, pr: r.pr, scorer: r.scorer, label: r.label, reason: r.reason,
+      run: r.repo ? taskOf(r.repo, r.issue, r.pr, `${r.repo} ${chainOf.get(r.job) ?? r.job}`) : `session ${r.sessions[0]}`, source: 'score', repo: r.repo, pr: r.pr, scorer: r.scorer, label: r.label, reason: r.reason,
     })),
     ...ended.filter((e) => e.outcome !== null && FAILED.includes(e.outcome) && inWindow(e.at)).map((e): Failure => ({
       run: taskOf(e.repo, e.issue, e.pr, `${e.repo} ${e.first ?? e.job}`), source: 'job', repo: e.repo, pr: e.pr, issue: e.issue, job: e.job, kind: e.kind, outcome: e.outcome, host: e.host, sessions: e.sessions,
@@ -151,15 +153,15 @@ export function refusals(numstat: string, others: string[]): string[] {
     const [added = '', removed = '', ...path] = entry.split('\t');
     return { added: Number(added), removed: Number(removed), path: path.join('\t') };
   });
-  const out = others.map((path) => `${path}: a proposal adds or deletes no file`);
+  const out = others.map((path) => `${escaped(path)}: a proposal adds or deletes no file`);
   const surfaces = files.filter((f) => f.path.startsWith(PLUGIN_PATH) && onSurface(f.path.slice(PLUGIN_PATH.length)));
   const copied = surfaces.length === 1 ? copies(surfaces[0]!.path.slice(PLUGIN_PATH.length)) : [];
-  out.push(...files.filter((f) => !surfaces.includes(f) && !copied.includes(f.path)).map((f) => `${f.path} is outside the instruction surfaces, the Markdown files under ${SURFACES.map((s) => PLUGIN_PATH + s).join(', ')}`));
+  out.push(...files.filter((f) => !surfaces.includes(f) && !copied.includes(f.path)).map((f) => `${escaped(f.path)} is outside the instruction surfaces, the Markdown files under ${SURFACES.map((s) => PLUGIN_PATH + s).join(', ')}`));
   const [surface] = surfaces;
   if (surfaces.length !== 1 || !surface) out.push(`a proposal changes one instruction surface, a Markdown file under ${SURFACES.map((s) => PLUGIN_PATH + s).join(', ')}; the branch changes ${surfaces.length}`);
   // git counts no lines of a binary file: -.
-  else if (Number.isNaN(surface.added)) out.push(`${surface.path} is binary`);
-  else if (surface.added > surface.removed) out.push(`the branch adds ${surface.added} lines to ${surface.path} and removes ${surface.removed}: a proposal replaces text rather than appends`);
+  else if (Number.isNaN(surface.added)) out.push(`${escaped(surface.path)} is binary`);
+  else if (surface.added > surface.removed) out.push(`the branch adds ${surface.added} lines to ${escaped(surface.path)} and removes ${surface.removed}: a proposal replaces text rather than appends`);
   return out;
 }
 
