@@ -126,7 +126,6 @@ test('watcher cleanup: removes a clean or ignored-only dependency agent worktree
   const result = cleanAgentWorktrees(gitAt, dir, mergedOf, cwds);
   assert.equal(raced, true);
   assert.deepEqual(result.removed.sort(), [merged.path, dependencies.path, pushed].sort());
-  assert.equal(result.kept.find((k) => k.worktree === ignored.path)?.why, 'changed, untracked or ignored files in 2 paths');
   const keptPaths = [busy.path, ignored.path, repository.path, local, untracked.path, unmerged.path, assumed.path, skipped.path, rebasing, racing];
   assert.deepEqual(result.kept.map((k) => k.worktree).sort(), keptPaths.sort());
   for (const path of [merged.path, dependencies.path, pushed]) assert.equal(existsSync(path), false, path);

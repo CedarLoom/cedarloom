@@ -13,7 +13,8 @@ type Failure = { path: string; why: string };
 
 const DAY = 86_400_000;
 const HOUR = 3_600_000;
-const failure = (e: unknown) => `not checked: ${String((e as { stderr?: string }).stderr || (e as Error).message).trim().split('\n')[0]}`;
+const stderr = (e: unknown) => String((e as { stderr?: string }).stderr || (e as Error).message).trim().split('\n')[0];
+const failure = (e: unknown) => `not checked: ${stderr(e)}`;
 const DEPENDENCIES = new Set(['node_modules', '.venv', 'dist', 'build', '.turbo']);
 // The job ids the adapters give and Claude Code's session ids: a job or session folder's name.
 const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -90,11 +91,11 @@ const OPERATIONS = ['rebase-merge', 'rebase-apply', 'MERGE_HEAD', 'MERGE_AUTOSTA
 
 // Removes each worktree under <clone>/.claude/worktrees/ (Claude Code's agent worktrees) that has no changed or untracked file, no
 // ignored file outside a dependency folder (DEPENDENCIES) that holds no .git, no tracked file whose edits git status hides and no
-// unfinished operation, whose HEAD is in the head of a merged pull request of its branch (mergedOf) or, detached, in an origin branch, and that no process works in (cwds: the working folders of this
-// machine's processes, read right before each removal). Its state is read again after the process check: a commit, an edit or an
-// ignored file made during the checks keeps it, and only one made in the moment before the remove can go. Worktrees elsewhere stay.
-// Run it before cleanBranches, which then takes the branch of each removed worktree. gitAt: a git runner in a folder. Returns what
-// went and what stayed, why.
+// unfinished operation, whose HEAD is in the head of a merged pull request of its branch (mergedOf) or, detached, in an origin
+// branch, and that no process works in (cwds: the working folders of this machine's processes, read right before each removal). Its
+// state is read again after the process check: a commit, an edit or an ignored file made during the checks keeps it, and only one
+// made in the moment before the remove can go. Worktrees elsewhere stay. Run it before cleanBranches, which then takes the branch of
+// each removed worktree. gitAt: a git runner in a folder. Returns what went and what stayed, why.
 export function cleanAgentWorktrees(gitAt: (dir: string) => Git, clone: string, mergedOf: (branch: string) => Merged[], cwds: () => string[]) {
   const git = gitAt(clone);
   // native: the case on disk, as lsof and /proc report it, where the case-insensitive file systems of macOS take any case.
@@ -145,7 +146,8 @@ export function cleanAgentWorktrees(gitAt: (dir: string) => Git, clone: string, 
       if (cwds().some((dir) => dir === worktree || dir.startsWith(worktree + sep))) { keep('a process works in it'); continue; }
       if (JSON.stringify(state()) !== JSON.stringify(checked)) { keep('it changed during the check'); continue; }
       // Without --force, git refuses a worktree that is locked, holds a submodule or has changed or untracked files.
-      git('worktree', 'remove', worktree);
+      // git drops the worktree's record before it deletes the files: one it cannot delete stays in a folder no later run lists.
+      try { git('worktree', 'remove', worktree); } catch (e) { keep(`its removal failed and may have left files without a worktree record: ${stderr(e)}`); continue; }
       removed.push(worktree);
     } catch (e) { keep(failure(e)); }
   }
