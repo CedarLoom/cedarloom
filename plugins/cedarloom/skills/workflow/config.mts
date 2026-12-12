@@ -53,10 +53,11 @@ const USER_ONLY = ['hosts', 'grades', 'pluginHost', 'usage', 'maxWorkers', 'maxO
 // guard lets a session dispatch, and scoring how much of this machine's usage the judge spends: a project config, which any merged pull
 // request can change, may set none of them.
 const NOT_PROJECT = [...USER_ONLY, 'daysKept', 'mode', 'dispatchWorkflows', 'scoring'];
-// The features each hook (scores: the usage scan and the task score; judge: the rubric scorers of score.mts; bench: bench.mts) checks
-// first, with their defaults. A project config may turn a feature on, never off: a cloned repository must not weaken a check or what
-// the owner set on this machine. judge and bench, which spend this machine's usage, only the user or local config sets.
-const FEATURES = { rules: true, guard: true, away: true, scores: true, judge: false, bench: false };
+// The features each hook (scores: the usage scan and the task score; judge: the rubric scorers of score.mts; bench: bench.mts;
+// improve: the tune skill's improvement step) checks first, with their defaults. A project config may turn a feature on, never off: a
+// cloned repository must not weaken a check or what the owner set on this machine. judge and bench, which spend this machine's usage,
+// only the user or local config sets; improve, which opens pull requests from it, only the user config.
+const FEATURES = { rules: true, guard: true, away: true, scores: true, judge: false, bench: false, improve: false };
 // The features that spend this machine's usage.
 const SPENDING = ['judge', 'bench'];
 // The percent of finished jobs the judge grades, by default.
@@ -431,6 +432,7 @@ function settingErrors(section: Record<string, unknown>, prefix: string, layer: 
     else for (const [key, on] of entries(features).filter(([k]) => Object.hasOwn(FEATURES, k))) {
       if (typeof on !== 'boolean') found.push(`${prefix}features.${key}: must be true or false`);
       else if (layer === 'project' && SPENDING.includes(key)) found.push(`features.${key}: a project config may not set it, as it spends this machine's usage; set it in the user or local config`);
+      else if (layer !== 'user' && key === 'improve') found.push(`${prefix}features.improve: only the user config may set it, as it opens pull requests from this machine`);
       else if (layer === 'project' && !on) found.push(`features.${key}: a project config may only turn a feature on; turn it off in the user or local config`);
     }
   }
