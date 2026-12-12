@@ -1,0 +1,6 @@
+{"type":"user","cwd":"/work/alpha","isMeta":true,"message":{"role":"user","content":"Base directory for this skill: /skills/workflow"}}
+{"type":"user","cwd":"/work/alpha","message":{"role":"user","content":[{"type":"text","text":"Fix both typos."}]}}
+not json, a line a crash cut off
+{"type":"assistant","cwd":"/work/alpha","message":{"role":"assistant","content":[{"type":"tool_use","id":"m1","name":"MultiEdit","input":{"file_path":"/work/alpha/README.md","edits":[{"old_string":"teh","new_string":"the"},{"old_string":"a\nb","new_string":"a"}]}},{"type":"tool_use","id":"e1","name":"Edit","input":{"file_path":"/other/notes.md","old_string":"x","new_string":"y\nz"}}]}}
+{"type":"user","cwd":"/work/alpha","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"m1","content":"Updated."},{"type":"tool_result","tool_use_id":"e1","is_error":true,"content":"File has not been read yet."}]}}
+{"type":"summary","summary":"Typos"}

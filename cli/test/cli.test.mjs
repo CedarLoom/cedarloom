@@ -92,9 +92,9 @@ function inRepository(env) {
 test('cli: config set scope project writes the repository\'s cedarloom.json, and scope local the user config\'s entry of its origin, case aside', () => {
   const { file, env } = setup('{\n  "repos": {\n    "acme/site": {\n      "merge": true\n    }\n  }\n}\n');
   const { project, set } = inRepository(env);
-  const toProject = set('--scope', 'project', 'features.judge', 'true');
+  const toProject = set('--scope', 'project', 'features.rules', 'true');
   assert.equal(toProject.status, 0, toProject.stderr);
-  assert.deepEqual(JSON.parse(readFileSync(project, 'utf8')), { features: { judge: true } });
+  assert.deepEqual(JSON.parse(readFileSync(project, 'utf8')), { features: { rules: true } });
   const toLocal = set('--scope', 'local', 'features.scores', 'true');
   assert.equal(toLocal.status, 0, toLocal.stderr);
   assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), { repos: { 'acme/site': { merge: true, features: { scores: true } } } });

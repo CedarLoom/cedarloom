@@ -173,7 +173,7 @@ export function tasksFile() {
 }
 
 // --since: <n>m, <n>h, <n>d before now, or a date or time.
-function since(value: string): string {
+export function since(value: string): string {
   const span = /^([1-9]\d{0,5})([mhd])$/.exec(value);
   const at = span ? Date.now() - Number(span[1]) * { m: 60_000, h: 3_600_000, d: 86_400_000 }[span[2] as 'm' | 'h' | 'd'] : /^\d{4}-\d\d-\d\d/.test(value) ? Date.parse(value) : NaN;
   if (Number.isNaN(at)) throw new Error(`--since takes <n>m, <n>h, <n>d or a date such as 2026-12-01, not ${value}`);

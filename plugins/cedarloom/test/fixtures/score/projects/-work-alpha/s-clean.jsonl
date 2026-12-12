@@ -1,0 +1,4 @@
+{"type":"user","cwd":"/work/alpha","message":{"role":"user","content":"Rename the greeting to hello."}}
+{"type":"assistant","cwd":"/work/alpha","message":{"role":"assistant","content":[{"type":"thinking","thinking":"Find the greeting."},{"type":"text","text":"Risk: routine (one string)."},{"type":"tool_use","id":"t1","name":"Edit","input":{"file_path":"/work/alpha/src/app.mts","old_string":"greet","new_string":"hello"}}]}}
+{"type":"user","cwd":"/work/alpha","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"t1","content":"The file was updated."}]}}
+{"type":"assistant","cwd":"/work/alpha","message":{"role":"assistant","content":[{"type":"text","text":"Renamed."}]}}
