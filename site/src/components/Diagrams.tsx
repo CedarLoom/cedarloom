@@ -120,22 +120,115 @@ function Flow({steps, caption}: {steps: Step[]; caption: string}): ReactNode {
 export function Lifecycle(): ReactNode {
   return (
     <Flow
-      caption="An issue to release. Steps marked “you” are yours."
+      caption="An issue to a merged pull request. Steps marked “you” are yours; release and deploy stay with your project's CI/CD."
       steps={[
-        {icon: 'tag', title: 'Issue', text: 'You mark the issues ready.', you: true},
-        {icon: 'plan', title: 'Refine', text: 'The worker plans; open questions come to you.'},
-        {icon: 'code', title: 'Build', text: 'A worker per issue.'},
+        {icon: 'plan', title: 'Plan', text: 'You write the issue and mark it ready; the watcher picks it.', you: true},
+        {icon: 'code', title: 'Build', text: 'A worker per issue, in its own worktree.'},
         {
           icon: 'eye',
-          title: 'Review',
-          text: 'Fresh review subagents in the worker.',
+          title: 'Verify',
+          text: "Fresh review subagents and the project's checks.",
           outcomes: [
-            {kind: 'next', when: 'clean', to: 'Merge'},
-            {kind: 'back', when: 'findings', to: 'Build', note: 'fix, then re\u2011review, same run'},
+            {kind: 'next', when: 'clean', to: 'Ship'},
+            {kind: 'back', when: 'findings', to: 'Build', note: 'fix, then re\u2011review, two rounds at most'},
           ],
         },
-        {icon: 'merge', title: 'Merge', text: 'The watcher, by its rules.'},
-        {icon: 'flag', title: 'Release', text: 'Releases and tags stay yours.', you: true},
+        {
+          icon: 'merge',
+          title: 'Ship',
+          text: 'The pull request; the watcher follows up and merges by its rules.',
+          outcomes: [{kind: 'exit', when: 'merged', to: 'Release and deploy: your CI/CD', icon: 'flag'}],
+        },
+      ]}
+    />
+  );
+}
+
+// One ready issue at its turn in the start order: each check that fails holds it, and the log says why once.
+export function StartDecision(): ReactNode {
+  return (
+    <Flow
+      caption="How the watcher decides to start a ready issue. A held issue is read again later."
+      steps={[
+        {icon: 'layers', title: 'Order', text: 'Fixes and follow-ups first, then your queue, repository priority, cl:p label, age.'},
+        {
+          icon: 'shield',
+          title: 'Ready check',
+          text: 'Marked ready by a writer; the body passes the ready check.',
+          outcomes: [
+            {kind: 'next', when: 'passes', to: 'Blockers'},
+            {kind: 'exit', when: 'fails', to: 'Skipped and logged', icon: 'ban'},
+          ],
+        },
+        {
+          icon: 'ban',
+          title: 'Blockers',
+          text: 'No open issue blocks it.',
+          outcomes: [
+            {kind: 'next', when: 'none', to: 'Hot files'},
+            {kind: 'exit', when: 'blocked', to: 'Waits for its blockers', icon: 'loop'},
+          ],
+        },
+        {
+          icon: 'folder',
+          title: 'Hot files',
+          text: 'No open pull request, or issue picked before it, holds a hot file it names.',
+          outcomes: [
+            {kind: 'next', when: 'free', to: 'Limits'},
+            {kind: 'exit', when: 'taken', to: 'Waits for the holder', icon: 'pr'},
+          ],
+        },
+        {
+          icon: 'layers',
+          title: 'Limits',
+          text: 'Room under the worker cap and the host, owner and repository limits.',
+          outcomes: [
+            {kind: 'next', when: 'room', to: 'Start'},
+            {kind: 'exit', when: 'full', to: 'Held to the next poll', icon: 'loop'},
+          ],
+        },
+        {icon: 'code', title: 'Start', text: "A build worker on the issue's branch."},
+      ]}
+    />
+  );
+}
+
+export function ConfigScopes(): ReactNode {
+  return (
+    <Flow
+      caption="Each layer over the one before. trustedAuthors, sensitivePaths and hotFiles add up; a project config cannot switch a feature off, turn merge on or raise a limit."
+      steps={[
+        {icon: 'plan', title: 'Defaults', text: "The plugin's models.json and each key's default."},
+        {icon: 'person', title: 'User config', text: 'This machine, in ~/.config/cedarloom; the only home of user-only keys.'},
+        {icon: 'folder', title: 'Local config', text: "The user config's repos section for one repository, yours alone."},
+        {
+          icon: 'shield',
+          title: 'Project config',
+          text: 'cedarloom.json in the repository, shared with everyone.',
+          outcomes: [{kind: 'exit', when: 'a user-only key or a wrong value', to: 'Refused whole', icon: 'ban'}],
+        },
+      ]}
+    />
+  );
+}
+
+export function ImproveLoop(): ReactNode {
+  return (
+    <Flow
+      caption="Each layer must earn its tokens: the bench keeps a change only when it solves as many tasks at no more tokens per solved task."
+      steps={[
+        {icon: 'text', title: 'Measure', text: "Each job records its tokens and outcome in the watcher's task records."},
+        {icon: 'check', title: 'Score', text: 'Task scores from the records; rubric scores with judge on.'},
+        {icon: 'search', title: 'Tune', text: '/tune proposes three changes at most; with improve on, as draft pull requests.'},
+        {
+          icon: 'layers',
+          title: 'Bench',
+          text: 'Merged tasks, run with and without the change.',
+          outcomes: [
+            {kind: 'back', when: 'holds, you merge it', to: 'Measure', note: 'later tasks measure it'},
+            {kind: 'exit', when: 'fails the rule', to: 'Dropped', icon: 'ban'},
+          ],
+        },
       ]}
     />
   );
@@ -247,30 +340,21 @@ export function RiskMap(): ReactNode {
   );
 }
 
-type Lane = 'you' | 'watcher' | 'worker';
-const lanes: [Lane, string, IconName][] = [
-  ['you', 'You', 'person'],
-  ['watcher', 'Watcher', 'eye'],
-  ['worker', 'Worker', 'code'],
-];
-const laneIndex = (l: Lane) => lanes.findIndex(([key]) => key === l);
-const laneName = (l: Lane) => lanes[laneIndex(l)][1];
+// [key, name, icon]: the lane keyed you is drawn as the reader's.
+type Lane = [string, string, IconName];
+// [from, to, text, reply]: a reply answers the message before it and is drawn dashed. Exchange throws on an unknown lane.
+type Message = [string, string, string, boolean];
 
-// [from, to, text, reply]: a reply answers the message before it and is drawn dashed.
-const messages: [Lane, Lane, string, boolean][] = [
-  ['you', 'watcher', 'the ready label on an issue', false],
-  ['watcher', 'worker', 'brief, own worktree, in the configured runtime', false],
-  ['worker', 'worker', 'build, fresh review subagents, open the pull request', false],
-  ['worker', 'watcher', 'pull request, summary, question', true],
-  ['watcher', 'watcher', 'failed check or change request: a follow-up worker', false],
-  ['watcher', 'watcher', 'merge on, checks green, no sensitive path: merge', false],
-  ['watcher', 'you', 'a sensitive path or a refused merge: needs-owner', false],
-];
-
-export function BuildToMerge(): ReactNode {
+function Exchange({lanes, messages, caption}: {lanes: Lane[]; messages: Message[]; caption: string}): ReactNode {
+  const laneIndex = (l: string) => {
+    const i = lanes.findIndex(([key]) => key === l);
+    if (i < 0) throw new Error(`Exchange: no lane "${l}"`);
+    return i;
+  };
+  const laneName = (l: string) => lanes[laneIndex(l)][1];
   return (
     <figure className={styles.figure}>
-      <div className={styles.exchange}>
+      <div className={styles.exchange} style={{'--lanes': lanes.length} as CSSProperties}>
         <ul className={styles.lanes}>
           {lanes.map(([key, name, icon]) => (
             <li key={key} className={clsx(key === 'you' && styles.you)}>
@@ -309,7 +393,55 @@ export function BuildToMerge(): ReactNode {
           })}
         </ol>
       </div>
-      <figcaption>Build to merge, top to bottom. Dashed arrows are replies.</figcaption>
+      <figcaption>{caption}</figcaption>
     </figure>
+  );
+}
+
+export function BuildToMerge(): ReactNode {
+  return (
+    <Exchange
+      caption="Build to merge, top to bottom. Dashed arrows are replies."
+      lanes={[
+        ['you', 'You', 'person'],
+        ['watcher', 'Watcher', 'eye'],
+        ['worker', 'Worker', 'code'],
+      ]}
+      messages={[
+        ['you', 'watcher', 'the ready label on an issue', false],
+        ['watcher', 'worker', 'brief, own worktree, in the configured runtime', false],
+        ['worker', 'worker', 'build, fresh review subagents, open the pull request', false],
+        ['worker', 'watcher', 'pull request, summary, question', true],
+        ['watcher', 'watcher', 'failed check or change request: a follow-up worker', false],
+        ['watcher', 'watcher', 'merge on, checks green, no sensitive path: merge', false],
+        ['watcher', 'you', 'a sensitive path or a refused merge: needs-owner', false],
+      ]}
+    />
+  );
+}
+
+export function Architecture(): ReactNode {
+  return (
+    <Exchange
+      caption="The parts at work, top to bottom: the CLI, the watcher and the adapters on your machine, the plugin in each host session, GitHub as the queue. The CedarLoom app and the Orca panel are optional views."
+      lanes={[
+        ['you', 'You', 'person'],
+        ['watcher', 'Watcher', 'eye'],
+        ['runtime', 'Runtime', 'layers'],
+        ['session', 'Session', 'bot'],
+        ['github', 'GitHub', 'pr'],
+      ]}
+      messages={[
+        ['you', 'watcher', 'cedarloom start, from the CLI', false],
+        ['watcher', 'github', 'each poll: pull requests, ready issues, alerts', false],
+        ['watcher', 'runtime', "the adapter's start: worktree and brief", false],
+        ['runtime', 'session', 'a host headless, or in a terminal, Orca, T3 Code, Herdr or Paseo', false],
+        ['session', 'session', "the plugin's hooks, skills and agents: build and review", false],
+        ['session', 'github', 'push, open the pull request', false],
+        ['runtime', 'watcher', "each poll: the worker's status and result", false],
+        ['watcher', 'github', 'follow-ups and merges, by its rules', false],
+        ['watcher', 'you', 'its state, through the CLI, the CedarLoom app or the Orca panel', false],
+      ]}
+    />
   );
 }
