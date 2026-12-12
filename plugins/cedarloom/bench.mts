@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 // The bench (docs/plugins.md#bench): runs each task of a suite in each of its configurations k times, each run a headless worker in a
 // new clone of the repository at the task's commit, grades a run by the task's checks, appends one line per run to bench.jsonl in the
-// CedarLoom state folder and prints a matrix of tasks by configurations. It runs only with features.bench on: it spends usage.
-// Usage: node bench.mts run [<suite file>] [--k <n>]
+// CedarLoom state folder and prints a matrix of tasks by configurations. A configuration may pin the CedarLoom version its workers run;
+// --compare adds each configuration pinned to one. It runs only with features.bench on: it spends usage.
+// Usage: node bench.mts run [<suite file>] [--k <n>] [--compare <version>]
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { appendFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
@@ -27,7 +28,8 @@ const BENCH_HOST = 'claude';
 // workflow's review and fix steps.
 export const VARIANTS = ['full', 'no-ponytail', 'no-rules', 'no-review'] as const;
 type Variant = (typeof VARIANTS)[number];
-export type Configuration = { host: typeof BENCH_HOST; model: string; effort?: string; variant: Variant };
+// version: the CedarLoom ref the workers run (a tag, a branch, a commit id or pull/<n>); none runs the installed plugin.
+export type Configuration = { host: typeof BENCH_HOST; model: string; effort?: string; variant: Variant; version?: string };
 // A task and a suite by the names of the Open Factory Spec: successCriteria holds the task's checks, startingRepoRefs its commit.
 export type Task = { title: string; prompt: string; successCriteria: string[]; startingRepoRefs: string[]; tags: string[] };
 export type Suite = { name: string; configurations: Configuration[]; tasks: Task[]; tokenCap: number };
@@ -53,12 +55,17 @@ Build the change the task below asks for, in this repository.
 
 The task:`;
 const NO_REVIEW = 'Skip the review and fix steps of the workflow: no reviewer reviews this change.';
+// The only repository a pinned version's plugin code comes from.
+const SOURCE = 'https://github.com/CedarLoom/cedarloom.git';
+// A version: pull/<n>, or a tag, a branch or a commit id. It starts with a letter or digit, so git never reads it as an option.
+const VERSION = /^(?:pull\/[1-9]\d{0,9}|[A-Za-z0-9][\w./-]{0,199})$/;
+const VERSION_RULE = 'must be a tag, a branch, a commit id or pull/<n> of CedarLoom/cedarloom';
 
 const isObject = (v: unknown): v is Doc => typeof v === 'object' && v !== null && !Array.isArray(v);
 const text = (v: unknown) => typeof v === 'string' && v.trim() !== '';
 const state = (env: Env) => join(env['XDG_STATE_HOME'] && isAbsolute(env['XDG_STATE_HOME']) ? env['XDG_STATE_HOME'] : join(env['HOME'] || homedir(), '.local', 'state'), 'cedarloom');
 const configHome = (env: Env) => (env['XDG_CONFIG_HOME'] && isAbsolute(env['XDG_CONFIG_HOME']) ? env['XDG_CONFIG_HOME'] : join(env['HOME'] || homedir(), '.config'));
-export const labelOf = (c: Configuration) => [c.host, c.model, ...(c.effort === undefined ? [] : [c.effort]), c.variant].join('/');
+export const labelOf = (c: Configuration) => `${[c.host, c.model, ...(c.effort === undefined ? [] : [c.effort]), c.variant].join('/')}${c.version === undefined ? '' : `@${c.version}`}`;
 const sameConfiguration = (a: Configuration, b: Configuration) => labelOf(a) === labelOf(b);
 // The tokens a cap and a cell count: input, output and cache writes.
 const spent = (t: Tokens) => t.input_tokens + t.output_tokens + t.cache_creation_input_tokens;
@@ -75,8 +82,9 @@ export function suiteOf(doc: unknown, file: string): Suite {
     if (!isObject(c) || c['host'] !== BENCH_HOST || !text(c['model'])) { found.push(`${at}: must hold host (${BENCH_HOST}) and model`); continue; }
     const variant = c['variant'] ?? 'full';
     if (!VARIANTS.includes(variant as Variant)) { found.push(`${at}.variant: must be one of ${VARIANTS.join(', ')}`); continue; }
+    if (c['version'] !== undefined && !(typeof c['version'] === 'string' && VERSION.test(c['version']))) { found.push(`${at}.version: ${VERSION_RULE}`); continue; }
     try { workerOf({ host: BENCH_HOST, model: c['model'] as string, effort: c['effort'] as string | undefined }); } catch (e) { found.push(`${at}: ${(e as Error).message.replace(/^usage: /, '')}`); continue; }
-    const configuration = { host: c['host'], model: c['model'], ...(c['effort'] === undefined ? {} : { effort: c['effort'] }), variant } as Configuration;
+    const configuration = { host: c['host'], model: c['model'], ...(c['effort'] === undefined ? {} : { effort: c['effort'] }), variant, ...(c['version'] === undefined ? {} : { version: c['version'] }) } as Configuration;
     if (configurations.some((o) => sameConfiguration(o, configuration))) found.push(`${at}: ${labelOf(configuration)} is named twice`);
     else configurations.push(configuration);
   }
@@ -96,6 +104,15 @@ export function suiteOf(doc: unknown, file: string): Suite {
   if (!Number.isSafeInteger(cap) || (cap as number) < 1) found.push('tokenCap: must be a whole number of tokens above 0');
   if (found.length) throw new Error(`${file}: ${found.join('; ')}`);
   return { name: doc['name'] as string, configurations, tasks, tokenCap: cap as number };
+}
+
+// The suite of bench run --compare version: after each configuration, the same one pinned to version.
+export function compared(suite: Suite, version: string): Suite {
+  if (!VERSION.test(version)) throw new Error(`--compare: the version ${VERSION_RULE}`);
+  const configurations = suite.configurations.flatMap((c) => [c, { ...c, version }]);
+  const twice = configurations.find((c, i) => configurations.findIndex((o) => sameConfiguration(o, c)) !== i);
+  if (twice !== undefined) throw new Error(`--compare ${version}: ${labelOf(twice)} is named twice`);
+  return { ...suite, configurations };
 }
 
 // The harness of a run in variant, from the full one: the user config the run's hooks read, the worker plugins (the user config's
@@ -128,9 +145,10 @@ export function cellOf(all: Run[]) {
 }
 
 // The matrix of the suite's tasks by its configurations; a cell reads solved/k, the tokens per solved task (- with none solved) and
-// the mean wall time of a run.
-export function matrix(suite: Suite, runs: Run[]): string {
+// the mean wall time of a run, or refused for a configuration in refused (its label and why).
+export function matrix(suite: Suite, runs: Run[], refused: Map<string, string> = new Map()): string {
   const cell = (task: Task, c: Configuration) => {
+    if (refused.has(labelOf(c))) return 'refused';
     const m = cellOf(runs.filter((r) => r.task === task.title && sameConfiguration(r.configuration, c)));
     if (!m.k) return '-';
     const tokens = m.tokensPerSolved === null ? '-' : `${m.tokensPerSolved.reduce((n, s) => n + s.tokens, 0)}t`;
@@ -141,13 +159,14 @@ export function matrix(suite: Suite, runs: Run[]): string {
   return rows.map((r) => r.map((v, i) => v.padEnd(widths[i]!)).join('  ').trimEnd()).join('\n');
 }
 
-// Each cell with runs, one line: pass@k, pass^k, the tokens per solved task by host and account, and the mean wall time.
-function details(suite: Suite, runs: Run[]): string[] {
-  return suite.tasks.flatMap((t) => suite.configurations.flatMap((c) => {
+// Each refused configuration, one line with why; then each cell with runs, one line: pass@k, pass^k, the tokens per solved task by
+// host and account, and the mean wall time.
+function details(suite: Suite, runs: Run[], refused: Map<string, string>): string[] {
+  return [...[...refused].map(([label, why]) => `${label}: refused, ${why}`), ...suite.tasks.flatMap((t) => suite.configurations.flatMap((c) => {
     const m = cellOf(runs.filter((r) => r.task === t.title && sameConfiguration(r.configuration, c)));
     const tokens = m.tokensPerSolved === null ? 'none solved' : m.tokensPerSolved.map((s) => `${s.host} ${s.account ?? 'unread account'} ${s.tokens}`).join(', ');
     return m.k ? [`${t.title} ${labelOf(c)}: pass@${m.k} ${m.passAtK}, pass^${m.k} ${m.passHatK}, tokens per solved task ${tokens}, ${Math.round(m.wallMs / 1000)}s a run`] : [];
-  }));
+  }))];
 }
 
 // A clone at sha of repo whose origin is a local bare repository holding only that commit's history: no GitHub remote, no later commit.
@@ -159,6 +178,24 @@ function cloneAt(repo: string, sha: string, dir: string): string {
   git(clone, 'config', 'user.name', 'bench');
   git(clone, 'config', 'user.email', 'bench@localhost');
   return clone;
+}
+
+// The CedarLoom plugin folder of version, checked out of source into a new folder under dir: a tag, a branch or a commit id as it is,
+// pull/<n> as the head of that pull request. Throws why when the version does not resolve or holds no plugin.
+function pluginAt(source: string, version: string, dir: string): string {
+  const checkout = mkdtempSync(join(dir, 'version-'));
+  git(checkout, 'init', '-q');
+  const ref = version.startsWith('pull/') ? `refs/${version}/head` : version;
+  try {
+    git(checkout, 'fetch', '-q', '--depth', '1', '--no-tags', '--end-of-options', source, ref);
+  } catch (e) {
+    const said = String((e as { stderr?: unknown }).stderr ?? '').trim().split('\n').at(-1) || (e as Error).message;
+    throw new Error(`${version} does not resolve at ${source}: ${escaped(said)}`);
+  }
+  git(checkout, 'checkout', '-q', '--detach', 'FETCH_HEAD');
+  const plugin = join(checkout, 'plugins', 'cedarloom');
+  try { readFileSync(join(plugin, '.claude-plugin', 'plugin.json')); } catch { throw new Error(`${version} holds no CedarLoom plugin at plugins/cedarloom`); }
+  return plugin;
 }
 
 // The run's config folder: a link to each entry of the user's config folder (git and gh among them), and cedarloom/cedarloom.json
@@ -233,7 +270,8 @@ function check(command: string, clone: string, env: Env, onStop: (stop: () => vo
   });
 }
 
-type Options = { repo: string; k: number; now?: () => Date; log?: (line: string) => void; timeoutMs?: number };
+// source: where pinned versions come from, CedarLoom/cedarloom on GitHub; tests name a local repository.
+type Options = { repo: string; k: number; now?: () => Date; log?: (line: string) => void; timeoutMs?: number; source?: string };
 
 // The commit of each task's ref, after the checks a run would fail on, so a suite that cannot run spends nothing: each configuration
 // as a worker of the user config's workerPermissionMode, no-ponytail with a ponytail plugin in workers.plugins, and no-rules by the
@@ -264,26 +302,41 @@ function preflight(suite: Suite, repo: string, config: ReturnType<typeof resolve
   });
 }
 
-// Runs each task in each configuration k times and appends each run to bench.jsonl as it ends. A run that passes its token cap or its
-// time limit is unsolved and runs no check; any other is solved when each check exits 0. A failed run or an error stops the suite, and
-// so do SIGINT and SIGTERM, which kill the running worker or check and record nothing of that run; stopped names why.
-export async function runSuite(suite: Suite, { repo, k, now = () => new Date(), log = console.error, timeoutMs = RUN_MS }: Options): Promise<{ runs: Run[]; stopped: string | null }> {
+// Runs each task in each configuration k times and appends each run to bench.jsonl as it ends. A pinned configuration's workers load
+// its version's plugin folder with --plugin-dir; one whose version does not resolve is refused, with why, and runs nothing. A run that
+// passes its token cap or its time limit is unsolved and runs no check; any other is solved when each check exits 0. A failed run or
+// an error stops the suite, and so do SIGINT and SIGTERM, which kill the running worker or check and record nothing of that run;
+// stopped names why.
+export async function runSuite(suite: Suite, { repo, k, now = () => new Date(), log = console.error, timeoutMs = RUN_MS, source = SOURCE }: Options): Promise<{ runs: Run[]; stopped: string | null; refused: Map<string, string> }> {
   const env = workerEnv();
   const config = resolveConfig({ project: repo, env });
   const user = config.files.user === undefined ? {} : JSON.parse(readFileSync(config.files.user, 'utf8')) as Doc;
   const shas = preflight(suite, repo, config, env, user);
   const file = join(state(env), 'bench.jsonl');
   const runs: Run[] = [];
+  const refused = new Map<string, string>();
   let stop: (() => void) | null = null, interrupted = false;
   const signal = () => { interrupted = true; stop?.(); };
+  const versions = mkdtempSync(join(tmpdir(), 'cedarloom-bench-versions-'));
   process.on('SIGINT', signal);
   process.on('SIGTERM', signal);
   try {
+    // Each pinned version is checked out once, before the first run.
+    const plugins = new Map<string, string>(), unresolved = new Map<string, string>();
+    for (const version of new Set(suite.configurations.flatMap((c) => (c.version === undefined ? [] : [c.version])))) {
+      try { plugins.set(version, pluginAt(source, version, versions)); } catch (e) { unresolved.set(version, (e as Error).message); }
+    }
+    for (const c of suite.configurations) {
+      const why = c.version === undefined ? undefined : unresolved.get(c.version);
+      if (why !== undefined) { refused.set(labelOf(c), why); log(`${labelOf(c)}: refused, ${why}`); }
+    }
     for (const [t, task] of suite.tasks.entries()) for (const c of suite.configurations) {
+      if (refused.has(labelOf(c))) continue;
+      const plugin = c.version === undefined ? undefined : plugins.get(c.version);
       const w = workerOf({ host: c.host, 'permission-mode': config.workerPermissionMode, model: c.model, effort: c.effort });
       const h = harness(c.variant, user, config.workers.plugins, task.prompt);
       for (let i = 1; i <= k; i++) {
-        if (interrupted) return { runs, stopped: 'interrupted' };
+        if (interrupted) return { runs, stopped: 'interrupted', refused };
         const dir = mkdtempSync(join(tmpdir(), 'cedarloom-bench-'));
         try {
           const clone = cloneAt(repo, shas[t]!, dir);
@@ -291,52 +344,54 @@ export async function runSuite(suite: Suite, { repo, k, now = () => new Date(), 
           mkdirSync(temp);
           const runEnv: Env = { ...env, XDG_CONFIG_HOME: configFolder(dir, env, h.user), TMPDIR: temp, COMPOSE_PROJECT_NAME: composeProject(clone, createHash('sha256').update(dir).digest('hex')) };
           writeFileSync(join(dir, 'settings.json'), `${JSON.stringify(workerSettings(clone, h.plugins), null, 2)}\n`);
-          const argv = ['-p', '--output-format', 'stream-json', '--verbose', ...flags(w), '--settings', join(dir, 'settings.json'), h.prompt];
+          const argv = ['-p', '--output-format', 'stream-json', '--verbose', ...flags(w), ...(plugin === undefined ? [] : ['--plugin-dir', plugin]), '--settings', join(dir, 'settings.json'), h.prompt];
           const started = Date.now();
           const ran = await work(argv, clone, runEnv, suite.tokenCap, timeoutMs, (s) => { stop = s; });
           stop = null;
-          if (interrupted) return { runs, stopped: 'interrupted' };
+          if (interrupted) return { runs, stopped: 'interrupted', refused };
           const wallMs = Date.now() - started;
           const checkEnv = Object.fromEntries(CHECK_VARS.filter((v) => runEnv[v] !== undefined).map((v) => [v, runEnv[v]]));
           const checks: (number | null)[] = [];
           if (!ran.capped && !ran.timedOut && ran.error === null) for (const command of task.successCriteria) checks.push(await check(command, clone, checkEnv, (s) => { stop = s; }));
           stop = null;
-          if (interrupted) return { runs, stopped: 'interrupted' };
+          if (interrupted) return { runs, stopped: 'interrupted', refused };
           const run: Run = { at: now().toISOString(), suite: suite.name, task: task.title, configuration: c, run: i, solved: checks.length > 0 && checks.every((s) => s === 0), capped: ran.capped, timedOut: ran.timedOut, error: ran.error, checks, account: ran.account, tokens: ran.tokens, wallMs };
           mkdirSync(state(env), { recursive: true });
           // Each line after a line break, as tasks.jsonl: a write a crash cut off stays a line of its own.
           appendFileSync(file, `\n${JSON.stringify(run)}`);
           runs.push(run);
           log(`${task.title} ${labelOf(c)} run ${i}/${k}: ${run.error ?? (run.capped ? 'capped' : run.timedOut ? 'timed out' : run.solved ? 'solved' : 'unsolved')}, ${spent(run.tokens)} tokens, ${Math.round(wallMs / 1000)}s`);
-          if (run.error !== null) return { runs, stopped: `${task.title} ${labelOf(c)} run ${i}: ${run.error}` };
+          if (run.error !== null) return { runs, stopped: `${task.title} ${labelOf(c)} run ${i}: ${run.error}`, refused };
         } catch (e) {
-          return { runs, stopped: interrupted ? 'interrupted' : `${task.title} ${labelOf(c)} run ${i}: ${escaped((e as Error).message)}` };
+          return { runs, stopped: interrupted ? 'interrupted' : `${task.title} ${labelOf(c)} run ${i}: ${escaped((e as Error).message)}`, refused };
         } finally {
           rmSync(dir, { recursive: true, force: true });
         }
       }
     }
-    return { runs, stopped: null };
+    return { runs, stopped: null, refused };
   } finally {
+    rmSync(versions, { recursive: true, force: true });
     process.off('SIGINT', signal);
     process.off('SIGTERM', signal);
   }
 }
 
-const USAGE = 'usage: node bench.mts run [<suite file>] [--k <n>]';
+const USAGE = 'usage: node bench.mts run [<suite file>] [--k <n>] [--compare <version>]';
 
 async function main() {
-  const { values, positionals } = parseArgs({ allowPositionals: true, options: { k: { type: 'string', default: '3' } } });
+  const { values, positionals } = parseArgs({ allowPositionals: true, options: { k: { type: 'string', default: '3' }, compare: { type: 'string' } } });
   const [command, given, ...extra] = positionals;
   if (command !== 'run' || extra.length || !/^[1-9]\d?$/.test(values.k)) throw new Error(USAGE);
   const repo = git(process.cwd(), 'rev-parse', '--show-toplevel');
   if (!resolveConfig({ project: repo }).features.bench) throw new Error('features.bench is off: the bench spends this machine\'s usage. Turn it on in the user or local config: cedarloom config set features.bench true');
   const file = given === undefined ? join(repo, 'bench', 'suite.json') : resolve(given);
-  const suite = suiteOf(JSON.parse(readFileSync(file, 'utf8')), file);
+  const read = suiteOf(JSON.parse(readFileSync(file, 'utf8')), file);
+  const suite = values.compare === undefined ? read : compared(read, values.compare);
   const k = Number(values.k);
   console.error(`${suite.name}: ${suite.tasks.length} tasks in ${suite.configurations.length} configurations, ${k} runs each: ${suite.tasks.length * suite.configurations.length * k} runs, each capped at ${suite.tokenCap} tokens`);
-  const { runs, stopped } = await runSuite(suite, { repo, k });
-  console.log([matrix(suite, runs), '', ...details(suite, runs)].join('\n'));
+  const { runs, stopped, refused } = await runSuite(suite, { repo, k });
+  console.log([matrix(suite, runs, refused), '', ...details(suite, runs, refused)].join('\n'));
   if (stopped !== null) throw new Error(`the bench stopped: ${stopped}`);
 }
 

@@ -73,8 +73,10 @@ export const USAGE = `usage: cedarloom <command>
   queue add <owner/repo#n> [<pos>] add an issue to the queue, at position pos (1 is the top) or last
   queue move <owner/repo#n> <pos>  move a queued issue to position pos
   queue remove <owner/repo#n>      take an issue out of the queue
-  bench run [<suite>] [--k <n>]    run each task of a suite (bench/suite.json here by default) in each of its configurations k times (3),
-                                   graded by its checks, and print a matrix of tasks by configurations; needs features.bench
+  bench run [<suite>] [--k <n>] [--compare <version>]
+                                   run each task of a suite (bench/suite.json here by default) in each of its configurations k times (3),
+                                   graded by its checks, and print a matrix of tasks by configurations; --compare adds each
+                                   configuration pinned to a CedarLoom tag, branch, commit or pull/<n>; needs features.bench
   --help | --version`;
 
 export type Command =
@@ -93,7 +95,7 @@ export type Command =
   | { name: 'config set'; scope: ConfigScope; key: string[]; value: unknown }
   | { name: 'report'; since: string; host?: string; project?: string; hashProjects: boolean }
   | { name: 'lint'; path: string; json: boolean }
-  | { name: 'bench run'; suite?: string; k: number }
+  | { name: 'bench run'; suite?: string; k: number; compare?: string }
   | { name: 'queue'; json: boolean } | { name: 'queue add' | 'queue move'; issue: string; position?: number } | { name: 'queue remove'; issue: string };
 
 class Usage extends Error {}
@@ -247,15 +249,16 @@ function report(args: string[]): Command {
   return c;
 }
 
-// bench's arguments: run [<suite>] [--k <n>]; bench.mts checks the suite.
+// bench's arguments: run [<suite>] [--k <n>] [--compare <version>]; bench.mts checks the suite and the version.
 function bench(args: string[]): Command {
   const c: Command = { name: 'bench run', k: 3 };
-  if (args[0] !== 'run') throw new Usage('bench run [<suite>] [--k <n>]');
+  if (args[0] !== 'run') throw new Usage('bench run [<suite>] [--k <n>] [--compare <version>]');
   for (let i = 1; i < args.length; i++) {
-    const arg = args[i] ?? '';
-    if (arg === '--k' && /^[1-9]\d?$/.test(args[i + 1] ?? '')) c.k = Number(args[++i]);
+    const arg = args[i] ?? '', value = args[i + 1] ?? '';
+    if (arg === '--k' && /^[1-9]\d?$/.test(value)) c.k = Number(args[++i]);
+    else if (arg === '--compare' && c.compare === undefined && /^[^-]/.test(value)) { c.compare = value; i++; }
     else if (c.suite === undefined && arg && !arg.startsWith('-')) c.suite = resolve(arg);
-    else throw new Usage(`bench run: not an argument here: ${arg}; --k takes 1 to 99`);
+    else throw new Usage(`bench run: not an argument here: ${arg}; --k takes 1 to 99, --compare one version`);
   }
   return c;
 }
@@ -1984,7 +1987,7 @@ async function main(c: Command) {
     }
     // The plugin's bench prints its progress and the matrix as it goes; its status is this command's.
     case 'bench run': {
-      const out = run(process.execPath, [join(pluginFolder(), 'bench.mts'), 'run', ...(c.suite === undefined ? [] : [c.suite]), '--k', String(c.k)], { stdio: 'inherit' });
+      const out = run(process.execPath, [join(pluginFolder(), 'bench.mts'), 'run', ...(c.suite === undefined ? [] : [c.suite]), '--k', String(c.k), ...(c.compare === undefined ? [] : ['--compare', c.compare])], { stdio: 'inherit' });
       process.exitCode = out.status;
       return;
     }
