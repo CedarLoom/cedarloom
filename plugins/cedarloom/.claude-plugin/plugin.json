@@ -14,7 +14,6 @@
     "claude-code": ">=2.1.345"
   },
   "agents": [
-    "./claude-code/agents/gather.md",
     "./claude-code/agents/recheck.md",
     "./claude-code/agents/research.md",
     "./claude-code/agents/review.md",

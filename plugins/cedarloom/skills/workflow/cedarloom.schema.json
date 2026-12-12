@@ -143,7 +143,7 @@
         },
         "light": {
           "$ref": "#/$defs/role",
-          "description": "Lookups, research and the recheck of a fix in the default flow: a grade, or candidates first one first.",
+          "description": "Research: a grade, or candidates first one first.",
           "default": "standard"
         }
       },

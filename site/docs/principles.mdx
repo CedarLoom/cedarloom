@@ -78,7 +78,7 @@ Some controls of the `cedarloom` plugin are code: a hook or the watcher checks t
 
 | Control | Instruction | Limit |
 |---|---|---|
-| The risk line before the first edit, then the review, the fix and its recheck | [`skills/workflow/SKILL.md`](../../plugins/cedarloom/skills/workflow/SKILL.md) | No check that tests ran after the last edit ([CedarLoom/cedarloom#588](https://github.com/CedarLoom/cedarloom/issues/588)) |
+| The risk line before the first edit, then the review and the fix rounds | [`skills/workflow/SKILL.md`](../../plugins/cedarloom/skills/workflow/SKILL.md) | No check that tests ran after the last edit ([CedarLoom/cedarloom#588](https://github.com/CedarLoom/cedarloom/issues/588)) |
 | Each subagent runs on its role's model and effort | [`skills/workflow/reviewers.md`](../../plugins/cedarloom/skills/workflow/reviewers.md) | A call that omits or lowers them runs below its role ([CedarLoom/cedarloom#346](https://github.com/CedarLoom/cedarloom/issues/346)) |
 | A worker reads only the trusted thread of its brief, never an issue's comments itself | [`instructions/worker.md`](../../plugins/cedarloom/instructions/worker.md) | By design: the session holds your gh login and could read them |
 | A worker never force-pushes, rebases a pushed branch or pushes another branch | [`instructions/worker.md`](../../plugins/cedarloom/instructions/worker.md) | By design: the guard refuses no `git push`, so protect branches with rulesets |
