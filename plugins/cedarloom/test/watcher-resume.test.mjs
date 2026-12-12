@@ -14,6 +14,8 @@ mkdirSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom'), { recursive: true });
 writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, hotFiles: ['docs/watcher.md'], watch: { repos: { 'o/a': { path: join(root, 'a') } } } }));
 
 const HEAD = 'c'.repeat(40);
+// The head of feat/20-x, which a build worker pushed before its `gh pr create` failed with an HTTP 500.
+const PUSHED = 'e'.repeat(40);
 const green = [{ name: 'checks', workflowName: 'ci', status: 'COMPLETED', conclusion: 'SUCCESS' }];
 const pr = (number, over) => ({ number, url: `https://github.com/o/a/pull/${number}`, title: 'x', author: { login: 'me' }, headRefName: `feat/${number}-x`, headRefOid: HEAD, baseRefName: 'main', isDraft: false, isCrossRepository: false, labels: [], mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN', reviewDecision: '', statusCheckRollup: green, updatedAt: '2026-12-09T00:00:00Z', ...over });
 // #7: the watcher's parked draft, which changes the hot file docs/watcher.md; #12: another author's pull request that changes it too.
@@ -38,6 +40,9 @@ case "$*" in
   "pr list -R o/a --state open"*) while IFS= read -r line || [ -n "$line" ]; do printf '%s\\n' "$line"; done < '${prs}' ;;
   "pr list"*|"issue list"*) echo '[]' ;;
   "api repos/o/a/commits/${HEAD} "*) echo 2026-12-08T00:00:00Z ;;
+  "api repos/o/a/git/matching-refs/heads/feat/20-x"*) echo '[{"ref":"refs/heads/feat/20-x","object":{"sha":"${PUSHED}"}}]' ;;
+  "api repos/o/a/commits/${PUSHED} --jq .commit.message"*) printf 'fix: open the pull request\n\nIts body.\n' ;;
+  "pr create -R o/a --head feat/20-x "*) echo https://github.com/o/a/pull/20 ;;
   *) ;;
 esac
 `, { mode: 0o755 });
@@ -46,9 +51,11 @@ Object.assign(process.env, { HOME: root, XDG_DATA_HOME: join(root, 'data') });
 
 const runtime = join(root, 'adapter.mjs');
 writeFileSync(runtime, `const [cmd, id] = process.argv.slice(2);
-console.log(JSON.stringify(cmd === 'status' ? { job: id, status: 'running', result: null } : { job: id, stopped: true }));
+const failed = { status: 'failed', result: { question: null, reason: 'gh pr create failed: HTTP 500: Internal Server Error', summary: 'Built the change.' } };
+console.log(JSON.stringify(cmd === 'status' ? { job: id, ...(id === 'pushed' ? failed : { status: 'running', result: null }) } : { job: id, stopped: true }));
 `);
-writeFileSync(join(dir, 'jobs.json'), JSON.stringify([{ job: 'busy', runtime, repo: 'o/x', pr: 3, followUp: true, branch: 'feat/3-x', started: new Date().toISOString() }]));
+const busy = { job: 'busy', runtime, repo: 'o/x', pr: 3, followUp: true, branch: 'feat/3-x', started: new Date().toISOString() };
+writeFileSync(join(dir, 'jobs.json'), JSON.stringify([busy]));
 const memory = () => ({ scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), refused: new Set(), machine: { incident: null } });
 // The log lines of one cycle on the open pull requests open.
 const run = (open) => {
@@ -73,4 +80,15 @@ test('watcher resume: a parked draft waits while another open pull request chang
   const free = run([parkedDraft, labelled]);
   assert.ok(free.lines.some((l) => l.startsWith('o/a#7: follow-up held: ')), free.lines.join('\n'));
   assert.ok(free.lines.includes('o/a#9: skip: a draft'), free.lines.join('\n'));
+});
+
+test('watcher resume: a build worker that pushed its branch but whose pull request failed with a GitHub 5xx opens after 5xx, and a later poll opens once', () => {
+  writeFileSync(join(dir, 'jobs.json'), JSON.stringify([busy, { job: 'pushed', runtime, repo: 'o/a', issue: 20, ready: 'cl:ready', branch: 'feat/20-x', started: new Date().toISOString() }]));
+  const first = run([]);
+  assert.match(first.gh, /^pr create -R o\/a --head feat\/20-x --title fix: open the pull request --body-file - << Built the change\.  Closes o\/a#20  <!-- cedarloom: agent -->>>$/m);
+  assert.ok(first.lines.includes('o/a#20: worker pushed pushed feat/20-x without a pull request after a GitHub 5xx, pull request opened'), first.lines.join('\n'));
+  assert.equal(JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8')).find((j) => j.job === 'pushed').pr, 20);
+
+  const later = run([pr(20, { headRefName: 'feat/20-x' })]);
+  assert.doesNotMatch(later.gh, /^pr create /m);
 });

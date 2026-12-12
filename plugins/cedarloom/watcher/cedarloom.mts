@@ -1643,6 +1643,32 @@ function prOf(job: Job): boolean {
   return opened !== undefined;
 }
 
+// An HTTP 5xx answer from GitHub, as gh reports it (`HTTP 502`, `HTTP/2.0 500`).
+const SERVER_ERROR = /\bHTTP(?:\/[\d.]+)? 5\d\d\b/;
+
+// The pull request of a build worker without one, whose result or status names a GitHub 5xx (a failed `gh pr create`): when its
+// branch is on origin, the watcher opens it, titled as the branch's head commit, with the worker's summary and the `Closes` line of
+// its issue as body, and it stands for the worker from then on (job.pr). One try: a failed create is logged and the worker ends
+// without a pull request. Never after `stop`. True when it opened one.
+function openAfter5xx(job: Job, s: Status): boolean {
+  if (job.stopped || ![s.result?.question, s.result?.reason, s.result?.summary, s.reason].some((t) => t && SERVER_ERROR.test(t))) return false;
+  const head = (JSON.parse(gh('api', `repos/${job.repo}/git/matching-refs/heads/${job.branch}`)) as { ref: string; object: { sha: string } }[]).find((r) => r.ref === `refs/heads/${job.branch}`);
+  if (!head) return false;
+  try {
+    const title = gh('api', `repos/${job.repo}/commits/${head.object.sha}`, '--jq', '.commit.message').split(/\r?\n/)[0]!.trim();
+    const body = [s.result?.summary?.trim(), job.issue === undefined ? '' : `Closes ${job.repo}#${job.issue}`].filter(Boolean).join('\n\n');
+    const url = ghRun(['pr', 'create', '-R', job.repo, '--head', job.branch, '--title', title, '--body-file', '-'], agentPost(body)).trim();
+    const n = Number(/\/pull\/(\d+)$/.exec(url)?.[1]);
+    if (!Number.isInteger(n) || n <= 0) throw new Error(`gh pr create named no pull request: ${url}`);
+    job.pr = n;
+    log(`${job.repo}#${n}: worker ${job.job} pushed ${job.branch} without a pull request after a GitHub 5xx, pull request opened`);
+    return true;
+  } catch (e) {
+    log(`${job.repo} ${job.branch}: worker ${job.job}: pull request not opened after a GitHub 5xx: ${message(e)}`);
+    return false;
+  }
+}
+
 // The end of a fix worker that has no pull request yet: without one, the job gets one owner issue that names all its alerts and quotes
 // the worker's own question or reason (the adapter's reason, which can name a local path, goes to the log only), and alerts.json records
 // the issue on each alert, so closing it retries them. A job `stop` ended frees its alerts instead, with no issue, unless its branch is
@@ -2010,9 +2036,9 @@ export function cycle(memory: Memory) {
         }
         log(`${job.repo}: fix worker ${job.job} ${line}`);
       }
-      // A build worker: its pull request, by its branch, from now on stands for it; without one its issue goes to the owner (settle),
-      // with its question or reason.
-      if (job.pr === undefined && !job.alerts && !job.red && !prOf(job)) {
+      // A build worker: its pull request, by its branch, or the one the watcher opens after a GitHub 5xx, from now on stands for it;
+      // without one its issue goes to the owner (settle), with its question or reason.
+      if (job.pr === undefined && !job.alerts && !job.red && !prOf(job) && !openAfter5xx(job, s)) {
         const question = s.result?.question || (s.status === 'needs-you' ? s.reason || null : null);
         settle(job, `The CedarLoom worker for this issue ${question ? 'asked a question' : job.outOfTime ? `ran out of time (${limitOf(job)})` : s.status === 'failed' ? 'failed' : `ended (${s.status})`} without a pull request`, question || s.result?.reason || null);
         // Nobody would answer a waiting one with no pull request to ask on.
