@@ -453,8 +453,10 @@ type Inspected = { Id: string; Name: string; Created?: string; State?: { Running
 // line for each engine it cannot list and each container a later step keeps.
 export type Containers = { containers: { engine: string; id: string; name: string; folder: string; running: boolean; ended: number; built: (repository: string) => boolean }[]; kept: string[] };
 // 10 seconds a call, so a hung engine leaves the cleanup inside the watcher's 2 minutes.
-export const engine = (file: string, args: string[]) => execFileSync(file, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 << 20, timeout: 10_000, killSignal: 'SIGKILL', windowsHide: true });
+const engine = (file: string, args: string[]) => execFileSync(file, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 << 20, timeout: 10_000, killSignal: 'SIGKILL', windowsHide: true });
 const firstLine = (e: unknown) => String((e as { stderr?: string }).stderr || (e as Error).message).trim().split('\n')[0] ?? '';
+// Stops a running container: 5 seconds, then SIGKILL.
+const stopOne = (c: Containers['containers'][number]) => engine(c.engine, ['stop', '-t', '5', c.id]);
 
 // The containers of engines (Podman and Docker by default) a worker started from one of folders: those whose label folder is such a folder or inside it, by its
 // path and, while it exists, its real path, running ones included; read before the worktree goes. An engine whose listing fails holds
@@ -523,7 +525,7 @@ export function removeContainers(found: Containers) {
       listed.set(c.engine, refs);
     }
     if (c.running) {
-      try { engine(c.engine, ['stop', '-t', '5', c.id]); stopped.push(c.name); } catch (e) { kept.push(`${c.name} not stopped: ${firstLine(e)}`); continue; }
+      try { stopOne(c); stopped.push(c.name); } catch (e) { kept.push(`${c.name} not stopped: ${firstLine(e)}`); continue; }
     }
     try { engine(c.engine, ['rm', '--volumes', c.id]); removed.push(c.name); } catch (e) { kept.push(`${c.name} not removed: ${firstLine(e)}`); continue; }
     // Podman names a local image localhost/<repository>; a child image (a longer name) goes before its parent.
@@ -532,6 +534,16 @@ export function removeContainers(found: Containers) {
     }
   }
   return { stopped, removed, images, kept };
+}
+
+// Stops the running containers jobContainers found and keeps them all, for a later cleanup to remove. Its output names each stopped
+// and each kept.
+export function stopContainers(found: Containers) {
+  const stopped: string[] = [], kept = [...found.kept];
+  for (const c of found.containers.filter((c) => c.running)) {
+    try { stopOne(c); stopped.push(c.name); } catch (e) { kept.push(`${c.name} not stopped: ${firstLine(e)}`); }
+  }
+  return { stopped, kept };
 }
 
 // Removes the worktree, the folder, the containers and the images built for them of a job whose worker no longer runs, or refuses a worktree with

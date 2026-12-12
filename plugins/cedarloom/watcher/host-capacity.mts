@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync, renameSync, statfsSync, statSync, writeFileSync } from 'node:fs';
 import { availableParallelism, freemem, homedir, loadavg, totalmem } from 'node:os';
 import { isAbsolute, join } from 'node:path';
-import { engine, jobContainers } from '../adapter/plain.mts';
+import { jobContainers, stopContainers } from '../adapter/plain.mts';
 import { burn, nextUsageSamples, parseUsageSamples, snapshotOf, usageNumbers, usageTerms, type Burn, type Candidate, type Usage, type UsageSamples, type UsageTerm } from './account-usage.mts';
 import { readUsage, type Host, type HostUsage, type Lines } from './host-usage.mts';
 
@@ -37,8 +37,8 @@ export const DEFAULTS: HostConfig = { maxWorkers: 'auto', reservePct: 10, usage:
 export type Sample = { pid: number; bytes: number; at: number };
 // A start reserved before its worker's session tree was sampled: when its start began and its job.
 export type Reserve = { at: number; job: string };
-// swap: the swap readings of the prechecks of the last minute, oldest first, after the newest one older than that; none before the first precheck, which counts as no growth.
-export type MemorySamples = { swap: { swapped: number; at: number }[]; reserves: Reserve[]; samples: Sample[] };
+// swap: the swap readings of the prechecks of the last minute, oldest first, after the newest one older than that; none before the first precheck, which counts as no growth. matched: the session trees that ended a reserve, which end no other.
+export type MemorySamples = { swap: { swapped: number; at: number }[]; reserves: Reserve[]; matched: number[]; samples: Sample[] };
 // A process tree outside the agent sessions, by its first process's program name.
 export type Tree = { name: string; bytes: number };
 export type LimitedBy = 'ceiling' | 'memory' | 'load' | 'disk' | UsageTerm['by'];
@@ -139,10 +139,10 @@ export function parseMemorySamples(text: string | null): MemorySamples | null {
   let doc: unknown;
   try { doc = JSON.parse(text ?? ''); } catch { return null; }
   if (!isObject(doc)) return null;
-  const { swap, reserves, samples } = doc;
-  if (!Array.isArray(swap) || !swap.every((r: unknown) => isObject(r) && Number.isSafeInteger(r['swapped']) && whole(r['at'])) || !Array.isArray(reserves) || !reserves.every((r: unknown) => isObject(r) && whole(r['at']) && typeof r['job'] === 'string') || !Array.isArray(samples)) return null;
+  const { swap, reserves, matched, samples } = doc;
+  if (!Array.isArray(swap) || !swap.every((r: unknown) => isObject(r) && Number.isSafeInteger(r['swapped']) && whole(r['at'])) || !Array.isArray(reserves) || !reserves.every((r: unknown) => isObject(r) && whole(r['at']) && typeof r['job'] === 'string') || !Array.isArray(matched) || !matched.every(whole) || !Array.isArray(samples)) return null;
   if (!samples.every((s: unknown) => isObject(s) && whole(s['pid']) && whole(s['bytes']) && s['bytes'] > 0 && whole(s['at']))) return null;
-  return { swap: swap as MemorySamples['swap'], reserves: reserves as Reserve[], samples: samples as Sample[] };
+  return { swap: swap as MemorySamples['swap'], reserves: reserves as Reserve[], matched, samples: samples as Sample[] };
 }
 
 // A new worker's memory: the 90th percentile (nearest rank) of each sampled session's peak; before MIN_WORKERS sessions, the seed.
@@ -276,16 +276,17 @@ export function capacity<C extends Candidate>(input: { folder: string; working: 
   const memoryFile = join(folder, 'worker-memory.json'), usageFile = join(folder, 'usage-samples.json');
   const memoryText = readText(memoryFile, notes), parsed = parseMemorySamples(memoryText);
   if (memoryText !== null && !parsed) notes.push('worker-memory.json empty or corrupt, estimate from the seed');
-  const kept = parsed ?? { swap: [], reserves: [], samples: [] };
+  const kept = parsed ?? { swap: [], reserves: [], matched: [], samples: [] };
   const at = now();
-  // A reserve ends once a session tree first sampled at or after its start stands for its worker, or once its job no longer runs. Each tree stands for one reserve, the oldest first.
+  // A reserve ends once a session tree first sampled at or after its start stands for its worker, or once its job no longer runs. Each tree stands for one reserve, the oldest first, also across prechecks (matched).
   // shortcut: a chat started after a reserve can stand for its worker; link the tree to the worker by its working folder if that admits too many.
   const firsts = new Map<number, number>();
   for (const s of [...kept.samples, ...taken.map(({ pid }) => ({ pid, at }))]) firsts.set(s.pid, Math.min(firsts.get(s.pid) ?? Infinity, s.at));
-  const trees = [...firsts.values()].sort((a, b) => a - b);
+  const trees = [...firsts].filter(([pid]) => !kept.matched.includes(pid)).sort((a, b) => a[1] - b[1]);
+  const matched = kept.matched.filter((pid) => firsts.has(pid));
   const reserves = kept.reserves.filter((r) => jobs.includes(r.job)).sort((a, b) => a.at - b.at).filter((r) => {
-    const i = trees.findIndex((first) => first >= r.at);
-    if (i >= 0) trees.splice(i, 1);
+    const i = trees.findIndex(([, first]) => first >= r.at);
+    if (i >= 0) matched.push(...trees.splice(i, 1).map(([pid]) => pid));
     return i < 0;
   });
   const usageKept: UsageSamples = parseUsageSamples(readText(usageFile, notes)) ?? {};
@@ -302,7 +303,9 @@ export function capacity<C extends Candidate>(input: { folder: string; working: 
   const { c: chosen, d: decision } = tried.at(-1) as { c: C | null; d: Decision };
   const fits = working < decision.limit;
   const swap = machine ? [...kept.swap.filter((r) => base !== null && r.at >= base.at), { swapped: machine.swapped, at }] : kept.swap;
-  save(memoryFile, { swap, reserves, samples: [...kept.samples, ...taken.map(({ pid, bytes }) => ({ pid, bytes, at }))].slice(-KEPT) }, notes);
+  const samples = [...kept.samples, ...taken.map(({ pid, bytes }) => ({ pid, bytes, at }))].slice(-KEPT);
+  // A matched tree is kept while its samples are: one whose samples aged out can no longer look new.
+  save(memoryFile, { swap, reserves, matched: matched.filter((pid) => samples.some((s) => s.pid === pid)), samples }, notes);
   // Off or unknown usage writes no burn sample and keeps the last reading. Each host's sample pairs its usage with its own workers.
   if (usage.state === 'on') {
     let changed = false;
@@ -323,20 +326,13 @@ export function capacity<C extends Candidate>(input: { folder: string; working: 
 // Charges a reserved start of job, begun at at, to memory until its worker's session tree is sampled (capacity()): called under the host lock once its prompt file exists.
 export function reserved(folder: string, at: number, job: string): void {
   const file = join(folder, 'worker-memory.json');
-  const kept = parseMemorySamples(readText(file, [])) ?? { swap: [], reserves: [], samples: [] };
+  const kept = parseMemorySamples(readText(file, [])) ?? { swap: [], reserves: [], matched: [], samples: [] };
   save(file, { ...kept, reserves: [...kept.reserves, { at, job }] }, []);
 }
 
 // At a job's end, stops the running containers its worktree's tools started (jobContainers), on the user config's containerEngine
 // alone and none without one: a finished worker's app containers would hold memory no worker uses until the job's cleanup removes
-// them. Returns the log text, null when it found nothing to stop.
-export function endContainers(worktree: string, containerEngine: string | null): string | null {
-  if (containerEngine === null) return null;
-  const found = jobContainers([worktree], [containerEngine]);
-  const stopped: string[] = [], kept = [...found.kept];
-  for (const c of found.containers.filter((c) => c.running)) {
-    try { engine(c.engine, ['stop', '-t', '5', c.id]); stopped.push(c.name); } catch (e) { kept.push(`${c.name} not stopped: ${String((e as { stderr?: string }).stderr || (e as Error).message).trim().split('\n')[0]}`); }
-  }
-  const lines = [...(stopped.length ? [`${stopped.length} running containers stopped: ${stopped.join(', ')}`] : []), ...kept];
-  return lines.length ? lines.join('; ') : null;
+// them. Returns those it stopped and a line for each it did not.
+export function endContainers(worktree: string, containerEngine: string | null): { stopped: string[]; kept: string[] } {
+  return containerEngine === null ? { stopped: [], kept: [] } : stopContainers(jobContainers([worktree], [containerEngine]));
 }

@@ -2131,10 +2131,11 @@ export function cycle(memory: Memory) {
       log(`${job.repo}${job.pr === undefined ? ` ${job.branch}` : `#${job.pr}`}: worker ${job.job}: ${message(e)}`);
     }
   }
-  // A job that ended this poll stops its containers, so the next workers get their memory; its cleanup removes them later.
-  for (const job of unhandled.filter((j) => j.handled && j.worktree)) {
-    const stopped = endContainers(job.worktree as string, cfg.containerEngine);
-    if (stopped) log(`${job.repo}${job.pr === undefined ? ` ${job.branch}` : `#${job.pr}`}: worker ${job.job} ended: ${stopped}`);
+  // A job that ended this poll stops its containers, so the next workers get their memory; its cleanup removes them later. One whose
+  // job folder is gone may still run: its containers stay.
+  for (const job of unhandled.filter((j) => j.handled && j.worktree && !dropped.has(j))) {
+    const lines = removals({ ...endContainers(job.worktree as string, cfg.containerEngine), removed: [] });
+    if (lines.length) log(`${job.repo}${job.pr === undefined ? ` ${job.branch}` : `#${job.pr}`}: worker ${job.job} ended: ${lines.join('; ')}`);
   }
   // A failed end without a result file and without a pull request (a follow-up's is its starting point) adds to its host's ends in a
   // row; any other end clears them. The NO_RESULT_ENDS-th holds the host's starts for an hour (admitted).

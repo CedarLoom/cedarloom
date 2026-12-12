@@ -132,13 +132,13 @@ const folder = (files = {}) => {
   return dir;
 };
 // Ten sampled sessions of 1 GiB each: a measured estimate of 1 GiB.
-const SAMPLED = { swap: [], reserves: [], samples: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((pid) => ({ pid, bytes: GiB, at: 1 })) };
+const SAMPLED = { swap: [], reserves: [], matched: [], samples: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((pid) => ({ pid, bytes: GiB, at: 1 })) };
 const OPUS = { host: 'claude', model: 'opus' };
 const check = (dir, read, working = 0, candidates = [OPUS]) => capacity({ folder: dir, working, byHost: { claude: working }, lines: LINES, diskFloor: GiB, candidates, jobs: ['job-1'] }, measure(dir, [...new Set(candidates.map((c) => c.host))], read));
 
 test('host capacity: an empty or corrupt memory samples file measures with the seed', () => {
   // Room for two 1 GiB workers is less than the 3 GiB seed needs; room for three is enough.
-  for (const text of ['', '{corrupt', '{"swap":[],"reserves":[],"samples":[{"pid":1,"bytes":-5,"at":1}]}']) {
+  for (const text of ['', '{corrupt', '{"swap":[],"reserves":[],"matched":[],"samples":[{"pid":1,"bytes":-5,"at":1}]}']) {
     assert.equal(check(folder({ 'worker-memory.json': text }), reader({ room: 2 })).fits, false, text);
     assert.equal(check(folder({ 'worker-memory.json': text }), reader({ room: 3 })).fits, true, text);
   }
@@ -174,6 +174,13 @@ test('host capacity: a reserved start\'s pending ends on sample of a new session
   // The worker's session tree is sampled: its memory counts in what is available, and its reserve ends.
   assert.equal(at(dir, `${idle}4242 1 300000 /Users/me/.local/bin/claude\n`, ['job-1']), true);
   assert.equal(at(dir, idle, ['job-1']), true);
+  // Two starts before the first one's tree is sampled: that tree ends one reserve alone, on later prechecks too.
+  const two = folder({ 'worker-memory.json': SAMPLED });
+  reserved(two, Date.now(), 'job-1');
+  reserved(two, Date.now(), 'job-2');
+  const one = `${idle}4242 1 300000 /Users/me/.local/bin/claude\n`;
+  assert.equal(at(two, one, ['job-1', 'job-2']), false);
+  assert.equal(at(two, one, ['job-1', 'job-2']), false);
   // A reserve whose job no longer runs ends unmeasured.
   const gone = folder({ 'worker-memory.json': SAMPLED });
   reserved(gone, Date.now(), 'job-2');
@@ -186,7 +193,7 @@ test('host capacity: a line held by memory names largest other process tree and 
   const ps = ['1 0 1000 /sbin/launchd', '50 1 9646899 /opt/homebrew/bin/vfkit', '60 1 200000 /Applications/Terminal.app/Contents/MacOS/Terminal', '61 60 2097152 /Users/me/.local/bin/claude', ''].join('\n');
   const held = check(folder({ 'worker-memory.json': SAMPLED }), reader({ room: 0, ps }));
   assert.deepEqual([held.fits, held.limitedBy], [false, 'memory']);
-  assert.match(held.line, /largest process tree outside the workers: vfkit \(9\.2 GiB\)/);
+  assert.match(held.line, /vfkit.*9\.2 GiB/);
   assert.doesNotMatch(check(folder({ 'worker-memory.json': SAMPLED }), reader({ room: 3, ps })).line, /largest process tree/);
 });
 
@@ -214,8 +221,8 @@ test('host capacity: job end stops containers its worktree started, on container
     none = endContainers(worktree, null);
     podman = endContainers(worktree, 'podman');
   } finally { process.env.PATH = path; }
-  assert.equal(none, null);
-  assert.equal(podman, '1 running containers stopped: podman app');
+  assert.deepEqual(none, { stopped: [], kept: [] });
+  assert.deepEqual(podman.stopped, ['podman app']);
   const called = readFileSync(calls, 'utf8').trim().split('\n');
   assert.deepEqual(called.filter((c) => !c.startsWith('podman ps ') && !c.startsWith('podman inspect ')), ['podman stop -t 5 a1']);
 });
