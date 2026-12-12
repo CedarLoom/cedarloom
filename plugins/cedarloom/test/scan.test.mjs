@@ -25,11 +25,11 @@ db.exec('CREATE TABLE trajectory_metadata_blob (id text, data blob)');
 db.prepare("INSERT INTO trajectory_metadata_blob VALUES ('main', ?)").run(Buffer.concat([Buffer.from([0x0a, 0x16]), Buffer.from('file:///home/dev/gamma'), Buffer.from([0x32, 0x21]), Buffer.from('MARKER-NEXT-FIELD-OF-THE-METADATA')]));
 db.close();
 
-// A user config with the feature monitor set to on, as XDG_CONFIG_HOME.
+// A user config with monitor.scripts set to on, as XDG_CONFIG_HOME.
 const monitor = (on) => {
   const home = mkdtempSync(join(tmpdir(), 'scan-config-'));
   mkdirSync(join(home, 'cedarloom'));
-  writeFileSync(join(home, 'cedarloom', 'cedarloom.json'), JSON.stringify({ features: { monitor: on } }));
+  writeFileSync(join(home, 'cedarloom', 'cedarloom.json'), JSON.stringify({ monitor: { scripts: on } }));
   return home;
 };
 const ON = monitor(true);
@@ -41,10 +41,10 @@ const scan = (...args) => {
   return r;
 };
 
-test('scan: refuses while the feature monitor is off', () => {
+test('scan switch: refuses while monitor.scripts is off', () => {
   const r = spawn(monitor(false), []);
   assert.equal(r.status, 1);
-  assert.match(r.stderr, /^scan: the feature monitor is off/);
+  assert.match(r.stderr, /^scan: monitor\.scripts is off/);
 });
 const rows = (report) => ({
   usage: report.usage.map((r) => `${r.host} ${r.project} ${r.session} ${r.day} ${r.kind} ${r.name} ${r.count} ${r.errors}`),

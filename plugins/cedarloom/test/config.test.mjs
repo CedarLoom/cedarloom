@@ -210,6 +210,7 @@ test('config: a file is refused for a key outside the three roles, a value off t
     [{ user: { repos: { 'owner/repo': { grades: {} } } } }, /repos\["owner\/repo"\]\.grades: unknown key/],
     [{ user: { startLabel: 'ready', models: {} } }, /cedarloom\.json: startLabel: unknown key, expected one of \$schema, models, monitor, repos/],
     [{ user: { repos: { 'owner/repo': { monitor: {} } } } }, /repos\["owner\/repo"\]\.monitor: unknown key, expected one of models/],
+    [{ user: { monitor: { scripts: 'yes' } } }, /monitor\.scripts: must be true or false/],
     [{ project: { rules: { extra: '/etc/org-rules.md' } } }, /cedarloom\.json: rules: user config only, set it there/],
     [{ user: { repos: { 'owner/repo': { rules: { extra: '/etc/org-rules.md' } } } } }, /repos\["owner\/repo"\]\.rules: unknown key/],
     [{ user: { rules: { extra: 'org-rules.md' } } }, /rules\.extra: must be the absolute path of a rules file/],
@@ -225,7 +226,7 @@ test('config: a project key a newer plugin version brings, at any depth, is igno
   const at = setup({ project: {
     futureKey: ['a'],
     trustedAuthors: ['bob'],
-    features: { monitor: true, newSwitch: true, 'a\u001bb': false },
+    features: { rules: true, newSwitch: true, 'a\u001bb': false },
     readyIssues: { future: 1 },
     limits: { future: 1 },
     schedules: { future: 1, runs: { weekly: { enabled: true }, maintain: { future: 1, time: { future: 1, at: 'Sun 04:00' } } } },
@@ -234,7 +235,6 @@ test('config: a project key a newer plugin version brings, at any depth, is igno
   const resolved = resolveConfig(at);
   assert.deepEqual(resolved.ignored, ['futureKey', 'limits.future', 'features.newSwitch', 'features.a?b', 'readyIssues.future', 'schedules.future', 'schedules.runs.weekly', 'schedules.runs.maintain.future', 'schedules.runs.maintain.time.future', 'models.depth', 'models.review[0][0].future', 'models.light[0].future']);
   assert.deepEqual(resolved.trustedAuthors, ['bob']);
-  assert.equal(resolved.features.monitor, true);
   assert.equal(resolved.schedules.runs.maintain.time.at, 'Sun 04:00');
   const hook = spawnSync(process.execPath, [script, at.project, '--hook'], { encoding: 'utf8', env: { ...process.env, ...at.env } });
   const { systemMessage, hookSpecificOutput } = JSON.parse(hook.stdout);
@@ -328,14 +328,14 @@ test('config: merge is on only where the owner turns it on and no layer turns it
 
 test('config: each feature and the mode come from the last layer that sets them; a project config may only turn a feature on and may not set the mode', () => {
   assert.equal(resolveConfig(setup()).mode, 'here');
-  const at = { ...setup({ user: { mode: 'away', features: { rules: false, monitor: true, guard: false }, repos: { 'owner/repo': { features: { monitor: false, away: false } } } }, project: { features: { rules: true, monitor: true } } }), repo: 'owner/repo' };
-  assert.deepEqual(resolveConfig(at).features, { rules: true, guard: false, away: false, monitor: true, scores: true });
+  const at = { ...setup({ user: { mode: 'away', features: { rules: false, scores: true, guard: false }, repos: { 'owner/repo': { features: { scores: false, away: false } } } }, project: { features: { rules: true, scores: true } } }), repo: 'owner/repo' };
+  assert.deepEqual(resolveConfig(at).features, { rules: true, guard: false, away: false, scores: true });
   assert.equal(resolveConfig(at).mode, 'away');
   for (const [files, message] of [
-    ...['rules', 'guard', 'away', 'monitor', 'scores'].map((key) => [{ project: { features: { [key]: false } } }, new RegExp(`cedarloom\\.json: features\\.${key}: a project config may only turn a feature on`)]),
+    ...['rules', 'guard', 'away', 'scores'].map((key) => [{ project: { features: { [key]: false } } }, new RegExp(`cedarloom\\.json: features\\.${key}: a project config may only turn a feature on`)]),
     [{ project: { mode: 'here' } }, /cedarloom\.json: mode: set it in the user or local config/],
     [{ user: { features: { rules: 'off' } } }, /features\.rules: must be true or false/],
-    [{ user: { features: { orchestration: false } } }, /features\.orchestration: unknown key, expected one of rules, guard, away, monitor/],
+    [{ user: { features: { orchestration: false } } }, /features\.orchestration: unknown key, expected one of rules, guard, away, scores/],
     [{ user: { mode: 'Away' } }, /mode: must be one of here, away/],
   ]) assert.throws(() => resolveConfig(setup(files)), message);
 });
@@ -487,15 +487,15 @@ test('config: --json names the files by the layer names default, user, local and
 
 test('config: --json gives sources per key: the layer that decides each feature and setting, else default', () => {
   const at = setup({
-    user: { mode: 'away', maxWorkers: 2, features: { rules: false }, alerts: false, repos: { 'owner/repo': { features: { monitor: true }, hotFiles: ['a.md'], merge: true, readyIssues: { label: 'go' } } }, watch: { repos: { 'owner/repo': { maxOpenPullRequests: 3 } } } },
+    user: { mode: 'away', maxWorkers: 2, features: { rules: false }, monitor: { mishaps: true }, alerts: false, repos: { 'owner/repo': { features: { scores: false }, hotFiles: ['a.md'], merge: true, readyIssues: { label: 'go' } } }, watch: { repos: { 'owner/repo': { maxOpenPullRequests: 3 } } } },
     project: { features: { rules: true }, hotFiles: [], alerts: true, merge: true, limits: { maxWorkers: 1 }, schedules: { runs: {} } },
   });
   const printed = spawnSync(process.execPath, [script, '--repository', join(at.project, 'cedarloom.json'), '--repo', 'owner/repo', '--json'], { encoding: 'utf8', env: { ...process.env, ...at.env } });
   assert.equal(printed.status, 0, printed.stderr);
   const { sources } = JSON.parse(printed.stdout);
   assert.deepEqual(
-    Object.fromEntries(['features.rules', 'features.monitor', 'features.guard', 'mode', 'maxWorkers', 'hotFiles', 'alerts', 'merge', 'readyIssues.enabled', 'readyIssues.label', 'daysKept', 'limits.maxWorkers', 'limits.maxOpenPullRequests', 'schedules.runs'].map((key) => [key, sources[key]])),
-    { 'features.rules': 'project', 'features.monitor': 'local', 'features.guard': 'default', mode: 'user', maxWorkers: 'user', hotFiles: 'local', alerts: 'user', merge: 'local', 'readyIssues.enabled': 'default', 'readyIssues.label': 'local', daysKept: 'default', 'limits.maxWorkers': 'project', 'limits.maxOpenPullRequests': 'user', 'schedules.runs': 'default' },
+    Object.fromEntries(['features.rules', 'features.scores', 'features.guard', 'monitor.scripts', 'monitor.mishaps', 'mode', 'maxWorkers', 'hotFiles', 'alerts', 'merge', 'readyIssues.enabled', 'readyIssues.label', 'daysKept', 'limits.maxWorkers', 'limits.maxOpenPullRequests', 'schedules.runs'].map((key) => [key, sources[key]])),
+    { 'features.rules': 'project', 'features.scores': 'local', 'features.guard': 'default', 'monitor.scripts': 'default', 'monitor.mishaps': 'user', mode: 'user', maxWorkers: 'user', hotFiles: 'local', alerts: 'user', merge: 'local', 'readyIssues.enabled': 'default', 'readyIssues.label': 'local', daysKept: 'default', 'limits.maxWorkers': 'project', 'limits.maxOpenPullRequests': 'user', 'schedules.runs': 'default' },
   );
 });
 

@@ -34,7 +34,7 @@ test('cli: each command parses to its arguments, and a wrong one is refused', ()
     [['config', 'set', 'maxWorkers', '2'], { name: 'config set', scope: 'user', key: ['maxWorkers'], value: 2 }],
     [['config', 'set', 'watch.cleanupTime', '04:30'], { name: 'config set', scope: 'user', key: ['watch', 'cleanupTime'], value: '04:30' }],
     [['config', 'set', 'runtime', 'null'], { name: 'config set', scope: 'user', key: ['runtime'], value: null }],
-    [['config', 'set', '--scope', 'project', 'features.monitor', 'true'], { name: 'config set', scope: 'project', key: ['features', 'monitor'], value: true }],
+    [['config', 'set', '--scope', 'project', 'features.scores', 'true'], { name: 'config set', scope: 'project', key: ['features', 'scores'], value: true }],
     [['config', 'set', 'repos.CedarLoom/cedarloom.github.io.readyIssues.enabled', 'true'], { name: 'config set', scope: 'user', key: ['repos', 'CedarLoom/cedarloom.github.io', 'readyIssues', 'enabled'], value: true }],
     [['config', 'set', 'repos.o/site.github.io.dispatchWorkflows', '["snapshots.yml"]'], { name: 'config set', scope: 'user', key: ['repos', 'o/site.github.io', 'dispatchWorkflows'], value: ['snapshots.yml'] }],
     [['queue'], { name: 'queue', json: false }],
@@ -95,9 +95,9 @@ test('cli: config set scope project writes the repository\'s cedarloom.json, and
   const toProject = set('--scope', 'project', 'features.judge', 'true');
   assert.equal(toProject.status, 0, toProject.stderr);
   assert.deepEqual(JSON.parse(readFileSync(project, 'utf8')), { features: { judge: true } });
-  const toLocal = set('--scope', 'local', 'features.monitor', 'true');
+  const toLocal = set('--scope', 'local', 'features.scores', 'true');
   assert.equal(toLocal.status, 0, toLocal.stderr);
-  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), { repos: { 'acme/site': { merge: true, features: { monitor: true } } } });
+  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), { repos: { 'acme/site': { merge: true, features: { scores: true } } } });
 });
 
 test('cli: config set --scope refuses a key the scope may not hold with the scope\'s rule, and writes nothing', () => {
@@ -127,7 +127,7 @@ test('cli: config set --scope project follows no link the repository holds, and 
   writeFileSync(outside, '{}\n');
   for (const link of [project, `${project}.tmp`]) {
     symlinkSync(outside, link);
-    assert.equal(set('--scope', 'project', 'features.monitor', 'true').status, 1);
+    assert.equal(set('--scope', 'project', 'features.scores', 'true').status, 1);
     assert.equal(readFileSync(outside, 'utf8'), '{}\n');
     rmSync(link);
   }
@@ -203,7 +203,7 @@ exit 1
 });
 
 test('cli: doctor runs each Claude Code hook with planted input on a temporary state folder, and fails one that exits non-zero or lets the planted merge through', () => {
-  const { home, cli } = setup('{ "features": { "monitor": true } }');
+  const { home, cli } = setup('{}');
   const bin = join(home, 'bin');
   mkdirSync(bin);
   symlinkSync(process.execPath, join(bin, 'node'));
@@ -637,7 +637,7 @@ esac
 });
 
 test('cli: doctor advises on a plugin its marketplace no longer lists and a skill unused for 30 days', () => {
-  const { home, cli } = setup('{ "features": { "monitor": true } }');
+  const { home, cli } = setup('{}');
   const claude = join(home, 'claude');
   const market = join(home, 'market');
   mkdirSync(join(market, '.claude-plugin'), { recursive: true });
@@ -714,7 +714,7 @@ test('cli: doctor shows the Directory\'s score and flags of each installed skill
 });
 
 test('cli: doctor advises on a project auto memory past 200 lines or 25 KB, named by the repository of its sessions', () => {
-  const { home, cli } = setup('{ "features": { "monitor": true } }');
+  const { home, cli } = setup('{}');
   const projects = join(home, 'claude', 'projects');
   const memory = (folder, text) => {
     mkdirSync(join(projects, folder, 'memory'), { recursive: true });
@@ -739,7 +739,7 @@ test('cli: doctor advises on a project auto memory past 200 lines or 25 KB, name
 });
 
 test('cli: report prints the usage table and the chart page path, and a refused period exits 1 with its message', () => {
-  const { home, cli } = setup('{ "features": { "monitor": true } }');
+  const { home, cli } = setup('{}');
   mkdirSync(join(home, 'claude', 'projects', 'p'), { recursive: true });
   const use = { type: 'assistant', timestamp: new Date().toISOString(), message: { content: [{ type: 'tool_use', id: 't1', name: 'Skill', input: { skill: 'daily' } }] } };
   writeFileSync(join(home, 'claude', 'projects', 'p', 's.jsonl'), `${JSON.stringify(use)}\n`);

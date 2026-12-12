@@ -125,7 +125,7 @@ test('tasks: with the scores switch off, the scan counts no repeated tool calls 
   const home = mkdtempSync(join(tmpdir(), 'scores-'));
   const config = (scores) => {
     mkdirSync(join(home, `config-${scores}`, 'cedarloom'), { recursive: true });
-    writeFileSync(join(home, `config-${scores}`, 'cedarloom', 'cedarloom.json'), JSON.stringify({ features: { monitor: true, scores } }));
+    writeFileSync(join(home, `config-${scores}`, 'cedarloom', 'cedarloom.json'), JSON.stringify({ features: { scores } }));
     return { ...process.env, HOME: home, XDG_CONFIG_HOME: join(home, `config-${scores}`), XDG_STATE_HOME: join(home, 'state'), CLAUDE_CONFIG_DIR: join(home, 'claude'), CODEX_HOME: join(home, 'codex') };
   };
   // A Claude Code session that runs `ls` twice.
