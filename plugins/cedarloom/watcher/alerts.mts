@@ -1,10 +1,11 @@
 // The watcher's security alerts (docs/watcher.md#security-alerts), without I/O: which open alert gets a fix worker and which an
-// issue for the owner, the worker's brief and the issue's text. Alert text is GitHub's own, but only checked structured fields
-// (package, versions, severity, a link built here) leave this file; an advisory's summary or description never does.
+// issue for the owner, which closed owner issue reopens, the worker's brief and the issue's text. Alert text is GitHub's own, but only
+// checked structured fields (package, versions, severity, a link built here) leave this file; an advisory's summary or description
+// never does, and no secret is read.
 import { AGENT_LINE } from '../pipeline/thread.mjs';
 
-// What each kind's REST path is; secret scanning stays out: only the secret's owner can rotate it.
-export const KINDS = { dependabot: 'dependabot/alerts', 'code-scanning': 'code-scanning/alerts' } as const;
+// Each kind's REST path and query for its open alerts; hide_secret keeps the secret itself out of GitHub's answer.
+export const KINDS = { dependabot: 'dependabot/alerts?state=open', 'code-scanning': 'code-scanning/alerts?state=open', 'secret-scanning': 'secret-scanning/alerts?state=open&hide_secret=true' } as const;
 export type Kind = keyof typeof KINDS;
 export type Fix = { ecosystem: string; package: string; manifest: string; version: string };
 export type Alert = { key: string; kind: Kind; number: number; url: string; severity: string; fix?: Fix };
@@ -35,7 +36,8 @@ const field = (v: unknown, pattern: RegExp) => (typeof v === 'string' && pattern
 
 // Each open alert with its key "<owner/repo in lower case> <kind>-<number>-<fix|report>": the action is part of it, so an alert first
 // reported to the owner gets a worker once GitHub names a patched version. fix: a Dependabot alert with a patched version. A code
-// scanning alert without a security severity is a code quality finding, not a security alert, and is left out.
+// scanning alert without a security severity is a code quality finding, not a security alert, and is left out. A secret scanning
+// alert has no severity and never a fix: only the secret's owner can rotate it.
 export function triage(repo: string, read: Partial<Record<Kind, RawAlert[]>>): Alert[] {
   return (Object.entries(read) as [Kind, RawAlert[]][]).flatMap(([kind, list]) => list.flatMap((a): Alert[] => {
     if (typeof a.number !== 'number' || !Number.isInteger(a.number)) return [];
@@ -134,8 +136,9 @@ export function alertBrief({ repo, base, branch, group }: { repo: string; base: 
 // question or the reason it gave up, if any, and pushed: its branch is on origin.
 type FailedFix = { job: string; branch: string; alerts: string[]; question?: string | null; reason?: string | null; pushed?: boolean };
 
+const KEY = new RegExp(`^\\S+ (${Object.keys(KINDS).join('|')})-(\\d+)-(?:fix|report)$`);
 const link = (repo: string, key: string) => {
-  const [, kind, number] = /^\S+ (dependabot|code-scanning)-(\d+)-(?:fix|report)$/.exec(key) ?? [];
+  const [, kind, number] = KEY.exec(key) ?? [];
   if (!kind || !number) throw new Error(`no alert key: ${key}`);
   return { kind, number, url: `https://github.com/${repo}/security/${kind}/${number}` };
 };
@@ -146,11 +149,36 @@ const link = (repo: string, key: string) => {
 // own text, which can name the package as its fix pull request would.
 export function issueText(repo: string, key: string, failed?: FailedFix): { title: string; body: string } {
   const { kind, number, url } = link(repo, key);
-  if (!failed) return { title: `Security alert: ${kind} #${number}`, body: `${url}\n\nNo dependency update the CedarLoom watcher can apply fixes this alert, so it waits for you.` };
+  const why = kind === 'secret-scanning' ? 'Only you can rotate this secret: revoke it where it was issued, then close the alert.' : 'No dependency update the CedarLoom watcher can apply fixes this alert, so it waits for you.';
+  if (!failed) return { title: `Security alert: ${kind} #${number}`, body: `${url}\n\n${why}` };
   const quote = (text: string) => text.split(/\r?\n/).map((l) => `> ${l}`).join('\n');
   const said = failed.question ? ['', 'Its question:', '', quote(failed.question)] : failed.reason ? ['', 'Why it gave up:', '', quote(failed.reason)] : [];
   return {
     title: `Security alert: ${kind} #${number}: fix not done`,
     body: [`The CedarLoom watcher's fix job \`${failed.job}\` on the branch \`${failed.branch}\` ended without a pull request. The alerts it covered:`, '', ...failed.alerts.map((k) => `- ${link(repo, k).url}`), ...said, ...(failed.pushed ? ['', `The branch \`${failed.branch}\` is on origin without a pull request: delete it before you close this issue, or the retry cannot push.`] : []), '', 'Close this issue to retry the fix; dismiss the alerts to stop.'].join('\n'),
   };
+}
+
+// The days an urgent alert's closed owner issue waits before the watcher reopens it.
+export const REOPEN_DAYS = 7;
+// A high or critical alert, or a secret scanning one: it has no severity, and a leaked secret stays usable until it is rotated.
+const urgent = (a: Alert) => a.kind === 'secret-scanning' || a.severity === 'high' || a.severity === 'critical';
+
+// The owner issues to reopen, one entry per issue: the issue an open urgent alert was sent to the owner with (no fix job: closing a
+// fix job's issue asks for a retry instead), closed at least REOPEN_DAYS before now. closedAt: an issue's closing time, null while
+// it is open or gone. Each reopen needs a new close, so an issue reopens at most once per REOPEN_DAYS.
+export function reopen(alerts: Alert[], handled: Handled, closedAt: (issue: number) => string | null, now: number): { issue: number; alert: Alert }[] {
+  const due = new Map<number, Alert>();
+  for (const a of alerts) {
+    const { job, issue } = handled[a.key] ?? {};
+    if (job !== undefined || issue === undefined || due.has(issue) || !urgent(a)) continue;
+    const at = closedAt(issue);
+    if (at !== null && now - Date.parse(at) >= REOPEN_DAYS * 86_400_000) due.set(issue, a);
+  }
+  return [...due].map(([issue, alert]) => ({ issue, alert }));
+}
+
+// The comment on an owner issue the watcher reopens: the alert's link, and no severity, package or secret.
+export function reopenText(repo: string, key: string): string {
+  return `${link(repo, key).url} is still open ${REOPEN_DAYS} days after this issue closed, so the CedarLoom watcher reopened it. It does so ${REOPEN_DAYS} days after each close while the alert stays open: fix the alert, or close it in GitHub, to stop.`;
 }

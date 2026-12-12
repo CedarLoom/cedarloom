@@ -25,7 +25,7 @@ import { agentPost, byAgent } from '../pipeline/thread.mjs';
 import { hookSettings, secretUrl } from '../skills/workflow/config.mts';
 import { size } from '../skills/workflow/text.mts';
 import { THREADS, UNRESOLVED } from '../skills/workflow/threads.mts';
-import { alertBrief, issueText, KINDS, retry, todo, triage, type Alert, type Handled, type Kind, type OpenPr, type RawAlert } from './alerts.mts';
+import { alertBrief, issueText, KINDS, REOPEN_DAYS, reopen, reopenText, retry, todo, triage, type Alert, type Handled, type Kind, type OpenPr, type RawAlert } from './alerts.mts';
 import { cleanAgentWorktrees, cleanBranches, cleanUnlisted, heldPaths, nextCleanup, pruneDependencies, retire, staleContainers, sweepSessions } from './cleanup.mts';
 import { listeners, waker } from './events.mts';
 import { ANSWERS, readings, step, type Incident } from './machine.mts';
@@ -643,14 +643,14 @@ function pollWorkflows(repo: string, base: string, poll: Poll) {
   }
 }
 
-// The open Dependabot and code scanning alerts of repo: a fix worker per group of fixable ones, within the cap, and an owner issue
-// for each other one. An alert key in alerts.json or in a job is handled and gets nothing again, until the owner closes the issue of
-// its failed fix job (retry). open: the open pull requests.
+// The open Dependabot, code scanning and secret scanning alerts of repo: a fix worker per group of fixable ones, within the cap, and
+// an owner issue for each other one. An alert key in alerts.json or in a job is handled and gets nothing again, until the owner closes
+// the issue of its failed fix job (retry); an urgent alert's owner issue reopens once closed for REOPEN_DAYS. open: the open pull requests.
 function pollAlerts(repo: string, clone: () => string, base: string, open: OpenPr[], build: Build, poll: Poll, paused: boolean) {
   const read: Partial<Record<Kind, RawAlert[]>> = {};
   for (const [kind, path] of Object.entries(KINDS) as [Kind, string][]) {
     try {
-      read[kind] = (JSON.parse(gh('api', '--paginate', '--slurp', `repos/${repo}/${path}?state=open&per_page=100`)) as RawAlert[][]).flat();
+      read[kind] = (JSON.parse(gh('api', '--paginate', '--slurp', `repos/${repo}/${path}&per_page=100`)) as RawAlert[][]).flat();
       note(poll, `${repo} ${kind} alerts`, 'read');
     } catch (e) { note(poll, `${repo} ${kind} alerts`, `not read: ${message(e)}`); }
   }
@@ -696,9 +696,30 @@ function pollAlerts(repo: string, clone: () => string, base: string, open: OpenP
       } catch (e) { hold(`fix not started: ${message(e)}`); }
     });
   }
+  // An urgent alert's owner issue closed REOPEN_DAYS ago reopens with one comment. Reopen first: a failed reopen posts nothing and is
+  // tried on the next read, and a failed comment leaves the issue open, which ends the repeat. The closing times of the watcher's
+  // closed alert issues come from one search, made only once an urgent alert's issue asks for one.
+  let closings: Map<number, string> | undefined;
+  const closedAt = (n: number) => {
+    closings ??= new Map((JSON.parse(gh('issue', 'list', '-R', repo, '--state', 'closed', '--search', 'in:title "Security alert" author:@me', '--json', 'number,closedAt', '--limit', '1000')) as { number: number; closedAt: string }[]).map((i) => [i.number, i.closedAt]));
+    return closings.get(n) ?? null;
+  };
+  let budget = ISSUES_PER_POLL;
+  let due: ReturnType<typeof reopen> = [];
+  try { due = reopen(alerts, handled, closedAt, Date.now()); } catch (e) { note(poll, `${repo} alerts`, `closed owner issues not read: ${message(e)}`); }
+  for (const { issue, alert } of due) {
+    const at = `${repo} ${alert.kind} alert #${alert.number}`;
+    if (budget <= 0) { note(poll, `${repo} alerts`, 'owner issues to reopen wait for the next alert poll'); break; }
+    budget--;
+    try {
+      gh('issue', 'reopen', String(issue), '-R', repo);
+      ghRun(['issue', 'comment', String(issue), '-R', repo, '--body-file', '-'], agentPost(reopenText(repo, alert.key)));
+      note(poll, at, `still open ${REOPEN_DAYS} days after owner issue #${issue} closed: reopened`);
+    } catch (e) { note(poll, at, `owner issue #${issue} not reopened: ${message(e)}`); }
+  }
   for (const [i, a] of reports.entries()) {
     const at = `${repo} ${a.kind} alert #${a.number}`;
-    if (i >= ISSUES_PER_POLL) { note(poll, `${repo} alerts`, `${reports.length - i} owner issues wait for the next alert poll`); break; }
+    if (i >= budget) { note(poll, `${repo} alerts`, `${reports.length - i} owner issues wait for the next alert poll`); break; }
     try {
       const issue = ownerIssue(repo, issueText(repo, a.key));
       done([a], { issue });
