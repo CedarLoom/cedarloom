@@ -154,9 +154,10 @@ function spent(job: Job): { tokens: Tokens[] | null; sessions: string[] | null; 
 // A runtime, model or effort name as stored; one given as a path is stored as other.
 const NAME = /^[\w.:@-]{1,100}$/;
 const named = (name: string) => (NAME.test(name) ? name : 'other');
-// When job exited: the newest write of its transcripts since its start (lastWrite), as an ISO time; null without one or unread, logged.
+// When job exited: the newest write of its Claude Code transcripts since its start (lastWrite), as an ISO time; null without one or
+// unread (logged), on another host (as stalled reads them), and for one the watcher stopped out of time, whose stop is its exit.
 function exitOf(job: Job): string | null {
-  if (!job.worktree) return null;
+  if (!job.worktree || (job.host ?? 'claude') !== 'claude' || job.outOfTime) return null;
   let at: number | null;
   try { at = lastWrite(job.worktree, configDirs()); } catch (e) { log(`${job.repo}: job ${job.job}: exit time not read: ${message(e)}`); return null; }
   return at !== null && at >= Date.parse(job.started) ? new Date(at).toISOString() : null;

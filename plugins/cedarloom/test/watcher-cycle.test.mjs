@@ -43,7 +43,7 @@ test('watcher: a job whose job folder is gone leaves jobs.json after its task ev
   assert.deepEqual(JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8')), []);
 });
 
-test("watcher: ended names host and model, and effort, of a coordinator's worker as its .job file names them, and the coordinator's own", () => {
+test("watcher: ended names host and model of a coordinator's worker as its .job file names them, and the coordinator's own", () => {
   mkdirSync(join(root, 'state', 'cedarloom', 'coordinate'), { recursive: true });
   writeFileSync(join(root, 'state', 'cedarloom', 'coordinate', 'o-r-1.job'), JSON.stringify({ job: 'w1', runtime: adapter, host: 'codex', model: 'gpt-5.5', effort: 'xhigh' }));
   const coordinator = { job: 'c1', runtime: adapter, repo: 'o/r', branch: 'cedarloom/coordinate-1', issues: [1], ready: 'ready', started, host: 'claude', model: 'opus', effort: 'high' };

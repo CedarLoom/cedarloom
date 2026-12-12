@@ -24,7 +24,7 @@ export type Calls = { failed: number; repeated: number };
 type Ci = { start: string; end: string; result: 'red' | 'green' };
 type Review = { start: string; end: string; findings: Findings };
 // queued: the start order first held the issue; claimed: a coordinator started for it; ended: one of the watcher's jobs ended
-// (exitAt: its newest transcript write, null unread; outcome null: done, a worker's pull request decides; sessions: the ids of its host's sessions in its worktree; calls: null with
+// (exitAt: its newest Claude Code transcript write, null without one and when the watcher stopped it out of time; outcome null: done, a worker's pull request decides; sessions: the ids of its host's sessions in its worktree; calls: null with
 // features.scores off; first: the first run of a job that continued after its usage limit); closed: its pull request merged or closed, with what GitHub holds of it.
 export type Event = { at: string; repo: string; issue: number | null; pr: number | null } & (
   | { event: 'queued' | 'claimed' }
@@ -113,7 +113,8 @@ export function fold(events: Event[]): Task[] {
     const queuedAt = es.find((e) => e.event === 'queued')?.at;
     const claimedAt = es.find((e) => e.event === 'claimed')?.at;
     const builds = jobs.filter((j) => j.kind === 'build' || j.kind === 'fix');
-    const build = builds.length ? { start: builds[0]!.start, end: builds.at(-1)!.end } : null;
+    // A job's end is its exit, which need not follow the order of the ended events.
+    const build = builds.length ? { start: builds[0]!.start, end: builds.map((j) => j.end).sort().at(-1)! } : null;
     // A claim or a worker after the close is the issue's next attempt, whose jobs decide; a claim's workers start when it does.
     const claim = es.findLast((e) => e.event === 'claimed')?.at;
     const after = jobs.filter((j) => (!closed || j.start > closed.at) && (!claim || j.start >= claim));
@@ -129,7 +130,7 @@ export function fold(events: Event[]): Task[] {
       pr: es.findLast((e) => e.pr !== null)?.pr ?? null,
       outcome,
       start: first([...es.map((e) => e.at), ...jobs.map((j) => j.start), closed?.pushed])!,
-      end: outcome === null ? null : closed && !retried ? closed.at : after.at(-1)?.end ?? null,
+      end: outcome === null ? null : closed && !retried ? closed.at : after.map((j) => j.end).sort().at(-1) ?? null,
       phases: {
         queued: queuedAt ? { start: queuedAt, end: first([claimedAt, build?.start]) } : null,
         claimed: claimedAt ? { start: claimedAt, end: closed?.pushed ?? build?.end ?? null } : null,
