@@ -11,7 +11,7 @@ The numbers exist in parts. The watcher's task records hold tokens per host and 
 ## Decision
 
 - **One definition.** `cedarloom.json` defines the factory: its features, model roles, reviewers and checks. A change to how work runs is a change to that file.
-- **Every job records its cost.** Each job, whether worker, coordinator, reviewer or follow-up, records its tokens per host and model in its task record.
+- **Every job records its cost.** Each job, whether worker, reviewer or follow-up, records its tokens per host and model in its task record.
 - **One measure.** The measure is tokens per solved task: the input, output and cache-write tokens of all tasks, divided by the number of tasks solved. A task is solved when its pull request merges, or on the bench when its acceptance passes.
 - **The bench decides.** A bench on the project's own merged issues picks models and harness layers. A layer stays only when its arm solves at least as many tasks at no more tokens per solved task than the arm without it, or solves more.
 - **The tune skill proposes.** A tune skill reads the task records and bench results and proposes changes to `cedarloom.json` as a pull request. You review and merge it; the skill changes nothing on its own.

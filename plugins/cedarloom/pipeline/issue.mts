@@ -1,4 +1,4 @@
-// A ready issue as one trusted value, for the coordinate skill: `node issue.mts <owner/repo> <number> --json`, run in the clone.
+// A ready issue as one trusted value: `node issue.mts <owner/repo> <number> --json`, run in the clone.
 // Without a number it prints the repository and its default branch: { repo, base }, after the same name check.
 // The pipeline's issue step: `node issue.mts <job folder>` writes the value to issue.json there (docs/pipeline.md).
 // Code, not a session, decides whose text counts: the repository owner, a trustedAuthors login of the user config and the default

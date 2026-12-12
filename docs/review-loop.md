@@ -100,7 +100,7 @@ Each finding and each comment gets one answer, or one fix per round.
 
 | Severity | Goes |
 |---|---|
-| Blocking | keeps the pull request open and goes to the coordinator or owner |
+| Blocking | keeps the pull request open and goes to the owner |
 | Important | becomes one follow-up issue that names the pull request |
 | Minor | drops |
 | Pre-existing, any severity | gets no fix in the change and becomes one follow-up issue that names the pull request |

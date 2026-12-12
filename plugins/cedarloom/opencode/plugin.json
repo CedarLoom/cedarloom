@@ -72,11 +72,6 @@
       "autoinvoke": false
     },
     {
-      "name": "coordinate",
-      "description": "Turns a goal into issues, or takes given issues, starts one worker per issue in the configured runtime and tracks them; the watcher follows up on and merges their pull requests. Start it with a repository path, then issue numbers or a goal.",
-      "autoinvoke": false
-    },
-    {
       "name": "maintain",
       "description": "Runs a full, incremental, targeted, recurring or audit-only optimization and hardening pass over a repository: dead code, duplicates, dependencies, architecture, tests, performance, security, reliability, build and CI, docs and instruction drift, hygiene. Resumes from a local coverage ledger.",
       "autoinvoke": false

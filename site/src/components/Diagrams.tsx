@@ -247,10 +247,9 @@ export function RiskMap(): ReactNode {
   );
 }
 
-type Lane = 'you' | 'coordinator' | 'worker' | 'watcher';
+type Lane = 'you' | 'worker' | 'watcher';
 const lanes: [Lane, string, IconName][] = [
   ['you', 'You', 'person'],
-  ['coordinator', 'Coordinator', 'layers'],
   ['worker', 'Worker', 'code'],
   ['watcher', 'Watcher', 'eye'],
 ];
@@ -259,10 +258,10 @@ const laneName = (l: Lane) => lanes[laneIndex(l)][1];
 
 // [from, to, text, reply]: a reply answers the message before it and is drawn dashed.
 const messages: [Lane, Lane, string, boolean][] = [
-  ['you', 'coordinator', 'issue numbers or a goal', false],
-  ['coordinator', 'worker', 'brief, own worktree, in the configured runtime', false],
+  ['you', 'watcher', 'the ready label on an issue', false],
+  ['watcher', 'worker', 'brief, own worktree, in the configured runtime', false],
   ['worker', 'worker', 'build, fresh review subagents, open the pull request', false],
-  ['worker', 'coordinator', 'pull request, summary, question', true],
+  ['worker', 'watcher', 'pull request, summary, question', true],
   ['watcher', 'watcher', 'failed check or change request: a follow-up worker', false],
   ['watcher', 'watcher', 'merge on, checks green, no sensitive path: merge', false],
   ['watcher', 'you', 'a sensitive path or a refused merge: needs-owner', false],

@@ -1,7 +1,7 @@
 ---
 slug: /lifecycle
 title: Lifecycle
-description: How a GitHub issue moves from a coordinator session to a merged pull request, and which steps stay yours.
+description: How a GitHub issue moves from the ready label to a merged pull request, and which steps stay yours.
 ---
 
 import {BuildToMerge, Lifecycle} from '@site/src/components/Diagrams';
@@ -14,15 +14,7 @@ This page follows one GitHub issue to the merged pull request. It needs the orch
 
 ## Issue
 
-Each GitHub issue is one piece of work. Open a coordinator session in Claude Code:
-
-```
-/cedarloom:coordinate <repository path> <issue numbers or a goal>
-```
-
-Given issue numbers, it takes those issues. Given a goal, it splits the goal into issues of one pull request each and creates only those you approve. It starts nothing for a closed issue or one by an author it does not trust.
-
-You can also add the ready label (`cl:ready` by default) to an issue, or ask the [assistant](/skills) to. With `readyIssues.enabled` switched on in your user config ([watcher switches](/concepts#terms)), a watcher that runs on that repository starts a worker for the issue at its next read of ready issues. Issues labelled `cl:p1`, then `cl:p2`, start first, as many as the workers and open pull requests the host, the owner and the repository allow ([Limits per scope](../../docs/watcher.md#limits-per-scope)). `cedarloom poll` makes the next poll read them. Off, the default, the watcher leaves ready issues alone.
+Each GitHub issue is one piece of work. Add the ready label (`cl:ready` by default) to an issue, or ask the [assistant](/skills) to. With `readyIssues.enabled` switched on in your user config ([watcher switches](/concepts#terms)), a watcher that runs on that repository starts a worker for the issue at its next read of ready issues. Issues labelled `cl:p1`, then `cl:p2`, start first, as many as the workers and open pull requests the host, the owner and the repository allow ([Limits per scope](../../docs/watcher.md#limits-per-scope)). `cedarloom poll` makes the next poll read them. It starts nothing for an issue whose author it does not trust: that issue gets `needs-owner`. Off, the default, the watcher leaves ready issues alone.
 
 In depth: [Ready issues](../../docs/watcher.md#ready-issues)
 
@@ -30,7 +22,7 @@ In depth: [Ready issues](../../docs/watcher.md#ready-issues)
 
 <BuildToMerge />
 
-**Build.** The coordinator writes a brief per issue and starts one worker for it, each in its own worktree. The worker runs in the configured [runtime](/concepts#terms): headless by default, or in a terminal window, Orca, T3 Code, Herdr or Paseo, where you can answer. Before more than three workers at once, it asks you how many to run. The worker plans and builds by the workflow skill at the issue's risk class and opens the pull request.
+**Build.** The watcher writes a brief per issue and starts one worker for it, each in its own worktree. The worker runs in the configured [runtime](/concepts#terms): headless by default, or in a terminal window, Orca, T3 Code, Herdr or Paseo, where you can answer. The worker plans and builds by the workflow skill at the issue's risk class and opens the pull request.
 
 **Review.** Before the pull request, fresh review subagents in the worker check the change. A Blocking or Important finding gets a fix and its re-review in the same run, two rounds at most. A question the worker cannot settle safely ends the worker and comes to you.
 

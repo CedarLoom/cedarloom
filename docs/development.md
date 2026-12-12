@@ -48,7 +48,7 @@ The plugin boundary check (`.github/scripts/plugin-boundary.mjs`) fails when a t
 - holds a path that leaves its plugin folder (a `../` path resolved from the file's folder, `${CLAUDE_PLUGIN_ROOT}/..`),
 - imports a package that is neither a `node:` module nor `claude-code` (the two chart libraries in `plugins/cedarloom/vendor/` apart, which its report page inlines),
 - has a hook matcher in `hooks/*.json` whose `^<prefix>:` is not the plugin's name in `.claude-plugin/plugin.json`,
-- breaks rule `orca-only-orchestration`: the name `orca` as a word or inside an identifier (cases: `plugin-boundary.test.mjs`) fails outside the orchestration parts of a plugin (`adapter/`, `watcher/`, `test/`, `skills/coordinate/`, `skills/assistant/` and `instructions/worker.md`); the workflow, repository, rules and monitor features work without Orca.
+- breaks rule `orca-only-orchestration`: the name `orca` as a word or inside an identifier (cases: `plugin-boundary.test.mjs`) fails outside the orchestration parts of a plugin (`adapter/`, `watcher/`, `test/`, `skills/assistant/` and `instructions/worker.md`); the workflow, repository, rules and monitor features work without Orca.
 
 ### Token budget
 

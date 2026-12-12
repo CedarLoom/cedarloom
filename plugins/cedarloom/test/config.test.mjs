@@ -374,9 +374,9 @@ test('config: a malformed readyIssues or schedules is refused', () => {
     ...[0, 1001, 2.5].map((count) => [{ user: { schedules: { runs: { maintain: { merges: { count } } } } } }, /merges\.count: must be a whole number from 1 to 1000/]),
     [{ user: { schedules: { runs: { maintain: { models: [candidate('codex', 'gpt-x', 'high')] } } } } }, /schedules\.runs\.maintain\.models: must name a Claude candidate/],
     [{ user: { schedules: { runs: { maintain: { models: pair('opus', 'huge') } } } } }, /schedules\.runs\.maintain\.models\[0\]\.effort: must be one of/],
-    [{ project: { coordinatorHours: 4 } }, /cedarloom\.json: coordinatorHours: user-only/],
-    [{ user: { coordinatorHours: 4, repos: { 'owner/repo': { coordinatorHours: 4 } } } }, /repos\["owner\/repo"\]\.coordinatorHours: unknown key/],
-    ...[0, 169, 2.5, '8'].map((hours) => [{ user: { coordinatorHours: hours } }, /coordinatorHours: must be a whole number from 1 to 168/]),
+    [{ project: { scheduleHours: 4 } }, /cedarloom\.json: scheduleHours: user-only/],
+    [{ user: { scheduleHours: 4, repos: { 'owner/repo': { scheduleHours: 4 } } } }, /repos\["owner\/repo"\]\.scheduleHours: unknown key/],
+    ...[0, 169, 2.5, '8'].map((hours) => [{ user: { scheduleHours: hours } }, /scheduleHours: must be a whole number from 1 to 168/]),
     [{ user: { readyIssues: { size: 2 } } }, /readyIssues\.size: unknown key, expected one of enabled, label/],
     ...[0, 1001, 2.5, '3'].flatMap((n) => [
       [{ user: { maxOpenPullRequests: n } }, /^.*: maxOpenPullRequests: must be a whole number from 1 to 1000/],

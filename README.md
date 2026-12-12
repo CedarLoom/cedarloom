@@ -66,11 +66,12 @@ You can just describe a task. These commands start a specific kind of work:
 
 The orchestration part of the plugin starts a Claude Code, Codex or Antigravity worker for each issue you hand it, headless unless you pick another runtime, and its watcher looks after the pull requests.
 
-1. In a Claude Code session, run `/cedarloom:coordinate <repository path> <issue numbers>`, or give it a goal instead of numbers. It turns a goal into issues once you approve them.
-2. Each worker builds its issue in its own worktree, has fresh review subagents check the change and opens a pull request.
-3. Start the [watcher](docs/watcher.md) with `cedarloom start`. It follows up on failed checks and review comments, posts a worker's question on its pull request, and merges only where you turned `merge` on in your user config. It never merges a change to a sensitive path, or one that deletes a JS or TS test file or adds `.only(` or `.skip(` to one ([limits](docs/watcher.md#sensitive-paths)). Releases always stay yours. By default it does nothing else; switch `readyIssues` on and it also builds the issues you mark `cl:ready`, switch a run of `schedules` on and it also runs that audit on its schedule.
+1. Switch `readyIssues` on in your user config for a repository the [watcher](docs/watcher.md) watches, and start the watcher with `cedarloom start`.
+2. Mark an issue `cl:ready`, yourself or through `/assistant`. The watcher starts one worker for it ([Ready issues](docs/watcher.md#ready-issues)).
+3. Each worker builds its issue in its own worktree, has fresh review subagents check the change and opens a pull request.
+4. The watcher follows up on failed checks and review comments, posts a worker's question on its pull request, and merges only where you turned `merge` on in your user config. It never merges a change to a sensitive path, or one that deletes a JS or TS test file or adds `.only(` or `.skip(` to one ([limits](docs/watcher.md#sensitive-paths)). Releases always stay yours. Switch a run of `schedules` on and it also runs that audit on its schedule.
 
-`/cedarloom:coordinate <repository path> status` shows where the workers stand.
+`cedarloom list` shows where the workers stand.
 
 Run this only on a machine you can wipe and restore, or in a [dev container](https://code.claude.com/docs/en/devcontainer). Give it GitHub tokens that reach only the repositories it needs. CedarLoom does not support the Claude Code sandbox.
 
@@ -107,7 +108,7 @@ The plugin holds these parts. The [features](docs/plugins.md#features) in `cedar
 |---|---|---|
 | Workflow | Picks the flow for each change by its risk class and runs the reviews it needs; away mode; the guard against merges, releases and GitHub settings changes. | `features.away`, `features.guard` |
 | Repository | Sets up and maintains a repository for agents: instructions, dev container, audits of docs and code, optimization and hardening passes, and a scout of what its tools and dependencies changed. Each change is a plan item you approve first. The scout is the exception for its own folder `.cedarloom/scout/` and that folder's line in `.git/info/exclude`: it writes both on every run, before it asks you to confirm its sources, and keeps them when you decline. | none |
-| Orchestration | The coordinator, which starts one worker per issue, the [assistant](docs/skills.md#the-assistant), which reports status and files or starts issues on your word from any session, and the [watcher](docs/watcher.md), which follows up on and merges your open pull requests, fixes or reports security alerts and cleans up after its workers. | none (runs only when started) |
+| Orchestration | The [assistant](docs/skills.md#the-assistant), which reports status and files or starts issues on your word from any session, and the [watcher](docs/watcher.md), which starts one worker per ready issue, follows up on and merges your open pull requests, fixes or reports security alerts and cleans up after its workers. | none (runs only when started) |
 | Rules | The working rules for every session. | `features.rules` |
 | Runtime adapters | Run the workers in [Orca](docs/adapters/orca.md), [T3 Code](docs/adapters/t3code.md), [Herdr](docs/adapters/herdr.md) or [Paseo](docs/adapters/paseo.md) instead of the default runtime ([Runtime adapters](docs/runtime-adapters.md)). Each needs its runtime app. | `runtime` |
 | Monitor | A mishap log, one file per cause, and `/mishaps` to rank the causes and decide on fixes; a [usage report](docs/monitor.md), `cedarloom report`, of the tools, skills and subagents your Claude Code, Codex and Antigravity sessions use. | `monitor.scripts` (on by default) and `monitor.mishaps` (the mishap line, off by default) in the user config, `features.scores` for the task score's efficiency part |
@@ -161,7 +162,6 @@ After a `git pull`, copy the agents again. You load a skill with `@cedarloom-` a
 | `/maintain [full \| incremental \| targeted \| recurring \| resume] [audit-only]` | Optimizes and hardens the repository in passes, or only lists findings ([examples](docs/skills.md#maintenance-passes)). |
 | `/audit [fix]` | Checks agent instructions, docs or code and lists findings; with `fix`, cuts text that says nothing and makes one change per finding, each for you to approve. |
 | `/backlog [scope] [depth] [interaction] [execution]` | Cleans up the GitHub issues against the code and applies only the changes you approve. |
-| `/coordinate <repository path> [<issue numbers> \| <goal> \| status]` | Starts one worker per issue, or per issue it files for a goal you approve, and shows their state. |
 | `/assistant [<request>]` | Reports the watcher's state, files the issues you ask for and starts work on an issue only on your word, from any session, your phone included. |
 | `/scout` | Reads the changelogs and releases of the tools and dependencies the repository builds on and reports what it could gain or must handle. |
 | `/mishaps` | Ranks the mishap log's causes and proposes a fix for each of the top five, for you to decide. |

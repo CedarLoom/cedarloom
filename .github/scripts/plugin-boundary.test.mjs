@@ -63,7 +63,6 @@ test('Orca is found outside the orchestration parts of a plugin, and passes in t
   assert.deepEqual(orca('plugins/cedarloom/orca.yaml', 'name: x'), ['orca-only-orchestration']);
   assert.deepEqual(orca('plugins/cedarloom/skills/orca/SKILL.md', 'Runs a task.'), ['orca-only-orchestration']);
   assert.deepEqual(orca('plugins/cedarloom/instructions/global.md', 'Runs in Orca.'), ['orca-only-orchestration']);
-  assert.deepEqual(orca('plugins/cedarloom/skills/coordinate/SKILL.md', 'Orca opens a terminal; read `$ORCA_TERMINAL_HANDLE`.'), []);
   assert.deepEqual(orca('plugins/cedarloom/skills/assistant/SKILL.md', 'Orca opens a terminal.'), []);
   assert.deepEqual(orca('plugins/cedarloom/watcher/watch.mts', 'const orca = 1;'), []);
   assert.deepEqual(orca('plugins/cedarloom/instructions/worker.md', 'Runs in Orca.'), []);

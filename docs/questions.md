@@ -37,7 +37,7 @@ Recommendation: data folder (Recommended), since the cache holds machine paths; 
 
 ## Where questions go
 
-1. Where the task brief sends them, else where the project's instruction files send them; the brief wins. A worker's brief sends them to its result file ([result file](runtime-adapters.md#result-file)), and the coordinator brings them to you.
+1. Where the task brief sends them, else where the project's instruction files send them; the brief wins. A worker's brief sends them to its result file ([result file](runtime-adapters.md#result-file)), and the watcher posts them on the worker's pull request, or on its issue with `needs-owner` ([Ready issues](watcher.md#ready-issues)).
 2. Else, while you answer terminal questions, to you, through the question tool.
 3. Else into one issue per task in the project's tracker.
 4. Else into the session's report.
