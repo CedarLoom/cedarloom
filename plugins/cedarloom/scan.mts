@@ -450,7 +450,9 @@ const args = process.argv.slice(2);
 try {
   if (args.includes('--help')) console.log(HELP);
   else {
-    const { features, monitor } = hookSettings();
+    const { features, monitor, error } = hookSettings();
+    // A config that cannot be resolved runs no scan, as the monitor hook records no session then.
+    if (error !== undefined) throw new Refused(`the config could not be resolved: ${error.split('\n')[0]}`);
     if (!monitor.scripts) throw new Refused('monitor.scripts is off: turn it on in the user config cedarloom.json with /cedarloom:setup config');
     await scan(args, features.scores);
   }

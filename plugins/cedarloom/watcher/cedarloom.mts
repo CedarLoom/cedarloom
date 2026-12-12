@@ -137,7 +137,7 @@ function record(event: Event, at: string) {
 const SCAN = fileURLToPath(new URL('../scan.mts', import.meta.url));
 // The tokens of job's sessions per host, model and account, the ids of those sessions and their failed and repeated tool calls (null
 // with features.scores off), as the usage scan reads them from the transcripts of its worktree since it started, on its host where the
-// watcher started it; all null, logged with why, where its status named no worktree, the scan refuses (the monitor off, say) or finds
+// watcher started it; all null, logged with why, where its status named no worktree, the scan refuses (monitor.scripts off, say) or finds
 // no session: unread, not a job that spent nothing.
 function spent(job: Job): { tokens: Tokens[] | null; sessions: string[] | null; calls: Calls | null } {
   const none = (why: string) => { log(`${job.repo}: job ${job.job}: tokens not read: ${why}`); return { tokens: null, sessions: null, calls: null }; };

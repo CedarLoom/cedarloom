@@ -139,7 +139,7 @@ type Found = { layer: Layer; path: string; at: string; models: unknown; settings
 type ScheduledRun = { enabled: boolean; time: { on: boolean; at: string }; merges: { on: boolean; count: number }; models?: Candidate[] };
 type Watch = Watched & { paused: string[]; cleanupTime: string };
 export type Features = Record<keyof typeof FEATURES, boolean>;
-export type Monitor = Record<keyof typeof MONITOR, boolean>;
+type Monitor = Record<keyof typeof MONITOR, boolean>;
 type Resolved = {
   files: Partial<Record<Layer, string>>;
   // The layer that set each feature (features.<key>) and setting, see SOURCE_KEYS, and each limit (limits.<key>) where repo names one.
