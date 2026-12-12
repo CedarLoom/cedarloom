@@ -182,17 +182,22 @@ test('improve: owner feedback is the owner\'s replies to the reviewer, each on t
   const { feedback } = await import(IMPROVE);
   const at = (m) => `2026-11-01T10:${m}:00Z`;
   const review = '1. **Important: the test computes its expected value.**\n\n<!-- cedarloom: agent -->';
-  const inline = 'This check never fails.\n\n<!-- cedarloom: agent -->';
+  const text = (author, body, m, kind = 'comment') => ({ kind, author, association: 'OWNER', body, at: at(m) });
   assert.deepEqual(feedback([
-    { kind: 'comment', author: 'owner', association: 'OWNER', body: 'Before any review.', at: at('00') },
-    { kind: 'comment', author: 'owner', association: 'OWNER', body: review, at: at('01') },
-    { kind: 'comment', author: 'someone', association: 'NONE', body: 'Not the owner.', at: at('02') },
-    { kind: 'comment', author: 'owner', association: 'OWNER', body: 'Wrong: the value is hardcoded.', at: at('03') },
-    { kind: 'comment', author: 'owner', association: 'OWNER', body: 'A worker question.\n\n<!-- cedarloom: agent -->', at: at('04') },
-    { kind: 'review comment', author: 'owner', association: 'OWNER', body: inline, at: at('05') },
-    { kind: 'review comment', author: 'Owner', association: 'OWNER', body: 'It fails on revert.', at: at('06') },
+    text('owner', 'Before any review.', '00'),
+    text('owner', review, '01'),
+    text('someone', 'Not the owner.', '02'),
+    text('owner', 'Wrong: the value is hardcoded.', '03'),
+    // A fixer's answer in a thread ends the reply window: the owner answers the fixer, not the reviewer.
+    text('owner', 'Disproved: it fails on revert.\n\n<!-- cedarloom: agent -->', '04', 'review comment'),
+    text('owner', 'No, fix it.', '05', 'review comment'),
+    // Agent text by another login is no reviewer text.
+    text('mallory', review, '06'),
+    text('owner', 'A reply to mallory.', '07'),
+    text('owner', review, '08'),
+    text('Owner', 'Keep the rule.', '09'),
   ], 'owner'), [
     { review, reply: 'Wrong: the value is hardcoded.', at: at('03') },
-    { review: inline, reply: 'It fails on revert.', at: at('06') },
+    { review, reply: 'Keep the rule.', at: at('09') },
   ]);
 });
