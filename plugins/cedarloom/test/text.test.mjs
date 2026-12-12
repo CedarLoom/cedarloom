@@ -126,6 +126,47 @@ test('a pull request names the issue it closes, or none', () => {
   assert.deepEqual(problems('pr', { ...pr, closes: ['none', 'acme/app#7'] }), ['closes: none is no owner/repo#number']);
 });
 
+const closingPr = { summary: 'The theme changes.', before: ['Light.'], after: ['Dark.'], how: ['The theme file.'], why: ['Contrast.'], closes: ['acme/app#7'], proof: ['N/A: no view.'], checks: ['The tests passed.'], tests: 'None.', risk: 'Low.' };
+
+test('a pull request lists its done rows as met or not met', () => {
+  const done = [{ status: 'met', item: 'The theme is dark.', evidence: 'The theme test passed.' }, { status: 'not met', item: 'The logo is dark.', evidence: 'The logo waits on the design.' }];
+  assert.ok(fill('pr', { ...closingPr, done }).text.includes('## Done when\n\n- **Met:** The theme is dark. The theme test passed.\n- **Not met:** The logo is dark. The logo waits on the design.\n\n## Evidence'));
+  assert.deepEqual(problems('pr', { ...closingPr, done: [{ ...done[0], status: 'partly' }] }), ['done[0].status: one of met, not met']);
+});
+
+// The exit status and error output of text.mts with args, the issue body written to issue.md and the other files to their names.
+const run = (args, files) => {
+  const root = mkdtempSync(join(tmpdir(), 'text-done-'));
+  for (const [name, body] of Object.entries(files)) writeFileSync(join(root, name), body);
+  const { status, stderr } = spawnSync(process.execPath, [fileURLToPath(new URL('../skills/workflow/text.mts', import.meta.url)), ...args], { cwd: root, encoding: 'utf8' });
+  rmSync(root, { recursive: true });
+  return { status, stderr };
+};
+
+test('a done count other than the issue\'s exits 1 naming both counts, in pr and in check', () => {
+  const issue = '**Goal:** Dark theme.\n\n**Done when:**\n- Dark. Check: `a`\n- Contrast. Check: `b`\n- Logo. Check: `c`\n\n**Size:** S\n';
+  const row = (item) => ({ status: 'met', item, evidence: 'Its check passed.' });
+  const fields = (done) => JSON.stringify({ ...closingPr, done });
+  assert.deepEqual(run(['pr', 'fields.json', 'out.md', '--issue', 'issue.md'], { 'issue.md': issue, 'fields.json': fields([row('Dark.'), row('Contrast.')]) }), { status: 1, stderr: 'done: 2 rows, the issue has 3 Done when items\n' });
+  assert.equal(run(['pr', 'fields.json', 'out.md', '--issue', 'issue.md'], { 'issue.md': issue, 'fields.json': fields([row('Dark.'), row('Contrast.'), row('Logo.')]) }).status, 0);
+  const body = (rows) => `## Summary\n\nThe theme changes.\n\n## Done when\n\n${rows}\n## Linked issue\n\nCloses acme/app#7\n`;
+  assert.deepEqual(run(['check', 'body.md', '--issue', 'issue.md'], { 'issue.md': issue, 'body.md': body('- **Met:** Dark.\n- **Met:** Contrast.\n') }), { status: 1, stderr: 'done: 2 rows, the issue has 3 Done when items\n' });
+  assert.deepEqual(run(['check', 'body.md', '--issue', 'issue.md'], { 'issue.md': issue, 'body.md': body('- **Met:** Dark.\n- **Met:** Contrast.\n- **Not met:** Logo, the design waits.\n') }), { status: 0, stderr: '' });
+  // A template's guidance comment under the heading, in the issue and in the body, is no row and ends no part.
+  const guided = (text) => text.replace(/(Done when:?\*{0,2}\n)/, '$1<!-- One line per item. -->\n');
+  const three = body('- **Met:** Dark.\n- **Met:** Contrast.\n- **Met:** Logo.\n');
+  assert.deepEqual(run(['check', 'body.md', '--issue', 'issue.md'], { 'issue.md': guided(issue), 'body.md': three }), { status: 0, stderr: '' });
+  assert.deepEqual(run(['check', 'body.md', '--issue', 'issue.md'], { 'issue.md': issue, 'body.md': guided(three) }), { status: 0, stderr: '' });
+});
+
+test('a done item or row over several lines stays one item, in the issue and in the pull request', () => {
+  const issue = fill('goal', { summary: 'Dark theme.', done: ['Dark. Check: `a`\nMore detail.', 'Logo. Check: `b`'], size: 'S' }).text;
+  const row = (item, evidence) => ({ status: 'met', item, evidence });
+  const pr = fill('pr', { ...closingPr, done: [row('Dark.', 'Checks:\n- `a` passed.\n- `c` passed.'), row('Logo.', '`b` passed.')] }).text;
+  assert.ok(pr.includes('- **Met:** Dark. Checks:\n  - `a` passed.\n  - `c` passed.\n- **Met:** Logo.'));
+  assert.deepEqual(lint(pr, '', issue).problems, []);
+});
+
 test('check refuses a template closing line left empty', () => {
   const template = '## Linked issue\n\n<!-- The issue this closes. -->\n\nCloses #\n';
   assert.deepEqual(check('## Linked issue\n\nCloses #\n', template), ["closing line: write Closes owner/repo#number for the task's issue, or None when it has none"]);

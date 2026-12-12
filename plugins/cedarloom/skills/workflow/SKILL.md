@@ -28,8 +28,8 @@ When the user asks for it or names several tasks for one branch: build them one 
 - A headless session (a worker, nobody watching) runs reviewers, rechecks and verifiers as foreground subagents, independent ones started together in one turn, and never ends its turn while a subagent runs: the session ends with the turn and stops it.
 - Scratch files (fields, bodies, commit messages, notes, logs): in a task-named subfolder of the session's scratch folder, never at its top level. Each subagent brief names the subagent's own subfolder: agents of one session share the scratch folder.
 - GitHub texts: write only a kind's fields; `node <this skill's folder>/text.mts <kind> <fields file> <out file>` writes the `--body-file`.
-- A template wins: once per run, in the checkout's root, `text.mts template <pr|issue> <owner> <template file>` writes the repository's, else the owner's default; on its exit 1, use the kind. Fill its sections, then `text.mts check <file> <template file>`.
-- A pull request of a task with an issue holds `Closes <owner/repo>#<n>` (`closes`, or the template's closing line).
+- A template wins: once per run, in the checkout's root, `text.mts template <pr|issue> <owner> <template file>` writes the repository's, else the owner's default; on its exit 1, use the kind. Fill its sections, then `text.mts check <file> <template file> --issue <issue body file>`, without `--issue` for a task without an issue.
+- A pull request of a task with an issue holds `Closes <owner/repo>#<n>` (`closes`, or the template's closing line). It marks each Done when item of the issue met or not met, with evidence: the kind's `done`, filled with `--issue <issue body file>`, or a template's `## Done when` list.
 - GitHub answers 403 or 429: stop the call and report its status and `Retry-After` value. Never retry in a loop: retry once at most, and only after the wait it names.
 - Questions go where the task brief sends them, else one issue per task in the project's tracker, else the report.
 - Report done as Verify in proportion says. After a compaction, reread this skill.

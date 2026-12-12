@@ -22,8 +22,10 @@ type Kind = { fields: Record<string, Field>; words?: number; render: (v: Values)
 const text = (v: Values, name: string) => (v[name] as string | undefined) ?? '';
 const list = (v: Values, name: string) => (v[name] as string[] | undefined) ?? [];
 const rows = (v: Values, name: string) => (v[name] as Record<string, string>[] | undefined) ?? [];
-const bullets = (items: string[]) => items.map((item) => `- ${item}`).join('\n');
-const numbered = (items: string[]) => items.map((item, i) => `${i + 1}. ${item}`).join('\n');
+// A list item: its marker, then its text with every further line indented under the text, so a line break stays in the item.
+const entry = (marker: string, item: string) => `${marker}${item.replace(/\n(?=.)/g, `\n${' '.repeat(marker.length)}`)}`;
+const bullets = (items: string[]) => items.map((item) => entry('- ', item)).join('\n');
+const numbered = (items: string[]) => items.map((item, i) => entry(`${i + 1}. `, item)).join('\n');
 // Joins the parts that are not empty with a blank line: an optional field left out leaves no empty heading.
 const blocks = (...parts: (string | false)[]) => `${parts.filter(Boolean).join('\n\n')}\n`;
 const part = (heading: string, body: string) => body !== '' && `${heading}\n\n${body}`;
@@ -87,6 +89,16 @@ export const KINDS: Record<string, Kind> = {
       notTaken: { about: 'options not taken, each with its reason', optional: true, items: [1, 5], words: 40 },
       closes: { about: 'the task\'s issue and any other issue this finishes, as owner/repo#number; none when the task has no issue', items: [1, 5], plain: true },
       related: { about: 'issues it refers to without closing them, as owner/repo#number', optional: true, items: [1, 5], plain: true },
+      done: {
+        about: 'one row per Done when item of the task\'s issue, in its order; left out when the task has no issue',
+        optional: true,
+        items: [1, 12],
+        keys: {
+          status: { about: 'met or not met', oneOf: ['met', 'not met'], plain: true },
+          item: { about: 'the done item in a few words', words: 20 },
+          evidence: { about: 'the check and its result, or what is missing', words: 40 },
+        },
+      },
       proof: { about: 'one item per changed view with its before and after screenshots; else one item: a preview link, or N/A with the reason and the evidence that it works', items: [1, 25], words: 50 },
       checks: { about: 'each check: the command and passed, failed or not run, with why', items: [1, 12], words: 30 },
       tests: { about: 'the tests added and that each fails without the change, or why none was added', words: 60 },
@@ -102,6 +114,7 @@ export const KINDS: Record<string, Kind> = {
       part('## Why', bullets(list(v, 'why'))),
       part('**Not taken:**', bullets(list(v, 'notTaken'))),
       `## Linked issue\n\n${[...list(v, 'closes').filter((ref) => ref !== 'none').map((ref) => `Closes ${ref}`), ...list(v, 'related').map((ref) => `Related: ${ref}`)].join('\n') || 'None'}`,
+      part('## Done when', bullets(rows(v, 'done').map((row) => `**${row['status'] === 'met' ? 'Met' : 'Not met'}:** ${row['item']} ${row['evidence']}`))),
       `## Evidence\n\n**Proof:**\n${bullets(list(v, 'proof'))}\n\n${bullets(list(v, 'checks'))}\n\n**Tests:** ${text(v, 'tests')}`,
       part('**Review findings:**', bullets(list(v, 'review'))),
       part('## Risk and revert', text(v, 'risk')),
