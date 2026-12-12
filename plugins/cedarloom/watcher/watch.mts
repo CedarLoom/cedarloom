@@ -498,13 +498,13 @@ const quoted = (text: string) => text.split(/\r?\n/).map((line) => `> ${line}`).
 type RunStep = { name: string; conclusion: string | null; started_at: string | null; completed_at: string | null };
 // The conclusions of a GitHub Actions run that did not pass.
 export const NOT_PASSED = ['failure', 'timed_out', 'cancelled', 'startup_failure'];
-// log: the job's log, read for a job with a failed step; unread: why it was not read.
+// log: the job's log, read for a job with a failed step where it is needed; unread: why it was not read.
 export type RunJob = { id: number; name: string; conclusion: string | null; started_at: string | null; completed_at: string | null; steps?: RunStep[]; log?: string; unread?: string };
 export type WorkflowRun = { id: number; name: string; conclusion: string | null; run_attempt: number; jobs: RunJob[] };
 // The last lines of a failed step, for the brief.
 export type StepLog = { run: string; job: string; step: string; lines: string[] };
 
-const failedStep = (j: RunJob) => (j.steps ?? []).some((s) => s.conclusion === 'failure');
+export const failedStep = (j: RunJob) => (j.steps ?? []).some((s) => s.conclusion === 'failure');
 // A step that ended cancelled (a time-out, a fail-fast stop) shows the job ran its code, so it lost no runner.
 const ranCode = (j: RunJob) => (j.steps ?? []).some((s) => s.conclusion === 'failure' || s.conclusion === 'cancelled');
 // GitHub's error for a job no runner took, which can still end with a failed step.
