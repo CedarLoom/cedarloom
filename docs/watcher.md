@@ -19,7 +19,7 @@ The watcher polls every 3 minutes, sooner after an event on a pull request it ha
 4. An issue you mark ready gets a build worker, where `readyIssues` is on ([Ready issues](watcher-start-order.md#ready-issues)).
 5. An audit that `schedules` switches on runs at its time ([Scheduled runs](watcher-scheduled.md#scheduled-runs)).
 
-Each start needs room under the [worker cap](watcher-start-order.md#worker-cap) and the [limits per scope](watcher-start-order.md#limits-per-scope). A green pull request merges where `merge` is on ([Merge](watcher-follow-ups.md#merge)). A decision that is yours gets the label `needs-owner`, and the watcher waits for you. Once a day it removes ended workers and merged branches ([Daily cleanup](watcher-scheduled.md#daily-cleanup)).
+Each start needs room under the [worker cap](watcher-start-order.md#worker-cap) and the [limits per scope](watcher-start-order.md#limits-per-scope) that apply to it: fix workers and follow-ups skip `maxOpenPullRequests`. A green pull request merges where `merge` is on ([Merge](watcher-follow-ups.md#merge)). A decision that is yours gets the label `needs-owner`, and the watcher waits for you. Once a day it removes ended workers and merged branches ([Daily cleanup](watcher-scheduled.md#daily-cleanup)).
 
 ## Start and stop
 
