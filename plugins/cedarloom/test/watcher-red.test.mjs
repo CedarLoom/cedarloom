@@ -66,7 +66,7 @@ console.log(JSON.stringify(cmd === 'status' ? { job: id, status: id === 'busy' ?
 `);
 const busy = { job: 'busy', runtime, repo: 'o/x', pr: 3, followUp: true, branch: 'feat/3-x', started: new Date().toISOString() };
 const jobs = (list) => writeFileSync(join(dir, 'jobs.json'), JSON.stringify(list));
-const memory = (red) => ({ scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), readyLabelled: new Set(), readyWaits: new Set(), labelers: new Map(), red, empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), refused: new Set(), machine: { incident: null } });
+const memory = (red) => ({ scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), readyWaits: new Set(), labelers: new Map(), red, empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), refused: new Set(), machine: { incident: null } });
 // The log lines of one cycle, and the gh calls it made.
 const run = (red) => {
   writeFileSync(calls, '');

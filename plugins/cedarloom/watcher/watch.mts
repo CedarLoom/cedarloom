@@ -161,7 +161,13 @@ export function workerEnd(s: { status: string; result: { question: string | null
 
 // The heading of the comment with which the watcher removes a stale cl:session (staleSession); sessionEnd reads it back.
 export const RELEASED = 'CedarLoom released this pull request:';
-export const releaseComment = (hours: number) => `${RELEASED} it had \`${SESSION}\` with no CedarLoom worker on it and no push, comment or review for ${hours} hours, so the session that set the label is taken as gone. The watcher follows it up and merges it by its usual rules from now on. To hold it while you work on it, add \`${SESSION}\` again and push, comment or review at least every ${hours} hours.`;
+// A pull request whose branch has a worktree on this machine (staleSession's seen) is released after WORKTREE_MINUTES.
+export const WORKTREE_MINUTES = 30;
+export const releaseComment = (hours: number, worktree: boolean) => {
+  const quiet = worktree ? `no process in its branch's worktree on the watcher's machine and no push, comment or review for ${WORKTREE_MINUTES} minutes` : `no push, comment or review for ${hours} hours`;
+  const hold = worktree ? 'keep a process working in that worktree' : `push, comment or review at least every ${hours} hours`;
+  return `${RELEASED} it had \`${SESSION}\` with no CedarLoom worker on it and ${quiet}, so the session that set the label is taken as gone. The watcher follows it up and merges it by its usual rules from now on. To hold it while you work on it, add \`${SESSION}\` again and ${hold}.`;
+};
 
 // The comment for a follow-up on review threads that waits for room, or null: one for other reasons gets none, and a head with this
 // comment by the watcher's own login (self) gets no second. Why it waits stays in the local log, which names the machine's state.
@@ -175,11 +181,13 @@ export function heldThreads(d: Decision, head: string, texts: Text[], self: stri
 
 // Whether pr's cl:session outlived the session that set it: no worker the watcher tracks runs (running) or waits (waiting) on it,
 // nothing but the label would keep the watcher from handling it and it has no needs-owner (it stays the owner's), and pr has not changed for
-// hours (updatedAt, which every push, comment and review moves; an unreadable one counts as new).
-export function staleSession(pr: Pr, c: { running: boolean; waiting: boolean; mergers: string[]; hours: number; now: number }): boolean {
+// hours (updatedAt, which every push, comment and review moves; an unreadable one counts as new). seen: when its branch has a worktree on
+// this machine, the last time a process was seen working in it; then pr goes once neither seen nor updatedAt is WORKTREE_MINUTES recent.
+export function staleSession(pr: Pr, c: { running: boolean; waiting: boolean; mergers: string[]; hours: number; now: number; seen?: number | undefined }): boolean {
   const labels = pr.labels.filter((l) => l.name.toLowerCase() !== SESSION);
-  return labels.length < pr.labels.length && !c.waiting && !labelled(pr) && held({ ...pr, labels }, c.running, false, false, c.mergers) === null
-    && c.now - Date.parse(pr.updatedAt) >= c.hours * 60 * 60_000;
+  const quiet = c.seen === undefined ? c.now - Date.parse(pr.updatedAt) >= c.hours * 60 * 60_000
+    : c.now - Math.max(c.seen, Date.parse(pr.updatedAt)) >= WORKTREE_MINUTES * 60_000;
+  return labels.length < pr.labels.length && !c.waiting && !labelled(pr) && held({ ...pr, labels }, c.running, false, false, c.mergers) === null && quiet;
 }
 
 // When the last session on the pull request ended, for decide's baseline. labelled, unlabelled: cl:session's last addition and

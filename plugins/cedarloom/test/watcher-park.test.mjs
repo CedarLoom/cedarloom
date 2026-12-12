@@ -38,7 +38,7 @@ if (cmd === 'stop') console.log(JSON.stringify({ job: id, stopped: true }));
 else console.log(readFileSync(${JSON.stringify(join(state, 'status-'))} + id + '.json', 'utf8'));
 `);
 const status = (id, s) => writeFileSync(join(state, `status-${id}.json`), JSON.stringify({ job: id, ...s }));
-const memory = () => ({ scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), readyLabelled: new Set(), labelers: new Map(), red: new Map(), prFiles: new Map(), empty: new Set(), reviewsAsked: new Map() });
+const memory = () => ({ scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), red: new Map(), prFiles: new Map(), empty: new Set(), reviewsAsked: new Map() });
 // The gh calls of one cycle.
 const run = () => {
   writeFileSync(calls, '');

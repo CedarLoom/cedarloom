@@ -356,13 +356,30 @@ test('watch: a cl:session pull request with no worker and 3 quiet hours is relea
   assert.equal(staleSession(pr({ ...held, labels: [{ name: 'cl:session' }, { name: 'needs-owner' }] }), c), false);
   // The released session ended at the removal, but the review it left unanswered still starts a follow-up.
   const review = say('collab', 'COLLABORATOR', 'rename this', '2026-12-01T09:30:00Z', 'review comment');
-  const release = say('me', 'OWNER', `${releaseComment(2)}${AGENT}`, '2026-12-01T12:00:00Z');
+  const release = say('me', 'OWNER', `${releaseComment(2, false)}${AGENT}`, '2026-12-01T12:00:00Z');
   const end = sessionEnd([review, release], 'me', '2026-12-01T08:00:00Z', '2026-12-01T12:00:01Z', '2026-12-01T07:00:00Z');
   assert.equal(end, '2026-12-01T07:00:00Z');
   assert.equal(decide(pr(), ctx({ texts: [review, release], sessionEnd: end })).action, 'follow-up');
   // A later session's own end counts, and so does a live session's end after a removal that failed.
   assert.equal(sessionEnd([review, release], 'me', '2026-12-01T12:30:00Z', '2026-12-01T13:00:00Z', '2026-12-01T12:00:01Z'), '2026-12-01T13:00:00Z');
   assert.equal(sessionEnd([review, release], 'me', '2026-12-01T08:00:00Z', '2026-12-01T14:00:00Z', null), '2026-12-01T14:00:00Z');
+});
+
+test('watch: a cl:session pull request with a worktree here and no process in it goes stale after 30 minutes', () => {
+  const held = pr({ labels: [{ name: 'cl:session' }], updatedAt: '2026-12-01T11:00:00Z' });
+  const c = { running: false, waiting: false, mergers: ['me'], hours: 2, now: Date.parse('2026-12-01T12:00:00Z') };
+  assert.equal(staleSession(held, { ...c, seen: Date.parse('2026-12-01T11:30:00Z') }), true);
+  assert.equal(staleSession(held, { ...c, seen: Date.parse('2026-12-01T11:31:00Z') }), false);
+  assert.equal(staleSession(pr({ ...held, updatedAt: '2026-12-01T11:31:00Z' }), { ...c, seen: Date.parse('2026-12-01T11:00:00Z') }), false);
+  assert.equal(staleSession(held, { ...c, running: true, seen: Date.parse('2026-12-01T11:00:00Z') }), false);
+  // Without a worktree here, an hour's quiet is short of sessionHours.
+  assert.equal(staleSession(held, c), false);
+});
+
+test('watch: a live process keeps cl:session past sessionHours', () => {
+  const now = Date.parse('2026-12-01T12:00:00Z');
+  const held = pr({ labels: [{ name: 'cl:session' }], updatedAt: '2026-12-01T06:00:00Z' });
+  assert.equal(staleSession(held, { running: false, waiting: false, mergers: ['me'], hours: 2, now, seen: now }), false);
 });
 
 test('watch: a run that lost a runner is rerun in place of a worker, a code failure brings its step log to the brief', () => {

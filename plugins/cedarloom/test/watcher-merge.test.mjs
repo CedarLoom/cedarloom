@@ -99,7 +99,7 @@ test('watcher merge: a head that moved since the gate judged it is not merged', 
   assert.deepEqual(gh.filter((c) => c.startsWith('pr merge')), []);
 });
 
-const memory = () => ({ scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), readyLabelled: new Set(), readyWaits: new Set(), labelers: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), refused: new Set(), machine: { incident: null } });
+const memory = () => ({ scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), readyWaits: new Set(), labelers: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), refused: new Set(), machine: { incident: null } });
 // The log lines of one cycle on pull request n of o/a, which GitHub reads as conflicting with main.
 const conflicting = (n) => {
   const branch = `feat/${n}-x`;

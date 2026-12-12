@@ -8,7 +8,7 @@
 import { execFile, execFileSync, spawn } from 'node:child_process';
 import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, statfsSync, statSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
-import { dirname, isAbsolute, join } from 'node:path';
+import { dirname, isAbsolute, join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { jobContainers, program, readJob, removeContainers, running as workerRuns, startTime } from '../adapter/plain.mts';
 import { runs } from '../adapter/hosts.mts';
@@ -33,7 +33,7 @@ import { parkedBehind, paths, pick, priority, PRIORITIES, size, tier, workerBrie
 import { supervise } from './supervisor.mts';
 import { closing, tokensOf, type Calls, type Event, type Outcome, type Tokens } from './tasks.mts';
 import { kept, mergesSince, runBrief, runReport, RUNS, runTitle, scheduled, trigger, type Kept, type Run, type Schedules } from './schedules.mts';
-import { brief, changedOwners, codeOwners, conflicted, countLine, decide, greenWait, held, heldThreads, infraReruns, isRed, labelComment, NEEDS_OWNER, NO_TRY, OUT_OF_TIME, PARKED, parked, PAUSED, POLL, QUESTION, questionComment, QUICK_MINUTES, rateGate, redBrief, releaseComment, reruns, reviewers, rulesetTeams, sensitiveFiles, SESSION, sessionEnd, skipReason, staleSession, NOT_PASSED, stepLog, wantsReview, watchable, weakenedTests, workerEnd, type Decision, type DefaultHead, type Green, type Listed, type Pr, type RequiredReviewer, type RunJob, type StepLog, type Text, type Thread, type Trust, type WorkflowRun } from './watch.mts';
+import { brief, changedOwners, codeOwners, conflicted, countLine, decide, greenWait, held, heldThreads, infraReruns, isRed, labelComment, NEEDS_OWNER, NO_TRY, OUT_OF_TIME, PARKED, parked, PAUSED, POLL, QUESTION, questionComment, QUICK_MINUTES, rateGate, redBrief, releaseComment, reruns, reviewers, rulesetTeams, sensitiveFiles, SESSION, sessionEnd, skipReason, staleSession, NOT_PASSED, WORKTREE_MINUTES, stepLog, wantsReview, watchable, weakenedTests, workerEnd, type Decision, type DefaultHead, type Green, type Listed, type Pr, type RequiredReviewer, type RunJob, type StepLog, type Text, type Thread, type Trust, type WorkflowRun } from './watch.mts';
 
 // pr: its pull request, for a fix worker once it opened one; alerts: the alert keys a fix worker fixes; red: the red default branch
 // commit a fix worker fixes; issue: the owner issue of the failed fix job a fix worker retries, a red fix worker's owner issue, or the
@@ -719,8 +719,10 @@ function countJob(job: Job, jobs: Job[]) {
 // the open pull requests the watcher's workers opened (mine), which count toward maxOpenPullRequests while they lack needs-owner, read as a
 // start checks its room since a follow-up's resume removes the label, the heads of its open pull requests, and its limits; refused: the
 // hosts that refused a worker's start or work since the watcher started, which get no start until it restarts; noResult: per host, its
-// workers in a row that ended without a result (NO_RESULT_ENDS), and until when it gets no start after them.
-type Memory = { scoped: Map<string, { repo: string; mine: Pick<Pr, 'labels'>[]; heads: string[]; limits: Limits }>; seen: Map<string, string>; green: Map<string, Green>; labelled: Set<string>; alerted: Map<string, number>; issuesRead: Map<string, number>; asked?: boolean; discovered: Map<string, { at: number; listed: Listed[] }>; unanswered: Map<string, { state: string; reason: string }>; readyLabelled: Set<string>; labelers: Map<string, { updatedAt: string; login: string | null }>; red: Map<string, { oid: string; checked?: true; issue?: number; body?: string; fixed?: true }>; empty: Set<string>; reviewsAsked: Map<string, string>; prFiles: Map<string, { head: string; files: string[] }>; readyWaits: Set<string>; refused: Set<Host>; noResult?: Map<Host, { ends: number; until: number }>; clock?: { wall: number; mono: number }; watching?: number; cleaned?: number; self?: string; machine: { incident: Incident | null } };
+// workers in a row that ended without a result (NO_RESULT_ENDS), and until when it gets no start after them; sessionSeen: per cl:session
+// pull request whose branch has a worktree on this machine, by key(repo, n), when a process was last seen in it, or since when the
+// worktree is known (staleSession's seen).
+type Memory = { scoped: Map<string, { repo: string; mine: Pick<Pr, 'labels'>[]; heads: string[]; limits: Limits }>; seen: Map<string, string>; green: Map<string, Green>; labelled: Set<string>; alerted: Map<string, number>; issuesRead: Map<string, number>; asked?: boolean; discovered: Map<string, { at: number; listed: Listed[] }>; unanswered: Map<string, { state: string; reason: string }>; readyLabelled: Set<string>; labelers: Map<string, { updatedAt: string; login: string | null }>; red: Map<string, { oid: string; checked?: true; issue?: number; body?: string; fixed?: true }>; empty: Set<string>; reviewsAsked: Map<string, string>; prFiles: Map<string, { head: string; files: string[] }>; readyWaits: Set<string>; refused: Set<Host>; sessionSeen: Map<string, number>; noResult?: Map<Host, { ends: number; until: number }>; clock?: { wall: number; mono: number }; watching?: number; cleaned?: number; self?: string; machine: { incident: Incident | null } };
 const LABELS = [[SESSION, 'A session works on this pull request'], [NEEDS_OWNER, 'Waits for the owner'], [PARKED, 'A parked draft: CedarLoom resumes it once no other open pull request changes its hot files']] as const;
 // GitHub reads the first of these that exists.
 const CODEOWNERS = ['.github/CODEOWNERS', 'CODEOWNERS', 'docs/CODEOWNERS'];
@@ -1089,6 +1091,31 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
   const files = prs.some(ours) ? openFiles(repo, prs, poll) : [];
   const open = prs.map((pr, i) => ({ by: `#${pr.number}`, files: files[i]?.files ?? [], number: pr.number, parked: ours(pr) }));
   const parkedBy = new Map(prs.filter(ours).map((pr) => [pr.number, parkedBehind(pr.number, open, cfg.hotFiles)]));
+  // The clone's worktrees and the working folders of this machine's processes, read once a cl:session pull request needs them.
+  let worktrees: Worktree[] | undefined;
+  let folders: string[] | undefined;
+  let unread = false;
+  const seenAt = (pr: Pr): number | undefined => {
+    const k = key(repo, pr.number);
+    if (!pr.labels.some((l) => l.name.toLowerCase() === SESSION) || pr.isCrossRepository) { poll.sessionSeen.delete(k); return undefined; }
+    // A failed read holds a label whose worktree the watcher has seen, and leaves the others to the sessionHours rule.
+    if (unread) return poll.sessionSeen.has(k) ? Date.now() : undefined;
+    try {
+      const all = (worktrees ??= worktreesOf(repo, path));
+      const dir = all.find((w) => w.branch === pr.headRefName && MATCHABLE.test(w.dir))?.dir;
+      if (dir === undefined) { poll.sessionSeen.delete(k); return undefined; }
+      folders ??= cwds();
+      // A folder belongs to the innermost worktree that holds it, as an agent worktree inside the clone's own.
+      const owner = (f: string) => all.filter((w) => f === w.dir || f.startsWith(w.dir + sep)).reduce((a, w) => w.dir.length > a.length ? w.dir : a, '');
+      if (!poll.sessionSeen.has(k) || folders.some((f) => owner(f) === dir)) poll.sessionSeen.set(k, Date.now());
+      poll.seen.delete(`${repo} session worktrees`);
+      return poll.sessionSeen.get(k);
+    } catch (e) {
+      unread = true;
+      note(poll, `${repo} session worktrees`, `not read: ${message(e)}`);
+      return poll.sessionSeen.has(k) ? Date.now() : undefined;
+    }
+  };
   for (const pr of prs) {
     // After a rate limit the rest of this poll leaves GitHub alone: the next poll reads the repository again.
     if (ghRun.paused()) throw new Error('GitHub calls paused after a rate limit, the rest of this repository waits for the next poll');
@@ -1097,11 +1124,13 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
       const running = poll.running.has(key(repo, pr.number)) || poll.running.has(branchKey(repo, pr.headRefName));
       const waiting = poll.waiting.get(key(repo, pr.number));
       // A cl:session its session left behind: the comment first, so a failed removal posts it again only once the pull request is quiet again.
-      if (staleSession(pr, { running, waiting: waiting !== undefined, mergers, hours: cfg.sessionHours, now: Date.now() })) {
-        comment(repo, pr.number, releaseComment(cfg.sessionHours));
+      const seen = seenAt(pr);
+      if (staleSession(pr, { running, waiting: waiting !== undefined, mergers, hours: cfg.sessionHours, now: Date.now(), seen })) {
+        comment(repo, pr.number, releaseComment(cfg.sessionHours, seen !== undefined));
         dropLabel(repo, pr.number, SESSION);
         pr.labels = pr.labels.filter((l) => l.name.toLowerCase() !== SESSION);
-        log(`${at}: ${SESSION} removed, no worker on it and quiet for ${cfg.sessionHours} hours`);
+        poll.sessionSeen.delete(key(repo, pr.number));
+        log(`${at}: ${SESSION} removed, no worker on it and quiet for ${seen === undefined ? `${cfg.sessionHours} hours` : `${WORKTREE_MINUTES} minutes, no process in its worktree`}`);
       }
       const quiet = poll.unanswered.get(at);
       const state = JSON.stringify([pr.updatedAt, pr.mergeable, pr.mergeStateStatus, pr.reviewDecision, pr.statusCheckRollup, defaultHead?.oid, cfg.resumeOnReply, cfg.trustedAuthors, running, waiting !== undefined, parkedBy.get(pr.number)]);
@@ -2102,6 +2131,22 @@ function cwds(): string[] {
   return exec(program('lsof'), ['-n', '-w', '-d', 'cwd', '-F', 'n']).split('\n').filter((l) => l.startsWith('n')).map((l) => l.slice(1));
 }
 
+// The worktrees of repo's clone on this machine, each folder in the case on disk, as lsof and /proc report it, with its branch or null
+// when detached; none without a clone. A folder gone (prunable) is left out. MATCHABLE: a folder the process check can match, as in
+// cleanAgentWorktrees.
+type Worktree = { dir: string; branch: string | null };
+const MATCHABLE = /^[\x20-\x5b\x5d-\x7e]+$/;
+function worktreesOf(repo: string, path: string | undefined): Worktree[] {
+  const clone = cloneOf(repo, path, false);
+  if (clone === undefined) return [];
+  return hookFreeGit(clone)('worktree', 'list', '--porcelain', '-z').split('\0\0').map((record) => record.split('\0')).flatMap((lines) => {
+    const listed = lines.find((l) => l.startsWith('worktree '))?.slice('worktree '.length);
+    if (!listed || lines.some((l) => l.startsWith('prunable'))) return [];
+    const branch = lines.find((l) => l.startsWith('branch refs/heads/'))?.slice('branch refs/heads/'.length) ?? null;
+    try { return [{ dir: realpathSync.native(listed), branch }]; } catch { return []; }
+  });
+}
+
 // The paths every process of this user holds open, working folders included, from one lsof run; none, logged, when lsof fails.
 const openPaths = (kept: string) => {
   try { return heldPaths(exec(program('lsof'), ['-n', '-P', '-w', '-F', 'n'])); } catch (e) { log(`cleanup: open files not read, ${kept} kept: ${message(e)}`); return undefined; }
@@ -2260,7 +2305,7 @@ async function run() {
   const listening = listeners(program('gh'), env(), wake.hint, log);
   // On a stop and on a crash; a watcher killed hard leaves them to `stop` (the supervisor's process group) or to their 1-hour timeout.
   process.on('exit', listening.stopAll);
-  const memory: Memory = { scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), readyLabelled: new Set(), labelers: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Set(), refused: new Set(), machine: { incident: null } };
+  const memory: Memory = { scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), readyLabelled: new Set(), labelers: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Set(), refused: new Set(), sessionSeen: new Map(), machine: { incident: null } };
   // `poll` wakes it as an event does, and its poll reads the ready issues too; with a handler Node also opens no inspector on the signal.
   process.on('SIGUSR1', () => { memory.asked = true; wake.hint(); });
   try { writeJson(WATCHER, self); } catch (e) { log(`watcher.json not written: ${message(e)}`); }
@@ -2314,7 +2359,8 @@ function start() {
   const running = lead(w);
   if (running) throw new Error(`a watcher runs already (process ${running.pid})`);
   const out = openSync(join(DIR, 'watcher.log'), 'a');
-  const child = spawn(process.execPath, [SELF, 'supervise'], { detached: true, stdio: ['ignore', out, out], windowsHide: true });
+  // In the state folder: a watcher started inside a worktree would count as a process working in it (staleSession).
+  const child = spawn(process.execPath, [SELF, 'supervise'], { cwd: DIR, detached: true, stdio: ['ignore', out, out], windowsHide: true });
   child.on('error', () => {});
   closeSync(out);
   if (child.pid === undefined) throw new Error('the watcher did not start');
