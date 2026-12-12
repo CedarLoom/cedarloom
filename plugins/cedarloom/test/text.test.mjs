@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
@@ -169,4 +169,35 @@ test('template takes the checkout\'s own, else the owner\'s default, and says wh
   mkdirSync(linkedFolder);
   symlinkSync(outside, join(linkedFolder, '.github'));
   assert.throws(() => template('pr', 'acme', linkedFolder, gh), { message: /\.github is a link$/ });
+});
+
+// The exit status of text.mts ready on body.
+const readyExit = (body) => {
+  const root = mkdtempSync(join(tmpdir(), 'text-ready-'));
+  writeFileSync(join(root, 'body.md'), body);
+  const { status } = spawnSync(process.execPath, [fileURLToPath(new URL('../skills/workflow/text.mts', import.meta.url)), 'ready', join(root, 'body.md')]);
+  rmSync(root, { recursive: true });
+  return status;
+};
+const item = 'The tests pass. Check: `node --test plugins/cedarloom/test/text.test.mjs`';
+// 31 words as prose counts them: a code span is one word.
+const spec = (done = [item], size = 'M', extra = '') => `**Goal:** The ready check passes this body.\n\n**Why:** A spec within every rule starts a worker.\n\n**Done when:**\n${done.map((d) => `- ${d}`).join('\n')}\n\n**Size:** ${size}\n\n**Not in scope:**\n\n- Running the checks.\n${extra}`;
+const span = '`node a b c d e f g h i j k l m n o p`';
+
+test('ready size: Size L, 201 words and five done items exit 1; 200 words with long code spans exit 0', () => {
+  assert.equal(readyExit(spec([item], 'L')), 1);
+  assert.equal(readyExit(spec([item], 'M', `\n${span} ${'word '.repeat(169)}\n`)), 1);
+  assert.equal(readyExit(spec([item, item, item, item, item])), 1);
+  assert.equal(readyExit(spec([item], 'M', `\n${span} ${'word '.repeat(168)}\n`)), 0);
+});
+
+test('ready refuses an item without a check, a left-over HTML comment and an open question', () => {
+  assert.equal(readyExit(spec(['The tests pass.'])), 1);
+  assert.equal(readyExit(spec([item], 'M', '\n<!-- Name what is out of scope. -->\n')), 1);
+  assert.equal(readyExit(spec([item, 'Should the check also lint the title? Check: `true`?'])), 1);
+  assert.equal(readyExit(spec([item, 'The check runs. Check: `true`'], 'M', '\nThe comment `<!--` inside code passes.\n')), 0);
+});
+
+test('ready passes a body within every rule', () => {
+  assert.equal(readyExit(spec()), 0);
 });
