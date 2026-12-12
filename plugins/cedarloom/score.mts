@@ -20,22 +20,23 @@ const SCORERS = fileURLToPath(new URL('scorers', import.meta.url));
 const SESSION = /^[\w-]{1,100}$/;
 // The worker kinds whose jobs are graded, as tasks.mts names them.
 const WORKERS = ['build', 'follow-up', 'conflict', 'fix'];
-// The most characters of a condensed transcript, and of one message, tool input or error in it.
+// The most characters of the condensed transcripts of a run, and of one message, tool input or error in them.
 const MAX = 200_000;
 const PART = 2_000;
-// The hosts a judge runs on, each with its print mode's arguments after the program: no tool, hook, MCP server or kept session.
+// The hosts a judge runs on, each with its print mode's arguments after the program: no hook, MCP server, user config or kept session,
+// and no tool on Claude Code; Codex keeps its shell in its read-only sandbox.
 // shortcut: Antigravity and OpenCode judges are not run; add their print mode once one is the only other vendor a user enables.
 const JUDGE_ARGS: Record<string, (c: Candidate) => string[]> = {
   claude: (c) => ['-p', '--output-format', 'text', '--no-session-persistence', '--setting-sources', 'user', '--strict-mcp-config', '--settings', '{"disableAllHooks":true}', '--model', c.model, ...(c.effort ? ['--effort', c.effort] : []), '--tools', ''],
-  codex: (c) => ['exec', '--sandbox', 'read-only', '--skip-git-repo-check', '--ephemeral', '-m', c.model, ...(c.effort ? ['-c', `model_reasoning_effort="${c.effort}"`] : []), '-'],
+  codex: (c) => ['exec', '--sandbox', 'read-only', '--skip-git-repo-check', '--ephemeral', '--ignore-user-config', '-m', c.model, ...(c.effort ? ['-c', `model_reasoning_effort="${c.effort}"`] : []), '-'],
 };
 
 type Candidate = { host: string; model: string; effort?: string };
 // A judge answers a prompt on a candidate with its text.
-export type Judge = (c: Candidate, prompt: string) => string;
+type Judge = (c: Candidate, prompt: string) => string;
 // One graded run: a watcher job (job and repo set) or a local session (both null).
 type Run = { job: string | null; repo: string | null; issue: number | null; pr: number | null; sessions: string[]; builder: string | null; transcripts: string[] };
-export type Row = { at: string; scorer: string; label: string; score: number; passed: boolean; reason: string; repo: string | null; issue: number | null; pr: number | null; job: string | null; sessions: string[]; judge: Candidate };
+type Row = { at: string; scorer: string; label: string; score: number; passed: boolean; reason: string; repo: string | null; issue: number | null; pr: number | null; job: string | null; sessions: string[]; judge: Candidate };
 type Env = Record<string, string | undefined>;
 // The parts of a transcript line condense() reads.
 type Block = { type?: unknown; text?: unknown; name?: unknown; id?: unknown; input?: Record<string, unknown>; tool_use_id?: unknown; is_error?: unknown; content?: unknown };
@@ -49,8 +50,8 @@ const blocksOf = (content: unknown): Block[] => (Array.isArray(content) ? conten
 const textOf = (content: unknown): string => (typeof content === 'string' ? content : blocksOf(content).flatMap((b) => (b.type === 'text' && typeof b.text === 'string' ? [b.text] : [])).join('\n'));
 
 // The scorers of folder, each checked as cedarloom lint checks it; a file with an error, or a name given twice, refuses them all.
-export function readScorers(folder = SCORERS): Scorer[] {
-  const scorers = readdirSync(folder).sort().map((slug) => {
+function readScorers(folder = SCORERS): Scorer[] {
+  const scorers = readdirSync(folder, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name).sort().map((slug) => {
     const file = join(folder, slug, 'scorer.md');
     const { scorer, findings } = scorerOf(file, readFileSync(file, 'utf8'));
     if (!scorer) throw new Error(findings.filter((f) => f.level === 'error').map((f) => `${f.file}${f.line === null ? '' : `:${f.line}`}: ${f.message}`).join('\n'));
@@ -96,9 +97,11 @@ export function condense(transcript: string): string {
     }
   }
   out.push('diff stat:', ...(stat.size ? [...stat].map(([path, { added, removed }]) => `${path} +${added} -${removed}`) : ['no file changed']));
-  const text = out.join('\n');
-  return text.length > MAX ? `${text.slice(0, MAX / 2)}\n[${text.length - MAX} characters left out]\n${text.slice(-MAX / 2)}` : text;
+  return out.join('\n');
 }
+
+// The text with its middle left out past MAX characters.
+const capped = (text: string) => (text.length > MAX ? `${text.slice(0, MAX / 2)}\n[${text.length - MAX} characters left out]\n${text.slice(-MAX / 2)}` : text);
 
 // The judge of a run whose builder ran on builder: the light role's first candidate on a judge host of another vendor than the builder's,
 // else its first on a judge host. shortcut: a host stands for its vendor, so an Antigravity or OpenCode model of the builder's vendor counts as another.
@@ -108,7 +111,7 @@ export function judgeOf(light: { candidates: Candidate[] }, builder: string | nu
 }
 
 // Whether the job falls in the sample of percent: a hash of its id, so every scorer and every run of score.mts picks the same jobs.
-export const sampled = (job: string, percent: number) => createHash('sha256').update(job).digest().readUInt32BE(0) % 10_000 < percent * 100;
+const sampled = (job: string, percent: number) => createHash('sha256').update(job).digest().readUInt32BE(0) % 10_000 < percent * 100;
 
 const prompt = (scorer: Scorer, transcript: string) => [
   'You grade one finished run of a coding agent by the rubric below. Answer with one line of JSON and nothing else:',
@@ -126,19 +129,20 @@ const prompt = (scorer: Scorer, transcript: string) => [
   '</run>',
 ].join('\n');
 
-// The judge's label and reason from its answer: the last JSON object with a label of scorer. The reason loses control characters.
-export function verdict(answer: string, scorer: Scorer): { label: string; score: number; reason: string } {
-  for (const found of [...answer.matchAll(/\{[^{}]*\}/g)].toReversed()) {
-    let value;
-    try { value = JSON.parse(found[0]); } catch { continue; }
+// The judge's label and reason from its answer: the last line holding a JSON object, from its first { to its last }, with a label of
+// scorer. The reason loses control characters.
+function verdict(answer: string, scorer: Scorer): { label: string; score: number; reason: string } {
+  for (const line of answer.split('\n').toReversed()) {
+    let value: { label?: unknown; reason?: unknown } | null;
+    try { value = JSON.parse(line.slice(line.indexOf('{'), line.lastIndexOf('}') + 1)) as typeof value; } catch { continue; }
     const label = scorer.labels.find((l) => l.value === value?.label);
-    if (label) return { label: label.value, score: label.score, reason: cut(String(value.reason ?? '').replace(/[\p{Cc}\p{Cf}]/gu, ' ').trim(), 500) };
+    if (label) return { label: label.value, score: label.score, reason: cut(String(value?.reason ?? '').replace(/[\p{Cc}\p{Cf}]/gu, ' ').trim(), 500) };
   }
   throw new Error(`the judge named no label of ${scorer.name}`);
 }
 
 // The judge on its host's CLI, in an empty folder so no project instructions load, with the prompt on stdin.
-export const runJudge: Judge = (c, text) => {
+const runJudge: Judge = (c, text) => {
   const file = program(PROGRAMS[c.host as keyof typeof PROGRAMS]);
   if (!file) throw new Error(`${c.host}: its program ${PROGRAMS[c.host as keyof typeof PROGRAMS]} is not on PATH`);
   const dir = mkdtempSync(join(tmpdir(), 'cedarloom-judge-'));
@@ -160,21 +164,27 @@ function transcriptOf(env: Env, id: string): string | undefined {
   return undefined;
 }
 
-type Options = { env?: Env; project?: string; since?: string; sessions?: string[]; judge?: Judge; now?: () => Date; log?: (line: string) => void };
+type Options = { env?: Env; since?: string; sessions?: string[]; judge?: Judge; now?: () => Date; log?: (line: string) => void };
 
-// Grades the runs and appends each row to scores.jsonl as it comes; returns the rows. With features.judge off it grades nothing. A
-// session given is graded by every scorer of scoring.scorers; a job ended since since (7 days back by default) on Claude Code, in
-// scoring.sample percent times the scorer's samplingRate, once per scorer.
-export function score({ env = process.env, project = '.', since, sessions = [], judge = runJudge, now = () => new Date(), log = console.error }: Options = {}): Row[] {
-  const config = resolveConfig({ project, env });
-  if (!config.features.judge) {
-    log('features.judge is off: nothing graded. Turn it on in the user or local config: cedarloom config set features.judge true');
-    return [];
-  }
+// Grades the runs and appends each row to scores.jsonl as it comes; returns the rows. Each run takes features.judge, scoring and
+// models.light from the user config and its repository's section, a local session from the user config alone, never from a project
+// config. A session given is graded by every scorer of scoring.scorers. A worker job of Claude Code that ended since since (7 days
+// back by default) is graded in scoring.sample percent times the scorer's samplingRate, once per scorer; a job that stopped at its
+// usage limit is graded with the run that continued it, by all their sessions.
+export function score({ env = process.env, since, sessions = [], judge = runJudge, now = () => new Date(), log = console.error }: Options = {}): Row[] {
+  const configs = new Map<string | null, ReturnType<typeof resolveConfig>>();
+  const configOf = (repo: string | null) => {
+    if (!configs.has(repo)) configs.set(repo, resolveConfig({ project: null, ...(repo === null ? {} : { repo }), env }));
+    return configs.get(repo)!;
+  };
+  const off = new Set<string | null>();
+  const on = (repo: string | null) => {
+    if (configOf(repo).features.judge) return true;
+    if (!off.has(repo)) log(`${repo ?? 'local sessions'}: features.judge is off, not graded. Turn it on in the user or local config: cedarloom config set features.judge true`);
+    off.add(repo);
+    return false;
+  };
   const all = readScorers();
-  const missing = (config.scoring.scorers ?? []).filter((n) => !all.some((s) => s.name === n));
-  if (missing.length) throw new Error(`scoring.scorers: no scorer named ${missing.join(', ')}; the scorers are ${all.map((s) => s.name).join(', ')}`);
-  const scorers = all.filter((s) => config.scoring.scorers?.includes(s.name) ?? true);
   const file = join(state(env), 'scores.jsonl');
   const key = (run: { job: string | null; sessions: string[] }, scorer: string) => `${run.job ?? run.sessions.join(' ')}\0${scorer}`;
   const done = new Set<string>();
@@ -183,27 +193,33 @@ export function score({ env = process.env, project = '.', since, sessions = [], 
       try { const row = JSON.parse(line) as Row; done.add(key(row, row.scorer)); } catch { /* a line a crash cut off */ }
     }
   } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; }
-  const runs: Run[] = sessions.length
-    ? sessions.map((s) => {
+  const ended = read(join(state(env), 'watcher', 'tasks.jsonl')).flatMap((e) => (e.event === 'ended' && WORKERS.includes(e.kind) ? [e] : []));
+  const runs: (Run & { chain: string | null })[] = sessions.length
+    ? (on(null) ? sessions : []).map((s) => {
       const transcript = s.endsWith('.jsonl') ? readFileSync(s, 'utf8') : SESSION.test(s) ? transcriptOf(env, s) : undefined;
       if (transcript === undefined) throw new Error(`--session ${s}: no Claude Code transcript of that id`);
-      return { job: null, repo: null, issue: null, pr: null, sessions: [s], builder: 'claude', transcripts: [transcript] };
+      return { job: null, chain: null, repo: null, issue: null, pr: null, sessions: [s], builder: 'claude', transcripts: [transcript] };
     })
-    : read(join(state(env), 'watcher', 'tasks.jsonl')).flatMap((e) => {
-      if (e.event !== 'ended' || !WORKERS.includes(e.kind) || e.at < (since ?? sinceOf('7d'))) return [];
+    : ended.flatMap((e) => {
+      if (e.outcome === 'limit' || e.at < (since ?? sinceOf('7d'))) return [];
       // shortcut: only Claude Code transcripts are read, so Codex and Antigravity jobs go ungraded; read theirs as scan.mts does.
-      if (e.host !== 'claude' || !e.sessions?.length) return [];
-      const transcripts = e.sessions.map((id) => (SESSION.test(id) ? transcriptOf(env, id) : undefined));
+      if (e.host !== 'claude' || !e.sessions?.length || !on(e.repo)) return [];
+      const chain = e.first ?? e.job;
+      const ids = ended.filter((x) => (x.first ?? x.job) === chain).flatMap((x) => x.sessions ?? []);
+      const transcripts = ids.map((id) => (SESSION.test(id) ? transcriptOf(env, id) : undefined));
       if (transcripts.includes(undefined)) { log(`${e.job}: a transcript of its sessions is gone, not graded`); return []; }
-      return [{ job: e.job, repo: e.repo, issue: e.issue, pr: e.pr, sessions: e.sessions, builder: e.host, transcripts: transcripts as string[] }];
+      return [{ job: e.job, chain, repo: e.repo, issue: e.issue, pr: e.pr, sessions: ids, builder: e.host, transcripts: transcripts as string[] }];
     });
   const rows: Row[] = [];
   for (const run of runs) {
-    const due = scorers.filter((s) => !done.has(key(run, s.name)) && (run.job === null || sampled(run.job, (config.scoring.sample * s.samplingRate) / 100)));
+    const config = configOf(run.repo);
+    const missing = (config.scoring.scorers ?? []).filter((n) => !all.some((s) => s.name === n));
+    if (missing.length) throw new Error(`scoring.scorers: no scorer named ${missing.join(', ')}; the scorers are ${all.map((s) => s.name).join(', ')}`);
+    const due = all.filter((s) => (config.scoring.scorers?.includes(s.name) ?? true) && !done.has(key(run, s.name)) && (run.chain === null || sampled(run.chain, (config.scoring.sample * s.samplingRate) / 100)));
     if (!due.length) continue;
     const c = judgeOf(config.models.light, run.builder);
     if (!c) throw new Error('models.light names no candidate on claude or codex, the hosts a judge runs on');
-    const transcript = run.transcripts.map((t, i) => `session ${run.sessions[i]}:\n${condense(t)}`).join('\n\n');
+    const transcript = capped(run.transcripts.map((t, i) => `session ${run.sessions[i]}:\n${condense(t)}`).join('\n\n'));
     for (const scorer of due) {
       let graded;
       try { graded = verdict(judge(c, prompt(scorer, transcript)), scorer); } catch (e) { log(`${run.job ?? run.sessions.join(' ')}: ${scorer.name} not graded: ${(e as Error).message.split('\n')[0]}`); continue; }

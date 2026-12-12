@@ -214,7 +214,7 @@ function commandFindings(file: string, text: string): Finding[] {
 
 // An Open Factory Spec scorer file (https://github.com/warpdotdev/open-factory-spec, SPEC.md 5.7 and schemas/scorer.schema.json):
 // its front matter keys besides x- ones, and a label's.
-export const SCORER = /(^|\/)scorers\/[^/]+\/scorer\.md$/;
+const SCORER = /(^|\/)scorers\/[^/]+\/scorer\.md$/;
 const SCORER_KEYS = ['name', 'description', 'workers', 'stages', 'scopeMode', 'output', 'labels', 'passingScore', 'samplingRate', 'model', 'runner', 'secrets', 'mcpServers'];
 const LABEL_KEYS = ['value', 'score', 'description'];
 export type Scorer = { name: string; description: string; labels: { value: string; score: number; description: string }[]; passingScore: number; samplingRate: number; rubric: string };
@@ -241,11 +241,12 @@ export function scorerOf(file: string, text: string): { scorer?: Scorer; finding
   const samplingRate = 'samplingRate' in fm.fields ? decimal(fm.fields['samplingRate'] as string) : 100;
   if (samplingRate === undefined || samplingRate > 100) out.push(bad('samplingRate', 'samplingRate must be a number from 0 to 100'));
   const raw = fm.fields['labels'];
-  const labels = (Array.isArray(raw) ? raw : []).map((l) => ({ value: scalar(l['value'] ?? '')?.trim() ?? '', score: decimal(l['score']), description: scalar(l['description'] ?? '') ?? '', keys: Object.keys(l) }));
+  const labels = (Array.isArray(raw) ? raw : []).map((l) => ({ value: scalar(l['value'] ?? '')?.trim() ?? '', score: decimal(l['score']), description: scalar(l['description'] ?? '') ?? '', keys: Object.keys(l), raw: Object.entries(l) }));
   if (labels.length < 2) out.push(bad('labels', 'labels must be a list of at least 2 maps of value, score and description'));
   for (const l of labels) {
     const unknown = l.keys.filter((k) => !LABEL_KEYS.includes(k) && !k.startsWith('x-'));
     if (unknown.length) out.push(bad('labels', `${unknown.join(', ')} is no label key`));
+    if (l.raw.some(([k, v]) => LABEL_KEYS.includes(k) && scalar(v) === undefined)) out.push(bad('labels', `label ${l.value}: a value is not a plain or complete quoted one`));
     if (!l.value) out.push(bad('labels', 'a label has no value'));
     if (l.score === undefined || l.score > 1) out.push(bad('labels', `label ${l.value}: score must be a number from 0 to 1`));
   }

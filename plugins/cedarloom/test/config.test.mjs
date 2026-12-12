@@ -334,7 +334,7 @@ test('config: each feature and the mode come from the last layer that sets them;
   for (const [files, message] of [
     ...['rules', 'guard', 'away', 'scores'].map((key) => [{ project: { features: { [key]: false } } }, new RegExp(`cedarloom\\.json: features\\.${key}: a project config may only turn a feature on`)]),
     [{ project: { mode: 'here' } }, /cedarloom\.json: mode: set it in the user or local config/],
-    [{ project: { features: { judge: true } } }, /cedarloom\.json: features\.judge: spends this machine's usage, turn it on in the user or local config/],
+    [{ project: { features: { judge: true } } }, /cedarloom\.json: features\.judge: a project config may not set it/],
     [{ user: { features: { rules: 'off' } } }, /features\.rules: must be true or false/],
     [{ user: { features: { orchestration: false } } }, /features\.orchestration: unknown key, expected one of rules, guard, away, scores/],
     [{ user: { mode: 'Away' } }, /mode: must be one of here, away/],
