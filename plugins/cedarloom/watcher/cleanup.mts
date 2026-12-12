@@ -13,7 +13,8 @@ type Failure = { path: string; why: string };
 
 const DAY = 86_400_000;
 const HOUR = 3_600_000;
-const failure = (e: unknown) => `not checked: ${String((e as { stderr?: string }).stderr || (e as Error).message).trim().split('\n')[0]}`;
+const stderr = (e: unknown) => String((e as { stderr?: string }).stderr || (e as Error).message).trim().split('\n')[0];
+const failure = (e: unknown) => `not checked: ${stderr(e)}`;
 const DEPENDENCIES = new Set(['node_modules', '.venv', 'dist', 'build', '.turbo']);
 // The job ids the adapters give and Claude Code's session ids: a job or session folder's name.
 const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -88,13 +89,13 @@ export function cleanBranches(git: Git, base: string, mergedOf: (branch: string)
 // squash merge writes no MERGE_HEAD, only its MERGE_AUTOSTASH.
 const OPERATIONS = ['rebase-merge', 'rebase-apply', 'MERGE_HEAD', 'MERGE_AUTOSTASH', 'CHERRY_PICK_HEAD', 'REVERT_HEAD', 'sequencer', 'BISECT_LOG'];
 
-// Removes each worktree under <clone>/.claude/worktrees/ (Claude Code's agent worktrees) that has no changed, untracked or ignored
-// file, no tracked file whose edits git status hides and no unfinished operation, whose HEAD is in the head of a merged pull request
-// of its branch (mergedOf) or, detached, in an origin branch, and that no process works in (cwds: the working folders of this
-// machine's processes, read right before each removal). Its state is read again after the process check: a commit, an edit or an
-// ignored file made during the checks keeps it, and only one made in the moment before the remove can go. Worktrees elsewhere stay.
-// Run it before cleanBranches, which then takes the branch of each removed worktree. gitAt: a git runner in a folder. Returns what
-// went and what stayed, why.
+// Removes each worktree under <clone>/.claude/worktrees/ (Claude Code's agent worktrees) that has no changed or untracked file, no
+// ignored file outside a dependency folder (DEPENDENCIES) that holds no .git, no tracked file whose edits git status hides and no
+// unfinished operation, whose HEAD is in the head of a merged pull request of its branch (mergedOf) or, detached, in an origin
+// branch, and that no process works in (cwds: the working folders of this machine's processes, read right before each removal). Its
+// state is read again after the process check: a commit, an edit or an ignored file made during the checks keeps it, and only one
+// made in the moment before the remove can go. Worktrees elsewhere stay. Run it before cleanBranches, which then takes the branch of
+// each removed worktree. gitAt: a git runner in a folder. Returns what went and what stayed, why.
 export function cleanAgentWorktrees(gitAt: (dir: string) => Git, clone: string, mergedOf: (branch: string) => Merged[], cwds: () => string[]) {
   const git = gitAt(clone);
   // native: the case on disk, as lsof and /proc report it, where the case-insensitive file systems of macOS take any case.
@@ -114,13 +115,18 @@ export function cleanAgentWorktrees(gitAt: (dir: string) => Git, clone: string, 
       const state = () => {
         // ref: refs/heads/<branch>, or HEAD when detached.
         const [head = '', ref = ''] = at('rev-parse', 'HEAD', '--symbolic-full-name', 'HEAD').split('\n');
-        // Ignored files too: a worktree remove deletes them, and one may be a local .env or settings file found nowhere else.
-        const changed = at('status', '--porcelain', '--untracked-files=normal', '--ignored').trimEnd();
+        // Ignored files too: a worktree remove deletes them, and one may be a local .env or settings file found nowhere else. Only an
+        // ignored dependency folder, which an install rebuilds, may go. matching lists such a folder itself, never a parent folder that
+        // holds only ignored paths; it ends in a slash, unlike a link or a quoted path.
+        const entries = at('status', '--porcelain', '--untracked-files=normal', '--ignored=matching').split('\n').filter(Boolean);
+        const dependency = (line: string) => line.startsWith('!! ') && line.endsWith('/') && DEPENDENCIES.has(basename(line.slice(3, -1)));
+        const changed = entries.filter((line) => !dependency(line)).join('\n');
+        const dependencies = entries.filter(dependency).map((line) => line.slice(3, -1));
         // A lowercase tag is assume-unchanged, S skip-worktree: git status shows no edit of such a file, and a worktree remove deletes it.
         const hidden = at('ls-files', '-v', '-z').split('\0').filter((entry) => /^[a-zS] /.test(entry)).length;
         const paths = at('rev-parse', ...OPERATIONS.flatMap((name) => ['--git-path', name])).split('\n');
         const operations = OPERATIONS.filter((_, i) => existsSync(resolve(worktree, paths[i] ?? '')));
-        return { head, ref, changed, hidden, operations };
+        return { head, ref, changed, dependencies, hidden, operations };
       };
       const checked = state();
       const { head, ref } = checked;
@@ -137,9 +143,12 @@ export function cleanAgentWorktrees(gitAt: (dir: string) => Git, clone: string, 
         if (unpushed !== '0') { keep(`detached with ${unpushed} commits that no origin branch holds`); continue; }
       } else { keep('neither on a branch nor detached'); continue; }
       if (cwds().some((dir) => dir === worktree || dir.startsWith(worktree + sep))) { keep('a process works in it'); continue; }
+      // After the process check: git status does not look inside an ignored folder, so the state read misses a new .git there.
+      if (checked.dependencies.some((path) => walk(join(worktree, path)).git)) { keep('a dependency folder holds a .git'); continue; }
       if (JSON.stringify(state()) !== JSON.stringify(checked)) { keep('it changed during the check'); continue; }
       // Without --force, git refuses a worktree that is locked, holds a submodule or has changed or untracked files.
-      git('worktree', 'remove', worktree);
+      // git deletes the files, then the worktree's record even when a file could not go: what stays is in a folder no later run lists.
+      try { git('worktree', 'remove', worktree); } catch (e) { keep(`its removal failed (a refusal deletes nothing, a partial delete leaves files without a worktree record): ${stderr(e)}`); continue; }
       removed.push(worktree);
     } catch (e) { keep(failure(e)); }
   }
