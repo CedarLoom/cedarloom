@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // The rubric scorers (docs/monitor.md#rubric-scores): grades a sample of the watcher's finished jobs, or local Claude Code sessions on
-// request, with the judge, a model of the light role, by each scorer in scorers/, and appends a row per run and scorer to
-// scores.jsonl in the CedarLoom state folder. It runs only with features.judge on. A transcript goes to the judge's host alone.
+// request, with the judge, a model of the light role, by each scorer of the plugin's, the user's and the current repository's scorer
+// folders, and appends a row per run and scorer to scores.jsonl in the CedarLoom state folder. It runs only with features.judge on. A
+// transcript goes to the judge's host alone.
 // Usage: node score.mts [--since <n>m|h|d | <date>] [--session <id or transcript file>]...
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -11,9 +12,9 @@ import { isAbsolute, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { PROGRAMS } from './adapter/hosts.mts';
-import { program } from './hooks/git-program.mts';
+import { gitProgram, program } from './hooks/git-program.mts';
 import { scorerOf, type Scorer } from './lint.mts';
-import { resolveConfig } from './skills/workflow/config.mts';
+import { originRepo, plainFile, projectFolder, resolveConfig, runGit, userFolder } from './skills/workflow/config.mts';
 import { read, since as sinceOf } from './watcher/tasks.mts';
 
 const SCORERS = fileURLToPath(new URL('scorers', import.meta.url));
@@ -49,17 +50,30 @@ const lineCount = (text: unknown) => (typeof text === 'string' && text ? text.sp
 const blocksOf = (content: unknown): Block[] => (Array.isArray(content) ? content.filter((b): b is Block => typeof b === 'object' && b !== null) : []);
 const textOf = (content: unknown): string => (typeof content === 'string' ? content : blocksOf(content).flatMap((b) => (b.type === 'text' && typeof b.text === 'string' ? [b.text] : [])).join('\n'));
 
-// The scorers of folder, each checked as cedarloom lint checks it; a file with an error, or a name given twice, refuses them all.
-function readScorers(folder = SCORERS): Scorer[] {
-  const scorers = readdirSync(folder, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name).sort().map((slug) => {
-    const file = join(folder, slug, 'scorer.md');
-    const { scorer, findings } = scorerOf(file, readFileSync(file, 'utf8'));
+// The scorers of folder, none when it does not exist, each checked as cedarloom lint checks it; a file with an error, a link, or a
+// name given twice refuses them all.
+function readScorers(folder: string): Scorer[] {
+  let entries;
+  try { entries = readdirSync(folder, { withFileTypes: true }); } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') return []; throw e; }
+  const scorers = entries.filter((d) => d.isDirectory() || d.isSymbolicLink()).sort((a, b) => (a.name < b.name ? -1 : 1)).map((d) => {
+    if (d.isSymbolicLink()) throw new Error(`${join(folder, d.name)} is a link`);
+    const file = join(folder, d.name, 'scorer.md');
+    const text = plainFile(file);
+    if (text === null) throw new Error(`${file}: no such file`);
+    const { scorer, findings } = scorerOf(file, text);
     if (!scorer) throw new Error(findings.filter((f) => f.level === 'error').map((f) => `${f.file}${f.line === null ? '' : `:${f.line}`}: ${f.message}`).join('\n'));
     return scorer;
   });
   const twice = scorers.find((s, i) => scorers.findIndex((t) => t.name === s.name) !== i);
   if (twice) throw new Error(`${folder}: two scorers are named ${twice.name}`);
   return scorers;
+}
+
+// The scorers of the folders in order, each replacing an earlier one of the same name.
+function scorersOf(folders: string[]): Scorer[] {
+  const byName = new Map<string, Scorer>();
+  for (const folder of folders) for (const s of readScorers(folder)) byName.set(s.name, s);
+  return [...byName.values()];
 }
 
 // A Claude Code transcript as the judge reads it: the user's and the assistant's messages, each tool call with its input, each failed
@@ -164,17 +178,22 @@ function transcriptOf(env: Env, id: string): string | undefined {
   return undefined;
 }
 
-type Options = { env?: Env; since?: string; sessions?: string[]; judge?: Judge; now?: () => Date; log?: (line: string) => void };
+// project: the root of a clone, whose files apply to the jobs of the repository its origin names.
+type Options = { env?: Env; project?: string | null; since?: string; sessions?: string[]; judge?: Judge; now?: () => Date; log?: (line: string) => void };
 
-// Grades the runs and appends each row to scores.jsonl as it comes; returns the rows. Each run takes features.judge, scoring and
-// models.light from the user config and its repository's section, a local session from the user config alone, never from a project
-// config. A session given is graded by every scorer of scoring.scorers. A worker job of Claude Code that ended since since (7 days
-// back by default) is graded in scoring.sample percent times the scorer's samplingRate, once per scorer; a job that stopped at its
-// usage limit is graded with the run that continued it, by all their sessions.
-export function score({ env = process.env, since, sessions = [], judge = runJudge, now = () => new Date(), log = console.error }: Options = {}): Row[] {
+// Grades the runs and appends each row to scores.jsonl as it comes; returns the rows. Each job takes features.judge, scoring and
+// models.light from the user config and its repository's section, and a job of project's repository its scoring.scorers also from
+// project's config; a local session takes them from the user config alone. A job is graded by the scorers of the plugin's folder, the
+// user's and, for a job of project's repository, project's .cedarloom/scorers, each replacing one of the same name before it; a local
+// session by the first two. A session given is graded by every scorer of scoring.scorers. A worker job of Claude Code that ended
+// since since (7 days back by default) is graded in scoring.sample percent times the scorer's samplingRate, once per scorer; a job
+// that stopped at its usage limit is graded with the run that continued it, by all their sessions.
+export function score({ env = process.env, project = null, since, sessions = [], judge = runJudge, now = () => new Date(), log = console.error }: Options = {}): Row[] {
+  const projectRepo = project === null ? undefined : originRepo(project)?.toLowerCase();
+  const inProject = (repo: string | null) => repo !== null && repo.toLowerCase() === projectRepo;
   const configs = new Map<string | null, ReturnType<typeof resolveConfig>>();
   const configOf = (repo: string | null) => {
-    if (!configs.has(repo)) configs.set(repo, resolveConfig({ project: null, ...(repo === null ? {} : { repo }), env }));
+    if (!configs.has(repo)) configs.set(repo, resolveConfig({ project: inProject(repo) ? project : null, ...(repo === null ? {} : { repo }), env }));
     return configs.get(repo)!;
   };
   const off = new Set<string | null>();
@@ -184,7 +203,10 @@ export function score({ env = process.env, since, sessions = [], judge = runJudg
     off.add(repo);
     return false;
   };
-  const all = readScorers();
+  const folders = [SCORERS, join(userFolder(env), 'scorers')];
+  const everywhere = scorersOf(folders);
+  let projects: Scorer[] | undefined;
+  const scorersFor = (repo: string | null) => (inProject(repo) ? (projects ??= scorersOf([...folders, projectFolder(project!, 'scorers')])) : everywhere);
   const file = join(state(env), 'scores.jsonl');
   const key = (run: { job: string | null; sessions: string[] }, scorer: string) => `${run.job ?? run.sessions.join(' ')}\0${scorer}`;
   const done = new Set<string>();
@@ -213,6 +235,7 @@ export function score({ env = process.env, since, sessions = [], judge = runJudg
   const rows: Row[] = [];
   for (const run of runs) {
     const config = configOf(run.repo);
+    const all = scorersFor(run.repo);
     const missing = (config.scoring.scorers ?? []).filter((n) => !all.some((s) => s.name === n));
     if (missing.length) throw new Error(`scoring.scorers: no scorer named ${missing.join(', ')}; the scorers are ${all.map((s) => s.name).join(', ')}`);
     const due = all.filter((s) => (config.scoring.scorers?.includes(s.name) ?? true) && !done.has(key(run, s.name)) && (run.chain === null || sampled(run.chain, (config.scoring.sample * s.samplingRate) / 100)));
@@ -235,7 +258,10 @@ export function score({ env = process.env, since, sessions = [], judge = runJudg
 
 function main() {
   const { values } = parseArgs({ options: { since: { type: 'string' }, session: { type: 'string', multiple: true } } });
-  const rows = score({ ...(values.since === undefined ? {} : { since: sinceOf(values.since) }), sessions: values.session ?? [] });
+  const git = gitProgram();
+  let project: string | null = null;
+  try { if (git) project = runGit(git, process.cwd(), ['rev-parse', '--show-toplevel']); } catch { /* no repository here: no project files */ }
+  const rows = score({ project, ...(values.since === undefined ? {} : { since: sinceOf(values.since) }), sessions: values.session ?? [] });
   for (const r of rows) console.log(`${r.job ?? r.sessions.join(' ')}: ${r.scorer} ${r.label} (${r.score}${r.passed ? ', passed' : ''}): ${r.reason}`);
 }
 

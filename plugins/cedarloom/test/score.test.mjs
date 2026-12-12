@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { initRepo } from './git-repo.mjs';
 import { lint, scorerOf } from '../lint.mts';
 import { condense, judgeOf, score } from '../score.mts';
 
@@ -24,6 +25,36 @@ function machine(config, events) {
   }
   return { env, scores: join(root, 'state', 'cedarloom', 'scores.jsonl') };
 }
+
+const write = (file, text) => { mkdirSync(dirname(file), { recursive: true }); writeFileSync(file, text); };
+const scorer = (name, labels) => `---\nname: ${name}\ndescription: "Judges ${name}."\nscopeMode: task\nlabels:\n${labels.map((l, i) => `  - value: ${l}\n    score: ${i ? 0 : 1}\n`).join('')}passingScore: 0.5\n---\nGrade it.\n`;
+// A clone of repo with project files.
+function clone(repo, files) {
+  const root = mkdtempSync(join(tmpdir(), 'score-clone-'));
+  initRepo(root)('remote', 'add', 'origin', `https://github.com/${repo}.git`);
+  for (const [path, text] of Object.entries(files)) write(join(root, path), text);
+  return root;
+}
+// A fake judge that answers the first label of the prompt.
+const first = (c, prompt) => `{"label": "${/^- (\S+) \(score/m.exec(prompt)[1]}", "reason": "First."}`;
+const graded = (rows) => rows.map((r) => [r.job, r.scorer, r.label]);
+
+test('scorer precedence: a project scorer replaces the user\'s of its name for the project\'s jobs, and a user scorer the plugin\'s', () => {
+  const m = machine({ models: { light: [CLAUDE] }, features: { judge: true }, scoring: { sample: 100, scorers: ['verbosity'] } }, [ended('job-a', ['s-clean']), ended('job-o', ['s-clean'], { repo: 'acme/other' })]);
+  write(join(m.env.XDG_CONFIG_HOME, 'cedarloom', 'scorers', 'verbosity', 'scorer.md'), scorer('verbosity', ['user-terse', 'user-wordy']));
+  const project = clone('acme/app', { '.cedarloom/scorers/words/scorer.md': scorer('verbosity', ['project-terse', 'project-wordy']) });
+  assert.deepEqual(graded(score({ env: m.env, project, since: SINCE, judge: first, now, log: () => {} })), [['job-a', 'verbosity', 'project-terse'], ['job-o', 'verbosity', 'user-terse']]);
+});
+
+test('scorer selection: scoring.scorers of the local or the project config narrows the run for that repository only', () => {
+  const m = machine({ models: { light: [CLAUDE] }, features: { judge: true }, scoring: { sample: 100 }, repos: { 'acme/app': { scoring: { scorers: ['efficiency'] } } } }, [ended('job-a', ['s-clean']), ended('job-o', ['s-clean'], { repo: 'acme/other' })]);
+  assert.deepEqual(graded(score({ env: m.env, since: SINCE, judge: first, now, log: () => {} })), [
+    ['job-a', 'efficiency', 'efficient'],
+    ['job-o', 'efficiency', 'efficient'], ['job-o', 'procedure-compliance', 'compliant'], ['job-o', 'redundant-tests', 'justified'], ['job-o', 'verbosity', 'concise'],
+  ]);
+  const project = clone('acme/app', { 'cedarloom.json': JSON.stringify({ scoring: { scorers: ['tidy'] } }), '.cedarloom/scorers/tidy/scorer.md': scorer('tidy', ['tidy', 'messy']) });
+  assert.deepEqual(graded(score({ env: m.env, project, since: SINCE, judge: first, now, log: () => {} })), [['job-a', 'tidy', 'tidy']]);
+});
 
 test('a scorer file is read in the Open Factory Spec shape, and lint names what breaks it', () => {
   const good = '---\nname: tidy\ndescription: "Tidy runs."\nscopeMode: task\nx-team: core\nlabels:\n  - value: tidy\n    score: 1\n    description: "No mess: none."\n  - value: messy\n    score: 0.25\npassingScore: 0.5\n---\nGrade the mess.\n';

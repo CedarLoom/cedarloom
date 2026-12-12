@@ -499,7 +499,15 @@ export function lint(root: string) {
   const plugins = pluginDirs(files);
   const [hookFiles, hooks] = hookFindings(root, files, plugins);
   const scorers = files.filter((p) => SCORER.test(p));
-  const scored = scorers.flatMap((p) => scorerOf(p, readFileSync(join(root, p), 'utf8')).findings);
+  const read = scorers.map((p) => ({ p, ...scorerOf(p, readFileSync(join(root, p), 'utf8')) }));
+  // score.mts refuses a scorers folder (scorers/, .cedarloom/scorers/) that names one scorer twice.
+  const named = new Set<string>();
+  const twice = read.flatMap(({ p, scorer }) => {
+    const folder = posix.dirname(posix.dirname(p));
+    if (!scorer || !named.has(`${folder}\0${scorer.name}`)) { if (scorer) named.add(`${folder}\0${scorer.name}`); return []; }
+    return [error('scorer-name', p, null, `another scorer in ${folder} is named ${scorer.name}`)];
+  });
+  const scored = [...read.flatMap((r) => r.findings), ...twice];
   return { files: paths.length + hookFiles.length + scorers.length, findings: [...lintFiles(root, cfg, paths, packages(root, files), plugins), ...hooks, ...scored] };
 }
 
