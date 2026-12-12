@@ -30,9 +30,9 @@ Each chart has a tooltip and a table view. The page inlines Chart.js and chartjs
 
 The script reads the session transcripts of three hosts:
 
-- Claude Code: `$CLAUDE_CONFIG_DIR/projects` (default `~/.claude/projects`), each session's file and the transcripts of its subagents, which count for that session. The project label is the transcript folder name, which Claude Code derives from the project's path.
-- Codex: `$CODEX_HOME/sessions` (default `~/.codex/sessions`), one file per session. A subagent's file names its parent thread and counts for that session. The project label is the session's working folder, written as Claude Code writes it, so a project has one label on every host.
-- Antigravity: `~/.gemini/antigravity-cli/brain/<conversation>/.system_generated/logs/transcript_full.jsonl`, one file per conversation. A subagent runs as a conversation of its own and counts as its own session. The project label is the conversation's workspace, which the script reads from the conversation's database in `conversations/` with Node.js's built-in SQLite module, written as Claude Code writes it; `other` when the database holds none.
+- Claude Code: `$CLAUDE_CONFIG_DIR/projects` (default `~/.claude/projects`), each session's file and the transcripts of its subagents, which count for that session in token rows marked as a subagent's. The project label is the transcript folder name, which Claude Code derives from the project's path.
+- Codex: `$CODEX_HOME/sessions` (default `~/.codex/sessions`), one file per session. A subagent's file names its parent thread and counts for that session in token rows marked as a subagent's. The project label is the session's working folder, written as Claude Code writes it, so a project has one label on every host.
+- Antigravity: `~/.gemini/antigravity-cli/brain/<conversation>/.system_generated/logs/transcript_full.jsonl`, one file per conversation. A subagent runs as a conversation of its own and counts as its own session, its token rows not marked as a subagent's. The project label is the conversation's workspace, which the script reads from the conversation's database in `conversations/` with Node.js's built-in SQLite module, written as Claude Code writes it; `other` when the database holds none.
 
 Each session belongs to a repository:
 
@@ -100,7 +100,7 @@ An event names `at` (UTC), `repo` (`owner/repo`), `issue` and `pr` (`null` where
 - `ended`: one of the watcher's jobs ended: its job id, `kind` (`build`, `follow-up`, `conflict` or `fix` for a worker, `coordinator`, or `schedule` for a scheduled run), `start`, `exitAt` (when it exited: the newest write of its Claude Code transcripts in its worktree since its start, read as the [stall check](watcher.md#what-it-does) reads them; `null` without one, on Codex or Antigravity, and for a job the watcher stopped out of time, which ends at its event's `at`), `outcome` (`null` for a coordinator or scheduled run that ended done), `runtime`, `host`, `model` and `effort` (as the watcher started it, or as the coordinate skill's `.job` file names them for a coordinator's worker; `null` where neither names one, and the host a `limit` end names), `tokens`, `sessions` (the ids of its host's sessions in its worktree since its start) and `calls` (its `failed` and its `repeated` tool calls, `null` while `features.scores` is off), all three `null` where they cannot be read (the reason in the watcher log), and, for a run that continues a job after its usage limit, `first` (the job id of its first run). A coordinator or scheduled run opens no pull request: its event joins no task record;
 - `closed`: its pull request merged or closed, with what GitHub holds of it: `state`, `pushed` (the first push), `opened`, the CI rounds, the reviews, the watcher's questions and each `needs-owner` label's time.
 
-The events of a pull request join those of the issue an event names beside it, and the runs of one `first` join the task any of them names; a fix worker with neither is a task of its own. A job's `tokens`, `sessions` and `calls` come from the [usage scan](#usage-report) of its worktree's transcripts since it started: per host, model and account, its input, output, cache write and cache read tokens, the ids of its sessions, with or without tokens, and the errors and repeats of its tool rows. They are `null` while the monitor is off, since the scan refuses then.
+The events of a pull request join those of the issue an event names beside it, and the runs of one `first` join the task any of them names; a fix worker with neither is a task of its own. A job's `tokens`, `sessions` and `calls` come from the [usage scan](#usage-report) of its worktree's transcripts since it started: per host, model, account and subagent mark, its input, output, cache write and cache read tokens, the ids of its sessions, with or without tokens, and the errors and repeats of its tool rows. They are `null` while the monitor is off, since the scan refuses then.
 
 A record holds `repo`, `issue`, `pr`, `outcome`, `start` and `end` (`null` until it has an outcome), its jobs (each ending at its `exitAt`, else at its event's `at`), and a start and end per phase:
 
@@ -127,7 +127,7 @@ Its `counts` hold the red and green CI rounds, the review findings by severity (
 
 An event holds times, counts, outcomes, runtime and host names, model names and efforts, job and session ids and hashed account ids only, as the usage scan stores them ([What is stored](#what-is-stored)): never a prompt, reply, code, path or command. The report page holds per record that ended from the start of the period before its own to today: the day of its end, whether it ended in the period before, its outcome, repository (hashed with `--hash-projects`), score, hours to merge (`null` unless merged), hours from ready to merge, rounds (its follow-up and conflict workers), phase shares, model, host, tokens per host and model (input, output and cache writes; `null` unless each worker's are known), work class, issue and pull request; it drops every other field. Hours from ready to merge run from the last time its issue got the `readyIssues.label` of this machine's config before the merge; they are `null` unless it merged with an issue on GitHub whose label event was read. The merge rate is merged of all ends. A repository pick on the page narrows them; `--project` does not.
 
-`cedarloom tasks --json` adds to each record its `score` (`null` while it runs) and its `shares`, so every reader takes them from one source. The table adds the score.
+`cedarloom tasks --json` adds to each record its `score` (`null` while it runs), its `shares` and its `tokens`, so every reader takes them from one source. `tokens` holds `main` and `subagents`, the input, output and cache write tokens of its main sessions and of their subagents, and `cacheReads`, the cache reads of both; it is `null` unless each worker's tokens are known. The table adds the score.
 
 ### Task scores
 
@@ -155,12 +155,12 @@ The watcher logs a start it holds to `watcher.log` in its state folder, again ea
 
 ## JSON output
 
-`node scan.mts --json` prints one object, `schema_version` 5:
+`node scan.mts --json` prints one object, `schema_version` 6:
 
 | Field | Value |
 |---|---|
-| `schema_version` | `5`; a change to the fields below raises it |
+| `schema_version` | `6`; a change to the fields below raises it |
 | `since` | the start of the period (ISO 8601), `null` for `all` |
 | `files`, `sessions`, `skipped_lines` | transcript files read, sessions counted, lines that were not JSON |
 | `usage` | one row per host, project, session, day, kind and name: `host`, `project`, `repo` (the session's repository or `null`), `session`, `day`, `kind` (`tool`, `skill` or `subagent`), `name`, `count`, `errors`, and on a `tool` row while `features.scores` is on `repeats` (its repeated calls) |
-| `tokens` | one row per host, project, session, day, model and account: `host`, `project`, `repo`, `session`, `day`, `model`, `account`, `input_tokens`, `output_tokens`, `cache_creation_input_tokens`, `cache_read_input_tokens` |
+| `tokens` | one row per host, project, session, day, model, account and subagent mark: `host`, `project`, `repo`, `session`, `day`, `model`, `account`, `subagent` (`true` for a subagent transcript's tokens), `input_tokens`, `output_tokens`, `cache_creation_input_tokens`, `cache_read_input_tokens` |

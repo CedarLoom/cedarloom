@@ -5,14 +5,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { closing, fold, medians, score } from '../watcher/tasks.mts';
+import { closing, fold, medians, score, tokenParts } from '../watcher/tasks.mts';
 
 const SCRIPT = fileURLToPath(new URL('../watcher/tasks.mts', import.meta.url));
 const SCAN = fileURLToPath(new URL('../scan.mts', import.meta.url));
 const t = (hhmm) => `2026-12-01T${hhmm}:00.000Z`;
 
 test('tasks: one record per task from its queue to its merge, a pull request\'s events joined to its issue\'s, --since leaving out older ends', () => {
-  const tokens = [{ host: 'claude', model: 'claude-opus-5-5', account: 'ba36a4edd92d', input_tokens: 100, output_tokens: 10, cache_creation_input_tokens: 5, cache_read_input_tokens: 1000 }];
+  const tokens = [{ host: 'claude', model: 'claude-opus-5-5', account: 'ba36a4edd92d', subagent: false, input_tokens: 100, output_tokens: 10, cache_creation_input_tokens: 5, cache_read_input_tokens: 1000 }];
   const run = (sha, created, updated, conclusion, status = 'completed') => ({ head_sha: sha, created_at: `2026-12-01T${created}:00Z`, updated_at: `2026-12-01T${updated}:00Z`, status, conclusion });
   const text = (kind, at, body, state) => ({ kind, author: 'someone', association: 'OWNER', body, at: `2026-12-01T${at}:00Z`, ...(state ? { state } : {}) });
   const label = (event, name, at) => ({ event, label: name, at: `2026-12-01T${at}:00Z` });
@@ -78,6 +78,7 @@ test('tasks: one record per task from its queue to its merge, a pull request\'s 
     score: 69,
     // Of 300 minutes: queued 60, build 45 (beside the claim), CI 30, review 35, owner 60, fix 30, merge 30, and 10 in no phase.
     shares: { time: { queued: 0.2, build: 0.15, ci: 0.1, review: 0.117, owner: 0.2, wait: 0.033, fix: 0.1, merge: 0.1 }, tokens: null },
+    tokens: null,
   });
 });
 
@@ -98,7 +99,7 @@ test('tasks: the ended event of a coordinator or scheduled run joins no task', (
 // CI round, so merged, rounds, owner touches and time each earn their whole weight.
 const merged = (n, input, calls) => [
   { event: 'ended', at: t('11:00'), repo: 'o/r', issue: n, pr: 100 + n, job: `b${n}`, kind: 'build', start: t('10:00'), outcome: null, runtime: 'plain', host: 'claude', model: 'opus', effort: 'high', sessions: [], calls,
-    tokens: input === null ? null : [{ host: 'claude', model: 'opus', account: null, input_tokens: input, output_tokens: 0, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 }] },
+    tokens: input === null ? null : [{ host: 'claude', model: 'opus', account: null, subagent: false, input_tokens: input, output_tokens: 0, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 }] },
   closing({ repo: 'o/r', issue: n, pr: 100 + n, state: 'merged', opened: '2026-12-01T10:30:00Z', at: '2026-12-01T11:00:00Z', runs: [], texts: [], labels: [] }),
 ];
 
@@ -149,4 +150,11 @@ test('tasks: with the scores switch off, the scan counts no repeated tool calls 
 test('tasks: a build span ends at exitAt, when the worker exited, not when the watcher found it', () => {
   const ended = { event: 'ended', at: t('11:00'), repo: 'o/r', issue: 8, pr: null, job: 'b8', kind: 'build', start: t('10:00'), exitAt: t('10:40'), outcome: 'failed', runtime: 'plain', host: 'claude', model: 'opus', effort: 'high', tokens: null, sessions: null, calls: null };
   assert.equal(fold([ended])[0].phases.build.end, t('10:40'));
+});
+
+test('tasks: a task counts its cache reads apart and sums subagent rows apart from main sessions', () => {
+  const row = (subagent, input, output, write, read) => ({ host: 'claude', model: 'opus', account: null, subagent, input_tokens: input, output_tokens: output, cache_creation_input_tokens: write, cache_read_input_tokens: read });
+  const end = (job, tokens) => ({ event: 'ended', at: t('11:00'), repo: 'o/r', issue: 4, pr: null, job, kind: 'build', start: t('10:00'), outcome: 'failed', runtime: 'plain', host: 'claude', model: 'opus', effort: 'high', tokens, sessions: [], calls: null });
+  const [task] = fold([end('b1', [row(false, 100, 20, 5, 3000), row(true, 40, 8, 2, 900)]), end('b2', [row(true, 10, 1, 0, 100)])]);
+  assert.deepEqual(tokenParts(task), { main: 125, subagents: 61, cacheReads: 4000 });
 });

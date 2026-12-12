@@ -22,9 +22,9 @@ It reads transcripts and sessions.jsonl of the CedarLoom state folder and writes
 days, session ids, model names, hashed account ids, repository and project labels and token totals only.
 It runs while the feature monitor is on in cedarloom.json.`;
 
-const SCHEMA_VERSION = 5;
+const SCHEMA_VERSION = 6;
 // Every key the output may hold; the output is checked against it before it is printed.
-const ALLOWED = new Set(['schema_version', 'since', 'files', 'sessions', 'skipped_lines', 'usage', 'tokens', 'host', 'project', 'repo', 'session', 'day', 'kind', 'name', 'count', 'errors', 'repeats', 'model', 'account', 'input_tokens', 'output_tokens', 'cache_creation_input_tokens', 'cache_read_input_tokens']);
+const ALLOWED = new Set(['schema_version', 'since', 'files', 'sessions', 'skipped_lines', 'usage', 'tokens', 'host', 'project', 'repo', 'session', 'day', 'kind', 'name', 'count', 'errors', 'repeats', 'model', 'account', 'subagent', 'input_tokens', 'output_tokens', 'cache_creation_input_tokens', 'cache_read_input_tokens']);
 const TOKENS = ['input_tokens', 'output_tokens', 'cache_creation_input_tokens', 'cache_read_input_tokens'] as const;
 const HOSTS = ['claude', 'codex', 'antigravity'] as const;
 const HOST_NAMES = { claude: 'Claude Code', codex: 'Codex', antigravity: 'Antigravity' };
@@ -38,7 +38,7 @@ type Host = (typeof HOSTS)[number];
 type Kind = 'tool' | 'skill' | 'subagent';
 type Spent = Record<(typeof TOKENS)[number], number>;
 type Usage = { host: Host; project: string; session: string; day: string; kind: Kind; name: string; count: number; errors: number; repeats?: number };
-type Tokens = { host: Host; project: string; session: string; day: string; model: string; account: string | null } & Spent;
+type Tokens = { host: Host; project: string; session: string; day: string; model: string; account: string | null; subagent: boolean } & Spent;
 // The counts of one session: a tool call's rows (call: the tool's, with its input), and the tokens of a model response.
 type Counter = { bump: (day: string, kind: Kind, n: string) => Usage; call: (day: string, tool: string, input: string) => Usage; spend: (day: string, model: string, used: Spent, account?: string | null) => void };
 type Block = { type?: unknown; id?: unknown; name?: unknown; input?: Record<string, unknown>; text?: unknown; tool_use_id?: unknown; is_error?: unknown };
@@ -155,7 +155,8 @@ async function scan(args: string[], scores: boolean) {
     if (typeof cwd === 'string' && isAbsolute(cwd) && seen.at(-1) !== cwd) seen.push(cwd);
   };
   const read: [folder: string, session: string][] = [];
-  const counter = (host: Host, project: string, session: string): Counter => {
+  // subagent: the transcript is a subagent's, whose tokens count for its session in rows of their own.
+  const counter = (host: Host, project: string, session: string, subagent = false): Counter => {
     const bump = (day: string, kind: Kind, n: string) => {
       const key = [host, project, session, day, kind, n].join('\0');
       const row = usage.get(key) ?? { host, project, session, day, kind, name: n, count: 0, errors: 0 };
@@ -175,8 +176,8 @@ async function scan(args: string[], scores: boolean) {
       return row;
     };
     return { bump, call, spend: (day, model, used, account = null) => {
-      const key = [host, project, session, day, model, account].join('\0');
-      const row = tokens.get(key) ?? { host, project, session, day, model, account, input_tokens: 0, output_tokens: 0, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 };
+      const key = [host, project, session, day, model, account, subagent].join('\0');
+      const row = tokens.get(key) ?? { host, project, session, day, model, account, subagent, input_tokens: 0, output_tokens: 0, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 };
       for (const k of TOKENS) row[k] += used[k];
       tokens.set(key, row);
     } };
@@ -190,7 +191,7 @@ async function scan(args: string[], scores: boolean) {
   }
 
   // Claude Code: <config dir>/projects/<project folder>/<session>.jsonl; a session's subagent transcripts lie under
-  // <session>/subagents/ and count for that session.
+  // <session>/subagents/ and count for that session, marked as a subagent's.
   const claude = join(process.env['CLAUDE_CONFIG_DIR'] || join(homedir(), '.claude'), 'projects');
   const accounts = new Map<string, string>();
   const away = new Set<string>();
@@ -203,7 +204,7 @@ async function scan(args: string[], scores: boolean) {
       if (!entry.endsWith('.jsonl') || !recent(file)) continue;
       const session = name(entry.split(sep)[0]?.replace(/\.jsonl$/, ''));
       if (away.has(session)) continue;
-      const count = counter('claude', folder, session);
+      const count = counter('claude', folder, session, entry.includes(sep));
       let command: string | undefined;
       // The signed-in account its session-owner records name, as a hash, for the tokens after them; a subagent's transcript, which
       // names none, takes its session's, read first in name order.
@@ -270,7 +271,7 @@ async function scan(args: string[], scores: boolean) {
   }
 
   // Codex: <CODEX_HOME>/sessions/<year>/<month>/<day>/rollout-*.jsonl, one per session, whose session_meta record names its folder;
-  // a subagent's file names its parent thread and counts for that session.
+  // a subagent's file names its parent thread and counts for that session, marked as a subagent's.
   const codex = join(process.env['CODEX_HOME'] || join(homedir(), '.codex'), 'sessions');
   for (const entry of wanted('codex') ? entries(codex, true) : []) {
     const file = join(codex, entry);
@@ -281,10 +282,11 @@ async function scan(args: string[], scores: boolean) {
       if (line?.type === 'session_meta' && !count) {
         if (elsewhere(p?.cwd)) break;
         const folder = typeof p?.cwd === 'string' && p.cwd ? folderOf(p.cwd) : 'other';
-        const session = name(p?.source?.subagent?.thread_spawn?.parent_thread_id ?? p?.id);
+        const parent = p?.source?.subagent?.thread_spawn?.parent_thread_id;
+        const session = name(parent ?? p?.id);
         read.push([folder, session]);
         note(session, p?.cwd);
-        count = counter('codex', folder, session);
+        count = counter('codex', folder, session, parent !== undefined);
         continue;
       }
       const day = dayOf(line?.timestamp);
@@ -330,7 +332,7 @@ async function scan(args: string[], scores: boolean) {
   }
 
   // Antigravity: brain/<conversation>/.system_generated/logs/transcript_full.jsonl, one per conversation, whose database in
-  // conversations/ names its workspace. A subagent runs as a conversation of its own and counts as its own session.
+  // conversations/ names its workspace. A subagent runs as a conversation of its own and counts as its own session, not marked as a subagent's.
   const antigravity = join(homedir(), '.gemini', 'antigravity-cli');
   const conversations = wanted('antigravity') ? entries(join(antigravity, 'brain'), false) : [];
   const Sqlite = conversations.length ? await sqlite() : undefined;
