@@ -686,7 +686,8 @@ function pollAlerts(repo: string, clone: () => string, base: string, open: OpenP
       try {
         const room = admitted(poll, { build });
         if (!room.fits) return hold(`fix held: ${room.line}`);
-        const limit = scopeHeld(poll, repo, true);
+        // A scope's limit holds this fix alone: it skips maxOpenPullRequests but takes a worker.
+        const limit = scopeHeld(poll, repo, false);
         if (limit) return hold(`fix held: ${limit}`);
         const branch = `cedarloom/${first.kind}-${first.number}`;
         const job = startWorker(clone(), alertBrief({ repo, base, branch, group }), { repo, branch, alerts: group.map((a) => a.key), ...(issue === undefined ? {} : { issue }) }, base, room, poll);

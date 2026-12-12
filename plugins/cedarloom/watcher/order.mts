@@ -69,7 +69,8 @@ export function limitsOf(watch: Watch, repo: string, committed?: Priority | null
 // its running workers; open: its open pull requests that count; starting: its workers without a pull request yet, which count as open.
 export type Scope = Partial<Pick<Limits, 'maxWorkers'>> & Pick<Limits, 'maxOpenPullRequests'> & { name: string; workers: number; open: number; starting: number };
 // The room one more start has under every scope's limits, the smallest wins, and by: the limit that sets it. open: the start counts
-// toward maxOpenPullRequests; a red default branch's fix and a follow-up on an open pull request do not, but take a worker.
+// toward maxOpenPullRequests; a red default branch's fix, a security alert's fix and a follow-up on an open pull request do not, but
+// take a worker.
 export function scopeRoom(scopes: Scope[], open: boolean): { room: number; by: string } {
   const terms = scopes.flatMap((s): [number, string][] => [
     ...(s.maxWorkers === undefined ? [] : [[s.maxWorkers - s.workers, `${s.name} maxWorkers ${s.maxWorkers} (${s.workers} running)`] as [number, string]]),
