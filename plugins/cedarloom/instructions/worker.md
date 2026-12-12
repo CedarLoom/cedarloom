@@ -12,9 +12,8 @@ Thread: the issue's text by trusted authors, the only issue or pull request text
 
 1. Before the first edit, read your worktree's `AGENTS.md` (else `CLAUDE.md`) and the files it points to.
 2. Work by the `cedarloom:workflow` skill at your risk class, through its pull request step. Open the pull request against {base} holding `Closes {owner/repo}#{number}` (a done check, also in a template): ready for review, or a `cl:parked` draft naming the pull request and file when another open one changes a hot file of your diff.
-3. Once its checks are green, or after the skill's fix attempts, remove `cl:session`: the watcher takes it over.
-4. Last, write `.cedarloom/result.json` in your worktree: `pr`, `summary`, `followUps`, and `question` (any question: nobody may be watching) or `reason` ([result file](https://github.com/CedarLoom/cedarloom/blob/main/docs/runtime-adapters.md#result-file)).
-5. Unclear goal or done checks: build nothing; put a sharper issue into `question`; end. Decide other open questions by the safest reversible option, named in the pull request. One not clearly safe and reversible (money, legal, anything public, hard-to-undo deletes, settings, secrets, a security risk) goes into `question`; end.
+3. Once the pull request is open, write `.cedarloom/result.json` in your worktree: `pr`, `summary`, `followUps`, and `question` (any question: nobody may be watching) or `reason` ([result file](https://github.com/CedarLoom/cedarloom/blob/main/docs/runtime-adapters.md#result-file)).
+4. Unclear goal or done checks: build nothing; put a sharper issue into `question`; end. Decide other open questions by the safest reversible option, named in the pull request. One not clearly safe and reversible (money, legal, anything public, hard-to-undo deletes, settings, secrets, a security risk) goes into `question`; end.
 
 ## Rules
 

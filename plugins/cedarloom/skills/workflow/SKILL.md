@@ -15,16 +15,12 @@ metadata:
 2. **Build** in this session: the change and the callers, tests and docs it breaks, with targeted checks after each edit. Commit by the project's convention, else [Conventional Commits 1.0.0](https://www.conventionalcommits.org/en/v1.0.0/).
 3. **Review once.** Each configured reviewer reviews the branch's diff by [reviewers.md](reviewers.md); a Claude reviewer runs the built-in review command of your host notes at level `high` instead of a second pass of its own. A review that reports void (its context compacted) reruns as parts, one fresh reviewer each. A routine, behavior-free change (docs text, comments, copy, a rename) skips steps 3 and 4.
 4. **Fix.** At most two fix rounds. A round fixes the real Blocking and Important findings of all reviewers, except Pre-existing ones ([review-findings.md](review-findings.md)). Then each reviewer that raised one reviews the fix diff by [reviewers.md](reviewers.md), step 7. Left after the last round: Blocking keeps the pull request open and goes to the coordinator or owner; Important becomes a follow-up issue; nits drop.
-5. **Pull request.** Run the project's full gate once after the last edit, push, and open the pull request. Add the label `cl:session` where the repository has it.
+5. **Pull request.** Run the project's full gate once after the last edit, push, and open the pull request. The flow ends there: the watcher's follow-ups own red CI and review threads.
    - A visible change alters what a user sees in a view: its layout, style or shown text. Its pull request carries a before and an after screenshot of each changed view, attached by [screenshots.md](screenshots.md).
-6. **Follow up until done.** Wait on CI with a blocking watch (`gh pr checks <n> --watch --interval 30`).
-   - Red CI: at most 2 fix attempts, then hand off with the failing log.
-   - Answer or fix each trusted review comment once. Review bots get the leftover rule of step 4 and start no new round.
-   - Done: merged through the project's merge path, or handed off to the coordinator or owner with a stated reason. Then remove `cl:session`.
 
 ## Batch
 
-When the user asks for it or names several tasks for one branch: build them one after another, each with its own Risk line. A critical task leaves the batch. Steps 3 to 6 run once for the branch.
+When the user asks for it or names several tasks for one branch: build them one after another, each with its own Risk line. A critical task leaves the batch. Steps 3 to 5 run once for the branch.
 
 ## Roles and texts
 
