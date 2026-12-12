@@ -25,7 +25,7 @@ console.log(JSON.stringify(cmd === 'status' ? { job: id, status: id === 'failed'
 mkdirSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom'), { recursive: true });
 writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ runtime: adapter, watch: { repos: {} } }));
 const memory = () => ({ scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Set(), refused: new Set(), machine: { incident: null } });
-const { cycle } = await import('../watcher/cedarloom.mts');
+const { cycle, limitsBlock } = await import('../watcher/cedarloom.mts');
 // One poll over jobs after the task events given, and the events it wrote, without their time.
 const poll = (jobs, events = []) => {
   writeFileSync(join(dir, 'jobs.json'), JSON.stringify(jobs));
@@ -167,10 +167,23 @@ test('watcher: a ready issue whose body fails the ready check and is by an autho
   assert.match(calls, /api -X POST repos\/o\/r\/issues\/3\/labels -f labels\[\]=needs-owner/);
 });
 
+test('watcher: every brief names its limits: its stop time from its start and hours, the stall stop but for a scheduled run, and the problem route', () => {
+  // A build worker: no stop time, the stall stop, and the block ends the brief with the problem route.
+  const { starts } = readyPoll([readyIssue(5)]);
+  assert.match(starts[0].brief, /\n## Limits\n[\s\S]*15 minutes[\s\S]*`reason` in `\.cedarloom\/result\.json`[^\n]*\n$/);
+  assert.doesNotMatch(starts[0].brief, /\d{4}-\d\d-\d\dT\d\d:\d\dZ/);
+  // A follow-up stops 2 hours after its start, a scheduled run after scheduleHours and never as stalled; the stop time drops the seconds.
+  const start = Date.parse('2026-12-12T10:00:30Z');
+  assert.match(limitsBlock({ followUp: true }, start, 8, null), /2026-12-12T12:00Z/);
+  const run = limitsBlock({ schedule: 'scout' }, start, 8, null);
+  assert.match(run, /2026-12-12T18:00Z/);
+  assert.doesNotMatch(run, /15 minutes/);
+});
+
 test('watcher: brief cap: a build worker\'s brief names its usage cap once 10 build workers ended', () => {
   const tokens = [{ host: 'claude', model: 'm', account: null, subagent: false, input_tokens: 1000, output_tokens: 0, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 }];
   const events = Array.from({ length: 10 }, (_, i) => ({ event: 'ended', at: '2026-12-01T10:00:00.000Z', repo: 'o/r', issue: 20 + i, pr: null, job: `b${i}`, kind: 'build', start: '2026-12-01T09:00:00.000Z', exitAt: null, outcome: 'failed', runtime: 'plain', host: 'claude', model: null, effort: null, tokens, sessions: ['s'], calls: null }));
   const { starts } = readyPoll([readyIssue(1)], SPEC, events);
-  assert.match(starts[0].brief, /^Usage cap: .*\b4000\b/m);
+  assert.match(starts[0].brief, /\b4000\b/);
   assert.doesNotMatch(readyPoll([readyIssue(1)]).starts[0].brief, /Usage cap/);
 });

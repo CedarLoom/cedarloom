@@ -345,18 +345,18 @@ const PLUGINS = ['plain', 'terminal'];
 // The --plugins option of runtime for the user config's workers.plugins; none where it is empty or the runtime takes none.
 const pluginArgs = (runtime: string, { plugins }: { plugins: string[] }) => (plugins.length && PLUGINS.includes(runtime) ? ['--plugins', JSON.stringify(plugins)] : []);
 
-// Starts a worker in the user config's runtime with text as its brief, in its workerPermissionMode (and terminalCommand for the
+// Starts a worker in the user config's runtime with text and its limits (limitsBlock) as its brief, in its workerPermissionMode (and terminalCommand for the
 // terminal runtime, worktreesBesideClone for BESIDE_CLONE, workers.plugins for PLUGINS) on the build candidate admitted() picked (room), and records it with its
 // host, role and usage cap in jobs.json; the brief names the cap.
 function startWorker(clone: string, text: string, job: Omit<Job, 'job' | 'started' | 'runtime'>, base: string | undefined, { candidate, role }: { candidate: Candidate | null; role: Role }, poll: Poll): Job {
   if (!candidate) throw new Error('no build candidate has room');
   mkdirSync(join(DIR, 'briefs'), { recursive: true });
   const file = join(DIR, 'briefs', `${job.repo.replace('/', '-')}-${job.branch.replaceAll('/', '-')}.md`);
-  const kind = kindOf(job);
   // An unreadable tasks.jsonl starts the worker without a cap, as one below 10 ended jobs of its kind.
   let cap: number | null = null;
-  try { cap = usageCap(readTasks(TASKS), kind); } catch (e) { log(`${job.repo}: tasks.jsonl not read, ${job.branch} starts without a usage cap: ${message(e)}`); }
-  writeFileSync(file, cap === null ? text : `${text.trimEnd()}\n\nUsage cap: the watcher stops this run as capped once its tokens (input, output and cache writes) pass ${cap}, four times the median of up to the last 50 ended ${kind} runs.\n`);
+  try { cap = usageCap(readTasks(TASKS), kindOf(job)); } catch (e) { log(`${job.repo}: tasks.jsonl not read, ${job.branch} starts without a usage cap: ${message(e)}`); }
+  // The time before the adapter's start, so the brief's stop time is never later than the one late() counts from the recorded start.
+  writeFileSync(file, `${text.trimEnd()}\n\n${limitsBlock(job, Date.now(), poll.cfg.scheduleHours, cap)}`);
   try {
     const { runtime, terminalCommand, worktreesBesideClone } = poll.cfg;
     const launch = [
@@ -1676,15 +1676,38 @@ function endFix(job: Job & { alerts: string[] }, s: Status): string {
   return `no pull request${status === 'needs-you' ? ', stopped' : ''}${job.stopped ? ', stopped by cedarloom stop' : ''}, owner issue #${issue}`;
 }
 
-// Whether job is out of time at now: a scheduled run scheduleHours after it started, a follow-up or fix worker WORKER_HOURS after
-// it started or last ran again after it waited. A worker that waited at the last poll, a build worker and a job that ended have no
-// limit.
+// The hours job runs before the watcher stops it: scheduleHours for a scheduled run, WORKER_HOURS for a follow-up or fix worker; a
+// build worker has no limit (null).
+const hoursOf = (job: Pick<Job, 'schedule' | 'followUp' | 'alerts' | 'red'>, scheduleHours: number) => (job.schedule !== undefined ? scheduleHours : job.followUp || job.alerts || job.red ? WORKER_HOURS : null);
+
+// Whether job is out of time at now: a scheduled run its hours (hoursOf) after it started, a follow-up or fix worker after it started
+// or last ran again after it waited. A worker that waited at the last poll, a build worker and a job that ended have no limit.
 export function late(job: Pick<Job, 'schedule' | 'followUp' | 'alerts' | 'red' | 'handled' | 'stopped' | 'outOfTime' | 'ended' | 'started' | 'waits' | 'resumed'>, now: number, scheduleHours: number): boolean {
   if (job.handled || job.stopped) return false;
   if (job.outOfTime) return true;
-  if (job.ended) return false;
-  if (job.schedule !== undefined) return now - Date.parse(job.started) >= scheduleHours * HOUR;
-  return Boolean(job.followUp || job.alerts || job.red) && !job.waits && now - Date.parse(job.resumed ?? job.started) >= WORKER_HOURS * HOUR;
+  const hours = hoursOf(job, scheduleHours);
+  if (job.ended || hours === null) return false;
+  if (job.schedule !== undefined) return now - Date.parse(job.started) >= hours * HOUR;
+  return !job.waits && now - Date.parse(job.resumed ?? job.started) >= hours * HOUR;
+}
+
+// The block every brief ends with: the UTC minute the watcher stops job when it started at start (hoursOf), its usage cap in tokens
+// where one applies (cap, usageCap), the stall stop (stalled, cycle: not for a scheduled run; it names Claude Code, the only host
+// whose transcripts the watcher reads, since a run can continue on another host), and where a problem goes. A run that continues
+// after its usage limit keeps this block and its cap (continueLimited); a follow-up or fix worker's hours count again from its own
+// start (late), a scheduled run's from the first.
+export function limitsBlock(job: Pick<Job, 'schedule' | 'followUp' | 'conflict' | 'alerts' | 'red'>, start: number, scheduleHours: number, cap: number | null): string {
+  const hours = hoursOf(job, scheduleHours);
+  const span = `${hours} hour${hours === 1 ? '' : 's'}`;
+  return [
+    '## Limits',
+    '',
+    hours === null ? '- Time: no time limit.' : `- Time: the watcher stops you at ${new Date(start + hours * HOUR).toISOString().slice(0, 16)}Z, ${span} after your start.${job.schedule === undefined ? ` A run that continues after a usage limit gets ${span} from its own start instead.` : ''}`,
+    ...(cap === null ? [] : [`- Usage cap: the watcher stops you as capped once your tokens (input, output and cache writes) pass ${cap}, four times the median of up to the last 50 ended ${kindOf(job)} runs.`]),
+    ...(job.schedule === undefined ? [`- Stall: on Claude Code, the watcher stops you after ${STALL_MINUTES} minutes in which neither your session nor a subagent writes its transcript, as during one long command or wait.`] : []),
+    '- A problem you cannot solve: put why in `reason` in `.cedarloom/result.json`, then end.',
+    '',
+  ].join('\n');
 }
 
 // Whether worker job stalled at now: its newest transcript write (written), its start, its last run again after it waited and the time
