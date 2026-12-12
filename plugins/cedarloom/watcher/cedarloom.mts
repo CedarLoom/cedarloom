@@ -352,8 +352,11 @@ function startWorker(clone: string, text: string, job: Omit<Job, 'job' | 'starte
   if (!candidate) throw new Error('no build candidate has room');
   mkdirSync(join(DIR, 'briefs'), { recursive: true });
   const file = join(DIR, 'briefs', `${job.repo.replace('/', '-')}-${job.branch.replaceAll('/', '-')}.md`);
-  const kind = kindOf(job), cap = usageCap(readTasks(TASKS), kind);
-  writeFileSync(file, cap === null ? text : `${text.trimEnd()}\n\nUsage cap: the watcher stops this run as capped once its tokens (input, output and cache writes) pass ${cap}, four times the median of the last 50 ended ${kind} runs.\n`);
+  const kind = kindOf(job);
+  // An unreadable tasks.jsonl starts the worker without a cap, as one below 10 ended jobs of its kind.
+  let cap: number | null = null;
+  try { cap = usageCap(readTasks(TASKS), kind); } catch (e) { log(`${job.repo}: tasks.jsonl not read, ${job.branch} starts without a usage cap: ${message(e)}`); }
+  writeFileSync(file, cap === null ? text : `${text.trimEnd()}\n\nUsage cap: the watcher stops this run as capped once its tokens (input, output and cache writes) pass ${cap}, four times the median of up to the last 50 ended ${kind} runs.\n`);
   try {
     const { runtime, terminalCommand, worktreesBesideClone } = poll.cfg;
     const launch = [
@@ -1692,13 +1695,6 @@ export function stalled(job: Pick<Job, 'schedule' | 'handled' | 'stopped' | 'out
   return now - Math.max(written, Date.parse(job.resumed ?? job.started), watching) >= STALL_MINUTES * 60_000;
 }
 
-// Whether worker job is past its usage cap: the tokens used reads (input, output and cache writes, undefined where unreadable) pass
-// it. A job without a cap, or one that waited at the last poll, was stopped or ended, never is, and used is not read then.
-export function overCap(job: Pick<Job, 'cap' | 'handled' | 'stopped' | 'outOfTime' | 'ended' | 'waits'>, used: () => number | undefined): boolean {
-  if (job.cap === undefined || job.handled || job.stopped || job.outOfTime || job.ended || job.waits) return false;
-  return (used() ?? 0) > job.cap;
-}
-
 // The newest write of a Claude Code transcript of worktree in any config folder of dirs, its sessions' and their subagents'
 // (projects/<folder>/<session>.jsonl and <session>/subagents/*.jsonl, the folder named as scan.mts's folderOf names it); null without one.
 // shortcut: Codex and Antigravity transcripts are not read, so their workers never stall; read them once their workers stall too.
@@ -1896,7 +1892,7 @@ export function cycle(memory: Memory) {
         if (job.conflict) merging.add(job.repo.toLowerCase());
         continue;
       }
-      // A job past its time limit (late), or a worker that stalled or passed its usage cap (overCap), is stopped and ends below as out of time, also when its status or
+      // A job past its time limit (late), or a worker that stalled or passed its usage cap, is stopped and ends below as out of time, also when its status or
       // its stop fails (both logged), so a hung one never holds slots, ready issues, a pull request or the next time of a run. A worker
       // that waits for an answer is not stopped, and its time starts again once it runs again (resumed). Once out of time it stays
       // ended, so an end that fails part-way is retried as one, whatever its status says.
@@ -1907,8 +1903,7 @@ export function cycle(memory: Memory) {
       if (job.worktree && (job.host ?? 'claude') === 'claude') {
         try { quiet = stalled(job, now, lastWrite(job.worktree, configDirs()), memory.watching ?? wall); } catch (e) { log(`${job.repo}: ${what} ${job.job}: transcripts not read: ${message(e)}`); }
       }
-      const capped = !quiet && overCap(job, () => { const { tokens } = spent(job); return Array.isArray(tokens) ? total(tokens) : undefined; });
-      const overdue = quiet || capped || late(job, now, cfg.scheduleHours);
+      const overdue = quiet || late(job, now, cfg.scheduleHours);
       let s: Status;
       try { s = adapter(job.runtime, 'status', job.job) as Status; } catch (e) {
         // A clean-up removed its job folder: it ends as failed by its usual end below, holds no slot and leaves jobs.json once handled.
@@ -1928,7 +1923,9 @@ export function cycle(memory: Memory) {
         job.refused = true;
         if (job.host && (job.pr === undefined || job.followUp)) memory.refused.add(job.host);
       }
-      if (overdue && (job.outOfTime || s.status === 'running' || (job.schedule !== undefined && s.status === 'needs-you'))) {
+      // A running worker whose tokens (input, output and cache writes) passed its usage cap; unreadable tokens never do.
+      const capped = !overdue && s.status === 'running' && !job.stopped && job.cap !== undefined && (({ tokens }) => (Array.isArray(tokens) ? total(tokens)! : 0))(spent(job)) > job.cap;
+      if ((overdue || capped) && (job.outOfTime || s.status === 'running' || (job.schedule !== undefined && s.status === 'needs-you'))) {
         if (!job.outOfTime) {
           try { adapter(job.runtime, 'stop', job.job); } catch (e) { log(`${job.repo}: ${what} ${job.job} not stopped: ${message(e)}`); }
           job.outOfTime = true;

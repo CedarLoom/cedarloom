@@ -75,6 +75,25 @@ test('watcher: ended keeps exit time, the newest transcript write, not the poll 
   assert.equal(event.exitAt, exit.toISOString());
 });
 
+test('watcher: usage cap stop: a running build worker past its usage cap is stopped and ends as capped, one under it runs on', () => {
+  const folder = join(root, 'claude', 'projects', '-w-job-c');
+  mkdirSync(folder, { recursive: true });
+  // 101 tokens: input 100, output 1.
+  writeFileSync(join(folder, 's1.jsonl'), `${JSON.stringify({ cwd: '/w/job-c', timestamp: new Date().toISOString(), type: 'assistant', message: { id: 'm1', model: 'claude-opus-5-5', content: [], usage: { input_tokens: 100, output_tokens: 1 } } })}\n`);
+  // An adapter whose job runs in /w/job-c and that records each stop.
+  const running = join(root, 'running.mjs'), stops = join(root, 'stops.log');
+  writeFileSync(stops, '');
+  writeFileSync(running, `import { appendFileSync } from 'node:fs';
+const [cmd, id] = process.argv.slice(2);
+if (cmd === 'stop') appendFileSync(${JSON.stringify(stops)}, id + '\\n');
+console.log(JSON.stringify(cmd === 'status' ? { job: id, status: 'running', result: null, worktree: '/w/job-c' } : { job: id, stopped: true, removed: true, kept: [] }));
+`);
+  const job = { job: 'c1', runtime: running, repo: 'o/r', branch: 'fix/1-x', issue: 1, started, host: 'claude' };
+  assert.deepEqual([poll([{ ...job, cap: 101 }]), readFileSync(stops, 'utf8')], [[], '']);
+  const [event] = poll([{ ...job, cap: 100 }]);
+  assert.deepEqual([event.outcome, readFileSync(stops, 'utf8')], ['capped', 'c1\n']);
+});
+
 // One poll of o/r with readyIssues on and the ready issues given, each marked ready by me, who has write access, none blocked; a green
 // default branch and no pull request, after the task events given. Returns jobs.json, the starts the adapter recorded (branch, base, brief) and the gh calls.
 const clone = join(root, 'r');
@@ -152,6 +171,6 @@ test('watcher: brief cap: a build worker\'s brief names its usage cap once 10 bu
   const tokens = [{ host: 'claude', model: 'm', account: null, subagent: false, input_tokens: 1000, output_tokens: 0, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 }];
   const events = Array.from({ length: 10 }, (_, i) => ({ event: 'ended', at: '2026-12-01T10:00:00.000Z', repo: 'o/r', issue: 20 + i, pr: null, job: `b${i}`, kind: 'build', start: '2026-12-01T09:00:00.000Z', exitAt: null, outcome: 'failed', runtime: 'plain', host: 'claude', model: null, effort: null, tokens, sessions: ['s'], calls: null }));
   const { starts } = readyPoll([readyIssue(1)], SPEC, events);
-  assert.match(starts[0].brief, /^Usage cap: the watcher stops this run as capped once its tokens \(input, output and cache writes\) pass 4000,/m);
+  assert.match(starts[0].brief, /^Usage cap: .*\b4000\b/m);
   assert.doesNotMatch(readyPoll([readyIssue(1)]).starts[0].brief, /Usage cap/);
 });
