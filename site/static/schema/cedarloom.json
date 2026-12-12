@@ -175,12 +175,6 @@
           "default": true,
           "description": "true keeps the away hook: the away command, and the question tool and plan mode refused while away or where nobody answers, as far as the host lets a hook refuse them (none on Codex)."
         },
-        "monitor": {
-          "type": "boolean",
-          "enum": [true],
-          "default": false,
-          "description": "true adds the mishap line to each session and lets cedarloom report run the usage report."
-        },
         "scores": {
           "type": "boolean",
           "enum": [true],
@@ -189,7 +183,7 @@
         }
       },
       "description": "The features this repository turns on, over your user config. This file may only turn a feature on; your user or local config turns one off. Turn one on here when every session in this repository should have it.",
-      "examples": [{ "monitor": true }]
+      "examples": [{ "rules": true }]
     },
     "merge": {
       "type": "boolean",

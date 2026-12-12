@@ -20,7 +20,7 @@ node scan.mts [--since <period>] [--host <host>] [--project <name>] [--worktree 
   --json           print the counts as JSON instead of the Markdown table of the top tools, skills and subagents
 It reads transcripts and sessions.jsonl of the CedarLoom state folder and writes nothing. The output holds host names, names, counts,
 days, session ids, model names, hashed account ids, repository and project labels and token totals only.
-It runs while the feature monitor is on in cedarloom.json.`;
+It runs while monitor.scripts is on in the user config cedarloom.json, as it is by default.`;
 
 const SCHEMA_VERSION = 6;
 // Every key the output may hold; the output is checked against it before it is printed.
@@ -450,8 +450,10 @@ const args = process.argv.slice(2);
 try {
   if (args.includes('--help')) console.log(HELP);
   else {
-    const { features } = hookSettings();
-    if (!features.monitor) throw new Refused('the feature monitor is off: turn it on in cedarloom.json with /cedarloom:setup config');
+    const { features, monitor, error } = hookSettings();
+    // A config that cannot be resolved runs no scan, as the monitor hook records no session then.
+    if (error !== undefined) throw new Refused(`the config could not be resolved: ${error.split('\n')[0]}`);
+    if (!monitor.scripts) throw new Refused('monitor.scripts is off: turn it on in the user config cedarloom.json with /cedarloom:setup config');
     await scan(args, features.scores);
   }
 } catch (error) {

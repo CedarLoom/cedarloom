@@ -18,7 +18,7 @@ test('report: the page holds the scan and mishap data but none of the prompt tex
   const mishaps = join(root, 'state', 'cedarloom', 'mishaps');
   mkdirSync(mishaps, { recursive: true });
   mkdirSync(join(root, 'config', 'cedarloom'), { recursive: true });
-  writeFileSync(join(root, 'config', 'cedarloom', 'cedarloom.json'), JSON.stringify({ features: { monitor: true } }));
+  writeFileSync(join(root, 'config', 'cedarloom', 'cedarloom.json'), JSON.stringify({}));
   writeFileSync(join(mishaps, 'flaky-test.md'), '# Flaky test\n\n- When: 2026-11-01\n- Who: SECRET-WHO in /home/dev/alpha\n- Kind: failure\n- Cost: SECRET-COST\n- Status: accepted 2026-11-01\n\nSECRET-TEXT\n\n## Seen\n- 2026-11-01 SECRET-WHO: SECRET-COST\n');
   const r = spawnSync(process.execPath, [SCRIPT, '--since', 'all'], { env: { ...process.env, CLAUDE_CONFIG_DIR: FIXTURES, CODEX_HOME: join(FIXTURES, 'codex'), HOME: root, XDG_STATE_HOME: join(root, 'state'), XDG_CONFIG_HOME: join(root, 'config') }, encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr);
@@ -35,7 +35,7 @@ test('report: the page holds each ended task of the watcher with its day, outcom
   const watcher = join(root, 'state', 'cedarloom', 'watcher');
   mkdirSync(watcher, { recursive: true });
   mkdirSync(join(root, 'config', 'cedarloom'), { recursive: true });
-  writeFileSync(join(root, 'config', 'cedarloom', 'cedarloom.json'), JSON.stringify({ features: { monitor: true } }));
+  writeFileSync(join(root, 'config', 'cedarloom', 'cedarloom.json'), JSON.stringify({}));
   // A task still open (its worker ended done, its pull request open) has no end; one that ended after today, on a clock ahead, is left out.
   writeFileSync(join(watcher, 'tasks.jsonl'), lines([
     failed('acme/widget', 12, '2999-01-01T10:00:00.000Z'),
@@ -69,7 +69,7 @@ function throughput() {
   mkdirSync(watcher, { recursive: true });
   mkdirSync(bin);
   mkdirSync(join(root, 'config', 'cedarloom'), { recursive: true });
-  writeFileSync(join(root, 'config', 'cedarloom', 'cedarloom.json'), JSON.stringify({ features: { monitor: true }, readyIssues: { label: 'cl:ready-for-agent' } }));
+  writeFileSync(join(root, 'config', 'cedarloom', 'cedarloom.json'), JSON.stringify({ readyIssues: { label: 'cl:ready-for-agent' } }));
   // gh prints what its --jq keeps of the issue events: the label and time of each labelled event; issue 6 cannot be read.
   writeFileSync(join(bin, 'gh'), `#!${process.execPath}
 const path = process.argv[4];
@@ -121,7 +121,7 @@ const CHROME = process.env.CHROME_PATH || (process.platform === 'darwin' ? '/App
 test('report: 838 long project names widen no page past its viewport', { skip: !process.env.CHROME_PATH && !existsSync(CHROME) && !process.env.CI && 'no Chrome: set CHROME_PATH' }, () => {
   const root = mkdtempSync(join(tmpdir(), 'report-'));
   mkdirSync(join(root, 'config', 'cedarloom'), { recursive: true });
-  writeFileSync(join(root, 'config', 'cedarloom', 'cedarloom.json'), JSON.stringify({ features: { monitor: true } }));
+  writeFileSync(join(root, 'config', 'cedarloom', 'cedarloom.json'), JSON.stringify({}));
   const r = spawnSync(process.execPath, [SCRIPT, '--since', 'all'], { env: { ...process.env, CLAUDE_CONFIG_DIR: FIXTURES, CODEX_HOME: join(FIXTURES, 'codex'), HOME: root, XDG_STATE_HOME: join(root, 'state'), XDG_CONFIG_HOME: join(root, 'config') }, encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr);
   const page = readFileSync(r.stdout.trim(), 'utf8');
@@ -142,7 +142,7 @@ test('report: 838 long project names widen no page past its viewport', { skip: !
 test('report: the picker lists each repository once and only the folders without a repository', { skip: !process.env.CHROME_PATH && !existsSync(CHROME) && !process.env.CI && 'no Chrome: set CHROME_PATH' }, () => {
   const root = mkdtempSync(join(tmpdir(), 'report-'));
   mkdirSync(join(root, 'config', 'cedarloom'), { recursive: true });
-  writeFileSync(join(root, 'config', 'cedarloom', 'cedarloom.json'), JSON.stringify({ features: { monitor: true } }));
+  writeFileSync(join(root, 'config', 'cedarloom', 'cedarloom.json'), JSON.stringify({}));
   const r = spawnSync(process.execPath, [SCRIPT, '--since', 'all'], { env: { ...process.env, CLAUDE_CONFIG_DIR: FIXTURES, CODEX_HOME: join(FIXTURES, 'codex'), HOME: root, XDG_STATE_HOME: join(root, 'state'), XDG_CONFIG_HOME: join(root, 'config') }, encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr);
   const page = readFileSync(r.stdout.trim(), 'utf8');
@@ -188,7 +188,7 @@ test('report: --summary writes rates with no project, session, path, skill or se
   mkdirSync(join(state, 'mishaps'), { recursive: true });
   mkdirSync(join(state, 'watcher'), { recursive: true });
   mkdirSync(join(root, 'config', 'cedarloom'), { recursive: true });
-  writeFileSync(join(root, 'config', 'cedarloom', 'cedarloom.json'), JSON.stringify({ features: { monitor: true } }));
+  writeFileSync(join(root, 'config', 'cedarloom', 'cedarloom.json'), JSON.stringify({}));
   writeFileSync(join(state, 'mishaps', 'secret-slug.md'), '# Secret slug\n\n- Who: SECRET-WHO in /home/dev/alpha\n- Kind: failure\n- Cost: SECRET-COST\n- Status: accepted 2026-12-01\n\nSECRET-TEXT\n\n## Seen\n- 2026-12-01 SECRET-WHO: SECRET-COST\n- 2026-12-02 SECRET-WHO: SECRET-COST\n');
   writeFileSync(join(state, 'watcher', 'tasks.jsonl'), lines([closed('o/r', 7, '2026-12-01T10:00:00.000Z'), closed('o/r', 8, '2026-12-02T10:00:00.000Z'), failed('o/r', 9, '2026-12-02T11:00:00.000Z')]));
   const r = spawnSync(process.execPath, [SCRIPT, '--since', 'all', '--summary'], { env: { ...process.env, CLAUDE_CONFIG_DIR: FIXTURES, CODEX_HOME: join(FIXTURES, 'codex'), HOME: root, XDG_STATE_HOME: join(root, 'state'), XDG_CONFIG_HOME: join(root, 'config') }, encoding: 'utf8' });
