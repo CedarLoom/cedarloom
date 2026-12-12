@@ -162,7 +162,7 @@ flowchart LR
   project -- "a user-only key or a wrong value" --> refused["Refused whole"]
 ```
 
-The lists `trustedAuthors`, `sensitivePaths` and `hotFiles` add up over the layers; every other key comes from the last layer that sets it. A project config cannot switch a feature off, turn `merge` on, raise a limit or the repository priority, or switch on ready issues or a scheduled run. An unknown key there is ignored and logged.
+The lists `trustedAuthors`, `sensitivePaths` and `hotFiles` add up over the layers. `merge`, `alerts`, `resumeOnReply` and the `readyIssues` and `schedules` switches are off once any layer switches them off, and `merge` is on only where the user or local config turns it on. A project config's model role keeps the earlier layers' candidates on each host it does not name ([Model map](plugins.md#model-map)). Every other key comes from the last layer that sets it. A project config cannot switch a feature off, turn `merge` on, raise a limit or the repository priority, or switch on ready issues or a scheduled run. An unknown key there is ignored and logged.
 
 ## Trust boundaries
 
