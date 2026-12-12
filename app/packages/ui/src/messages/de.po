@@ -13,7 +13,7 @@ msgstr "Wird geladen"
 
 #. js-lingui-explicit-id
 msgid "ui.view"
-msgstr "{view, select, doctor {Diagnose} runs {Läufe} config {Konfiguration} steps {Ihre Schritte} shortcuts {Kurzwege} overview {Übersicht} queue {Warteschlange} setup {Einrichtung} tasks {Aufgaben} agents {Agenten} other {{view}}}"
+msgstr "{view, select, doctor {Diagnose} runs {Läufe} config {Konfiguration} steps {Ihre Schritte} board {Board} shortcuts {Kurzwege} overview {Übersicht} queue {Warteschlange} setup {Einrichtung} tasks {Aufgaben} agents {Agenten} other {{view}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.doctor.check"
@@ -318,3 +318,55 @@ msgstr "Zum Hauptinhalt springen"
 #. js-lingui-explicit-id
 msgid "ui.theme"
 msgstr "Dunkles Design"
+
+#. js-lingui-explicit-id
+msgid "ui.board.column"
+msgstr "{column, select, ready {Bereit} progress {In Arbeit} review {Review} done {Erledigt} other {{column}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.board.count"
+msgstr "{count, plural, one {# Karte} other {# Karten}}"
+
+#. js-lingui-explicit-id
+msgid "ui.board.blocked"
+msgstr "Blockiert ({count})"
+
+#. js-lingui-explicit-id
+msgid "ui.board.blocked-by"
+msgstr "Blockiert durch {blocker}"
+
+#. js-lingui-explicit-id
+msgid "ui.board.position"
+msgstr "Start {position}"
+
+#. js-lingui-explicit-id
+msgid "ui.board.size"
+msgstr "Größe {size}"
+
+#. js-lingui-explicit-id
+msgid "ui.board.unblocks"
+msgstr "{count, plural, one {Gibt # Issue frei} other {Gibt # Issues frei}}"
+
+#. js-lingui-explicit-id
+msgid "ui.board.slots"
+msgstr "{max, select, auto {Worker {workers} von einer automatischen Grenze} other {Worker {workers} von {max}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.board.next"
+msgstr "{next, select, null {Nächster Start: keiner} other {Nächster Start: {next}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.board.steps"
+msgstr "{count, plural, one {# Schritt für Sie} other {# Schritte für Sie}}"
+
+#. js-lingui-explicit-id
+msgid "ui.board.follow-ups"
+msgstr "{count, select, null {Nacharbeiten nicht gezählt} other {{count, plural, one {# Nacharbeit} other {# Nacharbeiten}}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.board.needs-owner"
+msgstr "Wartet auf Sie: {reason}"
+
+#. js-lingui-explicit-id
+msgid "ui.board.columns"
+msgstr "Spalten des Boards"

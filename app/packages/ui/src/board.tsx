@@ -1,0 +1,241 @@
+import './board.css';
+import { Anchor, Group, Stack, Text, Title, VisuallyHidden } from '@mantine/core';
+import { Link } from '@tanstack/react-router';
+import { Hand } from 'lucide-react';
+import type { ReactNode } from 'react';
+import type { Api } from './api.ts';
+import { StatusBadge } from './badge.tsx';
+import { WithFindings } from './findings.tsx';
+import { type Answer, Load } from './load.tsx';
+import { text } from './message.ts';
+import type { components } from './openapi.d.ts';
+import { itemOf, workText } from './starts.tsx';
+import { When } from './when.tsx';
+import {
+  type BlockedCard,
+  type DoneCard,
+  type Linked,
+  type ProgressCard,
+  type ReadyCard,
+  type ReviewCard,
+  repoHue,
+  type WorkBoard,
+  workBoard,
+} from './work-board.ts';
+
+type Schemas = components['schemas'];
+type Column = 'ready' | 'progress' | 'review' | 'done';
+
+// The overview and the start order change with the watcher's poll, at least a minute apart; the owner's steps load once.
+const REFRESH_MS = 60_000;
+
+const Chip = ({ tone = 'neutral', children }: { tone?: 'neutral' | 'accent'; children: ReactNode }): ReactNode => (
+  <span className="badge" data-tone={tone}>
+    {children}
+  </span>
+);
+
+// A card in its repository's color under what it names; a held one is hatched, so it reads apart without color.
+const Card = ({
+  repo,
+  label,
+  held = false,
+  children,
+}: {
+  repo: string;
+  label: string;
+  held?: boolean;
+  children: ReactNode;
+}): ReactNode => (
+  <li className="board-card" data-held={held} style={{ borderLeftColor: `oklch(62% 0.14 ${String(repoHue(repo))})` }}>
+    <Text size="xs" c="dimmed">
+      {label}
+    </Text>
+    {children}
+  </li>
+);
+
+// The card's one link: its title, or the issue it names when it has none.
+const TitleLink = ({ item }: { item: Linked }): ReactNode => (
+  <Anchor href={item.url} fw={600} size="sm" underline="hover">
+    {item.title === '' ? itemOf(item) : item.title}
+  </Anchor>
+);
+
+const Meta = ({ children }: { children: ReactNode }): ReactNode => <Group gap={4}>{children}</Group>;
+
+const RankAndSize = ({ rank, size }: { rank: string | null; size: string | null }): ReactNode => (
+  <>
+    {rank !== null && <Chip>{rank}</Chip>}
+    {size !== null && <Chip>{text('ui.board.size', { size })}</Chip>}
+  </>
+);
+
+const Ready = ({ card }: { card: ReadyCard }): ReactNode => (
+  <Card repo={card.repo} label={itemOf(card)}>
+    <TitleLink item={card} />
+    <Meta>
+      <Chip tone="accent">{text('ui.board.position', { position: card.position })}</Chip>
+      <RankAndSize rank={card.rank} size={card.size} />
+      {card.unblocks !== null && card.unblocks > 0 && (
+        <Chip>{text('ui.board.unblocks', { count: card.unblocks })}</Chip>
+      )}
+    </Meta>
+  </Card>
+);
+
+const Blocked = ({ card }: { card: BlockedCard }): ReactNode => (
+  <Card repo={card.repo} label={itemOf(card)} held>
+    <TitleLink item={card} />
+    <Meta>
+      <RankAndSize rank={card.rank} size={card.size} />
+      {card.blockers.map(({ ref, url }) => (
+        <StatusBadge key={ref} kind="start" status="held">
+          <Anchor href={url} c="inherit" size="xs" fw={600}>
+            {text('ui.board.blocked-by', { blocker: ref })}
+          </Anchor>
+        </StatusBadge>
+      ))}
+    </Meta>
+  </Card>
+);
+
+// A coordinator's card lists each of its issues as its own link.
+const Progress = ({ card }: { card: ProgressCard }): ReactNode => (
+  <Card repo={card.repo} label={`${card.repo}${card.items.map(({ number }) => ` #${String(number)}`).join('')}`}>
+    {card.items.map((item) => (
+      <TitleLink key={item.url} item={item} />
+    ))}
+    <Meta>
+      <StatusBadge kind="job" status={card.status}>
+        {text('ui.job.status', { key: card.status.replaceAll('-', '_'), status: card.status })}
+      </StatusBadge>
+      <Chip>{workText(card.kind)}</Chip>
+    </Meta>
+    <Text size="xs" c="dimmed">
+      {text('ui.column', { column: 'started' })} <When time={card.started} />
+    </Text>
+  </Card>
+);
+
+const Review = ({ card }: { card: ReviewCard }): ReactNode => (
+  <Card repo={card.repo} label={itemOf(card)}>
+    <TitleLink item={card} />
+    <Meta>
+      <StatusBadge kind="checks" status={card.checks}>
+        {text('ui.checks', { checks: card.checks })}
+      </StatusBadge>
+      <StatusBadge kind="merge" status={card.mergeState}>
+        {text('ui.merge-state', { state: card.mergeState })}
+      </StatusBadge>
+      <Chip>{text('ui.board.follow-ups', { count: card.followUps })}</Chip>
+    </Meta>
+    {card.needsOwner !== null && (
+      <Text size="xs" className="board-needs">
+        <Hand size={12} aria-hidden />
+        {text('ui.board.needs-owner', { reason: card.needsOwner })}
+      </Text>
+    )}
+  </Card>
+);
+
+const Done = ({ card }: { card: DoneCard }): ReactNode => (
+  <Card repo={card.repo} label={itemOf(card)}>
+    <TitleLink item={card} />
+    <Text size="xs" c="dimmed">
+      {text('ui.column', { column: 'merged' })} <When time={card.mergedAt} />
+    </Text>
+  </Card>
+);
+
+const Lane = ({ column, cards, children }: { column: Column; cards: ReactNode[]; children?: ReactNode }): ReactNode => (
+  <section className="board-lane" aria-labelledby={`board-${column}`}>
+    <Group gap="xs" justify="space-between" wrap="nowrap">
+      <Title order={2} size="h5" id={`board-${column}`}>
+        {text('ui.board.column', { column })}{' '}
+        <VisuallyHidden component="span">{text('ui.board.count', { count: cards.length })}</VisuallyHidden>
+      </Title>
+      <span className="board-count" aria-hidden>
+        {String(cards.length)}
+      </span>
+    </Group>
+    {cards.length > 0 ? (
+      <ul className="board-cards">{cards}</ul>
+    ) : (
+      <Text size="sm" c="dimmed">
+        {text('ui.empty')}
+      </Text>
+    )}
+    {children}
+  </section>
+);
+
+// The host's workers against its cap, the next start, and the owner's open steps, which lead to their view.
+const Slots = ({ board }: { board: WorkBoard }): ReactNode => (
+  <Group gap="md">
+    {board.slots !== null && <Text fw={600}>{text('ui.board.slots', board.slots)}</Text>}
+    <Text>
+      {text('ui.board.next', { next: board.next === null ? null : `${itemOf(board.next)} ${board.next.title}` })}
+    </Text>
+    <Link to="/steps" className="badge board-steps" data-tone="warn">
+      <Hand size={12} aria-hidden />
+      {text('ui.board.steps', { count: board.steps })}
+    </Link>
+  </Group>
+);
+
+const Columns = ({ board }: { board: WorkBoard }): ReactNode => (
+  <div className="board-wrap" role="region" aria-label={text('ui.board.columns')} tabIndex={0}>
+    <div className="board">
+      <Lane
+        column="ready"
+        cards={board.ready.map((card) => <Ready key={`${String(card.position)} ${card.url}`} card={card} />)}
+      >
+        {board.blocked.length > 0 && (
+          <Stack gap="xs">
+            <Title order={3} size="h6" className="board-sub">
+              {text('ui.board.blocked', { count: board.blocked.length })}
+            </Title>
+            <ul className="board-cards">
+              {board.blocked.map((card) => (
+                <Blocked key={card.url} card={card} />
+              ))}
+            </ul>
+          </Stack>
+        )}
+      </Lane>
+      <Lane column="progress" cards={board.progress.map((card) => <Progress key={card.key} card={card} />)} />
+      <Lane column="review" cards={board.review.map((card) => <Review key={card.url} card={card} />)} />
+      <Lane column="done" cards={board.done.map((card) => <Done key={card.url} card={card} />)} />
+    </div>
+  </div>
+);
+
+// The overview and the start order in one answer, or the first refusal.
+const watched = async (
+  client: Api,
+): Promise<Answer<{ overview: Schemas['WatcherOverview']; queue: Schemas['StartQueue'] }>> => {
+  const [overview, queue] = await Promise.all([client.GET('/api/overview'), client.GET('/api/queue')]);
+  if (overview.error !== undefined) return overview;
+  if (queue.error !== undefined) return queue;
+  return { response: queue.response, data: { overview: overview.data, queue: queue.data } };
+};
+
+/** Ready starts, work in progress, open and merged pull requests across the watched repositories, with the worker slots. */
+export const Board = ({ client }: { client: Api }): ReactNode => (
+  <Load request={() => client.GET('/api/todo')}>
+    {(todo) => (
+      <Load request={() => watched(client)} every={REFRESH_MS}>
+        {({ overview, queue }) => {
+          const board = workBoard(overview, queue, todo);
+          return (
+            <WithFindings findings={[...todo.findings, ...overview.findings, ...queue.findings]}>
+              <Slots board={board} />
+              <Columns board={board} />
+            </WithFindings>
+          );
+        }}
+      </Load>
+    )}
+  </Load>
+);

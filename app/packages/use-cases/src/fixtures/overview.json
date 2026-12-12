@@ -9,6 +9,22 @@
     "maxWorkers": "auto",
     "log": "/home/me/.local/state/cedarloom/watcher/watcher.log"
   },
+  "limits": [
+    {
+      "name": "host",
+      "workers": 1,
+      "open": 1,
+      "starting": 0,
+      "maxOpenPullRequests": 10
+    },
+    {
+      "name": "repo acme/site",
+      "workers": 1,
+      "open": 1,
+      "starting": 0,
+      "maxOpenPullRequests": 3
+    }
+  ],
   "inProgress": [
     {
       "kind": "coordinator",
@@ -45,6 +61,22 @@
   ],
   "held": [
     { "at": "acme/site#14", "time": "2026-11-19T05:50:00.000Z", "reason": "not picked: blocked by acme/site#12" }
+  ],
+  "ready": [
+    {
+      "repo": "acme/site",
+      "read": "2026-11-19T05:58:00.000Z",
+      "issues": [
+        {
+          "number": 14,
+          "title": "Sort the list",
+          "priority": "cl:p1",
+          "size": "S",
+          "blockers": ["#12"],
+          "blocks": 0
+        }
+      ]
+    }
   ],
   "next": [
     {

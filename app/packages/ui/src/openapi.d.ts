@@ -2012,6 +2012,10 @@ export interface components {
         runtime: string;
         maxWorkers: number | string;
       };
+      limits: {
+        name: string;
+        workers: number;
+      }[];
       inProgress: {
         kind: string;
         repo: string;
@@ -2033,6 +2037,7 @@ export interface components {
         checks: string;
         mergeState: string;
         watcher: string | null;
+        followUps: number | null;
         needsOwner: string | null;
       }[];
       merged: {
@@ -2047,6 +2052,17 @@ export interface components {
         at: string;
         time: string;
         reason: string;
+      }[];
+      ready: {
+        repo: string;
+        issues: {
+          number: number;
+          title: string;
+          priority: string | null;
+          size: string | null;
+          blockers: string[] | null;
+          blocks: number | null;
+        }[];
       }[];
       next: {
         class: string;
@@ -3092,6 +3108,10 @@ export interface components {
         runtime: string;
         maxWorkers: number | string;
       };
+      limits: {
+        name: string;
+        workers: number;
+      }[];
       inProgress: {
         kind: string;
         repo: string;
@@ -3113,6 +3133,7 @@ export interface components {
         checks: string;
         mergeState: string;
         watcher: string | null;
+        followUps: number | null;
         needsOwner: string | null;
       }[];
       merged: {
@@ -3127,6 +3148,17 @@ export interface components {
         at: string;
         time: string;
         reason: string;
+      }[];
+      ready: {
+        repo: string;
+        issues: {
+          number: number;
+          title: string;
+          priority: string | null;
+          size: string | null;
+          blockers: string[] | null;
+          blocks: number | null;
+        }[];
       }[];
       next: {
         class: string;

@@ -1,0 +1,99 @@
+/* The Work board: four lanes side by side that scroll sideways where they do not fit, one per phone screen. */
+.board-wrap {
+  overflow-x: auto;
+  padding-bottom: var(--cl-space-sm);
+  scroll-snap-type: x mandatory;
+}
+
+.board {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(13.75rem, 1fr));
+  gap: var(--cl-space-sm-md);
+  min-width: min-content;
+}
+
+.board-lane {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cl-space-xs);
+  min-width: 0;
+  padding: var(--cl-space-xs);
+  border-radius: var(--cl-radius-lg);
+  background: color-mix(in oklab, var(--cl-raised) 55%, var(--cl-page));
+  scroll-snap-align: start;
+}
+
+.board-count {
+  min-width: 1.375rem;
+  padding: 0 6px;
+  border: 1px solid var(--cl-line);
+  border-radius: 999px;
+  color: var(--cl-ink-2);
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-align: center;
+}
+
+.board-cards {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cl-space-xs);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* The repository's hue, set on each card, marks its edge; the card names its repository in text as well. */
+.board-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: var(--cl-space-xs) var(--cl-space-sm);
+  border: 1px solid var(--cl-line);
+  border-left-width: 4px;
+  border-radius: var(--cl-radius-md);
+  background: var(--cl-surface);
+}
+
+.board-card[data-held="true"] {
+  background: repeating-linear-gradient(
+    135deg,
+    var(--cl-surface) 0 8px,
+    color-mix(in oklab, var(--cl-line) 45%, var(--cl-surface)) 8px 10px
+  );
+}
+
+.board-sub {
+  padding-top: var(--cl-space-xs);
+  border-top: 1px dashed var(--cl-control-line);
+  color: var(--cl-ink-2);
+}
+
+.board-needs {
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+.board-needs svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+.board-steps {
+  text-decoration: none;
+}
+
+@media (max-width: 48em) {
+  .board {
+    grid-template-columns: repeat(4, min(84vw, 20rem));
+  }
+
+  /* On a phone, every control is at least 44 px tall. */
+  .board-card .mantine-Anchor-root,
+  .board-steps {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--cl-size-target-coarse);
+  }
+}

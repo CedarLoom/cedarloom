@@ -1254,6 +1254,17 @@
             },
             "required": ["running", "pid", "polled", "ended", "runtime", "maxWorkers"]
           },
+          "limits": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": { "type": "string" },
+                "workers": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 }
+              },
+              "required": ["name", "workers"]
+            }
+          },
           "inProgress": {
             "type": "array",
             "items": {
@@ -1288,9 +1299,25 @@
                 "checks": { "type": "string" },
                 "mergeState": { "type": "string" },
                 "watcher": { "type": ["string", "null"] },
+                "followUps": {
+                  "anyOf": [
+                    { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                    { "type": "null" }
+                  ]
+                },
                 "needsOwner": { "type": ["string", "null"] }
               },
-              "required": ["repo", "number", "title", "url", "checks", "mergeState", "watcher", "needsOwner"]
+              "required": [
+                "repo",
+                "number",
+                "title",
+                "url",
+                "checks",
+                "mergeState",
+                "watcher",
+                "followUps",
+                "needsOwner"
+              ]
             }
           },
           "merged": {
@@ -1317,6 +1344,47 @@
                 "reason": { "type": "string" }
               },
               "required": ["at", "time", "reason"]
+            }
+          },
+          "ready": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "repo": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}\\/[A-Za-z0-9._-]{1,100}$" },
+                "issues": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "number": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
+                      "title": { "type": "string" },
+                      "priority": { "type": ["string", "null"] },
+                      "size": { "type": ["string", "null"] },
+                      "blockers": {
+                        "anyOf": [
+                          {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "pattern": "^([A-Za-z0-9][A-Za-z0-9-]{0,38}\\/[A-Za-z0-9._-]{1,100})?#[1-9][0-9]{0,9}$"
+                            }
+                          },
+                          { "type": "null" }
+                        ]
+                      },
+                      "blocks": {
+                        "anyOf": [
+                          { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                          { "type": "null" }
+                        ]
+                      }
+                    },
+                    "required": ["number", "title", "priority", "size", "blockers", "blocks"]
+                  }
+                }
+              },
+              "required": ["repo", "issues"]
             }
           },
           "next": {
@@ -1425,7 +1493,18 @@
             }
           }
         },
-        "required": ["since", "health", "inProgress", "pullRequests", "merged", "held", "next", "findings"]
+        "required": [
+          "since",
+          "health",
+          "limits",
+          "inProgress",
+          "pullRequests",
+          "merged",
+          "held",
+          "ready",
+          "next",
+          "findings"
+        ]
       },
       "StartQueueInput": {
         "type": "object",
@@ -3190,6 +3269,18 @@
             "required": ["running", "pid", "polled", "ended", "runtime", "maxWorkers"],
             "additionalProperties": false
           },
+          "limits": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": { "type": "string" },
+                "workers": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 }
+              },
+              "required": ["name", "workers"],
+              "additionalProperties": false
+            }
+          },
           "inProgress": {
             "type": "array",
             "items": {
@@ -3225,9 +3316,25 @@
                 "checks": { "type": "string" },
                 "mergeState": { "type": "string" },
                 "watcher": { "type": ["string", "null"] },
+                "followUps": {
+                  "anyOf": [
+                    { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                    { "type": "null" }
+                  ]
+                },
                 "needsOwner": { "type": ["string", "null"] }
               },
-              "required": ["repo", "number", "title", "url", "checks", "mergeState", "watcher", "needsOwner"],
+              "required": [
+                "repo",
+                "number",
+                "title",
+                "url",
+                "checks",
+                "mergeState",
+                "watcher",
+                "followUps",
+                "needsOwner"
+              ],
               "additionalProperties": false
             }
           },
@@ -3256,6 +3363,49 @@
                 "reason": { "type": "string" }
               },
               "required": ["at", "time", "reason"],
+              "additionalProperties": false
+            }
+          },
+          "ready": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "repo": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}\\/[A-Za-z0-9._-]{1,100}$" },
+                "issues": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "number": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
+                      "title": { "type": "string" },
+                      "priority": { "type": ["string", "null"] },
+                      "size": { "type": ["string", "null"] },
+                      "blockers": {
+                        "anyOf": [
+                          {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "pattern": "^([A-Za-z0-9][A-Za-z0-9-]{0,38}\\/[A-Za-z0-9._-]{1,100})?#[1-9][0-9]{0,9}$"
+                            }
+                          },
+                          { "type": "null" }
+                        ]
+                      },
+                      "blocks": {
+                        "anyOf": [
+                          { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                          { "type": "null" }
+                        ]
+                      }
+                    },
+                    "required": ["number", "title", "priority", "size", "blockers", "blocks"],
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "required": ["repo", "issues"],
               "additionalProperties": false
             }
           },
@@ -3366,7 +3516,18 @@
             }
           }
         },
-        "required": ["since", "health", "inProgress", "pullRequests", "merged", "held", "next", "findings"],
+        "required": [
+          "since",
+          "health",
+          "limits",
+          "inProgress",
+          "pullRequests",
+          "merged",
+          "held",
+          "ready",
+          "next",
+          "findings"
+        ],
         "additionalProperties": false
       },
       "StartQueue": {

@@ -5,6 +5,51 @@
     ],
     "ui.agents.section": [["section", "select", { "roles": ["Model roles"], "other": ["Scheduled runs"] }]],
     "ui.agents.state": [["state", "select", { "on": ["On"], "other": ["Off"] }]],
+    "ui.board.blocked": ["Blocked (", ["count"], ")"],
+    "ui.board.blocked-by": ["Blocked by ", ["blocker"]],
+    "ui.board.column": [
+      [
+        "column",
+        "select",
+        {
+          "ready": ["Ready"],
+          "progress": ["In progress"],
+          "review": ["Review"],
+          "done": ["Done"],
+          "other": [["column"]]
+        }
+      ]
+    ],
+    "ui.board.columns": ["Board columns"],
+    "ui.board.count": [["count", "plural", { "one": ["#", " card"], "other": ["#", " cards"] }]],
+    "ui.board.follow-ups": [
+      [
+        "count",
+        "select",
+        {
+          "null": ["Follow-ups not counted"],
+          "other": [["count", "plural", { "one": ["#", " follow-up"], "other": ["#", " follow-ups"] }]]
+        }
+      ]
+    ],
+    "ui.board.needs-owner": ["Waits on you: ", ["reason"]],
+    "ui.board.next": [["next", "select", { "null": ["Next start: none"], "other": ["Next start: ", ["next"]] }]],
+    "ui.board.position": ["Start ", ["position"]],
+    "ui.board.size": ["Size ", ["size"]],
+    "ui.board.slots": [
+      [
+        "max",
+        "select",
+        {
+          "auto": ["Workers ", ["workers"], " of an automatic cap"],
+          "other": ["Workers ", ["workers"], " of ", ["max"]]
+        }
+      ]
+    ],
+    "ui.board.steps": [["count", "plural", { "one": ["#", " owner step"], "other": ["#", " owner steps"] }]],
+    "ui.board.unblocks": [
+      ["count", "plural", { "one": ["Unblocks ", "#", " issue"], "other": ["Unblocks ", "#", " issues"] }]
+    ],
     "ui.checks": [
       [
         "checks",
@@ -383,6 +428,7 @@
           "runs": ["Runs"],
           "config": ["Config"],
           "steps": ["Owner steps"],
+          "board": ["Board"],
           "shortcuts": ["Shortcuts"],
           "overview": ["Overview"],
           "queue": ["Queue"],

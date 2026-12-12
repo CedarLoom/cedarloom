@@ -13,7 +13,7 @@ msgstr "Loading"
 
 #. js-lingui-explicit-id
 msgid "ui.view"
-msgstr "{view, select, doctor {Doctor} runs {Runs} config {Config} steps {Owner steps} shortcuts {Shortcuts} overview {Overview} queue {Queue} setup {Setup} tasks {Tasks} agents {Agents} other {{view}}}"
+msgstr "{view, select, doctor {Doctor} runs {Runs} config {Config} steps {Owner steps} board {Board} shortcuts {Shortcuts} overview {Overview} queue {Queue} setup {Setup} tasks {Tasks} agents {Agents} other {{view}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.doctor.check"
@@ -318,3 +318,55 @@ msgstr "Skip to the main content"
 #. js-lingui-explicit-id
 msgid "ui.theme"
 msgstr "Dark theme"
+
+#. js-lingui-explicit-id
+msgid "ui.board.column"
+msgstr "{column, select, ready {Ready} progress {In progress} review {Review} done {Done} other {{column}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.board.count"
+msgstr "{count, plural, one {# card} other {# cards}}"
+
+#. js-lingui-explicit-id
+msgid "ui.board.blocked"
+msgstr "Blocked ({count})"
+
+#. js-lingui-explicit-id
+msgid "ui.board.blocked-by"
+msgstr "Blocked by {blocker}"
+
+#. js-lingui-explicit-id
+msgid "ui.board.position"
+msgstr "Start {position}"
+
+#. js-lingui-explicit-id
+msgid "ui.board.size"
+msgstr "Size {size}"
+
+#. js-lingui-explicit-id
+msgid "ui.board.unblocks"
+msgstr "{count, plural, one {Unblocks # issue} other {Unblocks # issues}}"
+
+#. js-lingui-explicit-id
+msgid "ui.board.slots"
+msgstr "{max, select, auto {Workers {workers} of an automatic cap} other {Workers {workers} of {max}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.board.next"
+msgstr "{next, select, null {Next start: none} other {Next start: {next}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.board.steps"
+msgstr "{count, plural, one {# owner step} other {# owner steps}}"
+
+#. js-lingui-explicit-id
+msgid "ui.board.follow-ups"
+msgstr "{count, select, null {Follow-ups not counted} other {{count, plural, one {# follow-up} other {# follow-ups}}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.board.needs-owner"
+msgstr "Waits on you: {reason}"
+
+#. js-lingui-explicit-id
+msgid "ui.board.columns"
+msgstr "Board columns"

@@ -82,7 +82,8 @@ export const OwnerStepsResult = OwnerSteps.extend({ findings: z.array(Finding) }
 /** A GitHub user or organization; never starting with "-", so no command takes it for a flag. */
 export const Owner = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/);
 /** A GitHub repository as owner/repo, its owner an Owner. */
-export const RepoName = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9._-]{1,100}$/);
+const REPO = String.raw`[A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9._-]{1,100}`;
+export const RepoName = z.string().regex(new RegExp(`^${REPO}$`));
 
 /** The watcher's status, its last log lines and `cedarloom list` as the command prints them. */
 export const WatcherShortcuts = z.strictObject({ status: z.string(), logs: z.string(), list: z.string() });
@@ -123,7 +124,13 @@ const Start = z.object({
 // An open or merged pull request of the owner's; its page is an https address, so the UI may link it.
 const PullRequest = { repo: z.string(), number: z.int(), title: z.string(), url: z.url({ protocol: /^https$/ }) };
 
-/** `cedarloom overview --json`: the watcher's health, its work in progress, the owner's pull requests, held and next starts. */
+/** An open issue that blocks a ready one: `#12` in the ready issue's repository, else `owner/repo#12`; the UI links it. */
+const Blocker = z.string().regex(new RegExp(`^(${REPO})?#[1-9][0-9]{0,9}$`));
+
+/**
+ * `cedarloom overview --json`: the watcher's health, each scope's workers, its work in progress, the owner's pull
+ * requests, the ready issues with their rank, size and blockers, held and next starts.
+ */
 export const WatcherOverview = z.object({
   since: z.string(),
   health: z.object({
@@ -134,6 +141,8 @@ export const WatcherOverview = z.object({
     runtime: z.string(),
     maxWorkers: z.union([z.int(), z.string()]),
   }),
+  // The workers of each scope after the last poll: the host's, named host, then each owner's and repository's with a worker or an open pull request.
+  limits: z.array(z.object({ name: z.string(), workers: z.int() })),
   inProgress: z.array(
     z.object({
       kind: z.string(),
@@ -154,11 +163,29 @@ export const WatcherOverview = z.object({
       checks: z.string(),
       mergeState: z.string(),
       watcher: z.string().nullable(),
+      // null when the pull request has more comments than the command reads.
+      followUps: z.int().nullable(),
       needsOwner: z.string().nullable(),
     }),
   ),
   merged: z.array(z.object({ ...PullRequest, mergedAt: z.string() })),
   held: z.array(z.object({ at: z.string(), time: z.string(), reason: z.string() })),
+  // Per repository, its last ready read: each issue's cl:p label, Size line, open blockers (null where not read) and how many open issues it blocks (null while GitHub was not read).
+  ready: z.array(
+    z.object({
+      repo: RepoName,
+      issues: z.array(
+        z.object({
+          number: z.int().positive(),
+          title: z.string(),
+          priority: z.string().nullable(),
+          size: z.string().nullable(),
+          blockers: z.array(Blocker).nullable(),
+          blocks: z.int().nullable(),
+        }),
+      ),
+    }),
+  ),
   next: z.array(Start),
 });
 export type WatcherOverview = z.infer<typeof WatcherOverview>;

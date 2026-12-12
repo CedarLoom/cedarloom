@@ -5,6 +5,53 @@
     ],
     "ui.agents.section": [["section", "select", { "roles": ["Modellrollen"], "other": ["Geplante Läufe"] }]],
     "ui.agents.state": [["state", "select", { "on": ["An"], "other": ["Aus"] }]],
+    "ui.board.blocked": ["Blockiert (", ["count"], ")"],
+    "ui.board.blocked-by": ["Blockiert durch ", ["blocker"]],
+    "ui.board.column": [
+      [
+        "column",
+        "select",
+        {
+          "ready": ["Bereit"],
+          "progress": ["In Arbeit"],
+          "review": ["Review"],
+          "done": ["Erledigt"],
+          "other": [["column"]]
+        }
+      ]
+    ],
+    "ui.board.columns": ["Spalten des Boards"],
+    "ui.board.count": [["count", "plural", { "one": ["#", " Karte"], "other": ["#", " Karten"] }]],
+    "ui.board.follow-ups": [
+      [
+        "count",
+        "select",
+        {
+          "null": ["Nacharbeiten nicht gezählt"],
+          "other": [["count", "plural", { "one": ["#", " Nacharbeit"], "other": ["#", " Nacharbeiten"] }]]
+        }
+      ]
+    ],
+    "ui.board.needs-owner": ["Wartet auf Sie: ", ["reason"]],
+    "ui.board.next": [
+      ["next", "select", { "null": ["Nächster Start: keiner"], "other": ["Nächster Start: ", ["next"]] }]
+    ],
+    "ui.board.position": ["Start ", ["position"]],
+    "ui.board.size": ["Größe ", ["size"]],
+    "ui.board.slots": [
+      [
+        "max",
+        "select",
+        {
+          "auto": ["Worker ", ["workers"], " von einer automatischen Grenze"],
+          "other": ["Worker ", ["workers"], " von ", ["max"]]
+        }
+      ]
+    ],
+    "ui.board.steps": [["count", "plural", { "one": ["#", " Schritt für Sie"], "other": ["#", " Schritte für Sie"] }]],
+    "ui.board.unblocks": [
+      ["count", "plural", { "one": ["Gibt ", "#", " Issue frei"], "other": ["Gibt ", "#", " Issues frei"] }]
+    ],
     "ui.checks": [
       [
         "checks",
@@ -394,6 +441,7 @@
           "runs": ["Läufe"],
           "config": ["Konfiguration"],
           "steps": ["Ihre Schritte"],
+          "board": ["Board"],
           "shortcuts": ["Kurzwege"],
           "overview": ["Übersicht"],
           "queue": ["Warteschlange"],

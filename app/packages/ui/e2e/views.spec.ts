@@ -301,6 +301,7 @@ const overview = {
     runtime: 'plain',
     maxWorkers: 'auto',
   },
+  limits: [{ name: 'host', workers: 1, open: 1, starting: 0, maxOpenPullRequests: 10 }],
   inProgress: [
     {
       kind: 'coordinator',
@@ -322,6 +323,7 @@ const overview = {
       checks: 'pending',
       mergeState: 'blocked',
       watcher: 'skip: its follow-up worker runs',
+      followUps: 0,
       needsOwner: null,
     },
   ],
@@ -335,6 +337,16 @@ const overview = {
     },
   ],
   held: [{ at: 'acme/app#14', time: '2026-11-19T05:50:00.000Z', reason: 'not picked: blocked by acme/app#12' }],
+  ready: [
+    {
+      repo: 'acme/app',
+      read: '2026-11-19T05:58:00.000Z',
+      issues: [
+        { number: 14, title: 'Sort the list', priority: 'cl:p1', size: 'S', blockers: [], blocks: 2 },
+        { number: 15, title: 'Name the files', priority: null, size: 'M', blockers: ['#12'], blocks: 0 },
+      ],
+    },
+  ],
   next: [start(20, 'Add the export', 'follow-up')],
   findings: [
     { code: 'command.partial', severity: 'warning', params: { command: 'cedarloom overview --json', exitCode: 1 } },
@@ -408,6 +420,40 @@ test('the Overview view shows the watcher and keeps it while it asks again a min
   await expect(page.getByRole('status')).toHaveCount(0);
   again.resolve();
   await expect(panel).not.toContainText('4242');
+});
+
+test('the work board shows ready, running, review and done cards, the worker slots and the owner steps', async ({
+  page,
+}) => {
+  await page.clock.install({ time: new Date('2026-11-19T06:10:00.000Z') });
+  // The start order as the watcher's poll left it: each start that did not start yet holds with its reason.
+  const held = {
+    ...queue,
+    starts: queue.starts.map((started) => ({ ...started, held: started.held ?? 'held: no room under the worker cap' })),
+  };
+  await runsWith(page, { ...machine, ...dashboards, 'GET /api/queue': () => [200, held] }, '/board');
+  const panel = page.getByRole('main');
+  // A role query of these headings before the axe run crashes Firefox's content process (signal 11) on macOS.
+  await expect(panel.locator('.board h2')).toHaveText([
+    'Ready 2 cards',
+    'In progress 1 card',
+    'Review 1 card',
+    'Done 1 card',
+  ]);
+  await expect(panel).toContainText('Workers 1 of an automatic cap');
+  await expect(panel).toContainText('Next start: acme/app#20 Add the export');
+  await expect(panel).toContainText('Unblocks 2 issues');
+  await expect(panel.getByRole('link', { name: 'Blocked by #12' })).toHaveAttribute(
+    'href',
+    'https://github.com/acme/app/issues/12',
+  );
+  await expect(panel.getByRole('link', { name: 'Fix the import' })).toHaveAttribute(
+    'href',
+    'https://github.com/acme/app/issues/13',
+  );
+  await inBothSchemes(page, 'board');
+  await panel.getByRole('link', { name: '2 owner steps' }).click();
+  await expect(page).toHaveURL(new URL('/steps', url).href);
 });
 
 test('the Queue view moves local entries to the top or the bottom with the queue command', async ({ page }) => {
@@ -594,6 +640,7 @@ test('the views group into Work and Setup, the main content takes the focus, and
   const nav = page.getByRole('navigation', { name: 'Views' });
   await expect(nav.getByRole('group', { name: 'Work' }).getByRole('link')).toHaveText([
     'Overview',
+    'Board',
     'Queue',
     'Runs',
     'Tasks',

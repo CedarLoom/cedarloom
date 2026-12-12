@@ -13,6 +13,7 @@ import {
   Bot,
   Gauge,
   History,
+  SquareKanban,
   ListOrdered,
   ListTodo,
   SlidersHorizontal,
@@ -22,6 +23,7 @@ import {
 } from 'lucide-react';
 import { createContext, type ReactNode, use, useEffect, useRef, useState } from 'react';
 import { Agents } from './agents.tsx';
+import { Board } from './board.tsx';
 import { type Api, api } from './api.ts';
 import { Config } from './config.tsx';
 import { Doctor } from './doctor.tsx';
@@ -40,6 +42,7 @@ import { Clock } from './when.tsx';
 // Each view's path, in its group of the navigation; a run's path falls under its view.
 const VIEWS = [
   { to: '/overview', view: 'overview', group: 'work', icon: <Activity size={16} aria-hidden /> },
+  { to: '/board', view: 'board', group: 'work', icon: <SquareKanban size={16} aria-hidden /> },
   { to: '/queue', view: 'queue', group: 'work', icon: <ListOrdered size={16} aria-hidden /> },
   { to: '/runs', view: 'runs', group: 'work', icon: <History size={16} aria-hidden /> },
   { to: '/tasks', view: 'tasks', group: 'work', icon: <Gauge size={16} aria-hidden /> },
@@ -156,6 +159,7 @@ const routeTree = root.addChildren([
   createRoute({ getParentRoute: () => root, path: '/steps', component: () => <OwnerSteps client={useClient()} /> }),
   createRoute({ getParentRoute: () => root, path: '/shortcuts', component: () => <Shortcuts client={useClient()} /> }),
   createRoute({ getParentRoute: () => root, path: '/overview', component: () => <Overview client={useClient()} /> }),
+  createRoute({ getParentRoute: () => root, path: '/board', component: () => <Board client={useClient()} /> }),
   createRoute({ getParentRoute: () => root, path: '/queue', component: () => <Queue client={useClient()} /> }),
   createRoute({ getParentRoute: () => root, path: '/setup', component: () => <Setup client={useClient()} /> }),
   createRoute({ getParentRoute: () => root, path: '/tasks', component: () => <Tasks client={useClient()} /> }),

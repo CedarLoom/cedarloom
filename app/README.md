@@ -31,11 +31,12 @@ The [Getting started guide](https://cedarloom.github.io/app/getting-started) wal
 
 ## CedarLoom on this machine
 
-Where the [`cedarloom` command](https://github.com/CedarLoom/cedarloom/tree/main/cli) and `gh` are installed, eight more views read their output:
+Where the [`cedarloom` command](https://github.com/CedarLoom/cedarloom/tree/main/cli) (0.30.0 or later) and `gh` are installed, nine more views read their output:
 
 - Config: each host's config against CedarLoom's suggestions (`cedarloom config compare`), each fix ready to copy. The app writes no config file.
 - Agents: the model, host, effort and config layer of each role, and each scheduled run with its state, time and merge count (`cedarloom config show --json`).
 - Overview: the watcher's health, its work in progress, your open and merged pull requests, held and next starts (`cedarloom overview --json`), read again every minute.
+- Board: one board across the watched repositories (`cedarloom overview --json`, `queue --json` and `todo --json`): Ready in start order with each issue's `cl:p` rank, size and how many issues it unblocks, blocked issues below with their blockers; In progress with each job's age; Review with checks, follow-ups and why a pull request waits on you; Done with the merges since the overview's period. A line shows the workers against their cap, the next start and the count of owner steps, which leads to Owner steps. The board reads the overview and the queue again every minute.
 - Queue: what starts next from every source, in start order (`cedarloom queue --json`). To top and To bottom move an entry of your local queue with `cedarloom queue move`.
 - Owner steps: the steps only you can take (`cedarloom todo --json`), each with its command or page, and `cedarloom todo --script <file>` ready to copy.
 - Setup: the checks of the plugin, gh, the accounts, free disk, the machine config, the rulesets and the watcher (`cedarloom doctor --json`).

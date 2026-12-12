@@ -8,6 +8,19 @@ export const MESSAGE_IDS = [
   'ui.agents.intro',
   'ui.agents.section',
   'ui.agents.state',
+  'ui.board.blocked',
+  'ui.board.blocked-by',
+  'ui.board.column',
+  'ui.board.columns',
+  'ui.board.count',
+  'ui.board.follow-ups',
+  'ui.board.needs-owner',
+  'ui.board.next',
+  'ui.board.position',
+  'ui.board.size',
+  'ui.board.slots',
+  'ui.board.steps',
+  'ui.board.unblocks',
   'ui.checks',
   'ui.column',
   'ui.config.intro',
@@ -91,6 +104,19 @@ export interface MessagePlaceholders {
   'ui.agents.intro': never;
   'ui.agents.section': 'section';
   'ui.agents.state': 'state';
+  'ui.board.blocked': 'count';
+  'ui.board.blocked-by': 'blocker';
+  'ui.board.column': 'column';
+  'ui.board.columns': never;
+  'ui.board.count': 'count';
+  'ui.board.follow-ups': 'count';
+  'ui.board.needs-owner': 'reason';
+  'ui.board.next': 'next';
+  'ui.board.position': 'position';
+  'ui.board.size': 'size';
+  'ui.board.slots': 'max' | 'workers';
+  'ui.board.steps': 'count';
+  'ui.board.unblocks': 'count';
   'ui.checks': 'checks';
   'ui.column': 'column';
   'ui.config.intro': never;
