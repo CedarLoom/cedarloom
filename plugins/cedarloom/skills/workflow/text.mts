@@ -3,16 +3,20 @@
 // for --body-file (the question kind writes JSON with both question forms); prints the path. Exit 1 prints one line per problem and writes nothing.
 // Usage: node text.mts check <file> [<template file>]: lints a text written to a project's own template, the template's own lines left out; exit 1 on a problem.
 // --issue <issue body file> after a pr fill or a check: exit 1 unless the done rows are as many as the issue's Done when items.
-// Usage: node text.mts ready <file>: checks an issue body against the goal rules of a ready spec; exit 1 prints one line per problem.
+// Usage: node text.mts ready <file> [--red-first]: checks an issue body against the goal rules of a ready spec; exit 1 prints one line per problem.
+// --red-first, once the rules pass: runs each done item's check in a detached worktree of origin/HEAD, run in a clone; exit 1 when
+// every check passes there (the work is done) or one runs over 60 seconds. It runs the body's commands: only on a body you trust, or in a sandbox.
 // Usage: node text.mts template <pr|issue> <owner> <out file>: writes the template a new pull request or work issue starts from, the
 // checkout's own, else the owner's default in <owner>/.github, and prints where it came from; exit 1 prints why there is none.
 // A "warning:" line (two sentences that may say one fact twice) changes no exit code.
 // Exit 2 on a usage error or a file it cannot read.
-import { execFileSync } from 'node:child_process';
-import { closeSync, constants, fstatSync, openSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { execFileSync, spawn } from 'node:child_process';
+import { closeSync, constants, fstatSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { devNull, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { program } from '../../hooks/git-program.mts';
+import { gitProgram, program } from '../../hooks/git-program.mts';
+import { sh } from '../../watcher/policy.mjs';
 import { CHECK, KIND_CHECKS, KINDS, type Field, type Values } from './text-kinds.mts';
 
 // Two sentences of at least this many content words that share this part of them may say the same fact.
@@ -208,6 +212,61 @@ export const ready = (body: string): string[] => {
   return problems;
 };
 
+// The only variables a check gets: no token of the session that runs it.
+const CHECK_ENV = ['PATH', 'HOME', 'USER', 'LOGNAME', 'LANG', 'LC_ALL', 'LC_CTYPE', 'TMPDIR', 'TZ'];
+
+// Whether command passes in cwd: true, false, or 'slow' when it runs over cap milliseconds. The check and every process it starts run in
+// a process group of their own, killed when the check ends or its time is up, so none outlives it.
+const passes = (command: string, cwd: string, cap: number) => new Promise<boolean | 'slow'>((resolve, reject) => {
+  const env = Object.fromEntries(CHECK_ENV.flatMap((name) => (process.env[name] === undefined ? [] : [[name, process.env[name]]])));
+  const child = spawn('/bin/sh', ['-c', command], { cwd, env: { ...env, GIT_TERMINAL_PROMPT: '0' }, stdio: 'ignore', detached: true, windowsHide: true });
+  // A child that never started has no pid, and the group 0 would be this process's own.
+  const kill = () => { if (child.pid) try { process.kill(-child.pid, 'SIGKILL'); } catch { /* the group has ended */ } };
+  let slow = false;
+  const timer = setTimeout(() => { slow = true; kill(); }, cap);
+  child.on('error', (error) => { clearTimeout(timer); reject(error); });
+  child.on('exit', (status) => {
+    clearTimeout(timer);
+    kill();
+    resolve(slow ? 'slow' : status === 0);
+  });
+});
+
+// The red-first check of a ready body: each done item's check runs, in order, in a detached worktree of the default branch of the clone
+// at repo (origin/HEAD as last fetched). One failing check ends it with no problem: the work is still to do. A body whose checks all
+// pass there describes work already done; a check over cap milliseconds is stopped and reported as too slow.
+export async function redFirst(body: string, repo = '.', cap = 60_000): Promise<string[]> {
+  const git = gitProgram();
+  if (!git) throw new Error('git is not on PATH');
+  const run = (...args: string[]) => sh(repo, git, ['-c', `core.hooksPath=${devNull}`, '-c', 'core.fsmonitor=false', ...args]).trim();
+  let branch: string;
+  try {
+    branch = run('symbolic-ref', '--short', 'refs/remotes/origin/HEAD');
+  } catch {
+    throw new Error(`${repo} has no origin/HEAD: run git remote set-head origin --auto in the clone`);
+  }
+  const commit = run('rev-parse', '--verify', `${branch}^{commit}`);
+  const folder = mkdtempSync(join(tmpdir(), 'cedarloom-red-first-'));
+  const tree = join(folder, 'tree');
+  try {
+    run('worktree', 'add', '--detach', tree, commit);
+  } catch (error) {
+    rmSync(folder, { recursive: true, force: true });
+    throw error;
+  }
+  try {
+    const checks = doneItems(body).map((item) => CHECK.exec(item)?.[1] ?? '');
+    for (const [i, command] of checks.entries()) {
+      const passed = await passes(command, tree, cap);
+      if (passed === 'slow') return [`done[${i}]: its check ran over ${cap / 1000} seconds and was stopped: too slow for the red-first check`];
+      if (!passed) return [];
+    }
+    return [`done: every check already passes on ${branch} (${commit.slice(0, 12)}): the body describes work already done`];
+  } finally {
+    try { run('worktree', 'remove', '--force', tree); } finally { rmSync(folder, { recursive: true, force: true }); }
+  }
+}
+
 const entries = (folder: string) => { try { return readdirSync(folder); } catch { return undefined; } };
 // An issue template's front matter (name, about, labels) is GitHub's, not part of the body.
 const FRONT_MATTER = /^---\r?\n[\s\S]*?\r?\n---(?:\r?\n)+/;
@@ -274,9 +333,12 @@ if (isMain()) {
   const args = process.argv.slice(2);
   const at = args.indexOf('--issue');
   const issueFile = at === -1 ? undefined : args.splice(at, 2)[1];
+  const red = args.indexOf('--red-first');
+  if (red !== -1) args.splice(red, 1);
   const [kind, from, to, extra] = args;
   try {
     if (at !== -1 && (issueFile === undefined || (kind !== 'pr' && kind !== 'check'))) throw new Error('usage: --issue <issue body file> goes with a pr fill or check');
+    if (red !== -1 && kind !== 'ready') throw new Error('usage: --red-first goes with ready');
     const issue = issueFile === undefined ? undefined : readFileSync(issueFile, 'utf8');
     if (kind === 'template' && (from === 'pr' || from === 'issue') && to !== undefined && /^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/.test(to) && extra !== undefined && args.length === 4) {
       const found = template(from, to);
@@ -292,7 +354,9 @@ if (isMain()) {
       for (const line of [...problems, ...warnings.map((w) => `warning: ${w}`)]) console.error(line);
       process.exitCode = problems.length ? 1 : 0;
     } else if (kind === 'ready' && from !== undefined && to === undefined) {
-      const problems = ready(readFileSync(from, 'utf8'));
+      const body = readFileSync(from, 'utf8');
+      const rules = ready(body);
+      const problems = rules.length || red === -1 ? rules : await redFirst(body);
       for (const line of problems) console.error(line);
       process.exitCode = problems.length ? 1 : 0;
     } else if (kind !== undefined && Object.hasOwn(KINDS, kind) && from === undefined && issue === undefined) {
@@ -307,7 +371,7 @@ if (isMain()) {
         write(to, result.text);
         console.log(to);
       }
-    } else throw new Error(`usage: node text.mts <kind> [<fields file> <out file>], check <file> [<template file>], ready <file> or template <pr|issue> <owner> <out file>; --issue <issue body file> after a pr fill or check; kinds: ${Object.keys(KINDS).join(', ')}`);
+    } else throw new Error(`usage: node text.mts <kind> [<fields file> <out file>], check <file> [<template file>], ready <file> [--red-first] or template <pr|issue> <owner> <out file>; --issue <issue body file> after a pr fill or check; kinds: ${Object.keys(KINDS).join(', ')}`);
   } catch (error) {
     console.error(error instanceof Error ? error.message : String(error));
     process.exitCode = 2;

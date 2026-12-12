@@ -5,7 +5,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSyn
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { check as lint, fill, template } from '../skills/workflow/text.mts';
+import { check as lint, fill, redFirst, template } from '../skills/workflow/text.mts';
 
 const problems = (kind, values) => fill(kind, values).problems;
 const check = (text, template) => lint(text, template).problems;
@@ -241,4 +241,46 @@ test('ready refuses an item without a check, a left-over HTML comment and an ope
 
 test('ready passes a body within every rule', () => {
   assert.equal(readyExit(spec()), 0);
+});
+
+// A clone whose origin's default branch holds done.txt, with a local commit beyond it that adds todo.txt.
+const clone = () => {
+  const root = mkdtempSync(join(tmpdir(), 'text-red-'));
+  const git = (cwd, ...args) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'init.defaultBranch=main', ...args], { cwd, stdio: 'pipe' });
+  const origin = join(root, 'origin');
+  const local = join(root, 'clone');
+  mkdirSync(origin);
+  git(origin, 'init', '-q');
+  writeFileSync(join(origin, 'done.txt'), 'shipped\n');
+  git(origin, 'add', 'done.txt');
+  git(origin, 'commit', '-qm', 'done');
+  git(root, 'clone', '-q', 'origin', 'clone');
+  writeFileSync(join(local, 'todo.txt'), 'todo\n');
+  git(local, 'add', 'todo.txt');
+  git(local, 'commit', '-qm', 'todo');
+  return { root, local };
+};
+
+test('red first refuses a body whose checks all pass on the default branch, and passes one with a failing check among them', () => {
+  const { root, local } = clone();
+  const status = (done) => {
+    writeFileSync(join(root, 'body.md'), spec(done));
+    return spawnSync(process.execPath, [fileURLToPath(new URL('../skills/workflow/text.mts', import.meta.url)), 'ready', join(root, 'body.md'), '--red-first'], { cwd: local }).status;
+  };
+  const shipped = 'It shipped. Check: `test -f done.txt`';
+  const grep = 'Git finds it. Check: `git grep -q shipped done.txt`';
+  // todo.txt is only in the clone's own commit, not on origin/main.
+  const todo = 'The rest is done. Check: `test -f todo.txt`';
+  assert.equal(status([shipped, grep]), 1);
+  assert.equal(status([shipped, todo, grep]), 0);
+  assert.equal(execFileSync('git', ['worktree', 'list'], { cwd: local, encoding: 'utf8' }).trim().split('\n').length, 1);
+  rmSync(root, { recursive: true });
+});
+
+test('red first cap: a check over the cap is stopped and reported as too slow', async () => {
+  const { root, local } = clone();
+  const problems = await redFirst(spec(['It waits. Check: `sleep 30`']), local, 1000);
+  rmSync(root, { recursive: true });
+  assert.equal(problems.length, 1);
+  assert.match(problems[0], /^done\[0\]: .*too slow/);
 });
