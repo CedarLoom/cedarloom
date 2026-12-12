@@ -165,7 +165,7 @@ function failedEnds(events: Event[]): Found[] {
     const n = (rows.get(key) ?? 0) + 1;
     rows.set(key, n % 3);
     const number = e.pr ?? e.issue;
-    if (n === 3) out.push(found(e.at, FAILED_ENDS, key, `3 failed ends in a row, the last ${e.repo}${number === null ? '' : `#${number}`}`));
+    if (n === 3) out.push(found(e.at, FAILED_ENDS, key, `3 failed ends in a row, the last ${e.repo}${number === null ? '' : `#${number}`} at ${e.at.slice(11, 16)}Z`));
   }
   return out;
 }
