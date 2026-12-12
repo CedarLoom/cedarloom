@@ -13,7 +13,7 @@
 import { execFileSync, spawn } from 'node:child_process';
 import { closeSync, constants, fstatSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { program } from '../../hooks/git-program.mts';
 import { hookFreeGit } from '../../watcher/delete-branch.mjs';
@@ -236,25 +236,23 @@ const passes = (command: string, cwd: string, cap: number) => new Promise<boolea
 // at repo (origin/HEAD as last fetched). One failing check ends it with no problem: the work is still to do. A body whose checks all
 // pass there describes work already done; a check over cap milliseconds is stopped and reported as too slow.
 export async function redFirst(body: string, repo = '.', cap = 60_000): Promise<string[]> {
-  // A check can write the clone's git config: each call turns off its hooks and refuses a setting that runs a command.
+  // An earlier check can have written the clone's git config: each call turns off its hooks and refuses a setting that runs a command.
   const git = hookFreeGit(repo);
   const run = (...args: string[]) => git(...args).trim();
-  let branch: string;
-  try {
-    branch = run('symbolic-ref', '--short', 'refs/remotes/origin/HEAD');
-  } catch {
-    throw new Error(`${repo} has no origin/HEAD: run git remote set-head origin --auto in the clone`);
-  }
+  const branch = run('for-each-ref', '--format=%(symref:short)', 'refs/remotes/origin/HEAD');
+  if (!branch) throw new Error(`${repo} has no origin/HEAD: run git remote set-head origin --auto in the clone`);
   const commit = run('rev-parse', '--verify', `${branch}^{commit}`);
+  const worktrees = join(realpathSync(run('rev-parse', '--path-format=absolute', '--git-common-dir')), 'worktrees');
   const folder = mkdtempSync(join(tmpdir(), 'cedarloom-red-first-'));
   const tree = join(folder, 'tree');
+  // The worktree's folder in the clone's git folder, read before a check runs. Cleanup deletes it and the tree without git: a check
+  // can lock the worktree or write a setting that hookFreeGit refuses, and neither may keep the worktree or cost the verdict.
+  let admin: string | undefined;
   try {
     run('worktree', 'add', '--detach', tree, commit);
-  } catch (error) {
-    rmSync(folder, { recursive: true, force: true });
-    throw error;
-  }
-  try {
+    const found = realpathSync(hookFreeGit(tree)('rev-parse', '--absolute-git-dir').trim());
+    if (dirname(found) !== worktrees) throw new Error(`the worktree of ${tree} has its git folder at ${found}, outside ${worktrees}`);
+    admin = found;
     const checks = doneItems(body).map((item) => CHECK.exec(item)?.[1] ?? '');
     for (const [i, command] of checks.entries()) {
       const passed = await passes(command, tree, cap);
@@ -263,13 +261,8 @@ export async function redFirst(body: string, repo = '.', cap = 60_000): Promise<
     }
     return [`done: every check already passes on ${branch} (${commit.slice(0, 12)}): the body describes work already done`];
   } finally {
-    // Twice forced, a check's lock does not keep the worktree; one holding a submodule is removed once its folder is gone.
-    try {
-      run('worktree', 'remove', '--force', '--force', tree);
-    } catch {
-      rmSync(folder, { recursive: true, force: true });
-      run('worktree', 'remove', '--force', '--force', tree);
-    } finally { rmSync(folder, { recursive: true, force: true }); }
+    rmSync(folder, { recursive: true, force: true });
+    if (admin) rmSync(admin, { recursive: true, force: true });
   }
 }
 
