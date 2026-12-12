@@ -2,6 +2,7 @@
 // Usage: node text.mts <kind> <fields file> <out file>: fills the kind's template from the fields (JSON), lints it and writes <out file>
 // for --body-file (the question kind writes JSON with both question forms); prints the path. Exit 1 prints one line per problem and writes nothing.
 // Usage: node text.mts check <file> [<template file>]: lints a text written to a project's own template, the template's own lines left out; exit 1 on a problem.
+// --issue <issue body file> after a pr fill or a check: exit 1 unless the done rows are as many as the issue's Done when items.
 // Usage: node text.mts ready <file>: checks an issue body against the goal rules of a ready spec; exit 1 prints one line per problem.
 // Usage: node text.mts template <pr|issue> <owner> <out file>: writes the template a new pull request or work issue starts from, the
 // checkout's own, else the owner's default in <owner>/.github, and prints where it came from; exit 1 prints why there is none.
@@ -113,7 +114,8 @@ function checkValue(where: string, field: Field, value: unknown, pieces: Piece[]
 }
 
 // The filled text of kind from values, or the problems that keep it from being written; warnings never do.
-export function fill(kind: string, values: Values): { text: string; problems: []; warnings: string[] } | { text: null; problems: string[]; warnings: string[] } {
+// Given its issue's body, a pull request needs one done row per Done when item.
+export function fill(kind: string, values: Values, issue?: string): { text: string; problems: []; warnings: string[] } | { text: null; problems: string[]; warnings: string[] } {
   const spec = KINDS[kind];
   if (!spec) throw new Error(`unknown kind ${kind}: ${Object.keys(KINDS).join(', ')}`);
   const pieces: Piece[] = [];
@@ -133,7 +135,7 @@ export function fill(kind: string, values: Values): { text: string; problems: []
     } else problems.push(...checkValue(name, field, value, pieces));
   }
   // The kind's own checks read the fields' types, so they run only on fields of the right type and number.
-  if (!problems.length) problems.push(...(KIND_CHECKS[kind]?.(values) ?? []));
+  if (!problems.length) problems.push(...(KIND_CHECKS[kind]?.(values) ?? []), ...(issue === undefined ? [] : doneCount((values['done'] as unknown[] | undefined)?.length ?? 0, issue)));
   const { problems: found, warnings } = lint(pieces);
   problems.push(...found);
   const text = problems.length ? '' : spec.render(values);
@@ -145,7 +147,8 @@ export function fill(kind: string, values: Values): { text: string; problems: []
 // A text written without a template script: prose lines only, so tables, headings and HTML comments pass.
 // Lines that the project's own template holds are its text, not the writer's: they pass too.
 // A template's closing line left for the writer (`Closes #`) needs the issue filled in, or None for a task without one.
-export const check = (text: string, template = '') => {
+// Given the issue's body, the text's Done when part needs one row per Done when item of the issue.
+export const check = (text: string, template = '', issue?: string) => {
   const fixed = new Set(template.split('\n').map((line) => line.trim()).filter(Boolean));
   const body = uncommented(text.replace(/```[\s\S]*?```|~~~[\s\S]*?~~~/g, ''));
   const result = lint(body.split(/\n\s*\n/)
@@ -155,7 +158,30 @@ export const check = (text: string, template = '') => {
   if (empty.test(template) && (empty.test(body) || !/^\s*(?:(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?) [\w.-]+\/[\w.-]+#[1-9]\d*|none)\s*$/im.test(body))) {
     result.problems.push("closing line: write Closes owner/repo#number for the task's issue, or None when it has none");
   }
+  if (issue !== undefined) result.problems.push(...doneCount(doneItems(text).length, issue));
   return result;
+};
+
+const outsideCode = (body: string) => body.replace(/\r\n?/g, '\n').replace(/```[\s\S]*?```|~~~[\s\S]*?~~~/g, ' ');
+
+// The items of a text's Done when part (a label or a heading), outside code: an issue's done items or a pull request's done rows.
+const doneItems = (body: string): string[] => {
+  // The Done when part runs to the first line at the margin that is neither blank nor a list item: a heading or the next label.
+  const part = /^[#*_ \t]*Done when\b[^\n]*\n([\s\S]*?)(?=^(?![ \t]|[-*+][ \t]|\d+[.)][ \t]|$)|(?![\s\S]))/im.exec(outsideCode(body))?.[1] ?? '';
+  const bullet = /^([ \t]*)(?:[-*+]|\d+[.)])[ \t]/;
+  const top = Math.min(...part.split('\n').map((line) => bullet.exec(line)?.[1]?.length ?? Infinity));
+  // An item holds its wrapped lines and sub-items.
+  return part.split('\n').reduce<string[]>((items, line) => {
+    if (bullet.exec(line)?.[1]?.length === top) items.push(line);
+    else if (items.length) items[items.length - 1] += `\n${line}`;
+    return items;
+  }, []);
+};
+
+// A pull request gives one done row per Done when item of its issue.
+const doneCount = (rows: number, issue: string) => {
+  const items = doneItems(issue).length;
+  return rows === items ? [] : [`done: ${rows} rows, the issue has ${items} Done when items`];
 };
 
 // The ways an issue body breaks the goal rules of a ready spec (docs/decisions/0007-specs-checked-once-when-written.md): a Size of S or M,
@@ -163,22 +189,13 @@ export const check = (text: string, template = '') => {
 export const ready = (body: string): string[] => {
   const problems: string[] = [];
   const text = body.replace(/\r\n?/g, '\n');
-  const code = text.replace(/```[\s\S]*?```|~~~[\s\S]*?~~~/g, ' ');
+  const code = outsideCode(text);
   const given = size(code);
   if (given !== 'S' && given !== 'M') problems.push(`size: ${given === null ? 'no Size line' : shown(given)}, not S or M (split larger work into several issues)`);
   const count = words(text).length;
   const most = KINDS['goal']?.words ?? 0;
   if (count > most) problems.push(`body: ${count} words, over ${most}`);
-  // The Done when part runs to the first line at the margin that is neither blank nor a list item: a heading or the next label.
-  const part = /^[#*_ \t]*Done when\b[^\n]*\n([\s\S]*?)(?=^(?![ \t]|[-*+][ \t]|\d+[.)][ \t]|$)|(?![\s\S]))/im.exec(code)?.[1] ?? '';
-  const bullet = /^([ \t]*)(?:[-*+]|\d+[.)])[ \t]/;
-  const top = Math.min(...part.split('\n').map((line) => bullet.exec(line)?.[1]?.length ?? Infinity));
-  // An item holds its wrapped lines and sub-items.
-  const done = part.split('\n').reduce<string[]>((items, line) => {
-    if (bullet.exec(line)?.[1]?.length === top) items.push(line);
-    else if (items.length) items[items.length - 1] += `\n${line}`;
-    return items;
-  }, []);
+  const done = doneItems(text);
   if (done.length < 1 || done.length > 4) problems.push(`done: ${done.length} items, not 1 to 4`);
   done.forEach((item, i) => { if (!CHECK.test(item)) problems.push(`done[${i}]: no Check: with the command in a code span`); });
   for (const line of code.split('\n')) {
@@ -252,9 +269,14 @@ const write = (to: string, text: string) => {
 
 const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } };
 if (isMain()) {
-  const [kind, from, to, extra] = process.argv.slice(2);
+  const args = process.argv.slice(2);
+  const at = args.indexOf('--issue');
+  const issueFile = at === -1 ? undefined : args.splice(at, 2)[1];
+  const [kind, from, to, extra] = args;
   try {
-    if (kind === 'template' && (from === 'pr' || from === 'issue') && to !== undefined && /^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/.test(to) && extra !== undefined && process.argv.length === 6) {
+    if (at !== -1 && (issueFile === undefined || (kind !== 'pr' && kind !== 'check'))) throw new Error('usage: --issue <issue body file> goes with a pr fill or check');
+    const issue = issueFile === undefined ? undefined : readFileSync(issueFile, 'utf8');
+    if (kind === 'template' && (from === 'pr' || from === 'issue') && to !== undefined && /^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/.test(to) && extra !== undefined && args.length === 4) {
       const found = template(from, to);
       if (found.text === null) {
         console.error(found.note);
@@ -264,26 +286,26 @@ if (isMain()) {
         console.log(`${extra} (from ${found.from})`);
       }
     } else if (kind === 'check' && from !== undefined && extra === undefined) {
-      const { problems, warnings } = check(readFileSync(from, 'utf8'), to === undefined ? '' : readFileSync(to, 'utf8'));
+      const { problems, warnings } = check(readFileSync(from, 'utf8'), to === undefined ? '' : readFileSync(to, 'utf8'), issue);
       for (const line of [...problems, ...warnings.map((w) => `warning: ${w}`)]) console.error(line);
       process.exitCode = problems.length ? 1 : 0;
     } else if (kind === 'ready' && from !== undefined && to === undefined) {
       const problems = ready(readFileSync(from, 'utf8'));
       for (const line of problems) console.error(line);
       process.exitCode = problems.length ? 1 : 0;
-    } else if (kind !== undefined && Object.hasOwn(KINDS, kind) && from === undefined) {
+    } else if (kind !== undefined && Object.hasOwn(KINDS, kind) && from === undefined && issue === undefined) {
       console.log(JSON.stringify({ words: KINDS[kind]?.words, fields: KINDS[kind]?.fields }, null, 2));
     } else if (kind !== undefined && Object.hasOwn(KINDS, kind) && from !== undefined && to !== undefined && extra === undefined) {
       const values: unknown = JSON.parse(readFileSync(from, 'utf8'));
       if (typeof values !== 'object' || values === null || Array.isArray(values)) throw new Error(`${from}: no JSON object`);
-      const result = fill(kind, values as Values);
+      const result = fill(kind, values as Values, issue);
       for (const line of [...result.problems, ...result.warnings.map((w) => `warning: ${w}`)]) console.error(line);
       if (result.text === null) process.exitCode = 1;
       else {
         write(to, result.text);
         console.log(to);
       }
-    } else throw new Error(`usage: node text.mts <kind> [<fields file> <out file>], check <file> [<template file>], ready <file> or template <pr|issue> <owner> <out file>; kinds: ${Object.keys(KINDS).join(', ')}`);
+    } else throw new Error(`usage: node text.mts <kind> [<fields file> <out file>], check <file> [<template file>], ready <file> or template <pr|issue> <owner> <out file>; --issue <issue body file> after a pr fill or check; kinds: ${Object.keys(KINDS).join(', ')}`);
   } catch (error) {
     console.error(error instanceof Error ? error.message : String(error));
     process.exitCode = 2;

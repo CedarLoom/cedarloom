@@ -234,8 +234,8 @@ Agents write GitHub texts as field values; one script fills the template of the 
 
 ```sh
 node plugins/cedarloom/skills/workflow/text.mts <kind>                          # the kind's fields and limits, as JSON
-node plugins/cedarloom/skills/workflow/text.mts <kind> <fields file> <out file> # fill, lint, write
-node plugins/cedarloom/skills/workflow/text.mts check <file> [<template file>]  # lint a text from a project's own template
+node plugins/cedarloom/skills/workflow/text.mts <kind> <fields file> <out file> [--issue <issue body file>] # fill, lint, write
+node plugins/cedarloom/skills/workflow/text.mts check <file> [<template file>] [--issue <issue body file>]  # lint a text from a project's own template
 node plugins/cedarloom/skills/workflow/text.mts template <pr|issue> <owner> <out file>  # write the template a pull request or work issue starts from
 node plugins/cedarloom/skills/workflow/text.mts ready <file>                      # check an issue body against the rules of a ready spec
 ```
@@ -245,6 +245,7 @@ node plugins/cedarloom/skills/workflow/text.mts ready <file>                    
 - The `comment` and `review` kinds take `agent`: `yes` for a comment posted under the owner's login, which then ends with the agent line.
 - `check` skips each line that the template file also holds: that text is the project's. A template with an empty closing line (`Closes #`) needs the text to fill it as `Closes owner/repo#number`, or say `None`.
 - The `pr` kind's `closes` is required: the task's issue as `owner/repo#number`, or `none` for a task without one.
+- The `pr` kind's optional `done` holds one row per Done when item of the task's issue: `met` or `not met`, the item and its evidence, rendered under `## Done when`. With `--issue`, a `pr` fill and `check` exit 1 when the done rows, `done` or the list items of the text's Done when part, are not as many as the issue's Done when items, naming both counts. `--issue` goes with no other command.
 - `template`, run in the checkout's root, writes the repository's own template: for `pr` a `pull_request_template.md` in `.github/`, the root or `docs/`, for `issue` `.github/ISSUE_TEMPLATE/work.md`, either in any case. Without it, it reads the owner's default from the same places of `<owner>/.github` through `gh api`. It never reads a template through a link, at the file or a folder of the checkout. An issue template's YAML front matter is left out. The written file is the run's copy: read it once per run. Exit 1 writes nothing and prints why: no template, the repository's own issue templates without `work.md`, or a failed read with gh's message; the agent then writes the kind. A closing line left as `Closes #` fails even with a `None` elsewhere.
 - Exit 0 of a fill or `template` writes the file and prints its path (`template` adds where it came from); it never writes through a link at the out file itself. Exit 0 of `check` writes nothing. Exit 1 prints one line per problem and writes nothing. Exit 2 is a usage error or a file it cannot read.
 - The lint refuses:
