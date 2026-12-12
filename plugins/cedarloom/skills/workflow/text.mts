@@ -13,7 +13,6 @@ import { closeSync, constants, fstatSync, openSync, readdirSync, readFileSync, r
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { program } from '../../hooks/git-program.mts';
-import { size } from '../../watcher/ready.mts';
 import { CHECK, KIND_CHECKS, KINDS, type Field, type Values } from './text-kinds.mts';
 
 // Two sentences of at least this many content words that share this part of them may say the same fact.
@@ -183,6 +182,9 @@ const doneCount = (rows: number, issue: string) => {
   const items = doneItems(issue).length;
   return rows === items ? [] : [`done: ${rows} rows, the issue has ${items} Done when items`];
 };
+
+// The value of an issue body's Size line (`**Size:** M`), null without one.
+export const size = (body: string) => /^[*_ \t]*Size[*_]*:[*_]*[ \t]*(\S.*?)[ \t]*$/im.exec(body)?.[1] ?? null;
 
 // The ways an issue body breaks the goal rules of a ready spec (docs/decisions/0007-specs-checked-once-when-written.md): a Size of S or M,
 // at most the goal kind's words, 1 to 4 done items each with its check, no line left as an open question, no HTML comment left outside code.

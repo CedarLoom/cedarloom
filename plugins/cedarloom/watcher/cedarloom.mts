@@ -6,6 +6,7 @@
 // it early, as an event does, and that poll reads the ready issues too.
 // Usage: node cedarloom.mts start | stop | end | status | list | poll
 import { execFile, execFileSync, spawn } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, statfsSync, statSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, sep } from 'node:path';
@@ -22,6 +23,7 @@ import { BRANCH, escaped, repoOf } from './policy.mjs';
 import { trusts, writers } from '../pipeline/precheck.mjs';
 import { agentPost, byAgent } from '../pipeline/thread.mjs';
 import { hookSettings, secretUrl } from '../skills/workflow/config.mts';
+import { size } from '../skills/workflow/text.mts';
 import { THREADS, UNRESOLVED } from '../skills/workflow/threads.mts';
 import { alertBrief, issueText, KINDS, retry, todo, triage, type Alert, type Handled, type Kind, type OpenPr, type RawAlert } from './alerts.mts';
 import { cleanAgentWorktrees, cleanBranches, cleanUnlisted, heldPaths, nextCleanup, pruneDependencies, retire, staleContainers, sweepSessions } from './cleanup.mts';
@@ -29,7 +31,7 @@ import { listeners, waker } from './events.mts';
 import { ANSWERS, readings, step, type Incident } from './machine.mts';
 import { enabledOf, limitsOf, priorityOf, scopeRoom, startInOrder, type Limits, type Priority, type Scope, type Start, type Watch } from './order.mts';
 import { ENTRY, resolve } from './queue.mts';
-import { parkedBehind, paths, pick, priority, PRIORITIES, size, tier, workerBrief, type Item, type Open } from './ready.mts';
+import { parkedBehind, paths, pick, priority, PRIORITIES, tier, workerBrief, type Item, type Open } from './ready.mts';
 import { supervise } from './supervisor.mts';
 import { closing, tokensOf, type Calls, type Event, type Outcome, type Tokens } from './tasks.mts';
 import { kept, mergesSince, runBrief, runReport, RUNS, runTitle, scheduled, trigger, type Kept, type Run, type Schedules } from './schedules.mts';
@@ -102,6 +104,8 @@ const QUEUE = join(DIR, 'queue.json');
 const ORDER = join(DIR, 'order.json');
 // ready.json: each repository's ready issues as its last ready read found them (pollIssues), which the cedarloom command's overview prints.
 const READY = join(DIR, 'ready.json');
+// ready-comments.json: per repository, each issue whose body failed the ready check and the hash of the body it got a comment on (readyComments).
+const READY_COMMENTS = join(DIR, 'ready-comments.json');
 // The queue's key in issuesRead, which no owner/repo is.
 const QUEUE_READ = 'queue';
 // limits.json: each host at its usage limit and its reset time (ISO), before which it gets no start (limitEnd).
@@ -587,13 +591,14 @@ const WORKFLOW_FAILED = 'Workflow failed';
 const QUOTED_STEPS = 5;
 type BranchRun = Listing & { path: string; html_url: string };
 
-// The owner issue of run, a failed run of OFF_HEAD, quoting the last log lines of its first failed steps (logs). Each quote is fenced
-// by more backticks than any line holds, so no log line ends it or mentions anyone.
+// Text quoted in a post, fenced by more backticks than any line holds, so no line ends the fence or mentions anyone.
+const fenced = (text: string) => {
+  const fence = '`'.repeat(Math.max(3, ...[...text.matchAll(/`+/g)].map((m) => m[0].length + 1)));
+  return `${fence}text\n${text}\n${fence}`;
+};
+
+// The owner issue of run, a failed run of OFF_HEAD, quoting the last log lines of its first failed steps (logs), each fenced.
 function workflowText(run: BranchRun, logs: StepLog[]) {
-  const fenced = (text: string) => {
-    const fence = '`'.repeat(Math.max(3, ...[...text.matchAll(/`+/g)].map((m) => m[0].length + 1)));
-    return `${fence}text\n${text}\n${fence}`;
-  };
   const more = logs.length - QUOTED_STEPS;
   return {
     title: `${WORKFLOW_FAILED}: ${run.path}`,
@@ -1400,10 +1405,12 @@ function pollIssues(repo: string, clone: () => string, base: string, prs: Pr[], 
   const blockers = (n: number) => openBlockers(repo, n).map((b) => (b.toLowerCase().startsWith(`${repo.toLowerCase()}#`) ? b.slice(repo.length) : b));
   const open = openFiles(repo, prs, poll).filter((o) => !idle.has(o.by));
   // A queued issue's blockers were read with the queue: it comes here only once none is open.
-  const candidates = issues.map((i) => ({ number: i.number, labels: i.labels, named: paths(i.body), ...(i.queued !== undefined ? { queued: i.queued, labeler: null, blockers: [] } : free(i) ? { labeler: labeler(i.number, i.updatedAt), blockers: blockers(i.number) } : { labeler: null, blockers: [] }) }));
+  const candidates = issues.map((i) => ({ number: i.number, labels: i.labels, named: paths(i.body), body: i.body, ...(i.queued !== undefined ? { queued: i.queued, labeler: null, blockers: [] } : free(i) ? { labeler: labeler(i.number, i.updatedAt), blockers: blockers(i.number) } : { labeler: null, blockers: [] }) }));
   const blockersRead = (i: (typeof issues)[number]) => (free(i) || i.queued !== undefined ? candidates.find((c) => c.number === i.number)?.blockers ?? null : null);
   board(blockersRead);
   const { picked, skipped } = pick(candidates, { trusted: writes, ...limit, hot, open });
+  const trusted = trusts({ trustedAuthors }, writes);
+  readyComments(repo, issues, skipped.flatMap((s) => (s.problems ? [{ number: s.number, problems: s.problems }] : [])), { labelled, trusted, ready }, poll);
   for (const { number, reason } of skipped) {
     if (reason === `it waits for ${limit.waits}`) waiting();
     const i = issues.find((i) => i.number === number), c = candidates.find((c) => c.number === number);
@@ -1411,7 +1418,6 @@ function pollIssues(repo: string, clone: () => string, base: string, prs: Pr[], 
   }
   if (!picked.length) return note(poll, at, 'none picked');
   note(poll, at, `picked ${picked.map((n) => `#${n}`).join(', ')}`);
-  const trusted = trusts({ trustedAuthors }, writes);
   // The issues this poll started a worker for, which leave ready.json.
   const started: number[] = [];
   for (const n of picked) {
@@ -1437,14 +1443,7 @@ function pollIssues(repo: string, clone: () => string, base: string, prs: Pr[], 
       if (claimed || (issue.queued === undefined && !has.includes(ready.toLowerCase()))) return hold(`not started: ${claimed ? `it has ${claimed}` : `it no longer has ${ready}`}`);
       const comments = lines<Item>('api', '--paginate', `repos/${repo}/issues/${n}/comments`, '--jq', '.[]');
       const brief = workerBrief({ repo, number: n, title: item.title, labels: item.labels.map((l) => l.name), base, hot, issue: item, comments, trusted, template: readFileSync(WORKER, 'utf8') });
-      // Not picked again: an issue whose body does not count goes to the owner, without its text.
-      if (!brief) {
-        const by = item.user?.login ?? 'a deleted account';
-        // needs-owner first: a failed call keeps the label, so the next poll tries again, and needs-owner alone already holds it.
-        toOwner(repo, n, `No CedarLoom worker started for this issue: its body is by ${by}, whose text does not count`, ready, issue.queued !== undefined, null);
-        dropLabel(repo, n, ready);
-        return hold(`not started: its body is by ${by}, whose text does not count; labelled ${NEEDS_OWNER}`);
-      }
+      if (!brief) return hold(`not started: ${bodyToOwner(repo, n, item, ready, issue.queued !== undefined)}`);
       // A retry continues the branch an earlier worker pushed; a new branch starts from the default branch.
       const fresh = !onOrigin({ repo, branch: brief.branch });
       const job = startWorker(clone(), brief.text, { repo, branch: brief.branch, issue: n, ready, ...(issue.queued === undefined ? {} : { queued: true }) }, fresh ? base : undefined, now, poll);
@@ -1457,6 +1456,44 @@ function pollIssues(repo: string, clone: () => string, base: string, prs: Pr[], 
       note(poll, `${repo}#${n}`, `build worker ${job.job} started on ${brief.branch}${claim}`);
     });
   }
+}
+
+// Not picked again: an issue whose body's author is not trusted goes to the owner, without its text. Gives why, for the log.
+function bodyToOwner(repo: string, n: number, item: Item, ready: string, queued: boolean) {
+  const by = item.user?.login ?? 'a deleted account';
+  // needs-owner first: a failed call keeps the label, so the next poll tries again, and needs-owner alone already holds it.
+  toOwner(repo, n, `No CedarLoom worker started for this issue: its body is by ${by}, whose text does not count`, ready, queued, null);
+  dropLabel(repo, n, ready);
+  return `its body is by ${by}, whose text does not count; labelled ${NEEDS_OWNER}`;
+}
+
+// One comment per body version on each issue whose body fails the ready check, its problems fenced: an edited body is checked again on
+// the next read. The issue is read as its start reads it, and one whose body's author is not trusted goes to the owner instead.
+// ready-comments.json keeps the versions commented on across restarts; a labelled read drops the issues it no longer lists. A failed
+// comment is tried again on the next read; an unreadable file starts over, so each failing issue gets its comment again.
+function readyComments(repo: string, issues: { number: number; body: string; queued?: number }[], failing: { number: number; problems: string[] }[], { labelled, trusted, ready }: { labelled: boolean; trusted: (item: Item) => boolean; ready: string }, poll: Poll) {
+  let all: Record<string, Record<string, string>> = {};
+  try {
+    const kept = readJson<unknown>(READY_COMMENTS, {});
+    if (kept && typeof kept === 'object' && !Array.isArray(kept)) all = kept as typeof all;
+  } catch { /* starts over */ }
+  const mine = Object.fromEntries(Object.entries(all[repo.toLowerCase()] ?? {}).filter(([n]) => !labelled || issues.some((i) => String(i.number) === n)));
+  for (const { number, problems } of failing) {
+    const issue = issues.find((i) => i.number === number);
+    const hash = createHash('sha256').update(issue?.body ?? '').digest('hex');
+    if (mine[number] === hash) continue;
+    const text = `No CedarLoom worker starts for this issue yet: its body fails the ready check.\n\n${fenced(problems.join('\n'))}\n\nEdit the body to fix them, and the watcher checks it again on its next ready read.`;
+    try {
+      const item = JSON.parse(gh('api', `repos/${repo}/issues/${number}`)) as Item;
+      if (!trusted(item)) {
+        note(poll, `${key(repo, number)} ready check`, bodyToOwner(repo, number, item, ready, issue?.queued !== undefined));
+        continue;
+      }
+      ghRun(['issue', 'comment', String(number), '-R', repo, '--body-file', '-'], agentPost(text));
+      mine[number] = hash;
+    } catch (e) { note(poll, `${key(repo, number)} ready check`, `comment failed: ${message(e)}`); }
+  }
+  try { writeJson(READY_COMMENTS, { ...all, [repo.toLowerCase()]: mine }); } catch (e) { note(poll, 'ready comments', `not written: ${message(e)}`); }
 }
 
 // The files each open pull request changes: one GraphQL query per poll for those whose head is not read yet, kept by head.

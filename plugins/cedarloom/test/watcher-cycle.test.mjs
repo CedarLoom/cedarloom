@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { initRepo } from './git-repo.mjs';
+import { SPEC } from './spec.mjs';
 
 // One state folder per test file: the watcher reads XDG_STATE_HOME once, on import.
 const root = mkdtempSync(join(tmpdir(), 'watcher-cycle-'));
@@ -77,7 +78,7 @@ test('watcher: ended keeps exit time, the newest transcript write, not the poll 
 // One poll of o/r with readyIssues on and the ready issues given, each marked ready by me, who has write access, none blocked; a green
 // default branch and no pull request. Returns jobs.json, the starts the adapter recorded (branch, base, brief) and the gh calls.
 const clone = join(root, 'r');
-const readyPoll = (issues) => {
+const readyPoll = (issues, listedBody = SPEC) => {
   mkdirSync(clone, { recursive: true });
   try { initRepo(clone)('remote', 'add', 'origin', 'https://github.com/o/r.git'); } catch { /* the clone of an earlier test */ }
   // The adapter records each start, whose brief file the watcher removes once the start returns.
@@ -93,7 +94,7 @@ console.log(JSON.stringify(args[0] === 'start' ? { job: 'job-' + branch.split('/
 `);
   writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ runtime: recording, maxWorkers: 2, readyIssues: { enabled: true }, watch: { repos: { 'o/r': { path: clone } } } }));
   const head = `{"target":{"oid":"${'d'.repeat(40)}","statusCheckRollup":{"state":"SUCCESS"},"history":{"nodes":[]}}}`;
-  const listed = issues.map((i) => ({ number: i.number, title: i.title, labels: i.labels, createdAt: i.created_at, updatedAt: '2026-12-09T00:00:00Z', body: '' }));
+  const listed = issues.map((i) => ({ number: i.number, title: i.title, labels: i.labels, createdAt: i.created_at, updatedAt: '2026-12-09T00:00:00Z', body: listedBody }));
   const gh = readFileSync(join(bin, 'gh'), 'utf8');
   writeFileSync(join(bin, 'gh'), `#!/bin/sh
 cat > /dev/null
@@ -103,7 +104,7 @@ case "$*" in
   *"r0: repository"*) echo '{"data":{"r0":{"defaultBranchRef":${head}}}}' ;;
   *defaultBranchRef*) echo '{"data":{"repository":{"defaultBranchRef":{"name":"main",${head.slice(1, -1)}},"f0":null,"f1":null,"f2":null,"f3":null}}}' ;;
   *closedByPullRequestsReferences*) echo '{"data":{"repository":{"issue":{"state":"OPEN","labels":{"nodes":[]},"closedByPullRequestsReferences":{"nodes":[]}}}}}' ;;
-  "issue list -R o/r"*) echo '${JSON.stringify(listed)}' ;;
+  "issue list -R o/r"*) printf '%s\\n' '${JSON.stringify(listed)}' ;;
   *collaborators/me/permission*) echo '{"permission":"admin"}' ;;
   *timeline*) echo '{"label":"cl:ready","actor":"me"}' ;;
   *--slurp*) echo '[[]]' ;;
@@ -138,4 +139,11 @@ test('watcher: a ready issue whose body is by an author without write access sta
   assert.match(calls, /api -X DELETE repos\/o\/r\/issues\/3\/labels\/cl%3Aready/);
   assert.match(calls, /api -X POST repos\/o\/r\/issues\/3\/labels -f labels\[\]=needs-owner/);
   assert.match(calls, /issue comment 3 -R o\/r --body-file -/);
+});
+
+test('watcher: a ready issue whose body fails the ready check and is by an author without write access goes to the owner, not back to its author', () => {
+  const { jobs, starts, calls } = readyPoll([readyIssue(3, 'stranger', 'NONE')], '');
+  assert.deepEqual([jobs, starts], [[], []]);
+  assert.match(calls, /api -X DELETE repos\/o\/r\/issues\/3\/labels\/cl%3Aready/);
+  assert.match(calls, /api -X POST repos\/o\/r\/issues\/3\/labels -f labels\[\]=needs-owner/);
 });

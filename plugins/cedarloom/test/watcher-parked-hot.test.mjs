@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { initRepo } from './git-repo.mjs';
+import { SPEC } from './spec.mjs';
 
 // One state folder per test file: the watcher reads XDG_STATE_HOME once, on import.
 const root = mkdtempSync(join(tmpdir(), 'watcher-parked-hot-'));
@@ -38,7 +39,7 @@ case "$*" in
   *"pullRequest(number"*) echo '{"data":{"repository":{"p7":{"headRefOid":"${HEAD}","files":{"nodes":[{"path":"docs/watcher.md"},{"path":"README.md"}]}},"p13":{"headRefOid":"${HEAD}","files":{"nodes":[{"path":"README.md"}]}}}}}' ;;
   *defaultBranchRef*) echo '{"data":{"repository":{"defaultBranchRef":{"name":"main",${head.slice(1, -1)}},"f0":null,"f1":null,"f2":null,"f3":null}}}' ;;
   "pr list -R o/a --state open"*) cat '${prs}' ;;
-  "issue list -R o/a"*) echo '[{"number":1,"title":"Issue 1","labels":[],"createdAt":"2026-11-01T00:00:00Z","updatedAt":"2026-12-09T00:00:00Z","body":"Change docs/watcher.md."}]' ;;
+  "issue list -R o/a"*) printf '%s\\n' '[{"number":1,"title":"Issue 1","labels":[],"createdAt":"2026-11-01T00:00:00Z","updatedAt":"2026-12-09T00:00:00Z","body":${JSON.stringify(`${SPEC}Change docs/watcher.md.\n`)}}]' ;;
   *collaborators/me/permission*) echo '{"permission":"admin"}' ;;
   *timeline*) echo '{"label":"cl:ready","actor":"me"}' ;;
   *--slurp*) echo '[[]]' ;;
