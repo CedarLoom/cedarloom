@@ -4,7 +4,7 @@ The pipeline's step scripts run in code, each on its own job folder, and each en
 
 ## The issue step
 
-`node plugins/cedarloom/pipeline/issue.mts <job folder>` reads the job's issue through `pipeline/issue.mts`, which decides whose text counts, and writes `issue.json`: number, title, state, author, labels, default branch (`base`), branch, trusted thread and the number of comments left out. Its outcome is `done`, or `refused` with `issue-closed` or `untrusted-issue`. A failed `gh`, `git` or config call exits 1 and names its cause on stderr.
+`node plugins/cedarloom/pipeline/issue.mts <job folder>` reads the job's issue, decides whose text counts (`pipeline/precheck.mjs`) and writes `issue.json`: number, title, state, author, labels, default branch (`base`), branch, trusted thread and the number of comments left out. Its outcome is `done`, or `refused` with `issue-closed` or `untrusted-issue`. A failed `gh`, `git` or config call exits 1 and names its cause on stderr.
 
 ## The job folder
 
