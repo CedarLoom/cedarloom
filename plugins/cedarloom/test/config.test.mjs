@@ -73,6 +73,21 @@ test('config: the project config names Claude candidates only; the user config n
   assert.deepEqual(resolveConfig(at).models.light, { candidates: [{ host: 'claude', model: 'opus', effort: 'medium' }, { host: 'antigravity', model: 'claude-opus-5-5-medium' }], layer: 'user' });
 });
 
+test('config: the monitor roles take a grade or a candidate list from the user or local config, run as the light role while unset, and a wrong value is refused', () => {
+  const unset = resolveConfig(setup({ user: { models: { light: pair('opus', 'medium') } } })).models;
+  for (const name of ['judge', 'improve', 'analyze']) assert.deepEqual(unset[name], { candidates: pair('opus', 'medium'), layer: 'user', from: 'light' });
+  const set = setup({ user: { models: { judge: 'fast', improve: pair('fable', 'high') }, repos: { 'owner/repo': { models: { analyze: 'frontier' } } } } });
+  const { judge, improve, analyze } = resolveConfig({ ...set, repo: 'owner/repo' }).models;
+  assert.deepEqual(judge, { grade: 'fast', candidates: pair('haiku', 'medium'), layer: 'user' });
+  assert.deepEqual(improve, role('fable', 'high', 'user'));
+  assert.deepEqual(analyze, { grade: 'frontier', candidates: pair('opus', 'high'), layer: 'local' });
+  for (const [files, message] of [
+    [{ user: { models: { judge: 'best' } } }, /models\.judge: must be a grade \(fast, standard, frontier\) or a non-empty list of candidates/],
+    [{ user: { models: { improve: pair('sonnet', 'low') } } }, /models\.improve\[0\]\.effort: must be one of medium, high, xhigh, max/],
+    [{ project: { models: { analyze: 'frontier' } } }, /cedarloom\.json: models\.analyze: a project config may not set it/],
+  ]) assert.throws(() => resolveConfig(setup(files)), message);
+});
+
 test('config: a grade names its row on each host of the user config\'s hosts in their order, the user config replacing rows, and the verifier reads it', () => {
   const at = setup({ user: { hosts: ['codex', 'claude'], grades: { codex: { frontier: { model: 'gpt-y', effort: 'xhigh' } }, claude: { frontier: { model: 'fable', effort: 'high' } } } } });
   const { models, verifier } = resolveConfig(at);
@@ -188,7 +203,7 @@ test('config: a command reviewer run by its printed run line reads the brief, no
   assert.equal(review.stdout, 'got: the brief and diff');
 });
 
-test('config: a file is refused for a key outside the three roles, a value off the lists, or a user config key it does not know', () => {
+test('config: a file is refused for a key outside the model roles, a value off the lists, or a user config key it does not know', () => {
   for (const [files, message] of [
     [{ user: { models: { roles: { deep: pair('opus', 'high') } } } }, /models\.roles: unknown key/],
     [{ user: { models: { build: { host: 'claude', model: 'opus', effort: 'high' } } } }, /models\.build: must be a grade \(fast, standard, frontier\) or a non-empty list of candidates/],
@@ -473,6 +488,7 @@ test('config: the command prints each role with its layer, and exits 1 on a refu
   const printed = run(at.project);
   assert.equal(printed.status, 0);
   assert.match(printed.stdout, /^light: claude haiku medium \(user\)$/m);
+  assert.match(printed.stdout, /^judge: as light, claude haiku medium \(user\)$/m);
   assert.match(printed.stdout, /^build: frontier: claude opus high \(default\)$/m);
   const refused = setup({ project: { models: { light: pair('sonnet', 'low') } } });
   const failed = run(refused.project);

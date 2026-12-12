@@ -22,7 +22,7 @@ Its keys, each asked:
 
 - `trustedAuthors` (recommending none): logins such as review bots or `dependabot[bot]`. The watcher follows their text and follows up on and may merge their pull requests.
 - `sensitivePaths`: the trigger paths of each deploy-on-merge workflow the user keeps out of the watcher's merges ([AGENTS.md and CLAUDE.md](SKILL.md#3-agentsmd-and-claudemd)). The watcher never merges a pull request that touches one, on top of its built-in list.
-- `models` (not the watcher's): only when the user asks for model roles or reviewers in this repository. A repo layer may raise `build` and `light`, never lower them, and add reviewers to `review`.
+- `models` (not the watcher's): only when the user asks for model roles or reviewers in this repository. A repo layer may raise `build` and `light`, never lower them, and add reviewers to `review`; `judge`, `improve` and `analyze` belong in the user or local config.
 - `features` (not the watcher's): only when the user wants a feature on in this repository that the user config leaves off: `rules`, `guard`, `away` or `scores`, each `true`. A project config may only turn a feature on, and never `judge`, `bench` or `improve`; turn one off, or `judge` or `bench` on, in the local section, and `improve` on in the user config.
 - In the local section only: the watcher's `merge`, `readyIssues` and `schedules` ([User config](#user-config)). A project `"merge": true` turns nothing on, and a project switch set to `true` is refused: say so where the file holds one.
 

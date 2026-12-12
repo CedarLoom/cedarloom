@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // The rubric scorers (docs/monitor.md#rubric-scores): grades a sample of the watcher's finished jobs, or local Claude Code sessions on
-// request, with the judge, a model of the light role, by each scorer in scorers/, and appends a row per run and scorer to
+// request, with the judge, a model of the judge role (the light role while models.judge is unset), by each scorer in scorers/, and appends a row per run and scorer to
 // scores.jsonl in the CedarLoom state folder. It runs only with features.judge on. A transcript goes to the judge's host alone.
 // Usage: node score.mts [--since <n>m|h|d | <date>] [--session <id or transcript file>]...
 import { execFileSync } from 'node:child_process';
@@ -103,10 +103,10 @@ export function condense(transcript: string): string {
 // The text with its middle left out past MAX characters.
 const capped = (text: string) => (text.length > MAX ? `${text.slice(0, MAX / 2)}\n[${text.length - MAX} characters left out]\n${text.slice(-MAX / 2)}` : text);
 
-// The judge of a run whose builder ran on builder: the light role's first candidate on a judge host of another vendor than the builder's,
+// The judge of a run whose builder ran on builder: the judge role's first candidate on a judge host of another vendor than the builder's,
 // else its first on a judge host. shortcut: a host stands for its vendor, so an Antigravity or OpenCode model of the builder's vendor counts as another.
-export function judgeOf(light: { candidates: Candidate[] }, builder: string | null): Candidate | undefined {
-  const runnable = light.candidates.filter((c) => Object.hasOwn(JUDGE_ARGS, c.host));
+export function judgeOf(role: { candidates: Candidate[] }, builder: string | null): Candidate | undefined {
+  const runnable = role.candidates.filter((c) => Object.hasOwn(JUDGE_ARGS, c.host));
   return runnable.find((c) => c.host !== builder) ?? runnable[0];
 }
 
@@ -167,7 +167,7 @@ function transcriptOf(env: Env, id: string): string | undefined {
 type Options = { env?: Env; since?: string; sessions?: string[]; judge?: Judge; now?: () => Date; log?: (line: string) => void };
 
 // Grades the runs and appends each row to scores.jsonl as it comes; returns the rows. Each run takes features.judge, scoring and
-// models.light from the user config and its repository's section, a local session from the user config alone, never from a project
+// models.judge (else models.light) from the user config and its repository's section, a local session from the user config alone, never from a project
 // config. A session given is graded by every scorer of scoring.scorers. A worker job of Claude Code that ended since since (7 days
 // back by default) is graded in scoring.sample percent times the scorer's samplingRate, once per scorer; a job that stopped at its
 // usage limit is graded with the run that continued it, by all their sessions.
@@ -217,8 +217,8 @@ export function score({ env = process.env, since, sessions = [], judge = runJudg
     if (missing.length) throw new Error(`scoring.scorers: no scorer named ${missing.join(', ')}; the scorers are ${all.map((s) => s.name).join(', ')}`);
     const due = all.filter((s) => (config.scoring.scorers?.includes(s.name) ?? true) && !done.has(key(run, s.name)) && (run.chain === null || sampled(run.chain, (config.scoring.sample * s.samplingRate) / 100)));
     if (!due.length) continue;
-    const c = judgeOf(config.models.light, run.builder);
-    if (!c) throw new Error('models.light names no candidate on claude or codex, the hosts a judge runs on');
+    const c = judgeOf(config.models.judge, run.builder);
+    if (!c) throw new Error(`models.${config.models.judge.from ?? 'judge'} names no candidate on claude or codex, the hosts a judge runs on`);
     const transcript = capped(run.transcripts.map((t, i) => `session ${run.sessions[i]}:\n${condense(t)}`).join('\n\n'));
     for (const scorer of due) {
       let graded;
