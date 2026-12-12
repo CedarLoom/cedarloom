@@ -1,31 +1,82 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { delimiter, dirname, join } from 'node:path';
 import { test } from 'node:test';
 
 // The watcher reads XDG_STATE_HOME once, on import.
 const root = mkdtempSync(join(tmpdir(), 'watcher-merge-'));
-Object.assign(process.env, { XDG_STATE_HOME: join(root, 'state'), HOME: root });
+Object.assign(process.env, { XDG_STATE_HOME: join(root, 'state'), HOME: root, XDG_DATA_HOME: join(root, 'data') });
+const dir = join(root, 'state', 'cedarloom', 'watcher');
+mkdirSync(dir, { recursive: true });
+mkdirSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom'), { recursive: true });
+// One worker at most, which a running worker elsewhere takes, so a conflict follow-up that is due logs that it is held.
+writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, watch: { repos: { 'o/a': { path: join(root, 'a') } } } }));
 
-// gh: pull request #7 of o/r is green and clean at the head in head.txt, and merged once a merge ran. Each call's arguments are
-// logged on one line (only shell builtins: PATH holds bin alone).
+// o/a's origin, git@github.com:o/a.git, is the bare repository o/a.git under root, through an ssh command of the global git config that
+// runs git's command there. main and feat/7-x change different files since their fork; main and feat/8-x change the same line.
+const origin = join(root, 'o', 'a.git');
+const ssh = join(root, 'ssh');
+writeFileSync(ssh, `#!/bin/sh\nfor last; do :; done\ncd '${root}' && eval "exec git \${last#git-}"\n`, { mode: 0o755 });
+writeFileSync(join(root, '.gitconfig'), `[user]\n\tname = t\n\temail = t@example.com\n[core]\n\tsshCommand = ${ssh}\n[ssh]\n\tvariant = simple\n`);
+const git = (cwd, ...args) => execFileSync('git', args, { cwd, encoding: 'utf8' }).trim();
+const work = join(root, 'work');
+mkdirSync(work);
+git(work, 'init', '--quiet', '-b', 'main');
+const commit = (file, text) => { writeFileSync(join(work, file), text); git(work, 'add', file); git(work, 'commit', '--quiet', '--no-gpg-sign', '-m', file); };
+commit('a.txt', '1\n');
+commit('b.txt', '1\n');
+git(work, 'branch', 'feat/7-x');
+git(work, 'branch', 'feat/8-x');
+commit('b.txt', '2\n');
+git(work, 'switch', '--quiet', 'feat/7-x');
+commit('a.txt', '2\n');
+git(work, 'switch', '--quiet', 'feat/8-x');
+commit('b.txt', '3\n');
+mkdirSync(origin, { recursive: true });
+git(origin, 'init', '--quiet', '--bare');
+git(work, 'push', '--quiet', origin, 'main', 'feat/7-x', 'feat/8-x');
+const tip = (branch) => git(origin, 'rev-parse', `refs/heads/${branch}`);
+const MAIN = tip('main');
+mkdirSync(join(root, 'a'));
+git(join(root, 'a'), 'init', '--quiet');
+git(join(root, 'a'), 'remote', 'add', 'origin', 'git@github.com:o/a.git');
+
+// gh: pull request #7 of o/r is green and clean at the head in head.txt, and merged once a merge ran; o/a's open pull requests are
+// those in the file prs. Each call's arguments are logged on one line (only shell builtins and git: PATH holds bin and git's folder).
 const bin = join(root, 'bin');
 mkdirSync(bin);
 const calls = join(root, 'gh.log');
 const headFile = join(root, 'head.txt');
+const prs = join(root, 'prs');
 writeFileSync(join(bin, 'gh'), `#!/bin/sh
+input=''
+while IFS= read -r line || [ -n "$line" ]; do input="$input $line"; done
 echo "$*" >> '${calls}'
 read -r head < '${headFile}'
 case "$*" in
   "pr view 7 -R o/r --json number,"*) echo '{"number":7,"headRefName":"feat/7-x","headRefOid":"'"$head"'","baseRefName":"main","isDraft":false,"isCrossRepository":false,"labels":[],"statusCheckRollup":[{"name":"checks","workflowName":"ci","status":"COMPLETED","conclusion":"SUCCESS"}],"mergeStateStatus":"CLEAN"}' ;;
   "pr view 7 -R o/r --json state,autoMergeRequest") echo '{"state":"MERGED","autoMergeRequest":null}' ;;
+  "api user --jq .login") echo me ;;
+  *"r0: repository"*) echo '{"data":{"r0":{"defaultBranchRef":{"target":{"oid":"${MAIN}","statusCheckRollup":{"state":"SUCCESS"}}}}}}' ;;
+  *defaultBranchRef*name=a) echo '{"data":{"repository":{"defaultBranchRef":{"name":"main","target":{"oid":"${MAIN}","statusCheckRollup":{"state":"SUCCESS"}}},"f0":null,"f1":null,"f2":null,"f3":null}}}' ;;
+  "pr list -R o/a --state open"*) while IFS= read -r line || [ -n "$line" ]; do printf '%s\\n' "$line"; done < '${prs}' ;;
+  "pr list"*|"issue list"*) echo '[]' ;;
+  "api repos/o/a/commits/"*) echo 2026-12-08T00:00:00Z ;;
   *) ;;
 esac
 `, { mode: 0o755 });
-process.env.PATH = bin;
+writeFileSync(headFile, '\n');
+process.env.PATH = `${bin}${delimiter}${dirname(execFileSync('sh', ['-c', 'command -v git'], { encoding: 'utf8' }).trim())}`;
 
-const { merge } = await import('../watcher/cedarloom.mts');
+const runtime = join(root, 'adapter.mjs');
+writeFileSync(runtime, `const [cmd, id] = process.argv.slice(2);
+console.log(JSON.stringify(cmd === 'status' ? { job: id, status: 'running', result: null } : { job: id, stopped: true }));
+`);
+writeFileSync(join(dir, 'jobs.json'), JSON.stringify([{ job: 'busy', runtime, repo: 'o/x', pr: 3, followUp: true, branch: 'feat/3-x', started: new Date().toISOString() }]));
+
+const { cycle, merge } = await import('../watcher/cedarloom.mts');
 // The result of merging #7 at head abc while GitHub reads the head as current, and the gh calls it made.
 const run = (current) => {
   writeFileSync(calls, '');
@@ -45,4 +96,35 @@ test('watcher merge: a head that moved since the gate judged it is not merged', 
   const { result, gh } = run('def');
   assert.equal(result, 'not merged: the head moved to def');
   assert.deepEqual(gh.filter((c) => c.startsWith('pr merge')), []);
+});
+
+const memory = () => ({ scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), readyLabelled: new Set(), readyWaits: new Set(), labelers: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), refused: new Set(), machine: { incident: null } });
+// The log lines of one cycle on pull request n of o/a, which GitHub reads as conflicting with main.
+const conflicting = (n) => {
+  const branch = `feat/${n}-x`;
+  writeFileSync(prs, JSON.stringify([{ number: n, url: `https://github.com/o/a/pull/${n}`, title: 'x', author: { login: 'me' }, headRefName: branch, headRefOid: tip(branch), baseRefName: 'main', isDraft: false, isCrossRepository: false, labels: [], mergeable: 'CONFLICTING', mergeStateStatus: 'DIRTY', reviewDecision: '', statusCheckRollup: [{ name: 'checks', workflowName: 'ci', status: 'COMPLETED', conclusion: 'SUCCESS' }], createdAt: '2026-12-08T00:00:00Z', updatedAt: '2026-12-09T00:00:00Z' }]));
+  const lines = [];
+  const log = console.log;
+  console.log = (line) => lines.push(String(line).slice(25));
+  try { cycle(memory()); } finally { console.log = log; }
+  return lines;
+};
+
+test('watcher merge: a conflict follow-up whose clean merge pushes with no worker', () => {
+  const head = tip('feat/7-x');
+  const lines = conflicting(7);
+  const pushed = tip('feat/7-x');
+  assert.ok(lines.includes(`o/a#7: conflict follow-up: merged main in code and pushed ${pushed}, no worker`), lines.join('\n'));
+  assert.equal(git(origin, 'log', '-1', '--format=%P', pushed), `${head} ${MAIN}`);
+  assert.equal(git(origin, 'show', `${pushed}:a.txt`), '2');
+  assert.equal(git(origin, 'show', `${pushed}:b.txt`), '2');
+  assert.ok(!lines.some((l) => l.includes('follow-up held')), lines.join('\n'));
+});
+
+test('watcher merge: a real conflict starts a worker, its conflict follow-up held only by the full worker cap, and pushes nothing', () => {
+  const head = tip('feat/8-x');
+  const lines = conflicting(8);
+  assert.equal(tip('feat/8-x'), head);
+  assert.ok(lines.some((l) => l.startsWith('o/a#8: follow-up held: ') && !l.includes('conflict follow-up runs')), lines.join('\n'));
+  assert.ok(!lines.some((l) => l.includes('in code')), lines.join('\n'));
 });
