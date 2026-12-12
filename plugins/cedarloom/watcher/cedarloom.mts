@@ -20,7 +20,7 @@ import { HOSTS, type Host, type Lines } from './host-usage.mts';
 import { checkStates } from './merge.mjs';
 import { BRANCH, escaped, repoOf } from './policy.mjs';
 import { writers } from '../pipeline/precheck.mjs';
-import { agentPost } from '../pipeline/thread.mjs';
+import { agentPost, byAgent } from '../pipeline/thread.mjs';
 import { hookSettings, secretUrl } from '../skills/workflow/config.mts';
 import { THREADS, UNRESOLVED } from '../skills/workflow/threads.mts';
 import { alertBrief, issueText, KINDS, retry, todo, triage, type Alert, type Handled, type Kind, type OpenPr, type RawAlert } from './alerts.mts';
@@ -425,14 +425,16 @@ const onOrigin = (job: Job) => (JSON.parse(gh('api', `repos/${job.repo}/git/matc
 
 // The owner issue of title: the issue a failed fix job retries (known) while it exists, else the one found by its exact title among
 // the watcher's own issues, else a new one, labelled needs-owner. An open one gets the current text and the label again. One the owner
-// closed stays closed, but reopen (a failed fix job) reopens it: closing it asked for the fix again. Returns its number.
-function ownerIssue(repo: string, { title, body }: { title: string; body: string }, reopen = false, known?: number): number {
+// closed stays closed, but reopen (a failed fix job, or true for that issue's number) reopens it: closing it asked for the fix again.
+// Returns its number.
+function ownerIssue(repo: string, { title, body }: { title: string; body: string }, reopen: boolean | ((n: number) => boolean) = false, known?: number): number {
   // Search drops punctuation, so the exact title is picked out here.
   const state = known === undefined ? null : issueState(repo, known);
   const found = known !== undefined && state !== null ? { number: known, state }
     : (JSON.parse(gh('issue', 'list', '-R', repo, '--state', 'all', '--search', `in:title "${title}" author:@me`, '--json', 'number,title,state', '--limit', '100')) as { number: number; title: string; state: string }[]).find((i) => i.title === title);
-  if (found && found.state !== 'OPEN' && reopen) gh('issue', 'reopen', String(found.number), '-R', repo);
-  if (found && (found.state === 'OPEN' || reopen)) ghRun(['issue', 'edit', String(found.number), '-R', repo, '--title', title, '--add-label', NEEDS_OWNER, '--body-file', '-'], agentPost(body));
+  const again = found !== undefined && found.state !== 'OPEN' && (typeof reopen === 'function' ? reopen(found.number) : reopen);
+  if (found && again) gh('issue', 'reopen', String(found.number), '-R', repo);
+  if (found && (found.state === 'OPEN' || again)) ghRun(['issue', 'edit', String(found.number), '-R', repo, '--title', title, '--add-label', NEEDS_OWNER, '--body-file', '-'], agentPost(body));
   if (found) return found.number;
   const url = ghRun(['issue', 'create', '-R', repo, '--title', title, '--label', NEEDS_OWNER, '--body-file', '-'], agentPost(body)).trim();
   const n = Number(/\/issues\/(\d+)$/.exec(url)?.[1]);
@@ -461,14 +463,20 @@ function redText(repo: string, oid: string, state: RedState) {
   };
 }
 
-// Once the default branch is green at oid, the watcher's own open owner issues of red commits (redText) close, naming oid; an issue of
-// that title by anyone else stays open.
-function closeRed(repo: string, at: string, oid: string, poll: Poll) {
-  const issues = JSON.parse(gh('issue', 'list', '-R', repo, '--state', 'open', '--search', `in:title "${MAIN_RED}" author:@me`, '--json', 'number,title,author', '--limit', '100')) as { number: number; title: string; author: { login: string } | null }[];
-  const mine = issues.filter((i) => new RegExp(`^${MAIN_RED} [0-9a-f]{7}$`).test(i.title) && poll.self !== undefined && i.author?.login.toLowerCase() === poll.self.toLowerCase());
-  for (const i of mine) gh('issue', 'close', String(i.number), '-R', repo, '--comment', agentPost(`The default branch is green again at https://github.com/${repo}/commit/${oid}`));
+const GREEN_AGAIN = 'The default branch is green again at';
+// Once the default branch is green at oid, the watcher's own open owner issues of red commits (redText) close, naming oid. The owner
+// shares the watcher's login, so only the agent line of the body marks the watcher's: an owner's issue of that title stays open.
+function closeRed(repo: string, at: string, oid: string) {
+  const issues = JSON.parse(gh('issue', 'list', '-R', repo, '--state', 'open', '--search', `in:title "${MAIN_RED}" author:@me`, '--json', 'number,title,body', '--limit', '100')) as { number: number; title: string; body: string }[];
+  const mine = issues.filter((i) => new RegExp(`^${MAIN_RED} [0-9a-f]{7}$`).test(i.title) && byAgent(i.body));
+  for (const i of mine) gh('issue', 'close', String(i.number), '-R', repo, '--comment', agentPost(`${GREEN_AGAIN} https://github.com/${repo}/commit/${oid}`));
   if (mine.length) log(`${at}: green at ${oid.slice(0, 7)}, owner issues closed: ${mine.map((i) => `#${i.number}`).join(', ')}`);
 }
+// Whether the watcher closed issue n as green (closeRed), its last comment: the same commit red again reopens it, as no owner closed it.
+const closedGreen = (repo: string, n: number) => {
+  const last = gh('issue', 'view', String(n), '-R', repo, '--json', 'comments', '--jq', '.comments[-1].body // ""');
+  return byAgent(last) && last.startsWith(GREEN_AGAIN);
+};
 
 // The repository's entry in red: its default branch's red commit oid, or none for one not red. A new commit starts a new entry.
 const markRed = (red: Memory['red'], repo: string, oid: string | null) => {
@@ -499,7 +507,7 @@ function fixRed(repo: string, base: string, oid: string, clone: () => string, bu
   }
   const issue = (state: RedState) => {
     const text = redText(repo, oid, state);
-    if (mark.issue === undefined || mark.body !== text.body) { mark.issue = ownerIssue(repo, text, false, mark.issue); mark.body = text.body; }
+    if (mark.issue === undefined || mark.body !== text.body) { mark.issue = ownerIssue(repo, text, (n) => closedGreen(repo, n), mark.issue); mark.body = text.body; }
     return mark.issue;
   };
   if (paused) return note(poll, at, `${red}, no fix: ${PAUSED}, owner issue #${issue({ paused: true })}`);
@@ -1042,7 +1050,10 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
   if (configRead) markRed(poll.red, repo, red);
   // Read with the ready issues: readHeads already dropped a turned-green branch from red, so the turn itself is not seen here.
   if (issuesDue && defaultHead?.state === 'SUCCESS') {
-    try { closeRed(repo, `${repo} ${base}`, defaultHead.oid, poll); } catch (e) { note(poll, `${repo} ${base} red issues`, `not closed: ${message(e)}`); }
+    try {
+      closeRed(repo, `${repo} ${base}`, defaultHead.oid);
+      poll.seen.delete(`${repo} ${base} red issues`);
+    } catch (e) { note(poll, `${repo} ${base} red issues`, `not closed: ${message(e)}`); }
   }
   const ofRepo = (j: Job) => j.repo.toLowerCase() === repo.toLowerCase();
   if (red !== null && !poll.red.get(repo.toLowerCase())?.fixed && !poll.jobs.some((j) => ofRepo(j) && j.red === red)) {
