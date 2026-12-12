@@ -162,18 +162,29 @@ export const check = (text: string, template = '') => {
 // at most the goal kind's words, 1 to 4 done items each with its check, no line left as an open question, no HTML comment left outside code.
 export const ready = (body: string): string[] => {
   const problems: string[] = [];
-  const given = size(body);
-  if (given !== 'S' && given !== 'M') problems.push(`size: ${given ?? 'no Size line'}, not S or M (split larger work into several issues)`);
-  const count = words(body).length;
+  const text = body.replace(/\r\n?/g, '\n');
+  const code = text.replace(/```[\s\S]*?```|~~~[\s\S]*?~~~/g, ' ');
+  const given = size(code);
+  if (given !== 'S' && given !== 'M') problems.push(`size: ${given === null ? 'no Size line' : shown(given)}, not S or M (split larger work into several issues)`);
+  const count = words(text).length;
   const most = KINDS['goal']?.words ?? 0;
   if (count > most) problems.push(`body: ${count} words, over ${most}`);
-  const code = body.replace(/```[\s\S]*?```|~~~[\s\S]*?~~~/g, ' ');
-  // The Done when part runs to the next heading or bold label at a line's start.
-  const done = (/^[#*_ \t]*Done when\b[^\n]*\n([\s\S]*?)(?=^[ \t]*(?:#|\*\*\w)|(?![\s\S]))/im.exec(code)?.[1] ?? '')
-    .split('\n').filter((line) => /^[ \t]*(?:[-*+]|\d+[.)])[ \t]/.test(line));
+  // The Done when part runs to the first line at the margin that is neither blank nor a list item: a heading or the next label.
+  const part = /^[#*_ \t]*Done when\b[^\n]*\n([\s\S]*?)(?=^(?![ \t]|[-*+][ \t]|\d+[.)][ \t]|$)|(?![\s\S]))/im.exec(code)?.[1] ?? '';
+  const bullet = /^([ \t]*)(?:[-*+]|\d+[.)])[ \t]/;
+  const top = Math.min(...part.split('\n').map((line) => bullet.exec(line)?.[1]?.length ?? Infinity));
+  // An item holds its wrapped lines and sub-items.
+  const done = part.split('\n').reduce<string[]>((items, line) => {
+    if (bullet.exec(line)?.[1]?.length === top) items.push(line);
+    else if (items.length) items[items.length - 1] += `\n${line}`;
+    return items;
+  }, []);
   if (done.length < 1 || done.length > 4) problems.push(`done: ${done.length} items, not 1 to 4`);
   done.forEach((item, i) => { if (!CHECK.test(item)) problems.push(`done[${i}]: no Check: with the command in a code span`); });
-  for (const line of prose(body).split('\n')) if (/\?[\s*_]*$/.test(line)) problems.push(`open question (decide it before ready): ${brief(line.trim())}`);
+  for (const line of code.split('\n')) {
+    if (/^\s*(\||#{1,6}(\s|$))/.test(line)) continue;
+    if (/\?[\s*_]*$/.test(prose(line))) problems.push(`open question (decide it before ready): ${shown(brief(line.trim()))}`);
+  }
   if (code.replace(/`[^`\n]*`/g, ' ').includes('<!--')) problems.push('an HTML comment (<!--) left outside code: fill or delete the template guidance');
   return problems;
 };
