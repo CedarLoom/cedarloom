@@ -41,7 +41,7 @@ case "$*" in
   "pr list"*|"issue list"*) echo '[]' ;;
   "api repos/o/a/commits/${HEAD} "*) echo 2026-12-08T00:00:00Z ;;
   "api repos/o/a/git/matching-refs/heads/feat/20-x"*) echo '[{"ref":"refs/heads/feat/20-x","object":{"sha":"${PUSHED}"}}]' ;;
-  "api repos/o/a/commits/${PUSHED} --jq .commit.message"*) printf 'fix: open the pull request\n\nIts body.\n' ;;
+  "api repos/o/a/commits/${PUSHED}") printf '%s\\n' '{"commit":{"message":"fix: open the pull request\\n\\nIts body.","committer":{"date":"${new Date().toISOString()}"}}}' ;;
   "pr create -R o/a --head feat/20-x "*) echo https://github.com/o/a/pull/20 ;;
   *) ;;
 esac

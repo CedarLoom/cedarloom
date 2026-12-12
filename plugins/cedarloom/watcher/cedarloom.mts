@@ -458,8 +458,8 @@ function issueState(repo: string, n: number): string | null {
     throw e;
   }
 }
-// Whether origin has the job's branch: a new fix job on it could not push without force.
-const onOrigin = (job: Pick<Job, 'repo' | 'branch'>) => (JSON.parse(gh('api', `repos/${job.repo}/git/matching-refs/heads/${job.branch}`)) as { ref: string }[]).some((r) => r.ref === `refs/heads/${job.branch}`);
+// The commit of the job's branch on origin, or null when origin has no such branch: a new fix job on it could not push without force.
+const headOf = (job: Pick<Job, 'repo' | 'branch'>) => (JSON.parse(gh('api', `repos/${job.repo}/git/matching-refs/heads/${job.branch}`)) as { ref: string; object: { sha: string } }[]).find((r) => r.ref === `refs/heads/${job.branch}`)?.object.sha ?? null;
 
 // The owner issue of title: the issue a failed fix job retries (known) while it exists, else the one found by its exact title among
 // the watcher's own issues, else a new one, labelled needs-owner. An open one gets the current text and the label again. One the owner
@@ -1443,7 +1443,7 @@ function pollIssues(repo: string, clone: () => string, base: string, prs: Pr[], 
       const brief = workerBrief({ repo, number: n, title: item.title, labels: item.labels.map((l) => l.name), base, hot, issue: item, comments, trusted, template: readFileSync(WORKER, 'utf8') });
       if (!brief) return hold(`not started: ${bodyToOwner(repo, n, item, ready, issue.queued !== undefined)}`);
       // A retry continues the branch an earlier worker pushed; a new branch starts from the default branch.
-      const fresh = !onOrigin({ repo, branch: brief.branch });
+      const fresh = headOf({ repo, branch: brief.branch }) === null;
       const job = startWorker(clone(), brief.text, { repo, branch: brief.branch, issue: n, ready, ...(issue.queued === undefined ? {} : { queued: true }) }, fresh ? base : undefined, now, poll);
       poll.running.add(live(job));
       record({ event: 'claimed', at: job.started, repo, issue: n, pr: null }, `${repo}#${n}`);
@@ -1646,16 +1646,20 @@ function prOf(job: Job): boolean {
 // An HTTP 5xx answer from GitHub, as gh reports it (`HTTP 502`, `HTTP/2.0 500`).
 const SERVER_ERROR = /\bHTTP(?:\/[\d.]+)? 5\d\d\b/;
 
-// The pull request of a build worker without one, whose result or status names a GitHub 5xx (a failed `gh pr create`): when its
-// branch is on origin, the watcher opens it, titled as the branch's head commit, with the worker's summary and the `Closes` line of
-// its issue as body, and it stands for the worker from then on (job.pr). One try: a failed create is logged and the worker ends
-// without a pull request. Never after `stop`. True when it opened one.
+// The pull request of a build worker without one, whose reason (its result's, else its status's) names a GitHub 5xx (a failed
+// `gh pr create`): when its branch's head on origin is its own (committed after it started, less 10 minutes for this machine's clock,
+// as prOf), the watcher opens it as a ready pull request, titled as that commit, with the worker's summary and the `Closes` line of its
+// issue as body, and it stands for the worker from then on (job.pr). It skips the hot-file park a worker would make. One try: a failed
+// create links a pull request GitHub made anyway (prOf), else is logged and the worker ends without one. Never after `stop`. True
+// when the worker has a pull request.
 function openAfter5xx(job: Job, s: Status): boolean {
-  if (job.stopped || ![s.result?.question, s.result?.reason, s.result?.summary, s.reason].some((t) => t && SERVER_ERROR.test(t))) return false;
-  const head = (JSON.parse(gh('api', `repos/${job.repo}/git/matching-refs/heads/${job.branch}`)) as { ref: string; object: { sha: string } }[]).find((r) => r.ref === `refs/heads/${job.branch}`);
-  if (!head) return false;
+  if (job.stopped || ![s.result?.reason, s.reason].some((t) => t && SERVER_ERROR.test(t))) return false;
+  const sha = headOf(job);
+  if (sha === null) return false;
+  const { commit } = JSON.parse(gh('api', `repos/${job.repo}/commits/${sha}`)) as { commit: { message: string; committer: { date: string } | null } };
+  if (!commit.committer || Date.parse(commit.committer.date) < Date.parse(job.started) - 10 * 60_000) return false;
   try {
-    const title = gh('api', `repos/${job.repo}/commits/${head.object.sha}`, '--jq', '.commit.message').split(/\r?\n/)[0]!.trim();
+    const title = commit.message.split(/\r?\n/)[0]!.trim();
     const body = [s.result?.summary?.trim(), job.issue === undefined ? '' : `Closes ${job.repo}#${job.issue}`].filter(Boolean).join('\n\n');
     const url = ghRun(['pr', 'create', '-R', job.repo, '--head', job.branch, '--title', title, '--body-file', '-'], agentPost(body)).trim();
     const n = Number(/\/pull\/(\d+)$/.exec(url)?.[1]);
@@ -1665,7 +1669,7 @@ function openAfter5xx(job: Job, s: Status): boolean {
     return true;
   } catch (e) {
     log(`${job.repo} ${job.branch}: worker ${job.job}: pull request not opened after a GitHub 5xx: ${message(e)}`);
-    return false;
+    return prOf(job);
   }
 }
 
@@ -1677,7 +1681,7 @@ function openAfter5xx(job: Job, s: Status): boolean {
 function endFix(job: Job & { alerts: string[] }, s: Status): string {
   const { status } = s;
   if (prOf(job)) return `opened #${job.pr}`;
-  const pushed = onOrigin(job);
+  const pushed = headOf(job) !== null;
   const handled = readJson<Handled>(ALERTS, {});
   if (job.stopped && !pushed) {
     // A stopped retry keeps its issue for the next one.
