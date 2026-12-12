@@ -61,7 +61,7 @@ test('watcher poll: a running build worker whose branch\'s pull request merged i
   writeFileSync(calls, '');
   const kept = [{ job: 'w2', runtime, repo: 'o/r', branch: 'feat/9-z', issue: 9, ready: 'cl:ready', started: '2026-12-09T00:00:00Z' }];
   jobs([{ job: 'w', runtime, repo: 'o/r', branch: 'feat/5-x', issue: 5, ready: 'cl:ready', started: '2026-12-09T00:00:00Z' }, ...kept]);
-  cycle({ scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), readyLabelled: new Set(), labelers: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map() });
+  cycle({ scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map() });
   assert.deepEqual(asked('stop'), ['w']);
   assert.deepEqual(asked('cleanup'), ['w']);
   // Its issue loses cl:session and the ready label as it leaves.
@@ -87,7 +87,7 @@ test('watcher daily cleanup: a refused repository config still retires an ended 
 test('watcher poll: an issue whose build worker ended with a pull request goes to the owner when that pull request closes unmerged', () => {
   writeFileSync(calls, '');
   jobs([{ job: 'h', runtime, repo: 'o/r', branch: 'feat/6-y', issue: 6, ready: 'cl:ready', pr: 11, handled: true, started: '2026-12-09T00:00:00Z' }]);
-  cycle({ scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), readyLabelled: new Set(), labelers: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map() });
+  cycle({ scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map() });
   assert.deepEqual(readFileSync(calls, 'utf8').trim().split('\n').filter((l) => / 6$/.test(l)), ['issue comment 6', 'api -X 6']);
   assert.deepEqual(left(), []);
 });

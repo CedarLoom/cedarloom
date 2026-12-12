@@ -183,7 +183,7 @@ export function heldThreads(d: Decision, head: string, texts: Text[], self: stri
 // nothing but the label would keep the watcher from handling it and it has no needs-owner (it stays the owner's), and pr has not changed for
 // hours (updatedAt, which every push, comment and review moves; an unreadable one counts as new). seen: when its branch has a worktree on
 // this machine, the last time a process was seen working in it; then pr goes once neither seen nor updatedAt is WORKTREE_MINUTES recent.
-export function staleSession(pr: Pr, c: { running: boolean; waiting: boolean; mergers: string[]; hours: number; now: number; seen?: number }): boolean {
+export function staleSession(pr: Pr, c: { running: boolean; waiting: boolean; mergers: string[]; hours: number; now: number; seen?: number | undefined }): boolean {
   const labels = pr.labels.filter((l) => l.name.toLowerCase() !== SESSION);
   const quiet = c.seen === undefined ? c.now - Date.parse(pr.updatedAt) >= c.hours * 60 * 60_000
     : c.now - Math.max(c.seen, Date.parse(pr.updatedAt)) >= WORKTREE_MINUTES * 60_000;

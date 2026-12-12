@@ -722,7 +722,7 @@ function countJob(job: Job, jobs: Job[]) {
 // workers in a row that ended without a result (NO_RESULT_ENDS), and until when it gets no start after them; sessionSeen: per cl:session
 // pull request whose branch has a worktree on this machine, by key(repo, n), when a process was last seen in it, or since when the
 // worktree is known (staleSession's seen).
-type Memory = { scoped: Map<string, { repo: string; mine: Pick<Pr, 'labels'>[]; heads: string[]; limits: Limits }>; seen: Map<string, string>; green: Map<string, Green>; labelled: Set<string>; alerted: Map<string, number>; issuesRead: Map<string, number>; asked?: boolean; discovered: Map<string, { at: number; listed: Listed[] }>; unanswered: Map<string, { state: string; reason: string }>; readyLabelled: Set<string>; labelers: Map<string, { updatedAt: string; login: string | null }>; red: Map<string, { oid: string; checked?: true; issue?: number; body?: string; fixed?: true }>; empty: Set<string>; reviewsAsked: Map<string, string>; prFiles: Map<string, { head: string; files: string[] }>; readyWaits: Set<string>; refused: Set<Host>; sessionSeen?: Map<string, number>; noResult?: Map<Host, { ends: number; until: number }>; clock?: { wall: number; mono: number }; watching?: number; cleaned?: number; self?: string; machine: { incident: Incident | null } };
+type Memory = { scoped: Map<string, { repo: string; mine: Pick<Pr, 'labels'>[]; heads: string[]; limits: Limits }>; seen: Map<string, string>; green: Map<string, Green>; labelled: Set<string>; alerted: Map<string, number>; issuesRead: Map<string, number>; asked?: boolean; discovered: Map<string, { at: number; listed: Listed[] }>; unanswered: Map<string, { state: string; reason: string }>; readyLabelled: Set<string>; labelers: Map<string, { updatedAt: string; login: string | null }>; red: Map<string, { oid: string; checked?: true; issue?: number; body?: string; fixed?: true }>; empty: Set<string>; reviewsAsked: Map<string, string>; prFiles: Map<string, { head: string; files: string[] }>; readyWaits: Set<string>; refused: Set<Host>; sessionSeen: Map<string, number>; noResult?: Map<Host, { ends: number; until: number }>; clock?: { wall: number; mono: number }; watching?: number; cleaned?: number; self?: string; machine: { incident: Incident | null } };
 const LABELS = [[SESSION, 'A session works on this pull request'], [NEEDS_OWNER, 'Waits for the owner'], [PARKED, 'A parked draft: CedarLoom resumes it once no other open pull request changes its hot files']] as const;
 // GitHub reads the first of these that exists.
 const CODEOWNERS = ['.github/CODEOWNERS', 'CODEOWNERS', 'docs/CODEOWNERS'];
@@ -1091,24 +1091,29 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
   const files = prs.some(ours) ? openFiles(repo, prs, poll) : [];
   const open = prs.map((pr, i) => ({ by: `#${pr.number}`, files: files[i]?.files ?? [], number: pr.number, parked: ours(pr) }));
   const parkedBy = new Map(prs.filter(ours).map((pr) => [pr.number, parkedBehind(pr.number, open, cfg.hotFiles)]));
-  // The branch worktrees of the clone and the working folders of this machine's processes, read once a cl:session pull request needs them.
-  let worktrees: Map<string, string> | undefined;
+  // The clone's worktrees and the working folders of this machine's processes, read once a cl:session pull request needs them.
+  let worktrees: Worktree[] | undefined;
   let folders: string[] | undefined;
+  let unread = false;
   const seenAt = (pr: Pr): number | undefined => {
     const k = key(repo, pr.number);
-    if (!pr.labels.some((l) => l.name.toLowerCase() === SESSION)) { poll.sessionSeen?.delete(k); return undefined; }
-    // A failed read leaves the pull request to the sessionHours rule.
+    if (!pr.labels.some((l) => l.name.toLowerCase() === SESSION) || pr.isCrossRepository) { poll.sessionSeen.delete(k); return undefined; }
+    // A failed read holds a label whose worktree the watcher has seen, and leaves the others to the sessionHours rule.
+    if (unread) return poll.sessionSeen.has(k) ? Date.now() : undefined;
     try {
-      worktrees ??= branchWorktrees(repo, path);
-      const dir = worktrees.get(pr.headRefName);
-      if (dir === undefined || pr.isCrossRepository) { poll.sessionSeen?.delete(k); return undefined; }
-      const seen = (poll.sessionSeen ??= new Map());
-      if (!seen.has(k) || (folders ??= cwds()).some((f) => f === dir || f.startsWith(dir + sep))) seen.set(k, Date.now());
+      const all = (worktrees ??= worktreesOf(repo, path));
+      const dir = all.find((w) => w.branch === pr.headRefName && MATCHABLE.test(w.dir))?.dir;
+      if (dir === undefined) { poll.sessionSeen.delete(k); return undefined; }
+      folders ??= cwds();
+      // A folder belongs to the innermost worktree that holds it, as an agent worktree inside the clone's own.
+      const owner = (f: string) => all.filter((w) => f === w.dir || f.startsWith(w.dir + sep)).reduce((a, w) => w.dir.length > a.length ? w.dir : a, '');
+      if (!poll.sessionSeen.has(k) || folders.some((f) => owner(f) === dir)) poll.sessionSeen.set(k, Date.now());
       poll.seen.delete(`${repo} session worktrees`);
-      return seen.get(k);
+      return poll.sessionSeen.get(k);
     } catch (e) {
-      note(poll, `${repo} session worktrees`, `not read, cl:session waits sessionHours: ${message(e)}`);
-      return undefined;
+      unread = true;
+      note(poll, `${repo} session worktrees`, `not read: ${message(e)}`);
+      return poll.sessionSeen.has(k) ? Date.now() : undefined;
     }
   };
   for (const pr of prs) {
@@ -1124,7 +1129,7 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
         comment(repo, pr.number, releaseComment(cfg.sessionHours, seen !== undefined));
         dropLabel(repo, pr.number, SESSION);
         pr.labels = pr.labels.filter((l) => l.name.toLowerCase() !== SESSION);
-        poll.sessionSeen?.delete(key(repo, pr.number));
+        poll.sessionSeen.delete(key(repo, pr.number));
         log(`${at}: ${SESSION} removed, no worker on it and quiet for ${seen === undefined ? `${cfg.sessionHours} hours` : `${WORKTREE_MINUTES} minutes, no process in its worktree`}`);
       }
       const quiet = poll.unanswered.get(at);
@@ -2126,20 +2131,20 @@ function cwds(): string[] {
   return exec(program('lsof'), ['-n', '-w', '-d', 'cwd', '-F', 'n']).split('\n').filter((l) => l.startsWith('n')).map((l) => l.slice(1));
 }
 
-// The worktree folder of each branch checked out in repo's clone on this machine, by branch name; none without a clone. A folder gone
-// (prunable) or one whose path the process check cannot match (as in cleanAgentWorktrees) is left out.
-function branchWorktrees(repo: string, path: string | undefined): Map<string, string> {
+// The worktrees of repo's clone on this machine, each folder in the case on disk, as lsof and /proc report it, with its branch or null
+// when detached; none without a clone. A folder gone (prunable) is left out. MATCHABLE: a folder the process check can match, as in
+// cleanAgentWorktrees.
+type Worktree = { dir: string; branch: string | null };
+const MATCHABLE = /^[\x20-\x5b\x5d-\x7e]+$/;
+function worktreesOf(repo: string, path: string | undefined): Worktree[] {
   const clone = cloneOf(repo, path, false);
-  if (clone === undefined) return new Map();
-  return new Map(hookFreeGit(clone)('worktree', 'list', '--porcelain', '-z').split('\0\0').map((record) => record.split('\0')).flatMap((lines) => {
-    const branch = lines.find((l) => l.startsWith('branch refs/heads/'))?.slice('branch refs/heads/'.length);
+  if (clone === undefined) return [];
+  return hookFreeGit(clone)('worktree', 'list', '--porcelain', '-z').split('\0\0').map((record) => record.split('\0')).flatMap((lines) => {
     const listed = lines.find((l) => l.startsWith('worktree '))?.slice('worktree '.length);
-    if (!branch || !listed || lines.some((l) => l.startsWith('prunable'))) return [];
-    // native: the case on disk, as lsof and /proc report it.
-    let dir: string;
-    try { dir = realpathSync.native(listed); } catch { return []; }
-    return /^[\x20-\x5b\x5d-\x7e]+$/.test(dir) ? [[branch, dir] as const] : [];
-  }));
+    if (!listed || lines.some((l) => l.startsWith('prunable'))) return [];
+    const branch = lines.find((l) => l.startsWith('branch refs/heads/'))?.slice('branch refs/heads/'.length) ?? null;
+    try { return [{ dir: realpathSync.native(listed), branch }]; } catch { return []; }
+  });
 }
 
 // The paths every process of this user holds open, working folders included, from one lsof run; none, logged, when lsof fails.
@@ -2300,7 +2305,7 @@ async function run() {
   const listening = listeners(program('gh'), env(), wake.hint, log);
   // On a stop and on a crash; a watcher killed hard leaves them to `stop` (the supervisor's process group) or to their 1-hour timeout.
   process.on('exit', listening.stopAll);
-  const memory: Memory = { scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), readyLabelled: new Set(), labelers: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Set(), refused: new Set(), machine: { incident: null } };
+  const memory: Memory = { scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), readyLabelled: new Set(), labelers: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Set(), refused: new Set(), sessionSeen: new Map(), machine: { incident: null } };
   // `poll` wakes it as an event does, and its poll reads the ready issues too; with a handler Node also opens no inspector on the signal.
   process.on('SIGUSR1', () => { memory.asked = true; wake.hint(); });
   try { writeJson(WATCHER, self); } catch (e) { log(`watcher.json not written: ${message(e)}`); }
@@ -2354,7 +2359,8 @@ function start() {
   const running = lead(w);
   if (running) throw new Error(`a watcher runs already (process ${running.pid})`);
   const out = openSync(join(DIR, 'watcher.log'), 'a');
-  const child = spawn(process.execPath, [SELF, 'supervise'], { detached: true, stdio: ['ignore', out, out], windowsHide: true });
+  // In the state folder: a watcher started inside a worktree would count as a process working in it (staleSession).
+  const child = spawn(process.execPath, [SELF, 'supervise'], { cwd: DIR, detached: true, stdio: ['ignore', out, out], windowsHide: true });
   child.on('error', () => {});
   closeSync(out);
   if (child.pid === undefined) throw new Error('the watcher did not start');
