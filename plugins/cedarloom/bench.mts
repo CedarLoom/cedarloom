@@ -9,7 +9,7 @@
 //        node bench.mts list | suggest
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { appendFileSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { appendFileSync, closeSync, constants, fstatSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -348,8 +348,19 @@ function suiteFolder(scope: Scope, env: Env): string {
 // The suite file's document, checked by suiteOf; null when there is no such file. A link or anything but a file is refused. Its
 // fields stay as written: a change writes them back.
 function suiteDoc(file: string): Doc | null {
-  try { if (!lstatSync(file).isFile()) throw new Error(`${file} is a link or no plain file`); } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') return null; throw e; }
-  const source = readFileSync(file, 'utf8');
+  // One open that follows no link and waits for no writer, then a check of what it opened: the file cannot change in between.
+  let fd: number;
+  try { fd = openSync(file, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK); } catch (e) {
+    const code = (e as NodeJS.ErrnoException).code;
+    if (code === 'ENOENT') return null;
+    if (code === 'ELOOP') throw new Error(`${file} is a link or no plain file`);
+    throw e;
+  }
+  let source: string;
+  try {
+    if (!fstatSync(fd).isFile()) throw new Error(`${file} is a link or no plain file`);
+    source = readFileSync(fd, 'utf8');
+  } finally { closeSync(fd); }
   let doc: unknown;
   try { doc = JSON.parse(source); } catch (e) { throw new Error(`${file}: ${(e as Error).message}`); }
   suiteOf(doc, file);
