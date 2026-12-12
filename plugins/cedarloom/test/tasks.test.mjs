@@ -34,17 +34,17 @@ test('tasks: one record per task from its queue to its merge, a pull request\'s 
     { event: 'queued', at: t('09:00'), repo: 'o/r', issue: 5, pr: null },
     { event: 'claimed', at: t('10:00'), repo: 'o/r', issue: 5, pr: null },
     { event: 'ended', at: t('11:00'), repo: 'o/r', issue: 5, pr: 9, job: 'b1', kind: 'build', start: t('10:00'), outcome: null, runtime: 'plain', host: null, tokens },
-    { event: 'ended', at: t('13:00'), repo: 'o/r', issue: null, pr: 9, job: 'f1', kind: 'follow-up', start: t('12:30'), outcome: null, runtime: 'plain', host: 'codex', tokens: null },
+    { event: 'ended', at: t('13:00'), repo: 'o/r', issue: null, pr: 9, job: 'f1', kind: 'follow-up', start: t('12:30'), outcome: null, runtime: 'plain', host: 'codex', tokens: 'unreadable' },
     closed,
     // Issue 6's pull request closed unmerged, then a new claim's worker failed: that attempt decides.
     { ...closing({ repo: 'o/r', issue: 6, pr: 12, state: 'closed', opened: '2026-12-01T08:00:00Z', at: '2026-12-01T09:00:00Z', runs: [], texts: [], labels: [] }) },
     { event: 'claimed', at: t('10:00'), repo: 'o/r', issue: 6, pr: null },
-    { event: 'ended', at: t('12:00'), repo: 'o/r', issue: 6, pr: null, job: 'b2', kind: 'build', start: t('10:00'), outcome: 'failed', runtime: 'plain', host: 'claude', tokens: null },
+    { event: 'ended', at: t('12:00'), repo: 'o/r', issue: 6, pr: null, job: 'b2', kind: 'build', start: t('10:00'), outcome: 'failed', runtime: 'plain', host: 'claude', tokens: 'unreadable' },
     // Issue 7's worker failed, then the owner's retry claimed it again: the task is open again.
-    { event: 'ended', at: t('11:00'), repo: 'o/r', issue: 7, pr: null, job: 'b3', kind: 'build', start: t('09:30'), outcome: 'failed', runtime: 'plain', host: 'claude', tokens: null },
+    { event: 'ended', at: t('11:00'), repo: 'o/r', issue: 7, pr: null, job: 'b3', kind: 'build', start: t('09:30'), outcome: 'failed', runtime: 'plain', host: 'claude', tokens: 'unreadable' },
     { event: 'claimed', at: t('13:00'), repo: 'o/r', issue: 7, pr: null },
     // A fix worker without an issue or pull request is a task of its own, which ended before --since.
-    { event: 'ended', at: '2026-11-01T10:00:00.000Z', repo: 'o/r', issue: null, pr: null, job: 'x1', kind: 'fix', start: '2026-11-01T09:00:00.000Z', outcome: 'failed', runtime: 'plain', host: 'claude', tokens: null },
+    { event: 'ended', at: '2026-11-01T10:00:00.000Z', repo: 'o/r', issue: null, pr: null, job: 'x1', kind: 'fix', start: '2026-11-01T09:00:00.000Z', outcome: 'failed', runtime: 'plain', host: 'claude', tokens: 'unreadable' },
   ];
   const state = mkdtempSync(join(tmpdir(), 'tasks-'));
   mkdirSync(join(state, 'cedarloom', 'watcher'), { recursive: true });
@@ -83,14 +83,14 @@ test('tasks: one record per task from its queue to its merge, a pull request\'s 
 });
 
 test('tasks: a fix job that stopped at its usage limit before its pull request and the run that continued it are one task', () => {
-  const end = (job, at, pr, outcome, first) => ({ event: 'ended', at: t(at), repo: 'o/r', issue: null, pr, job, kind: 'fix', start: t('09:00'), outcome, runtime: 'plain', host: 'claude', tokens: null, ...(first ? { first } : {}) });
+  const end = (job, at, pr, outcome, first) => ({ event: 'ended', at: t(at), repo: 'o/r', issue: null, pr, job, kind: 'fix', start: t('09:00'), outcome, runtime: 'plain', host: 'claude', tokens: 'unreadable', ...(first ? { first } : {}) });
   const closed = closing({ repo: 'o/r', issue: null, pr: 15, state: 'merged', opened: '2026-12-01T11:00:00Z', at: '2026-12-01T12:00:00Z', runs: [], texts: [], labels: [] });
   const tasks = fold([end('a', '10:00', null, 'limit'), end('b', '11:30', 15, null, 'a'), closed]);
   assert.deepEqual(tasks.map((k) => [k.pr, k.outcome, k.jobs.map((j) => j.outcome)]), [[15, 'merged', ['limit', null]]]);
 });
 
 test('tasks: the ended event of a scheduled run, or of a kind no worker has, joins no task', () => {
-  const end = (job, kind, issue) => ({ event: 'ended', at: t('10:00'), repo: 'o/r', issue, pr: null, job, kind, start: t('09:00'), outcome: null, runtime: 'plain', host: 'claude', model: 'opus', effort: 'high', tokens: null, sessions: null });
+  const end = (job, kind, issue) => ({ event: 'ended', at: t('10:00'), repo: 'o/r', issue, pr: null, job, kind, start: t('09:00'), outcome: null, runtime: 'plain', host: 'claude', model: 'opus', effort: 'high', tokens: 'unreadable', sessions: 'unreadable' });
   const tasks = fold([{ event: 'claimed', at: t('09:00'), repo: 'o/r', issue: 3, pr: null }, end('r1', 'schedule', 3), end('x1', 'other', null)]);
   assert.deepEqual(tasks.map((k) => [k.issue, k.jobs.length]), [[3, 0]]);
 });
@@ -148,7 +148,7 @@ test('tasks: with the scores switch off, the scan counts no repeated tool calls 
 });
 
 test('tasks: a build span ends at exitAt, when the worker exited, not when the watcher found it', () => {
-  const ended = { event: 'ended', at: t('11:00'), repo: 'o/r', issue: 8, pr: null, job: 'b8', kind: 'build', start: t('10:00'), exitAt: t('10:40'), outcome: 'failed', runtime: 'plain', host: 'claude', model: 'opus', effort: 'high', tokens: null, sessions: null, calls: null };
+  const ended = { event: 'ended', at: t('11:00'), repo: 'o/r', issue: 8, pr: null, job: 'b8', kind: 'build', start: t('10:00'), exitAt: t('10:40'), outcome: 'failed', runtime: 'plain', host: 'claude', model: 'opus', effort: 'high', tokens: 'unreadable', sessions: 'unreadable', calls: null };
   assert.equal(fold([ended])[0].phases.build.end, t('10:40'));
 });
 

@@ -203,9 +203,9 @@ export function score({ env = process.env, since, sessions = [], judge = runJudg
     : ended.flatMap((e) => {
       if (e.outcome === 'limit' || e.at < (since ?? sinceOf('7d'))) return [];
       // shortcut: only Claude Code transcripts are read, so Codex and Antigravity jobs go ungraded; read theirs as scan.mts does.
-      if (e.host !== 'claude' || !e.sessions?.length || !on(e.repo)) return [];
+      if (e.host !== 'claude' || !Array.isArray(e.sessions) || !e.sessions.length || !on(e.repo)) return [];
       const chain = e.first ?? e.job;
-      const ids = [...new Set(ended.filter((x) => x.repo === e.repo && (x.first ?? x.job) === chain).flatMap((x) => x.sessions ?? []))];
+      const ids = [...new Set(ended.filter((x) => x.repo === e.repo && (x.first ?? x.job) === chain).flatMap((x) => (Array.isArray(x.sessions) ? x.sessions : [])))];
       const transcripts = ids.map((id) => (SESSION.test(id) ? transcriptOf(env, id) : undefined));
       if (transcripts.includes(undefined)) { log(`${e.job}: a transcript of its sessions is gone, not graded`); return []; }
       return [{ job: e.job, chain, repo: e.repo, issue: e.issue, pr: e.pr, sessions: ids, builder: e.host, transcripts: transcripts as string[] }];
