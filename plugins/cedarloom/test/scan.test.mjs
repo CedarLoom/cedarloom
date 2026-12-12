@@ -48,10 +48,10 @@ test('scan: refuses while the feature monitor is off', () => {
 });
 const rows = (report) => ({
   usage: report.usage.map((r) => `${r.host} ${r.project} ${r.session} ${r.day} ${r.kind} ${r.name} ${r.count} ${r.errors}`),
-  tokens: report.tokens.map((r) => `${r.host} ${r.project} ${r.session} ${r.day} ${r.model} ${r.input_tokens} ${r.output_tokens} ${r.cache_creation_input_tokens} ${r.cache_read_input_tokens}`),
+  tokens: report.tokens.map((r) => `${r.host} ${r.project} ${r.session} ${r.day} ${r.model}${r.subagent ? ' subagent' : ''} ${r.input_tokens} ${r.output_tokens} ${r.cache_creation_input_tokens} ${r.cache_read_input_tokens}`),
 });
 
-test('scan: counts tools, skills, subagents, errors and tokens per host, project, session and day, with subagent transcripts in their session', () => {
+test('scan: counts tools, skills, subagents, errors and tokens per host, project, session and day, with subagent transcripts in their session as subagent rows', () => {
   const { stdout } = scan();
   const report = JSON.parse(stdout);
   const { usage, tokens, schema_version, ...head } = report;
@@ -87,10 +87,11 @@ test('scan: counts tools, skills, subagents, errors and tokens per host, project
       `antigravity ${GAMMA} 2026-12-04 gemini-4-neon-high 43 11 0 300`,
       `claude ${ALPHA} 2026-11-30 claude-opus-5-5 100 50 10 1000`,
       `claude ${ALPHA} 2026-11-30 claude-sonnet-5 1 2 0 0`,
-      `claude ${ALPHA} 2026-12-01 claude-haiku-5 7 3 0 0`,
+      `claude ${ALPHA} 2026-12-01 claude-haiku-5 subagent 7 3 0 0`,
       `claude ${ALPHA} 2026-12-01 claude-opus-5-5 20 5 0 300`,
       `claude ${BETA} 2026-12-02 claude-opus-5-5 4 4 0 0`,
-      `codex ${CODEX} 2026-12-03 gpt-6.2-sol 35 8 10 60`,
+      `codex ${CODEX} 2026-12-03 gpt-6.2-sol 30 7 10 60`,
+      `codex ${CODEX} 2026-12-03 gpt-6.2-sol subagent 5 1 0 0`,
     ],
   });
 });
@@ -98,7 +99,7 @@ test('scan: counts tools, skills, subagents, errors and tokens per host, project
 test('scan: the output holds only allowlisted keys and none of the prompt, thinking, tool input or output text or paths in the transcripts', () => {
   const { stdout } = scan();
   assert.doesNotMatch(stdout, /MARKER|\/home\//);
-  const allowed = ['schema_version', 'since', 'files', 'sessions', 'skipped_lines', 'usage', 'tokens', 'host', 'project', 'repo', 'session', 'day', 'kind', 'name', 'count', 'errors', 'repeats', 'model', 'account', 'input_tokens', 'output_tokens', 'cache_creation_input_tokens', 'cache_read_input_tokens'];
+  const allowed = ['schema_version', 'since', 'files', 'sessions', 'skipped_lines', 'usage', 'tokens', 'host', 'project', 'repo', 'session', 'day', 'kind', 'name', 'count', 'errors', 'repeats', 'model', 'account', 'subagent', 'input_tokens', 'output_tokens', 'cache_creation_input_tokens', 'cache_read_input_tokens'];
   const keys = (value) => (Array.isArray(value) ? value.flatMap(keys) : value && typeof value === 'object' ? Object.entries(value).flatMap(([k, v]) => [k, ...keys(v)]) : []);
   assert.deepEqual([...new Set(keys(JSON.parse(stdout)))].filter((k) => !allowed.includes(k)), []);
 });
@@ -118,7 +119,7 @@ test('scan: --host keeps the sessions of one host', () => {
       `codex ${CODEX} 2026-12-03 tool spawn_agent 1 0`,
       `codex ${CODEX} 2026-12-03 tool wait 1 1`,
     ],
-    tokens: [`codex ${CODEX} 2026-12-03 gpt-6.2-sol 35 8 10 60`],
+    tokens: [`codex ${CODEX} 2026-12-03 gpt-6.2-sol 30 7 10 60`, `codex ${CODEX} 2026-12-03 gpt-6.2-sol subagent 5 1 0 0`],
   });
 });
 
@@ -162,5 +163,5 @@ test('scan: --worktree keeps the sessions of one working folder, their tokens pe
   writeFileSync(join(folder, 'agent-1.jsonl'), `${JSON.stringify({ cwd: '/w/job-a', timestamp: '2026-12-02T08:00:00.000Z', ...reply('m5', 5) })}\n`);
   const r = spawn(ON, ['--worktree', '/w/job-a'], { CLAUDE_CONFIG_DIR: join(root, 'claude') });
   assert.equal(r.status, 0, r.stderr);
-  assert.deepEqual(JSON.parse(r.stdout).tokens.map((t) => `${t.host} ${t.account} ${t.input_tokens}`), ['claude ba36a4edd92d 10', 'claude e19576827aa4 55']);
+  assert.deepEqual(JSON.parse(r.stdout).tokens.map((t) => `${t.host} ${t.account} ${t.input_tokens}`), ['claude ba36a4edd92d 10', 'claude e19576827aa4 50', 'claude e19576827aa4 5']);
 });

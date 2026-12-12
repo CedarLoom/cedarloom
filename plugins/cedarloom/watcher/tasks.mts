@@ -17,8 +17,8 @@ type Kind = 'build' | 'follow-up' | 'conflict' | 'fix';
 // A coordinator or scheduled run opens no pull request of its own: its ended event joins no task.
 type Lead = 'coordinator' | 'schedule';
 type Findings = { blocking: number; important: number; minor: number };
-// A job's tokens per host, model and account, summed from the usage scan's rows of its worktree.
-export type Tokens = { host: string; model: string; account: string | null; input_tokens: number; output_tokens: number; cache_creation_input_tokens: number; cache_read_input_tokens: number };
+// A job's tokens per host, model, account and whether a subagent spent them, summed from the usage scan's rows of its worktree.
+export type Tokens = { host: string; model: string; account: string | null; subagent: boolean; input_tokens: number; output_tokens: number; cache_creation_input_tokens: number; cache_read_input_tokens: number };
 // A job's failed tool calls and its repeated ones (the same tool and input as an earlier call of its session), from the usage scan.
 export type Calls = { failed: number; repeated: number };
 type Ci = { start: string; end: string; result: 'red' | 'green' };
@@ -43,12 +43,12 @@ export type Task = {
 const iso = (t: string) => new Date(t).toISOString();
 const first = (times: (string | null | undefined)[]) => times.filter((t): t is string => typeof t === 'string').sort()[0] ?? null;
 
-// The scan's token rows (scan.mts --json) summed per model and account.
+// The scan's token rows (scan.mts --json) summed per model, account and subagent mark.
 export function tokensOf(rows: Tokens[]): Tokens[] {
   const sums = new Map<string, Tokens>();
   for (const r of rows) {
-    const k = `${r.host}\0${r.model}\0${r.account}`;
-    const sum = sums.get(k) ?? { host: r.host, model: r.model, account: r.account, input_tokens: 0, output_tokens: 0, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 };
+    const k = `${r.host}\0${r.model}\0${r.account}\0${r.subagent}`;
+    const sum = sums.get(k) ?? { host: r.host, model: r.model, account: r.account, subagent: r.subagent, input_tokens: 0, output_tokens: 0, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 };
     for (const n of ['input_tokens', 'output_tokens', 'cache_creation_input_tokens', 'cache_read_input_tokens'] as const) sum[n] += r[n];
     sums.set(k, sum);
   }
@@ -184,6 +184,13 @@ export const total = (t: Tokens[] | null) => t?.reduce((s, r) => s + r.input_tok
 export const tokensKnown = (t: Task) => t.jobs.length > 0 && t.jobs.every((j) => j.tokens);
 // A task's tokens (input, output and cache writes), null unless each of its workers' are known.
 const spentBy = (t: Task) => (tokensKnown(t) ? t.jobs.reduce((s, j) => s + total(j.tokens)!, 0) : null);
+// A task's tokens apart: those of its main sessions and of their subagents (input, output and cache writes), and the cache reads of
+// both; null unless each of its workers' are known.
+export function tokenParts(t: Task) {
+  if (!tokensKnown(t)) return null;
+  const rows = t.jobs.flatMap((j) => j.tokens!);
+  return { main: total(rows.filter((r) => !r.subagent))!, subagents: total(rows.filter((r) => r.subagent))!, cacheReads: rows.reduce((s, r) => s + r.cache_read_input_tokens, 0) };
+}
 const clamp = (x: number) => Math.min(1, Math.max(0, x));
 // The follow-up and conflict workers a task took.
 export const rounds = (t: Task) => t.counts.followUps + t.counts.conflicts;
@@ -250,7 +257,7 @@ export function shares(t: Task, now: string): Shares {
   return { time: share(ms, Date.parse(end) - Date.parse(t.start)), tokens: tokens === null ? null : share(byPhase, tokens) };
 }
 
-// The tasks that ended at or after --since, or have not ended, oldest first, each with its score and phase shares.
+// The tasks that ended at or after --since, or have not ended, oldest first, each with its score, phase shares and token parts.
 function main(args: string[]) {
   const { values } = parseArgs({ args, options: { json: { type: 'boolean' }, since: { type: 'string' } } });
   const from = values.since === undefined ? '' : since(values.since);
@@ -258,7 +265,7 @@ function main(args: string[]) {
   const all = fold(read(tasksFile()));
   const kinds = medians(all);
   const { scores } = hookSettings().features;
-  const tasks = all.filter((t) => t.end === null || t.end >= from).sort((a, b) => a.start.localeCompare(b.start)).map((t) => ({ ...t, score: score(t, kinds, scores), shares: shares(t, now) }));
+  const tasks = all.filter((t) => t.end === null || t.end >= from).sort((a, b) => a.start.localeCompare(b.start)).map((t) => ({ ...t, score: score(t, kinds, scores), shares: shares(t, now), tokens: tokenParts(t) }));
   if (values.json) return console.log(JSON.stringify(tasks, null, 2));
   if (!tasks.length) return console.log('no tasks');
   const rows = [['TASK', 'OUTCOME', 'SCORE', 'START', 'END', 'CI RED/GREEN', 'FINDINGS B/I/M', 'FOLLOW-UPS', 'QUESTIONS', 'TOKENS'], ...tasks.map((t) => {
