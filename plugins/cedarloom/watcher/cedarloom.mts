@@ -8,7 +8,7 @@
 import { execFile, execFileSync, spawn } from 'node:child_process';
 import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, statfsSync, statSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
-import { dirname, isAbsolute, join } from 'node:path';
+import { dirname, isAbsolute, join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { jobContainers, program, readJob, removeContainers, running as workerRuns, startTime } from '../adapter/plain.mts';
 import { runs } from '../adapter/hosts.mts';
@@ -33,7 +33,7 @@ import { parkedBehind, paths, pick, priority, PRIORITIES, size, tier, workerBrie
 import { supervise } from './supervisor.mts';
 import { closing, tokensOf, type Calls, type Event, type Outcome, type Tokens } from './tasks.mts';
 import { kept, mergesSince, runBrief, runReport, RUNS, runTitle, scheduled, trigger, type Kept, type Run, type Schedules } from './schedules.mts';
-import { brief, changedOwners, codeOwners, conflicted, countLine, decide, greenWait, held, heldThreads, infraReruns, isRed, labelComment, NEEDS_OWNER, NO_TRY, OUT_OF_TIME, PARKED, parked, PAUSED, POLL, QUESTION, questionComment, QUICK_MINUTES, rateGate, redBrief, releaseComment, reruns, reviewers, rulesetTeams, sensitiveFiles, SESSION, sessionEnd, skipReason, staleSession, NOT_PASSED, stepLog, wantsReview, watchable, weakenedTests, workerEnd, type Decision, type DefaultHead, type Green, type Listed, type Pr, type RequiredReviewer, type RunJob, type StepLog, type Text, type Thread, type Trust, type WorkflowRun } from './watch.mts';
+import { brief, changedOwners, codeOwners, conflicted, countLine, decide, greenWait, held, heldThreads, infraReruns, isRed, labelComment, NEEDS_OWNER, NO_TRY, OUT_OF_TIME, PARKED, parked, PAUSED, POLL, QUESTION, questionComment, QUICK_MINUTES, rateGate, redBrief, releaseComment, reruns, reviewers, rulesetTeams, sensitiveFiles, SESSION, sessionEnd, skipReason, staleSession, NOT_PASSED, WORKTREE_MINUTES, stepLog, wantsReview, watchable, weakenedTests, workerEnd, type Decision, type DefaultHead, type Green, type Listed, type Pr, type RequiredReviewer, type RunJob, type StepLog, type Text, type Thread, type Trust, type WorkflowRun } from './watch.mts';
 
 // pr: its pull request, for a fix worker once it opened one; alerts: the alert keys a fix worker fixes; red: the red default branch
 // commit a fix worker fixes; issue: the owner issue of the failed fix job a fix worker retries, a red fix worker's owner issue, or the
@@ -719,8 +719,10 @@ function countJob(job: Job, jobs: Job[]) {
 // the open pull requests the watcher's workers opened (mine), which count toward maxOpenPullRequests while they lack needs-owner, read as a
 // start checks its room since a follow-up's resume removes the label, the heads of its open pull requests, and its limits; refused: the
 // hosts that refused a worker's start or work since the watcher started, which get no start until it restarts; noResult: per host, its
-// workers in a row that ended without a result (NO_RESULT_ENDS), and until when it gets no start after them.
-type Memory = { scoped: Map<string, { repo: string; mine: Pick<Pr, 'labels'>[]; heads: string[]; limits: Limits }>; seen: Map<string, string>; green: Map<string, Green>; labelled: Set<string>; alerted: Map<string, number>; issuesRead: Map<string, number>; asked?: boolean; discovered: Map<string, { at: number; listed: Listed[] }>; unanswered: Map<string, { state: string; reason: string }>; readyLabelled: Set<string>; labelers: Map<string, { updatedAt: string; login: string | null }>; red: Map<string, { oid: string; checked?: true; issue?: number; body?: string; fixed?: true }>; empty: Set<string>; reviewsAsked: Map<string, string>; prFiles: Map<string, { head: string; files: string[] }>; readyWaits: Set<string>; refused: Set<Host>; noResult?: Map<Host, { ends: number; until: number }>; clock?: { wall: number; mono: number }; watching?: number; cleaned?: number; self?: string; machine: { incident: Incident | null } };
+// workers in a row that ended without a result (NO_RESULT_ENDS), and until when it gets no start after them; sessionSeen: per cl:session
+// pull request whose branch has a worktree on this machine, by key(repo, n), when a process was last seen in it, or since when the
+// worktree is known (staleSession's seen).
+type Memory = { scoped: Map<string, { repo: string; mine: Pick<Pr, 'labels'>[]; heads: string[]; limits: Limits }>; seen: Map<string, string>; green: Map<string, Green>; labelled: Set<string>; alerted: Map<string, number>; issuesRead: Map<string, number>; asked?: boolean; discovered: Map<string, { at: number; listed: Listed[] }>; unanswered: Map<string, { state: string; reason: string }>; readyLabelled: Set<string>; labelers: Map<string, { updatedAt: string; login: string | null }>; red: Map<string, { oid: string; checked?: true; issue?: number; body?: string; fixed?: true }>; empty: Set<string>; reviewsAsked: Map<string, string>; prFiles: Map<string, { head: string; files: string[] }>; readyWaits: Set<string>; refused: Set<Host>; sessionSeen?: Map<string, number>; noResult?: Map<Host, { ends: number; until: number }>; clock?: { wall: number; mono: number }; watching?: number; cleaned?: number; self?: string; machine: { incident: Incident | null } };
 const LABELS = [[SESSION, 'A session works on this pull request'], [NEEDS_OWNER, 'Waits for the owner'], [PARKED, 'A parked draft: CedarLoom resumes it once no other open pull request changes its hot files']] as const;
 // GitHub reads the first of these that exists.
 const CODEOWNERS = ['.github/CODEOWNERS', 'CODEOWNERS', 'docs/CODEOWNERS'];
@@ -1089,6 +1091,26 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
   const files = prs.some(ours) ? openFiles(repo, prs, poll) : [];
   const open = prs.map((pr, i) => ({ by: `#${pr.number}`, files: files[i]?.files ?? [], number: pr.number, parked: ours(pr) }));
   const parkedBy = new Map(prs.filter(ours).map((pr) => [pr.number, parkedBehind(pr.number, open, cfg.hotFiles)]));
+  // The branch worktrees of the clone and the working folders of this machine's processes, read once a cl:session pull request needs them.
+  let worktrees: Map<string, string> | undefined;
+  let folders: string[] | undefined;
+  const seenAt = (pr: Pr): number | undefined => {
+    const k = key(repo, pr.number);
+    if (!pr.labels.some((l) => l.name.toLowerCase() === SESSION)) { poll.sessionSeen?.delete(k); return undefined; }
+    // A failed read leaves the pull request to the sessionHours rule.
+    try {
+      worktrees ??= branchWorktrees(repo, path);
+      const dir = worktrees.get(pr.headRefName);
+      if (dir === undefined || pr.isCrossRepository) { poll.sessionSeen?.delete(k); return undefined; }
+      const seen = (poll.sessionSeen ??= new Map());
+      if (!seen.has(k) || (folders ??= cwds()).some((f) => f === dir || f.startsWith(dir + sep))) seen.set(k, Date.now());
+      poll.seen.delete(`${repo} session worktrees`);
+      return seen.get(k);
+    } catch (e) {
+      note(poll, `${repo} session worktrees`, `not read, cl:session waits sessionHours: ${message(e)}`);
+      return undefined;
+    }
+  };
   for (const pr of prs) {
     // After a rate limit the rest of this poll leaves GitHub alone: the next poll reads the repository again.
     if (ghRun.paused()) throw new Error('GitHub calls paused after a rate limit, the rest of this repository waits for the next poll');
@@ -1097,11 +1119,13 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
       const running = poll.running.has(key(repo, pr.number)) || poll.running.has(branchKey(repo, pr.headRefName));
       const waiting = poll.waiting.get(key(repo, pr.number));
       // A cl:session its session left behind: the comment first, so a failed removal posts it again only once the pull request is quiet again.
-      if (staleSession(pr, { running, waiting: waiting !== undefined, mergers, hours: cfg.sessionHours, now: Date.now() })) {
-        comment(repo, pr.number, releaseComment(cfg.sessionHours));
+      const seen = seenAt(pr);
+      if (staleSession(pr, { running, waiting: waiting !== undefined, mergers, hours: cfg.sessionHours, now: Date.now(), seen })) {
+        comment(repo, pr.number, releaseComment(cfg.sessionHours, seen !== undefined));
         dropLabel(repo, pr.number, SESSION);
         pr.labels = pr.labels.filter((l) => l.name.toLowerCase() !== SESSION);
-        log(`${at}: ${SESSION} removed, no worker on it and quiet for ${cfg.sessionHours} hours`);
+        poll.sessionSeen?.delete(key(repo, pr.number));
+        log(`${at}: ${SESSION} removed, no worker on it and quiet for ${seen === undefined ? `${cfg.sessionHours} hours` : `${WORKTREE_MINUTES} minutes, no process in its worktree`}`);
       }
       const quiet = poll.unanswered.get(at);
       const state = JSON.stringify([pr.updatedAt, pr.mergeable, pr.mergeStateStatus, pr.reviewDecision, pr.statusCheckRollup, defaultHead?.oid, cfg.resumeOnReply, cfg.trustedAuthors, running, waiting !== undefined, parkedBy.get(pr.number)]);
@@ -2100,6 +2124,22 @@ async function notify(text: string, userFile: string | undefined) {
 function cwds(): string[] {
   if (process.platform === 'linux') return readdirSync('/proc').filter((pid) => /^\d+$/.test(pid)).flatMap((pid) => { try { return [readlinkSync(`/proc/${pid}/cwd`)]; } catch { return []; } });
   return exec(program('lsof'), ['-n', '-w', '-d', 'cwd', '-F', 'n']).split('\n').filter((l) => l.startsWith('n')).map((l) => l.slice(1));
+}
+
+// The worktree folder of each branch checked out in repo's clone on this machine, by branch name; none without a clone. A folder gone
+// (prunable) or one whose path the process check cannot match (as in cleanAgentWorktrees) is left out.
+function branchWorktrees(repo: string, path: string | undefined): Map<string, string> {
+  const clone = cloneOf(repo, path, false);
+  if (clone === undefined) return new Map();
+  return new Map(hookFreeGit(clone)('worktree', 'list', '--porcelain', '-z').split('\0\0').map((record) => record.split('\0')).flatMap((lines) => {
+    const branch = lines.find((l) => l.startsWith('branch refs/heads/'))?.slice('branch refs/heads/'.length);
+    const listed = lines.find((l) => l.startsWith('worktree '))?.slice('worktree '.length);
+    if (!branch || !listed || lines.some((l) => l.startsWith('prunable'))) return [];
+    // native: the case on disk, as lsof and /proc report it.
+    let dir: string;
+    try { dir = realpathSync.native(listed); } catch { return []; }
+    return /^[\x20-\x5b\x5d-\x7e]+$/.test(dir) ? [[branch, dir] as const] : [];
+  }));
 }
 
 // The paths every process of this user holds open, working folders included, from one lsof run; none, logged, when lsof fails.
