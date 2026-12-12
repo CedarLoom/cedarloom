@@ -356,7 +356,7 @@ function startWorker(clone: string, text: string, job: Omit<Job, 'job' | 'starte
   let cap: number | null = null;
   try { cap = usageCap(readTasks(TASKS), kindOf(job)); } catch (e) { log(`${job.repo}: tasks.jsonl not read, ${job.branch} starts without a usage cap: ${message(e)}`); }
   // The time before the adapter's start, so the brief's stop time is never later than the one late() counts from the recorded start.
-  writeFileSync(file, `${text.trimEnd()}\n\n${limitsBlock(job, candidate.host, Date.now(), poll.cfg.scheduleHours, cap)}`);
+  writeFileSync(file, `${text.trimEnd()}\n\n${limitsBlock(job, Date.now(), poll.cfg.scheduleHours, cap)}`);
   try {
     const { runtime, terminalCommand, worktreesBesideClone } = poll.cfg;
     const launch = [
@@ -1691,11 +1691,12 @@ export function late(job: Pick<Job, 'schedule' | 'followUp' | 'alerts' | 'red' |
   return !job.waits && now - Date.parse(job.resumed ?? job.started) >= hours * HOUR;
 }
 
-// The block every brief ends with: the UTC minute the watcher stops job on host when it started at start (hoursOf), its usage cap
-// in tokens where one applies (cap, usageCap), the stall stop where the watcher reads its transcripts (stalled, cycle: not for a
-// scheduled run, on Claude Code only), and where a problem goes. A run that continues after its usage limit keeps this block and its
-// cap (continueLimited); a follow-up or fix worker's hours count again from its own start (late), a scheduled run's from the first.
-export function limitsBlock(job: Pick<Job, 'schedule' | 'followUp' | 'conflict' | 'alerts' | 'red'>, host: Host, start: number, scheduleHours: number, cap: number | null): string {
+// The block every brief ends with: the UTC minute the watcher stops job when it started at start (hoursOf), its usage cap in tokens
+// where one applies (cap, usageCap), the stall stop (stalled, cycle: not for a scheduled run; it names Claude Code, the only host
+// whose transcripts the watcher reads, since a run can continue on another host), and where a problem goes. A run that continues
+// after its usage limit keeps this block and its cap (continueLimited); a follow-up or fix worker's hours count again from its own
+// start (late), a scheduled run's from the first.
+export function limitsBlock(job: Pick<Job, 'schedule' | 'followUp' | 'conflict' | 'alerts' | 'red'>, start: number, scheduleHours: number, cap: number | null): string {
   const hours = hoursOf(job, scheduleHours);
   const span = `${hours} hour${hours === 1 ? '' : 's'}`;
   return [
@@ -1703,7 +1704,7 @@ export function limitsBlock(job: Pick<Job, 'schedule' | 'followUp' | 'conflict' 
     '',
     hours === null ? '- Time: no time limit.' : `- Time: the watcher stops you at ${new Date(start + hours * HOUR).toISOString().slice(0, 16)}Z, ${span} after your start.${job.schedule === undefined ? ` A run that continues after a usage limit gets ${span} from its own start instead.` : ''}`,
     ...(cap === null ? [] : [`- Usage cap: the watcher stops you as capped once your tokens (input, output and cache writes) pass ${cap}, four times the median of up to the last 50 ended ${kindOf(job)} runs.`]),
-    ...(job.schedule === undefined && host === 'claude' ? [`- Stall: the watcher stops you after ${STALL_MINUTES} minutes in which neither your session nor a subagent writes its transcript, as during one long command or wait.`] : []),
+    ...(job.schedule === undefined ? [`- Stall: on Claude Code, the watcher stops you after ${STALL_MINUTES} minutes in which neither your session nor a subagent writes its transcript, as during one long command or wait.`] : []),
     '- A problem you cannot solve: put why in `reason` in `.cedarloom/result.json`, then end.',
     '',
   ].join('\n');
