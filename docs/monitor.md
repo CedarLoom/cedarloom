@@ -80,7 +80,7 @@ An event names `at` (UTC), `repo` (`owner/repo`), `issue` and `pr` (`null` where
 
 The events of a pull request join those of the issue an event names beside it, and the runs of one `first` join the task any of them names; a fix worker with neither is a task of its own. A job's `tokens`, `sessions` and `calls` come from the [usage scan](#usage-report) of its worktree's transcripts since it started: per host, model, account, subagent mark and reviewer mark, its input, output, cache write and cache read tokens, those of the external reviewers below its temporary folder included (on any host, where its runtime names that folder), the ids of its sessions, with or without tokens, and the errors and repeats of its tool rows. They are `unreadable` while `monitor.scripts` is off, since the scan refuses then.
 
-A record holds `repo`, `issue`, `pr`, `outcome`, `start` and `end` (`null` until it has an outcome), its jobs (each ending at its `exitAt`, else at its event's `at`), and a start and end per phase:
+A record holds `repo`, `issue`, `pr`, `outcome`, `start` and `end` (`null` until it has an outcome), its jobs (each with its `job` id, ending at its `exitAt`, else at its event's `at`), and a start and end per phase:
 
 - `queued`: from the first hold to the claim;
 - `claimed`: from the claim to the first push;
@@ -140,7 +140,7 @@ Counts miss judgment failures, so a model grades a sample of finished jobs by ru
 
 ### Tune measures
 
-`/tune` runs `node skills/tune/tune.mts [--since <time>] [--until <time>]` in the plugin folder, which reads `tasks.jsonl` and `watcher.log` and prints one JSON object for the window, the last 7 days by default. Both options take what `cedarloom tasks --since` takes. It counts the task records that ended in the window (a `limit` end apart), the jobs that ended in it, whatever their outcome, and the [held starts](#held-starts) logged in it. Every measure but `window` (its two times) is a number or an object of numbers, 0 where the window holds nothing to measure:
+`/tune` runs `node skills/tune/tune.mts [--since <time>] [--until <time>]` in the plugin folder, which reads `tasks.jsonl` and `watcher.log` and prints one JSON object for the window, the last 7 days by default. Both options take what `cedarloom tasks --since` takes. `cedarloom measures` ([CLI](../cli/README.md)) runs the same script. It counts the task records that ended in the window (a `limit` end apart), the jobs that ended in it, whatever their outcome, and the [held starts](#held-starts) logged in it. Every measure but `window` (its two times) is a number or an object of numbers, 0 where the window holds nothing to measure:
 
 - `tokensPerMerge`: the input, output and cache write tokens of every job in the window, failed, stopped and conflict jobs included, over the merged tasks; `tokensPerMergeByHost` splits it by host, so the hosts add up to it, up to rounding;
 - `merges` and `mergesPerDay`;
@@ -151,6 +151,12 @@ Counts miss judgment failures, so a model grades a sample of finished jobs by ru
 - `ownerTouchesPerMerge`: the `needs-owner` phases and the watcher's questions per merged task;
 - `runs`: the ended tasks (what `firstTryRate` rests on), the jobs, the jobs whose tokens are unread (missing from the tokens) and the merged tasks with an owner phase (what `prToOwner` and `ownerToMerge` rest on); the other medians and the per-merge measures rest on `merges`;
 - `window`: `since` and `until`.
+
+Further options:
+
+- `--by day` or `--by week` prints an array of these objects, one per UTC day or week from Monday that the window touches, each cut to the window;
+- `--rows` prints an array of one row per job that ended in the window, by its end: `repo`, `issue`, `pr`, `job`, `kind`, `host`, `start`, `end`, `outcome`, `tokens` (input, output and cache writes; `null` where unread), `calls` (its `failed` and `repeated` tool calls, or `null`), `taskOutcome`, `taskScore` (the [task score](#task-scores), as `cedarloom tasks` gives it) and `scores` (its newest [rubric score](#rubric-scores) per scorer from `scores.jsonl`);
+- `--repo <owner/repo>` and `--owner <owner>`, each repeatable, keep the tasks, jobs and held starts of those repositories, case aside.
 
 ### Improvements
 

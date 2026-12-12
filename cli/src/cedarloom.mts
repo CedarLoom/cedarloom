@@ -37,6 +37,7 @@ const ISSUE = /^[A-Za-z0-9][A-Za-z0-9-]*\/(?!\.\.?$)[A-Za-z0-9._-]+#[1-9]\d{0,9}
 const LOGIN = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/;
 const HOUR = 3_600_000;
 
+const MEASURES_USAGE = 'measures [--json] [--since <t>] [--by day|week | --rows] [--repo <owner/repo>]... [--owner <owner>]...';
 const REPORT_USAGE = 'report [24h | 7d | 30d | all] [--since <period or date>] [--host <host>] [--project <name>] [--hash-projects]';
 export const USAGE = `usage: cedarloom <command>
 
@@ -65,11 +66,15 @@ export const USAGE = `usage: cedarloom <command>
   ${REPORT_USAGE}
                                    the most used tools, skills and subagents of your sessions, and a chart page of them
   tasks [--json] [--since <t>]     the watcher's task records, from queue or claim to merge: each phase's time, rounds and tokens, score and phase shares (--since: m, h, d or a date)
+  ${MEASURES_USAGE}
+                                   the tune skill's measures of the watcher's tasks (--since: 7d), per day or week, or one row per job
   overview [--json] [--since <t>]  the watcher's health, its limits' use, work in progress, open pull requests, merges within --since (24h; m, h or d), ready issues with their blockers, held and next starts
   queue [--json]                   what starts next, in the watcher's order, then the queued issues its last poll did not reach
   queue add <owner/repo#n> [<pos>] add an issue to the queue, at position pos (1 is the top) or last
   queue move <owner/repo#n> <pos>  move a queued issue to position pos
   queue remove <owner/repo#n>      take an issue out of the queue
+  bench run [<suite>] [--k <n>]    run each task of a suite (bench/suite.json here by default) in each of its configurations k times (3),
+                                   graded by its checks, and print a matrix of tasks by configurations; needs features.bench
   --help | --version`;
 
 export type Command =
@@ -79,6 +84,7 @@ export type Command =
   | { name: 'todo'; json: boolean; script?: string; check?: { kind: string; target: string } }
   | { name: 'overview'; json: boolean; since: number }
   | { name: 'tasks'; args: string[] }
+  | { name: 'measures'; json: boolean; args: string[] }
   | { name: 'watch add' | 'watch remove'; target: string; path?: string }
   | { name: 'watch list'; json: boolean }
   | { name: 'logs'; follow: boolean; lines: number }
@@ -87,6 +93,7 @@ export type Command =
   | { name: 'config set'; scope: ConfigScope; key: string[]; value: unknown }
   | { name: 'report'; since: string; host?: string; project?: string; hashProjects: boolean }
   | { name: 'lint'; path: string; json: boolean }
+  | { name: 'bench run'; suite?: string; k: number }
   | { name: 'queue'; json: boolean } | { name: 'queue add' | 'queue move'; issue: string; position?: number } | { name: 'queue remove'; issue: string };
 
 class Usage extends Error {}
@@ -104,7 +111,9 @@ const repoArg = (value: string | undefined) => {
 export function parse(argv: string[]): Command {
   const [first = '', second, third, fourth, ...extra] = argv;
   if (first === 'report') return report(argv.slice(1));
+  if (first === 'measures') return measures(argv.slice(1));
   if (first === 'config' && second === 'set') return configSet(argv.slice(2));
+  if (first === 'bench') return bench(argv.slice(1));
   const count = (n: number) => { if (argv.length !== n) throw new Usage(`${first}: wrong number of arguments`); };
   if (extra.length) throw new Usage('too many arguments');
   switch (first) {
@@ -209,6 +218,19 @@ export function parse(argv: string[]): Command {
   }
 }
 
+// The measures' arguments for the plugin's tune.mts, which checks their values.
+function measures(args: string[]): Command {
+  const c: Command = { name: 'measures', json: false, args: [] };
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i]!;
+    if (arg === '--json' && !c.json) c.json = true;
+    else if (arg === '--rows') c.args.push(arg);
+    else if (['--since', '--by', '--repo', '--owner'].includes(arg) && args[i + 1]) c.args.push(arg, args[++i]!);
+    else throw new Usage(MEASURES_USAGE);
+  }
+  return c;
+}
+
 // The report's arguments; scan.mts checks the values.
 function report(args: string[]): Command {
   const c: Command = { name: 'report', since: '7d', hashProjects: false };
@@ -221,6 +243,19 @@ function report(args: string[]): Command {
       else c[arg === '--host' ? 'host' : 'project'] = value;
       i++;
     } else throw new Usage(`report: not an argument here: ${arg}`);
+  }
+  return c;
+}
+
+// bench's arguments: run [<suite>] [--k <n>]; bench.mts checks the suite.
+function bench(args: string[]): Command {
+  const c: Command = { name: 'bench run', k: 3 };
+  if (args[0] !== 'run') throw new Usage('bench run [<suite>] [--k <n>]');
+  for (let i = 1; i < args.length; i++) {
+    const arg = args[i] ?? '';
+    if (arg === '--k' && /^[1-9]\d?$/.test(args[i + 1] ?? '')) c.k = Number(args[++i]);
+    else if (c.suite === undefined && arg && !arg.startsWith('-')) c.suite = resolve(arg);
+    else throw new Usage(`bench run: not an argument here: ${arg}; --k takes 1 to 99`);
   }
   return c;
 }
@@ -1499,6 +1534,27 @@ function table(head: string[], rows: string[][], flex: number, details: string[]
   }).join('\n');
 }
 
+// The leaves of a JSON value as dotted paths and their text, in its order; null is empty.
+const leaves = (v: unknown, path = ''): [string, string][] => (v !== null && typeof v === 'object' && !Array.isArray(v)
+  ? Object.entries(v).flatMap(([k, x]) => leaves(x, path ? `${path}.${k}` : k))
+  : [[path, v === null ? '' : String(v)]]);
+// The tune script's JSON as columns: a window's measures one per line, a series one column per period by its start, rows one line per
+// job with a column per signal.
+function printMeasures(doc: Doc | Doc[], rows: boolean) {
+  if (rows && Array.isArray(doc) && !doc.length) return console.log('no jobs');
+  const docs = (Array.isArray(doc) ? doc : [doc]).map((d) => new Map(leaves(d)));
+  const paths = [...new Set(docs.flatMap((d) => [...d.keys()]))];
+  let cells: string[][];
+  if (rows) cells = [paths.map((p) => p.toUpperCase()), ...docs.map((d) => paths.map((p) => d.get(p) ?? ''))];
+  else if (Array.isArray(doc)) {
+    const measures = paths.filter((p) => !p.startsWith('window.'));
+    cells = [['MEASURE', ...docs.map((d) => (d.get('window.since') ?? '').slice(0, 16).replace('T', ' '))], ...measures.map((p) => [p, ...docs.map((d) => d.get(p) ?? '')])];
+  } else cells = [['MEASURE', 'VALUE'], ...paths.map((p) => [p, docs[0]!.get(p) ?? ''])];
+  cells = cells.map((r) => r.map(printable));
+  const widths = cells[0]!.map((_, i) => Math.max(...cells.map((r) => [...r[i]!].length)));
+  for (const r of cells) console.log(r.map((c, i) => `${c}${' '.repeat(widths[i]! - [...c].length)}`).join('  ').trimEnd());
+}
+
 // The follow-up comment the watcher posts and counts (countLine and COUNT in the plugin's watcher/watch.mts).
 const FOLLOW_UP = /^CedarLoom follow-up \d+ of \d+\b/;
 const PR_NODE = 'number title url repository { nameWithOwner isFork isArchived viewerPermission }';
@@ -1926,10 +1982,21 @@ async function main(c: Command) {
       process.exitCode = out.status;
       return;
     }
+    // The plugin's bench prints its progress and the matrix as it goes; its status is this command's.
+    case 'bench run': {
+      const out = run(process.execPath, [join(pluginFolder(), 'bench.mts'), 'run', ...(c.suite === undefined ? [] : [c.suite]), '--k', String(c.k)], { stdio: 'inherit' });
+      process.exitCode = out.status;
+      return;
+    }
     case 'tasks': {
       const out = run(process.execPath, [join(pluginFolder(), 'watcher', 'tasks.mts'), ...c.args], { maxBuffer: 2 ** 30 });
       if (out.status !== 0) throw new Error(out.stderr || 'the watcher\'s tasks failed');
       return process.stdout.write(out.stdout);
+    }
+    case 'measures': {
+      const out = run(process.execPath, [join(pluginFolder(), 'skills', 'tune', 'tune.mts'), ...c.args], { maxBuffer: 2 ** 30 });
+      if (out.status !== 0) throw new Error(out.stderr || 'the tune script failed');
+      return c.json ? process.stdout.write(out.stdout) : printMeasures(JSON.parse(out.stdout) as Doc | Doc[], c.args.includes('--rows'));
     }
     case 'overview': {
       const o = overview(c.since);
