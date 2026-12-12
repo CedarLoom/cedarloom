@@ -120,7 +120,7 @@ function Flow({steps, caption}: {steps: Step[]; caption: string}): ReactNode {
 export function Lifecycle(): ReactNode {
   return (
     <Flow
-      caption="An issue to release. Steps marked “you” are yours."
+      caption="An issue to a merged pull request. Steps marked “you” are yours; release and deploy stay with your project's CI/CD."
       steps={[
         {icon: 'plan', title: 'Plan', text: 'You write the issue and mark it ready; the watcher picks it.', you: true},
         {icon: 'code', title: 'Build', text: 'A worker per issue, in its own worktree.'},
@@ -200,7 +200,7 @@ export function ConfigScopes(): ReactNode {
       steps={[
         {icon: 'plan', title: 'Defaults', text: "The plugin's models.json and each key's default."},
         {icon: 'person', title: 'User config', text: 'This machine, in ~/.config/cedarloom; the only home of user-only keys.'},
-        {icon: 'folder', title: 'Local config', text: 'Its repos section for one repository, yours alone.'},
+        {icon: 'folder', title: 'Local config', text: "The user config's repos section for one repository, yours alone."},
         {
           icon: 'shield',
           title: 'Project config',
@@ -423,7 +423,7 @@ export function BuildToMerge(): ReactNode {
 export function Architecture(): ReactNode {
   return (
     <Exchange
-      caption="The parts at work, top to bottom: the CLI, the watcher and the adapters on your machine, the plugin in each host session, GitHub as the queue. Dashed arrows are replies."
+      caption="The parts at work, top to bottom: the CLI, the watcher and the adapters on your machine, the plugin in each host session, GitHub as the queue. The CedarLoom app and the Orca panel are optional views. Dashed arrows are replies."
       lanes={[
         ['you', 'You', 'person'],
         ['watcher', 'Watcher', 'eye'],
@@ -440,6 +440,7 @@ export function Architecture(): ReactNode {
         ['session', 'github', 'push, open the pull request', false],
         ['runtime', 'watcher', 'status and result', true],
         ['watcher', 'github', 'follow-ups and merges, by its rules', false],
+        ['watcher', 'you', 'its state, through the CLI, the CedarLoom app or the Orca panel', true],
       ]}
     />
   );

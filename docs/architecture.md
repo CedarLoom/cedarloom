@@ -4,7 +4,7 @@ This page shows how the parts of CedarLoom fit together: what each part is, how 
 
 ## Parts
 
-CedarLoom is one plugin, [plugins/cedarloom](../plugins/cedarloom), and one command, [`cedarloom`](../cli/README.md). Nothing else runs: no server, no app, no database.
+CedarLoom is one plugin, [plugins/cedarloom](../plugins/cedarloom), and one command, [`cedarloom`](../cli/README.md). Nothing else needs to run: no server, no app, no database. Two optional views, each in its own repository, read the `cedarloom` command's output: the [CedarLoom app](https://github.com/CedarLoom/app) and the [Orca panel](https://github.com/CedarLoom/orca-cedarloom).
 
 ```mermaid
 flowchart LR
@@ -20,6 +20,13 @@ flowchart LR
     host["Host session: Claude Code, Codex, Antigravity or OpenCode"]
   end
   github[("GitHub: issues, pull requests, checks")]
+  subgraph views["Optional views, in their own repositories"]
+    app["CedarLoom app"]
+    panel["Orca panel"]
+  end
+  app -- "reads its JSON output" --> cli
+  panel -- "reads its JSON output" --> cli
+  panel -- "reads questions and checks" --> github
   you -- "commands" --> cli
   you -- "interactive sessions" --> host
   you -- "ready labels, answers, releases" --> github
