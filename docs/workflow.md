@@ -47,24 +47,23 @@ Routine and elevated changes run six steps.
 1. **Classify**: the risk line.
 2. **Build**: the session builds the change and the callers, tests and docs it breaks, with a targeted check after each edit. It commits by the project's convention, else by [Conventional Commits 1.0.0](https://www.conventionalcommits.org/en/v1.0.0/).
 3. **Review once**: each configured reviewer reviews the branch's diff ([Review loop](review-loop.md)).
-4. **Fix once**: the session fixes the real Blocking and Important findings, then a fresh recheck subagent reviews the fix diff alone. Findings left after it follow [Left after the last round](review-loop.md#left-after-the-last-round).
+4. **Fix**: at most two fix rounds. A round fixes the real Blocking and Important findings, then each reviewer that raised one reviews the fix diff. Findings left after the last round follow [Left after the last round](review-loop.md#left-after-the-last-round).
 5. **Pull request**: the session runs the project's full gate once after the last edit, pushes and opens the pull request. It adds the label `cl:session` where the repository has it.
    - A visible change alters what a user sees in a view: its layout, style or shown text. The session screenshots each changed view at the default branch and at the head; a new view has an after image only. It drives the app with the project's run skill or visual test setup, on sample data, and captures the app's view alone; CedarLoom brings no browser of its own.
    - The images stay outside the repository. The proof field has one item per view with its before and after image, and `gh pr create --attach` uploads them into the pull request body (`gh` 2.99.0 or later), so a headless session needs no second branch. On a public repository the images are public.
    - Proof is N/A with the reason and the evidence that the change works when the project cannot run its app on sample data, or `gh` cannot attach (an older `gh`, GitHub Enterprise Server, no push access).
 6. **Follow up until done**: the session waits on CI with a blocking watch, `gh pr checks <n> --watch --interval 30`.
-   - Red CI gets at most 2 fix attempts, each with the recheck of step 4. Then the session hands off with the failing log.
+   - Red CI gets at most 2 fix attempts. Then the session hands off with the failing log.
    - Each trusted review comment gets one answer or one fix ([Review loop](review-loop.md#once)). Review bots get the leftover rule of step 4 and start no new round.
    - The flow ends once the project's merge path merges the pull request, or the session hands it off with a stated reason. Then the session removes `cl:session`.
 
 Limits:
 
 - A routine change with no behavior (docs text, comments, copy, a rename) skips steps 3 and 4.
-- The session that runs the flow builds and fixes. Subagents only check and look up: review, recheck, gather and research.
-- Read-only lookups (searches, logs, CI output, pull request status) go to a gather subagent, one per independent item, in parallel.
+- The session that runs the flow builds and fixes. Subagents only check and research: review, recheck, verify and research.
 - After a compaction, the session reads the skill again.
 
-Example: a routine fix of a wrong default runs the module's tests and gets one review and one recheck. Then it opens the pull request and waits on its checks.
+Example: a routine fix of a wrong default runs the module's tests and gets one review, and each reviewer with a finding reviews its fix. Then it opens the pull request and waits on its checks.
 
 Fails when: a reviewer cannot run (its tool is missing, logged out or out of quota, or exits non-zero). The flow stops and asks ([Review loop](review-loop.md#reviewers)). CI that stays red after 2 attempts goes to the coordinator or owner with the log.
 
@@ -95,7 +94,7 @@ When each part can ship and revert on its own, split it into issues of one pull 
 4. **Gate once**: the project's full gate runs on the folded tree.
 5. **Review once**: each configured reviewer reviews the whole diff ([Review loop](review-loop.md)). A change to a UI adds one walk through the changed screens in a browser.
 6. **Critical parts**: each critical part also gets the completion check of [the critical flow](#the-critical-flow), step 3, with the acceptance rows of its spec. It reviews the part's files on the folded branch (`git diff <head commit> HEAD -- <part files>`), so the conflict resolutions of the fold are in it.
-7. **Fix** in the same pull request: the session fixes on the change's branch. A finding of the whole-diff review gets one fix and the recheck of step 4 of the default flow. A finding of a completion check runs the rounds of [the critical flow](#the-critical-flow), step 4: at most 2, and findings left go to the owner while the pull request stays open. Pull request and follow-up run as steps 5 and 6 of [the default flow](#the-default-flow).
+7. **Fix** in the same pull request: the session fixes on the change's branch. A finding of the whole-diff review gets the fix rounds of step 4 of the default flow. A finding of a completion check runs the rounds of [the critical flow](#the-critical-flow), step 4: at most 2, and findings left go to the owner while the pull request stays open. Pull request and follow-up run as steps 5 and 6 of [the default flow](#the-default-flow).
 
 One review of the whole diff replaces one review per part: it sees where the parts meet, and it runs once instead of per part. The separate review keeps the stronger check on the parts where a wrong change does the most harm.
 
@@ -113,6 +112,7 @@ A critical change replaces steps 2 to 4 of the default flow with four steps, the
 2. **Build** against the spec, one acceptance row at a time, with a targeted check after each edit. Before an irreversible step, the session states the way back (a revert, a restore, an existing flag) and waits for the user's yes.
 3. **Completion check**: each configured reviewer reviews the branch once. Each brief adds the spec's acceptance rows, each marked met or not met, and a security pass over trust boundaries, permissions, secrets and input handling. A Claude reviewer runs the built-in code review at level `high` and a security review on the hosts that have one ([Hosts](plugins.md#hosts)), and skips them where the [review loop](review-loop.md#reviewers) says.
 4. **Rounds**: a Blocking or Important finding starts a round, unless the reviewer tagged it Pre-existing (on code the change neither made nor exposed, [Review loop](review-loop.md#left-after-the-last-round)), with one fix by the session and a scoped recheck of the fix diff. At most 2 rounds run. Findings left after round 2 go to the owner, and the pull request stays open.
+5. **Red CI**: each fix attempt of step 6 of the default flow gets the recheck of step 4.
 
 Models: each reviewer on the session's host runs at effort `high`, or its own when higher. The recheck runs on the verifier, the strongest Claude candidate of the reviewers, by the same rule ([Model map](plugins.md#model-map)).
 
@@ -205,10 +205,9 @@ Example: a test that fails since last week gets `git bisect run node --test test
 | Subagent | Role | Does |
 |---|---|---|
 | review | `review` | one review of the diff before the pull request |
-| recheck | `light`; the verifier in the critical flow | a re-review of the fix diff against the earlier findings |
+| recheck | the verifier | in the critical flow, a re-review of the fix diff against the earlier findings |
 | verify | the verifier | a research answer a critical change builds on |
 | research | `light` | one research item when items run in parallel |
-| gather | `light` | read-only lookups |
 
 - Each subagent runs on its role's model and effort from the model line the session gets at start ([Model map](plugins.md#model-map)). A host without the plugin's agents briefs a general subagent with the agent's lines ([Hosts](plugins.md#hosts)).
 - Each subagent starts fresh: it sees its brief and the code, not the session's history.

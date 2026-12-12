@@ -15,7 +15,7 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const plugin = join(root, 'plugins/cedarloom');
 
 // The role whose model each agent runs on; verify runs on the verifier, the strongest reviewer.
-const ROLES = { gather: 'light', recheck: 'light', research: 'light', review: 'review', verify: 'review' };
+const ROLES = { recheck: 'light', research: 'light', review: 'review', verify: 'review' };
 // Per hook script, the tool its PreToolUse entry guards on each host; null leaves the script out on that host. Codex runs no
 // question switch: it has no question or plan tool to refuse and no prompt-expansion hook.
 const TOOLS = {

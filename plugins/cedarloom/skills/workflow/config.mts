@@ -1139,7 +1139,7 @@ function main() {
   const verifier = host === 'claude' ? model(result.verifier) : fallback;
   if (hook) {
     // Kept short, as it loads in every session. Claude Code shows systemMessage to the user as a warning, not as a hook failure.
-    const roles = `CedarLoom model roles: build ${onHost(result.models.build)} (a session CedarLoom starts; yours runs on your model), reviewers ${result.models.review.map(runs).join('; ')} (each reviews: one on a model of this host or as review agent in a review subagent; another by its run line from config.mts --json), verifier ${verifier} (verify, and the recheck when critical), light ${onHost(result.models.light)} (gather, research, recheck). Critical work runs this host's reviewers and the verifier at effort high, or their own when higher.`;
+    const roles = `CedarLoom model roles: build ${onHost(result.models.build)} (a session CedarLoom starts; yours runs on your model), reviewers ${result.models.review.map(runs).join('; ')} (each reviews: one on a model of this host or as review agent in a review subagent; another by its run line from config.mts --json), verifier ${verifier} (verify, and the recheck when critical), light ${onHost(result.models.light)} (research). Critical work runs this host's reviewers and the verifier at effort high, or their own when higher.`;
     // The host notes: what differs per host, which the shared rules, skills and agents leave out.
     const notes = readFileSync(fileURLToPath(new URL(`../../hosts/${host}.md`, import.meta.url)), 'utf8').trim();
     const additionalContext = [...warnings.map(({ layer }) => `CedarLoom config: the ${layer} config was refused and left out.`), roles, notes].join('\n');

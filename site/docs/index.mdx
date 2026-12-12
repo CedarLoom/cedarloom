@@ -82,7 +82,7 @@ Codex, updates and the full requirements: [Get started](/reference#install).
 
 Before Claude edits anything, it decides what a mistake could break (the risk class) and writes one line you can check, such as `Risk: elevated (dependency major)`:
 
-- **routine** and **elevated**: build, one review, one fix, then the pull request and its checks until it is merged or handed off.
+- **routine** and **elevated**: build, one review, up to two fix rounds, then the pull request and its checks until it is merged or handed off.
 - **critical**, such as security, data or anything that cannot be undone: a spec, one completion check against it, up to 2 review rounds and a security pass.
 
 At the end you get a report with each check and its result. Releases stay with you on GitHub, and so do merges unless you turn them on for the optional watcher.

@@ -146,7 +146,7 @@ node plugins/cedarloom/skills/workflow/config.mts [<project path> | [--repositor
 |---|---|---|
 | `build` | `frontier` | a session CedarLoom starts to build and fix, such as a worker; a session you start builds on your own model |
 | `review` | one reviewer, `frontier` | the reviewers of a change and the docs pass's analysts ([Reviewers](#reviewers)) |
-| `light` | `standard` | lookups, research, the recheck of a fix in the default flow |
+| `light` | `standard` | research |
 
 Each role takes a grade (balanced) or a candidate list (strict):
 
@@ -192,7 +192,7 @@ Each role takes a grade (balanced) or a candidate list (strict):
 - A repo layer (`local` or `project`) may raise `build` or `light` but not lower it: each of its Claude candidates, a grade's by its Claude row, ranks at least the first Claude candidate the layers before it give. Rank: the model first (`haiku`, `sonnet`, `opus`, `fable`), then the effort (`medium`, `high`, `xhigh`, `max`). So a project `standard` under the default `frontier` is refused.
 - A refused file exits 1 with each error, the file that holds it and the key.
 - `--hook` prints the plugin's SessionStart hook output as JSON: a line with the roles, the reviewers and the verifier for the session's context. `--host codex`, `--host antigravity` or `--host opencode` names each graded role's row on that host, else its first candidate there, else the host's default model, and each reviewer as [Reviewers](#reviewers) picks it. That host's notes (`hosts/<host>.md`, `claude` without `--host`) follow the line. A refused user config or project config does not fail the session: the hook names the file and its first error, cut at 300 characters, in a warning to you (`systemMessage`, [hooks reference](https://code.claude.com/docs/en/hooks#json-output)), leaves that file out and exits 0. The session's context gets only a fixed line that the file was left out, never the file's text. Leaving out the user config also leaves out its local config. The other modes and the watcher still refuse the file. A project config with only ignored keys against it is not left out: the warning names those keys: a newer version's setting needs a plugin update, a stale key its removal.
-- The plugin's Claude Code agent files carry their role's default `model` and `effort`: `review` on `review`; `gather`, `research` and `recheck` on `light`; `verify`, which checks research answers a critical change builds on, on the verifier at effort `high`. The skill lint refuses a literal model value (`--model opus`, `model: opus`, `"model": "opus"`, model `` `opus` ``, a model name next to an effort level) in the plugin outside the defaults file, the resolver, the schema, the agent files, tests and evals.
+- The plugin's Claude Code agent files carry their role's default `model` and `effort`: `review` on `review`; `research` and `recheck` on `light`; `verify`, which checks research answers a critical change builds on, on the verifier at effort `high`. The skill lint refuses a literal model value (`--model opus`, `model: opus`, `"model": "opus"`, model `` `opus` ``, a model name next to an effort level) in the plugin outside the defaults file, the resolver, the schema, the agent files, tests and evals.
 
 ### Reviewers
 
@@ -280,7 +280,7 @@ Every switch except the features and one environment variable is a Claude Code s
 - A copy loaded with `--plugin-dir` has its own key, `cedarloom@inline`, which the `@cedarloom` key does not reach. With only `"cedarloom@inline": false` the installed copy loads instead; set both keys to `false` to remove the plugin ([CLI reference](https://code.claude.com/docs/en/plugins/cli-reference)).
 - The `workflow` skill: `Skill(cedarloom:workflow)` blocks the skill by its plugin name, `Skill(skill:workflow)` by any of its names ([Restrict Claude's skill access](https://code.claude.com/docs/en/skills)). It is the only skill of the plugin the model can call on its own. `/cedarloom:research` loads it first and stops when that load is refused.
 - The typed entries `away`, `spec` and `research` set `disable-model-invocation: true`: the model cannot call them through the Skill tool, but typing the slash command still starts each, and a `Skill` deny rule does not stop that. Switch them off with `enabledPlugins`, or `away` with `features.away`; the `workflow` skill deny stops `research`, not `away` and `plan`.
-- One agent: `Agent(cedarloom:<agent>)`, with the agents `gather`, `recheck`, `research`, `review` and `verify` ([Subagents](https://code.claude.com/docs/en/sub-agents)). A denied call comes back to the model as a tool error naming the rule; a headless run does not list it in `permission_denials`.
+- One agent: `Agent(cedarloom:<agent>)`, with the agents `recheck`, `research`, `review` and `verify` ([Subagents](https://code.claude.com/docs/en/sub-agents)). A denied call comes back to the model as a tool error naming the rule; a headless run does not list it in `permission_denials`.
 
 ## Code Mode (optional)
 

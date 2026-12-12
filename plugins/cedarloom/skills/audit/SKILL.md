@@ -12,7 +12,7 @@ Arguments: $ARGUMENTS (Codex: the text after the skill name). `fix` as the first
 
 ## Report mode
 
-The reading runs in a fresh read-only subagent, so it cannot edit and its file text stays out of the session: the plugin's `gather` agent (host notes name its form; a host without the plugin's agents: a general subagent told to read only), on the session's model where the host lets you pick one. Brief it with the repository root, the target, the skill folder (Claude Code: `${CLAUDE_SKILL_DIR}`) and this order: follow Rules, Steps and Report of `<skill folder>/SKILL.md` and return the report as the final message.
+The reading runs in a fresh subagent told to read only, so its file text stays out of the session: your host's built-in read-only subagent, else a general one, on the session's model where the host lets you pick one. A host may still let it run shell commands, so check `git status --porcelain` before and after it: a change it made is reported and left for the user. Brief it with the repository root, the target, the skill folder (Claude Code: `${CLAUDE_SKILL_DIR}`) and this order: follow Rules, Steps and Report of `<skill folder>/SKILL.md` and return the report as the final message.
 
 When it returns, give the findings with the action `remove` to a second fresh read-only subagent: only the paths, lines and claims, not the reasoning, and ask it to disprove each. Drop what it disproves, renumber, and show the report.
 

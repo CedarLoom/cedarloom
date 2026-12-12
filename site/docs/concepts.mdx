@@ -37,16 +37,15 @@ In depth: [The risk line](../../docs/workflow.md#the-risk-line)
 
 The session you talk to plans, builds and fixes the change itself. Checks go to helper agents: subagents that start without your session's history and judge the work only by what they can read in the code.
 
-- **Default flow** (routine and elevated): one review, one fix and a recheck of that fix, then the pull request. The session watches the pull request's checks and fixes a red check at most twice. It answers each trusted review comment once. It stops when the pull request is merged or handed off with a reason. Findings left over: a Blocking one keeps the pull request open for you, an Important one becomes a follow-up issue, and nits are dropped. A change with no behavior (docs, comments, renames) skips the review.
+- **Default flow** (routine and elevated): one review, then up to two fix rounds, each fix reviewed by the reviewers that raised its findings, then the pull request. The session watches the pull request's checks and fixes a red check at most twice. It answers each trusted review comment once. It stops when the pull request is merged or handed off with a reason. Findings left over: a Blocking one keeps the pull request open for you, an Important one becomes a follow-up issue, and nits are dropped. A change with no behavior (docs, comments, renames) skips the review.
 - **Critical flow**: a spec with an acceptance table; after the build, one completion check where the review marks each row met or not met, with up to 2 rounds and a security review.
 
 | Helper | What it does |
 |---|---|
 | review | looks for bugs before the pull request |
-| recheck | reviews a fix against the earlier findings |
+| recheck | reviews a fix of a critical change against the earlier findings |
 | verify | checks a research answer a critical change builds on |
 | research | researches one item when research runs items in parallel |
-| gather | looks things up, read-only |
 
 The task ends with a report that names each check's command and result.
 
@@ -98,7 +97,7 @@ Before it pushes, the session that built a change has fresh review subagents che
 
 <ReviewLoop />
 
-The reviewers rank each finding Blocking, Important or Minor. A Blocking or Important finding gets one fix and its re-review in the same session; findings left after that come to you. Minor findings are listed, not fixed. A finding on code the change neither made nor exposed is tagged Pre-existing and becomes a follow-up issue.
+The reviewers rank each finding Blocking, Important or Minor. A Blocking or Important finding gets a fix and its re-review in the same session, two rounds at most; findings left after that come to you. Minor findings are listed, not fixed. A finding on code the change neither made nor exposed is tagged Pre-existing and becomes a follow-up issue.
 
 In depth: [The review loop](../../docs/review-loop.md), [Reviewers](/reference/plugins#reviewers)
 
@@ -113,7 +112,7 @@ Each term of CedarLoom has one meaning, given here. Other pages link to this one
 | Worker | A Claude Code, Codex or Antigravity session started in a runtime. It builds one issue, or fixes one pull request or security alert, in its own worktree, and opens or updates the pull request. |
 | Coordinator | The session of `/cedarloom:coordinate`: it turns a goal into issues, starts one worker per issue and tracks them. Where `readyIssues` is on, the watcher starts one for ready issues. |
 | Assistant | The skill `/cedarloom:assistant`, which any Claude Code, Codex, Antigravity or OpenCode session can load. It reports the watcher's state, files issues you ask for and marks an issue ready on your word. It starts no worker itself. |
-| Subagent | A helper agent a session starts for one check or lookup: review, recheck, verify, research or gather. It sees only its brief and the code. |
+| Subagent | A helper agent a session starts for one check or lookup: review, recheck, verify or research. It sees only its brief and the code. |
 | Ready issue | An open issue with the ready label, `readyIssues.label` (default `cl:ready`), added by someone with write access. Where `readyIssues` is on, the watcher has a coordinator build it. |
 | `cl:session` | A label: a session holds this pull request or issue. The watcher leaves it alone until the label is removed, or, on a pull request with no CedarLoom worker on it, until it has not changed for `sessionHours` (default 2). |
 | `needs-owner` | A label: the owner decides and merges. Until you answer or remove the label, the watcher starts follow-ups only for a merge conflict or a failed check. |
@@ -154,7 +153,7 @@ Each term of CedarLoom has one meaning, given here. Other pages link to this one
 | Term | Meaning |
 |---|---|
 | Risk class | Routine, elevated or critical: the worst a mistake could do ([above](#kind-and-risk-class)). |
-| Default flow, critical flow | The two ways a change is checked: one review and one fix for routine and elevated, a spec and a completion check against it for critical ([above](#the-two-flows)). |
+| Default flow, critical flow | The two ways a change is checked: one review and up to two fix rounds for routine and elevated, a spec and a completion check against it for critical ([above](#the-two-flows)). |
 | Guardrail | A hook that stops a session that forgets a rule, such as the GitHub guard. It refuses only what it recognizes and can be worked around. |
 | Boundary | What holds even when a session misbehaves: GitHub rulesets and required checks, sensitive paths, scoped tokens and an isolated environment. |
 
