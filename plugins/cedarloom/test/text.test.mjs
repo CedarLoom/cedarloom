@@ -152,6 +152,11 @@ test('a done count other than the issue\'s exits 1 naming both counts, in pr and
   const body = (rows) => `## Summary\n\nThe theme changes.\n\n## Done when\n\n${rows}\n## Linked issue\n\nCloses acme/app#7\n`;
   assert.deepEqual(run(['check', 'body.md', '--issue', 'issue.md'], { 'issue.md': issue, 'body.md': body('- **Met:** Dark.\n- **Met:** Contrast.\n') }), { status: 1, stderr: 'done: 2 rows, the issue has 3 Done when items\n' });
   assert.deepEqual(run(['check', 'body.md', '--issue', 'issue.md'], { 'issue.md': issue, 'body.md': body('- **Met:** Dark.\n- **Met:** Contrast.\n- **Not met:** Logo, the design waits.\n') }), { status: 0, stderr: '' });
+  // A template's guidance comment under the heading, in the issue and in the body, is no row and ends no part.
+  const guided = (text) => text.replace(/(Done when:?\*{0,2}\n)/, '$1<!-- One line per item. -->\n');
+  const three = body('- **Met:** Dark.\n- **Met:** Contrast.\n- **Met:** Logo.\n');
+  assert.deepEqual(run(['check', 'body.md', '--issue', 'issue.md'], { 'issue.md': guided(issue), 'body.md': three }), { status: 0, stderr: '' });
+  assert.deepEqual(run(['check', 'body.md', '--issue', 'issue.md'], { 'issue.md': issue, 'body.md': guided(three) }), { status: 0, stderr: '' });
 });
 
 test('check refuses a template closing line left empty', () => {

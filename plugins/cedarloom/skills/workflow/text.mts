@@ -164,10 +164,10 @@ export const check = (text: string, template = '', issue?: string) => {
 
 const outsideCode = (body: string) => body.replace(/\r\n?/g, '\n').replace(/```[\s\S]*?```|~~~[\s\S]*?~~~/g, ' ');
 
-// The items of a text's Done when part (a label or a heading), outside code: an issue's done items or a pull request's done rows.
+// The items of a text's Done when part (a label or a heading), outside code and HTML comments: an issue's done items or a pull request's done rows.
 const doneItems = (body: string): string[] => {
   // The Done when part runs to the first line at the margin that is neither blank nor a list item: a heading or the next label.
-  const part = /^[#*_ \t]*Done when\b[^\n]*\n([\s\S]*?)(?=^(?![ \t]|[-*+][ \t]|\d+[.)][ \t]|$)|(?![\s\S]))/im.exec(outsideCode(body))?.[1] ?? '';
+  const part = /^[#*_ \t]*Done when\b[^\n]*\n([\s\S]*?)(?=^(?![ \t]|[-*+][ \t]|\d+[.)][ \t]|$)|(?![\s\S]))/im.exec(uncommented(outsideCode(body)))?.[1] ?? '';
   const bullet = /^([ \t]*)(?:[-*+]|\d+[.)])[ \t]/;
   const top = Math.min(...part.split('\n').map((line) => bullet.exec(line)?.[1]?.length ?? Infinity));
   // An item holds its wrapped lines and sub-items.
