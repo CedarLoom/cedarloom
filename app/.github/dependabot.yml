@@ -23,9 +23,10 @@ updates:
     schedule: { interval: weekly }
     cooldown: { default-days: 3 }
     commit-message: { prefix: chore, include: scope }
-  # The pnpm that CI and the dev container install.
+  # The pnpm that CI and the dev container install; only pnpm, as the entry for / updates the root catalog.
   - package-ecosystem: npm
     directory: /.github/pnpm
+    allow: [{ dependency-name: pnpm }]
     schedule: { interval: weekly }
     cooldown: { default-days: 3 }
     commit-message: { prefix: chore, include: scope }

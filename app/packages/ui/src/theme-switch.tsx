@@ -1,7 +1,6 @@
 import { Button, Kbd, useComputedColorScheme, useMantineColorScheme } from '@mantine/core';
-import { useHotkeys } from '@mantine/hooks';
 import { Moon } from 'lucide-react';
-import { type ReactNode, useEffect } from 'react';
+import { type ReactNode, useEffect, useEffectEvent } from 'react';
 import { text } from './message.ts';
 
 /** The dark theme on or off, also by the key t; until switched, the theme follows the system setting. */
@@ -13,7 +12,22 @@ export const ThemeSwitch = ({ className }: { className: string }): ReactNode => 
     document.documentElement.dataset['theme'] = scheme;
   }, [scheme]);
   const toggle = (): void => setColorScheme(scheme === 'dark' ? 'light' : 'dark');
-  useHotkeys([['t', toggle]]);
+  // @mantine/hooks is only @mantine/core's peer, so the key t is listened for here.
+  const onKeyDown = useEffectEvent((event: KeyboardEvent): void => {
+    const { target } = event;
+    const typing =
+      target instanceof HTMLElement &&
+      (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName));
+    if (typing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.key.toLowerCase() !== 't') {
+      return;
+    }
+    event.preventDefault();
+    toggle();
+  });
+  useEffect(() => {
+    document.documentElement.addEventListener('keydown', onKeyDown);
+    return () => document.documentElement.removeEventListener('keydown', onKeyDown);
+  }, []);
   return (
     <Button
       className={className}
