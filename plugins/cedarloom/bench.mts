@@ -9,7 +9,7 @@
 //        node bench.mts list | suggest
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { appendFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { appendFileSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -331,7 +331,7 @@ export async function runSuite(suite: Suite, { repo, k, now = () => new Date(), 
 }
 
 // A suite folder holds one file per suite, <name>.json: the user's in the user config folder, a project's in .cedarloom/bench of its
-// repository.
+// repository, never through a link there: a cloned repository could point it outside itself.
 type Scope = 'user' | 'project';
 const SCOPES: Scope[] = ['user', 'project'];
 const SUITE_NAME = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
@@ -339,6 +339,9 @@ function suiteFolder(scope: Scope, env: Env): string {
   if (scope === 'user') return join(configHome(env), 'cedarloom', 'bench');
   let top: string;
   try { top = git(process.cwd(), 'rev-parse', '--show-toplevel'); } catch { throw new Error('the project suite folder: the current folder is in no git repository'); }
+  for (const folder of [join(top, '.cedarloom'), join(top, '.cedarloom', 'bench')]) {
+    try { if (!lstatSync(folder).isDirectory()) throw new Error(`the project suite folder: ${folder} is no folder but a link or a file`); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; }
+  }
   return join(top, '.cedarloom', 'bench');
 }
 
@@ -361,19 +364,20 @@ function writeSuite(file: string, doc: Doc) {
   renameSync(temporary, file);
 }
 
-type Pr = { title: string; merged: boolean; mergedAt: string | null; baseRefOid: string };
+type Pr = { title: string; merged: boolean; mergedAt: string | null; baseRefOid: string; baseRepository: { nameWithOwner: string } | null };
 export type Issue = { title: string; body: string; closedByPullRequestsReferences: { nodes: Pr[] } };
-const ISSUE_FIELDS = 'title body closedByPullRequestsReferences(first: 20, includeClosedPrs: true) { nodes { title merged mergedAt baseRefOid } }';
+const ISSUE_FIELDS = 'title body closedByPullRequestsReferences(first: 20, includeClosedPrs: true) { nodes { title merged mergedAt baseRefOid baseRepository { nameWithOwner } } }';
 // A conventional title's type: feat in feat(cli)!: ...
 const KIND = /^(\w+)(?:\([^)\n]*\))?!?:/;
 
 // The bench task of issue ref: its body the prompt, the Check: commands of its Done when items the success criteria, the base
-// commit of the newest merged pull request that closes it the start, and as tags its kind (the conventional type of its title, else
+// commit of the newest merged pull request of its repository that closes it the start, and as tags its kind (the conventional type of its title, else
 // of that pull request's) and its Size. Throws each reason it cannot be one.
 export function taskOf(ref: string, issue: Issue): Task {
   const body = issue.body.replace(/\r\n?/g, '\n').trim();
-  const checks = doneItems(body).flatMap((item) => CHECK.exec(item)?.slice(1, 2) ?? []);
-  const pr = issue.closedByPullRequestsReferences.nodes.filter((p) => p.merged).toSorted((a, b) => (a.mergedAt ?? '').localeCompare(b.mergedAt ?? '')).at(-1);
+  const checks = doneItems(body).flatMap((item) => [...item.matchAll(new RegExp(CHECK.source, 'g'))].map((m) => m[1]!));
+  const repo = ref.split('#')[0]!.toLowerCase();
+  const pr = issue.closedByPullRequestsReferences.nodes.filter((p) => p.merged && p.baseRepository?.nameWithOwner.toLowerCase() === repo).toSorted((a, b) => (a.mergedAt ?? '').localeCompare(b.mergedAt ?? '')).at(-1);
   const reasons = [...(checks.length ? [] : ['its Done when items hold no Check: command']), ...(pr ? [] : ['no merged pull request closes it'])];
   if (!pr || reasons.length) throw new Error(`${ref} is no bench task: ${reasons.join(', and ')}`);
   const kind = KIND.exec(issue.title)?.[1] ?? KIND.exec(pr.title)?.[1];
@@ -391,7 +395,7 @@ function issuesOf(repo: string, numbers: number[]): { name: string; found: Map<n
     const part = numbers.slice(i, i + 50);
     const query = `query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { nameWithOwner ${part.map((n) => `i${n}: issue(number: ${n}) { ${ISSUE_FIELDS} }`).join(' ')} } }`;
     // gh exits 1 when an alias fails and still prints the rest: that issue is left out.
-    const out = spawnSync(program('gh'), ['api', 'graphql', '-f', `query=${query}`, '-f', `owner=${owner}`, '-f', `name=${name}`], { encoding: 'utf8', maxBuffer: 2 ** 30 });
+    const out = spawnSync(program('gh'), ['api', 'graphql', '-f', `query=${query}`, '-f', `owner=${owner}`, '-f', `name=${name}`], { encoding: 'utf8', maxBuffer: 2 ** 30, timeout: 120_000, killSignal: 'SIGKILL', windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
     let data: unknown = null;
     try { data = (JSON.parse(out.stdout) as Doc)['data']; } catch { /* no JSON: the error below */ }
     const repository = isObject(data) ? data['repository'] : null;
@@ -411,7 +415,8 @@ function buildConfiguration(env: Env): Configuration {
 
 const sameTitle = (t: unknown, ref: string) => isObject(t) && String(t['title']).toLowerCase() === ref.toLowerCase();
 
-// Adds the task of issue ref to the suite; a new suite gets the build configuration. Returns what it did.
+// Adds the task of issue ref to the suite; a new suite gets the build configuration. A suite holds one repository's tasks: bench run
+// starts each at a commit of the repository it runs in. Returns what it did.
 export function addTask(ref: string, suite: string, scope: Scope, env: Env = process.env): string {
   const [repo = '', n = ''] = ref.split('#');
   const { name, found } = issuesOf(repo, [Number(n)]);
@@ -422,11 +427,13 @@ export function addTask(ref: string, suite: string, scope: Scope, env: Env = pro
   const doc = suiteDoc(file) ?? { name: suite, configurations: [buildConfiguration(env)], tasks: [] };
   const tasks = doc['tasks'] as unknown[];
   if (tasks.some((t) => sameTitle(t, task.title))) throw new Error(`${file}: ${task.title} is in the suite already`);
+  const other = tasks.find((t) => isObject(t) && String(t['title']).split('#')[0]!.toLowerCase() !== name.toLowerCase());
+  if (other) throw new Error(`${file}: the suite holds tasks of ${escaped(String((other as Doc)['title']).split('#')[0]!)}, not ${name}; add ${task.title} to another suite`);
   writeSuite(file, { ...doc, tasks: [...tasks, task] });
-  return [`added ${task.title} to ${file}, starting at ${task.startingRepoRefs[0]}, tags ${task.tags.join(' ') || 'none'}; bench run runs its checks as shell commands:`, ...task.successCriteria.map((c) => `  ${escaped(c)}`)].join('\n');
+  return [`added ${task.title} to ${file}, starting at ${task.startingRepoRefs[0]}, tags ${escaped(task.tags.join(' ')) || 'none'}; bench run runs its checks as shell commands:`, ...task.successCriteria.map((c) => `  ${escaped(c)}`)].join('\n');
 }
 
-// Takes the task of issue ref out of the suite. A suite keeps one task at least: the last one goes with the suite file.
+// Takes the task of issue ref out of the suite. A suite keeps one task at least: it refuses the last one.
 export function removeTask(ref: string, suite: string, scope: Scope, env: Env = process.env): string {
   const file = join(suiteFolder(scope, env), `${suite}.json`);
   const doc = suiteDoc(file);
@@ -451,10 +458,10 @@ export function listSuites(env: Env = process.env): { lines: string[]; refused: 
       const file = join(folder, f);
       try {
         const suite = suiteOf(suiteDoc(file), file);
-        lines.push(`${scope} ${suite.name} (${file}): ${suite.tasks.length} tasks`, ...suite.tasks.map((t) => `  ${escaped(t.title)}${t.tags.length ? `  ${escaped(t.tags.join(' '))}` : ''}`));
+        lines.push(`${scope} ${escaped(suite.name)} (${escaped(file)}): ${suite.tasks.length} tasks`, ...suite.tasks.map((t) => `  ${escaped(t.title)}${t.tags.length ? `  ${escaped(t.tags.join(' '))}` : ''}`));
       } catch (e) {
         refused++;
-        lines.push(`${scope} ${file}: refused: ${escaped((e as Error).message)}`);
+        lines.push(`${scope} ${escaped(file)}: refused: ${escaped((e as Error).message)}`);
       }
     }
   }
@@ -462,15 +469,18 @@ export function listSuites(env: Env = process.env): { lines: string[]; refused: 
 }
 
 // The merged tasks of the watcher's task log that add would take, by kind, size and whether they merged on the first try, as a
-// table; it reads the issues from GitHub and writes nothing.
-export function suggest(): string[] {
+// table, and why a repository's issues went unread; it reads the issues from GitHub and writes nothing.
+export function suggest(): { lines: string[]; unread: string[] } {
   const byIssue = new Map<string, { repo: string; issue: number; first: boolean }>();
   for (const t of fold(read(tasksFile())).toSorted((a, b) => (a.end ?? '').localeCompare(b.end ?? ''))) {
     if (t.outcome === 'merged' && Number.isSafeInteger(t.issue) && t.issue! > 0 && REPO_NAME.test(t.repo)) byIssue.set(`${t.repo.toLowerCase()}#${t.issue}`, { repo: t.repo, issue: t.issue!, first: firstTry(t) });
   }
   const rows: string[][] = [];
+  const unread: string[] = [];
   for (const tasks of Map.groupBy(byIssue.values(), (t) => t.repo.toLowerCase()).values()) {
-    const { name, found } = issuesOf(tasks[0]!.repo, tasks.map((t) => t.issue));
+    let got: ReturnType<typeof issuesOf>;
+    try { got = issuesOf(tasks[0]!.repo, tasks.map((t) => t.issue)); } catch (e) { unread.push(`${tasks[0]!.repo}: issues unread: ${(e as Error).message}`); continue; }
+    const { name, found } = got;
     for (const t of tasks) {
       const issue = found.get(t.issue);
       let task: Task;
@@ -479,11 +489,11 @@ export function suggest(): string[] {
       rows.push([escaped(tag('kind')), escaped(tag('size')), t.first ? 'one' : 'several', task.title, escaped(issue.title)]);
     }
   }
-  if (!rows.length) return ['no merged task of the task log has a Check: command and a merged pull request'];
+  if (!rows.length) return { lines: ['no merged task of the task log has a Check: command and a merged pull request'], unread };
   rows.sort((a, b) => a[0]!.localeCompare(b[0]!) || a[1]!.localeCompare(b[1]!) || (a[2] === b[2] ? 0 : a[2] === 'one' ? -1 : 1) || a[3]!.localeCompare(b[3]!, 'en', { numeric: true }));
   const table = [['KIND', 'SIZE', 'TRIES', 'TASK', 'TITLE'], ...rows];
   const widths = table[0]!.map((_, i) => Math.max(...table.map((r) => r[i]!.length)));
-  return table.map((r) => r.map((v, i) => v.padEnd(widths[i]!)).join('  ').trimEnd());
+  return { lines: table.map((r) => r.map((v, i) => v.padEnd(widths[i]!)).join('  ').trimEnd()), unread };
 }
 
 const USAGE = 'usage: node bench.mts run [<suite file>] [--k <n>], add|remove <owner/repo#n> [--suite <name>] [--scope user|project], list or suggest';
@@ -504,7 +514,13 @@ async function main() {
   }
   if (command === 'list' || command === 'suggest') {
     if (given !== undefined || options.length) throw new Error(USAGE);
-    if (command === 'suggest') { console.log(suggest().join('\n')); return; }
+    if (command === 'suggest') {
+      const { lines, unread } = suggest();
+      console.log(lines.join('\n'));
+      for (const line of unread) console.error(line);
+      if (unread.length) process.exitCode = 1;
+      return;
+    }
     const { lines, refused } = listSuites();
     console.log(lines.join('\n'));
     if (refused) process.exitCode = 1;

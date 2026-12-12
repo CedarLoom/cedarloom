@@ -851,12 +851,13 @@ test('cli: measures repo filter prints only that repository\'s numbers, case asi
 });
 
 const BASE = 'a'.repeat(40);
-const pr = (merged, baseRefOid = BASE) => ({ title: 'feat(cli): widgets list', merged, mergedAt: merged ? '2026-11-02T00:00:00Z' : null, baseRefOid });
+const pr = (merged, baseRefOid = BASE, repo = 'acme/widget') => ({ title: 'feat(cli): widgets list', merged, mergedAt: merged ? '2026-11-02T00:00:00Z' : null, baseRefOid, baseRepository: { nameWithOwner: repo } });
 const done = (items, size = 'M') => `**Goal:** Widgets.\r\n\r\n**Done when:**\r\n${items.map((i) => `- ${i}`).join('\r\n')}\r\n\r\n**Size:** ${size}\r\n`;
-// The issues of acme/widget a fake gh's GraphQL call returns: 5 merged with two checks, 6 merged without one, 7 with checks and no merged
+// The issues of acme/widget a fake gh's GraphQL call returns: 5 merged with three checks (two in one item, before a further code span)
+// and closed by a later merge in another repository too, 6 merged without one, 7 with checks and no merged
 // pull request, 8 a merged fix of size S. Another issue is one GitHub does not return.
 const ISSUES = {
-  5: { title: 'feat(cli): widgets list', body: done(['It lists. Check: `node --test test/list.test.mjs`', 'A note.', 'It writes. Check: `test -f widgets.json`']), closedByPullRequestsReferences: { nodes: [pr(false, 'b'.repeat(40)), pr(true)] } },
+  5: { title: 'feat(cli): widgets list', body: done(['It lists. Check: `node --test test/list.test.mjs`', 'A note.', 'It writes. Check: `test -f widgets.json` and Check: `grep -q w widgets.json` in `src/`']), closedByPullRequestsReferences: { nodes: [pr(false, 'b'.repeat(40)), pr(true), { ...pr(true, 'c'.repeat(40), 'other/fork'), mergedAt: '2026-11-03T00:00:00Z' }] } },
   6: { title: 'feat: widgets', body: done(['It lists.']), closedByPullRequestsReferences: { nodes: [pr(true)] } },
   7: { title: 'feat: widgets', body: done(['It lists. Check: `true`']), closedByPullRequestsReferences: { nodes: [pr(false)] } },
   8: { title: 'Widget count', body: done(['It counts. Check: `true`'], 'S'), closedByPullRequestsReferences: { nodes: [{ ...pr(true), title: 'fix: widget count' }] } },
@@ -887,8 +888,8 @@ if (!repository || numbers.some((n) => !issues[n])) { console.error('GraphQL: Co
 
 const TASK5 = {
   title: 'acme/widget#5',
-  prompt: '**Goal:** Widgets.\n\n**Done when:**\n- It lists. Check: `node --test test/list.test.mjs`\n- A note.\n- It writes. Check: `test -f widgets.json`\n\n**Size:** M',
-  successCriteria: ['node --test test/list.test.mjs', 'test -f widgets.json'],
+  prompt: '**Goal:** Widgets.\n\n**Done when:**\n- It lists. Check: `node --test test/list.test.mjs`\n- A note.\n- It writes. Check: `test -f widgets.json` and Check: `grep -q w widgets.json` in `src/`\n\n**Size:** M',
+  successCriteria: ['node --test test/list.test.mjs', 'test -f widgets.json', 'grep -q w widgets.json'],
   startingRepoRefs: [BASE],
   tags: ['kind:feat', 'size:M'],
 };
