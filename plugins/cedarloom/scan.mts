@@ -6,6 +6,7 @@ import { createReadStream, readdirSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { parseArgs } from 'node:util';
+import { accountHash } from './account.mts';
 import { hookSettings, USAGE_REPO, usageRepo } from './skills/workflow/config.mts';
 
 const HELP = `Usage scan: counts what your agents used, from the session transcripts of Claude Code in \${CLAUDE_CONFIG_DIR:-~/.claude}/projects,
@@ -264,7 +265,7 @@ async function scan(args: string[], scores: boolean) {
           passed.add(session);
         }
         note(session, line?.cwd);
-        if (typeof line?.accountUuid === 'string') accounts.set(session, (account = createHash('sha256').update(line.accountUuid).digest('hex').slice(0, 12)));
+        if (typeof line?.accountUuid === 'string') accounts.set(session, (account = accountHash(line.accountUuid)));
         const day = dayOf(line?.timestamp);
         if (!line || !day) continue;
         const message = line.message;

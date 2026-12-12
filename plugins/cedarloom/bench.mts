@@ -11,27 +11,30 @@ import { isAbsolute, join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { args, flags, PROGRAMS, refuseBranchHooks, workerOf, type Worker } from './adapter/hosts.mts';
+import { accountHash } from './account.mts';
+import { flags, workerOf } from './adapter/hosts.mts';
 import { composeProject, git, program, workerEnv, workerSettings } from './adapter/plain.mts';
 import { resolveConfig } from './skills/workflow/config.mts';
 
 type Env = Record<string, string | undefined>;
 type Doc = Record<string, unknown>;
 
-// The hosts a bench run streams its tokens from, to stop it at its cap.
-const BENCH_HOSTS = ['claude', 'codex'] as const;
+// The host a bench run runs on: Claude Code streams each message's tokens, so a run stops at its cap. shortcut: Codex reports its tokens
+// only when its turn ends, too late for the cap; add it with a live count.
+const BENCH_HOST = 'claude';
 // A harness variant switches off one layer of the full harness: ponytail (a worker plugin), the always-loaded working rules or the
 // workflow's review and fix steps.
 export const VARIANTS = ['full', 'no-ponytail', 'no-rules', 'no-review'] as const;
 type Variant = (typeof VARIANTS)[number];
-export type Configuration = { host: (typeof BENCH_HOSTS)[number]; model: string; effort?: string; variant: Variant };
+export type Configuration = { host: typeof BENCH_HOST; model: string; effort?: string; variant: Variant };
 // A task and a suite by the names of the Open Factory Spec: successCriteria holds the task's checks, startingRepoRefs its commit.
 export type Task = { title: string; prompt: string; successCriteria: string[]; startingRepoRefs: string[]; tags: string[] };
 export type Suite = { name: string; configurations: Configuration[]; tasks: Task[]; tokenCap: number };
 type Tokens = { input_tokens: number; output_tokens: number; cache_creation_input_tokens: number; cache_read_input_tokens: number };
 // One line of bench.jsonl. checks: each check's exit status in order, null for one stopped at its time limit; none for a run that was
-// capped or timed out. account: the hash of the signed-in Claude account, as the usage scan names it; null on Codex or when unread.
-export type Run = { at: string; suite: string; task: string; configuration: Configuration; run: number; solved: boolean; capped: boolean; timedOut: boolean; checks: (number | null)[]; account: string | null; tokens: Tokens; wallMs: number };
+// capped, timed out or failed. error: why the worker failed (its error result, or no result), which stops the suite. account: the
+// hash of the signed-in Claude account, as the usage scan names it; null when unread.
+export type Run = { at: string; suite: string; task: string; configuration: Configuration; run: number; solved: boolean; capped: boolean; timedOut: boolean; error: string | null; checks: (number | null)[]; account: string | null; tokens: Tokens; wallMs: number };
 
 // A run's tokens past this cap (input, output and cache writes, as the watcher's usage cap counts them) stop it unsolved.
 const TOKEN_CAP = 2_000_000;
@@ -68,11 +71,10 @@ export function suiteOf(doc: unknown, file: string): Suite {
   if (!Array.isArray(doc['configurations']) || !doc['configurations'].length) found.push('configurations: must be a non-empty list');
   else for (const [i, c] of doc['configurations'].entries()) {
     const at = `configurations[${i}]`;
-    if (!isObject(c) || !BENCH_HOSTS.includes(c['host'] as Configuration['host']) || !text(c['model'])) { found.push(`${at}: must hold host (${BENCH_HOSTS.join(' or ')}) and model`); continue; }
+    if (!isObject(c) || c['host'] !== BENCH_HOST || !text(c['model'])) { found.push(`${at}: must hold host (${BENCH_HOST}) and model`); continue; }
     const variant = c['variant'] ?? 'full';
     if (!VARIANTS.includes(variant as Variant)) { found.push(`${at}.variant: must be one of ${VARIANTS.join(', ')}`); continue; }
-    if (variant === 'no-ponytail' && c['host'] !== 'claude') { found.push(`${at}.variant: no-ponytail is for claude, whose worker plugins hold ponytail`); continue; }
-    try { workerOf({ host: c['host'] as string, model: c['model'] as string, effort: c['effort'] as string | undefined }); } catch (e) { found.push(`${at}: ${(e as Error).message.replace(/^usage: /, '')}`); continue; }
+    try { workerOf({ host: BENCH_HOST, model: c['model'] as string, effort: c['effort'] as string | undefined }); } catch (e) { found.push(`${at}: ${(e as Error).message.replace(/^usage: /, '')}`); continue; }
     const configuration = { host: c['host'], model: c['model'], ...(c['effort'] === undefined ? {} : { effort: c['effort'] }), variant } as Configuration;
     if (configurations.some((o) => sameConfiguration(o, configuration))) found.push(`${at}: ${labelOf(configuration)} is named twice`);
     else configurations.push(configuration);
@@ -105,9 +107,10 @@ export function harness(variant: Variant, user: Doc, plugins: string[], prompt: 
   return full;
 }
 
-// The cell of runs: pass@k (any run solved), pass^k (every run solved), the tokens per solved task by host and account (each
-// account's tokens over the cell's solved runs, null with none solved) and the mean wall time of a run.
-export function cellOf(runs: Run[]) {
+// The cell of runs, a failed run left out: pass@k (any run solved), pass^k (every run solved), the tokens per solved task by host and
+// account (each account's tokens over the cell's solved runs, null with none solved) and the mean wall time of a run.
+export function cellOf(all: Run[]) {
+  const runs = all.filter((r) => r.error === null);
   const solved = runs.filter((r) => r.solved).length;
   const byAccount = new Map<string, { host: string; account: string | null; tokens: number }>();
   for (const r of runs) {
@@ -137,9 +140,17 @@ export function matrix(suite: Suite, runs: Run[]): string {
   return rows.map((r) => r.map((v, i) => v.padEnd(widths[i]!)).join('  ').trimEnd()).join('\n');
 }
 
-// A clone at ref of repo whose origin is a local bare repository holding only that commit's history: no GitHub remote, no later commit.
-function cloneAt(repo: string, ref: string, dir: string): string {
-  const sha = git(repo, 'rev-parse', '--verify', '--end-of-options', `${ref}^{commit}`);
+// Each cell with runs, one line: pass@k, pass^k, the tokens per solved task by host and account, and the mean wall time.
+function details(suite: Suite, runs: Run[]): string[] {
+  return suite.tasks.flatMap((t) => suite.configurations.flatMap((c) => {
+    const m = cellOf(runs.filter((r) => r.task === t.title && sameConfiguration(r.configuration, c)));
+    const tokens = m.tokensPerSolved === null ? 'none solved' : m.tokensPerSolved.map((s) => `${s.host} ${s.account ?? 'unread account'} ${s.tokens}`).join(', ');
+    return m.k ? [`${t.title} ${labelOf(c)}: pass@${m.k} ${m.passAtK}, pass^${m.k} ${m.passHatK}, tokens per solved task ${tokens}, ${Math.round(m.wallMs / 1000)}s a run`] : [];
+  }));
+}
+
+// A clone at sha of repo whose origin is a local bare repository holding only that commit's history: no GitHub remote, no later commit.
+function cloneAt(repo: string, sha: string, dir: string): string {
   git(dir, 'init', '-q', '--bare', '-b', 'main', 'origin.git');
   git(join(dir, 'origin.git'), 'fetch', '-q', repo, `${sha}:refs/heads/main`);
   git(dir, 'clone', '-q', 'origin.git', 'repo');
@@ -173,7 +184,7 @@ function accountOf(env: Env, session: string | null): string | null {
     for (const line of lines) {
       let uuid: unknown;
       try { uuid = (JSON.parse(line) as Doc)['accountUuid']; } catch { continue; }
-      if (typeof uuid === 'string') return createHash('sha256').update(uuid).digest('hex').slice(0, 12);
+      if (typeof uuid === 'string') return accountHash(uuid);
     }
   }
   return null;
@@ -181,79 +192,109 @@ function accountOf(env: Env, session: string | null): string | null {
 
 const usageOf = (u: Doc): Tokens => ({ input_tokens: Number(u['input_tokens']) || 0, output_tokens: Number(u['output_tokens']) || 0, cache_creation_input_tokens: Number(u['cache_creation_input_tokens']) || 0, cache_read_input_tokens: Number(u['cache_read_input_tokens']) || 0 });
 
-// Runs the worker's CLI in clone and counts its tokens as its output streams them: Claude Code's assistant messages, each once by
-// its id, subagents' too, or Codex's completed turns. Past cap, or after timeoutMs, its process group is killed.
-async function work(w: Worker, argv: string[], clone: string, env: Env, cap: number, timeoutMs: number) {
-  const child = spawn(program(PROGRAMS[w.host]), argv, { cwd: clone, env, detached: true, stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true });
+// Runs claude in clone and counts its tokens as its output streams them: its assistant messages, each once by its id, subagents' too.
+// Past cap, after timeoutMs, or when stop is called, its process group is killed. error: the text of an error result, or why there
+// was no result.
+async function work(argv: string[], clone: string, env: Env, cap: number, timeoutMs: number, onStop: (stop: () => void) => void) {
+  const child = spawn(program('claude'), argv, { cwd: clone, env, detached: true, stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true });
   const messages = new Map<string, Tokens>();
-  const turns: Tokens[] = [];
-  let session: string | null = null, capped = false, timedOut = false;
-  const tokens = (): Tokens => [...messages.values(), ...turns].reduce((s, t) => ({ input_tokens: s.input_tokens + t.input_tokens, output_tokens: s.output_tokens + t.output_tokens, cache_creation_input_tokens: s.cache_creation_input_tokens + t.cache_creation_input_tokens, cache_read_input_tokens: s.cache_read_input_tokens + t.cache_read_input_tokens }), usageOf({}));
+  let session: string | null = null, result: Doc | null = null, capped = false, timedOut = false, stopped = false;
+  const tokens = (): Tokens => [...messages.values()].reduce((s, t) => ({ input_tokens: s.input_tokens + t.input_tokens, output_tokens: s.output_tokens + t.output_tokens, cache_creation_input_tokens: s.cache_creation_input_tokens + t.cache_creation_input_tokens, cache_read_input_tokens: s.cache_read_input_tokens + t.cache_read_input_tokens }), usageOf({}));
   const kill = () => { try { process.kill(-child.pid!, 'SIGKILL'); } catch { /* it ended */ } };
+  onStop(() => { stopped = true; kill(); });
   const timer = setTimeout(() => { timedOut = true; kill(); }, timeoutMs);
-  const closed = new Promise<void>((done) => { child.on('close', () => done()); child.on('error', () => done()); });
+  const closed = new Promise<string>((done) => { child.on('close', (code, signal) => done(signal ?? `exit ${code}`)); child.on('error', (e) => done(e.message)); });
   for await (const line of createInterface({ input: child.stdout })) {
     let event: Doc;
     try { event = JSON.parse(line) as Doc; } catch { continue; }
     const message = isObject(event['message']) ? event['message'] : {};
-    if (w.host === 'claude' && event['type'] === 'system' && typeof event['session_id'] === 'string') session ??= event['session_id'];
-    if (w.host === 'claude' && event['type'] === 'assistant' && typeof message['id'] === 'string' && isObject(message['usage'])) messages.set(message['id'], usageOf(message['usage']));
-    if (w.host === 'codex' && event['type'] === 'turn.completed' && isObject(event['usage'])) {
-      const u = usageOf(event['usage']), cached = Number(event['usage']['cached_input_tokens']) || 0;
-      turns.push({ ...u, input_tokens: Math.max(0, u.input_tokens - cached), cache_read_input_tokens: cached });
-    }
+    if (event['type'] === 'system' && typeof event['session_id'] === 'string') session ??= event['session_id'];
+    if (event['type'] === 'assistant' && typeof message['id'] === 'string' && isObject(message['usage'])) messages.set(message['id'], usageOf(message['usage']));
+    if (event['type'] === 'result') result = event;
     if (!capped && spent(tokens()) > cap) { capped = true; kill(); }
   }
-  await closed;
+  const end = await closed;
   clearTimeout(timer);
-  return { tokens: tokens(), account: w.host === 'claude' ? accountOf(env, session) : null, capped, timedOut };
+  const error = capped || timedOut ? null : stopped ? 'interrupted' : result === null ? `claude printed no result (${end})` : result['is_error'] === true ? `claude ended with an error: ${String(result['result'] ?? '').split('\n')[0]}` : null;
+  return { tokens: tokens(), account: accountOf(env, session), capped, timedOut, error };
 }
 
 type Options = { repo: string; k: number; now?: () => Date; log?: (line: string) => void; timeoutMs?: number };
 
-// Runs each task in each configuration k times and appends each run to bench.jsonl as it ends; returns the runs. A run that passes its
-// token cap or its time limit is unsolved and runs no check; any other is solved when each check exits 0.
-export async function runSuite(suite: Suite, { repo, k, now = () => new Date(), log = console.error, timeoutMs = RUN_MS }: Options): Promise<Run[]> {
+// The commit of each task's ref, after the checks a run would fail on, so a suite that cannot run spends nothing: each configuration
+// as a worker of the user config's workerPermissionMode, no-ponytail with a ponytail plugin in workers.plugins, and no-rules against
+// a project config at the commit that turns features.rules on.
+function preflight(suite: Suite, repo: string, config: ReturnType<typeof resolveConfig>): string[] {
+  for (const c of suite.configurations) {
+    workerOf({ host: c.host, 'permission-mode': config.workerPermissionMode, model: c.model, effort: c.effort });
+    if (c.variant === 'no-ponytail' && !config.workers.plugins.some((id) => id.startsWith('ponytail@'))) throw new Error(`${labelOf(c)}: workers.plugins of the user config names no ponytail plugin to switch off`);
+  }
+  return suite.tasks.map((t) => {
+    const ref = t.startingRepoRefs[0]!;
+    let sha: string;
+    try { sha = git(repo, 'rev-parse', '--verify', '--end-of-options', `${ref}^{commit}`); } catch { throw new Error(`${t.title}: startingRepoRefs names ${ref}, no commit of ${repo}`); }
+    if (suite.configurations.some((c) => c.variant === 'no-rules')) {
+      let project: unknown = null;
+      try { project = JSON.parse(git(repo, 'show', `${sha}:cedarloom.json`)); } catch { /* none, or one the run's loader refuses */ }
+      if (isObject(project) && isObject(project['features']) && project['features']['rules'] === true) throw new Error(`${t.title}: the project config at ${ref} turns features.rules on, which no-rules cannot switch off`);
+    }
+    return sha;
+  });
+}
+
+// Runs each task in each configuration k times and appends each run to bench.jsonl as it ends. A run that passes its token cap or its
+// time limit is unsolved and runs no check; any other is solved when each check exits 0. A failed run stops the suite, and so do
+// SIGINT and SIGTERM, which kill the running worker; stopped names why.
+export async function runSuite(suite: Suite, { repo, k, now = () => new Date(), log = console.error, timeoutMs = RUN_MS }: Options): Promise<{ runs: Run[]; stopped: string | null }> {
   const env = workerEnv();
   const config = resolveConfig({ project: repo, env });
   const user = config.files.user === undefined ? {} : JSON.parse(readFileSync(config.files.user, 'utf8')) as Doc;
+  const shas = preflight(suite, repo, config);
   const file = join(state(env), 'bench.jsonl');
   const runs: Run[] = [];
-  for (const task of suite.tasks) for (const c of suite.configurations) {
-    const w = workerOf({ host: c.host, 'permission-mode': config.workerPermissionMode, model: c.model, effort: c.effort });
-    const h = harness(c.variant, user, config.workers.plugins, task.prompt);
-    if (c.variant === 'no-ponytail' && h.plugins.length === config.workers.plugins.length) throw new Error(`${labelOf(c)}: workers.plugins of the user config names no ponytail plugin to switch off`);
-    for (let i = 1; i <= k; i++) {
-      const dir = mkdtempSync(join(tmpdir(), 'cedarloom-bench-'));
-      try {
-        const clone = cloneAt(repo, task.startingRepoRefs[0]!, dir);
-        const temp = join(dir, 'tmp');
-        mkdirSync(temp);
-        const runEnv: Env = { ...env, XDG_CONFIG_HOME: configFolder(dir, env, h.user), TMPDIR: temp, COMPOSE_PROJECT_NAME: composeProject(clone, createHash('sha256').update(dir).digest('hex')) };
-        if (c.variant === 'no-rules' && resolveConfig({ project: clone, env: runEnv }).features.rules) throw new Error(`${labelOf(c)}: the project config of ${task.startingRepoRefs[0]} turns features.rules on, which no-rules cannot switch off`);
-        refuseBranchHooks(w, clone, clone);
-        let argv: string[];
-        if (w.host === 'claude') {
+  let stop: (() => void) | null = null, interrupted = false;
+  const signal = () => { interrupted = true; stop?.(); };
+  process.on('SIGINT', signal);
+  process.on('SIGTERM', signal);
+  try {
+    for (const [t, task] of suite.tasks.entries()) for (const c of suite.configurations) {
+      const w = workerOf({ host: c.host, 'permission-mode': config.workerPermissionMode, model: c.model, effort: c.effort });
+      const h = harness(c.variant, user, config.workers.plugins, task.prompt);
+      for (let i = 1; i <= k; i++) {
+        if (interrupted) return { runs, stopped: 'interrupted' };
+        const dir = mkdtempSync(join(tmpdir(), 'cedarloom-bench-'));
+        try {
+          const clone = cloneAt(repo, shas[t]!, dir);
+          const temp = join(dir, 'tmp');
+          mkdirSync(temp);
+          const runEnv: Env = { ...env, XDG_CONFIG_HOME: configFolder(dir, env, h.user), TMPDIR: temp, COMPOSE_PROJECT_NAME: composeProject(clone, createHash('sha256').update(dir).digest('hex')) };
+          if (c.variant === 'no-rules' && resolveConfig({ project: clone, env: runEnv }).features.rules) throw new Error(`${labelOf(c)}: the config at ${task.startingRepoRefs[0]} turns features.rules on, which no-rules cannot switch off`);
           writeFileSync(join(dir, 'settings.json'), `${JSON.stringify(workerSettings(clone, h.plugins), null, 2)}\n`);
-          argv = ['-p', '--output-format', 'stream-json', '--verbose', ...flags(w), '--settings', join(dir, 'settings.json'), h.prompt];
-        } else argv = args(w, 'print', h.prompt);
-        const started = Date.now();
-        const ran = await work(w, argv, clone, runEnv, suite.tokenCap, timeoutMs);
-        const wallMs = Date.now() - started;
-        const checkEnv = Object.fromEntries(CHECK_VARS.filter((v) => runEnv[v] !== undefined).map((v) => [v, runEnv[v]]));
-        const checks = ran.capped || ran.timedOut ? [] : task.successCriteria.map((command) => spawnSync('/bin/sh', ['-c', command], { cwd: clone, env: checkEnv, stdio: 'ignore', timeout: CHECK_MS, killSignal: 'SIGKILL' }).status);
-        const run: Run = { at: now().toISOString(), suite: suite.name, task: task.title, configuration: c, run: i, solved: checks.length > 0 && checks.every((s) => s === 0), capped: ran.capped, timedOut: ran.timedOut, checks, account: ran.account, tokens: ran.tokens, wallMs };
-        mkdirSync(state(env), { recursive: true });
-        // Each line after a line break, as tasks.jsonl: a write a crash cut off stays a line of its own.
-        appendFileSync(file, `\n${JSON.stringify(run)}`);
-        runs.push(run);
-        log(`${task.title} ${labelOf(c)} run ${i}/${k}: ${run.capped ? 'capped' : run.timedOut ? 'timed out' : run.solved ? 'solved' : 'unsolved'}, ${spent(run.tokens)} tokens, ${Math.round(wallMs / 1000)}s`);
-      } finally {
-        rmSync(dir, { recursive: true, force: true });
+          const argv = ['-p', '--output-format', 'stream-json', '--verbose', ...flags(w), '--settings', join(dir, 'settings.json'), h.prompt];
+          const started = Date.now();
+          const ran = await work(argv, clone, runEnv, suite.tokenCap, timeoutMs, (s) => { stop = s; });
+          stop = null;
+          if (interrupted) return { runs, stopped: 'interrupted' };
+          const wallMs = Date.now() - started;
+          const checkEnv = Object.fromEntries(CHECK_VARS.filter((v) => runEnv[v] !== undefined).map((v) => [v, runEnv[v]]));
+          const checks = ran.capped || ran.timedOut || ran.error !== null ? [] : task.successCriteria.map((command) => spawnSync('/bin/sh', ['-c', command], { cwd: clone, env: checkEnv, stdio: 'ignore', timeout: CHECK_MS, killSignal: 'SIGKILL' }).status);
+          const run: Run = { at: now().toISOString(), suite: suite.name, task: task.title, configuration: c, run: i, solved: checks.length > 0 && checks.every((s) => s === 0), capped: ran.capped, timedOut: ran.timedOut, error: ran.error, checks, account: ran.account, tokens: ran.tokens, wallMs };
+          mkdirSync(state(env), { recursive: true });
+          // Each line after a line break, as tasks.jsonl: a write a crash cut off stays a line of its own.
+          appendFileSync(file, `\n${JSON.stringify(run)}`);
+          runs.push(run);
+          log(`${task.title} ${labelOf(c)} run ${i}/${k}: ${run.error ?? (run.capped ? 'capped' : run.timedOut ? 'timed out' : run.solved ? 'solved' : 'unsolved')}, ${spent(run.tokens)} tokens, ${Math.round(wallMs / 1000)}s`);
+          if (run.error !== null) return { runs, stopped: `${task.title} ${labelOf(c)} run ${i}: ${run.error}` };
+        } finally {
+          rmSync(dir, { recursive: true, force: true });
+        }
       }
     }
+    return { runs, stopped: null };
+  } finally {
+    process.off('SIGINT', signal);
+    process.off('SIGTERM', signal);
   }
-  return runs;
 }
 
 const USAGE = 'usage: node bench.mts run [<suite file>] [--k <n>]';
@@ -264,11 +305,13 @@ async function main() {
   if (command !== 'run' || extra.length || !/^[1-9]\d?$/.test(values.k)) throw new Error(USAGE);
   const repo = git(process.cwd(), 'rev-parse', '--show-toplevel');
   if (!resolveConfig({ project: repo }).features.bench) throw new Error('features.bench is off: the bench spends this machine\'s usage. Turn it on in the user or local config: cedarloom config set features.bench true');
-  const file = resolve(repo, given ?? join('bench', 'suite.json'));
+  const file = given === undefined ? join(repo, 'bench', 'suite.json') : resolve(given);
   const suite = suiteOf(JSON.parse(readFileSync(file, 'utf8')), file);
   const k = Number(values.k);
   console.error(`${suite.name}: ${suite.tasks.length} tasks in ${suite.configurations.length} configurations, ${k} runs each: ${suite.tasks.length * suite.configurations.length * k} runs, each capped at ${suite.tokenCap} tokens`);
-  console.log(matrix(suite, await runSuite(suite, { repo, k })));
+  const { runs, stopped } = await runSuite(suite, { repo, k });
+  console.log([matrix(suite, runs), '', ...details(suite, runs)].join('\n'));
+  if (stopped !== null) throw new Error(`the bench stopped: ${stopped}`);
 }
 
 if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {

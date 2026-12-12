@@ -46,7 +46,7 @@ function machine(plan, more = {}) {
 
 test('bench: cell metrics of a fake worker that solves 2 of 3 runs', async () => {
   const { repo, suite } = machine('pass,fail,pass');
-  const cell = cellOf(await runSuite(suite, { repo, k: 3, log: () => {} }));
+  const cell = cellOf((await runSuite(suite, { repo, k: 3, log: () => {} })).runs);
   assert.equal(cell.passAtK, 1);
   assert.equal(cell.passHatK, 0);
   assert.deepEqual(cell.tokensPerSolved, [{ host: 'claude', account: null, tokens: 300 }]);
@@ -54,7 +54,7 @@ test('bench: cell metrics of a fake worker that solves 2 of 3 runs', async () =>
 
 test('bench: a run stops at its token cap unsolved, without its checks', async () => {
   const { repo, suite } = machine('cap', { tokenCap: 1000 });
-  const [run] = await runSuite(suite, { repo, k: 1, log: () => {} });
+  const { runs: [run] } = await runSuite(suite, { repo, k: 1, log: () => {} });
   assert.equal(run.capped, true);
   assert.equal(run.solved, false);
   assert.deepEqual(run.checks, []);
@@ -64,18 +64,19 @@ test('bench: a variant has one layer off, ponytail, the rules or review, and the
   const user = { features: { judge: true } };
   const plugins = ['ponytail@ponytail', 'tidy@acme'];
   const full = harness('full', user, plugins, 'Fix the parser.');
-  assert.equal(full.user, user);
-  assert.deepEqual(full.plugins, plugins);
-  assert.deepEqual(harness('no-ponytail', user, plugins, 'Fix the parser.'), { ...full, plugins: ['tidy@acme'] });
-  assert.deepEqual(harness('no-rules', user, plugins, 'Fix the parser.'), { ...full, user: { features: { judge: true, rules: false } } });
+  assert.deepEqual([full.user, full.plugins], [{ features: { judge: true } }, ['ponytail@ponytail', 'tidy@acme']]);
+  const noPonytail = harness('no-ponytail', user, plugins, 'Fix the parser.');
+  assert.deepEqual([noPonytail.user, noPonytail.plugins, noPonytail.prompt], [{ features: { judge: true } }, ['tidy@acme'], full.prompt]);
+  const noRules = harness('no-rules', user, plugins, 'Fix the parser.');
+  assert.deepEqual([noRules.user, noRules.plugins, noRules.prompt], [{ features: { judge: true, rules: false } }, ['ponytail@ponytail', 'tidy@acme'], full.prompt]);
   const noReview = harness('no-review', user, plugins, 'Fix the parser.');
-  assert.notEqual(noReview.prompt, full.prompt);
-  assert.deepEqual({ ...noReview, prompt: full.prompt }, full);
+  assert.deepEqual([noReview.user, noReview.plugins], [{ features: { judge: true } }, ['ponytail@ponytail', 'tidy@acme']]);
+  assert.ok(noReview.prompt.startsWith(full.prompt) && noReview.prompt.length > full.prompt.length);
 });
 
 test('bench: the matrix of two configurations on three tasks', () => {
   const rules = { ...CLAUDE, variant: 'no-rules' };
-  const run = (task, configuration, solved, input_tokens, wallMs) => ({ task, configuration, solved, account: null, tokens: { input_tokens, output_tokens: 0, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 }, wallMs });
+  const run = (task, configuration, solved, input_tokens, wallMs) => ({ task, configuration, solved, error: null, account: null, tokens: { input_tokens, output_tokens: 0, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 }, wallMs });
   const suite = { name: 'core', tokenCap: 1000, configurations: [CLAUDE, rules], tasks: ['fix parser', 'add flag', 'docs'].map((title) => ({ title })) };
   const runs = [
     run('fix parser', CLAUDE, true, 200, 10_000), run('fix parser', CLAUDE, true, 200, 20_000),
