@@ -159,6 +159,14 @@ test('a done count other than the issue\'s exits 1 naming both counts, in pr and
   assert.deepEqual(run(['check', 'body.md', '--issue', 'issue.md'], { 'issue.md': issue, 'body.md': guided(three) }), { status: 0, stderr: '' });
 });
 
+test('a done item or row over several lines stays one item, in the issue and in the pull request', () => {
+  const issue = fill('goal', { summary: 'Dark theme.', done: ['Dark. Check: `a`\nMore detail.', 'Logo. Check: `b`'], size: 'S' }).text;
+  const row = (item, evidence) => ({ status: 'met', item, evidence });
+  const pr = fill('pr', { ...closingPr, done: [row('Dark.', 'Checks:\n- `a` passed.\n- `c` passed.'), row('Logo.', '`b` passed.')] }).text;
+  assert.ok(pr.includes('- **Met:** Dark. Checks:\n  - `a` passed.\n  - `c` passed.\n- **Met:** Logo.'));
+  assert.deepEqual(lint(pr, '', issue).problems, []);
+});
+
 test('check refuses a template closing line left empty', () => {
   const template = '## Linked issue\n\n<!-- The issue this closes. -->\n\nCloses #\n';
   assert.deepEqual(check('## Linked issue\n\nCloses #\n', template), ["closing line: write Closes owner/repo#number for the task's issue, or None when it has none"]);

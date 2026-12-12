@@ -22,8 +22,10 @@ type Kind = { fields: Record<string, Field>; words?: number; render: (v: Values)
 const text = (v: Values, name: string) => (v[name] as string | undefined) ?? '';
 const list = (v: Values, name: string) => (v[name] as string[] | undefined) ?? [];
 const rows = (v: Values, name: string) => (v[name] as Record<string, string>[] | undefined) ?? [];
-const bullets = (items: string[]) => items.map((item) => `- ${item}`).join('\n');
-const numbered = (items: string[]) => items.map((item, i) => `${i + 1}. ${item}`).join('\n');
+// A list item: its marker, then its text with every further line indented under the text, so a line break stays in the item.
+const entry = (marker: string, item: string) => `${marker}${item.replace(/\n(?=.)/g, `\n${' '.repeat(marker.length)}`)}`;
+const bullets = (items: string[]) => items.map((item) => entry('- ', item)).join('\n');
+const numbered = (items: string[]) => items.map((item, i) => entry(`${i + 1}. `, item)).join('\n');
 // Joins the parts that are not empty with a blank line: an optional field left out leaves no empty heading.
 const blocks = (...parts: (string | false)[]) => `${parts.filter(Boolean).join('\n\n')}\n`;
 const part = (heading: string, body: string) => body !== '' && `${heading}\n\n${body}`;
@@ -112,7 +114,7 @@ export const KINDS: Record<string, Kind> = {
       part('## Why', bullets(list(v, 'why'))),
       part('**Not taken:**', bullets(list(v, 'notTaken'))),
       `## Linked issue\n\n${[...list(v, 'closes').filter((ref) => ref !== 'none').map((ref) => `Closes ${ref}`), ...list(v, 'related').map((ref) => `Related: ${ref}`)].join('\n') || 'None'}`,
-      part('## Done when', rows(v, 'done').map((row) => `- **${row['status'] === 'met' ? 'Met' : 'Not met'}:** ${row['item']} ${row['evidence']}`).join('\n')),
+      part('## Done when', bullets(rows(v, 'done').map((row) => `**${row['status'] === 'met' ? 'Met' : 'Not met'}:** ${row['item']} ${row['evidence']}`))),
       `## Evidence\n\n**Proof:**\n${bullets(list(v, 'proof'))}\n\n${bullets(list(v, 'checks'))}\n\n**Tests:** ${text(v, 'tests')}`,
       part('**Review findings:**', bullets(list(v, 'review'))),
       part('## Risk and revert', text(v, 'risk')),
