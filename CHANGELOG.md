@@ -1,5 +1,29 @@
 # Changelog
 
+## [0.31.0](https://github.com/CedarLoom/cedarloom/compare/cedarloom-v0.30.0...cedarloom-v0.31.0) (2026-12-12)
+
+
+### ⚠ BREAKING CHANGES
+
+* **monitor:** three script detectors record mishaps, and the summary and baseline scripts go ([#1224](https://github.com/CedarLoom/cedarloom/issues/1224))
+
+### Features
+
+* **monitor:** three script detectors record mishaps, and the summary and baseline scripts go ([#1224](https://github.com/CedarLoom/cedarloom/issues/1224)) ([8692ad3](https://github.com/CedarLoom/cedarloom/commit/8692ad36372a1631e9b56d40bfdf7fb832e75641))
+* **tune:** a tune skill prints the plan's measures and proposes three changes at most ([#1226](https://github.com/CedarLoom/cedarloom/issues/1226)) ([40a2215](https://github.com/CedarLoom/cedarloom/commit/40a221547f89b85d5e5842ae009b62185a9a8c8c))
+* **watcher:** a security alert fix skips the open pull request limit ([#1225](https://github.com/CedarLoom/cedarloom/issues/1225)) ([6fd4ee9](https://github.com/CedarLoom/cedarloom/commit/6fd4ee99ec9c882581cb934577560d164193c821))
+* **watcher:** a task over four times the median usage stops as capped ([#1215](https://github.com/CedarLoom/cedarloom/issues/1215)) ([ec00785](https://github.com/CedarLoom/cedarloom/commit/ec00785c0544bd38bd6a0ec9ea75108c57e86da4))
+* **watcher:** high security alerts are raised again after 7 days, and secret scanning alerts reach the owner ([#1222](https://github.com/CedarLoom/cedarloom/issues/1222)) ([5060c89](https://github.com/CedarLoom/cedarloom/commit/5060c894afe14a45825abf35df40c498edcd5ef0))
+* **watcher:** the worker brief names its time limit and where to report a problem ([#1216](https://github.com/CedarLoom/cedarloom/issues/1216)) ([47966aa](https://github.com/CedarLoom/cedarloom/commit/47966aab9d94efcf58f9dae8358a1a02f99c6618))
+* **workflow:** the ready check refuses a done item whose check already passes on the default branch ([#1219](https://github.com/CedarLoom/cedarloom/issues/1219)) ([189f262](https://github.com/CedarLoom/cedarloom/commit/189f26205b3726e624f113731d8176a7e580ca07))
+
+
+### Bug Fixes
+
+* **tasks:** an external reviewer's tokens count in its worker's task ([#1223](https://github.com/CedarLoom/cedarloom/issues/1223)) ([19b60c1](https://github.com/CedarLoom/cedarloom/commit/19b60c1e5917c3133bfdf8041acae3cf73ad9ac2))
+* **watcher:** no review-request comment when only the author could review ([#1220](https://github.com/CedarLoom/cedarloom/issues/1220)) ([98c8c8b](https://github.com/CedarLoom/cedarloom/commit/98c8c8b4c177424311cebcdb12164193a3093a89))
+* **watcher:** open the pull request of a pushed branch after a GitHub 5xx ([#1221](https://github.com/CedarLoom/cedarloom/issues/1221)) ([91719a3](https://github.com/CedarLoom/cedarloom/commit/91719a315d3e91f4ce71200d09de79f71b328f76))
+
 ## [0.30.0](https://github.com/CedarLoom/cedarloom/compare/cedarloom-v0.29.0...cedarloom-v0.30.0) (2026-12-12)
 
 
