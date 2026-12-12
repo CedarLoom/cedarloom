@@ -165,6 +165,7 @@ After a `git pull`, copy the agents again. You load a skill with `@cedarloom-` a
 | `/assistant [<request>]` | Reports the watcher's state, files the issues you ask for and starts work on an issue only on your word, from any session, your phone included. |
 | `/scout` | Reads the changelogs and releases of the tools and dependencies the repository builds on and reports what it could gain or must handle. |
 | `/mishaps` | Ranks the mishap log's causes and proposes a fix for each of the top five, for you to decide. |
+| `/tune` | Prints the watcher's task measures for this week and the one before, headed by tokens per merged change, and proposes three changes at most, for you to decide. |
 | `cedarloom <command>` | In a terminal: starts, stops, pauses and checks the [watcher](docs/watcher.md) and edits the user config; `cedarloom start`, `stop`, `status`, `list`, `overview`, `poll` and the rest are in [the `cedarloom` command](cli/README.md), installed with `npm install --global @cedarloom/cli`. |
 
 Each command also runs by its long form, such as `/cedarloom:spec`, which works even where another plugin has a command of the same name. What each command writes: [Skills](docs/skills.md).

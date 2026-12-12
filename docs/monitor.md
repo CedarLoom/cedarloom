@@ -138,6 +138,20 @@ Counts miss judgment failures, so a model grades a sample of finished jobs by ru
 
 `shares.tokens` gives each phase its share of the task's tokens: a `build` or `fix` worker's count for `build`, a `follow-up` or `conflict` worker's for `fix`. It is `null` unless each worker's tokens are known. A share is a fraction rounded to three digits; a phase without time or tokens is left out.
 
+### Tune measures
+
+`/tune` runs `node skills/tune/tune.mts [--since <time>] [--until <time>]` in the plugin folder, which reads `tasks.jsonl` and `watcher.log` and prints one JSON object for the window, the last 7 days by default. Both options take what `cedarloom tasks --since` takes. It counts the task records that ended in the window (a `limit` end apart), the jobs that ended in it, whatever their outcome, and the [held starts](#held-starts) logged in it. Every measure but `window` (its two times) is a number or an object of numbers, 0 where the window holds nothing to measure:
+
+- `tokensPerMerge`: the input, output and cache write tokens of every job in the window, failed, stopped and conflict jobs included, over the merged tasks; `tokensPerMergeByHost` splits it by host, so the hosts add up to it, up to rounding;
+- `merges` and `mergesPerDay`;
+- `firstTryRate`: the share of ended tasks that merged with one `build` or `fix` worker (a run that stopped at its usage limit is part of the one that continues it) and no follow-up or conflict round;
+- `ownerStops`: the jobs that ended `stopped`;
+- `heldStarts` and `heldByReason`, counted by reason class as the report page counts them;
+- `medianHours`, over the merged tasks: `claimToPr` (from the claim, else the task's start, to the pull request), `prToOwner` and `ownerToMerge` (from the pull request to the first `needs-owner` phase and from there to the merge, over the tasks with one), `claimToMerge`;
+- `ownerTouchesPerMerge`: the `needs-owner` phases and the watcher's questions per merged task;
+- `runs`: the ended tasks (what `firstTryRate` rests on), the jobs, the jobs whose tokens are unread (missing from the tokens) and the merged tasks with an owner phase (what `prToOwner` and `ownerToMerge` rest on); the other medians and the per-merge measures rest on `merges`;
+- `window`: `since` and `until`.
+
 ## Held starts
 
 The watcher logs a start it holds to `watcher.log` in its state folder, again each time the text of its reason changes. The report page counts the held starts of the period per reason class, each start once until its class changes or another line about it ends the hold. The classes: `blocked` (an open blocking issue), `hot file`, `red branch` (an earlier red fix runs), `rate limit`, `paused`, `conflict follow-up`, `machine` (memory, load, disk or a machine incident), `usage` (host usage, account or model window), `worker cap`, `limit` (a scope's limit) and `other`. A hold for lack of capacity takes the class of the last model the watcher tried. It holds the classes and counts only, never a log line, and no host or repository pick filters them. A log it cannot read leaves the counts empty with a warning.

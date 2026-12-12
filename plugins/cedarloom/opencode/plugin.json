@@ -102,6 +102,11 @@
       "autoinvoke": false
     },
     {
+      "name": "tune",
+      "description": "Prints the measures of the watcher's tasks, headed by tokens per merged change, and proposes three changes at most, each with its measure and run count, for you to decide.",
+      "autoinvoke": false
+    },
+    {
       "name": "workflow",
       "description": "Picks the flow for a task by its risk class: the default flow for routine and elevated changes, the critical flow for critical ones, and research, docs passes and batches. Use before the first edit in a repository, before issue or pull request work, and before research with two or more items.",
       "autoinvoke": true
