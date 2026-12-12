@@ -122,7 +122,7 @@ export function Lifecycle(): ReactNode {
     <Flow
       caption="An issue to release. Steps marked “you” are yours."
       steps={[
-        {icon: 'tag', title: 'Issue', text: 'You give or approve the issues.', you: true},
+        {icon: 'tag', title: 'Issue', text: 'You mark the issues ready.', you: true},
         {icon: 'plan', title: 'Refine', text: 'The worker plans; open questions come to you.'},
         {icon: 'code', title: 'Build', text: 'A worker per issue.'},
         {
