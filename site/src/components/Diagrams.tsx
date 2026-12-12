@@ -166,16 +166,16 @@ export function StartDecision(): ReactNode {
           text: 'No open issue blocks it.',
           outcomes: [
             {kind: 'next', when: 'none', to: 'Hot files'},
-            {kind: 'exit', when: 'blocked', to: 'Waits for them to close', icon: 'loop'},
+            {kind: 'exit', when: 'blocked', to: 'Waits for its blockers', icon: 'loop'},
           ],
         },
         {
           icon: 'folder',
           title: 'Hot files',
-          text: 'No open pull request changes a hot file it names.',
+          text: 'No open pull request, or issue picked before it, holds a hot file it names.',
           outcomes: [
             {kind: 'next', when: 'free', to: 'Limits'},
-            {kind: 'exit', when: 'taken', to: 'Waits for that pull request', icon: 'pr'},
+            {kind: 'exit', when: 'taken', to: 'Waits for the holder', icon: 'pr'},
           ],
         },
         {
@@ -196,7 +196,7 @@ export function StartDecision(): ReactNode {
 export function ConfigScopes(): ReactNode {
   return (
     <Flow
-      caption="Each layer over the one before; lists add up. A project config may only tighten what you set."
+      caption="Each layer over the one before. trustedAuthors, sensitivePaths and hotFiles add up; a project config cannot switch a feature off, turn merge on or raise a limit."
       steps={[
         {icon: 'plan', title: 'Defaults', text: "The plugin's models.json and each key's default."},
         {icon: 'person', title: 'User config', text: 'This machine, in ~/.config/cedarloom; the only home of user-only keys.'},
@@ -205,7 +205,7 @@ export function ConfigScopes(): ReactNode {
           icon: 'shield',
           title: 'Project config',
           text: 'cedarloom.json in the repository, shared with everyone.',
-          outcomes: [{kind: 'exit', when: 'a key or value it may not set', to: 'Refused whole', icon: 'ban'}],
+          outcomes: [{kind: 'exit', when: 'a user-only key or a wrong value', to: 'Refused whole', icon: 'ban'}],
         },
       ]}
     />
@@ -225,7 +225,7 @@ export function ImproveLoop(): ReactNode {
           title: 'Bench',
           text: 'Merged tasks, run with and without the change.',
           outcomes: [
-            {kind: 'back', when: 'holds: you merge it', to: 'Measure', note: 'later tasks measure it'},
+            {kind: 'back', when: 'holds, you merge it', to: 'Measure', note: 'later tasks measure it'},
             {kind: 'exit', when: 'fails the rule', to: 'Dropped', icon: 'ban'},
           ],
         },
@@ -423,7 +423,7 @@ export function BuildToMerge(): ReactNode {
 export function Architecture(): ReactNode {
   return (
     <Exchange
-      caption="The parts at work, top to bottom: the CLI, the watcher and the adapters on your machine, the plugin in each host session, GitHub as the queue. The CedarLoom app and the Orca panel are optional views. Dashed arrows are replies."
+      caption="The parts at work, top to bottom: the CLI, the watcher and the adapters on your machine, the plugin in each host session, GitHub as the queue. The CedarLoom app and the Orca panel are optional views."
       lanes={[
         ['you', 'You', 'person'],
         ['watcher', 'Watcher', 'eye'],
@@ -438,9 +438,9 @@ export function Architecture(): ReactNode {
         ['runtime', 'session', 'a host headless, or in a terminal, Orca, T3 Code, Herdr or Paseo', false],
         ['session', 'session', "the plugin's hooks, skills and agents: build and review", false],
         ['session', 'github', 'push, open the pull request', false],
-        ['runtime', 'watcher', 'status and result', true],
+        ['runtime', 'watcher', "each poll: the worker's status and result", false],
         ['watcher', 'github', 'follow-ups and merges, by its rules', false],
-        ['watcher', 'you', 'its state, through the CLI, the CedarLoom app or the Orca panel', true],
+        ['watcher', 'you', 'its state, through the CLI, the CedarLoom app or the Orca panel', false],
       ]}
     />
   );

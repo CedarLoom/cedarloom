@@ -402,7 +402,12 @@
     color: var(--cl-ink);
     font-size: 0.85rem;
     font-weight: var(--cl-font-weight-strong);
-    white-space: nowrap;
+    max-width: 100%;
+  }
+
+  /* A terminal's text wraps in a narrow column; its icon keeps its size. */
+  .terminal svg {
+    flex-shrink: 0;
   }
 }
 
@@ -629,11 +634,11 @@
   display: none;
 }
 
-/* Narrow figures: a self message spans the last two lanes, so it never squeezes to one word per line, and shows its
+/* Narrow figures: a self message spans two lanes to the right edge, so it never squeezes to one word per line, and shows its
    lane's name, since its box no longer starts at its lane. !important outranks the inline grid-column. */
 @container (width < 44rem) {
   .messages > .self {
-    grid-column-start: 2 !important;
+    grid-column-start: span 2 !important;
     padding-left: 0;
     text-align: right;
   }

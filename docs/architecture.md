@@ -33,7 +33,7 @@ flowchart LR
   cli -- "starts and steers, edits the user config" --> watcher
   watcher -- "start, status, stop, cleanup" --> adapters
   adapters --> runtime
-  runtime -- "runs each worker" --> host
+  runtime -- "runs each worker in Claude Code, Codex or Antigravity" --> host
   host -. "loads" .-> hooks
   watcher -- "polls, follows up, merges" --> github
   host -- "pushes, opens pull requests" --> github
@@ -82,7 +82,7 @@ flowchart TD
   order["Start order: fixes and follow-ups, then the queue, repository priority, cl:p label, age"]
   ready{"Marked ready by a writer, and the body passes the ready check?"}
   blocked{"Does an open issue block it?"}
-  hot{"Does an open pull request, or an issue picked before it, change a hot file it names?"}
+  hot{"Does an open pull request change a hot file it names, or an issue picked before it name one?"}
   room{"Room under the worker cap and the host, owner and repository limits?"}
   start["A build worker starts; the issue gets cl:session"]
   order --> ready
@@ -90,7 +90,7 @@ flowchart TD
   ready -- "yes" --> blocked
   blocked -- "yes" --> waitBlocked["Waits until its blockers close"]
   blocked -- "no" --> hot
-  hot -- "yes" --> waitHot["Waits for that pull request"]
+  hot -- "yes" --> waitHot["Waits for that pull request or issue"]
   hot -- "no" --> room
   room -- "no" --> held["Held, read again on the next poll"]
   room -- "yes" --> start
@@ -159,10 +159,10 @@ flowchart LR
   project["Project config: cedarloom.json in the repository, shared"]
   resolved["The resolved config"]
   defaults --> user --> local --> project --> resolved
-  project -- "a key or value it may not set" --> refused["Refused whole"]
+  project -- "a user-only key or a wrong value" --> refused["Refused whole"]
 ```
 
-Lists add up over the layers. A project config may only tighten what the user and local config set: it turns a feature on, adds paths and logins, lowers limits and switches off.
+The lists `trustedAuthors`, `sensitivePaths` and `hotFiles` add up over the layers; every other key comes from the last layer that sets it. A project config cannot switch a feature off, turn `merge` on, raise a limit or the repository priority, or switch on ready issues or a scheduled run. An unknown key there is ignored and logged.
 
 ## Trust boundaries
 
