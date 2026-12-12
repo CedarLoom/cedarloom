@@ -1,5 +1,59 @@
 # Changelog
 
+## [0.30.0](https://github.com/CedarLoom/cedarloom/compare/cedarloom-v0.29.0...cedarloom-v0.30.0) (2026-12-12)
+
+
+### ⚠ BREAKING CHANGES
+
+* **watcher:** coordinatorHours becomes scheduleHours, and no text names a coordinator ([#1207](https://github.com/CedarLoom/cedarloom/issues/1207))
+* **workflow:** a worker ends at pull request open, and the watcher's follow-ups own CI ([#1206](https://github.com/CedarLoom/cedarloom/issues/1206))
+* **rules:** the working rules stay under 700 words, each with its reason ([#1203](https://github.com/CedarLoom/cedarloom/issues/1203))
+* **watcher:** the watcher starts one build worker per ready issue ([#1198](https://github.com/CedarLoom/cedarloom/issues/1198))
+* **config:** separate switches for the monitor scripts and the mishap line ([#1197](https://github.com/CedarLoom/cedarloom/issues/1197))
+* **workflow:** the default flow mandates no gather and no recheck ([#1191](https://github.com/CedarLoom/cedarloom/issues/1191))
+* **watcher:** follow a worker's pull request until it merges, and count only workers' pull requests ([#1188](https://github.com/CedarLoom/cedarloom/issues/1188))
+* **adapter:** Claude workers start with fixed settings, a plugin allowlist, deny rules and a non-empty brief ([#1175](https://github.com/CedarLoom/cedarloom/issues/1175))
+* **review:** a Claude reviewer runs /code-review once instead of a second pass ([#1185](https://github.com/CedarLoom/cedarloom/issues/1185))
+* **watcher:** lower the open pull request defaults to 4, 2 and 1 ([#1183](https://github.com/CedarLoom/cedarloom/issues/1183))
+
+### Features
+
+* **adapter:** Claude workers start with fixed settings, a plugin allowlist, deny rules and a non-empty brief ([#1175](https://github.com/CedarLoom/cedarloom/issues/1175)) ([8f9ca71](https://github.com/CedarLoom/cedarloom/commit/8f9ca71c6858372e0bfbd7fc56e69003fba8ffd8))
+* **backlog:** a verdict panel, a defer action and a spec check before the ready label ([#1200](https://github.com/CedarLoom/cedarloom/issues/1200)) ([3d6b97b](https://github.com/CedarLoom/cedarloom/commit/3d6b97b388c0c8cfa1bd0acaff1be8658d12ca33))
+* **ci:** a docs check fails on paths, commands and pages the docs name but the repository lacks ([#1212](https://github.com/CedarLoom/cedarloom/issues/1212)) ([45d89db](https://github.com/CedarLoom/cedarloom/commit/45d89db05a99b3a25cae891d43e0593a79ca0374))
+* **cli:** overview lists ready issues with their blockers ([#1186](https://github.com/CedarLoom/cedarloom/issues/1186)) ([5038410](https://github.com/CedarLoom/cedarloom/commit/50384103cdaa3cb010c700eaeaf38356f7a82c57))
+* **config:** config set writes a chosen scope, and config show names the scope of every value ([#1168](https://github.com/CedarLoom/cedarloom/issues/1168)) ([700b208](https://github.com/CedarLoom/cedarloom/commit/700b20837bb45686677289a938cfb2a9f32dfaf2))
+* **config:** separate switches for the monitor scripts and the mishap line ([#1197](https://github.com/CedarLoom/cedarloom/issues/1197)) ([2e257af](https://github.com/CedarLoom/cedarloom/commit/2e257afaa50c628b9141e3cf13ecc3fea2116771))
+* **review:** a Claude reviewer runs /code-review once instead of a second pass ([#1185](https://github.com/CedarLoom/cedarloom/issues/1185)) ([dc0e3b2](https://github.com/CedarLoom/cedarloom/commit/dc0e3b238ce7efbe140e5be2ad4de025ba7d4873))
+* **rules:** the working rules stay under 700 words, each with its reason ([#1203](https://github.com/CedarLoom/cedarloom/issues/1203)) ([b954c6b](https://github.com/CedarLoom/cedarloom/commit/b954c6b8b32c92410925f7f40b7612f863838016))
+* **score:** rubric scorers grade sampled runs and local sessions ([#1211](https://github.com/CedarLoom/cedarloom/issues/1211)) ([c44d2df](https://github.com/CedarLoom/cedarloom/commit/c44d2df50fae43efa8350fb5f4d31b13dcbd0001))
+* **watcher:** a conflict follow-up tries a plain merge in code first ([#1196](https://github.com/CedarLoom/cedarloom/issues/1196)) ([624419d](https://github.com/CedarLoom/cedarloom/commit/624419d29e41ecbaf8e18b6f42421bfec1deb670))
+* **watcher:** a failed scheduled or deploy run on a default branch opens one owner issue that quotes its failing step ([#1171](https://github.com/CedarLoom/cedarloom/issues/1171)) ([2e91c71](https://github.com/CedarLoom/cedarloom/commit/2e91c712cdc405f156ab6440a3d3328fa28a9dee))
+* **watcher:** a ready issue whose body fails the ready check waits, with one comment ([#1214](https://github.com/CedarLoom/cedarloom/issues/1214)) ([fec66c9](https://github.com/CedarLoom/cedarloom/commit/fec66c9cc09b19d849fd8337a8a315b4ad9f7755))
+* **watcher:** coordinatorHours becomes scheduleHours, and no text names a coordinator ([#1207](https://github.com/CedarLoom/cedarloom/issues/1207)) ([582c3b1](https://github.com/CedarLoom/cedarloom/commit/582c3b1114f1b00b2d47b5bb97c5c39372db04d2))
+* **watcher:** follow a worker's pull request until it merges, and count only workers' pull requests ([#1188](https://github.com/CedarLoom/cedarloom/issues/1188)) ([63ce3cd](https://github.com/CedarLoom/cedarloom/commit/63ce3cd3cc9c84f7613c0e259161d17331d312c9))
+* **watcher:** lift its own needs-owner once the review threads are resolved ([#1170](https://github.com/CedarLoom/cedarloom/issues/1170)) ([29b3003](https://github.com/CedarLoom/cedarloom/commit/29b300336c01e6c8f5f4941f7ec833b3d9184b26))
+* **watcher:** lower the open pull request defaults to 4, 2 and 1 ([#1183](https://github.com/CedarLoom/cedarloom/issues/1183)) ([06c4128](https://github.com/CedarLoom/cedarloom/commit/06c41283553ceac808a1ffa36213943f1ffc49cf))
+* **watcher:** the watcher closes its own Main red issues once the default branch is green ([#1192](https://github.com/CedarLoom/cedarloom/issues/1192)) ([ace4150](https://github.com/CedarLoom/cedarloom/commit/ace41501660318664bd88048153b0973d47e2eee))
+* **watcher:** the watcher starts one build worker per ready issue ([#1198](https://github.com/CedarLoom/cedarloom/issues/1198)) ([8c14106](https://github.com/CedarLoom/cedarloom/commit/8c141067ec04c492db6a184a84868a9592e1d28a))
+* **workflow:** a graded reviewer runs on the enabled host with the most usage room ([#1190](https://github.com/CedarLoom/cedarloom/issues/1190)) ([5a930ab](https://github.com/CedarLoom/cedarloom/commit/5a930ab643a596f3e28daea6de5f4cebbf8f8ced))
+* **workflow:** a worker ends at pull request open, and the watcher's follow-ups own CI ([#1206](https://github.com/CedarLoom/cedarloom/issues/1206)) ([1c002af](https://github.com/CedarLoom/cedarloom/commit/1c002af6baac87b9066159319d4874404275582a))
+* **workflow:** text.mts ready refuses issue bodies that break the goal rules ([#1193](https://github.com/CedarLoom/cedarloom/issues/1193)) ([ef82301](https://github.com/CedarLoom/cedarloom/commit/ef823016468a1a9b7cda3cf1a1be96a5480c7b91))
+* **workflow:** the default flow mandates no gather and no recheck ([#1191](https://github.com/CedarLoom/cedarloom/issues/1191)) ([b5c1f66](https://github.com/CedarLoom/cedarloom/commit/b5c1f66cc569bf5caad177cda7f0221278e10722))
+* **workflow:** the pull request marks each done item met or not met ([#1208](https://github.com/CedarLoom/cedarloom/issues/1208)) ([8eea559](https://github.com/CedarLoom/cedarloom/commit/8eea559df0161aa958045b461dec6daa00852992))
+
+
+### Bug Fixes
+
+* **cleanup:** merged agent worktrees that hold only dependency folders go ([#1199](https://github.com/CedarLoom/cedarloom/issues/1199)) ([666a67a](https://github.com/CedarLoom/cedarloom/commit/666a67aed01d91c48f8d507c842ccdfe9229285b))
+* **cli:** doctor caps the size of a Directory download ([#1201](https://github.com/CedarLoom/cedarloom/issues/1201)) ([3d62d3d](https://github.com/CedarLoom/cedarloom/commit/3d62d3dae8e42b6a9def849d040e475c3279e7e9))
+* **tasks:** task records count cache reads and subagent tokens apart ([#1195](https://github.com/CedarLoom/cedarloom/issues/1195)) ([e5aa111](https://github.com/CedarLoom/cedarloom/commit/e5aa11113f6db167590212980703cb2f60f3d363))
+* **watcher:** a cl:session label with no live process goes after 30 minutes ([#1210](https://github.com/CedarLoom/cedarloom/issues/1210)) ([4b5b601](https://github.com/CedarLoom/cedarloom/commit/4b5b601e914cf4a3f37c971ca150b49d981d1967))
+* **watcher:** a host whose last three workers ended without a result gets no starts for an hour ([#1209](https://github.com/CedarLoom/cedarloom/issues/1209)) ([8abc0e4](https://github.com/CedarLoom/cedarloom/commit/8abc0e43613fcafa7884dfffcdad3636c2a56f9f))
+* **watcher:** a lost runner reruns once without a worker, and no worker reruns a failing test ([#1213](https://github.com/CedarLoom/cedarloom/issues/1213)) ([9917ba3](https://github.com/CedarLoom/cedarloom/commit/9917ba3272cb745da2927a773b38b7c5e7c1149a))
+* **watcher:** a worker's ended event keeps its exit time ([#1194](https://github.com/CedarLoom/cedarloom/issues/1194)) ([6539602](https://github.com/CedarLoom/cedarloom/commit/6539602ff7f761aec7a7edf1c31de28b4a267b27))
+* **watcher:** stop a worker with no transcript write for 15 minutes as stalled ([#1189](https://github.com/CedarLoom/cedarloom/issues/1189)) ([d5144ea](https://github.com/CedarLoom/cedarloom/commit/d5144ead763ee3bb906172fa2cce194382ccc228))
+
 ## [0.29.0](https://github.com/CedarLoom/cedarloom/compare/cedarloom-v0.28.0...cedarloom-v0.29.0) (2026-12-11)
 
 
