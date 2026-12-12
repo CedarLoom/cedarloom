@@ -104,7 +104,7 @@ export const WORKER_MODES = ['default', 'acceptEdits', 'auto', 'dontAsk', 'bypas
 export const PLUGIN_ID = /^[A-Za-z0-9][A-Za-z0-9._-]*@[A-Za-z0-9][A-Za-z0-9._-]*$/;
 export const REPO_NAME = /^[A-Za-z0-9][A-Za-z0-9-]*\/(?!\.\.?$)[A-Za-z0-9._-]+$/;
 // A GitHub user or organization login.
-const LOGIN = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/;
+export const LOGIN = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/;
 const READY_LABEL = 'cl:ready';
 // The watcher's scheduled runs and when each starts by default, in machine time. Each run is off until the user or local config
 // switches it on.

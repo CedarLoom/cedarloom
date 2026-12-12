@@ -1,13 +1,17 @@
 // The plan's measures of one window, as JSON, from the watcher's tasks.jsonl and watcher.log (docs/monitor.md#tune-measures). Reads
 // only; every measure but the window's two times is a number or an object of numbers, 0 where the window holds nothing to measure.
-// Usage: node tune.mts [--since <n>m|h|d | <date>] [--until <n>m|h|d | <date>]   (default: the last 7 days)
+// --by prints them per UTC day or week, --rows one row per job instead; --repo and --owner narrow either to those repositories.
+// Usage: node tune.mts [--since <n>m|h|d | <date>] [--until <n>m|h|d | <date>] [--by day|week | --rows] [--repo <owner/repo>]...
+//        [--owner <owner>]...   (default: the last 7 days)
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { parseArgs } from 'node:util';
+import { hookSettings, LOGIN, REPO_NAME } from '../workflow/config.mts';
 import { holds } from '../../watcher/log.mts';
-import { fold, read, rounds, since, tasksFile, total, type Event } from '../../watcher/tasks.mts';
+import { fold, medians, read, rounds, score, since, tasksFile, total, type Task } from '../../watcher/tasks.mts';
 
 const HOUR = 3_600_000;
+const DAY = 24 * HOUR;
 const round = (n: number, digits: number) => Math.round(n * 10 ** digits) / 10 ** digits;
 const median = (n: number[]) => {
   if (!n.length) return 0;
@@ -15,12 +19,12 @@ const median = (n: number[]) => {
   return (s[(s.length - 1) >> 1]! + s[s.length >> 1]!) / 2;
 };
 const hours = (from: string, to: string) => (Date.parse(to) - Date.parse(from)) / HOUR;
+type Held = ReturnType<typeof holds>;
 
 // The measures of the tasks that ended and the jobs that ended in [from, until), and of the starts the log held then. A job counts
 // whatever its outcome: a failed, stopped or conflict job's tokens are part of what a merged change costs.
-function measures(events: Event[], log: string, from: string, until: string) {
+function measures(tasks: Task[], log: Held, from: string, until: string) {
   const inWindow = (t: string | null) => t !== null && t >= from && t < until;
-  const tasks = fold(events);
   const ended = tasks.filter((t) => t.outcome !== null && t.outcome !== 'limit' && inWindow(t.end));
   const merged = ended.filter((t) => t.outcome === 'merged');
   const jobs = tasks.flatMap((t) => t.jobs).filter((j) => inWindow(j.end));
@@ -31,7 +35,7 @@ function measures(events: Event[], log: string, from: string, until: string) {
   // A merged change's first try: one build or fix worker and no follow-up or conflict round. A run that stopped at its usage limit is
   // part of the job that continues it, not a worker of its own.
   const firstTry = merged.filter((t) => rounds(t) === 0 && t.jobs.filter((j) => (j.kind === 'build' || j.kind === 'fix') && j.outcome !== 'limit').length === 1);
-  const held = holds(log).filter((h) => inWindow(h.at));
+  const held = log.filter((h) => inWindow(h.at));
   const heldByReason: Record<string, number> = {};
   for (const h of held) heldByReason[h.kind] = (heldByReason[h.kind] ?? 0) + 1;
   // Per merged change, from its claim (else its start) to its pull request, the pull request to the owner's first phase, that phase to
@@ -59,15 +63,82 @@ function measures(events: Event[], log: string, from: string, until: string) {
   };
 }
 
+// The UTC days, or weeks from Monday, that [from, until) touches, each cut to the window.
+function periods(from: string, until: string, by: 'day' | 'week'): [string, string][] {
+  const a = Date.parse(from);
+  const b = Date.parse(until);
+  const day = Math.floor(a / DAY) * DAY;
+  const step = by === 'day' ? DAY : 7 * DAY;
+  const out: [string, string][] = [];
+  for (let t = by === 'day' ? day : day - ((new Date(day).getUTCDay() + 6) % 7) * DAY; t < b; t += step) {
+    out.push([new Date(Math.max(t, a)).toISOString(), new Date(Math.min(t + step, b)).toISOString()]);
+  }
+  return out;
+}
+
+// The rubric scores of scores.jsonl in the CedarLoom state folder per repository and job, by scorer; a later row of a scorer wins.
+function rubric(): Map<string, Record<string, number>> {
+  let text = '';
+  try { text = readFileSync(join(dirname(dirname(tasksFile())), 'scores.jsonl'), 'utf8'); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; }
+  const found = new Map<string, Record<string, number>>();
+  for (const line of text.split('\n')) {
+    let row: { repo?: unknown; job?: unknown; scorer?: unknown; score?: unknown } | null;
+    try { row = JSON.parse(line) as typeof row; } catch { continue; }
+    if (!row || typeof row.repo !== 'string' || typeof row.job !== 'string' || typeof row.scorer !== 'string' || typeof row.score !== 'number') continue;
+    const k = `${row.repo.toLowerCase()} ${row.job}`;
+    found.set(k, { ...found.get(k), [row.scorer]: row.score });
+  }
+  return found;
+}
+
+// One row per job that ended in [from, until), by its end: its task, its counted signals (tokens without cache reads, null where
+// unread; failed and repeated tool calls), its task's outcome and score, and its rubric scores. all: every task, for the median
+// tokens per job kind the task score weighs against, as cedarloom tasks computes it.
+function rows(tasks: Task[], all: Task[], from: string, until: string) {
+  const kinds = medians(all);
+  const { scores } = hookSettings().features;
+  const graded = rubric();
+  return tasks.flatMap((t) => {
+    const taskScore = score(t, kinds, scores);
+    return t.jobs.filter((j) => j.end >= from && j.end < until).map((j) => ({
+      repo: t.repo, issue: t.issue, pr: t.pr, job: j.job, kind: j.kind, host: j.host, start: j.start, end: j.end, outcome: j.outcome,
+      tokens: total(j.tokens) ?? null, calls: j.calls, taskOutcome: t.outcome, taskScore, scores: graded.get(`${t.repo.toLowerCase()} ${j.job}`) ?? {},
+    }));
+  }).sort((a, b) => a.end.localeCompare(b.end));
+}
+
+// Whether a repository, as owner/repo, is one of repos or belongs to one of owners, case aside; every one without either.
+function scope(repos: string[], owners: string[]): (repo: string) => boolean {
+  for (const r of repos) if (!REPO_NAME.test(r)) throw new Error(`--repo takes owner/repo, not ${r}`);
+  for (const o of owners) if (!LOGIN.test(o)) throw new Error(`--owner takes a GitHub user or organization, not ${o}`);
+  if (!repos.length && !owners.length) return () => true;
+  const named = new Set(repos.map((r) => r.toLowerCase()));
+  const of = new Set(owners.map((o) => o.toLowerCase()));
+  return (repo) => REPO_NAME.test(repo) && (named.has(repo.toLowerCase()) || of.has(repo.split('/')[0]!.toLowerCase()));
+}
+
 function main(args: string[]) {
-  const { values } = parseArgs({ args, options: { since: { type: 'string' }, until: { type: 'string' } } });
+  const { values } = parseArgs({ args, options: { since: { type: 'string' }, until: { type: 'string' }, by: { type: 'string' }, rows: { type: 'boolean' }, repo: { type: 'string', multiple: true }, owner: { type: 'string', multiple: true } } });
   const from = since(values.since ?? '7d');
   const until = values.until === undefined ? new Date().toISOString() : since(values.until);
   if (from >= until) throw new Error(`--since ${from} is not before --until ${until}`);
+  const by = values.by;
+  if (by !== undefined && by !== 'day' && by !== 'week') throw new Error(`--by takes day or week, not ${by}`);
+  if (by && values.rows) throw new Error('--by and --rows do not go together');
+  const inScope = scope(values.repo ?? [], values.owner ?? []);
   const file = tasksFile();
-  let log = '';
-  try { log = readFileSync(join(dirname(file), 'watcher.log'), 'utf8'); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; }
-  console.log(JSON.stringify(measures(read(file), log, from, until), null, 2));
+  const all = fold(read(file));
+  const tasks = all.filter((t) => inScope(t.repo));
+  let out: unknown;
+  if (values.rows) out = rows(tasks, all, from, until);
+  else {
+    let log = '';
+    try { log = readFileSync(join(dirname(file), 'watcher.log'), 'utf8'); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; }
+    // A held start's key names its repository first: owner/repo#n, or owner/repo and what it holds.
+    const held = holds(log).filter((h) => inScope(h.key.split(/[#\s]/)[0]!));
+    out = by ? periods(from, until, by).map(([a, b]) => measures(tasks, held, a, b)) : measures(tasks, held, from, until);
+  }
+  console.log(JSON.stringify(out, null, 2));
 }
 
 try { main(process.argv.slice(2)); } catch (e) {
