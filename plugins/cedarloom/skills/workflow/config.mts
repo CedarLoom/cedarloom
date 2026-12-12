@@ -76,7 +76,7 @@ const OFF_WINS = ['merge', 'alerts', 'resumeOnReply', 'readyIssues.enabled', 'sc
 const ADDED_UP = ['sensitivePaths', 'hotFiles', 'trustedAuthors', 'dispatchWorkflows'];
 const DAYS_KEPT = 7;
 const CLEANUP_TIME = '03:00';
-// The hours a coordinator or scheduled run of the watcher runs before the watcher stops it.
+// The hours a scheduled run of the watcher runs before the watcher stops it.
 const COORDINATOR_HOURS = 8;
 // The hours a pull request with cl:session and no worker on it stays unchanged before the watcher removes the label.
 const SESSION_HOURS = 2;

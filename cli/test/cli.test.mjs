@@ -302,7 +302,7 @@ test('cli: config compare names a user grade row as the fix of a default role, a
   assert.equal(row('models.review').fix, 'cedarloom config set models.review null');
 });
 
-test('cli: update names a worker or coordinator that runs or waits for an answer as kept running, not one that stopped or ended', () => {
+test('cli: update names a worker or scheduled run that runs or waits for an answer as kept running, not one that stopped or ended', () => {
   const job = (job, status) => ({ job, repo: 'o/r', runtime: 'plain', status });
   assert.deepEqual(inProgress([job('a', 'running'), job('b', 'needs-you'), job('c', 'stopped'), job('d', 'out of time'), job('e', 'ended')]).map((j) => j.job), ['a', 'b']);
 });
@@ -397,7 +397,7 @@ test('cli: overview joins the watcher\'s jobs and log with the watched repositor
   mkdirSync(state, { recursive: true });
   const job = (fields) => ({ runtime: 'plain', repo: 'o/r', branch: 'b', started: '2026-12-09T08:00:00.000Z', ...fields });
   writeFileSync(join(state, 'jobs.json'), JSON.stringify([
-    job({ job: 'c1', issues: [7] }),
+    job({ job: 'b1', issue: 7, ready: 'cl:ready' }),
     job({ job: 'f1', pr: 3, followUp: true, waits: true }),
     job({ job: 'w1', issue: 9, stopped: true }),
     job({ job: 'h1', pr: 5, handled: true }),
@@ -414,11 +414,11 @@ test('cli: overview joins the watcher\'s jobs and log with the watched repositor
     '2026-12-09T09:00:02.000Z o/r#7: not picked: blocked by #6',
     '2026-12-09T09:00:02.000Z o/r#8: not picked: blocked by #6',
     '2026-12-09T09:00:02.000Z o/r#12: not picked: blocked by #6',
-    '2026-12-09T09:00:02.000Z o/r ready issues: coordinator c0 started for #8',
+    '2026-12-09T09:00:02.000Z o/r#8: build worker c0 started on feat/8-x',
     '2026-12-09T09:00:02.000Z o/r#11: follow-up held: host: ceiling 2',
     '2026-12-09T09:00:02.000Z cleanup o/r: deleted branches b, which held abc1234',
     '2026-12-09T09:00:02.000Z o/s main: red at def5678, merges held, owner issue #2',
-    '2026-12-09T09:00:02.000Z o/r ready issues: coordinator held: host: ceiling 2',
+    '2026-12-09T09:00:02.000Z o/r ready issues: held: host: ceiling 2',
     '2026-12-09T09:00:02.000Z o/r main: red at abc1234, merges held, owner issue #10',
     '',
   ].join('\n'));
@@ -455,7 +455,7 @@ test('cli: overview joins the watcher\'s jobs and log with the watched repositor
   assert.doesNotMatch(out.stderr, /not read/);
   const o = JSON.parse(out.stdout);
   assert.deepEqual([o.health.running, o.health.ended, o.health.runtime, o.health.maxWorkers], [false, '2026-12-09T08:00:00.000Z ended: signal SIGTERM', 'plain', 'auto']);
-  assert.deepEqual(o.inProgress.map((j) => [j.kind, j.numbers, j.titles, j.status]), [['coordinator', [7], ['Seven'], 'running'], ['follow-up', [3], ['Three'], 'needs-you']]);
+  assert.deepEqual(o.inProgress.map((j) => [j.kind, j.numbers, j.titles, j.status]), [['worker', [7], ['Seven'], 'running'], ['follow-up', [3], ['Three'], 'needs-you']]);
   assert.deepEqual(o.pullRequests.map((p) => [p.number, p.checks, p.mergeState, p.followUps, p.needsOwner, p.watcher]), [
     [3, 'failure', 'blocked', 2, 'needs-owner: 6 follow-ups ran and still a failed check', 'skip: it waits for the owner (needs-owner)'],
     [4, 'failure', 'blocked', 0, null, 'wait: merge is off'],
@@ -463,7 +463,7 @@ test('cli: overview joins the watcher\'s jobs and log with the watched repositor
   assert.deepEqual(o.merged.map((p) => p.url), ['https://github.com/o/r/pull/2']);
   assert.deepEqual(o.held.map((h) => [h.at, h.reason]), [
     ['o/r#12', 'not picked: blocked by #6'],
-    ['o/r ready issues', 'coordinator held: host: ceiling 2'],
+    ['o/r ready issues', 'held: host: ceiling 2'],
     ['o/r main', 'red at abc1234, merges held, owner issue #10'],
   ]);
   assert.deepEqual(o.ready, [{ repo: 'o/r', read: '2026-12-09T09:00:02.000Z', issues: [

@@ -47,6 +47,9 @@ case "$*" in
   *collaborators/me/permission*) echo '{"permission":"admin"}' ;;
   *timeline*) echo '{"label":"cl:ready","actor":"me"}' ;;
   *--slurp*) echo '[[]]' ;;
+  *matching-refs*) echo '[]' ;;
+  *"/comments --jq"* | */dependencies/*) ;;
+  "api repos/o/"*"/issues/"*) n=\${2##*/}; echo "{\\"number\\":$n,\\"title\\":\\"Issue $n\\",\\"state\\":\\"open\\",\\"labels\\":[],\\"repository_url\\":\\"https://api.github.com/\${2%/issues/*}\\",\\"user\\":{\\"login\\":\\"me\\"},\\"author_association\\":\\"OWNER\\",\\"body\\":\\"Body $n\\",\\"created_at\\":\\"2026-12-01T00:00:00Z\\",\\"html_url\\":\\"https://github.com/\${2#repos/}\\"}" ;;
   "pr list -R o/lo"*) cat '${join(root, 'prs-lo.json')}' 2>/dev/null || echo '[]' ;;
   "pr list"*) echo '[]' ;;
   *) ;;
@@ -56,20 +59,20 @@ process.env.PATH = `${bin}:${process.env.PATH}`;
 
 const { cycle } = await import('../watcher/cedarloom.mts');
 const memory = () => ({ scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), readyLabelled: new Set(), labelers: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Set(), refused: new Set(), machine: { incident: null } });
-// The log lines of one cycle from the running jobs given, and the coordinators it started, as [repository, issues].
+// The log lines of one cycle from the running jobs given, and the build workers it started, as [repository, issue].
 const run = (jobs = []) => {
   writeFileSync(join(dir, 'jobs.json'), JSON.stringify(jobs));
   const lines = [];
   const log = console.log;
   console.log = (line) => lines.push(String(line).slice(25));
   try { cycle(memory()); } finally { console.log = log; }
-  return { lines, started: JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8')).filter((j) => j.issues).map((j) => [j.repo, j.issues]) };
+  return { lines, started: JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8')).filter((j) => j.ready).map((j) => [j.repo, j.issue]) };
 };
 
 test('watcher start order: with one slot free, the high repository\'s ready issue starts before the low repository\'s cl:p1 issue, order.json holds both starts and ready.json the issue not started', () => {
   rmSync(join(dir, 'queue.json'), { force: true });
   const { lines, started } = run();
-  assert.deepEqual(started, [['o/hi', [2]]]);
+  assert.deepEqual(started, [['o/hi', 2]]);
   assert.ok(lines.includes('o/lo#1: not picked: it waits for room under the worker cap, behind o/hi#2'), lines.join('\n'));
   assert.deepEqual(JSON.parse(readFileSync(join(dir, 'order.json'), 'utf8')), [
     { class: 'ready', source: 'label', repo: 'o/hi', number: 2, title: 'Issue 2', priority: 'high', held: null },
@@ -85,7 +88,7 @@ test('watcher start order: with one slot free, the high repository\'s ready issu
 test('watcher queue: a queued issue without the ready label in the low repository starts before both ready issues', () => {
   writeFileSync(join(dir, 'queue.json'), JSON.stringify(['o/lo#3']));
   const { lines, started } = run();
-  assert.deepEqual(started, [['o/lo', [3]]]);
+  assert.deepEqual(started, [['o/lo', 3]]);
   assert.ok(lines.includes('o/hi#2: not picked: it waits for room under the worker cap, behind o/lo#3'), lines.join('\n'));
 });
 
@@ -93,7 +96,7 @@ test('watcher limits: a low repository starts one issue at a time, its default m
   writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 2, runtime: adapter, readyIssues: { enabled: true }, watch: { repos: { 'o/hi': { enabled: false }, 'o/lo': { path: join(root, 'lo'), priority: 'low', maxOpenPullRequests: 2 } } } }));
   writeFileSync(join(dir, 'queue.json'), JSON.stringify(['o/lo#3']));
   const { lines, started } = run();
-  assert.deepEqual(started, [['o/lo', [3]]]);
+  assert.deepEqual(started, [['o/lo', 3]]);
   assert.ok(lines.some((l) => l.startsWith('o/lo#1: not picked: it waits for room under repo o/lo maxWorkers 1 (')), lines.join('\n'));
 });
 
@@ -112,7 +115,7 @@ test('watcher limits: only a pull request a worker opened counts toward maxOpenP
   const pr = (number, headRefName) => ({ number, url: `https://github.com/o/lo/pull/${number}`, title: `PR ${number}`, author: { login: 'me' }, headRefName, headRefOid: 'e'.repeat(40), baseRefName: 'main', isDraft: true, isCrossRepository: false, labels: [], mergeable: 'MERGEABLE', mergeStateStatus: 'DRAFT', reviewDecision: '', statusCheckRollup: [], createdAt: '2026-12-01T00:00:00Z', updatedAt: new Date().toISOString() });
   writeFileSync(join(root, 'prs-lo.json'), JSON.stringify([pr(4, 'release-please--branches--main'), pr(5, 'my-own-change')]));
   try {
-    assert.deepEqual(run().started, [['o/lo', [3]]]);
+    assert.deepEqual(run().started, [['o/lo', 3]]);
     writeFileSync(join(root, 'prs-lo.json'), JSON.stringify([pr(4, 'release-please--branches--main'), pr(5, 'my-own-change'), pr(6, 'issue-9')]));
     const worker = { job: 'worker-9', runtime: adapter, repo: 'o/lo', branch: 'issue-9', pr: 6, handled: true, started: new Date().toISOString() };
     const { lines, started } = run([worker]);

@@ -26,7 +26,7 @@ case "$*" in
   "pr view 7 -R o/r --json createdAt,closedAt,mergedAt,headRefName,commits") echo '{"createdAt":"2026-12-09T01:00:00Z","closedAt":"2026-12-09T03:00:00Z","mergedAt":"2026-12-09T03:00:00Z","headRefName":"feat/5-x","commits":[{"oid":"a1"}]}' ;;
   "api --paginate repos/o/r/actions/runs?branch=feat%2F5-x&per_page=100"*) echo '{"head_sha":"a1","created_at":"2026-12-09T01:30:00Z","updated_at":"2026-12-09T02:00:00Z","status":"completed","conclusion":"success"}'; echo '{"head_sha":"b2","created_at":"2026-12-01T01:30:00Z","updated_at":"2026-12-01T02:00:00Z","status":"completed","conclusion":"failure"}' ;;
   "api repos/o/r/issues/7/"*|"api repos/o/r/pulls/7/"*) ;;
-  "api -X DELETE repos/o/r/issues/5/labels/cl%3Asession") echo 'unlabel 5' >> '${join(root, 'calls.log')}' ;;
+  "api -X DELETE repos/o/r/issues/5/labels/"*) echo "unlabel \${4##*/}" >> '${join(root, 'calls.log')}' ;;
   *closedByPullRequestsReferences*) echo '{"data":{"repository":{"issue":{"state":"CLOSED","labels":{"nodes":[]},"closedByPullRequestsReferences":{"nodes":[]}}}}}' ;;
   *) echo "cedarloom.json: refused" >&2; exit 1 ;;
 esac
@@ -50,22 +50,15 @@ const left = () => JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8'));
 const asked = (cmd) => readFileSync(calls, 'utf8').trim().split('\n').filter((line) => line.startsWith(`${cmd} `)).map((line) => line.slice(cmd.length + 1)).sort();
 const { cleanup, cycle } = await import('../watcher/cedarloom.mts');
 
-test('watcher poll: a running coordinator worker whose branch\'s pull request merged is stopped and removed in that poll, then its coordinator, also when the config read fails and a fork\'s open pull request has the same branch name; an older pull request on a reused branch frees nothing', () => {
+test('watcher poll: a running build worker whose branch\'s pull request merged is stopped and removed in that poll, also when the config read fails and a fork\'s open pull request has the same branch name; an older pull request on a reused branch frees nothing', () => {
   writeFileSync(calls, '');
-  const kept = [
-    { job: 'c2', runtime, repo: 'o/r', branch: 'coordinator', issues: [], ready: 'cl:ready', started: '2026-12-09T00:00:00Z', handled: true },
-    { job: 'w2', runtime, repo: 'o/r', branch: 'feat/9-z', issue: 9, started: '2026-12-09T00:00:00Z', coordinator: 'c2' },
-  ];
-  jobs([
-    { job: 'c', runtime, repo: 'o/r', branch: 'coordinator', issues: [], ready: 'cl:ready', started: '2026-12-09T00:00:00Z', handled: true },
-    { job: 'w', runtime, repo: 'o/r', branch: 'feat/5-x', issue: 5, started: '2026-12-09T00:00:00Z', coordinator: 'c' },
-    ...kept,
-  ]);
+  const kept = [{ job: 'w2', runtime, repo: 'o/r', branch: 'feat/9-z', issue: 9, ready: 'cl:ready', started: '2026-12-09T00:00:00Z' }];
+  jobs([{ job: 'w', runtime, repo: 'o/r', branch: 'feat/5-x', issue: 5, ready: 'cl:ready', started: '2026-12-09T00:00:00Z' }, ...kept]);
   cycle({ scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), readyLabelled: new Set(), labelers: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map() });
   assert.deepEqual(asked('stop'), ['w']);
-  assert.deepEqual(asked('cleanup'), ['c', 'w']);
-  // The worker outlived its coordinator, so its issue loses cl:session as it leaves.
-  assert.deepEqual(asked('unlabel'), ['5']);
+  assert.deepEqual(asked('cleanup'), ['w']);
+  // Its issue loses cl:session and the ready label as it leaves.
+  assert.deepEqual(asked('unlabel'), ['cl%3Aready', 'cl%3Asession']);
   assert.deepEqual(left(), kept);
   // Before it left jobs.json, its pull request's merge and then the worker's end (stopped, as it still ran) went to tasks.jsonl.
   const events = readFileSync(join(dir, 'tasks.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));

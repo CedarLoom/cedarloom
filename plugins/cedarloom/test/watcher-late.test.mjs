@@ -8,7 +8,7 @@ import { defaultBranch, lastWrite, late, outcomeOf, stalled, withPr } from '../w
 const started = '2026-12-01T10:00:00Z';
 const at = (time) => Date.parse(`2026-12-01T${time}Z`);
 
-test('watcher: a follow-up or fix worker is out of time 2 hours after it started or ran again after it waited, a coordinator or scheduled run after coordinatorHours', () => {
+test('watcher: a follow-up or fix worker is out of time 2 hours after it started or ran again after it waited, a scheduled run after coordinatorHours', () => {
   for (const [job, time, out] of [
     [{ followUp: true, pr: 7 }, '11:59:59', false],
     [{ followUp: true, pr: 7 }, '12:00:00', true],
@@ -18,14 +18,14 @@ test('watcher: a follow-up or fix worker is out of time 2 hours after it started
     [{ followUp: true, waits: true }, '12:00:00', false],
     [{ followUp: true, resumed: '2026-12-01T11:00:00Z' }, '12:59:59', false],
     [{ followUp: true, resumed: '2026-12-01T11:00:00Z' }, '13:00:00', true],
-    [{ issues: [3], waits: true }, '13:00:00', true],
+    [{ schedule: 'maintain', waits: true }, '13:00:00', true],
     [{ alerts: ['dependabot-1'], stopped: true }, '12:00:00', false],
     [{ alerts: ['dependabot-1'], ended: true }, '12:00:00', false],
     [{ alerts: ['dependabot-1'], outOfTime: true, ended: true }, '11:00:00', true],
-    // A coordinator's worker, joined to the jobs with its coordinator's start, has no limit.
+    // A build worker has no limit.
+    [{ issue: 3, ready: 'cl:ready' }, '23:00:00', false],
     [{ pr: 9 }, '23:00:00', false],
-    [{ issues: [3] }, '12:00:00', false],
-    [{ issues: [3] }, '13:00:00', true],
+    [{ schedule: 'maintain' }, '12:59:59', false],
     [{ schedule: 'maintain' }, '13:00:00', true],
   ]) assert.equal(late({ started, ...job }, at(time), 3), out, JSON.stringify({ job, time }));
 });
@@ -43,14 +43,14 @@ function transcripts(files) {
 }
 const quiet = (job, dir, time, watching = 0) => stalled({ started, ...job }, at(time), lastWrite('/w/job-a', [dir]), watching);
 
-test('watcher: a worker stalls after 15 minutes without a transcript write, a coordinator or scheduled run and a worker with no transcript never', () => {
+test('watcher: a worker stalls after 15 minutes without a transcript write, a scheduled run and a worker with no transcript never', () => {
   const dir = transcripts({ 's1.jsonl': '10:05:00' });
   for (const [job, time, out] of [
     [{ pr: 9 }, '10:19:59', false],
     [{ pr: 9 }, '10:20:00', true],
     [{ followUp: true, pr: 7 }, '10:20:00', true],
     [{ alerts: ['dependabot-1'] }, '10:20:00', true],
-    [{ issues: [3] }, '12:00:00', false],
+    [{ issue: 3, ready: 'cl:ready' }, '10:20:00', true],
     [{ schedule: 'maintain' }, '12:00:00', false],
     [{ pr: 9, stopped: true }, '12:00:00', false],
   ]) assert.equal(quiet(job, dir, time), out, JSON.stringify({ job, time }));

@@ -23,7 +23,7 @@ export type Tokens = { host: string; model: string; account: string | null; suba
 export type Calls = { failed: number; repeated: number };
 type Ci = { start: string; end: string; result: 'red' | 'green' };
 type Review = { start: string; end: string; findings: Findings };
-// queued: the start order first held the issue; claimed: a coordinator started for it; ended: one of the watcher's jobs ended
+// queued: the start order first held the issue; claimed: a build worker started for it; ended: one of the watcher's jobs ended
 // (exitAt: its newest Claude Code transcript write, null without one and when the watcher stopped it out of time; outcome null: done, a worker's pull request decides; sessions: the ids of its host's sessions in its worktree; calls: null with
 // features.scores off; first: the first run of a job that continued after its usage limit); closed: its pull request merged or closed, with what GitHub holds of it.
 export type Event = { at: string; repo: string; issue: number | null; pr: number | null } & (

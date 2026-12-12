@@ -69,7 +69,7 @@ The plugin has one `features` block in `cedarloom.json`. Each feature switches o
 - `rules` is user config only: the project config (`cedarloom.json`) and a `repos` section that set it are refused. The hook reads `rules.extra` alone, so a user config the loader refuses for another key still adds the file.
 - The working rules, the heading and the file together stay below 9,500 bytes, since Claude Code replaces a session start context above 10,000 characters with a preview ([Hooks](https://code.claude.com/docs/en/hooks)). Codex cuts this hook's text above 4,000 tokens, which a file in a dense script can reach below that size.
 - The file is not added when it is missing, unreadable or too long, when `rules` is malformed, or when the user config cannot be read or is no valid JSON and names `"rules"`. The hook then warns the user with the error (on Antigravity and OpenCode in the hook log only) and tells the session, in a fixed line without the path, to do no work and have the user fix `rules.extra`. The hook asks no host to stop the session (Claude Code does not stop at session start), so that stop is an instruction.
-- Every session the hook runs in gets the file: an interactive one, and a worker, coordinator or scheduled run the watcher starts. A runtime that starts sessions with another environment (Herdr, Paseo, a terminal window: [Runtime adapters](runtime-adapters.md)) reads the user config of that environment.
+- Every session the hook runs in gets the file: an interactive one, and a worker or scheduled run the watcher starts. A runtime that starts sessions with another environment (Herdr, Paseo, a terminal window: [Runtime adapters](runtime-adapters.md)) reads the user config of that environment.
 - `cedarloom config show` names each instruction layer the hook adds and its file (`instructions` in `--json`), and the error that keeps the organization file out.
 
 ## Mishap log
@@ -298,7 +298,7 @@ The coordinator and the [watcher](watcher.md) pass workers only issue and pull r
 
 | Text | How it reaches an agent |
 |---|---|
-| Issue title, body and comments | `pipeline/issue.mts` decides whose text counts, and the coordinator writes the trusted thread it prints into the brief's `Thread:` block and counts the comments left out. A body or comment with the line `<!-- cedarloom: agent -->`, which every worker post ends with since agents post under the owner's login, is headed `Agent text` |
+| Issue title, body and comments | `pipeline/issue.mts` decides whose text counts, and the coordinator writes the trusted thread it prints into the brief's `Thread:` block and counts the comments left out; the watcher writes a build worker's thread the same way in code (`watcher/ready.mts`), and starts nothing for an issue whose body's author is not trusted. A body or comment with the line `<!-- cedarloom: agent -->`, which every worker post ends with since agents post under the owner's login, is headed `Agent text` |
 | Review comments and threads | the watcher passes the trusted ones to the worker it starts for a follow-up |
 | Any other comment or review | not passed: `instructions/worker.md` tells workers to read none themselves |
 

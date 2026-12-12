@@ -84,19 +84,20 @@ else { process.stderr.write('HTTP 404: Not Found'); process.exit(1); }
     job('acme/tool', 6, 8, '2026-11-02T09:00:00.000Z', null),
     { ...closed('acme/tool', 8, '2026-11-02T11:00:00.000Z'), issue: 6 },
   ]));
-  // acme/widget#5 is held twice for a hot file with other texts (one start), then again after its coordinator's start claimed it; its
-  // coordinator held twice for usage around that start; a start waits behind a paused-looking key and a host tried two models, the last
+  // acme/widget#5 is held twice for a hot file with other texts (one start), then again after its worker's start; its repository's
+  // ready issues held twice for usage around that start; a start waits behind a paused-looking key and a host tried two models, the last
   // one full at its ceiling: worker cap both.
   writeFileSync(join(watcher, 'watcher.log'), [
     '2026-11-02T09:00:00.000Z acme/widget#5: not picked: blocked by #4, behind acme/widget#3',
-    '2026-11-02T09:05:00.000Z acme/widget ready issues: coordinator held: host: claude opus: limit 2, full; claude usage unknown (x); usage-5h: claude 5-hour room 40 points',
+    '2026-11-02T09:05:00.000Z acme/widget ready issues: held: host: claude opus: limit 2, full; claude usage unknown (x); usage-5h: claude 5-hour room 40 points',
     '2026-11-02T09:10:00.000Z acme/widget#5: not picked: #9 changes hot file docs/a.md',
     '2026-11-02T09:12:00.000Z acme/widget#5: not picked: #9 changes hot file docs/a.md, behind acme/widget#4',
-    '2026-11-02T09:20:00.000Z acme/widget ready issues: coordinator 1234 started for #5',
-    '2026-11-02T09:30:00.000Z acme/widget ready issues: coordinator held: host: claude opus: limit 2; usage-7d: claude 7-day room 1 points',
+    '2026-11-02T09:20:00.000Z acme/widget ready issues: picked #5',
+    '2026-11-02T09:20:00.000Z acme/widget#5: build worker 1234 started on feat/5-x',
+    '2026-11-02T09:30:00.000Z acme/widget ready issues: held: host: claude opus: limit 2; usage-7d: claude 7-day room 1 points',
     '2026-11-02T09:40:00.000Z acme/widget#5: not picked: #9 changes hot file docs/a.md',
     '2026-11-02T09:50:00.000Z acme/paused-tools#2: not picked: it waits for room under the worker cap, behind acme/paused-tools#1',
-    '2026-11-02T09:55:00.000Z acme/tool ready issues: coordinator held: host: claude opus: limit 2, full; usage-5h: claude 5-hour room 0 points; codex gpt-5: limit 2, full; ceiling: ceiling 2; 2 worker jobs running',
+    '2026-11-02T09:55:00.000Z acme/tool ready issues: held: host: claude opus: limit 2, full; usage-5h: claude 5-hour room 0 points; codex gpt-5: limit 2, full; ceiling: ceiling 2; 2 worker jobs running',
     '2026-11-03T09:10:00.000Z acme/tool#6: not picked: blocked by #4',
     'not a log line',
   ].join('\n'));
