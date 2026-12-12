@@ -33,7 +33,7 @@ import { parkedBehind, paths, pick, priority, PRIORITIES, size, tier, workerBrie
 import { supervise } from './supervisor.mts';
 import { closing, tokensOf, type Calls, type Event, type Outcome, type Tokens } from './tasks.mts';
 import { kept, mergesSince, runBrief, runReport, RUNS, runTitle, scheduled, trigger, type Kept, type Run, type Schedules } from './schedules.mts';
-import { brief, changedOwners, codeOwners, conflicted, countLine, decide, greenWait, held, heldThreads, infraReruns, isRed, labelComment, NEEDS_OWNER, NO_TRY, OUT_OF_TIME, PARKED, parked, PAUSED, POLL, QUESTION, questionComment, QUICK_MINUTES, rateGate, redBrief, releaseComment, reruns, reviewers, rulesetTeams, sensitiveFiles, SESSION, sessionEnd, skipReason, staleSession, NOT_PASSED, WORKTREE_MINUTES, stepLog, wantsReview, watchable, weakenedTests, workerEnd, type Decision, type DefaultHead, type Green, type Listed, type Pr, type RequiredReviewer, type RunJob, type StepLog, type Text, type Thread, type Trust, type WorkflowRun } from './watch.mts';
+import { brief, changedOwners, codeOwners, conflicted, countLine, decide, failedStep, greenWait, held, heldThreads, infraReruns, isRed, labelComment, NEEDS_OWNER, NO_TRY, OUT_OF_TIME, PARKED, parked, PAUSED, POLL, QUESTION, questionComment, QUICK_MINUTES, rateGate, redBrief, releaseComment, reruns, reviewers, rulesetTeams, sensitiveFiles, SESSION, sessionEnd, skipReason, staleSession, NOT_PASSED, WORKTREE_MINUTES, stepLog, wantsReview, watchable, weakenedTests, workerEnd, type Decision, type DefaultHead, type Green, type Listed, type Pr, type RequiredReviewer, type RunJob, type StepLog, type Text, type Thread, type Trust, type WorkflowRun } from './watch.mts';
 
 // pr: its pull request, for a fix worker once it opened one; alerts: the alert keys a fix worker fixes; red: the red default branch
 // commit a fix worker fixes; issue: the owner issue of the failed fix job a fix worker retries, a red fix worker's owner issue, or the
@@ -388,6 +388,14 @@ function failedRuns(repo: string, newest: Listing[]): WorkflowRun[] {
     .map((r) => ({ id: r.id, name: r.name, conclusion: r.conclusion, run_attempt: r.run_attempt, jobs: lines<RunJob>('api', '--paginate', `repos/${repo}/actions/runs/${r.id}/jobs?per_page=100`, '--jq', '.jobs[]') }));
 }
 
+// runs with the log of each job with a failed step, or why it was not read (expired, say); a log read before stays.
+const withLogs = (repo: string, runs: WorkflowRun[]): WorkflowRun[] => runs.map((r) => ({ ...r, jobs: r.jobs.map((j) => {
+  if (!failedStep(j) || j.log !== undefined || j.unread !== undefined) return j;
+  try { return { ...j, log: gh('api', '--allow-escape-sequences', `repos/${repo}/actions/jobs/${j.id}/logs`) }; } catch (e) { return { ...j, unread: message(e) }; }
+}) }));
+// runs with the logs that can decide a rerun (a lost runner): read only while each run is on its first attempt, as infraReruns needs.
+const rerunLogs = (repo: string, runs: WorkflowRun[]) => (runs.every((r) => r.run_attempt === 1) ? withLogs(repo, runs) : runs);
+
 // Reruns the failed jobs of runs and returns them; a refused rerun returns none, so the caller goes on as without one (reruns before it stay).
 function rerunAll(repo: string, runs: WorkflowRun[], poll: Poll, at: string): WorkflowRun[] {
   try {
@@ -399,18 +407,9 @@ function rerunAll(repo: string, runs: WorkflowRun[], poll: Poll, at: string): Wo
   }
 }
 
-// The last lines of each failed step of runs; a log that cannot be read (expired, say) gives that as its line.
-function failedLogs(repo: string, runs: WorkflowRun[]): StepLog[] {
-  return runs.flatMap((r) => r.jobs.flatMap((j) => {
-    const steps = (j.steps ?? []).filter((s) => s.conclusion === 'failure');
-    if (!steps.length) return [];
-    let log: string;
-    try { log = gh('api', '--allow-escape-sequences', `repos/${repo}/actions/jobs/${j.id}/logs`); } catch (e) {
-      return steps.map((s) => ({ run: r.name, job: j.name, step: s.name, lines: [`(log not read: ${message(e)})`] }));
-    }
-    return steps.map((s) => ({ run: r.name, job: j.name, step: s.name, lines: stepLog(log, s) }));
-  }));
-}
+// The last lines of each failed step of runs (withLogs); a log that was not read gives why as its line.
+const failedLogs = (runs: WorkflowRun[]): StepLog[] => runs.flatMap((r) => r.jobs.flatMap((j) => (j.steps ?? []).filter((s) => s.conclusion === 'failure')
+  .map((s) => ({ run: r.name, job: j.name, step: s.name, lines: j.unread === undefined ? stepLog(j.log ?? '', s) : [`(log not read: ${j.unread})`] }))));
 
 // d.signed: the rules of the base require signed commits; d.logs: the failed steps of the head's runs.
 function startFollowUp(repo: string, clone: string, pr: Pr, d: Extract<Decision, { action: 'follow-up' }> & { signed: boolean; logs: StepLog[] }, room: { candidate: Candidate | null; role: Role }, poll: Poll) {
@@ -529,7 +528,7 @@ function fixRed(repo: string, base: string, oid: string, clone: () => string, bu
     try {
       const newest = newestRuns(repo, oid);
       rerunning = newest.some((r) => r.run_attempt > 1 && r.status !== 'completed');
-      if (!rerunning) reran = rerunAll(repo, infraReruns(failedRuns(repo, newest)), poll, at);
+      if (!rerunning) reran = rerunAll(repo, infraReruns(rerunLogs(repo, failedRuns(repo, newest))), poll, at);
     } catch (e) { note(poll, `${at} runs`, `not read: ${message(e)}`); }
     if (rerunning) return note(poll, at, `${red}, a rerun runs`);
     if (reran.length) return log(`${at}: ${red}, reran ${reran.map((r) => `${r.name} (${r.id})`).join(', ')}: the runs failed outside the code`);
@@ -629,7 +628,7 @@ function pollWorkflows(repo: string, base: string, poll: Poll) {
       gh('issue', 'close', String(found.number), '-R', repo, '--comment', agentPost(`The newest ${run.event} run passed: ${run.html_url}`));
       note(poll, at, `passed, owner issue #${found.number} closed`);
     } else if (RUN_FAILED.includes(run.conclusion ?? '') && !found?.body.includes(run.html_url)) {
-      note(poll, at, `failed, owner issue #${ownerIssue(repo, workflowText(run, failedLogs(repo, failedRuns(repo, [run]))), true, found?.number)}`);
+      note(poll, at, `failed, owner issue #${ownerIssue(repo, workflowText(run, failedLogs(withLogs(repo, failedRuns(repo, [run])))), true, found?.number)}`);
     }
   }
 }
@@ -1173,7 +1172,11 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
         const f = d;
         // Runs that cannot be read (a token without Actions access, say) leave the worker without logs.
         let runs: WorkflowRun[] = [];
-        if (f.failed.length) try { runs = failedRuns(repo, newestRuns(repo, pr.headRefOid)); } catch (e) { note(poll, `${at} runs`, `not read: ${message(e)}`); }
+        // Logs are read here only where a rerun can follow (CI red alone), else once the worker starts.
+        if (f.failed.length) try {
+          runs = failedRuns(repo, newestRuns(repo, pr.headRefOid));
+          if (f.reasons.length === 1) runs = rerunLogs(repo, runs);
+        } catch (e) { note(poll, `${at} runs`, `not read: ${message(e)}`); }
         // A rerun GitHub refuses (a startup failure from a broken workflow file, say) leaves the follow-up to a worker.
         const reran = rerunAll(repo, reruns(f, runs), poll, at);
         if (reran.length) {
@@ -1200,7 +1203,7 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
               unlabel(repo, pr.number);
               pr.labels = pr.labels.filter((l) => l.name.toLowerCase() !== NEEDS_OWNER);
             }
-            startFollowUp(repo, clone(), pr, { ...f, signed: signs(pr.baseRefName), logs: failedLogs(repo, runs) }, room, poll);
+            startFollowUp(repo, clone(), pr, { ...f, signed: signs(pr.baseRefName), logs: failedLogs(withLogs(repo, runs)) }, room, poll);
             poll.running.add(key(repo, pr.number));
             if (merges) poll.merging.add(repo.toLowerCase());
             note(poll, at, `${'n' in f ? `follow-up ${f.n}` : 'conflict follow-up'} started: ${f.reasons.join('; ')}`);

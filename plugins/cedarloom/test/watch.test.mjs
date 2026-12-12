@@ -416,6 +416,15 @@ test('watch: a run that lost a runner is rerun in place of a worker, a code fail
   assert.equal(stepLog(Array.from({ length: 70 }, (_, i) => `2026-12-07T15:53:50Z l${i}`).join('\n'), unit.steps[0]).length, 60);
 });
 
+test('watch: a failed job whose runner log says no runner took it is rerun in place of a follow-up worker', () => {
+  const steps = [{ name: 'Test', conclusion: 'failure', started_at: '2026-12-07T15:53:40Z', completed_at: '2026-12-07T15:53:59Z' }];
+  const job = (log) => ({ id: 1, name: 'unit', conclusion: 'failure', started_at: '2026-12-07T15:53:31Z', completed_at: '2026-12-07T15:54:00Z', steps, log });
+  const run = (log) => ({ id: 9, name: 'Checks', conclusion: 'failure', run_attempt: 1, jobs: [job(log)] });
+  const d = { n: 1, reasons: ['CI red: unit'], failed: ['unit'], texts: [] };
+  assert.deepEqual(reruns(d, [run('2026-12-07T15:53:58Z ##[error]The job was not acquired by Runner of type hosted even after multiple attempts')]).map((r) => r.id), [9]);
+  assert.deepEqual(reruns(d, [run('2026-12-07T15:53:58Z expected 2, got 3')]), []);
+});
+
 test('watcher rate gate: a GitHub rate limit stops every GitHub call for a minute, doubled per limit in a row, and logs it once', () => {
   let clock = Date.parse('2026-12-08T10:00:00Z');
   const ran = [];

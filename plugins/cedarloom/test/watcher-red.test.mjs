@@ -22,8 +22,10 @@ mkdirSync(bin);
 const calls = join(root, 'gh.log');
 // o/r's completed runs on main, one JSON line each, and the watcher's issues titled "Workflow failed", as each test sets them.
 // o/r's head state is the stateFile's.
-const runsFile = join(root, 'runs'), issuesFile = join(root, 'issues'), stateFile = join(root, 'head');
+// The runs of RED that did not pass, one JSON line each, as a test sets them.
+const runsFile = join(root, 'runs'), issuesFile = join(root, 'issues'), stateFile = join(root, 'head'), redRunsFile = join(root, 'red-runs');
 writeFileSync(runsFile, '');
+writeFileSync(redRunsFile, '');
 writeFileSync(stateFile, 'FAILURE');
 writeFileSync(issuesFile, '[]');
 // The watcher's issues titled "Main red at bbbbbbb", and issue 9's last comment, as a test sets them.
@@ -46,6 +48,9 @@ case "$*" in
   "api repos/o/r/actions/runs?branch=main&"*) while IFS= read -r l; do echo "$l"; done < '${runsFile}' ;;
   *'in:title "Workflow failed"'*|'issue list -R o/r --state open --search in:title "Main red at" '*) while IFS= read -r l || [ -n "$l" ]; do printf '%s\\n' "$l"; done < '${issuesFile}' ;;
   "api --paginate repos/o/r/actions/workflows?per_page=100"*) echo 9 ;;
+  "api --paginate repos/o/r/actions/runs?head_sha=${RED}&"*) while IFS= read -r l; do echo "$l"; done < '${redRunsFile}' ;;
+  "api --paginate repos/o/r/actions/runs/12/jobs"*) echo '{"id":12,"name":"unit","conclusion":"failure","started_at":"2026-12-07T06:00:00Z","completed_at":"2026-12-07T06:00:09Z","steps":[{"name":"Test","conclusion":"failure","started_at":"2026-12-07T06:00:01Z","completed_at":"2026-12-07T06:00:08Z"}]}' ;;
+  "api --allow-escape-sequences repos/o/r/actions/jobs/12/logs") printf '2026-12-07T06:00:05.000Z ##[error]The job was not acquired by Runner of type hosted even after multiple attempts\n' ;;
   "api --paginate repos/o/r/actions/runs/"*"/jobs"*) echo '{"id":11,"name":"refresh","conclusion":"failure","started_at":"2026-12-07T06:00:00Z","completed_at":"2026-12-07T06:00:09Z","steps":[{"name":"Fetch the directory","conclusion":"failure","started_at":"2026-12-07T06:00:01Z","completed_at":"2026-12-07T06:00:08Z"}]}' ;;
   "api --allow-escape-sequences repos/o/r/actions/jobs/11/logs") printf '2026-12-07T06:00:00.100Z Set up job\n2026-12-07T06:00:05.000Z Error: the directory answered 503\n' ;;
   'issue list -R o/r --state all --search in:title "Main red at bbbbbbb" '*) while IFS= read -r l || [ -n "$l" ]; do echo "$l"; done < '${ownFile}' ;;
@@ -97,6 +102,19 @@ test('watcher red default branch: a fix worker that ended without a pull request
   // No fix starts or waits for the commit, and the other repository's start is not held for it.
   assert.ok(!lines.some((l) => l.startsWith('o/r main: ')), lines.join('\n'));
   assert.ok(!lines.some((l) => l.includes('the fix of red')), lines.join('\n'));
+});
+
+test('watcher red default branch: a failed job whose runner log says no runner took it reruns once, with no worker and no owner issue', () => {
+  writeFileSync(redRunsFile, `${JSON.stringify({ id: 12, name: 'ci', event: 'push', conclusion: 'failure', status: 'completed', run_attempt: 1, workflow_id: 3, created_at: '2026-12-07T06:00:00Z' })}\n`);
+  try {
+    jobs([busy]);
+    const { lines, gh } = run(new Map());
+    assert.deepEqual(gh.split('\n').filter((l) => l.startsWith('run rerun ')), ['run rerun 12 --failed -R o/r <<>>']);
+    assert.ok(lines.includes('o/r main: red at bbbbbbb, merges held, reran ci (12): the runs failed outside the code'), lines.join('\n'));
+    assert.doesNotMatch(gh, /^issue (create|edit) -R o\/r --title Main red/m);
+  } finally {
+    writeFileSync(redRunsFile, '');
+  }
 });
 
 const WORKFLOW = '.github/workflows/refresh.yml';
