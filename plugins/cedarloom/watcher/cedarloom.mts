@@ -1392,9 +1392,19 @@ function pollIssues(repo: string, clone: () => string, base: string, prs: Pr[], 
       const item = JSON.parse(gh('api', `repos/${repo}/issues/${n}`)) as Item & { number: number; title: string; state: string; labels: { name: string }[]; repository_url: string; pull_request?: unknown };
       // A transferred issue redirects to its new repository, whose trust this read does not decide.
       if (item.pull_request !== undefined || item.number !== n || item.state !== 'open' || !item.repository_url.toLowerCase().endsWith(`/repos/${repo.toLowerCase()}`)) return hold(`not started: it is no longer an open issue of ${repo}`);
+      // Its labels now: a session that claimed it, the owner who took it or took its label off since the listing holds it.
+      const has = item.labels.map((l) => l.name.toLowerCase());
+      const claimed = [SESSION, NEEDS_OWNER].find((l) => has.includes(l));
+      if (claimed || (issue.queued === undefined && !has.includes(ready.toLowerCase()))) return hold(`not started: ${claimed ? `it has ${claimed}` : `it no longer has ${ready}`}`);
       const comments = lines<Item>('api', '--paginate', `repos/${repo}/issues/${n}/comments`, '--jq', '.[]');
       const brief = workerBrief({ repo, number: n, title: item.title, labels: item.labels.map((l) => l.name), base, hot, issue: item, comments, trusted, template: readFileSync(WORKER, 'utf8') });
-      if (!brief) return hold(`not started: its body is by ${item.user?.login ?? 'a deleted account'}, whose text does not count`);
+      // Not picked again: an issue whose body does not count goes to the owner, without its text.
+      if (!brief) {
+        const by = item.user?.login ?? 'a deleted account';
+        dropLabel(repo, n, ready);
+        toOwner(repo, n, `No CedarLoom worker started for this issue: its body is by ${by}, whose text does not count`, ready, issue.queued !== undefined, null);
+        return hold(`not started: its body is by ${by}, whose text does not count; labelled ${NEEDS_OWNER}`);
+      }
       // A retry continues the branch an earlier worker pushed; a new branch starts from the default branch.
       const fresh = !onOrigin({ repo, branch: brief.branch });
       const job = startWorker(clone(), brief.text, { repo, branch: brief.branch, issue: n, ready, ...(issue.queued === undefined ? {} : { queued: true }) }, fresh ? base : undefined, now, poll);

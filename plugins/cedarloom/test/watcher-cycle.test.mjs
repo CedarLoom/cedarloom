@@ -74,12 +74,16 @@ test('watcher: ended keeps exit time, the newest transcript write, not the poll 
   assert.equal(event.exitAt, exit.toISOString());
 });
 
-test('watcher: two picked ready issues start one build worker per issue, each with its own issue in its brief', () => {
-  const clone = join(root, 'r');
-  mkdirSync(clone);
-  initRepo(clone)('remote', 'add', 'origin', 'https://github.com/o/r.git');
-  // The adapter records each start's branch, base and brief, which the watcher removes once the start returns.
-  const starts = join(root, 'starts.jsonl');
+// One poll of o/r with readyIssues on and the ready issues given, each marked ready by me, who has write access, none blocked; a green
+// default branch and no pull request. Returns jobs.json, the starts the adapter recorded (branch, base, brief) and the gh calls.
+const clone = join(root, 'r');
+const readyPoll = (issues) => {
+  mkdirSync(clone, { recursive: true });
+  try { initRepo(clone)('remote', 'add', 'origin', 'https://github.com/o/r.git'); } catch { /* the clone of an earlier test */ }
+  // The adapter records each start, whose brief file the watcher removes once the start returns.
+  const starts = join(root, 'starts.jsonl'), calls = join(root, 'gh-calls.log');
+  writeFileSync(starts, '');
+  writeFileSync(calls, '');
   const recording = join(root, 'recording.mjs');
   writeFileSync(recording, `import { appendFileSync, readFileSync } from 'node:fs';
 const args = process.argv.slice(2);
@@ -88,36 +92,47 @@ if (args[0] === 'start') appendFileSync(${JSON.stringify(starts)}, JSON.stringif
 console.log(JSON.stringify(args[0] === 'start' ? { job: 'job-' + branch.split('/')[1].split('-')[0] } : { job: args[1], status: 'running', result: null }));
 `);
   writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ runtime: recording, maxWorkers: 2, readyIssues: { enabled: true }, watch: { repos: { 'o/r': { path: clone } } } }));
-  // gh: a green default branch, no pull request, ready issues #1 and #2 marked ready by me, who has write access, neither blocked.
   const head = `{"target":{"oid":"${'d'.repeat(40)}","statusCheckRollup":{"state":"SUCCESS"},"history":{"nodes":[]}}}`;
-  const listed = [1, 2].map((n) => ({ number: n, title: `Issue ${n}`, labels: [{ name: 'cl:ready' }], createdAt: `2026-12-0${n}T00:00:00Z`, updatedAt: '2026-12-09T00:00:00Z', body: '' }));
-  const issue = (n) => ({ number: n, title: `Issue ${n}`, state: 'open', labels: [], repository_url: 'https://api.github.com/repos/o/r', user: { login: 'me' }, author_association: 'OWNER', body: `Body of issue ${n}`, created_at: '2026-12-01T00:00:00Z', html_url: `https://github.com/o/r/issues/${n}` });
+  const listed = issues.map((i) => ({ number: i.number, title: i.title, labels: i.labels, createdAt: i.created_at, updatedAt: '2026-12-09T00:00:00Z', body: '' }));
   const gh = readFileSync(join(bin, 'gh'), 'utf8');
   writeFileSync(join(bin, 'gh'), `#!/bin/sh
 cat > /dev/null
+echo "$*" >> '${calls}'
 case "$*" in
   "api user --jq .login") echo me ;;
   *"r0: repository"*) echo '{"data":{"r0":{"defaultBranchRef":${head}}}}' ;;
   *defaultBranchRef*) echo '{"data":{"repository":{"defaultBranchRef":{"name":"main",${head.slice(1, -1)}},"f0":null,"f1":null,"f2":null,"f3":null}}}' ;;
+  *closedByPullRequestsReferences*) echo '{"data":{"repository":{"issue":{"state":"OPEN","labels":{"nodes":[]},"closedByPullRequestsReferences":{"nodes":[]}}}}}' ;;
   "issue list -R o/r"*) echo '${JSON.stringify(listed)}' ;;
   *collaborators/me/permission*) echo '{"permission":"admin"}' ;;
   *timeline*) echo '{"label":"cl:ready","actor":"me"}' ;;
   *--slurp*) echo '[[]]' ;;
   *matching-refs*) echo '[]' ;;
-  "api repos/o/r/issues/1") echo '${JSON.stringify(issue(1))}' ;;
-  "api repos/o/r/issues/2") echo '${JSON.stringify(issue(2))}' ;;
+${issues.map((i) => `  "api repos/o/r/issues/${i.number}") echo '${JSON.stringify(i)}' ;;`).join('\n')}
   "pr list"*) echo '[]' ;;
   *) ;;
 esac
 `, { mode: 0o755 });
   try { poll([]); } finally { writeFileSync(join(bin, 'gh'), gh); }
-  const jobs = JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8'));
+  return { jobs: JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8')), starts: readFileSync(starts, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)), calls: readFileSync(calls, 'utf8') };
+};
+const readyIssue = (n, user = 'me', association = 'OWNER') => ({ number: n, title: `Issue ${n}`, state: 'open', labels: [{ name: 'cl:ready' }], repository_url: 'https://api.github.com/repos/o/r', user: { login: user }, author_association: association, body: `Body of issue ${n}`, created_at: `2026-12-0${n}T00:00:00Z`, html_url: `https://github.com/o/r/issues/${n}` });
+
+test('watcher: two picked ready issues start one build worker per issue, each with its own issue in its brief', () => {
+  const { jobs, starts } = readyPoll([readyIssue(1), readyIssue(2)]);
   assert.deepEqual(jobs.map((j) => [j.job, j.issue, j.branch, j.ready]), [['job-1', 1, 'feat/1-issue-1', 'cl:ready'], ['job-2', 2, 'feat/2-issue-2', 'cl:ready']]);
-  const briefs = readFileSync(starts, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
   // Neither branch is on origin yet, so each starts from the default branch.
-  assert.deepEqual(briefs.map((b) => [b.branch, b.base]), [['feat/1-issue-1', 'main'], ['feat/2-issue-2', 'main']]);
-  assert.match(briefs[0].brief, /^Issue: o\/r#1: Issue 1$/m);
-  assert.match(briefs[0].brief, /^> Body of issue 1$/m);
-  assert.doesNotMatch(briefs[0].brief, /issue 2/i);
-  assert.match(briefs[1].brief, /^> Body of issue 2$/m);
+  assert.deepEqual(starts.map((b) => [b.branch, b.base]), [['feat/1-issue-1', 'main'], ['feat/2-issue-2', 'main']]);
+  assert.match(starts[0].brief, /^Issue: o\/r#1: Issue 1$/m);
+  assert.match(starts[0].brief, /^> Body of issue 1$/m);
+  assert.doesNotMatch(starts[0].brief, /issue 2/i);
+  assert.match(starts[1].brief, /^> Body of issue 2$/m);
+});
+
+test('watcher: a ready issue whose body is by an author without write access starts no worker and goes to the owner without its text', () => {
+  const { jobs, starts, calls } = readyPoll([readyIssue(3, 'stranger', 'NONE')]);
+  assert.deepEqual([jobs, starts], [[], []]);
+  assert.match(calls, /api -X DELETE repos\/o\/r\/issues\/3\/labels\/cl%3Aready/);
+  assert.match(calls, /api -X POST repos\/o\/r\/issues\/3\/labels -f labels\[\]=needs-owner/);
+  assert.match(calls, /issue comment 3 -R o\/r --body-file -/);
 });

@@ -43,7 +43,7 @@ case "$*" in
   *timeline*) echo '{"label":"cl:ready","actor":"me"}' ;;
   *--slurp*) echo '[[]]' ;;
   *matching-refs*) echo '[]' ;;
-  "api repos/o/a/issues/1") echo '{"number":1,"title":"Issue 1","state":"open","labels":[],"repository_url":"https://api.github.com/repos/o/a","user":{"login":"me"},"author_association":"OWNER","body":"Change docs/watcher.md.","created_at":"2026-11-01T00:00:00Z","html_url":"https://github.com/o/a/issues/1"}' ;;
+  "api repos/o/a/issues/1") echo '{"number":1,"title":"Issue 1","state":"open","labels":[{"name":"cl:ready"}],"repository_url":"https://api.github.com/repos/o/a","user":{"login":"me"},"author_association":"OWNER","body":"Change docs/watcher.md.","created_at":"2026-11-01T00:00:00Z","html_url":"https://github.com/o/a/issues/1"}' ;;
   "pr list"*) echo '[]' ;;
   *) ;;
 esac
