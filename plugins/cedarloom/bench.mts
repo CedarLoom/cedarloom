@@ -4,7 +4,7 @@
 // CedarLoom state folder and prints a matrix of tasks by configurations. A configuration may pin the CedarLoom version its workers run;
 // --compare adds each configuration pinned to one. It runs only with features.bench on: it spends usage.
 // Usage: node bench.mts run [<suite file>] [--k <n>] [--compare <version>]
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { appendFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
@@ -189,13 +189,32 @@ function pluginAt(source: string, version: string, dir: string): string {
   try {
     git(checkout, 'fetch', '-q', '--depth', '1', '--no-tags', '--end-of-options', source, ref);
   } catch (e) {
-    const said = String((e as { stderr?: unknown }).stderr ?? '').trim().split('\n').at(-1) || (e as Error).message;
-    throw new Error(`${version} does not resolve at ${source}: ${escaped(said)}`);
+    throw new Error(`${version} does not resolve at ${source}: ${said(e)}`);
   }
   git(checkout, 'checkout', '-q', '--detach', 'FETCH_HEAD');
   const plugin = join(checkout, 'plugins', 'cedarloom');
   try { readFileSync(join(plugin, '.claude-plugin', 'plugin.json')); } catch { throw new Error(`${version} holds no CedarLoom plugin at plugins/cedarloom`); }
   return plugin;
+}
+
+// The last line a failed child process wrote to stderr, else its error, escaped for the terminal.
+const said = (e: unknown) => escaped(String((e as { stderr?: unknown }).stderr ?? '').trim().split('\n').at(-1) || (e as Error).message);
+
+// Why a pinned plugin's own config loader would not run its workers on the variant's user config, undefined when it would: it refuses
+// that config (an older version refuses a key it does not know, and its hooks then leave the whole user config out), or no-rules does
+// not turn its rules off. The loader runs in a new empty project folder under dir.
+function loaderRefusal(plugin: string, variant: Variant, user: Doc, env: Env, dir: string): string | undefined {
+  const at = mkdtempSync(join(dir, 'loader-'));
+  mkdirSync(join(at, 'project'));
+  let features: unknown;
+  try {
+    const out = execFileSync(process.execPath, [join(plugin, 'skills', 'workflow', 'config.mts'), join(at, 'project'), '--json'], { env: { ...env, XDG_CONFIG_HOME: configFolder(at, env, harness(variant, user, [], '').user) }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 << 20, timeout: 60_000, killSignal: 'SIGKILL', windowsHide: true });
+    features = (JSON.parse(out) as Doc)['features'];
+  } catch (e) {
+    return `its config loader refuses the run's user config: ${said(e)}`;
+  }
+  if (variant === 'no-rules' && !(isObject(features) && features['rules'] === false)) return 'its config loader does not turn features.rules off for no-rules';
+  return undefined;
 }
 
 // The run's config folder: a link to each entry of the user's config folder (git and gh among them), and cedarloom/cedarloom.json
@@ -303,10 +322,10 @@ function preflight(suite: Suite, repo: string, config: ReturnType<typeof resolve
 }
 
 // Runs each task in each configuration k times and appends each run to bench.jsonl as it ends. A pinned configuration's workers load
-// its version's plugin folder with --plugin-dir; one whose version does not resolve is refused, with why, and runs nothing. A run that
-// passes its token cap or its time limit is unsolved and runs no check; any other is solved when each check exits 0. A failed run or
-// an error stops the suite, and so do SIGINT and SIGTERM, which kill the running worker or check and record nothing of that run;
-// stopped names why.
+// its version's plugin folder with --plugin-dir; one whose version does not resolve, or whose config loader would not run it on the
+// variant's user config, is refused, with why, and runs nothing. A run that passes its token cap or its time limit is unsolved and
+// runs no check; any other is solved when each check exits 0. A failed run or an error stops the suite, and so do SIGINT and SIGTERM,
+// which kill the running worker or check and record nothing of that run; stopped names why.
 export async function runSuite(suite: Suite, { repo, k, now = () => new Date(), log = console.error, timeoutMs = RUN_MS, source = SOURCE }: Options): Promise<{ runs: Run[]; stopped: string | null; refused: Map<string, string> }> {
   const env = workerEnv();
   const config = resolveConfig({ project: repo, env });
@@ -327,7 +346,9 @@ export async function runSuite(suite: Suite, { repo, k, now = () => new Date(), 
       try { plugins.set(version, pluginAt(source, version, versions)); } catch (e) { unresolved.set(version, (e as Error).message); }
     }
     for (const c of suite.configurations) {
-      const why = c.version === undefined ? undefined : unresolved.get(c.version);
+      if (c.version === undefined) continue;
+      const plugin = plugins.get(c.version);
+      const why = plugin === undefined ? unresolved.get(c.version) : loaderRefusal(plugin, c.variant, user, env, versions);
       if (why !== undefined) { refused.set(labelOf(c), why); log(`${labelOf(c)}: refused, ${why}`); }
     }
     for (const [t, task] of suite.tasks.entries()) for (const c of suite.configurations) {

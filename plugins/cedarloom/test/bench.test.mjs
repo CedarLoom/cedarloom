@@ -47,19 +47,27 @@ function machine(plan, more = {}) {
   return { repo, suite, plugins: () => readFileSync(join(root, 'plugins'), 'utf8').trim().split('\n') };
 }
 
-// A CedarLoom repository whose plugin folder's VERSION reads one at the tag v1 and two on main.
+// A CedarLoom repository whose plugin folder's VERSION reads one at the tag v1 and two on main, each with a config loader that reads
+// any user config; on the branch old, its loader refuses every user config.
 function cedarloom() {
   const source = mkdtempSync(join(tmpdir(), 'bench-cedarloom-'));
+  const plugin = join(source, 'plugins', 'cedarloom');
   const git = (...args) => execFileSync('git', ['-C', source, '-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { encoding: 'utf8' });
   git('init', '-q', '-b', 'main');
-  mkdirSync(join(source, 'plugins', 'cedarloom', '.claude-plugin'), { recursive: true });
-  writeFileSync(join(source, 'plugins', 'cedarloom', '.claude-plugin', 'plugin.json'), '{"name":"cedarloom"}\n');
+  mkdirSync(join(plugin, '.claude-plugin'), { recursive: true });
+  mkdirSync(join(plugin, 'skills', 'workflow'), { recursive: true });
+  writeFileSync(join(plugin, '.claude-plugin', 'plugin.json'), '{"name":"cedarloom"}\n');
+  writeFileSync(join(plugin, 'skills', 'workflow', 'config.mts'), 'process.stdout.write(\'{"features":{"rules":true}}\');\n');
   for (const version of ['one', 'two']) {
-    writeFileSync(join(source, 'plugins', 'cedarloom', 'VERSION'), version);
+    writeFileSync(join(plugin, 'VERSION'), version);
     git('add', '.');
     git('commit', '-q', '-m', version);
     if (version === 'one') git('-c', 'tag.gpgSign=false', 'tag', '-a', '-m', 'v1', 'v1');
   }
+  git('checkout', '-q', '-b', 'old');
+  writeFileSync(join(plugin, 'skills', 'workflow', 'config.mts'), 'console.error(\'features.bench: unknown key\'); process.exit(1);\n');
+  git('commit', '-q', '-am', 'old');
+  git('checkout', '-q', 'main');
   return source;
 }
 
@@ -120,14 +128,15 @@ test('bench: version columns, one per configuration pinned to a CedarLoom ref, e
   assert.equal(matrix(pinned, runs).split('\n')[0], 'TASK      claude/opus/high/full@v1  claude/opus/high/full@main');
 });
 
-test('bench: version refused, for its cell alone, when the ref does not resolve', async () => {
+test('bench: version refused, for its cell alone, when the ref does not resolve or its loader refuses the user config', async () => {
   const { repo, suite, plugins } = machine('pass');
-  const pinned = { ...suite, configurations: [CLAUDE, { ...CLAUDE, version: 'nope' }] };
+  const pinned = { ...suite, configurations: [CLAUDE, { ...CLAUDE, version: 'nope' }, { ...CLAUDE, version: 'old' }] };
   const { runs, stopped, refused } = await runSuite(pinned, { repo, k: 1, log: () => {}, source: cedarloom() });
   assert.equal(stopped, null);
   assert.deepEqual(plugins(), ['installed']);
   assert.match(refused.get('claude/opus/high/full@nope'), /nope/);
-  assert.match(matrix(pinned, runs, refused).split('\n')[1], /^add done +1\/1 200t \d+s +refused$/);
+  assert.match(refused.get('claude/opus/high/full@old'), /features\.bench: unknown key/);
+  assert.match(matrix(pinned, runs, refused).split('\n')[1], /^add done +1\/1 200t \d+s +refused +refused$/);
 });
 
 test('bench: compare ref adds each configuration pinned to the ref after it', () => {
