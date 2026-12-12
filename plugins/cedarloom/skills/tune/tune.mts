@@ -8,7 +8,7 @@ import { dirname, join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { hookSettings, LOGIN, REPO_NAME } from '../workflow/config.mts';
 import { holds } from '../../watcher/log.mts';
-import { fold, medians, read, rounds, score, since, tasksFile, total, type Task } from '../../watcher/tasks.mts';
+import { firstTry, fold, medians, read, score, since, tasksFile, total, type Task } from '../../watcher/tasks.mts';
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -32,9 +32,7 @@ function measures(tasks: Task[], log: Held, from: string, until: string) {
   for (const r of jobs.flatMap((j) => j.tokens ?? [])) byHost[r.host] = (byHost[r.host] ?? 0) + total([r])!;
   const spent = Object.values(byHost).reduce((s, n) => s + n, 0);
   const perMerge = (n: number) => (merged.length ? Math.round(n / merged.length) : 0);
-  // A merged change's first try: one build or fix worker and no follow-up or conflict round. A run that stopped at its usage limit is
-  // part of the job that continues it, not a worker of its own.
-  const firstTry = merged.filter((t) => rounds(t) === 0 && t.jobs.filter((j) => (j.kind === 'build' || j.kind === 'fix') && j.outcome !== 'limit').length === 1);
+  const firstTries = merged.filter(firstTry);
   const held = log.filter((h) => inWindow(h.at));
   const heldByReason: Record<string, number> = {};
   for (const h of held) heldByReason[h.kind] = (heldByReason[h.kind] ?? 0) + 1;
@@ -47,7 +45,7 @@ function measures(tasks: Task[], log: Held, from: string, until: string) {
     tokensPerMergeByHost: Object.fromEntries(Object.entries(byHost).sort(([a], [b]) => a.localeCompare(b)).map(([h, n]) => [h, perMerge(n)])),
     merges: merged.length,
     mergesPerDay: round(merged.length / (hours(from, until) / 24), 2),
-    firstTryRate: ended.length ? round(firstTry.length / ended.length, 3) : 0,
+    firstTryRate: ended.length ? round(firstTries.length / ended.length, 3) : 0,
     ownerStops: jobs.filter((j) => j.outcome === 'stopped').length,
     heldStarts: held.length,
     heldByReason,

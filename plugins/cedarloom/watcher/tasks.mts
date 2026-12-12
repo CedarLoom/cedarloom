@@ -199,6 +199,9 @@ export function tokenParts(t: Task) {
 const clamp = (x: number) => Math.min(1, Math.max(0, x));
 // The follow-up and conflict workers a task took.
 export const rounds = (t: Task) => t.counts.followUps + t.counts.conflicts;
+// A merged change's first try: one build or fix worker and no follow-up or conflict round. A run that stopped at its usage limit is
+// part of the job that continues it, not a worker of its own.
+export const firstTry = (t: Task) => t.outcome === 'merged' && rounds(t) === 0 && t.jobs.filter((j) => (j.kind === 'build' || j.kind === 'fix') && j.outcome !== 'limit').length === 1;
 // Hours from a merged task's start to its merge, else null.
 export const hoursToMerge = (t: Task) => (t.outcome === 'merged' && t.end ? (Date.parse(t.end) - Date.parse(t.start)) / 3_600_000 : null);
 
