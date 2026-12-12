@@ -31,8 +31,8 @@ case "$*" in
   "pr view 11 -R o/r --json createdAt,closedAt,mergedAt,headRefName,commits") echo '{"createdAt":"2026-12-09T01:00:00Z","closedAt":"2026-12-09T03:00:00Z","mergedAt":null,"headRefName":"feat/6-y","commits":[]}' ;;
   "api --paginate repos/o/r/actions/runs?branch=feat%2F6-y"*|"api repos/o/r/issues/11/"*|"api repos/o/r/pulls/11/"*|"api -X DELETE repos/o/r/issues/6/labels/"*) ;;
   "api -X POST repos/o/r/issues/6/labels -f labels[]=needs-owner") echo "\$1 \$2 6" >> '${join(root, 'calls.log')}' ;;
-  # The body is read, as gh does: an unread one fails the watcher's write with EPIPE once this exits.
-  "issue comment 6 -R o/r --body-file -") cat > /dev/null; echo "\$1 \$2 6" >> '${join(root, 'calls.log')}' ;;
+  # The body is read, as gh does: an unread one fails the watcher's write with EPIPE once this exits. A shell builtin reads it, as only gh is on PATH.
+  "issue comment 6 -R o/r --body-file -") while IFS= read -r line || [ -n "$line" ]; do :; done; echo "\$1 \$2 6" >> '${join(root, 'calls.log')}' ;;
   *closedByPullRequestsReferences*" n=6") echo '{"data":{"repository":{"issue":{"state":"OPEN","labels":{"nodes":[]},"closedByPullRequestsReferences":{"nodes":[{"state":"CLOSED","isCrossRepository":false}]}}}}}' ;;
   *closedByPullRequestsReferences*) echo '{"data":{"repository":{"issue":{"state":"CLOSED","labels":{"nodes":[]},"closedByPullRequestsReferences":{"nodes":[]}}}}}' ;;
   *) echo "cedarloom.json: refused" >&2; exit 1 ;;

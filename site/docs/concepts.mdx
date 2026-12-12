@@ -37,7 +37,7 @@ In depth: [The risk line](../../docs/workflow.md#the-risk-line)
 
 The session you talk to plans, builds and fixes the change itself. Checks go to helper agents: subagents that start without your session's history and judge the work only by what they can read in the code.
 
-- **Default flow** (routine and elevated): one review, then up to two fix rounds, each fix reviewed by the reviewers that raised its findings, then the pull request. The session watches the pull request's checks and fixes a red check at most twice. It answers each trusted review comment once. It stops when the pull request is merged or handed off with a reason. Findings left over: a Blocking one keeps the pull request open for you, an Important one becomes a follow-up issue, and nits are dropped. A change with no behavior (docs, comments, renames) skips the review.
+- **Default flow** (routine and elevated): one review, then up to two fix rounds, each fix reviewed by the reviewers that raised its findings, then the pull request. The session ends once the pull request is open: the watcher's follow-ups take over red checks and review threads. Findings left over: a Blocking one keeps the pull request open for you, an Important one becomes a follow-up issue, and nits are dropped. A change with no behavior (docs, comments, renames) skips the review.
 - **Critical flow**: a spec with an acceptance table; after the build, one completion check where the review marks each row met or not met, with up to 2 rounds and a security review.
 
 | Helper | What it does |

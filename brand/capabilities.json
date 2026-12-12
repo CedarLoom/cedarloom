@@ -23,7 +23,7 @@
     },
     {
       "id": "pull-request-lifecycle",
-      "text": "Opens the GitHub pull request, waits on its checks and fixes failures until it is merged or handed off.",
+      "text": "Opens the GitHub pull request and hands its red checks and review threads to the watcher's follow-ups.",
       "owner": "cedarloom"
     },
     {
