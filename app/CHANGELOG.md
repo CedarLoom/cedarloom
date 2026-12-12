@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.6.0](https://github.com/CedarLoom/app/compare/v0.5.0...v0.6.0) (2026-12-12)
+
+
+### Features
+
+* **ui:** a Work board of ready, running, review and done work ([#243](https://github.com/CedarLoom/app/issues/243)) ([0659465](https://github.com/CedarLoom/app/commit/0659465dc55c278553cb77e11d88cec839087e20))
+
+
+### Bug Fixes
+
+* **deps:** let Dependabot move the Mantine pair together ([#238](https://github.com/CedarLoom/app/issues/238)) ([c26b6eb](https://github.com/CedarLoom/app/commit/c26b6eb65c8f1a50460ba6ef3555e0d0d9c0a941))
+
 ## [0.5.0](https://github.com/CedarLoom/app/compare/v0.4.0...v0.5.0) (2026-12-11)
 
 
