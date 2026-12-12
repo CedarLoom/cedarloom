@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.0](https://github.com/CedarLoom/app/compare/v0.4.0...v0.5.0) (2026-12-11)
+
+
+### Features
+
+* **ui:** an Agents view of each model role and each scheduled run ([#236](https://github.com/CedarLoom/app/issues/236)) ([719c083](https://github.com/CedarLoom/app/commit/719c08362e4af46426f5f8f8c99ef57a4118cd73))
+
 ## [0.4.0](https://github.com/CedarLoom/app/compare/v0.3.0...v0.4.0) (2026-12-11)
 
 
