@@ -1,8 +1,7 @@
-// The watcher's ready issues (docs/watcher.md#ready-issues), without I/O: which issues a coordinator takes and the brief
-// it gets. Issue text never reaches the brief: the coordinate skill reads each issue's trusted text itself.
-import { AGENT_LINE } from '../pipeline/thread.mjs';
-import { PUBLIC } from './alerts.mts';
-import { NEEDS_OWNER, QUESTION, SESSION } from './watch.mts';
+// The watcher's ready issues (docs/watcher.md#ready-issues), without I/O: which issues start a build worker, and the brief each
+// worker gets, with only the issue text whose author trusted(item) accepts.
+import { byAgent } from '../pipeline/thread.mjs';
+import { NEEDS_OWNER, SESSION } from './watch.mts';
 
 // An open issue with the ready label, the login of whoever last added that label (from its timeline), or null when no event names one,
 // its open blocking issues (`#12`, or `owner/repo#12` in another repository), and the files it names (named). queued: its position in
@@ -32,7 +31,7 @@ const names = (named: string[]) => (file: string) => named.some((t) => file === 
 // after one whose files overlap none.
 export const tier = (issue: ReadyIssue, open: Open[]) => rank(issue) * 2 + Number(open.some((o) => o.files.some(names(issue.named))));
 
-// The issues a coordinator takes now and why each other one waits. trusted(login): write access to the repository; room: the
+// The issues that start a build worker now and why each other one waits. trusted(login): write access to the repository; room: the
 // issues the worker cap allows now (the limits per scope hold each picked issue as its start comes); waits: what an issue past the room
 // waits for; hot: the repository's hotFiles; open: the open pull requests. An issue that names a hot file waits
 // while an open pull request or an issue picked before it changes that file. Queued issues go first in queue order, then by tier, then
@@ -49,7 +48,7 @@ export function pick(issues: ReadyIssue[], { trusted, room, waits, hot, open }: 
     const untrusted = issue.queued !== undefined ? null
       : issue.labeler === null ? 'no label event names who marked it ready'
       : !trusted(issue.labeler) ? `marked ready by ${issue.labeler}, who has no write access` : null;
-    const reason = labels.includes(SESSION) ? `a coordinator holds it (${SESSION})`
+    const reason = labels.includes(SESSION) ? `a worker holds it (${SESSION})`
       : labels.includes(NEEDS_OWNER) ? `it waits for the owner (${NEEDS_OWNER})`
       : untrusted ?? (issue.blockers.length ? `blocked by ${issue.blockers.join(', ')}` : held ?? (picked.length >= room ? `it waits for ${waits}` : null));
     if (reason) skipped.push({ number: issue.number, reason });
@@ -68,24 +67,35 @@ export function parkedBehind(n: number, open: (Open & { number: number; parked: 
   return open.flatMap((o) => (o.number === n || (o.parked && o.number > n) ? [] : mine.filter((f) => o.files.includes(f)).map((f) => `${o.by} changes hot file ${f}`)))[0] ?? null;
 }
 
-// The coordinator's brief: the coordinate skill (skill: its SKILL.md) on clone for the issues, unattended. workflow: the
-// workflow skill's folder, beside the loader.
-export function coordinatorBrief({ repo, issues, clone, skill, workflow }: { repo: string; issues: number[]; clone: string; skill: string; workflow: string }): string {
-  const list = issues.map((n) => `#${n}`).join(', ');
-  return [
-    `# CedarLoom coordinator: ${repo}, issues ${list}`,
-    '',
-    `The watcher started you for the issues of ${repo} that a person with write access marked ready or the owner queued: ${list}. Nobody may be watching, so work alone and end once every issue is done.`,
-    '',
-    `Read \`${skill}\` and follow its steps with the arguments \`${clone} ${issues.join(' ')}\`: \`<skill folder>\` is that file's folder, \`<workflow folder>\` is \`${workflow}\`. These changes win over the skill:`,
-    '',
-    `- Take only the issues listed. Start one worker per issue the skill lets start, without asking how many: the watcher counted them against the worker cap.`,
-    '- Track without the user: check every worker\'s status about every 5 minutes, until every worker has ended or waited for an answer on two checks in a row. Wait between checks in one blocking command, such as `node -e "setTimeout(() => {}, 290000)"` with a command timeout above 5 minutes, never in a tight loop.',
-    `- A worker's question with a pull request open: post it on the pull request as a comment headed \`${QUESTION}\`, each line of the question quoted with \`> \`, then add the label \`${NEEDS_OWNER}\` and remove \`${SESSION}\` from the pull request if it is still there. The watcher starts a follow-up once the owner replies.`,
-    `- A worker whose status names a \`limit\` stopped at its host's usage limit and has ended for your tracking: post nothing, add no label and start no second worker for it. The watcher continues it once you end.`,
-    `- Any other issue that ends without a pull request (the skill did not start it, its worker failed or asked a question, or its worker waited for an answer on two checks in a row): one comment on the issue that says why and quotes the worker's question or reason, then the label \`${NEEDS_OWNER}\`. Start no second worker for it.`,
-    `- End each comment with an empty line and \`${AGENT_LINE}\`. Never merge, push, close or edit an issue or pull request beyond the comments and labels above, and never touch \`${SESSION}\` or the ready label on an issue: the watcher does.`,
-    '- Last, write `.cedarloom/result.json` in your worktree: `{"summary": "<per issue: its pull request, question or reason>", "reason": null}`. Put a reason only when you could coordinate nothing (the skill stopped at its names check, say).',
-    `- ${PUBLIC}`,
-  ].join('\n');
+// An issue or a comment as the REST API gives it; user null for a deleted account.
+export type Item = { user: { login: string } | null; author_association: string; body: string | null; created_at: string; html_url: string };
+export type Entry = { kind: 'body' | 'comment'; author: string | null; at: string; url: string; agent: boolean; text: string };
+
+// The branch of an issue: fix for a bug label, else feat, and a slug of the title in lower-case letters, digits and hyphens.
+export function branchOf(number: number, title: string, labels: string[]): string {
+  const slug = title.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 50).replace(/-+$/, '');
+  return `${labels.some((l) => l.toLowerCase() === 'bug') ? 'fix' : 'feat'}/${number}-${slug || 'issue'}`;
+}
+
+// An issue's trusted thread: its body, then the comments whose author trusted(item) accepts, oldest first, and how many it left out.
+// The caller checks the body's author first.
+export function thread(issue: Item, comments: Item[], trusted: (item: Item) => boolean): { thread: Entry[]; left: number } {
+  const kept = comments.filter(trusted).sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at));
+  const entry = (kind: Entry['kind'], i: Item): Entry => ({ kind, author: i.user?.login ?? null, at: i.created_at, url: i.html_url, agent: byAgent(i.body), text: i.body ?? '' });
+  return { thread: [entry('body', issue), ...kept.map((c) => entry('comment', c))], left: comments.length - kept.length };
+}
+
+// The build worker's brief for issue number of repo: the worker brief template (instructions/worker.md) filled in one pass, so
+// issue text that holds a {placeholder} stays as written, without the template's line for the person who fills it. An issue whose
+// body's author trusted(item) refuses gives null: none of its text reaches a brief.
+export function workerBrief({ repo, number, title, labels, base, hot, issue, comments, trusted, template }: { repo: string; number: number; title: string; labels: string[]; base: string; hot: string[]; issue: Item; comments: Item[]; trusted: (item: Item) => boolean; template: string }): { branch: string; text: string } | null {
+  if (!trusted(issue)) return null;
+  const branch = branchOf(number, title, labels);
+  const { thread: entries, left } = thread(issue, comments, trusted);
+  const quoted = entries.map((e) => [`${e.agent ? 'Agent text' : e.kind === 'body' ? 'Issue body' : 'Comment'}, ${e.author ?? '(deleted)'}, ${e.at}, ${e.url}`, '', ...e.text.split(/\r?\n/).map((l) => (l ? `> ${l}` : '>'))].join('\n'));
+  const values: Record<string, string> = {
+    'owner/repo': repo, number: String(number), title, branch, base, 'list, or none': hot.length ? hot.join(', ') : 'none',
+    'sibling issues, earlier attempts, the owner\'s answer; or none': 'none', thread: [...quoted, `Comments left out: ${left}`].join('\n\n'),
+  };
+  return { branch, text: template.replace(/^(# [^\n]*\n\n)[^\n]*\n\n/, '$1').replace(/\{([^{}\n]+)\}/g, (m, k: string) => values[k] ?? m) };
 }

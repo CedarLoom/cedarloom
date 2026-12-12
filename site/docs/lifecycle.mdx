@@ -22,7 +22,7 @@ Each GitHub issue is one piece of work. Open a coordinator session in Claude Cod
 
 Given issue numbers, it takes those issues. Given a goal, it splits the goal into issues of one pull request each and creates only those you approve. It starts nothing for a closed issue or one by an author it does not trust.
 
-You can also add the ready label (`cl:ready` by default) to an issue, or ask the [assistant](/skills) to. With `readyIssues.enabled` switched on in your user config ([watcher switches](/concepts#terms)), a watcher that runs on that repository opens a coordinator for the issue at its next read of ready issues. Issues labelled `cl:p1`, then `cl:p2`, start first, as many as the workers and open pull requests the host, the owner and the repository allow ([Limits per scope](../../docs/watcher.md#limits-per-scope)). `cedarloom poll` makes the next poll read them. Off, the default, the watcher leaves ready issues alone.
+You can also add the ready label (`cl:ready` by default) to an issue, or ask the [assistant](/skills) to. With `readyIssues.enabled` switched on in your user config ([watcher switches](/concepts#terms)), a watcher that runs on that repository starts a worker for the issue at its next read of ready issues. Issues labelled `cl:p1`, then `cl:p2`, start first, as many as the workers and open pull requests the host, the owner and the repository allow ([Limits per scope](../../docs/watcher.md#limits-per-scope)). `cedarloom poll` makes the next poll read them. Off, the default, the watcher leaves ready issues alone.
 
 In depth: [Ready issues](../../docs/watcher.md#ready-issues)
 

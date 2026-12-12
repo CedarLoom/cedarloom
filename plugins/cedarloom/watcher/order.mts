@@ -4,7 +4,7 @@
 // its repository (docs/watcher.md#limits-per-scope).
 
 // The work classes, the first to start first: a red default branch's fix, a security alert's fix, a follow-up on an open pull request,
-// a coordinator's ready issue, a scheduled run.
+// a ready issue's build worker, a scheduled run.
 export const WORK = ['red', 'alert', 'follow-up', 'ready', 'scheduled'] as const;
 export type Work = (typeof WORK)[number];
 // A repository's priority in the user config's watch, the highest first.
@@ -19,18 +19,10 @@ const queued = (s: Start) => s.queued ?? Number.MAX_SAFE_INTEGER;
 export const order = <S extends Start>(starts: S[]): S[] => [...starts].sort((a, b) => WORK.indexOf(a.work) - WORK.indexOf(b.work) || queued(a) - queued(b)
   || PRIORITY.indexOf(a.priority) - PRIORITY.indexOf(b.priority) || a.tier - b.tier || (a.age < b.age ? -1 : a.age > b.age ? 1 : 0));
 
-// Runs each start in the one order, and ready() once, after the last ready issue and before any later class: the ready issues collect
-// their slots one by one, and their coordinators start together before a scheduled run takes a slot. run gives why a start is held, or
-// nothing when it started. Returns the order with each start's hold, null for one that started.
-export function startInOrder<S extends Start>(starts: S[], run: (start: S) => string | null, ready: () => void): { start: S; held: string | null }[] {
-  let done = false;
-  const ran: { start: S; held: string | null }[] = [];
-  for (const s of order(starts)) {
-    if (!done && WORK.indexOf(s.work) > WORK.indexOf('ready')) { ready(); done = true; }
-    ran.push({ start: s, held: run(s) });
-  }
-  if (!done) ready();
-  return ran;
+// Runs each start in the one order. run gives why a start is held, or nothing when it started. Returns the order with each start's
+// hold, null for one that started.
+export function startInOrder<S extends Start>(starts: S[], run: (start: S) => string | null): { start: S; held: string | null }[] {
+  return order(starts).map((s) => ({ start: s, held: run(s) }));
 }
 
 // A scope's limits: its running workers, and its open pull requests with the workers that have none yet.

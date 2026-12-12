@@ -9,13 +9,9 @@ import { fileURLToPath } from 'node:url';
 const WATCHER = fileURLToPath(new URL('../watcher/cedarloom.mts', import.meta.url));
 
 // Minimal runtime adapter script driven by job id prefix: live-* stops, done-* is already ended,
-// gone-* simulates ENOENT on job.json (cleaned up by a coordinator), stuck-* refuses stop.
+// stuck-* refuses stop.
 const FAKE_ADAPTER = `import { exit } from 'node:process';
 const [cmd, id = ''] = process.argv.slice(2);
-if (id.startsWith('gone-')) {
-  console.error(\`ENOENT: no such file or directory, open '/tmp/\${id}/job.json'\`);
-  exit(2);
-}
 if (cmd === 'status') {
   if (id.startsWith('live-')) { console.log(JSON.stringify({ job: id, status: 'running', branch: 'feat/2-live', result: null })); exit(0); }
   console.log(JSON.stringify({ job: id, status: 'done', branch: 'feat/done', result: { question: 'Ready?' } }));
@@ -36,19 +32,17 @@ function setup() {
   writeFileSync(adapter, FAKE_ADAPTER);
   const state = join(root, 'state');
   const watcherDir = join(state, 'cedarloom', 'watcher');
-  const coordDir = join(state, 'cedarloom', 'coordinate');
   mkdirSync(watcherDir, { recursive: true });
-  mkdirSync(coordDir, { recursive: true });
   const env = { ...process.env, XDG_STATE_HOME: state };
   const run = (...args) => {
     const r = spawnSync(process.execPath, [WATCHER, ...args], { env, encoding: 'utf8' });
     return { status: r.status, out: JSON.parse(r.stdout), stderr: r.stderr };
   };
-  return { adapter, watcherDir, coordDir, run };
+  return { adapter, watcherDir, run };
 }
 
-test('watcher stop: skips handled jobs with missing state, marks already-ended jobs ended without losing their result, and ignores cleaned-up coordinator workers', () => {
-  const { adapter, watcherDir, coordDir, run } = setup();
+test('watcher stop: skips handled jobs with missing state, marks already-ended jobs ended without losing their result', () => {
+  const { adapter, watcherDir, run } = setup();
   const started = '2026-12-07T19:00:00.000Z';
   const jobsFile = join(watcherDir, 'jobs.json');
   writeFileSync(jobsFile, JSON.stringify([
@@ -60,11 +54,9 @@ test('watcher stop: skips handled jobs with missing state, marks already-ended j
     { job: 'done-worker', runtime: adapter, repo: 'o/r', pr: 11, branch: 'feat/done', started, waits: true },
     // Unhandled worker that already timed out before an earlier end finished handling it.
     { job: 'done-late', runtime: adapter, repo: 'o/r', pr: 13, branch: 'feat/late', started, outOfTime: true },
-    // Running coordinator with one cleaned-up worker (.job still on disk, job.json gone) and one live worker.
-    { job: 'live-coord', runtime: adapter, repo: 'o/r', issues: [1, 2], ready: 'cl:ready', branch: 'main', started },
+    // A build worker of a ready issue that is still running.
+    { job: 'live-build', runtime: adapter, repo: 'o/r', issue: 2, ready: 'cl:ready', branch: 'feat/2-live', started },
   ]));
-  writeFileSync(join(coordDir, 'o-r-1.job'), JSON.stringify({ job: 'gone-coord-worker', runtime: adapter }));
-  writeFileSync(join(coordDir, 'o-r-2.job'), JSON.stringify({ job: 'live-coord-worker', runtime: adapter }));
 
   const stopped = run('stop');
   assert.equal(stopped.status, 0, stopped.stderr);
@@ -75,8 +67,7 @@ test('watcher stop: skips handled jobs with missing state, marks already-ended j
       { job: 'live-worker', stopped: true },
       { job: 'done-worker', stopped: false },
       { job: 'done-late', stopped: false },
-      { job: 'live-coord', stopped: true },
-      { job: 'live-coord-worker', stopped: true },
+      { job: 'live-build', stopped: true },
     ],
   );
 
@@ -101,7 +92,7 @@ test('watcher stop: skips handled jobs with missing state, marks already-ended j
       { job: 'live-worker', status: 'stopped' },
       { job: 'done-worker', status: 'ended' },
       { job: 'done-late', status: 'out of time' },
-      { job: 'live-coord', status: 'stopped' },
+      { job: 'live-build', status: 'stopped' },
     ],
   );
 });
