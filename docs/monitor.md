@@ -121,6 +121,7 @@ Its `counts` hold the red and green CI rounds, the review findings by severity (
 - `refused`: the host of its last worker denied the worker its work, such as every file read ([Runtime adapters](runtime-adapters.md#command));
 - `stopped`: `cedarloom stop` stopped its last worker, or something else did before it opened a pull request;
 - `timed out`: the watcher stopped its last worker at its time limit;
+- `stalled`: the watcher stopped its last worker after 15 minutes without a transcript write ([Stall](watcher.md#what-it-does));
 - `limit`: its last worker stopped at its host's usage limit, and the run that continues it has not ended yet ([Usage limit](watcher.md#what-it-does));
 - `null`: no end yet, such as a worker that ended done while its pull request is open, or a claim after its last worker ended, as a retry starts.
 
