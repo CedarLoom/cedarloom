@@ -3,7 +3,8 @@ import { mkdirSync, mkdtempSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { defaultBranch, lastWrite, late, outcomeOf, stalled, withPr } from '../watcher/cedarloom.mts';
+import { defaultBranch, lastWrite, late, outcomeOf, overCap, spent, stalled, withPr } from '../watcher/cedarloom.mts';
+import { usageCap } from '../watcher/tasks.mts';
 
 const started = '2026-12-01T10:00:00Z';
 const at = (time) => Date.parse(`2026-12-01T${time}Z`);
@@ -91,4 +92,26 @@ test('watcher: a repository with no default branch ref has no commits, a default
   assert.equal(defaultBranch(undefined), null);
   assert.equal(defaultBranch({ name: 'main' }), 'main');
   assert.throws(() => defaultBranch({ name: '-x' }), /the default branch has no plain name/);
+});
+
+// An ended event of a job of kind that used n tokens.
+const run = (kind, n, outcome = null) => ({ event: 'ended', at: started, repo: 'o/r', issue: 1, pr: null, job: 'j', kind, start: started, exitAt: null, outcome, runtime: 'plain', host: 'claude', model: null, effort: null, tokens: [{ host: 'claude', model: 'm', account: null, subagent: false, input_tokens: n, output_tokens: 0, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 }], sessions: ['s'], calls: null });
+const runs = (count, kind, n) => Array.from({ length: count }, () => run(kind, n));
+
+test('watcher: usage cap: four times the median of the last 50 ended jobs of a kind from 10 on, and a worker past it stops as capped', () => {
+  assert.equal(usageCap(runs(9, 'build', 1000), 'build'), null);
+  // An unreadable run, a limit end and another kind do not count.
+  assert.equal(usageCap([...runs(9, 'build', 1000), { ...run('build', 1000), tokens: 'unreadable' }, run('build', 1000, 'limit'), run('fix', 1000)], 'build'), null);
+  assert.equal(usageCap([...runs(9, 'build', 1000), run('build', 3000)], 'build'), 4000);
+  assert.equal(usageCap([...runs(60, 'build', 9000), ...runs(50, 'build', 500)], 'build'), 2000);
+  assert.equal(overCap({ cap: 4000 }, () => 4000), false);
+  assert.equal(overCap({ cap: 4000 }, () => 4001), true);
+  assert.equal(overCap({ cap: 4000 }, () => undefined), false);
+  assert.equal(overCap({}, () => 1e9), false);
+  assert.equal(overCap({ cap: 4000, waits: true }, () => 4001), false);
+  assert.equal(outcomeOf({ outOfTime: true, capped: true, pr: 9 }, 'stopped'), 'capped');
+});
+
+test('watcher: usage unreadable: a job whose usage cannot be read records unreadable, never null', () => {
+  assert.deepEqual(spent({ repo: 'o/r', job: 'j', started }), { tokens: 'unreadable', sessions: 'unreadable', calls: 'unreadable' });
 });

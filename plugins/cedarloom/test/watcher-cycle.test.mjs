@@ -26,14 +26,14 @@ mkdirSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom'), { recursive: true });
 writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ runtime: adapter, watch: { repos: {} } }));
 const memory = () => ({ scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Set(), refused: new Set(), machine: { incident: null } });
 const { cycle } = await import('../watcher/cedarloom.mts');
-// One poll over jobs, and the ended events it wrote, without their time.
-const poll = (jobs) => {
+// One poll over jobs after the task events given, and the events it wrote, without their time.
+const poll = (jobs, events = []) => {
   writeFileSync(join(dir, 'jobs.json'), JSON.stringify(jobs));
-  writeFileSync(join(dir, 'tasks.jsonl'), '');
+  writeFileSync(join(dir, 'tasks.jsonl'), events.map((e) => JSON.stringify(e)).join('\n'));
   const log = console.log;
   console.log = () => {};
   try { cycle(memory()); } finally { console.log = log; }
-  return readFileSync(join(dir, 'tasks.jsonl'), 'utf8').trim().split('\n').filter(Boolean).map((l) => { const { at, ...event } = JSON.parse(l); assert.ok(at); return event; });
+  return readFileSync(join(dir, 'tasks.jsonl'), 'utf8').trim().split('\n').slice(events.length).filter(Boolean).map((l) => { const { at, ...event } = JSON.parse(l); assert.ok(at); return event; });
 };
 const started = new Date(Date.now() - 3_600_000).toISOString();
 
@@ -41,13 +41,13 @@ test('watcher: a job whose job folder is gone leaves jobs.json after its task ev
   // A build worker, tracked by its branch, whose job folder in plain-adapter/ a clean-up removed.
   const job = { job: '0b1c2d3e-4f50-4a6b-8c7d-9e0f1a2b3c4d', runtime: 'plain', repo: 'o/r', branch: 'fix/1-x', issue: 1, started: '2026-12-07T10:00:00Z' };
   // Its task keeps its end: it failed, with no worktree to read tokens from.
-  assert.deepEqual(poll([job]), [{ event: 'ended', repo: 'o/r', issue: 1, pr: null, job: job.job, kind: 'build', start: job.started, exitAt: null, outcome: 'failed', runtime: 'plain', host: null, model: null, effort: null, tokens: null, sessions: null, calls: null }]);
+  assert.deepEqual(poll([job]), [{ event: 'ended', repo: 'o/r', issue: 1, pr: null, job: job.job, kind: 'build', start: job.started, exitAt: null, outcome: 'failed', runtime: 'plain', host: null, model: null, effort: null, tokens: 'unreadable', sessions: 'unreadable', calls: 'unreadable' }]);
   assert.deepEqual(JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8')), []);
 });
 
 test('watcher: a scheduled run ended done writes its ended event with kind schedule', () => {
   const run = { job: 'r1', runtime: adapter, repo: 'o/r', branch: 'cedarloom/scout', schedule: 'scout', started, host: 'claude', model: 'sonnet' };
-  assert.deepEqual(poll([run]), [{ event: 'ended', repo: 'o/r', issue: null, pr: null, job: 'r1', kind: 'schedule', start: started, exitAt: null, outcome: null, runtime: 'other', host: 'claude', model: 'sonnet', effort: null, tokens: null, sessions: null, calls: null }]);
+  assert.deepEqual(poll([run]), [{ event: 'ended', repo: 'o/r', issue: null, pr: null, job: 'r1', kind: 'schedule', start: started, exitAt: null, outcome: null, runtime: 'other', host: 'claude', model: 'sonnet', effort: null, tokens: 'unreadable', sessions: 'unreadable', calls: 'unreadable' }]);
 });
 
 test('watcher: ended names sessions of its worktree with their tokens', () => {
@@ -76,9 +76,9 @@ test('watcher: ended keeps exit time, the newest transcript write, not the poll 
 });
 
 // One poll of o/r with readyIssues on and the ready issues given, each marked ready by me, who has write access, none blocked; a green
-// default branch and no pull request. Returns jobs.json, the starts the adapter recorded (branch, base, brief) and the gh calls.
+// default branch and no pull request, after the task events given. Returns jobs.json, the starts the adapter recorded (branch, base, brief) and the gh calls.
 const clone = join(root, 'r');
-const readyPoll = (issues, listedBody = SPEC) => {
+const readyPoll = (issues, listedBody = SPEC, events = []) => {
   mkdirSync(clone, { recursive: true });
   try { initRepo(clone)('remote', 'add', 'origin', 'https://github.com/o/r.git'); } catch { /* the clone of an earlier test */ }
   // The adapter records each start, whose brief file the watcher removes once the start returns.
@@ -117,7 +117,7 @@ esac
   // A home that does not exist: the host check cannot read the machine and allows 2, so the runner's free disk and memory do not count.
   const home = process.env.HOME;
   process.env.HOME = join(root, 'no-home');
-  try { poll([]); } finally { writeFileSync(join(bin, 'gh'), gh); process.env.HOME = home; }
+  try { poll([], events); } finally { writeFileSync(join(bin, 'gh'), gh); process.env.HOME = home; }
   return { jobs: JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8')), starts: readFileSync(starts, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)), calls: readFileSync(calls, 'utf8') };
 };
 const readyIssue = (n, user = 'me', association = 'OWNER') => ({ number: n, title: `Issue ${n}`, state: 'open', labels: [{ name: 'cl:ready' }], repository_url: 'https://api.github.com/repos/o/r', user: { login: user }, author_association: association, body: `Body of issue ${n}`, created_at: `2026-12-0${n}T00:00:00Z`, html_url: `https://github.com/o/r/issues/${n}` });
@@ -146,4 +146,12 @@ test('watcher: a ready issue whose body fails the ready check and is by an autho
   assert.deepEqual([jobs, starts], [[], []]);
   assert.match(calls, /api -X DELETE repos\/o\/r\/issues\/3\/labels\/cl%3Aready/);
   assert.match(calls, /api -X POST repos\/o\/r\/issues\/3\/labels -f labels\[\]=needs-owner/);
+});
+
+test('watcher: brief cap: a build worker\'s brief names its usage cap once 10 build workers ended', () => {
+  const tokens = [{ host: 'claude', model: 'm', account: null, subagent: false, input_tokens: 1000, output_tokens: 0, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 }];
+  const events = Array.from({ length: 10 }, (_, i) => ({ event: 'ended', at: '2026-12-01T10:00:00.000Z', repo: 'o/r', issue: 20 + i, pr: null, job: `b${i}`, kind: 'build', start: '2026-12-01T09:00:00.000Z', exitAt: null, outcome: 'failed', runtime: 'plain', host: 'claude', model: null, effort: null, tokens, sessions: ['s'], calls: null }));
+  const { starts } = readyPoll([readyIssue(1)], SPEC, events);
+  assert.match(starts[0].brief, /^Usage cap: the watcher stops this run as capped once its tokens \(input, output and cache writes\) pass 4000,/m);
+  assert.doesNotMatch(readyPoll([readyIssue(1)]).starts[0].brief, /Usage cap/);
 });
