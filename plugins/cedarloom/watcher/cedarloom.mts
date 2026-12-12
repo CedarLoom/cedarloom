@@ -1646,7 +1646,7 @@ function prOf(job: Job): boolean {
 // An HTTP 5xx answer from GitHub, as gh reports it (`HTTP 502`, `HTTP/2.0 500`).
 const SERVER_ERROR = /\bHTTP(?:\/[\d.]+)? 5\d\d\b/;
 
-// The pull request of a build worker without one, whose reason (its result's, else its status's) names a GitHub 5xx (a failed
+// The pull request of a build worker without one, whose result's or status's reason names a GitHub 5xx (a failed
 // `gh pr create`): when its branch's head on origin is its own (committed after it started, less 10 minutes for this machine's clock,
 // as prOf), the watcher opens it as a ready pull request, titled as that commit, with the worker's summary and the `Closes` line of its
 // issue as body, and it stands for the worker from then on (job.pr). It skips the hot-file park a worker would make. One try: a failed
