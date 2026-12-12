@@ -6,6 +6,32 @@ This page shows how the parts of CedarLoom fit together: what each part is, how 
 
 CedarLoom is one plugin, [plugins/cedarloom](../plugins/cedarloom), and one command, [`cedarloom`](../cli/README.md). Nothing else runs: no server, no app, no database.
 
+```mermaid
+flowchart LR
+  you(["You"])
+  subgraph machine["Your machine"]
+    cli["cedarloom CLI"]
+    subgraph plugin["cedarloom plugin"]
+      watcher["Watcher"]
+      adapters["Runtime adapters"]
+      hooks["Hooks, skills, agents, instructions"]
+    end
+    runtime["Runtime: plain, terminal, or the Orca, T3 Code, Herdr or Paseo app"]
+    host["Host session: Claude Code, Codex, Antigravity or OpenCode"]
+  end
+  github[("GitHub: issues, pull requests, checks")]
+  you -- "commands" --> cli
+  you -- "interactive sessions" --> host
+  you -- "ready labels, answers, releases" --> github
+  cli -- "starts and steers, edits the user config" --> watcher
+  watcher -- "start, status, stop, cleanup" --> adapters
+  adapters --> runtime
+  runtime -- "runs each worker" --> host
+  host -. "loads" .-> hooks
+  watcher -- "polls, follows up, merges" --> github
+  host -- "pushes, opens pull requests" --> github
+```
+
 | Part | Where | What it does | Runs when |
 |---|---|---|---|
 | Hooks | [hooks](../plugins/cedarloom/hooks) | Add the working rules, the model line and the host notes at session start; refuse the question tool while away; refuse owner-only `gh` calls (the GitHub guard); add the mishap line. | The host runs them at session start, subagent start and before a tool call. Each checks its feature in `cedarloom.json` first. |
@@ -25,7 +51,45 @@ Reference pages: [The plugin](plugins.md), [Skills](skills.md), [Risk classes an
 
 ## From issue to merge
 
-The path of an issue that the watcher builds on its own. Each step names the part that takes it.
+The path of an issue that the watcher builds on its own runs in four steps: Plan (steps 1 to 4 below), Build (5), Verify (the review, fixes and gate of 5 and 6) and Ship (6 to 10). Release and deploy stay outside CedarLoom, in the project's CI/CD.
+
+```mermaid
+flowchart LR
+  subgraph cedarloom["CedarLoom"]
+    plan["Plan: you mark the issue ready, the watcher picks it"]
+    build["Build: a worker in its own worktree"]
+    verify["Verify: review agents and the project's checks"]
+    ship["Ship: the pull request, follow-ups and merge"]
+  end
+  cicd["Release and deploy: the project's CI/CD"]
+  plan --> build --> verify
+  verify -- "findings: fix, then re-review" --> build
+  verify -- "clean" --> ship
+  ship -- "merged" --> cicd
+```
+
+The watcher's start decision for one ready issue, at its turn in the [start order](watcher.md#start-order):
+
+```mermaid
+flowchart TD
+  order["Start order: fixes and follow-ups, then the queue, repository priority, cl:p label, age"]
+  ready{"Marked ready by a writer, and the body passes the ready check?"}
+  blocked{"Does an open issue block it?"}
+  hot{"Does an open pull request, or an issue picked before it, change a hot file it names?"}
+  room{"Room under the worker cap and the host, owner and repository limits?"}
+  start["A build worker starts; the issue gets cl:session"]
+  order --> ready
+  ready -- "no" --> skipped["Skipped and logged; a failed ready check gets a comment"]
+  ready -- "yes" --> blocked
+  blocked -- "yes" --> waitBlocked["Waits until its blockers close"]
+  blocked -- "no" --> hot
+  hot -- "yes" --> waitHot["Waits for that pull request"]
+  hot -- "no" --> room
+  room -- "no" --> held["Held, read again on the next poll"]
+  room -- "yes" --> start
+```
+
+Each step names the part that takes it.
 
 1. **Ready.** You label an issue `cl:ready` in a repository where `readyIssues` is on. The watcher picks it when the labeler has write access, its body passes the ready check, no open issue blocks it and no open pull request changes a hot file it names ([Ready issues](watcher.md#ready-issues)).
 2. **Order and room.** The watcher puts every start of the poll in one [start order](watcher.md#start-order): red default branch fixes, alert fixes and follow-ups go before ready issues. Each start needs room under the [worker cap](watcher.md#what-it-does) and the [limits per scope](watcher.md#limits-per-scope).
@@ -41,6 +105,21 @@ The path of an issue that the watcher builds on its own. Each step names the par
 Another entry joins this path at a later step: an interactive session runs the workflow skill itself from step 5, and the watcher takes its pull request once it is open.
 
 Decisions on how work flows, each with the options it rejects: [0004 GitHub is the work queue, and one worker builds each ready issue](decisions/0004-github-work-queue-one-worker-per-issue.md), [0005 Owner-only paths](decisions/0005-owner-only-paths.md), [0006 One reviewer by default, picked by usage room](decisions/0006-one-reviewer-picked-by-usage-room.md), [0007 Specs checked once when written](decisions/0007-specs-checked-once-when-written.md).
+
+## Measure and improve
+
+Each layer of the harness must earn its tokens. The watcher's [task records](monitor.md#task-records) measure each job; [task scores](monitor.md#task-scores) and, with `features.judge` on, [rubric scores](monitor.md#rubric-scores) grade them; `/tune` reads both and proposes three changes at most, with `features.improve` on as draft pull requests ([Improvements](monitor.md#improvements)); the [bench](plugins.md#bench) runs merged tasks with and without a change.
+
+```mermaid
+flowchart LR
+  measure["Measure: each job's tokens and outcome in tasks.jsonl"]
+  score["Score: task scores, and rubric scores with judge on"]
+  tune["Tune: /tune proposes three changes at most"]
+  bench{"Bench: as many tasks solved at no more tokens per solved task?"}
+  measure --> score --> tune --> bench
+  bench -- "yes: you merge it" --> measure
+  bench -- "no" --> dropped["Dropped"]
+```
 
 The decision on what a harness layer must prove to stay, with the options it rejects: [0008 Measure, route and improve](decisions/0008-measure-route-improve.md).
 
@@ -62,6 +141,21 @@ CedarLoom keeps its state in files and on GitHub, never in a running process alo
 | Pull request state | GitHub: the labels `cl:session`, `needs-owner`, `cl:ready`, `cl:p<n>` and `cl:parked`, and the watcher's `CedarLoom follow-up` comments, which it counts | the watcher, the workers and you |
 
 `~/.config`, `~/.local/state` and `~/.local/share` stand in where an `XDG_` variable is unset or not absolute.
+
+The config loader resolves each key over four scopes, each over the one before ([Config](watcher.md#config), [Features](plugins.md#features)):
+
+```mermaid
+flowchart LR
+  defaults["Defaults: the plugin's models.json and each key's default"]
+  user["User config: this machine, the only home of user-only keys"]
+  local["Local config: the user config's section for one repository"]
+  project["Project config: cedarloom.json in the repository, shared"]
+  resolved["The resolved config"]
+  defaults --> user --> local --> project --> resolved
+  project -- "a key or value it may not set" --> refused["Refused whole"]
+```
+
+Lists add up over the layers. A project config may only tighten what the user and local config set: it turns a feature on, adds paths and logins, lowers limits and switches off.
 
 ## Trust boundaries
 
