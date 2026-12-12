@@ -113,7 +113,10 @@ ${issues.map((i) => `  "api repos/o/r/issues/${i.number}") echo '${JSON.stringif
   *) ;;
 esac
 `, { mode: 0o755 });
-  try { poll([]); } finally { writeFileSync(join(bin, 'gh'), gh); }
+  // A home that does not exist: the host check cannot read the machine and allows 2, so the runner's free disk and memory do not count.
+  const home = process.env.HOME;
+  process.env.HOME = join(root, 'no-home');
+  try { poll([]); } finally { writeFileSync(join(bin, 'gh'), gh); process.env.HOME = home; }
   return { jobs: JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8')), starts: readFileSync(starts, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)), calls: readFileSync(calls, 'utf8') };
 };
 const readyIssue = (n, user = 'me', association = 'OWNER') => ({ number: n, title: `Issue ${n}`, state: 'open', labels: [{ name: 'cl:ready' }], repository_url: 'https://api.github.com/repos/o/r', user: { login: user }, author_association: association, body: `Body of issue ${n}`, created_at: `2026-12-0${n}T00:00:00Z`, html_url: `https://github.com/o/r/issues/${n}` });
