@@ -28,7 +28,7 @@ Thread: the issue's text by trusted authors, the only issue or pull request text
 - Stage named paths only.
 - No AI attribution in commits, pull requests or comments.
 - Update a branch by merging the default branch in, never by a rebase.
-- Run `git commit`, `git rebase` and `git push` on the host, only the project's gates in a container.
+- Run `git commit` and `git push` on the host, only the project's gates in a container.
 - Keep `COMPOSE_PROJECT_NAME` for `devcontainer up`/`exec`.
 - Never add or remove a worktree, delete a branch, run `git gc`, `git prune` or `git stash`, or write `git config`: worktrees share one git directory.
 - Never stop, reset or prune the container engine; remove only containers you started. Change nothing at user scope.
