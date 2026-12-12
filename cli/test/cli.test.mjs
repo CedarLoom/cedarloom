@@ -713,6 +713,25 @@ test('cli: doctor shows the Directory\'s score and flags of each installed skill
   assert.equal(checks['directory:skill:own-notes'].text, 'Directory: own-notes (skill, someone/notes): unrated');
 });
 
+test('cli: doctor refuses a Directory record over the size cap and leaves its item unrated', () => {
+  const { home, cli } = setup('{}');
+  mkdirSync(join(home, '.agents'), { recursive: true });
+  writeFileSync(join(home, '.agents', '.skill-lock.json'), JSON.stringify({ version: 3, skills: {
+    'pdf-forms': { source: 'example-org/skills', sourceType: 'github', skillPath: 'pdf-forms/SKILL.md', skillFolderHash: 'f'.repeat(40) },
+  } }));
+  const data = join(home, 'cache', 'cedarloom', 'directory');
+  mkdirSync(data, { recursive: true });
+  writeFileSync(join(data, 'index.json'), JSON.stringify({ items: [{ id: 'gh.example-org.skills.pdf-forms', kind: 'skill', score: 84.08 }] }));
+  // The record is valid JSON, padded past 1 MiB: read whole, it would rate.
+  const stub = join(home, 'fetch-stub.mjs');
+  writeFileSync(stub, `globalThis.fetch = async () => new Response(' '.repeat(2 ** 20) + '{"flags":[]}');\n`);
+
+  const out = cli.env({ PATH: join(home, 'none'), CODEX_HOME: join(home, 'codex'), NODE_OPTIONS: `--import=${stub}` })('doctor', '--json');
+  const check = JSON.parse(out.stdout).checks.find((c) => c.id === 'directory:skill:pdf-forms');
+  assert.equal(check.directory.rating, null, check.text);
+  assert.equal(check.status, 'skipped');
+});
+
 test('cli: doctor advises on a project auto memory past 200 lines or 25 KB, named by the repository of its sessions', () => {
   const { home, cli } = setup('{}');
   const projects = join(home, 'claude', 'projects');
