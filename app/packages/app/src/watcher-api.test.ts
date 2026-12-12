@@ -82,6 +82,22 @@ describe('the watcher routes', () => {
   });
 });
 
+describe('the flow route', () => {
+  it('passes a window of the flow to cedarloom as --since, and runs nothing for another', async () => {
+    const { send, ran } = await served({});
+    expect(await send('GET', '/api/flow?since=1y')).toEqual([
+      400,
+      { code: 'api.bad-fields', params: { issues: ['since'] } },
+    ]);
+    expect(ran).toEqual([]);
+    expect(await send('GET', '/api/flow?since=30d')).toEqual([
+      503,
+      { code: 'command.missing', params: { command: 'cedarloom' } },
+    ]);
+    expect(ran).toContain('cedarloom measures --json --since 30d');
+  });
+});
+
 describe('the queue move', () => {
   it('moves an entry to the bottom with cedarloom queue move, then answers the queue', async () => {
     const queue = { starts: [], unreached: ['acme/docs#3', 'acme/site#14'] };

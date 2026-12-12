@@ -551,6 +551,69 @@ test('a task opens on its timeline, with tabs of its scores, artifacts and metad
   await expect(panel.getByRole('button', { name: 'acme/site#7' })).toBeFocused();
 });
 
+// The flow of the 7 days to 2026-12-03 12:00 UTC, as the use case reads it from the fixtures of cedarloom measures and tasks.
+const noJobs = { build: 0, fix: 0, 'follow-up': 0, conflict: 0 };
+const flowDay = (day: string, open = 0, merged = 0, jobs = {}) => ({
+  day,
+  opened: open,
+  merged,
+  jobs: { ...noJobs, ...jobs },
+});
+const flow = {
+  medianHours: { claimToPr: 1.47, prToOwner: 23.53, ownerToMerge: 6, claimToMerge: 31 },
+  ownerTouchesPerMerge: 2,
+  days: [
+    flowDay('2026-11-26'),
+    flowDay('2026-11-27'),
+    flowDay('2026-11-28'),
+    flowDay('2026-11-29'),
+    flowDay('2026-11-30', 1, 0, { build: 1 }),
+    flowDay('2026-12-01', 0, 1, { 'follow-up': 1 }),
+    flowDay('2026-12-02', 0, 0, { build: 1 }),
+    flowDay('2026-12-03'),
+  ],
+};
+
+test('the Flow view shows the flow tiles and charts of a window, and the refusal of another', async ({ page }) => {
+  const asked: (string | null)[] = [];
+  const failed = { code: 'command.failed', params: { command: 'cedarloom measures --json --since 30d', exitCode: 1 } };
+  page.on('request', (request) => {
+    const sent = new URL(request.url());
+    if (sent.pathname === '/api/flow') asked.push(sent.searchParams.get('since'));
+  });
+  let answered = 0;
+  await runsWith(page, { 'GET /api/flow': () => (answered++ === 0 ? [200, flow] : [502, failed]) }, '/flow');
+  const panel = page.getByRole('main');
+  const tiles = [
+    'Median claim to pull request1.5 h',
+    'Median pull request to owner23.5 h',
+    'Median owner to merge6 h',
+    'Median claim to merge31 h',
+    'Owner touches2',
+  ];
+  await Promise.all(tiles.map((tile) => expect(panel).toContainText(tile)));
+  await expect(panel.getByRole('img', { name: 'Pull requests per day' }).locator('rect title')).toHaveText([
+    '2026-11-30: Opened 1',
+    '2026-12-01: Merged 1',
+  ]);
+  await expect(panel.getByRole('img', { name: 'Jobs per day by kind' }).locator('rect title')).toHaveText([
+    '2026-11-30: Build 1',
+    '2026-12-01: Follow-up 1',
+    '2026-12-02: Build 1',
+  ]);
+  await expect(panel.getByRole('table').locator('tbody tr')).toHaveText([
+    '2026-11-30101000',
+    '2026-12-01010010',
+    '2026-12-02001000',
+  ]);
+  await inBothSchemes(page, 'flow');
+  await panel.getByLabel('Window').selectOption({ label: 'Last 30 days' });
+  await expect(panel.getByRole('alert')).toHaveText(
+    'cedarloom measures --json --since 30d stopped with exit code 1. Run it in a terminal to see why.',
+  );
+  expect(asked).toEqual(['7d', '30d']);
+});
+
 test('the Config and Owner steps views show what cedarloom prints, ready to copy', async ({ page }) => {
   await runsWith(page, machine, '/config');
   const monitor = page.getByRole('row', { name: /features\.monitor/ });
@@ -644,6 +707,7 @@ test('the views group into Work and Setup, the main content takes the focus, and
     'Queue',
     'Runs',
     'Tasks',
+    'Flow',
     'Owner steps',
   ]);
   await expect(nav.getByRole('group', { name: 'Setup' }).getByRole('link')).toHaveText([

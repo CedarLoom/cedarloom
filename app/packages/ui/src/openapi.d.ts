@@ -1111,6 +1111,61 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/flow': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query: {
+          since: '7d' | '30d' | '90d';
+        };
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Flow'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ApplyRefusal'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/queue/move': {
     parameters: {
       query?: never;
@@ -2310,6 +2365,27 @@ export interface components {
         };
       }[];
     };
+    FlowInput: {
+      medianHours: {
+        claimToPr: number | null;
+        prToOwner: number | null;
+        ownerToMerge: number | null;
+        claimToMerge: number | null;
+      };
+      ownerTouchesPerMerge: number | null;
+      days: {
+        /** Format: date */
+        day: string;
+        opened: number;
+        merged: number;
+        jobs: {
+          build: number;
+          fix: number;
+          'follow-up': number;
+          conflict: number;
+        };
+      }[];
+    };
     QueueMoveInput: {
       issue: string;
       /** @enum {string} */
@@ -3403,6 +3479,27 @@ export interface components {
           tokens: {
             [key: string]: number;
           } | null;
+        };
+      }[];
+    };
+    Flow: {
+      medianHours: {
+        claimToPr: number | null;
+        prToOwner: number | null;
+        ownerToMerge: number | null;
+        claimToMerge: number | null;
+      };
+      ownerTouchesPerMerge: number | null;
+      days: {
+        /** Format: date */
+        day: string;
+        opened: number;
+        merged: number;
+        jobs: {
+          build: number;
+          fix: number;
+          'follow-up': number;
+          conflict: number;
         };
       }[];
     };

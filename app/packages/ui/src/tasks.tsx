@@ -1,6 +1,7 @@
-import { Anchor, Group, NativeSelect, Stack } from '@mantine/core';
+import { Anchor, Group, Stack } from '@mantine/core';
 import { type ReactNode, useState } from 'react';
 import type { Api } from './api.ts';
+import { Choice } from './choice.tsx';
 import { Listing } from './listing.tsx';
 import { focused, Load } from './load.tsx';
 import { text } from './message.ts';
@@ -30,31 +31,6 @@ import { Trends } from './trends.tsx';
 
 // A task's key: a task names its repository and its issue or pull request, else it is a job's of its own with its start.
 const keyOf = (task: Task): string => `${task.repo} ${String(task.issue)} ${String(task.pr)} ${task.start}`;
-
-// A select of `values`, each shown by `label`; it answers only a value of them.
-const Choice = <T extends string>({
-  filter,
-  value,
-  values,
-  label,
-  choose,
-}: {
-  filter: 'repo' | 'model' | 'status' | 'period' | 'sort';
-  value: T;
-  values: readonly T[];
-  label: (value: T) => string;
-  choose: (value: T) => void;
-}): ReactNode => (
-  <NativeSelect
-    label={text('ui.tasks.filter', { filter })}
-    value={value}
-    data={values.map((option) => ({ value: option, label: label(option) }))}
-    onChange={(event) => {
-      const picked = values.find((option) => option === event.currentTarget.value);
-      if (picked !== undefined) choose(picked);
-    }}
-  />
-);
 
 type Shown = { repo: string; model: string; status: '' | Status; period: Period; order: Order };
 

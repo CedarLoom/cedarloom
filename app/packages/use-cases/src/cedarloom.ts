@@ -3,6 +3,10 @@ import {
   ConfigCompare,
   ConfigShow,
   type Finding,
+  type Flow,
+  MeasureRows,
+  Measures,
+  type MeasureWindow,
   type NeedsOwner,
   OwnerSteps,
   type QueueMove,
@@ -149,6 +153,45 @@ export const startQueue = (exec: Exec): Promise<Opened<StartQueue & { findings: 
 export const taskList = async (exec: Exec): Promise<Opened<TaskList>> => {
   const read = await whole(exec, 'cedarloom', ['tasks', '--json'], TaskRecords);
   return read.ok ? { ok: true, value: { tasks: read.value } } : read;
+};
+
+/**
+ * The flow of a window from `cedarloom measures --json --since <window>`, alone, `--by day` and `--rows`, and from
+ * `cedarloom tasks --json`: a pull request opened at its push's end, a job counted on the UTC day of its end.
+ */
+export const flow = async (exec: Exec, window: MeasureWindow): Promise<Opened<Flow>> => {
+  const measures = ['measures', '--json', '--since', window];
+  const [total, byDay, rows, tasks] = await Promise.all([
+    whole(exec, 'cedarloom', measures, Measures),
+    whole(exec, 'cedarloom', [...measures, '--by', 'day'], z.array(Measures)),
+    whole(exec, 'cedarloom', [...measures, '--rows'], MeasureRows),
+    whole(exec, 'cedarloom', ['tasks', '--json'], TaskRecords),
+  ]);
+  if (!total.ok) return total;
+  if (!byDay.ok) return byDay;
+  if (!rows.ok) return rows;
+  if (!tasks.ok) return tasks;
+  const days = byDay.value.map(({ merges, window: { since, until } }) => {
+    const within = (time: string): boolean => time >= since && time < until;
+    const ended = (kind: string): number => rows.value.filter((row) => row.kind === kind && within(row.end)).length;
+    return {
+      day: since.slice(0, 10),
+      opened: tasks.value.filter(({ phases: { push } }) => push?.end != null && within(push.end)).length,
+      merged: merges,
+      jobs: { build: ended('build'), fix: ended('fix'), 'follow-up': ended('follow-up'), conflict: ended('conflict') },
+    };
+  });
+  // cedarloom prints 0 for a measure without a change it rests on; the view shows none there.
+  const { merges, medianHours: hours, ownerTouchesPerMerge, runs } = total.value;
+  const merged = (value: number): number | null => (merges === 0 ? null : value);
+  const owned = (value: number): number | null => (runs.withOwner === 0 ? null : value);
+  const medianHours = {
+    claimToPr: merged(hours.claimToPr),
+    prToOwner: owned(hours.prToOwner),
+    ownerToMerge: owned(hours.ownerToMerge),
+    claimToMerge: merged(hours.claimToMerge),
+  };
+  return { ok: true, value: { medianHours, ownerTouchesPerMerge: merged(ownerTouchesPerMerge), days } };
 };
 
 /** The checks of `cedarloom doctor --json`, which exits 1 with all of them when one fails. */

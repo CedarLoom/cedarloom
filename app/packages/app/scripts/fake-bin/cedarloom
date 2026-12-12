@@ -21,8 +21,15 @@ const answers = {
   pause: () => `paused ${args[1]}\n`,
   resume: () => `resumed ${args[1]}\n`,
 };
+// measures --json --since <window>, then nothing, --by day or --rows: the window's total serves as its one day.
+const measures = {
+  '': () => recorded('measures.json'),
+  '--by day': () => `[${recorded('measures.json')}]`,
+  '--rows': () => recorded('measures-rows.json'),
+};
 const answer =
   answers[args.join(' ')] ??
+  (args[0] === 'measures' ? measures[args.slice(4).join(' ')] : undefined) ??
   (args.length === 2 ? answers[args[0]] : undefined) ??
   (args.length === 4 ? answers[args.slice(0, 2).join(' ')] : undefined);
 if (answer === undefined) {

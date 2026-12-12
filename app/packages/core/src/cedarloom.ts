@@ -269,3 +269,51 @@ export type TaskRecords = z.infer<typeof TaskRecords>;
 /** The task records as the app answers them. */
 export const TaskList = z.object({ tasks: TaskRecords });
 export type TaskList = z.infer<typeof TaskList>;
+
+/** A window of the measures, passed to cedarloom as `--since`. */
+export const MeasureWindow = z.enum(['7d', '30d', '90d']);
+export type MeasureWindow = z.infer<typeof MeasureWindow>;
+
+// The median hours of the merged changes: claim to pull request, pull request to the owner's first phase, that phase to merge, claim to merge.
+const MedianHours = z.object({
+  claimToPr: z.number(),
+  prToOwner: z.number(),
+  ownerToMerge: z.number(),
+  claimToMerge: z.number(),
+});
+
+/** `cedarloom measures --json`: the tune measures of one window, or with `--by day` of each UTC day it touches. */
+export const Measures = z.object({
+  merges: z.int(),
+  medianHours: MedianHours,
+  ownerTouchesPerMerge: z.number(),
+  // The merged changes with an owner phase, what prToOwner and ownerToMerge rest on.
+  runs: z.object({ withOwner: z.int() }),
+  window: z.object({ since: z.iso.datetime(), until: z.iso.datetime() }),
+});
+export type Measures = z.infer<typeof Measures>;
+
+/** `cedarloom measures --json --rows`: a row per job that ended in the window, by its end. */
+export const MeasureRows = z.array(z.object({ kind: z.string(), end: z.iso.datetime() }));
+
+// The jobs of a day by kind: the kinds tasks.jsonl records.
+const JobCounts = z.strictObject({ build: z.int(), fix: z.int(), 'follow-up': z.int(), conflict: z.int() });
+/** The job kinds the Flow view counts per day. */
+export const JOB_KINDS = JobCounts.keyof().options;
+export type JobKind = (typeof JOB_KINDS)[number];
+
+/**
+ * The flow of a window: the median hours and owner touches per merged change, each null without a change it rests on,
+ * and per UTC day the pull requests opened and merged and the jobs that ended, by kind.
+ */
+export const Flow = z.strictObject({
+  medianHours: z.strictObject({
+    claimToPr: z.number().nullable(),
+    prToOwner: z.number().nullable(),
+    ownerToMerge: z.number().nullable(),
+    claimToMerge: z.number().nullable(),
+  }),
+  ownerTouchesPerMerge: z.number().nullable(),
+  days: z.array(z.strictObject({ day: z.iso.date(), opened: z.int(), merged: z.int(), jobs: JobCounts })),
+});
+export type Flow = z.infer<typeof Flow>;

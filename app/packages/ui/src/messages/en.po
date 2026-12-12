@@ -13,7 +13,7 @@ msgstr "Loading"
 
 #. js-lingui-explicit-id
 msgid "ui.view"
-msgstr "{view, select, doctor {Doctor} runs {Runs} config {Config} steps {Owner steps} board {Board} shortcuts {Shortcuts} overview {Overview} queue {Queue} setup {Setup} tasks {Tasks} agents {Agents} other {{view}}}"
+msgstr "{view, select, doctor {Doctor} runs {Runs} config {Config} steps {Owner steps} board {Board} shortcuts {Shortcuts} overview {Overview} queue {Queue} setup {Setup} tasks {Tasks} flow {Flow} agents {Agents} other {{view}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.doctor.check"
@@ -29,7 +29,7 @@ msgstr "Claude Code gets CedarLoom from the cedarloom plugin:"
 
 #. js-lingui-explicit-id
 msgid "ui.column"
-msgstr "{column, select, check {Check} status {Status} run {Run} action {Action} subject {Subject} started {Started} operation {Operation} path {Path} setting {Setting} suggested {Suggested} actual {Actual} state {State} fix {Fix} target {Target} reason {Reason} repo {Repository} kind {Kind} what {What} title {Title} checks {Checks} merge {Merge state} note {Note} merged {Merged} time {Time} position {Position} class {Class} source {Source} priority {Priority} detail {Detail} move {Move} task {Task} outcome {Outcome} score {Score} to_merge {Time to merge} rounds {Rounds} tokens {Tokens} phase {Phase} share {Share of time} timeline {Timeline} host {Host} model {Model} account {Account} week {Week} green {First-time green} per_merged {Tokens per merged change} role {Role} effort {Effort} layer {Layer} merges {Merges} other {{column}}}"
+msgstr "{column, select, check {Check} status {Status} run {Run} action {Action} subject {Subject} started {Started} operation {Operation} path {Path} setting {Setting} suggested {Suggested} actual {Actual} state {State} fix {Fix} target {Target} reason {Reason} repo {Repository} kind {Kind} what {What} title {Title} checks {Checks} merge {Merge state} note {Note} merged {Merged} time {Time} position {Position} class {Class} source {Source} priority {Priority} detail {Detail} move {Move} task {Task} outcome {Outcome} score {Score} to_merge {Time to merge} rounds {Rounds} tokens {Tokens} phase {Phase} share {Share of time} timeline {Timeline} host {Host} model {Model} account {Account} week {Week} green {First-time green} per_merged {Tokens per merged change} role {Role} effort {Effort} layer {Layer} merges {Merges} day {Day} opened {Opened} build {Build} follow_up {Follow-up} conflict {Conflict} other {{column}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.run.status"
@@ -241,7 +241,7 @@ msgstr "{key, select, running {Running} owner {Waiting for you} merged {Merged} 
 
 #. js-lingui-explicit-id
 msgid "ui.tasks.filter"
-msgstr "{filter, select, repo {Repository} model {Model} status {Status} period {Period} sort {Sort} other {{filter}}}"
+msgstr "{filter, select, repo {Repository} model {Model} status {Status} period {Period} sort {Sort} window {Window} other {{filter}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.tasks.all"
@@ -370,3 +370,11 @@ msgstr "Waits on you: {reason}"
 #. js-lingui-explicit-id
 msgid "ui.board.columns"
 msgstr "Board columns"
+
+#. js-lingui-explicit-id
+msgid "ui.flow.section"
+msgstr "{section, select, tiles {Per merged change} pulls {Pull requests per day} jobs {Jobs per day by kind} days {Days with activity} other {{section}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.flow.tile"
+msgstr "{tile, select, claimToPr {Median claim to pull request} prToOwner {Median pull request to owner} ownerToMerge {Median owner to merge} claimToMerge {Median claim to merge} touches {Owner touches} other {{tile}}}"

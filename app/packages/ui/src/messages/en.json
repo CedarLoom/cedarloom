@@ -118,6 +118,11 @@
           "effort": ["Effort"],
           "layer": ["Layer"],
           "merges": ["Merges"],
+          "day": ["Day"],
+          "opened": ["Opened"],
+          "build": ["Build"],
+          "follow_up": ["Follow-up"],
+          "conflict": ["Conflict"],
           "other": [["column"]]
         }
       ]
@@ -165,6 +170,33 @@
     ],
     "ui.empty": ["None."],
     "ui.findings": ["Findings"],
+    "ui.flow.section": [
+      [
+        "section",
+        "select",
+        {
+          "tiles": ["Per merged change"],
+          "pulls": ["Pull requests per day"],
+          "jobs": ["Jobs per day by kind"],
+          "days": ["Days with activity"],
+          "other": [["section"]]
+        }
+      ]
+    ],
+    "ui.flow.tile": [
+      [
+        "tile",
+        "select",
+        {
+          "claimToPr": ["Median claim to pull request"],
+          "prToOwner": ["Median pull request to owner"],
+          "ownerToMerge": ["Median owner to merge"],
+          "claimToMerge": ["Median claim to merge"],
+          "touches": ["Owner touches"],
+          "other": [["tile"]]
+        }
+      ]
+    ],
     "ui.job.status": [
       ["key", "select", { "running": ["Running"], "needs_you": ["Waits for you"], "other": [["status"]] }]
     ],
@@ -307,6 +339,7 @@
           "status": ["Status"],
           "period": ["Period"],
           "sort": ["Sort"],
+          "window": ["Window"],
           "other": [["filter"]]
         }
       ]
@@ -434,6 +467,7 @@
           "queue": ["Queue"],
           "setup": ["Setup"],
           "tasks": ["Tasks"],
+          "flow": ["Flow"],
           "agents": ["Agents"],
           "other": [["view"]]
         }

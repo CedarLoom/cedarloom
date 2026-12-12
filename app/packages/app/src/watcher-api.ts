@@ -3,6 +3,8 @@ import {
   type Code,
   CommandOutput,
   ConfigCompare,
+  Flow,
+  MeasureWindow,
   NeedsOwner,
   Owner,
   OwnerStepsResult,
@@ -19,6 +21,7 @@ import {
 import {
   agentSetup,
   configCompare,
+  flow,
   needsOwner,
   type Exec,
   type Opened,
@@ -61,6 +64,7 @@ const BODIES = {
   queue: StartQueueResult.meta({ id: 'StartQueue' }),
   setup: SetupChecks.meta({ id: 'SetupChecks' }),
   tasks: TaskList.meta({ id: 'TaskList' }),
+  flow: Flow.meta({ id: 'Flow' }),
   move: QueueMove.meta({ id: 'QueueMove' }),
 };
 
@@ -78,8 +82,8 @@ const output = (reply: FastifyReply, done: Opened<string>) =>
 const read = <T extends z.ZodType>(body: T) => ({ schema: { response: { 200: body, ...ERRORS } } });
 
 /**
- * GET /api/config, /api/agents, /api/todo, /api/watcher, /api/watcher/repos, /api/needs-owner, /api/overview, /api/queue, /api/setup and /api/tasks: the
- * reads of the cedarloom command and gh. POST /api/watcher/poll, /api/watcher/pause, /api/watcher/resume and /api/queue/move:
+ * GET /api/config, /api/agents, /api/todo, /api/watcher, /api/watcher/repos, /api/needs-owner, /api/overview, /api/queue, /api/setup, /api/tasks
+ * and /api/flow: the reads of the cedarloom command and gh. POST /api/watcher/poll, /api/watcher/pause, /api/watcher/resume and /api/queue/move:
  * the commands that change only the local watcher and its queue. POST /api/report: opens the usage report.
  */
 export const watcherRoutes = (app: FastifyInstance, machine: Machine): void => {
@@ -111,6 +115,10 @@ export const watcherRoutes = (app: FastifyInstance, machine: Machine): void => {
   routes.get('/api/queue', read(BODIES.queue), async (_req, reply) => answer(reply, await startQueue(exec)));
   routes.get('/api/setup', read(BODIES.setup), async (_req, reply) => answer(reply, await setupChecks(exec)));
   routes.get('/api/tasks', read(BODIES.tasks), async (_req, reply) => answer(reply, await taskList(exec)));
+  const window = {
+    schema: { querystring: z.strictObject({ since: MeasureWindow }), response: { 200: BODIES.flow, ...ERRORS } },
+  };
+  routes.get('/api/flow', window, async ({ query: { since } }, reply) => answer(reply, await flow(exec, since)));
   // The queue after the move: its unreached entries show it at once, its start order after the watcher's next poll.
   const move = { schema: { body: BODIES.move, response: { 200: BODIES.queue, ...ERRORS } } };
   routes.post('/api/queue/move', move, async ({ body }, reply) => {

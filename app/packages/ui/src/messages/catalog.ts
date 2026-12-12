@@ -33,6 +33,8 @@ export const MESSAGE_IDS = [
   'ui.doctor.status',
   'ui.empty',
   'ui.findings',
+  'ui.flow.section',
+  'ui.flow.tile',
   'ui.job.status',
   'ui.loading',
   'ui.merge-state',
@@ -129,6 +131,8 @@ export interface MessagePlaceholders {
   'ui.doctor.status': 'status';
   'ui.empty': never;
   'ui.findings': never;
+  'ui.flow.section': 'section';
+  'ui.flow.tile': 'tile';
   'ui.job.status': 'key' | 'status';
   'ui.loading': never;
   'ui.merge-state': 'state';

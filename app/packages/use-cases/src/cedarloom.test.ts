@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   agentSetup,
   configCompare,
+  flow,
   needsOwner,
   ownerSteps,
   queueMove,
@@ -268,5 +269,82 @@ describe('the task records', () => {
       ok: false,
       refusal: { code: 'command.failed', params: { command: 'cedarloom tasks --json', exitCode: 1 } },
     });
+  });
+});
+
+// The flow of the 7 days to 2026-12-03 12:00 UTC: acme/site#7 opened on 30 November and merged on 1 December after an owner phase.
+// `--by day` prints the measures of each UTC day the window touches, the first and last cut to it: 0 for each measure of
+// a day without a merge, the medians of acme/site#7 on 1 December.
+const quiet = {
+  merges: 0,
+  medianHours: { claimToPr: 0, prToOwner: 0, ownerToMerge: 0, claimToMerge: 0 },
+  ownerTouchesPerMerge: 0,
+  runs: { tasks: 0, jobs: 0, tokensUnread: 0, withOwner: 0 },
+};
+const merging = {
+  merges: 1,
+  medianHours: { claimToPr: 1.47, prToOwner: 23.53, ownerToMerge: 6, claimToMerge: 31 },
+  ownerTouchesPerMerge: 2,
+  runs: { tasks: 1, jobs: 1, tokensUnread: 0, withOwner: 1 },
+};
+// The window's bounds, each UTC midnight it touches between them.
+const BOUNDS = [
+  '2026-11-26T12:00:00.000Z',
+  '2026-11-27T00:00:00.000Z',
+  '2026-11-28T00:00:00.000Z',
+  '2026-11-29T00:00:00.000Z',
+  '2026-11-30T00:00:00.000Z',
+  '2026-12-01T00:00:00.000Z',
+  '2026-12-02T00:00:00.000Z',
+  '2026-12-03T00:00:00.000Z',
+  '2026-12-03T12:00:00.000Z',
+];
+const dayOf = (since: string, until: string) => ({
+  ...(since === '2026-12-01T00:00:00.000Z' ? merging : quiet),
+  window: { since, until },
+});
+const byDay = BOUNDS.slice(1).map((until, index) => dayOf(BOUNDS[index] ?? '', until));
+
+const flowOf = (total = recorded('measures.json')) => {
+  const since = 'cedarloom measures --json --since 7d';
+  const { exec } = fake({
+    [since]: printed(total),
+    [`${since} --by day`]: printed(JSON.stringify(byDay)),
+    [`${since} --rows`]: printed(recorded('measures-rows.json')),
+    'cedarloom tasks --json': printed(recorded('tasks.json')),
+  });
+  return flow(exec, '7d');
+};
+
+describe('the flow of cedarloom measures and tasks', () => {
+  it('flow tiles: the four median hours and the owner touches per merged change', async () => {
+    const read = await flowOf();
+    expect(read.ok && [read.value.medianHours, read.value.ownerTouchesPerMerge]).toEqual([
+      { claimToPr: 1.47, prToOwner: 23.53, ownerToMerge: 6, claimToMerge: 31 },
+      2,
+    ]);
+  });
+
+  it('flow tiles: none for a measure without a merged change it rests on, where cedarloom prints 0', async () => {
+    const read = await flowOf(JSON.stringify(dayOf(BOUNDS[0] ?? '', BOUNDS[8] ?? '')));
+    expect(read.ok && [read.value.medianHours, read.value.ownerTouchesPerMerge]).toEqual([
+      { claimToPr: null, prToOwner: null, ownerToMerge: null, claimToMerge: null },
+      null,
+    ]);
+  });
+
+  it('flow charts: per UTC day the pull requests opened and merged and the jobs that ended by kind', async () => {
+    const read = await flowOf();
+    const none = { build: 0, fix: 0, 'follow-up': 0, conflict: 0 };
+    expect(read.ok && read.value.days).toEqual([
+      { day: '2026-11-26', opened: 0, merged: 0, jobs: none },
+      { day: '2026-11-27', opened: 0, merged: 0, jobs: none },
+      { day: '2026-11-28', opened: 0, merged: 0, jobs: none },
+      { day: '2026-11-29', opened: 0, merged: 0, jobs: none },
+      { day: '2026-11-30', opened: 1, merged: 0, jobs: { ...none, build: 1 } },
+      { day: '2026-12-01', opened: 0, merged: 1, jobs: { ...none, 'follow-up': 1 } },
+      { day: '2026-12-02', opened: 0, merged: 0, jobs: { ...none, build: 1 } },
+      { day: '2026-12-03', opened: 0, merged: 0, jobs: none },
+    ]);
   });
 });

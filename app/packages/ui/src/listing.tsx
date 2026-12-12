@@ -52,7 +52,12 @@ type Column =
   | 'role'
   | 'effort'
   | 'layer'
-  | 'merges';
+  | 'merges'
+  | 'day'
+  | 'opened'
+  | 'build'
+  | 'follow_up'
+  | 'conflict';
 
 /** What a view or a section shows when it holds nothing: `children` below an icon. */
 export const Empty = ({ children }: { children: ReactNode }): ReactNode => (

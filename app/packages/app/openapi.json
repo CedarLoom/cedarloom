@@ -1988,6 +1988,53 @@
         },
         "required": ["tasks"]
       },
+      "FlowInput": {
+        "type": "object",
+        "properties": {
+          "medianHours": {
+            "type": "object",
+            "properties": {
+              "claimToPr": { "type": ["number", "null"] },
+              "prToOwner": { "type": ["number", "null"] },
+              "ownerToMerge": { "type": ["number", "null"] },
+              "claimToMerge": { "type": ["number", "null"] }
+            },
+            "required": ["claimToPr", "prToOwner", "ownerToMerge", "claimToMerge"],
+            "additionalProperties": false
+          },
+          "ownerTouchesPerMerge": { "type": ["number", "null"] },
+          "days": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "day": {
+                  "type": "string",
+                  "format": "date",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                },
+                "opened": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                "merged": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                "jobs": {
+                  "type": "object",
+                  "properties": {
+                    "build": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                    "fix": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                    "follow-up": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                    "conflict": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 }
+                  },
+                  "required": ["build", "fix", "follow-up", "conflict"],
+                  "additionalProperties": false
+                }
+              },
+              "required": ["day", "opened", "merged", "jobs"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["medianHours", "ownerTouchesPerMerge", "days"],
+        "additionalProperties": false
+      },
       "QueueMoveInput": {
         "type": "object",
         "properties": {
@@ -4032,6 +4079,53 @@
         "required": ["tasks"],
         "additionalProperties": false
       },
+      "Flow": {
+        "type": "object",
+        "properties": {
+          "medianHours": {
+            "type": "object",
+            "properties": {
+              "claimToPr": { "type": ["number", "null"] },
+              "prToOwner": { "type": ["number", "null"] },
+              "ownerToMerge": { "type": ["number", "null"] },
+              "claimToMerge": { "type": ["number", "null"] }
+            },
+            "required": ["claimToPr", "prToOwner", "ownerToMerge", "claimToMerge"],
+            "additionalProperties": false
+          },
+          "ownerTouchesPerMerge": { "type": ["number", "null"] },
+          "days": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "day": {
+                  "type": "string",
+                  "format": "date",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                },
+                "opened": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                "merged": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                "jobs": {
+                  "type": "object",
+                  "properties": {
+                    "build": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                    "fix": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                    "follow-up": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                    "conflict": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 }
+                  },
+                  "required": ["build", "fix", "follow-up", "conflict"],
+                  "additionalProperties": false
+                }
+              },
+              "required": ["day", "opened", "merged", "jobs"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["medianHours", "ownerTouchesPerMerge", "days"],
+        "additionalProperties": false
+      },
       "QueueMove": {
         "type": "object",
         "properties": {
@@ -4505,6 +4599,32 @@
           "200": {
             "description": "Default Response",
             "content": { "application/json": { "schema": { "$ref": "#/components/schemas/TaskList" } } }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApplyRefusal" } } }
+          }
+        }
+      }
+    },
+    "/api/flow": {
+      "get": {
+        "parameters": [
+          {
+            "schema": { "type": "string", "enum": ["7d", "30d", "90d"] },
+            "in": "query",
+            "name": "since",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Flow" } } }
           },
           "4XX": {
             "description": "Default Response",

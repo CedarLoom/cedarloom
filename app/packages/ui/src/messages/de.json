@@ -120,6 +120,11 @@
           "effort": ["Aufwand"],
           "layer": ["Ebene"],
           "merges": ["Merges"],
+          "day": ["Tag"],
+          "opened": ["Geöffnet"],
+          "build": ["Bau"],
+          "follow_up": ["Nacharbeit"],
+          "conflict": ["Konflikt"],
           "other": [["column"]]
         }
       ]
@@ -167,6 +172,33 @@
     ],
     "ui.empty": ["Keine."],
     "ui.findings": ["Befunde"],
+    "ui.flow.section": [
+      [
+        "section",
+        "select",
+        {
+          "tiles": ["Je gemergter Änderung"],
+          "pulls": ["Pull Requests je Tag"],
+          "jobs": ["Jobs je Tag nach Art"],
+          "days": ["Tage mit Aktivität"],
+          "other": [["section"]]
+        }
+      ]
+    ],
+    "ui.flow.tile": [
+      [
+        "tile",
+        "select",
+        {
+          "claimToPr": ["Median Übernahme bis Pull Request"],
+          "prToOwner": ["Median Pull Request bis zu Ihnen"],
+          "ownerToMerge": ["Median von Ihnen bis Merge"],
+          "claimToMerge": ["Median Übernahme bis Merge"],
+          "touches": ["Ihre Eingriffe"],
+          "other": [["tile"]]
+        }
+      ]
+    ],
     "ui.job.status": [
       ["key", "select", { "running": ["Läuft"], "needs_you": ["Wartet auf Sie"], "other": [["status"]] }]
     ],
@@ -313,6 +345,7 @@
           "status": ["Status"],
           "period": ["Zeitraum"],
           "sort": ["Sortierung"],
+          "window": ["Zeitfenster"],
           "other": [["filter"]]
         }
       ]
@@ -447,6 +480,7 @@
           "queue": ["Warteschlange"],
           "setup": ["Einrichtung"],
           "tasks": ["Aufgaben"],
+          "flow": ["Fluss"],
           "agents": ["Agenten"],
           "other": [["view"]]
         }
