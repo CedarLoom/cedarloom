@@ -218,7 +218,7 @@
     "alerts": {
       "type": "boolean",
       "default": true,
-      "description": "false keeps the watcher from reading this repository's Dependabot and code scanning alerts, so it starts no fix worker and opens no alert issue for them. Set false where you handle the alerts yourself.",
+      "description": "false keeps the watcher from reading this repository's Dependabot, code scanning and secret scanning alerts, so it starts no fix worker and opens or reopens no alert issue for them. Set false where you handle the alerts yourself.",
       "examples": [false]
     },
     "resumeOnReply": {

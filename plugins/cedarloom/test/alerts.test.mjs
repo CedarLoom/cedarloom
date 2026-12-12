@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { issueText, retry, todo, triage } from '../watcher/alerts.mts';
+import { issueText, reopen, retry, todo, triage } from '../watcher/alerts.mts';
 
 const dependabot = (number, patched, name = 'lodash') => ({
   number,
@@ -76,4 +76,41 @@ test('alerts: a closed owner issue of a failed fix job retries its alerts that a
     'owner/repo dependabot-4-report': { issue: 9 },
     'owner/repo dependabot-5-fix': { job: 'j1', issue: 7 },
   });
+});
+
+test('alerts: an open alert reopens high or critical owner issues closed 7 days ago, once each; a medium one, a younger close or a fix job issue does not', () => {
+  const scan = (number, level) => ({ number, rule: { security_severity_level: level } });
+  const read = { 'code-scanning': [scan(1, 'high'), scan(2, 'medium'), scan(3, 'critical'), scan(4, 'high'), scan(5, 'high')], 'secret-scanning': [{ number: 6 }] };
+  const handled = {
+    'o/r code-scanning-1-report': { issue: 11 },
+    'o/r code-scanning-2-report': { issue: 12 },
+    'o/r code-scanning-3-report': { issue: 13 },
+    // Closed 6 days ago.
+    'o/r code-scanning-4-report': { issue: 14 },
+    // A failed fix job's issue: closing it retries.
+    'o/r code-scanning-5-report': { job: 'j1', issue: 15 },
+    'o/r secret-scanning-6-report': { issue: 16 },
+  };
+  const now = Date.parse('2026-12-12T12:00:00Z');
+  const closed = { 11: '2026-12-05T12:00:00Z', 12: '2026-12-01T00:00:00Z', 13: '2026-11-01T00:00:00Z', 14: '2026-12-06T12:00:00Z', 15: '2026-11-01T00:00:00Z', 16: '2026-12-05T11:00:00Z' };
+  const due = reopen(triage('o/r', read), handled, (n) => closed[n] ?? null, now);
+  assert.deepEqual(due.map((d) => [d.issue, d.alert.number]), [[11, 1], [13, 3], [16, 6]]);
+  // An open issue (no closing time) reopens nothing.
+  assert.deepEqual(reopen(triage('o/r', read), handled, () => null, now), []);
+});
+
+test('alerts: a secret scanning alert gets one owner issue with its link, no secret and no fix worker', () => {
+  const alert = { number: 7, secret: 'ghp_LEAKEDsecret123', secret_type: 'github_personal_access_token', state: 'open' };
+  const handled = new Set();
+  const poll = () => {
+    const { fixes, reports } = todo(triage('Owner/Repo', { 'secret-scanning': [alert] }), (k) => handled.has(k), []);
+    for (const a of reports) handled.add(a.key);
+    return { fixes: fixes.length, reports: reports.map((a) => a.key) };
+  };
+  assert.deepEqual(poll(), { fixes: 0, reports: ['owner/repo secret-scanning-7-report'] });
+  assert.deepEqual(poll(), { fixes: 0, reports: [] });
+  const { title, body } = issueText('Owner/Repo', 'owner/repo secret-scanning-7-report');
+  assert.equal(title, 'Security alert: secret-scanning #7');
+  assert.ok(body.startsWith('https://github.com/Owner/Repo/security/secret-scanning/7\n'), body);
+  assert.ok(!`${title}\n${body}`.includes('ghp_LEAKEDsecret123'));
 });
