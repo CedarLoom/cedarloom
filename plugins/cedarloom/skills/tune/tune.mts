@@ -1,5 +1,5 @@
 // The plan's measures of one window, as JSON, from the watcher's tasks.jsonl and watcher.log (docs/monitor.md#tune-measures). Reads
-// only; every measure is a number or an object of numbers, 0 where the window holds nothing to measure.
+// only; every measure but the window's two times is a number or an object of numbers, 0 where the window holds nothing to measure.
 // Usage: node tune.mts [--since <n>m|h|d | <date>] [--until <n>m|h|d | <date>]   (default: the last 7 days)
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';

@@ -140,7 +140,7 @@ Counts miss judgment failures, so a model grades a sample of finished jobs by ru
 
 ### Tune measures
 
-`/tune` runs `node skills/tune/tune.mts [--since <time>] [--until <time>]` in the plugin folder, which reads `tasks.jsonl` and `watcher.log` and prints one JSON object for the window, the last 7 days by default. Both options take what `cedarloom tasks --since` takes. It counts the task records that ended in the window (a `limit` end apart), the jobs that ended in it, whatever their outcome, and the [held starts](#held-starts) logged in it. Every measure is a number or an object of numbers, 0 where the window holds nothing to measure:
+`/tune` runs `node skills/tune/tune.mts [--since <time>] [--until <time>]` in the plugin folder, which reads `tasks.jsonl` and `watcher.log` and prints one JSON object for the window, the last 7 days by default. Both options take what `cedarloom tasks --since` takes. It counts the task records that ended in the window (a `limit` end apart), the jobs that ended in it, whatever their outcome, and the [held starts](#held-starts) logged in it. Every measure but `window` (its two times) is a number or an object of numbers, 0 where the window holds nothing to measure:
 
 - `tokensPerMerge`: the input, output and cache write tokens of every job in the window, failed, stopped and conflict jobs included, over the merged tasks; `tokensPerMergeByHost` splits it by host, so the hosts add up to it, up to rounding;
 - `merges` and `mergesPerDay`;
