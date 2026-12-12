@@ -43,6 +43,9 @@ case "$*" in
   "api repos/o/a/git/matching-refs/heads/feat/20-x"*) echo '[{"ref":"refs/heads/feat/20-x","object":{"sha":"${PUSHED}"}}]' ;;
   "api repos/o/a/commits/${PUSHED}") printf '%s\\n' '{"commit":{"message":"fix: open the pull request\\n\\nIts body.","committer":{"date":"${new Date().toISOString()}"}}}' ;;
   "pr create -R o/a --head feat/20-x "*) echo https://github.com/o/a/pull/20 ;;
+  # feat/21-x: its create fails with an HTTP 502, and so does the removal of its issue's label.
+  "api repos/o/a/git/matching-refs/heads/feat/21-x"*) echo '[{"ref":"refs/heads/feat/21-x","object":{"sha":"${PUSHED}"}}]' ;;
+  "pr create -R o/a --head feat/21-x "*|"api -X DELETE repos/o/a/issues/21/"*) echo 'HTTP 502: Bad Gateway' >&2; exit 1 ;;
   *) ;;
 esac
 `, { mode: 0o755 });
@@ -52,7 +55,7 @@ Object.assign(process.env, { HOME: root, XDG_DATA_HOME: join(root, 'data') });
 const runtime = join(root, 'adapter.mjs');
 writeFileSync(runtime, `const [cmd, id] = process.argv.slice(2);
 const failed = { status: 'failed', result: { question: null, reason: 'gh pr create failed: HTTP 500: Internal Server Error', summary: 'Built the change.' } };
-console.log(JSON.stringify(cmd === 'status' ? { job: id, ...(id === 'pushed' ? failed : { status: 'running', result: null }) } : { job: id, stopped: true }));
+console.log(JSON.stringify(cmd === 'status' ? { job: id, ...(['pushed', 'retried'].includes(id) ? failed : { status: 'running', result: null }) } : { job: id, stopped: true }));
 `);
 const busy = { job: 'busy', runtime, repo: 'o/x', pr: 3, followUp: true, branch: 'feat/3-x', started: new Date().toISOString() };
 writeFileSync(join(dir, 'jobs.json'), JSON.stringify([busy]));
@@ -91,4 +94,17 @@ test('watcher resume: a build worker that pushed its branch but whose pull reque
 
   const later = run([pr(20, { headRefName: 'feat/20-x' })]);
   assert.doesNotMatch(later.gh, /^pr create /m);
+});
+
+test('watcher resume: a create after a GitHub 5xx that fails, whose end then fails too, is not tried again when the next poll retries the end', () => {
+  const job = { job: 'retried', runtime, repo: 'o/a', issue: 21, ready: 'cl:ready', branch: 'feat/21-x', started: new Date().toISOString() };
+  writeFileSync(join(dir, 'jobs.json'), JSON.stringify([busy, job]));
+  const first = run([]);
+  assert.match(first.gh, /^pr create -R o\/a --head feat\/21-x /m);
+  assert.equal(JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8')).find((j) => j.job === 'retried').handled, undefined);
+
+  const later = run([]);
+  assert.doesNotMatch(later.gh, /^pr create /m);
+  // A pull request GitHub made despite the 502 is still looked up.
+  assert.match(later.gh, /^pr list -R o\/a --head feat\/21-x /m);
 });

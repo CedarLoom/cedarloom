@@ -51,7 +51,7 @@ import { brief, changedOwners, codeOwners, conflicted, countLine, decide, failed
 // continue failed, so it ends as a worker that failed; quick: a follow-up that crashed within QUICK_MINUTES of its start, decided at the first read of its end; first: the first run's id of a job that continued, which its ended event names;
 // refused: its status read it as a start its host refused; cap: its usage cap in tokens, which its brief names (usageCap); capped: the
 // watcher stopped it as one out of time once its tokens passed cap.
-type Job = { job: string; runtime: string; repo: string; queued?: true; pr?: number; alerts?: string[]; red?: string; followUp?: boolean; conflict?: boolean; resumed?: string; issue?: number; closesIssue?: true; host?: Host; model?: string; effort?: string; outcome?: true; closed?: true; worktree?: string; ready?: string; outOfTime?: boolean; stalled?: true; schedule?: Run; branch: string; started: string; count?: string; handled?: boolean; asked?: boolean; waits?: boolean; stopped?: boolean; ended?: boolean; role?: Role; limited?: true; stuck?: true; first?: string; refused?: true; quick?: boolean; cap?: number; capped?: true };
+type Job = { job: string; runtime: string; repo: string; queued?: true; pr?: number; alerts?: string[]; red?: string; followUp?: boolean; conflict?: boolean; resumed?: string; issue?: number; closesIssue?: true; host?: Host; model?: string; effort?: string; outcome?: true; closed?: true; worktree?: string; ready?: string; outOfTime?: boolean; stalled?: true; schedule?: Run; branch: string; started: string; count?: string; handled?: boolean; asked?: boolean; waits?: boolean; stopped?: boolean; ended?: boolean; role?: Role; limited?: true; stuck?: true; first?: string; refused?: true; quick?: boolean; cap?: number; capped?: true; prTried?: true };
 // limit: the run stopped at its host's usage limit, with the reset its output named; refused: the host refused the worker's work, a
 // failed status that ends as a refused start (docs/runtime-adapters.md#command).
 type Limit = { host: Host; resetsAt: string | null };
@@ -1649,15 +1649,17 @@ const SERVER_ERROR = /\bHTTP(?:\/[\d.]+)? 5\d\d\b/;
 // The pull request of a build worker without one, whose result's or status's reason names a GitHub 5xx (a failed
 // `gh pr create`): when its branch's head on origin is its own (committed after it started, less 10 minutes for this machine's clock,
 // as prOf), the watcher opens it as a ready pull request, titled as that commit, with the worker's summary and the `Closes` line of its
-// issue as body, and it stands for the worker from then on (job.pr). It skips the hot-file park a worker would make. One try: a failed
-// create links a pull request GitHub made anyway (prOf), else is logged and the worker ends without one. Never after `stop`. True
-// when the worker has a pull request.
+// issue as body, and it stands for the worker from then on (job.pr). It skips the hot-file park a worker would make. One try per job
+// (prTried, set before the create): a failed create links a pull request GitHub made anyway (prOf), also on a later poll that retries
+// a failed end, else is logged and the worker ends without one. Never after `stop`. True when the worker has a pull request.
 function openAfter5xx(job: Job, s: Status): boolean {
-  if (job.stopped || ![s.result?.reason, s.reason].some((t) => t && SERVER_ERROR.test(t))) return false;
+  if (job.stopped || job.prTried || ![s.result?.reason, s.reason].some((t) => t && SERVER_ERROR.test(t))) return false;
   const sha = headOf(job);
   if (sha === null) return false;
   const { commit } = JSON.parse(gh('api', `repos/${job.repo}/commits/${sha}`)) as { commit: { message: string; committer: { date: string } | null } };
   if (!commit.committer || Date.parse(commit.committer.date) < Date.parse(job.started) - 10 * 60_000) return false;
+  // Kept in jobs.json, written after the loop also when this end fails part-way.
+  job.prTried = true;
   try {
     const title = commit.message.split(/\r?\n/)[0]!.trim();
     const body = [s.result?.summary?.trim(), job.issue === undefined ? '' : `Closes ${job.repo}#${job.issue}`].filter(Boolean).join('\n\n');
