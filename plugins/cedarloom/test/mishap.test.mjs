@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -105,7 +105,10 @@ test('mishap detect: the detectors record three failed ends in a row of one host
     return r.stdout;
   };
   run('detect');
-  // A second run finds nothing new since the first.
+  // A second run finds nothing new since the first, and a run without the mark, as after a run that failed before writing it, records
+  // nothing twice.
+  run('detect');
+  rmSync(join(watcher, 'mishaps-detected'));
   run('detect');
   assert.deepEqual(JSON.parse(run('list', '--json')).causes, [
     { slug: 'ci-job-red-on-three-pull-requests', kind: 'failure', status: 'new', status_date: null, seen: ['2026-11-09'] },

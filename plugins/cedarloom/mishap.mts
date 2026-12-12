@@ -95,8 +95,9 @@ function add(args: string[]) {
   console.log(write(v as Entry, today()));
 }
 
-// Writes entry as seen on date: a new file for a new slug, else one more Seen line; returns what it did with the file's path.
-function write({ slug, kind, cost, who, text, idea }: Entry, date: string) {
+// Writes entry as seen on date: a new file for a new slug, else one more Seen line; returns what it did with the file's path. once
+// skips a Seen line the file already holds, so a detect run that failed before it moved its mark records nothing twice on the next.
+function write({ slug, kind, cost, who, text, idea }: Entry, date: string, once = false) {
   const dir = folder();
   const file = join(dir, `${slug}.md`);
   const seen = `- ${date} ${who}: ${cost}\n`;
@@ -128,6 +129,7 @@ function write({ slug, kind, cost, who, text, idea }: Entry, date: string) {
   }
   try {
     const existing = readFileSync(fd, 'utf8');
+    if (once && existing.split('\n').includes(seen.trimEnd())) return `already seen: ${file}`;
     writeSync(fd, `${existing.endsWith('\n') ? '' : '\n'}${SEEN.test(existing) ? '' : '\n## Seen\n'}${seen}`);
   } finally {
     closeSync(fd);
@@ -219,7 +221,7 @@ function detect(args: string[]) {
   try { log = readFileSync(join(dir, 'watcher.log'), 'utf8'); } catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }
   const since = (f: Found) => f.at > mark && f.at <= now;
   const all = [...failedEnds(read(join(dir, 'tasks.jsonl'))).filter(since), ...redJobs(log).filter(since), ...heldOther(log, mark, now)];
-  for (const f of all.sort((a, b) => a.at.localeCompare(b.at))) console.log(`${write(f, f.at.slice(0, 10))}: ${f.who}: ${f.cost}`);
+  for (const f of all.sort((a, b) => a.at.localeCompare(b.at))) console.log(`${write(f, f.at.slice(0, 10), true)}: ${f.who}: ${f.cost}`);
   mkdirSync(dir, { recursive: true });
   const temp = `${markFile}.${process.pid}.tmp`;
   writeFileSync(temp, `${now}\n`);
