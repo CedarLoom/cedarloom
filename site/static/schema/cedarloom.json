@@ -228,7 +228,8 @@
           "examples": [["efficiency", "redundant-tests"]]
         }
       },
-      "description": "The rubric scores of this repository's jobs. Only scorers: the sample and whether the judge runs are set in your user or local config, as the judge spends your usage."
+      "description": "The rubric scores of this repository's jobs. Only scorers: the sample and whether the judge runs are set in your user or local config, as the judge spends your usage.",
+      "examples": [{ "scorers": ["efficiency", "redundant-tests"] }]
     },
     "alerts": {
       "type": "boolean",
