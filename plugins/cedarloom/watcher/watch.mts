@@ -53,6 +53,11 @@ export const questionComment = (question: string) => `${QUESTION}\n\n${question.
 const THREADS_LEFT = 'CedarLoom leaves the unresolved review threads to you at';
 // The comment of a worker that ran out of time on a pull request, which sets needs-owner, or keeps one already on for that reason.
 export const OUT_OF_TIME = 'The CedarLoom worker on this pull request ran out of time';
+// The limit of a worker stopped past its usage cap, as the out-of-time comment names it in brackets after OUT_OF_TIME.
+export const CAPPED = 'its usage cap of';
+const CAP_STOP = `${OUT_OF_TIME} (${CAPPED} `;
+// The reason of the follow-up that goes on once the owner set the usage cap again after its last worker stopped past it (`cedarloom cap`).
+const RAISED = 'the owner set its usage cap again after its worker stopped past it';
 
 export type Pr = {
   number: number;
@@ -144,6 +149,13 @@ export function labelComment(texts: Text[], self: string, needsOwner: NeedsOwner
   const posted = Date.parse(post?.at ?? '');
   if (!post || !Number.isFinite(posted) || needsOwner.labelled === null || posted > Date.parse(needsOwner.labelled)) return null;
   return needsOwner.unlabelled === null || Date.parse(needsOwner.unlabelled) < posted ? post : null;
+}
+
+// Whether needs-owner is on for a cap stop alone: the out-of-time comment of a worker stopped past its usage cap set it, and it is the
+// watcher's newest comment, so no other reason of the watcher's came after it.
+export function capStopped(texts: Text[], self: string, needsOwner: NeedsOwner): boolean {
+  const post = labelComment(texts, self, needsOwner, CAP_STOP);
+  return post !== null && lastPost(texts, self, '') === post;
 }
 
 // The replies to question: a person's text after it (the repository owner, a member or collaborator with write access), never a
@@ -335,7 +347,7 @@ export function redBrief({ repo, base, oid, branch, issue, workflow }: { repo: s
 // red fix jobs of the repository; threads: reads the unresolved review threads; unsigned: reads whether the base's rules require signed
 // commits and a commit of the pull request has no verified signature; parkedBy, for a parked draft of the watcher's login alone: why it
 // still waits, or null, so one that no longer waits gets a counted follow-up that resumes it and never merges as a draft.
-export function decide(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boolean; texts: Text[]; trust: Trust; headDate: string; sessionEnd: string | null; running: boolean; waiting: boolean; needsOwner: NeedsOwner; resume: boolean; merge: boolean; paused: boolean; defaultBranch: string; defaultHead: DefaultHead | null; redFixes: string[]; self: string; codeOwners: string[]; parkedBy?: string | null | undefined }): Decision {
+export function decide(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boolean; texts: Text[]; trust: Trust; headDate: string; sessionEnd: string | null; running: boolean; waiting: boolean; needsOwner: NeedsOwner; resume: boolean; merge: boolean; paused: boolean; defaultBranch: string; defaultHead: DefaultHead | null; redFixes: string[]; self: string; codeOwners: string[]; parkedBy?: string | null | undefined; capSet?: string | null }): Decision {
   const skipped = held(pr, c.running, c.waiting, c.resume, [c.self, ...c.trust.trustedAuthors, ...c.codeOwners], c.parkedBy);
   if (skipped) return { action: 'skip', reason: skipped };
   const kept = followUps(c.texts, c.trust, c.self);
@@ -374,8 +386,13 @@ export function decide(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boo
   const conflict = pr.mergeable === 'CONFLICTING' && own ? [`a merge conflict with ${pr.baseRefName}`] : [];
   // GitHub blocks the merge of an unsigned commit, so only a blocked pull request reads the rules and commits (to save API calls).
   const unsigned = pr.mergeStateStatus === 'BLOCKED' && c.unsigned();
+  // The owner set the usage cap (capSet, `cedarloom cap`) after the watcher's last out-of-time comment, a cap stop, and no counted
+  // follow-up ran since.
+  const stop = lastPost(c.texts, c.self, OUT_OF_TIME);
+  const raised = !!c.capSet && !!stop?.body.startsWith(CAP_STOP) && Date.parse(c.capSet) > Date.parse(stop.at) && !counted.some((t) => !(t < Date.parse(c.capSet ?? '')));
   const reasons = [
     ...(c.parkedBy !== undefined ? [RESUME] : []),
+    ...(raised ? [RAISED] : []),
     ...(failed.length ? [`CI red: ${failed.join(', ')}`] : []),
     ...(unsigned ? [UNSIGNED] : []),
     ...(pr.mergeable === 'CONFLICTING' ? [`a merge conflict with ${pr.baseRefName}`] : []),
@@ -385,9 +402,10 @@ export function decide(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boo
   // A conflict rides along in a counted follow-up; alone, or past the cap, it gets a conflict follow-up.
   if (reasons.length > conflict.length && !asking) {
     // The last counted follow-up's worker changed nothing: it left the head, or the last two workers' heads fail the checks both
-    // started on. New trusted text (a change request, a reply to a question) goes on; so does a head that a conflict follow-up made since.
+    // started on. New trusted text (a change request, a reply to a question) and a cap the owner set again go on; so does a head that
+    // a conflict follow-up made since.
     const last = counts.at(-1);
-    const [, head] = (!asked.length && last?.body.match(STARTED)) || [];
+    const [, head] = (!asked.length && !raised && last?.body.match(STARTED)) || [];
     const merged = conflicts.some((t) => Date.parse(t.at) > Date.parse(counts.at(-2)?.at ?? ''));
     // shortcut: only a cancelled check counts as outside the code, so the caller can rerun it; a lost runner's failure counts as the
     // same failure. Pass the head's runs to decide once that sends too many pull requests to the owner.

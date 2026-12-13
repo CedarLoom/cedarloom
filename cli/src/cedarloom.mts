@@ -44,7 +44,10 @@ export const USAGE = `usage: cedarloom <command>
   start | stop | status            start, stop or check the watcher (stop also stops its workers); status also counts running jobs and owner steps and names the next start
   statusline                       that count line for Claude Code's status line, from the counts status last wrote, refreshed in the background every 5 minutes
   logs [-f] [-n <lines>]           the last lines of the watcher's log (50), -f to follow it
-  list                             the watcher's workers and scheduled runs
+  list [--json]                    the watcher's workers and scheduled runs, with each running one's tokens and usage cap
+  cap <owner/repo#n> <tokens|x2|unlimited>
+                                   set the usage cap of a task's running job and its next jobs until it merges or closes:
+                                   tokens replace each job's cap, x2 doubles it, unlimited removes it
   poll                             wake the watcher for a poll now
   watch add <owner>                watch every repository of a GitHub user or organization
   watch add <owner/repo> [<path>]  watch a repository: its clone's path, or none when its owner is watched
@@ -88,7 +91,9 @@ export const USAGE = `usage: cedarloom <command>
   --help | --version`;
 
 export type Command =
-  | { name: 'start' | 'stop' | 'status' | 'statusline' | 'list' | 'poll' | 'update' | 'config compare' | 'help' | 'version' }
+  | { name: 'start' | 'stop' | 'status' | 'statusline' | 'poll' | 'update' | 'config compare' | 'help' | 'version' }
+  | { name: 'list'; json: boolean }
+  | { name: 'cap'; task: string; value: string }
   | { name: 'config show'; json: boolean }
   | { name: 'doctor'; json: boolean }
   | { name: 'todo'; json: boolean; script?: string; check?: { kind: string; target: string } }
@@ -128,9 +133,17 @@ export function parse(argv: string[]): Command {
   const count = (n: number) => { if (argv.length !== n) throw new Usage(`${first}: wrong number of arguments`); };
   if (extra.length) throw new Usage('too many arguments');
   switch (first) {
-    case 'start': case 'stop': case 'status': case 'statusline': case 'list': case 'poll': case 'update':
+    case 'start': case 'stop': case 'status': case 'statusline': case 'poll': case 'update':
       count(1);
       return { name: first };
+    case 'list':
+      if (argv.length > 2 || (second !== undefined && second !== '--json')) throw new Usage('list [--json]');
+      return { name: 'list', json: second === '--json' };
+    case 'cap':
+      count(3);
+      if (!second || !ISSUE.test(second)) throw new Usage(`not a task as owner/repo#number: ${second ?? '(none)'}`);
+      if (!/^([1-9]\d{0,11}|x2|unlimited)$/.test(third ?? '')) throw new Usage(`not tokens, x2 or unlimited: ${third ?? '(none)'}`);
+      return { name: 'cap', task: second, value: third ?? '' };
     case 'doctor':
       if (argv.length > 2 || (second !== undefined && second !== '--json')) throw new Usage('doctor [--json]');
       return { name: 'doctor', json: second === '--json' };
@@ -704,17 +717,31 @@ function logs(follow: boolean, lines: number) {
   if (out.status !== 0) throw new Error(out.stderr || `tail ${file} failed`);
 }
 
-// A job of the watcher's `list`.
-export type Job = { repo: string; pr?: number; followUp?: true; alerts?: string[]; red?: string; issue?: number; schedule?: string; runtime: string; started: string; status: string; job: string };
+// A job of the watcher's `list`: cap, its usage cap in force (null: none); tokens, as the watcher's last poll that found it running read
+// them (null: not read).
+export type Job = { repo: string; pr?: number; followUp?: true; alerts?: string[]; red?: string; issue?: number; schedule?: string; runtime: string; started: string; status: string; job: string; cap: number | null; tokens: number | null };
+// A running job's tokens against its cap, as 152k of 248k; - for another.
+const k = (n: number) => `${Math.round(n / 1000)}k`;
+const usage = (j: Job) => (j.status !== 'running' || (j.tokens === null && j.cap === null) ? '-' : `${j.tokens === null ? '?' : k(j.tokens)}${j.cap === null ? '' : ` of ${k(j.cap)}`}`);
 const row = (j: Job) => {
   const what = j.pr !== undefined ? `${j.repo}#${j.pr}` : j.schedule ? `${j.repo} scheduled ${j.schedule}` : j.red ? `${j.repo} red ${j.red.slice(0, 7)}` : j.alerts ? `${j.repo} alerts ${j.alerts.join(', ')}` : `${j.repo} issue #${j.issue}`;
-  return [what, j.runtime, j.status, j.job].join('\t');
+  return [what, j.runtime, j.status, j.job, usage(j)].join('\t');
 };
 
-function list() {
+function list(json: boolean) {
   const jobs = watcher<Job[]>('list');
+  if (json) return console.log(JSON.stringify(jobs, null, 2));
   if (!jobs.length) return console.log('no workers');
   for (const j of jobs) console.log(row(j));
+}
+
+// Sets the owner's usage cap of a task through the watcher's cap, which refuses a cap at or under the tokens its job spent and x2
+// without a cap, and wakes the watcher so its next poll enforces it.
+function cap(task: string, value: string) {
+  const out = watcher<{ task: string; job: string; cap: number | null; tokens: number | null; needsOwner?: string }>('cap', task, value);
+  console.log(`${task}: usage cap ${out.cap === null ? 'unlimited' : out.cap}${out.tokens === null ? '' : `, ${out.tokens} tokens spent by job ${out.job} at the last poll`}`);
+  if (out.needsOwner) console.log(`needs-owner: ${out.needsOwner}`);
+  wake();
 }
 
 // The jobs an update keeps running: a worker or scheduled run that runs or waits for an answer.
@@ -1653,18 +1680,21 @@ function overview(since: number) {
       && ['ADMIN', 'MAINTAIN', 'WRITE'].includes(r.viewerPermission ?? '') && enabledOf(cfg, r.nameWithOwner));
   const pullRequests = (data?.open?.nodes ?? []).filter((p) => p?.repository && watched(p.repository)).map((p) => {
     const repo = p.repository.nameWithOwner;
+    const needsOwner = p.labels.nodes.some((l) => l.name.toLowerCase() === 'needs-owner') ? log.owner.get(`${repo}#${p.number}`.toLowerCase()) ?? 'needs-owner, reason not logged' : null;
     return {
       repo, number: p.number, title: p.title, url: p.url,
       checks: p.commits.nodes[0]?.commit.statusCheckRollup?.state.toLowerCase() ?? 'none', mergeState: p.mergeStateStatus.toLowerCase(),
       watcher: log.newest.get(`${repo}#${p.number}`.toLowerCase())?.text ?? null,
       followUps: followUps(p),
-      needsOwner: p.labels.nodes.some((l) => l.name.toLowerCase() === 'needs-owner') ? log.owner.get(`${repo}#${p.number}`.toLowerCase()) ?? 'needs-owner, reason not logged' : null,
+      needsOwner,
+      // Its needs-owner came from the stop of its worker past its usage cap, which `cap` lifts.
+      capped: needsOwner !== null && /\bstopped after its usage cap of \d+ tokens\b/.test(needsOwner),
     };
   }).sort((a, b) => a.repo.localeCompare(b.repo) || a.number - b.number);
   const merged = (data?.merged?.nodes ?? []).filter((p) => p?.repository && watched(p.repository) && Date.parse(p.mergedAt) >= Date.parse(from))
     .map((p) => ({ repo: p.repository.nameWithOwner, number: p.number, title: p.title, url: p.url, mergedAt: p.mergedAt })).sort((a, b) => b.mergedAt.localeCompare(a.mergedAt));
 
-  const inProgressJobs = jobs.map((j) => ({ kind: kindOf(j), repo: j.repo, numbers: numbersOf(j), titles: numbersOf(j).map((n) => lookup(j.repo)?.[`n${n}`]?.title ?? ''), ...(j.schedule ? { schedule: j.schedule } : {}), ...(j.alerts ? { alerts: j.alerts } : {}), runtime: j.runtime, started: j.started, status: j.status, job: j.job }));
+  const inProgressJobs = jobs.map((j) => ({ kind: kindOf(j), repo: j.repo, numbers: numbersOf(j), titles: numbersOf(j).map((n) => lookup(j.repo)?.[`n${n}`]?.title ?? ''), ...(j.schedule ? { schedule: j.schedule } : {}), ...(j.alerts ? { alerts: j.alerts } : {}), runtime: j.runtime, started: j.started, status: j.status, job: j.job, cap: j.cap, tokens: j.tokens }));
   // Once its repository was read, a hold on an issue or pull request that is no longer open (or no longer found: deleted or
   // transferred), or on a default branch no longer red, is over; a repository not read keeps its holds.
   const over = (l: { key: string; text: string }) => {
@@ -1695,10 +1725,10 @@ function printOverview(o: Overview) {
   const section = (title: string, rows: unknown[], text: () => string) => console.log(`\n${title} (${rows.length})${rows.length ? `\n${text()}` : ''}`);
   const limits = o.limits.map((l) => [l.name, `${l.workers}${l.maxWorkers === undefined ? '' : `/${l.maxWorkers}`}`, `${l.open}+${l.starting}/${l.maxOpenPullRequests}`]);
   section('Limits: workers, open pull requests + starting ones', limits, () => table(['SCOPE', 'WORKERS', 'OPEN'], limits, 0));
-  const work = o.inProgress.map((j) => [j.kind, j.runtime, ago(j.started), j.status, `${j.repo}${j.numbers.map((n) => ` #${n}`).join('')}`]);
-  section('In progress', work, () => table(['KIND', 'RUNTIME', 'AGE', 'STATUS', 'WHAT'], work, 4, o.inProgress.map((j) => [j.schedule, ...(j.alerts ?? []).map((a) => `alert ${a}`), ...j.titles].filter(Boolean).join('; '))));
+  const work = o.inProgress.map((j) => [j.kind, j.runtime, ago(j.started), j.status, usage(j), `${j.repo}${j.numbers.map((n) => ` #${n}`).join('')}`]);
+  section('In progress', work, () => table(['KIND', 'RUNTIME', 'AGE', 'STATUS', 'TOKENS', 'WHAT'], work, 5, o.inProgress.map((j) => [j.schedule, ...(j.alerts ?? []).map((a) => `alert ${a}`), ...j.titles].filter(Boolean).join('; '))));
   const prs = o.pullRequests.map((p) => [`${p.repo}#${p.number}`, p.checks, p.mergeState, String(p.followUps ?? '?'), p.title, p.url]);
-  section('Open pull requests', prs, () => table(['PR', 'CHECKS', 'MERGE', 'FU', 'TITLE', 'URL'], prs, 4, o.pullRequests.map((p) => p.needsOwner ?? p.watcher ?? '')));
+  section('Open pull requests', prs, () => table(['PR', 'CHECKS', 'MERGE', 'FU', 'TITLE', 'URL'], prs, 4, o.pullRequests.map((p) => (p.capped ? `${p.needsOwner}; to go on: cedarloom cap ${p.repo}#${p.number} <tokens|x2|unlimited>` : p.needsOwner ?? p.watcher ?? ''))));
   const merged = o.merged.map((p) => [`${p.repo}#${p.number}`, `${ago(p.mergedAt)} ago`, p.title, p.url]);
   section(`Merged since ${o.since}`, merged, () => table(['PR', 'MERGED', 'TITLE', 'URL'], merged, 2));
   const held = o.held.map((l) => [`${ago(l.time)} ago`, l.at]);
@@ -1992,7 +2022,8 @@ async function main(c: Command) {
     case 'stop': return stop();
     case 'status': return status();
     case 'statusline': return statusLine();
-    case 'list': return list();
+    case 'list': return list(c.json);
+    case 'cap': return cap(c.task, c.value);
     case 'logs': return logs(c.follow, c.lines);
     case 'poll': return console.log(`watcher: ${watcher('poll')['watcher']}`);
     case 'update': return update();
