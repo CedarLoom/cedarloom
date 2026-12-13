@@ -509,7 +509,10 @@ function startFollowUp(repo: string, clone: string, pr: Pr, d: Extract<Decision,
   // continue fetches nothing: a worker that continues a capped run (cappedRun) merges in the head as it is now.
   if (!BRANCH.test(pr.baseRefName) || !BRANCH.test(pr.headRefName)) throw new Error('a branch has no plain name');
   hookFreeGit(clone)('fetch', '--quiet', 'origin', `+refs/heads/${pr.baseRefName}:refs/remotes/origin/${pr.baseRefName}`, `+refs/heads/${pr.headRefName}:refs/remotes/origin/${pr.headRefName}`);
-  const job = startWorker(clone, brief({ repo, pr, ...d }), { repo, pr: pr.number, followUp: true, ...(conflicted(d.reasons) ? { conflict: true } : {}), ...(d.texts.length || d.resume ? { requested: true } : {}), branch: pr.headRefName, count: countLine(d), head: pr.headRefOid }, undefined, room, poll, cappedRun(poll.jobs, repo, pr.number));
+  // A run that continues a capped one answers what that one did: it stays requested.
+  const capped = cappedRun(poll.jobs, repo, pr.number);
+  const requested = d.texts.length > 0 || !!d.resume || capped?.requested === true;
+  const job = startWorker(clone, brief({ repo, pr, ...d }), { repo, pr: pr.number, followUp: true, ...(conflicted(d.reasons) ? { conflict: true } : {}), ...(requested ? { requested: true } : {}), branch: pr.headRefName, count: countLine(d), head: pr.headRefOid }, undefined, room, poll, capped);
   // Counted once the worker runs, so a start that failed costs no attempt; a failed post is posted again next poll (cycle).
   try { countJob(job, poll.jobs); } catch (e) { log(`${repo}#${pr.number}: count comment not posted yet: ${message(e)}`, 'warn'); }
 }

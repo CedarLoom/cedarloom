@@ -161,7 +161,8 @@ export type Features = Record<keyof typeof FEATURES, boolean>;
 type Monitor = Record<keyof typeof MONITOR, boolean>;
 type Resolved = {
   files: Partial<Record<Layer, string>>;
-  // The layer that set each feature (features.<key>) and setting, see SOURCE_KEYS, and each limit (limits.<key>) where repo names one.
+  // The layer that set each feature (features.<key>) and setting, see SOURCE_KEYS, and each limit (limits.<key>) and ownerAsk where
+  // repo names one.
   sources: Record<string, Layer>;
   ignored: string[];
   hosts: Host[];
@@ -1165,7 +1166,7 @@ export function resolveConfig({ project = '.', repository, repo, env = process.e
     return [`limits.${key}`, layer];
   }) : [];
   // ownerAsk, where repo names it, names the project config where its level is stricter than the watch entry's, else the user config
-  // where an entry sets one, else default.
+  // where the entry's level differs from the default, else default.
   const asked = repoFile?.settings['ownerAsk'] as OwnerAsk | undefined;
   const askSource: [string, Layer][] = repo ? [['ownerAsk', ownerAskOf(watch, repo, asked) !== ownerAskOf(watch, repo) ? 'project' : ownerAskOf(watch, repo) !== ownerAskOf(none, repo) ? 'user' : 'default']] : [];
   const sources = Object.fromEntries([...SOURCE_KEYS.map((key) => [key, sourceOf(key)]), ...limitSources, ...askSource]);
