@@ -7,7 +7,7 @@ export interface CedarLoomSite {
 type Fetch = (url: string, init?: RequestInit) => Promise<Response>;
 
 // Pinned commit of CedarLoom/cedarloom that brand/sites.json comes from.
-const brandCommit = '5e2d9fb545e80182ed92d5f4860badf96e1fb11b';
+const brandCommit = '28809c1acf88f57d3412acff97584afb1d00fcbc';
 
 const fallbackSites: readonly CedarLoomSite[] = [
   { label: 'Home', url: 'https://cedarloom.github.io/', order: 1 },
@@ -15,7 +15,7 @@ const fallbackSites: readonly CedarLoomSite[] = [
   { label: 'CLI', url: 'https://cedarloom.github.io/cedarloom/cli', order: 3 },
   { label: 'App', url: 'https://cedarloom.github.io/app/', order: 4 },
   { label: 'Directory', url: 'https://cedarloom.github.io/directory/', order: 5 },
-  { label: 'Plugins', url: 'https://cedarloom.github.io/plugins/', order: 6 },
+  { label: 'Integrations', url: 'https://cedarloom.github.io/integrations/', order: 6 },
 ];
 
 function isSite(value: unknown): value is CedarLoomSite {

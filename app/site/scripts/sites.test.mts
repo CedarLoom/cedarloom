@@ -9,19 +9,19 @@ test('fetches brand/sites.json at the pinned commit and orders entries by order'
     seen = url;
     return Promise.resolve(
       json([
-        { label: 'Plugins', url: 'https://cedarloom.github.io/plugins/', order: 3 },
+        { label: 'Integrations', url: 'https://cedarloom.github.io/integrations/', order: 3 },
         { label: 'Workflow', url: 'https://cedarloom.github.io/cedarloom/', order: 1 },
         { label: 'Directory', url: 'https://cedarloom.github.io/directory/', order: 2 },
       ]),
     );
   });
   expect(seen).toBe(
-    'https://raw.githubusercontent.com/CedarLoom/cedarloom/5e2d9fb545e80182ed92d5f4860badf96e1fb11b/brand/sites.json',
+    'https://raw.githubusercontent.com/CedarLoom/cedarloom/28809c1acf88f57d3412acff97584afb1d00fcbc/brand/sites.json',
   );
   expect(sites).toStrictEqual([
     { label: 'Workflow', url: 'https://cedarloom.github.io/cedarloom/', order: 1 },
     { label: 'Directory', url: 'https://cedarloom.github.io/directory/', order: 2 },
-    { label: 'Plugins', url: 'https://cedarloom.github.io/plugins/', order: 3 },
+    { label: 'Integrations', url: 'https://cedarloom.github.io/integrations/', order: 3 },
   ]);
 });
 
@@ -34,7 +34,7 @@ test('falls back to the pinned CedarLoom site list on HTTP error or offline fail
     { label: 'CLI', url: 'https://cedarloom.github.io/cedarloom/cli', order: 3 },
     { label: 'App', url: 'https://cedarloom.github.io/app/', order: 4 },
     { label: 'Directory', url: 'https://cedarloom.github.io/directory/', order: 5 },
-    { label: 'Plugins', url: 'https://cedarloom.github.io/plugins/', order: 6 },
+    { label: 'Integrations', url: 'https://cedarloom.github.io/integrations/', order: 6 },
   ];
   /* jscpd:ignore-end */
   expect(await cedarloomSites(() => Promise.resolve(json({}, 503)))).toStrictEqual(expected);
