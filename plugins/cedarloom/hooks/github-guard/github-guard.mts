@@ -91,6 +91,17 @@ type Doc = { delim: string; strip: boolean; quoted: boolean; body: string };
 // row as the line goes on, except where skip holds and every command of the line is a SAFE one: then only the substitutions of an
 // unquoted body read as commands. An unclosed quote takes the rest of its row as its word, so an apostrophe in a here-document
 // body hides no later row.
+// The text of a $'...' body as bash reads it: \xHH, octal, \u and \U code points, \cX and the letter escapes; another escaped
+// character keeps its backslash.
+const LETTERS: Record<string, string> = { a: '\x07', b: '\b', e: '\x1b', E: '\x1b', f: '\f', n: '\n', r: '\r', t: '\t', v: '\v', '\\': '\\', "'": "'", '"': '"', '?': '?' };
+const ansiC = (body: string) =>
+  body.replace(/\\(?:([0-7]{1,3})|x([0-9A-Fa-f]{1,2})|u([0-9A-Fa-f]{1,4})|U([0-9A-Fa-f]{1,8})|c([\s\S])|([\s\S]))/g, (all, octal, hex, u, U, control, other) => {
+    const point = octal !== undefined ? parseInt(octal, 8) & 0xff : hex !== undefined ? parseInt(hex, 16) : parseInt(u ?? U ?? 'x', 16);
+    if (!Number.isNaN(point)) return point <= 0x10ffff ? String.fromCodePoint(point) : all;
+    if (control !== undefined) return String.fromCharCode(control.charCodeAt(0) & 0x1f);
+    return LETTERS[other] ?? all;
+  });
+
 function commands(line: string, subs: Sub[], shell: Reading, skip: boolean): string[][] {
   charge(line.length);
   const out: string[][] = [];
@@ -187,17 +198,16 @@ function commands(line: string, subs: Sub[], shell: Reading, skip: boolean): str
       // $'...' takes backslash escapes, a plain single quote none.
       const ansi = c === '$';
       dollar ||= ansi;
-      let j = i + (ansi ? 2 : 1);
-      for (; j < line.length && line[j] !== "'"; j++) {
-        if (ansi && line[j] === '\\') j++;
-        word += line[j] ?? '';
-      }
+      const start = i + (ansi ? 2 : 1);
+      let j = start;
+      for (; j < line.length && line[j] !== "'"; j++) if (ansi && line[j] === '\\') j++;
+      let stop = Math.min(j, line.length);
       if (j >= line.length) {
         charge(j - i);
-        const stop = rowEnd(i);
-        word = word.slice(0, Math.max(0, word.length - (line.length - stop)));
+        stop = rowEnd(i);
         j = stop - 1;
       }
+      word += ansi ? ansiC(line.slice(start, stop)) : line.slice(start, stop);
       quoted = true;
       i = j;
     } else if (c === '"') {

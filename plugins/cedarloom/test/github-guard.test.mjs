@@ -128,6 +128,9 @@ test('github guard: a call behind a wrapper, an inner shell or a pipe is refused
   assert.match(guard('for n in 12; do gh pr merge $n; done'), /refused a merge/);
   assert.match(guard('echo "$(gh release delete v1 --yes)"'), /refused a release/);
   assert.match(guard('echo ${ gh pr merge 12; }'), /refused a merge/);
+  assert.match(guard("$'\\x67h' pr merge 12"), /refused a merge/);
+  assert.match(guard("gh pr $'\\155\\u0065rge' 12"), /refused a merge/);
+  assert.match(guard("gh api graphql -f query=$'mutation { merge\\x50ullRequest(input: {}) { clientMutationId } }'"), /refused a merge/);
   assert.match(guard('echo "${| gh pr merge 12; }"'), /refused a merge/);
   assert.match(guard("gh release create v1 --notes-file - <<'EOF'\nIt's the first release\nEOF"), /refused a release/);
 });
