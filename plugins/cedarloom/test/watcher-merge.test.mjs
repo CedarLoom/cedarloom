@@ -195,7 +195,7 @@ test('watcher merge: a minor bot text at merge is listed in the merge comment', 
   const pull = { number: 7, url: 'https://github.com/o/a/pull/7', title: 'x', author: { login: 'me' }, headRefName: 'feat/7-x', headRefOid: head, baseRefName: 'main', isDraft: false, isCrossRepository: false, labels: [], mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN', reviewDecision: '', statusCheckRollup: [{ name: 'checks', workflowName: 'ci', status: 'COMPLETED', conclusion: 'SUCCESS' }], createdAt: '2026-12-08T00:00:00Z', updatedAt: '2026-12-09T00:00:00Z' };
   writeFileSync(prs, JSON.stringify([pull]));
   writeFileSync(view, JSON.stringify(pull));
-  writeFileSync(comments, `${JSON.stringify({ author: 'coderabbitai[bot]', association: 'NONE', body: '_⚠️ Potential issue_ | _🟡 Minor_\n\n**Typo in the heading.**', at: '2026-12-09T00:00:00Z', url: 'https://github.com/o/a/pull/7#discussion_r1' })}\n`);
+  writeFileSync(comments, `${JSON.stringify({ author: 'coderabbitai[bot]', association: 'NONE', body: '**<picture><img alt=""></picture> Minor** · **Functional Correctness**\n\n**Typo in the heading.**', at: '2026-12-09T00:00:00Z', url: 'https://github.com/o/a/pull/7#discussion_r1' })}\n`);
   writeFileSync(calls, '');
   const m = memory();
   m.green.set('o/a#7', { head, since: Date.now() - 4 * 60_000 });
