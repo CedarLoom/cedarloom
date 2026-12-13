@@ -2,11 +2,11 @@
 // Run in the repository's checkout. Makes a new folder below the temp folder ($TMPDIR), writes the brief and then `git diff <base>...HEAD` to
 // review.txt there, and runs in it, in parallel, each configured reviewer that runs by a run line (config.mts . --json): a command, and a
 // candidate that pickReviewer() picks on the host (claude without --host) from another host. A reviewer it picks on the host itself, or
-// none, is a review agent: the session runs it as a subagent, and this script names it. Prints the folder, then each reviewer's name, its
+// none, is a review agent: the session runs it as a subagent, and this script names it. Prints the path of review.txt, then each reviewer's name, its
 // exit code, and its output and errors. Exit 1 when a reviewer exits non-zero or cannot start; exit 2 on a usage error, a brief it cannot
-// read, a refused config or a failed diff. Each reviewer prints as it ends; SIGINT, SIGTERM or SIGHUP stops every running reviewer
-// with the processes it started, and exits 1.
-import { type ChildProcess, execFileSync, spawn } from 'node:child_process';
+// read, a refused config or a failed diff. Each reviewer prints as it ends, so a call stopped later keeps the
+// reviews already done; the reviewers stay in the call's process group, so stopping the group stops them.
+import { execFileSync, spawn } from 'node:child_process';
 import { closeSync, mkdtempSync, openSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -38,15 +38,6 @@ function plan(reviewers: Reviewer[], host: Host, grades: Parameters<typeof pickR
   return { runs, agents };
 }
 
-// The running reviewers, each the leader of its own process group, so a stopped call stops each with what it started.
-const running = new Set<ChildProcess>();
-for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) {
-  process.on(signal, () => {
-    for (const child of running) { try { process.kill(-(child.pid as number), 'SIGKILL'); } catch { /* already gone */ } }
-    process.exit(1);
-  });
-}
-
 // Runs one reviewer in folder; a program that is missing or does not start ends with its error instead of an exit code.
 function start(run: Run, folder: string): Promise<Ran> {
   const out: Buffer[] = [];
@@ -56,13 +47,12 @@ function start(run: Run, folder: string): Promise<Ran> {
   if (!file) return Promise.resolve(done(`not started: ${run.command} not found on PATH`));
   const input = run.stdin ? openSync(join(folder, 'review.txt'), 'r') : 'ignore';
   return new Promise((resolve) => {
-    const child = spawn(file, run.args, { cwd: folder, env: gitEnv(), stdio: [input, 'pipe', 'pipe'], detached: true, windowsHide: true });
+    const child = spawn(file, run.args, { cwd: folder, env: gitEnv(), stdio: [input, 'pipe', 'pipe'], windowsHide: true });
     if (typeof input === 'number') closeSync(input);
-    if (child.pid !== undefined) running.add(child);
     child.stdout?.on('data', (b: Buffer) => out.push(b));
     child.stderr?.on('data', (b: Buffer) => err.push(b));
     child.on('error', (e) => resolve(done(`not started: ${e.message}`)));
-    child.on('close', (code, signal) => { running.delete(child); resolve(done(code ?? `signal ${signal}`)); });
+    child.on('close', (code, signal) => resolve(done(code ?? `signal ${signal}`)));
   });
 }
 
