@@ -42,6 +42,37 @@ test('ready: an issue with an open blocking issue waits, in this repository or a
   assert.deepEqual(skipped, [{ number: 3, reason: 'blocked by #2, acme/lib#7' }]);
 });
 
+test('ready: an issue whose Starts after line names a future time waits, naming it; one whose starts after time has passed is picked', () => {
+  const now = Date.parse('2026-12-13T18:00:00Z');
+  const after = (n, line) => issue(n, 'owner', [], [], [], `${SPEC}\n**Starts after:** ${line}\n`);
+  const merged = () => assert.fail('no pull request to read');
+  const { picked, skipped } = pick([after(1, '2026-12-13T18:16Z'), after(2, '`2026-12-13T17:59Z`'), after(3, '2026-12-13T18:00:01Z')], { trusted, waits: 'room', room: 5, hot: [], open: [], now, merged });
+  assert.deepEqual(picked, [2]);
+  assert.deepEqual(skipped, [{ number: 1, reason: 'starts after 2026-12-13T18:16Z' }, { number: 3, reason: 'starts after 2026-12-13T18:00:01Z' }]);
+});
+
+test('ready: an issue whose Starts after line names an unmerged pull request waits, naming it; one whose starts after pull request merged is picked', () => {
+  const now = Date.parse('2026-12-13T18:00:00Z');
+  const after = (n, line) => issue(n, 'owner', [], [], [], `${SPEC}\n**Starts after:** ${line}\n`);
+  const states = { 'acme/lib#304': true, 'acme/lib#305': false, 'acme/lib#9': null };
+  const { picked, skipped } = pick([after(1, 'acme/lib#304'), after(2, 'acme/lib#304, acme/lib#305'), after(3, 'acme/lib#9'), after(4, '2026-12-14T00:00Z, acme/lib#305')], { trusted, waits: 'room', room: 5, hot: [], open: [], now, merged: (ref) => states[ref] });
+  assert.deepEqual(picked, [1]);
+  assert.deepEqual(skipped, [
+    { number: 2, reason: 'starts after acme/lib#305 merges' },
+    { number: 3, reason: 'starts after acme/lib#9, which is no pull request the watcher can read' },
+    { number: 4, reason: 'starts after 2026-12-14T00:00Z and acme/lib#305 merges' },
+  ]);
+});
+
+test('ready check skip: a Starts after item that is neither a UTC time nor a pull request fails the ready check', () => {
+  const body = `${SPEC}\n**Starts after:** release 304, 2026-02-30T10:00Z, acme/lib#304\n`;
+  const { skipped } = pick([issue(1, 'owner', [], [], [], body)], { trusted, waits: 'room', room: 5, hot: [], open: [], now: 0, merged: () => true });
+  assert.deepEqual(skipped[0].problems, [
+    'starts after: release 304, not a UTC time as 2026-12-13T18:16Z or a pull request as owner/repo#12',
+    'starts after: 2026-02-30T10:00Z, not a UTC time as 2026-12-13T18:16Z or a pull request as owner/repo#12',
+  ]);
+});
+
 test('ready check skip: an issue whose body fails the ready check waits with its problems, also a queued one; a claimed issue goes unchecked', () => {
   const issues = [issue(1, 'owner', [], [], [], '**Goal:** Add it?\n\n**Size:** L\n'), { ...issue(2, null, [], [], [], ''), queued: 0 }, issue(3, 'owner', ['cl:session'], [], [], ''), issue(4, 'owner')];
   const { picked, skipped } = pick(issues, { trusted, waits: 'room', room: 5, hot: [], open: [] });

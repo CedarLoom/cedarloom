@@ -192,14 +192,32 @@ export const SIZES = ['S', 'M'] as const;
 // The value of an issue body's Size line (`**Size:** M`) outside code, null without one.
 export const size = (body: string) => /^[*_ \t]*Size[*_]*:[*_]*[ \t]*(\S.*?)[ \t]*$/im.exec(outsideCode(body))?.[1] ?? null;
 
+// The items of an issue body's Starts after line (`**Starts after:** 2026-12-13T18:16Z, owner/repo#12`) outside code, split at commas,
+// each without its backticks: a UTC time (minutes, seconds optional) as its time in milliseconds, a pull request as owner/repo#number,
+// any other item as bad. All empty without the line.
+export const startsAfter = (body: string) => {
+  const items = (/^[*_ \t]*Starts after[*_]*:[*_]*[ \t]*(\S.*?)[ \t]*$/im.exec(outsideCode(body))?.[1] ?? '').split(',').map((s) => s.trim().replace(/^`(.*)`$/, '$1').trim()).filter(Boolean);
+  const times: { item: string; at: number }[] = [], pulls: string[] = [], bad: string[] = [];
+  for (const item of items) {
+    const at = /^\d{4}-\d\d-\d\dT\d\d:\d\d(?::\d\d)?Z$/.test(item) ? Date.parse(item) : NaN;
+    // A day the month lacks, as 2026-02-30, parses to another day.
+    if (!Number.isNaN(at) && new Date(at).toISOString().startsWith(item.slice(0, -1))) times.push({ item, at });
+    else if (/^[A-Za-z0-9][A-Za-z0-9-]*\/[A-Za-z0-9._-]+#[1-9]\d{0,9}$/.test(item)) pulls.push(item);
+    else bad.push(item);
+  }
+  return { times, pulls, bad };
+};
+
 // The ways an issue body breaks the goal rules of a ready spec (docs/decisions/0007-specs-checked-once-when-written.md): a Size of S or M,
-// at most the goal kind's words, 1 to 4 done items each with its check, no line left as an open question, no HTML comment left outside code.
+// at most the goal kind's words, 1 to 4 done items each with its check, no line left as an open question, no HTML comment left outside
+// code, and each Starts after item a UTC time or a pull request.
 export const ready = (body: string): string[] => {
   const problems: string[] = [];
   const text = body.replace(/\r\n?/g, '\n');
   const code = outsideCode(text);
   const given = size(text);
   if (!(SIZES as readonly (string | null)[]).includes(given)) problems.push(`size: ${given === null ? 'no Size line' : shown(given)}, not ${SIZES.join(' or ')} (split larger work into several issues)`);
+  for (const item of startsAfter(text).bad) problems.push(`starts after: ${shown(item)}, not a UTC time as 2026-12-13T18:16Z or a pull request as owner/repo#12`);
   const count = words(text).length;
   const most = KINDS['goal']?.words ?? 0;
   if (count > most) problems.push(`body: ${count} words, over ${most}`);
