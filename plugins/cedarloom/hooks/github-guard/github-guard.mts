@@ -109,10 +109,16 @@ const ansiC = (body: string) =>
   });
 
 // The index of the bracket that closes a substitution whose body starts at from, as a shell finds it: quotes and backslashes hide
-// brackets. The line's length when none closes it.
+// brackets, and so do a # comment, a here-document body and a case pattern's ) (one at the depth its case opened at); within a
+// case no } closes. The line's length when none closes it.
+const WORD_EDGE = /[\s;&|()]/;
 function closer(line: string, from: number, open: string, close: string) {
   let depth = 1;
   let quote = '';
+  const cases: number[] = [];
+  const docs: { delimiter: string; strip: boolean }[] = [];
+  const edge = (at: number) => at < from || at >= line.length || WORD_EDGE.test(line[at]!);
+  const word = (at: number, w: string) => edge(at - 1) && line.startsWith(w, at) && edge(at + w.length);
   let k = from;
   for (; k < line.length; k++) {
     const c = line[k];
@@ -120,7 +126,31 @@ function closer(line: string, from: number, open: string, close: string) {
     else if (c === '\\') k++;
     else if (quote) { if (c === '"') quote = ''; }
     else if (c === "'" || c === '"') quote = c;
-    else if (c === open) depth++;
+    else if (c === '#' && edge(k - 1)) { const nl = line.indexOf('\n', k); k = (nl < 0 ? line.length : nl) - 1; }
+    else if (c === '<' && line[k + 1] === '<' && line[k + 2] !== '<') {
+      const m = /^<<(-?)[ \t]*((?:'[^']*'|"[^"]*"|\\.|[^\s;&|()<>])+)/.exec(line.slice(k));
+      if (m) { docs.push({ delimiter: m[2]!.replace(/['"\\]/g, ''), strip: m[1] === '-' }); k += m[0].length - 1; }
+    } else if (c === '\n' && docs.length) {
+      // Each body runs to its delimiter's row; the scan goes on after the last one.
+      for (const doc of docs.splice(0)) {
+        let row = k + 1;
+        for (; row < line.length; ) {
+          const nl = line.indexOf('\n', row);
+          const end = nl < 0 ? line.length : nl;
+          const text = line.slice(row, end);
+          k = end;
+          row = end + 1;
+          if ((doc.strip ? text.replace(/^\t+/, '') : text) === doc.delimiter) break;
+        }
+        if (row >= line.length) k = line.length;
+      }
+      k--;
+      if (k >= line.length - 1) k = line.length;
+    } else if (word(k, 'case')) { cases.push(depth); k += 3; }
+    else if (word(k, 'esac') && cases.length) { cases.pop(); k += 3; }
+    // A brace counts only as the reserved word: a { alone, a } after ; & or a newline.
+    else if (c === open && (open === '(' || (edge(k - 1) && edge(k + 1)))) depth++;
+    else if (c === close && (open === '{' ? cases.length > 0 || !/[;&\n][ \t]*$/.test(line.slice(Math.max(from, k - 64), k)) : cases.at(-1) === depth)) continue;
     else if (c === close && --depth === 0) break;
   }
   charge(k - from);

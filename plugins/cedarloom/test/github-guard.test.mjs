@@ -159,6 +159,7 @@ test('github guard: a call behind a wrapper, an inner shell or a pipe is refused
   assert.match(guard('echo "$\\\n(gh pr merge 12)"'), /refused a merge/);
   assert.match(guard(`x="$(printf ')'; gh pr merge 12)"`), /refused a merge/);
   assert.match(guard(`x="\${ printf '}'; gh pr merge 12; }"`), /refused a merge/);
+  for (const command of ['x="$(echo a # )\n gh pr merge 1)"', 'x="$(case a in a) gh pr merge 2;; esac)"', 'x="$(cat <<EOF\n)\nEOF\ngh pr merge 3)"', 'x="${ case a in a) echo }; gh pr merge 4;; esac; }"', 'x="${ echo }; gh pr merge 5; }"']) assert.match(guard(command) ?? '', /refused a merge/, command);
   assert.match(guard("gh release create v1 --notes-file - <<'EOF'\nIt's the first release\nEOF"), /refused a release/);
 });
 
