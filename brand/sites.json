@@ -4,5 +4,5 @@
   {"label": "CLI", "url": "https://cedarloom.github.io/cedarloom/cli", "order": 3},
   {"label": "App", "url": "https://cedarloom.github.io/app/", "order": 4},
   {"label": "Directory", "url": "https://cedarloom.github.io/directory/", "order": 5},
-  {"label": "Plugins", "url": "https://cedarloom.github.io/plugins/", "order": 6}
+  {"label": "Integrations", "url": "https://cedarloom.github.io/integrations/", "order": 6}
 ]
