@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.33.0](https://github.com/CedarLoom/cedarloom/compare/cedarloom-v0.32.0...cedarloom-v0.33.0) (2026-12-13)
+
+
+### Features
+
+* **watcher:** areas plan a monorepo's projects apart, with limits per area ([#1263](https://github.com/CedarLoom/cedarloom/issues/1263)) ([7badc76](https://github.com/CedarLoom/cedarloom/commit/7badc764c7a7a373c127036b1ceea8f32175668c))
+
+
+### Bug Fixes
+
+* **watcher:** a run stopped at its usage cap loses no finished work ([#1265](https://github.com/CedarLoom/cedarloom/issues/1265)) ([d4a11e5](https://github.com/CedarLoom/cedarloom/commit/d4a11e5d6a7ad41ff7cf4828abc121b6e992bdb2))
+
 ## [0.32.0](https://github.com/CedarLoom/cedarloom/compare/cedarloom-v0.31.0...cedarloom-v0.32.0) (2026-12-13)
 
 
