@@ -386,6 +386,7 @@ function api(args: string[], graphql: string | null) {
   if (parts[0] === 'api' && parts[1] === 'v3') parts.splice(0, 2);
   if (parts.join('/') === 'graphql') return graphql;
   if ((method || (body ? 'POST' : 'GET')) === 'GET') return null;
+  if (parts[0] === 'user') return ADMIN;
   if (parts[0] === 'orgs') return parts.length === 2 || parts.some((p) => ORG_PARTS.has(p)) ? ADMIN : null;
   if (parts[0] !== 'repos') return null;
   const [first, second, third] = parts.slice(3);
@@ -407,6 +408,7 @@ function judge({ words, help, rest }: ReturnType<typeof positionals>, graphql: s
   if (group === 'pr' && sub === 'merge') return MERGE;
   if ((group === 'release' && ['create', 'new', 'edit', 'delete', 'upload', 'delete-asset'].includes(sub ?? '')) || (group === 'workflow' && sub === 'run')) return RELEASE;
   if (group === 'repo' && (['edit', 'delete', 'archive', 'unarchive', 'rename'].includes(sub ?? '') || (sub === 'deploy-key' && ['add', 'delete'].includes(third ?? '')))) return ADMIN;
+  if ((group === 'ssh-key' || group === 'gpg-key') && ['add', 'delete'].includes(sub ?? '')) return ADMIN;
   if ((group === 'secret' || group === 'variable') && ['set', 'delete', 'remove'].includes(sub ?? '')) return ADMIN;
   if (group === 'auth' && (['token', 'login', 'refresh', 'logout', 'switch', 'git-credential'].includes(sub ?? '') || (sub === 'status' && rest.some((a) => token(a.split('=', 1)[0] ?? '') && !/^(-t|--show-token)=(0|f|false)$/i.test(a))))) return TOKEN;
   return null;

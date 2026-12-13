@@ -58,6 +58,11 @@ test('github guard: gh api is judged by method and endpoint', () => {
   assert.match(guard("gh api graphql -f query='mutation { mergePullRequest(input: {pullRequestId: \"x\"}) { clientMutationId } }'"), /refused a merge/);
 });
 
+test('github guard: account key and account writes are refused, their reads pass', () => {
+  for (const command of ['gh ssh-key add k.pub', 'gh ssh-key delete 1 --yes', 'gh gpg-key add k.asc', 'gh gpg-key delete ABC --yes', 'gh api -X POST user/keys -f key=x', 'gh api user/gpg_keys -f armored_public_key=x', 'gh api -X PATCH /user -f name=x', 'gh api --method DELETE https://api.github.com/user/keys/1', 'gh api -XPOST https://ghe.example/api/v3/user/ssh_signing_keys -f key=x']) assert.match(guard(command), /refused a GitHub admin operation/, command);
+  for (const command of ['gh api user', 'gh api user/keys', 'gh ssh-key list', 'gh gpg-key list']) assert.equal(guard(command), null, command);
+});
+
 test('github guard: a call behind a wrapper, an inner shell or a pipe is refused', () => {
   assert.match(guard("cd /w && sh -c 'gh pr merge 12'"), /refused a merge/);
   assert.match(guard('GH_PAGER= env -u X /usr/local/bin/gh secret set TOKEN'), /refused a GitHub admin operation/);
