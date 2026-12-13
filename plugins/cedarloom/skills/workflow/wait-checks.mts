@@ -28,7 +28,7 @@ class Failed extends Error {}
 function read(gh: string, pr: string, repo: string | undefined): Check[] {
   const r = spawnSync(gh, ['pr', 'checks', pr, ...(repo ? ['-R', repo] : []), '--json', 'name,bucket,link,workflow'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 16 << 20, timeout: 120_000, killSignal: 'SIGKILL', windowsHide: true });
   if (r.error) throw new Failed(`gh pr checks: ${r.error.message}`);
-  // JSON on stdout holds the checks whatever the exit code, which may say pending (8) or failed.
+  // With --json, gh exits 0 with the checks on stdout, pending or failed ones too; with none yet, it exits 1 with empty stdout.
   try { return JSON.parse(r.stdout) as Check[]; } catch {
     if (NO_CHECKS.test(r.stderr)) return [];
     throw new Failed(`gh pr checks exited ${r.status ?? r.signal}: ${escaped(r.stderr.trim())}`);
