@@ -5,6 +5,79 @@
     ],
     "ui.agents.section": [["section", "select", { "roles": ["Modellrollen"], "other": ["Geplante Läufe"] }]],
     "ui.agents.state": [["state", "select", { "on": ["An"], "other": ["Aus"] }]],
+    "ui.bench.add": ["Zur Bench hinzufügen"],
+    "ui.bench.axis": [
+      [
+        "axis",
+        "select",
+        {
+          "passAtK": ["pass@k"],
+          "passHatK": ["pass^k"],
+          "tokensPerSolved": ["Tokens je gelöster Aufgabe"],
+          "other": ["Laufzeit je Lauf"]
+        }
+      ]
+    ],
+    "ui.bench.card": [
+      [
+        "card",
+        "select",
+        {
+          "pass": ["Höchste Erfolgsquote"],
+          "tokens": ["Wenigste Tokens je gelöster Aufgabe"],
+          "other": ["Wenigste Tokens je Lauf"]
+        }
+      ]
+    ],
+    "ui.bench.cell": [
+      [
+        "part",
+        "select",
+        {
+          "solved": [["solved"], " von ", ["k"], " gelöst"],
+          "pass": ["pass@", ["k"], " ", ["passAtK"], ", pass^", ["k"], " ", ["passHatK"]],
+          "tokens": [["tokens"], " je gelöster Aufgabe"],
+          "other": [["time"], " je Lauf"]
+        }
+      ]
+    ],
+    "ui.bench.chart": [["y"], " gegen ", ["x"], " je Konfiguration"],
+    "ui.bench.empty": [
+      "Noch keine Bench-Läufe: cedarloom bench run schreibt jeden Lauf in bench.jsonl im Zustandsordner von CedarLoom."
+    ],
+    "ui.bench.filter": [
+      ["filter", "select", { "suite": ["Suite"], "x": ["Waagrechte Achse"], "other": ["Senkrechte Achse"] }]
+    ],
+    "ui.bench.legend": ["Konfigurationen"],
+    "ui.bench.section": [
+      [
+        "section",
+        "select",
+        {
+          "picks": ["Empfehlungen"],
+          "chart": ["Kosten gegen Qualität"],
+          "matrix": ["Aufgaben je Konfiguration"],
+          "other": ["Summen je Konfiguration"]
+        }
+      ]
+    ],
+    "ui.bench.summary": [
+      ["tokens"],
+      " Tokens in ",
+      ["runs", "plural", { "one": ["#", " erledigten Lauf"], "other": ["#", " erledigten Läufen"] }],
+      " dieser Suite."
+    ],
+    "ui.bench.value": [
+      [
+        "card",
+        "select",
+        {
+          "pass": ["pass@k ", ["passAtK"], ", pass^k ", ["passHatK"]],
+          "tokens": [["tokens"], " je gelöster Aufgabe"],
+          "other": [["tokens"], " je Lauf"]
+        }
+      ]
+    ],
     "ui.board.blocked": ["Blockiert (", ["count"], ")"],
     "ui.board.blocked-by": ["Blockiert durch ", ["blocker"]],
     "ui.board.column": [
@@ -131,6 +204,14 @@
           "build": ["Bau"],
           "follow_up": ["Nacharbeit"],
           "conflict": ["Konflikt"],
+          "variant": ["Variante"],
+          "version": ["CedarLoom-Version"],
+          "pass_at_k": ["pass@k"],
+          "pass_hat_k": ["pass^k"],
+          "per_solved": ["Tokens je gelöster Aufgabe"],
+          "per_run": ["Tokens je Lauf"],
+          "wall": ["Laufzeit je Lauf"],
+          "runs": ["Läufe"],
           "other": [["column"]]
         }
       ]
@@ -511,6 +592,7 @@
           "tasks": ["Aufgaben"],
           "cost": ["Kosten"],
           "flow": ["Fluss"],
+          "bench": ["Bench"],
           "agents": ["Agenten"],
           "other": [["view"]]
         }

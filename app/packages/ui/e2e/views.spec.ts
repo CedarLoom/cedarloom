@@ -491,9 +491,9 @@ const tasks = JSON.parse(
 ) as unknown;
 
 // The Tasks view the day after the last task: its relative times and running task stay the same between runs.
-const tasksView = async (page: Page) => {
+const tasksView = async (page: Page, answers: Answers = {}) => {
   await page.clock.setFixedTime(new Date('2026-12-10T12:00:00.000Z'));
-  await runsWith(page, { 'GET /api/tasks': () => [200, { tasks }] }, '/tasks');
+  await runsWith(page, { 'GET /api/tasks': () => [200, { tasks }], ...answers }, '/tasks');
   return page.getByRole('main');
 };
 
@@ -582,6 +582,58 @@ test('the cost view shows tokens per merged change per day and host, opens a day
   await panel.getByLabel('Window').selectOption({ label: 'Last 30 days' });
   await expect(page.getByRole('alert')).toContainText('cedarloom measures --json stopped with exit code 1.');
   expect(asked).toEqual(['?since=7d&by=day', '?since=30d&by=day']);
+});
+
+// The runs of the bench fixture, a bench.jsonl whose runs each follow a line break.
+const benchRuns = readFileSync(new URL('../src/fixtures/bench.jsonl', import.meta.url), 'utf8')
+  .split('\n')
+  .slice(1)
+  .map((line): unknown => JSON.parse(line));
+
+test('the bench view names its picks, plots each configuration on the chosen axes and shows another suite', async ({
+  page,
+}) => {
+  await runsWith(page, { 'GET /api/bench': () => [200, { runs: benchRuns }] }, '/bench');
+  const panel = page.getByRole('main');
+  await expect(panel.getByText('31 runs done', { exact: false })).toHaveText(
+    '8.6M tokens over 31 runs done in this suite.',
+  );
+  await expect(panel.getByText('Highest pass rate').locator('..')).toContainText('claude/claude-opus-5-5/high/full');
+  await expect(panel.getByText('Fewest tokens per solved task').locator('..')).toContainText(
+    'claude/claude-opus-5-5/high/no-review',
+  );
+  await expect(panel.getByText('Fewest tokens per run').locator('..')).toContainText(
+    'claude/claude-sonnet-5-5/medium/full',
+  );
+  await expect(
+    panel.getByRole('img', { name: 'pass@k against Tokens per solved task per configuration' }),
+  ).toBeVisible();
+  await expect(panel.getByRole('table').first().locator('tbody tr').first()).toHaveText(
+    'acme/site#73 of 3 solvedpass@3 1, pass^3 1300K per solved task20 min per run3 of 3 solvedpass@3 1, pass^3 1100K per solved task10 min per run3 of 3 solvedpass@3 1, pass^3 1200K per solved task12 min per run2 of 3 solvedpass@3 1, pass^3 0525K per solved task22 min per run',
+  );
+  await expect(panel.getByRole('table').last().locator('tbody tr').last()).toHaveText(
+    'claudeclaude-opus-5-5highfullv0.30.0100%0%525K350K22 min3',
+  );
+  await inBothSchemes(page, 'bench');
+  await panel.getByLabel('Horizontal axis').selectOption({ label: 'Wall time per run' });
+  await expect(panel.getByRole('img', { name: 'pass@k against Wall time per run per configuration' })).toBeVisible();
+  await panel.getByLabel('Suite').selectOption('smoke');
+  await expect(panel.getByText('1 run done', { exact: false })).toHaveText('80K tokens over 1 run done in this suite.');
+});
+
+test('a task of an issue adds to the bench with cedarloom bench add', async ({ page }) => {
+  let sent: unknown;
+  const panel = await tasksView(page, {
+    'POST /api/bench/add': () => [200, { output: 'added acme/site#7 to the default suite\n' }],
+  });
+  page.on('request', (request) => {
+    if (request.method() === 'POST') sent = request.postDataJSON();
+  });
+  await panel.getByRole('button', { name: 'acme/site#7' }).click();
+  await panel.getByRole('button', { name: 'Add to bench' }).click();
+  await expect(panel.getByText('added acme/site#7 to the default suite')).toBeVisible();
+  expect(sent).toEqual({ issue: 'acme/site#7' });
+  await accessible(page);
 });
 
 // The flow of the 7 days to 2026-12-03 12:00 UTC, as the use case reads it from the fixtures of cedarloom measures and tasks.
@@ -742,6 +794,7 @@ test('the views group into Work and Setup, the main content takes the focus, and
     'Tasks',
     'Cost',
     'Flow',
+    'Bench',
     'Owner steps',
   ]);
   await expect(nav.getByRole('group', { name: 'Setup' }).getByRole('link')).toHaveText([

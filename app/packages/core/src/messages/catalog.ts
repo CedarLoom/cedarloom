@@ -14,6 +14,7 @@ export const MESSAGE_IDS = [
   'apply.recovered',
   'apply.unsettled',
   'apply.write-mismatch',
+  'bench.unreadable',
   'cli.bad-value',
   'cli.flag-conflict',
   'cli.internal',
@@ -73,6 +74,7 @@ export interface MessagePlaceholders {
   'apply.recovered': 'path' | 'run';
   'apply.unsettled': 'path' | 'run';
   'apply.write-mismatch': 'path' | 'run';
+  'bench.unreadable': 'line' | 'path';
   'cli.bad-value': 'flag' | 'value';
   'cli.flag-conflict': 'flags';
   'cli.internal': never;

@@ -2,6 +2,7 @@ import type { CostWindow } from '@cedarloom/core';
 import { Anchor, Group, Stack, Text } from '@mantine/core';
 import { type ReactNode, useState } from 'react';
 import type { Api } from './api.ts';
+import { chartColor } from './chart-color.ts';
 import { Choice } from './choice.tsx';
 import { type JobRow, type Period, perKind, perModel, periodsOf, topMerged, windowOf } from './cost-measures.ts';
 import { Listing } from './listing.tsx';
@@ -25,8 +26,7 @@ const LABEL = 44;
 const dayOf = (period: Period): string => period.since.slice(0, 10);
 
 // Each host's series color, by its place among the hosts of the window.
-const colorOf = (hosts: readonly string[], host: string): string =>
-  `var(--cl-chart-${String((hosts.indexOf(host) % 6) + 1)})`;
+const colorOf = (hosts: readonly string[], host: string): string => chartColor(hosts.indexOf(host));
 
 // A period's bar: its hosts' tokens per merged change stacked from the base, and its label below when `named`.
 const Bar = ({

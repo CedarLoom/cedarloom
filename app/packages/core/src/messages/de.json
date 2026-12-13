@@ -31,6 +31,13 @@
       ["run"],
       " wurde angehalten; die Ansicht Läufe von cedarloom-app zeigt, welche Schritte geschrieben wurden."
     ],
+    "bench.unreadable": [
+      "Zeile ",
+      ["line"],
+      " von ",
+      ["path"],
+      " ist kein Bench-Lauf, den diese App lesen kann. Aktualisieren Sie cedarloom-app und laden Sie diese Seite dann neu."
+    ],
     "cli.bad-value": [["value"], " ist kein gültiger Wert für ", ["flag"], "."],
     "cli.flag-conflict": ["Diese Optionen können nicht zusammen verwendet werden: ", ["flags"], "."],
     "cli.internal": [

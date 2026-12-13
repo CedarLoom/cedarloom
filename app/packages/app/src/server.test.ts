@@ -7,6 +7,7 @@ import { StepFailed } from '@cedarloom/use-cases';
 import { afterAll, describe, expect, it } from 'vitest';
 import { buildServer } from './server.ts';
 import { portOf, Session } from './session.ts';
+import { idleMachine } from './idle-machine.ts';
 
 // Not listening, the server's port is 0: its Host is 127.0.0.1:0 and its cookie cedarloom_session_0.
 const HOST = '127.0.0.1:0';
@@ -48,7 +49,7 @@ const server = async (ui = join(base, 'missing')) => {
   let count = 0;
   const session = new Session({ now: () => now, secret: () => `secret-${count++}` });
   const log: string[] = [];
-  const machine = { exec: async () => null, report: '', exists: () => false, open: () => undefined };
+  const machine = idleMachine;
   const app = await buildServer({ session, log: (text) => void log.push(text), project: PROJECT, machine, ui });
   const advance = (ms: number): void => {
     now += ms;

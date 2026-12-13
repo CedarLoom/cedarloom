@@ -1,6 +1,8 @@
 export { apply, StepFailed } from './apply.ts';
+export { benchRuns } from './bench-runs.ts';
 export {
   agentSetup,
+  benchAdd,
   configCompare,
   costReport,
   flow,
@@ -28,5 +30,5 @@ export {
   type StoreClock,
 } from './store.ts';
 export { runDiff } from './run-diff.ts';
-export { usageReport } from './usage-report.ts';
+export { cedarloomState } from './cedarloom-state.ts';
 export { previewUndo, undo } from './undo.ts';

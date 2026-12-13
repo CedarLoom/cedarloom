@@ -13,6 +13,7 @@ import {
   Bot,
   ChartColumn,
   Coins,
+  FlaskConical,
   Gauge,
   History,
   SquareKanban,
@@ -27,6 +28,7 @@ import { createContext, type ReactNode, use, useEffect, useRef, useState } from 
 import { Agents } from './agents.tsx';
 import { Board } from './board.tsx';
 import { type Api, api } from './api.ts';
+import { Bench } from './bench.tsx';
 import { Config } from './config.tsx';
 import { Cost } from './cost.tsx';
 import { Doctor } from './doctor.tsx';
@@ -52,6 +54,7 @@ const VIEWS = [
   { to: '/tasks', view: 'tasks', group: 'work', icon: <Gauge size={16} aria-hidden /> },
   { to: '/cost', view: 'cost', group: 'work', icon: <Coins size={16} aria-hidden /> },
   { to: '/flow', view: 'flow', group: 'work', icon: <ChartColumn size={16} aria-hidden /> },
+  { to: '/bench', view: 'bench', group: 'work', icon: <FlaskConical size={16} aria-hidden /> },
   { to: '/steps', view: 'steps', group: 'work', icon: <ListTodo size={16} aria-hidden /> },
   { to: '/', view: 'doctor', group: 'setup', icon: <Stethoscope size={16} aria-hidden /> },
   { to: '/setup', view: 'setup', group: 'setup', icon: <Wrench size={16} aria-hidden /> },
@@ -171,6 +174,7 @@ const routeTree = root.addChildren([
   createRoute({ getParentRoute: () => root, path: '/tasks', component: () => <Tasks client={useClient()} /> }),
   createRoute({ getParentRoute: () => root, path: '/cost', component: () => <Cost client={useClient()} /> }),
   createRoute({ getParentRoute: () => root, path: '/flow', component: () => <FlowView client={useClient()} /> }),
+  createRoute({ getParentRoute: () => root, path: '/bench', component: () => <Bench client={useClient()} /> }),
 ]);
 
 /** The views by URL, in the browser's history, once `session` opens; `cedarloom-app` answers each path with the UI. */

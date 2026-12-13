@@ -5,10 +5,11 @@ import { Session } from './session.ts';
 
 const HOST = '127.0.0.1:0';
 const REPORT = '/state/cedarloom/report.html';
+const BENCH = '/state/cedarloom/bench.jsonl';
 
-// A server whose cedarloom answers each command line from `answers` (null: not installed), with an exchanged session:
-// cookie secret-1, CSRF value secret-2. `ran` and `opened` record the command lines run and the files opened.
-const served = async (answers: Record<string, string | null>, report = false) => {
+// A server whose cedarloom answers each command line from `answers` (null: not installed) and whose files hold `files`, with an
+// exchanged session: cookie secret-1, CSRF value secret-2. `ran` and `opened` record the command lines run and the files opened.
+const served = async (answers: Record<string, string | null>, report = false, files: Record<string, string> = {}) => {
   const ran: string[] = [];
   const opened: string[] = [];
   const exec: Exec = async (command, args) => {
@@ -17,7 +18,13 @@ const served = async (answers: Record<string, string | null>, report = false) =>
     const stdout = answers[line] ?? null;
     return stdout === null ? null : { exitCode: stdout === '' ? 1 : 0, stdout, stderr: '' };
   };
-  const machine = { exec, report: REPORT, exists: () => report, open: (path: string) => void opened.push(path) };
+  const read = async (path: string) => {
+    const text = files[path];
+    if (text === undefined) throw Object.assign(new Error(`no ${path}`), { code: 'ENOENT' });
+    return text;
+  };
+  const open = (path: string) => void opened.push(path);
+  const machine = { exec, report: REPORT, bench: BENCH, exists: () => report, read, open };
   let count = 0;
   const session = new Session({ now: () => 0, secret: () => `secret-${count++}` });
   const clock = { now: () => new Date(0), newRunId: () => 'r1' };
@@ -158,5 +165,40 @@ describe('the usage report', () => {
     const { send, opened } = await served({});
     expect(await send('POST', '/api/report')).toEqual([404, { code: 'report.missing', params: { path: REPORT } }]);
     expect(opened).toEqual([]);
+  });
+});
+
+describe('the bench routes', () => {
+  it('reads the runs of bench.jsonl in the state folder', async () => {
+    const tokens = { input_tokens: 1, output_tokens: 2, cache_creation_input_tokens: 3, cache_read_input_tokens: 4 };
+    const configuration = { host: 'claude', model: 'opus', variant: 'full' };
+    const run = {
+      at: '2026-12-12T10:00:00.000Z',
+      suite: 'default',
+      task: 'acme/site#7',
+      configuration,
+      run: 1,
+      solved: true,
+      capped: false,
+      timedOut: false,
+      error: null,
+      tokens,
+      wallMs: 60_000,
+    };
+    const { send } = await served({}, false, { [BENCH]: `\n${JSON.stringify(run)}` });
+    expect(await send('GET', '/api/bench')).toEqual([200, { runs: [run] }]);
+  });
+
+  it('adds the task of an issue with cedarloom bench add, and runs nothing for an issue a command could take for a flag', async () => {
+    const { send, ran } = await served({ 'cedarloom bench add acme/site#7': 'added acme/site#7\n' });
+    expect(await send('POST', '/api/bench/add', { issue: 'acme/site#7' })).toEqual([
+      200,
+      { output: 'added acme/site#7\n' },
+    ]);
+    expect(await send('POST', '/api/bench/add', { issue: '--help/x#1' })).toEqual([
+      400,
+      { code: 'api.bad-fields', params: { issues: ['issue'] } },
+    ]);
+    expect(ran).toEqual(['cedarloom bench add acme/site#7']);
   });
 });

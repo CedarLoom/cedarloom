@@ -1,5 +1,7 @@
 import { Anchor, Box, Button, Group, Stack, Tabs, Text, Title } from '@mantine/core';
 import type { ReactNode } from 'react';
+import { Action } from './action.tsx';
+import type { Api } from './api.ts';
 import { StatusBadge } from './badge.tsx';
 import { Empty, Listing } from './listing.tsx';
 import { focused } from './load.tsx';
@@ -157,10 +159,24 @@ const Metadata = ({ task }: { task: Task }): ReactNode => (
   />
 );
 
+// Adds the task of the issue to the bench's default suite, and shows what cedarloom bench add printed.
+const AddToBench = ({ client, issue }: { client: Api; issue: string }): ReactNode => (
+  <Action
+    label={text('ui.bench.add')}
+    request={() => client.POST('/api/bench/add', { body: { issue } })}
+    shown={({ output }) => output}
+  />
+);
+
 const TABS = ['timeline', 'scores', 'artifacts', 'metadata'] as const;
 
-/** A task's outcome, then tabs of its timeline, scores, artifacts and metadata; `back` returns to the list. */
-export const TaskDetail = ({ task, now, back }: { task: Task; now: number; back: () => void }): ReactNode => {
+type Detail = { task: Task; now: number; back: () => void; client: Api };
+
+/**
+ * A task's outcome and, for a task of an issue, the action that adds it to the bench's default suite, then tabs of its timeline,
+ * scores, artifacts and metadata; `back` returns to the list.
+ */
+export const TaskDetail = ({ task, now, back, client }: Detail): ReactNode => {
   const hours = hoursToMerge(task);
   return (
     <Stack align="flex-start">
@@ -172,6 +188,7 @@ export const TaskDetail = ({ task, now, back }: { task: Task; now: number; back:
       <StatusBadge kind="outcome" status={statusOf(task)}>
         {statusText(statusOf(task))}
       </StatusBadge>
+      {task.issue !== null && <AddToBench client={client} issue={`${task.repo}#${String(task.issue)}`} />}
       <Tabs defaultValue="timeline" w="100%">
         <Tabs.List>
           {TABS.map((tab) => (

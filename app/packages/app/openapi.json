@@ -35,6 +35,7 @@
                     "apply.recovered",
                     "apply.unsettled",
                     "apply.write-mismatch",
+                    "bench.unreadable",
                     "cli.bad-value",
                     "cli.flag-conflict",
                     "cli.internal",
@@ -436,6 +437,7 @@
                             "apply.recovered",
                             "apply.unsettled",
                             "apply.write-mismatch",
+                            "bench.unreadable",
                             "cli.bad-value",
                             "cli.flag-conflict",
                             "cli.internal",
@@ -527,6 +529,7 @@
                     "apply.recovered",
                     "apply.unsettled",
                     "apply.write-mismatch",
+                    "bench.unreadable",
                     "cli.bad-value",
                     "cli.flag-conflict",
                     "cli.internal",
@@ -610,6 +613,7 @@
                     "apply.recovered",
                     "apply.unsettled",
                     "apply.write-mismatch",
+                    "bench.unreadable",
                     "cli.bad-value",
                     "cli.flag-conflict",
                     "cli.internal",
@@ -753,6 +757,7 @@
                     "apply.recovered",
                     "apply.unsettled",
                     "apply.write-mismatch",
+                    "bench.unreadable",
                     "cli.bad-value",
                     "cli.flag-conflict",
                     "cli.internal",
@@ -839,6 +844,7 @@
               "apply.recovered",
               "apply.unsettled",
               "apply.write-mismatch",
+              "bench.unreadable",
               "cli.bad-value",
               "cli.flag-conflict",
               "cli.internal",
@@ -919,6 +925,7 @@
               "apply.recovered",
               "apply.unsettled",
               "apply.write-mismatch",
+              "bench.unreadable",
               "cli.bad-value",
               "cli.flag-conflict",
               "cli.internal",
@@ -1100,6 +1107,7 @@
                     "apply.recovered",
                     "apply.unsettled",
                     "apply.write-mismatch",
+                    "bench.unreadable",
                     "cli.bad-value",
                     "cli.flag-conflict",
                     "cli.internal",
@@ -1425,6 +1433,7 @@
                     "apply.recovered",
                     "apply.unsettled",
                     "apply.write-mismatch",
+                    "bench.unreadable",
                     "cli.bad-value",
                     "cli.flag-conflict",
                     "cli.internal",
@@ -1548,6 +1557,7 @@
                     "apply.recovered",
                     "apply.unsettled",
                     "apply.write-mismatch",
+                    "bench.unreadable",
                     "cli.bad-value",
                     "cli.flag-conflict",
                     "cli.internal",
@@ -2502,6 +2512,91 @@
         "required": ["medianHours", "ownerTouchesPerMerge", "days"],
         "additionalProperties": false
       },
+      "BenchRunsInput": {
+        "type": "object",
+        "properties": {
+          "runs": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "at": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                },
+                "suite": { "type": "string" },
+                "task": { "type": "string" },
+                "configuration": {
+                  "type": "object",
+                  "properties": {
+                    "host": { "type": "string" },
+                    "model": { "type": "string" },
+                    "effort": { "type": "string" },
+                    "variant": { "type": "string" },
+                    "version": { "type": "string" }
+                  },
+                  "required": ["host", "model", "variant"]
+                },
+                "run": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
+                "solved": { "type": "boolean" },
+                "capped": { "type": "boolean" },
+                "timedOut": { "type": "boolean" },
+                "error": { "type": ["string", "null"] },
+                "tokens": {
+                  "type": "object",
+                  "properties": {
+                    "input_tokens": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                    "output_tokens": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                    "cache_creation_input_tokens": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "cache_read_input_tokens": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": [
+                    "input_tokens",
+                    "output_tokens",
+                    "cache_creation_input_tokens",
+                    "cache_read_input_tokens"
+                  ]
+                },
+                "wallMs": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 }
+              },
+              "required": [
+                "at",
+                "suite",
+                "task",
+                "configuration",
+                "run",
+                "solved",
+                "capped",
+                "timedOut",
+                "error",
+                "tokens",
+                "wallMs"
+              ]
+            }
+          }
+        },
+        "required": ["runs"]
+      },
+      "BenchAddInput": {
+        "type": "object",
+        "properties": {
+          "issue": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}\\/[A-Za-z0-9._-]{1,100}#[1-9][0-9]{0,9}$"
+          }
+        },
+        "required": ["issue"],
+        "additionalProperties": false
+      },
       "QueueMoveInput": {
         "type": "object",
         "properties": {
@@ -2558,6 +2653,7 @@
                     "apply.recovered",
                     "apply.unsettled",
                     "apply.write-mismatch",
+                    "bench.unreadable",
                     "cli.bad-value",
                     "cli.flag-conflict",
                     "cli.internal",
@@ -2959,6 +3055,7 @@
                             "apply.recovered",
                             "apply.unsettled",
                             "apply.write-mismatch",
+                            "bench.unreadable",
                             "cli.bad-value",
                             "cli.flag-conflict",
                             "cli.internal",
@@ -3050,6 +3147,7 @@
                     "apply.recovered",
                     "apply.unsettled",
                     "apply.write-mismatch",
+                    "bench.unreadable",
                     "cli.bad-value",
                     "cli.flag-conflict",
                     "cli.internal",
@@ -3133,6 +3231,7 @@
                     "apply.recovered",
                     "apply.unsettled",
                     "apply.write-mismatch",
+                    "bench.unreadable",
                     "cli.bad-value",
                     "cli.flag-conflict",
                     "cli.internal",
@@ -3276,6 +3375,7 @@
                     "apply.recovered",
                     "apply.unsettled",
                     "apply.write-mismatch",
+                    "bench.unreadable",
                     "cli.bad-value",
                     "cli.flag-conflict",
                     "cli.internal",
@@ -3362,6 +3462,7 @@
               "apply.recovered",
               "apply.unsettled",
               "apply.write-mismatch",
+              "bench.unreadable",
               "cli.bad-value",
               "cli.flag-conflict",
               "cli.internal",
@@ -3442,6 +3543,7 @@
               "apply.recovered",
               "apply.unsettled",
               "apply.write-mismatch",
+              "bench.unreadable",
               "cli.bad-value",
               "cli.flag-conflict",
               "cli.internal",
@@ -3627,6 +3729,7 @@
                     "apply.recovered",
                     "apply.unsettled",
                     "apply.write-mismatch",
+                    "bench.unreadable",
                     "cli.bad-value",
                     "cli.flag-conflict",
                     "cli.internal",
@@ -3962,6 +4065,7 @@
                     "apply.recovered",
                     "apply.unsettled",
                     "apply.write-mismatch",
+                    "bench.unreadable",
                     "cli.bad-value",
                     "cli.flag-conflict",
                     "cli.internal",
@@ -4087,6 +4191,7 @@
                     "apply.recovered",
                     "apply.unsettled",
                     "apply.write-mismatch",
+                    "bench.unreadable",
                     "cli.bad-value",
                     "cli.flag-conflict",
                     "cli.internal",
@@ -5082,6 +5187,95 @@
         "required": ["medianHours", "ownerTouchesPerMerge", "days"],
         "additionalProperties": false
       },
+      "BenchRuns": {
+        "type": "object",
+        "properties": {
+          "runs": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "at": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                },
+                "suite": { "type": "string" },
+                "task": { "type": "string" },
+                "configuration": {
+                  "type": "object",
+                  "properties": {
+                    "host": { "type": "string" },
+                    "model": { "type": "string" },
+                    "effort": { "type": "string" },
+                    "variant": { "type": "string" },
+                    "version": { "type": "string" }
+                  },
+                  "required": ["host", "model", "variant"],
+                  "additionalProperties": false
+                },
+                "run": { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
+                "solved": { "type": "boolean" },
+                "capped": { "type": "boolean" },
+                "timedOut": { "type": "boolean" },
+                "error": { "type": ["string", "null"] },
+                "tokens": {
+                  "type": "object",
+                  "properties": {
+                    "input_tokens": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                    "output_tokens": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                    "cache_creation_input_tokens": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "cache_read_input_tokens": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": [
+                    "input_tokens",
+                    "output_tokens",
+                    "cache_creation_input_tokens",
+                    "cache_read_input_tokens"
+                  ],
+                  "additionalProperties": false
+                },
+                "wallMs": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 }
+              },
+              "required": [
+                "at",
+                "suite",
+                "task",
+                "configuration",
+                "run",
+                "solved",
+                "capped",
+                "timedOut",
+                "error",
+                "tokens",
+                "wallMs"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["runs"],
+        "additionalProperties": false
+      },
+      "BenchAdd": {
+        "type": "object",
+        "properties": {
+          "issue": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}\\/[A-Za-z0-9._-]{1,100}#[1-9][0-9]{0,9}$"
+          }
+        },
+        "required": ["issue"],
+        "additionalProperties": false
+      },
       "QueueMove": {
         "type": "object",
         "properties": {
@@ -5608,6 +5802,46 @@
           "200": {
             "description": "Default Response",
             "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Flow" } } }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApplyRefusal" } } }
+          }
+        }
+      }
+    },
+    "/api/bench": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/BenchRuns" } } }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApplyRefusal" } } }
+          }
+        }
+      }
+    },
+    "/api/bench/add": {
+      "post": {
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/BenchAddInput" } } }
+        },
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommandOutput" } } }
           },
           "4XX": {
             "description": "Default Response",

@@ -1,5 +1,7 @@
 import {
   AgentSetup,
+  BenchAdd,
+  BenchRuns,
   type Code,
   CommandOutput,
   ConfigCompare,
@@ -22,6 +24,8 @@ import {
 } from '@cedarloom/core';
 import {
   agentSetup,
+  benchAdd,
+  benchRuns,
   configCompare,
   costReport,
   flow,
@@ -43,12 +47,16 @@ import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { ERRORS } from './api.ts';
 
-/** What the watcher routes act on: the cedarloom and gh commands, and CedarLoom's usage report and its opener. */
+/** What the watcher routes act on: the cedarloom and gh commands, CedarLoom's usage report and its opener, and its bench runs. */
 export interface Machine {
   exec: Exec;
   /** The path of the usage report, which may not exist. */
   report: string;
+  /** The path of bench.jsonl, which may not exist. */
+  bench: string;
   exists: (path: string) => boolean;
+  /** A file's text. */
+  read: (path: string) => Promise<string>;
   /** Opens a file in its default program. */
   open: (path: string) => void;
 }
@@ -69,6 +77,8 @@ const BODIES = {
   tasks: TaskList.meta({ id: 'TaskList' }),
   cost: CostReport.meta({ id: 'CostReport' }),
   flow: Flow.meta({ id: 'Flow' }),
+  bench: BenchRuns.meta({ id: 'BenchRuns' }),
+  benchAdd: BenchAdd.meta({ id: 'BenchAdd' }),
   move: QueueMove.meta({ id: 'QueueMove' }),
 };
 
@@ -85,10 +95,22 @@ const output = (reply: FastifyReply, done: Opened<string>) =>
 
 const read = <T extends z.ZodType>(body: T) => ({ schema: { response: { 200: body, ...ERRORS } } });
 
+// GET /api/bench: the bench's recorded runs. POST /api/bench/add: adds the task of an issue to the bench's default suite.
+const benchRoutes = (app: FastifyInstance, machine: Machine): void => {
+  const routes = app.withTypeProvider<ZodTypeProvider>();
+  routes.get('/api/bench', read(BODIES.bench), async (_req, reply) =>
+    answer(reply, await benchRuns(machine.bench, machine.read)),
+  );
+  const add = { schema: { body: BODIES.benchAdd, response: { 200: BODIES.output, ...ERRORS } } };
+  routes.post('/api/bench/add', add, async ({ body }, reply) => output(reply, await benchAdd(machine.exec, body)));
+};
+
 /**
+ * The watcher routes and the bench routes:
  * GET /api/config, /api/agents, /api/todo, /api/watcher, /api/watcher/repos, /api/needs-owner, /api/overview, /api/queue, /api/setup,
- * /api/tasks, /api/cost and /api/flow: the reads of the cedarloom command and gh. POST /api/watcher/poll, /api/watcher/pause, /api/watcher/resume and /api/queue/move:
- * the commands that change only the local watcher and its queue. POST /api/report: opens the usage report.
+ * /api/tasks, /api/cost and /api/flow: the reads of the cedarloom command and gh. GET /api/bench: the bench's recorded runs.
+ * POST /api/watcher/poll, /api/watcher/pause, /api/watcher/resume and /api/queue/move: the commands that change only the local
+ * watcher and its queue. POST /api/bench/add: adds a task to the bench's default suite. POST /api/report: opens the usage report.
  */
 export const watcherRoutes = (app: FastifyInstance, machine: Machine): void => {
   const routes = app.withTypeProvider<ZodTypeProvider>();
@@ -126,6 +148,7 @@ export const watcherRoutes = (app: FastifyInstance, machine: Machine): void => {
     schema: { querystring: z.strictObject({ since: MeasureWindow }), response: { 200: BODIES.flow, ...ERRORS } },
   };
   routes.get('/api/flow', window, async ({ query: { since } }, reply) => answer(reply, await flow(exec, since)));
+  benchRoutes(app, machine);
   // The queue after the move: its unreached entries show it at once, its start order after the watcher's next poll.
   const move = { schema: { body: BODIES.move, response: { 200: BODIES.queue, ...ERRORS } } };
   routes.post('/api/queue/move', move, async ({ body }, reply) => {

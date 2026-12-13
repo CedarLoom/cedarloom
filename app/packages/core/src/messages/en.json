@@ -29,6 +29,13 @@
       ["run"],
       " stopped; the Runs view of cedarloom-app shows which steps were written."
     ],
+    "bench.unreadable": [
+      "Line ",
+      ["line"],
+      " of ",
+      ["path"],
+      " is no bench run this app can read. Update cedarloom-app, then load this page again."
+    ],
     "cli.bad-value": [["value"], " is not a valid value for ", ["flag"], "."],
     "cli.flag-conflict": ["These options cannot be used together: ", ["flags"], "."],
     "cli.internal": ["CedarLoom stopped on an unexpected error. Please report it with the output above."],

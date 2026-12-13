@@ -106,7 +106,7 @@ const taskRow = (task: Task, open: (key: string) => void, left: string | null): 
 };
 
 // The list, its filters and order, and the open task, of one read.
-const Dashboard = ({ tasks }: { tasks: Task[] }): ReactNode => {
+const Dashboard = ({ tasks, client }: { tasks: Task[]; client: Api }): ReactNode => {
   // When the read arrived: the shares of a running task are those of that time.
   const [now] = useState(Date.now);
   const [shown, setShown] = useState<Shown>({ repo: '', model: '', status: '', period: 'all', order: 'newest' });
@@ -119,7 +119,7 @@ const Dashboard = ({ tasks }: { tasks: Task[] }): ReactNode => {
       setLeft(open);
       setOpen(null);
     };
-    return <TaskDetail task={opened} now={now} back={back} />;
+    return <TaskDetail task={opened} now={now} back={back} client={client} />;
   }
   const listed = filtered(tasks, shown, now);
   return (
@@ -148,5 +148,5 @@ const Dashboard = ({ tasks }: { tasks: Task[] }): ReactNode => {
  * and the weekly trends work on that read, without another request.
  */
 export const Tasks = ({ client }: { client: Api }): ReactNode => (
-  <Load request={() => client.GET('/api/tasks')}>{({ tasks }) => <Dashboard tasks={tasks} />}</Load>
+  <Load request={() => client.GET('/api/tasks')}>{({ tasks }) => <Dashboard tasks={tasks} client={client} />}</Load>
 );

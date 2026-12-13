@@ -63,7 +63,15 @@ type Column =
   | 'opened'
   | 'build'
   | 'follow_up'
-  | 'conflict';
+  | 'conflict'
+  | 'variant'
+  | 'version'
+  | 'pass_at_k'
+  | 'pass_hat_k'
+  | 'per_solved'
+  | 'per_run'
+  | 'wall'
+  | 'runs';
 
 /** What a view or a section shows when it holds nothing: `children` below an icon. */
 export const Empty = ({ children }: { children: ReactNode }): ReactNode => (

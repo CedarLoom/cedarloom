@@ -1222,6 +1222,116 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/bench': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['BenchRuns'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ApplyRefusal'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/bench/add': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          'application/json': components['schemas']['BenchAddInput'];
+        };
+      };
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['CommandOutput'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ApplyRefusal'];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/queue/move': {
     parameters: {
       query?: never;
@@ -1355,6 +1465,7 @@ export interface components {
           | 'apply.recovered'
           | 'apply.unsettled'
           | 'apply.write-mismatch'
+          | 'bench.unreadable'
           | 'cli.bad-value'
           | 'cli.flag-conflict'
           | 'cli.internal'
@@ -1580,6 +1691,7 @@ export interface components {
             | 'apply.recovered'
             | 'apply.unsettled'
             | 'apply.write-mismatch'
+            | 'bench.unreadable'
             | 'cli.bad-value'
             | 'cli.flag-conflict'
             | 'cli.internal'
@@ -1645,6 +1757,7 @@ export interface components {
           | 'apply.recovered'
           | 'apply.unsettled'
           | 'apply.write-mismatch'
+          | 'bench.unreadable'
           | 'cli.bad-value'
           | 'cli.flag-conflict'
           | 'cli.internal'
@@ -1707,6 +1820,7 @@ export interface components {
           | 'apply.recovered'
           | 'apply.unsettled'
           | 'apply.write-mismatch'
+          | 'bench.unreadable'
           | 'cli.bad-value'
           | 'cli.flag-conflict'
           | 'cli.internal'
@@ -1800,6 +1914,7 @@ export interface components {
           | 'apply.recovered'
           | 'apply.unsettled'
           | 'apply.write-mismatch'
+          | 'bench.unreadable'
           | 'cli.bad-value'
           | 'cli.flag-conflict'
           | 'cli.internal'
@@ -1865,6 +1980,7 @@ export interface components {
         | 'apply.recovered'
         | 'apply.unsettled'
         | 'apply.write-mismatch'
+        | 'bench.unreadable'
         | 'cli.bad-value'
         | 'cli.flag-conflict'
         | 'cli.internal'
@@ -1927,6 +2043,7 @@ export interface components {
         | 'apply.recovered'
         | 'apply.unsettled'
         | 'apply.write-mismatch'
+        | 'bench.unreadable'
         | 'cli.bad-value'
         | 'cli.flag-conflict'
         | 'cli.internal'
@@ -2034,6 +2151,7 @@ export interface components {
           | 'apply.recovered'
           | 'apply.unsettled'
           | 'apply.write-mismatch'
+          | 'bench.unreadable'
           | 'cli.bad-value'
           | 'cli.flag-conflict'
           | 'cli.internal'
@@ -2196,6 +2314,7 @@ export interface components {
           | 'apply.recovered'
           | 'apply.unsettled'
           | 'apply.write-mismatch'
+          | 'bench.unreadable'
           | 'cli.bad-value'
           | 'cli.flag-conflict'
           | 'cli.internal'
@@ -2272,6 +2391,7 @@ export interface components {
           | 'apply.recovered'
           | 'apply.unsettled'
           | 'apply.write-mismatch'
+          | 'bench.unreadable'
           | 'cli.bad-value'
           | 'cli.flag-conflict'
           | 'cli.internal'
@@ -2569,6 +2689,36 @@ export interface components {
         };
       }[];
     };
+    BenchRunsInput: {
+      runs: {
+        /** Format: date-time */
+        at: string;
+        suite: string;
+        task: string;
+        configuration: {
+          host: string;
+          model: string;
+          effort?: string;
+          variant: string;
+          version?: string;
+        };
+        run: number;
+        solved: boolean;
+        capped: boolean;
+        timedOut: boolean;
+        error: string | null;
+        tokens: {
+          input_tokens: number;
+          output_tokens: number;
+          cache_creation_input_tokens: number;
+          cache_read_input_tokens: number;
+        };
+        wallMs: number;
+      }[];
+    };
+    BenchAddInput: {
+      issue: string;
+    };
     QueueMoveInput: {
       issue: string;
       /** @enum {string} */
@@ -2599,6 +2749,7 @@ export interface components {
           | 'apply.recovered'
           | 'apply.unsettled'
           | 'apply.write-mismatch'
+          | 'bench.unreadable'
           | 'cli.bad-value'
           | 'cli.flag-conflict'
           | 'cli.internal'
@@ -2824,6 +2975,7 @@ export interface components {
             | 'apply.recovered'
             | 'apply.unsettled'
             | 'apply.write-mismatch'
+            | 'bench.unreadable'
             | 'cli.bad-value'
             | 'cli.flag-conflict'
             | 'cli.internal'
@@ -2889,6 +3041,7 @@ export interface components {
           | 'apply.recovered'
           | 'apply.unsettled'
           | 'apply.write-mismatch'
+          | 'bench.unreadable'
           | 'cli.bad-value'
           | 'cli.flag-conflict'
           | 'cli.internal'
@@ -2951,6 +3104,7 @@ export interface components {
           | 'apply.recovered'
           | 'apply.unsettled'
           | 'apply.write-mismatch'
+          | 'bench.unreadable'
           | 'cli.bad-value'
           | 'cli.flag-conflict'
           | 'cli.internal'
@@ -3044,6 +3198,7 @@ export interface components {
           | 'apply.recovered'
           | 'apply.unsettled'
           | 'apply.write-mismatch'
+          | 'bench.unreadable'
           | 'cli.bad-value'
           | 'cli.flag-conflict'
           | 'cli.internal'
@@ -3109,6 +3264,7 @@ export interface components {
         | 'apply.recovered'
         | 'apply.unsettled'
         | 'apply.write-mismatch'
+        | 'bench.unreadable'
         | 'cli.bad-value'
         | 'cli.flag-conflict'
         | 'cli.internal'
@@ -3171,6 +3327,7 @@ export interface components {
         | 'apply.recovered'
         | 'apply.unsettled'
         | 'apply.write-mismatch'
+        | 'bench.unreadable'
         | 'cli.bad-value'
         | 'cli.flag-conflict'
         | 'cli.internal'
@@ -3278,6 +3435,7 @@ export interface components {
           | 'apply.recovered'
           | 'apply.unsettled'
           | 'apply.write-mismatch'
+          | 'bench.unreadable'
           | 'cli.bad-value'
           | 'cli.flag-conflict'
           | 'cli.internal'
@@ -3440,6 +3598,7 @@ export interface components {
           | 'apply.recovered'
           | 'apply.unsettled'
           | 'apply.write-mismatch'
+          | 'bench.unreadable'
           | 'cli.bad-value'
           | 'cli.flag-conflict'
           | 'cli.internal'
@@ -3516,6 +3675,7 @@ export interface components {
           | 'apply.recovered'
           | 'apply.unsettled'
           | 'apply.write-mismatch'
+          | 'bench.unreadable'
           | 'cli.bad-value'
           | 'cli.flag-conflict'
           | 'cli.internal'
@@ -3812,6 +3972,36 @@ export interface components {
           conflict: number;
         };
       }[];
+    };
+    BenchRuns: {
+      runs: {
+        /** Format: date-time */
+        at: string;
+        suite: string;
+        task: string;
+        configuration: {
+          host: string;
+          model: string;
+          effort?: string;
+          variant: string;
+          version?: string;
+        };
+        run: number;
+        solved: boolean;
+        capped: boolean;
+        timedOut: boolean;
+        error: string | null;
+        tokens: {
+          input_tokens: number;
+          output_tokens: number;
+          cache_creation_input_tokens: number;
+          cache_read_input_tokens: number;
+        };
+        wallMs: number;
+      }[];
+    };
+    BenchAdd: {
+      issue: string;
     };
     QueueMove: {
       issue: string;

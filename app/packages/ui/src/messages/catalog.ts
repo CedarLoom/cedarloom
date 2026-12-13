@@ -8,6 +8,17 @@ export const MESSAGE_IDS = [
   'ui.agents.intro',
   'ui.agents.section',
   'ui.agents.state',
+  'ui.bench.add',
+  'ui.bench.axis',
+  'ui.bench.card',
+  'ui.bench.cell',
+  'ui.bench.chart',
+  'ui.bench.empty',
+  'ui.bench.filter',
+  'ui.bench.legend',
+  'ui.bench.section',
+  'ui.bench.summary',
+  'ui.bench.value',
   'ui.board.blocked',
   'ui.board.blocked-by',
   'ui.board.column',
@@ -112,6 +123,17 @@ export interface MessagePlaceholders {
   'ui.agents.intro': never;
   'ui.agents.section': 'section';
   'ui.agents.state': 'state';
+  'ui.bench.add': never;
+  'ui.bench.axis': 'axis';
+  'ui.bench.card': 'card';
+  'ui.bench.cell': 'k' | 'part' | 'passAtK' | 'passHatK' | 'solved' | 'time' | 'tokens';
+  'ui.bench.chart': 'x' | 'y';
+  'ui.bench.empty': never;
+  'ui.bench.filter': 'filter';
+  'ui.bench.legend': never;
+  'ui.bench.section': 'section';
+  'ui.bench.summary': 'runs' | 'tokens';
+  'ui.bench.value': 'card' | 'passAtK' | 'passHatK' | 'tokens';
   'ui.board.blocked': 'count';
   'ui.board.blocked-by': 'blocker';
   'ui.board.column': 'column';

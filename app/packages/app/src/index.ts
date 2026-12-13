@@ -1,11 +1,12 @@
 import { spawn } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { existsSync, realpathSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { dirname } from 'node:path';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { printable } from '@cedarloom/core';
-import { execIn, storeDir, usageReport } from '@cedarloom/use-cases';
+import { cedarloomState, execIn, storeDir } from '@cedarloom/use-cases';
 import { opener } from './opener.ts';
 import { type AppIo, crashed, type Started, start } from './start.ts';
 
@@ -48,6 +49,7 @@ const exit = (exitCode: number): void => {
 /** The bin's entry: serves until SIGINT or SIGTERM, then closes the server and exits with the close's code; the manifest is the package's own. */
 export const run = (manifest: { version: string; engines: { node: string } }): void => {
   const home = homedir();
+  const cedarloom = cedarloomState(process.env, home);
   // The store's parent, so a relative CEDARLOOM_STATE_DIR places the page and the store from the same project root.
   const store = (projectRoot: string): string =>
     storeDir({
@@ -76,8 +78,10 @@ export const run = (manifest: { version: string; engines: { node: string } }): v
     secret: () => randomBytes(32).toString('base64url'),
     open: openFile,
     exec: execIn,
-    report: usageReport(process.env, home),
+    report: join(cedarloom, 'report.html'),
+    bench: join(cedarloom, 'bench.jsonl'),
     exists: existsSync,
+    read: (path) => readFile(path, 'utf8'),
     platform: process.platform,
     stdout: (text) => process.stdout.write(text),
     stderr: (text) => process.stderr.write(text),

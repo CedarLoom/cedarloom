@@ -1,5 +1,6 @@
 import {
   type AgentSetup,
+  type BenchAdd,
   ConfigCompare,
   ConfigShow,
   type CostReport,
@@ -300,3 +301,7 @@ export const watcherCommand = (
   exec: Exec,
   command: readonly ['poll'] | readonly ['pause' | 'resume', string],
 ): Promise<Opened<string>> => printed(exec, 'cedarloom', command);
+
+/** Adds the task of an issue to the bench's default suite in the user's suite folder with `cedarloom bench add`, which reads it from GitHub. */
+export const benchAdd = (exec: Exec, { issue }: BenchAdd): Promise<Opened<string>> =>
+  printed(exec, 'cedarloom', ['bench', 'add', issue]);

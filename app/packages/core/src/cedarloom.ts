@@ -204,11 +204,11 @@ export const SetupChecks = z.object({
 });
 export type SetupChecks = z.infer<typeof SetupChecks>;
 
-/** An issue as the queue names it, owner/repo#number; it starts with no dash, so no command takes it for a flag. */
-const QueuedIssue = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9._-]{1,100}#[1-9][0-9]{0,9}$/);
+/** An issue as owner/repo#number; it starts with no dash, so no command takes it for a flag. */
+const IssueRef = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9._-]{1,100}#[1-9][0-9]{0,9}$/);
 
 /** Moves an entry of the local queue to its top or its bottom. */
-export const QueueMove = z.strictObject({ issue: QueuedIssue, to: z.enum(['top', 'bottom']) });
+export const QueueMove = z.strictObject({ issue: IssueRef, to: z.enum(['top', 'bottom']) });
 export type QueueMove = z.infer<typeof QueueMove>;
 
 // A phase's span: its end null when it never closed, so it lasts to the task's end, or to now while the task runs.
@@ -364,3 +364,42 @@ export const JobRows = z.array(
 /** The measures of the window per period and per job, and the task records the per-model and top-change numbers rest on. */
 export const CostReport = z.object({ periods: PeriodMeasures, rows: JobRows, tasks: TaskRecords });
 export type CostReport = z.infer<typeof CostReport>;
+
+/**
+ * A line of `bench.jsonl` in CedarLoom's state folder, which `cedarloom bench run` appends per run: its suite, task and
+ * configuration, whether its checks solved it, whether its token cap or time limit stopped it, the worker's error (such a
+ * run counts in no cell), its tokens and its wall time.
+ */
+export const BenchRun = z.object({
+  at: z.iso.datetime(),
+  suite: z.string(),
+  task: z.string(),
+  configuration: z.object({
+    host: z.string(),
+    model: z.string(),
+    effort: z.string().optional(),
+    variant: z.string(),
+    // The CedarLoom version the run's workers ran; none for the installed plugin.
+    version: z.string().optional(),
+  }),
+  run: z.int().positive(),
+  solved: z.boolean(),
+  capped: z.boolean(),
+  timedOut: z.boolean(),
+  error: z.string().nullable(),
+  tokens: z.object({
+    input_tokens: z.int(),
+    output_tokens: z.int(),
+    cache_creation_input_tokens: z.int(),
+    cache_read_input_tokens: z.int(),
+  }),
+  wallMs: z.int(),
+});
+export type BenchRun = z.infer<typeof BenchRun>;
+/** The bench's recorded runs, oldest first, as the app answers them. */
+export const BenchRuns = z.object({ runs: z.array(BenchRun) });
+export type BenchRuns = z.infer<typeof BenchRuns>;
+
+/** Adds the task of an issue to the bench's default suite with `cedarloom bench add`. */
+export const BenchAdd = z.strictObject({ issue: IssueRef });
+export type BenchAdd = z.infer<typeof BenchAdd>;

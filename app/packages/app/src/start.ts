@@ -20,6 +20,7 @@ import own from './messages/en.json' with { type: 'json' };
 import { type Redirect, sweepRedirects, writeRedirect } from './redirect.ts';
 import { buildServer } from './server.ts';
 import { portOf, Session, type SessionSource, TOKEN_MS } from './session.ts';
+import type { Machine } from './watcher-api.ts';
 
 /** What cedarloom-app takes from its process; tests pass their own. */
 export interface AppIo extends SessionSource {
@@ -43,9 +44,11 @@ export interface AppIo extends SessionSource {
   open: (path: string) => void;
   /** Runs the cedarloom and gh commands in a folder. */
   exec: (cwd: string) => Exec;
-  /** The path of CedarLoom's usage report, and whether a path exists. */
+  /** The paths of CedarLoom's usage report and bench runs, whether a path exists, and a file's text. */
   report: string;
+  bench: string;
   exists: (path: string) => boolean;
+  read: (path: string) => Promise<string>;
   platform: NodeJS.Platform;
   stdout: (text: string) => void;
   stderr: (text: string) => void;
@@ -182,6 +185,16 @@ export const closed = (io: Pick<AppIo, 'argv' | 'stderr' | 'env'>, closing: Prom
     },
   );
 
+// What the watcher and bench routes act on: the commands run in the project folder, and CedarLoom's files.
+const machineOf = (io: AppIo, cwd: string): Machine => ({
+  exec: io.exec(cwd),
+  report: io.report,
+  bench: io.bench,
+  exists: io.exists,
+  read: io.read,
+  open: io.open,
+});
+
 // A refusal as the --json document on stdout, else as text on stderr.
 const report = (io: Pick<AppIo, 'stdout' | 'stderr' | 'env'>, json: boolean, refusal: Refusal): void => {
   if (json) io.stdout(documentLine(null, [refusal]));
@@ -250,8 +263,7 @@ export const start = async (io: AppIo): Promise<Started> => {
   };
   const session = new Session(io, removePage);
   const project = { root, storeDir, clock: io.clock, node: io.node, required: io.required, cwd };
-  const machine = { exec: io.exec(cwd), report: io.report, exists: io.exists, open: io.open };
-  const app = await buildServer({ session, log: io.stderr, project, machine, ui: io.uiDir });
+  const app = await buildServer({ session, log: io.stderr, project, machine: machineOf(io, cwd), ui: io.uiDir });
   try {
     await app.listen({ host: '127.0.0.1', port: options.port });
   } catch (error) {

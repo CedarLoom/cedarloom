@@ -10,6 +10,9 @@ export {
 } from './api.ts';
 export {
   AgentSetup,
+  BenchAdd,
+  BenchRun,
+  BenchRuns,
   CommandOutput,
   ConfigCompare,
   ConfigShow,

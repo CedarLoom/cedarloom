@@ -14,6 +14,7 @@ const answers = {
   'queue --json': () => recorded('queue.json'),
   'tasks --json': () => recorded('tasks.json'),
   'queue move': () => `1. ${args[2]}\n`,
+  'bench add': () => `added ${args[2]} to the default suite\n`,
   status: () => 'watcher: running, process 4\n',
   'logs -n 20': () => 'polled acme/site\n',
   list: () => 'no workers\n',
@@ -32,6 +33,7 @@ const answer =
   answers[args.join(' ')] ??
   (args[0] === 'measures' ? measures[args.slice(4).join(' ')] : undefined) ??
   (args.length === 2 ? answers[args[0]] : undefined) ??
+  (args.length === 3 ? answers[args.slice(0, 2).join(' ')] : undefined) ??
   (args.length === 4 ? answers[args.slice(0, 2).join(' ')] : undefined);
 if (answer === undefined) {
   process.stderr.write(`not recorded: cedarloom ${args.join(' ')}\n`);

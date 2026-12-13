@@ -5,6 +5,79 @@
     ],
     "ui.agents.section": [["section", "select", { "roles": ["Model roles"], "other": ["Scheduled runs"] }]],
     "ui.agents.state": [["state", "select", { "on": ["On"], "other": ["Off"] }]],
+    "ui.bench.add": ["Add to bench"],
+    "ui.bench.axis": [
+      [
+        "axis",
+        "select",
+        {
+          "passAtK": ["pass@k"],
+          "passHatK": ["pass^k"],
+          "tokensPerSolved": ["Tokens per solved task"],
+          "other": ["Wall time per run"]
+        }
+      ]
+    ],
+    "ui.bench.card": [
+      [
+        "card",
+        "select",
+        {
+          "pass": ["Highest pass rate"],
+          "tokens": ["Fewest tokens per solved task"],
+          "other": ["Fewest tokens per run"]
+        }
+      ]
+    ],
+    "ui.bench.cell": [
+      [
+        "part",
+        "select",
+        {
+          "solved": [["solved"], " of ", ["k"], " solved"],
+          "pass": ["pass@", ["k"], " ", ["passAtK"], ", pass^", ["k"], " ", ["passHatK"]],
+          "tokens": [["tokens"], " per solved task"],
+          "other": [["time"], " per run"]
+        }
+      ]
+    ],
+    "ui.bench.chart": [["y"], " against ", ["x"], " per configuration"],
+    "ui.bench.empty": [
+      "No bench runs yet: cedarloom bench run records each run in bench.jsonl in the CedarLoom state folder."
+    ],
+    "ui.bench.filter": [
+      ["filter", "select", { "suite": ["Suite"], "x": ["Horizontal axis"], "other": ["Vertical axis"] }]
+    ],
+    "ui.bench.legend": ["Configurations"],
+    "ui.bench.section": [
+      [
+        "section",
+        "select",
+        {
+          "picks": ["Picks"],
+          "chart": ["Cost against quality"],
+          "matrix": ["Tasks by configuration"],
+          "other": ["Totals per configuration"]
+        }
+      ]
+    ],
+    "ui.bench.summary": [
+      ["tokens"],
+      " tokens over ",
+      ["runs", "plural", { "one": ["#", " run"], "other": ["#", " runs"] }],
+      " done in this suite."
+    ],
+    "ui.bench.value": [
+      [
+        "card",
+        "select",
+        {
+          "pass": ["pass@k ", ["passAtK"], ", pass^k ", ["passHatK"]],
+          "tokens": [["tokens"], " per solved task"],
+          "other": [["tokens"], " per run"]
+        }
+      ]
+    ],
     "ui.board.blocked": ["Blocked (", ["count"], ")"],
     "ui.board.blocked-by": ["Blocked by ", ["blocker"]],
     "ui.board.column": [
@@ -129,6 +202,14 @@
           "build": ["Build"],
           "follow_up": ["Follow-up"],
           "conflict": ["Conflict"],
+          "variant": ["Variant"],
+          "version": ["CedarLoom version"],
+          "pass_at_k": ["pass@k"],
+          "pass_hat_k": ["pass^k"],
+          "per_solved": ["Tokens per solved task"],
+          "per_run": ["Tokens per run"],
+          "wall": ["Wall time per run"],
+          "runs": ["Runs"],
           "other": [["column"]]
         }
       ]
@@ -498,6 +579,7 @@
           "tasks": ["Tasks"],
           "cost": ["Cost"],
           "flow": ["Flow"],
+          "bench": ["Bench"],
           "agents": ["Agents"],
           "other": [["view"]]
         }

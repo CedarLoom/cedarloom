@@ -7,6 +7,7 @@ import { describe, expect, it, onTestFinished } from 'vitest';
 import { recordRun } from '../scripts/recorded-run.ts';
 import { buildServer } from './server.ts';
 import { Session } from './session.ts';
+import { idleMachine } from './idle-machine.ts';
 
 const HOST = '127.0.0.1:0';
 const NOTES = 'ab5aa97074c454a0632057e704220d9a6678fbf773a0a5806fc09b8173b07309';
@@ -51,7 +52,7 @@ const served = async (begun: (notes: string) => void = () => undefined) => {
   };
   const clock = { now: () => new Date('2026-11-19T07:00:00.000Z'), newRunId };
   const project = { root, storeDir, clock, node: '26.13.0', required: '>=26', cwd: root };
-  const machine = { exec: async () => null, report: '', exists: () => false, open: () => undefined };
+  const machine = idleMachine;
   const app = await buildServer({ session, log: () => undefined, project, machine, ui: join(root, 'ui') });
   onTestFinished(() => app.close());
   await app.inject({ method: 'POST', url: '/api/session', headers: { host: HOST }, payload: { token: 'secret-0' } });
