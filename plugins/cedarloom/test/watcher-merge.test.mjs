@@ -109,7 +109,7 @@ const conflicting = (n) => {
   writeFileSync(calls, '');
   const lines = [];
   const log = console.log;
-  console.log = (line) => lines.push(String(line).slice(25));
+  console.log = (line) => lines.push(String(line).replace(/^\S+ \w+ /, ''));
   try { cycle(memory()); } finally { console.log = log; }
   return lines;
 };
@@ -147,7 +147,7 @@ test('watcher reviews: a single owner needs-owner pull request gets no comment, 
   const m = memory();
   const lines = [];
   const log = console.log;
-  console.log = (line) => lines.push(String(line).slice(25));
+  console.log = (line) => lines.push(String(line).replace(/^\S+ \w+ /, ''));
   try { cycle(m); cycle(m); } finally { console.log = log; }
   assert.deepEqual(lines.filter((l) => l.startsWith('o/a#9 reviews: ')), ['o/a#9 reviews: no review requested at ccccccc: nobody but the author to ask']);
   const gh = readFileSync(calls, 'utf8').split('\n');

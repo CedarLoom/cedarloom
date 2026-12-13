@@ -303,10 +303,14 @@ function refuseFallback(cli: string, worker: Worker, dir: string) {
 
 // The job's process, in the worktree: runs the worker's CLI, a Claude Code worker with the job's settings.json, and once more on its
 // session when it ended its turn with a running subagent and wrote no result file, since a headless session ends with its turn. The
-// CLI writes to this process's stdout and stderr.
+// CLI writes to this process's stdout and stderr; each end of the CLI adds a line to stderr, the job's worker.log, with its exit code or
+// signal.
 function run(output: string, cli: string, json: string) {
   const worker = JSON.parse(json) as Worker;
-  const once = (argv: string[]) => spawnSync(cli, argv, { stdio: 'inherit', windowsHide: true });
+  const once = (argv: string[]) => {
+    const r = spawnSync(cli, argv, { stdio: 'inherit', windowsHide: true });
+    console.error(`${new Date().toISOString()} worker ended: ${r.error ? `not started: ${r.error.message}` : r.signal ? `signal ${r.signal}` : `exit code ${r.status}`}`);
+  };
   const settings = ['--settings', join(dirname(output), 'settings.json')];
   once(args(worker, 'print', PROMPT, settings));
   const session = worker.host === 'claude' && !existsSync(RESULT) ? stoppedSubagents(readFileSync(output, 'utf8')).at(-1) : null;

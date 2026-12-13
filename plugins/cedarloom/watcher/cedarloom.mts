@@ -4,7 +4,7 @@
 // everything on `stop`; `end` ends the watcher alone, and the next start picks up its running workers from jobs.json. A supervisor runs
 // it and starts it again after an end no stop asked for (supervisor.mts). No agent runs until a worker starts. SIGUSR1 (`poll`) wakes
 // it early, as an event does, and that poll reads the ready issues too.
-// Usage: node cedarloom.mts start | stop | end | status | list | poll
+// Usage: node cedarloom.mts start [--debug] | stop | end | status | list | poll
 import { execFile, execFileSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, statfsSync, statSync, writeFileSync } from 'node:fs';
@@ -20,6 +20,7 @@ import { capacity, endContainers, HARD_MAX, measure, reserved } from './host-cap
 import { type Host, type Lines } from './host-usage.mts';
 import { checkStates } from './merge.mjs';
 import { BRANCH, escaped, repoOf } from './policy.mjs';
+import { LEVELS, logger, stamp, type Level, type LogLevel } from './log.mts';
 import { trusts, writers } from '../pipeline/precheck.mjs';
 import { agentPost, byAgent } from '../pipeline/thread.mjs';
 import { hookSettings, secretUrl } from '../skills/workflow/config.mts';
@@ -32,7 +33,7 @@ import { ANSWERS, readings, step, type Incident } from './machine.mts';
 import { enabledOf, limitsOf, priorityOf, scopeRoom, startInOrder, type Limits, type Priority, type Scope, type Start, type Watch } from './order.mts';
 import { ENTRY, resolve } from './queue.mts';
 import { parkedBehind, paths, pick, priority, PRIORITIES, tier, workerBrief, type Item, type Open } from './ready.mts';
-import { supervise } from './supervisor.mts';
+import { supervise, took } from './supervisor.mts';
 import { closing, read as readTasks, tokensOf, total, usageCap, type Calls, type Event, type Outcome, type Tokens } from './tasks.mts';
 import { claudeModels, keptOf, leftover, nextRun, withModels, type Kind as LeftoverKind } from './leftover.mts';
 import { userSuite, withModel, type Suite } from '../bench.mts';
@@ -67,7 +68,7 @@ type Build = { grade?: string; candidates: Candidate[] };
 // alone (claude), is a red default branch's fix (fix) or critical work (critical).
 // judge: a scoring batch's judge, which runs in print mode rather than as a worker, so workerPermissionMode does not hold its host.
 type Role = { build: Build; claude?: true; fix?: true; critical?: true; judge?: true };
-type Config = { files: { user?: string }; monitor: { scripts: boolean }; containerEngine: string | null; ignored: string[]; models: { build: Build; judge: Build }; merge: boolean; sensitivePaths: string[]; hotFiles: string[]; trustedAuthors: string[]; alerts: boolean; resumeOnReply: boolean; readyIssues: { enabled: boolean; label: string }; priority: Priority | null; schedules: Schedules; scheduleHours: number; sessionHours: number; daysKept: number; usage: { lines: Record<Host, Lines> }; maxWorkers: number | 'auto'; maxOpenPullRequests: number; limits: Limits | null; workerPermissionMode: string; workers: { plugins: string[] }; runtime: string; terminalCommand: string[] | null; worktreesBesideClone: boolean; watch: Watch & { paused: string[]; cleanupTime: string } };
+type Config = { files: { user?: string }; monitor: { scripts: boolean }; containerEngine: string | null; ignored: string[]; models: { build: Build; judge: Build }; merge: boolean; sensitivePaths: string[]; hotFiles: string[]; trustedAuthors: string[]; alerts: boolean; resumeOnReply: boolean; readyIssues: { enabled: boolean; label: string }; priority: Priority | null; schedules: Schedules; scheduleHours: number; sessionHours: number; daysKept: number; usage: { lines: Record<Host, Lines> }; maxWorkers: number | 'auto'; maxOpenPullRequests: number; limits: Limits | null; workerPermissionMode: string; workers: { plugins: string[] }; runtime: string; terminalCommand: string[] | null; worktreesBesideClone: boolean; watch: Watch & { paused: string[]; cleanupTime: string; logLevel: LogLevel } };
 
 // A paused repository stays watched, but nothing new starts or merges there.
 const isPaused = (cfg: Config, repo: string) => cfg.watch.paused.some((r) => r.toLowerCase() === repo.toLowerCase());
@@ -124,8 +125,12 @@ const JOBS = join(DIR, 'jobs.json'), WATCHER = join(DIR, 'watcher.json'), ALERTS
 const DATA = process.env['XDG_DATA_HOME'];
 const CLONES = join(DATA && isAbsolute(DATA) ? DATA : join(homedir(), '.local', 'share'), 'cedarloom', 'clones');
 
-const stamp = (line: string) => `${new Date().toISOString()} ${escaped(line)}`;
-const log = (line: string) => console.log(stamp(line));
+// The log at the level start passed to the supervisor and the supervisor to the watcher (docs/watcher.md#log); the commands log
+// nothing of their own.
+let logLine = logger('info', (line) => console.log(line));
+// Sets the log's level and starts its hold tracking anew, as each watcher and supervisor process does.
+export const logAt = (level: LogLevel) => { logLine = logger(level, (line) => console.log(line)); };
+const log = (line: string, level: Level = 'info') => logLine(level, escaped(line));
 const message = (e: unknown) => escaped(String((e as { stderr?: string }).stderr || (e as Error).message).trim().split('\n')[0] ?? '');
 // The built-in adapters store each job in <state>/<id>/job.json; ENOENT on that file means the job folder is already gone.
 const missingJob = (e: unknown) => /\bENOENT\b.*job\.json/.test(message(e));
@@ -134,7 +139,7 @@ const missingJob = (e: unknown) => /\bENOENT\b.*job\.json/.test(message(e));
 const REPO_VARS = /^(GH_REPO|GIT_(DIR|WORK_TREE|COMMON_DIR|INDEX_FILE|OBJECT_DIRECTORY|ALTERNATE_OBJECT_DIRECTORIES|NAMESPACE|PREFIX))$/;
 const env = () => ({ ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !REPO_VARS.test(k))), GIT_TERMINAL_PROMPT: '0' });
 const exec = (file: string, args: string[], input?: string) => execFileSync(file, args, { input, encoding: 'utf8', env: env(), stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'], maxBuffer: 64 << 20, timeout: 120_000, killSignal: 'SIGKILL', windowsHide: true });
-const ghRun = rateGate((args: string[], input?: string) => exec(program('gh'), args, input), log);
+const ghRun = rateGate((args: string[], input?: string) => exec(program('gh'), args, input), (line) => log(line, 'warn'));
 const gh = (...args: string[]) => ghRun(args);
 // Each line of a --paginate --jq that prints one JSON object per item.
 const lines = <T,>(...args: string[]) => gh(...args).split('\n').filter(Boolean).map((line) => JSON.parse(line) as T);
@@ -146,7 +151,7 @@ const readJson = <T,>(file: string, empty: T): T => { try { return JSON.parse(re
 // read() skips. A failed write of an event the poll goes on without loses that event, not the poll.
 const task = (event: Event) => appendFileSync(TASKS, `\n${JSON.stringify(event)}`);
 function record(event: Event, at: string) {
-  try { task(event); } catch (e) { log(`${at}: task event ${event.event} not written: ${message(e)}`); }
+  try { task(event); } catch (e) { log(`${at}: task event ${event.event} not written: ${message(e)}`, 'error'); }
 }
 const SCAN = fileURLToPath(new URL('../scan.mts', import.meta.url));
 // The tokens of job's sessions per host, model and account, the ids of those sessions and their failed and repeated tool calls (null
@@ -154,7 +159,7 @@ const SCAN = fileURLToPath(new URL('../scan.mts', import.meta.url));
 // watcher started it, and the tokens of the external reviewers below its temporary folder, on any host, as reviewer rows; all unreadable, logged with why, where its status named no worktree, the scan refuses (monitor.scripts off, say) or finds
 // no session: unreadable, not a job that spent nothing.
 export function spent(job: Pick<Job, 'repo' | 'job' | 'started' | 'host' | 'worktree' | 'temp'>): { tokens: Tokens[] | 'unreadable'; sessions: string[] | 'unreadable'; calls: Calls | 'unreadable' | null } {
-  const none = (why: string) => { log(`${job.repo}: job ${job.job}: tokens not read: ${why}`); return { tokens: 'unreadable' as const, sessions: 'unreadable' as const, calls: 'unreadable' as const }; };
+  const none = (why: string) => { log(`${job.repo}: job ${job.job}: tokens not read: ${why}`, 'warn'); return { tokens: 'unreadable' as const, sessions: 'unreadable' as const, calls: 'unreadable' as const }; };
   if (!job.worktree) return none('its status named no worktree');
   let scan: { usage: { session: string; kind: string; errors: number; repeats?: number; reviewer: boolean }[]; tokens: (Tokens & { session: string })[] };
   try { scan = JSON.parse(exec(process.execPath, [SCAN, '--json', '--since', job.started, ...(job.host ? ['--host', job.host] : []), '--worktree', job.worktree, ...(job.temp ? ['--temp', job.temp] : [])])); } catch (e) { return none(message(e)); }
@@ -174,7 +179,7 @@ const named = (name: string) => (NAME.test(name) ? name : 'other');
 function exitOf(job: Job): string | null {
   if (!job.worktree || (job.host ?? 'claude') !== 'claude' || job.outOfTime) return null;
   let at: number | null;
-  try { at = lastWrite(job.worktree, configDirs()); } catch (e) { log(`${job.repo}: job ${job.job}: exit time not read: ${message(e)}`); return null; }
+  try { at = lastWrite(job.worktree, configDirs()); } catch (e) { log(`${job.repo}: job ${job.job}: exit time not read: ${message(e)}`, 'warn'); return null; }
   return at !== null && at >= Date.parse(job.started) ? new Date(at).toISOString() : null;
 }
 // The ended event of a job, once it is written. outcome null: it ended done; a worker's pull request's close decides its task.
@@ -184,7 +189,7 @@ function ended(job: Job, outcome: Exclude<Outcome, 'merged' | 'closed'> | null, 
   if (job.outcome) return;
   const event: Event = { event: 'ended', at: new Date().toISOString(), repo: job.repo, issue: job.issue ?? null, pr: job.pr ?? null, job: job.job, kind: kindOf(job), start: job.started, exitAt: exitOf(job), outcome, runtime: named(job.runtime), host: job.host ?? null, model: job.model === undefined ? null : named(job.model), effort: job.effort === undefined ? null : named(job.effort), ...spent(job), ...(job.first === undefined ? {} : { first: job.first }) };
   if (strict) task(event);
-  else try { task(event); } catch (e) { return log(`${job.repo}: job ${job.job}: task event ended not written: ${message(e)}`); }
+  else try { task(event); } catch (e) { log(`${job.repo}: job ${job.job}: task event ended not written: ${message(e)}`, 'error'); return; }
   job.outcome = true;
 }
 // The outcome of a worker that ended. One with a pull request that is done, or stopped other than by `cedarloom stop` (the watcher
@@ -372,7 +377,7 @@ function startWorker(clone: string, text: string, job: Omit<Job, 'job' | 'starte
   const file = join(DIR, 'briefs', `${job.repo.replace('/', '-')}-${job.branch.replaceAll('/', '-')}.md`);
   // An unreadable tasks.jsonl starts the worker without a cap, as one below 10 ended jobs of its kind.
   let cap: number | null = null;
-  try { cap = usageCap(readTasks(TASKS), kindOf(job)); } catch (e) { log(`${job.repo}: tasks.jsonl not read, ${job.branch} starts without a usage cap: ${message(e)}`); }
+  try { cap = usageCap(readTasks(TASKS), kindOf(job)); } catch (e) { log(`${job.repo}: tasks.jsonl not read, ${job.branch} starts without a usage cap: ${message(e)}`, 'warn'); }
   // The time before the adapter's start, so the brief's stop time is never later than the one late() counts from the recorded start.
   writeFileSync(file, `${text.trimEnd()}\n\n${limitsBlock(job, Date.now(), poll.cfg.scheduleHours, cap)}`);
   try {
@@ -431,7 +436,7 @@ function rerunAll(repo: string, runs: WorkflowRun[], poll: Poll, at: string): Wo
     for (const r of runs) gh('run', 'rerun', String(r.id), '--failed', '-R', repo);
     return runs;
   } catch (e) {
-    note(poll, `${at} rerun`, `refused: ${message(e)}`);
+    note(poll, `${at} rerun`, `refused: ${message(e)}`, 'warn');
     return [];
   }
 }
@@ -447,7 +452,7 @@ function startFollowUp(repo: string, clone: string, pr: Pr, d: Extract<Decision,
   hookFreeGit(clone)('fetch', '--quiet', 'origin', `+refs/heads/${pr.baseRefName}:refs/remotes/origin/${pr.baseRefName}`);
   const job = startWorker(clone, brief({ repo, pr, ...d }), { repo, pr: pr.number, followUp: true, ...(conflicted(d.reasons) ? { conflict: true } : {}), branch: pr.headRefName, count: countLine(d) }, undefined, room, poll);
   // Counted once the worker runs, so a start that failed costs no attempt; a failed post is posted again next poll (cycle).
-  try { countJob(job, poll.jobs); } catch (e) { log(`${repo}#${pr.number}: count comment not posted yet: ${message(e)}`); }
+  try { countJob(job, poll.jobs); } catch (e) { log(`${repo}#${pr.number}: count comment not posted yet: ${message(e)}`, 'warn'); }
 }
 
 // Merges origin's base into pr's head in the clone, with no working tree, and pushes the merge commit, signed where the base's rules
@@ -558,7 +563,7 @@ function fixRed(repo: string, base: string, oid: string, clone: () => string, bu
       const newest = newestRuns(repo, oid);
       rerunning = newest.some((r) => r.run_attempt > 1 && r.status !== 'completed');
       if (!rerunning) reran = rerunAll(repo, infraReruns(rerunLogs(repo, failedRuns(repo, newest))), poll, at);
-    } catch (e) { note(poll, `${at} runs`, `not read: ${message(e)}`); }
+    } catch (e) { note(poll, `${at} runs`, `not read: ${message(e)}`, 'warn'); }
     if (rerunning) return note(poll, at, `${red}, a rerun runs`);
     if (reran.length) return log(`${at}: ${red}, reran ${reran.map((r) => `${r.name} (${r.id})`).join(', ')}: the runs failed outside the code`);
     mark.checked = true;
@@ -672,13 +677,13 @@ function pollAlerts(repo: string, clone: () => string, base: string, open: OpenP
     try {
       read[kind] = (JSON.parse(gh('api', '--paginate', '--slurp', `repos/${repo}/${path}&per_page=100`)) as RawAlert[][]).flat();
       note(poll, `${repo} ${kind} alerts`, 'read');
-    } catch (e) { note(poll, `${repo} ${kind} alerts`, `not read: ${message(e)}`); }
+    } catch (e) { note(poll, `${repo} ${kind} alerts`, `not read: ${message(e)}`, 'warn'); }
   }
   const handled = readJson<Handled>(ALERTS, {});
   const alerts = triage(repo, read);
   const closed = (n: number) => {
     let state: string | null;
-    try { state = issueState(repo, n); } catch (e) { note(poll, `${repo} owner issue #${n}`, `state not read: ${message(e)}`); return false; }
+    try { state = issueState(repo, n); } catch (e) { note(poll, `${repo} owner issue #${n}`, `state not read: ${message(e)}`, 'warn'); return false; }
     if (state !== null) return state === 'CLOSED';
     // A deleted issue stands for nothing: its alerts keep their job and retry no more.
     for (const [k, h] of Object.entries(handled)) if (h.job !== undefined && h.issue === n) handled[k] = { job: h.job };
@@ -728,7 +733,7 @@ function pollAlerts(repo: string, clone: () => string, base: string, open: OpenP
   };
   let budget = ISSUES_PER_POLL;
   let due: ReturnType<typeof reopen> = [];
-  try { due = reopen(alerts, handled, closedAt, Date.now()); } catch (e) { note(poll, `${repo} alerts`, `closed owner issues not read: ${message(e)}`); }
+  try { due = reopen(alerts, handled, closedAt, Date.now()); } catch (e) { note(poll, `${repo} alerts`, `closed owner issues not read: ${message(e)}`, 'warn'); }
   for (const { issue, alert } of due) {
     const at = `${repo} ${alert.kind} alert #${alert.number}`;
     if (budget <= 0) { note(poll, `${repo} alerts`, 'owner issues to reopen wait for the next alert poll'); break; }
@@ -737,7 +742,7 @@ function pollAlerts(repo: string, clone: () => string, base: string, open: OpenP
       gh('issue', 'reopen', String(issue), '-R', repo);
       ghRun(['issue', 'comment', String(issue), '-R', repo, '--body-file', '-'], agentPost(reopenText(repo, alert.key)));
       note(poll, at, `still open ${REOPEN_DAYS} days after owner issue #${issue} closed: reopened`);
-    } catch (e) { note(poll, at, `owner issue #${issue} not reopened: ${message(e)}`); }
+    } catch (e) { note(poll, at, `owner issue #${issue} not reopened: ${message(e)}`, 'warn'); }
   }
   for (const [i, a] of reports.entries()) {
     const at = `${repo} ${a.kind} alert #${a.number}`;
@@ -746,7 +751,7 @@ function pollAlerts(repo: string, clone: () => string, base: string, open: OpenP
       const issue = ownerIssue(repo, issueText(repo, a.key));
       done([a], { issue });
       note(poll, at, `owner issue #${issue}`);
-    } catch (e) { note(poll, at, `owner issue not opened: ${message(e)}`); }
+    } catch (e) { note(poll, at, `owner issue not opened: ${message(e)}`, 'warn'); }
   }
 }
 
@@ -787,7 +792,7 @@ function ownersOf(repo: string, found: { file: string; text: string } | undefine
   const { logins, teams } = codeOwners(found.text);
   for (const [org, team] of teams) {
     try { logins.push(...gh('api', `orgs/${org}/teams/${team}/members`, '--paginate', '--jq', '.[].login').split('\n').filter(Boolean)); } catch (e) {
-      note(poll, `${repo} ${file}`, `team @${org}/${team} left out: ${message(e)}`);
+      note(poll, `${repo} ${file}`, `team @${org}/${team} left out: ${message(e)}`, 'warn');
     }
   }
   return logins;
@@ -809,12 +814,12 @@ function requestReviews(repo: string, pr: Pr, codeowners: { text: string } | und
   // A rules read that fails (a plan without rulesets, say) names no team, as for the signature rule.
   let required: RequiredReviewer[] = [];
   try { required = lines<RequiredReviewer>('api', '--paginate', `repos/${repo}/rules/branches/${encodeURIComponent(pr.baseRefName)}`, '--jq', '.[] | select(.type == "pull_request") | .parameters.required_reviewers[]?'); } catch (e) {
-    note(poll, `${at} rules`, `not read, taken as no required reviewers: ${message(e)}`);
+    note(poll, `${at} rules`, `not read, taken as no required reviewers: ${message(e)}`, 'warn');
   }
   // A team that cannot be read is left out and logged, as in ownersOf.
   const ruled = rulesetTeams(required, files).flatMap((id) => {
     try { return [gh('api', `organizations/${ownerAccount().id}/team/${id}`, '--jq', '.slug').trim()]; } catch (e) {
-      note(poll, `${at} team ${id}`, `left out: ${message(e)}`);
+      note(poll, `${at} team ${id}`, `left out: ${message(e)}`, 'warn');
       return [];
     }
   });
@@ -873,7 +878,7 @@ function startAll(poll: Poll) {
     if (ghRun.paused()) {
       if (s.work === 'ready') poll.issuesRead.delete(s.queued === undefined ? s.repo.toLowerCase() : QUEUE_READ);
       held = `held: ${RATE_HELD}, it waits for the next poll`;
-    } else try { s.run((why) => { held = why; }); } catch (e) { failed = message(e); note(poll, s.at, failed); }
+    } else try { s.run((why) => { held = why; }); } catch (e) { failed = message(e); note(poll, s.at, failed, 'error'); }
     if (held && poll.seen.get(s.at) !== held) log(`${s.at}: ${held}${before ? `, behind ${before}` : ''}`);
     // An issue's first hold in this watcher run starts its queued phase (tasks.mts takes the first); its claim clears seen.
     if (held && s.work === 'ready' && s.number !== undefined && !poll.seen.has(s.at)) record({ event: 'queued', at: new Date().toISOString(), repo: s.repo, issue: s.number, pr: null }, s.at);
@@ -881,10 +886,10 @@ function startAll(poll: Poll) {
     before = s.at;
     return held ?? failed;
   });
-  try { writeJson(ORDER, ran.map(row)); } catch (e) { note(poll, 'order', `not written: ${message(e)}`); }
+  try { writeJson(ORDER, ran.map(row)); } catch (e) { note(poll, 'order', `not written: ${message(e)}`, 'error'); }
 }
 // A line is logged when it changes, so a wait does not fill the log every poll.
-const note = (poll: Pick<Memory, 'seen'>, at: string, line: string) => { if (poll.seen.get(at) !== line) log(`${at}: ${line}`); poll.seen.set(at, line); };
+const note = (poll: Pick<Memory, 'seen'>, at: string, line: string, level: Level = 'info') => { if (poll.seen.get(at) !== line) log(`${at}: ${line}`, level); poll.seen.set(at, line); };
 const key = (repo: string, n: number) => `${repo.toLowerCase()}#${n}`;
 // A fix worker without a pull request yet counts under its branch, so no follow-up starts beside it once it opens one.
 const branchKey = (repo: string, branch: string) => `${repo.toLowerCase()}@${branch}`;
@@ -986,7 +991,7 @@ function repoConfig(repo: string) {
   const cfg = loader(committed === undefined ? ['--repo', repo] : ['--repository', '-', '--repo', repo], committed);
   const keys = cfg.ignored.join(', ');
   const line = `${repo}: cedarloom.json on ${base} has keys plugin ${VERSION} does not know, ignored: ${keys.length > 300 ? `${keys.slice(0, 300)}...` : keys}; a newer version's setting needs a plugin update, a stale key its removal`;
-  if (cfg.ignored.length && !ignoredLogged.has(line)) { log(line); ignoredLogged.add(line); }
+  if (cfg.ignored.length && !ignoredLogged.has(line)) { log(line, 'warn'); ignoredLogged.add(line); }
   // An app's commits carry its <id>+<slug>[bot]@ noreply email.
   const history = (target?.history?.nodes ?? []).map((c) => ({ oid: c.oid, bot: /\[bot\]@/i.test(c.author?.email ?? '') }));
   return { base, defaultHead, history, codeowners, cfg };
@@ -1033,7 +1038,7 @@ function watched(cfg: Config, memory: Memory): [string, string | undefined][] {
       memory.discovered.set(owner.toLowerCase(), { at: Date.now(), listed: lines<Listed>('api', 'graphql', '--paginate', '-f', `query=${DISCOVER}`, '-f', `owner=${owner}`, '--jq', '.data.repositoryOwner.repositories.nodes[]') });
       memory.seen.delete(`${owner} listing`);
       listed = true;
-    } catch (e) { note(memory, `${owner} listing`, `repositories not listed, tried again each poll: ${message(e)}`); }
+    } catch (e) { note(memory, `${owner} listing`, `repositories not listed, tried again each poll: ${message(e)}`, 'warn'); }
   }
   const all = new Map<string, [string, string | undefined]>();
   for (const owner of owners) for (const repo of watchable(owner, memory.discovered.get(owner.toLowerCase())?.listed ?? [])) if (enabledOf(cfg.watch, repo)) all.set(repo.toLowerCase(), [repo, undefined]);
@@ -1046,7 +1051,7 @@ function watched(cfg: Config, memory: Memory): [string, string | undefined][] {
 function pollRepo(repo: string, path: string | undefined, poll: Poll) {
   const prs = JSON.parse(gh('pr', 'list', '-R', repo, '--state', 'open', '--limit', '200', '--json', 'number,url,title,author,headRefName,headRefOid,baseRefName,isDraft,isCrossRepository,labels,mergeable,mergeStateStatus,reviewDecision,statusCheckRollup,createdAt,updatedAt')) as Pr[];
   // shortcut: the newest 200 open pull requests only; page through gh api once a watched repository has more.
-  if (prs.length === 200) note(poll, `${repo} pull requests`, 'only the newest 200 open pull requests are watched');
+  if (prs.length === 200) note(poll, `${repo} pull requests`, 'only the newest 200 open pull requests are watched', 'warn');
   // Oldest first: the conflicts an owner's merge leaves are resolved in pull request order.
   prs.sort((a, b) => a.number - b.number);
   // Only the pull requests the watcher's workers opened count toward maxOpenPullRequests: one a job of jobs.json other than a follow-up
@@ -1108,11 +1113,11 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
     try {
       closeRed(repo, `${repo} ${base}`, defaultHead.oid);
       poll.seen.delete(`${repo} ${base} red issues`);
-    } catch (e) { note(poll, `${repo} ${base} red issues`, `not closed: ${message(e)}`); }
+    } catch (e) { note(poll, `${repo} ${base} red issues`, `not closed: ${message(e)}`, 'warn'); }
   }
   const ofRepo = (j: Job) => j.repo.toLowerCase() === repo.toLowerCase();
   if (red !== null && !poll.red.get(repo.toLowerCase())?.fixed && !poll.jobs.some((j) => ofRepo(j) && j.red === red)) {
-    try { fixRed(repo, base, red, clone, cfg.models.build, paused, prs.map((pr) => pr.number), poll); } catch (e) { note(poll, `${repo} ${base}`, `red at ${red.slice(0, 7)}, merges held, fix not started: ${message(e)}`); }
+    try { fixRed(repo, base, red, clone, cfg.models.build, paused, prs.map((pr) => pr.number), poll); } catch (e) { note(poll, `${repo} ${base}`, `red at ${red.slice(0, 7)}, merges held, fix not started: ${message(e)}`, 'error'); }
   }
   const redFixes = red === null ? [] : poll.jobs.filter((j) => ofRepo(j) && j.red !== undefined).map((j) => j.branch);
 
@@ -1123,7 +1128,7 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
     if (!signed.has(branch)) {
       try { signed.set(branch, signedOnly(repo, branch)); } catch (e) {
         signed.set(branch, false);
-        note(poll, `${repo} ${branch} rules`, `not read, taken as no signature rule: ${message(e)}`);
+        note(poll, `${repo} ${branch} rules`, `not read, taken as no signature rule: ${message(e)}`, 'warn');
       }
     }
     return signed.get(branch) === true;
@@ -1157,7 +1162,7 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
       return poll.sessionSeen.get(k);
     } catch (e) {
       unread = true;
-      note(poll, `${repo} session worktrees`, `not read: ${message(e)}`);
+      note(poll, `${repo} session worktrees`, `not read: ${message(e)}`, 'warn');
       return poll.sessionSeen.has(k) ? Date.now() : undefined;
     }
   };
@@ -1208,7 +1213,7 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
       // push or signature) leaves it to the worker too.
       let pushed: string | null = null;
       if (d.action === 'follow-up' && 'conflict' in d) {
-        try { pushed = mergeBase(clone(), pr, signs(pr.baseRefName)); } catch (e) { note(poll, `${at} merge`, `${pr.baseRefName} not merged in code: ${message(e)}`); }
+        try { pushed = mergeBase(clone(), pr, signs(pr.baseRefName)); } catch (e) { note(poll, `${at} merge`, `${pr.baseRefName} not merged in code: ${message(e)}`, 'warn'); }
       }
       if (pushed !== null && d.action === 'follow-up') {
         // The comment counts it as the conflict follow-up at this head of the default branch, as decide reads one.
@@ -1222,7 +1227,7 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
         if (f.failed.length) try {
           runs = failedRuns(repo, newestRuns(repo, pr.headRefOid));
           if (f.reasons.length === 1) runs = rerunLogs(repo, runs);
-        } catch (e) { note(poll, `${at} runs`, `not read: ${message(e)}`); }
+        } catch (e) { note(poll, `${at} runs`, `not read: ${message(e)}`, 'warn'); }
         // A rerun GitHub refuses (a startup failure from a broken workflow file, say) leaves the follow-up to a worker.
         const reran = rerunAll(repo, reruns(f, runs), poll, at);
         if (reran.length) {
@@ -1288,9 +1293,9 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
       // A failed poll breaks the run of green polls; the pull request keeps its listener.
       poll.green.delete(at);
       poll.handled.push(pr.url);
-      note(poll, at, message(e));
+      note(poll, at, message(e), 'error');
     }
-    if (!paused) try { requestReviews(repo, pr, codeowners, poll); } catch (e) { note(poll, `${at} reviews`, message(e)); }
+    if (!paused) try { requestReviews(repo, pr, codeowners, poll); } catch (e) { note(poll, `${at} reviews`, message(e), 'warn'); }
   }
 
   // Security alerts and ready issues, every 10 minutes: on the first poll at least that long after the last read; ready issues also on `poll`.
@@ -1300,14 +1305,14 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
   else if (labelled || queued.length) {
     // A parked draft that still waits holds no hot file for the ready issues.
     const idle = new Set([...parkedBy].flatMap(([n, by]) => (by ? [`#${n}`] : [])));
-    try { pollIssues(repo, clone, base, prs, idle, cfg.readyIssues.label, cfg.hotFiles, writes, cfg.trustedAuthors, cfg.models.build, poll, queued, labelled); } catch (e) { note(poll, `${repo} ready issues`, message(e)); }
+    try { pollIssues(repo, clone, base, prs, idle, cfg.readyIssues.label, cfg.hotFiles, writes, cfg.trustedAuthors, cfg.models.build, poll, queued, labelled); } catch (e) { note(poll, `${repo} ready issues`, message(e), 'error'); }
   } else if (configRead && !cfg.readyIssues.enabled) poll.readyWaits.delete(repo.toLowerCase());
   // Scheduled runs, on each poll that read the config.
   if (configRead) {
-    try { pollSchedules(repo, clone, base, defaultHead?.oid, history, cfg, poll); } catch (e) { note(poll, `${repo} scheduled runs`, message(e)); }
+    try { pollSchedules(repo, clone, base, defaultHead?.oid, history, cfg, poll); } catch (e) { note(poll, `${repo} scheduled runs`, message(e), 'error'); }
   }
   // Failed scheduled and deploy runs on the default branch, every 10 minutes, with alerts on or off and in a paused repository too.
-  if (alertsDue) try { pollWorkflows(repo, base, poll); } catch (e) { note(poll, `${repo} workflow runs`, message(e)); }
+  if (alertsDue) try { pollWorkflows(repo, base, poll); } catch (e) { note(poll, `${repo} workflow runs`, message(e), 'error'); }
   if (cfg.alerts && alertsDue) pollAlerts(repo, clone, base, prs, cfg.models.build, poll, paused);
 }
 
@@ -1320,7 +1325,7 @@ function closeTask(repo: string, n: number, issue: number | null): Event {
   let runs: { head_sha: string; created_at: string; updated_at: string; status: string; conclusion: string | null }[] = [];
   if (BRANCH.test(pr.headRefName)) {
     try { runs = lines<(typeof runs)[number]>('api', '--paginate', `repos/${repo}/actions/runs?branch=${encodeURIComponent(pr.headRefName)}&per_page=100`, '--jq', '.workflow_runs[] | {head_sha, created_at, updated_at, status, conclusion}').filter((r) => oids.has(r.head_sha)); } catch (e) {
-      log(`${repo}#${n}: runs not read, its task has no CI rounds: ${message(e)}`);
+      log(`${repo}#${n}: runs not read, its task has no CI rounds: ${message(e)}`, 'warn');
     }
   }
   return closing({ repo, issue, pr: n, state: pr.mergedAt ? 'merged' : 'closed', opened: pr.createdAt, at: pr.mergedAt ?? pr.closedAt, runs, texts: texts(repo, n), labels: labelEvents(repo, n) });
@@ -1339,7 +1344,7 @@ function retireClosed(repo: string, prs: Pick<Pr, 'number' | 'headRefName' | 'is
   // A worker that ended was linked at its end; one that runs or waits only here, while no open pull request has its branch.
   const linked = new Set<Job>();
   for (const job of poll.jobs.filter((j) => ofRepo(j) && !j.handled && (j.ready !== undefined || j.limited) && j.pr === undefined && !heads.has(j.branch))) {
-    try { if (prOf(job)) linked.add(job); } catch (e) { note(poll, `${repo} ${job.branch} worker ${job.job}`, `pull request not read: ${message(e)}`); }
+    try { if (prOf(job)) linked.add(job); } catch (e) { note(poll, `${repo} ${job.branch} worker ${job.job}`, `pull request not read: ${message(e)}`, 'warn'); }
   }
   for (const job of poll.jobs.filter((j): j is Job & { pr: number } => j.pr !== undefined && ofRepo(j) && !open.has(j.pr))) {
     try {
@@ -1366,7 +1371,7 @@ function retireClosed(repo: string, prs: Pick<Pr, 'number' | 'headRefName' | 'is
         poll.jobs.splice(poll.jobs.indexOf(job), 1);
         note(poll, `${repo}#${job.pr} worker ${job.job}`, 'state gone, removed from jobs.json');
       } else {
-        note(poll, `${repo}#${job.pr} worker ${job.job}`, `cleanup failed: ${message(e)}`);
+        note(poll, `${repo}#${job.pr} worker ${job.job}`, `cleanup failed: ${message(e)}`, 'warn');
       }
     }
   }
@@ -1411,7 +1416,7 @@ function pollIssues(repo: string, clone: () => string, base: string, prs: Pr[], 
     if (!kept || typeof kept !== 'object' || Array.isArray(kept)) kept = {};
     const others = kept as Record<string, unknown>;
     const entry = { repo, read: new Date().toISOString(), issues: issues.filter((i) => !started.includes(i.number)).map((i) => ({ number: i.number, title: i.title, priority: priority(i.labels), size: size(i.body), blockers: blockersOf(i) })) };
-    try { writeJson(READY, { ...others, [repo.toLowerCase()]: entry }); } catch (e) { note(poll, 'ready', `not written: ${message(e)}`); }
+    try { writeJson(READY, { ...others, [repo.toLowerCase()]: entry }); } catch (e) { note(poll, 'ready', `not written: ${message(e)}`, 'error'); }
   };
   board(() => null);
   if (!issues.length) return note(poll, at, 'none');
@@ -1533,9 +1538,9 @@ function readyComments(repo: string, issues: { number: number; body: string; que
       }
       ghRun(['issue', 'comment', String(number), '-R', repo, '--body-file', '-'], agentPost(text));
       mine[number] = hash;
-    } catch (e) { note(poll, `${key(repo, number)} ready check`, `comment failed: ${message(e)}`); }
+    } catch (e) { note(poll, `${key(repo, number)} ready check`, `comment failed: ${message(e)}`, 'warn'); }
   }
-  try { writeJson(READY_COMMENTS, { ...all, [repo.toLowerCase()]: mine }); } catch (e) { note(poll, 'ready comments', `not written: ${message(e)}`); }
+  try { writeJson(READY_COMMENTS, { ...all, [repo.toLowerCase()]: mine }); } catch (e) { note(poll, 'ready comments', `not written: ${message(e)}`, 'error'); }
 }
 
 // The files each open pull request changes: one GraphQL query per poll for those whose head is not read yet, kept by head.
@@ -1733,12 +1738,12 @@ function pollLeftover(poll: Poll, repos: [string, string | undefined][]) {
   let pid: number | undefined;
   try {
     const child = spawn(process.execPath, ['-e', WRAPPER, ...args], { cwd, detached: true, stdio: ['ignore', out, out], windowsHide: true });
-    child.on('error', (e) => log(`${at}: ${message(e)}`));
+    child.on('error', (e) => log(`${at}: ${message(e)}`, 'warn'));
     child.unref();
     pid = child.pid;
   } finally { closeSync(out); }
   const started = pid === undefined ? null : startTime(pid);
-  if (pid === undefined || started === null) return note(poll, at, `the ${next.kind} run did not start`);
+  if (pid === undefined || started === null) return note(poll, at, `the ${next.kind} run did not start`, 'warn');
   // The window counts as used at the start, so a run that fails does not start again on each poll.
   state = { ...state, used: { ...state.used, [next.kind]: chosen.resetsAt } };
   save({ kind: next.kind, model: next.kind === 'bench' ? next.model : null, pid, started, until: chosen.resetsAt });
@@ -1826,7 +1831,7 @@ function openAfter5xx(job: Job, s: Status): boolean {
     log(`${job.repo}#${n}: worker ${job.job} pushed ${job.branch} without a pull request after a GitHub 5xx, pull request opened`);
     return true;
   } catch (e) {
-    log(`${job.repo} ${job.branch}: worker ${job.job}: pull request not opened after a GitHub 5xx: ${message(e)}`);
+    log(`${job.repo} ${job.branch}: worker ${job.job}: pull request not opened after a GitHub 5xx: ${message(e)}`, 'error');
     return prOf(job);
   }
 }
@@ -1928,8 +1933,8 @@ const openBlockers = (repo: string, n: number) => lines<{ number: number; repo: 
 function readQueue(repos: [string, string | undefined][], memory: Memory): Map<string, Queued[]> {
   const found = new Map<string, Queued[]>();
   let entries: unknown;
-  try { entries = readJson<unknown>(QUEUE, []); } catch (e) { note(memory, 'queue', `not read: ${message(e)}`); return found; }
-  if (!Array.isArray(entries) || !entries.every((e) => typeof e === 'string')) { note(memory, 'queue', 'not read: not a list of owner/repo#number'); return found; }
+  try { entries = readJson<unknown>(QUEUE, []); } catch (e) { note(memory, 'queue', `not read: ${message(e)}`, 'warn'); return found; }
+  if (!Array.isArray(entries) || !entries.every((e) => typeof e === 'string')) { note(memory, 'queue', 'not read: not a list of owner/repo#number', 'warn'); return found; }
   memory.seen.delete('queue');
   const watched = new Set(repos.map(([repo]) => repo.toLowerCase()));
   type Issue = Omit<Queued, 'queued'> & { state: string; pulled: boolean };
@@ -1963,7 +1968,7 @@ function readQueue(repos: [string, string | undefined][], memory: Memory): Map<s
     try {
       writeJson(QUEUE, readJson<string[]>(QUEUE, []).filter((e) => !closed.some((c) => c.toLowerCase() === e.toLowerCase())));
       log(`queue: ${closed.join(', ')} closed, out of the queue`);
-    } catch (e) { log(`queue: ${closed.join(', ')} closed, not taken out: ${message(e)}`); }
+    } catch (e) { log(`queue: ${closed.join(', ')} closed, not taken out: ${message(e)}`, 'warn'); }
   }
   for (const { ref, position } of start) {
     const { repo, n, title, labels, createdAt, updatedAt, body } = issue(ref);
@@ -1988,7 +1993,7 @@ function readHeads(repos: [string, string | undefined][], memory: Memory) {
         markRed(memory.red, repo, head?.oid !== undefined && COMMIT.test(head.oid) && isRed({ oid: head.oid, state: head.statusCheckRollup?.state ?? null }) ? head.oid : null);
       });
       memory.seen.delete(`default branches ${i}`);
-    } catch (e) { note(memory, `default branches ${i}`, `not read, taken as at their last read: ${message(e)}`); }
+    } catch (e) { note(memory, `default branches ${i}`, `not read, taken as at their last read: ${message(e)}`, 'warn'); }
   }
 }
 
@@ -2048,7 +2053,7 @@ function continueLimited(poll: Poll) {
           for (const k of job.alerts) if (handled[k]?.job === job.job) handled[k] = { ...handled[k], job: out.job };
           writeJson(ALERTS, handled);
         }
-      } catch (e) { note(poll, at, `worker ${out.job}: after its continue: ${message(e)}`); }
+      } catch (e) { note(poll, at, `worker ${out.job}: after its continue: ${message(e)}`, 'warn'); }
     } catch (e) {
       // Exit 3: the candidate's host refused the worker's mode or its CLI's version, and the worktree stayed with the job; it waits for the next candidate.
       if ((e as { status?: unknown }).status === 3 && c) {
@@ -2060,7 +2065,7 @@ function continueLimited(poll: Poll) {
       job.stuck = true;
       delete job.outcome;
       writeJson(JOBS, poll.jobs);
-      note(poll, at, `worker ${job.job} not continued, it ends as failed: ${message(e)}`);
+      note(poll, at, `worker ${job.job} not continued, it ends as failed: ${message(e)}`, 'error');
     }
   }
   for (const k of taken) poll.running.add(k);
@@ -2107,7 +2112,7 @@ export function cycle(memory: Memory) {
       // Only Claude Code transcripts are read: a run that continues on another host keeps the old run's in its worktree.
       let quiet = false;
       if (job.worktree && (job.host ?? 'claude') === 'claude') {
-        try { quiet = stalled(job, now, lastWrite(job.worktree, configDirs()), memory.watching ?? wall); } catch (e) { log(`${job.repo}: ${what} ${job.job}: transcripts not read: ${message(e)}`); }
+        try { quiet = stalled(job, now, lastWrite(job.worktree, configDirs()), memory.watching ?? wall); } catch (e) { log(`${job.repo}: ${what} ${job.job}: transcripts not read: ${message(e)}`, 'warn'); }
       }
       const overdue = quiet || late(job, now, cfg.scheduleHours);
       let s: Status;
@@ -2118,7 +2123,7 @@ export function cycle(memory: Memory) {
           s = { status: 'failed', result: null, reason: 'its job folder is gone' };
         } else {
           if (!overdue) throw e;
-          log(`${job.repo}: ${what} ${job.job}: status not read: ${message(e)}`);
+          log(`${job.repo}: ${what} ${job.job}: status not read: ${message(e)}`, 'warn');
           s = { status: 'running', result: null };
         }
       }
@@ -2134,7 +2139,7 @@ export function cycle(memory: Memory) {
       const capped = !overdue && s.status === 'running' && !job.stopped && job.cap !== undefined && (({ tokens }) => (Array.isArray(tokens) ? total(tokens)! : 0))(spent(job)) > job.cap;
       if ((overdue || capped) && (job.outOfTime || s.status === 'running' || (job.schedule !== undefined && s.status === 'needs-you'))) {
         if (!job.outOfTime) {
-          try { adapter(job.runtime, 'stop', job.job); } catch (e) { log(`${job.repo}: ${what} ${job.job} not stopped: ${message(e)}`); }
+          try { adapter(job.runtime, 'stop', job.job); } catch (e) { log(`${job.repo}: ${what} ${job.job} not stopped: ${message(e)}`, 'warn'); }
           job.outOfTime = true;
           if (quiet) job.stalled = true;
           if (capped) job.capped = true;
@@ -2178,7 +2183,7 @@ export function cycle(memory: Memory) {
       ends.set(job, s);
       if (job.schedule) {
         // Nobody answers a scheduled run: one that waits is stopped. Handled before the report, so a run never files twice.
-        if (s.status === 'needs-you') { try { adapter(job.runtime, 'stop', job.job); } catch (e) { log(`${job.repo}: ${job.schedule} run ${job.job} not stopped: ${message(e)}`); } }
+        if (s.status === 'needs-you') { try { adapter(job.runtime, 'stop', job.job); } catch (e) { log(`${job.repo}: ${job.schedule} run ${job.job} not stopped: ${message(e)}`, 'warn'); } }
         ended(job, s.status === 'done' && !job.stopped ? null : outcomeOf(job, s.status === 'needs-you' ? 'stopped' : s.status));
         job.handled = true;
         writeJson(JOBS, jobs);
@@ -2254,7 +2259,7 @@ export function cycle(memory: Memory) {
         running.add(live(job));
         if (job.conflict) merging.add(job.repo.toLowerCase());
       }
-      log(`${job.repo}${job.pr === undefined ? ` ${job.branch}` : `#${job.pr}`}: worker ${job.job}: ${message(e)}`);
+      log(`${job.repo}${job.pr === undefined ? ` ${job.branch}` : `#${job.pr}`}: worker ${job.job}: ${message(e)}`, 'error');
     }
   }
   // A job that ended this poll stops its containers, so the next workers get their memory; its cleanup removes them later. One whose
@@ -2272,7 +2277,7 @@ export function cycle(memory: Memory) {
     const count = crashed(job, s) && (job.pr === undefined || job.followUp === true) ? was.ends + 1 : 0;
     if (count < NO_RESULT_ENDS) { noResult.set(job.host, { ...was, ends: count }); continue; }
     noResult.set(job.host, { ends: 0, until: Date.now() + HOUR });
-    log(`${job.host}: ${NO_RESULT_ENDS} workers in a row ended without a result, no start on ${job.host} for an hour`);
+    log(`${job.host}: ${NO_RESULT_ENDS} workers in a row ended without a result, no start on ${job.host} for an hour`, 'warn');
   }
   // An end that failed part-way keeps its job, to be ended again next poll. One with a pull request stays, handled, until it merges
   // or closes (pollRepo), so a merge still records its outcome.
@@ -2302,7 +2307,7 @@ export function cycle(memory: Memory) {
       poll.seen.delete(repo);
     } catch (e) {
       unread.push(repo.toLowerCase());
-      note(poll, repo, message(e));
+      note(poll, repo, message(e), 'error');
     }
   }
   // A repository of jobs.json that is not polled (switched off, say) still frees the jobs of its merged and closed pull requests.
@@ -2311,11 +2316,11 @@ export function cycle(memory: Memory) {
     try {
       retireClosed(repo, JSON.parse(gh('pr', 'list', '-R', repo, '--state', 'open', '--limit', '200', '--json', 'number,headRefName,isCrossRepository')) as Pr[], poll);
       poll.seen.delete(`${repo} jobs`);
-    } catch (e) { note(poll, `${repo} jobs`, `not retired, tried again next poll: ${message(e)}`); }
+    } catch (e) { note(poll, `${repo} jobs`, `not retired, tried again next poll: ${message(e)}`, 'warn'); }
   }
   continueLimited(poll);
   startAll(poll);
-  try { pollLeftover(poll, repos); } catch (e) { note(poll, 'leftover run', message(e)); }
+  try { pollLeftover(poll, repos); } catch (e) { note(poll, 'leftover run', message(e), 'error'); }
   writeJson(JOBS, jobs);
   return { cfg, repos, handled: poll.handled, unread, scopes: scopesNow(poll) };
 }
@@ -2333,12 +2338,12 @@ export async function checkMachine(machine: { incident: Incident | null }) {
   // A podman on no folder of PATH fails Podman answers.
   const run = (args: string[]) => execFileSync(program('podman'), args, { encoding: 'utf8', env: env(), stdio: ['ignore', 'pipe', 'pipe'], timeout: 30_000, killSignal: 'SIGKILL', windowsHide: true });
   const now = readings(run, process.platform === 'linux');
-  for (const r of now) if (!r.ok) log(`machine check: ${r.check} failed (${r.value})`);
+  for (const r of now) if (!r.ok) log(`machine check: ${r.check} failed (${r.value})`, 'warn');
   const { incident, notification } = step(machine.incident, now);
   machine.incident = incident;
   if (incident && !incident.started && now.some((r) => r.check === ANSWERS && !r.ok)) {
     incident.started = true;
-    const done = (e: unknown) => log(e ? `machine check: podman machine start failed: ${message(e)}` : 'machine check: podman machine start ran');
+    const done = (e: unknown) => (e ? log(`machine check: podman machine start failed: ${message(e)}`, 'warn') : log('machine check: podman machine start ran'));
     try { execFile(program('podman'), ['machine', 'start'], { env: env(), timeout: 5 * 60_000, killSignal: 'SIGKILL', windowsHide: true }, done); } catch (e) { done(e); }
   }
   if (notification) await notify(notification, cfg.files.user);
@@ -2350,10 +2355,10 @@ function notifyUrl(userFile: string | undefined, key: 'ntfy' | 'heartbeat', what
   if (userFile === undefined) return undefined;
   let url: unknown;
   // Not the error's text: a JSON error quotes the file.
-  try { url = readJson<{ notify?: Record<string, unknown> }>(userFile, {}).notify?.[key]; } catch { log(`${what} not sent: the user config was not read`); return undefined; }
+  try { url = readJson<{ notify?: Record<string, unknown> }>(userFile, {}).notify?.[key]; } catch { log(`${what} not sent: the user config was not read`, 'warn'); return undefined; }
   if (url === undefined) return undefined;
   if (secretUrl(url)) return url as string;
-  log(`${what} not sent: notify.${key} is no https URL as the config needs`);
+  log(`${what} not sent: notify.${key} is no https URL as the config needs`, 'warn');
   return undefined;
 }
 
@@ -2362,8 +2367,8 @@ async function send(url: string, init: RequestInit, what: string) {
   try {
     const r = await fetch(url, { ...init, redirect: 'error', signal: AbortSignal.timeout(30_000) });
     await r.body?.cancel();
-    if (!r.ok) log(`${what} not sent: HTTP ${r.status}`);
-  } catch (e) { log(`${what} not sent: ${message(e)}`); }
+    if (!r.ok) log(`${what} not sent: HTTP ${r.status}`, 'warn');
+  } catch (e) { log(`${what} not sent: ${message(e)}`, 'warn'); }
 }
 
 // With notify.heartbeat in the user config, one GET to that URL after a finished poll, to `<url>/fail` while a machine incident is
@@ -2382,7 +2387,7 @@ async function notify(text: string, userFile: string | undefined) {
     if (process.platform === 'darwin') local = [program('osascript'), ['-e', 'on run argv', '-e', 'display notification (item 1 of argv) with title "CedarLoom"', '-e', 'end run', text]];
     else local = [program('notify-send'), ['CedarLoom', text]];
   } catch { /* no notifier installed */ }
-  if (local) try { exec(...local); } catch (e) { log(`desktop notification not shown: ${message(e)}`); }
+  if (local) try { exec(...local); } catch (e) { log(`desktop notification not shown: ${message(e)}`, 'warn'); }
   const ntfy = notifyUrl(userFile, 'ntfy', 'ntfy notification');
   if (ntfy) await send(ntfy, { method: 'POST', body: text }, 'ntfy notification');
 }
@@ -2411,12 +2416,12 @@ function worktreesOf(repo: string, path: string | undefined): Worktree[] {
 
 // The paths every process of this user holds open, working folders included, from one lsof run; none, logged, when lsof fails.
 const openPaths = (kept: string) => {
-  try { return heldPaths(exec(program('lsof'), ['-n', '-P', '-w', '-F', 'n'])); } catch (e) { log(`cleanup: open files not read, ${kept} kept: ${message(e)}`); return undefined; }
+  try { return heldPaths(exec(program('lsof'), ['-n', '-P', '-w', '-F', 'n'])); } catch (e) { log(`cleanup: open files not read, ${kept} kept: ${message(e)}`, 'warn'); return undefined; }
 };
 const MIB = 2 ** 20;
 const logRemovals = (at: string, out: { removed: { path: string; bytes: number }[]; failed: { path: string; why: string }[] }) => {
   for (const r of out.removed) log(`${at}: removed ${r.path} (${(r.bytes / MIB).toFixed(1)} MiB on disk)`);
-  for (const f of out.failed) log(`${at}: ${f.path} not removed: ${f.why}`);
+  for (const f of out.failed) log(`${at}: ${f.path} not removed: ${f.why}`, 'warn');
 };
 // Claude Code's session scratch root, as its CLAUDE_CODE_TMPDIR documents it, and its config folders: each ~/.claude* folder and
 // CLAUDE_CONFIG_DIR.
@@ -2477,10 +2482,10 @@ export function cleanup(watched: [string, string | undefined][], daysKept: numbe
           }
           // A runtime without a worktree yet reports none.
           if (open && s.worktree) logRemovals(`${at}: worker ${job.job}`, pruneDependencies(job, s.status, s.worktree, hookFreeGit(s.worktree), open, Date.now()));
-        } catch (e) { log(`${at}: worker ${job.job}: ${message(e)}`); }
+        } catch (e) { log(`${at}: worker ${job.job}: ${message(e)}`, 'warn'); }
       }
       writeJson(JOBS, jobs);
-    } catch (e) { log(`${at}: workers not checked: ${message(e)}`); }
+    } catch (e) { log(`${at}: workers not checked: ${message(e)}`, 'error'); }
     try {
       const read = repoConfig(repo);
       if (!read) { log(`${at}: no commits yet, skipped`); continue; }
@@ -2499,11 +2504,11 @@ export function cleanup(watched: [string, string | undefined][], daysKept: numbe
         const agents = cleanAgentWorktrees(hookFreeGit, clone, mergedOf, cwds);
         if (agents.removed.length) log(`${at}: removed agent worktrees ${agents.removed.join(', ')}`);
         for (const k of agents.kept) log(`${at}: kept agent worktree ${k.worktree}: ${k.why}`);
-      } catch (e) { log(`${at}: agent worktrees not checked: ${message(e)}`); }
+      } catch (e) { log(`${at}: agent worktrees not checked: ${message(e)}`, 'warn'); }
       const { deleted, kept } = cleanBranches(git, base, mergedOf);
       if (deleted.length) log(`${at}: deleted branches ${deleted.join('; ')}`);
       for (const k of kept) log(`${at}: kept branch ${k.branch}: ${k.why}`);
-    } catch (e) { log(`${at}: ${message(e)}`); }
+    } catch (e) { log(`${at}: ${message(e)}`, 'warn'); }
   }
   const listed = new Set(jobs.map((j) => j.job));
   for (const runtime of UNLISTED_RUNTIMES) {
@@ -2515,7 +2520,7 @@ export function cleanup(watched: [string, string | undefined][], daysKept: numbe
       });
       if (removed.length) log(`cleanup: ${runtime} job folders no jobs.json record lists, removed: ${removed.join(', ')}`);
       for (const k of kept) log(`cleanup: ${runtime} job folder ${k.job}, which no jobs.json record lists, kept: ${k.why}`);
-    } catch (e) { log(`cleanup: ${runtime} job folders not read: ${message(e)}`); }
+    } catch (e) { log(`cleanup: ${runtime} job folders not read: ${message(e)}`, 'warn'); }
   }
   // The containers a worker started in a plain job folder that no live job holds, or in another job folder that is gone, which no
   // job's cleanup reaches, and the images built for them.
@@ -2523,42 +2528,54 @@ export function cleanup(watched: [string, string | undefined][], daysKept: numbe
     const plain = join(DIR, '..', 'plain-adapter');
     const lines = removals(removeContainers(staleContainers(jobContainers(ADAPTERS.map((runtime) => join(DIR, '..', `${runtime}-adapter`))), Date.now(), plain, (id) => workerRuns(readJob(plain, id)))));
     if (lines.length) log(`cleanup: worker containers: ${lines.join('; ')}`);
-  } catch (e) { log(`cleanup: worker containers: ${message(e)}`); }
+  } catch (e) { log(`cleanup: worker containers: ${message(e)}`, 'warn'); }
   for (const engine of ['podman', 'docker']) {
     let path: string;
     try { path = program(engine); } catch { continue; }
     try {
       const names = exec(path, ['ps', '-a', '--filter', 'status=exited', '--format', '{{.Names}}']).split('\n').filter(Boolean);
       if (names.length) log(`cleanup: ${names.length} stopped ${engine} containers, not removed: ${names.join(', ')}`);
-    } catch (e) { log(`cleanup: ${engine} containers not read: ${message(e)}`); }
+    } catch (e) { log(`cleanup: ${engine} containers not read: ${message(e)}`, 'warn'); }
   }
   // Read again: the work above can take minutes.
   const openNow = process.getuid && openPaths('session scratch folders');
   if (openNow) {
-    try { logRemovals('cleanup: session scratch', sweepSessions(scratchRoot(), configDirs(), openNow, Date.now())); } catch (e) { log(`cleanup: session scratch: ${message(e)}`); }
+    try { logRemovals('cleanup: session scratch', sweepSessions(scratchRoot(), configDirs(), openNow, Date.now())); } catch (e) { log(`cleanup: session scratch: ${message(e)}`, 'warn'); }
   }
   for (const path of new Set([DIR, ...clones])) {
     try {
       const disk = statfsSync(path);
-      if (disk.bavail * disk.bsize < DISK_FLOOR) log(`cleanup: low disk: ${((disk.bavail * disk.bsize) / 2 ** 30).toFixed(1)} GiB free at ${path}, under ${DISK_FLOOR / 2 ** 30}`);
-    } catch (e) { log(`cleanup: free disk at ${path} not read: ${message(e)}`); }
+      if (disk.bavail * disk.bsize < DISK_FLOOR) log(`cleanup: low disk: ${((disk.bavail * disk.bsize) / 2 ** 30).toFixed(1)} GiB free at ${path}, under ${DISK_FLOOR / 2 ** 30}`, 'warn');
+    } catch (e) { log(`cleanup: free disk at ${path} not read: ${message(e)}`, 'warn'); }
   }
   // The mishap detectors print a line per cause they recorded.
-  if (scripts) try { for (const line of exec(process.execPath, [MISHAP, 'detect']).split('\n').filter(Boolean)) log(`cleanup: mishap ${line}`); } catch (e) { log(`cleanup: mishaps not detected: ${message(e)}`); }
+  if (scripts) try { for (const line of exec(process.execPath, [MISHAP, 'detect']).split('\n').filter(Boolean)) log(`cleanup: mishap ${line}`); } catch (e) { log(`cleanup: mishaps not detected: ${message(e)}`, 'warn'); }
   log('cleanup done');
 }
 
-async function run() {
+// The workers of jobs.json still alive, for an end line: those not handled, stopped, ended or waiting after a usage limit, a plain
+// worker only while its process runs.
+function alive(): string {
+  const plain = join(DIR, '..', 'plain-adapter');
+  const runs = (j: Job) => { try { return workerRuns(readJob<{ pid: number; started: string }>(plain, j.job)); } catch { return false; } };
+  try {
+    const n = readJson<Job[]>(JOBS, []).filter((j) => !j.handled && !j.stopped && !j.ended && !j.limited && (j.runtime !== 'plain' || runs(j))).length;
+    return `${n} worker${n === 1 ? '' : 's'} alive`;
+  } catch (e) { return `workers alive not read: ${message(e)}`; }
+}
+
+async function run(level: LogLevel) {
+  logAt(level);
   // Its supervisor names itself, and is recorded only while it is still the parent: an orphan's parent is another process.
   const sup = Number(process.env[SUPERVISOR]);
   const self: Watcher = { pid: process.pid, started: startTime(process.pid) ?? '', ...(sup === process.ppid ? { supervisor: { pid: sup, started: startTime(sup) ?? '' } } : {}) };
-  // One line for every end the process sees (all but SIGKILL and a power loss), in the log and in watcher.json for `status`.
+  // One line for every end the process sees (all but SIGKILL and a power loss), in the log at every level but off and in watcher.json
+  // for `status`.
   let ended = false;
   const end = (why: string) => {
     if (ended) return;
     ended = true;
-    const line = stamp(`ended: ${why}`);
-    console.log(line);
+    const line = log(`ended: ${why} after ${took(process.uptime() * 1000)}, ${alive()}`, 'error');
     try { writeJson(WATCHER, { ...self, ended: line }); } catch { /* the log holds it */ }
   };
   process.on('exit', (code) => end(`exit code ${code}`));
@@ -2567,30 +2584,31 @@ async function run() {
   // The polls run synchronously, so a signal ends the watcher between two of them.
   for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP'] as const) process.on(signal, () => { end(`signal ${signal}`); process.exit(0); });
   const wake = waker();
-  const listening = listeners(program('gh'), env(), wake.hint, log);
+  const listening = listeners(program('gh'), env(), wake.hint, (line) => log(line, 'warn'));
   // On a stop and on a crash; a watcher killed hard leaves them to `stop` (the supervisor's process group) or to their 1-hour timeout.
   process.on('exit', listening.stopAll);
   const memory: Memory = { scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), readyLabelled: new Set(), labelers: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Map(), refused: new Set(), sessionSeen: new Map(), machine: { incident: null } };
   // `poll` wakes it as an event does, and its poll reads the ready issues too; with a handler Node also opens no inspector on the signal.
   process.on('SIGUSR1', () => { memory.asked = true; wake.hint(); });
-  try { writeJson(WATCHER, self); } catch (e) { log(`watcher.json not written: ${message(e)}`); }
+  try { writeJson(WATCHER, self); } catch (e) { log(`watcher.json not written: ${message(e)}`, 'error'); }
   log('started');
   for (;;) {
     try {
-      try { await checkMachine(memory.machine); } catch (e) { log(`machine check failed: ${message(e)}`); }
+      try { await checkMachine(memory.machine); } catch (e) { log(`machine check failed: ${message(e)}`, 'error'); }
       const { cfg, repos, handled, unread, scopes } = cycle(memory);
       self.scopes = scopes;
       listening.update(handled, unread);
       // Once at start, after the catch-up, then on the first poll after each cleanupTime; a failed run waits for the next one.
       if (memory.cleaned === undefined || Date.now() >= nextCleanup(memory.cleaned, cfg.watch.cleanupTime)) {
         memory.cleaned = Date.now();
-        try { cleanup(repos, cfg.daysKept, cfg.monitor.scripts); } catch (e) { log(`cleanup failed: ${message(e)}`); }
+        try { cleanup(repos, cfg.daysKept, cfg.monitor.scripts); } catch (e) { log(`cleanup failed: ${message(e)}`, 'error'); }
       }
       await heartbeat(cfg.files.user, memory.machine.incident !== null);
-    } catch (e) { log(`poll failed: ${message(e)}`); }
+      log(`poll done: ${repos.length} repositories`, 'debug');
+    } catch (e) { log(`poll failed: ${message(e)}`, 'error'); }
     // When the last poll ended, for `status`. The record names this process and its supervisor, as its start wrote them.
     self.polled = new Date().toISOString();
-    try { writeJson(WATCHER, self); } catch (e) { log(`watcher.json not written: ${message(e)}`); }
+    try { writeJson(WATCHER, self); } catch (e) { log(`watcher.json not written: ${message(e)}`, 'error'); }
     await wake.sleep(POLL, HINT_GAP);
   }
 }
@@ -2606,18 +2624,30 @@ const lead = (w: Watcher | null): Proc | null => (isUp(w?.supervisor) ? w.superv
 // The variable through which the supervisor names itself to the watcher it starts.
 const SUPERVISOR = 'CEDARLOOM_SUPERVISOR';
 
-async function superviseWatcher() {
+// The supervisor at level, which it passes to the watcher. Its own end and each end of the watcher make an error line, so every level
+// but off logs them.
+async function superviseWatcher(level: LogLevel) {
+  logAt(level);
   process.env[SUPERVISOR] = String(process.pid);
-  // Set before the watcher starts; a handler runs after this function's first synchronous part, once stop is assigned.
-  for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP'] as const) process.on(signal, () => stop());
-  const { stop, done } = supervise(process.execPath, [SELF, 'run'], log);
+  let ended = false;
+  const end = (why: string) => {
+    if (ended) return;
+    ended = true;
+    log(`supervisor ended: ${why} after ${took(process.uptime() * 1000)}, ${alive()}`, 'error');
+  };
+  process.on('exit', (code) => end(`exit code ${code}`));
+  // Set before the watcher starts; a handler runs after this function's first synchronous part, once stop is assigned. The supervisor
+  // ends once its watcher has.
+  for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP'] as const) process.on(signal, () => { end(`signal ${signal}`); stop(); });
+  const { stop, done } = supervise(process.execPath, [SELF, 'run', level], (line) => log(line, 'error'), undefined, () => `, ${alive()}`);
   const gaveUp = await done;
-  if (gaveUp) try { writeJson(WATCHER, { ...readJson<Watcher>(WATCHER, {}), ended: stamp(gaveUp) }); } catch { /* the log holds it */ }
+  if (gaveUp) try { writeJson(WATCHER, { ...readJson<Watcher>(WATCHER, {}), ended: stamp('error', escaped(gaveUp)) }); } catch { /* the log holds it */ }
 }
 
-function start() {
+// Starts the supervisor at the user config's watch.logLevel, or with debug at debug.
+function start(debug: boolean) {
   // Reads the user config once, so a bad config or loader fails here and not in the log.
-  loader([]);
+  const { watch } = loader([]);
   mkdirSync(DIR, { recursive: true });
   const w = readJson<Watcher | null>(WATCHER, null);
   // shortcut: two starts in the same second can both pass this check; take a lock file if that happens.
@@ -2625,7 +2655,7 @@ function start() {
   if (running) throw new Error(`a watcher runs already (process ${running.pid})`);
   const out = openSync(join(DIR, 'watcher.log'), 'a');
   // In the state folder: a watcher started inside a worktree would count as a process working in it (staleSession).
-  const child = spawn(process.execPath, [SELF, 'supervise'], { cwd: DIR, detached: true, stdio: ['ignore', out, out], windowsHide: true });
+  const child = spawn(process.execPath, [SELF, 'supervise', debug ? 'debug' : watch.logLevel], { cwd: DIR, detached: true, stdio: ['ignore', out, out], windowsHide: true });
   child.on('error', () => {});
   closeSync(out);
   if (child.pid === undefined) throw new Error('the watcher did not start');
@@ -2727,13 +2757,16 @@ function wakeNow() {
 const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(SELF); } catch { return false; } };
 if (isMain()) {
   const [command = '', ...rest] = process.argv.slice(2);
+  const usage = new Error('usage: cedarloom.mts start [--debug] | stop | end | status | list | poll');
+  // The log level start passes on to the supervisor and the supervisor to the watcher.
+  const level = () => { const [l = ''] = rest; if (rest.length !== 1 || !(LEVELS as readonly string[]).includes(l)) throw usage; return l as LogLevel; };
   try {
-    if (rest.length) throw new Error('usage: cedarloom.mts start | stop | end | status | list | poll');
-    const commands: Record<string, () => unknown> = { start, stop, end, status, list, poll: wakeNow };
-    if (command === 'run') await run();
-    else if (command === 'supervise') await superviseWatcher();
-    else if (Object.hasOwn(commands, command)) console.log(JSON.stringify(commands[command]?.()));
-    else throw new Error('usage: cedarloom.mts start | stop | end | status | list | poll');
+    const commands: Record<string, () => unknown> = { stop, end, status, list, poll: wakeNow };
+    if (command === 'run') await run(level());
+    else if (command === 'supervise') await superviseWatcher(level());
+    else if (command === 'start' && (!rest.length || (rest.length === 1 && rest[0] === '--debug'))) console.log(JSON.stringify(start(rest.length === 1)));
+    else if (!rest.length && Object.hasOwn(commands, command)) console.log(JSON.stringify(commands[command]?.()));
+    else throw usage;
   } catch (e) {
     console.error(message(e));
     process.exitCode = 2;

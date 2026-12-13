@@ -41,7 +41,8 @@ const MEASURES_USAGE = 'measures [--json] [--since <t>] [--by day|week | --rows]
 const REPORT_USAGE = 'report [24h | 7d | 30d | all] [--since <period or date>] [--host <host>] [--project <name>] [--hash-projects]';
 export const USAGE = `usage: cedarloom <command>
 
-  start | stop | status            start, stop or check the watcher (stop also stops its workers); status also counts running jobs and owner steps and names the next start
+  start [--debug]                  start the watcher, with --debug at log level debug
+  stop | status                    stop or check the watcher (stop also stops its workers); status also counts running jobs and owner steps and names the next start
   statusline                       that count line for Claude Code's status line, from the counts status last wrote, refreshed in the background every 5 minutes
   logs [-f] [-n <lines>]           the last lines of the watcher's log (50), -f to follow it
   list                             the watcher's workers and scheduled runs
@@ -88,7 +89,8 @@ export const USAGE = `usage: cedarloom <command>
   --help | --version`;
 
 export type Command =
-  | { name: 'start' | 'stop' | 'status' | 'statusline' | 'list' | 'poll' | 'update' | 'config compare' | 'help' | 'version' }
+  | { name: 'stop' | 'status' | 'statusline' | 'list' | 'poll' | 'update' | 'config compare' | 'help' | 'version' }
+  | { name: 'start'; debug: boolean }
   | { name: 'config show'; json: boolean }
   | { name: 'doctor'; json: boolean }
   | { name: 'todo'; json: boolean; script?: string; check?: { kind: string; target: string } }
@@ -128,7 +130,10 @@ export function parse(argv: string[]): Command {
   const count = (n: number) => { if (argv.length !== n) throw new Usage(`${first}: wrong number of arguments`); };
   if (extra.length) throw new Usage('too many arguments');
   switch (first) {
-    case 'start': case 'stop': case 'status': case 'statusline': case 'list': case 'poll': case 'update':
+    case 'start':
+      if (argv.length > 2 || (second !== undefined && second !== '--debug')) throw new Usage('start [--debug]');
+      return { name: 'start', debug: second === '--debug' };
+    case 'stop': case 'status': case 'statusline': case 'list': case 'poll': case 'update':
       count(1);
       return { name: first };
     case 'doctor':
@@ -727,8 +732,8 @@ function stop() {
   for (const n of s.notStopped) console.log(`not stopped: ${n.repo}${n.pr === undefined ? '' : `#${n.pr}`} worker ${n.job}: ${n.message}`);
 }
 
-function start() {
-  const s = watcher('start');
+function start(debug: boolean) {
+  const s = watcher('start', ...(debug ? ['--debug'] : []));
   console.log(`watcher started, process ${s['pid']}, log ${s['log']}`);
 }
 
@@ -748,7 +753,7 @@ function update() {
   updateCommand();
   if (!running) return;
   if (!endFirst && !ended('watcher not restarted: it ends after the poll it runs; its workers keep running. Run cedarloom start once cedarloom status says not running.')) return;
-  start();
+  start(false);
 }
 // Ends the watcher; false with the message, exit status 1, while it still runs its poll.
 function ended(message: string) {
@@ -1517,23 +1522,23 @@ function todo(c: Extract<Command, { name: 'todo' }>) {
   for (const s of steps) console.log(stepLine(s));
 }
 
-// The newest line of each key the watcher's log holds since its last start, as its note() writes them (`<time> <key>: <text>`, keys
+// The newest line of each key the watcher's log holds since its last start, as its note() writes them (`<time> <level> <key>: <text>`, keys
 // lower case); of the whole log, as the label outlives a restart, the newest line of each key that says why it waits for the owner
 // (not the bare wait the watcher logs while the label is on), and the newest end line.
 // shortcut: reads the whole log, which grows by changed lines only; read its tail once a log grows too large for that.
 function logged(file: string) {
   let lines: string[] = [];
   try { lines = readFileSync(file, 'utf8').split('\n'); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; }
-  const start = lines.findLastIndex((l) => /^\S+ started$/.test(l));
+  const start = lines.findLastIndex((l) => /^\S+ \w+ started$/.test(l));
   const newest = new Map<string, { time: string; key: string; text: string }>();
   const owner = new Map<string, string>();
   lines.forEach((line, i) => {
-    const m = /^(\S+) (.+?): (.*)$/.exec(line);
+    const m = /^(\S+) (?:error|warn|info|debug) (.+?): (.*)$/.exec(line);
     if (!m?.[1] || !m[2] || m[3] === undefined) return;
     if (i > start) newest.set(m[2].toLowerCase(), { time: m[1], key: m[2], text: m[3] });
     if (/needs-owner(?!\)$| removed)/.test(m[3])) owner.set(m[2].toLowerCase(), m[3]);
   });
-  return { newest, owner, ended: lines.findLast((l) => /^\S+ (?:watcher )?ended: /.test(l)) ?? null };
+  return { newest, owner, ended: lines.findLast((l) => /^\S+ \w+ (?:watcher |supervisor )?ended: /.test(l)) ?? null };
 }
 
 const ago = (time: string) => {
@@ -1988,7 +1993,7 @@ async function main(c: Command) {
   switch (c.name) {
     case 'help': return console.log(`${USAGE}\n\n${hostLine()}`);
     case 'version': return console.log(VERSION);
-    case 'start': return start();
+    case 'start': return start(c.debug);
     case 'stop': return stop();
     case 'status': return status();
     case 'statusline': return statusLine();

@@ -6,12 +6,13 @@ const MINUTE = 60_000;
 // The restarts within WINDOW after which the supervisor gives up.
 const LIMIT = 5, WINDOW = 60 * MINUTE;
 
-const took = (ms: number) => { const s = Math.round(ms / 1000); return s < 120 ? `${s} s` : s < 7200 ? `${Math.round(s / 60)} min` : `${(s / 3600).toFixed(1)} h`; };
+// A time span as the end lines name it.
+export const took = (ms: number) => { const s = Math.round(ms / 1000); return s < 120 ? `${s} s` : s < 7200 ? `${Math.round(s / 60)} min` : `${(s / 3600).toFixed(1)} h`; };
 
 // Runs file with args and returns stop, which ends the child with SIGTERM and restarts nothing after it, and done, which resolves once
 // the supervisor ends: null on stop, its give-up line after LIMIT restarts within WINDOW. The wait before a restart starts at first
-// and doubles with each restart within WINDOW.
-export function supervise(file: string, args: string[], log: (line: string) => void, first = 10_000) {
+// and doubles with each restart within WINDOW. Each end line ends with what alive gives at the end, as the workers still alive.
+export function supervise(file: string, args: string[], log: (line: string) => void, first = 10_000, alive = () => '') {
   const restarts: number[] = [];
   let stopping = false;
   let child: ChildProcess | null = null;
@@ -30,7 +31,7 @@ export function supervise(file: string, args: string[], log: (line: string) => v
       if (stopping) return finish(null);
       const now = Date.now();
       while (restarts.length && now - (restarts[0] ?? 0) >= WINDOW) restarts.shift();
-      const line = `watcher ended: ${how} after ${took(now - at)}`;
+      const line = `watcher ended: ${how} after ${took(now - at)}${alive()}`;
       if (restarts.length >= LIMIT) {
         log(line);
         const gaveUp = `watcher not restarted: it ended ${LIMIT + 1} times within an hour; find the cause in the end lines above, then run cedarloom start`;
