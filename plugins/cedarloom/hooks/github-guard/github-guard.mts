@@ -49,6 +49,7 @@ const RELEASE = 'a release';
 const ADMIN = 'a GitHub admin operation';
 const TOKEN = 'a command that prints or changes the gh token';
 const UNREAD = 'a GraphQL query from a file or stdin, which the guard cannot read';
+const GIT_ALIAS = 'a git alias from an environment variable, which the guard cannot read';
 // The mark commands() puts in a query= word that a substitution or a parameter expansion outside single quotes fills in, so api()
 // counts its query as unread. EXPANSION: a character after $ that makes it an expansion.
 const FILLED = '\0';
@@ -369,7 +370,26 @@ function guarded(words: string[], depth: number): string[][] {
     return flag > 0 && script !== undefined ? guardLine(script, depth + 1, false) : [];
   }
   if (/^git-credential(-|$)/.test(name)) return [['git', name.slice(4), ...rest.slice(1)]];
-  return name === 'gh' || name === 'git' ? [rest] : [];
+  return name === 'gh' || name === 'git' ? [rest, ...(name === 'git' ? aliased(rest, depth) : [])] : [];
+}
+
+// The calls of the git alias a git call runs or stores: one -c alias.<name>=<value> sets for its subcommand, or one git config
+// stores, judged as if run. Its value's words with the call's arguments, or its text after ! read as a shell line; [] for none.
+function aliased(words: string[], depth: number): string[][] {
+  if (depth > 3) return [];
+  const set = new Map<string, string>();
+  let i = 1;
+  for (; (words[i] ?? '').startsWith('-'); i += GIT_VALUES.has(words[i] ?? '') ? 2 : 1) {
+    const [key = '', ...value] = words[i] === '-c' ? (words[i + 1] ?? '').split('=') : [];
+    if (/^alias\./i.test(key)) set.set(key.slice(6).toLowerCase(), value.join('='));
+  }
+  const sub = (words[i] ?? '').toLowerCase();
+  const stored = sub === 'config' ? words.findIndex((w, k) => k > i && /^alias\./i.test(w)) : -1;
+  const value = stored > 0 ? words[stored + 1] : set.get(sub);
+  if (value === undefined) return [];
+  const args = stored > 0 ? [] : words.slice(i + 1);
+  if (value.startsWith('!')) return guardLine([value.slice(1), ...args].join(' '), depth + 1, false);
+  return guarded(['git', ...(stored > 0 ? [] : words.slice(1, i)), ...value.split(/\s+/).filter(Boolean), ...args], depth + 1);
 }
 
 // skip: a here-document body may read as data.
@@ -480,9 +500,15 @@ function category(args: string[], whole: Mutations) {
 // credentials, the gh token among them where gh is the helper.
 function gitCategory(args: string[]) {
   let i = 0;
-  while ((args[i] ?? '').startsWith('-')) i += GIT_VALUES.has(args[i] ?? '') ? 2 : 1;
+  // Aliases --config-env sets from an environment variable, whose value the guard cannot see.
+  const unread = new Set<string>();
+  for (; (args[i] ?? '').startsWith('-'); i += GIT_VALUES.has(args[i] ?? '') ? 2 : 1) {
+    const env = args[i] === '--config-env' ? args[i + 1] : args[i]?.startsWith('--config-env=') ? args[i]?.slice(13) : undefined;
+    if (env !== undefined && /^alias\./i.test(env)) unread.add((env.slice(6).split('=')[0] ?? '').toLowerCase());
+  }
   // A case-insensitive file system finds git-credential-<name> in any case.
   const sub = (args[i] ?? '').toLowerCase();
+  if (unread.has(sub)) return GIT_ALIAS;
   const rest = args.slice(i + 1);
   return (sub === 'credential' && rest.includes('fill')) || (sub.startsWith('credential-') && rest.includes('get')) ? TOKEN : null;
 }

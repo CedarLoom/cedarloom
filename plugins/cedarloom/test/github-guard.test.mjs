@@ -121,6 +121,18 @@ test('github guard: a GraphQL mutation behind a comma, a comment or a fragment, 
   ]) assert.equal(guard(command), null, command);
 });
 
+test('github guard: a git alias that runs a refused call, set with -c or stored with git config, is refused; other aliases pass', () => {
+  for (const command of [
+    "git -c alias.x='credential fill' x",
+    "git -c 'alias.X=!gh pr merge 12' x",
+    "git -c alias.y=x -c 'alias.x=credential fill' y",
+    'git --config-env=alias.x=CMD x',
+    "git config --global alias.cf 'credential fill'",
+    "git config set alias.m '!gh pr merge 12'",
+  ]) assert.ok(guard(command), command);
+  for (const command of ["git -c alias.st=status st", "git config --global alias.co checkout", "git -c alias.x=x x"]) assert.equal(guard(command), null, command);
+});
+
 test('github guard: a call behind a wrapper, an inner shell or a pipe is refused', () => {
   assert.match(guard("cd /w && sh -c 'gh pr merge 12'"), /refused a merge/);
   assert.match(guard('GH_PAGER= env -u X /usr/local/bin/gh secret set TOKEN'), /refused a GitHub admin operation/);
