@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
@@ -386,4 +386,20 @@ test('token-budget: a ${CLAUDE_PLUGIN_ROOT}/ link resolves against the plugin fo
   });
   const dead = check(root, loadConfig(root)).failures.filter((f) => f.startsWith('plugins/p/agents/linker.md'));
   assert.deepEqual(dead, ['plugins/p/agents/linker.md:2: dead link ${CLAUDE_PLUGIN_ROOT}/skills/gone/SKILL.md']);
+});
+
+test('token-budget: baseline --write and protect --add write no config through a link at the config or its folder', () => {
+  const outside = mkdtempSync(join(tmpdir(), 'token-budget-outside-'));
+  const atFile = repo();
+  mkdirSync(join(atFile, '.github'));
+  symlinkSync(join(outside, 'target'), join(atFile, '.github/token-budget.json'));
+  const atFolder = repo();
+  symlinkSync(outside, join(atFolder, '.github'));
+
+  for (const root of [atFile, atFolder]) {
+    assert.throws(() => tb(root, 'baseline', '--write'));
+    assert.throws(() => tb(root, 'protect', '--add', 'AGENTS.md:1-1'));
+  }
+
+  assert.deepEqual(readdirSync(outside), []);
 });

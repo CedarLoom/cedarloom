@@ -3,7 +3,7 @@
 // Usage: node token-budget.mts <measure|protect|cut|baseline|check> [options]   (USAGE below; exit 0 ok, 1 check failed, 2 usage error or a failure such as git's)
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, statSync, writeFileSync } from 'node:fs';
+import { closeSync, constants, existsSync, mkdirSync, openSync, readFileSync, readdirSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, posix, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -71,9 +71,13 @@ export function loadConfig(root: string) {
   return { raw, include: raw.include ?? INCLUDE, exclude: raw.exclude ?? EXCLUDE, budget: (raw.budget ?? {}) as Budget, alwaysLoadedFiles: raw.alwaysLoadedFiles ?? [], protect, baseline: raw.baseline ?? {}, ignoreRefs: (raw.ignoreRefs ?? []).map((p) => new RegExp(p)) };
 }
 
+// Never through a link at the config or its folder: a repository could point either at a file outside it.
 function saveConfig(root: string, raw: RawConfig) {
-  mkdirSync(dirname(join(root, CONFIG)), { recursive: true });
-  writeFileSync(join(root, CONFIG), `${JSON.stringify(raw, null, 2)}\n`);
+  const dir = dirname(join(root, CONFIG));
+  mkdirSync(dir, { recursive: true });
+  if (realpathSync(dir) !== join(realpathSync(root), dirname(CONFIG))) throw new Error(`${dirname(CONFIG)}: a symlink or in a symlinked folder: not written`);
+  const fd = openSync(join(root, CONFIG), constants.O_WRONLY | constants.O_CREAT | constants.O_TRUNC | constants.O_NOFOLLOW, 0o644);
+  try { writeFileSync(fd, `${JSON.stringify(raw, null, 2)}\n`); } finally { closeSync(fd); }
 }
 
 function walk(root: string, dir = ''): string[] {
