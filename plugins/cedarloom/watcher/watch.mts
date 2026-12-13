@@ -12,6 +12,7 @@ import { PUBLIC } from './alerts.mts';
 const MAX_FOLLOW_UPS = 6;
 // Quoted: the plugin's path may hold a space.
 const THREADS_SCRIPT = JSON.stringify(fileURLToPath(new URL('../skills/workflow/threads.mts', import.meta.url)));
+const WAIT_SCRIPT = JSON.stringify(fileURLToPath(new URL('../skills/workflow/wait-checks.mts', import.meta.url)));
 export const SESSION = 'cl:session';
 export const NEEDS_OWNER = 'needs-owner';
 // A worker's draft that waits while another open pull request changes its hot files; a follow-up resumes it (docs/watcher-start-order.md#ready-issues).
@@ -363,7 +364,7 @@ export function redBrief({ repo, base, oid, branch, issue, workflow }: { repo: s
     '- Run every `devcontainer up` and `devcontainer exec` with the `COMPOSE_PROJECT_NAME` your environment sets, where set, and never change it: it keeps your dev container apart from other workers\'.',
     `- Open a pull request into \`${base}\` from \`${branch}\` with \`gh pr create\`, titled by the repository's conventions. Its body names the failed check, the cause, the fix and the risk class, and holds \`Closes #${issue}\`.`,
     `- A critical fix: add the label \`${NEEDS_OWNER}\` to the pull request; the owner merges it. Any other fix merges on green through the watcher.`,
-    '- Wait for the checks of your push with `gh pr checks <number> --watch --interval 30`, and end once they are green. A check that turns red: give its name as `reason` in the result file and end; the watcher follows it up.',
+    `- Wait for the checks of your push with \`node ${WAIT_SCRIPT} <number> -R ${repo}\`, which prints only the failed checks, and end once they are green. A check that turns red: give its name as \`reason\` in the result file and end; the watcher follows it up.`,
     `- End the pull request body and each comment you post with an empty line and \`${AGENT_LINE}\`.`,
     '- Last, write `.cedarloom/result.json` in the worktree: `{"pr": "<url>", "summary": "<what you did>", "question": null, "reason": null}`. A question you need answered goes in `question`, and you end. A reason you gave up goes in `reason`.',
     `- ${PUBLIC}`,
@@ -634,7 +635,7 @@ export function brief(d: { repo: string; pr: Pr; signed?: boolean; logs?: StepLo
     ] : []),
     ...(threads.length ? [
       `- Then, on each thread, write what you fixed or why you declined it to a file and reply with \`node ${THREADS_SCRIPT} reply ${pr.number} <comment> <file>\`, which adds the agent line. Resolve the threads with \`node ${THREADS_SCRIPT} resolve <thread>...\`.`,
-      `- Wait for the checks of your push with \`gh pr checks ${pr.number} --watch --interval 30\`, and end once they are green. A check that turns red: give its name as \`reason\` in the result file and end; the watcher follows it up.`,
+      `- Wait for the checks of your push with \`node ${WAIT_SCRIPT} ${pr.number} -R ${repo}\`, which prints only the failed checks, and end once they are green. A check that turns red: give its name as \`reason\` in the result file and end; the watcher follows it up.`,
     ] : []),
     `- End each comment you post with an empty line and \`${AGENT_LINE}\`. Do not post a follow-up count: the watcher did.`,
     '- Last, write `.cedarloom/result.json` in the worktree: `{"pr": "<url>", "summary": "<what you did>", "question": null, "reason": null}`. A question you need answered goes in `question`, and you end; the watcher posts it on the pull request. A reason you gave up goes in `reason`.',
