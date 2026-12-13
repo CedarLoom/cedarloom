@@ -84,6 +84,33 @@
   margin-top: auto;
 }
 
+/* The repository filter under the navigation, and the note of a view it narrows. */
+.filter {
+  padding: 0 var(--cl-space-xs);
+}
+
+.filter-check {
+  width: 10px;
+  flex: none;
+}
+
+.filter-name {
+  flex: 1;
+  white-space: nowrap;
+}
+
+.filter-note svg {
+  flex: none;
+}
+
+.filter-note {
+  padding: var(--cl-space-xs) var(--cl-space-sm-md);
+  border: 1px solid var(--cl-line);
+  border-radius: var(--cl-radius-md);
+  background: var(--cl-raised);
+  color: var(--cl-ink);
+}
+
 main {
   min-width: 0;
   padding: var(--cl-space-xl) clamp(1rem, 4vw, 3rem) var(--cl-space-2xl);
@@ -140,6 +167,12 @@ main:focus {
     padding: var(--cl-space-2xs) var(--cl-space-2xs) var(--cl-space-xs);
   }
 
+  .filter {
+    flex-basis: 100%;
+    order: 1;
+    padding: 0 0 var(--cl-space-sm-md);
+  }
+
   .nav-group {
     display: flex;
     align-items: center;
@@ -164,7 +197,8 @@ main:focus {
   .shell td .mantine-Anchor-root,
   .nav a,
   .shell .mantine-Button-root,
-  .shell .mantine-NativeSelect-input {
+  .shell .mantine-NativeSelect-input,
+  .shell .mantine-MultiSelect-input {
     min-height: var(--cl-size-target-coarse);
   }
 

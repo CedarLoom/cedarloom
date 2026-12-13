@@ -422,6 +422,46 @@ test('the work board shows ready, running, review and done cards, the worker slo
   await expect(page).toHaveURL(new URL('/steps', url).href);
 });
 
+test('the repository filter narrows each view, stays in the address from view to view and clears at once', async ({
+  page,
+}) => {
+  await runsWith(page, { ...machine, ...dashboards }, '/overview');
+  const side = page.getByRole('group', { name: 'Filter' });
+  const panel = page.getByRole('main');
+  // One organization: only the repositories to choose from, each with its items on the view.
+  await expect(side.getByLabel('Organizations')).toHaveCount(0);
+  await side.getByLabel('Repositories').click();
+  await expect(page.getByRole('option')).toHaveText(['acme/app4 items', 'acme/site1 item']);
+  await page.getByRole('option', { name: /acme\/site/ }).click();
+  await page.keyboard.press('Escape');
+  await expect(page).toHaveURL(/[?&]repo=acme(%2F|\/)site$/);
+  await expect(panel).toContainText('Filtered to acme/site: the counts and lists cover 1 of 5 items.');
+  await expect(panel.getByRole('link', { name: /^Merged/ })).toContainText('1');
+  await expect(panel.getByRole('link', { name: /^Open pull requests/ })).toContainText('0');
+  await accessible(page);
+  await viewLink(page, 'Queue').click();
+  await expect(page).toHaveURL(/\/queue\?repo=acme(%2F|\/)site$/);
+  await expect(panel).toContainText('Filtered to acme/site: the counts and lists cover 1 of 4 items.');
+  await expect(panel.getByRole('button', { name: 'To top: acme/site#3' })).toBeVisible();
+  await expect(panel.getByRole('button', { name: 'To top: acme/app#14' })).toHaveCount(0);
+  // The last choice is the default of a page opened without one.
+  await page.goto(new URL('/steps', url).href);
+  await expect(page).toHaveURL(/\/steps\?repo=acme(%2F|\/)site$/);
+  await expect(page.getByText('gh pr merge 12')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'https://github.com/acme/docs/pull/7' })).toHaveCount(0);
+  // A shared address may name a repository the data lacks: it stays to remove, and the view says nothing matches.
+  await page.goto(new URL('/overview?repo=acme/gone', url).href);
+  await expect(panel).toContainText('Nothing on this view matches the filter.');
+  await side.getByLabel('Repositories').click();
+  await expect(page.getByRole('option')).toHaveText(['acme/app4 items', 'acme/gone0 items', 'acme/site1 item']);
+  await page.keyboard.press('Escape');
+  await panel.getByRole('button', { name: 'Clear filter' }).click();
+  await expect(page).toHaveURL(new URL('/overview', url).href);
+  await expect(panel.getByRole('link', { name: /^Open pull requests/ })).toContainText('1');
+  await page.reload();
+  await expect(page).toHaveURL(new URL('/overview', url).href);
+});
+
 test('the Queue view moves local entries to the top or the bottom with the queue command', async ({ page }) => {
   const sent: unknown[] = [];
   const reordered = { ...queue, unreached: [] };

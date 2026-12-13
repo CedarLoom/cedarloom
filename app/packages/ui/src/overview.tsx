@@ -5,6 +5,7 @@ import { StatusBadge } from './badge.tsx';
 import { WithFindings } from './findings.tsx';
 import { Listing } from './listing.tsx';
 import { Load } from './load.tsx';
+import { Scoped } from './repo-scope.tsx';
 import { Section } from './section.tsx';
 import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
@@ -140,45 +141,77 @@ const Merged = ({ since, pulls }: { since: string; pulls: Watched['merged'] }): 
   </Section>
 );
 
+/** The overview's items of the repositories in scope, but its start order; its health is the host's. */
+const scopedOverview = (overview: Watched, keep: (ref: string) => boolean): Watched => ({
+  ...overview,
+  inProgress: overview.inProgress.filter(({ repo }) => keep(repo)),
+  pullRequests: overview.pullRequests.filter(({ repo }) => keep(repo)),
+  merged: overview.merged.filter(({ repo }) => keep(repo)),
+  held: overview.held.filter(({ at }) => keep(at)),
+  ready: overview.ready.filter(({ repo }) => keep(repo)),
+});
+
+/** The references of the items the overview lists. */
+const overviewRefs = (overview: Watched): string[] => [
+  ...overview.inProgress.map(({ repo }) => repo),
+  ...overview.pullRequests.map(({ repo }) => repo),
+  ...overview.merged.map(({ repo }) => repo),
+  ...overview.held.map(({ at }) => at),
+  ...overview.next.map(({ repo }) => repo),
+];
+
 /** Tiles that count and lead to its sections, the watcher's health, its work in progress, the owner's open and merged pull requests, held and next starts. */
 export const Overview = ({ client }: { client: Api }): ReactNode => (
   <Load request={() => client.GET('/api/overview')} every={REFRESH_MS}>
-    {({ since, health, inProgress, pullRequests, merged, held, next, findings }) => (
-      <WithFindings findings={findings}>
-        <Tiles
-          counts={{
-            progress: inProgress.length,
-            pulls: pullRequests.length,
-            merged: merged.length,
-            held: held.length,
-          }}
-        />
-        <Health health={health} />
-        <InProgress jobs={inProgress} />
-        <PullRequests pulls={pullRequests} />
-        <Merged since={since} pulls={merged} />
-        <Section id="overview-held" title={text('ui.overview.section', { section: 'held' })}>
-          <Listing
-            columns={['what', 'reason', 'time']}
-            empty={text('ui.empty')}
-            rows={held.map(({ at, reason, time }) => [
-              `${at} ${time}`,
-              at,
-              <StatusBadge kind="start" status="held">
-                {reason}
-              </StatusBadge>,
-              <When time={time} />,
-            ])}
-          />
-        </Section>
-        <Section title={text('ui.overview.section', { section: 'next' })}>
-          <Listing
-            columns={START_COLUMNS}
-            empty={text('ui.empty')}
-            rows={next.map((start, index) => [String(index), ...startCells(start, index)])}
-          />
-        </Section>
-      </WithFindings>
+    {(answer) => (
+      <Scoped refs={overviewRefs(answer)}>
+        {(keep) => <Watcher overview={scopedOverview(answer, keep)} keep={keep} />}
+      </Scoped>
     )}
   </Load>
+);
+
+// The next starts in scope keep their positions in the whole start order.
+const Watcher = ({
+  overview: { since, health, inProgress, pullRequests, merged, held, next, findings },
+  keep,
+}: {
+  overview: Watched;
+  keep: (ref: string) => boolean;
+}): ReactNode => (
+  <WithFindings findings={findings}>
+    <Tiles
+      counts={{
+        progress: inProgress.length,
+        pulls: pullRequests.length,
+        merged: merged.length,
+        held: held.length,
+      }}
+    />
+    <Health health={health} />
+    <InProgress jobs={inProgress} />
+    <PullRequests pulls={pullRequests} />
+    <Merged since={since} pulls={merged} />
+    <Section id="overview-held" title={text('ui.overview.section', { section: 'held' })}>
+      <Listing
+        columns={['what', 'reason', 'time']}
+        empty={text('ui.empty')}
+        rows={held.map(({ at, reason, time }) => [
+          `${at} ${time}`,
+          at,
+          <StatusBadge kind="start" status="held">
+            {reason}
+          </StatusBadge>,
+          <When time={time} />,
+        ])}
+      />
+    </Section>
+    <Section title={text('ui.overview.section', { section: 'next' })}>
+      <Listing
+        columns={START_COLUMNS}
+        empty={text('ui.empty')}
+        rows={next.flatMap((start, index) => (keep(start.repo) ? [[String(index), ...startCells(start, index)]] : []))}
+      />
+    </Section>
+  </WithFindings>
 );

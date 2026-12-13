@@ -9,6 +9,7 @@ import { WithFindings } from './findings.tsx';
 import { type Answer, Load } from './load.tsx';
 import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
+import { Scoped } from './repo-scope.tsx';
 import { itemOf, workText } from './starts.tsx';
 import { When } from './when.tsx';
 import {
@@ -221,6 +222,23 @@ const watched = async (
   return { response: queue.response, data: { overview: overview.data, queue: queue.data } };
 };
 
+// The repositories of the board's cards and the owner's steps; a machine's step names none.
+const boardRefs = (board: WorkBoard, todo: Schemas['OwnerSteps']): string[] => [
+  ...[...board.ready, ...board.blocked, ...board.progress, ...board.review, ...board.done].map(({ repo }) => repo),
+  ...todo.steps.flatMap(({ target }) => (target === '' ? [] : [target])),
+];
+
+// The cards and steps in scope; a ready card keeps its position, the workers and the next start are the host's.
+const scopedBoard = (board: WorkBoard, todo: Schemas['OwnerSteps'], keep: (ref: string) => boolean): WorkBoard => ({
+  ...board,
+  ready: board.ready.filter(({ repo }) => keep(repo)),
+  blocked: board.blocked.filter(({ repo }) => keep(repo)),
+  progress: board.progress.filter(({ repo }) => keep(repo)),
+  review: board.review.filter(({ repo }) => keep(repo)),
+  done: board.done.filter(({ repo }) => keep(repo)),
+  steps: todo.steps.filter(({ target }) => target === '' || keep(target)).length,
+});
+
 /** Ready starts, work in progress, open and merged pull requests across the watched repositories, with the worker slots. */
 export const Board = ({ client }: { client: Api }): ReactNode => (
   <Load request={() => client.GET('/api/todo')}>
@@ -229,10 +247,17 @@ export const Board = ({ client }: { client: Api }): ReactNode => (
         {({ overview, queue }) => {
           const board = workBoard(overview, queue, todo);
           return (
-            <WithFindings findings={[...todo.findings, ...overview.findings, ...queue.findings]}>
-              <Slots board={board} />
-              <Columns board={board} />
-            </WithFindings>
+            <Scoped refs={boardRefs(board, todo)}>
+              {(keep) => {
+                const shown = scopedBoard(board, todo, keep);
+                return (
+                  <WithFindings findings={[...todo.findings, ...overview.findings, ...queue.findings]}>
+                    <Slots board={shown} />
+                    <Columns board={shown} />
+                  </WithFindings>
+                );
+              }}
+            </Scoped>
           );
         }}
       </Load>

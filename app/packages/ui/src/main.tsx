@@ -13,6 +13,7 @@ import { RouterProvider } from '@tanstack/react-router';
 import { api } from './api.ts';
 import { createRoot } from 'react-dom/client';
 import { language } from './message.ts';
+import { restoreScope } from './repo-scope.tsx';
 import { openSession } from './session.ts';
 import { routerFor } from './views.tsx';
 
@@ -79,6 +80,7 @@ addEventListener('hashchange', () => {
 
 // The session takes the token out of the address before the router reads it.
 const session = openSession(api(), location, history);
+restoreScope(location, history, localStorage);
 const router = routerFor(() => session);
 
 createRoot(document.body.appendChild(document.createElement('div'))).render(

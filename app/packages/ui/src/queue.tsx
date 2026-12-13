@@ -6,6 +6,7 @@ import { Listing } from './listing.tsx';
 import { Failed, focused, Load, refusalText } from './load.tsx';
 import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
+import { Scoped } from './repo-scope.tsx';
 import { itemOf, START_COLUMNS, startCells } from './starts.tsx';
 
 type Queued = components['schemas']['StartQueue'];
@@ -96,23 +97,49 @@ const Ordered = ({ client, refreshed }: { client: Api; refreshed: Queued }): Rea
   const { queue, answered, moving, move } = useMoves(client, refreshed);
   const moves = (issue: string): ReactNode => <Moves issue={issue} moving={moving} move={move} />;
   return (
+    <Scoped refs={[...queue.starts.map(({ repo }) => repo), ...queue.unreached]}>
+      {(keep) => <Listed queue={queue} keep={keep} answered={answered} moves={moves} />}
+    </Scoped>
+  );
+};
+
+// The starts in scope keep their positions in the whole start order.
+const Listed = ({
+  queue,
+  keep,
+  answered,
+  moves,
+}: {
+  queue: Queued;
+  keep: (ref: string) => boolean;
+  answered: Answered | null;
+  moves: (issue: string) => ReactNode;
+}): ReactNode => {
+  const unreached = queue.unreached.filter(keep);
+  return (
     <WithFindings findings={queue.findings}>
       {answered !== null && <MoveAnswer key={answered.count} moved={answered.moved} />}
       <Listing
         columns={[...START_COLUMNS, 'move']}
         empty={text('ui.empty')}
-        rows={queue.starts.map((start, index) => [
-          `${itemOf(start)} ${String(index)}`,
-          ...startCells(start, index),
-          start.source === 'queue' ? moves(itemOf(start)) : null,
-        ])}
+        rows={queue.starts.flatMap((start, index) =>
+          keep(start.repo)
+            ? [
+                [
+                  `${itemOf(start)} ${String(index)}`,
+                  ...startCells(start, index),
+                  start.source === 'queue' ? moves(itemOf(start)) : null,
+                ],
+              ]
+            : [],
+        )}
       />
-      {queue.unreached.length > 0 && (
+      {unreached.length > 0 && (
         <>
           <Title order={2} size="h4">
             {text('ui.queue.unreached')}
           </Title>
-          <Listing columns={['what', 'move']} rows={queue.unreached.map((issue) => [issue, issue, moves(issue)])} />
+          <Listing columns={['what', 'move']} rows={unreached.map((issue) => [issue, issue, moves(issue)])} />
         </>
       )}
     </WithFindings>

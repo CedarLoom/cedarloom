@@ -8,6 +8,7 @@ const served = appServer();
 
 const SHOTS: { name: string; path: string; open?: (page: Page) => Promise<void> }[] = [
   { name: 'board', path: '/board' },
+  { name: 'board-filtered', path: `/board?repo=${SHOWN.repo}` },
   { name: 'overview', path: '/overview' },
   { name: 'tasks', path: '/tasks' },
   {

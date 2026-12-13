@@ -279,6 +279,26 @@
       ]
     ],
     "ui.empty": ["None."],
+    "ui.filter": ["Filter"],
+    "ui.filter.all": [
+      ["filter", "select", { "org": ["All organizations"], "repo": ["All repositories"], "other": ["All"] }]
+    ],
+    "ui.filter.by": [
+      ["filter", "select", { "org": ["Organizations"], "repo": ["Repositories"], "other": [["filter"]] }]
+    ],
+    "ui.filter.clear": ["Clear filter"],
+    "ui.filter.count": [["count", "plural", { "one": ["#", " item"], "other": ["#", " items"] }]],
+    "ui.filter.none": ["Nothing on this view matches the filter."],
+    "ui.filter.shown": [
+      "Filtered to ",
+      ["names"],
+      ": the counts and lists cover ",
+      ["kept"],
+      " of ",
+      ["total"],
+      " items."
+    ],
+    "ui.filter.unscoped": ["The repository filter does not apply to this view: it shows every repository."],
     "ui.findings": ["Findings"],
     "ui.flow.section": [
       [
@@ -430,13 +450,7 @@
     "ui.steps.script": [
       "This command writes all open steps as one bash script, which checks each step again and asks before it runs it:"
     ],
-    "ui.tasks.all": [
-      [
-        "filter",
-        "select",
-        { "repo": ["All repositories"], "model": ["All models"], "status": ["All statuses"], "other": ["All"] }
-      ]
-    ],
+    "ui.tasks.all": [["filter", "select", { "model": ["All models"], "status": ["All statuses"], "other": ["All"] }]],
     "ui.tasks.back": ["All tasks"],
     "ui.tasks.duration": [["unit", "select", { "minutes": [["amount"], " min"], "other": [["amount"], " h"] }]],
     "ui.tasks.filter": [
@@ -444,7 +458,6 @@
         "filter",
         "select",
         {
-          "repo": ["Repository"],
           "model": ["Model"],
           "status": ["Status"],
           "period": ["Period"],

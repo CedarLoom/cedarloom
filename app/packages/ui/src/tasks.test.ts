@@ -66,7 +66,7 @@ describe('task status filter', () => {
     { ...running, repo: 'acme/owner', phases: { ...task.phases, owner: [span(1, 2), { start: at(3), end: null }] } },
   ];
   const listed = (status: Parameters<typeof filtered>[1]['status']): string[] =>
-    filtered(tasks, { repo: '', model: '', status, period: 'all' }, 0).map(({ repo }) => repo);
+    filtered(tasks, { model: '', status, period: 'all' }, 0).map(({ repo }) => repo);
 
   it('lists the tasks of each status, and all of them without one', () => {
     expect(listed('running')).toEqual(['acme/running']);

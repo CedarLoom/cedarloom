@@ -7,31 +7,38 @@ import { WithFindings } from './findings.tsx';
 import { Listing } from './listing.tsx';
 import { Load } from './load.tsx';
 import { text } from './message.ts';
+import { Scoped } from './repo-scope.tsx';
 
 const SCRIPT = 'cedarloom todo --script owner-steps.sh';
 
-/** The steps of `cedarloom todo --json`, each with its reason and its command or page, then the script of them all. */
+/** The steps of `cedarloom todo --json` in scope, a machine's always, each with its reason and its command or page, then the script of them all. */
 export const OwnerSteps = ({ client }: { client: Api }): ReactNode => (
   <Load request={() => client.GET('/api/todo')}>
     {({ steps, findings }) => (
-      <WithFindings findings={findings}>
-        <Listing
-          columns={['target', 'reason', 'action']}
-          rows={steps.map((step) => [
-            `${step.kind} ${step.target}`,
-            step.target === '' ? text('ui.steps.machine') : step.target,
-            step.reason,
-            'page' in step ? (
-              <Anchor href={step.page}>{step.page}</Anchor>
-            ) : (
-              <CopyLine line={shellLine(step.command)} />
-            ),
-          ])}
-          empty={text('ui.steps.empty')}
-        />
-        <Text>{text('ui.steps.script')}</Text>
-        <CopyLine line={SCRIPT} />
-      </WithFindings>
+      <Scoped refs={steps.flatMap(({ target }) => (target === '' ? [] : [target]))}>
+        {(keep) => (
+          <WithFindings findings={findings}>
+            <Listing
+              columns={['target', 'reason', 'action']}
+              rows={steps
+                .filter(({ target }) => target === '' || keep(target))
+                .map((step) => [
+                  `${step.kind} ${step.target}`,
+                  step.target === '' ? text('ui.steps.machine') : step.target,
+                  step.reason,
+                  'page' in step ? (
+                    <Anchor href={step.page}>{step.page}</Anchor>
+                  ) : (
+                    <CopyLine line={shellLine(step.command)} />
+                  ),
+                ])}
+              empty={text('ui.steps.empty')}
+            />
+            <Text>{text('ui.steps.script')}</Text>
+            <CopyLine line={SCRIPT} />
+          </WithFindings>
+        )}
+      </Scoped>
     )}
   </Load>
 );

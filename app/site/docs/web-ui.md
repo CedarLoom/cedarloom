@@ -29,12 +29,16 @@ Config, Agents, Overview, Board, Queue, Owner steps, Setup, Shortcuts, Tasks and
 | Owner steps | `cedarloom todo`: the steps only you can take, each with its command or page. The app runs none of them.                                                                                            |
 | Setup       | `cedarloom doctor`: the checks of the plugin, gh, the accounts, free disk, the machine config, the rulesets and the watcher.                                                                        |
 | Shortcuts   | The usage report, the watcher's status and last log lines, `cedarloom list` and your pull requests labeled `needs-owner`; its buttons run `cedarloom poll`, `pause` and `resume`.                   |
-| Tasks       | `cedarloom tasks`: finished and running tasks with score, outcome, time to merge, rounds and tokens, by repository, model and period; each task's phases; weekly trends.                            |
+| Tasks       | `cedarloom tasks`: finished and running tasks with score, outcome, time to merge, rounds and tokens, by model and period; each task's phases; weekly trends.                                        |
 | Flow        | `cedarloom measures` and `tasks`, for the last 7, 30 or 90 days: median hours from claim to merge and your touches per merged change; pull requests opened against merged and jobs by kind per day. |
+
+The Filter under the navigation narrows Overview, Board, Queue, Tasks and Owner steps to the organizations and repositories you choose; with none chosen, they show everything. It offers what the current view holds, with the items of each, and shows a value alone as text. A note above the view says what its counts cover while a filter is on, and Clear filter shows everything again. The choice stays in the address, so a link shares it, and the next page you open without one starts from your last choice. Runs, Cost, Flow and Bench say that the filter does not apply to them.
 
 The screenshots show invented sample data and follow the theme of this site.
 
 ![The Board: ready issues in start order, two workers in progress, pull requests in review (one waits on a question for you) and the day's merges.](/img/screenshots/board-light.png#gh-light-mode-only)![The Board: ready issues in start order, two workers in progress, pull requests in review (one waits on a question for you) and the day's merges.](/img/screenshots/board-dark.png#gh-dark-mode-only)
+
+![The Board filtered to one repository: the note above it names the repository and how many items the counts cover.](/img/screenshots/board-filtered-light.png#gh-light-mode-only)![The Board filtered to one repository: the note above it names the repository and how many items the counts cover.](/img/screenshots/board-filtered-dark.png#gh-dark-mode-only)
 
 ![The Overview: the watcher's health, its work in progress and the open pull requests with their checks and merge state.](/img/screenshots/overview-light.png#gh-light-mode-only)![The Overview: the watcher's health, its work in progress and the open pull requests with their checks and merge state.](/img/screenshots/overview-dark.png#gh-dark-mode-only)
 

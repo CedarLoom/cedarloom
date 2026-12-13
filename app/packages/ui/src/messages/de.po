@@ -241,11 +241,11 @@ msgstr "{key, select, running {Läuft} owner {Wartet auf Sie} merged {Gemergt} c
 
 #. js-lingui-explicit-id
 msgid "ui.tasks.filter"
-msgstr "{filter, select, repo {Repository} model {Modell} status {Status} period {Zeitraum} sort {Sortierung} window {Zeitfenster} other {{filter}}}"
+msgstr "{filter, select, model {Modell} status {Status} period {Zeitraum} sort {Sortierung} window {Zeitfenster} other {{filter}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.tasks.all"
-msgstr "{filter, select, repo {Alle Repositorys} model {Alle Modelle} status {Alle Status} other {Alle}}"
+msgstr "{filter, select, model {Alle Modelle} status {Alle Status} other {Alle}}"
 
 #. js-lingui-explicit-id
 msgid "ui.tasks.period"
@@ -446,3 +446,35 @@ msgstr "Zur Bench hinzufügen"
 #. js-lingui-explicit-id
 msgid "ui.bench.legend"
 msgstr "Konfigurationen"
+
+#. js-lingui-explicit-id
+msgid "ui.filter"
+msgstr "Filter"
+
+#. js-lingui-explicit-id
+msgid "ui.filter.by"
+msgstr "{filter, select, org {Organisationen} repo {Repositorys} other {{filter}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.filter.all"
+msgstr "{filter, select, org {Alle Organisationen} repo {Alle Repositorys} other {Alle}}"
+
+#. js-lingui-explicit-id
+msgid "ui.filter.count"
+msgstr "{count, plural, one {# Eintrag} other {# Einträge}}"
+
+#. js-lingui-explicit-id
+msgid "ui.filter.clear"
+msgstr "Filter aufheben"
+
+#. js-lingui-explicit-id
+msgid "ui.filter.shown"
+msgstr "Gefiltert auf {names}: Zahlen und Listen umfassen {kept} von {total} Einträgen."
+
+#. js-lingui-explicit-id
+msgid "ui.filter.none"
+msgstr "Nichts in dieser Ansicht passt zum Filter."
+
+#. js-lingui-explicit-id
+msgid "ui.filter.unscoped"
+msgstr "Der Repository-Filter gilt nicht für diese Ansicht: Sie zeigt alle Repositorys."

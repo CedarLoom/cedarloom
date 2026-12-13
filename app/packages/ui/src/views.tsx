@@ -6,6 +6,7 @@ import {
   createRouter,
   Link,
   Outlet,
+  retainSearchParams,
   useLocation,
 } from '@tanstack/react-router';
 import {
@@ -38,6 +39,8 @@ import { text } from './message.ts';
 import { Overview } from './overview.tsx';
 import { OwnerSteps } from './owner-steps.tsx';
 import { Queue } from './queue.tsx';
+import { type ScopeSearch, scopeOf, searchOf } from './repo-filter.ts';
+import { OfferContext, RepoFilter, Unscoped } from './repo-scope.tsx';
 import { Run, Runs } from './runs.tsx';
 import { Setup } from './setup.tsx';
 import { Shortcuts } from './shortcuts.tsx';
@@ -47,15 +50,15 @@ import { Clock } from './when.tsx';
 
 // Each view's path, in its group of the navigation; a run's path falls under its view.
 const VIEWS = [
-  { to: '/overview', view: 'overview', group: 'work', icon: <Activity size={16} aria-hidden /> },
-  { to: '/board', view: 'board', group: 'work', icon: <SquareKanban size={16} aria-hidden /> },
-  { to: '/queue', view: 'queue', group: 'work', icon: <ListOrdered size={16} aria-hidden /> },
+  { to: '/overview', view: 'overview', group: 'work', filtered: true, icon: <Activity size={16} aria-hidden /> },
+  { to: '/board', view: 'board', group: 'work', filtered: true, icon: <SquareKanban size={16} aria-hidden /> },
+  { to: '/queue', view: 'queue', group: 'work', filtered: true, icon: <ListOrdered size={16} aria-hidden /> },
   { to: '/runs', view: 'runs', group: 'work', icon: <History size={16} aria-hidden /> },
-  { to: '/tasks', view: 'tasks', group: 'work', icon: <Gauge size={16} aria-hidden /> },
+  { to: '/tasks', view: 'tasks', group: 'work', filtered: true, icon: <Gauge size={16} aria-hidden /> },
   { to: '/cost', view: 'cost', group: 'work', icon: <Coins size={16} aria-hidden /> },
   { to: '/flow', view: 'flow', group: 'work', icon: <ChartColumn size={16} aria-hidden /> },
   { to: '/bench', view: 'bench', group: 'work', icon: <FlaskConical size={16} aria-hidden /> },
-  { to: '/steps', view: 'steps', group: 'work', icon: <ListTodo size={16} aria-hidden /> },
+  { to: '/steps', view: 'steps', group: 'work', filtered: true, icon: <ListTodo size={16} aria-hidden /> },
   { to: '/', view: 'doctor', group: 'setup', icon: <Stethoscope size={16} aria-hidden /> },
   { to: '/setup', view: 'setup', group: 'setup', icon: <Wrench size={16} aria-hidden /> },
   { to: '/config', view: 'config', group: 'setup', icon: <SlidersHorizontal size={16} aria-hidden /> },
@@ -110,6 +113,9 @@ const Shell = (): ReactNode => {
   const session: Session = root.useRouteContext({ select: (context) => context.session });
   const top = useLocation({ select: ({ pathname }) => `/${pathname.split('/')[1] ?? ''}` });
   const active = VIEWS.find(({ to }) => to === top);
+  const filtered = active !== undefined && 'filtered' in active;
+  // The references of the current view's items, which the filter offers; null where none offers them.
+  const [refs, setRefs] = useState<readonly string[] | null>(null);
   const main = useRef<HTMLElement>(null);
   const shown = useRef(top);
   useEffect(() => {
@@ -132,6 +138,7 @@ const Shell = (): ReactNode => {
       <header className="side">
         <Text className="brand">{text('ui.title')}</Text>
         <Nav />
+        <RepoFilter refs={refs} applies={filtered} />
         <ThemeSwitch className="theme" />
       </header>
       <main id="main" tabIndex={-1} ref={main}>
@@ -140,15 +147,23 @@ const Shell = (): ReactNode => {
             {text('ui.view', { view: active.view })}
           </Title>
         )}
+        {active?.group === 'work' && !filtered && <Unscoped />}
         <Clock now={Date.now}>
-          <Load request={session}>{({ csrf }) => <Opened csrf={csrf} />}</Load>
+          <OfferContext value={setRefs}>
+            <Load request={session}>{({ csrf }) => <Opened csrf={csrf} />}</Load>
+          </OfferContext>
         </Clock>
       </main>
     </div>
   );
 };
 
-const root = createRootRouteWithContext<{ session: Session }>()({ component: Shell });
+// The filter's scope stays in the address from view to view, so a link to a view shares it.
+const root = createRootRouteWithContext<{ session: Session }>()({
+  component: Shell,
+  validateSearch: (search: Record<string, unknown>): ScopeSearch => searchOf(scopeOf(search)),
+  search: { middlewares: [retainSearchParams(['org', 'repo'])] },
+});
 
 const runRoute = createRoute({
   getParentRoute: () => root,

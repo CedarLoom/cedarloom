@@ -889,4 +889,4 @@ export const ANSWERS: Record<string, unknown> = {
 };
 
 /** The task the task screenshot opens, and the run the run screenshot opens. */
-export const SHOWN = { task: `${TIDE}#101`, run: RUN };
+export const SHOWN = { task: `${TIDE}#101`, run: RUN, repo: TIDE };

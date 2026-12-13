@@ -1,0 +1,203 @@
+import { Button, CheckIcon, Group, MultiSelect, Stack, Text } from '@mantine/core';
+import { useNavigate, useSearch } from '@tanstack/react-router';
+import { Filter } from 'lucide-react';
+import { createContext, type ReactNode, use, useEffect } from 'react';
+import { text } from './message.ts';
+import {
+  inScope,
+  type Option,
+  optionsFor,
+  type Scope,
+  type ScopeSearch,
+  scopeOf,
+  searchOf,
+  withOrgs,
+} from './repo-filter.ts';
+
+// The last chosen scope as a query string, the default of a page opened without one.
+const STORED = 'cedarloom.scope';
+
+/** Puts the last chosen scope into an address that names none, before the router reads it. */
+export const restoreScope = (location: Location, history: History, storage: Storage): void => {
+  const url = new URL(location.href);
+  const stored = new URLSearchParams(storage.getItem(STORED) ?? '');
+  if (url.searchParams.has('org') || url.searchParams.has('repo') || stored.size === 0) return;
+  for (const [key, value] of stored) url.searchParams.set(key, value);
+  history.replaceState(history.state, '', url);
+};
+
+/** The scope of the address, and its change, which the address and the next page's default keep. */
+const useScope = (): { scope: Scope; choose: (scope: Scope) => void } => {
+  const scope = scopeOf(useSearch({ strict: false }));
+  const navigate = useNavigate();
+  const choose = (next: Scope): void => {
+    const search = searchOf(next);
+    localStorage.setItem(
+      STORED,
+      new URLSearchParams(
+        Object.entries(search).filter((entry): entry is [string, string] => entry[1] !== undefined),
+      ).toString(),
+    );
+    void navigate({ to: '.', search: (prev: ScopeSearch) => ({ ...prev, ...search }) });
+  };
+  return { scope, choose };
+};
+
+const EVERYTHING: Scope = { orgs: [], repos: [] };
+const isActive = ({ orgs, repos }: Scope): boolean => orgs.length > 0 || repos.length > 0;
+
+/** Where a view offers the references of its items, so the filter offers their organizations and repositories. */
+export const OfferContext = createContext<(refs: readonly string[] | null) => void>(() => undefined);
+
+/**
+ * A view's items under the scope: `children` gets whether it keeps a reference, the filter its options from `refs`, the
+ * references of every item, and a note above says what the figures count while a filter is on.
+ */
+export const Scoped = ({
+  refs,
+  children,
+}: {
+  refs: readonly string[];
+  children: (keep: (ref: string) => boolean) => ReactNode;
+}): ReactNode => {
+  const offer = use(OfferContext);
+  const { scope, choose } = useScope();
+  const key = refs.join(' ');
+  useEffect(() => {
+    offer(key === '' ? [] : key.split(' '));
+    return () => offer(null);
+  }, [offer, key]);
+  const keep = (ref: string): boolean => inScope(scope, ref);
+  const kept = refs.filter(keep).length;
+  return (
+    <>
+      {isActive(scope) && (
+        <Group className="filter-note" gap="xs" mb="md" wrap="nowrap">
+          <Filter size={14} aria-hidden />
+          <Text size="sm">
+            {kept === 0
+              ? text('ui.filter.none')
+              : text('ui.filter.shown', { names: namesOf(scope), kept, total: refs.length })}
+          </Text>
+          {kept === 0 && (
+            <Button size="compact-sm" variant="default" onClick={() => choose(EVERYTHING)}>
+              {text('ui.filter.clear')}
+            </Button>
+          )}
+        </Group>
+      )}
+      {children(keep)}
+    </>
+  );
+};
+
+/** On a view the filter does not narrow, a note that says so while it is on. */
+export const Unscoped = (): ReactNode =>
+  isActive(useScope().scope) && (
+    <Text className="filter-note" size="sm" mb="md">
+      {text('ui.filter.unscoped')}
+    </Text>
+  );
+
+const namesOf = ({ orgs, repos }: Scope): string => [...orgs, ...repos].join(', ');
+
+interface Choosing {
+  filter: 'org' | 'repo';
+  options: Option[];
+  value: string[];
+  choose: (value: string[]) => void;
+}
+
+const Picker = ({ filter, options, value, choose }: Choosing): ReactNode => {
+  const counts = new Map(options.map((option) => [option.value, option.count]));
+  return (
+    <MultiSelect
+      label={text('ui.filter.by', { filter })}
+      placeholder={value.length === 0 ? text('ui.filter.all', { filter }) : undefined}
+      data={options.map((option) => option.value)}
+      value={value}
+      onChange={choose}
+      searchable
+      size="sm"
+      comboboxProps={{ width: 'max-content', position: 'bottom-start' }}
+      renderOption={({ option, checked = false }) => (
+        <Group gap="xs" wrap="nowrap" w="100%">
+          {checked ? <CheckIcon size={10} /> : <span className="filter-check" />}
+          <span className="filter-name">{option.label}</span>
+          <Text span size="xs" c="dimmed">
+            {text('ui.filter.count', { count: counts.get(option.value) ?? 0 })}
+          </Text>
+        </Group>
+      )}
+    />
+  );
+};
+
+// A filter the data leaves one value of, as text: there is nothing to choose.
+const Fixed = ({ filter, value }: { filter: 'org' | 'repo'; value: string }): ReactNode => (
+  <Stack gap={0}>
+    <Text size="sm" fw={500}>
+      {text('ui.filter.by', { filter })}
+    </Text>
+    <Text size="sm" c="dimmed">
+      {value}
+    </Text>
+  </Stack>
+);
+
+// A picker while there is a choice or a chosen value; one value as text; none without data.
+const FilterOf = ({ filter, options, value, choose }: Choosing): ReactNode => {
+  if (options.length > 1 || value.length > 0) {
+    return <Picker filter={filter} options={options} value={value} choose={choose} />;
+  }
+  const [only] = options;
+  return only !== undefined && filter === 'repo' ? <Fixed filter={filter} value={only.value} /> : null;
+};
+
+/**
+ * The organization and repository filter of every view: its options are those of the current view's items, `refs`, or
+ * null on a view it does not apply to, which shows the chosen scope as text.
+ */
+export const RepoFilter = ({ refs, applies }: { refs: readonly string[] | null; applies: boolean }): ReactNode => {
+  const { scope, choose } = useScope();
+  const options = optionsFor(refs ?? [], scope);
+  return (
+    <div className="filter" role="group" aria-labelledby="filter-label">
+      <span id="filter-label" className="nav-label">
+        {text('ui.filter')}
+      </span>
+      <Stack gap="xs">
+        {applies ? (
+          <>
+            <FilterOf
+              filter="org"
+              options={options.orgs}
+              value={scope.orgs}
+              choose={(orgs) => choose(withOrgs(scope, orgs))}
+            />
+            <FilterOf
+              filter="repo"
+              options={options.repos}
+              value={scope.repos}
+              choose={(repos) => choose({ ...scope, repos })}
+            />
+            {options.repos.length === 0 && !isActive(scope) && (
+              <Text size="sm" c="dimmed">
+                {text('ui.filter.all', { filter: 'repo' })}
+              </Text>
+            )}
+          </>
+        ) : (
+          <Text size="sm" c={isActive(scope) ? 'var(--cl-ink)' : 'dimmed'}>
+            {isActive(scope) ? namesOf(scope) : text('ui.filter.all', { filter: 'repo' })}
+          </Text>
+        )}
+        {isActive(scope) && (
+          <Button size="compact-sm" variant="default" onClick={() => choose(EVERYTHING)}>
+            {text('ui.filter.clear')}
+          </Button>
+        )}
+      </Stack>
+    </div>
+  );
+};

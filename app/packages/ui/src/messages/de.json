@@ -281,6 +281,26 @@
       ]
     ],
     "ui.empty": ["Keine."],
+    "ui.filter": ["Filter"],
+    "ui.filter.all": [
+      ["filter", "select", { "org": ["Alle Organisationen"], "repo": ["Alle Repositorys"], "other": ["Alle"] }]
+    ],
+    "ui.filter.by": [
+      ["filter", "select", { "org": ["Organisationen"], "repo": ["Repositorys"], "other": [["filter"]] }]
+    ],
+    "ui.filter.clear": ["Filter aufheben"],
+    "ui.filter.count": [["count", "plural", { "one": ["#", " Eintrag"], "other": ["#", " Einträge"] }]],
+    "ui.filter.none": ["Nichts in dieser Ansicht passt zum Filter."],
+    "ui.filter.shown": [
+      "Gefiltert auf ",
+      ["names"],
+      ": Zahlen und Listen umfassen ",
+      ["kept"],
+      " von ",
+      ["total"],
+      " Einträgen."
+    ],
+    "ui.filter.unscoped": ["Der Repository-Filter gilt nicht für diese Ansicht: Sie zeigt alle Repositorys."],
     "ui.findings": ["Befunde"],
     "ui.flow.section": [
       [
@@ -436,13 +456,7 @@
     "ui.steps.script": [
       "Dieser Befehl schreibt alle offenen Schritte als ein Bash-Skript, das jeden Schritt erneut prüft und vor dem Ausführen nachfragt:"
     ],
-    "ui.tasks.all": [
-      [
-        "filter",
-        "select",
-        { "repo": ["Alle Repositorys"], "model": ["Alle Modelle"], "status": ["Alle Status"], "other": ["Alle"] }
-      ]
-    ],
+    "ui.tasks.all": [["filter", "select", { "model": ["Alle Modelle"], "status": ["Alle Status"], "other": ["Alle"] }]],
     "ui.tasks.back": ["Alle Aufgaben"],
     "ui.tasks.duration": [["unit", "select", { "minutes": [["amount"], " Min."], "other": [["amount"], " Std."] }]],
     "ui.tasks.filter": [
@@ -450,7 +464,6 @@
         "filter",
         "select",
         {
-          "repo": ["Repository"],
           "model": ["Modell"],
           "status": ["Status"],
           "period": ["Zeitraum"],

@@ -5,6 +5,7 @@ import { Choice } from './choice.tsx';
 import { Listing } from './listing.tsx';
 import { focused, Load } from './load.tsx';
 import { text } from './message.ts';
+import { Scoped } from './repo-scope.tsx';
 import { itemOf } from './starts.tsx';
 import { statusText, TaskDetail } from './task.tsx';
 import { durationText, numberText, tokensText } from './task-format.ts';
@@ -32,7 +33,7 @@ import { Trends } from './trends.tsx';
 // A task's key: a task names its repository and its issue or pull request, else it is a job's of its own with its start.
 const keyOf = (task: Task): string => `${task.repo} ${String(task.issue)} ${String(task.pr)} ${task.start}`;
 
-type Shown = { repo: string; model: string; status: '' | Status; period: Period; order: Order };
+type Shown = { model: string; status: '' | Status; period: Period; order: Order };
 
 // '' for all, then each value once, sorted.
 const allOf = (values: readonly string[]): string[] => ['', ...new Set(values.toSorted())];
@@ -47,13 +48,6 @@ const Filters = ({
   show: (change: Partial<Shown>) => void;
 }): ReactNode => (
   <Group align="flex-end">
-    <Choice
-      name={text('ui.tasks.filter', { filter: 'repo' })}
-      value={shown.repo}
-      values={allOf(tasks.map((task) => task.repo))}
-      label={(repo) => repo || text('ui.tasks.all', { filter: 'repo' })}
-      choose={(repo) => show({ repo })}
-    />
     <Choice
       name={text('ui.tasks.filter', { filter: 'model' })}
       value={shown.model}
@@ -109,7 +103,7 @@ const taskRow = (task: Task, open: (key: string) => void, left: string | null): 
 const Dashboard = ({ tasks, client }: { tasks: Task[]; client: Api }): ReactNode => {
   // When the read arrived: the shares of a running task are those of that time.
   const [now] = useState(Date.now);
-  const [shown, setShown] = useState<Shown>({ repo: '', model: '', status: '', period: 'all', order: 'newest' });
+  const [shown, setShown] = useState<Shown>({ model: '', status: '', period: 'all', order: 'newest' });
   const [open, setOpen] = useState<string | null>(null);
   // The task left for the list: its button takes the focus back.
   const [left, setLeft] = useState<string | null>(null);
@@ -148,5 +142,11 @@ const Dashboard = ({ tasks, client }: { tasks: Task[]; client: Api }): ReactNode
  * and the weekly trends work on that read, without another request.
  */
 export const Tasks = ({ client }: { client: Api }): ReactNode => (
-  <Load request={() => client.GET('/api/tasks')}>{({ tasks }) => <Dashboard tasks={tasks} client={client} />}</Load>
+  <Load request={() => client.GET('/api/tasks')}>
+    {({ tasks }) => (
+      <Scoped refs={tasks.map(({ repo }) => repo)}>
+        {(keep) => <Dashboard tasks={tasks.filter(({ repo }) => keep(repo))} client={client} />}
+      </Scoped>
+    )}
+  </Load>
 );

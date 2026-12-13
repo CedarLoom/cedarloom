@@ -55,17 +55,16 @@ export type Status = (typeof STATUS_NAMES)[number];
 export const statusOf = (task: Task): string =>
   task.outcome ?? (task.phases.owner.at(-1)?.end === null ? 'owner' : 'running');
 
-/** The tasks of a repository, a model and a status ('' for all) that ended within the period before `now`, or still run. */
+/** The tasks of a model and a status ('' for all) that ended within the period before `now`, or still run. */
 export const filtered = (
   tasks: readonly Task[],
-  { repo, model, status, period }: { repo: string; model: string; status: '' | Status; period: Period },
+  { model, status, period }: { model: string; status: '' | Status; period: Period },
   now: number,
 ): Task[] => {
   const days = PERIODS[period];
   const from = days === null ? '' : new Date(now - days * DAY_MS).toISOString();
   return tasks.filter(
     (task) =>
-      (repo === '' || task.repo === repo) &&
       (model === '' || modelsOf(task).includes(model)) &&
       (status === '' || statusOf(task) === status) &&
       (task.end === null || task.end >= from),
