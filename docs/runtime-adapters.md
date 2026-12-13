@@ -22,7 +22,7 @@ The user config's `runtime` key ([Config](watcher-config.md#keys)) picks the run
 
 ## Command
 
-An adapter is one command with four subcommands, and a fifth, `continue`, where it reports a `limit` end; the watcher also calls `continue` for a run it stopped at its usage cap, and starts the next run from `origin` where `continue` fails. Each prints one JSON object on stdout. A usage or runtime error prints a message on stderr and exits 2. A `start` or `continue` the host refuses for the worker's permission mode on its signed-in account, or for its CLI's version, prints the reason on stderr and exits 3: the watcher then starts no worker on that host until it restarts ([Worker cap](watcher-start-order.md#worker-cap)).
+An adapter is one command with four subcommands, and a fifth, `continue`, where it reports a `limit` end; the watcher also calls `continue` for a run it stopped at its usage cap, and starts the next run from `origin` where `continue` fails other than by a refusal (exit 3). Each prints one JSON object on stdout. A usage or runtime error prints a message on stderr and exits 2. A `start` or `continue` the host refuses for the worker's permission mode on its signed-in account, or for its CLI's version, prints the reason on stderr and exits 3: the watcher then starts no worker on that host until it restarts ([Worker cap](watcher-start-order.md#worker-cap)).
 
 | Subcommand | Arguments | Prints |
 |---|---|---|

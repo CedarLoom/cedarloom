@@ -55,8 +55,9 @@ import { brief, changedOwners, codeOwners, conflicted, countLine, decide, failed
 // continue failed, so it ends as a worker that failed; quick: a follow-up that crashed within QUICK_MINUTES of its start, decided at the first read of its end; first: the first run's id of a job that continued, which its ended event names;
 // refused: its status read it as a start its host refused; cap: its usage cap in tokens, which its brief names (usageCap); capped: the
 // watcher stopped it as one out of time once its tokens passed cap; prTried: openAfter5xx ran its one `gh pr create` for it;
-// continued: the next run on its pull request took over its worktree and job folder (startWorker), so nothing of it is left to check.
-type Job = { job: string; runtime: string; repo: string; queued?: true; pr?: number; alerts?: string[]; red?: string; followUp?: boolean; conflict?: boolean; resumed?: string; issue?: number; closesIssue?: true; host?: Host; model?: string; effort?: string; outcome?: true; closed?: true; worktree?: string; temp?: string; ready?: string; outOfTime?: boolean; stalled?: true; schedule?: Run; branch: string; started: string; count?: string; handled?: boolean; asked?: boolean; waits?: boolean; stopped?: boolean; ended?: boolean; role?: Role; limited?: true; stuck?: true; first?: string; refused?: true; quick?: boolean; cap?: number; capped?: true; prTried?: true; continued?: true };
+// continued: the next run on its pull request took over its worktree and job folder (startWorker), so nothing of it is left to check;
+// head: a follow-up's start head, which its brief names.
+type Job = { job: string; runtime: string; repo: string; queued?: true; pr?: number; alerts?: string[]; red?: string; followUp?: boolean; conflict?: boolean; resumed?: string; issue?: number; closesIssue?: true; host?: Host; model?: string; effort?: string; outcome?: true; closed?: true; worktree?: string; temp?: string; ready?: string; outOfTime?: boolean; stalled?: true; schedule?: Run; branch: string; started: string; count?: string; handled?: boolean; asked?: boolean; waits?: boolean; stopped?: boolean; ended?: boolean; role?: Role; limited?: true; stuck?: true; first?: string; refused?: true; quick?: boolean; cap?: number; capped?: true; prTried?: true; continued?: true; head?: string };
 // limit: the run stopped at its host's usage limit, with the reset its output named; refused: the host refused the worker's work, a
 // failed status that ends as a refused start (docs/runtime-adapters.md#command).
 type Limit = { host: Host; resetsAt: string | null };
@@ -371,8 +372,9 @@ export function cappedRun<J extends Pick<Job, 'repo' | 'pr' | 'capped' | 'handle
   return last?.capped && last.handled ? last : null;
 }
 
-// The section a brief gets, before its limits, when its run continues in a capped run's worktree.
-const continuesCapped = (branch: string) => `## Capped run\n\nYou continue in the worktree of the earlier run on this pull request, which the watcher stopped at its usage cap: it holds that run's commits not yet pushed and its uncommitted edits, and may be behind \`origin/${branch}\`. Keep that work: finish and commit it, merge \`origin/${branch}\` in when it moved (never rebase), and go on with the steps above. Your start head stays the one the steps name.`;
+// The section a brief gets, before its limits, when its run continues in the worktree of capped (cappedRun). Its start head is the
+// capped run's, so its recheck also reads the commits that run pushed before its own review.
+const continuesCapped = (branch: string, capped: Pick<Job, 'head'>) => `## Capped run\n\nYou do not run at \`origin/${branch}\`: you continue in the worktree of the earlier run on this pull request, which the watcher stopped at its usage cap. It holds that run's commits not yet pushed and its uncommitted edits, and may be behind \`origin/${branch}\`, which the watcher fetched. Keep that work: finish and commit it, merge \`origin/${branch}\` in when it moved (never rebase), and go on with the steps above. ${capped.head ? `Your start head is ${capped.head}, the earlier run's.` : 'Your start head stays the one the steps name.'}`;
 
 // Starts a worker in the user config's runtime with text and its limits (limitsBlock) as its brief, in its workerPermissionMode (and terminalCommand for the
 // terminal runtime, worktreesBesideClone for BESIDE_CLONE, workers.plugins for PLUGINS) on the build candidate admitted() picked (room), and records it with its
@@ -388,8 +390,8 @@ function startWorker(clone: string, text: string, job: Omit<Job, 'job' | 'starte
   try { cap = usageCap(readTasks(TASKS), kindOf(job)); } catch (e) { log(`${job.repo}: tasks.jsonl not read, ${job.branch} starts without a usage cap: ${message(e)}`); }
   // The time before the adapter's start, so the brief's stop time is never later than the one late() counts from the recorded start.
   const limits = limitsBlock(job, Date.now(), poll.cfg.scheduleHours, cap);
-  const write = (continues: boolean) => writeFileSync(file, `${text.trimEnd()}\n\n${continues ? `${continuesCapped(job.branch)}\n\n` : ''}${limits}`);
-  write(capped !== null);
+  const write = (into: Job | null) => writeFileSync(file, `${text.trimEnd()}\n\n${into ? `${continuesCapped(job.branch, into)}\n\n` : ''}${limits}`);
+  write(capped);
   try {
     const { terminalCommand, worktreesBesideClone } = poll.cfg;
     let runtime = poll.cfg.runtime;
@@ -399,14 +401,15 @@ function startWorker(clone: string, text: string, job: Omit<Job, 'job' | 'starte
     let started: { job: string; worktree?: unknown } | null = null;
     if (capped) {
       try {
-        started = adapter(capped.runtime, 'continue', capped.job, '--brief-file', file, ...worker, ...pluginArgs(capped.runtime, poll.cfg.workers)) as { job: string; worktree?: unknown };
+        const out = adapter(capped.runtime, 'continue', capped.job, '--brief-file', file, ...worker, ...pluginArgs(capped.runtime, poll.cfg.workers)) as { job: string; worktree?: unknown; left?: unknown };
+        started = out;
         runtime = capped.runtime;
         capped.continued = true;
-        log(`${job.repo}#${job.pr}: worker ${started.job} continues in the worktree of capped worker ${capped.job}`);
+        log(`${job.repo}#${job.pr}: worker ${out.job} continues in the worktree of capped worker ${capped.job}${typeof out.left === 'string' ? `; its old job folder stays: ${out.left}` : ''}`);
       } catch (e) {
         if ((e as { status?: unknown }).status === 3) throw e;
         log(`${job.repo}#${job.pr}: capped worker ${capped.job} not continued, the next worker starts from origin: ${message(e)}`);
-        write(false);
+        write(null);
       }
     }
     started ??= adapter(runtime, 'start', '--repo', clone, '--branch', job.branch, ...(base === undefined ? [] : ['--base', base]), '--brief-file', file, ...worker,
@@ -470,10 +473,11 @@ const failedLogs = (runs: WorkflowRun[]): StepLog[] => runs.flatMap((r) => r.job
 
 // d.signed: the rules of the base require signed commits; d.logs: the failed steps of the head's runs.
 function startFollowUp(repo: string, clone: string, pr: Pr, d: Extract<Decision, { action: 'follow-up' }> & { signed: boolean; logs: StepLog[] }, room: { candidate: Candidate | null; role: Role }, poll: Poll) {
-  // The adapter fetches the head only: a conflict's merge needs origin's base as it is now, also in a clone made just before.
-  if (!BRANCH.test(pr.baseRefName)) throw new Error('the base branch has no plain name');
-  hookFreeGit(clone)('fetch', '--quiet', 'origin', `+refs/heads/${pr.baseRefName}:refs/remotes/origin/${pr.baseRefName}`);
-  const job = startWorker(clone, brief({ repo, pr, ...d }), { repo, pr: pr.number, followUp: true, ...(conflicted(d.reasons) ? { conflict: true } : {}), branch: pr.headRefName, count: countLine(d) }, undefined, room, poll, cappedRun(poll.jobs, repo, pr.number));
+  // The adapter's start fetches the head only: a conflict's merge needs origin's base as it is now, also in a clone made just before. Its
+  // continue fetches nothing: a worker that continues a capped run (cappedRun) merges in the head as it is now.
+  if (!BRANCH.test(pr.baseRefName) || !BRANCH.test(pr.headRefName)) throw new Error('a branch has no plain name');
+  hookFreeGit(clone)('fetch', '--quiet', 'origin', `+refs/heads/${pr.baseRefName}:refs/remotes/origin/${pr.baseRefName}`, `+refs/heads/${pr.headRefName}:refs/remotes/origin/${pr.headRefName}`);
+  const job = startWorker(clone, brief({ repo, pr, ...d }), { repo, pr: pr.number, followUp: true, ...(conflicted(d.reasons) ? { conflict: true } : {}), branch: pr.headRefName, count: countLine(d), head: pr.headRefOid }, undefined, room, poll, cappedRun(poll.jobs, repo, pr.number));
   // Counted once the worker runs, so a start that failed costs no attempt; a failed post is posted again next poll (cycle).
   try { countJob(job, poll.jobs); } catch (e) { log(`${repo}#${pr.number}: count comment not posted yet: ${message(e)}`); }
 }

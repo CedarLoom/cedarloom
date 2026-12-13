@@ -139,6 +139,34 @@ test('watcher merge: a real conflict starts a worker, its conflict follow-up hel
   assert.ok(!lines.some((l) => l.includes('in code')), lines.join('\n'));
 });
 
+test('watcher merge: a capped run continues: the conflict follow-up of #8 takes over the worktree of its capped worker through continue', () => {
+  // An adapter that records each call and the brief continue gets; the capped worker's job is gone once continue moved it.
+  const recording = join(root, 'continuing.mjs'), log = join(root, 'continuing.log');
+  writeFileSync(log, '');
+  writeFileSync(recording, `import { appendFileSync, readFileSync } from 'node:fs';
+const args = process.argv.slice(2);
+appendFileSync(${JSON.stringify(log)}, JSON.stringify({ args, brief: args[0] === 'continue' ? readFileSync(args[args.indexOf('--brief-file') + 1], 'utf8') : null }) + '\\n');
+console.log(JSON.stringify(args[0] === 'continue' ? { job: 'next', worktree: '/w/next', branch: 'feat/8-x' } : { job: args[1], status: 'running', result: null }));
+`);
+  const capped = { job: 'capped', runtime: recording, repo: 'o/a', pr: 8, followUp: true, conflict: true, branch: 'feat/8-x', started: '2026-12-08T10:00:00Z', head: 'e'.repeat(40), outOfTime: true, capped: true, handled: true, outcome: true };
+  writeFileSync(join(dir, 'jobs.json'), JSON.stringify([capped]));
+  // A home that does not exist: the host check cannot read the machine and allows 2, whatever this machine's load; git keeps its config.
+  Object.assign(process.env, { HOME: join(root, 'none'), GIT_CONFIG_GLOBAL: join(root, '.gitconfig') });
+  let lines;
+  try { lines = conflicting(8); } finally {
+    process.env.HOME = root;
+    delete process.env.GIT_CONFIG_GLOBAL;
+  }
+  const [call, ...more] = readFileSync(log, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
+  assert.deepEqual([call.args.slice(0, 3), call.args[4], more.filter((c) => c.args[0] !== 'status')], [['continue', 'capped', '--brief-file'], '--host', []], lines.join('\n'));
+  assert.ok(call.brief.startsWith('# CedarLoom conflict follow-up: o/a#8'));
+  assert.ok(call.brief.includes(`## Capped run\n\nYou do not run at \`origin/feat/8-x\``));
+  assert.ok(call.brief.includes(`Your start head is ${'e'.repeat(40)}, the earlier run's.`));
+  const [old, next] = JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8'));
+  assert.deepEqual([old.job, old.continued], ['capped', true]);
+  assert.deepEqual([next.job, next.runtime, next.worktree, next.followUp, next.conflict, next.head], ['next', recording, '/w/next', true, true, tip('feat/8-x')]);
+});
+
 test('watcher reviews: a single owner needs-owner pull request gets no comment, and one log line per head', () => {
   // o/a is a user's repository, and its owner o opened #9: nobody but the author to ask for a review.
   const head = 'c'.repeat(40);
