@@ -1686,10 +1686,13 @@ function pollLeftover(poll: Poll, repos: [string, string | undefined][]) {
   // The bench's suite and the clone it runs in: the watched repository its tasks name as owner/repo#n.
   let bench: { suite: Suite; file: string; clone: () => string; runs: number } | null = null;
   if (features.bench) {
-    const found = userSuite('default');
+    // An invalid suite file holds the bench run only: the scoring batch still gets its turn.
+    let found: ReturnType<typeof userSuite> = null, invalid: string | null = null;
+    try { found = userSuite('default'); } catch (e) { invalid = message(e); }
     const named = [...new Set(found?.suite.tasks.map((t) => ENTRY.exec(t.title)?.[1]?.toLowerCase()) ?? [])];
     const entry = named.length === 1 ? repos.find(([repo]) => repo.toLowerCase() === named[0]) : undefined;
-    if (!found) note(poll, `${at} bench`, 'no default suite in the user suite folder (cedarloom bench add)');
+    if (invalid !== null) note(poll, `${at} bench`, invalid);
+    else if (!found) note(poll, `${at} bench`, 'no default suite in the user suite folder (cedarloom bench add)');
     else if (!entry) note(poll, `${at} bench`, 'the default suite names no one watched repository in its task titles (owner/repo#n)');
     else if (isPaused(cfg, entry[0])) note(poll, `${at} bench`, `held: ${PAUSED}`);
     else {
