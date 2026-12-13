@@ -62,3 +62,32 @@ test('watcher usage limit: a worker that `cedarloom stop` found ended at its lim
   const [job] = JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8'));
   assert.deepEqual([job.job, job.stopped, job.limited], ['old', true, undefined]);
 });
+
+// A Claude reading: the signed-in account at 60% of its weekly line of 100, so 40% weekly room, whose 7-day window resets in hours.
+const HOUR = 3_600_000;
+const reading = (now, hours) => ({ state: 'on', hosts: [{ host: 'claude', reader: 'cswap', state: 'read', accounts: [{ host: 'claude', id: '1', active: true, disabled: false, status: 'ok', age: 0, five: { pct: 0, resetsAt: now + HOUR }, seven: { pct: 60, resetsAt: now + hours * HOUR }, models: {} }] }] });
+const lines = { fiveHour: 90, weekly: 100 };
+const rate = { b5: 1, b7: 1 };
+
+test('watcher leftover: bench on expiring room: 40% weekly room 6 hours before its reset queues one bench run, 3 days before it none', async () => {
+  const { keptOf, leftover, nextRun } = await import('../watcher/leftover.mts');
+  const now = Date.parse('2099-12-01T08:00:00.000Z');
+  const kept = keptOf({});
+  // Two build workers at 1 point per worker-hour could use 12 of the 40 points in 6 hours, 144 in 3 days.
+  const soon = leftover(reading(now, 6), 'claude', rate, 2, lines, now);
+  assert.deepEqual(nextRun(kept, { left: soon, runs: 1 }, null), { kind: 'bench', model: null, hours: 1.5 });
+  assert.equal(nextRun({ ...kept, used: { bench: now + 6 * HOUR } }, { left: soon, runs: 1 }, null), null);
+  assert.equal(nextRun(kept, { left: leftover(reading(now, 72), 'claude', rate, 2, lines, now), runs: 1 }, null), null);
+});
+
+test('watcher leftover: bench on new model: a Claude row models.json gains queues one bench run for that model', async () => {
+  const { claudeModels, keptOf, leftover, nextRun, withModels } = await import('../watcher/leftover.mts');
+  const now = Date.parse('2099-12-01T08:00:00.000Z');
+  const grades = (rows) => ({ grades: { claude: rows, codex: { frontier: { model: 'gpt-6.2-sol' } } } });
+  const before = grades({ frontier: { model: 'opus' }, standard: { model: 'sonnet' }, fast: { model: 'haiku' } });
+  const first = withModels(keptOf({}), claudeModels(before), true);
+  assert.deepEqual(first, { seen: ['opus', 'sonnet', 'haiku'], pending: [], used: {} });
+  const added = withModels(first, claudeModels(grades({ frontier: { model: 'opus' }, next: { model: 'fable' }, standard: { model: 'sonnet' }, fast: { model: 'haiku' } })), true);
+  assert.deepEqual(added.pending, ['fable']);
+  assert.deepEqual(nextRun(added, { left: leftover(reading(now, 6), 'claude', rate, 2, lines, now), runs: 1 }, null), { kind: 'bench', model: 'fable', hours: 1.5 });
+});
