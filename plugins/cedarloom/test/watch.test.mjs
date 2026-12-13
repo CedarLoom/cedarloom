@@ -496,12 +496,12 @@ test('watcher rate gate: hold stops every GitHub call until its time and names t
     if (name === 'limited') throw Object.assign(new Error('failed'), { stderr: 'gh: API rate limit already exceeded for user ID 1. (HTTP 403)' });
     return 'ok';
   }, () => {}, () => clock);
-  call.hold(clock + 600_000);
+  assert.equal(call.hold(clock + 600_000), true);
   assert.throws(() => call('a'), /^Error: GitHub calls paused until 2026-12-13T21:10:00.000Z to keep the GitHub budget$/);
   clock += 600_000;
   assert.equal(call('b'), 'ok');
   assert.throws(() => call('limited'));
-  call.hold(clock + 30_000);
+  assert.equal(call.hold(clock + 30_000), false);
   assert.equal(call.why(), 'after a rate limit');
 });
 

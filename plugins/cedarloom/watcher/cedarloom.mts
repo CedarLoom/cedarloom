@@ -2967,8 +2967,7 @@ async function run(level: LogLevel) {
     const wait = after ? pace(budgetsOf(before, after), Date.now()) : POLL;
     before = after;
     if (after) log(`GitHub budget: core ${after.core.remaining} of ${after.core.limit} left, GraphQL ${after.graphql.remaining} of ${after.graphql.limit}`, 'debug');
-    if (after && wait > POLL && !ghRun.paused()) log(`GitHub budget short: no GitHub call for ${Math.ceil(wait / 60_000)} minutes, core ${after.core.remaining} of ${after.core.limit} left until ${new Date(after.core.reset).toISOString()}, GraphQL ${after.graphql.remaining} of ${after.graphql.limit} until ${new Date(after.graphql.reset).toISOString()}`, 'warn');
-    if (wait > POLL) ghRun.hold(Date.now() + wait);
+    if (after && wait > POLL && ghRun.hold(Date.now() + wait)) log(`GitHub budget short: no GitHub call for ${Math.ceil(wait / 60_000)} minutes, core ${after.core.remaining} of ${after.core.limit} left until ${new Date(after.core.reset).toISOString()}, GraphQL ${after.graphql.remaining} of ${after.graphql.limit} until ${new Date(after.graphql.reset).toISOString()}`, 'warn');
     await wake.sleep(POLL, HINT_GAP);
   }
 }

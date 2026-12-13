@@ -667,8 +667,8 @@ const RATE_WAIT = 60_000;
 const RATE_WAIT_MAX = 60 * 60_000;
 
 // gh calls through run that, after a rate limit, make no GitHub call until the wait has passed; log gets one line per limit, and
-// paused() says whether the wait still runs, why() why: after a rate limit, or to keep the budget, which hold(at) sets until at. A call
-// that succeeds resets the wait.
+// paused() says whether the wait still runs, why() why: after a rate limit, or to keep the budget, which hold(at) sets until at and
+// says whether it moved the end. A call that succeeds resets the wait.
 export function rateGate<A extends unknown[]>(run: (...args: A) => string, log: (line: string) => void, now: () => number = Date.now) {
   let until = 0;
   let wait = RATE_WAIT;
@@ -676,9 +676,10 @@ export function rateGate<A extends unknown[]>(run: (...args: A) => string, log: 
   const paused = () => now() < until;
   const why = () => reason;
   const hold = (at: number) => {
-    if (at <= until) return;
+    if (at <= until) return false;
     until = at;
     reason = 'to keep the GitHub budget';
+    return true;
   };
   const call = (...args: A) => {
     if (paused()) throw new Error(`GitHub calls paused until ${new Date(until).toISOString()} ${reason}`);
