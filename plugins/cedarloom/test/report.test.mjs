@@ -88,17 +88,17 @@ else { process.stderr.write('HTTP 404: Not Found'); process.exit(1); }
   // ready issues held twice for usage around that start; a start waits behind a paused-looking key and a host tried two models, the last
   // one full at its ceiling: worker cap both.
   writeFileSync(join(watcher, 'watcher.log'), [
-    '2026-11-02T09:00:00.000Z acme/widget#5: not picked: blocked by #4, behind acme/widget#3',
-    '2026-11-02T09:05:00.000Z acme/widget ready issues: held: host: claude opus: limit 2, full; claude usage unknown (x); usage-5h: claude 5-hour room 40 points',
-    '2026-11-02T09:10:00.000Z acme/widget#5: not picked: #9 changes hot file docs/a.md',
-    '2026-11-02T09:12:00.000Z acme/widget#5: not picked: #9 changes hot file docs/a.md, behind acme/widget#4',
-    '2026-11-02T09:20:00.000Z acme/widget ready issues: picked #5',
-    '2026-11-02T09:20:00.000Z acme/widget#5: build worker 1234 started on feat/5-x',
-    '2026-11-02T09:30:00.000Z acme/widget ready issues: held: host: claude opus: limit 2; usage-7d: claude 7-day room 1 points',
-    '2026-11-02T09:40:00.000Z acme/widget#5: not picked: #9 changes hot file docs/a.md',
-    '2026-11-02T09:50:00.000Z acme/paused-tools#2: not picked: it waits for room under the worker cap, behind acme/paused-tools#1',
-    '2026-11-02T09:55:00.000Z acme/tool ready issues: held: host: claude opus: limit 2, full; usage-5h: claude 5-hour room 0 points; codex gpt-5: limit 2, full; ceiling: ceiling 2; 2 worker jobs running',
-    '2026-11-03T09:10:00.000Z acme/tool#6: not picked: blocked by #4',
+    '2026-11-02T09:00:00.000Z info acme/widget#5: not picked: blocked by #4, behind acme/widget#3',
+    '2026-11-02T09:05:00.000Z info acme/widget ready issues: held: host: claude opus: limit 2, full; claude usage unknown (x); usage-5h: claude 5-hour room 40 points',
+    '2026-11-02T09:10:00.000Z info acme/widget#5: not picked: #9 changes hot file docs/a.md',
+    '2026-11-02T09:12:00.000Z info acme/widget#5: not picked: #9 changes hot file docs/a.md, behind acme/widget#4',
+    '2026-11-02T09:20:00.000Z info acme/widget ready issues: picked #5',
+    '2026-11-02T09:20:00.000Z info acme/widget#5: build worker 1234 started on feat/5-x',
+    '2026-11-02T09:30:00.000Z info acme/widget ready issues: held: host: claude opus: limit 2; usage-7d: claude 7-day room 1 points',
+    '2026-11-02T09:40:00.000Z info acme/widget#5: not picked: #9 changes hot file docs/a.md',
+    '2026-11-02T09:50:00.000Z info acme/paused-tools#2: not picked: it waits for room under the worker cap, behind acme/paused-tools#1',
+    '2026-11-02T09:55:00.000Z info acme/tool ready issues: held: host: claude opus: limit 2, full; usage-5h: claude 5-hour room 0 points; codex gpt-5: limit 2, full; ceiling: ceiling 2; 2 worker jobs running',
+    '2026-11-03T09:10:00.000Z info acme/tool#6: not picked: blocked by #4',
     'not a log line',
   ].join('\n'));
   const r = spawnSync(process.execPath, [SCRIPT, '--since', 'all'], { env: { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`, CLAUDE_CONFIG_DIR: FIXTURES, CODEX_HOME: join(FIXTURES, 'codex'), HOME: root, XDG_STATE_HOME: join(root, 'state'), XDG_CONFIG_HOME: join(root, 'config') }, encoding: 'utf8' });

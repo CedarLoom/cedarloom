@@ -1,5 +1,37 @@
 # Changelog
 
+## [0.33.0](https://github.com/CedarLoom/cedarloom/compare/cedarloom-v0.32.0...cedarloom-v0.33.0) (2026-12-13)
+
+
+### Features
+
+* **watcher:** areas plan a monorepo's projects apart, with limits per area ([#1263](https://github.com/CedarLoom/cedarloom/issues/1263)) ([7badc76](https://github.com/CedarLoom/cedarloom/commit/7badc764c7a7a373c127036b1ceea8f32175668c))
+
+
+### Bug Fixes
+
+* **watcher:** a run stopped at its usage cap loses no finished work ([#1265](https://github.com/CedarLoom/cedarloom/issues/1265)) ([d4a11e5](https://github.com/CedarLoom/cedarloom/commit/d4a11e5d6a7ad41ff7cf4828abc121b6e992bdb2))
+
+## [0.32.0](https://github.com/CedarLoom/cedarloom/compare/cedarloom-v0.31.0...cedarloom-v0.32.0) (2026-12-13)
+
+
+### Features
+
+* **bench:** a configuration pins the CedarLoom version, and --compare runs two versions ([#1235](https://github.com/CedarLoom/cedarloom/issues/1235)) ([dd169f0](https://github.com/CedarLoom/cedarloom/commit/dd169f015214a12a2dea3b6aacec10089b63aba3))
+* **cli:** bench add, remove, list and suggest build suites from finished tasks ([#1230](https://github.com/CedarLoom/cedarloom/issues/1230)) ([a0cc574](https://github.com/CedarLoom/cedarloom/commit/a0cc57496d632f7bbba53312b069b7735edbb7fd))
+* **config:** judge, improve and analyze take their own model role, a grade or a candidate list ([#1238](https://github.com/CedarLoom/cedarloom/issues/1238)) ([69a33f3](https://github.com/CedarLoom/cedarloom/commit/69a33f3a5ad69e788b6f46702a7d32e534ce9158))
+* **config:** models.build names a model per issue size from bench results ([#1246](https://github.com/CedarLoom/cedarloom/issues/1246)) ([0887301](https://github.com/CedarLoom/cedarloom/commit/088730118066466a6d3170621ec918640db52118))
+* **score:** scorers and bench suites load from user and project folders ([#1241](https://github.com/CedarLoom/cedarloom/issues/1241)) ([461b14d](https://github.com/CedarLoom/cedarloom/commit/461b14d7e3eb2c92bb520d45114775e8d31907ce))
+* **tune:** a weekly run turns repeated failures into at most three instruction pull requests ([#1229](https://github.com/CedarLoom/cedarloom/issues/1229)) ([986e9f7](https://github.com/CedarLoom/cedarloom/commit/986e9f7b08600b4753a2a9702e72d60572cffd92))
+* **watcher:** follow-up and conflict runs recheck only their own commits ([#1262](https://github.com/CedarLoom/cedarloom/issues/1262)) ([3013010](https://github.com/CedarLoom/cedarloom/commit/301301037128a8929a8b659301666f1432e052dc))
+* **watcher:** queue a bench run or a scoring batch on usage room a reset would discard, and a bench run for a new model ([#1245](https://github.com/CedarLoom/cedarloom/issues/1245)) ([85c2489](https://github.com/CedarLoom/cedarloom/commit/85c2489617b1a956052a53cfc91d15fa7836cec9))
+* **watcher:** the host worker cap stops losing memory to leftover containers and stale start reserves ([#1237](https://github.com/CedarLoom/cedarloom/issues/1237)) ([9c69624](https://github.com/CedarLoom/cedarloom/commit/9c696245ead508bddde7fb973e22eb6e928a8dbc))
+
+
+### Bug Fixes
+
+* **cli:** bench writes no suite file through a link at its temporary name ([#1244](https://github.com/CedarLoom/cedarloom/issues/1244)) ([19bb687](https://github.com/CedarLoom/cedarloom/commit/19bb68753b50328a72da8411a3b897e5fd6d97ff))
+
 ## [0.31.0](https://github.com/CedarLoom/cedarloom/compare/cedarloom-v0.30.0...cedarloom-v0.31.0) (2026-12-12)
 
 

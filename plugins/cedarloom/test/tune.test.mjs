@@ -51,9 +51,9 @@ test('tune: the measures of a window with merged, failed and stopped tasks and h
     ended(5, 'b5', 'build', '2026-10-30T09:00:00.000Z', '2026-10-30T10:00:00.000Z', null, tokens('claude', 9999)),
     merged(5, 12, '2026-10-30T10:00:00.000Z', '2026-10-30T11:00:00.000Z', [], 0),
   ], [
-    '2026-10-31T09:00:00.000Z acme/widget#8: held: blocked by #3',
-    '2026-11-02T09:05:00.000Z acme/widget#7: held: blocked by #3',
-    '2026-11-02T10:00:00.000Z acme/widget ready issues: held: acme/widget#9 changes hot file docs/a.md',
+    '2026-10-31T09:00:00.000Z info acme/widget#8: held: blocked by #3',
+    '2026-11-02T09:05:00.000Z info acme/widget#7: held: blocked by #3',
+    '2026-11-02T10:00:00.000Z info acme/widget ready issues: held: acme/widget#9 changes hot file docs/a.md',
   ]);
   assert.deepEqual(out, {
     tokensPerMerge: 3250,
