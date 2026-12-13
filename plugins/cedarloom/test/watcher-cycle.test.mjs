@@ -95,7 +95,7 @@ test('watcher: ended keeps exit time, the newest transcript write, not the poll 
 test('watcher: usage cap stop: a running build worker past its usage cap is stopped and ends as capped, one under it runs on', () => {
   const folder = join(root, 'claude', 'projects', '-w-job-c');
   mkdirSync(folder, { recursive: true });
-  // 101 tokens: input 100, output 1.
+  // 105 tokens: input 100, output 1 weighed 5.
   writeFileSync(join(folder, 's1.jsonl'), `${JSON.stringify({ cwd: '/w/job-c', timestamp: new Date().toISOString(), type: 'assistant', message: { id: 'm1', model: 'claude-opus-5-5', content: [], usage: { input_tokens: 100, output_tokens: 1 } } })}\n`);
   // An adapter whose job runs in /w/job-c and that records each stop.
   const running = join(root, 'running.mjs'), stops = join(root, 'stops.log');
@@ -106,8 +106,8 @@ if (cmd === 'stop') appendFileSync(${JSON.stringify(stops)}, id + '\\n');
 console.log(JSON.stringify(cmd === 'status' ? { job: id, status: 'running', result: null, worktree: '/w/job-c' } : { job: id, stopped: true, removed: true, kept: [] }));
 `);
   const job = { job: 'c1', runtime: running, repo: 'o/r', branch: 'fix/1-x', issue: 1, started, host: 'claude' };
-  assert.deepEqual([poll([{ ...job, cap: 101 }]), readFileSync(stops, 'utf8')], [[], '']);
-  const [event] = poll([{ ...job, cap: 100 }]);
+  assert.deepEqual([poll([{ ...job, caps: { tokens: 105 } }]), readFileSync(stops, 'utf8')], [[], '']);
+  const [event] = poll([{ ...job, caps: { tokens: 104 } }]);
   assert.deepEqual([event.outcome, readFileSync(stops, 'utf8')], ['capped', 'c1\n']);
 });
 
@@ -191,8 +191,8 @@ test('watcher: every brief names its limits: its stop time from its start and ho
   assert.doesNotMatch(starts[0].brief, /\d{4}-\d\d-\d\dT\d\d:\d\dZ/);
   // A follow-up stops 2 hours after its start, a scheduled run after scheduleHours and never as stalled; the stop time drops the seconds.
   const start = Date.parse('2026-12-12T10:00:30Z');
-  assert.match(limitsBlock({ followUp: true }, start, 8, null), /2026-12-12T12:00Z/);
-  const run = limitsBlock({ schedule: 'scout' }, start, 8, null);
+  assert.match(limitsBlock({ followUp: true }, start, 8, {}), /2026-12-12T12:00Z/);
+  const run = limitsBlock({ schedule: 'scout' }, start, 8, {});
   assert.match(run, /2026-12-12T18:00Z/);
   assert.doesNotMatch(run, /15 minutes/);
 });

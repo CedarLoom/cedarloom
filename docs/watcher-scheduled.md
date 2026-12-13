@@ -4,7 +4,7 @@ This page states the work the [watcher](watcher.md) does on a clock rather than 
 
 ## Scheduled runs
 
-The watcher runs the audits that `schedules` switches on ([Config](watcher-config.md#keys)) in each repository. Each changes nothing in the repository and leaves its report for you; planning is never scheduled.
+The watcher runs the audits that `schedules` switches on ([Config](watcher-config.md#keys)) in each repository. Each changes nothing in the repository and leaves its report for you; planning is never scheduled. The monitor's [weekly analysis](monitor.md#weekly-analysis) starts as these runs do, by its own switch.
 
 - **Runs.** `maintain`: the maintain skill as `recurring audit-only`, Mondays at 04:00 by default. `backlog`: the backlog skill as `audit-only`, Thursdays at 04:00 by default. A run starts only while `schedules.enabled` and its `enabled` are on, when its first switched-on trigger is due: its time trigger (`time.on`) at its `time.at`, in the time of the machine the watcher runs on, or its merges trigger (`merges.on`) once `merges.count` merges reached the default branch since its last start.
 - **Merges.** The merge count is the number of commits on the default branch since the head that `schedules.json` keeps for the run, its head at the last start. A commit by an app (its author email contains `[bot]@`, as Dependabot's or release-please's do) counts as none. The watcher reads the newest 100 commits with the repository's config, so a count above the commits it sees waits for the time trigger. A run counts from the head at the time it is switched on.

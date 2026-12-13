@@ -2,7 +2,7 @@
   {"label": "Home", "url": "https://cedarloom.github.io/", "order": 1},
   {"label": "Workflow", "url": "https://cedarloom.github.io/cedarloom/", "order": 2},
   {"label": "CLI", "url": "https://cedarloom.github.io/cedarloom/cli", "order": 3},
-  {"label": "Directory", "url": "https://cedarloom.github.io/directory/", "order": 4},
-  {"label": "Orca plugins", "url": "https://cedarloom.github.io/orca/", "order": 5},
-  {"label": "App", "url": "https://cedarloom.github.io/app/", "order": 6}
+  {"label": "App", "url": "https://cedarloom.github.io/app/", "order": 4},
+  {"label": "Directory", "url": "https://cedarloom.github.io/directory/", "order": 5},
+  {"label": "Integrations", "url": "https://cedarloom.github.io/integrations/", "order": 6}
 ]

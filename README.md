@@ -47,7 +47,7 @@ At the end you get a short report: each check Claude ran and its result.
 The plugin also changes two things in every session:
 
 - Claude gets a short set of [working rules](plugins/cedarloom/instructions/global.md). One example: make the smallest change that does the whole task. For the full simplicity rules, add the [ponytail](https://github.com/DietrichGebert/ponytail) plugin as a companion.
-- Claude Code no longer merges pull requests, publishes releases, changes repository settings or prints your GitHub token with `gh`. You do those yourself on GitHub; the one exception is the optional watcher, which merges only where your user config allows. A hook (a check that runs before each command) refuses the `gh` commands it recognizes and lets through any it cannot read, so also protect your main branch and release tags on GitHub ([details](docs/plugins.md#github-guard)).
+- Claude Code does not merge pull requests, publish releases, change repository settings or print your GitHub token with `gh`. You do those yourself on GitHub; the one exception is the optional watcher, which merges only where your user config allows. A hook (a check that runs before each command) refuses the `gh` commands it recognizes and lets through any it cannot read, so also protect your main branch and release tags on GitHub ([details](docs/plugins.md#github-guard)).
 
 ## Useful commands
 
@@ -111,7 +111,7 @@ The plugin holds these parts. The [features](docs/plugins.md#features) in `cedar
 | Orchestration | The [assistant](docs/skills.md#the-assistant), which reports status and files or starts issues on your word from any session, and the [watcher](docs/watcher.md), which starts one worker per ready issue, follows up on and merges your open pull requests, fixes or reports security alerts and cleans up after its workers. | none (runs only when started) |
 | Rules | The working rules for every session. | `features.rules` |
 | Runtime adapters | Run the workers in [Orca](docs/adapters/orca.md), [T3 Code](docs/adapters/t3code.md), [Herdr](docs/adapters/herdr.md) or [Paseo](docs/adapters/paseo.md) instead of the default runtime ([Runtime adapters](docs/runtime-adapters.md)). Each needs its runtime app. | `runtime` |
-| Monitor | A mishap log, one file per cause, and `/mishaps` to rank the causes and decide on fixes; a [usage report](docs/monitor.md), `cedarloom report`, of the tools, skills and subagents your Claude Code, Codex and Antigravity sessions use. | `monitor.scripts` (on by default) and `monitor.mishaps` (the mishap line, off by default) in the user config, `features.scores` for the task score's efficiency part |
+| Monitor | A mishap log, one file per cause, and `/mishaps` to rank the causes and decide on fixes; a [usage report](docs/monitor.md), `cedarloom report`, of the tools, skills and subagents your Claude Code, Codex and Antigravity sessions use. | `monitor.scripts` (on by default), `monitor.mishaps` (the mishap line, off by default) and `monitor.analyze` (the watcher's weekly analysis, off by default) in the user config, `features.scores` for the task score's efficiency part |
 
 ### Codex
 
@@ -199,7 +199,7 @@ With the [`cedarloom` command](cli/README.md) installed, `cedarloom update` does
 /plugin marketplace remove cedarloom
 ```
 
-Removing the marketplace uninstalls the plugin. Files the plugin wrote into your repositories stay, for example `AGENTS.md`, `cedarloom.json` and the `.cedarloom/runs` folder. Delete them yourself if you no longer want them.
+Removing the marketplace uninstalls the plugin. Files the plugin wrote into your repositories stay, for example `AGENTS.md`, `cedarloom.json` and the `.cedarloom` folder. Delete them yourself if you do not want them.
 
 ## More
 
