@@ -75,6 +75,11 @@ const gitWith = (input: string, dir: string, ...args: string[]) => {
   const hooks = [...new Set(keys.map((key) => /^hook\.(.+)\.[^.]+$/is.exec(key)?.[1]).filter((name) => name !== undefined))];
   // -c splits at the first =, so such a name could not be turned off.
   if (hooks.some((name) => name.includes('='))) throw new Error('git config defines a hook whose name holds =, which -c cannot turn off');
+  // status runs git in each checked-out submodule, under that repository's own config, which the listing above does not read.
+  // Any submodule in the index: core.worktree can move the folder git checks out of reach of a path test here.
+  if (args[0] === 'status' && run(dir, gitFile, [...base, 'ls-files', '--stage', '-z']).split('\0').some((entry) => entry.startsWith('160000 '))) {
+    throw new Error('the worktree holds a submodule, whose own git config git status would use');
+  }
   return run(dir, gitFile, [...base, ...hooks.flatMap((name) => ['-c', `hook.${name}.enabled=false`]), ...args], input).trim();
 };
 const git = (dir: string, ...args: string[]) => gitWith('', dir, ...args);
@@ -233,15 +238,12 @@ function cleanup(id: string) {
   if (worktree && existsSync(worktree)) {
     const changed = git(worktree, 'status', '--porcelain', '--untracked-files=all', '--ignore-submodules=none');
     if (changed) return refuse(`uncommitted changes in ${changed.split('\n').length} paths`);
-    // Commits that no origin branch holds, as this clone last saw origin: a push updates that view. T3 Code checks submodules out too.
+    // Commits that no origin branch holds, as this clone last saw origin: a push updates that view.
     const unpushed = Number(git(worktree, 'rev-list', '--count', 'HEAD', '--not', '--remotes=origin'));
     if (unpushed) return refuse(`${unpushed} commits that no origin branch holds`);
-    const inSubmodules = git(worktree, 'submodule', 'foreach', '--quiet', '--recursive', 'git rev-list --count HEAD --branches --not --remotes=origin').split('\n').reduce((sum, n) => sum + Number(n), 0);
-    // A submodule's git directory goes with the worktree, so its other local branches count too.
-    if (inSubmodules) return refuse(`${inSubmodules} commits in submodules that their origin does not hold`);
     // A message sent since the first check can resume the thread in this worktree: it is checked again right before the removal.
     if (state(show(job)) !== 'ended') return refuse('the worker resumed; stop it first');
-    // --force only for the submodules git refuses to remove otherwise: the checks above found the worktree clean.
+    // --force: git refuses a worktree whose git folder holds a submodule's repository, and its own clean check runs git status; the checks above found the worktree clean.
     git(job.repo, 'worktree', 'remove', '--force', worktree);
   } else {
     git(job.repo, 'worktree', 'prune');

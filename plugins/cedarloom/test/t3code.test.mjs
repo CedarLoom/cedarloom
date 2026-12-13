@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
@@ -109,4 +109,43 @@ test('start refuses a FIFO in place of info/exclude instead of waiting on it', (
   const r = spawnSync(process.execPath, [SCRIPT, 'start', '--host', 'claude', '--repo', repo, '--base', 'main', '--branch', 'feat/x', '--brief-file', brief], { env: adapter.env, encoding: 'utf8', timeout: 20_000 });
   assert.deepEqual([r.status, r.stderr], [2, `${exclude} is no regular file\n`]);
   assert.deepEqual(readdirSync(adapter.env.FAKE_T3_DIR), []);
+});
+
+test('cleanup refuses a worktree with a checked-out submodule and runs no command its config sets', () => {
+  const { git, repo, brief, adapter, thread } = setup();
+  const { out: job } = adapter('start', '--host', 'claude', '--repo', repo, '--base', 'main', '--branch', 'feat/x', '--brief-file', brief);
+  const sub = join(job.worktree, 'sub');
+  mkdirSync(sub);
+  git(sub, 'init', '-q');
+  writeFileSync(join(sub, 'a.txt'), 'a\n');
+  git(sub, 'add', 'a.txt');
+  git(sub, 'commit', '-qm', 'a');
+  writeFileSync(join(job.worktree, '.gitmodules'), '[submodule "sub"]\n\tpath = sub\n\turl = ./sub\n');
+  git(job.worktree, '-c', 'advice.addEmbeddedRepo=false', 'add', 'sub', '.gitmodules');
+  git(job.worktree, 'commit', '-qm', 'sub');
+  git(job.worktree, 'push', '-q', 'origin', 'HEAD:refs/heads/feat/x');
+  // What a worker can write: sub/.git pointing at a repository whose config sets a filter, and a file git status must hash again.
+  const outside = join(repo, '..', 'outside.git');
+  renameSync(join(sub, '.git'), outside);
+  writeFileSync(join(sub, '.git'), `gitdir: ${outside}\n`);
+  const marker = join(repo, '..', 'ran');
+  git(sub, 'config', 'filter.evil.clean', `touch '${marker}'; cat`);
+  writeFileSync(join(outside, 'info', 'attributes'), '* filter=evil\n');
+  utimesSync(join(sub, 'a.txt'), 1, 1);
+  thread('thread-1', { status: 'completed' });
+  const cleanup = () => {
+    const { status } = spawnSync(process.execPath, [SCRIPT, 'cleanup', job.job], { env: adapter.env });
+    assert.equal(existsSync(marker), false);
+    assert.equal(status, 2);
+    assert.equal(existsSync(job.worktree), true);
+  };
+  cleanup();
+  // The same submodule in a work tree the worker moved elsewhere: no sub/.git in the worktree, but git status still goes into it.
+  const moved = join(repo, '..', 'moved');
+  cpSync(sub, join(moved, 'sub'), { recursive: true });
+  rmSync(sub, { recursive: true });
+  utimesSync(join(moved, 'sub', 'a.txt'), 1, 1);
+  git(job.worktree, 'config', 'extensions.worktreeConfig', 'true');
+  git(job.worktree, 'config', '--worktree', 'core.worktree', moved);
+  cleanup();
 });

@@ -57,7 +57,7 @@ For a running worker it exits 2 and names the thread to stop in T3 Code.
 
 ### `cleanup`
 
-Refuses a running worker, one that waits for an answer, and a worktree that holds uncommitted changes, untracked files or commits no `origin` branch holds. It reads the thread again right before it removes the worktree, and refuses a thread that resumed since the first read. Otherwise it removes:
+Refuses a running worker, one that waits for an answer, and a worktree that holds uncommitted changes, untracked files or commits no `origin` branch holds. It reads the thread again right before it removes the worktree, and refuses a thread that resumed since the first read. It exits 2 for a worktree whose index holds a submodule, whose own git config `git status` would use. Otherwise it removes:
 
 - the worktree,
 - T3 Code's throwaway branch, once `origin` holds all its commits (a branch with an upstream stays),
