@@ -90,6 +90,13 @@ for (const [rule, bad, finding, clean] of RULES) {
   });
 }
 
+test('lint scorers: a project scorer file is checked, and one scorer name twice in one scorers folder is found', () => {
+  const scorer = (name) => `---\nname: ${name}\nscopeMode: task\nlabels:\n  - value: good\n    score: 1\n  - value: bad\n    score: 0\npassingScore: 0.5\n---\nGrade it.\n`;
+  assert.deepEqual(found({ '.cedarloom/scorers/a/scorer.md': '---\nname: a\n---\n' }).slice(0, 1), ['error scorer-value .cedarloom/scorers/a/scorer.md:2']);
+  assert.deepEqual(found({ '.cedarloom/scorers/a/scorer.md': scorer('tidy'), '.cedarloom/scorers/b/scorer.md': scorer('tidy') }), ['error scorer-name .cedarloom/scorers/b/scorer.md']);
+  assert.deepEqual(found({ '.cedarloom/scorers/a/scorer.md': scorer('tidy'), 'scorers/tidy/scorer.md': scorer('tidy') }), []);
+});
+
 test('lint: exits 1 on an error, 0 on warnings alone, 2 on a usage error, and --json prints the counts and findings', () => {
   const out = [], failed = [];
   const print = (line) => out.push(line), fail = (line) => failed.push(line);

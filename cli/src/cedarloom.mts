@@ -74,7 +74,8 @@ export const USAGE = `usage: cedarloom <command>
   queue move <owner/repo#n> <pos>  move a queued issue to position pos
   queue remove <owner/repo#n>      take an issue out of the queue
   bench run [<suite>] [--k <n>] [--compare <version>]
-                                   run each task of a suite (bench/suite.json here by default) in each of its configurations k times (3),
+                                   run each task of a suite (a suite name, as bench list names it, or a suite file; bench/suite.json here
+                                   by default) in each of its configurations k times (3),
                                    graded by its checks, and print a matrix of tasks by configurations; --compare adds each
                                    configuration pinned to a CedarLoom tag, branch, commit or pull/<n>; needs features.bench
   bench add <owner/repo#n> [--suite <name>] [--scope user|project]
@@ -278,7 +279,7 @@ function bench(args: string[]): Command {
     const arg = args[i] ?? '', value = args[i + 1] ?? '';
     if (arg === '--k' && /^[1-9]\d?$/.test(value)) c.k = Number(args[++i]);
     else if (arg === '--compare' && c.compare === undefined && /^[^-]/.test(value)) { c.compare = value; i++; }
-    else if (c.suite === undefined && arg && !arg.startsWith('-')) c.suite = resolve(arg);
+    else if (c.suite === undefined && arg && !arg.startsWith('-')) c.suite = arg;
     else throw new Usage(`bench run: not an argument here: ${arg}; --k takes 1 to 99, --compare one version`);
   }
   return c;
