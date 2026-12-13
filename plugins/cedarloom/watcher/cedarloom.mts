@@ -1505,8 +1505,8 @@ function retireClosed(repo: string, prs: Pick<Pr, 'number' | 'headRefName' | 'is
   }
 }
 
-// Where readyIssues is on: one build worker per open issue with its label that a person with write access marked ready and no open
-// issue blocks (ready.mts pick), as many as the cap and the scopes' limits allow, held while an open pull request changes a hot file it
+// Where readyIssues is on: one build worker per open issue with its label that a person with write access marked ready, no open
+// issue blocks and no item of its Starts after line holds (ready.mts pick), as many as the cap and the scopes' limits allow, held while an open pull request changes a hot file it
 // names, or in a repository with areas any file it names. Each picked issue is queued in the start order (startAll), which starts its worker or holds it. The brief holds only the
 // issue text whose author trusted (ready.mts workerBrief), and an issue whose body's author is not trusted starts nothing. An issue is
 // claimed once its worker runs: the label off, cl:session on, and jobs.json holds it. A read held for room makes the next poll read
@@ -1591,7 +1591,7 @@ function pollIssues(repo: string, clone: () => string, base: string, head: strin
   board(blockersRead);
   // Each area's room under its own limits now, so an issue held there takes no slot of the worker cap from another area's.
   const areaRoom = areaScopes(poll, repo).map((s) => ({ area: s.area, ...scopeRoom([s], true) }));
-  const { picked, skipped } = pick(candidates, { trusted: writes, ...limit, hot, open, areas, starting, areaRoom });
+  const { picked, skipped } = pick(candidates, { trusted: writes, ...limit, hot, open, now: Date.now(), pull: pullState, areas, starting, areaRoom });
   const trusted = trusts({ trustedAuthors }, writes);
   readyComments(repo, issues, skipped.flatMap((s) => (s.problems ? [{ number: s.number, problems: s.problems }] : [])), { labelled, trusted, ready }, poll);
   for (const { number, reason } of skipped) {
@@ -2085,6 +2085,17 @@ const QUEUED = 'query($owner: String!, $name: String!, $n: Int!) { repository(ow
 // The open issues that block issue n of repo, as owner/repo#number, read on every read: closing a blocker need not change the issue.
 const openBlockers = (repo: string, n: number) => lines<{ number: number; repo: string }>('api', `repos/${repo}/issues/${n}/dependencies/blocked_by`, '--paginate', '--jq', '.[] | select(.state == "open") | {number, repo: (.repository_url | sub("^.*/repos/"; ""))}')
   .map((b) => `${b.repo}#${b.number}`);
+
+// The state of pull request ref (owner/repo#number), read on every ready read: a merge need not change the issue that waits for it. A
+// failed read (a number that is no pull request, a repository it cannot read, a rate limit) gives its error's first line, so it holds
+// only the issue that names the pull request; the rate gate keeps its own wait.
+function pullState(ref: string): 'merged' | 'open' | 'closed' | { unread: string } {
+  const [, repo = '', n = ''] = /^(.+)#(\d+)$/.exec(ref) ?? [];
+  try {
+    const [state, merged] = gh('api', `repos/${repo}/pulls/${n}`, '--jq', '.state + " " + (.merged | tostring)').trim().split(' ');
+    return merged === 'true' ? 'merged' : state === 'open' ? 'open' : 'closed';
+  } catch (e) { return { unread: String((e as { stderr?: unknown }).stderr || (e as Error).message).trim().split('\n')[0] ?? '' }; }
+}
 
 // The owner's queue (queue.json), read as ready issues are: at start, every 10 minutes, on `poll` (which the cedarloom command's queue
 // edits send) and on the next poll after a queued start found no room. Gives the issues it starts by repository (queue.mts resolve),
