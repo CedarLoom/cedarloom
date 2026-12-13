@@ -192,11 +192,11 @@ export const SIZES = ['S', 'M'] as const;
 // The value of an issue body's Size line (`**Size:** M`) outside code, null without one.
 export const size = (body: string) => /^[*_ \t]*Size[*_]*:[*_]*[ \t]*(\S.*?)[ \t]*$/im.exec(outsideCode(body))?.[1] ?? null;
 
-// The items of an issue body's Starts after line (`**Starts after:** 2026-12-13T18:16Z, owner/repo#12`) outside code, split at commas,
-// each without its backticks: a UTC time (minutes, seconds optional) as its time in milliseconds, a pull request as owner/repo#number,
-// any other item as bad. All empty without the line.
+// The items of an issue body's Starts after lines (`**Starts after:** 2026-12-13T18:16Z, owner/repo#12`, also in a list or a quote)
+// outside code, split at commas, each without its backticks: a UTC time (minutes, seconds optional) as its time in milliseconds, a pull
+// request as owner/repo#number, any other item as bad. All empty without such a line.
 export const startsAfter = (body: string) => {
-  const items = (/^[*_ \t]*Starts after[*_]*:[*_]*[ \t]*(\S.*?)[ \t]*$/im.exec(outsideCode(body))?.[1] ?? '').split(',').map((s) => s.trim().replace(/^`(.*)`$/, '$1').trim()).filter(Boolean);
+  const items = [...outsideCode(body).matchAll(/^[-*_> \t]*Starts after[*_]*:[*_ \t]*(.*?)[*_ \t]*$/gim)].flatMap((m) => (m[1] ?? '').split(',')).map((s) => s.trim().replace(/^`(.*)`$/, '$1').trim()).filter(Boolean);
   const times: { item: string; at: number }[] = [], pulls: string[] = [], bad: string[] = [];
   for (const item of items) {
     const at = /^\d{4}-\d\d-\d\dT\d\d:\d\d(?::\d\d)?Z$/.test(item) ? Date.parse(item) : NaN;

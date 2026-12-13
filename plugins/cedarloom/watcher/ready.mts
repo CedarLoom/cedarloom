@@ -63,14 +63,14 @@ export const tier = (issue: ReadyIssue, open: Open[]) => rank(issue) * 2 + Numbe
 // issues the worker cap allows now (the limits per scope hold each picked issue as its start comes); waits: what an issue past the room
 // waits for; hot: the repository's hotFiles; open: the open pull requests; areas: the repository's areas; starting: the build workers
 // without a pull request yet, each with the files its issue names (filesOf); areaRoom: each area's room under its own limits and the limit that
-// sets it, which each issue picked in it takes one of; now: the time in milliseconds; merged(ref): whether pull request owner/repo#number
-// is merged, null when it is none the watcher can read. An issue whose body fails the ready check (text.mts ready) waits with
+// sets it, which each issue picked in it takes one of; now: the time in milliseconds; pull(ref): the state of pull request
+// owner/repo#number, or why the watcher cannot read it. An issue whose body fails the ready check (text.mts ready) waits with
 // its problems. An issue waits for each item of its Starts after line (text.mts startsAfter) that still holds: a time not yet passed or a
 // pull request not merged, read only once nothing before it holds the issue. An issue whose area has no room waits for it and takes no slot of room. An issue that names a hot file waits while an open pull request or an issue picked before it changes that file. In a
 // repository with areas, an issue waits while an open pull request, a starting worker or an issue picked before it changes one of its
 // files, so the work of one area on overlapping files starts one after another; files in different areas never overlap. Queued issues
 // go first in queue order, then by tier, then the oldest.
-export function pick(issues: ReadyIssue[], { trusted, room, waits, hot, open, now, merged, areas = [], starting = [], areaRoom = [] }: { trusted: (login: string) => boolean; room: number; waits: string; hot: string[]; open: Open[]; now: number; merged: (ref: string) => boolean | null; areas?: Area[]; starting?: Open[]; areaRoom?: { area: string; room: number; by: string }[] }): { picked: number[]; skipped: { number: number; reason: string; problems?: string[] }[] } {
+export function pick(issues: ReadyIssue[], { trusted, room, waits, hot, open, now, pull, areas = [], starting = [], areaRoom = [] }: { trusted: (login: string) => boolean; room: number; waits: string; hot: string[]; open: Open[]; now: number; pull: (ref: string) => 'merged' | 'open' | 'closed' | { unread: string }; areas?: Area[]; starting?: Open[]; areaRoom?: { area: string; room: number; by: string }[] }): { picked: number[]; skipped: { number: number; reason: string; problems?: string[] }[] } {
   const picked: number[] = [], skipped: { number: number; reason: string; problems?: string[] }[] = [];
   const holders = [...open];
   const changing = areas.length ? [...open, ...starting] : [];
@@ -81,8 +81,8 @@ export function pick(issues: ReadyIssue[], { trusted, room, waits, hot, open, no
   const after = (body: string) => {
     const { times, pulls } = startsAfter(body);
     const holding = [...times.filter((t) => t.at > now).map((t) => t.item), ...pulls.flatMap((ref) => {
-      const state = merged(ref);
-      return state ? [] : [state === null ? `${ref}, which is no pull request the watcher can read` : `${ref} merges`];
+      const state = pull(ref);
+      return state === 'merged' ? [] : [state === 'open' ? `${ref} merges` : state === 'closed' ? `${ref}, closed without merging` : `${ref}, which the watcher cannot read (${state.unread})`];
     })];
     return holding.length ? `starts after ${holding.join(' and ')}` : null;
   };
