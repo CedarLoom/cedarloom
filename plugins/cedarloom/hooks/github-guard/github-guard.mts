@@ -147,7 +147,9 @@ function closer(line: string, from: number, open: string, close: string) {
       k--;
       if (k >= line.length - 1) k = line.length;
     } else if (word(k, 'case')) { cases.push(depth); k += 3; }
-    else if (word(k, 'esac') && cases.length) { cases.pop(); k += 3; }
+    // case counts as a word anywhere (a missed one could end the body early), esac only where a command starts (after ; & | or a
+    // newline): an esac read too eagerly could end the body early, one read too rarely only lengthens it.
+    else if (word(k, 'esac') && cases.length && /(^|[;&|\n])[ \t]*$/.test(line.slice(Math.max(from, k - 64), k))) { cases.pop(); k += 3; }
     // A brace counts only as the reserved word: a { alone, a } after ; & or a newline.
     else if (c === open && (open === '(' || (edge(k - 1) && edge(k + 1)))) depth++;
     else if (c === close && (open === '{' ? cases.length > 0 || !/[;&\n][ \t]*$/.test(line.slice(Math.max(from, k - 64), k)) : cases.at(-1) === depth)) continue;
