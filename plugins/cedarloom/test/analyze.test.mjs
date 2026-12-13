@@ -53,9 +53,12 @@ test('analyze skips: a known cause is left out, and a fourth, unready, private o
     ['nobody-recorded-this', 'over the cap of 3 drafts'], ['lost-label', 'over the cap of 3 drafts'],
   ]);
   // Within the cap: a local path, a private repository, an unknown cause and a second draft of one cause are not filed.
-  const within = (d) => toFile([draft('guard-refuses-heredoc'), d], { causes: slugs, skip, private: ['acme/secret-app'] }).dropped.map((x) => x.why);
+  const within = (d) => toFile([draft('guard-refuses-heredoc'), d], { causes: slugs, skip, private: ['acme/secret-app', 'secret-app'] }).dropped.map((x) => x.why);
   assert.deepEqual(within(draft('lost-label', 'Labels survive in /Users/me/work.')), ['names a local path']);
+  assert.deepEqual(within(draft('lost-label', 'Labels survive in /tmp/claude-1000/x.')), ['names a local path']);
+  assert.deepEqual(within(draft('lost-label', 'Labels survive, as @alice saw.')), ['mentions a login']);
   assert.deepEqual(within(draft('lost-label', 'Labels survive the Acme/Secret-App merge.')), ['names acme/secret-app']);
+  assert.deepEqual(within(draft('lost-label', 'Labels survive the secret-app deploy.')), ['names secret-app']);
   assert.deepEqual(within(draft('nobody-recorded-this')), ['names no cause of the brief']);
   assert.deepEqual(within(draft('guard-refuses-heredoc')), ['a second draft of its cause']);
   assert.deepEqual(within(draft('lost-label')), []);

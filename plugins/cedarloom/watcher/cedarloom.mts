@@ -1753,25 +1753,30 @@ function analysisBrief(repo: string): string | null {
   return analyzeBrief({ list: JSON.stringify({ ...doc, causes }, null, 2), files, measures: exec(process.execPath, [TUNE]).trim(), rows: exec(process.execPath, [TUNE, '--rows']).trim() });
 }
 
-// The names a filed draft must not name: the watched repositories and their owners, the owners watch.owners lists and the watcher's
-// login, all but the analysis repository and its owner.
+// The names a filed draft must not name: the watched repositories and the other repositories of the watched owners (watched() lists
+// them, also on the first poll after a restart), the repositories of the last 7 days' jobs, which the brief's rows name, each as owner/repo,
+// by its name and by its owner, the owners watch.owners lists and the watcher's login; all but the analysis repository, its name and its owner.
 function privateNames(cfg: Config, memory: Memory): string[] {
-  const repos = [...Object.keys(cfg.watch.repos), ...Object.values(cfg.watch.owners).flatMap((o) => Object.keys(o.repos ?? {})), ...[...memory.discovered.values()].flatMap((d) => d.listed.map((l) => l.nameWithOwner))];
-  const names = [...repos, ...Object.keys(cfg.watch.owners), ...repos.map((r) => r.split('/')[0] ?? ''), memory.self ?? ''];
-  const own = [ANALYZE_REPO, ANALYZE_REPO.split('/')[0] ?? ''].map((n) => n.toLowerCase());
+  memory.self ||= gh('api', 'user', '--jq', '.login').trim();
+  const listed = watched(cfg, memory).map(([r]) => r);
+  const rows = (JSON.parse(exec(process.execPath, [TUNE, '--rows'])) as { repo: string | null }[]).flatMap((r) => (r.repo ? [r.repo] : []));
+  const repos = [...listed, ...[...memory.discovered.values()].flatMap((d) => d.listed.map((l) => l.nameWithOwner)), ...rows];
+  const names = [...repos, ...repos.flatMap((r) => r.split('/')), ...Object.keys(cfg.watch.owners), memory.self];
+  const own = [ANALYZE_REPO, ...ANALYZE_REPO.split('/')].map((n) => n.toLowerCase());
   return [...new Set(names.filter((n) => n && !own.includes(n.toLowerCase())))];
 }
 
 // The end of the analysis: each draft of a done run's result that toFile passes, with the causes and open issues read again so a cause
-// decided or named during the run is skipped, is filed as an issue labelled PLAN for the owner to plan. Any other end files nothing.
-function endAnalysis(job: Job, s: Status, hidden: string[]): string {
-  const reason = s.result?.reason || s.reason;
-  if (job.stopped || s.status !== 'done' || !s.result) return `no draft filed${reason ? `: ${reason}` : ''}`;
+// decided or named during the run is skipped, is filed with the agent line as an issue labelled PLAN for the owner to plan. A run that
+// asks, and any other end, files nothing.
+function endAnalysis(job: Job, s: Status, cfg: Config, memory: Memory): string {
+  const reason = s.result?.question ? `it asks: ${s.result.question}` : s.result?.reason || s.reason;
+  if (job.stopped || s.status !== 'done' || !s.result || s.result.question) return `no draft filed${reason ? `: ${reason}` : ''}`;
   try {
     const { causes } = mishapCauses();
-    const { file, dropped } = toFile(s.result.drafts ?? [], { causes: causes.map((c) => c.slug), skip: skipped(causes, openIssues(job.repo)), private: hidden });
+    const { file, dropped } = toFile(s.result.drafts ?? [], { causes: causes.map((c) => c.slug), skip: skipped(causes, openIssues(job.repo)), private: privateNames(cfg, memory) });
     const lines = file.map((d) => {
-      try { return `${d.slug} filed as ${ghRun(['issue', 'create', '-R', job.repo, '--title', d.title, '--label', PLAN, '--body-file', '-'], draftBody(d)).trim()}`; } catch (e) { return `${d.slug} not filed: ${message(e)}`; }
+      try { return `${d.slug} filed as ${ghRun(['issue', 'create', '-R', job.repo, '--title', d.title, '--label', PLAN, '--body-file', '-'], agentPost(draftBody(d))).trim()}`; } catch (e) { return `${d.slug} not filed: ${message(e)}`; }
     });
     const out = [...lines, ...dropped.map((d) => `${d.slug ?? 'a draft'} not filed: ${d.why}`)];
     return out.length ? out.join('; ') : `no draft${s.result.summary ? `: ${s.result.summary.slice(0, 300)}` : ''}`;
@@ -2347,7 +2352,7 @@ export function cycle(memory: Memory) {
         ended(job, s.status === 'done' && !job.stopped ? null : outcomeOf(job, s.status === 'needs-you' ? 'stopped' : s.status));
         job.handled = true;
         writeJson(JOBS, jobs);
-        const filed = job.schedule === 'analyze' ? endAnalysis(job, s, privateNames(cfg, memory)) : endRun(job as Job & { schedule: Run }, s);
+        const filed = job.schedule === 'analyze' ? endAnalysis(job, s, cfg, memory) : endRun(job as Job & { schedule: Run }, s);
         log(`${job.repo}: ${what} ${job.job} ${s.status}${job.stopped ? ', stopped by cedarloom stop' : job.outOfTime ? `, stopped after ${job.capped ? limitOf(job) : `scheduleHours (${cfg.scheduleHours})`}` : ''}: ${filed}`);
         continue;
       }
