@@ -307,8 +307,8 @@ test('github guard: a command it cannot read within its budget is refused, not l
   }
 });
 
-test('github guard: it fails open on input it cannot read', () => {
-  assert.equal(decide('not json'), null);
+test('github guard: it fails closed on input it cannot read', () => {
+  assert.match(decide('not json'), /could not check this command/);
 });
 
 // A repository of o/r with main as origin/HEAD, the pushed branch feat/x and the tag v1, whose user config allows snapshots.yml; returns

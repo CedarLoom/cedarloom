@@ -1,7 +1,7 @@
 // PreToolUse guard for Bash, Monitor and PowerShell: refuses the gh calls that are the owner's to make on GitHub (admin settings,
-// merges outside the merge path, releases, the gh token) and the git calls that print the stored credentials. It fails open: it
-// refuses only what it recognizes, and an error of its own lets the call through. A command it cannot read within its budget it
-// refuses. A config that cannot load fails closed: the guard runs as if on, lets no dispatch through and says why.
+// merges outside the merge path, releases, the gh token) and the git calls that print the stored credentials. It refuses only what
+// it recognizes; a command it cannot read within its budget, and any error of its own, it refuses (hosts block on its failure too). A
+// config that cannot load fails closed: the guard runs as if on, lets no dispatch through and says why.
 // It stops a mistaken session, not one that works around it. Off while the feature guard is off.
 import { realpathSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -580,8 +580,9 @@ if ('warning' in loaded || loaded.settings.features.guard) {
     const command = input?.tool_input?.command;
     const folders = [input?.cwd, input?.tool_input?.workdir, input?.tool_input?.cwd];
     reason = typeof command === 'string' && ('warning' in loaded || unseen || !dispatchAllowed(command, folders, loaded.settings.dispatchWorkflows, loaded.config.runGit)) ? refusal(command) : null;
-  } catch {
-    // Fails open: input the guard cannot read passes.
+  } catch (error) {
+    // Fails closed: a call the guard could not check is refused.
+    reason = `CedarLoom GitHub guard could not check this command (${(error as Error).message}), so it is refused.`;
   }
   // The model gets the fixed notice, the user the warning with the error.
   const warned = 'warning' in loaded ? { systemMessage: loaded.warning } : {};

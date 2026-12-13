@@ -3,8 +3,8 @@
 // Runs a hook script of the plugin with Antigravity's hook input mapped to the shape the script reads, in the agent's folder, and
 // maps its output back: additionalContext to an injected system message, a deny to Antigravity's deny, and no decision to allow,
 // which leaves the call to the default policy (Antigravity refuses a PreToolUse answer without a decision). Antigravity starts hook
-// commands in the plugin folder and logs a non-zero exit as a hook error that lets the call through. At session start a failure, or
-// an agent folder that does not exist, also reaches the session as a warning.
+// commands in the plugin folder and logs a non-zero exit as a hook error that lets the call through, so a failed tool hook answers
+// deny itself. At session start a failure, or an agent folder that does not exist, also reaches the session as a warning.
 // --away runs the away command, which Antigravity has no prompt-expansion hook for, through the question switch's own hook logic,
 // and prints its line.
 import { spawnSync } from 'node:child_process';
@@ -72,8 +72,13 @@ if (script === '--away') {
   else if (context) inject(context);
   else process.stdout.write(event === 'PreToolUse' ? '{"decision":"allow"}' : '{}');
 } catch (error) {
-  const warning = `cedarloom: the Antigravity hook ${script} failed (${(error as Error).message}); this session runs without it.`;
-  process.stderr.write(`${warning}\n`);
-  if (event === 'SessionStart') inject(warning);
-  else process.exitCode = 1;
+  const failed = `cedarloom: the Antigravity hook ${script} failed (${(error as Error).message})`;
+  if (event === 'SessionStart') {
+    process.stderr.write(`${failed}; this session runs without it.\n`);
+    inject(`${failed}; this session runs without it.`);
+  } else {
+    // A tool hook that cannot check the call refuses it, as Claude Code's onFailure block and OpenCode's block do.
+    process.stderr.write(`${failed}, so the call is refused.\n`);
+    process.stdout.write(JSON.stringify({ decision: 'deny', reason: `${failed}, so the call is refused.` }));
+  }
 }
