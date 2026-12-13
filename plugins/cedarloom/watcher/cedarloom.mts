@@ -2057,16 +2057,15 @@ function askOf(repo: string): OwnerAsk {
 
 // The issue of a build worker that failed outside its work (why) gets one retry in place of the owner, as ownerAsk ask allows: the
 // issue loses cl:session and gets its ready label again (a queued one stays queued), so the next worker continues the branch this one
-// pushed. False, and nothing changed, when the issue is not unfinished or the watcher's (self) newest comment there is its retry: the
-// second failure goes to the owner. The labels go first and the comment last, so a failed call retries whole next poll.
+// pushed, or starts afresh where it pushed nothing. False, and nothing changed, when the issue is not unfinished or has the watcher's
+// (self) retry comment already: the second failure goes to the owner. The labels go first and the comment last, so a failed call retries whole next poll.
 function retryOnce(job: Job, why: string, ask: OwnerAsk, self: string): boolean {
   if (job.ready === undefined || job.issue === undefined || !unfinished(job.repo, job.issue)) return false;
   const posts = lines<{ author: string | null; body: string | null }>('api', `repos/${job.repo}/issues/${job.issue}/comments`, '--paginate', '--jq', '.[] | {author: .user.login, body}');
-  const last = posts.filter((p) => p.author?.toLowerCase() === self.toLowerCase() && byAgent(p.body ?? '')).at(-1);
-  if (last?.body?.startsWith(RETRY)) return false;
+  if (posts.some((p) => p.author?.toLowerCase() === self.toLowerCase() && byAgent(p.body ?? '') && p.body?.startsWith(RETRY))) return false;
   dropLabel(job.repo, job.issue, SESSION);
   if (!job.queued) addLabel(job.repo, job.issue, job.ready);
-  ghRun(['issue', 'comment', String(job.issue), '-R', job.repo, '--body-file', '-'], agentPost(`${RETRY} its CedarLoom worker ${why} without a pull request. By \`ownerAsk\` ${ask}, CedarLoom takes the default in place of asking you: one more worker, which continues the branch \`${job.branch}\` where this one pushed it. If that one fails too, the issue waits for you. To stop the retry, add \`${NEEDS_OWNER}\`.`));
+  ghRun(['issue', 'comment', String(job.issue), '-R', job.repo, '--body-file', '-'], agentPost(`${RETRY} its CedarLoom worker ${why} without a pull request. By \`ownerAsk\` ${ask}, CedarLoom takes the default in place of asking you: one more worker, ${headOf(job) ? `which continues the branch \`${job.branch}\` where this one pushed it` : 'from the default branch, as this one pushed nothing'}. If that one fails too, the issue waits for you. To stop the retry, add \`${NEEDS_OWNER}\`.`));
   return true;
 }
 
@@ -2513,7 +2512,7 @@ export function cycle(memory: Memory) {
       if (job.pr === undefined && !job.alerts && !job.red && !prOf(job) && !openAfter5xx(job, s)) {
         const question = s.result?.question || (s.status === 'needs-you' ? s.reason || null : null);
         // A run that failed outside its work (no result file, a stall, a GitHub 5xx): above strict, one retry from its pushed branch.
-        const failure = question || job.stopped || job.closed || dropped.has(job) ? null
+        const failure = question || job.stopped || job.closed || job.refused || dropped.has(job) ? null
           : s.status === 'failed' && s.result === null && !job.outOfTime ? 'ended without a result file'
           : job.outOfTime && job.stalled && job.capped === undefined ? 'stalled'
           : [s.result?.reason, s.reason].some((t) => t && SERVER_ERROR.test(t)) ? 'met a GitHub 5xx' : null;
