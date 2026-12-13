@@ -1,4 +1,4 @@
-// The path checks of the watcher's merge (docs/watcher.md, Sensitive paths): which changed files are the owner's, and which no command could quote.
+// The path checks of the watcher's merge (docs/watcher-follow-ups.md#sensitive-paths): which changed files are the owner's, and which no command could quote.
 
 // A path entry covers the file or folder it names and everything below it.
 const under = (file, entry) => { const folder = entry.replace(/\/$/, ''); return file === folder || file.startsWith(`${folder}/`); };

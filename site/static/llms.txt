@@ -14,5 +14,6 @@
 ## Optional
 
 - [The plugin](https://cedarloom.github.io/cedarloom/reference/plugins): hooks, the GitHub guard and the model map
-- [The watcher](https://cedarloom.github.io/cedarloom/reference/watcher): follow-ups, merges and sensitive paths
+- [The watcher](https://cedarloom.github.io/cedarloom/reference/watcher): how the watcher works, and how to start and stop it
+- [Watcher follow-ups and merges](https://cedarloom.github.io/cedarloom/reference/watcher-follow-ups): follow-ups, merges and sensitive paths
 - [Source](https://github.com/CedarLoom/cedarloom)

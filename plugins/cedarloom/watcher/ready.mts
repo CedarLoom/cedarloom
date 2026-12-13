@@ -1,4 +1,4 @@
-// The watcher's ready issues (docs/watcher.md#ready-issues), without I/O: which issues start a build worker, and the brief each
+// The watcher's ready issues (docs/watcher-start-order.md#ready-issues), without I/O: which issues start a build worker, and the brief each
 // worker gets, with only the issue text whose author trusted(item) accepts.
 import { byAgent } from '../pipeline/thread.mjs';
 import { ready } from '../skills/workflow/text.mts';

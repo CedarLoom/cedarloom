@@ -21,7 +21,12 @@ const sidebars: SidebarsConfig = {
         'docs/review-loop',
         'docs/questions',
         'docs/working-rules',
-        'docs/watcher',
+        {
+          type: 'category',
+          label: 'The watcher',
+          link: {type: 'doc', id: 'docs/watcher'},
+          items: ['docs/watcher-start-order', 'docs/watcher-follow-ups', 'docs/watcher-scheduled', 'docs/watcher-config'],
+        },
         'docs/runtime-adapters',
         'docs/stack',
         'docs/development',

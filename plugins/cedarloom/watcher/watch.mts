@@ -1,4 +1,4 @@
-// The watcher's decisions for one open pull request, without I/O (docs/watcher.md): whose text counts, how many follow-ups ran,
+// The watcher's decisions for one open pull request, without I/O (docs/watcher-follow-ups.md): whose text counts, how many follow-ups ran,
 // whether to start one, hand the pull request to the owner, merge it or wait, and the brief a follow-up worker gets.
 import { fileURLToPath } from 'node:url';
 import { checkStates, FAILED, type Check } from './merge.mjs';
@@ -14,7 +14,7 @@ const MAX_FOLLOW_UPS = 6;
 const THREADS_SCRIPT = JSON.stringify(fileURLToPath(new URL('../skills/workflow/threads.mts', import.meta.url)));
 export const SESSION = 'cl:session';
 export const NEEDS_OWNER = 'needs-owner';
-// A worker's draft that waits while another open pull request changes its hot files; a follow-up resumes it (docs/watcher.md#ready-issues).
+// A worker's draft that waits while another open pull request changes its hot files; a follow-up resumes it (docs/watcher-start-order.md#ready-issues).
 // Only the watcher's own (parkedBy): anyone with triage rights can set a label.
 export const PARKED = 'cl:parked';
 export const parked = (pr: Pick<Pr, 'isDraft' | 'labels'>) => pr.isDraft && pr.labels.some((l) => l.name.toLowerCase() === PARKED);

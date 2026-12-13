@@ -39,7 +39,7 @@ const STATUSES = ['not implemented', 'partial', 'on default branch', 'released',
 const CRITERIA = ['goal', 'checks', 'scope', 'context'];
 // A blocker in another repository: owner/repo#n.
 const REF = /^([\w-]+\/(?!\.\.?#)[\w.-]+)#([1-9]\d*)$/;
-// Each blocker as owner/repo#n, open or closed, the list the watcher reads (docs/watcher.md, Blocked).
+// Each blocker as owner/repo#n, open or closed, the list the watcher reads (docs/watcher-start-order.md#ready-issues, Blocked).
 const BLOCKERS = '.[] | "\\(.repository_url | sub("^.*/repos/"; ""))#\\(.number)"';
 const REASONS: Reason[] = ['completed', 'not planned', 'duplicate'];
 const STATE_REASON: Record<Reason, string> = { completed: 'COMPLETED', 'not planned': 'NOT_PLANNED', duplicate: 'DUPLICATE' };
