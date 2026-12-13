@@ -11,7 +11,7 @@ The reference pages state every rule, default and failure case:
 
 ## How it works
 
-The watcher polls every 3 minutes, sooner after an event on a pull request it handles ([Event hint](#event-hint)). Each poll reads every watched repository ([Which repositories](watcher-config.md#which-repositories)), then starts work in one order across them ([Start order](watcher-start-order.md#start-order)):
+The watcher polls every 3 minutes, sooner after an event on a pull request it handles ([Event hint](#event-hint)), later while the account's GitHub budget runs short ([Limits](watcher-config.md#limits)). Each poll reads every watched repository ([Which repositories](watcher-config.md#which-repositories)), then starts work in one order across them ([Start order](watcher-start-order.md#start-order)):
 
 1. A red default branch gets a fix worker ([Red default branch](watcher-follow-ups.md#red-default-branch)).
 2. A security alert gets a fix worker or an issue for you ([Security alerts](watcher-scheduled.md#security-alerts)).

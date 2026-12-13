@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { adoptRed, brief, changedOwners, codeOwners, countLine, decide, greenWait, infraReruns, infrastructure, questionComment, rateGate, redBrief, reruns, stepLog, releaseComment, requests, reviewers, rulesetTeams, sensitiveFiles, sessionEnd, staleSession, wantsReview, watchable, weakenedTests, workerEnd } from '../watcher/watch.mts';
+import { adoptRed, brief, changedOwners, codeOwners, countLine, decide, greenWait, infraReruns, infrastructure, pace, questionComment, rateGate, redBrief, reruns, stepLog, releaseComment, requests, reviewers, rulesetTeams, sensitiveFiles, sessionEnd, staleSession, wantsReview, watchable, weakenedTests, workerEnd } from '../watcher/watch.mts';
 
 const HEAD = 'a'.repeat(40);
 const AGENT = '\n\n<!-- cedarloom: agent -->';
@@ -488,6 +488,19 @@ test('watch: a failed job whose runner log says no runner took it is rerun in pl
   const d = { n: 1, reasons: ['CI red: unit'], failed: ['unit'], texts: [] };
   assert.deepEqual(reruns(d, [run('2026-12-07T15:53:58Z ##[error]The job was not acquired by Runner of type hosted even after multiple attempts')]).map((r) => r.id), [9]);
   assert.deepEqual(reruns(d, [run('2026-12-07T15:53:58Z expected 2, got 3')]), []);
+});
+
+test('watcher pace stretches the poll as a GitHub budget runs short, and waits for the reset with nothing above the reserve', () => {
+  const now = Date.parse('2026-12-13T21:00:00Z');
+  const hour = { limit: 5000, reset: now + 60 * 60_000 };
+  // 20 polls left at 3 minutes: 4,500 above the reserve covers 60 points a poll, so the poll stays at 3 minutes.
+  assert.equal(pace([{ ...hour, remaining: 5000, spent: 60 }, { ...hour, remaining: 4000, spent: 10 }], now), 180_000);
+  // 900 above the reserve at 90 points a poll lasts 10 polls: 6 minutes apart.
+  assert.equal(pace([{ ...hour, remaining: 1400, spent: 90 }], now), 360_000);
+  // At or below the reserve: until the reset, 60 minutes.
+  assert.equal(pace([{ ...hour, remaining: 500, spent: 1 }], now), 3_600_000);
+  // A reset already past, or no spend, keeps 3 minutes.
+  assert.equal(pace([{ ...hour, reset: now - 1, remaining: 0, spent: 90 }, { ...hour, remaining: 600, spent: 0 }], now), 180_000);
 });
 
 test('watcher rate gate: a GitHub rate limit stops every GitHub call for a minute, doubled per limit in a row, and logs it once', () => {

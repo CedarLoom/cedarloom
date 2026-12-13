@@ -239,6 +239,21 @@ export function skipReason(pr: Pr, running: boolean, ours = false): string | nul
 
 // The watcher's poll interval.
 export const POLL = 3 * 60_000;
+// The share of each GitHub rate limit the watcher leaves to workers and the owner.
+export const RESERVE = 0.1;
+// One GitHub rate limit at the end of a poll: its limit, what is left until reset (epoch ms), and what the account spent during the poll.
+export type Budget = { limit: number; remaining: number; reset: number; spent: number };
+
+// The sleep before the next poll: POLL, or longer so that each budget left, less its reserve, lasts until its reset at spent per poll;
+// with nothing left above the reserve, until the reset.
+export function pace(budgets: Budget[], now: number): number {
+  return Math.max(POLL, ...budgets.map(({ limit, remaining, reset, spent }) => {
+    const left = reset - now;
+    const room = remaining - limit * RESERVE;
+    if (left <= 0) return POLL;
+    return room <= 0 ? left : Math.min(left, (left * Math.max(spent, 0)) / room);
+  }));
+}
 export type Green = { head: string; since: number };
 
 // Whether a head the gate would merge merges now, and the record of it to keep. A slow workflow may not have reported on a fresh head

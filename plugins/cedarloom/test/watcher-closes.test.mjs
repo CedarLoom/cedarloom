@@ -31,8 +31,8 @@ case "$*" in
   "pr edit "*) cat > '${body}' ;;
   "api user "*) echo me ;;
   "pr list -R o/w --state open"*) cat '${prs}' ;;
-  "api repos/o/w/issues/7/comments "*) cat '${comments}' ;;
-  "api repos/o/w/issues/7/events "*) cat '${events}' ;;
+  "api -i repos/o/w/issues/7/comments?"*) printf 'HTTP/2.0 200 OK\\n\\n'; cat '${comments}' ;;
+  "api -i repos/o/w/issues/7/events?"*) printf 'HTTP/2.0 200 OK\\n\\n'; cat '${events}' ;;
   "api repos/o/w/commits/"*) echo 2026-12-08T00:00:00Z ;;
   "api repos/o/w/"*) ;;
   *reviewThreads*) cat '${threads}' ;;
