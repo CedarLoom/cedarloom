@@ -117,8 +117,8 @@ const READY_COMMENTS = join(DIR, 'ready-comments.json');
 const QUEUE_READ = 'queue';
 // limits.json: each host at its usage limit and its reset time (ISO), before which it gets no start (limitEnd).
 const LIMITS = join(DIR, 'limits.json');
-// leftover.json: the leftover runs' state (leftover.mts Kept) and the run that runs (pollLeftover); leftover.log, the output of the
-// last run; leftover-suite.json, the suite of a bench run for a new model.
+// leftover.json: the leftover runs' state (leftover.mts keptOf) and the run that runs (pollLeftover); leftover.log, the output and
+// exit status of the last run; leftover-suite.json, the suite of a bench run for a new model.
 const LEFTOVER = join(DIR, 'leftover.json'), LEFTOVER_LOG = join(DIR, 'leftover.log'), LEFTOVER_SUITE = join(DIR, 'leftover-suite.json');
 const JOBS = join(DIR, 'jobs.json'), WATCHER = join(DIR, 'watcher.json'), ALERTS = join(DIR, 'alerts.json'), SCHEDULES = join(DIR, 'schedules.json'), TASKS = join(DIR, 'tasks.jsonl');
 const DATA = process.env['XDG_DATA_HOME'];
