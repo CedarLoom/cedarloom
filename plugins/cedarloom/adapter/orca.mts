@@ -66,9 +66,9 @@ const git = (dir: string, ...args: string[]) => {
   // -c splits at the first =, so such a name could not be turned off.
   if (hooks.some((name) => name.includes('='))) throw new Error('git config defines a hook whose name holds =, which -c cannot turn off');
   // status runs git in each checked-out submodule, under that repository's own config, which the listing above does not read.
-  if (args[0] === 'status') {
-    const nested = pinned(['ls-files', '--stage', '-z']).split('\0').filter((entry) => entry.startsWith('160000 ')).map((entry) => entry.slice(entry.indexOf('\t') + 1)).find((path) => existsSync(join(dir, path, '.git')));
-    if (nested !== undefined) throw new Error(`the worktree holds the submodule ${nested}, whose own git config git status would use`);
+  // Any submodule in the index: core.worktree can move the folder git checks out of reach of a path test here.
+  if (args[0] === 'status' && pinned(['ls-files', '--stage', '-z']).split('\0').some((entry) => entry.startsWith('160000 '))) {
+    throw new Error('the worktree holds a submodule, whose own git config git status would use');
   }
   return pinned([...hooks.flatMap((name) => ['-c', `hook.${name}.enabled=false`]), ...args]).trim();
 };

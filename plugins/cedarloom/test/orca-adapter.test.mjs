@@ -131,6 +131,13 @@ test('orca adapter: cleanup refuses a live worker, unpushed work and command-run
   assert.equal(unverified.status, 2);
   assert.match(unverified.stderr, /http\.sslverify/);
   git(repo, 'config', '--unset', 'http.sslVerify');
+  // A submodule in the index, wherever its work tree is (core.worktree can move it), would run git under its own config.
+  git(worktree, 'update-index', '--add', '--cacheinfo', `160000,${String(git(worktree, 'rev-parse', 'HEAD')).trim()},sub`);
+  const nested = spawnSync(process.execPath, [SCRIPT, 'cleanup', job], { env: adapter.env, encoding: 'utf8' });
+  assert.equal(nested.status, 2);
+  assert.match(nested.stderr, /holds a submodule/);
+  assert.equal(existsSync(worktree), true);
+  git(worktree, 'rm', '-q', '--cached', 'sub');
 
   assert.deepEqual(adapter('cleanup', job), { code: 0, out: { job, removed: true, containers: { stopped: [], removed: [], images: [], kept: [] } } });
   assert.equal(existsSync(worktree), false);

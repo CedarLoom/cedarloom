@@ -38,7 +38,7 @@ $ node adapter/orca.mts stop 4d73a13f-5b1e-418f-b66e-b22c403bc2da
 {"job":"4d73a13f-5b1e-418f-b66e-b22c403bc2da","stopped":true}
 ```
 
-`cleanup` refuses a worker that is `running` or `needs-you`, and a worktree with uncommitted changes, untracked files or commits no `origin` branch holds (exit 1). It exits 2 for a worktree that holds a checked-out submodule, whose own git config `git status` would use. Otherwise it removes the worktree and its local branch through Orca, and the job's state. When Orca no longer knows the worktree, git removes what is left of it and the local branch stays.
+`cleanup` refuses a worker that is `running` or `needs-you`, and a worktree with uncommitted changes, untracked files or commits no `origin` branch holds (exit 1). It exits 2 for a worktree whose index holds a submodule, whose own git config `git status` would use. Otherwise it removes the worktree and its local branch through Orca, and the job's state. When Orca no longer knows the worktree, git removes what is left of it and the local branch stays.
 
 ```sh
 $ node adapter/orca.mts cleanup 4d73a13f-5b1e-418f-b66e-b22c403bc2da
