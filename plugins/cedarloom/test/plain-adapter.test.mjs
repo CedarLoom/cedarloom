@@ -174,9 +174,12 @@ test('plain adapter: worker end logged with its signal when the CLI is killed wi
   for (let i = 0; i < 100 && adapter('status', job).status === 'running'; i++) await sleep(100);
   assert.match(readFileSync(join(root, 'state', 'cedarloom', 'plain-adapter', job, 'worker.log'), 'utf8'), /^\d{4}-\d\d-\d\dT\S+Z worker ended: signal SIGKILL\n$/);
 
-  // A stop signals the job's process group: the CLI's end is logged too.
-  writeFileSync(join(bin, 'claude'), `#!/bin/sh\nif [ "$1" = --version ]; then echo '2.1.345 (Claude Code)'; exit 0; fi\nif [ "$1" = plugin ]; then echo '[]'; exit 0; fi\nexec sleep 30\n`, { mode: 0o755 });
+  // A stop signals the job's process group: the CLI's end is logged too. The stop waits for the CLI to run, as a signal before then
+  // ends the job's process before it runs the CLI, with no end to log.
+  const ran = join(root, 'ran');
+  writeFileSync(join(bin, 'claude'), `#!/bin/sh\nif [ "$1" = --version ]; then echo '2.1.345 (Claude Code)'; exit 0; fi\nif [ "$1" = plugin ]; then echo '[]'; exit 0; fi\ntouch '${ran}'\nexec sleep 30\n`, { mode: 0o755 });
   const slow = adapter('start', '--host', 'claude', '--repo', repo, '--branch', 'main', '--brief-file', join(root, 'brief.md'), '--permission-mode', 'auto');
+  for (let i = 0; i < 100 && !existsSync(ran); i++) await sleep(100);
   assert.deepEqual(adapter('stop', slow.job), { job: slow.job, stopped: true });
   assert.match(readFileSync(join(root, 'state', 'cedarloom', 'plain-adapter', slow.job, 'worker.log'), 'utf8'), /^\d{4}-\d\d-\d\dT\S+Z worker ended: signal SIGTERM\n$/);
 });
