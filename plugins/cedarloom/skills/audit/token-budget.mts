@@ -48,23 +48,52 @@ const sum = (values: number[]) => values.reduce((n, v) => n + v, 0);
 // Code-unit order, the same on every machine: localeCompare would follow the locale and reorder the stored baseline.
 const byCodeUnit = (a: string, b: string) => Number(a > b) - Number(a < b);
 
-function globRegex(glob: string) {
-  let re = '';
+// A glob as a matcher: `**/` any folders or none, `**` anything, `*` anything but `/`, `?` one character but `/`. It runs the
+// pattern's states side by side, so a config's glob costs at most its length times the path's: a regular expression backtracks.
+type GlobStep = 'dirs' | 'all' | 'name' | 'one' | { char: string };
+function globMatcher(glob: string) {
+  const steps: GlobStep[] = [];
   for (let i = 0; i < glob.length; i++) {
     const c = glob[i]!;
     if (c === '*' && glob[i + 1] === '*') {
       i++;
-      if (glob[i + 1] === '/') { i++; re += '(?:.*/)?'; } else re += '.*';
-    } else if (c === '*') re += '[^/]*';
-    else if (c === '?') re += '[^/]';
-    else re += c.replace(/[.+^${}()|[\]\\]/g, '\\$&');
+      if (glob[i + 1] === '/') { i++; steps.push('dirs'); } else steps.push('all');
+    } else steps.push(c === '*' ? 'name' : c === '?' ? 'one' : { char: c });
   }
-  return new RegExp(`^${re}$`);
+  // Entering a step that can match nothing enters the next one too. A `dirs` step i is the state -1 - i, which ends only at a `/`.
+  const enter = (states: Set<number>, i: number) => {
+    for (; ; i++) {
+      const id = steps[i] === 'dirs' ? -1 - i : i;
+      if (states.has(id)) return;
+      states.add(id);
+      if (i === steps.length || typeof steps[i] === 'object' || steps[i] === 'one') return;
+    }
+  };
+  return (path: string) => {
+    let states = new Set<number>();
+    enter(states, 0);
+    for (const c of path) {
+      const next = new Set<number>();
+      for (const id of states) {
+        if (id < 0) { next.add(id); if (c === '/') enter(next, -id); continue; }
+        const step = steps[id];
+        if (step === undefined) continue;
+        if (typeof step === 'object') { if (step.char === c) enter(next, id + 1); }
+        else if (step === 'one') { if (c !== '/') enter(next, id + 1); }
+        else if (step === 'all' || c !== '/') enter(next, id);
+      }
+      if (!next.size) return false;
+      states = next;
+    }
+    return states.has(steps.length);
+  };
 }
 
-// The raw config is what `protect --add` and `baseline --write` write back; the defaults never land in the file.
+// The raw config is what `protect --add` and `baseline --write` write back; the defaults never land in the file. Never read through
+// a link at the config or its folder, for the reason saveConfig gives.
 export function loadConfig(root: string) {
   const file = join(root, CONFIG);
+  if (existsSync(file) && realpathSync(file) !== join(realpathSync(root), CONFIG)) throw new Error(`${CONFIG}: a symlink or in a symlinked folder: not read`);
   const raw: RawConfig = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {};
   // A protect entry names its file as measure does (`./AGENTS.md` is `AGENTS.md`), so that the guard finds the file a cut changes.
   const protect = (raw.protect ?? []).map((p) => ({ ...p, file: posix.normalize(p.file) }));
@@ -153,9 +182,9 @@ function named(root: string, paths: string[]) {
 
 // The files include and exclude select, as git lists them; scope keeps those inRepo accepts.
 function selected(root: string, cfg: Config) {
-  const inc = cfg.include.map(globRegex);
-  const exc = cfg.exclude.map(globRegex);
-  return [...new Set(repoFiles(root))].filter((p) => inc.some((re) => re.test(p)) && !exc.some((re) => re.test(p)) && existsSync(join(root, p))).sort(byCodeUnit);
+  const inc = cfg.include.map(globMatcher);
+  const exc = cfg.exclude.map(globMatcher);
+  return [...new Set(repoFiles(root))].filter((p) => inc.some((match) => match(p)) && !exc.some((match) => match(p)) && existsSync(join(root, p))).sort(byCodeUnit);
 }
 export const scope = (root: string, cfg: Config) => selected(root, cfg).filter((p) => inRepo(root, p));
 
@@ -231,11 +260,11 @@ export const importsOf = (path: string, text: string) => [...prose(linesOf(text)
 // Returns the always-loaded text it cannot count: imported files in the repository that git does not ignore outside the
 // measured set, and alwaysLoadedFiles patterns that match no measured file.
 function classify(root: string, cfg: Config, files: Record<string, FileInfo>, texts: Record<string, string>) {
-  const extra = cfg.alwaysLoadedFiles.map(globRegex);
+  const extra = cfg.alwaysLoadedFiles.map(globMatcher);
   const unscopedRule = (p: string) => /^\.claude\/rules\/.+\.md$/.test(p) && !('paths' in frontMatter(linesOf(texts[p]!)).fields);
   const paths = Object.keys(files);
-  const unmeasured = cfg.alwaysLoadedFiles.filter((_, i) => !paths.some((p) => extra[i]!.test(p))).map((g) => `alwaysLoadedFiles ${g} matches no measured file`);
-  let hop = paths.filter((p) => ROOT_INSTRUCTIONS.test(p) || unscopedRule(p) || extra.some((re) => re.test(p)));
+  const unmeasured = cfg.alwaysLoadedFiles.filter((_, i) => !paths.some((p) => extra[i]!(p))).map((g) => `alwaysLoadedFiles ${g} matches no measured file`);
+  let hop = paths.filter((p) => ROOT_INSTRUCTIONS.test(p) || unscopedRule(p) || extra.some((match) => match(p)));
   const whole = new Set(hop);
   for (let depth = 0; depth < 4 && hop.length; depth++) {
     const next = new Set<string>();
@@ -542,7 +571,8 @@ export function deadRefs(root: string, cfg: Config, paths = scope(root, cfg)) {
         const plugin = clean.startsWith(PLUGIN_ROOT) && pluginFolder(root, dir);
         const to = !clean ? abs : plugin ? join(plugin, clean.slice(PLUGIN_ROOT.length)) : clean.startsWith('/') ? join(root, clean) : join(dir, clean);
         if (!existsSync(to)) dead('link', target);
-        else if (fragment && to.endsWith('.md') && isFile(to) && !anchorsIn(to).has(decode(fragment).toLowerCase())) dead('anchor', target);
+        // Anchors only of a file in the repository: a link can lead out of it, with `../` or through a link.
+        else if (fragment && to.endsWith('.md') && inRepo(root, relative(root, to)) && !anchorsIn(to).has(decode(fragment).toLowerCase())) dead('anchor', target);
       }
       if (imports) for (const [, , target] of plain.matchAll(IMPORT)) if (!existsSync(join(dir, target!))) dead('import', `@${target}`);
       for (const [, token] of raw.matchAll(/`([^`\s]+)`/g)) {
@@ -573,7 +603,7 @@ function measuredSkills(root: string, files: Record<string, FileInfo>) {
   }));
 }
 const isPaths = (v: unknown): v is string[] => Array.isArray(v) && v.every((f) => typeof f === 'string');
-const readFirstTokens = (root: string, entry: Record<string, unknown>) => sum((isPaths(entry['readFirst']) ? entry['readFirst'] : []).filter((f) => isFile(join(root, f))).map((f) => tokensOf(readFileSync(join(root, f), 'utf8'))));
+const readFirstTokens = (root: string, entry: Record<string, unknown>) => sum((isPaths(entry['readFirst']) ? entry['readFirst'] : []).filter((f) => inRepo(root, f)).map((f) => tokensOf(readFileSync(join(root, f), 'utf8'))));
 // The headroom rule for a new limit: the measured load plus 10 percent, rounded up to the next 100.
 const suggested = (tokens: number) => Math.ceil((tokens * 11) / 1000) * 100;
 const entryHint = (p: string, tokens: number) => `"${p}": { "max": ${suggested(tokens)} } in budget.skills`;
@@ -607,7 +637,7 @@ function budgetErrors(root: string, budget: unknown, files: Record<string, FileI
     out.push(...limitErrors(`${at}: max`, entry['max']));
     if (!('readFirst' in entry) || p === DEFAULT) continue;
     if (!isPaths(entry['readFirst'])) out.push(`${at}: readFirst is not a list of paths`);
-    else out.push(...entry['readFirst'].filter((f) => !isFile(join(root, f))).map((f) => `${at}: read-first file ${f} does not exist`));
+    else out.push(...entry['readFirst'].filter((f) => !inRepo(root, f)).map((f) => `${at}: read-first file ${f} is not a regular file in the repository`));
   }
   if (!Object.hasOwn(skillEntries, DEFAULT)) {
     out.push(...Object.entries(skills).filter(([p]) => !Object.hasOwn(skillEntries, p)).map(([p, tokens]) => `${p}: ${tokens} on invocation and no budget.skills entry or default; add ${entryHint(p, tokens)}`));

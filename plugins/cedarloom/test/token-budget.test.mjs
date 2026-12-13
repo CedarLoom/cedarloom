@@ -223,7 +223,7 @@ test('token-budget: check fails for a budget it cannot read', () => {
   assert.deepEqual(entry(5), [`${codex} is not an object`]);
   assert.deepEqual(entry({ max: 'abc', readfirst: [] }), [`${codex}: readfirst is not a key (max, readFirst)`, `${codex}: max is not a number`]);
   assert.deepEqual(entry({ max: 2, readFirst: 'first.md' }), [`${codex}: readFirst is not a list of paths`]);
-  assert.deepEqual(entry({ max: 2, readFirst: ['plugins/p/skills/codex-hidden/missing.md'] }), [`${codex}: read-first file plugins/p/skills/codex-hidden/missing.md does not exist`]);
+  assert.deepEqual(entry({ max: 2, readFirst: ['plugins/p/skills/codex-hidden/missing.md'] }), [`${codex}: read-first file plugins/p/skills/codex-hidden/missing.md is not a regular file in the repository`]);
   assert.deepEqual(failures({ skills: capped({ 'AGENTS.md': { max: 5 } }) }), ['budget.skills AGENTS.md is not a measured skill']);
   assert.deepEqual(failures({ alwaysLoaded: 195, listed: 30, files: { 'AGENTS.md': 100 }, skills: capped() }), []);
 });
@@ -439,4 +439,25 @@ test('token-budget: baseline --write and protect --add write no config through a
   }
 
   assert.deepEqual(readdirSync(outside), []);
+});
+
+test('token-budget: no config, read-first file or anchor is read from outside the repository, through ../ or a link', () => {
+  const outside = mkdtempSync(join(tmpdir(), 'token-budget-outside-'));
+  writeFileSync(join(outside, 'config.json'), '{}');
+  writeFileSync(join(outside, 'first.md'), sized('', 400));
+  writeFileSync(join(outside, 'page.md'), '# Other\n');
+  const linked = repo();
+  mkdirSync(join(linked, '.github'));
+  symlinkSync(join(outside, 'config.json'), join(linked, '.github/token-budget.json'));
+  assert.throws(() => loadConfig(linked), /a symlink or in a symlinked folder: not read/);
+
+  const codex = 'plugins/p/skills/codex-hidden/SKILL.md';
+  const up = `${'../'.repeat(20)}${outside.slice(1)}/first.md`;
+  const root = repo({ budget: { skills: capped({ [codex]: { max: 2, readFirst: [up, 'plugins/p/skills/codex-hidden/link.md'] } }) } }, { 'docs/agents/links.md': `[a](${'../'.repeat(20)}${outside.slice(1)}/page.md#nope)\n` });
+  symlinkSync(join(outside, 'first.md'), join(root, 'plugins/p/skills/codex-hidden/link.md'));
+  const { failures } = check(root, loadConfig(root));
+  assert.deepEqual(failures.filter((f) => f.includes(codex) || f.startsWith('docs/agents/links.md')), [
+    `budget.skills ${codex}: read-first file ${up} is not a regular file in the repository`,
+    `budget.skills ${codex}: read-first file plugins/p/skills/codex-hidden/link.md is not a regular file in the repository`,
+  ]);
 });
