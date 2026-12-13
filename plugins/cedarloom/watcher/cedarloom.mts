@@ -2788,7 +2788,7 @@ function capCommand(target: string, value: string) {
   writeJson(CAPS, { ...caps, [key]: set });
   const out = { task: key, job: job.job, cap, tokens: job.tokens ?? null };
   if (job.capped === undefined || job.pr === undefined) return out;
-  if (!job.handled) return { ...out, needsOwner: 'not removed yet: the watcher still ends the stopped job; run cap again with the same tokens after its next poll' };
+  if (!job.handled) return { ...out, needsOwner: 'not removed: the watcher still ends the stopped job; once its needs-owner is on, remove it yourself' };
   try {
     const self = gh('api', 'user', '--jq', '.login').trim();
     const last = labelTimes(job.repo, job.pr);
