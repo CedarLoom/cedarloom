@@ -48,17 +48,20 @@ const MERGE = 'a merge outside the merge path';
 const RELEASE = 'a release';
 const ADMIN = 'a GitHub admin operation';
 const TOKEN = 'a command that prints or changes the gh token';
+const UNREAD = 'a GraphQL query from a file or stdin, which the guard cannot read';
 
-// A mutation field: its name, after the word mutation, followed by its arguments.
+// The mutation fields of a GraphQL text: a name counts anywhere in a text that also holds the word mutation, so no comma, comment
+// or fragment before its arguments hides it. Each test scans the text once.
 const MUTATION = /\bmutation\b/;
-const MERGE_MUTATIONS = /\b(mergePullRequest|mergeBranch|enablePullRequestAutoMerge|dismissPullRequestReview)\s*\(/;
-const ADMIN_MUTATIONS = /\b((create|update|delete)BranchProtectionRule|(create|update|delete)RepositoryRuleset|updateRepository|(un)?archiveRepository)\s*\(/;
+const MERGE_MUTATIONS = /\b(mergePullRequest|mergeBranch|enablePullRequestAutoMerge|enqueuePullRequest|dismissPullRequestReview)\b/;
+const ADMIN_MUTATIONS = /\b((create|update|delete)BranchProtectionRule|(create|update|delete)RepositoryRuleset|updateRepository|(un)?archiveRepository)\b/;
+type Mutations = { mutation: boolean; merge: boolean; admin: boolean };
+const mutations = (text: string): Mutations => ({ mutation: MUTATION.test(text), merge: MERGE_MUTATIONS.test(text), admin: ADMIN_MUTATIONS.test(text) });
 // The settings directly below repos/<owner>/<repo>/ that a write changes.
 const ADMIN_PARTS = new Set(['transfer', 'rulesets', 'collaborators', 'invitations', 'hooks', 'keys', 'environments', 'pages', 'vulnerability-alerts', 'automated-security-fixes', 'private-vulnerability-reporting']);
 const ORG_PARTS = new Set(['secrets', 'variables', 'rulesets', 'hooks', 'members', 'memberships', 'outside_collaborators', 'invitations', 'teams', 'actions']);
 // gh api options that take a value as the next word.
 const API_VALUES = new Set(['-H', '--header', '-q', '--jq', '-t', '--template', '--cache', '-p', '--preview', '--hostname']);
-const API_BODY = /^(-f|-F|--field|--raw-field|--input)$/;
 // git's own options that take a value as the next word (git.c handle_options).
 const GIT_VALUES = new Set(['-C', '-c', '--git-dir', '--work-tree', '--namespace', '--config-env', '--shallow-file', '--attr-source']);
 
@@ -230,6 +233,8 @@ function commands(line: string, subs: Sub[], shell: Reading, skip: boolean): str
       dollar = true;
     } else if (c === '$' && line[i + 1] === '(') {
       code = true;
+      // A query= word an unquoted substitution goes on keeps its mark, so api() counts the query as unread.
+      if (word.includes('query=')) word += '$(';
       cut();
       i++;
     } else if (c === '#' && !word && !quoted) {
@@ -253,6 +258,7 @@ function commands(line: string, subs: Sub[], shell: Reading, skip: boolean): str
       word = c;
     } else if (c !== undefined && ';&|()`\n'.includes(c)) {
       if ('()`'.includes(c)) code = true;
+      if (c === '`' && word.includes('query=')) word += c;
       cut();
       if (c === '\n' && skip) i = bodies(i + 1) - 1;
     } else if (c === ' ' || c === '\t') {
@@ -370,25 +376,39 @@ function positionals(args: string[], values: boolean) {
   return { words, help: help.has('--help=') ? new Set<string>() : help, rest: args.filter((_, k) => k !== first) };
 }
 
-// The category of a gh api call, or null. graphql: the category of a graphql call of this tool command.
-function api(args: string[], graphql: string | null) {
+// The category of a gh api call, or null. graphql is judged on whole, the mutations of the whole tool command, so a query in a
+// here-document counts too, and on the call's words, so quotes that split a name hide nothing. A query the guard cannot read
+// (--input, a query a command substitution fills in, a typed query field from a file or with a placeholder gh fills in) is refused
+// unless the command shows a merge or admin mutation.
+function api(args: string[], whole: Mutations) {
   let method = '';
   let body = false;
+  let unread = false;
   let endpoint = '';
   for (let i = 0; i < args.length; i++) {
-    const a = args[i] ?? '';
+    // -i, the one switch of gh api with a short name, may stand bundled before another short option.
+    const a = (args[i] ?? '').replace(/^-i+(?=[A-Za-z])/, '-');
     const m = /^(?:-X|--method)(?:=?(.+))?$/.exec(a);
+    const field = /^(-f|-F|--field|--raw-field|--input)(?:=?(.+))?$/.exec(a);
     if (m) method = (m[1] ?? args[++i] ?? '').toUpperCase();
-    else if (API_BODY.test(a)) {
+    else if (field) {
       body = true;
-      i++;
-    } else if (/^(-f|-F|--field|--raw-field|--input)./.test(a)) body = true;
-    else if (API_VALUES.has(a)) i++;
+      const value = field[2] ?? args[++i] ?? '';
+      // A query= value the shell fills in by a command substitution is read as an empty word or with its $( or backtick kept; a
+      // literal one holding them is refused too.
+      if (field[1] === '--input' || /^query=(?:$|[\s\S]*(?:\$\(|`))/.test(value) || ((field[1] === '-F' || field[1] === '--field') && /^query=(@|[\s\S]*(:(owner|repo|branch)\b|\{(owner|repo|branch)\}))/.test(value))) unread = true;
+    } else if (API_VALUES.has(a)) i++;
     else if (!a.startsWith('-') && !endpoint) endpoint = a;
   }
-  const parts = endpoint.toLowerCase().replace(/^https?:\/\/[^/]+/, '').split('?')[0]?.split('/').filter(Boolean) ?? [];
+  // gh sends no #fragment; GitHub Enterprise Server serves GraphQL at /api/graphql.
+  const parts = endpoint.toLowerCase().replace(/^https?:\/\/[^/]+/, '').split(/[?#]/)[0]?.split('/').filter(Boolean) ?? [];
   if (parts[0] === 'api' && parts[1] === 'v3') parts.splice(0, 2);
-  if (parts.join('/') === 'graphql') return graphql;
+  if (parts[0] === 'api' && parts[1] === 'graphql') parts.splice(0, 1);
+  if (parts.join('/') === 'graphql') {
+    const own = mutations(args.join(' '));
+    const mutation = whole.mutation || own.mutation;
+    return mutation && (whole.merge || own.merge) ? MERGE : mutation && (whole.admin || own.admin) ? ADMIN : unread ? UNREAD : null;
+  }
   if ((method || (body ? 'POST' : 'GET')) === 'GET') return null;
   if (parts[0] === 'user') return ADMIN;
   if (parts[0] === 'orgs') return parts.length === 2 || parts.some((p) => ORG_PARTS.has(p)) ? ADMIN : null;
@@ -404,11 +424,11 @@ function api(args: string[], graphql: string | null) {
 const token = (flag: string) => flag === '--show-token' || (/^-[a-z]+$/.test(flag) && flag.includes('t'));
 
 // The category of one reading of a gh call, or null.
-function judge({ words, help, rest }: ReturnType<typeof positionals>, graphql: string | null) {
+function judge({ words, help, rest }: ReturnType<typeof positionals>, whole: Mutations) {
   const [group, sub, third] = words;
   // shortcut: -h is --hostname in gh auth and --homepage in gh repo edit as of gh 2.106.1; recheck when gh gives -h to another command.
   if (help.has('--help') || (help.has('-h') && group !== 'auth' && !(group === 'repo' && sub === 'edit'))) return null;
-  if (group === 'api') return api(rest, graphql);
+  if (group === 'api') return api(rest, whole);
   if (group === 'pr' && sub === 'merge') return MERGE;
   if ((group === 'release' && ['create', 'new', 'edit', 'delete', 'upload', 'delete-asset'].includes(sub ?? '')) || (group === 'workflow' && sub === 'run')) return RELEASE;
   if (group === 'repo' && (['edit', 'delete', 'archive', 'unarchive', 'rename'].includes(sub ?? '') || (sub === 'deploy-key' && ['add', 'delete'].includes(third ?? '')))) return ADMIN;
@@ -420,8 +440,8 @@ function judge({ words, help, rest }: ReturnType<typeof positionals>, graphql: s
 
 // The category of one gh call (its words after gh), or null. It refuses what either reading refuses: one that skips only the
 // -R/--repo value, and one that reads the call as gh finds the subcommand, so no option value before it hides it.
-function category(args: string[], graphql: string | null) {
-  return judge(positionals(args, false), graphql) ?? judge(positionals(args, true), graphql);
+function category(args: string[], whole: Mutations) {
+  return judge(positionals(args, false), whole) ?? judge(positionals(args, true), whole);
 }
 
 // The category of one git call (its words after git), or null: git credential fill and a credential helper's get print the stored
@@ -482,13 +502,10 @@ function refusal(command: string) {
     if (error !== OVER) throw error;
     return "CedarLoom GitHub guard refused a command too long for it to read. Split it into shorter commands, or quote a here-document's delimiter (<<'EOF') where its body needs no expansion.";
   }
-  // graphql is judged once, on the whole tool command, so a query in a here-document counts too: a mutation field after the first
-  // word mutation.
-  const mutation = MUTATION.exec(command);
-  const fields = mutation ? command.slice(mutation.index + mutation[0].length) : '';
-  const graphql = MERGE_MUTATIONS.test(fields) ? MERGE : ADMIN_MUTATIONS.test(fields) ? ADMIN : null;
+  // The whole tool command is read for mutations once, so a query in a here-document counts too.
+  const whole = mutations(command);
   for (const words of calls) {
-    const found = program(words[0] ?? '') === 'git' ? gitCategory(words.slice(1)) : category(words.slice(1), graphql);
+    const found = program(words[0] ?? '') === 'git' ? gitCategory(words.slice(1)) : category(words.slice(1), whole);
     if (found) return `CedarLoom GitHub guard refused ${found}: \`${words.join(' ').slice(0, 120)}\`. The owner does this on GitHub.`;
   }
   return null;
