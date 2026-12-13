@@ -34,8 +34,9 @@ import { areasOf, enabledOf, limitsOf, priorityOf, scopeRoom, startInOrder, type
 import { ENTRY, resolve } from './queue.mts';
 import { filesOf, inAreas, parkedBehind, paths, pick, priority, PRIORITIES, tier, workerBrief, type Item, type Open } from './ready.mts';
 import { supervise, took } from './supervisor.mts';
-import { applied, capOf, keysOf, next as nextCap, parse as parseCaps, VALUE, type Caps } from './caps.mts';
-import { closing, read as readTasks, tokensOf, total, usageCap, type Calls, type Event, type Outcome, type Tokens } from './tasks.mts';
+import { applied, capOf, keysOf, next as nextCap, parse as parseCaps, VALUE, type Cap, type Caps } from './caps.mts';
+import { capsOf, measure as usageOf, NAMES, onOf, type Metric, type Metrics } from './metrics.mts';
+import { closing, read as readTasks, tokensOf, type Calls, type Event, type Outcome, type Tokens } from './tasks.mts';
 import { claudeModels, keptOf, leftover, nextRun, withModels, type Kind as LeftoverKind } from './leftover.mts';
 import { userSuite, withModel, type Suite } from '../bench.mts';
 import { judgeOf } from '../score.mts';
@@ -56,12 +57,13 @@ import { brief, CAPPED, capStopped, changedOwners, codeOwners, conflicted, count
 // schedule: the scheduled run it is; queued: a build worker's issue came from the owner's queue and has no ready label; role: what admitted() started it on, which its continuation takes again;
 // limited: it stopped at its host's usage limit (limitEnd) and waits to continue on the next candidate (continueLimited); stuck: its
 // continue failed, so it ends as a worker that failed; quick: a follow-up that crashed within QUICK_MINUTES of its start, decided at the first read of its end; first: the first run's id of a job that continued, which its ended event names;
-// refused: its status read it as a start its host refused; cap: its own usage cap in tokens (usageCap), which the owner's cap of its
-// task replaces or multiplies (caps.mts); tokens: its tokens (input, output and cache writes) as the last poll that found it running
-// read them; capped: the watcher stopped it as one out of time once its tokens passed its cap in force, which this is; prTried:
+// refused: its status read it as a start its host refused; caps: its own usage cap per metric (metrics.mts capsOf), which the owner's
+// cap of its task replaces or multiplies (caps.mts); used: its usage per metric switched on, as the last poll that found it running
+// read it; capped: the watcher stopped it as one out of time once its usage of metric passed cap, its cap in force; overridden: the
+// owner's cap of its task applied to it, which its ended event marks; prTried:
 // openAfter5xx ran its one `gh pr create` for it; continued: the next run on its pull request took over its worktree and job folder
 // (startWorker), so nothing of it is left to check; head: a follow-up's start head, which its brief names.
-type Job = { job: string; runtime: string; repo: string; queued?: true; pr?: number; alerts?: string[]; red?: string; followUp?: boolean; conflict?: boolean; resumed?: string; issue?: number; closesIssue?: true; files?: string[]; host?: Host; model?: string; effort?: string; outcome?: true; closed?: true; worktree?: string; temp?: string; ready?: string; outOfTime?: boolean; stalled?: true; schedule?: Run; branch: string; started: string; count?: string; handled?: boolean; asked?: boolean; waits?: boolean; stopped?: boolean; ended?: boolean; role?: Role; limited?: true; stuck?: true; first?: string; refused?: true; quick?: boolean; cap?: number; tokens?: number; capped?: number; prTried?: true; continued?: true; head?: string };
+type Job = { job: string; runtime: string; repo: string; queued?: true; pr?: number; alerts?: string[]; red?: string; followUp?: boolean; conflict?: boolean; resumed?: string; issue?: number; closesIssue?: true; files?: string[]; host?: Host; model?: string; effort?: string; outcome?: true; closed?: true; worktree?: string; temp?: string; ready?: string; outOfTime?: boolean; stalled?: true; schedule?: Run; branch: string; started: string; count?: string; handled?: boolean; asked?: boolean; waits?: boolean; stopped?: boolean; ended?: boolean; role?: Role; limited?: true; stuck?: true; first?: string; refused?: true; quick?: boolean; caps?: Metrics; used?: Metrics; capped?: { metric: Metric; cap: number }; overridden?: true; prTried?: true; continued?: true; head?: string };
 // limit: the run stopped at its host's usage limit, with the reset its output named; refused: the host refused the worker's work, a
 // failed status that ends as a refused start (docs/runtime-adapters.md#command).
 type Limit = { host: Host; resetsAt: string | null };
@@ -74,7 +76,7 @@ type Build = { grade?: string; candidates: Candidate[]; sized?: (Candidate & { s
 // alone (claude), is a red default branch's fix (fix) or critical work (critical).
 // judge: a scoring batch's judge, which runs in print mode rather than as a worker, so workerPermissionMode does not hold its host.
 type Role = { build: Build; claude?: true; fix?: true; critical?: true; judge?: true };
-type Config = { files: { user?: string }; monitor: { scripts: boolean }; containerEngine: string | null; ignored: string[]; models: { build: Build; judge: Build }; merge: boolean; sensitivePaths: string[]; hotFiles: string[]; trustedAuthors: string[]; alerts: boolean; resumeOnReply: boolean; readyIssues: { enabled: boolean; label: string }; priority: Priority | null; schedules: Schedules; scheduleHours: number; sessionHours: number; daysKept: number; usage: { lines: Record<Host, Lines> }; maxWorkers: number | 'auto'; maxOpenPullRequests: number; limits: Limits | null; workerPermissionMode: string; workers: { plugins: string[] }; runtime: string; terminalCommand: string[] | null; worktreesBesideClone: boolean; watch: Watch & { paused: string[]; cleanupTime: string; logLevel: LogLevel } };
+type Config = { files: { user?: string }; monitor: { scripts: boolean }; containerEngine: string | null; ignored: string[]; models: { build: Build; judge: Build }; merge: boolean; sensitivePaths: string[]; hotFiles: string[]; trustedAuthors: string[]; alerts: boolean; resumeOnReply: boolean; readyIssues: { enabled: boolean; label: string }; priority: Priority | null; schedules: Schedules; scheduleHours: number; sessionHours: number; caps: Record<Metric, boolean>; daysKept: number; usage: { lines: Record<Host, Lines> }; maxWorkers: number | 'auto'; maxOpenPullRequests: number; limits: Limits | null; workerPermissionMode: string; workers: { plugins: string[] }; runtime: string; terminalCommand: string[] | null; worktreesBesideClone: boolean; watch: Watch & { paused: string[]; cleanupTime: string; logLevel: LogLevel } };
 
 // A paused repository stays watched, but nothing new starts or merges there.
 const isPaused = (cfg: Config, repo: string) => cfg.watch.paused.some((r) => r.toLowerCase() === repo.toLowerCase());
@@ -89,7 +91,7 @@ const WORKER_HOURS = 2;
 // The minutes without a transcript write after which the watcher stops a worker as stalled.
 const STALL_MINUTES = 15;
 // The time limit that stopped job, as the texts about its end name it.
-const limitOf = (job: Pick<Job, 'stalled' | 'capped'>) => (job.capped !== undefined ? `${CAPPED} ${job.capped} tokens` : job.stalled ? `${STALL_MINUTES} minutes without a transcript write` : `${WORKER_HOURS} hours`);
+const limitOf = (job: Pick<Job, 'stalled' | 'capped'>) => (job.capped !== undefined ? `${CAPPED} ${job.capped.cap} ${NAMES[job.capped.metric]}` : job.stalled ? `${STALL_MINUTES} minutes without a transcript write` : `${WORKER_HOURS} hours`);
 const ALERT_POLL = 10 * 60_000;
 const DISCOVERY = 60 * 60_000;
 // Above this many discovered repositories the log warns of the API cost (docs/watcher-config.md#limits).
@@ -212,7 +214,7 @@ function exitOf(job: Job): string | null {
 const kindOf = (job: Pick<Job, 'schedule' | 'followUp' | 'conflict' | 'alerts' | 'red'>) => (job.schedule ? 'schedule' : job.followUp ? (job.conflict ? 'conflict' : 'follow-up') : job.alerts || job.red ? 'fix' : 'build');
 function ended(job: Job, outcome: Exclude<Outcome, 'merged' | 'closed'> | null, strict = false) {
   if (job.outcome) return;
-  const event: Event = { event: 'ended', at: new Date().toISOString(), repo: job.repo, issue: job.issue ?? null, pr: job.pr ?? null, job: job.job, kind: kindOf(job), start: job.started, exitAt: exitOf(job), outcome, runtime: named(job.runtime), host: job.host ?? null, model: job.model === undefined ? null : named(job.model), effort: job.effort === undefined ? null : named(job.effort), ...spent(job), ...(job.first === undefined ? {} : { first: job.first }) };
+  const event: Event = { event: 'ended', at: new Date().toISOString(), repo: job.repo, issue: job.issue ?? null, pr: job.pr ?? null, job: job.job, kind: kindOf(job), start: job.started, exitAt: exitOf(job), outcome, runtime: named(job.runtime), host: job.host ?? null, model: job.model === undefined ? null : named(job.model), effort: job.effort === undefined ? null : named(job.effort), ...spent(job), ...(job.first === undefined ? {} : { first: job.first }), ...(job.overridden ? { overridden: true } : {}) };
   if (strict) task(event);
   else try { task(event); } catch (e) { log(`${job.repo}: job ${job.job}: task event ended not written: ${message(e)}`, 'error'); return; }
   job.outcome = true;
@@ -406,7 +408,7 @@ const continuesCapped = (branch: string, capped: Pick<Job, 'head'>) => `## Cappe
 
 // Starts a worker in the user config's runtime with text and its limits (limitsBlock) as its brief, in its workerPermissionMode (and terminalCommand for the
 // terminal runtime, worktreesBesideClone for BESIDE_CLONE, workers.plugins for PLUGINS) on the build candidate admitted() picked (room), and records it with its
-// host, role and own usage cap in jobs.json; the brief names the cap in force, the owner's cap of its task applied (caps.mts). With
+// host, role and own usage caps in jobs.json; the brief names the caps in force, the owner's cap of its task applied (caps.mts). With
 // capped (cappedRun), the worker continues in that run's worktree through its adapter's continue, with the continuesCapped section in
 // its brief; a continue that fails (a runtime without it, say), other than a refusal (exit 3), is logged and the worker starts from
 // origin, while the capped run keeps its worktree.
@@ -414,12 +416,13 @@ function startWorker(clone: string, text: string, job: Omit<Job, 'job' | 'starte
   if (!candidate) throw new Error('no build candidate has room');
   mkdirSync(join(DIR, 'briefs'), { recursive: true });
   const file = join(DIR, 'briefs', `${job.repo.replace('/', '-')}-${job.branch.replaceAll('/', '-')}.md`);
-  // An unreadable tasks.jsonl starts the worker without a cap, as one below 10 ended jobs of its kind.
-  let cap: number | null = null;
-  try { cap = usageCap(readTasks(TASKS), kindOf(job)); } catch (e) { log(`${job.repo}: tasks.jsonl not read, ${job.branch} starts without a usage cap: ${message(e)}`, 'warn'); }
+  // An unreadable tasks.jsonl starts the worker without caps, as one below 10 ended jobs of its kind.
+  const on = onOf(poll.cfg.caps);
+  let caps: Metrics = {};
+  try { caps = capsOf(readTasks(TASKS), kindOf(job), on); } catch (e) { log(`${job.repo}: tasks.jsonl not read, ${job.branch} starts without a usage cap: ${message(e)}`, 'warn'); }
   const owner = capOf(readCaps(), job, poll.jobs);
   // The time before the adapter's start, so the brief's stop time is never later than the one late() counts from the recorded start.
-  const limits = limitsBlock(job, Date.now(), poll.cfg.scheduleHours, applied(owner, cap), owner !== null);
+  const limits = limitsBlock(job, Date.now(), poll.cfg.scheduleHours, applied(owner, caps, on), owner);
   const write = (into: Job | null) => writeFileSync(file, `${text.trimEnd()}\n\n${into ? `${continuesCapped(job.branch, into)}\n\n` : ''}${limits}`);
   write(capped);
   try {
@@ -447,7 +450,7 @@ function startWorker(clone: string, text: string, job: Omit<Job, 'job' | 'starte
       ...(runtime === 'terminal' && terminalCommand ? ['--terminal-command', JSON.stringify(terminalCommand)] : []),
       ...(worktreesBesideClone && BESIDE_CLONE.includes(runtime) ? ['--worktrees-beside-clone'] : []),
       ...pluginArgs(runtime, poll.cfg.workers)) as { job: string; worktree?: unknown };
-    const record: Job = { ...job, job: started.job, runtime, host: candidate.host, model: candidate.model, ...(candidate.effort === undefined ? {} : { effort: candidate.effort }), role, started: new Date().toISOString(), ...(cap === null ? {} : { cap }), ...(typeof started.worktree === 'string' && started.worktree ? { worktree: started.worktree } : {}), ...(started.head === undefined ? {} : { head: started.head }) };
+    const record: Job = { ...job, job: started.job, runtime, host: candidate.host, model: candidate.model, ...(candidate.effort === undefined ? {} : { effort: candidate.effort }), role, started: new Date().toISOString(), ...(Object.keys(caps).length ? { caps } : {}), ...(owner === null ? {} : { overridden: true as const }), ...(typeof started.worktree === 'string' && started.worktree ? { worktree: started.worktree } : {}), ...(started.head === undefined ? {} : { head: started.head }) };
     poll.jobs.push(record);
     poll.started[candidate.host] = (poll.started[candidate.host] ?? 0) + 1;
     writeJson(JOBS, poll.jobs);
@@ -1265,7 +1268,7 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
       // The newest worker on it stopped past its usage cap, and the owner's cap of its task now differs from the one it passed (decide).
       const newest = poll.jobs.findLast((j) => ofRepo(j) && j.pr === pr.number);
       const owner = newest?.handled && newest.capped !== undefined ? capOf(poll.caps, newest, poll.jobs) : null;
-      const capRaised = owner !== null && applied(owner, null) !== newest?.capped;
+      const capRaised = owner !== null && newest?.capped !== undefined && applied(owner, newest.caps ?? {}, onOf(cfg.caps))[newest.capped.metric] !== newest.capped.cap;
       const state = JSON.stringify([capRaised, pr.updatedAt, pr.mergeable, pr.mergeStateStatus, pr.reviewDecision, pr.statusCheckRollup, defaultHead?.oid, cfg.resumeOnReply, cfg.trustedAuthors, running, waiting !== undefined, parkedBy.get(pr.number)]);
       const skipped = held(pr, running, waiting !== undefined, cfg.resumeOnReply, mergers, parkedBy.get(pr.number)) ?? (quiet?.state === state ? quiet.reason : null);
       let d: Decision;
@@ -1991,19 +1994,21 @@ export function late(job: Pick<Job, 'schedule' | 'followUp' | 'alerts' | 'red' |
   return !job.waits && now - Date.parse(job.resumed ?? job.started) >= hours * HOUR;
 }
 
-// The block every brief ends with: the UTC minute the watcher stops job when it started at start (hoursOf), its usage cap in tokens
-// where one applies (cap: usageCap's, or the owner's cap of its task in force where owner), the stall stop (stalled, cycle: not for a scheduled run; it names Claude Code, the only host
+// The block every brief ends with: the UTC minute the watcher stops job when it started at start (hoursOf), its usage cap of each metric
+// that has one (caps: its caps in force; owner: the owner's cap of its task, which names the caps it set), the stall stop (stalled, cycle: not for a scheduled run; it names Claude Code, the only host
 // whose transcripts the watcher reads, since a run can continue on another host), and where a problem goes. A run that continues
 // after its usage limit keeps this block and its cap (continueLimited); a follow-up or fix worker's hours count again from its own
 // start (late), a scheduled run's from the first.
-export function limitsBlock(job: Pick<Job, 'schedule' | 'followUp' | 'conflict' | 'alerts' | 'red'>, start: number, scheduleHours: number, cap: number | null, owner = false): string {
+// What each metric counts, as a brief names it.
+const USES: Record<Metric, string> = { tokens: 'tokens weighed by their price (input 1, cache writes 1.25, output 5, cache reads 0.025 to 0.1 by model)', outputTokens: 'output tokens' };
+export function limitsBlock(job: Pick<Job, 'schedule' | 'followUp' | 'conflict' | 'alerts' | 'red'>, start: number, scheduleHours: number, caps: Metrics, owner: Cap | null = null): string {
   const hours = hoursOf(job, scheduleHours);
   const span = `${hours} hour${hours === 1 ? '' : 's'}`;
   return [
     '## Limits',
     '',
     hours === null ? '- Time: no time limit.' : `- Time: the watcher stops you at ${new Date(start + hours * HOUR).toISOString().slice(0, 16)}Z, ${span} after your start.${job.schedule === undefined ? ` A run that continues after a usage limit gets ${span} from its own start instead.` : ''}`,
-    ...(cap === null ? [] : [`- Usage cap: the watcher stops you as capped once your tokens (input, output and cache writes) pass ${cap}, ${owner ? 'the cap the owner set for this task' : `four times the median of up to the last 50 ended ${kindOf(job)} runs`}.`]),
+    ...Object.entries(caps).map(([m, n]) => `- Usage cap, ${NAMES[m as Metric]}: the watcher stops you as capped once your ${USES[m as Metric]} pass ${n}, ${owner?.[m as Metric] !== undefined ? 'the cap the owner set for this task' : `1.5 times the 99th percentile of up to the last 50 ended ${kindOf(job)} runs, at least 4 times their median, rounded up`}.`),
     ...(job.schedule === undefined ? [`- Stall: on Claude Code, the watcher stops you after ${STALL_MINUTES} minutes in which neither your session nor a subagent writes its transcript, as during one long command or wait.`] : []),
     '- A problem you cannot solve: put why in `reason` in `.cedarloom/result.json`, then end.',
     '',
@@ -2150,7 +2155,7 @@ function continueLimited(poll: Poll) {
       const begun = Date.now();
       const out = adapter(job.runtime, 'continue', job.job, '--host', c.host, '--permission-mode', poll.cfg.workerPermissionMode, '--model', c.model, ...(c.effort === undefined ? [] : ['--effort', c.effort]), ...pluginArgs(job.runtime, poll.cfg.workers)) as { job: string; worktree?: unknown; left?: unknown };
       const next: Job = { ...job, job: out.job, first: job.first ?? job.job, host: c.host, model: c.model, resumed: new Date().toISOString() };
-      for (const k of ['limited', 'outcome', 'worktree', 'ended', 'waits', 'asked', 'effort', 'tokens'] as const) delete next[k];
+      for (const k of ['limited', 'outcome', 'worktree', 'ended', 'waits', 'asked', 'effort', 'used'] as const) delete next[k];
       if (c.effort !== undefined) next.effort = c.effort;
       if (typeof out.worktree === 'string' && out.worktree) next.worktree = out.worktree;
       poll.jobs[poll.jobs.indexOf(job)] = next;
@@ -2187,6 +2192,7 @@ function continueLimited(poll: Poll) {
 
 export function cycle(memory: Memory) {
   const cfg = loader([]);
+  const on = onOf(cfg.caps);
   const jobs = readJson<Job[]>(JOBS, []);
   const caps = readCaps();
   const dropped = new Set<Job>();
@@ -2250,21 +2256,24 @@ export function cycle(memory: Memory) {
         job.refused = true;
         if (job.host && (job.pr === undefined || job.followUp)) memory.refused.add(job.host);
       }
-      // A running worker's tokens (input, output and cache writes), for list; it is capped once they pass its cap in force. Unreadable
-      // tokens never do, and keep the last ones read.
-      const cap = applied(capOf(caps, job, jobs), job.cap ?? null);
-      if (!overdue && s.status === 'running' && !job.stopped) {
+      // A running worker's usage of each metric switched on, for list; it is capped once one passes its cap in force. Unreadable tokens
+      // never do, and keep the last usage read.
+      const owner = capOf(caps, job, jobs);
+      if (owner !== null) job.overridden = true;
+      const cap = applied(owner, job.caps ?? {}, on);
+      if (!overdue && s.status === 'running' && !job.stopped && on.length) {
         // Logged only where a cap is in force: a read on each poll of an uncapped job would fill the log.
-        const { tokens } = spent(job, cap === null ? () => {} : log);
-        if (Array.isArray(tokens)) job.tokens = total(tokens)!;
+        const { tokens } = spent(job, Object.keys(cap).length ? log : () => {});
+        if (Array.isArray(tokens)) { const all = usageOf(tokens); job.used = Object.fromEntries(on.map((m) => [m, all[m]])); }
       }
-      const capped = !overdue && s.status === 'running' && !job.stopped && cap !== null && job.tokens !== undefined && job.tokens > cap;
+      const passed = on.find((m) => cap[m] !== undefined && job.used?.[m] !== undefined && job.used[m] > cap[m]);
+      const capped = !overdue && s.status === 'running' && !job.stopped && passed !== undefined;
       if ((overdue || capped) && (job.outOfTime || s.status === 'running' || (job.schedule !== undefined && s.status === 'needs-you'))) {
         if (!job.outOfTime) {
           try { adapter(job.runtime, 'stop', job.job); } catch (e) { log(`${job.repo}: ${what} ${job.job} not stopped: ${message(e)}`, 'warn'); }
           job.outOfTime = true;
           if (quiet) job.stalled = true;
-          if (capped && cap !== null) job.capped = cap;
+          if (capped && passed !== undefined) job.capped = { metric: passed, cap: cap[passed]! };
           writeJson(JOBS, jobs);
         }
         s = { status: 'stopped', result: null };
@@ -2859,23 +2868,31 @@ function status() {
   return { running: running !== null, ...(running ? { pid: running.pid } : {}), ...(ended === undefined || running ? {} : { ended }), polled: w?.polled ?? null, scopes: w?.scopes ?? [], log: join(DIR, 'watcher.log') };
 }
 
-// The workers of jobs.json the watcher has not handled yet, as its last poll left them: cap, the usage cap in force (null: none), and
-// tokens, as the last poll that found it running read them (null: not read yet).
+// The usage of each metric switched on and its cap in force, the one a stopped job passed (metricsOf): used as the last poll that
+// found it running read it (null: not read yet), cap null for none.
+function metricsOf(job: Job, caps: Caps, jobs: Job[], on: Metric[]): Partial<Record<Metric, { used: number | null; cap: number | null }>> {
+  const cap = applied(capOf(caps, job, jobs), job.caps ?? {}, on);
+  if (job.capped !== undefined) cap[job.capped.metric] = job.capped.cap;
+  return Object.fromEntries(on.map((m) => [m, { used: job.used?.[m] ?? null, cap: cap[m] ?? null }]));
+}
+
+// The workers of jobs.json the watcher has not handled yet, as its last poll left them, each with its metrics (metricsOf).
 function list() {
   const jobs = readJson<Job[]>(JOBS, []);
   const caps = readCaps((line) => console.error(line));
+  const on = onOf(loader([]).caps);
   return jobs.filter((j) => !j.handled).map((j) => ({
     job: j.job, runtime: j.runtime, repo: j.repo, branch: j.branch, started: j.started,
     ...(j.pr === undefined ? {} : { pr: j.pr }), ...(j.followUp ? { followUp: true } : {}), ...(j.alerts ? { alerts: j.alerts } : {}), ...(j.red ? { red: j.red } : {}), ...(j.issue === undefined ? {} : { issue: j.issue }), ...(j.schedule ? { schedule: j.schedule } : {}),
     status: j.stopped ? 'stopped' : j.outOfTime ? (j.capped ? 'capped' : j.stalled ? 'stalled' : 'out of time') : j.ended ? 'ended' : j.waits ? 'needs-you' : 'running',
-    cap: j.capped ?? applied(capOf(caps, j, jobs), j.cap ?? null), tokens: j.tokens ?? null,
+    metrics: metricsOf(j, caps, jobs, on),
   }));
 }
 
 // `cap <owner/repo#n> <tokens|x2|unlimited>`: sets the owner's usage cap of a task, its issue or pull request (caps.mts), which the next
 // poll enforces on its running job and the briefs of its later jobs carry, until its pull request merges or closes (pruneCaps). It
-// refuses a task with no job in jobs.json, a cap at or under the tokens its current job spent by the last poll, and x2 where that job
-// has no cap. On a pull request whose last worker the watcher stopped past its cap, it then removes needs-owner where that stop alone
+// refuses a task with no job in jobs.json, a number while tokens is off, a cap at or under what its current job used by the last
+// poll, and x2 where that job has no cap. On a pull request whose last worker the watcher stopped past its cap, it then removes needs-owner where that stop alone
 // set it (capStopped), and decide starts the follow-up that goes on; a failed removal exits 1 with the cap set.
 function capCommand(target: string, value: string) {
   const [, repo = '', n = ''] = ENTRY.exec(target) ?? [];
@@ -2887,12 +2904,16 @@ function capCommand(target: string, value: string) {
   if (!job) throw new Error(`${target}: no job of the watcher works on it`);
   let caps: Caps = {};
   try { caps = parseCaps(readFileSync(CAPS, 'utf8')); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw new Error(`${CAPS}: not read, fix or remove it first: ${message(e)}`); }
-  const set = nextCap(value, job.capped ?? applied(capOf(caps, job, jobs), job.cap ?? null), new Date().toISOString());
-  const cap = applied(set, job.cap ?? null);
+  const on = onOf(loader([]).caps);
+  if (!['x2', 'unlimited'].includes(value) && !on.includes('tokens')) throw new Error(`${target}: tokens is off in the user config's caps; give x2 or unlimited`);
+  const now = Object.fromEntries(Object.entries(metricsOf(job, caps, jobs, on)).flatMap(([m, u]) => (u.cap === null ? [] : [[m, u.cap]])));
+  const set = nextCap(value, now, new Date().toISOString());
+  const cap = applied(set, job.caps ?? {}, on);
   // A job that runs spends on; the next one starts at 0.
-  if (!job.handled && !job.outOfTime && cap !== null && job.tokens !== undefined && cap <= job.tokens) throw new Error(`${target}: a cap of ${cap} tokens is at or under the ${job.tokens} its job ${job.job} spent by the last poll`);
+  const under = job.handled || job.outOfTime ? undefined : on.find((m) => cap[m] !== undefined && job.used?.[m] !== undefined && cap[m] <= job.used[m]);
+  if (under !== undefined) throw new Error(`${target}: a cap of ${cap[under]} ${NAMES[under]} is at or under the ${job.used?.[under]} its job ${job.job} used by the last poll`);
   writeJson(CAPS, { ...caps, [key]: set });
-  const out = { task: key, job: job.job, cap, tokens: job.tokens ?? null };
+  const out = { task: key, job: job.job, metrics: Object.fromEntries(on.map((m) => [m, { used: job.used?.[m] ?? null, cap: cap[m] ?? null }])) };
   if (job.capped === undefined || job.pr === undefined) return out;
   if (!job.handled) return { ...out, needsOwner: 'not removed: the watcher still ends the stopped job; once its needs-owner is on, remove it yourself' };
   try {
