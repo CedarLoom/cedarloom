@@ -5,7 +5,7 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { appendFileSync, chmodSync, closeSync, constants, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
-import { dirname, join, posix, resolve, sep } from 'node:path';
+import { dirname, join, posix, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { GIT, NO_FSMONITOR, gitOptions } from '../audit/token-budget.mts';
 
@@ -90,13 +90,24 @@ const nonEmpty = (v: unknown): v is string => typeof v === 'string' && v.trim() 
 // A stored path names a file or folder inside the repository: relative, with / separators, no .. segment, no trailing / and not . (the whole repository is tree).
 const insidePath = (p: unknown) => nonEmpty(p) && p !== '.' && !p.startsWith('/') && !p.endsWith('/') && !p.includes('\\') && !p.split('/').includes('..') && posix.normalize(p) === p;
 
-// A link in the base's path would let a write or a later delete of the folder leave the repository.
-function refuseLinks(root: string) {
+// A link in the base's path would let a write or a later delete of the folder leave the repository; a tracked base, or a submodule at .cedarloom, holds entries the repository chose, not this machine's passes.
+function refuseShared(root: string) {
   for (const rel of ['.cedarloom', BASE, ...KINDS.map((k) => `${BASE}/${k}.json`)]) {
     let link = false;
     try { link = lstatSync(join(root, rel)).isSymbolicLink(); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; }
     if (link) throw new Refused(`${rel} is a link`);
   }
+  // A path as written and as stored on disk: a case-insensitive or HFS+ file system opens .CedarLoom or a name with an ignored character at it.
+  const real = realpathSync.native(root);
+  const names = (rel: string) => {
+    try { return [rel, relative(real, realpathSync.native(join(root, rel))).split(sep).join('/')]; } catch (e) { const { code } = e as NodeJS.ErrnoException; if (code === 'ENOENT' || code === 'ENOTDIR') return [rel]; throw e; }
+  };
+  const folders = names('.cedarloom').map((p) => p.toLowerCase());
+  const bases = names(BASE).map((p) => p.toLowerCase());
+  // --no-literal-pathspecs: GIT_LITERAL_PATHSPECS in the environment makes git refuse --icase-pathspecs.
+  const tracked = git(root, '--no-literal-pathspecs', '--icase-pathspecs', 'ls-files', '-z', '--', ...new Set([...folders, ...bases])).split('\0');
+  const hit = tracked.find((p) => folders.includes(p.toLowerCase()) || bases.some((b) => p.toLowerCase() === b || p.toLowerCase().startsWith(`${b}/`)));
+  if (hit) throw new Refused(`${hit} is tracked`);
 }
 
 // The reason a verdict cannot stand, or '' when its fields are complete.
@@ -157,7 +168,7 @@ function staleness(root: string, kind: string, e: Stored, tree: string, isClean:
 }
 
 export function readBase(root: string, now: Date) {
-  refuseLinks(root);
+  refuseShared(root);
   const tree = git(root, 'rev-parse', 'HEAD^{tree}');
   const isClean = clean(root);
   const out: { reuse: Record<string, Stored[]>; recheck: Record<string, { id: string | null; why: string }[]>; ignored: string[] } = { reuse: {}, recheck: {}, ignored: [] };
@@ -272,8 +283,7 @@ export function writeBase(root: string, input: unknown, now: Date) {
     if (!KINDS.includes(kind)) throw new BadInput(`unknown kind ${kind}; kinds: ${KINDS.join(', ')}`);
     if (!Array.isArray(list)) throw new BadInput(`${kind} must be a list of entries`);
   }
-  refuseLinks(root);
-  if (git(root, 'ls-files', '--', BASE)) throw new Refused(`${BASE} holds tracked files`);
+  refuseShared(root);
   const context = { commit: git(root, 'rev-parse', 'HEAD'), tree: git(root, 'rev-parse', 'HEAD^{tree}'), isClean: clean(root), date: now.toISOString().slice(0, 10) };
   // Every entry is checked before the first write, so bad input changes nothing.
   const incoming = Object.fromEntries(Object.entries(input).map(([kind, list]) => [kind, (list as Input[]).map((e) => stored(root, kind, e, context))]));
