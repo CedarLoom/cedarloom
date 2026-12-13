@@ -1356,7 +1356,7 @@ function watchList(json: boolean) {
   for (const r of repos) console.log(`${r.repo.padEnd(width)}  merge ${r.merge ? 'on' : 'off'}${r.paused ? '  paused' : ''}`);
 }
 
-type CheckRun = { name?: string; workflowName?: string; context?: string; status?: string; conclusion?: string; state?: string; startedAt?: string; completedAt?: string };
+type CheckRun = { name?: string; workflowName?: string; context?: string; status?: string; conclusion?: string; state?: string; startedAt?: string; completedAt?: string; detailsUrl?: string };
 type Pr = { number: number; state: string; isDraft: boolean; isCrossRepository: boolean; headRefName: string; baseRefName: string; labels: { name: string }[]; mergeStateStatus: string; reviewDecision: string; statusCheckRollup: CheckRun[]; headRefOid: string };
 const PR_FIELDS = 'number,state,isDraft,isCrossRepository,headRefName,baseRefName,labels,mergeStateStatus,reviewDecision,statusCheckRollup,headRefOid';
 // Pull requests by owner/repo#number: the listing's, or the one the script checks, read once per run.
@@ -1380,12 +1380,39 @@ function openPrs(): string[] {
   }
   return listedPrs;
 }
+// The head repository of each run read so far, by run id: it never changes.
+const runHeads = new Map<number, string>();
+// The checks of rollup that repo's own GitHub Actions runs report, as the watcher reads them (ownChecks in the plugin's
+// watcher/merge.mjs): a fork pull request's runs at the same commit are left out; a run whose head repository cannot be read counts as
+// pending, and an Actions check that names no run stays as GitHub reports it.
+function ownChecks(repo: string, rollup: CheckRun[]): CheckRun[] {
+  return rollup.flatMap((c) => {
+    if (!c.workflowName) return [c];
+    const id = Number(/\/actions\/runs\/(\d+)\//.exec(c.detailsUrl ?? '')?.[1] ?? NaN);
+    if (!(id > 0)) return [c];
+    let head = runHeads.get(id);
+    if (head === undefined) {
+      const out = run('gh', ['api', `repos/${repo}/actions/runs/${id}`, '--jq', '.head_repository.full_name // ""'], GH_LIMITS);
+      if (out.status === 0) runHeads.set(id, head = out.stdout.trim());
+    }
+    if (head === undefined) return [{ ...c, status: 'IN_PROGRESS', conclusion: '' }];
+    return same(head, repo) ? [c] : [];
+  });
+}
+// The pull requests whose checks are repo's own already (ownChecks); a fork's own runs have the fork as head, so its checks stay.
+const owned = new Set<Pr>();
 function prOf(target: string): [string, number, Pr] {
   const m = /^(.+)#(\d+)$/.exec(target);
   if (!m?.[1] || !REPO.test(m[1])) throw new Usage(`not a pull request as owner/repo#number: ${target}`);
   const repo = m[1], n = Number(m[2]);
   let pr = prs.get(target);
   if (!pr) prs.set(target, pr = JSON.parse(gh('pr', 'view', String(n), '-R', repo, '--json', PR_FIELDS)) as Pr);
+  if (!owned.has(pr) && !pr.isCrossRepository) {
+    // gh pr list reads the first 100 checks only, gh pr view all of them.
+    const rollup = pr.statusCheckRollup.length < 100 ? pr.statusCheckRollup : (JSON.parse(gh('pr', 'view', String(n), '-R', repo, '--json', 'statusCheckRollup')) as Pick<Pr, 'statusCheckRollup'>).statusCheckRollup;
+    pr.statusCheckRollup = ownChecks(repo, rollup);
+    owned.add(pr);
+  }
   return [repo, n, pr];
 }
 const prUrl = (repo: string, n: number) => `https://github.com/${repo}/pull/${n}`;

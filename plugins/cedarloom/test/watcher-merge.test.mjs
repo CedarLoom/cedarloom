@@ -59,8 +59,10 @@ echo "$*" >> '${calls}'
 [ -z "$input" ] || echo "input:$input" >> '${calls}'
 read -r head < '${headFile}'
 case "$*" in
-  "pr view 7 -R o/r --json number,"*) echo '{"number":7,"headRefName":"feat/7-x","headRefOid":"'"$head"'","baseRefName":"main","isDraft":false,"isCrossRepository":false,"labels":[],"statusCheckRollup":[{"name":"checks","workflowName":"ci","status":"COMPLETED","conclusion":"SUCCESS"}],"mergeStateStatus":"CLEAN"}' ;;
+  "pr view 7 -R o/r --json number,"*) [ "$head" = fork ] && echo '{"number":7,"headRefName":"feat/7-x","headRefOid":"fork","baseRefName":"main","isDraft":false,"isCrossRepository":false,"labels":[],"statusCheckRollup":[{"name":"checks","workflowName":"ci","status":"COMPLETED","conclusion":"FAILURE","startedAt":"2026-12-08T00:00:00Z","detailsUrl":"https://github.com/o/r/actions/runs/21/job/1"},{"name":"checks","workflowName":"ci","status":"COMPLETED","conclusion":"SUCCESS","startedAt":"2026-12-08T01:00:00Z","detailsUrl":"https://github.com/o/r/actions/runs/22/job/2"}],"mergeStateStatus":"CLEAN"}' || echo '{"number":7,"headRefName":"feat/7-x","headRefOid":"'"$head"'","baseRefName":"main","isDraft":false,"isCrossRepository":false,"labels":[],"statusCheckRollup":[{"name":"checks","status":"COMPLETED","conclusion":"SUCCESS"}],"mergeStateStatus":"CLEAN"}' ;;
   "pr view 7 -R o/r --json state,autoMergeRequest") echo '{"state":"MERGED","autoMergeRequest":null}' ;;
+  "api repos/o/r/actions/runs/21 "*) echo o/r ;;
+  "api repos/o/r/actions/runs/22 "*) echo fork/r ;;
   "api user --jq .login") echo me ;;
   *"r0: repository"*) echo '{"data":{"r0":{"defaultBranchRef":{"target":{"oid":"${MAIN}","statusCheckRollup":{"state":"SUCCESS"}}}}}}' ;;
   *defaultBranchRef*name=a) echo '{"data":{"repository":{"defaultBranchRef":{"name":"main","target":{"oid":"${MAIN}","statusCheckRollup":{"state":"SUCCESS"}}},"f0":null,"f1":null,"f2":null,"f3":null}}}' ;;
@@ -100,6 +102,11 @@ test('watcher merge: a squash merge pinned to the judged head, never with --admi
   assert.deepEqual(gh.filter((c) => /--admin|--auto/.test(c)), []);
 });
 
+test('watcher merge: a passing run a fork pull request started at the head does not hide its own failed run', () => {
+  writeFileSync(headFile, 'fork\n');
+  assert.equal(merge('o/r', 7, 'fork', 'main'), 'not merged: the checks changed');
+});
+
 test('watcher merge: a head that moved since the gate judged it is not merged', () => {
   const { result, gh } = run('def');
   assert.equal(result, 'not merged: the head moved to def');
@@ -110,7 +117,7 @@ const memory = () => ({ scoped: new Map(), seen: new Map(), green: new Map(), la
 // The log lines of one cycle on pull request n of o/a, which GitHub reads as conflicting with main.
 const conflicting = (n) => {
   const branch = `feat/${n}-x`;
-  writeFileSync(prs, JSON.stringify([{ number: n, url: `https://github.com/o/a/pull/${n}`, title: 'x', author: { login: 'me' }, headRefName: branch, headRefOid: tip(branch), baseRefName: 'main', isDraft: false, isCrossRepository: false, labels: [], mergeable: 'CONFLICTING', mergeStateStatus: 'DIRTY', reviewDecision: '', statusCheckRollup: [{ name: 'checks', workflowName: 'ci', status: 'COMPLETED', conclusion: 'SUCCESS' }], createdAt: '2026-12-08T00:00:00Z', updatedAt: '2026-12-09T00:00:00Z' }]));
+  writeFileSync(prs, JSON.stringify([{ number: n, url: `https://github.com/o/a/pull/${n}`, title: 'x', author: { login: 'me' }, headRefName: branch, headRefOid: tip(branch), baseRefName: 'main', isDraft: false, isCrossRepository: false, labels: [], mergeable: 'CONFLICTING', mergeStateStatus: 'DIRTY', reviewDecision: '', statusCheckRollup: [{ name: 'checks', status: 'COMPLETED', conclusion: 'SUCCESS' }], createdAt: '2026-12-08T00:00:00Z', updatedAt: '2026-12-09T00:00:00Z' }]));
   writeFileSync(calls, '');
   const lines = [];
   const log = console.log;
@@ -176,7 +183,7 @@ console.log(JSON.stringify(args[0] === 'continue' ? { job: 'next', worktree: '/w
 test('watcher reviews: a single owner needs-owner pull request gets no comment, and one log line per head', () => {
   // o/a is a user's repository, and its owner o opened #9: nobody but the author to ask for a review.
   const head = 'c'.repeat(40);
-  writeFileSync(prs, JSON.stringify([{ number: 9, url: 'https://github.com/o/a/pull/9', title: 'x', author: { login: 'o' }, headRefName: 'feat/9-x', headRefOid: head, baseRefName: 'main', isDraft: false, isCrossRepository: false, labels: [{ name: 'needs-owner' }], mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN', reviewDecision: '', statusCheckRollup: [{ name: 'checks', workflowName: 'ci', status: 'COMPLETED', conclusion: 'SUCCESS' }], createdAt: '2026-12-08T00:00:00Z', updatedAt: '2026-12-09T00:00:00Z' }]));
+  writeFileSync(prs, JSON.stringify([{ number: 9, url: 'https://github.com/o/a/pull/9', title: 'x', author: { login: 'o' }, headRefName: 'feat/9-x', headRefOid: head, baseRefName: 'main', isDraft: false, isCrossRepository: false, labels: [{ name: 'needs-owner' }], mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN', reviewDecision: '', statusCheckRollup: [{ name: 'checks', status: 'COMPLETED', conclusion: 'SUCCESS' }], createdAt: '2026-12-08T00:00:00Z', updatedAt: '2026-12-09T00:00:00Z' }]));
   writeFileSync(calls, '');
   const m = memory();
   const lines = [];

@@ -99,7 +99,7 @@ test('watch: a pull request that would merge waits while the default branch is r
 });
 
 test('watch: adoptRed picks a green pull request by self or a code owner whose head contains the red commit, and drops it on failure', () => {
-  const opt = (over = {}) => ({ base: 'main', self: 'me', codeOwners: ['Lead'], contains: (p) => p.headRefOid === HEAD, ...over });
+  const opt = (over = {}) => ({ base: 'main', self: 'me', codeOwners: ['Lead'], contains: (p) => p.headRefOid === HEAD, own: (p) => p.statusCheckRollup, ...over });
   const pending = { statusCheckRollup: [{ name: 'checks', workflowName: 'ci', status: 'IN_PROGRESS', conclusion: null, startedAt: '2026-12-01T10:01:00Z' }] };
   // Disqualified: wrong base, draft, fork, release-please, non-owner/bot author, missing/pending/red checks, head without red commit.
   for (const bad of [
@@ -119,6 +119,8 @@ test('watch: adoptRed picks a green pull request by self or a code owner whose h
   const owner = pr({ number: 11, author: { login: 'lead' } });
   assert.equal(adoptRed([own], opt())?.number, 10);
   assert.equal(adoptRed([owner], opt())?.number, 11);
+  // Only the repository's own runs count: a green rollup whose own runs failed is not adopted.
+  assert.equal(adoptRed([own], opt({ own: () => red.statusCheckRollup })), null);
   // Already adopted stays adopted while checks are pending on a head containing the red commit, and drops on failure, draft or close.
   assert.equal(adoptRed([pr({ number: 11, ...pending }), own], opt({ current: 11 }))?.number, 11);
   assert.equal(adoptRed([pr({ number: 11, ...red }), own], opt({ current: 11 }))?.number, 10);

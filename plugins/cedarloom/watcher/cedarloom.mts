@@ -18,7 +18,7 @@ import { hookFreeGit } from './delete-branch.mjs';
 import { burn, parseUsageSamples, resetOf, roomOf, routed, unpaused } from './account-usage.mts';
 import { capacity, endContainers, HARD_MAX, measure, reserved } from './host-capacity.mts';
 import { type Host, type Lines } from './host-usage.mts';
-import { checkStates } from './merge.mjs';
+import { checkStates, ownChecks, type Check } from './merge.mjs';
 import { BRANCH, escaped, repoOf } from './policy.mjs';
 import { LEVELS, logger, stamp, type Level, type LogLevel } from './log.mts';
 import { trusts, writers } from '../pipeline/precheck.mjs';
@@ -329,7 +329,7 @@ export function merge(repo: string, n: number, head: string, base: string): stri
   const now = JSON.parse(gh('pr', 'view', String(n), '-R', repo, '--json', 'number,headRefName,headRefOid,baseRefName,isDraft,isCrossRepository,labels,statusCheckRollup,mergeStateStatus')) as Pr;
   // --match-head-commit pins the head only: a retargeted pull request would land on a base the file check did not use.
   if (now.baseRefName !== base) return `not merged: the base changed to ${now.baseRefName}`;
-  const checks = checkStates(now.statusCheckRollup);
+  const checks = checkStates(own(repo, now.statusCheckRollup));
   // A session or the owner may have taken it since the list was read.
   const skipped = now.isDraft ? 'a draft' : skipReason(now, false);
   if (skipped) return `not merged: ${skipped}`;
@@ -470,11 +470,45 @@ function startWorker(clone: string, text: string, job: Omit<Job, 'job' | 'starte
   }
 }
 
-// The GitHub Actions runs of head, the newest of each workflow and event.
-type Listing = Omit<WorkflowRun, 'jobs'> & { workflow_id: number; event: string; created_at: string; status: string };
+// The head repository (owner/name) of each run of a watched repository read so far, by run id: it never changes.
+const runHeads = new Map<number, string>();
+// The head repository of repo's run id, '' for one whose head repository was deleted; null while it cannot be read.
+function runHead(repo: string, id: number): string | null {
+  const known = runHeads.get(id);
+  if (known !== undefined) return known;
+  try {
+    const head = gh('api', `repos/${repo}/actions/runs/${id}`, '--jq', '.head_repository.full_name // ""').trim();
+    runHeads.set(id, head);
+    return head;
+  } catch { return null; }
+}
+// The checks of rollup repo's own runs report (ownChecks): a fork pull request at the same commit neither turns it red nor green.
+const own = (repo: string, rollup: Check[] | null) => ownChecks(rollup, repo, (id) => runHead(repo, id));
+
+// The check contexts of a commit, as gh prints a pull request's statusCheckRollup.
+const CONTEXTS = 'query($owner: String!, $name: String!, $oid: GitObjectID!, $endCursor: String) { repository(owner: $owner, name: $name) { object(oid: $oid) { ... on Commit { statusCheckRollup { contexts(first: 100, after: $endCursor) { nodes { ... on CheckRun { name status conclusion startedAt completedAt detailsUrl checkSuite { workflowRun { workflow { name } } } } ... on StatusContext { context state createdAt } } pageInfo { hasNextPage endCursor } } } } } } }';
+type Context = { name?: string; status?: string; conclusion?: string | null; startedAt?: string; completedAt?: string; detailsUrl?: string; checkSuite?: { workflowRun: { workflow: { name: string } } | null } | null; context?: string; state?: string; createdAt?: string };
+// The rollup state of repo's commit oid that GitHub gives as state, counting only repo's own runs: a red state is read again from its
+// own checks (any red FAILURE, any pending PENDING, else SUCCESS, null for none). A failed read, of the checks or of a run's head
+// repository, keeps GitHub's state.
+function ownState(repo: string, oid: string, state: string | null): string | null {
+  if (!isRed({ oid, state })) return state;
+  const [owner = '', name = ''] = repo.split('/');
+  try {
+    const unread = () => { throw new Error('a run not read'); };
+    const checks = checkStates(ownChecks(lines<Context>('api', 'graphql', '--paginate', '-f', `query=${CONTEXTS}`, '-f', `owner=${owner}`, '-f', `name=${name}`, '-f', `oid=${oid}`, '--jq', '.data.repository.object.statusCheckRollup.contexts.nodes[]')
+      .map((c) => (c.context !== undefined ? { context: c.context ?? '', state: c.state ?? '', startedAt: c.createdAt ?? '' }
+        : { name: c.name ?? '', workflowName: c.checkSuite?.workflowRun?.workflow.name ?? '', status: c.status ?? '', conclusion: c.conclusion ?? null, startedAt: c.startedAt ?? '', completedAt: c.completedAt ?? '', detailsUrl: c.detailsUrl ?? '' })), repo, (id) => runHead(repo, id) ?? unread()));
+    return checks.some((c) => c.state === 'red') ? 'FAILURE' : checks.some((c) => c.state === 'pending') ? 'PENDING' : checks.length ? 'SUCCESS' : null;
+  } catch { return state; }
+}
+
+// The GitHub Actions runs of head that repo's own pushes and pull requests started, the newest of each workflow and event.
+type Listing = Omit<WorkflowRun, 'jobs'> & { workflow_id: number; event: string; created_at: string; status: string; head_repository?: { full_name: string } | null };
 function newestRuns(repo: string, head: string): Listing[] {
   const newest = new Map<string, Listing>();
   for (const r of lines<Listing>('api', '--paginate', `repos/${repo}/actions/runs?head_sha=${head}&per_page=100`, '--jq', '.workflow_runs[]')) {
+    if (r.head_repository?.full_name.toLowerCase() !== repo.toLowerCase()) continue;
     const k = `${r.workflow_id} ${r.event}`;
     if (!newest.has(k) || (newest.get(k)?.created_at ?? '') < r.created_at) newest.set(k, r);
   }
@@ -668,7 +702,7 @@ function fixRed(repo: string, base: string, oid: string, clone: () => string, bu
       return false;
     }
   };
-  const adopted = adoptRed(prs, { base, self: poll.self ?? '', codeOwners: owners, ...(mark.adopted === undefined ? {} : { current: mark.adopted }), contains });
+  const adopted = adoptRed(prs, { base, self: poll.self ?? '', codeOwners: owners, ...(mark.adopted === undefined ? {} : { current: mark.adopted }), contains, own: (pr) => own(repo, pr.statusCheckRollup) });
   if (adopted) {
     mark.adopted = adopted.number;
     note(poll, at, `${red}, adopted #${adopted.number} as the fix, owner issue #${issue({ adopted: adopted.number })}`);
@@ -1097,7 +1131,7 @@ function repoConfig(repo: string) {
   const base = defaultBranch(found.defaultBranchRef);
   if (base === null) return null;
   const target = found.defaultBranchRef?.target;
-  const defaultHead: DefaultHead | null = target?.oid === undefined ? null : { oid: target.oid, state: target.statusCheckRollup?.state ?? null };
+  const defaultHead: DefaultHead | null = target?.oid === undefined ? null : { oid: target.oid, state: ownState(repo, target.oid, target.statusCheckRollup?.state ?? null) };
   if (defaultHead && !COMMIT.test(defaultHead.oid)) throw new Error(`the head of ${base} has no commit id`);
   // A file that is there but not readable as text must not pass for a missing one: a setting in it would be lost.
   const text = (i: number) => {
@@ -1320,6 +1354,9 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
       if (skipped) d = { action: 'skip', reason: skipped };
       else {
         if (!COMMIT.test(pr.headRefOid)) throw new Error('no head commit');
+        // gh pr list reads the first 100 checks only, gh pr view all of them.
+        const rollup = (pr.statusCheckRollup?.length ?? 0) < 100 ? pr.statusCheckRollup : (JSON.parse(gh('pr', 'view', String(pr.number), '-R', repo, '--json', 'statusCheckRollup')) as Pick<Pr, 'statusCheckRollup'>).statusCheckRollup;
+        pr.statusCheckRollup = own(repo, rollup);
         all = texts(repo, pr.number);
         const trust: Trust = { writes, trustedAuthors: cfg.trustedAuthors };
         const headDate = gh('api', `repos/${repo}/commits/${pr.headRefOid}`, '--jq', '.commit.committer.date').trim();
@@ -2247,7 +2284,7 @@ function readHeads(repos: [string, string | undefined][], memory: Memory) {
       const found = (JSON.parse(gh('api', 'graphql', '-f', `query=${query}`)) as { data: Record<string, { defaultBranchRef: { target: { oid?: string; statusCheckRollup?: { state: string } | null } | null } | null } | null> }).data;
       part.forEach(([repo], j) => {
         const head = found[`r${j}`]?.defaultBranchRef?.target;
-        markRed(memory.red, repo, head?.oid !== undefined && COMMIT.test(head.oid) && isRed({ oid: head.oid, state: head.statusCheckRollup?.state ?? null }) ? head.oid : null);
+        markRed(memory.red, repo, head?.oid !== undefined && COMMIT.test(head.oid) && isRed({ oid: head.oid, state: ownState(repo, head.oid, head.statusCheckRollup?.state ?? null) }) ? head.oid : null);
       });
       memory.seen.delete(`default branches ${i}`);
     } catch (e) { note(memory, `default branches ${i}`, `not read, taken as at their last read: ${message(e)}`, 'warn'); }

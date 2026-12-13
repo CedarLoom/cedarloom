@@ -332,13 +332,13 @@ const redAuthor = (pr: Pr, self: string, codeOwners: string[]) => {
 };
 
 // Picks an open pull request to adopt as the fix of a red default branch (base), or null: targeting base, no draft, fork or
-// release-please pull request, authored by self or a code owner, with every check green (at least one), and whose head contains
-// the red commit (contains). Keeps an already-adopted pull request (current) while it still holds and has no failed check, so a
+// release-please pull request, authored by self or a code owner, with every check green (at least one) of those own gives (the
+// repository's own runs), and whose head contains the red commit (contains). Keeps an already-adopted pull request (current) while it still holds and has no failed check, so a
 // follow-up push waiting on checks starts no fix worker; otherwise picks the first qualifying pull request in prs.
-export function adoptRed(prs: Pr[], c: { base: string; self: string; codeOwners: string[]; current?: number; contains: (pr: Pr) => boolean }): Pr | null {
+export function adoptRed(prs: Pr[], c: { base: string; self: string; codeOwners: string[]; current?: number; contains: (pr: Pr) => boolean; own: (pr: Pr) => Check[] }): Pr | null {
   const eligible = (pr: Pr, kept: boolean) => {
     if (pr.baseRefName !== c.base || pr.isDraft || pr.isCrossRepository || pr.headRefName.startsWith(RELEASE_BRANCH) || !redAuthor(pr, c.self, c.codeOwners)) return false;
-    const checks = checkStates(pr.statusCheckRollup);
+    const checks = checkStates(c.own(pr));
     return kept ? !checks.some((x) => x.state === 'red') : checks.length > 0 && checks.every((x) => x.state === 'green');
   };
   const kept = c.current === undefined ? undefined : prs.find((pr) => pr.number === c.current);
