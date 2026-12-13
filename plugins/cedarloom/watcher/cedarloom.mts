@@ -323,6 +323,14 @@ function landedFiles(repo: string, pr: Pr, baseTip: string | undefined): Compare
   return files;
 }
 
+// The links of the base's tip as [path, read] pairs for sensitiveFiles (read gives a link's target), or the reason there are none to
+// judge. From GitHub, pinned to the commit, for the reason landedFiles gives; a tree GitHub truncates cannot be judged.
+function baseLinks(repo: string, baseTip: string): [string, () => string][] | string {
+  const tree = JSON.parse(gh('api', `repos/${repo}/git/trees/${baseTip}?recursive=1`, '--jq', '{truncated, links: [.tree[] | select(.mode == "120000") | [.path, .sha]]}')) as { truncated: boolean; links: [string, string][] };
+  if (tree.truncated) return `the tree of ${baseTip.slice(0, 7)} is more than GitHub lists`;
+  return tree.links.map(([path, sha]) => [path, () => Buffer.from(gh('api', `repos/${repo}/git/blobs/${sha}`, '--jq', '.content'), 'base64').toString()]);
+}
+
 // Merges pr pinned to the head the gate judged, never with --admin or --auto. Returns what happened.
 export function merge(repo: string, n: number, head: string, base: string): string {
   // Read again: a check can turn red after the list was read (merge.mjs does the same).
@@ -1436,9 +1444,11 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
       } else if (d.action === 'merge' && !wait?.merges) {
         line = 'wait: green, merges once still green 3 minutes after it was first seen green';
       } else if (d.action === 'merge') {
-        const files = landedFiles(repo, pr, defaultHead?.oid);
+        const landed = landedFiles(repo, pr, defaultHead?.oid);
+        const links = typeof landed === 'string' ? landed : baseLinks(repo, defaultHead?.oid ?? '');
+        const files = typeof links === 'string' ? links : landed;
         // A renamed file counts by both its paths.
-        const sensitive = typeof files === 'string' ? [files] : sensitiveFiles(files.flatMap((f) => f.previous_filename === undefined ? [f.filename] : [f.previous_filename, f.filename]), cfg.sensitivePaths);
+        const sensitive = typeof files === 'string' ? [files] : sensitiveFiles(files.flatMap((f) => f.previous_filename === undefined ? [f.filename] : [f.previous_filename, f.filename]), cfg.sensitivePaths, typeof links === 'string' ? [] : links);
         const weakened = typeof files === 'string' || sensitive.length ? [] : weakenedTests(files);
         if (sensitive.length) {
           ownerTakes(pr);

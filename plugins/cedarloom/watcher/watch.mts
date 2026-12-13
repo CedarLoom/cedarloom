@@ -512,9 +512,10 @@ export function decide(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boo
 }
 
 // The files that keep a pull request from merging: the built-in sensitive paths and names of policy.mjs (container and lefthook
-// files by name, through ownerOnly), the config's sensitivePaths added to them, and paths no command could quote.
-export const sensitiveFiles = (files: string[], sensitivePaths: string[]) =>
-  [...new Set([...ownerOnly({ merge: { ownerOnlyPaths: [...OWNER_ONLY, ...sensitivePaths], ownerOnlyNames: OWNER_ONLY_NAMES } }, files), ...unsafe(files)])];
+// files by name, through ownerOnly), the config's sensitivePaths added to them, each followed through the links of the base
+// branch's tree ([path, read] pairs), and paths no command could quote.
+export const sensitiveFiles = (files: string[], sensitivePaths: string[], tree: [string, () => string][]) =>
+  [...new Set([...ownerOnly({ merge: { ownerOnlyPaths: [...OWNER_ONLY, ...sensitivePaths], ownerOnlyNames: OWNER_ONLY_NAMES } }, files, tree), ...unsafe(files)])];
 
 // A JS or TS test file: named *.test.* or *.spec.*, or under a test, tests or __tests__ folder.
 const TEST_FILE = /(?:\.(?:test|spec)\.(?:[^/]*\.)?|(?:^|\/)(?:tests?|__tests__)\/.*\.)(?:[cm]?[jt]s|[jt]sx)$/;

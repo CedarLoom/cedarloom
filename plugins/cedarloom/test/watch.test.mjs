@@ -38,14 +38,14 @@ test('watch: the merge gate merges a green, clean pull request with merge on, an
   assert.equal(decide(pr({ ...red, author: { login: 'app/rabbit' } }), ctx({ self: 'other' })).action, 'follow-up');
   assert.equal(decide(pr({ ...red, author: { login: 'lead' } }), ctx({ self: 'other', codeOwners: ['Lead'] })).action, 'follow-up');
   assert.deepEqual(codeOwners('# owners\n*  @Lead  @acme/core  dev@example.com\n/docs/ @writer # docs\n'), { logins: ['lead', 'writer'], teams: [['acme', 'core']] });
-  assert.deepEqual(sensitiveFiles(['src/a.ts', 'README.md'], []), []);
+  assert.deepEqual(sensitiveFiles(['src/a.ts', 'README.md'], [], []), []);
   assert.deepEqual(
-    sensitiveFiles(['src/a.ts', '.github/workflows/ci.yml', 'pkg/AGENTS.md', 'cedarloom.json', 'infra/main.tf', 'docker-compose.yml', 'src/.Claude/settings.json'], ['infra']),
+    sensitiveFiles(['src/a.ts', '.github/workflows/ci.yml', 'pkg/AGENTS.md', 'cedarloom.json', 'infra/main.tf', 'docker-compose.yml', 'src/.Claude/settings.json'], ['infra'], []),
     ['.github/workflows/ci.yml', 'pkg/AGENTS.md', 'cedarloom.json', 'infra/main.tf', 'docker-compose.yml', 'src/.Claude/settings.json'],
   );
-  assert.deepEqual(sensitiveFiles(['plugins/cedarloom/pipeline/gate.mts', 'src/pipeline/x.ts', 'plugins/cedarloom/watcher/order.mts'], []), ['plugins/cedarloom/pipeline/gate.mts']);
+  assert.deepEqual(sensitiveFiles(['plugins/cedarloom/pipeline/gate.mts', 'src/pipeline/x.ts', 'plugins/cedarloom/watcher/order.mts'], [], []), ['plugins/cedarloom/pipeline/gate.mts']);
   const decision = ['plugins/cedarloom/watcher/policy.mjs', 'plugins/cedarloom/watcher/merge-checks.mjs', 'plugins/cedarloom/watcher/merge.mjs', 'plugins/cedarloom/watcher/delete-branch.mjs', 'plugins/cedarloom/watcher/ready.mts', 'plugins/cedarloom/pipeline/precheck.mjs', 'plugins/cedarloom/pipeline/thread.mjs'];
-  assert.deepEqual(sensitiveFiles(decision, []), decision);
+  assert.deepEqual(sensitiveFiles(decision, [], []), decision);
 });
 
 test('watch: a head first seen green merges once it is still green 3 minutes later, and a new head starts the wait again', () => {

@@ -71,6 +71,7 @@ case "$*" in
   "api repos/o/a/pulls/10 --jq"*) echo "$head"; echo ${MERGE} ;;
   "api repos/o/a/commits/${MERGE} --jq"*) echo ${MAIN}; echo "$head" ;;
   "api repos/o/a/compare/${MAIN}...${MERGE} --jq .files") printf '%s\\n' '[{"filename":"a.txt","status":"modified","additions":1,"patch":"@@ -1 +1 @@\\n-1\\n+2"},{"filename":".github/workflows/ci.yml","status":"added","additions":1,"patch":"@@ -0,0 +1 @@\\n+on: push"}]' ;;
+  "api repos/o/a/git/trees/${MAIN}?recursive=1 --jq"*) echo '{"truncated":false,"links":[]}' ;;
   "api repos/o/a/commits/"*) echo 2026-12-08T00:00:00Z ;;
   "api repos/o/a --jq"*) echo '{"type":"User","id":1}' ;;
   "api repos/o/a/pulls/"*"/requested_reviewers --jq"*) echo '{"users":[],"teams":[]}' ;;

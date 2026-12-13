@@ -11,20 +11,43 @@ const POLICY = { merge: { ownerOnlyPaths: ['.github', 'CODEOWNERS', 'docs/CODEOW
 test('merge checks: an owner-only file is one under a path entry or with a name as a segment, at any depth and in any case', () => {
   const owners = ['.github/workflows/ci.yml', 'CODEOWNERS', 'docs/CODEOWNERS', 'packages/ui/.claude/skills/x/SKILL.md', 'tools/.MCP.json', '.GitHub/workflows/x.yml', 'infra/main.tf', 'infra', 'deploy/run.sh', 'cedarloom.json'];
   const others = ['src/CODEOWNERS', '.githubx/y', 'my.claude/x', 'deployment/run.sh', 'README.md'];
-  assert.deepEqual(ownerOnly(POLICY, [...others, ...owners]), owners);
+  assert.deepEqual(ownerOnly(POLICY, [...others, ...owners], []), owners);
 });
 
 test('merge checks: by default, the files that leak secrets, steer agents or change merging are the owner\'s, and the rest of .github and the plugin manifests are not', () => {
   const policy = { merge: { ownerOnlyPaths: OWNER_ONLY, ownerOnlyNames: OWNER_ONLY_NAMES } };
   const owners = ['AGENTS.md', 'pkg/CLAUDE.md', 'docs/agents/x.md', 'orca.yaml', '.devcontainer/devcontainer.json', '.devcontainer.json', 'web/.devcontainer.json', '.vscode/tasks.json', '.husky/pre-commit', '.githooks/pre-push', 'pkg/.pre-commit-config.yaml', 'lefthook.yml', '.config/lefthook-local.toml', '.lefthook.jsonc', '.codex/config.toml', '.cursor/rules/x.mdc', '.github/workflows/x.yml', '.github/dependabot.yml', '.github/CODEOWNERS', 'plugins/cedarloom/watcher/policy.mjs', 'Dockerfile', 'docker/Dockerfile.dev', 'app.containerfile', 'compose.yaml', 'docker-compose.override.yml', '.env.local', '.envrc', '.cedarloom/result.json', 'work/.cedarloom/runs/r1/plan.md'];
   const others = ['README.md', '.github/scripts/x.mjs', '.claude-plugin/plugin.json', 'src/compose.ts', 'docs/compose.md', 'src/environment.ts', 'docs/agentsx.md', 'docs/AGENTS-guide.md', 'docs/lefthook.md'];
-  assert.deepEqual(ownerOnly(policy, [...others, ...owners]), owners);
+  assert.deepEqual(ownerOnly(policy, [...others, ...owners], []), owners);
 });
 
 test('merge checks: paths are compared as a file system that ignores case and form opens them', () => {
   const decomposed = `cafe${ACUTE}`;
   const owners = [`tools/.mcp.j${LONG_S}on`, `${decomposed}/menu.md`, 'sub/.MCP.JSON'];
-  assert.deepEqual(ownerOnly(POLICY, ['README.md', ...owners]), owners);
+  assert.deepEqual(ownerOnly(POLICY, ['README.md', ...owners], []), owners);
+});
+
+test('merge checks: a file a sensitive path reaches through a link of the base tree, or one that would send it elsewhere, is the owner\'s', () => {
+  const policy = { merge: { ownerOnlyPaths: OWNER_ONLY, ownerOnlyNames: OWNER_ONLY_NAMES } };
+  const tree = Object.entries({
+    'cedarloom.json': 'lnk/../cl.json', lnk: 'deep/dir', '.github': 'gh', 'pkg/.claude': '../conf/claude', 'docs/agents/x.md': '../n.md',
+    'orca.yaml': 'CONFIG/orca.yaml', '.release-please-manifest.json': `${String.fromCodePoint(0x2025)}/m.json`,
+    loop: 'loop2', loop2: 'loop', 'CODEOWNERS': 'loop/x', out: '../elsewhere', abs: '/etc/passwd',
+    'pkg/CLAUDE.md': 'notes.md', PKG: 'decoy', '.mcp.json': '../repo/real/mcp.json', '.vscode': '/home/runner/work/r/r/vs',
+  }).map(([path, target]) => [path, () => target]);
+  const owners = ['deep/cl.json', 'lnk', 'gh/workflows/ci.yml', 'conf/claude/settings.json', 'docs/n.md', 'config/orca.yaml', `${String.fromCodePoint(0x2025)}/m.json`, 'loop2', 'docs', 'pkg/notes.md', 'real/mcp.json', 'vs/tasks.json'];
+  const others = ['README.md', 'deep/dir/cl.json', 'gh/ISSUE_TEMPLATE/bug.md', 'conf/other.md', 'docs/y.md', 'm.json', 'elsewhere/x', 'src/out.ts', 'decoy/notes.md', 'repo/real/mcp.json', 'etc/x'];
+  assert.deepEqual(ownerOnly(policy, [...others, ...owners], tree), owners);
+  // A tree without links: replacing .github by a link, or a sensitive folder's parent by a file, sends the lookup elsewhere.
+  assert.deepEqual(ownerOnly(policy, ['.github', 'plugins/cedarloom', 'plugins/other.md', 'meta/copilot-instructions.md'], []), ['.github', 'plugins/cedarloom']);
+});
+
+test('merge checks: links whose paths fold alike are each followed', () => {
+  const tree = Array.from({ length: 30 }, (_, i) => [[`a${i}`, `A${i + 1}`], [`A${i}`, `a${i + 1}`]]).flat().map(([path, target]) => [path, () => target]);
+  assert.deepEqual(ownerOnly({ merge: { ownerOnlyPaths: ['a0'], ownerOnlyNames: [] } }, ['a30', 'b'], tree), ['a30']);
+  // A place first seen at the end of a long chain is followed again when a shorter way reaches it.
+  const chain = [['e1', 'c1'], ...Array.from({ length: 38 }, (_, i) => [`c${i + 1}`, `c${i + 2}`]), ['c39', 't'], ['e2', 't'], ['t', 'secret']].map(([path, target]) => [path, () => target]);
+  assert.deepEqual(ownerOnly({ merge: { ownerOnlyPaths: ['e1', 'e2'], ownerOnlyNames: [] } }, ['secret', 'b'], chain), ['secret']);
 });
 
 test('merge checks: a path with a single quote, a control character or a line break is unsafe to type', () => {
