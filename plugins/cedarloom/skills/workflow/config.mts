@@ -27,8 +27,9 @@ export const MODELS = ['haiku', 'sonnet', 'opus', 'fable'];
 export const EFFORTS = ['medium', 'high', 'xhigh', 'max'];
 // A role's grade, weakest first: the grade table maps each to a model and effort per host.
 export const GRADES = ['fast', 'standard', 'frontier'] as const;
-// The monitor's roles: judge (the rubric scorers of score.mts), improve (the tune skill's improvement step) and analyze. Each spends this
-// machine's usage, so only the user or local config sets one; an unset one runs as the light role of the layers before the project config.
+// The monitor's roles: judge (the rubric scorers of score.mts), improve (the tune skill's improvement step) and analyze (the watcher's
+// weekly analysis). Each spends this machine's usage, so only the user or local config sets one; an unset one runs as the light role of
+// the layers before the project config.
 const MONITOR_ROLES = ['judge', 'improve', 'analyze'] as const;
 const ROLES = ['build', 'review', 'light', ...MONITOR_ROLES] as const;
 // The roles of one grade or candidate list; review holds a list of reviewers instead.
@@ -72,8 +73,9 @@ const SPENDING = ['judge', 'bench'];
 // The percent of finished jobs the judge grades, by default.
 const SAMPLE = 20;
 // The monitor's switches in the user config, with their defaults: scripts runs the usage scan, the task tokens, the session's
-// repository line and the watcher's daily mishap detectors; mishaps adds the mishap line to each session.
-const MONITOR = { scripts: true, mishaps: false };
+// repository line and the watcher's daily mishap detectors; mishaps adds the mishap line to each session; analyze runs the watcher's
+// weekly analysis, which spends this machine's usage and files issues from its logs.
+const MONITOR = { scripts: true, mishaps: false, analyze: false };
 // How a session starts: here (the user answers its questions) or away.
 const MODES = ['here', 'away'];
 // The user config's keys; `monitor` holds the monitor's switches and the mishap log's folder, which mishap.mts reads and checks alone, and `rules` the

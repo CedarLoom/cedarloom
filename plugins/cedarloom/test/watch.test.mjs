@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { brief, changedOwners, codeOwners, countLine, decide, greenWait, infraReruns, infrastructure, questionComment, rateGate, redBrief, reruns, stepLog, releaseComment, requests, reviewers, rulesetTeams, sensitiveFiles, sessionEnd, staleSession, wantsReview, watchable, weakenedTests, workerEnd } from '../watcher/watch.mts';
+import { adoptRed, brief, changedOwners, codeOwners, countLine, decide, greenWait, infraReruns, infrastructure, questionComment, rateGate, redBrief, reruns, stepLog, releaseComment, requests, reviewers, rulesetTeams, sensitiveFiles, sessionEnd, staleSession, wantsReview, watchable, weakenedTests, workerEnd } from '../watcher/watch.mts';
 
 const HEAD = 'a'.repeat(40);
 const AGENT = '\n\n<!-- cedarloom: agent -->';
@@ -86,9 +86,43 @@ test('watch: a pull request that would merge waits while the default branch is r
   // Another author's pull request on the fix branch, and the fix with needs-owner, do not merge.
   assert.equal(decide(pr({ ...fix, author: { login: 'lead' } }), ctx({ ...head('FAILURE'), codeOwners: ['lead'] })).action, 'wait');
   assert.equal(decide(pr({ ...fix, labels: [{ name: 'needs-owner' }] }), ctx(head('FAILURE'))).action, 'skip');
+  // An adopted pull request by self or a code owner passes the red hold; another author or needs-owner still holds.
+  assert.equal(decide(pr(), ctx({ ...head('FAILURE'), adoptedRed: 7 })).action, 'merge');
+  assert.equal(decide(pr({ author: { login: 'lead' } }), ctx({ ...head('FAILURE'), codeOwners: ['Lead'], adoptedRed: 7 })).action, 'merge');
+  assert.equal(decide(pr({ author: { login: 'app/rabbit' } }), ctx({ ...head('FAILURE'), adoptedRed: 7 })).action, 'wait');
+  assert.equal(decide(pr({ labels: [{ name: 'needs-owner' }] }), ctx({ ...head('FAILURE'), adoptedRed: 7 })).action, 'skip');
   // The fix worker pushes to the branch decide lets through, closes the owner issue, and holds a critical fix for the owner.
   const text = redBrief({ repo: 'o/r', base: 'main', oid: 'b'.repeat(40), branch: 'cedarloom/red-bbbbbbb', issue: 4, workflow: '/w/SKILL.md' });
   for (const part of ['git push origin HEAD:refs/heads/cedarloom/red-bbbbbbb', 'Closes #4', '`needs-owner`']) assert.ok(text.includes(part), part);
+});
+
+test('watch: adoptRed picks a green pull request by self or a code owner whose head contains the red commit, and drops it on failure', () => {
+  const opt = (over = {}) => ({ base: 'main', self: 'me', codeOwners: ['Lead'], contains: (p) => p.headRefOid === HEAD, ...over });
+  const pending = { statusCheckRollup: [{ name: 'checks', workflowName: 'ci', status: 'IN_PROGRESS', conclusion: null, startedAt: '2026-12-01T10:01:00Z' }] };
+  // Disqualified: wrong base, draft, fork, release-please, non-owner/bot author, missing/pending/red checks, head without red commit.
+  for (const bad of [
+    pr({ baseRefName: 'develop' }),
+    pr({ isDraft: true }),
+    pr({ isCrossRepository: true }),
+    pr({ headRefName: 'release-please--branches--main' }),
+    pr({ author: { login: 'app/rabbit' } }),
+    pr({ author: { login: 'stranger' } }),
+    pr({ statusCheckRollup: [] }),
+    pr(pending),
+    pr(red),
+    pr({ headRefOid: 'd'.repeat(40) }),
+  ]) assert.equal(adoptRed([bad], opt()), null, JSON.stringify(bad));
+  // Qualified: self or code owner, green, contains red commit.
+  const own = pr({ number: 10 });
+  const owner = pr({ number: 11, author: { login: 'lead' } });
+  assert.equal(adoptRed([own], opt())?.number, 10);
+  assert.equal(adoptRed([owner], opt())?.number, 11);
+  // Already adopted stays adopted while checks are pending on a head containing the red commit, and drops on failure, draft or close.
+  assert.equal(adoptRed([pr({ number: 11, ...pending }), own], opt({ current: 11 }))?.number, 11);
+  assert.equal(adoptRed([pr({ number: 11, ...red }), own], opt({ current: 11 }))?.number, 10);
+  assert.equal(adoptRed([pr({ number: 11, ...red })], opt({ current: 11 })), null);
+  assert.equal(adoptRed([pr({ number: 11, isDraft: true })], opt({ current: 11 })), null);
+  assert.equal(adoptRed([], opt({ current: 11 })), null);
 });
 
 test('watch: a green pull request blocked by a bot review thread gets one follow-up per head, by a person\'s thread the owner', () => {

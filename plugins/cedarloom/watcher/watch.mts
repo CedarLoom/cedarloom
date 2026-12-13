@@ -21,6 +21,12 @@ export const parked = (pr: Pick<Pr, 'isDraft' | 'labels'>) => pr.isDraft && pr.l
 // The reason of the follow-up that resumes a parked draft.
 const RESUME = 'parked, and no other open pull request changes its hot files';
 export const PAUSED = 'paused (watch.paused)';
+
+// Text quoted in a post or a brief, fenced by more backticks than any line holds, so no line ends the fence or mentions anyone.
+export const fenced = (text: string) => {
+  const fence = '`'.repeat(Math.max(3, ...[...text.matchAll(/`+/g)].map((m) => m[0].length + 1)));
+  return `${fence}text\n${text}\n${fence}`;
+};
 // release-please's head branches: a release is the owner's to merge (merge.mjs keeps the same rule).
 const RELEASE_BRANCH = 'release-please--';
 const COUNT = /^CedarLoom follow-up \d+ of \d+\b/;
@@ -319,6 +325,27 @@ export function watchable(owner: string, listed: Listed[]): string[] {
 export type DefaultHead = { oid: string; state: string | null };
 export const isRed = (head: DefaultHead | null) => head?.state === 'FAILURE' || head?.state === 'ERROR';
 
+// Whether pr's author is the watcher's login (self) or a code owner (codeOwners).
+const redAuthor = (pr: Pr, self: string, codeOwners: string[]) => {
+  const login = authorOf(pr);
+  return Boolean(login) && [self, ...codeOwners].some((l) => l.toLowerCase() === login);
+};
+
+// Picks an open pull request to adopt as the fix of a red default branch (base), or null: targeting base, no draft, fork or
+// release-please pull request, authored by self or a code owner, with every check green (at least one), and whose head contains
+// the red commit (contains). Keeps an already-adopted pull request (current) while it still holds and has no failed check, so a
+// follow-up push waiting on checks starts no fix worker; otherwise picks the first qualifying pull request in prs.
+export function adoptRed(prs: Pr[], c: { base: string; self: string; codeOwners: string[]; current?: number; contains: (pr: Pr) => boolean }): Pr | null {
+  const eligible = (pr: Pr, kept: boolean) => {
+    if (pr.baseRefName !== c.base || pr.isDraft || pr.isCrossRepository || pr.headRefName.startsWith(RELEASE_BRANCH) || !redAuthor(pr, c.self, c.codeOwners)) return false;
+    const checks = checkStates(pr.statusCheckRollup);
+    return kept ? !checks.some((x) => x.state === 'red') : checks.length > 0 && checks.every((x) => x.state === 'green');
+  };
+  const kept = c.current === undefined ? undefined : prs.find((pr) => pr.number === c.current);
+  if (kept && eligible(kept, true) && c.contains(kept)) return kept;
+  return prs.find((pr) => pr !== kept && eligible(pr, false) && c.contains(pr)) ?? null;
+}
+
 // The brief of the fix worker for a red default branch (base) at its newest commit oid. workflow: the workflow skill's SKILL.md;
 // issue: the owner issue of the red commit, which the fix closes.
 export function redBrief({ repo, base, oid, branch, issue, workflow }: { repo: string; base: string; oid: string; branch: string; issue: number; workflow: string }): string {
@@ -347,11 +374,11 @@ export function redBrief({ repo, base, oid, branch, issue, workflow }: { repo: s
 // self: the watcher's gh login; codeOwners: the logins CODEOWNERS on the default branch names, teams resolved; waiting: its worker
 // waits for an answer; needsOwner: the needs-owner label times; resume: resumeOnReply is on; paused: the repository is in watch.paused,
 // so nothing starts or merges and a pull request that would waits; defaultHead: the default branch's newest commit, whose red rollup
-// makes a pull request that would merge wait, all but the watcher's own fixes: one by self from redFixes, the branches of the watcher's
-// red fix jobs of the repository; threads: reads the unresolved review threads; unsigned: reads whether the base's rules require signed
+// makes a pull request that would merge wait, all but the watcher's own fixes (one by self from redFixes, the branches of the watcher's
+// red fix jobs of the repository) or an adopted fix (adoptedRed, by self or a code owner); threads: reads the unresolved review threads; unsigned: reads whether the base's rules require signed
 // commits and a commit of the pull request has no verified signature; parkedBy, for a parked draft of the watcher's login alone: why it
 // still waits, or null, so one that no longer waits gets a counted follow-up that resumes it and never merges as a draft.
-export function decide(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boolean; texts: Text[]; trust: Trust; headDate: string; sessionEnd: string | null; running: boolean; waiting: boolean; needsOwner: NeedsOwner; resume: boolean; merge: boolean; paused: boolean; defaultBranch: string; defaultHead: DefaultHead | null; redFixes: string[]; self: string; codeOwners: string[]; parkedBy?: string | null | undefined; capRaised?: boolean }): Decision {
+export function decide(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boolean; texts: Text[]; trust: Trust; headDate: string; sessionEnd: string | null; running: boolean; waiting: boolean; needsOwner: NeedsOwner; resume: boolean; merge: boolean; paused: boolean; defaultBranch: string; defaultHead: DefaultHead | null; redFixes: string[]; adoptedRed?: number | null | undefined; self: string; codeOwners: string[]; parkedBy?: string | null | undefined; capRaised?: boolean }): Decision {
   const skipped = held(pr, c.running, c.waiting, c.resume, [c.self, ...c.trust.trustedAuthors, ...c.codeOwners], c.parkedBy);
   if (skipped) return { action: 'skip', reason: skipped };
   const kept = followUps(c.texts, c.trust, c.self);
@@ -477,7 +504,9 @@ export function decide(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boo
   if (pr.mergeStateStatus !== 'CLEAN') return { action: 'wait', reason: `merge state ${pr.mergeStateStatus}` };
   if (pr.baseRefName !== c.defaultBranch) return { action: 'wait', reason: `its base is not ${c.defaultBranch}` };
   const red = isRed(c.defaultHead);
-  const fix = red && c.redFixes.includes(pr.headRefName) && authorOf(pr) === c.self.toLowerCase();
+  const workerFix = c.redFixes.includes(pr.headRefName) && authorOf(pr) === c.self.toLowerCase();
+  const adopted = c.adoptedRed === pr.number && redAuthor(pr, c.self, c.codeOwners);
+  const fix = red && (workerFix || adopted);
   if (red && !fix) return { action: 'wait', reason: `${c.defaultBranch} is red at ${c.defaultHead?.oid.slice(0, 7)}, only its fix merges` };
   return { action: 'merge', reason: fix ? `CI green, the fix of red ${c.defaultBranch}` : 'CI green' };
 }
