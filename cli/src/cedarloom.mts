@@ -746,8 +746,9 @@ function list(json: boolean) {
   for (const j of jobs) console.log(row(j));
 }
 
-// Sets the owner's usage cap of a task through the watcher's cap, which refuses a cap at or under the tokens its job spent and x2
-// without a cap, and wakes the watcher so its next poll enforces it.
+// Sets the owner's usage caps of a task through the watcher's cap, which refuses a cap at or under what its job used of a metric, a
+// number its stop past another metric's cap or the caps switch leave without effect, and x2 without a cap, and wakes the watcher so
+// its next poll enforces it.
 function cap(task: string, value: string) {
   const out = watcher<{ task: string; job: string; metrics: Metrics; needsOwner?: string }>('cap', task, value);
   for (const [m, u] of Object.entries(out.metrics)) console.log(`${task}: usage cap of ${NAMES[m] ?? m} ${u.cap === null ? 'unlimited' : u.cap}${u.used === null ? '' : `, ${u.used} used by job ${out.job} at the last poll`}`);
@@ -1742,7 +1743,7 @@ function printOverview(o: Overview) {
   const work = o.inProgress.map((j) => [j.kind, j.runtime, ago(j.started), j.status, usage(j), `${j.repo}${j.numbers.map((n) => ` #${n}`).join('')}`]);
   section('In progress', work, () => table(['KIND', 'RUNTIME', 'AGE', 'STATUS', 'USAGE', 'WHAT'], work, 5, o.inProgress.map((j) => [j.schedule, ...(j.alerts ?? []).map((a) => `alert ${a}`), ...j.titles].filter(Boolean).join('; '))));
   const prs = o.pullRequests.map((p) => [`${p.repo}#${p.number}`, p.checks, p.mergeState, String(p.followUps ?? '?'), p.title, p.url]);
-  section('Open pull requests', prs, () => table(['PR', 'CHECKS', 'MERGE', 'FU', 'TITLE', 'URL'], prs, 4, o.pullRequests.map((p) => (p.capped ? `${p.needsOwner}; to go on: cedarloom cap ${p.repo}#${p.number} <tokens|x2|unlimited>` : p.needsOwner ?? p.watcher ?? ''))));
+  section('Open pull requests', prs, () => table(['PR', 'CHECKS', 'MERGE', 'FU', 'TITLE', 'URL'], prs, 4, o.pullRequests.map((p) => (p.capped ? `${p.needsOwner}; to go on: cedarloom cap ${p.repo}#${p.number} ${/\busage cap of \d+ output tokens\b/.test(p.needsOwner ?? '') ? '<x2|unlimited>' : '<tokens|x2|unlimited>'}` : p.needsOwner ?? p.watcher ?? ''))));
   const merged = o.merged.map((p) => [`${p.repo}#${p.number}`, `${ago(p.mergedAt)} ago`, p.title, p.url]);
   section(`Merged since ${o.since}`, merged, () => table(['PR', 'MERGED', 'TITLE', 'URL'], merged, 2));
   const held = o.held.map((l) => [`${ago(l.time)} ago`, l.at]);

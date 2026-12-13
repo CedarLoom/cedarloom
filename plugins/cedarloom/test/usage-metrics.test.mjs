@@ -48,6 +48,8 @@ test('metrics override: cap x2 doubles each cap in force, a number sets tokens a
   assert.deepEqual(doubled, { at, tokens: 4_000_000, outputTokens: 80_000 });
   assert.deepEqual(parse(JSON.stringify({ 'o/r#1': doubled })), { 'o/r#1': doubled });
   assert.deepEqual(applied(next('3000000', now, at), now, ['tokens', 'outputTokens']), { tokens: 3_000_000, outputTokens: 40_000 });
+  // After x2, a number keeps the owner's doubled output tokens cap.
+  assert.deepEqual(next('3000000', now, at, doubled), { at, tokens: 3_000_000, outputTokens: 80_000 });
   assert.deepEqual(applied(next('unlimited', now, at), now, ['tokens', 'outputTokens']), {});
   assert.throws(() => next('x2', {}, at), /no cap to double/);
 });

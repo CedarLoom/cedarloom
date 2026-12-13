@@ -35,7 +35,7 @@ import { ENTRY, resolve } from './queue.mts';
 import { filesOf, inAreas, parkedBehind, paths, pick, priority, PRIORITIES, tier, workerBrief, type Item, type Open } from './ready.mts';
 import { supervise, took } from './supervisor.mts';
 import { applied, capOf, keysOf, next as nextCap, parse as parseCaps, VALUE, type Cap, type Caps } from './caps.mts';
-import { capsOf, measure as usageOf, NAMES, onOf, type Metric, type Metrics } from './metrics.mts';
+import { CAPS as DEFAULT_CAPS, capsOf, measure as usageOf, NAMES, onOf, type Metric, type Metrics } from './metrics.mts';
 import { closing, read as readTasks, tokensOf, type Calls, type Event, type Outcome, type Tokens } from './tasks.mts';
 import { claudeModels, keptOf, leftover, nextRun, withModels, type Kind as LeftoverKind } from './leftover.mts';
 import { userSuite, withModel, type Suite } from '../bench.mts';
@@ -2355,7 +2355,7 @@ export function cycle(memory: Memory) {
         // The label first: a failed comment is posted again next poll, a posted one never twice.
         label(job.repo, job.pr);
         // A capped one names the command that sets its cap again, removes this needs-owner and lets a follow-up go on (capCommand).
-        comment(job.repo, job.pr, `${OUT_OF_TIME} (${limitOf(job)}) and was stopped, so it waits for you.${job.capped === undefined ? '' : ` To go on with a higher cap or none: \`cedarloom cap ${job.repo}#${job.pr} <tokens|x2|unlimited>\`.`}`);
+        comment(job.repo, job.pr, `${OUT_OF_TIME} (${limitOf(job)}) and was stopped, so it waits for you.${job.capped === undefined ? '' : ` To go on with a higher cap or none: \`cedarloom cap ${job.repo}#${job.pr} ${job.capped.metric === 'tokens' ? '<tokens|x2|unlimited>' : '<x2|unlimited>'}\`.`}`);
         job.handled = true;
         ended(job, outcomeOf(job, s.status));
         log(`${job.repo}#${job.pr}: worker ${job.job} stopped after ${limitOf(job)}, labelled ${NEEDS_OWNER}`);
@@ -2876,11 +2876,20 @@ function metricsOf(job: Job, caps: Caps, jobs: Job[], on: Metric[]): Partial<Rec
   return Object.fromEntries(on.map((m) => [m, { used: job.used?.[m] ?? null, cap: cap[m] ?? null }]));
 }
 
+// The metrics the user config's caps switches on, for list and cap; a config the loader refuses gives the defaults, said with why, so
+// its error hides no job.
+function metricsOn(): Metric[] {
+  try { return onOf(loader([]).caps); } catch (e) {
+    console.error(`config not read, the default usage metrics apply: ${message(e)}`);
+    return onOf(DEFAULT_CAPS);
+  }
+}
+
 // The workers of jobs.json the watcher has not handled yet, as its last poll left them, each with its metrics (metricsOf).
 function list() {
   const jobs = readJson<Job[]>(JOBS, []);
   const caps = readCaps((line) => console.error(line));
-  const on = onOf(loader([]).caps);
+  const on = metricsOn();
   return jobs.filter((j) => !j.handled).map((j) => ({
     job: j.job, runtime: j.runtime, repo: j.repo, branch: j.branch, started: j.started,
     ...(j.pr === undefined ? {} : { pr: j.pr }), ...(j.followUp ? { followUp: true } : {}), ...(j.alerts ? { alerts: j.alerts } : {}), ...(j.red ? { red: j.red } : {}), ...(j.issue === undefined ? {} : { issue: j.issue }), ...(j.schedule ? { schedule: j.schedule } : {}),
@@ -2891,8 +2900,8 @@ function list() {
 
 // `cap <owner/repo#n> <tokens|x2|unlimited>`: sets the owner's usage cap of a task, its issue or pull request (caps.mts), which the next
 // poll enforces on its running job and the briefs of its later jobs carry, until its pull request merges or closes (pruneCaps). It
-// refuses a task with no job in jobs.json, a number while tokens is off, a cap at or under what its current job used by the last
-// poll, and x2 where that job has no cap. On a pull request whose last worker the watcher stopped past its cap, it then removes needs-owner where that stop alone
+// refuses a task with no job in jobs.json, any value while no metric is on, a number while tokens is off or where its job stopped past
+// another metric's cap, a cap at or under what its current job used by the last poll, and x2 where that job has no cap. On a pull request whose last worker the watcher stopped past its cap, it then removes needs-owner where that stop alone
 // set it (capStopped), and decide starts the follow-up that goes on; a failed removal exits 1 with the cap set.
 function capCommand(target: string, value: string) {
   const [, repo = '', n = ''] = ENTRY.exec(target) ?? [];
@@ -2904,10 +2913,12 @@ function capCommand(target: string, value: string) {
   if (!job) throw new Error(`${target}: no job of the watcher works on it`);
   let caps: Caps = {};
   try { caps = parseCaps(readFileSync(CAPS, 'utf8')); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw new Error(`${CAPS}: not read, fix or remove it first: ${message(e)}`); }
-  const on = onOf(loader([]).caps);
+  const on = metricsOn();
+  if (!on.length) throw new Error(`${target}: no usage metric is on in the user config's caps`);
   if (!['x2', 'unlimited'].includes(value) && !on.includes('tokens')) throw new Error(`${target}: tokens is off in the user config's caps; give x2 or unlimited`);
+  if (!['x2', 'unlimited'].includes(value) && job.capped !== undefined && job.capped.metric !== 'tokens') throw new Error(`${target}: its job ${job.job} stopped past its ${NAMES[job.capped.metric]} cap, which a number does not raise; give x2 or unlimited`);
   const now = Object.fromEntries(Object.entries(metricsOf(job, caps, jobs, on)).flatMap(([m, u]) => (u.cap === null ? [] : [[m, u.cap]])));
-  const set = nextCap(value, now, new Date().toISOString());
+  const set = nextCap(value, now, new Date().toISOString(), capOf(caps, job, jobs));
   const cap = applied(set, job.caps ?? {}, on);
   // A job that runs spends on; the next one starts at 0.
   const under = job.handled || job.outOfTime ? undefined : on.find((m) => cap[m] !== undefined && job.used?.[m] !== undefined && cap[m] <= job.used[m]);

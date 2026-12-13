@@ -43,11 +43,12 @@ export function applied(cap: Cap | null, own: Metrics, on: readonly Metric[]): M
   return Object.fromEntries(on.flatMap((m) => { const n = cap?.[m] ?? own[m]; return n === undefined ? [] : [[m, n]]; }));
 }
 
-// The owner's cap after value, where the task's current job has the caps now in force: a number sets tokens, x2 doubles each cap in
-// force, unlimited lifts all. Throws for x2 without a cap.
-export function next(value: string, now: Metrics, at: string): Cap {
+// The owner's cap after value, where the task's current job has the caps now in force and owner is the owner's cap of the task (null:
+// none): a number sets tokens and keeps the owner's other caps, x2 doubles each cap in force, unlimited lifts all. Throws for x2
+// without a cap.
+export function next(value: string, now: Metrics, at: string, owner: Cap | null = null): Cap {
   if (value === 'unlimited') return { at, unlimited: true };
-  if (value !== 'x2') return { at, tokens: Number(value) };
+  if (value !== 'x2') return { ...(owner?.unlimited ? {} : owner), at, tokens: Number(value) };
   const set = Object.entries(now);
   if (!set.length) throw new Error('x2: the task has no cap to double; give tokens or unlimited');
   return { at, ...Object.fromEntries(set.map(([m, n]) => [m, n * 2])) };
