@@ -154,7 +154,7 @@ node plugins/cedarloom/skills/workflow/config.mts [<project path> | [--repositor
 | `improve` | the `light` role of the user and local config | the tune skill's [improvement step](monitor.md#improvements), in a subagent of the session |
 | `analyze` | the `light` role of the user and local config | the monitor's analysis; no script reads it yet |
 
-`judge`, `improve` and `analyze` are the monitor roles: each runs as the `light` role the default, user and local layers give while none of them sets it, so a project config never picks its model.
+`judge`, `improve` and `analyze` are the monitor roles, set by the keys `models.judge`, `models.improve` and `models.analyze`. Only the user or local config sets one, since each spends this machine's usage: the loader refuses one in a project config. While neither sets it, a monitor role runs as the `light` role the default, user and local layers give, so a project config never picks its model.
 
 Each role takes a grade (balanced) or a candidate list (strict):
 
