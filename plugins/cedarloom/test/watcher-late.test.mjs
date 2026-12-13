@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { defaultBranch, lastWrite, late, outcomeOf, spent, stalled, withPr } from '../watcher/cedarloom.mts';
+import { cappedRun, defaultBranch, lastWrite, late, outcomeOf, spent, stalled, withPr } from '../watcher/cedarloom.mts';
 import { usageCap } from '../watcher/tasks.mts';
 
 const started = '2026-12-01T10:00:00Z';
@@ -108,4 +108,17 @@ test('watcher: usage cap: four times the median of up to the last 50 ended jobs 
 
 test('watcher: usage unreadable: a job whose usage cannot be read records unreadable, never null', () => {
   assert.deepEqual(spent({ repo: 'o/r', job: 'j', started }), { tokens: 'unreadable', sessions: 'unreadable', calls: 'unreadable' });
+});
+
+test('watcher: a capped run continues: the next run on its pull request takes over its worktree, while it is the newest job there', () => {
+  const capped = { job: 'a', repo: 'o/r', pr: 7, capped: true, handled: true };
+  assert.equal(cappedRun([capped], 'O/R', 7), capped);
+  assert.equal(cappedRun([capped, { job: 'b', repo: 'o/r', pr: 8 }], 'o/r', 7), capped);
+  // A later run on the pull request, one not yet handled, one out of time below its cap, or another pull request: none.
+  for (const [jobs, pr] of [
+    [[capped, { job: 'b', repo: 'o/r', pr: 7, handled: true }], 7],
+    [[{ ...capped, handled: undefined }], 7],
+    [[{ job: 'a', repo: 'o/r', pr: 7, outOfTime: true, handled: true }], 7],
+    [[capped], 8],
+  ]) assert.equal(cappedRun(jobs, 'o/r', pr), null, JSON.stringify(jobs));
 });
