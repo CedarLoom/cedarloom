@@ -17,7 +17,7 @@ The adapter ships in the `cedarloom` plugin, as one command that Node.js runs as
 
 Each prints one JSON object. A usage, git or Orca error prints a message on stderr and exits 2.
 
-`start` creates an Orca worktree at `origin/<branch>` (or `origin/<base>` for a new branch) and starts the agent of `--host` in it with the brief as its first prompt. It prints the job id and the worktree path Orca chose. When the start fails after Orca made the worktree and the worktree does not come off again, the error names the job, and `stop` and `cleanup` reach it. It checks `--host`, `--permission-mode`, `--model` and `--effort` as every adapter does ([Command](../runtime-adapters.md#command); a value the host does not take exits 2), then ignores the mode with one line on stderr: Orca's agent permission setting applies ([Known limits](#known-limits)). It refuses a Codex worker with exit 2 while Codex would skip a CedarLoom hook ([Known limits](#known-limits)). It passes the model and effort to Orca's `--model` and `--effort`.
+`start` creates an Orca worktree at `origin/<branch>` (or `origin/<base>` for a new branch) and starts the agent of `--host` in it with the brief as its first prompt. It prints the job id and the worktree path Orca chose. When the start fails after Orca made the worktree and the worktree does not come off again, the error names the job, and `stop` and `cleanup` reach it. It checks `--host`, `--permission-mode`, `--model` and `--effort` as every adapter does ([Command](../runtime-adapters.md#command); a value the host does not take exits 2), then ignores the mode with one line on stderr: Orca's agent permission setting applies ([Known limits](#known-limits)). It refuses a Codex worker with exit 2 while Codex would skip a CedarLoom hook ([Known limits](#known-limits)). It passes the model and effort to Orca's `--model` and `--effort`. Orca runs no setup for the worker: not the branch's `orca.yaml` setup or default tab commands, nor the setup script in Orca's repository settings. The brief or the worker installs what it needs.
 
 ```sh
 $ node adapter/orca.mts start --repo /work/app --base main --branch fix/login --brief-file brief.md --host claude
@@ -49,7 +49,7 @@ $ node adapter/orca.mts cleanup 4d73a13f-5b1e-418f-b66e-b22c403bc2da
 
 | Subcommand | Orca command |
 |---|---|
-| `start` | `orca repo show --repo=path:<repo>` (and `orca repo add --path=<repo>` when Orca does not know it), then `orca worktree create --repo=path:<repo> --name=<job> --base-branch=refs/remotes/origin/<branch or base> --no-parent --agent=<host> [--model=<model>] [--effort=<effort>] --surface=terminal --prompt=<brief>` |
+| `start` | `orca repo show --repo=path:<repo>` (and `orca repo add --path=<repo>` when Orca does not know it), then `orca worktree create --repo=path:<repo> --name=<job> --base-branch=refs/remotes/origin/<branch or base> --no-parent --setup=skip --agent=<host> [--model=<model>] [--effort=<effort>] --surface=terminal --prompt=<brief>` |
 | `status` | `orca agent list --worktree=id:<worktree>`: `working` is running, `blocked` and `waiting` are needs-you, `done` reads the result file and is needs-you without one. The agent counts as alive while `orca terminal list` shows the worker's terminal with an `agentIdentity`: with no agent row (before it first reports to Orca) that is running, and once it exited the result file decides |
 | `stop` | `orca terminal close --terminal=<the worker's terminal>` |
 | `cleanup` | the refusals above, then `orca worktree rm --worktree=id:<worktree> --delete-branch` |

@@ -137,9 +137,11 @@ test('orca adapter: cleanup refuses a live worker, unpushed work and command-run
   assert.ok(orca().log.at(-1).includes('--delete-branch'));
 });
 
-test('orca adapter: start adds a repository Orca does not know and refuses an unknown permission mode', () => {
+test('orca adapter: start adds a repository Orca does not know, skips repository setup and refuses an unknown permission mode', () => {
   const { adapter, orca, repo, root } = setup();
   assert.ok(orca().log.some((a) => a.join(' ') === `repo add --path=${repo} --environment=local --json`));
+  // The job's branch is untrusted: its orca.yaml setup scripts would run on the host.
+  assert.ok(orca().log.find((a) => a[0] === 'worktree' && a[1] === 'create').includes('--setup=skip'));
 
   const args = [SCRIPT, 'start', '--host', 'claude', '--repo', repo, '--base', 'main', '--branch', 'feat/y', '--brief-file', join(root, 'brief.md'), '--permission-mode', 'plan'];
   assert.equal(spawnSync(process.execPath, args, { env: adapter.env }).status, 2);

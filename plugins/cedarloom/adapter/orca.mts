@@ -208,7 +208,8 @@ function start(argv: string[]) {
   try {
     // Orca makes no detached worktree: it checks out a new local branch, named from the job, at the remote head, which cleanup deletes with the worktree.
     // Every value goes in the --flag=value form, so a brief that starts with "-" is no option. No automation is made: CedarLoom asks status itself.
-    created = orca<Created>('worktree', 'create', `--repo=path:${repo}`, `--name=${job}`, `--base-branch=refs/remotes/origin/${from}`, '--no-parent',
+    // --setup=skip: the branch's orca.yaml setup scripts would run on the host, outside the worker's hooks.
+    created = orca<Created>('worktree', 'create', `--repo=path:${repo}`, `--name=${job}`, `--base-branch=refs/remotes/origin/${from}`, '--no-parent', '--setup=skip',
       `--agent=${host}`, ...(model === undefined ? [] : [`--model=${model}`]), ...(effort === undefined ? [] : [`--effort=${effort}`]), '--surface=terminal', `--prompt=${firstPrompt(host, brief)}`);
     const { outcome, receipt, prompt } = created.launch ?? {};
     // Recorded before the checks below, so a worktree whose removal fails keeps a job that stop and cleanup reach.
