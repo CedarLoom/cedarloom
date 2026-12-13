@@ -519,21 +519,21 @@ const limitErrors = (entry: Record<string, unknown>, path: string) => [
   ...(entry['maxOpenPullRequests'] !== undefined && !isWhole(entry['maxOpenPullRequests'], 1, MAX_OPEN) ? [`${path}.maxOpenPullRequests: must be a whole number from 1 to ${MAX_OPEN}`] : []),
 ];
 
-// A path glob from the repository root as an area names it: * and ? within a segment, ** across segments; no leading /, no . or ..
-// segment, no empty segment, backslash or control character.
-const GLOB = /^(?!\/)(?!(?:.*\/)?\.{1,2}(?:\/|$))(?!.*\/\/)[^\\\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+$/u;
+// A path glob from the repository root as an area names it: * and ? within a segment, ** across segments; no leading or trailing /,
+// no . or .. segment, no empty segment, backslash or control character.
+const GLOB = /^(?!\/)(?!.*\/$)(?!(?:.*\/)?\.{1,2}(?:\/|$))(?!.*\/\/)[^\\\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+$/u;
 const AREA = /^[A-Za-z0-9][A-Za-z0-9_-]{0,49}$/;
 // The errors of a repository entry's areas at path: each area a name and its path globs, as a list or as { paths } with the area's own limits.
 function areaErrors(areas: unknown, path: string): string[] {
   if (!isObject(areas)) return [`${path}: must be an object of areas, each a list of path globs`];
   return entries(areas).flatMap(([name, area]) => {
     const at = `${path}[${JSON.stringify(shown(name))}]`;
-    if (!AREA.test(name) || name.toLowerCase() === SHARED) return [`${at}: must be a name of 1 to 50 letters, digits, - and _, other than ${SHARED}, which holds the paths outside every area`];
+    if (!AREA.test(name) || name.toLowerCase() === SHARED) return [`${at}: must be a name of 1 to 50 letters, digits, - and _ that starts with a letter or digit, other than ${SHARED}, which holds the paths outside every area`];
     const bad = Array.isArray(area) ? [] : unknownKeys(area, at, ['paths', 'maxWorkers', 'maxOpenPullRequests']);
     if (bad.length) return bad;
     const paths = Array.isArray(area) ? area : (area as Record<string, unknown>)['paths'];
     return [
-      ...(isStrings(paths) && (paths as string[]).length && (paths as string[]).every((g) => GLOB.test(g)) ? [] : [`${at}${Array.isArray(area) ? '' : '.paths'}: must be a list of path globs from the repository root, such as apps/web/**, without a leading / or ./ or . or .. segments`]),
+      ...(isStrings(paths) && (paths as string[]).length && (paths as string[]).every((g) => GLOB.test(g)) ? [] : [`${at}${Array.isArray(area) ? '' : '.paths'}: must be a list of path globs from the repository root, such as apps/web/**, without a leading / or ./, a trailing / or . or .. segments`]),
       ...(Array.isArray(area) ? [] : limitErrors(area as Record<string, unknown>, at)),
     ];
   });
@@ -1288,7 +1288,7 @@ function main() {
   for (const [name, r] of Object.entries(result.schedules.runs)) console.log(`schedules.runs.${name}: ${on(r.enabled)}, time ${on(r.time.on)} ${r.time.at}, merges ${on(r.merges.on)} ${r.merges.count}${r.models ? `, models ${ranked(r.models)}` : ''}`);
   console.log(`watch.cleanupTime: ${result.watch.cleanupTime}`);
   // An entry as its name, then off or on, its priority, limits, path and area names where set.
-  const entry = (name: string, e: Partial<Limits> & { enabled?: boolean; priority?: string; path?: string; areas?: Record<string, unknown> }) => [name, e.enabled === undefined ? '' : e.enabled ? 'on' : 'off', e.priority, e.maxWorkers === undefined ? '' : `maxWorkers ${e.maxWorkers}`, e.maxOpenPullRequests === undefined ? '' : `maxOpenPullRequests ${e.maxOpenPullRequests}`, e.path, e.areas ? `areas ${Object.keys(e.areas).filter((k) => !k.startsWith('//')).map(shown).join(', ')}` : ''].filter(Boolean).join(' ');
+  const entry = (name: string, e: Partial<Limits> & { enabled?: boolean; priority?: string; path?: string; areas?: Record<string, unknown> }) => [name, e.enabled === undefined ? '' : e.enabled ? 'on' : 'off', e.priority, e.maxWorkers === undefined ? '' : `maxWorkers ${e.maxWorkers}`, e.maxOpenPullRequests === undefined ? '' : `maxOpenPullRequests ${e.maxOpenPullRequests}`, e.path, Object.keys(e.areas ?? {}).filter((k) => !k.startsWith('//')).map(shown).join(', ').replace(/^(?=.)/, 'areas ')].filter(Boolean).join(' ');
   console.log(`watch.owners: ${list(Object.entries(result.watch.owners).map(([login, o]) => `${entry(login, o)}${Object.keys(o.repos ?? {}).length ? ` (${Object.entries(o.repos ?? {}).map(([r, e]) => entry(r, e)).join(', ')})` : ''}`))}`);
   console.log(`watch.repos: ${list(Object.entries(result.watch.repos).map(([repo, e]) => entry(repo, e)))}`);
   console.log(`watch.paused: ${list(result.watch.paused)}`);

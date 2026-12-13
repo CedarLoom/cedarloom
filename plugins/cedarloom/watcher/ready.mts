@@ -7,8 +7,9 @@ import { fnmatch, NEEDS_OWNER, SESSION } from './watch.mts';
 
 // An open issue with the ready label, the login of whoever last added that label (from its timeline), or null when no event names one,
 // its open blocking issues (`#12`, or `owner/repo#12` in another repository), the files it names (named) and its body. queued: its
-// position in the owner's local queue, which needs no label: the owner put it there on this machine.
-export type ReadyIssue = { number: number; labels: { name: string }[]; labeler: string | null; blockers: string[]; named: string[]; body: string; queued?: number };
+// position in the owner's local queue, which needs no label: the owner put it there on this machine. files: in a repository with areas,
+// the repository's files it names (files()).
+export type ReadyIssue = { number: number; labels: { name: string }[]; labeler: string | null; blockers: string[]; named: string[]; files?: string[]; body: string; queued?: number };
 // What changes files now: an open pull request (`#12`) and the files it changes.
 export type Open = { by: string; files: string[] };
 
@@ -27,8 +28,17 @@ export const paths = (body: string): string[] =>
 // Whether named names file: the whole path or its trailing segments, as an issue writes `watcher/cedarloom.mts` for a deeper file.
 const names = (named: string[]) => (file: string) => named.some((t) => file === t || file.endsWith(`/${t}`));
 
-// Whether two paths name one file: the same path, or one the trailing segments of the other.
-const same = (a: string, b: string) => a === b || a.endsWith(`/${b}`) || b.endsWith(`/${a}`);
+// The repository's files that the paths named name, from the default branch's files (tracked): a path that is a file, else the one file
+// it is the trailing part of; a path with a / that names none stays, as a new file. A word that names no file, or several, as prose's
+// `e.g` or a bare `index.ts` does, names none.
+export function files(named: string[], tracked: string[]): string[] {
+  const all = new Set(tracked);
+  return [...new Set(named.flatMap((t) => {
+    if (all.has(t)) return [t];
+    const ends = tracked.filter((f) => f.endsWith(`/${t}`));
+    return ends.length === 1 ? ends : !ends.length && t.includes('/') ? [t] : [];
+  }))];
+}
 
 // The areas paths fall in: each path in every area with a glob that matches it, a path in none in shared.
 export const inAreas = (paths: string[], areas: Area[]): string[] => [...new Set(paths.flatMap((p) => {
@@ -43,11 +53,11 @@ export const tier = (issue: ReadyIssue, open: Open[]) => rank(issue) * 2 + Numbe
 // The issues that start a build worker now and why each other one waits. trusted(login): write access to the repository; room: the
 // issues the worker cap allows now (the limits per scope hold each picked issue as its start comes); waits: what an issue past the room
 // waits for; hot: the repository's hotFiles; open: the open pull requests; areas: the repository's areas; starting: the build workers
-// without a pull request yet, each with the files its issue names; areaRoom: each area's room under its own limits and the limit that
+// without a pull request yet, each with the files its issue names (files); areaRoom: each area's room under its own limits and the limit that
 // sets it, which each issue picked in it takes one of. An issue whose body fails the ready check (text.mts ready) waits with
 // its problems. An issue whose area has no room waits for it and takes no slot of room. An issue that names a hot file waits while an open pull request or an issue picked before it changes that file. In a
-// repository with areas, an issue waits while an open pull request, a starting worker or an issue picked before it changes a file it
-// names, so the work of one area on overlapping files starts one after another; files in different areas never overlap. Queued issues
+// repository with areas, an issue waits while an open pull request, a starting worker or an issue picked before it changes one of its
+// files, so the work of one area on overlapping files starts one after another; files in different areas never overlap. Queued issues
 // go first in queue order, then by tier, then the oldest.
 export function pick(issues: ReadyIssue[], { trusted, room, waits, hot, open, areas = [], starting = [], areaRoom = [] }: { trusted: (login: string) => boolean; room: number; waits: string; hot: string[]; open: Open[]; areas?: Area[]; starting?: Open[]; areaRoom?: { area: string; room: number; by: string }[] }): { picked: number[]; skipped: { number: number; reason: string; problems?: string[] }[] } {
   const picked: number[] = [], skipped: { number: number; reason: string; problems?: string[] }[] = [];
@@ -60,8 +70,8 @@ export function pick(issues: ReadyIssue[], { trusted, room, waits, hot, open, ar
     const labels = issue.labels.map((l) => l.name.toLowerCase());
     const mine = hot.filter(names(issue.named));
     const held = holders.flatMap((h) => mine.filter((f) => h.files.includes(f)).map((f) => `${h.by} changes hot file ${f}`))[0]
-      ?? changing.flatMap((h) => h.files.filter((f) => issue.named.some((t) => same(f, t))).map((f) => `${h.by} changes ${f} in area ${inAreas([f], areas).join(', ')}`))[0];
-    const mineAreas = inAreas(issue.named, areas).flatMap((a) => left.get(a) ?? []);
+      ?? changing.flatMap((h) => h.files.filter((f) => issue.files?.includes(f)).map((f) => `${h.by} changes ${f} in area ${inAreas([f], areas).join(', ')}`))[0];
+    const mineAreas = inAreas(issue.files ?? [], areas).flatMap((a) => left.get(a) ?? []);
     const full = mineAreas.find((a) => a.room < 1);
     const untrusted = issue.queued !== undefined ? null
       : issue.labeler === null ? 'no label event names who marked it ready'
@@ -75,7 +85,7 @@ export function pick(issues: ReadyIssue[], { trusted, room, waits, hot, open, ar
     else {
       picked.push(issue.number);
       holders.push({ by: `#${issue.number}`, files: mine });
-      if (areas.length) changing.push({ by: `#${issue.number}`, files: issue.named });
+      if (areas.length) changing.push({ by: `#${issue.number}`, files: issue.files ?? [] });
       for (const a of mineAreas) Object.assign(a, { room: a.room - 1, by: `${a.by}, with #${issue.number} picked` });
     }
   }
