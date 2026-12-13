@@ -49,6 +49,10 @@ const RELEASE = 'a release';
 const ADMIN = 'a GitHub admin operation';
 const TOKEN = 'a command that prints or changes the gh token';
 const UNREAD = 'a GraphQL query from a file or stdin, which the guard cannot read';
+// The mark commands() puts in a query= word that a substitution or a parameter expansion outside single quotes fills in, so api()
+// counts its query as unread. EXPANSION: a character after $ that makes it an expansion.
+const FILLED = '\0';
+const EXPANSION = /[A-Za-z_0-9{@*#?$!-]/;
 
 // The mutation fields of a GraphQL text: a name counts anywhere in a text that also holds the word mutation, so no comma, comment
 // or fragment before its arguments hides it. Each test scans the text once.
@@ -108,6 +112,9 @@ function commands(line: string, subs: Sub[], shell: Reading, skip: boolean): str
   const docs: Doc[] = [];
   let pending: Doc[] = [];
   const found: Sub[] = [];
+  const fill = () => {
+    if (word.includes('query=')) word += FILLED;
+  };
   // bash, zsh, dash and ksh read a delimiter written with $'...' or $"..." differently.
   const heredoc = (delim: string, dash: boolean) => {
     if (dollar || !/^[\w.-]+$/.test(delim)) keep = true;
@@ -204,6 +211,7 @@ function commands(line: string, subs: Sub[], shell: Reading, skip: boolean): str
           }
           found.push({ text: line.slice(j + 2, k), skip: !redirection && !target });
           word += line.slice(j, k + 1);
+          fill();
           j = k;
           continue;
         } else if (line[j] === '`') {
@@ -211,9 +219,10 @@ function commands(line: string, subs: Sub[], shell: Reading, skip: boolean): str
           const stop = close < 0 ? line.length : close;
           found.push({ text: line.slice(j + 1, stop), skip: !redirection && !target });
           word += line.slice(j, stop + 1);
+          fill();
           j = stop;
           continue;
-        }
+        } else if (line[j] === '$' && EXPANSION.test(line[j + 1] ?? '')) fill();
         word += line[j];
       }
       if (j >= line.length) {
@@ -233,8 +242,7 @@ function commands(line: string, subs: Sub[], shell: Reading, skip: boolean): str
       dollar = true;
     } else if (c === '$' && line[i + 1] === '(') {
       code = true;
-      // A query= word an unquoted substitution goes on keeps its mark, so api() counts the query as unread.
-      if (word.includes('query=')) word += '$(';
+      fill();
       cut();
       i++;
     } else if (c === '#' && !word && !quoted) {
@@ -258,7 +266,7 @@ function commands(line: string, subs: Sub[], shell: Reading, skip: boolean): str
       word = c;
     } else if (c !== undefined && ';&|()`\n'.includes(c)) {
       if ('()`'.includes(c)) code = true;
-      if (c === '`' && word.includes('query=')) word += c;
+      if (c === '`') fill();
       cut();
       if (c === '\n' && skip) i = bodies(i + 1) - 1;
     } else if (c === ' ' || c === '\t') {
@@ -269,6 +277,7 @@ function commands(line: string, subs: Sub[], shell: Reading, skip: boolean): str
       const more = (c === '-' && open(/(^|[^<])<<$/)) || (c === '!' && shell.zsh && open(/(^|[^<])>&?$/));
       // ${ ... } other than ${name} may hold a << that is no here-document, or run commands (ksh's ${ cmd; }).
       if (c === '$' && line[i + 1] === '{' && !/^\$\{[A-Za-z_][A-Za-z0-9_]*\}/.test(line.slice(i, i + 80))) code = true;
+      if (c === '$' && EXPANSION.test(line[i + 1] ?? '')) fill();
       word += c;
       if (more) {
         operator = word.length;
@@ -394,9 +403,8 @@ function api(args: string[], whole: Mutations) {
     else if (field) {
       body = true;
       const value = field[2] ?? args[++i] ?? '';
-      // A query= value the shell fills in by a command substitution is read as an empty word or with its $( or backtick kept; a
-      // literal one holding them is refused too.
-      if (field[1] === '--input' || /^query=(?:$|[\s\S]*(?:\$\(|`))/.test(value) || ((field[1] === '-F' || field[1] === '--field') && /^query=(@|[\s\S]*(:(owner|repo|branch)\b|\{(owner|repo|branch)\}))/.test(value))) unread = true;
+      // A query= value the shell fills in reads as an empty word or carries the mark FILLED.
+      if (field[1] === '--input' || value === 'query=' || (value.startsWith('query=') && value.includes(FILLED)) || ((field[1] === '-F' || field[1] === '--field') && /^query=(@|[\s\S]*(:(owner|repo|branch)\b|\{(owner|repo|branch)\}))/.test(value))) unread = true;
     } else if (API_VALUES.has(a)) i++;
     else if (!a.startsWith('-') && !endpoint) endpoint = a;
   }
@@ -506,7 +514,7 @@ function refusal(command: string) {
   const whole = mutations(command);
   for (const words of calls) {
     const found = program(words[0] ?? '') === 'git' ? gitCategory(words.slice(1)) : category(words.slice(1), whole);
-    if (found) return `CedarLoom GitHub guard refused ${found}: \`${words.join(' ').slice(0, 120)}\`. The owner does this on GitHub.`;
+    if (found) return `CedarLoom GitHub guard refused ${found}: \`${words.join(' ').replaceAll(FILLED, '').slice(0, 120)}\`. The owner does this on GitHub.`;
   }
   return null;
 }

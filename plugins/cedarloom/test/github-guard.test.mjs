@@ -104,11 +104,16 @@ test('github guard: a GraphQL mutation behind a comma, a comment or a fragment, 
     'gh api graphql -f query="`cat q.graphql`"',
     'gh api graphql -f query=mutation$(cat q.graphql)',
     'gh api graphql -f query=mutation`cat q.graphql`',
+    'gh api graphql -f query="$Q"',
+    'gh api graphql -f query=$Q',
+    'gh api graphql -f "query=mutation ${Q}"',
     "gh api graphql -F query='mutation { merge:branch(input: {pullRequestId: \"x\"}) { clientMutationId } }'",
     "gh api graphql -F query='mutation { merge{branch}(input: {pullRequestId: \"x\"}) { clientMutationId } }'",
   ]) assert.match(guard(command) ?? '', /refused a GraphQL query from a file or stdin/, command);
   for (const command of [
     "gh api graphql -f query='query { viewer { login } }'",
+    "gh api graphql -f query='query($o: String!) { repository(owner: $o, name: \"r\") { id } }' -f o=x",
+    "gh api graphql -f query='mutation { addComment(input: {subjectId: \"x\", body: \"run `npm test` and $(x)\"}) { clientMutationId } }'",
     'gh api graphql -f query=@q.graphql',
   ]) assert.equal(guard(command), null, command);
 });
