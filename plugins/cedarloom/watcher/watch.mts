@@ -240,7 +240,7 @@ export function skipReason(pr: Pr, running: boolean, ours = false): string | nul
 // The watcher's poll interval.
 export const POLL = 3 * 60_000;
 // The share of each GitHub rate limit the watcher leaves to workers and the owner.
-export const RESERVE = 0.1;
+const RESERVE = 0.1;
 // One GitHub rate limit at the end of a poll: its limit, what is left until reset (epoch ms), and what the account spent during the poll.
 export type Budget = { limit: number; remaining: number; reset: number; spent: number };
 

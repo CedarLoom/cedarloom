@@ -165,38 +165,43 @@ const gh = (...args: string[]) => ghRun(args);
 const parsed = <T,>(out: string) => out.split('\n').filter(Boolean).map((line) => JSON.parse(line) as T);
 const lines = <T,>(...args: string[]) => parsed<T>(gh(...args));
 // Sets key to value as the newest entry of map, dropping the oldest above KEPT.
-// shortcut: a bound, not a match with the open pull requests; prune by pull request if the watcher's memory grows.
-const KEPT = 2000;
+// shortcut: a bound by count, about 4 entries per handled pull request; prune by pull request if the watcher's memory grows.
+const KEPT = 500;
 const keep = <K, V>(map: Map<K, V>, key: K, value: V) => {
   map.delete(key);
   map.set(key, value);
   for (const old of map.keys()) { if (map.size <= KEPT) break; map.delete(old); }
   return value;
 };
+// The page size of a conditional read, GitHub's largest.
+const PAGE = 100;
 // The ETag and --jq output of each conditional read, by its path and filter.
 const answers = new Map<string, { etag: string; out: string }>();
 // Each line of a GET of path through --jq jq, as lines gives it, by a conditional request: it sends the ETag of its last answer, and a
-// 304, which GitHub's rate limit does not count, reuses that answer. An answer with a next page is read again with --paginate and not
-// kept: a 304 of its first page says nothing of the others.
+// 304, which GitHub's rate limit does not count, reuses that answer. A full page is read again with --paginate and not kept: a 304 of
+// the first page says nothing of the next, where a new item of these oldest-first lists lands.
 export function conditional<T>(path: string, jq: string): T[] {
-  const url = `${path}?per_page=100`;
+  const url = `${path}?per_page=${PAGE}`;
   const key = `${url} ${jq}`;
   const known = answers.get(key);
   let out: string;
   try {
-    out = gh('api', '-i', ...(known ? ['-H', `If-None-Match: ${known.etag}`] : []), url, '--jq', jq);
+    // The page's length first, then the filter's lines.
+    out = gh('api', '-i', ...(known ? ['-H', `If-None-Match: ${known.etag}`] : []), url, '--jq', `length, (${jq})`);
   } catch (e) {
-    if (!known || !/\bHTTP 304\b/.test(String((e as { stderr?: unknown }).stderr ?? ''))) throw e;
+    // With --jq, gh fails on the empty body of a 304 and prints its status line on stdout.
+    if (!known || !/^HTTP\/\S+ 304\b/.test(String((e as { stdout?: unknown }).stdout ?? ''))) throw e;
     calls.unchanged++;
     return parsed<T>(keep(answers, key, known).out);
   }
   const split = /\r?\n\r?\n/.exec(out);
   const head = split ? out.slice(0, split.index) : out;
-  const body = split ? out.slice(split.index + split[0].length) : '';
-  if (/^link:.*\brel="next"/im.test(head)) {
+  const [length = '', ...items] = (split ? out.slice(split.index + split[0].length) : '').split('\n');
+  if (Number(length) >= PAGE) {
     answers.delete(key);
     return lines<T>('api', '--paginate', url, '--jq', jq);
   }
+  const body = items.join('\n');
   const etag = /^etag:[ \t]*(\S.*?)[ \t]*$/im.exec(head)?.[1];
   if (etag) keep(answers, key, { etag, out: body });
   else answers.delete(key);
@@ -204,7 +209,7 @@ export function conditional<T>(path: string, jq: string): T[] {
 }
 // A commit's committer date, read once per commit: it never changes.
 const dates = new Map<string, string>();
-export const commitDate = (repo: string, sha: string) => dates.get(`${repo.toLowerCase()} ${sha}`)
+const commitDate = (repo: string, sha: string) => dates.get(`${repo.toLowerCase()} ${sha}`)
   ?? keep(dates, `${repo.toLowerCase()} ${sha}`, gh('api', `repos/${repo}/commits/${sha}`, '--jq', '.commit.committer.date').trim());
 // A temporary file per process: `start` and the watcher it starts write watcher.json at about the same time.
 const writeJson = (file: string, value: unknown) => { const tmp = `${file}.${process.pid}.tmp`; writeFileSync(tmp, `${JSON.stringify(value, null, 2)}\n`); renameSync(tmp, file); };
@@ -2903,10 +2908,11 @@ function rateLimits(): RateLimits | null {
     return { core: { ...r.core, reset: r.core.reset * 1000 }, graphql: { ...r.graphql, reset: r.graphql.reset * 1000 } };
   } catch { return null; }
 }
-// Each rate limit at a poll's end with what the account spent during the poll: the drop since its start in one window, else all it used.
+// Each rate limit at a poll's end with what the account spent since the last poll ended: the drop in one window, all the new window
+// used after a reset, and nothing without an earlier read, so a failed read never stretches a sleep.
 const budgetsOf = (before: RateLimits | null, after: RateLimits): Budget[] => (['core', 'graphql'] as const).map((k) => ({
   ...after[k],
-  spent: before?.[k].reset === after[k].reset ? before[k].remaining - after[k].remaining : after[k].limit - after[k].remaining,
+  spent: !before ? 0 : before[k].reset === after[k].reset ? before[k].remaining - after[k].remaining : after[k].limit - after[k].remaining,
 }));
 
 async function run(level: LogLevel) {
@@ -2939,10 +2945,13 @@ async function run(level: LogLevel) {
   // At level error with the end lines, so a log at every level but off marks where each run starts.
   log('started', 'error');
   let before = rateLimits();
+  let userFile: string | undefined;
+  const machine = async () => { try { await checkMachine(memory.machine); } catch (e) { log(`machine check failed: ${message(e)}`, 'error'); } };
   for (;;) {
     try {
-      try { await checkMachine(memory.machine); } catch (e) { log(`machine check failed: ${message(e)}`, 'error'); }
+      await machine();
       const { cfg, repos, handled, unread, scopes } = cycle(memory);
+      userFile = cfg.files.user;
       self.scopes = scopes;
       listening.update(handled, unread);
       // Once at start, after the catch-up, then on the first poll after each cleanupTime; a failed run waits for the next one.
@@ -2956,13 +2965,20 @@ async function run(level: LogLevel) {
     // When the last poll ended, for `status`. The record names this process and its supervisor, as its start wrote them.
     self.polled = new Date().toISOString();
     try { writeJson(WATCHER, self); } catch (e) { log(`watcher.json not written: ${message(e)}`, 'error'); }
-    // A stretched sleep keeps the account's GitHub budget for workers and the owner: no event hint or `poll` ends it early.
+    // A stretched sleep keeps the account's GitHub budget for workers and the owner: no event hint or `poll` ends it early. It runs in
+    // POLL steps, each with a poll's machine check and heartbeat, so a monitor does not take the wait for a dead watcher.
     const after = rateLimits();
     const wait = after ? pace(budgetsOf(before, after), Date.now()) : POLL;
     before = after;
     if (after) log(`GitHub budget: core ${after.core.remaining} of ${after.core.limit} left, GraphQL ${after.graphql.remaining} of ${after.graphql.limit}`, 'debug');
     if (after && wait > POLL) log(`GitHub budget short: next poll in ${Math.ceil(wait / 60_000)} minutes, core ${after.core.remaining} of ${after.core.limit} left until ${new Date(after.core.reset).toISOString()}, GraphQL ${after.graphql.remaining} of ${after.graphql.limit} until ${new Date(after.graphql.reset).toISOString()}`, 'warn');
-    await wake.sleep(wait, wait > POLL ? wait : HINT_GAP);
+    let rest = wait;
+    for (; rest > POLL; rest -= POLL) {
+      await wake.sleep(POLL, POLL);
+      await machine();
+      await heartbeat(userFile, memory.machine.incident !== null);
+    }
+    await wake.sleep(rest, wait > POLL ? rest : HINT_GAP);
   }
 }
 
