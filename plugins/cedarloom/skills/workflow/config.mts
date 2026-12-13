@@ -7,7 +7,7 @@
 // --host (claude, codex, antigravity or opencode) names the models the hook's host runs: a graded role's row on that host, else its
 // first candidate there, and each reviewer as pickReviewer() picks it; the hook adds that host's notes (hosts/<host>.md).
 import { execFileSync } from 'node:child_process';
-import { closeSync, constants, existsSync, fstatSync, openSync, readFileSync, readSync, realpathSync } from 'node:fs';
+import { closeSync, constants, existsSync, fstatSync, lstatSync, openSync, readFileSync, readSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -53,9 +53,9 @@ const REPO_SETTINGS = ['features', 'mode', 'merge', 'sensitivePaths', 'hotFiles'
 // plugin install the cedarloom command runs on this machine. usage sets the accounts this machine's workers use up.
 const USER_ONLY = ['hosts', 'grades', 'pluginHost', 'usage', 'maxWorkers', 'maxOpenPullRequests', 'workerPermissionMode', 'workers', 'runtime', 'terminalCommand', 'worktreesBesideClone', 'scheduleHours', 'sessionHours', 'watch', 'notify', 'containerEngine'];
 // daysKept decides what this machine deletes, mode whether its sessions ask the user, and dispatchWorkflows which workflows the GitHub
-// guard lets a session dispatch, and scoring how much of this machine's usage the judge spends: a project config, which any merged pull
-// request can change, may set none of them.
-const NOT_PROJECT = [...USER_ONLY, 'daysKept', 'mode', 'dispatchWorkflows', 'scoring'];
+// guard lets a session dispatch: a project config, which any merged pull request can change, may set none of them. Of scoring, it
+// sets only scorers: sample decides how much of this machine's usage the judge spends.
+const NOT_PROJECT = [...USER_ONLY, 'daysKept', 'mode', 'dispatchWorkflows'];
 // The features each hook (scores: the usage scan and the task score; judge: the rubric scorers of score.mts; bench: bench.mts;
 // improve: the tune skill's improvement step) checks first, with their defaults. A project config may turn a feature on, never off: a
 // cloned repository must not weaken a check or what the owner set on this machine. judge and bench, which spend this machine's usage,
@@ -205,8 +205,35 @@ class Refused extends Error {
   }
 }
 
-// The user config by the XDG base directory spec: $XDG_CONFIG_HOME when it is an absolute path, else ~/.config.
-const userFile = (env: Env) => join(env['XDG_CONFIG_HOME'] && isAbsolute(env['XDG_CONFIG_HOME']) ? env['XDG_CONFIG_HOME'] : join(env['HOME'] || homedir(), '.config'), 'cedarloom', 'cedarloom.json');
+// The user's CedarLoom folder by the XDG base directory spec: $XDG_CONFIG_HOME when it is an absolute path, else ~/.config, with the
+// user config, scorers/ and bench/ in it.
+export const configHome = (env: Env) => (env['XDG_CONFIG_HOME'] && isAbsolute(env['XDG_CONFIG_HOME']) ? env['XDG_CONFIG_HOME'] : join(env['HOME'] || homedir(), '.config'));
+export const userFolder = (env: Env) => join(configHome(env), 'cedarloom');
+const userFile = (env: Env) => join(userFolder(env), 'cedarloom.json');
+
+// The project's folder .cedarloom/<name> under its root top (scorers, bench). It is refused when .cedarloom or it is a link or a file:
+// a cloned repository could point it outside itself.
+export function projectFolder(top: string, name: string): string {
+  for (const folder of [join(top, '.cedarloom'), join(top, '.cedarloom', name)]) {
+    try { if (!lstatSync(folder).isDirectory()) throw new Error(`${folder} is no folder but a link or a file`); } catch (e) { if (codeOf(e) !== 'ENOENT') throw e; }
+  }
+  return join(top, '.cedarloom', name);
+}
+
+// A plain file's text, null when it does not exist; a link or anything but a plain file is refused. One open that follows no link and
+// waits for no writer, then a check of what it opened: the file cannot change in between.
+export function plainFile(file: string): string | null {
+  let fd: number;
+  try { fd = openSync(file, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK); } catch (e) {
+    if (codeOf(e) === 'ENOENT') return null;
+    if (codeOf(e) === 'ELOOP') throw new Error(`${file} is a link or no plain file`);
+    throw e;
+  }
+  try {
+    if (!fstatSync(fd).isFile()) throw new Error(`${file} is a link or no plain file`);
+    return readFileSync(fd, 'utf8');
+  } finally { closeSync(fd); }
+}
 
 const isObject = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v);
 // Comment keys start with //, as in cedarloom.json.
@@ -463,10 +490,11 @@ function settingErrors(section: Record<string, unknown>, prefix: string, layer: 
   }
   if (section['schedules'] !== undefined) found.push(...scheduleErrors(section['schedules'], `${prefix}schedules`, inProject, ignored));
   const scoring = section['scoring'];
-  if (scoring !== undefined && !inProject) {
-    const bad = unknownKeys(scoring, `${prefix}scoring`, ['sample', 'scorers']);
+  if (scoring !== undefined) {
+    const bad = unknownKeys(scoring, `${prefix}scoring`, ['sample', 'scorers'], ignored);
     if (bad.length || !isObject(scoring)) found.push(...bad);
     else {
+      found.push(...ownerOnly(scoring['sample'], `${prefix}scoring.sample`, inProject));
       if (scoring['sample'] !== undefined && !isWhole(scoring['sample'], 0, 100)) found.push(`${prefix}scoring.sample: must be a whole number from 0 to 100`);
       const scorers = scoring['scorers'];
       if (scorers !== undefined && !(isStrings(scorers) && (scorers as string[]).length > 0 && once(scorers as string[]))) found.push(`${prefix}scoring.scorers: must be a non-empty list of scorer names, each once`);
@@ -685,7 +713,7 @@ function gitEnv() {
 export const runGit = (git: string, folder: string, args: string[]) => execFileSync(git, ['-C', folder, ...args], { env: gitEnv(), encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 10_000, killSignal: 'SIGKILL', windowsHide: true }).trim();
 
 // The owner/repo the project's origin names, or undefined without git, a repository or an origin.
-function originRepo(project: string): string | undefined {
+export function originRepo(project: string): string | undefined {
   const git = gitProgram();
   if (!git) return undefined;
   try {
