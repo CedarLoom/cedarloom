@@ -774,7 +774,7 @@ function countJob(job: Job, jobs: Job[]) {
 // workers in a row that ended without a result (NO_RESULT_ENDS), and until when it gets no start after them; sessionSeen: per cl:session
 // pull request whose branch has a worktree on this machine, by key(repo, n), when a process was last seen in it, or since when the
 // worktree is known (staleSession's seen).
-type Memory = { scoped: Map<string, { repo: string; mine: Pick<Pr, 'labels'>[]; heads: string[]; limits: Limits }>; seen: Map<string, string>; green: Map<string, Green>; labelled: Set<string>; alerted: Map<string, number>; issuesRead: Map<string, number>; asked?: boolean; discovered: Map<string, { at: number; listed: Listed[] }>; unanswered: Map<string, { state: string; reason: string }>; readyLabelled: Set<string>; labelers: Map<string, { updatedAt: string; login: string | null }>; red: Map<string, { oid: string; checked?: true; issue?: number; body?: string; fixed?: true }>; empty: Set<string>; reviewsAsked: Map<string, string>; prFiles: Map<string, { head: string; files: string[] }>; readyWaits: Set<string>; refused: Set<Host>; sessionSeen: Map<string, number>; noResult?: Map<Host, { ends: number; until: number }>; clock?: { wall: number; mono: number }; watching?: number; cleaned?: number; self?: string; machine: { incident: Incident | null } };
+type Memory = { scoped: Map<string, { repo: string; mine: Pick<Pr, 'labels'>[]; heads: string[]; limits: Limits }>; seen: Map<string, string>; green: Map<string, Green>; labelled: Set<string>; alerted: Map<string, number>; issuesRead: Map<string, number>; asked?: boolean; discovered: Map<string, { at: number; listed: Listed[] }>; unanswered: Map<string, { state: string; reason: string }>; readyLabelled: Set<string>; labelers: Map<string, { updatedAt: string; login: string | null }>; red: Map<string, { oid: string; checked?: true; issue?: number; body?: string; fixed?: true }>; empty: Set<string>; reviewsAsked: Map<string, string>; prFiles: Map<string, { head: string; files: string[] }>; readyWaits: Map<string, boolean>; refused: Set<Host>; sessionSeen: Map<string, number>; noResult?: Map<Host, { ends: number; until: number }>; clock?: { wall: number; mono: number }; watching?: number; cleaned?: number; self?: string; machine: { incident: Incident | null } };
 const LABELS = [[SESSION, 'A session works on this pull request'], [NEEDS_OWNER, 'Waits for the owner'], [PARKED, 'A parked draft: CedarLoom resumes it once no other open pull request changes its hot files']] as const;
 // GitHub reads the first of these that exists.
 const CODEOWNERS = ['.github/CODEOWNERS', 'CODEOWNERS', 'docs/CODEOWNERS'];
@@ -1383,8 +1383,9 @@ function retireClosed(repo: string, prs: Pick<Pr, 'number' | 'headRefName' | 'is
 // need no label; labelled: the labelled ones are read too.
 function pollIssues(repo: string, clone: () => string, base: string, prs: Pr[], idle: Set<string>, ready: string, hot: string[], writes: (login: string | undefined) => boolean, trustedAuthors: string[], build: Build, poll: Poll, queued: Queued[], labelled: boolean) {
   const at = `${repo} ready issues`;
-  // Set again below while a pickable issue waits for room; such an issue is read again on the next poll.
-  const waiting = () => poll.readyWaits.add(repo.toLowerCase());
+  // Set again below while a pickable issue waits, true once one waits for the host limit, false for a limit of its scope only; such
+  // an issue is read again on the next poll.
+  const waiting = (host: boolean) => { if (host || !poll.readyWaits.has(repo.toLowerCase())) poll.readyWaits.set(repo.toLowerCase(), host); };
   poll.readyWaits.delete(repo.toLowerCase());
   // Without --force, so an owner's color and description stay.
   const labelKey = `${repo.toLowerCase()} ${ready.toLowerCase()}`;
@@ -1427,7 +1428,7 @@ function pollIssues(repo: string, clone: () => string, base: string, prs: Pr[], 
     poll.issuesRead.delete(repo.toLowerCase());
     if (queued.length) poll.issuesRead.delete(QUEUE_READ);
     unread('it waits for room under the worker cap');
-    waiting();
+    waiting(true);
     return note(poll, at, `held: ${cap.line}`);
   }
   // The limits per scope hold each issue as its turn comes, once every repository's pull requests are read.
@@ -1453,7 +1454,7 @@ function pollIssues(repo: string, clone: () => string, base: string, prs: Pr[], 
   const trusted = trusts({ trustedAuthors }, writes);
   readyComments(repo, issues, skipped.flatMap((s) => (s.problems ? [{ number: s.number, problems: s.problems }] : [])), { labelled, trusted, ready }, poll);
   for (const { number, reason } of skipped) {
-    if (reason === `it waits for ${limit.waits}`) waiting();
+    if (reason === `it waits for ${limit.waits}`) waiting(true);
     const i = issues.find((i) => i.number === number), c = candidates.find((c) => c.number === number);
     if (i && c) waits(i, tier(c, open), reason);
   }
@@ -1471,7 +1472,7 @@ function pollIssues(repo: string, clone: () => string, base: string, prs: Pr[], 
       const limit = now.fits ? scopeHeld(poll, repo, true) : null;
       if (!now.fits || limit) {
         poll.issuesRead.delete(issue.queued === undefined ? repo.toLowerCase() : QUEUE_READ);
-        waiting();
+        waiting(!now.fits);
         return hold(`not picked: it waits for room under ${limit ?? 'the worker cap'}`);
       }
       // Read again as it starts: its text, author and state now, not those of the listing.
@@ -1661,8 +1662,10 @@ function pollLeftover(poll: Poll, repos: [string, string | undefined][]) {
   let state = keptOf(doc);
   const run = doc['run'] as LeftoverRun | undefined;
   const save = (r: LeftoverRun | undefined) => writeJson(LEFTOVER, { ...state, ...(r ? { run: r } : {}) });
-  // A ready issue read on an earlier poll may wait for room (readyWaits) while this poll reads no ready issues.
-  const waits = [...poll.hostWaits][0] ?? (poll.readyWaits.size ? `a ready issue of ${[...poll.readyWaits].join(', ')} waits for room` : undefined);
+  // A ready issue read on an earlier poll may wait for the host limit (readyWaits) while this poll reads no ready issues. Only a
+  // watched repository that is not paused counts: neither reads its ready issues again, which would clear its entry.
+  const readyWaits = [...poll.readyWaits].filter(([repo, host]) => host && !isPaused(poll.cfg, repo) && repos.some(([r]) => r.toLowerCase() === repo)).map(([repo]) => repo);
+  const waits = [...poll.hostWaits][0] ?? (readyWaits.length ? `a ready issue of ${readyWaits.join(', ')} waits for room` : undefined);
   if (run) {
     if (workerRuns(run)) {
       const stopped = waits ? stopLeftover(`a start waits (${waits})`) : Date.now() >= run.until ? stopLeftover('its 7-day reset came') : null;
@@ -2567,7 +2570,7 @@ async function run() {
   const listening = listeners(program('gh'), env(), wake.hint, log);
   // On a stop and on a crash; a watcher killed hard leaves them to `stop` (the supervisor's process group) or to their 1-hour timeout.
   process.on('exit', listening.stopAll);
-  const memory: Memory = { scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), readyLabelled: new Set(), labelers: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Set(), refused: new Set(), sessionSeen: new Map(), machine: { incident: null } };
+  const memory: Memory = { scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), readyLabelled: new Set(), labelers: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Map(), refused: new Set(), sessionSeen: new Map(), machine: { incident: null } };
   // `poll` wakes it as an event does, and its poll reads the ready issues too; with a handler Node also opens no inspector on the signal.
   process.on('SIGUSR1', () => { memory.asked = true; wake.hint(); });
   try { writeJson(WATCHER, self); } catch (e) { log(`watcher.json not written: ${message(e)}`); }
