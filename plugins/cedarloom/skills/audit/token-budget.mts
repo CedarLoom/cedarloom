@@ -521,6 +521,8 @@ export function deadRefs(root: string, cfg: Config, paths = scope(root, cfg)) {
         if (!/^(\.{1,2}\/)?[\w@.-]+(\/[\w@.-]+)+\/?$/.test(path)) continue;
         if ([dir, root].some((base) => existsSync(join(base, path)))) continue;
         const first = path.split('/')[0]!;
+        // A path under .git is git's own data, and in a worktree .git is a file.
+        if (first === '.git') continue;
         if (first.startsWith('.') ? /^\.{1,2}$/.test(first) || existsSync(join(root, first)) : [dir, root].some((base) => existsSync(join(base, first)))) dead('path', token!, 'warning');
       }
     }
@@ -598,7 +600,7 @@ export function check(root: string, cfg: Config, against?: Measure, budgetOnly =
   else {
     out.push('| File | Before | After | Change |', '| --- | ---: | ---: | ---: |');
     for (const p of changed) out.push(`| ${p} | ${prev[p] ?? 0} | ${now.files[p]?.tokens ?? 0} | ${signed((now.files[p]?.tokens ?? 0) - (prev[p] ?? 0))} |`);
-    out.push(`| **Total (${paths.length} files)** | ${before} | ${now.total} | ${signed(now.total - before)} |`);
+    out.push(`| **Text agents load (${paths.length} files)** | ${before} | ${now.total} | ${signed(now.total - before)} |`);
   }
   const refs = deadRefs(root, cfg);
   const broken = [...lostSpans(root, cfg).map((l) => l.message),...refs.filter((r) => r.level === 'error').map((r) => `${r.file}:${r.line}: dead ${r.kind} ${r.target}`)];
@@ -625,10 +627,12 @@ export function check(root: string, cfg: Config, against?: Measure, budgetOnly =
   ];
   const warnings = [...(budgetOnly ? broken : []), ...refs.filter((r) => r.level === 'warning').map((r) => `${r.file}:${r.line}: path ${r.target} not found`)];
   // Against the stored baseline (path to tokens) or an older measure file there is no earlier always-loaded sum.
-  out.push('', `Always loaded in every session: ${change(against?.alwaysLoaded, now.alwaysLoaded)}${cfg.budget.alwaysLoaded == null ? '' : `, budget ${cfg.budget.alwaysLoaded}`}. Of it listed (descriptions of agents and of skills a host lists): ${change(against?.listed, now.listed)}${cfg.budget.listed == null ? '' : `, budget ${cfg.budget.listed}`}.`);
+  out.push('', `Always loaded: ${change(against?.alwaysLoaded, now.alwaysLoaded)}${cfg.budget.alwaysLoaded == null ? '' : `, budget ${cfg.budget.alwaysLoaded}`}.`);
+  out.push(`Skill and agent descriptions, part of always loaded: ${change(against?.listed, now.listed)}${cfg.budget.listed == null ? '' : `, budget ${cfg.budget.listed}`}.`);
   const largest = loads.toSorted((a, b) => b.tokens - a.tokens)[0];
-  if (largest) out.push(`Loaded on invocation (SKILL.md body and read-first files), largest of ${loads.length} skills: ${largest.path} ${largest.tokens}, budget ${largest.max}.`);
-  out.push(`Protected spans: ${cfg.protect.length}. Counts are estimates (4 bytes per token).`);
+  if (largest) out.push(`Largest skill when invoked: ${largest.path} ${largest.tokens}, budget ${largest.max}.`);
+  if (cfg.protect.length) out.push(`Protected spans: ${cfg.protect.length}.`);
+  out.push('Counts are estimates at 4 bytes per token.');
   if (failures.length) out.push('', '**Failed**', ...failures.map((f) => `- ${f}`));
   if (warnings.length) out.push('', 'Warnings', ...warnings.map((w) => `- ${w}`));
   return { ok: failures.length === 0, failures, warnings, text: out.join('\n'), total: now.total };
