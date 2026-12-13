@@ -187,6 +187,8 @@ const doneCount = (rows: number, issue: string) => {
   return rows === items ? [] : [`done: ${rows} rows, the issue has ${items} Done when items`];
 };
 
+// The sizes of a ready spec; larger work splits into several issues.
+export const SIZES = ['S', 'M'] as const;
 // The value of an issue body's Size line (`**Size:** M`), null without one.
 export const size = (body: string) => /^[*_ \t]*Size[*_]*:[*_]*[ \t]*(\S.*?)[ \t]*$/im.exec(body)?.[1] ?? null;
 
@@ -197,7 +199,7 @@ export const ready = (body: string): string[] => {
   const text = body.replace(/\r\n?/g, '\n');
   const code = outsideCode(text);
   const given = size(code);
-  if (given !== 'S' && given !== 'M') problems.push(`size: ${given === null ? 'no Size line' : shown(given)}, not S or M (split larger work into several issues)`);
+  if (!(SIZES as readonly (string | null)[]).includes(given)) problems.push(`size: ${given === null ? 'no Size line' : shown(given)}, not ${SIZES.join(' or ')} (split larger work into several issues)`);
   const count = words(text).length;
   const most = KINDS['goal']?.words ?? 0;
   if (count > most) problems.push(`body: ${count} words, over ${most}`);

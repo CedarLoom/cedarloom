@@ -18,6 +18,7 @@ import { RULES } from '../../hooks/hook-config.mts';
 import { roomOf, routed, type Candidate as UsageCandidate, type Usage } from '../../watcher/account-usage.mts';
 import { readUsage, type HostUsage } from '../../watcher/host-usage.mts';
 import { HOST_OPEN, limitsOf, PRIORITY, type Limits, type Priority, type Watch as Watched } from '../../watcher/order.mts';
+import { SIZES } from './text.mts';
 
 // Rank for "never lower": the model first, then the effort. An effort below medium is refused on every host.
 export const MODELS = ['haiku', 'sonnet', 'opus', 'fable'];
@@ -39,6 +40,8 @@ export const VENDOR_MODEL = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$/;
 // An OpenCode model is provider/model; its variant goes in effort.
 const OPENCODE_MODEL = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}\/[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$/;
 const COMMAND = /^(?=.*\S)[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}]{1,1000}$/u;
+// A build candidate's citation of the bench run that chose it for its size: one line of 1 to 200 characters.
+const BENCH = /^(?=.*\S)[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}]{1,200}$/u;
 // The hosts a candidate names; a host without a candidate in a role runs its default model there.
 const HOSTS = ['claude', 'codex', 'antigravity', 'opencode'] as const;
 const HOST_NAMES = { claude: 'Claude', codex: 'Codex', antigravity: 'Antigravity', opencode: 'OpenCode' };
@@ -133,13 +136,16 @@ type Host = (typeof HOSTS)[number];
 // A model on a host; an Antigravity candidate has no effort, its slug names it, and an OpenCode one's effort is an optional variant. run, on a reviewer's Codex candidate, is the command
 // line that reads the brief and the diff on stdin and prints its findings.
 type Candidate = { host: Host; model: string; effort?: string; run?: string[] };
+type Size = (typeof SIZES)[number];
+// A build candidate for the issues of one size, with the bench run that chose it.
+type Sized = Candidate & { size: Size; bench: string };
 type Grade = (typeof GRADES)[number];
 // Per host, each grade's model and effort.
 type Grades = Partial<Record<Host, Record<Grade, { model: string; effort?: string }>>>;
 type Layer = 'default' | 'user' | 'local' | 'project';
 // A role named by a grade keeps it beside its candidates, one per host of the user config's hosts. from: light, on a monitor role no
-// layer sets, which runs as the light role.
-type Role = { grade?: Grade; candidates: Candidate[]; layer: Layer; from?: 'light' };
+// layer sets, which runs as the light role. sized: build's candidates for one issue size each, kept out of candidates (buildFor).
+type Role = { grade?: Grade; candidates: Candidate[]; layer: Layer; from?: 'light'; sized?: Sized[] };
 // One reviewer as resolved: a grade or candidate list, or a command with its run line: a shell line that pipes review.txt of the
 // folder it runs in into sh -c, so a $(cat) in the command reads the brief and never the session's terminal. Without the file the
 // line exits 1 before the command runs, so a reviewer never reviews an empty brief.
@@ -292,20 +298,35 @@ function modelOnHost(host: Host, entry: Record<string, unknown>, at: string, row
   return found;
 }
 
+// The errors of a build candidate's size and bench at at.
+function sizeErrors(size: unknown, bench: unknown, at: string): string[] {
+  if (size === undefined) return bench === undefined ? [] : [`${at}.bench: cites the bench run of a size's candidate, set size`];
+  return [
+    ...(SIZES.includes(size as Size) ? [] : [`${at}.size: must be one of ${SIZES.join(', ')}`]),
+    ...(typeof bench === 'string' && BENCH.test(bench) ? [] : [`${at}.bench: must cite the bench run that chose the candidate for its size, one line of 1 to 200 characters`]),
+  ];
+}
+
 // The errors of a candidate list at path: a non-empty list of { host, model, effort }, first one first. A project config names
 // Claude candidates only: another host's model names have no rank, and a cloned repository must not send code to a host the owner
-// did not choose.
-function candidateErrors(value: unknown, path: string, inProject: boolean, ignored?: string[], graded = true): string[] {
+// did not choose. sized (build's list) also takes { size, bench } on a candidate for the issues of that size, the bench run that
+// chose it cited, and needs a candidate without size, which every other issue starts on.
+function candidateErrors(value: unknown, path: string, inProject: boolean, ignored?: string[], graded = true, sized = false): string[] {
   if (!Array.isArray(value) || !value.length) return [`${path}: must be ${graded ? `${GRADE_RULE} or ` : ''}a non-empty list of candidates { host, model, effort }`];
   const found: string[] = [];
-  for (const [i, entry] of value.entries()) {
+  for (const [i, given] of value.entries()) {
     const at = `${path}[${i}]`;
-    if (!isObject(entry)) { found.push(`${at}: must be an object`); continue; }
+    if (!isObject(given)) { found.push(`${at}: must be an object`); continue; }
+    // Another role's size or bench is an unknown key of its candidate (modelOnHost).
+    const { size, bench, ...rest } = given;
+    const entry = sized ? rest : given;
+    if (sized) found.push(...sizeErrors(size, bench, at));
     const host = entry['host'];
     if (!HOSTS.includes(host as Host)) { found.push(`${at}.host: must be one of ${HOSTS.join(', ')}`); continue; }
     if (inProject && host !== 'claude') { found.push(`${at}.host: a project config names Claude candidates only, set it in the user or local config`); continue; }
     found.push(...modelOnHost(host as Host, entry, at, false, ignored));
   }
+  if (sized && value.every((c) => isObject(c) && c['size'] !== undefined)) found.push(`${path}: needs a candidate without size, which the issues of every other size start on`);
   return found;
 }
 
@@ -315,7 +336,7 @@ function modelErrors(models: unknown, path: string, inProject = false, ignored?:
   const found = unknownKeys(models, path, [...ROLES], ignored);
   if (!isObject(models)) return found;
   if (models['review'] !== undefined) found.push(...reviewErrors(models['review'], `${path}.review`, inProject, ignored));
-  for (const role of LIST_ROLES) if (models[role] !== undefined && !isGrade(models[role])) found.push(...candidateErrors(models[role], `${path}.${role}`, inProject, ignored));
+  for (const role of LIST_ROLES) if (models[role] !== undefined && !isGrade(models[role])) found.push(...candidateErrors(models[role], `${path}.${role}`, inProject, ignored, true, role === 'build'));
   if (inProject) for (const role of MONITOR_ROLES) if (models[role] !== undefined) found.push(`${path}.${role}: a project config may not set it, as it spends this machine's usage; set it in the user or local config`);
   return found;
 }
@@ -919,6 +940,13 @@ export function pickReviewer(r: Role, host: Host, grades: Grades, read: (hosts: 
   return lead !== first || base === null ? lead : (others.find((c) => roomOf(usage, c as UsageCandidate) === base) ?? first);
 }
 
+// The build role an issue of size (its Size line, text.mts size()) starts on: its size's candidates, else the role itself, whose
+// candidates have no size.
+export function buildFor<R extends { sized?: { size: string }[] }>(build: R, size: string | null): R | { candidates: NonNullable<R['sized']> } {
+  const own = (build.sized ?? []).filter((c) => c.size === size) as NonNullable<R['sized']>;
+  return own.length ? { candidates: own } : build;
+}
+
 // A checked candidate as resolved; a reviewer's Codex candidate gets its run line.
 function candidate({ host, model, effort }: Candidate, reviews = false): Candidate {
   const run = reviews && host === 'codex' ? { run: ['codex', 'exec', '--sandbox', 'read-only', '--skip-git-repo-check', '-m', model, '-c', `model_reasoning_effort="${effort}"`, '-'] } : {};
@@ -951,9 +979,13 @@ export function resolveConfig({ project = '.', repository, repo, env = process.e
   const user = found.find(({ layer }) => layer === 'user')?.settings ?? {};
   const hosts = (user['hosts'] as Host[] | undefined) ?? ['claude'];
   const grades = gradeTable(found[0]?.settings['grades'] as Grades, user['grades']);
-  // A checked grade or candidate list as resolved: a grade names its row on each host; a reviewer's Codex candidate gets its run line.
-  const resolved = (value: Grade | Candidate[], layer: Layer, reviews = false): Role =>
-    isGrade(value) ? { grade: value, candidates: graded(value, hosts, grades).map((c) => candidate(c, reviews)), layer } : { candidates: value.map((c) => candidate(c, reviews)), layer };
+  // A checked grade or candidate list as resolved: a grade names its row on each host; a reviewer's Codex candidate gets its run line;
+  // a build candidate with a size goes to sized.
+  const resolved = (value: Grade | (Candidate & Partial<Sized>)[], layer: Layer, reviews = false): Role => {
+    if (isGrade(value)) return { grade: value, candidates: graded(value, hosts, grades).map((c) => candidate(c, reviews)), layer };
+    const sized = value.flatMap((c) => (c.size === undefined ? [] : [{ ...candidate(c), size: c.size, bench: c.bench as string }]));
+    return { candidates: value.filter((c) => c.size === undefined).map((c) => candidate(c, reviews)), layer, ...(sized.length ? { sized } : {}) };
+  };
   const reviewer = (entry: Grade | Candidate[] | { command: string }, layer: Layer): Reviewer =>
     isGrade(entry) || Array.isArray(entry) ? resolved(entry, layer, true) : { command: entry.command, run: `test -r review.txt && cat review.txt | sh -c '${entry.command.replaceAll("'", "'\\''")}'`, layer };
   const label = (c: Candidate, grade?: Grade) => (grade ? `${grade} (${c.model} ${c.effort})` : `${c.model} ${c.effort}`);
@@ -1229,7 +1261,7 @@ function main() {
   // Each candidate list in its order of preference.
   const ranked = (candidates: Candidate[]) => candidates.map(described).join(' or ');
   // A grade first, then the candidates it names.
-  const shownRole = (r: Role) => `${r.from ? `as ${r.from}, ` : ''}${r.grade ? `${r.grade}: ` : ''}${ranked(r.candidates)}`;
+  const shownRole = (r: Role) => `${r.from ? `as ${r.from}, ` : ''}${r.grade ? `${r.grade}: ` : ''}${ranked(r.candidates)}${(r.sized ?? []).map((c) => `; size ${c.size}: ${described(c)} (bench ${shown(c.bench)})`).join('')}`;
   console.log(`hosts: ${result.hosts.join(', ')}`);
   for (const role of LIST_ROLES) console.log(`${role}: ${shownRole(result.models[role])} (${result.models[role].layer})`);
   console.log(`review: ${result.models.review.map((r) => `${'candidates' in r ? shownRole(r) : command(r)} (${r.layer})`).join(', ')}`);

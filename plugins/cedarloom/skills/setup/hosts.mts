@@ -15,7 +15,8 @@ import { counted } from '../../watcher/account-usage.mts';
 import { parseCswap, parseCswapConfig, type Account } from '../../watcher/host-usage.mts';
 import { GRADES, listedModels, rank, resolveConfig } from '../workflow/config.mts';
 
-type Candidate = { host: string; model: string; effort?: string };
+// size and bench: a build candidate for the issues of one size, with the bench run that chose it.
+type Candidate = { host: string; model: string; effort?: string; size?: string; bench?: string };
 type Grade = (typeof GRADES)[number];
 type Value = Grade | Candidate[];
 type Reviewer = Value | { command: string };
@@ -29,20 +30,20 @@ const plain = ({ host, model, effort }: { host: string; model: string; effort?: 
 const isGrade = (v: unknown): v is Grade => GRADES.includes(v as Grade);
 const row = (host: string, grade: Grade, table: Table) => plain({ ...(table[host]?.[grade] as { model: string; effort?: string }), host });
 
-// The weakest grade whose Claude row ranks at least the list's first Claude candidate, so a list never moves to a weaker model;
-// undefined where no grade does or the list names no Claude candidate.
+// The weakest grade whose Claude row ranks at least the list's first Claude candidate without a size, so a list never moves to a
+// weaker model; undefined where no grade does or the list names no such candidate.
 function gradeOf(list: Candidate[], table: Table): Grade | undefined {
-  const first = list.find((c) => c.host === 'claude');
+  const first = list.find((c) => c.host === 'claude' && c.size === undefined);
   return first && GRADES.find((g) => rank(row('claude', g, table)) >= rank(first));
 }
 
-// A role in each mode: balanced its grade (a list without one, or with a candidate on a host outside hosts, stays), strict its list
-// with its grade's row on each host it lacks.
-const balanced = (v: Value, hosts: string[], table: Table): Value => (isGrade(v) || v.some((c) => !hosts.includes(c.host)) ? v : (gradeOf(v, table) ?? v));
+// A role in each mode: balanced its grade (a list without one, with a candidate on a host outside hosts or with a size's candidate,
+// stays), strict its list with its grade's row on each host its candidates without a size lack.
+const balanced = (v: Value, hosts: string[], table: Table): Value => (isGrade(v) || v.some((c) => !hosts.includes(c.host) || c.size !== undefined) ? v : (gradeOf(v, table) ?? v));
 function strict(v: Value, hosts: string[], table: Table): Candidate[] {
   const list = isGrade(v) ? [] : v;
   const grade = isGrade(v) ? v : gradeOf(v, table);
-  return grade ? [...list, ...hosts.filter((h) => !list.some((c) => c.host === h)).map((h) => row(h, grade, table))] : list;
+  return grade ? [...list, ...hosts.filter((h) => !list.some((c) => c.host === h && c.size === undefined)).map((h) => row(h, grade, table))] : list;
 }
 
 // The proposed roles of a mode; command reviewers stay, and a reviewer equal to an earlier one merges with it on reload, so it drops.
@@ -119,7 +120,7 @@ function main() {
   // The user layer over the defaults: the roles setup writes, without a repository's layers.
   const config = resolveConfig({ project: null, skipProject: true });
   const { models: resolved, grades } = config;
-  const value = (r: { grade?: Grade; candidates: Candidate[] }): Value => r.grade ?? r.candidates.map(plain);
+  const value = (r: { grade?: Grade; candidates: Candidate[]; sized?: (Candidate & { size: string; bench: string })[] }): Value => r.grade ?? [...r.candidates.map(plain), ...(r.sized ?? []).map((c) => ({ ...plain(c), size: c.size, bench: c.bench }))];
   const monitor = Object.fromEntries(MONITOR_ROLES.flatMap((role) => (resolved[role].from ? [] : [[role, value(resolved[role])]])));
   const current: Models = { build: value(resolved.build), review: resolved.review.map((r) => ('command' in r ? { command: r.command } : value(r))), light: value(resolved.light), ...monitor };
   const notProposed: string[] = [];
