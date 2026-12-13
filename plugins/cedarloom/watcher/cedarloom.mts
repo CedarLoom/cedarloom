@@ -81,7 +81,7 @@ const STALL_MINUTES = 15;
 const limitOf = (job: Pick<Job, 'stalled' | 'capped' | 'cap'>) => (job.capped ? `its usage cap of ${job.cap} tokens` : job.stalled ? `${STALL_MINUTES} minutes without a transcript write` : `${WORKER_HOURS} hours`);
 const ALERT_POLL = 10 * 60_000;
 const DISCOVERY = 60 * 60_000;
-// Above this many discovered repositories the log warns of the API cost (docs/watcher.md#limits).
+// Above this many discovered repositories the log warns of the API cost (docs/watcher-config.md#limits).
 const MANY = 50;
 // Owner issues opened or updated per alert poll, below GitHub's limit on content creation.
 const ISSUES_PER_POLL = 10;
@@ -1024,7 +1024,7 @@ function watched(cfg: Config, memory: Memory): [string, string | undefined][] {
   }
   const all = new Map<string, [string, string | undefined]>();
   for (const owner of owners) for (const repo of watchable(owner, memory.discovered.get(owner.toLowerCase())?.listed ?? [])) if (enabledOf(cfg.watch, repo)) all.set(repo.toLowerCase(), [repo, undefined]);
-  if (listed) log(`watching ${all.size} repositories of ${owners.join(', ')}${all.size > MANY ? `: more than ${MANY}, each costs GitHub API calls every poll (docs/watcher.md#limits)` : ''}`);
+  if (listed) log(`watching ${all.size} repositories of ${owners.join(', ')}${all.size > MANY ? `: more than ${MANY}, each costs GitHub API calls every poll (docs/watcher-config.md#limits)` : ''}`);
   for (const [repo, entry] of [...Object.values(cfg.watch.owners).flatMap((o) => Object.entries(o.repos ?? {})), ...Object.entries(cfg.watch.repos)]) if (enabledOf(cfg.watch, repo)) all.set(repo.toLowerCase(), [repo, entry.path]);
   return [...all.values()];
 }

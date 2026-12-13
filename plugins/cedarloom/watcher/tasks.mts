@@ -217,7 +217,7 @@ export function medians(tasks: Task[]): Map<Kind, number> {
   return new Map([...byKind].map(([kind, jobs]) => [kind, median(jobs.map((j) => total(j.tokens)!))]));
 }
 
-// The usage cap of a job of kind (docs/watcher.md#what-it-does): four times the median tokens of the last 50 ended jobs of that kind
+// The usage cap of a job of kind (docs/watcher-start-order.md#stall-and-usage-cap): four times the median tokens of the last 50 ended jobs of that kind
 // whose tokens were read and are not 0, a run that stopped at its usage limit apart; null below 10 of them.
 export function usageCap(events: Event[], kind: Kind | Lead): number | null {
   const n = events.flatMap((e) => (e.event === 'ended' && e.kind === kind && e.outcome !== 'limit' && Array.isArray(e.tokens) && total(e.tokens) ? [total(e.tokens)!] : [])).slice(-50);

@@ -1,4 +1,4 @@
-// The check states of a pull request head, as the watcher reads them (docs/watcher.md, What it does).
+// The check states of a pull request head, as the watcher reads them (docs/watcher-follow-ups.md#merge).
 const GOOD = ['SUCCESS', 'SKIPPED', 'NEUTRAL'];
 // The conclusions of a check that failed; a cancelled, stale or action-required one is red too, but leaves nothing to fix.
 export const FAILED = ['FAILURE', 'TIMED_OUT', 'STARTUP_FAILURE', 'ERROR'];

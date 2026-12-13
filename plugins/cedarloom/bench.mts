@@ -467,13 +467,17 @@ function suiteDoc(file: string): Doc | null {
   return doc as Doc;
 }
 
-// Writes doc to file once suiteOf accepts it, through a temporary file and a rename.
+// Writes doc to file once suiteOf accepts it, through a temporary file and a rename. The temporary file is in a new folder beside
+// file: a write follows a link, and a repository can place one at any name it can predict.
 function writeSuite(file: string, doc: Doc) {
   suiteOf(doc, file);
   mkdirSync(dirname(file), { recursive: true });
-  const temporary = `${file}.${process.pid}.tmp`;
-  writeFileSync(temporary, `${JSON.stringify(doc, null, 2)}\n`);
-  renameSync(temporary, file);
+  const folder = mkdtempSync(`${file}.`);
+  try {
+    const temporary = join(folder, 'suite.json');
+    writeFileSync(temporary, `${JSON.stringify(doc, null, 2)}\n`, { flag: 'wx' });
+    renameSync(temporary, file);
+  } finally { rmSync(folder, { recursive: true, force: true }); }
 }
 
 type Pr = { title: string; merged: boolean; mergedAt: string | null; baseRefOid: string; baseRepository: { nameWithOwner: string } | null };

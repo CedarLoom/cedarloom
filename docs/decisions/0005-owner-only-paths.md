@@ -9,7 +9,7 @@ Some files leak secrets, steer later agents or decide what a merge needs and who
 ## Decision
 
 - The watcher never merges a pull request that changes, adds, removes or renames a file under an owner-only path. It labels the pull request `needs-owner`, and you merge it.
-- The built-in list is `OWNER_ONLY` and `OWNER_ONLY_NAMES` in the watcher's `policy.mjs`, plus the name and character rules in `merge-checks.mjs` ([Sensitive paths](../watcher.md#sensitive-paths)). `sensitivePaths` adds to it at every config layer and removes nothing.
+- The built-in list is `OWNER_ONLY` and `OWNER_ONLY_NAMES` in the watcher's `policy.mjs`, plus the name and character rules in `merge-checks.mjs` ([Sensitive paths](../watcher-follow-ups.md#sensitive-paths)). `sensitivePaths` adds to it at every config layer and removes nothing.
 - The watcher's own code is an owner-only path as a whole, not only its merge code. The owner merges every change to it.
 
 ## Consequences

@@ -1,4 +1,4 @@
-// How many workers this machine takes now (the watcher's worker cap, docs/watcher.md): measures each agent session's process tree and the machine's free memory, swap, load and disk, adds the usage terms of account-usage.mts for each candidate of the run's role and decides with admit(), up to host.json's maxWorkers. At a job's end it stops the containers the job started (endContainers), so they take no memory from the next workers.
+// How many workers this machine takes now (the watcher's worker cap, docs/watcher-start-order.md#worker-cap): measures each agent session's process tree and the machine's free memory, swap, load and disk, adds the usage terms of account-usage.mts for each candidate of the run's role and decides with admit(), up to host.json's maxWorkers. At a job's end it stops the containers the job started (endContainers), so they take no memory from the next workers.
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync, renameSync, statfsSync, statSync, writeFileSync } from 'node:fs';
