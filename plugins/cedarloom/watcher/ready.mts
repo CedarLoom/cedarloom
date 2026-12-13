@@ -2,7 +2,8 @@
 // worker gets, with only the issue text whose author trusted(item) accepts.
 import { byAgent } from '../pipeline/thread.mjs';
 import { ready } from '../skills/workflow/text.mts';
-import { NEEDS_OWNER, SESSION } from './watch.mts';
+import { SHARED, type Area } from './order.mts';
+import { fnmatch, NEEDS_OWNER, SESSION } from './watch.mts';
 
 // An open issue with the ready label, the login of whoever last added that label (from its timeline), or null when no event names one,
 // its open blocking issues (`#12`, or `owner/repo#12` in another repository), the files it names (named) and its body. queued: its
@@ -26,24 +27,42 @@ export const paths = (body: string): string[] =>
 // Whether named names file: the whole path or its trailing segments, as an issue writes `watcher/cedarloom.mts` for a deeper file.
 const names = (named: string[]) => (file: string) => named.some((t) => file === t || file.endsWith(`/${t}`));
 
+// Whether two paths name one file: the same path, or one the trailing segments of the other.
+const same = (a: string, b: string) => a === b || a.endsWith(`/${b}`) || b.endsWith(`/${a}`);
+
+// The areas paths fall in: each path in every area with a glob that matches it, a path in none in shared.
+export const inAreas = (paths: string[], areas: Area[]): string[] => [...new Set(paths.flatMap((p) => {
+  const hit = areas.filter((a) => a.paths.some((g) => fnmatch(g).test(p))).map((a) => a.name);
+  return hit.length ? hit : [SHARED];
+}))];
+
 // An issue's tier in the start order (order.mts): its priority, and within a priority one whose named files overlap an open pull request
 // after one whose files overlap none.
 export const tier = (issue: ReadyIssue, open: Open[]) => rank(issue) * 2 + Number(open.some((o) => o.files.some(names(issue.named))));
 
 // The issues that start a build worker now and why each other one waits. trusted(login): write access to the repository; room: the
 // issues the worker cap allows now (the limits per scope hold each picked issue as its start comes); waits: what an issue past the room
-// waits for; hot: the repository's hotFiles; open: the open pull requests. An issue whose body fails the ready check (text.mts ready)
-// waits with its problems. An issue that names a hot file waits while an open pull request or an issue picked before it changes that
-// file. Queued issues go first in queue order, then by tier, then the oldest.
-export function pick(issues: ReadyIssue[], { trusted, room, waits, hot, open }: { trusted: (login: string) => boolean; room: number; waits: string; hot: string[]; open: Open[] }): { picked: number[]; skipped: { number: number; reason: string; problems?: string[] }[] } {
+// waits for; hot: the repository's hotFiles; open: the open pull requests; areas: the repository's areas; starting: the build workers
+// without a pull request yet, each with the files its issue names; areaRoom: each area's room under its own limits and the limit that
+// sets it, which each issue picked in it takes one of. An issue whose body fails the ready check (text.mts ready) waits with
+// its problems. An issue whose area has no room waits for it and takes no slot of room. An issue that names a hot file waits while an open pull request or an issue picked before it changes that file. In a
+// repository with areas, an issue waits while an open pull request, a starting worker or an issue picked before it changes a file it
+// names, so the work of one area on overlapping files starts one after another; files in different areas never overlap. Queued issues
+// go first in queue order, then by tier, then the oldest.
+export function pick(issues: ReadyIssue[], { trusted, room, waits, hot, open, areas = [], starting = [], areaRoom = [] }: { trusted: (login: string) => boolean; room: number; waits: string; hot: string[]; open: Open[]; areas?: Area[]; starting?: Open[]; areaRoom?: { area: string; room: number; by: string }[] }): { picked: number[]; skipped: { number: number; reason: string; problems?: string[] }[] } {
   const picked: number[] = [], skipped: { number: number; reason: string; problems?: string[] }[] = [];
   const holders = [...open];
+  const changing = areas.length ? [...open, ...starting] : [];
+  const left = new Map(areaRoom.map((a) => [a.area, { ...a }]));
   const tiers = new Map(issues.map((issue) => [issue, tier(issue, open)]));
   const queued = (i: ReadyIssue) => i.queued ?? Number.MAX_SAFE_INTEGER;
   for (const issue of [...issues].sort((a, b) => queued(a) - queued(b) || (tiers.get(a) ?? 0) - (tiers.get(b) ?? 0) || a.number - b.number)) {
     const labels = issue.labels.map((l) => l.name.toLowerCase());
     const mine = hot.filter(names(issue.named));
-    const held = holders.flatMap((h) => mine.filter((f) => h.files.includes(f)).map((f) => `${h.by} changes hot file ${f}`))[0];
+    const held = holders.flatMap((h) => mine.filter((f) => h.files.includes(f)).map((f) => `${h.by} changes hot file ${f}`))[0]
+      ?? changing.flatMap((h) => h.files.filter((f) => issue.named.some((t) => same(f, t))).map((f) => `${h.by} changes ${f} in area ${inAreas([f], areas).join(', ')}`))[0];
+    const mineAreas = inAreas(issue.named, areas).flatMap((a) => left.get(a) ?? []);
+    const full = mineAreas.find((a) => a.room < 1);
     const untrusted = issue.queued !== undefined ? null
       : issue.labeler === null ? 'no label event names who marked it ready'
       : !trusted(issue.labeler) ? `marked ready by ${issue.labeler}, who has no write access` : null;
@@ -51,11 +70,13 @@ export function pick(issues: ReadyIssue[], { trusted, room, waits, hot, open }: 
     const reason = labels.includes(SESSION) ? `a worker holds it (${SESSION})`
       : labels.includes(NEEDS_OWNER) ? `it waits for the owner (${NEEDS_OWNER})`
       : untrusted ?? (problems.length ? `its body fails the ready check: ${problems.join('; ')}`
-      : issue.blockers.length ? `blocked by ${issue.blockers.join(', ')}` : held ?? (picked.length >= room ? `it waits for ${waits}` : null));
+      : issue.blockers.length ? `blocked by ${issue.blockers.join(', ')}` : held ?? (full ? `it waits for room under ${full.by}` : picked.length >= room ? `it waits for ${waits}` : null));
     if (reason) skipped.push({ number: issue.number, reason, ...(problems.length ? { problems } : {}) });
     else {
       picked.push(issue.number);
       holders.push({ by: `#${issue.number}`, files: mine });
+      if (areas.length) changing.push({ by: `#${issue.number}`, files: issue.named });
+      for (const a of mineAreas) Object.assign(a, { room: a.room - 1, by: `${a.by}, with #${issue.number} picked` });
     }
   }
   return { picked, skipped };

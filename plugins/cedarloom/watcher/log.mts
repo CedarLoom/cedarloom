@@ -7,7 +7,7 @@ export const LINE = /^(\d{4}-\d\d-\d\dT\S+) ([^:]+): (.*)$/;
 // binding term after the host's limit and an optional usage lead: limit 4, full; memory: ... The match starts at the last candidate's
 // limit, whose decision holds the start, and leaves out the start the held one waits behind.
 const REASONS: [string, RegExp][] = [
-  ['blocked', /^blocked by /], ['hot file', /changes hot file /], ['red branch', /^waits for the fix of /], ['rate limit', /rate limit/],
+  ['blocked', /^blocked by /], ['hot file', /changes hot file /], ['area', /changes \S+ in area /], ['red branch', /^waits for the fix of /], ['rate limit', /rate limit/],
   ['paused', /paused/], ['conflict follow-up', /a conflict follow-up runs/], ['machine', /; (?:memory|load|disk): |machine incident/],
   ['usage', /; (?:usage-[\w-]+|model-window|account): |usage room/], ['worker cap', /worker cap|; ceiling: /], ['limit', /max\w+|limit/],
 ];

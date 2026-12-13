@@ -29,9 +29,9 @@ import { alertBrief, issueText, KINDS, REOPEN_DAYS, reopen, reopenText, retry, t
 import { cleanAgentWorktrees, cleanBranches, cleanUnlisted, heldPaths, nextCleanup, pruneDependencies, retire, staleContainers, sweepSessions } from './cleanup.mts';
 import { listeners, waker } from './events.mts';
 import { ANSWERS, readings, step, type Incident } from './machine.mts';
-import { enabledOf, limitsOf, priorityOf, scopeRoom, startInOrder, type Limits, type Priority, type Scope, type Start, type Watch } from './order.mts';
+import { areasOf, enabledOf, limitsOf, priorityOf, scopeRoom, startInOrder, type Limits, type Priority, type Scope, type Start, type Watch } from './order.mts';
 import { ENTRY, resolve } from './queue.mts';
-import { parkedBehind, paths, pick, priority, PRIORITIES, tier, workerBrief, type Item, type Open } from './ready.mts';
+import { inAreas, parkedBehind, paths, pick, priority, PRIORITIES, tier, workerBrief, type Item, type Open } from './ready.mts';
 import { supervise } from './supervisor.mts';
 import { closing, read as readTasks, tokensOf, total, usageCap, type Calls, type Event, type Outcome, type Tokens } from './tasks.mts';
 import { kept, mergesSince, runBrief, runReport, RUNS, runTitle, scheduled, trigger, type Kept, type Run, type Schedules } from './schedules.mts';
@@ -52,7 +52,7 @@ import { brief, changedOwners, codeOwners, conflicted, countLine, decide, failed
 // continue failed, so it ends as a worker that failed; quick: a follow-up that crashed within QUICK_MINUTES of its start, decided at the first read of its end; first: the first run's id of a job that continued, which its ended event names;
 // refused: its status read it as a start its host refused; cap: its usage cap in tokens, which its brief names (usageCap); capped: the
 // watcher stopped it as one out of time once its tokens passed cap; prTried: openAfter5xx ran its one `gh pr create` for it.
-type Job = { job: string; runtime: string; repo: string; queued?: true; pr?: number; alerts?: string[]; red?: string; followUp?: boolean; conflict?: boolean; resumed?: string; issue?: number; closesIssue?: true; host?: Host; model?: string; effort?: string; outcome?: true; closed?: true; worktree?: string; temp?: string; ready?: string; outOfTime?: boolean; stalled?: true; schedule?: Run; branch: string; started: string; count?: string; handled?: boolean; asked?: boolean; waits?: boolean; stopped?: boolean; ended?: boolean; role?: Role; limited?: true; stuck?: true; first?: string; refused?: true; quick?: boolean; cap?: number; capped?: true; prTried?: true };
+type Job = { job: string; runtime: string; repo: string; queued?: true; pr?: number; alerts?: string[]; red?: string; followUp?: boolean; conflict?: boolean; resumed?: string; issue?: number; closesIssue?: true; named?: string[]; host?: Host; model?: string; effort?: string; outcome?: true; closed?: true; worktree?: string; temp?: string; ready?: string; outOfTime?: boolean; stalled?: true; schedule?: Run; branch: string; started: string; count?: string; handled?: boolean; asked?: boolean; waits?: boolean; stopped?: boolean; ended?: boolean; role?: Role; limited?: true; stuck?: true; first?: string; refused?: true; quick?: boolean; cap?: number; capped?: true; prTried?: true };
 // limit: the run stopped at its host's usage limit, with the reset its output named; refused: the host refused the worker's work, a
 // failed status that ends as a refused start (docs/runtime-adapters.md#command).
 type Limit = { host: Host; resetsAt: string | null };
@@ -761,7 +761,7 @@ function countJob(job: Job, jobs: Job[]) {
 // workers in a row that ended without a result (NO_RESULT_ENDS), and until when it gets no start after them; sessionSeen: per cl:session
 // pull request whose branch has a worktree on this machine, by key(repo, n), when a process was last seen in it, or since when the
 // worktree is known (staleSession's seen).
-type Memory = { scoped: Map<string, { repo: string; mine: Pick<Pr, 'labels'>[]; heads: string[]; limits: Limits }>; seen: Map<string, string>; green: Map<string, Green>; labelled: Set<string>; alerted: Map<string, number>; issuesRead: Map<string, number>; asked?: boolean; discovered: Map<string, { at: number; listed: Listed[] }>; unanswered: Map<string, { state: string; reason: string }>; readyLabelled: Set<string>; labelers: Map<string, { updatedAt: string; login: string | null }>; red: Map<string, { oid: string; checked?: true; issue?: number; body?: string; fixed?: true }>; empty: Set<string>; reviewsAsked: Map<string, string>; prFiles: Map<string, { head: string; files: string[] }>; readyWaits: Set<string>; refused: Set<Host>; sessionSeen: Map<string, number>; noResult?: Map<Host, { ends: number; until: number }>; clock?: { wall: number; mono: number }; watching?: number; cleaned?: number; self?: string; machine: { incident: Incident | null } };
+type Memory = { scoped: Map<string, { repo: string; mine: Pick<Pr, 'number' | 'labels'>[]; heads: string[]; limits: Limits }>; seen: Map<string, string>; green: Map<string, Green>; labelled: Set<string>; alerted: Map<string, number>; issuesRead: Map<string, number>; asked?: boolean; discovered: Map<string, { at: number; listed: Listed[] }>; unanswered: Map<string, { state: string; reason: string }>; readyLabelled: Set<string>; labelers: Map<string, { updatedAt: string; login: string | null }>; red: Map<string, { oid: string; checked?: true; issue?: number; body?: string; fixed?: true }>; empty: Set<string>; reviewsAsked: Map<string, string>; prFiles: Map<string, { head: string; files: string[] }>; readyWaits: Set<string>; refused: Set<Host>; sessionSeen: Map<string, number>; noResult?: Map<Host, { ends: number; until: number }>; clock?: { wall: number; mono: number }; watching?: number; cleaned?: number; self?: string; machine: { incident: Incident | null } };
 const LABELS = [[SESSION, 'A session works on this pull request'], [NEEDS_OWNER, 'Waits for the owner'], [PARKED, 'A parked draft: CedarLoom resumes it once no other open pull request changes its hot files']] as const;
 // GitHub reads the first of these that exists.
 const CODEOWNERS = ['.github/CODEOWNERS', 'CODEOWNERS', 'docs/CODEOWNERS'];
@@ -879,8 +879,8 @@ const live = (job: Job) => (job.pr === undefined ? branchKey(job.repo, job.branc
 // Each repository's use, by its name in lower case: its workers (the cap's slots), and of them those starting, without a pull request
 // yet, which count as open: a slot under a branch that no open pull request has as its head, a scheduled run's apart, which opens none.
 // While its repository has no read (scoped), a slot under a pull request counts as starting too, as nothing else counts that pull
-// request as open.
-function usage(poll: Poll): Map<string, { workers: number; starting: number }> {
+// request as open. only: the slots counted, by their key (live).
+function usage(poll: Poll, only: (k: string) => boolean = () => true): Map<string, { workers: number; starting: number }> {
   const runs = new Set(poll.jobs.filter((j) => j.schedule !== undefined).map(live));
   const use = new Map<string, { workers: number; starting: number }>();
   const add = (repo: string, starting: boolean) => {
@@ -890,14 +890,31 @@ function usage(poll: Poll): Map<string, { workers: number; starting: number }> {
     use.set(repo, u);
   };
   for (const k of poll.running) {
+    if (!only(k)) continue;
     const [, repo = '', by, rest = ''] = /^([^#@]*)([#@])(.*)$/.exec(k) ?? [];
     add(repo, by === '@' ? !runs.has(k) && !poll.scoped.get(repo)?.heads.includes(rest) : !poll.scoped.has(repo));
   }
   return use;
 }
 
-// repo's scopes, each with its limits and use: the host, its owner and itself.
-function scopesOf(poll: Poll, repo: string, use = usage(poll)): Scope[] {
+// repo's areas that set a limit, each a scope that counts the workers and the workers' open pull requests whose files fall in it: a pull
+// request's changed files, else the files its build worker's issue names. named: only the areas of the files a ready issue names.
+function areaScopes(poll: Poll, repo: string, named?: string[]): (Scope & { area: string })[] {
+  const own = poll.scoped.get(repo.toLowerCase())?.limits ?? limitsOf(poll.cfg.watch, repo, poll.committed.get(repo.toLowerCase())).repo;
+  const areas = areasOf(poll.cfg.watch, repo);
+  const mine = named && inAreas(named, areas);
+  const files = (k: string) => poll.prFiles.get(k)?.files ?? poll.jobs.find((j) => live(j) === k)?.named ?? [];
+  return areas.filter((a) => Object.keys(a.limits).length && (!mine || mine.includes(a.name))).map((a) => {
+    const holds = (k: string) => inAreas(files(k), areas).includes(a.name);
+    const u = usage(poll, holds).get(repo.toLowerCase()) ?? { workers: 0, starting: 0 };
+    const open = (poll.scoped.get(repo.toLowerCase())?.mine ?? []).filter((pr) => !pr.labels.some((l) => l.name.toLowerCase() === NEEDS_OWNER) && holds(key(repo, pr.number))).length;
+    return { area: a.name, name: `area ${a.name}`, ...(a.limits.maxWorkers === undefined ? {} : { maxWorkers: a.limits.maxWorkers }), maxOpenPullRequests: a.limits.maxOpenPullRequests ?? own.maxOpenPullRequests, ...u, open };
+  });
+}
+
+// repo's scopes, each with its limits and use: the host, its owner and itself; with named, the files a ready issue names, also their
+// areas that set a limit (areaScopes).
+function scopesOf(poll: Poll, repo: string, use = usage(poll), named?: string[]): Scope[] {
   const owner = repo.split('/')[0] ?? '';
   const of = (match: (k: string) => boolean) => {
     const u = { workers: 0, starting: 0, open: 0 };
@@ -910,11 +927,13 @@ function scopesOf(poll: Poll, repo: string, use = usage(poll)): Scope[] {
     { name: 'host', maxOpenPullRequests: poll.cfg.maxOpenPullRequests, ...of(() => true) },
     { name: `owner ${owner}`, ...limits.owner, ...of((k) => k.startsWith(`${owner.toLowerCase()}/`)) },
     { name: `repo ${repo}`, ...(poll.scoped.get(repo.toLowerCase())?.limits ?? limits.repo), ...of((k) => k === repo.toLowerCase()) },
+    ...(named ? areaScopes(poll, repo, named) : []),
   ];
 }
-// The limit that holds one more start in repo, or null while there is room; open: the start counts toward maxOpenPullRequests.
-const scopeHeld = (poll: Poll, repo: string, open: boolean) => {
-  const r = scopeRoom(scopesOf(poll, repo), open);
+// The limit that holds one more start in repo, or null while there is room; open: the start counts toward maxOpenPullRequests; named:
+// the files a ready issue names, whose areas' limits hold it too.
+const scopeHeld = (poll: Poll, repo: string, open: boolean, named?: string[]) => {
+  const r = scopeRoom(scopesOf(poll, repo, usage(poll), named), open);
   return r.room < 1 ? r.by : null;
 };
 // Each scope's use against its limits, for `status`: the host, and each owner and repository with a worker or an open pull request.
@@ -1361,7 +1380,7 @@ function retireClosed(repo: string, prs: Pick<Pr, 'number' | 'headRefName' | 'is
 
 // Where readyIssues is on: one build worker per open issue with its label that a person with write access marked ready and no open
 // issue blocks (ready.mts pick), as many as the cap and the scopes' limits allow, held while an open pull request changes a hot file it
-// names. Each picked issue is queued in the start order (startAll), which starts its worker or holds it. The brief holds only the
+// names, or in a repository with areas any file it names. Each picked issue is queued in the start order (startAll), which starts its worker or holds it. The brief holds only the
 // issue text whose author trusted (ready.mts workerBrief), and an issue whose body's author is not trusted starts nothing. An issue is
 // claimed once its worker runs: the label off, cl:session on, and jobs.json holds it. A read held for room makes the next poll read
 // ready issues again, so a slot that frees goes to them before a scheduled run.
@@ -1432,15 +1451,19 @@ function pollIssues(repo: string, clone: () => string, base: string, prs: Pr[], 
   // The open issues that block it, read on every read: closing a blocker need not change the issue's updatedAt.
   const blockers = (n: number) => openBlockers(repo, n).map((b) => (b.toLowerCase().startsWith(`${repo.toLowerCase()}#`) ? b.slice(repo.length) : b));
   const open = openFiles(repo, prs, poll).filter((o) => !idle.has(o.by));
+  // The build workers without a pull request yet, each with the files its issue names, which hold the overlapping issues of an area.
+  const starting = poll.jobs.filter((j) => j.named && j.pr === undefined && j.repo.toLowerCase() === repo.toLowerCase() && poll.running.has(live(j))).map((j) => ({ by: `the worker of #${j.issue}`, files: j.named ?? [] }));
   // A queued issue's blockers were read with the queue: it comes here only once none is open.
   const candidates = issues.map((i) => ({ number: i.number, labels: i.labels, named: paths(i.body), body: i.body, ...(i.queued !== undefined ? { queued: i.queued, labeler: null, blockers: [] } : free(i) ? { labeler: labeler(i.number, i.updatedAt), blockers: blockers(i.number) } : { labeler: null, blockers: [] }) }));
   const blockersRead = (i: (typeof issues)[number]) => (free(i) || i.queued !== undefined ? candidates.find((c) => c.number === i.number)?.blockers ?? null : null);
   board(blockersRead);
-  const { picked, skipped } = pick(candidates, { trusted: writes, ...limit, hot, open });
+  // Each area's room under its own limits now, so an issue held there takes no slot of the worker cap from another area's.
+  const areaRoom = areaScopes(poll, repo).map((s) => ({ area: s.area, ...scopeRoom([s], true) }));
+  const { picked, skipped } = pick(candidates, { trusted: writes, ...limit, hot, open, areas: areasOf(poll.cfg.watch, repo), starting, areaRoom });
   const trusted = trusts({ trustedAuthors }, writes);
   readyComments(repo, issues, skipped.flatMap((s) => (s.problems ? [{ number: s.number, problems: s.problems }] : [])), { labelled, trusted, ready }, poll);
   for (const { number, reason } of skipped) {
-    if (reason === `it waits for ${limit.waits}`) waiting();
+    if (reason.startsWith('it waits for room under ')) waiting();
     const i = issues.find((i) => i.number === number), c = candidates.find((c) => c.number === number);
     if (i && c) waits(i, tier(c, open), reason);
   }
@@ -1455,7 +1478,7 @@ function pollIssues(repo: string, clone: () => string, base: string, prs: Pr[], 
     // Checked as its turn comes: the starts before it in the order took their slots.
     queue(poll, startOf(issue, tier(candidate, open)), (hold) => {
       const now = admitted(poll, { build });
-      const limit = now.fits ? scopeHeld(poll, repo, true) : null;
+      const limit = now.fits ? scopeHeld(poll, repo, true, candidate.named) : null;
       if (!now.fits || limit) {
         poll.issuesRead.delete(issue.queued === undefined ? repo.toLowerCase() : QUEUE_READ);
         waiting();
@@ -1474,7 +1497,7 @@ function pollIssues(repo: string, clone: () => string, base: string, prs: Pr[], 
       if (!brief) return hold(`not started: ${bodyToOwner(repo, n, item, ready, issue.queued !== undefined)}`);
       // A retry continues the branch an earlier worker pushed; a new branch starts from the default branch.
       const fresh = headOf({ repo, branch: brief.branch }) === null;
-      const job = startWorker(clone(), brief.text, { repo, branch: brief.branch, issue: n, ready, ...(issue.queued === undefined ? {} : { queued: true }) }, fresh ? base : undefined, now, poll);
+      const job = startWorker(clone(), brief.text, { repo, branch: brief.branch, issue: n, ready, named: candidate.named, ...(issue.queued === undefined ? {} : { queued: true }) }, fresh ? base : undefined, now, poll);
       poll.running.add(live(job));
       record({ event: 'claimed', at: job.started, repo, issue: n, pr: null }, `${repo}#${n}`);
       let claim = '';
