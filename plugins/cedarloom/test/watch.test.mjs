@@ -269,15 +269,16 @@ test('watch: a needs-owner pull request with a conflict gets a conflict follow-u
 });
 
 // The review step of every follow-up brief: the run's own commits through the recheck agent, never the branch's whole change.
-const RECHECK = `- Review only your own commits, from the start head ${HEAD} to HEAD`;
-const RANGE = `Its fix range: each commit of \`git rev-list --first-parent ${HEAD}..HEAD\` by \`git show <commit>\`, a merge by its resolution only (\`git show --remerge-diff <commit>\`). Its rules base: \`git merge-base origin/main ${HEAD}\`.`;
+const START = `- Before your first edit: the start head is ${HEAD}.`;
+const RECHECK = '- Review only your own commits, from the start head to HEAD';
+const RANGE = 'Its fix range: each commit of `git rev-list --first-parent <start head>..HEAD` by `git show <commit>`, a merge by its resolution only (`git show --remerge-diff <commit>`). Its rules base: `origin/main`.';
 
 test('watch: a conflict brief rechecks its own range, the merge by its resolution only, and nothing when the head stays', () => {
   const d = decide(pr({ mergeable: 'CONFLICTING' }), ctx({ defaultHead: { oid: 'b'.repeat(40), state: 'SUCCESS' } }));
   assert.equal(d.conflict, `main ${'b'.repeat(40)}`);
   const text = brief({ repo: 'o/r', pr: pr({ mergeable: 'CONFLICTING' }), ...d });
   assert.ok(text.startsWith('# CedarLoom conflict follow-up: o/r#7'));
-  for (const step of [RECHECK, 'With HEAD still at the start head, review nothing.', 'run one `cedarloom:recheck` subagent in the foreground', RANGE]) assert.ok(text.includes(step), step);
+  for (const step of [START, RECHECK, 'With HEAD still at the start head, review nothing.', 'run one `cedarloom:recheck` subagent in the foreground', RANGE]) assert.ok(text.includes(step), step);
 });
 
 test('watch: a follow-up brief rechecks its own range and runs no review of the branch, a parked draft\'s too', () => {
@@ -285,7 +286,7 @@ test('watch: a follow-up brief rechecks its own range and runs no review of the 
     const d = decide(pr(over), ctx({ parkedBy: null }));
     assert.equal(d.n, 1);
     const text = brief({ repo: 'o/r', pr: pr(over), ...d });
-    for (const step of ['run no review step of the `cedarloom:workflow` skill', RECHECK, RANGE]) assert.ok(text.includes(step), step);
+    for (const step of [START, 'run no review step of the `cedarloom:workflow` skill', RECHECK, RANGE]) assert.ok(text.includes(step), step);
     assert.ok(!text.includes('the review step of the `cedarloom:workflow` skill'));
     assert.ok(text.indexOf(RECHECK) < text.indexOf('- Push with `git push origin HEAD:refs/heads/feat/x`. Never force-push.'));
   }
