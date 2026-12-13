@@ -53,7 +53,7 @@ test('tune: the measures of a window with merged, failed and stopped tasks and h
   ], [
     '2026-10-31T09:00:00.000Z info acme/widget#8: held: blocked by #3',
     '2026-11-02T09:05:00.000Z info acme/widget#7: held: blocked by #3',
-    '2026-11-02T10:00:00.000Z info acme/widget ready issues: held: acme/widget#9 changes hot file docs/a.md',
+    '2026-11-02T10:00:00.000Z info acme/widget#9: not picked: #12 changes docs/a.md',
   ]);
   assert.deepEqual(out, {
     tokensPerMerge: 3250,
@@ -63,7 +63,7 @@ test('tune: the measures of a window with merged, failed and stopped tasks and h
     firstTryRate: 0.25,
     ownerStops: 1,
     heldStarts: 2,
-    heldByReason: { blocked: 1, 'hot file': 1 },
+    heldByReason: { blocked: 1, overlap: 1 },
     medianHours: { claimToPr: 1.5, prToOwner: 4, ownerToMerge: 18, claimToMerge: 14 },
     ownerTouchesPerMerge: 1,
     runs: { tasks: 4, jobs: 6, tokensUnread: 1, withOwner: 1 },

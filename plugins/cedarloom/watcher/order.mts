@@ -11,12 +11,12 @@ export type Work = (typeof WORK)[number];
 export const PRIORITY = ['high', 'normal', 'low'] as const;
 export type Priority = (typeof PRIORITY)[number];
 // How much the watcher asks the owner in a repository, the strictest first: strict for every stop; balanced and autonomous take a
-// recorded default for a capped worker's clean pull request, a failed build run (one retry) and answered review bot threads.
+// recorded default for a capped worker's pull request without a red check, a failed build run (one retry) and answered review bot threads.
 export const OWNER_ASK = ['strict', 'balanced', 'autonomous'] as const;
 export type OwnerAsk = (typeof OWNER_ASK)[number];
 
-// queued: a ready issue's position in the owner's queue, before every issue not queued; tier: a ready issue's place by its labels and
-// files (ready.mts tier), 0 for other work; age: when its pull request or issue was opened (ISO), empty where there is none, which
+// queued: a ready issue's position in the owner's queue, before every issue not queued; tier: a ready issue's place by its priority
+// label (ready.mts tier), 0 for other work; age: when its pull request or issue was opened (ISO), empty where there is none, which
 // keeps the order the poll found them in.
 export type Start = { work: Work; queued?: number; priority: Priority; tier: number; age: string };
 const queued = (s: Start) => s.queued ?? Number.MAX_SAFE_INTEGER;

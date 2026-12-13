@@ -22,6 +22,12 @@ export const parked = (pr: Pick<Pr, 'isDraft' | 'labels'>) => pr.isDraft && pr.l
 // The reason of the follow-up that resumes a parked draft.
 const RESUME = 'parked, and no other open pull request changes its hot files';
 export const PAUSED = 'paused (watch.paused)';
+
+// Text quoted in a post or a brief, fenced by more backticks than any line holds, so no line ends the fence or mentions anyone.
+export const fenced = (text: string) => {
+  const fence = '`'.repeat(Math.max(3, ...[...text.matchAll(/`+/g)].map((m) => m[0].length + 1)));
+  return `${fence}text\n${text}\n${fence}`;
+};
 // release-please's head branches: a release is the owner's to merge (merge.mjs keeps the same rule).
 const RELEASE_BRANCH = 'release-please--';
 const COUNT = /^CedarLoom follow-up \d+ of \d+\b/;
@@ -169,12 +175,10 @@ export function capStopped(texts: Text[], self: string, needsOwner: NeedsOwner, 
 }
 
 // Whether the stop of a worker past its usage cap takes the default in place of needs-owner: above strict, on a pull request read as
-// it ends that is green, clean (GitHub's merge gate passes), without needs-owner and with no open review thread (threads: their count).
-// The pull request then merges by the usual rules.
-export function capDefault(ownerAsk: OwnerAsk, pr: Pick<Pr, 'statusCheckRollup' | 'mergeStateStatus' | 'labels'>, threads: number): boolean {
-  const checks = checkStates(pr.statusCheckRollup);
-  return ownerAsk !== 'strict' && checks.length > 0 && checks.every((x) => x.state === 'green') && pr.mergeStateStatus === 'CLEAN' && !labelled(pr) && threads === 0;
-}
+// it ends without needs-owner and without a red check. The usual rules (decide) then hold it: it waits for pending checks, gets
+// follow-ups for a conflict or review bot threads, goes to the owner for what is the owner's at every level, and merges once green.
+export const capDefault = (ownerAsk: OwnerAsk, pr: Pick<Pr, 'statusCheckRollup' | 'labels'>) =>
+  ownerAsk !== 'strict' && !labelled(pr) && !checkStates(pr.statusCheckRollup).some((x) => x.state === 'red');
 
 // The replies to question: a person's text after it (the repository owner, a member or collaborator with write access), never a
 // trustedAuthors-only login's or agent text.

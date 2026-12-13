@@ -82,7 +82,7 @@ flowchart TD
   order["Start order: fixes and follow-ups, then the queue, repository priority, cl:p label, age"]
   ready{"Marked ready by a writer, and the body passes the ready check?"}
   blocked{"Does an open issue block it?"}
-  hot{"Does an open pull request change a hot file it names, or an issue picked before it name one?"}
+  hot{"Does an open pull request, a starting worker or an issue picked before it change a file it names?"}
   room{"Room under the worker cap and the host, owner and repository limits?"}
   start["A build worker starts; the issue gets cl:session"]
   order --> ready
@@ -90,7 +90,7 @@ flowchart TD
   ready -- "yes" --> blocked
   blocked -- "yes" --> waitBlocked["Waits until its blockers close"]
   blocked -- "no" --> hot
-  hot -- "yes" --> waitHot["Waits for that pull request or issue"]
+  hot -- "yes" --> waitHot["Waits for that pull request, worker or issue"]
   hot -- "no" --> room
   room -- "no" --> held["Held, read again on the next poll"]
   room -- "yes" --> start
@@ -98,7 +98,7 @@ flowchart TD
 
 Each step names the part that takes it.
 
-1. **Ready.** You label an issue `cl:ready` in a repository where `readyIssues` is on. The watcher picks it when the labeler has write access, its body passes the ready check, no open issue blocks it and no open pull request changes a hot file it names ([Ready issues](watcher-start-order.md#ready-issues)).
+1. **Ready.** You label an issue `cl:ready` in a repository where `readyIssues` is on. The watcher picks it when the labeler has write access, its body passes the ready check, no open issue blocks it, each item of its Starts after line has passed or merged and no open pull request, starting worker or earlier pick changes a file it names ([Ready issues](watcher-start-order.md#ready-issues)).
 2. **Order and room.** The watcher puts every start of the poll in one [start order](watcher-start-order.md#start-order): red default branch fixes, alert fixes and follow-ups go before ready issues. Each start needs room under the [worker cap](watcher-start-order.md#worker-cap) and the [limits per scope](watcher-start-order.md#limits-per-scope).
 3. **Brief.** The watcher reads the issue's trusted text and fills the [worker brief](../plugins/cedarloom/instructions/worker.md) in code (`watcher/ready.mts`). An issue whose body's author is not trusted starts nothing.
 4. **Worker.** The watcher starts one build worker per issue with the adapter's `start` and claims the issue with `cl:session`. The adapter creates a worktree on a new branch and runs the host's CLI with the prompt to read `.cedarloom/brief.md`.
