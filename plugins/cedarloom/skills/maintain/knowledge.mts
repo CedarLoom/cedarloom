@@ -5,9 +5,9 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { appendFileSync, chmodSync, closeSync, constants, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
-import { dirname, join, posix, relative, resolve, sep } from 'node:path';
+import { dirname, join, posix, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { GIT, NO_FSMONITOR, gitOptions } from '../audit/token-budget.mts';
+import { GIT, NO_FSMONITOR, gitOptions, trackedAt } from '../audit/token-budget.mts';
 
 const KINDS = ['verdicts', 'tests', 'architecture', 'tools', 'questions', 'coverage', 'baseline'];
 const VERDICTS: unknown[] = ['open', 'approved', 'fixed', 'kept', 'rejected', 'issue'];
@@ -97,16 +97,7 @@ function refuseShared(root: string) {
     try { link = lstatSync(join(root, rel)).isSymbolicLink(); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; }
     if (link) throw new Refused(`${rel} is a link`);
   }
-  // A path as written and as stored on disk: a case-insensitive or HFS+ file system opens .CedarLoom or a name with an ignored character at it.
-  const real = realpathSync.native(root);
-  const names = (rel: string) => {
-    try { return [rel, relative(real, realpathSync.native(join(root, rel))).split(sep).join('/')]; } catch (e) { const { code } = e as NodeJS.ErrnoException; if (code === 'ENOENT' || code === 'ENOTDIR') return [rel]; throw e; }
-  };
-  const folders = names('.cedarloom').map((p) => p.toLowerCase());
-  const bases = names(BASE).map((p) => p.toLowerCase());
-  // --no-literal-pathspecs: GIT_LITERAL_PATHSPECS in the environment makes git refuse --icase-pathspecs.
-  const tracked = git(root, '--no-literal-pathspecs', '--icase-pathspecs', 'ls-files', '-z', '--', ...new Set([...folders, ...bases])).split('\0');
-  const hit = tracked.find((p) => folders.includes(p.toLowerCase()) || bases.some((b) => p.toLowerCase() === b || p.toLowerCase().startsWith(`${b}/`)));
+  const hit = trackedAt(root, BASE);
   if (hit) throw new Refused(`${hit} is tracked`);
 }
 

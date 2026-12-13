@@ -65,6 +65,16 @@ test('prepare keeps the folder out of git and refuses a link or tracked files', 
   execFileSync(GIT, ['-C', tracked, 'add', '-f', '.cedarloom/scout/sources.md']);
   assert.throws(() => prepare(tracked), Refused);
 
+  const otherCase = repo();
+  mkdirSync(join(otherCase, '.CedarLoom/Scout'), { recursive: true });
+  writeFileSync(join(otherCase, '.CedarLoom/Scout/sources.md'), '## Sources\n');
+  execFileSync(GIT, ['-C', otherCase, 'add', '-f', '.CedarLoom/Scout/sources.md']);
+  assert.throws(() => prepare(otherCase), /\.CedarLoom\/Scout\/sources\.md is tracked/);
+
+  const submodule = repo();
+  execFileSync(GIT, ['-C', submodule, 'update-index', '--add', '--cacheinfo', `160000,${'a'.repeat(40)},.cedarloom`]);
+  assert.throws(() => prepare(submodule), /\.cedarloom is tracked/);
+
   const linkExclude = repo();
   const target = join(linkExclude, 'target.txt');
   writeFileSync(target, 'keep\n');

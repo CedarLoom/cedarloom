@@ -134,6 +134,23 @@ const gitEnv = () => {
 export const NO_FSMONITOR = ['-c', 'core.fsmonitor=false'];
 export const gitOptions = () => ({ env: gitEnv(), windowsHide: true, timeout: 60_000, killSignal: 'SIGKILL' as const });
 
+// A file git tracks at a folder above `base` or at or under `base` (a relative path), or undefined. Matched without regard to case,
+// and by each path as written and as stored on disk: a case-insensitive or HFS+ file system opens .CedarLoom or a name with an
+// ignored character at the same folder.
+export function trackedAt(root: string, base: string) {
+  if (!GIT) throw new Error('git is not in the macOS developer tools, /usr/bin, /usr/local/bin, /opt/homebrew/bin or Program Files');
+  const real = realpathSync.native(root);
+  const names = (rel: string) => {
+    try { return [rel, relative(real, realpathSync.native(join(root, rel))).split(sep).join('/')]; } catch (e) { const { code } = e as NodeJS.ErrnoException; if (code === 'ENOENT' || code === 'ENOTDIR') return [rel]; throw e; }
+  };
+  const parts = base.split('/');
+  const above = parts.slice(0, -1).flatMap((_, i) => names(parts.slice(0, i + 1).join('/'))).map((p) => p.toLowerCase());
+  const bases = names(base).map((p) => p.toLowerCase());
+  // --no-literal-pathspecs: GIT_LITERAL_PATHSPECS in the environment makes git refuse --icase-pathspecs.
+  const tracked = execFileSync(GIT, [...NO_FSMONITOR, '-C', root, '--no-literal-pathspecs', '--icase-pathspecs', 'ls-files', '-z', '--', ...new Set([...above, ...bases])], { ...gitOptions(), encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).split('\0');
+  return tracked.find((p) => p && (above.includes(p.toLowerCase()) || bases.some((b) => p.toLowerCase() === b || p.toLowerCase().startsWith(`${b}/`))));
+}
+
 // Whether `dir` or a folder above it holds a .git entry, intact or not.
 const gitAtOrAbove = (dir: string): boolean => existsSync(join(dir, '.git')) || (dirname(dir) !== dir && gitAtOrAbove(dirname(dir)));
 

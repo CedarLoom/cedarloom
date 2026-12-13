@@ -7,7 +7,7 @@ import { appendFileSync, closeSync, constants, fstatSync, lstatSync, mkdirSync, 
 import { isIP } from 'node:net';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { GIT, NO_FSMONITOR, gitOptions } from '../audit/token-budget.mts';
+import { GIT, NO_FSMONITOR, gitOptions, trackedAt } from '../audit/token-budget.mts';
 
 export class Refused extends Error {}
 export class BadInput extends Error {}
@@ -46,7 +46,8 @@ export function prepare(root: string): string {
   const dir = join(root, BASE);
   for (const rel of ['.cedarloom', BASE]) if (isLink(join(root, rel))) throw new Refused(`${rel} is a link`);
   for (const name of list(dir)) if (isLink(join(dir, name))) throw new Refused(`${BASE}/${name} is a link`);
-  if (git(root, 'ls-files', '--', BASE)) throw new Refused(`${BASE} holds tracked files`);
+  const hit = trackedAt(root, BASE);
+  if (hit) throw new Refused(`${hit} is tracked`);
   // mode applies to a new folder only; no chmod of an existing one, since a swapped parent link would redirect it.
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   if (!ignored(root)) {
