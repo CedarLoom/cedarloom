@@ -125,6 +125,12 @@ test('orca adapter: cleanup refuses a live worker, unpushed work and command-run
   assert.match(refused.stderr, /core\.sshcommand/);
   assert.equal(existsSync(worktree), true);
   git(repo, 'config', '--unset', 'core.sshCommand');
+  // So does one that lets a fetch, with its credential, reach a host it does not verify.
+  git(repo, 'config', 'http.sslVerify', 'false');
+  const unverified = spawnSync(process.execPath, [SCRIPT, 'cleanup', job], { env: adapter.env, encoding: 'utf8' });
+  assert.equal(unverified.status, 2);
+  assert.match(unverified.stderr, /http\.sslverify/);
+  git(repo, 'config', '--unset', 'http.sslVerify');
 
   assert.deepEqual(adapter('cleanup', job), { code: 0, out: { job, removed: true, containers: { stopped: [], removed: [], images: [], kept: [] } } });
   assert.equal(existsSync(worktree), false);

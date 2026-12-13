@@ -8,6 +8,7 @@ import { delimiter, dirname, isAbsolute, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { refuseUntrustedHooks } from './codex-trust.mts';
 import { prompt, refuseBranchHooks, workerOf } from './hosts.mts';
+import { RUNS } from '../watcher/delete-branch.mjs';
 import { jobContainers, readBrief, readResult, removeContainers, RESULT, type Containers, type Result } from './plain.mts';
 
 // worktree is empty and t3Branch null until T3 Code reports them.
@@ -53,10 +54,8 @@ const run = (cwd: string, file: string, args: string[], input?: number | string,
 // The worker shares the repository's git config: no hook, fsmonitor, replace ref or lazy fetch it configured runs here.
 // core.hooksPath does not reach a hook that git config defines (git 2.54), so each hook.<name> is turned off as well.
 const PROMISOR = /^(?:remote\.(.+)\.(?:promisor|partialclonefilter)|extensions\.partialclone)$/is;
-// Settings of the repository's own config that run a command or send a fetch elsewhere: a worker can write them, and git here runs outside its sandbox.
 // An origin URL of the form <transport>::<address>, or with a scheme git has no transport of its own for, makes fetch run git-remote-<transport> (transport_get in git's transport.c).
 const HELPER = /^(?:[a-z][a-z0-9+.-]*::|(?!(?:https?|ftps?|ssh|git|file|git\+ssh|ssh\+git):\/\/)[a-z][a-z0-9+.-]*:\/\/)/i;
-const RUNS_COMMAND = /^(filter\..*\.(clean|smudge|process)|diff\.external|diff\..*\.(textconv|command)|url\..*\.(insteadof|pushinsteadof)|remote\..*\.(uploadpack|receivepack|proxy|vcs)|protocol\..*allow|core\.(sshcommand|gitproxy|pager|askpass|alternaterefscommand)|credential\..*|include(if)?\..*)$/is;
 const gitWith = (input: string, dir: string, ...args: string[]) => {
   const base = ['--no-replace-objects', '-C', dir, '-c', `core.hooksPath=${devNull}`, '-c', 'core.fsmonitor=false', '-c', 'protocol.ext.allow=never'];
   const gitFile = program('git');
@@ -68,9 +67,9 @@ const gitWith = (input: string, dir: string, ...args: string[]) => {
   });
   const keys = settings.map(({ key }) => key);
   if (keys.some((key) => PROMISOR.test(key))) throw new Error('git config names a promisor remote or a partial clone filter, whose lazy fetch can run a command');
-  const own = settings.find(({ scope, key }) => (scope === 'local' || scope === 'worktree') && RUNS_COMMAND.test(key));
+  const own = settings.find(({ scope, key }) => (scope === 'local' || scope === 'worktree') && RUNS.test(key));
   // Only the section and the name: a subsection can hold a URL with a token in it.
-  if (own) throw new Error(`the repository's git config sets ${own.key.replace(/^([^.]+)\..+\.([^.]+)$/s, '$1.*.$2')}, which can run a command; remove it to go on`);
+  if (own) throw new Error(`the repository's git config sets ${own.key.replace(/^([^.]+)\..+\.([^.]+)$/s, '$1.*.$2')}, which can make git run a command or fetch from elsewhere; remove it to go on`);
   if (settings.some(({ key, value }) => key === 'remote.origin.url' && HELPER.test(value))) throw new Error('remote.origin.url names a remote helper, which git runs as a command');
   const hooks = [...new Set(keys.map((key) => /^hook\.(.+)\.[^.]+$/is.exec(key)?.[1]).filter((name) => name !== undefined))];
   // -c splits at the first =, so such a name could not be turned off.

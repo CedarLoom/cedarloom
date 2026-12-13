@@ -8,6 +8,7 @@ import { delimiter, dirname, isAbsolute, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { refuseUntrustedHooks } from './codex-trust.mts';
 import { prompt as firstPrompt, refuseBranchHooks, workerOf } from './hosts.mts';
+import { RUNS } from '../watcher/delete-branch.mjs';
 import { jobContainers, readBrief, readResult, removeContainers, RESULT, type Result } from './plain.mts';
 
 type Job = { job: string; repo: string; worktreeId: string; worktree: string; paneKey: string; branch: string; stopped: boolean };
@@ -45,8 +46,6 @@ const run = (cmd: string, args: string[], env: NodeJS.ProcessEnv) =>
 
 // A worker shares the repository's git config: no hook, fsmonitor, replace ref, ext:: transport or lazy fetch it configured runs here. core.hooksPath does not reach a hook that git config defines (git 2.54), so each hook.<name> is turned off as well.
 const PROMISOR = /^(?:remote\..+\.(?:promisor|partialclonefilter)|extensions\.partialclone)$/is;
-// Settings of the repository's own config (local or worktree scope, which the worker can write) that run a command in status, fetch or worktree remove, or send origin's fetch elsewhere.
-const RUNS = /^(?:url\..*\.(?:insteadof|pushinsteadof)|remote\.origin\.(?:uploadpack|receivepack|proxy|vcs)|core\.(?:sshcommand|gitproxy|askpass|alternaterefscommand)|credential\..*|include(?:if)?\..*|filter\..*\.(?:clean|smudge|process))$/is;
 // An origin URL of the form <transport>::<address>, or with a scheme git has no transport of its own for, makes fetch run git-remote-<transport> (transport_get in git's transport.c).
 const HELPER = /^(?:[a-z][a-z0-9+.-]*::|(?!(?:https?|ftps?|ssh|git|file|git\+ssh|ssh\+git):\/\/)[a-z][a-z0-9+.-]*:\/\/)/i;
 const git = (dir: string, ...args: string[]) => {

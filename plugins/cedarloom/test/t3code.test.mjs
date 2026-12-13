@@ -92,6 +92,14 @@ test('cleanup refuses a running worker and unpushed work, then removes the workt
   assert.equal(git(repo, 'for-each-ref', '--format=%(refname)', 'refs/t3/'), 'refs/t3/orchestration-v2/checkpoints/OGFkNjM2ZTg4OGE0NTJiYjUyNDM4MzExNWM4ZTE4ZWI/ordinal/0');
 });
 
+test('start refuses a proxy the worker could set in the shared git config, before its fetch', () => {
+  const { repo, brief, git, adapter } = setup();
+  git(repo, 'config', 'http.proxy', 'http://127.0.0.1:9');
+  const r = spawnSync(process.execPath, [SCRIPT, 'start', '--host', 'claude', '--repo', repo, '--branch', 'main', '--brief-file', brief], { env: adapter.env, encoding: 'utf8' });
+  assert.equal(r.status, 2);
+  assert.match(r.stderr, /http\.proxy/);
+});
+
 test('start refuses an unknown permission mode and starts the thread with a known one', () => {
   const { repo, brief, adapter } = setup();
   const start = (mode) => spawnSync(process.execPath, [SCRIPT, 'start', '--host', 'claude', '--repo', repo, '--base', 'main', '--branch', 'feat/x', '--brief-file', brief, '--permission-mode', mode], { env: adapter.env }).status;
