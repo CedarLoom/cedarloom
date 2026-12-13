@@ -351,13 +351,14 @@ export function template(kind: 'pr' | 'issue', owner: string | undefined, folder
   }
 }
 
-// The owner of the checkout's GitHub origin, undefined without one.
+// The owner of the checkout's GitHub origin, undefined without one: an scp-like remote (git@github.com:owner/repo) or a URL whose
+// host is github.com.
 const originOwner = (folder: string) => {
   const git = program('git');
   if (!git) return undefined;
   try {
     const url = execFileSync(git, ['-C', folder, 'remote', 'get-url', 'origin'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 10_000, killSignal: 'SIGKILL', windowsHide: true });
-    return /github\.com[:/]([A-Za-z0-9][A-Za-z0-9-]{0,38})\//i.exec(url)?.[1];
+    return /^(?:[\w.-]+@github\.com:|(?:https?|ssh|git):\/\/(?:[^@/\s]+@)?github\.com(?::\d+)?\/)([A-Za-z0-9][A-Za-z0-9-]{0,38})\//i.exec(url.trim())?.[1];
   } catch {
     // No repository, or one without an origin.
     return undefined;
@@ -366,10 +367,15 @@ const originOwner = (folder: string) => {
 
 const FENCE = /^\s*(?:```|~~~)/;
 const HEADING = /^#{1,6}[ \t]+(.*?)[ \t#]*$/;
-// The sections of a template: each heading line outside code, the template's text under it and the line that ends it (the next heading).
+// The name of a template's text above its first heading, as a section of its own.
+const TOP = '(top)';
+// A section the fields may add where the template lacks it: the done rows.
+const ADDED = 'Done when';
+// The sections of a template: the text above its first heading (TOP, line -1), where it holds any, then each heading line outside
+// code; each with the template's text under it and the line that ends it (the next heading).
 export const sections = (template: string) => {
-  const lines = template.split('\n');
-  const found: { heading: string; line: number; end: number }[] = [];
+  const lines = template.replace(/\r\n?/g, '\n').split('\n');
+  const found: { heading: string; line: number; end: number }[] = [{ heading: TOP, line: -1, end: lines.length }];
   let fence = false;
   lines.forEach((line, i) => {
     if (FENCE.test(line)) fence = !fence;
@@ -379,26 +385,30 @@ export const sections = (template: string) => {
     if (last) last.end = i;
     found.push({ heading, line: i, end: lines.length });
   });
-  return found.map((section) => ({ ...section, text: lines.slice(section.line + 1, section.end).join('\n').trim() }));
+  return found.map((section) => ({ ...section, text: lines.slice(section.line + 1, section.end).join('\n').trim() })).filter((section) => section.line >= 0 || section.text !== '');
 };
 
-// The template with the text under each heading that values name (case aside) replaced by its value; a section the values leave out
-// keeps the template's text, where check finds a closing line left empty. A name no heading has adds its section at the end, as a
-// Done when part the template lacks.
+// The template with the text of each section that values name (case aside) replaced by its value; a section the values leave out
+// keeps the template's text, where check finds a closing line left empty. A Done when part the template lacks is added at the end;
+// any other name the template has no section of is a problem.
 export function fillTemplate(template: string, values: Values): { text: string; problems: [] } | { text: null; problems: string[] } {
-  const problems = Object.entries(values).filter(([, value]) => !isText(value)).map(([name]) => `${name}: a text`);
-  if (problems.length) return { text: null, problems };
   const key = (name: string) => name.trim().toLowerCase();
-  const given = new Map(Object.entries(values).map(([name, value]) => [key(name), (value as string).trim()]));
   const parts = sections(template);
-  const lines = template.split('\n');
-  const out = lines.slice(0, parts[0]?.line ?? lines.length);
-  for (const part of parts) {
+  const has = (name: string) => parts.some((part) => key(part.heading) === key(name));
+  const problems = Object.entries(values).flatMap(([name, value]) => [
+    ...(has(name) || key(name) === key(ADDED) ? [] : [`${name}: no section of the template, whose sections are ${parts.map((part) => part.heading).join(', ')}`]),
+    ...(isText(value) ? [] : [`${name}: a text`]),
+  ]);
+  if (problems.length) return { text: null, problems };
+  const given = new Map(Object.entries(values).map(([name, value]) => [key(name), (value as string).trim()]));
+  const lines = template.replace(/\r\n?/g, '\n').split('\n');
+  const out = parts.flatMap((part) => {
     const value = given.get(key(part.heading));
-    out.push(...(value === undefined ? lines.slice(part.line, part.end) : [lines[part.line] ?? '', '', value, '']));
-  }
-  const added = Object.entries(values).filter(([name]) => !parts.some((part) => key(part.heading) === key(name)));
-  return { text: [out.join('\n').trimEnd(), ...added.map(([name, value]) => `## ${name.trim()}\n\n${(value as string).trim()}`)].filter(Boolean).join('\n\n') + '\n', problems: [] };
+    if (value === undefined) return lines.slice(Math.max(part.line, 0), part.end);
+    return part.line < 0 ? [value, ''] : [lines[part.line] ?? '', '', value, ''];
+  });
+  const added = has(ADDED) ? undefined : given.get(key(ADDED));
+  return { text: [out.join('\n').trimEnd(), added !== undefined && `## ${ADDED}\n\n${added}`].filter(Boolean).join('\n\n') + '\n', problems: [] };
 }
 
 // A pull request body in one call: the checkout's template, else the owner's default, filled from values keyed by its headings and

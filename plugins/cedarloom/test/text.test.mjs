@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { check as lint, fill, redFirst, template } from '../skills/workflow/text.mts';
+import { check as lint, fill, fillTemplate, redFirst, template } from '../skills/workflow/text.mts';
 
 const problems = (kind, values) => fill(kind, values).problems;
 const check = (text, template) => lint(text, template).problems;
@@ -194,6 +194,12 @@ test('text pr one call fills the repository template by its headings, adds a sec
   assert.equal(readFileSync(join(root, 'out.md'), 'utf8'), '## Summary\n\nThe theme turns dark.\n\n## Linked issue\n\nCloses acme/app#7\n\n## Done when\n\n- **Met:** Dark.\n- **Met:** Contrast.\n- **Met:** Logo.\n');
   assert.equal(spawnSync(process.execPath, [text, 'check', 'out.md', '.github/pull_request_template.md', '--issue', 'issue.md'], { cwd: root }).status, 0);
   rmSync(root, { recursive: true });
+});
+
+test('a template fill reaches the text above the first heading, reads Windows line ends and refuses a name without a section', () => {
+  const crlf = 'Closes #\r\n\r\n## Summary\r\n\r\n<!-- What. -->\r\n';
+  assert.deepEqual(fillTemplate(crlf, { '(top)': 'Closes acme/app#7', summary: 'Dark.' }), { text: 'Closes acme/app#7\n\n## Summary\n\nDark.\n', problems: [] });
+  assert.deepEqual(fillTemplate(crlf, { Sumary: 'Dark.' }).problems, ['Sumary: no section of the template, whose sections are (top), Summary']);
 });
 
 test('template takes the checkout\'s own, else the owner\'s default, and says why there is none', () => {
