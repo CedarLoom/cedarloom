@@ -11,10 +11,12 @@ const dir = join(root, 'state', 'cedarloom', 'watcher');
 mkdirSync(dir, { recursive: true });
 mkdirSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom'), { recursive: true });
 // o/a is listed first; one worker at most, which a running worker elsewhere takes.
-writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, watch: { repos: { 'o/a': { path: join(root, 'a') }, 'o/r': { path: join(root, 'r') } } } }));
+writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, merge: true, watch: { repos: { 'o/a': { path: join(root, 'a') }, 'o/r': { path: join(root, 'r') } } } }));
 
 const RED = 'b'.repeat(40);
 const HEAD = 'c'.repeat(40);
+const FIX_HEAD = 'e'.repeat(40);
+const STALE_HEAD = 'f'.repeat(40);
 // gh: o/r's default branch is red at RED, o/a's is green and o/a has pull request #1 with a failed check; o/r's owner issue #4 is open
 // and no pull request has a red fix branch. Each call is logged with its input on one line (only shell builtins: PATH holds bin alone).
 const bin = join(root, 'bin');
@@ -23,11 +25,12 @@ const calls = join(root, 'gh.log');
 // o/r's completed runs on main, one JSON line each, and the watcher's issues titled "Workflow failed", as each test sets them.
 // o/r's head state is the stateFile's.
 // The runs of RED that did not pass, one JSON line each, as a test sets them.
-const runsFile = join(root, 'runs'), issuesFile = join(root, 'issues'), stateFile = join(root, 'head'), redRunsFile = join(root, 'red-runs');
+const runsFile = join(root, 'runs'), issuesFile = join(root, 'issues'), stateFile = join(root, 'head'), redRunsFile = join(root, 'red-runs'), prsFile = join(root, 'prs');
 writeFileSync(runsFile, '');
 writeFileSync(redRunsFile, '');
 writeFileSync(stateFile, 'FAILURE');
 writeFileSync(issuesFile, '[]');
+writeFileSync(prsFile, '[]');
 // The watcher's issues titled "Main red at bbbbbbb", and issue 9's last comment, as a test sets them.
 const ownFile = join(root, 'own'), commentFile = join(root, 'comment');
 writeFileSync(ownFile, '[]');
@@ -45,6 +48,10 @@ case "$*" in
   *defaultBranchRef*name=r) echo '${repo('r', `'"$state"'`)}' ;;
   *defaultBranchRef*name=a) echo '${repo('a', 'SUCCESS')}' ;;
   "pr list -R o/a --state open"*) echo '[{"number":1,"url":"https://github.com/o/a/pull/1","title":"x","author":{"login":"me"},"headRefName":"feat/1-x","headRefOid":"${HEAD}","baseRefName":"main","isDraft":false,"isCrossRepository":false,"labels":[],"mergeable":"MERGEABLE","mergeStateStatus":"CLEAN","reviewDecision":"","statusCheckRollup":[{"name":"checks","workflowName":"ci","status":"COMPLETED","conclusion":"FAILURE"}],"updatedAt":"2026-12-09T00:00:00Z"}]' ;;
+  "pr list -R o/r --state open"*) while IFS= read -r l || [ -n "$l" ]; do printf '%s\\n' "$l"; done < '${prsFile}' ;;
+  "api repos/o/r/compare/${RED}...${FIX_HEAD}?per_page=1 --jq .status") echo ahead ;;
+  "api repos/o/r/compare/${RED}...${STALE_HEAD}?per_page=1 --jq .status") echo diverged ;;
+  "api repos/o/r/commits/"*" --jq .commit.committer.date") echo 2026-12-09T00:00:00Z ;;
   "api repos/o/r/actions/runs?branch=main&"*) while IFS= read -r l; do echo "$l"; done < '${runsFile}' ;;
   *'in:title "Workflow failed"'*|'issue list -R o/r --state open --search in:title "Main red at" '*) while IFS= read -r l || [ -n "$l" ]; do printf '%s\\n' "$l"; done < '${issuesFile}' ;;
   "api --paginate repos/o/r/actions/workflows?per_page=100"*) echo 9 ;;
@@ -57,7 +64,7 @@ case "$*" in
   "issue view 9 -R o/r --json comments"*) while IFS= read -r l || [ -n "$l" ]; do echo "$l"; done < '${commentFile}' ;;
   "pr list"*|"issue list"*) echo '[]' ;;
   "issue create -R o/r"*) echo https://github.com/o/r/issues/5 ;;
-  "issue view 4 -R o/r --json state"|"issue view 6 -R o/r --json state") echo '{"state":"OPEN"}' ;;
+  "issue view 4 -R o/r --json state"|"issue view 5 -R o/r --json state"|"issue view 6 -R o/r --json state") echo '{"state":"OPEN"}' ;;
   *) ;;
 esac
 `, { mode: 0o755 });
@@ -73,13 +80,13 @@ const busy = { job: 'busy', runtime, repo: 'o/x', pr: 3, followUp: true, branch:
 const jobs = (list) => writeFileSync(join(dir, 'jobs.json'), JSON.stringify(list));
 const memory = (red) => ({ scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), readyWaits: new Map(), labelers: new Map(), red, empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), refused: new Set(), machine: { incident: null } });
 // The log lines of one cycle, and the gh calls it made.
-const run = (red) => {
+const run = (red, mem = memory(red)) => {
   writeFileSync(calls, '');
   const lines = [];
   const log = console.log;
   console.log = (line) => lines.push(String(line).slice(25));
-  try { cycle(memory(red)); } finally { console.log = log; }
-  return { lines, gh: readFileSync(calls, 'utf8') };
+  try { cycle(mem); } finally { console.log = log; }
+  return { lines, gh: readFileSync(calls, 'utf8'), mem };
 };
 const { cycle } = await import('../watcher/cedarloom.mts');
 
@@ -184,5 +191,64 @@ test('watcher red default branch: the same commit red again reopens the Main red
     assert.doesNotMatch(gh, /^issue (reopen|edit) 9 /m);
   } finally {
     writeFileSync(ownFile, '[]');
+  }
+});
+
+test('watcher red default branch: adopts a green fix pull request containing the red commit, ignores one without it, and falls back on failure or close', () => {
+  const pr = (number, headRefOid, conclusion = 'SUCCESS') => ({
+    number,
+    url: `https://github.com/o/r/pull/${number}`,
+    title: `fix ${number}`,
+    author: { login: 'me' },
+    headRefName: `fix/${number}`,
+    headRefOid,
+    baseRefName: 'main',
+    isDraft: false,
+    isCrossRepository: false,
+    labels: [],
+    mergeable: 'MERGEABLE',
+    mergeStateStatus: 'CLEAN',
+    reviewDecision: '',
+    statusCheckRollup: [{ name: 'checks', workflowName: 'ci', status: 'COMPLETED', conclusion, startedAt: '2026-12-09T00:00:00Z', completedAt: '2026-12-09T00:01:00Z' }],
+    createdAt: '2026-12-09T00:00:00Z',
+    updatedAt: '2026-12-09T00:01:00Z',
+  });
+  try {
+    // A green pull request whose head does not contain RED is not adopted: it waits on the red hold and the fix worker queues.
+    jobs([busy]);
+    writeFileSync(prsFile, JSON.stringify([pr(2, STALE_HEAD)]));
+    const stale = run(new Map());
+    assert.ok(stale.lines.some((l) => l.startsWith('o/r main: red at bbbbbbb, merges held, the fix waits: ')), stale.lines.join('\n'));
+    assert.ok(stale.lines.includes('o/r#2: wait: main is red at bbbbbbb, only its fix merges'), stale.lines.join('\n'));
+    assert.ok(stale.lines.includes('o/a#1: follow-up held: the fix of red o/r goes first, behind o/r main'), stale.lines.join('\n'));
+
+    // A green pull request whose head contains RED is adopted: no fix worker starts or holds other repositories, the owner issue and log name it, and it passes the red hold.
+    jobs([busy]);
+    writeFileSync(prsFile, JSON.stringify([pr(2, STALE_HEAD), pr(3, FIX_HEAD)]));
+    const adopted = run(new Map());
+    assert.ok(adopted.lines.includes('o/r main: red at bbbbbbb, merges held, adopted #3 as the fix, owner issue #5'), adopted.lines.join('\n'));
+    const created = adopted.gh.split('\n').find((l) => l.startsWith('issue create -R o/r --title Main red at bbbbbbb '));
+    assert.match(created, /adopted #3 as the fix/);
+    assert.ok(adopted.lines.includes('o/r#3: wait: green, merges once still green 3 minutes after it was first seen green'), adopted.lines.join('\n'));
+    assert.ok(adopted.lines.includes('o/r#2: wait: main is red at bbbbbbb, only its fix merges'), adopted.lines.join('\n'));
+    assert.ok(!adopted.lines.some((l) => l.includes('the fix of red')), adopted.lines.join('\n'));
+
+    // If the adopted pull request fails a check, adoption drops and the fix worker queues as today.
+    writeFileSync(prsFile, JSON.stringify([pr(2, STALE_HEAD), pr(3, FIX_HEAD, 'FAILURE')]));
+    const failed = run(new Map(), adopted.mem);
+    assert.ok(failed.lines.some((l) => l.startsWith('o/r main: red at bbbbbbb, merges held, the fix waits: ')), failed.lines.join('\n'));
+    assert.match(failed.gh, /^issue edit 5 -R o\/r .*cedarloom\/red-bbbbbbb/m);
+
+    // If an adopted pull request closes, the fix worker queues as today too.
+    jobs([busy]);
+    writeFileSync(prsFile, JSON.stringify([pr(3, FIX_HEAD)]));
+    const again = run(new Map());
+    assert.ok(again.lines.includes('o/r main: red at bbbbbbb, merges held, adopted #3 as the fix, owner issue #5'), again.lines.join('\n'));
+    writeFileSync(prsFile, '[]');
+    const closed = run(new Map(), again.mem);
+    assert.ok(closed.lines.some((l) => l.startsWith('o/r main: red at bbbbbbb, merges held, the fix waits: ')), closed.lines.join('\n'));
+    assert.match(closed.gh, /^issue edit 5 -R o\/r .*cedarloom\/red-bbbbbbb/m);
+  } finally {
+    writeFileSync(prsFile, '[]');
   }
 });
