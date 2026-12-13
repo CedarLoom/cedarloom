@@ -25,7 +25,7 @@ export const paths = (body: string): string[] =>
   [...new Set(body.split(/[^\w./@+-]+/).map((t) => t.replace(/^.*?\/(?:blob|tree)\/[^/]+\//, '').replace(/^\.?\/+/, '').replace(/[./]+$/, '')).filter((t) => /\/|\.\w+$/.test(t)))];
 
 // The repository's files that the paths named name, from the default branch's files (tracked), built once per read: a path that is
-// one file and the trailing part of no other, else the one file it is the trailing part of. A path with a / that names no file counts
+// one file, else the one file it is the trailing part of. A path with a / that names no file counts
 // as a new file where its folder is a folder of the repository or the trailing part of exactly one. A word that names no file or
 // several, as prose's `e.g` or `and/or`, a link or a bare `index.ts` does, names none.
 export function filesOf(tracked: string[]): (named: string[]) => string[] {
@@ -34,9 +34,9 @@ export function filesOf(tracked: string[]): (named: string[]) => string[] {
   for (const f of tracked) { const n = f.slice(f.lastIndexOf('/') + 1); byName.set(n, [...(byName.get(n) ?? []), f]); }
   const one = (t: string): string[] => {
     const name = t.slice(t.lastIndexOf('/') + 1);
-    const ends = (byName.get(name) ?? []).filter((f) => f.endsWith(`/${t}`));
-    if (ends.length) return ends.length === 1 && !all.has(t) ? ends : [];
     if (all.has(t)) return [t];
+    const ends = (byName.get(name) ?? []).filter((f) => f.endsWith(`/${t}`));
+    if (ends.length) return ends.length === 1 ? ends : [];
     const dir = t.slice(0, t.lastIndexOf('/'));
     if (!t.includes('/') || folders.has(dir)) return t.includes('/') ? [t] : [];
     const deeper = [...folders].filter((d) => d.endsWith(`/${dir}`));

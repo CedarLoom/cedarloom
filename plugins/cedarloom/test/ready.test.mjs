@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { parkedBehind, paths, pick, workerBrief } from '../watcher/ready.mts';
+import { filesOf, parkedBehind, paths, pick, workerBrief } from '../watcher/ready.mts';
 import { SPEC } from './spec.mjs';
 
 const issue = (number, labeler, labels = [], blockers = [], files = [], body = SPEC) => ({ number, labeler, blockers, files, body, labels: labels.map((name) => ({ name })) });
@@ -105,6 +105,13 @@ test('ready: overlap holds an issue while an open pull request, a starting worke
     { number: 6, reason: '#5 changes docs/watcher.md' },
     { number: 8, reason: 'the worker of #2 changes docs/plugins.md' },
   ]);
+});
+
+test('ready: a root file the body names is that file, even beside deeper files of its name; a bare name without a root file and several deeper ones names none', () => {
+  const files = filesOf(['CHANGELOG.md', 'plugins/cedarloom/CHANGELOG.md', 'src/index.ts', 'cli/index.ts']);
+  assert.deepEqual(files(['CHANGELOG.md']), ['CHANGELOG.md']);
+  assert.deepEqual(files(['cedarloom/CHANGELOG.md']), ['plugins/cedarloom/CHANGELOG.md']);
+  assert.deepEqual(files(['index.ts']), []);
 });
 
 test('ready: the paths an issue body names', () => {
