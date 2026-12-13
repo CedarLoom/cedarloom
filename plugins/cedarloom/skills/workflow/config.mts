@@ -46,6 +46,8 @@ const BENCH = /^(?=.*\S)[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}]{1,200}$/u;
 // The hosts a candidate names; a host without a candidate in a role runs its default model there.
 export const HOSTS = ['claude', 'codex', 'antigravity', 'opencode'] as const;
 const HOST_NAMES = { claude: 'Claude', codex: 'Codex', antigravity: 'Antigravity', opencode: 'OpenCode' };
+// The model a role without a candidate on host runs, as the model line and review.mts name it.
+export const defaultModel = (host: Host) => `the ${HOST_NAMES[host]} default model`;
 const DEFAULTS = fileURLToPath(new URL('models.json', import.meta.url));
 const HOST_MODELS = fileURLToPath(new URL('host-models.mts', import.meta.url));
 // The settings a repo layer (local or project) may hold besides models, and those only the user config may hold.
@@ -1250,7 +1252,7 @@ function main() {
   if (repo !== undefined && !REPO_NAME.test(repo)) throw new Refused(`--repo: must name a repository as owner/repo\n${usage}`);
   const lookup = { project: positionals[0] ?? null, repository, repo };
   const { result, warnings } = hook ? leftOut(lookup.project ?? '.', process.env, true) : { result: resolveConfig({ ...lookup, listHosts: true }), warnings: [] };
-  const fallback = `the ${HOST_NAMES[host as Host]} default model`;
+  const fallback = defaultModel(host as Host);
   const model = (c: Candidate | undefined) => (c ? [c.model, c.effort].filter(Boolean).join(' ') : fallback);
   // A role's candidate on the hook's host, without reading usage: a grade's row there, else its first candidate there.
   const here = (r: Role) => { const row = r.grade === undefined ? undefined : result.grades[host as Host]?.[r.grade]; return row ? candidate({ ...row, host: host as Host }) : r.candidates.find((c) => c.host === host); };

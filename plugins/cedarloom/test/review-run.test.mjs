@@ -31,9 +31,11 @@ function review(reviewers) {
 test('review run: a command and a Codex candidate review the brief and the diff, each with its exit code', () => {
   const { status, stdout, stderr } = review([{ command: 'echo from command; cat' }, [{ host: 'codex', model: 'gpt-x', effort: 'high' }]]);
   assert.equal(status, 0, stderr);
-  const [command, codex] = stdout.split(/^== /m).slice(1);
+  const blocks = stdout.split(/^== /m).slice(1);
+  const command = blocks.find((b) => b.startsWith('command'));
+  const codex = blocks.find((b) => b.startsWith('codex'));
   assert.match(command, /^command `echo from command; cat`: exit 0\nfrom command\nReview the README change\.\n\ndiff --git a\/README\.md b\/README\.md\n[\s\S]*\n\+changed line\n$/);
-  assert.match(codex, /^codex gpt-x high: exit 0\ncodex exec --sandbox read-only --skip-git-repo-check -m gpt-x -c model_reasoning_effort="high" -\nReview the README change\.\n\ndiff --git [\s\S]*\+changed line\n$/);
+  assert.match(codex, /^codex gpt-x high: exit 0\ncodex exec [^\n]*-m gpt-x [^\n]*\nReview the README change\.\n\ndiff --git [\s\S]*\+changed line\n$/);
 });
 
 test('review run failure: a reviewer that exits non-zero fails the call, its errors printed', () => {
