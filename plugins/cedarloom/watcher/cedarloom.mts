@@ -1470,8 +1470,15 @@ function pollIssues(repo: string, clone: () => string, base: string, prs: Pr[], 
     if (!issue || !candidate) continue;
     // Checked as its turn comes: the starts before it in the order took their slots.
     queue(poll, startOf(issue, tier(candidate, open)), (hold) => {
-      // It starts on its size's build candidates, where models.build names some.
-      const now = admitted(poll, { build: buildFor(build, size(issue.body)) });
+      // It starts on its size's build candidates, where models.build names some. A size none of whose candidates can run waits alone:
+      // it holds neither a leftover run (hostWaits) nor a scheduled run (readyWaits).
+      const sized = size(issue.body);
+      const own = buildFor(build, sized);
+      if (own !== build && !own.candidates.some((c) => runs(c.host, poll.cfg.workerPermissionMode) && !poll.refused.has(c.host))) {
+        poll.issuesRead.delete(issue.queued === undefined ? repo.toLowerCase() : QUEUE_READ);
+        return hold(`not picked: models.build names no size ${sized} candidate whose host runs a worker in workerPermissionMode ${poll.cfg.workerPermissionMode} and has not refused one since the watcher started`);
+      }
+      const now = admitted(poll, { build: own });
       const limit = now.fits ? scopeHeld(poll, repo, true) : null;
       if (!now.fits || limit) {
         poll.issuesRead.delete(issue.queued === undefined ? repo.toLowerCase() : QUEUE_READ);
