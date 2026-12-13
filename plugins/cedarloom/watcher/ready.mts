@@ -8,7 +8,7 @@ import { fnmatch, NEEDS_OWNER, SESSION } from './watch.mts';
 // An open issue with the ready label, the login of whoever last added that label (from its timeline), or null when no event names one,
 // its open blocking issues (`#12`, or `owner/repo#12` in another repository), the files it names (named) and its body. queued: its
 // position in the owner's local queue, which needs no label: the owner put it there on this machine. files: in a repository with areas,
-// the repository's files it names (files()).
+// the repository's files it names (filesOf).
 export type ReadyIssue = { number: number; labels: { name: string }[]; labeler: string | null; blockers: string[]; named: string[]; files?: string[]; body: string; queued?: number };
 // What changes files now: an open pull request (`#12`) and the files it changes.
 export type Open = { by: string; files: string[] };
@@ -28,16 +28,25 @@ export const paths = (body: string): string[] =>
 // Whether named names file: the whole path or its trailing segments, as an issue writes `watcher/cedarloom.mts` for a deeper file.
 const names = (named: string[]) => (file: string) => named.some((t) => file === t || file.endsWith(`/${t}`));
 
-// The repository's files that the paths named name, from the default branch's files (tracked): a path that is a file, else the one file
-// it is the trailing part of; a path with a / that names none stays, as a new file. A word that names no file, or several, as prose's
-// `e.g` or a bare `index.ts` does, names none.
-export function files(named: string[], tracked: string[]): string[] {
-  const all = new Set(tracked);
-  return [...new Set(named.flatMap((t) => {
+// The repository's files that the paths named name, from the default branch's files (tracked), built once per read: a path that is
+// one file and the trailing part of no other, else the one file it is the trailing part of. A path with a / that names no file counts
+// as a new file where its folder is a folder of the repository or the trailing part of exactly one. A word that names no file or
+// several, as prose's `e.g` or `and/or`, a link or a bare `index.ts` does, names none.
+export function filesOf(tracked: string[]): (named: string[]) => string[] {
+  const all = new Set(tracked), folders = new Set(tracked.flatMap((f) => f.split('/').slice(0, -1).map((_, i, parts) => parts.slice(0, i + 1).join('/'))));
+  const byName = new Map<string, string[]>();
+  for (const f of tracked) { const n = f.slice(f.lastIndexOf('/') + 1); byName.set(n, [...(byName.get(n) ?? []), f]); }
+  const one = (t: string): string[] => {
+    const name = t.slice(t.lastIndexOf('/') + 1);
+    const ends = (byName.get(name) ?? []).filter((f) => f.endsWith(`/${t}`));
+    if (ends.length) return ends.length === 1 && !all.has(t) ? ends : [];
     if (all.has(t)) return [t];
-    const ends = tracked.filter((f) => f.endsWith(`/${t}`));
-    return ends.length === 1 ? ends : !ends.length && t.includes('/') ? [t] : [];
-  }))];
+    const dir = t.slice(0, t.lastIndexOf('/'));
+    if (!t.includes('/') || folders.has(dir)) return t.includes('/') ? [t] : [];
+    const deeper = [...folders].filter((d) => d.endsWith(`/${dir}`));
+    return deeper.length === 1 ? [`${deeper[0]}/${name}`] : [];
+  };
+  return (named) => [...new Set(named.flatMap(one))];
 }
 
 // The areas paths fall in: each path in every area with a glob that matches it, a path in none in shared.
@@ -53,7 +62,7 @@ export const tier = (issue: ReadyIssue, open: Open[]) => rank(issue) * 2 + Numbe
 // The issues that start a build worker now and why each other one waits. trusted(login): write access to the repository; room: the
 // issues the worker cap allows now (the limits per scope hold each picked issue as its start comes); waits: what an issue past the room
 // waits for; hot: the repository's hotFiles; open: the open pull requests; areas: the repository's areas; starting: the build workers
-// without a pull request yet, each with the files its issue names (files); areaRoom: each area's room under its own limits and the limit that
+// without a pull request yet, each with the files its issue names (filesOf); areaRoom: each area's room under its own limits and the limit that
 // sets it, which each issue picked in it takes one of. An issue whose body fails the ready check (text.mts ready) waits with
 // its problems. An issue whose area has no room waits for it and takes no slot of room. An issue that names a hot file waits while an open pull request or an issue picked before it changes that file. In a
 // repository with areas, an issue waits while an open pull request, a starting worker or an issue picked before it changes one of its

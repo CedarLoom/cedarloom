@@ -31,7 +31,7 @@ import { listeners, waker } from './events.mts';
 import { ANSWERS, readings, step, type Incident } from './machine.mts';
 import { areasOf, enabledOf, limitsOf, priorityOf, scopeRoom, startInOrder, type Limits, type Priority, type Scope, type Start, type Watch } from './order.mts';
 import { ENTRY, resolve } from './queue.mts';
-import { files, inAreas, parkedBehind, paths, pick, priority, PRIORITIES, tier, workerBrief, type Item, type Open } from './ready.mts';
+import { filesOf, inAreas, parkedBehind, paths, pick, priority, PRIORITIES, tier, workerBrief, type Item, type Open } from './ready.mts';
 import { supervise } from './supervisor.mts';
 import { closing, read as readTasks, tokensOf, total, usageCap, type Calls, type Event, type Outcome, type Tokens } from './tasks.mts';
 import { kept, mergesSince, runBrief, runReport, RUNS, runTitle, scheduled, trigger, type Kept, type Run, type Schedules } from './schedules.mts';
@@ -39,7 +39,7 @@ import { brief, changedOwners, codeOwners, conflicted, countLine, decide, failed
 
 // pr: its pull request, for a fix worker once it opened one; alerts: the alert keys a fix worker fixes; red: the red default branch
 // commit a fix worker fixes; issue: the owner issue of the failed fix job a fix worker retries, a red fix worker's owner issue, or the
-// ready issue a build worker builds; files: in a repository with areas, the repository's files that issue names (ready.mts files);
+// ready issue a build worker builds; files: in a repository with areas, the repository's files that issue names (ready.mts filesOf);
 // closesIssue: its pull request's body was checked for a closing reference to issue (closeLine); outcome: its ended event in tasks.jsonl was written; closed: its pull request's closed event
 // was; worktree: its worktree, as its last status named it, for its tokens; temp: its temporary folder, where it runs external
 // reviewers, as its last status named it, for their tokens; started: when the watcher started it (ISO); count: its count comment while not yet posted;
@@ -905,9 +905,9 @@ function areaScopes(poll: Poll, repo: string, named?: string[]): (Scope & { area
   const own = poll.scoped.get(repo.toLowerCase())?.limits ?? limitsOf(poll.cfg.watch, repo, poll.committed.get(repo.toLowerCase())).repo;
   const areas = areasOf(poll.cfg.watch, repo);
   const mine = named && inAreas(named, areas);
-  const filesOf = (k: string) => poll.prFiles.get(k)?.files ?? poll.jobs.find((j) => live(j) === k)?.files ?? [];
+  const changed = (k: string) => poll.prFiles.get(k)?.files ?? poll.jobs.find((j) => live(j) === k)?.files ?? [];
   return areas.filter((a) => Object.keys(a.limits).length && (!mine || mine.includes(a.name))).map((a) => {
-    const holds = (k: string) => inAreas(filesOf(k), areas).includes(a.name);
+    const holds = (k: string) => inAreas(changed(k), areas).includes(a.name);
     const u = usage(poll, holds).get(repo.toLowerCase()) ?? { workers: 0, starting: 0 };
     const open = (poll.scoped.get(repo.toLowerCase())?.mine ?? []).filter((pr) => !pr.labels.some((l) => l.name.toLowerCase() === NEEDS_OWNER) && holds(key(repo, pr.number))).length;
     return { area: a.name, name: `area ${a.name}`, ...(a.limits.maxWorkers === undefined ? {} : { maxWorkers: a.limits.maxWorkers }), maxOpenPullRequests: a.limits.maxOpenPullRequests ?? own.maxOpenPullRequests, ...u, open };
@@ -1455,11 +1455,11 @@ function pollIssues(repo: string, clone: () => string, base: string, head: strin
   const open = openFiles(repo, prs, poll).filter((o) => !idle.has(o.by));
   // The build workers without a pull request yet, each with the files its issue names, which hold the overlapping issues of an area.
   const starting = poll.jobs.filter((j) => j.files && j.pr === undefined && j.repo.toLowerCase() === repo.toLowerCase() && poll.running.has(live(j))).map((j) => ({ by: `the worker of #${j.issue}`, files: j.files ?? [] }));
-  // With areas, each issue's files: the paths it names, resolved against the default branch's files (treeOf).
+  // With areas, each issue's files: the paths it names, resolved against the default branch's files (treeOf, ready.mts filesOf).
   const areas = areasOf(poll.cfg.watch, repo);
-  const tracked = areas.length && (head ?? base) ? treeOf(repo, head ?? base, poll) : [];
+  const files = filesOf(areas.length && (head ?? base) ? treeOf(repo, head, base, poll) : []);
   // A queued issue's blockers were read with the queue: it comes here only once none is open.
-  const candidates = issues.map((i) => ({ number: i.number, labels: i.labels, named: paths(i.body), ...(areas.length ? { files: files(paths(i.body), tracked) } : {}), body: i.body, ...(i.queued !== undefined ? { queued: i.queued, labeler: null, blockers: [] } : free(i) ? { labeler: labeler(i.number, i.updatedAt), blockers: blockers(i.number) } : { labeler: null, blockers: [] }) }));
+  const candidates = issues.map((i) => ({ number: i.number, labels: i.labels, named: paths(i.body), ...(areas.length ? { files: files(paths(i.body)) } : {}), body: i.body, ...(i.queued !== undefined ? { queued: i.queued, labeler: null, blockers: [] } : free(i) ? { labeler: labeler(i.number, i.updatedAt), blockers: blockers(i.number) } : { labeler: null, blockers: [] }) }));
   const blockersRead = (i: (typeof issues)[number]) => (free(i) || i.queued !== undefined ? candidates.find((c) => c.number === i.number)?.blockers ?? null : null);
   board(blockersRead);
   // Each area's room under its own limits now, so an issue held there takes no slot of the worker cap from another area's.
@@ -1556,13 +1556,14 @@ function readyComments(repo: string, issues: { number: number; body: string; que
   try { writeJson(READY_COMMENTS, { ...all, [repo.toLowerCase()]: mine }); } catch (e) { note(poll, 'ready comments', `not written: ${message(e)}`); }
 }
 
-// The files of repo's default branch at head (a commit, or the branch's name), read once per head: one REST call for the whole tree.
-// shortcut: GitHub truncates a tree past 100,000 entries; a path an issue names beyond them counts as a new file where it has a /.
-function treeOf(repo: string, head: string, poll: Pick<Poll, 'trees'>): string[] {
+// The files of repo's default branch base at its head commit, read once per head, on each read where the head is unknown: one REST
+// call for the whole tree.
+// shortcut: GitHub truncates a tree past 100,000 entries; a path an issue names beyond them names no file or a new one.
+function treeOf(repo: string, head: string | undefined, base: string, poll: Pick<Poll, 'trees'>): string[] {
   const kept = (poll.trees ??= new Map()).get(repo.toLowerCase());
-  if (kept?.head === head) return kept.files;
-  const tracked = gh('api', `repos/${repo}/git/trees/${encodeURIComponent(head)}?recursive=1`, '--jq', '.tree[] | select(.type == "blob") | .path').split('\n').filter(Boolean);
-  poll.trees.set(repo.toLowerCase(), { head, files: tracked });
+  if (head !== undefined && kept?.head === head) return kept.files;
+  const tracked = gh('api', `repos/${repo}/git/trees/${encodeURIComponent(head ?? base)}?recursive=1`, '--jq', '.tree[] | select(.type == "blob") | .path').split('\n').filter(Boolean);
+  if (head !== undefined) poll.trees.set(repo.toLowerCase(), { head, files: tracked });
   return tracked;
 }
 
