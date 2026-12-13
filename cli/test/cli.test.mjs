@@ -882,7 +882,7 @@ if (!repository || numbers.some((n) => !issues[n])) { console.error('GraphQL: Co
   const repo = join(home, 'repo');
   mkdirSync(repo);
   spawnSync('git', ['init', '-q'], { cwd: repo });
-  const at = (cwd) => (...args) => spawnSync(process.execPath, [CLI, ...args], { cwd, env: { ...env, PATH: `${bin}${delimiter}${env.PATH}` }, encoding: 'utf8' });
+  const at = (cwd, extra = {}) => (...args) => spawnSync(process.execPath, [CLI, ...args], { cwd, env: { ...env, PATH: `${bin}${delimiter}${env.PATH}`, ...extra }, encoding: 'utf8' });
   return { home, repo, at };
 }
 
@@ -931,6 +931,25 @@ test('cli: bench list prints each suite with its tasks, and remove takes a task 
   assert.equal(last.status, 1);
   assert.match(last.stderr, /the suite's last task/);
   assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')).tasks, [TASK5]);
+});
+
+test('cli: bench writes no suite through a link at its temporary name, and still writes the suite', () => {
+  const { home, repo, at } = benched();
+  const folder = join(repo, '.cedarloom', 'bench');
+  mkdirSync(folder, { recursive: true });
+  const target = join(home, 'own.txt');
+  writeFileSync(target, 'mine\n');
+  // The bench process finds a link to the user's file at <suite>.json.<its pid>.tmp, as a cloned repository can ship one.
+  const plant = join(home, 'plant.mjs');
+  writeFileSync(plant, `import { symlinkSync } from 'node:fs';\nif (process.argv[1]?.endsWith('bench.mts')) symlinkSync(${JSON.stringify(target)}, ${JSON.stringify(folder)} + '/core.json.' + process.pid + '.tmp');\n`);
+  const cli = (...args) => at(repo, { NODE_OPTIONS: `--import ${plant}` })(...args, '--suite', 'core', '--scope', 'project');
+  for (const args of [['add', 'acme/widget#5'], ['add', 'acme/widget#8'], ['remove', 'acme/widget#8']]) {
+    const out = cli('bench', ...args);
+    assert.equal(out.status, 0, out.stderr);
+  }
+  assert.equal(readFileSync(target, 'utf8'), 'mine\n');
+  assert.deepEqual(JSON.parse(readFileSync(join(folder, 'core.json'), 'utf8')).tasks, [TASK5]);
+  assert.deepEqual(readdirSync(folder).filter((f) => !f.endsWith('.tmp')), ['core.json']);
 });
 
 test('cli: bench suggest lists the task log\'s merged tasks with checks by kind, size and first try, and writes nothing', () => {
