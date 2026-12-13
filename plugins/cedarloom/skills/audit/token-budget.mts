@@ -72,7 +72,8 @@ function globMatcher(glob: string) {
   return (path: string) => {
     let states = new Set<number>();
     enter(states, 0);
-    for (const c of path) {
+    // By UTF-16 code unit, as the glob's characters are read.
+    for (const c of path.split('')) {
       const next = new Set<number>();
       for (const id of states) {
         if (id < 0) { next.add(id); if (c === '/') enter(next, -id); continue; }
@@ -147,7 +148,7 @@ export function trackedAt(root: string, base: string) {
   const above = parts.slice(0, -1).flatMap((_, i) => names(parts.slice(0, i + 1).join('/'))).map((p) => p.toLowerCase());
   const bases = names(base).map((p) => p.toLowerCase());
   // --no-literal-pathspecs: GIT_LITERAL_PATHSPECS in the environment makes git refuse --icase-pathspecs.
-  const tracked = execFileSync(GIT, [...NO_FSMONITOR, '-C', root, '--no-literal-pathspecs', '--icase-pathspecs', 'ls-files', '-z', '--', ...new Set([...above, ...bases])], { ...gitOptions(), encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).split('\0');
+  const tracked = execFileSync(GIT, [...NO_FSMONITOR, '-C', root, '--no-literal-pathspecs', '--icase-pathspecs', 'ls-files', '-z', '--', ...new Set([...above, ...bases])], { ...gitOptions(), encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 1 << 26 }).split('\0');
   return tracked.find((p) => p && (above.includes(p.toLowerCase()) || bases.some((b) => p.toLowerCase() === b || p.toLowerCase().startsWith(`${b}/`))));
 }
 
