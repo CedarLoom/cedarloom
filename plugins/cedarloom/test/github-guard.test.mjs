@@ -26,6 +26,22 @@ test('github guard: each category refuses its command and names it', () => {
   for (const command of ['gh auth status --show-token=true', 'gh auth status -t=1']) assert.match(guard(command), /prints or changes the gh token/, command);
 });
 
+test('github guard: refuses the git calls that print stored credentials and lets other git through', () => {
+  for (const command of [
+    "printf 'protocol=https\\nhost=github.com\\n' | git credential fill",
+    'git credential fill <<EOF\nprotocol=https\nhost=github.com\nEOF',
+    'git -C /tmp -c x.y=1 --shallow-file f credential fill',
+    '/usr/bin/git credential fill',
+    'env GIT_X=1 git credential fill',
+    "sh -c 'git credential fill'",
+    'git credential-store get',
+    'git Credential-osxkeychain get',
+    'git-credential-store --file f get',
+    'git-credential fill',
+  ]) assert.match(guard(command), /refused a command that prints or changes the gh token/, command);
+  for (const command of ['git status', 'git commit -m fill', 'git credential approve', 'git log --grep credential --grep fill']) assert.equal(guard(command), null, command);
+});
+
 test('github guard: lets every call through while the user config turns the feature guard off', () => {
   const home = mkdtempSync(join(tmpdir(), 'guard-config-'));
   mkdirSync(join(home, 'cedarloom'));

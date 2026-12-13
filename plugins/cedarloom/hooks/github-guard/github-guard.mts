@@ -1,7 +1,7 @@
 // PreToolUse guard for Bash, Monitor and PowerShell: refuses the gh calls that are the owner's to make on GitHub (admin settings,
-// merges outside the merge path, releases, the gh token). It fails open: it refuses only what it recognizes, and an error of its
-// own lets the call through. A command it cannot read within its budget it refuses. A config that cannot load fails closed: the
-// guard runs as if on, lets no dispatch through and says why.
+// merges outside the merge path, releases, the gh token) and the git calls that print the stored credentials. It fails open: it
+// refuses only what it recognizes, and an error of its own lets the call through. A command it cannot read within its budget it
+// refuses. A config that cannot load fails closed: the guard runs as if on, lets no dispatch through and says why.
 // It stops a mistaken session, not one that works around it. Off while the feature guard is off.
 import { realpathSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -59,6 +59,8 @@ const ORG_PARTS = new Set(['secrets', 'variables', 'rulesets', 'hooks', 'members
 // gh api options that take a value as the next word.
 const API_VALUES = new Set(['-H', '--header', '-q', '--jq', '-t', '--template', '--cache', '-p', '--preview', '--hostname']);
 const API_BODY = /^(-f|-F|--field|--raw-field|--input)$/;
+// git's own options that take a value as the next word (git.c handle_options).
+const GIT_VALUES = new Set(['-C', '-c', '--git-dir', '--work-tree', '--namespace', '--config-env', '--shallow-file', '--attr-source']);
 
 // The characters the readings of one tool command may scan in all. A body is read again from each substitution and an unclosed
 // quote reads to the line's end on each row, quadratic in their number: a command over the budget is refused before the readings
@@ -308,9 +310,10 @@ function unwrap(words: string[]): string[] | string {
   return words.slice(i);
 }
 
-// The words of a gh call after its keywords, wrappers and assignments, the text of sh -c, env -S or eval read again; [] for any
-// other program. A text read again reads every here-document body as commands, since its output may run.
-function ghCalls(words: string[], depth: number): string[][] {
+// The words of a gh or git call after its keywords, wrappers and assignments, the text of sh -c, env -S or eval read again; [] for
+// any other program. A credential helper run as git-credential[-<name>] reads as git credential[-<name>]. A text read again reads
+// every here-document body as commands, since its output may run.
+function guarded(words: string[], depth: number): string[][] {
   const rest = unwrap(words);
   if (typeof rest === 'string') return guardLine(rest, depth + 1, false);
   const name = program(rest[0] ?? '');
@@ -326,7 +329,8 @@ function ghCalls(words: string[], depth: number): string[][] {
     const script = rest[flag + 1] === '--' ? rest[flag + 2] : rest[flag + 1];
     return flag > 0 && script !== undefined ? guardLine(script, depth + 1, false) : [];
   }
-  return name === 'gh' ? [rest] : [];
+  if (/^git-credential(-|$)/.test(name)) return [['git', name.slice(4), ...rest.slice(1)]];
+  return name === 'gh' || name === 'git' ? [rest] : [];
 }
 
 // skip: a here-document body may read as data.
@@ -334,7 +338,7 @@ function guardLine(line: string, depth: number, skip: boolean): string[][] {
   if (depth > 3) return [];
   // A call refused in any shell's reading is refused, and a substitution reads its bodies as data only where every reading lets it.
   const found: Sub[] = [];
-  const calls = READINGS.flatMap((shell) => commands(line, found, shell, skip)).flatMap((words) => ghCalls(words, depth));
+  const calls = READINGS.flatMap((shell) => commands(line, found, shell, skip)).flatMap((words) => guarded(words, depth));
   const subs = new Map<string, boolean>();
   for (const sub of found) subs.set(sub.text, (subs.get(sub.text) ?? true) && sub.skip);
   return [...calls, ...[...subs].flatMap(([text, free]) => guardLine(text, depth + 1, free))];
@@ -420,6 +424,17 @@ function category(args: string[], graphql: string | null) {
   return judge(positionals(args, false), graphql) ?? judge(positionals(args, true), graphql);
 }
 
+// The category of one git call (its words after git), or null: git credential fill and a credential helper's get print the stored
+// credentials, the gh token among them where gh is the helper.
+function gitCategory(args: string[]) {
+  let i = 0;
+  while ((args[i] ?? '').startsWith('-')) i += GIT_VALUES.has(args[i] ?? '') ? 2 : 1;
+  // A case-insensitive file system finds git-credential-<name> in any case.
+  const sub = (args[i] ?? '').toLowerCase();
+  const rest = args.slice(i + 1);
+  return (sub === 'credential' && rest.includes('fill')) || (sub.startsWith('credential-') && rest.includes('get')) ? TOKEN : null;
+}
+
 // The one dispatch that passes, as a whole tool command: nothing before gh, no other option and no character a shell expands, so the
 // shell changes no word of it and gh runs it in the hook's folder.
 const DISPATCH = /^gh +workflow +run +([A-Za-z0-9_][A-Za-z0-9._-]*) +--ref(?: +|=)([A-Za-z0-9_][A-Za-z0-9._/-]*)$/;
@@ -473,7 +488,7 @@ function refusal(command: string) {
   const fields = mutation ? command.slice(mutation.index + mutation[0].length) : '';
   const graphql = MERGE_MUTATIONS.test(fields) ? MERGE : ADMIN_MUTATIONS.test(fields) ? ADMIN : null;
   for (const words of calls) {
-    const found = category(words.slice(1), graphql);
+    const found = program(words[0] ?? '') === 'git' ? gitCategory(words.slice(1)) : category(words.slice(1), graphql);
     if (found) return `CedarLoom GitHub guard refused ${found}: \`${words.join(' ').slice(0, 120)}\`. The owner does this on GitHub.`;
   }
   return null;
