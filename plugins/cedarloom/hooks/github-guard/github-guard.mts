@@ -49,11 +49,16 @@ const RELEASE = 'a release';
 const ADMIN = 'a GitHub admin operation';
 const TOKEN = 'a command that prints or changes the gh token';
 const UNREAD = 'a GraphQL query from a file or stdin, which the guard cannot read';
-const GIT_ALIAS = 'a git alias from an environment variable, which the guard cannot read';
+const GIT_ALIAS = 'a git alias the guard cannot read: from an environment variable, or in a chain of aliases too long';
+// The call aliased gives for an alias past its depth limit, which gitCategory refuses as GIT_ALIAS.
+const DEEP_ALIAS = '\0alias';
 // The mark commands() puts in a query= word that a substitution or a parameter expansion outside single quotes fills in, so api()
 // counts its query as unread. EXPANSION: a character after $ that makes it an expansion.
 const FILLED = '\0';
-const EXPANSION = /[A-Za-z_0-9{@*#?$!-]/;
+// Where a $'...' body holds a NUL, bash ends that body and zsh the program's argument; CUT marks the place in zsh's word.
+const CUT = '\uffff';
+// zsh also expands $=name, $~name, $^name and $+name.
+const EXPANSION = /[A-Za-z_0-9{@*#?$!=~^+-]/;
 // ${ cmd; } and ${| cmd; } (bash 5.3, ksh93, mksh) run cmd as a substitution does: a blank or | after ${.
 const FUNSUB = /^[ \t\n|]$/;
 
@@ -103,6 +108,25 @@ const ansiC = (body: string) =>
     return LETTERS[other] ?? all;
   });
 
+// The index of the bracket that closes a substitution whose body starts at from, as a shell finds it: quotes and backslashes hide
+// brackets. The line's length when none closes it.
+function closer(line: string, from: number, open: string, close: string) {
+  let depth = 1;
+  let quote = '';
+  let k = from;
+  for (; k < line.length; k++) {
+    const c = line[k];
+    if (quote === "'") { if (c === "'") quote = ''; }
+    else if (c === '\\') k++;
+    else if (quote) { if (c === '"') quote = ''; }
+    else if (c === "'" || c === '"') quote = c;
+    else if (c === open) depth++;
+    else if (c === close && --depth === 0) break;
+  }
+  charge(k - from);
+  return Math.min(k, line.length);
+}
+
 function commands(line: string, subs: Sub[], shell: Reading, skip: boolean): string[][] {
   charge(line.length);
   const out: string[][] = [];
@@ -142,7 +166,7 @@ function commands(line: string, subs: Sub[], shell: Reading, skip: boolean): str
       strip = op?.[2] === '-';
       if (op && !target) heredoc(word.slice(operator), strip);
     } else if (word || quoted) {
-      if (!target) words.push(word);
+      if (!target) words.push(word.includes(CUT) ? word.slice(0, word.indexOf(CUT)) : word);
       else if (delimiter) heredoc(word, strip);
       target = false;
     }
@@ -208,7 +232,9 @@ function commands(line: string, subs: Sub[], shell: Reading, skip: boolean): str
         stop = rowEnd(i);
         j = stop - 1;
       }
-      word += ansi ? ansiC(line.slice(start, stop)) : line.slice(start, stop);
+      const body = ansi ? ansiC(line.slice(start, stop)) : line.slice(start, stop);
+      const nul = body.indexOf('\0');
+      word += nul < 0 ? body : shell.zsh ? `${body.slice(0, nul)}${CUT}` : body.slice(0, nul);
       quoted = true;
       i = j;
     } else if (c === '"') {
@@ -223,6 +249,9 @@ function commands(line: string, subs: Sub[], shell: Reading, skip: boolean): str
             else if (line[k] === ')' && --depth === 0) break;
           }
           found.push({ text: line.slice(j + 2, k), skip: !redirection && !target });
+          // A quote or escape inside can hold the ) the count took as the end: the body up to the ) a shell takes reads too.
+          const end = closer(line, j + 2, '(', ')');
+          if (end !== k) found.push({ text: line.slice(j + 2, end), skip: !redirection && !target });
           word += line.slice(j, k + 1);
           fill();
           j = k;
@@ -243,6 +272,8 @@ function commands(line: string, subs: Sub[], shell: Reading, skip: boolean): str
             else if (line[k] === '}' && --depth === 0) break;
           }
           found.push({ text: line.slice(j + (line[j + 2] === '|' ? 3 : 2), k), skip: !redirection && !target });
+          const end = closer(line, j + 2, '{', '}');
+          if (end !== k) found.push({ text: line.slice(j + (line[j + 2] === '|' ? 3 : 2), end), skip: !redirection && !target });
           word += line.slice(j, k + 1);
           fill();
           j = k;
@@ -373,10 +404,27 @@ function guarded(words: string[], depth: number): string[][] {
   return name === 'gh' || name === 'git' ? [rest, ...(name === 'git' ? aliased(rest, depth) : [])] : [];
 }
 
-// The calls of the git alias a git call runs or stores: one -c alias.<name>=<value> sets for its subcommand, or one git config
-// stores, judged as if run. Its value's words with the call's arguments, or its text after ! read as a shell line; [] for none.
+// The words of a git alias value as git splits it (split_cmdline): at blanks outside quotes, ' and " grouping, a backslash outside
+// single quotes taking the next character as is. An unclosed quote, which git refuses, gives the words read so far.
+function aliasWords(value: string): string[] {
+  const out: string[] = [];
+  let word: string | null = null;
+  let quote = '';
+  for (let i = 0; i < value.length; i++) {
+    const c = value[i]!;
+    if (!quote && /\s/.test(c)) { if (word !== null) out.push(word); word = null; continue; }
+    if (!quote && (c === "'" || c === '"')) quote = c;
+    else if (c === quote) quote = '';
+    else word = (word ?? '') + (c === '\\' && quote !== "'" ? (value[++i] ?? '') : c);
+    word ??= '';
+  }
+  return word === null ? out : [...out, word];
+}
+
+// The calls of the git aliases a git call runs or stores: the -c alias.<name>=<value> set for its subcommand, or each word after
+// git config that names an alias key with the word after it (an option's value may name one too), judged as if run. A value's words
+// with the call's arguments, or its text after ! read as a shell line; [] for none. Past the depth limit an alias is DEEP_ALIAS.
 function aliased(words: string[], depth: number): string[][] {
-  if (depth > 3) return [];
   const set = new Map<string, string>();
   let i = 1;
   for (; (words[i] ?? '').startsWith('-'); i += GIT_VALUES.has(words[i] ?? '') ? 2 : 1) {
@@ -384,12 +432,19 @@ function aliased(words: string[], depth: number): string[][] {
     if (/^alias\./i.test(key)) set.set(key.slice(6).toLowerCase(), value.join('='));
   }
   const sub = (words[i] ?? '').toLowerCase();
-  const stored = sub === 'config' ? words.findIndex((w, k) => k > i && /^alias\./i.test(w)) : -1;
-  const value = stored > 0 ? words[stored + 1] : set.get(sub);
-  if (value === undefined) return [];
-  const args = stored > 0 ? [] : words.slice(i + 1);
-  if (value.startsWith('!')) return guardLine([value.slice(1), ...args].join(' '), depth + 1, false);
-  return guarded(['git', ...(stored > 0 ? [] : words.slice(1, i)), ...value.split(/\s+/).filter(Boolean), ...args], depth + 1);
+  // A chain of -c aliases that comes back to one of its names makes git stop with an alias loop: nothing runs.
+  for (let name = sub, seen = new Set<string>(); set.has(name); ) {
+    if (seen.has(name)) return [];
+    seen.add(name);
+    const value = set.get(name)!;
+    if (value.startsWith('!')) break;
+    name = (aliasWords(value)[0] ?? '').toLowerCase();
+  }
+  const runs: [string, string[], string[]][] = sub === 'config'
+    ? words.flatMap((w, k) => (k > i && /^alias\./i.test(w) && words[k + 1] !== undefined ? [[words[k + 1]!, [], []] as [string, string[], string[]]] : []))
+    : set.has(sub) ? [[set.get(sub)!, words.slice(1, i), words.slice(i + 1)]] : [];
+  if (runs.length && depth > 3) return [['git', DEEP_ALIAS]];
+  return runs.flatMap(([value, options, args]) => value.startsWith('!') ? guardLine([value.slice(1), ...args].join(' '), depth + 1, false) : guarded(['git', ...options, ...aliasWords(value), ...args], depth + 1));
 }
 
 // skip: a here-document body may read as data.
@@ -397,7 +452,9 @@ function guardLine(line: string, depth: number, skip: boolean): string[][] {
   if (depth > 3) return [];
   // A call refused in any shell's reading is refused, and a substitution reads its bodies as data only where every reading lets it.
   const found: Sub[] = [];
-  const calls = READINGS.flatMap((shell) => commands(line, found, shell, skip)).flatMap((words) => guarded(words, depth));
+  // bash and zsh drop a backslash-newline outside single quotes before they expand, so $\<newline>( is $(: a second reading drops them all.
+  const lines = line.includes('\\\n') ? [line, line.replaceAll('\\\n', '')] : [line];
+  const calls = lines.flatMap((text) => READINGS.flatMap((shell) => commands(text, found, shell, skip))).flatMap((words) => guarded(words, depth));
   const subs = new Map<string, boolean>();
   for (const sub of found) subs.set(sub.text, (subs.get(sub.text) ?? true) && sub.skip);
   return [...calls, ...[...subs].flatMap(([text, free]) => guardLine(text, depth + 1, free))];
@@ -508,7 +565,7 @@ function gitCategory(args: string[]) {
   }
   // A case-insensitive file system finds git-credential-<name> in any case.
   const sub = (args[i] ?? '').toLowerCase();
-  if (unread.has(sub)) return GIT_ALIAS;
+  if (unread.has(sub) || args[0] === DEEP_ALIAS) return GIT_ALIAS;
   const rest = args.slice(i + 1);
   return (sub === 'credential' && rest.includes('fill')) || (sub.startsWith('credential-') && rest.includes('get')) ? TOKEN : null;
 }

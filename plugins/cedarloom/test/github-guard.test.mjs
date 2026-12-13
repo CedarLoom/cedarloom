@@ -110,6 +110,10 @@ test('github guard: a GraphQL mutation behind a comma, a comment or a fragment, 
     'gh api graphql -f query=mutation${ cat q.graphql; }',
     'gh api graphql -f "query=mutation${ cat q.graphql; }"',
     'gh api graphql -f query=mutation${|cat q.graphql; }',
+    'gh api graphql -f query=$\\\n(cat q.graphql)',
+    'gh api graphql -f "query=$\\\nQ"',
+    'gh api graphql -f query=$=Q',
+    'gh api graphql -f "query=$~Q"',
     "gh api graphql -F query='mutation { merge:branch(input: {pullRequestId: \"x\"}) { clientMutationId } }'",
     "gh api graphql -F query='mutation { merge{branch}(input: {pullRequestId: \"x\"}) { clientMutationId } }'",
   ]) assert.match(guard(command) ?? '', /refused a GraphQL query from a file or stdin/, command);
@@ -129,6 +133,12 @@ test('github guard: a git alias that runs a refused call, set with -c or stored 
     'git --config-env=alias.x=CMD x',
     "git config --global alias.cf 'credential fill'",
     "git config set alias.m '!gh pr merge 12'",
+    `git -c "alias.x=credential 'fill'" x`,
+    `git config alias.x "credential 'fill'"`,
+    `git -c "alias.w=-c 'alias.n=!gh pr merge 1' n" w`,
+    "git -c 'alias.x=credential fi\\ll' x",
+    "git config --comment alias.z alias.x 'credential fill'",
+    "git -c alias.a=b -c alias.b=c -c alias.c=d -c alias.d=e -c 'alias.e=credential fill' a",
   ]) assert.ok(guard(command), command);
   for (const command of ["git -c alias.st=status st", "git config --global alias.co checkout", "git -c alias.x=x x"]) assert.equal(guard(command), null, command);
 });
@@ -142,8 +152,13 @@ test('github guard: a call behind a wrapper, an inner shell or a pipe is refused
   assert.match(guard('echo ${ gh pr merge 12; }'), /refused a merge/);
   assert.match(guard("$'\\x67h' pr merge 12"), /refused a merge/);
   assert.match(guard("gh pr $'\\155\\u0065rge' 12"), /refused a merge/);
+  // bash ends a $'...' body at a NUL, zsh the argument.
+  for (const command of ["gh pr $'merge\\0' 12", "$'gh\\0' pr merge 12", "$'g\\0zz'h pr merge 12", "gh pr $'merge\\0zz'x 12"]) assert.match(guard(command) ?? '', /refused a merge/, command);
   assert.match(guard("gh api graphql -f query=$'mutation { merge\\x50ullRequest(input: {}) { clientMutationId } }'"), /refused a merge/);
   assert.match(guard('echo "${| gh pr merge 12; }"'), /refused a merge/);
+  assert.match(guard('echo "$\\\n(gh pr merge 12)"'), /refused a merge/);
+  assert.match(guard(`x="$(printf ')'; gh pr merge 12)"`), /refused a merge/);
+  assert.match(guard(`x="\${ printf '}'; gh pr merge 12; }"`), /refused a merge/);
   assert.match(guard("gh release create v1 --notes-file - <<'EOF'\nIt's the first release\nEOF"), /refused a release/);
 });
 
