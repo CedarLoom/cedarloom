@@ -35,7 +35,7 @@ import { parkedBehind, paths, pick, priority, PRIORITIES, tier, workerBrief, typ
 import { supervise } from './supervisor.mts';
 import { closing, read as readTasks, tokensOf, total, usageCap, type Calls, type Event, type Outcome, type Tokens } from './tasks.mts';
 import { claudeModels, keptOf, leftover, nextRun, withModels, type Kind as LeftoverKind } from './leftover.mts';
-import { userSuite, withModel } from '../bench.mts';
+import { userSuite, withModel, type Suite } from '../bench.mts';
 import { judgeOf } from '../score.mts';
 import { kept, mergesSince, runBrief, runReport, RUNS, runTitle, scheduled, trigger, type Kept, type Run, type Schedules } from './schedules.mts';
 import { brief, changedOwners, codeOwners, conflicted, countLine, decide, failedStep, greenWait, held, heldThreads, infraReruns, isRed, labelComment, NEEDS_OWNER, NO_TRY, OUT_OF_TIME, PARKED, parked, PAUSED, POLL, QUESTION, questionComment, QUICK_MINUTES, rateGate, redBrief, releaseComment, reruns, reviewers, rulesetTeams, sensitiveFiles, SESSION, sessionEnd, skipReason, staleSession, NOT_PASSED, WORKTREE_MINUTES, stepLog, wantsReview, watchable, weakenedTests, workerEnd, type Decision, type DefaultHead, type Green, type Listed, type Pr, type RequiredReviewer, type RunJob, type StepLog, type Text, type Thread, type Trust, type WorkflowRun } from './watch.mts';
@@ -65,7 +65,8 @@ type Candidate = { host: Host; model: string; effort?: string };
 type Build = { grade?: string; candidates: Candidate[] };
 // A start's role for admitted(): the build role's candidates, from the repository's resolved config, and whether it starts on Claude
 // alone (claude), is a red default branch's fix (fix) or critical work (critical).
-type Role = { build: Build; claude?: true; fix?: true; critical?: true };
+// judge: a scoring batch's judge, which runs in print mode rather than as a worker, so workerPermissionMode does not hold its host.
+type Role = { build: Build; claude?: true; fix?: true; critical?: true; judge?: true };
 type Config = { files: { user?: string }; monitor: { scripts: boolean }; containerEngine: string | null; ignored: string[]; models: { build: Build; judge: Build }; merge: boolean; sensitivePaths: string[]; hotFiles: string[]; trustedAuthors: string[]; alerts: boolean; resumeOnReply: boolean; readyIssues: { enabled: boolean; label: string }; priority: Priority | null; schedules: Schedules; scheduleHours: number; sessionHours: number; daysKept: number; usage: { lines: Record<Host, Lines> }; maxWorkers: number | 'auto'; maxOpenPullRequests: number; limits: Limits | null; workerPermissionMode: string; workers: { plugins: string[] }; runtime: string; terminalCommand: string[] | null; worktreesBesideClone: boolean; watch: Watch & { paused: string[]; cleanupTime: string } };
 
 // A paused repository stays watched, but nothing new starts or merges there.
@@ -315,14 +316,20 @@ export function merge(repo: string, n: number, head: string, base: string): stri
 // gives by each host's room, without the hosts at their usage limit (limits.json): critical work keeps the first candidate alone, so it
 // waits for that host's reset. claude keeps Claude's alone, for a scheduled run, whose unattended runs are tested on Claude Code
 // only. candidate is the first one with room, which startWorker starts, and room its usage room in percent (null: unknown). An open machine incident holds every start. While a red default
-// branch's fix goes first (redWaits), nothing but a red fix (fix) starts.
+// branch's fix goes first (redWaits), nothing but a red fix (fix) starts. A start it holds goes into hostWaits, which stops a leftover
+// run (pollLeftover). judge keeps the candidates of every host, as a judge runs as no worker.
 function admitted(poll: Poll, role: Role) {
-  const { build, claude = false, fix = false, critical = false } = role;
+  const room = hostRoom(poll, role);
+  if (!room.fits) poll.hostWaits.add(room.line);
+  return room;
+}
+function hostRoom(poll: Poll, role: Role) {
+  const { build, claude = false, fix = false, critical = false, judge = false } = role;
   if (poll.machine.incident) return { limit: 0, fits: false, limitedBy: 'ceiling' as const, line: 'machine incident', candidate: null, room: null, role };
   const { cfg, running } = poll;
   if (poll.redWaits.size && !fix) return { limit: 0, fits: false, limitedBy: 'ceiling' as const, line: `the fix of red ${[...poll.redWaits].join(', ')} goes first`, candidate: null, room: null, role };
   // A host that refused a worker's start or work since the watcher started gets none (startWorker, continueLimited, cycle).
-  const candidates = build.candidates.filter((c) => (claude ? c.host === 'claude' : runs(c.host, cfg.workerPermissionMode)) && !poll.refused.has(c.host));
+  const candidates = build.candidates.filter((c) => (claude ? c.host === 'claude' : judge || runs(c.host, cfg.workerPermissionMode)) && !poll.refused.has(c.host));
   const refused = poll.refused.size ? `, as ${[...poll.refused].join(', ')} refused a worker since the watcher started, until it restarts` : '';
   // Nothing can start: held before a scheduled run is marked as run or a clone is made.
   if (!candidates.length) return { limit: 0, fits: false, limitedBy: 'ceiling' as const, line: claude ? `models.build names no Claude candidate, and a scheduled run starts on Claude Code${refused}` : `models.build names no candidate whose host runs a worker in workerPermissionMode ${cfg.workerPermissionMode}: Codex and Antigravity run in auto and bypassPermissions only, OpenCode in none${refused}`, candidate: null, room: null, role };
@@ -842,7 +849,7 @@ function requestReviews(repo: string, pr: Pr, codeowners: { text: string } | und
 // routed() takes off each host's room.
 // handled: the URLs of the open pull requests this cycle did not skip or merge, or failed to read, which get an event listener
 // (events.mts).
-type Poll = Memory & { cfg: Config; jobs: Job[]; running: Set<string>; waiting: Map<string, Job>; merging: Set<string>; redWaits: Set<string>; starts: Queuing[]; committed: Map<string, Priority | null>; queued: Map<string, Queued[]>; started: Partial<Record<Host, number>>; handled: string[] };
+type Poll = Memory & { cfg: Config; jobs: Job[]; running: Set<string>; waiting: Map<string, Job>; merging: Set<string>; redWaits: Set<string>; starts: Queuing[]; hostWaits: Set<string>; committed: Map<string, Priority | null>; queued: Map<string, Queued[]>; started: Partial<Record<Host, number>>; handled: string[] };
 // An issue the owner's queue starts this poll, as pollIssues reads an issue, with the position of its queue entry.
 type Queued = { number: number; title: string; labels: { name: string }[]; createdAt: string; updatedAt: string; body: string; queued: number };
 // A start for startAll: tier, age and queued as order.mts reads them; at, its log key; number and title, of its issue or pull request
@@ -858,8 +865,8 @@ const RATE_HELD = 'GitHub calls paused after a rate limit';
 // Starts what the poll queued in the one start order (order.mts) across all repositories: each start checks its room as it comes, so
 // one earlier in the order takes a free slot first, and a held one logs once per reason the start before it in the order, which it waits
 // behind. After a rate limit the rest wait for the next poll, as a start reads GitHub; a ready issue's read is due again then. Writes
-// the order with each start's hold to order.json, and returns whether a start is held.
-function startAll(poll: Poll): boolean {
+// the order with each start's hold to order.json.
+function startAll(poll: Poll) {
   let before: string | undefined;
   const ran = startInOrder(poll.starts, (s) => {
     let held: string | null = null, failed: string | null = null;
@@ -875,7 +882,6 @@ function startAll(poll: Poll): boolean {
     return held ?? failed;
   });
   try { writeJson(ORDER, ran.map(row)); } catch (e) { note(poll, 'order', `not written: ${message(e)}`); }
-  return ran.some((r) => r.held !== null);
 }
 // A line is logged when it changes, so a wait does not fill the log every poll.
 const note = (poll: Pick<Memory, 'seen'>, at: string, line: string) => { if (poll.seen.get(at) !== line) log(`${at}: ${line}`); poll.seen.set(at, line); };
@@ -1626,48 +1632,69 @@ function endRun(job: Job & { schedule: Run }, s: Status): string {
   } catch (e) { return `report not filed: ${message(e)}`; }
 }
 
-// A leftover run as leftover.json records it: its kind, its process (pid and start time, as plain.mts reads them) and the 7-day
-// reset at which it is stopped.
-type LeftoverRun = { kind: LeftoverKind; pid: number; started: string; until: number };
+// A leftover run as leftover.json records it: its kind, the model whose bench run it is, its process (pid and start time, as plain.mts
+// reads them) and the 7-day reset at which it is stopped.
+type LeftoverRun = { kind: LeftoverKind; model: string | null; pid: number; started: string; until: number };
 const MODELS = fileURLToPath(new URL('../skills/workflow/models.json', import.meta.url));
 const BENCH = fileURLToPath(new URL('../bench.mts', import.meta.url)), SCORE = fileURLToPath(new URL('../score.mts', import.meta.url));
+// The last line of leftover.log, which the run's wrapper writes with the script's exit status.
+const EXIT = /^leftover run exit (-?\d+)$/;
+// The wrapper of a leftover run: runs the script of its arguments in its own process and appends its exit status to the log.
+const WRAPPER = `const { spawnSync } = require('node:child_process'); const r = spawnSync(process.execPath, process.argv.slice(1), { stdio: 'inherit' }); console.log('leftover run exit ' + (r.status ?? 1));`;
 
-// The leftover runs (leftover.mts): once no start of this poll waits (waits), one bench run of the user's default suite, in the
-// clone of the watched repository its tasks name, or one scoring batch, on room the next 7-day reset would discard; a Claude model
-// models.json gains waits for its bench run there. Each needs its feature (features.bench, features.judge) and the host limit. One
-// runs at a time, as its own process group, which is stopped at that reset.
-function pollLeftover(poll: Poll, repos: [string, string | undefined][], waits: boolean) {
+// Stops the leftover run leftover.json names while it still runs (its process group, with SIGTERM), and gives what it stopped.
+function stopLeftover(why: string): string | null {
+  const run = readJson<{ run?: LeftoverRun }>(LEFTOVER, {}).run;
+  if (!run || !workerRuns(run)) return null;
+  try { process.kill(-run.pid, 'SIGTERM'); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ESRCH') throw e; }
+  return `the ${run.kind} run ${run.pid} stopped: ${why}`;
+}
+
+// The leftover runs (leftover.mts): once no start of this poll waits for the host limit (hostWaits), one bench run of the user's
+// default suite, in the clone of the watched repository its tasks name, or one scoring batch, on room the next 7-day reset would
+// discard; a Claude model models.json gains waits for its bench run there. Each needs its feature (features.bench, features.judge)
+// and the host limit. One runs at a time, as its own process group, which is stopped once a start waits for the host limit, and at
+// that reset. A model leaves the waiting ones once its run exits 0.
+function pollLeftover(poll: Poll, repos: [string, string | undefined][]) {
   const at = 'leftover run';
   const doc = readJson<Record<string, unknown>>(LEFTOVER, {});
   let state = keptOf(doc);
   const run = doc['run'] as LeftoverRun | undefined;
   const save = (r: LeftoverRun | undefined) => writeJson(LEFTOVER, { ...state, ...(r ? { run: r } : {}) });
+  // A ready issue read on an earlier poll may wait for room (readyWaits) while this poll reads no ready issues.
+  const waits = [...poll.hostWaits][0] ?? (poll.readyWaits.size ? `a ready issue of ${[...poll.readyWaits].join(', ')} waits for room` : undefined);
   if (run) {
     if (workerRuns(run)) {
-      if (Date.now() < run.until) return note(poll, at, `the ${run.kind} run ${run.pid} runs`);
-      try { process.kill(-run.pid, 'SIGTERM'); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ESRCH') throw e; }
-      return note(poll, at, `the ${run.kind} run ${run.pid} stopped at its 7-day reset`);
+      const stopped = waits ? stopLeftover(`a start waits (${waits})`) : Date.now() >= run.until ? stopLeftover('its 7-day reset came') : null;
+      return note(poll, at, stopped ?? `the ${run.kind} run ${run.pid} runs`);
     }
-    log(`${at}: the ${run.kind} run ${run.pid} ended, its output in ${LEFTOVER_LOG}`);
+    let last = '';
+    try { last = readFileSync(LEFTOVER_LOG, 'utf8').trimEnd().split('\n').at(-1) ?? ''; } catch { /* no output */ }
+    const exit = EXIT.exec(last)?.[1];
+    if (exit === '0' && run.model !== null) state = { ...state, pending: state.pending.filter((m) => m !== run.model) };
+    log(`${at}: the ${run.kind} run ${run.pid} ended${exit === undefined ? ' without an exit status' : ` with exit status ${exit}`}, its output in ${LEFTOVER_LOG}`);
     save(undefined);
   }
   const { features } = hookSettings();
-  const read = withModels(state, claudeModels(readJson<unknown>(MODELS, null)), features.bench);
+  const models = claudeModels(readJson<unknown>(MODELS, null));
+  // An unreadable models.json or one without Claude grades changes nothing: its models would all count as new once it is back.
+  const read = models.length ? withModels(state, models, features.bench) : state;
   if (JSON.stringify(read) !== JSON.stringify(state)) { state = read; save(undefined); }
   if (!features.bench && !features.judge) return;
-  if (waits) return note(poll, at, 'held: a start of this poll waits');
+  if (waits) return note(poll, at, `held: a start waits (${waits})`);
   const { cfg } = poll;
   // The bench's suite and the clone it runs in: the watched repository its tasks name as owner/repo#n.
-  let bench: { suite: NonNullable<ReturnType<typeof userSuite>>['suite']; clone: () => string; runs: number } | null = null;
+  let bench: { suite: Suite; file: string; clone: () => string; runs: number } | null = null;
   if (features.bench) {
     const found = userSuite('default');
     const named = [...new Set(found?.suite.tasks.map((t) => ENTRY.exec(t.title)?.[1]?.toLowerCase()) ?? [])];
     const entry = named.length === 1 ? repos.find(([repo]) => repo.toLowerCase() === named[0]) : undefined;
     if (!found) note(poll, `${at} bench`, 'no default suite in the user suite folder (cedarloom bench add)');
     else if (!entry) note(poll, `${at} bench`, 'the default suite names no one watched repository in its task titles (owner/repo#n)');
+    else if (isPaused(cfg, entry[0])) note(poll, `${at} bench`, `held: ${PAUSED}`);
     else {
       const suite = state.pending[0] === undefined ? found.suite : withModel(found.suite, state.pending[0]);
-      bench = { suite, clone: () => cloneOf(entry[0], entry[1]), runs: suite.tasks.length * suite.configurations.length };
+      bench = { suite, file: found.file, clone: () => cloneOf(entry[0], entry[1]), runs: suite.tasks.length * suite.configurations.length };
     }
   }
   const judge = features.judge ? judgeOf(cfg.models.judge, 'claude') : undefined;
@@ -1684,31 +1711,32 @@ function pollLeftover(poll: Poll, repos: [string, string | undefined][], waits: 
   const benchLeft = bench ? left('claude') : null;
   const judgeLeft = judge ? left(judge.host as Host) : null;
   const next = nextRun(state, bench ? { left: benchLeft, runs: bench.runs } : null, judgeLeft);
-  if (!next) return note(poll, at, 'no room a 7-day reset would discard beyond what build workers could use');
-  const chosen = next.kind === 'bench' ? benchLeft : judgeLeft;
-  const candidate = next.kind === 'bench' ? { host: 'claude' as const, model: bench?.suite.configurations[0]?.model ?? '' } : judge as Candidate;
-  const room = admitted(poll, { build: { candidates: [candidate] }, ...(next.kind === 'bench' ? { claude: true as const } : {}) });
+  const chosen = next?.kind === 'bench' ? benchLeft : judgeLeft;
+  if (!next || !chosen) return note(poll, at, 'no room a 7-day reset would discard beyond what build workers could use');
+  const role: Role = next.kind === 'bench' || !judge ? { build: { candidates: [{ host: 'claude', model: bench?.suite.configurations[0]?.model ?? '' }] }, claude: true } : { build: { candidates: [judge as Candidate] }, judge: true };
+  const room = admitted(poll, role);
   if (!room.fits) return note(poll, at, `held: ${room.line}`);
   let args: string[], cwd: string;
   if (next.kind === 'bench' && bench) {
     cwd = bench.clone();
-    let file = userSuite('default')?.file ?? '';
+    let file = bench.file;
     if (next.model !== null) { writeJson(LEFTOVER_SUITE, bench.suite); file = LEFTOVER_SUITE; }
     args = [BENCH, 'run', file, '--k', '1'];
   } else { cwd = DIR; args = [SCORE]; }
   const out = openSync(LEFTOVER_LOG, 'w');
   let pid: number | undefined;
   try {
-    const child = spawn(process.execPath, args, { cwd, detached: true, stdio: ['ignore', out, out], windowsHide: true });
+    const child = spawn(process.execPath, ['-e', WRAPPER, ...args], { cwd, detached: true, stdio: ['ignore', out, out], windowsHide: true });
     child.on('error', (e) => log(`${at}: ${message(e)}`));
     child.unref();
     pid = child.pid;
   } finally { closeSync(out); }
   const started = pid === undefined ? null : startTime(pid);
   if (pid === undefined || started === null) return note(poll, at, `the ${next.kind} run did not start`);
-  state = { ...state, used: { ...state.used, [next.kind]: chosen?.resetsAt }, pending: next.kind === 'bench' && next.model !== null ? state.pending.slice(1) : state.pending };
-  save({ kind: next.kind, pid, started, until: chosen?.resetsAt ?? now });
-  log(`${at}: started the ${next.kind} run ${pid}${next.kind === 'bench' && next.model ? ` for ${next.model}` : ''}, at most ${next.hours} hours before the 7-day reset at ${new Date(chosen?.resetsAt ?? now).toISOString()}`);
+  // The window counts as used at the start, so a run that fails does not start again on each poll.
+  state = { ...state, used: { ...state.used, [next.kind]: chosen.resetsAt } };
+  save({ kind: next.kind, model: next.kind === 'bench' ? next.model : null, pid, started, until: chosen.resetsAt });
+  log(`${at}: started the ${next.kind} run ${pid}${next.kind === 'bench' && next.model ? ` for ${next.model}` : ''}, at most ${next.hours} hours before the 7-day reset at ${new Date(chosen.resetsAt).toISOString()}`);
 }
 
 const LINKED = 'query($owner: String!, $name: String!, $n: Int!) { repository(owner: $owner, name: $name) { issue(number: $n) { state labels(first: 100) { nodes { name } } closedByPullRequestsReferences(first: 50, includeClosedPrs: true) { nodes { state isCrossRepository } } } } }';
@@ -2256,7 +2284,7 @@ export function cycle(memory: Memory) {
   readHeads(repos, memory);
   const queueDue = asked || Date.now() - (memory.issuesRead.get(QUEUE_READ) ?? 0) >= ALERT_POLL;
   if (queueDue) memory.issuesRead.set(QUEUE_READ, Date.now());
-  const poll: Poll = { ...memory, asked, cfg, jobs, running, waiting, merging, redWaits: new Set(), starts: [], committed: new Map(), queued: queueDue ? readQueue(repos, memory) : new Map(), started: {}, handled: [] };
+  const poll: Poll = { ...memory, asked, cfg, jobs, running, waiting, merging, redWaits: new Set(), hostWaits: new Set(), starts: [], committed: new Map(), queued: queueDue ? readQueue(repos, memory) : new Map(), started: {}, handled: [] };
   // The repositories whose poll failed: they keep their listeners.
   const unread: string[] = [];
   for (const [repo, path] of repos) {
@@ -2280,8 +2308,8 @@ export function cycle(memory: Memory) {
     } catch (e) { note(poll, `${repo} jobs`, `not retired, tried again next poll: ${message(e)}`); }
   }
   continueLimited(poll);
-  const waits = startAll(poll);
-  try { pollLeftover(poll, repos, waits); } catch (e) { note(poll, 'leftover run', message(e)); }
+  startAll(poll);
+  try { pollLeftover(poll, repos); } catch (e) { note(poll, 'leftover run', message(e)); }
   writeJson(JOBS, jobs);
   return { cfg, repos, handled: poll.handled, unread, scopes: scopesNow(poll) };
 }
@@ -2657,7 +2685,8 @@ function stop() {
   const workers = active.map(stopOne);
   if (active.length) writeJson(JOBS, jobs);
   if (notStopped.length) process.exitCode = 1;
-  return { watcher, workers, notStopped };
+  const leftover = stopLeftover('cedarloom stop');
+  return { watcher, workers, notStopped, ...(leftover ? { leftover } : {}) };
 }
 
 // Whether the watcher runs, the process `start` started (its supervisor), when its last poll ended, each scope's use against its

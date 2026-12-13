@@ -5,21 +5,21 @@ import { counted, type Burn, type Usage } from './account-usage.mts';
 import type { Host, Lines } from './host-usage.mts';
 
 // The hours one task run of a bench takes at most: its worker stops after 60 minutes (bench.mts), and its checks run after it.
-export const BENCH_RUN_HOURS = 1.5;
+const BENCH_RUN_HOURS = 1.5;
 // shortcut: a scoring batch counts as one worker-hour, which a judge's tool-free calls stay below; measure it from scores.jsonl
 // once batches have run.
-export const JUDGE_HOURS = 1;
+const JUDGE_HOURS = 1;
 const DAY = 86_400_000;
 
 export type Kind = 'bench' | 'judge';
 // The room the next 7-day reset of host's signed-in account would discard: the points left under the account's weekly line, less
 // what workers build workers burning b7 points per worker-hour could use until that reset; hours: the time until the reset.
-export type Left = { points: number; hours: number; resetsAt: number; b7: number };
+type Left = { points: number; hours: number; resetsAt: number; b7: number };
 // What leftover.json keeps: seen, the Claude models of models.json at the last read (null before the first); pending, the models whose
 // bench run waits; used, per kind the 7-day reset whose room its last run took.
-export type Kept = { seen: string[] | null; pending: string[]; used: Partial<Record<Kind, number>> };
+type Kept = { seen: string[] | null; pending: string[]; used: Partial<Record<Kind, number>> };
 // The run to start: a bench run, for model or the suite's own models (null), or a scoring batch; hours, the most it takes.
-export type Next = { kind: 'bench'; model: string | null; hours: number } | { kind: 'judge'; hours: number };
+type Next = { kind: 'bench'; model: string | null; hours: number } | { kind: 'judge'; hours: number };
 
 const texts = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === 'string');
 const time = (v: unknown) => (Number.isSafeInteger(v) && (v as number) > 0 ? v as number : undefined);
