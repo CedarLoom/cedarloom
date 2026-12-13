@@ -142,7 +142,17 @@ export const WatcherOverview = z.object({
     maxWorkers: z.union([z.int(), z.string()]),
   }),
   // The workers of each scope after the last poll: the host's, named host, then each owner's and repository's with a worker or an open pull request.
-  limits: z.array(z.object({ name: z.string(), workers: z.int() })),
+  limits: z.array(
+    z.object({
+      name: z.string(),
+      workers: z.int(),
+      maxWorkers: z.int().optional(),
+      maxOpenPullRequests: z.int().optional(),
+      open: z.int().optional(),
+      // Its workers without a pull request yet, which count as open.
+      starting: z.int().optional(),
+    }),
+  ),
   inProgress: z.array(
     z.object({
       kind: z.string(),
@@ -282,9 +292,16 @@ const MedianHours = z.object({
   claimToMerge: z.number(),
 });
 
-/** `cedarloom measures --json`: the tune measures of one window, or with `--by day` of each UTC day it touches. */
+/**
+ * `cedarloom measures --json`: the tune measures of one window, or with `--by day` of each UTC day it touches; firstTryRate
+ * is 0 where no task ended, heldByReason counts the held starts by the class of their reason.
+ */
 export const Measures = z.object({
   merges: z.int(),
+  firstTryRate: z.number(),
+  ownerStops: z.int(),
+  heldStarts: z.int(),
+  heldByReason: z.record(z.string(), z.int()),
   medianHours: MedianHours,
   ownerTouchesPerMerge: z.number(),
   // The merged changes with an owner phase, what prToOwner and ownerToMerge rest on.

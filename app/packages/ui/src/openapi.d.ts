@@ -2248,6 +2248,10 @@ export interface components {
       limits: {
         name: string;
         workers: number;
+        maxWorkers?: number;
+        maxOpenPullRequests?: number;
+        open?: number;
+        starting?: number;
       }[];
       inProgress: {
         kind: string;
@@ -3534,6 +3538,10 @@ export interface components {
       limits: {
         name: string;
         workers: number;
+        maxWorkers?: number;
+        maxOpenPullRequests?: number;
+        open?: number;
+        starting?: number;
       }[];
       inProgress: {
         kind: string;

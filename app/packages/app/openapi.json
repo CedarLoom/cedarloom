@@ -1268,7 +1268,11 @@
               "type": "object",
               "properties": {
                 "name": { "type": "string" },
-                "workers": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 }
+                "workers": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                "maxWorkers": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                "maxOpenPullRequests": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                "open": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                "starting": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 }
               },
               "required": ["name", "workers"]
             }
@@ -3900,7 +3904,11 @@
               "type": "object",
               "properties": {
                 "name": { "type": "string" },
-                "workers": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 }
+                "workers": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                "maxWorkers": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                "maxOpenPullRequests": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                "open": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                "starting": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 }
               },
               "required": ["name", "workers"],
               "additionalProperties": false

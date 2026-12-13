@@ -378,12 +378,20 @@ describe('the cost report refusal order', () => {
 // a day without a merge, the medians of acme/site#7 on 1 December.
 const quiet = {
   merges: 0,
+  firstTryRate: 0,
+  ownerStops: 0,
+  heldStarts: 0,
+  heldByReason: {},
   medianHours: { claimToPr: 0, prToOwner: 0, ownerToMerge: 0, claimToMerge: 0 },
   ownerTouchesPerMerge: 0,
   runs: { tasks: 0, jobs: 0, tokensUnread: 0, withOwner: 0 },
 };
 const merging = {
   merges: 1,
+  firstTryRate: 1,
+  ownerStops: 0,
+  heldStarts: 0,
+  heldByReason: {},
   medianHours: { claimToPr: 1.47, prToOwner: 23.53, ownerToMerge: 6, claimToMerge: 31 },
   ownerTouchesPerMerge: 2,
   runs: { tasks: 1, jobs: 1, tokensUnread: 0, withOwner: 1 },
