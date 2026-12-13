@@ -402,7 +402,7 @@ test('cli: overview joins the watcher\'s jobs and log with the watched repositor
   const job = (fields) => ({ runtime: 'plain', repo: 'o/r', branch: 'b', started: '2026-12-09T08:00:00.000Z', ...fields });
   writeFileSync(join(state, 'jobs.json'), JSON.stringify([
     job({ job: 'b1', issue: 7, ready: 'cl:ready' }),
-    job({ job: 'f1', pr: 3, followUp: true, waits: true }),
+    job({ job: 'f1', pr: 3, followUp: true, waited: [{ cause: 'owner', from: '2026-12-09T08:30:00.000Z' }] }),
     job({ job: 'w1', issue: 9, stopped: true }),
     job({ job: 'h1', pr: 5, handled: true }),
   ]));

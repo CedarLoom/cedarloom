@@ -49,9 +49,9 @@ test('watcher stop: skips handled jobs with missing state, marks already-ended j
     // Already handled job whose plain-adapter/<id>/job.json does not exist.
     { job: '00000000-0000-0000-0000-000000000001', runtime: 'plain', repo: 'o/r', branch: 'issue-1', issue: 1, started, handled: true },
     // Unhandled worker that is still running.
-    { job: 'live-worker', runtime: adapter, repo: 'o/r', pr: 10, branch: 'feat/live', started, waits: true },
+    { job: 'live-worker', runtime: adapter, repo: 'o/r', pr: 10, branch: 'feat/live', started, waited: [{ cause: 'owner', from: started }] },
     // Unhandled worker that finished on its own before stop.
-    { job: 'done-worker', runtime: adapter, repo: 'o/r', pr: 11, branch: 'feat/done', started, waits: true },
+    { job: 'done-worker', runtime: adapter, repo: 'o/r', pr: 11, branch: 'feat/done', started, waited: [{ cause: 'owner', from: started }] },
     // Unhandled worker that already timed out before an earlier end finished handling it.
     { job: 'done-late', runtime: adapter, repo: 'o/r', pr: 13, branch: 'feat/late', started, outOfTime: true },
     // A build worker of a ready issue that is still running.
@@ -76,10 +76,11 @@ test('watcher stop: skips handled jobs with missing state, marks already-ended j
   const byId = Object.fromEntries(saved.map((j) => [j.job, j]));
   assert.equal(byId['live-worker'].stopped, true);
   assert.equal(byId['live-worker'].ended, undefined);
-  assert.equal(byId['live-worker'].waits, undefined);
+  // Its wait for an answer ended with the stop.
+  assert.equal(typeof byId['live-worker'].waited[0].to, 'string');
   assert.equal(byId['done-worker'].stopped, undefined);
   assert.equal(byId['done-worker'].ended, true);
-  assert.equal(byId['done-worker'].waits, undefined);
+  assert.equal(typeof byId['done-worker'].waited[0].to, 'string');
   assert.equal(byId['done-late'].outOfTime, true);
   assert.equal(byId['done-late'].ended, undefined);
 
