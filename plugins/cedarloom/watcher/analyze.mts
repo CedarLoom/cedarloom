@@ -96,7 +96,7 @@ function notFiled(i: number, slug: string | null, d: Record<string, unknown>, { 
   if (i >= MAX_DRAFTS) return `over the cap of ${MAX_DRAFTS} drafts`;
   if (slug === null || typeof d['title'] !== 'string' || typeof d['body'] !== 'string') return 'no draft: slug, title and body must be text';
   const draft: Draft = { slug, title: d['title'].trim(), body: d['body'] };
-  if (!causes.includes(slug)) return 'names no cause of the brief';
+  if (!causes.includes(slug)) return 'names no cause of the mishap log';
   const skipping = skip.get(slug);
   if (skipping) return `skipped: ${skipping}`;
   if (file.some((f) => f.slug === slug)) return 'a second draft of its cause';
