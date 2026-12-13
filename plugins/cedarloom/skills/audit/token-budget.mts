@@ -4,7 +4,7 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { closeSync, constants, existsSync, mkdirSync, openSync, readFileSync, readdirSync, realpathSync, statSync, writeFileSync } from 'node:fs';
-import { basename, dirname, join, posix, resolve } from 'node:path';
+import { basename, dirname, join, posix, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const USAGE = `node token-budget.mts <command> [--root <dir>]
@@ -129,11 +129,35 @@ function ignored(root: string, path: string) {
   }
 }
 
-export function scope(root: string, cfg: Config) {
+// Whether `path` resolves, links followed, to a regular file of the repository: a tracked link can point anywhere, a FIFO would hang the read.
+// A link's target must be a file git could list too, so that no link reads .git or an ignored file such as .env.
+function inRepo(root: string, path: string) {
+  try {
+    const top = realpathSync(root);
+    const real = realpathSync(join(root, path));
+    if (!real.startsWith(top + sep) || !statSync(real).isFile()) return false;
+    const target = relative(top, real).split(sep).join('/');
+    return real === join(top, path) || (!target.split('/').includes('.git') && !ignored(root, target));
+  } catch {
+    return false;
+  }
+}
+
+// The paths a command names, each checked as scope checks the files it lists.
+function named(root: string, paths: string[]) {
+  return paths.map((p) => {
+    if (!inRepo(root, p)) throw new Error(`${p}: not a regular file in the repository`);
+    return posix.normalize(p);
+  });
+}
+
+// The files include and exclude select, as git lists them; scope keeps those inRepo accepts.
+function selected(root: string, cfg: Config) {
   const inc = cfg.include.map(globRegex);
   const exc = cfg.exclude.map(globRegex);
   return [...new Set(repoFiles(root))].filter((p) => inc.some((re) => re.test(p)) && !exc.some((re) => re.test(p)) && existsSync(join(root, p))).sort(byCodeUnit);
 }
+export const scope = (root: string, cfg: Config) => selected(root, cfg).filter((p) => inRepo(root, p));
 
 // Front matter as `key: value` fields (quotes dropped) with their first and last line, and the number of its closing `---` line;
 // end 0 when there is none. Indented lines continue the field above: a folded or literal block, or a wrapped value.
@@ -164,11 +188,11 @@ export const COMMAND = /^\.claude\/commands\/.+\.md$/;
 // Codex does not read .claude/skills.
 function codexHides(root: string, path: string) {
   if (path.startsWith('.claude/')) return true;
-  const yaml = join(root, dirname(path), 'agents', 'openai.yaml');
-  if (!existsSync(yaml)) return false;
+  const yaml = join(dirname(path), 'agents', 'openai.yaml');
+  if (!inRepo(root, yaml)) return false;
   let policy = false;
   let indent: number | undefined;
-  for (const line of linesOf(readFileSync(yaml, 'utf8'))) {
+  for (const line of linesOf(readFileSync(join(root, yaml), 'utf8'))) {
     if (/^\s*(#|$)/.test(line)) continue;
     const lead = /^ */.exec(line)![0].length;
     if (!lead) { policy = /^policy:\s*(#.*)?$/.test(line); indent = undefined; }
@@ -237,11 +261,13 @@ function classify(root: string, cfg: Config, files: Record<string, FileInfo>, te
 export function measure(root: string, cfg: Config, only: string[] = []) {
   const files: Record<string, FileInfo> = {};
   const texts: Record<string, string> = {};
-  for (const path of only.length ? only.map((p) => posix.normalize(p)) : scope(root, cfg)) {
+  const picked = only.length ? named(root, only) : selected(root, cfg);
+  const refused = picked.filter((p) => !inRepo(root, p));
+  for (const path of picked.filter((p) => !refused.includes(p))) {
     const text = texts[path] = readFileSync(join(root, path), 'utf8');
     files[path] = { lines: linesOf(text).length, bytes: Buffer.byteLength(text, 'utf8'), tokens: tokensOf(text), listed: listedTokens(path, linesOf(text), root), sha256: sha256(text) };
   }
-  const unmeasured = classify(root, cfg, files, texts);
+  const unmeasured = [...refused.map((p) => `${p}: not measured: a link out of the repository, into .git, to a file git ignores or to no regular file`), ...classify(root, cfg, files, texts)];
   const all = Object.values(files);
   return { files, total: sum(all.map((f) => f.tokens)), listed: sum(all.map((f) => f.listed)), alwaysLoaded: sum(all.map((f) => f.always!)), unmeasured };
 }
@@ -670,7 +696,7 @@ export function run(argv: string[], print: (line: string) => void = console.log)
   }
   if (command === 'protect' && opts.suggest) {
     // In measured form, so that each printed file can go to `protect --add` as it stands.
-    const out = (opts._.length ? opts._.map((p) => posix.normalize(p)) : scope(root, cfg)).flatMap((file) => {
+    const out = (opts._.length ? named(root, opts._) : scope(root, cfg)).flatMap((file) => {
       const lines = linesOf(readFileSync(join(root, file), 'utf8'));
       return suggest(lines, file, root).map((r) => ({ file, ...r, text: norm(lines.slice(r.start - 1, r.end).join(' ')).slice(0, 100) }));
     });

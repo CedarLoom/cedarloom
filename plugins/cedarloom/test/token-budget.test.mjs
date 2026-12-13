@@ -69,6 +69,37 @@ test('token-budget: a CLAUDE.md that links to AGENTS.md counts once', () => {
   assert.equal(measure(root, loadConfig(root)).alwaysLoaded, 100);
 });
 
+test('token-budget: a link out of the repository is neither measured nor read', () => {
+  const outside = mkdtempSync(join(tmpdir(), 'token-budget-outside-'));
+  writeFileSync(join(outside, 'secret.md'), 'Never leak-marker.\n');
+  writeFileSync(join(outside, 'openai.yaml'), CODEX_OFF);
+  const root = repo();
+  symlinkSync(join(outside, 'secret.md'), join(root, 'docs/agents/link.md'));
+  mkdirSync(join(root, 'plugins/p/skills/linked/agents'), { recursive: true });
+  writeFileSync(join(root, 'plugins/p/skills/linked/SKILL.md'), skill(HIDDEN));
+  symlinkSync(join(outside, 'openai.yaml'), join(root, 'plugins/p/skills/linked/agents/openai.yaml'));
+  const { files, unmeasured } = measure(root, loadConfig(root));
+  assert.equal(files['docs/agents/link.md'], undefined);
+  assert.ok(unmeasured.some((u) => u.startsWith('docs/agents/link.md:')));
+  assert.equal(files['plugins/p/skills/linked/SKILL.md'].listed, 10);
+  const out = [];
+  run(['protect', '--suggest', '--root', root], (line) => out.push(line));
+  assert.doesNotMatch(out.join('\n'), /leak-marker/);
+  assert.throws(() => measure(root, loadConfig(root), ['docs/agents/link.md']));
+  assert.throws(() => run(['protect', '--suggest', 'docs/agents/link.md', '--root', root]));
+});
+
+test('token-budget: a link into .git or to an ignored file is not measured', () => {
+  const root = repo(undefined, { '.gitignore': 'secret.env\n', 'secret.env': 'Never leak-marker.\n' });
+  execFileSync('git', ['init', '-q'], { cwd: root });
+  symlinkSync(join(root, '.git/config'), join(root, 'docs/agents/git.md'));
+  symlinkSync(join(root, 'secret.env'), join(root, 'docs/agents/env.md'));
+  const { files } = measure(root, loadConfig(root));
+  assert.equal(files['docs/agents/git.md'], undefined);
+  assert.equal(files['docs/agents/env.md'], undefined);
+  assert.equal(files['docs/agents/second.md'].tokens, 20);
+});
+
 test('token-budget: a skill is unlisted only when no host lists it', () => {
   const root = repo();
   const { files } = measure(root, loadConfig(root));
