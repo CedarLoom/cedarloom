@@ -200,7 +200,7 @@ Example: a test that fails since last week gets `git bisect run node --test test
 | Subagent | Role | Does |
 |---|---|---|
 | review | `review` | one review of the diff before the pull request |
-| recheck | the verifier | in the critical flow, a re-review of the fix diff against the earlier findings |
+| recheck | the verifier; `light` in a watcher follow-up | a re-review of a fix range against the earlier findings: in the critical flow, and a watcher follow-up's own commits ([Follow-ups](watcher-follow-ups.md#follow-ups)) |
 | verify | the verifier | a research answer a critical change builds on |
 | research | `light` | one research item when items run in parallel |
 

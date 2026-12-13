@@ -86,6 +86,7 @@ Example: a reviewer reports "the parser accepts an empty name". The session find
 - A recheck whose context was compacted reports itself void.
 - A verdict or finding it did not verify by running or reading the code carries a confidence.
 - The recheck runs on the verifier ([Model map](plugins.md#model-map)).
+- A watcher follow-up worker runs one recheck on its own commits in place of this loop, on the agent file's model ([Follow-ups](watcher-follow-ups.md#follow-ups)).
 
 ## Once
 
