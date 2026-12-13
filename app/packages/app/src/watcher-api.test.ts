@@ -2,20 +2,37 @@ import type { Exec } from '@cedarloom/use-cases';
 import { describe, expect, it, onTestFinished } from 'vitest';
 import { buildServer } from './server.ts';
 import { Session } from './session.ts';
+import type { Machine } from './watcher-api.ts';
 
 const HOST = '127.0.0.1:0';
 const REPORT = '/state/cedarloom/report.html';
 const BENCH = '/state/cedarloom/bench.jsonl';
 
-// A server whose cedarloom answers each command line from `answers` (null: not installed) and whose files hold `files`, with an
-// exchanged session: cookie secret-1, CSRF value secret-2. `ran` and `opened` record the command lines run and the files opened.
-const served = async (answers: Record<string, string | null>, report = false, files: Record<string, string> = {}) => {
+// A server on `machine` with an exchanged session: cookie secret-1, CSRF value secret-2, which `headers` carry.
+const withSession = async (machine: Machine) => {
+  let count = 0;
+  const session = new Session({ now: () => 0, secret: () => `secret-${count++}` });
+  const clock = { now: () => new Date(0), newRunId: () => 'r1' };
+  const project = { root: '', storeDir: '', clock, node: '26.13.0', required: '>=26', cwd: '' };
+  const app = await buildServer({ session, log: () => undefined, project, machine, ui: '' });
+  onTestFinished(() => app.close());
+  await app.inject({ method: 'POST', url: '/api/session', headers: { host: HOST }, payload: { token: 'secret-0' } });
+  return { app, headers: { host: HOST, cookie: 'cedarloom_session_0=secret-1', 'x-cedarloom-csrf': 'secret-2' } };
+};
+
+// A server whose cedarloom answers each command line from `answers` (null: not installed; a promise: once it settles) and whose
+// files hold `files`. `ran` and `opened` record the command lines run and the files opened; `later` moves its clock on.
+const served = async (
+  answers: Record<string, string | Promise<string> | null>,
+  report = false,
+  files: Record<string, string> = {},
+) => {
   const ran: string[] = [];
   const opened: string[] = [];
   const exec: Exec = async (command, args) => {
     const line = [command, ...args].join(' ');
     ran.push(line);
-    const stdout = answers[line] ?? null;
+    const stdout = (await answers[line]) ?? null;
     return stdout === null ? null : { exitCode: stdout === '' ? 1 : 0, stdout, stderr: '' };
   };
   const read = async (path: string) => {
@@ -24,21 +41,70 @@ const served = async (answers: Record<string, string | null>, report = false, fi
     return text;
   };
   const open = (path: string) => void opened.push(path);
-  const machine = { exec, report: REPORT, bench: BENCH, exists: () => report, read, open };
-  let count = 0;
-  const session = new Session({ now: () => 0, secret: () => `secret-${count++}` });
-  const clock = { now: () => new Date(0), newRunId: () => 'r1' };
-  const project = { root: '', storeDir: '', clock, node: '26.13.0', required: '>=26', cwd: '' };
-  const app = await buildServer({ session, log: () => undefined, project, machine, ui: '' });
-  onTestFinished(() => app.close());
-  await app.inject({ method: 'POST', url: '/api/session', headers: { host: HOST }, payload: { token: 'secret-0' } });
-  const headers = { host: HOST, cookie: 'cedarloom_session_0=secret-1', 'x-cedarloom-csrf': 'secret-2' };
+  let time = 0;
+  const machine = { exec, report: REPORT, bench: BENCH, exists: () => report, read, open, now: () => time };
+  const { app, headers } = await withSession(machine);
   const send = async (method: 'GET' | 'POST', url: string, payload?: object) => {
     const reply = await app.inject({ method, url, headers, ...(payload === undefined ? {} : { payload }) });
     return [reply.statusCode, reply.json()];
   };
-  return { send, ran, opened };
+  // A GET's status, body, age and failure header.
+  const get = async (url: string) => {
+    const reply = await app.inject({ method: 'GET', url, headers });
+    return [reply.statusCode, reply.json(), reply.headers['age'], reply.headers['cedarloom-failure']];
+  };
+  const later = (ms: number) => {
+    time += ms;
+  };
+  return { send, get, ran, opened, later };
 };
+
+const DOCTOR = 'cedarloom doctor --json';
+const checks = (status: string) => ({ checks: [{ id: 'watcher', status, text: 'watcher running' }] });
+
+describe('the last answer of a slow read', () => {
+  it('answers a slow read at once with its last answer and its age while a fresh read runs', async () => {
+    const answers: Record<string, string | Promise<string>> = { [DOCTOR]: JSON.stringify(checks('pass')) };
+    const { get, later } = await served(answers);
+    expect(await get('/api/setup')).toEqual([200, checks('pass'), undefined, undefined]);
+    answers[DOCTOR] = new Promise<string>(() => undefined);
+    later(61_500);
+    expect(await get('/api/setup')).toEqual([200, checks('pass'), '61', undefined]);
+    later(1000);
+    expect(await get('/api/setup')).toEqual([200, checks('pass'), '62', undefined]);
+  });
+
+  it('answers with its last answer after a failed read, and the failure', async () => {
+    const answers: Record<string, string | Promise<string>> = { [DOCTOR]: JSON.stringify(checks('pass')) };
+    const { get, later } = await served(answers);
+    await get('/api/setup');
+    const failing = Promise.withResolvers<string>();
+    answers[DOCTOR] = failing.promise;
+    later(5000);
+    await get('/api/setup');
+    failing.resolve('');
+    answers[DOCTOR] = new Promise<string>(() => undefined);
+    const failure = encodeURIComponent(
+      JSON.stringify({ code: 'command.failed', params: { command: DOCTOR, exitCode: 1 } }),
+    );
+    await expect.poll(() => get('/api/setup')).toEqual([200, checks('pass'), '5', failure]);
+  });
+
+  it('throws the error of a read that threw once, then answers with its last answer and the failure', async () => {
+    const answers: Record<string, string | Promise<string>> = { [DOCTOR]: JSON.stringify(checks('pass')) };
+    const { get, later } = await served(answers);
+    await get('/api/setup');
+    const throwing = Promise.withResolvers<string>();
+    answers[DOCTOR] = throwing.promise;
+    later(5000);
+    await get('/api/setup');
+    throwing.reject(new Error('killed by its timeout'));
+    answers[DOCTOR] = new Promise<string>(() => undefined);
+    await expect.poll(async () => (await get('/api/setup'))[0]).toBe(500);
+    const failure = encodeURIComponent(JSON.stringify({ code: 'api.internal', params: {} }));
+    expect(await get('/api/setup')).toEqual([200, checks('pass'), '5', failure]);
+  });
+});
 
 describe('the watcher routes', () => {
   it('answers GET /api/config with the rows cedarloom printed', async () => {

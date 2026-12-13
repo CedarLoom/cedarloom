@@ -1,14 +1,41 @@
 import { Refusal } from '@cedarloom/core';
-import { Alert, Loader } from '@mantine/core';
+import { Alert, Loader, Text } from '@mantine/core';
 import { type ReactNode, useEffect, useState } from 'react';
 import { text } from './message.ts';
+import { relativeText, useNow } from './when.tsx';
 
 export type Answer<T> = { response: Response } & ({ data: T; error?: never } | { data?: never; error: Refusal });
+
+// An answer the server gave from memory: when its read ended, when it arrived and, when the read after it failed, why.
+interface Kept {
+  at: number;
+  arrived: number;
+  failure: string | null;
+}
+
+// The refusal the server sent as URI-encoded JSON; one that does not decode is none.
+const failureText = (header: string): string => {
+  try {
+    return refusalText(JSON.parse(decodeURIComponent(header)));
+  } catch (error) {
+    if (error instanceof SyntaxError || error instanceof URIError) return refusalText(undefined);
+    throw error;
+  }
+};
+
+// The server sends the age of an answer from memory in whole seconds, and the refusal of a failed read after it.
+const keptOf = ({ headers }: Response, arrived: number): Kept | null => {
+  const age = headers.get('age');
+  if (age === null || !/^\d+$/.test(age)) return null;
+  const failure = headers.get('cedarloom-failure');
+  return { at: arrived - Number(age) * 1000, arrived, failure: failure === null ? null : failureText(failure) };
+};
 
 /**
  * The answer of `request`, sent when it mounts and, with `every`, again every that many milliseconds: a loader until
  * the first arrives, then the latest answer's data or its refusal, or an alert when the server cannot be reached or
- * answers with neither; with `focus`, the alert takes the focus.
+ * answers with neither; with `focus`, the alert takes the focus. Data from the server's memory shows its age, in an amber
+ * note when the read after it failed.
  */
 export const Load = <T,>({
   request,
@@ -21,7 +48,7 @@ export const Load = <T,>({
   focus?: boolean;
   every?: number;
 }): ReactNode => {
-  const [answer, setAnswer] = useState<Answer<T> | 'unreachable' | null>(null);
+  const [answer, setAnswer] = useState<{ answer: Answer<T>; kept: Kept | null } | 'unreachable' | null>(null);
   // Sent once, or again `every` after each answer, so a slow answer never overlaps the next request; a parent remounts
   // it with a key to ask again.
   useEffect(() => {
@@ -33,7 +60,7 @@ export const Load = <T,>({
     const ask = (): void =>
       void request().then(
         (received) => {
-          if (mounted) setAnswer(received);
+          if (mounted) setAnswer({ answer: received, kept: keptOf(received.response, Date.now()) });
           next();
         },
         (error: unknown) => {
@@ -50,8 +77,34 @@ export const Load = <T,>({
   }, []);
   if (answer === null) return <Loader role="status" aria-label={text('ui.loading')} />;
   if (answer === 'unreachable') return <Failed message={text('ui.unreachable')} focus={focus} />;
-  if (answer.response.ok && answer.data !== undefined) return children(answer.data);
-  return <Failed message={refusalText(answer.error)} focus={focus} />;
+  const { answer: shown, kept } = answer;
+  if (!shown.response.ok || shown.data === undefined)
+    return <Failed message={refusalText(shown.error)} focus={focus} />;
+  // The same tree with and without the age, so the data's views keep their state when it shows.
+  return (
+    <>
+      {kept !== null && <Age kept={kept} />}
+      {children(shown.data)}
+    </>
+  );
+};
+
+// How old an answer from memory is; amber when the read after it failed.
+const Age = ({ kept: { at, arrived, failure } }: { kept: Kept }): ReactNode => {
+  // The Clock reads up to a minute late; the answer arrived after `at` by its age.
+  const ago = relativeText(at, Math.max(useNow(), arrived));
+  if (failure === null) {
+    return (
+      <Text size="sm" c="dimmed" mb="md">
+        {text('ui.kept', { ago })}
+      </Text>
+    );
+  }
+  return (
+    <Alert color="yellow" role="status" mb="md">
+      {text('ui.kept.failed', { ago, reason: failure })}
+    </Alert>
+  );
 };
 
 /** The message of the server's refusal; another answer, such as a 503 while it closes or an empty body, is none. */

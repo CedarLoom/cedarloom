@@ -52,6 +52,14 @@ msgid "ui.unreachable"
 msgstr "Die CedarLoom-App antwortet nicht. Starten Sie cedarloom-app neu und öffnen Sie den ausgegebenen Link."
 
 #. js-lingui-explicit-id
+msgid "ui.kept"
+msgstr "Aus der letzten Abfrage, {ago}."
+
+#. js-lingui-explicit-id
+msgid "ui.kept.failed"
+msgstr "Die neueste Abfrage ist fehlgeschlagen: {reason} Diese Antwort stammt aus der Abfrage davor, {ago}."
+
+#. js-lingui-explicit-id
 msgid "ui.runs.empty"
 msgstr "Noch keine Läufe."
 

@@ -8,4 +8,5 @@ export const idleMachine: Machine = {
   exists: () => false,
   read: async () => '',
   open: () => undefined,
+  now: () => 0,
 };

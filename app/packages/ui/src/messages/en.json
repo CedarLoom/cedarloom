@@ -331,6 +331,8 @@
     "ui.job.status": [
       ["key", "select", { "running": ["Running"], "needs_you": ["Waits for you"], "other": [["status"]] }]
     ],
+    "ui.kept": ["From the last read, ", ["ago"], "."],
+    "ui.kept.failed": ["The newest read failed: ", ["reason"], " This answer is from the read before, ", ["ago"], "."],
     "ui.loading": ["Loading"],
     "ui.merge-state": [
       [

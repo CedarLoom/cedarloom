@@ -47,6 +47,7 @@ import type { FastifyInstance, FastifyReply } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { ERRORS } from './api.ts';
+import { type Kept, lastAnswer } from './last-answer.ts';
 
 /** What the watcher routes act on: the cedarloom and gh commands, CedarLoom's usage report and its opener, and its bench runs. */
 export interface Machine {
@@ -60,6 +61,8 @@ export interface Machine {
   read: (path: string) => Promise<string>;
   /** Opens a file in its default program. */
   open: (path: string) => void;
+  /** A monotonic clock in milliseconds, for the age of a remembered answer. */
+  now: () => number;
 }
 
 const BODIES = {
@@ -93,6 +96,13 @@ const refuse = (reply: FastifyReply, refusal: Refusal): FastifyReply =>
 const answer = <T>(reply: FastifyReply, done: Opened<T>) => (done.ok ? done.value : refuse(reply, done.refusal));
 const output = (reply: FastifyReply, done: Opened<string>) =>
   done.ok ? { output: done.value } : refuse(reply, done.refusal);
+
+// An answer from memory carries its age in seconds and, when the read after it failed, that refusal as URI-encoded JSON.
+const kept = <T>(reply: FastifyReply, { answer: done, age, failure }: Kept<T>) => {
+  if (age !== null) reply.header('age', String(age));
+  if (failure !== null) reply.header('cedarloom-failure', encodeURIComponent(JSON.stringify(failure)));
+  return answer(reply, done);
+};
 
 const read = <T extends z.ZodType>(body: T) => ({ schema: { response: { 200: body, ...ERRORS } } });
 
@@ -137,6 +147,7 @@ const measureRoutes = (app: FastifyInstance, { exec }: Machine): void => {
  * The watcher routes and the bench routes:
  * GET /api/config, /api/agents, /api/todo, /api/watcher, /api/watcher/repos, /api/needs-owner, /api/overview, /api/queue, /api/setup,
  * /api/tasks, /api/cost and /api/flow: the reads of the cedarloom command and gh. GET /api/bench: the bench's recorded runs.
+ * The overview and setup reads, which take seconds, answer at once with their last answer while a fresh read runs.
  * POST /api/watcher/poll, /api/watcher/pause, /api/watcher/resume and /api/queue/move: the commands that change only the local
  * watcher and its queue. POST /api/bench/add: adds a task to the bench's default suite. POST /api/report: opens the usage report.
  */
@@ -165,9 +176,11 @@ export const watcherRoutes = (app: FastifyInstance, machine: Machine): void => {
       output(reply, await watcherCommand(exec, [command, body.repo])),
     );
   }
-  routes.get('/api/overview', read(BODIES.overview), async (_req, reply) => answer(reply, await watcherOverview(exec)));
+  const overview = lastAnswer(() => watcherOverview(exec), machine.now);
+  routes.get('/api/overview', read(BODIES.overview), async (_req, reply) => kept(reply, await overview()));
   routes.get('/api/queue', read(BODIES.queue), async (_req, reply) => answer(reply, await startQueue(exec)));
-  routes.get('/api/setup', read(BODIES.setup), async (_req, reply) => answer(reply, await setupChecks(exec)));
+  const setup = lastAnswer(() => setupChecks(exec), machine.now);
+  routes.get('/api/setup', read(BODIES.setup), async (_req, reply) => kept(reply, await setup()));
   routes.get('/api/tasks', read(BODIES.tasks), async (_req, reply) => answer(reply, await taskList(exec)));
   measureRoutes(app, machine);
   benchRoutes(app, machine);

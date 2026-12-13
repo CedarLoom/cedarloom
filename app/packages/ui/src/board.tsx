@@ -212,14 +212,14 @@ const Columns = ({ board }: { board: WorkBoard }): ReactNode => (
   </div>
 );
 
-// The overview and the start order in one answer, or the first refusal.
+// The overview and the start order in one answer, with the overview's age, or the first refusal.
 const watched = async (
   client: Api,
 ): Promise<Answer<{ overview: Schemas['WatcherOverview']; queue: Schemas['StartQueue'] }>> => {
   const [overview, queue] = await Promise.all([client.GET('/api/overview'), client.GET('/api/queue')]);
   if (overview.error !== undefined) return overview;
   if (queue.error !== undefined) return queue;
-  return { response: queue.response, data: { overview: overview.data, queue: queue.data } };
+  return { response: overview.response, data: { overview: overview.data, queue: queue.data } };
 };
 
 // The repositories of the board's cards and the owner's steps; a machine's step names none.

@@ -333,6 +333,14 @@
     "ui.job.status": [
       ["key", "select", { "running": ["Läuft"], "needs_you": ["Wartet auf Sie"], "other": [["status"]] }]
     ],
+    "ui.kept": ["Aus der letzten Abfrage, ", ["ago"], "."],
+    "ui.kept.failed": [
+      "Die neueste Abfrage ist fehlgeschlagen: ",
+      ["reason"],
+      " Diese Antwort stammt aus der Abfrage davor, ",
+      ["ago"],
+      "."
+    ],
     "ui.loading": ["Wird geladen"],
     "ui.merge-state": [
       [

@@ -193,6 +193,7 @@ const machineOf = (io: AppIo, cwd: string): Machine => ({
   exists: io.exists,
   read: io.read,
   open: io.open,
+  now: io.now,
 });
 
 // A refusal as the --json document on stdout, else as text on stderr.
