@@ -53,11 +53,13 @@ const run = () => {
   writeFileSync(calls, '');
   const lines = [];
   const log = console.log;
-  console.log = (line) => lines.push(String(line).slice(25));
+  console.log = (line) => lines.push(String(line).replace(/^\S+ \w+ /, ''));
+  // A fresh memory is a new watcher run, and so is the log's hold tracking.
+  logAt('info');
   try { cycle(memory()); } finally { console.log = log; }
   return { lines, gh: readFileSync(calls, 'utf8') };
 };
-const { cycle } = await import('../watcher/cedarloom.mts');
+const { cycle, logAt } = await import('../watcher/cedarloom.mts');
 
 test('watcher held follow-up: a follow-up for review threads that waits for room says so once per head on the pull request', () => {
   writeFileSync(comments, '');

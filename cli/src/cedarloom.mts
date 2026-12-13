@@ -41,7 +41,8 @@ const MEASURES_USAGE = 'measures [--json] [--since <t>] [--by day|week | --rows]
 const REPORT_USAGE = 'report [24h | 7d | 30d | all] [--since <period or date>] [--host <host>] [--project <name>] [--hash-projects]';
 export const USAGE = `usage: cedarloom <command>
 
-  start | stop | status            start, stop or check the watcher (stop also stops its workers); status also counts running jobs and owner steps and names the next start
+  start [--debug]                  start the watcher, with --debug at log level debug
+  stop | status                    stop or check the watcher (stop also stops its workers); status also counts running jobs and owner steps and names the next start
   statusline                       that count line for Claude Code's status line, from the counts status last wrote, refreshed in the background every 5 minutes
   logs [-f] [-n <lines>]           the last lines of the watcher's log (50), -f to follow it
   list                             the watcher's workers and scheduled runs
@@ -88,7 +89,8 @@ export const USAGE = `usage: cedarloom <command>
   --help | --version`;
 
 export type Command =
-  | { name: 'start' | 'stop' | 'status' | 'statusline' | 'list' | 'poll' | 'update' | 'config compare' | 'help' | 'version' }
+  | { name: 'stop' | 'status' | 'statusline' | 'list' | 'poll' | 'update' | 'config compare' | 'help' | 'version' }
+  | { name: 'start'; debug: boolean }
   | { name: 'config show'; json: boolean }
   | { name: 'doctor'; json: boolean }
   | { name: 'todo'; json: boolean; script?: string; check?: { kind: string; target: string } }
@@ -128,7 +130,10 @@ export function parse(argv: string[]): Command {
   const count = (n: number) => { if (argv.length !== n) throw new Usage(`${first}: wrong number of arguments`); };
   if (extra.length) throw new Usage('too many arguments');
   switch (first) {
-    case 'start': case 'stop': case 'status': case 'statusline': case 'list': case 'poll': case 'update':
+    case 'start':
+      if (argv.length > 2 || (second !== undefined && second !== '--debug')) throw new Usage('start [--debug]');
+      return { name: 'start', debug: second === '--debug' };
+    case 'stop': case 'status': case 'statusline': case 'list': case 'poll': case 'update':
       count(1);
       return { name: first };
     case 'doctor':
@@ -727,8 +732,8 @@ function stop() {
   for (const n of s.notStopped) console.log(`not stopped: ${n.repo}${n.pr === undefined ? '' : `#${n.pr}`} worker ${n.job}: ${n.message}`);
 }
 
-function start() {
-  const s = watcher('start');
+function start(debug: boolean) {
+  const s = watcher('start', ...(debug ? ['--debug'] : []));
   console.log(`watcher started, process ${s['pid']}, log ${s['log']}`);
 }
 
@@ -748,7 +753,7 @@ function update() {
   updateCommand();
   if (!running) return;
   if (!endFirst && !ended('watcher not restarted: it ends after the poll it runs; its workers keep running. Run cedarloom start once cedarloom status says not running.')) return;
-  start();
+  start(false);
 }
 // Ends the watcher; false with the message, exit status 1, while it still runs its poll.
 function ended(message: string) {
@@ -1517,23 +1522,23 @@ function todo(c: Extract<Command, { name: 'todo' }>) {
   for (const s of steps) console.log(stepLine(s));
 }
 
-// The newest line of each key the watcher's log holds since its last start, as its note() writes them (`<time> <key>: <text>`, keys
+// The newest line of each key the watcher's log holds since its last start, as its note() writes them (`<time> <level> <key>: <text>`, keys
 // lower case); of the whole log, as the label outlives a restart, the newest line of each key that says why it waits for the owner
 // (not the bare wait the watcher logs while the label is on), and the newest end line.
 // shortcut: reads the whole log, which grows by changed lines only; read its tail once a log grows too large for that.
 function logged(file: string) {
   let lines: string[] = [];
   try { lines = readFileSync(file, 'utf8').split('\n'); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; }
-  const start = lines.findLastIndex((l) => /^\S+ started$/.test(l));
+  const start = lines.findLastIndex((l) => /^\S+ \w+ started$/.test(l));
   const newest = new Map<string, { time: string; key: string; text: string }>();
   const owner = new Map<string, string>();
   lines.forEach((line, i) => {
-    const m = /^(\S+) (.+?): (.*)$/.exec(line);
+    const m = /^(\S+) (?:error|warn|info|debug) (.+?): (.*)$/.exec(line);
     if (!m?.[1] || !m[2] || m[3] === undefined) return;
     if (i > start) newest.set(m[2].toLowerCase(), { time: m[1], key: m[2], text: m[3] });
     if (/needs-owner(?!\)$| removed)/.test(m[3])) owner.set(m[2].toLowerCase(), m[3]);
   });
-  return { newest, owner, ended: lines.findLast((l) => /^\S+ (?:watcher )?ended: /.test(l)) ?? null };
+  return { newest, owner, ended: lines.findLast((l) => /^\S+ \w+ (?:watcher |supervisor )?ended: /.test(l)) ?? null };
 }
 
 const ago = (time: string) => {
@@ -1607,6 +1612,12 @@ function overview(since: number) {
   // issue not picked, as the newest line of each key since its start; an issue a job works on is no longer held.
   const taken = new Set(jobs.flatMap((j) => numbersOf(j).map((n) => `${j.repo}#${n}`.toLowerCase())));
   const holds = [...log.newest.values()].filter((l) => /^((follow-up|fix|due,) )?held: |^\d+ held$|, merges held\b|^not picked: /.test(l.text) && !taken.has(l.key.toLowerCase()));
+  // A start order that cannot be read warns and leaves next empty, as GitHub does its parts.
+  let order: StartRow[] = [];
+  try { order = startOrder(); } catch (e) { warn((e as Error).message); }
+  // The hold text of each ready issue and follow-up the last poll held, from the start order: while a hold keeps its reason class, the
+  // log holds its changed text at level debug only. Only these starts log under owner/repo#number; an alert's number is the alert's.
+  const current = new Map(order.flatMap((r) => (r.held !== null && r.number !== null && ['ready', 'follow-up'].includes(r.class) ? [[`${r.repo}#${r.number}`.toLowerCase(), r.held] as const] : [])));
   const itemOf = (key: string) => { const m = /^(\S+)#(\d+)$/.exec(key); return m?.[1] && REPO.test(m[1]) ? { repo: m[1], n: Number(m[2]) } : null; };
   const redRepo = (l: { key: string; text: string }) => (/^red at /.test(l.text) && REPO.test(l.key.split(' ')[0] ?? '') ? l.key.split(' ')[0] : undefined);
 
@@ -1656,7 +1667,7 @@ function overview(since: number) {
     return {
       repo, number: p.number, title: p.title, url: p.url,
       checks: p.commits.nodes[0]?.commit.statusCheckRollup?.state.toLowerCase() ?? 'none', mergeState: p.mergeStateStatus.toLowerCase(),
-      watcher: log.newest.get(`${repo}#${p.number}`.toLowerCase())?.text ?? null,
+      watcher: current.get(`${repo}#${p.number}`.toLowerCase()) ?? log.newest.get(`${repo}#${p.number}`.toLowerCase())?.text ?? null,
       followUps: followUps(p),
       needsOwner: p.labels.nodes.some((l) => l.name.toLowerCase() === 'needs-owner') ? log.owner.get(`${repo}#${p.number}`.toLowerCase()) ?? 'needs-owner, reason not logged' : null,
     };
@@ -1674,17 +1685,14 @@ function overview(since: number) {
     if (item) return read[`n${item.n}`]?.state !== 'OPEN';
     return !['FAILURE', 'ERROR'].includes(read.head?.target.statusCheckRollup?.state ?? '');
   };
-  const held = holds.filter((l) => !over(l)).map((l) => ({ at: l.key, time: l.time, reason: l.text }));
+  const held = holds.filter((l) => !over(l)).map((l) => ({ at: l.key, time: l.time, reason: current.get(l.key.toLowerCase()) ?? l.text }));
   // Once its repository was read, an issue no longer open is no longer ready; blocks: null while it was not read.
   const ready = board.map((b) => ({ repo: b.repo, read: b.read, issues: b.issues.flatMap((i) => {
     const found = lookup(b.repo)?.[`n${i.number}`];
     if (lookup(b.repo) && found?.state !== 'OPEN') return [];
     return [{ ...i, blocks: found?.issueDependenciesSummary?.blocking ?? null }];
   }) }));
-  // A start order that cannot be read warns and leaves next empty, as GitHub does its parts.
-  let next: StartRow[] = [];
-  try { next = startOrder().slice(0, 10); } catch (e) { warn((e as Error).message); }
-  return { since: from, health, limits: (s['scopes'] as Scope[] | undefined) ?? [], inProgress: inProgressJobs, pullRequests, merged, held, ready, next };
+  return { since: from, health, limits: (s['scopes'] as Scope[] | undefined) ?? [], inProgress: inProgressJobs, pullRequests, merged, held, ready, next: order.slice(0, 10) };
 }
 
 function printOverview(o: Overview) {
@@ -1988,7 +1996,7 @@ async function main(c: Command) {
   switch (c.name) {
     case 'help': return console.log(`${USAGE}\n\n${hostLine()}`);
     case 'version': return console.log(VERSION);
-    case 'start': return start();
+    case 'start': return start(c.debug);
     case 'stop': return stop();
     case 'status': return status();
     case 'statusline': return statusLine();

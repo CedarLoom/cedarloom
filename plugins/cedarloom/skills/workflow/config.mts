@@ -17,6 +17,7 @@ import { gitProgram, program } from '../../hooks/git-program.mts';
 import { RULES } from '../../hooks/hook-config.mts';
 import { roomOf, routed, type Candidate as UsageCandidate, type Usage } from '../../watcher/account-usage.mts';
 import { readUsage, type HostUsage } from '../../watcher/host-usage.mts';
+import { LEVELS, type LogLevel } from '../../watcher/log.mts';
 import { HOST_OPEN, limitsOf, PRIORITY, SHARED, type Limits, type Priority, type Watch as Watched } from '../../watcher/order.mts';
 import { SIZES } from './text.mts';
 
@@ -92,6 +93,7 @@ const OFF_WINS = ['merge', 'alerts', 'resumeOnReply', 'readyIssues.enabled', 'sc
 const ADDED_UP = ['sensitivePaths', 'hotFiles', 'trustedAuthors', 'dispatchWorkflows'];
 const DAYS_KEPT = 7;
 const CLEANUP_TIME = '03:00';
+const LOG_LEVEL: LogLevel = 'info';
 // The hours a scheduled run of the watcher runs before the watcher stops it.
 const SCHEDULE_HOURS = 8;
 // The hours a pull request with cl:session and no worker on it stays unchanged before the watcher removes the label.
@@ -154,7 +156,7 @@ type Reviewer = Role | { command: string; run: string; layer: Layer };
 // project config's keys this version does not know (projectErrors).
 type Found = { layer: Layer; path: string; at: string; models: unknown; settings: Record<string, unknown>; ignored?: string[] };
 type ScheduledRun = { enabled: boolean; time: { on: boolean; at: string }; merges: { on: boolean; count: number }; models?: Candidate[] };
-type Watch = Watched & { paused: string[]; cleanupTime: string };
+type Watch = Watched & { paused: string[]; cleanupTime: string; logLevel: LogLevel };
 export type Features = Record<keyof typeof FEATURES, boolean>;
 type Monitor = Record<keyof typeof MONITOR, boolean>;
 type Resolved = {
@@ -640,10 +642,11 @@ function userErrors(doc: unknown, defaults: Grades): string[] {
   }
   const watch = doc['watch'];
   if (watch !== undefined) {
-    const bad = unknownKeys(watch, 'watch', ['owners', 'repos', 'paused', 'cleanupTime']);
+    const bad = unknownKeys(watch, 'watch', ['owners', 'repos', 'paused', 'cleanupTime', 'logLevel']);
     if (bad.length || !isObject(watch)) found.push(...bad);
     else {
       if (watch['cleanupTime'] !== undefined && !(typeof watch['cleanupTime'] === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(watch['cleanupTime']))) found.push('watch.cleanupTime: must be a time of day as HH:MM, 00:00 to 23:59');
+      if (watch['logLevel'] !== undefined && !(LEVELS as readonly unknown[]).includes(watch['logLevel'])) found.push(`watch.logLevel: must be one of ${LEVELS.join(', ')}`);
       // The owners with an entry, in lower case.
       const owners = new Set<string>();
       const repoEntries = (repos: unknown, at: string, owner?: string) => repoKeyErrors(repos, at, (entry, where) => watchEntryErrors(entry, where, ['path', 'priority', 'enabled', 'maxWorkers', 'maxOpenPullRequests', 'areas']))
@@ -1102,6 +1105,7 @@ export function resolveConfig({ project = '.', repository, repo, env = process.e
     repos: Object.fromEntries(entries(given.repos ?? {})) as Watch['repos'],
     paused: given.paused ?? [],
     cleanupTime: given.cleanupTime ?? CLEANUP_TIME,
+    logLevel: given.logLevel ?? LOG_LEVEL,
   };
   // The repository's limits where repo names it: its watch entry's, else its priority's, each the smaller of that and the project
   // config's, so the file only lowers them. A higher project value is not refused: the bound differs from machine to machine.
@@ -1319,6 +1323,7 @@ function main() {
   console.log(`scoring: sample ${result.scoring.sample}%, scorers ${result.scoring.scorers ? list(result.scoring.scorers) : 'all'}`);
   for (const [name, r] of Object.entries(result.schedules.runs)) console.log(`schedules.runs.${name}: ${on(r.enabled)}, time ${on(r.time.on)} ${r.time.at}, merges ${on(r.merges.on)} ${r.merges.count}${r.models ? `, models ${ranked(r.models)}` : ''}`);
   console.log(`watch.cleanupTime: ${result.watch.cleanupTime}`);
+  console.log(`watch.logLevel: ${result.watch.logLevel}`);
   // An entry as its name, then off or on, its priority, limits, path and area names where set.
   const entry = (name: string, e: Partial<Limits> & { enabled?: boolean; priority?: string; path?: string; areas?: Record<string, unknown> }) => [name, e.enabled === undefined ? '' : e.enabled ? 'on' : 'off', e.priority, e.maxWorkers === undefined ? '' : `maxWorkers ${e.maxWorkers}`, e.maxOpenPullRequests === undefined ? '' : `maxOpenPullRequests ${e.maxOpenPullRequests}`, e.path, Object.keys(e.areas ?? {}).filter((k) => !k.startsWith('//')).map(shown).join(', ').replace(/^(?=.)/, 'areas ')].filter(Boolean).join(' ');
   console.log(`watch.owners: ${list(Object.entries(result.watch.owners).map(([login, o]) => `${entry(login, o)}${Object.keys(o.repos ?? {}).length ? ` (${Object.entries(o.repos ?? {}).map(([r, e]) => entry(r, e)).join(', ')})` : ''}`))}`);

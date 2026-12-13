@@ -86,7 +86,7 @@ test('plain adapter: start runs the host\'s CLI in the permission mode, model an
   const log = (job) => readFileSync(join(root, 'state', 'cedarloom', 'plain-adapter', job, 'output.jsonl'), 'utf8');
   const PROMPT = 'Read .cedarloom/brief.md in this folder and do what it says.';
   assert.equal(log(clean.job), `-p --output-format json --permission-mode acceptEdits --model sonnet --effort high --settings ${join(root, 'state', 'cedarloom', 'plain-adapter', clean.job, 'settings.json')} ${PROMPT}\nrepo-${clean.job.slice(0, 8)}\n`);
-  assert.equal(readFileSync(join(root, 'state', 'cedarloom', 'plain-adapter', clean.job, 'worker.log'), 'utf8'), 'notice\n');
+  assert.match(readFileSync(join(root, 'state', 'cedarloom', 'plain-adapter', clean.job, 'worker.log'), 'utf8'), /^notice\n\d{4}-\d\d-\d\dT\S+Z worker ended: exit code 0\n$/);
   assert.deepEqual(adapter('cleanup', clean.job), { code: 0, out: { job: clean.job, removed: true, containers: { stopped: [], removed: [], images: [], kept: [] } } });
   assert.equal(existsSync(clean.worktree), false);
 
@@ -154,6 +154,34 @@ test('plain adapter: start runs the host\'s CLI in the permission mode, model an
   assert.equal(refused.code, 1);
   assert.equal(refused.out.removed, false);
   assert.equal(existsSync(join(dirty.worktree, 'x.txt')), true);
+});
+
+test('plain adapter: worker end logged with its signal when the CLI is killed with SIGKILL', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'plain-killed-'));
+  const origin = join(root, 'origin');
+  mkdirSync(origin);
+  initRepo(origin);
+  const repo = join(root, 'repo');
+  execFileSync('git', ['clone', '-q', origin, repo]);
+  const bin = join(root, 'bin');
+  mkdirSync(bin);
+  // A Claude Code that passes the version and plugin checks of a start, then kills itself.
+  writeFileSync(join(bin, 'claude'), `#!/bin/sh\nif [ "$1" = --version ]; then echo '2.1.345 (Claude Code)'; exit 0; fi\nif [ "$1" = plugin ]; then echo '[]'; exit 0; fi\nkill -9 $$\n`, { mode: 0o755 });
+  const env = { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`, XDG_STATE_HOME: join(root, 'state') };
+  const adapter = (...args) => JSON.parse(spawnSync(process.execPath, [SCRIPT, ...args], { env, encoding: 'utf8' }).stdout);
+  writeFileSync(join(root, 'brief.md'), 'brief');
+  const { job } = adapter('start', '--host', 'claude', '--repo', repo, '--branch', 'main', '--brief-file', join(root, 'brief.md'), '--permission-mode', 'auto');
+  for (let i = 0; i < 100 && adapter('status', job).status === 'running'; i++) await sleep(100);
+  assert.match(readFileSync(join(root, 'state', 'cedarloom', 'plain-adapter', job, 'worker.log'), 'utf8'), /^\d{4}-\d\d-\d\dT\S+Z worker ended: signal SIGKILL\n$/);
+
+  // A stop signals the job's process group: the CLI's end is logged too. The stop waits for the CLI to run, as a signal before then
+  // ends the job's process before it runs the CLI, with no end to log.
+  const ran = join(root, 'ran');
+  writeFileSync(join(bin, 'claude'), `#!/bin/sh\nif [ "$1" = --version ]; then echo '2.1.345 (Claude Code)'; exit 0; fi\nif [ "$1" = plugin ]; then echo '[]'; exit 0; fi\ntouch '${ran}'\nexec sleep 30\n`, { mode: 0o755 });
+  const slow = adapter('start', '--host', 'claude', '--repo', repo, '--branch', 'main', '--brief-file', join(root, 'brief.md'), '--permission-mode', 'auto');
+  for (let i = 0; i < 100 && !existsSync(ran); i++) await sleep(100);
+  assert.deepEqual(adapter('stop', slow.job), { job: slow.job, stopped: true });
+  assert.match(readFileSync(join(root, 'state', 'cedarloom', 'plain-adapter', slow.job, 'worker.log'), 'utf8'), /^\d{4}-\d\d-\d\dT\S+Z worker ended: signal SIGTERM\n$/);
 });
 
 // A container engine that lists the containers of a JSON file, inspects them as Podman and Docker print them and logs each stop and rm.

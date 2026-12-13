@@ -66,7 +66,7 @@ const run = (open) => {
   writeFileSync(calls, '');
   const lines = [];
   const log = console.log;
-  console.log = (line) => lines.push(String(line).slice(25));
+  console.log = (line) => lines.push(String(line).replace(/^\S+ \w+ /, ''));
   try { cycle(memory()); } finally { console.log = log; }
   return { lines, gh: readFileSync(calls, 'utf8') };
 };
