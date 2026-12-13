@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -85,7 +85,7 @@ test('the run lists each dependency, action, image and program no source covers,
     'pyproject.toml': `[project]\ndependencies = [\n  "tomli>=1.1; python_version < '3.11'",\n  # "old>=1",\n] # core\n`,
     'go.mod': 'module x\nrequire (\n\tgithub.com/spf13/cobra/v2 v2.0.0\n\tgolang.org/x/sys v0.1.0 // indirect\n)\n',
     '.github/workflows/ci.yml': 'steps:\n  - uses: actions/checkout@abc # v4\n  - uses: github/codeql-action/init@def\n  - uses: ./local\n',
-    'Dockerfile': 'FROM node:22-slim AS build\nFROM build\nFROM ghcr.io/org/base@sha256:00\n',
+    'Dockerfile': '\uFEFFFROM node:22-slim AS build\nFROM build\nFROM ghcr.io/org/base@sha256:00\n',
     'src/main.mjs': "spawnSync('gh', ['pr']);\nexecFileSync('/usr/bin/podman', []);\nconst rows = db.exec('SELECT 1');\n",
     'src/main.test.mjs': "spawnSync('mkfifo', []);\n",
   };
@@ -130,4 +130,27 @@ test('the run refuses a bare clone', () => {
   const bare = mkdtempSync(join(tmpdir(), 'scout-bare-'));
   execFileSync(GIT, ['init', '-q', '--bare', bare]);
   assert.throws(() => run(bare), Refused);
+});
+
+test('reading a tracked file of 1 MiB built to make its patterns backtrack ends', () => {
+  const MiB = 1 << 20;
+  const files = [
+    ['.github/workflows/a.yml', '\n'.repeat(MiB)],
+    ['.github/workflows/b.yml', ' '.repeat(MiB)],
+    ['Gemfile', '\n'.repeat(MiB)],
+    ['Dockerfile', '\n'.repeat(MiB)],
+    ['compose.yml', '\n'.repeat(MiB)],
+    ['devcontainer.json', `{"image": "${'@'.repeat(MiB)}\n"}`],
+    ['go.mod', 'a.b/'.repeat(MiB / 4)],
+    ['pyproject.toml', `dependencies = [${'\n'.repeat(MiB)}]`],
+    ['pyproject.toml', 'dependencies=[\n'.repeat(MiB / 16)],
+    ['src/a.mjs', 'a'.repeat(MiB)],
+    ['src/b.mjs', `a(${' '.repeat(MiB)}`],
+  ];
+  const script = `import { items } from ${JSON.stringify(new URL('../skills/scout/scout.mts', import.meta.url).href)};
+for (const [path, text] of ${JSON.stringify(files)}) items(path, text);`;
+  // A hang guard, not a measurement: each file takes milliseconds, a backtracking pattern hours.
+  const r = spawnSync(process.execPath, ['--input-type=module'], { input: script, timeout: 60_000, killSignal: 'SIGKILL', encoding: 'utf8' });
+  assert.equal(r.signal, null);
+  assert.equal(r.status, 0, r.stderr);
 });

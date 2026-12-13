@@ -113,7 +113,7 @@ export function parseSources(text: string): Sources {
   return result;
 }
 
-const PROGRAM_CALL = /([\w.:]+)\(\s*\[?\s*(['"`])([^'"`\s]+)\2/g;
+const PROGRAM_CALL = /(?<![\w.:])([\w.:]+)\(\s*(?:\[\s*)?(['"`])([^'"`\s]+)\2/g;
 // The calls that start a program by name: Node.js, execa, Python subprocess, Go exec.Command, Rust Command::new and the usual lookup helpers.
 const SPAWNS = /^(spawn|spawnsync|exec|execsync|execfile|execfilesync|execa|execasync|run|sh|program|programof|which|onpath|popen|call|check_call|check_output|command)$|(^|::)command::new$/i;
 
@@ -121,6 +121,8 @@ const SPAWNS = /^(spawn|spawnsync|exec|execsync|execfile|execfilesync|execa|exec
 // shortcut: line patterns, no manifest parser (pyproject `[project]` dependencies only, no Poetry); add a parser when a missed item matters.
 export function items(path: string, text: string): Item[] {
   const out: Item[] = [];
+  // An editor's byte-order mark would hide a line-start pattern's match on the first line.
+  text = text.replace(/^\uFEFF/, '');
   // A name the agent looks up must be a package or image name: no variable, space or shell character.
   const add = (kind: Item['kind'], name: string | undefined) => { if (name && /^@?[\w.+:-]+(\/[\w.+:-]+)*$/.test(name)) out.push({ kind, name, file: path }); };
   const base = path.split('/').pop() ?? '';
@@ -140,11 +142,15 @@ export function items(path: string, text: string): Item[] {
     // A URL or VCS line names no package.
     for (const line of text.split('\n')) if (!line.includes('://')) add('dependency', /^([A-Za-z0-9][\w.-]*)/.exec(line)?.[1]);
   } else if (base === 'pyproject.toml') {
-    const deps = (/^dependencies\s*=\s*\[([\s\S]*?)\]\s*(#.*)?$/m.exec(text)?.[1] ?? '').replace(/#.*/g, '');
+    // The first `dependencies = [` alone: when its list finds no closing `]`, no later one does.
+    const open = /^dependencies\s*=\s*\[/m.exec(text);
+    const close = /([\s\S]*?)\]\s*(#.*)?$/my;
+    close.lastIndex = open ? open.index + open[0].length : text.length + 1;
+    const deps = (close.exec(text)?.[1] ?? '').replace(/#.*/g, '');
     // The first quoted name of each entry; a marker such as `python_version < '3.11'` sits inside the same string.
-    for (const m of deps.matchAll(/(?:^|[,\n])\s*["']([A-Za-z0-9][\w.-]*)/g)) add('dependency', m[1]);
+    for (const m of deps.matchAll(/(?:^|[,\n])[^\S\n]*["']([A-Za-z0-9][\w.-]*)/g)) add('dependency', m[1]);
   } else if (base === 'go.mod') {
-    for (const line of text.split('\n')) if (!line.includes('// indirect')) add('dependency', /^\s*(?:require\s+)?(\S+\.\S+\/\S+)\s+v\S+/.exec(line)?.[1]);
+    for (const line of text.split('\n')) if (!line.includes('// indirect')) add('dependency', /^\s*(?:require\s+)?([^\s.]+\.[^\s/]+\/\S+)\s+v\S+/.exec(line)?.[1]);
   } else if (base === 'Cargo.toml') {
     let deps = false;
     for (const line of text.split('\n')) {
@@ -155,20 +161,20 @@ export function items(path: string, text: string): Item[] {
       } else if (deps) add('dependency', /^([\w-]+)\s*=/.exec(line)?.[1]);
     }
   } else if (base === 'Gemfile') {
-    for (const name of all(/^\s*gem\s+['"]([^'"]+)['"]/gm)) add('dependency', name);
+    for (const name of all(/^[ \t]*gem\s+['"]([^'"]+)['"]/gm)) add('dependency', name);
   } else if (/\.ya?ml$/.test(base) && (/(^|\/)\.github\//.test(path) || /^action\.ya?ml$/.test(base))) {
-    for (const uses of all(/^\s*-?\s*uses:\s*['"]?([^'"\s@#]+)@/gm)) if (!uses?.startsWith('./') && !uses?.startsWith('docker://')) add('action', uses?.split('/').slice(0, 2).join('/'));
+    for (const uses of all(/^[ \t]*(?:-[ \t]*)?uses:\s*['"]?([^'"\s@#]+)@/gm)) if (!uses?.startsWith('./') && !uses?.startsWith('docker://')) add('action', uses?.split('/').slice(0, 2).join('/'));
   }
   if (/^(Dockerfile|Containerfile)(\..+)?$|\.(Dockerfile|dockerfile|Containerfile)$/.test(base)) {
     const stages = new Set<string>();
-    for (const m of text.matchAll(/^\s*FROM\s+(?:--\S+\s+)*(\S+)(?:\s+AS\s+(\S+))?/gim)) {
+    for (const m of text.matchAll(/^[ \t]*FROM\s+(?:--\S+\s+)*(\S+)(?:\s+AS\s+(\S+))?/gim)) {
       if (m[1] && m[1] !== 'scratch' && !stages.has(m[1].toLowerCase())) add('image', image(m[1]));
       if (m[2]) stages.add(m[2].toLowerCase());
     }
   } else if (/^\.?devcontainer\.json$/.test(base)) {
     add('image', image(/"image"\s*:\s*"([^"]+)"/.exec(text)?.[1]));
   } else if (/^(docker-)?compose.*\.ya?ml$/.test(base)) {
-    for (const name of all(/^\s*image:\s*['"]?([^'"\s#]+)/gm)) add('image', image(name));
+    for (const name of all(/^[ \t]*image:\s*['"]?([^'"\s#]+)/gm)) add('image', image(name));
   } else if (/\.([cm]?[jt]s|[jt]sx|py|go|rs|rb)$/.test(base)) {
     for (const m of text.matchAll(PROGRAM_CALL)) {
       const [, callee = '', , arg = ''] = m;
@@ -179,7 +185,7 @@ export function items(path: string, text: string): Item[] {
 }
 
 // An image reference without its tag or digest: `node:22-slim` is `node`.
-const image = (ref: string | undefined) => ref?.replace(/@.*$/, '').replace(/:[^/:]*$/, '');
+const image = (ref: string | undefined) => ref?.replace(/@[\s\S]*$/, '').replace(/:[^/:]*$/, '');
 
 const KIND = /-(releases|changelog|docs|blog|news)$/;
 
