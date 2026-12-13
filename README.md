@@ -47,7 +47,7 @@ At the end you get a short report: each check Claude ran and its result.
 The plugin also changes two things in every session:
 
 - Claude gets a short set of [working rules](plugins/cedarloom/instructions/global.md). One example: make the smallest change that does the whole task. For the full simplicity rules, add the [ponytail](https://github.com/DietrichGebert/ponytail) plugin as a companion.
-- Claude Code no longer merges pull requests, publishes releases, changes repository settings or prints your GitHub token with `gh`. You do those yourself on GitHub; the one exception is the optional watcher, which merges only where your user config allows. A hook (a check that runs before each command) refuses the `gh` commands it recognizes and lets through any it cannot read, so also protect your main branch and release tags on GitHub ([details](docs/plugins.md#github-guard)).
+- Claude Code does not merge pull requests, publish releases, change repository settings or print your GitHub token with `gh`. You do those yourself on GitHub; the one exception is the optional watcher, which merges only where your user config allows. A hook (a check that runs before each command) refuses the `gh` commands it recognizes and lets through any it cannot read, so also protect your main branch and release tags on GitHub ([details](docs/plugins.md#github-guard)).
 
 ## Useful commands
 
@@ -199,7 +199,7 @@ With the [`cedarloom` command](cli/README.md) installed, `cedarloom update` does
 /plugin marketplace remove cedarloom
 ```
 
-Removing the marketplace uninstalls the plugin. Files the plugin wrote into your repositories stay, for example `AGENTS.md`, `cedarloom.json` and the `.cedarloom/runs` folder. Delete them yourself if you no longer want them.
+Removing the marketplace uninstalls the plugin. Files the plugin wrote into your repositories stay, for example `AGENTS.md`, `cedarloom.json` and the `.cedarloom` folder. Delete them yourself if you do not want them.
 
 ## More
 
