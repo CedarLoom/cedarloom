@@ -258,7 +258,7 @@ export function changedOwners(text: string, files: string[]) {
 // A required reviewer of a branch's pull_request rule (rulesets): GitHub names teams only, by id, for files matching its patterns
 // (fnmatch with FNM_PATHNAME).
 export type RequiredReviewer = { file_patterns: string[]; reviewer: { id: number; type: string } };
-const fnmatch = (p: string) => new RegExp(`^${glob(p.replace(/^\//, ''))}$`);
+export const fnmatch = (p: string) => new RegExp(`^${glob(p.replace(/^\//, ''))}$`);
 // The ids of the teams the rules require for files.
 export const rulesetTeams = (required: RequiredReviewer[], files: string[]) =>
   [...new Set(required.filter((r) => r.reviewer.type === 'Team' && r.file_patterns.some((p) => files.some((f) => fnmatch(p).test(f)))).map((r) => r.reviewer.id))];
