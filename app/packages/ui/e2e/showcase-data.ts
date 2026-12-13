@@ -29,8 +29,8 @@ const minutesBefore = (minutes: number): string => iso(NOW.getTime() - minutes *
 
 const FIELD = 'larkspur-studio/field-notes';
 const TIDE = 'larkspur-studio/tidepool-api';
-const APP = 'CedarLoom/app';
-const CLI = 'CedarLoom/cedarloom';
+const APP = 'larkspur-studio/tidepool-web';
+const CLI = 'larkspur-studio/survey-cli';
 
 type Job = { kind: string; host: string; model: string; tokens: number };
 type Story = {
@@ -99,8 +99,8 @@ const STORIES: Story[] = [
   },
   {
     repo: APP,
-    issue: 204,
-    pr: 207,
+    issue: 64,
+    pr: 67,
     start: '2026-11-25T13:10:00.000Z',
     queued: 6,
     build: 52,
@@ -112,8 +112,8 @@ const STORIES: Story[] = [
   },
   {
     repo: CLI,
-    issue: 512,
-    pr: 515,
+    issue: 112,
+    pr: 115,
     start: '2026-11-26T07:30:00.000Z',
     queued: 40,
     build: 136,
@@ -151,8 +151,8 @@ const STORIES: Story[] = [
   },
   {
     repo: APP,
-    issue: 211,
-    pr: 214,
+    issue: 71,
+    pr: 74,
     start: '2026-12-01T09:20:00.000Z',
     queued: 18,
     build: 95,
@@ -165,7 +165,7 @@ const STORIES: Story[] = [
   },
   {
     repo: CLI,
-    issue: 524,
+    issue: 124,
     pr: null,
     start: '2026-12-02T11:45:00.000Z',
     queued: 5,
@@ -202,8 +202,8 @@ const STORIES: Story[] = [
   },
   {
     repo: APP,
-    issue: 219,
-    pr: 222,
+    issue: 79,
+    pr: 82,
     start: '2026-12-07T08:50:00.000Z',
     queued: 8,
     build: 47,
@@ -215,8 +215,8 @@ const STORIES: Story[] = [
   },
   {
     repo: CLI,
-    issue: 531,
-    pr: 533,
+    issue: 131,
+    pr: 133,
     start: '2026-12-08T07:10:00.000Z',
     queued: 30,
     build: 121,
@@ -255,8 +255,8 @@ const STORIES: Story[] = [
   },
   {
     repo: APP,
-    issue: 224,
-    pr: 227,
+    issue: 84,
+    pr: 87,
     start: '2026-12-11T07:40:00.000Z',
     queued: 10,
     build: 44,
@@ -268,8 +268,8 @@ const STORIES: Story[] = [
   },
   {
     repo: APP,
-    issue: 226,
-    pr: 229,
+    issue: 86,
+    pr: 89,
     start: '2026-12-10T13:00:00.000Z',
     queued: 7,
     build: 58,
@@ -498,8 +498,8 @@ const CONFIGURATIONS = [
 const BENCH: [string, string][] = [
   [`${FIELD}#41`, 'sss sss ssx sxs'],
   [`${TIDE}#95`, 'ssx sxc xsx sts'],
-  [`${APP}#219`, 'sss sss sss sss'],
-  [`${CLI}#531`, 'sxs xxs xex ssx'],
+  [`${APP}#79`, 'sss sss sss sss'],
+  [`${CLI}#131`, 'sxs xxs xex ssx'],
 ];
 const benchRun =
   (
@@ -576,9 +576,9 @@ const overview = {
   pullRequests: [
     {
       repo: APP,
-      number: 229,
-      title: 'Show the week of a task in the Tasks filter',
-      url: pull(APP, 229),
+      number: 89,
+      title: 'Show the week number in the readings date picker',
+      url: pull(APP, 89),
       checks: 'success',
       mergeState: 'blocked',
       watcher: null,
@@ -598,9 +598,9 @@ const overview = {
     },
     {
       repo: CLI,
-      number: 538,
-      title: 'Explain a held start in cedarloom queue',
-      url: pull(CLI, 538),
+      number: 138,
+      title: 'Explain a skipped upload in survey-cli sync',
+      url: pull(CLI, 138),
       checks: 'pending',
       mergeState: 'blocked',
       watcher: 'waits for checks',
@@ -611,9 +611,9 @@ const overview = {
   merged: [
     {
       repo: APP,
-      number: 227,
-      title: 'Name the view in the browser tab title',
-      url: pull(APP, 227),
+      number: 87,
+      title: 'Name the station in the browser tab title',
+      url: pull(APP, 87),
       mergedAt: '2026-12-11T09:31:00.000Z',
     },
     {
@@ -626,7 +626,7 @@ const overview = {
   ],
   held: [
     { at: `${FIELD}#55`, time: minutesBefore(2), reason: 'not picked: blocked by larkspur-studio/field-notes#52' },
-    { at: `${APP}#231`, time: minutesBefore(2), reason: 'not picked: it waits for room under the worker cap' },
+    { at: `${APP}#91`, time: minutesBefore(2), reason: 'not picked: it waits for room under the worker cap' },
   ],
   ready: [
     {
@@ -654,7 +654,7 @@ const overview = {
       repo: APP,
       issues: [
         {
-          number: 231,
+          number: 91,
           title: 'Keyboard shortcut to switch views',
           priority: 'cl:p1',
           size: 'S',
@@ -682,7 +682,7 @@ const overview = {
       class: 'issue',
       source: 'ready',
       repo: APP,
-      number: 231,
+      number: 91,
       title: 'Keyboard shortcut to switch views',
       priority: 'high',
       held: null,
@@ -702,7 +702,7 @@ const start = ([repo, number, title, source, priority]: [string, number, string,
 });
 const queue = {
   starts: [
-    start([APP, 231, 'Keyboard shortcut to switch views', 'ready', 'high']),
+    start([APP, 91, 'Keyboard shortcut to switch views', 'ready', 'high']),
     start([FIELD, 57, 'Sort notes by distance from here', 'queue', 'normal']),
     start([TIDE, 109, 'Rate-limit anonymous reads per key', 'label', 'low']),
   ],
@@ -714,9 +714,9 @@ const todo = {
   steps: [
     {
       kind: 'needs-owner',
-      target: `${APP}#229`,
+      target: `${APP}#89`,
       reason: 'question: keep the old week start on Sunday for US locales?',
-      page: pull(APP, 229),
+      page: pull(APP, 89),
     },
     {
       kind: 'merge',
