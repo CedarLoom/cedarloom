@@ -268,6 +268,28 @@ test('watch: a needs-owner pull request with a conflict gets a conflict follow-u
   assert.equal(decide(owned, ctx({ texts: [count(1), count(2), merged], ...at('c'.repeat(40)) })).action, 'follow-up');
 });
 
+// The review step of every follow-up brief: the run's own commits through the recheck agent, never the branch's whole change.
+const RECHECK = 'run one `cedarloom:recheck` subagent in the foreground on the fix range from the start head to HEAD: each commit of `git rev-list --first-parent <start head>..HEAD` by `git show <commit>`, a merge by its resolution only (`git show --remerge-diff <commit>`).';
+
+test('watch: a conflict brief rechecks its own range, the merge by its resolution only, and nothing when the head stays', () => {
+  const d = decide(pr({ mergeable: 'CONFLICTING' }), ctx({ defaultHead: { oid: 'b'.repeat(40), state: 'SUCCESS' } }));
+  assert.equal(d.conflict, `main ${'b'.repeat(40)}`);
+  const text = brief({ repo: 'o/r', pr: pr({ mergeable: 'CONFLICTING' }), ...d });
+  assert.ok(text.startsWith('# CedarLoom conflict follow-up: o/r#7'));
+  for (const step of ['- First note `git rev-parse HEAD` as the start head.', 'With HEAD still at the start head, review nothing.', RECHECK]) assert.ok(text.includes(step), step);
+});
+
+test('watch: a follow-up brief rechecks its own range and runs no review of the branch, a parked draft\'s too', () => {
+  for (const over of [red, { isDraft: true, labels: [{ name: 'cl:parked' }], mergeStateStatus: 'DRAFT', ...red }]) {
+    const d = decide(pr(over), ctx({ parkedBy: null }));
+    assert.equal(d.n, 1);
+    const text = brief({ repo: 'o/r', pr: pr(over), ...d });
+    for (const step of ['run no review step of the `cedarloom:workflow` skill', RECHECK]) assert.ok(text.includes(step), step);
+    assert.ok(!text.includes('the review step of the `cedarloom:workflow` skill'));
+    assert.ok(text.indexOf(RECHECK) < text.indexOf('- Push with `git push origin HEAD:refs/heads/feat/x`. Never force-push.'));
+  }
+});
+
 test('watch: the owner\'s change request before a conflict follow-up still counts once the owner removes needs-owner', () => {
   const ask = say('me', 'OWNER', 'Rename foo to bar.', '2026-12-01T12:30:00Z');
   const merged = say('me', 'OWNER', `CedarLoom conflict follow-up at main ${'b'.repeat(40)}: a merge conflict with main. A worker is on it.${AGENT}`, '2026-12-01T13:00:00Z');
