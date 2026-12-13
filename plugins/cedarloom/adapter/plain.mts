@@ -307,7 +307,7 @@ function refuseFallback(cli: string, worker: Worker, dir: string) {
 // signal. A CLI ended by a signal runs no resume.
 function run(output: string, cli: string, json: string) {
   const worker = JSON.parse(json) as Worker;
-  // A signal to the job's process group (stop, a closed session) reaches the CLI too: this process outlives it to log its end.
+  // A signal to the job's process group (stop, or a kill of the group) reaches the CLI too: this process outlives it to log its end.
   for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP'] as const) process.on(signal, () => {});
   const once = (argv: string[]) => {
     const r = spawnSync(cli, argv, { stdio: 'inherit', windowsHide: true });

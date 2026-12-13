@@ -1615,9 +1615,9 @@ function overview(since: number) {
   // A start order that cannot be read warns and leaves next empty, as GitHub does its parts.
   let order: StartRow[] = [];
   try { order = startOrder(); } catch (e) { warn((e as Error).message); }
-  // The hold text of each issue or pull request the last poll held, from the start order: while a hold keeps its reason class, the log
-  // holds its changed text at level debug only.
-  const current = new Map(order.flatMap((r) => (r.held !== null && r.number !== null ? [[`${r.repo}#${r.number}`.toLowerCase(), r.held] as const] : [])));
+  // The hold text of each ready issue and follow-up the last poll held, from the start order: while a hold keeps its reason class, the
+  // log holds its changed text at level debug only. Only these starts log under owner/repo#number; an alert's number is the alert's.
+  const current = new Map(order.flatMap((r) => (r.held !== null && r.number !== null && ['ready', 'follow-up'].includes(r.class) ? [[`${r.repo}#${r.number}`.toLowerCase(), r.held] as const] : [])));
   const itemOf = (key: string) => { const m = /^(\S+)#(\d+)$/.exec(key); return m?.[1] && REPO.test(m[1]) ? { repo: m[1], n: Number(m[2]) } : null; };
   const redRepo = (l: { key: string; text: string }) => (/^red at /.test(l.text) && REPO.test(l.key.split(' ')[0] ?? '') ? l.key.split(' ')[0] : undefined);
 
