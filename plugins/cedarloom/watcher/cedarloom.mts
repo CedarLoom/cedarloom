@@ -2937,7 +2937,7 @@ async function run(level: LogLevel) {
   }
 }
 
-// The watcher's process (once it runs) and its supervisor's; polled: when its last poll ended; ended: the log line of its end, or the
+// The watcher's process (once it runs) and its supervisor's; polled: when its last poll ended, or the watcher's before it until its first; ended: the log line of its end, or the
 // supervisor's when it gave up; scopes: each scope's use against its limits after its last poll (scopesNow).
 type Proc = { pid: number; started: string };
 type Watcher = Partial<Proc> & { polled?: string; ended?: string; supervisor?: Proc; scopes?: Scope[] };
