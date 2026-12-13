@@ -21,6 +21,12 @@ export const parked = (pr: Pick<Pr, 'isDraft' | 'labels'>) => pr.isDraft && pr.l
 // The reason of the follow-up that resumes a parked draft.
 const RESUME = 'parked, and no other open pull request changes its hot files';
 export const PAUSED = 'paused (watch.paused)';
+
+// Text quoted in a post or a brief, fenced by more backticks than any line holds, so no line ends the fence or mentions anyone.
+export const fenced = (text: string) => {
+  const fence = '`'.repeat(Math.max(3, ...[...text.matchAll(/`+/g)].map((m) => m[0].length + 1)));
+  return `${fence}text\n${text}\n${fence}`;
+};
 // release-please's head branches: a release is the owner's to merge (merge.mjs keeps the same rule).
 const RELEASE_BRANCH = 'release-please--';
 const COUNT = /^CedarLoom follow-up \d+ of \d+\b/;
