@@ -164,7 +164,8 @@ console.log(JSON.stringify(args[0] === 'continue' ? { job: 'next', worktree: '/w
   assert.ok(call.brief.includes(`Your start head is ${'e'.repeat(40)}, the earlier run's.`));
   const [old, next] = JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8'));
   assert.deepEqual([old.job, old.continued], ['capped', true]);
-  assert.deepEqual([next.job, next.runtime, next.worktree, next.followUp, next.conflict, next.head], ['next', recording, '/w/next', true, true, tip('feat/8-x')]);
+  // Its start head stays the capped run's, so a run that continues it in turn rechecks from there too.
+  assert.deepEqual([next.job, next.runtime, next.worktree, next.followUp, next.conflict, next.head], ['next', recording, '/w/next', true, true, 'e'.repeat(40)]);
 });
 
 test('watcher reviews: a single owner needs-owner pull request gets no comment, and one log line per head', () => {

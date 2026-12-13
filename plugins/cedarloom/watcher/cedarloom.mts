@@ -398,11 +398,12 @@ function startWorker(clone: string, text: string, job: Omit<Job, 'job' | 'starte
     const worker = ['--host', candidate.host, '--permission-mode', poll.cfg.workerPermissionMode, '--model', candidate.model, ...(candidate.effort === undefined ? [] : ['--effort', candidate.effort])];
     // A session tree first sampled from here on can be this worker's (reserved).
     const begun = Date.now();
-    let started: { job: string; worktree?: unknown } | null = null;
+    let started: { job: string; worktree?: unknown; head?: string } | null = null;
     if (capped) {
       try {
         const out = adapter(capped.runtime, 'continue', capped.job, '--brief-file', file, ...worker, ...pluginArgs(capped.runtime, poll.cfg.workers)) as { job: string; worktree?: unknown; left?: unknown };
-        started = out;
+        // Its start head stays the capped run's, which its brief names, so a run continued again names it too.
+        started = { ...out, ...(capped.head === undefined ? {} : { head: capped.head }) };
         runtime = capped.runtime;
         capped.continued = true;
         log(`${job.repo}#${job.pr}: worker ${out.job} continues in the worktree of capped worker ${capped.job}${typeof out.left === 'string' ? `; its old job folder stays: ${out.left}` : ''}`);
@@ -416,7 +417,7 @@ function startWorker(clone: string, text: string, job: Omit<Job, 'job' | 'starte
       ...(runtime === 'terminal' && terminalCommand ? ['--terminal-command', JSON.stringify(terminalCommand)] : []),
       ...(worktreesBesideClone && BESIDE_CLONE.includes(runtime) ? ['--worktrees-beside-clone'] : []),
       ...pluginArgs(runtime, poll.cfg.workers)) as { job: string; worktree?: unknown };
-    const record: Job = { ...job, job: started.job, runtime, host: candidate.host, model: candidate.model, ...(candidate.effort === undefined ? {} : { effort: candidate.effort }), role, started: new Date().toISOString(), ...(cap === null ? {} : { cap }), ...(typeof started.worktree === 'string' && started.worktree ? { worktree: started.worktree } : {}) };
+    const record: Job = { ...job, job: started.job, runtime, host: candidate.host, model: candidate.model, ...(candidate.effort === undefined ? {} : { effort: candidate.effort }), role, started: new Date().toISOString(), ...(cap === null ? {} : { cap }), ...(typeof started.worktree === 'string' && started.worktree ? { worktree: started.worktree } : {}), ...(started.head === undefined ? {} : { head: started.head }) };
     poll.jobs.push(record);
     poll.started[candidate.host] = (poll.started[candidate.host] ?? 0) + 1;
     writeJson(JOBS, poll.jobs);
