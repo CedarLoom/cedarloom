@@ -168,7 +168,7 @@ function start(argv: string[]) {
   git(repo, 'worktree', 'add', '--quiet', '--detach', worktree, `refs/remotes/origin/${from}`);
   let workspace: string | undefined;
   try {
-    mkdirSync(dir, { recursive: true });
+    mkdirSync(dir, { recursive: true, mode: 0o700 });
     // Herdr reports a pane's folder as the system resolves it, links included.
     worktree = realpathSync(worktree);
     refuseBranchHooks(worker, worktree, dirname(git(worktree, 'rev-parse', '--path-format=absolute', '--git-common-dir')));

@@ -203,7 +203,7 @@ function start(argv: string[]) {
   excludeResult(repo);
 
   const job = randomUUID();
-  mkdirSync(join(jobsDir(), job), { recursive: true });
+  mkdirSync(join(jobsDir(), job), { recursive: true, mode: 0o700 });
   let created: Created | undefined;
   try {
     // Orca makes no detached worktree: it checks out a new local branch, named from the job, at the remote head, which cleanup deletes with the worktree.

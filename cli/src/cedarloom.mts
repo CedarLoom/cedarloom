@@ -680,7 +680,7 @@ function summaryLine() {
   const summary = { at: new Date().toISOString(), running: watcher<Job[]>('list').filter((j) => j.status === 'running').length, steps: steps.length, next: next ? `${next.repo}${next.number === null ? '' : `#${next.number}`}` : null };
   const file = statusFile();
   const own = `${file}.${process.pid}`;
-  mkdirSync(dirname(file), { recursive: true });
+  mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
   writeFileSync(own, JSON.stringify(summary));
   const line = statusPrint([own]);
   if (notRead) rmSync(own);
@@ -709,7 +709,7 @@ function statusLine() {
   try { age = Date.now() - statSync(file).mtimeMs; } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; }
   let refresh = age > STATUS_TTL;
   if (refresh && age === Infinity) {
-    mkdirSync(dirname(file), { recursive: true });
+    mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
     // Another render created it first and refreshes.
     try { writeFileSync(file, '', { flag: 'wx' }); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e; refresh = false; }
   } else if (refresh) utimesSync(file, new Date(), new Date());

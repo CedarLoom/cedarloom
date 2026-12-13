@@ -92,7 +92,7 @@ const readJob = (id: string): Job => {
 };
 const writeJob = (job: Job) => {
   const dir = join(jobsDir(), job.job);
-  mkdirSync(dir, { recursive: true });
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
   writeFileSync(join(dir, 'job.json.tmp'), `${JSON.stringify(job, null, 2)}\n`);
   renameSync(join(dir, 'job.json.tmp'), join(dir, 'job.json'));
 };
@@ -163,7 +163,7 @@ function start(argv: string[]) {
   // T3 Code makes no detached worktree, and refuses a --branch that exists locally, as the branch of an earlier worker on it does:
   // without --branch it checks out a new throwaway branch (t3/<id>) at origin/<from>, which stands in for the detached HEAD.
   // The job folder is made before the launch, so a launched thread always gets its record.
-  mkdirSync(jobsDir(), { recursive: true });
+  mkdirSync(jobsDir(), { recursive: true, mode: 0o700 });
   const launched = t3(repo, ['thread', 'start', repo, '-', '--worktree', `origin/${from}`, ...selection, '--json'], prompt(host, brief)) as { threadId?: unknown };
   if (typeof launched.threadId !== 'string' || !launched.threadId) throw new Error('t3 thread start printed no thread id');
   // Recorded at once, so status, stop and cleanup reach the thread even when the wait below fails.

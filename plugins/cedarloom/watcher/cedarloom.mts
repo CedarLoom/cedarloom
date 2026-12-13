@@ -435,7 +435,7 @@ const continuesCapped = (branch: string, capped: Pick<Job, 'head'>) => `## Cappe
 // origin, while the capped run keeps its worktree.
 function startWorker(clone: string, text: string, job: Omit<Job, 'job' | 'started' | 'runtime'>, base: string | undefined, { candidate, role }: { candidate: Candidate | null; role: Role }, poll: Poll, capped: Job | null = null): Job {
   if (!candidate) throw new Error('no build candidate has room');
-  mkdirSync(join(DIR, 'briefs'), { recursive: true });
+  mkdirSync(join(DIR, 'briefs'), { recursive: true, mode: 0o700 });
   const file = join(DIR, 'briefs', `${job.repo.replace('/', '-')}-${job.branch.replaceAll('/', '-')}.md`);
   // An unreadable tasks.jsonl starts the worker without caps, as one below 10 ended jobs of its kind.
   const on = onOf(poll.cfg.caps);
@@ -1184,7 +1184,7 @@ function cloneOf(repo: string, path: string | undefined, make = true): string | 
   if (path === undefined && make) {
     try {
       const fresh = !existsSync(join(dir, '.git'));
-      if (fresh) mkdirSync(dir, { recursive: true });
+      if (fresh) mkdirSync(dir, { recursive: true, mode: 0o700 });
       // Each time: git init leaves a repository as it is and completes one an earlier init left half made.
       git()('init', '--quiet');
       if (fresh) log(`${repo}: clone made at ${dir}`);
