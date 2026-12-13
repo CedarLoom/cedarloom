@@ -175,10 +175,10 @@ function record(event: Event, at: string) {
 const SCAN = fileURLToPath(new URL('../scan.mts', import.meta.url));
 // The tokens of job's sessions per host, model and account, the ids of those sessions and their failed and repeated tool calls (null
 // with features.scores off), as the usage scan reads them from the transcripts of its worktree since it started, on its host where the
-// watcher started it, and the tokens of the external reviewers below its temporary folder, on any host, as reviewer rows; all unreadable, logged with why, where its status named no worktree, the scan refuses (monitor.scripts off, say) or finds
+// watcher started it, and the tokens of the external reviewers below its temporary folder, on any host, as reviewer rows; all unreadable, said with why (say, the log by default), where its status named no worktree, the scan refuses (monitor.scripts off, say) or finds
 // no session: unreadable, not a job that spent nothing.
-export function spent(job: Pick<Job, 'repo' | 'job' | 'started' | 'host' | 'worktree' | 'temp'>): { tokens: Tokens[] | 'unreadable'; sessions: string[] | 'unreadable'; calls: Calls | 'unreadable' | null } {
-  const none = (why: string) => { log(`${job.repo}: job ${job.job}: tokens not read: ${why}`); return { tokens: 'unreadable' as const, sessions: 'unreadable' as const, calls: 'unreadable' as const }; };
+export function spent(job: Pick<Job, 'repo' | 'job' | 'started' | 'host' | 'worktree' | 'temp'>, say = log): { tokens: Tokens[] | 'unreadable'; sessions: string[] | 'unreadable'; calls: Calls | 'unreadable' | null } {
+  const none = (why: string) => { say(`${job.repo}: job ${job.job}: tokens not read: ${why}`); return { tokens: 'unreadable' as const, sessions: 'unreadable' as const, calls: 'unreadable' as const }; };
   if (!job.worktree) return none('its status named no worktree');
   let scan: { usage: { session: string; kind: string; errors: number; repeats?: number; reviewer: boolean }[]; tokens: (Tokens & { session: string })[] };
   try { scan = JSON.parse(exec(process.execPath, [SCAN, '--json', '--since', job.started, ...(job.host ? ['--host', job.host] : []), '--worktree', job.worktree, ...(job.temp ? ['--temp', job.temp] : [])])); } catch (e) { return none(message(e)); }
@@ -1204,9 +1204,11 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
         log(`${at}: ${SESSION} removed, no worker on it and quiet for ${seen === undefined ? `${cfg.sessionHours} hours` : `${WORKTREE_MINUTES} minutes, no process in its worktree`}`);
       }
       const quiet = poll.unanswered.get(at);
-      // When the owner last set the usage cap of its task (decide).
-      const capSet = capOf(poll.caps, { repo, pr: pr.number }, poll.jobs)?.at ?? null;
-      const state = JSON.stringify([capSet, pr.updatedAt, pr.mergeable, pr.mergeStateStatus, pr.reviewDecision, pr.statusCheckRollup, defaultHead?.oid, cfg.resumeOnReply, cfg.trustedAuthors, running, waiting !== undefined, parkedBy.get(pr.number)]);
+      // The newest worker on it stopped past its usage cap, and the owner's cap of its task now differs from the one it passed (decide).
+      const newest = poll.jobs.findLast((j) => ofRepo(j) && j.pr === pr.number);
+      const owner = newest?.handled && newest.capped !== undefined ? capOf(poll.caps, newest, poll.jobs) : null;
+      const capRaised = owner !== null && applied(owner, null) !== newest?.capped;
+      const state = JSON.stringify([capRaised, pr.updatedAt, pr.mergeable, pr.mergeStateStatus, pr.reviewDecision, pr.statusCheckRollup, defaultHead?.oid, cfg.resumeOnReply, cfg.trustedAuthors, running, waiting !== undefined, parkedBy.get(pr.number)]);
       const skipped = held(pr, running, waiting !== undefined, cfg.resumeOnReply, mergers, parkedBy.get(pr.number)) ?? (quiet?.state === state ? quiet.reason : null);
       let d: Decision;
       let all: Text[] = [];
@@ -1227,7 +1229,7 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
           job.closesIssue = true;
           if (added) log(`${at}: ${added}`);
         }
-        d = decide(pr, { threads: () => reviewThreads(repo, pr.number), unsigned, texts: all, trust, headDate, sessionEnd: sessionEnd(all, poll.self ?? '', last('labeled', SESSION), last('unlabeled', SESSION), last('unlabeled', SESSION, last('labeled', SESSION))), running, waiting: waiting !== undefined, needsOwner, resume: cfg.resumeOnReply, merge: cfg.merge, paused, defaultBranch: base, defaultHead, redFixes, self: poll.self ?? '', codeOwners: owners, parkedBy: parkedBy.get(pr.number), capSet });
+        d = decide(pr, { threads: () => reviewThreads(repo, pr.number), unsigned, texts: all, trust, headDate, sessionEnd: sessionEnd(all, poll.self ?? '', last('labeled', SESSION), last('unlabeled', SESSION), last('unlabeled', SESSION, last('labeled', SESSION))), running, waiting: waiting !== undefined, needsOwner, resume: cfg.resumeOnReply, merge: cfg.merge, paused, defaultBranch: base, defaultHead, redFixes, self: poll.self ?? '', codeOwners: owners, parkedBy: parkedBy.get(pr.number), capRaised });
       }
       // null: the start order logs it (startAll).
       let line: string | null = `${d.action}: ${'reason' in d ? d.reason : d.reasons.join('; ')}`;
@@ -2068,7 +2070,7 @@ function continueLimited(poll: Poll) {
       const begun = Date.now();
       const out = adapter(job.runtime, 'continue', job.job, '--host', c.host, '--permission-mode', poll.cfg.workerPermissionMode, '--model', c.model, ...(c.effort === undefined ? [] : ['--effort', c.effort]), ...pluginArgs(job.runtime, poll.cfg.workers)) as { job: string; worktree?: unknown; left?: unknown };
       const next: Job = { ...job, job: out.job, first: job.first ?? job.job, host: c.host, model: c.model, resumed: new Date().toISOString() };
-      for (const k of ['limited', 'outcome', 'worktree', 'ended', 'waits', 'asked', 'effort'] as const) delete next[k];
+      for (const k of ['limited', 'outcome', 'worktree', 'ended', 'waits', 'asked', 'effort', 'tokens'] as const) delete next[k];
       if (c.effort !== undefined) next.effort = c.effort;
       if (typeof out.worktree === 'string' && out.worktree) next.worktree = out.worktree;
       poll.jobs[poll.jobs.indexOf(job)] = next;
@@ -2172,7 +2174,8 @@ export function cycle(memory: Memory) {
       // tokens never do, and keep the last ones read.
       const cap = applied(capOf(caps, job, jobs), job.cap ?? null);
       if (!overdue && s.status === 'running' && !job.stopped) {
-        const { tokens } = spent(job);
+        // Logged only where a cap is in force: a read on each poll of an uncapped job would fill the log.
+        const { tokens } = spent(job, cap === null ? () => {} : log);
         if (Array.isArray(tokens)) job.tokens = total(tokens)!;
       }
       const capped = !overdue && s.status === 'running' && !job.stopped && cap !== null && job.tokens !== undefined && job.tokens > cap;
@@ -2778,17 +2781,18 @@ function capCommand(target: string, value: string) {
   if (!job) throw new Error(`${target}: no job of the watcher works on it`);
   let caps: Caps = {};
   try { caps = parseCaps(readFileSync(CAPS, 'utf8')); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw new Error(`${CAPS}: not read, fix or remove it first: ${message(e)}`); }
-  const owner = capOf(caps, job, jobs);
-  const set = nextCap(value, owner, job.capped ?? applied(owner, job.cap ?? null), new Date().toISOString());
+  const set = nextCap(value, job.capped ?? applied(capOf(caps, job, jobs), job.cap ?? null), new Date().toISOString());
   const cap = applied(set, job.cap ?? null);
-  if (cap !== null && job.tokens !== undefined && cap <= job.tokens) throw new Error(`${target}: a cap of ${cap} tokens is at or under the ${job.tokens} its job ${job.job} spent by the last poll`);
+  // A job that runs spends on; the next one starts at 0.
+  if (!job.handled && !job.outOfTime && cap !== null && job.tokens !== undefined && cap <= job.tokens) throw new Error(`${target}: a cap of ${cap} tokens is at or under the ${job.tokens} its job ${job.job} spent by the last poll`);
   writeJson(CAPS, { ...caps, [key]: set });
   const out = { task: key, job: job.job, cap, tokens: job.tokens ?? null };
-  if (!job.handled || job.capped === undefined || job.pr === undefined) return out;
+  if (job.capped === undefined || job.pr === undefined) return out;
+  if (!job.handled) return { ...out, needsOwner: 'not removed yet: the watcher still ends the stopped job; run cap again with the same tokens after its next poll' };
   try {
     const self = gh('api', 'user', '--jq', '.login').trim();
     const last = labelTimes(job.repo, job.pr);
-    if (!capStopped(texts(job.repo, job.pr), self, { labelled: last('labeled', NEEDS_OWNER), unlabelled: last('unlabeled', NEEDS_OWNER) })) return { ...out, needsOwner: 'kept: it is off, or a reason other than the cap stop set it' };
+    if (!capStopped(texts(job.repo, job.pr), self, { labelled: last('labeled', NEEDS_OWNER), unlabelled: last('unlabeled', NEEDS_OWNER) }, job.started)) return { ...out, needsOwner: 'kept: it is off, or a reason other than the cap stop set it' };
     unlabel(job.repo, job.pr);
     return { ...out, needsOwner: 'removed' };
   } catch (e) {
