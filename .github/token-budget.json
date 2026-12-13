@@ -52,6 +52,7 @@
     }
   },
   "ignoreRefs": [
+    "docs/agents/review-checklist.md",
     "^docs/adr/$",
     "^\\.github/copilot-instructions\\.md$",
     "^\\.github/ISSUE_TEMPLATE(/work\\.md)?$"
