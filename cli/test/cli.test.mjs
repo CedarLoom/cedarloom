@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join, relative, resolve } from 'node:path';
 import { test } from 'node:test';
@@ -1019,9 +1019,13 @@ esac
   assert.deepEqual(JSON.parse(out.stdout), { repos: [{ repo: 'acme/site', paused: true, merge: true }, { repo: 'o/r', paused: false, merge: false }] });
 });
 
-test('cli: queue writes the queue file in the watcher\'s state folder and lists it, and refuses an issue queued twice', () => {
+test('cli: queue writes the queue file in the watcher\'s state folder, made its owner\'s only, and lists it, and refuses an issue queued twice', () => {
   const { home, cli } = setup('{}');
+  // A state folder another writer made open to every user.
+  mkdirSync(join(home, 'state', 'cedarloom', 'watcher'), { recursive: true });
+  chmodSync(join(home, 'state', 'cedarloom'), 0o755);
   assert.equal(cli('queue', 'add', 'o/r#5').status, 0);
+  assert.equal(statSync(join(home, 'state', 'cedarloom')).mode & 0o777, 0o700);
   // An edit wakes the installed watcher, which does not run here.
   assert.equal(cli('queue', 'add', 'o/lib#2', '1').stdout, '1. o/lib#2\n2. o/r#5\nwatcher: not running\n');
   assert.deepEqual(JSON.parse(readFileSync(join(home, 'state', 'cedarloom', 'watcher', 'queue.json'), 'utf8')), ['o/lib#2', 'o/r#5']);

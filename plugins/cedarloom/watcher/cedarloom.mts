@@ -7,7 +7,7 @@
 // Usage: node cedarloom.mts start [--debug] | stop | end | status | list | poll | cap <owner/repo#n> <tokens|x2|unlimited>
 import { execFile, execFileSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, statfsSync, statSync, writeFileSync } from 'node:fs';
+import { appendFileSync, chmodSync, closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, statfsSync, statSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -2958,7 +2958,11 @@ async function superviseWatcher(level: LogLevel) {
 function start(debug: boolean) {
   // Reads the user config once, so a bad config or loader fails here and not in the log.
   const { watch } = loader([]);
-  mkdirSync(DIR, { recursive: true });
+  // The cedarloom state folder (the watcher's and the adapters' files) and the clones (with the worktrees beside them) hold private
+  // repository names, issues, source and briefs: their owner's only.
+  for (const dir of [DIR, CLONES]) mkdirSync(dir, { recursive: true, mode: 0o700 });
+  chmodSync(join(DIR, '..'), 0o700);
+  chmodSync(CLONES, 0o700);
   const w = readJson<Watcher | null>(WATCHER, null);
   // shortcut: two starts in the same second can both pass this check; take a lock file if that happens.
   const running = lead(w);
