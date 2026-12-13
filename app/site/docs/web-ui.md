@@ -32,11 +32,25 @@ Config, Agents, Overview, Board, Queue, Owner steps, Setup, Shortcuts, Tasks and
 | Tasks       | `cedarloom tasks`: finished and running tasks with score, outcome, time to merge, rounds and tokens, by repository, model and period; each task's phases; weekly trends.                            |
 | Flow        | `cedarloom measures` and `tasks`, for the last 7, 30 or 90 days: median hours from claim to merge and your touches per merged change; pull requests opened against merged and jobs by kind per day. |
 
-![The Doctor view: the checks Node.js and Project, each Passed, then the link to the cedarloom plugin.](/img/web-ui-doctor-light.png#gh-light-mode-only)![The Doctor view: the checks Node.js and Project, each Passed, then the link to the cedarloom plugin.](/img/web-ui-doctor-dark.png#gh-dark-mode-only)
+The screenshots show invented sample data and follow the theme of this site.
 
-![The Runs view: a table of three runs with run id, action, subject, status and start time; the newest is the undo of the workflow.edit run.](/img/web-ui-runs-light.png#gh-light-mode-only)![The Runs view: a table of three runs with run id, action, subject, status and start time; the newest is the undo of the workflow.edit run.](/img/web-ui-runs-dark.png#gh-dark-mode-only)
+![The Board: ready issues in start order, two workers in progress, pull requests in review (one waits on a question for you) and the day's merges.](/img/screenshots/board-light.png#gh-light-mode-only)![The Board: ready issues in start order, two workers in progress, pull requests in review (one waits on a question for you) and the day's merges.](/img/screenshots/board-dark.png#gh-dark-mode-only)
 
-![One run, opened from its id in the Runs view: its status Done, its three steps, each a Replace of a file with status Done, and the start of its changes.](/img/web-ui-run-light.png#gh-light-mode-only)![One run, opened from its id in the Runs view: its status Done, its three steps, each a Replace of a file with status Done, and the start of its changes.](/img/web-ui-run-dark.png#gh-dark-mode-only)
+![The Overview: the watcher's health, its work in progress and the open pull requests with their checks and merge state.](/img/screenshots/overview-light.png#gh-light-mode-only)![The Overview: the watcher's health, its work in progress and the open pull requests with their checks and merge state.](/img/screenshots/overview-dark.png#gh-dark-mode-only)
+
+![Tasks: finished and running tasks with outcome, score, time to merge, rounds and tokens; one failed, one closed, one waiting for you.](/img/screenshots/tasks-light.png#gh-light-mode-only)![Tasks: finished and running tasks with outcome, score, time to merge, rounds and tokens; one failed, one closed, one waiting for you.](/img/screenshots/tasks-dark.png#gh-dark-mode-only)
+
+![One task opened on its timeline: build, review, a fix after red CI, CI again and merge.](/img/screenshots/task-light.png#gh-light-mode-only)![One task opened on its timeline: build, review, a fix after red CI, CI again and merge.](/img/screenshots/task-dark.png#gh-dark-mode-only)
+
+![Cost: tokens per merged change per day and host over the last 7 days.](/img/screenshots/cost-light.png#gh-light-mode-only)![Cost: tokens per merged change per day and host over the last 7 days.](/img/screenshots/cost-dark.png#gh-dark-mode-only)
+
+![Flow: median hours from claim to merge, your touches per merged change, and pull requests and jobs per day.](/img/screenshots/flow-light.png#gh-light-mode-only)![Flow: median hours from claim to merge, your touches per merged change, and pull requests and jobs per day.](/img/screenshots/flow-dark.png#gh-dark-mode-only)
+
+![Bench: the configurations with the highest pass rate and the fewest tokens, plotted cost against quality.](/img/screenshots/bench-light.png#gh-light-mode-only)![Bench: the configurations with the highest pass rate and the fewest tokens, plotted cost against quality.](/img/screenshots/bench-dark.png#gh-dark-mode-only)
+
+![Runs: the recorded runs of the project, one undone and one failed.](/img/screenshots/runs-light.png#gh-light-mode-only)![Runs: the recorded runs of the project, one undone and one failed.](/img/screenshots/runs-dark.png#gh-dark-mode-only)
+
+![One run: its steps and the diff of each changed file, above the plan of its undo.](/img/screenshots/run-light.png#gh-light-mode-only)![One run: its steps and the diff of each changed file, above the plan of its undo.](/img/screenshots/run-dark.png#gh-dark-mode-only)
 
 ## Options
 

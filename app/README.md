@@ -13,6 +13,55 @@
 
 The CedarLoom app shows the checks of your project and the runs recorded for it in your browser. A run is a recorded change of files in the project, such as below `.claude/`, which the app can undo. The app belongs to CedarLoom, the [cedarloom plugin](https://cedarloom.github.io/cedarloom/) for [Claude Code](https://code.claude.com/docs/en/overview) (Anthropic's coding assistant), and works without it.
 
+## Screenshots
+
+The screenshots show invented sample data and follow the light or dark theme of your system.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="site/static/img/screenshots/board-dark.png">
+  <img src="site/static/img/screenshots/board-light.png" alt="The Board: ready issues in start order, two workers in progress, pull requests in review (one waits on a question for you) and the day's merges." width="640">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="site/static/img/screenshots/overview-dark.png">
+  <img src="site/static/img/screenshots/overview-light.png" alt="The Overview: the watcher's health, its work in progress and the open pull requests with their checks and merge state." width="640">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="site/static/img/screenshots/tasks-dark.png">
+  <img src="site/static/img/screenshots/tasks-light.png" alt="Tasks: finished and running tasks with outcome, score, time to merge, rounds and tokens; one failed, one closed, one waiting for you." width="640">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="site/static/img/screenshots/task-dark.png">
+  <img src="site/static/img/screenshots/task-light.png" alt="One task opened on its timeline: build, review, a fix after red CI, CI again and merge." width="640">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="site/static/img/screenshots/cost-dark.png">
+  <img src="site/static/img/screenshots/cost-light.png" alt="Cost: tokens per merged change per day and host over the last 7 days." width="640">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="site/static/img/screenshots/flow-dark.png">
+  <img src="site/static/img/screenshots/flow-light.png" alt="Flow: median hours from claim to merge, your touches per merged change, and pull requests and jobs per day." width="640">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="site/static/img/screenshots/bench-dark.png">
+  <img src="site/static/img/screenshots/bench-light.png" alt="Bench: the configurations with the highest pass rate and the fewest tokens, plotted cost against quality." width="640">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="site/static/img/screenshots/runs-dark.png">
+  <img src="site/static/img/screenshots/runs-light.png" alt="Runs: the recorded runs of the project, one undone and one failed." width="640">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="site/static/img/screenshots/run-dark.png">
+  <img src="site/static/img/screenshots/run-light.png" alt="One run: its steps and the diff of each changed file, above the plan of its undo." width="640">
+</picture>
+
 ## Install
 
 You need Git and Node.js 26 or later. The app runs with `npx`, which fetches it from npm. For the short name `cedarloom-app`, install it once with `npm i -g @cedarloom/app`.

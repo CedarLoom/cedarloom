@@ -9,7 +9,19 @@ export default defineConfig({
   updateSnapshots: 'missing',
   reporter: 'list',
   projects: [
-    { name: 'chromium', use: devices['Desktop Chrome'] },
-    { name: 'firefox', use: devices['Desktop Firefox'] },
+    { name: 'chromium', use: devices['Desktop Chrome'], testIgnore: 'showcase.spec.ts' },
+    { name: 'firefox', use: devices['Desktop Firefox'], testIgnore: 'showcase.spec.ts' },
+    // The screenshots of README.md and the site, in the one folder both read.
+    {
+      name: 'showcase',
+      use: {
+        ...devices['Desktop Chrome'],
+        viewport: { width: 1280, height: 800 },
+        locale: 'en-US',
+        timezoneId: 'UTC',
+      },
+      testMatch: 'showcase.spec.ts',
+      snapshotPathTemplate: '{testDir}/../../../site/static/img/screenshots/{arg}{ext}',
+    },
   ],
 });

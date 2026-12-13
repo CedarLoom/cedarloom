@@ -42,15 +42,15 @@ The first view shows the checks, then a link to the cedarloom plugin:
 
 A failed check says what to do, such as to update Node.js.
 
-![The Doctor view of the web UI: the checks Node.js and Project, each Passed, then the link to the cedarloom plugin.](/img/web-ui-doctor-light.png#gh-light-mode-only)![The Doctor view of the web UI: the checks Node.js and Project, each Passed, then the link to the cedarloom plugin.](/img/web-ui-doctor-dark.png#gh-dark-mode-only)
+![The Doctor view of the web UI: the checks Node.js and Project, each Passed, then the link to the cedarloom plugin.](/img/screenshots/doctor-light.png#gh-light-mode-only)![The Doctor view of the web UI: the checks Node.js and Project, each Passed, then the link to the cedarloom plugin.](/img/screenshots/doctor-dark.png#gh-dark-mode-only)
 
 ## Runs
 
 The Runs view lists the runs recorded for the project, newest first, and a run's id opens its steps. Under Changes, each step shows the unified diff from the text it found to the text it wrote, a created or removed file in full, so a change can be read before it is undone. The text of a `.credentials.json` never shows:
 
-![The Runs view of the web UI: a table of three runs with run id, action, subject, status and start time; the newest is the undo of the workflow.edit run.](/img/web-ui-runs-light.png#gh-light-mode-only)![The Runs view of the web UI: a table of three runs with run id, action, subject, status and start time; the newest is the undo of the workflow.edit run.](/img/web-ui-runs-dark.png#gh-dark-mode-only)
+![The Runs view of the web UI: five runs with run id, action, subject, status and start time; the newest is the undo of the workflow.off run, and a bot.install run failed.](/img/screenshots/runs-light.png#gh-light-mode-only)![The Runs view of the web UI: five runs with run id, action, subject, status and start time; the newest is the undo of the workflow.off run, and a bot.install run failed.](/img/screenshots/runs-dark.png#gh-dark-mode-only)
 
-![One run in the web UI: the undo run's id, its status Done, its three steps, each a Replace of a file with status Done, and the start of its changes.](/img/web-ui-run-light.png#gh-light-mode-only)![One run in the web UI: the undo run's id, its status Done, its three steps, each a Replace of a file with status Done, and the start of its changes.](/img/web-ui-run-dark.png#gh-dark-mode-only)
+![One run in the web UI: its id, its status Done, a Replace and a Create step, each Done, and the diff of each changed file.](/img/screenshots/run-light.png#gh-light-mode-only)![One run in the web UI: its id, its status Done, a Replace and a Create step, each Done, and the diff of each changed file.](/img/screenshots/run-dark.png#gh-dark-mode-only)
 
 ## Where state lives
 

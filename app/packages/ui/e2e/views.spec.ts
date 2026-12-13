@@ -1,46 +1,12 @@
-import { type ChildProcessByStdio, spawn } from 'node:child_process';
-import { once } from 'node:events';
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { createInterface } from 'node:readline';
-import type { Readable } from 'node:stream';
-import { fileURLToPath } from 'node:url';
+import { readFileSync } from 'node:fs';
 import { AxeBuilder } from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
+import { appServer } from './app-server.ts';
 
-// The built UI, served by cedarloom-app from packages/app/dist/ui (`pnpm run build`), in an empty project.
-let root: string | undefined;
-let server: ChildProcessByStdio<null, Readable, null> | undefined;
+const served = appServer();
 let url: string;
-
-test.beforeAll(async () => {
-  root = realpathSync(mkdtempSync(join(tmpdir(), 'cedarloom-ui-')));
-  mkdirSync(join(root, '.git'));
-  const bin = fileURLToPath(new URL('../../app/bin/cedarloom-app.js', import.meta.url));
-  server = spawn(process.execPath, [bin, '--no-open', '--json', '--port', '0'], {
-    cwd: root,
-    env: { ...process.env, CEDARLOOM_STATE_DIR: join(root, '.state') },
-    stdio: ['ignore', 'pipe', 'inherit'],
-  });
-  // A server that exits before its first line fails the run instead of leaving it waiting.
-  const [line] = await Promise.race([
-    once(createInterface({ input: server.stdout }), 'line'),
-    once(server, 'exit').then(([code]) => Promise.reject(new Error(`cedarloom-app exited with ${code}`))),
-  ]);
-  url = JSON.parse(String(line)).result.url;
-});
-
-// beforeAll may have failed before the spawn, or the server may have exited already.
-test.afterAll(async () => {
-  try {
-    if (server?.exitCode === null && server.signalCode === null) {
-      server.kill();
-      await once(server, 'exit');
-    }
-  } finally {
-    if (root !== undefined) rmSync(root, { recursive: true, force: true });
-  }
+test.beforeAll(() => {
+  url = served();
 });
 
 const accessible = async (page: Page): Promise<void> => {
