@@ -1,8 +1,9 @@
 // The mishap log: one Markdown file per cause in the monitor folder; a cause seen again gets one more line under `## Seen`.
 // Usage: node mishap.mts add --slug <cause> --kind <kind> --cost <cost> --who <who> --text <text> [--idea <idea>] | detect | list [--json] | --help
-import { closeSync, constants, linkSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, unlinkSync, writeFileSync, writeSync } from 'node:fs';
+import { closeSync, constants, linkSync, mkdirSync, openSync, readFileSync, readdirSync, realpathSync, renameSync, unlinkSync, writeFileSync, writeSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { holds, LINE } from './watcher/log.mts';
 import { read, type Event } from './watcher/tasks.mts';
@@ -60,8 +61,9 @@ const xdg = (name: string, fallback: string) => {
   return value && isAbsolute(value) ? value : join(homedir(), fallback);
 };
 
-// monitor.folder of the user config when it sets one, else the default; other keys of the config are not read.
-function folder() {
+// monitor.folder of the user config when it sets one, else the default; other keys of the config are not read. The watcher's weekly
+// analysis reads the cause files there.
+export function folder() {
   const config = join(xdg('XDG_CONFIG_HOME', '.config'), 'cedarloom', 'cedarloom.json');
   let text: string | undefined;
   try { text = readFileSync(config, 'utf8'); } catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }
@@ -287,15 +289,17 @@ function check(value: unknown): void {
   }
 }
 
-const [command, ...rest] = process.argv.slice(2);
-try {
-  if (command === 'add') add(rest);
-  else if (command === 'detect') detect(rest);
-  else if (command === 'list') list(rest);
-  else if (command === undefined || command === '--help' || command === 'help') console.log(HELP);
-  else throw new Refused(`unknown command ${command}: use add, detect, list or --help`);
-} catch (error) {
-  if (!(error instanceof Refused) && !(error instanceof TypeError && 'code' in error)) throw error;
-  console.error(`mishap: ${error.message}`);
-  process.exitCode = 1;
+if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
+  const [command, ...rest] = process.argv.slice(2);
+  try {
+    if (command === 'add') add(rest);
+    else if (command === 'detect') detect(rest);
+    else if (command === 'list') list(rest);
+    else if (command === undefined || command === '--help' || command === 'help') console.log(HELP);
+    else throw new Refused(`unknown command ${command}: use add, detect, list or --help`);
+  } catch (error) {
+    if (!(error instanceof Refused) && !(error instanceof TypeError && 'code' in error)) throw error;
+    console.error(`mishap: ${error.message}`);
+    process.exitCode = 1;
+  }
 }
