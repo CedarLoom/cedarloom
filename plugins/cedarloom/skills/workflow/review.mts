@@ -2,10 +2,10 @@
 // Run in the repository's checkout. Makes a new folder below the temp folder ($TMPDIR), writes the brief and then `git diff <base>...HEAD` to
 // review.txt there, and runs in it, in parallel, each configured reviewer that runs by a run line (config.mts . --json): a command, and a
 // candidate that pickReviewer() picks on the host (claude without --host) from another host. A reviewer it picks on the host itself, or
-// none, is a review agent: the session runs it as a subagent, and this script names it. Prints the path of review.txt, then each reviewer's name, its
-// exit code, and its output and errors. Exit 1 when a reviewer exits non-zero or cannot start; exit 2 on a usage error, a brief it cannot
-// read, a refused config or a failed diff. Each reviewer prints as it ends, so a call stopped later keeps the
-// reviews already done; the reviewers stay in the call's process group, so stopping the group stops them.
+// none, is a review agent: the session runs it as a subagent, and this script names it. Prints the path of review.txt, then each
+// reviewer's name, its exit code, and its output and errors. Exit 1 when a reviewer exits non-zero or cannot start; exit 2 on a usage
+// error, a brief it cannot read, a refused config or a failed diff. The reviewers run in the call's process group: stopping the group
+// stops them.
 import { execFileSync, spawn } from 'node:child_process';
 import { closeSync, mkdtempSync, openSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
