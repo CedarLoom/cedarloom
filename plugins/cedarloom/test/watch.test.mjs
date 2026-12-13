@@ -61,15 +61,17 @@ test('watch: a head first seen green merges once it is still green 3 minutes lat
   assert.deepEqual(greenWait(still.green, 'b', 300_000), { merges: true, green: { head: 'b', since: 120_000 } });
 });
 
-test('watch: a deleted test file and an added .skip( in one weaken tests, an added test and a deleted source file do not', () => {
-  const diff = [
-    'diff --git a/src/old.mjs b/src/old.mjs', 'deleted file mode 100644', 'index 587be6b..0000000', '--- a/src/old.mjs', '+++ /dev/null', '@@ -1 +0,0 @@', '-x',
-    'diff --git a/test/a.test.mjs b/test/a.test.mjs', 'index 0f7623e..27b7acd 100644', '--- a/test/a.test.mjs', '+++ b/test/a.test.mjs', "@@ -1,0 +2,2 @@ it('a', () => {});", "+it.skip('b', () => {});", "+it('c', () => {});",
-    'diff --git a/test/gone.test.mjs b/test/gone.test.mjs', 'deleted file mode 100644', 'index 975fbec..0000000', '--- a/test/gone.test.mjs', '+++ /dev/null', '@@ -1 +0,0 @@', '-y',
-    'diff --git "a/test/q\\"x.test.js" "b/test/q\\"x.test.js"', 'deleted file mode 100644', 'index 587be6b..0000000', '--- "a/test/q\\"x.test.js"', '+++ /dev/null', '@@ -1 +0,0 @@', '-x',
-    '',
-  ].join('\n');
-  assert.deepEqual(weakenedTests(diff), ['test/a.test.mjs adds .skip(', 'test/gone.test.mjs deleted', 'test/q"x.test.js deleted']);
+test('watch: a removed or renamed test file, an added .skip(, a test file without a patch and one renamed from no test weaken tests, an added test and a removed source file do not', () => {
+  const files = [
+    { filename: 'src/old.mjs', status: 'removed', additions: 0, patch: '@@ -1 +0,0 @@\n-x' },
+    { filename: 'test/a.test.mjs', status: 'modified', additions: 2, patch: "@@ -1,0 +2,2 @@ it('a', () => {});\n+it.skip('b', () => {});\n+it('c', () => {});" },
+    { filename: 'test/gone.test.mjs', status: 'removed', additions: 0 },
+    { filename: 'src/moved.mjs', previous_filename: 'test/moved.test.mjs', status: 'renamed', additions: 0 },
+    { filename: 'test/bin.test.mjs', status: 'modified', additions: 0 },
+    { filename: 'test/x.test.mjs', previous_filename: 'src/x.mjs', status: 'renamed', additions: 0, patch: '@@ -1 +1 @@\n-a\n+b' },
+    { filename: 'test/new.test.mjs', status: 'added', additions: 1, patch: "@@ -0,0 +1 @@\n+it('d', () => {});" },
+  ];
+  assert.deepEqual(weakenedTests(files), ['test/a.test.mjs adds .skip(', 'test/gone.test.mjs deleted', 'test/moved.test.mjs deleted', 'test/bin.test.mjs has no patch on GitHub', 'test/x.test.mjs renamed from src/x.mjs']);
 });
 
 test('watch: a pull request that would merge waits while the default branch is red, but the watcher\'s own fix of it, and merges when it is not', () => {

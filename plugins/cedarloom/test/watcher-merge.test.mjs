@@ -39,6 +39,8 @@ git(origin, 'init', '--quiet', '--bare');
 git(work, 'push', '--quiet', origin, 'main', 'feat/7-x', 'feat/8-x');
 const tip = (branch) => git(origin, 'rev-parse', `refs/heads/${branch}`);
 const MAIN = tip('main');
+// GitHub's test merge of pull request #10.
+const MERGE = 'e'.repeat(40);
 mkdirSync(join(root, 'a'));
 git(join(root, 'a'), 'init', '--quiet');
 git(join(root, 'a'), 'remote', 'add', 'origin', 'git@github.com:o/a.git');
@@ -64,6 +66,9 @@ case "$*" in
   *defaultBranchRef*name=a) echo '{"data":{"repository":{"defaultBranchRef":{"name":"main","target":{"oid":"${MAIN}","statusCheckRollup":{"state":"SUCCESS"}}},"f0":null,"f1":null,"f2":null,"f3":null}}}' ;;
   "pr list -R o/a --state open"*) while IFS= read -r line || [ -n "$line" ]; do printf '%s\\n' "$line"; done < '${prs}' ;;
   "pr list"*|"issue list"*) echo '[]' ;;
+  "api repos/o/a/pulls/10 --jq"*) echo "$head"; echo ${MERGE} ;;
+  "api repos/o/a/commits/${MERGE} --jq"*) echo ${MAIN}; echo "$head" ;;
+  "api repos/o/a/compare/${MAIN}...${MERGE} --jq .files") printf '%s\\n' '[{"filename":"a.txt","status":"modified","additions":1,"patch":"@@ -1 +1 @@\\n-1\\n+2"},{"filename":".github/workflows/ci.yml","status":"added","additions":1,"patch":"@@ -0,0 +1 @@\\n+on: push"}]' ;;
   "api repos/o/a/commits/"*) echo 2026-12-08T00:00:00Z ;;
   "api repos/o/a --jq"*) echo '{"type":"User","id":1}' ;;
   "api repos/o/a/pulls/"*"/requested_reviewers --jq"*) echo '{"users":[],"teams":[]}' ;;
@@ -181,4 +186,21 @@ test('watcher reviews: a single owner needs-owner pull request gets no comment, 
   assert.deepEqual(lines.filter((l) => l.startsWith('o/a#9 reviews: ')), ['o/a#9 reviews: no review requested at ccccccc: nobody but the author to ask']);
   const gh = readFileSync(calls, 'utf8').split('\n');
   assert.deepEqual(gh.filter((c) => /comment|requested_reviewers -f/.test(c)), []);
+});
+
+test('watcher merge: the changed files come from GitHub\'s test merge of the judged head, not from the clone, so a workflow file the clone does not show still takes needs-owner', () => {
+  // feat/7-x changes a.txt alone in the clone's origin; GitHub's test merge of that head also adds a workflow file.
+  const head = tip('feat/7-x'), user = join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), before = readFileSync(user, 'utf8');
+  writeFileSync(user, JSON.stringify({ ...JSON.parse(before), merge: true }));
+  writeFileSync(headFile, `${head}\n`);
+  writeFileSync(prs, JSON.stringify([{ number: 10, url: 'https://github.com/o/a/pull/10', title: 'x', author: { login: 'me' }, headRefName: 'feat/7-x', headRefOid: head, baseRefName: 'main', isDraft: false, isCrossRepository: false, labels: [], mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN', reviewDecision: '', statusCheckRollup: [{ name: 'checks', workflowName: 'ci', status: 'COMPLETED', conclusion: 'SUCCESS' }], createdAt: '2026-12-08T00:00:00Z', updatedAt: '2026-12-09T00:00:00Z' }]));
+  writeFileSync(calls, '');
+  const m = memory();
+  m.green.set('o/a#10', { head, since: 0 });
+  const lines = [];
+  const log = console.log;
+  console.log = (line) => lines.push(String(line).replace(/^\S+ \w+ /, ''));
+  try { cycle(m); } finally { console.log = log; writeFileSync(user, before); }
+  assert.ok(lines.includes('o/a#10: not merged, labelled needs-owner: sensitive paths .github/workflows/ci.yml'), lines.join('\n'));
+  assert.deepEqual(readFileSync(calls, 'utf8').split('\n').filter((c) => c.startsWith('pr merge')), []);
 });

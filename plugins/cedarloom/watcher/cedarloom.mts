@@ -43,7 +43,7 @@ import { judgeOf } from '../score.mts';
 import { kept, mergesSince, runBrief, runReport, RUNS, runTitle, scheduled, trigger, type Kept, type Run, type Schedules } from './schedules.mts';
 import { ANALYZE_AT, ANALYZE_REPO, analyzeBrief, analyzeDue, analyzes, draftBody, PLAN, skipped, toFile, type Cause, type OpenIssue } from './analyze.mts';
 import { folder as mishapFolder } from '../mishap.mts';
-import { adoptRed, brief, CAPPED, capStopped, changedOwners, codeOwners, conflicted, countLine, decide, failedStep, fenced, greenWait, held, heldThreads, infraReruns, isRed, labelComment, NEEDS_OWNER, NO_TRY, OUT_OF_TIME, PARKED, parked, PAUSED, POLL, QUESTION, questionComment, QUICK_MINUTES, rateGate, redBrief, releaseComment, reruns, reviewers, rulesetTeams, sensitiveFiles, SESSION, sessionEnd, skipReason, staleSession, NOT_PASSED, WORKTREE_MINUTES, stepLog, wantsReview, watchable, weakenedTests, workerEnd, type Decision, type DefaultHead, type Green, type Listed, type Pr, type RequiredReviewer, type RunJob, type StepLog, type Text, type Thread, type Trust, type WorkflowRun } from './watch.mts';
+import { adoptRed, brief, CAPPED, capStopped, changedOwners, codeOwners, conflicted, countLine, decide, failedStep, fenced, greenWait, held, heldThreads, infraReruns, isRed, labelComment, NEEDS_OWNER, NO_TRY, OUT_OF_TIME, PARKED, parked, PAUSED, POLL, QUESTION, questionComment, QUICK_MINUTES, rateGate, redBrief, releaseComment, reruns, reviewers, rulesetTeams, sensitiveFiles, SESSION, sessionEnd, skipReason, staleSession, NOT_PASSED, WORKTREE_MINUTES, stepLog, wantsReview, watchable, weakenedTests, workerEnd, type Decision, type DefaultHead, type Green, type Listed, type Pr, type RequiredReviewer, type RunJob, type StepLog, type Text, type Thread, type Trust, type WorkflowRun, type ComparedFile } from './watch.mts';
 
 // pr: its pull request, for a fix worker once it opened one; alerts: the alert keys a fix worker fixes; red: the red default branch
 // commit a fix worker fixes; issue: the owner issue of the failed fix job a fix worker retries, a red fix worker's owner issue, or the
@@ -303,23 +303,25 @@ function unverified(repo: string, n: number) {
   return verified.length >= 250 || verified.includes('false');
 }
 
-// The pull request's changed files from the clone, as merge-checks.mjs lists them, or the reason there are none to judge.
-function changedFiles(clone: string, base: string, pr: Pr): string[] | string {
-  const git = hookFreeGit(clone);
-  if (!BRANCH.test(pr.headRefName)) return 'the head branch has no plain name';
-  git('fetch', '--quiet', 'origin', `+refs/heads/${base}:refs/remotes/origin/${base}`, `+refs/heads/${pr.headRefName}:refs/remotes/origin/${pr.headRefName}`);
-  const head = git('rev-parse', '--verify', `refs/remotes/origin/${pr.headRefName}^{commit}`).trim();
-  if (head !== pr.headRefOid) return `the head moved to ${head}`;
-  // With several merge bases the three-dot diff hides what the head takes back from the others (merge-checks.mjs).
-  const bases = git('merge-base', '--all', `refs/remotes/origin/${base}`, head).split('\n').filter(Boolean).length;
-  if (bases !== 1) return `${bases} merge bases with ${base}`;
-  return git('-c', 'core.quotePath=false', 'diff', '--name-only', '--no-renames', '-z', `refs/remotes/origin/${base}...${head}`).split('\0').filter(Boolean);
-}
+// GitHub lists at most 300 files of a comparison.
+const COMPARED_FILES = 300;
 
-// The pull request's diff against base for weakenedTests, from the refs changedFiles fetched. The flags override diff and color
-// settings that would change the format; --text shows the lines of a file a NUL byte or a -diff attribute makes binary.
-const testDiff = (clone: string, base: string, head: string) =>
-  hookFreeGit(clone)('-c', 'core.quotePath=false', 'diff', '--text', '--no-renames', '--no-ext-diff', '--no-textconv', '--no-color', '--src-prefix=a/', '--dst-prefix=b/', '-U0', `refs/remotes/origin/${base}...${head}`);
+// The files the squash merge of pr's judged head would land on its base, with their patches, from GitHub, or the reason there are
+// none to judge. GitHub's test merge of the head into the base's tip, compared with that tip, is that change whatever the merge bases
+// are, and each call names its commit, so nothing is read of another head. Not from the clone: a worker that shares its git
+// directory can rewrite the history and the objects a local diff reads. A test merge GitHub has not made yet for this head and tip
+// (the base moved, a merge of this poll among them) throws: no merge, and the next poll judges again.
+function landedFiles(repo: string, pr: Pr, baseTip: string | undefined): ComparedFile[] | string {
+  const [head = '', merge = ''] = gh('api', `repos/${repo}/pulls/${pr.number}`, '--jq', '.head.sha, .merge_commit_sha // ""').split('\n');
+  if (head !== pr.headRefOid) return `the head moved to ${head}`;
+  if (!COMMIT.test(merge)) throw new Error('not merged: GitHub has no test merge of the head');
+  const parents = gh('api', `repos/${repo}/commits/${merge}`, '--jq', '.parents[].sha').split('\n').filter(Boolean);
+  if (baseTip === undefined || parents.length !== 2 || parents[0] !== baseTip || parents[1] !== pr.headRefOid) throw new Error(`not merged: GitHub's test merge ${merge.slice(0, 7)} is not of the head into the base's tip`);
+  const files = JSON.parse(gh('api', `repos/${repo}/compare/${baseTip}...${merge}`, '--jq', '.files')) as ComparedFile[] | null;
+  if (!Array.isArray(files)) return 'GitHub compared no files';
+  if (files.length >= COMPARED_FILES) return `${files.length} changed files, the most GitHub compares`;
+  return files;
+}
 
 // Merges pr pinned to the head the gate judged, never with --admin or --auto. Returns what happened.
 export function merge(repo: string, n: number, head: string, base: string): string {
@@ -1122,7 +1124,7 @@ function repoConfig(repo: string) {
 
 // The clone of repo: the path of its watch entry, else the watcher's own under CLONES (in lower case: macOS joins names that differ in case
 // only), made when missing unless make is false. The watcher's own is `git init` with origin set to the https URL: the adapter and the
-// merge check fetch the refs they need, and a killed watcher leaves no half-fetched clone, only one without origin, which the next
+// merge in code fetch the refs they need, and a killed watcher leaves no half-fetched clone, only one without origin, which the next
 // call completes. Its origin must name repo.
 function cloneOf(repo: string, path: string | undefined, make?: true): string;
 function cloneOf(repo: string, path: string | undefined, make: false): string | undefined;
@@ -1397,9 +1399,10 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
       } else if (d.action === 'merge' && !wait?.merges) {
         line = 'wait: green, merges once still green 3 minutes after it was first seen green';
       } else if (d.action === 'merge') {
-        const files = changedFiles(clone(), base, pr);
-        const sensitive = typeof files === 'string' ? [files] : sensitiveFiles(files, cfg.sensitivePaths);
-        const weakened = sensitive.length ? [] : weakenedTests(testDiff(clone(), base, pr.headRefOid));
+        const files = landedFiles(repo, pr, defaultHead?.oid);
+        // A renamed file counts by both its paths.
+        const sensitive = typeof files === 'string' ? [files] : sensitiveFiles(files.flatMap((f) => f.previous_filename === undefined ? [f.filename] : [f.previous_filename, f.filename]), cfg.sensitivePaths);
+        const weakened = typeof files === 'string' || sensitive.length ? [] : weakenedTests(files);
         if (sensitive.length) {
           ownerTakes(pr);
           line = `not merged, labelled ${NEEDS_OWNER}: ${typeof files === 'string' ? files : `sensitive paths ${sensitive.join(', ')}`}`;
