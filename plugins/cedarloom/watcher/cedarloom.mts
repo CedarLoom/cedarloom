@@ -1408,8 +1408,9 @@ function pollIssues(repo: string, clone: () => string, base: string, prs: Pr[], 
   const startOf = (i: (typeof issues)[number], t: number) => ({ repo, work: 'ready' as const, at: `${repo}#${i.number}`, number: i.number, title: i.title, tier: t, age: i.createdAt, ...(i.queued === undefined ? {} : { queued: i.queued }) });
   const waits = (i: (typeof issues)[number], t: number, why: string) => queue(poll, startOf(i, t), (hold) => hold(`not picked: ${why}`));
   const unread = (why: string) => { for (const i of issues.filter(free)) waits(i, tier({ ...i, named: [], labeler: null, blockers: [] }, []), why); };
-  // Each issue takes a slot. A start needs room for one worker: without it now, there is none later in this poll.
-  const cap = admitted(poll, { build });
+  // Each issue takes a slot. A start needs room for one worker: without it now, there is none later in this poll. Every build candidate
+  // counts, a size's included: each issue's start checks its own.
+  const cap = admitted(poll, { build: { ...build, candidates: [...build.candidates, ...(build.sized ?? [])] } });
   const room = cap.limit - poll.running.size;
   if (room < 1) {
     poll.issuesRead.delete(repo.toLowerCase());

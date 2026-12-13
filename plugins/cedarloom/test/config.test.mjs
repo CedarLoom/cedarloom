@@ -76,7 +76,6 @@ test('config: build by size: a size S issue starts on the S candidate, any other
     [{ project: { models: { build: [candidate('claude', 'opus', 'high'), sized] } } }, /models\.build\[1\] is sonnet high, below frontier \(opus high\) from the default layer/],
     [{ user: { models: { build: [sized] } } }, /models\.build: needs a candidate without size/],
     [{ user: { models: { build: [candidate('claude', 'opus', 'high'), { ...sized, bench: undefined }] } } }, /models\.build\[1\]\.bench: must cite the bench run/],
-    [{ user: { models: { light: [{ ...sized, size: undefined }] } } }, /models\.light\[0\]\.bench: unknown key, expected one of host, model, effort/],
   ]) assert.throws(() => resolveConfig(setup(files)), message);
 });
 

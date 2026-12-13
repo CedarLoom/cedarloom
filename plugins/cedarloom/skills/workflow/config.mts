@@ -980,11 +980,11 @@ export function resolveConfig({ project = '.', repository, repo, env = process.e
   const hosts = (user['hosts'] as Host[] | undefined) ?? ['claude'];
   const grades = gradeTable(found[0]?.settings['grades'] as Grades, user['grades']);
   // A checked grade or candidate list as resolved: a grade names its row on each host; a reviewer's Codex candidate gets its run line;
-  // a build candidate with a size goes to sized.
-  const resolved = (value: Grade | (Candidate & Partial<Sized>)[], layer: Layer, reviews = false): Role => {
+  // a build candidate with a size goes to sized. Another role's size is a project config's ignored key (modelErrors).
+  const resolved = (value: Grade | (Candidate & Partial<Sized>)[], layer: Layer, reviews = false, build = false): Role => {
     if (isGrade(value)) return { grade: value, candidates: graded(value, hosts, grades).map((c) => candidate(c, reviews)), layer };
-    const sized = value.flatMap((c) => (c.size === undefined ? [] : [{ ...candidate(c), size: c.size, bench: c.bench as string }]));
-    return { candidates: value.filter((c) => c.size === undefined).map((c) => candidate(c, reviews)), layer, ...(sized.length ? { sized } : {}) };
+    const sized = build ? value.flatMap((c) => (c.size === undefined ? [] : [{ ...candidate(c), size: c.size, bench: c.bench as string }])) : [];
+    return { candidates: value.filter((c) => !build || c.size === undefined).map((c) => candidate(c, reviews)), layer, ...(sized.length ? { sized } : {}) };
   };
   const reviewer = (entry: Grade | Candidate[] | { command: string }, layer: Layer): Reviewer =>
     isGrade(entry) || Array.isArray(entry) ? resolved(entry, layer, true) : { command: entry.command, run: `test -r review.txt && cat review.txt | sh -c '${entry.command.replaceAll("'", "'\\''")}'`, layer };
@@ -1011,7 +1011,7 @@ export function resolveConfig({ project = '.', repository, repo, env = process.e
     for (const role of LIST_ROLES) {
       const value = (section as Partial<Record<ListRole, Grade | Candidate[]>>)[role];
       if (!value) continue;
-      const next = resolved(value, layer);
+      const next = resolved(value, layer, false, role === 'build');
       const floor = floors[role];
       const repoLayer = layer === 'local' || layer === 'project';
       const below = !floor || !repoLayer ? [] : isGrade(value)
