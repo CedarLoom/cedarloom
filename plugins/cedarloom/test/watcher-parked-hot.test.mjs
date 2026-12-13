@@ -62,7 +62,7 @@ const run = (open) => {
   writeFileSync(join(dir, 'jobs.json'), '[]');
   const lines = [];
   const log = console.log;
-  console.log = (line) => lines.push(String(line).slice(25));
+  console.log = (line) => lines.push(String(line).replace(/^\S+ \w+ /, ''));
   try { cycle(memory()); } finally { console.log = log; }
   return { lines, started: JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8')).flatMap((j) => (j.ready ? [j.issue] : [])) };
 };

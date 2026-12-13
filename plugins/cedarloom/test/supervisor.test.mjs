@@ -68,10 +68,41 @@ test('watcher: start runs it under a supervisor that logs a SIGKILL, and stop du
     assert.equal(record().supervisor.pid, pid);
     process.kill(record().pid, 'SIGKILL');
     await until(() => log().includes('watcher ended: '));
-    assert.match(log(), /Z watcher ended: signal SIGKILL after \d+ s, restart in 10 s\n/);
+    assert.match(log(), /Z error watcher ended: signal SIGKILL after \d+ s, 0 workers alive, restart in 10 s\n/);
     assert.deepEqual(run('stop'), { watcher: 'stopped', workers: [], notStopped: [] });
     assert.equal(run('status').running, false);
     assert.equal(log().match(/ started\n/g).length, 1);
+  } finally {
+    try { process.kill(pid, 'SIGTERM'); } catch { /* ended */ }
+  }
+});
+
+test('watcher: a watcher ended by a signal and its supervisor each leave their end line at error level, with the start line the only lines at that log level', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'supervised-error-'));
+  const bin = join(root, 'bin');
+  mkdirSync(bin);
+  writeFileSync(join(bin, 'gh'), '#!/bin/sh\necho "[]"\n');
+  chmodSync(join(bin, 'gh'), 0o755);
+  mkdirSync(join(root, 'config', 'cedarloom'), { recursive: true });
+  writeFileSync(join(root, 'config', 'cedarloom', 'cedarloom.json'), JSON.stringify({ watch: { logLevel: 'error' } }));
+  const env = { ...process.env, XDG_STATE_HOME: join(root, 'state'), XDG_CONFIG_HOME: join(root, 'config'), PATH: `${bin}:/usr/bin:/bin` };
+  const run = (command) => JSON.parse(spawnSync(process.execPath, [WATCHER, command], { env, encoding: 'utf8' }).stdout);
+  const dir = join(root, 'state', 'cedarloom', 'watcher');
+  const log = () => (existsSync(join(dir, 'watcher.log')) ? readFileSync(join(dir, 'watcher.log'), 'utf8') : '');
+  const record = () => JSON.parse(readFileSync(join(dir, 'watcher.json'), 'utf8'));
+  const { pid } = run('start');
+  try {
+    // The watcher writes its own process into watcher.json once its signal handlers are set.
+    await until(() => record().pid !== undefined);
+    process.kill(record().pid, 'SIGTERM');
+    await until(() => log().includes('restart in'));
+    assert.deepEqual(run('stop'), { watcher: 'stopped', workers: [], notStopped: [] });
+    const lines = log().split('\n').filter((l) => /^\S+Z \w+ /.test(l));
+    assert.equal(lines.length, 4, log());
+    assert.match(lines[0], /^\S+Z error started$/);
+    assert.match(lines[1], /^\S+Z error ended: signal SIGTERM after \d+ s, 0 workers alive$/);
+    assert.match(lines[2], /^\S+Z error watcher ended: exit code 0 after \d+ s, 0 workers alive, restart in 10 s$/);
+    assert.match(lines[3], /^\S+Z error supervisor ended: signal SIGTERM after \d+ s, 0 workers alive$/);
   } finally {
     try { process.kill(pid, 'SIGTERM'); } catch { /* ended */ }
   }

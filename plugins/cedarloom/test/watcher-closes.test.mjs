@@ -85,7 +85,7 @@ const poll = (head, { said = [left], labels = [labelled], open = [] } = {}) => {
   writeFileSync(threads, jsonLines(open));
   const lines = [];
   const log = console.log;
-  console.log = (line) => lines.push(String(line).slice(25));
+  console.log = (line) => lines.push(String(line).replace(/^\S+ \w+ /, ''));
   try { cycle(memory()); } finally { console.log = log; }
   const gh = readFileSync(calls, 'utf8');
   return { lines: lines.filter((l) => l.startsWith('o/w#7: ')), gh, lifted: gh.includes('api -X DELETE repos/o/w/issues/7/labels/needs-owner') };
