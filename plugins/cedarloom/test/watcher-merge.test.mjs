@@ -57,6 +57,9 @@ const compared = join(root, 'compared');
 const WORKFLOW = '[{"filename":"a.txt","status":"modified","additions":1,"patch":"@@ -1 +1 @@\\n-1\\n+2"},{"filename":".github/workflows/ci.yml","status":"added","additions":1,"patch":"@@ -0,0 +1 @@\\n+on: push"}]';
 writeFileSync(compared, WORKFLOW);
 const treeFile = join(root, 'tree');
+// The tip of o/a's main as GitHub gives it when a merge is decided.
+const baseFile = join(root, 'base');
+writeFileSync(baseFile, MAIN);
 const NO_LINKS = '{"truncated":false,"links":[]}';
 writeFileSync(treeFile, NO_LINKS);
 writeFileSync(join(bin, 'gh'), `#!/bin/sh
@@ -75,6 +78,7 @@ case "$*" in
   *defaultBranchRef*name=a) echo '{"data":{"repository":{"defaultBranchRef":{"name":"main","target":{"oid":"${MAIN}","statusCheckRollup":{"state":"SUCCESS"}}},"f0":null,"f1":null,"f2":null,"f3":null}}}' ;;
   "pr list -R o/a --state open"*) while IFS= read -r line || [ -n "$line" ]; do printf '%s\\n' "$line"; done < '${prs}' ;;
   "pr list"*|"issue list"*) echo '[]' ;;
+  "api repos/o/a/git/ref/heads/main --jq .object.sha") read -r base < '${baseFile}'; echo "$base" ;;
   "api repos/o/a/pulls/10 --jq"*) echo "$head"; echo ${MERGE} ;;
   "api repos/o/a/commits/${MERGE} --jq"*) echo ${MAIN}; echo "$head" ;;
   "api repos/o/a/compare/${MAIN}...${MERGE} --jq .files") while IFS= read -r line || [ -n "$line" ]; do printf '%s\\n' "$line"; done < '${compared}' ;;
@@ -208,13 +212,14 @@ test('watcher reviews: a single owner needs-owner pull request gets no comment, 
 
 // One watcher cycle with merge on, o/a's open pull requests numbered as in numbers (#10 at feat/7-x, #11 at feat/8-x), each green
 // long enough to merge, GitHub's compare and MAIN's links as given; its log lines and gh calls.
-const gate = (numbers, { files = WORKFLOW, tree = NO_LINKS } = {}) => {
+const gate = (numbers, { files = WORKFLOW, tree = NO_LINKS, base = MAIN } = {}) => {
   const head = tip('feat/7-x'), user = join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), before = readFileSync(user, 'utf8');
   const heads = { 10: [head, 'feat/7-x'], 11: [tip('feat/8-x'), 'feat/8-x'] };
   writeFileSync(user, JSON.stringify({ ...JSON.parse(before), merge: true }));
   writeFileSync(headFile, `${head}\n`);
   writeFileSync(compared, files);
   writeFileSync(treeFile, tree);
+  writeFileSync(baseFile, base);
   writeFileSync(prs, JSON.stringify(numbers.map((number) => ({ number, url: `https://github.com/o/a/pull/${number}`, title: 'x', author: { login: 'me' }, headRefName: heads[number][1], headRefOid: heads[number][0], baseRefName: 'main', isDraft: false, isCrossRepository: false, labels: [], mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN', reviewDecision: '', statusCheckRollup: [{ name: 'checks', workflowName: 'ci', status: 'COMPLETED', conclusion: 'SUCCESS' }], createdAt: '2026-12-08T00:00:00Z', updatedAt: '2026-12-09T00:00:00Z' }))));
   writeFileSync(calls, '');
   const m = memory();
@@ -222,7 +227,7 @@ const gate = (numbers, { files = WORKFLOW, tree = NO_LINKS } = {}) => {
   const lines = [];
   const log = console.log;
   console.log = (line) => lines.push(String(line).replace(/^\S+ \w+ /, ''));
-  try { cycle(m); } finally { console.log = log; writeFileSync(user, before); writeFileSync(compared, WORKFLOW); writeFileSync(treeFile, NO_LINKS); writeFileSync(prs, '[]'); }
+  try { cycle(m); } finally { console.log = log; writeFileSync(user, before); writeFileSync(compared, WORKFLOW); writeFileSync(treeFile, NO_LINKS); writeFileSync(baseFile, MAIN); writeFileSync(prs, '[]'); }
   return { lines, gh: readFileSync(calls, 'utf8').split('\n') };
 };
 
@@ -249,4 +254,10 @@ test('watcher merge: after a merge, no other pull request of the repository is j
   assert.ok(lines.some((l) => l.startsWith('o/a#10: merged ')), lines.join('\n'));
   assert.ok(lines.includes('o/a#11: wait: green, a merge of this repository ran this poll, judged against its base on the next poll'), lines.join('\n'));
   assert.deepEqual(gh.filter((c) => c.startsWith('api repos/o/a/pulls/11 ') || c.startsWith('pr merge 11 ')), []);
+});
+
+test('watcher merge: a base that moved after the poll read it holds the pull request, as GitHub\'s test merge is of the older tip', () => {
+  const { lines, gh } = gate([10], { files: '[{"filename":"a.txt","status":"modified","additions":1,"patch":"@@ -1 +1 @@\\n-1\\n+2"}]', base: 'f'.repeat(40) });
+  assert.ok(lines.includes(`o/a#10: not merged: GitHub's test merge ${MERGE.slice(0, 7)} is not of the head into the base's tip`), lines.join('\n'));
+  assert.deepEqual(gh.filter((c) => c.startsWith('pr merge')), []);
 });

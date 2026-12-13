@@ -310,18 +310,25 @@ const COMPARED_FILES = 300;
 // none to judge. GitHub's test merge of the head into the base's tip, compared with that tip, is that change whatever the merge bases
 // are, and each call names its commit, so nothing is read of another head. Not from the clone: a worker that shares its git
 // directory can rewrite the history and the objects a local diff reads. A test merge GitHub has not made yet for this head and tip
-// (the base moved) throws: no merge, and the next poll judges again. baseTip is the tip read this poll, so after a merge of this
-// poll pollRepo judges no other pull request of the repository: a test merge GitHub has not rebuilt yet would still match it.
-function landedFiles(repo: string, pr: Pr, baseTip: string | undefined): ComparedFile[] | string {
+// (the base moved) throws: no merge, and the next poll judges again. baseTip is the tip baseTipOf read for this decision; after a
+// merge of this poll pollRepo still judges no other pull request of the repository, in case GitHub answers with the tip before it.
+function landedFiles(repo: string, pr: Pr, baseTip: string): ComparedFile[] | string {
   const [head = '', merge = ''] = gh('api', `repos/${repo}/pulls/${pr.number}`, '--jq', '.head.sha, .merge_commit_sha // ""').split('\n');
   if (head !== pr.headRefOid) return `the head moved to ${head}`;
   if (!COMMIT.test(merge)) throw new Error('not merged: GitHub has no test merge of the head');
   const parents = gh('api', `repos/${repo}/commits/${merge}`, '--jq', '.parents[].sha').split('\n').filter(Boolean);
-  if (baseTip === undefined || parents.length !== 2 || parents[0] !== baseTip || parents[1] !== pr.headRefOid) throw new Error(`not merged: GitHub's test merge ${merge.slice(0, 7)} is not of the head into the base's tip`);
+  if (parents.length !== 2 || parents[0] !== baseTip || parents[1] !== pr.headRefOid) throw new Error(`not merged: GitHub's test merge ${merge.slice(0, 7)} is not of the head into the base's tip`);
   const files = JSON.parse(gh('api', `repos/${repo}/compare/${baseTip}...${merge}`, '--jq', '.files')) as ComparedFile[] | null;
   if (!Array.isArray(files)) return 'GitHub compared no files';
   if (files.length >= COMPARED_FILES) return `${files.length} changed files, the most GitHub compares`;
   return files;
+}
+
+// The tip of base, read from GitHub when a merge is decided: the poll's read of the default branch can be minutes old.
+function baseTipOf(repo: string, base: string): string {
+  const tip = gh('api', `repos/${repo}/git/ref/heads/${base}`, '--jq', '.object.sha').trim();
+  if (!COMMIT.test(tip)) throw new Error(`not merged: the tip of ${base} has no commit id`);
+  return tip;
 }
 
 // The links of the base's tip as [path, read] pairs for sensitiveFiles (read gives a link's target), or the reason there are none to
@@ -1335,7 +1342,7 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
       return poll.sessionSeen.has(k) ? Date.now() : undefined;
     }
   };
-  // Whether a merge of this repository ran this poll, which may have moved the base past defaultHead.
+  // Whether a merge of this repository ran this poll, which moved the base.
   let merged = false;
   for (const pr of prs) {
     // After a rate limit the rest of this poll leaves GitHub alone: the next poll reads the repository again.
@@ -1449,8 +1456,9 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
       } else if (d.action === 'merge' && merged) {
         line = 'wait: green, a merge of this repository ran this poll, judged against its base on the next poll';
       } else if (d.action === 'merge') {
-        const landed = landedFiles(repo, pr, defaultHead?.oid);
-        const links = typeof landed === 'string' ? landed : baseLinks(repo, defaultHead?.oid ?? '');
+        const tip = baseTipOf(repo, base);
+        const landed = landedFiles(repo, pr, tip);
+        const links = typeof landed === 'string' ? landed : baseLinks(repo, tip);
         const files = typeof links === 'string' ? links : landed;
         // A renamed file counts by both its paths.
         const sensitive = typeof files === 'string' ? [files] : sensitiveFiles(files.flatMap((f) => f.previous_filename === undefined ? [f.filename] : [f.previous_filename, f.filename]), cfg.sensitivePaths, typeof links === 'string' ? [] : links);
