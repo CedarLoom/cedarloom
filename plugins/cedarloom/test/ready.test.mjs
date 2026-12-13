@@ -46,10 +46,10 @@ test('ready: an issue whose Starts after line names a future time waits, naming 
   const now = Date.parse('2026-12-13T18:00:00Z');
   const after = (n, line) => issue(n, 'owner', [], [], [], `${SPEC}\n**Starts after:** ${line}\n`);
   const pull = () => assert.fail('no pull request to read');
-  const listed = issue(4, 'owner', [], [], [], `${SPEC}\n- **Starts after:** 2026-12-13T17:00Z\n\n> Starts after: 2026-12-13T19:00Z\n`);
+  const listed = issue(4, 'owner', [], [], [], `${SPEC}\n- **Starts after:** 2026-12-13T17:00Z\n\n> Starts after: 2026-12-13T19:00Z\n\n1. Starts after: 2026-12-13T20:00Z\n`);
   const { picked, skipped } = pick([after(1, '2026-12-13T18:16Z'), after(2, '`2026-12-13T17:59Z`'), after(3, '2026-12-13T18:00:01Z'), listed], { trusted, waits: 'room', room: 5, hot: [], open: [], now, pull });
   assert.deepEqual(picked, [2]);
-  assert.deepEqual(skipped, [{ number: 1, reason: 'starts after 2026-12-13T18:16Z' }, { number: 3, reason: 'starts after 2026-12-13T18:00:01Z' }, { number: 4, reason: 'starts after 2026-12-13T19:00Z' }]);
+  assert.deepEqual(skipped, [{ number: 1, reason: 'starts after 2026-12-13T18:16Z' }, { number: 3, reason: 'starts after 2026-12-13T18:00:01Z' }, { number: 4, reason: 'starts after 2026-12-13T19:00Z and 2026-12-13T20:00Z' }]);
 });
 
 test('ready: an issue whose Starts after line names an unmerged pull request waits, naming it; one whose starts after pull request merged is picked', () => {
@@ -66,12 +66,13 @@ test('ready: an issue whose Starts after line names an unmerged pull request wai
   ]);
 });
 
-test('ready check skip: a Starts after item that is neither a UTC time nor a pull request fails the ready check', () => {
+test('ready check skip: a Starts after item that is neither a UTC time nor a pull request, or a line with no item, fails the ready check', () => {
   const body = `${SPEC}\n**Starts after:** release 304, 2026-02-30T10:00Z, acme/lib#304\n\n**Starts after:**\n`;
   const { skipped } = pick([issue(1, 'owner', [], [], [], body)], { trusted, waits: 'room', room: 5, hot: [], open: [], now: 0, pull: () => 'merged' });
   assert.deepEqual(skipped[0].problems, [
     'starts after: release 304, not a UTC time as 2026-12-13T18:16Z or a pull request as owner/repo#12',
     'starts after: 2026-02-30T10:00Z, not a UTC time as 2026-12-13T18:16Z or a pull request as owner/repo#12',
+    'starts after: a line with no item (write its items on the line itself, separated by commas)',
   ]);
 });
 
