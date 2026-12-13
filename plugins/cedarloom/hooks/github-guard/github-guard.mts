@@ -53,6 +53,8 @@ const UNREAD = 'a GraphQL query from a file or stdin, which the guard cannot rea
 // counts its query as unread. EXPANSION: a character after $ that makes it an expansion.
 const FILLED = '\0';
 const EXPANSION = /[A-Za-z_0-9{@*#?$!-]/;
+// ${ cmd; } and ${| cmd; } (bash 5.3, ksh93, mksh) run cmd as a substitution does: a blank or | after ${.
+const FUNSUB = /^[ \t\n|]$/;
 
 // The mutation fields of a GraphQL text: a name counts anywhere in a text that also holds the word mutation, so no comma, comment
 // or fragment before its arguments hides it. Each test scans the text once.
@@ -222,6 +224,18 @@ function commands(line: string, subs: Sub[], shell: Reading, skip: boolean): str
           fill();
           j = stop;
           continue;
+        } else if (line[j] === '$' && line[j + 1] === '{' && FUNSUB.test(line[j + 2] ?? '')) {
+          let depth = 0;
+          let k = j + 1;
+          for (; k < line.length; k++) {
+            if (line[k] === '{') depth++;
+            else if (line[k] === '}' && --depth === 0) break;
+          }
+          found.push({ text: line.slice(j + (line[j + 2] === '|' ? 3 : 2), k), skip: !redirection && !target });
+          word += line.slice(j, k + 1);
+          fill();
+          j = k;
+          continue;
         } else if (line[j] === '$' && EXPANSION.test(line[j + 1] ?? '')) fill();
         word += line[j];
       }
@@ -240,11 +254,11 @@ function commands(line: string, subs: Sub[], shell: Reading, skip: boolean): str
     } else if (c === '$' && line[i + 1] === '"') {
       // $"..." reads as its quote.
       dollar = true;
-    } else if (c === '$' && line[i + 1] === '(') {
+    } else if (c === '$' && (line[i + 1] === '(' || (line[i + 1] === '{' && FUNSUB.test(line[i + 2] ?? '')))) {
       code = true;
       fill();
       cut();
-      i++;
+      i += line[i + 1] === '{' && line[i + 2] === '|' ? 2 : 1;
     } else if (c === '#' && !word && !quoted) {
       while (i + 1 < line.length && line[i + 1] !== '\n') i++;
     } else if (c === '<' || c === '>') {

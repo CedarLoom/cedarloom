@@ -107,6 +107,9 @@ test('github guard: a GraphQL mutation behind a comma, a comment or a fragment, 
     'gh api graphql -f query="$Q"',
     'gh api graphql -f query=$Q',
     'gh api graphql -f "query=mutation ${Q}"',
+    'gh api graphql -f query=mutation${ cat q.graphql; }',
+    'gh api graphql -f "query=mutation${ cat q.graphql; }"',
+    'gh api graphql -f query=mutation${|cat q.graphql; }',
     "gh api graphql -F query='mutation { merge:branch(input: {pullRequestId: \"x\"}) { clientMutationId } }'",
     "gh api graphql -F query='mutation { merge{branch}(input: {pullRequestId: \"x\"}) { clientMutationId } }'",
   ]) assert.match(guard(command) ?? '', /refused a GraphQL query from a file or stdin/, command);
@@ -124,6 +127,8 @@ test('github guard: a call behind a wrapper, an inner shell or a pipe is refused
   assert.match(guard('echo 12 | xargs -n 1 gh pr merge', 'Monitor'), /refused a merge/);
   assert.match(guard('for n in 12; do gh pr merge $n; done'), /refused a merge/);
   assert.match(guard('echo "$(gh release delete v1 --yes)"'), /refused a release/);
+  assert.match(guard('echo ${ gh pr merge 12; }'), /refused a merge/);
+  assert.match(guard('echo "${| gh pr merge 12; }"'), /refused a merge/);
   assert.match(guard("gh release create v1 --notes-file - <<'EOF'\nIt's the first release\nEOF"), /refused a release/);
 });
 
