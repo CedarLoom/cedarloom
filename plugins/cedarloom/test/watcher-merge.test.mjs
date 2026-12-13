@@ -12,7 +12,7 @@ const dir = join(root, 'state', 'cedarloom', 'watcher');
 mkdirSync(dir, { recursive: true });
 mkdirSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom'), { recursive: true });
 // One worker at most, which a running worker elsewhere takes, so a conflict follow-up that is due logs that it is held.
-writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, watch: { repos: { 'o/a': { path: join(root, 'a') } } } }));
+writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, merge: true, trustedAuthors: ['coderabbitai[bot]'], watch: { repos: { 'o/a': { path: join(root, 'a') } } } }));
 
 // o/a's origin, git@github.com:o/a.git, is the bare repository o/a.git under root, through an ssh command of the global git config that
 // runs git's command there. main and feat/7-x change different files since their fork; main and feat/8-x change the same line.
@@ -44,12 +44,15 @@ git(join(root, 'a'), 'init', '--quiet');
 git(join(root, 'a'), 'remote', 'add', 'origin', 'git@github.com:o/a.git');
 
 // gh: pull request #7 of o/r is green and clean at the head in head.txt, and merged once a merge ran; o/a's open pull requests are
-// those in the file prs. Each call's arguments are logged on one line, and its input, if any, on the next (only shell builtins and git: PATH holds bin and git's folder).
+// those in the file prs, #7 of o/a reads as the file view and merges, and its inline comments are the lines of the file comments. Each call's arguments are logged on one line, and its input, if any, on the next (only shell builtins and git: PATH holds bin and git's folder).
 const bin = join(root, 'bin');
 mkdirSync(bin);
 const calls = join(root, 'gh.log');
 const headFile = join(root, 'head.txt');
 const prs = join(root, 'prs');
+const view = join(root, 'view');
+const comments = join(root, 'comments');
+writeFileSync(comments, '');
 writeFileSync(join(bin, 'gh'), `#!/bin/sh
 input=''
 while IFS= read -r line || [ -n "$line" ]; do input="$input $line"; done
@@ -67,6 +70,9 @@ case "$*" in
   "api repos/o/a/commits/"*) echo 2026-12-08T00:00:00Z ;;
   "api repos/o/a --jq"*) echo '{"type":"User","id":1}' ;;
   "api repos/o/a/pulls/"*"/requested_reviewers --jq"*) echo '{"users":[],"teams":[]}' ;;
+  "pr view 7 -R o/a --json number,"*) while IFS= read -r line || [ -n "$line" ]; do printf '%s\\n' "$line"; done < '${view}' ;;
+  "pr view 7 -R o/a --json state,autoMergeRequest") echo '{"state":"MERGED","autoMergeRequest":null}' ;;
+  "api repos/o/a/pulls/7/comments "*) while IFS= read -r line || [ -n "$line" ]; do printf '%s\\n' "$line"; done < '${comments}' ;;
   *) ;;
 esac
 `, { mode: 0o755 });
@@ -181,4 +187,28 @@ test('watcher reviews: a single owner needs-owner pull request gets no comment, 
   assert.deepEqual(lines.filter((l) => l.startsWith('o/a#9 reviews: ')), ['o/a#9 reviews: no review requested at ccccccc: nobody but the author to ask']);
   const gh = readFileSync(calls, 'utf8').split('\n');
   assert.deepEqual(gh.filter((c) => /comment|requested_reviewers -f/.test(c)), []);
+});
+
+test('watcher merge: a minor bot text at merge is listed in the merge comment', () => {
+  // #7 of o/a is green and clean on a head seen green 4 minutes ago, with one inline review bot comment tagged Minor.
+  const head = tip('feat/7-x');
+  const pull = { number: 7, url: 'https://github.com/o/a/pull/7', title: 'x', author: { login: 'me' }, headRefName: 'feat/7-x', headRefOid: head, baseRefName: 'main', isDraft: false, isCrossRepository: false, labels: [], mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN', reviewDecision: '', statusCheckRollup: [{ name: 'checks', workflowName: 'ci', status: 'COMPLETED', conclusion: 'SUCCESS' }], createdAt: '2026-12-08T00:00:00Z', updatedAt: '2026-12-09T00:00:00Z' };
+  writeFileSync(prs, JSON.stringify([pull]));
+  writeFileSync(view, JSON.stringify(pull));
+  writeFileSync(comments, `${JSON.stringify({ author: 'coderabbitai[bot]', association: 'NONE', body: '_⚠️ Potential issue_ | _🟡 Minor_\n\n**Typo in the heading.**', at: '2026-12-09T00:00:00Z', url: 'https://github.com/o/a/pull/7#discussion_r1' })}\n`);
+  writeFileSync(calls, '');
+  const m = memory();
+  m.green.set('o/a#7', { head, since: Date.now() - 4 * 60_000 });
+  const lines = [];
+  const log = console.log;
+  console.log = (line) => lines.push(String(line).replace(/^\S+ \w+ /, ''));
+  try { cycle(m); } finally {
+    console.log = log;
+    writeFileSync(comments, '');
+  }
+  assert.ok(lines.includes(`o/a#7: merged ${head}`), lines.join('\n'));
+  const gh = readFileSync(calls, 'utf8').split('\n');
+  const posted = gh.findIndex((c) => c === 'pr comment 7 -R o/a --body-file -');
+  assert.ok(posted > gh.findIndex((c) => c.startsWith('pr merge 7 -R o/a --squash')), gh.join('\n'));
+  assert.ok(gh[posted + 1].includes('https://github.com/o/a/pull/7#discussion_r1'), gh[posted + 1]);
 });

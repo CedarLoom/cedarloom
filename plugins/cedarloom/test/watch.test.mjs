@@ -191,6 +191,27 @@ test('watch: only trusted text after the baseline asks for changes, and only it 
   assert.equal(decide(pr(), ctx({ texts, sessionEnd: '2026-12-01T11:00:00Z' })).action, 'merge');
 });
 
+test('watch: a minor bot text starts no follow-up, rides along in one CI red starts and waits for the merge', () => {
+  const minor = say('rabbit[bot]', 'NONE', '_⚠️ Potential issue_ | _🟡 Minor_\n\n**Typo in the heading.**', '2026-12-01T10:00:00Z', 'review comment');
+  const nitpick = say('rabbit[bot]', 'NONE', '**Actionable comments posted: 0**\n\n<details>\n<summary>🧹 Nitpick comments (1)</summary>\n\nrename x\n</details>', '2026-12-01T10:01:00Z', 'review', 'COMMENTED');
+  const both = [minor, nitpick];
+  const merged = decide(pr(), ctx({ texts: both }));
+  assert.deepEqual([merged.action, merged.minor], ['merge', both]);
+  const followed = decide(pr(red), ctx({ texts: both }));
+  assert.deepEqual([followed.action, followed.reasons, followed.texts], ['follow-up', ['CI red: checks'], both]);
+  // A Major or Critical tag, an untagged finding, a change request or a person's Minor text counts as before.
+  for (const text of [
+    say('rabbit[bot]', 'NONE', '_🟡 Minor_ here, _🟠 Major_ there', '2026-12-01T10:02:00Z', 'review comment'),
+    say('rabbit[bot]', 'NONE', '_🔴 Critical_', '2026-12-01T10:02:00Z', 'review comment'),
+    say('rabbit[bot]', 'NONE', 'handle null', '2026-12-01T10:02:00Z', 'review comment'),
+    say('rabbit[bot]', 'NONE', '_🧹 Nitpick_', '2026-12-01T10:02:00Z', 'review', 'CHANGES_REQUESTED'),
+    say('collab', 'COLLABORATOR', 'Minor: rename x', '2026-12-01T10:02:00Z', 'review comment'),
+  ]) {
+    const d = decide(pr(), ctx({ texts: [minor, text] }));
+    assert.deepEqual([d.action, d.reasons, d.texts], ['follow-up', ['1 trusted review text(s) asking for changes'], [minor, text]], text.body);
+  }
+});
+
 test('watch: a blocked pull request with an unsigned commit on a base that requires signatures gets a counted re-sign follow-up, within the cap', () => {
   const blocked = pr({ mergeStateStatus: 'BLOCKED', reviewDecision: '' });
   const d = decide(blocked, ctx({ unsigned: () => true }));
