@@ -7,6 +7,7 @@ import { OWNER_ONLY, OWNER_ONLY_NAMES, RATE_LIMIT } from './policy.mjs';
 import { trusts } from '../pipeline/precheck.mjs';
 import { AGENT_LINE, byAgent } from '../pipeline/thread.mjs';
 import { PUBLIC } from './alerts.mts';
+import type { OwnerAsk } from './order.mts';
 
 // The safety stop against endless fix loops: at most this many counted follow-ups per pull request (stopComment).
 const MAX_FOLLOW_UPS = 6;
@@ -51,6 +52,9 @@ const stopComment = (why: string) => `CedarLoom stops its follow-ups here: ${why
 export const questionComment = (question: string) => `${QUESTION}\n\n${question.split(/\r?\n/).map((l) => `> ${l}`).join('\n')}`;
 // The heading of the comment that marks needs-owner as set for review threads still open after their follow-ups; the head follows it.
 const THREADS_LEFT = 'CedarLoom leaves the unresolved review threads to you at';
+// The heading of the comment with which the watcher resolves review bot threads a follow-up answered (ownerAsk above strict); the
+// head follows it, so each head gets it once.
+const ANSWERED = 'CedarLoom resolved the review bot threads a follow-up answered at';
 // The comment of a worker that ran out of time on a pull request, which sets needs-owner, or keeps one already on for that reason.
 export const OUT_OF_TIME = 'The CedarLoom worker on this pull request ran out of time';
 // The limit of a worker stopped past its usage cap, as the out-of-time comment names it in brackets after OUT_OF_TIME.
@@ -84,13 +88,15 @@ export type Text = { kind: 'comment' | 'review' | 'review comment'; author: stri
 // writes(login): write access to the repository (precheck.mjs writers); trustedAuthors: the config's list.
 export type Trust = { writes: (login: string | undefined) => boolean; trustedAuthors: string[] };
 // An unresolved review thread by its opening comment (threads.mts list): id, the node the worker resolves; comment, the opening
-// comment's id the worker replies to; bot, an app opened it (author then its <slug>[bot] login, as trustedAuthors names it).
-export type Thread = { id: string; comment: string | null; bot: boolean; author: string | null; path: string; line: number | null; outdated: boolean; url: string; body: string };
+// comment's id the worker replies to; bot, an app opened it (author then its <slug>[bot] login, as trustedAuthors names it);
+// answeredBy, the login of its last reply where that reply is agent text (a worker's fix or reason), else null.
+export type Thread = { id: string; comment: string | null; bot: boolean; author: string | null; path: string; line: number | null; outdated: boolean; url: string; body: string; answeredBy: string | null };
 // n: a counted follow-up's number, head: the pull request's head it starts on; conflict: a conflict follow-up's "<default branch> <head>"; threads: the review threads it answers.
 export type FollowUp = { reasons: string[]; failed: string[]; texts: Text[]; resume?: Text; threads?: Thread[] } & ({ n: number; head: string } | { conflict: string });
-// comment: posted on the pull request before the label.
+// comment: posted on the pull request before the label; resolve: the review threads to resolve, by id, after the comment.
 export type Decision =
   | { action: 'skip' | 'wait' | 'needs-owner' | 'lift'; reason: string; comment?: string }
+  | { action: 'resolve'; reason: string; comment: string; threads: string[] }
   | ({ action: 'follow-up' } & FollowUp)
   | { action: 'merge'; reason: string };
 
@@ -127,7 +133,7 @@ export function requests(texts: Text[], trust: Trust, baseline: number, followed
 // The times needs-owner was last added to and removed from a pull request (its issue events), or null.
 export type NeedsOwner = { labelled: string | null; unlabelled: string | null };
 
-const labelled = (pr: Pr) => pr.labels.some((l) => l.name.toLowerCase() === NEEDS_OWNER);
+const labelled = (pr: Pick<Pr, 'labels'>) => pr.labels.some((l) => l.name.toLowerCase() === NEEDS_OWNER);
 
 // Why the watcher leaves pr alone before it reads its text, or null. needs-owner leaves the decision to decide, and with resume
 // (resumeOnReply on) a worker that waits for an answer (waiting) holds the pull request no more, as a reply stops it. parkedBy, for a
@@ -160,6 +166,14 @@ export function capStopped(texts: Text[], self: string, needsOwner: NeedsOwner, 
   if (!(labelled >= Date.parse(since)) || (needsOwner.unlabelled !== null && !(Date.parse(needsOwner.unlabelled) < labelled))) return false;
   const post = lastPost(texts, self, '');
   return !!post?.body.startsWith(CAP_STOP) && Date.parse(post.at) >= labelled;
+}
+
+// Whether the stop of a worker past its usage cap takes the default in place of needs-owner: above strict, on a pull request read as
+// it ends that is green, clean (GitHub's merge gate passes), without needs-owner and with no open review thread (threads: their count).
+// The pull request then merges by the usual rules.
+export function capDefault(ownerAsk: OwnerAsk, pr: Pick<Pr, 'statusCheckRollup' | 'mergeStateStatus' | 'labels'>, threads: number): boolean {
+  const checks = checkStates(pr.statusCheckRollup);
+  return ownerAsk !== 'strict' && checks.length > 0 && checks.every((x) => x.state === 'green') && pr.mergeStateStatus === 'CLEAN' && !labelled(pr) && threads === 0;
 }
 
 // The replies to question: a person's text after it (the repository owner, a member or collaborator with write access), never a
@@ -371,8 +385,9 @@ export function redBrief({ repo, base, oid, branch, issue, workflow }: { repo: s
 // makes a pull request that would merge wait, all but the watcher's own fixes (one by self from redFixes, the branches of the watcher's
 // red fix jobs of the repository) or an adopted fix (adoptedRed, by self or a code owner); threads: reads the unresolved review threads; unsigned: reads whether the base's rules require signed
 // commits and a commit of the pull request has no verified signature; parkedBy, for a parked draft of the watcher's login alone: why it
-// still waits, or null, so one that no longer waits gets a counted follow-up that resumes it and never merges as a draft.
-export function decide(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boolean; texts: Text[]; trust: Trust; headDate: string; sessionEnd: string | null; running: boolean; waiting: boolean; needsOwner: NeedsOwner; resume: boolean; merge: boolean; paused: boolean; defaultBranch: string; defaultHead: DefaultHead | null; redFixes: string[]; adoptedRed?: number | null | undefined; self: string; codeOwners: string[]; parkedBy?: string | null | undefined; capRaised?: boolean }): Decision {
+// still waits, or null, so one that no longer waits gets a counted follow-up that resumes it and never merges as a draft. ownerAsk:
+// the repository's level, strict where not given; above strict, review bot threads a follow-up answered are resolved once per head.
+export function decide(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boolean; texts: Text[]; trust: Trust; headDate: string; sessionEnd: string | null; running: boolean; waiting: boolean; needsOwner: NeedsOwner; resume: boolean; merge: boolean; paused: boolean; defaultBranch: string; defaultHead: DefaultHead | null; redFixes: string[]; adoptedRed?: number | null | undefined; self: string; codeOwners: string[]; parkedBy?: string | null | undefined; capRaised?: boolean; ownerAsk?: OwnerAsk }): Decision {
   const skipped = held(pr, c.running, c.waiting, c.resume, [c.self, ...c.trust.trustedAuthors, ...c.codeOwners], c.parkedBy);
   if (skipped) return { action: 'skip', reason: skipped };
   const kept = followUps(c.texts, c.trust, c.self);
@@ -480,6 +495,11 @@ export function decide(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boo
     const onHead = `review thread(s) at ${pr.headRefOid}`;
     const left = counts.some((t) => t.body.includes(onHead)) ? `a follow-up answered the ${onHead} and ${threads.length} stay unresolved`
       : counted.length >= MAX_FOLLOW_UPS ? `${counted.length} follow-ups ran and still ${threads.length} unresolved ${onHead}` : null;
+    // Above strict, threads a follow-up answered with a reason, each by the watcher's login, are resolved: the default taken in place
+    // of the owner's look, once per head, so a thread reopened after it goes to the owner.
+    const ask = c.ownerAsk ?? 'strict';
+    const answered = left && !owner && ask !== 'strict' && threads.every((t) => t.answeredBy?.toLowerCase() === c.self.toLowerCase()) && !lastPost(c.texts, c.self, `${ANSWERED} ${pr.headRefOid}`);
+    if (answered) return { action: 'resolve', reason: `${left}, each answered by a follow-up: resolved by ownerAsk ${ask}`, threads: threads.map((t) => t.id), comment: `${ANSWERED} ${pr.headRefOid}: ${left}, and a follow-up answered each with a fix or a reason. By \`ownerAsk\` ${ask}, CedarLoom takes the default and resolves them in place of asking you; the pull request merges by its usual rules once green. To look first, add \`${NEEDS_OWNER}\`; a thread reopened at this head goes to you.\n\n${threads.map((t) => `- ${t.url}`).join('\n')}` };
     if (left) return owner ? hold(`${waits}: ${left}`) : { action: 'needs-owner', reason: left, comment: `${THREADS_LEFT} ${pr.headRefOid}: ${left}. ${STOP} CedarLoom removes \`${NEEDS_OWNER}\` once no review thread is open, the checks are green and the head has moved.` };
     if (c.paused) return { action: 'wait', reason: `${PAUSED}, no follow-up for ${threads.length} unresolved ${onHead}` };
     return { action: 'follow-up', n: counted.length + 1, head: pr.headRefOid, reasons: [`${threads.length} unresolved ${onHead}`], failed: [], texts: [], threads };

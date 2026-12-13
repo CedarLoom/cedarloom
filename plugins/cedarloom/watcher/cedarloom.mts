@@ -25,12 +25,12 @@ import { trusts, writers } from '../pipeline/precheck.mjs';
 import { agentPost, byAgent } from '../pipeline/thread.mjs';
 import { buildFor, hookSettings, secretUrl } from '../skills/workflow/config.mts';
 import { size } from '../skills/workflow/text.mts';
-import { THREADS, UNRESOLVED } from '../skills/workflow/threads.mts';
+import { RESOLVE, THREADS, UNRESOLVED } from '../skills/workflow/threads.mts';
 import { alertBrief, issueText, KINDS, REOPEN_DAYS, reopen, reopenText, retry, todo, triage, type Alert, type Handled, type Kind, type OpenPr, type RawAlert } from './alerts.mts';
 import { cleanAgentWorktrees, cleanBranches, cleanUnlisted, heldPaths, nextCleanup, pruneDependencies, retire, staleContainers, sweepSessions } from './cleanup.mts';
 import { listeners, waker } from './events.mts';
 import { ANSWERS, readings, step, type Incident } from './machine.mts';
-import { areasOf, enabledOf, limitsOf, priorityOf, scopeRoom, startInOrder, type Limits, type Priority, type Scope, type Start, type Watch } from './order.mts';
+import { areasOf, enabledOf, limitsOf, priorityOf, type OwnerAsk, scopeRoom, startInOrder, type Limits, type Priority, type Scope, type Start, type Watch } from './order.mts';
 import { ENTRY, resolve } from './queue.mts';
 import { filesOf, inAreas, parkedBehind, paths, pick, priority, PRIORITIES, tier, workerBrief, type Item, type Open } from './ready.mts';
 import { supervise, took } from './supervisor.mts';
@@ -40,7 +40,7 @@ import { claudeModels, keptOf, leftover, nextRun, withModels, type Kind as Lefto
 import { userSuite, withModel, type Suite } from '../bench.mts';
 import { judgeOf } from '../score.mts';
 import { kept, mergesSince, runBrief, runReport, RUNS, runTitle, scheduled, trigger, type Kept, type Run, type Schedules } from './schedules.mts';
-import { adoptRed, brief, CAPPED, capStopped, changedOwners, codeOwners, conflicted, countLine, decide, failedStep, greenWait, held, heldThreads, infraReruns, isRed, labelComment, NEEDS_OWNER, NO_TRY, OUT_OF_TIME, PARKED, parked, PAUSED, POLL, QUESTION, questionComment, QUICK_MINUTES, rateGate, redBrief, releaseComment, reruns, reviewers, rulesetTeams, sensitiveFiles, SESSION, sessionEnd, skipReason, staleSession, NOT_PASSED, WORKTREE_MINUTES, stepLog, wantsReview, watchable, weakenedTests, workerEnd, type Decision, type DefaultHead, type Green, type Listed, type Pr, type RequiredReviewer, type RunJob, type StepLog, type Text, type Thread, type Trust, type WorkflowRun } from './watch.mts';
+import { adoptRed, brief, capDefault, CAPPED, capStopped, changedOwners, codeOwners, conflicted, countLine, decide, failedStep, greenWait, held, heldThreads, infraReruns, isRed, labelComment, NEEDS_OWNER, NO_TRY, OUT_OF_TIME, PARKED, parked, PAUSED, POLL, QUESTION, questionComment, QUICK_MINUTES, rateGate, redBrief, releaseComment, reruns, reviewers, rulesetTeams, sensitiveFiles, SESSION, sessionEnd, skipReason, staleSession, NOT_PASSED, WORKTREE_MINUTES, stepLog, wantsReview, watchable, weakenedTests, workerEnd, type Decision, type DefaultHead, type Green, type Listed, type Pr, type RequiredReviewer, type RunJob, type StepLog, type Text, type Thread, type Trust, type WorkflowRun } from './watch.mts';
 
 // pr: its pull request, for a fix worker once it opened one; alerts: the alert keys a fix worker fixes; red: the red default branch
 // commit a fix worker fixes; issue: the owner issue of the failed fix job a fix worker retries, a red fix worker's owner issue, or the
@@ -74,7 +74,7 @@ type Build = { grade?: string; candidates: Candidate[]; sized?: (Candidate & { s
 // alone (claude), is a red default branch's fix (fix) or critical work (critical).
 // judge: a scoring batch's judge, which runs in print mode rather than as a worker, so workerPermissionMode does not hold its host.
 type Role = { build: Build; claude?: true; fix?: true; critical?: true; judge?: true };
-type Config = { files: { user?: string }; monitor: { scripts: boolean }; containerEngine: string | null; ignored: string[]; models: { build: Build; judge: Build }; merge: boolean; sensitivePaths: string[]; hotFiles: string[]; trustedAuthors: string[]; alerts: boolean; resumeOnReply: boolean; readyIssues: { enabled: boolean; label: string }; priority: Priority | null; schedules: Schedules; scheduleHours: number; sessionHours: number; daysKept: number; usage: { lines: Record<Host, Lines> }; maxWorkers: number | 'auto'; maxOpenPullRequests: number; limits: Limits | null; workerPermissionMode: string; workers: { plugins: string[] }; runtime: string; terminalCommand: string[] | null; worktreesBesideClone: boolean; watch: Watch & { paused: string[]; cleanupTime: string; logLevel: LogLevel } };
+type Config = { files: { user?: string }; monitor: { scripts: boolean }; containerEngine: string | null; ignored: string[]; models: { build: Build; judge: Build }; merge: boolean; sensitivePaths: string[]; hotFiles: string[]; trustedAuthors: string[]; alerts: boolean; resumeOnReply: boolean; readyIssues: { enabled: boolean; label: string }; priority: Priority | null; ownerAsk: OwnerAsk | null; schedules: Schedules; scheduleHours: number; sessionHours: number; daysKept: number; usage: { lines: Record<Host, Lines> }; maxWorkers: number | 'auto'; maxOpenPullRequests: number; limits: Limits | null; workerPermissionMode: string; workers: { plugins: string[] }; runtime: string; terminalCommand: string[] | null; worktreesBesideClone: boolean; watch: Watch & { paused: string[]; cleanupTime: string; logLevel: LogLevel } };
 
 // A paused repository stays watched, but nothing new starts or merges there.
 const isPaused = (cfg: Config, repo: string) => cfg.watch.paused.some((r) => r.toLowerCase() === repo.toLowerCase());
@@ -1332,7 +1332,7 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
           job.closesIssue = true;
           if (added) log(`${at}: ${added}`);
         }
-        d = decide(pr, { threads: () => reviewThreads(repo, pr.number), unsigned, texts: all, trust, headDate, sessionEnd: sessionEnd(all, poll.self ?? '', last('labeled', SESSION), last('unlabeled', SESSION), last('unlabeled', SESSION, last('labeled', SESSION))), running, waiting: waiting !== undefined, needsOwner, resume: cfg.resumeOnReply, merge: cfg.merge, paused, defaultBranch: base, defaultHead, redFixes, adoptedRed, self: poll.self ?? '', codeOwners: owners, parkedBy: parkedBy.get(pr.number), capRaised });
+        d = decide(pr, { threads: () => reviewThreads(repo, pr.number), unsigned, texts: all, trust, headDate, sessionEnd: sessionEnd(all, poll.self ?? '', last('labeled', SESSION), last('unlabeled', SESSION), last('unlabeled', SESSION, last('labeled', SESSION))), running, waiting: waiting !== undefined, needsOwner, resume: cfg.resumeOnReply, merge: cfg.merge, paused, defaultBranch: base, defaultHead, redFixes, adoptedRed, self: poll.self ?? '', codeOwners: owners, parkedBy: parkedBy.get(pr.number), capRaised, ownerAsk: cfg.ownerAsk ?? 'strict' });
       }
       // null: the start order logs it (startAll).
       let line: string | null = `${d.action}: ${'reason' in d ? d.reason : d.reasons.join('; ')}`;
@@ -1391,6 +1391,10 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
       } else if (d.action === 'needs-owner') {
         if (d.comment) comment(repo, pr.number, d.comment);
         ownerTakes(pr);
+      } else if (d.action === 'resolve') {
+        // The comment first: a failed resolve leaves the threads open, and the comment at this head sends them to the owner next poll.
+        comment(repo, pr.number, d.comment);
+        for (const id of d.threads) gh('api', 'graphql', '-f', `query=${RESOLVE}`, '-f', `id=${id}`);
       } else if (d.action === 'lift') {
         unlabel(repo, pr.number);
         pr.labels = pr.labels.filter((l) => l.name.toLowerCase() !== NEEDS_OWNER);
@@ -1953,6 +1957,32 @@ function settle(job: Job, why?: string, detail: string | null = null) {
   if (why !== undefined) toOwner(job.repo, job.issue, job.stopped ? null : why, job.ready, job.queued === true, detail);
 }
 
+// The heading of the comment with which the watcher retries a build worker's issue once (ownerAsk above strict).
+const RETRY = 'CedarLoom retries this issue once:';
+
+// repo's ownerAsk by the config its default branch holds; strict when that config cannot be read.
+function askOf(repo: string): OwnerAsk {
+  try { return repoConfig(repo)?.cfg.ownerAsk ?? 'strict'; } catch (e) {
+    log(`${repo}: ownerAsk not read, strict: ${message(e)}`, 'warn');
+    return 'strict';
+  }
+}
+
+// The issue of a build worker that failed outside its work (why) gets one retry in place of the owner, as ownerAsk ask allows: the
+// issue loses cl:session and gets its ready label again (a queued one stays queued), so the next worker continues the branch this one
+// pushed. False, and nothing changed, when the issue is not unfinished or the watcher's (self) newest comment there is its retry: the
+// second failure goes to the owner. The labels go first and the comment last, so a failed call retries whole next poll.
+function retryOnce(job: Job, why: string, ask: OwnerAsk, self: string): boolean {
+  if (job.ready === undefined || job.issue === undefined || !unfinished(job.repo, job.issue)) return false;
+  const posts = lines<{ author: string | null; body: string | null }>('api', `repos/${job.repo}/issues/${job.issue}/comments`, '--paginate', '--jq', '.[] | {author: .user.login, body}');
+  const last = posts.filter((p) => p.author?.toLowerCase() === self.toLowerCase() && byAgent(p.body ?? '')).at(-1);
+  if (last?.body?.startsWith(RETRY)) return false;
+  dropLabel(job.repo, job.issue, SESSION);
+  if (!job.queued) addLabel(job.repo, job.issue, job.ready);
+  ghRun(['issue', 'comment', String(job.issue), '-R', job.repo, '--body-file', '-'], agentPost(`${RETRY} its CedarLoom worker ${why} without a pull request. By \`ownerAsk\` ${ask}, CedarLoom takes the default in place of asking you: one more worker, which continues the branch \`${job.branch}\` where this one pushed it. If that one fails too, the issue waits for you. To stop the retry, add \`${NEEDS_OWNER}\`.`));
+  return true;
+}
+
 // The pull request of a fix job, looked up by its branch, from now on stands for it (job.pr). Never takes the worker's result.pr,
 // which could name any pull request, nor an earlier attempt's on a reused branch: one opened before the job started (10 minutes allowed
 // for this machine's clock) or closed before it. True when there is one.
@@ -2377,6 +2407,18 @@ export function cycle(memory: Memory) {
       // without one its issue goes to the owner (settle), with its question or reason.
       if (job.pr === undefined && !job.alerts && !job.red && !prOf(job) && !openAfter5xx(job, s)) {
         const question = s.result?.question || (s.status === 'needs-you' ? s.reason || null : null);
+        // A run that failed outside its work (no result file, a stall, a GitHub 5xx): above strict, one retry from its pushed branch.
+        const failure = question || job.stopped || job.closed || dropped.has(job) ? null
+          : s.status === 'failed' && s.result === null && !job.outOfTime ? 'ended without a result file'
+          : job.outOfTime && job.stalled && job.capped === undefined ? 'stalled'
+          : SERVER_ERROR.test(s.result?.reason || s.reason || '') ? 'met a GitHub 5xx' : null;
+        const ask = failure ? askOf(job.repo) : 'strict';
+        if (failure && ask !== 'strict' && retryOnce(job, failure, ask, (memory.self ||= gh('api', 'user', '--jq', '.login').trim()))) {
+          job.handled = true;
+          ended(job, outcomeOf(job, s.status) ?? 'failed');
+          log(`${job.repo} ${job.branch}: worker ${job.job} ${failure} without a pull request, retried once by ownerAsk ${ask}`);
+          continue;
+        }
         settle(job, `The CedarLoom worker for this issue ${question ? 'asked a question' : job.outOfTime ? `ran out of time (${limitOf(job)})` : s.status === 'failed' ? 'failed' : `ended (${s.status})`} without a pull request`, question || s.result?.reason || null);
         // Nobody would answer a waiting one with no pull request to ask on.
         if (s.status === 'needs-you') adapter(job.runtime, 'stop', job.job);
@@ -2388,10 +2430,22 @@ export function cycle(memory: Memory) {
       if (job.pr === undefined) continue;
       if (!job.followUp) s = withPr(s, job.pr);
       if (job.outOfTime) {
+        const raise = job.capped === undefined ? '' : ` To go on with a higher cap or none: \`cedarloom cap ${job.repo}#${job.pr} <tokens|x2|unlimited>\`.`;
+        // Above strict, a capped worker's green, clean pull request with no open review thread takes the default: no needs-owner, the
+        // usual merge rules.
+        const ask = job.capped === undefined ? 'strict' : askOf(job.repo);
+        const view = ask === 'strict' ? null : JSON.parse(gh('pr', 'view', String(job.pr), '-R', job.repo, '--json', 'statusCheckRollup,mergeStateStatus,labels')) as Pick<Pr, 'statusCheckRollup' | 'mergeStateStatus' | 'labels'>;
+        if (view && capDefault(ask, view, reviewThreads(job.repo, job.pr).length)) {
+          comment(job.repo, job.pr, `${OUT_OF_TIME} (${limitOf(job)}) and was stopped. Its pull request is green, clean and has no open review thread, so by \`ownerAsk\` ${ask} CedarLoom takes the default in place of asking you: it merges by its usual rules. To look first, add \`${NEEDS_OWNER}\`.${raise}`);
+          job.handled = true;
+          ended(job, outcomeOf(job, s.status));
+          log(`${job.repo}#${job.pr}: worker ${job.job} stopped after ${limitOf(job)}, green and clean: no ${NEEDS_OWNER} by ownerAsk ${ask}`);
+          continue;
+        }
         // The label first: a failed comment is posted again next poll, a posted one never twice.
         label(job.repo, job.pr);
         // A capped one names the command that sets its cap again, removes this needs-owner and lets a follow-up go on (capCommand).
-        comment(job.repo, job.pr, `${OUT_OF_TIME} (${limitOf(job)}) and was stopped, so it waits for you.${job.capped === undefined ? '' : ` To go on with a higher cap or none: \`cedarloom cap ${job.repo}#${job.pr} <tokens|x2|unlimited>\`.`}`);
+        comment(job.repo, job.pr, `${OUT_OF_TIME} (${limitOf(job)}) and was stopped, so it waits for you.${raise}`);
         job.handled = true;
         ended(job, outcomeOf(job, s.status));
         log(`${job.repo}#${job.pr}: worker ${job.job} stopped after ${limitOf(job)}, labelled ${NEEDS_OWNER}`);
