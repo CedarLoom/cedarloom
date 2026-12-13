@@ -86,7 +86,7 @@ const SOURCE_KEYS = [
   ...Object.keys(FEATURES).map((k) => `features.${k}`),
   ...REPO_SETTINGS.filter((k) => !['features', 'readyIssues', 'schedules'].includes(k)),
   'readyIssues.enabled', 'readyIssues.label', 'schedules.enabled', 'schedules.minRoom', 'schedules.runs',
-  ...USER_ONLY, 'priority', 'ownerAsk', ...Object.keys(MONITOR).map((k) => `monitor.${k}`),
+  ...USER_ONLY, 'priority', ...Object.keys(MONITOR).map((k) => `monitor.${k}`),
 ];
 // The switches any layer turns off, and the lists that add up over the layers (resolveConfig).
 const OFF_WINS = ['merge', 'alerts', 'resumeOnReply', 'readyIssues.enabled', 'schedules.enabled'];
@@ -1164,7 +1164,11 @@ export function resolveConfig({ project = '.', repository, repo, env = process.e
       : limitsOf(none, repo, committed).repo[key] !== limitsOf(none, repo).repo[key] ? 'project' : 'default';
     return [`limits.${key}`, layer];
   }) : [];
-  const sources = Object.fromEntries([...SOURCE_KEYS.map((key) => [key, sourceOf(key)]), ...limitSources]);
+  // ownerAsk, where repo names it, names the project config where its level is stricter than the watch entry's, else the user config
+  // where an entry sets one, else default.
+  const asked = repoFile?.settings['ownerAsk'] as OwnerAsk | undefined;
+  const askSource: [string, Layer][] = repo ? [['ownerAsk', ownerAskOf(watch, repo, asked) !== ownerAskOf(watch, repo) ? 'project' : ownerAskOf(watch, repo) !== ownerAskOf(none, repo) ? 'user' : 'default']] : [];
+  const sources = Object.fromEntries([...SOURCE_KEYS.map((key) => [key, sourceOf(key)]), ...limitSources, ...askSource]);
   const daysKept = (found.findLast(({ settings }) => settings['daysKept'] !== undefined)?.settings['daysKept'] as number | undefined) ?? DAYS_KEPT;
   return {
     files,
@@ -1202,7 +1206,7 @@ export function resolveConfig({ project = '.', repository, repo, env = process.e
     resumeOnReply,
     readyIssues,
     priority: (repoFile?.settings['priority'] as Priority | undefined) ?? null,
-    ownerAsk: repo ? ownerAskOf(watch, repo, repoFile?.settings['ownerAsk'] as OwnerAsk | undefined) : null,
+    ownerAsk: repo ? ownerAskOf(watch, repo, asked) : null,
     schedules,
     scoring,
     limits,

@@ -60,8 +60,9 @@ import { adoptRed, brief, capDefault, CAPPED, capStopped, changedOwners, codeOwn
 // task replaces or multiplies (caps.mts); tokens: its tokens (input, output and cache writes) as the last poll that found it running
 // read them; capped: the watcher stopped it as one out of time once its tokens passed its cap in force, which this is; prTried:
 // openAfter5xx ran its one `gh pr create` for it; continued: the next run on its pull request took over its worktree and job folder
-// (startWorker), so nothing of it is left to check; head: a follow-up's start head, which its brief names.
-type Job = { job: string; runtime: string; repo: string; queued?: true; pr?: number; alerts?: string[]; red?: string; followUp?: boolean; conflict?: boolean; resumed?: string; issue?: number; closesIssue?: true; files?: string[]; host?: Host; model?: string; effort?: string; outcome?: true; closed?: true; worktree?: string; temp?: string; ready?: string; outOfTime?: boolean; stalled?: true; schedule?: Run; branch: string; started: string; count?: string; handled?: boolean; asked?: boolean; waits?: boolean; stopped?: boolean; ended?: boolean; role?: Role; limited?: true; stuck?: true; first?: string; refused?: true; quick?: boolean; cap?: number; tokens?: number; capped?: number; prTried?: true; continued?: true; head?: string };
+// (startWorker), so nothing of it is left to check; head: a follow-up's start head, which its brief names; requested: a follow-up
+// that answers trusted text or a reply to a question, whose cap stop never takes ownerAsk's default.
+type Job = { job: string; runtime: string; repo: string; queued?: true; pr?: number; alerts?: string[]; red?: string; followUp?: boolean; conflict?: boolean; resumed?: string; issue?: number; closesIssue?: true; files?: string[]; host?: Host; model?: string; effort?: string; outcome?: true; closed?: true; worktree?: string; temp?: string; ready?: string; outOfTime?: boolean; stalled?: true; schedule?: Run; branch: string; started: string; count?: string; handled?: boolean; asked?: boolean; waits?: boolean; stopped?: boolean; ended?: boolean; role?: Role; limited?: true; stuck?: true; first?: string; refused?: true; quick?: boolean; cap?: number; tokens?: number; capped?: number; prTried?: true; continued?: true; head?: string; requested?: true };
 // limit: the run stopped at its host's usage limit, with the reset its output named; refused: the host refused the worker's work, a
 // failed status that ends as a refused start (docs/runtime-adapters.md#command).
 type Limit = { host: Host; resetsAt: string | null };
@@ -508,7 +509,7 @@ function startFollowUp(repo: string, clone: string, pr: Pr, d: Extract<Decision,
   // continue fetches nothing: a worker that continues a capped run (cappedRun) merges in the head as it is now.
   if (!BRANCH.test(pr.baseRefName) || !BRANCH.test(pr.headRefName)) throw new Error('a branch has no plain name');
   hookFreeGit(clone)('fetch', '--quiet', 'origin', `+refs/heads/${pr.baseRefName}:refs/remotes/origin/${pr.baseRefName}`, `+refs/heads/${pr.headRefName}:refs/remotes/origin/${pr.headRefName}`);
-  const job = startWorker(clone, brief({ repo, pr, ...d }), { repo, pr: pr.number, followUp: true, ...(conflicted(d.reasons) ? { conflict: true } : {}), branch: pr.headRefName, count: countLine(d), head: pr.headRefOid }, undefined, room, poll, cappedRun(poll.jobs, repo, pr.number));
+  const job = startWorker(clone, brief({ repo, pr, ...d }), { repo, pr: pr.number, followUp: true, ...(conflicted(d.reasons) ? { conflict: true } : {}), ...(d.texts.length || d.resume ? { requested: true } : {}), branch: pr.headRefName, count: countLine(d), head: pr.headRefOid }, undefined, room, poll, cappedRun(poll.jobs, repo, pr.number));
   // Counted once the worker runs, so a start that failed costs no attempt; a failed post is posted again next poll (cycle).
   try { countJob(job, poll.jobs); } catch (e) { log(`${repo}#${pr.number}: count comment not posted yet: ${message(e)}`, 'warn'); }
 }
@@ -2411,7 +2412,7 @@ export function cycle(memory: Memory) {
         const failure = question || job.stopped || job.closed || dropped.has(job) ? null
           : s.status === 'failed' && s.result === null && !job.outOfTime ? 'ended without a result file'
           : job.outOfTime && job.stalled && job.capped === undefined ? 'stalled'
-          : SERVER_ERROR.test(s.result?.reason || s.reason || '') ? 'met a GitHub 5xx' : null;
+          : [s.result?.reason, s.reason].some((t) => t && SERVER_ERROR.test(t)) ? 'met a GitHub 5xx' : null;
         const ask = failure ? askOf(job.repo) : 'strict';
         if (failure && ask !== 'strict' && retryOnce(job, failure, ask, (memory.self ||= gh('api', 'user', '--jq', '.login').trim()))) {
           job.handled = true;
@@ -2433,7 +2434,7 @@ export function cycle(memory: Memory) {
         const raise = job.capped === undefined ? '' : ` To go on with a higher cap or none: \`cedarloom cap ${job.repo}#${job.pr} <tokens|x2|unlimited>\`.`;
         // Above strict, a capped worker's green, clean pull request with no open review thread takes the default: no needs-owner, the
         // usual merge rules.
-        const ask = job.capped === undefined ? 'strict' : askOf(job.repo);
+        const ask = job.capped === undefined || job.requested ? 'strict' : askOf(job.repo);
         const view = ask === 'strict' ? null : JSON.parse(gh('pr', 'view', String(job.pr), '-R', job.repo, '--json', 'statusCheckRollup,mergeStateStatus,labels')) as Pick<Pr, 'statusCheckRollup' | 'mergeStateStatus' | 'labels'>;
         if (view && capDefault(ask, view, reviewThreads(job.repo, job.pr).length)) {
           comment(job.repo, job.pr, `${OUT_OF_TIME} (${limitOf(job)}) and was stopped. Its pull request is green, clean and has no open review thread, so by \`ownerAsk\` ${ask} CedarLoom takes the default in place of asking you: it merges by its usual rules. To look first, add \`${NEEDS_OWNER}\`.${raise}`);
