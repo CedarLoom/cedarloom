@@ -491,10 +491,12 @@ const run = (file: string, args: string[], options: SpawnSyncOptions = {}) => {
 };
 const loaderPath = (host?: PluginHost) => join(pluginFolder(host), 'skills', 'workflow', 'config.mts');
 
-// The watcher script's JSON answer to command. stop exits 1 with its JSON when a worker was not stopped, end while the watcher still polls.
+// The watcher script's JSON answer to command, with its warnings on stderr. stop exits 1 with its JSON when a worker was not stopped,
+// end while the watcher still polls.
 function watcher<T = Record<string, unknown>>(...args: string[]): T {
   const out = run(process.execPath, [join(pluginFolder(), 'watcher', 'cedarloom.mts'), ...args]);
   if (out.status !== 0 && !(out.status === 1 && out.stdout)) throw new Error(out.stderr || `the watcher's ${args[0]} failed`);
+  if (out.stderr) console.error(out.stderr);
   if (out.status !== 0) process.exitCode = 1;
   return JSON.parse(out.stdout);
 }
@@ -734,10 +736,12 @@ const usage = (j: Job) => {
   const shown = Object.entries(j.metrics).filter(([, u]) => u.used !== null || u.cap !== null).map(([m, u]) => `${NAMES[m] ?? m} ${u.used === null ? '?' : k(u.used)}${u.cap === null ? '' : ` of ${k(u.cap)}`}`);
   return j.status !== 'running' || !shown.length ? '-' : shown.join(', ');
 };
-const row = (j: Job) => {
+// A job's task, runtime, status and id.
+const task = (j: Job) => {
   const what = j.pr !== undefined ? `${j.repo}#${j.pr}` : j.schedule ? `${j.repo} scheduled ${j.schedule}` : j.red ? `${j.repo} red ${j.red.slice(0, 7)}` : j.alerts ? `${j.repo} alerts ${j.alerts.join(', ')}` : `${j.repo} issue #${j.issue}`;
-  return [what, j.runtime, j.status, j.job, usage(j)].join('\t');
+  return [what, j.runtime, j.status, j.job];
 };
+const row = (j: Job) => [...task(j), usage(j)].join('\t');
 
 function list(json: boolean) {
   const jobs = watcher<Job[]>('list');
@@ -780,7 +784,8 @@ function update() {
   const watched = installOf(host) !== undefined;
   const running = watched && watcher('status')['running'] === true;
   const kept = watched ? inProgress(watcher<Job[]>('list')) : [];
-  if (kept.length) console.log(`kept running:\n${kept.map(row).join('\n')}`);
+  // Without usage: the installed plugin, still the version before the update, need not list the metrics this command reads.
+  if (kept.length) console.log(`kept running:\n${kept.map((j) => task(j).join('\t')).join('\n')}`);
   const endFirst = running && PLUGIN_HOSTS[host].inPlace === true;
   if (endFirst && !ended('plugin not updated: the watcher ends after the poll it runs; its workers keep running. Run cedarloom update again once cedarloom status says not running, then cedarloom start.')) return;
   for (const [file = '', ...args] of PLUGIN_HOSTS[host].update) if (run(file, args, { stdio: 'inherit' }).status !== 0) throw new Error(`${file} ${args.join(' ')} failed`);

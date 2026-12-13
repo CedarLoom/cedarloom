@@ -34,7 +34,7 @@ import { areasOf, enabledOf, limitsOf, priorityOf, scopeRoom, startInOrder, type
 import { ENTRY, resolve } from './queue.mts';
 import { filesOf, inAreas, parkedBehind, paths, pick, priority, PRIORITIES, tier, workerBrief, type Item, type Open } from './ready.mts';
 import { supervise, took } from './supervisor.mts';
-import { applied, capOf, keysOf, next as nextCap, parse as parseCaps, VALUE, type Cap, type Caps } from './caps.mts';
+import { applied, capOf, keysOf, next as nextCap, overrides, parse as parseCaps, VALUE, type Cap, type Caps } from './caps.mts';
 import { CAPS as DEFAULT_CAPS, capsOf, measure as usageOf, NAMES, onOf, type Metric, type Metrics } from './metrics.mts';
 import { closing, read as readTasks, tokensOf, type Calls, type Event, type Outcome, type Tokens } from './tasks.mts';
 import { claudeModels, keptOf, leftover, nextRun, withModels, type Kind as LeftoverKind } from './leftover.mts';
@@ -453,7 +453,7 @@ function startWorker(clone: string, text: string, job: Omit<Job, 'job' | 'starte
       ...(runtime === 'terminal' && terminalCommand ? ['--terminal-command', JSON.stringify(terminalCommand)] : []),
       ...(worktreesBesideClone && BESIDE_CLONE.includes(runtime) ? ['--worktrees-beside-clone'] : []),
       ...pluginArgs(runtime, poll.cfg.workers)) as { job: string; worktree?: unknown };
-    const record: Job = { ...job, job: started.job, runtime, host: candidate.host, model: candidate.model, ...(candidate.effort === undefined ? {} : { effort: candidate.effort }), role, started: new Date().toISOString(), ...(Object.keys(caps).length ? { caps } : {}), ...(owner === null ? {} : { overridden: true as const }), ...(typeof started.worktree === 'string' && started.worktree ? { worktree: started.worktree } : {}), ...(started.head === undefined ? {} : { head: started.head }) };
+    const record: Job = { ...job, job: started.job, runtime, host: candidate.host, model: candidate.model, ...(candidate.effort === undefined ? {} : { effort: candidate.effort }), role, started: new Date().toISOString(), ...(Object.keys(caps).length ? { caps } : {}), ...(overrides(owner, on) ? { overridden: true as const } : {}), ...(typeof started.worktree === 'string' && started.worktree ? { worktree: started.worktree } : {}), ...(started.head === undefined ? {} : { head: started.head }) };
     poll.jobs.push(record);
     poll.started[candidate.host] = (poll.started[candidate.host] ?? 0) + 1;
     writeJson(JOBS, poll.jobs);
@@ -2392,9 +2392,9 @@ export function cycle(memory: Memory) {
         if (job.host && (job.pr === undefined || job.followUp)) memory.refused.add(job.host);
       }
       // A running worker's usage of each metric switched on, for list; it is capped once one passes its cap in force. Unreadable tokens
-      // never do, and keep the last usage read.
+      // never do, and keep the last usage read. The owner's cap marks only a job it applies to while it runs.
       const owner = capOf(caps, job, jobs);
-      if (owner !== null) job.overridden = true;
+      if (s.status === 'running' && overrides(owner, on)) job.overridden = true;
       const cap = applied(owner, job.caps ?? {}, on);
       if (!overdue && s.status === 'running' && !job.stopped && on.length) {
         // Logged only where a cap is in force: a read on each poll of an uncapped job would fill the log.

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { applied, next, parse } from '../watcher/caps.mts';
 import { limitsBlock } from '../watcher/cedarloom.mts';
-import { capsOf, measure, smooth, smoothMinutes } from '../watcher/metrics.mts';
+import { capsOf, measure, smooth } from '../watcher/metrics.mts';
 
 const row = (model, over) => ({ host: 'claude', model, account: null, subagent: false, reviewer: false, input_tokens: 0, output_tokens: 0, cache_creation_input_tokens: 0, cache_read_input_tokens: 0, ...over });
 // An ended event of a job of kind with the token rows given.
@@ -36,9 +36,8 @@ test('metrics off: an off metric gets no cap, stops no job under the owner\'s ca
   assert.doesNotMatch(block, /Usage cap, tokens/);
 });
 
-test('smooth cap: a computed cap rounds up to 1, 1.5, 2, 2.5, 3, 4, 5, 6 or 8 times a power of ten, minutes to the next step', () => {
+test('smooth cap: a computed cap rounds up to 1, 1.5, 2, 2.5, 3, 4, 5, 6 or 8 times a power of ten', () => {
   assert.deepEqual([1_770_000, 1_000_000, 1_000_001, 2_400, 7, 85_000].map(smooth), [2_000_000, 1_000_000, 1_500_000, 2_500, 8, 100_000]);
-  assert.deepEqual([78, 5, 11, 120, 150].map(smoothMinutes), [90, 5, 15, 120, 180]);
 });
 
 test('metrics override: cap x2 doubles each cap in force, a number sets tokens alone, unlimited lifts all', () => {

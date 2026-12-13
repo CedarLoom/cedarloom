@@ -27,15 +27,12 @@ export function measure(rows: Tokens[]): Record<Metric, number> {
 }
 
 const STEPS = [1, 1.5, 2, 2.5, 3, 4, 5, 6, 8];
-const MINUTES = [5, 10, 15, 30, 60, 90, 120];
 // A computed cap rounded up to the next of STEPS times a power of ten: 1.77M is 2M.
 export function smooth(n: number): number {
   let k = 1;
   while (k * 10 <= n) k *= 10;
   return Math.round((STEPS.find((s) => s * k >= n) ?? 10) * k);
 }
-// Minutes rounded up to the next of MINUTES, past them to whole hours: 78 is 90.
-export const smoothMinutes = (m: number): number => MINUTES.find((s) => s >= m) ?? Math.ceil(m / 60) * 60;
 
 // The q quantile of sorted, interpolated between its two nearest values.
 const quantile = (sorted: number[], q: number) => {

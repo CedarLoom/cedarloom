@@ -43,6 +43,9 @@ export function applied(cap: Cap | null, own: Metrics, on: readonly Metric[]): M
   return Object.fromEntries(on.flatMap((m) => { const n = cap?.[m] ?? own[m]; return n === undefined ? [] : [[m, n]]; }));
 }
 
+// Whether the owner's cap changes a job's caps in force (applied): it sets a metric of on, or unlimited.
+export const overrides = (cap: Cap | null, on: readonly Metric[]): boolean => cap !== null && (cap.unlimited === true || on.some((m) => cap[m] !== undefined));
+
 // The owner's cap after value, where the task's current job has the caps now in force and owner is the owner's cap of the task (null:
 // none): a number sets tokens and keeps the owner's other caps, x2 doubles each cap in force, unlimited lifts all. Throws for x2
 // without a cap.
