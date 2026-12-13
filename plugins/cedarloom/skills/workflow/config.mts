@@ -17,7 +17,8 @@ import { gitProgram, program } from '../../hooks/git-program.mts';
 import { RULES } from '../../hooks/hook-config.mts';
 import { roomOf, routed, type Candidate as UsageCandidate, type Usage } from '../../watcher/account-usage.mts';
 import { readUsage, type HostUsage } from '../../watcher/host-usage.mts';
-import { HOST_OPEN, limitsOf, PRIORITY, type Limits, type Priority, type Watch as Watched } from '../../watcher/order.mts';
+import { LEVELS, type LogLevel } from '../../watcher/log.mts';
+import { HOST_OPEN, limitsOf, PRIORITY, SHARED, type Limits, type Priority, type Watch as Watched } from '../../watcher/order.mts';
 import { SIZES } from './text.mts';
 
 // Rank for "never lower": the model first, then the effort. An effort below medium is refused on every host.
@@ -92,6 +93,7 @@ const OFF_WINS = ['merge', 'alerts', 'resumeOnReply', 'readyIssues.enabled', 'sc
 const ADDED_UP = ['sensitivePaths', 'hotFiles', 'trustedAuthors', 'dispatchWorkflows'];
 const DAYS_KEPT = 7;
 const CLEANUP_TIME = '03:00';
+const LOG_LEVEL: LogLevel = 'info';
 // The hours a scheduled run of the watcher runs before the watcher stops it.
 const SCHEDULE_HOURS = 8;
 // The hours a pull request with cl:session and no worker on it stays unchanged before the watcher removes the label.
@@ -154,7 +156,7 @@ type Reviewer = Role | { command: string; run: string; layer: Layer };
 // project config's keys this version does not know (projectErrors).
 type Found = { layer: Layer; path: string; at: string; models: unknown; settings: Record<string, unknown>; ignored?: string[] };
 type ScheduledRun = { enabled: boolean; time: { on: boolean; at: string }; merges: { on: boolean; count: number }; models?: Candidate[] };
-type Watch = Watched & { paused: string[]; cleanupTime: string };
+type Watch = Watched & { paused: string[]; cleanupTime: string; logLevel: LogLevel };
 export type Features = Record<keyof typeof FEATURES, boolean>;
 type Monitor = Record<keyof typeof MONITOR, boolean>;
 type Resolved = {
@@ -540,6 +542,26 @@ const limitErrors = (entry: Record<string, unknown>, path: string) => [
   ...(entry['maxOpenPullRequests'] !== undefined && !isWhole(entry['maxOpenPullRequests'], 1, MAX_OPEN) ? [`${path}.maxOpenPullRequests: must be a whole number from 1 to ${MAX_OPEN}`] : []),
 ];
 
+// A path glob from the repository root as an area names it: * and ? within a segment, ** across segments; no leading or trailing /,
+// no . or .. segment, no empty segment, backslash or control character.
+const GLOB = /^(?!\/)(?!.*\/$)(?!(?:.*\/)?\.{1,2}(?:\/|$))(?!.*\/\/)[^\\\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+$/u;
+const AREA = /^[A-Za-z0-9][A-Za-z0-9_-]{0,49}$/;
+// The errors of a repository entry's areas at path: each area a name and its path globs, as a list or as { paths } with the area's own limits.
+function areaErrors(areas: unknown, path: string): string[] {
+  if (!isObject(areas)) return [`${path}: must be an object of areas, each a list of path globs`];
+  return entries(areas).flatMap(([name, area]) => {
+    const at = `${path}[${JSON.stringify(shown(name))}]`;
+    if (!AREA.test(name) || name.toLowerCase() === SHARED) return [`${at}: must be a name of 1 to 50 letters, digits, - and _ that starts with a letter or digit, other than ${SHARED}, which holds the paths outside every area`];
+    const bad = Array.isArray(area) ? [] : unknownKeys(area, at, ['paths', 'maxWorkers', 'maxOpenPullRequests']);
+    if (bad.length) return bad;
+    const paths = Array.isArray(area) ? area : (area as Record<string, unknown>)['paths'];
+    return [
+      ...(isStrings(paths) && (paths as string[]).length && (paths as string[]).every((g) => GLOB.test(g)) ? [] : [`${at}${Array.isArray(area) ? '' : '.paths'}: must be a list of path globs from the repository root, such as apps/web/**, without a leading / or ./, a trailing / or . or .. segments`]),
+      ...(Array.isArray(area) ? [] : limitErrors(area as Record<string, unknown>, at)),
+    ];
+  });
+}
+
 // The errors of a watch entry at path: only the keys allowed, a priority of PRIORITY, enabled true or false, its limits, and a repository's path absolute.
 function watchEntryErrors(entry: unknown, path: string, allowed: string[]): string[] {
   const bad = unknownKeys(entry, path, allowed);
@@ -549,6 +571,7 @@ function watchEntryErrors(entry: unknown, path: string, allowed: string[]): stri
     ...(entry['enabled'] !== undefined && typeof entry['enabled'] !== 'boolean' ? [`${path}.enabled: must be true or false`] : []),
     ...limitErrors(entry, path),
     ...(entry['path'] !== undefined && !(typeof entry['path'] === 'string' && isAbsolute(entry['path'])) ? [`${path}.path: must be the absolute path of the repository's clone`] : []),
+    ...(entry['areas'] !== undefined ? areaErrors(entry['areas'], `${path}.areas`) : []),
   ];
 }
 
@@ -619,13 +642,14 @@ function userErrors(doc: unknown, defaults: Grades): string[] {
   }
   const watch = doc['watch'];
   if (watch !== undefined) {
-    const bad = unknownKeys(watch, 'watch', ['owners', 'repos', 'paused', 'cleanupTime']);
+    const bad = unknownKeys(watch, 'watch', ['owners', 'repos', 'paused', 'cleanupTime', 'logLevel']);
     if (bad.length || !isObject(watch)) found.push(...bad);
     else {
       if (watch['cleanupTime'] !== undefined && !(typeof watch['cleanupTime'] === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(watch['cleanupTime']))) found.push('watch.cleanupTime: must be a time of day as HH:MM, 00:00 to 23:59');
+      if (watch['logLevel'] !== undefined && !(LEVELS as readonly unknown[]).includes(watch['logLevel'])) found.push(`watch.logLevel: must be one of ${LEVELS.join(', ')}`);
       // The owners with an entry, in lower case.
       const owners = new Set<string>();
-      const repoEntries = (repos: unknown, at: string, owner?: string) => repoKeyErrors(repos, at, (entry, where) => watchEntryErrors(entry, where, ['path', 'priority', 'enabled', 'maxWorkers', 'maxOpenPullRequests']))
+      const repoEntries = (repos: unknown, at: string, owner?: string) => repoKeyErrors(repos, at, (entry, where) => watchEntryErrors(entry, where, ['path', 'priority', 'enabled', 'maxWorkers', 'maxOpenPullRequests', 'areas']))
         .concat(isObject(repos) ? entries(repos).flatMap(([name]) => (owner === undefined || name.toLowerCase().startsWith(`${owner.toLowerCase()}/`) ? [] : [`${at}[${JSON.stringify(shown(name))}]: not a repository of ${shown(owner)}`])) : []);
       const ownerMap = watch['owners'];
       if (ownerMap !== undefined && !isObject(ownerMap)) found.push('watch.owners: must be an object keyed by GitHub user or organization login');
@@ -1081,6 +1105,7 @@ export function resolveConfig({ project = '.', repository, repo, env = process.e
     repos: Object.fromEntries(entries(given.repos ?? {})) as Watch['repos'],
     paused: given.paused ?? [],
     cleanupTime: given.cleanupTime ?? CLEANUP_TIME,
+    logLevel: given.logLevel ?? LOG_LEVEL,
   };
   // The repository's limits where repo names it: its watch entry's, else its priority's, each the smaller of that and the project
   // config's, so the file only lowers them. A higher project value is not refused: the bound differs from machine to machine.
@@ -1298,8 +1323,9 @@ function main() {
   console.log(`scoring: sample ${result.scoring.sample}%, scorers ${result.scoring.scorers ? list(result.scoring.scorers) : 'all'}`);
   for (const [name, r] of Object.entries(result.schedules.runs)) console.log(`schedules.runs.${name}: ${on(r.enabled)}, time ${on(r.time.on)} ${r.time.at}, merges ${on(r.merges.on)} ${r.merges.count}${r.models ? `, models ${ranked(r.models)}` : ''}`);
   console.log(`watch.cleanupTime: ${result.watch.cleanupTime}`);
-  // An entry as its name, then off or on, its priority, limits and path where set.
-  const entry = (name: string, e: Partial<Limits> & { enabled?: boolean; priority?: string; path?: string }) => [name, e.enabled === undefined ? '' : e.enabled ? 'on' : 'off', e.priority, e.maxWorkers === undefined ? '' : `maxWorkers ${e.maxWorkers}`, e.maxOpenPullRequests === undefined ? '' : `maxOpenPullRequests ${e.maxOpenPullRequests}`, e.path].filter(Boolean).join(' ');
+  console.log(`watch.logLevel: ${result.watch.logLevel}`);
+  // An entry as its name, then off or on, its priority, limits, path and area names where set.
+  const entry = (name: string, e: Partial<Limits> & { enabled?: boolean; priority?: string; path?: string; areas?: Record<string, unknown> }) => [name, e.enabled === undefined ? '' : e.enabled ? 'on' : 'off', e.priority, e.maxWorkers === undefined ? '' : `maxWorkers ${e.maxWorkers}`, e.maxOpenPullRequests === undefined ? '' : `maxOpenPullRequests ${e.maxOpenPullRequests}`, e.path, Object.keys(e.areas ?? {}).filter((k) => !k.startsWith('//')).map(shown).join(', ').replace(/^(?=.)/, 'areas ')].filter(Boolean).join(' ');
   console.log(`watch.owners: ${list(Object.entries(result.watch.owners).map(([login, o]) => `${entry(login, o)}${Object.keys(o.repos ?? {}).length ? ` (${Object.entries(o.repos ?? {}).map(([r, e]) => entry(r, e)).join(', ')})` : ''}`))}`);
   console.log(`watch.repos: ${list(Object.entries(result.watch.repos).map(([repo, e]) => entry(repo, e)))}`);
   console.log(`watch.paused: ${list(result.watch.paused)}`);

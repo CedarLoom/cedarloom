@@ -3,7 +3,7 @@
 // The other adapters share its result file parser; the terminal and Paseo runtimes (terminal.mts, paseo.mts) also share its worktree
 // setup, brief and cleanup, exported here.
 // Usage: node plain.mts start --repo <path> --branch <name> [--base <name>] --brief-file <path> --host <host> --permission-mode <mode> [--model <model>] [--effort <level>] [--plugins <JSON list>] [--worktrees-beside-clone] | status <job> | stop <job> | cleanup <job>
-// | continue <job> --host <host> --permission-mode <mode> [--model <model>] [--effort <level>] [--plugins <JSON list>]
+// | continue <job> --host <host> --permission-mode <mode> [--model <model>] [--effort <level>] [--plugins <JSON list>] [--brief-file <path>]
 // (run <output file> <cli> <worker>: the job's own process, which start launches)
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
@@ -303,13 +303,20 @@ function refuseFallback(cli: string, worker: Worker, dir: string) {
 
 // The job's process, in the worktree: runs the worker's CLI, a Claude Code worker with the job's settings.json, and once more on its
 // session when it ended its turn with a running subagent and wrote no result file, since a headless session ends with its turn. The
-// CLI writes to this process's stdout and stderr.
+// CLI writes to this process's stdout and stderr; each end of the CLI adds a line to stderr, the job's worker.log, with its exit code or
+// signal. A CLI ended by a signal runs no resume.
 function run(output: string, cli: string, json: string) {
   const worker = JSON.parse(json) as Worker;
-  const once = (argv: string[]) => spawnSync(cli, argv, { stdio: 'inherit', windowsHide: true });
+  // A signal to the job's process group (stop, or a kill of the group) reaches the CLI too: this process outlives it to log its end.
+  for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP'] as const) process.on(signal, () => {});
+  const once = (argv: string[]) => {
+    const r = spawnSync(cli, argv, { stdio: 'inherit', windowsHide: true });
+    console.error(`${new Date().toISOString()} worker ended: ${r.error ? `not started: ${r.error.message}` : r.signal ? `signal ${r.signal}` : `exit code ${r.status}`}`);
+    return r;
+  };
   const settings = ['--settings', join(dirname(output), 'settings.json')];
-  once(args(worker, 'print', PROMPT, settings));
-  const session = worker.host === 'claude' && !existsSync(RESULT) ? stoppedSubagents(readFileSync(output, 'utf8')).at(-1) : null;
+  const first = once(args(worker, 'print', PROMPT, settings));
+  const session = worker.host === 'claude' && first.signal === null && !existsSync(RESULT) ? stoppedSubagents(readFileSync(output, 'utf8')).at(-1) : null;
   // The watcher may have switched the Claude account since the first run.
   if (session) once(args(worker, 'print', RESUME, [...settings, '--resume', session, '--allow-account-switch']));
 }
@@ -356,23 +363,24 @@ function start(argv: string[]) {
 // The line a continued run's brief ends with.
 const CONTINUE = 'The previous run stopped at its usage limit; continue from the worktree\'s state.';
 
-// A new run of an ended job on another host, model or effort, after its run stopped at its usage limit: the new job takes over the
-// worktree and branch as they are, uncommitted edits included, moved to its own folder by git, and the old job's folder goes, so
-// no later call reaches the worktree through it. Its brief is the old job's copy with CONTINUE added. The containers of the old
+// A new run of an ended job on another host, model or effort, after its run stopped at its usage limit or its usage cap: the new job
+// takes over the worktree and branch as they are, uncommitted edits included, moved to its own folder by git, and the old job's folder
+// goes, so no later call reaches the worktree through it. Its brief is the --brief-file's text, else the old job's copy with CONTINUE added. The containers of the old
 // worktree go first, as a cleanup removes them, since their label names the old path. A launch that fails moves the worktree
 // back, so the old job keeps it; nothing here removes a worktree. An old folder that cannot go stays, named in left.
 function continueJob(id: string, argv: string[]) {
   const old = readJob<Job>(jobsDir(), id);
   if (running(old)) throw new Error('the worker is running; stop it first');
-  const { values } = parseArgs({ args: argv, options: Object.fromEntries(['host', 'permission-mode', 'model', 'effort', 'plugins'].map((o) => [o, { type: 'string' as const }])), strict: true });
+  const { values } = parseArgs({ args: argv, options: Object.fromEntries(['host', 'permission-mode', 'model', 'effort', 'plugins', 'brief-file'].map((o) => [o, { type: 'string' as const }])), strict: true });
   if (values['permission-mode'] === undefined) throw new Error('usage: --permission-mode is required');
   const worker = workerOf(values);
   const plugins = pluginsOf(values['plugins']);
   // Before anything moves or goes, so a refused continue leaves the old job as it was.
   refuseOldClaude(program(PROGRAMS[worker.host]), worker, join(jobsDir(), id));
   refuseFallback(program(PROGRAMS[worker.host]), worker, join(jobsDir(), id));
-  const text = readFileSync(join(jobsDir(), id, 'brief.md'), 'utf8');
-  const next = text.trimEnd().endsWith(CONTINUE) ? text : `${text.trimEnd()}\n\n${CONTINUE}\n`;
+  const file = values['brief-file'];
+  const text = file === undefined ? readFileSync(join(jobsDir(), id, 'brief.md'), 'utf8') : readBrief(file);
+  const next = file !== undefined || text.trimEnd().endsWith(CONTINUE) ? text : `${text.trimEnd()}\n\n${CONTINUE}\n`;
   const job = randomUUID();
   const dir = join(jobsDir(), job);
   // In its job folder, or beside the clone (--worktrees-beside-clone) under the new job's id.
@@ -388,9 +396,10 @@ function continueJob(id: string, argv: string[]) {
   }
   try {
     // Only inside a .cedarloom folder: a link there must not send the removal elsewhere. writeBrief refuses any other .cedarloom.
+    // A result file the stopped run left (one stopped at its usage cap may have written it) would be read as the new run's.
     let folder = false;
     try { folder = lstatSync(join(worktree, '.cedarloom')).isDirectory(); } catch { /* none: writeBrief makes it */ }
-    if (folder) rmSync(join(worktree, BRIEF), { force: true });
+    if (folder) for (const file of [BRIEF, RESULT]) rmSync(join(worktree, file), { force: true });
     writeBrief(worktree, next);
     writeFileSync(join(dir, 'brief.md'), next, { flag: 'wx' });
     launch(job, dir, worktree, old.repo, old.branch, worker, plugins);

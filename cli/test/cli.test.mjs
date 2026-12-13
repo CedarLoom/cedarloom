@@ -12,7 +12,8 @@ const PLUGINS = fileURLToPath(new URL('../../plugins/', import.meta.url));
 
 test('cli: each command parses to its arguments, and a wrong one is refused', () => {
   for (const [argv, command] of [
-    [['start'], { name: 'start' }],
+    [['start'], { name: 'start', debug: false }],
+    [['start', '--debug'], { name: 'start', debug: true }],
     [['--help'], { name: 'help' }],
     [['pause', 'o/r'], { name: 'pause', repo: 'o/r' }],
     [['merge', 'off', 'o/r.js'], { name: 'merge', on: false, repo: 'o/r.js' }],
@@ -406,23 +407,23 @@ test('cli: overview joins the watcher\'s jobs and log with the watched repositor
     job({ job: 'h1', pr: 5, handled: true }),
   ]));
   writeFileSync(join(state, 'watcher.log'), [
-    '2026-12-09T07:00:00.000Z started',
-    '2026-12-09T07:00:01.000Z o/r#5: follow-up held: host: ceiling 1',
-    '2026-12-09T07:00:02.000Z o/r#3: needs-owner: 6 follow-ups ran and still a failed check',
-    '2026-12-09T08:00:00.000Z ended: signal SIGTERM',
-    '2026-12-09T09:00:00.000Z started',
-    '2026-12-09T09:00:01.000Z o/r#3 reviews: at abc1234 review requested from a',
-    '2026-12-09T09:03:00.000Z o/r#3: skip: it waits for the owner (needs-owner)',
-    '2026-12-09T09:00:01.000Z o/r#4: wait: merge is off',
-    '2026-12-09T09:00:02.000Z o/r#7: not picked: blocked by #6',
-    '2026-12-09T09:00:02.000Z o/r#8: not picked: blocked by #6',
-    '2026-12-09T09:00:02.000Z o/r#12: not picked: blocked by #6',
-    '2026-12-09T09:00:02.000Z o/r#8: build worker c0 started on feat/8-x',
-    '2026-12-09T09:00:02.000Z o/r#11: follow-up held: host: ceiling 2',
-    '2026-12-09T09:00:02.000Z cleanup o/r: deleted branches b, which held abc1234',
-    '2026-12-09T09:00:02.000Z o/s main: red at def5678, merges held, owner issue #2',
-    '2026-12-09T09:00:02.000Z o/r ready issues: held: host: ceiling 2',
-    '2026-12-09T09:00:02.000Z o/r main: red at abc1234, merges held, owner issue #10',
+    '2026-12-09T07:00:00.000Z error started',
+    '2026-12-09T07:00:01.000Z info o/r#5: follow-up held: host: ceiling 1',
+    '2026-12-09T07:00:02.000Z info o/r#3: needs-owner: 6 follow-ups ran and still a failed check',
+    '2026-12-09T08:00:00.000Z error ended: signal SIGTERM',
+    '2026-12-09T09:00:00.000Z error started',
+    '2026-12-09T09:00:01.000Z info o/r#3 reviews: at abc1234 review requested from a',
+    '2026-12-09T09:03:00.000Z info o/r#3: skip: it waits for the owner (needs-owner)',
+    '2026-12-09T09:00:01.000Z info o/r#4: wait: merge is off',
+    '2026-12-09T09:00:02.000Z info o/r#7: not picked: blocked by #6',
+    '2026-12-09T09:00:02.000Z info o/r#8: not picked: blocked by #6',
+    '2026-12-09T09:00:02.000Z info o/r#12: not picked: blocked by #6',
+    '2026-12-09T09:00:02.000Z info o/r#8: build worker c0 started on feat/8-x',
+    '2026-12-09T09:00:02.000Z info o/r#11: follow-up held: host: ceiling 2',
+    '2026-12-09T09:00:02.000Z info cleanup o/r: deleted branches b, which held abc1234',
+    '2026-12-09T09:00:02.000Z info o/s main: red at def5678, merges held, owner issue #2',
+    '2026-12-09T09:00:02.000Z info o/r ready issues: held: host: ceiling 2',
+    '2026-12-09T09:00:02.000Z info o/r main: red at abc1234, merges held, owner issue #10',
     '',
   ].join('\n'));
   const open = (n, repo, title, labels, comments) => ({ number: n, title, url: `https://github.com/${repo}/pull/${n}`, repository: { nameWithOwner: repo }, mergeStateStatus: 'BLOCKED', labels: { nodes: labels.map((name) => ({ name })) }, commits: { nodes: [{ commit: { statusCheckRollup: { state: 'FAILURE' } } }] }, comments: { nodes: comments } });
@@ -451,13 +452,13 @@ test('cli: overview joins the watcher\'s jobs and log with the watched repositor
   // A blocked and an unblocked ready issue; #15, closed since the watcher's read, is no longer ready.
   const ready = (number, priority, size, blockers) => ({ number, title: `T${number}`, priority, size, blockers });
   writeFileSync(join(state, 'ready.json'), JSON.stringify({ 'o/r': { repo: 'o/r', read: '2026-12-09T09:00:02.000Z', issues: [ready(13, 'cl:p1', 'M', ['#14', 'x/y#2']), ready(14, null, null, []), ready(15, null, null, [])] } }));
-  writeFileSync(join(state, 'watcher.json'), JSON.stringify({ ended: '2026-12-09T08:00:00.000Z ended: signal SIGTERM', scopes: [{ name: 'host', maxOpenPullRequests: 20, workers: 2, open: 3, starting: 1 }, { name: 'repo o/r', maxWorkers: 2, maxOpenPullRequests: 5, workers: 2, open: 3, starting: 1 }] }));
+  writeFileSync(join(state, 'watcher.json'), JSON.stringify({ ended: '2026-12-09T08:00:00.000Z error ended: signal SIGTERM', scopes: [{ name: 'host', maxOpenPullRequests: 20, workers: 2, open: 3, starting: 1 }, { name: 'repo o/r', maxWorkers: 2, maxOpenPullRequests: 5, workers: 2, open: 3, starting: 1 }] }));
 
   const out = run('overview', '--json');
   assert.equal(out.status, 0, out.stderr);
   assert.doesNotMatch(out.stderr, /not read/);
   const o = JSON.parse(out.stdout);
-  assert.deepEqual([o.health.running, o.health.ended, o.health.runtime, o.health.maxWorkers], [false, '2026-12-09T08:00:00.000Z ended: signal SIGTERM', 'plain', 'auto']);
+  assert.deepEqual([o.health.running, o.health.ended, o.health.runtime, o.health.maxWorkers], [false, '2026-12-09T08:00:00.000Z error ended: signal SIGTERM', 'plain', 'auto']);
   assert.deepEqual(o.inProgress.map((j) => [j.kind, j.numbers, j.titles, j.status]), [['worker', [7], ['Seven'], 'running'], ['follow-up', [3], ['Three'], 'needs-you']]);
   assert.deepEqual(o.pullRequests.map((p) => [p.number, p.checks, p.mergeState, p.followUps, p.needsOwner, p.watcher]), [
     [3, 'failure', 'blocked', 2, 'needs-owner: 6 follow-ups ran and still a failed check', 'skip: it waits for the owner (needs-owner)'],
@@ -505,8 +506,9 @@ test('cli: a started watcher ended by SIGTERM logs one end line, which status pr
     process.kill(pid, 'SIGTERM');
     waitFor(() => run('status').stdout.includes('watcher: not running'));
     const status = run('status').stdout;
-    assert.match(status, /^last end: \S+ ended: signal SIGTERM$/m);
-    assert.equal(readFileSync(log, 'utf8').match(/ ended: /g).length, 1);
+    assert.match(status, /^last end: \S+ error ended: signal SIGTERM after \d+ s, 0 workers alive$/m);
+    assert.equal(readFileSync(log, 'utf8').match(/ error ended: /g).length, 1);
+    assert.match(readFileSync(log, 'utf8'), / error supervisor ended: signal SIGTERM after \d+ s, 0 workers alive\n/);
   } finally {
     try { process.kill(pid, 'SIGTERM'); } catch { /* ended */ }
   }
@@ -821,7 +823,7 @@ function measured() {
     ended('other/app', 2, 'b2', '2026-11-02', 'failed', 'unreadable'),
   ];
   writeFileSync(join(watcher, 'tasks.jsonl'), events.map((e) => JSON.stringify(e)).join('\n') + '\n');
-  writeFileSync(join(watcher, 'watcher.log'), '2026-11-01T08:00:00.000Z acme/widget#3: held: blocked by #1\n2026-11-02T08:00:00.000Z other/app#4: held: blocked by #2\n2026-11-02T08:30:00.000Z queue other/app#5: held: blocked by #2\n');
+  writeFileSync(join(watcher, 'watcher.log'), '2026-11-01T08:00:00.000Z info acme/widget#3: held: blocked by #1\n2026-11-02T08:00:00.000Z info other/app#4: held: blocked by #2\n2026-11-02T08:30:00.000Z info queue other/app#5: held: blocked by #2\n');
   return cli;
 }
 

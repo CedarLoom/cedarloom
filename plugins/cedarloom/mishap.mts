@@ -175,7 +175,7 @@ function failedEnds(events: Event[]): Found[] {
 function redJobs(log: string): Found[] {
   const first = new Map<string, { repo: string; job: string; prs: Map<number, string> }>();
   for (const line of log.split('\n')) {
-    const [, at = '', key = '', said = ''] = LINE.exec(line) ?? [];
+    const [, at = '', , key = '', said = ''] = LINE.exec(line) ?? [];
     const pr = /^(\S+\/\S+)#(\d+)$/.exec(key);
     const red = /CI red: ([^;]+)/.exec(said);
     if (!pr || !red || Number.isNaN(Date.parse(at))) continue;
