@@ -6,10 +6,18 @@ import { ANSWERS, NOW, SHOWN } from './showcase-data.ts';
 // The screenshots of README.md and the site, one per view and color scheme, rendered from the showcase data.
 const served = appServer();
 
+// In the order of the app's navigation (VIEWS in src/views.tsx), which the Web UI page follows.
 const SHOTS: { name: string; path: string; open?: (page: Page) => Promise<void> }[] = [
+  { name: 'overview', path: '/overview' },
   { name: 'board', path: '/board' },
   { name: 'board-filtered', path: `/board?repo=${SHOWN.repo}` },
-  { name: 'overview', path: '/overview' },
+  { name: 'runs', path: '/runs' },
+  {
+    name: 'run',
+    path: `/runs/${SHOWN.run}`,
+    // A run opened by URL focuses its list link; the screenshot shows the view at rest.
+    open: (page) => page.getByRole('link', { name: 'All runs' }).blur(),
+  },
   { name: 'tasks', path: '/tasks' },
   {
     name: 'task',
@@ -20,13 +28,6 @@ const SHOTS: { name: string; path: string; open?: (page: Page) => Promise<void> 
   { name: 'flow', path: '/flow' },
   { name: 'bench', path: '/bench' },
   { name: 'doctor', path: '/' },
-  { name: 'runs', path: '/runs' },
-  {
-    name: 'run',
-    path: `/runs/${SHOWN.run}`,
-    // A run opened by URL focuses its list link; the screenshot shows the view at rest.
-    open: (page) => page.getByRole('link', { name: 'All runs' }).blur(),
-  },
 ];
 const SCHEMES = ['light', 'dark'] as const;
 
@@ -58,4 +59,11 @@ test('README.md, the Web UI and the Getting started page show each screenshot in
   for (const { name } of SHOTS) {
     for (const scheme of SCHEMES) expect(shown).toContain(`img/screenshots/${name}-${scheme}.png`);
   }
+});
+
+test('the Web UI page shows the screenshots in the order of the navigation', () => {
+  const page = readFileSync(new URL('../../../site/docs/web-ui.md', import.meta.url), 'utf8');
+  const at = SHOTS.map(({ name }) => page.indexOf(`img/screenshots/${name}-light.png`));
+  expect(at).not.toContain(-1);
+  expect(at).toEqual(at.toSorted((a, b) => a - b));
 });

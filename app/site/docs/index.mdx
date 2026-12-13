@@ -2,7 +2,7 @@
 slug: /
 title: Home
 hide_title: true
-description: See the checks of your project and the runs recorded for it in your browser, and undo a run.
+description: See your project and CedarLoom's watcher in your browser, and undo a run.
 ---
 
 import Link from '@docusaurus/Link';
@@ -17,7 +17,7 @@ import styles from './index.module.css';
 <header className={styles.hero}>
   <Heading as="h1">CedarLoom app</Heading>
   <div className={styles.lead}>
-    See the checks of your project and the runs recorded for it in your browser. A run is a recorded change of files in the project, such as below `.claude/`, which the app can undo. The app belongs to CedarLoom, the [cedarloom plugin](https://cedarloom.github.io/cedarloom/) for [Claude Code](https://code.claude.com/docs/en/overview), Anthropic's coding assistant, and works without it.
+    See your project and CedarLoom's watcher in your browser: the checks, the runs you can undo, and every issue from ready to merged. The app belongs to CedarLoom, the [cedarloom plugin](https://cedarloom.github.io/cedarloom/) for [Claude Code](https://code.claude.com/docs/en/overview), and works without it.
   </div>
   <div className={styles.actions}>
     <Link className="button button--primary button--lg" to="#install">Install</Link>
@@ -27,25 +27,15 @@ import styles from './index.module.css';
 
 ![The Board: ready issues in start order, two workers in progress, pull requests in review (one waits on a question for you) and the day's merges.](/img/screenshots/board-light.png#gh-light-mode-only)![The Board: ready issues in start order, two workers in progress, pull requests in review (one waits on a question for you) and the day's merges.](/img/screenshots/board-dark.png#gh-dark-mode-only)
 
-The screenshot shows invented sample data and follows the theme of this site.
+Follow every issue from ready to merged across your repositories.
 
 ## Install
 
-You need Git and Node.js 26 or later. In the folder of your project, a Git repository, see its checks and runs in your browser. The command opens a page on your computer and runs until you press Ctrl+C.
+You need Git and Node.js 26 or later. In the folder of your project, a Git repository, run:
 
 ```bash
 cd my-project
 npx @cedarloom/app
 ```
 
-To run the app by its short name, `cedarloom-app`, install it once:
-
-```bash
-npm i -g @cedarloom/app
-```
-
-[Getting started](getting-started.md) walks through the checks and the views.
-
-## What happens next
-
-- [Web UI](web-ui.md): `cedarloom-app` starts a server on your computer that shows the checks and the runs in your browser.
+It opens a page on your computer and runs until you press Ctrl+C. [Getting started](getting-started.md) walks through the first run, and [Web UI](web-ui.md) shows each view.
