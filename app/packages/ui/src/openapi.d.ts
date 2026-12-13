@@ -1123,6 +1123,8 @@ export interface paths {
         query: {
           since: '7d' | '30d' | '90d';
           by: 'day' | 'week';
+          repo?: string | string[];
+          owner?: string | string[];
         };
         header?: never;
         path?: never;
@@ -1177,6 +1179,8 @@ export interface paths {
     get: {
       parameters: {
         query: {
+          repo?: string | string[];
+          owner?: string | string[];
           since: '7d' | '30d' | '90d';
         };
         header?: never;
@@ -2667,6 +2671,7 @@ export interface components {
           } | null;
         };
       }[];
+      repos: string[];
     };
     FlowInput: {
       medianHours: {
@@ -2688,6 +2693,7 @@ export interface components {
           conflict: number;
         };
       }[];
+      repos: string[];
     };
     BenchRunsInput: {
       runs: {
@@ -3951,6 +3957,7 @@ export interface components {
           } | null;
         };
       }[];
+      repos: string[];
     };
     Flow: {
       medianHours: {
@@ -3972,6 +3979,7 @@ export interface components {
           conflict: number;
         };
       }[];
+      repos: string[];
     };
     BenchRuns: {
       runs: {

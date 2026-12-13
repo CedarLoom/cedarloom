@@ -290,6 +290,7 @@
     ],
     "ui.filter.clear": ["Filter aufheben"],
     "ui.filter.count": [["count", "plural", { "one": ["#", " Eintrag"], "other": ["#", " Einträge"] }]],
+    "ui.filter.most": ["Höchstens ", ["count"], " auf einmal."],
     "ui.filter.none": ["Nichts in dieser Ansicht passt zum Filter."],
     "ui.filter.shown": [
       "Gefiltert auf ",

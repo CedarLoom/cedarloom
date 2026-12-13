@@ -485,6 +485,7 @@ const flow = {
       conflict: jobsOn(day, 'conflict'),
     },
   })),
+  repos: rows.map(({ repo }) => repo),
 };
 
 // The bench: four tasks, four configurations, three runs each; a capped run, a timeout and a crash among them.
@@ -879,7 +880,7 @@ export const ANSWERS: Record<string, unknown> = {
   'GET /api/queue': StartQueueResult.parse(queue),
   'GET /api/todo': OwnerStepsResult.parse(todo),
   'GET /api/tasks': TaskList.parse({ tasks }),
-  'GET /api/cost': CostReport.parse({ periods: DAYS.map(periodOf), rows, tasks }),
+  'GET /api/cost': CostReport.parse({ periods: DAYS.map(periodOf), rows, tasks, repos: flow.repos }),
   'GET /api/flow': Flow.parse(flow),
   'GET /api/bench': BenchRuns.parse({ runs: benchRuns }),
   'GET /api/runs': RunList.parse({ runs }),

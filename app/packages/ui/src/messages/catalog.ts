@@ -54,6 +54,7 @@ export const MESSAGE_IDS = [
   'ui.filter.by',
   'ui.filter.clear',
   'ui.filter.count',
+  'ui.filter.most',
   'ui.filter.none',
   'ui.filter.shown',
   'ui.filter.unscoped',
@@ -177,6 +178,7 @@ export interface MessagePlaceholders {
   'ui.filter.by': 'filter';
   'ui.filter.clear': never;
   'ui.filter.count': 'count';
+  'ui.filter.most': 'count';
   'ui.filter.none': never;
   'ui.filter.shown': 'kept' | 'names' | 'total';
   'ui.filter.unscoped': never;

@@ -563,6 +563,7 @@ const cost = {
   periods: costFixture('measures-days.json'),
   rows: costFixture('measures-rows.json'),
   tasks: costFixture('cost-tasks.json'),
+  repos: ['acme/app', 'acme/site', 'acme/site'],
 };
 
 test('the cost view shows tokens per merged change per day and host, opens a day and shows a refused read', async ({
@@ -663,6 +664,7 @@ const flow = {
     flowDay('2026-12-02', 0, 0, { build: 1 }),
     flowDay('2026-12-03'),
   ],
+  repos: ['acme/site', 'acme/site', 'acme/app'],
 };
 
 test('the Flow view shows the flow tiles and charts of a window, and the refusal of another', async ({ page }) => {
@@ -703,6 +705,34 @@ test('the Flow view shows the flow tiles and charts of a window, and the refusal
     'cedarloom measures --json --since 30d stopped with exit code 1. Run it in a terminal to see why.',
   );
   expect(asked).toEqual(['7d', '30d']);
+});
+
+test('Cost and Flow ask the server for the chosen repositories and say what their figures cover', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-12-10T12:00:00.000Z'));
+  const asked: string[] = [];
+  page.on('request', (request) => {
+    const sent = new URL(request.url());
+    if (['/api/cost', '/api/flow'].includes(sent.pathname)) asked.push(`${sent.pathname}${sent.search}`);
+  });
+  await runsWith(
+    page,
+    { 'GET /api/cost': () => [200, cost], 'GET /api/flow': () => [200, flow] },
+    '/cost?repo=acme/site',
+  );
+  const panel = page.getByRole('main');
+  await expect(panel).toContainText('Filtered to acme/site: the counts and lists cover 2 of 3 items.');
+  await viewLink(page, 'Flow').click();
+  await expect(panel).toContainText('Filtered to acme/site: the counts and lists cover 2 of 3 items.');
+  await page.getByRole('group', { name: 'Filter' }).getByRole('button', { name: 'Clear filter' }).click();
+  await expect(panel).not.toContainText('Filtered to');
+  await expect
+    .poll(() => asked)
+    .toEqual([
+      '/api/cost?since=7d&by=day&repo=acme%2Fsite',
+      '/api/flow?since=7d&repo=acme%2Fsite',
+      '/api/flow?since=7d',
+    ]);
+  await accessible(page);
 });
 
 test('the Config and Owner steps views show what cedarloom prints, ready to copy', async ({ page }) => {

@@ -5,6 +5,7 @@ import type { Api } from './api.ts';
 import { DayBars } from './day-bars.tsx';
 import { Listing } from './listing.tsx';
 import { Load } from './load.tsx';
+import { Scoped, useMeasureQuery } from './repo-scope.tsx';
 import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
 import { Section } from './section.tsx';
@@ -46,7 +47,10 @@ const rowOf = (day: Day): [string, ...string[]] => [day.day, day.day, ...countsO
 // Hours in milliseconds, null for none.
 const hoursMs = (hours: number | null): number | null => (hours === null ? null : hours * 3_600_000);
 
-const Tiles = ({ medianHours, ownerTouchesPerMerge }: Omit<Flow, 'days'>): ReactNode => (
+const Tiles = ({
+  medianHours,
+  ownerTouchesPerMerge,
+}: Pick<Flow, 'medianHours' | 'ownerTouchesPerMerge'>): ReactNode => (
   <Section title={text('ui.flow.section', { section: 'tiles' })}>
     <SimpleGrid cols={{ base: 1, xs: 2, md: 5 }}>
       {MEDIANS.map((median) => (
@@ -101,17 +105,22 @@ const Measured = ({ flow }: { flow: Flow }): ReactNode => (
 
 /**
  * The flow of the picked window from `cedarloom measures` and `cedarloom tasks`: time from claim to merge, owner
- * touches, pull requests opened and merged and jobs by kind per UTC day. Another window asks the server again.
+ * touches, pull requests opened and merged and jobs by kind per UTC day, of the filter's repositories. Another window or
+ * filter asks the server again.
  */
 export const FlowView = ({ client }: { client: Api }): ReactNode => {
   const [since, setSince] = useState<MeasureWindow>('7d');
+  const scope = useMeasureQuery();
   return (
     <Stack>
       <Group align="flex-end">
         <WindowPicker value={since} choose={setSince} />
       </Group>
-      <Load key={since} request={() => client.GET('/api/flow', { params: { query: { since } } })}>
-        {(flow) => <Measured flow={flow} />}
+      <Load
+        key={JSON.stringify([since, scope])}
+        request={() => client.GET('/api/flow', { params: { query: { since, ...scope } } })}
+      >
+        {(flow) => <Scoped refs={flow.repos}>{() => <Measured flow={flow} />}</Scoped>}
       </Load>
     </Stack>
   );

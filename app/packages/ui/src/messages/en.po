@@ -478,3 +478,7 @@ msgstr "Nothing on this view matches the filter."
 #. js-lingui-explicit-id
 msgid "ui.filter.unscoped"
 msgstr "The repository filter does not apply to this view: it shows every repository."
+
+#. js-lingui-explicit-id
+msgid "ui.filter.most"
+msgstr "At most {count} at once."

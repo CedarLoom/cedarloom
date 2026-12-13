@@ -8,6 +8,7 @@ import {
   CostReport,
   CostWindow,
   Flow,
+  MeasureScope,
   MeasureWindow,
   NeedsOwner,
   Owner,
@@ -105,6 +106,33 @@ const benchRoutes = (app: FastifyInstance, machine: Machine): void => {
   routes.post('/api/bench/add', add, async ({ body }, reply) => output(reply, await benchAdd(machine.exec, body)));
 };
 
+// A scope of one value arrives as a string, of several as an array.
+const scopeOf = ({ repo, owner }: MeasureScope): { repos: string[]; owners: string[] } => ({
+  repos: repo === undefined ? [] : [repo].flat(),
+  owners: owner === undefined ? [] : [owner].flat(),
+});
+
+// GET /api/cost and /api/flow: the measures of a window for a scope.
+const measureRoutes = (app: FastifyInstance, { exec }: Machine): void => {
+  const routes = app.withTypeProvider<ZodTypeProvider>();
+  // The window as ?since=7d&by=day, the scope as ?repo=a/b&owner=c: only these values reach the command line.
+  const cost = {
+    schema: { querystring: CostWindow.extend(MeasureScope.shape), response: { 200: BODIES.cost, ...ERRORS } },
+  };
+  routes.get('/api/cost', cost, async ({ query: { since, by, ...scope } }, reply) =>
+    answer(reply, await costReport(exec, { since, by }, scopeOf(scope))),
+  );
+  const window = {
+    schema: {
+      querystring: MeasureScope.extend({ since: MeasureWindow }),
+      response: { 200: BODIES.flow, ...ERRORS },
+    },
+  };
+  routes.get('/api/flow', window, async ({ query: { since, ...scope } }, reply) =>
+    answer(reply, await flow(exec, since, scopeOf(scope))),
+  );
+};
+
 /**
  * The watcher routes and the bench routes:
  * GET /api/config, /api/agents, /api/todo, /api/watcher, /api/watcher/repos, /api/needs-owner, /api/overview, /api/queue, /api/setup,
@@ -141,13 +169,7 @@ export const watcherRoutes = (app: FastifyInstance, machine: Machine): void => {
   routes.get('/api/queue', read(BODIES.queue), async (_req, reply) => answer(reply, await startQueue(exec)));
   routes.get('/api/setup', read(BODIES.setup), async (_req, reply) => answer(reply, await setupChecks(exec)));
   routes.get('/api/tasks', read(BODIES.tasks), async (_req, reply) => answer(reply, await taskList(exec)));
-  // The window as ?since=7d&by=day: only these values reach the command line.
-  const cost = { schema: { querystring: CostWindow, response: { 200: BODIES.cost, ...ERRORS } } };
-  routes.get('/api/cost', cost, async ({ query }, reply) => answer(reply, await costReport(exec, query)));
-  const window = {
-    schema: { querystring: z.strictObject({ since: MeasureWindow }), response: { 200: BODIES.flow, ...ERRORS } },
-  };
-  routes.get('/api/flow', window, async ({ query: { since } }, reply) => answer(reply, await flow(exec, since)));
+  measureRoutes(app, machine);
   benchRoutes(app, machine);
   // The queue after the move: its unreached entries show it at once, its start order after the watcher's next poll.
   const move = { schema: { body: BODIES.move, response: { 200: BODIES.queue, ...ERRORS } } };

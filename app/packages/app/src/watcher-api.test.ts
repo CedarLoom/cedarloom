@@ -96,7 +96,10 @@ describe('the cost route', () => {
       'cedarloom measures --json --since 7d --rows': '[]',
       'cedarloom tasks --json': '[]',
     });
-    expect(await send('GET', '/api/cost?since=7d&by=day')).toEqual([200, { periods: [], rows: [], tasks: [] }]);
+    expect(await send('GET', '/api/cost?since=7d&by=day')).toEqual([
+      200,
+      { periods: [], rows: [], tasks: [], repos: [] },
+    ]);
     expect(await send('GET', '/api/cost?since=--help&by=day')).toEqual([
       400,
       { code: 'api.bad-fields', params: { issues: ['since'] } },
@@ -105,6 +108,28 @@ describe('the cost route', () => {
       'cedarloom measures --json --since 7d --by day',
       'cedarloom measures --json --since 7d --rows',
       'cedarloom tasks --json',
+    ]);
+  });
+});
+
+describe('the scope of the cost and flow routes', () => {
+  it('passes one repository or several owners as flags, and runs nothing for a name a command could take for a flag', async () => {
+    const { send, ran } = await served({
+      'cedarloom measures --json --since 7d --by day --repo acme/site': '[]',
+      'cedarloom measures --json --since 7d --by day --owner acme --owner beta': '[]',
+      'cedarloom measures --json --since 7d --rows': '[]',
+      'cedarloom tasks --json': '[]',
+    });
+    const empty = { periods: [], rows: [], tasks: [], repos: [] };
+    expect(await send('GET', '/api/cost?since=7d&by=day&repo=acme/site')).toEqual([200, empty]);
+    expect(await send('GET', '/api/cost?since=7d&by=day&owner=acme&owner=beta')).toEqual([200, empty]);
+    expect(await send('GET', '/api/flow?since=7d&repo=--help/x')).toEqual([
+      400,
+      { code: 'api.bad-fields', params: { issues: ['repo'] } },
+    ]);
+    expect(ran.filter((line) => line.includes('--by day'))).toEqual([
+      'cedarloom measures --json --since 7d --by day --repo acme/site',
+      'cedarloom measures --json --since 7d --by day --owner acme --owner beta',
     ]);
   });
 });

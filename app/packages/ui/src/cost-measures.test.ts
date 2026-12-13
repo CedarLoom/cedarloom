@@ -5,7 +5,7 @@ import tasks from './fixtures/cost-tasks.json' with { type: 'json' };
 import periods from './fixtures/measures-days.json' with { type: 'json' };
 import rows from './fixtures/measures-rows.json' with { type: 'json' };
 
-const report = CostReport.parse({ periods, rows, tasks });
+const report = CostReport.parse({ periods, rows, tasks, repos: [] });
 const days = periodsOf(report);
 const window = windowOf(days);
 

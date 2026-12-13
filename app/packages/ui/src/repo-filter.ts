@@ -1,4 +1,4 @@
-import { Owner, RepoName } from '@cedarloom/core';
+import { Owner, RepoName, SCOPE_MAX } from '@cedarloom/core';
 
 /** The organizations and repositories the views show; an empty list keeps every one. */
 export interface Scope {
@@ -36,15 +36,18 @@ export const inScope = ({ orgs, repos }: Scope, ref: string): boolean => {
   );
 };
 
-// The valid, distinct names of a comma-separated list; the router parses a lone number as one.
+// The first valid, distinct names of a comma-separated list that the measures take; the router parses a lone number as one.
 const listOf = (value: unknown, valid: (name: string) => boolean): string[] =>
-  typeof value === 'string' || typeof value === 'number' ? [...new Set(String(value).split(','))].filter(valid) : [];
+  typeof value === 'string' || typeof value === 'number'
+    ? [...new Set(String(value).split(','))].filter(valid).slice(0, SCOPE_MAX)
+    : [];
 
-/** The scope of the URL's search, without the names that are no GitHub owner or repository. */
-export const scopeOf = (search: Record<string, unknown>): Scope => ({
-  orgs: listOf(search['org'], (name) => Owner.safeParse(name).success),
-  repos: listOf(search['repo'], (name) => RepoName.safeParse(name).success),
-});
+/** The scope of the URL's search, without the names that are no GitHub owner or repository and the repositories outside its organizations. */
+export const scopeOf = (search: Record<string, unknown>): Scope =>
+  withOrgs(
+    { orgs: [], repos: listOf(search['repo'], (name) => RepoName.safeParse(name).success) },
+    listOf(search['org'], (name) => Owner.safeParse(name).success),
+  );
 
 /** The URL's search of a scope. */
 export const searchOf = ({ orgs, repos }: Scope): ScopeSearch => ({
@@ -74,4 +77,13 @@ export const optionsFor = (refs: readonly string[], scope: Scope): { orgs: Optio
     if (scope.orgs.length === 0 || scope.orgs.includes(ownerOf(repo))) repos.set(repo, (repos.get(repo) ?? 0) + 1);
   }
   return { orgs: optionsOf(orgs, scope.orgs), repos: optionsOf(repos, scope.repos) };
+};
+
+/**
+ * The scope as the server's measures take it, where an item of any named repository or owner counts: the chosen
+ * repositories, which lie in the chosen organizations, else those organizations.
+ */
+export const measureQuery = ({ orgs, repos }: Scope): { repo?: string[]; owner?: string[] } => {
+  if (repos.length > 0) return { repo: repos };
+  return orgs.length > 0 ? { owner: orgs } : {};
 };

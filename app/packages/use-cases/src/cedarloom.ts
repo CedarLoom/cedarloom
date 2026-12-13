@@ -160,14 +160,40 @@ export const taskList = async (exec: Exec): Promise<Opened<TaskList>> => {
   return read.ok ? { ok: true, value: { tasks: read.value } } : read;
 };
 
+/** The repositories and owners a measure narrows to: an item of any of them counts; with none, every item counts. */
+interface RepoScope {
+  repos: readonly string[];
+  owners: readonly string[];
+}
+
+// The flags of cedarloom measures for the scope, each repeated per value.
+const scopeFlags = ({ repos, owners }: RepoScope): string[] => [
+  ...repos.flatMap((repo) => ['--repo', repo]),
+  ...owners.flatMap((owner) => ['--owner', owner]),
+];
+
+// Whether the scope counts an item of `repo`, as cedarloom measures does: GitHub names ignore case.
+const counts = ({ repos, owners }: RepoScope, repo: string): boolean => {
+  const named = repo.toLowerCase();
+  return (
+    (repos.length === 0 && owners.length === 0) ||
+    repos.some((one) => one.toLowerCase() === named) ||
+    owners.some((owner) => owner.toLowerCase() === named.split('/')[0])
+  );
+};
+
 /**
- * The tune measures of the window per period and per job, from `cedarloom measures --json` (0.31.0 or later), and the task
- * records; the first refusal of the three reads.
+ * The tune measures of the window per period for the scope and per job, from `cedarloom measures --json` (0.31.0 or later),
+ * the task records of the scope, and the repository of every job; the first refusal of the three reads.
  */
-export const costReport = async (exec: Exec, { since, by }: CostWindow): Promise<Opened<CostReport>> => {
+export const costReport = async (
+  exec: Exec,
+  { since, by }: CostWindow,
+  scope: RepoScope,
+): Promise<Opened<CostReport>> => {
   const window = ['measures', '--json', '--since', since];
   const reads = [
-    whole(exec, 'cedarloom', [...window, '--by', by], PeriodMeasures),
+    whole(exec, 'cedarloom', [...window, '--by', by, ...scopeFlags(scope)], PeriodMeasures),
     whole(exec, 'cedarloom', [...window, '--rows'], JobRows),
     taskList(exec),
   ] as const;
@@ -179,18 +205,27 @@ export const costReport = async (exec: Exec, { since, by }: CostWindow): Promise
   if (!rows.ok) return rows;
   const tasks = await reads[2];
   if (!tasks.ok) return tasks;
-  return { ok: true, value: { periods: periods.value, rows: rows.value, tasks: tasks.value.tasks } };
+  return {
+    ok: true,
+    value: {
+      periods: periods.value,
+      rows: rows.value.filter(({ repo }) => counts(scope, repo)),
+      tasks: tasks.value.tasks.filter(({ repo }) => counts(scope, repo)),
+      repos: rows.value.map(({ repo }) => repo),
+    },
+  };
 };
 
 /**
- * The flow of a window from `cedarloom measures --json --since <window>`, alone, `--by day` and `--rows`, and from
- * `cedarloom tasks --json`: a pull request opened at its push's end, a job counted on the UTC day of its end.
+ * The flow of a window for the scope from `cedarloom measures --json --since <window>`, alone, `--by day` and `--rows`, and
+ * from `cedarloom tasks --json`: a pull request opened at its push's end, a job counted on the UTC day of its end; and the
+ * repository of every job.
  */
-export const flow = async (exec: Exec, window: MeasureWindow): Promise<Opened<Flow>> => {
+export const flow = async (exec: Exec, window: MeasureWindow, scope: RepoScope): Promise<Opened<Flow>> => {
   const measures = ['measures', '--json', '--since', window];
   const [total, byDay, rows, tasks] = await Promise.all([
-    whole(exec, 'cedarloom', measures, Measures),
-    whole(exec, 'cedarloom', [...measures, '--by', 'day'], z.array(Measures)),
+    whole(exec, 'cedarloom', [...measures, ...scopeFlags(scope)], Measures),
+    whole(exec, 'cedarloom', [...measures, '--by', 'day', ...scopeFlags(scope)], z.array(Measures)),
     whole(exec, 'cedarloom', [...measures, '--rows'], MeasureRows),
     whole(exec, 'cedarloom', ['tasks', '--json'], TaskRecords),
   ]);
@@ -198,12 +233,14 @@ export const flow = async (exec: Exec, window: MeasureWindow): Promise<Opened<Fl
   if (!byDay.ok) return byDay;
   if (!rows.ok) return rows;
   if (!tasks.ok) return tasks;
+  const jobs = rows.value.filter(({ repo }) => counts(scope, repo));
+  const scoped = tasks.value.filter(({ repo }) => counts(scope, repo));
   const days = byDay.value.map(({ merges, window: { since, until } }) => {
     const within = (time: string): boolean => time >= since && time < until;
-    const ended = (kind: string): number => rows.value.filter((row) => row.kind === kind && within(row.end)).length;
+    const ended = (kind: string): number => jobs.filter((row) => row.kind === kind && within(row.end)).length;
     return {
       day: since.slice(0, 10),
-      opened: tasks.value.filter(({ phases: { push } }) => push?.end != null && within(push.end)).length,
+      opened: scoped.filter(({ phases: { push } }) => push?.end != null && within(push.end)).length,
       merged: merges,
       jobs: { build: ended('build'), fix: ended('fix'), 'follow-up': ended('follow-up'), conflict: ended('conflict') },
     };
@@ -218,7 +255,8 @@ export const flow = async (exec: Exec, window: MeasureWindow): Promise<Opened<Fl
     ownerToMerge: owned(hours.ownerToMerge),
     claimToMerge: merged(hours.claimToMerge),
   };
-  return { ok: true, value: { medianHours, ownerTouchesPerMerge: merged(ownerTouchesPerMerge), days } };
+  const repos = rows.value.map(({ repo }) => repo);
+  return { ok: true, value: { medianHours, ownerTouchesPerMerge: merged(ownerTouchesPerMerge), days, repos } };
 };
 
 /** The checks of `cedarloom doctor --json`, which exits 1 with all of them when one fails. */

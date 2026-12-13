@@ -288,6 +288,7 @@
     ],
     "ui.filter.clear": ["Clear filter"],
     "ui.filter.count": [["count", "plural", { "one": ["#", " item"], "other": ["#", " items"] }]],
+    "ui.filter.most": ["At most ", ["count"], " at once."],
     "ui.filter.none": ["Nothing on this view matches the filter."],
     "ui.filter.shown": [
       "Filtered to ",

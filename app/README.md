@@ -82,7 +82,7 @@ The [Getting started guide](https://cedarloom.github.io/app/getting-started) wal
 
 Where the [`cedarloom` command](https://github.com/CedarLoom/cedarloom/tree/main/cli) (0.30.0 or later) and `gh` are installed, ten more views read their output:
 
-- Filter: under the navigation, the organizations and repositories that Overview, Board, Queue, Tasks and Owner steps show, with the items of each in the current view. A note says what the counts cover while it is on; the choice stays in the address and is the default of the next visit.
+- Filter: under the navigation, the organizations and repositories that Overview, Board, Queue, Tasks, Cost, Flow and Owner steps show (Cost and Flow through `cedarloom measures --repo` or `--owner`), with the items of each in the current view. A note says what the counts cover while it is on; the choice stays in the address and is the default of the next visit.
 - Config: each host's config against CedarLoom's suggestions (`cedarloom config compare`), each fix ready to copy. The app writes no config file.
 - Agents: the model, host, effort and config layer of each role, and each scheduled run with its state, time and merge count (`cedarloom config show --json`).
 - Overview: the watcher's health, its work in progress, your open and merged pull requests, held and next starts (`cedarloom overview --json`), read again every minute.

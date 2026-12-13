@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { inScope, optionsFor, scopeOf, searchOf, withOrgs } from './repo-filter.ts';
+import { inScope, measureQuery, optionsFor, scopeOf, searchOf, withOrgs } from './repo-filter.ts';
 
 describe('the repository filter', () => {
   it('keeps everything while empty, else the chosen organizations narrowed by the chosen repositories', () => {
@@ -25,6 +25,9 @@ describe('the repository filter', () => {
       repos: ['acme/app'],
     });
     expect(scopeOf({ org: 2024 })).toEqual({ orgs: ['2024'], repos: [] });
+    expect(scopeOf({ org: 'beta', repo: 'acme/app,beta/api' })).toEqual({ orgs: ['beta'], repos: ['beta/api'] });
+    const many = Array.from({ length: 60 }, (_, index) => `acme/r${String(index)}`);
+    expect(scopeOf({ repo: many.join(',') }).repos).toEqual(many.slice(0, 50));
     expect(scopeOf({ repo: ['acme/app'] })).toEqual({ orgs: [], repos: [] });
     expect(searchOf({ orgs: ['acme', 'beta'], repos: [] })).toEqual({ org: 'acme,beta', repo: undefined });
   });
@@ -47,5 +50,13 @@ describe('the repository filter', () => {
       { value: 'acme/gone', count: 0 },
       { value: 'acme/site', count: 1 },
     ]);
+  });
+});
+
+describe('the scope of the measures', () => {
+  it('asks the measures for the chosen repositories, else the chosen organizations, else everything', () => {
+    expect(measureQuery({ orgs: ['acme'], repos: ['acme/app'] })).toEqual({ repo: ['acme/app'] });
+    expect(measureQuery({ orgs: ['acme', 'beta'], repos: [] })).toEqual({ owner: ['acme', 'beta'] });
+    expect(measureQuery({ orgs: [], repos: [] })).toEqual({});
   });
 });

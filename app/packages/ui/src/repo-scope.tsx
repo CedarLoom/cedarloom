@@ -1,10 +1,12 @@
 import { Button, CheckIcon, Group, MultiSelect, Stack, Text } from '@mantine/core';
+import { SCOPE_MAX } from '@cedarloom/core';
 import { useNavigate, useSearch } from '@tanstack/react-router';
 import { Filter } from 'lucide-react';
 import { createContext, type ReactNode, use, useEffect } from 'react';
 import { text } from './message.ts';
 import {
   inScope,
+  measureQuery,
   type Option,
   optionsFor,
   type Scope,
@@ -42,6 +44,9 @@ const useScope = (): { scope: Scope; choose: (scope: Scope) => void } => {
   };
   return { scope, choose };
 };
+
+/** The scope as the query of the server's measures. */
+export const useMeasureQuery = (): ReturnType<typeof measureQuery> => measureQuery(useScope().scope);
 
 const EVERYTHING: Scope = { orgs: [], repos: [] };
 const isActive = ({ orgs, repos }: Scope): boolean => orgs.length > 0 || repos.length > 0;
@@ -119,6 +124,8 @@ const Picker = ({ filter, options, value, choose }: Choosing): ReactNode => {
       onChange={choose}
       searchable
       size="sm"
+      maxValues={SCOPE_MAX}
+      description={value.length >= SCOPE_MAX ? text('ui.filter.most', { count: SCOPE_MAX }) : undefined}
       comboboxProps={{ width: 'max-content', position: 'bottom-start' }}
       renderOption={({ option, checked = false }) => (
         <Group gap="xs" wrap="nowrap" w="100%">

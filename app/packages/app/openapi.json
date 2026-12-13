@@ -2461,9 +2461,13 @@
                 "shares"
               ]
             }
+          },
+          "repos": {
+            "type": "array",
+            "items": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}\\/[A-Za-z0-9._-]{1,100}$" }
           }
         },
-        "required": ["periods", "rows", "tasks"]
+        "required": ["periods", "rows", "tasks", "repos"]
       },
       "FlowInput": {
         "type": "object",
@@ -2507,9 +2511,13 @@
               "required": ["day", "opened", "merged", "jobs"],
               "additionalProperties": false
             }
+          },
+          "repos": {
+            "type": "array",
+            "items": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}\\/[A-Za-z0-9._-]{1,100}$" }
           }
         },
-        "required": ["medianHours", "ownerTouchesPerMerge", "days"],
+        "required": ["medianHours", "ownerTouchesPerMerge", "days", "repos"],
         "additionalProperties": false
       },
       "BenchRunsInput": {
@@ -5135,9 +5143,13 @@
               ],
               "additionalProperties": false
             }
+          },
+          "repos": {
+            "type": "array",
+            "items": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}\\/[A-Za-z0-9._-]{1,100}$" }
           }
         },
-        "required": ["periods", "rows", "tasks"],
+        "required": ["periods", "rows", "tasks", "repos"],
         "additionalProperties": false
       },
       "Flow": {
@@ -5182,9 +5194,13 @@
               "required": ["day", "opened", "merged", "jobs"],
               "additionalProperties": false
             }
+          },
+          "repos": {
+            "type": "array",
+            "items": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}\\/[A-Za-z0-9._-]{1,100}$" }
           }
         },
-        "required": ["medianHours", "ownerTouchesPerMerge", "days"],
+        "required": ["medianHours", "ownerTouchesPerMerge", "days", "repos"],
         "additionalProperties": false
       },
       "BenchRuns": {
@@ -5770,7 +5786,39 @@
             "name": "since",
             "required": true
           },
-          { "schema": { "type": "string", "enum": ["day", "week"] }, "in": "query", "name": "by", "required": true }
+          { "schema": { "type": "string", "enum": ["day", "week"] }, "in": "query", "name": "by", "required": true },
+          {
+            "schema": {
+              "anyOf": [
+                { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}\\/[A-Za-z0-9._-]{1,100}$" },
+                {
+                  "minItems": 1,
+                  "maxItems": 50,
+                  "type": "array",
+                  "items": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}\\/[A-Za-z0-9._-]{1,100}$" }
+                }
+              ]
+            },
+            "in": "query",
+            "name": "repo",
+            "required": false
+          },
+          {
+            "schema": {
+              "anyOf": [
+                { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}$" },
+                {
+                  "minItems": 1,
+                  "maxItems": 50,
+                  "type": "array",
+                  "items": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}$" }
+                }
+              ]
+            },
+            "in": "query",
+            "name": "owner",
+            "required": false
+          }
         ],
         "responses": {
           "200": {
@@ -5791,6 +5839,38 @@
     "/api/flow": {
       "get": {
         "parameters": [
+          {
+            "schema": {
+              "anyOf": [
+                { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}\\/[A-Za-z0-9._-]{1,100}$" },
+                {
+                  "minItems": 1,
+                  "maxItems": 50,
+                  "type": "array",
+                  "items": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}\\/[A-Za-z0-9._-]{1,100}$" }
+                }
+              ]
+            },
+            "in": "query",
+            "name": "repo",
+            "required": false
+          },
+          {
+            "schema": {
+              "anyOf": [
+                { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}$" },
+                {
+                  "minItems": 1,
+                  "maxItems": 50,
+                  "type": "array",
+                  "items": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}$" }
+                }
+              ]
+            },
+            "in": "query",
+            "name": "owner",
+            "required": false
+          },
           {
             "schema": { "type": "string", "enum": ["7d", "30d", "90d"] },
             "in": "query",

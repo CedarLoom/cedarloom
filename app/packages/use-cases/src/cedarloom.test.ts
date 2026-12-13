@@ -276,7 +276,9 @@ describe('the task records', () => {
 const PERIODS = 'cedarloom measures --json --since 30d --by week';
 const ROWS = 'cedarloom measures --json --since 30d --rows';
 const TASKS = 'cedarloom tasks --json';
-const cost = (answers: Record<string, Executed | null>) => costReport(fake(answers).exec, { since: '30d', by: 'week' });
+const EVERY = { repos: [], owners: [] };
+const cost = (answers: Record<string, Executed | null>) =>
+  costReport(fake(answers).exec, { since: '30d', by: 'week' }, EVERY);
 
 describe('the cost report', () => {
   it('gives the measures of the window per period and per job, a job without counted calls with none, and the tasks', async () => {
@@ -329,6 +331,38 @@ describe('the cost report', () => {
   });
 });
 
+describe('the cost report of a scope', () => {
+  it('narrows the periods with the flags of the scope, and the jobs and tasks to it in any case, but names every job repository', async () => {
+    const other = { repo: 'beta/api', job: 'build-beta-api-1', kind: 'build', start: '2026-11-12T09:00:00.000Z' };
+    const site = { ...other, repo: 'acme/site', job: 'build-acme-site-2' };
+    const row = { issue: 1, pr: null, host: null, end: '2026-11-12T10:00:00.000Z', outcome: null, tokens: 1 };
+    const job = { calls: null, taskOutcome: null, taskScore: null, ...row };
+    const { exec } = fake({
+      [`${PERIODS} --repo ACME/site --owner Beta`]: printed('[]'),
+      [ROWS]: printed(
+        JSON.stringify([
+          { ...job, ...other },
+          { ...job, ...site },
+          { ...job, ...site, repo: 'acme/app' },
+        ]),
+      ),
+      [TASKS]: printed(recorded('tasks.json')),
+    });
+    const read = await costReport(exec, { since: '30d', by: 'week' }, { repos: ['ACME/site'], owners: ['Beta'] });
+    expect(
+      read.ok && [
+        read.value.rows.map(({ repo }) => repo),
+        read.value.tasks.map(({ issue }) => issue),
+        read.value.repos,
+      ],
+    ).toEqual([
+      ['beta/api', 'acme/site'],
+      [7, 11],
+      ['beta/api', 'acme/site', 'acme/app'],
+    ]);
+  });
+});
+
 describe('the cost report refusal order', () => {
   it('gives the measures refusal when a later read rejects', async () => {
     // The tasks read has no answer, so it rejects after the measures read refused.
@@ -372,15 +406,16 @@ const dayOf = (since: string, until: string) => ({
 });
 const byDay = BOUNDS.slice(1).map((until, index) => dayOf(BOUNDS[index] ?? '', until));
 
-const flowOf = (total = recorded('measures.json')) => {
+const flowOf = (total = recorded('measures.json'), scope: { repos: string[]; owners: string[] } = EVERY) => {
   const since = 'cedarloom measures --json --since 7d';
+  const flags = scope.repos.map((repo) => ` --repo ${repo}`).join('');
   const { exec } = fake({
-    [since]: printed(total),
-    [`${since} --by day`]: printed(JSON.stringify(byDay)),
+    [`${since}${flags}`]: printed(total),
+    [`${since} --by day${flags}`]: printed(JSON.stringify(byDay)),
     [`${since} --rows`]: printed(recorded('measures-rows.json')),
     'cedarloom tasks --json': printed(recorded('tasks.json')),
   });
-  return flow(exec, '7d');
+  return flow(exec, '7d', scope);
 };
 
 describe('the flow of cedarloom measures and tasks', () => {
@@ -413,5 +448,21 @@ describe('the flow of cedarloom measures and tasks', () => {
       { day: '2026-12-02', opened: 0, merged: 0, jobs: { ...none, build: 1 } },
       { day: '2026-12-03', opened: 0, merged: 0, jobs: none },
     ]);
+    expect(read.ok && read.value.repos).toEqual(['acme/site', 'acme/site', 'acme/app']);
+  });
+
+  it('flow of a scope: the measures with its flags, the jobs and opened pull requests of its repositories', async () => {
+    const read = await flowOf(recorded('measures.json'), { repos: ['acme/app'], owners: [] });
+    expect(read.ok && read.value.days.map(({ opened, jobs }) => [opened, jobs.build, jobs['follow-up']])).toEqual([
+      [0, 0, 0],
+      [0, 0, 0],
+      [0, 0, 0],
+      [0, 0, 0],
+      [0, 0, 0],
+      [0, 0, 0],
+      [0, 1, 0],
+      [0, 0, 0],
+    ]);
+    expect(read.ok && read.value.repos).toEqual(['acme/site', 'acme/site', 'acme/app']);
   });
 });

@@ -7,6 +7,7 @@ import { Choice } from './choice.tsx';
 import { type JobRow, type Period, perKind, perModel, periodsOf, topMerged, windowOf } from './cost-measures.ts';
 import { Listing } from './listing.tsx';
 import { Load } from './load.tsx';
+import { Scoped, useMeasureQuery } from './repo-scope.tsx';
 import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
 import { Section } from './section.tsx';
@@ -204,10 +205,11 @@ const Measures = ({ report, by }: { report: Report; by: CostWindow['by'] }): Rea
 
 /**
  * Tokens per merged change over a chosen window, from `cedarloom measures --json` per period and per job and from
- * `cedarloom tasks --json`; another window reads the commands again.
+ * `cedarloom tasks --json`, of the filter's repositories; another window or filter reads the commands again.
  */
 export const Cost = ({ client }: { client: Api }): ReactNode => {
   const [shown, setShown] = useState<CostWindow>({ since: '7d', by: 'day' });
+  const scope = useMeasureQuery();
   return (
     <Stack>
       <Group align="flex-end">
@@ -226,8 +228,11 @@ export const Cost = ({ client }: { client: Api }): ReactNode => {
           choose={(by) => setShown({ ...shown, by })}
         />
       </Group>
-      <Load key={`${shown.since} ${shown.by}`} request={() => client.GET('/api/cost', { params: { query: shown } })}>
-        {(report) => <Measures report={report} by={shown.by} />}
+      <Load
+        key={JSON.stringify([shown, scope])}
+        request={() => client.GET('/api/cost', { params: { query: { ...shown, ...scope } } })}
+      >
+        {(report) => <Scoped refs={report.repos}>{() => <Measures report={report} by={shown.by} />}</Scoped>}
       </Load>
     </Stack>
   );

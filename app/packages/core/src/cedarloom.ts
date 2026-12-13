@@ -293,8 +293,16 @@ export const Measures = z.object({
 });
 export type Measures = z.infer<typeof Measures>;
 
-/** `cedarloom measures --json --rows`: a row per job that ended in the window, by its end. */
-export const MeasureRows = z.array(z.object({ kind: z.string(), end: z.iso.datetime() }));
+/** `cedarloom measures --json --rows`: a row per job that ended in the window, by its repository and its end. */
+export const MeasureRows = z.array(z.object({ repo: RepoName, kind: z.string(), end: z.iso.datetime() }));
+
+/** The most repositories, and the most owners, a scope of the measures names, so the command line stays short. */
+export const SCOPE_MAX = 50;
+// One value or several, as ?repo=a or ?repo=a&repo=b.
+const OneOrMore = <T extends z.ZodType>(item: T) => z.union([item, z.array(item).min(1).max(SCOPE_MAX)]).optional();
+/** The repositories and owners the measures narrow to: an item of any of them counts; with none, every item counts. */
+export const MeasureScope = z.strictObject({ repo: OneOrMore(RepoName), owner: OneOrMore(Owner) });
+export type MeasureScope = z.infer<typeof MeasureScope>;
 
 // The jobs of a day by kind: the kinds tasks.jsonl records.
 const JobCounts = z.strictObject({ build: z.int(), fix: z.int(), 'follow-up': z.int(), conflict: z.int() });
@@ -315,6 +323,8 @@ export const Flow = z.strictObject({
   }),
   ownerTouchesPerMerge: z.number().nullable(),
   days: z.array(z.strictObject({ day: z.iso.date(), opened: z.int(), merged: z.int(), jobs: JobCounts })),
+  // The repository of each job that ended in the window, in the scope or not, which the filter offers.
+  repos: z.array(RepoName),
 });
 export type Flow = z.infer<typeof Flow>;
 
@@ -361,8 +371,16 @@ export const JobRows = z.array(
   }),
 );
 
-/** The measures of the window per period and per job, and the task records the per-model and top-change numbers rest on. */
-export const CostReport = z.object({ periods: PeriodMeasures, rows: JobRows, tasks: TaskRecords });
+/**
+ * The measures of the window per period and per job, the task records the per-model and top-change numbers rest on, and
+ * the repository of each job that ended in the window, in the scope or not, which the filter offers.
+ */
+export const CostReport = z.object({
+  periods: PeriodMeasures,
+  rows: JobRows,
+  tasks: TaskRecords,
+  repos: z.array(RepoName),
+});
 export type CostReport = z.infer<typeof CostReport>;
 
 /**

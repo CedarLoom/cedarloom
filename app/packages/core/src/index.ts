@@ -23,6 +23,8 @@ export {
   type JobKind,
   JobRows,
   MeasureRows,
+  MeasureScope,
+  SCOPE_MAX,
   Measures,
   MeasureWindow,
   NeedsOwner,
