@@ -22,7 +22,7 @@ import { checkStates } from './merge.mjs';
 import { BRANCH, escaped, repoOf } from './policy.mjs';
 import { trusts, writers } from '../pipeline/precheck.mjs';
 import { agentPost, byAgent } from '../pipeline/thread.mjs';
-import { hookSettings, secretUrl } from '../skills/workflow/config.mts';
+import { buildFor, hookSettings, secretUrl } from '../skills/workflow/config.mts';
 import { size } from '../skills/workflow/text.mts';
 import { THREADS, UNRESOLVED } from '../skills/workflow/threads.mts';
 import { alertBrief, issueText, KINDS, REOPEN_DAYS, reopen, reopenText, retry, todo, triage, type Alert, type Handled, type Kind, type OpenPr, type RawAlert } from './alerts.mts';
@@ -61,8 +61,9 @@ type Job = { job: string; runtime: string; repo: string; queued?: true; pr?: num
 type Limit = { host: Host; resetsAt: string | null };
 type Status = { status: 'running' | 'needs-you' | 'done' | 'failed' | 'stopped'; worktree?: string; temp?: string; result: { question: string | null; reason: string | null; summary?: string | null } | null; reason?: string; limit?: Limit; refused?: true };
 type Candidate = { host: Host; model: string; effort?: string };
-// grade: the role names a grade (balanced), else its candidates are a strict list.
-type Build = { grade?: string; candidates: Candidate[] };
+// grade: the role names a grade (balanced), else its candidates are a strict list. sized: the candidates for one issue size each
+// (config.mts buildFor()).
+type Build = { grade?: string; candidates: Candidate[]; sized?: (Candidate & { size: string; bench: string })[] };
 // A start's role for admitted(): the build role's candidates, from the repository's resolved config, and whether it starts on Claude
 // alone (claude), is a red default branch's fix (fix) or critical work (critical).
 // judge: a scoring batch's judge, which runs in print mode rather than as a worker, so workerPermissionMode does not hold its host.
@@ -1421,8 +1422,9 @@ function pollIssues(repo: string, clone: () => string, base: string, prs: Pr[], 
   const startOf = (i: (typeof issues)[number], t: number) => ({ repo, work: 'ready' as const, at: `${repo}#${i.number}`, number: i.number, title: i.title, tier: t, age: i.createdAt, ...(i.queued === undefined ? {} : { queued: i.queued }) });
   const waits = (i: (typeof issues)[number], t: number, why: string) => queue(poll, startOf(i, t), (hold) => hold(`not picked: ${why}`));
   const unread = (why: string) => { for (const i of issues.filter(free)) waits(i, tier({ ...i, named: [], labeler: null, blockers: [] }, []), why); };
-  // Each issue takes a slot. A start needs room for one worker: without it now, there is none later in this poll.
-  const cap = admitted(poll, { build });
+  // Each issue takes a slot. A start needs room for one worker: without it now, there is none later in this poll. Every build candidate
+  // counts, a size's included: each issue's start checks its own.
+  const cap = admitted(poll, { build: { ...build, candidates: [...build.candidates, ...(build.sized ?? [])] } });
   const room = cap.limit - poll.running.size;
   if (room < 1) {
     poll.issuesRead.delete(repo.toLowerCase());
@@ -1468,7 +1470,15 @@ function pollIssues(repo: string, clone: () => string, base: string, prs: Pr[], 
     if (!issue || !candidate) continue;
     // Checked as its turn comes: the starts before it in the order took their slots.
     queue(poll, startOf(issue, tier(candidate, open)), (hold) => {
-      const now = admitted(poll, { build });
+      // It starts on its size's build candidates, where models.build names some. A size none of whose candidates can run waits alone:
+      // it holds neither a leftover run (hostWaits) nor a scheduled run (readyWaits).
+      const sized = size(issue.body);
+      const own = buildFor(build, sized);
+      if (own !== build && !own.candidates.some((c) => runs(c.host, poll.cfg.workerPermissionMode) && !poll.refused.has(c.host))) {
+        poll.issuesRead.delete(issue.queued === undefined ? repo.toLowerCase() : QUEUE_READ);
+        return hold(`not picked: models.build names no size ${sized} candidate whose host runs a worker in workerPermissionMode ${poll.cfg.workerPermissionMode} and has not refused one since the watcher started`);
+      }
+      const now = admitted(poll, { build: own });
       const limit = now.fits ? scopeHeld(poll, repo, true) : null;
       if (!now.fits || limit) {
         poll.issuesRead.delete(issue.queued === undefined ? repo.toLowerCase() : QUEUE_READ);

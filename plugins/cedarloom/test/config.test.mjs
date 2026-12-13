@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { pickReviewer, repoOfUrl, resolveConfig } from '../skills/workflow/config.mts';
+import { buildFor, pickReviewer, repoOfUrl, resolveConfig } from '../skills/workflow/config.mts';
 
 const script = fileURLToPath(new URL('../skills/workflow/config.mts', import.meta.url));
 
@@ -65,6 +65,18 @@ test('config: a repo layer may raise a role but not lower it below the first Cla
     [{ user: { models: { light: pair('fable', 'high') } }, project: { models: { light: 'frontier' } } }, /models\.light is frontier \(opus high\), below fable high from the user layer/],
     [{ user: { models: { build: pair('opus', 'high') }, ...local({ build: pair('fable', 'high') }) }, project: { models: { build: pair('opus', 'max') } } }, /cedarloom\.json: models\.build\[0\] is opus max, below fable high from the local layer/],
   ]) assert.throws(() => resolveConfig({ ...setup(files), repo: 'owner/repo' }), message);
+});
+
+test('config: build by size: a size S issue starts on the S candidate, any other size on the candidates without a size; a repo layer cannot lower one', () => {
+  const sized = { host: 'claude', model: 'sonnet', effort: 'high', size: 'S', bench: 'default suite, 2026-12-01' };
+  const { build } = resolveConfig(setup({ user: { models: { build: [candidate('claude', 'opus', 'high'), sized] } } })).models;
+  assert.deepEqual(buildFor(build, 'S').candidates, [sized]);
+  for (const size of ['M', null]) assert.deepEqual(buildFor(build, size).candidates, pair('opus', 'high'));
+  for (const [files, message] of [
+    [{ project: { models: { build: [candidate('claude', 'opus', 'high'), sized] } } }, /models\.build\[1\] is sonnet high, below frontier \(opus high\) from the default layer/],
+    [{ user: { models: { build: [sized] } } }, /models\.build: needs a candidate without size/],
+    [{ user: { models: { build: [candidate('claude', 'opus', 'high'), { ...sized, bench: undefined }] } } }, /models\.build\[1\]\.bench: must cite the bench run/],
+  ]) assert.throws(() => resolveConfig(setup(files)), message);
 });
 
 test('config: the project config names Claude candidates only; the user config names any host, its list loading in order', () => {
