@@ -2591,7 +2591,8 @@ async function run(level: LogLevel) {
   // `poll` wakes it as an event does, and its poll reads the ready issues too; with a handler Node also opens no inspector on the signal.
   process.on('SIGUSR1', () => { memory.asked = true; wake.hint(); });
   try { writeJson(WATCHER, self); } catch (e) { log(`watcher.json not written: ${message(e)}`, 'error'); }
-  log('started');
+  // At level error with the end lines, so a log at every level but off marks where each run starts.
+  log('started', 'error');
   for (;;) {
     try {
       try { await checkMachine(memory.machine); } catch (e) { log(`machine check failed: ${message(e)}`, 'error'); }

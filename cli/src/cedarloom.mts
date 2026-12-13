@@ -1612,6 +1612,12 @@ function overview(since: number) {
   // issue not picked, as the newest line of each key since its start; an issue a job works on is no longer held.
   const taken = new Set(jobs.flatMap((j) => numbersOf(j).map((n) => `${j.repo}#${n}`.toLowerCase())));
   const holds = [...log.newest.values()].filter((l) => /^((follow-up|fix|due,) )?held: |^\d+ held$|, merges held\b|^not picked: /.test(l.text) && !taken.has(l.key.toLowerCase()));
+  // A start order that cannot be read warns and leaves next empty, as GitHub does its parts.
+  let order: StartRow[] = [];
+  try { order = startOrder(); } catch (e) { warn((e as Error).message); }
+  // The hold text of each issue or pull request the last poll held, from the start order: while a hold keeps its reason class, the log
+  // holds its changed text at level debug only.
+  const current = new Map(order.flatMap((r) => (r.held !== null && r.number !== null ? [[`${r.repo}#${r.number}`.toLowerCase(), r.held] as const] : [])));
   const itemOf = (key: string) => { const m = /^(\S+)#(\d+)$/.exec(key); return m?.[1] && REPO.test(m[1]) ? { repo: m[1], n: Number(m[2]) } : null; };
   const redRepo = (l: { key: string; text: string }) => (/^red at /.test(l.text) && REPO.test(l.key.split(' ')[0] ?? '') ? l.key.split(' ')[0] : undefined);
 
@@ -1661,7 +1667,7 @@ function overview(since: number) {
     return {
       repo, number: p.number, title: p.title, url: p.url,
       checks: p.commits.nodes[0]?.commit.statusCheckRollup?.state.toLowerCase() ?? 'none', mergeState: p.mergeStateStatus.toLowerCase(),
-      watcher: log.newest.get(`${repo}#${p.number}`.toLowerCase())?.text ?? null,
+      watcher: current.get(`${repo}#${p.number}`.toLowerCase()) ?? log.newest.get(`${repo}#${p.number}`.toLowerCase())?.text ?? null,
       followUps: followUps(p),
       needsOwner: p.labels.nodes.some((l) => l.name.toLowerCase() === 'needs-owner') ? log.owner.get(`${repo}#${p.number}`.toLowerCase()) ?? 'needs-owner, reason not logged' : null,
     };
@@ -1679,17 +1685,14 @@ function overview(since: number) {
     if (item) return read[`n${item.n}`]?.state !== 'OPEN';
     return !['FAILURE', 'ERROR'].includes(read.head?.target.statusCheckRollup?.state ?? '');
   };
-  const held = holds.filter((l) => !over(l)).map((l) => ({ at: l.key, time: l.time, reason: l.text }));
+  const held = holds.filter((l) => !over(l)).map((l) => ({ at: l.key, time: l.time, reason: current.get(l.key.toLowerCase()) ?? l.text }));
   // Once its repository was read, an issue no longer open is no longer ready; blocks: null while it was not read.
   const ready = board.map((b) => ({ repo: b.repo, read: b.read, issues: b.issues.flatMap((i) => {
     const found = lookup(b.repo)?.[`n${i.number}`];
     if (lookup(b.repo) && found?.state !== 'OPEN') return [];
     return [{ ...i, blocks: found?.issueDependenciesSummary?.blocking ?? null }];
   }) }));
-  // A start order that cannot be read warns and leaves next empty, as GitHub does its parts.
-  let next: StartRow[] = [];
-  try { next = startOrder().slice(0, 10); } catch (e) { warn((e as Error).message); }
-  return { since: from, health, limits: (s['scopes'] as Scope[] | undefined) ?? [], inProgress: inProgressJobs, pullRequests, merged, held, ready, next };
+  return { since: from, health, limits: (s['scopes'] as Scope[] | undefined) ?? [], inProgress: inProgressJobs, pullRequests, merged, held, ready, next: order.slice(0, 10) };
 }
 
 function printOverview(o: Overview) {

@@ -62,10 +62,10 @@ node <plugin folder>/watcher/cedarloom.mts poll
 
 The watcher and its supervisor write `watcher.log`, one line each: `<time> <level> <text>`, where the level is `error`, `warn`, `info` or `debug`. `watch.logLevel` in the user config ([Keys](watcher-config.md#keys)) sets which lines it holds, `info` by default: a level holds its own lines and those of the levels before it, and `off` holds none. `start` reads it once, and `cedarloom start --debug` runs that watcher at `debug` whatever the config says.
 
-- `error`: the end lines of the watcher and the supervisor, the supervisor's restart and give-up lines, and work that failed and waits for the next poll or cleanup (`poll failed`, a file not written). Every level but `off` holds them.
+- `error`: the watcher's `started` line, the end lines of the watcher and the supervisor, the supervisor's restart and give-up lines, and work that failed and waits for the next poll or cleanup (`poll failed`, a file not written). Every level but `off` holds them.
 - `warn`: something not read, sent, stopped or removed, a GitHub rate limit, a failed event listener, low disk, and config keys the plugin does not know.
 - `info`: what the watcher starts, ends, merges, labels, holds and cleans up.
-- `debug`: a held start logged again with a new text but the same [reason class](monitor.md#held-starts), and one `poll done` line per poll. The held starts a log counts at `info` and at `debug` are the same; at `warn`, `error` and `off` the log holds none.
+- `debug`: a held start logged again with a new text but the same [reason class](monitor.md#held-starts), and one `poll done` line per poll. The held starts a log counts at `info` and at `debug` are the same; at `warn`, `error` and `off` the log holds none, and none of the lines the [mishap detector](plugins.md#mishap-log) `ci-job-red-on-three-pull-requests` reads. `cedarloom overview` takes the current text of a held issue or pull request from `order.json`, as the log may hold an older one; at `off` it reads the log's lines of the last run that logged.
 
 `worker.log` in a `plain` worker's job folder holds the worker CLI's stderr and, after each run of the CLI, a line `<time> worker ended: <exit code or signal>`, whatever the log level ([The plain adapter](runtime-adapters.md#the-plain-adapter)).
 

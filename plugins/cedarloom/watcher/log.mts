@@ -6,7 +6,7 @@ export type LogLevel = (typeof LEVELS)[number];
 // The level of a line.
 export type Level = Exclude<LogLevel, 'off'>;
 // Whether the log at threshold writes a line at level.
-export const writes = (threshold: LogLevel, level: Level) => LEVELS.indexOf(level) <= LEVELS.indexOf(threshold);
+const writes = (threshold: LogLevel, level: Level) => LEVELS.indexOf(level) <= LEVELS.indexOf(threshold);
 
 // A watcher log line: its time, its level, the key of what it is about, its text.
 export const LINE = /^(\d{4}-\d\d-\d\dT\S+) (error|warn|info|debug) ([^:]+): (.*)$/;
@@ -25,7 +25,7 @@ const HELD = /^(?:(?:(?:follow-up |fix |due, )?held|not picked|red at \w+, merge
 // Follows the holds of a log's lines in their order: a held start counts once until its class changes or another line about it ends
 // the hold. Given a line's key and text, it returns the class and reason of a held line that starts a hold, null for a held line that
 // repeats its class, and undefined for any other line.
-export function holdTracker() {
+function holdTracker() {
   const last = new Map<string, string>();
   return (key: string, said: string): { kind: string; reason: string } | null | undefined => {
     const [, reason] = HELD.exec(said) ?? [];

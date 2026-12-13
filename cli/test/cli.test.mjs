@@ -404,11 +404,11 @@ test('cli: overview joins the watcher\'s jobs and log with the watched repositor
     job({ job: 'h1', pr: 5, handled: true }),
   ]));
   writeFileSync(join(state, 'watcher.log'), [
-    '2026-12-09T07:00:00.000Z info started',
+    '2026-12-09T07:00:00.000Z error started',
     '2026-12-09T07:00:01.000Z info o/r#5: follow-up held: host: ceiling 1',
     '2026-12-09T07:00:02.000Z info o/r#3: needs-owner: 6 follow-ups ran and still a failed check',
     '2026-12-09T08:00:00.000Z error ended: signal SIGTERM',
-    '2026-12-09T09:00:00.000Z info started',
+    '2026-12-09T09:00:00.000Z error started',
     '2026-12-09T09:00:01.000Z info o/r#3 reviews: at abc1234 review requested from a',
     '2026-12-09T09:03:00.000Z info o/r#3: skip: it waits for the owner (needs-owner)',
     '2026-12-09T09:00:01.000Z info o/r#4: wait: merge is off',

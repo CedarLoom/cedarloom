@@ -77,7 +77,7 @@ test('watcher: start runs it under a supervisor that logs a SIGKILL, and stop du
   }
 });
 
-test('watcher: a watcher ended by a signal and its supervisor each leave their end line at error level, the only lines at that log level', async () => {
+test('watcher: a watcher ended by a signal and its supervisor each leave their end line at error level, with the start line the only lines at that log level', async () => {
   const root = mkdtempSync(join(tmpdir(), 'supervised-error-'));
   const bin = join(root, 'bin');
   mkdirSync(bin);
@@ -98,10 +98,11 @@ test('watcher: a watcher ended by a signal and its supervisor each leave their e
     await until(() => log().includes('restart in'));
     assert.deepEqual(run('stop'), { watcher: 'stopped', workers: [], notStopped: [] });
     const lines = log().split('\n').filter((l) => /^\S+Z \w+ /.test(l));
-    assert.equal(lines.length, 3, log());
-    assert.match(lines[0], /^\S+Z error ended: signal SIGTERM after \d+ s, 0 workers alive$/);
-    assert.match(lines[1], /^\S+Z error watcher ended: exit code 0 after \d+ s, 0 workers alive, restart in 10 s$/);
-    assert.match(lines[2], /^\S+Z error supervisor ended: signal SIGTERM after \d+ s, 0 workers alive$/);
+    assert.equal(lines.length, 4, log());
+    assert.match(lines[0], /^\S+Z error started$/);
+    assert.match(lines[1], /^\S+Z error ended: signal SIGTERM after \d+ s, 0 workers alive$/);
+    assert.match(lines[2], /^\S+Z error watcher ended: exit code 0 after \d+ s, 0 workers alive, restart in 10 s$/);
+    assert.match(lines[3], /^\S+Z error supervisor ended: signal SIGTERM after \d+ s, 0 workers alive$/);
   } finally {
     try { process.kill(pid, 'SIGTERM'); } catch { /* ended */ }
   }

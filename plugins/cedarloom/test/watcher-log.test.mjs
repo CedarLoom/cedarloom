@@ -63,7 +63,7 @@ test('log level: watch.logLevel off writes no line, and start --debug runs the w
     pids.push(run('start', '--debug').pid);
     await until(() => lines().some((l) => / debug poll done: /.test(l)));
     assert.equal(run('stop').watcher, 'stopped');
-    assert.match(lines()[0], /^\S+Z info started$/);
+    assert.match(lines()[0], /^\S+Z error started$/);
     assert.ok(lines().some((l) => /^\S+Z debug poll done: 0 repositories$/.test(l)), lines().join('\n'));
   } finally {
     for (const pid of pids) try { process.kill(pid, 'SIGTERM'); } catch { /* ended */ }
