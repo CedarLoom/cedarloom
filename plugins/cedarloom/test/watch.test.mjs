@@ -490,6 +490,21 @@ test('watch: a failed job whose runner log says no runner took it is rerun in pl
   assert.deepEqual(reruns(d, [run('2026-12-07T15:53:58Z expected 2, got 3')]), []);
 });
 
+test('watcher rate gate: hold stops every GitHub call until its time and names the budget; a rate limit after it names the limit', () => {
+  let clock = Date.parse('2026-12-13T21:00:00Z');
+  const call = rateGate((name) => {
+    if (name === 'limited') throw Object.assign(new Error('failed'), { stderr: 'gh: API rate limit already exceeded for user ID 1. (HTTP 403)' });
+    return 'ok';
+  }, () => {}, () => clock);
+  call.hold(clock + 600_000);
+  assert.throws(() => call('a'), /^Error: GitHub calls paused until 2026-12-13T21:10:00.000Z to keep the GitHub budget$/);
+  clock += 600_000;
+  assert.equal(call('b'), 'ok');
+  assert.throws(() => call('limited'));
+  call.hold(clock + 30_000);
+  assert.equal(call.why(), 'after a rate limit');
+});
+
 test('watcher pace stretches the poll as a GitHub budget runs short, and waits for the reset with nothing above the reserve', () => {
   const now = Date.parse('2026-12-13T21:00:00Z');
   const hour = { limit: 5000, reset: now + 60 * 60_000 };

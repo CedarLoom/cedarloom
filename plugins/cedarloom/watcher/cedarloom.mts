@@ -1023,11 +1023,10 @@ const queue = (poll: Poll, s: Omit<Queuing, 'priority' | 'tier' | 'age' | 'run'>
 };
 // A row of order.json; source: where a start came from, a ready issue's from the owner's queue or the ready label.
 const row = ({ start: s, held }: { start: Queuing; held: string | null }) => ({ class: s.work, source: s.work !== 'ready' ? s.work : s.queued === undefined ? 'label' : 'queue', repo: s.repo, number: s.number ?? null, title: s.title, priority: s.priority, held });
-const RATE_HELD = 'GitHub calls paused after a rate limit';
 
 // Starts what the poll queued in the one start order (order.mts) across all repositories: each start checks its room as it comes, so
 // one earlier in the order takes a free slot first, and a held one logs once per reason the start before it in the order, which it waits
-// behind. After a rate limit the rest wait for the next poll, as a start reads GitHub; a ready issue's read is due again then. Writes
+// behind. After a rate limit, or while the GitHub budget is kept, the rest wait for the next poll, as a start reads GitHub; a ready issue's read is due again then. Writes
 // the order with each start's hold to order.json.
 function startAll(poll: Poll) {
   let before: string | undefined;
@@ -1035,7 +1034,7 @@ function startAll(poll: Poll) {
     let held: string | null = null, failed: string | null = null;
     if (ghRun.paused()) {
       if (s.work === 'ready') poll.issuesRead.delete(s.queued === undefined ? s.repo.toLowerCase() : QUEUE_READ);
-      held = `held: ${RATE_HELD}, it waits for the next poll`;
+      held = `held: GitHub calls paused ${ghRun.why()}, it waits for the next poll`;
     } else try { s.run((why) => { held = why; }); } catch (e) { failed = message(e); note(poll, s.at, failed, 'error'); }
     if (held && poll.seen.get(s.at) !== held) log(`${s.at}: ${held}${before ? `, behind ${before}` : ''}`);
     // An issue's first hold in this watcher run starts its queued phase (tasks.mts takes the first); its claim clears seen.
@@ -1352,7 +1351,7 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
   };
   for (const pr of prs) {
     // After a rate limit the rest of this poll leaves GitHub alone: the next poll reads the repository again.
-    if (ghRun.paused()) throw new Error('GitHub calls paused after a rate limit, the rest of this repository waits for the next poll');
+    if (ghRun.paused()) throw new Error(`GitHub calls paused ${ghRun.why()}, the rest of this repository waits for the next poll`);
     const at = `${repo}#${pr.number}`;
     try {
       const running = poll.running.has(key(repo, pr.number)) || poll.running.has(branchKey(repo, pr.headRefName));
@@ -2945,13 +2944,10 @@ async function run(level: LogLevel) {
   // At level error with the end lines, so a log at every level but off marks where each run starts.
   log('started', 'error');
   let before = rateLimits();
-  let userFile: string | undefined;
-  const machine = async () => { try { await checkMachine(memory.machine); } catch (e) { log(`machine check failed: ${message(e)}`, 'error'); } };
   for (;;) {
     try {
-      await machine();
+      try { await checkMachine(memory.machine); } catch (e) { log(`machine check failed: ${message(e)}`, 'error'); }
       const { cfg, repos, handled, unread, scopes } = cycle(memory);
-      userFile = cfg.files.user;
       self.scopes = scopes;
       listening.update(handled, unread);
       // Once at start, after the catch-up, then on the first poll after each cleanupTime; a failed run waits for the next one.
@@ -2965,20 +2961,15 @@ async function run(level: LogLevel) {
     // When the last poll ended, for `status`. The record names this process and its supervisor, as its start wrote them.
     self.polled = new Date().toISOString();
     try { writeJson(WATCHER, self); } catch (e) { log(`watcher.json not written: ${message(e)}`, 'error'); }
-    // A stretched sleep keeps the account's GitHub budget for workers and the owner: no event hint or `poll` ends it early. It runs in
-    // POLL steps, each with a poll's machine check and heartbeat, so a monitor does not take the wait for a dead watcher.
+    // A budget short of its reset holds every GitHub call for the wait pace gives, for workers and the owner; the polls go on, so
+    // workers are still checked and stopped, and the machine check and heartbeat run.
     const after = rateLimits();
     const wait = after ? pace(budgetsOf(before, after), Date.now()) : POLL;
     before = after;
     if (after) log(`GitHub budget: core ${after.core.remaining} of ${after.core.limit} left, GraphQL ${after.graphql.remaining} of ${after.graphql.limit}`, 'debug');
-    if (after && wait > POLL) log(`GitHub budget short: next poll in ${Math.ceil(wait / 60_000)} minutes, core ${after.core.remaining} of ${after.core.limit} left until ${new Date(after.core.reset).toISOString()}, GraphQL ${after.graphql.remaining} of ${after.graphql.limit} until ${new Date(after.graphql.reset).toISOString()}`, 'warn');
-    let rest = wait;
-    for (; rest > POLL; rest -= POLL) {
-      await wake.sleep(POLL, POLL);
-      await machine();
-      await heartbeat(userFile, memory.machine.incident !== null);
-    }
-    await wake.sleep(rest, wait > POLL ? rest : HINT_GAP);
+    if (after && wait > POLL && !ghRun.paused()) log(`GitHub budget short: no GitHub call for ${Math.ceil(wait / 60_000)} minutes, core ${after.core.remaining} of ${after.core.limit} left until ${new Date(after.core.reset).toISOString()}, GraphQL ${after.graphql.remaining} of ${after.graphql.limit} until ${new Date(after.graphql.reset).toISOString()}`, 'warn');
+    if (wait > POLL) ghRun.hold(Date.now() + wait);
+    await wake.sleep(POLL, HINT_GAP);
   }
 }
 

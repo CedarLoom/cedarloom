@@ -244,8 +244,8 @@ const RESERVE = 0.1;
 // One GitHub rate limit at the end of a poll: its limit, what is left until reset (epoch ms), and what the account spent during the poll.
 export type Budget = { limit: number; remaining: number; reset: number; spent: number };
 
-// The sleep before the next poll: POLL, or longer so that each budget left, less its reserve, lasts until its reset at spent per poll;
-// with nothing left above the reserve, until the reset.
+// How long after a poll the next poll that calls GitHub waits: POLL, or longer so that each budget left, less its reserve, lasts until
+// its reset at spent per such poll; with nothing left above the reserve, until the reset.
 export function pace(budgets: Budget[], now: number): number {
   return Math.max(POLL, ...budgets.map(({ limit, remaining, reset, spent }) => {
     const left = reset - now;
@@ -667,13 +667,21 @@ const RATE_WAIT = 60_000;
 const RATE_WAIT_MAX = 60 * 60_000;
 
 // gh calls through run that, after a rate limit, make no GitHub call until the wait has passed; log gets one line per limit, and
-// paused() says whether the wait still runs. A call that succeeds resets the wait.
+// paused() says whether the wait still runs, why() why: after a rate limit, or to keep the budget, which hold(at) sets until at. A call
+// that succeeds resets the wait.
 export function rateGate<A extends unknown[]>(run: (...args: A) => string, log: (line: string) => void, now: () => number = Date.now) {
   let until = 0;
   let wait = RATE_WAIT;
+  let reason = 'after a rate limit';
   const paused = () => now() < until;
+  const why = () => reason;
+  const hold = (at: number) => {
+    if (at <= until) return;
+    until = at;
+    reason = 'to keep the GitHub budget';
+  };
   const call = (...args: A) => {
-    if (paused()) throw new Error(`GitHub calls paused until ${new Date(until).toISOString()} after a rate limit`);
+    if (paused()) throw new Error(`GitHub calls paused until ${new Date(until).toISOString()} ${reason}`);
     try {
       const out = run(...args);
       wait = RATE_WAIT;
@@ -681,12 +689,13 @@ export function rateGate<A extends unknown[]>(run: (...args: A) => string, log: 
     } catch (e) {
       const first = String((e as { stderr?: unknown }).stderr || (e as Error).message).trim().split('\n')[0] ?? '';
       if (RATE_LIMIT.test(first)) {
-        until = now() + wait;
+        until = Math.max(until, now() + wait);
+        reason = 'after a rate limit';
         wait = Math.min(wait * 2, RATE_WAIT_MAX);
         log(`GitHub rate limit (${first}): no GitHub call until ${new Date(until).toISOString()}`);
       }
       throw e;
     }
   };
-  return Object.assign(call, { paused });
+  return Object.assign(call, { paused, why, hold });
 }
