@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.7.0](https://github.com/CedarLoom/app/compare/v0.6.0...v0.7.0) (2026-12-13)
+
+
+### Features
+
+* **ui:** a Bench view of pass rate against tokens per solved task ([#248](https://github.com/CedarLoom/app/issues/248)) ([b38e6a9](https://github.com/CedarLoom/app/commit/b38e6a92da9318112eeee423c95a5650b43b2094))
+* **ui:** a Cost view of tokens per merged change per host, model and job kind ([#244](https://github.com/CedarLoom/app/issues/244)) ([96fdc30](https://github.com/CedarLoom/app/commit/96fdc30909fe0b3fab457d08793cb75f2119ba2b))
+* **ui:** a Flow tab of cycle times, owner touches and jobs by kind ([#245](https://github.com/CedarLoom/app/issues/245)) ([616bbcc](https://github.com/CedarLoom/app/commit/616bbcc5b2012c22730c4fc7abd6a372ac789559))
+
 ## [0.6.0](https://github.com/CedarLoom/app/compare/v0.5.0...v0.6.0) (2026-12-12)
 
 
