@@ -317,7 +317,7 @@ msgstr "Zum Hauptinhalt springen"
 
 #. js-lingui-explicit-id
 msgid "ui.theme"
-msgstr "Dunkles Design"
+msgstr "{scheme, select, dark {Dunkles Design} other {Helles Design}}"
 
 #. js-lingui-explicit-id
 msgid "ui.board.column"

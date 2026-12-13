@@ -548,7 +548,7 @@
         }
       ]
     ],
-    "ui.theme": ["Dark theme"],
+    "ui.theme": [["scheme", "select", { "dark": ["Dark theme"], "other": ["Light theme"] }]],
     "ui.title": ["CedarLoom"],
     "ui.undo": ["Undo"],
     "ui.undo.apply": ["Undo this run"],

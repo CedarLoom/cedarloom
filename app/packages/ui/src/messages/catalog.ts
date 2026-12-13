@@ -221,7 +221,7 @@ export interface MessagePlaceholders {
   'ui.tasks.summary': 'rounds' | 'score' | 'toMerge' | 'tokens';
   'ui.tasks.tab': 'tab';
   'ui.tasks.trend': 'trend';
-  'ui.theme': never;
+  'ui.theme': 'scheme';
   'ui.title': never;
   'ui.undo': never;
   'ui.undo.apply': never;

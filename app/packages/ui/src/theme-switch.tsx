@@ -1,9 +1,9 @@
 import { Button, Kbd, useComputedColorScheme, useMantineColorScheme } from '@mantine/core';
-import { Moon } from 'lucide-react';
+import { Moon, Sun } from 'lucide-react';
 import { type ReactNode, useEffect, useEffectEvent } from 'react';
 import { text } from './message.ts';
 
-/** The dark theme on or off, also by the key t; until switched, the theme follows the system setting. */
+/** Switches to the other theme, also by the key t; until switched, the theme follows the system setting. */
 export const ThemeSwitch = ({ className }: { className: string }): ReactNode => {
   const { setColorScheme } = useMantineColorScheme();
   const scheme = useComputedColorScheme('light', { getInitialValueInEffect: false });
@@ -11,7 +11,8 @@ export const ThemeSwitch = ({ className }: { className: string }): ReactNode => 
   useEffect(() => {
     document.documentElement.dataset['theme'] = scheme;
   }, [scheme]);
-  const toggle = (): void => setColorScheme(scheme === 'dark' ? 'light' : 'dark');
+  const other = scheme === 'dark' ? 'light' : 'dark';
+  const toggle = (): void => setColorScheme(other);
   // @mantine/hooks is only @mantine/core's peer, so the key t is listened for here.
   const onKeyDown = useEffectEvent((event: KeyboardEvent): void => {
     const { target } = event;
@@ -31,16 +32,15 @@ export const ThemeSwitch = ({ className }: { className: string }): ReactNode => 
   return (
     <Button
       className={className}
-      variant={scheme === 'dark' ? 'light' : 'subtle'}
+      variant="subtle"
       color="gray"
       justify="flex-start"
-      leftSection={<Moon size={16} aria-hidden />}
+      leftSection={other === 'dark' ? <Moon size={16} aria-hidden /> : <Sun size={16} aria-hidden />}
       rightSection={<Kbd aria-hidden>t</Kbd>}
-      aria-pressed={scheme === 'dark'}
       aria-keyshortcuts="t"
       onClick={toggle}
     >
-      {text('ui.theme')}
+      {text('ui.theme', { scheme: other })}
     </Button>
   );
 };

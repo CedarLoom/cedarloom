@@ -559,7 +559,7 @@
         }
       ]
     ],
-    "ui.theme": ["Dunkles Design"],
+    "ui.theme": [["scheme", "select", { "dark": ["Dunkles Design"], "other": ["Helles Design"] }]],
     "ui.title": ["CedarLoom"],
     "ui.undo": ["Rückgängig machen"],
     "ui.undo.apply": ["Diesen Lauf rückgängig machen"],
