@@ -11,8 +11,8 @@ export type Work = (typeof WORK)[number];
 export const PRIORITY = ['high', 'normal', 'low'] as const;
 export type Priority = (typeof PRIORITY)[number];
 
-// queued: a ready issue's position in the owner's queue, before every issue not queued; tier: a ready issue's place by its labels and
-// files (ready.mts tier), 0 for other work; age: when its pull request or issue was opened (ISO), empty where there is none, which
+// queued: a ready issue's position in the owner's queue, before every issue not queued; tier: a ready issue's place by its priority
+// label (ready.mts tier), 0 for other work; age: when its pull request or issue was opened (ISO), empty where there is none, which
 // keeps the order the poll found them in.
 export type Start = { work: Work; queued?: number; priority: Priority; tier: number; age: string };
 const queued = (s: Start) => s.queued ?? Number.MAX_SAFE_INTEGER;

@@ -10,7 +10,7 @@ The keys live in the config the plugin's loader resolves ([Model map](plugins.md
 |---|---|---|---|
 | `merge` | all three | `false` | `true` or `false`. On only where the user or local config turns it on and no layer turns it off: a project `true` alone does not turn it on. |
 | `sensitivePaths` | all three | none | A list of paths, added up over the layers and to the built-in list. |
-| `hotFiles` | all three | none | A list of file paths from the repository root, each one literal file (no folder or wildcard), added up over the layers: at most one open pull request or starting issue changes each at a time ([Ready issues](watcher-start-order.md#ready-issues)). |
+| `hotFiles` | all three | none | A list of file paths from the repository root, each one literal file (no folder or wildcard), added up over the layers: a worker whose pull request changes one that another open pull request changes parks it as a draft ([Ready issues](watcher-start-order.md#ready-issues)). |
 | `trustedAuthors` | all three | none | A list of logins whose text counts and whose pull requests get follow-ups and may merge, added up over the layers: a login in the user config counts in every repository, so a login meant for one repository goes in that repository's layer. |
 | `alerts` | all three | `true` | `true` or `false`. On only while no layer turns it off, so the user, local or project config can turn it off. |
 | `resumeOnReply` | all three | `true` | `true` or `false`: whether your reply to a worker's question lifts `needs-owner` ([Reply](watcher-follow-ups.md#questions-and-replies)). On only while no layer turns it off. |
