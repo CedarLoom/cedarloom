@@ -2907,8 +2907,10 @@ async function run(level: LogLevel) {
   // On a stop and on a crash; a watcher killed hard leaves them to `stop` (the supervisor's process group) or to their 1-hour timeout.
   process.on('exit', listening.stopAll);
   const memory: Memory = { scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), readyLabelled: new Set(), labelers: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Map(), refused: new Set(), sessionSeen: new Map(), machine: { incident: null } };
-  const polled = Date.parse(readJson<Watcher | null>(WATCHER, null)?.polled ?? '');
-  if (!Number.isNaN(polled)) memory.polled = polled;
+  // The last poll of the watcher before stays in watcher.json until this one ends a poll, so a crash before then loses no unwatched time.
+  const last = readJson<Watcher | null>(WATCHER, null)?.polled;
+  const polled = Date.parse(last ?? '');
+  if (last !== undefined && !Number.isNaN(polled)) { memory.polled = polled; self.polled = last; }
   // `poll` wakes it as an event does, and its poll reads the ready issues too; with a handler Node also opens no inspector on the signal.
   process.on('SIGUSR1', () => { memory.asked = true; wake.hint(); });
   try { writeJson(WATCHER, self); } catch (e) { log(`watcher.json not written: ${message(e)}`, 'error'); }
@@ -3134,9 +3136,9 @@ function capCommand(target: string, value: string) {
 function wakeNow() {
   const w = readJson<Watcher | null>(WATCHER, null);
   if (!lead(w)) return { watcher: 'not running' };
-  // Only a watcher that ended a poll wrote polled, after it set its handler: in a process without one, Node opens its inspector. One
-  // the supervisor restarts has ended none yet.
-  if (!isUp(w) || w.polled === undefined) return { watcher: 'not woken: it has ended no poll since its start' };
+  // Only run() writes the watcher's own process (isUp), after it set its handler: in a process without one, Node opens its inspector.
+  // polled, a watcher's or the one before it's, is missing until the first poll ever ended.
+  if (!isUp(w) || w.polled === undefined) return { watcher: 'not woken: it has ended no poll yet' };
   try { process.kill(w.pid, 'SIGUSR1'); } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ESRCH') return { watcher: 'not running' }; throw e; }
   return { watcher: 'woken', pid: w.pid };
 }
