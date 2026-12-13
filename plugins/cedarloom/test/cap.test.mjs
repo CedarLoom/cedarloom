@@ -54,14 +54,15 @@ const GIT = ['/usr/bin/git', '/usr/local/bin/git', '/opt/homebrew/bin/git'].find
 writeFileSync(join(bin, 'git'), `#!/bin/sh\ncase " $* " in *" fetch "*) exit 0 ;; esac\nexec '${GIT}' "$@"\n`, { mode: 0o755 });
 process.env.PATH = `${bin}:${process.env.PATH}`;
 
-// A runtime adapter: job <id> runs in /w/<id>; it records each stop and each start with its brief.
+// A runtime adapter: job <id> runs in /w/<id>; it records each stop, and each start (by its branch) and continue (by the job it
+// continues) with its brief.
 const stops = join(root, 'stops.log'), starts = join(root, 'starts.jsonl');
 const runtime = join(root, 'adapter.mjs');
 writeFileSync(runtime, `import { appendFileSync, readFileSync } from 'node:fs';
 const args = process.argv.slice(2);
 if (args[0] === 'stop') appendFileSync(${JSON.stringify(stops)}, args[1] + '\\n');
-if (args[0] === 'start') appendFileSync(${JSON.stringify(starts)}, JSON.stringify({ branch: args[args.indexOf('--branch') + 1], brief: readFileSync(args[args.indexOf('--brief-file') + 1], 'utf8') }) + '\\n');
-console.log(JSON.stringify(args[0] === 'start' ? { job: 'started' } : args[0] === 'status' ? { job: args[1], status: 'running', result: null, worktree: '/w/' + args[1] } : { job: args[1], stopped: true, removed: true, kept: [] }));
+if (args[0] === 'start' || args[0] === 'continue') appendFileSync(${JSON.stringify(starts)}, JSON.stringify({ run: args[0], of: args[0] === 'start' ? args[args.indexOf('--branch') + 1] : args[1], brief: readFileSync(args[args.indexOf('--brief-file') + 1], 'utf8') }) + '\\n');
+console.log(JSON.stringify(args[0] === 'start' || args[0] === 'continue' ? { job: 'started' } : args[0] === 'status' ? { job: args[1], status: 'running', result: null, worktree: '/w/' + args[1] } : { job: args[1], stopped: true, removed: true, kept: [] }));
 `);
 mkdirSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom'), { recursive: true });
 writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ runtime, merge: false, watch: { repos: { 'o/a': { path: clone } } } }));
@@ -145,7 +146,8 @@ test('cap restarts: on a pull request whose worker the watcher stopped past its 
   let jobs;
   try { jobs = poll(); } finally { process.env.HOME = home; }
   const begun = readFileSync(starts, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l));
-  assert.deepEqual(begun.map((s) => s.branch), ['feat/5-x']);
+  // The follow-up continues in the stopped worker's worktree.
+  assert.deepEqual(begun.map((s) => [s.run, s.of]), [['continue', 'k5']]);
   assert.match(begun[0].brief, /\bpass 3000\b/);
   assert.ok(jobs.some((j) => j.job === 'started' && j.pr === 5 && j.followUp), JSON.stringify(jobs));
 });
