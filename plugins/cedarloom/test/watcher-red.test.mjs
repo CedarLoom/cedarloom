@@ -17,6 +17,8 @@ const RED = 'b'.repeat(40);
 const HEAD = 'c'.repeat(40);
 const FIX_HEAD = 'e'.repeat(40);
 const STALE_HEAD = 'f'.repeat(40);
+// A head whose comparison with RED fails.
+const UNCOMPARED_HEAD = '1'.repeat(40);
 // gh: o/r's default branch is red at RED, o/a's is green and o/a has pull request #1 with a failed check; o/r's owner issue #4 is open
 // and no pull request has a red fix branch. Each call is logged with its input on one line (only shell builtins: PATH holds bin alone).
 const bin = join(root, 'bin');
@@ -51,6 +53,7 @@ case "$*" in
   "pr list -R o/r --state open"*) while IFS= read -r l || [ -n "$l" ]; do printf '%s\\n' "$l"; done < '${prsFile}' ;;
   "api repos/o/r/compare/${RED}...${FIX_HEAD}?per_page=1 --jq .status") echo ahead ;;
   "api repos/o/r/compare/${RED}...${STALE_HEAD}?per_page=1 --jq .status") echo diverged ;;
+  "api repos/o/r/compare/${RED}...${UNCOMPARED_HEAD}?per_page=1 --jq .status") echo 'HTTP 502: Bad Gateway' >&2; exit 1 ;;
   "api repos/o/r/commits/"*" --jq .commit.committer.date") echo 2026-12-09T00:00:00Z ;;
   "api repos/o/r/actions/runs?branch=main&"*) while IFS= read -r l; do echo "$l"; done < '${runsFile}' ;;
   *'in:title "Workflow failed"'*|'issue list -R o/r --state open --search in:title "Main red at" '*) while IFS= read -r l || [ -n "$l" ]; do printf '%s\\n' "$l"; done < '${issuesFile}' ;;
@@ -235,6 +238,13 @@ test('watcher red default branch: adopts a green fix pull request containing the
     assert.ok(adopted.lines.includes('o/r#3: wait: green, merges once still green 3 minutes after it was first seen green'), adopted.lines.join('\n'));
     assert.ok(adopted.lines.includes('o/r#2: wait: main is red at bbbbbbb, only its fix merges'), adopted.lines.join('\n'));
     assert.ok(!adopted.lines.some((l) => l.includes('the fix of red')), adopted.lines.join('\n'));
+
+    // A new head of the adopted pull request that could not be compared with RED neither passes the red hold nor starts a fix worker.
+    writeFileSync(prsFile, JSON.stringify([pr(2, STALE_HEAD), pr(3, UNCOMPARED_HEAD)]));
+    const uncompared = run(new Map(), adopted.mem);
+    assert.ok(uncompared.lines.includes("o/r main: red at bbbbbbb, merges held, the fix waits: a pull request's head was not compared with bbbbbbb"), uncompared.lines.join('\n'));
+    assert.ok(uncompared.lines.includes('o/r#3: wait: main is red at bbbbbbb, only its fix merges'), uncompared.lines.join('\n'));
+    assert.doesNotMatch(uncompared.gh, /cedarloom\/red-bbbbbbb/);
 
     // If the adopted pull request fails a check, adoption drops and the fix worker queues as today.
     writeFileSync(prsFile, JSON.stringify([pr(2, STALE_HEAD), pr(3, FIX_HEAD, 'FAILURE')]));

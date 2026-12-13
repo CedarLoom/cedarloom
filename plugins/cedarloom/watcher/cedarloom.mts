@@ -610,11 +610,13 @@ const markRed = (red: Memory['red'], repo: string, oid: string | null) => {
 // The fix of repo's default branch base, red at oid (its entry in poll.red). Runs that failed outside the code only are rerun once:
 // the runs are read until that is decided, and a rerun still running decides whether the commit stays red. Then the owner issue,
 // written again only when its text changes: while the repository is paused, it is all; when an open pull request already fixes oid
-// (adoptRed), the watcher adopts it as the fix instead of starting a worker, and drops it again if it fails a check or closes; when
+// (adoptRed), the watcher adopts it as the fix instead of starting a worker, and drops it again if it fails a check or closes; a
+// pull request whose head could not be compared with oid defers the fix to the next poll and keeps the adopted one for it; when
 // no build candidate can run a worker, the owner issue is all. Else one fix worker on cedarloom/red-<sha> from base, once the fix of
 // an earlier red commit has ended and its pull request is closed, queued first in the start order (startAll); a fix without room
-// holds every start after it (admitted).
-function fixRed(repo: string, base: string, oid: string, clone: () => string, build: Build, paused: boolean, prs: Pr[], owners: string[], poll: Poll) {
+// holds every start after it (admitted). Returns the number of the pull request adopted as the fix in this poll, which alone passes
+// the red hold, or null.
+function fixRed(repo: string, base: string, oid: string, clone: () => string, build: Build, paused: boolean, prs: Pr[], owners: string[], poll: Poll): number | null {
   const at = `${repo} ${base}`;
   const red = `red at ${oid.slice(0, 7)}, merges held`;
   const mark = poll.red.get(repo.toLowerCase()) ?? { oid };
@@ -626,8 +628,8 @@ function fixRed(repo: string, base: string, oid: string, clone: () => string, bu
       rerunning = newest.some((r) => r.run_attempt > 1 && r.status !== 'completed');
       if (!rerunning) reran = rerunAll(repo, infraReruns(rerunLogs(repo, failedRuns(repo, newest))), poll, at);
     } catch (e) { note(poll, `${at} runs`, `not read: ${message(e)}`, 'warn'); }
-    if (rerunning) return note(poll, at, `${red}, a rerun runs`);
-    if (reran.length) return log(`${at}: ${red}, reran ${reran.map((r) => `${r.name} (${r.id})`).join(', ')}: the runs failed outside the code`);
+    if (rerunning) { note(poll, at, `${red}, a rerun runs`); return null; }
+    if (reran.length) { log(`${at}: ${red}, reran ${reran.map((r) => `${r.name} (${r.id})`).join(', ')}: the runs failed outside the code`); return null; }
     mark.checked = true;
   }
   const issue = (state: RedState) => {
@@ -637,8 +639,11 @@ function fixRed(repo: string, base: string, oid: string, clone: () => string, bu
   };
   if (paused) {
     delete mark.adopted;
-    return note(poll, at, `${red}, no fix: ${PAUSED}, owner issue #${issue({ paused: true })}`);
+    note(poll, at, `${red}, no fix: ${PAUSED}, owner issue #${issue({ paused: true })}`);
+    return null;
   }
+  // Whether a pull request's head was not compared with oid in this poll: not known to contain it, nor known not to.
+  let unknown = false;
   const contains = (pr: Pr) => {
     if (!COMMIT.test(pr.headRefOid) || pr.headRefOid === oid) return false;
     const cached = mark.contains?.get(pr.headRefOid);
@@ -651,21 +656,31 @@ function fixRed(repo: string, base: string, oid: string, clone: () => string, bu
     } catch (e) {
       if (ghRun.paused()) throw e;
       note(poll, `${repo}#${pr.number} compare`, `not compared with ${oid.slice(0, 7)}: ${message(e)}`);
+      unknown = true;
       return false;
     }
   };
   const adopted = adoptRed(prs, { base, self: poll.self ?? '', codeOwners: owners, ...(mark.adopted === undefined ? {} : { current: mark.adopted }), contains });
   if (adopted) {
     mark.adopted = adopted.number;
-    return note(poll, at, `${red}, adopted #${adopted.number} as the fix, owner issue #${issue({ adopted: adopted.number })}`);
+    note(poll, at, `${red}, adopted #${adopted.number} as the fix, owner issue #${issue({ adopted: adopted.number })}`);
+    return adopted.number;
+  }
+  if (unknown) {
+    note(poll, at, `${red}, the fix waits: a pull request's head was not compared with ${oid.slice(0, 7)}`, 'warn');
+    return null;
   }
   delete mark.adopted;
   if (!build.candidates.some((c) => runs(c.host, poll.cfg.workerPermissionMode) && !poll.refused.has(c.host))) {
     const none = `models.build names no candidate whose host runs a worker in workerPermissionMode ${poll.cfg.workerPermissionMode} and has not refused one since the watcher started`;
-    return note(poll, at, `${red}, no fix: ${none}, owner issue #${issue({ none })}`);
+    note(poll, at, `${red}, no fix: ${none}, owner issue #${issue({ none })}`);
+    return null;
   }
   const before = poll.jobs.find((j) => j.repo.toLowerCase() === repo.toLowerCase() && j.red !== undefined && j.red !== oid && (!j.handled || (j.pr !== undefined && prs.some((pr) => pr.number === j.pr))));
-  if (before) return note(poll, at, `${red}, the fix waits for the fix of ${before.red?.slice(0, 7)}${before.pr === undefined ? `, worker ${before.job}` : `, #${before.pr}`}`);
+  if (before) {
+    note(poll, at, `${red}, the fix waits for the fix of ${before.red?.slice(0, 7)}${before.pr === undefined ? `, worker ${before.job}` : `, #${before.pr}`}`);
+    return null;
+  }
   const branch = `cedarloom/red-${oid.slice(0, 7)}`;
   // The issue first: the brief names it, so the fix's pull request closes it.
   const n = issue({ branch });
@@ -685,6 +700,7 @@ function fixRed(repo: string, base: string, oid: string, clone: () => string, bu
       note(poll, at, `${red}, fix worker ${job.job} started on ${branch}, owner issue #${n}`);
     } catch (e) { hold(`${red}, fix not started: ${message(e)}`); }
   });
+  return null;
 }
 
 // The end of a red fix worker that has no pull request yet: its owner issue links the pull request it opened, else says it ended
@@ -1223,11 +1239,11 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
     } catch (e) { note(poll, `${repo} ${base} red issues`, `not closed: ${message(e)}`, 'warn'); }
   }
   const ofRepo = (j: Job) => j.repo.toLowerCase() === repo.toLowerCase();
+  let adoptedRed: number | null = null;
   if (red !== null && !poll.red.get(repo.toLowerCase())?.fixed && !poll.jobs.some((j) => ofRepo(j) && j.red === red)) {
-    try { fixRed(repo, base, red, clone, cfg.models.build, paused, prs, owners, poll); } catch (e) { note(poll, `${repo} ${base}`, `red at ${red.slice(0, 7)}, merges held, fix not started: ${message(e)}`, 'error'); }
+    try { adoptedRed = fixRed(repo, base, red, clone, cfg.models.build, paused, prs, owners, poll); } catch (e) { note(poll, `${repo} ${base}`, `red at ${red.slice(0, 7)}, merges held, fix not started: ${message(e)}`, 'error'); }
   }
   const redFixes = red === null ? [] : poll.jobs.filter((j) => ofRepo(j) && j.red !== undefined).map((j) => j.branch);
-  const adoptedRed = red === null ? null : (poll.red.get(repo.toLowerCase())?.adopted ?? null);
 
   // Each base branch's signature rule, read once per poll and only for a pull request that GitHub blocks or a follow-up.
   const signed = new Map<string, boolean>();
