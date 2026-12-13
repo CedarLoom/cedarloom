@@ -1,6 +1,6 @@
 # Watcher: scheduled work
 
-This page states the work the [watcher](watcher.md) does on a clock rather than per pull request: the scheduled audits, the security alert reads, the daily cleanup and the machine checks before each poll. The other watcher pages: [the overview](watcher.md), [start order and limits](watcher-start-order.md), [follow-ups and merges](watcher-follow-ups.md), [config](watcher-config.md).
+This page states the work the [watcher](watcher.md) does on a clock rather than per pull request: the scheduled audits, the leftover runs, the security alert reads, the daily cleanup and the machine checks before each poll. The other watcher pages: [the overview](watcher.md), [start order and limits](watcher-start-order.md), [follow-ups and merges](watcher-follow-ups.md), [config](watcher-config.md).
 
 ## Scheduled runs
 
@@ -17,6 +17,20 @@ The watcher runs the audits that `schedules` switches on ([Config](watcher-confi
 - **Report.** A run that ends done with a summary in its result file leaves one issue labelled `needs-owner`, titled `CedarLoom maintain audit` or `CedarLoom backlog audit`, which quotes the summary (cut at 60,000 characters). While an issue of that title that the watcher opened is still open, the next report goes there as a comment and the label goes on again, so a run never opens a second one. Run the part you approve in a session (`/cedarloom:maintain`, `/cedarloom:backlog`), then close the issue.
 - **Time limit.** A run that runs longer than `scheduleHours` is stopped through the adapter, also when its status cannot be read or its stop fails (both logged).
 - **Failure.** A run that fails, is stopped, runs out of time or waits for an answer (it is stopped then) files nothing: the log says why in one line, and it runs again on its next trigger. So does a report that cannot be filed.
+
+## Leftover runs
+
+Usage room that an account's next 7-day reset would discard costs nothing. The watcher spends it on one [bench](plugins.md#bench) run or one batch of [rubric scores](monitor.md#rubric-scores), never on room its build workers could use. `leftover.mts` holds the rules.
+
+- **Switches.** A bench run needs `features.bench`, a scoring batch `features.judge`, in the user config ([Features](plugins.md#features)). Both are off by default, and then the watcher starts neither.
+- **Room.** The room is the signed-in account's 7-day window on the run's host: Claude Code for the bench, the judge's host for a batch. It counts the points left under the account's weekly line, less what the build workers could use before the reset. They count at the most that can run (`maxWorkers`, else `host.json`'s, else the machine's cores), each at the measured 7-day burn per worker-hour. Unknown usage or an unmeasured burn counts as no room.
+- **Fit.** A run starts only when it ends before the reset and its burn over its hours fits in that room. A bench run counts 1.5 hours per task run, one run per task and configuration. A scoring batch counts one hour.
+- **Once.** Each kind runs once per 7-day window. A bench run goes before a scoring batch; one leftover run runs at a time.
+- **After all other work.** It starts only on a poll where no start in the [start order](watcher-start-order.md#start-order) waits, and only with room under the [worker cap](watcher-start-order.md#worker-cap).
+- **Bench run.** It runs `bench.mts run` on the user's `default` suite with `--k 1`, in the watcher's clone of the repository its task titles name (`owner/repo#n`, as `cedarloom bench add` writes them). That repository must be watched. Without such a suite there is no bench run, and the log says why.
+- **New model.** A Claude model that the plugin's `models.json` gains in its grade table, while `features.bench` is on, waits for one bench run. That run takes the suite with each configuration on the new model, and uses the window's bench run. The first read records the models only.
+- **Scoring batch.** It runs `score.mts` with its defaults: the sampled jobs of the last 7 days not yet graded.
+- **Process.** Each run is a process group of its own, with its output in `leftover.log` in the state folder. `leftover.json` keeps the models seen, the models waiting, each kind's last reset used and the running run. A run still running at the reset is stopped with `SIGTERM`.
 
 ## Security alerts
 
@@ -74,6 +88,8 @@ A machine incident is reported by the machine itself, so a crashed watcher, a sl
 
 ## Limits
 
+- A leftover run's workers do not count toward the worker cap, so build workers can start beside it. Its 5-hour use and a model's own weekly window are not checked: a bench run that reaches a limit stops there.
+- A leftover run keeps running when the watcher stops, and is found again on its next start.
 - A scheduled run starts on a poll, up to 10 minutes after its time.
 - A scheduled run starts in a new worktree, so the maintain skill's knowledge base and the backlog skill's ledger start empty each time: each run reads the whole repository or backlog again.
 - The backlog run reads only text whose author has write access to the repository, the rule of [ready issues](watcher-start-order.md#ready-issues): its fetch (`bl fetch --trusted-only` of the backlog skill) drops the title, body and comments of an outsider's issue, which the run and its report name by number only, and the body of an outsider's comment. The session still has your gh login, so only its brief keeps it from reading an issue with gh directly, and its report goes out unreviewed.

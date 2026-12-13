@@ -42,8 +42,8 @@ The plugin has one `features` block in `cedarloom.json`. Each feature switches o
 | `guard` | on | the [GitHub guard](#github-guard) hook |
 | `away` | on | the [terminal-questions](#terminal-questions) hook: the question-tool switch and `/cedarloom:away` |
 | `scores` | on | the usage scan's count of repeated tool calls and the efficiency part of the [task score](monitor.md#task-scores); it makes no model call |
-| `judge` | off | the [rubric scores](monitor.md#rubric-scores): `score.mts` grades a sample of finished jobs with a model, which spends your usage |
-| `bench` | off | the [bench](#bench): `cedarloom bench run` runs workers on a suite's tasks, which spends your usage |
+| `judge` | off | the [rubric scores](monitor.md#rubric-scores): `score.mts` grades a sample of finished jobs with a model, which spends your usage; the watcher runs a batch on [leftover room](watcher-scheduled.md#leftover-runs) |
+| `bench` | off | the [bench](#bench): `cedarloom bench run` runs workers on a suite's tasks, which spends your usage; the watcher runs one on [leftover room](watcher-scheduled.md#leftover-runs) |
 | `improve` | off | the tune skill's [improvement step](monitor.md#improvements): it groups the week's failures by cause and opens at most three draft pull requests in the CedarLoom repository |
 
 - The block sits in the user config (`$XDG_CONFIG_HOME/cedarloom/cedarloom.json`, `~/.config/cedarloom/cedarloom.json` when that variable is unset or not absolute), in its `repos["<owner/repo>"]` section (the local config) and in the project config (`cedarloom.json`). Each feature comes from the last layer that sets it.
@@ -296,7 +296,7 @@ Every switch except the features and one environment variable is a Claude Code s
 
 ## Bench
 
-`cedarloom bench run [<suite>] [--k <n>] [--compare <version>]`, run in a clone, runs the plugin's `bench.mts`. It runs each task of the suite in each of its configurations `k` times (3 by default) and prints a matrix of tasks by configurations. It needs `features.bench`, which only the user or local config turns on: every run is a worker that spends your usage.
+`cedarloom bench run [<suite>] [--k <n>] [--compare <version>]`, run in a clone, runs the plugin's `bench.mts`. It runs each task of the suite in each of its configurations `k` times (3 by default) and prints a matrix of tasks by configurations. It needs `features.bench`, which only the user or local config turns on: every run is a worker that spends your usage. The watcher also runs your `default` suite on usage room a reset would discard ([Leftover runs](watcher-scheduled.md#leftover-runs)).
 
 - The suite is a JSON file (also valid YAML 1.2), a path from the current folder, by default the file `suite.json` in the repository's `bench` folder. It uses the [Open Factory Spec](https://github.com/warpdotdev/open-factory-spec) names: `name`, `configurations`, `tasks` and an optional `tokenCap` (2,000,000 by default). Each task holds `title`, `prompt`, `successCriteria` (its checks, shell commands), `startingRepoRefs` (one commit of the repository) and optional `tags`. The bench refuses a suite with a wrong or missing field, naming each.
 - A configuration is `host`, `model`, optional `effort`, `variant` and optional `version`. The host is `claude` alone: Claude Code streams each message's tokens, which the cap needs. The variant `full` (the default) runs Claude Code with the settings a plain runtime worker gets (CedarLoom and the user config's `workers.plugins` on, every other plugin off), your user config and `workerPermissionMode`. Unlike the plain runtime, it does not resume a session that ended with a running subagent. Each other variant switches off one layer and keeps the rest: `no-ponytail` drops the ponytail plugin from `workers.plugins`, `no-rules` sets `features.rules` to `false` in the run's user config, and `no-review` asks the worker in its prompt to skip the workflow's review and fix steps, which nothing enforces.

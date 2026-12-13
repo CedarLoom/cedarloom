@@ -122,6 +122,12 @@ export function compared(suite: Suite, version: string): Suite {
   return { ...suite, configurations };
 }
 
+// The suite of a bench run for model: each configuration on model, each once.
+export function withModel(suite: Suite, model: string): Suite {
+  const configurations = suite.configurations.map((c) => ({ ...c, model })).filter((c, i, all) => all.findIndex((o) => sameConfiguration(o, c)) === i);
+  return { ...suite, configurations };
+}
+
 // The harness of a run in variant, from the full one: the user config the run's hooks read, the worker plugins (the user config's
 // workers.plugins) and the prompt. Each variant switches off one layer and keeps the rest as full has it.
 export function harness(variant: Variant, user: Doc, plugins: string[], prompt: string): { user: Doc; plugins: string[]; prompt: string } {
@@ -472,6 +478,13 @@ function suiteDoc(file: string): Doc | null {
   try { doc = JSON.parse(source); } catch (e) { throw new Error(`${file}: ${(e as Error).message}`); }
   suiteOf(doc, file);
   return doc as Doc;
+}
+
+// The user's suite of name, checked by suiteOf; null when there is none.
+export function userSuite(name: string, env: Env = process.env): { file: string; suite: Suite } | null {
+  const file = join(suiteFolder('user', env), `${name}.json`);
+  const doc = suiteDoc(file);
+  return doc === null ? null : { file, suite: suiteOf(doc, file) };
 }
 
 // Writes doc to file once suiteOf accepts it, through a temporary file and a rename.
