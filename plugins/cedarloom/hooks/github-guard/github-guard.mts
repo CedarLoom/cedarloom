@@ -1,6 +1,7 @@
 // PreToolUse guard for Bash, Monitor and PowerShell: refuses the gh calls that are the owner's to make on GitHub (admin settings,
 // merges outside the merge path, releases, the gh token). It fails open: it refuses only what it recognizes, and an error of its
-// own lets the call through. A config that cannot load fails closed: the guard runs as if on, lets no dispatch through and says why.
+// own lets the call through. A command it cannot read within its budget it refuses. A config that cannot load fails closed: the
+// guard runs as if on, lets no dispatch through and says why.
 // It stops a mistaken session, not one that works around it. Off while the feature guard is off.
 import { realpathSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -48,15 +49,26 @@ const RELEASE = 'a release';
 const ADMIN = 'a GitHub admin operation';
 const TOKEN = 'a command that prints or changes the gh token';
 
-// A mutation field: its name after the word mutation, followed by its arguments.
-const MERGE_MUTATIONS = /\bmutation\b[\s\S]*\b(mergePullRequest|mergeBranch|enablePullRequestAutoMerge|dismissPullRequestReview)\s*\(/;
-const ADMIN_MUTATIONS = /\bmutation\b[\s\S]*\b((create|update|delete)BranchProtectionRule|(create|update|delete)RepositoryRuleset|updateRepository|(un)?archiveRepository)\s*\(/;
+// A mutation field: its name, after the word mutation, followed by its arguments.
+const MUTATION = /\bmutation\b/;
+const MERGE_MUTATIONS = /\b(mergePullRequest|mergeBranch|enablePullRequestAutoMerge|dismissPullRequestReview)\s*\(/;
+const ADMIN_MUTATIONS = /\b((create|update|delete)BranchProtectionRule|(create|update|delete)RepositoryRuleset|updateRepository|(un)?archiveRepository)\s*\(/;
 // The settings directly below repos/<owner>/<repo>/ that a write changes.
 const ADMIN_PARTS = new Set(['transfer', 'rulesets', 'collaborators', 'invitations', 'hooks', 'keys', 'environments', 'pages', 'vulnerability-alerts', 'automated-security-fixes', 'private-vulnerability-reporting']);
 const ORG_PARTS = new Set(['secrets', 'variables', 'rulesets', 'hooks', 'members', 'memberships', 'outside_collaborators', 'invitations', 'teams', 'actions']);
 // gh api options that take a value as the next word.
 const API_VALUES = new Set(['-H', '--header', '-q', '--jq', '-t', '--template', '--cache', '-p', '--preview', '--hostname']);
 const API_BODY = /^(-f|-F|--field|--raw-field|--input)$/;
+
+// The characters the readings of one tool command may scan in all. A body is read again from each substitution and an unclosed
+// quote reads to the line's end on each row, quadratic in their number: a command over the budget is refused before the readings
+// exhaust the memory or the hook's time.
+const BUDGET = 2_000_000;
+let scanned = 0;
+const OVER = new Error('over budget');
+const charge = (n: number) => {
+  if ((scanned += n) > BUDGET) throw OVER;
+};
 
 type Sub = { text: string; skip: boolean };
 type Doc = { delim: string; strip: boolean; quoted: boolean; body: string };
@@ -69,6 +81,7 @@ type Doc = { delim: string; strip: boolean; quoted: boolean; body: string };
 // unquoted body read as commands. An unclosed quote takes the rest of its row as its word, so an apostrophe in a here-document
 // body hides no later row.
 function commands(line: string, subs: Sub[], shell: Reading, skip: boolean): string[][] {
+  charge(line.length);
   const out: string[][] = [];
   let words: string[] = [];
   let word = '';
@@ -78,6 +91,8 @@ function commands(line: string, subs: Sub[], shell: Reading, skip: boolean): str
   let dollar = false;
   let redirection = false;
   let operator = 0;
+  // tail: the last three characters of the word's operator run, all that open reads: a test of the whole word copies it each time.
+  let tail = '';
   let target = false;
   let delimiter = false;
   let strip = false;
@@ -126,7 +141,7 @@ function commands(line: string, subs: Sub[], shell: Reading, skip: boolean): str
     words = [];
   };
   // The word is a redirection that ends in an operator character matching last, with no quoted part (an empty quote adds none).
-  const open = (last: RegExp) => redirection && !quoted && operator === word.length && last.test(word);
+  const open = (last: RegExp) => redirection && !quoted && operator === word.length && last.test(tail);
   const rowEnd = (from: number) => { const n = line.indexOf('\n', from); return n < 0 ? line.length : n; };
   // Takes the bodies of the pending here-documents out of the line from the row start from on; returns where the next row starts.
   // A body ends before the first row equal to its delimiter, with its leading tabs stripped after <<-.
@@ -148,7 +163,7 @@ function commands(line: string, subs: Sub[], shell: Reading, skip: boolean): str
       }
       doc.body = line.slice(start, stop);
     }
-    docs.push(...pending);
+    for (const doc of pending) docs.push(doc);
     pending = [];
     return from;
   };
@@ -164,6 +179,7 @@ function commands(line: string, subs: Sub[], shell: Reading, skip: boolean): str
         word += line[j] ?? '';
       }
       if (j >= line.length) {
+        charge(j - i);
         const stop = rowEnd(i);
         word = word.slice(0, Math.max(0, word.length - (line.length - stop)));
         j = stop - 1;
@@ -195,7 +211,10 @@ function commands(line: string, subs: Sub[], shell: Reading, skip: boolean): str
         }
         word += line[j];
       }
-      if (j >= line.length) j = rowEnd(i) - 1;
+      if (j >= line.length) {
+        charge(j - i);
+        j = rowEnd(i) - 1;
+      }
       quoted = true;
       i = j;
     } else if (c === '\\') {
@@ -215,15 +234,18 @@ function commands(line: string, subs: Sub[], shell: Reading, skip: boolean): str
       while (i + 1 < line.length && line[i + 1] !== '\n') i++;
     } else if (c === '<' || c === '>') {
       // >> << <<< <> stay one operator.
-      if (!open(/[<>]$/)) {
+      const joined = open(/[<>]$/);
+      if (!joined) {
         if (quoted || redirection || !shell.prefix.test(word)) end();
         redirection = true;
       }
       word += c;
       operator = word.length;
+      tail = ((joined ? tail : '') + c).slice(-3);
     } else if ((c === '&' && open(/[<>]$/)) || (c === '|' && open(shell.zsh ? />&?$/ : />$/))) {
       word += c;
       operator = word.length;
+      tail = (tail + c).slice(-3);
     } else if (c === '&' && shell.amp && line[i + 1] === '>') {
       end();
       word = c;
@@ -240,7 +262,10 @@ function commands(line: string, subs: Sub[], shell: Reading, skip: boolean): str
       // ${ ... } other than ${name} may hold a << that is no here-document, or run commands (ksh's ${ cmd; }).
       if (c === '$' && line[i + 1] === '{' && !/^\$\{[A-Za-z_][A-Za-z0-9_]*\}/.test(line.slice(i, i + 80))) code = true;
       word += c;
-      if (more) operator = word.length;
+      if (more) {
+        operator = word.length;
+        tail = (tail + c).slice(-3);
+      }
     }
   }
   cut();
@@ -249,9 +274,9 @@ function commands(line: string, subs: Sub[], shell: Reading, skip: boolean): str
   if (found.some((sub) => /['"\\`#]|<<|\bcase\b/.test(sub.text))) keep = true;
   for (const doc of docs) {
     if (code || keep) for (const words of commands(doc.body, subs, shell, false)) out.push(words);
-    // The shell runs each substitution in an unquoted body; reading from its start keeps a quote before it from hiding it.
-    // shortcut: each read runs to the body's end, quadratic in the substitutions (1,500 take 4 s); bound it when such bodies occur.
-    else if (!doc.quoted) for (const m of doc.body.matchAll(/\$[({]|`/g)) for (const words of commands(doc.body.slice(m.index + m[0].length), subs, shell, false)) out.push(words);
+    // The shell runs each substitution in an unquoted body; reading from its start keeps a quote before it from hiding it. ${name}
+    // runs nothing, and a later substitution has its own read. Each read runs to the body's end, quadratic: BUDGET bounds it.
+    else if (!doc.quoted) for (const m of doc.body.matchAll(/\$\(|\$\{(?![A-Za-z_][A-Za-z0-9_]*\})|`/g)) for (const words of commands(doc.body.slice(m.index + m[0].length), subs, shell, false)) out.push(words);
   }
   return out;
 }
@@ -296,7 +321,8 @@ function ghCalls(words: string[], depth: number): string[][] {
     return flag > 0 ? guardLine(rest.slice(flag + 1).join(' '), depth + 1, false) : [];
   }
   if (SHELLS.has(name)) {
-    const flag = rest.findIndex((w, k) => k > 0 && /^-[A-Za-z]*c[A-Za-z]*$/.test(w));
+    // Letters, then includes: one regex with c between two letter runs backtracks quadratically on a long word.
+    const flag = rest.findIndex((w, k) => k > 0 && /^-[A-Za-z]*$/.test(w) && w.includes('c'));
     const script = rest[flag + 1] === '--' ? rest[flag + 2] : rest[flag + 1];
     return flag > 0 && script !== undefined ? guardLine(script, depth + 1, false) : [];
   }
@@ -340,8 +366,8 @@ function positionals(args: string[], values: boolean) {
   return { words, help: help.has('--help=') ? new Set<string>() : help, rest: args.filter((_, k) => k !== first) };
 }
 
-// The category of a gh api call, or null. graphql is judged on the whole tool command, so a query in a here-document counts too.
-function api(args: string[], whole: string) {
+// The category of a gh api call, or null. graphql: the category of a graphql call of this tool command.
+function api(args: string[], graphql: string | null) {
   let method = '';
   let body = false;
   let endpoint = '';
@@ -358,7 +384,7 @@ function api(args: string[], whole: string) {
   }
   const parts = endpoint.toLowerCase().replace(/^https?:\/\/[^/]+/, '').split('?')[0]?.split('/').filter(Boolean) ?? [];
   if (parts[0] === 'api' && parts[1] === 'v3') parts.splice(0, 2);
-  if (parts.join('/') === 'graphql') return MERGE_MUTATIONS.test(whole) ? MERGE : ADMIN_MUTATIONS.test(whole) ? ADMIN : null;
+  if (parts.join('/') === 'graphql') return graphql;
   if ((method || (body ? 'POST' : 'GET')) === 'GET') return null;
   if (parts[0] === 'orgs') return parts.length === 2 || parts.some((p) => ORG_PARTS.has(p)) ? ADMIN : null;
   if (parts[0] !== 'repos') return null;
@@ -369,24 +395,27 @@ function api(args: string[], whole: string) {
   return first === undefined || ADMIN_PARTS.has(first) || secrets || (first === 'branches' && parts.includes('protection')) ? ADMIN : null;
 }
 
+// Whether a gh auth status flag, without its =value, shows the token: --show-token, or -t among short flags.
+const token = (flag: string) => flag === '--show-token' || (/^-[a-z]+$/.test(flag) && flag.includes('t'));
+
 // The category of one reading of a gh call, or null.
-function judge({ words, help, rest }: ReturnType<typeof positionals>, whole: string) {
+function judge({ words, help, rest }: ReturnType<typeof positionals>, graphql: string | null) {
   const [group, sub, third] = words;
   // shortcut: -h is --hostname in gh auth and --homepage in gh repo edit as of gh 2.106.1; recheck when gh gives -h to another command.
   if (help.has('--help') || (help.has('-h') && group !== 'auth' && !(group === 'repo' && sub === 'edit'))) return null;
-  if (group === 'api') return api(rest, whole);
+  if (group === 'api') return api(rest, graphql);
   if (group === 'pr' && sub === 'merge') return MERGE;
   if ((group === 'release' && ['create', 'new', 'edit', 'delete', 'upload', 'delete-asset'].includes(sub ?? '')) || (group === 'workflow' && sub === 'run')) return RELEASE;
   if (group === 'repo' && (['edit', 'delete', 'archive', 'unarchive', 'rename'].includes(sub ?? '') || (sub === 'deploy-key' && ['add', 'delete'].includes(third ?? '')))) return ADMIN;
   if ((group === 'secret' || group === 'variable') && ['set', 'delete', 'remove'].includes(sub ?? '')) return ADMIN;
-  if (group === 'auth' && (['token', 'login', 'refresh', 'logout', 'switch', 'git-credential'].includes(sub ?? '') || (sub === 'status' && rest.some((a) => /^(-[a-z]*t[a-z]*|--show-token)(=.*)?$/.test(a) && !/^(-t|--show-token)=(0|f|false)$/i.test(a))))) return TOKEN;
+  if (group === 'auth' && (['token', 'login', 'refresh', 'logout', 'switch', 'git-credential'].includes(sub ?? '') || (sub === 'status' && rest.some((a) => token(a.split('=', 1)[0] ?? '') && !/^(-t|--show-token)=(0|f|false)$/i.test(a))))) return TOKEN;
   return null;
 }
 
 // The category of one gh call (its words after gh), or null. It refuses what either reading refuses: one that skips only the
 // -R/--repo value, and one that reads the call as gh finds the subcommand, so no option value before it hides it.
-function category(args: string[], whole: string) {
-  return judge(positionals(args, false), whole) ?? judge(positionals(args, true), whole);
+function category(args: string[], graphql: string | null) {
+  return judge(positionals(args, false), graphql) ?? judge(positionals(args, true), graphql);
 }
 
 // The one dispatch that passes, as a whole tool command: nothing before gh, no other option and no character a shell expands, so the
@@ -429,8 +458,20 @@ function dispatchAllowed(command: string, folders: unknown[], allowed: string[],
 
 // The refusal for a tool command, or null.
 function refusal(command: string) {
-  for (const words of guardLine(command, 0, true)) {
-    const found = category(words.slice(1), command);
+  let calls: string[][];
+  try {
+    calls = guardLine(command, 0, true);
+  } catch (error) {
+    if (error !== OVER) throw error;
+    return "CedarLoom GitHub guard refused a command too long for it to read. Split it into shorter commands, or quote a here-document's delimiter (<<'EOF') where its body needs no expansion.";
+  }
+  // graphql is judged once, on the whole tool command, so a query in a here-document counts too: a mutation field after the first
+  // word mutation.
+  const mutation = MUTATION.exec(command);
+  const fields = mutation ? command.slice(mutation.index + mutation[0].length) : '';
+  const graphql = MERGE_MUTATIONS.test(fields) ? MERGE : ADMIN_MUTATIONS.test(fields) ? ADMIN : null;
+  for (const words of calls) {
+    const found = category(words.slice(1), graphql);
     if (found) return `CedarLoom GitHub guard refused ${found}: \`${words.join(' ').slice(0, 120)}\`. The owner does this on GitHub.`;
   }
   return null;

@@ -218,6 +218,15 @@ test('github guard: gh release new is refused like gh release create', () => {
   assert.match(guard('gh release new v1'), /refused a release/);
 });
 
+test('github guard: a command it cannot read within its budget is refused, not let through by an exhausted hook', () => {
+  for (const command of ['gh pr merge 12\ncat <<EOF\n' + '`x`'.repeat(3500) + '\nEOF', '\n' + '"$(\n'.repeat(16000) + 'gh pr merge 12']) {
+    const input = JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command } });
+    const r = spawnSync(process.execPath, ['--max-old-space-size=384', HOOK], { input, encoding: 'utf8' });
+    assert.equal(r.status, 0, r.stderr.slice(-300));
+    assert.match(JSON.parse(r.stdout).hookSpecificOutput.permissionDecisionReason, /refused a command too long for it to read/);
+  }
+});
+
 test('github guard: it fails open on input it cannot read', () => {
   assert.equal(decide('not json'), null);
 });
