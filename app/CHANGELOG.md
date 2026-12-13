@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.8.0](https://github.com/CedarLoom/app/compare/v0.7.0...v0.8.0) (2026-12-13)
+
+
+### Features
+
+* **app:** slow reads answer at once with their last answer and its age ([#280](https://github.com/CedarLoom/app/issues/280)) ([2315a49](https://github.com/CedarLoom/app/commit/2315a49987891ffeb4b97723e50369d8268baa05))
+* **core:** keep the limits and held-start fields the CLI prints ([#278](https://github.com/CedarLoom/app/issues/278)) ([622bb01](https://github.com/CedarLoom/app/commit/622bb01bc25b14a15b5ffb11162879681175e694))
+* Cost and Flow follow the repository filter ([#256](https://github.com/CedarLoom/app/issues/256)) ([d8b81ec](https://github.com/CedarLoom/app/commit/d8b81ec4d2a04614624be785bfcb93c621d1bf37))
+* **site:** take the new shared top bar, and show the Board on the docs home page ([#275](https://github.com/CedarLoom/app/issues/275)) ([7d1406b](https://github.com/CedarLoom/app/commit/7d1406b83cd8333334a11f9301ee0a062f0bc1eb))
+* **site:** take the shared top bar entry Integrations ([#279](https://github.com/CedarLoom/app/issues/279)) ([605bfc0](https://github.com/CedarLoom/app/commit/605bfc084bfad5ae9a008d5466e05059c9fde924))
+* **site:** take the shared top bar of Home, Workflow, CLI, App, Directory and Plugins ([#277](https://github.com/CedarLoom/app/issues/277)) ([158fec0](https://github.com/CedarLoom/app/commit/158fec07c4ce1bb1b2e5ffae71da615f660451f1))
+* **ui:** a filter by organization and repository for the work views ([#255](https://github.com/CedarLoom/app/issues/255)) ([6bd0f29](https://github.com/CedarLoom/app/commit/6bd0f29724d575892854564e01943ccf23a08e5d))
+
+
+### Bug Fixes
+
+* **ui:** the theme switch names the theme it switches to ([#253](https://github.com/CedarLoom/app/issues/253)) ([bb22456](https://github.com/CedarLoom/app/commit/bb22456e7841bcf4aada17df58e4b36f44f42ebb))
+
 ## [0.7.0](https://github.com/CedarLoom/app/compare/v0.6.0...v0.7.0) (2026-12-13)
 
 
