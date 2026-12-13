@@ -27,10 +27,10 @@ type Ci = { start: string; end: string; result: 'red' | 'green' };
 type Review = { start: string; end: string; findings: Findings };
 // queued: the start order first held the issue; claimed: a build worker started for it; ended: one of the watcher's jobs ended
 // (exitAt: its newest Claude Code transcript write, null without one and when the watcher stopped it out of time; outcome null: done, a worker's pull request decides; sessions: the ids of its host's sessions in its worktree; calls: null with
-// features.scores off; tokens, sessions and calls: unreadable where the usage scan could not read them; first: the first run of a job that continued after its usage limit); closed: its pull request merged or closed, with what GitHub holds of it.
+// features.scores off; tokens, sessions and calls: unreadable where the usage scan could not read them; first: the first run of a job that continued after its usage limit; overridden: the owner's cap of its task applied to it, so its usage leaves its kind's caps); closed: its pull request merged or closed, with what GitHub holds of it.
 export type Event = { at: string; repo: string; issue: number | null; pr: number | null } & (
   | { event: 'queued' | 'claimed' }
-  | { event: 'ended'; job: string; kind: Kind | Lead; start: string; exitAt: string | null; outcome: Exclude<Outcome, 'merged' | 'closed'> | null; runtime: string; host: string | null; model: string | null; effort: string | null; tokens: Tokens[] | 'unreadable'; sessions: string[] | 'unreadable'; calls: Calls | 'unreadable' | null; first?: string }
+  | { event: 'ended'; job: string; kind: Kind | Lead; start: string; exitAt: string | null; outcome: Exclude<Outcome, 'merged' | 'closed'> | null; runtime: string; host: string | null; model: string | null; effort: string | null; tokens: Tokens[] | 'unreadable'; sessions: string[] | 'unreadable'; calls: Calls | 'unreadable' | null; first?: string; overridden?: true }
   | { event: 'closed'; state: 'merged' | 'closed'; pushed: string; opened: string; ci: Ci[]; reviews: Review[]; questions: number; owner: Span[] }
 );
 type Job = { job: string; kind: Kind; start: string; end: string; outcome: Outcome | null; runtime: string; host: string | null; tokens: Tokens[] | null; calls: Calls | null };
@@ -215,13 +215,6 @@ const median = (n: number[]) => {
 export function medians(tasks: Task[]): Map<Kind, number> {
   const byKind = Map.groupBy(tasks.flatMap((t) => t.jobs).filter((j) => j.tokens && whole(j)), (j) => j.kind);
   return new Map([...byKind].map(([kind, jobs]) => [kind, median(jobs.map((j) => total(j.tokens)!))]));
-}
-
-// The usage cap of a job of kind (docs/watcher-start-order.md#stall-and-usage-cap): four times the median tokens of the last 50 ended jobs of that kind
-// whose tokens were read and are not 0, a run that stopped at its usage limit apart; null below 10 of them.
-export function usageCap(events: Event[], kind: Kind | Lead): number | null {
-  const n = events.flatMap((e) => (e.event === 'ended' && e.kind === kind && e.outcome !== 'limit' && Array.isArray(e.tokens) && total(e.tokens) ? [total(e.tokens)!] : [])).slice(-50);
-  return n.length < 10 ? null : Math.round(4 * median(n));
 }
 
 // The score of a finished task from 0 to 100, null for a running one, by the weights of docs/monitor.md#task-scores: each component

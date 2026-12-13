@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.34.0](https://github.com/CedarLoom/cedarloom/compare/cedarloom-v0.33.0...cedarloom-v0.34.0) (2026-12-13)
+
+
+### ⚠ BREAKING CHANGES
+
+* **watcher:** log levels, and every watcher, supervisor and worker end in the log ([#1274](https://github.com/CedarLoom/cedarloom/issues/1274))
+
+### Features
+
+* **cli:** approve more or unlimited usage for one task, and show each running job's cap ([#1280](https://github.com/CedarLoom/cedarloom/issues/1280)) ([4d9646a](https://github.com/CedarLoom/cedarloom/commit/4d9646a6f0e42dbc636c7cb654baf92c20adae76))
+* **monitor:** opt-in weekly model analysis files improvement issues ([#1287](https://github.com/CedarLoom/cedarloom/issues/1287)) ([4cc7318](https://github.com/CedarLoom/cedarloom/commit/4cc7318f616815068c065a50d3484237303d921f))
+* **site:** the shared top bar lists Home, App, Workflow, CLI, Directory and Plugins ([#1312](https://github.com/CedarLoom/cedarloom/issues/1312)) ([32c50de](https://github.com/CedarLoom/cedarloom/commit/32c50de38421206d72f9f798cb9cc40e553f8bd9))
+* **site:** the shared top bar lists Home, Workflow, CLI, App, Directory and Plugins ([#1314](https://github.com/CedarLoom/cedarloom/issues/1314)) ([5e2d9fb](https://github.com/CedarLoom/cedarloom/commit/5e2d9fb545e80182ed92d5f4860badf96e1fb11b))
+* **site:** the shared top bar names CedarLoom's plugins for other programs Integrations, at /integrations/ ([#1317](https://github.com/CedarLoom/cedarloom/issues/1317)) ([28809c1](https://github.com/CedarLoom/cedarloom/commit/28809c1acf88f57d3412acff97584afb1d00fcbc))
+* **watcher:** a ready issue waits for the time or pull request its Starts after line names ([#1286](https://github.com/CedarLoom/cedarloom/issues/1286)) ([f161c87](https://github.com/CedarLoom/cedarloom/commit/f161c876b73f53bb6d859dfd5d5fb33a1e66a1c0))
+* **watcher:** adopt a green fix pull request on a red default branch ([#1281](https://github.com/CedarLoom/cedarloom/issues/1281)) ([c5b3869](https://github.com/CedarLoom/cedarloom/commit/c5b386999ba5af1d161616835785cca1f22b81ec))
+* **watcher:** log levels, and every watcher, supervisor and worker end in the log ([#1274](https://github.com/CedarLoom/cedarloom/issues/1274)) ([9a7bdea](https://github.com/CedarLoom/cedarloom/commit/9a7bdea193b5f938fa66273ce52e68aaab3f31fe))
+
 ## [0.33.0](https://github.com/CedarLoom/cedarloom/compare/cedarloom-v0.32.0...cedarloom-v0.33.0) (2026-12-13)
 
 

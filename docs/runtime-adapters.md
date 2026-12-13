@@ -80,6 +80,7 @@ The worker writes `.cedarloom/result.json` in its worktree before it ends. The b
 | `followUps` | list of strings | work it found and left for later |
 | `question` | string or null | what it needs answered before the work can go on; nobody may be watching its session, so it ends with the question here and its status is `done` |
 | `reason` | string or null | why it gave up; its status is then `failed` |
+| `drafts` | list | the issue drafts of the watcher's [weekly analysis](monitor.md#weekly-analysis); `status` gives it only where the file holds it |
 
 Other fields are ignored. A result file that is not a JSON object, a field of another type, or a `pr` that names no pull request of that repository makes the status `failed` with the parse error as `reason`. `status` reads `origin` when it checks `pr`, and a worker can change it, so the check holds for an honest worker only.
 
