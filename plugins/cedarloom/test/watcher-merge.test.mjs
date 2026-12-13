@@ -52,6 +52,13 @@ mkdirSync(bin);
 const calls = join(root, 'gh.log');
 const headFile = join(root, 'head.txt');
 const prs = join(root, 'prs');
+// GitHub's compare of MAIN with MERGE (.files) and the links of MAIN's tree, as the watcher's --jq filters print them.
+const compared = join(root, 'compared');
+const WORKFLOW = '[{"filename":"a.txt","status":"modified","additions":1,"patch":"@@ -1 +1 @@\\n-1\\n+2"},{"filename":".github/workflows/ci.yml","status":"added","additions":1,"patch":"@@ -0,0 +1 @@\\n+on: push"}]';
+writeFileSync(compared, WORKFLOW);
+const treeFile = join(root, 'tree');
+const NO_LINKS = '{"truncated":false,"links":[]}';
+writeFileSync(treeFile, NO_LINKS);
 writeFileSync(join(bin, 'gh'), `#!/bin/sh
 input=''
 while IFS= read -r line || [ -n "$line" ]; do input="$input $line"; done
@@ -70,8 +77,11 @@ case "$*" in
   "pr list"*|"issue list"*) echo '[]' ;;
   "api repos/o/a/pulls/10 --jq"*) echo "$head"; echo ${MERGE} ;;
   "api repos/o/a/commits/${MERGE} --jq"*) echo ${MAIN}; echo "$head" ;;
-  "api repos/o/a/compare/${MAIN}...${MERGE} --jq .files") printf '%s\\n' '[{"filename":"a.txt","status":"modified","additions":1,"patch":"@@ -1 +1 @@\\n-1\\n+2"},{"filename":".github/workflows/ci.yml","status":"added","additions":1,"patch":"@@ -0,0 +1 @@\\n+on: push"}]' ;;
-  "api repos/o/a/git/trees/${MAIN}?recursive=1 --jq"*) echo '{"truncated":false,"links":[]}' ;;
+  "api repos/o/a/compare/${MAIN}...${MERGE} --jq .files") while IFS= read -r line || [ -n "$line" ]; do printf '%s\\n' "$line"; done < '${compared}' ;;
+  "api repos/o/a/git/trees/${MAIN}?recursive=1 --jq"*) while IFS= read -r line || [ -n "$line" ]; do printf '%s\\n' "$line"; done < '${treeFile}' ;;
+  "api repos/o/a/git/blobs/b1 --jq .content") printf '%s\\n' 'Li4v' 'Y2k=' ;;
+  "pr view 10 -R o/a --json number,"*) echo '{"number":10,"headRefName":"feat/7-x","headRefOid":"'"$head"'","baseRefName":"main","isDraft":false,"isCrossRepository":false,"labels":[],"statusCheckRollup":[{"name":"checks","status":"COMPLETED","conclusion":"SUCCESS"}],"mergeStateStatus":"CLEAN"}' ;;
+  "pr view 10 -R o/a --json state,autoMergeRequest") echo '{"state":"MERGED","autoMergeRequest":null}' ;;
   "api repos/o/a/commits/"*) echo 2026-12-08T00:00:00Z ;;
   "api repos/o/a --jq"*) echo '{"type":"User","id":1}' ;;
   "api repos/o/a/pulls/"*"/requested_reviewers --jq"*) echo '{"users":[],"teams":[]}' ;;
@@ -196,19 +206,47 @@ test('watcher reviews: a single owner needs-owner pull request gets no comment, 
   assert.deepEqual(gh.filter((c) => /comment|requested_reviewers -f/.test(c)), []);
 });
 
-test('watcher merge: the changed files come from GitHub\'s test merge of the judged head, not from the clone, so a workflow file the clone does not show still takes needs-owner', () => {
-  // feat/7-x changes a.txt alone in the clone's origin; GitHub's test merge of that head also adds a workflow file.
+// One watcher cycle with merge on, o/a's open pull requests numbered as in numbers (#10 at feat/7-x, #11 at feat/8-x), each green
+// long enough to merge, GitHub's compare and MAIN's links as given; its log lines and gh calls.
+const gate = (numbers, { files = WORKFLOW, tree = NO_LINKS } = {}) => {
   const head = tip('feat/7-x'), user = join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), before = readFileSync(user, 'utf8');
+  const heads = { 10: [head, 'feat/7-x'], 11: [tip('feat/8-x'), 'feat/8-x'] };
   writeFileSync(user, JSON.stringify({ ...JSON.parse(before), merge: true }));
   writeFileSync(headFile, `${head}\n`);
-  writeFileSync(prs, JSON.stringify([{ number: 10, url: 'https://github.com/o/a/pull/10', title: 'x', author: { login: 'me' }, headRefName: 'feat/7-x', headRefOid: head, baseRefName: 'main', isDraft: false, isCrossRepository: false, labels: [], mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN', reviewDecision: '', statusCheckRollup: [{ name: 'checks', workflowName: 'ci', status: 'COMPLETED', conclusion: 'SUCCESS' }], createdAt: '2026-12-08T00:00:00Z', updatedAt: '2026-12-09T00:00:00Z' }]));
+  writeFileSync(compared, files);
+  writeFileSync(treeFile, tree);
+  writeFileSync(prs, JSON.stringify(numbers.map((number) => ({ number, url: `https://github.com/o/a/pull/${number}`, title: 'x', author: { login: 'me' }, headRefName: heads[number][1], headRefOid: heads[number][0], baseRefName: 'main', isDraft: false, isCrossRepository: false, labels: [], mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN', reviewDecision: '', statusCheckRollup: [{ name: 'checks', workflowName: 'ci', status: 'COMPLETED', conclusion: 'SUCCESS' }], createdAt: '2026-12-08T00:00:00Z', updatedAt: '2026-12-09T00:00:00Z' }))));
   writeFileSync(calls, '');
   const m = memory();
-  m.green.set('o/a#10', { head, since: 0 });
+  for (const number of numbers) m.green.set(`o/a#${number}`, { head: heads[number][0], since: 0 });
   const lines = [];
   const log = console.log;
   console.log = (line) => lines.push(String(line).replace(/^\S+ \w+ /, ''));
-  try { cycle(m); } finally { console.log = log; writeFileSync(user, before); }
+  try { cycle(m); } finally { console.log = log; writeFileSync(user, before); writeFileSync(compared, WORKFLOW); writeFileSync(treeFile, NO_LINKS); writeFileSync(prs, '[]'); }
+  return { lines, gh: readFileSync(calls, 'utf8').split('\n') };
+};
+
+test('watcher merge: the changed files come from GitHub\'s test merge of the judged head, not from the clone, so a workflow file the clone does not show still takes needs-owner', () => {
+  // feat/7-x changes a.txt alone in the clone's origin; GitHub's test merge of that head also adds a workflow file.
+  const { lines, gh } = gate([10]);
   assert.ok(lines.includes('o/a#10: not merged, labelled needs-owner: sensitive paths .github/workflows/ci.yml'), lines.join('\n'));
-  assert.deepEqual(readFileSync(calls, 'utf8').split('\n').filter((c) => c.startsWith('pr merge')), []);
+  assert.deepEqual(gh.filter((c) => c.startsWith('pr merge')), []);
+});
+
+test('watcher merge: a file a sensitive link of the default branch leads to, read from GitHub, takes needs-owner, and so does a tree GitHub truncates', () => {
+  // MAIN's .github/workflows is a link to ../ci; its blob comes base64 with a line break, as GitHub sends it.
+  const files = '[{"filename":"ci/x.yml","status":"modified","additions":1,"patch":"@@ -1 +1 @@\\n-1\\n+2"}]';
+  const linked = gate([10], { files, tree: '{"truncated":false,"links":[[".github/workflows","b1"]]}' });
+  assert.ok(linked.lines.includes('o/a#10: not merged, labelled needs-owner: sensitive paths ci/x.yml'), linked.lines.join('\n'));
+  assert.deepEqual(linked.gh.filter((c) => c.startsWith('pr merge')), []);
+  const truncated = gate([10], { files, tree: '{"truncated":true,"links":[]}' });
+  assert.ok(truncated.lines.includes(`o/a#10: not merged, labelled needs-owner: the tree of ${MAIN.slice(0, 7)} is more than GitHub lists`), truncated.lines.join('\n'));
+  assert.deepEqual(truncated.gh.filter((c) => c.startsWith('pr merge')), []);
+});
+
+test('watcher merge: after a merge, no other pull request of the repository is judged in the same poll, as its base moved', () => {
+  const { lines, gh } = gate([10, 11], { files: '[{"filename":"a.txt","status":"modified","additions":1,"patch":"@@ -1 +1 @@\\n-1\\n+2"}]' });
+  assert.ok(lines.some((l) => l.startsWith('o/a#10: merged ')), lines.join('\n'));
+  assert.ok(lines.includes('o/a#11: wait: green, a merge of this repository ran this poll, judged against its base on the next poll'), lines.join('\n'));
+  assert.deepEqual(gh.filter((c) => c.startsWith('api repos/o/a/pulls/11 ') || c.startsWith('pr merge 11 ')), []);
 });

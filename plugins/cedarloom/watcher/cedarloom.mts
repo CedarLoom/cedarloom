@@ -310,7 +310,8 @@ const COMPARED_FILES = 300;
 // none to judge. GitHub's test merge of the head into the base's tip, compared with that tip, is that change whatever the merge bases
 // are, and each call names its commit, so nothing is read of another head. Not from the clone: a worker that shares its git
 // directory can rewrite the history and the objects a local diff reads. A test merge GitHub has not made yet for this head and tip
-// (the base moved, a merge of this poll among them) throws: no merge, and the next poll judges again.
+// (the base moved) throws: no merge, and the next poll judges again. baseTip is the tip read this poll, so after a merge of this
+// poll pollRepo judges no other pull request of the repository: a test merge GitHub has not rebuilt yet would still match it.
 function landedFiles(repo: string, pr: Pr, baseTip: string | undefined): ComparedFile[] | string {
   const [head = '', merge = ''] = gh('api', `repos/${repo}/pulls/${pr.number}`, '--jq', '.head.sha, .merge_commit_sha // ""').split('\n');
   if (head !== pr.headRefOid) return `the head moved to ${head}`;
@@ -1334,6 +1335,8 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
       return poll.sessionSeen.has(k) ? Date.now() : undefined;
     }
   };
+  // Whether a merge of this repository ran this poll, which may have moved the base past defaultHead.
+  let merged = false;
   for (const pr of prs) {
     // After a rate limit the rest of this poll leaves GitHub alone: the next poll reads the repository again.
     if (ghRun.paused()) throw new Error('GitHub calls paused after a rate limit, the rest of this repository waits for the next poll');
@@ -1443,6 +1446,8 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
         pr.labels = pr.labels.filter((l) => l.name.toLowerCase() !== NEEDS_OWNER);
       } else if (d.action === 'merge' && !wait?.merges) {
         line = 'wait: green, merges once still green 3 minutes after it was first seen green';
+      } else if (d.action === 'merge' && merged) {
+        line = 'wait: green, a merge of this repository ran this poll, judged against its base on the next poll';
       } else if (d.action === 'merge') {
         const landed = landedFiles(repo, pr, defaultHead?.oid);
         const links = typeof landed === 'string' ? landed : baseLinks(repo, defaultHead?.oid ?? '');
@@ -1457,6 +1462,8 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
           ownerTakes(pr);
           line = `not merged, labelled ${NEEDS_OWNER}: weakened tests ${weakened.join(', ')}`;
         } else {
+          // Set first: a merge can land and the read after it fail.
+          merged = true;
           line = merge(repo, pr.number, pr.headRefOid, base);
           if (line.startsWith('merged ')) scoped.mine = scoped.mine.filter((p) => p !== pr);
         }
