@@ -47,7 +47,7 @@ import { adoptRed, brief, CAPPED, capStopped, changedOwners, codeOwners, conflic
 
 // pr: its pull request, for a fix worker once it opened one; alerts: the alert keys a fix worker fixes; red: the red default branch
 // commit a fix worker fixes; issue: the owner issue of the failed fix job a fix worker retries, a red fix worker's owner issue, or the
-// ready issue a build worker builds; files: in a repository with areas, the repository's files that issue names (ready.mts filesOf);
+// ready issue a build worker builds; files: a build worker's, the repository's files that issue names (ready.mts filesOf);
 // closesIssue: its pull request's body was checked for a closing reference to issue (closeLine); outcome: its ended event in tasks.jsonl was written; closed: its pull request's closed event
 // was; worktree: its worktree, as its last status named it, for its tokens; temp: its temporary folder, where it runs external
 // reviewers, as its last status named it, for their tokens; started: when the watcher started it (ISO); count: its count comment while not yet posted;
@@ -1431,7 +1431,7 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
   const labelled = cfg.readyIssues.enabled && issuesDue;
   if ((labelled || queued.length) && paused) note(poll, `${repo} ready issues`, `held: ${PAUSED}`);
   else if (labelled || queued.length) {
-    // A parked draft that still waits holds no hot file for the ready issues.
+    // A parked draft that still waits holds no file for the ready issues.
     const idle = new Set([...parkedBy].flatMap(([n, by]) => (by ? [`#${n}`] : [])));
     try { pollIssues(repo, clone, base, defaultHead?.oid, prs, idle, cfg.readyIssues.label, cfg.hotFiles, writes, cfg.trustedAuthors, cfg.models.build, poll, queued, labelled); } catch (e) { note(poll, `${repo} ready issues`, message(e), 'error'); }
   } else if (configRead && !cfg.readyIssues.enabled) poll.readyWaits.delete(repo.toLowerCase());
@@ -1507,12 +1507,12 @@ function retireClosed(repo: string, prs: Pick<Pr, 'number' | 'headRefName' | 'is
 }
 
 // Where readyIssues is on: one build worker per open issue with its label that a person with write access marked ready, no open
-// issue blocks and no item of its Starts after line holds (ready.mts pick), as many as the cap and the scopes' limits allow, held while an open pull request changes a hot file it
-// names, or in a repository with areas any file it names. Each picked issue is queued in the start order (startAll), which starts its worker or holds it. The brief holds only the
+// issue blocks and no item of its Starts after line holds (ready.mts pick), as many as the cap and the scopes' limits allow, held while an open pull request, a starting
+// worker or an issue picked before it changes a file it names. Each picked issue is queued in the start order (startAll), which starts its worker or holds it. The brief holds only the
 // issue text whose author trusted (ready.mts workerBrief), and an issue whose body's author is not trusted starts nothing. An issue is
 // claimed once its worker runs: the label off, cl:session on, and jobs.json holds it. A read held for room makes the next poll read
 // ready issues again, so a slot that frees goes to them before a scheduled run.
-// idle: the parked drafts (`#<number>`) that still wait, which hold no hot file; writes: write access; trustedAuthors: with writes,
+// idle: the parked drafts (`#<number>`) that still wait, which hold no file; writes: write access; trustedAuthors: with writes,
 // whose issue text counts (precheck.mjs trusts); queued: the issues the owner's queue starts here, which
 // need no label; labelled: the labelled ones are read too.
 function pollIssues(repo: string, clone: () => string, base: string, head: string | undefined, prs: Pr[], idle: Set<string>, ready: string, hot: string[], writes: (login: string | undefined) => boolean, trustedAuthors: string[], build: Build, poll: Poll, queued: Queued[], labelled: boolean) {
@@ -1554,7 +1554,7 @@ function pollIssues(repo: string, clone: () => string, base: string, head: strin
   // An issue as a ready start of the start order; waits: one held at this read, with why.
   const startOf = (i: (typeof issues)[number], t: number) => ({ repo, work: 'ready' as const, at: `${repo}#${i.number}`, number: i.number, title: i.title, tier: t, age: i.createdAt, ...(i.queued === undefined ? {} : { queued: i.queued }) });
   const waits = (i: (typeof issues)[number], t: number, why: string) => queue(poll, startOf(i, t), (hold) => hold(`not picked: ${why}`));
-  const unread = (why: string) => { for (const i of issues.filter(free)) waits(i, tier({ ...i, named: [], labeler: null, blockers: [] }, []), why); };
+  const unread = (why: string) => { for (const i of issues.filter(free)) waits(i, tier(i), why); };
   // Each issue takes a slot. A start needs room for one worker: without it now, there is none later in this poll. Every build candidate
   // counts, a size's included: each issue's start checks its own.
   const cap = admitted(poll, { build: { ...build, candidates: [...build.candidates, ...(build.sized ?? [])] } });
@@ -1581,25 +1581,25 @@ function pollIssues(repo: string, clone: () => string, base: string, head: strin
   // The open issues that block it, read on every read: closing a blocker need not change the issue's updatedAt.
   const blockers = (n: number) => openBlockers(repo, n).map((b) => (b.toLowerCase().startsWith(`${repo.toLowerCase()}#`) ? b.slice(repo.length) : b));
   const open = openFiles(repo, prs, poll).filter((o) => !idle.has(o.by));
-  // The build workers without a pull request yet, each with the files its issue names, which hold the overlapping issues of an area.
+  // The build workers without a pull request yet, each with the files its issue names, which hold the issues on those files.
   const starting = poll.jobs.filter((j) => j.files && j.pr === undefined && j.repo.toLowerCase() === repo.toLowerCase() && poll.running.has(live(j))).map((j) => ({ by: `the worker of #${j.issue}`, files: j.files ?? [] }));
-  // With areas, each issue's files: the paths it names, resolved against the default branch's files (treeOf, ready.mts filesOf).
+  // Each issue's files: the paths it names, resolved against the default branch's files (treeOf, ready.mts filesOf).
   const areas = areasOf(poll.cfg.watch, repo);
-  const files = filesOf(areas.length && (head ?? base) ? treeOf(repo, head, base, poll) : []);
+  const files = filesOf(treeOf(repo, head, base, poll));
   // A queued issue's blockers were read with the queue: it comes here only once none is open.
-  const candidates = issues.map((i) => ({ number: i.number, labels: i.labels, named: paths(i.body), ...(areas.length ? { files: files(paths(i.body)) } : {}), body: i.body, ...(i.queued !== undefined ? { queued: i.queued, labeler: null, blockers: [] } : free(i) ? { labeler: labeler(i.number, i.updatedAt), blockers: blockers(i.number) } : { labeler: null, blockers: [] }) }));
+  const candidates = issues.map((i) => ({ number: i.number, labels: i.labels, files: files(paths(i.body)), body: i.body, ...(i.queued !== undefined ? { queued: i.queued, labeler: null, blockers: [] } : free(i) ? { labeler: labeler(i.number, i.updatedAt), blockers: blockers(i.number) } : { labeler: null, blockers: [] }) }));
   const blockersRead = (i: (typeof issues)[number]) => (free(i) || i.queued !== undefined ? candidates.find((c) => c.number === i.number)?.blockers ?? null : null);
   board(blockersRead);
   // Each area's room under its own limits now, so an issue held there takes no slot of the worker cap from another area's.
   const areaRoom = areaScopes(poll, repo).map((s) => ({ area: s.area, ...scopeRoom([s], true) }));
-  const { picked, skipped } = pick(candidates, { trusted: writes, ...limit, hot, open, now: Date.now(), pull: pullState, areas, starting, areaRoom });
+  const { picked, skipped } = pick(candidates, { trusted: writes, ...limit, open, now: Date.now(), pull: pullState, areas, starting, areaRoom });
   const trusted = trusts({ trustedAuthors }, writes);
   readyComments(repo, issues, skipped.flatMap((s) => (s.problems ? [{ number: s.number, problems: s.problems }] : [])), { labelled, trusted, ready }, poll);
   for (const { number, reason } of skipped) {
     // An area's room (it waits for room under area ...) holds no scheduled run, which counts in no area: its issue is read again at the next read.
     if (reason === `it waits for ${limit.waits}`) waiting(true);
     const i = issues.find((i) => i.number === number), c = candidates.find((c) => c.number === number);
-    if (i && c) waits(i, tier(c, open), reason);
+    if (i && c) waits(i, tier(c), reason);
   }
   if (!picked.length) return note(poll, at, 'none picked');
   note(poll, at, `picked ${picked.map((n) => `#${n}`).join(', ')}`);
@@ -1610,7 +1610,7 @@ function pollIssues(repo: string, clone: () => string, base: string, head: strin
     const candidate = candidates.find((i) => i.number === n);
     if (!issue || !candidate) continue;
     // Checked as its turn comes: the starts before it in the order took their slots.
-    queue(poll, startOf(issue, tier(candidate, open)), (hold) => {
+    queue(poll, startOf(issue, tier(candidate)), (hold) => {
       // It starts on its size's build candidates, where models.build names some. A size none of whose candidates can run waits alone:
       // it holds neither a leftover run (hostWaits) nor a scheduled run (readyWaits).
       const sized = size(issue.body);
@@ -1642,7 +1642,7 @@ function pollIssues(repo: string, clone: () => string, base: string, head: strin
       if (!brief) return hold(`not started: ${bodyToOwner(repo, n, item, ready, issue.queued !== undefined)}`);
       // A retry continues the branch an earlier worker pushed; a new branch starts from the default branch.
       const fresh = headOf({ repo, branch: brief.branch }) === null;
-      const job = startWorker(clone(), brief.text, { repo, branch: brief.branch, issue: n, ready, ...(candidate.files ? { files: candidate.files } : {}), ...(issue.queued === undefined ? {} : { queued: true }) }, fresh ? base : undefined, now, poll);
+      const job = startWorker(clone(), brief.text, { repo, branch: brief.branch, issue: n, ready, files: candidate.files, ...(issue.queued === undefined ? {} : { queued: true }) }, fresh ? base : undefined, now, poll);
       poll.running.add(live(job));
       record({ event: 'claimed', at: job.started, repo, issue: n, pr: null }, `${repo}#${n}`);
       let claim = '';
@@ -1708,7 +1708,7 @@ export function openFiles(repo: string, prs: Pick<Pr, 'number' | 'headRefOid'>[]
   const unread = prs.filter((pr) => poll.prFiles.get(key(repo, pr.number))?.head !== pr.headRefOid);
   if (unread.length) {
     const [owner = '', name = ''] = repo.split('/');
-    // shortcut: the first 100 files of each pull request; page through them once a pull request with more must hold a hot file.
+    // shortcut: the first 100 files of each pull request; page through them once a pull request with more must hold an issue.
     const query = `query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { ${unread.map((pr) => `p${pr.number}: pullRequest(number: ${pr.number}) { headRefOid files(first: 100) { nodes { path } } }`).join(' ')} } }`;
     const found = (JSON.parse(gh('api', 'graphql', '-f', `query=${query}`, '-f', `owner=${owner}`, '-f', `name=${name}`)) as { data: { repository: Record<string, { headRefOid: string; files: { nodes: { path: string }[] } | null } | null> } }).data.repository;
     for (const pr of unread) {

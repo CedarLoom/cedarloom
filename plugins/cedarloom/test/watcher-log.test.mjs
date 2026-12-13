@@ -19,7 +19,7 @@ test('log level: each level writes its lines and those above it, off none; a hel
     log('warn', 'o/r#1 runs: not read: y');
     log('info', 'o/r#2: not picked: blocked by #1');
     log('info', 'o/r#2: not picked: blocked by #3');
-    log('info', 'o/r#2: not picked: #4 changes hot file a.md');
+    log('info', 'o/r#2: not picked: #4 changes a.md');
     log('info', 'o/r#2: build worker w1 started on feat/2-x');
     log('info', 'o/r#2: not picked: blocked by #3');
     log('debug', 'poll done: 1 repositories');
@@ -29,7 +29,7 @@ test('log level: each level writes its lines and those above it, off none; a hel
     'error poll failed: x',
     'warn o/r#1 runs: not read: y',
     'info o/r#2: not picked: blocked by #1',
-    'info o/r#2: not picked: #4 changes hot file a.md',
+    'info o/r#2: not picked: #4 changes a.md',
     'info o/r#2: build worker w1 started on feat/2-x',
     'info o/r#2: not picked: blocked by #3',
   ];

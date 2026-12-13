@@ -79,17 +79,17 @@ test('watcher areas overlap: two issues of one area naming one file start one af
   issues(['apps/web/page.ts', 'apps/web/page.ts']);
   const first = run();
   assert.deepEqual(first.started, [1], first.lines.join('\n'));
-  assert.ok(first.lines.includes('o/mono#2: not picked: #1 changes apps/web/page.ts in area web, behind o/mono#1'), first.lines.join('\n'));
+  assert.ok(first.lines.includes('o/mono#2: not picked: #1 changes apps/web/page.ts, behind o/mono#1'), first.lines.join('\n'));
 
   const worker = first.jobs.find((j) => j.issue === 1);
   const second = run([worker]);
   assert.deepEqual(second.started, [1], second.lines.join('\n'));
-  assert.ok(second.lines.includes('o/mono#2: not picked: the worker of #1 changes apps/web/page.ts in area web'), second.lines.join('\n'));
+  assert.ok(second.lines.includes('o/mono#2: not picked: the worker of #1 changes apps/web/page.ts'), second.lines.join('\n'));
 
   writeFileSync(join(root, 'prs.json'), JSON.stringify([{ number: 10, url: 'https://github.com/o/mono/pull/10', title: 'PR 10', author: { login: 'me' }, headRefName: worker.branch, headRefOid: 'e'.repeat(40), baseRefName: 'main', isDraft: true, isCrossRepository: false, labels: [], mergeable: 'MERGEABLE', mergeStateStatus: 'DRAFT', reviewDecision: '', statusCheckRollup: [], createdAt: '2026-12-01T00:00:00Z', updatedAt: new Date().toISOString() }]));
   try {
     const third = run([{ ...worker, pr: 10 }]);
-    assert.ok(third.lines.includes('o/mono#2: not picked: #10 changes apps/web/page.ts in area web'), third.lines.join('\n'));
+    assert.ok(third.lines.includes('o/mono#2: not picked: #10 changes apps/web/page.ts'), third.lines.join('\n'));
   } finally { rmSync(join(root, 'prs.json')); }
 
   // Once #10 merged and #1 closed, #2 starts.
