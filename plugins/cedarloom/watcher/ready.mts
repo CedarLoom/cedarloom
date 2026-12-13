@@ -25,9 +25,9 @@ export const paths = (body: string): string[] =>
   [...new Set(body.split(/[^\w./@+-]+/).map((t) => t.replace(/^.*?\/(?:blob|tree)\/[^/]+\//, '').replace(/^\.?\/+/, '').replace(/[./]+$/, '')).filter((t) => /\/|\.\w+$/.test(t)))];
 
 // The repository's files that the paths named name, from the default branch's files (tracked), built once per read: a path that is
-// one file, else the one file it is the trailing part of. A path with a / that names no file counts
-// as a new file where its folder is a folder of the repository or the trailing part of exactly one. A word that names no file or
-// several, as prose's `e.g` or `and/or`, a link or a bare `index.ts` does, names none.
+// one file, else the one file it is the trailing part of. A path with a / that names no file counts as a new file where its folder
+// is a folder of the repository or the trailing part of exactly one. A word that names no file or several, as prose's `e.g` or
+// `and/or`, a link or a bare `index.ts` without a root one does, names none.
 export function filesOf(tracked: string[]): (named: string[]) => string[] {
   const all = new Set(tracked), folders = new Set(tracked.flatMap((f) => f.split('/').slice(0, -1).map((_, i, parts) => parts.slice(0, i + 1).join('/'))));
   const byName = new Map<string, string[]>();
