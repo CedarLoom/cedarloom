@@ -326,7 +326,7 @@ function landedFiles(repo: string, pr: Pr, baseTip: string): ComparedFile[] | st
 
 // The tip of base, read from GitHub when a merge is decided: the poll's read of the default branch can be minutes old.
 function baseTipOf(repo: string, base: string): string {
-  const tip = gh('api', `repos/${repo}/git/ref/heads/${base}`, '--jq', '.object.sha').trim();
+  const tip = gh('api', `repos/${repo}/git/ref/heads/${base.split('/').map(encodeURIComponent).join('/')}`, '--jq', '.object.sha').trim();
   if (!COMMIT.test(tip)) throw new Error(`not merged: the tip of ${base} has no commit id`);
   return tip;
 }
@@ -1457,6 +1457,8 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
         line = 'wait: green, a merge of this repository ran this poll, judged against its base on the next poll';
       } else if (d.action === 'merge') {
         const tip = baseTipOf(repo, base);
+        // The poll judged the default branch's state (red or not) and its config at defaultHead: a base that moved since waits.
+        if (tip !== defaultHead?.oid) throw new Error(`not merged: ${base} moved to ${tip.slice(0, 7)} since this poll read it, judged on the next poll`);
         const landed = landedFiles(repo, pr, tip);
         const links = typeof landed === 'string' ? landed : baseLinks(repo, tip);
         const files = typeof links === 'string' ? links : landed;
