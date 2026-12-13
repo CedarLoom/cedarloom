@@ -379,6 +379,12 @@ test('token-budget: a strict check fails on a dead link, anchor and import', () 
   for (const f of ['docs/agents/links.md:1: dead link missing.md', 'docs/agents/links.md:2: dead anchor second.md#nope', 'CLAUDE.md:1: dead import @docs/agents/gone.md']) assert.ok(failures.includes(f), f);
 });
 
+test('token-budget: an ignoreRefs entry ignores only the reference it names', () => {
+  const root = repo({ ignoreRefs: ['gone.md'] }, { 'docs/agents/links.md': '[a](gone.md)\n[b](goneXmd)\n[c](sub/gone.md)\n' });
+  const dead = check(root, loadConfig(root)).failures.filter((f) => f.startsWith('docs/agents/links.md'));
+  assert.deepEqual(dead, ['docs/agents/links.md:2: dead link goneXmd', 'docs/agents/links.md:3: dead link sub/gone.md']);
+});
+
 test('token-budget: a ${CLAUDE_PLUGIN_ROOT}/ link resolves against the plugin folder that holds the file', () => {
   const root = repo(undefined, {
     'plugins/p/.claude-plugin/plugin.json': '{"name":"p"}\n',

@@ -68,7 +68,7 @@ export function loadConfig(root: string) {
   const raw: RawConfig = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {};
   // A protect entry names its file as measure does (`./AGENTS.md` is `AGENTS.md`), so that the guard finds the file a cut changes.
   const protect = (raw.protect ?? []).map((p) => ({ ...p, file: posix.normalize(p.file) }));
-  return { raw, include: raw.include ?? INCLUDE, exclude: raw.exclude ?? EXCLUDE, budget: (raw.budget ?? {}) as Budget, alwaysLoadedFiles: raw.alwaysLoadedFiles ?? [], protect, baseline: raw.baseline ?? {}, ignoreRefs: (raw.ignoreRefs ?? []).map((p) => new RegExp(p)) };
+  return { raw, include: raw.include ?? INCLUDE, exclude: raw.exclude ?? EXCLUDE, budget: (raw.budget ?? {}) as Budget, alwaysLoadedFiles: raw.alwaysLoadedFiles ?? [], protect, baseline: raw.baseline ?? {}, ignoreRefs: raw.ignoreRefs ?? [] };
 }
 
 // Never through a link at the config or its folder: a repository could point either at a file outside it.
@@ -430,7 +430,7 @@ function anchorsOf(text: string) {
   const out = new Set<string>();
   const seen = new Map<string, number>();
   for (const [, line] of prose(linesOf(text))) {
-    for (const [, id] of line.matchAll(/<[a-z]+\s[^>]*\b(?:name|id)="([^"]+)"/g)) out.add(id!.toLowerCase());
+    for (const [, id] of line.matchAll(/<[a-z]+\s[^<>]*\b(?:name|id)="([^"]+)"/g)) out.add(id!.toLowerCase());
     const h = HEADING.exec(line);
     if (!h) continue;
     const base = slug(headingText(h[2]!));
@@ -501,7 +501,6 @@ export function deadRefs(root: string, cfg: Config, paths = scope(root, cfg)) {
   const out: Ref[] = [];
   const anchors = new Map<string, Set<string>>();
   const anchorsIn = (abs: string) => anchors.get(abs) ?? anchors.set(abs, anchorsOf(readFileSync(abs, 'utf8'))).get(abs)!;
-  const ignored = (target: string) => cfg.ignoreRefs.some((re) => re.test(target));
   for (const file of paths) {
     const abs = join(root, file);
     const dir = dirname(abs);
@@ -509,7 +508,7 @@ export function deadRefs(root: string, cfg: Config, paths = scope(root, cfg)) {
     const rows = [...prose(linesOf(readFileSync(abs, 'utf8')))];
     for (const [j, [line, raw]] of rows.entries()) {
       const plain = blankCode(raw);
-      const dead = (kind: string, target: string, level = 'error') => { if (!ignored(target)) out.push({ file, line, kind, target, level }); };
+      const dead = (kind: string, target: string, level = 'error') => { if (!cfg.ignoreRefs.includes(target)) out.push({ file, line, kind, target, level }); };
       for (const target of rowLinks(rows, j)) {
         if (/^([a-z][a-z0-9+.-]*:|\/\/)/i.test(target)) continue;
         const [path, fragment] = target.split('#');
