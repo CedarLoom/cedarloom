@@ -1,7 +1,7 @@
 // The one start order of a poll (docs/watcher-start-order.md#start-order), without I/O: the starts a poll found in all watched repositories go
 // by work class, then the owner's local queue (queue.mts), then repository priority, then issue priority, then age. Tiers, never a
 // weighted score: the config and the queue alone tell the order. Each start then needs room under the limits of the host, its owner and
-// its repository (docs/watcher-start-order.md#limits-per-scope).
+// its repository, a ready issue's also under those of its areas (docs/watcher-start-order.md#limits-per-scope).
 
 // The work classes, the first to start first: a red default branch's fix, a security alert's fix, a follow-up on an open pull request,
 // a ready issue's build worker, a scheduled run.
@@ -27,8 +27,10 @@ export function startInOrder<S extends Start>(starts: S[], run: (start: S) => st
 
 // A scope's limits: its running workers, and its open pull requests with the workers that have none yet.
 export type Limits = { maxWorkers: number; maxOpenPullRequests: number };
+// A monorepo's area in a repository entry: its path globs from the repository root, alone or with the area's own limits.
+type AreaEntry = string[] | (Partial<Limits> & { paths: string[] });
 // A repository entry of the user config's watch, alone (watch.repos) or under its owner (watch.owners.<login>.repos).
-type Entry = Partial<Limits> & { path?: string; priority?: Priority; enabled?: boolean };
+type Entry = Partial<Limits> & { path?: string; priority?: Priority; enabled?: boolean; areas?: Record<string, AreaEntry> };
 export type Watch = { owners: Record<string, Partial<Limits> & { priority?: Priority; enabled?: boolean; repos?: Record<string, Entry> }>; repos: Record<string, Entry> };
 
 // The value of name in record, its key compared without case, as GitHub compares names.
@@ -45,6 +47,18 @@ export function priorityOf(watch: Watch, repo: string, committed?: Priority | nu
 export function enabledOf(watch: Watch, repo: string): boolean {
   const owner = named(watch.owners, repo.split('/')[0] ?? '');
   return named(owner?.repos, repo)?.enabled ?? named(watch.repos, repo)?.enabled ?? owner?.enabled ?? true;
+}
+
+// An area of repo: its name, path globs and own limits.
+export type Area = { name: string; paths: string[]; limits: Partial<Limits> };
+// The area of the paths outside every area of a repository.
+export const SHARED = 'shared';
+// repo's areas, from its own entry, under its owner or alone; none without areas. A key that starts with // is a comment.
+export function areasOf(watch: Watch, repo: string): Area[] {
+  const owner = named(watch.owners, repo.split('/')[0] ?? '');
+  const areas = (named(owner?.repos, repo) ?? named(watch.repos, repo))?.areas ?? {};
+  return Object.entries(areas).filter(([name]) => !name.startsWith('//')).map(([name, a]) => (Array.isArray(a) ? { name, paths: a, limits: {} }
+    : { name, paths: a.paths, limits: { ...(a.maxWorkers === undefined ? {} : { maxWorkers: a.maxWorkers }), ...(a.maxOpenPullRequests === undefined ? {} : { maxOpenPullRequests: a.maxOpenPullRequests }) } }));
 }
 
 // Each priority's limits where its entry sets none, and the host's maxOpenPullRequests by default.
