@@ -35,16 +35,7 @@ cedarloom overview
 cedarloom poll
 ```
 
-A Claude Code plugin cannot put a command on your shell's PATH: a plugin's `bin/` folder reaches only the Bash tool inside Claude Code ([plugin components](https://code.claude.com/docs/en/plugins/components.md#executables)). Without the `cedarloom` command, run the watcher's script with `node` and the plugin's folder, the `installPath` of the user-scope entry of `cedarloom@cedarloom` in Claude Code's `installed_plugins.json` (in the plugin cache, `~/.claude/plugins/cache/<marketplace>/<plugin>/<version>/`, a folder that changes with each version); it prints JSON:
-
-```sh
-node <plugin folder>/watcher/cedarloom.mts start [--debug]
-node <plugin folder>/watcher/cedarloom.mts stop
-node <plugin folder>/watcher/cedarloom.mts end
-node <plugin folder>/watcher/cedarloom.mts status
-node <plugin folder>/watcher/cedarloom.mts list
-node <plugin folder>/watcher/cedarloom.mts poll
-```
+It runs the plugin's watcher script, [`cedarloom.mts`](../plugins/cedarloom/watcher/cedarloom.mts), whose commands below print JSON.
 
 - With Claude Code selected, `/cedarloom:setup` adds the repository's `watch` entry with its path, and `/cedarloom:setup config` offers the watcher's other settings in the user config. Both then print the start and stop commands. Without Claude Code, neither sets up the watcher.
 - `start` checks the config once, starts the watcher's supervisor in the background at the [log level](#log) of `watch.logLevel`, or at `debug` with `--debug` (`cedarloom start --debug`), and prints the supervisor's process id and the log file. The supervisor runs in a session of its own with the watcher as its child, and without the starting session's `ORCA_PROVIDER_TREE`, the tag by which Orca signals each process of an agent session it closes, so closing the terminal or agent session that started it does not end it. It refuses while a watcher or its supervisor runs. Nothing starts it on its own.

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -133,6 +133,38 @@ test('watcher: a watcher ended by a signal and its supervisor each leave their e
   } finally {
     try { process.kill(pid, 'SIGTERM'); } catch { /* ended */ }
   }
+});
+
+test('watcher: a run without a level, alone or under supervise, runs at watch.logLevel, and run verbose exits 2 with the usage line', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'supervised-level-'));
+  const bin = join(root, 'bin');
+  mkdirSync(bin);
+  writeFileSync(join(bin, 'gh'), '#!/bin/sh\necho "[]"\n');
+  chmodSync(join(bin, 'gh'), 0o755);
+  mkdirSync(join(root, 'config', 'cedarloom'), { recursive: true });
+  writeFileSync(join(root, 'config', 'cedarloom', 'cedarloom.json'), JSON.stringify({ watch: { logLevel: 'error' } }));
+  const env = { ...process.env, XDG_STATE_HOME: join(root, 'state'), XDG_DATA_HOME: join(root, 'data'), XDG_CONFIG_HOME: join(root, 'config'), PATH: `${bin}:/usr/bin:/bin` };
+  // start makes the state folder, not run.
+  mkdirSync(join(root, 'state', 'cedarloom', 'watcher'), { recursive: true });
+  const file = join(root, 'state', 'cedarloom', 'watcher', 'watcher.json');
+  const record = () => (existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {});
+  for (const command of ['run', 'supervise']) {
+    const child = spawn(process.execPath, [WATCHER, command], { env, stdio: 'ignore' });
+    const exited = new Promise((resolve) => child.once('exit', resolve));
+    try {
+      // The watcher writes its own process into watcher.json once its signal handlers are set; under supervise, with its supervisor.
+      const ready = () => record().pid !== undefined && (command === 'run' ? record().pid === child.pid : record().supervisor?.pid === child.pid);
+      await until(ready);
+      assert.ok(ready(), command);
+      assert.equal(record().level, 'error', command);
+    } finally {
+      child.kill('SIGTERM');
+      await exited;
+    }
+  }
+  const out = spawnSync(process.execPath, [WATCHER, 'run', 'verbose'], { env, encoding: 'utf8' });
+  assert.equal(out.status, 2);
+  assert.match(out.stderr, /^usage: cedarloom\.mts /);
 });
 
 test('status runs: each run of the last 7 days from its start line to its first end line, the watcher\'s own or the supervisor\'s, with the end\'s cause', () => {

@@ -3518,8 +3518,13 @@ const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === real
 if (isMain()) {
   const [command = '', ...rest] = process.argv.slice(2);
   const usage = new Error(`usage: cedarloom.mts start [--debug] | stop | end | status | list | poll | ${CAP_USAGE} | logs [--since <t>] [--level <level>] [-n <lines>]`);
-  // The log level start passes on to the supervisor and the supervisor to the watcher.
-  const level = () => { const [l = ''] = rest; if (rest.length !== 1 || !(LEVELS as readonly string[]).includes(l)) throw usage; return l as LogLevel; };
+  // The log level start passes on to the supervisor and the supervisor to the watcher; without one, the user config's watch.logLevel.
+  const level = () => {
+    if (!rest.length) return loader([]).watch.logLevel;
+    const [l = ''] = rest;
+    if (rest.length !== 1 || !(LEVELS as readonly string[]).includes(l)) throw usage;
+    return l as LogLevel;
+  };
   try {
     const commands: Record<string, () => unknown> = { stop, end, status, list, poll: wakeNow };
     if (command === 'run') await run(level());
