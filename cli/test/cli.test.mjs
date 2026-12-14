@@ -1579,6 +1579,19 @@ test('cli: scores of a scope count only the rows of the named repositories or ow
   assert.equal(cli('scores', '--repo', 'not-a-repo').status, 1);
 });
 
+test('cli: scores tokens sums the judge tokens of the window, counts the rows without them, and names why kaizen has none', () => {
+  const { home, cli } = setup('{}');
+  mkdirSync(join(home, 'state', 'cedarloom'), { recursive: true });
+  const row = (at, tokens) => ({ at, scorer: 'efficiency', label: 'good', score: 1, passed: true, reason: 'Fine.', repo: 'acme/widget', issue: 1, pr: null, job: 'a1', tokens });
+  const rows = [row('2026-11-01T10:00:00.000Z', { input: 1200, output: 80, cacheWrite: 300 }), row('2026-11-01T11:00:00.000Z', { input: 900, output: 40, cacheWrite: 0 }), row('2026-11-01T12:00:00.000Z', null), row('2026-10-01T10:00:00.000Z', { input: 5, output: 5, cacheWrite: 5 })];
+  writeFileSync(join(home, 'state', 'cedarloom', 'scores.jsonl'), rows.map((r) => JSON.stringify(r)).join('\n') + '\n');
+  const out = cli('scores', '--json', '--since', '2026-11-01');
+  assert.equal(out.status, 0, out.stderr);
+  const { tokens } = JSON.parse(out.stdout);
+  assert.deepEqual([tokens.judge, tokens.kaizen], [{ input: 2100, output: 120, cacheWrite: 300, unread: 1 }, null]);
+  assert.match(tokens.reasons.kaizen, /CedarLoom\/cedarloom#1485/);
+});
+
 const BASE = 'a'.repeat(40), MERGE = 'd'.repeat(40);
 const pr = (merged, baseRefOid = BASE, repo = 'acme/widget') => ({ title: 'feat(cli): widgets list', merged, mergedAt: merged ? '2026-11-02T00:00:00Z' : null, baseRefOid, mergeCommit: merged ? { oid: MERGE } : null, baseRepository: { nameWithOwner: repo }, changedFiles: 2, files: { nodes: [{ path: 'test/list.test.mjs', changeType: 'ADDED' }, { path: 'src/list.mjs', changeType: 'MODIFIED' }] } });
 const done = (items, size = 'M') => `**Goal:** Widgets.\r\n\r\n**Done when:**\r\n${items.map((i) => `- ${i}`).join('\r\n')}\r\n\r\n**Size:** ${size}\r\n`;
