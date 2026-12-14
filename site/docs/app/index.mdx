@@ -1,0 +1,23 @@
+---
+slug: /app
+title: CedarLoom app
+sidebar_label: Overview
+description: See your project and CedarLoom's watcher in your browser, and undo a change.
+---
+
+# CedarLoom app
+
+The CedarLoom app shows your project and CedarLoom's watcher in your browser: the checks, the changes you can undo, and every issue from ready to merged. It belongs to CedarLoom, the [cedarloom plugin](/) for Claude Code, Codex, Antigravity and OpenCode, and works without it.
+
+![The Board: ready issues in start order, two workers in progress, pull requests in review (one waits on a question for you) and the day's merges.](/img/app/board-light.png#gh-light-mode-only)![The Board: ready issues in start order, two workers in progress, pull requests in review (one waits on a question for you) and the day's merges.](/img/app/board-dark.png#gh-dark-mode-only)
+
+## Install
+
+You need Git and Node.js 26 or later. Run it in any folder; in the folder of a Git repository, it also shows that project's changes:
+
+```bash
+cd my-project
+npx @cedarloom/app
+```
+
+It opens a page on your computer and runs until you press Ctrl+C. [Getting started](/app/getting-started) walks through the first run, and [Web UI](/app/web-ui) shows each view.

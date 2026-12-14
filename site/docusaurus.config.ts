@@ -21,14 +21,9 @@ const sites: {label: string; url: string; order: number}[] = JSON.parse(readFile
 const siteLinks = sites
   .sort((a, b) => a.order - b.order)
   .map(({label, url}) => ({label, href: url, target: '_self', className: 'site-link'}));
-// In the navbar, this site's entries (Workflow and CLI) are pages of this build, /next/ included. An entry with a path
-// is active on its page, the one without (Workflow) on every other page.
-const ownPaths = siteLinks.filter(({href}) => href.startsWith(site) && href !== site).map(({href}) => href.slice(site.length));
-const navbarSiteLink = (link: (typeof siteLinks)[number]) => {
-  if (!link.href.startsWith(site)) return link;
-  const path = link.href.slice(site.length);
-  return {label: link.label, to: `/${path}`, className: 'site-link', activeBaseRegex: path ? `/${path}$` : `^(?!.*/(${ownPaths.join('|')})$)`};
-};
+// In the navbar, this site's entry (Workflow) is the home page of this build, /next/ included, and active on every page.
+const navbarSiteLink = (link: (typeof siteLinks)[number]) =>
+  link.href === site ? {label: link.label, to: '/', className: 'site-link', activeBaseRegex: '.*'} : link;
 // The GitHub code theme with its light token colors darkened to 4.5:1 on its background, the contrast pages.yml checks.
 const darker: Record<string, string> = {'#999988': '#6a6a5a', '#e3116c': '#c80f5f', '#36acaa': '#1f7a78', '#00a4db': '#00749c', '#d73a49': '#c22d3c'};
 const lightCode = {
@@ -39,7 +34,7 @@ const lightCode = {
 // An async config creator, so the build can read the repository facts first.
 export default async (): Promise<Config> => ({
   title: 'CedarLoom',
-  tagline: 'A workflow for Claude Code, sized to the risk of each task.',
+  tagline: 'A workflow for Claude Code, Codex, Antigravity and OpenCode, sized to the risk of each task.',
   favicon: 'cedarloom-icon.svg',
   future: {v4: true},
   url: 'https://cedarloom.github.io',
@@ -72,7 +67,7 @@ export default async (): Promise<Config> => ({
         // One docs instance over the repository: the guide in site/docs and the repository docs it links to.
         docs: {
           path: '..',
-          include: ['site/docs/*.mdx', ...Object.keys(referencePages)],
+          include: ['site/docs/**/*.mdx', ...Object.keys(referencePages)],
           routeBasePath: '/',
           sidebarPath: './sidebars.ts',
           beforeDefaultRemarkPlugins: [repoLinks({root, repo, ref})],

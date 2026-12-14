@@ -1,7 +1,7 @@
 // The accessibility check of the site build (pnpm run a11y, after pnpm run build): Lighthouse audits each page in light and
 // dark mode, which ?docusaurus-theme= sets, and fails below an accessibility score of 95 or on any color contrast
 // failure (axe's color-contrast rule, the WCAG AA contrast minimum).
-const pages = ['', 'concepts', 'lifecycle', 'principles', 'settings', 'skills', 'reference', 'reference/plugins', 'cli'];
+const pages = ['', 'concepts', 'lifecycle', 'principles', 'settings', 'skills', 'reference', 'reference/plugins', 'cli', 'app'];
 const base = 'http://localhost:3210/cedarloom/';
 
 module.exports = {

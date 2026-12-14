@@ -55,6 +55,28 @@ html[data-theme] {
   --docusaurus-highlighted-code-line-bg: color-mix(in srgb, var(--cl-ink) 10%, transparent);
 }
 
+/* Pagefind's search button and dialog (src/theme/SearchBar.tsx) read the brand tokens. html[data-theme] outranks
+   Pagefind's :root values. */
+html[data-theme] {
+  --pf-text: var(--cl-ink);
+  --pf-text-secondary: var(--cl-ink-2);
+  --pf-text-muted: var(--cl-ink-2);
+  --pf-background: var(--cl-raised);
+  --pf-border: var(--cl-control-line);
+  --pf-border-focus: var(--cl-focus);
+  --pf-hover: var(--cl-accent-soft);
+  --pf-mark: var(--cl-ink);
+  --pf-skeleton: var(--cl-line);
+  --pf-skeleton-shine: var(--cl-surface);
+  --pf-outline-focus: var(--cl-focus);
+  --pf-font: var(--cl-font-family);
+  --pf-border-radius: var(--cl-radius-md);
+  --pf-error-text: var(--cl-danger-text);
+  --pf-error-text-secondary: var(--cl-danger-text);
+  --pf-error-bg: var(--cl-danger-fill);
+  --pf-error-border: var(--cl-danger);
+}
+
 /* The secondary button: ink on the raised surface with a control border, the accent when hovered or pressed, in both
    themes. */
 .button.button--secondary:not(.button--outline) {
@@ -271,6 +293,18 @@ body {
   background: var(--cl-accent-soft);
 }
 
+/* A screenshot comes in a light and a dark version; GitHub's fragment on its src names the theme it shows in. */
+[data-theme='light'] .theme-doc-markdown img[src$='#gh-dark-mode-only'],
+[data-theme='dark'] .theme-doc-markdown img[src$='#gh-light-mode-only'] {
+  display: none;
+}
+
+/* The app's screens share the site's surface color: a border sets them apart from the page. */
+.theme-doc-markdown img[src$='-mode-only'] {
+  border: 1px solid var(--cl-line);
+  border-radius: var(--ifm-global-radius);
+}
+
 /* Callouts (:::note, :::warning, :::danger): a full border and the fill of their role. */
 .theme-admonition {
   --ifm-alert-border-width: 1px;
@@ -310,8 +344,7 @@ body {
 }
 
 /* Links in running text have the text color, so the underline marks them (WCAG 2.2 1.4.1). */
-.theme-doc-markdown :is(p, li, td) a:not(.button),
-main :is(p, li, td) a:not(.button) {
+main :is(p, li, td, th, dd, dt, blockquote, figcaption, summary) a:not(.button) {
   text-decoration: underline;
   text-underline-offset: 0.15em;
 }
