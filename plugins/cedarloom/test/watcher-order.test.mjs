@@ -184,20 +184,18 @@ test('watcher ready comment: an issue whose body fails the ready check waits wit
   } finally { rmSync(join(root, 'issues-hi.json')); rmSync(comments, { force: true }); }
 });
 
-test('watcher critical issue: a ready issue of Risk: critical waits while the first build candidate is at its usage limit, and one of another risk starts on the next candidate', () => {
+test('watcher critical issue: a ready issue of Risk: critical waits alone while the first build candidate is at its usage limit, and one of another risk takes the one slot on the next candidate', () => {
   const config = join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json');
-  writeFileSync(config, JSON.stringify({ maxWorkers: 2, session: provider, workerPermissionMode: 'auto', models: { build: [{ agent: 'claude', model: 'opus', effort: 'high' }, { agent: 'antigravity', model: 'gemini-x-high' }] }, readyIssues: { enabled: true }, watch: { repos: { 'o/hi': { path: join(root, 'hi'), priority: 'high' }, 'o/lo': { enabled: false } } } }));
+  writeFileSync(config, JSON.stringify({ maxWorkers: 1, session: provider, workerPermissionMode: 'auto', models: { build: [{ agent: 'claude', model: 'opus', effort: 'high' }, { agent: 'antigravity', model: 'gemini-x-high' }] }, readyIssues: { enabled: true }, watch: { repos: { 'o/hi': { path: join(root, 'hi'), priority: 'high' }, 'o/lo': { enabled: false } } } }));
   writeFileSync(join(dir, 'queue.json'), '[]');
   writeFileSync(join(dir, 'limits.json'), JSON.stringify({ claude: '2099-12-03T14:00:00.000Z' }));
-  const risk = (level) => writeFileSync(join(root, 'issues-hi.json'), `[${issue(2, [], '2026-11-01T00:00:00Z', `**Goal:** A thing works.\n\n**Why:** Risk: ${level} (a test).\n\n**Done when:**\n- It works. Check: \`true\`\n\n**Size:** S\n`)}]`);
-  const agents = () => JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8')).filter((j) => j.ready).map((j) => j.host);
+  const body = (level) => `**Goal:** A thing works.\n\n**Why:** Risk: ${level} (a test).\n\n**Done when:**\n- It works. Check: \`true\`\n\n**Size:** S\n`;
+  // #2, the older, is critical in Markdown emphasis; #3 is elevated.
+  writeFileSync(join(root, 'issues-hi.json'), `[${issue(2, [], '2026-11-01T00:00:00Z', body('**critical**'))},${issue(3, [], '2026-11-02T00:00:00Z', body('elevated'))}]`);
   try {
-    risk('critical');
-    run();
-    assert.deepEqual(agents(), []);
-    risk('elevated');
-    run();
-    assert.deepEqual(agents(), ['antigravity']);
+    const { lines } = run();
+    assert.deepEqual(JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8')).filter((j) => j.ready).map((j) => [j.issue, j.host]), [[3, 'antigravity']]);
+    assert.ok(lines.some((l) => l.startsWith('o/hi#2: not picked: critical work waits for the first build candidate: no host starts: claude at its usage limit')), lines.join('\n'));
   } finally { rmSync(join(root, 'issues-hi.json')); rmSync(join(dir, 'limits.json')); }
 });
 
@@ -207,6 +205,9 @@ test('watcher critical issue: follow-ups on a pull request that a critical build
   const job = (o) => ({ repo: 'o/hi', branch: 'feat/2-x', role: role(true), ...o });
   assert.equal(builtCritical([job({})], 'O/Hi', pr), true);
   assert.equal(builtCritical([job({ branch: 'other', pr: 7 })], 'o/hi', pr), true);
+  // A closed critical pull request on the same branch, which a retry reuses, makes the next one no critical work.
+  assert.equal(builtCritical([job({ pr: 5 })], 'o/hi', pr), false);
+  assert.equal(builtCritical([job({ closed: true })], 'o/hi', pr), false);
   // A needs-owner follow-up's role, another repository's job and a build worker of another risk count as none.
   assert.equal(builtCritical([job({ followUp: true, pr: 7 })], 'o/hi', pr), false);
   assert.equal(builtCritical([job({ repo: 'o/lo' })], 'o/hi', pr), false);

@@ -551,7 +551,8 @@ function hostRoom(poll: Poll, role: Role) {
   const { cfg, running } = poll;
   if (poll.redWaits.size && !fix) return { limit: 0, fits: false, limitedBy: 'ceiling' as const, line: `the fix of red ${[...poll.redWaits].join(', ')} goes first`, candidate: null, room: null, role };
   // A host that refused a worker's start or work since the watcher started gets none (startWorker, continueLimited, cycle).
-  const candidates = build.candidates.filter((c) => (claude ? c.agent === 'claude' : judge || runs(c.agent, cfg.workerPermissionMode)) && !poll.refused.has(c.agent));
+  // Critical work keeps the first candidate alone (routed), also once its agent refused a worker: it waits rather than moving on.
+  const candidates = (critical ? build.candidates.slice(0, 1) : build.candidates).filter((c) => (claude ? c.agent === 'claude' : judge || runs(c.agent, cfg.workerPermissionMode)) && !poll.refused.has(c.agent));
   const refused = poll.refused.size ? `, as ${[...poll.refused].join(', ')} refused a worker since the watcher started, until it restarts` : '';
   // Nothing can start: held before a scheduled run is marked as run or a clone is made.
   if (!candidates.length) return { limit: 0, fits: false, limitedBy: 'ceiling' as const, line: claude ? `models.build names no Claude candidate, and a scheduled run starts on Claude Code${refused}` : `models.build names no candidate whose agent runs a worker in workerPermissionMode ${cfg.workerPermissionMode}: Codex and Antigravity run in auto and bypassPermissions only, OpenCode in none${refused}`, candidate: null, room: null, role };
@@ -594,8 +595,8 @@ export function cappedRun<J extends Pick<Job, 'repo' | 'pr' | 'capped' | 'handle
 
 // Whether a build worker that ran as critical work (a ready issue of Risk: critical) built pull request pr of repo, so its follow-ups
 // run as critical work too: the build job stays in jobs.json while its pull request is open.
-export const builtCritical = (jobs: Pick<Job, 'repo' | 'pr' | 'branch' | 'followUp' | 'role'>[], repo: string, pr: { number: number; headRefName: string }) =>
-  jobs.some((j) => j.role?.critical && !j.followUp && j.repo.toLowerCase() === repo.toLowerCase() && (j.pr === pr.number || j.branch === pr.headRefName));
+export const builtCritical = (jobs: Pick<Job, 'repo' | 'pr' | 'branch' | 'followUp' | 'closed' | 'role'>[], repo: string, pr: { number: number; headRefName: string }) =>
+  jobs.some((j) => j.role?.critical && !j.followUp && !j.closed && j.repo.toLowerCase() === repo.toLowerCase() && (j.pr === undefined ? j.branch === pr.headRefName : j.pr === pr.number));
 
 // The section a brief gets, before its limits, when its run continues in the worktree of capped (cappedRun). Its start head is the
 // capped run's, so its recheck also reads the commits that run pushed before its own review. merge: the base commit a conflict's new
@@ -1998,7 +1999,12 @@ function pollIssues(repo: string, clone: () => string, base: string, head: strin
   board(blockersRead);
   // Each area's room under its own limits now, so an issue held there takes no slot of the worker cap from another area's.
   const areaRoom = areaScopes(poll, repo).map((s) => ({ area: s.area, ...scopeRoom([s], true) }));
-  const { picked, skipped } = pick(candidates, { trusted: writes, ...limit, now: Date.now(), pull: pullState, areas, areaRoom });
+  // A critical issue starts on the build role's first candidate alone, at no size's model. While that has no room it waits alone: it
+  // takes no slot from the other issues and holds neither a leftover run (hostWaits) nor a scheduled run (readyWaits).
+  const firstRoom = issues.some((i) => criticalIssue(i.body)) ? hostRoom(poll, { build, critical: true }) : null;
+  const held = firstRoom && !firstRoom.fits ? issues.filter((i) => free(i) && criticalIssue(i.body)).map((i) => i.number) : [];
+  for (const i of issues.filter((i) => held.includes(i.number))) waits(i, tier(i), `critical work waits for the first build candidate: ${firstRoom?.line}`);
+  const { picked, skipped } = pick(candidates.filter((c) => !held.includes(c.number)), { trusted: writes, ...limit, now: Date.now(), pull: pullState, areas, areaRoom });
   const trusted = trusts({ trustedAuthors }, writes);
   readyComments(repo, issues, skipped.flatMap((s) => (s.problems ? [{ number: s.number, problems: s.problems }] : [])), { labelled, trusted, ready }, poll);
   for (const { number, reason } of skipped) {
@@ -2017,15 +2023,16 @@ function pollIssues(repo: string, clone: () => string, base: string, head: strin
     if (!issue || !candidate) continue;
     // Checked as its turn comes: the starts before it in the order took their slots.
     queue(poll, startOf(issue, tier(candidate)), (hold) => {
-      // It starts on its size's build candidates, where models.build names some. A size none of whose candidates can run waits alone:
-      // it holds neither a leftover run (hostWaits) nor a scheduled run (readyWaits).
+      // It starts on its size's build candidates, where models.build names some, and critical work on the first candidate alone. A size
+      // none of whose candidates can run waits alone: it holds neither a leftover run (hostWaits) nor a scheduled run (readyWaits).
       const sized = size(issue.body);
-      const own = buildFor(build, sized);
+      const risky = criticalIssue(issue.body);
+      const own = risky ? build : buildFor(build, sized);
       if (own !== build && !own.candidates.some((c) => runs(c.agent, poll.cfg.workerPermissionMode) && !poll.refused.has(c.agent))) {
         poll.issuesRead.delete(issue.queued === undefined ? repo.toLowerCase() : QUEUE_READ);
         return hold(`not picked: models.build names no size ${sized} candidate whose agent runs a worker in workerPermissionMode ${poll.cfg.workerPermissionMode} and has not refused one since the watcher started`);
       }
-      const now = admitted(poll, { build: own, ...(criticalIssue(issue.body) ? { critical: true } : {}) });
+      const now = admitted(poll, { build: own, ...(risky ? { critical: true } : {}) });
       const limit = now.fits ? scopeHeld(poll, repo, true, candidate.files) : null;
       if (!now.fits || limit) {
         // An area's room holds no scheduled run, which counts in no area: its issue is read again at the next read.
