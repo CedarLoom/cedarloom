@@ -254,20 +254,21 @@ test('cli: doctor keeps the usage scan of the day with its date and plugin versi
   const skill = join(home, 'claude', 'skills', 'dusty', 'SKILL.md');
   mkdirSync(dirname(skill), { recursive: true });
   writeFileSync(skill, '---\nname: dusty\n---\n');
-  const longAgo = new Date(Date.now() - 40 * 86_400_000);
+  // The child processes' clock runs from noon UTC of today, or of the day after, so no run crosses midnight.
+  const noon = Date.parse(`${new Date().toISOString().slice(0, 10)}T12:00:00Z`);
+  const clock = join(home, 'clock.mjs');
+  writeFileSync(clock, 'const D = Date, shift = Number(process.env.TEST_NOW) - D.now();\nglobalThis.Date = class extends D { constructor(...a) { super(...(a.length ? a : [D.now() + shift])); } static now() { return D.now() + shift; } };\n');
+  const longAgo = new Date(noon - 40 * 86_400_000);
   utimesSync(skill, longAgo, longAgo);
-  // shortcut: a run across 00:00 UTC scans again and fails here; give doctor's day a seam if that flakes.
-  const unused = () => JSON.parse(cli.env({ PATH: join(home, 'none') })('doctor', '--json').stdout).checks.filter((c) => c.id.startsWith('skills:unused')).map((c) => [c.id, c.status]);
-  assert.deepEqual(unused(), [['skills:unused:skill:dusty', 'advice']]);
+  const unused = (now) => JSON.parse(cli.env({ PATH: join(home, 'none'), NODE_OPTIONS: `--import=${clock}`, TEST_NOW: String(now) })('doctor', '--json').stdout).checks.filter((c) => c.id.startsWith('skills:unused')).map((c) => [c.id, c.status]);
+  assert.deepEqual(unused(noon), [['skills:unused:skill:dusty', 'advice']]);
   const kept = join(home, 'state', 'cedarloom', 'watcher', 'usage-scan.json');
-  const day = new Date().toISOString().slice(0, 10);
-  assert.deepEqual([JSON.parse(readFileSync(kept, 'utf8')).day, JSON.parse(readFileSync(kept, 'utf8')).version], [day, '0.0.0']);
+  assert.deepEqual([JSON.parse(readFileSync(kept, 'utf8')).day, JSON.parse(readFileSync(kept, 'utf8')).version], [new Date(noon).toISOString().slice(0, 10), '0.0.0']);
   // The scan refuses to run from now on; the day's scan still counts.
   writeFileSync(file, '{ "monitor": { "scripts": false } }');
-  assert.deepEqual(unused(), [['skills:unused:skill:dusty', 'advice']]);
-  // A scan of another day is not reused.
-  writeFileSync(kept, JSON.stringify({ ...JSON.parse(readFileSync(kept, 'utf8')), day: '2026-01-01' }));
-  assert.deepEqual(unused(), [['skills:unused', 'skipped']]);
+  assert.deepEqual(unused(noon), [['skills:unused:skill:dusty', 'advice']]);
+  // The next day's doctor does not reuse it.
+  assert.deepEqual(unused(noon + 86_400_000), [['skills:unused', 'skipped']]);
 });
 
 test('cli: doctor runs each Claude Code hook with planted input on a temporary state folder, and fails one that exits non-zero or lets the planted merge through', () => {
