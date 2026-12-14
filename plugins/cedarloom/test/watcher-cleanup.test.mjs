@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
 import { jobContainers, removeContainers } from '../providers/session/plain.mts';
 import { hookFreeGit } from '../watcher/delete-branch.mjs';
-import { cleanAgentWorktrees, cleanBranches, cleanUnlisted, heldPaths, pruneDependencies, retire, staleContainers, sweepSessions } from '../watcher/cleanup.mts';
+import { cleanAgentWorktrees, cleanBranches, cleanUnlisted, heldPaths, pruneDependencies, retain, retire, staleContainers, sweepSessions } from '../watcher/cleanup.mts';
+import { readLog, rotate } from '../watcher/log.mts';
 import { initRepo } from './git-repo.mjs';
 
 test('watcher cleanup: deletes a branch only when its tip is in a merged head and no worktree holds it', () => {
@@ -470,4 +471,31 @@ test('watcher cleanup: the daily detect records the mishaps of the watcher\'s fi
   assert.equal(existsSync(mishaps), false);
   cleanup([], 7, true, null);
   assert.equal(existsSync(join(mishaps, 'worker-ends-failed.md')), true);
+});
+
+test('log retention: a log over 10 MB rotates, and parts, session lines and tasks past logDays go', () => {
+  const state = realpathSync(mkdtempSync(join(tmpdir(), 'log-retention-')));
+  const dir = join(state, 'watcher');
+  mkdirSync(dir);
+  const big = `2026-07-01T00:00:00.000Z info ${'x'.repeat(10 * 2 ** 20)}\n`;
+  writeFileSync(join(dir, 'watcher.log'), big);
+  rotate(dir, undefined, new Date('2026-07-02T00:00:00.000Z'));
+  assert.equal(readFileSync(join(dir, 'watcher.log'), 'utf8'), '');
+  writeFileSync(join(dir, 'watcher.log'), '2026-07-03T00:00:00.000Z info new\n');
+  // 10 MB or less stays.
+  rotate(dir, undefined, new Date('2026-07-04T00:00:00.000Z'));
+  writeFileSync(join(dir, 'watcher.log.2026-01-01T00-00-00-000Z'), '2025-12-31T00:00:00.000Z info old\n');
+  assert.equal(readLog(dir), `2025-12-31T00:00:00.000Z info old\n${big}2026-07-03T00:00:00.000Z info new\n`);
+  const lines = (file, values) => writeFileSync(file, values.map((v) => `${JSON.stringify(v)}\n`).join(''));
+  const event = (issue, at) => ({ event: 'claimed', at, repo: 'o/r', issue, pr: null });
+  // Issue 1's newest event is within the days, issue 2's is not.
+  lines(join(dir, 'tasks.jsonl'), [event(1, '2026-01-01T00:00:00.000Z'), event(2, '2026-01-02T00:00:00.000Z'), event(1, '2026-07-01T00:00:00.000Z')]);
+  lines(join(state, 'sessions.jsonl'), [{ session: 'a', repo: 'o/r', at: '2026-01-01T00:00:00.000Z' }, { session: 'b', repo: 'o/r' }, { session: 'c', repo: 'o/r', at: '2026-07-01T00:00:00.000Z' }]);
+
+  assert.deepEqual(retain(dir, state, '2026-06-01T00:00:00.000Z'), ['1 log parts', '1 task events', '1 session lines']);
+  assert.deepEqual(readdirSync(dir).filter((n) => n.startsWith('watcher.log')).sort(), ['watcher.log', 'watcher.log.2026-07-02T00-00-00-000Z']);
+  assert.deepEqual(readFileSync(join(dir, 'tasks.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l)), [event(1, '2026-01-01T00:00:00.000Z'), event(1, '2026-07-01T00:00:00.000Z')]);
+  assert.deepEqual(readFileSync(join(state, 'sessions.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l).session), ['b', 'c']);
+  // Nothing more past the days: no file is written again.
+  assert.deepEqual(retain(dir, state, '2026-06-01T00:00:00.000Z'), []);
 });
