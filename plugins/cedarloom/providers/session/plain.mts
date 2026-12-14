@@ -285,13 +285,13 @@ const deniedReads = (output: string) => output.split('\n').some((line) => {
   return Array.isArray(v?.denied_actions) && v.denied_actions.some((a) => (a as { action?: unknown } | null)?.action === 'read_file');
 });
 
-// A start the host refuses for the worker's mode or its CLI's version; main exits 3 with it, so the watcher starts no other worker
-// on that host.
+// A start the host refuses for the worker's mode, its CLI's version or its CedarLoom hooks turned off; main exits 3 with it, so the
+// watcher starts no other worker on that host.
 const refusal = (reason: string) => Object.assign(new Error(reason), { refused: true });
 
 // A worker its agent would run without the CedarLoom hooks, the GitHub guard among them, is refused.
 function refuseHooksOff(worker: Worker) {
-  try { agent(worker.host).refuseHooksOff?.(); } catch (e) { throw refusal(`refused start: ${(e as Error).message}`); }
+  try { agent(worker.host).refuseHooksOff?.(); } catch (e) { throw refusal(`refused start: ${(e as Error).message}, then restart the watcher`); }
 }
 
 // A Claude Code below the plugin's engines.claude-code stalls subagents, and its -p stops before resuming a session of another

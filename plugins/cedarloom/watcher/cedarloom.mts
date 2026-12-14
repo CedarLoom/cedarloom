@@ -652,7 +652,7 @@ function startWorker(clone: string, text: string, job: Omit<Job, 'job' | 'starte
     reserved(DIR, begun, record.job);
     return record;
   } catch (e) {
-    // Exit 3: the host refused the worker's mode for its account, or its CLI's version. The next start takes the next candidate; no attempt was counted.
+    // Exit 3: the host refused the worker's mode for its account, its CLI's version or a start without the CedarLoom hooks. The next start takes the next candidate; no attempt was counted.
     if ((e as { status?: unknown }).status === 3) poll.refused.add(candidate.agent);
     throw e;
   } finally {
@@ -2971,7 +2971,7 @@ function continueLimited(poll: Poll) {
         }
       } catch (e) { note(poll, at, `worker ${out.job}: after its continue: ${message(e)}`, 'warn'); }
     } catch (e) {
-      // Exit 3: the candidate's agent refused the worker's mode or its CLI's version, and the worktree stayed with the job; it waits for the next candidate.
+      // Exit 3: the candidate's agent refused the worker's mode, its CLI's version or a start without the CedarLoom hooks, and the worktree stayed with the job; it waits for the next candidate.
       if ((e as { status?: unknown }).status === 3 && c) {
         poll.refused.add(c.agent);
         note(poll, at, `worker ${job.job} waits to continue after its usage limit: ${c.agent} refused it: ${message(e)}`);

@@ -31,7 +31,7 @@ const uncommented = (line: string) => line.replace(/("[^"]*"|'[^']*')|#.*/g, (_,
 
 // The tables of a TOML file, each as its header text and its key = value lines.
 // shortcut: reads only one-line `key = value` pairs, enough for Codex's plugin and hook tables; a value it misses reads as unset, so a
-// trust written in another TOML form fails closed.
+// trust written in another TOML form fails closed, and hooksOn refuses a CedarLoom hook's state in another form.
 function tomlTables(text: string): Map<string, Record<string, string>> {
   const tables = new Map<string, Record<string, string>>();
   let at: Record<string, string> = {};
@@ -153,6 +153,11 @@ function hooksOn(codexHome: string, systemConfig: string): Trust | { folder: str
   // shortcut: matches the key in any table, so an unrelated key of that name and value refuses too.
   if (`${system}\n${text}`.split('\n').some((line) => /(^|[\s{,.])["']?(hooks|codex_hooks|plugins)["']?\s*=\s*false\b/.test(uncommented(line)))) {
     return { trusted: false, fix: `turn Codex's hooks and plugins features on: codex features enable hooks && codex features enable plugins, and remove any profile's false value from ${configFile}` };
+  }
+  // Codex also reads a hook's state from an inline table, a dotted key or a header in single quotes, which tomlTables misses, so a
+  // CedarLoom hook named on any other line than its [hooks.state."<hook>"] header fails closed.
+  if (text.split('\n').some((line) => { const code = uncommented(line).trim(); return code.includes(`${ID}:hooks/codex.json`) && !/^\[hooks\.state\."[^"]+"\]$/.test(code); })) {
+    return { trusted: false, fix: `write each CedarLoom hook's state as a [hooks.state."<hook>"] table in ${configFile}, or set it again in Codex: /hooks` };
   }
   const tables = tomlTables(text);
   if (tables.get(`plugins."${ID}"`)?.['enabled'] !== 'true') return { trusted: false, fix: `set enabled = true under [plugins."${ID}"] in ${configFile}` };

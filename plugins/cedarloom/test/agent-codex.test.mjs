@@ -150,6 +150,8 @@ test('codex hooks off: plain and terminal refuse a Codex worker with exit 3 whil
   const start = (provider, home, at = repo) => run(provider, home, ['start', '--host', 'codex', '--repo', at, '--branch', 'main', '--brief-file', join(root, 'brief.md'), '--permission-mode', 'auto', '--model', 'gpt-x']);
   const featureOff = codexHome(['[features]\nhooks = false\n', PLUGIN, ...TRUST].join('\n')).home;
   const hookOff = codexHome([PLUGIN, ...TRUST, '[hooks.state."cedarloom@cedarloom:hooks/codex.json:pre_tool_use:0:0"]\nenabled = false\n'].join('\n')).home;
+  // Codex reads an inline table as it reads the header form; the check cannot, so it refuses.
+  const inline = codexHome([PLUGIN, ...TRUST, '[hooks.state]\n"cedarloom@cedarloom:hooks/codex.json:pre_tool_use:0:0" = { enabled = false }\n'].join('\n')).home;
   for (const provider of ['plain.mts', 'terminal.mts']) {
     const off = start(provider, featureOff);
     assert.equal(off.status, 3, provider);
@@ -157,6 +159,7 @@ test('codex hooks off: plain and terminal refuse a Codex worker with exit 3 whil
     const disabled = start(provider, hookOff);
     assert.equal(disabled.status, 3, provider);
     assert.match(disabled.stderr, /turn the CedarLoom hooks on in Codex: \/hooks/, provider);
+    assert.equal(start(provider, inline).status, 3, provider);
   }
   assert.equal(execFileSync('git', ['-C', repo, 'worktree', 'list'], { encoding: 'utf8' }).trim().split('\n').length, 1);
   // Stale trust (a file of the plugin changed since) with the hooks on passes this check: the start fails later, on its repository.
@@ -175,6 +178,28 @@ test('codex hooks off: plain and terminal refuse a Codex worker with exit 3 whil
   assert.equal(again.status, 3);
   assert.match(again.stderr, /CedarLoom hooks/);
   assert.equal(readFileSync(join(job, 'job.json'), 'utf8'), record);
+});
+
+test('codex hooks off: the terminal worker runs on the Codex home its start checked, whatever the window sets', { skip: systemConfig }, async () => {
+  const root = mkdtempSync(join(tmpdir(), 'codex-home-pin-'));
+  const origin = join(root, 'origin');
+  mkdirSync(origin);
+  initRepo(origin);
+  const repo = join(root, 'repo');
+  execFileSync('git', ['clone', '-q', origin, repo]);
+  writeFileSync(join(root, 'brief.md'), 'work');
+  const bin = join(root, 'bin');
+  mkdirSync(bin);
+  const seen = join(root, 'seen');
+  writeFileSync(join(bin, 'codex'), `#!/bin/sh\nprintf '%s' "$CODEX_HOME" > '${seen}'\n`, { mode: 0o755 });
+  const { home } = codexHome([PLUGIN, ...TRUST].join('\n'));
+  const env = { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`, XDG_STATE_HOME: join(root, 'state'), CODEX_HOME: home };
+  // The window's own environment names another home, with the hooks off there.
+  const window = JSON.stringify(['/usr/bin/env', `CODEX_HOME=${codexHome('[features]\nhooks = false\n').home}`, '/bin/sh']);
+  const r = spawnSync(process.execPath, [join(PROVIDERS, 'terminal.mts'), 'start', '--host', 'codex', '--repo', repo, '--branch', 'main', '--brief-file', join(root, 'brief.md'), '--permission-mode', 'auto', '--model', 'gpt-x', '--terminal-command', window], { env, encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  for (let i = 0; i < 100 && !existsSync(seen); i++) await new Promise((done) => setTimeout(done, 100));
+  assert.equal(readFileSync(seen, 'utf8'), home);
 });
 
 // A real Codex session on this machine's Codex home, its login and installed plugin: a temporary home would need a copy of the login,
