@@ -4,7 +4,7 @@
 // doctor's cache of the CedarLoom Directory's data and of the day's usage scan, the status line's counts and the head repository of
 // each run todo read.
 import { spawn, spawnSync, type SpawnOptions, type SpawnSyncOptions } from 'node:child_process';
-import { chmodSync, closeSync, constants, existsSync, fstatSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statfsSync, statSync, utimesSync, writeFileSync } from 'node:fs';
+import { chmodSync, closeSync, constants, existsSync, fchmodSync, fstatSync, fsyncSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statfsSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { basename, delimiter, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -567,7 +567,8 @@ const userFile = () => {
 };
 
 // Changes the config file of c's scope (the user config for any other command) by c, after the watcher's own loader accepted the
-// result, through a temporary file and a rename, and wakes a running watcher so it reads it.
+// result, through a temporary file and a rename, config set keeping the file it replaces as <file>.bak, and wakes a running watcher
+// so it reads it.
 function write(c: Command) {
   const scope = c.name === 'config set' ? c.scope : 'user';
   // The repository here, as the loader finds it from origin: the local scope's section, and the local layer a project value is checked over.
@@ -583,26 +584,26 @@ function write(c: Command) {
   // The project config is the repository's own file: only its top folder, where git keeps .git, holds it.
   if (scope === 'project' && !existsSync(join(process.cwd(), '.git'))) throw new Error('--scope project: run it in the top folder of a git repository');
   const file = scope === 'project' ? join(process.cwd(), 'cedarloom.json') : userFile();
-  // The project config is the repository's own file: a link there, which a clone can hold, would read or write a file elsewhere,
-  // and a FIFO would hang the read.
+  // The file's bytes and mode. The project config is the repository's own file: a link there, which a clone can hold, would read or
+  // write a file elsewhere, and a FIFO would hang the read.
   const read = () => {
-    if (scope !== 'project') return readFileSync(file, 'utf8');
-    const fd = openSync(file, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
+    const fd = openSync(file, scope === 'project' ? constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0) : 'r');
     try {
-      if (!fstatSync(fd).isFile()) throw new Error(`${file}: is no regular file, so nothing is written`);
-      return readFileSync(fd, 'utf8');
+      const stat = fstatSync(fd);
+      if (scope === 'project' && !stat.isFile()) throw new Error(`${file}: is no regular file, so nothing is written`);
+      return { bytes: readFileSync(fd), mode: stat.mode & 0o777 };
     } finally {
       closeSync(fd);
     }
   };
-  let text = '{}';
-  try { text = read(); } catch (e) {
+  let old: ReturnType<typeof read> | undefined;
+  try { old = read(); } catch (e) {
     const code = (e as NodeJS.ErrnoException).code;
     if (code === 'ELOOP') throw new Error(`${file}: is a link, so nothing is written; --scope project writes only the repository's own file`);
     if (code !== 'ENOENT') throw e;
   }
   let doc: unknown;
-  try { doc = JSON.parse(text); } catch (e) { throw new Error(`${file}: not valid JSON, fix it first: ${(e as Error).message}`); }
+  try { doc = JSON.parse(old?.bytes.toString('utf8') ?? '{}'); } catch (e) { throw new Error(`${file}: not valid JSON, fix it first: ${(e as Error).message}`); }
   if (!isObject(doc)) throw new Error(`${file}: not a JSON object, fix it first`);
   const repos = isObject(doc['repos']) ? doc['repos'] : {};
   let edited: Doc;
@@ -632,18 +633,30 @@ function write(c: Command) {
   // temporary file that must not exist yet, so a link the clone holds there is never followed.
   let target = file;
   if (scope !== 'project') try { target = realpathSync(file); } catch { mkdirSync(dirname(file), { recursive: true }); }
-  const temporary = `${target}.tmp`;
-  const fd = openSync(temporary, scope === 'project' ? 'wx' : 'w');
-  // Only a temporary file this run created is removed, so a failed write leaves none to refuse the next one.
+  // config set keeps the file it replaces, as read above, beside it with its mode; a crash leaves the older backup whole.
+  const backup = c.name === 'config set' && old ? `${target}.bak` : undefined;
+  if (backup && old) replaceFile(`${backup}.tmp`, backup, old.bytes, scope === 'project', old.mode);
+  replaceFile(`${target}.tmp`, target, next, scope === 'project');
+  console.log(`written: ${file}`);
+  if (backup) console.log(`backup: ${backup}`);
+  wake();
+}
+
+// Writes data in full to temporary, which must not exist yet where exclusive, then renames it onto target, so target is never
+// part-written. Only a temporary file this run created is removed, so a failed write leaves none to refuse the next one.
+function replaceFile(temporary: string, target: string, data: string | Buffer, exclusive: boolean, mode?: number) {
+  const fd = openSync(temporary, exclusive ? 'wx' : 'w');
   try {
-    try { writeFileSync(fd, next); } finally { closeSync(fd); }
+    try {
+      if (mode !== undefined) fchmodSync(fd, mode);
+      writeFileSync(fd, data);
+      fsyncSync(fd);
+    } finally { closeSync(fd); }
     renameSync(temporary, target);
   } catch (e) {
     rmSync(temporary, { force: true });
     throw e;
   }
-  console.log(`written: ${file}`);
-  wake();
 }
 
 // Wakes an installed watcher for a poll; the file is written, so a failed wake only delays the change to its next poll.
