@@ -105,7 +105,7 @@ Find a recorded change to the project and undo it.
 
 ![Changes: the recorded changes of the project, one undone and one failed.](/img/app/changes-light.png#gh-light-mode-only)![Changes: the recorded changes of the project, one undone and one failed.](/img/app/changes-dark.png#gh-dark-mode-only)
 
-A change is a recorded edit CedarLoom made to files in the project, below `.claude/` or `.cedarloom/workflows/`. Changes lists them newest first; a change's id opens it. Started outside a Git repository, the app has no project, and Changes says to start it in the project's folder.
+A change is a recorded edit CedarLoom made to files in the project, below `.claude/` or `.cedarloom/workflows/`. Changes lists them newest first; a change's id opens it. Started outside a Git repository, the app has no project, and Changes lists the watched repositories whose clone `cedarloom watch list` names, where the watcher works, at the top folder of a Git working tree. Picking one shows that clone's changes, kept in the address as `?clone=owner/name`, and its undo; each undo reads the watch list again first, so a clone no longer watched is never written. Started inside a repository, Changes shows only that project's changes.
 
 Read what a change did before you undo it.
 
