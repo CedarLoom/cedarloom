@@ -290,6 +290,22 @@ test('bench: report intervals, each configuration\'s solve rate clustered by tas
   ]);
 });
 
+test('bench: report keeps a task apart by repository and suite, a line without repo in its title\'s repository, and pairs only the same task', () => {
+  const rules = { ...CLAUDE, variant: 'no-rules' };
+  const run = (repo, suite, task, configuration, solved) => ({ at: '2026-12-02T00:00:00.000Z', ...(repo === undefined ? {} : { repo }), suite, task, configuration, solved, error: null });
+  const runs = [
+    // full: fix of acme/a in core 1/1, of acme/b in core 0/3, of acme/a in nightly 0/1; acme/a#5 1/2, one line without repo.
+    run('acme/a', 'core', 'fix', CLAUDE, true), ...Array.from({ length: 3 }, () => run('acme/b', 'core', 'fix', CLAUDE, false)), run('acme/a', 'nightly', 'fix', CLAUDE, false),
+    run('acme/a', 'core', 'acme/a#5', CLAUDE, true), run(undefined, 'core', 'acme/a#5', CLAUDE, false),
+    // no-rules ran only fix of acme/c, which full did not run.
+    run('acme/c', 'core', 'fix', rules, true),
+  ];
+  // full: shares 1, 0, 0 and 0.5 over 4 tasks, rate 1.5 / 4 = 0.375.
+  const { rates, differences } = report(runs);
+  assert.deepEqual(rates.map((r) => [r.configuration, r.tasks, r.runs, r.rate]), [['claude/opus/high/full', 4, 7, 0.375], ['claude/opus/high/no-rules', 1, 1, 1]]);
+  assert.deepEqual(differences, []);
+});
+
 test('bench: report calls the same difference on every task separable only from 6 tasks on, as the sign test does', () => {
   const rules = { ...CLAUDE, variant: 'no-rules' };
   // full solves each task, no-rules none: a difference of 1 on each, SE 0 and an interval 1 to 1. The sign test's p is

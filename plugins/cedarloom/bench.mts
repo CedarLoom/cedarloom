@@ -229,8 +229,10 @@ export function report(all: Run[], suite?: string, since?: string) {
   const byConfiguration = new Map<string, Map<string, { solved: number; k: number }>>();
   for (const r of runs) {
     const tasks = byConfiguration.get(labelOf(r.configuration)) ?? new Map<string, { solved: number; k: number }>();
-    const cell = tasks.get(r.task) ?? { solved: 0, k: 0 };
-    tasks.set(r.task, { solved: cell.solved + (r.solved ? 1 : 0), k: cell.k + 1 });
+    // A task is its repository, a line without one that of its title owner/repo#n, else an unknown one; its suite; and its title.
+    const task = JSON.stringify([(r.repo ?? ENTRY.exec(r.task)?.[1])?.toLowerCase() ?? null, r.suite, r.task]);
+    const cell = tasks.get(task) ?? { solved: 0, k: 0 };
+    tasks.set(task, { solved: cell.solved + (r.solved ? 1 : 0), k: cell.k + 1 });
     byConfiguration.set(labelOf(r.configuration), tasks);
   }
   const shares = new Map([...byConfiguration].map(([label, tasks]) => [label, new Map([...tasks].map(([task, c]) => [task, c.solved / c.k]))]));
