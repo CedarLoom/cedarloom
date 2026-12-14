@@ -24,7 +24,7 @@ if (repo) {
   const state = process.env['XDG_STATE_HOME'];
   const dir = join(state && isAbsolute(state) ? state : join(homedir(), '.local', 'state'), 'cedarloom');
   try {
-    mkdirSync(dir, { recursive: true });
+    mkdirSync(dir, { recursive: true, mode: 0o700 });
     appendFileSync(join(dir, 'sessions.jsonl'), `${JSON.stringify({ session, repo })}\n`);
   } catch (error) {
     process.stderr.write(`cedarloom: the session's repository was not recorded: ${(error as Error).message}\n`);

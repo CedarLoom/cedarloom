@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
@@ -67,6 +67,37 @@ test('token-budget: a CLAUDE.md that links to AGENTS.md counts once', () => {
   writeFileSync(join(root, 'AGENTS.md'), sized('', 100));
   symlinkSync('AGENTS.md', join(root, 'CLAUDE.md'));
   assert.equal(measure(root, loadConfig(root)).alwaysLoaded, 100);
+});
+
+test('token-budget: a link out of the repository is neither measured nor read', () => {
+  const outside = mkdtempSync(join(tmpdir(), 'token-budget-outside-'));
+  writeFileSync(join(outside, 'secret.md'), 'Never leak-marker.\n');
+  writeFileSync(join(outside, 'openai.yaml'), CODEX_OFF);
+  const root = repo();
+  symlinkSync(join(outside, 'secret.md'), join(root, 'docs/agents/link.md'));
+  mkdirSync(join(root, 'plugins/p/skills/linked/agents'), { recursive: true });
+  writeFileSync(join(root, 'plugins/p/skills/linked/SKILL.md'), skill(HIDDEN));
+  symlinkSync(join(outside, 'openai.yaml'), join(root, 'plugins/p/skills/linked/agents/openai.yaml'));
+  const { files, unmeasured } = measure(root, loadConfig(root));
+  assert.equal(files['docs/agents/link.md'], undefined);
+  assert.ok(unmeasured.some((u) => u.startsWith('docs/agents/link.md:')));
+  assert.equal(files['plugins/p/skills/linked/SKILL.md'].listed, 10);
+  const out = [];
+  run(['protect', '--suggest', '--root', root], (line) => out.push(line));
+  assert.doesNotMatch(out.join('\n'), /leak-marker/);
+  assert.throws(() => measure(root, loadConfig(root), ['docs/agents/link.md']));
+  assert.throws(() => run(['protect', '--suggest', 'docs/agents/link.md', '--root', root]));
+});
+
+test('token-budget: a link into .git or to an ignored file is not measured', () => {
+  const root = repo(undefined, { '.gitignore': 'secret.env\n', 'secret.env': 'Never leak-marker.\n' });
+  execFileSync('git', ['init', '-q'], { cwd: root });
+  symlinkSync(join(root, '.git/config'), join(root, 'docs/agents/git.md'));
+  symlinkSync(join(root, 'secret.env'), join(root, 'docs/agents/env.md'));
+  const { files } = measure(root, loadConfig(root));
+  assert.equal(files['docs/agents/git.md'], undefined);
+  assert.equal(files['docs/agents/env.md'], undefined);
+  assert.equal(files['docs/agents/second.md'].tokens, 20);
 });
 
 test('token-budget: a skill is unlisted only when no host lists it', () => {
@@ -192,7 +223,7 @@ test('token-budget: check fails for a budget it cannot read', () => {
   assert.deepEqual(entry(5), [`${codex} is not an object`]);
   assert.deepEqual(entry({ max: 'abc', readfirst: [] }), [`${codex}: readfirst is not a key (max, readFirst)`, `${codex}: max is not a number`]);
   assert.deepEqual(entry({ max: 2, readFirst: 'first.md' }), [`${codex}: readFirst is not a list of paths`]);
-  assert.deepEqual(entry({ max: 2, readFirst: ['plugins/p/skills/codex-hidden/missing.md'] }), [`${codex}: read-first file plugins/p/skills/codex-hidden/missing.md does not exist`]);
+  assert.deepEqual(entry({ max: 2, readFirst: ['plugins/p/skills/codex-hidden/missing.md'] }), [`${codex}: read-first file plugins/p/skills/codex-hidden/missing.md is not a regular file in the repository`]);
   assert.deepEqual(failures({ skills: capped({ 'AGENTS.md': { max: 5 } }) }), ['budget.skills AGENTS.md is not a measured skill']);
   assert.deepEqual(failures({ alwaysLoaded: 195, listed: 30, files: { 'AGENTS.md': 100 }, skills: capped() }), []);
 });
@@ -379,6 +410,12 @@ test('token-budget: a strict check fails on a dead link, anchor and import', () 
   for (const f of ['docs/agents/links.md:1: dead link missing.md', 'docs/agents/links.md:2: dead anchor second.md#nope', 'CLAUDE.md:1: dead import @docs/agents/gone.md']) assert.ok(failures.includes(f), f);
 });
 
+test('token-budget: an ignoreRefs entry ignores only the reference it names', () => {
+  const root = repo({ ignoreRefs: ['gone.md'] }, { 'docs/agents/links.md': '[a](gone.md)\n[b](goneXmd)\n[c](sub/gone.md)\n' });
+  const dead = check(root, loadConfig(root)).failures.filter((f) => f.startsWith('docs/agents/links.md'));
+  assert.deepEqual(dead, ['docs/agents/links.md:2: dead link goneXmd', 'docs/agents/links.md:3: dead link sub/gone.md']);
+});
+
 test('token-budget: a ${CLAUDE_PLUGIN_ROOT}/ link resolves against the plugin folder that holds the file', () => {
   const root = repo(undefined, {
     'plugins/p/.claude-plugin/plugin.json': '{"name":"p"}\n',
@@ -386,4 +423,41 @@ test('token-budget: a ${CLAUDE_PLUGIN_ROOT}/ link resolves against the plugin fo
   });
   const dead = check(root, loadConfig(root)).failures.filter((f) => f.startsWith('plugins/p/agents/linker.md'));
   assert.deepEqual(dead, ['plugins/p/agents/linker.md:2: dead link ${CLAUDE_PLUGIN_ROOT}/skills/gone/SKILL.md']);
+});
+
+test('token-budget: baseline --write and protect --add write no config through a link at the config or its folder', () => {
+  const outside = mkdtempSync(join(tmpdir(), 'token-budget-outside-'));
+  const atFile = repo();
+  mkdirSync(join(atFile, '.github'));
+  symlinkSync(join(outside, 'target'), join(atFile, '.github/token-budget.json'));
+  const atFolder = repo();
+  symlinkSync(outside, join(atFolder, '.github'));
+
+  for (const root of [atFile, atFolder]) {
+    assert.throws(() => tb(root, 'baseline', '--write'));
+    assert.throws(() => tb(root, 'protect', '--add', 'AGENTS.md:1-1'));
+  }
+
+  assert.deepEqual(readdirSync(outside), []);
+});
+
+test('token-budget: no config, read-first file or anchor is read from outside the repository, through ../ or a link', () => {
+  const outside = mkdtempSync(join(tmpdir(), 'token-budget-outside-'));
+  writeFileSync(join(outside, 'config.json'), '{}');
+  writeFileSync(join(outside, 'first.md'), sized('', 400));
+  writeFileSync(join(outside, 'page.md'), '# Other\n');
+  const linked = repo();
+  mkdirSync(join(linked, '.github'));
+  symlinkSync(join(outside, 'config.json'), join(linked, '.github/token-budget.json'));
+  assert.throws(() => loadConfig(linked), /a symlink or in a symlinked folder: not read/);
+
+  const codex = 'plugins/p/skills/codex-hidden/SKILL.md';
+  const up = `${'../'.repeat(20)}${outside.slice(1)}/first.md`;
+  const root = repo({ budget: { skills: capped({ [codex]: { max: 2, readFirst: [up, 'plugins/p/skills/codex-hidden/link.md'] } }) } }, { 'docs/agents/links.md': `[a](${'../'.repeat(20)}${outside.slice(1)}/page.md#nope)\n` });
+  symlinkSync(join(outside, 'first.md'), join(root, 'plugins/p/skills/codex-hidden/link.md'));
+  const { failures } = check(root, loadConfig(root));
+  assert.deepEqual(failures.filter((f) => f.includes(codex) || f.startsWith('docs/agents/links.md')), [
+    `budget.skills ${codex}: read-first file ${up} is not a regular file in the repository`,
+    `budget.skills ${codex}: read-first file plugins/p/skills/codex-hidden/link.md is not a regular file in the repository`,
+  ]);
 });

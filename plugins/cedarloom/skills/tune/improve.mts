@@ -180,7 +180,7 @@ function main(args: string[]) {
     const [found, given] = rest.map((file) => JSON.parse(readFileSync(file, 'utf8')));
     if (!Array.isArray(found?.failures)) throw new Error(`${rest[0]}: not the output of improve.mts read`);
     const ranked = rank(found.failures, causesOf(given, new Set(found.failures.map((f: Failure) => f.run))));
-    mkdirSync(stateDir(), { recursive: true });
+    mkdirSync(stateDir(), { recursive: true, mode: 0o700 });
     const at = new Date().toISOString();
     // Each row after a line break, as scores.jsonl: a write a crash cut off stays a line of its own.
     for (const r of ranked) appendFileSync(join(stateDir(), 'improvements.jsonl'), `\n${JSON.stringify({ at, window: found.window, ...r })}`);

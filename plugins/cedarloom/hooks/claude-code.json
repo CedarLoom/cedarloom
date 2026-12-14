@@ -34,7 +34,7 @@
       },
       {
         "matcher": "Bash|Monitor|PowerShell",
-        "hooks": [{ "type": "command", "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/hooks/github-guard/github-guard.mts"] }]
+        "hooks": [{ "type": "command", "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/hooks/github-guard/github-guard.mts"], "onFailure": "block" }]
       }
     ]
   }

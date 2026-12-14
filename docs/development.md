@@ -67,7 +67,7 @@ Budgets cap what loads, not the total:
 
 A new limit is the measured load plus 10 percent, rounded up to the next 100; a failure names the load and, by that rule, the entry to add or the `max` to raise.
 
-`checks-core` runs the same check and fails when the head is above a budget or a budget cannot be applied (an unknown key, a non-numeric value, an always-loaded file outside `include`, a missing read-first file, a skill with neither an entry nor a default). Lost protected text and dead links are warnings there. `node plugins/cedarloom/skills/audit/token-budget.mts baseline --write` stores counts moved on purpose.
+`checks-core` runs the same check and fails when the head is above a budget or a budget cannot be applied (an unknown key, a non-numeric value, an always-loaded file outside `include`, a read-first file that is no regular file in the repository, a skill with neither an entry nor a default). Lost protected text and dead links are warnings there. `node plugins/cedarloom/skills/audit/token-budget.mts baseline --write` stores counts moved on purpose. The script reads and writes its config through no link, and reads no file outside the repository.
 
 `.github/scripts/token-budget-block.mjs` writes the block between `<!-- token-budget -->` and `<!-- /token-budget -->`, with a do-not-edit note on the next line:
 

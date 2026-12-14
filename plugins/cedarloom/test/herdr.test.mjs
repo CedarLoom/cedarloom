@@ -128,6 +128,19 @@ test('cleanup refuses a running worker and unpushed work, then removes the workt
   const guarded = spawnSync(process.execPath, [SCRIPT, 'cleanup', job], { env, encoding: 'utf8' });
   assert.deepEqual([guarded.status, guarded.stderr], [2, "the repository's git config sets filter.*.clean, which can make git run a command or fetch from elsewhere\n"]);
   git(repo, 'config', '--unset', 'filter.x.clean');
+  // A proxy the worker sets would carry the next start's credentialed fetch.
+  git(repo, 'config', 'http.proxy', 'http://127.0.0.1:9');
+  const proxied = spawnSync(process.execPath, [SCRIPT, 'cleanup', job], { env, encoding: 'utf8' });
+  assert.equal(proxied.status, 2);
+  assert.match(proxied.stderr, /http\.proxy/);
+  git(repo, 'config', '--unset', 'http.proxy');
+  // A submodule in the index, wherever its work tree is (core.worktree can move it), would run git under its own config.
+  git(worktree, 'update-index', '--add', '--cacheinfo', `160000,${String(git(worktree, 'rev-parse', 'HEAD')).trim()},sub`);
+  const nested = spawnSync(process.execPath, [SCRIPT, 'cleanup', job], { env: env, encoding: 'utf8' });
+  assert.equal(nested.status, 2);
+  assert.match(nested.stderr, /holds a submodule/);
+  assert.equal(existsSync(worktree), true);
+  git(worktree, 'rm', '-q', '--cached', 'sub');
 
   git(worktree, 'push', '-q', 'origin', 'HEAD:refs/heads/feat/x');
   assert.deepEqual(adapter('cleanup', job), { code: 0, out: { job, removed: true, containers: { stopped: [], removed: [], images: [], kept: [] } } });

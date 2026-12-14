@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -37,6 +37,9 @@ test('hookFreeGit refuses git status in a checkout whose index holds a submodule
   inSub('config', 'filter.x.clean', `echo ran >> '${mark}'; cat`);
   s.inProject('add', 'sub');
   writeFileSync(join(sub, 'README.md'), 'changed\n');
-  assert.throws(() => hookFreeGit(s.project)('status', '--porcelain'), (e) => e.message.includes('holds the submodule sub'));
+  assert.throws(() => hookFreeGit(s.project)('status', '--porcelain'), (e) => e.message.includes('holds a submodule'));
   assert.equal(existsSync(mark), false);
+  // Its work tree moved away (core.worktree can do that): the index entry alone refuses.
+  rmSync(sub, { recursive: true });
+  assert.throws(() => hookFreeGit(s.project)('status', '--porcelain'), (e) => e.message.includes('holds a submodule'));
 });
