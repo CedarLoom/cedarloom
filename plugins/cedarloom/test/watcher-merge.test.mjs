@@ -15,14 +15,10 @@ mkdirSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom'), { recursive: true });
 writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, watch: { repos: { 'o/a': { path: join(root, 'a') } } } }));
 
 // o/a's origin, git@github.com:o/a.git, is the bare repository o/a.git under root, through an ssh command of the global git config that
-// runs git's command there, without the caller's git settings, as ssh carries none; with "off" in the file network it fails, as a
-// network blip does. A rule of origin refuses every push to feat/13-x. main and feat/7-x change different files since their fork, as do main and its twin feat/12-x; main and
-// feat/8-x change the same line. feat/10-x changes a.txt on top of main. feat/13-x and feat/14-x are feat/12-x's twins.
+// runs git's command there. main and feat/7-x change different files since their fork; main and feat/8-x change the same line.
 const origin = join(root, 'o', 'a.git');
 const ssh = join(root, 'ssh');
-const network = join(root, 'network');
-writeFileSync(network, 'on\n');
-writeFileSync(ssh, `#!/bin/sh\nread -r state < '${network}'\n[ "$state" = on ] || { echo 'ssh: connect to host github.com port 22: Network is unreachable' >&2; exit 255; }\nunset GIT_CONFIG_PARAMETERS GIT_CONFIG_COUNT\nfor last; do :; done\ncd '${root}' && eval "exec git \${last#git-}"\n`, { mode: 0o755 });
+writeFileSync(ssh, `#!/bin/sh\nfor last; do :; done\ncd '${root}' && eval "exec git \${last#git-}"\n`, { mode: 0o755 });
 writeFileSync(join(root, '.gitconfig'), `[user]\n\tname = t\n\temail = t@example.com\n[core]\n\tsshCommand = ${ssh}\n[ssh]\n\tvariant = simple\n`);
 const git = (cwd, ...args) => execFileSync('git', args, { cwd, encoding: 'utf8' }).trim();
 const work = join(root, 'work');
@@ -33,21 +29,18 @@ commit('a.txt', '1\n');
 commit('b.txt', '1\n');
 git(work, 'branch', 'feat/7-x');
 git(work, 'branch', 'feat/8-x');
-for (const branch of ['feat/12-x', 'feat/13-x', 'feat/14-x']) git(work, 'branch', branch);
 commit('b.txt', '2\n');
-git(work, 'branch', 'feat/10-x');
-for (const branch of ['feat/7-x', 'feat/10-x', 'feat/12-x', 'feat/13-x', 'feat/14-x']) {
-  git(work, 'switch', '--quiet', branch);
-  commit('a.txt', '2\n');
-}
+git(work, 'switch', '--quiet', 'feat/7-x');
+commit('a.txt', '2\n');
 git(work, 'switch', '--quiet', 'feat/8-x');
 commit('b.txt', '3\n');
 mkdirSync(origin, { recursive: true });
 git(origin, 'init', '--quiet', '--bare');
-git(work, 'push', '--quiet', origin, 'main', 'feat/7-x', 'feat/8-x', 'feat/10-x', 'feat/12-x', 'feat/13-x', 'feat/14-x');
-writeFileSync(join(origin, 'hooks', 'pre-receive'), '#!/bin/sh\nwhile read -r old new ref; do [ "$ref" = refs/heads/feat/13-x ] && exit 1; done\nexit 0\n', { mode: 0o755 });
+git(work, 'push', '--quiet', origin, 'main', 'feat/7-x', 'feat/8-x');
 const tip = (branch) => git(origin, 'rev-parse', `refs/heads/${branch}`);
 const MAIN = tip('main');
+// GitHub's test merge of pull request #10.
+const MERGE = 'e'.repeat(40);
 mkdirSync(join(root, 'a'));
 git(join(root, 'a'), 'init', '--quiet');
 git(join(root, 'a'), 'remote', 'add', 'origin', 'git@github.com:o/a.git');
@@ -59,8 +52,7 @@ mkdirSync(bin);
 const calls = join(root, 'gh.log');
 const headFile = join(root, 'head.txt');
 const prs = join(root, 'prs');
-// The files of GitHub's compare of MAIN with a head that contains it and the links of MAIN's tree, as the watcher's --jq filters print
-// them; the compare's status comes from origin.
+// GitHub's compare of MAIN with MERGE (.files) and the links of MAIN's tree, as the watcher's --jq filters print them.
 const compared = join(root, 'compared');
 const WORKFLOW = '[{"filename":"a.txt","status":"modified","additions":1,"patch":"@@ -1 +1 @@\\n-1\\n+2"},{"filename":".github/workflows/ci.yml","status":"added","additions":1,"patch":"@@ -0,0 +1 @@\\n+on: push"}]';
 writeFileSync(compared, WORKFLOW);
@@ -87,12 +79,13 @@ case "$*" in
   "pr list -R o/a --state open"*) while IFS= read -r line || [ -n "$line" ]; do printf '%s\\n' "$line"; done < '${prs}' ;;
   "pr list"*|"issue list"*) echo '[]' ;;
   "api repos/o/a/git/ref/heads/main --jq .object.sha") read -r base < '${baseFile}'; echo "$base" ;;
-  "api repos/o/a/compare/${MAIN}..."*) git -C '${origin}' merge-base --is-ancestor ${MAIN} "\${2##*...}" && status=ahead || status=diverged
-    printf '{"status":"%s","files":' "$status"; while IFS= read -r line || [ -n "$line" ]; do printf '%s' "$line"; done < '${compared}'; echo '}' ;;
+  "api repos/o/a/pulls/10 --jq"*) echo "$head"; echo ${MERGE} ;;
+  "api repos/o/a/commits/${MERGE} --jq"*) echo ${MAIN}; echo "$head" ;;
+  "api repos/o/a/compare/${MAIN}...${MERGE} --jq .files") while IFS= read -r line || [ -n "$line" ]; do printf '%s\\n' "$line"; done < '${compared}' ;;
   "api repos/o/a/git/trees/${MAIN}?recursive=1 --jq"*) while IFS= read -r line || [ -n "$line" ]; do printf '%s\\n' "$line"; done < '${treeFile}' ;;
   "api repos/o/a/git/blobs/b1 --jq .content") printf '%s\\n' 'Li4v' 'Y2k=' ;;
-  "pr view 1"[0-9]" -R o/a --json number,"*) echo '{"number":'"$3"',"headRefName":"feat/x","headRefOid":"'"$head"'","baseRefName":"main","isDraft":false,"isCrossRepository":false,"labels":[],"statusCheckRollup":[{"name":"checks","status":"COMPLETED","conclusion":"SUCCESS"}],"mergeStateStatus":"CLEAN"}' ;;
-  "pr view 1"[0-9]" -R o/a --json state,autoMergeRequest") echo '{"state":"MERGED","autoMergeRequest":null}' ;;
+  "pr view 10 -R o/a --json number,"*) echo '{"number":10,"headRefName":"feat/7-x","headRefOid":"'"$head"'","baseRefName":"main","isDraft":false,"isCrossRepository":false,"labels":[],"statusCheckRollup":[{"name":"checks","status":"COMPLETED","conclusion":"SUCCESS"}],"mergeStateStatus":"CLEAN"}' ;;
+  "pr view 10 -R o/a --json state,autoMergeRequest") echo '{"state":"MERGED","autoMergeRequest":null}' ;;
   "api repos/o/a/commits/"*) echo 2026-12-08T00:00:00Z ;;
   "api repos/o/a --jq"*) echo '{"type":"User","id":1}' ;;
   "api repos/o/a/pulls/"*"/requested_reviewers --jq"*) echo '{"users":[],"teams":[]}' ;;
@@ -217,14 +210,13 @@ test('watcher reviews: a single owner needs-owner pull request gets no comment, 
   assert.deepEqual(gh.filter((c) => /comment|requested_reviewers -f/.test(c)), []);
 });
 
-// One watcher cycle with merge on, o/a's open pull requests numbered as in numbers (#10 at feat/10-x, #11 at feat/8-x, #12 to #14 at
-// feat/12-x to feat/14-x), each green long enough to merge, GitHub's head the first one's, GitHub's compare and MAIN's links as given; its log lines
-// and gh calls.
+// One watcher cycle with merge on, o/a's open pull requests numbered as in numbers (#10 at feat/7-x, #11 at feat/8-x), each green
+// long enough to merge, GitHub's compare and MAIN's links as given; its log lines and gh calls.
 const gate = (numbers, { files = WORKFLOW, tree = NO_LINKS, base = MAIN } = {}) => {
-  const user = join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), before = readFileSync(user, 'utf8');
-  const heads = Object.fromEntries([[10, 'feat/10-x'], [11, 'feat/8-x'], [12, 'feat/12-x'], [13, 'feat/13-x'], [14, 'feat/14-x']].map(([n, branch]) => [n, [tip(branch), branch]]));
+  const head = tip('feat/7-x'), user = join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), before = readFileSync(user, 'utf8');
+  const heads = { 10: [head, 'feat/7-x'], 11: [tip('feat/8-x'), 'feat/8-x'] };
   writeFileSync(user, JSON.stringify({ ...JSON.parse(before), merge: true }));
-  writeFileSync(headFile, `${heads[numbers[0]][0]}\n`);
+  writeFileSync(headFile, `${head}\n`);
   writeFileSync(compared, files);
   writeFileSync(treeFile, tree);
   writeFileSync(baseFile, base);
@@ -239,8 +231,8 @@ const gate = (numbers, { files = WORKFLOW, tree = NO_LINKS, base = MAIN } = {}) 
   return { lines, gh: readFileSync(calls, 'utf8').split('\n') };
 };
 
-test('watcher merge: the changed files come from GitHub\'s compare of the base tip with the judged head, not from the clone, so a workflow file the clone does not show still takes needs-owner', () => {
-  // feat/10-x changes a.txt alone in the clone's origin; GitHub's compare of that head also adds a workflow file.
+test('watcher merge: the changed files come from GitHub\'s test merge of the judged head, not from the clone, so a workflow file the clone does not show still takes needs-owner', () => {
+  // feat/7-x changes a.txt alone in the clone's origin; GitHub's test merge of that head also adds a workflow file.
   const { lines, gh } = gate([10]);
   assert.ok(lines.includes('o/a#10: not merged, labelled needs-owner: sensitive paths .github/workflows/ci.yml'), lines.join('\n'));
   assert.deepEqual(gh.filter((c) => c.startsWith('pr merge')), []);
@@ -261,46 +253,11 @@ test('watcher merge: after a merge, no other pull request of the repository is j
   const { lines, gh } = gate([10, 11], { files: '[{"filename":"a.txt","status":"modified","additions":1,"patch":"@@ -1 +1 @@\\n-1\\n+2"}]' });
   assert.ok(lines.some((l) => l.startsWith('o/a#10: merged ')), lines.join('\n'));
   assert.ok(lines.includes('o/a#11: wait: green, a merge of this repository ran this poll, judged against its base on the next poll'), lines.join('\n'));
-  assert.deepEqual(gh.filter((c) => c.startsWith(`api repos/o/a/compare/${MAIN}...${tip('feat/8-x')} `) || c.startsWith('pr merge 11 ')), []);
+  assert.deepEqual(gh.filter((c) => c.startsWith('api repos/o/a/pulls/11 ') || c.startsWith('pr merge 11 ')), []);
 });
 
 test('watcher merge: a base that moved after the poll read it holds the pull request until the next poll', () => {
   const { lines, gh } = gate([10], { files: '[{"filename":"a.txt","status":"modified","additions":1,"patch":"@@ -1 +1 @@\\n-1\\n+2"}]', base: 'f'.repeat(40) });
   assert.ok(lines.includes('o/a#10: not merged: main moved to fffffff since this poll read it, judged on the next poll'), lines.join('\n'));
   assert.deepEqual(gh.filter((c) => c.startsWith('pr merge')), []);
-});
-
-const A_TXT = '[{"filename":"a.txt","status":"modified","additions":1,"patch":"@@ -1 +1 @@\\n-1\\n+2"}]';
-
-test('watcher merge: a green pull request on a stale base gets the base merged in, and merges once its head contains the base tip', () => {
-  const head = tip('feat/12-x');
-  const stale = gate([12], { files: A_TXT });
-  const pushed = tip('feat/12-x');
-  assert.ok(stale.lines.includes(`o/a#12: base moved to ${MAIN.slice(0, 7)}, merged it in, waiting for green`), stale.lines.join('\n'));
-  assert.equal(git(origin, 'log', '-1', '--format=%P', pushed), `${head} ${MAIN}`);
-  // No worker, no attempt counted.
-  assert.deepEqual(stale.gh.filter((c) => /^pr (merge|comment)/.test(c)), []);
-  const current = gate([12], { files: A_TXT });
-  assert.ok(current.lines.includes(`o/a#12: merged ${pushed}`), current.lines.join('\n'));
-});
-
-test('watcher merge: a stale base whose merge-in push a rule refuses takes needs-owner', () => {
-  const head = tip('feat/13-x');
-  const { lines, gh } = gate([13], { files: A_TXT });
-  assert.equal(tip('feat/13-x'), head);
-  assert.ok(lines.includes(`o/a#13: not merged, labelled needs-owner: base moved to ${MAIN.slice(0, 7)}, not merged in: origin refused the push: [remote rejected] (pre-receive hook declined)`), lines.join('\n'));
-  assert.ok(gh.includes('api -X POST repos/o/a/issues/13/labels -f labels[]=needs-owner'), gh.join('\n'));
-  assert.deepEqual(gh.filter((c) => c.startsWith('pr merge')), []);
-});
-
-test('watcher merge: a stale base whose fetch fails takes no label, judged again on the next poll', () => {
-  const head = tip('feat/14-x');
-  writeFileSync(network, 'off\n');
-  let lines, gh;
-  try { ({ lines, gh } = gate([14], { files: A_TXT })); } finally { writeFileSync(network, 'on\n'); }
-  assert.equal(tip('feat/14-x'), head);
-  assert.ok(lines.some((l) => l.startsWith('o/a#14: ') && l.includes('Network is unreachable')), lines.join('\n'));
-  assert.deepEqual(gh.filter((c) => c.includes('/labels') || c.startsWith('pr merge')), []);
-  const next = gate([14], { files: A_TXT });
-  assert.ok(next.lines.includes(`o/a#14: base moved to ${MAIN.slice(0, 7)}, merged it in, waiting for green`), next.lines.join('\n'));
 });

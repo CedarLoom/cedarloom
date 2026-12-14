@@ -364,16 +364,19 @@ function unverified(repo: string, n: number) {
 // GitHub lists at most 300 files of a comparison.
 const COMPARED_FILES = 300;
 
-// The files the squash merge of pr's judged head would land on its base, with their patches, from GitHub; the reason there are none to
-// judge; or null when the head lacks baseTip, the tip baseTipOf read for this decision: checks green against an older base say nothing
-// of the merge. A head that contains the tip lands exactly GitHub's compare of the tip with it, and the call names both commits, so
-// nothing is read of another head. Not from the clone: a worker that shares its git directory can rewrite the history and the objects
-// a local diff reads. After a merge of this poll pollRepo still judges no other pull request of the repository, in case GitHub answers
-// with the tip before it.
-function landedFiles(repo: string, pr: Pr, baseTip: string): ComparedFile[] | string | null {
-  const { status, files } = JSON.parse(gh('api', `repos/${repo}/compare/${baseTip}...${pr.headRefOid}`, '--jq', '{status, files}')) as { status: string; files: ComparedFile[] | null };
-  // behind or diverged: the base moved past the head's merge base.
-  if (status !== 'ahead' && status !== 'identical') return null;
+// The files the squash merge of pr's judged head would land on its base, with their patches, from GitHub, or the reason there are
+// none to judge. GitHub's test merge of the head into the base's tip, compared with that tip, is that change whatever the merge bases
+// are, and each call names its commit, so nothing is read of another head. Not from the clone: a worker that shares its git
+// directory can rewrite the history and the objects a local diff reads. A test merge GitHub has not made yet for this head and tip
+// (the base moved) throws: no merge, and the next poll judges again. baseTip is the tip baseTipOf read for this decision; after a
+// merge of this poll pollRepo still judges no other pull request of the repository, in case GitHub answers with the tip before it.
+function landedFiles(repo: string, pr: Pr, baseTip: string): ComparedFile[] | string {
+  const [head = '', merge = ''] = gh('api', `repos/${repo}/pulls/${pr.number}`, '--jq', '.head.sha, .merge_commit_sha // ""').split('\n');
+  if (head !== pr.headRefOid) return `the head moved to ${head}`;
+  if (!COMMIT.test(merge)) throw new Error('not merged: GitHub has no test merge of the head');
+  const parents = gh('api', `repos/${repo}/commits/${merge}`, '--jq', '.parents[].sha').split('\n').filter(Boolean);
+  if (parents.length !== 2 || parents[0] !== baseTip || parents[1] !== pr.headRefOid) throw new Error(`not merged: GitHub's test merge ${merge.slice(0, 7)} is not of the head into the base's tip`);
+  const files = JSON.parse(gh('api', `repos/${repo}/compare/${baseTip}...${merge}`, '--jq', '.files')) as ComparedFile[] | null;
   if (!Array.isArray(files)) return 'GitHub compared no files';
   if (files.length >= COMPARED_FILES) return `${files.length} changed files, the most GitHub compares`;
   return files;
@@ -629,12 +632,8 @@ function startFollowUp(repo: string, clone: string, pr: Pr, d: Extract<Decision,
   try { countJob(job, poll.jobs); } catch (e) { log(`${repo}#${pr.number}: count comment not posted yet: ${message(e)}`, 'warn'); }
 }
 
-// A failure of mergeBase that no later poll passes: the signing of the merge commit, or a push origin's rules or protection refuse.
-class MergeRefused extends Error {}
-
 // Merges origin's base into pr's head in the clone, with no working tree, and pushes the merge commit, signed where the base's rules
-// require it. Returns the pushed commit, or null on a conflict, which a conflict follow-up's worker resolves. Throws MergeRefused for a
-// failure no later poll passes; any other error (a moved head, the network) may pass on the next poll.
+// require it. Returns the pushed commit, or null on a conflict, which a conflict follow-up's worker resolves.
 function mergeBase(clone: string, pr: Pr, signed: boolean): string | null {
   if (!BRANCH.test(pr.baseRefName) || !BRANCH.test(pr.headRefName)) throw new Error('a branch has no plain name');
   const git = hookFreeGit(clone);
@@ -648,18 +647,9 @@ function mergeBase(clone: string, pr: Pr, signed: boolean): string | null {
     if ((e as { status?: number }).status === 1) return null;
     throw e;
   }
-  let commit: string;
-  try { commit = git('commit-tree', ...(signed ? ['-S'] : []), '-p', head, '-p', base, '-m', `Merge branch '${pr.baseRefName}' into ${pr.headRefName}`, tree).trim(); } catch (e) {
-    if (signed) throw new MergeRefused(`the merge commit was not signed: ${message(e)}`);
-    throw e;
-  }
-  // No force: a head pushed since the fetch rejects the push ("[rejected]"). --porcelain prints each ref's status on stdout as
-  // "<flag>\t<from>:<to>\t<summary>": a ref origin refused has flag "!" and a summary "[remote rejected] (<reason>)".
-  try { git('push', '--porcelain', 'origin', `${commit}:refs/heads/${pr.headRefName}`); } catch (e) {
-    const refused = String((e as { stdout?: unknown }).stdout ?? '').split('\n').map((l) => l.split('\t')).find(([flag, , summary]) => flag === '!' && summary?.startsWith('[remote rejected]'));
-    if (refused) throw new MergeRefused(`origin refused the push: ${refused[2]}`);
-    throw e;
-  }
+  const commit = git('commit-tree', ...(signed ? ['-S'] : []), '-p', head, '-p', base, '-m', `Merge branch '${pr.baseRefName}' into ${pr.headRefName}`, tree).trim();
+  // No force: a head pushed since the fetch rejects the push.
+  git('push', '--quiet', 'origin', `${commit}:refs/heads/${pr.headRefName}`);
   return commit;
 }
 
@@ -1342,7 +1332,7 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
   const { base, defaultHead, history, codeowners, cfg } = read;
   poll.committed.set(repo.toLowerCase(), cfg.priority);
   if (cfg.limits) scoped.limits = cfg.limits;
-  // Made or checked only once a worker starts or the base is merged into a head.
+  // Made or checked only once a worker starts or a merge lists its files.
   let dir: string | undefined;
   const clone = () => (dir ??= cloneOf(repo, path));
   // The labels exist before the watcher first sets them or a session looks for cl:session; --force makes it a no-op for a label that exists.
@@ -1540,35 +1530,22 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
         // The poll judged the default branch's state (red or not) and its config at defaultHead: a base that moved since waits.
         if (tip !== defaultHead?.oid) throw new Error(`not merged: ${base} moved to ${tip.slice(0, 7)} since this poll read it, judged on the next poll`);
         const landed = landedFiles(repo, pr, tip);
-        if (landed === null) {
-          // As a clean conflict follow-up: no worker, no force push, no attempt counted. The new head merges once green on two polls; a
-          // conflict goes to the conflict follow-up once GitHub reports it.
-          // Any other failure (a moved head, the network) is judged again on the next poll.
-          let pushed: string | null = null;
-          try { pushed = mergeBase(clone(), pr, signs(pr.baseRefName)); } catch (e) {
-            if (!(e instanceof MergeRefused)) throw e;
-            ownerTakes(pr);
-            throw new Error(`not merged, labelled ${NEEDS_OWNER}: base moved to ${tip.slice(0, 7)}, not merged in: ${e.message}`);
-          }
-          line = `base moved to ${tip.slice(0, 7)}, ${pushed === null ? 'its merge conflicts, left to the conflict follow-up' : 'merged it in, waiting for green'}`;
+        const links = typeof landed === 'string' ? landed : baseLinks(repo, tip);
+        const files = typeof links === 'string' ? links : landed;
+        // A renamed file counts by both its paths.
+        const sensitive = typeof files === 'string' ? [files] : sensitiveFiles(files.flatMap((f) => f.previous_filename === undefined ? [f.filename] : [f.previous_filename, f.filename]), cfg.sensitivePaths, typeof links === 'string' ? [] : links);
+        const weakened = typeof files === 'string' || sensitive.length ? [] : weakenedTests(files);
+        if (sensitive.length) {
+          ownerTakes(pr);
+          line = `not merged, labelled ${NEEDS_OWNER}: ${typeof files === 'string' ? files : `sensitive paths ${sensitive.join(', ')}`}`;
+        } else if (weakened.length) {
+          ownerTakes(pr);
+          line = `not merged, labelled ${NEEDS_OWNER}: weakened tests ${weakened.join(', ')}`;
         } else {
-          const links = typeof landed === 'string' ? landed : baseLinks(repo, tip);
-          const files = typeof links === 'string' ? links : landed;
-          // A renamed file counts by both its paths.
-          const sensitive = typeof files === 'string' ? [files] : sensitiveFiles(files.flatMap((f) => f.previous_filename === undefined ? [f.filename] : [f.previous_filename, f.filename]), cfg.sensitivePaths, typeof links === 'string' ? [] : links);
-          const weakened = typeof files === 'string' || sensitive.length ? [] : weakenedTests(files);
-          if (sensitive.length) {
-            ownerTakes(pr);
-            line = `not merged, labelled ${NEEDS_OWNER}: ${typeof files === 'string' ? files : `sensitive paths ${sensitive.join(', ')}`}`;
-          } else if (weakened.length) {
-            ownerTakes(pr);
-            line = `not merged, labelled ${NEEDS_OWNER}: weakened tests ${weakened.join(', ')}`;
-          } else {
-            // Set first: a merge can land and the read after it fail.
-            merged = true;
-            line = merge(repo, pr.number, pr.headRefOid, base);
-            if (line.startsWith('merged ')) scoped.mine = scoped.mine.filter((p) => p !== pr);
-          }
+          // Set first: a merge can land and the read after it fail.
+          merged = true;
+          line = merge(repo, pr.number, pr.headRefOid, base);
+          if (line.startsWith('merged ')) scoped.mine = scoped.mine.filter((p) => p !== pr);
         }
       }
       if (wait) poll.green.set(at, wait.green);
