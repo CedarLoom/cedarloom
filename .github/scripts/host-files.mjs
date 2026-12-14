@@ -1,6 +1,6 @@
 // Writes the Codex, Antigravity and OpenCode files of the cedarloom plugin from its Claude Code files: the hooks of
 // hooks/claude-code.json, the agents of claude-code/agents/*.md with the model of their role in skills/workflow/models.json,
-// the skills OpenCode registers, and the Claude Code manifest's version.
+// the skills OpenCode registers, the Claude Code manifest's version, and Antigravity's rule from the output style.
 // Usage: node .github/scripts/host-files.mjs [--check]   --check: exit 1 when a committed file differs.
 // Antigravity reads agents/, rules/ and hooks.json from the plugin root alone, so its files sit there, its manifest in
 // .antigravity-plugin/, and the Claude Code agents in claude-code/agents/, which the Claude Code manifest lists.
@@ -23,7 +23,7 @@ const TOOLS = {
   'hooks/ask/ask.mts': { codex: null, antigravity: 'ask_question', opencode: 'question' },
 };
 // The scripts that take the host they run on.
-const HOST_ARG = ['skills/workflow/config.mts', 'hooks/ask/ask.mts', 'hooks/github-guard/github-guard.mts'];
+const HOST_ARG = ['skills/workflow/config.mts', 'hooks/ask/ask.mts', 'hooks/github-guard/github-guard.mts', 'hooks/working-rules.mts'];
 // The events the other hosts get; UserPromptExpansion and SubagentStart stay with Claude Code.
 const EVENTS = ['SessionStart', 'PreToolUse'];
 // Codex cuts SessionStart context above about 2,500 tokens; the working rules and the host notes arrive whole under this limit.
@@ -47,7 +47,7 @@ const unquote = (v) => (v?.startsWith('"') ? JSON.parse(v) : v ?? '');
 
 // The hook handlers of claude-code.json for a host: each { event, matcher, tool, script, args, block }; block: Claude Code refuses
 // the call when the script fails.
-function handlers(host) {
+export function handlers(host) {
   const { hooks } = readJson(join(plugin, 'hooks/claude-code.json'));
   const out = [];
   for (const event of EVENTS) {
@@ -163,6 +163,13 @@ function opencodeAgent({ description, tools, body, role }, models) {
   return `---\ndescription: ${JSON.stringify(description)}\nmode: subagent\n${model}permissions:\n${rules}---\n\n${body}`;
 }
 
+// Section 9 of the working rules, Claude Code's output style (instructions/style.md), as an Antigravity rule the plugin loads in
+// every session (https://antigravity.google/docs/build-plugins); the rules hook adds it on Codex and OpenCode.
+function antigravityRule() {
+  const text = readFileSync(join(plugin, 'instructions/style.md'), 'utf8');
+  return `---\ntrigger: always_on\ndescription: ${JSON.stringify(unquote(frontMatter(text).description))}\n---\n\n${text.replace(/^---\n[\s\S]*?\n---\n+/, '')}`;
+}
+
 // Every committed file: path from the plugin folder, content.
 export function files() {
   const models = readJson(join(plugin, 'skills/workflow/models.json'));
@@ -177,6 +184,7 @@ export function files() {
     ['.antigravity-plugin/plugin.json', json({ name: manifest.name, displayName: manifest.displayName, version: manifest.version, description: HOST_DESCRIPTION })],
     ['hooks.json', json(antigravityHooks())],
     ...list.map((a) => [`agents/${a.name}.md`, antigravityAgent(a, models)]),
+    ['rules/writing.md', antigravityRule()],
     ['package.json', json({ name: manifest.name, version: manifest.version, description: HOST_DESCRIPTION, private: true, exports: { '.': './hooks/opencode.mts' } })],
     ['opencode/plugin.json', json(opencodePlugin())],
     ...list.map((a) => [`opencode/agents/cedarloom-${a.name}.md`, opencodeAgent(a, models)]),
@@ -201,11 +209,11 @@ if (isMain(import.meta.url)) {
   }
   // A committed generated file no source makes any more.
   const made = new Set(files().map(([p]) => p));
-  for (const dir of ['codex/agents', 'agents', 'opencode/agents']) {
+  for (const dir of ['codex/agents', 'agents', 'opencode/agents', 'rules']) {
     if (!existsSync(join(plugin, dir))) continue;
     for (const f of readdirSync(join(plugin, dir), { withFileTypes: true }).filter((e) => e.isFile())) {
       if (made.has(`${dir}/${f.name}`)) continue;
-      if (mode === '--check') { console.log(`::error::plugins/cedarloom/${dir}/${f.name} has no source agent: run node .github/scripts/host-files.mjs`); stale = true; }
+      if (mode === '--check') { console.log(`::error::plugins/cedarloom/${dir}/${f.name} has no source: run node .github/scripts/host-files.mjs`); stale = true; }
       else rmSync(join(plugin, dir, f.name));
     }
   }

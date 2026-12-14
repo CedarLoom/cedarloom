@@ -4,7 +4,7 @@
   "description": "The CedarLoom GitHub Pages site, built with Docusaurus.",
   "scripts": {
     "start": "docusaurus start",
-    "build": "node ../brand/build-tokens.mjs --check && docusaurus build",
+    "build": "node ../brand/build-tokens.mjs --check && docusaurus build && node scripts/search-index.mts",
     "serve": "docusaurus serve",
     "clear": "docusaurus clear",
     "typecheck": "tsc",
@@ -27,6 +27,7 @@
     "@docusaurus/types": "3.10.2",
     "@lhci/cli": "0.16.1",
     "@types/react": "19.3.1",
+    "pagefind": "1.6.0",
     "typescript": "6.0.3"
   },
   "browserslist": {

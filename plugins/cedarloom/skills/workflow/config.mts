@@ -16,7 +16,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { ADAPTERS } from '../../adapter/runtime.mts';
 import { gitProgram, program } from '../../hooks/git-program.mts';
-import { RULES } from '../../hooks/hook-config.mts';
+import { RULES, styleBody } from '../../hooks/hook-config.mts';
 import { roomOf, routed, type Candidate as UsageCandidate, type Usage } from '../../watcher/account-usage.mts';
 import { readUsage, type HostUsage } from '../../watcher/host-usage.mts';
 import { CAPS, METRICS, WAIT_HOURS, type Metric } from '../../watcher/metrics.mts';
@@ -86,7 +86,8 @@ const MONITOR = { scripts: true, mishaps: false, analyze: false };
 const MODES = ['here', 'away'];
 // The user config's keys; `monitor` holds the monitor's switches and the mishap log's folder, which mishap.mts reads and checks alone, and `rules` the
 // organization's rules file (organizationRules). A project config holds neither: it must not add instructions to every session.
-const USER_KEYS = ['$schema', 'models', 'monitor', 'repos', 'rules', ...REPO_SETTINGS, ...USER_ONLY];
+// ownerAsk at its top level takes only bypass, which overrides every repository's level (watch entries and project configs take the others).
+const USER_KEYS = ['$schema', 'models', 'monitor', 'repos', 'rules', 'ownerAsk', ...REPO_SETTINGS, ...USER_ONLY];
 const REPO_KEYS = ['models', ...REPO_SETTINGS];
 // The project config holds only these keys; priority, ownerAsk and limits, its repository's watcher limits, only there, as the user
 // config's watch entry sets them on this machine. preGate, the commands gate.mts runs before the repository's own gate, only there too:
@@ -96,7 +97,7 @@ const PROJECT_KEYS = ['$schema', 'priority', 'ownerAsk', 'preGate', ...REPO_KEYS
 const SOURCE_KEYS = [
   ...Object.keys(FEATURES).map((k) => `features.${k}`),
   ...REPO_SETTINGS.filter((k) => !['features', 'readyIssues', 'schedules'].includes(k)),
-  'readyIssues.enabled', 'readyIssues.label', 'schedules.enabled', 'schedules.minRoom', 'schedules.runs',
+  'readyIssues.enabled', 'readyIssues.label', 'schedules.enabled', 'schedules.minRoom', 'schedules.spacing', 'schedules.runs',
   ...USER_ONLY, 'priority', ...Object.keys(MONITOR).map((k) => `monitor.${k}`),
 ];
 // The switches any layer turns off, and the lists that add up over the layers (resolveConfig).
@@ -131,8 +132,10 @@ const READY_LABEL = 'cl:ready';
 // The watcher's scheduled runs and when each starts by default, in machine time. Each run is off until the user or local config
 // switches it on.
 const RUN_TIMES = { maintain: 'Mon 04:00', backlog: 'Thu 04:00' };
-// The usage room in percent a scheduled run needs, and the merges a run's merges trigger counts, by default.
+// The usage room in percent a scheduled run needs, the minutes between two scheduled starts on a machine and the merges a run's merges
+// trigger counts, by default.
 const MIN_ROOM = 30;
+const SPACING = 10;
 const MERGES = 25;
 // A run's time: a weekday (Mon 04:00), every 2 weeks on a weekday (2w Tue 04:00) or a day of the month from 1 to 28 (1st 04:00).
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -211,11 +214,11 @@ type Resolved = {
   resumeOnReply: boolean;
   readyIssues: { enabled: boolean; label: string };
   priority: Priority | null;
-  // The repository's ownerAsk level, null where no repository is named.
+  // bypass where the user config sets it, else the repository's ownerAsk level, null where no repository is named.
   ownerAsk: OwnerAsk | null;
   // The repository's watcher limits, null where no repository is named.
   limits: Limits | null;
-  schedules: { enabled: boolean; minRoom: number; runs: Record<keyof typeof RUN_TIMES, ScheduledRun> };
+  schedules: { enabled: boolean; minRoom: number; spacing: number; runs: Record<keyof typeof RUN_TIMES, ScheduledRun> };
   // The judge's sample of finished jobs in percent, and the scorers it runs by name, null for all of them.
   scoring: { sample: number; scorers: string[] | null };
   watch: Watch;
@@ -450,10 +453,11 @@ const ownerOnly = (value: unknown, path: string, inProject: boolean) => (inProje
 // The errors of schedules at path; ignored takes the project config's unknown keys (unknownKeys). A project config's time and merge
 // count are checked against the layers before it on resolving.
 function scheduleErrors(schedules: unknown, path: string, inProject: boolean, ignored?: string[]): string[] {
-  const bad = unknownKeys(schedules, path, ['enabled', 'minRoom', 'runs'], ignored);
+  const bad = unknownKeys(schedules, path, ['enabled', 'minRoom', 'spacing', 'runs'], ignored);
   if (bad.length || !isObject(schedules)) return bad;
-  const found = [...switchErrors(schedules['enabled'], `${path}.enabled`, inProject), ...ownerOnly(schedules['minRoom'], `${path}.minRoom`, inProject)];
+  const found = [...switchErrors(schedules['enabled'], `${path}.enabled`, inProject), ...ownerOnly(schedules['minRoom'], `${path}.minRoom`, inProject), ...ownerOnly(schedules['spacing'], `${path}.spacing`, inProject)];
   if (schedules['minRoom'] !== undefined && !isWhole(schedules['minRoom'], 0, 100)) found.push(`${path}.minRoom: must be a whole number from 0 to 100`);
+  if (schedules['spacing'] !== undefined && !isWhole(schedules['spacing'], 0, 1440)) found.push(`${path}.spacing: must be a whole number from 0 to 1440`);
   const runs = schedules['runs'];
   if (runs === undefined) return found;
   const badRuns = unknownKeys(runs, `${path}.runs`, Object.keys(RUN_TIMES), ignored);
@@ -580,6 +584,8 @@ function areaErrors(areas: unknown, path: string): string[] {
 
 // The errors of a value at path that must be one of list, where set.
 const oneOf = (value: unknown, list: readonly string[], path: string) => (value !== undefined && !(list as readonly unknown[]).includes(value) ? [`${path}: must be one of ${list.join(', ')}`] : []);
+// The errors of a repository's ownerAsk at path: one of OWNER_ASK; bypass only at the user config's top level.
+const askErrors = (value: unknown, path: string) => (value === 'bypass' ? [`${path}: "bypass" is set only as the user config's top-level ownerAsk`] : oneOf(value, OWNER_ASK, path));
 
 // The errors of a watch entry at path: only the keys allowed, a priority of PRIORITY, an ownerAsk of OWNER_ASK, enabled true or false,
 // its limits, and a repository's path absolute.
@@ -588,7 +594,7 @@ function watchEntryErrors(entry: unknown, path: string, allowed: string[]): stri
   if (bad.length || !isObject(entry)) return bad;
   return [
     ...oneOf(entry['priority'], PRIORITY, `${path}.priority`),
-    ...oneOf(entry['ownerAsk'], OWNER_ASK, `${path}.ownerAsk`),
+    ...askErrors(entry['ownerAsk'], `${path}.ownerAsk`),
     ...(entry['enabled'] !== undefined && typeof entry['enabled'] !== 'boolean' ? [`${path}.enabled: must be true or false`] : []),
     ...limitErrors(entry, path),
     ...(entry['path'] !== undefined && !(typeof entry['path'] === 'string' && isAbsolute(entry['path'])) ? [`${path}.path: must be the absolute path of the repository's clone`] : []),
@@ -656,6 +662,7 @@ function userErrors(doc: unknown, defaults: Grades): string[] {
   if (runtime === 'paseo' && mode === 'dontAsk') found.push('workerPermissionMode: dontAsk does not work with runtime "paseo", which has no such mode; choose another mode');
   if (doc['terminalCommand'] !== undefined && !(isStrings(doc['terminalCommand']) && (doc['terminalCommand'] as string[]).length > 0)) found.push('terminalCommand: must be a list of non-empty strings, the program first');
   for (const key of ['worktreesBesideClone', 'allowRemovals']) if (doc[key] !== undefined && typeof doc[key] !== 'boolean') found.push(`${key}: must be true or false`);
+  if (doc['ownerAsk'] !== undefined && doc['ownerAsk'] !== 'bypass') found.push('ownerAsk: the user config takes only "bypass" here; set a repository\'s level on its watch entry');
   for (const key of ['scheduleHours', 'sessionHours']) {
     const hours = doc[key];
     if (hours !== undefined && !(typeof hours === 'number' && Number.isInteger(hours) && hours >= 1 && hours <= 168)) found.push(`${key}: must be a whole number from 1 to 168`);
@@ -844,7 +851,7 @@ function projectErrors(doc: Record<string, unknown>, ignored: string[]): string[
   const userOnly = USER_KEYS.filter((k) => doc[k] !== undefined && !PROJECT_KEYS.includes(k) && !NOT_PROJECT.includes(k)).map((k) => `${k}: user config only, set it there`);
   const limits = doc['limits'] === undefined ? [] : unknownKeys(doc['limits'], 'limits', ['maxWorkers', 'maxOpenPullRequests'], ignored);
   if (!limits.length && isObject(doc['limits'])) limits.push(...limitErrors(doc['limits'], 'limits'));
-  return [...userOnly, ...oneOf(doc['priority'], PRIORITY, 'priority'), ...oneOf(doc['ownerAsk'], OWNER_ASK, 'ownerAsk'), ...preGateErrors(doc['preGate'], ignored), ...limits, ...settingErrors(doc, '', 'project', ignored), ...(doc['models'] === undefined ? [] : modelErrors(doc['models'], 'models', true, ignored))];
+  return [...userOnly, ...oneOf(doc['priority'], PRIORITY, 'priority'), ...askErrors(doc['ownerAsk'], 'ownerAsk'), ...preGateErrors(doc['preGate'], ignored), ...limits, ...settingErrors(doc, '', 'project', ignored), ...(doc['models'] === undefined ? [] : modelErrors(doc['models'], 'models', true, ignored))];
 }
 
 // The errors of preGate: a list of { run, files }, run the program's name and its arguments, files the git pathspecs of the changed files
@@ -933,7 +940,8 @@ export function organizationRules(env: Env = process.env): { file: string; text:
     return { file, error: error instanceof Refused ? error.message : `${shown(file)}: cannot be read: ${codeOf(error) ?? (error as Error).message}` };
   }
   let room = CONTEXT_CAP - Buffer.byteLength(ORGANIZATION_HEADING) - 1;
-  try { room -= readFileSync(RULES).length; } catch { /* the working rules hook warns of its own file */ }
+  // Section 9 counts too, as the hook adds it wherever Claude Code's settings select no output style.
+  try { room -= readFileSync(RULES).length + 1 + Buffer.byteLength(styleBody()); } catch { /* the working rules hook warns of its own files */ }
   const size = Buffer.byteLength(text);
   if (size > room) return { file, error: `${shown(file)}: has ${size} bytes, more than the ${room} the session context has room for beside the working rules` };
   return { file, text };
@@ -1058,7 +1066,7 @@ const sameReviewer = (a: Reviewer, b: Reviewer) => ('command' in a) === ('comman
 // it, a project time or merge count only moves later, rarer or higher than the layers before it, and a project limit only lower. trustedAuthors adds up over
 // the layers too, so a repo layer adds logins and never drops the user config's; so does dispatchWorkflows, which only the user and
 // local config set. Each feature, mode, daysKept and each field of scoring come from the last
-// layer that sets them; monitor comes from the user config alone. priority: the project config's, which only lowers the watch entry's (order.mts priorityOf), else null. ownerAsk: the level of the repository repo names, its watch entry's
+// layer that sets them; monitor comes from the user config alone. priority: the project config's, which only lowers the watch entry's (order.mts priorityOf), else null. ownerAsk: bypass where the user config sets it, else the level of the repository repo names, its watch entry's
 // made stricter by the project config's (order.mts ownerAskOf), else null. ignored: the project config's keys this version does not know, each by its path (projectErrors). errors: see Resolved.
 export function resolveConfig({ project = '.', repository, repo, env = process.env, skipUser, skipProject, listHosts }: Lookup = {}): Resolved {
   const found = layers({ project, repository, repo, env, skipUser, skipProject, listHosts });
@@ -1179,7 +1187,7 @@ export function resolveConfig({ project = '.', repository, repo, env = process.e
   }
   if (sooner.length && repoFile) throw new Refused(sooner.map((e) => `${repoFile.path}: ${e}`).join('\n'), 'project');
   const readyIssues = { enabled: switched(['readyIssues', 'enabled'], false), label: lastOf(found, ['readyIssues', 'label'], READY_LABEL) };
-  const schedules = { enabled: switched(['schedules', 'enabled'], true), minRoom: lastOf(found, ['schedules', 'minRoom'], MIN_ROOM), runs };
+  const schedules = { enabled: switched(['schedules', 'enabled'], true), minRoom: lastOf(found, ['schedules', 'minRoom'], MIN_ROOM), spacing: lastOf(found, ['schedules', 'spacing'], SPACING), runs };
   const scoring = { sample: lastOf(found, ['scoring', 'sample'], SAMPLE), scorers: lastOf<string[] | null>(found, ['scoring', 'scorers'], null) };
   const features = { ...FEATURES };
   for (const key of Object.keys(FEATURES) as (keyof Features)[]) {
@@ -1218,10 +1226,11 @@ export function resolveConfig({ project = '.', repository, repo, env = process.e
       : limitsOf(none, repo, committed).repo[key] !== limitsOf(none, repo).repo[key] ? 'project' : 'default';
     return [`limits.${key}`, layer];
   }) : [];
-  // ownerAsk, where repo names it, names the project config where its level is stricter than the watch entry's, else the user config
-  // where the entry's level differs from the default, else default.
-  const asked = repoFile?.settings['ownerAsk'] as OwnerAsk | undefined;
-  const askSource: [string, Layer][] = repo ? [['ownerAsk', ownerAskOf(watch, repo, asked) !== ownerAskOf(watch, repo) ? 'project' : ownerAskOf(watch, repo) !== ownerAskOf(none, repo) ? 'user' : 'default']] : [];
+  // ownerAsk names the user config wherever it sets bypass; else, where repo names it, the project config where its level is stricter
+  // than the watch entry's, else the user config where the entry's level differs from the default, else default.
+  const asked = repoFile?.settings['ownerAsk'] as Exclude<OwnerAsk, 'bypass'> | undefined;
+  const bypass = user['ownerAsk'] === 'bypass';
+  const askSource: [string, Layer][] = bypass ? [['ownerAsk', 'user']] : repo ? [['ownerAsk', ownerAskOf(watch, repo, asked) !== ownerAskOf(watch, repo) ? 'project' : ownerAskOf(watch, repo) !== ownerAskOf(none, repo) ? 'user' : 'default']] : [];
   const sources = Object.fromEntries([...SOURCE_KEYS.map((key) => [key, sourceOf(key)]), ...limitSources, ...askSource]);
   const daysKept = (found.findLast(({ settings }) => settings['daysKept'] !== undefined)?.settings['daysKept'] as number | undefined) ?? DAYS_KEPT;
   return {
@@ -1262,7 +1271,7 @@ export function resolveConfig({ project = '.', repository, repo, env = process.e
     resumeOnReply,
     readyIssues,
     priority: (repoFile?.settings['priority'] as Priority | undefined) ?? null,
-    ownerAsk: repo ? ownerAskOf(watch, repo, asked) : null,
+    ownerAsk: bypass ? 'bypass' : repo ? ownerAskOf(watch, repo, asked) : null,
     schedules,
     scoring,
     limits,
@@ -1444,7 +1453,7 @@ function main() {
   console.log(`readyIssues: ${on(result.readyIssues.enabled)}, label ${shown(result.readyIssues.label)}`);
   console.log(`priority, the project config's: ${result.priority ?? 'none'}`);
   if (result.ownerAsk) console.log(`ownerAsk: ${result.ownerAsk}`);
-  console.log(`schedules: ${on(result.schedules.enabled)}, minRoom ${result.schedules.minRoom}`);
+  console.log(`schedules: ${on(result.schedules.enabled)}, minRoom ${result.schedules.minRoom}, spacing ${result.schedules.spacing}`);
   console.log(`scoring: sample ${result.scoring.sample}%, scorers ${result.scoring.scorers ? list(result.scoring.scorers) : 'all'}`);
   for (const [name, r] of Object.entries(result.schedules.runs)) console.log(`schedules.runs.${name}: ${on(r.enabled)}, time ${on(r.time.on)} ${r.time.at}, merges ${on(r.merges.on)} ${r.merges.count}${r.models ? `, models ${ranked(r.models)}` : ''}`);
   console.log(`watch.cleanupTime: ${result.watch.cleanupTime}`);

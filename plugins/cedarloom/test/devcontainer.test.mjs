@@ -48,3 +48,50 @@ test('devcontainer: the container config leaves to the image what it was built w
     mounts: [{ type: 'volume', source: 'cedarloom-r-packages', target: '/cedarloom-packages' }],
   });
 });
+
+test('devcontainer: a file the Dockerfile copies from its build context changes the key; a file it does not copy, or copies from another stage, does not', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'devcontainer-'));
+  mkdirSync(join(dir, '.devcontainer'));
+  mkdirSync(join(dir, 'scripts'));
+  writeFileSync(join(dir, '.devcontainer', 'Dockerfile'), 'FROM node:22 AS base\n# COPY src.js /src.js\nCOPY --chown=node:node \\\n  scripts/ /opt/scripts/\nCOPY ["tool.cfg", "/etc/"]\nCOPY --from=base /etc/hosts /stage\n');
+  writeFileSync(join(dir, 'scripts', 'setup.sh'), 'echo 1\n');
+  writeFileSync(join(dir, 'tool.cfg'), 'a\n');
+  writeFileSync(join(dir, 'src.js'), 'a\n');
+  const key = () => imageKey(join(dir, '.devcontainer', 'devcontainer.json'), { build: { dockerfile: 'Dockerfile', context: '..' } }, dir);
+  const before = key();
+  writeFileSync(join(dir, 'src.js'), 'changed');
+  assert.equal(key(), before);
+  writeFileSync(join(dir, 'scripts', 'setup.sh'), 'echo 2\n');
+  const copied = key();
+  assert.notEqual(copied, before);
+  writeFileSync(join(dir, 'tool.cfg'), 'b\n');
+  assert.notEqual(key(), copied);
+});
+
+test('devcontainer: a COPY . . config gives two worktrees of one commit the same key, by what Docker sends: a file .dockerignore leaves out, the .git file and the brief do not change it, an included file does', () => {
+  const worktree = (gitdir) => {
+    const dir = mkdtempSync(join(tmpdir(), 'devcontainer-'));
+    for (const d of ['.devcontainer', '.cedarloom', 'node_modules/x', 'src/tmp']) mkdirSync(join(dir, d), { recursive: true });
+    writeFileSync(join(dir, '.devcontainer', 'Dockerfile'), 'FROM node:22\nCOPY . /app\n');
+    writeFileSync(join(dir, '.dockerignore'), '# dependencies\nnode_modules\n*.log\n!keep.log\n**/tmp\n');
+    writeFileSync(join(dir, '.git'), `gitdir: ${gitdir}\n`);
+    writeFileSync(join(dir, '.cedarloom', 'brief.md'), gitdir);
+    writeFileSync(join(dir, 'src', 'app.js'), 'a\n');
+    return dir;
+  };
+  const key = (dir) => imageKey(join(dir, '.devcontainer', 'devcontainer.json'), { build: { dockerfile: 'Dockerfile', context: '..' } }, dir);
+  const a = worktree('/clone/.git/worktrees/a'), b = worktree('/clone/.git/worktrees/b');
+  assert.equal(key(a), key(b));
+  for (const ignored of ['debug.log', 'node_modules/x/index.js', 'src/tmp/cache']) writeFileSync(join(a, ignored), 'changed');
+  assert.equal(key(a), key(b));
+  writeFileSync(join(a, 'keep.log'), 'changed');
+  const kept = key(a);
+  assert.notEqual(kept, key(b));
+  writeFileSync(join(a, 'src', 'app.js'), 'changed');
+  assert.notEqual(key(a), kept);
+  // A source that names an ARG takes the whole context.
+  writeFileSync(join(b, '.devcontainer', 'Dockerfile'), 'FROM node:22\nARG DIR=src\nCOPY $DIR /app\n');
+  const arg = key(b);
+  writeFileSync(join(b, 'other.txt'), 'new');
+  assert.notEqual(key(b), arg);
+});

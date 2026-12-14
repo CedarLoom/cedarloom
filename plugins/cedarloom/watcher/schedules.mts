@@ -3,13 +3,14 @@
 // plan issue (plan.mts), its only issue; the owner runs the approved part in a session, or accepts the plan's items.
 import type { Host } from './host-usage.mts';
 import { PUBLIC } from './alerts.mts';
+import { PLAN_TITLE } from './watch.mts';
 
 // Each run's skill and its arguments.
 export const RUNS = { maintain: 'recurring audit-only', backlog: 'autonomous' } as const;
 export type Run = keyof typeof RUNS;
 type Candidate = { host: Host; model: string; effort?: string };
 export type ScheduledRun = { enabled: boolean; time: { on: boolean; at: string }; merges: { on: boolean; count: number }; models?: Candidate[] };
-export type Schedules = { enabled: boolean; minRoom: number; runs: Record<Run, ScheduledRun> };
+export type Schedules = { enabled: boolean; minRoom: number; spacing: number; runs: Record<Run, ScheduledRun> };
 // What a run does beyond its skill: the backlog run reads only trusted text, which its fetch filters (backlog.mts --trusted-only).
 // What a run may write to GitHub: the backlog run only its proposals, which apply nothing (backlog skill, apply.md).
 const WRITES: Record<Run, string> = {
@@ -89,12 +90,13 @@ export function mergesSince(history: { oid: string; bot: boolean }[], head: stri
 }
 
 // Why a switched-on run starts now, or null: its time trigger is due and its latest time is not used up, else its merges trigger
-// counts at least its count (merges: since its last start). A maintain run due by time with no merge since its last start is skipped.
+// counts at least its count (merges: since its last start). A run due by time with no change since its last start is skipped: for
+// maintain no merge, for backlog no merge and no issue change (issues, read only then: whether one changed since its last run).
 // slot: the time the start or skip uses up, the latest one by time, else the next one, so a run that merges started on Sunday does
 // not start again at Monday 04:00.
-export function trigger({ run, r, last, used, merges, now }: { run: Run; r: ScheduledRun; last: number | undefined; used: number | undefined; merges: number; now: number }): { by: 'time' | 'merges' | 'skip'; slot: number } | null {
+export function trigger({ run, r, last, used, merges, issues, now }: { run: Run; r: ScheduledRun; last: number | undefined; used: number | undefined; merges: number; issues: () => boolean; now: number }): { by: 'time' | 'merges' | 'skip'; slot: number } | null {
   const latest = slot(r.time.at, now);
-  if (r.time.on && due({ at: r.time.at, last, now }) && (used === undefined || latest > used)) return { by: run === 'maintain' && !merges ? 'skip' : 'time', slot: latest };
+  if (r.time.on && due({ at: r.time.at, last, now }) && (used === undefined || latest > used)) return { by: merges || (run === 'backlog' && issues()) ? 'time' : 'skip', slot: latest };
   if (!r.merges.on || merges < r.merges.count) return null;
   const next = new Date(latest);
   // setDate and setMonth keep the local time across a daylight saving change. Every 2 weeks, the time 2 weeks on: due() holds the
@@ -103,6 +105,24 @@ export function trigger({ run, r, last, used, merges, now }: { run: Run; r: Sche
   if (kind === 'monthly') next.setMonth(next.getMonth() + 1);
   else next.setDate(next.getDate() + (kind === 'biweekly' ? 14 : 7));
   return { by: 'merges', slot: next.getTime() };
+}
+
+// The items a backlog run's change read takes: the newest issues and pull requests changed since a time.
+export const CHANGE_PAGE = 10;
+// Whether the items of a change read hold a change: any but the watcher's (self's) own run reports and plan issues (plan.mts), which
+// the run files and the owner ticks, closes, edits or relabels. A full page counts as a change, as more may follow.
+export function issueChange(items: { title: string; user: { login: string } | null }[], self: string): boolean {
+  const own = new Set((Object.keys(RUNS) as Run[]).filter((r) => REPORTS[r]).map(runTitle));
+  return items.length >= CHANGE_PAGE || items.some((i) => i.user?.login.toLowerCase() !== self.toLowerCase() || !(own.has(i.title) || i.title.startsWith(PLAN_TITLE)));
+}
+
+// Why a scheduled start waits behind the newest scheduled start of the machine's jobs (a run's or the analysis's), or null: one starts
+// per poll (begun: when this poll began), and the next once spacing minutes passed since the newest.
+export function spacingHold(jobs: { job: string; schedule?: string; started: string }[], { spacing, now, begun }: { spacing: number; now: number; begun: number }): string | null {
+  const newest = jobs.filter((j) => j.schedule !== undefined).reduce<(typeof jobs)[number] | undefined>((a, j) => (a && Date.parse(a.started) >= Date.parse(j.started) ? a : j), undefined);
+  if (!newest) return null;
+  if (Date.parse(newest.started) >= begun) return `held: the ${newest.schedule} run ${newest.job} started this poll`;
+  return now - Date.parse(newest.started) < spacing * 60_000 ? `held: the ${newest.schedule} run ${newest.job} started less than ${spacing} minutes ago (schedules.spacing)` : null;
 }
 
 // The run's brief: the skill (its SKILL.md in this plugin) on the worker's own worktree, applying nothing.

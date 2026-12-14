@@ -277,7 +277,7 @@
     },
     "ownerAsk": {
       "enum": ["strict", "balanced", "auto"],
-      "description": "How much the watcher asks the owner in this repository, which may only make stricter what the watch entry of your user config gives: a looser value than that entry's counts as the entry's. strict sends every stop to the owner; balanced and auto take a recorded default for a capped worker's pull request without a red check, one retry of a failed build run and answered review bot threads. Set strict for a repository where every stop should wait for you.",
+      "description": "How much the watcher asks the owner in this repository, which may only make stricter what the watch entry of your user config gives: a looser value than that entry's counts as the entry's. strict sends every stop to the owner; balanced and auto take a recorded default for a capped worker's pull request without a red check, one retry of a failed build run and answered review bot threads. Set strict for a repository where every stop should wait for you. bypass is set only as the user config's top-level ownerAsk.",
       "examples": ["strict"]
     },
     "preGate": {
@@ -379,7 +379,7 @@
           "description": "Each scheduled run. Each applies nothing and files its report as one issue labelled needs-owner, or comments on the one still open."
         }
       },
-      "description": "The watcher's scheduled audit runs. A run starts only where your user or local config switches it on; this file may only switch off, raise a merge count or name a later or rarer time. Off in any config layer wins. minRoom and a run's models go in your user config. Switch a run off, or move it later, where its reports come too often.",
+      "description": "The watcher's scheduled audit runs. A run starts only where your user or local config switches it on; this file may only switch off, raise a merge count or name a later or rarer time. Off in any config layer wins. minRoom, spacing and a run's models go in your user config. Switch a run off, or move it later, where its reports come too often.",
       "examples": [{ "runs": { "maintain": { "time": { "at": "2w Mon 05:00" } }, "backlog": { "enabled": false } } }]
     }
   }
