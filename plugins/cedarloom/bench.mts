@@ -18,7 +18,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { accountHash } from './account.mts';
 import { flags, workerOf } from './adapter/hosts.mts';
-import { composeProject, git, program, workerEnv, workerSettings } from './adapter/plain.mts';
+import { CEDARLOOM, composeProject, git, program, workerEnv, workerSettings } from './adapter/plain.mts';
 import { escaped } from './watcher/policy.mjs';
 import { ENTRY } from './watcher/queue.mts';
 import { firstTry, fold, read, tasksFile } from './watcher/tasks.mts';
@@ -43,11 +43,13 @@ export type Configuration = { host: typeof BENCH_HOST; model: string; effort?: s
 export type Task = { title: string; repo?: string; prompt: string; successCriteria: string[]; startingRepoRefs: string[]; tags: string[] };
 export type Suite = { name: string; configurations: Configuration[]; tasks: Task[]; tokenCap: number };
 type Tokens = { input_tokens: number; output_tokens: number; cache_creation_input_tokens: number; cache_read_input_tokens: number };
-// One line of bench.jsonl. repo: the owner/repo of the clone's origin, null without a GitHub one. started: when its suite run started; planned: the runs that suite run plans, tasks times configurations
-// not refused times k. checks: each check's exit status in order, null for one stopped at its time limit; none for a run that was
-// capped, timed out or failed. error: why the worker failed (its error result, or no result), which stops the suite. account: the
-// hash of the signed-in Claude account, as the usage scan names it; null when unread.
-export type Run = { at: string; repo: string | null; suite: string; started: string; planned: number; task: string; configuration: Configuration; run: number; solved: boolean; capped: boolean; timedOut: boolean; error: string | null; checks: (number | null)[]; account: string | null; tokens: Tokens; wallMs: number };
+// One line of bench.jsonl. repo: the owner/repo of the origin of the repository bench run runs in, null without a GitHub one.
+// started: when its suite run started; planned: the runs that suite run plans, tasks times configurations not refused times k.
+// plugin: the version in the manifest of the CedarLoom plugin folder the worker loaded (null when unread) and a pinned one's commit;
+// claudeCode: the version claude --version prints, null when unread. checks: each check's exit status in order, null for one stopped
+// at its time limit; none for a run that was capped, timed out or failed. error: why the worker failed (its error result, or no
+// result), which stops the suite. account: the hash of the signed-in Claude account, as the usage scan names it; null when unread.
+export type Run = { at: string; repo: string | null; suite: string; started: string; planned: number; task: string; configuration: Configuration; plugin: { version: string | null; commit?: string }; claudeCode: string | null; run: number; solved: boolean; capped: boolean; timedOut: boolean; error: string | null; checks: (number | null)[]; account: string | null; tokens: Tokens; wallMs: number };
 
 // A run's tokens past this cap (input, output and cache writes) stop it unsolved.
 const TOKEN_CAP = 2_000_000;
@@ -202,9 +204,9 @@ function cloneAt(repo: string, sha: string, dir: string): string {
   return clone;
 }
 
-// The CedarLoom plugin folder of version, checked out of source into a new folder under dir: a tag, a branch or a commit id as it is,
-// pull/<n> as the head of that pull request. Throws why when the version does not resolve or holds no plugin.
-function pluginAt(source: string, version: string, dir: string): string {
+// The CedarLoom plugin folder of version, checked out of source into a new folder under dir, and its commit: a tag, a branch or a
+// commit id as it is, pull/<n> as the head of that pull request. Throws why when the version does not resolve or holds no plugin.
+function pluginAt(source: string, version: string, dir: string): { folder: string; commit: string } {
   const checkout = mkdtempSync(join(dir, 'version-'));
   git(checkout, 'init', '-q');
   const ref = /^pull\/\d+$/.test(version) ? `refs/${version}/head` : version;
@@ -216,7 +218,33 @@ function pluginAt(source: string, version: string, dir: string): string {
   git(checkout, 'checkout', '-q', '--detach', 'FETCH_HEAD');
   const plugin = join(checkout, 'plugins', 'cedarloom');
   try { readFileSync(join(plugin, '.claude-plugin', 'plugin.json')); } catch { throw new Error(`${version} holds no CedarLoom plugin at plugins/cedarloom`); }
-  return plugin;
+  return { folder: plugin, commit: git(checkout, 'rev-parse', 'HEAD') };
+}
+
+// The version in the manifest of the CedarLoom plugin folder plugin; null when unread.
+function versionAt(plugin: string): string | null {
+  try {
+    const version = (JSON.parse(readFileSync(join(plugin, '.claude-plugin', 'plugin.json'), 'utf8')) as Doc)['version'];
+    return typeof version === 'string' ? version : null;
+  } catch { return null; }
+}
+
+// The version of the installed CedarLoom a worker loads, in the folder claude plugin list names for it, run in dir with env; null
+// when unread.
+function installedVersion(env: Env, dir: string): string | null {
+  let listed: unknown;
+  try {
+    listed = JSON.parse(execFileSync(program('claude'), ['plugin', 'list', '--json'], { cwd: dir, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 << 20, timeout: 60_000, killSignal: 'SIGKILL', windowsHide: true }));
+  } catch { return null; }
+  const found = Array.isArray(listed) ? listed.find((p) => isObject(p) && p['id'] === CEDARLOOM && typeof p['installPath'] === 'string') : undefined;
+  return found === undefined ? null : versionAt(found['installPath']);
+}
+
+// The version claude --version prints, with env; null when unread.
+function claudeVersion(env: Env): string | null {
+  try {
+    return /\d+(?:\.\d+)+/.exec(execFileSync(program('claude'), ['--version'], { env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 20_000, killSignal: 'SIGKILL', windowsHide: true }))?.[0] ?? null;
+  } catch { return null; }
 }
 
 // The id Claude Code gives a plugin loaded with --plugin-dir.
@@ -396,23 +424,26 @@ export async function runSuite(suite: Suite, { repo, k, now = () => new Date(), 
   process.on('SIGTERM', signal);
   try {
     // Each pinned version is checked out once, before the first run.
-    const plugins = new Map<string, string>(), unusable = new Map<string, string>();
+    const plugins = new Map<string, { folder: string; commit: string }>(), unusable = new Map<string, string>();
     for (const version of new Set(suite.configurations.flatMap((c) => (c.version === undefined ? [] : [c.version])))) {
-      let plugin: string;
-      try { plugin = pluginAt(source, version, versions); } catch (e) { unusable.set(version, (e as Error).message); continue; }
-      const why = loadRefusal(plugin, env, versions);
-      if (why === undefined) plugins.set(version, plugin); else unusable.set(version, why);
+      let pinned: { folder: string; commit: string };
+      try { pinned = pluginAt(source, version, versions); } catch (e) { unusable.set(version, (e as Error).message); continue; }
+      const why = loadRefusal(pinned.folder, env, versions);
+      if (why === undefined) plugins.set(version, pinned); else unusable.set(version, why);
     }
     for (const c of suite.configurations) {
       if (c.version === undefined) continue;
-      const plugin = plugins.get(c.version);
-      const why = plugin === undefined ? unusable.get(c.version) : loaderRefusal(plugin, c.variant, user, env, versions);
+      const pinned = plugins.get(c.version);
+      const why = pinned === undefined ? unusable.get(c.version) : loaderRefusal(pinned.folder, c.variant, user, env, versions);
       if (why !== undefined) { refused.set(labelOf(c), why); log(`${labelOf(c)}: refused, ${why}`); }
     }
     const planned = suite.tasks.length * (suite.configurations.length - refused.size) * k;
+    const installed = installedVersion(env, repo), claudeCode = claudeVersion(env);
     for (const [t, task] of suite.tasks.entries()) for (const c of suite.configurations) {
       if (refused.has(labelOf(c))) continue;
-      const plugin = c.version === undefined ? undefined : plugins.get(c.version);
+      const pinned = c.version === undefined ? undefined : plugins.get(c.version);
+      const plugin = pinned?.folder;
+      const loaded = pinned === undefined ? { version: installed } : { version: versionAt(pinned.folder), commit: pinned.commit };
       const w = workerOf({ host: c.host, 'permission-mode': config.workerPermissionMode, model: c.model, effort: c.effort });
       const h = harness(c.variant, user, config.workers.plugins, task.prompt);
       for (let i = 1; i <= k; i++) {
@@ -435,7 +466,7 @@ export async function runSuite(suite: Suite, { repo, k, now = () => new Date(), 
           if (!ran.capped && !ran.timedOut && ran.error === null) for (const command of task.successCriteria) checks.push(await check(command, clone, checkEnv, (s) => { stop = s; }));
           stop = null;
           if (interrupted) return { runs, stopped: 'interrupted', refused };
-          const run: Run = { at: now().toISOString(), repo: origin, suite: suite.name, started, planned, task: task.title, configuration: c, run: i, solved: checks.length > 0 && checks.every((s) => s === 0), capped: ran.capped, timedOut: ran.timedOut, error: ran.error, checks, account: ran.account, tokens: ran.tokens, wallMs };
+          const run: Run = { at: now().toISOString(), repo: origin, suite: suite.name, started, planned, task: task.title, configuration: c, plugin: loaded, claudeCode, run: i, solved: checks.length > 0 && checks.every((s) => s === 0), capped: ran.capped, timedOut: ran.timedOut, error: ran.error, checks, account: ran.account, tokens: ran.tokens, wallMs };
           mkdirSync(state(env), { recursive: true, mode: 0o700 });
           // Each line after a line break, as tasks.jsonl: a write a crash cut off stays a line of its own.
           appendFileSync(file, `\n${JSON.stringify(run)}`);
@@ -590,7 +621,8 @@ function removeTask(ref: string, suite: string, scope: Scope, env: Env = process
   return `removed ${ref} from ${file}`;
 }
 
-// Each suite of the user and project suite folders with its tasks, their repo (unknown without one) and tags; a suite file suiteOf refuses is named with why.
+// Each suite of the user and project suite folders with its tasks, their repo (unknown without one) and tags; a suite file suiteOf
+// refuses is named with why.
 function listSuites(env: Env = process.env): { lines: string[]; refused: number } {
   const lines: string[] = [];
   let refused = 0;
