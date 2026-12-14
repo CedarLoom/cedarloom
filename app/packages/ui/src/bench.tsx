@@ -368,7 +368,7 @@ const Suites = ({ runs, latest }: { runs: readonly BenchRun[]; latest: string })
 export const Bench = ({ client }: { client: Api }): ReactNode => (
   <>
     <FeatureNotice client={client} feature="bench" />
-    <Load request={() => client.GET('/api/bench')}>
+    <Load queryKey={['bench']} request={() => client.GET('/api/bench')}>
       {({ runs }) => {
         const latest = runs.at(-1);
         return latest === undefined ? (

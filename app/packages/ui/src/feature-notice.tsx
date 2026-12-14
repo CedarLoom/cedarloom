@@ -7,10 +7,11 @@ import {
   scopeRefusal,
 } from '@cedarloom/core';
 import { Box, Button, Code, Group, Paper, Radio, Stack, Text, Title } from '@mantine/core';
+import { useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useState } from 'react';
 import type { Api } from './api.ts';
 import { WithFindings } from './findings.tsx';
-import { Failed, focused, refusalText, Shown, useAnswer } from './load.tsx';
+import { Failed, focused, type Received, refusalText, Shown, useAnswer } from './load.tsx';
 import { text } from './message.ts';
 
 type Step = 'off' | 'asked' | 'sending' | { failed: string };
@@ -63,19 +64,21 @@ const Planned = ({ feature, scope, user }: { feature: ShownFeature; scope: Confi
 // Enable, which lets the owner pick the scope, the first one the feature may use at first, and shows the change and the
 // commands that make it, then makes it once confirmed.
 const Enable = ({ client, feature, changed, states }: Change & { states: FeatureStates }): ReactNode => {
+  const queries = useQueryClient();
   const [step, setStep] = useState<Step>('off');
   const refusals = ConfigScope.options.map((scope) => ({ scope, refusal: scopeRefusal(states, feature, scope) }));
   const [scope, setScope] = useState(refusals.find(({ refusal }) => refusal === null)?.scope ?? null);
   const send = async (to: ConfigScope): Promise<void> => {
     setStep('sending');
     try {
-      const { data, error } = await client.POST('/api/features/enable', { body: { feature, scope: to } });
+      const { data, error, response } = await client.POST('/api/features/enable', { body: { feature, scope: to } });
       if (data === undefined) {
         setStep({ failed: refusalText(error) });
         return;
       }
       setStep('off');
       changed(data);
+      queries.setQueryData<Received<FeatureStates>>(['features'], { answer: { data, response }, kept: null });
     } catch (error) {
       setStep({ failed: refusalText(undefined) });
       throw error;
@@ -154,7 +157,7 @@ const Notice = ({ client, feature, read }: { client: Api; feature: ShownFeature;
  * `cedarloom poll`. Without the cedarloom command, which Enable runs, it shows nothing.
  */
 export const FeatureNotice = ({ client, feature }: { client: Api; feature: ShownFeature }): ReactNode => {
-  const asked = useAnswer(() => client.GET('/api/features'));
+  const asked = useAnswer(['features'], () => client.GET('/api/features'));
   const { answered } = asked;
   if (answered !== null && answered !== 'unreachable' && answered.answer.error?.code === 'command.missing') return null;
   return (

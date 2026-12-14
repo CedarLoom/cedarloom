@@ -1,4 +1,5 @@
 import { Anchor, Code, Group, List, Stack, Text } from '@mantine/core';
+import type { QueryKey } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import { Action } from './action.tsx';
 import type { Api } from './api.ts';
@@ -11,14 +12,12 @@ import { text } from './message.ts';
 import type { WatchedRepos } from './watched-repos.ts';
 
 // What a cedarloom read printed, loaded on its own so a slow or failing read hides no other.
-const Printed = ({
-  request,
-  reads,
-}: {
+const Printed = (read: {
+  queryKey: QueryKey;
   request: () => Promise<Answer<{ output: string }>>;
   reads: Reads;
 }): ReactNode => (
-  <Load request={request} reads={reads}>
+  <Load {...read}>
     {({ output }) => (
       <Code block style={{ whiteSpace: 'pre-wrap' }}>
         {output}
@@ -35,6 +34,7 @@ const Pulls = ({ client, owners }: { client: Api; owners: string[] }): ReactNode
   ) : (
     <Load
       key={owners.join(' ')}
+      queryKey={['needs-owner', owners]}
       request={() => client.GET('/api/needs-owner', { params: { query: { owner: owners } } })}
       reads="owner"
     >
@@ -123,7 +123,7 @@ export const Shortcuts = ({ client, watched }: { client: Api; watched: WatchedRe
       />
     </Section>
     <Section title={text('ui.shortcuts.watcher')}>
-      <Printed request={() => client.GET('/api/watcher')} reads="status" />
+      <Printed queryKey={['watcher', 'status']} request={() => client.GET('/api/watcher')} reads="status" />
       <Action
         label={text('ui.shortcuts.command', { command: 'poll' })}
         request={() => client.POST('/api/watcher/poll')}
@@ -131,10 +131,10 @@ export const Shortcuts = ({ client, watched }: { client: Api; watched: WatchedRe
       />
     </Section>
     <Section title={text('ui.shortcuts.logs')}>
-      <Printed request={() => client.GET('/api/watcher/logs')} reads="logs" />
+      <Printed queryKey={['watcher', 'logs']} request={() => client.GET('/api/watcher/logs')} reads="logs" />
     </Section>
     <Section title={text('ui.shortcuts.list')}>
-      <Printed request={() => client.GET('/api/watcher/list')} reads="list" />
+      <Printed queryKey={['watcher', 'list']} request={() => client.GET('/api/watcher/list')} reads="list" />
     </Section>
     <Repos client={client} watched={watched} />
   </Stack>

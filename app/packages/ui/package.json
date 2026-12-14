@@ -16,6 +16,7 @@
   "dependencies": {
     "@cedarloom/core": "workspace:*",
     "@mantine/core": "catalog:",
+    "@tanstack/react-query": "catalog:",
     "@tanstack/react-router": "catalog:",
     "lucide-react": "catalog:",
     "openapi-fetch": "catalog:",

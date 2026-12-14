@@ -15,6 +15,7 @@ const STALE_MS = 5 * 60_000;
  */
 export const useWatchedRepos = (client: Api | null): WatchedRepos => {
   const watched = useAnswer(
+    ['watcher', 'repos'],
     client === null
       ? null
       : () => client.GET('/api/watcher/repos', { headers: { 'cache-control': `max-age=${STALE_MS / 1000}` } }),

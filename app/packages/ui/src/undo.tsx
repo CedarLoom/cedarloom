@@ -1,6 +1,7 @@
 import { ApplyRefusal, type Finding, Refusal } from '@cedarloom/core';
 import { Button, Stack, Text, Title } from '@mantine/core';
-import { type ReactNode, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { type ReactNode, useEffect, useState } from 'react';
 import type { Api } from './api.ts';
 import { WithFindings } from './findings.tsx';
 import { Listing } from './listing.tsx';
@@ -58,7 +59,10 @@ const Preview = ({
   send: (planHash: string) => void;
   settle: () => void;
 }): ReactNode => (
-  <Load request={() => client.GET('/api/changes/{id}/undo', { params: { path: { id } } })}>
+  <Load
+    queryKey={['changes', id, 'undo']}
+    request={() => client.GET('/api/changes/{id}/undo', { params: { path: { id } } })}
+  >
     {({ plan, refusals, findings }) => (
       <WithFindings findings={findings}>
         {refusals.map((refusal) => (
@@ -90,10 +94,10 @@ const Preview = ({
   </Load>
 );
 
-// Settle: the recovery of the interrupted changes, its answer, and a round that loads the preview again once it answered.
-const useSettle = (client: Api) => {
+// Settle: the recovery of the interrupted changes, its answer, and the preview of `id` loaded again once it answered.
+const useSettle = (client: Api, id: string) => {
+  const queries = useQueryClient();
   const [settled, setSettled] = useState<Settled | 'sending' | null>(null);
-  const [round, setRound] = useState(0);
   const settle = async (): Promise<void> => {
     setSettled('sending');
     try {
@@ -104,10 +108,10 @@ const useSettle = (client: Api) => {
       setSettled({ refusal: null });
       throw error;
     } finally {
-      setRound((count) => count + 1);
+      void queries.resetQueries({ queryKey: ['changes', id, 'undo'], exact: true });
     }
   };
-  return { settled, round, settle };
+  return { settled, settle };
 };
 
 /**
@@ -116,7 +120,10 @@ const useSettle = (client: Api) => {
  */
 export const Undo = ({ client, id }: { client: Api; id: string }): ReactNode => {
   const [applied, setApplied] = useState<Applied | 'sending' | null>(null);
-  const { settled, round, settle } = useSettle(client);
+  const queries = useQueryClient();
+  const { settled, settle } = useSettle(client, id);
+  // A plan to apply never shows from the cache: each opening of the change reads it anew.
+  useEffect(() => () => queries.removeQueries({ queryKey: ['changes', id, 'undo'], exact: true }), [queries, id]);
   const send = async (planHash: string): Promise<void> => {
     setApplied('sending');
     try {
@@ -125,6 +132,9 @@ export const Undo = ({ client, id }: { client: Api; id: string }): ReactNode => 
         body: { planHash },
       });
       if (data !== undefined) {
+        // The undo records a change and marks this one undone.
+        void queries.invalidateQueries({ queryKey: ['changes'], exact: true });
+        void queries.invalidateQueries({ queryKey: ['changes', id], exact: true });
         setApplied({ change: data.change.id, findings: data.findings });
         return;
       }
@@ -145,7 +155,6 @@ export const Undo = ({ client, id }: { client: Api; id: string }): ReactNode => 
         <>
           {settled !== null && settled !== 'sending' && <SettleAnswer settled={settled} />}
           <Preview
-            key={round}
             client={client}
             id={id}
             sending={applied === 'sending' || settled === 'sending'}

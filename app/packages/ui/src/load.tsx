@@ -1,6 +1,7 @@
 import { Refusal } from '@cedarloom/core';
 import { Alert, Button, Group, Loader, Stack, Text } from '@mantine/core';
-import { type ReactNode, useCallback, useEffect, useState } from 'react';
+import { type QueryKey, skipToken, useQuery, useQueryClient } from '@tanstack/react-query';
+import { type ReactNode, useEffect, useState } from 'react';
 import { text } from './message.ts';
 import { relativeText, useNow } from './when.tsx';
 
@@ -31,8 +32,14 @@ const keptOf = ({ headers }: Response, arrived: number): Kept | null => {
   return { at: arrived - Number(age) * 1000, arrived, failure: failure === null ? null : failureText(failure) };
 };
 
+/** An answer as it arrived, with its age when it came from the server's memory. */
+export interface Received<T> {
+  answer: Answer<T>;
+  kept: Kept | null;
+}
+
 /** An answer as it shows: null until it arrives, 'unreachable' when the server could not be reached. */
-export type Answered<T> = { answer: Answer<T>; kept: Kept | null } | 'unreachable' | null;
+export type Answered<T> = Received<T> | 'unreachable' | null;
 
 /** An answer as it shows, and how to ask for it again in place. */
 export interface Asked<T> {
@@ -44,61 +51,34 @@ export interface Asked<T> {
 export type Renewed<T> = Asked<T> & { refresh: () => void };
 
 /**
- * The answer of `request`, sent when the component mounts or `request` stops being null and, with `every`, again every
- * that many milliseconds while the page is visible; the latest one stays until the next arrives, which `refresh` asks
- * for at once, and `again` drops it and asks at once.
+ * The answer of `request` under `queryKey` in the cache the views share, sent unless `request` is null: a view that
+ * mounts shows the answer of the same key at once and asks again in the background, and views that ask at once share
+ * one request. With `every`, it asks again every that many milliseconds while the page is visible, and once the page
+ * shows when it was due. `refresh` asks at once while the answer stays; `again` drops it and asks at once.
  */
-export const useAnswer = <T,>(request: (() => Promise<Answer<T>>) | null, every?: number): Renewed<T> => {
-  const [answer, setAnswer] = useState<Answered<T>>(null);
-  const [asked, setAsked] = useState(0);
-  const refresh = useCallback(() => setAsked((count) => count + 1), []);
-  // Sent once, or again `every` after each answer, so a slow answer never overlaps the next request; a hidden page holds
-  // the next request until it shows, and sends it then if it was due. A parent remounts it with a key to ask again.
-  useEffect(() => {
-    if (request === null) return undefined;
-    let mounted = true;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    // When the next request is due, while none is open.
-    let due: number | undefined;
-    const schedule = (): void => {
-      clearTimeout(timer);
-      if (due !== undefined && document.visibilityState !== 'hidden')
-        timer = setTimeout(ask, Math.max(0, due - Date.now()));
-    };
-    const next = (): void => {
-      if (!mounted || every === undefined) return;
-      due = Date.now() + every;
-      schedule();
-    };
-    const ask = (): void => {
-      due = undefined;
-      void request().then(
-        (received) => {
-          if (mounted) setAnswer({ answer: received, kept: keptOf(received.response, Date.now()) });
-          next();
-        },
-        (error: unknown) => {
-          if (mounted) setAnswer('unreachable');
-          next();
-          throw error;
-        },
-      );
-    };
-    ask();
-    document.addEventListener('visibilitychange', schedule);
-    return () => {
-      mounted = false;
-      clearTimeout(timer);
-      document.removeEventListener('visibilitychange', schedule);
-    };
-  }, [asked, request === null]);
+export const useAnswer = <T,>(
+  queryKey: QueryKey,
+  request: (() => Promise<Answer<T>>) | null,
+  every?: number,
+): Renewed<T> => {
+  const queries = useQueryClient();
+  const { status, data, refetch } = useQuery({
+    queryKey,
+    queryFn:
+      request === null
+        ? skipToken
+        : async (): Promise<Received<T>> => {
+            const answer = await request();
+            return { answer, kept: keptOf(answer.response, Date.now()) };
+          },
+    staleTime: every ?? 0,
+    refetchInterval: every ?? false,
+    refetchOnWindowFocus: every !== undefined,
+  });
   return {
-    answered: answer,
-    again: () => {
-      setAnswer(null);
-      setAsked((count) => count + 1);
-    },
-    refresh,
+    answered: status === 'error' ? 'unreachable' : (data ?? null),
+    again: () => void queries.resetQueries({ queryKey, exact: true }),
+    refresh: refetch,
   };
 };
 
@@ -131,7 +111,7 @@ export type Reads = 'pulls' | 'steps' | 'checks' | 'repos' | 'owner' | 'status' 
 const SLOW_MS = 2000;
 
 /** A loader; with `reads`, once the read runs longer than SLOW_MS, a line beside it that names what it waits for. */
-const Pending = ({ reads }: { reads: Reads | undefined }): ReactNode => {
+export const Pending = ({ reads }: { reads: Reads | undefined }): ReactNode => {
   const [slow, setSlow] = useState(false);
   useEffect(() => {
     const timer = setTimeout(() => setSlow(true), SLOW_MS);
@@ -190,18 +170,20 @@ export const Shown = <T,>({
   );
 };
 
-/** The answer of `request`, shown as `Shown` shows it; with `every`, asked again every that many milliseconds. */
+/** The answer of `request` under `queryKey`, shown as `Shown` shows it; with `every`, asked again every that many milliseconds. */
 export const Load = <T,>({
+  queryKey,
   request,
   children,
   every,
   ...placed
 }: Placed & {
+  queryKey: QueryKey;
   request: () => Promise<Answer<T>>;
   children: (data: T) => ReactNode;
   every?: number;
 }): ReactNode => (
-  <Shown {...useAnswer(request, every)} {...placed}>
+  <Shown {...useAnswer(queryKey, request, every)} {...placed}>
     {children}
   </Shown>
 );

@@ -274,14 +274,14 @@ const overviewRefs = (overview: Watched): string[] => [
  * that ended per day by outcome, held and next starts.
  */
 export const Home = ({ client }: { client: Api }): ReactNode => {
-  const overview = useAnswer(() => client.GET('/api/overview'), REFRESH_MS);
+  const overview = useAnswer(['overview'], () => client.GET('/api/overview'), REFRESH_MS);
   const answers = {
     overview,
     // doctor and todo read GitHub, as Setup and Owner steps do, once per opening; tasks reads only local files.
-    setup: useAnswer(() => client.GET('/api/setup')),
-    tasks: useAnswer(() => client.GET('/api/tasks'), REFRESH_MS),
-    steps: useAnswer(() => client.GET('/api/todo')),
-    thresholds: useAnswer(() => client.GET('/api/thresholds')),
+    setup: useAnswer(['setup'], () => client.GET('/api/setup')),
+    tasks: useAnswer(['tasks'], () => client.GET('/api/tasks'), REFRESH_MS),
+    steps: useAnswer(['todo'], () => client.GET('/api/todo')),
+    thresholds: useAnswer(['thresholds'], () => client.GET('/api/thresholds')),
   };
   const now = useNow();
   const tasks = dataOf(answers.tasks.answered);

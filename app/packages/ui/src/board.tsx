@@ -8,7 +8,7 @@ import { StatusBadge } from './badge.tsx';
 import { CapBar } from './cap-bar.tsx';
 import { CapChange } from './cap-change.tsx';
 import { WithFindings } from './findings.tsx';
-import { type Answer, Load } from './load.tsx';
+import { type Answered, Load, Shown, useAnswer } from './load.tsx';
 import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
 import { Scoped } from './repo-scope.tsx';
@@ -265,14 +265,19 @@ const Columns = ({ board, client }: { board: WorkBoard; client: Api }): ReactNod
   </div>
 );
 
-// The overview and the start order in one answer, with the overview's age, or the first refusal.
-const watched = async (
-  client: Api,
-): Promise<Answer<{ overview: Schemas['WatcherOverview']; queue: Schemas['StartQueue'] }>> => {
-  const [overview, queue] = await Promise.all([client.GET('/api/overview'), client.GET('/api/queue')]);
-  if (overview.error !== undefined) return overview;
-  if (queue.error !== undefined) return queue;
-  return { response: overview.response, data: { overview: overview.data, queue: queue.data } };
+// The overview and the start order as one answer, with the overview's age; unreachable or refused when either is.
+const joined = (
+  overview: Answered<Schemas['WatcherOverview']>,
+  queue: Answered<Schemas['StartQueue']>,
+): Answered<{ overview: Schemas['WatcherOverview']; queue: Schemas['StartQueue'] }> => {
+  if (overview === 'unreachable' || queue === 'unreachable') return 'unreachable';
+  if (overview === null || queue === null) return null;
+  if (overview.answer.error !== undefined) return { answer: overview.answer, kept: overview.kept };
+  if (queue.answer.error !== undefined) return { answer: queue.answer, kept: queue.kept };
+  return {
+    answer: { response: overview.answer.response, data: { overview: overview.answer.data, queue: queue.answer.data } },
+    kept: overview.kept,
+  };
 };
 
 // The repositories of the board's cards and the owner's steps; a machine's step names none.
@@ -293,9 +298,16 @@ const scopedBoard = (board: WorkBoard, keep: (ref: string) => boolean): WorkBoar
 
 /** Ready starts, work in progress, open and merged pull requests across the watched repositories, with the worker slots. */
 export const Board = ({ client }: { client: Api }): ReactNode => {
+  // Home and Health read the overview, Queue the start order: the board shares their answers.
+  const overviewRead = useAnswer(['overview'], () => client.GET('/api/overview'), REFRESH_MS);
+  const queueRead = useAnswer(['queue'], () => client.GET('/api/queue'), REFRESH_MS);
+  const again = (): void => {
+    overviewRead.again();
+    queueRead.again();
+  };
   // The lanes show before the owner's steps, and stay when they fail to load: `note` takes the steps' place.
   const lanes = (todo: Schemas['OwnerSteps'] | null, note: ReactNode = null): ReactNode => (
-    <Load request={() => watched(client)} every={REFRESH_MS} reads="pulls">
+    <Shown answered={joined(overviewRead.answered, queueRead.answered)} again={again} reads="pulls">
       {({ overview, queue }) => {
         const board = workBoard(overview, queue);
         const steps = todo?.steps ?? [];
@@ -322,10 +334,15 @@ export const Board = ({ client }: { client: Api }): ReactNode => {
           </Scoped>
         );
       }}
-    </Load>
+    </Shown>
   );
   return (
-    <Load request={() => client.GET('/api/todo')} pending={lanes(null)} failed={(alert) => lanes(null, alert)}>
+    <Load
+      queryKey={['todo']}
+      request={() => client.GET('/api/todo')}
+      pending={lanes(null)}
+      failed={(alert) => lanes(null, alert)}
+    >
       {(todo) => lanes(todo)}
     </Load>
   );

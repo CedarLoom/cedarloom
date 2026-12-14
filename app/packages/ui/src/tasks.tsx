@@ -176,7 +176,7 @@ const Dashboard = ({ tasks, client }: { tasks: Task[]; client: Api }): ReactNode
  * of the shown tasks, filters, order and a task's phases against their typical times work on that read, without another request.
  */
 export const Tasks = ({ client }: { client: Api }): ReactNode => (
-  <Load request={() => client.GET('/api/tasks')}>
+  <Load queryKey={['tasks']} request={() => client.GET('/api/tasks')}>
     {({ tasks }) => (
       <Scoped refs={tasks.map(({ repo }) => repo)}>
         {(keep) => <Dashboard tasks={tasks.filter(({ repo }) => keep(repo))} client={client} />}

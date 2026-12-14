@@ -1,13 +1,17 @@
 import { Anchor, Button, Code, Stack, Text, Title } from '@mantine/core';
 import type { Api } from './api.ts';
+import { useQueryClient } from '@tanstack/react-query';
 import { Link, useLocation, useRouter } from '@tanstack/react-router';
 import type { ReactNode } from 'react';
 import { text } from './message.ts';
 import { Empty, Listing } from './listing.tsx';
-import { focused, Load } from './load.tsx';
+import { type Answered, dataOf, focused, Load, Pending } from './load.tsx';
+import type { components } from './openapi.d.ts';
 import { Undo } from './undo.tsx';
 import { StatusBadge } from './badge.tsx';
 import { When } from './when.tsx';
+
+type Schemas = components['schemas'];
 
 const DOCS = 'https://cedarloom.github.io/app/web-ui#changes';
 
@@ -22,7 +26,10 @@ declare module '@tanstack/react-router' {
 const Diffs = ({ client, id }: { client: Api; id: string }): ReactNode => (
   <Stack align="stretch" w="100%">
     <Title order={3}>{text('ui.diff')}</Title>
-    <Load request={() => client.GET('/api/changes/{id}/diff', { params: { path: { id } } })}>
+    <Load
+      queryKey={['changes', id, 'diff']}
+      request={() => client.GET('/api/changes/{id}/diff', { params: { path: { id } } })}
+    >
       {({ steps }) =>
         steps.length === 0 ? (
           <Text>{text('ui.change.empty')}</Text>
@@ -46,41 +53,64 @@ const Diffs = ({ client, id }: { client: Api; id: string }): ReactNode => (
   </Stack>
 );
 
-/** A change's operations and its undo, with a link back to the list. */
-export const Change = ({ client, id }: { client: Api; id: string }): ReactNode => (
-  <Stack align="flex-start">
-    {/* The link that opened the change is gone: focus moves into the change. */}
-    <Button variant="subtle" component={Link} to="/changes" state={{ change: id }} ref={focused}>
-      {text('ui.changes.back')}
-    </Button>
-    {/* A change that is gone answers with an alert, which takes the focus from the button. */}
-    <Load request={() => client.GET('/api/changes/{id}', { params: { path: { id } } })} focus>
-      {(change) => (
-        <>
-          <Title order={2}>{change.id}</Title>
-          <StatusBadge kind="change" status={change.status}>
-            {text('ui.change.status', { status: change.status })}
-          </StatusBadge>
-          <Listing
-            columns={['operation', 'path', 'status']}
-            rows={change.operations.map(({ kind, path, status }, index) => [
-              // A change may hold more than one operation on a path.
-              String(index),
-              text('ui.operation.kind', { kind }),
-              path,
-              <StatusBadge kind="operation" status={status}>
-                {text('ui.operation.status', { status })}
-              </StatusBadge>,
-            ])}
-            empty={text('ui.change.empty')}
-          />
-          <Diffs client={client} id={id} />
-          <Undo client={client} id={id} />
-        </>
-      )}
-    </Load>
-  </Stack>
+// A change's id and status, which its row of the list holds too.
+const Head = ({ change: { id, status } }: { change: Pick<Schemas['Change'], 'id' | 'status'> }): ReactNode => (
+  <>
+    <Title order={2}>{id}</Title>
+    <StatusBadge kind="change" status={status}>
+      {text('ui.change.status', { status })}
+    </StatusBadge>
+  </>
 );
+
+/** A change's operations and its undo, with a link back to the list; its row of the list read before shows at once. */
+export const Change = ({ client, id }: { client: Api; id: string }): ReactNode => {
+  const listed = useQueryClient().getQueryData<Answered<Schemas['ChangeList']>>(['changes']) ?? null;
+  const row = dataOf(listed)?.changes.find((change) => change.id === id);
+  return (
+    <Stack align="flex-start">
+      {/* The link that opened the change is gone: focus moves into the change. */}
+      <Button variant="subtle" component={Link} to="/changes" state={{ change: id }} ref={focused}>
+        {text('ui.changes.back')}
+      </Button>
+      {/* A change that is gone answers with an alert, which takes the focus from the button. */}
+      <Load
+        queryKey={['changes', id]}
+        request={() => client.GET('/api/changes/{id}', { params: { path: { id } } })}
+        focus
+        {...(row !== undefined && {
+          pending: (
+            <>
+              <Head change={row} />
+              <Pending reads={undefined} />
+            </>
+          ),
+        })}
+      >
+        {(change) => (
+          <>
+            <Head change={change} />
+            <Listing
+              columns={['operation', 'path', 'status']}
+              rows={change.operations.map(({ kind, path, status }, index) => [
+                // A change may hold more than one operation on a path.
+                String(index),
+                text('ui.operation.kind', { kind }),
+                path,
+                <StatusBadge kind="operation" status={status}>
+                  {text('ui.operation.status', { status })}
+                </StatusBadge>,
+              ])}
+              empty={text('ui.change.empty')}
+            />
+            <Diffs client={client} id={id} />
+            <Undo client={client} id={id} />
+          </>
+        )}
+      </Load>
+    </Stack>
+  );
+};
 
 /** The project's changes, newest first as the server lists them; a change's id opens its operations. */
 export const Changes = ({ client }: { client: Api }): ReactNode => {
@@ -88,7 +118,7 @@ export const Changes = ({ client }: { client: Api }): ReactNode => {
   const { history } = useRouter();
   return (
     // Back from a change whose link cannot come back, the list's alert takes the focus.
-    <Load request={() => client.GET('/api/changes')} focus={change !== undefined}>
+    <Load queryKey={['changes']} request={() => client.GET('/api/changes')} focus={change !== undefined}>
       {({ changes }) =>
         changes.length === 0 ? (
           <Empty below={<Anchor href={DOCS}>{text('ui.changes.docs')}</Anchor>}>{text('ui.changes.empty')}</Empty>

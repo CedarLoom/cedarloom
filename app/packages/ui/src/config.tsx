@@ -21,7 +21,7 @@ const shown = (value: Row['actual']): string => {
 
 /** The rows of `cedarloom config compare` per host, each marked by its state, with the fix of each row that differs. */
 export const Config = ({ client }: { client: Api }): ReactNode => (
-  <Load request={() => client.GET('/api/config')}>
+  <Load queryKey={['config']} request={() => client.GET('/api/config')}>
     {({ rows }) => (
       <Stack>
         <Text>{text('ui.config.intro')}</Text>

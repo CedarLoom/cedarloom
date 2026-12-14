@@ -95,7 +95,7 @@ const useWatched = (): WatchedRepos => {
 // The session, the client that reaches the server with its CSRF value once it opens, and the watched repositories and
 // their names.
 const useSession = (session: Session) => {
-  const opened = useAnswer(session);
+  const opened = useAnswer(['session'], session);
   const csrf = dataOf(opened.answered)?.csrf;
   const client = useMemo(() => (csrf === undefined ? null : api({ 'x-cedarloom-csrf': csrf })), [csrf]);
   const watched = useWatchedRepos(client);

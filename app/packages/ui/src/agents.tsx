@@ -9,7 +9,7 @@ import { Section } from './section.tsx';
 
 /** Each model role with the config layer that set it, and each scheduled run with its triggers, from `cedarloom config show`. */
 export const Agents = ({ client }: { client: Api }): ReactNode => (
-  <Load request={() => client.GET('/api/agents')}>
+  <Load queryKey={['agents']} request={() => client.GET('/api/agents')}>
     {({ roles, automations }) => (
       <Stack gap="lg">
         <Text>{text('ui.agents.intro')}</Text>

@@ -163,10 +163,12 @@ const AllChecks = ({ checks: { shown, folded } }: { checks: CheckList<Check> }):
  * the command. Each read loads on its own.
  */
 export const Health = ({ client }: { client: Api }): ReactNode => {
-  const overview = useAnswer(() => client.GET('/api/overview'), REFRESH_MS);
-  const doctor = useAnswer(() => client.GET('/api/doctor'));
-  const setup = useAnswer(() => client.GET('/api/setup'));
-  const flow = useAnswer(() => client.GET('/api/flow', { params: { query: { since: '7d' } } }));
+  const overview = useAnswer(['overview'], () => client.GET('/api/overview'), REFRESH_MS);
+  const doctor = useAnswer(['doctor'], () => client.GET('/api/doctor'));
+  const setup = useAnswer(['setup'], () => client.GET('/api/setup'));
+  const flow = useAnswer(['flow', { since: '7d' }], () =>
+    client.GET('/api/flow', { params: { query: { since: '7d' } } }),
+  );
   const app = dataOf(doctor.answered);
   const cli = dataOf(setup.answered);
   const checks = checksOf(app, cli);

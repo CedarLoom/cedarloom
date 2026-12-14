@@ -565,6 +565,27 @@ test('the work board keeps its lanes when the owner steps fail to load', async (
   await expect(panel.locator('.board h2')).toHaveCount(4);
 });
 
+test('Owner steps after Board answers from the cache while it asks again in the background', async ({ page }) => {
+  let asked = 0;
+  // After the first answer, the owner steps never arrive.
+  const held = new Promise<Reply>(() => undefined);
+  await changesWith(
+    page,
+    {
+      ...machine,
+      ...dashboards,
+      'GET /api/todo': () => (asked++ === 0 ? [200, { ...ownerSteps, findings: [] }] : held),
+    },
+    '/board',
+  );
+  const panel = page.getByRole('main');
+  await panel.getByRole('link', { name: '2 owner steps' }).click();
+  await expect(page).toHaveURL(new URL('/steps', url).href);
+  await expect(panel.getByText('gh pr merge 12')).toBeVisible();
+  await expect(panel.getByRole('status')).toHaveCount(0);
+  await expect.poll(() => asked).toBe(2);
+});
+
 const said = 'acme/app#12: usage cap of tokens 3000000, 1200000 used by job coordinator-acme-app-12 at the last poll\n';
 
 // The work board with a running job at 1.2M of its 2M tokens and a capped pull request, whose cedarloom cap answers
@@ -925,7 +946,8 @@ test('the home view pauses in a hidden tab and asks again once it shows', async 
     hidden = value;
     return page.evaluate((stored) => {
       sessionStorage.setItem('hidden', String(stored));
-      document.dispatchEvent(new Event('visibilitychange'));
+      // As a browser fires it: at the document, bubbling to the window, where TanStack Query listens.
+      document.dispatchEvent(new Event('visibilitychange', { bubbles: true }));
     }, value);
   };
   await changesWith(

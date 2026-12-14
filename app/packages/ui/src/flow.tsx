@@ -123,6 +123,7 @@ export const FlowView = ({ client }: { client: Api }): ReactNode => {
       </Group>
       <Load
         key={JSON.stringify([since, scope])}
+        queryKey={['flow', { since, ...scope }]}
         request={() => client.GET('/api/flow', { params: { query: { since, ...scope } } })}
       >
         {(flow) => (

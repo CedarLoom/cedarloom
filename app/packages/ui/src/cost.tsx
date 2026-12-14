@@ -269,6 +269,7 @@ export const Cost = ({ client }: { client: Api }): ReactNode => {
       </Group>
       <Load
         key={JSON.stringify([shown, scope])}
+        queryKey={['cost', { ...shown, ...scope }]}
         request={() => client.GET('/api/cost', { params: { query: { ...shown, ...scope } } })}
       >
         {(report) => (

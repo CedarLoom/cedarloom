@@ -39,6 +39,7 @@ import {
   parseThemeColor,
   type VariantColorsResolver,
 } from '@mantine/core';
+import { QueryCache, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { RouterProvider } from '@tanstack/react-router';
 import { api } from './api.ts';
 import { createRoot } from 'react-dom/client';
@@ -119,9 +120,16 @@ addEventListener('hashchange', () => {
 const session = openSession(api(), location, history);
 restoreScope(location, history, localStorage);
 const router = routerFor(() => session);
+// The server runs on this machine, so the browser's online state never holds or repeats a read; a failure shows at once.
+const queries = new QueryClient({
+  queryCache: new QueryCache({ onError: reportError }),
+  defaultOptions: { queries: { retry: false, networkMode: 'always', refetchOnReconnect: false } },
+});
 
 createRoot(document.body.appendChild(document.createElement('div'))).render(
   <MantineProvider theme={theme} cssVariablesResolver={cssVariablesResolver} defaultColorScheme="auto">
-    <RouterProvider router={router} />
+    <QueryClientProvider client={queries}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>
   </MantineProvider>,
 );
