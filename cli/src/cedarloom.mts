@@ -76,6 +76,8 @@ export const USAGE = `usage: cedarloom <command>
   ${MEASURES_USAGE}
                                    the tune skill's measures of the watcher's tasks (--since: 7d), per day or week, or one row per job
   scores [--json] [--since <t>]    each rubric scorer's graded and passed runs per UTC day (--since: 7d), and the failed runs with the judge's reason
+  improvements [--json] [--since <t>]
+                                   the tune skill's ranked causes (--since: 7d), each with its pull request and state, and their counts
   overview [--json] [--since <t>]  the watcher's health, its limits' use, work in progress, open pull requests, merges within --since (24h; m, h or d), ready issues with their blockers, held and next starts
   queue [--json]                   what starts next, in the watcher's order, then the queued issues its last poll did not reach
   queue add <owner/repo#n> [<pos>] add an issue to the queue, at position pos (1 is the top) or last
@@ -107,7 +109,7 @@ export type Command =
   | { name: 'todo'; json: boolean; script?: string; check?: { kind: string; target: string } }
   | { name: 'overview'; json: boolean; since: number }
   | { name: 'tasks'; args: string[] }
-  | { name: 'scores'; json: boolean; args: string[] }
+  | { name: 'scores' | 'improvements'; json: boolean; args: string[] }
   | { name: 'measures'; json: boolean; args: string[] }
   | { name: 'watch add' | 'watch remove'; target: string; path?: string }
   | { name: 'watch list'; json: boolean }
@@ -191,13 +193,13 @@ export function parse(argv: string[]): Command {
       }
       return { name: 'tasks', args };
     }
-    case 'scores': {
-      // The plugin's score.mts checks the --since value.
-      const c: Command = { name: 'scores', json: false, args: [] };
+    case 'scores': case 'improvements': {
+      // The plugin's score.mts and improve.mts check the --since value.
+      const c: Command = { name: first, json: false, args: [] };
       for (let i = 1; i < argv.length; i++) {
         if (argv[i] === '--json' && !c.json) c.json = true;
         else if (argv[i] === '--since' && argv[i + 1]) c.args.push('--since', argv[++i] ?? '');
-        else throw new Usage('scores [--json] [--since <number>m|h|d or a date]');
+        else throw new Usage(`${first} [--json] [--since <number>m|h|d or a date]`);
       }
       return c;
     }
@@ -1773,6 +1775,19 @@ function printScores(r: ScoreReport) {
   if (failed.length) console.log(`\nFailed (${failed.length})\n${table(['AT', 'SCORER', 'LABEL', 'WHERE'], failed, 3, r.failed.map((f) => f.reason))}`);
 }
 
+// The improve script's report: the ranked causes with their pull requests, the rank's reason under each, then the counts.
+type Improvements = {
+  window: { since: string; until: string };
+  causes: { cause: string; score: number; reason: string; pullRequest: { number: number; url: string; state: string; draft: boolean } | null }[];
+  counts: { open: number; merged: number; closed: number };
+};
+function printImprovements(r: Improvements) {
+  console.log(`ranked causes from ${r.window.since} to ${r.window.until}${r.causes.length ? '' : ': none'}`);
+  const rows = r.causes.map((c) => [String(c.score), c.cause, c.pullRequest ? `${c.pullRequest.state}${c.pullRequest.draft ? ', draft' : ''}` : '', c.pullRequest?.url ?? '']);
+  if (rows.length) console.log(`\n${table(['SCORE', 'CAUSE', 'STATE', 'URL'], rows, 1, r.causes.map((c) => c.reason))}`);
+  console.log(`\npull requests: ${r.counts.open} open, ${r.counts.merged} merged, ${r.counts.closed} closed`);
+}
+
 // The follow-up comment the watcher posts and counts (countLine and COUNT in the plugin's watcher/watch.mts).
 const FOLLOW_UP = /^CedarLoom follow-up \d+ of \d+\b/;
 const PR_NODE = 'number title url repository { nameWithOwner isFork isArchived viewerPermission }';
@@ -2253,6 +2268,11 @@ async function main(c: Command) {
       const out = run(process.execPath, [join(pluginFolder(), 'score.mts'), 'report', ...c.args], { maxBuffer: 2 ** 30 });
       if (out.status !== 0) throw new Error(out.stderr || 'the score script failed');
       return c.json ? process.stdout.write(out.stdout) : printScores(JSON.parse(out.stdout) as ScoreReport);
+    }
+    case 'improvements': {
+      const out = run(process.execPath, [join(pluginFolder(), 'skills', 'tune', 'improve.mts'), 'report', ...c.args], { maxBuffer: 2 ** 30 });
+      if (out.status !== 0) throw new Error(out.stderr || 'the improve script failed');
+      return c.json ? process.stdout.write(out.stdout) : printImprovements(JSON.parse(out.stdout) as Improvements);
     }
     case 'overview': {
       const o = overview(c.since);
