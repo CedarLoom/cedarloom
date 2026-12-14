@@ -3160,8 +3160,12 @@ function start(debug: boolean) {
   const running = lead(w);
   if (running) throw new Error(`a watcher runs already (process ${running.pid})`);
   const out = openSync(join(DIR, 'watcher.log'), 'a');
+  // Without the Orca session tag of the agent session that starts it: Orca signals every process that carries it when it closes that
+  // session, which would end the supervisor, the watcher and its workers with it.
+  const env = { ...process.env };
+  delete env['ORCA_PROVIDER_TREE'];
   // In the state folder: a watcher started inside a worktree would count as a process working in it (staleSession).
-  const child = spawn(process.execPath, [SELF, 'supervise', debug ? 'debug' : watch.logLevel], { cwd: DIR, detached: true, stdio: ['ignore', out, out], windowsHide: true });
+  const child = spawn(process.execPath, [SELF, 'supervise', debug ? 'debug' : watch.logLevel], { cwd: DIR, env, detached: true, stdio: ['ignore', out, out], windowsHide: true });
   child.on('error', () => {});
   closeSync(out);
   if (child.pid === undefined) throw new Error('the watcher did not start');
