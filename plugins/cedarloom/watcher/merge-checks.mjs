@@ -9,10 +9,12 @@ const CONTAINER = /^(\.env.*|.*(dockerfile|containerfile).*|.*compose.*\.ya?ml)$
 // lefthook's config and its -local overlay in every format it reads: the hooks it installs run these commands on the host.
 const LEFTHOOK = /^\.?lefthook(-local)?\.(ya?ml|toml|jsonc?)$/;
 const named = (paths, names) => {
-  const entries = paths.map(fold), segments = names.map(fold);
+  const entries = paths.map(fold), sequences = names.map((name) => fold(name).split('/'));
+  // A name's segments in a row at any depth, or a path that ends partway through them: that file could become a link that sends the lookup elsewhere.
+  const holds = (parts) => sequences.some((seq) => parts.some((_, i) => seq.slice(0, parts.length - i).every((segment, j) => parts[i + j] === segment)));
   return (file) => {
     const path = fold(file), parts = path.split('/');
-    return entries.some((entry) => under(path, entry)) || parts.some((segment) => segments.includes(segment)) || [CONTAINER, LEFTHOOK].some((re) => re.test(parts.at(-1)));
+    return entries.some((entry) => under(path, entry)) || holds(parts) || [CONTAINER, LEFTHOOK].some((re) => re.test(parts.at(-1)));
   };
 };
 
@@ -69,7 +71,7 @@ function walk(entries, isNamed, tree) {
   return { walked: [...walked], reached: [...reached] };
 }
 
-// The files that are the owner's: under a merge.ownerOnlyPaths entry, with a merge.ownerOnlyNames entry as a path segment, or named like a
+// The files that are the owner's: under a merge.ownerOnlyPaths entry, with a merge.ownerOnlyNames entry's segments in the path, or named like a
 // container file or a lefthook config, and, through the links of tree ([path, read] pairs of the base branch), at or under a path such a
 // lookup ends at, or at or above a path it looks up: a change there sends the lookup elsewhere.
 export function ownerOnly(policy, files, tree) {

@@ -67,7 +67,7 @@ The watcher acts only on text from you and your collaborators, the repository ow
 
 ## Sensitive paths
 
-The watcher never merges a pull request that changes, adds, removes or renames a file under a sensitive path. The built-in list is `OWNER_ONLY` and `OWNER_ONLY_NAMES` in the watcher's `policy.mjs`, plus the name and character rules in `merge-checks.mjs`; it holds the files that leak secrets, steer later agents or change who may merge:
+The watcher never merges a pull request that changes, adds, removes or renames a file under a sensitive path. The built-in list is `OWNER_ONLY` and `OWNER_ONLY_NAMES` in the watcher's `policy.mjs`, plus the name and character rules in `merge-checks.mjs`. It holds only files that run code in CI or on your machine, decide merges, access or the supply chain, or make up CedarLoom's own merge gate and guard. Text agents only read (`AGENTS.md`, `CLAUDE.md`, `docs/agents`, Copilot's instructions, prompts and agents, skill and agent Markdown) and product code merge on green; a project adds its own with `sensitivePaths`.
 
 | Sensitive path | Matched | Why |
 |---|---|---|
@@ -77,13 +77,12 @@ The watcher never merges a pull request that changes, adds, removes or renames a
 | `.github/renovate.json`, `.github/renovate.json5`, `.github/renovate.jsonc` | from the root | They decide which dependency updates arrive, and which merge on their own. |
 | `.github/CODEOWNERS`, `CODEOWNERS`, `docs/CODEOWNERS` | from the root | They decide who reviews, and whose pull requests the watcher follows up and merges. |
 | `cedarloom.json` | from the root | The repository's CedarLoom config, such as `trustedAuthors` and `sensitivePaths`. |
-| `docs/agents`, `.github/copilot-instructions.md`, `.github/instructions`, `.github/prompts`, `.github/agents` | from the root | What agents and review bots are told. |
 | `orca.yaml` | from the root | Orca runs its scripts on the host. |
 | `.release-please-manifest.json` | from the root | Every release pull request changes it, so releases stay yours. |
-| `plugins/cedarloom/watcher/` `policy.mjs`, `merge-checks.mjs`, `merge.mjs`, `delete-branch.mjs`, `watch.mts`, `cedarloom.mts`, `ready.mts`; `plugins/cedarloom/hooks/git-program.mts`; `plugins/cedarloom/skills/workflow/config.mts` | from the root | The watcher's merge decision: the sensitive paths, which checks count as green, the git program the watcher runs, the config loader and the merge itself. `ready.mts` decides which ready issues start a build worker and whose issue text reaches its brief. A change to them reaches a watcher only through a release you merge. |
+| `plugins/cedarloom/watcher/` `policy.mjs`, `merge-checks.mjs`, `merge.mjs`, `delete-branch.mjs`, `watch.mts`, `cedarloom.mts`, `ready.mts`; `plugins/cedarloom/hooks/git-program.mts`, `plugins/cedarloom/hooks/github-guard`; `plugins/cedarloom/skills/workflow/config.mts` | from the root | The watcher's merge decision and guard: the sensitive paths, which checks count as green, the git program the watcher runs, the GitHub guard hook, the config loader and the merge itself. `ready.mts` decides which ready issues start a build worker and whose issue text reaches its brief. A change to them reaches a watcher only through a release you merge. |
 | `plugins/cedarloom/pipeline` | from the root | The pipeline step scripts live there: they decide what a pull request runs before it merges. `precheck.mjs` and `thread.mjs` there decide whose text counts and which is an agent's, `issue.mts` reads an issue into one trusted value for the pipeline's issue step. |
-| `AGENTS.md`, `CLAUDE.md`, `.claude`, `.codex`, `.cursor` | as a segment at any depth | Agents load these instructions and settings, nested ones too. |
-| `.mcp.json`, `.vscode`, `.husky`, `.githooks`, `.pre-commit-config.yaml` | as a segment at any depth | Their servers, tasks and hooks run commands on the host. |
+| `.claude/settings.json`, `.claude/settings.local.json`, `.claude/hooks` | as segments in a row at any depth, and a file named `.claude` that could become a link | Claude Code's hooks, status line and servers in them run commands on the host. |
+| `.mcp.json`, `.codex`, `.cursor`, `.vscode`, `.husky`, `.githooks`, `.pre-commit-config.yaml` | as a segment at any depth | Their servers, tasks and hooks run commands on the host. |
 | `.devcontainer`, `.devcontainer.json`, names with `dockerfile` or `containerfile`, `*compose*.yml` and `.yaml`, `.env*`, lefthook configs | by name at any depth | A container's or a hook's commands run on the host. |
 | `.cedarloom` | as a segment at any depth | It holds a worker's result file. |
 | a path with a single quote, a control character or a line break | anywhere | No command could quote it safely. |
