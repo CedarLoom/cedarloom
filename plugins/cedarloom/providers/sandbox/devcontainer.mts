@@ -135,12 +135,37 @@ const unquote = (v: string) => (v.startsWith('"') ? JSON.parse(v) as string : v.
 // and its Dockerfile relative to it; podman-compose prints no Dockerfile a service does not name (buildFile), and a named context as
 // written, a list of name=value, which podman build takes from its working folder, the workspace as the dev container CLI runs Compose;
 // Docker Compose a map of absolute paths. A named context with a scheme (docker-image://, service:, a URL) is no folder. A long value
-// may go on over more lines, each further in.
-function composeBuilds(text: string, workspace: string) {
+// may go on over more lines, each further in. podman-compose prints the files before it resolves extends, so a service that extends
+// another takes that one's build under its own keys: from this output, or from the output of the file it names, which read gives
+// for its path from the workspace, as podman-compose opens it, one level deep (resolve_extends in
+// https://github.com/containers/podman-compose/blob/v1.6.0/podman_compose.py).
+function composeBuilds(text: string, workspace: string, read: (file: string) => string | undefined) {
+  const { found, extended } = composeServices(text, workspace);
+  const inherited = (service: string, seen: string[]): Raw | undefined => {
+    const own = found.get(service), from = extended.get(service);
+    if (!from || seen.includes(service)) return own;
+    const text = from.file === undefined ? undefined : read(from.file);
+    const base = from.file === undefined ? inherited(from.service, [...seen, service]) : text === undefined ? undefined : composeServices(text, workspace).found.get(from.service);
+    return !base || !own ? base ?? own : { context: own.context ?? base.context, dockerfile: own.dockerfile ?? base.dockerfile, inline: own.inline ?? base.inline, settings: base.settings + own.settings, named: [...base.named, ...own.named] };
+  };
+  const folder = (value: string) => !/^[a-z][a-z0-9+.-]*:|^git@/i.test(value);
+  return new Map([...new Set([...found.keys(), ...extended.keys()])].flatMap((service): [string, Build][] => {
+    const b = inherited(service, []);
+    if (b?.context === undefined) return [];
+    const context = unquote(b.context);
+    const contexts = Object.fromEntries(b.named.filter(([, v]) => folder(v)).map(([n, v]) => [n, resolve(workspace, v)]));
+    return [[service, { context, dockerfile: b.inline ? undefined : resolve(context, b.dockerfile === undefined ? buildFile(context) : unquote(b.dockerfile)), settings: b.settings, contexts }]];
+  }));
+}
+
+// A service's build as composeServices reads it, raw, and the service it extends, with the file that holds it unless its own.
+type Raw = { context?: string | undefined; dockerfile?: string | undefined; inline?: boolean | undefined; settings: string; named: [string, string][] };
+function composeServices(text: string, workspace: string) {
   const local = (line: string) => [...new Set([realpathSync(workspace), workspace])].sort((a, b) => b.length - a.length).reduce((l, w) => l.split(w).join('.'), line);
-  const found = new Map<string, { context?: string; dockerfile?: string; inline?: boolean; settings: string; named: [string, string][] }>();
+  const found = new Map<string, Raw>();
+  const extended = new Map<string, { file?: string; service: string }>();
   const path: { key: string; indent: number }[] = [];
-  let scalar: { build: { context?: string; dockerfile?: string }; key: 'context' | 'dockerfile'; indent: number } | undefined;
+  let scalar: { build: Raw; key: 'context' | 'dockerfile'; indent: number } | undefined;
   for (const line of text.split(/\r?\n/)) {
     const indent = line.search(/\S/);
     if (indent < 0 || line[indent] === '#') continue;
@@ -152,6 +177,12 @@ function composeBuilds(text: string, workspace: string) {
       path.push({ key: m[1] as string, indent });
     }
     const [top, service, build, key] = path.map((p) => p.key);
+    if (top === 'services' && service !== undefined && build === 'extends' && m?.[2] !== undefined && path.length <= 4) {
+      const from = extended.get(service) ?? { service: '' };
+      if (key === 'file') from.file = unquote(m[2]);
+      else from.service = unquote(m[2]);
+      extended.set(service, from);
+    }
     if (top !== 'services' || build !== 'build' || service === undefined) continue;
     const entry = found.get(service) ?? { settings: '', named: [] };
     found.set(service, entry);
@@ -170,12 +201,7 @@ function composeBuilds(text: string, workspace: string) {
       scalar = { build: entry, key, indent };
     }
   }
-  const folder = (value: string) => !/^[a-z][a-z0-9+.-]*:|^git@/i.test(value);
-  return new Map([...found].filter(([, b]) => b.context !== undefined).map(([service, b]): [string, Build] => {
-    const context = unquote(b.context as string);
-    const contexts = Object.fromEntries(b.named.filter(([, v]) => folder(v)).map(([n, v]) => [n, resolve(workspace, v)]));
-    return [service, { context, dockerfile: b.inline ? undefined : resolve(context, b.dockerfile === undefined ? buildFile(context) : unquote(b.dockerfile)), settings: b.settings, contexts }];
-  }));
+  return { found, extended };
 }
 
 // The shared image of a Compose service: in the clone's image repository, by the service's name in the characters an image name allows.
@@ -304,7 +330,9 @@ async function up(args: string[]) {
     const path = option(args, '--docker-compose-path') ?? 'docker-compose';
     const [file, ...pre] = (ok(engine, ['compose', 'version', '--short']) ? [engine, 'compose'] : [isAbsolute(path) ? path : program(path)]) as [string, ...string[]];
     const compose = [...pre, ...files.flatMap((f) => ['-f', f])];
-    const builds = composeBuilds(run(file, [...compose, 'config'], workspace), workspace);
+    // A file another service extends, read alone; one Compose refuses alone gives no build, so that service builds per worktree.
+    const read = (extendsFile: string) => { try { return run(file, [...pre, '-f', resolve(workspace, extendsFile), 'config'], workspace); } catch { return undefined; } };
+    const builds = composeBuilds(run(file, [...compose, 'config'], workspace), workspace, read);
     const key = imageKey(configFile, configuration, workspace, [...builds.values()]);
     const service = String(configuration['service']);
     const images = new Map([...builds.keys(), service].map((s) => [s, serviceImage(repository, s, key)]));

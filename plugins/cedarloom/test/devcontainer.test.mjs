@@ -118,7 +118,7 @@ test('devcontainer: a COPY . . config gives two worktrees of one commit the same
   assert.notEqual(key(b), arg);
 });
 
-test('devcontainer: two worktrees of one Compose repository start from one built image per service that builds, on the engine\'s own builder, after the initializeCommand ran once; a changed build input builds a new set', () => {
+test('devcontainer: two worktrees of one Compose repository start from one built image per service that builds, on the engine\'s own builder, after the initializeCommand ran once, a service that inherits its build through extends among them; a changed build input builds a new set', () => {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'devcontainer-compose-')));
   const bin = join(root, 'bin'), state = join(root, 'engine.json'), log = join(root, 'log'), race = join(root, 'race');
   mkdirSync(bin);
@@ -152,8 +152,11 @@ else if (args.includes('config')) {
   if (!existsSync(ws + '/.devcontainer/.env')) { console.error('required variable VERSION is missing a value'); process.exit(1); }
   // The app's build args come from the version file, as an extends file outside the config's folder would set them.
   const version = readFileSync(ws + '/version', 'utf8'), label = readFileSync(ws + '/label', 'utf8');
-  console.log(['services:', '  app:', '    build:', '      args:', '      - VERSION=' + version, '      context: ' + ws, '      dockerfile: .devcontainer/Dockerfile', '  db:', '    image: postgres:16',
-    '  tool:', '    build:', '      additional_contexts:', '      - assets=assets', '      - base=docker-image://alpine', '      context: ' + ws + '/tool', '      labels:', '        v: ' + label, '      dockerfile_inline: |', '        FROM alpine', '        COPY . /', '  worker:', '    build:', "      context: '" + ws + "/worker", "        tools'", ''].join('\\n'));
+  // The file another service extends, on its own: its build resolved there.
+  if (files[0].endsWith('base.yml')) console.log(['services:', '  base:', '    build:', '      context: ' + ws + '/basetool', ''].join('\\n'));
+  // As podman-compose prints it, before it resolves extends: the inheriting service without the build it inherits.
+  else console.log(['services:', '  app:', '    build:', '      args:', '      - VERSION=' + version, '      context: ' + ws, '      dockerfile: .devcontainer/Dockerfile', '  db:', '    image: postgres:16',
+    '  tool:', '    build:', '      additional_contexts:', '      - assets=assets', '      - base=docker-image://alpine', '      context: ' + ws + '/tool', '      labels:', '        v: ' + label, '      dockerfile_inline: |', '        FROM alpine', '        COPY . /', '  worker:', '    build:', "      context: '" + ws + "/worker", "        tools'", '  heir:', '    extends:', '      file: .devcontainer/base.yml', '      service: base', ''].join('\\n'));
 } else if (args.includes('build')) {
   const named = Object.values(JSON.parse(readFileSync(files.at(-1), 'utf8')).services).map((s) => s.image);
   const kept = existsSync(${JSON.stringify(race)}) ? images.filter((i) => !i.includes('/app:')) : images;
@@ -162,7 +165,7 @@ else if (args.includes('config')) {
 }
 `, { mode: 0o755 });
   const clone = join(root, 'clone');
-  for (const d of ['.devcontainer', 'worker tools', 'tool', 'assets']) mkdirSync(join(clone, d), { recursive: true });
+  for (const d of ['.devcontainer', 'worker tools', 'tool', 'assets', 'basetool']) mkdirSync(join(clone, d), { recursive: true });
   const git = initRepo(clone);
   writeFileSync(join(clone, '.devcontainer', 'devcontainer.json'), JSON.stringify({ dockerComposeFile: 'compose.yml', service: 'app', features: { x: {} }, initializeCommand: 'echo VERSION=1 > .devcontainer/.env', postCreateCommand: 'npm ci', workspaceFolder: '/w' }));
   writeFileSync(join(clone, '.devcontainer', 'compose.yml'), 'services: {}\n');
@@ -174,6 +177,9 @@ else if (args.includes('config')) {
   writeFileSync(join(clone, 'package.json'), '{}');
   writeFileSync(join(clone, 'version'), '1');
   writeFileSync(join(clone, 'label'), '1');
+  writeFileSync(join(clone, '.devcontainer', 'base.yml'), 'services: {}\n');
+  writeFileSync(join(clone, 'basetool', 'Dockerfile'), 'FROM alpine\nCOPY b.txt /\n');
+  writeFileSync(join(clone, 'basetool', 'b.txt'), 'b');
   writeFileSync(join(clone, 'tool', 'a.txt'), 'a');
   writeFileSync(join(clone, 'assets', 'v.txt'), '1');
   git('add', '-A');
@@ -193,14 +199,14 @@ else if (args.includes('config')) {
 
   const a = up('a');
   assert.equal(a.length, 3);
-  const [[, app], [, tool, worker]] = a;
+  const [[, app], [, tool, worker, heir]] = a;
   // In the clone's repository, as the cleanup names it from the clone: its folder name and the hash of its real path.
   assert.match(app, new RegExp(`^cedarloom-clone-${createHash('sha256').update(clone).digest('hex').slice(0, 8)}/app:[0-9a-f]{16}$`));
-  assert.deepEqual(a.slice(0, 2), [['build', app], ['compose build', tool, worker]]);
-  assert.deepEqual([tool, worker], [app.replace('/app:', '/tool:'), app.replace('/app:', '/worker:')]);
+  assert.deepEqual(a.slice(0, 2), [['build', app], ['compose build', tool, worker, heir]]);
+  assert.deepEqual([tool, worker, heir], [app.replace('/app:', '/tool:'), app.replace('/app:', '/worker:'), app.replace('/app:', '/heir:')]);
   const [, configA, builder] = a[2];
   assert.equal(builder, 'desktop-linux');
-  assert.deepEqual(from(configA), { app: `FROM ${app} AS cedarloom\n`, tool: `inline FROM ${tool} AS cedarloom\n`, worker: `FROM ${worker} AS cedarloom\n` });
+  assert.deepEqual(from(configA), { app: `FROM ${app} AS cedarloom\n`, tool: `inline FROM ${tool} AS cedarloom\n`, worker: `FROM ${worker} AS cedarloom\n`, heir: `FROM ${heir} AS cedarloom\n` });
   assert.deepEqual(configA.dockerComposeFile.slice(0, -1), [join(root, 'a', '.devcontainer', 'compose.yml')]);
   assert.equal(configA.features, undefined);
   assert.equal(configA.postCreateCommand, undefined);
@@ -220,9 +226,9 @@ else if (args.includes('config')) {
 
   // Each change builds a new set: a file the worker's Containerfile copies, in a folder whose name compose config wraps over two lines;
   // the app's build args; a file in the context of the tool's inline Dockerfile; a file in the tool's named build context; the tool's
-  // build label, as compose config prints it interpolated.
+  // build label, as compose config prints it interpolated; a file the build the heir inherits copies.
   const sets = new Set([app]);
-  for (const [file, text] of [['worker tools/tool.sh', 'echo 2\n'], ['version', '2'], ['tool/a.txt', 'b'], ['assets/v.txt', '2'], ['label', '2']]) {
+  for (const [file, text] of [['worker tools/tool.sh', 'echo 2\n'], ['version', '2'], ['tool/a.txt', 'b'], ['assets/v.txt', '2'], ['label', '2'], ['basetool/b.txt', 'c']]) {
     writeFileSync(join(root, 'b', file), text);
     const changed = up('b');
     assert.equal(changed.length, 3, file);
