@@ -2381,12 +2381,12 @@ const TODO_KINDS: Kind[] = [
     page: async (t) => /https:\/\/[^\s,]+/.exec(watcherNotes().get(t.toLowerCase())?.text ?? '')?.[0] ?? '',
   },
   {
-    // An open issue that waits for the owner's answer, with its page.
+    // An open issue that waits for the owner's answer, with its page; one labelled cl:deferred the owner put off.
     id: 'owner-issue', targets: (notRead) => (listedIssues ??= readOwnerIssues(notRead)),
     open: async (t) => {
       const [, , issue] = await issueOf(t);
       const on = OWNER_ISSUE_LABELS.filter((l) => issue.labels.includes(l));
-      return issue.state === 'OPEN' && on.length ? printable(`labelled ${on.join(', ')}: ${issue.title}`) : null;
+      return issue.state === 'OPEN' && on.length && !issue.labels.includes('cl:deferred') ? printable(`labelled ${on.join(', ')}: ${issue.title}`) : null;
     },
     page: async (t) => { const [repo, n] = await issueOf(t); return `https://github.com/${repo}/issues/${n}`; },
   },
@@ -2402,7 +2402,7 @@ let listedIssues: Promise<string[]> | undefined;
 // GraphQL query per 50 repositories (eachRepository). A repository not read is named to notRead and left out.
 // shortcut: the newest 100 such issues of a repository, page when one holds more.
 async function readOwnerIssues(notRead: (text: string) => void): Promise<string[]> {
-  const repos = await watchedRepos(await resolving());
+  const repos = await watchedRepos(await resolving(), readPolledPulls());
   type Node = { number: number; title: string; state: string; labels: { nodes: { name: string }[] } };
   const byRepo = new Map<string, string[]>();
   await eachRepository<{ issues: { nodes: Node[] } }>(repos, () => `issues(states: OPEN, labels: ${JSON.stringify(OWNER_ISSUE_LABELS)}, first: 100, orderBy: { field: CREATED_AT, direction: DESC }) { nodes { number title state labels(first: 100) { nodes { name } } } }`, (repo, answer, error) => {
@@ -3228,12 +3228,14 @@ async function main(c: Command) {
       return c.json ? process.stdout.write(out.stdout) : printScores(JSON.parse(out.stdout) as ScoreReport);
     }
     case 'score': {
-      const out = run(process.execPath, [join(pluginFolder(), 'score.mts'), '--task', c.target, ...(c.dryRun ? ['--dry-run'] : [])], { maxBuffer: 2 ** 30 });
+      const out = run(process.execPath, [join(pluginFolder(), 'monitor', 'score.mts'), '--task', c.target, ...(c.dryRun ? ['--dry-run'] : [])], { maxBuffer: 2 ** 30 });
       if (out.status !== 0) throw new Error(out.stderr || 'the score script failed');
+      // A judge call that failed is logged and skipped: its line goes on.
+      process.stderr.write(out.stderr);
       if (c.json) return process.stdout.write(out.stdout);
       const answer = JSON.parse(out.stdout) as { jobs?: { job: string | null; scorers: string[]; tokens: number }[]; tokens?: number; rows?: { job: string | null; scorer: string; label: string; score: number; passed: boolean; reason: string }[] };
       if (answer.jobs) {
-        for (const j of answer.jobs) console.log(`${j.job ?? 'session'}: ${j.scorers.join(', ')} (about ${j.tokens} tokens)`);
+        for (const j of answer.jobs) console.log(printable(`${j.job ?? 'session'}: ${j.scorers.join(', ')} (about ${j.tokens} tokens)`));
         return console.log(`${answer.jobs.length ? `about ${answer.tokens ?? 0} input tokens in all` : 'nothing to grade'}: a dry run, no judge call`);
       }
       for (const r of answer.rows ?? []) console.log(printable(`${r.job ?? 'session'}: ${r.scorer} ${r.label} (${r.score}${r.passed ? ', passed' : ''}): ${r.reason}`));

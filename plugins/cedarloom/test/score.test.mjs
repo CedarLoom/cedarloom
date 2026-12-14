@@ -10,7 +10,7 @@ import { lint, scorerOf } from '../lint.mts';
 import { condense, judgeOf, judges, score, scoreReport } from '../monitor/score.mts';
 
 const FIXTURES = fileURLToPath(new URL('fixtures/score', import.meta.url));
-const SCORE = fileURLToPath(new URL('../score.mts', import.meta.url));
+const SCORE = fileURLToPath(new URL('../monitor/score.mts', import.meta.url));
 const SINCE = '2026-01-01T00:00:00.000Z';
 const now = () => new Date('2026-12-12T10:00:00.000Z');
 const ended = (job, sessions, more = {}) => ({ at: '2026-12-11T09:00:00.000Z', repo: 'acme/app', issue: 7, pr: 8, event: 'ended', job, kind: 'build', start: '2026-12-11T08:00:00.000Z', exitAt: null, outcome: null, sessionProvider: 'plain', agent: 'claude', model: 'opus', effort: 'high', tokens: 'unreadable', sessions, calls: null, ...more });

@@ -18,7 +18,7 @@ import { agent, type Agent } from '../providers/agent/contract.mts';
 import { scorerOf, type Scorer } from '../lint.mts';
 import { originRepo, plainFile, projectFolder, REPO_NAME, resolveConfig, runGit, userFolder } from '../core/config.mts';
 import { stateFolder } from '../core/state.mts';
-import { read, scope, since as sinceOf } from '../watcher/tasks.mts';
+import { grouped, read, scope, since as sinceOf } from '../watcher/tasks.mts';
 
 const SCORERS = fileURLToPath(new URL('scorers', import.meta.url));
 const SESSION = /^[\w-]{1,100}$/;
@@ -270,7 +270,11 @@ export function score({ env = process.env, project = null, since, sessions = [],
       try { const row = JSON.parse(line) as Row; done.add(key(row, row.scorer)); } catch { /* a line a crash cut off */ }
     }
   } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; }
-  const ended = read(join(stateFolder(env), 'watcher', 'tasks.jsonl')).flatMap((e) => (e.event === 'ended' && WORKERS.includes(e.kind) ? [e] : []));
+  const events = read(join(stateFolder(env), 'watcher', 'tasks.jsonl'));
+  const ended = events.flatMap((e) => (e.event === 'ended' && WORKERS.includes(e.kind) ? [e] : []));
+  if (task && !configOf(task.repo).features.judge) throw new Error(`${task.repo}: features.judge is off. Turn it on in the user or local config: cedarloom config set features.judge true`);
+  // The events of the task as cedarloom tasks groups them: its issue's, and those of each pull request and job that issue joins.
+  const member = task && new Set<unknown>(grouped(events.toSorted((a, b) => a.at.localeCompare(b.at))).find((es) => es.some((e) => e.repo.toLowerCase() === task.repo.toLowerCase() && (e.issue === task.n || e.pr === task.n))));
   const runs: (Run & { chain: string | null })[] = sessions.length
     ? (on(null) ? sessions : []).map((s) => {
       const transcript = s.endsWith('.jsonl') ? readFileSync(s, 'utf8') : SESSION.test(s) ? transcriptOf(env, s) : undefined;
@@ -279,8 +283,7 @@ export function score({ env = process.env, project = null, since, sessions = [],
     })
     : ended.flatMap((e) => {
       if (task) {
-        if (e.outcome === 'limit' || e.repo.toLowerCase() !== task.repo.toLowerCase() || (e.issue !== task.n && e.pr !== task.n)) return [];
-        if (!configOf(e.repo).features.judge) throw new Error(`${e.repo}: features.judge is off. Turn it on in the user or local config: cedarloom config set features.judge true`);
+        if (e.outcome === 'limit' || !member?.has(e)) return [];
       } else if (e.outcome === 'limit' || e.at < (since ?? sinceOf('7d'))) return [];
       // shortcut: only Claude Code transcripts are read, so Codex and Antigravity jobs go ungraded; read theirs as scan.mts does.
       if (e.agent !== 'claude' || !Array.isArray(e.sessions) || !e.sessions.length || !on(e.repo)) return [];

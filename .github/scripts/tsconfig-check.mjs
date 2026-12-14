@@ -7,24 +7,26 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { dirname, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isMain } from './main.mjs';
 
 // The flags strict turns on, each of which a config can turn off again.
 const STRICT = ['noImplicitAny', 'noImplicitThis', 'alwaysStrict', 'strictBindCallApply', 'strictBuiltinIteratorReturn', 'strictFunctionTypes', 'strictNullChecks', 'strictPropertyInitialization', 'useUnknownInCatchVariables'];
 const EXTRA = ['noUncheckedIndexedAccess', 'noImplicitOverride', 'noFallthroughCasesInSwitch'];
 
-// A tsconfig's JSON: comments and trailing commas outside strings dropped, as tsc reads it.
-const jsonc = (text) => JSON.parse(text.replace(/"(?:[^"\\]|\\.)*"|\/\/[^\n]*|\/\*[\s\S]*?\*\/|,(?=\s*[}\]])/g, (m) => (m.startsWith('"') ? m : '')));
+// A tsconfig's JSON: comments, then trailing commas, outside strings dropped, as tsc reads it.
+const keep = (m) => (m.startsWith('"') ? m : '');
+const jsonc = (text) => JSON.parse(text.replace(/"(?:[^"\\]|\\.)*"|\/\/[^\n]*|\/\*[\s\S]*?\*\//g, keep).replace(/"(?:[^"\\]|\\.)*"|,(?=\s*[}\]])/g, keep));
 
 // The config at file with the compiler options of its chain inside the repository, the later over the earlier, and the packages it
 // extends at any depth.
 function chain(file) {
   const config = jsonc(readFileSync(file, 'utf8'));
-  let options = {};
+  const options = {};
   const packages = [];
   for (const base of [config.extends ?? []].flat()) {
     if (!base.startsWith('.')) { packages.push(base); continue; }
     const read = chain(resolve(dirname(file), base.endsWith('.json') ? base : `${base}.json`));
-    options = { ...options, ...read.options };
+    Object.assign(options, read.options);
     packages.push(...read.packages);
   }
   return { config, options: { ...options, ...config.compilerOptions }, packages };
@@ -45,7 +47,7 @@ export function tsconfigErrors(file, root) {
   ];
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+if (isMain(import.meta.url)) {
   const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
   const files = execFileSync('/usr/bin/git', ['ls-files', '-z', '--', '*tsconfig*.json'], { cwd: root, encoding: 'utf8' }).split('\0').filter(Boolean);
   const errors = files.flatMap((path) => tsconfigErrors(resolve(root, path), root));
