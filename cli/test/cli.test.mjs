@@ -997,6 +997,7 @@ if (!repository || numbers.some((n) => !issues[n])) { console.error('GraphQL: Co
 
 const TASK5 = {
   title: 'acme/widget#5',
+  repo: 'acme/widget',
   prompt: '**Goal:** Widgets.\n\n**Done when:**\n- It lists. Check: `node --test test/list.test.mjs`\n- A note.\n- It writes. Check: `test -f widgets.json` and Check: `grep -q w widgets.json` in `src/`\n\n**Size:** M',
   successCriteria: ['node --test test/list.test.mjs', 'test -f widgets.json', 'grep -q w widgets.json'],
   startingRepoRefs: [BASE],
@@ -1033,7 +1034,7 @@ test('cli: bench list prints each suite with its tasks, and remove takes a task 
   const file = join(home, 'config', 'cedarloom', 'bench', 'default.json');
   const listed = cli('bench', 'list');
   assert.equal(listed.status, 0, listed.stderr);
-  assert.equal(listed.stdout, `user default (${file}): 2 tasks\n  acme/widget#5  kind:feat size:M\n  acme/widget#8  kind:fix size:S\n`);
+  assert.equal(listed.stdout, `user default (${file}): 2 tasks\n  acme/widget#5  acme/widget  kind:feat size:M\n  acme/widget#8  acme/widget  kind:fix size:S\n`);
   assert.equal(cli('bench', 'remove', 'Acme/Widget#8').status, 0);
   assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')).tasks, [TASK5]);
   const last = cli('bench', 'remove', 'acme/widget#5');

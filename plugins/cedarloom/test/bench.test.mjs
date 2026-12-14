@@ -158,6 +158,24 @@ test('bench: each line names its suite run\'s start and planned runs', async () 
   assert.deepEqual(lines().map((l) => [l.started, l.planned]), Array(6).fill(['2026-12-14T10:00:00.000Z', 6]));
 });
 
+test('bench: each line names its repository, the clone\'s GitHub origin, else null', async () => {
+  for (const [origin, repo] of [['https://github.com/acme/site.git', 'acme/site'], [tmpdir(), null]]) {
+    const { repo: clone, suite, lines } = machine('pass');
+    execFileSync('git', ['-C', clone, 'remote', 'add', 'origin', origin]);
+    await runSuite(suite, { repo: clone, k: 1, log: () => {} });
+    assert.equal(lines()[0].repo, repo);
+  }
+});
+
+test('bench: a task names its repository, and bench run refuses one of another repository', async () => {
+  const task = { prompt: 'Add the file done.', successCriteria: ['test -f done'], startingRepoRefs: ['main'] };
+  const read = suiteOf({ name: 'core', configurations: [CLAUDE], tasks: [{ ...task, title: 'build', repo: 'acme/site' }, { ...task, title: 'acme/site#7' }, { ...task, title: 'pr593' }] }, 'suite.json');
+  assert.deepEqual(read.tasks.map((t) => t.repo), ['acme/site', 'acme/site', undefined]);
+  const { repo, suite } = machine('pass');
+  execFileSync('git', ['-C', repo, 'remote', 'add', 'origin', 'https://github.com/acme/site.git']);
+  await assert.rejects(runSuite({ ...suite, tasks: [{ ...suite.tasks[0], repo: 'acme/other' }] }, { repo, k: 1, log: () => {} }), /add done: a task of acme\/other, not acme\/site/);
+});
+
 test('bench: compare ref adds each configuration pinned to the ref after it', () => {
   const suite = suiteOf({ name: 'core', configurations: [CLAUDE, { ...CLAUDE, variant: 'no-rules' }], tasks: [{ title: 'docs', prompt: 'Fix the docs.', successCriteria: ['true'], startingRepoRefs: ['main'] }] }, 'suite.json');
   assert.deepEqual(compared(suite, 'pull/12').configurations.map(labelOf), ['claude/opus/high/full', 'claude/opus/high/full@pull/12', 'claude/opus/high/no-rules', 'claude/opus/high/no-rules@pull/12']);

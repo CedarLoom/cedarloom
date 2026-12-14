@@ -20,8 +20,9 @@ import { accountHash } from './account.mts';
 import { flags, workerOf } from './adapter/hosts.mts';
 import { composeProject, git, program, workerEnv, workerSettings } from './adapter/plain.mts';
 import { escaped } from './watcher/policy.mjs';
+import { ENTRY } from './watcher/queue.mts';
 import { firstTry, fold, read, tasksFile } from './watcher/tasks.mts';
-import { configHome, plainFile, projectFolder, REPO_NAME, resolveConfig, userFolder } from './skills/workflow/config.mts';
+import { configHome, originRepo, plainFile, projectFolder, REPO_NAME, resolveConfig, userFolder } from './skills/workflow/config.mts';
 import { doneItems, size } from './skills/workflow/text.mts';
 import { CHECK } from './skills/workflow/text-kinds.mts';
 
@@ -37,15 +38,16 @@ export const VARIANTS = ['full', 'no-ponytail', 'no-rules', 'no-review'] as cons
 type Variant = (typeof VARIANTS)[number];
 // version: the CedarLoom ref the workers run (a tag, a branch, a commit id or pull/<n>); none runs the installed plugin.
 export type Configuration = { host: typeof BENCH_HOST; model: string; effort?: string; variant: Variant; version?: string };
-// A task and a suite by the names of the Open Factory Spec: successCriteria holds the task's checks, startingRepoRefs its commit.
-export type Task = { title: string; prompt: string; successCriteria: string[]; startingRepoRefs: string[]; tags: string[] };
+// A task and a suite by the names of the Open Factory Spec: successCriteria holds the task's checks, startingRepoRefs its commit. repo:
+// the task's owner/repo as written, else that of a title owner/repo#n; none without either.
+export type Task = { title: string; repo?: string; prompt: string; successCriteria: string[]; startingRepoRefs: string[]; tags: string[] };
 export type Suite = { name: string; configurations: Configuration[]; tasks: Task[]; tokenCap: number };
 type Tokens = { input_tokens: number; output_tokens: number; cache_creation_input_tokens: number; cache_read_input_tokens: number };
-// One line of bench.jsonl. started: when its suite run started; planned: the runs that suite run plans, tasks times configurations
+// One line of bench.jsonl. repo: the owner/repo of the clone's origin, null without a GitHub one. started: when its suite run started; planned: the runs that suite run plans, tasks times configurations
 // not refused times k. checks: each check's exit status in order, null for one stopped at its time limit; none for a run that was
 // capped, timed out or failed. error: why the worker failed (its error result, or no result), which stops the suite. account: the
 // hash of the signed-in Claude account, as the usage scan names it; null when unread.
-export type Run = { at: string; suite: string; started: string; planned: number; task: string; configuration: Configuration; run: number; solved: boolean; capped: boolean; timedOut: boolean; error: string | null; checks: (number | null)[]; account: string | null; tokens: Tokens; wallMs: number };
+export type Run = { at: string; repo: string | null; suite: string; started: string; planned: number; task: string; configuration: Configuration; run: number; solved: boolean; capped: boolean; timedOut: boolean; error: string | null; checks: (number | null)[]; account: string | null; tokens: Tokens; wallMs: number };
 
 // A run's tokens past this cap (input, output and cache writes) stop it unsolved.
 const TOKEN_CAP = 2_000_000;
@@ -77,6 +79,12 @@ const sameConfiguration = (a: Configuration, b: Configuration) => labelOf(a) ===
 // The tokens a cap and a cell count: input, output and cache writes.
 const spent = (t: Tokens) => t.input_tokens + t.output_tokens + t.cache_creation_input_tokens;
 
+// A task's repo: as written, else the owner/repo of a title owner/repo#n.
+function repoOfTask(written: string | undefined, title: string): { repo?: string } {
+  const repo = written ?? ENTRY.exec(title)?.[1];
+  return repo === undefined ? {} : { repo };
+}
+
 // The suite of doc, checked; throws naming each wrong field.
 export function suiteOf(doc: unknown, file: string): Suite {
   const found: string[] = [];
@@ -104,8 +112,9 @@ export function suiteOf(doc: unknown, file: string): Suite {
     if (!texts(t['successCriteria'])) found.push(`${at}.successCriteria: must be a non-empty list of check commands`);
     else if (!texts(t['startingRepoRefs']) || (t['startingRepoRefs'] as string[]).length !== 1) found.push(`${at}.startingRepoRefs: must be a list of one commit of this repository`);
     else if (t['tags'] !== undefined && !(Array.isArray(t['tags']) && t['tags'].every(text))) found.push(`${at}.tags: must be a list of texts`);
+    else if (t['repo'] !== undefined && !(typeof t['repo'] === 'string' && REPO_NAME.test(t['repo']))) found.push(`${at}.repo: must be owner/repo`);
     else if (tasks.some((o) => o.title === t['title'])) found.push(`${at}: the title ${String(t['title'])} is named twice`);
-    else tasks.push({ title: t['title'] as string, prompt: t['prompt'] as string, successCriteria: t['successCriteria'] as string[], startingRepoRefs: t['startingRepoRefs'] as string[], tags: (t['tags'] ?? []) as string[] });
+    else tasks.push({ title: t['title'] as string, ...repoOfTask(t['repo'], t['title'] as string), prompt: t['prompt'] as string, successCriteria: t['successCriteria'] as string[], startingRepoRefs: t['startingRepoRefs'] as string[], tags: (t['tags'] ?? []) as string[] });
   }
   const cap = doc['tokenCap'] ?? TOKEN_CAP;
   if (!Number.isSafeInteger(cap) || (cap as number) < 1) found.push('tokenCap: must be a whole number of tokens above 0');
@@ -335,13 +344,15 @@ type Options = { repo: string; k: number; now?: () => Date; log?: (line: string)
 
 // The commit of each task's ref, after the checks a run would fail on, so a suite that cannot run spends nothing: each configuration
 // as a worker of the user config's workerPermissionMode, no-ponytail with a ponytail plugin in workers.plugins, and no-rules by the
-// loader on the commit's project config under the no-rules user config: refused, or turning features.rules on.
-function preflight(suite: Suite, repo: string, config: ReturnType<typeof resolveConfig>, env: Env, user: Doc): string[] {
+// loader on the commit's project config under the no-rules user config: refused, or turning features.rules on; and a task whose repo
+// is not origin, the owner/repo of the origin of the repository bench run runs in.
+function preflight(suite: Suite, repo: string, origin: string | null, config: ReturnType<typeof resolveConfig>, env: Env, user: Doc): string[] {
   for (const c of suite.configurations) {
     workerOf({ host: c.host, 'permission-mode': config.workerPermissionMode, model: c.model, effort: c.effort });
     if (c.variant === 'no-ponytail' && !config.workers.plugins.some((id) => id.startsWith('ponytail@'))) throw new Error(`${labelOf(c)}: workers.plugins of the user config names no ponytail plugin to switch off`);
   }
   return suite.tasks.map((t) => {
+    if (origin !== null && t.repo !== undefined && t.repo.toLowerCase() !== origin.toLowerCase()) throw new Error(`${t.title}: a task of ${t.repo}, not ${origin}, the repository bench run runs in`);
     const ref = t.startingRepoRefs[0]!;
     let sha: string;
     try { sha = git(repo, 'rev-parse', '--verify', '--end-of-options', `${ref}^{commit}`); } catch { throw new Error(`${t.title}: startingRepoRefs names ${ref}, no commit of ${repo}`); }
@@ -373,7 +384,8 @@ export async function runSuite(suite: Suite, { repo, k, now = () => new Date(), 
   const env = workerEnv();
   const config = resolveConfig({ project: repo, env });
   const user = config.files.user === undefined ? {} : JSON.parse(readFileSync(config.files.user, 'utf8')) as Doc;
-  const shas = preflight(suite, repo, config, env, user);
+  const origin = originRepo(repo) ?? null;
+  const shas = preflight(suite, repo, origin, config, env, user);
   const file = join(state(env), 'bench.jsonl');
   const runs: Run[] = [];
   const refused = new Map<string, string>();
@@ -423,7 +435,7 @@ export async function runSuite(suite: Suite, { repo, k, now = () => new Date(), 
           if (!ran.capped && !ran.timedOut && ran.error === null) for (const command of task.successCriteria) checks.push(await check(command, clone, checkEnv, (s) => { stop = s; }));
           stop = null;
           if (interrupted) return { runs, stopped: 'interrupted', refused };
-          const run: Run = { at: now().toISOString(), suite: suite.name, started, planned, task: task.title, configuration: c, run: i, solved: checks.length > 0 && checks.every((s) => s === 0), capped: ran.capped, timedOut: ran.timedOut, error: ran.error, checks, account: ran.account, tokens: ran.tokens, wallMs };
+          const run: Run = { at: now().toISOString(), repo: origin, suite: suite.name, started, planned, task: task.title, configuration: c, run: i, solved: checks.length > 0 && checks.every((s) => s === 0), capped: ran.capped, timedOut: ran.timedOut, error: ran.error, checks, account: ran.account, tokens: ran.tokens, wallMs };
           mkdirSync(state(env), { recursive: true, mode: 0o700 });
           // Each line after a line break, as tasks.jsonl: a write a crash cut off stays a line of its own.
           appendFileSync(file, `\n${JSON.stringify(run)}`);
@@ -514,7 +526,7 @@ function taskOf(ref: string, issue: Issue): Task {
   if (!pr || reasons.length) throw new Error(`${ref} is no bench task: ${reasons.join(', and ')}`);
   const kind = KIND.exec(issue.title)?.[1] ?? KIND.exec(pr.title)?.[1];
   const sized = size(body);
-  return { title: ref, prompt: body, successCriteria: checks, startingRepoRefs: [pr.baseRefOid], tags: [...(kind ? [`kind:${kind.toLowerCase()}`] : []), ...(sized ? [`size:${sized}`] : [])] };
+  return { title: ref, repo: ref.split('#')[0]!, prompt: body, successCriteria: checks, startingRepoRefs: [pr.baseRefOid], tags: [...(kind ? [`kind:${kind.toLowerCase()}`] : []), ...(sized ? [`size:${sized}`] : [])] };
 }
 
 // The issues of repo by number, 50 to a GitHub GraphQL call, each one GitHub returns (not a deleted or transferred one, nor a pull
@@ -578,7 +590,7 @@ function removeTask(ref: string, suite: string, scope: Scope, env: Env = process
   return `removed ${ref} from ${file}`;
 }
 
-// Each suite of the user and project suite folders with its tasks and their tags; a suite file suiteOf refuses is named with why.
+// Each suite of the user and project suite folders with its tasks, their repo (unknown without one) and tags; a suite file suiteOf refuses is named with why.
 function listSuites(env: Env = process.env): { lines: string[]; refused: number } {
   const lines: string[] = [];
   let refused = 0;
@@ -590,7 +602,7 @@ function listSuites(env: Env = process.env): { lines: string[]; refused: number 
       const file = join(folder, f);
       try {
         const suite = suiteOf(suiteDoc(file), file);
-        lines.push(`${scope} ${escaped(suite.name)} (${escaped(file)}): ${suite.tasks.length} tasks`, ...suite.tasks.map((t) => `  ${escaped(t.title)}${t.tags.length ? `  ${escaped(t.tags.join(' '))}` : ''}`));
+        lines.push(`${scope} ${escaped(suite.name)} (${escaped(file)}): ${suite.tasks.length} tasks`, ...suite.tasks.map((t) => `  ${escaped(t.title)}  ${t.repo ?? 'unknown'}${t.tags.length ? `  ${escaped(t.tags.join(' '))}` : ''}`));
       } catch (e) {
         refused++;
         lines.push(`${scope} ${escaped(file)}: refused: ${escaped((e as Error).message)}`);
