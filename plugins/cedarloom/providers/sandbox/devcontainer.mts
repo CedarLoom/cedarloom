@@ -14,7 +14,7 @@ import { BRIEF, git, IMAGE_PREFIX, packagesVolume, program, RESULT, workerEnv } 
 export const SCRIPT = fileURLToPath(import.meta.url);
 // Where each container mounts its repository's package cache volume: npm's cache and pnpm's store live under it.
 const PACKAGES_AT = '/cedarloom-packages';
-const LOCKFILES = ['package-lock.json', 'npm-shrinkwrap.json', 'pnpm-lock.yaml', 'yarn.lock', 'bun.lock', 'bun.lockb'];
+export const LOCKFILES = ['package-lock.json', 'npm-shrinkwrap.json', 'pnpm-lock.yaml', 'yarn.lock', 'bun.lock', 'bun.lockb'];
 // What the shared image already holds, so the container's config drops it: what it was built from, and the properties `devcontainer
 // build` records in its devcontainer.metadata label (https://containers.dev/implementors/spec/#merge-logic), which `up` merges again:
 // kept here, each lifecycle command would run twice.

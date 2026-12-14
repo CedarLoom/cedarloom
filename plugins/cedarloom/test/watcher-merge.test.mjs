@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
 import { test } from 'node:test';
@@ -16,7 +16,8 @@ writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), 
 
 // o/a's origin, git@github.com:o/a.git, is the bare repository o/a.git under root, through an ssh command of the global git config that
 // runs git's command there. main and feat/7-x change different files since their fork, and so do main and feat/9-x; main and feat/8-x
-// change the same line.
+// change the same line. main holds a dev container config; it and feat/13-x, feat/14-x and feat/15-x each change pnpm-lock.yaml, and
+// feat/15-x the dev container config too.
 const origin = join(root, 'o', 'a.git');
 const ssh = join(root, 'ssh');
 writeFileSync(ssh, `#!/bin/sh\nfor last; do :; done\ncd '${root}' && eval "exec git \${last#git-}"\n`, { mode: 0o755 });
@@ -28,10 +29,20 @@ git(work, 'init', '--quiet', '-b', 'main');
 const commit = (file, text) => { writeFileSync(join(work, file), text); git(work, 'add', file); git(work, 'commit', '--quiet', '--no-gpg-sign', '-m', file); };
 commit('a.txt', '1\n');
 commit('b.txt', '1\n');
+mkdirSync(join(work, '.devcontainer'));
+commit('.devcontainer/devcontainer.json', '{"image":"alpine"}\n');
+commit('pnpm-lock.yaml', 'lock 1\n');
 git(work, 'branch', 'feat/7-x');
 git(work, 'branch', 'feat/8-x');
 git(work, 'branch', 'feat/9-x');
+for (const n of [13, 14, 15]) git(work, 'branch', `feat/${n}-x`);
 commit('b.txt', '2\n');
+commit('pnpm-lock.yaml', 'lock main\n');
+for (const n of [13, 14, 15]) {
+  git(work, 'switch', '--quiet', `feat/${n}-x`);
+  commit('pnpm-lock.yaml', `lock ${n}\n`);
+}
+commit('.devcontainer/devcontainer.json', '{"image":"alpine:3"}\n');
 git(work, 'switch', '--quiet', 'feat/7-x');
 commit('a.txt', '2\n');
 git(work, 'switch', '--quiet', 'feat/8-x');
@@ -40,7 +51,7 @@ git(work, 'switch', '--quiet', 'feat/9-x');
 commit('c.txt', '2\n');
 mkdirSync(origin, { recursive: true });
 git(origin, 'init', '--quiet', '--bare');
-git(work, 'push', '--quiet', origin, 'main', 'feat/7-x', 'feat/8-x', 'feat/9-x');
+git(work, 'push', '--quiet', origin, 'main', 'feat/7-x', 'feat/8-x', 'feat/9-x', 'feat/13-x', 'feat/14-x', 'feat/15-x');
 const tip = (branch) => git(origin, 'rev-parse', `refs/heads/${branch}`);
 const MAIN = tip('main');
 // GitHub's test merge of pull request #10.
@@ -68,6 +79,10 @@ const NO_LINKS = '{"truncated":false,"links":[]}';
 writeFileSync(treeFile, NO_LINKS);
 const comments = join(root, 'comments');
 writeFileSync(comments, '');
+// o/a's default branch as GitHub's GraphQL query gives it, with its cedarloom.json (f0), none by default.
+const repoFile = join(root, 'repo.json');
+const repoAnswer = (config) => writeFileSync(repoFile, `${JSON.stringify({ data: { repository: { defaultBranchRef: { name: 'main', target: { oid: MAIN, statusCheckRollup: { state: 'SUCCESS' } } }, f0: config ? { text: JSON.stringify(config), isTruncated: false } : null, f1: null, f2: null, f3: null } } })}\n`);
+repoAnswer(null);
 writeFileSync(join(bin, 'gh'), `#!/bin/sh
 input=''
 while IFS= read -r line || [ -n "$line" ]; do input="$input $line"; done
@@ -81,7 +96,7 @@ case "$*" in
   "api repos/o/r/actions/runs/22 "*) echo fork/r ;;
   "api user --jq .login") echo me ;;
   *"r0: repository"*) echo '{"data":{"r0":{"defaultBranchRef":{"target":{"oid":"${MAIN}","statusCheckRollup":{"state":"SUCCESS"}}}}}}' ;;
-  *defaultBranchRef*name=a) echo '{"data":{"repository":{"defaultBranchRef":{"name":"main","target":{"oid":"${MAIN}","statusCheckRollup":{"state":"SUCCESS"}}},"f0":null,"f1":null,"f2":null,"f3":null}}}' ;;
+  *defaultBranchRef*name=a) while IFS= read -r line || [ -n "$line" ]; do printf '%s\\n' "$line"; done < '${repoFile}' ;;
   "pr list -R o/a --state open"*) while IFS= read -r line || [ -n "$line" ]; do printf '%s\\n' "$line"; done < '${prs}' ;;
   "pr list"*|"issue list"*) echo '[]' ;;
   "api repos/o/a/git/ref/heads/main --jq .object.sha") read -r base < '${baseFile}'; echo "$base" ;;
@@ -146,6 +161,10 @@ const memory = () => ({ scoped: new Map(), seen: new Map(), green: new Map(), la
 const conflicting = (n) => {
   const branch = `feat/${n}-x`;
   writeFileSync(prs, JSON.stringify([{ number: n, url: `https://github.com/o/a/pull/${n}`, title: 'x', author: { login: 'me' }, headRefName: branch, headRefOid: tip(branch), baseRefName: 'main', isDraft: false, isCrossRepository: false, labels: [], mergeable: 'CONFLICTING', mergeStateStatus: 'DIRTY', reviewDecision: '', statusCheckRollup: [{ name: 'checks', status: 'COMPLETED', conclusion: 'SUCCESS' }], createdAt: '2026-12-08T00:00:00Z', updatedAt: '2026-12-09T00:00:00Z' }]));
+  return conflicting.cycle();
+};
+// One cycle on the open pull requests prs holds; its log lines.
+conflicting.cycle = () => {
   writeFileSync(calls, '');
   const lines = [];
   const log = console.log;
@@ -346,4 +365,81 @@ test('watcher merge: a minor bot text at merge is listed in the merge comment', 
   const posted = gh.findIndex((c) => c === 'pr comment 10 -R o/a --body-file -');
   assert.ok(posted > gh.findIndex((c) => c.startsWith('pr merge 10 -R o/a --squash')), gh.join('\n'));
   assert.ok(gh[posted + 1].includes('https://github.com/o/a/pull/10#discussion_r1'), gh[posted + 1]);
+});
+
+// The dev container CLI: read-configuration reads the workspace's config, up and build start nothing, and exec runs its command with
+// sh -c in the workspace folder. The engine has every image and runs nothing.
+writeFileSync(join(bin, 'devcontainer'), `#!${process.execPath}
+const { readFileSync } = require('node:fs');
+const { spawnSync } = require('node:child_process');
+const [cmd, ...rest] = process.argv.slice(2);
+const ws = rest[rest.indexOf('--workspace-folder') + 1];
+const file = ws + '/.devcontainer/devcontainer.json';
+if (cmd === 'read-configuration') console.log(JSON.stringify({ configuration: { ...JSON.parse(readFileSync(file, 'utf8')), configFilePath: { fsPath: file } } }));
+if (cmd === 'exec') process.exitCode = spawnSync('/bin/sh', rest.slice(rest.indexOf('sh') + 1), { cwd: ws, stdio: 'inherit' }).status ?? 1;
+`, { mode: 0o755 });
+// The plain provider reads a job's start time with ps outside Linux.
+if (process.platform !== 'linux') symlinkSync('/bin/ps', join(bin, 'ps'));
+writeFileSync(join(bin, 'docker'), `#!/bin/sh\n[ "$1 $2" = 'context show' ] && echo default\nexit 0\n`, { mode: 0o755 });
+const REGENERATE = { commands: ["printf 'lock regenerated\\n' > pnpm-lock.yaml"], gate: 'test -f pnpm-lock.yaml' };
+const plainJobs = join(root, 'state', 'cedarloom', 'session', 'plain');
+
+// One cycle on conflicting pull request n with room for a worker (a home that does not exist: the host check cannot read the machine;
+// git keeps its config) and o/a's cedarloom.json config; its log lines. prs: the open pull requests, none for '[]'.
+const roomy = (n, config, prs) => {
+  repoAnswer(config);
+  Object.assign(process.env, { HOME: join(root, 'none'), GIT_CONFIG_GLOBAL: join(root, '.gitconfig') });
+  try { return prs === undefined ? conflicting(n) : (writeFileSync(join(root, 'prs'), prs), conflicting.cycle()); } finally {
+    process.env.HOME = root;
+    delete process.env.GIT_CONFIG_GLOBAL;
+    repoAnswer(null);
+  }
+};
+// The regenerate job a cycle started for pull request n, from jobs.json, once its script wrote its result (a deadline of a minute).
+const regenerated = async (n) => {
+  const job = JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8')).find((j) => j.pr === n && j.regenerate);
+  assert.ok(job, `no regenerate job for #${n}`);
+  for (const end = Date.now() + 60_000; !existsSync(join(plainJobs, job.job, '.cedarloom', 'result.json')) && Date.now() < end;) await new Promise((r) => setTimeout(r, 100));
+  return { job, result: JSON.parse(readFileSync(join(plainJobs, job.job, '.cedarloom', 'result.json'), 'utf8')), log: readFileSync(join(plainJobs, job.job, 'regenerate.log'), 'utf8') };
+};
+// The worker start a conflict follow-up tries: no claude on PATH, so the plain provider's start fails with that line.
+const workerTried = (lines, n) => lines.some((l) => l.startsWith(`o/a#${n}: `) && l.includes('claude is in no absolute folder of PATH'));
+
+test('watcher merge: generated conflict merge: a conflict in a lockfile alone is regenerated in the dev container, gated and pushed by a regenerate job, no worker', async () => {
+  writeFileSync(join(dir, 'jobs.json'), '[]');
+  const head = tip('feat/13-x');
+  const lines = roomy(13, { regenerate: REGENERATE });
+  assert.ok(lines.some((l) => /^o\/a#13: conflict follow-up: regenerate job \S+ started for pnpm-lock\.yaml, no worker$/.test(l)), lines.join('\n'));
+  assert.ok(!workerTried(lines, 13), lines.join('\n'));
+  const { result, log } = await regenerated(13);
+  const pushed = tip('feat/13-x');
+  assert.deepEqual(result, { summary: `regenerated pnpm-lock.yaml, gate passed, pushed ${pushed}`, reason: null }, log);
+  assert.equal(git(origin, 'log', '-1', '--format=%P%n%s', pushed), `${head} ${MAIN}\nMerge branch 'main' into feat/13-x`);
+  assert.equal(git(origin, 'show', `${pushed}:pnpm-lock.yaml`), 'lock regenerated');
+  const ended = roomy(13, { regenerate: REGENERATE }, '[]');
+  assert.ok(ended.includes(`o/a#13: conflict follow-up: regenerated pnpm-lock.yaml, gate passed, pushed ${pushed}, no worker`), ended.join('\n'));
+  assert.match(readFileSync(calls, 'utf8'), new RegExp(`pr comment 13 -R o/a --body-file -\\ninput: CedarLoom conflict follow-up at main ${MAIN}: a merge conflict with main\\. The watcher merged the base in, took its side of the generated files that conflicted \\(pnpm-lock\\.yaml\\)`));
+});
+
+test('watcher merge: generated conflict no sandbox: without regenerate in the default branch\'s cedarloom.json, or with a head that changes the dev container config, the worker takes the conflict', () => {
+  writeFileSync(join(dir, 'jobs.json'), '[]');
+  const unset = roomy(14, null);
+  assert.ok(workerTried(unset, 14), unset.join('\n'));
+  const changed = roomy(15, { regenerate: REGENERATE });
+  assert.ok(workerTried(changed, 15), changed.join('\n'));
+  assert.deepEqual(JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8')).filter((j) => j.regenerate), []);
+});
+
+test('watcher merge: generated conflict red gate: a gate that fails pushes nothing, and the next cycle starts the conflict worker', async () => {
+  writeFileSync(join(dir, 'jobs.json'), '[]');
+  const head = tip('feat/14-x');
+  const lines = roomy(14, { regenerate: { ...REGENERATE, gate: 'exit 1' } });
+  assert.ok(lines.some((l) => l.startsWith('o/a#14: conflict follow-up: regenerate job ')), lines.join('\n'));
+  const { job, result, log } = await regenerated(14);
+  assert.deepEqual(result, { reason: 'the gate failed: exit 1' }, log);
+  assert.equal(tip('feat/14-x'), head);
+  const next = roomy(14, { regenerate: { ...REGENERATE, gate: 'exit 1' } });
+  assert.ok(next.includes(`o/a#14: conflict follow-up: regenerate job ${job.job} failed: the gate failed: exit 1`), next.join('\n'));
+  assert.ok(workerTried(next, 14), next.join('\n'));
+  assert.ok(!next.some((l) => l.includes('regenerate job') && l.includes('started')), next.join('\n'));
 });

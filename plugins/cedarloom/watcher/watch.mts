@@ -9,6 +9,7 @@ import { AGENT_LINE, byAgent } from './thread.mjs';
 import { CHECKS, CONTAINER, PUBLIC } from './alerts.mts';
 import type { Kind } from './choices.mts';
 import type { OwnerAsk } from './order.mts';
+import { LOCKFILES } from '../providers/sandbox/devcontainer.mts';
 
 // The safety stop against endless fix loops: at most this many counted follow-ups per pull request (stopComment).
 const MAX_FOLLOW_UPS = 6;
@@ -51,7 +52,8 @@ const WORKER = 'A worker is on it.';
 const STARTED = new RegExp(`${COUNT.source} at (\\S+): ([^]*)\\. ${WORKER.replace('.', '\\.')}`);
 // The comment the watcher posts for a follow-up, which COUNT or, for a conflict follow-up at "<default branch> <head>", CONFLICT counts.
 // reran: the runs the watcher reruns in place of a worker; merged: the merge commit it pushed in place of a conflict follow-up's worker.
-export const countLine = (d: FollowUp, reran: string[] = [], merged?: string) => `${'n' in d ? `CedarLoom follow-up ${d.n} of ${MAX_FOLLOW_UPS} at ${d.head}` : `${CONFLICT} ${d.conflict}`}: ${d.reasons.join('; ')}. ${merged ? `The watcher merged the base in and pushed ${merged}: the merge applied cleanly.` : reran.length ? `The watcher reruns the failed jobs of ${reran.join(', ')}: the run failed outside the code.` : WORKER}`;
+// merged: the merge commit the watcher pushed, or the generated files a regenerate job took from the base and regenerated.
+export const countLine = (d: FollowUp, reran: string[] = [], merged?: string | { regenerated: string[] }) => `${'n' in d ? `CedarLoom follow-up ${d.n} of ${MAX_FOLLOW_UPS} at ${d.head}` : `${CONFLICT} ${d.conflict}`}: ${d.reasons.join('; ')}. ${typeof merged === 'string' ? `The watcher merged the base in and pushed ${merged}: the merge applied cleanly.` : merged ? `The watcher merged the base in, took its side of the generated files that conflicted (${merged.regenerated.join(', ')}), regenerated them in the repository's dev container and pushed the merge once its gate passed.` : reran.length ? `The watcher reruns the failed jobs of ${reran.join(', ')}: the run failed outside the code.` : WORKER}`;
 // Whether a follow-up's reasons hold a merge conflict, which its worker resolves by merging the base in.
 export const conflicted = (reasons: string[]) => reasons.some((r) => r.startsWith('a merge conflict'));
 // The reason for a commit of the pull request without a verified signature on a base whose rules require signed commits; its worker re-signs.
@@ -753,6 +755,19 @@ export function mergeConflicts(git: (...args: string[]) => string, head: string,
     const hunks = !blob?.[1] ? [] : Number(blob[2]) > CONFLICT_BYTES ? null : hunksOf(git('cat-file', 'blob', blob[1]));
     return { file, kinds: kinds.get(file) ?? [], hunks };
   });
+}
+
+// Whether a merge's conflicts are all in generated files, which a regenerate job takes from the base and regenerates: each conflicts in
+// its contents alone (a binary file's too), with no rename, delete or mode conflict, and is a lockfile (LOCKFILES), a *.generated.*
+// file or in a __screenshots__ or screenshots folder. False for none.
+export function generatedOnly(conflicts: Conflict[]): boolean {
+  const generated = (path: string) => {
+    const parts = path.split('/');
+    const name = parts.at(-1) ?? '';
+    return LOCKFILES.includes(name) || /^[^.]+.*\.generated\.[^/]+$/.test(name) || parts.slice(0, -1).some((p) => p === '__screenshots__' || p === 'screenshots');
+  };
+  const contents = (kinds: string[]) => kinds.includes('contents') && kinds.every((k) => k === 'contents' || k === 'binary');
+  return conflicts.length > 0 && conflicts.every((c) => contents(c.kinds) && generated(c.file));
 }
 
 // The Merge conflicts section of a conflict brief: each file with its kinds and hunks up to CONFLICT_LINES lines, then the files of

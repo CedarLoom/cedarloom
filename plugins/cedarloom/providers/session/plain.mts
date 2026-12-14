@@ -14,11 +14,12 @@ import { parseArgs } from 'node:util';
 import { hookFreeGit } from '../../core/git.mts';
 import { stateFolder } from '../../core/state.mts';
 import { repoOf } from '../../watcher/policy.mjs';
-import { PLUGIN_ID } from '../../core/config.mts';
+import { PLUGIN_ID, regenerateLine } from '../../core/config.mts';
 import { agent, workerOf, type Worker, type WorkerAgent } from '../agent/contract.mts';
 import { cleanupMode, decide, type Mode } from './salvage.mts';
 
-type Job = { job: string; pid: number; started: string; repo: string; worktree: string; branch: string; agent: WorkerAgent };
+// A worker's job names its agent; a regenerate job runs regenerate.mts and no agent (script).
+type Job = { job: string; pid: number; started: string; repo: string; worktree: string; branch: string } & ({ agent: WorkerAgent } | { script: true });
 // rerun: why a red fix worker found no cause in the code, asking the watcher to rerun the failed runs; drafts: the watcher's weekly
 // analysis's issue drafts (watcher/analyze.mts checks each) or a scheduled maintain run's plan items (schedules.mts fileRunPlan), only
 // where the file holds them.
@@ -220,11 +221,8 @@ export function workerSettings(worktree: string, plugins: string[]) {
 // and the brief's text.
 export type Started = { job: string; dir: string; worktree: string; repo: string; branch: string; worker: Worker; brief: string; values: Record<string, string | undefined> };
 
-// A provider's start: checks the arguments, fetches the branch or its base, adds the job's detached worktree in a new folder under
-// root, or with --worktrees-beside-clone at <repo>.worktrees/<job> beside a new job folder under root, with --merge merges that
-// commit in (mergeInto), adds excluded (paths in the worktree) to the repository's info/exclude, refuses a Codex worker that could run
-// hooks unreviewed, then runs launch, which starts the worker and writes job.json. A launch that throws takes the worktree and the job
-// folder with it, unless its error sets keepJob.
+// A provider's start: checks the arguments, refuses a Codex worker that could run hooks unreviewed, and prepares the job (prepareJob)
+// with launch, which starts the worker and writes job.json.
 // options: the provider's own string options.
 export function startJob(argv: string[], root: string, excluded: string[], launch: (s: Started) => void, options: string[] = []) {
   const strings = Object.fromEntries(['repo', 'branch', 'base', 'merge', 'brief-file', 'agent', 'permission-mode', 'model', 'effort', ...options].map((o) => [o, { type: 'string' as const }]));
@@ -244,6 +242,18 @@ export function startJob(argv: string[], root: string, excluded: string[], launc
   const from = base ?? branch;
   // Read before git, so a missing or blank file leaves no worktree.
   const brief = readBrief(briefFile);
+  const { job, worktree } = prepareJob({ repo, from, merge, beside, root, excluded }, (job, dir, worktree) => {
+    agent(worker.agent).refuseBranchHooks(worktree, dirname(git(worktree, 'rev-parse', '--path-format=absolute', '--git-common-dir')));
+    launch({ job, dir, worktree, repo, branch, worker, brief, values });
+  });
+  return { job, worktree, branch };
+}
+
+// A job's agent-free part: fetches from, adds the job's detached worktree at it in a new folder under root, or with beside at
+// <repo>.worktrees/<job> beside a new job folder under root, with merge merges that commit in (mergeInto), adds excluded (paths in the
+// worktree) to the repository's info/exclude, then runs launch. A launch that throws takes the worktree and the job folder with it,
+// unless its error sets keepJob.
+function prepareJob({ repo, from, merge, beside, root, excluded }: { repo: string; from: string; merge: string | undefined; beside: boolean | undefined; root: string; excluded: string[] }, launch: (job: string, dir: string, worktree: string) => void) {
   // The explicit refspec updates the remote-tracking ref whatever fetch refspec the clone has, and never takes a tag of that name.
   git(repo, 'fetch', '--quiet', 'origin', `+refs/heads/${from}:refs/remotes/origin/${from}`);
 
@@ -275,8 +285,7 @@ export function startJob(argv: string[], root: string, excluded: string[], launc
         closeSync(fd);
       }
     }
-    agent(worker.agent).refuseBranchHooks(worktree, dirname(git(worktree, 'rev-parse', '--path-format=absolute', '--git-common-dir')));
-    launch({ job, dir, worktree, repo, branch, worker, brief, values });
+    launch(job, dir, worktree);
   } catch (e) {
     // A launch whose provider may still run the worker throws with keepJob set: its job.json stays, for stop and cleanup.
     if ((e as { keepJob?: unknown }).keepJob) throw e;
@@ -285,7 +294,7 @@ export function startJob(argv: string[], root: string, excluded: string[], launc
     rmSync(dir, { recursive: true, force: true });
     throw e;
   }
-  return { job, worktree, branch };
+  return { job, worktree };
 }
 
 // One entry per Claude Code run in output (the job's output.jsonl), from its result object: its session id (null when it names none),
@@ -408,6 +417,56 @@ function start(argv: string[]) {
   }, ['plugins']);
 }
 
+// The job a regenerate job's spec file describes: the conflicting generated files it takes from the base, the commands that regenerate
+// them and the gate (the project config's regenerate), the base's branch name, and the container engine for --docker-path, null for
+// the dev container CLI's default.
+export type RegenerateSpec = { files: string[]; commands: string[]; gate: string; base: string; engine: string | null };
+const PATH = /^(?!-)[^\0\n]{1,4096}$/;
+export const REGENERATE = fileURLToPath(new URL('regenerate.mts', import.meta.url));
+
+// The spec in text, checked: anything else throws.
+export function regenerateSpec(text: string): RegenerateSpec {
+  const v = JSON.parse(text) as Record<string, unknown>;
+  const lines = (a: unknown, max: number, ok: (x: unknown) => boolean) => Array.isArray(a) && a.length >= 1 && a.length <= max && a.every(ok);
+  if (typeof v !== 'object' || v === null || Array.isArray(v) || Object.keys(v).some((k) => !['files', 'commands', 'gate', 'base', 'engine'].includes(k))) throw new Error('usage: the spec must be { files, commands, gate, base, engine }');
+  if (!lines(v['files'], 1000, (x) => typeof x === 'string' && PATH.test(x))) throw new Error('usage: the spec\'s files must be 1 to 1000 paths');
+  if (!lines(v['commands'], 10, regenerateLine)) throw new Error('usage: the spec\'s commands must be 1 to 10 command lines');
+  if (!(regenerateLine(v['gate']))) throw new Error('usage: the spec\'s gate must be a command line');
+  if (typeof v['base'] !== 'string' || !v['base']) throw new Error('usage: the spec\'s base must be a branch name');
+  if (!(v['engine'] === null || (typeof v['engine'] === 'string' && /^[A-Za-z0-9_./-]{1,4096}$/.test(v['engine']) && !v['engine'].startsWith('-')))) throw new Error('usage: the spec\'s engine must be a program or null');
+  return v as RegenerateSpec;
+}
+
+// A regenerate job: the branch's worktree with --merge merged in (prepareJob), then regenerate.mts run there, detached in its own
+// process group, with the spec copied to the job folder as spec.json; no agent runs. job.json marks it a script job.
+function regenerate(argv: string[]) {
+  const { values } = parseArgs({ args: argv, options: { repo: { type: 'string' }, branch: { type: 'string' }, merge: { type: 'string' }, 'spec-file': { type: 'string' }, 'worktrees-beside-clone': { type: 'boolean' } }, strict: true });
+  const { repo, branch, merge, 'spec-file': specFile, 'worktrees-beside-clone': beside } = values;
+  if (!repo || !isAbsolute(repo)) throw new Error('usage: --repo must be an absolute path');
+  if (!branch || !merge || !specFile) throw new Error('usage: --branch, --merge and --spec-file are required');
+  mergeArg(merge);
+  const spec = regenerateSpec(readFileSync(specFile, 'utf8'));
+  for (const name of [branch, spec.base]) git(repo, 'check-ref-format', '--branch', name);
+  const { job, worktree } = prepareJob({ repo, from: branch, merge, beside, root: jobsDir(), excluded: [] }, (job, dir, worktree) => {
+    writeFileSync(join(dir, 'spec.json'), `${JSON.stringify(spec, null, 2)}\n`, { flag: 'wx' });
+    const log = openSync(join(dir, 'regenerate.log'), 'a');
+    mkdirSync(tempOf(job), { mode: 0o700 });
+    const child = spawn(process.execPath, [REGENERATE, dir, branch], { cwd: worktree, env: { ...workerEnv(), COMPOSE_PROJECT_NAME: composeProject(repo, job), TMPDIR: tempOf(job) }, detached: true, stdio: ['ignore', log, log], windowsHide: true });
+    child.on('error', () => {});
+    closeSync(log);
+    if (child.pid === undefined) throw new Error('regenerate.mts did not start');
+    const pid = child.pid;
+    child.unref();
+    try {
+      writeJob(jobsDir(), { job, pid, started: startTime(pid) ?? '', repo, worktree, branch, script: true } satisfies Job);
+    } catch (e) {
+      signalGroup(pid, 'SIGKILL');
+      throw e;
+    }
+  });
+  return { job, worktree, branch };
+}
+
 // The line a continued run's brief ends with.
 const CONTINUE = 'The previous run stopped at its usage limit; continue from the worktree\'s state.';
 // A continued run's brief: the --brief-file's text (file), else the old job's copy (the file at copy) with CONTINUE added once.
@@ -423,6 +482,7 @@ export function continuedBrief(file: string | undefined, copy: string) {
 // back, so the old job keeps it; nothing here removes a worktree. An old folder that cannot go stays, named in left.
 function continueJob(id: string, argv: string[]) {
   const old = readJob<Job>(jobsDir(), id);
+  if ('script' in old) throw new Error('a regenerate job runs no agent to continue');
   if (running(old)) throw new Error('the worker is running; stop it first');
   const { values } = parseArgs({ args: argv, options: Object.fromEntries(['agent', 'permission-mode', 'model', 'effort', 'plugins', 'brief-file'].map((o) => [o, { type: 'string' as const }])), strict: true });
   if (values['permission-mode'] === undefined) throw new Error('usage: --permission-mode is required');
@@ -470,14 +530,16 @@ function continueJob(id: string, argv: string[]) {
 function status(id: string) {
   const job = readJob<Job>(jobsDir(), id);
   if (running(job)) return { job: id, status: 'running', worktree: job.worktree, temp: tempOf(id), branch: job.branch, result: null };
-  // A worker that ended without a result (a crash, a stop, a restart) failed.
+  // A worker that ended without a result (a crash, a stop, a restart) failed. A script job's result is in its job folder, out of reach
+  // of the commands it runs in the worktree.
   let result: Result | null;
   try {
-    result = readResult(job.worktree, () => git(job.repo, 'remote', 'get-url', 'origin'));
+    result = readResult('script' in job ? join(jobsDir(), id) : job.worktree, () => git(job.repo, 'remote', 'get-url', 'origin'));
   } catch (e) {
     return { job: id, status: 'failed', worktree: job.worktree, temp: tempOf(id), branch: job.branch, result: null, reason: (e as Error).message };
   }
   if (!result) {
+    if ('script' in job) return { job: id, status: 'failed', worktree: job.worktree, temp: tempOf(id), branch: job.branch, result: null, reason: `the regenerate job ended without ${RESULT}` };
     // The output and when it was last written, the time a reset given as a wait counts from.
     let output = '', at = Date.now();
     try {
@@ -706,11 +768,12 @@ function main() {
   if (command === 'run') return void run(rest[0] ?? '', rest[1] ?? '', rest[2] ?? '');
   try {
     const out = command === 'start' ? start(rest)
+      : command === 'regenerate' ? regenerate(rest)
       : command === 'status' ? status(rest[0] ?? '')
       : command === 'stop' ? stop(rest[0] ?? '')
       : command === 'cleanup' ? cleanup(rest[0] ?? '', cleanupMode(rest.slice(1)))
       : command === 'continue' ? continueJob(rest[0] ?? '', rest.slice(1))
-      : (() => { throw new Error('usage: plain.mts start|status|stop|cleanup|continue'); })();
+      : (() => { throw new Error('usage: plain.mts start|regenerate|status|stop|cleanup|continue'); })();
     console.log(JSON.stringify(out));
     if ('removed' in out && !out.removed) process.exitCode = 1;
   } catch (e) {

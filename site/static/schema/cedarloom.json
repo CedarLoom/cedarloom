@@ -309,6 +309,31 @@
       "description": "Fast commands, such as a formatter that writes and a quick lint, that the workflow's gate.mts runs in order before the gate, each on the files changed since the base, uncommitted and untracked ones too, deleted ones not, appended as arguments. The call names the files a command rewrote, to be committed. A command no changed file matches is skipped. A command that fails ends the call with its exit code and output, and the gate does not run. Add the steps whose failures cost a whole gate run.",
       "examples": [[{ "run": ["pnpm", "exec", "oxlint", "--fix"], "files": ["*.mts"] }]]
     },
+    "regenerate": {
+      "type": "object",
+      "additionalProperties": false,
+      "patternProperties": {
+        "^//": {}
+      },
+      "required": ["commands", "gate"],
+      "properties": {
+        "commands": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 10,
+          "items": { "type": "string", "minLength": 1, "maxLength": 500 },
+          "description": "Shell command lines, run in order with sh -c inside the repository's dev container, that rewrite the conflicting generated files from the merged sources."
+        },
+        "gate": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500,
+          "description": "The shell command line, run the same way after the commands, that must pass before the merge is pushed."
+        }
+      },
+      "description": "How the watcher finishes a pull request whose merge with the default branch conflicts only in generated files (lockfiles, *.generated.* files, screenshots), without a worker: it takes the default branch's side of each, runs these commands and the gate in the repository's dev container, and pushes the merge. Without it, or without a dev container config on the default branch, a worker resolves the conflict.",
+      "examples": [{ "commands": ["pnpm install --lockfile-only"], "gate": "pnpm test" }]
+    },
     "readyIssues": {
       "type": "object",
       "additionalProperties": false,
