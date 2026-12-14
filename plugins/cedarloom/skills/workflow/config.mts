@@ -1,4 +1,5 @@
-// Usage: node config.mts [<project path> | [--repository <file>] [--repo <owner/repo>]] [--json | --get <key>]   or   node config.mts --repos   or   node config.mts [<project path>] --hook [--host <host>]
+// Usage: node config.mts [<project path> | [--repository <file>] [--repo <owner/repo>]] [--json | --get <key>]   or   node config.mts --repos   or
+// node config.mts --schema   or   node config.mts [<project path>] --hook [--host <host>]
 // Resolves CedarLoom's config key by key, each layer over the one before: the defaults (models.json beside this file), the user
 // config, its repos["<owner/repo>"] section (the local config) and the project config: <project path>/cedarloom.json, or the
 // --repository file (- for stdin). The project's owner/repo comes from its origin, or from --repo. Prints each model role with the
@@ -8,6 +9,7 @@
 // SessionStart hook's JSON: a refused user config or project config is named in one warning and left out, and the other layers apply.
 // --host (claude, codex, antigravity or opencode) names the models the hook's host runs: a graded role's row on that host, else its
 // first candidate there, and each reviewer as pickReviewer() picks it; the hook adds that host's notes (providers/agent/<host>-notes.md).
+// --schema prints one JSON Schema of every key of the three layers, with the scopes and effects of each (configSchema).
 import { execFileSync } from 'node:child_process';
 import { closeSync, constants, existsSync, fstatSync, lstatSync, openSync, readFileSync, readSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -67,7 +69,8 @@ const NOT_PROJECT = [...USER_ONLY, 'daysKept', 'mode', 'dispatchWorkflows', 'ben
 // kaizen: the kaizen skill's improvement step) checks first, with their defaults and whether they call a model, as config show's
 // featureDetails gives them; the schema's features are the ones that call none (.github/scripts/skills-doc.mjs checks it). A project
 // config may turn a feature on, never off: a cloned repository must not weaken a check or what the owner set on this machine. A feature
-// that calls a model spends this machine's usage: only the user or local config sets it; kaizen, which files issues from it, only the user config.
+// that calls a model spends this machine's usage: only the user or local config sets it; a userOnly one, kaizen, which files issues
+// from this machine, only the user config.
 export const FEATURES = {
   rules: { default: true, model: false },
   guard: { default: true, model: false },
@@ -75,7 +78,7 @@ export const FEATURES = {
   scores: { default: true, model: false },
   judge: { default: false, model: true },
   bench: { default: false, model: true },
-  kaizen: { default: false, model: true },
+  kaizen: { default: false, model: true, userOnly: true },
 };
 const featureDefaults = () => Object.fromEntries(Object.entries(FEATURES).map(([key, f]) => [key, f.default])) as Features;
 // The percent of finished jobs the judge grades, by default.
@@ -514,7 +517,7 @@ function settingErrors(section: Record<string, unknown>, prefix: string, layer: 
     if (bad.length || !isObject(features)) found.push(...bad);
     else for (const [key, on] of entries(features).filter(([k]) => Object.hasOwn(FEATURES, k))) {
       if (typeof on !== 'boolean') found.push(`${prefix}features.${key}: must be true or false`);
-      else if (layer !== 'user' && key === 'kaizen') found.push(`${prefix}features.kaizen: only the user config may set it, as it files issues from this machine`);
+      else if (layer !== 'user' && 'userOnly' in FEATURES[key as keyof Features]) found.push(`${prefix}features.${key}: only the user config may set it, as it files issues from this machine`);
       else if (layer === 'project' && FEATURES[key as keyof Features].model) found.push(`features.${key}: a project config may not set it, as it spends this machine's usage; set it in the user or local config`);
       else if (layer === 'project' && !on) found.push(`features.${key}: a project config may only turn a feature on; turn it off in the user or local config`);
     }
@@ -1439,10 +1442,14 @@ function printRepos(usage: string, alone: boolean) {
 function main() {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
-    options: { repository: { type: 'string' }, repo: { type: 'string' }, repos: { type: 'boolean' }, json: { type: 'boolean' }, get: { type: 'string' }, hook: { type: 'boolean' }, host: { type: 'string', default: 'claude' } },
+    options: { repository: { type: 'string' }, repo: { type: 'string' }, repos: { type: 'boolean' }, schema: { type: 'boolean' }, json: { type: 'boolean' }, get: { type: 'string' }, hook: { type: 'boolean' }, host: { type: 'string', default: 'claude' } },
   });
-  const { repository, repo, repos, json, get, hook, host } = values;
-  const usage = 'usage: node config.mts [<project path> | [--repository <file>] [--repo <owner/repo>]] [--json | --get <key>] | node config.mts --repos | node config.mts [<project path>] --hook [--host claude|codex|antigravity|opencode]\n<key>: a dotted path into the --json object, such as trustedAuthors or readyIssues.label\n--repos: stdin holds { "<owner/repo>": <its cedarloom.json text or null> }';
+  const { repository, repo, repos, schema, json, get, hook, host } = values;
+  const usage = 'usage: node config.mts [<project path> | [--repository <file>] [--repo <owner/repo>]] [--json | --get <key>] | node config.mts --repos | node config.mts --schema | node config.mts [<project path>] --hook [--host claude|codex|antigravity|opencode]\n<key>: a dotted path into the --json object, such as trustedAuthors or readyIssues.label\n--repos: stdin holds { "<owner/repo>": <its cedarloom.json text or null> }';
+  if (schema) {
+    if (process.argv.length > 3) throw new Refused(`--schema: takes no other argument\n${usage}`);
+    return console.log(JSON.stringify(configSchema(), null, 2));
+  }
   if (repos) return printRepos(usage, !positionals.length && repository === undefined && repo === undefined && !json && get === undefined && !hook && host === 'claude');
   if (positionals.length > 1 || ((repository !== undefined || repo !== undefined) && positionals.length) || (json && get !== undefined) || (hook && (repository !== undefined || repo !== undefined || json || get !== undefined)) || !AGENTS.includes(host as Agent) || (!hook && host !== 'claude')) throw new Refused(usage);
   if (repo !== undefined && !REPO_NAME.test(repo)) throw new Refused(`--repo: must name a repository as owner/repo\n${usage}`);
@@ -1529,6 +1536,157 @@ function main() {
   console.log(`watch.repos: ${list(Object.entries(result.watch.repos).map(([repo, e]) => entry(repo, e)))}`);
   console.log(`watch.paused: ${list(result.watch.paused)}`);
   console.log(`set outside the defaults: ${list(Object.entries(result.sources).filter(([, layer]) => layer !== 'default').map(([key, layer]) => `${key} (${layer})`))}`);
+}
+
+// What a key changes: what an agent session may do on GitHub or run on this machine (security), or what the watcher merges (merging).
+type Effect = 'security' | 'merging';
+// The keys of each effect, as --schema labels them; features and repos carry the effects of what they hold.
+const EFFECTS: Record<string, Effect[]> = {
+  'features.guard': ['security'],
+  'features.rules': ['security'],
+  models: ['security'],
+  hosts: ['security'],
+  workerPermissionMode: ['security'],
+  workers: ['security'],
+  session: ['security'],
+  terminalCommand: ['security'],
+  rules: ['security'],
+  allowRemovals: ['security'],
+  dispatchWorkflows: ['security'],
+  preGate: ['security'],
+  trustedAuthors: ['security', 'merging'],
+  merge: ['merging'],
+  ownerAsk: ['merging'],
+  sensitivePaths: ['merging'],
+  watch: ['merging'],
+};
+type Schema = Record<string, unknown>;
+const bool = (description: string, value?: boolean): Schema => ({ type: 'boolean', ...(value === undefined ? {} : { default: value }), description });
+const whole = (minimum: number, maximum: number, description: string, value?: number): Schema => ({ type: 'integer', minimum, maximum, ...(value === undefined ? {} : { default: value }), description });
+const pattern = (re: RegExp, description: string): Schema => ({ type: 'string', pattern: re.source, description });
+const strings: Schema = { type: 'string', minLength: 1 };
+// An object of the given keys and comment keys (//), as unknownKeys reads it.
+const fields = (properties: Record<string, Schema>, description: string): Schema => ({ type: 'object', additionalProperties: false, patternProperties: { '^//': {} }, properties, description });
+// An object whose keys match key, each value of form.
+const keyed = (key: RegExp, form: Schema, description: string): Schema => ({ type: 'object', additionalProperties: false, patternProperties: { '^//': {}, [key.source]: form }, description });
+const ABSOLUTE = /^\//;
+// REPO_NAME without .git at its end, in any case, as repoKeyErrors and watch.paused take it.
+const REPOSITORY = new RegExp(`^(?!.*\\.[Gg][Ii][Tt]$)${REPO_NAME.source.slice(1)}`);
+
+// The JSON Schema --schema prints: every top-level key of USER_KEYS, REPO_KEYS and PROJECT_KEYS, and each features.<name>, with
+// x-scopes, the layers cedarloom config set --scope writes it in, from those lists and FEATURES; x-on-only where a project config may
+// only turn it on; x-effect from EFFECTS; and, where the project config takes it in another form, x-project, a reference to that form
+// in cedarloom.schema.json, which $defs.project holds whole. Each key's own form is the user and local config's: never narrower than
+// the loader's checks, it leaves some to them (a model and effort per host, a scorer's name), and a write the form takes may still be
+// refused. Defaults come from the loader's resolved defaults.
+function configSchema(): Schema {
+  const d = resolveConfig({ project: null, skipUser: true });
+  const project = JSON.parse(readFileSync(fileURLToPath(new URL('cedarloom.schema.json', import.meta.url)), 'utf8').replaceAll('"#/$defs/', '"#/$defs/project/$defs/')) as { properties: Record<string, Schema> } & Schema;
+  const grade: Schema = { enum: [...GRADES], description: `a grade: ${GRADES.join(', ')}` };
+  const candidate = (extra: Record<string, Schema> = {}): Schema => ({ type: 'object', required: ['host', 'model'], properties: { host: { enum: [...AGENTS] }, model: { type: 'string' }, effort: { type: 'string' }, ...extra } });
+  const candidates = (extra?: Record<string, Schema>): Schema => ({ type: 'array', minItems: 1, items: candidate(extra) });
+  const role: Schema = { anyOf: [grade, candidates()] };
+  const limits = { maxWorkers: whole(1, MAX_WORKERS, 'The most workers the watcher runs at once there.'), maxOpenPullRequests: whole(1, MAX_OPEN, 'The most open pull requests there at which the watcher still starts a build.') };
+  const entry = { priority: { enum: [...PRIORITY], description: 'Its priority in the watcher\'s start order.' }, ownerAsk: { enum: [...OWNER_ASK], description: 'How much the watcher asks the owner there.' }, enabled: bool('false switches it off.'), ...limits };
+  const repoEntry = fields({ path: pattern(ABSOLUTE, 'The absolute path of the repository\'s clone.'), ...entry, areas: { type: 'object', description: 'Areas of the repository, each a list of path globs or { paths, maxWorkers, maxOpenPullRequests }.' } }, 'A watched repository.');
+  const forms: Record<string, Schema> = {
+    models: fields({
+      build: { anyOf: [grade, candidates({ size: { enum: [...SIZES] }, bench: { type: 'string' } })] },
+      review: { anyOf: [grade, { type: 'array', minItems: 1, items: { anyOf: [grade, candidates(), fields({ command: pattern(COMMAND, 'A command line that reads the brief on stdin.') }, 'A command reviewer.')] } }] },
+      ...Object.fromEntries(['light', ...MONITOR_ROLES].map((r) => [r, role])),
+    }, 'The model of each role: a grade, or candidates { host, model, effort }; a reviewer may also be a command. The loader checks each model and effort for its host.'),
+    monitor: fields({
+      folder: pattern(ABSOLUTE, 'The absolute path of the mishap log\'s folder.'),
+      ...Object.fromEntries(Object.keys(MONITOR).map((k) => [k, bool(`The monitor's ${k} switch.`, d.monitor[k as keyof Monitor])])),
+    }, 'The monitor\'s switches and the mishap log\'s folder.'),
+    rules: fields({ extra: pattern(ABSOLUTE, 'The absolute path of the organization\'s rules file, added to each session.') }, 'The organization\'s rules.'),
+    ownerAsk: { enum: ['bypass'], description: 'bypass overrides every repository\'s ownerAsk level; a repository\'s level goes on its watch entry or in its project config.' },
+    features: fields(Object.fromEntries(Object.entries(FEATURES).map(([name, f]) => [name, {
+      ...bool(`The ${name} feature.`, f.default),
+      'x-scopes': ['user', ...('userOnly' in f ? [] : ['local']), ...(f.model ? [] : ['project'])],
+      ...(f.model ? {} : { 'x-on-only': true }),
+      ...(EFFECTS[`features.${name}`] ? { 'x-effect': EFFECTS[`features.${name}`] } : {}),
+    }])), 'The hooks and features, each on or off.'),
+    mode: { enum: [...MODES], default: d.mode, description: 'How a session starts: here (you answer its questions) or away.' },
+    merge: bool('true lets the watcher merge where no layer turns it off.', d.merge),
+    sensitivePaths: { type: 'array', items: pattern(PATH, 'A path from the repository root.'), default: d.sensitivePaths, description: 'Paths the watcher never merges a change to, besides its built-in list; they add up over the layers.' },
+    trustedAuthors: { type: 'array', items: strings, default: d.trustedAuthors, description: 'Logins whose review text the watcher acts on and whose pull requests it may merge; they add up over the layers.' },
+    alerts: bool('false keeps the watcher from reading the repository\'s security alerts.', d.alerts),
+    resumeOnReply: bool('true lets your reply to a worker\'s question resume it.', d.resumeOnReply),
+    daysKept: whole(0, 365, 'The days the watcher keeps finished worktrees and their logs.', d.daysKept),
+    readyIssues: fields({ enabled: bool('true lets the watcher build the issues labelled ready.', d.readyIssues.enabled), label: { ...pattern(LABEL, 'The label that marks an issue ready.'), default: d.readyIssues.label } }, 'The issues the watcher builds on its own.'),
+    schedules: fields({
+      enabled: bool('false switches every scheduled run off.', d.schedules.enabled),
+      minRoom: whole(0, 100, 'The usage room in percent a scheduled run needs.', d.schedules.minRoom),
+      spacing: whole(0, 1440, 'The minutes between two scheduled starts.', d.schedules.spacing),
+      runs: fields(Object.fromEntries(Object.keys(RUN_TIMES).map((name) => [name, fields({
+        enabled: bool('true switches the run on.'),
+        time: fields({ on: bool('true starts it at its time.'), at: pattern(AT, AT_RULE) }, 'Its start time.'),
+        merges: fields({ on: bool('true starts it after a number of merges.'), count: whole(1, 1000, 'The merges that start it.') }, 'Its start after merges.'),
+        models: candidates(),
+      }, `The ${name} run.`)])), 'Each scheduled run.'),
+    }, 'The watcher\'s scheduled runs.'),
+    dispatchWorkflows: { type: 'array', items: pattern(WORKFLOW_FILE, 'A workflow file name, as snapshots.yml.'), default: d.dispatchWorkflows, description: 'The workflows the GitHub guard lets a session dispatch; they add up over the layers.' },
+    scoring: fields({ sample: whole(0, 100, 'The percent of finished jobs the judge grades.', d.scoring.sample), scorers: { type: 'array', items: strings, minItems: 1, uniqueItems: true, description: 'The rubric scorers the judge runs, by name; all of them when unset.' } }, 'The judge\'s grading.'),
+    bench: fields({
+      suites: { type: 'array', items: pattern(SUITE_NAME, 'A suite name.'), minItems: 1, uniqueItems: true, default: d.bench.suites, description: 'The suites a bench run takes.' },
+      k: whole(1, 99, 'The runs per task and configuration.', d.bench.k),
+      maxTokens: { type: 'integer', minimum: 1, description: 'The tokens one bench run may spend; no budget when unset.' },
+    }, 'What a bench run takes.'),
+    hosts: { type: 'array', items: { enum: [...AGENTS] }, uniqueItems: true, contains: { const: 'claude' }, default: d.hosts, description: 'The hosts a graded role runs on, claude among them; each needs a grades row.' },
+    grades: fields(Object.fromEntries(AGENTS.map((host) => [host, fields(Object.fromEntries(GRADES.map((g) => [g, { type: 'object', required: ['model'], properties: { model: { type: 'string' }, effort: { type: 'string' } } }])), `The ${host} model and effort of each grade.`)])), 'The model and effort of each grade per host, over the defaults.'),
+    pluginHost: { enum: [...PLUGIN_HOSTS], default: d.pluginHost, description: 'The host whose plugin install the cedarloom command runs.' },
+    usage: fields({ lines: fields(Object.fromEntries(WORKERS.map((host) => [host, fields(Object.fromEntries(Object.entries(USAGE_LINES).map(([w, pct]) => [w, { type: 'number', minimum: 1, maximum: 100, default: pct, description: `The used percent of the ${w} window at which the watcher starts no more workers.` }])), `The ${host} account's lines.`)])), 'The usage lines per host.') }, 'The usage of this machine\'s accounts.'),
+    caps: fields({
+      ...Object.fromEntries(METRICS.map((m) => [m, bool(`true stops a job at its ${m} cap.`, d.caps[m])])),
+      waits: { anyOf: [{ const: false }, whole(1, 168, 'Hours')], default: d.caps.waits, description: 'The hours of waits after which the watcher sets a job aside; false: never.' },
+      progress: bool('true stops a worker that makes no progress.', d.caps.progress),
+    }, 'The usage caps that stop a job.'),
+    maxWorkers: { anyOf: [{ const: 'auto' }, whole(1, MAX_WORKERS, 'Workers')], default: d.maxWorkers, description: 'The most workers the watcher runs at once on this machine.' },
+    maxOpenPullRequests: whole(1, MAX_OPEN, 'The most open pull requests per repository at which the watcher still starts a build.', d.maxOpenPullRequests),
+    workerPermissionMode: { enum: [...WORKER_MODES], default: d.workerPermissionMode, description: 'The permission mode a Claude worker runs in.' },
+    workers: fields({ plugins: { type: 'array', items: pattern(PLUGIN_ID, 'A plugin id, <name>@<marketplace>.'), description: 'The plugins a Claude worker loads besides CedarLoom.' } }, 'What a worker loads.'),
+    session: { anyOf: [{ enum: [...PROVIDERS] }, pattern(ABSOLUTE, 'The absolute path of a session provider command.')], default: d.session, description: 'Where the watcher runs a worker\'s session.' },
+    terminalCommand: { type: 'array', items: strings, minItems: 1, description: 'The command that opens a terminal, the program first; the platform default when unset.' },
+    worktreesBesideClone: bool('true puts worker worktrees beside the clone.', d.worktreesBesideClone),
+    allowRemovals: bool('true lets a session remove issues and their requirements without your consent.', d.allowRemovals),
+    scheduleHours: whole(1, 168, 'The hours a scheduled run runs before the watcher stops it.', d.scheduleHours),
+    sessionHours: whole(1, 168, 'The hours a pull request with cl:session and no worker keeps the label.', d.sessionHours),
+    watch: fields({
+      owners: keyed(LOGIN, fields({ ...entry, repos: keyed(REPOSITORY, repoEntry, 'Its repositories with settings of their own.') }, 'A watched owner.'), 'The owners whose repositories the watcher polls, by login.'),
+      repos: keyed(REPOSITORY, repoEntry, 'The repositories the watcher polls, by owner/repo.'),
+      paused: { type: 'array', items: pattern(REPOSITORY, 'A repository as owner/repo.'), uniqueItems: true, description: 'The repositories where the watcher starts and merges nothing.' },
+      cleanupTime: { ...pattern(/^([01]\d|2[0-3]):[0-5]\d$/, 'The daily cleanup\'s time, HH:MM.'), default: d.watch.cleanupTime },
+      logLevel: { enum: [...LEVELS], default: d.watch.logLevel, description: 'The watcher\'s log level.' },
+      logDays: whole(7, 365, 'The days the watcher keeps its log and task records.', d.watch.logDays),
+    }, 'What the watcher polls and how it logs.'),
+    notify: fields({ ntfy: pattern(/^https:\/\//, 'The https URL of an ntfy topic.'), heartbeat: pattern(/^https:\/\//, 'The https ping URL of a heartbeat check.') }, 'Where the watcher sends notifications.'),
+    containerEngine: { enum: ['podman'], description: 'The container engine whose failure holds the watcher\'s starts.' },
+  };
+  forms['repos'] = keyed(REPOSITORY, fields(Object.fromEntries(REPO_KEYS.map((k) => [k, forms[k] ?? {}])), 'A repository\'s settings.'), 'The local config: each repository\'s settings, by owner/repo.');
+  const effects: Record<string, Effect[]> = {
+    ...EFFECTS,
+    features: [...new Set(Object.keys(FEATURES).flatMap((k) => EFFECTS[`features.${k}`] ?? []))],
+    repos: [...new Set(REPO_KEYS.flatMap((k) => EFFECTS[k] ?? []))],
+  };
+  const keys = [...new Set([...USER_KEYS, ...REPO_KEYS, ...PROJECT_KEYS])].filter((k) => k !== '$schema');
+  const named = [...keys, ...Object.keys(FEATURES).map((k) => `features.${k}`)];
+  for (const key of Object.keys(effects)) if (!named.includes(key)) throw new Refused(`--schema: EFFECTS names ${key}, which no layer takes`);
+  const properties = Object.fromEntries(keys.map((key) => {
+    const own = PROJECT_KEYS.includes(key) ? project.properties[key] : undefined;
+    if (PROJECT_KEYS.includes(key) && !own) throw new Refused(`--schema: cedarloom.schema.json has no ${key}`);
+    const form = USER_KEYS.includes(key) ? forms[key] : { $ref: `#/$defs/project/properties/${key}` };
+    if (!form) throw new Refused(`--schema: no definition of ${key}`);
+    return [key, {
+      ...form,
+      'x-scopes': [...(USER_KEYS.includes(key) ? ['user'] : []), ...(REPO_KEYS.includes(key) ? ['local'] : []), ...(PROJECT_KEYS.includes(key) ? ['project'] : [])],
+      ...(effects[key]?.length ? { 'x-effect': effects[key] } : {}),
+      ...(own && USER_KEYS.includes(key) ? { 'x-project': { $ref: `#/$defs/project/properties/${key}` } } : {}),
+    }];
+  }));
+  for (const key of Object.keys(forms)) if (!keys.includes(key)) throw new Refused(`--schema: a definition of ${key}, which no layer takes`);
+  const defs = Object.fromEntries(Object.entries(project).filter(([k]) => !['$schema', '$id', 'title'].includes(k)));
+  return { $schema: project['$schema'], title: 'CedarLoom config', description: 'Every key of the user config, a repository\'s section in it (local) and the project config.', type: 'object', $defs: { project: defs }, properties };
 }
 
 // Compared as real paths, so the command line also runs through a symlinked folder.
