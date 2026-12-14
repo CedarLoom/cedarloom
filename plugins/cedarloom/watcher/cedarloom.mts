@@ -370,21 +370,21 @@ const loader = (args: string[], input?: string) => JSON.parse(exec(process.execP
 const comment = (repo: string, n: number, body: string) => ghRun(['pr', 'comment', String(n), '-R', repo, '--body-file', '-'], agentPost(body));
 // The REST call creates the label when the repository has none of that name.
 const label = (repo: string, n: number) => gh('api', '-X', 'POST', `repos/${repo}/issues/${n}/labels`, '-f', `labels[]=${NEEDS_OWNER}`);
-// Why the watcher labelled a pull request needs-owner: when, the line it logged for it and, for a worker it stopped past its usage cap,
-// that cap's metric, else null.
-type Owned = { at: string; reason: string; cap: Metric | null };
-// owner.json as it is, rewritten with change; a file that cannot be read starts empty, one that cannot be written is logged.
+// Why the watcher labelled a pull request needs-owner: the line it logged for it and, for a worker it stopped past its usage cap, that
+// cap's metric, else null.
+type Owned = { reason: string; cap: Metric | null };
+// owner.json, rewritten with change; one that cannot be read or written is logged and left as it is.
 // shortcut: an entry stays once its pull request merges or closes; drop those once owner.json grows large.
 const owned = (change: (all: Record<string, Owned>) => void) => {
-  let all: Record<string, Owned> = {};
-  try { all = readJson<Record<string, Owned>>(OWNED, {}); } catch { /* starts empty */ }
+  let all: Record<string, Owned>;
+  try { all = readJson<Record<string, Owned>>(OWNED, {}); } catch (e) { log(`owner.json not read, not changed: ${message(e)}`, 'error'); return; }
   change(all);
   try { writeJson(OWNED, all); } catch (e) { log(`owner.json not written: ${message(e)}`, 'error'); }
 };
 // A pull request goes to the owner: needs-owner, then its reason in owner.json.
 const ownerLabel = (repo: string, n: number, reason: string, cap: Metric | null = null) => {
   label(repo, n);
-  owned((all) => { all[key(repo, n)] = { at: new Date().toISOString(), reason, cap }; });
+  owned((all) => { all[key(repo, n)] = { reason, cap }; });
 };
 const unlabel = (repo: string, n: number) => {
   gh('api', '-X', 'DELETE', `repos/${repo}/issues/${n}/labels/${NEEDS_OWNER}`);
@@ -1023,7 +1023,7 @@ function pollAlerts(repo: string, clone: () => string, base: string, open: OpenP
         writeJson(ALERTS, now);
         poll.running.add(live(job));
         note(poll, at, `fix worker started for ${group.map((a) => `#${a.number}`).join(', ')} on ${branch}${issue === undefined ? '' : `, again after owner issue #${issue} was closed`}`);
-      } catch (e) { hold(`fix not started: ${message(e)}`); }
+      } catch (e) { hold(`fix not started: ${message(e)}`, null); }
     });
   }
   // An urgent alert's owner issue closed REOPEN_DAYS ago reopens with one comment. Reopen first: a failed reopen posts nothing and is
@@ -1165,8 +1165,9 @@ type Poll = Memory & { begun: number; cfg: Config; jobs: Job[]; caps: Caps; runn
 // An issue the owner's queue starts this poll, as pollIssues reads an issue, with the position of its queue entry.
 type Queued = { number: number; title: string; labels: { name: string }[]; createdAt: string; updatedAt: string; body: string; queued: number };
 // A start for startAll: tier, age and queued as order.mts reads them; at, its log key; number and title, of its issue or pull request
-// (a red fix's owner issue, an alert), for order.json; run starts it, or tells hold why it is held.
-type Queuing = Start & { repo: string; at: string; number?: number; title: string; run: (hold: (why: string) => void) => void };
+// (a red fix's owner issue, an alert), for order.json; run starts it, or tells hold why it is held, or with notHeld null why it did not
+// start without being held.
+type Queuing = Start & { repo: string; at: string; number?: number; title: string; run: (hold: (why: string, notHeld?: null) => void) => void };
 const queue = (poll: Poll, s: Omit<Queuing, 'priority' | 'tier' | 'age' | 'run'> & { tier?: number; age?: string }, run: Queuing['run']) => {
   poll.starts.push({ tier: 0, age: '', ...s, priority: priorityOf(poll.cfg.watch, s.repo, poll.committed.get(s.repo.toLowerCase())), run });
 };
@@ -1181,11 +1182,12 @@ function startAll(poll: Poll) {
   let before: string | undefined;
   const ran = startInOrder(poll.starts, (s) => {
     let held: string | null = null, failed: string | null = null;
+    let kind: Hold | null = s.work === 'red' ? 'merges' : 'start';
     if (ghRun.paused()) {
       if (s.work === 'ready') poll.issuesRead.delete(s.queued === undefined ? s.repo.toLowerCase() : QUEUE_READ);
       held = `held: GitHub calls paused ${ghRun.why()}, it waits for the next poll`;
-    } else try { s.run((why) => { held = why; }); } catch (e) { failed = message(e); note(poll, s.at, failed, 'error'); }
-    if (held && poll.seen.get(s.at) !== held) log(`${s.at}: ${held}${before ? `, behind ${before}` : ''}`, 'info', s.work === 'red' ? 'merges' : 'start');
+    } else try { s.run((why, notHeld) => { held = why; if (notHeld === null) kind = null; }); } catch (e) { failed = message(e); note(poll, s.at, failed, 'error'); }
+    if (held && poll.seen.get(s.at) !== held) log(`${s.at}: ${held}${before ? `, behind ${before}` : ''}`, 'info', kind);
     // An issue's first hold in this watcher run starts its queued phase (tasks.mts takes the first); its claim clears seen.
     if (held && s.work === 'ready' && s.number !== undefined && !poll.seen.has(s.at)) record({ event: 'queued', at: new Date().toISOString(), repo: s.repo, issue: s.number, pr: null }, s.at);
     if (held) poll.seen.set(s.at, held);
@@ -1874,17 +1876,17 @@ function pollIssues(repo: string, clone: () => string, base: string, head: strin
       // Read again as it starts: its text, author and state now, not those of the listing.
       const item = JSON.parse(gh('api', `repos/${repo}/issues/${n}`)) as Item & { number: number; title: string; state: string; labels: { name: string }[]; repository_url: string; pull_request?: unknown };
       // A transferred issue redirects to its new repository, whose trust this read does not decide.
-      if (item.pull_request !== undefined || item.number !== n || item.state !== 'open' || !item.repository_url.toLowerCase().endsWith(`/repos/${repo.toLowerCase()}`)) return hold(`not started: it is no longer an open issue of ${repo}`);
+      if (item.pull_request !== undefined || item.number !== n || item.state !== 'open' || !item.repository_url.toLowerCase().endsWith(`/repos/${repo.toLowerCase()}`)) return hold(`not started: it is no longer an open issue of ${repo}`, null);
       // Its labels now: a session that claimed it, the owner who took it or took its label off since the listing holds it.
       const has = item.labels.map((l) => l.name.toLowerCase());
       const claimed = [SESSION, NEEDS_OWNER].find((l) => has.includes(l));
-      if (claimed || (issue.queued === undefined && !has.includes(ready.toLowerCase()))) return hold(`not started: ${claimed ? `it has ${claimed}` : `it no longer has ${ready}`}`);
+      if (claimed || (issue.queued === undefined && !has.includes(ready.toLowerCase()))) return hold(`not started: ${claimed ? `it has ${claimed}` : `it no longer has ${ready}`}`, null);
       const comments = lines<Item>('api', '--paginate', `repos/${repo}/issues/${n}/comments`, '--jq', '.[]');
       // A retry continues the branch its retried worker pushed, also after the issue's title or labels changed, while it is there.
       const pushed = retriedBranch(comments, poll.self ?? '', n);
       const kept = pushed !== undefined && headOf({ repo, branch: pushed }) !== null ? pushed : undefined;
       const brief = workerBrief({ repo, number: n, title: item.title, labels: item.labels.map((l) => l.name), base, issue: item, comments, trusted, template: readFileSync(WORKER, 'utf8'), kept, facts: factsOf(cfg, now) });
-      if (!brief) return hold(`not started: ${bodyToOwner(repo, n, item, ready, issue.queued !== undefined)}`);
+      if (!brief) return hold(`not started: ${bodyToOwner(repo, n, item, ready, issue.queued !== undefined)}`, null);
       // Else the issue's branch, continued where an earlier worker pushed it; a new branch starts from the default branch.
       const fresh = kept === undefined && headOf({ repo, branch: brief.branch }) === null;
       const job = startWorker(clone(), brief.text, { repo, branch: brief.branch, issue: n, ready, files: candidate.files, ...(issue.queued === undefined ? {} : { queued: true }) }, fresh ? base : undefined, now, poll);
@@ -2034,7 +2036,7 @@ function queueRun(poll: Poll, { repo, run, at, clone, base, build, schedules: { 
       const job = startWorker(clone(), text, { repo, branch: `cedarloom/${run}`, schedule: run }, base, room, poll);
       poll.running.add(live(job));
       note(poll, at, `started ${job.job} by ${by}`);
-    } catch (e) { hold(`not started, runs again on its next trigger: ${message(e)}`); }
+    } catch (e) { hold(`not started, runs again on its next trigger: ${message(e)}`, null); }
   });
 }
 

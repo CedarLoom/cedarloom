@@ -580,8 +580,8 @@ test('cli: overview joins the watcher\'s jobs, notes and needs-owner reasons wit
     note('o/r main', 'red at abc1234, merges held, owner issue #10', 'merges'),
   ]));
   writeFileSync(join(state, 'owner.json'), JSON.stringify({
-    'o/r#3': { at: '2026-12-09T07:00:02.000Z', reason: 'needs-owner: 6 follow-ups ran and still a failed check', cap: null },
-    'o/r#6': { at: '2026-12-09T07:00:03.000Z', reason: 'worker f2 stopped at its cap', cap: 'outputTokens' },
+    'o/r#3': { reason: 'needs-owner: 6 follow-ups ran and still a failed check', cap: null },
+    'o/r#6': { reason: 'worker f2 stopped at its cap', cap: 'outputTokens' },
   }));
   const open = (n, repo, title, labels, comments) => ({ number: n, title, url: `https://github.com/${repo}/pull/${n}`, repository: { nameWithOwner: repo }, mergeStateStatus: 'BLOCKED', labels: { nodes: labels.map((name) => ({ name })) }, commits: { nodes: [{ commit: { statusCheckRollup: { state: 'FAILURE' } } }] }, comments: { nodes: comments } });
   const followUp = (login, n) => ({ author: { login }, body: `CedarLoom follow-up ${n} of 6 at ${'a'.repeat(40)}: CI red: checks. A worker is on it.` });
