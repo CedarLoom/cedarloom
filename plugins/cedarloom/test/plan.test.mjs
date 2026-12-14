@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { acceptPlan, checkItem, filePlan, items, planBody } from '../plan.mts';
+import { acceptPlan, checkItem, filePlan, items, planBody } from '../watcher/plan.mts';
 
 const item = (key, fields = {}) => ({ key, title: `Title ${key}`, why: `why ${key}`, impact: `impact ${key}`, evidence: `evidence ${key}`, removal: false, body: `Body ${key}`, ...fields });
 

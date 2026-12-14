@@ -6,10 +6,10 @@ import { homedir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { originRepo, Refused, REPO_NAME } from './core/config.mts';
-import { stateFolder } from './core/state.mts';
-import { holds, parsed, readLog } from './watcher/log.mts';
-import { read, type Event } from './watcher/tasks.mts';
+import { originRepo, Refused, REPO_NAME } from '../core/config.mts';
+import { stateFolder } from '../core/state.mts';
+import { holds, parsed, readLog } from '../watcher/log.mts';
+import { read, type Event } from '../watcher/tasks.mts';
 
 const KINDS = ['failure', 'correction', 'rule blocked work', 'waste'];
 const SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/;

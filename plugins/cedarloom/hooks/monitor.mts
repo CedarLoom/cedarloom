@@ -11,7 +11,7 @@ const loaded = await hookConfig('monitor');
 const monitor = 'warning' in loaded ? undefined : loaded.settings.monitor;
 if (monitor && !monitor.scripts && !monitor.mishaps) process.exit(0);
 
-const command = `node ${JSON.stringify(fileURLToPath(new URL('../mishap.mts', import.meta.url)))}`;
+const command = `node ${JSON.stringify(fileURLToPath(new URL('../monitor/mishap.mts', import.meta.url)))}`;
 const line = `Mishap log (CedarLoom): record a failure, a correction from the user, a rule or guard that blocked legitimate work, or waste over about 10 extra tool calls, 15 minutes or 50k tokens, with \`${command} add --slug <cause> --kind <kind> --cost <cost> --who <who> --text <text>\`. The same script's \`list\` shows the known causes to reuse, \`--help\` the rules.`;
 
 const { hook_event_name: event, session_id: session, cwd } = JSON.parse(readFileSync(0, 'utf8')) as { hook_event_name: string; session_id?: unknown; cwd?: unknown };

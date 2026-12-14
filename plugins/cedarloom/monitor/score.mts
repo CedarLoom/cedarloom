@@ -12,12 +12,12 @@ import { homedir, tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { gitProgram, program } from './core/git.mts';
-import { agent, type Agent } from './providers/agent/contract.mts';
-import { scorerOf, type Scorer } from './lint.mts';
-import { originRepo, plainFile, projectFolder, resolveConfig, runGit, userFolder } from './core/config.mts';
-import { stateFolder } from './core/state.mts';
-import { read, since as sinceOf } from './watcher/tasks.mts';
+import { gitProgram, program } from '../core/git.mts';
+import { agent, type Agent } from '../providers/agent/contract.mts';
+import { scorerOf, type Scorer } from '../lint.mts';
+import { originRepo, plainFile, projectFolder, resolveConfig, runGit, userFolder } from '../core/config.mts';
+import { stateFolder } from '../core/state.mts';
+import { read, since as sinceOf } from '../watcher/tasks.mts';
 
 const SCORERS = fileURLToPath(new URL('scorers', import.meta.url));
 const SESSION = /^[\w-]{1,100}$/;

@@ -12,7 +12,7 @@ import { parseArgs } from 'node:util';
 import { program } from '../../core/git.mts';
 import { stateFolder } from '../../core/state.mts';
 import { byAgent } from '../../watcher/thread.mjs';
-import { checkItem, filePlan, ghCli, items, plans, type Gh, type Item } from '../../plan.mts';
+import { checkItem, filePlan, ghCli, items, plans, type Gh, type Item } from '../../watcher/plan.mts';
 import { sh } from '../../watcher/policy.mjs';
 import { publicProblem } from '../../watcher/analyze.mts';
 import { findings, read, since, type Event } from '../../watcher/tasks.mts';

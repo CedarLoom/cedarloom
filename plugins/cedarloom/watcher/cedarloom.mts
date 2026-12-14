@@ -45,12 +45,12 @@ import { applied, capOf, keysOf, next as nextCap, overrides, parse as parseCaps,
 import { CAPS as DEFAULT_CAPS, capsOf, measure as usageOf, NAMES, onOf, stallOf, type Metric, type Metrics } from './metrics.mts';
 import { closing, read as readTasks, since as sinceOf, tokensOf, within, type Calls, type Event, type Interval, type Outcome, type Reason, type Tokens, type WaitCause } from './tasks.mts';
 import { begun, claudeModels, keptOf, leftover, nextRun, withModels, type Kind as LeftoverKind } from './leftover.mts';
-import { ofSplit, userSuite, withModel, type Suite } from '../bench.mts';
-import { judges as judgesOf } from '../score.mts';
+import { ofSplit, userSuite, withModel, type Suite } from '../bench/bench.mts';
+import { judges as judgesOf } from '../monitor/score.mts';
 import { CHANGE_PAGE, issueChange, kept, mergesSince, REPORTS, runBrief, runReport, RUNS, runTitle, scheduled, spacingHold, trigger, type Kept, type Run, type Schedules } from './schedules.mts';
-import { acceptedPlans, acceptPlan, PLAN_ACCEPTED } from '../plan.mts';
+import { acceptedPlans, acceptPlan, PLAN_ACCEPTED } from './plan.mts';
 import { ANALYZE_AT, ANALYZE_REPO, analyzeBrief, analyzeDue, analyzes, draftBody, PLAN, skipped, toFile, type Cause, type OpenIssue } from './analyze.mts';
-import { folder as mishapFolder } from '../mishap.mts';
+import { folder as mishapFolder } from '../monitor/mishap.mts';
 import { adoptRed, brief, BYPASS, capDefault, mergeConflicts, moreOf, defaultComment, FROM_BACKLOG, CAPPED, capStopped, changedOwners, codeOwners, conflicted, countLine, decide, failedStep, fenced, checkKey, greenWait, headState, held, heldThreads, infraReruns, isRed, labelComment, mergeComment, NEEDS_OWNER, NO_TRY, OUT_OF_TIME, PAUSED, POLL, QUESTION, questionComment, QUICK_MINUTES, rateGate, redBrief, releaseComment, reruns, reviewers, rulesetTeams, mergeHold, ownerFiles, SESSION, sessionEnd, skipReason, staleSession, NOT_PASSED, pace, WORKTREE_MINUTES, stepLog, wantsReview, watchable, workerEnd, type Budget, type Decision, type DefaultHead, type Green, type PushOnly, type Listed, type Pr, type RequiredReviewer, type RunJob, type StepLog, type Text, type Thread, type Trust, type WorkflowRun, type ComparedFile } from './watch.mts';
 
 // pr: its pull request, for a fix worker once it opened one; alerts: the alert keys a fix worker fixes; red: the red default branch
@@ -131,7 +131,7 @@ const SELF = fileURLToPath(import.meta.url);
 const WORKER = fileURLToPath(new URL('../instructions/worker.md', import.meta.url));
 // The config loader, run as a command for each read.
 const LOADER = fileURLToPath(new URL('../core/config.mts', import.meta.url));
-const MISHAP = fileURLToPath(new URL('../mishap.mts', import.meta.url));
+const MISHAP = fileURLToPath(new URL('../monitor/mishap.mts', import.meta.url));
 const KAIZEN = fileURLToPath(new URL('../skills/kaizen/kaizen.mts', import.meta.url));
 const WORKFLOW = fileURLToPath(new URL('../skills/workflow/SKILL.md', import.meta.url));
 const COMMIT = /^[0-9a-f]{40}$/;
@@ -291,7 +291,7 @@ export function bypassMerged(c: Taken, body: string, said: (e: unknown) => void)
 function chose(c: Taken, url: string | null) {
   try { append(CHOICES, choiceOf(c, url)); } catch (e) { log(`${c.repo}#${c.n}: default taken not recorded: ${message(e)}`, 'error'); }
 }
-const SCAN = fileURLToPath(new URL('../scan.mts', import.meta.url));
+const SCAN = fileURLToPath(new URL('../monitor/scan.mts', import.meta.url));
 // The tokens of job's sessions per agent, model and account, the ids of those sessions and their failed and repeated tool calls (null
 // with features.scores off), as the usage scan reads them from the transcripts of its worktree since it started, on its agent where the
 // watcher started it, and the tokens of the external reviewers below its temporary folder, on any agent, as reviewer rows; all unreadable, said with why (say, the log by default), where its status named no worktree, the scan refuses (monitor.scripts off, say) or finds
@@ -2349,7 +2349,7 @@ function endRun(job: Job & { schedule: Run }, s: Status): string {
 // plain.mts reads them).
 type LeftoverRun = { kind: LeftoverKind; suite: string | null; model: string | null; pid: number; started: string };
 const MODELS = fileURLToPath(new URL('../core/models.json', import.meta.url));
-const BENCH = fileURLToPath(new URL('../bench.mts', import.meta.url)), SCORE = fileURLToPath(new URL('../score.mts', import.meta.url));
+const BENCH = fileURLToPath(new URL('../bench/bench.mts', import.meta.url)), SCORE = fileURLToPath(new URL('../monitor/score.mts', import.meta.url));
 // The wrapper of a leftover run, which stops it at its 7-day reset, and the last line of leftover.log, which it writes with the
 // script's exit status.
 const LEFTOVER_RUN = fileURLToPath(new URL('leftover-run.mts', import.meta.url));

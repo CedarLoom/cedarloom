@@ -1,18 +1,18 @@
 // Plan issues (docs/plugins.md#plan-issues): an automated backlog or kaizen run files at most one issue for the owner, a numbered
 // checklist of its proposals; the owner accepts items, and `accept`, a script with no model, files only those as ordinary issues.
-// Usage: node plan.mts accept <owner/repo> <number> [--ready <label>]
+// Usage: node watcher/plan.mts accept <owner/repo> <number> [--ready <label>]
 // Exit 0 ok, 1 refused or failed, 2 usage error.
 import { execFileSync } from 'node:child_process';
 import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { program } from './core/git.mts';
-import { agentPost, byAgent } from './watcher/thread.mjs';
-import { trusts, writers } from './watcher/precheck.mjs';
-import { resolveConfig } from './core/config.mts';
-import { ready } from './skills/workflow/text.mts';
-import { PLAN } from './watcher/analyze.mts';
-import { FROM_BACKLOG, FROM_IMPROVE, NEEDS_OWNER, PLAN_TITLE } from './watcher/watch.mts';
+import { program } from '../core/git.mts';
+import { agentPost, byAgent } from './thread.mjs';
+import { trusts, writers } from './precheck.mjs';
+import { resolveConfig } from '../core/config.mts';
+import { ready } from '../skills/workflow/text.mts';
+import { PLAN } from './analyze.mts';
+import { FROM_BACKLOG, FROM_IMPROVE, NEEDS_OWNER, PLAN_TITLE } from './watch.mts';
 
 // The owner's label that accepts a plan; the guard refuses a session that sets it (hooks/github-guard).
 export const PLAN_ACCEPTED = 'cl:plan-accepted';
@@ -82,7 +82,7 @@ export function planBody(list: (Stored & { ticked?: boolean })[]): string {
   const head = [
     `Proposals of automated runs. Nothing changed yet, and nothing is filed for an item until you accept it.`,
     '',
-    `To accept: tick the items you accept, or comment \`accept 1,3\` or \`accept all\`; then add the label \`${PLAN_ACCEPTED}\`. The watcher (or \`node plan.mts accept\`) then files each accepted item as its own issue and closes this plan as completed; the other items are dropped and not proposed again. To drop them all, close this issue.`,
+    `To accept: tick the items you accept, or comment \`accept 1,3\` or \`accept all\`; then add the label \`${PLAN_ACCEPTED}\`. The watcher (or \`node watcher/plan.mts accept\`) then files each accepted item as its own issue and closes this plan as completed; the other items are dropped and not proposed again. To drop them all, close this issue.`,
     '',
     `An item marked removal closes issues or drops Done when items: its issue still needs your \`cl:removal-ok\` on each issue it removes.`,
   ];
@@ -235,7 +235,7 @@ export function ghCli(): Gh {
 
 const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } };
 if (isMain()) {
-  const usage = 'usage: node plan.mts accept <owner/repo> <number> [--ready <label>]';
+  const usage = 'usage: node watcher/plan.mts accept <owner/repo> <number> [--ready <label>]';
   try {
     const { values, positionals: [command, repo, number] } = parseArgs({ allowPositionals: true, options: { ready: { type: 'string' } } });
     if (command !== 'accept' || !repo || !/^[\w-]+\/[\w.-]+$/.test(repo) || !/^[1-9]\d*$/.test(number ?? '')) { console.error(usage); process.exit(2); }
