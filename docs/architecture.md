@@ -103,7 +103,7 @@ Each step names the part that takes it.
 3. **Brief.** The watcher reads the issue's trusted text and fills the [worker brief](../plugins/cedarloom/instructions/worker.md) in code (`watcher/ready.mts`). An issue whose body's author is not trusted starts nothing.
 4. **Worker.** The watcher starts one build worker per issue with the adapter's `start` and claims the issue with `cl:session`. The adapter creates a worktree on a new branch and runs the host's CLI with the prompt to read `.cedarloom/brief.md`.
 5. **Build and review.** The worker follows the [workflow skill](workflow.md): it writes the risk line, builds, has fresh `review` agents check the diff, and fixes their findings in at most two rounds, each fix reviewed by the reviewers that raised them. A critical change also gets a spec whose acceptance rows the review marks met or not met.
-6. **Pull request.** The worker runs the project's gate, pushes and opens a pull request that closes the issue. It parks the pull request as a `cl:parked` draft when another open one changes the same hot file. Then it writes `.cedarloom/result.json` and ends: the watcher's follow-ups own red CI and review threads.
+6. **Pull request.** The worker runs the project's gate, pushes and opens a pull request that closes the issue. Then it writes `.cedarloom/result.json` and ends: the watcher's follow-ups own red CI and review threads.
 7. **Track.** The watcher reads each worker's `status` on each poll and posts a worker's question on its pull request with `needs-owner`. A worker that ends without a pull request gives its issue to the owner with a comment that says why; where `ownerAsk` allows, a run that failed outside its work gets one retry first ([Owner asks](watcher-config.md#owner-asks)).
 8. **Follow up.** Each poll, the watcher checks the pull request. A failed check, a conflict, unsigned commits, a trusted change request or a review bot's thread starts a one-shot follow-up worker, again for each new one until the pull request merges. A safety stop against fix loops hands it to the owner with `needs-owner` and a comment that says why ([Follow-ups](watcher-follow-ups.md#follow-ups)).
 9. **Merge.** Where `merge` is on, the watcher squash-merges once every check is green, GitHub reports the merge state `CLEAN`, the default branch is not red and the head is green 3 minutes or more after the watcher first saw it. It refuses a change to a [sensitive path](watcher-follow-ups.md#sensitive-paths) or a weakened test with `needs-owner`; you merge those.
@@ -145,7 +145,7 @@ CedarLoom keeps its state in files and on GitHub, never in a running process alo
 | Away state | `ask/all.json` and one file per Claude Code process in the plugin's data folder ([Terminal questions](plugins.md#terminal-questions)) | the away hook |
 | Questions | issues labeled `cl:needs-human`, and the clone's `.cedarloom/questions/` ([Questions and away](questions.md)) | sessions while you are away |
 | Mishap log | `$XDG_STATE_HOME/cedarloom/mishaps`, or `monitor.folder` ([Mishap log](plugins.md#mishap-log)) | sessions with `monitor.mishaps` on |
-| Pull request state | GitHub: the labels `cl:session`, `needs-owner`, `cl:ready`, `cl:p<n>` and `cl:parked`, and the watcher's `CedarLoom follow-up` comments, which it counts | the watcher, the workers and you |
+| Pull request state | GitHub: the labels `cl:session`, `needs-owner`, `cl:ready` and `cl:p<n>`, and the watcher's `CedarLoom follow-up` comments, which it counts | the watcher, the workers and you |
 
 `~/.config`, `~/.local/state` and `~/.local/share` stand in where an `XDG_` variable is unset or not absolute.
 
@@ -162,7 +162,7 @@ flowchart LR
   project -- "a user-only key or a wrong value" --> refused["Refused whole"]
 ```
 
-The lists `trustedAuthors`, `sensitivePaths` and `hotFiles` add up over the layers, and `dispatchWorkflows` over the user and local config. `merge`, `alerts`, `resumeOnReply` and the `readyIssues` and `schedules` switches are off once any layer switches them off, and `merge` is on only where the user or local config turns it on. A project config's model role keeps the earlier layers' candidates on each host it does not name ([Model map](plugins.md#model-map)). Every other key comes from the last layer that sets it. A project config cannot switch a feature off, turn `merge` on, raise a limit or the repository priority, or switch on ready issues or a scheduled run. An unknown key there is ignored and logged.
+The lists `trustedAuthors` and `sensitivePaths` add up over the layers, and `dispatchWorkflows` over the user and local config. `merge`, `alerts`, `resumeOnReply` and the `readyIssues` and `schedules` switches are off once any layer switches them off, and `merge` is on only where the user or local config turns it on. A project config's model role keeps the earlier layers' candidates on each host it does not name ([Model map](plugins.md#model-map)). Every other key comes from the last layer that sets it. A project config cannot switch a feature off, turn `merge` on, raise a limit or the repository priority, or switch on ready issues or a scheduled run. An unknown key there is ignored and logged.
 
 ## Trust boundaries
 

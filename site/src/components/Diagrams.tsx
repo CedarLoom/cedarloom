@@ -196,7 +196,7 @@ export function StartDecision(): ReactNode {
 export function ConfigScopes(): ReactNode {
   return (
     <Flow
-      caption="Each layer over the one before. trustedAuthors, sensitivePaths and hotFiles add up; a project config cannot switch a feature off, turn merge on or raise a limit."
+      caption="Each layer over the one before. trustedAuthors and sensitivePaths add up; a project config cannot switch a feature off, turn merge on or raise a limit."
       steps={[
         {icon: 'plan', title: 'Defaults', text: "The plugin's models.json and each key's default."},
         {icon: 'person', title: 'User config', text: 'This machine, in ~/.config/cedarloom; the only home of user-only keys.'},
