@@ -1005,6 +1005,63 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/watcher/cap': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          'application/json': components['schemas']['CapChangeInput'];
+        };
+      };
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['CommandOutput'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ApplyRefusal'];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/overview': {
     parameters: {
       query?: never;
@@ -2549,6 +2606,12 @@ export interface components {
         started: string;
         status: string;
         job: string;
+        metrics?: {
+          tokens?: {
+            used: number | null;
+            cap: number | null;
+          };
+        };
       }[];
       pullRequests: {
         repo: string;
@@ -2561,6 +2624,8 @@ export interface components {
         watcher: string | null;
         followUps: number | null;
         needsOwner: string | null;
+        /** @default false */
+        capped: boolean;
       }[];
       merged: {
         repo: string;
@@ -3045,6 +3110,10 @@ export interface components {
       issue: string;
       /** @enum {string} */
       to: 'top' | 'bottom';
+    };
+    CapChangeInput: {
+      task: string;
+      value: number | ('x2' | 'unlimited');
     };
     SessionExchangeInput: {
       token: string;
@@ -4045,6 +4114,12 @@ export interface components {
         started: string;
         status: string;
         job: string;
+        metrics?: {
+          tokens?: {
+            used: number | null;
+            cap: number | null;
+          };
+        };
       }[];
       pullRequests: {
         repo: string;
@@ -4057,6 +4132,8 @@ export interface components {
         watcher: string | null;
         followUps: number | null;
         needsOwner: string | null;
+        /** @default false */
+        capped: boolean;
       }[];
       merged: {
         repo: string;
@@ -4541,6 +4618,10 @@ export interface components {
       issue: string;
       /** @enum {string} */
       to: 'top' | 'bottom';
+    };
+    CapChange: {
+      task: string;
+      value: number | ('x2' | 'unlimited');
     };
     SessionExchange: {
       token: string;

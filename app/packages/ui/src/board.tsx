@@ -5,6 +5,8 @@ import { Hand } from 'lucide-react';
 import type { ReactNode } from 'react';
 import type { Api } from './api.ts';
 import { StatusBadge } from './badge.tsx';
+import { CapBar } from './cap-bar.tsx';
+import { CapChange } from './cap-change.tsx';
 import { WithFindings } from './findings.tsx';
 import { type Answer, Load } from './load.tsx';
 import { text } from './message.ts';
@@ -12,6 +14,7 @@ import type { components } from './openapi.d.ts';
 import { Scoped } from './repo-scope.tsx';
 import { ShowAll } from './show-all.tsx';
 import { itemOf, workText } from './starts.tsx';
+import { tokensText } from './task-format.ts';
 import { When } from './when.tsx';
 import {
   type BlockedCard,
@@ -21,6 +24,7 @@ import {
   type ReadyCard,
   type ReviewCard,
   repoHue,
+  type Usage,
   type WorkBoard,
   workBoard,
 } from './work-board.ts';
@@ -105,25 +109,44 @@ const Blocked = ({ card }: { card: BlockedCard }): ReactNode => (
   </Card>
 );
 
-// A coordinator's card lists each of its issues as its own link.
-const Progress = ({ card }: { card: ProgressCard }): ReactNode => (
-  <Card repo={card.repo} label={`${card.repo}${card.items.map(({ number }) => ` #${String(number)}`).join('')}`}>
-    {card.items.map((item) => (
-      <TitleLink key={item.url} item={item} />
-    ))}
-    <Meta>
-      <StatusBadge kind="job" status={card.status}>
-        {text('ui.job.status', { key: card.status.replaceAll('-', '_'), status: card.status })}
-      </StatusBadge>
-      <Chip>{workText(card.kind)}</Chip>
-    </Meta>
-    <Text size="xs" c="dimmed">
-      {text('ui.column', { column: 'started' })} <When time={card.started} />
-    </Text>
-  </Card>
-);
+// A job's tokens against its cap: a meter where both are known, else the tokens and the cap in words.
+const Tokens = ({ job, tokens: { used, cap } }: { job: string; tokens: Usage }): ReactNode => {
+  const value = text('ui.board.tokens', { used: tokensText(used), cap: cap === null ? null : tokensText(cap) });
+  return (
+    <Group gap="xs" wrap="nowrap">
+      {used !== null && cap !== null && (
+        <CapBar used={used} cap={cap} label={text('ui.board.tokens-meter', { job })} value={value} />
+      )}
+      <Text size="xs">{value}</Text>
+    </Group>
+  );
+};
 
-const Review = ({ card }: { card: ReviewCard }): ReactNode => (
+// A coordinator's card lists each of its issues as its own link; a job of an issue or pull request takes a new cap.
+const Progress = ({ card, client }: { card: ProgressCard; client: Api }): ReactNode => {
+  const label = `${card.repo}${card.items.map(({ number }) => ` #${String(number)}`).join('')}`;
+  return (
+    <Card repo={card.repo} label={label}>
+      {card.items.map((item) => (
+        <TitleLink key={item.url} item={item} />
+      ))}
+      <Meta>
+        <StatusBadge kind="job" status={card.status}>
+          {text('ui.job.status', { key: card.status.replaceAll('-', '_'), status: card.status })}
+        </StatusBadge>
+        <Chip>{workText(card.kind)}</Chip>
+      </Meta>
+      <Text size="xs" c="dimmed">
+        {text('ui.column', { column: 'started' })} <When time={card.started} />
+      </Text>
+      {card.tokens !== null && <Tokens job={label} tokens={card.tokens} />}
+      {card.task !== null && <CapChange client={client} task={card.task} double={card.tokens?.cap != null} />}
+    </Card>
+  );
+};
+
+// A pull request that a usage cap stopped takes more usage on its own number.
+const Review = ({ card, client }: { card: ReviewCard; client: Api }): ReactNode => (
   <Card repo={card.repo} label={itemOf(card)}>
     <TitleLink item={card} />
     <Meta>
@@ -141,6 +164,7 @@ const Review = ({ card }: { card: ReviewCard }): ReactNode => (
         {text('ui.board.needs-owner', { reason: card.needsOwner })}
       </Text>
     )}
+    {card.capped && <CapChange client={client} task={itemOf(card)} approve />}
   </Card>
 );
 
@@ -153,7 +177,7 @@ const Done = ({ card }: { card: DoneCard }): ReactNode => (
   </Card>
 );
 
-// A lane of `cards`, the first `first` of them before Show all.
+// A lane of `cards`, the first `first` of them before Show all; a labeled group, since axe over a named section crashes Firefox.
 const Lane = ({
   column,
   cards,
@@ -165,7 +189,7 @@ const Lane = ({
   first?: number;
   children?: ReactNode;
 }): ReactNode => (
-  <section className="board-lane" aria-labelledby={`board-${column}`}>
+  <div className="board-lane" role="group" aria-labelledby={`board-${column}`}>
     <Group gap="xs" justify="space-between" wrap="nowrap">
       <Title order={2} size="h5" id={`board-${column}`}>
         {text('ui.board.column', { column })}{' '}
@@ -185,7 +209,7 @@ const Lane = ({
       </Text>
     )}
     {children}
-  </section>
+  </div>
 );
 
 // The host's workers against its cap, the next start, and the owner's open steps or why they did not load.
@@ -207,7 +231,7 @@ const StepsLink = ({ count }: { count: number }): ReactNode => (
   </Link>
 );
 
-const Columns = ({ board }: { board: WorkBoard }): ReactNode => (
+const Columns = ({ board, client }: { board: WorkBoard; client: Api }): ReactNode => (
   <div className="board-wrap" role="region" aria-label={text('ui.board.columns')} tabIndex={0}>
     <div className="board">
       <Lane
@@ -231,8 +255,11 @@ const Columns = ({ board }: { board: WorkBoard }): ReactNode => (
           </Stack>
         )}
       </Lane>
-      <Lane column="progress" cards={board.progress.map((card) => <Progress key={card.key} card={card} />)} />
-      <Lane column="review" cards={board.review.map((card) => <Review key={card.url} card={card} />)} />
+      <Lane
+        column="progress"
+        cards={board.progress.map((card) => <Progress key={card.key} card={card} client={client} />)}
+      />
+      <Lane column="review" cards={board.review.map((card) => <Review key={card.url} card={card} client={client} />)} />
       <Lane column="done" cards={board.done.map((card) => <Done key={card.url} card={card} />)} first={FIRST} />
     </div>
   </div>
@@ -288,7 +315,7 @@ export const Board = ({ client }: { client: Api }): ReactNode => {
                       )
                     }
                   />
-                  <Columns board={shown} />
+                  <Columns board={shown} client={client} />
                 </WithFindings>
               );
             }}

@@ -99,7 +99,15 @@
       ["command"],
       " wurde mit dem Exit-Code ",
       ["exitCode"],
-      " beendet. Führen Sie den Befehl in einem Terminal aus, um den Grund zu sehen."
+      " beendet",
+      [
+        "message",
+        "select",
+        {
+          "null": [". Führen Sie den Befehl in einem Terminal aus, um den Grund zu sehen."],
+          "other": [": ", ["message"]]
+        }
+      ]
     ],
     "command.missing": [
       "Der Befehl ",

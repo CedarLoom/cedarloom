@@ -16,6 +16,7 @@ const pull = {
   watcher: null,
   followUps: 0,
   needsOwner: null,
+  capped: false,
 };
 const job = {
   kind: 'build',

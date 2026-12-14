@@ -565,6 +565,7 @@ const overview = {
       started: minutesBefore(45),
       status: 'running',
       job: `build-${FIELD.replace('/', '-')}-52`,
+      metrics: { tokens: { used: 1_640_000, cap: 2_000_000 } },
     },
     {
       kind: 'follow_up',
@@ -575,6 +576,7 @@ const overview = {
       started: minutesBefore(12),
       status: 'running',
       job: `follow-up-${TIDE.replace('/', '-')}-106`,
+      metrics: { tokens: { used: 310_000, cap: 2_000_000 } },
     },
   ],
   pullRequests: [

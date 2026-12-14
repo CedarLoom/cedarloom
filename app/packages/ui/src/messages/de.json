@@ -146,9 +146,33 @@
       ]
     ],
     "ui.board.steps": [["count", "plural", { "one": ["#", " Schritt für Sie"], "other": ["#", " Schritte für Sie"] }]],
+    "ui.board.tokens": [
+      [
+        "cap",
+        "select",
+        { "null": ["Tokens ", ["used"], ", ohne Limit"], "other": ["Tokens ", ["used"], " von ", ["cap"]] }
+      ]
+    ],
+    "ui.board.tokens-meter": ["Tokens von ", ["job"], " gegen sein Limit"],
     "ui.board.unblocks": [
       ["count", "plural", { "one": ["Gibt ", "#", " Issue frei"], "other": ["Gibt ", "#", " Issues frei"] }]
     ],
+    "ui.cap.choice": [["choice", "select", { "double": ["Verdoppeln"], "lift": ["Aufheben"], "other": ["Setzen"] }]],
+    "ui.cap.lift-ask": [
+      "Das Limit von ",
+      ["task"],
+      " aufheben? Seine Jobs verbrauchen dann Tokens ohne Grenze, bis es gemergt oder geschlossen ist."
+    ],
+    "ui.cap.lift-confirm": [["confirm", "select", { "true": ["Limit aufheben"], "other": ["Limit behalten"] }]],
+    "ui.cap.open": [["action", "select", { "approve": ["Mehr Verbrauch freigeben"], "other": ["Limit ändern"] }]],
+    "ui.cap.open-task": [
+      [
+        "action",
+        "select",
+        { "approve": ["Mehr Verbrauch freigeben für ", ["task"]], "other": ["Limit ändern von ", ["task"]] }
+      ]
+    ],
+    "ui.cap.tokens": ["Tokens-Limit"],
     "ui.change.empty": ["Diese Änderung hat keine Operationen."],
     "ui.change.status": [
       [
@@ -453,7 +477,16 @@
       ["total", "plural", { "one": ["von ", "#", " Prüfung"], "other": ["von ", "#", " Prüfungen"] }]
     ],
     "ui.job.status": [
-      ["key", "select", { "running": ["Läuft"], "needs_you": ["Wartet auf Sie"], "other": [["status"]] }]
+      [
+        "key",
+        "select",
+        {
+          "running": ["Läuft"],
+          "needs_you": ["Wartet auf Sie"],
+          "capped": ["Am Limit gestoppt"],
+          "other": [["status"]]
+        }
+      ]
     ],
     "ui.kept": ["Aus der letzten Abfrage, ", ["ago"], "."],
     "ui.kept.failed": [

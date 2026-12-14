@@ -225,7 +225,7 @@ msgstr "{key, select, red {Fix des roten Branches} alert {Fix einer Warnung} fol
 
 #. js-lingui-explicit-id
 msgid "ui.job.status"
-msgstr "{key, select, running {Läuft} needs_you {Wartet auf Sie} other {{status}}}"
+msgstr "{key, select, running {Läuft} needs_you {Wartet auf Sie} capped {Am Limit gestoppt} other {{status}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.checks"
@@ -402,6 +402,38 @@ msgstr "Wartet auf Sie: {reason}"
 #. js-lingui-explicit-id
 msgid "ui.board.columns"
 msgstr "Spalten des Boards"
+
+#. js-lingui-explicit-id
+msgid "ui.board.tokens"
+msgstr "{cap, select, null {Tokens {used}, ohne Limit} other {Tokens {used} von {cap}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.board.tokens-meter"
+msgstr "Tokens von {job} gegen sein Limit"
+
+#. js-lingui-explicit-id
+msgid "ui.cap.open"
+msgstr "{action, select, approve {Mehr Verbrauch freigeben} other {Limit ändern}}"
+
+#. js-lingui-explicit-id
+msgid "ui.cap.open-task"
+msgstr "{action, select, approve {Mehr Verbrauch freigeben für {task}} other {Limit ändern von {task}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.cap.choice"
+msgstr "{choice, select, double {Verdoppeln} lift {Aufheben} other {Setzen}}"
+
+#. js-lingui-explicit-id
+msgid "ui.cap.tokens"
+msgstr "Tokens-Limit"
+
+#. js-lingui-explicit-id
+msgid "ui.cap.lift-ask"
+msgstr "Das Limit von {task} aufheben? Seine Jobs verbrauchen dann Tokens ohne Grenze, bis es gemergt oder geschlossen ist."
+
+#. js-lingui-explicit-id
+msgid "ui.cap.lift-confirm"
+msgstr "{confirm, select, true {Limit aufheben} other {Limit behalten}}"
 
 #. js-lingui-explicit-id
 msgid "ui.cost.filter"

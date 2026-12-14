@@ -3,6 +3,7 @@ import {
   AttentionThresholds,
   BenchAdd,
   BenchRuns,
+  CapChange,
   type Code,
   CommandOutput,
   ConfigCompare,
@@ -29,6 +30,7 @@ import {
   attentionThresholds,
   benchAdd,
   benchRuns,
+  capTask,
   configCompare,
   costReport,
   flow,
@@ -89,6 +91,7 @@ const BODIES = {
   bench: BenchRuns.meta({ id: 'BenchRuns' }),
   benchAdd: BenchAdd.meta({ id: 'BenchAdd' }),
   move: QueueMove.meta({ id: 'QueueMove' }),
+  cap: CapChange.meta({ id: 'CapChange' }),
 };
 
 // A command that is not installed is no fault of the request; one that failed is a fault of the command.
@@ -160,7 +163,7 @@ const measureRoutes = (app: FastifyInstance, { exec, version }: Machine): void =
  * /api/tasks, /api/cost and /api/flow: the reads of the cedarloom command and gh. GET /api/bench: the bench's recorded runs.
  * The overview and setup reads, which take seconds, answer at once with their last answer while a fresh read runs.
  * POST /api/watcher/poll, /api/watcher/pause, /api/watcher/resume and /api/queue/move: the commands that change only the local
- * watcher and its queue. POST /api/bench/add: adds a task to the bench's default suite. POST /api/report: opens the usage report.
+ * watcher and its queue. POST /api/watcher/cap: sets the usage caps of a task's jobs. POST /api/bench/add: adds a task to the bench's default suite. POST /api/report: opens the usage report.
  */
 export const watcherRoutes = (app: FastifyInstance, machine: Machine): void => {
   const routes = app.withTypeProvider<ZodTypeProvider>();
@@ -191,6 +194,9 @@ export const watcherRoutes = (app: FastifyInstance, machine: Machine): void => {
       output(reply, await watcherCommand(exec, [command, body.repo])),
     );
   }
+  // A new cap lets a task's jobs spend more usage: only a checked task and value reach the command line.
+  const cap = { schema: { body: BODIES.cap, response: { 200: BODIES.output, ...ERRORS } } };
+  routes.post('/api/watcher/cap', cap, async ({ body }, reply) => output(reply, await capTask(exec, body)));
   const overview = lastAnswer(() => watcherOverview(exec), machine.now);
   routes.get('/api/overview', read(BODIES.overview), async (_req, reply) => kept(reply, await overview()));
   routes.get('/api/queue', read(BODIES.queue), async (_req, reply) => answer(reply, await startQueue(exec)));

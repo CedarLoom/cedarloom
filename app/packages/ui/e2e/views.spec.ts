@@ -522,6 +522,79 @@ test('the work board keeps its lanes when the owner steps fail to load', async (
   await expect(panel.locator('.board h2')).toHaveCount(4);
 });
 
+const said = 'acme/app#12: usage cap of tokens 3000000, 1200000 used by job coordinator-acme-app-12 at the last poll\n';
+
+// The work board with a running job at 1.2M of its 2M tokens and a capped pull request, whose cedarloom cap answers
+// `answers` in turn; `sent` collects the bodies of the requests the page posts.
+const capBoard = async (page: Page, answers: [number, unknown][]) => {
+  const sent: unknown[] = [];
+  const capped = {
+    ...overview,
+    inProgress: overview.inProgress.map((job) => ({
+      ...job,
+      metrics: { tokens: { used: 1_200_000, cap: 2_000_000 } },
+    })),
+    pullRequests: overview.pullRequests.map((pull) => ({ ...pull, capped: true })),
+  };
+  await changesWith(
+    page,
+    {
+      ...machine,
+      ...dashboards,
+      'GET /api/overview': () => [200, capped],
+      'POST /api/watcher/cap': () => answers.shift() ?? [500, {}],
+    },
+    '/board',
+  );
+  page.on('request', (request) => {
+    if (request.method() === 'POST') sent.push(request.postDataJSON());
+  });
+  return { panel: page.getByRole('main'), sent };
+};
+
+test("the work board shows each running job's tokens against its cap, and a job cap change asks before it lifts one", async ({
+  page,
+}) => {
+  const refused = {
+    code: 'command.failed',
+    params: { command: 'cedarloom cap acme/app#12 unlimited', exitCode: 1, message: 'acme/app#12: no running job' },
+  };
+  const { panel, sent } = await capBoard(page, [
+    [200, { output: said }],
+    [502, refused],
+    [200, { output: 'acme/app#20: usage cap of tokens 4000000\n' }],
+  ]);
+  const meter = panel.getByRole('meter', { name: 'Tokens of acme/app #12 #13 against its cap' });
+  await expect(meter).toHaveAttribute('aria-valuetext', 'Tokens 1.2M of 2M');
+  const job = panel.getByRole('listitem').filter({ has: page.getByRole('meter') });
+  await job.getByRole('button', { name: 'Change cap of acme/app#12' }).click();
+  await job.getByLabel('Tokens cap').fill('3000000');
+  await job.getByRole('button', { name: 'Set', exact: true }).click();
+  await expect(job.getByText(said.trim())).toBeVisible();
+  await job.getByRole('button', { name: 'Lift', exact: true }).click();
+  const question = job.getByRole('group', { name: /^Lift the cap of acme\/app#12\?/ });
+  await expect(question.getByText(/^Lift the cap of acme\/app#12\?/)).toBeFocused();
+  await accessibleInBoth(page);
+  await question.getByRole('button', { name: 'Keep the cap' }).click();
+  await expect(question).toHaveCount(0);
+  await expect(job.getByRole('button', { name: 'Lift', exact: true })).toBeFocused();
+  await job.getByRole('button', { name: 'Lift', exact: true }).click();
+  await question.getByRole('button', { name: 'Lift the cap' }).click();
+  await expect(job.getByRole('alert')).toHaveText(
+    'cedarloom cap acme/app#12 unlimited stopped with exit code 1: acme/app#12: no running job',
+  );
+  await expect(job.getByRole('alert')).toBeFocused();
+  const pull = panel.getByRole('listitem').filter({ hasText: 'Approve more usage' });
+  await pull.getByRole('button', { name: 'Approve more usage for acme/app#20' }).click();
+  await pull.getByRole('button', { name: 'Double' }).click();
+  await expect(pull.getByText('acme/app#20: usage cap of tokens 4000000')).toBeVisible();
+  expect(sent).toEqual([
+    { task: 'acme/app#12', value: 3_000_000 },
+    { task: 'acme/app#12', value: 'unlimited' },
+    { task: 'acme/app#20', value: 'x2' },
+  ]);
+});
+
 test('the repository filter narrows each view, stays in the address from view to view and clears at once', async ({
   page,
 }) => {
@@ -752,7 +825,7 @@ test('long lists show their first 50 tasks, 10 merged and held rows and 10 done 
   await expect(panel.locator('#overview-held tbody tr')).toHaveCount(11);
 
   await viewLink(page, 'Board').click();
-  const done = panel.locator('section[aria-labelledby="board-done"]');
+  const done = panel.locator('[aria-labelledby="board-done"]');
   await expect(done.locator('li')).toHaveCount(10);
   await expect(panel.locator('.board-card[data-held="true"]')).toHaveCount(10);
   await accessible(page);
@@ -829,7 +902,10 @@ test('the cost view shows tokens per merged change per day and host, opens a day
   page.on('request', (request) => {
     if (request.url().includes('/api/cost')) asked.push(new URL(request.url()).search);
   });
-  const refusal = { code: 'command.failed', params: { command: 'cedarloom measures --json', exitCode: 1 } };
+  const refusal = {
+    code: 'command.failed',
+    params: { command: 'cedarloom measures --json', exitCode: 1, message: null },
+  };
   let answered = 0;
   await changesWith(page, { 'GET /api/cost': () => (answered++ === 0 ? [200, cost] : [502, refusal]) }, '/cost');
   const panel = page.getByRole('main');
@@ -928,7 +1004,10 @@ const flow = {
 
 test('the Flow view shows the flow tiles and charts of a window, and the refusal of another', async ({ page }) => {
   const asked: (string | null)[] = [];
-  const failed = { code: 'command.failed', params: { command: 'cedarloom measures --json --since 30d', exitCode: 1 } };
+  const failed = {
+    code: 'command.failed',
+    params: { command: 'cedarloom measures --json --since 30d', exitCode: 1, message: null },
+  };
   page.on('request', (request) => {
     const sent = new URL(request.url());
     if (sent.pathname === '/api/flow') asked.push(sent.searchParams.get('since'));

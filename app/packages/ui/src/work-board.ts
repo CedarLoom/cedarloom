@@ -29,7 +29,16 @@ export interface BlockedCard extends Linked {
   blockers: { ref: string; url: string }[];
 }
 
-/** A worker, coordinator or scheduled run, with each of its issues or pull requests. */
+/** A job's tokens so far and its tokens cap, each null where unread or, for the cap, lifted. */
+export interface Usage {
+  used: number | null;
+  cap: number | null;
+}
+
+/**
+ * A worker, coordinator or scheduled run, with each of its issues or pull requests, its tokens against its cap (null when
+ * the command prints none) and the task a new cap names, its first issue or pull request (null without one).
+ */
 export interface ProgressCard {
   key: string;
   repo: string;
@@ -37,14 +46,20 @@ export interface ProgressCard {
   status: string;
   started: string;
   items: Linked[];
+  tokens: Usage | null;
+  task: string | null;
 }
 
-/** An open pull request with its checks, merge state, follow-ups (null when not counted) and why it waits on the owner. */
+/**
+ * An open pull request with its checks, merge state, follow-ups (null when not counted), why it waits on the owner and
+ * whether a usage cap stopped its last job.
+ */
 export interface ReviewCard extends Linked {
   checks: string;
   mergeState: string;
   followUps: number | null;
   needsOwner: string | null;
+  capped: boolean;
 }
 
 /** A pull request merged in the overview's period. */
@@ -132,24 +147,29 @@ export const workBoard = (overview: Watched, queue: Queued): WorkBoard => {
   return {
     ready,
     blocked,
-    progress: overview.inProgress.map(({ job, repo, kind, status, started, numbers, titles }) => ({
+    progress: overview.inProgress.map(({ job, repo, kind, status, started, numbers, titles, metrics }) => ({
       key: job,
       repo,
       kind,
       status,
       started,
       items: numbers.map((number, index) => ({ repo, number, title: titles[index] ?? '', url: pageOf(repo, number) })),
+      tokens: metrics?.tokens ?? null,
+      task: numbers[0] === undefined ? null : `${repo}#${String(numbers[0])}`,
     })),
-    review: overview.pullRequests.map(({ repo, number, title, url, checks, mergeState, followUps, needsOwner }) => ({
-      repo,
-      number,
-      title,
-      url,
-      checks,
-      mergeState,
-      followUps,
-      needsOwner,
-    })),
+    review: overview.pullRequests.map(
+      ({ repo, number, title, url, checks, mergeState, followUps, needsOwner, capped }) => ({
+        repo,
+        number,
+        title,
+        url,
+        checks,
+        mergeState,
+        followUps,
+        needsOwner,
+        capped,
+      }),
+    ),
     done: overview.merged.map(({ repo, number, title, url, mergedAt }) => ({ repo, number, title, url, mergedAt })),
     slots: host === undefined ? null : { workers: host.workers, max: overview.health.maxWorkers },
     next: ready[0] ?? null,

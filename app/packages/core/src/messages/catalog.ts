@@ -105,7 +105,7 @@ export interface MessagePlaceholders {
   'cli.missing-argument': 'argument' | 'command';
   'cli.surplus-argument': 'argument' | 'command';
   'cli.unknown-flag': 'command' | 'flag';
-  'command.failed': 'command' | 'exitCode';
+  'command.failed': 'command' | 'exitCode' | 'message';
   'command.missing': 'command';
   'command.partial': 'command' | 'exitCode';
   'command.shape': 'app' | 'command' | 'field' | 'program' | 'version';

@@ -16,6 +16,7 @@ export {
   BenchAdd,
   BenchRun,
   BenchRuns,
+  CapChange,
   CommandOutput,
   ConfigCompare,
   ConfigShow,

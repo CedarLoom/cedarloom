@@ -77,7 +77,12 @@
       " --help for usage."
     ],
     "cli.unknown-flag": [["command"], " has no option ", ["flag"], "."],
-    "command.failed": [["command"], " stopped with exit code ", ["exitCode"], ". Run it in a terminal to see why."],
+    "command.failed": [
+      ["command"],
+      " stopped with exit code ",
+      ["exitCode"],
+      ["message", "select", { "null": [". Run it in a terminal to see why."], "other": [": ", ["message"]] }]
+    ],
     "command.missing": [
       "The ",
       ["command"],

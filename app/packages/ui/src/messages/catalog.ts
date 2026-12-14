@@ -34,7 +34,15 @@ export const MESSAGE_IDS = [
   'ui.board.size',
   'ui.board.slots',
   'ui.board.steps',
+  'ui.board.tokens',
+  'ui.board.tokens-meter',
   'ui.board.unblocks',
+  'ui.cap.choice',
+  'ui.cap.lift-ask',
+  'ui.cap.lift-confirm',
+  'ui.cap.open',
+  'ui.cap.open-task',
+  'ui.cap.tokens',
   'ui.change.empty',
   'ui.change.status',
   'ui.changes.back',
@@ -178,7 +186,15 @@ export interface MessagePlaceholders {
   'ui.board.size': 'size';
   'ui.board.slots': 'max' | 'workers';
   'ui.board.steps': 'count';
+  'ui.board.tokens': 'cap' | 'used';
+  'ui.board.tokens-meter': 'job';
   'ui.board.unblocks': 'count';
+  'ui.cap.choice': 'choice';
+  'ui.cap.lift-ask': 'task';
+  'ui.cap.lift-confirm': 'confirm';
+  'ui.cap.open': 'action';
+  'ui.cap.open-task': 'action' | 'task';
+  'ui.cap.tokens': never;
   'ui.change.empty': never;
   'ui.change.status': 'status';
   'ui.changes.back': never;

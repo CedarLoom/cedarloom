@@ -144,9 +144,25 @@
       ]
     ],
     "ui.board.steps": [["count", "plural", { "one": ["#", " owner step"], "other": ["#", " owner steps"] }]],
+    "ui.board.tokens": [
+      ["cap", "select", { "null": ["Tokens ", ["used"], ", no cap"], "other": ["Tokens ", ["used"], " of ", ["cap"]] }]
+    ],
+    "ui.board.tokens-meter": ["Tokens of ", ["job"], " against its cap"],
     "ui.board.unblocks": [
       ["count", "plural", { "one": ["Unblocks ", "#", " issue"], "other": ["Unblocks ", "#", " issues"] }]
     ],
+    "ui.cap.choice": [["choice", "select", { "double": ["Double"], "lift": ["Lift"], "other": ["Set"] }]],
+    "ui.cap.lift-ask": [
+      "Lift the cap of ",
+      ["task"],
+      "? Its jobs then spend tokens without a limit until it merges or closes."
+    ],
+    "ui.cap.lift-confirm": [["confirm", "select", { "true": ["Lift the cap"], "other": ["Keep the cap"] }]],
+    "ui.cap.open": [["action", "select", { "approve": ["Approve more usage"], "other": ["Change cap"] }]],
+    "ui.cap.open-task": [
+      ["action", "select", { "approve": ["Approve more usage for ", ["task"]], "other": ["Change cap of ", ["task"]] }]
+    ],
+    "ui.cap.tokens": ["Tokens cap"],
     "ui.change.empty": ["This change has no operations."],
     "ui.change.status": [
       [
@@ -441,7 +457,16 @@
     ],
     "ui.health.total": [["total", "plural", { "one": ["of ", "#", " check"], "other": ["of ", "#", " checks"] }]],
     "ui.job.status": [
-      ["key", "select", { "running": ["Running"], "needs_you": ["Waits for you"], "other": [["status"]] }]
+      [
+        "key",
+        "select",
+        {
+          "running": ["Running"],
+          "needs_you": ["Waits for you"],
+          "capped": ["Stopped at its cap"],
+          "other": [["status"]]
+        }
+      ]
     ],
     "ui.kept": ["From the last read, ", ["ago"], "."],
     "ui.kept.failed": ["The newest read failed: ", ["reason"], " This answer is from the read before, ", ["ago"], "."],

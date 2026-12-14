@@ -213,7 +213,7 @@ msgstr "Der Befehl {command} ist nicht installiert oder nicht im PATH von cedarl
 
 #. js-lingui-explicit-id
 msgid "command.failed"
-msgstr "{command} wurde mit dem Exit-Code {exitCode} beendet. Führen Sie den Befehl in einem Terminal aus, um den Grund zu sehen."
+msgstr "{command} wurde mit dem Exit-Code {exitCode} beendet{message, select, null {. Führen Sie den Befehl in einem Terminal aus, um den Grund zu sehen.} other {: {message}}}"
 
 #. js-lingui-explicit-id
 msgid "command.unreadable"

@@ -146,6 +146,9 @@ const Start = z.object({
 // An open or merged pull request of the owner's; its page is an https address, so the UI may link it.
 const PullRequest = { repo: z.string(), number: z.int(), title: z.string(), url: z.url({ protocol: /^https$/ }) };
 
+// A running job's use of a metric, null where unread, against its cap, null where lifted.
+const Usage = z.object({ used: z.int().nullable(), cap: z.int().nullable() });
+
 /** An open issue that blocks a ready one: `#12` in the ready issue's repository, else `owner/repo#12`; the UI links it. */
 const Blocker = z.string().regex(new RegExp(`^(${REPO})?#[1-9][0-9]{0,9}$`));
 
@@ -187,6 +190,8 @@ export const WatcherOverview = z.object({
       started: z.string(),
       status: z.string(),
       job: z.string(),
+      // Since cedarloom 0.37.0.
+      metrics: z.object({ tokens: Usage.optional() }).optional(),
     }),
   ),
   pullRequests: z.array(
@@ -198,6 +203,8 @@ export const WatcherOverview = z.object({
       // null when the pull request has more comments than the command reads.
       followUps: z.int().nullable(),
       needsOwner: z.string().nullable(),
+      // Whether a usage cap stopped its last job; cedarloom before 0.37.0 prints none.
+      capped: z.boolean().default(false),
     }),
   ),
   merged: z.array(z.object({ ...PullRequest, mergedAt: z.string() })),
@@ -238,6 +245,12 @@ export type SetupChecks = z.infer<typeof SetupChecks>;
 
 /** An issue as owner/repo#number; it starts with no dash, so no command takes it for a flag. */
 const IssueRef = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9._-]{1,100}#[1-9][0-9]{0,9}$/);
+
+/** A task's new usage cap, as `cedarloom cap` takes it: a tokens cap, each cap doubled, or none. */
+const CapValue = z.union([z.int().min(1).max(999_999_999_999), z.enum(['x2', 'unlimited'])]);
+/** Sets the usage caps of a task's running job and its next jobs; the task is the job's first issue or pull request. */
+export const CapChange = z.strictObject({ task: IssueRef, value: CapValue });
+export type CapChange = z.infer<typeof CapChange>;
 
 /** Moves an entry of the local queue to its top or its bottom. */
 export const QueueMove = z.strictObject({ issue: IssueRef, to: z.enum(['top', 'bottom']) });

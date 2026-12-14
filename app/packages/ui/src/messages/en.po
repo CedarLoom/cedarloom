@@ -225,7 +225,7 @@ msgstr "{key, select, red {Red branch fix} alert {Alert fix} follow_up {Follow-u
 
 #. js-lingui-explicit-id
 msgid "ui.job.status"
-msgstr "{key, select, running {Running} needs_you {Waits for you} other {{status}}}"
+msgstr "{key, select, running {Running} needs_you {Waits for you} capped {Stopped at its cap} other {{status}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.checks"
@@ -402,6 +402,38 @@ msgstr "Waits on you: {reason}"
 #. js-lingui-explicit-id
 msgid "ui.board.columns"
 msgstr "Board columns"
+
+#. js-lingui-explicit-id
+msgid "ui.board.tokens"
+msgstr "{cap, select, null {Tokens {used}, no cap} other {Tokens {used} of {cap}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.board.tokens-meter"
+msgstr "Tokens of {job} against its cap"
+
+#. js-lingui-explicit-id
+msgid "ui.cap.open"
+msgstr "{action, select, approve {Approve more usage} other {Change cap}}"
+
+#. js-lingui-explicit-id
+msgid "ui.cap.open-task"
+msgstr "{action, select, approve {Approve more usage for {task}} other {Change cap of {task}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.cap.choice"
+msgstr "{choice, select, double {Double} lift {Lift} other {Set}}"
+
+#. js-lingui-explicit-id
+msgid "ui.cap.tokens"
+msgstr "Tokens cap"
+
+#. js-lingui-explicit-id
+msgid "ui.cap.lift-ask"
+msgstr "Lift the cap of {task}? Its jobs then spend tokens without a limit until it merges or closes."
+
+#. js-lingui-explicit-id
+msgid "ui.cap.lift-confirm"
+msgstr "{confirm, select, true {Lift the cap} other {Keep the cap}}"
 
 #. js-lingui-explicit-id
 msgid "ui.cost.filter"

@@ -29,6 +29,7 @@ const overview: Schemas['WatcherOverview'] = {
       titles: ['Add the export', 'Fix the import'],
       started: '2026-11-19T05:40:00.000Z',
       job: 'c1',
+      metrics: { tokens: { used: 1_250_000, cap: 2_000_000 } },
     },
     {
       ...job,
@@ -38,6 +39,17 @@ const overview: Schemas['WatcherOverview'] = {
       titles: ['Add a search page'],
       started: '2026-11-19T05:50:00.000Z',
       job: 'w1',
+      metrics: { tokens: { used: 400_000, cap: null } },
+    },
+    {
+      ...job,
+      kind: 'scheduled',
+      repo: 'acme/docs',
+      numbers: [],
+      titles: [],
+      schedule: 'tune',
+      started: '2026-11-19T05:55:00.000Z',
+      job: 's1',
     },
   ],
   pullRequests: [
@@ -49,6 +61,7 @@ const overview: Schemas['WatcherOverview'] = {
       url: 'https://github.com/acme/site/pull/20',
       followUps: 0,
       needsOwner: null,
+      capped: false,
     },
     {
       ...pull,
@@ -58,6 +71,7 @@ const overview: Schemas['WatcherOverview'] = {
       url: 'https://github.com/acme/docs/pull/8',
       followUps: null,
       needsOwner: 'blocked: unresolved review threads',
+      capped: true,
     },
   ],
   merged: [merged('acme/docs', 7, '2026-11-19T04:00:00Z'), merged('acme/site', 9, '2026-11-19T03:00:00Z')],
@@ -109,10 +123,14 @@ it('work board columns: ready in start order without started or blocked starts, 
   expect(named(board.ready)).toEqual(['acme/site#20', 'acme/site#15']);
   expect(board.ready.map(({ position }) => position)).toEqual([1, 2]);
   expect(named(board.blocked)).toEqual(['acme/site#14', 'acme/docs#3']);
-  expect(board.progress.map(({ items }) => named(items))).toEqual([['acme/site#12', 'acme/site#13'], ['acme/docs#5']]);
+  expect(board.progress.map(({ items }) => named(items))).toEqual([
+    ['acme/site#12', 'acme/site#13'],
+    ['acme/docs#5'],
+    [],
+  ]);
   expect(named(board.review)).toEqual(['acme/site#20', 'acme/docs#8']);
   expect(named(board.done)).toEqual(['acme/docs#7', 'acme/site#9']);
-  expect([board.ready, board.progress, board.review, board.done].map((column) => column.length)).toEqual([2, 2, 2, 2]);
+  expect([board.ready, board.progress, board.review, board.done].map((column) => column.length)).toEqual([2, 3, 2, 2]);
 });
 
 it("work board card: rank, size, blockers and GitHub pages and the repository's hue", () => {
@@ -142,4 +160,13 @@ it("work board slots: the host's workers against its cap, the next start and a r
   expect(board.slots).toEqual({ workers: 2, max: 5 });
   expect(board.next?.url).toBe('https://github.com/acme/site/issues/20');
   expect(board.ready.map(({ unblocks }) => unblocks)).toEqual([null, 2]);
+});
+
+it('job cap bar: each running job shows its tokens against its cap and the task a new cap names; a capped pull request is marked', () => {
+  expect(board.progress.map(({ tokens, task }) => [tokens, task])).toEqual([
+    [{ used: 1_250_000, cap: 2_000_000 }, 'acme/site#12'],
+    [{ used: 400_000, cap: null }, 'acme/docs#5'],
+    [null, null],
+  ]);
+  expect(board.review.map(({ capped }) => capped)).toEqual([false, true]);
 });

@@ -57,6 +57,11 @@ const served = async (
     const reply = await app.inject({ method, url, headers, ...(payload === undefined ? {} : { payload }) });
     return [reply.statusCode, reply.json()];
   };
+  // A POST with only `sent` as its headers.
+  const post = async (url: string, payload: object, sent: Record<string, string>) => {
+    const reply = await app.inject({ method: 'POST', url, headers: sent, payload });
+    return [reply.statusCode, reply.json()];
+  };
   // A GET's status, body, age and failure header.
   const get = async (url: string) => {
     const reply = await app.inject({ method: 'GET', url, headers });
@@ -65,7 +70,7 @@ const served = async (
   const later = (ms: number) => {
     time += ms;
   };
-  return { send, get, ran, opened, later };
+  return { send, post, get, ran, opened, later };
 };
 
 const DOCTOR = 'cedarloom doctor --json';
@@ -94,7 +99,7 @@ describe('the last answer of a slow read', () => {
     failing.resolve('');
     answers[DOCTOR] = new Promise<string>(() => undefined);
     const failure = encodeURIComponent(
-      JSON.stringify({ code: 'command.failed', params: { command: DOCTOR, exitCode: 1 } }),
+      JSON.stringify({ code: 'command.failed', params: { command: DOCTOR, exitCode: 1, message: null } }),
     );
     await expect.poll(() => get('/api/setup')).toEqual([200, checks('pass'), '5', failure]);
   });
@@ -158,7 +163,7 @@ describe('the watcher routes', () => {
     const { send } = await served({ 'cedarloom poll': '' });
     expect(await send('POST', '/api/watcher/poll')).toEqual([
       502,
-      { code: 'command.failed', params: { command: 'cedarloom poll', exitCode: 1 } },
+      { code: 'command.failed', params: { command: 'cedarloom poll', exitCode: 1, message: null } },
     ]);
   });
 
@@ -185,6 +190,33 @@ describe('the watcher routes', () => {
       { code: 'api.bad-fields', params: { issues: ['repo'] } },
     ]);
     expect(ran).toEqual([]);
+  });
+});
+
+describe('the job cap route', () => {
+  it('job cap route: runs cedarloom cap only with the session token, a task and a number, x2 or unlimited', async () => {
+    const { send, ran, post } = await served({
+      'cedarloom cap acme/site#12 x2': 'acme/site#12: usage cap of tokens 4000000\n',
+    });
+    expect(await send('POST', '/api/watcher/cap', { task: 'acme/site#12', value: 'x2' })).toEqual([
+      200,
+      { output: 'acme/site#12: usage cap of tokens 4000000\n' },
+    ]);
+    const body = { task: 'acme/site#12', value: 'x2' };
+    expect(await post('/api/watcher/cap', body, { host: HOST })).toEqual([401, { code: 'session.cookie', params: {} }]);
+    expect(await post('/api/watcher/cap', body, { host: HOST, cookie: 'cedarloom_session_0=secret-1' })).toEqual([
+      403,
+      { code: 'session.csrf', params: {} },
+    ]);
+    const values = [0, -1, 1.5, 1e12, '4000000', 'x3', '--help', null];
+    expect(
+      await Promise.all(values.map((value) => send('POST', '/api/watcher/cap', { task: 'acme/site#12', value }))),
+    ).toEqual(values.map(() => [400, { code: 'api.bad-fields', params: { issues: ['value'] } }]));
+    const tasks = ['acme/site', '--help/x#1', 'acme/site#0', 'acme/site#12 x2'];
+    expect(await Promise.all(tasks.map((task) => send('POST', '/api/watcher/cap', { task, value: 'x2' })))).toEqual(
+      tasks.map(() => [400, { code: 'api.bad-fields', params: { issues: ['task'] } }]),
+    );
+    expect(ran).toEqual(['cedarloom cap acme/site#12 x2']);
   });
 });
 

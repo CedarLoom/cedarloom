@@ -1,6 +1,7 @@
 import {
   type AgentSetup,
   type BenchAdd,
+  type CapChange,
   ConfigCompare,
   ConfigShow,
   ConfigThresholds,
@@ -33,14 +34,33 @@ import type { Opened } from './store.ts';
 
 type Command = Parameters<Exec>[0];
 
+// The most of a command's stderr a refusal carries, so a long crash output stays a short message and header.
+const SAID = 500;
+
+// A command that exited with another code than 0, with what it said on stderr (null when nothing), such as why it refused,
+// on one line and cut after SAID characters.
+const failed = (
+  command: Command,
+  args: readonly string[],
+  { exitCode, stderr }: { exitCode: number; stderr: string },
+): { ok: false; refusal: Refusal } => {
+  const said = stderr
+    .trim()
+    .split(/\s*\n\s*/)
+    .join(' ');
+  const cut = said.length > SAID ? `${said.slice(0, SAID)}…` : said;
+  const message = said === '' ? null : cut;
+  return {
+    ok: false,
+    refusal: { code: 'command.failed', params: { command: [command, ...args].join(' '), exitCode, message } },
+  };
+};
+
 // What a command printed on stdout and stderr, or why it did not run to exit code 0.
 const printed = async (exec: Exec, command: Command, args: readonly string[]): Promise<Opened<string>> => {
   const done = await exec(command, args);
   if (done === null) return { ok: false, refusal: { code: 'command.missing', params: { command } } };
-  if (done.exitCode !== 0) {
-    const params = { command: [command, ...args].join(' '), exitCode: done.exitCode };
-    return { ok: false, refusal: { code: 'command.failed', params } };
-  }
+  if (done.exitCode !== 0) return failed(command, args, done);
   return { ok: true, value: `${done.stdout}${done.stderr}` };
 };
 
@@ -53,24 +73,19 @@ const parsedJson = (text: string): unknown => {
   }
 };
 
-const failed = (command: Command, args: readonly string[], exitCode: number): { ok: false; refusal: Refusal } => ({
-  ok: false,
-  refusal: { code: 'command.failed', params: { command: [command, ...args].join(' '), exitCode } },
-});
-
-// The document a command printed on stdout, and its exit code: doctor and todo exit 1 with a whole document after a failed check.
+// The document a command printed on stdout, its exit code and stderr: doctor and todo exit 1 with a whole document after a failed check.
 const document = async <T>(
   exec: Exec,
   command: Command,
   args: readonly string[],
   schema: z.ZodType<T>,
-): Promise<Opened<{ data: T; exitCode: number }>> => {
+): Promise<Opened<{ data: T; exitCode: number; stderr: string }>> => {
   const done = await exec(command, args);
   if (done === null) return { ok: false, refusal: { code: 'command.missing', params: { command } } };
   const json = parsedJson(done.stdout);
   const parsed = schema.safeParse(json);
-  if (parsed.success) return { ok: true, value: { data: parsed.data, exitCode: done.exitCode } };
-  if (done.exitCode !== 0) return failed(command, args, done.exitCode);
+  if (parsed.success) return { ok: true, value: { data: parsed.data, exitCode: done.exitCode, stderr: done.stderr } };
+  if (done.exitCode !== 0) return failed(command, args, done);
   const line = [command, ...args].join(' ');
   if (json === undefined) return { ok: false, refusal: { code: 'command.unreadable', params: { command: line } } };
   // JSON of another shape: the first field the schema refuses, and the command's version, so the owner can tell which side is older.
@@ -89,7 +104,7 @@ const whole = async <T>(
 ): Promise<Opened<T>> => {
   const read = await document(exec, command, args, schema);
   if (!read.ok) return read;
-  return read.value.exitCode === 0 ? { ok: true, value: read.value.data } : failed(command, args, read.value.exitCode);
+  return read.value.exitCode === 0 ? { ok: true, value: read.value.data } : failed(command, args, read.value);
 };
 
 /** Each host's config against CedarLoom's suggestions, from `cedarloom config compare`. */
@@ -299,6 +314,10 @@ const BOTTOM = '999999';
 /** Moves an entry of the local queue to its top or bottom with `cedarloom queue move`, which wakes the watcher. */
 export const queueMove = (exec: Exec, { issue, to }: QueueMove): Promise<Opened<string>> =>
   printed(exec, 'cedarloom', ['queue', 'move', issue, to === 'top' ? '1' : BOTTOM]);
+
+/** Sets the usage caps of a task's running job and its next jobs with `cedarloom cap`, which wakes the watcher. */
+export const capTask = (exec: Exec, { task, value }: CapChange): Promise<Opened<string>> =>
+  printed(exec, 'cedarloom', ['cap', task, String(value)]);
 
 const DoctorChecks = z.object({ checks: z.array(z.object({ id: z.string() })) });
 

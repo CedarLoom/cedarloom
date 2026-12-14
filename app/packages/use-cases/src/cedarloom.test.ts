@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
   agentSetup,
+  capTask,
   configCompare,
   costReport,
   flow,
@@ -167,7 +168,7 @@ describe('the refusals', () => {
     const { exec } = fake({ 'cedarloom todo --json': printed('', 1) });
     expect(await ownerSteps(exec)).toEqual({
       ok: false,
-      refusal: { code: 'command.failed', params: { command: 'cedarloom todo --json', exitCode: 1 } },
+      refusal: { code: 'command.failed', params: { command: 'cedarloom todo --json', exitCode: 1, message: null } },
     });
   });
 
@@ -205,7 +206,7 @@ describe('the refusals', () => {
     const { exec } = fake({ 'cedarloom config compare': printed(recorded('config-compare.json'), 1) });
     expect(await configCompare(exec)).toEqual({
       ok: false,
-      refusal: { code: 'command.failed', params: { command: 'cedarloom config compare', exitCode: 1 } },
+      refusal: { code: 'command.failed', params: { command: 'cedarloom config compare', exitCode: 1, message: null } },
     });
   });
 });
@@ -221,8 +222,45 @@ describe('the watcher commands', () => {
     const { exec } = fake({ 'cedarloom poll': printed('', 1) });
     expect(await watcherCommand(exec, ['poll'])).toEqual({
       ok: false,
-      refusal: { code: 'command.failed', params: { command: 'cedarloom poll', exitCode: 1 } },
+      refusal: { code: 'command.failed', params: { command: 'cedarloom poll', exitCode: 1, message: null } },
     });
+  });
+});
+
+describe('the cap command', () => {
+  it('job cap change: runs cedarloom cap with the task and value, and refuses with what the command said', async () => {
+    const said = 'acme/site#12: usage cap of tokens 4000000, 1250000 used by job c1 at the last poll\n';
+    const { exec, ran } = fake({
+      'cedarloom cap acme/site#12 4000000': printed(said),
+      'cedarloom cap acme/site#20 unlimited': printed('acme/site#20: usage cap of tokens unlimited\n'),
+      'cedarloom cap acme/site#12 x2': {
+        exitCode: 1,
+        stdout: '',
+        stderr: 'watcher: cap\nacme/site#12: no cap to double\n',
+      },
+      'cedarloom cap acme/site#12 1': { exitCode: 1, stdout: '', stderr: `${'a'.repeat(600)}\n` },
+    });
+    expect(await capTask(exec, { task: 'acme/site#12', value: 4_000_000 })).toEqual({ ok: true, value: said });
+    expect(await capTask(exec, { task: 'acme/site#20', value: 'unlimited' })).toMatchObject({ ok: true });
+    expect(await capTask(exec, { task: 'acme/site#12', value: 'x2' })).toEqual({
+      ok: false,
+      refusal: {
+        code: 'command.failed',
+        params: {
+          command: 'cedarloom cap acme/site#12 x2',
+          exitCode: 1,
+          message: 'watcher: cap acme/site#12: no cap to double',
+        },
+      },
+    });
+    const long = await capTask(exec, { task: 'acme/site#12', value: 1 });
+    expect(!long.ok && long.refusal.params['message']).toBe(`${'a'.repeat(500)}…`);
+    expect(ran).toEqual([
+      'cedarloom cap acme/site#12 4000000',
+      'cedarloom cap acme/site#20 unlimited',
+      'cedarloom cap acme/site#12 x2',
+      'cedarloom cap acme/site#12 1',
+    ]);
   });
 });
 
@@ -295,7 +333,7 @@ describe('the task records', () => {
     const failing = fake({ 'cedarloom tasks --json': printed('', 1) });
     expect(await taskList(failing.exec)).toEqual({
       ok: false,
-      refusal: { code: 'command.failed', params: { command: 'cedarloom tasks --json', exitCode: 1 } },
+      refusal: { code: 'command.failed', params: { command: 'cedarloom tasks --json', exitCode: 1, message: null } },
     });
   });
 });
@@ -356,7 +394,7 @@ describe('the cost report', () => {
     // cedarloom before 0.31.0 has no measures command and exits 1.
     expect(await cost({ [PERIODS]: printed('[]'), [ROWS]: printed('', 1), [TASKS]: printed('[]') })).toEqual({
       ok: false,
-      refusal: { code: 'command.failed', params: { command: ROWS, exitCode: 1 } },
+      refusal: { code: 'command.failed', params: { command: ROWS, exitCode: 1, message: null } },
     });
     expect(await cost({ [PERIODS]: printed('[]'), [ROWS]: printed('[]'), [TASKS]: printed('tasks: none') })).toEqual({
       ok: false,
@@ -405,7 +443,7 @@ describe('the cost report refusal order', () => {
     // The tasks read has no answer, so it rejects after the measures read refused.
     expect(await cost({ [PERIODS]: printed('', 1), [ROWS]: printed('[]') })).toEqual({
       ok: false,
-      refusal: { code: 'command.failed', params: { command: PERIODS, exitCode: 1 } },
+      refusal: { code: 'command.failed', params: { command: PERIODS, exitCode: 1, message: null } },
     });
   });
 });

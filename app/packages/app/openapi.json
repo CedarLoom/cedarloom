@@ -1498,7 +1498,30 @@
                 "runtime": { "type": "string" },
                 "started": { "type": "string" },
                 "status": { "type": "string" },
-                "job": { "type": "string" }
+                "job": { "type": "string" },
+                "metrics": {
+                  "type": "object",
+                  "properties": {
+                    "tokens": {
+                      "type": "object",
+                      "properties": {
+                        "used": {
+                          "anyOf": [
+                            { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                            { "type": "null" }
+                          ]
+                        },
+                        "cap": {
+                          "anyOf": [
+                            { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                            { "type": "null" }
+                          ]
+                        }
+                      },
+                      "required": ["used", "cap"]
+                    }
+                  }
+                }
               },
               "required": ["kind", "repo", "numbers", "titles", "runtime", "started", "status", "job"]
             }
@@ -1521,7 +1544,8 @@
                     { "type": "null" }
                   ]
                 },
-                "needsOwner": { "type": ["string", "null"] }
+                "needsOwner": { "type": ["string", "null"] },
+                "capped": { "default": false, "type": "boolean" }
               },
               "required": [
                 "repo",
@@ -2852,6 +2876,23 @@
           "to": { "type": "string", "enum": ["top", "bottom"] }
         },
         "required": ["issue", "to"],
+        "additionalProperties": false
+      },
+      "CapChangeInput": {
+        "type": "object",
+        "properties": {
+          "task": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}\\/[A-Za-z0-9._-]{1,100}#[1-9][0-9]{0,9}$"
+          },
+          "value": {
+            "anyOf": [
+              { "type": "integer", "minimum": 1, "maximum": 999999999999 },
+              { "type": "string", "enum": ["x2", "unlimited"] }
+            ]
+          }
+        },
+        "required": ["task", "value"],
         "additionalProperties": false
       },
       "SessionExchangeInput": {
@@ -4368,7 +4409,32 @@
                 "runtime": { "type": "string" },
                 "started": { "type": "string" },
                 "status": { "type": "string" },
-                "job": { "type": "string" }
+                "job": { "type": "string" },
+                "metrics": {
+                  "type": "object",
+                  "properties": {
+                    "tokens": {
+                      "type": "object",
+                      "properties": {
+                        "used": {
+                          "anyOf": [
+                            { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                            { "type": "null" }
+                          ]
+                        },
+                        "cap": {
+                          "anyOf": [
+                            { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                            { "type": "null" }
+                          ]
+                        }
+                      },
+                      "required": ["used", "cap"],
+                      "additionalProperties": false
+                    }
+                  },
+                  "additionalProperties": false
+                }
               },
               "required": ["kind", "repo", "numbers", "titles", "runtime", "started", "status", "job"],
               "additionalProperties": false
@@ -4392,7 +4458,8 @@
                     { "type": "null" }
                   ]
                 },
-                "needsOwner": { "type": ["string", "null"] }
+                "needsOwner": { "type": ["string", "null"] },
+                "capped": { "default": false, "type": "boolean" }
               },
               "required": [
                 "repo",
@@ -4403,7 +4470,8 @@
                 "mergeState",
                 "watcher",
                 "followUps",
-                "needsOwner"
+                "needsOwner",
+                "capped"
               ],
               "additionalProperties": false
             }
@@ -5778,6 +5846,23 @@
         "required": ["issue", "to"],
         "additionalProperties": false
       },
+      "CapChange": {
+        "type": "object",
+        "properties": {
+          "task": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}\\/[A-Za-z0-9._-]{1,100}#[1-9][0-9]{0,9}$"
+          },
+          "value": {
+            "anyOf": [
+              { "type": "integer", "minimum": 1, "maximum": 999999999999 },
+              { "type": "string", "enum": ["x2", "unlimited"] }
+            ]
+          }
+        },
+        "required": ["task", "value"],
+        "additionalProperties": false
+      },
       "SessionExchange": {
         "type": "object",
         "properties": { "token": { "type": "string" } },
@@ -6198,6 +6283,28 @@
         "requestBody": {
           "required": true,
           "content": { "application/json": { "schema": { "$ref": "#/components/schemas/WatchedRepoInput" } } }
+        },
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommandOutput" } } }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApplyRefusal" } } }
+          }
+        }
+      }
+    },
+    "/api/watcher/cap": {
+      "post": {
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CapChangeInput" } } }
         },
         "responses": {
           "200": {
