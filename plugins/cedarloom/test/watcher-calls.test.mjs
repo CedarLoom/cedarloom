@@ -26,7 +26,7 @@ case "$*" in
   "api user --jq .login") echo me ;;
   *"r0: repository"*) echo '{"data":{"r0":${head(0)},"r1":${head(2)},"r2":${head(1)}}}' ;;
   *defaultBranchRef*) echo '{"data":{"repository":{"defaultBranchRef":{"name":"main","target":{"oid":"${'d'.repeat(40)}","statusCheckRollup":{"state":"SUCCESS"}}},"f0":null,"f1":null,"f2":null,"f3":null}}}' ;;
-  "pr list -R o/full --state open --limit 11 "*) while IFS= read -r l || [ -n "$l" ]; do printf '%s\\n' "$l"; done < '${drafts}' ;;
+  "pr list -R o/full --state open --limit "*) while IFS= read -r l || [ -n "$l" ]; do printf '%s\\n' "$l"; done < '${drafts}' ;;
   'api -i -H If-None-Match: "e1" repos/o/c/issues/1/comments?per_page=100 '*) printf 'HTTP/2.0 304 Not Modified\\r\\nEtag: "e1"\\r\\n\\r\\n'; echo 'unexpected end of JSON input' >&2; exit 1 ;;
   "api -i repos/o/c/issues/1/comments?per_page=100 "*) printf 'HTTP/2.0 200 OK\\r\\nEtag: "e1"\\r\\n\\r\\n1\\n{"n":1}\\n' ;;
   "api -i repos/o/c/issues/2/comments?per_page=100 "*) printf 'HTTP/2.0 200 OK\\r\\nEtag: "e2"\\r\\n\\r\\n100\\n{"n":1}\\n' ;;
@@ -75,4 +75,20 @@ test('watcher calls: conditional read reuses a 304 answer, and reads every page 
   assert.deepEqual(traced(() => conditional('repos/o/c/issues/2/comments', '.[]')).gh[0], 'api -i repos/o/c/issues/2/comments?per_page=100 --jq length, (.[])');
   // A path with a query gets the page size as one more parameter.
   assert.deepEqual(traced(() => conditional('repos/o/c/alerts?state=open', '.[]')).gh[0], 'api -i repos/o/c/alerts?state=open&per_page=100 --jq length, (.[])');
+});
+
+test('watcher calls: a poll writes the open pull requests and each repository\'s poll time to pulls.json', () => {
+  const before = Date.now();
+  poll();
+  const after = Date.now();
+  const doc = JSON.parse(readFileSync(join(root, 'state', 'cedarloom', 'watcher', 'pulls.json'), 'utf8'));
+  assert.deepEqual(Object.keys(doc.repos).sort(), ['o/busy', 'o/full', 'o/idle']);
+  for (const repo of ['o/busy', 'o/full', 'o/idle']) {
+    const at = Date.parse(doc.repos[repo].polled);
+    assert.ok(at >= before && at <= after, `${repo} polled ${doc.repos[repo].polled}`);
+    assert.equal(typeof doc.repos[repo].merge, 'boolean');
+  }
+  assert.deepEqual(Object.keys(doc.pulls).sort((a, b) => Number(a.split('#')[1]) - Number(b.split('#')[1])), Array.from({ length: 11 }, (_, i) => `o/full#${i + 1}`));
+  assert.equal(doc.pulls['o/full#1'].updatedAt, '2026-12-13T00:00:00Z');
+  assert.equal(doc.pulls['o/full#1'].headRefName, 'x-0');
 });
