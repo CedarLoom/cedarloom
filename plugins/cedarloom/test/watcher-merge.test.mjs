@@ -246,6 +246,9 @@ test('watcher merge: the changed files come from GitHub\'s test merge of the jud
   const { lines, gh } = gate([10]);
   assert.ok(lines.includes('o/a#10: not merged, labelled needs-owner: sensitive paths .github/workflows/ci.yml'), lines.join('\n'));
   assert.deepEqual(gh.filter((c) => c.startsWith('pr merge')), []);
+  // owner.json keeps why, which the cedarloom command's overview shows.
+  const { reason, cap } = JSON.parse(readFileSync(join(dir, 'owner.json'), 'utf8'))['o/a#10'];
+  assert.deepEqual([reason, cap], ['not merged, labelled needs-owner: sensitive paths .github/workflows/ci.yml', null]);
 });
 
 test('watcher merge: a file a sensitive link of the default branch leads to, read from GitHub, takes needs-owner, and so does a tree GitHub truncates', () => {
