@@ -117,7 +117,7 @@ Its `counts` hold the red and green CI rounds, the review findings by severity (
 
 - `merged` or `closed`: its pull request merged or closed;
 - `failed`: its last worker failed, or ended without a pull request or a question; a build or fix worker that opened a pull request on its branch never fails, whatever its result file holds;
-- `question`: its last worker opened no pull request and asked a question in its result file. A job end with outcome `question` is no failure: the [improvement step](#improvements) reads none, and it neither counts toward nor breaks the [mishap detector](plugins.md#mishap-log)'s three failed ends in a row;
+- `question`: its last worker opened no pull request and asked a question in its result file, or reported its issue's done checks already passing and the watcher gave the issue to the owner ([Defaults taken](watcher-follow-ups.md#defaults-taken)). A job end with outcome `question` is no failure: the [improvement step](#improvements) reads none, and it neither counts toward nor breaks the [mishap detector](plugins.md#mishap-log)'s three failed ends in a row;
 - `refused`: the host of its last worker denied the worker its work, such as every file read ([Runtime adapters](runtime-adapters.md#command));
 - `stopped`: `cedarloom stop` stopped its last worker, or something else did before it opened a pull request;
 - `timed out`: the watcher stopped its last worker at its time limit;

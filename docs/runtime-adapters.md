@@ -90,6 +90,8 @@ The worker writes `.cedarloom/result.json` in its worktree before it ends. The b
 | `summary` | string or null | what the worker did, in a few sentences |
 | `followUps` | list of strings | work it found and left for later |
 | `question` | string or null | what it needs answered before the work can go on; nobody may be watching its session, so it ends with the question here and its status is `done` |
+| `default` | string or null | the choice it built in place of a question, as its repository's [`ownerAsk`](watcher-config.md#owner-asks) level allows; the watcher posts it on the pull request ([Defaults taken](watcher-follow-ups.md#defaults-taken)) |
+| `done` | string or null | a build worker's full commit SHA on the default branch at which every done check of its issue already passes, so it built nothing ([Defaults taken](watcher-follow-ups.md#defaults-taken)) |
 | `reason` | string or null | why it gave up; its status is then `failed`, though the watcher leaves the outcome of a build or fix worker with a pull request to that pull request |
 | `drafts` | list | the issue drafts of the watcher's [weekly analysis](monitor.md#weekly-analysis); `status` gives it only where the file holds it |
 
