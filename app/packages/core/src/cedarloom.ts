@@ -260,7 +260,7 @@ export const WatcherOverview = z.object({
   next: z.array(Start),
 });
 export type WatcherOverview = z.infer<typeof WatcherOverview>;
-/** The overview, and a warning when it could not read GitHub. */
+/** The overview with the set-aside jobs, and a warning when it could not read GitHub or list the jobs. */
 export const WatcherOverviewResult = WatcherOverview.extend({ findings: z.array(Finding) });
 
 /** `cedarloom queue --json`: the last poll's start order, then the local queue's entries it did not reach. */

@@ -60,9 +60,9 @@ The first view when the app opens, at `/`; the old address `/overview` leads her
 - A task gave up (failed, refused, timed out or stalled) within the last `app.failedTaskHours` (default 24). The task's outcome counts, not each job's: once the watcher retries it, the task leaves the list.
 - A check of `cedarloom doctor` failed.
 
-Then the items that wait for you, in amber: pull requests that need you, owner steps, checks with a warning, jobs stopped at their usage cap, an account within `app.usageNearPoints` (default 5) points of a usage line or past it, from `cedarloom usage`, and the watcher's restarts in the last 24 hours, from `cedarloom status`. The thresholds come from `cedarloom config show`; an older command without them gets the defaults. Each read shows its items as soon as it answers, and a read that fails says why. The overview, the tasks, the usage and the status are read again every minute; the checks and owner steps, which read GitHub, when the view opens. Items the overview already shows, such as the stopped watcher or a pull request that needs you, appear once.
+Then the items that wait for you, in amber: pull requests that need you, owner steps, checks with a warning, jobs stopped at their usage cap, jobs the watcher set aside after a long wait, an account within `app.usageNearPoints` (default 5) points of a usage line or past it, from `cedarloom usage`, and the watcher's restarts in the last 24 hours, from `cedarloom status`. The thresholds come from `cedarloom config show`; an older command without them gets the defaults. Each read shows its items as soon as it answers, and a read that fails says why. The overview, the tasks, the usage and the status are read again every minute; the checks and owner steps, which read GitHub, when the view opens. Items the overview already shows, such as the stopped watcher or a pull request that needs you, appear once.
 
-Below, from `cedarloom overview`: the watcher's health with since when it runs, from `cedarloom status`, its work in progress, your open and merged pull requests, held starts and the next start. It reads them again every minute.
+Below, from `cedarloom overview`: the watcher's health with since when it runs, from `cedarloom status`, its work in progress with the jobs set aside, from `cedarloom list`, your open and merged pull requests, held starts and the next start. It reads them again every minute.
 
 Latest warnings and errors shows the newest four warning and error lines of the watcher's log in the last 24 hours, as the Logs tab of Health shows them, with a link to it.
 
@@ -75,7 +75,7 @@ Follow every issue from ready to merged across your repositories.
 From `cedarloom overview` and `queue`, read again every minute, and `cedarloom todo`, read when the view opens:
 
 - Ready: issues in start order, each with its `cl:p` rank, its size and how many issues it unblocks. Blocked issues follow with their blockers.
-- In progress: each job with its age.
+- In progress: each job with its age, and each job the watcher set aside, from `cedarloom list`.
 - Review: each pull request with its checks, its follow-ups and why it waits on you.
 - Done: the merges in the overview's period.
 

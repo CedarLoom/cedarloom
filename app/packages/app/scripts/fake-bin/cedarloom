@@ -13,6 +13,7 @@ const answers = {
   'doctor --json': () => recorded('doctor.json'),
   'watch list --json': () => recorded('watch-list.json'),
   'overview --json': () => recorded('overview.json'),
+  'list --json': () => recorded('list.json'),
   'queue --json': () => recorded('queue.json'),
   'tasks --json': () => recorded('tasks.json'),
   // scores and improvements --json --since <window>: the recorded window, whatever the one asked for.

@@ -220,9 +220,72 @@ const partial = async <T extends object>(
 export const ownerSteps = (exec: Exec): Promise<Opened<OwnerSteps & { findings: Finding[] }>> =>
   partial(exec, ['todo', '--json'], OwnerSteps);
 
-/** The watcher's health, work, pull requests and starts, from `cedarloom overview --json`; a warning when GitHub was not read. */
-export const watcherOverview = (exec: Exec): Promise<Opened<WatcherOverview & { findings: Finding[] }>> =>
-  partial(exec, ['overview', '--json'], WatcherOverview);
+type InProgress = WatcherOverview['inProgress'][number];
+
+// The jobs of `cedarloom list --json`, with the fields an overview row takes from them.
+const ListedJobs = z.array(
+  z.object({
+    job: z.string(),
+    runtime: z.string(),
+    repo: z.string(),
+    started: z.string(),
+    status: z.string(),
+    issue: z.int().optional(),
+    pr: z.int().optional(),
+    followUp: z.literal(true).optional(),
+    alerts: z.array(z.string()).optional(),
+    red: z.unknown().optional(),
+    schedule: z.string().optional(),
+    metrics: WatcherOverview.shape.inProgress.element.shape.metrics,
+  }),
+);
+
+type ListedJob = z.infer<typeof ListedJobs>[number];
+
+// A listed job's kind, as cedarloom's overview names it.
+const kindOf = ({ schedule, alerts, red, followUp }: ListedJob): string => {
+  if (schedule) return 'scheduled';
+  if (alerts || red) return 'fix';
+  return followUp ? 'follow-up' : 'worker';
+};
+
+// A listed job as the overview's row, its numbers as cedarloom's overview gives them; list prints no titles.
+const overviewRow = (job: ListedJob): InProgress => ({
+  kind: kindOf(job),
+  repo: job.repo,
+  numbers: [job.issue, job.pr].flatMap((n) => (n !== undefined && n > 0 ? [n] : [])),
+  titles: [],
+  ...(job.schedule === undefined ? {} : { schedule: job.schedule }),
+  ...(job.alerts === undefined ? {} : { alerts: job.alerts }),
+  runtime: job.runtime,
+  started: job.started,
+  status: job.status,
+  job: job.job,
+  metrics: job.metrics,
+});
+
+/**
+ * The watcher's health, work, pull requests and starts, from `cedarloom overview --json`, with the jobs it set aside, which
+ * only `cedarloom list --json` names; a warning when GitHub was not read or the jobs were not listed.
+ */
+export const watcherOverview = async (exec: Exec): Promise<Opened<WatcherOverview & { findings: Finding[] }>> => {
+  const [read, listed] = await Promise.all([
+    partial(exec, ['overview', '--json'], WatcherOverview),
+    // A stopped list leaves the overview standing, with a warning.
+    whole(exec, 'cedarloom', ['list', '--json'], ListedJobs).catch((error: unknown): Opened<ListedJob[]> => {
+      if (!stoppedEarly(error)) throw error;
+      return { ok: false, refusal: { code: 'command.stopped', params: { command: 'cedarloom list --json' } } };
+    }),
+  ]);
+  if (!read.ok) return read;
+  const { inProgress, findings } = read.value;
+  if (!listed.ok)
+    return { ok: true, value: { ...read.value, findings: [...findings, { ...listed.refusal, severity: 'warning' }] } };
+  // By job id, so a cedarloom whose overview lists set-aside jobs gives each one row.
+  const shown = new Set(inProgress.map(({ job }) => job));
+  const setAside = listed.value.filter(({ job, status }) => status === 'waited out' && !shown.has(job));
+  return { ok: true, value: { ...read.value, inProgress: [...inProgress, ...setAside.map(overviewRow)] } };
+};
 
 /** The start order of the watcher's last poll and the unreached local queue entries, from `cedarloom queue --json`. */
 export const startQueue = (exec: Exec): Promise<Opened<StartQueue & { findings: Finding[] }>> =>

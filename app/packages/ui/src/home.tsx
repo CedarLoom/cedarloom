@@ -398,7 +398,8 @@ const Watcher = ({
   return (
     <WithFindings findings={findings}>
       <Tiles
-        progress={inProgress.length}
+        // A set-aside job holds no worker slot, so it does not count against the cap.
+        progress={inProgress.filter(({ status }) => status !== 'waited out').length}
         cap={health.maxWorkers}
         waits={pullRequests.filter(({ needsOwner }) => needsOwner !== null).length}
         trends={trends}

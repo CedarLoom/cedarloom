@@ -334,9 +334,12 @@ describe('the cap command', () => {
   });
 });
 
-describe('the watcher dashboards', () => {
+describe('the watcher overview', () => {
   it('gives the overview without its log path, and a warning when it exits 1 after GitHub was not read', async () => {
-    const { exec } = fake({ 'cedarloom overview --json': printed(recorded('overview.json'), 1) });
+    const { exec } = fake({
+      'cedarloom overview --json': printed(recorded('overview.json'), 1),
+      'cedarloom list --json': printed(recorded('list.json')),
+    });
     const read = await watcherOverview(exec);
     expect(read.ok && [read.value.health, read.value.findings]).toEqual([
       {
@@ -357,6 +360,55 @@ describe('the watcher dashboards', () => {
     ]);
   });
 
+  it('adds the set-aside job that only cedarloom list names to the work in progress', async () => {
+    const { exec } = fake({
+      'cedarloom overview --json': printed(recorded('overview.json')),
+      'cedarloom list --json': printed(recorded('list.json')),
+    });
+    const read = await watcherOverview(exec);
+    expect(
+      read.ok &&
+        read.value.inProgress.map(({ job, kind, repo, numbers, status }) => [job, kind, repo, numbers, status]),
+    ).toEqual([
+      ['1d3c2b9e-6a7f-4f6e-9c1d-2b8a7e5f4c3d', 'coordinator', 'acme/site', [12, 13], 'running'],
+      ['7e2a9c41-3b5d-4c8e-a1f6-9d0b2c4e6f18', 'worker', 'acme/docs', [9], 'waited out'],
+    ]);
+  });
+});
+
+describe('the watcher overview without the job list', () => {
+  it('gives the overview with a warning when cedarloom list fails', async () => {
+    const { exec } = fake({
+      'cedarloom overview --json': printed(recorded('overview.json')),
+      'cedarloom list --json': { exitCode: 1, stdout: '', stderr: 'jobs.json: not read\n' },
+    });
+    const read = await watcherOverview(exec);
+    expect(read.ok && [read.value.inProgress.length, read.value.findings]).toEqual([
+      1,
+      [
+        {
+          code: 'command.failed',
+          severity: 'warning',
+          params: { command: 'cedarloom list --json', exitCode: 1, message: 'jobs.json: not read' },
+        },
+      ],
+    ]);
+  });
+
+  it('gives the overview with a warning when cedarloom list is stopped', async () => {
+    const overview = printed(recorded('overview.json'));
+    const exec: Exec = async (_command, args) => {
+      if (args[0] === 'overview') return overview;
+      throw Object.assign(new Error('killed'), { signal: 'SIGTERM' });
+    };
+    const read = await watcherOverview(exec);
+    expect(read.ok && read.value.findings).toEqual([
+      { code: 'command.stopped', severity: 'warning', params: { command: 'cedarloom list --json' } },
+    ]);
+  });
+});
+
+describe('the watcher dashboards', () => {
   it('gives the start order and the unreached queue entries', async () => {
     const { exec } = fake({ 'cedarloom queue --json': printed(recorded('queue.json')) });
     const read = await startQueue(exec);
