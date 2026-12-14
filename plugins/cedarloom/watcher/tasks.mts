@@ -39,7 +39,7 @@ export type WaitCause = 'owner' | 'limit' | 'unwatched' | 'ci';
 // of the watcher that started it); closed: its pull request merged or closed, with what GitHub holds of it.
 export type Event = { at: string; repo: string; issue: number | null; pr: number | null } & (
   | { event: 'queued' | 'claimed' }
-  | { event: 'ended'; job: string; kind: Kind | Lead; start: string; exitAt: string | null; active: number; waits: Record<WaitCause, number>; ownerWaits: Interval[]; outcome: Exclude<Outcome, 'merged' | 'closed'> | null; runtime: string; host: string | null; model: string | null; effort: string | null; tokens: Tokens[] | 'unreadable'; sessions: string[] | 'unreadable'; calls: Calls | 'unreadable' | null; first?: string; overridden?: true; waitedOut?: true; reason?: Reason; version?: string }
+  | { event: 'ended'; job: string; kind: Kind | Lead; start: string; exitAt: string | null; active: number; waits: Record<WaitCause, number>; ownerWaits: Interval[]; outcome: Exclude<Outcome, 'merged'> | null; runtime: string; host: string | null; model: string | null; effort: string | null; tokens: Tokens[] | 'unreadable'; sessions: string[] | 'unreadable'; calls: Calls | 'unreadable' | null; first?: string; overridden?: true; waitedOut?: true; reason?: Reason; version?: string }
   | { event: 'closed'; state: 'merged' | 'closed'; pushed: string; opened: string; ci: Ci[]; reviews: Review[]; questions: number; owner: Span[] }
 );
 type Job = { job: string; kind: Kind; start: string; end: string; outcome: Outcome | null; runtime: string; host: string | null; effort: string | null; version: string | null; tokens: Tokens[] | null; calls: Calls | null; reason: Reason | null; waits: Record<WaitCause, number> | null; ownerWaits: Interval[] };

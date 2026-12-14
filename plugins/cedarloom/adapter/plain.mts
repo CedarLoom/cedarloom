@@ -19,7 +19,7 @@ import { args, limitOf, PROGRAMS, refuseBranchHooks, workerOf, type Host, type W
 
 type Job = { job: string; pid: number; started: string; repo: string; worktree: string; branch: string; host: Host };
 // drafts: the watcher's weekly analysis's issue drafts (watcher/analyze.mts checks each), only where the file holds them.
-export type Result = { pr: string | null; summary: string | null; followUps: string[]; question: string | null; reason: string | null; drafts?: unknown[] };
+export type Result = { pr: string | null; summary: string | null; followUps: string[]; question: string | null; default: string | null; done: string | null; reason: string | null; drafts?: unknown[] };
 
 export const RESULT = '.cedarloom/result.json';
 const JOB_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -144,7 +144,7 @@ export function readResult(worktree: string, origin: () => string): Result | nul
     const drafts = r['drafts'];
     if (drafts !== undefined && !Array.isArray(drafts)) throw new Error(`${RESULT}: drafts is no list`);
     const pr = r['pr'] ?? null;
-    return { pr: pr === null ? null : prOf(pr, origin), summary: text('summary'), followUps: followUps as string[], question: text('question'), reason: text('reason'), ...(drafts === undefined ? {} : { drafts }) };
+    return { pr: pr === null ? null : prOf(pr, origin), summary: text('summary'), followUps: followUps as string[], question: text('question'), default: text('default'), done: text('done'), reason: text('reason'), ...(drafts === undefined ? {} : { drafts }) };
   } finally {
     closeSync(fd);
   }
