@@ -218,6 +218,6 @@ test('report: the page shows the throughput numbers of its tasks and held starts
   // One of the two merges has a ready label read, one has its tokens known: 330 + 65.
   assert.deepEqual([tile('Hours from ready to merge'), tile('Tokens per merge')], ['12', '395'], chrome.error?.message ?? chrome.stderr);
   assert.deepEqual(table('Day|acme/tool|acme/widget')?.find(([day]) => day === '2026-11-02'), ['2026-11-02', '1', '1']);
-  assert.deepEqual(table('Name|Holds')?.slice(1), [['blocked', '2'], ['machine', '1'], ['starts after', '2'], ['usage', '2'], ['worker cap', '2']]);
+  assert.deepEqual(table('Name|Holds')?.slice(1), [['blocked', '2'], ['starts after', '2'], ['usage', '2'], ['worker cap', '2'], ['machine', '1']]);
   assert.deepEqual(table('Name|Tokens per merge')?.slice(1), [['opus (Claude Code)', '330'], ['gpt-5 (Codex)', '65']]);
 });
