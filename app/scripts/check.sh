@@ -74,6 +74,7 @@ step uv-version uv_version
 step messages messages_fresh
 step openapi openapi_fresh
 step typecheck pnpm run typecheck
+step strict-tsconfig node scripts/strict-tsconfig.ts
 step lint pnpm run lint
 step format pnpm run format:check
 step test pnpm run test
