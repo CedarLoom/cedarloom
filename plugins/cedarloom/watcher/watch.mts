@@ -622,6 +622,11 @@ export function decide(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boo
 export const sensitiveFiles = (files: string[], sensitivePaths: string[], tree: [string, () => string][]) =>
   [...new Set([...ownerOnly({ merge: { ownerOnlyPaths: [...OWNER_ONLY, ...sensitivePaths], ownerOnlyNames: OWNER_ONLY_NAMES } }, files, tree), ...unsafe(files)])];
 
+// The files that send a pull request to the owner at the merge gate, at every merge: sensitiveFiles, without the config's
+// sensitivePaths at ownerAsk bypass, which takes the merge past those.
+export const ownerFiles = (files: string[], sensitivePaths: string[], ownerAsk: OwnerAsk, tree: [string, () => string][]) =>
+  sensitiveFiles(files, ownerAsk === 'bypass' ? [] : sensitivePaths, tree);
+
 // What a pull request that would merge holds, by the files it lands (a string: why they cannot be judged) and the base's links (tree):
 // owner, the reason it goes to the owner (needs-owner), else null; taken, at ownerAsk bypass, the config's sensitive paths and the
 // weakened tests it merges past, else null. The built-in owner-only paths and names and unquotable paths go to the owner at every level.
@@ -632,7 +637,7 @@ export function mergeHold(files: ComparedFile[] | string, tree: [string, () => s
   const links = tree.map(([path, read]): [string, () => string] => { let target: string | undefined; return [path, () => (target ??= read())]; });
   const sensitive = sensitiveFiles(names, sensitivePaths, links);
   const bypass = ownerAsk === 'bypass';
-  if (bypass ? sensitiveFiles(names, [], links).length : sensitive.length) return { owner: `sensitive paths ${sensitive.join(', ')}`, taken: null };
+  if (ownerFiles(names, sensitivePaths, ownerAsk, links).length) return { owner: `sensitive paths ${sensitive.join(', ')}`, taken: null };
   const weakened = weakenedTests(files);
   const held = [...(sensitive.length ? [`sensitive paths ${sensitive.join(', ')}`] : []), ...(weakened.length ? [`weakened tests ${weakened.join(', ')}`] : [])];
   return bypass ? { owner: null, taken: held.join('; ') || null } : { owner: held[0] ?? null, taken: null };

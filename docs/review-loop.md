@@ -59,6 +59,7 @@ Unless the repository's instructions allow it, Important also covers:
 - in code the change writes, a second source of truth, or a use of another module's internals past its interface;
 - dead code the change adds, or code it makes unused.
 
+- The severities, this format and the two rules below are in [reviewers.md](../plugins/cedarloom/skills/workflow/reviewers.md), which every reviewer's brief carries, so a reviewer on a host without a built-in code review ranks its findings the same way.
 - A reviewer leaves out a finding without a failure scenario. Three kinds stay: a Blocking finding, one on validation where data enters, and a missing test the project's rule calls for.
 - A defect the change neither made nor exposed is a follow-up, not a finding, unless it is Blocking. A Blocking one stays a finding tagged Pre-existing.
 - The review also lists follow-ups, the claims it could not verify and what it did not check.
