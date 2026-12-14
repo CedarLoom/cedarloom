@@ -22,8 +22,8 @@ if (isMain()) {
     try { text = readFileSync(FILE, 'utf8'); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; }
     const samples = text === null ? null : parseUsageSamples(text);
     if (text !== null && !samples) throw new Error(`${FILE} is corrupt; the watcher's next host capacity check writes it again`);
-    // The usage lines are the user config's alone, so no project config is read.
-    console.log(JSON.stringify(usageReport(samples, resolveConfig({ skipProject: true }).usage.lines), null, 2));
+    // The usage lines are the user config's alone, so no project or local layer is read.
+    console.log(JSON.stringify(usageReport(samples, resolveConfig({ project: null, skipProject: true }).usage.lines), null, 2));
   } catch (e) {
     console.error((e as Error).message);
     process.exitCode = 1;

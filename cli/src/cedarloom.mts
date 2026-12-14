@@ -2072,13 +2072,13 @@ function usageReport(c: Extract<Command, { name: 'report' }>) {
 }
 
 type UsageWindow = { pct: number; resetsAt: string | null };
-type UsageReport = { hosts: { host: string; readAt: string; accounts: { account: number; fiveHour: UsageWindow; sevenDay: UsageWindow; lines: { fiveHour: number; weekly: number; from: string } }[] }[] };
+type UsageDoc = { hosts: { host: string; readAt: string; accounts: { account: number; fiveHour: UsageWindow; sevenDay: UsageWindow; lines: { fiveHour: number; weekly: number; from: string } }[] }[] };
 // The plugin's watcher/usage-report.mts: its JSON, or one row per account.
 function usageCommand(json: boolean) {
   const out = run(process.execPath, [join(pluginFolder(), 'watcher', 'usage-report.mts')]);
   if (out.status !== 0) throw new Error(out.stderr || 'the usage report failed');
   if (json) return process.stdout.write(out.stdout);
-  const { hosts } = JSON.parse(out.stdout) as UsageReport;
+  const { hosts } = JSON.parse(out.stdout) as UsageDoc;
   if (!hosts.length) return console.log('no usage reading kept yet: the watcher keeps one per host at its capacity check before a start');
   const time = (iso: string | null) => (iso === null ? '-' : `${iso.slice(0, 16).replace('T', ' ')}Z`);
   const rows = hosts.flatMap((h) => h.accounts.map((a) => [h.host, String(a.account), `${Math.round(a.fiveHour.pct)}%`, time(a.fiveHour.resetsAt), `${Math.round(a.sevenDay.pct)}%`, time(a.sevenDay.resetsAt), `${a.lines.fiveHour}/${a.lines.weekly}% ${a.lines.from}`, time(h.readAt)]));

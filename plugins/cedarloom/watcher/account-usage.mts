@@ -140,8 +140,8 @@ export function usageNumbers(usage: Usage): string[] {
 // in percent and reset time, with the lines in force: the account's own where its reader gave them (cswap), else the host's of the
 // user config (lines, with the layer that set them). An account shows as its number, as cswap and `cedarloom doctor` give it, else
 // as its place in the reading, since another reader's id can name a person. Times are ISO 8601 in UTC.
-export type ReportWindow = { pct: number; resetsAt: string | null };
-export type UsageReport = { hosts: { host: Host; readAt: string; accounts: { account: number; fiveHour: ReportWindow; sevenDay: ReportWindow; lines: Lines & { from: 'account' | 'user' | 'default' } }[] }[] };
+type ReportWindow = { pct: number; resetsAt: string | null };
+type UsageReport = { hosts: { host: Host; readAt: string; accounts: { account: number; fiveHour: ReportWindow; sevenDay: ReportWindow; lines: Lines & { from: 'account' | 'user' | 'default' } }[] }[] };
 export function usageReport(samples: UsageSamples | null, lines: Record<Host, Lines & { layer: 'user' | 'default' }>): UsageReport {
   const iso = (ms: number | null) => (ms === null ? null : new Date(ms).toISOString());
   return { hosts: HOSTS.flatMap((host) => {
