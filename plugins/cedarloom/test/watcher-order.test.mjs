@@ -199,6 +199,17 @@ test('watcher critical issue: a ready issue of Risk: critical waits alone while 
   } finally { rmSync(join(root, 'issues-hi.json')); rmSync(join(dir, 'limits.json')); }
 });
 
+test('watcher critical issue: a critical issue starts on the first build candidate that can run in workerPermissionMode', () => {
+  const config = join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json');
+  writeFileSync(config, JSON.stringify({ maxWorkers: 1, session: provider, workerPermissionMode: 'acceptEdits', models: { build: [{ agent: 'antigravity', model: 'gemini-x-high' }, { agent: 'claude', model: 'opus', effort: 'high' }] }, readyIssues: { enabled: true }, watch: { repos: { 'o/hi': { path: join(root, 'hi'), priority: 'high' }, 'o/lo': { enabled: false } } } }));
+  writeFileSync(join(dir, 'queue.json'), '[]');
+  writeFileSync(join(root, 'issues-hi.json'), `[${issue(2, [], '2026-11-01T00:00:00Z', `${SPEC}\nRisk: critical\n`)}]`);
+  try {
+    run();
+    assert.deepEqual(JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8')).filter((j) => j.ready).map((j) => [j.issue, j.host]), [[2, 'claude']]);
+  } finally { rmSync(join(root, 'issues-hi.json')); }
+});
+
 test('watcher critical issue: follow-ups on a pull request that a critical build worker opened are critical work', () => {
   const role = (critical) => ({ build: { candidates: [] }, ...(critical ? { critical: true } : {}) });
   const pr = { number: 7, headRefName: 'feat/2-x' };

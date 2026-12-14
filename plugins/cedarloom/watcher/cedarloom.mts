@@ -551,11 +551,12 @@ function hostRoom(poll: Poll, role: Role) {
   const { cfg, running } = poll;
   if (poll.redWaits.size && !fix) return { limit: 0, fits: false, limitedBy: 'ceiling' as const, line: `the fix of red ${[...poll.redWaits].join(', ')} goes first`, candidate: null, room: null, role };
   // A host that refused a worker's start or work since the watcher started gets none (startWorker, continueLimited, cycle).
-  // Critical work keeps the first candidate alone (routed), also once its agent refused a worker: it waits rather than moving on.
-  const candidates = (critical ? build.candidates.slice(0, 1) : build.candidates).filter((c) => (claude ? c.agent === 'claude' : judge || runs(c.agent, cfg.workerPermissionMode)) && !poll.refused.has(c.agent));
+  // Critical work keeps the first candidate that can run alone (routed), also once its agent refused a worker: it waits rather than moving on.
+  const usable = build.candidates.filter((c) => (claude ? c.agent === 'claude' : judge || runs(c.agent, cfg.workerPermissionMode)));
+  const candidates = (critical ? usable.slice(0, 1) : usable).filter((c) => !poll.refused.has(c.agent));
   const refused = poll.refused.size ? `, as ${[...poll.refused].join(', ')} refused a worker since the watcher started, until it restarts` : '';
   // Nothing can start: held before a scheduled run is marked as run or a clone is made.
-  if (!candidates.length) return { limit: 0, fits: false, limitedBy: 'ceiling' as const, line: claude ? `models.build names no Claude candidate, and a scheduled run starts on Claude Code${refused}` : `models.build names no candidate whose agent runs a worker in workerPermissionMode ${cfg.workerPermissionMode}: Codex and Antigravity run in auto and bypassPermissions only, OpenCode in none${refused}`, candidate: null, room: null, role };
+  if (!candidates.length) return { limit: 0, fits: false, limitedBy: 'ceiling' as const, line: claude ? `models.build names no Claude candidate, and a scheduled run starts on Claude Code${refused}` : critical && usable[0] ? `critical work starts on ${usable[0].agent} alone, which refused a worker since the watcher started, until it restarts` : `models.build names no candidate whose agent runs a worker in workerPermissionMode ${cfg.workerPermissionMode}: Codex and Antigravity run in auto and bypassPermissions only, OpenCode in none${refused}`, candidate: null, room: null, role };
   const measured = measure(DIR, [...new Set(candidates.map((c) => c.agent))]);
   // A number replaces the "auto" ceiling, as host.json's maxWorkers does; an invalid host.json (config null) still starts nothing.
   const config = typeof cfg.maxWorkers === 'number' && measured.config ? { ...measured.config, maxWorkers: cfg.maxWorkers } : measured.config;
@@ -2001,10 +2002,15 @@ function pollIssues(repo: string, clone: () => string, base: string, head: strin
   const areaRoom = areaScopes(poll, repo).map((s) => ({ area: s.area, ...scopeRoom([s], true) }));
   // A critical issue starts on the build role's first candidate alone, at no size's model. While that has no room it waits alone: it
   // takes no slot from the other issues and holds neither a leftover run (hostWaits) nor a scheduled run (readyWaits).
-  const firstRoom = issues.some((i) => criticalIssue(i.body)) ? hostRoom(poll, { build, critical: true }) : null;
-  const held = firstRoom && !firstRoom.fits ? issues.filter((i) => free(i) && criticalIssue(i.body)).map((i) => i.number) : [];
-  for (const i of issues.filter((i) => held.includes(i.number))) waits(i, tier(i), `critical work waits for the first build candidate: ${firstRoom?.line}`);
-  const { picked, skipped } = pick(candidates.filter((c) => !held.includes(c.number)), { trusted: writes, ...limit, now: Date.now(), pull: pullState, areas, areaRoom });
+  // Only a critical issue pick() would start waits so, read again next poll: one held for another reason keeps that reason.
+  const options = { trusted: writes, ...limit, now: Date.now(), pull: pullState, areas, areaRoom };
+  const firstRoom = issues.some((i) => free(i) && criticalIssue(i.body)) ? hostRoom(poll, { build, critical: true }) : null;
+  const held = firstRoom && !firstRoom.fits ? pick(candidates, { ...options, room: Infinity }).picked.filter((n) => criticalIssue(candidates.find((c) => c.number === n)?.body ?? '')) : [];
+  for (const i of issues.filter((i) => held.includes(i.number))) {
+    poll.issuesRead.delete(i.queued === undefined ? repo.toLowerCase() : QUEUE_READ);
+    waits(i, tier(i), `critical work waits for the first build candidate: ${firstRoom?.line}`);
+  }
+  const { picked, skipped } = pick(candidates.filter((c) => !held.includes(c.number)), options);
   const trusted = trusts({ trustedAuthors }, writes);
   readyComments(repo, issues, skipped.flatMap((s) => (s.problems ? [{ number: s.number, problems: s.problems }] : [])), { labelled, trusted, ready }, poll);
   for (const { number, reason } of skipped) {
