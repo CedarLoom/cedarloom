@@ -30,6 +30,7 @@ function tests(...dirs) {
   return node(...testEnv, '--test-reporter=spec', ...files);
 }
 
+/** @type {Record<string, [string, unknown[]][]>} */
 const GROUPS = {
   core: [
     // Em dash and emoji in tracked text files; lockfiles, PNG files and the generated changelogs (release-please's breaking-changes heading has U+26A0) excluded.
@@ -40,9 +41,9 @@ const GROUPS = {
     ['Host-neutral text', [noMatch(Object.values(HOST_NAMES).flat().join('|'), [':!plugins/*/hooks/claude-code.json', ':!plugins/*/hooks/codex.json', ':!plugins/*/hooks/antigravity.mts', ':!plugins/*/hooks/opencode.mts'], [':(glob)plugins/*/instructions/**', ':(glob)plugins/*/skills/**', ':(glob)plugins/*/claude-code/agents/**', ':(glob)plugins/*/hooks/**'])]],
     // The text each host loads names no other host's tools or commands (host-text.mjs).
     ['Host text', [node('--test', '.github/scripts/host-text.test.mjs'), node('.github/scripts/host-text.mjs')]],
-    // tsc type-checks the .mts sources Node runs as they are (noEmit), Oxlint lints the plugin's .mts sources by .oxlintrc.json;
-    // every plugin script outside the unconverted list is a .mts.
-    ['TypeScript check', [['pnpm', 'install', '--frozen-lockfile', '--ignore-scripts'], node('node_modules/typescript/bin/tsc', '-p', '.'), ['pnpm', 'exec', 'oxlint', 'plugins'], node('.github/scripts/typescript-sources.mjs')]],
+    // tsc type-checks the .mts sources Node runs as they are (noEmit), Oxlint lints the plugin's .mts sources, the CLI and these
+    // scripts by .oxlintrc.json; every plugin script outside the unconverted list is a .mts.
+    ['TypeScript check', [['pnpm', 'install', '--frozen-lockfile', '--ignore-scripts'], node('node_modules/typescript/bin/tsc', '-p', '.'), ['pnpm', 'exec', 'oxlint', 'plugins', 'cli', '.github/scripts'], node('.github/scripts/typescript-sources.mjs')]],
     // Own skills: front matter, name, quoted description, size, link targets, Codex policy; then the instruction lint every
     // repository gets (plugins/cedarloom/lint.mts), which fails on an error and prints its warnings.
     ['Skill lint', [node('--test', '.github/scripts/skill-lint.test.mjs'), node('.github/scripts/skill-lint.mjs'), node('plugins/cedarloom/lint.mts')]],
