@@ -4,12 +4,12 @@
 
 Every change but a behavior-free one gets a review before its pull request ([Risk classes and flows](../workflow.md)). Each reviewer reads the whole diff and costs a session's tokens and a host's usage.
 
-Workers run on several hosts. The build role already picks its host by usage room: a candidate leaves the first host only for a lead of at least 10 points ([Worker cap](../watcher-start-order.md#worker-cap)). A reviewer from another vendor than the builder's may catch what the builder's model misses.
+Workers run on several hosts. The build role already picks its host by usage room: the candidate with the most room goes first ([Worker cap](../watcher-start-order.md#worker-cap)). A reviewer from another vendor than the builder's may catch what the builder's model misses.
 
 ## Decision
 
 - The `review` role defaults to one reviewer on the grade `frontier`.
-- Its candidates come from every enabled host. The pick follows the build role's rule: a candidate leaves the first host only for a lead of at least 10 points of usage room. On equal room it prefers a vendor other than the builder's.
+- Its candidates come from every enabled host. The pick follows the build role's rule: the candidate with the most usage room. On equal room it prefers a vendor other than the builder's.
 - A candidate list pins a specific reviewer. A list with several entries is opt-in multi-review: each entry reviews.
 - The review stays mandatory, except for a behavior-free change such as docs text, comments, copy or a rename.
 

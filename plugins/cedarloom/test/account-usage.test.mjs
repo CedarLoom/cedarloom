@@ -84,7 +84,7 @@ test('account usage: a candidate whose model window is at its line on every acco
   assert.deepEqual(terms(read(account(1, { active: true, models: window(96) }), account(2))), []);
 });
 
-test('account usage: a graded start goes to the host whose signed-in room in its tighter window leads the first host\'s by 10 points', () => {
+test('account usage: a graded start goes to the host with the most signed-in room in its tighter window', () => {
   const at = (p5, p7) => ({ five: { pct: p5, resetsAt: null }, seven: { pct: p7, resetsAt: null } });
   const signedIn = (host, windows, models = {}) => ({ host, reader: 'test', state: 'read', accounts: [{ host, id: 'signed-in', active: true, disabled: false, status: 'ok', age: 0, five: null, seven: null, ...windows, models }] });
   const CLAUDE = { host: 'claude', model: 'opus' }, CODEX = { host: 'codex', model: 'gpt-5.5' }, AGY = { host: 'antigravity', model: 'gemini-pro' };
@@ -93,18 +93,21 @@ test('account usage: a graded start goes to the host whose signed-in room in its
   claude.accounts.push(account(2));
   const usage = (codex5, agy = at(10, 15), first = claude) => ({ state: 'on', hosts: [first, signedIn('codex', at(codex5, 20)), signedIn('antigravity', {}, { 'gemini-pro': agy })] });
   const order = (u, { graded = true, critical = false, started = {} } = {}, candidates = [CLAUDE, CODEX]) => routed(candidates, { graded, critical, usage: u, started }).map((c) => c.host);
-  // Codex's tighter window is its 5-hour one: room 60 leads by 10, room 59 by 9.
+  // Codex's tighter window is its 5-hour one: room 51 goes first, room 50 ties with Claude's and keeps the list order, room 49 goes second.
+  assert.deepEqual(order(usage(49)), ['codex', 'claude']);
+  assert.deepEqual(order(usage(50)), ['claude', 'codex']);
+  assert.deepEqual(order(usage(51)), ['claude', 'codex']);
+  // A start on Codex this poll takes 10 points off its 60.
   assert.deepEqual(order(usage(40)), ['codex', 'claude']);
-  assert.deepEqual(order(usage(41)), ['claude', 'codex']);
-  assert.deepEqual(order(usage(40), { started: { codex: 1 } }), ['claude', 'codex']);
+  assert.deepEqual(order(usage(40), { started: { codex: 2 } }), ['claude', 'codex']);
   // Antigravity's model group leaves 85, most room first; three starts on it this poll leave 55.
   assert.deepEqual(order(usage(40), {}, [CLAUDE, CODEX, AGY]), ['antigravity', 'codex', 'claude']);
-  assert.deepEqual(order(usage(40), { started: { antigravity: 3 } }, [CLAUDE, CODEX, AGY]), ['codex', 'claude', 'antigravity']);
-  // A first host with 5 points left keeps its place without a 10-point lead, and the others follow by room (14 before 12).
-  assert.deepEqual(order(usage(88, at(86, 10), signedIn('claude', at(95, 50))), {}, [CLAUDE, CODEX, AGY]), ['claude', 'antigravity', 'codex']);
-  // Unknown room keeps its place: an unknown first host stays first, an unknown other host is passed only by a leader.
+  assert.deepEqual(order(usage(40), { started: { antigravity: 3 } }, [CLAUDE, CODEX, AGY]), ['codex', 'antigravity', 'claude']);
+  // A first host with 5 points left goes last, after 14 and 12.
+  assert.deepEqual(order(usage(88, at(86, 10), signedIn('claude', at(95, 50))), {}, [CLAUDE, CODEX, AGY]), ['antigravity', 'codex', 'claude']);
+  // Unknown room keeps its place, and the hosts of known room fill the other places by room.
   assert.deepEqual(order(usage(0, at(10, 15), { host: 'claude', reader: 'test', state: 'unknown', why: 'test' }), {}, [CLAUDE, CODEX, AGY]), ['claude', 'antigravity', 'codex']);
-  assert.deepEqual(order({ state: 'on', hosts: [claude, signedIn('antigravity', {}, { 'gemini-pro': at(10, 15) })] }, {}, [CLAUDE, CODEX, AGY]), ['antigravity', 'claude', 'codex']);
+  assert.deepEqual(order({ state: 'on', hosts: [claude, signedIn('antigravity', {}, { 'gemini-pro': at(10, 15) })] }, {}, [CLAUDE, CODEX, AGY]), ['antigravity', 'codex', 'claude']);
   assert.deepEqual(order({ state: 'off', why: 'test' }), ['claude', 'codex']);
   // A strict list keeps its order, and critical work keeps the first host alone.
   assert.deepEqual(order(usage(0), { graded: false }), ['claude', 'codex']);

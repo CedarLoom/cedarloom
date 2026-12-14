@@ -1034,8 +1034,8 @@ export const commandLabel = (r: { command: string }) => `command \`${shown(r.com
 
 // The candidate a reviewer runs from a session on host: a candidate list's first one that runs there, on host or by its run line. A
 // grade runs its row on host or another host's row with a run line; that one takes the review when its usage room (read, only for
-// two or more and a usage reader on host) leads the row's by the build role's lead (routed()), or on equal room, as another vendor
-// than the session's builder.
+// two or more and a usage reader on host) is more than the row's, the build role's order (routed()), or on equal room, as another
+// vendor than the session's builder.
 export function pickReviewer(r: Role, host: Agent, grades: Grades, read: (hosts: UsageCandidate['host'][]) => AgentUsage[] = readUsage): Candidate | undefined {
   if (r.grade === undefined) return r.candidates.find((c) => c.host === host || c.run);
   const row = grades[host]?.[r.grade];
