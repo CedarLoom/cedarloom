@@ -39,6 +39,7 @@
                     "attention.check-warned",
                     "attention.clear",
                     "attention.job-capped",
+                    "attention.job-set-aside",
                     "attention.owner-step",
                     "attention.poll-stale",
                     "attention.pull-needs-owner",
@@ -456,6 +457,7 @@
                             "attention.check-warned",
                             "attention.clear",
                             "attention.job-capped",
+                            "attention.job-set-aside",
                             "attention.owner-step",
                             "attention.poll-stale",
                             "attention.pull-needs-owner",
@@ -563,6 +565,7 @@
                     "attention.check-warned",
                     "attention.clear",
                     "attention.job-capped",
+                    "attention.job-set-aside",
                     "attention.owner-step",
                     "attention.poll-stale",
                     "attention.pull-needs-owner",
@@ -662,6 +665,7 @@
                     "attention.check-warned",
                     "attention.clear",
                     "attention.job-capped",
+                    "attention.job-set-aside",
                     "attention.owner-step",
                     "attention.poll-stale",
                     "attention.pull-needs-owner",
@@ -821,6 +825,7 @@
                     "attention.check-warned",
                     "attention.clear",
                     "attention.job-capped",
+                    "attention.job-set-aside",
                     "attention.owner-step",
                     "attention.poll-stale",
                     "attention.pull-needs-owner",
@@ -928,6 +933,7 @@
                     "attention.check-warned",
                     "attention.clear",
                     "attention.job-capped",
+                    "attention.job-set-aside",
                     "attention.owner-step",
                     "attention.poll-stale",
                     "attention.pull-needs-owner",
@@ -1030,6 +1036,7 @@
               "attention.check-warned",
               "attention.clear",
               "attention.job-capped",
+              "attention.job-set-aside",
               "attention.owner-step",
               "attention.poll-stale",
               "attention.pull-needs-owner",
@@ -1126,6 +1133,7 @@
               "attention.check-warned",
               "attention.clear",
               "attention.job-capped",
+              "attention.job-set-aside",
               "attention.owner-step",
               "attention.poll-stale",
               "attention.pull-needs-owner",
@@ -1327,6 +1335,7 @@
                     "attention.check-warned",
                     "attention.clear",
                     "attention.job-capped",
+                    "attention.job-set-aside",
                     "attention.owner-step",
                     "attention.poll-stale",
                     "attention.pull-needs-owner",
@@ -1466,6 +1475,7 @@
                     "attention.check-warned",
                     "attention.clear",
                     "attention.job-capped",
+                    "attention.job-set-aside",
                     "attention.owner-step",
                     "attention.poll-stale",
                     "attention.pull-needs-owner",
@@ -1798,6 +1808,7 @@
                     "attention.check-warned",
                     "attention.clear",
                     "attention.job-capped",
+                    "attention.job-set-aside",
                     "attention.owner-step",
                     "attention.poll-stale",
                     "attention.pull-needs-owner",
@@ -1937,6 +1948,7 @@
                     "attention.check-warned",
                     "attention.clear",
                     "attention.job-capped",
+                    "attention.job-set-aside",
                     "attention.owner-step",
                     "attention.poll-stale",
                     "attention.pull-needs-owner",
@@ -2340,6 +2352,17 @@
                                 "cache_creation_input_tokens"
                               ]
                             }
+                          },
+                          { "type": "null" }
+                        ]
+                      },
+                      "reason": {
+                        "default": null,
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": { "class": { "type": "string" }, "text": { "type": "string" } },
+                            "required": ["class", "text"]
                           },
                           { "type": "null" }
                         ]
@@ -2810,6 +2833,17 @@
                           },
                           { "type": "null" }
                         ]
+                      },
+                      "reason": {
+                        "default": null,
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": { "class": { "type": "string" }, "text": { "type": "string" } },
+                            "required": ["class", "text"]
+                          },
+                          { "type": "null" }
+                        ]
                       }
                     },
                     "required": ["kind", "host", "tokens"]
@@ -3089,6 +3123,7 @@
                     "attention.check-warned",
                     "attention.clear",
                     "attention.job-capped",
+                    "attention.job-set-aside",
                     "attention.owner-step",
                     "attention.poll-stale",
                     "attention.pull-needs-owner",
@@ -3237,6 +3272,7 @@
                     "attention.check-warned",
                     "attention.clear",
                     "attention.job-capped",
+                    "attention.job-set-aside",
                     "attention.owner-step",
                     "attention.poll-stale",
                     "attention.pull-needs-owner",
@@ -3654,6 +3690,7 @@
                             "attention.check-warned",
                             "attention.clear",
                             "attention.job-capped",
+                            "attention.job-set-aside",
                             "attention.owner-step",
                             "attention.poll-stale",
                             "attention.pull-needs-owner",
@@ -3761,6 +3798,7 @@
                     "attention.check-warned",
                     "attention.clear",
                     "attention.job-capped",
+                    "attention.job-set-aside",
                     "attention.owner-step",
                     "attention.poll-stale",
                     "attention.pull-needs-owner",
@@ -3860,6 +3898,7 @@
                     "attention.check-warned",
                     "attention.clear",
                     "attention.job-capped",
+                    "attention.job-set-aside",
                     "attention.owner-step",
                     "attention.poll-stale",
                     "attention.pull-needs-owner",
@@ -4019,6 +4058,7 @@
                     "attention.check-warned",
                     "attention.clear",
                     "attention.job-capped",
+                    "attention.job-set-aside",
                     "attention.owner-step",
                     "attention.poll-stale",
                     "attention.pull-needs-owner",
@@ -4126,6 +4166,7 @@
                     "attention.check-warned",
                     "attention.clear",
                     "attention.job-capped",
+                    "attention.job-set-aside",
                     "attention.owner-step",
                     "attention.poll-stale",
                     "attention.pull-needs-owner",
@@ -4228,6 +4269,7 @@
               "attention.check-warned",
               "attention.clear",
               "attention.job-capped",
+              "attention.job-set-aside",
               "attention.owner-step",
               "attention.poll-stale",
               "attention.pull-needs-owner",
@@ -4324,6 +4366,7 @@
               "attention.check-warned",
               "attention.clear",
               "attention.job-capped",
+              "attention.job-set-aside",
               "attention.owner-step",
               "attention.poll-stale",
               "attention.pull-needs-owner",
@@ -4529,6 +4572,7 @@
                     "attention.check-warned",
                     "attention.clear",
                     "attention.job-capped",
+                    "attention.job-set-aside",
                     "attention.owner-step",
                     "attention.poll-stale",
                     "attention.pull-needs-owner",
@@ -4669,6 +4713,7 @@
                     "attention.check-warned",
                     "attention.clear",
                     "attention.job-capped",
+                    "attention.job-set-aside",
                     "attention.owner-step",
                     "attention.poll-stale",
                     "attention.pull-needs-owner",
@@ -5013,6 +5058,7 @@
                     "attention.check-warned",
                     "attention.clear",
                     "attention.job-capped",
+                    "attention.job-set-aside",
                     "attention.owner-step",
                     "attention.poll-stale",
                     "attention.pull-needs-owner",
@@ -5154,6 +5200,7 @@
                     "attention.check-warned",
                     "attention.clear",
                     "attention.job-capped",
+                    "attention.job-set-aside",
                     "attention.owner-step",
                     "attention.poll-stale",
                     "attention.pull-needs-owner",
@@ -5575,9 +5622,21 @@
                           },
                           { "type": "null" }
                         ]
+                      },
+                      "reason": {
+                        "default": null,
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": { "class": { "type": "string" }, "text": { "type": "string" } },
+                            "required": ["class", "text"],
+                            "additionalProperties": false
+                          },
+                          { "type": "null" }
+                        ]
                       }
                     },
-                    "required": ["kind", "host", "tokens"],
+                    "required": ["kind", "host", "tokens", "reason"],
                     "additionalProperties": false
                   }
                 },
@@ -6064,9 +6123,21 @@
                           },
                           { "type": "null" }
                         ]
+                      },
+                      "reason": {
+                        "default": null,
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": { "class": { "type": "string" }, "text": { "type": "string" } },
+                            "required": ["class", "text"],
+                            "additionalProperties": false
+                          },
+                          { "type": "null" }
+                        ]
                       }
                     },
-                    "required": ["kind", "host", "tokens"],
+                    "required": ["kind", "host", "tokens", "reason"],
                     "additionalProperties": false
                   }
                 },
@@ -6351,6 +6422,7 @@
                     "attention.check-warned",
                     "attention.clear",
                     "attention.job-capped",
+                    "attention.job-set-aside",
                     "attention.owner-step",
                     "attention.poll-stale",
                     "attention.pull-needs-owner",

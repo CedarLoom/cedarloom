@@ -18,7 +18,7 @@ import { Sparkline } from './spark-line.tsx';
 import { ShowAll } from './show-all.tsx';
 import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
-import { itemOf, START_COLUMNS, startCells, workText } from './starts.tsx';
+import { itemOf, jobStatusText, START_COLUMNS, startCells, workText } from './starts.tsx';
 import { statusText } from './task.tsx';
 import { numberText, timeText } from './task-format.ts';
 import type { Task } from './task-measures.ts';
@@ -198,7 +198,7 @@ const InProgress = ({ jobs }: { jobs: Watched['inProgress'] }): ReactNode => (
         `${job.repo}${job.numbers.map((number) => ` #${String(number)}`).join('')}${job.schedule === undefined ? '' : ` ${job.schedule}`}`,
         job.titles.join('; '),
         <StatusBadge kind="job" status={job.status}>
-          {text('ui.job.status', { key: job.status.replaceAll('-', '_'), status: job.status })}
+          {jobStatusText(job.status)}
         </StatusBadge>,
         <When time={job.started} />,
       ])}

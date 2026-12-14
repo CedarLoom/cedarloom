@@ -13,6 +13,7 @@ import type { ReactNode } from 'react';
 import { StatusBadge } from './badge.tsx';
 import { type Answered, type Asked, dataOf, Failed, failureOf } from './load.tsx';
 import { text } from './message.ts';
+import { ItemLink } from './starts.tsx';
 import { useNow } from './when.tsx';
 
 /** The answers Home's attention list rests on, each as it arrived so far. */
@@ -24,7 +25,23 @@ export interface AttentionAnswers {
   thresholds: Asked<AttentionThresholds>;
 }
 
-// Each item as a row: its tone as a badge, then its message.
+// An item's message, as a link to the page of the task it names.
+const ItemText = ({ item: { code, params } }: { item: Finding }): ReactNode =>
+  typeof params['task'] === 'string' ? (
+    <ItemLink item={params['task']}>{text(code, params)}</ItemLink>
+  ) : (
+    <Text span>{text(code, params)}</Text>
+  );
+
+// The reason a failed task's last job gave, which cedarloom's worker or watcher wrote; blank without one.
+const ItemReason = ({ item: { code, params } }: { item: Finding }): ReactNode =>
+  code === 'attention.task-gave-up' && typeof params['reason'] === 'string' ? (
+    <Text span size="sm" c="dimmed">
+      {params['reason']}
+    </Text>
+  ) : null;
+
+// Each item as a row: its tone as a badge, then its message and a failed task's reason.
 const Items = ({ items }: { items: readonly Finding[] }): ReactNode => (
   <List listStyleType="none" spacing="xs">
     {items.map((item, index) => (
@@ -34,7 +51,8 @@ const Items = ({ items }: { items: readonly Finding[] }): ReactNode => (
           <StatusBadge kind="attention" status={item.severity}>
             {text('ui.attention.severity', { severity: item.severity })}
           </StatusBadge>
-          <Text span>{text(item.code, item.params)}</Text>
+          <ItemText item={item} />
+          <ItemReason item={item} />
         </Group>
       </List.Item>
     ))}

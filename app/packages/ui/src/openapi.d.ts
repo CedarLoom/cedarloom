@@ -1852,6 +1852,7 @@ export interface components {
           | 'attention.check-warned'
           | 'attention.clear'
           | 'attention.job-capped'
+          | 'attention.job-set-aside'
           | 'attention.owner-step'
           | 'attention.poll-stale'
           | 'attention.pull-needs-owner'
@@ -2093,6 +2094,7 @@ export interface components {
             | 'attention.check-warned'
             | 'attention.clear'
             | 'attention.job-capped'
+            | 'attention.job-set-aside'
             | 'attention.owner-step'
             | 'attention.poll-stale'
             | 'attention.pull-needs-owner'
@@ -2174,6 +2176,7 @@ export interface components {
           | 'attention.check-warned'
           | 'attention.clear'
           | 'attention.job-capped'
+          | 'attention.job-set-aside'
           | 'attention.owner-step'
           | 'attention.poll-stale'
           | 'attention.pull-needs-owner'
@@ -2252,6 +2255,7 @@ export interface components {
           | 'attention.check-warned'
           | 'attention.clear'
           | 'attention.job-capped'
+          | 'attention.job-set-aside'
           | 'attention.owner-step'
           | 'attention.poll-stale'
           | 'attention.pull-needs-owner'
@@ -2361,6 +2365,7 @@ export interface components {
           | 'attention.check-warned'
           | 'attention.clear'
           | 'attention.job-capped'
+          | 'attention.job-set-aside'
           | 'attention.owner-step'
           | 'attention.poll-stale'
           | 'attention.pull-needs-owner'
@@ -2443,6 +2448,7 @@ export interface components {
           | 'attention.check-warned'
           | 'attention.clear'
           | 'attention.job-capped'
+          | 'attention.job-set-aside'
           | 'attention.owner-step'
           | 'attention.poll-stale'
           | 'attention.pull-needs-owner'
@@ -2524,6 +2530,7 @@ export interface components {
         | 'attention.check-warned'
         | 'attention.clear'
         | 'attention.job-capped'
+        | 'attention.job-set-aside'
         | 'attention.owner-step'
         | 'attention.poll-stale'
         | 'attention.pull-needs-owner'
@@ -2602,6 +2609,7 @@ export interface components {
         | 'attention.check-warned'
         | 'attention.clear'
         | 'attention.job-capped'
+        | 'attention.job-set-aside'
         | 'attention.owner-step'
         | 'attention.poll-stale'
         | 'attention.pull-needs-owner'
@@ -2729,6 +2737,7 @@ export interface components {
           | 'attention.check-warned'
           | 'attention.clear'
           | 'attention.job-capped'
+          | 'attention.job-set-aside'
           | 'attention.owner-step'
           | 'attention.poll-stale'
           | 'attention.pull-needs-owner'
@@ -2824,6 +2833,7 @@ export interface components {
           | 'attention.check-warned'
           | 'attention.clear'
           | 'attention.job-capped'
+          | 'attention.job-set-aside'
           | 'attention.owner-step'
           | 'attention.poll-stale'
           | 'attention.pull-needs-owner'
@@ -2997,6 +3007,7 @@ export interface components {
           | 'attention.check-warned'
           | 'attention.clear'
           | 'attention.job-capped'
+          | 'attention.job-set-aside'
           | 'attention.owner-step'
           | 'attention.poll-stale'
           | 'attention.pull-needs-owner'
@@ -3089,6 +3100,7 @@ export interface components {
           | 'attention.check-warned'
           | 'attention.clear'
           | 'attention.job-capped'
+          | 'attention.job-set-aside'
           | 'attention.owner-step'
           | 'attention.poll-stale'
           | 'attention.pull-needs-owner'
@@ -3238,6 +3250,11 @@ export interface components {
                 cache_creation_input_tokens: number;
               }[]
             | null;
+          /** @default null */
+          reason: {
+            class: string;
+            text: string;
+          } | null;
         }[];
         score: number | null;
         shares: {
@@ -3365,6 +3382,11 @@ export interface components {
                 cache_creation_input_tokens: number;
               }[]
             | null;
+          /** @default null */
+          reason: {
+            class: string;
+            text: string;
+          } | null;
         }[];
         score: number | null;
         shares: {
@@ -3481,6 +3503,7 @@ export interface components {
           | 'attention.check-warned'
           | 'attention.clear'
           | 'attention.job-capped'
+          | 'attention.job-set-aside'
           | 'attention.owner-step'
           | 'attention.poll-stale'
           | 'attention.pull-needs-owner'
@@ -3579,6 +3602,7 @@ export interface components {
           | 'attention.check-warned'
           | 'attention.clear'
           | 'attention.job-capped'
+          | 'attention.job-set-aside'
           | 'attention.owner-step'
           | 'attention.poll-stale'
           | 'attention.pull-needs-owner'
@@ -3820,6 +3844,7 @@ export interface components {
             | 'attention.check-warned'
             | 'attention.clear'
             | 'attention.job-capped'
+            | 'attention.job-set-aside'
             | 'attention.owner-step'
             | 'attention.poll-stale'
             | 'attention.pull-needs-owner'
@@ -3901,6 +3926,7 @@ export interface components {
           | 'attention.check-warned'
           | 'attention.clear'
           | 'attention.job-capped'
+          | 'attention.job-set-aside'
           | 'attention.owner-step'
           | 'attention.poll-stale'
           | 'attention.pull-needs-owner'
@@ -3979,6 +4005,7 @@ export interface components {
           | 'attention.check-warned'
           | 'attention.clear'
           | 'attention.job-capped'
+          | 'attention.job-set-aside'
           | 'attention.owner-step'
           | 'attention.poll-stale'
           | 'attention.pull-needs-owner'
@@ -4088,6 +4115,7 @@ export interface components {
           | 'attention.check-warned'
           | 'attention.clear'
           | 'attention.job-capped'
+          | 'attention.job-set-aside'
           | 'attention.owner-step'
           | 'attention.poll-stale'
           | 'attention.pull-needs-owner'
@@ -4170,6 +4198,7 @@ export interface components {
           | 'attention.check-warned'
           | 'attention.clear'
           | 'attention.job-capped'
+          | 'attention.job-set-aside'
           | 'attention.owner-step'
           | 'attention.poll-stale'
           | 'attention.pull-needs-owner'
@@ -4251,6 +4280,7 @@ export interface components {
         | 'attention.check-warned'
         | 'attention.clear'
         | 'attention.job-capped'
+        | 'attention.job-set-aside'
         | 'attention.owner-step'
         | 'attention.poll-stale'
         | 'attention.pull-needs-owner'
@@ -4329,6 +4359,7 @@ export interface components {
         | 'attention.check-warned'
         | 'attention.clear'
         | 'attention.job-capped'
+        | 'attention.job-set-aside'
         | 'attention.owner-step'
         | 'attention.poll-stale'
         | 'attention.pull-needs-owner'
@@ -4456,6 +4487,7 @@ export interface components {
           | 'attention.check-warned'
           | 'attention.clear'
           | 'attention.job-capped'
+          | 'attention.job-set-aside'
           | 'attention.owner-step'
           | 'attention.poll-stale'
           | 'attention.pull-needs-owner'
@@ -4551,6 +4583,7 @@ export interface components {
           | 'attention.check-warned'
           | 'attention.clear'
           | 'attention.job-capped'
+          | 'attention.job-set-aside'
           | 'attention.owner-step'
           | 'attention.poll-stale'
           | 'attention.pull-needs-owner'
@@ -4724,6 +4757,7 @@ export interface components {
           | 'attention.check-warned'
           | 'attention.clear'
           | 'attention.job-capped'
+          | 'attention.job-set-aside'
           | 'attention.owner-step'
           | 'attention.poll-stale'
           | 'attention.pull-needs-owner'
@@ -4816,6 +4850,7 @@ export interface components {
           | 'attention.check-warned'
           | 'attention.clear'
           | 'attention.job-capped'
+          | 'attention.job-set-aside'
           | 'attention.owner-step'
           | 'attention.poll-stale'
           | 'attention.pull-needs-owner'
@@ -4965,6 +5000,11 @@ export interface components {
                 cache_creation_input_tokens: number;
               }[]
             | null;
+          /** @default null */
+          reason: {
+            class: string;
+            text: string;
+          } | null;
         }[];
         score: number | null;
         shares: {
@@ -5092,6 +5132,11 @@ export interface components {
                 cache_creation_input_tokens: number;
               }[]
             | null;
+          /** @default null */
+          reason: {
+            class: string;
+            text: string;
+          } | null;
         }[];
         score: number | null;
         shares: {
@@ -5208,6 +5253,7 @@ export interface components {
           | 'attention.check-warned'
           | 'attention.clear'
           | 'attention.job-capped'
+          | 'attention.job-set-aside'
           | 'attention.owner-step'
           | 'attention.poll-stale'
           | 'attention.pull-needs-owner'

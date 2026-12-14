@@ -555,6 +555,7 @@
           "running": ["Running"],
           "needs_you": ["Waits for you"],
           "capped": ["Stopped at its cap"],
+          "waited_out": ["Set aside"],
           "other": [["status"]]
         }
       ]

@@ -33,6 +33,13 @@
     "attention.check-warned": ["The check ", ["check"], " warns: ", ["detail"]],
     "attention.clear": ["All clear"],
     "attention.job-capped": ["The job ", ["job"], " on ", ["at"], " stopped at its usage cap."],
+    "attention.job-set-aside": [
+      "The job ",
+      ["job"],
+      " on ",
+      ["task"],
+      " was set aside after its long wait; its work stays until you look."
+    ],
     "attention.owner-step": ["Owner step ", ["step"], ": ", ["reason"]],
     "attention.poll-stale": [
       "The watcher's last poll ended ",

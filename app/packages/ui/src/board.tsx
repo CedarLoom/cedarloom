@@ -13,7 +13,7 @@ import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
 import { Scoped } from './repo-scope.tsx';
 import { ShowAll } from './show-all.tsx';
-import { itemOf, workText } from './starts.tsx';
+import { itemOf, jobStatusText, workText } from './starts.tsx';
 import { tokensText } from './task-format.ts';
 import { When } from './when.tsx';
 import {
@@ -132,7 +132,7 @@ const Progress = ({ card, client }: { card: ProgressCard; client: Api }): ReactN
       ))}
       <Meta>
         <StatusBadge kind="job" status={card.status}>
-          {text('ui.job.status', { key: card.status.replaceAll('-', '_'), status: card.status })}
+          {jobStatusText(card.status)}
         </StatusBadge>
         <Chip>{workText(card.kind)}</Chip>
       </Meta>

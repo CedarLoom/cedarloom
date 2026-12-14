@@ -991,6 +991,7 @@ test('the Tasks view sorts and filters the tasks and shows weekly trends', async
   const listed = panel.getByRole('table').filter({ has: page.getByRole('columnheader', { name: 'Outcome' }) });
   await panel.getByLabel('Sort').selectOption({ label: 'Lowest score first' });
   await expect(listed.getByRole('button').first()).toHaveText('acme/app#15');
+  await expect(listed.getByRole('row', { name: /acme\/app#15/ })).toContainText('ended failed without a pull request');
   await panel.getByLabel('Status').selectOption({ label: 'Running' });
   await expect(listed.getByRole('button')).toHaveText(['acme/app#18']);
   await panel.getByLabel('Status').selectOption({ label: 'All statuses' });

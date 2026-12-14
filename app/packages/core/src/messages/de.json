@@ -35,6 +35,13 @@
     "attention.check-warned": ["Die Prüfung ", ["check"], " warnt: ", ["detail"]],
     "attention.clear": ["Alles in Ordnung"],
     "attention.job-capped": ["Der Job ", ["job"], " für ", ["at"], " wurde an seiner Nutzungsgrenze gestoppt."],
+    "attention.job-set-aside": [
+      "Der Job ",
+      ["job"],
+      " für ",
+      ["task"],
+      " wurde nach langer Wartezeit zurückgestellt; seine Arbeit bleibt, bis Sie nachsehen."
+    ],
     "attention.owner-step": ["Schritt für Sie ", ["step"], ": ", ["reason"]],
     "attention.poll-stale": [
       "Der letzte Poll des Watchers endete vor ",

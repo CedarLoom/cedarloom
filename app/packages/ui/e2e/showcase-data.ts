@@ -35,7 +35,7 @@ const TIDE = 'larkspur-studio/tidepool-api';
 const APP = 'larkspur-studio/tidepool-web';
 const CLI = 'larkspur-studio/survey-cli';
 
-type Job = { kind: string; host: string; model: string; tokens: number };
+type Job = { kind: string; host: string; model: string; tokens: number; reason?: Task['jobs'][number]['reason'] };
 type Story = {
   repo: string;
   issue: number;
@@ -175,7 +175,12 @@ const STORIES: Story[] = [
     build: 31,
     outcome: 'failed',
     score: 0,
-    jobs: [codex('build', 540)],
+    jobs: [
+      {
+        ...codex('build', 540),
+        reason: { class: 'other', text: 'the survey format needs a decision on how to store repeated answers' },
+      },
+    ],
   },
   {
     repo: FIELD,
@@ -417,7 +422,12 @@ const taskOf = (story: Story): Task => {
       followUps: story.jobs.filter(({ kind }) => kind === 'follow-up').length,
       conflicts: story.jobs.filter(({ kind }) => kind === 'conflict').length,
     },
-    jobs: story.jobs.map(({ kind, host, model, tokens }) => ({ kind, host, tokens: tokensOf(model, tokens) })),
+    jobs: story.jobs.map(({ kind, host, model, tokens, reason = null }) => ({
+      kind,
+      host,
+      tokens: tokensOf(model, tokens),
+      reason,
+    })),
     score: story.score,
     shares: sharesOf(phases, story.start, end ?? NOW.toISOString(), story.jobs),
   };

@@ -92,12 +92,19 @@ const troubled: AttentionReads = {
   thresholds,
 };
 
+// The red row of a task that gave up, with its failure reason.
+const gaveUp = (ref: string, outcome: string, reason: string | null = null) => ({
+  code: 'attention.task-gave-up',
+  severity: 'error',
+  params: { task: ref, outcome, reason },
+});
+
 describe('attention items', () => {
   it('lists the red items before the amber ones, each read in its order', () => {
     const items = attentionItems(troubled, NOW);
     expect(items).toEqual([
       { code: 'attention.watcher-stopped', severity: 'error', params: {} },
-      { code: 'attention.task-gave-up', severity: 'error', params: { task: 'acme/app#30', outcome: 'timed out' } },
+      gaveUp('acme/app#30', 'timed out'),
       {
         code: 'attention.check-failed',
         severity: 'error',
@@ -146,6 +153,28 @@ describe('attention items', () => {
   });
 });
 
+describe('attention rows of jobs', () => {
+  it("gives a failed task's row the failure reason of its last job, and none where it has none", () => {
+    const reason = { class: 'no result', text: 'ended failed without a pull request' };
+    const tasks = [
+      { ...task, jobs: [{ kind: 'build', host: 'codex', tokens: null, reason }] },
+      { ...task, issue: 14, jobs: [{ kind: 'build', host: 'codex', tokens: null, reason: null }] },
+    ];
+    expect(attentionItems({ ...calm, tasks }, NOW)).toEqual([
+      gaveUp('acme/app#13', 'failed', 'ended failed without a pull request'),
+      gaveUp('acme/app#14', 'failed'),
+    ]);
+  });
+
+  it('gives a set-aside job an amber row that names its task', () => {
+    const aside = { ...job, job: 'job-3', numbers: [17], status: 'waited out' };
+    const overview = { health, pullRequests: [], inProgress: [job, aside] };
+    expect(attentionItems({ ...calm, overview }, NOW)).toEqual([
+      { code: 'attention.job-set-aside', severity: 'warning', params: { job: 'job-3', task: 'acme/app#17' } },
+    ]);
+  });
+});
+
 // The calm reads with a last poll `minutes` ago and the thresholds of `config`, the JSON of config show.
 const polled = (minutes: number, config: unknown): AttentionReads => ({
   ...calm,
@@ -178,7 +207,7 @@ describe('attention thresholds', () => {
       { ...task, issue: 14, end: ago(25 * 60) },
     ];
     expect(attentionItems({ ...calm, tasks, thresholds: ConfigThresholds.parse({}) }, NOW)).toEqual([
-      { code: 'attention.task-gave-up', severity: 'error', params: { task: 'acme/app#13', outcome: 'failed' } },
+      gaveUp('acme/app#13', 'failed'),
     ]);
   });
 });

@@ -1,5 +1,6 @@
 import type { AttentionThresholds, OwnerSteps, SetupChecks, TaskRecords, WatcherOverview } from './cedarloom.ts';
 import type { Code, Finding, Params } from './finding.ts';
+import { failureReason } from './task-reason.ts';
 
 /** The reads Home rests on, each null until it answers or when it failed. */
 export interface AttentionReads {
@@ -49,7 +50,9 @@ const gaveUp = (tasks: TaskRecords, { failedTaskHours }: AttentionThresholds, no
       ({ outcome, end }) =>
         outcome !== null && GAVE_UP.has(outcome) && end !== null && now - Date.parse(end) <= failedTaskHours * HOUR,
     )
-    .map((task) => red('attention.task-gave-up', { task: taskRef(task), outcome: task.outcome }));
+    .map((task) =>
+      red('attention.task-gave-up', { task: taskRef(task), outcome: task.outcome, reason: failureReason(task) }),
+    );
 
 // The watcher check and owner step repeat the overview's stopped watcher, a needs-owner step a pull request it flags.
 const WATCHER = 'watcher';
@@ -88,10 +91,19 @@ const cappedItems = ({ inProgress }: NonNullable<AttentionReads['overview']>): F
       amber('attention.job-capped', { job, at: [repo, ...numbers.map((n) => `#${String(n)}`)].join(' ') }),
     );
 
+// A job the watcher set aside past its wait limit, which cedarloom's list marks waited out: its work stays until the owner
+// looks. Its row links its first issue or pull request, the one a worker's job has.
+const setAsideItems = ({ inProgress }: NonNullable<AttentionReads['overview']>): Finding[] =>
+  inProgress
+    .filter(({ status }) => status === 'waited out')
+    .map(({ job, repo, numbers: [number] }) =>
+      amber('attention.job-set-aside', { job, task: number === undefined ? repo : `${repo}#${String(number)}` }),
+    );
+
 /**
  * Home's attention list from the reads that answered, red before amber: the watcher stopped or its last poll older than
  * the threshold, tasks that gave up within the threshold, failed checks; then pull requests that need the owner, owner
- * steps, checks with a warning and capped jobs. `now` in milliseconds.
+ * steps, checks with a warning, capped jobs and set-aside jobs. `now` in milliseconds.
  */
 export const attentionItems = (
   { overview, setup, tasks, steps, thresholds }: AttentionReads,
@@ -105,6 +117,7 @@ export const attentionItems = (
     ...ownerItems(overview, steps, stopped),
     ...(setup === null ? [] : checkItems(setup, 'warn', stopped)),
     ...(overview === null ? [] : cappedItems(overview)),
+    ...(overview === null ? [] : setAsideItems(overview)),
   ];
 };
 

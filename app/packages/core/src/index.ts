@@ -73,3 +73,4 @@ export { CreateFile, DeleteFile, Hash, PlanOperation, PlanPreview, planHash, Rep
 export { Change, ChangeId, ChangeOperation, ChangeSummary, SettingsEntry } from './change.ts';
 export { isReservedName } from './reserved-name.ts';
 export { shellLine } from './shell-line.ts';
+export { failureReason } from './task-reason.ts';

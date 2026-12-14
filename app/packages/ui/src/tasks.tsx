@@ -1,3 +1,4 @@
+import { failureReason } from '@cedarloom/core';
 import { Anchor, Group, Stack } from '@mantine/core';
 import { type ReactNode, useState } from 'react';
 import type { Api } from './api.ts';
@@ -116,6 +117,7 @@ const taskRow = (task: Task, open: (key: string) => void, left: string | null): 
     <StatusBadge kind="outcome" status={statusOf(task)}>
       {statusText(statusOf(task))}
     </StatusBadge>,
+    failureReason(task) ?? '',
     numberText(task.score),
     durationText(hours === null ? null : hours * 3_600_000),
     String(roundsOf(task)),
@@ -160,7 +162,7 @@ const Dashboard = ({ tasks, client }: { tasks: Task[]; client: Api }): ReactNode
       <ShowAll items={ordered} count={Math.max(FIRST, leftAt + 1)}>
         {(first) => (
           <Listing
-            columns={['task', 'outcome', 'score', 'to_merge', 'rounds', 'tokens', 'started']}
+            columns={['task', 'outcome', 'reason', 'score', 'to_merge', 'rounds', 'tokens', 'started']}
             numbers={['score', 'to_merge', 'rounds', 'tokens']}
             empty={text('ui.empty')}
             rows={first.map((task) => taskRow(task, setOpen, left))}

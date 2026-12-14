@@ -18,6 +18,7 @@ export const MESSAGE_IDS = [
   'attention.check-warned',
   'attention.clear',
   'attention.job-capped',
+  'attention.job-set-aside',
   'attention.owner-step',
   'attention.poll-stale',
   'attention.pull-needs-owner',
@@ -93,6 +94,7 @@ export interface MessagePlaceholders {
   'attention.check-warned': 'check' | 'detail';
   'attention.clear': never;
   'attention.job-capped': 'at' | 'job';
+  'attention.job-set-aside': 'job' | 'task';
   'attention.owner-step': 'reason' | 'step';
   'attention.poll-stale': 'limit' | 'minutes';
   'attention.pull-needs-owner': 'pull' | 'reason';

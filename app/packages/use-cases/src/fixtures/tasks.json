@@ -182,7 +182,8 @@
         "outcome": "failed",
         "runtime": "plain",
         "host": "claude-code",
-        "tokens": null
+        "tokens": null,
+        "reason": { "class": "no result", "text": "ended failed without a pull request" }
       }
     ],
     "score": 33,

@@ -237,7 +237,7 @@ msgstr "{key, select, red {Fix des roten Branches} alert {Fix einer Warnung} fol
 
 #. js-lingui-explicit-id
 msgid "ui.job.status"
-msgstr "{key, select, running {Läuft} needs_you {Wartet auf Sie} capped {Am Limit gestoppt} other {{status}}}"
+msgstr "{key, select, running {Läuft} needs_you {Wartet auf Sie} capped {Am Limit gestoppt} waited_out {Zurückgestellt} other {{status}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.checks"

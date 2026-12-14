@@ -114,6 +114,7 @@ const spent = (tokens: number): Task['jobs'] => [
     kind: 'build',
     host: 'claude-code',
     tokens: [{ model: 'm', account: null, input_tokens: tokens, output_tokens: 0, cache_creation_input_tokens: 0 }],
+    reason: null,
   },
 ];
 const ran = (outcome: string | null, score: number | null, ci: Task['phases']['ci'], jobs: Task['jobs']): Task => ({
@@ -135,7 +136,7 @@ describe('Tasks tiles', () => {
         ran('merged', 80, [green], spent(300)),
         ran('failed', 30, [], spent(50)),
         ran(null, null, [green], spent(10)),
-        ran('merged', 70, [green], [{ kind: 'build', host: null, tokens: null }]),
+        ran('merged', 70, [green], [{ kind: 'build', host: null, tokens: null, reason: null }]),
       ]),
     ).toEqual({ count: 5, merged: 3, failed: 1, score: 75, green: 0.75, tokens: 200 });
   });

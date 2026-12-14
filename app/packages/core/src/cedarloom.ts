@@ -311,6 +311,8 @@ export const TaskRecords = z.array(
             }),
           )
           .nullable(),
+        // Why it ended failed, timed out, stalled, stopped or capped: its class and the text the watcher logs; since cedarloom 0.38.0.
+        reason: z.object({ class: z.string(), text: z.string() }).nullable().default(null),
       }),
     ),
     score: z.number().nullable(),

@@ -11,14 +11,18 @@ export type Start = components['schemas']['StartQueue']['starts'][number];
 /** A kind of work (a start's class or source, a job's kind) as its text; a kind this app does not know shows as itself. */
 export const workText = (work: string): string => text('ui.work', { key: work.replaceAll('-', '_'), work });
 
+/** A job's status as its text, such as Set aside for waited out; a status this app does not know shows as itself. */
+export const jobStatusText = (status: string): string =>
+  text('ui.job.status', { key: status.replaceAll(/[- ]/g, '_'), status });
+
 /** A repository with the issue or pull request number, when it has one. */
 export const itemOf = ({ repo, number }: { repo: string; number: number | null }): string =>
   number === null ? repo : `${repo}#${String(number)}`;
 
-/** A reference `owner/repo#12` or a repository as a link to its page on GitHub; other text as itself. */
-export const ItemLink = ({ item }: { item: string }): ReactNode => {
+/** A reference `owner/repo#12` or a repository as a link to its page on GitHub, its text `children` or itself; other text as itself. */
+export const ItemLink = ({ item, children = item }: { item: string; children?: ReactNode }): ReactNode => {
   const page = referencePage(item);
-  return page === null ? item : <Anchor href={page}>{item}</Anchor>;
+  return page === null ? children : <Anchor href={page}>{children}</Anchor>;
 };
 
 /** The columns of a start order table and a start's cells in them, at its 0-based index. */
