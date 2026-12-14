@@ -1168,8 +1168,8 @@ type Check = { id: string; status: 'pass' | 'fail' | 'skipped' | 'advice'; text:
 
 // Claude's usage lines with cswap on the PATH, as the watcher reads them: the plugin's watcher/host-usage.mts prints each
 // cswap account's lines, from cswap's settings and the account's own threshold, or why they are unreadable, which holds Claude starts.
-function usageLinesOfCswap(line: (id: string, ok: boolean | null, text: string) => void) {
-  const out = run(process.execPath, [join(pluginFolder(), 'watcher', 'host-usage.mts'), 'claude'], { timeout: 30_000, killSignal: 'SIGKILL' });
+async function usageLinesOfCswap(line: (id: string, ok: boolean | null, text: string) => Check): Promise<Check> {
+  const out = await started(process.execPath, [join(pluginFolder(), 'watcher', 'host-usage.mts'), 'claude'], { timeout: 30_000, killSignal: 'SIGKILL' });
   let reading: Doc | undefined;
   try { reading = JSON.parse(out.stdout)?.[0]; } catch { /* reported below */ }
   if (!isObject(reading)) return line('usage-lines:claude', false, `claude usage lines not read: the plugin's usage reader ${out.status === 127 ? out.stderr : `exited with status ${out.status}`}`);
@@ -1180,107 +1180,119 @@ function usageLinesOfCswap(line: (id: string, ok: boolean | null, text: string) 
     const l = isObject(a['lines']) ? `${Number(a['lines']['fiveHour'])}/${Number(a['lines']['weekly'])}%` : 'none';
     byLines.set(l, [...(byLines.get(l) ?? []), String(Number(a['id']))]);
   }
-  line('usage-lines:claude', true, `claude usage lines (5-hour/weekly) from cswap: ${[...byLines].map(([l, ids]) => `${l} account${ids.length > 1 ? 's' : ''} ${ids.join(', ')}`).join('; ') || 'no accounts'}`);
+  return line('usage-lines:claude', true, `claude usage lines (5-hour/weekly) from cswap: ${[...byLines].map(([l, ids]) => `${l} account${ids.length > 1 ? 's' : ''} ${ids.join(', ')}`).join('; ') || 'no accounts'}`);
 }
 
 // Runs no model and writes no state but the Directory cache and the day's usage scan (the hooks run on a temporary state folder):
-// each check as a line, or all as one JSON document.
+// each check as a line, or all as one JSON document. Its reads run at once; the checks keep their order.
 // True when one fails.
 async function doctor(json: boolean) {
-  const checks: Check[] = [];
-  const report = (check: Check) => {
-    checks.push(check);
-    if (!json) console.log(`${{ pass: 'ok  ', fail: 'FAIL', skipped: 'skip', advice: 'note' }[check.status]} ${check.text}`);
-  };
-  const line = (id: string, ok: boolean | null, text: string) => report({ id, status: ok === null ? 'skipped' : ok ? 'pass' : 'fail', text });
+  const line = (id: string, ok: boolean | null, text: string): Check => ({ id, status: ok === null ? 'skipped' : ok ? 'pass' : 'fail', text });
+  const first: Check[] = [];
   let own: Install | undefined;
   try {
     const host = pluginHost(), name = PLUGIN_HOSTS[host].name;
     own = installOf(host);
-    if (!own) line('plugin', false, `${PLUGIN}@${MARKETPLACE} is not installed in ${name}, the plugin host: ${PLUGIN_HOSTS[host].install}`);
-    else line('plugin', own.version === VERSION, `${PLUGIN} ${own.version} in ${name}, the plugin host${own.version === VERSION ? '' : `, cedarloom is ${VERSION}`}`);
-  } catch (e) { line('plugin', false, (e as Error).message); }
-  const login = run('gh', ['api', 'user', '--jq', '.login']);
-  line('gh', login.status === 0, login.status === 0 ? `gh logged in as ${login.stdout.trim()}` : `gh: ${login.stderr.split('\n')[0] || 'not logged in'}${login.status === 127 ? '' : ': gh auth login'}`);
-
+    if (!own) first.push(line('plugin', false, `${PLUGIN}@${MARKETPLACE} is not installed in ${name}, the plugin host: ${PLUGIN_HOSTS[host].install}`));
+    else first.push(line('plugin', own.version === VERSION, `${PLUGIN} ${own.version} in ${name}, the plugin host${own.version === VERSION ? '' : `, cedarloom is ${VERSION}`}`));
+  } catch (e) { first.push(line('plugin', false, (e as Error).message)); }
   // cswap as the watcher reads it: on the PATH, unless host.json turns usage off. A missing host.json, or one that is no JSON, leaves it on.
   // shortcut: a JSON host.json that the watcher refuses for another key still turns the check off here; validate it as parseHost does if that misleads.
   let usageOff = false;
   try { usageOff = JSON.parse(readFileSync(join(stateFolder(), 'host.json'), 'utf8'))?.usage?.enabled === false; } catch { /* the watcher reads cswap */ }
   const cswap = onPath('cswap');
-  if (usageOff) line('cswap', null, 'usage check off: usage.enabled is false in host.json');
-  else if (!cswap) line('cswap', null, 'cswap is not on the PATH');
-  else {
+
+  const login = async () => {
+    const out = await ghStarted(['api', 'user', '--jq', '.login']);
+    return [line('gh', out.status === 0, out.status === 0 ? `gh logged in as ${out.stdout.trim()}` : `gh: ${out.stderr.split('\n')[0] || 'not logged in'}${out.status === 127 ? '' : ': gh auth login'}`)];
+  };
+  const accounts = async () => {
+    if (usageOff) return [line('cswap', null, 'usage check off: usage.enabled is false in host.json')];
+    if (!cswap) return [line('cswap', null, 'cswap is not on the PATH')];
     // Only account numbers and fixed states are shown: cswap's other output can hold addresses.
-    const out = run(cswap, ['list', '--json'], LIMITS);
-    let accounts: unknown;
-    try { accounts = JSON.parse(out.stdout)?.accounts; } catch { /* reported below */ }
-    if (out.status !== 0 || !Array.isArray(accounts)) line('cswap', false, out.status === 127 ? out.stderr : `cswap list --json ${out.status === 0 ? 'printed no accounts' : `failed with exit status ${out.status}`}`);
-    else {
-      const relogin = accounts.filter((a): a is Doc => isObject(a) && LOGIN_STATES.includes(String(a['usageStatus']))).map((a) => `account ${Number(a['number'])} needs a login (${String(a['usageStatus'])})`);
-      line('cswap', !relogin.length, relogin.length ? `cswap: ${relogin.join(', ')}` : `cswap: ${accounts.length} accounts, none needs a login`);
-    }
-  }
-
-  try {
-    const disk = statfsSync(homedir()), free = disk.bavail * disk.bsize;
-    line('disk', free > DISK_FLOOR, `free disk ${gib(free)} in ${homedir()}${free > DISK_FLOOR ? '' : `, at or below the watcher's floor of ${gib(DISK_FLOOR)}: the watcher starts no worker`}`);
-  } catch (e) { line('disk', false, `free disk not read: ${(e as Error).message}`); }
-
-  if (own) {
+    const out = await started(cswap, ['list', '--json'], LIMITS);
+    let listed: unknown;
+    try { listed = JSON.parse(out.stdout)?.accounts; } catch { /* reported below */ }
+    if (out.status !== 0 || !Array.isArray(listed)) return [line('cswap', false, out.status === 127 ? out.stderr : `cswap list --json ${out.status === 0 ? 'printed no accounts' : `failed with exit status ${out.status}`}`)];
+    const relogin = listed.filter((a): a is Doc => isObject(a) && LOGIN_STATES.includes(String(a['usageStatus']))).map((a) => `account ${Number(a['number'])} needs a login (${String(a['usageStatus'])})`);
+    return [line('cswap', !relogin.length, relogin.length ? `cswap: ${relogin.join(', ')}` : `cswap: ${listed.length} accounts, none needs a login`)];
+  };
+  const disk = () => {
+    try {
+      const d = statfsSync(homedir()), free = d.bavail * d.bsize;
+      return [line('disk', free > DISK_FLOOR, `free disk ${gib(free)} in ${homedir()}${free > DISK_FLOOR ? '' : `, at or below the watcher's floor of ${gib(DISK_FLOOR)}: the watcher starts no worker`}`)];
+    } catch (e) { return [line('disk', false, `free disk not read: ${(e as Error).message}`)]; }
+  };
+  const installed = async (plugin: Install): Promise<Check[]> => {
     let min: number[] | undefined;
-    try { min = versionOf(String(JSON.parse(readFileSync(join(own.folder, '.claude-plugin', 'plugin.json'), 'utf8'))?.engines?.['claude-code'] ?? '')); } catch { /* reported below */ }
+    try { min = versionOf(String(JSON.parse(readFileSync(join(plugin.folder, '.claude-plugin', 'plugin.json'), 'utf8'))?.engines?.['claude-code'] ?? '')); } catch { /* reported below */ }
     const claude = onPath('claude');
-    const cc = claude ? run(claude, ['--version'], LIMITS) : { status: 127, stdout: '', stderr: 'claude is not on the PATH' };
+    const [cc, cfg, watching] = await Promise.all([
+      claude ? started(claude, ['--version'], LIMITS) : { status: 127, stdout: '', stderr: 'claude is not on the PATH' },
+      started(process.execPath, [loaderPath(), '--json'], { timeout: 60_000, killSignal: 'SIGKILL' }),
+      watcherAsync('status').then((s) => { const running = s['running'] === true; return line('watcher', running, `watcher ${running ? 'running' : 'not running: cedarloom start'}`); }, (e: unknown) => line('watcher', false, `watcher status not read: ${(e as Error).message}`)),
+    ]);
     const have = cc.status === 0 ? versionOf(cc.stdout) : undefined;
-    if (!min) line('claude-code', false, `Claude Code minimum not read from ${PLUGIN}'s plugin.json`);
-    else if (!have) line('claude-code', false, cc.status === 127 ? cc.stderr : `claude --version printed no version (exit status ${cc.status})`);
-    else line('claude-code', !below(have, min), `Claude Code ${have.join('.')}${below(have, min) ? `, below the minimum ${min.join('.')}: claude update` : ''}`);
-
-    const cfg = run(process.execPath, [loaderPath(), '--json']);
-    line('config', cfg.status === 0, cfg.status === 0 ? `user config ${userFile()}` : `user config: ${cfg.stderr}`);
+    const checks = [
+      !min ? line('claude-code', false, `Claude Code minimum not read from ${PLUGIN}'s plugin.json`)
+        : !have ? line('claude-code', false, cc.status === 127 ? cc.stderr : `claude --version printed no version (exit status ${cc.status})`)
+          : line('claude-code', !below(have, min), `Claude Code ${have.join('.')}${below(have, min) ? `, below the minimum ${min.join('.')}: claude update` : ''}`),
+      line('config', cfg.status === 0, cfg.status === 0 ? `user config ${userFile()}` : `user config: ${cfg.stderr}`),
+    ];
     if (cfg.status === 0) {
       // The repositories the user config names; the rest of watch.owners need discovery, which the watcher does.
       let doc: { repos?: Doc } = {};
       try { doc = JSON.parse(readFileSync(userFile(), 'utf8')); } catch { /* none: the loader accepted that */ }
       const resolved = JSON.parse(cfg.stdout) as Resolved;
-      if (usageOff) line('usage-lines', null, 'usage lines unused: usage.enabled is false in host.json');
-      // A plugin older than this command prints no usage lines.
-      else if (!isObject(resolved.usage?.lines)) line('usage-lines', false, `usage lines not read: the installed plugin's loader prints none; update it to ${VERSION}: cedarloom update`);
-      else for (const [host, l] of Object.entries(resolved.usage.lines)) {
-        if (host === 'claude' && cswap) usageLinesOfCswap(line);
-        else line(`usage-lines:${host}`, true, `${host} usage lines (5-hour/weekly) from ${l.layer === 'user' ? 'the user config' : 'the default'}: ${l.fiveHour}/${l.weekly}%`);
-      }
       const repos = [...new Set([...entryNames(resolved), ...Object.keys(doc.repos ?? {})].filter((r) => !r.startsWith('//')))];
-      await eachRepository<{ isPrivate?: unknown; rulesets?: { totalCount?: unknown } | null }>(repos, () => 'isPrivate rulesets(first: 1) { totalCount }', (repo, answer, error) => {
-        const count = answer?.rulesets?.totalCount;
-        // GitHub Free shows no rulesets of a private repository: GraphQL counts none, REST answers 403 with an upgrade message, so a
-        // private repository without one is read once more there. Nothing the owner fixes.
-        const hidden = count === 0 && answer?.isPrivate === true && /Upgrade to GitHub .*\(HTTP 403\)/.test(run('gh', ['api', `repos/${repo}/rulesets`, '--jq', 'length'], GH_LIMITS).stderr);
-        if (hidden) report({ id: `ruleset:${repo}`, status: 'advice', text: `${repo}: rulesets cannot be read on this GitHub plan` });
-        else line(`ruleset:${repo}`, typeof count === 'number' && count > 0, `${repo}: ${typeof count !== 'number' ? `rulesets not read: ${error}` : count > 0 ? `rulesets: ${count}` : 'no ruleset: protect the default branch with one that requires the checks'}`);
-      });
+      const [usage, rulesets] = await Promise.all([usageLines(resolved), rulesetChecks(repos)]);
+      checks.push(...usage, ...rulesets);
     }
+    return [...checks, watching];
+  };
+  const usageLines = async (resolved: Resolved): Promise<Check[]> => {
+    if (usageOff) return [line('usage-lines', null, 'usage lines unused: usage.enabled is false in host.json')];
+    // A plugin older than this command prints no usage lines.
+    if (!isObject(resolved.usage?.lines)) return [line('usage-lines', false, `usage lines not read: the installed plugin's loader prints none; update it to ${VERSION}: cedarloom update`)];
+    return Promise.all(Object.entries(resolved.usage.lines).map(async ([host, l]) => (host === 'claude' && cswap ? usageLinesOfCswap(line)
+      : line(`usage-lines:${host}`, true, `${host} usage lines (5-hour/weekly) from ${l.layer === 'user' ? 'the user config' : 'the default'}: ${l.fiveHour}/${l.weekly}%`))));
+  };
+  const rulesetChecks = async (repos: string[]): Promise<Check[]> => {
+    const counts = new Map<string, { answer: { isPrivate?: unknown; rulesets?: { totalCount?: unknown } | null } | undefined; error: string }>();
+    await eachRepository<{ isPrivate?: unknown; rulesets?: { totalCount?: unknown } | null }>(repos, () => 'isPrivate rulesets(first: 1) { totalCount }', (repo, answer, error) => counts.set(repo, { answer, error }));
+    return Promise.all(repos.map(async (repo): Promise<Check> => {
+      const { answer, error = '' } = counts.get(repo) ?? {};
+      const count = answer?.rulesets?.totalCount;
+      // GitHub Free shows no rulesets of a private repository: GraphQL counts none, REST answers 403 with an upgrade message, so a
+      // private repository without one is read once more there. Nothing the owner fixes.
+      const hidden = count === 0 && answer?.isPrivate === true && /Upgrade to GitHub .*\(HTTP 403\)/.test((await ghStarted(['api', `repos/${repo}/rulesets`, '--jq', 'length'])).stderr);
+      if (hidden) return { id: `ruleset:${repo}`, status: 'advice', text: `${repo}: rulesets cannot be read on this GitHub plan` };
+      return line(`ruleset:${repo}`, typeof count === 'number' && count > 0, `${repo}: ${typeof count !== 'number' ? `rulesets not read: ${error}` : count > 0 ? `rulesets: ${count}` : 'no ruleset: protect the default branch with one that requires the checks'}`);
+    }));
+  };
+  // Each host's hooks: registered and trusted as config compare reads them, and run once with planted input; the hosts at once.
+  const hooks = async (): Promise<Check[]> => {
     try {
-      const running = watcher('status')['running'] === true;
-      line('watcher', running, `watcher ${running ? 'running' : 'not running: cedarloom start'}`);
-    } catch (e) { line('watcher', false, `watcher status not read: ${(e as Error).message}`); }
-  }
-  // Each host's hooks: registered and trusted as config compare reads them, and run once with planted input.
-  try {
-    const { rows, folders } = compare();
-    for (const [host, folder] of Object.entries(folders) as [HostName, string][]) {
-      const on = (key: string) => rows.find((r) => r.host === host && r.key === `features.${key}`)?.actual === true;
-      const off = rows.filter((r) => r.host === host && (r.key === 'enabled' || r.key === 'hooks') && r.state !== 'match').map((r) => `${r.key} ${JSON.stringify(r.actual)}: ${r.fix}`);
-      const problems = [...off, ...hookRuns(host, folder, on('guard'), on('rules'))];
-      line(`hooks:${host}`, !problems.length, `${host} hooks: ${problems.join('; ') || `each ran${on('guard') ? ', the guard refused a planted merge' : ''}${on('rules') ? ', the startup added the working rules' : ''}`}`);
-    }
-  } catch (e) { line('hooks', false, `hooks not checked: ${(e as Error).message}`); }
-  const scan = usageScan(own);
-  skillFindings(scan).forEach(report);
-  memoryFindings(scan).forEach(report);
-  (await directoryFindings()).forEach(report);
+      const { rows, folders } = await compare();
+      return await Promise.all((Object.entries(folders) as [HostName, string][]).map(async ([host, folder]) => {
+        const on = (key: string) => rows.find((r) => r.host === host && r.key === `features.${key}`)?.actual === true;
+        const off = rows.filter((r) => r.host === host && (r.key === 'enabled' || r.key === 'hooks') && r.state !== 'match').map((r) => `${r.key} ${JSON.stringify(r.actual)}: ${r.fix}`);
+        let ran: string[];
+        try { ran = await hookRuns(host, folder, on('guard'), on('rules')); } catch (e) { return line(`hooks:${host}`, false, `${host} hooks not run: ${(e as Error).message}`); }
+        const problems = [...off, ...ran];
+        return line(`hooks:${host}`, !problems.length, `${host} hooks: ${problems.join('; ') || `each ran${on('guard') ? ', the guard refused a planted merge' : ''}${on('rules') ? ', the startup added the working rules' : ''}`}`);
+      }));
+    } catch (e) { return [line('hooks', false, `hooks not checked: ${(e as Error).message}`)]; }
+  };
+  const usage = async () => {
+    const scan = await usageScan(own);
+    return [...skillFindings(scan), ...memoryFindings(scan)];
+  };
+
+  const parts = await Promise.all([login(), accounts(), Promise.resolve(disk()), own ? installed(own) : Promise.resolve([]), hooks(), usage(), directoryFindings()]);
+  const checks = [...first, ...parts.flat()];
   if (json) console.log(JSON.stringify({ checks }, null, 2));
+  else for (const check of checks) console.log(`${{ pass: 'ok  ', fail: 'FAIL', skipped: 'skip', advice: 'note' }[check.status]} ${check.text}`);
   return checks.some((c) => c.status === 'fail');
 }
 
@@ -1298,14 +1310,14 @@ const distinct = (folders: string[]) => [...new Map(folders.map((f) => [real(f),
 
 // The usage rows of the plugin's usage scan over the last 30 days, else why it did not run. Its rows are kept in usage-scan.json in the
 // watcher's state folder with the UTC day and the plugin version, and reused that day by that version.
-function usageScan(plugin: Install | undefined): Doc[] | string {
+async function usageScan(plugin: Install | undefined): Promise<Doc[] | string> {
   if (!plugin) return `${PLUGIN}@${MARKETPLACE} is not installed in the plugin host, and its usage scan with it`;
   const file = join(stateFolder(), 'usage-scan.json');
   const day = new Date().toISOString().slice(0, 10);
   let kept: unknown;
   try { kept = JSON.parse(readFileSync(file, 'utf8')); } catch { /* none yet, or scanned again below */ }
   if (isObject(kept) && kept['day'] === day && kept['version'] === plugin.version && Array.isArray(kept['usage'])) return kept['usage'].filter(isObject);
-  const scan = run(process.execPath, [join(plugin.folder, 'scan.mts'), '--since', `${UNUSED_DAYS}d`, '--json'], { timeout: 120_000, killSignal: 'SIGKILL', maxBuffer: 2 ** 30 });
+  const scan = await started(process.execPath, [join(plugin.folder, 'scan.mts'), '--since', `${UNUSED_DAYS}d`, '--json'], { timeout: 120_000, killSignal: 'SIGKILL' });
   let rows: unknown;
   try { rows = JSON.parse(scan.stdout)?.usage; } catch { /* reported below */ }
   if (scan.status !== 0 || !Array.isArray(rows)) return scan.stderr.split('\n')[0] || `the usage scan exited with status ${scan.status}`;
@@ -2462,14 +2474,17 @@ const readJson = (file: string): unknown => { try { return JSON.parse(readFileSy
 const versionText = (text: string) => versionOf(text)?.join('.') ?? null;
 
 // Each host's CedarLoom config beside the suggested one, read only: the plugin's version against the latest release, its source,
-// whether it and its hooks are on, the features and each model role as the config loader resolves them for this folder.
-function compare(): { rows: Row[]; folders: Partial<Record<HostName, string>> } {
+// whether it and its hooks are on, the features and each model role as the config loader resolves them for this folder. The release,
+// the Codex trust check and the loaders run at once; each installed host's rows wait for the reads they need.
+async function compare(): Promise<{ rows: Row[]; folders: Partial<Record<HostName, string>> }> {
   const rows: Row[] = [];
+  const hostRows: Promise<Row[]>[] = [];
   // Each installed host's plugin folder, in the order of the hosts below.
   const folders: Partial<Record<HostName, string>> = {};
-  const release = run('gh', ['release', 'view', '--repo', SOURCE.split('#')[0] ?? '', '--json', 'tagName', '--jq', '.tagName'], { timeout: 15_000, killSignal: 'SIGKILL' });
-  const latest = release.status === 0 ? versionText(release.stdout) : null;
-  const versionFix = (fix: string) => (latest === null ? `latest release not read: ${release.stderr.split('\n')[0] || `no version in ${JSON.stringify(release.stdout.trim())}`}` : fix);
+  const releasing = started('gh', ['release', 'view', '--repo', SOURCE.split('#')[0] ?? '', '--json', 'tagName', '--jq', '.tagName'], { timeout: 15_000, killSignal: 'SIGKILL' }).then((release) => {
+    const latest = release.status === 0 ? versionText(release.stdout) : null;
+    return { latest, versionFix: (fix: string) => (latest === null ? `latest release not read: ${release.stderr.split('\n')[0] || `no version in ${JSON.stringify(release.stdout.trim())}`}` : fix) };
+  });
   const absent = (host: HostName, fix: string) => rows.push({ host, key: 'installed', suggested: true, actual: false, state: 'missing', fix });
   const installedHosts: HostName[] = [];
   const active = pluginHost();
@@ -2484,13 +2499,13 @@ function compare(): { rows: Row[]; folders: Partial<Record<HostName, string>> } 
     folders['claude-code'] = own.folder;
     const settings = readJson(join(claudeDir, 'settings.json')) as { enabledPlugins?: Record<string, boolean>; disableAllHooks?: boolean } | undefined;
     const source = (readJson(join(dirname(installedList()), 'known_marketplaces.json')) as Record<string, { source?: { repo?: string; url?: string; path?: string; ref?: string } }> | undefined)?.[MARKETPLACE]?.source;
-    rows.push(
+    hostRows.push(releasing.then(({ latest, versionFix }) => [
       compared('claude-code', 'installed', true, true, ''),
       compared('claude-code', 'version', latest, own.version, versionFix(updateFix('claude'))),
       compared('claude-code', 'source', SOURCE, sourceOf(source?.repo ?? source?.url ?? source?.path, source?.ref), `claude plugin marketplace remove ${MARKETPLACE} && claude plugin marketplace add ${SOURCE} && claude plugin install ${PLUGIN}@${MARKETPLACE}`),
       compared('claude-code', 'enabled', true, settings?.enabledPlugins?.[`${PLUGIN}@${MARKETPLACE}`] ?? null, `claude plugin enable ${PLUGIN}@${MARKETPLACE}`),
       compared('claude-code', 'hooks', true, settings?.disableAllHooks !== true, `set disableAllHooks to false in ${join(claudeDir, 'settings.json')}`),
-    );
+    ]));
   }
 
   const cache = codexCache();
@@ -2507,19 +2522,21 @@ function compare(): { rows: Row[]; folders: Partial<Record<HostName, string>> } 
     const enabled = tables.get(`plugins."${id}"`)?.['enabled'];
     // The plugin's trust check, run from the plugin host's install, whose watcher runs the adapters, else from Codex's; a reply of
     // another shape reads as not read.
-    const check = run(process.execPath, [join(installOf(active)?.folder ?? folders.codex, 'adapter', 'codex-trust.mts')], { timeout: 30_000, killSignal: 'SIGKILL' });
-    let trust: { trusted?: unknown; fix?: unknown } = {};
-    try { trust = JSON.parse(check.stdout) ?? {}; } catch { /* not read */ }
-    const read = (trust.trusted === null || typeof trust.trusted === 'boolean') && typeof trust.fix === 'string';
-    // Node prints the error after the source line it points at; an install older than the check has no such script.
-    const error = check.stderr.split('\n').find((line) => /^\w*Error\b/.test(line)) ?? (check.stderr.split('\n')[0] || `exit ${check.status}`);
-    rows.push(
-      compared('codex', 'installed', true, true, ''),
-      compared('codex', 'version', latest, codexVersion, versionFix(updateFix('codex'))),
-      compared('codex', 'source', SOURCE, sourceOf(market?.['source'], market?.['ref']), `codex plugin marketplace remove ${MARKETPLACE} && codex plugin marketplace add ${SOURCE.replace('#', '@')} && codex plugin add ${id}`),
-      compared('codex', 'enabled', true, enabled === undefined ? null : enabled === 'true', `set enabled = true under [plugins."${id}"] in ${configFile}`),
-      compared('codex', 'hooks', true, read ? trust.trusted : null, read ? String(trust.fix) : `Codex hook trust not read: ${/Cannot find module/.test(error) ? 'the plugin install has no trust check: cedarloom update' : error}`),
-    );
+    const checking = started(process.execPath, [join(installOf(active)?.folder ?? folders.codex, 'adapter', 'codex-trust.mts')], { timeout: 30_000, killSignal: 'SIGKILL' });
+    hostRows.push(Promise.all([releasing, checking]).then(([{ latest, versionFix }, check]) => {
+      let trust: { trusted?: unknown; fix?: unknown } = {};
+      try { trust = JSON.parse(check.stdout) ?? {}; } catch { /* not read */ }
+      const read = (trust.trusted === null || typeof trust.trusted === 'boolean') && typeof trust.fix === 'string';
+      // Node prints the error after the source line it points at; an install older than the check has no such script.
+      const error = check.stderr.split('\n').find((line) => /^\w*Error\b/.test(line)) ?? (check.stderr.split('\n')[0] || `exit ${check.status}`);
+      return [
+        compared('codex', 'installed', true, true, ''),
+        compared('codex', 'version', latest, codexVersion, versionFix(updateFix('codex'))),
+        compared('codex', 'source', SOURCE, sourceOf(market?.['source'], market?.['ref']), `codex plugin marketplace remove ${MARKETPLACE} && codex plugin marketplace add ${SOURCE.replace('#', '@')} && codex plugin add ${id}`),
+        compared('codex', 'enabled', true, enabled === undefined ? null : enabled === 'true', `set enabled = true under [plugins."${id}"] in ${configFile}`),
+        compared('codex', 'hooks', true, read ? trust.trusted : null, read ? String(trust.fix) : `Codex hook trust not read: ${/Cannot find module/.test(error) ? 'the plugin install has no trust check: cedarloom update' : error}`),
+      ];
+    }));
   }
 
   const agy = agyPlugin();
@@ -2527,11 +2544,11 @@ function compare(): { rows: Row[]; folders: Partial<Record<HostName, string>> } 
   else {
     installedHosts.push('antigravity');
     if (typeof agy['path'] === 'string' && isAbsolute(agy['path'])) folders.antigravity = agy['path'];
-    rows.push(
+    hostRows.push(releasing.then(({ latest, versionFix }) => [
       compared('antigravity', 'installed', true, true, ''),
       compared('antigravity', 'version', latest, typeof agy['version'] === 'string' ? agy['version'] : null, versionFix(updateFix('antigravity'))),
       compared('antigravity', 'enabled', true, typeof agy['enabled'] === 'boolean' ? agy['enabled'] : null, `agy plugin enable ${PLUGIN}`),
-    );
+    ]));
   }
 
   // OpenCode loads the plugin folder its global config's plugins list names, relative to that file; a later "-<id>" entry, or a
@@ -2556,27 +2573,35 @@ function compare(): { rows: Row[]; folders: Partial<Record<HostName, string>> } 
     let on = true;
     for (const e of entries.slice(at + 1)) if (typeof e === 'string' && entryFolder(e) === undefined && matches(e.replace(/^-/, ''))) on = !e.startsWith('-');
     const version = (readJson(join(openFolder, 'package.json')) as Doc)['version'];
-    rows.push(
+    hostRows.push(releasing.then(({ latest, versionFix }) => [
       compared('opencode', 'installed', true, true, ''),
       compared('opencode', 'version', latest, typeof version === 'string' ? version : null, versionFix(`git -C ${quoted(openFolder)} pull && node ${quoted(join(openFolder, 'opencode', 'install.mts'))}`)),
       compared('opencode', 'enabled', true, on, `add "${PLUGIN}" after the last "-" entry that matches it in plugins in ${openFile}`),
-    );
+    ]));
   }
 
   // The folder of the plugin host's install, else the first host's, whose config loader resolves the features and model roles.
   const loader = folders[active === 'claude' ? 'claude-code' : active] ?? Object.values(folders)[0];
   const loaderFile = loader && join(loader, 'skills', 'workflow', 'config.mts');
-  if (!loaderFile) return { rows, folders };
-  const empty = mkdtempSync(join(tmpdir(), 'cedarloom-'));
   type Resolved = { files: Record<string, string>; grades: Record<string, Record<string, Doc>>; models: Record<'build' | 'light', Doc> & { review: Doc[] }; verifier: Doc; features: Record<string, boolean> };
-  const resolved = (args: string[], options: SpawnSyncOptions = {}): Resolved => {
-    const out = run(process.execPath, [loaderFile, ...args, '--json'], options);
+  const resolved = async (file: string, args: string[], options: SpawnOptions & { input?: string } = {}): Promise<Resolved> => {
+    const out = await started(process.execPath, [file, ...args, '--json'], { timeout: 60_000, killSignal: 'SIGKILL', ...options });
     if (out.status !== 0) throw new Error(`config not read: ${out.stderr}`);
     return JSON.parse(out.stdout);
   };
-  let suggested: Resolved;
-  try { suggested = resolved(['--repository', '-'], { cwd: empty, input: '{}', env: { ...process.env, XDG_CONFIG_HOME: empty } }); } finally { rmSync(empty, { recursive: true, force: true }); }
-  const actual = resolved([process.cwd()]);
+  const empty = loaderFile && mkdtempSync(join(tmpdir(), 'cedarloom-'));
+  const [hosts, loaded] = await Promise.allSettled([
+    Promise.all(hostRows),
+    loaderFile && empty ? Promise.all([
+      resolved(loaderFile, ['--repository', '-'], { cwd: empty, input: '{}', env: { ...process.env, XDG_CONFIG_HOME: empty } }).finally(() => rmSync(empty, { recursive: true, force: true })),
+      resolved(loaderFile, [process.cwd()]),
+    ]) : undefined,
+  ]);
+  if (hosts.status === 'rejected') throw hosts.reason;
+  rows.push(...hosts.value.flat());
+  if (loaded.status === 'rejected') throw loaded.reason;
+  if (!loaded.value) return { rows, folders };
+  const [suggested, actual] = loaded.value;
   // The fix of a feature goes to the last layer that sets it, which the loader takes: the project config, the user config's
   // repos section (files.local names it as <user config> repos["<owner/repo>"]), else the user config.
   const projectFile = actual.files['project'];
@@ -2641,8 +2666,8 @@ function hooksOf(host: HostName, folder: string): { event: string; argv: string[
 // written. The problems found: no hook in the hook file, a hook that does not start, exits non-zero, prints output that is no JSON
 // object or warns that it failed (a stderr line that starts with "cedarloom: ", as a config it cannot load or the Antigravity
 // adapter's caught failure), the planted merge let through while the guard is on, and a startup without the working rules while
-// they are on.
-function hookRuns(host: HostName, folder: string, guard: boolean, rules: boolean): string[] {
+// they are on. The hooks of one event run at once, as Claude Code runs them, the startup's before the shell tool's.
+async function hookRuns(host: HostName, folder: string, guard: boolean, rules: boolean): Promise<string[]> {
   const state = mkdtempSync(join(tmpdir(), 'cedarloom-hooks-'));
   try {
     const env = { ...process.env, XDG_STATE_HOME: state, CLAUDE_PLUGIN_DATA: state, CLAUDE_PLUGIN_ROOT: folder, PLUGIN_ROOT: folder };
@@ -2650,11 +2675,18 @@ function hookRuns(host: HostName, folder: string, guard: boolean, rules: boolean
     let refused = false, context = '';
     const hooks = hooksOf(host, folder);
     if (!hooks.length) problems.push(`no hook read from the plugin's hook file in ${folder}`);
-    for (const { event, argv: [file = '', ...args], cwd, tool } of hooks) {
-      const input = host === 'antigravity'
-        ? { hookEventName: event, cwd: process.cwd(), ...(event === 'PreToolUse' ? { toolCall: { name: tool, args: { CommandLine: PLANTED } } } : {}) }
-        : { hook_event_name: event, session_id: 'cedarloom-doctor', cwd: process.cwd(), ...(event === 'PreToolUse' ? { tool_name: tool, tool_input: { command: PLANTED }, permission_mode: 'default' } : { source: 'startup' }) };
-      const out = run(file, args, { cwd, env, input: JSON.stringify(input), timeout: 30_000, killSignal: 'SIGKILL', windowsHide: true });
+    const outs: ReturnType<typeof run>[] = [];
+    for (const step of ['SessionStart', 'PreToolUse']) {
+      await Promise.all(hooks.map(async ({ event, argv: [file = '', ...args], cwd, tool }, i) => {
+        if (event !== step) return;
+        const input = host === 'antigravity'
+          ? { hookEventName: event, cwd: process.cwd(), ...(event === 'PreToolUse' ? { toolCall: { name: tool, args: { CommandLine: PLANTED } } } : {}) }
+          : { hook_event_name: event, session_id: 'cedarloom-doctor', cwd: process.cwd(), ...(event === 'PreToolUse' ? { tool_name: tool, tool_input: { command: PLANTED }, permission_mode: 'default' } : { source: 'startup' }) };
+        outs[i] = await started(file, args, { cwd, env, input: JSON.stringify(input), timeout: 30_000, killSignal: 'SIGKILL' });
+      }));
+    }
+    for (const [i, { event, argv: [file = '', ...args] }] of hooks.entries()) {
+      const out = outs[i] ?? { status: 1, stdout: '', stderr: `no ${event} hook run` };
       // The hook by its script, the last one its command names (Antigravity's adapter names the script it runs after its own).
       const script = args.join(' ').split(/[\s"]+/).filter((w) => /\.m[jt]s$/.test(w)).at(-1);
       const name = `${event} ${script ? relative(folder, resolve(folder, script.replace('$PLUGIN_ROOT', folder))) : file}`;
@@ -2788,7 +2820,7 @@ async function main(c: Command) {
       process.exitCode = out.status;
       return;
     }
-    case 'config compare': return console.log(JSON.stringify({ rows: compare().rows }, null, 2));
+    case 'config compare': return console.log(JSON.stringify({ rows: (await compare()).rows }, null, 2));
     case 'setup': return setupCommand(c);
     case 'queue': case 'queue add': case 'queue move': case 'queue remove': return queue(c);
     default: return write(c);
