@@ -58,8 +58,8 @@ type Tokens = { input_tokens: number; output_tokens: number; cache_creation_inpu
 // plugin: the version in the manifest of the CedarLoom plugin folder the worker loaded (null when unread) and a pinned one's commit;
 // claudeCode: the version claude --version prints, null when unread and on another agent. checks: each check's exit status in order,
 // null for one stopped at its time limit; none for a run that was capped, timed out or failed. error: why the worker failed (its error
-// result, no result, its usage limit or its exit), which stops the suite. account: the hash of the signed-in account, as the usage
-// scan names it; null when unread.
+// result, no result, its usage limit or its exit), which stops the suite. account: the hash of the signed-in Claude account, as the
+// usage scan names it; null when unread and on another agent. plugin.version is null on another agent too.
 export type Run = { at: string; repo: string | null; suite: string; started: string; planned: number; task: string; configuration: Configuration; plugin: { version: string | null; commit?: string }; claudeCode: string | null; run: number; solved: boolean; capped: boolean; timedOut: boolean; error: string | null; checks: (number | null)[]; account: string | null; tokens: Tokens; wallMs: number };
 
 // A run's tokens past this cap (input, output and cache writes) stop it unsolved.
@@ -482,12 +482,11 @@ const execFileAsync = promisify(execFile);
 // The tokens of a's sessions in clone since since, as the usage scan reads them, and the account the first of its rows names (null
 // without one); else why they are unread: the scan failed or found no session.
 async function scanned(a: WorkerAgent, clone: string, since: string, env: Env): Promise<{ tokens: Tokens; account: string | null } | string> {
-  let out: string;
-  try { out = (await execFileAsync(process.execPath, [SCAN, '--json', '--since', since, '--agent', a, '--worktree', clone], { env, maxBuffer: 64 << 20, timeout: 120_000, killSignal: 'SIGKILL', windowsHide: true })).stdout; } catch (e) { return `the usage scan: ${said(e)}`; }
-  const rows = (JSON.parse(out) as Doc)['tokens'];
+  let rows: unknown;
+  try { rows = (JSON.parse((await execFileAsync(process.execPath, [SCAN, '--json', '--since', since, '--agent', a, '--worktree', clone], { env, maxBuffer: 64 << 20, timeout: 120_000, killSignal: 'SIGKILL', windowsHide: true })).stdout) as Doc)['tokens']; } catch (e) { return `the usage scan: ${said(e)}`; }
   if (!Array.isArray(rows) || !rows.length) return 'the usage scan found no session of the run';
-  const tokens = rows.reduce((t: Tokens, r: Doc) => { const u = usageOf(r); return { input_tokens: t.input_tokens + u.input_tokens, output_tokens: t.output_tokens + u.output_tokens, cache_creation_input_tokens: t.cache_creation_input_tokens + u.cache_creation_input_tokens, cache_read_input_tokens: t.cache_read_input_tokens + u.cache_read_input_tokens }; }, usageOf({}));
-  const account = (rows as Doc[]).find((r) => typeof r['account'] === 'string')?.['account'];
+  const tokens = rows.reduce((t: Tokens, r: unknown) => { const u = usageOf(isObject(r) ? r : {}); return { input_tokens: t.input_tokens + u.input_tokens, output_tokens: t.output_tokens + u.output_tokens, cache_creation_input_tokens: t.cache_creation_input_tokens + u.cache_creation_input_tokens, cache_read_input_tokens: t.cache_read_input_tokens + u.cache_read_input_tokens }; }, usageOf({}));
+  const account = (rows as unknown[]).find((r): r is Doc => isObject(r) && typeof r['account'] === 'string')?.['account'];
   return { tokens, account: typeof account === 'string' ? account : null };
 }
 
@@ -519,7 +518,8 @@ async function workOn(w: Worker, prompt: string, clone: string, env: Env, cap: n
   const end = await closed;
   clearTimeout(timer);
   clearInterval(poll);
-  const last = await scanned(w.agent, clone, since, env);
+  // An interrupted run records nothing, so it reads no more.
+  const last = stopped ? read : await scanned(w.agent, clone, since, env);
   if (typeof last !== 'string' || typeof read === 'string') read = last;
   const tokens = typeof read === 'string' ? usageOf({}) : read.tokens;
   if (!capped && spent(tokens) > cap) capped = true;
@@ -641,7 +641,8 @@ function writeReference(clone: string, reference: Reference) {
 }
 
 // Each task's reference files, and each task whose checks, with those files written over the clone, pass at its start, which
-// measures nothing, or fail at its merge, which no run can solve, with why; it stops at interrupted.
+// measures nothing, or fail at its merge, which no run can solve, with why; it stops at interrupted. It throws for a task whose start
+// a configuration's worker would refuse to run in (refuseBranchHooks: a Codex worker).
 async function screen(suite: Suite, repo: string, refs: { start: string; merge?: string }[], env: Env, onStop: (stop: () => void) => void, interrupted: () => boolean): Promise<{ wrong: string[]; references: Reference[] }> {
   const wrong: string[] = [], references: Reference[] = [];
   for (const [t, task] of suite.tasks.entries()) {
@@ -652,6 +653,9 @@ async function screen(suite: Suite, repo: string, refs: { start: string; merge?:
       return checksPass(task, clone, temp, env, onStop);
     }))) wrong.push(`${task.title}: its checks fail at its merge`);
     if (!interrupted() && await atCommit(repo, start, async (clone, temp) => {
+      for (const c of suite.configurations) {
+        try { agent(c.agent).refuseBranchHooks(clone, clone); } catch (e) { throw new Error(`${task.title}: ${labelOf(c)}: ${(e as Error).message}`); }
+      }
       writeReference(clone, reference);
       return checksPass(task, clone, temp, env, onStop);
     })) wrong.push(`${task.title}: its checks pass at its start`);
@@ -731,9 +735,7 @@ export async function runSuite(suite: Suite, { repo, k, maxTokens = null, now = 
             ran = await work(argv, clone, runEnv, suite.tokenCap, timeoutMs, (s) => { stop = s; });
           } else {
             // The scan matches a session by the working folder its agent records, the resolved path.
-            const at = realpathSync(clone);
-            agent(w.agent).refuseBranchHooks(at, at);
-            ran = await workOn(w, h.prompt, at, runEnv, suite.tokenCap, timeoutMs, (s) => { stop = s; });
+            ran = await workOn(w, h.prompt, realpathSync(clone), runEnv, suite.tokenCap, timeoutMs, (s) => { stop = s; });
           }
           stop = null;
           if (interrupted) return { runs, stopped: 'interrupted', refused };
@@ -1043,7 +1045,7 @@ const BENCH_OFF = 'features.bench is off: the bench spends this machine\'s usage
 const INIT_TASKS = 12;
 
 // Writes the user's default suite of the clone's repository: the tasks bench suggest --pick INIT_TASKS picks, in the build role's
-// Claude configuration. It refuses to replace one, and never turns features.bench on. Returns what it did and what bench run plans.
+// configurations (buildConfigurations). It refuses to replace one, and never turns features.bench on. Returns what it did and what bench run plans.
 function init(env: Env = process.env): string[] {
   const { top, repo } = clone();
   const file = join(suiteFolder('user', env), 'default.json');

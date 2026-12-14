@@ -105,7 +105,7 @@ test('watcher leftover: leftover suites in turn: with two suites, two windows ru
   const { begun, keptOf, leftover, nextRun } = await import('../watcher/leftover.mts');
   const now = Date.parse('2099-12-01T08:00:00.000Z'), week = 7 * 24 * HOUR;
   const suites = [{ name: 'web', runs: { claude: 1 } }, { name: 'api', runs: { claude: 1 } }];
-  let kept = keptOf({ suites: { web: now - 2 * week, api: now - 3 * week } });
+  let kept = keptOf({ suites: { claude: { web: now - 2 * week, api: now - 3 * week } } });
   const ran = [];
   for (const at of [now, now + week]) {
     const left = leftover(reading(at, 6), 'claude', rate, 2, lines, at);
@@ -115,7 +115,7 @@ test('watcher leftover: leftover suites in turn: with two suites, two windows ru
     assert.equal(nextRun(kept, { agents: [{ agent: 'claude', left }], suites }, []), null);
   }
   assert.deepEqual(ran, ['api', 'web']);
-  assert.deepEqual(kept, { seen: null, pending: [], used: { bench: { claude: now + week + 6 * HOUR }, judge: {} }, suites: { web: now + week, api: now } });
+  assert.deepEqual(kept, { seen: null, pending: [], used: { bench: { claude: now + week + 6 * HOUR }, judge: {} }, suites: { claude: { web: now + week, api: now } } });
   const later = now + 2 * week;
   const room = leftover(reading(later, 6), 'claude', rate, 2, lines, later);
   assert.equal(nextRun(kept, { agents: [{ agent: 'claude', left: room }], suites: [...suites, { name: 'docs', runs: { claude: 1 } }] }, []).suite, 'docs');
@@ -148,6 +148,10 @@ test('watcher leftover: a bench run per agent: a suite\'s Codex configurations r
   kept = begun(kept, first, room.resetsAt, now);
   assert.deepEqual(nextRun(kept, { agents, suites }, []), { kind: 'bench', suite: 'default', agent: 'codex', model: null, hours: 3 });
   assert.equal(nextRun(kept, { agents: [agents[0]], suites }, []), null);
+  // Each agent takes the suites in its own turn: with two suites, Codex runs the one Claude ran last, not the other one each window.
+  const two = [{ name: 'web', runs: { claude: 1, codex: 1 } }, { name: 'api', runs: { claude: 1, codex: 1 } }];
+  kept = keptOf({ suites: { claude: { web: now - 1 }, codex: { api: now - 1 } } });
+  assert.deepEqual([nextRun(kept, { agents, suites: two }, []).suite, nextRun(kept, { agents: [agents[1]], suites: two }, []).suite], ['api', 'web']);
 });
 
 test('watcher leftover: leftover run stops at its reset: with no watcher running, its process group, a grandchild too, ends at the reset and the log ends with its exit status', async () => {
