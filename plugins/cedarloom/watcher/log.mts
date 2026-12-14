@@ -30,7 +30,7 @@ export function parsed(line: string): { at: string; level: Level; text: string; 
 // start, and leaves out the start the held one waits behind.
 const REASONS: [string, RegExp][] = [
   ['blocked', /^blocked by /], ['starts after', /^starts after /], ['red branch', /^waits for the fix of /], ['rate limit', /rate limit|GitHub budget/],
-  ['paused', /paused/], ['conflict follow-up', /a conflict follow-up runs/], ['machine', /^(?:memory|load|disk): |machine incident/],
+  ['paused', /paused/], ['conflict follow-up', /a conflict follow-up runs/], ['machine', /^(?:(?:memory|load|disk): |.*machine incident)/],
   ['usage', /; (?:usage-[\w-]+|model-window|account): |usage room/], ['worker cap', /worker cap|^ceiling: /], ['limit', /max\w+|limit/],
 ];
 // A held start's text and its reason; a red default branch's fix that waits for an earlier one has no colon.
