@@ -2,7 +2,7 @@
 // detached git worktree, with no app of its own.
 // The other providers share its result file parser; the terminal provider (terminal.mts) also shares its worktree setup, brief and
 // cleanup, exported here.
-// Usage: node plain.mts start --repo <path> --branch <name> [--base <name>] [--merge <commit>] --brief-file <path> --agent <agent> --permission-mode <mode> [--model <model>] [--effort <level>] [--plugins <JSON list>] [--worktrees-beside-clone] | status <job> | stop <job> | cleanup <job>
+// Usage: node plain.mts start --repo <path> --branch <name> [--base <name>] [--merge <commit>] --brief-file <path> --agent <agent> --permission-mode <mode> [--model <model>] [--effort <level>] [--plugins <JSON list>] [--worktrees-beside-clone] | status <job> | stop <job> | cleanup <job> [--dry-run | --salvage <folder>]
 // | continue <job> --agent <agent> --permission-mode <mode> [--model <model>] [--effort <level>] [--plugins <JSON list>] [--brief-file <path>]
 // (run <output file> <cli> <worker>: the job's own process, which start launches)
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
@@ -16,6 +16,7 @@ import { stateFolder } from '../../core/state.mts';
 import { repoOf } from '../../watcher/policy.mjs';
 import { PLUGIN_ID } from '../../core/config.mts';
 import { agent, workerOf, type Worker, type WorkerAgent } from '../agent/contract.mts';
+import { cleanupMode, decide, type Mode } from './salvage.mts';
 
 type Job = { job: string; pid: number; started: string; repo: string; worktree: string; branch: string; agent: WorkerAgent };
 // rerun: why a red fix worker found no cause in the code, asking the watcher to rerun the failed runs; drafts: the watcher's weekly
@@ -679,28 +680,23 @@ export function stopContainers(found: Containers) {
   return { stopped, kept };
 }
 
-// Removes the worktree, the folder, the containers and the images built for them of a job whose worker no longer runs, or refuses a worktree with
-// uncommitted changes, untracked files or commits no origin branch holds.
-export function removeJob(root: string, id: string, job: { repo: string; worktree: string }) {
-  const refuse = (reason: string) => ({ job: id, removed: false, reason });
-  if (existsSync(job.worktree)) {
-    const changed = git(job.worktree, 'status', '--porcelain', '--untracked-files=all');
-    if (changed) return refuse(`uncommitted changes in ${changed.split('\n').length} paths`);
-    // Commits that no origin branch holds, as this clone last saw origin: a push updates that view.
-    const unpushed = Number(git(job.worktree, 'rev-list', '--count', 'HEAD', '--not', '--remotes=origin'));
-    if (unpushed) return refuse(`${unpushed} commits that no origin branch holds`);
-  }
+// Removes the worktree, the folder, the containers and the images built for them of a job whose worker no longer runs, or refuses a
+// worktree with an unfinished git operation, uncommitted changes, untracked files or commits no origin branch holds (salvage.mts held):
+// with mode.salvage it saves such work there first and removes it then. A dry run (mode.dryRun) only answers what it would do.
+export function removeJob(root: string, id: string, job: { repo: string; worktree: string; branch: string }, mode: Mode = {}) {
+  const go = decide(id, job, mode);
+  if ('out' in go) return go.out;
   const containers = jobContainers([job.worktree]);
-  if (existsSync(job.worktree)) git(job.repo, 'worktree', 'remove', job.worktree);
+  if (existsSync(job.worktree)) git(job.repo, 'worktree', 'remove', ...(go.force ? ['--force'] : []), job.worktree);
   else git(job.repo, 'worktree', 'prune');
   rmSync(join(root, id), { recursive: true, force: true });
-  return { job: id, removed: true, containers: removeContainers(containers) };
+  return { job: id, removed: true, ...(go.salvaged ? { salvaged: go.salvaged } : {}), containers: removeContainers(containers) };
 }
 
-function cleanup(id: string) {
+function cleanup(id: string, mode: Mode) {
   const job = readJob<Job>(jobsDir(), id);
   if (running(job)) return { job: id, removed: false, reason: 'the worker is running; stop it first' };
-  return removeJob(jobsDir(), id, job);
+  return removeJob(jobsDir(), id, job, mode);
 }
 
 function main() {
@@ -711,7 +707,7 @@ function main() {
     const out = command === 'start' ? start(rest)
       : command === 'status' ? status(rest[0] ?? '')
       : command === 'stop' ? stop(rest[0] ?? '')
-      : command === 'cleanup' ? cleanup(rest[0] ?? '')
+      : command === 'cleanup' ? cleanup(rest[0] ?? '', cleanupMode(rest.slice(1)))
       : command === 'continue' ? continueJob(rest[0] ?? '', rest.slice(1))
       : (() => { throw new Error('usage: plain.mts start|status|stop|cleanup|continue'); })();
     console.log(JSON.stringify(out));
