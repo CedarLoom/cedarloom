@@ -147,13 +147,21 @@ test('orca adapter: cleanup refuses a live worker, unpushed work and command-run
 });
 
 test('orca adapter: start adds a repository Orca does not know, skips repository setup and refuses an unknown permission mode', () => {
-  const { adapter, orca, repo, root } = setup();
+  const { git, adapter, orca, repo, root } = setup();
   assert.ok(orca().log.some((a) => a.join(' ') === `repo add --path=${repo} --environment=local --json`));
   // The job's branch is untrusted: its orca.yaml setup scripts would run on the host.
   assert.ok(orca().log.find((a) => a[0] === 'worktree' && a[1] === 'create').includes('--setup=skip'));
 
   const args = [SCRIPT, 'start', '--host', 'claude', '--repo', repo, '--base', 'main', '--branch', 'feat/y', '--brief-file', join(root, 'brief.md'), '--permission-mode', 'plan'];
   assert.equal(spawnSync(process.execPath, args, { env: adapter.env }).status, 2);
+
+  // fetch takes the first origin URL, which can name a remote helper that git runs as a command.
+  const url = git(repo, 'config', 'remote.origin.url').trim();
+  git(repo, 'config', '--replace-all', 'remote.origin.url', 'foo::x');
+  git(repo, 'config', '--add', 'remote.origin.url', url);
+  const helper = spawnSync(process.execPath, args.slice(0, -2), { env: adapter.env, encoding: 'utf8' });
+  assert.equal(helper.status, 2);
+  assert.match(helper.stderr, /remote\.origin\.url names a remote helper/);
 });
 
 test('orca adapter: start names the worktree after the repository, the issue and the job, and gives a Claude Code worker its settings', () => {

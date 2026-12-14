@@ -66,11 +66,13 @@ const writeJob = (job: Job) => {
 };
 
 // The worker's terminal: Orca keeps its pane key (<tab>:<leaf>) while the handle changes with each Orca start.
-const workerTerminal = (job: Job) => {
+const paneOf = (t: Terminal) => `${t.tabId}:${t.leafId}`;
+const terminalsOf = (job: Job) => {
   const { terminals, truncated } = orca<{ terminals: Terminal[]; truncated: boolean }>('terminal', 'list', `--worktree=id:${job.worktreeId}`, '--limit=1000');
   if (truncated) throw new Error('orca terminal list cut its list short');
-  return terminals.find((t) => `${t.tabId}:${t.leafId}` === job.paneKey);
+  return terminals;
 };
+const workerTerminal = (job: Job) => terminalsOf(job).find((t) => paneOf(t) === job.paneKey);
 
 // The worker's status from Orca's agent state: working, blocked or waiting (both mean it needs a person) and done (its turn ended).
 // The agent runs while the worker's terminal names one: a terminal whose agent exited stays open at a shell, and an agent has no row until it first reports to Orca.
@@ -147,11 +149,10 @@ function writeSettings(worktree: string, plugins: string[]) {
   writeFileSync(join(worktree, SETTINGS), settings, { flag: 'wx' });
 }
 
-// Starts the worker's agent in the job's worktree as an Orca terminal agent with the brief as its first prompt, a Claude Code worker with its settings, and records its pane key in job.json before the prompt check, so stop reaches its terminal.
+// Starts the worker's agent in the job's worktree as an Orca terminal agent with the brief as its first prompt, and records its pane key in job.json before the prompt check, so stop reaches its terminal.
 // Every value goes in the --flag=value form, so a brief that starts with "-" is no option.
-function launch(job: Job, worker: Worker, brief: string, plugins: string[]) {
+function launch(job: Job, worker: Worker, brief: string) {
   const { host, model, effort } = worker;
-  if (host === 'claude') writeSettings(job.worktree, plugins);
   const { outcome, receipt, prompt } = orca<Launch>('agent', 'launch', `--worktree=id:${job.worktreeId}`, `--agent=${host}`,
     ...(model === undefined ? [] : [`--model=${model}`]), ...(effort === undefined ? [] : [`--effort=${effort}`]), '--surface=terminal', `--prompt=${firstPrompt(host, brief)}`);
   // A terminal, so that stop can close it; Orca may fall back from a chat, never to one.
@@ -184,7 +185,8 @@ function start(argv: string[]) {
   const from = base ?? branch;
   // Read before git and Orca, so a missing or blank file leaves no worktree.
   const brief = readBrief(briefFile);
-  if (HELPER.test(git(repo, 'config', '--get', 'remote.origin.url'))) throw new Error('remote.origin.url names a remote helper, which git runs as a command');
+  // Every value: fetch takes the first, --get prints the last.
+  if (git(repo, 'config', '--get-all', 'remote.origin.url').split('\n').some((url) => HELPER.test(url))) throw new Error('remote.origin.url names a remote helper, which git runs as a command');
   // The explicit refspec updates the remote-tracking ref whatever fetch refspec the clone has, and never takes a tag of that name.
   git(repo, 'fetch', '--quiet', 'origin', `+refs/heads/${from}:refs/remotes/origin/${from}`);
   // Read from the branch's commit, before Orca makes a worktree.
@@ -212,7 +214,8 @@ function start(argv: string[]) {
     const record: Job = { job, repo, worktreeId: created.worktree.id, worktree: created.worktree.path, paneKey: '', branch, stopped: false };
     // Recorded before the launch, so a worktree whose removal fails keeps a job that stop and cleanup reach.
     writeJob(record);
-    launch(record, worker, brief, plugins);
+    if (worker.host === 'claude') writeSettings(record.worktree, plugins);
+    launch(record, worker, brief);
   } catch (e) {
     // Undone here, as the caller gets no job id. Removing the worktree stops its terminals. A create whose reply was lost or refused may still have made one: it is found by its name.
     try {
@@ -228,8 +231,8 @@ function start(argv: string[]) {
 }
 
 // A new run of an ended job, after its run stopped at its usage limit or its usage cap, on the host, model and effort given: a new agent in the job's Orca worktree, which stays where it is with the branch and uncommitted edits as they are.
-// Its brief is the --brief-file's text, else the old job's copy with CONTINUE added (continuedBrief). The old job's folder goes once the new agent runs, so no later call reaches the worktree through it; one that cannot go stays, named in left.
-// A launch that fails closes the new agent's terminal and leaves the old job as it was.
+// Its brief is the --brief-file's text, else the old job's copy with CONTINUE added (continuedBrief). An agent of the old job still open at its prompt closes first. The old job's folder goes once the new agent runs, so no later call reaches the worktree through it; one that cannot go stays, named in left.
+// A launch that fails closes each agent terminal it may have opened, also when Orca's reply was lost, and leaves the old job as it was but for that closed agent.
 function continueJob(id: string, argv: string[]) {
   const old = readJob(id);
   const { status: now } = jobStatus(old);
@@ -240,28 +243,31 @@ function continueJob(id: string, argv: string[]) {
   const plugins = pluginsOf(values['plugins']);
   const brief = continuedBrief(values['brief-file'], join(jobsDir(), id, 'brief.md'));
   refuseBranchHooks(worker, old.worktree, dirname(git(old.worktree, 'rev-parse', '--path-format=absolute', '--git-common-dir')));
+  // A job of an earlier adapter version may predate the settings' exclude line.
+  excludeFiles(old.repo);
+  if (worker.host === 'claude') writeSettings(old.worktree, plugins);
+  const open = workerTerminal(old);
+  if (open?.agentIdentity) orca('terminal', 'close', `--terminal=${open.handle}`);
+  // A result file the stopped run left (one stopped at its usage cap may have written it) would be read as the new run's. Only inside a .cedarloom folder: a link there must not send the removal elsewhere.
+  let folder = false;
+  try { folder = lstatSync(join(old.worktree, '.cedarloom')).isDirectory(); } catch { /* none */ }
+  if (folder) rmSync(join(old.worktree, RESULT), { force: true });
   const job = randomUUID();
   const dir = join(jobsDir(), job);
   const record: Job = { ...old, job, paneKey: '', stopped: false };
+  const before = new Set(terminalsOf(old).map(paneOf));
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   try {
     writeFileSync(join(dir, 'brief.md'), brief, { flag: 'wx' });
     writeJob(record);
-    // A result file the stopped run left (one stopped at its usage cap may have written it) would be read as the new run's. Only inside a .cedarloom folder: a link there must not send the removal elsewhere.
-    let folder = false;
-    try { folder = lstatSync(join(old.worktree, '.cedarloom')).isDirectory(); } catch { /* none */ }
-    if (folder) rmSync(join(old.worktree, RESULT), { force: true });
-    launch(record, worker, brief, plugins);
+    launch(record, worker, brief);
   } catch (e) {
-    let terminal: Terminal | undefined;
-    try {
-      const { paneKey } = readJob(job);
-      terminal = paneKey ? workerTerminal({ ...record, paneKey }) : undefined;
-      if (terminal) orca('terminal', 'close', `--terminal=${terminal.handle}`);
-    } catch (undo) {
-      throw new Error(`${(e as Error).message}; closing its terminal failed too (${(undo as Error).message}): run stop for job ${job}`);
-    }
     rmSync(dir, { recursive: true, force: true });
+    try {
+      for (const t of terminalsOf(old)) if (t.agentIdentity && !before.has(paneOf(t))) orca('terminal', 'close', `--terminal=${t.handle}`);
+    } catch (undo) {
+      throw new Error(`${(e as Error).message}; closing the agent it started failed too (${(undo as Error).message}): close the agent's terminal in ${old.worktree} in Orca by hand`);
+    }
     throw e;
   }
   // The new run is out and its id must reach the caller: a folder that stays is reported, not thrown.
