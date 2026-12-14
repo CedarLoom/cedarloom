@@ -1,12 +1,17 @@
+// Usage, as a hook command: node working-rules.mts [--host claude|codex|antigravity|opencode]
 // SessionStart hook: adds the working rules (instructions/global.md) to the context of a session, then the organization's rules file
-// (rules.extra of the user config), unless the feature rules is off. At SubagentStart (Claude Code alone) it adds sections 7 and 8
-// of the rules to each subagent but the plugin's own, which carry their own lines; a subagent's brief carries the rest.
+// (rules.extra of the user config), unless the feature rules is off. Their section 9 (instructions/style.md) loads as the plugin's
+// output style in Claude Code and as its rules/writing.md in Antigravity, so the hook adds it after the rules on Codex and OpenCode
+// alone. At SubagentStart (Claude Code alone) it adds sections 7 and 8 of the rules to each subagent but the plugin's own, which
+// carry their own lines; a subagent's brief carries the rest.
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { hookConfig, RULES } from './hook-config.mts';
+import { hookConfig, RULES, STYLE } from './hook-config.mts';
 
 const { hook_event_name: event, agent_type: agent } = JSON.parse(readFileSync(0, 'utf8'));
 const subagent = event === 'SubagentStart';
+const { argv } = process;
+const host = argv.includes('--host') ? argv[argv.indexOf('--host') + 1] : 'claude';
 if (subagent && String(agent).startsWith('cedarloom:')) process.exit(0);
 
 const loaded = await hookConfig('working rules');
@@ -17,13 +22,16 @@ if (!('warning' in loaded) && !loaded.settings.features.rules) process.exit(0);
 // The session start already showed a config warning, so a subagent start does not repeat it.
 const warnings = 'warning' in loaded && !subagent ? [loaded.warning] : [];
 const context: string[] = [];
+let file = RULES;
 try {
   const rules = readFileSync(RULES, 'utf8');
-  const text = subagent ? rules.match(/^## 7\. [\s\S]*?(?=^## 9\. )/m)?.[0].trimEnd() : rules;
+  const text = subagent ? rules.match(/^## 7\. [\s\S]*/m)?.[0].trimEnd() : rules;
   if (text === undefined) throw new Error('no sections 7 and 8');
-  context.push(text);
+  file = STYLE;
+  const style = subagent || host === 'claude' || host === 'antigravity' ? [] : [readFileSync(STYLE, 'utf8').replace(/^---\n[\s\S]*?\n---\n+/, '')];
+  context.push(text, ...style);
 } catch (error) {
-  const warning = `cedarloom: cannot read ${fileURLToPath(RULES)} (${(error as NodeJS.ErrnoException).code ?? (error as Error).message}), the working rules were not added`;
+  const warning = `cedarloom: cannot read ${fileURLToPath(file)} (${(error as NodeJS.ErrnoException).code ?? (error as Error).message}), the working rules were not added`;
   process.stderr.write(`${warning}\n`);
   warnings.push(warning);
 }

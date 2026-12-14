@@ -17,8 +17,8 @@ const config = (features) => {
   return { XDG_CONFIG_HOME: home };
 };
 const SESSION = { hook_event_name: 'SessionStart', source: 'startup' };
-const run = (input, { env = {} } = {}) => {
-  const r = spawnSync(process.execPath, [HOOK], { input: JSON.stringify(input), env: { ...ENV, ...env }, encoding: 'utf8' });
+const run = (input, { env = {}, args = [] } = {}) => {
+  const r = spawnSync(process.execPath, [HOOK, ...args], { input: JSON.stringify(input), env: { ...ENV, ...env }, encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr);
   return r.stdout === '' ? null : JSON.parse(r.stdout).hookSpecificOutput;
 };
@@ -28,6 +28,11 @@ test('working rules hook: adds the rules at session start by default and nothing
   assert.equal(out.hookEventName, 'SessionStart');
   assert.ok(out.additionalContext.trim());
   assert.equal(run(SESSION, { env: config({ rules: false }) }), null);
+});
+
+test('working rules hook: adds section 9 on the other hosts alone, since Claude Code loads it as the output style', () => {
+  assert.ok(!run(SESSION).additionalContext.includes('## 9. Write for the reader'));
+  assert.ok(/\n## 8\. [\s\S]*\n## 9\. Write for the reader\n/.test(run(SESSION, { args: ['--host', 'codex'] }).additionalContext));
 });
 
 test('working rules hook: gives a subagent sections 7 and 8 alone, a cedarloom agent nothing, and nothing when the feature rules is off', () => {

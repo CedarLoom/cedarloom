@@ -1,5 +1,7 @@
 // The working rules the working rules hook adds and the config loader names.
 export const RULES = new URL('../instructions/global.md', import.meta.url);
+// Their section 9, which Claude Code loads as the plugin's output style and the hook adds on the other hosts.
+export const STYLE = new URL('../instructions/style.md', import.meta.url);
 
 // The config a hook reads first, loaded inside its error handling: config.mts is imported here, not at the hook's start, so a module
 // that fails to load is caught like a config that cannot be resolved. Either gives a warning, and the hook runs on its defaults; a

@@ -10,7 +10,7 @@ Every hook runs `node`, so Node.js must be on the PATH, in a version the [README
 
 The Claude Code files are the source: `hooks/claude-code.json`, `claude-code/agents/*.md` and the manifest `.claude-plugin/plugin.json`. `node .github/scripts/host-files.mjs` writes the other hosts' files from them, and CI fails while a committed one is stale.
 
-Each host has its notes, `hosts/<host>.md`: its command prefix, how questions and away work there, and its built-in review commands. The model line's `SessionStart` hook (`config.mts --hook`, with `--host codex`, `--host antigravity` or `--host opencode` on those hosts) adds the active host's notes to each session. The rules, skills, agents and hook lines every host loads name no host's command prefix, tool or built-in command, and refer to "your host notes" instead: the `Host-neutral text` step of `checks-core` fails on such a name outside `hosts/`, the host hook files and the generated host folders.
+Each host has its notes, `hosts/<host>.md`: its command prefix, how questions and away work there, and its built-in review commands. The model line's `SessionStart` hook (`config.mts --hook`, with `--host codex`, `--host antigravity` or `--host opencode` on those hosts) adds the active host's notes to each session. The rules, skills, agents and hook lines every host loads name no host's command prefix, tool or built-in command, and refer to "your host notes" instead: the `Host-neutral text` step of `checks-core` fails on such a name outside `hosts/`, the host hook files and the generated host folders. The `Host text` step fails when a host loads another host's name: its session-start hook output, notes, agents or native rules.
 
 This table is the source of the differences between hosts:
 
@@ -38,7 +38,7 @@ The plugin has one `features` block in `cedarloom.json`. Each feature switches o
 
 | Feature | Default | Switches |
 |---|---|---|
-| `rules` | on | the [working rules](#working-rules) added at session start, and their sections 7 and 8 to a Claude Code subagent |
+| `rules` | on | the [working rules](#working-rules) added at session start, and their sections 7 and 8 to a Claude Code subagent; not the [output style](#output-style), which Claude Code loads with the plugin |
 | `guard` | on | the [GitHub guard](#github-guard) hook |
 | `away` | on | the [terminal-questions](#terminal-questions) hook: the question-tool switch and `/cedarloom:away` |
 | `scores` | on | the usage scan's count of repeated tool calls and the efficiency part of the [task score](monitor.md#task-scores); it makes no model call |
@@ -59,6 +59,7 @@ The plugin has one `features` block in `cedarloom.json`. Each feature switches o
 
 - With `features.rules` on, the plugin adds the working rules in [instructions/global.md](../plugins/cedarloom/instructions/global.md) to the context of each session, at `SessionStart` on startup, `/clear` and compaction (a resumed session keeps its earlier copy).
 - In Claude Code, a `SubagentStart` hook adds sections 7 and 8 (Safe by default, Claims carry evidence) verbatim to each subagent: built-in, custom or another plugin's. The plugin's own agents (`cedarloom:*`) get nothing, since their definitions carry their own lines. A subagent gets no organization rules file, and on other hosts it gets no copy. Every subagent works from its brief and agent definition.
+- Section 9, Write for the reader, sits in [instructions/style.md](../plugins/cedarloom/instructions/style.md). Claude Code loads it as the plugin's [output style](#output-style) and Antigravity as the plugin rule `rules/writing.md`; on Codex and OpenCode the hook adds it after the rules.
 - For the full simplicity rules, the [ponytail](https://github.com/DietrichGebert/ponytail) plugin works as a companion.
 - The skills name a working-rules section where they need the rule instead of repeating it.
 - Before work on an issue, a session rates its confidence in what done means. When it is low, the session builds nothing and asks with a sharper issue; a worker puts that into its `question` ([Decide or ask](working-rules.md#3-decide-or-ask)).
@@ -74,6 +75,15 @@ The plugin has one `features` block in `cedarloom.json`. Each feature switches o
 - Every session the hook runs in gets the file: an interactive one, and a worker or scheduled run the watcher starts. A runtime that starts sessions with another environment (Herdr, Paseo, a terminal window: [Runtime adapters](runtime-adapters.md)) reads the user config of that environment.
 - `cedarloom config show` names each instruction layer the hook adds and its file (`instructions` in `--json`), and the error that keeps the organization file out.
 
+
+## Output style
+
+- The manifest's `outputStyles` names [instructions/style.md](../plugins/cedarloom/instructions/style.md): the style `CedarLoom`, section 9 of the working rules ([Output styles](https://code.claude.com/docs/en/output-styles)).
+- Each host loads section 9 its own way. Antigravity loads `rules/writing.md`, an `always_on` rule `host-files.mjs` writes from the style ([Build plugins](https://antigravity.google/docs/build-plugins)). Codex documents no plugin route for instructions ([Build plugins](https://developers.openai.com/codex/plugins/build)), so the rules hook adds section 9 there, and on OpenCode, whose plugin hook puts it into the system prompt.
+- `force-for-plugin: true` applies it in every Claude Code session with the plugin enabled, a `claude -p` worker included, over the user's `outputStyle` setting. `features.rules` does not switch it, nor Antigravity's rule; disabling the plugin does.
+- `keep-coding-instructions: true` keeps Claude Code's software engineering instructions beside it.
+- It sits in the system prompt, so it survives compaction without the hook. A subagent runs its own system prompt and gets no style; a fork inherits it.
+- `/output-style` lists it as `cedarloom:CedarLoom`, also in `claude -p`. It marks the `outputStyle` setting as current, not the forced style; the system prompt holds the forced style under `# Output Style: cedarloom:CedarLoom`.
 ## Mishap log
 
 - The mishap line is opt-in: `monitor.mishaps` in the user config is off by default.

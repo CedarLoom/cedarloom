@@ -14,7 +14,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { ADAPTERS } from '../../adapter/runtime.mts';
 import { gitProgram, program } from '../../hooks/git-program.mts';
-import { RULES } from '../../hooks/hook-config.mts';
+import { RULES, STYLE } from '../../hooks/hook-config.mts';
 import { roomOf, routed, type Candidate as UsageCandidate, type Usage } from '../../watcher/account-usage.mts';
 import { readUsage, type HostUsage } from '../../watcher/host-usage.mts';
 import { CAPS, METRICS, type Metric } from '../../watcher/metrics.mts';
@@ -895,7 +895,7 @@ export function organizationRules(env: Env = process.env): { file: string; text:
     return { file, error: error instanceof Refused ? error.message : `${shown(file)}: cannot be read: ${codeOf(error) ?? (error as Error).message}` };
   }
   let room = CONTEXT_CAP - Buffer.byteLength(ORGANIZATION_HEADING) - 1;
-  try { room -= readFileSync(RULES).length; } catch { /* the working rules hook warns of its own file */ }
+  for (const file of [RULES, STYLE]) try { room -= readFileSync(file).length; } catch { /* the working rules hook warns of its own files */ }
   const size = Buffer.byteLength(text);
   if (size > room) return { file, error: `${shown(file)}: has ${size} bytes, more than the ${room} the session context has room for beside the working rules` };
   return { file, text };

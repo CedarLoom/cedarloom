@@ -19,7 +19,9 @@
       },
       {
         "args": [
-          "hooks/working-rules.mts"
+          "hooks/working-rules.mts",
+          "--host",
+          "opencode"
         ]
       },
       {
