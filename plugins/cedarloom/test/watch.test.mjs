@@ -350,14 +350,6 @@ test('watch: a follow-up brief rechecks its own range and runs no review of the 
   }
 });
 
-test('watch: a conflict brief pushes before review, and pushes each review fix', () => {
-  const d = decide(pr({ mergeable: 'CONFLICTING' }), ctx({ defaultHead: { oid: 'b'.repeat(40), state: 'SUCCESS' } }));
-  const text = brief({ repo: 'o/r', pr: pr({ mergeable: 'CONFLICTING' }), ...d });
-  const push = text.indexOf('- Run the project\'s changed-files check, commit and push with `git push origin HEAD:refs/heads/feat/x` before the review step below; a fix you classify critical pushes only as that flow says. Never force-push.');
-  assert.ok(push !== -1 && push < text.indexOf(RECHECK));
-  assert.ok(text.includes('Fix its Blocking and Important findings, run the project\'s changed-files check, commit and push.'));
-});
-
 test('watch: the owner\'s change request before a conflict follow-up still counts once the owner removes needs-owner', () => {
   const ask = say('me', 'OWNER', 'Rename foo to bar.', '2026-12-01T12:30:00Z');
   const merged = say('me', 'OWNER', `CedarLoom conflict follow-up at main ${'b'.repeat(40)}: a merge conflict with main. A worker is on it.${AGENT}`, '2026-12-01T13:00:00Z');

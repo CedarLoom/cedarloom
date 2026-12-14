@@ -15,7 +15,6 @@ import { parseArgs } from 'node:util';
 import { hookFreeGit } from '../watcher/delete-branch.mjs';
 import { repoOf } from '../watcher/policy.mjs';
 import { PLUGIN_ID } from '../skills/workflow/config.mts';
-import { IMAGE_PREFIX } from './devcontainer.mts';
 import { args, limitOf, PROGRAMS, refuseBranchHooks, workerOf, type Host, type Worker } from './hosts.mts';
 
 type Job = { job: string; pid: number; started: string; repo: string; worktree: string; branch: string; host: Host };
@@ -40,6 +39,9 @@ export const program = (name: string) => {
   if (!found) throw new Error(`${name} is in no absolute folder of PATH`);
   return found;
 };
+
+// The repository name every shared dev container image (devcontainer.mts) starts with, after the engine's localhost/ (Podman).
+export const IMAGE_PREFIX = 'cedarloom-';
 
 // The caller's GIT_* variables would point the worker at another repository; inside a git hook its -c settings go too.
 const REPO_VARS = /^GIT_(DIR|WORK_TREE|COMMON_DIR|INDEX_FILE|OBJECT_DIRECTORY|ALTERNATE_OBJECT_DIRECTORIES|NAMESPACE|PREFIX)$/;
@@ -553,6 +555,7 @@ export function removeContainers(found: Containers) {
     for (const ref of refs.filter((ref) => ref.replace(/^localhost\//, '').startsWith(IMAGE_PREFIX))) {
       const repository = ref.replace(/:[^:/]*$/, '');
       if (!newest.has(repository)) { newest.add(repository); continue; }
+      if (Date.now() > end) { kept.push(`${name} image ${ref} not removed: no time left`); continue; }
       try {
         if (engine(file, ['ps', '-a', '-q', '--filter', `ancestor=${ref}`]).trim()) continue;
         engine(file, ['rmi', ref]);

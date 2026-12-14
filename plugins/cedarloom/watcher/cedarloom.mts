@@ -3,7 +3,7 @@
 // scheduled runs switched on through the configured runtime, merges on green CI where the config allows it, cleans up daily, and stops
 // everything on `stop`; `end` ends the watcher alone, and the next start picks up its running workers from jobs.json. A supervisor runs
 // it and starts it again after an end no stop asked for (supervisor.mts). No agent runs until a worker starts. SIGUSR1 (`poll`) wakes
-// it early, as an event does, and that poll reads the ready issues too.
+// it early, as a change does, and that poll reads the ready issues too.
 // Usage: node cedarloom.mts start [--debug] | stop | end | status | list | poll | cap <owner/repo#n> <tokens|x2|unlimited>
 import { execFile, execFileSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -3078,7 +3078,7 @@ async function run(level: LogLevel) {
   const probe = prober((repo, query) => {
     const [owner, name] = repo.split('/') as [string, string];
     return gh('api', 'graphql', '-f', `query=${query}`, '-f', `owner=${owner}`, '-f', `name=${name}`);
-  }, (line) => log(line, 'warn'));
+  }, (line) => log(line, 'warn'), ghRun.paused);
   const memory: Memory = { scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), readyLabelled: new Set(), labelers: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Map(), refused: new Set(), sessionSeen: new Map(), machine: { incident: null } };
   // `poll` wakes it as a change does, and its poll reads the ready issues too; with a handler Node also opens no inspector on the signal.
   process.on('SIGUSR1', () => { memory.asked = true; wake.hint(); });
@@ -3310,7 +3310,7 @@ function capCommand(target: string, value: string) {
   }
 }
 
-// Wakes a running watcher for a poll, as an event does: at the earliest a minute after its last poll ended.
+// Wakes a running watcher for a poll, as a change does: at the earliest a minute after its last poll ended.
 function wakeNow() {
   const w = readJson<Watcher | null>(WATCHER, null);
   if (!lead(w)) return { watcher: 'not running' };
