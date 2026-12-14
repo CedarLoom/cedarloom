@@ -479,15 +479,14 @@ const SCAN = fileURLToPath(new URL('../monitor/scan.mts', import.meta.url));
 const SCAN_MS = 30_000;
 const execFileAsync = promisify(execFile);
 
-// The tokens of a's sessions in clone since since, as the usage scan reads them, and the account the first of its rows names (null
-// without one); else why they are unread: the scan failed or found no session.
-async function scanned(a: WorkerAgent, clone: string, since: string, env: Env): Promise<{ tokens: Tokens; account: string | null } | string> {
+// The tokens of a's sessions in clone since since, as the usage scan reads them; else why they are unread: the scan failed or found no
+// session.
+async function scanned(a: WorkerAgent, clone: string, since: string, env: Env): Promise<Tokens | string> {
   let rows: unknown;
   try { rows = (JSON.parse((await execFileAsync(process.execPath, [SCAN, '--json', '--since', since, '--agent', a, '--worktree', clone], { env, maxBuffer: 64 << 20, timeout: 120_000, killSignal: 'SIGKILL', windowsHide: true })).stdout) as Doc)['tokens']; } catch (e) { return `the usage scan: ${said(e)}`; }
   if (!Array.isArray(rows) || !rows.length) return 'the usage scan found no session of the run';
   const tokens = rows.reduce((t: Tokens, r: unknown) => { const u = usageOf(isObject(r) ? r : {}); return { input_tokens: t.input_tokens + u.input_tokens, output_tokens: t.output_tokens + u.output_tokens, cache_creation_input_tokens: t.cache_creation_input_tokens + u.cache_creation_input_tokens, cache_read_input_tokens: t.cache_read_input_tokens + u.cache_read_input_tokens }; }, usageOf({}));
-  const account = (rows as unknown[]).find((r): r is Doc => isObject(r) && typeof r['account'] === 'string')?.['account'];
-  return { tokens, account: typeof account === 'string' ? account : null };
+  return tokens;
 }
 
 // Runs a Codex or Antigravity worker w on prompt in clone, with the print arguments the plain provider gives it, and reads its tokens
@@ -512,7 +511,7 @@ async function workOn(w: Worker, prompt: string, clone: string, env: Env, cap: n
       busy = false;
       if (typeof r === 'string') return;
       read = r;
-      if (!capped && spent(r.tokens) > cap) { capped = true; kill(); }
+      if (!capped && spent(r) > cap) { capped = true; kill(); }
     });
   }, SCAN_MS);
   const end = await closed;
@@ -521,11 +520,12 @@ async function workOn(w: Worker, prompt: string, clone: string, env: Env, cap: n
   // An interrupted run records nothing, so it reads no more.
   const last = stopped ? read : await scanned(w.agent, clone, since, env);
   if (typeof last !== 'string' || typeof read === 'string') read = last;
-  const tokens = typeof read === 'string' ? usageOf({}) : read.tokens;
+  const tokens = typeof read === 'string' ? usageOf({}) : read;
   if (!capped && spent(tokens) > cap) capped = true;
   const limited = agent(w.agent).limitOf(output, Date.now()) !== null;
   const error = stopped ? 'interrupted' : limited ? `${w.agent} hit its usage limit` : capped || timedOut ? null : end !== 'exit 0' ? `${agent(w.agent).program} ended: ${end}` : typeof read === 'string' ? `its tokens are unread: ${read}` : null;
-  return { tokens, account: typeof read === 'string' ? null : read.account, capped, timedOut, error };
+  // The scan names no account of a Codex or Antigravity session.
+  return { tokens, account: null, capped, timedOut, error };
 }
 
 // A check run with /bin/sh in clone under its own process group, killed after CHECK_MS or when stop is called: its exit status, null when

@@ -3,7 +3,7 @@
 // the signed-in account's next 7-day reset of the run's agent would discard,
 // and a Claude bench run for each Claude model that models.json gains, which waits for such room too. A leftover run never takes room the build workers could use before that reset.
 import { counted, type Burn, type Usage } from './account-usage.mts';
-import type { Lines, WorkerAgent } from '../providers/agent/contract.mts';
+import { WORKERS, type Lines, type WorkerAgent } from '../providers/agent/contract.mts';
 
 // The hours one task run of a bench takes at most: its worker stops after 60 minutes (bench.mts), and its checks run after it.
 const BENCH_RUN_HOURS = 1.5;
@@ -31,7 +31,7 @@ const entriesOf = (v: unknown) => (typeof v === 'object' && v !== null ? Object.
 // leftover.json's state; a missing or hand-edited value counts as never seen.
 export function keptOf(doc: Record<string, unknown>): Kept {
   const used = typeof doc['used'] === 'object' && doc['used'] !== null ? doc['used'] as Record<string, unknown> : {};
-  return { seen: texts(doc['seen']) ? doc['seen'] : null, pending: texts(doc['pending']) ? doc['pending'] : [], used: { bench: Object.fromEntries(entriesOf(used['bench'])), judge: Object.fromEntries(entriesOf(used['judge'])) }, suites: Object.fromEntries(Object.entries(typeof doc['suites'] === 'object' && doc['suites'] !== null ? doc['suites'] : {}).map(([a, s]) => [a, Object.fromEntries(entriesOf(s))])) };
+  return { seen: texts(doc['seen']) ? doc['seen'] : null, pending: texts(doc['pending']) ? doc['pending'] : [], used: { bench: Object.fromEntries(entriesOf(used['bench'])), judge: Object.fromEntries(entriesOf(used['judge'])) }, suites: Object.fromEntries(Object.entries(typeof doc['suites'] === 'object' && doc['suites'] !== null ? doc['suites'] : {}).flatMap(([a, s]) => ((WORKERS as string[]).includes(a) ? [[a, Object.fromEntries(entriesOf(s))]] : []))) };
 }
 
 // The Claude models of models.json's grade table, each once.

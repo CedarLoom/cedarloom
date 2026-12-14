@@ -108,13 +108,15 @@ export const USAGE = `usage: cedarloom <command>
   queue add <owner/repo#n> [<pos>] add an issue to the queue, at position pos (1 is the top) or last
   queue move <owner/repo#n> <pos>  move a queued issue to position pos
   queue remove <owner/repo#n>      take an issue out of the queue
-  bench init                       write your default suite of this clone's repository: 12 tasks bench suggest --pick 12 picks, in the
-                                   build role's Claude configuration; prints the planned runs; refuses to replace one
+  bench init                       write your default suite of this clone's repository: 12 tasks bench suggest --pick 12 picks, with
+                                   the build role's candidate of each agent that runs a worker; prints the planned runs; refuses to
+                                   replace one
   bench run [<suite>] [--k <n>] [--split dev|heldout|all] [--compare <version>]
                                    run each task of a suite (a suite name, as bench list names it, or a suite file; the first of
                                    bench.suites without one) in the split (dev) in each of its configurations k times (bench.k),
                                    graded by its checks, and print a matrix of tasks by configurations; --compare adds each
-                                   configuration pinned to a CedarLoom tag, branch, commit or pull/<n>; needs features.bench
+                                   Claude Code configuration pinned to a CedarLoom tag, branch, commit or pull/<n>; needs
+                                   features.bench
   bench add <owner/repo#n> [--suite <name>] [--scope user|project] [--dry-run] [--json]
                                    add a merged issue to a suite (default) as a task: its body, its Check: commands, its pull
                                    request's base and merge commits and test files, its kind and size; user (the default): your suite folder, project: .cedarloom/bench;
