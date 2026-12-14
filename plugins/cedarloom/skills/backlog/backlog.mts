@@ -508,7 +508,7 @@ function run(argv: string[], cwd: string, print: (s: string) => void): number {
   };
   if (command === 'propose' && rest.length === 1 && !values.state && !values.plan && !values['trusted-only']) {
     const { repo, proposals } = parseProposals(json(rest[0] ?? ''));
-    print(printable(filePlan({ repo, kind: 'backlog', source: FROM_BACKLOG, list: proposals, gh: (args, input) => call(realGh, args, input), date: now().toISOString().slice(0, 10), apply: values.apply === true })));
+    print(printable(filePlan({ repo, kind: 'backlog', source: FROM_BACKLOG, list: proposals, gh: (args, input) => call(realGh, args, input), now: now(), apply: values.apply === true })));
     return 0;
   }
   const bare = !values.state && !values.plan && !values.apply && !values['trusted-only'];

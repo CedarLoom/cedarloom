@@ -195,7 +195,8 @@ test('improve files one plan, no pull request: its proposals as items, labelled 
   assert.deepEqual([out.plan, out.added.map((i) => i.title), out.unfit], ['https://github.com/CedarLoom/cedarloom/issues/77', [title('retries'), title('stale docs')], [{ title: title('leaks'), why: 'not proposed: it names acme' }]]);
   const made = calls();
   assert.deepEqual(made.map((a) => a.slice(0, 2)), [['issue', 'list'], ['issue', 'create']]);
-  assert.deepEqual(made[1].slice(2, 10), ['-R', 'CedarLoom/cedarloom', '--title', `Plan: kaizen ${new Date().toISOString().slice(0, 10)}`, '--label', 'cl:from-improve', '--label', 'needs-owner']);
+  assert.match(made[1][5], /^Plan: kaizen \d{4}-\d\d-\d\d$/);
+  assert.deepEqual([...made[1].slice(2, 5), ...made[1].slice(6, 10)], ['-R', 'CedarLoom/cedarloom', '--title', '--label', 'cl:from-improve', '--label', 'needs-owner']);
   // A ranked file rank would not give files nothing.
   for (const entries of [[ranked('a', true), ranked('b', true), ranked('c', true), ranked('d', true)], [{ ...ranked('a', true), title: 'any title' }], [{ ...ranked('a', true), surface: 'skills/kaizen/./SKILL.md', title: 'improve: a in skills/kaizen/./SKILL.md' }]]) {
     const refused = run(entries);

@@ -5,7 +5,6 @@
 //        node improve.mts rank <failures file> <causes file>
 //        node improve.mts file <ranked file> <failures file>   (the outputs of rank and read)
 //        node improve.mts report [--since <n>m|h|d | <date>]   (default: the last 7 days)
-import { execFileSync } from 'node:child_process';
 import { appendFileSync, mkdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { isAbsolute, join, normalize } from 'node:path';
@@ -13,7 +12,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { program } from '../../hooks/git-program.mts';
 import { byAgent } from '../../pipeline/thread.mjs';
-import { checkItem, filePlan, items, plans, type Gh, type Item } from '../../plan.mts';
+import { checkItem, filePlan, ghCli, items, plans, type Gh, type Item } from '../../plan.mts';
 import { sh } from '../../watcher/policy.mjs';
 import { publicProblem } from '../../watcher/analyze.mts';
 import { findings, read, since, type Event } from '../../watcher/tasks.mts';
@@ -167,7 +166,7 @@ function issues(gh: Gh): Map<string, Issue> {
 
 // The plan items of the proposals of ranked, for one plan issue in REPO (plan.mts), each marked by its title. ranked is rank's output,
 // which the model passes on: an entry whose title, surface or count rank would not give is refused. hidden: the names the plan, which
-// is public, must not hold (publicProblem); a proposal that holds one is left out, with why.
+// is public, must not hold (publicProblem); a proposal that holds one, or a text over a plan item's sizes, is left out, with why.
 export function planItems(ranked: Ranked[], hidden: string[]): { items: Item[]; unfit: { title: string; why: string }[] } {
   const proposals = ranked.filter((r) => r.proposal);
   if (proposals.length > MAX_PROPOSALS) throw new Error(`the ranked file holds ${proposals.length} proposals, rank gives ${MAX_PROPOSALS} at most`);
@@ -178,13 +177,15 @@ export function planItems(ranked: Ranked[], hidden: string[]): { items: Item[]; 
     // The model wrote cause and change; the rest is this script's text, which names a surface such as skills/ a repository may share.
     const problem = publicProblem(`${r.cause}\n${r.change}`, hidden);
     if (problem) { unfit.push({ title: r.title, why: `not proposed: it ${problem}` }); continue; }
-    items.push(checkItem({
-      key: r.title, title: r.title, removal: false,
-      why: r.cause,
-      impact: `${r.runs} runs at severity ${r.severity}, score ${r.score}`,
-      evidence: `${r.reason}, in the failures of the kaizen skill's improvement step; surface \`plugins/cedarloom/${r.surface}\``,
-      body: [`**Goal:** ${r.change}`, '', `**Why:** ${r.cause}: ${r.reason}.`, '', `**Surface:** \`plugins/cedarloom/${r.surface}\``].join('\n'),
-    }, r.title));
+    try {
+      items.push(checkItem({
+        key: r.title, title: r.title, removal: false,
+        why: r.cause,
+        impact: `${r.runs} runs at severity ${r.severity}, score ${r.score}`,
+        evidence: `${r.reason}, in the failures of the kaizen skill's improvement step; surface \`plugins/cedarloom/${r.surface}\``,
+        body: [`**Goal:** ${r.change}`, '', `**Why:** ${r.cause}: ${r.reason}.`, '', `**Surface:** \`plugins/cedarloom/${r.surface}\``].join('\n'),
+      }, r.title));
+    } catch (e) { unfit.push({ title: r.title, why: `not proposed: ${(e as Error).message}` }); }
   }
   return { items, unfit };
 }
@@ -217,18 +218,12 @@ function ghHere(): (...args: string[]) => string {
   if (!gh) throw new Error('gh is in no absolute folder of PATH');
   return (...a) => sh(process.cwd(), gh, a);
 }
-// The same, with text on stdin, as plan.mts runs it.
-function ghIn(): Gh {
-  const gh = program('gh');
-  if (!gh) throw new Error('gh is in no absolute folder of PATH');
-  return (args, input) => execFileSync(gh, args, { input: input ?? '', encoding: 'utf8', maxBuffer: 64 << 20, timeout: 120_000, killSignal: 'SIGKILL' });
-}
 
 function main(args: string[]) {
   const [command, ...rest] = args;
   if (command === 'report') {
     const { values } = parseArgs({ args: rest, options: { since: { type: 'string' } } });
-    return console.log(JSON.stringify(report(since(values.since ?? '7d'), new Date().toISOString(), ghIn), null, 2));
+    return console.log(JSON.stringify(report(since(values.since ?? '7d'), new Date().toISOString(), ghCli), null, 2));
   }
   if (!resolveConfig({ project: null }).features.kaizen) throw new Error('features.kaizen is off; turn it on in the user config: cedarloom config set features.kaizen true');
   if (command === 'read') {
@@ -255,7 +250,7 @@ function main(args: string[]) {
     const repos = (found.failures as Failure[]).flatMap((f) => (typeof f.repo === 'string' ? [f.repo, ...f.repo.split('/')] : []));
     const hidden = [...new Set(repos.filter((n) => n && !own.includes(n.toLowerCase())))];
     const { items, unfit } = planItems(ranked, hidden);
-    const filed = items.length ? filePlan({ repo: REPO, kind: 'kaizen', source: FROM_IMPROVE, list: items, gh: ghIn(), date: new Date().toISOString().slice(0, 10), apply: true }) : { plan: null, added: [], skipped: [] };
+    const filed = items.length ? filePlan({ repo: REPO, kind: 'kaizen', source: FROM_IMPROVE, list: items, gh: ghCli(), now: new Date(), apply: true }) : { plan: null, added: [], skipped: [] };
     console.log(JSON.stringify({ ...filed, unfit }, null, 2));
   } else throw new Error('usage: improve.mts read [--since <time>] [--until <time>] | rank <failures file> <causes file> | file <ranked file> <failures file> | report [--since <time>]');
 }

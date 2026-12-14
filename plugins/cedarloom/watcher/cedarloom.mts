@@ -1041,7 +1041,7 @@ function countJob(job: Job, jobs: Job[]) {
 // pull request whose branch has a worktree on this machine, by key(repo, n), when a process was last seen in it, or since when the
 // worktree is known (staleSession's seen); polled: when the last poll of the watcher before this start ended, from watcher.json (unwatched).
 type Memory = { open?: Map<string, number>; scoped: Map<string, { repo: string; mine: Pick<Pr, 'number' | 'labels'>[]; heads: string[]; limits: Limits }>; seen: Map<string, string>; green: Map<string, Green>; labelled: Set<string>; alerted: Map<string, number>; issuesRead: Map<string, number>; asked?: boolean; discovered: Map<string, { at: number; listed: Listed[] }>; unanswered: Map<string, { state: string; reason: string }>; readyLabelled: Set<string>; labelers: Map<string, { updatedAt: string; login: string | null }>; red: Map<string, { oid: string; checked?: true; issue?: number; body?: string; fixed?: true; adopted?: number; contains?: Map<string, boolean> }>; empty: Set<string>; reviewsAsked: Map<string, string>; prFiles: Map<string, { head: string; files: string[] }>; trees?: Map<string, { head: string; files: string[] }>; readyWaits: Map<string, boolean>; refused: Set<Host>; sessionSeen: Map<string, number>; noResult?: Map<Host, { ends: number; until: number }>; clock?: { wall: number; mono: number }; polled?: number; watching?: number; cleaned?: number; self?: string; machine: { incident: Incident | null } };
-const LABELS = [[SESSION, 'A session works on this pull request'], [NEEDS_OWNER, 'Waits for the owner'], [FROM_BACKLOG, "A backlog run's plan: nothing changed. The owner accepts its items or closes it."], [PLAN_ACCEPTED, 'The owner accepts the plan: its accepted items are filed as issues.'], [PLAN, 'CedarLoom may read and plan the issue and ask on it; it does not start work.']] as const;
+const LABELS = [[SESSION, 'A session works on this pull request'], [NEEDS_OWNER, 'Waits for the owner'], [FROM_BACKLOG, "A backlog run's plan: nothing changed. The owner accepts its items or closes it."], [PLAN_ACCEPTED, 'The owner accepts the plan: its accepted items are filed as issues.']] as const;
 // GitHub reads the first of these that exists.
 const CODEOWNERS = ['.github/CODEOWNERS', 'CODEOWNERS', 'docs/CODEOWNERS'];
 
@@ -1384,6 +1384,10 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
   // The labels exist before the watcher first sets them or a session looks for cl:session; --force makes it a no-op for a label that exists.
   if (!poll.labelled.has(repo.toLowerCase())) {
     for (const [name, description] of LABELS) gh('label', 'create', name, '-R', repo, '--force', '--color', 'ededed', '--description', description);
+    // The label of an accepted plan item that is no ready spec, without --force, so an owner's color and description stay.
+    try { gh('label', 'create', PLAN, '-R', repo, '--color', 'ededed', '--description', 'CedarLoom may read and plan the issue and ask on it; it does not start work.'); } catch (e) {
+      if (!/already exists/.test(String((e as { stderr?: string }).stderr ?? ''))) throw e;
+    }
     poll.labelled.add(repo.toLowerCase());
   }
   const writes = writers(repo, (_cmd, args) => ghRun(args));

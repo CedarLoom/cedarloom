@@ -483,6 +483,8 @@ test('github guard: a removal passes with consent: the owner\'s label on the iss
     'gh issue create -t x -b y -l cl:plan-accepted',
     "gh api repos/o/r/issues/6/labels -f 'labels[]=cl:plan-accepted'",
     'gh api repos/o/r/issues/6/labels --input labels.json',
+    // A new issue's labels from a file go unread: it could be filed as an accepted plan.
+    'gh api repos/o/r/issues --input issue.json --jq .html_url',
   ]) for (const g of [guard, allowed]) assert.match(g(command) ?? '', /refused a change that sets an owner's label/, command);
   assert.equal(allowed('gh issue edit 6 --add-label cl:removal-ok'), null);
   for (const command of ['gh issue close 6 --reason "not planned"', 'gh issue delete 6 --yes', 'gh issue edit 6 --body x', `gh api graphql -f query='mutation { deleteIssue(input: {issueId: "I_1"}) { clientMutationId } }'`]) assert.equal(allowed(command), null, command);
@@ -535,5 +537,5 @@ test('github guard: an unreadable body edit refused, naming the readable form', 
     'gh api -X PATCH repos/o/r/issues/5 --input b.json',
     `gh api graphql -f query='mutation { updateIssue(input: {id: "I_1", body: "x"}) { issue { id } } }'`,
   ]) assert.match(guard(command) ?? '', /refused an issue body edit that may drop Done when items: .*gh issue edit <n> -R <owner\/repo> --body-file <absolute path>/, command);
-  for (const command of ['gh issue edit 5 --add-label bug', 'gh issue edit 5 --title x', 'gh pr edit 5 --body x', 'gh issue create -t x -b y', 'gh api -X PATCH repos/o/r/issues/5 -f title=x', 'gh api repos/o/r/issues/5/comments -f body=x', 'gh api repos/o/r/issues --input issue.json --jq .html_url']) assert.equal(guard(command), null, command);
+  for (const command of ['gh issue edit 5 --add-label bug', 'gh issue edit 5 --title x', 'gh pr edit 5 --body x', 'gh issue create -t x -b y', 'gh api -X PATCH repos/o/r/issues/5 -f title=x', 'gh api repos/o/r/issues/5/comments -f body=x']) assert.equal(guard(command), null, command);
 });

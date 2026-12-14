@@ -66,7 +66,7 @@ const PLAN_ACCEPTED = 'cl:plan-accepted';
 const NEXT: Record<string, string> = {
   [REMOVAL]: `Ask the owner: they close it on GitHub, or add the label ${CONSENT} to the issue; then \`gh issue close <n> -R <owner/repo> --reason "not planned"\` (or \`--duplicate-of <m>\`) alone passes. A duplicate passes once its canonical issue holds each of its Done when items, else its body, else its title.`,
   [BODY]: `Edit an issue body only as \`gh issue edit <n> -R <owner/repo> --body-file <absolute path>\` alone: it passes while the new body keeps as many Done when items, or the issue carries the owner's label ${CONSENT}.`,
-  [LABEL]: `Only the owner sets ${CONSENT} and ${PLAN_ACCEPTED}, on GitHub.`,
+  [LABEL]: `Only the owner sets ${CONSENT} and ${PLAN_ACCEPTED}, on GitHub. Write an issue, or its labels, with \`gh issue create\` or \`gh issue edit\`, not \`gh api --input\`, which the guard cannot read.`,
 };
 // The call aliased gives for an alias past its depth limit, which gitCategory refuses as GIT_ALIAS.
 const DEEP_ALIAS = '\0alias';
@@ -595,9 +595,8 @@ function api(args: string[], whole: Mutations, allow: boolean) {
     const issue = parts.length === 5 && /^\d+$/.test(parts[4] ?? '');
     if (!allow && issue && sent.some((f) => f.key === 'state_reason' && !['completed', 'reopened'].includes(f.value))) return REMOVAL;
     if (!allow && issue && (input || sent.some((f) => f.key === 'body'))) return BODY;
-    // A new issue's labels from --input go unread: closing an issue a session just filed removes nothing of the owner's, and no plan
-    // is accepted before it is filed.
-    if ((parts.length === 4 || issue || parts[5] === 'labels') && ((input && parts.length > 4) || ownerLabel(sent.map((f) => f.value), allow))) return LABEL;
+    // Labels from --input go unread, also a new issue's: it could be filed as an accepted plan.
+    if ((parts.length === 4 || issue || parts[5] === 'labels') && (input || ownerLabel(sent.map((f) => f.value), allow))) return LABEL;
   }
   if (parts[0] === 'user') return ADMIN;
   if (parts[0] === 'orgs') return parts.length === 2 || parts.some((p) => ORG_PARTS.has(p)) ? ADMIN : null;
