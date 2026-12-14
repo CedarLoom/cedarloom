@@ -1,0 +1,8 @@
+/* A held reason's bar, grey: its length ranks it against the reason held most, the count beside it says how many. */
+.held-bar {
+  flex: none;
+  min-width: 2px;
+  height: 0.5rem;
+  border-radius: 999px;
+  background: var(--cl-ink-2);
+}

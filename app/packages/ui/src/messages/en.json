@@ -230,6 +230,10 @@
           "per_run": ["Tokens per run"],
           "wall": ["Wall time per run"],
           "runs": ["Runs"],
+          "scope": ["Scope"],
+          "workers": ["Workers"],
+          "open_pulls": ["Open pull requests"],
+          "held": ["Held starts"],
           "other": [["column"]]
         }
       ]
@@ -348,6 +352,67 @@
         }
       ]
     ],
+    "ui.health.cap": [
+      [
+        "cap",
+        "select",
+        {
+          "auto": [["used"], " of an automatic cap"],
+          "none": [["used"], ", no cap"],
+          "other": [["used"], " of ", ["cap"]]
+        }
+      ]
+    ],
+    "ui.health.checks": [
+      ["failed"],
+      " failed, ",
+      ["warned", "plural", { "one": ["#", " warning"], "other": ["#", " warnings"] }]
+    ],
+    "ui.health.folded": [
+      ["count", "plural", { "one": ["#", " passed check or advice"], "other": ["#", " passed checks and advice"] }]
+    ],
+    "ui.health.meter": [
+      ["scope"],
+      ": ",
+      ["cap", "select", { "workers": ["workers"], "other": ["open pull requests"] }]
+    ],
+    "ui.health.reason": [
+      [
+        "key",
+        "select",
+        {
+          "blocked": ["Blocked"],
+          "starts_after": ["Starts after another"],
+          "overlap": ["Overlaps a running worker"],
+          "red_branch": ["Waits for a red branch fix"],
+          "rate_limit": ["GitHub rate limit"],
+          "paused": ["Paused"],
+          "conflict_follow_up": ["Conflict follow-up runs"],
+          "machine": ["Machine room"],
+          "usage": ["Usage room"],
+          "worker_cap": ["Worker cap"],
+          "limit": ["Scope limit"],
+          "other": [["reason"]]
+        }
+      ]
+    ],
+    "ui.health.section": [
+      [
+        "section",
+        "select",
+        {
+          "problems": ["Failed and warning checks"],
+          "limits": ["Limits per scope"],
+          "held": ["Held starts by reason, last 7 days"],
+          "checks": ["All checks"],
+          "other": [["section"]]
+        }
+      ]
+    ],
+    "ui.health.tile": [
+      ["tile", "select", { "watcher": ["Watcher"], "polled": ["Last poll"], "checks": ["Checks"], "other": [["tile"]] }]
+    ],
+    "ui.health.total": [["total", "plural", { "one": ["of ", "#", " check"], "other": ["of ", "#", " checks"] }]],
     "ui.job.status": [
       ["key", "select", { "running": ["Running"], "needs_you": ["Waits for you"], "other": [["status"]] }]
     ],
@@ -603,6 +668,7 @@
           "flow": ["Flow"],
           "bench": ["Bench"],
           "agents": ["Agents"],
+          "health": ["Health"],
           "other": [["view"]]
         }
       ]

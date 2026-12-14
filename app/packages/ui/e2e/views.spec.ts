@@ -739,6 +739,7 @@ const flowDay = (day: string, open = 0, merged = 0, jobs = {}) => ({
 const flow = {
   medianHours: { claimToPr: 1.47, prToOwner: 23.53, ownerToMerge: 6, claimToMerge: 31 },
   ownerTouchesPerMerge: 2,
+  heldByReason: { blocked: 1, 'worker cap': 3 },
   days: [
     flowDay('2026-11-26'),
     flowDay('2026-11-27'),
@@ -790,6 +791,47 @@ test('the Flow view shows the flow tiles and charts of a window, and the refusal
     'cedarloom measures --json --since 30d stopped with exit code 1. Run it in a terminal to see why.',
   );
   expect(asked).toEqual(['7d', '30d']);
+});
+
+test('the health view shows the failed check first, each scope against its caps and the held starts by reason', async ({
+  page,
+}) => {
+  await page.clock.install({ time: new Date('2026-11-19T06:10:00.000Z') });
+  // acme/app is full: two workers of two.
+  const full = {
+    ...overview,
+    limits: [
+      ...overview.limits,
+      { name: 'repo acme/app', workers: 2, open: 1, starting: 1, maxWorkers: 2, maxOpenPullRequests: 3 },
+    ],
+  };
+  await changesWith(
+    page,
+    { ...dashboards, 'GET /api/overview': () => [200, full], 'GET /api/flow': () => [200, flow] },
+    '/health',
+  );
+  const panel = page.getByRole('main');
+  const table = (index: number) => panel.getByRole('table').nth(index);
+  await expect(panel).toContainText('Checks1 failed, 0 warningsof 3 checks');
+  await expect(table(0).locator('tbody tr')).toHaveText([
+    'diskFailedfree disk 12 GiB, at or below the floor of 20 GiB',
+  ]);
+  await expect(table(1).locator('tbody tr')).toHaveText([
+    'host1 of an automatic cap1 of 10',
+    'repo acme/app2 of 22 of 3',
+  ]);
+  await expect(panel.getByRole('meter', { name: 'repo acme/app: workers' })).toHaveAttribute(
+    'aria-valuetext',
+    '2 of 2',
+  );
+  await expect(table(2).locator('tbody tr')).toHaveText(['Worker cap3', 'Blocked1']);
+  await expect(table(3).locator('tbody tr')).toHaveText([/^disk/, /^cswap/]);
+  await inBothSchemes(page, 'health');
+  const fold = panel.getByRole('button', { name: '1 passed check or advice' });
+  await fold.click();
+  await expect(fold).toHaveAttribute('aria-expanded', 'true');
+  await expect(panel.getByRole('row', { name: /gh: logged in/ })).toBeVisible();
+  await accessible(page);
 });
 
 test('Cost and Flow ask the server for the chosen repositories and say what their figures cover', async ({ page }) => {
@@ -919,6 +961,7 @@ test('the views group into Work and Setup, the main content takes the focus, and
     'Owner steps',
   ]);
   await expect(nav.getByRole('group', { name: 'Setup' }).getByRole('link')).toHaveText([
+    'Health',
     'Doctor',
     'Setup',
     'Config',

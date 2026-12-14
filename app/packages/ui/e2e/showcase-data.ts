@@ -476,6 +476,7 @@ const jobsOn = (day: string, kind: string): number =>
 const flow = {
   medianHours: { claimToPr: 1.6, prToOwner: 2.4, ownerToMerge: 0.7, claimToMerge: 4.9 },
   ownerTouchesPerMerge: 1.3,
+  heldByReason: { blocked: 4, 'worker cap': 9, usage: 2 },
   days: DAYS.map((day) => ({
     day,
     opened: tasks.filter((task) => onDay(day, task.phases.push?.start)).length,

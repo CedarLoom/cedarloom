@@ -12,6 +12,7 @@ import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
 import { itemOf, START_COLUMNS, startCells, workText } from './starts.tsx';
 import { timeText } from './task-format.ts';
+import { LastPoll, WatcherState } from './watcher-state.tsx';
 import { When } from './when.tsx';
 
 type Watched = components['schemas']['WatcherOverview'];
@@ -68,11 +69,11 @@ const Health = ({ health }: { health: Watched['health'] }): ReactNode => (
   <Paper withBorder radius="lg" px="md" py="sm">
     <Group gap="xl">
       <Item item="watcher">
-        <StatusBadge kind="watcher" status={health.running ? 'running' : 'stopped'}>
-          {text('ui.overview.watcher', { running: health.running ? 'yes' : 'no', pid: health.pid ?? '' })}
-        </StatusBadge>
+        <WatcherState running={health.running} pid={health.pid} />
       </Item>
-      <Item item="polled">{health.polled === null ? text('ui.overview.never') : <When time={health.polled} />}</Item>
+      <Item item="polled">
+        <LastPoll polled={health.polled} />
+      </Item>
       <Item item="runtime">{health.runtime}</Item>
       <Item item="workers">{String(health.maxWorkers)}</Item>
       {health.ended !== null && (

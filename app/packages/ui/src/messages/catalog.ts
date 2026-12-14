@@ -66,6 +66,14 @@ export const MESSAGE_IDS = [
   'ui.findings',
   'ui.flow.section',
   'ui.flow.tile',
+  'ui.health.cap',
+  'ui.health.checks',
+  'ui.health.folded',
+  'ui.health.meter',
+  'ui.health.reason',
+  'ui.health.section',
+  'ui.health.tile',
+  'ui.health.total',
   'ui.job.status',
   'ui.kept',
   'ui.kept.failed',
@@ -195,6 +203,14 @@ export interface MessagePlaceholders {
   'ui.findings': never;
   'ui.flow.section': 'section';
   'ui.flow.tile': 'tile';
+  'ui.health.cap': 'cap' | 'used';
+  'ui.health.checks': 'failed' | 'warned';
+  'ui.health.folded': 'count';
+  'ui.health.meter': 'cap' | 'scope';
+  'ui.health.reason': 'key' | 'reason';
+  'ui.health.section': 'section';
+  'ui.health.tile': 'tile';
+  'ui.health.total': 'total';
   'ui.job.status': 'key' | 'status';
   'ui.kept': 'ago';
   'ui.kept.failed': 'ago' | 'reason';

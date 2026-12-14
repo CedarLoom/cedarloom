@@ -2716,6 +2716,11 @@
             "additionalProperties": false
           },
           "ownerTouchesPerMerge": { "type": ["number", "null"] },
+          "heldByReason": {
+            "type": "object",
+            "propertyNames": { "type": "string" },
+            "additionalProperties": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 }
+          },
           "days": {
             "type": "array",
             "items": {
@@ -2749,7 +2754,7 @@
             "items": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}\\/[A-Za-z0-9._-]{1,100}$" }
           }
         },
-        "required": ["medianHours", "ownerTouchesPerMerge", "days", "repos"],
+        "required": ["medianHours", "ownerTouchesPerMerge", "heldByReason", "days", "repos"],
         "additionalProperties": false
       },
       "BenchRunsInput": {
@@ -5631,6 +5636,11 @@
             "additionalProperties": false
           },
           "ownerTouchesPerMerge": { "type": ["number", "null"] },
+          "heldByReason": {
+            "type": "object",
+            "propertyNames": { "type": "string" },
+            "additionalProperties": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 }
+          },
           "days": {
             "type": "array",
             "items": {
@@ -5664,7 +5674,7 @@
             "items": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}\\/[A-Za-z0-9._-]{1,100}$" }
           }
         },
-        "required": ["medianHours", "ownerTouchesPerMerge", "days", "repos"],
+        "required": ["medianHours", "ownerTouchesPerMerge", "heldByReason", "days", "repos"],
         "additionalProperties": false
       },
       "BenchRuns": {

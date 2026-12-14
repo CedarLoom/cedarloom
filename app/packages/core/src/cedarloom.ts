@@ -351,7 +351,8 @@ export type JobKind = (typeof JOB_KINDS)[number];
 
 /**
  * The flow of a window: the median hours and owner touches per merged change, each null without a change it rests on,
- * and per UTC day the pull requests opened and merged and the jobs that ended, by kind.
+ * the held starts by the class of their reason, and per UTC day the pull requests opened and merged and the jobs that
+ * ended, by kind.
  */
 export const Flow = z.strictObject({
   medianHours: z.strictObject({
@@ -361,6 +362,7 @@ export const Flow = z.strictObject({
     claimToMerge: z.number().nullable(),
   }),
   ownerTouchesPerMerge: z.number().nullable(),
+  heldByReason: z.record(z.string(), z.int()),
   days: z.array(z.strictObject({ day: z.iso.date(), opened: z.int(), merged: z.int(), jobs: JobCounts })),
   // The repository of each job that ended in the window, in the scope or not, which the filter offers.
   repos: z.array(RepoName),

@@ -2994,6 +2994,9 @@ export interface components {
         claimToMerge: number | null;
       };
       ownerTouchesPerMerge: number | null;
+      heldByReason: {
+        [key: string]: number;
+      };
       days: {
         /** Format: date */
         day: string;
@@ -4487,6 +4490,9 @@ export interface components {
         claimToMerge: number | null;
       };
       ownerTouchesPerMerge: number | null;
+      heldByReason: {
+        [key: string]: number;
+      };
       days: {
         /** Format: date */
         day: string;

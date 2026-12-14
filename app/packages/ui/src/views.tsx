@@ -16,6 +16,7 @@ import {
   Coins,
   FlaskConical,
   Gauge,
+  HeartPulse,
   History,
   House,
   SquareKanban,
@@ -35,6 +36,7 @@ import { Config } from './config.tsx';
 import { Cost } from './cost.tsx';
 import { Doctor } from './doctor.tsx';
 import { FlowView } from './flow.tsx';
+import { Health } from './health.tsx';
 import { Home } from './home.tsx';
 import { type Answer, Load } from './load.tsx';
 import { text } from './message.ts';
@@ -60,6 +62,7 @@ const VIEWS = [
   { to: '/flow', view: 'flow', group: 'work', filtered: true, icon: <ChartColumn size={16} aria-hidden /> },
   { to: '/bench', view: 'bench', group: 'work', icon: <FlaskConical size={16} aria-hidden /> },
   { to: '/steps', view: 'steps', group: 'work', filtered: true, icon: <ListTodo size={16} aria-hidden /> },
+  { to: '/health', view: 'health', group: 'setup', icon: <HeartPulse size={16} aria-hidden /> },
   { to: '/doctor', view: 'doctor', group: 'setup', icon: <Stethoscope size={16} aria-hidden /> },
   { to: '/setup', view: 'setup', group: 'setup', icon: <Wrench size={16} aria-hidden /> },
   { to: '/config', view: 'config', group: 'setup', icon: <SlidersHorizontal size={16} aria-hidden /> },
@@ -177,6 +180,7 @@ const changeRoute = createRoute({
 
 const routeTree = root.addChildren([
   createRoute({ getParentRoute: () => root, path: '/', component: () => <Home client={useClient()} /> }),
+  createRoute({ getParentRoute: () => root, path: '/health', component: () => <Health client={useClient()} /> }),
   createRoute({ getParentRoute: () => root, path: '/doctor', component: () => <Doctor client={useClient()} /> }),
   createRoute({ getParentRoute: () => root, path: '/changes', component: () => <Changes client={useClient()} /> }),
   changeRoute,

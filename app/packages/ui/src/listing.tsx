@@ -72,7 +72,11 @@ type Column =
   | 'per_solved'
   | 'per_run'
   | 'wall'
-  | 'runs';
+  | 'runs'
+  | 'scope'
+  | 'workers'
+  | 'open_pulls'
+  | 'held';
 
 /** What a view or a section shows when it holds nothing: `children` below an icon. */
 export const Empty = ({ children }: { children: ReactNode }): ReactNode => (

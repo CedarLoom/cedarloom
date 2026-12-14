@@ -13,7 +13,7 @@ msgstr "Loading"
 
 #. js-lingui-explicit-id
 msgid "ui.view"
-msgstr "{view, select, doctor {Doctor} changes {Changes} config {Config} steps {Owner steps} board {Board} shortcuts {Shortcuts} home {Home} queue {Queue} setup {Setup} tasks {Tasks} cost {Cost} flow {Flow} bench {Bench} agents {Agents} other {{view}}}"
+msgstr "{view, select, doctor {Doctor} changes {Changes} config {Config} steps {Owner steps} board {Board} shortcuts {Shortcuts} home {Home} queue {Queue} setup {Setup} tasks {Tasks} cost {Cost} flow {Flow} bench {Bench} agents {Agents} health {Health} other {{view}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.doctor.check"
@@ -29,7 +29,7 @@ msgstr "Claude Code gets CedarLoom from the cedarloom plugin:"
 
 #. js-lingui-explicit-id
 msgid "ui.column"
-msgstr "{column, select, check {Check} status {Status} run {Run} change {Change} action {Action} subject {Subject} started {Started} operation {Operation} path {Path} setting {Setting} suggested {Suggested} actual {Actual} state {State} fix {Fix} target {Target} reason {Reason} repo {Repository} kind {Kind} what {What} title {Title} checks {Checks} merge {Merge state} note {Note} merged {Merged} time {Time} position {Position} class {Class} source {Source} priority {Priority} detail {Detail} move {Move} task {Task} outcome {Outcome} score {Score} to_merge {Time to merge} rounds {Rounds} tokens {Tokens} phase {Phase} share {Share of time} timeline {Timeline} host {Host} model {Model} account {Account} week {Week} green {First-time green} per_merged {Tokens per merged change} role {Role} effort {Effort} layer {Layer} merges {Merges} period {Period} first_try {First-try rate} hosts {Per host} failed_calls {Failed tool calls} repeated_calls {Repeated tool calls} jobs {Jobs} day {Day} opened {Opened} build {Build} follow_up {Follow-up} conflict {Conflict} variant {Variant} version {CedarLoom version} pass_at_k {pass@k} pass_hat_k {pass^k} per_solved {Tokens per solved task} per_run {Tokens per run} wall {Wall time per run} runs {Runs} other {{column}}}"
+msgstr "{column, select, check {Check} status {Status} run {Run} change {Change} action {Action} subject {Subject} started {Started} operation {Operation} path {Path} setting {Setting} suggested {Suggested} actual {Actual} state {State} fix {Fix} target {Target} reason {Reason} repo {Repository} kind {Kind} what {What} title {Title} checks {Checks} merge {Merge state} note {Note} merged {Merged} time {Time} position {Position} class {Class} source {Source} priority {Priority} detail {Detail} move {Move} task {Task} outcome {Outcome} score {Score} to_merge {Time to merge} rounds {Rounds} tokens {Tokens} phase {Phase} share {Share of time} timeline {Timeline} host {Host} model {Model} account {Account} week {Week} green {First-time green} per_merged {Tokens per merged change} role {Role} effort {Effort} layer {Layer} merges {Merges} period {Period} first_try {First-try rate} hosts {Per host} failed_calls {Failed tool calls} repeated_calls {Repeated tool calls} jobs {Jobs} day {Day} opened {Opened} build {Build} follow_up {Follow-up} conflict {Conflict} variant {Variant} version {CedarLoom version} pass_at_k {pass@k} pass_hat_k {pass^k} per_solved {Tokens per solved task} per_run {Tokens per run} wall {Wall time per run} runs {Runs} scope {Scope} workers {Workers} open_pulls {Open pull requests} held {Held starts} other {{column}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.change.status"
@@ -502,3 +502,35 @@ msgstr "At most {count} at once."
 #. js-lingui-explicit-id
 msgid "ui.attention.severity"
 msgstr "{severity, select, error {Problem} warning {Waiting} other {{severity}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.health.tile"
+msgstr "{tile, select, watcher {Watcher} polled {Last poll} checks {Checks} other {{tile}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.health.checks"
+msgstr "{failed} failed, {warned, plural, one {# warning} other {# warnings}}"
+
+#. js-lingui-explicit-id
+msgid "ui.health.total"
+msgstr "{total, plural, one {of # check} other {of # checks}}"
+
+#. js-lingui-explicit-id
+msgid "ui.health.section"
+msgstr "{section, select, problems {Failed and warning checks} limits {Limits per scope} held {Held starts by reason, last 7 days} checks {All checks} other {{section}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.health.folded"
+msgstr "{count, plural, one {# passed check or advice} other {# passed checks and advice}}"
+
+#. js-lingui-explicit-id
+msgid "ui.health.cap"
+msgstr "{cap, select, auto {{used} of an automatic cap} none {{used}, no cap} other {{used} of {cap}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.health.meter"
+msgstr "{scope}: {cap, select, workers {workers} other {open pull requests}}"
+
+#. js-lingui-explicit-id
+msgid "ui.health.reason"
+msgstr "{key, select, blocked {Blocked} starts_after {Starts after another} overlap {Overlaps a running worker} red_branch {Waits for a red branch fix} rate_limit {GitHub rate limit} paused {Paused} conflict_follow_up {Conflict follow-up runs} machine {Machine room} usage {Usage room} worker_cap {Worker cap} limit {Scope limit} other {{reason}}}"

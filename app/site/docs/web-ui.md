@@ -148,6 +148,20 @@ Clear the steps only you can take.
 
 From `cedarloom todo`: each step with its command or page, and `cedarloom todo --script <file>` ready to copy. The app runs none of them.
 
+### Health
+
+See whether the watcher runs, how full each scope is and which checks fail.
+
+From `cedarloom overview`, `doctor` and `measures`, each shown as soon as it answers:
+
+- Tiles: the watcher, its last poll and the count of failed and warning checks.
+- The failed checks, then those with a warning.
+- Each scope's workers and open pull requests against their caps, as meters that turn amber once full. A worker without a pull request yet counts as open.
+- The starts the watcher held in the last 7 days, by the class of their reason, most first.
+- All checks, with the passed ones and advice folded behind a link.
+
+The overview is read again every minute; the checks and held starts when the view opens.
+
 ### Doctor
 
 Check that the app can read your project.

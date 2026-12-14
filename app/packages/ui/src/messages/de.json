@@ -232,6 +232,10 @@
           "per_run": ["Tokens je Lauf"],
           "wall": ["Laufzeit je Lauf"],
           "runs": ["Läufe"],
+          "scope": ["Bereich"],
+          "workers": ["Worker"],
+          "open_pulls": ["Offene Pull Requests"],
+          "held": ["Zurückgehaltene Starts"],
           "other": [["column"]]
         }
       ]
@@ -349,6 +353,77 @@
           "other": [["tile"]]
         }
       ]
+    ],
+    "ui.health.cap": [
+      [
+        "cap",
+        "select",
+        {
+          "auto": [["used"], " von einer automatischen Grenze"],
+          "none": [["used"], ", ohne Grenze"],
+          "other": [["used"], " von ", ["cap"]]
+        }
+      ]
+    ],
+    "ui.health.checks": [
+      ["failed"],
+      " fehlgeschlagen, ",
+      ["warned", "plural", { "one": ["#", " Warnung"], "other": ["#", " Warnungen"] }]
+    ],
+    "ui.health.folded": [
+      [
+        "count",
+        "plural",
+        { "one": ["#", " bestandene Prüfung oder Hinweis"], "other": ["#", " bestandene Prüfungen und Hinweise"] }
+      ]
+    ],
+    "ui.health.meter": [
+      ["scope"],
+      ": ",
+      ["cap", "select", { "workers": ["Worker"], "other": ["offene Pull Requests"] }]
+    ],
+    "ui.health.reason": [
+      [
+        "key",
+        "select",
+        {
+          "blocked": ["Blockiert"],
+          "starts_after": ["Startet nach einem anderen"],
+          "overlap": ["Überschneidet einen laufenden Worker"],
+          "red_branch": ["Wartet auf die Korrektur eines roten Branches"],
+          "rate_limit": ["GitHub-Ratenlimit"],
+          "paused": ["Pausiert"],
+          "conflict_follow_up": ["Konflikt-Nacharbeit läuft"],
+          "machine": ["Kapazität der Maschine"],
+          "usage": ["Nutzungsspielraum"],
+          "worker_cap": ["Worker-Obergrenze"],
+          "limit": ["Grenze eines Bereichs"],
+          "other": [["reason"]]
+        }
+      ]
+    ],
+    "ui.health.section": [
+      [
+        "section",
+        "select",
+        {
+          "problems": ["Fehlgeschlagene Prüfungen und Warnungen"],
+          "limits": ["Grenzen je Bereich"],
+          "held": ["Zurückgehaltene Starts nach Grund, letzte 7 Tage"],
+          "checks": ["Alle Prüfungen"],
+          "other": [["section"]]
+        }
+      ]
+    ],
+    "ui.health.tile": [
+      [
+        "tile",
+        "select",
+        { "watcher": ["Watcher"], "polled": ["Letzte Abfrage"], "checks": ["Prüfungen"], "other": [["tile"]] }
+      ]
+    ],
+    "ui.health.total": [
+      ["total", "plural", { "one": ["von ", "#", " Prüfung"], "other": ["von ", "#", " Prüfungen"] }]
     ],
     "ui.job.status": [
       ["key", "select", { "running": ["Läuft"], "needs_you": ["Wartet auf Sie"], "other": [["status"]] }]
@@ -624,6 +699,7 @@
           "flow": ["Fluss"],
           "bench": ["Bench"],
           "agents": ["Agenten"],
+          "health": ["Zustand"],
           "other": [["view"]]
         }
       ]
