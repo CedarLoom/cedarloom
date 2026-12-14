@@ -3070,12 +3070,8 @@ function rateLimits(): RateLimits | null {
     return { core: { ...r.core, reset: r.core.reset * 1000 }, graphql: { ...r.graphql, reset: r.graphql.reset * 1000 } };
   } catch { return null; }
 }
-// Each rate limit at a poll's end with what the account spent since the last poll ended: the drop in one window, all the new window
-// used after a reset, and nothing without an earlier read, so a failed read never stretches a sleep.
-const budgetsOf = (before: RateLimits | null, after: RateLimits): Budget[] => (['core', 'graphql'] as const).map((k) => ({
-  ...after[k],
-  spent: !before ? 0 : before[k].reset === after[k].reset ? before[k].remaining - after[k].remaining : after[k].limit - after[k].remaining,
-}));
+// Each rate limit at a poll's end with what the poll's own calls spent of it: REST calls less those answered 304, and GraphQL calls.
+const budgetsOf = (after: RateLimits): Budget[] => [{ ...after.core, spent: calls.rest - calls.unchanged }, { ...after.graphql, spent: calls.graphql }];
 
 async function run(level: LogLevel) {
   logAt(level);
@@ -3106,7 +3102,6 @@ async function run(level: LogLevel) {
   try { writeJson(WATCHER, self); } catch (e) { log(`watcher.json not written: ${message(e)}`, 'error'); }
   // At level error with the end lines, so a log at every level but off marks where each run starts.
   log('started', 'error');
-  let before = rateLimits();
   for (;;) {
     try {
       try { await checkMachine(memory.machine); } catch (e) { log(`machine check failed: ${message(e)}`, 'error'); }
@@ -3127,8 +3122,7 @@ async function run(level: LogLevel) {
     // A budget short of its reset holds every GitHub call for the wait pace gives, for workers and the owner; the polls go on, so
     // workers are still checked and stopped, and the machine check and heartbeat run.
     const after = rateLimits();
-    const wait = after ? pace(budgetsOf(before, after), Date.now()) : POLL;
-    before = after;
+    const wait = after ? pace(budgetsOf(after), Date.now()) : POLL;
     if (after) log(`GitHub budget: core ${after.core.remaining} of ${after.core.limit} left, GraphQL ${after.graphql.remaining} of ${after.graphql.limit}`, 'debug');
     if (after && wait > POLL && ghRun.hold(Date.now() + wait)) log(`GitHub budget short: no GitHub call for ${Math.ceil(wait / 60_000)} minutes, core ${after.core.remaining} of ${after.core.limit} left until ${new Date(after.core.reset).toISOString()}, GraphQL ${after.graphql.remaining} of ${after.graphql.limit} until ${new Date(after.graphql.reset).toISOString()}`, 'warn');
     await wake.sleep(POLL, HINT_GAP);
