@@ -10,9 +10,9 @@ export type Work = (typeof WORK)[number];
 // A repository's priority in the user config's watch, the highest first.
 export const PRIORITY = ['high', 'normal', 'low'] as const;
 export type Priority = (typeof PRIORITY)[number];
-// How much the watcher asks the owner in a repository, the strictest first: strict for every stop; balanced and autonomous take a
+// How much the watcher asks the owner in a repository, the strictest first: strict for every stop; balanced and auto take a
 // recorded default for a capped worker's pull request without a red check, a failed build run (one retry) and answered review bot threads.
-export const OWNER_ASK = ['strict', 'balanced', 'autonomous'] as const;
+export const OWNER_ASK = ['strict', 'balanced', 'auto'] as const;
 export type OwnerAsk = (typeof OWNER_ASK)[number];
 
 // queued: a ready issue's position in the owner's queue, before every issue not queued; tier: a ready issue's place by its priority
