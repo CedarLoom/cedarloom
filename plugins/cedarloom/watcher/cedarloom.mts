@@ -278,9 +278,10 @@ function ended(job: Job, outcome: Exclude<Outcome, 'merged' | 'closed'> | null, 
   else try { task(event); } catch (e) { log(`${job.repo}: job ${job.job}: task event ended not written: ${message(e)}`, 'error'); return; }
   job.outcome = true;
 }
-// The outcome of a worker that ended. One with a pull request that is done, or stopped other than by `cedarloom stop` (the watcher
-// stops a waiting worker when a reply starts the next), has none: the merge or close of that pull request decides.
-export const outcomeOf = (job: Pick<Job, 'outOfTime' | 'stalled' | 'capped' | 'stopped' | 'pr' | 'refused'>, status: string): Exclude<Outcome, 'merged' | 'closed'> | null => (job.outOfTime ? (job.capped ? 'capped' : job.stalled ? 'stalled' : 'timed out') : job.stopped ? 'stopped' : status === 'failed' ? (job.refused ? 'refused' : 'failed') : job.pr !== undefined ? null : status === 'stopped' ? 'stopped' : 'failed');
+// The outcome of a worker that ended. One with a pull request has none, the merge or close of that pull request decides, unless it
+// ran out of time, `cedarloom stop` stopped it (the watcher stops a waiting worker when a reply starts the next) or it is a follow-up
+// that failed: a build or fix worker's reason is no failure once its pull request is open.
+export const outcomeOf = (job: Pick<Job, 'outOfTime' | 'stalled' | 'capped' | 'stopped' | 'pr' | 'refused' | 'followUp'>, s: Pick<Status, 'status' | 'result'>): Exclude<Outcome, 'merged' | 'closed'> | null => (job.outOfTime ? (job.capped ? 'capped' : job.stalled ? 'stalled' : 'timed out') : job.stopped ? 'stopped' : s.status === 'failed' && (job.pr === undefined || job.followUp) ? (job.refused ? 'refused' : 'failed') : job.pr !== undefined ? null : s.status === 'stopped' ? 'stopped' : 'failed');
 // A worker that failed without a readable result file (it ran out of turns after its push, or wrote a field of another type) but
 // opened pull request pr on its branch ended done: the pull request is its result and goes through the normal checks. Not for a
 // follow-up worker, whose pull request was there before it started.
@@ -2629,7 +2630,7 @@ export function cycle(memory: Memory) {
       if (job.schedule) {
         // Nobody answers a scheduled run: one that waits is stopped. Handled before the report, so a run never files twice.
         if (s.status === 'needs-you') { try { adapter(job.runtime, 'stop', job.job); } catch (e) { log(`${job.repo}: ${job.schedule} run ${job.job} not stopped: ${message(e)}`, 'warn'); } }
-        ended(job, s.status === 'done' && !job.stopped ? null : outcomeOf(job, s.status === 'needs-you' ? 'stopped' : s.status));
+        ended(job, s.status === 'done' && !job.stopped ? null : outcomeOf(job, s.status === 'needs-you' ? { ...s, status: 'stopped' } : s));
         job.handled = true;
         writeJson(JOBS, jobs);
         const filed = job.schedule === 'analyze' ? endAnalysis(job, s, cfg, memory) : endRun(job as Job & { schedule: Run }, s);
@@ -2645,7 +2646,7 @@ export function cycle(memory: Memory) {
         }
         if (job.pr === undefined) {
           job.handled = true;
-          ended(job, outcomeOf(job, s.status) ?? 'failed');
+          ended(job, outcomeOf(job, s) ?? 'failed');
           const reason = s.result?.reason || s.reason;
           log(`${job.repo}: fix worker ${job.job} ${s.status}${job.outOfTime ? `, stopped after ${limitOf(job)}` : ''}: ${line}${s.result?.question ? `; its question: ${s.result.question}` : reason ? `: ${reason}` : ''}`);
           continue;
@@ -2664,7 +2665,7 @@ export function cycle(memory: Memory) {
         const ask = failure ? askOf(job.repo) : 'strict';
         if (failure && ask !== 'strict' && retryOnce(job, failure, ask, (memory.self ||= gh('api', 'user', '--jq', '.login').trim()))) {
           job.handled = true;
-          ended(job, outcomeOf(job, s.status) ?? 'failed');
+          ended(job, outcomeOf(job, s) ?? 'failed');
           log(`${job.repo} ${job.branch}: worker ${job.job} ${failure} without a pull request, retried once by ownerAsk ${ask}`);
           continue;
         }
@@ -2672,7 +2673,7 @@ export function cycle(memory: Memory) {
         // Nobody would answer a waiting one with no pull request to ask on.
         if (s.status === 'needs-you') adapter(job.runtime, 'stop', job.job);
         job.handled = true;
-        ended(job, outcomeOf(job, s.status) ?? 'failed');
+        ended(job, outcomeOf(job, s) ?? 'failed');
         log(`${job.repo} ${job.branch}: worker ${job.job} ${s.status} without a pull request`);
         continue;
       }
@@ -2690,7 +2691,7 @@ export function cycle(memory: Memory) {
           settle(job);
           comment(job.repo, job.pr, `${OUT_OF_TIME} (${limitOf(job)}) and was stopped. No check of its pull request is red, so by \`ownerAsk\` ${ask} CedarLoom takes the default in place of asking you: it goes on by its usual rules and merges once green. To look first, add \`${NEEDS_OWNER}\`.${raise}`);
           job.handled = true;
-          ended(job, outcomeOf(job, s.status));
+          ended(job, outcomeOf(job, s));
           log(`${job.repo}#${job.pr}: worker ${job.job} stopped after ${limitOf(job)}, no red check: no ${NEEDS_OWNER} by ownerAsk ${ask}`);
           continue;
         }
@@ -2699,7 +2700,7 @@ export function cycle(memory: Memory) {
         // A capped one names the command that sets its cap again, removes this needs-owner and lets a follow-up go on (capCommand).
         comment(job.repo, job.pr, `${OUT_OF_TIME} (${limitOf(job)}) and was stopped, so it waits for you.${raise}`);
         job.handled = true;
-        ended(job, outcomeOf(job, s.status));
+        ended(job, outcomeOf(job, s));
         log(`${job.repo}#${job.pr}: worker ${job.job} stopped after ${limitOf(job)}, labelled ${NEEDS_OWNER}`);
         continue;
       }
@@ -2724,7 +2725,7 @@ export function cycle(memory: Memory) {
       }
       if (end) {
         job.handled = true;
-        ended(job, outcomeOf(job, s.status));
+        ended(job, outcomeOf(job, s));
       } else job.asked = true;
       log(`${job.repo}#${job.pr}: worker ${job.job} ${job.stopped ? 'stopped by cedarloom stop' : s.status}${question ? `, question posted, labelled ${NEEDS_OWNER}` : !job.stopped && s.reason ? `: ${s.reason}` : ''}${end ? `, ${SESSION} off` : ''}${quick ? ', counts no try' : ''}`);
     } catch (e) {

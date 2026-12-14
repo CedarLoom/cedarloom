@@ -58,7 +58,7 @@ test('watcher: a worker stalls after 15 minutes without a transcript write, a sc
   // The watcher woke from a sleep or started at 11:50: the time before it does not count.
   assert.equal(quiet({ pr: 9 }, dir, '12:04:59', at('11:50:00')), false);
   assert.equal(quiet({ pr: 9 }, dir, '12:05:00', at('11:50:00')), true);
-  assert.equal(outcomeOf({ outOfTime: true, stalled: true, pr: 9 }, 'stopped'), 'stalled');
+  assert.equal(outcomeOf({ outOfTime: true, stalled: true, pr: 9 }, { status: 'stopped', result: null }), 'stalled');
 });
 
 test('watcher: a recent subagent write keeps a worker running', () => {
@@ -79,11 +79,16 @@ test('watcher: a worker with a pull request on its branch but no readable result
   for (const reason of ['the worker ended without .cedarloom/result.json', '.cedarloom/result.json: pr is no string']) {
     const s = withPr({ status: 'failed', result: null, reason }, 7);
     assert.equal(s.status, 'done');
-    assert.equal(outcomeOf(job, s.status), null);
+    assert.equal(outcomeOf(job, s), null);
   }
-  // A reason the worker wrote itself stays a failure.
-  const own = { status: 'failed', result: { question: null, reason: 'tests red' } };
-  assert.equal(outcomeOf(job, withPr(own, 7).status), 'failed');
+});
+
+test('watcher: the pull request decides the outcome of a build or fix worker whatever its reason, a follow-up one with a reason failed', () => {
+  const s = { status: 'failed', result: { question: null, reason: 'Done: checks green, handed to the watcher.' } };
+  for (const job of [{ pr: 7 }, { pr: 7, alerts: ['dependabot-1'] }, { pr: 7, red: 'abc' }]) assert.equal(outcomeOf(job, withPr(s, 7)), null, JSON.stringify(job));
+  assert.equal(outcomeOf({ pr: 7, followUp: true }, s), 'failed');
+  assert.equal(outcomeOf({}, s), 'failed');
+  assert.equal(outcomeOf({ pr: 7, outOfTime: true }, s), 'timed out');
 });
 
 test('watcher: a repository with no default branch ref has no commits, a default branch whose name fails the check is an error', () => {
