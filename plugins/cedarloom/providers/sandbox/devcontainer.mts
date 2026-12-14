@@ -336,8 +336,13 @@ async function up(args: string[]) {
     let envFile: string[] = [];
     try { if (!listed && statSync(join(workspace, '.env')).isFile()) envFile = ['--env-file', join(workspace, '.env')]; } catch { /* no .env */ }
     const compose = [...pre, ...files.flatMap((f) => ['-f', f]), ...envFile];
-    // A file another service extends, read alone; one Compose refuses alone gives no build, so that service builds per worktree.
-    const read = (extendsFile: string) => { try { return run(file, [...pre, '-f', resolve(workspace, extendsFile), ...envFile, 'config'], workspace); } catch { return undefined; } };
+    // A file another service extends, read alone with the main project's .env: the workspace one above, else the one beside the first
+    // listed file, which Compose reads for the main project; read alone it would take the .env of the extended file's folder. One
+    // Compose refuses alone gives no build, so that service builds per worktree.
+    let projectEnv = envFile;
+    const first = files[0];
+    try { if (listed && first !== undefined && statSync(join(dirname(resolve(workspace, first)), '.env')).isFile()) projectEnv = ['--env-file', join(dirname(resolve(workspace, first)), '.env')]; } catch { /* no .env */ }
+    const read = (extendsFile: string) => { try { return run(file, [...pre, '-f', resolve(workspace, extendsFile), ...projectEnv, 'config'], workspace); } catch { return undefined; } };
     const builds = composeBuilds(run(file, [...compose, 'config'], workspace), workspace, read);
     const key = imageKey(configFile, configuration, workspace, [...builds.values()]);
     const service = String(configuration['service']);
