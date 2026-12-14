@@ -283,10 +283,11 @@ function exitOf(job: Job): string | null {
   try { at = lastWrite(job.worktree, configDirs()); } catch (e) { log(`${job.repo}: job ${job.job}: exit time not read: ${message(e)}`, 'warn'); return null; }
   return at !== null && at >= Date.parse(job.started) ? new Date(at).toISOString() : null;
 }
-// The ended event of a job, once it is written. outcome null: it ended done; a worker's pull request's close decides its task. s: its
+// The ended event of a job, once it is written. outcome null: it ended done; a worker's pull request's close decides its task. closed:
+// the watcher closed its issue (closeDone). s: its
 // last status, for its reason. strict: a failed write throws.
 const kindOf = (job: Pick<Job, 'schedule' | 'followUp' | 'conflict' | 'alerts' | 'red'>) => (job.schedule ? 'schedule' : job.followUp ? (job.conflict ? 'conflict' : 'follow-up') : job.alerts || job.red ? 'fix' : 'build');
-function ended(job: Job, outcome: Exclude<Outcome, 'merged' | 'closed'> | null, s: Pick<Status, 'status' | 'result' | 'reason'> | null, strict = false) {
+function ended(job: Job, outcome: Exclude<Outcome, 'merged'> | null, s: Pick<Status, 'status' | 'result' | 'reason'> | null, strict = false) {
   if (job.outcome) return;
   const reason = reasonOf(job, outcome, s);
   const at = new Date().toISOString();
@@ -2268,10 +2269,11 @@ function settle(job: Job, why?: string, detail: string | null = null, self?: str
 }
 
 // At ownerAsk bypass, the issue of a build worker that reports every done check passing at sha (a full commit id) closes as completed,
-// with the commit in its close comment, when sha is on the default branch, the issue is unfinished and its body's author trusted. The
+// with the commit in its close comment, when sha is on the default branch, the issue is unfinished, not queued by the owner and its
+// body's author trusted. The
 // close's log line, or null, and nothing changed, where the issue goes to the owner. No done check runs here: a reopen undoes it.
 function closeDone(job: Job, sha: string): string | null {
-  if (job.issue === undefined || job.ready === undefined) return null;
+  if (job.issue === undefined || job.ready === undefined || job.queued) return null;
   const found = repoConfig(job.repo);
   if (found?.cfg.ownerAsk !== 'bypass' || !unfinished(job.repo, job.issue)) return null;
   const item = JSON.parse(gh('api', `repos/${job.repo}/issues/${job.issue}`)) as Item;
@@ -2885,14 +2887,14 @@ export function cycle(memory: Memory) {
         const question = s.result?.question || (s.status === 'needs-you' ? s.reason || null : null);
         // A worker that found every done check passing on the default branch: at bypass its issue closes (closeDone), else it goes to
         // the owner with the commit.
-        const done = question || job.stopped ? undefined : s.result?.done;
+        const done = question || job.stopped || job.outOfTime || job.refused || s.status !== 'done' ? undefined : s.result?.done;
         if (typeof done === 'string') {
           const sha = /^[0-9a-f]{40}$/.test(done) ? done : null;
           const closed = sha === null ? null : closeDone(job, sha);
           if (closed === null) settle(job, `The CedarLoom worker for this issue reports every done check already passing on the default branch${sha ? ` at ${sha}` : ', at a commit it did not name in full,'} and built nothing`);
           if (s.status === 'needs-you') adapter(job.runtime, 'stop', job.job);
           job.handled = true;
-          ended(job, closed === null ? 'question' : null, s);
+          ended(job, closed === null ? 'question' : 'closed', s);
           log(`${job.repo} ${job.branch}: worker ${job.job} reports its issue done: ${closed ?? `to the owner, labelled ${NEEDS_OWNER}`}`);
           continue;
         }

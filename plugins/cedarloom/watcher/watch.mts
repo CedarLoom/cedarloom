@@ -532,7 +532,7 @@ export function decide(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boo
     if (!owner) {
       const why = stuck ?? `${counted.length} follow-ups ran and still ${reasons.join('; ')}`;
       // At bypass one more follow-up per pull request; one that crashed at once (NO_TRY) does not count.
-      if (bypass && !counts.some((t) => t.body.includes(MORE))) return c.paused ? paused : { action: 'follow-up', n: counted.length + 1, head: pr.headRefOid, reasons: [...reasons, `${MORE} (${why})`], failed, texts: asked };
+      if (bypass && !counts.some((t) => t.body.includes(MORE))) return c.paused ? paused : { action: 'follow-up', n: counted.length + 1, head: pr.headRefOid, reasons: [...reasons, `${MORE} (${why})`], failed, texts: asked, ...(overrules ? { overrules } : {}) };
       return bypass ? open(why) : { action: 'needs-owner', reason: why, comment: stopComment(why) };
     }
   }

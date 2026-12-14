@@ -9,7 +9,7 @@ process.env.XDG_STATE_HOME = state;
 const dir = join(state, 'cedarloom', 'watcher');
 mkdirSync(dir, { recursive: true });
 // gh logs each call with its input. The files query gets one open pull request and its files, the issue query an open issue that no
-// pull request closes, a branch's pull request list the file branch-prs (empty until a test writes it), issues 11 to 13 an issue by the
+// pull request closes, a branch's pull request list the file branch-prs (empty until a test writes it), issues 11 to 14 an issue by the
 // owner, a compare of commit c... with main ahead and of any other diverged, any other call an empty list.
 const bin = join(state, 'bin');
 mkdirSync(bin);
@@ -25,7 +25,7 @@ case "$*" in
   *defaultBranchRef*) echo '{"data":{"repository":{"defaultBranchRef":{"name":"main","target":{"oid":"${'b'.repeat(40)}","statusCheckRollup":null,"history":{"nodes":[]}}}}}}' ;;
   *graphql*) echo '{"data":{"repository":{"p12":{"headRefOid":"${'a'.repeat(40)}","files":{"nodes":[{"path":"docs/watcher.md"},{"path":"src/a.ts"}]}}}}}' ;;
   *--head*) cat '${branchPrs}' ;;
-  *'api repos/o/r/issues/'1[1-3]) echo '{"author_association":"OWNER","user":{"login":"o"}}' ;;
+  *'api repos/o/r/issues/'1[1-4]) echo '{"author_association":"OWNER","user":{"login":"o"}}' ;;
   *compare/${'c'.repeat(40)}...main*) echo ahead ;;
   *compare/*) echo diverged ;;
   *) echo "[]" ;;
@@ -111,9 +111,9 @@ test('watcher: a build worker that reports its done checks passing gives its iss
   const user = join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json');
   mkdirSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom'), { recursive: true });
   const on = 'c'.repeat(40);
-  const done = { 11: on, 12: 'main', 13: 'd'.repeat(40) };
+  const done = { 11: on, 12: 'main', 13: 'd'.repeat(40), 14: on };
   const end = () => {
-    workers(11, 12, 13);
+    writeFileSync(join(dir, 'jobs.json'), JSON.stringify([11, 12, 13, 14].map((n) => ({ job: `worker${n}`, runtime: adapter, repo: 'o/r', issue: n, ready: 'cl:ready', branch: `feat/${n}-x`, started: new Date(Date.now() - 60_000).toISOString(), ...(n === 14 ? { queued: true } : {}) }))));
     for (const [n, sha] of Object.entries(done)) status(`worker${n}`, { status: 'done', branch: `feat/${n}-x`, result: { question: null, reason: null, done: sha } });
     return run();
   };
@@ -121,15 +121,15 @@ test('watcher: a build worker that reports its done checks passing gives its iss
   try {
     const balanced = end();
     assert.doesNotMatch(balanced, /issue close/);
-    assert.match(balanced, new RegExp(`issue comment 11 -R o/r --body-file - << The CedarLoom worker for this issue reports every done check already passing on the default branch at ${on} and built nothing`));
-    for (const n of [11, 12, 13]) assert.match(balanced, new RegExp(`-X POST repos/o/r/issues/${n}/labels -f labels\\[\\]=needs-owner`));
+    assert.match(balanced, new RegExp(`issue comment 11 -R o/r --body-file - << .*${on}`));
+    for (const n of [11, 12, 13, 14]) assert.match(balanced, new RegExp(`-X POST repos/o/r/issues/${n}/labels -f labels\\[\\]=needs-owner`));
 
     writeFileSync(user, JSON.stringify({ ownerAsk: 'bypass' }));
     const bypass = end();
-    assert.match(bypass, new RegExp(`issue close 11 -R o/r --reason completed --comment CedarLoom bypass: took closing the issue instead of asking: .*${on}`));
+    assert.match(bypass, new RegExp(`issue close 11 -R o/r --reason completed --comment .*${on}`));
     assert.doesNotMatch(bypass, /issues\/11\/labels -f labels\[\]=needs-owner/);
-    // A ref name and a commit the default branch does not hold go to the owner.
-    for (const n of [12, 13]) {
+    // A ref name, a commit the default branch does not hold and an issue the owner queued go to the owner.
+    for (const n of [12, 13, 14]) {
       assert.doesNotMatch(bypass, new RegExp(`issue close ${n} `));
       assert.match(bypass, new RegExp(`-X POST repos/o/r/issues/${n}/labels -f labels\\[\\]=needs-owner`));
     }

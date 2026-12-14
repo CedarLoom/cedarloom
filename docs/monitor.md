@@ -115,7 +115,7 @@ A record holds `repo`, `issue`, `pr`, `outcome`, `start` and `end` (`null` until
 
 Its `counts` hold the red and green CI rounds, the review findings by severity (the `Blocking`, `Important` and `Minor` lines of the review text kind), the follow-up and conflict rounds (a run that stopped at its usage limit apart, as the run that continues it counts) and the watcher's questions. The `outcome` is one of:
 
-- `merged` or `closed`: its pull request merged or closed;
+- `merged` or `closed`: its pull request merged or closed, or, at `ownerAsk` `"bypass"`, the watcher closed its issue because its last worker found every done check already passing ([Defaults taken](watcher-follow-ups.md#defaults-taken));
 - `failed`: its last worker failed, or ended without a pull request or a question; a build or fix worker that opened a pull request on its branch never fails, whatever its result file holds;
 - `question`: its last worker opened no pull request and asked a question in its result file, or reported its issue's done checks already passing and the watcher gave the issue to the owner ([Defaults taken](watcher-follow-ups.md#defaults-taken)). A job end with outcome `question` is no failure: the [improvement step](#improvements) reads none, and it neither counts toward nor breaks the [mishap detector](plugins.md#mishap-log)'s three failed ends in a row;
 - `refused`: the host of its last worker denied the worker its work, such as every file read ([Runtime adapters](runtime-adapters.md#command));
