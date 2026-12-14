@@ -289,7 +289,7 @@ test('config: dispatchWorkflows adds up over the user and local config; a projec
   for (const file of ['.github/workflows/snapshots.yml', 'snapshots', '-x.yml', '$x.yml']) assert.throws(() => resolveConfig(setup({ user: { dispatchWorkflows: [file] } })), /dispatchWorkflows:/, file);
 });
 
-test('config: merge is on only where the owner turns it on and no layer turns it off; sensitivePaths, hotFiles and trustedAuthors add up; user-only keys stay on the machine', () => {
+test('config: merge is on only where the owner turns it on and no layer turns it off; sensitivePaths and trustedAuthors add up; user-only keys stay on the machine', () => {
   const merged = (user, project) => resolveConfig({ ...setup({ user, project }), repo: 'owner/repo' }).merge;
   const local = (settings) => ({ repos: { 'owner/repo': settings } });
   assert.equal(merged(undefined, undefined), false);
@@ -302,10 +302,9 @@ test('config: merge is on only where the owner turns it on and no layer turns it
   // Brackets are literal path characters (a framework's route folders), not wildcards.
   assert.deepEqual(resolveConfig(setup({ project: { sensitivePaths: ['src/app/[locale]/admin'] } })).sensitivePaths, ['src/app/[locale]/admin']);
 
-  const at = setup({ user: { sensitivePaths: ['infra'], trustedAuthors: ['bot-a[bot]'], maxWorkers: 3, workerPermissionMode: 'acceptEdits', watch: { repos: { 'owner/repo': { path: '/srv/repo' } } }, ...local({ sensitivePaths: ['deploy/'], hotFiles: ['README.md'] }) }, project: { sensitivePaths: ['infra', 'secrets'], trustedAuthors: ['bot-b[bot]'], hotFiles: ['docs/a.md', 'README.md'] } });
-  const { sensitivePaths, hotFiles, trustedAuthors, maxWorkers, workerPermissionMode, watch } = resolveConfig({ ...at, repo: 'owner/repo' });
+  const at = setup({ user: { sensitivePaths: ['infra'], trustedAuthors: ['bot-a[bot]'], maxWorkers: 3, workerPermissionMode: 'acceptEdits', watch: { repos: { 'owner/repo': { path: '/srv/repo' } } }, ...local({ sensitivePaths: ['deploy/'] }) }, project: { sensitivePaths: ['infra', 'secrets'], trustedAuthors: ['bot-b[bot]'] } });
+  const { sensitivePaths, trustedAuthors, maxWorkers, workerPermissionMode, watch } = resolveConfig({ ...at, repo: 'owner/repo' });
   assert.deepEqual(sensitivePaths, ['infra', 'deploy/', 'secrets']);
-  assert.deepEqual(hotFiles, ['README.md', 'docs/a.md']);
   assert.deepEqual(trustedAuthors, ['bot-a[bot]', 'bot-b[bot]']);
   const trusted = (user, project) => resolveConfig({ ...setup({ user, project }), repo: 'owner/repo' }).trustedAuthors;
   assert.deepEqual(trusted({ trustedAuthors: ['coderabbitai[bot]', 'dependabot[bot]'] }, { trustedAuthors: ['coderabbitai[bot]'] }), ['coderabbitai[bot]', 'dependabot[bot]']);
@@ -341,7 +340,8 @@ test('config: merge is on only where the owner turns it on and no layer turns it
     [{ user: local({ merge: {} }) }, /repos\["owner\/repo"\]\.merge: must be true or false/],
     [{ project: { sensitivePaths: '.github' } }, /sensitivePaths: must be a list of paths from the repository root/],
     ...['infra/*', '/infra', './infra', 'a/../infra', 'a//b', '*.tf'].map((path) => [{ user: { sensitivePaths: ['ok/dir/', path] } }, /sensitivePaths: must be a list of paths from the repository root/]),
-    ...['docs/', 'docs/*.md', '/README.md'].map((path) => [{ project: { hotFiles: ['README.md', path] } }, /hotFiles: must be a list of file paths from the repository root/]),
+    ...[[], ['/bin/sh'], ['-x'], [1]].map((run) => [{ project: { preGate: [{ run }] } }, /cedarloom\.json: preGate\[0\]\.run: must be a list of strings, the first a program's name on PATH/]),
+    [{ project: { preGate: [{ run: ['oxlint'], files: [] }] } }, /cedarloom\.json: preGate\[0\]\.files: must be a non-empty list of git pathspecs/],
     [{ project: { merge: { allowed: true } } }, /cedarloom\.json: merge: must be true or false/],
     [{ user: { maxWorkers: 0 } }, /maxWorkers: must be "auto" or a whole number from 1 to 64/],
     [{ user: { watch: { repos: { 'owner/repo': { path: 'relative/path' } } } } }, /watch\.repos\["owner\/repo"\]\.path: must be the absolute path/],
@@ -534,15 +534,15 @@ test('config: --json names the files by the layer names default, user, local and
 
 test('config: --json gives sources per key: the layer that decides each feature and setting, else default', () => {
   const at = setup({
-    user: { mode: 'away', maxWorkers: 2, features: { rules: false }, monitor: { mishaps: true }, alerts: false, repos: { 'owner/repo': { features: { scores: false }, hotFiles: ['a.md'], merge: true, readyIssues: { label: 'go' } } }, watch: { repos: { 'owner/repo': { maxOpenPullRequests: 3 } } } },
-    project: { features: { rules: true }, hotFiles: [], alerts: true, merge: true, limits: { maxWorkers: 1 }, schedules: { runs: {} } },
+    user: { mode: 'away', maxWorkers: 2, features: { rules: false }, monitor: { mishaps: true }, alerts: false, repos: { 'owner/repo': { features: { scores: false }, trustedAuthors: ['app[bot]'], merge: true, readyIssues: { label: 'go' } } }, watch: { repos: { 'owner/repo': { maxOpenPullRequests: 3 } } } },
+    project: { features: { rules: true }, trustedAuthors: [], alerts: true, merge: true, limits: { maxWorkers: 1 }, schedules: { runs: {} } },
   });
   const printed = spawnSync(process.execPath, [script, '--repository', join(at.project, 'cedarloom.json'), '--repo', 'owner/repo', '--json'], { encoding: 'utf8', env: { ...process.env, ...at.env } });
   assert.equal(printed.status, 0, printed.stderr);
   const { sources } = JSON.parse(printed.stdout);
   assert.deepEqual(
-    Object.fromEntries(['features.rules', 'features.scores', 'features.guard', 'monitor.scripts', 'monitor.mishaps', 'mode', 'maxWorkers', 'hotFiles', 'alerts', 'merge', 'readyIssues.enabled', 'readyIssues.label', 'daysKept', 'limits.maxWorkers', 'limits.maxOpenPullRequests', 'schedules.runs'].map((key) => [key, sources[key]])),
-    { 'features.rules': 'project', 'features.scores': 'local', 'features.guard': 'default', 'monitor.scripts': 'default', 'monitor.mishaps': 'user', mode: 'user', maxWorkers: 'user', hotFiles: 'local', alerts: 'user', merge: 'local', 'readyIssues.enabled': 'default', 'readyIssues.label': 'local', daysKept: 'default', 'limits.maxWorkers': 'project', 'limits.maxOpenPullRequests': 'user', 'schedules.runs': 'default' },
+    Object.fromEntries(['features.rules', 'features.scores', 'features.guard', 'monitor.scripts', 'monitor.mishaps', 'mode', 'maxWorkers', 'trustedAuthors', 'alerts', 'merge', 'readyIssues.enabled', 'readyIssues.label', 'daysKept', 'limits.maxWorkers', 'limits.maxOpenPullRequests', 'schedules.runs'].map((key) => [key, sources[key]])),
+    { 'features.rules': 'project', 'features.scores': 'local', 'features.guard': 'default', 'monitor.scripts': 'default', 'monitor.mishaps': 'user', mode: 'user', maxWorkers: 'user', trustedAuthors: 'local', alerts: 'user', merge: 'local', 'readyIssues.enabled': 'default', 'readyIssues.label': 'local', daysKept: 'default', 'limits.maxWorkers': 'project', 'limits.maxOpenPullRequests': 'user', 'schedules.runs': 'default' },
   );
 });
 

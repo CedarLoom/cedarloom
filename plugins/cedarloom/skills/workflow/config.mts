@@ -43,6 +43,8 @@ export const VENDOR_MODEL = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$/;
 // An OpenCode model is provider/model; its variant goes in effort.
 const OPENCODE_MODEL = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}\/[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$/;
 const COMMAND = /^(?=.*\S)[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}]{1,1000}$/u;
+// A program's name, which git-program.mts looks up on PATH: no folder, no leading - or ..
+const PROGRAM = /^[A-Za-z0-9_][A-Za-z0-9._+-]{0,99}$/;
 // A build candidate's citation of the bench run that chose it for its size: one line of 1 to 200 characters.
 const BENCH = /^(?=.*\S)[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}]{1,200}$/u;
 // The hosts a candidate names; a host without a candidate in a role runs its default model there.
@@ -53,7 +55,7 @@ export const defaultModel = (host: Host) => `the ${HOST_NAMES[host]} default mod
 const DEFAULTS = fileURLToPath(new URL('models.json', import.meta.url));
 const HOST_MODELS = fileURLToPath(new URL('host-models.mts', import.meta.url));
 // The settings a repo layer (local or project) may hold besides models, and those only the user config may hold.
-const REPO_SETTINGS = ['features', 'mode', 'merge', 'sensitivePaths', 'hotFiles', 'trustedAuthors', 'alerts', 'resumeOnReply', 'daysKept', 'readyIssues', 'schedules', 'dispatchWorkflows', 'scoring'];
+const REPO_SETTINGS = ['features', 'mode', 'merge', 'sensitivePaths', 'trustedAuthors', 'alerts', 'resumeOnReply', 'daysKept', 'readyIssues', 'schedules', 'dispatchWorkflows', 'scoring'];
 // workerPermissionMode, workers, runtime and terminalCommand are user-only: a project config must not raise what a worker may do or name a
 // command this machine runs; nor may it send this machine's notifications elsewhere (notify) or name the engine whose failure holds
 // its starts (containerEngine).
@@ -85,8 +87,9 @@ const MODES = ['here', 'away'];
 const USER_KEYS = ['$schema', 'models', 'monitor', 'repos', 'rules', ...REPO_SETTINGS, ...USER_ONLY];
 const REPO_KEYS = ['models', ...REPO_SETTINGS];
 // The project config holds only these keys; priority, ownerAsk and limits, its repository's watcher limits, only there, as the user
-// config's watch entry sets them on this machine.
-const PROJECT_KEYS = ['$schema', 'priority', 'ownerAsk', ...REPO_KEYS.filter((k) => !NOT_PROJECT.includes(k)), 'limits'];
+// config's watch entry sets them on this machine. preGate, the commands gate.mts runs before the repository's own gate, only there too:
+// they run only where a session runs that gate, which is the repository's code already.
+const PROJECT_KEYS = ['$schema', 'priority', 'ownerAsk', 'preGate', ...REPO_KEYS.filter((k) => !NOT_PROJECT.includes(k)), 'limits'];
 // The keys sources names: each feature and each setting, readyIssues and schedules by their fields; the model roles carry their own layer.
 const SOURCE_KEYS = [
   ...Object.keys(FEATURES).map((k) => `features.${k}`),
@@ -96,7 +99,7 @@ const SOURCE_KEYS = [
 ];
 // The switches any layer turns off, and the lists that add up over the layers (resolveConfig).
 const OFF_WINS = ['merge', 'alerts', 'resumeOnReply', 'readyIssues.enabled', 'schedules.enabled'];
-const ADDED_UP = ['sensitivePaths', 'hotFiles', 'trustedAuthors', 'dispatchWorkflows'];
+const ADDED_UP = ['sensitivePaths', 'trustedAuthors', 'dispatchWorkflows'];
 const DAYS_KEPT = 7;
 const CLEANUP_TIME = '03:00';
 const LOG_LEVEL: LogLevel = 'info';
@@ -180,7 +183,6 @@ type Resolved = {
   mode: string;
   merge: boolean;
   sensitivePaths: string[];
-  hotFiles: string[];
   trustedAuthors: string[];
   dispatchWorkflows: string[];
   alerts: boolean;
@@ -431,9 +433,6 @@ const once = (list: string[]) => new Set(list.map((s) => s.toLowerCase())).size 
 const PATH = /^(?!\/)(?!(?:.*\/)?\.{1,2}(?:\/|$))(?!.*\/\/)[^*?\\\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+$/u;
 const isPaths = (v: unknown) => isStrings(v) && (v as string[]).every((p) => PATH.test(p));
 const PATHS = 'must be a list of paths from the repository root, without a leading / or ./, . or .. segments or wildcards';
-// A hot file is one literal file, so a folder's trailing / matches nothing.
-const isFiles = (v: unknown) => isPaths(v) && (v as string[]).every((p) => !p.endsWith('/'));
-const FILES = 'must be a list of file paths from the repository root, without a leading / or ./, a trailing /, . or .. segments or wildcards';
 const isWhole = (v: unknown, min: number, max: number) => typeof v === 'number' && Number.isInteger(v) && v >= min && v <= max;
 
 // A watcher switch at path: true or false, and in a project config only false, so a cloned repository switches nothing on.
@@ -505,7 +504,6 @@ function settingErrors(section: Record<string, unknown>, prefix: string, layer: 
   if (section['mode'] !== undefined && !MODES.includes(section['mode'] as string)) found.push(`${prefix}mode: must be one of ${MODES.join(', ')}`);
   if (section['merge'] !== undefined && typeof section['merge'] !== 'boolean') found.push(`${prefix}merge: must be true or false`);
   if (section['sensitivePaths'] !== undefined && !isPaths(section['sensitivePaths'])) found.push(`${prefix}sensitivePaths: ${PATHS}`);
-  if (section['hotFiles'] !== undefined && !isFiles(section['hotFiles'])) found.push(`${prefix}hotFiles: ${FILES}`);
   if (section['trustedAuthors'] !== undefined && !isStrings(section['trustedAuthors'])) found.push(`${prefix}trustedAuthors: must be a list of non-empty strings`);
   const dispatch = section['dispatchWorkflows'];
   if (dispatch !== undefined && !(Array.isArray(dispatch) && dispatch.every((f) => typeof f === 'string' && WORKFLOW_FILE.test(f)))) found.push(`${prefix}dispatchWorkflows: must be a list of workflow file names as snapshots.yml, without a folder`);
@@ -836,7 +834,37 @@ function projectErrors(doc: Record<string, unknown>, ignored: string[]): string[
   const userOnly = USER_KEYS.filter((k) => doc[k] !== undefined && !PROJECT_KEYS.includes(k) && !NOT_PROJECT.includes(k)).map((k) => `${k}: user config only, set it there`);
   const limits = doc['limits'] === undefined ? [] : unknownKeys(doc['limits'], 'limits', ['maxWorkers', 'maxOpenPullRequests'], ignored);
   if (!limits.length && isObject(doc['limits'])) limits.push(...limitErrors(doc['limits'], 'limits'));
-  return [...userOnly, ...oneOf(doc['priority'], PRIORITY, 'priority'), ...oneOf(doc['ownerAsk'], OWNER_ASK, 'ownerAsk'), ...limits, ...settingErrors(doc, '', 'project', ignored), ...(doc['models'] === undefined ? [] : modelErrors(doc['models'], 'models', true, ignored))];
+  return [...userOnly, ...oneOf(doc['priority'], PRIORITY, 'priority'), ...oneOf(doc['ownerAsk'], OWNER_ASK, 'ownerAsk'), ...preGateErrors(doc['preGate'], ignored), ...limits, ...settingErrors(doc, '', 'project', ignored), ...(doc['models'] === undefined ? [] : modelErrors(doc['models'], 'models', true, ignored))];
+}
+
+// The errors of preGate: a list of { run, files }, run the program's name and its arguments, files the git pathspecs of the changed files
+// it takes, all of them without files.
+function preGateErrors(value: unknown, ignored: string[]): string[] {
+  if (value === undefined) return [];
+  if (!Array.isArray(value)) return ['preGate: must be a list of { run, files }'];
+  return value.flatMap((entry: unknown, i) => {
+    const at = `preGate[${i}]`;
+    const bad = unknownKeys(entry, at, ['run', 'files'], ignored);
+    if (bad.length || !isObject(entry)) return bad;
+    const { run, files } = entry;
+    return [
+      ...(Array.isArray(run) && typeof run[0] === 'string' && PROGRAM.test(run[0]) && run.every((a) => typeof a === 'string') ? [] : [`${at}.run: must be a list of strings, the first a program's name on PATH`]),
+      ...(files === undefined || (isStrings(files) && (files as string[]).length > 0) ? [] : [`${at}.files: must be a non-empty list of git pathspecs`]),
+    ];
+  });
+}
+
+type PreGate = { run: string[]; files?: string[] }[];
+
+// The preGate of the project config in project, checked alone, none without the file: a refusal of another key, which a session only
+// warns of, leaves the repository's gate to run.
+export function preGateOf(project: string): PreGate {
+  const path = join(resolve(project), 'cedarloom.json');
+  const doc = readJson(path);
+  if (!isObject(doc)) return [];
+  const errors = preGateErrors(doc['preGate'], []);
+  if (errors.length) throw new Refused(errors.map((e) => `${path}: ${e}`).join('\n'), 'project');
+  return (doc['preGate'] as PreGate | undefined) ?? [];
 }
 
 // The parsed project config and its ignored keys, or undefined when it does not exist; every refusal is marked as the project config's.
@@ -1004,7 +1032,7 @@ function candidate({ host, model, effort }: Candidate, reviews = false): Candida
 const reviewerKey = (r: Reviewer) => JSON.stringify('command' in r ? r.command : r.candidates);
 const sameReviewer = (a: Reviewer, b: Reviewer) => ('command' in a) === ('command' in b) && reviewerKey(a) === reviewerKey(b);
 
-// { files, ignored, hosts, grades, models, verifier, features, monitor, mode, merge, sensitivePaths, hotFiles, trustedAuthors, dispatchWorkflows, alerts, daysKept, pluginHost, usage, caps, maxWorkers, maxOpenPullRequests, workerPermissionMode, workers, runtime, terminalCommand,
+// { files, ignored, hosts, grades, models, verifier, features, monitor, mode, merge, sensitivePaths, trustedAuthors, dispatchWorkflows, alerts, daysKept, pluginHost, usage, caps, maxWorkers, maxOpenPullRequests, workerPermissionMode, workers, runtime, terminalCommand,
 // containerEngine, worktreesBesideClone, scheduleHours, sessionHours, resumeOnReply, readyIssues, priority, ownerAsk, schedules, scoring, limits, watch }: build's, light's and each monitor role's { grade, candidates, layer }, each layer replacing the ones before it role by role, the project config's
 // list keeping the other hosts' candidates before it; a monitor role no layer sets is light's of the layers before the project config, marked from: light. A grade names its row of the grade table on each of the user config's hosts,
 // in their order (claude alone by default); the user config's grades replace the default rows one by one. A repo
@@ -1014,7 +1042,7 @@ const sameReviewer = (a: Reviewer, b: Reviewer) => ('command' in a) === ('comman
 // and a repo layer adds reviewers, each once, never removing one. verifier, the Claude candidate of the verifier and the critical
 // recheck, is the strongest Claude candidate of the reviewers, the default's counting too while only the project config names one,
 // so that file can raise it, never lower it. For the same reason merge is on only where the
-// user or local layer turns it on and no layer turns it off; sensitivePaths and hotFiles add up over the layers, alerts and resumeOnReply are
+// user or local layer turns it on and no layer turns it off; sensitivePaths adds up over the layers, alerts and resumeOnReply are
 // on only while no layer turns them off. Each switch of readyIssues and schedules is off once any layer turns it off, else on once
 // one turns it on (only the user or local layer can), else its default; each of their values comes from the last layer that sets
 // it, a project time or merge count only moves later, rarer or higher than the layers before it, and a project limit only lower. trustedAuthors adds up over
@@ -1152,7 +1180,6 @@ export function resolveConfig({ project = '.', repository, repo, env = process.e
   const monitor = Object.fromEntries(Object.entries(MONITOR).map(([key, on]) => [key, monitorSet?.[key as keyof Monitor] ?? on])) as Monitor;
   const mode = (found.findLast(({ settings }) => settings['mode'] !== undefined)?.settings['mode'] as string | undefined) ?? 'here';
   const sensitivePaths = [...new Set(found.flatMap(({ settings }) => (settings['sensitivePaths'] as string[] | undefined) ?? []))];
-  const hotFiles = [...new Set(found.flatMap(({ settings }) => (settings['hotFiles'] as string[] | undefined) ?? []))];
   const trustedAuthors = [...new Set(found.flatMap(({ settings }) => (settings['trustedAuthors'] as string[] | undefined) ?? []))];
   const dispatchWorkflows = [...new Set(found.flatMap(({ settings }) => (settings['dispatchWorkflows'] as string[] | undefined) ?? []))];
   const alerts = found.every(({ settings }) => settings['alerts'] !== false);
@@ -1200,7 +1227,6 @@ export function resolveConfig({ project = '.', repository, repo, env = process.e
     mode,
     merge,
     sensitivePaths,
-    hotFiles,
     trustedAuthors,
     dispatchWorkflows,
     alerts,
@@ -1327,7 +1353,6 @@ function main() {
   console.log(`mode: ${result.mode}`);
   console.log(`merge: ${result.merge ? 'on' : 'off'}`);
   console.log(`sensitivePaths, besides the built-in list: ${list(result.sensitivePaths)}`);
-  console.log(`hotFiles: ${list(result.hotFiles)}`);
   console.log(`trustedAuthors: ${list(result.trustedAuthors)}`);
   console.log(`dispatchWorkflows: ${list(result.dispatchWorkflows)}`);
   console.log(`alerts: ${result.alerts ? 'on' : 'off'}`);

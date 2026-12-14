@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
-const state = mkdtempSync(join(tmpdir(), 'watcher-park-'));
+const state = mkdtempSync(join(tmpdir(), 'watcher-build-end-'));
 process.env.XDG_STATE_HOME = state;
 const dir = join(state, 'cedarloom', 'watcher');
 mkdirSync(dir, { recursive: true });
@@ -28,7 +28,7 @@ esac
 `);
 chmodSync(join(bin, 'gh'), 0o755);
 process.env.PATH = `${bin}:${process.env.PATH}`;
-const { cycle, openFiles } = await import('../watcher/cedarloom.mts');
+const { cycle, readPrFiles } = await import('../watcher/cedarloom.mts');
 
 // A fake runtime: each worker's status is the file status-<job>.json.
 const adapter = join(state, 'fake-adapter.mjs');
@@ -48,25 +48,26 @@ const run = () => {
 // jobs.json with one build worker per issue, worker<n> on feat/<n>-x.
 const workers = (...issues) => writeFileSync(join(dir, 'jobs.json'), JSON.stringify(issues.map((n) => ({ job: `worker${n}`, runtime: adapter, repo: 'o/r', issue: n, ready: 'cl:ready', branch: `feat/${n}-x`, started: new Date(Date.now() - 60_000).toISOString() }))));
 
-test('watcher: an open pull request names the files it changes', () => {
-  const open = openFiles('o/r', [{ number: 12, headRefOid: 'a'.repeat(40) }], { prFiles: new Map() });
-  assert.deepEqual(open, [{ by: '#12', files: ['docs/watcher.md', 'src/a.ts'] }]);
+test('watcher: an open pull request\'s changed files are read by its head', () => {
+  const poll = { prFiles: new Map() };
+  readPrFiles('o/r', [{ number: 12, headRefOid: 'a'.repeat(40) }], poll);
+  assert.deepEqual([...poll.prFiles], [['o/r#12', { head: 'a'.repeat(40), files: ['docs/watcher.md', 'src/a.ts'] }]]);
 });
 
-test("watcher: a build worker's issue keeps cl:session while it runs, and its parked draft finishes it", () => {
+test("watcher: a build worker's issue keeps cl:session while it runs, and its pull request finishes it", () => {
   workers(5);
   status('worker5', { status: 'running', branch: 'feat/5-x', result: null });
   const running = run();
   assert.doesNotMatch(running, /issues\/5\/labels/);
   assert.doesNotMatch(running, /needs-owner|issue comment/);
 
-  // The worker parks: a draft pull request on its branch.
+  // The worker opens a pull request on its branch.
   writeFileSync(branchPrs, JSON.stringify([{ number: 9, headRefName: 'feat/5-x', isCrossRepository: false, createdAt: new Date().toISOString(), closedAt: null }]));
   status('worker5', { status: 'done', branch: 'feat/5-x', result: { pr: 'https://github.com/o/r/pull/9', question: null, reason: null } });
-  const parked = run();
-  assert.match(parked, /-X DELETE repos\/o\/r\/issues\/5\/labels\/cl%3Asession/);
-  assert.match(parked, /-X DELETE repos\/o\/r\/issues\/5\/labels\/cl%3Aready/);
-  assert.doesNotMatch(parked, /issues\/5\/labels -f labels\[\]=needs-owner|issue comment 5/);
+  const ended = run();
+  assert.match(ended, /-X DELETE repos\/o\/r\/issues\/5\/labels\/cl%3Asession/);
+  assert.match(ended, /-X DELETE repos\/o\/r\/issues\/5\/labels\/cl%3Aready/);
+  assert.doesNotMatch(ended, /issues\/5\/labels -f labels\[\]=needs-owner|issue comment 5/);
   writeFileSync(branchPrs, '[]');
 });
 

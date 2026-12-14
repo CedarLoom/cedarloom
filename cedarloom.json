@@ -1,12 +1,5 @@
 {
   "$schema": "https://cedarloom.github.io/cedarloom/schema/cedarloom.json",
   "sensitivePaths": [".github/scripts/token-budget-block.mjs"],
-  "hotFiles": [
-    "plugins/cedarloom/watcher/cedarloom.mts",
-    "plugins/cedarloom/skills/workflow/config.mts",
-    "docs/watcher.md",
-    "docs/plugins.md",
-    "docs/skills.md"
-  ],
   "trustedAuthors": ["coderabbitai[bot]", "dependabot[bot]"]
 }

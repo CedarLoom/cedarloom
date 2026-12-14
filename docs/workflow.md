@@ -48,7 +48,7 @@ Routine and elevated changes run five steps.
 2. **Build**: the session builds the change and the callers, tests and docs it breaks, with a targeted check after each edit. It commits by the project's convention, else by [Conventional Commits 1.0.0](https://www.conventionalcommits.org/en/v1.0.0/).
 3. **Review once**: each configured reviewer reviews the branch's diff ([Review loop](review-loop.md)).
 4. **Fix**: at most two fix rounds. A round fixes the real Blocking and Important findings, then each reviewer that raised one reviews the fix diff. Findings left after the last round follow [Left after the last round](review-loop.md#left-after-the-last-round).
-5. **Pull request**: the session runs the project's full gate once after the last edit, pushes and opens the pull request. The flow ends there: the [watcher](watcher.md)'s follow-ups own red CI and review threads, so no session waits on CI. Without a watcher on the repository, the session's report leaves them to the user.
+5. **Pull request**: the session runs the project's changed-files check once after the last edit through the workflow's `gate.mts`, which runs the project's [`preGate`](watcher-config.md#keys) commands first, then pushes and opens the pull request. Full suites, browser and end-to-end tests run in CI on the pull request, never locally, and CI's checks gate the merge. The flow ends there: the [watcher](watcher.md)'s follow-ups own red CI and review threads, so no session waits on CI. Without a watcher on the repository, the session's report leaves them to the user.
    - A visible change alters what a user sees in a view: its layout, style or shown text. The session screenshots each changed view at the default branch and at the head; a new view has an after image only. It drives the app with the project's run skill or visual test setup, on sample data, and captures the app's view alone; CedarLoom brings no browser of its own.
    - The images stay outside the repository. The proof field has one item per view with its before and after image, and `gh pr create --attach` uploads them into the pull request body (`gh` 2.99.0 or later), so a headless session needs no second branch. On a public repository the images are public.
    - Proof is N/A with the reason and the evidence that the change works when the project cannot run its app on sample data, or `gh` cannot attach (an older `gh`, GitHub Enterprise Server, no push access).
@@ -62,6 +62,10 @@ Limits:
 Example: a routine fix of a wrong default runs the module's tests and gets one review, and each reviewer with a finding reviews its fix. Then it opens the pull request and ends.
 
 Fails when: a reviewer cannot run (its tool is missing, logged out or out of quota, or exits non-zero). The flow stops and asks ([Review loop](review-loop.md#reviewers)).
+
+## Size
+
+Every flow builds the best known design. A change too big for one pull request splits into several, data first, then view. A stopgap or a deferred asked-for part needs the owner's yes; a worker builds nothing and puts the split into its `question`. A reviewer ranks one without that yes Blocking ([Findings](review-loop.md#findings)).
 
 ## Batch
 
@@ -87,7 +91,7 @@ When each part can ship and revert on its own, split it into issues of one pull 
 1. **Split**: list the parts, each with its files, its risk line and what it shares with the others. Mark each critical part. Each critical part gets its own spec, step 1 of [the critical flow](#the-critical-flow), before its build starts.
 2. **Build in parallel**: each part gets its own branch from the same head commit and its own session. That session runs the targeted checks of its part and commits. A critical part builds against its spec, one acceptance row at a time. No part session runs a review or opens a pull request.
 3. **Fold once**: one session merges the part branches into the change's branch, one after another, and resolves the conflicts.
-4. **Gate once**: the project's full gate runs on the folded tree.
+4. **Check once**: the project's changed-files check runs on the folded tree; CI runs the full gate on the pull request.
 5. **Review once**: each configured reviewer reviews the whole diff ([Review loop](review-loop.md)). A change to a UI adds one walk through the changed screens in a browser.
 6. **Critical parts**: each critical part also gets the completion check of [the critical flow](#the-critical-flow), step 3, with the acceptance rows of its spec. It reviews the part's files on the folded branch (`git diff <head commit> HEAD -- <part files>`), so the conflict resolutions of the fold are in it.
 7. **Fix** in the same pull request: the session fixes on the change's branch. A finding of the whole-diff review gets the fix rounds of step 4 of the default flow. A finding of a completion check runs the rounds of [the critical flow](#the-critical-flow), step 4: at most 2, and findings left go to the owner while the pull request stays open. The pull request opens as step 5 of [the default flow](#the-default-flow).
@@ -96,7 +100,7 @@ One review of the whole diff replaces one review per part: it sees where the par
 
 Fails when: the parts share files and the fold conflicts heavily. Build those parts one after another instead. A part branch that starts from another commit brings unrelated changes into the fold: start every part from the same head.
 
-Example: a UI change of many steps splits into parts, one of which changes a permission check. The permission part gets a spec first. The parts build in parallel and fold into one branch. The full gate, one review of the whole diff and one browser walk run once. The permission part gets its own completion check of its files on the folded branch, and the fixes land in the same pull request.
+Example: a UI change of many steps splits into parts, one of which changes a permission check. The permission part gets a spec first. The parts build in parallel and fold into one branch. The changed-files check, one review of the whole diff and one browser walk run once, and CI runs the full gate. The permission part gets its own completion check of its files on the folded branch, and the fixes land in the same pull request.
 
 ## The critical flow
 

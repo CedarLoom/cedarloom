@@ -11,7 +11,7 @@ import { parseArgs } from 'node:util';
 import { hookSettings } from '../skills/workflow/config.mts';
 import { NEEDS_OWNER, NOT_PASSED, QUESTION, type Text } from './watch.mts';
 
-export type Outcome = 'merged' | 'closed' | 'failed' | 'refused' | 'stopped' | 'timed out' | 'stalled' | 'capped' | 'limit';
+export type Outcome = 'merged' | 'closed' | 'failed' | 'question' | 'refused' | 'stopped' | 'timed out' | 'stalled' | 'capped' | 'limit';
 export type Span = { start: string; end: string | null };
 // Only a worker's ended event joins a task: a scheduled run, or a job of any other kind, opens no pull request of its own.
 const KINDS = ['build', 'follow-up', 'conflict', 'fix'] as const;

@@ -8,14 +8,16 @@ import { cellOf, compared, harness, labelOf, matrix, runSuite, suiteOf } from '.
 
 const CLAUDE = { host: 'claude', model: 'opus', effort: 'high', variant: 'full' };
 
-// A fake claude on PATH: plugin list prints the folder of --plugin-dir as cedarloom@inline when its manifest parses, else none; a run
-// appends the VERSION of its --plugin-dir (installed without one) to FAKE_PLUGINS, prints its session, writes done unless its entry of
-// FAKE_PLAN is fail, and streams 200 tokens (one message, printed twice); a cap run then streams 5000 more and ends 10 seconds later.
+// A fake claude on PATH: --version prints 9.1.2; plugin list prints the folder of --plugin-dir as cedarloom@inline when its manifest
+// parses, else the folder FAKE_INSTALLED as cedarloom@cedarloom; a run appends the VERSION of its --plugin-dir (installed without one)
+// to FAKE_PLUGINS, prints its session, writes done unless its entry of FAKE_PLAN is fail, and streams 200 tokens (one message,
+// printed twice); a cap run then streams 5000 more and ends 10 seconds later.
 const FAKE = `
 const { appendFileSync, readFileSync, writeFileSync } = require('node:fs');
+if (process.argv[2] === '--version') { process.stdout.write('9.1.2 (Claude Code)\\n'); process.exit(0); }
 if (process.argv.includes('plugin')) {
   const at = process.argv.indexOf('--plugin-dir');
-  let listed = [];
+  let listed = [{ id: 'cedarloom@cedarloom', enabled: true, installPath: process.env.FAKE_INSTALLED }];
   if (at >= 0) try { JSON.parse(readFileSync(process.argv[at + 1] + '/.claude-plugin/plugin.json', 'utf8')); listed = [{ id: 'cedarloom@inline', enabled: true, installPath: process.argv[at + 1] }]; } catch {}
   process.stdout.write(JSON.stringify(listed));
   process.exit(0);
@@ -36,25 +38,30 @@ if (plan === 'cap') { out({ type: 'assistant', message: { id: 'big', usage: { in
 else out({ type: 'result', is_error: false });
 `;
 
-// A repository with one commit, a suite of one task at it checked by the file done, and the fake claude running plan.
+// A repository with one commit, a suite of one task at it checked by the file done, the fake claude running plan and an installed
+// CedarLoom of version 0.9.0.
 function machine(plan, more = {}) {
   const root = mkdtempSync(join(tmpdir(), 'bench-'));
   const repo = join(root, 'repo'), bin = join(root, 'bin');
   mkdirSync(repo);
   mkdirSync(bin);
+  mkdirSync(join(root, 'installed', '.claude-plugin'), { recursive: true });
+  writeFileSync(join(root, 'installed', '.claude-plugin', 'plugin.json'), '{"name":"cedarloom","version":"0.9.0"}\n');
   writeFileSync(join(bin, 'claude'), `#!${process.execPath}\n${FAKE}`, { mode: 0o755 });
   const git = (...args) => execFileSync('git', ['-C', repo, '-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { encoding: 'utf8' }).trim();
   git('init', '-q', '-b', 'main');
   writeFileSync(join(repo, 'README.md'), 'app\n');
   git('add', 'README.md');
   git('commit', '-q', '-m', 'start');
-  Object.assign(process.env, { PATH: `${bin}${delimiter}${process.env.PATH}`, FAKE_PLAN: plan, FAKE_COUNT: join(root, 'count'), FAKE_PLUGINS: join(root, 'plugins'), XDG_STATE_HOME: join(root, 'state'), CLAUDE_CONFIG_DIR: join(root, 'claude') });
+  Object.assign(process.env, { PATH: `${bin}${delimiter}${process.env.PATH}`, FAKE_PLAN: plan, FAKE_COUNT: join(root, 'count'), FAKE_PLUGINS: join(root, 'plugins'), FAKE_INSTALLED: join(root, 'installed'), XDG_STATE_HOME: join(root, 'state'), CLAUDE_CONFIG_DIR: join(root, 'claude') });
   const suite = suiteOf({ name: 'core', configurations: [CLAUDE], tasks: [{ title: 'add done', prompt: 'Add the file done.', successCriteria: ['test -f done'], startingRepoRefs: [git('rev-parse', 'HEAD')] }], ...more }, 'suite.json');
-  return { repo, suite, plugins: () => readFileSync(join(root, 'plugins'), 'utf8').trim().split('\n') };
+  const lines = () => readFileSync(join(root, 'state', 'cedarloom', 'bench.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+  return { repo, suite, lines, plugins: () => readFileSync(join(root, 'plugins'), 'utf8').trim().split('\n') };
 }
 
-// A CedarLoom repository whose plugin folder's VERSION reads one at the tag v1 and two on main, each with a config loader that reads
-// any user config; on the branch old, its loader refuses every user config; on the branch broken, its manifest does not parse.
+// A CedarLoom repository whose plugin folder's VERSION reads one at the tag v1 (manifest version 1.0.0) and two on main (2.0.0),
+// each with a config loader that reads any user config; on the branch old, its loader refuses every user config; on the branch
+// broken, its manifest does not parse.
 function cedarloom() {
   const source = mkdtempSync(join(tmpdir(), 'bench-cedarloom-'));
   const plugin = join(source, 'plugins', 'cedarloom');
@@ -62,10 +69,10 @@ function cedarloom() {
   git('init', '-q', '-b', 'main');
   mkdirSync(join(plugin, '.claude-plugin'), { recursive: true });
   mkdirSync(join(plugin, 'skills', 'workflow'), { recursive: true });
-  writeFileSync(join(plugin, '.claude-plugin', 'plugin.json'), '{"name":"cedarloom"}\n');
   writeFileSync(join(plugin, 'skills', 'workflow', 'config.mts'), 'process.stdout.write(\'{"features":{"rules":true}}\');\n');
   for (const version of ['one', 'two']) {
     writeFileSync(join(plugin, 'VERSION'), version);
+    writeFileSync(join(plugin, '.claude-plugin', 'plugin.json'), `{"name":"cedarloom","version":"${version === 'one' ? '1.0.0' : '2.0.0'}"}\n`);
     git('add', '.');
     git('commit', '-q', '-m', version);
     if (version === 'one') git('-c', 'tag.gpgSign=false', 'tag', '-a', '-m', 'v1', 'v1');
@@ -147,6 +154,40 @@ test('bench: version refused, for its cell alone, when the ref does not resolve,
   assert.match(refused.get('claude/opus/high/full@old'), /features\.bench: unknown key/);
   assert.match(refused.get('claude/opus/high/full@broken'), /does not load it as cedarloom@inline/);
   assert.match(matrix(pinned, runs, refused).split('\n')[1], /^add done +1\/1 200t \d+s +refused +refused +refused$/);
+});
+
+test('bench: each line names its suite run\'s start and planned runs', async () => {
+  const { repo, suite, lines } = machine('pass,pass,pass,pass,pass,pass');
+  const two = { ...suite, tasks: [suite.tasks[0], { ...suite.tasks[0], title: 'add done again' }], configurations: [CLAUDE, { ...CLAUDE, version: 'nope' }] };
+  let minute = 0;
+  await runSuite(two, { repo, k: 3, log: () => {}, now: () => new Date(Date.UTC(2026, 11, 14, 10, minute++)), source: cedarloom() });
+  assert.deepEqual(lines().map((l) => [l.started, l.planned]), Array(6).fill(['2026-12-14T10:00:00.000Z', 6]));
+});
+
+test('bench: each line names its repository, the clone\'s GitHub origin, else null', async () => {
+  for (const [origin, repo] of [['https://github.com/acme/site.git', 'acme/site'], [tmpdir(), null]]) {
+    const { repo: clone, suite, lines } = machine('pass');
+    execFileSync('git', ['-C', clone, 'remote', 'add', 'origin', origin]);
+    await runSuite(suite, { repo: clone, k: 1, log: () => {} });
+    assert.equal(lines()[0].repo, repo);
+  }
+});
+
+test('bench: a task names its repository, and bench run refuses one of another repository', async () => {
+  const task = { prompt: 'Add the file done.', successCriteria: ['test -f done'], startingRepoRefs: ['main'] };
+  const read = suiteOf({ name: 'core', configurations: [CLAUDE], tasks: [{ ...task, title: 'build', repo: 'acme/site' }, { ...task, title: 'acme/site#7' }, { ...task, title: 'pr593' }] }, 'suite.json');
+  assert.deepEqual(read.tasks.map((t) => t.repo), ['acme/site', 'acme/site', undefined]);
+  const { repo, suite } = machine('pass');
+  execFileSync('git', ['-C', repo, 'remote', 'add', 'origin', 'https://github.com/acme/site.git']);
+  await assert.rejects(runSuite({ ...suite, tasks: [{ ...suite.tasks[0], repo: 'acme/other' }] }, { repo, k: 1, log: () => {} }), /add done: a task of acme\/other, not acme\/site/);
+});
+
+test('bench: each line records the versions its worker ran, the plugin folder\'s and a pinned one\'s commit, and Claude Code\'s', async () => {
+  const { repo, suite, lines } = machine('pass,pass');
+  const source = cedarloom();
+  const commit = execFileSync('git', ['-C', source, 'rev-parse', 'v1^{commit}'], { encoding: 'utf8' }).trim();
+  await runSuite({ ...suite, configurations: [CLAUDE, { ...CLAUDE, version: 'v1' }] }, { repo, k: 1, log: () => {}, source });
+  assert.deepEqual(lines().map((l) => [l.plugin, l.claudeCode]), [[{ version: '0.9.0' }, '9.1.2'], [{ version: '1.0.0', commit }, '9.1.2']]);
 });
 
 test('bench: compare ref adds each configuration pinned to the ref after it', () => {
