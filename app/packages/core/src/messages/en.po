@@ -132,6 +132,10 @@ msgid "project.not-found"
 msgstr "{cwd} is not inside the working tree of a Git repository. Run CedarLoom from your project folder."
 
 #. js-lingui-explicit-id
+msgid "project.none"
+msgstr "Runs belong to a project, and cedarloom-app started in {cwd}, which is not inside a Git repository. Start it in your project folder to see that project's runs."
+
+#. js-lingui-explicit-id
 msgid "project.git-unreadable"
 msgstr "{path} is neither a folder nor a file that starts with \"gitdir: \", or it cannot be read, so CedarLoom cannot tell which project this folder is in. Nothing was changed."
 

@@ -1,6 +1,6 @@
 # Web UI
 
-`cedarloom-app` shows the project in the current folder in your browser. Start it in the project's folder ([install steps](getting-started.md#install)):
+`cedarloom-app` shows CedarLoom in your browser. It starts in any folder; started in a project's folder, a Git repository, it also shows that project's runs ([install steps](getting-started.md#install)):
 
 ```bash
 cd my-project
@@ -74,7 +74,7 @@ Find a recorded change to the project and undo it.
 
 ![Runs: the recorded runs of the project, one undone and one failed.](/img/screenshots/runs-light.png#gh-light-mode-only)![Runs: the recorded runs of the project, one undone and one failed.](/img/screenshots/runs-dark.png#gh-dark-mode-only)
 
-A run is a recorded change of files in the project, below `.claude/` or `.cedarloom/workflows/`. Runs lists them newest first; a run's id opens it.
+A run is a recorded change of files in the project, below `.claude/` or `.cedarloom/workflows/`. Runs lists them newest first; a run's id opens it. Started outside a Git repository, the app has no project, and Runs says to start it in the project's folder.
 
 Read what a run changed before you undo it.
 

@@ -12,7 +12,7 @@ npm i -g @cedarloom/app
 
 ## Open a project
 
-Start the app in the folder of a Git repository:
+Start the app in any folder. Started in the folder of a Git repository, it also shows that project's runs:
 
 ```bash
 cd my-project

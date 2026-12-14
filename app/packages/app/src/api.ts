@@ -31,8 +31,8 @@ import { z } from 'zod';
 
 /** What the API routes act on: the project the server started in, its store, and the inputs of the doctor checks. */
 export interface Project extends DoctorRequest {
-  root: string;
-  storeDir: string;
+  /** The top folder of the Git working tree the server started in and its store folder; null outside one. */
+  tree: { root: string; storeDir: string } | null;
   clock: StoreClock;
 }
 
@@ -65,22 +65,29 @@ const refuse = (reply: FastifyReply, refusal: ApplyRefusal): FastifyReply =>
 
 const summary = ({ planHash: _plan, operations: _steps, generatedFrom: _from, ...run }: Run): RunSummary => run;
 
+const outside = ({ cwd }: Project): Opened<never> => ({
+  ok: false,
+  refusal: { code: 'project.none', params: { cwd } },
+});
+
 // Per request, as the CLI per command: an open store would hold its lock between requests.
-const viewed = <T>(project: Project, read: (view: RunView) => Opened<T>): Opened<T> => {
-  const view = openRunView(project.storeDir);
+const viewed = <T>(project: Project, read: (view: RunView, root: string) => Opened<T>): Opened<T> => {
+  if (project.tree === null) return outside(project);
+  const view = openRunView(project.tree.storeDir);
   if (!view.ok) return view;
   try {
-    return read(view.value);
+    return read(view.value, project.tree.root);
   } finally {
     view.value.close();
   }
 };
 
-const stored = <T>(project: Project, use: (store: RunStore) => T): Opened<T> => {
-  const store = openStore(project.storeDir, project.clock);
+const stored = <T>(project: Project, use: (store: RunStore, root: string) => T): Opened<T> => {
+  if (project.tree === null) return outside(project);
+  const store = openStore(project.tree.storeDir, project.clock);
   if (!store.ok) return store;
   try {
-    return { ok: true, value: use(store.value) };
+    return { ok: true, value: use(store.value, project.tree.root) };
   } finally {
     store.value.close();
   }
@@ -97,7 +104,7 @@ const undone = (store: RunStore, request: Parameters<typeof undo>[1]): UndoAppli
 
 /**
  * GET /api/doctor, GET /api/runs, GET /api/runs/{id} and GET /api/runs/{id}/diff: the checks of this installation, the
- * project's runs newest first, a run with its steps, and the diff of each step.
+ * project's runs newest first, a run with its steps, and the diff of each step; outside a project, the runs refuse.
  */
 const reads = (app: FastifyInstance, project: Project): void => {
   const routes = app.withTypeProvider<ZodTypeProvider>();
@@ -117,7 +124,7 @@ const reads = (app: FastifyInstance, project: Project): void => {
   });
   const diff = { params: RunPath, response: { 200: BODIES.diff, ...ERRORS } };
   routes.get('/api/runs/:id/diff', { schema: diff }, async ({ params: { id } }, reply) => {
-    const diffed = viewed(project, (view) => runDiff(view, { root: project.root, run: id }));
+    const diffed = viewed(project, (view, root) => runDiff(view, { root, run: id }));
     if (!diffed.ok) return refuse(reply, diffed.refusal);
     return diffed.value ?? refuse(reply, { code: 'run.not-found', params: { run: id } });
   });
@@ -129,10 +136,9 @@ const reads = (app: FastifyInstance, project: Project): void => {
  */
 const undoRoutes = (app: FastifyInstance, project: Project): void => {
   const routes = app.withTypeProvider<ZodTypeProvider>();
-  const { root } = project;
   const preview = { params: RunPath, response: { 200: BODIES.preview, ...ERRORS } };
   routes.get('/api/runs/:id/undo', { schema: preview }, async ({ params: { id } }, reply) => {
-    const planned = viewed(project, (view) => previewUndo(view, { root, run: id }));
+    const planned = viewed(project, (view, root) => previewUndo(view, { root, run: id }));
     if (!planned.ok) return refuse(reply, planned.refusal);
     const { plan, refusal, findings } = planned.value;
     if (plan !== null) return { planHash: plan.planHash, plan, refusals: [], findings };
@@ -146,7 +152,7 @@ const undoRoutes = (app: FastifyInstance, project: Project): void => {
     response: { 200: BODIES.applied, ...ERRORS, '4xx': BODIES.applyRefusal },
   };
   routes.post('/api/runs/:id/undo', { schema: apply }, async ({ params: { id }, body }, reply) => {
-    const done = stored(project, (store) => undone(store, { root, run: id, planHash: body.planHash }));
+    const done = stored(project, (store, root) => undone(store, { root, run: id, planHash: body.planHash }));
     if (!done.ok) return refuse(reply, done.refusal);
     return 'code' in done.value ? refuse(reply, done.value) : done.value;
   });

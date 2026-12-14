@@ -22,7 +22,7 @@ Follow every issue from ready to merged across your repositories.
 
 ## Install
 
-You need Git and Node.js 26 or later. In the folder of your project, a Git repository, run:
+You need Git and Node.js 26 or later. Run it in any folder; in the folder of a Git repository, it also shows that project's runs:
 
 ```bash
 npx @cedarloom/app

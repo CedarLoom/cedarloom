@@ -51,7 +51,7 @@ const served = async (begun: (notes: string) => void = () => undefined) => {
     return 'u1';
   };
   const clock = { now: () => new Date('2026-11-19T07:00:00.000Z'), newRunId };
-  const project = { root, storeDir, clock, node: '26.13.0', required: '>=26', cwd: root };
+  const project = { tree: { root, storeDir }, clock, node: '26.13.0', required: '>=26', cwd: root };
   const machine = idleMachine;
   const app = await buildServer({ session, log: () => undefined, project, machine, ui: join(root, 'ui') });
   onTestFinished(() => app.close());

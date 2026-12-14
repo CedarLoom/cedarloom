@@ -16,8 +16,7 @@ const CSP =
 
 // No route of these tests reaches the project.
 const PROJECT = {
-  root: '',
-  storeDir: '',
+  tree: null,
   clock: { now: () => new Date(0), newRunId: () => 'r1' },
   node: '26.13.0',
   required: '>=26',

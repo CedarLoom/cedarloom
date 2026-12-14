@@ -132,6 +132,10 @@ msgid "project.not-found"
 msgstr "{cwd} liegt nicht im Arbeitsverzeichnis eines Git-Repositorys. Starten Sie CedarLoom in Ihrem Projektordner."
 
 #. js-lingui-explicit-id
+msgid "project.none"
+msgstr "Läufe gehören zu einem Projekt, und cedarloom-app wurde in {cwd} gestartet, das in keinem Git-Repository liegt. Starten Sie es in Ihrem Projektordner, um die Läufe dieses Projekts zu sehen."
+
+#. js-lingui-explicit-id
 msgid "project.git-unreadable"
 msgstr "{path} ist weder ein Ordner noch eine Datei, die mit \"gitdir: \" beginnt, oder lässt sich nicht lesen, daher kann CedarLoom nicht erkennen, in welchem Projekt dieser Ordner liegt. Nichts wurde geändert."
 

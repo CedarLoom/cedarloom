@@ -147,6 +147,30 @@ describe('start', () => {
   });
 });
 
+describe('start, outside a Git repository', () => {
+  it('starts outside a Git repository, serves the doctor and refuses the runs with project.none', async () => {
+    const { io, out } = appIo(['--no-open', '--json']);
+    const cwd = folder();
+    const result = await start({ ...io, cwd });
+    if ('close' in result) servers.push(result.close);
+    const { port } = JSON.parse(out.join('')).result;
+    const exchange = await fetch(`http://127.0.0.1:${port}/api/session`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: '{"token":"secret-0"}',
+    });
+    const headers = { cookie: `cedarloom_session_${port}=secret-1` };
+    const runs = await fetch(`http://127.0.0.1:${port}/api/runs`, { headers });
+    const doctor = await fetch(`http://127.0.0.1:${port}/api/doctor`, { headers });
+    expect([exchange.status, runs.status, await runs.json(), doctor.status]).toEqual([
+      200,
+      409,
+      { code: 'project.none', params: { cwd } },
+      200,
+    ]);
+  });
+});
+
 describe('start, the redirect page', () => {
   it('opens a page in the state folder that refreshes to the URL, so no opener argument holds the token', async () => {
     const { document, opened, state } = await started(['--json']);
