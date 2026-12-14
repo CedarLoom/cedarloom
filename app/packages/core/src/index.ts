@@ -11,6 +11,16 @@ export {
 } from './api.ts';
 export { type AttentionReads, attentionItems, attentionVerdict, type Verdict } from './attention.ts';
 export {
+  ChoiceLevel,
+  ChoiceMade,
+  ChoiceQuery,
+  ChoiceRisk,
+  ChoicesDocument,
+  ChoicesMade,
+  ConfigBypass,
+  OwnerAskBypass,
+} from './choices.ts';
+export {
   AgentSetup,
   AttentionThresholds,
   BenchAdd,

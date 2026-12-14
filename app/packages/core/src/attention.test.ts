@@ -64,6 +64,7 @@ const calm: AttentionReads = {
   thresholds,
   usage: usageOf(40, 60),
   runs,
+  choices: [],
 };
 
 // A read of each kind that needs the owner, beside ones that do not.
@@ -106,6 +107,7 @@ const troubled: AttentionReads = {
   thresholds,
   usage: usageOf(40, 60),
   runs,
+  choices: [],
 };
 
 // The red row of a task that gave up, with its failure reason.

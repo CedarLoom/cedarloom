@@ -14,6 +14,7 @@ import {
   benchCandidate,
   benchSuites,
   capTask,
+  choicesMade,
   configCompare,
   costReport,
   flow,
@@ -21,6 +22,7 @@ import {
   mishapLog,
   logLines,
   needsOwner,
+  ownerAskBypass,
   ownerSteps,
   queueMove,
   report,
@@ -905,6 +907,7 @@ const unread: AttentionReads = {
   thresholds: ConfigThresholds.parse({}),
   usage: null,
   runs: null,
+  choices: null,
 };
 
 // An account of the recorded usage as usageMeters gives it, its lines at 95 and calm unless `near` says so.
@@ -958,5 +961,56 @@ describe('the usage and runs of the watcher', () => {
     ]);
     // A day after the restart, no row.
     expect(attentionItems({ ...unread, runs: read.value }, now + 24 * 60 * 60 * 1000)).toEqual([]);
+  });
+});
+
+const CHOICES = 'cedarloom choices --json --since 7d';
+const bypassOf = (config: string) => ownerAskBypass(fake({ 'cedarloom config show --json': printed(config) }).exec);
+const choices = async () => {
+  const read = await choicesMade(fake({ [CHOICES]: printed(recorded('choices.json')) }).exec, { since: '7d' });
+  if (!read.ok) throw new Error('choices not read');
+  return read.value.choices;
+};
+
+describe('the choices made for the owner', () => {
+  it('choices made: the recorded lines in their order, newest first, with their level, risk and link', async () => {
+    expect((await choices()).map(({ at, task, ask, risk, url }) => [at, task, ask, risk, url])).toEqual([
+      [
+        '2026-12-14T14:52:07.311Z',
+        'acme/app#45',
+        'balanced',
+        'routine',
+        'https://github.com/acme/app/pull/46#issuecomment-3301',
+      ],
+      [
+        '2026-12-14T11:20:43.090Z',
+        'acme/site#7',
+        'bypass',
+        'critical',
+        'https://github.com/acme/site/pull/9#issuecomment-3288',
+      ],
+      ['2026-12-14T09:03:55.402Z', 'acme/app#89', 'auto', 'elevated', null],
+      [
+        '2026-12-12T17:41:12.775Z',
+        'beta/api#12',
+        'bypass',
+        'critical',
+        'https://github.com/beta/api/pull/13#issuecomment-3170',
+      ],
+    ]);
+  });
+
+  it('choices made: Home counts the last day, the critical one as a red row, the other two as an amber row', async () => {
+    const now = Date.parse('2026-12-14T15:10:00.000Z');
+    expect(attentionItems({ ...unread, choices: await choices() }, now)).toEqual([
+      { code: 'attention.choices-critical', severity: 'error', params: { count: 1 } },
+      { code: 'attention.choices-made', severity: 'warning', params: { count: 2 } },
+    ]);
+  });
+
+  it('bypass banner: on with ownerAsk bypass in the config, off without it', async () => {
+    const show = recorded('config-show.json');
+    expect(await bypassOf(show.replace(/^\{/, '{"ownerAsk":"bypass",'))).toEqual({ ok: true, value: { bypass: true } });
+    expect(await bypassOf(show)).toEqual({ ok: true, value: { bypass: false } });
   });
 });

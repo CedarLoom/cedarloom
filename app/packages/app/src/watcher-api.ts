@@ -16,8 +16,11 @@ import {
   FeatureStates,
   Flow,
   Improvements,
+  ChoiceQuery,
+  ChoicesMade,
   LogQuery,
   LogRead,
+  OwnerAskBypass,
   MeasureScope,
   MeasureWindow,
   MishapLog,
@@ -54,7 +57,9 @@ import {
   flow,
   improvements,
   mishapLog,
+  choicesMade,
   logLines,
+  ownerAskBypass,
   needsOwner,
   type Exec,
   type Opened,
@@ -122,6 +127,8 @@ const BODIES = {
   logs: LogRead.meta({ id: 'LogRead' }),
   usage: UsageResult.meta({ id: 'Usage' }),
   runs: WatcherRuns.meta({ id: 'WatcherRuns' }),
+  choices: ChoicesMade.meta({ id: 'ChoicesMade' }),
+  bypass: OwnerAskBypass.meta({ id: 'OwnerAskBypass' }),
 };
 
 // A command that is not installed is no fault of the request; one that failed is a fault of the command; a config change the
@@ -190,6 +197,16 @@ const featureRoutes = (app: FastifyInstance, { exec, version }: Machine): void =
   routes.post('/api/features/enable', enable, async ({ body }, reply) =>
     answer(reply, await featureEnable(exec, body)),
   );
+};
+
+// GET /api/choices: the defaults CedarLoom took in place of asking the owner in a window of the fixed list, newest first.
+// GET /api/bypass: whether ownerAsk is bypass, under which the watcher asks the owner nothing.
+const choiceRoutes = (app: FastifyInstance, { exec, version }: Machine): void => {
+  const { answer } = replies(version);
+  const routes = app.withTypeProvider<ZodTypeProvider>();
+  const choices = { schema: { querystring: ChoiceQuery, response: { 200: BODIES.choices, ...ERRORS } } };
+  routes.get('/api/choices', choices, async ({ query }, reply) => answer(reply, await choicesMade(exec, query)));
+  routes.get('/api/bypass', read(BODIES.bypass), async (_req, reply) => answer(reply, await ownerAskBypass(exec)));
 };
 
 // GET /api/usage: each account's use against its usage lines, with the readings of the last 24 hours this server took.
@@ -311,8 +328,8 @@ const shortcutRoutes = (app: FastifyInstance, { exec, now, version }: Machine, l
  * GET /api/config, /api/agents, /api/thresholds, /api/todo, /api/watcher (the watcher's status), /api/watcher/logs,
  * /api/watcher/list, /api/watcher/repos, /api/needs-owner, /api/overview, /api/queue, /api/setup, /api/tasks, /api/cost,
  * /api/flow, /api/report, /api/scores, /api/improvements, /api/mishaps, /api/features, /api/usage, /api/watcher/runs and
- * /api/logs (the watcher's log lines of a window and least level), /api/bench/suites and /api/bench/candidate: the reads
- * of the cedarloom command and gh. GET /api/bench: the bench's recorded runs.
+ * /api/logs (the watcher's log lines of a window and least level), /api/choices, /api/bypass, /api/bench/suites and
+ * /api/bench/candidate: the reads of the cedarloom command and gh. GET /api/bench: the bench's recorded runs.
  * The config, todo, status, repos, overview, setup and report reads take seconds, most of them crawling GitHub: they answer at
  * once with their last answer and start a fresh read at most once a minute.
  * POST /api/watcher/poll, /api/watcher/pause, /api/watcher/resume and /api/queue/move: the commands that change only the local
@@ -346,6 +363,7 @@ export const watcherRoutes = (app: FastifyInstance, machine: Machine, log: (erro
   benchRoutes(app, machine);
   featureRoutes(app, machine);
   usageRoutes(app, machine);
+  choiceRoutes(app, machine);
   // The queue after the move: its unreached entries show it at once, its start order after the watcher's next poll.
   const move = { schema: { body: BODIES.move, response: { 200: BODIES.queue, ...ERRORS } } };
   routes.post('/api/queue/move', move, async ({ body }, reply) => {

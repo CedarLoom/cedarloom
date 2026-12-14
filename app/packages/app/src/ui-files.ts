@@ -84,6 +84,7 @@ export const uiRoutes = (app: FastifyInstance, root: string): void => {
     '/scores',
     '/mishaps',
     '/logs',
+    '/choices',
   ]) {
     app.get(path, { schema }, (_req, reply) => send(reply, '.', 'index.html'));
   }

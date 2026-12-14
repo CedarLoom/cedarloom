@@ -2205,6 +2205,114 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/choices': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query: {
+          since: '24h' | '7d' | '30d';
+        };
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ChoicesMade'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ApplyRefusal'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/bypass': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['OwnerAskBypass'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ApplyRefusal'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/queue/move': {
     parameters: {
       query?: never;
@@ -2287,6 +2395,8 @@ export interface components {
           | 'apply.write-mismatch'
           | 'attention.check-failed'
           | 'attention.check-warned'
+          | 'attention.choices-critical'
+          | 'attention.choices-made'
           | 'attention.clear'
           | 'attention.job-capped'
           | 'attention.job-set-aside'
@@ -2531,6 +2641,8 @@ export interface components {
             | 'apply.write-mismatch'
             | 'attention.check-failed'
             | 'attention.check-warned'
+            | 'attention.choices-critical'
+            | 'attention.choices-made'
             | 'attention.clear'
             | 'attention.job-capped'
             | 'attention.job-set-aside'
@@ -2614,6 +2726,8 @@ export interface components {
           | 'apply.write-mismatch'
           | 'attention.check-failed'
           | 'attention.check-warned'
+          | 'attention.choices-critical'
+          | 'attention.choices-made'
           | 'attention.clear'
           | 'attention.job-capped'
           | 'attention.job-set-aside'
@@ -2694,6 +2808,8 @@ export interface components {
           | 'apply.write-mismatch'
           | 'attention.check-failed'
           | 'attention.check-warned'
+          | 'attention.choices-critical'
+          | 'attention.choices-made'
           | 'attention.clear'
           | 'attention.job-capped'
           | 'attention.job-set-aside'
@@ -2805,6 +2921,8 @@ export interface components {
           | 'apply.write-mismatch'
           | 'attention.check-failed'
           | 'attention.check-warned'
+          | 'attention.choices-critical'
+          | 'attention.choices-made'
           | 'attention.clear'
           | 'attention.job-capped'
           | 'attention.job-set-aside'
@@ -2889,6 +3007,8 @@ export interface components {
           | 'apply.write-mismatch'
           | 'attention.check-failed'
           | 'attention.check-warned'
+          | 'attention.choices-critical'
+          | 'attention.choices-made'
           | 'attention.clear'
           | 'attention.job-capped'
           | 'attention.job-set-aside'
@@ -2972,6 +3092,8 @@ export interface components {
         | 'apply.write-mismatch'
         | 'attention.check-failed'
         | 'attention.check-warned'
+        | 'attention.choices-critical'
+        | 'attention.choices-made'
         | 'attention.clear'
         | 'attention.job-capped'
         | 'attention.job-set-aside'
@@ -3052,6 +3174,8 @@ export interface components {
         | 'apply.write-mismatch'
         | 'attention.check-failed'
         | 'attention.check-warned'
+        | 'attention.choices-critical'
+        | 'attention.choices-made'
         | 'attention.clear'
         | 'attention.job-capped'
         | 'attention.job-set-aside'
@@ -3182,6 +3306,8 @@ export interface components {
           | 'apply.write-mismatch'
           | 'attention.check-failed'
           | 'attention.check-warned'
+          | 'attention.choices-critical'
+          | 'attention.choices-made'
           | 'attention.clear'
           | 'attention.job-capped'
           | 'attention.job-set-aside'
@@ -3279,6 +3405,8 @@ export interface components {
           | 'apply.write-mismatch'
           | 'attention.check-failed'
           | 'attention.check-warned'
+          | 'attention.choices-critical'
+          | 'attention.choices-made'
           | 'attention.clear'
           | 'attention.job-capped'
           | 'attention.job-set-aside'
@@ -3491,6 +3619,8 @@ export interface components {
           | 'apply.write-mismatch'
           | 'attention.check-failed'
           | 'attention.check-warned'
+          | 'attention.choices-critical'
+          | 'attention.choices-made'
           | 'attention.clear'
           | 'attention.job-capped'
           | 'attention.job-set-aside'
@@ -3585,6 +3715,8 @@ export interface components {
           | 'apply.write-mismatch'
           | 'attention.check-failed'
           | 'attention.check-warned'
+          | 'attention.choices-critical'
+          | 'attention.choices-made'
           | 'attention.clear'
           | 'attention.job-capped'
           | 'attention.job-set-aside'
@@ -4085,6 +4217,8 @@ export interface components {
           | 'apply.write-mismatch'
           | 'attention.check-failed'
           | 'attention.check-warned'
+          | 'attention.choices-critical'
+          | 'attention.choices-made'
           | 'attention.clear'
           | 'attention.job-capped'
           | 'attention.job-set-aside'
@@ -4207,6 +4341,8 @@ export interface components {
           | 'apply.write-mismatch'
           | 'attention.check-failed'
           | 'attention.check-warned'
+          | 'attention.choices-critical'
+          | 'attention.choices-made'
           | 'attention.clear'
           | 'attention.job-capped'
           | 'attention.job-set-aside'
@@ -4332,6 +4468,25 @@ export interface components {
         cause: string | null;
       }[];
     };
+    ChoicesMadeInput: {
+      choices: {
+        /** Format: date-time */
+        at: string;
+        task: string;
+        reason: string;
+        /** @enum {string} */
+        ask: 'balanced' | 'auto' | 'bypass';
+        /** @enum {string} */
+        asks: 'strict' | 'balanced' | 'auto';
+        choice: string;
+        url: string | null;
+        /** @enum {string} */
+        risk: 'routine' | 'elevated' | 'critical';
+      }[];
+    };
+    OwnerAskBypassInput: {
+      bypass: boolean;
+    };
     SessionExchangeInput: {
       token: string;
     };
@@ -4359,6 +4514,8 @@ export interface components {
           | 'apply.write-mismatch'
           | 'attention.check-failed'
           | 'attention.check-warned'
+          | 'attention.choices-critical'
+          | 'attention.choices-made'
           | 'attention.clear'
           | 'attention.job-capped'
           | 'attention.job-set-aside'
@@ -4603,6 +4760,8 @@ export interface components {
             | 'apply.write-mismatch'
             | 'attention.check-failed'
             | 'attention.check-warned'
+            | 'attention.choices-critical'
+            | 'attention.choices-made'
             | 'attention.clear'
             | 'attention.job-capped'
             | 'attention.job-set-aside'
@@ -4686,6 +4845,8 @@ export interface components {
           | 'apply.write-mismatch'
           | 'attention.check-failed'
           | 'attention.check-warned'
+          | 'attention.choices-critical'
+          | 'attention.choices-made'
           | 'attention.clear'
           | 'attention.job-capped'
           | 'attention.job-set-aside'
@@ -4766,6 +4927,8 @@ export interface components {
           | 'apply.write-mismatch'
           | 'attention.check-failed'
           | 'attention.check-warned'
+          | 'attention.choices-critical'
+          | 'attention.choices-made'
           | 'attention.clear'
           | 'attention.job-capped'
           | 'attention.job-set-aside'
@@ -4877,6 +5040,8 @@ export interface components {
           | 'apply.write-mismatch'
           | 'attention.check-failed'
           | 'attention.check-warned'
+          | 'attention.choices-critical'
+          | 'attention.choices-made'
           | 'attention.clear'
           | 'attention.job-capped'
           | 'attention.job-set-aside'
@@ -4961,6 +5126,8 @@ export interface components {
           | 'apply.write-mismatch'
           | 'attention.check-failed'
           | 'attention.check-warned'
+          | 'attention.choices-critical'
+          | 'attention.choices-made'
           | 'attention.clear'
           | 'attention.job-capped'
           | 'attention.job-set-aside'
@@ -5044,6 +5211,8 @@ export interface components {
         | 'apply.write-mismatch'
         | 'attention.check-failed'
         | 'attention.check-warned'
+        | 'attention.choices-critical'
+        | 'attention.choices-made'
         | 'attention.clear'
         | 'attention.job-capped'
         | 'attention.job-set-aside'
@@ -5124,6 +5293,8 @@ export interface components {
         | 'apply.write-mismatch'
         | 'attention.check-failed'
         | 'attention.check-warned'
+        | 'attention.choices-critical'
+        | 'attention.choices-made'
         | 'attention.clear'
         | 'attention.job-capped'
         | 'attention.job-set-aside'
@@ -5254,6 +5425,8 @@ export interface components {
           | 'apply.write-mismatch'
           | 'attention.check-failed'
           | 'attention.check-warned'
+          | 'attention.choices-critical'
+          | 'attention.choices-made'
           | 'attention.clear'
           | 'attention.job-capped'
           | 'attention.job-set-aside'
@@ -5351,6 +5524,8 @@ export interface components {
           | 'apply.write-mismatch'
           | 'attention.check-failed'
           | 'attention.check-warned'
+          | 'attention.choices-critical'
+          | 'attention.choices-made'
           | 'attention.clear'
           | 'attention.job-capped'
           | 'attention.job-set-aside'
@@ -5563,6 +5738,8 @@ export interface components {
           | 'apply.write-mismatch'
           | 'attention.check-failed'
           | 'attention.check-warned'
+          | 'attention.choices-critical'
+          | 'attention.choices-made'
           | 'attention.clear'
           | 'attention.job-capped'
           | 'attention.job-set-aside'
@@ -5657,6 +5834,8 @@ export interface components {
           | 'apply.write-mismatch'
           | 'attention.check-failed'
           | 'attention.check-warned'
+          | 'attention.choices-critical'
+          | 'attention.choices-made'
           | 'attention.clear'
           | 'attention.job-capped'
           | 'attention.job-set-aside'
@@ -6157,6 +6336,8 @@ export interface components {
           | 'apply.write-mismatch'
           | 'attention.check-failed'
           | 'attention.check-warned'
+          | 'attention.choices-critical'
+          | 'attention.choices-made'
           | 'attention.clear'
           | 'attention.job-capped'
           | 'attention.job-set-aside'
@@ -6279,6 +6460,8 @@ export interface components {
           | 'apply.write-mismatch'
           | 'attention.check-failed'
           | 'attention.check-warned'
+          | 'attention.choices-critical'
+          | 'attention.choices-made'
           | 'attention.clear'
           | 'attention.job-capped'
           | 'attention.job-set-aside'
@@ -6403,6 +6586,25 @@ export interface components {
         end: string | null;
         cause: string | null;
       }[];
+    };
+    ChoicesMade: {
+      choices: {
+        /** Format: date-time */
+        at: string;
+        task: string;
+        reason: string;
+        /** @enum {string} */
+        ask: 'balanced' | 'auto' | 'bypass';
+        /** @enum {string} */
+        asks: 'strict' | 'balanced' | 'auto';
+        choice: string;
+        url: string | null;
+        /** @enum {string} */
+        risk: 'routine' | 'elevated' | 'critical';
+      }[];
+    };
+    OwnerAskBypass: {
+      bypass: boolean;
     };
     SessionExchange: {
       token: string;

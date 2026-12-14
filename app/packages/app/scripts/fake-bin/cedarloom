@@ -23,6 +23,8 @@ const answers = {
   'mishaps --json': () => recorded('mishaps.json'),
   'usage --json': () => recorded('usage.json'),
   'status --json': () => recorded('status.json'),
+  // choices --json --since <window>: the recorded defaults, whatever the window.
+  'choices --json': () => recorded('choices.json'),
   'queue move': () => `1. ${args[2]}\n`,
   'bench list --json': () => recorded('bench-list.json'),
   'config set --scope user features.bench true': () => 'written: /home/owner/.config/cedarloom/cedarloom.json\n',

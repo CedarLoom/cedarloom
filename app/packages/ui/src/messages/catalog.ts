@@ -50,6 +50,8 @@ export const MESSAGE_IDS = [
   'ui.board.tokens',
   'ui.board.tokens-meter',
   'ui.board.unblocks',
+  'ui.bypass',
+  'ui.bypass.choices',
   'ui.cap.choice',
   'ui.cap.lift-ask',
   'ui.cap.lift-confirm',
@@ -63,6 +65,12 @@ export const MESSAGE_IDS = [
   'ui.changes.empty',
   'ui.chart.week',
   'ui.checks',
+  'ui.choices.filter',
+  'ui.choices.level',
+  'ui.choices.link',
+  'ui.choices.none',
+  'ui.choices.risk',
+  'ui.choices.since',
   'ui.column',
   'ui.config.intro',
   'ui.config.state',
@@ -285,6 +293,8 @@ export interface MessagePlaceholders {
   'ui.board.tokens': 'cap' | 'used';
   'ui.board.tokens-meter': 'job';
   'ui.board.unblocks': 'count';
+  'ui.bypass': never;
+  'ui.bypass.choices': never;
   'ui.cap.choice': 'choice';
   'ui.cap.lift-ask': 'task';
   'ui.cap.lift-confirm': 'confirm';
@@ -298,6 +308,12 @@ export interface MessagePlaceholders {
   'ui.changes.empty': never;
   'ui.chart.week': 'week';
   'ui.checks': 'checks';
+  'ui.choices.filter': 'filter';
+  'ui.choices.level': 'level';
+  'ui.choices.link': never;
+  'ui.choices.none': never;
+  'ui.choices.risk': 'risk';
+  'ui.choices.since': 'since';
   'ui.column': 'column';
   'ui.config.intro': never;
   'ui.config.state': 'state';

@@ -130,6 +130,8 @@ const changesWith = async (page: Page, answers: Answers, path = '/changes'): Pro
     'GET /api/changes/r1/undo': () => [200, preview],
     'GET /api/changes/r1/diff': () => [200, diff],
     'GET /api/logs': () => [200, { lines: [], cut: false }],
+    'GET /api/choices': () => [200, { choices: [] }],
+    'GET /api/bypass': () => [200, { bypass: false }],
     ...answers,
   };
   await page.route('**/api/**', async (route) => {
@@ -2221,7 +2223,11 @@ test('the views group into Work, Monitor and Setup, the main content takes the f
     'Bench',
     'Owner steps',
   ]);
-  await expect(nav.getByRole('group', { name: 'Monitor' }).getByRole('link')).toHaveText(['Health', 'Kaizen']);
+  await expect(nav.getByRole('group', { name: 'Monitor' }).getByRole('link')).toHaveText([
+    'Health',
+    'Kaizen',
+    'Choices made for you',
+  ]);
   await expect(nav.getByRole('group', { name: 'Setup' }).getByRole('link')).toHaveText([
     'Config',
     'Agents',
@@ -2240,4 +2246,84 @@ test('the views group into Work, Monitor and Setup, the main content takes the f
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
   await expect(page.getByRole('button', { name: 'Dark theme' })).toBeVisible();
   await accessible(page);
+});
+
+// Three defaults CedarLoom took for the owner on the morning of 2026-12-14, newest first.
+const choicesMade = [
+  {
+    at: '2026-12-14T14:52:07.311Z',
+    task: 'acme/app#45',
+    reason: 'review threads of a bot that the follow-up answered',
+    ask: 'balanced',
+    asks: 'strict',
+    choice: 'resolve the review bot threads a follow-up answered',
+    url: 'https://github.com/acme/app/pull/46#issuecomment-3301',
+    risk: 'routine',
+  },
+  {
+    at: '2026-12-14T11:20:43.090Z',
+    task: 'acme/site#7',
+    reason: 'checks passed and the change touches cedarloom.json',
+    ask: 'bypass',
+    asks: 'auto',
+    choice: 'merge',
+    url: 'https://github.com/acme/site/pull/9#issuecomment-3288',
+    risk: 'critical',
+  },
+  {
+    at: '2026-12-14T09:03:55.402Z',
+    task: 'acme/app#89',
+    reason: 'the worker ran out of time with the tests red',
+    ask: 'auto',
+    asks: 'balanced',
+    choice: 'go on by the usual rules without needs-owner',
+    url: null,
+    risk: 'elevated',
+  },
+];
+
+test('choices view: newest first with level and risk, kept by risk and level, an empty window, in light and dark', async ({
+  page,
+}) => {
+  await page.clock.install({ time: new Date('2026-12-14T15:10:00.000Z') });
+  await changesWith(page, { 'GET /api/choices': () => [200, { choices: choicesMade }] }, '/choices');
+  const panel = page.getByRole('main');
+  await expect(panel.getByRole('heading', { level: 1 })).toHaveText('Choices made for you');
+  const rows = panel.locator('tbody tr');
+  await expect(rows).toHaveText([
+    /^18 minutes ago.*acme\/app#45.*Balanced.*Routine.*resolve the review bot threads.*Comment$/,
+    /acme\/site#7.*Bypass.*Critical.*merge.*cedarloom\.json.*Comment$/,
+    /acme\/app#89.*Auto.*Elevated.*go on by the usual rules.*tests red.*none$/,
+  ]);
+  await expect(rows.first().getByRole('link', { name: 'Comment' })).toHaveAttribute(
+    'href',
+    'https://github.com/acme/app/pull/46#issuecomment-3301',
+  );
+  await inBothSchemes(page, 'choices');
+  await panel.getByRole('combobox', { name: 'Risk' }).selectOption('Critical');
+  await expect(rows).toHaveText([/acme\/site#7/]);
+  await expect(page).toHaveURL(/[?&]risk=critical/);
+  await panel.getByRole('combobox', { name: 'Risk' }).selectOption('Every risk');
+  await panel.getByRole('combobox', { name: 'Level' }).selectOption('Auto');
+  await expect(rows).toHaveText([/acme\/app#89/]);
+  await page.route('**/api/choices?since=24h', (route) => route.fulfill({ json: { choices: [] } }));
+  await panel.getByRole('combobox', { name: 'Window' }).selectOption('Last 24 hours');
+  await expect(panel).toContainText('No choice was made for you in this window that the risk, level and filter keep.');
+  await accessibleInBoth(page);
+});
+
+test('bypass banner: every view says ownerAsk is bypass and links the choices made for you; none without it', async ({
+  page,
+}) => {
+  let bypass = true;
+  await changesWith(page, { 'GET /api/bypass': () => [200, { bypass }] });
+  const banner = page.getByRole('status').filter({ hasText: 'ownerAsk is bypass' });
+  await expect(banner).toContainText('the watcher asks you nothing');
+  await banner.getByRole('link', { name: 'See the choices made for you.' }).click();
+  await expect(page).toHaveURL(new URL('/choices', url).href);
+  await expect(banner).toBeVisible();
+  bypass = false;
+  await page.reload();
+  await expect(page.getByRole('main').getByRole('heading', { level: 1 })).toHaveText('Choices made for you');
+  await expect(banner).toHaveCount(0);
 });

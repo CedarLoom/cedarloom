@@ -81,6 +81,8 @@ const LOOKS = {
   watch: { active: ['ok', Play], paused: ['warn', CirclePause] },
   phase: { slow: ['warn', TriangleAlert] },
   level: { error: ['bad', X], warn: ['warn', TriangleAlert], info: ['neutral', Info], debug: ['neutral', Minus] },
+  risk: { routine: ['neutral', Minus], elevated: ['warn', TriangleAlert], critical: ['bad', X] },
+  ask: { balanced: ['neutral', Hand], auto: ['accent', Play], bypass: ['warn', TriangleAlert] },
 } satisfies Record<string, Looks>;
 
 /** A status of `kind` as a badge: an icon and its text `children`, colored from the brand's status tokens. */

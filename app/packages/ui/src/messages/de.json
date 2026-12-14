@@ -198,6 +198,8 @@
     "ui.board.unblocks": [
       ["count", "plural", { "one": ["Gibt ", "#", " Issue frei"], "other": ["Gibt ", "#", " Issues frei"] }]
     ],
+    "ui.bypass": ["ownerAsk ist bypass: Der Watcher fragt Sie nichts und nimmt bei jedem Halt eine Vorgabe."],
+    "ui.bypass.choices": ["Die für Sie getroffenen Entscheidungen ansehen."],
     "ui.cap.choice": [["choice", "select", { "double": ["Verdoppeln"], "lift": ["Aufheben"], "other": ["Setzen"] }]],
     "ui.cap.lift-ask": [
       "Das Limit von ",
@@ -247,6 +249,24 @@
           "other": [["checks"]]
         }
       ]
+    ],
+    "ui.choices.filter": [["filter", "select", { "since": ["Zeitraum"], "risk": ["Risiko"], "other": ["Stufe"] }]],
+    "ui.choices.level": [
+      ["level", "select", { "balanced": ["Balanced"], "auto": ["Auto"], "bypass": ["Bypass"], "other": ["Jede Stufe"] }]
+    ],
+    "ui.choices.link": ["Kommentar"],
+    "ui.choices.none": [
+      "In diesem Zeitraum wurde keine Entscheidung für Sie getroffen, die Risiko, Stufe und Filter behalten."
+    ],
+    "ui.choices.risk": [
+      [
+        "risk",
+        "select",
+        { "routine": ["Routine"], "elevated": ["Erhöht"], "critical": ["Kritisch"], "other": ["Jedes Risiko"] }
+      ]
+    ],
+    "ui.choices.since": [
+      ["since", "select", { "24h": ["Letzte 24 Stunden"], "7d": ["Letzte 7 Tage"], "other": ["Letzte 30 Tage"] }]
     ],
     "ui.column": [
       [
@@ -359,6 +379,9 @@
           "owner": ["Wartet auf Sie"],
           "ci": ["CI"],
           "limit": ["Nutzungslimit"],
+          "risk": ["Risiko"],
+          "choice": ["Entscheidung"],
+          "link": ["Kommentar"],
           "other": [["column"]]
         }
       ]
@@ -1247,6 +1270,7 @@
           "health": ["Systemzustand"],
           "kaizen": ["Kaizen"],
           "usage": ["Nutzungsbericht"],
+          "choices": ["Für Sie getroffene Entscheidungen"],
           "other": [["view"]]
         }
       ]

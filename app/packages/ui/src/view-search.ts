@@ -1,4 +1,4 @@
-import { type CostWindow, MeasureWindow } from '@cedarloom/core';
+import { ChoiceLevel, ChoiceQuery, ChoiceRisk, type CostWindow, MeasureWindow } from '@cedarloom/core';
 import { AXES, type Axis } from './bench-measures.ts';
 import { ORDER_NAMES, type Order, PERIOD_NAMES, type Period, STATUS_NAMES, type Status } from './task-measures.ts';
 
@@ -33,6 +33,18 @@ export const costSearch = (search: Record<string, unknown>): CostSearch => ({
 export type FlowSearch = { since?: MeasureWindow | undefined };
 export const flowSearch = (search: Record<string, unknown>): FlowSearch => ({
   since: oneOf(MeasureWindow.options, search['since']),
+});
+
+/** The window of Choices made for you and the risk and level it keeps, every one where none is named. */
+export type ChoicesSearch = {
+  since?: ChoiceQuery['since'] | undefined;
+  risk?: ChoiceRisk | undefined;
+  level?: ChoiceLevel | undefined;
+};
+export const choicesSearch = (search: Record<string, unknown>): ChoicesSearch => ({
+  since: oneOf(ChoiceQuery.shape.since.options, search['since']),
+  risk: oneOf(ChoiceRisk.options, search['risk']),
+  level: oneOf(ChoiceLevel.options, search['level']),
 });
 
 /** The suite of Bench and the axes of its chart. */

@@ -16,6 +16,8 @@ export const MESSAGE_IDS = [
   'apply.write-mismatch',
   'attention.check-failed',
   'attention.check-warned',
+  'attention.choices-critical',
+  'attention.choices-made',
   'attention.clear',
   'attention.job-capped',
   'attention.job-set-aside',
@@ -93,6 +95,8 @@ export interface MessagePlaceholders {
   'apply.write-mismatch': 'change' | 'path';
   'attention.check-failed': 'check' | 'detail';
   'attention.check-warned': 'check' | 'detail';
+  'attention.choices-critical': 'count';
+  'attention.choices-made': 'count';
   'attention.clear': never;
   'attention.job-capped': 'at' | 'job';
   'attention.job-set-aside': 'job' | 'task';

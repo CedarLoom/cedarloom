@@ -5,6 +5,7 @@ import type { Api } from './api.ts';
 import { StatusBadge } from './badge.tsx';
 import { CapBar } from './cap-bar.tsx';
 import { chartColor } from './chart-color.ts';
+import { useChoices } from './choices.tsx';
 import { DayBars } from './day-bars.tsx';
 import { WithFindings } from './findings.tsx';
 import { checkList } from './health-measures.ts';
@@ -301,6 +302,7 @@ export const Home = ({ client }: { client: Api }): ReactNode => {
     // usage and status read only local files, as tasks does.
     usage: useUsage(client),
     runs: useAnswer(['runs'], () => client.GET('/api/watcher/runs'), REFRESH_MS),
+    choices: useChoices(client, '24h'),
   };
   const now = useNow();
   const tasks = dataOf(answers.tasks.answered);

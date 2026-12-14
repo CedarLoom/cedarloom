@@ -190,6 +190,8 @@
     "ui.board.unblocks": [
       ["count", "plural", { "one": ["Unblocks ", "#", " issue"], "other": ["Unblocks ", "#", " issues"] }]
     ],
+    "ui.bypass": ["ownerAsk is bypass: the watcher asks you nothing and takes a default at every stop."],
+    "ui.bypass.choices": ["See the choices made for you."],
     "ui.cap.choice": [["choice", "select", { "double": ["Double"], "lift": ["Lift"], "other": ["Set"] }]],
     "ui.cap.lift-ask": [
       "Lift the cap of ",
@@ -235,6 +237,26 @@
           "other": [["checks"]]
         }
       ]
+    ],
+    "ui.choices.filter": [["filter", "select", { "since": ["Window"], "risk": ["Risk"], "other": ["Level"] }]],
+    "ui.choices.level": [
+      [
+        "level",
+        "select",
+        { "balanced": ["Balanced"], "auto": ["Auto"], "bypass": ["Bypass"], "other": ["Every level"] }
+      ]
+    ],
+    "ui.choices.link": ["Comment"],
+    "ui.choices.none": ["No choice was made for you in this window that the risk, level and filter keep."],
+    "ui.choices.risk": [
+      [
+        "risk",
+        "select",
+        { "routine": ["Routine"], "elevated": ["Elevated"], "critical": ["Critical"], "other": ["Every risk"] }
+      ]
+    ],
+    "ui.choices.since": [
+      ["since", "select", { "24h": ["Last 24 hours"], "7d": ["Last 7 days"], "other": ["Last 30 days"] }]
     ],
     "ui.column": [
       [
@@ -347,6 +369,9 @@
           "owner": ["Owner"],
           "ci": ["CI"],
           "limit": ["Usage limit"],
+          "risk": ["Risk"],
+          "choice": ["Choice"],
+          "link": ["Comment"],
           "other": [["column"]]
         }
       ]
@@ -1189,6 +1214,7 @@
           "health": ["Health"],
           "kaizen": ["Kaizen"],
           "usage": ["Usage report"],
+          "choices": ["Choices made for you"],
           "other": [["view"]]
         }
       ]

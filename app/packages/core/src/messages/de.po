@@ -284,6 +284,14 @@ msgid "attention.watcher-restarted"
 msgstr "Der Watcher wurde in den letzten 24 Stunden {count, plural, one {einmal} other {# Mal}} neu gestartet; der Lauf vor dem letzten Start endete {cause, select, null {ohne Ende in seinem Log} other {mit {cause}}}."
 
 #. js-lingui-explicit-id
+msgid "attention.choices-critical"
+msgstr "{count, plural, one {# kritische Entscheidung wurde} other {# kritische Entscheidungen wurden}} am letzten Tag für Sie getroffen."
+
+#. js-lingui-explicit-id
+msgid "attention.choices-made"
+msgstr "{count, plural, one {# routinemäßige oder erhöhte Entscheidung wurde} other {# routinemäßige oder erhöhte Entscheidungen wurden}} am letzten Tag für Sie getroffen."
+
+#. js-lingui-explicit-id
 msgid "attention.job-set-aside"
 msgstr "Der Job {job} für {task} wurde nach langer Wartezeit zurückgestellt; seine Arbeit bleibt, bis Sie nachsehen."
 

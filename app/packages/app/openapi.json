@@ -37,6 +37,8 @@
                     "apply.write-mismatch",
                     "attention.check-failed",
                     "attention.check-warned",
+                    "attention.choices-critical",
+                    "attention.choices-made",
                     "attention.clear",
                     "attention.job-capped",
                     "attention.job-set-aside",
@@ -462,6 +464,8 @@
                             "apply.write-mismatch",
                             "attention.check-failed",
                             "attention.check-warned",
+                            "attention.choices-critical",
+                            "attention.choices-made",
                             "attention.clear",
                             "attention.job-capped",
                             "attention.job-set-aside",
@@ -571,6 +575,8 @@
                     "apply.write-mismatch",
                     "attention.check-failed",
                     "attention.check-warned",
+                    "attention.choices-critical",
+                    "attention.choices-made",
                     "attention.clear",
                     "attention.job-capped",
                     "attention.job-set-aside",
@@ -672,6 +678,8 @@
                     "apply.write-mismatch",
                     "attention.check-failed",
                     "attention.check-warned",
+                    "attention.choices-critical",
+                    "attention.choices-made",
                     "attention.clear",
                     "attention.job-capped",
                     "attention.job-set-aside",
@@ -833,6 +841,8 @@
                     "apply.write-mismatch",
                     "attention.check-failed",
                     "attention.check-warned",
+                    "attention.choices-critical",
+                    "attention.choices-made",
                     "attention.clear",
                     "attention.job-capped",
                     "attention.job-set-aside",
@@ -942,6 +952,8 @@
                     "apply.write-mismatch",
                     "attention.check-failed",
                     "attention.check-warned",
+                    "attention.choices-critical",
+                    "attention.choices-made",
                     "attention.clear",
                     "attention.job-capped",
                     "attention.job-set-aside",
@@ -1046,6 +1058,8 @@
               "apply.write-mismatch",
               "attention.check-failed",
               "attention.check-warned",
+              "attention.choices-critical",
+              "attention.choices-made",
               "attention.clear",
               "attention.job-capped",
               "attention.job-set-aside",
@@ -1144,6 +1158,8 @@
               "apply.write-mismatch",
               "attention.check-failed",
               "attention.check-warned",
+              "attention.choices-critical",
+              "attention.choices-made",
               "attention.clear",
               "attention.job-capped",
               "attention.job-set-aside",
@@ -1348,6 +1364,8 @@
                     "apply.write-mismatch",
                     "attention.check-failed",
                     "attention.check-warned",
+                    "attention.choices-critical",
+                    "attention.choices-made",
                     "attention.clear",
                     "attention.job-capped",
                     "attention.job-set-aside",
@@ -1489,6 +1507,8 @@
                     "apply.write-mismatch",
                     "attention.check-failed",
                     "attention.check-warned",
+                    "attention.choices-critical",
+                    "attention.choices-made",
                     "attention.clear",
                     "attention.job-capped",
                     "attention.job-set-aside",
@@ -1946,6 +1966,8 @@
                     "apply.write-mismatch",
                     "attention.check-failed",
                     "attention.check-warned",
+                    "attention.choices-critical",
+                    "attention.choices-made",
                     "attention.clear",
                     "attention.job-capped",
                     "attention.job-set-aside",
@@ -2087,6 +2109,8 @@
                     "apply.write-mismatch",
                     "attention.check-failed",
                     "attention.check-warned",
+                    "attention.choices-critical",
+                    "attention.choices-made",
                     "attention.clear",
                     "attention.job-capped",
                     "attention.job-set-aside",
@@ -3526,6 +3550,8 @@
                     "apply.write-mismatch",
                     "attention.check-failed",
                     "attention.check-warned",
+                    "attention.choices-critical",
+                    "attention.choices-made",
                     "attention.clear",
                     "attention.job-capped",
                     "attention.job-set-aside",
@@ -3711,6 +3737,8 @@
                     "apply.write-mismatch",
                     "attention.check-failed",
                     "attention.check-warned",
+                    "attention.choices-critical",
+                    "attention.choices-made",
                     "attention.clear",
                     "attention.job-capped",
                     "attention.job-set-aside",
@@ -3980,6 +4008,40 @@
         },
         "required": ["running", "started", "runs"]
       },
+      "ChoicesMadeInput": {
+        "type": "object",
+        "properties": {
+          "choices": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "at": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                },
+                "task": { "type": "string" },
+                "reason": { "type": "string" },
+                "ask": { "type": "string", "enum": ["balanced", "auto", "bypass"] },
+                "asks": { "type": "string", "enum": ["strict", "balanced", "auto"] },
+                "choice": { "type": "string" },
+                "url": { "anyOf": [{ "type": "string", "format": "uri" }, { "type": "null" }] },
+                "risk": { "type": "string", "enum": ["routine", "elevated", "critical"] }
+              },
+              "required": ["at", "task", "reason", "ask", "asks", "choice", "url", "risk"]
+            }
+          }
+        },
+        "required": ["choices"],
+        "additionalProperties": false
+      },
+      "OwnerAskBypassInput": {
+        "type": "object",
+        "properties": { "bypass": { "type": "boolean" } },
+        "required": ["bypass"],
+        "additionalProperties": false
+      },
       "SessionExchangeInput": {
         "type": "object",
         "properties": { "token": { "type": "string" } },
@@ -4026,6 +4088,8 @@
                     "apply.write-mismatch",
                     "attention.check-failed",
                     "attention.check-warned",
+                    "attention.choices-critical",
+                    "attention.choices-made",
                     "attention.clear",
                     "attention.job-capped",
                     "attention.job-set-aside",
@@ -4451,6 +4515,8 @@
                             "apply.write-mismatch",
                             "attention.check-failed",
                             "attention.check-warned",
+                            "attention.choices-critical",
+                            "attention.choices-made",
                             "attention.clear",
                             "attention.job-capped",
                             "attention.job-set-aside",
@@ -4560,6 +4626,8 @@
                     "apply.write-mismatch",
                     "attention.check-failed",
                     "attention.check-warned",
+                    "attention.choices-critical",
+                    "attention.choices-made",
                     "attention.clear",
                     "attention.job-capped",
                     "attention.job-set-aside",
@@ -4661,6 +4729,8 @@
                     "apply.write-mismatch",
                     "attention.check-failed",
                     "attention.check-warned",
+                    "attention.choices-critical",
+                    "attention.choices-made",
                     "attention.clear",
                     "attention.job-capped",
                     "attention.job-set-aside",
@@ -4822,6 +4892,8 @@
                     "apply.write-mismatch",
                     "attention.check-failed",
                     "attention.check-warned",
+                    "attention.choices-critical",
+                    "attention.choices-made",
                     "attention.clear",
                     "attention.job-capped",
                     "attention.job-set-aside",
@@ -4931,6 +5003,8 @@
                     "apply.write-mismatch",
                     "attention.check-failed",
                     "attention.check-warned",
+                    "attention.choices-critical",
+                    "attention.choices-made",
                     "attention.clear",
                     "attention.job-capped",
                     "attention.job-set-aside",
@@ -5035,6 +5109,8 @@
               "apply.write-mismatch",
               "attention.check-failed",
               "attention.check-warned",
+              "attention.choices-critical",
+              "attention.choices-made",
               "attention.clear",
               "attention.job-capped",
               "attention.job-set-aside",
@@ -5133,6 +5209,8 @@
               "apply.write-mismatch",
               "attention.check-failed",
               "attention.check-warned",
+              "attention.choices-critical",
+              "attention.choices-made",
               "attention.clear",
               "attention.job-capped",
               "attention.job-set-aside",
@@ -5341,6 +5419,8 @@
                     "apply.write-mismatch",
                     "attention.check-failed",
                     "attention.check-warned",
+                    "attention.choices-critical",
+                    "attention.choices-made",
                     "attention.clear",
                     "attention.job-capped",
                     "attention.job-set-aside",
@@ -5483,6 +5563,8 @@
                     "apply.write-mismatch",
                     "attention.check-failed",
                     "attention.check-warned",
+                    "attention.choices-critical",
+                    "attention.choices-made",
                     "attention.clear",
                     "attention.job-capped",
                     "attention.job-set-aside",
@@ -5952,6 +6034,8 @@
                     "apply.write-mismatch",
                     "attention.check-failed",
                     "attention.check-warned",
+                    "attention.choices-critical",
+                    "attention.choices-made",
                     "attention.clear",
                     "attention.job-capped",
                     "attention.job-set-aside",
@@ -6095,6 +6179,8 @@
                     "apply.write-mismatch",
                     "attention.check-failed",
                     "attention.check-warned",
+                    "attention.choices-critical",
+                    "attention.choices-made",
                     "attention.clear",
                     "attention.job-capped",
                     "attention.job-set-aside",
@@ -7599,6 +7685,8 @@
                     "apply.write-mismatch",
                     "attention.check-failed",
                     "attention.check-warned",
+                    "attention.choices-critical",
+                    "attention.choices-made",
                     "attention.clear",
                     "attention.job-capped",
                     "attention.job-set-aside",
@@ -7784,6 +7872,8 @@
                     "apply.write-mismatch",
                     "attention.check-failed",
                     "attention.check-warned",
+                    "attention.choices-critical",
+                    "attention.choices-made",
                     "attention.clear",
                     "attention.job-capped",
                     "attention.job-set-aside",
@@ -8060,6 +8150,41 @@
           }
         },
         "required": ["running", "started", "runs"],
+        "additionalProperties": false
+      },
+      "ChoicesMade": {
+        "type": "object",
+        "properties": {
+          "choices": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "at": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                },
+                "task": { "type": "string" },
+                "reason": { "type": "string" },
+                "ask": { "type": "string", "enum": ["balanced", "auto", "bypass"] },
+                "asks": { "type": "string", "enum": ["strict", "balanced", "auto"] },
+                "choice": { "type": "string" },
+                "url": { "anyOf": [{ "type": "string", "format": "uri" }, { "type": "null" }] },
+                "risk": { "type": "string", "enum": ["routine", "elevated", "critical"] }
+              },
+              "required": ["at", "task", "reason", "ask", "asks", "choice", "url", "risk"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["choices"],
+        "additionalProperties": false
+      },
+      "OwnerAskBypass": {
+        "type": "object",
+        "properties": { "bypass": { "type": "boolean" } },
+        "required": ["bypass"],
         "additionalProperties": false
       },
       "SessionExchange": {
@@ -9037,6 +9162,50 @@
           "200": {
             "description": "Default Response",
             "content": { "application/json": { "schema": { "$ref": "#/components/schemas/WatcherRuns" } } }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApplyRefusal" } } }
+          }
+        }
+      }
+    },
+    "/api/choices": {
+      "get": {
+        "parameters": [
+          {
+            "schema": { "type": "string", "enum": ["24h", "7d", "30d"] },
+            "in": "query",
+            "name": "since",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ChoicesMade" } } }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApplyRefusal" } } }
+          }
+        }
+      }
+    },
+    "/api/bypass": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/OwnerAskBypass" } } }
           },
           "4XX": {
             "description": "Default Response",

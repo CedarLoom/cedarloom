@@ -3,6 +3,7 @@ import {
   type AttentionThresholds,
   attentionItems,
   attentionVerdict,
+  type ChoicesMade,
   type Finding,
   type OwnerSteps,
   type SetupChecks,
@@ -10,7 +11,8 @@ import {
   type UsageReport,
   type WatcherRuns,
 } from '@cedarloom/core';
-import { Group, List, Loader, Paper, Stack, Text, Title } from '@mantine/core';
+import { Anchor, Group, List, Loader, Paper, Stack, Text, Title } from '@mantine/core';
+import { Link } from '@tanstack/react-router';
 import type { ReactNode } from 'react';
 import { StatusBadge } from './badge.tsx';
 import { type Answered, type Asked, dataOf, Failed, failureOf } from './load.tsx';
@@ -27,15 +29,31 @@ export interface AttentionAnswers {
   thresholds: Asked<AttentionThresholds>;
   usage: Asked<UsageReport>;
   runs: Asked<WatcherRuns>;
+  choices: Asked<ChoicesMade>;
 }
 
-// An item's message, as a link to the page of the task it names.
-const ItemText = ({ item: { code, params } }: { item: Finding }): ReactNode =>
-  typeof params['task'] === 'string' ? (
+// The rows that count the last day's choices made for the owner, each with the risk Choices made for you keeps.
+const CHOICE_ROWS: Partial<Record<Finding['code'], 'critical' | undefined>> = {
+  'attention.choices-critical': 'critical',
+  'attention.choices-made': undefined,
+};
+
+// An item's message, as a link to the page of the task it names or to the choices it counts.
+const ItemText = ({ item: { code, params } }: { item: Finding }): ReactNode => {
+  if (Object.hasOwn(CHOICE_ROWS, code))
+    return (
+      <Anchor
+        renderRoot={(props) => <Link to="/choices" search={{ since: '24h', risk: CHOICE_ROWS[code] }} {...props} />}
+      >
+        {text(code, params)}
+      </Anchor>
+    );
+  return typeof params['task'] === 'string' ? (
     <ItemLink item={params['task']}>{text(code, params)}</ItemLink>
   ) : (
     <Text span>{text(code, params)}</Text>
   );
+};
 
 // The reason a failed task's last job gave, which cedarloom's worker or watcher wrote; blank without one.
 const ItemReason = ({ item: { code, params } }: { item: Finding }): ReactNode =>
@@ -78,6 +96,7 @@ const readsOf = (answers: AttentionAnswers): AttentionReads => {
     thresholds: dataOf(answers.thresholds.answered),
     usage: dataOf(answers.usage.answered),
     runs: dataOf(answers.runs.answered),
+    choices: dataOf(answers.choices.answered)?.choices ?? null,
   };
 };
 

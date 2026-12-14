@@ -21,6 +21,7 @@ import {
   FlaskConical,
   Gauge,
   HeartPulse,
+  Hand,
   History,
   House,
   SquareKanban,
@@ -37,7 +38,8 @@ import { text } from './message.ts';
 import { type Offer, type ScopeSearch, scopeOf, searchOf } from './repo-filter.ts';
 import { OfferContext, RepoFilter } from './repo-scope.tsx';
 import { ThemeSwitch } from './theme-switch.tsx';
-import { benchSearch, costSearch, flowSearch, tasksSearch } from './view-search.ts';
+import { BypassBanner } from './bypass-banner.tsx';
+import { benchSearch, choicesSearch, costSearch, flowSearch, tasksSearch } from './view-search.ts';
 import { useWatchedRepos, type WatchedRepos } from './watched-repos.ts';
 import { Clock } from './when.tsx';
 
@@ -56,6 +58,7 @@ const VIEWS = [
   { to: '/steps', view: 'steps', group: 'work', filtered: true, icon: <ListTodo size={16} aria-hidden /> },
   { to: '/health', view: 'health', group: 'monitor', filtered: 'logs', icon: <HeartPulse size={16} aria-hidden /> },
   { to: '/kaizen', view: 'kaizen', group: 'monitor', filtered: 'mishaps', icon: <TrendingUp size={16} aria-hidden /> },
+  { to: '/choices', view: 'choices', group: 'monitor', filtered: true, icon: <Hand size={16} aria-hidden /> },
   { to: '/config', view: 'config', group: 'setup', icon: <SlidersHorizontal size={16} aria-hidden /> },
   { to: '/agents', view: 'agents', group: 'setup', icon: <Bot size={16} aria-hidden /> },
   { to: '/shortcuts', view: 'shortcuts', group: 'setup', icon: <Zap size={16} aria-hidden /> },
@@ -110,12 +113,13 @@ const useSession = (session: Session) => {
   return { opened, client, watched, repos: dataOf(watched.answered)?.repos.map(({ repo }) => repo) ?? [] };
 };
 
-// The views of an open session, which share its client and the watched repositories.
+// The views of an open session, which share its client and the watched repositories, under the banner of ownerAsk bypass.
 const Views = ({ opened, client, watched }: ReturnType<typeof useSession>): ReactNode => (
   <Shown {...opened}>
     {() => (
       <ClientContext value={client}>
         <WatchedContext value={watched}>
+          {client !== null && <BypassBanner client={client} />}
           <Outlet />
         </WatchedContext>
       </ClientContext>
@@ -339,6 +343,11 @@ const routeTree = root.addChildren([
   createRoute({ getParentRoute: () => root, path: '/flow', validateSearch: flowSearch }).lazy(() =>
     import('./flow.tsx').then(({ FlowView }) =>
       createLazyRoute('/flow')({ component: () => <FlowView client={useClient()} /> }),
+    ),
+  ),
+  createRoute({ getParentRoute: () => root, path: '/choices', validateSearch: choicesSearch }).lazy(() =>
+    import('./choices.tsx').then(({ ChoicesView }) =>
+      createLazyRoute('/choices')({ component: () => <ChoicesView client={useClient()} /> }),
     ),
   ),
   createRoute({ getParentRoute: () => root, path: '/bench', validateSearch: benchSearch }).lazy(() =>

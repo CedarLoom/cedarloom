@@ -7,6 +7,7 @@ import type {
   WatcherOverview,
   WatcherRuns,
 } from './cedarloom.ts';
+import type { ChoiceMade } from './choices.ts';
 import type { Code, Finding, Params } from './finding.ts';
 import { failureReason } from './task-reason.ts';
 import { usageMeters } from './usage.ts';
@@ -21,6 +22,7 @@ export interface AttentionReads {
   thresholds: AttentionThresholds | null;
   usage: UsageReport | null;
   runs: WatcherRuns | null;
+  choices: readonly ChoiceMade[] | null;
 }
 
 /** What Home says first: the count of problems and waiting items, all clear, or nothing found in the reads that answered. */
@@ -31,6 +33,7 @@ export interface Verdict {
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
+const DAY = 24 * HOUR;
 // The task outcomes after which the watcher starts no further job; capped, limit and stopped ones go on or were the owner's.
 const GAVE_UP = new Set(['failed', 'refused', 'timed out', 'stalled']);
 
@@ -131,14 +134,24 @@ const setAsideItems = ({ inProgress }: NonNullable<AttentionReads['overview']>):
       amber('attention.job-set-aside', { job, task: number === undefined ? repo : `${repo}#${String(number)}` }),
     );
 
+// The defaults taken in place of asking the owner in the last day: a red row counts the critical ones, an amber row the others.
+const choiceItems = (choices: readonly ChoiceMade[] | null, now: number, critical: boolean): Finding[] => {
+  const count = (choices ?? []).filter(
+    ({ at, risk }) => now - Date.parse(at) <= DAY && (risk === 'critical') === critical,
+  ).length;
+  if (count === 0) return [];
+  return critical ? [red('attention.choices-critical', { count })] : [amber('attention.choices-made', { count })];
+};
+
 /**
  * Home's attention list from the reads that answered, red before amber: the watcher stopped or its last poll older than
- * the threshold, tasks that gave up within the threshold, failed checks; then pull requests that need the owner, owner
- * steps, checks with a warning, capped jobs, set-aside jobs, accounts near their usage lines and the watcher's restarts of
- * the last 24 hours. `now` in milliseconds.
+ * the threshold, tasks that gave up within the threshold, failed checks, critical defaults taken for the owner in the last
+ * day; then pull requests that need the owner, owner steps, checks with a warning, capped jobs, set-aside jobs, accounts
+ * near their usage lines, the watcher's restarts of the last 24 hours and the other defaults of the last day. `now` in
+ * milliseconds.
  */
 export const attentionItems = (
-  { overview, setup, tasks, steps, thresholds, usage, runs }: AttentionReads,
+  { overview, setup, tasks, steps, thresholds, usage, runs, choices }: AttentionReads,
   now: number,
 ): Finding[] => {
   const stopped = overview !== null && !overview.health.running;
@@ -146,12 +159,14 @@ export const attentionItems = (
     ...(overview === null ? [] : watcherItems(overview, thresholds, now)),
     ...(tasks === null || thresholds === null ? [] : gaveUp(tasks, thresholds, now)),
     ...(setup === null ? [] : checkItems(setup, 'fail', stopped)),
+    ...choiceItems(choices, now, true),
     ...ownerItems(overview, steps, stopped),
     ...(setup === null ? [] : checkItems(setup, 'warn', stopped)),
     ...(overview === null ? [] : cappedItems(overview)),
     ...(overview === null ? [] : setAsideItems(overview)),
     ...usageItems(usage, thresholds, now),
     ...restartItems(runs, now),
+    ...choiceItems(choices, now, false),
   ];
 };
 

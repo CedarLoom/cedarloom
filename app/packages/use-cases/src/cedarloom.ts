@@ -6,6 +6,7 @@ import {
   BenchSuiteName,
   type BenchSuites,
   type CommandOutput,
+  type OwnerAskBypass,
   type CapChange,
   ConfigCompare,
   ConfigFeatures,
@@ -22,6 +23,10 @@ import {
   flowWaits,
   Improvements,
   JobRows,
+  ChoiceQuery,
+  ChoicesDocument,
+  ChoicesMade,
+  ConfigBypass,
   LogDocument,
   type LogQuery,
   type LogRead,
@@ -570,6 +575,16 @@ export const logLines = async (exec: Exec, { since, level }: LogQuery): Promise<
   const { lines } = read.value;
   return { ok: true, value: { lines: lines.slice(-LOG_LINES), cut: lines.length > LOG_LINES } };
 };
+
+/** The defaults CedarLoom took in place of asking the owner in a window, newest first, from `cedarloom choices --json`. */
+export const choicesMade = async (exec: Exec, { since }: ChoiceQuery): Promise<Opened<ChoicesMade>> => {
+  const read = await whole(exec, 'cedarloom', ['choices', '--json', '--since', since], ChoicesDocument);
+  return read.ok ? { ok: true, value: { choices: read.value } } : read;
+};
+
+/** Whether `cedarloom config show --json` gives ownerAsk bypass. */
+export const ownerAskBypass = (exec: Exec): Promise<Opened<OwnerAskBypass>> =>
+  whole(exec, 'cedarloom', ['config', 'show', '--json'], ConfigBypass);
 
 /** The open pull requests labeled needs-owner in the repositories of these owners, whoever opened them. */
 export const needsOwner = async (exec: Exec, owners: readonly string[]): Promise<Opened<NeedsOwner>> => {

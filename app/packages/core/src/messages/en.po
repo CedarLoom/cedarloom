@@ -284,6 +284,14 @@ msgid "attention.watcher-restarted"
 msgstr "The watcher started again {count, plural, one {once} other {# times}} in the last 24 hours; the run before the last start ended {cause, select, null {without an end in its log} other {with {cause}}}."
 
 #. js-lingui-explicit-id
+msgid "attention.choices-critical"
+msgstr "{count, plural, one {# critical choice was} other {# critical choices were}} made for you in the last day."
+
+#. js-lingui-explicit-id
+msgid "attention.choices-made"
+msgstr "{count, plural, one {# routine or elevated choice was} other {# routine or elevated choices were}} made for you in the last day."
+
+#. js-lingui-explicit-id
 msgid "attention.job-set-aside"
 msgstr "The job {job} on {task} was set aside after its long wait; its work stays until you look."
 

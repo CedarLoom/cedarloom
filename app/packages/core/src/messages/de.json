@@ -33,6 +33,25 @@
     ],
     "attention.check-failed": ["Die Prüfung ", ["check"], " ist fehlgeschlagen: ", ["detail"]],
     "attention.check-warned": ["Die Prüfung ", ["check"], " warnt: ", ["detail"]],
+    "attention.choices-critical": [
+      [
+        "count",
+        "plural",
+        { "one": ["#", " kritische Entscheidung wurde"], "other": ["#", " kritische Entscheidungen wurden"] }
+      ],
+      " am letzten Tag für Sie getroffen."
+    ],
+    "attention.choices-made": [
+      [
+        "count",
+        "plural",
+        {
+          "one": ["#", " routinemäßige oder erhöhte Entscheidung wurde"],
+          "other": ["#", " routinemäßige oder erhöhte Entscheidungen wurden"]
+        }
+      ],
+      " am letzten Tag für Sie getroffen."
+    ],
     "attention.clear": ["Alles in Ordnung"],
     "attention.job-capped": ["Der Job ", ["job"], " für ", ["at"], " wurde an seiner Nutzungsgrenze gestoppt."],
     "attention.job-set-aside": [
