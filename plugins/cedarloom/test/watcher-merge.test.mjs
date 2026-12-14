@@ -216,7 +216,8 @@ test('watcher reviews: a single owner needs-owner pull request gets no comment, 
 
 // One watcher cycle with merge on, o/a's open pull requests numbered as in numbers (#10 at feat/7-x, #11 at feat/8-x), each green
 // long enough to merge, GitHub's compare and MAIN's links as given; its log lines and gh calls.
-const gate = (numbers, { files = WORKFLOW, tree = NO_LINKS, base = MAIN } = {}) => {
+// m: the watcher's memory across cycles; without it, a fresh one that has seen each head since 0.
+const gate = (numbers, { files = WORKFLOW, tree = NO_LINKS, base = MAIN, conclusion = 'SUCCESS', m } = {}) => {
   const head = tip('feat/7-x'), user = join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), before = readFileSync(user, 'utf8');
   const heads = { 10: [head, 'feat/7-x'], 11: [tip('feat/8-x'), 'feat/8-x'], 12: [tip('feat/9-x'), 'feat/9-x'] };
   writeFileSync(user, JSON.stringify({ ...JSON.parse(before), merge: true }));
@@ -224,10 +225,12 @@ const gate = (numbers, { files = WORKFLOW, tree = NO_LINKS, base = MAIN } = {}) 
   writeFileSync(compared, files);
   writeFileSync(treeFile, tree);
   writeFileSync(baseFile, base);
-  writeFileSync(prs, JSON.stringify(numbers.map((number) => ({ number, url: `https://github.com/o/a/pull/${number}`, title: 'x', author: { login: 'me' }, headRefName: heads[number][1], headRefOid: heads[number][0], baseRefName: 'main', isDraft: false, isCrossRepository: false, labels: [], mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN', reviewDecision: '', statusCheckRollup: [{ name: 'checks', workflowName: 'ci', status: 'COMPLETED', conclusion: 'SUCCESS' }], createdAt: '2026-12-08T00:00:00Z', updatedAt: '2026-12-09T00:00:00Z' }))));
+  writeFileSync(prs, JSON.stringify(numbers.map((number) => ({ number, url: `https://github.com/o/a/pull/${number}`, title: 'x', author: { login: 'me' }, headRefName: heads[number][1], headRefOid: heads[number][0], baseRefName: 'main', isDraft: false, isCrossRepository: false, labels: [], mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN', reviewDecision: '', statusCheckRollup: [{ name: 'checks', workflowName: 'ci', ...(conclusion ? { status: 'COMPLETED', conclusion } : { status: 'IN_PROGRESS', conclusion: '' }) }], createdAt: '2026-12-08T00:00:00Z', updatedAt: '2026-12-09T00:00:00Z' }))));
   writeFileSync(calls, '');
-  const m = memory();
-  for (const number of numbers) m.green.set(`o/a#${number}`, { head: heads[number][0], since: 0 });
+  if (!m) {
+    m = memory();
+    for (const number of numbers) m.green.set(`o/a#${number}`, { head: heads[number][0], since: 0 });
+  }
   const lines = [];
   const log = console.log;
   console.log = (line) => lines.push(String(line).replace(/^\S+ \w+ /, ''));
@@ -251,6 +254,14 @@ test('watcher merge: a file a sensitive link of the default branch leads to, rea
   const truncated = gate([10], { files, tree: '{"truncated":true,"links":[]}' });
   assert.ok(truncated.lines.includes(`o/a#10: not merged, labelled needs-owner: the tree of ${MAIN.slice(0, 7)} is more than GitHub lists`), truncated.lines.join('\n'));
   assert.deepEqual(truncated.gh.filter((c) => c.startsWith('pr merge')), []);
+});
+
+test('watcher merge: a head seen with pending checks 3 minutes before it turns green merges on its first green poll', () => {
+  const files = '[{"filename":"a.txt","status":"modified","additions":1,"patch":"@@ -1 +1 @@\\n-1\\n+2"}]';
+  const m = memory();
+  m.green.set('o/a#10', { head: tip('feat/7-x'), since: 0 });
+  assert.ok(gate([10], { files, conclusion: '', m }).lines.includes('o/a#10: wait: checks not green: checks pending'));
+  assert.ok(gate([10], { files, m }).lines.some((l) => l.startsWith('o/a#10: merged ')));
 });
 
 test('watcher merge: stale base: a green head behind the default branch gets it merged in and waits, and one that holds it merges', () => {
