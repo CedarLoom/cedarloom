@@ -4,7 +4,7 @@
 import { copyFileSync, mkdirSync, readdirSync, renameSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { configHome } from '../skills/workflow/config.mts';
+import { configHome } from '../core/config.mts';
 
 const source = fileURLToPath(new URL('agents/', import.meta.url));
 // OpenCode's docs name ~/.config/opencode and no variable; its folders are the XDG defaults, so $XDG_CONFIG_HOME moves it, as for the CLI.

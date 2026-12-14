@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
 import { jobContainers, removeContainers } from '../providers/session/plain.mts';
-import { hookFreeGit } from '../watcher/delete-branch.mjs';
+import { hookFreeGit } from '../core/git.mts';
 import { cleanAgentWorktrees, cleanBranches, cleanUnlisted, heldPaths, pruneDependencies, retain, retire, staleContainers, sweepSessions } from '../watcher/cleanup.mts';
 import { readLog, rotate } from '../watcher/log.mts';
 import { initRepo } from './git-repo.mjs';

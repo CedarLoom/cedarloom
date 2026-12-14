@@ -8,7 +8,7 @@
       },
       {
         "type": "command",
-        "command": "node ./hooks/antigravity.mts skills/workflow/config.mts . --hook --agent antigravity",
+        "command": "node ./hooks/antigravity.mts core/config.mts . --hook --agent antigravity",
         "timeout": 30
       },
       {

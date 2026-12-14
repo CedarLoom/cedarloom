@@ -443,7 +443,7 @@ function configSet(args: string[]): Command {
   return { name: 'config set', scope: scope as ConfigScope, key: keyPath(key), value: valueOf(value) };
 }
 
-// The keys of a repository's section, as the loader names them (the plugin's skills/workflow/config.mts).
+// The keys of a repository's section, as the loader names them (the plugin's core/config.mts).
 const REPO_KEYS = ['models', 'features', 'mode', 'merge', 'sensitivePaths', 'trustedAuthors', 'alerts', 'resumeOnReply', 'daysKept', 'readyIssues', 'schedules', 'dispatchWorkflows', 'scoring', 'bench'];
 
 // The keys of a repository's watch entry, under watch.repos or an owner's watch.owners.<login>.repos.
@@ -646,7 +646,7 @@ const run = (file: string, args: string[], options: SpawnSyncOptions = {}) => {
   if (out.error) return { status: 127, stdout: '', stderr: `${file} did not run: ${out.error.message}` };
   return { status: out.status ?? 1, stdout: String(out.stdout ?? ''), stderr: String(out.stderr ?? '').trim() };
 };
-const loaderPath = (agent?: PluginAgent) => join(pluginFolder(agent), 'skills', 'workflow', 'config.mts');
+const loaderPath = (agent?: PluginAgent) => join(pluginFolder(agent), 'core', 'config.mts');
 
 // The watcher script's JSON answer to command, with its warnings on stderr. stop exits 1 with its JSON when a worker was not stopped,
 // end while the watcher still polls.
@@ -2910,7 +2910,7 @@ async function compare(): Promise<{ rows: Row[]; folders: Partial<Record<AgentNa
 
   // The folder of the plugin agent's install, else the first agent's, whose config loader resolves the features and model roles.
   const loader = folders[active === 'claude' ? 'claude-code' : active] ?? Object.values(folders)[0];
-  const loaderFile = loader && join(loader, 'skills', 'workflow', 'config.mts');
+  const loaderFile = loader && join(loader, 'core', 'config.mts');
   type Resolved = { files: Record<string, string>; grades: Record<string, Record<string, Doc>>; models: Record<'build' | 'light', Doc> & { review: Doc[] }; verifier: Doc; features: Record<string, boolean> };
   const resolved = async (file: string, args: string[], options: SpawnOptions & { input?: string } = {}): Promise<Resolved> => {
     const out = await started(process.execPath, [file, ...args, '--json'], { timeout: 60_000, killSignal: 'SIGKILL', ...options });

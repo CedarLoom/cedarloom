@@ -4,15 +4,13 @@
 // agents; a corrupt one exits 1.
 // Usage: node usage-report.mts
 import { readFileSync, realpathSync } from 'node:fs';
-import { homedir } from 'node:os';
-import { isAbsolute, join } from 'node:path';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { resolveConfig } from '../skills/workflow/config.mts';
+import { resolveConfig } from '../core/config.mts';
+import { stateFolder } from '../core/state.mts';
 import { parseUsageSamples, usageReport } from './account-usage.mts';
 
-// The XDG spec ignores a relative XDG_STATE_HOME.
-const XDG = process.env['XDG_STATE_HOME'];
-const FILE = join(XDG && isAbsolute(XDG) ? XDG : join(homedir(), '.local', 'state'), 'cedarloom', 'watcher', 'usage-samples.json');
+const FILE = join(stateFolder(), 'watcher', 'usage-samples.json');
 
 const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } };
 if (isMain()) {

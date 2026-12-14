@@ -1,7 +1,7 @@
 // The agent provider of Antigravity (contract.mts): its CLI agy, its worker's command line, its usage-limit end, its usage reader
 // (`agy usage --json` with `agy models`) and its model list (`agy models`, one "<slug>\t<name>" line each).
 import { execFileSync } from 'node:child_process';
-import { program } from '../../hooks/git-program.mts';
+import { program } from '../../core/git.mts';
 import type { Account, AgentUsage, Windows, Worker, WorkerProvider } from './contract.mts';
 import { blank, call, iso, isObject, json, lastJson, LIST_MS, reading, text, unknown } from './usage.mts';
 

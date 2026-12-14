@@ -138,7 +138,7 @@ Census: every script renamed to `.mts` with no types added gives 2,376 errors wi
 
 | PR | Converts | Scripts | Lines | Type errors |
 |---|---|---|---|---|
-| 1 (merged) | Toolchain, CI step, orphan check; both copies of `hooks/ansi-c-quote` and `hooks/git-program`; workflow `ask/window`, `ask/window-file`, `role-guard` | 7 | 1,353 | 259 |
+| 1 (merged) | Toolchain, CI step, orphan check; both copies of `hooks/ansi-c-quote` and of the git program lookup; workflow `ask/window`, `ask/window-file`, `role-guard` | 7 | 1,353 | 259 |
 | 2 | Layout: the seven emitted `.mjs` files removed; `tsconfig.json` as above; imports, `hooks/claude-code.json`, tests and docs name the `.mts` files; the drift check, the `.gitattributes` lines, the skill-lint sibling skip and the reprint diff removed; `typescript-sources.mjs` rewritten as above; a `plugin-tests` job on Node.js 22.18.0; README requirement Node.js 22.18.0 or later in the 22 line, or 24.3.0 or later, with the error below it and the `node_modules` line | 0 | 0 | 0 |
 | 3 | Oxlint: config, packages and CI step; each rule the `.mts` sources break fixed in the code or off with its reason | 0 | 0 | 0 |
 | 4 | orchestration merge checks: `policy`, `merge-checks` | 2 | 87 | not counted |

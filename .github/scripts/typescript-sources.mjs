@@ -10,7 +10,6 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 
 // The plugin scripts that are still written in JavaScript (docs/typescript-plan.md, Conversion order).
 const UNCONVERTED = [
-  'plugins/cedarloom/watcher/delete-branch.mjs',
   'plugins/cedarloom/watcher/merge-checks.mjs',
   'plugins/cedarloom/watcher/merge.mjs',
   'plugins/cedarloom/watcher/policy.mjs',

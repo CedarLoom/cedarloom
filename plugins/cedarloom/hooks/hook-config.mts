@@ -12,9 +12,9 @@ export const styleBody = () => readFileSync(STYLE, 'utf8').replace(/^---\n[\s\S]
 // module that loaded comes back with it, for what it reads alone.
 export async function hookConfig(hook: string) {
   let reason: string;
-  let config: typeof import('../skills/workflow/config.mts') | undefined;
+  let config: typeof import('../core/config.mts') | undefined;
   try {
-    config = await import('../skills/workflow/config.mts');
+    config = await import('../core/config.mts');
     const settings = config.hookSettings();
     if (settings.error === undefined) return { config, settings };
     reason = settings.error;

@@ -4,12 +4,12 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
-import { homedir } from 'node:os';
-import { isAbsolute, join } from 'node:path';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { program } from './providers/session/plain.mts';
-import { hookSettings, resolveConfig, USAGE_REPO } from './skills/workflow/config.mts';
+import { hookSettings, resolveConfig, USAGE_REPO } from './core/config.mts';
+import { stateFolder } from './core/state.mts';
 import { holds, readLog } from './watcher/log.mts';
 import { fold, hoursToMerge, medians, read, rounds, score, shares, tokensKnown, total, type Shares, type Tokens } from './watcher/tasks.mts';
 
@@ -150,8 +150,7 @@ function report(args: string[]) {
   // parseArgs refuses an unknown option before any scan runs; the values pass on to scan.mts as given.
   const { values } = parseArgs({ args, options: { since: { type: 'string' }, agent: { type: 'string' }, project: { type: 'string' }, 'hash-projects': { type: 'boolean' } } });
   const scan = json('scan.mts', ['--json', ...args]) as { since: string | null };
-  const state = process.env['XDG_STATE_HOME'];
-  const dir = join(state && isAbsolute(state) ? state : join(homedir(), '.local/state'), 'cedarloom');
+  const dir = stateFolder();
   const readyFile = join(dir, 'report-ready.json');
   const known = readyTimes(readyFile);
   const before = known.size;

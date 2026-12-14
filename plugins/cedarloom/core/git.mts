@@ -1,18 +1,36 @@
-// hookFreeGit: git in a checkout that a worker shares, for the watcher and the plain, terminal and Orca session providers (docs/providers/session.md, The plain provider).
+// git found in an absolute folder of PATH, and hookFreeGit: git in a checkout that a worker shares, for the watcher and the session
+// providers (docs/providers/session.md, The plain provider).
+import { statSync } from 'node:fs';
 import { devNull } from 'node:os';
-import { gitProgram } from '../hooks/git-program.mts';
-import { OWN, partialClone, redacted, settings, sh } from './policy.mjs';
+import { delimiter, isAbsolute, join } from 'node:path';
+import { OWN, partialClone, redacted, settings, sh } from '../watcher/policy.mjs';
+
+// A program from an absolute folder of path, never by its bare name: Windows looks in the working folder, a project, first.
+export const program = (name: string, path = process.env['PATH']) =>
+  (path ?? '')
+    .split(delimiter)
+    .filter((folder) => isAbsolute(folder))
+    .map((folder) => join(folder, process.platform === 'win32' ? `${name}.exe` : name))
+    .find((file) => {
+      try {
+        return statSync(file).isFile();
+      } catch {
+        return false;
+      }
+    });
+
+export const gitProgram = () => program('git');
 
 // Settings of the repository's own config (local or worktree scope, which a worker can write) that run a command or send a fetch elsewhere, but hook.<name>, which -c turns off here.
 const RUNS = /^(?:filter\..*|merge\..*\.driver|diff\.external|diff\..*\.(?:textconv|command)|gpg(?:\..*)?\.program|gpg\.ssh\.defaultkeycommand|url\..*\.(?:insteadof|pushinsteadof)|remote\..*\.(?:uploadpack|receivepack|proxy|vcs)|protocol\.(?:.*\.)?allow|http\.(?:.*\.)?(?:proxy|sslverify|sslcainfo|sslcapath|curloptresolve)|(?:fetch|transfer)\.bundleuri|core\.(?:sshcommand|alternaterefscommand|gitproxy|askpass|pager|editor)|sequence\.editor|credential\..*|include(?:if)?\..*)$/is;
 
 // git in the project with no hook, no fsmonitor, no ext:: transport, no submodule and no lazy fetch, which a worker sharing this git directory could have configured, and in the C locale, as callers parse its output. core.hooksPath does not reach a hook that git config defines (git 2.54), so each hook.<name> is turned off as well. timeout: each git call's, in milliseconds (sh's default when undefined).
-export function hookFreeGit(project, program = gitProgram(), timeout = undefined) {
+export function hookFreeGit(project: string, program = gitProgram(), timeout: number | undefined = undefined): (...args: string[]) => string {
   if (!program) throw new Error('git is in no absolute folder of PATH');
   // core.hooksPath and core.fsmonitor of the repository's config are neutralized by these -c settings, not refused.
   // --no-optional-locks: status does not write the refreshed index, so it never holds index.lock while a worker's own git runs.
-  const run = (...args) => sh(project, program, ['--no-replace-objects', '--no-optional-locks', '-C', project, '-c', `core.hooksPath=${devNull}`, '-c', 'core.fsmonitor=false', '-c', 'protocol.ext.allow=never', '-c', 'submodule.recurse=false', ...args], timeout, { LC_ALL: 'C' });
-  return (...args) => {
+  const run = (...args: string[]) => sh(project, program, ['--no-replace-objects', '--no-optional-locks', '-C', project, '-c', `core.hooksPath=${devNull}`, '-c', 'core.fsmonitor=false', '-c', 'protocol.ext.allow=never', '-c', 'submodule.recurse=false', ...args], timeout, { LC_ALL: 'C' });
+  return (...args: string[]) => {
     // Listed before each call: the config can change between two of them. A setting written after this listing is the known window: only the -c settings hold then.
     const listed = settings(run('config', '--show-scope', '-z', '--list'));
     if (partialClone(listed)) throw new Error('git config names a promisor remote or a partial clone filter, whose lazy fetch can run a command');

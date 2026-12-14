@@ -11,8 +11,8 @@ import { closeSync, fstatSync, mkdtempSync, openSync, readSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
-import { gitProgram, program } from '../../hooks/git-program.mts';
-import { gitEnv, plainFile, preGateOf, Refused } from './config.mts';
+import { gitProgram, program } from '../../core/git.mts';
+import { gitEnv, plainFile, preGateOf, Refused } from '../../core/config.mts';
 
 const USAGE = 'usage: node gate.mts [--changed <base>] -- <gate command>';
 // A line naming an error or a failure, a node:test cross among them; a passed test's line is none, whatever its name.

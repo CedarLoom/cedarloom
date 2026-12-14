@@ -10,7 +10,7 @@
       },
       {
         "args": [
-          "skills/workflow/config.mts",
+          "core/config.mts",
           ".",
           "--hook",
           "--agent",

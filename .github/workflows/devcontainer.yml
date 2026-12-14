@@ -11,7 +11,7 @@ on:
       - 'plugins/cedarloom/providers/session/plain.mts'
       - 'plugins/cedarloom/test/devcontainer-engine.test.mjs'
       - 'plugins/cedarloom/test/git-repo.mjs'
-      - 'plugins/cedarloom/watcher/delete-branch.mjs'
+      - 'plugins/cedarloom/core/git.mts'
       - '.github/workflows/devcontainer.yml'
   pull_request:
     paths:
@@ -19,7 +19,7 @@ on:
       - 'plugins/cedarloom/providers/session/plain.mts'
       - 'plugins/cedarloom/test/devcontainer-engine.test.mjs'
       - 'plugins/cedarloom/test/git-repo.mjs'
-      - 'plugins/cedarloom/watcher/delete-branch.mjs'
+      - 'plugins/cedarloom/core/git.mts'
       - '.github/workflows/devcontainer.yml'
 
 permissions: {}

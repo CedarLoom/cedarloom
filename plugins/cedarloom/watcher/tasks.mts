@@ -4,11 +4,11 @@
 // hashed account ids only: no prompt, reply, code, path or command, apart from what a worker or its provider wrote in a reason's text.
 // Usage: node tasks.mts [--json] [--since <n>m|h|d | <date>]
 import { readFileSync, realpathSync } from 'node:fs';
-import { homedir } from 'node:os';
-import { isAbsolute, join } from 'node:path';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { hookSettings } from '../skills/workflow/config.mts';
+import { hookSettings } from '../core/config.mts';
+import { stateFolder } from '../core/state.mts';
 import { NEEDS_OWNER, NOT_PASSED, QUESTION, type Text } from './watch.mts';
 
 export type Outcome = 'merged' | 'closed' | 'failed' | 'question' | 'refused' | 'stopped' | 'timed out' | 'stalled' | 'capped' | 'limit';
@@ -187,8 +187,7 @@ export const read = (file: string): Event[] =>
 
 // The watcher's tasks.jsonl, as the watcher finds its state folder.
 export function tasksFile() {
-  const xdg = process.env['XDG_STATE_HOME'];
-  return join(xdg && isAbsolute(xdg) ? xdg : join(homedir(), '.local', 'state'), 'cedarloom', 'watcher', 'tasks.jsonl');
+  return join(stateFolder(), 'watcher', 'tasks.jsonl');
 }
 
 // --since: <n>m, <n>h, <n>d before now, or a date or time. A day its month does not have, such as 2026-02-30, is no date: Date.parse

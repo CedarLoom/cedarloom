@@ -2,16 +2,14 @@
 // status-line.json in the watcher's state folder, which `cedarloom status` writes. It reads that file alone, never GitHub.
 // Usage: node status-line.mts [<counts file>]
 import { readFileSync, realpathSync } from 'node:fs';
-import { homedir } from 'node:os';
-import { isAbsolute, join } from 'node:path';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { stateFolder } from '../core/state.mts';
 import { escaped } from './policy.mjs';
 
 // Older counts name their age.
 const STALE = 15 * 60_000;
-// The XDG spec ignores a relative XDG_STATE_HOME.
-const XDG = process.env['XDG_STATE_HOME'];
-const FILE = join(XDG && isAbsolute(XDG) ? XDG : join(homedir(), '.local', 'state'), 'cedarloom', 'watcher', 'status-line.json');
+const FILE = join(stateFolder(), 'watcher', 'status-line.json');
 
 // The line of the summary in file at now: empty while the file is absent or empty (a refresh runs); throws on any other content.
 export function statusLine(file = FILE, now = Date.now()): string {

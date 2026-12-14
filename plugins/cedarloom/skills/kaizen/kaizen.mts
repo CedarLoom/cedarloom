@@ -6,7 +6,7 @@
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { parseArgs } from 'node:util';
-import { hookSettings, LOGIN, REPO_NAME } from '../workflow/config.mts';
+import { hookSettings, LOGIN, REPO_NAME } from '../../core/config.mts';
 import { holds, readLog } from '../../watcher/log.mts';
 import { firstTry, fold, medians, read, score, since, tasksFile, total, type Task } from '../../watcher/tasks.mts';
 

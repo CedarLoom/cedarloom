@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { configFacts, resolveConfig } from '../skills/workflow/config.mts';
+import { configFacts, resolveConfig } from '../core/config.mts';
 import { filesOf, paths, pick, workerBrief } from '../watcher/ready.mts';
 import { SPEC } from './spec.mjs';
 

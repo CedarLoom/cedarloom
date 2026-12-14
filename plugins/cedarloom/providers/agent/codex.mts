@@ -13,7 +13,7 @@ import { homedir } from 'node:os';
 import { basename, join, relative } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
-import { program } from '../../hooks/git-program.mts';
+import { program } from '../../core/git.mts';
 import type { Account, AgentUsage, Windows, Worker, WorkerProvider } from './contract.mts';
 import { blank, call, converse, env, isObject, json, lastJson, LIST_MS, percent, reading, seconds, text, nextClock, unknown } from './usage.mts';
 

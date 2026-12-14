@@ -8,13 +8,13 @@
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import { accessSync, appendFileSync, closeSync, constants, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { homedir } from 'node:os';
 import { basename, delimiter, dirname, isAbsolute, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { hookFreeGit } from '../../watcher/delete-branch.mjs';
+import { hookFreeGit } from '../../core/git.mts';
+import { stateFolder } from '../../core/state.mts';
 import { repoOf } from '../../watcher/policy.mjs';
-import { PLUGIN_ID } from '../../skills/workflow/config.mts';
+import { PLUGIN_ID } from '../../core/config.mts';
 import { agent, workerOf, type Worker, type WorkerAgent } from '../agent/contract.mts';
 
 type Job = { job: string; pid: number; started: string; repo: string; worktree: string; branch: string; agent: WorkerAgent };
@@ -24,10 +24,9 @@ export type Result = { pr: string | null; summary: string | null; followUps: str
 
 export const RESULT = '.cedarloom/result.json';
 const JOB_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-// The XDG spec ignores a relative XDG_STATE_HOME.
-const STATE = process.env['XDG_STATE_HOME'];
+const STATE = stateFolder();
 // A provider's folder of job folders: session/plain, session/terminal, session/orca.
-export const stateDir = (name: string) => join(STATE && isAbsolute(STATE) ? STATE : join(homedir(), '.local', 'state'), 'cedarloom', name);
+export const stateDir = (name: string) => join(STATE, name);
 const jobsDir = () => stateDir('session/plain');
 // A job's temporary folder, the worker's TMPDIR: the usage scan finds the sessions of the external reviewers it starts there.
 const tempOf = (id: string) => join(jobsDir(), id, 'tmp');

@@ -10,10 +10,10 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'nod
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { program } from '../../hooks/git-program.mts';
+import { program } from '../../core/git.mts';
 import { AGENTS, agent, type Agent } from '../../providers/agent/contract.mts';
 import { cswapRoom } from '../../providers/agent/claude.mts';
-import { GRADES, listedModels, rank, resolveConfig } from '../workflow/config.mts';
+import { GRADES, listedModels, rank, resolveConfig } from '../../core/config.mts';
 
 // size and bench: a build candidate for the issues of one size, with the bench run that chose it.
 type Candidate = { agent: string; model: string; effort?: string; size?: string; bench?: string };

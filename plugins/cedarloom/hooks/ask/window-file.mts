@@ -3,7 +3,7 @@
 // while the mode setting started it away, {"here": true} while it started here or once the away command's off ended that away.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { hookSettings } from '../../skills/workflow/config.mts';
+import { hookSettings } from '../../core/config.mts';
 import { SESSION } from './window.mts';
 
 // One file per Claude Code process (CLAUDE_PID, which it sets for hook commands): clearing the context and compaction keep the state.

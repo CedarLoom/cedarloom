@@ -72,8 +72,8 @@ function cedarloom() {
   const git = (...args) => execFileSync('git', ['-C', source, '-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { encoding: 'utf8' });
   git('init', '-q', '-b', 'main');
   mkdirSync(join(plugin, '.claude-plugin'), { recursive: true });
-  mkdirSync(join(plugin, 'skills', 'workflow'), { recursive: true });
-  writeFileSync(join(plugin, 'skills', 'workflow', 'config.mts'), 'process.stdout.write(\'{"features":{"rules":true}}\');\n');
+  mkdirSync(join(plugin, 'core'), { recursive: true });
+  writeFileSync(join(plugin, 'core', 'config.mts'), 'process.stdout.write(\'{"features":{"rules":true}}\');\n');
   for (const version of ['one', 'two']) {
     writeFileSync(join(plugin, 'VERSION'), version);
     writeFileSync(join(plugin, '.claude-plugin', 'plugin.json'), `{"name":"cedarloom","version":"${version === 'one' ? '1.0.0' : '2.0.0'}"}\n`);
@@ -82,7 +82,7 @@ function cedarloom() {
     if (version === 'one') git('-c', 'tag.gpgSign=false', 'tag', '-a', '-m', 'v1', 'v1');
   }
   git('checkout', '-q', '-b', 'old');
-  writeFileSync(join(plugin, 'skills', 'workflow', 'config.mts'), 'console.error(\'features.bench: unknown key\'); process.exit(1);\n');
+  writeFileSync(join(plugin, 'core', 'config.mts'), 'console.error(\'features.bench: unknown key\'); process.exit(1);\n');
   git('commit', '-q', '-am', 'old');
   git('checkout', '-q', '-b', 'broken', 'main');
   writeFileSync(join(plugin, '.claude-plugin', 'plugin.json'), '{"name":\n');

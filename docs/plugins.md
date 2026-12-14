@@ -184,9 +184,9 @@ The guard reads label names, not label IDs or files: a GraphQL label mutation, a
 Every CedarLoom caller takes a subagent's or a started session's model and effort from one map of roles: the workflow's subagents, its reviewers, the workers the watcher starts and the monitor's model calls.
 
 ```sh
-node plugins/cedarloom/skills/workflow/config.mts [<project path> | [--repository <file>] [--repo <owner/repo>]] [--json | --get <key>]
-node plugins/cedarloom/skills/workflow/config.mts --repos
-node plugins/cedarloom/skills/workflow/config.mts --schema
+node plugins/cedarloom/core/config.mts [<project path> | [--repository <file>] [--repo <owner/repo>]] [--json | --get <key>]
+node plugins/cedarloom/core/config.mts --repos
+node plugins/cedarloom/core/config.mts --schema
 ```
 
 | Role | Default | Runs |
@@ -218,7 +218,7 @@ Each role takes a grade (balanced) or a candidate list (strict):
 
 - It prints the agents, each role's grade and candidates in order with the layer that set it (a monitor role no layer sets reads `as light`: the `light` role of the default, user and local layers, with its layer), the reviewers and the verifier, then the [watcher](watcher-config.md#keys)'s settings; `--json` prints `{ files, agents, grades, models, verifier, features, mode, merge, sensitivePaths, trustedAuthors, dispatchWorkflows, alerts, daysKept, pluginAgent, usage, maxWorkers, maxOpenPullRequests, workerPermissionMode, workers, session, terminalCommand, containerEngine, worktreesBesideClone, scheduleHours, sessionHours, resumeOnReply, readyIssues, priority, ownerAsk, schedules, scoring, limits, watch, featureDetails, instructions }`, where `featureDetails` gives each feature as `{ value, default, layer, model }`: its value, its default, the layer that set it and whether it calls a model, `limits` the repository's watcher limits ([Limits per scope](watcher-start-order.md#limits-per-scope)) and `ownerAsk` its level ([Owner asks](watcher-config.md#owner-asks)) when `--repo` names it, else `null`.
 - It reads four layers, later ones overriding earlier ones role by role (the reviewers: [Reviewers](#reviewers)):
-  1. `default`: `plugins/cedarloom/skills/workflow/models.json`.
+  1. `default`: `plugins/cedarloom/core/models.json`.
   2. `user`: the user config `$XDG_CONFIG_HOME/cedarloom/cedarloom.json` (`~/.config/cedarloom/cedarloom.json` when that variable is unset or not absolute, [XDG base directory spec](https://specifications.freedesktop.org/basedir-spec/latest/)), its top-level `models`.
   3. `local`: the local config, `repos["<owner/repo>"].models` of the user config. The project's owner/repo comes from `--repo`, else from its `origin` remote (in a fork's clone, the fork), read as gh reads it: an `https`, `ssh` or `git` URL or `[user@]host:path` on github.com or `GH_HOST` (an ssh alias of it included), whose path is exactly `owner/repo` (a `.git` suffix dropped). Names match without case. A project without such an origin has no local layer. With a `repos` section the lookup runs git, and a git that fails otherwise refuses it.
   4. `project`: the project config, `cedarloom.json` in the working tree, or the `--repository` file (`-` reads it from stdin), and none without either.

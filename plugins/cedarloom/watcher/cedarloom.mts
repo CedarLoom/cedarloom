@@ -11,14 +11,16 @@ import { execFile, execFileSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { appendFileSync, chmodSync, closeSync, type Dirent, existsSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, statfsSync, statSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
-import { dirname, isAbsolute, join, sep } from 'node:path';
+import { isAbsolute, join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { jobContainers, program, readJob, removeContainers, running as workerRuns, startTime } from '../providers/session/plain.mts';
 import { imageRepository } from '../providers/sandbox/devcontainer.mts';
 import { runs, type Lines, type WorkerAgent } from '../providers/agent/contract.mts';
-import { PROVIDERS, command } from '../providers/session/run.mts';
-import { hookFreeGit } from './delete-branch.mjs';
+import { PROVIDERS } from '../providers/session/run.mts';
+import { hookFreeGit } from '../core/git.mts';
+import { provider as registered } from '../core/registry.mts';
+import { stateFolder } from '../core/state.mts';
 import { burn, parseUsageSamples, resetOf, roomOf, routed, unpaused, type Usage } from './account-usage.mts';
 import { capacity, endContainers, HARD_MAX, measure, reserved } from './capacity.mts';
 import { checkStates, ownChecks, type Check } from './merge.mjs';
@@ -26,7 +28,7 @@ import { BRANCH, escaped, repoOf } from './policy.mjs';
 import { LEVELS, logger, logLines, parsed as parsedLine, readLog, rotate, stamp, type Level, type LogLevel } from './log.mts';
 import { trusts, writers } from './precheck.mjs';
 import { agentPost, byAgent } from './thread.mjs';
-import { buildFor, configFacts, hookSettings, secretUrl, type Facts } from '../skills/workflow/config.mts';
+import { buildFor, configFacts, hookSettings, secretUrl, type Facts } from '../core/config.mts';
 import { size } from '../skills/workflow/text.mts';
 import { RESOLVE, THREADS, UNRESOLVED } from '../skills/workflow/threads.mts';
 import { alertBrief, issueText, KINDS, REOPEN_DAYS, reopen, reopenText, retry, todo, triage, type Alert, type Handled, type Kind, type OpenPr, type RawAlert } from './alerts.mts';
@@ -128,14 +130,12 @@ const SELF = fileURLToPath(import.meta.url);
 // The worker brief a build worker's brief fills (ready.mts workerBrief).
 const WORKER = fileURLToPath(new URL('../instructions/worker.md', import.meta.url));
 // The config loader, run as a command for each read.
-const LOADER = fileURLToPath(new URL('../skills/workflow/config.mts', import.meta.url));
+const LOADER = fileURLToPath(new URL('../core/config.mts', import.meta.url));
 const MISHAP = fileURLToPath(new URL('../mishap.mts', import.meta.url));
 const KAIZEN = fileURLToPath(new URL('../skills/kaizen/kaizen.mts', import.meta.url));
-const WORKFLOW = join(dirname(LOADER), 'SKILL.md');
+const WORKFLOW = fileURLToPath(new URL('../skills/workflow/SKILL.md', import.meta.url));
 const COMMIT = /^[0-9a-f]{40}$/;
-// The XDG spec ignores a relative XDG_STATE_HOME.
-const XDG = process.env['XDG_STATE_HOME'];
-const DIR = join(XDG && isAbsolute(XDG) ? XDG : join(homedir(), '.local', 'state'), 'cedarloom', 'watcher');
+const DIR = join(stateFolder(), 'watcher');
 // queue.json: the owner's local issue queue (queue.mts), which the cedarloom command edits.
 const QUEUE = join(DIR, 'queue.json');
 // order.json: the last poll's starts in the start order (startAll), which the cedarloom command's queue and overview print.
@@ -365,7 +365,7 @@ export const withPr = (s: Status, pr: number): Status => (s.status === 'failed' 
 
 // The JSON of a session provider (providers/session/run.mts, docs/providers/session.md#choose-a-provider). cleanup refuses with exit 1 and still prints it.
 function provider(name: string, ...args: string[]) {
-  const [file, lead] = command(name);
+  const [file, lead] = registered('session', name);
   try { return JSON.parse(exec(file, [...lead, ...args])); } catch (e) {
     const out = (e as { status?: number; stdout?: string }).status === 1 ? (e as { stdout?: string }).stdout : undefined;
     if (out) return JSON.parse(out);
@@ -2348,7 +2348,7 @@ function endRun(job: Job & { schedule: Run }, s: Status): string {
 // A leftover run as leftover.json records it: its kind, the suite and model of a bench run and its process (pid and start time, as
 // plain.mts reads them).
 type LeftoverRun = { kind: LeftoverKind; suite: string | null; model: string | null; pid: number; started: string };
-const MODELS = fileURLToPath(new URL('../skills/workflow/models.json', import.meta.url));
+const MODELS = fileURLToPath(new URL('../core/models.json', import.meta.url));
 const BENCH = fileURLToPath(new URL('../bench.mts', import.meta.url)), SCORE = fileURLToPath(new URL('../score.mts', import.meta.url));
 // The wrapper of a leftover run, which stops it at its 7-day reset, and the last line of leftover.log, which it writes with the
 // script's exit status.

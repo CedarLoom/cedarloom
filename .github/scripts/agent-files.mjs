@@ -1,5 +1,5 @@
 // Writes the Codex, Antigravity and OpenCode files of the cedarloom plugin from its Claude Code files: the hooks of
-// hooks/claude-code.json, the agents of claude-code/agents/*.md with the model of their role in skills/workflow/models.json,
+// hooks/claude-code.json, the agents of claude-code/agents/*.md with the model of their role in core/models.json,
 // the skills OpenCode registers, the Claude Code manifest's version, and Antigravity's rule from the output style.
 // Usage: node .github/scripts/agent-files.mjs [--check]   --check: exit 1 when a committed file differs.
 // Antigravity reads agents/, rules/ and hooks.json from the plugin root alone, so its files sit there, its manifest in
@@ -23,11 +23,11 @@ const TOOLS = {
   'hooks/ask/ask.mts': { codex: null, antigravity: 'ask_question', opencode: 'question' },
 };
 // The scripts that take the agent they run on.
-const AGENT_ARG = ['skills/workflow/config.mts', 'hooks/ask/ask.mts', 'hooks/github-guard/github-guard.mts', 'hooks/working-rules.mts'];
+const AGENT_ARG = ['core/config.mts', 'hooks/ask/ask.mts', 'hooks/github-guard/github-guard.mts', 'hooks/working-rules.mts'];
 // The events the other agents get; UserPromptExpansion and SubagentStart stay with Claude Code.
 const EVENTS = ['SessionStart', 'PreToolUse'];
 // Codex cuts SessionStart context above about 2,500 tokens; the working rules and the agent notes arrive whole under this limit.
-const CONTEXT_LIMITS = { 'hooks/working-rules.mts': 4000, 'skills/workflow/config.mts': 4000 };
+const CONTEXT_LIMITS = { 'hooks/working-rules.mts': 4000, 'core/config.mts': 4000 };
 // The Antigravity and OpenCode manifests' description: the watcher runs only in Claude Code.
 const AGENT_DESCRIPTION = 'Picks the flow for each task by its risk class, sets up and maintains a repository, starts one worker per issue, adds the working rules, the GitHub guard, the away switch and the mishap log. Each feature is switched in cedarloom.json.';
 // Only Claude Code fills in ${CLAUDE_PLUGIN_ROOT}, so an agent body's link to the findings rule becomes the rule itself.
@@ -172,7 +172,7 @@ function antigravityRule() {
 
 // Every committed file: path from the plugin folder, content.
 export function files() {
-  const models = readJson(join(plugin, 'skills/workflow/models.json'));
+  const models = readJson(join(plugin, 'core/models.json'));
   const manifest = readJson(join(plugin, '.claude-plugin/plugin.json'));
   const list = agents();
   // The manifest's agents replace Claude Code's default agents/ scan, which now holds the Antigravity agents.
