@@ -1,0 +1,55 @@
+name: Dev container engine
+
+# The shared dev container images, the package cache volume and their cleanup (plugins/cedarloom/adapter/devcontainer.mts and
+# plain.mts) on Docker Engine with the dev container CLI: plugins/cedarloom/test/devcontainer-engine.test.mjs, alone, which the plugin
+# tests skip. Not a required check: a required check that the paths filter skips would stay pending.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'plugins/cedarloom/adapter/devcontainer.mts'
+      - 'plugins/cedarloom/adapter/plain.mts'
+      - 'plugins/cedarloom/test/devcontainer-engine.test.mjs'
+      - 'plugins/cedarloom/test/git-repo.mjs'
+      - 'plugins/cedarloom/watcher/delete-branch.mjs'
+      - '.github/workflows/devcontainer.yml'
+  pull_request:
+    paths:
+      - 'plugins/cedarloom/adapter/devcontainer.mts'
+      - 'plugins/cedarloom/adapter/plain.mts'
+      - 'plugins/cedarloom/test/devcontainer-engine.test.mjs'
+      - 'plugins/cedarloom/test/git-repo.mjs'
+      - 'plugins/cedarloom/watcher/delete-branch.mjs'
+      - '.github/workflows/devcontainer.yml'
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  docker:
+    if: github.repository == 'CedarLoom/cedarloom'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26.13.0
+      # Bumped by hand (.github/dependabot.yml): Dependabot does not read `run:` lines.
+      - name: Install the dev container CLI
+        run: | # zizmor: ignore[adhoc-packages] an exact version
+          npm install --global @devcontainers/cli@0.90.0 --no-audit --no-fund
+      # A selected builder that cannot read the engine's image store: the script builds on the engine's own builder all the same.
+      - name: Select a docker-container builder
+        run: docker buildx create --name container --driver docker-container --use
+      - name: Shared images, cache volume and cleanup on Docker
+        env:
+          CEDARLOOM_ENGINE_TEST: docker
+        run: node --test plugins/cedarloom/test/devcontainer-engine.test.mjs

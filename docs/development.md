@@ -52,6 +52,10 @@ The plugin boundary check (`.github/scripts/plugin-boundary.mjs`) fails when a t
 - has a hook matcher in `hooks/*.json` whose `^<prefix>:` is not the plugin's name in `.claude-plugin/plugin.json`,
 - breaks rule `orca-only-orchestration`: the name `orca` as a word or inside an identifier (cases: `plugin-boundary.test.mjs`) fails outside the orchestration parts of a plugin (`adapter/`, `watcher/`, `test/`, `skills/assistant/` and `instructions/worker.md`); the workflow, repository, rules and monitor features work without Orca.
 
+### Dev container engine
+
+`devcontainer.yml` runs on pull requests and pushes to `main` that change `plugins/cedarloom/adapter/devcontainer.mts`, `plugins/cedarloom/adapter/plain.mts`, its test or the workflow, so it is not a required check. On Docker Engine with the dev container CLI, and a `docker-container` builder selected, it runs `plugins/cedarloom/test/devcontainer-engine.test.mjs` alone: two worktrees of a single-container repository and of a Compose repository start from one [shared image](runtime-adapters.md#shared-dev-container-image) and share the package cache volume, and the adapters' cleanup and the watcher's daily cleanup remove what they should. The plugin tests skip that file. Run it against a local engine with `CEDARLOOM_ENGINE_TEST=docker node --test plugins/cedarloom/test/devcontainer-engine.test.mjs` (or `podman`): it builds, starts and removes images, containers and volumes of that engine.
+
 ### Token budget
 
 `token-budget.yml` runs on pull requests that change the files agents load (`include` in `.github/token-budget.json`: instruction files, plugin skills, agents, rules and host notes, `docs/agents/`; the README, other docs and the issue and pull request templates are not measured). It never fails on the budget. It:
