@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { containerConfig, imageKey, imageRepository } from '../adapter/devcontainer.mts';
+import { containerConfig, imageKey, imageRepository } from '../providers/sandbox/devcontainer.mts';
 
 test('devcontainer: two worktrees with the same config and lockfile share a key; a lockfile or config change makes a new one, a worktree .env does not', () => {
   const worktree = (env, lock) => {

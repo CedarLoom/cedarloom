@@ -18,12 +18,12 @@ Object.assign(process.env, { HOME: join(root, 'no-home'), XDG_DATA_HOME: join(ro
 const clone = join(root, 'mono');
 mkdirSync(clone);
 initRepo(clone)('remote', 'add', 'origin', 'https://github.com/o/mono.git');
-const adapter = join(root, 'adapter.mjs');
-writeFileSync(adapter, `const args = process.argv.slice(2);
+const provider = join(root, 'provider.mjs');
+writeFileSync(provider, `const args = process.argv.slice(2);
 console.log(JSON.stringify(args[0] === 'start' ? { job: 'job-' + args[args.indexOf('--branch') + 1].split('-').pop() } : args[0] === 'status' ? { job: args[1], status: 'running', result: null } : { job: args[1], stopped: true }));
 `);
 mkdirSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom'), { recursive: true });
-writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 2, runtime: adapter, readyIssues: { enabled: true }, watch: { repos: { 'o/mono': {
+writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 2, session: provider, readyIssues: { enabled: true }, watch: { repos: { 'o/mono': {
   path: clone, maxWorkers: 2, maxOpenPullRequests: 2, areas: { web: ['apps/web/**'], cli: { paths: ['apps/cli/**', 'packages/cli-*/**'], maxWorkers: 1 } },
 } } } }));
 

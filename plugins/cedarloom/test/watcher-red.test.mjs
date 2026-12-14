@@ -84,12 +84,12 @@ esac
 process.env.PATH = bin;
 Object.assign(process.env, { HOME: root, XDG_DATA_HOME: join(root, 'data') });
 
-// A runtime adapter: busy runs, every other job has ended with its reason.
-const runtime = join(root, 'adapter.mjs');
-writeFileSync(runtime, `const [cmd, id] = process.argv.slice(2);
+// A session provider: busy runs, every other job has ended with its reason.
+const providerScript = join(root, 'provider.mjs');
+writeFileSync(providerScript, `const [cmd, id] = process.argv.slice(2);
 console.log(JSON.stringify(cmd === 'status' ? { job: id, status: id === 'busy' ? 'running' : 'done', result: { question: null, reason: 'The failure is in a third-party service.' } } : { job: id, stopped: true }));
 `);
-const busy = { job: 'busy', runtime, repo: 'o/x', pr: 3, followUp: true, branch: 'feat/3-x', started: new Date().toISOString() };
+const busy = { job: 'busy', sessionProvider: providerScript, repo: 'o/x', pr: 3, followUp: true, branch: 'feat/3-x', started: new Date().toISOString() };
 const jobs = (list) => writeFileSync(join(dir, 'jobs.json'), JSON.stringify(list));
 const memory = (red) => ({ scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), readyWaits: new Map(), labelers: new Map(), red, empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), refused: new Set(), machine: { incident: null } });
 // The log lines of one cycle, and the gh calls it made; given, the memory of an earlier cycle of the same watcher run.
@@ -116,7 +116,7 @@ test('watcher red default branch: the fix of a red default branch comes first in
 });
 
 test('watcher red default branch: a fix worker that ended without a pull request leaves the owner issue with needs-owner and its reason, and no second worker starts for that commit', () => {
-  jobs([busy, { job: 'fix', runtime, repo: 'o/r', branch: 'cedarloom/red-bbbbbbb', red: RED, issue: 4, started: new Date().toISOString() }]);
+  jobs([busy, { job: 'fix', sessionProvider: providerScript, repo: 'o/r', branch: 'cedarloom/red-bbbbbbb', red: RED, issue: 4, started: new Date().toISOString() }]);
   const { lines, gh } = run(new Map());
   const edit = gh.split('\n').find((l) => l.startsWith('issue edit 4 -R o/r '));
   assert.match(edit, /--add-label needs-owner/);

@@ -1,4 +1,4 @@
-// hookFreeGit: git in a checkout that a worker shares, for the watcher and the plain, terminal and Orca runtimes (docs/runtime-adapters.md, The plain adapter).
+// hookFreeGit: git in a checkout that a worker shares, for the watcher and the plain, terminal and Orca session providers (docs/providers/session.md, The plain provider).
 import { devNull } from 'node:os';
 import { gitProgram } from '../hooks/git-program.mts';
 import { OWN, partialClone, redacted, settings, sh } from './policy.mjs';

@@ -56,7 +56,7 @@ In depth: [The default flow](../../docs/workflow.md#the-default-flow), [The crit
 | Role | Does |
 |---|---|
 | You (the owner) | choose the work; own releases, settings, secrets and every merge the watcher does not make |
-| Worker | a session, started in the configured runtime, that builds one issue in its own worktree and opens the pull request |
+| Worker | a session, started through the configured session provider, that builds one issue in its own worktree and opens the pull request |
 | Reviewer | fresh review subagents in each build or fix session |
 | Watcher | a background process on your computer. It follows up on pull requests, merges by its rules, cleans up finished workers and reads security alerts. Where you switch them on, it also builds issues you mark ready and runs scheduled audits. |
 
@@ -118,7 +118,7 @@ Each term of CedarLoom has one meaning, given here. Other pages link to this one
 
 | Term | Meaning |
 |---|---|
-| Worker | A Claude Code, Codex or Antigravity session started in a runtime. It builds one issue, or fixes one pull request or security alert, in its own worktree, and opens or updates the pull request. |
+| Worker | A Claude Code, Codex or Antigravity session started through a session provider. It builds one issue, or fixes one pull request or security alert, in its own worktree, and opens or updates the pull request. |
 | Assistant | The skill `/cedarloom:assistant`, which any Claude Code, Codex, Antigravity or OpenCode session can load. It reports the watcher's state, files issues you ask for and marks an issue ready on your word. It starts no worker itself. |
 | Subagent | A helper agent a session starts for one check or lookup: review, recheck, verify or research. It sees only its brief and the code. |
 | Ready issue | An open issue with the ready label, `readyIssues.label` (default `cl:ready`), added by someone with write access. Where `readyIssues` is on, the watcher starts a worker for it. |
@@ -138,19 +138,18 @@ Each term of CedarLoom has one meaning, given here. Other pages link to this one
 | Machine incident | The time from a failed machine check to the first poll on which that check passes and no check fails. It sends a notification at its start and its recovery, and the watcher starts no worker meanwhile. |
 | Pause | A repository in `watch.paused` stays watched, but nothing starts or merges there until `cedarloom resume`. |
 
-### Runtimes
+### Session providers
 
 | Term | Meaning |
 |---|---|
-| Runtime | What hosts a worker's session: `plain` (headless), `terminal` (a window) or Orca. The user config's `runtime` picks one for every worker. |
-| Adapter | The thin command that starts, watches, stops and cleans up workers in one runtime. `plain`, `terminal` and `orca` ship in the plugin, and `runtime` picks one ([contract](../../docs/runtime-adapters.md)). |
+| Session provider | The thin command that starts, watches, stops and cleans up workers: `plain` (headless), `terminal` (a window) or `orca` (the Orca app). All three ship in the plugin, and the user config's `session` picks one for every worker ([contract](../../docs/providers/session.md)). |
 | `cedarloom` command | The `@cedarloom/cli` package on npm: starts, stops and steers the watcher and edits the user config from any terminal. It sets up no repository: that stays the `/cedarloom:setup` skill ([commands](../../cli/README.md)). |
 
 ### Config and trust
 
 | Term | Meaning |
 |---|---|
-| User config | `cedarloom.json` in `$XDG_CONFIG_HOME/cedarloom` (`~/.config/cedarloom`): your settings for this computer. Only it holds the user-only keys such as `runtime`, `maxWorkers` and `watch`. |
+| User config | `cedarloom.json` in `$XDG_CONFIG_HOME/cedarloom` (`~/.config/cedarloom`): your settings for this computer. Only it holds the user-only keys such as `session`, `maxWorkers` and `watch`. |
 | Repo config | The settings of one repository: the project config (`cedarloom.json`), shared with everyone, or the local `repos["<owner/repo>"]` section of the user config, yours alone ([settings](/settings)). |
 | Sensitive paths | Files the watcher never merges a change to: a built-in list (`.github/workflows`, `cedarloom.json`, `.claude` and more) plus your `sensitivePaths`. |
 | Trusted text | Text by the repository owner, a member or collaborator with write access, or a login in `trustedAuthors`. Only it reaches a worker or is acted on; agent text never counts. |
