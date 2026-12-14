@@ -23,7 +23,7 @@ export const NAMES = {
 
 // The files only one host loads, from the plugin folder.
 const OWN = {
-  claude: ['hosts/claude.md', 'instructions/style.md', 'instructions/worker.md', 'claude-code/agents'],
+  claude: ['hosts/claude-code.md', 'instructions/style.md', 'instructions/worker.md', 'claude-code/agents'],
   codex: ['hosts/codex.md', 'codex/agents'],
   antigravity: ['hosts/antigravity.md', 'agents', 'rules'],
   opencode: ['hosts/opencode.md', 'opencode/agents'],

@@ -18,7 +18,7 @@
     "files": {
       "plugins/cedarloom/instructions/project.md": 600,
       "plugins/cedarloom/instructions/global.md": 1100,
-      "plugins/cedarloom/hosts/claude.md": 300,
+      "plugins/cedarloom/hosts/claude-code.md": 300,
       "plugins/cedarloom/hosts/codex.md": 300,
       "plugins/cedarloom/hosts/antigravity.md": 300,
       "plugins/cedarloom/hosts/opencode.md": 300,
