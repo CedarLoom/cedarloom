@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join, relative, resolve } from 'node:path';
@@ -35,6 +35,9 @@ test('cli: each command parses to its arguments, and a wrong one is refused', ()
     [['setup'], { name: 'setup', path: process.cwd(), yes: false }],
     [['setup', '--yes', 'repo'], { name: 'setup', path: resolve('repo'), yes: true }],
     [['setup', '--agents', 'codex,agy'], { name: 'setup', path: process.cwd(), yes: false, agents: ['codex', 'agy'] }],
+    [['setup', 'repo', '--yes', '--agents', 'claude'], { name: 'setup', path: resolve('repo'), yes: true, agents: ['claude'] }],
+    [['setup', '--plan', 'plan.json', '--agents', 'claude'], { name: 'setup', path: process.cwd(), yes: false, agents: ['claude'], plan: resolve('plan.json') }],
+    [['setup', '--apply', 'plan.json'], { name: 'setup', path: process.cwd(), yes: false, apply: resolve('plan.json') }],
     [['todo', '--script', 'todo.sh'], { name: 'todo', json: false, refresh: false, script: resolve('todo.sh') }],
     [['todo', '--refresh', '--json'], { name: 'todo', json: true, refresh: true }],
     [['todo', '--script', 'todo.sh', '--refresh'], { name: 'todo', json: false, refresh: true, script: resolve('todo.sh') }],
@@ -65,7 +68,7 @@ test('cli: each command parses to its arguments, and a wrong one is refused', ()
     [['config', 'set', 'watch.repos.o/site.priority.io.path', '/srv/site'], { name: 'config set', scope: 'user', key: ['watch', 'repos', 'o/site.priority.io', 'path'], value: '/srv/site' }],
     [['config', 'set', 'watch.repos.o/site.github.io.enabled', 'false'], { name: 'config set', scope: 'user', key: ['watch', 'repos', 'o/site.github.io', 'enabled'], value: false }],
   ]) assert.deepEqual(parse(argv), command, argv.join(' '));
-  for (const argv of [[], ['begin'], ['logs', '-f', '--json'], ['logs', '--json', '--json'], ['logs', '--level', 'warn'], ['start', 'now'], ['pause'], ['pause', 'acme'], ['pause', 'o/r.git'], ['merge', 'yes', 'o/r'], ['watch', 'remove', 'o/r', 'path'], ['watch', 'list', 'acme'], ['config', 'set', 'a..b', '1'], ['config', 'set', '__proto__.maxWorkers', '1'], ['config', 'set', 'merge'], ['config', 'set', '--scope', 'team', 'merge', 'true'], ['config', 'set', '--scope', 'local', 'merge'], ['config', 'set', '--scope'], ['watch', 'add', 'o/r', ''], ['logs', '-n'], ['logs', '-n', '-5'], ['logs', '-x'], ['doctor', '--yaml'], ['doctor', '--json', '--json'], ['todo', '--script'], ['todo', '--json', '--script', 'f'], ['todo', '--refresh', '--refresh'], ['todo', '--check', 'merge', 'o/r#1', '--refresh'], ['report', '3w'], ['report', '--project', '--hash-projects'], ['report', '--json', '--json'], ['queue', 'add', 'o/r'], ['queue', 'move', 'o/r#1'], ['queue', 'add', 'o/r#1', '0'], ['queue', 'list'], ['tasks', '--since'], ['tasks', '--yaml'], ['lint', 'a', 'b'], ['lint', '--yaml'], ['lint', '--json', '--json'], ['lint', ''], ['setup', 'a', 'b'], ['setup', '--yes', '--yes'], ['setup', '-y'], ['setup', '--agents'], ['setup', '--agents', 'claude,vim'], ['setup', '--agents', 'claude', '--agents', 'codex'], ['list', '--yaml'], ['cap', 'o/r#5'], ['cap', 'o/r', '1000'], ['cap', 'o/r#5', 'x3'], ['cap', 'o/r#5', '0'], ['ready'], ['ready', 'o/r'], ['ready', 'o/r#5', 'x'], ['issue', 'new', 'o/r'], ['issue', 'new', 'o/r#5', 'f'], ['issue', 'add', 'o/r', 'f'], ['issue', 'new', 'o/r', 'f', 'g']]) {
+  for (const argv of [[], ['begin'], ['logs', '-f', '--json'], ['logs', '--json', '--json'], ['logs', '--level', 'warn'], ['start', 'now'], ['pause'], ['pause', 'acme'], ['pause', 'o/r.git'], ['merge', 'yes', 'o/r'], ['watch', 'remove', 'o/r', 'path'], ['watch', 'list', 'acme'], ['config', 'set', 'a..b', '1'], ['config', 'set', '__proto__.maxWorkers', '1'], ['config', 'set', 'merge'], ['config', 'set', '--scope', 'team', 'merge', 'true'], ['config', 'set', '--scope', 'local', 'merge'], ['config', 'set', '--scope'], ['watch', 'add', 'o/r', ''], ['logs', '-n'], ['logs', '-n', '-5'], ['logs', '-x'], ['doctor', '--yaml'], ['doctor', '--json', '--json'], ['todo', '--script'], ['todo', '--json', '--script', 'f'], ['todo', '--refresh', '--refresh'], ['todo', '--check', 'merge', 'o/r#1', '--refresh'], ['report', '3w'], ['report', '--project', '--hash-projects'], ['report', '--json', '--json'], ['queue', 'add', 'o/r'], ['queue', 'move', 'o/r#1'], ['queue', 'add', 'o/r#1', '0'], ['queue', 'list'], ['tasks', '--since'], ['tasks', '--yaml'], ['lint', 'a', 'b'], ['lint', '--yaml'], ['lint', '--json', '--json'], ['lint', ''], ['setup', 'a', 'b'], ['setup', '--yes', '--yes'], ['setup', '-y'], ['setup', '--agents'], ['setup', '--agents', 'claude,vim'], ['setup', '--agents', 'claude', '--agents', 'codex'], ['setup', '--apply', 'p.json', '--yes'], ['setup', '--apply', 'p.json', 'repo'], ['setup', '--plan'], ['list', '--yaml'], ['cap', 'o/r#5'], ['cap', 'o/r', '1000'], ['cap', 'o/r#5', 'x3'], ['cap', 'o/r#5', '0'], ['ready'], ['ready', 'o/r'], ['ready', 'o/r#5', 'x'], ['issue', 'new', 'o/r'], ['issue', 'new', 'o/r#5', 'f'], ['issue', 'add', 'o/r', 'f'], ['issue', 'new', 'o/r', 'f', 'g']]) {
     assert.throws(() => parse(argv), Error, argv.join(' '));
   }
 });
@@ -131,6 +134,65 @@ function inRepository(env) {
   for (const args of [['init', '--quiet'], ['remote', 'add', 'origin', 'https://github.com/Acme/Site.git']]) assert.equal(spawnSync('git', ['-C', folder, ...args]).status, 0);
   return { folder, project: join(folder, 'cedarloom.json'), set: (...args) => spawnSync(process.execPath, [CLI, 'config', 'set', ...args], { cwd: folder, env, encoding: 'utf8' }) };
 }
+
+test('cli: config schema scopes: each key names the scopes config set writes it in, and its security or merging effect', () => {
+  const { cli } = setup('{}');
+  const out = cli('config', 'schema', '--json');
+  assert.equal(out.status, 0, out.stderr);
+  const { properties } = JSON.parse(out.stdout);
+  const features = properties.features.properties;
+  assert.deepEqual(properties.workerPermissionMode['x-scopes'], ['user']);
+  assert.deepEqual(properties.merge['x-scopes'], ['user', 'local', 'project']);
+  assert.deepEqual(properties.priority['x-scopes'], ['project']);
+  assert.deepEqual([features.guard['x-scopes'], features.guard['x-on-only']], [['user', 'local', 'project'], true]);
+  assert.deepEqual([features.kaizen['x-scopes'], features.kaizen['x-on-only']], [['user'], undefined]);
+  const effect = (f) => f['x-effect'];
+  assert.deepEqual([features.guard, properties.workerPermissionMode, properties.allowRemovals, properties.preGate, properties.merge, properties.ownerAsk].map(effect), [['security'], ['security'], ['security'], ['security'], ['merging'], ['merging']]);
+  // features and repos carry the effects of what they hold.
+  assert.deepEqual([properties.features, properties.repos].map(effect), [['security'], ['security', 'merging']]);
+  assert.equal(effect(properties.mode), undefined);
+});
+
+test('cli: config schema matches config set: each key and feature takes a value of its form exactly in the scopes it names, and a project config only turns an on-only feature on', async () => {
+  const { cli } = setup('{}');
+  const schema = JSON.parse(cli('config', 'schema', '--json').stdout);
+  const resolved = (form) => (form.$ref ? resolved(form.$ref.slice(2).split('/').reduce((o, k) => o[k], schema)) : form);
+  const sample = (given) => {
+    const form = resolved(given);
+    if (form.default !== undefined) return form.default;
+    if (form.enum) return form.enum[0];
+    if (form.anyOf) return sample(form.anyOf[0]);
+    return { object: {}, array: Array.from({ length: form.minItems ?? 0 }, () => sample(form.items)), string: 'x', boolean: false, integer: form.minimum }[form.type];
+  };
+  const SCOPES = ['user', 'local', 'project'];
+  const cases = [
+    ...Object.entries(schema.properties).flatMap(([key, form]) => SCOPES.map((scope) => ({ key, scope, value: sample(scope === 'project' && form['x-project'] ? form['x-project'] : form), ok: form['x-scopes'].includes(scope) }))),
+    ...Object.entries(schema.properties.features.properties).flatMap(([name, form]) => [
+      ...SCOPES.map((scope) => ({ key: `features.${name}`, scope, value: true, ok: form['x-scopes'].includes(scope) })),
+      ...(form['x-on-only'] ? [{ key: `features.${name}`, scope: 'project', value: false, ok: false }] : []),
+    ]),
+  ];
+  // Each call in a fresh user config and repository: a write would change what the next one is checked against.
+  const run = ({ key, scope, value }) => {
+    const { env } = setup('{}');
+    const { folder } = inRepository(env);
+    return new Promise((done) => {
+      const child = spawn(process.execPath, [CLI, 'config', 'set', '--scope', scope, key, JSON.stringify(value)], { cwd: folder, env });
+      let stderr = '';
+      child.stderr.on('data', (d) => { stderr += d; });
+      child.on('close', (status) => done({ status, stderr }));
+    });
+  };
+  const results = [];
+  for (let i = 0; i < cases.length; i += 8) results.push(...await Promise.all(cases.slice(i, i + 8).map(run)));
+  // A refusal of the key in that scope, never of the value.
+  const REFUSED = /unknown key|user-only|user config only|set it in the user or local config|only the user config may set it|may only turn a feature on/;
+  const wrong = cases.flatMap((c, i) => {
+    const { status, stderr } = results[i];
+    return (c.ok ? status === 0 : status !== 0 && REFUSED.test(stderr)) ? [] : [`${c.scope} ${c.key} ${JSON.stringify(c.value)}: exit ${status} ${stderr.trim()}`];
+  });
+  assert.deepEqual(wrong, []);
+});
 
 test('cli: config set scope project writes the repository\'s cedarloom.json, and scope local the user config\'s entry of its origin, case aside', () => {
   const { file, env } = setup('{\n  "repos": {\n    "acme/site": {\n      "merge": true\n    }\n  }\n}\n');
@@ -225,6 +287,45 @@ else { console.error('HTTP 404: Not Found'); process.exit(1); }
   assert.match(again.stdout, /nothing to change/);
   assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), { agents: ['claude', 'antigravity'], watch: { owners: {}, repos: { 'Acme/Site': { path: folder } } } });
   assert.equal(creates().length, 9);
+});
+
+test('cli: setup --apply applies the plan --plan saved only while a new plan is the same, without asking', () => {
+  const { home, file, env } = setup('{"agents":["claude"]}\n');
+  const { folder } = inRepository(env);
+  const bin = join(home, 'bin');
+  mkdirSync(bin);
+  symlinkSync(process.env.PATH.split(delimiter).map((f) => join(f, 'git')).find((f) => existsSync(f)), join(bin, 'git'));
+  writeFileSync(join(bin, 'claude'), '#!/bin/sh\necho 2.1.345\n', { mode: 0o755 });
+  // The repository's labels are the lines of the file labels; gh label create adds one.
+  const existing = join(home, 'labels');
+  const all = ['cl:deferred', 'cl:follow-up', 'cl:from-backlog', 'cl:needs-human', 'cl:plan-accepted', 'cl:removal-ok', 'cl:triage', 'cl:uncapped', 'needs-owner', 'cl:plan'];
+  writeFileSync(existing, all.filter((l) => l !== 'cl:triage').join('\n'));
+  writeFileSync(join(bin, 'gh'), `#!${process.execPath}
+const { appendFileSync, readFileSync } = require('node:fs');
+const args = process.argv.slice(2);
+const names = () => readFileSync(${JSON.stringify(existing)}, 'utf8').split('\\n').filter(Boolean);
+if (args[0] === 'label' && args[1] === 'list') console.log(JSON.stringify(names().map((name) => ({ name }))));
+else if (args[0] === 'label' && args[1] === 'create') appendFileSync(${JSON.stringify(existing)}, '\\n' + args.at(-1));
+else { console.error('HTTP 404: Not Found'); process.exit(1); }
+`, { mode: 0o755 });
+  // The watch entry is in the user config, so the labels are the whole plan.
+  writeFileSync(file, JSON.stringify({ agents: ['claude'], watch: { repos: { 'Acme/Site': { path: folder } } } }));
+  const run = (...args) => spawnSync(process.execPath, [CLI, 'setup', ...args], { env: { ...env, PATH: bin }, encoding: 'utf8', cwd: folder });
+  const plan = join(home, 'plan.json');
+  const planned = run(folder, '--agents', 'claude', '--plan', plan);
+  assert.equal(planned.status, 0, planned.stderr);
+  assert.match(planned.stdout, /^ {2}cl:triage/m);
+  // Another actor removes needs-owner: the new plan differs, so nothing is applied.
+  writeFileSync(existing, all.filter((l) => l !== 'cl:triage' && l !== 'needs-owner').join('\n'));
+  const changed = run('--apply', plan);
+  assert.equal(changed.status, 1, changed.stdout);
+  assert.match(changed.stderr, /differs from the plan in/);
+  assert.ok(!readFileSync(existing, 'utf8').includes('cl:triage'));
+  // The approved plan again: it applies without a question.
+  writeFileSync(existing, all.filter((l) => l !== 'cl:triage').join('\n'));
+  const applied = run('--apply', plan);
+  assert.equal(applied.status, 0, applied.stderr);
+  assert.deepEqual(readFileSync(existing, 'utf8').split('\n').filter(Boolean).sort(), [...all].sort());
 });
 
 test('cli: setup writes nothing when the user config changed between its plan and its apply', () => {
