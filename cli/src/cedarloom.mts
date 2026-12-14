@@ -1069,7 +1069,7 @@ function logs(follow: boolean, lines: number) {
 // read it (null: not read) and its cap in force (null: none); active and waits: its run's active time and its waits per cause until
 // the list, in minutes; lastProgress: when a poll last saw progress (null: none).
 type Metrics = Record<string, { used: number | null; cap: number | null }>;
-export type Job = { repo: string; pr?: number; followUp?: true; alerts?: string[]; red?: string; issue?: number; schedule?: string; sessionProvider: string; started: string; status: string; job: string; metrics: Metrics; active: number; waits: Record<string, number>; lastProgress: string | null };
+export type Job = { repo: string; pr?: number; followUp?: true; alerts?: string[]; red?: string; issue?: number; schedule?: string; sessionProvider: string; branch: string; worktree: string | null; started: string; status: string; job: string; metrics: Metrics; active: number; waits: Record<string, number>; lastProgress: string | null };
 // Each metric as the tables name it.
 const NAMES: Record<string, string> = { tokens: 'tokens', outputTokens: 'output tokens', minutes: 'active minutes' };
 // A running job's use of each metric against its cap, as tokens 152k of 2000k or active minutes 40 of 90; - for another, or one with neither.
@@ -2372,7 +2372,51 @@ const TODO_KINDS: Kind[] = [
     open: async (t) => { const n = watcherNotes().get(t.toLowerCase()); return n?.hold === 'owner' ? n.text : null; },
     page: async (t) => /https:\/\/[^\s,]+/.exec(watcherNotes().get(t.toLowerCase())?.text ?? '')?.[0] ?? '',
   },
+  {
+    // An open issue that waits for the owner's answer, with its page.
+    id: 'owner-issue', targets: (notRead) => (listedIssues ??= readOwnerIssues(notRead)),
+    open: async (t) => {
+      const [, , issue] = await issueOf(t);
+      const on = OWNER_ISSUE_LABELS.filter((l) => issue.labels.includes(l));
+      return issue.state === 'OPEN' && on.length ? printable(`labelled ${on.join(', ')}: ${issue.title}`) : null;
+    },
+    page: async (t) => { const [repo, n] = await issueOf(t); return `https://github.com/${repo}/issues/${n}`; },
+  },
 ];
+
+// The labels of an issue that waits for the owner.
+const OWNER_ISSUE_LABELS = ['needs-owner', 'cl:needs-human'];
+type Issue = { title: string; state: string; labels: string[] };
+// Issues by owner/repo#number: the listing's, read once per run.
+const issues = new Map<string, Issue>();
+let listedIssues: Promise<string[]> | undefined;
+// The open issues of the watched repositories labelled with one of OWNER_ISSUE_LABELS, newest first, in the repositories' order: one
+// GraphQL query per 50 repositories (eachRepository). A repository not read is named to notRead and left out.
+// shortcut: the newest 100 such issues of a repository, page when one holds more.
+async function readOwnerIssues(notRead: (text: string) => void): Promise<string[]> {
+  const repos = await watchedRepos(await resolving());
+  type Node = { number: number; title: string; state: string; labels: { nodes: { name: string }[] } };
+  const byRepo = new Map<string, string[]>();
+  await eachRepository<{ issues: { nodes: Node[] } }>(repos, () => `issues(states: OPEN, labels: ${JSON.stringify(OWNER_ISSUE_LABELS)}, first: 100, orderBy: { field: CREATED_AT, direction: DESC }) { nodes { number title state labels(first: 100) { nodes { name } } } }`, (repo, answer, error) => {
+    if (!answer) return notRead(`${repo}: owner issues not read: ${error}`);
+    byRepo.set(repo, answer.issues.nodes.map((i) => {
+      const target = `${repo}#${i.number}`;
+      issues.set(target, { title: i.title, state: i.state, labels: i.labels.nodes.map((l) => l.name.toLowerCase()) });
+      return target;
+    }));
+  });
+  return repos.flatMap((repo) => byRepo.get(repo) ?? []);
+}
+// An issue as owner/repo#number: the listing's, or the one the script checks.
+async function issueOf(target: string): Promise<[string, number, Issue]> {
+  const m = /^(.+)#(\d+)$/.exec(target);
+  if (!m?.[1] || !REPO.test(m[1])) throw new Usage(`not an issue as owner/repo#number: ${target}`);
+  const repo = m[1], n = Number(m[2]);
+  const listed = issues.get(target);
+  if (listed) return [repo, n, listed];
+  const read = JSON.parse(await ghAsync('issue', 'view', String(n), '-R', repo, '--json', 'title,state,labels')) as { title: string; state: string; labels: { name: string }[] };
+  return [repo, n, { title: read.title, state: read.state, labels: read.labels.map((l) => l.name.toLowerCase()) }];
+}
 
 // Every kind of kinds and target reads at once; the steps keep the order of TODO_KINDS and of each kind's targets.
 async function openSteps(notRead = warn, refresh = false, kinds = TODO_KINDS): Promise<Step[]> {
@@ -2755,7 +2799,7 @@ function overview(since: number) {
     waits = Object.fromEntries(CAUSES.map((c) => [c, Math.round(ended.reduce((s, t) => s + t.waits[c], 0) * 100) / 100])) as Record<TaskWaitCause, number>;
   } catch (e) { warn(`task waits not read: ${(e as Error).message}`); }
 
-  const inProgressJobs = jobs.map((j) => ({ kind: kindOf(j), repo: j.repo, numbers: numbersOf(j), titles: numbersOf(j).map((n) => lookup(j.repo)?.[`n${n}`]?.title ?? ''), ...(j.schedule ? { schedule: j.schedule } : {}), ...(j.alerts ? { alerts: j.alerts } : {}), sessionProvider: j.sessionProvider, started: j.started, status: j.status, job: j.job, metrics: j.metrics, active: j.active, waits: j.waits, lastProgress: j.lastProgress }));
+  const inProgressJobs = jobs.map((j) => ({ kind: kindOf(j), repo: j.repo, numbers: numbersOf(j), titles: numbersOf(j).map((n) => lookup(j.repo)?.[`n${n}`]?.title ?? ''), ...(j.schedule ? { schedule: j.schedule } : {}), ...(j.alerts ? { alerts: j.alerts } : {}), sessionProvider: j.sessionProvider, branch: j.branch, worktree: j.worktree, started: j.started, status: j.status, job: j.job, metrics: j.metrics, active: j.active, waits: j.waits, lastProgress: j.lastProgress }));
   // Once its repository was read, a hold on an issue or pull request that is no longer open (or no longer found: deleted or
   // transferred), or on a default branch no longer red, is over; a repository not read keeps its holds.
   const over = (l: Note) => {

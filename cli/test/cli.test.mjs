@@ -581,7 +581,7 @@ test('cli: update names a worker or scheduled run that runs or waits for an answ
 
 // The sh case line of a gh whose GraphQL query (api graphql -f) answers each repository it names with its open pull requests in open
 // (by owner/repo, as gh pr view prints them) on one page, or with each pull request it names by number, each check's run with its head
-// repository in heads (by run id) as its branch.
+// repository in heads (by run id) as its branch; a query of issues finds none.
 function graphqlCase(bin, open, heads) {
   writeFileSync(join(bin, 'graphql.mjs'), `const open = ${JSON.stringify(open)}, heads = ${JSON.stringify(heads)};
 const query = process.argv.find((a) => a.startsWith('query=')) ?? '';
@@ -597,7 +597,7 @@ for (const part of query.split(/(?=r\\d+: repository\\()/)) {
   if (!alias) continue;
   const list = open[owner + '/' + name] ?? [];
   const numbers = [...part.matchAll(/p(\\d+): pullRequest\\(number: \\d+\\)/g)].map((m) => Number(m[1]));
-  data[alias] = numbers.length ? Object.fromEntries(numbers.map((n) => [\`p\${n}\`, node(list.find((pr) => pr.number === n))])) : { pullRequests: { nodes: list.map(node), pageInfo: { hasNextPage: false, endCursor: null } } };
+  data[alias] = part.includes('issues(') ? { issues: { nodes: [] } } : numbers.length ? Object.fromEntries(numbers.map((n) => [\`p\${n}\`, node(list.find((pr) => pr.number === n))])) : { pullRequests: { nodes: list.map(node), pageInfo: { hasNextPage: false, endCursor: null } } };
 }
 console.log(JSON.stringify({ data }));
 `);
@@ -753,6 +753,41 @@ test('cli: status names bypass while the user config sets it, which config set w
   assert.equal(set.status, 0, set.stderr);
   assert.equal(JSON.parse(readFileSync(file, 'utf8')).ownerAsk, 'bypass');
   assert.ok(status().includes('ownerAsk: bypass'));
+});
+
+test('cli: todo lists owner issues: each open needs-owner or cl:needs-human issue of a watched repository with its page, read together', () => {
+  const { home, cli } = setup(JSON.stringify({ watch: { repos: { 'o/b': { path: '/tmp/o-b' }, 'o/a': { path: '/tmp/o-a' } } } }));
+  const bin = join(home, 'bin');
+  mkdirSync(bin);
+  const issue = (number, title, labels, state = 'OPEN') => ({ number, title, state, labels: { nodes: labels.map((name) => ({ name })) } });
+  const open = { 'o/a': [issue(2, 'Which name?', ['cl:needs-human'])], 'o/b': [issue(5, 'Pick a plan', ['needs-owner', 'bug'])] };
+  // One query reads the issues of both repositories; the pull request listing finds none.
+  writeFileSync(join(bin, 'graphql.mjs'), `import { appendFileSync } from 'node:fs';
+const open = ${JSON.stringify(open)};
+const query = process.argv.find((a) => a.startsWith('query=')) ?? '';
+const data = {};
+for (const [, alias, owner, name] of query.matchAll(/(r\\d+): repository\\(owner: "([^"]+)", name: "([^"]+)"\\)/g)) {
+  data[alias] = query.includes('issues(') ? { issues: { nodes: open[owner + '/' + name] ?? [] } } : { pullRequests: { nodes: [], pageInfo: { hasNextPage: false, endCursor: null } } };
+}
+if (query.includes('issues(')) appendFileSync(${JSON.stringify(join(home, 'issue-queries'))}, 'q\\n');
+console.log(JSON.stringify({ data }));
+`);
+  writeFileSync(join(bin, 'gh'), `#!/bin/sh
+case "$1 $2 $3" in
+  "api graphql -f") exec '${process.execPath}' '${join(bin, 'graphql.mjs')}' "$@";;
+  "issue view 2") echo '${JSON.stringify({ title: 'Which name?', state: 'CLOSED', labels: [{ name: 'cl:needs-human' }] })}';;
+  *) exit 1;;
+esac
+`, { mode: 0o755 });
+  const run = cli.env({ PATH: `${bin}:/usr/bin:/bin` });
+  const steps = JSON.parse(run('todo', '--json').stdout).steps.filter((s) => s.kind === 'owner-issue');
+  assert.deepEqual(steps, [
+    { kind: 'owner-issue', target: 'o/b#5', reason: 'labelled needs-owner: Pick a plan', page: 'https://github.com/o/b/issues/5' },
+    { kind: 'owner-issue', target: 'o/a#2', reason: 'labelled cl:needs-human: Which name?', page: 'https://github.com/o/a/issues/2' },
+  ]);
+  assert.equal(readFileSync(join(home, 'issue-queries'), 'utf8'), 'q\n');
+  // The script's check reads the issue again: closed since, it is done.
+  assert.equal(run('todo', '--check', 'owner-issue', 'o/a#2').stdout.trim(), 'done: no longer open');
 });
 
 test('cli: todo names the unmet ruleset rule and the unresolved review threads of a blocked needs-owner pull request', () => {
@@ -1010,6 +1045,19 @@ test('cli: overview joins the watcher\'s jobs, notes and needs-owner reasons wit
   assert.match(text.stdout, /^host +2 +3\+1\/20\nrepo o\/r +2\/2 +3\+1\/5$/m);
   assert.match(text.stdout, /^o\/r +2 +1 +.+ ago$/m);
   for (const line of text.stdout.split('\n')) assert.ok(line.replace(/ *(https:\/\/\S+|URL)$/, '').length <= 80, line);
+});
+
+test('cli: overview names the worktree and branch of each running job, null before its status names a worktree', () => {
+  const { home, cli } = setup(JSON.stringify({ watch: { repos: { 'o/r': { path: '/tmp/o-r' } } } }));
+  const state = join(home, 'state', 'cedarloom', 'watcher');
+  mkdirSync(state, { recursive: true });
+  const job = (fields) => ({ sessionProvider: 'plain', repo: 'o/r', started: '2026-12-09T08:00:00.000Z', ...fields });
+  writeFileSync(join(state, 'jobs.json'), JSON.stringify([job({ job: 'b1', issue: 7, branch: 'feat/7-x', worktree: '/work/o-r/feat-7-x' }), job({ job: 'f1', pr: 3, followUp: true, branch: 'fix/3-y' })]));
+  const bin = join(home, 'bin');
+  mkdirSync(bin);
+  writeFileSync(join(bin, 'gh'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
+  const o = JSON.parse(cli.env({ PATH: `${bin}:/usr/bin:/bin` })('overview', '--json').stdout);
+  assert.deepEqual(o.inProgress.map((j) => [j.job, j.branch, j.worktree]), [['b1', 'feat/7-x', '/work/o-r/feat-7-x'], ['f1', 'fix/3-y', null]]);
 });
 
 test('cli: overview waits: --json sums the waits by cause of the tasks that ended within --since', () => {

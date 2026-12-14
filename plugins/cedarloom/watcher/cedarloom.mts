@@ -4081,7 +4081,7 @@ function metricsOn(): Metric[] {
 }
 
 // The workers of jobs.json the watcher has not handled yet, as its last poll left them, each with its metrics (metricsOf), its active
-// time and waits until now (timesOf) and its last progress (null: none read).
+// time and waits until now (timesOf), its last progress (null: none read) and its worktree as its last status named it (null: none yet).
 function list() {
   const jobs = readJson<Job[]>(JOBS, []);
   const now = Date.now();
@@ -4091,7 +4091,7 @@ function list() {
     job: j.job, sessionProvider: j.sessionProvider, repo: j.repo, branch: j.branch, started: j.started,
     ...(j.pr === undefined ? {} : { pr: j.pr }), ...(j.followUp ? { followUp: true } : {}), ...(j.alerts ? { alerts: j.alerts } : {}), ...(j.red ? { red: j.red } : {}), ...(j.issue === undefined ? {} : { issue: j.issue }), ...(j.schedule ? { schedule: j.schedule } : {}),
     status: j.stopped ? 'stopped' : j.waitedOut ? 'waited out' : j.outOfTime ? (j.capped ? 'capped' : j.stalled ? 'stalled' : 'out of time') : j.ended ? 'ended' : waitsOn(j, 'owner') ? 'needs-you' : 'running',
-    metrics: metricsOf(j, caps, jobs, on), ...timesOf(j, now), lastProgress: j.lastProgress ?? null,
+    metrics: metricsOf(j, caps, jobs, on), ...timesOf(j, now), lastProgress: j.lastProgress ?? null, worktree: j.worktree ?? null,
   }));
 }
 
