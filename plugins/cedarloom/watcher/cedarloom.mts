@@ -32,7 +32,7 @@ import { prober, waker } from './events.mts';
 import { ANSWERS, readings, step, type Incident } from './machine.mts';
 import { areasOf, enabledOf, limitsOf, priorityOf, type OwnerAsk, scopeRoom, startInOrder, type Limits, type Priority, type Scope, type Start, type Watch } from './order.mts';
 import { ENTRY, resolve } from './queue.mts';
-import { filesOf, inAreas, paths, pick, priority, PRIORITIES, tier, workerBrief, type Item, type Open } from './ready.mts';
+import { filesOf, inAreas, paths, pick, priority, PRIORITIES, tier, workerBrief, type Item } from './ready.mts';
 import { supervise, took } from './supervisor.mts';
 import { applied, capOf, keysOf, next as nextCap, overrides, parse as parseCaps, VALUE, type Cap, type Caps } from './caps.mts';
 import { CAPS as DEFAULT_CAPS, capsOf, measure as usageOf, NAMES, onOf, type Metric, type Metrics } from './metrics.mts';
@@ -1656,8 +1656,7 @@ function retireClosed(repo: string, prs: Pick<Pr, 'number' | 'headRefName' | 'is
 }
 
 // Where readyIssues is on: one build worker per open issue with its label that a person with write access marked ready, no open
-// issue blocks and no item of its Starts after line holds (ready.mts pick), as many as the cap and the scopes' limits allow, held while an open pull request, a starting
-// worker or an issue picked before it changes a file it names. Each picked issue is queued in the start order (startAll), which starts its worker or holds it. The brief holds only the
+// issue blocks and no item of its Starts after line holds (ready.mts pick), as many as the cap and the scopes' limits allow. Each picked issue is queued in the start order (startAll), which starts its worker or holds it. The brief holds only the
 // issue text whose author trusted (ready.mts workerBrief), and an issue whose body's author is not trusted starts nothing. An issue is
 // claimed once its worker runs: the label off, cl:session on, and jobs.json holds it. A read held for room makes the next poll read
 // ready issues again, so a slot that frees goes to them before a scheduled run.
@@ -1728,19 +1727,18 @@ function pollIssues(repo: string, clone: () => string, base: string, head: strin
   };
   // The open issues that block it, read on every read: closing a blocker need not change the issue's updatedAt.
   const blockers = (n: number) => openBlockers(repo, n).map((b) => (b.toLowerCase().startsWith(`${repo.toLowerCase()}#`) ? b.slice(repo.length) : b));
-  const open = openFiles(repo, prs, poll);
-  // The build workers without a pull request yet, each with the files its issue names, which hold the issues on those files.
-  const starting = poll.jobs.filter((j) => j.files && j.pr === undefined && j.repo.toLowerCase() === repo.toLowerCase() && poll.running.has(live(j))).map((j) => ({ by: `the worker of #${j.issue}`, files: j.files ?? [] }));
-  // Each issue's files: the paths it names, resolved against the default branch's files (treeOf, ready.mts filesOf).
+  // Where the repository has areas, each issue's files: the paths it names, resolved against the default branch's files (treeOf,
+  // ready.mts filesOf); and the open pull requests' files, which count in their areas (areaScopes).
   const areas = areasOf(poll.cfg.watch, repo);
-  const files = filesOf(treeOf(repo, head, base, poll));
+  if (areas.length) readPrFiles(repo, prs, poll);
+  const files = areas.length ? filesOf(treeOf(repo, head, base, poll)) : (_named: string[]): string[] => [];
   // A queued issue's blockers were read with the queue: it comes here only once none is open.
   const candidates = issues.map((i) => ({ number: i.number, labels: i.labels, files: files(paths(i.body)), body: i.body, ...(i.queued !== undefined ? { queued: i.queued, labeler: null, blockers: [] } : free(i) ? { labeler: labeler(i.number, i.updatedAt), blockers: blockers(i.number) } : { labeler: null, blockers: [] }) }));
   const blockersRead = (i: (typeof issues)[number]) => (free(i) || i.queued !== undefined ? candidates.find((c) => c.number === i.number)?.blockers ?? null : null);
   board(blockersRead);
   // Each area's room under its own limits now, so an issue held there takes no slot of the worker cap from another area's.
   const areaRoom = areaScopes(poll, repo).map((s) => ({ area: s.area, ...scopeRoom([s], true) }));
-  const { picked, skipped } = pick(candidates, { trusted: writes, ...limit, open, now: Date.now(), pull: pullState, areas, starting, areaRoom });
+  const { picked, skipped } = pick(candidates, { trusted: writes, ...limit, now: Date.now(), pull: pullState, areas, areaRoom });
   const trusted = trusts({ trustedAuthors }, writes);
   readyComments(repo, issues, skipped.flatMap((s) => (s.problems ? [{ number: s.number, problems: s.problems }] : [])), { labelled, trusted, ready }, poll);
   for (const { number, reason } of skipped) {
@@ -1854,12 +1852,12 @@ function treeOf(repo: string, head: string | undefined, base: string, poll: Pick
   return tracked;
 }
 
-// The files each open pull request changes: one GraphQL query per poll for those whose head is not read yet, kept by head.
-export function openFiles(repo: string, prs: Pick<Pr, 'number' | 'headRefOid'>[], poll: Pick<Poll, 'prFiles'>): Open[] {
+// The files each open pull request changes, into prFiles: one GraphQL query per poll for those whose head is not read yet, kept by head.
+export function readPrFiles(repo: string, prs: Pick<Pr, 'number' | 'headRefOid'>[], poll: Pick<Poll, 'prFiles'>): void {
   const unread = prs.filter((pr) => poll.prFiles.get(key(repo, pr.number))?.head !== pr.headRefOid);
   if (unread.length) {
     const [owner = '', name = ''] = repo.split('/');
-    // shortcut: the first 100 files of each pull request; page through them once a pull request with more must hold an issue.
+    // shortcut: the first 100 files of each pull request; page through them once a pull request with more must count in an area.
     const query = `query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { ${unread.map((pr) => `p${pr.number}: pullRequest(number: ${pr.number}) { headRefOid files(first: 100) { nodes { path } } }`).join(' ')} } }`;
     const found = (JSON.parse(gh('api', 'graphql', '-f', `query=${query}`, '-f', `owner=${owner}`, '-f', `name=${name}`)) as { data: { repository: Record<string, { headRefOid: string; files: { nodes: { path: string }[] } | null } | null> } }).data.repository;
     for (const pr of unread) {
@@ -1869,7 +1867,6 @@ export function openFiles(repo: string, prs: Pick<Pr, 'number' | 'headRefOid'>[]
   }
   const open = new Set(prs.map((pr) => key(repo, pr.number)));
   for (const k of poll.prFiles.keys()) if (k.startsWith(`${repo.toLowerCase()}#`) && !open.has(k)) poll.prFiles.delete(k);
-  return prs.map((pr) => ({ by: `#${pr.number}`, files: poll.prFiles.get(key(repo, pr.number))?.files ?? [] }));
 }
 
 // Each scheduled run that is switched on and whose trigger fires (schedules.mts trigger) starts as one job, on its models or else
