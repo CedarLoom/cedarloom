@@ -730,7 +730,7 @@ function replaceFile(temporary: string, target: string, data: string | Buffer, e
 // Wakes an installed watcher for a poll; the file is written, so a failed wake only delays the change to its next poll.
 function wake() {
   if (!pluginInstall()) return;
-  try { console.log(`watcher: ${watcher('poll')['watcher']}`); } catch (e) { console.error(`warning: the watcher was not woken, it reads the change on its next poll: ${(e as Error).message}`); }
+  try { console.log(`watcher: ${String(watcher('poll')['watcher'])}`); } catch (e) { console.error(`warning: the watcher was not woken, it reads the change on its next poll: ${(e as Error).message}`); }
 }
 
 // The agents setup selects by their programs on PATH, under the names the plugin's skills/setup/hosts.mts takes.
@@ -880,7 +880,7 @@ function readyBoard(): { repo: string; read: string; issues: ReadyIssue[] }[] {
   const isIssue = (i: unknown) => isObject(i) && Number.isInteger(i['number']) && (i['number'] as number) > 0 && text(i['title']) && textOrNull(i['priority']) && textOrNull(i['size'])
     && (i['blockers'] === null || (Array.isArray(i['blockers']) && i['blockers'].every(text)));
   const entries = isObject(board) ? Object.values(board) : null;
-  if (!entries?.every((e) => isObject(e) && text(e['repo']) && REPO.test(e['repo'] as string) && text(e['read']) && Array.isArray(e['issues']) && e['issues'].every(isIssue))) {
+  if (!entries?.every((e) => isObject(e) && text(e['repo']) && REPO.test(e['repo']) && text(e['read']) && Array.isArray(e['issues']) && e['issues'].every(isIssue))) {
     throw new Error(`${file}: not the ready issues by repository; the watcher writes it again on its next read`);
   }
   return entries as { repo: string; read: string; issues: ReadyIssue[] }[];
@@ -947,11 +947,11 @@ function status(json: boolean) {
     return console.log(JSON.stringify({ counts, ...s, version: VERSION, plugin: { host, version: installOf(host)?.version ?? null } }, null, 2));
   }
   try { if (!storedLine()) liveCounts(true); } catch (e) { warn(`count line: ${(e as Error).message}`); }
-  console.log(s['running'] ? `watcher: running, process ${s['pid']}` : 'watcher: not running');
+  console.log(s['running'] ? `watcher: running, process ${String(s['pid'])}` : 'watcher: not running');
   // Absent before a first start; null after a SIGKILL or a power loss.
-  if ('ended' in s) console.log(`last end: ${s['ended'] ?? 'not logged'}`);
+  if ('ended' in s) console.log(`last end: ${String(s['ended'] ?? 'not logged')}`);
   console.log(`last poll ended: ${shown(s['polled'])}`);
-  console.log(`log: ${s['log']}`);
+  console.log(`log: ${String(s['log'])}`);
   if (s['ownerAsk'] === 'bypass') console.log('ownerAsk: bypass');
   const host = pluginHost();
   console.log(`cedarloom ${VERSION}; ${PLUGIN} ${installOf(host)?.version ?? 'not installed'} in ${PLUGIN_HOSTS[host].name}`);
@@ -1084,7 +1084,7 @@ function stop() {
 
 function start(debug: boolean) {
   const s = watcher('start', ...(debug ? ['--debug'] : []));
-  console.log(`watcher started, process ${s['pid']}, log ${s['log']}`);
+  console.log(`watcher started, process ${String(s['pid'])}, log ${String(s['log'])}`);
 }
 
 // Updates the plugin host's plugin, then restarts a running watcher from the new folder. Its workers keep running: each runs
@@ -1417,7 +1417,7 @@ function skillFindings(scan: Doc[] | string): Check[] {
   // Uses per kind and name over every host; an MCP server counts by its tools, mcp__<server>__<tool>, where Claude Code writes each
   // character of the server's name outside A-Za-z0-9_- as _.
   const counted = scan.filter((r) => Number(r['count']) > 0);
-  const used = new Set(counted.map((r) => `${r['kind']}\0${r['name']}`));
+  const used = new Set(counted.map((r) => `${String(r['kind'])}\0${String(r['name'])}`));
   const tools = counted.filter((r) => r['kind'] === 'tool').map((r) => String(r['name']));
   const isUsed = (kind: string, names: string[]) => (kind === 'mcp' ? names.some((n) => tools.some((t) => t.startsWith(`mcp__${n.replace(/[^A-Za-z0-9_-]/g, '_')}__`))) : names.some((n) => used.has(`${kind}\0${n}`)));
   const cutoff = Date.now() - UNUSED_DAYS * 86_400_000;
@@ -2045,23 +2045,28 @@ function todo(c: Extract<Command, { name: 'todo' }>) {
   for (const s of steps) console.log(stepLine(s));
 }
 
-// The newest line of each key the watcher's log holds since its last start, as its note() writes them (`<time> <level> <key>: <text>`, keys
-// lower case); of the whole log, as the label outlives a restart, the newest line of each key that says why it waits for the owner
-// (not the bare wait the watcher logs while the label is on), and the newest end line.
-// shortcut: reads the whole log, which grows by changed lines only; read its tail once a log grows too large for that.
-function logged(file: string) {
-  let lines: string[] = [];
-  try { lines = readFileSync(file, 'utf8').split('\n'); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; }
-  const start = lines.findLastIndex((l) => /^\S+ \w+ started$/.test(l));
-  const newest = new Map<string, { time: string; key: string; text: string }>();
-  const owner = new Map<string, string>();
-  lines.forEach((line, i) => {
-    const m = /^(\S+) (?:error|warn|info|debug) (.+?): (.*)$/.exec(line);
-    if (!m?.[1] || !m[2] || m[3] === undefined) return;
-    if (i > start) newest.set(m[2].toLowerCase(), { time: m[1], key: m[2], text: m[3] });
-    if (/needs-owner(?!\)$| removed)/.test(m[3])) owner.set(m[2].toLowerCase(), m[3]);
-  });
-  return { newest, owner, ended: lines.findLast((l) => /^\S+ \w+ (?:watcher |supervisor )?ended: /.test(l)) ?? null };
+// A note of notes.json, which the watcher writes at its start and after each poll (log in the plugin's watcher/cedarloom.mts): the newest
+// line it logged of a key since it started, at any level, with its time, the text after the key and what it says is held (start: a
+// start; merges: the merges of a repository whose default branch is red, with its fix), else null. By key in lower case.
+type Note = { at: string; key: string; text: string; hold: 'start' | 'merges' | null };
+function watcherNotes(): Map<string, Note> {
+  const file = join(stateFolder(), 'notes.json');
+  let notes: unknown = [];
+  try { notes = JSON.parse(readFileSync(file, 'utf8')); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw new Error(`${file}: not read: ${(e as Error).message}`); }
+  const isNote = (n: unknown) => isObject(n) && typeof n['at'] === 'string' && typeof n['key'] === 'string' && typeof n['text'] === 'string' && [null, 'start', 'merges'].includes(n['hold'] as string | null);
+  if (!(Array.isArray(notes) && notes.every(isNote))) throw new Error(`${file}: not the watcher's notes; it writes them again after its next poll`);
+  return new Map((notes as Note[]).map((n) => [n.key.toLowerCase(), n]));
+}
+// owner.json, which the watcher writes as it labels a pull request needs-owner (ownerLabel in the plugin's watcher/cedarloom.mts): by
+// owner/repo#n in lower case, the line it logged for it and, for a worker it stopped past its usage cap, that cap's metric, else null.
+type Owned = { reason: string; cap: string | null };
+function ownerReasons(): Map<string, Owned> {
+  const file = join(stateFolder(), 'owner.json');
+  let owned: unknown = {};
+  try { owned = JSON.parse(readFileSync(file, 'utf8')); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw new Error(`${file}: not read: ${(e as Error).message}`); }
+  const entries = isObject(owned) ? Object.entries(owned) : null;
+  if (!entries?.every(([, o]) => isObject(o) && typeof o['reason'] === 'string' && (o['cap'] === null || typeof o['cap'] === 'string'))) throw new Error(`${file}: not the watcher's needs-owner reasons`);
+  return new Map(entries.map(([k, o]) => [k.toLowerCase(), o as Owned]));
 }
 
 const ago = (time: string) => {
@@ -2069,19 +2074,19 @@ const ago = (time: string) => {
   return Number.isNaN(m) ? '?' : m < 60 ? `${m}m` : m < 1440 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${Math.floor(m / 1440)}d ${Math.floor((m % 1440) / 60)}h`;
 };
 // By code points, so no emoji is split; a wide character still counts as one column.
-const cut = (text: string, width: number) => ([...text].length <= width ? text : `${[...text].slice(0, Math.max(0, width - 3)).join('')}...`);
+const cut = (text: string, width: number) => (Array.from(text).length <= width ? text : `${Array.from(text).slice(0, Math.max(0, width - 3)).join('')}...`);
 const printable = (text: string) => text.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, '?');
 // Rows under their header, each column as wide as its widest cell, with control and bidirectional characters escaped. The flex
 // column takes what width leaves it, at least 8, and is cut to it; a last column that is not flex (a URL) follows uncut. A row's
 // detail follows it on a line of its own, indented and cut to width.
 function table(head: string[], rows: string[][], flex: number, details: string[] = [], width = 80): string {
   const cells = [head, ...rows].map((r) => r.map(printable));
-  const widths = head.map((_, i) => Math.max(...cells.map((r) => [...(r[i] ?? '')].length)));
+  const widths = head.map((_, i) => Math.max(...cells.map((r) => Array.from(r[i] ?? '').length)));
   const last = head.length - 1;
   const room = width - widths.reduce((sum, w, i) => sum + (i === flex || i === last ? 0 : w + 2), 0) - (flex === last ? 0 : 2);
   widths[flex] = Math.min(widths[flex] ?? 0, Math.max(8, room));
   return cells.map((r, k) => {
-    const pad = (c: string, w: number) => `${c}${' '.repeat(Math.max(0, w - [...c].length))}`;
+    const pad = (c: string, w: number) => `${c}${' '.repeat(Math.max(0, w - Array.from(c).length))}`;
     const line = r.map((c, i) => (i === last && i !== flex ? c : pad(cut(c, widths[i] ?? 0), i === last ? 0 : widths[i] ?? 0))).join('  ').trimEnd();
     const detail = k > 0 && details[k - 1] ? `\n  ${cut(printable(details[k - 1] ?? ''), width - 2)}` : '';
     return line + detail;
@@ -2105,8 +2110,8 @@ function printMeasures(doc: Doc | Doc[], rows: boolean) {
     cells = [['MEASURE', ...docs.map((d) => (d.get('window.since') ?? '').slice(0, 16).replace('T', ' '))], ...measures.map((p) => [p, ...docs.map((d) => d.get(p) ?? '')])];
   } else cells = [['MEASURE', 'VALUE'], ...paths.map((p) => [p, docs[0]!.get(p) ?? ''])];
   cells = cells.map((r) => r.map(printable));
-  const widths = cells[0]!.map((_, i) => Math.max(...cells.map((r) => [...r[i]!].length)));
-  for (const r of cells) console.log(r.map((c, i) => `${c}${' '.repeat(widths[i]! - [...c].length)}`).join('  ').trimEnd());
+  const widths = cells[0]!.map((_, i) => Math.max(...cells.map((r) => Array.from(r[i]!).length)));
+  for (const r of cells) console.log(r.map((c, i) => `${c}${' '.repeat(widths[i]! - Array.from(c).length)}`).join('  ').trimEnd());
 }
 
 // The score script's report: a table of each scorer's days, then the failed runs with the judge's reason under each.
@@ -2154,16 +2159,21 @@ function overview(since: number) {
   const s = watcher('status');
   const cfg = resolved(undefined);
   const jobs = inProgress(watcher<Job[]>('list'));
-  const log = logged(String(s['log']));
-  const health = { running: s['running'] === true, pid: (s['pid'] as number | undefined) ?? null, polled: (s['polled'] as string | null) ?? null, ended: 'ended' in s ? (s['ended'] as string | null) : log.ended, runtime: cfg.runtime, maxWorkers: cfg.maxWorkers, log: String(s['log']) };
+  // Notes or reasons that cannot be read warn and leave those parts empty, as GitHub does its parts.
+  let notes = new Map<string, Note>(), owned = new Map<string, Owned>();
+  try { notes = watcherNotes(); } catch (e) { warn((e as Error).message); }
+  try { owned = ownerReasons(); } catch (e) { warn((e as Error).message); }
+  // While the watcher runs, status gives no end: the newest run of status's runs that ended gives it.
+  const lastRun = ((s['runs'] as { end: string | null; cause: string | null }[] | undefined) ?? []).findLast((r) => r.end !== null);
+  const health = { running: s['running'] === true, pid: (s['pid'] as number | undefined) ?? null, polled: (s['polled'] as string | null) ?? null, ended: 'ended' in s ? (s['ended'] as string | null) : lastRun ? `${lastRun.end} ended: ${lastRun.cause}` : null, runtime: cfg.runtime, maxWorkers: cfg.maxWorkers, log: String(s['log']) };
   const kindOf = (j: Job) => (j.schedule ? 'scheduled' : j.alerts || j.red ? 'fix' : j.followUp ? 'follow-up' : 'worker');
   // Whole numbers only: they go into the GraphQL query.
   const numbersOf = (j: Job) => [...(j.issue === undefined ? [] : [j.issue]), ...(j.pr === undefined ? [] : [j.pr])].filter((n) => Number.isInteger(n) && n > 0);
 
-  // The hold texts the watcher logs (fix held, follow-up held, held, due, held, <n> held, merges held on a red default branch) and an
-  // issue not picked, as the newest line of each key since its start; an issue a job works on is no longer held.
+  // The notes that say a start or merges are held, the newest line of each key since the watcher's start; an issue a job works on is
+  // no longer held.
   const taken = new Set(jobs.flatMap((j) => numbersOf(j).map((n) => `${j.repo}#${n}`.toLowerCase())));
-  const holds = [...log.newest.values()].filter((l) => /^((follow-up|fix|due,) )?held: |^\d+ held$|, merges held\b|^not picked: /.test(l.text) && !taken.has(l.key.toLowerCase()));
+  const holds = [...notes.values()].filter((l) => l.hold !== null && !taken.has(l.key.toLowerCase()));
   // A start order that cannot be read warns and leaves next empty, as GitHub does its parts.
   let order: StartRow[] = [];
   try { order = startOrder(); } catch (e) { warn((e as Error).message); }
@@ -2171,7 +2181,7 @@ function overview(since: number) {
   // log holds its changed text at level debug only. Only these starts log under owner/repo#number; an alert's number is the alert's.
   const current = new Map(order.flatMap((r) => (r.held !== null && r.number !== null && ['ready', 'follow-up'].includes(r.class) ? [[`${r.repo}#${r.number}`.toLowerCase(), r.held] as const] : [])));
   const itemOf = (key: string) => { const m = /^(\S+)#(\d+)$/.exec(key); return m?.[1] && REPO.test(m[1]) ? { repo: m[1], n: Number(m[2]) } : null; };
-  const redRepo = (l: { key: string; text: string }) => (/^red at /.test(l.text) && REPO.test(l.key.split(' ')[0] ?? '') ? l.key.split(' ')[0] : undefined);
+  const redRepo = (l: Note) => (l.hold === 'merges' && REPO.test(l.key.split(' ')[0] ?? '') ? l.key.split(' ')[0] : undefined);
 
   // Each repository alias r<i> reads, in the same request, the titles and states of its jobs' and held items (n<number>) and, for a
   // red default branch line, that branch's checks now (head); the names come from jobs.json and the log and are checked first.
@@ -2212,15 +2222,16 @@ function overview(since: number) {
     : p.comments.nodes.filter((c) => c.author?.login === data?.viewer?.login && FOLLOW_UP.test(c.body)).length;
   const pullRequests = (data?.open?.nodes ?? []).filter((p) => p?.repository && watched(cfg, p.repository)).map((p) => {
     const repo = p.repository.nameWithOwner;
-    const needsOwner = p.labels.nodes.some((l) => l.name.toLowerCase() === 'needs-owner') ? log.owner.get(`${repo}#${p.number}`.toLowerCase()) ?? 'needs-owner, reason not logged' : null;
+    const reason = p.labels.nodes.some((l) => l.name.toLowerCase() === 'needs-owner') ? owned.get(`${repo}#${p.number}`.toLowerCase()) ?? { reason: 'needs-owner, reason not logged', cap: null } : null;
     return {
       repo, number: p.number, title: p.title, url: p.url,
       checks: p.commits.nodes[0]?.commit.statusCheckRollup?.state.toLowerCase() ?? 'none', mergeState: p.mergeStateStatus.toLowerCase(),
-      watcher: current.get(`${repo}#${p.number}`.toLowerCase()) ?? log.newest.get(`${repo}#${p.number}`.toLowerCase())?.text ?? null,
+      watcher: current.get(`${repo}#${p.number}`.toLowerCase()) ?? notes.get(`${repo}#${p.number}`.toLowerCase())?.text ?? null,
       followUps: followUps(p),
-      needsOwner,
-      // Its needs-owner came from the stop of its worker past its usage cap, which `cap` lifts.
-      capped: needsOwner !== null && /\bstopped after its usage cap of \d+ (?:output )?tokens\b/.test(needsOwner),
+      needsOwner: reason?.reason ?? null,
+      // Its needs-owner came from the stop of its worker past its usage cap of metric cap, which `cap` lifts.
+      capped: (reason?.cap ?? null) !== null,
+      cap: reason?.cap ?? null,
     };
   }).sort((a, b) => a.repo.localeCompare(b.repo) || a.number - b.number);
   const merged = (data?.merged?.nodes ?? []).filter((p) => p?.repository && watched(cfg, p.repository) && Date.parse(p.mergedAt) >= Date.parse(from))
@@ -2237,14 +2248,14 @@ function overview(since: number) {
   const inProgressJobs = jobs.map((j) => ({ kind: kindOf(j), repo: j.repo, numbers: numbersOf(j), titles: numbersOf(j).map((n) => lookup(j.repo)?.[`n${n}`]?.title ?? ''), ...(j.schedule ? { schedule: j.schedule } : {}), ...(j.alerts ? { alerts: j.alerts } : {}), runtime: j.runtime, started: j.started, status: j.status, job: j.job, metrics: j.metrics, active: j.active, waits: j.waits }));
   // Once its repository was read, a hold on an issue or pull request that is no longer open (or no longer found: deleted or
   // transferred), or on a default branch no longer red, is over; a repository not read keeps its holds.
-  const over = (l: { key: string; text: string }) => {
+  const over = (l: Note) => {
     const item = itemOf(l.key), red = redRepo(l);
     const read = lookup(item?.repo ?? red ?? '');
     if (!read) return false;
     if (item) return read[`n${item.n}`]?.state !== 'OPEN';
     return !['FAILURE', 'ERROR'].includes(read.head?.target.statusCheckRollup?.state ?? '');
   };
-  const held = holds.filter((l) => !over(l)).map((l) => ({ at: l.key, time: l.time, reason: current.get(l.key.toLowerCase()) ?? l.text }));
+  const held = holds.filter((l) => !over(l)).map((l) => ({ at: l.key, time: l.at, reason: current.get(l.key.toLowerCase()) ?? l.text }));
   // Once its repository was read, an issue no longer open is no longer ready; blocks: null while it was not read.
   const ready = board.map((b) => ({ repo: b.repo, read: b.read, issues: b.issues.flatMap((i) => {
     const found = lookup(b.repo)?.[`n${i.number}`];
@@ -2267,7 +2278,7 @@ function printOverview(o: Overview) {
   const work = o.inProgress.map((j) => [j.kind, j.runtime, ago(j.started), j.status, usage(j), `${j.repo}${j.numbers.map((n) => ` #${n}`).join('')}`]);
   section('In progress', work, () => table(['KIND', 'RUNTIME', 'AGE', 'STATUS', 'USAGE', 'WHAT'], work, 5, o.inProgress.map((j) => [j.schedule, ...(j.alerts ?? []).map((a) => `alert ${a}`), ...j.titles].filter(Boolean).join('; '))));
   const prs = o.pullRequests.map((p) => [`${p.repo}#${p.number}`, p.checks, p.mergeState, String(p.followUps ?? '?'), p.title, p.url]);
-  section('Open pull requests', prs, () => table(['PR', 'CHECKS', 'MERGE', 'FU', 'TITLE', 'URL'], prs, 4, o.pullRequests.map((p) => (p.capped ? `${p.needsOwner}; to go on: cedarloom cap ${p.repo}#${p.number} ${/\busage cap of \d+ output tokens\b/.test(p.needsOwner ?? '') ? '<x2|unlimited>' : '<tokens|x2|unlimited>'}` : p.needsOwner ?? p.watcher ?? ''))));
+  section('Open pull requests', prs, () => table(['PR', 'CHECKS', 'MERGE', 'FU', 'TITLE', 'URL'], prs, 4, o.pullRequests.map((p) => (p.capped ? `${p.needsOwner}; to go on: cedarloom cap ${p.repo}#${p.number} ${p.cap === 'tokens' ? '<tokens|x2|unlimited>' : '<x2|unlimited>'}` : p.needsOwner ?? p.watcher ?? ''))));
   const merged = o.merged.map((p) => [`${p.repo}#${p.number}`, `${ago(p.mergedAt)} ago`, p.title, p.url]);
   section(`Merged since ${o.since}`, merged, () => table(['PR', 'MERGED', 'TITLE', 'URL'], merged, 2));
   const held = o.held.map((l) => [`${ago(l.time)} ago`, l.at]);
@@ -2457,7 +2468,7 @@ function compare(): { rows: Row[]; folders: Partial<Record<HostName, string>> } 
     const own = host === 'claude-code' ? 'claude' : host;
     const pair = (r: Resolved, v: Doc) => model((typeof v['grade'] === 'string' ? r.grades[own]?.[v['grade']] : undefined) ?? (v['candidates'] as Doc[]).find((c) => c['host'] === own));
     // Each reviewer as its grade and row on the host, its candidate list in order, or a command by its text.
-    const reviewers = (r: Resolved) => r.models.review.map((v) => (v['command'] !== undefined ? `command ${v['command']}` : typeof v['grade'] === 'string' ? `${v['grade']} ${pair(r, v)}` : (v['candidates'] as Doc[]).map((c) => [c['host'], c['model'], c['effort']].filter(Boolean).join(' ')).join(' or '))).join('; ');
+    const reviewers = (r: Resolved) => r.models.review.map((v) => (v['command'] !== undefined ? `command ${String(v['command'])}` : typeof v['grade'] === 'string' ? `${v['grade']} ${pair(r, v)}` : (v['candidates'] as Doc[]).map((c) => [c['host'], c['model'], c['effort']].filter(Boolean).join(' ')).join(' or '))).join('; ');
     const verifier = (r: Resolved) => (host === 'claude-code' ? model(r.verifier) : 'default');
     // A default role differs only by the user config's row of its grade.
     const fix = (role: string, v: Doc | undefined) => {
@@ -2586,7 +2597,7 @@ async function main(c: Command) {
       if (out.status !== 0) throw new Error(out.stderr || 'the watcher\'s logs failed');
       return console.log(JSON.stringify(JSON.parse(out.stdout), null, 2));
     }
-    case 'poll': return console.log(`watcher: ${watcher('poll')['watcher']}`);
+    case 'poll': return console.log(`watcher: ${String(watcher('poll')['watcher'])}`);
     case 'update': return update();
     case 'doctor': if (await doctor(c.json)) process.exitCode = 1; return;
     case 'usage': return usageCommand(c.json);

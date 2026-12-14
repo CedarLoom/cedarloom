@@ -1,4 +1,4 @@
-// hookFreeGit: git in a checkout that a worker shares, for the watcher and the plain and terminal runtimes; RUNS also guards the Herdr, Orca and T3 Code adapters' own git (docs/runtime-adapters.md, The plain adapter).
+// hookFreeGit: git in a checkout that a worker shares, for the watcher and the plain, terminal and Orca runtimes; RUNS also guards the Herdr and T3 Code adapters' own git (docs/runtime-adapters.md, The plain adapter).
 import { devNull } from 'node:os';
 import { gitProgram } from '../hooks/git-program.mts';
 import { OWN, partialClone, redacted, settings, sh } from './policy.mjs';
