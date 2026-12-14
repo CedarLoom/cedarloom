@@ -11,9 +11,10 @@ import type { OwnerAsk } from './order.mts';
 
 // The safety stop against endless fix loops: at most this many counted follow-ups per pull request (stopComment).
 const MAX_FOLLOW_UPS = 6;
-// Quoted: the plugin's path may hold a space.
-const THREADS_SCRIPT = JSON.stringify(fileURLToPath(new URL('../skills/workflow/threads.mts', import.meta.url)));
-const WAIT_SCRIPT = JSON.stringify(fileURLToPath(new URL('../skills/workflow/wait-checks.mts', import.meta.url)));
+// A script of the plugin as a shell word in single quotes: the plugin's path may hold a space, and the shell expands nothing in it.
+const script = (path: string) => `'${fileURLToPath(new URL(path, import.meta.url)).replaceAll("'", `'\\''`)}'`;
+const THREADS_SCRIPT = script('../skills/workflow/threads.mts');
+const WAIT_SCRIPT = script('../skills/workflow/wait-checks.mts');
 export const SESSION = 'cl:session';
 export const NEEDS_OWNER = 'needs-owner';
 // A worker's draft that waits while another open pull request changes its hot files; a follow-up resumes it (docs/watcher-start-order.md#ready-issues).

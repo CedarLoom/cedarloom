@@ -13,11 +13,12 @@ function wait(checks) {
   const bin = mkdtempSync(join(tmpdir(), 'wait-checks-bin-'));
   writeFileSync(join(bin, 'checks.json'), JSON.stringify(checks));
   writeFileSync(join(bin, 'gh'), `#!/bin/sh\necho "$*" > "${bin}/args"\ncat "${bin}/checks.json"\n`, { mode: 0o755 });
-  const r = spawnSync(process.execPath, [script, '7', '-R', 'o/r'], { encoding: 'utf8', env: { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}` } });
+  // A wait that never ends stops at the timeout with status null.
+  const r = spawnSync(process.execPath, [script, '7', '-R', 'o/r'], { encoding: 'utf8', timeout: 20_000, env: { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}` } });
   return { ...r, args: readFileSync(join(bin, 'args'), 'utf8') };
 }
 
-const check = (name, bucket, link, workflow = 'Checks') => ({ name, bucket, link, workflow });
+const check = (name, bucket, link, workflow = 'Checks', state = '') => ({ name, bucket, state, link, workflow });
 
 test('wait checks: of a failed and a passed check, only the failed one prints, with its run id, and the call exits 1', () => {
   const { status, stdout, stderr, args } = wait([
@@ -26,7 +27,7 @@ test('wait checks: of a failed and a passed check, only the failed one prints, w
   ]);
   assert.equal(status, 1, stderr);
   assert.equal(stdout, 'fail: Checks / plugin-tests, run 4916\n');
-  assert.equal(args, 'pr checks 7 -R o/r --json name,bucket,link,workflow\n');
+  assert.equal(args, 'pr checks 7 -R o/r --json name,bucket,state,link,workflow\n');
 });
 
 test('wait checks: all passed or skipped prints nothing and exits 0', () => {
@@ -36,4 +37,13 @@ test('wait checks: all passed or skipped prints nothing and exits 0', () => {
   ]);
   assert.equal(status, 0, stderr);
   assert.equal(stdout, '');
+});
+
+test('wait checks: a check that failed to start, which gh files as pending, ends the wait as failed', () => {
+  const { status, stdout, stderr } = wait([
+    check('plugin-tests', 'pending', 'https://github.com/o/r/actions/runs/4918/job/1514', 'Checks', 'STARTUP_FAILURE'),
+    check('cli', 'pass', 'https://github.com/o/r/actions/runs/4917/job/1513'),
+  ]);
+  assert.equal(status, 1, stderr);
+  assert.equal(stdout, 'fail: Checks / plugin-tests, run 4918\n');
 });

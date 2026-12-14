@@ -20,19 +20,23 @@ const NUMBER = /^[1-9]\d*$/;
 const REPO = /^[\w.-]+\/[\w.-]+$/;
 // gh's message when the head has no check yet.
 const NO_CHECKS = /no checks reported/;
+// Conclusions of an ended check that gh files under the pending bucket: neither runs again, so each counts as failed.
+const ENDED = new Set(['STARTUP_FAILURE', 'STALE']);
 
-type Check = { name: string; bucket: string; link: string; workflow: string };
+type Check = { name: string; bucket: string; state: string; link: string; workflow: string };
 class Failed extends Error {}
 
 // The checks of pr, or [] while none is reported.
 function read(gh: string, pr: string, repo: string | undefined): Check[] {
-  const r = spawnSync(gh, ['pr', 'checks', pr, ...(repo ? ['-R', repo] : []), '--json', 'name,bucket,link,workflow'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 16 << 20, timeout: 120_000, killSignal: 'SIGKILL', windowsHide: true });
+  const r = spawnSync(gh, ['pr', 'checks', pr, ...(repo ? ['-R', repo] : []), '--json', 'name,bucket,state,link,workflow'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 16 << 20, timeout: 120_000, killSignal: 'SIGKILL', windowsHide: true });
   if (r.error) throw new Failed(`gh pr checks: ${r.error.message}`);
   // With --json, gh exits 0 with the checks on stdout, pending or failed ones too; with none yet, it exits 1 with empty stdout.
-  try { return JSON.parse(r.stdout) as Check[]; } catch {
+  let checks: Check[];
+  try { checks = JSON.parse(r.stdout) as Check[]; } catch {
     if (NO_CHECKS.test(r.stderr)) return [];
     throw new Failed(`gh pr checks exited ${r.status ?? r.signal}: ${escaped(r.stderr.trim())}`);
   }
+  return checks.map((c) => (ENDED.has(c.state) ? { ...c, bucket: 'fail' } : c));
 }
 
 // One line per failed or cancelled check; an Actions check gives its run id for gh run view.
