@@ -88,6 +88,13 @@ test('cli: config set writes only what the loader accepts, and names the user co
   assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), { maxWorkers: 2, watch: { cleanupTime: '04:30', paused: ['acme/site'] } });
 });
 
+test('cli: config set null removes a repository key the loader no longer names, from the entry of a dotted name', () => {
+  const { file, cli } = setup('{"repos":{"o/site.github.io":{"oldKey":["a.md"],"merge":true}}}\n');
+  const removed = cli('config', 'set', 'repos.o/site.github.io.oldKey', 'null');
+  assert.equal(removed.status, 0, removed.stderr);
+  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), { repos: { 'o/site.github.io': { merge: true } } });
+});
+
 // A git repository whose origin is Acme/Site on GitHub, and config set run in it.
 function inRepository(env) {
   const folder = realpathSync(mkdtempSync(join(tmpdir(), 'cli-repo-')));
