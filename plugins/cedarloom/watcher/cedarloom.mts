@@ -1986,7 +1986,7 @@ function pollSchedules(repo: string, clone: () => string, base: string, head: st
     if (isPaused(cfg, repo)) { note(poll, at, `due, held: ${PAUSED}`); continue; }
     const skill = fileURLToPath(new URL(`../skills/${run}/SKILL.md`, import.meta.url));
     queueRun(poll, { repo, run, at, clone, base, build: r.models ? { candidates: r.models } : cfg.models.build, schedules: cfg.schedules, by: `its ${fired.by} trigger` }, () => {
-      save(k, { last: now, slot: fired.slot, head: head ?? keep.head, ended: undefined });
+      save(k, { last: now, slot: fired.slot, head: head ?? keep.head });
       return runBrief({ repo, run, skill });
     });
   }
