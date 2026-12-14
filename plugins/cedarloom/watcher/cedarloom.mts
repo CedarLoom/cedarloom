@@ -80,7 +80,7 @@ type Limit = { host: Host; resetsAt: string | null };
 // A wait of a job, from and to as ISO times, to missing while it lasts: owner, its polls read needs-you; limit, from its usage-limit end
 // until its continue; unwatched, the computer slept or no watcher ran (unwatched()). A tool call that waits in its session is no wait.
 type Wait = { cause: WaitCause; from: string; to?: string };
-type Status = { status: 'running' | 'needs-you' | 'done' | 'failed' | 'stopped'; worktree?: string; temp?: string; result: { question: string | null; default?: unknown; done?: unknown; reason: string | null; summary?: string | null; drafts?: unknown[] } | null; reason?: string; limit?: Limit; refused?: true };
+type Status = { status: 'running' | 'needs-you' | 'done' | 'failed' | 'stopped'; worktree?: string; temp?: string; result: { question: string | null; default?: unknown; done?: unknown; reason: string | null; rerun?: string | null; summary?: string | null; drafts?: unknown[] } | null; reason?: string; limit?: Limit; refused?: true };
 type Candidate = { host: Host; model: string; effort?: string };
 // grade: the role names a grade (balanced), else its candidates are a strict list. sized: the candidates for one issue size each
 // (config.mts buildFor()).
@@ -682,7 +682,7 @@ const withLogs = (repo: string, runs: WorkflowRun[]): WorkflowRun[] => runs.map(
 const rerunLogs = (repo: string, runs: WorkflowRun[]) => (runs.every((r) => r.run_attempt === 1) ? withLogs(repo, runs) : runs);
 
 // Reruns the failed jobs of runs and returns them; a refused rerun returns none, so the caller goes on as without one (reruns before it stay).
-function rerunAll(repo: string, runs: WorkflowRun[], poll: Poll, at: string): WorkflowRun[] {
+function rerunAll(repo: string, runs: WorkflowRun[], poll: Pick<Memory, 'seen'>, at: string): WorkflowRun[] {
   try {
     for (const r of runs) gh('run', 'rerun', String(r.id), '--failed', '-R', repo);
     return runs;
@@ -777,8 +777,8 @@ function ownerIssue(repo: string, { title, body }: { title: string; body: string
 const MAIN_RED = 'Main red at';
 // The owner issue of a red default branch: one per red commit, as a new red commit is a new break. state: paused, no fix worker can
 // start (none, why), an open pull request adopted as the fix (adopted), or its fix worker's branch, with its pull request or, once
-// it ended without one, its end.
-type RedState = { paused: true } | { none: string } | { adopted: number } | { branch: string; pr?: number; end?: { question: string | null; reason: string | null } };
+// it ended without one, its end: a worker that found no cause in the code gives that cause as rerun, with the runs the watcher reran.
+type RedState = { paused: true } | { none: string } | { adopted: number } | { branch: string; pr?: number; end?: { question: string | null; reason: string | null; rerun?: { cause: string; reran: string[] } } };
 function redText(repo: string, oid: string, state: RedState) {
   const quote = (text: string) => text.split(/\r?\n/).map((l) => `> ${l}`).join('\n');
   const rules = 'merges on green by the usual rules, unless a merge check of its `ownerAsk` level holds it or its worker labels it `needs-owner` as critical';
@@ -786,7 +786,11 @@ function redText(repo: string, oid: string, state: RedState) {
   if ('paused' in state) what = 'The repository is paused (`watch.paused`), so no fix worker starts: fix it yourself.';
   else if ('none' in state) what = `No fix worker can start (${state.none}): fix it yourself.`;
   else if ('adopted' in state) what = `The watcher adopted #${state.adopted} as the fix, so no fix worker starts. It passes the red hold and merges by the usual rules, unless a merge check of its \`ownerAsk\` level holds it or it has \`needs-owner\`. If it fails a check or closes, a fix worker starts.`;
-  else if (state.end) {
+  else if (state.end?.rerun) {
+    const { cause, reran } = state.end.rerun;
+    const rerun = reran.length ? `The watcher reran ${reran.join(', ')} once. If the commit stays red after it, fix it yourself.` : 'The watcher reran nothing: GitHub refused, the runs could not be read, or each was rerun before. Fix it yourself.';
+    what = `The CedarLoom fix worker on the branch \`${state.branch}\` found no cause in the code and ended without a pull request, and no other starts for this commit. ${rerun}\n\nThe cause it gave:\n\n${quote(cause)}`;
+  } else if (state.end) {
     const said = state.end.question ? `\n\nIts question:\n\n${quote(state.end.question)}` : state.end.reason ? `\n\nIts reason:\n\n${quote(state.end.reason)}` : '';
     what = `The CedarLoom fix worker on the branch \`${state.branch}\` ended without a pull request, and no other starts for this commit. While it stays red, fix it yourself.${said}`;
   } else if (state.pr !== undefined) what = `The CedarLoom fix worker opened #${state.pr}, which ${rules}.`;
@@ -916,13 +920,23 @@ function fixRed(repo: string, base: string, oid: string, clone: () => string, bu
 
 // The end of a red fix worker that has no pull request yet: its owner issue links the pull request it opened, else says it ended
 // without one and quotes its question or reason (the adapter's goes to the log only), labelled needs-owner. No second fix worker starts
-// for its commit. A worker that waits for an answer with no pull request to ask on is stopped.
-function endRed(job: Job & { red: string; issue: number }, s: Status): string {
+// for its commit. A worker that waits for an answer with no pull request to ask on is stopped. One that found no cause in the code
+// (its result's rerun) gets the commit's failed runs that are still on their first attempt rerun, so none runs a second time; the
+// owner issue says so and stays for a commit still red after it, and the green commit closes it (closeRed).
+function endRed(job: Job & { red: string; issue: number }, s: Status, memory: Pick<Memory, 'seen'>): string {
   const opened = prOf(job);
   if (!opened && s.status === 'needs-you') adapter(job.runtime, 'stop', job.job);
   const end = { question: job.stopped ? null : s.result?.question || (s.status === 'needs-you' ? s.reason || null : null), reason: job.stopped ? 'It was stopped by `cedarloom stop`.' : job.outOfTime ? `It ran out of time (${limitOf(job)}).` : s.result?.reason || null };
-  const issue = ownerIssue(job.repo, redText(job.repo, job.red, { branch: job.branch, ...(job.pr === undefined ? { end } : { pr: job.pr }) }), false, job.issue);
-  return opened ? `opened #${job.pr}, owner issue #${issue} links it` : `no pull request${s.status === 'needs-you' ? ', stopped' : ''}, owner issue #${issue}`;
+  const cause = opened || job.stopped || job.outOfTime || end.question ? null : s.result?.rerun || null;
+  let reran: string[] = [];
+  if (cause) {
+    const at = `${job.repo} red at ${job.red.slice(0, 7)}`;
+    try { reran = rerunAll(job.repo, failedRuns(job.repo, newestRuns(job.repo, job.red)).filter((r) => r.run_attempt === 1), memory, at).map((r) => `${r.name} (${r.id})`); } catch (e) { note(memory, `${at} runs`, `not read: ${message(e)}`, 'warn'); }
+  }
+  const told = { ...end, ...(cause ? { rerun: { cause, reran } } : {}) };
+  const issue = ownerIssue(job.repo, redText(job.repo, job.red, { branch: job.branch, ...(job.pr === undefined ? { end: told } : { pr: job.pr }) }), false, job.issue);
+  const rerun = cause ? `, asked for a rerun, ${reran.length ? `reran ${reran.join(', ')}` : 'reran nothing'}` : '';
+  return opened ? `opened #${job.pr}, owner issue #${issue} links it` : `no pull request${s.status === 'needs-you' ? ', stopped' : ''}${rerun}, owner issue #${issue}`;
 }
 
 // The events of default-branch runs that never turn its head red (scheduled and deploy runs); a red push run is a red default branch.
@@ -2936,7 +2950,7 @@ export function cycle(memory: Memory) {
         continue;
       }
       if (job.pr === undefined && (job.alerts || job.red)) {
-        const line = job.alerts ? endFix(job as Job & { alerts: string[] }, s) : endRed(job as Job & { red: string; issue: number }, s);
+        const line = job.alerts ? endFix(job as Job & { alerts: string[] }, s) : endRed(job as Job & { red: string; issue: number }, s, memory);
         // Its commit gets no second fix, also once its record leaves jobs.json (a job folder gone).
         if (job.red) {
           const red = memory.red.get(job.repo.toLowerCase());

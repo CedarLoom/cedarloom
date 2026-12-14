@@ -426,6 +426,7 @@ export function redBrief({ repo, base, oid, branch, issue, workflow, ownerAsk }:
     '',
     `- Find the failed check and its cause: \`gh run list -R ${repo} --commit ${oid}\`, then \`gh run view <run id> -R ${repo} --log-failed\`.`,
     '- Fix the cause with the smallest change that makes the check pass. Never rerun, skip, delete or loosen a check or test.',
+    '- When the logs show no cause in the code (a service, network or runner failure, say), change nothing and open no pull request: give that cause as `rerun` in the result file and end. The watcher then reruns the failed runs once.',
     `- Classify the fix's risk by step 1 of \`${workflow}\`.`,
     `- Run the project's changed-files check, commit by the repository's conventions, and push with \`git push origin HEAD:refs/heads/${branch}\`. Never force-push.`,
     `- ${CHECKS}`,
@@ -434,7 +435,7 @@ export function redBrief({ repo, base, oid, branch, issue, workflow, ownerAsk }:
     ownerAsk === 'bypass' ? '- Any fix, a critical one too, merges on green through the watcher.' : `- A critical fix: add the label \`${NEEDS_OWNER}\` to the pull request; the owner merges it. Any other fix merges on green through the watcher.`,
     `- Wait for the checks of your push with \`node ${WAIT_SCRIPT} <number> -R ${repo}\`, which prints only the failed checks, and end once they are green. A check that turns red: give its name as \`reason\` in the result file and end; the watcher follows it up.`,
     `- End the pull request body and each comment you post with an empty line and \`${AGENT_LINE}\`.`,
-    '- Last, write `.cedarloom/result.json` in the worktree: `{"pr": "<url>", "summary": "<what you did>", "question": null, "reason": null}`. A question you need answered goes in `question`, and you end. A reason you gave up goes in `reason`.',
+    '- Last, write `.cedarloom/result.json` in the worktree: `{"pr": "<url>", "summary": "<what you did>", "question": null, "reason": null, "rerun": null}`. A question you need answered goes in `question`, and you end. A reason you gave up goes in `reason`.',
     `- ${PUBLIC}`,
   ].join('\n');
 }
