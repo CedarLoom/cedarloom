@@ -11,7 +11,7 @@ import { parseArgs } from 'node:util';
 import { hookSettings } from '../skills/workflow/config.mts';
 import { NEEDS_OWNER, NOT_PASSED, QUESTION, type Text } from './watch.mts';
 
-export type Outcome = 'merged' | 'closed' | 'failed' | 'refused' | 'stopped' | 'timed out' | 'stalled' | 'capped' | 'limit';
+export type Outcome = 'merged' | 'closed' | 'failed' | 'question' | 'refused' | 'stopped' | 'timed out' | 'stalled' | 'capped' | 'limit';
 export type Span = { start: string; end: string | null };
 // Only a worker's ended event joins a task: a scheduled run, or a job of any other kind, opens no pull request of its own.
 const KINDS = ['build', 'follow-up', 'conflict', 'fix'] as const;
@@ -25,12 +25,15 @@ export type Tokens = { host: string; model: string; account: string | null; suba
 export type Calls = { failed: number; repeated: number };
 type Ci = { start: string; end: string; result: 'red' | 'green' };
 type Review = { start: string; end: string; findings: Findings };
+// What a job waited for: owner, an answer; limit, its continue after a usage limit; unwatched, a watcher (docs/watcher-start-order.md#active-time).
+export type WaitCause = 'owner' | 'limit' | 'unwatched';
 // queued: the start order first held the issue; claimed: a build worker started for it; ended: one of the watcher's jobs ended
-// (exitAt: its newest Claude Code transcript write, null without one and when the watcher stopped it out of time; outcome null: done, a worker's pull request decides; sessions: the ids of its host's sessions in its worktree; calls: null with
+// (exitAt: its newest Claude Code transcript write, null without one and when the watcher stopped it out of time; active and waits: its
+// run's active time and waits per cause in minutes, up to exitAt, else at; outcome null: done, a worker's pull request decides; sessions: the ids of its host's sessions in its worktree; calls: null with
 // features.scores off; tokens, sessions and calls: unreadable where the usage scan could not read them; first: the first run of a job that continued after its usage limit; overridden: the owner's cap of its task applied to it, so its usage leaves its kind's caps); closed: its pull request merged or closed, with what GitHub holds of it.
 export type Event = { at: string; repo: string; issue: number | null; pr: number | null } & (
   | { event: 'queued' | 'claimed' }
-  | { event: 'ended'; job: string; kind: Kind | Lead; start: string; exitAt: string | null; outcome: Exclude<Outcome, 'merged' | 'closed'> | null; runtime: string; host: string | null; model: string | null; effort: string | null; tokens: Tokens[] | 'unreadable'; sessions: string[] | 'unreadable'; calls: Calls | 'unreadable' | null; first?: string; overridden?: true }
+  | { event: 'ended'; job: string; kind: Kind | Lead; start: string; exitAt: string | null; active: number; waits: Record<WaitCause, number>; outcome: Exclude<Outcome, 'merged' | 'closed'> | null; runtime: string; host: string | null; model: string | null; effort: string | null; tokens: Tokens[] | 'unreadable'; sessions: string[] | 'unreadable'; calls: Calls | 'unreadable' | null; first?: string; overridden?: true }
   | { event: 'closed'; state: 'merged' | 'closed'; pushed: string; opened: string; ci: Ci[]; reviews: Review[]; questions: number; owner: Span[] }
 );
 type Job = { job: string; kind: Kind; start: string; end: string; outcome: Outcome | null; runtime: string; host: string | null; tokens: Tokens[] | null; calls: Calls | null };

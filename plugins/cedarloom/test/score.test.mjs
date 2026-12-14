@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { initRepo } from './git-repo.mjs';
 import { lint, scorerOf } from '../lint.mts';
-import { condense, judgeOf, score } from '../score.mts';
+import { condense, judgeOf, score, scoreReport } from '../score.mts';
 
 const FIXTURES = fileURLToPath(new URL('fixtures/score', import.meta.url));
 const SINCE = '2026-01-01T00:00:00.000Z';
@@ -123,4 +123,27 @@ test('the judge role: unset, the judge comes from models.light; set, from models
   };
   assert.deepEqual(judgeOfRows({ light: [CLAUDE] }), [CLAUDE]);
   assert.deepEqual(judgeOfRows({ light: [CLAUDE], judge: 'fast' }), [{ host: 'claude', model: 'haiku', effort: 'medium' }]);
+});
+
+test('scores report: each scorer\'s graded and passed runs per UTC day of the window, and its failed rows newest first', () => {
+  const m = machine({}, []);
+  const row = (at, scorer, passed, more = {}) => ({ at, scorer, label: passed ? 'good' : 'bad', score: passed ? 1 : 0, passed, reason: 'Fine.', repo: 'acme/app', issue: 7, pr: 8, job: 'job-a', sessions: ['s-clean'], judge: CLAUDE, ...more });
+  write(m.scores, [
+    row('2026-11-30T23:59:00.000Z', 'efficiency', false),
+    row('2026-12-10T08:00:00.000Z', 'efficiency', true),
+    row('2026-12-10T09:00:00.000Z', 'efficiency', false, { label: 'wasteful', reason: 'Retried the same call.' }),
+    row('2026-12-11T10:00:00.000Z', 'efficiency', true),
+    row('2026-12-11T11:00:00.000Z', 'verbosity', false, { label: 'wordy', reason: 'Long.', issue: 9, pr: null, job: 'job-b' }),
+  ].map((r) => `\n${JSON.stringify(r)}`).join('') + '\n{"at": "2026-12-11T12:00');
+  assert.deepEqual(scoreReport({ env: m.env, since: '2026-12-01T00:00:00.000Z', until: '2026-12-12T00:00:00.000Z' }), {
+    window: { since: '2026-12-01T00:00:00.000Z', until: '2026-12-12T00:00:00.000Z' },
+    scorers: [
+      { scorer: 'efficiency', days: [{ day: '2026-12-10', graded: 2, passed: 1 }, { day: '2026-12-11', graded: 1, passed: 1 }] },
+      { scorer: 'verbosity', days: [{ day: '2026-12-11', graded: 1, passed: 0 }] },
+    ],
+    failed: [
+      { at: '2026-12-11T11:00:00.000Z', scorer: 'verbosity', label: 'wordy', score: 0, reason: 'Long.', repo: 'acme/app', issue: 9, pr: null, job: 'job-b' },
+      { at: '2026-12-10T09:00:00.000Z', scorer: 'efficiency', label: 'wasteful', score: 0, reason: 'Retried the same call.', repo: 'acme/app', issue: 7, pr: 8, job: 'job-a' },
+    ],
+  });
 });

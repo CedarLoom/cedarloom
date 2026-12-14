@@ -49,12 +49,10 @@ case "$*" in
   "issue comment"*) printf '%s\\n%s\\n' "$*" "$in" >> '${join(root, 'comments')}' ;;
   *collaborators/me/permission*) echo '{"permission":"admin"}' ;;
   *timeline*) echo '{"label":"cl:ready","actor":"me"}' ;;
-  *repos/o/lo/dependabot/alerts*) cat '${join(root, 'alerts-lo.json')}' 2>/dev/null || echo '[[]]' ;;
+  *repos/o/lo/dependabot/alerts*) printf 'HTTP/2.0 200 OK\\r\\n\\r\\n1\\n'; cat '${join(root, 'alerts-lo.json')}' 2>/dev/null ;;
   *--slurp*) echo '[[]]' ;;
   *matching-refs*) echo '[]' ;;
   *"/comments --jq"* | */dependencies/*) ;;
-  # The parked draft's comments cannot be read: it is held for the poll and only counts as open.
-  "api -i repos/o/lo/issues/6/"*) echo 'gh: HTTP 502' >&2; exit 1 ;;
   "api repos/o/"*"/issues/"*) n=\${2##*/}; echo "{\\"number\\":$n,\\"title\\":\\"Issue $n\\",\\"state\\":\\"open\\",\\"labels\\":[{\\"name\\":\\"cl:ready\\"}],\\"repository_url\\":\\"https://api.github.com/\${2%/issues/*}\\",\\"user\\":{\\"login\\":\\"me\\"},\\"author_association\\":\\"OWNER\\",\\"body\\":\\"Body $n\\",\\"created_at\\":\\"2026-12-01T00:00:00Z\\",\\"html_url\\":\\"https://github.com/\${2#repos/}\\"}" ;;
   "pr list -R o/lo"*) cat '${join(root, 'prs-lo.json')}' 2>/dev/null || echo '[]' ;;
   "pr list"*) echo '[]' ;;
@@ -66,7 +64,7 @@ process.env.PATH = `${bin}:${process.env.PATH}`;
 const { cycle, logAt } = await import('../watcher/cedarloom.mts');
 const memory = () => ({ scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Map(), refused: new Set(), machine: { incident: null } });
 // An open draft of o/lo by me on branch headRefName, as gh pr list gives it.
-const pr = (number, headRefName, labels = []) => ({ number, url: `https://github.com/o/lo/pull/${number}`, title: `PR ${number}`, author: { login: 'me' }, headRefName, headRefOid: 'e'.repeat(40), baseRefName: 'main', isDraft: true, isCrossRepository: false, labels, mergeable: 'MERGEABLE', mergeStateStatus: 'DRAFT', reviewDecision: '', statusCheckRollup: [], createdAt: '2026-12-01T00:00:00Z', updatedAt: new Date().toISOString() });
+const pr = (number, headRefName) => ({ number, url: `https://github.com/o/lo/pull/${number}`, title: `PR ${number}`, author: { login: 'me' }, headRefName, headRefOid: 'e'.repeat(40), baseRefName: 'main', isDraft: true, isCrossRepository: false, labels: [], mergeable: 'MERGEABLE', mergeStateStatus: 'DRAFT', reviewDecision: '', statusCheckRollup: [], createdAt: '2026-12-01T00:00:00Z', updatedAt: new Date().toISOString() });
 // The log lines of one cycle from the running jobs given, and the build workers it started, as [repository, issue].
 const run = (jobs = []) => {
   writeFileSync(join(dir, 'jobs.json'), JSON.stringify(jobs));
@@ -133,14 +131,14 @@ test('watcher limits: only a pull request a worker opened counts toward maxOpenP
   } finally { rmSync(join(root, 'prs-lo.json')); }
 });
 
-test('watcher limits: an alert fix skips open limit, so in a low repository with a parked draft a critical alert\'s fix starts and a ready issue stays held', () => {
+test('watcher limits: an alert fix skips open limit, so in a low repository at its open limit a critical alert\'s fix starts and a ready issue stays held', () => {
   writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 3, runtime: adapter, readyIssues: { enabled: true }, watch: { repos: { 'o/hi': { enabled: false }, 'o/lo': { path: join(root, 'lo'), priority: 'low', maxWorkers: 3 } } } }));
   writeFileSync(join(dir, 'queue.json'), JSON.stringify(['o/lo#3']));
-  writeFileSync(join(root, 'prs-lo.json'), JSON.stringify([pr(6, 'issue-9', [{ name: 'cl:parked' }])]));
-  writeFileSync(join(root, 'alerts-lo.json'), JSON.stringify([[{ number: 7, security_advisory: { severity: 'critical' }, dependency: { package: { ecosystem: 'npm', name: 'lodash' }, manifest_path: 'package.json' }, security_vulnerability: { first_patched_version: { identifier: '4.17.21' } } }]]));
-  const parked = { job: 'worker-9', runtime: adapter, repo: 'o/lo', branch: 'issue-9', pr: 6, handled: true, started: new Date().toISOString() };
+  writeFileSync(join(root, 'prs-lo.json'), JSON.stringify([pr(6, 'issue-9')]));
+  writeFileSync(join(root, 'alerts-lo.json'), `${JSON.stringify({ number: 7, security_advisory: { severity: 'critical' }, dependency: { package: { ecosystem: 'npm', name: 'lodash' }, manifest_path: 'package.json' }, security_vulnerability: { first_patched_version: { identifier: '4.17.21' } } })}\n`);
+  const worker = { job: 'worker-9', runtime: adapter, repo: 'o/lo', branch: 'issue-9', pr: 6, handled: true, started: new Date().toISOString() };
   try {
-    const { lines, started } = run([parked]);
+    const { lines, started } = run([worker]);
     assert.deepEqual(started, []);
     assert.deepEqual(JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8')).filter((j) => j.alerts).map((j) => [j.branch, j.alerts]), [['cedarloom/dependabot-7', ['o/lo dependabot-7-fix']]]);
     assert.ok(lines.includes('o/lo#3: not picked: it waits for room under repo o/lo maxOpenPullRequests 1 (1 open, 1 starting), behind o/lo dependabot alert #7'), lines.join('\n'));

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // The cedarloom command (cli/README.md): runs the watcher and the config loader of the installed CedarLoom plugin as child
 // processes from its install folder, and edits the user config. It imports no plugin code and keeps no state of its own but
-// doctor's cache of the CedarLoom Directory's data and the status line's counts.
+// doctor's cache of the CedarLoom Directory's data, the status line's counts and the head repository of each run todo read.
 import { spawn, spawnSync, type SpawnSyncOptions } from 'node:child_process';
 import { chmodSync, closeSync, constants, existsSync, fstatSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statfsSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
@@ -66,12 +66,18 @@ export const USAGE = `usage: cedarloom <command>
   lint [<path>] [--json]           check the agent instruction files of a repository (the current folder): skill, agent and command
                                    front matter, dead links, imports and paths, CLAUDE.md beside AGENTS.md, long files; exit 1 on an error
   doctor [--json]                  check the plugin host's plugin, gh, Claude Code, cswap, free disk, the user config, usage lines, rulesets, the watcher and each host's hooks; advise on installed skills
+  usage [--json]                   each host's accounts by number: 5-hour and 7-day use, their resets and the usage lines in
+                                   force, from the watcher's last kept reading; reads local files only
+  mishaps [--json]                 the mishap log by cause: Seen count, slug and status; --json adds kind, status date, Seen dates with their repositories, and rates
   todo [--json | --script <file>]  the open steps only the owner can take, or one bash script that runs them, each after a y/N
   ${REPORT_USAGE}
                                    the most used tools, skills and subagents of your sessions, and a chart page of them
   tasks [--json] [--since <t>]     the watcher's task records, from queue or claim to merge: each phase's time, rounds and tokens, score and phase shares (--since: m, h, d or a date)
   ${MEASURES_USAGE}
                                    the tune skill's measures of the watcher's tasks (--since: 7d), per day or week, or one row per job
+  scores [--json] [--since <t>]    each rubric scorer's graded and passed runs per UTC day (--since: 7d), and the failed runs with the judge's reason
+  improvements [--json] [--since <t>]
+                                   the tune skill's ranked causes (--since: 7d), each with its pull request and state, and their counts
   overview [--json] [--since <t>]  the watcher's health, its limits' use, work in progress, open pull requests, merges within --since (24h; m, h or d), ready issues with their blockers, held and next starts
   queue [--json]                   what starts next, in the watcher's order, then the queued issues its last poll did not reach
   queue add <owner/repo#n> [<pos>] add an issue to the queue, at position pos (1 is the top) or last
@@ -98,9 +104,12 @@ export type Command =
   | { name: 'cap'; task: string; value: string }
   | { name: 'config show'; json: boolean }
   | { name: 'doctor'; json: boolean }
+  | { name: 'usage'; json: boolean }
+  | { name: 'mishaps'; json: boolean }
   | { name: 'todo'; json: boolean; script?: string; check?: { kind: string; target: string } }
   | { name: 'overview'; json: boolean; since: number }
   | { name: 'tasks'; args: string[] }
+  | { name: 'scores' | 'improvements'; json: boolean; args: string[] }
   | { name: 'measures'; json: boolean; args: string[] }
   | { name: 'watch add' | 'watch remove'; target: string; path?: string }
   | { name: 'watch list'; json: boolean }
@@ -152,6 +161,12 @@ export function parse(argv: string[]): Command {
     case 'doctor':
       if (argv.length > 2 || (second !== undefined && second !== '--json')) throw new Usage('doctor [--json]');
       return { name: 'doctor', json: second === '--json' };
+    case 'usage':
+      if (argv.length > 2 || (second !== undefined && second !== '--json')) throw new Usage('usage [--json]');
+      return { name: 'usage', json: second === '--json' };
+    case 'mishaps':
+      if (argv.length > 2 || (second !== undefined && second !== '--json')) throw new Usage('mishaps [--json]');
+      return { name: 'mishaps', json: second === '--json' };
     case 'todo':
       if (argv.length === 1 || (argv.length === 2 && second === '--json')) return { name: 'todo', json: second === '--json' };
       if (second === '--script' && third && argv.length === 3) return { name: 'todo', json: false, script: resolve(third) };
@@ -177,6 +192,16 @@ export function parse(argv: string[]): Command {
         else throw new Usage('tasks [--json] [--since <number>m|h|d or a date]');
       }
       return { name: 'tasks', args };
+    }
+    case 'scores': case 'improvements': {
+      // The plugin's score.mts and improve.mts check the --since value.
+      const c: Command = { name: first, json: false, args: [] };
+      for (let i = 1; i < argv.length; i++) {
+        if (argv[i] === '--json' && !c.json) c.json = true;
+        else if (argv[i] === '--since' && argv[i + 1]) c.args.push('--since', argv[++i] ?? '');
+        else throw new Usage(`${first} [--json] [--since <number>m|h|d or a date]`);
+      }
+      return c;
     }
     case 'lint': {
       const c: Command = { name: 'lint', path: process.cwd(), json: false };
@@ -316,7 +341,7 @@ function configSet(args: string[]): Command {
 }
 
 // The keys of a repository's section, as the loader names them (the plugin's skills/workflow/config.mts).
-const REPO_KEYS = ['models', 'features', 'mode', 'merge', 'sensitivePaths', 'hotFiles', 'trustedAuthors', 'alerts', 'resumeOnReply', 'daysKept', 'readyIssues', 'schedules', 'dispatchWorkflows', 'scoring'];
+const REPO_KEYS = ['models', 'features', 'mode', 'merge', 'sensitivePaths', 'trustedAuthors', 'alerts', 'resumeOnReply', 'daysKept', 'readyIssues', 'schedules', 'dispatchWorkflows', 'scoring'];
 
 // The keys of a repository's watch entry, under watch.repos or an owner's watch.owners.<login>.repos.
 const WATCH_KEYS = ['path', 'priority', 'ownerAsk', 'enabled', 'maxWorkers', 'maxOpenPullRequests', 'areas'];
@@ -361,12 +386,27 @@ const drop = (list: string[], name: string) => { for (let i = list.length - 1; i
 // The key of repo in a section keyed by owner/repo, as it is written there, or repo.
 const keyOf = (doc: Doc, repo: string) => Object.keys(doc).find((k) => same(k, repo)) ?? repo;
 
+// The path a removal takes in doc. A repository name under repos that keyPath ran to the end, because no key of a repository's section
+// followed it, names that repository's key when doc holds no repository of the whole name but holds one of the name up to a dot, with
+// that key: repos.o/r.oldKey removes a key the loader no longer names.
+function removal(doc: Doc, key: string[]): string[] {
+  const [top, name, ...rest] = key;
+  const repos = doc['repos'];
+  if (top !== 'repos' || !name || rest.length || !isObject(repos) || Object.keys(repos).some((k) => same(k, name))) return key;
+  for (const [repo, entry] of Object.entries(repos)) {
+    const last = name.slice(repo.length + 1);
+    if (isObject(entry) && same(name.slice(0, repo.length + 1), `${repo}.`) && Object.hasOwn(entry, last)) return ['repos', repo, last];
+  }
+  return key;
+}
+
 // The user config after the command: a change to the parsed file, without checking it (write does).
 export function edit(doc: Doc, c: Command): Doc {
   if (c.name === 'config set') {
+    const path = c.value === null ? removal(doc, c.key) : c.key;
     let at = doc;
-    for (const key of c.key.slice(0, -1)) at = section(at, key);
-    const last = c.key.at(-1) ?? '';
+    for (const key of path.slice(0, -1)) at = section(at, key);
+    const last = path.at(-1) ?? '';
     if (c.value === null) delete at[last];
     else at[last] = c.value;
     return doc;
@@ -690,9 +730,22 @@ function summaryLine() {
   process.stdout.write(line.stdout);
 }
 
+// The stored count line while its counts are younger than STATUS_TTL by their own time, not the file's, which statusline moves when
+// it starts a refresh; false when they are older, missing or not printed.
+function storedLine(): boolean {
+  let at: number;
+  try { at = Date.parse((JSON.parse(readFileSync(statusFile(), 'utf8')) as { at?: string }).at ?? ''); } catch { return false; }
+  const age = Date.now() - at;
+  if (!(age >= 0 && age < STATUS_TTL)) return false;
+  const line = statusPrint([]);
+  if (line.status !== 0) return false;
+  process.stdout.write(line.stdout);
+  return true;
+}
+
 function status() {
   const s = watcher('status');
-  try { summaryLine(); } catch (e) { warn(`count line: ${(e as Error).message}`); }
+  try { if (!storedLine()) summaryLine(); } catch (e) { warn(`count line: ${(e as Error).message}`); }
   console.log(s['running'] ? `watcher: running, process ${s['pid']}` : 'watcher: not running');
   // Absent before a first start; null after a SIGKILL or a power loss.
   if ('ended' in s) console.log(`last end: ${s['ended'] ?? 'not logged'}`);
@@ -728,9 +781,10 @@ function logs(follow: boolean, lines: number) {
 }
 
 // A job of the watcher's `list`: metrics, for each usage metric switched on, its use as the watcher's last poll that found it running
-// read it (null: not read) and its cap in force (null: none).
+// read it (null: not read) and its cap in force (null: none); active and waits: its run's active time and its waits per cause until
+// the list, in minutes.
 type Metrics = Record<string, { used: number | null; cap: number | null }>;
-export type Job = { repo: string; pr?: number; followUp?: true; alerts?: string[]; red?: string; issue?: number; schedule?: string; runtime: string; started: string; status: string; job: string; metrics: Metrics };
+export type Job = { repo: string; pr?: number; followUp?: true; alerts?: string[]; red?: string; issue?: number; schedule?: string; runtime: string; started: string; status: string; job: string; metrics: Metrics; active: number; waits: Record<string, number> };
 // Each metric as the tables name it.
 const NAMES: Record<string, string> = { tokens: 'tokens', outputTokens: 'output tokens' };
 // A running job's use of each metric against its cap, as tokens 152k of 2000k; - for another, or one with neither.
@@ -1304,7 +1358,7 @@ async function directoryFindings(): Promise<Check[]> {
 // The owner's steps: each kind finds its open steps from live state and checks one again when the script runs it. A kind with a
 // command runs in the script after a y/N; one with a page is printed at the script's end. A new kind is one entry of TODO_KINDS.
 type Step = { kind: string; target: string; reason: string; command?: string[]; page?: string };
-type Kind = { id: string; targets: () => string[]; open: (target: string) => string | null; command?: (target: string) => string[]; page?: (target: string) => string };
+type Kind = { id: string; targets: (notRead: (text: string) => void) => string[]; open: (target: string) => string | null; command?: (target: string) => string[]; page?: (target: string) => string };
 
 const warn = (text: string) => { console.error(`warning: ${text}`); process.exitCode = 1; };
 const GH_LIMITS = { timeout: 60_000, killSignal: 'SIGKILL' } as const;
@@ -1359,48 +1413,117 @@ function watchList(json: boolean) {
   for (const r of repos) console.log(`${r.repo.padEnd(width)}  merge ${r.merge ? 'on' : 'off'}${r.paused ? '  paused' : ''}`);
 }
 
-type CheckRun = { name?: string; workflowName?: string; context?: string; status?: string; conclusion?: string; state?: string; startedAt?: string; completedAt?: string; detailsUrl?: string };
+// run and head, from GraphQL only: the check's GitHub Actions run and that run's head repository, where GitHub names the run's branch.
+type CheckRun = { name?: string; workflowName?: string; context?: string; status?: string; conclusion?: string; state?: string; startedAt?: string; completedAt?: string; detailsUrl?: string; run?: number; head?: string };
 type Pr = { number: number; state: string; isDraft: boolean; isCrossRepository: boolean; headRefName: string; baseRefName: string; labels: { name: string }[]; mergeStateStatus: string; reviewDecision: string; statusCheckRollup: CheckRun[]; headRefOid: string };
 const PR_FIELDS = 'number,state,isDraft,isCrossRepository,headRefName,baseRefName,labels,mergeStateStatus,reviewDecision,statusCheckRollup,headRefOid';
+// The fields of PR_FIELDS in GraphQL, each check run with its run id and its run's head repository. A page of 50 pull requests with
+// 50 labels and 100 checks each keeps a query of 50 repositories within GitHub's 500,000 nodes.
+const PR_GRAPHQL = 'number state isDraft isCrossRepository headRefName baseRefName mergeStateStatus reviewDecision headRefOid labels(first: 50) { nodes { name } } commits(last: 1) { nodes { commit { statusCheckRollup { contexts(first: 100) { nodes { ... on CheckRun { name status conclusion startedAt completedAt detailsUrl checkSuite { workflowRun { databaseId workflow { name } } branch { repository { nameWithOwner } } } } ... on StatusContext { context state createdAt } } } } } } }';
+type Context = { name?: string; status?: string; conclusion?: string | null; startedAt?: string | null; completedAt?: string | null; detailsUrl?: string | null; checkSuite?: { workflowRun: { databaseId: number; workflow: { name: string } } | null; branch: { repository: { nameWithOwner: string } } | null } | null; context?: string; state?: string; createdAt?: string };
+type PrNode = Omit<Pr, 'labels' | 'reviewDecision' | 'statusCheckRollup'> & { labels: { nodes: { name: string }[] }; reviewDecision: string | null; commits: { nodes: { commit: { statusCheckRollup: { contexts: { nodes: Context[] } } | null } }[] } };
+type PrPage = { nodes: PrNode[]; pageInfo: { hasNextPage: boolean; endCursor: string | null } };
+// A pull request of the query as gh prints PR_FIELDS.
+const prFrom = ({ labels, reviewDecision, commits, ...pr }: PrNode): Pr => ({
+  ...pr, labels: labels.nodes, reviewDecision: reviewDecision ?? '',
+  statusCheckRollup: (commits.nodes[0]?.commit.statusCheckRollup?.contexts.nodes ?? []).map((c): CheckRun => (c.context !== undefined ? { context: c.context, state: c.state ?? '', startedAt: c.createdAt ?? '' } : {
+    name: c.name ?? '', workflowName: c.checkSuite?.workflowRun?.workflow.name ?? '', status: c.status ?? '', conclusion: c.conclusion ?? '', startedAt: c.startedAt ?? '', completedAt: c.completedAt ?? '', detailsUrl: c.detailsUrl ?? '',
+    ...(c.checkSuite?.workflowRun ? { run: c.checkSuite.workflowRun.databaseId } : {}), ...(c.checkSuite?.branch ? { head: c.checkSuite.branch.repository.nameWithOwner } : {}),
+  })),
+});
 // Pull requests by owner/repo#number: the listing's, or the one the script checks, read once per run.
 const prs = new Map<string, Pr>();
 let listedPrs: string[] | undefined;
-function openPrs(): string[] {
+// The open pull requests of the watched repositories, newest first, in their order: one GraphQL query per 50 repositories and page,
+// as the watcher's readHeads reads them. A repository whose page is not read is left out, named to notRead.
+function openPrs(notRead: (text: string) => void): string[] {
   if (listedPrs) return listedPrs;
   // Read before the cache is set: a failure reaches each kind that lists pull requests.
   const repos = watchedRepos();
-  listedPrs = [];
-  for (const repo of repos) {
-    try {
-      const listed = JSON.parse(gh('pr', 'list', '-R', repo, '--state', 'open', '--limit', '200', '--json', PR_FIELDS)) as Pr[];
-      // shortcut: the newest 200 open pull requests only, as the watcher reads them; page through gh api once a repository has more.
-      if (listed.length === 200) warn(`${repo}: only the newest 200 open pull requests are read`);
-      for (const pr of listed) {
-        prs.set(`${repo}#${pr.number}`, pr);
-        listedPrs.push(`${repo}#${pr.number}`);
-      }
-    } catch (e) { warn(`${repo}: pull requests not read: ${(e as Error).message}`); }
+  const found = new Map(repos.map((r): [string, Pr[]] => [r, []]));
+  // Each round reads the next page of each repository whose last page was full, up to 200 pull requests each.
+  let due = repos.map((r): [string, string | null] => [r, null]);
+  for (let round = 0; round < 4 && due.length; round += 1) {
+    const next: typeof due = [];
+    for (let i = 0; i < due.length; i += 50) {
+      const part = due.slice(i, i + 50);
+      const query = `query { ${part.map(([repo, after], j) => {
+        const [owner = '', name = ''] = repo.split('/');
+        return `r${j}: repository(owner: ${JSON.stringify(owner)}, name: ${JSON.stringify(name)}) { pullRequests(states: OPEN, first: 50, orderBy: { field: CREATED_AT, direction: DESC }${after ? `, after: ${JSON.stringify(after)}` : ''}) { nodes { ${PR_GRAPHQL} } pageInfo { hasNextPage endCursor } } }`;
+      }).join(' ')} }`;
+      // gh prints the data of the repositories it read when another one fails (a repository gone, say).
+      const out = run('gh', ['api', 'graphql', '-f', `query=${query}`], { ...GH_LIMITS, maxBuffer: 2 ** 30 });
+      let data: Record<string, { pullRequests?: PrPage } | null> | undefined;
+      try { data = (JSON.parse(out.stdout) as { data?: typeof data }).data; } catch { /* named below */ }
+      part.forEach(([repo], j) => {
+        const page = data?.[`r${j}`]?.pullRequests;
+        if (!page) {
+          found.delete(repo);
+          return notRead(`${repo}: pull requests not read: ${out.stderr.split('\n')[0] || `exit status ${out.status}`}`);
+        }
+        found.get(repo)?.push(...page.nodes.map(prFrom));
+        if (page.pageInfo.hasNextPage) next.push([repo, page.pageInfo.endCursor]);
+      });
+    }
+    due = next;
   }
+  // shortcut: the newest 200 open pull requests only, as the watcher reads them; read on once a repository has more.
+  for (const [repo] of due) warn(`${repo}: only the newest 200 open pull requests are read`);
+  listedPrs = [...found].flatMap(([repo, list]) => list.map((pr) => {
+    prs.set(`${repo}#${pr.number}`, pr);
+    return `${repo}#${pr.number}`;
+  }));
   return listedPrs;
 }
-// The head repository of each run read so far, by run id: it never changes.
-const runHeads = new Map<number, string>();
+// The head repository of each run, by run id, as run-heads.json in the watcher's state folder keeps it with the time it was read:
+// it never changes, so a run is read from GitHub once, and the file keeps the entries of the last 30 days.
+type RunHead = { repo: string; at: string };
+const runHeadsFile = () => join(stateFolder(), 'run-heads.json');
+const RUN_HEADS_KEPT = 30 * 24 * HOUR;
+let runHeads: Map<number, RunHead> | undefined;
+// A file that cannot be read or holds no entries is read as empty: a run it lacks is read from GitHub again.
+function knownHeads(): Map<number, RunHead> {
+  if (runHeads) return runHeads;
+  let doc: unknown = {};
+  try { doc = JSON.parse(readFileSync(runHeadsFile(), 'utf8')); } catch { /* none yet, or written again below */ }
+  const since = Date.now() - RUN_HEADS_KEPT;
+  runHeads = new Map(Object.entries(isObject(doc) ? doc : {}).flatMap(([id, e]): [number, RunHead][] => (
+    Number(id) > 0 && isObject(e) && typeof e['repo'] === 'string' && (e['repo'] === '' || REPO.test(e['repo'])) && typeof e['at'] === 'string' && Date.parse(e['at']) > since ? [[Number(id), { repo: e['repo'], at: e['at'] }]] : [])));
+  return runHeads;
+}
+function keepHeads(heads: Map<number, RunHead>) {
+  const file = runHeadsFile();
+  const own = `${file}.${process.pid}`;
+  mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
+  writeFileSync(own, JSON.stringify(Object.fromEntries(heads)));
+  renameSync(own, file);
+}
 // The checks of rollup that repo's own GitHub Actions runs report, as the watcher reads them (ownChecks in the plugin's
 // watcher/merge.mjs): a fork pull request's runs at the same commit are left out; a run whose head repository cannot be read counts as
-// pending, and an Actions check that names no run stays as GitHub reports it.
+// pending, and an Actions check that names no run stays as GitHub reports it. The head comes with the check (GraphQL), else from
+// run-heads.json, else from GitHub's run; a new one goes into run-heads.json, so todo --check reads none again.
 function ownChecks(repo: string, rollup: CheckRun[]): CheckRun[] {
-  return rollup.flatMap((c) => {
+  const heads = knownHeads();
+  let added = false;
+  const own = rollup.flatMap((c) => {
     if (!c.workflowName) return [c];
-    const id = Number(/\/actions\/runs\/(\d+)\//.exec(c.detailsUrl ?? '')?.[1] ?? NaN);
+    const id = c.run ?? Number(/\/actions\/runs\/(\d+)\//.exec(c.detailsUrl ?? '')?.[1] ?? NaN);
     if (!(id > 0)) return [c];
-    let head = runHeads.get(id);
+    let head = c.head ?? heads.get(id)?.repo;
     if (head === undefined) {
       const out = run('gh', ['api', `repos/${repo}/actions/runs/${id}`, '--jq', '.head_repository.full_name // ""'], GH_LIMITS);
-      if (out.status === 0) runHeads.set(id, head = out.stdout.trim());
+      if (out.status === 0) head = out.stdout.trim();
     }
     if (head === undefined) return [{ ...c, status: 'IN_PROGRESS', conclusion: '' }];
+    if (!heads.has(id)) {
+      heads.set(id, { repo: head, at: new Date().toISOString() });
+      added = true;
+    }
     return same(head, repo) ? [c] : [];
   });
+  // A failed write costs the next run its reads again, not this one its steps.
+  if (added) try { keepHeads(heads); } catch (e) { console.error(`warning: ${runHeadsFile()}: not written: ${(e as Error).message}`); }
+  return own;
 }
 // The pull requests whose checks are repo's own already (ownChecks); a fork's own runs have the fork as head, so its checks stay.
 const owned = new Set<Pr>();
@@ -1411,7 +1534,7 @@ function prOf(target: string): [string, number, Pr] {
   let pr = prs.get(target);
   if (!pr) prs.set(target, pr = JSON.parse(gh('pr', 'view', String(n), '-R', repo, '--json', PR_FIELDS)) as Pr);
   if (!owned.has(pr) && !pr.isCrossRepository) {
-    // gh pr list reads the first 100 checks only, gh pr view all of them.
+    // The listing reads the first 100 checks only, gh pr view all of them.
     const rollup = pr.statusCheckRollup.length < 100 ? pr.statusCheckRollup : (JSON.parse(gh('pr', 'view', String(n), '-R', repo, '--json', 'statusCheckRollup')) as Pick<Pr, 'statusCheckRollup'>).statusCheckRollup;
     pr.statusCheckRollup = ownChecks(repo, rollup);
     owned.add(pr);
@@ -1527,7 +1650,7 @@ function openSteps(notRead = warn): Step[] {
   const steps: Step[] = [];
   for (const kind of TODO_KINDS) {
     let targets: string[];
-    try { targets = kind.targets(); } catch (e) { notRead(`${kind.id}: not read: ${(e as Error).message}`); continue; }
+    try { targets = kind.targets(notRead); } catch (e) { notRead(`${kind.id}: not read: ${(e as Error).message}`); continue; }
     for (const target of targets) {
       try {
         const reason = kind.open(target);
@@ -1655,6 +1778,32 @@ function printMeasures(doc: Doc | Doc[], rows: boolean) {
   for (const r of cells) console.log(r.map((c, i) => `${c}${' '.repeat(widths[i]! - [...c].length)}`).join('  ').trimEnd());
 }
 
+// The score script's report: a table of each scorer's days, then the failed runs with the judge's reason under each.
+type ScoreReport = {
+  window: { since: string; until: string };
+  scorers: { scorer: string; days: { day: string; graded: number; passed: number }[] }[];
+  failed: { at: string; scorer: string; label: string; reason: string; repo: string | null; issue: number | null; pr: number | null; job: string | null }[];
+};
+function printScores(r: ScoreReport) {
+  console.log(`rubric scores from ${r.window.since} to ${r.window.until}${r.scorers.length ? '' : ': none'}`);
+  for (const s of r.scorers) console.log(`\n${printable(s.scorer)}\n${table(['DAY', 'GRADED', 'PASSED', 'RATE'], s.days.map((d) => [d.day, String(d.graded), String(d.passed), `${Math.round((d.passed / d.graded) * 100)}%`]), 3)}`);
+  const failed = r.failed.map((f) => [f.at.slice(0, 16).replace('T', ' '), f.scorer, f.label, f.repo === null ? 'local session' : `${f.repo}${f.issue === null ? '' : `#${f.issue}`}`]);
+  if (failed.length) console.log(`\nFailed (${failed.length})\n${table(['AT', 'SCORER', 'LABEL', 'WHERE'], failed, 3, r.failed.map((f) => f.reason))}`);
+}
+
+// The improve script's report: the ranked causes with their issues, the rank's reason under each, then the counts.
+type Improvements = {
+  window: { since: string; until: string };
+  causes: { cause: string; score: number; reason: string; issue: { number: number; url: string; state: string } | null }[];
+  counts: { open: number; closed: number };
+};
+function printImprovements(r: Improvements) {
+  console.log(`ranked causes from ${r.window.since} to ${r.window.until}${r.causes.length ? '' : ': none'}`);
+  const rows = r.causes.map((c) => [String(c.score), c.cause, c.issue?.state ?? '', c.issue?.url ?? '']);
+  if (rows.length) console.log(`\n${table(['SCORE', 'CAUSE', 'STATE', 'URL'], rows, 1, r.causes.map((c) => c.reason))}`);
+  console.log(`\nissues: ${r.counts.open} open, ${r.counts.closed} closed`);
+}
+
 // The follow-up comment the watcher posts and counts (countLine and COUNT in the plugin's watcher/watch.mts).
 const FOLLOW_UP = /^CedarLoom follow-up \d+ of \d+\b/;
 const PR_NODE = 'number title url repository { nameWithOwner isFork isArchived viewerPermission }';
@@ -1747,7 +1896,7 @@ function overview(since: number) {
   const merged = (data?.merged?.nodes ?? []).filter((p) => p?.repository && watched(p.repository) && Date.parse(p.mergedAt) >= Date.parse(from))
     .map((p) => ({ repo: p.repository.nameWithOwner, number: p.number, title: p.title, url: p.url, mergedAt: p.mergedAt })).sort((a, b) => b.mergedAt.localeCompare(a.mergedAt));
 
-  const inProgressJobs = jobs.map((j) => ({ kind: kindOf(j), repo: j.repo, numbers: numbersOf(j), titles: numbersOf(j).map((n) => lookup(j.repo)?.[`n${n}`]?.title ?? ''), ...(j.schedule ? { schedule: j.schedule } : {}), ...(j.alerts ? { alerts: j.alerts } : {}), runtime: j.runtime, started: j.started, status: j.status, job: j.job, metrics: j.metrics }));
+  const inProgressJobs = jobs.map((j) => ({ kind: kindOf(j), repo: j.repo, numbers: numbersOf(j), titles: numbersOf(j).map((n) => lookup(j.repo)?.[`n${n}`]?.title ?? ''), ...(j.schedule ? { schedule: j.schedule } : {}), ...(j.alerts ? { alerts: j.alerts } : {}), runtime: j.runtime, started: j.started, status: j.status, job: j.job, metrics: j.metrics, active: j.active, waits: j.waits }));
   // Once its repository was read, a hold on an issue or pull request that is no longer open (or no longer found: deleted or
   // transferred), or on a default branch no longer red, is over; a repository not read keeps its holds.
   const over = (l: { key: string; text: string }) => {
@@ -2065,6 +2214,20 @@ function usageReport(c: Extract<Command, { name: 'report' }>) {
   }
 }
 
+type UsageWindow = { pct: number; resetsAt: string | null };
+type UsageDoc = { hosts: { host: string; readAt: string; accounts: { account: number; fiveHour: UsageWindow; sevenDay: UsageWindow; lines: { fiveHour: number; weekly: number; from: string } }[] }[] };
+// The plugin's watcher/usage-report.mts: its JSON, or one row per account.
+function usageCommand(json: boolean) {
+  const out = run(process.execPath, [join(pluginFolder(), 'watcher', 'usage-report.mts')]);
+  if (out.status !== 0) throw new Error(out.stderr || 'the usage report failed');
+  if (json) return process.stdout.write(out.stdout);
+  const { hosts } = JSON.parse(out.stdout) as UsageDoc;
+  if (!hosts.length) return console.log('no usage reading kept yet: the watcher keeps one per host at its capacity check before a start');
+  const time = (iso: string | null) => (iso === null ? '-' : `${iso.slice(0, 16).replace('T', ' ')}Z`);
+  const rows = hosts.flatMap((h) => h.accounts.map((a) => [h.host, String(a.account), `${Math.round(a.fiveHour.pct)}%`, time(a.fiveHour.resetsAt), `${Math.round(a.sevenDay.pct)}%`, time(a.sevenDay.resetsAt), `${a.lines.fiveHour}/${a.lines.weekly}% ${a.lines.from}`, time(h.readAt)]));
+  console.log(table(['HOST', 'ACCOUNT', '5-HOUR', 'RESET', '7-DAY', 'RESET', 'LINES', 'READ'], rows, 6, [], 120));
+}
+
 async function main(c: Command) {
   switch (c.name) {
     case 'help': return console.log(`${USAGE}\n\n${hostLine()}`);
@@ -2079,6 +2242,12 @@ async function main(c: Command) {
     case 'poll': return console.log(`watcher: ${watcher('poll')['watcher']}`);
     case 'update': return update();
     case 'doctor': if (await doctor(c.json)) process.exitCode = 1; return;
+    case 'usage': return usageCommand(c.json);
+    case 'mishaps': {
+      const out = run(process.execPath, [join(pluginFolder(), 'mishap.mts'), 'list', ...(c.json ? ['--json'] : [])], { maxBuffer: 2 ** 30 });
+      if (out.status !== 0) throw new Error(out.stderr || 'the mishap list failed');
+      return process.stdout.write(out.stdout);
+    }
     case 'todo': return todo(c);
     case 'watch list': return watchList(c.json);
     case 'report': return usageReport(c);
@@ -2110,6 +2279,16 @@ async function main(c: Command) {
       const out = run(process.execPath, [join(pluginFolder(), 'skills', 'tune', 'tune.mts'), ...c.args], { maxBuffer: 2 ** 30 });
       if (out.status !== 0) throw new Error(out.stderr || 'the tune script failed');
       return c.json ? process.stdout.write(out.stdout) : printMeasures(JSON.parse(out.stdout) as Doc | Doc[], c.args.includes('--rows'));
+    }
+    case 'scores': {
+      const out = run(process.execPath, [join(pluginFolder(), 'score.mts'), 'report', ...c.args], { maxBuffer: 2 ** 30 });
+      if (out.status !== 0) throw new Error(out.stderr || 'the score script failed');
+      return c.json ? process.stdout.write(out.stdout) : printScores(JSON.parse(out.stdout) as ScoreReport);
+    }
+    case 'improvements': {
+      const out = run(process.execPath, [join(pluginFolder(), 'skills', 'tune', 'improve.mts'), 'report', ...c.args], { maxBuffer: 2 ** 30 });
+      if (out.status !== 0) throw new Error(out.stderr || 'the improve script failed');
+      return c.json ? process.stdout.write(out.stdout) : printImprovements(JSON.parse(out.stdout) as Improvements);
     }
     case 'overview': {
       const o = overview(c.since);

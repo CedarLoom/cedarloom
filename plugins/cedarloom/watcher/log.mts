@@ -15,7 +15,7 @@ export const LINE = /^(\d{4}-\d\d-\d\dT\S+) (error|warn|info|debug) ([^:]+): (.*
 // binding term after the host's limit and an optional usage lead: limit 4, full; memory: ... The match starts at the last candidate's
 // limit, whose decision holds the start, and leaves out the start the held one waits behind.
 const REASONS: [string, RegExp][] = [
-  ['blocked', /^blocked by /], ['starts after', /^starts after /], ['overlap', /^(?:the worker of )?#\d+ changes /], ['red branch', /^waits for the fix of /], ['rate limit', /rate limit|GitHub budget/],
+  ['blocked', /^blocked by /], ['starts after', /^starts after /], ['red branch', /^waits for the fix of /], ['rate limit', /rate limit|GitHub budget/],
   ['paused', /paused/], ['conflict follow-up', /a conflict follow-up runs/], ['machine', /; (?:memory|load|disk): |machine incident/],
   ['usage', /; (?:usage-[\w-]+|model-window|account): |usage room/], ['worker cap', /worker cap|; ceiling: /], ['limit', /max\w+|limit/],
 ];

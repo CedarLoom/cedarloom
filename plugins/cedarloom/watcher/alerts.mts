@@ -3,6 +3,7 @@
 // checked structured fields (package, versions, severity, a link built here) leave this file; an advisory's summary or description
 // never does, and no secret is read.
 import { AGENT_LINE } from '../pipeline/thread.mjs';
+import { SCRIPT } from '../adapter/devcontainer.mts';
 
 // Each kind's REST path and query for its open alerts; hide_secret keeps the secret itself out of GitHub's answer.
 export const KINDS = { dependabot: 'dependabot/alerts?state=open', 'code-scanning': 'code-scanning/alerts?state=open', 'secret-scanning': 'secret-scanning/alerts?state=open&hide_secret=true' } as const;
@@ -32,6 +33,10 @@ const VERSION = /^[A-Za-z0-9][A-Za-z0-9.+_~-]{0,63}$/;
 const SEVERITIES = ['low', 'medium', 'high', 'critical'];
 // The brief line of both watcher workers, follow-up (watch.mts) and fix.
 export const PUBLIC = 'The `question`, `reason` and `summary` you write may be posted publicly: they name no local path, account or secret.';
+// How a worker starts its dev container (docs/runtime-adapters.md#shared-dev-container-image), and what it checks locally: CI runs the
+// rest on its pull request, and the merge waits for CI.
+export const CONTAINER = `Start a dev container with \`node "${SCRIPT}" up <devcontainer up options>\` in place of \`devcontainer up\`: it reuses the repository's shared image and package cache. Run it and every \`devcontainer exec\` with the \`COMPOSE_PROJECT_NAME\` your environment sets, where set, and never change it: it keeps your dev container apart from other workers'.`;
+export const CHECKS = 'Locally, run only the changed-files check the project\'s Commands name and the tests of what you changed. Full suites, browser and end-to-end tests run in CI on your pull request, whose checks gate the merge: never run them locally.';
 const field = (v: unknown, pattern: RegExp) => (typeof v === 'string' && pattern.test(v) ? v : null);
 
 // Each open alert with its key "<owner/repo in lower case> <kind>-<number>-<fix|report>": the action is part of it, so an alert first
@@ -123,8 +128,9 @@ export function alertBrief({ repo, base, branch, group }: { repo: string; base: 
     '## Steps',
     '',
     `- Update \`${fix.package}\` in \`${fix.manifest}\`, and its lockfile, to the lowest release at or above every patched version listed. Change nothing else.`,
-    `- Run the project's checks, commit by the repository's conventions, and push with \`git push origin HEAD:refs/heads/${branch}\`. Never force-push.`,
-    '- Run every `devcontainer up` and `devcontainer exec` with the `COMPOSE_PROJECT_NAME` your environment sets, where set, and never change it: it keeps your dev container apart from other workers\'.',
+    `- Run the project's changed-files check, commit by the repository's conventions, and push with \`git push origin HEAD:refs/heads/${branch}\`. Never force-push.`,
+    `- ${CHECKS}`,
+    `- ${CONTAINER}`,
     `- Open a pull request into \`${base}\` from \`${branch}\` with \`gh pr create\`, titled as the repository's conventions want (\`${title}\` if it has none). Its body names the package, the old and new version and the alert links.`,
     `- End the pull request body and each comment you post with an empty line and \`${AGENT_LINE}\`.`,
     '- Last, write `.cedarloom/result.json` in the worktree: `{"pr": "<url>", "summary": "<what you did>", "question": null, "reason": null}`. A question you need answered goes in `question`, and you end. A reason you gave up goes in `reason`.',

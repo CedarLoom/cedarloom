@@ -140,12 +140,12 @@ test('account usage: with cswap a Claude account stops at cswap\'s lines and its
   assert.deepEqual(terms(codex, NO_BURN, gpt), []);
 });
 
-test('account usage: the burn reading keeps account numbers and percentages only', () => {
+test('account usage: the burn reading keeps account numbers, percentages and lines only', () => {
   const text = JSON.stringify({ schemaVersion: 1, activeAccountNumber: 2, accounts: [
     { number: 2, email: 'someone@example.com', organizationName: 'Example Org', alias: 'main', active: true, usageStatus: 'ok', usageAgeSeconds: 30, usage: { fiveHour: { pct: 33, resetsAt: '2026-12-02T14:00:00Z' }, sevenDay: { pct: 61, resetsAt: '2026-12-06T12:00:00Z' }, scoped: [{ name: 'Model-A', pct: 19, resetsAt: '2026-12-06T12:00:00Z' }] } },
   ] });
   const snapshot = snapshotOf(claude(...parseCswap(text, CSWAP)), 3, NOW);
-  assert.deepEqual(snapshot, { at: NOW, working: 3, accounts: { 2: { p5: 33, r5: Date.parse('2026-12-02T14:00:00Z'), p7: 61, r7: Date.parse('2026-12-06T12:00:00Z') } } });
+  assert.deepEqual(snapshot, { at: NOW, working: 3, accounts: { 2: { p5: 33, r5: Date.parse('2026-12-02T14:00:00Z'), p7: 61, r7: Date.parse('2026-12-06T12:00:00Z'), lines: { fiveHour: 90, weekly: 95 } } } });
   assert.doesNotMatch(JSON.stringify(nextUsageSamples({ reading: null, samples: [] }, snapshot)), /example|main/i);
 });
 
