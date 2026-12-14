@@ -19,7 +19,8 @@ import { agent, workerOf, type Worker, type WorkerAgent } from '../agent/contrac
 
 type Job = { job: string; pid: number; started: string; repo: string; worktree: string; branch: string; agent: WorkerAgent };
 // rerun: why a red fix worker found no cause in the code, asking the watcher to rerun the failed runs; drafts: the watcher's weekly
-// analysis's issue drafts (watcher/analyze.mts checks each), only where the file holds them.
+// analysis's issue drafts (watcher/analyze.mts checks each) or a scheduled maintain run's plan items (schedules.mts fileRunPlan), only
+// where the file holds them.
 export type Result = { pr: string | null; summary: string | null; followUps: string[]; question: string | null; default: string | null; done: string | null; reason: string | null; rerun: string | null; drafts?: unknown[] };
 
 export const RESULT = '.cedarloom/result.json';

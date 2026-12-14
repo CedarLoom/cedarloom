@@ -4,10 +4,9 @@ import { ready } from '../skills/workflow/text.mts';
 import { due } from './schedules.mts';
 import { fenced } from './watch.mts';
 
-// The repository it runs in and files its issues in, its time (machine time), the label of its issues and its cap of drafts.
+// The repository it runs in and files its issues in (labelled watch.mts PLAN), its time (machine time) and its cap of drafts.
 export const ANALYZE_REPO = 'CedarLoom/cedarloom';
 export const ANALYZE_AT = 'Sat 04:00';
-export const PLAN = 'cl:plan';
 const MAX_DRAFTS = 3;
 // The statuses of a cause the owner decided on in the kaizen skill (mishap.mts status).
 const DECIDED = ['accepted', 'declined', 'done'];

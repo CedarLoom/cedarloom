@@ -1,4 +1,4 @@
-// Plan issues (docs/plugins.md#plan-issues): an automated backlog or kaizen run files at most one issue for the owner, a numbered
+// Plan issues (docs/plugins.md#plan-issues): an automated backlog, maintain or kaizen run files at most one issue for the owner, a numbered
 // checklist of its proposals; the owner accepts items, and `accept`, a script with no model, files only those as ordinary issues.
 // Usage: node watcher/plan.mts accept <owner/repo> <number> [--ready <label>]
 // Exit 0 ok, 1 refused or failed, 2 usage error.
@@ -11,13 +11,12 @@ import { agentPost, byAgent } from './thread.mjs';
 import { trusts, writers } from './precheck.mjs';
 import { resolveConfig } from '../core/config.mts';
 import { ready } from '../skills/workflow/text.mts';
-import { PLAN } from './analyze.mts';
-import { FROM_BACKLOG, FROM_IMPROVE, NEEDS_OWNER, PLAN_TITLE } from './watch.mts';
+import { FROM_BACKLOG, FROM_IMPROVE, FROM_MAINTAIN, NEEDS_OWNER, PLAN, PLAN_TITLE } from './watch.mts';
 
 // The owner's label that accepts a plan; the guard refuses a session that sets it (hooks/github-guard).
 export const PLAN_ACCEPTED = 'cl:plan-accepted';
 const PREFIX = PLAN_TITLE;
-const SOURCES = [FROM_BACKLOG, FROM_IMPROVE];
+const SOURCES = [FROM_BACKLOG, FROM_MAINTAIN, FROM_IMPROVE];
 // GitHub takes an issue body of at most 65,536 characters; an item that would pass this waits for a later plan.
 const MAX_BODY = 60_000;
 const MAX_TITLE = 200;
