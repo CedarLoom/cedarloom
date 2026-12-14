@@ -975,7 +975,7 @@ function countJob(job: Job, jobs: Job[]) {
   writeJson(JOBS, jobs);
 }
 
-// seen: the last line logged per pull request; green: the head each pull request is seen green with and since when, across polls;
+// seen: the last line logged per pull request; green: the head each pull request was last seen with and since when, across polls;
 // labelled: the repositories whose labels the watcher made sure of; alerted: when each repository's alerts were last read; issuesRead:
 // when each repository's ready issues were last read; asked: a `poll` came since the last poll began;
 // discovered: each watch.owners login's repository listing and when it was read; cleaned: when the last cleanup started; self: the
@@ -1457,7 +1457,7 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
       }
       // null: the start order logs it (startAll).
       let line: string | null = `${d.action}: ${'reason' in d ? d.reason : d.reasons.join('; ')}`;
-      const wait = d.action === 'merge' ? greenWait(poll.green.get(at), pr.headRefOid, Date.now()) : null;
+      const wait = greenWait(poll.green.get(at), pr.headRefOid, Date.now());
       // A conflict alone is merged in code first, so only a real conflict takes a worker; a merge that fails (a moved head, a refused
       // push or signature) leaves it to the worker too.
       let pushed: string | null = null;
@@ -1519,8 +1519,8 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
       } else if (d.action === 'lift') {
         unlabel(repo, pr.number);
         pr.labels = pr.labels.filter((l) => l.name.toLowerCase() !== NEEDS_OWNER);
-      } else if (d.action === 'merge' && !wait?.merges) {
-        line = 'wait: green, merges once still green 3 minutes after it was first seen green';
+      } else if (d.action === 'merge' && !wait.merges) {
+        line = 'wait: green, merges once its head was first seen 3 minutes ago';
       } else if (d.action === 'merge' && merged) {
         line = 'wait: green, a merge of this repository ran this poll, judged against its base on the next poll';
       } else if (d.action === 'merge') {
@@ -1546,15 +1546,13 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
           if (line.startsWith('merged ')) scoped.mine = scoped.mine.filter((p) => p !== pr);
         }
       }
-      if (wait) poll.green.set(at, wait.green);
-      else poll.green.delete(at);
+      keep(poll.green, at, wait.green);
       if (d.action !== 'skip' && !line?.startsWith('merged ')) poll.handled.push(pr.url);
       if (d.action === 'skip' && pr.labels.some((l) => l.name.toLowerCase() === NEEDS_OWNER)) poll.unanswered.set(at, { state, reason: d.reason });
       else poll.unanswered.delete(at);
       if (line !== null) note(poll, at, line);
     } catch (e) {
-      // A failed poll breaks the run of green polls; the pull request keeps its listener.
-      poll.green.delete(at);
+      // The pull request keeps its listener.
       poll.handled.push(pr.url);
       note(poll, at, message(e), 'error');
     }

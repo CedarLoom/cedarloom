@@ -268,9 +268,9 @@ export function pace(budgets: Budget[], now: number): number {
 }
 export type Green = { head: string; since: number };
 
-// Whether a head the gate would merge merges now, and the record of it to keep. A slow workflow may not have reported on a fresh head
-// yet: the head merges once it is green on polls at least POLL apart, also when an event woke the poll early. green: the head last
-// seen green and since when; a new head starts the wait again.
+// Whether a head the gate would merge merges now, and the record of it to keep, which each poll keeps whatever it decides. A slow
+// workflow may not have reported on a fresh head yet: the head merges once it was first seen at least POLL ago, also when an event
+// woke the poll early. green: the head last seen and since when; a new head starts the wait again.
 export function greenWait(green: Green | undefined, head: string, now: number): { merges: boolean; green: Green } {
   if (green?.head !== head) return { merges: false, green: { head, since: now } };
   return { merges: now - green.since >= POLL, green };
