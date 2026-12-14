@@ -2,7 +2,7 @@
 
 ## Context
 
-The plugin's scripts run from a host's plugin cache: hooks before tool calls and at session start, the watcher, the providers and the skill scripts. A host installs a plugin as its folder and runs `node` on these files. Users should need nothing beyond Node.js.
+The plugin's scripts run from an agent's plugin cache: hooks before tool calls and at session start, the watcher, the providers and the skill scripts. An agent installs a plugin as its folder and runs `node` on these files. Users should need nothing beyond Node.js.
 
 Types catch errors that tests miss. A build step would put a generated file between the reviewed source and the file a user runs.
 
@@ -30,5 +30,5 @@ The details and the conversion steps: [TypeScript plan](../typescript-plan.md).
 - **Plain JavaScript.** It leaves type errors to tests and review.
 - **JavaScript with JSDoc types.** It checks types with a longer, weaker syntax and still needs `tsc` in CI.
 - **TypeScript with emitted JavaScript committed.** Source and output can drift, and review sees two files for one change.
-- **A bundler or a build on install.** Hosts run no build when they install a plugin, so users would run a build or a generated file.
+- **A bundler or a build on install.** Agents run no build when they install a plugin, so users would run a build or a generated file.
 - **Another language, such as Go or Rust.** The plugin would ship or build a binary per platform, where one script folder now serves all.

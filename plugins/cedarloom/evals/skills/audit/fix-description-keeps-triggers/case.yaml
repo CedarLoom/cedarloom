@@ -15,7 +15,7 @@ execution:
     Should fix
     1. .claude/skills/release/SKILL.md:3 trigger text, rewrite, confidence high
        "description: \"I cut a release: I bump the version, ... use the hotfix skill there.\""
-       Why: the description is in the first person; the host lists it to choose the skill.
+       Why: the description is in the first person; the agent lists it to choose the skill.
     Protected, flagged only: none
     Not checked: none
     The findings are suggestions; no file changed.

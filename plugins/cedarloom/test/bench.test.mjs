@@ -225,7 +225,7 @@ function added(pr = {}) {
   writeFileSync(join(bin, 'gh'), `#!${process.execPath}\nconsole.log(${JSON.stringify(JSON.stringify({ data: { repository: { nameWithOwner: 'acme/widget', i5: issue } } }))});\n`, { mode: 0o755 });
   const config = join(root, 'config');
   mkdirSync(join(config, 'cedarloom'), { recursive: true });
-  writeFileSync(join(config, 'cedarloom', 'cedarloom.json'), JSON.stringify({ models: { build: [{ host: 'claude', model: 'sonnet', effort: 'medium' }] } }));
+  writeFileSync(join(config, 'cedarloom', 'cedarloom.json'), JSON.stringify({ models: { build: [{ agent: 'claude', model: 'sonnet', effort: 'medium' }] } }));
   const out = spawnSync(process.execPath, [BENCH, 'add', 'acme/widget#5'], { env: { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`, XDG_CONFIG_HOME: config }, encoding: 'utf8' });
   assert.equal(out.status, 0, out.stderr);
   return JSON.parse(readFileSync(join(config, 'cedarloom', 'bench', 'default.json'), 'utf8'));
@@ -370,7 +370,7 @@ const repository = { nameWithOwner: 'acme/widget' };
 for (const [, n] of field('query').matchAll(/i(\\d+): issue/g)) repository['i' + n] = issues[n] ?? null;
 console.log(JSON.stringify({ data: { repository } }));
 `, { mode: 0o755 });
-  writeFileSync(join(config, 'cedarloom', 'cedarloom.json'), JSON.stringify({ models: { build: [{ host: 'claude', model: 'sonnet', effort: 'medium' }] } }));
+  writeFileSync(join(config, 'cedarloom', 'cedarloom.json'), JSON.stringify({ models: { build: [{ agent: 'claude', model: 'sonnet', effort: 'medium' }] } }));
   writeFileSync(join(state, 'cedarloom', 'watcher', 'tasks.jsonl'), events.map((e) => JSON.stringify(e)).join('\n') + '\n');
   execFileSync('git', ['init', '-q', repo]);
   execFileSync('git', ['-C', repo, 'remote', 'add', 'origin', 'https://github.com/acme/widget.git']);

@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
-import { adoptRed, brief, capDefault, headState, changedOwners, codeOwners, countLine, decide, defaultComment, greenWait, infraReruns, infrastructure, mergeHold, moreOf, pace, questionComment, rateGate, redBrief, reruns, stepLog, releaseComment, requests, reviewers, rulesetTeams, sensitiveFiles, sessionEnd, staleSession, wantsReview, watchable, weakenedTests, workerEnd } from '../watcher/watch.mts';
+import { mergeInto } from '../providers/session/plain.mts';
+import { initRepo } from './git-repo.mjs';
+import { adoptRed, brief, capDefault, headState, changedOwners, codeOwners, countLine, decide, defaultComment, greenWait, infraReruns, infrastructure, mergeConflicts, mergeHold, moreOf, pace, questionComment, rateGate, redBrief, reruns, stepLog, releaseComment, requests, reviewers, rulesetTeams, sensitiveFiles, sessionEnd, staleSession, wantsReview, watchable, weakenedTests, workerEnd } from '../watcher/watch.mts';
 
 const HEAD = 'a'.repeat(40);
 const AGENT = '\n\n<!-- cedarloom: agent -->';
@@ -431,9 +436,39 @@ const RANGE = 'Its fix range: each commit of `git rev-list --first-parent <start
 test('watch: a conflict brief rechecks its own range, the merge by its resolution only, and nothing when the head stays', () => {
   const d = decide(pr({ mergeable: 'CONFLICTING' }), ctx({ defaultHead: { oid: 'b'.repeat(40), state: 'SUCCESS' } }));
   assert.equal(d.conflict, `main ${'b'.repeat(40)}`);
-  const text = brief({ repo: 'o/r', facts, pr: pr({ mergeable: 'CONFLICTING' }), ...d });
+  const text = brief({ repo: 'o/r', facts, pr: pr({ mergeable: 'CONFLICTING' }), ...d, merge: { commit: 'b'.repeat(40), conflicts: [] } });
   assert.ok(text.startsWith('# CedarLoom conflict follow-up: o/r#7'));
   for (const step of [START, RECHECK, 'With HEAD still at the start head, review nothing.', 'run one `cedarloom:recheck` subagent in the foreground', RANGE]) assert.ok(text.includes(step), step);
+});
+
+test('watch: conflict brief hunks: the worker starts mid-merge of the base, and its brief names each conflicted file with its hunks', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'conflict-brief-'));
+  const git = initRepo(dir);
+  const commit = (files, message) => {
+    for (const [file, text] of Object.entries(files)) writeFileSync(join(dir, file), text);
+    git('add', '-A');
+    git('commit', '-qm', message);
+  };
+  commit({ 'f.txt': 'a\nb\nc\n', 'g.txt': 'x\n' }, 'files');
+  git('checkout', '-qb', 'feat/x');
+  git('rm', '-q', 'g.txt');
+  commit({ 'f.txt': 'a\nFEAT\nc\n' }, 'feat');
+  git('checkout', '-q', 'main');
+  commit({ 'f.txt': 'a\nMAIN\nc\n', 'g.txt': 'y\n' }, 'main');
+  const [head, base] = ['feat/x', 'main'].map((ref) => git('rev-parse', ref).toString().trim());
+  const conflicts = mergeConflicts((...args) => git(...args).toString(), head, base);
+  const worktree = join(dir, 'worktree');
+  git('worktree', 'add', '-q', '--detach', worktree, head);
+  mergeInto(worktree, base);
+  assert.equal(readFileSync(join(dir, '.git', 'worktrees', 'worktree', 'MERGE_HEAD'), 'utf8').trim(), base);
+  assert.equal(readFileSync(join(worktree, 'f.txt'), 'utf8'), `a\n<<<<<<< HEAD\nFEAT\n=======\nMAIN\n>>>>>>> ${base}\nc\n`);
+  const d = decide(pr({ mergeable: 'CONFLICTING' }), ctx({ defaultHead: { oid: base, state: 'SUCCESS' } }));
+  const text = brief({ repo: 'o/r', facts, pr: pr({ mergeable: 'CONFLICTING' }), ...d, merge: { commit: base, conflicts } });
+  assert.ok(text.includes(`- Merge conflict: your worktree is mid-merge of \`origin/main\` at ${base}, stopped before the merge commit.`));
+  assert.ok(text.includes('## Merge conflicts\n'));
+  assert.ok(text.includes('"f.txt" (contents):\n\nline 2:\n\n> <<<<<<<\n> FEAT\n> =======\n> MAIN\n> >>>>>>>\n'));
+  assert.ok(text.includes('"g.txt" (modify/delete): no text hunk.'));
+  assert.ok(!text.includes('not shown'));
 });
 
 test('watch: a follow-up brief rechecks its own range and runs no review of the branch', () => {

@@ -2,7 +2,7 @@
 
 A session decides what the code, the docs or a safe default settles, and asks you the rest. While you are here it asks in the terminal; while you are away it keeps working and saves its questions for you. This page states when a session asks, how a question reads, where it goes, and how away mode and the question queue work. The quick tour: [Concepts](https://cedarloom.github.io/cedarloom/concepts#questions-and-away-mode).
 
-The texts agents load: Decide or ask in the [working rules](../plugins/cedarloom/instructions/global.md), the [away skill](../plugins/cedarloom/skills/away/SKILL.md) and its [question queue](../plugins/cedarloom/skills/away/queue.md). The hook and its state files: [Terminal questions](plugins.md#terminal-questions). The labels: [Owner questions](plugins.md#owner-questions). Away mode and its hook run only on some hosts ([Hosts](plugins.md#hosts)).
+The texts agents load: Decide or ask in the [working rules](../plugins/cedarloom/instructions/global.md), the [away skill](../plugins/cedarloom/skills/away/SKILL.md) and its [question queue](../plugins/cedarloom/skills/away/queue.md). The hook and its state files: [Terminal questions](plugins.md#terminal-questions). The labels: [Owner questions](plugins.md#owner-questions). Away mode and its hook run only on some agents ([Agents](plugins.md#agents)).
 
 ## Decide or ask
 
@@ -50,7 +50,7 @@ An issue labeled `cl:needs-human` joins [the question queue](#the-question-queue
 |---|---|---|
 | here | allowed | asked in the terminal |
 | away | refused | saved where the list above sends them; safe, reversible recommendations taken |
-| nobody answers, where the hook can tell ([Terminal questions](plugins.md#terminal-questions); some hosts cannot tell: [Hosts](plugins.md#hosts)) | refused | as away |
+| nobody answers, where the hook can tell ([Terminal questions](plugins.md#terminal-questions); some agents cannot tell: [Agents](plugins.md#agents)) | refused | as away |
 
 - The setting `mode` sets how a session starts: `here` (default) or `away`. Only the user or local config sets it ([Terminal questions](plugins.md#terminal-questions)).
 - While away, the hook also asks for no chat-text interviews: no rounds of questions in plain text.
@@ -59,7 +59,7 @@ An issue labeled `cl:needs-human` joins [the question queue](#the-question-queue
 
 ## The away command
 
-The away command runs only on some hosts ([Hosts](plugins.md#hosts)).
+The away command runs only on some agents ([Agents](plugins.md#agents)).
 
 | Command | Does |
 |---|---|
