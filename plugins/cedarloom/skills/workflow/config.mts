@@ -61,8 +61,8 @@ const REPO_SETTINGS = ['features', 'mode', 'merge', 'sensitivePaths', 'trustedAu
 // its starts (containerEngine).
 // hosts and grades are user-only for the same reason: only the owner names a host other than Claude. pluginHost names the host whose
 // plugin install the cedarloom command runs on this machine. usage sets the accounts this machine's workers use up, and caps the usage
-// metrics that stop them.
-const USER_ONLY = ['hosts', 'grades', 'pluginHost', 'usage', 'caps', 'maxWorkers', 'maxOpenPullRequests', 'workerPermissionMode', 'workers', 'runtime', 'terminalCommand', 'worktreesBesideClone', 'scheduleHours', 'sessionHours', 'watch', 'notify', 'containerEngine'];
+// metrics that stop them. allowRemovals lets a session remove issues and their requirements without the owner's consent (the GitHub guard).
+const USER_ONLY = ['hosts', 'grades', 'pluginHost', 'usage', 'caps', 'maxWorkers', 'maxOpenPullRequests', 'workerPermissionMode', 'workers', 'runtime', 'terminalCommand', 'worktreesBesideClone', 'allowRemovals', 'scheduleHours', 'sessionHours', 'watch', 'notify', 'containerEngine'];
 // daysKept decides what this machine deletes, mode whether its sessions ask the user, and dispatchWorkflows which workflows the GitHub
 // guard lets a session dispatch: a project config, which any merged pull request can change, may set none of them. Of scoring, it
 // sets only scorers: sample decides how much of this machine's usage the judge spends.
@@ -200,6 +200,7 @@ type Resolved = {
   terminalCommand: string[] | null;
   containerEngine: string | null;
   worktreesBesideClone: boolean;
+  allowRemovals: boolean;
   scheduleHours: number;
   sessionHours: number;
   resumeOnReply: boolean;
@@ -645,7 +646,7 @@ function userErrors(doc: unknown, defaults: Grades): string[] {
   // Paseo runs Claude Code in no dontAsk mode, so every start would fail (docs/adapters/paseo.md).
   if (runtime === 'paseo' && mode === 'dontAsk') found.push('workerPermissionMode: dontAsk does not work with runtime "paseo", which has no such mode; choose another mode');
   if (doc['terminalCommand'] !== undefined && !(isStrings(doc['terminalCommand']) && (doc['terminalCommand'] as string[]).length > 0)) found.push('terminalCommand: must be a list of non-empty strings, the program first');
-  if (doc['worktreesBesideClone'] !== undefined && typeof doc['worktreesBesideClone'] !== 'boolean') found.push('worktreesBesideClone: must be true or false');
+  for (const key of ['worktreesBesideClone', 'allowRemovals']) if (doc[key] !== undefined && typeof doc[key] !== 'boolean') found.push(`${key}: must be true or false`);
   for (const key of ['scheduleHours', 'sessionHours']) {
     const hours = doc[key];
     if (hours !== undefined && !(typeof hours === 'number' && Number.isInteger(hours) && hours >= 1 && hours <= 168)) found.push(`${key}: must be a whole number from 1 to 168`);
@@ -1033,7 +1034,7 @@ const reviewerKey = (r: Reviewer) => JSON.stringify('command' in r ? r.command :
 const sameReviewer = (a: Reviewer, b: Reviewer) => ('command' in a) === ('command' in b) && reviewerKey(a) === reviewerKey(b);
 
 // { files, ignored, hosts, grades, models, verifier, features, monitor, mode, merge, sensitivePaths, trustedAuthors, dispatchWorkflows, alerts, daysKept, pluginHost, usage, caps, maxWorkers, maxOpenPullRequests, workerPermissionMode, workers, runtime, terminalCommand,
-// containerEngine, worktreesBesideClone, scheduleHours, sessionHours, resumeOnReply, readyIssues, priority, ownerAsk, schedules, scoring, limits, watch }: build's, light's and each monitor role's { grade, candidates, layer }, each layer replacing the ones before it role by role, the project config's
+// containerEngine, worktreesBesideClone, allowRemovals, scheduleHours, sessionHours, resumeOnReply, readyIssues, priority, ownerAsk, schedules, scoring, limits, watch }: build's, light's and each monitor role's { grade, candidates, layer }, each layer replacing the ones before it role by role, the project config's
 // list keeping the other hosts' candidates before it; a monitor role no layer sets is light's of the layers before the project config, marked from: light. A grade names its row of the grade table on each of the user config's hosts,
 // in their order (claude alone by default); the user config's grades replace the default rows one by one. A repo
 // layer (local or project) may raise a role above the layers before it, never lower it: each of its Claude candidates, a grade's by its row, ranks at least
@@ -1245,6 +1246,7 @@ export function resolveConfig({ project = '.', repository, repo, env = process.e
     terminalCommand: (user['terminalCommand'] as string[] | undefined) ?? null,
     containerEngine: (user['containerEngine'] as string | undefined) ?? null,
     worktreesBesideClone: user['worktreesBesideClone'] === true,
+    allowRemovals: user['allowRemovals'] === true,
     scheduleHours: (user['scheduleHours'] as number | undefined) ?? SCHEDULE_HOURS,
     sessionHours: (user['sessionHours'] as number | undefined) ?? SESSION_HOURS,
     resumeOnReply,
@@ -1282,14 +1284,15 @@ function leftOut(project: string, env: Env = process.env, listHosts = false): { 
   }
 }
 
-// The features, the monitor's switches, mode and dispatchWorkflows a hook in project reads before anything else. A refused file is left out, as for the
-// SessionStart hook, which warns of it; a config that cannot be resolved at all gives the defaults, no workflow and the error.
-export function hookSettings(project = '.', env: Env = process.env): { features: Features; monitor: Monitor; mode: string; dispatchWorkflows: string[]; error?: string } {
+// The features, the monitor's switches, mode, dispatchWorkflows and allowRemovals a hook in project reads before anything else. A refused file is
+// left out, as for the SessionStart hook, which warns of it; a config that cannot be resolved at all gives the defaults, no workflow, no
+// removal and the error.
+export function hookSettings(project = '.', env: Env = process.env): { features: Features; monitor: Monitor; mode: string; dispatchWorkflows: string[]; allowRemovals: boolean; error?: string } {
   try {
-    const { features, monitor, mode, dispatchWorkflows } = leftOut(project, env).result;
-    return { features, monitor, mode, dispatchWorkflows };
+    const { features, monitor, mode, dispatchWorkflows, allowRemovals } = leftOut(project, env).result;
+    return { features, monitor, mode, dispatchWorkflows, allowRemovals };
   } catch (error) {
-    return { features: { ...FEATURES }, monitor: { ...MONITOR }, mode: 'here', dispatchWorkflows: [], error: error instanceof Error ? error.message : String(error) };
+    return { features: { ...FEATURES }, monitor: { ...MONITOR }, mode: 'here', dispatchWorkflows: [], allowRemovals: false, error: error instanceof Error ? error.message : String(error) };
   }
 }
 
@@ -1369,6 +1372,7 @@ function main() {
   console.log(`terminalCommand: ${result.terminalCommand ? result.terminalCommand.map(shown).join(' ') : 'the platform default'}`);
   console.log(`containerEngine: ${result.containerEngine ?? 'none'}`);
   console.log(`worktreesBesideClone: ${result.worktreesBesideClone ? 'on' : 'off'}`);
+  console.log(`allowRemovals: ${result.allowRemovals ? 'on' : 'off'}`);
   console.log(`scheduleHours: ${result.scheduleHours}`);
   console.log(`sessionHours: ${result.sessionHours}`);
   console.log(`resumeOnReply: ${result.resumeOnReply ? 'on' : 'off'}`);

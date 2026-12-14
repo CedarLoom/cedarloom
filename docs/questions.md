@@ -92,7 +92,7 @@ Fails when: the plugin has no data folder, so the command cannot keep its state,
 | Your answer | On the issue |
 |---|---|
 | an option, with or without free text | the comment `Owner answer (<date>): <option>. <free text>`, then `cl:needs-human` (and `cl:deferred`) removed |
-| an option that drops the work | closed as not planned, then the same comment; a close that fails posts no comment and leaves the issue queued |
+| an option that drops the work | closed as not planned, then the same comment; where the [GitHub guard](plugins.md#removals-need-your-consent) refuses the close for want of `cl:removal-ok`, the comment, `cl:deferred` and the issue listed for you to close; a close that fails otherwise posts no comment and leaves the issue queued |
 | the free text "defer", with or without a reason | the comment `Deferred by the owner on <date>.` and the reason, then the label `cl:deferred`, created when the repository lacks it |
 | a counter-question ("what", "compare") | answered in chat, then the issue is asked again |
 
