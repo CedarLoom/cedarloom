@@ -402,6 +402,32 @@ export function watchable(owner: string, listed: Listed[]): string[] {
 export type DefaultHead = { oid: string; state: string | null };
 export const isRed = (head: DefaultHead | null) => head?.state === 'FAILURE' || head?.state === 'ERROR';
 
+// A failed check of a push-only run on the default branch: its workflow's name (the check's own for a status) and its run's page.
+export type PushOnly = { workflow: string; url: string };
+// A check's identity, as checkStates tells runs apart: a status by its context, a check run by its name and workflow.
+export const checkKey = (c: Check) => c.context ?? `${c.name ?? ''}\n${c.workflowName ?? ''}`;
+// The state of the default branch's newest commit from its own checks (own). Only a check the repository's pull requests also report
+// (prChecks, by checkKey) counts: a failed push-only run (release, deploy, pages) holds no merge, as no pull request can fix it. With
+// no pull request check given, every check counts. state: FAILURE for a counted red check, PENDING for a counted pending one, else
+// SUCCESS, null for none; pushOnly: the red checks left out, by their newest run, one per run.
+export function headState(own: Check[], prChecks: Set<string>): { state: string | null; pushOnly: PushOnly[] } {
+  const groups = new Map<string, Check[]>();
+  for (const c of own) groups.set(checkKey(c), [...(groups.get(checkKey(c)) ?? []), c]);
+  const counted: string[] = [];
+  const pushOnly = new Map<string, PushOnly>();
+  for (const [key, group] of groups) {
+    const state = checkStates(group)[0]?.state ?? 'pending';
+    if (prChecks.size === 0 || prChecks.has(key)) counted.push(state);
+    else if (state === 'red') {
+      const newest = group.reduce((a, b) => (Date.parse(b.startedAt ?? '') > Date.parse(a.startedAt ?? '') ? b : a));
+      const url = /^https:\/\/github\.com\/[^/]+\/[^/]+\/actions\/runs\/\d+/.exec(newest.detailsUrl ?? '')?.[0] ?? newest.detailsUrl ?? '';
+      if (!pushOnly.has(url)) pushOnly.set(url, { workflow: newest.workflowName || (newest.context ?? newest.name ?? ''), url });
+    }
+  }
+  const state = counted.includes('red') ? 'FAILURE' : counted.includes('pending') ? 'PENDING' : counted.length ? 'SUCCESS' : null;
+  return { state, pushOnly: [...pushOnly.values()] };
+}
+
 // Whether pr's author is the watcher's login (self) or a code owner (codeOwners).
 const redAuthor = (pr: Pr, self: string, codeOwners: string[]) => {
   const login = authorOf(pr);

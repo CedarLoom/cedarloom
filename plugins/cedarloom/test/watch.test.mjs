@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { mergeInto } from '../providers/session/plain.mts';
 import { initRepo } from './git-repo.mjs';
-import { adoptRed, brief, capDefault, changedOwners, codeOwners, countLine, decide, defaultComment, greenWait, infraReruns, infrastructure, mergeConflicts, mergeHold, moreOf, pace, questionComment, rateGate, redBrief, reruns, stepLog, releaseComment, requests, reviewers, rulesetTeams, sensitiveFiles, sessionEnd, staleSession, wantsReview, watchable, weakenedTests, workerEnd } from '../watcher/watch.mts';
+import { adoptRed, brief, capDefault, headState, changedOwners, codeOwners, countLine, decide, defaultComment, greenWait, infraReruns, infrastructure, mergeConflicts, mergeHold, moreOf, pace, questionComment, rateGate, redBrief, reruns, stepLog, releaseComment, requests, reviewers, rulesetTeams, sensitiveFiles, sessionEnd, staleSession, wantsReview, watchable, weakenedTests, workerEnd } from '../watcher/watch.mts';
 
 const HEAD = 'a'.repeat(40);
 const AGENT = '\n\n<!-- cedarloom: agent -->';
@@ -17,6 +17,21 @@ const ctx = (over = {}) => ({ threads: () => [], unsigned: () => false, texts: [
 const red = { statusCheckRollup: [run('checks', 'FAILURE')] };
 // The config facts a follow-up brief carries (config.mts configFacts).
 const facts = 'Config facts: none in this test.';
+
+test('watch: a failed push-only run alone leaves merges going, and a failed pull request check still holds them', () => {
+  const check = (name, workflowName, conclusion, run, startedAt = '2026-12-14T06:00:00Z') => ({ name, workflowName, status: 'COMPLETED', conclusion, startedAt, completedAt: startedAt, detailsUrl: `https://github.com/o/r/actions/runs/${run}/job/${run}1` });
+  // Pull requests run ci's build and unit; Pages has a build job too, which runs on pushes only.
+  const prChecks = new Set(['build\nci', 'unit\nci']);
+  const pages = check('build', 'Pages', 'FAILURE', 7);
+  const release = check('release-please', 'Release', 'FAILURE', 8);
+  assert.deepEqual(headState([check('build', 'ci', 'SUCCESS', 5), check('build', 'Pages', 'SUCCESS', 6, '2026-12-14T05:00:00Z'), pages, release, check('deploy', 'Docs', 'SUCCESS', 9)], prChecks), {
+    state: 'SUCCESS',
+    pushOnly: [{ workflow: 'Pages', url: 'https://github.com/o/r/actions/runs/7' }, { workflow: 'Release', url: 'https://github.com/o/r/actions/runs/8' }],
+  });
+  assert.deepEqual(headState([check('unit', 'ci', 'FAILURE', 5), release], prChecks), { state: 'FAILURE', pushOnly: [{ workflow: 'Release', url: 'https://github.com/o/r/actions/runs/8' }] });
+  // Without a pull request check read, every check counts.
+  assert.equal(headState([release], new Set()).state, 'FAILURE');
+});
 
 test('watch: the merge gate merges a green, clean pull request with merge on, and nothing else', () => {
   assert.equal(decide(pr(), ctx()).action, 'merge');
