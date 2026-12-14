@@ -31,12 +31,17 @@ const keptOf = ({ headers }: Response, arrived: number): Kept | null => {
   return { at: arrived - Number(age) * 1000, arrived, failure: failure === null ? null : failureText(failure) };
 };
 
-// Asked again only `every` after an answer, so a slow answer never overlaps the next request.
-const useAnswer = <T,>(
-  request: () => Promise<Answer<T>>,
-  every: number | undefined,
-): { answer: Answer<T>; kept: Kept | null } | 'unreachable' | null => {
-  const [answer, setAnswer] = useState<{ answer: Answer<T>; kept: Kept | null } | 'unreachable' | null>(null);
+/** An answer as it shows: null until it arrives, 'unreachable' when the server could not be reached. */
+export type Answered<T> = { answer: Answer<T>; kept: Kept | null } | 'unreachable' | null;
+
+/**
+ * The answer of `request`, sent when the component mounts and, with `every`, again every that many milliseconds; the
+ * latest one stays until the next arrives.
+ */
+export const useAnswer = <T,>(request: () => Promise<Answer<T>>, every?: number): Answered<T> => {
+  const [answer, setAnswer] = useState<Answered<T>>(null);
+  // Sent once, or again `every` after each answer, so a slow answer never overlaps the next request; a parent remounts
+  // it with a key to ask again.
   useEffect(() => {
     let mounted = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -64,6 +69,20 @@ const useAnswer = <T,>(
   return answer;
 };
 
+/** The data of an answer that arrived without a refusal, else null. */
+export const dataOf = <T,>(answered: Answered<T>): T | null =>
+  answered === null || answered === 'unreachable' || !answered.answer.response.ok
+    ? null
+    : (answered.answer.data ?? null);
+
+/** The message of an answer that failed, else null. */
+export const failureOf = <T,>(answered: Answered<T>): string | null => {
+  if (answered === null) return null;
+  if (answered === 'unreachable') return text('ui.unreachable');
+  const { answer } = answered;
+  return answer.response.ok && answer.data !== undefined ? null : refusalText(answer.error);
+};
+
 // In the place of the data, so views shown before or instead of it keep their state when the data arrives.
 const inPlace = (node: ReactNode): ReactNode => (
   <>
@@ -72,32 +91,31 @@ const inPlace = (node: ReactNode): ReactNode => (
   </>
 );
 
-/**
- * The answer of `request`, sent when it mounts and, with `every`, again every that many milliseconds: `pending`, by
- * default a loader, until the first arrives, then the latest answer's data or its refusal, or an alert when the server
- * cannot be reached or answers with neither, placed by `failed`; with `focus`, the alert takes the focus. Data from the
- * server's memory shows its age, in an amber note when the read after it failed. A parent remounts it with a key to ask
- * again.
- */
-export const Load = <T,>({
-  request,
-  children,
-  focus = false,
-  every,
-  pending = <Loader role="status" aria-label={text('ui.loading')} />,
-  failed = (alert) => alert,
-}: {
-  request: () => Promise<Answer<T>>;
-  children: (data: T) => ReactNode;
+/** How an answer shows before it arrives and when it fails. */
+interface Placed {
   focus?: boolean;
-  every?: number;
   pending?: ReactNode;
   failed?: (alert: ReactNode) => ReactNode;
+}
+
+/**
+ * An answer: `pending`, by default a loader, until it arrives, then its data or its refusal, or an alert when the server
+ * cannot be reached or answers with neither, placed by `failed`; with `focus`, the alert takes the focus. Data from the
+ * server's memory shows its age, in an amber note when the read after it failed.
+ */
+export const Shown = <T,>({
+  answered,
+  children,
+  focus = false,
+  pending = <Loader role="status" aria-label={text('ui.loading')} />,
+  failed = (alert) => alert,
+}: Placed & {
+  answered: Answered<T>;
+  children: (data: T) => ReactNode;
 }): ReactNode => {
-  const answer = useAnswer(request, every);
-  if (answer === null) return inPlace(pending);
-  if (answer === 'unreachable') return inPlace(failed(<Failed message={text('ui.unreachable')} focus={focus} />));
-  const { answer: shown, kept } = answer;
+  if (answered === null) return inPlace(pending);
+  if (answered === 'unreachable') return inPlace(failed(<Failed message={text('ui.unreachable')} focus={focus} />));
+  const { answer: shown, kept } = answered;
   if (!shown.response.ok || shown.data === undefined)
     return inPlace(failed(<Failed message={refusalText(shown.error)} focus={focus} />));
   // The same tree with and without the age, so the data's views keep their state when it shows.
@@ -108,6 +126,22 @@ export const Load = <T,>({
     </>
   );
 };
+
+/** The answer of `request`, shown as `Shown` shows it; with `every`, asked again every that many milliseconds. */
+export const Load = <T,>({
+  request,
+  children,
+  every,
+  ...placed
+}: Placed & {
+  request: () => Promise<Answer<T>>;
+  children: (data: T) => ReactNode;
+  every?: number;
+}): ReactNode => (
+  <Shown answered={useAnswer(request, every)} {...placed}>
+    {children}
+  </Shown>
+);
 
 // How old an answer from memory is; amber when the read after it failed.
 const Age = ({ kept: { at, arrived, failure } }: { kept: Kept }): ReactNode => {

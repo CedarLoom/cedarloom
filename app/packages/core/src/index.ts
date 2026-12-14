@@ -8,14 +8,17 @@ export {
   UndoApply,
   UndoPreview,
 } from './api.ts';
+export { type AttentionReads, attentionItems, attentionVerdict, type Verdict } from './attention.ts';
 export {
   AgentSetup,
+  AttentionThresholds,
   BenchAdd,
   BenchRun,
   BenchRuns,
   CommandOutput,
   ConfigCompare,
   ConfigShow,
+  ConfigThresholds,
   CostReport,
   CostWindow,
   Flow,

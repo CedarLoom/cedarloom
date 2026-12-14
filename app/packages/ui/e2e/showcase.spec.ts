@@ -8,7 +8,7 @@ const served = appServer();
 
 // In the order of the app's navigation (VIEWS in src/views.tsx), which the Web UI page follows.
 const SHOTS: { name: string; path: string; open?: (page: Page) => Promise<void> }[] = [
-  { name: 'overview', path: '/overview' },
+  { name: 'home', path: '/' },
   { name: 'board', path: '/board' },
   { name: 'board-filtered', path: `/board?repo=${SHOWN.repo}` },
   { name: 'runs', path: '/runs' },
@@ -27,7 +27,7 @@ const SHOTS: { name: string; path: string; open?: (page: Page) => Promise<void> 
   { name: 'cost', path: '/cost' },
   { name: 'flow', path: '/flow' },
   { name: 'bench', path: '/bench' },
-  { name: 'doctor', path: '/' },
+  { name: 'doctor', path: '/doctor' },
 ];
 const SCHEMES = ['light', 'dark'] as const;
 

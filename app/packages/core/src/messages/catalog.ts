@@ -14,6 +14,16 @@ export const MESSAGE_IDS = [
   'apply.recovered',
   'apply.unsettled',
   'apply.write-mismatch',
+  'attention.check-failed',
+  'attention.check-warned',
+  'attention.clear',
+  'attention.job-capped',
+  'attention.owner-step',
+  'attention.poll-stale',
+  'attention.pull-needs-owner',
+  'attention.task-gave-up',
+  'attention.verdict',
+  'attention.watcher-stopped',
   'bench.unreadable',
   'cli.bad-value',
   'cli.flag-conflict',
@@ -75,6 +85,16 @@ export interface MessagePlaceholders {
   'apply.recovered': 'path' | 'run';
   'apply.unsettled': 'path' | 'run';
   'apply.write-mismatch': 'path' | 'run';
+  'attention.check-failed': 'check' | 'detail';
+  'attention.check-warned': 'check' | 'detail';
+  'attention.clear': never;
+  'attention.job-capped': 'at' | 'job';
+  'attention.owner-step': 'reason' | 'step';
+  'attention.poll-stale': 'limit' | 'minutes';
+  'attention.pull-needs-owner': 'pull' | 'reason';
+  'attention.task-gave-up': 'outcome' | 'task';
+  'attention.verdict': 'complete' | 'problems' | 'waiting';
+  'attention.watcher-stopped': never;
   'bench.unreadable': 'line' | 'path';
   'cli.bad-value': 'flag' | 'value';
   'cli.flag-conflict': 'flags';

@@ -5,6 +5,9 @@
     ],
     "ui.agents.section": [["section", "select", { "roles": ["Modellrollen"], "other": ["Geplante Läufe"] }]],
     "ui.agents.state": [["state", "select", { "on": ["An"], "other": ["Aus"] }]],
+    "ui.attention.severity": [
+      ["severity", "select", { "error": ["Problem"], "warning": ["Wartet"], "other": [["severity"]] }]
+    ],
     "ui.bench.add": ["Zur Bench hinzufügen"],
     "ui.bench.axis": [
       [
@@ -608,7 +611,7 @@
           "steps": ["Ihre Schritte"],
           "board": ["Board"],
           "shortcuts": ["Kurzwege"],
-          "overview": ["Übersicht"],
+          "home": ["Start"],
           "queue": ["Warteschlange"],
           "setup": ["Einrichtung"],
           "tasks": ["Aufgaben"],

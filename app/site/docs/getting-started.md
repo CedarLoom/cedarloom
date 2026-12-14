@@ -29,7 +29,7 @@ http://127.0.0.1:<port>/#t=<token>
 - The port is a free one, picked at each start. `--port <n>` sets it (see the [options](web-ui.md#options)).
 - It runs until you press Ctrl+C.
 
-The first view, [Doctor](web-ui.md#doctor), checks Node.js and the project. The other views need the [`cedarloom` command](web-ui.md#the-cedarloom-command), all but [Runs](web-ui.md#runs) and [Bench](web-ui.md#bench). [Web UI](web-ui.md) shows each view.
+The first view, [Home](web-ui.md#home), says what needs you. [Doctor](web-ui.md#doctor) checks Node.js and the project. Every other view but [Runs](web-ui.md#runs) and [Bench](web-ui.md#bench) needs the [`cedarloom` command](web-ui.md#the-cedarloom-command). [Web UI](web-ui.md) shows each view.
 
 ## Where state lives
 

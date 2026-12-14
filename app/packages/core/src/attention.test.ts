@@ -1,0 +1,183 @@
+import { describe, expect, it } from 'vitest';
+import { type AttentionReads, attentionItems, attentionVerdict } from './attention.ts';
+import { ConfigThresholds } from './cedarloom.ts';
+
+const NOW = Date.parse('2026-12-14T12:00:00.000Z');
+const ago = (minutes: number): string => new Date(NOW - minutes * 60_000).toISOString();
+
+const health = { running: true, pid: 4242, polled: ago(2), ended: null, runtime: 'claude', maxWorkers: 2 };
+const pull = {
+  repo: 'acme/app',
+  number: 20,
+  title: 'Add the export',
+  url: 'https://github.com/acme/app/pull/20',
+  checks: 'success',
+  mergeState: 'clean',
+  watcher: null,
+  followUps: 0,
+  needsOwner: null,
+};
+const job = {
+  kind: 'build',
+  repo: 'acme/app',
+  numbers: [14],
+  titles: ['Sort the list'],
+  runtime: 'claude',
+  started: ago(30),
+  status: 'running',
+  job: 'job-1',
+};
+const task = {
+  repo: 'acme/app',
+  issue: 13,
+  pr: null,
+  outcome: 'failed',
+  start: ago(120),
+  end: ago(60),
+  phases: { queued: null, claimed: null, build: null, push: null, ci: [], review: [], fix: [], owner: [], merge: null },
+  counts: { followUps: 0, conflicts: 0 },
+  jobs: [],
+  score: null,
+  shares: { time: {}, tokens: null },
+};
+const thresholds = { stalePollMinutes: 10, failedTaskHours: 24 };
+
+// Every read answered, with nothing that needs the owner.
+const calm: AttentionReads = {
+  overview: { health, pullRequests: [pull], inProgress: [job] },
+  setup: { checks: [{ id: 'gh', status: 'pass', text: 'gh: logged in' }] },
+  tasks: [{ ...task, outcome: 'merged' }],
+  steps: { steps: [] },
+  thresholds,
+};
+
+// A read of each kind that needs the owner, beside ones that do not.
+const troubled: AttentionReads = {
+  overview: {
+    health: { ...health, running: false, pid: null },
+    pullRequests: [pull, { ...pull, number: 21, needsOwner: 'a question for you' }],
+    inProgress: [job, { ...job, job: 'job-2', numbers: [15, 16], status: 'capped' }],
+  },
+  setup: {
+    checks: [
+      { id: 'gh', status: 'pass', text: 'gh: logged in' },
+      { id: 'disk', status: 'warn', text: 'free disk 30 GiB' },
+      // The overview's stopped watcher says it already, as the needs-owner pull request below.
+      { id: 'watcher', status: 'fail', text: 'watcher not running' },
+      { id: 'ruleset:acme/app', status: 'fail', text: 'no ruleset on main' },
+    ],
+  },
+  tasks: [
+    { ...task, issue: null, pr: 30, outcome: 'timed out' },
+    { ...task, outcome: 'merged' },
+    // A failed job the watcher retries leaves the task open; one that ended before the window stays calm.
+    { ...task, issue: 14, outcome: null, end: null },
+    { ...task, issue: 15, end: ago(25 * 60) },
+    { ...task, issue: 16, outcome: 'stopped' },
+  ],
+  steps: {
+    steps: [
+      { kind: 'merge', target: 'acme/app#12', reason: 'checks passed', command: ['gh', 'pr', 'merge', '12'] },
+      { kind: 'login', target: '', reason: 'gh is logged out', command: ['gh', 'auth', 'login'] },
+      { kind: 'watcher', target: '', reason: 'the watcher is not running', command: ['cedarloom', 'start'] },
+      {
+        kind: 'needs-owner',
+        target: 'acme/app#21',
+        reason: 'labeled needs-owner',
+        page: 'https://github.com/acme/app/pull/21',
+      },
+    ],
+  },
+  thresholds,
+};
+
+describe('attention items', () => {
+  it('lists the red items before the amber ones, each read in its order', () => {
+    const items = attentionItems(troubled, NOW);
+    expect(items).toEqual([
+      { code: 'attention.watcher-stopped', severity: 'error', params: {} },
+      { code: 'attention.task-gave-up', severity: 'error', params: { task: 'acme/app#30', outcome: 'timed out' } },
+      {
+        code: 'attention.check-failed',
+        severity: 'error',
+        params: { check: 'ruleset:acme/app', detail: 'no ruleset on main' },
+      },
+      {
+        code: 'attention.pull-needs-owner',
+        severity: 'warning',
+        params: { pull: 'acme/app#21', reason: 'a question for you' },
+      },
+      {
+        code: 'attention.owner-step',
+        severity: 'warning',
+        params: { step: 'merge acme/app#12', reason: 'checks passed' },
+      },
+      { code: 'attention.owner-step', severity: 'warning', params: { step: 'login', reason: 'gh is logged out' } },
+      { code: 'attention.check-warned', severity: 'warning', params: { check: 'disk', detail: 'free disk 30 GiB' } },
+      { code: 'attention.job-capped', severity: 'warning', params: { job: 'job-2', at: 'acme/app #15 #16' } },
+    ]);
+    expect(attentionVerdict(troubled, items, false)).toEqual({
+      code: 'attention.verdict',
+      params: { problems: 3, waiting: 5, complete: true },
+    });
+  });
+
+  it('gives All clear for reads without a problem, and no verdict of all clear while a read is missing', () => {
+    expect(attentionItems(calm, NOW)).toEqual([]);
+    expect(attentionVerdict(calm, [], false)).toEqual({ code: 'attention.clear', params: {} });
+    // A remembered calm answer whose fresh read failed is no verdict that nothing is wrong now.
+    expect(attentionVerdict(calm, [], true)).toEqual({
+      code: 'attention.verdict',
+      params: { problems: 0, waiting: 0, complete: false },
+    });
+    const unread = { ...calm, setup: null };
+    expect(attentionItems(unread, NOW)).toEqual([]);
+    expect(attentionVerdict(unread, [], false)).toEqual({
+      code: 'attention.verdict',
+      params: { problems: 0, waiting: 0, complete: false },
+    });
+    // Without the thresholds, the problems found so far are no verdict that nothing else is wrong.
+    const partial = { ...troubled, thresholds: null };
+    expect(attentionVerdict(partial, attentionItems(partial, NOW), false)).toEqual({
+      code: 'attention.verdict',
+      params: { problems: 2, waiting: 5, complete: false },
+    });
+  });
+});
+
+// The calm reads with a last poll `minutes` ago and the thresholds of `config`, the JSON of config show.
+const polled = (minutes: number, config: unknown): AttentionReads => ({
+  ...calm,
+  overview: { health: { ...health, polled: ago(minutes) }, pullRequests: [], inProgress: [] },
+  thresholds: ConfigThresholds.parse(config),
+});
+
+describe('attention thresholds', () => {
+  it('keeps a 20-minute-old poll calm with app.stalePollMinutes at 30, and marks it red at 31 minutes', () => {
+    const config = { models: {}, app: { stalePollMinutes: 30, usageNearPoints: 5 } };
+    expect(ConfigThresholds.parse(config)).toEqual({ stalePollMinutes: 30, failedTaskHours: 24 });
+    expect(attentionItems(polled(20, config), NOW)).toEqual([]);
+    expect(attentionItems(polled(31, config), NOW)).toEqual([
+      { code: 'attention.poll-stale', severity: 'error', params: { minutes: 31, limit: 30 } },
+    ]);
+  });
+
+  it('applies 10 minutes and 24 hours where config show prints no app keys', () => {
+    expect(ConfigThresholds.parse({ models: {} })).toEqual({ stalePollMinutes: 10, failedTaskHours: 24 });
+    expect(attentionItems(polled(20, { models: {} }), NOW)).toEqual([
+      { code: 'attention.poll-stale', severity: 'error', params: { minutes: 20, limit: 10 } },
+    ]);
+    // Past the limit by half a minute is stale; at the limit exactly stays calm.
+    expect(attentionItems(polled(10.5, { models: {} }), NOW)).toEqual([
+      { code: 'attention.poll-stale', severity: 'error', params: { minutes: 10, limit: 10 } },
+    ]);
+    expect(attentionItems(polled(10, { models: {} }), NOW)).toEqual([]);
+    const tasks = [
+      { ...task, end: ago(23 * 60) },
+      { ...task, issue: 14, end: ago(25 * 60) },
+    ];
+    expect(attentionItems({ ...calm, tasks, thresholds: ConfigThresholds.parse({}) }, NOW)).toEqual([
+      { code: 'attention.task-gave-up', severity: 'error', params: { task: 'acme/app#13', outcome: 'failed' } },
+    ]);
+  });
+});

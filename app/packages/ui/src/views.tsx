@@ -6,17 +6,18 @@ import {
   createRouter,
   Link,
   Outlet,
+  redirect,
   retainSearchParams,
   useLocation,
 } from '@tanstack/react-router';
 import {
-  Activity,
   Bot,
   ChartColumn,
   Coins,
   FlaskConical,
   Gauge,
   History,
+  House,
   SquareKanban,
   ListOrdered,
   ListTodo,
@@ -34,9 +35,9 @@ import { Config } from './config.tsx';
 import { Cost } from './cost.tsx';
 import { Doctor } from './doctor.tsx';
 import { FlowView } from './flow.tsx';
+import { Home } from './home.tsx';
 import { type Answer, Load } from './load.tsx';
 import { text } from './message.ts';
-import { Overview } from './overview.tsx';
 import { OwnerSteps } from './owner-steps.tsx';
 import { Queue } from './queue.tsx';
 import { type ScopeSearch, scopeOf, searchOf } from './repo-filter.ts';
@@ -50,7 +51,7 @@ import { Clock } from './when.tsx';
 
 // Each view's path, in its group of the navigation; a run's path falls under its view.
 const VIEWS = [
-  { to: '/overview', view: 'overview', group: 'work', filtered: true, icon: <Activity size={16} aria-hidden /> },
+  { to: '/', view: 'home', group: 'work', filtered: true, icon: <House size={16} aria-hidden /> },
   { to: '/board', view: 'board', group: 'work', filtered: true, icon: <SquareKanban size={16} aria-hidden /> },
   { to: '/queue', view: 'queue', group: 'work', filtered: true, icon: <ListOrdered size={16} aria-hidden /> },
   { to: '/runs', view: 'runs', group: 'work', icon: <History size={16} aria-hidden /> },
@@ -59,14 +60,14 @@ const VIEWS = [
   { to: '/flow', view: 'flow', group: 'work', filtered: true, icon: <ChartColumn size={16} aria-hidden /> },
   { to: '/bench', view: 'bench', group: 'work', icon: <FlaskConical size={16} aria-hidden /> },
   { to: '/steps', view: 'steps', group: 'work', filtered: true, icon: <ListTodo size={16} aria-hidden /> },
-  { to: '/', view: 'doctor', group: 'setup', icon: <Stethoscope size={16} aria-hidden /> },
+  { to: '/doctor', view: 'doctor', group: 'setup', icon: <Stethoscope size={16} aria-hidden /> },
   { to: '/setup', view: 'setup', group: 'setup', icon: <Wrench size={16} aria-hidden /> },
   { to: '/config', view: 'config', group: 'setup', icon: <SlidersHorizontal size={16} aria-hidden /> },
   { to: '/agents', view: 'agents', group: 'setup', icon: <Bot size={16} aria-hidden /> },
   { to: '/shortcuts', view: 'shortcuts', group: 'setup', icon: <Zap size={16} aria-hidden /> },
 ] as const;
 
-// The views by group; a link marks its view as the current page, Doctor's only on its own path.
+// The views by group; a link marks its view as the current page, Home's only on its own path.
 const Nav = (): ReactNode => (
   <nav className="nav" aria-label={text('ui.nav')}>
     {(['work', 'setup'] as const).map((group) => (
@@ -175,14 +176,22 @@ const runRoute = createRoute({
 });
 
 const routeTree = root.addChildren([
-  createRoute({ getParentRoute: () => root, path: '/', component: () => <Doctor client={useClient()} /> }),
+  createRoute({ getParentRoute: () => root, path: '/', component: () => <Home client={useClient()} /> }),
+  createRoute({ getParentRoute: () => root, path: '/doctor', component: () => <Doctor client={useClient()} /> }),
   createRoute({ getParentRoute: () => root, path: '/runs', component: () => <Runs client={useClient()} /> }),
   runRoute,
   createRoute({ getParentRoute: () => root, path: '/config', component: () => <Config client={useClient()} /> }),
   createRoute({ getParentRoute: () => root, path: '/agents', component: () => <Agents client={useClient()} /> }),
   createRoute({ getParentRoute: () => root, path: '/steps', component: () => <OwnerSteps client={useClient()} /> }),
   createRoute({ getParentRoute: () => root, path: '/shortcuts', component: () => <Shortcuts client={useClient()} /> }),
-  createRoute({ getParentRoute: () => root, path: '/overview', component: () => <Overview client={useClient()} /> }),
+  // The Overview's old address, in bookmarks and shared links, leads to Home, which holds it.
+  createRoute({
+    getParentRoute: () => root,
+    path: '/overview',
+    beforeLoad: ({ search }) => {
+      throw redirect({ to: '/', search, hash: true, replace: true });
+    },
+  }),
   createRoute({ getParentRoute: () => root, path: '/board', component: () => <Board client={useClient()} /> }),
   createRoute({ getParentRoute: () => root, path: '/queue', component: () => <Queue client={useClient()} /> }),
   createRoute({ getParentRoute: () => root, path: '/setup', component: () => <Setup client={useClient()} /> }),

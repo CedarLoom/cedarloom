@@ -5,6 +5,9 @@
     ],
     "ui.agents.section": [["section", "select", { "roles": ["Model roles"], "other": ["Scheduled runs"] }]],
     "ui.agents.state": [["state", "select", { "on": ["On"], "other": ["Off"] }]],
+    "ui.attention.severity": [
+      ["severity", "select", { "error": ["Problem"], "warning": ["Waiting"], "other": [["severity"]] }]
+    ],
     "ui.bench.add": ["Add to bench"],
     "ui.bench.axis": [
       [
@@ -589,7 +592,7 @@
           "steps": ["Owner steps"],
           "board": ["Board"],
           "shortcuts": ["Shortcuts"],
-          "overview": ["Overview"],
+          "home": ["Home"],
           "queue": ["Queue"],
           "setup": ["Setup"],
           "tasks": ["Tasks"],

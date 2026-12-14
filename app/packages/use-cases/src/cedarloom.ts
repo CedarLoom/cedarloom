@@ -3,6 +3,8 @@ import {
   type BenchAdd,
   ConfigCompare,
   ConfigShow,
+  ConfigThresholds,
+  type AttentionThresholds,
   type CostReport,
   type CostWindow,
   type Finding,
@@ -127,6 +129,10 @@ export const agentSetup = async (exec: Exec): Promise<Opened<AgentSetup>> => {
   }));
   return { ok: true, value: { roles, automations } };
 };
+
+/** Home's thresholds from `cedarloom config show --json`, the defaults where the command prints none. */
+export const attentionThresholds = (exec: Exec): Promise<Opened<AttentionThresholds>> =>
+  whole(exec, 'cedarloom', ['config', 'show', '--json'], ConfigThresholds);
 
 // The document of a cedarloom read that prints it whole, or with exit code 1 after a warning, and then a warning.
 const partial = async <T extends object>(

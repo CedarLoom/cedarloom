@@ -1,5 +1,6 @@
 import {
   AgentSetup,
+  AttentionThresholds,
   BenchAdd,
   BenchRuns,
   type Code,
@@ -25,6 +26,7 @@ import {
 } from '@cedarloom/core';
 import {
   agentSetup,
+  attentionThresholds,
   benchAdd,
   benchRuns,
   configCompare,
@@ -68,6 +70,7 @@ export interface Machine {
 const BODIES = {
   config: ConfigCompare.meta({ id: 'ConfigCompare' }),
   agents: AgentSetup.meta({ id: 'AgentSetup' }),
+  thresholds: AttentionThresholds.meta({ id: 'AttentionThresholds' }),
   steps: OwnerStepsResult.meta({ id: 'OwnerSteps' }),
   needsOwner: NeedsOwner.meta({ id: 'NeedsOwner' }),
   shortcuts: WatcherShortcuts.meta({ id: 'WatcherShortcuts' }),
@@ -145,7 +148,7 @@ const measureRoutes = (app: FastifyInstance, { exec }: Machine): void => {
 
 /**
  * The watcher routes and the bench routes:
- * GET /api/config, /api/agents, /api/todo, /api/watcher, /api/watcher/repos, /api/needs-owner, /api/overview, /api/queue, /api/setup,
+ * GET /api/config, /api/agents, /api/thresholds, /api/todo, /api/watcher, /api/watcher/repos, /api/needs-owner, /api/overview, /api/queue, /api/setup,
  * /api/tasks, /api/cost and /api/flow: the reads of the cedarloom command and gh. GET /api/bench: the bench's recorded runs.
  * The overview and setup reads, which take seconds, answer at once with their last answer while a fresh read runs.
  * POST /api/watcher/poll, /api/watcher/pause, /api/watcher/resume and /api/queue/move: the commands that change only the local
@@ -156,6 +159,9 @@ export const watcherRoutes = (app: FastifyInstance, machine: Machine): void => {
   const { exec } = machine;
   routes.get('/api/config', read(BODIES.config), async (_req, reply) => answer(reply, await configCompare(exec)));
   routes.get('/api/agents', read(BODIES.agents), async (_req, reply) => answer(reply, await agentSetup(exec)));
+  routes.get('/api/thresholds', read(BODIES.thresholds), async (_req, reply) =>
+    answer(reply, await attentionThresholds(exec)),
+  );
   routes.get('/api/todo', read(BODIES.steps), async (_req, reply) => answer(reply, await ownerSteps(exec)));
   routes.get('/api/watcher', read(BODIES.shortcuts), async (_req, reply) =>
     answer(reply, await watcherShortcuts(exec)),

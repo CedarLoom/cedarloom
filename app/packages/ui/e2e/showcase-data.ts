@@ -1,4 +1,5 @@
 import {
+  AttentionThresholds,
   CostReport,
   DoctorResult,
   Flow,
@@ -6,6 +7,7 @@ import {
   Run,
   RunDiff,
   RunList,
+  SetupChecks,
   StartQueueResult,
   TaskList,
   UndoPreview,
@@ -879,6 +881,15 @@ export const ANSWERS: Record<string, unknown> = {
   'GET /api/overview': WatcherOverviewResult.parse(overview),
   'GET /api/queue': StartQueueResult.parse(queue),
   'GET /api/todo': OwnerStepsResult.parse(todo),
+  'GET /api/setup': SetupChecks.parse({
+    checks: [
+      { id: 'plugin', status: 'pass', text: 'cedarloom plugin installed' },
+      { id: 'gh', status: 'pass', text: 'gh: logged in' },
+      { id: 'disk', status: 'pass', text: 'free disk 112 GiB' },
+      { id: 'watcher', status: 'pass', text: 'watcher running' },
+    ],
+  }),
+  'GET /api/thresholds': AttentionThresholds.parse({ stalePollMinutes: 10, failedTaskHours: 24 }),
   'GET /api/tasks': TaskList.parse({ tasks }),
   'GET /api/cost': CostReport.parse({ periods: DAYS.map(periodOf), rows, tasks, repos: flow.repos }),
   'GET /api/flow': Flow.parse(flow),

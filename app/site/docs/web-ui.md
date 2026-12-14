@@ -23,7 +23,7 @@ The app imports no plugin code, and these views change no file of the project. T
 
 ## Filter
 
-The Filter under the navigation narrows Overview, Board, Queue, Tasks, Cost, Flow and Owner steps to the organizations and repositories you choose. With none chosen, they show everything.
+The Filter under the navigation narrows Home (all but its attention list), Board, Queue, Tasks, Cost, Flow and Owner steps to the organizations and repositories you choose. With none chosen, they show everything.
 
 - It offers what the current view holds, with the count of items of each.
 - While it is on, a note above the view says what the counts cover. Clear filter shows everything again.
@@ -35,13 +35,21 @@ The Filter under the navigation narrows Overview, Board, Queue, Tasks, Cost, Flo
 
 The views follow the app's navigation: Work, then Setup.
 
-### Overview
+### Home
 
-See at a glance whether the watcher is healthy and what it is working on.
+See at a glance what needs you, whether the watcher is healthy and what it is working on.
 
-![The Overview: the watcher's health, its work in progress and the open pull requests with their checks and merge state.](/img/screenshots/overview-light.png#gh-light-mode-only)![The Overview: the watcher's health, its work in progress and the open pull requests with their checks and merge state.](/img/screenshots/overview-dark.png#gh-dark-mode-only)
+![Home: the verdict and the items that need you, then the watcher's health, its work in progress and the open pull requests with their checks and merge state.](/img/screenshots/home-light.png#gh-light-mode-only)![Home: the verdict and the items that need you, then the watcher's health, its work in progress and the open pull requests with their checks and merge state.](/img/screenshots/home-dark.png#gh-dark-mode-only)
 
-From `cedarloom overview`: the watcher's health, its work in progress, your open and merged pull requests, held starts and the next start. It reads them again every minute.
+The first view when the app opens, at `/`; the old address `/overview` leads here. A verdict counts the problems and the items that wait for you, or says All clear. The attention list below it shows the problems in red first:
+
+- The watcher is not running, or its last poll is older than `app.stalePollMinutes` (default 10).
+- A task gave up (failed, refused, timed out or stalled) within the last `app.failedTaskHours` (default 24). The task's outcome counts, not each job's: once the watcher retries it, the task leaves the list.
+- A check of `cedarloom doctor` failed.
+
+Then the items that wait for you, in amber: pull requests that need you, owner steps, checks with a warning and jobs stopped at their usage cap. Both thresholds come from `cedarloom config show`; an older command without them gets the defaults. Each read shows its items as soon as it answers, and a read that fails says why. The overview and the tasks are read again every minute; the checks and owner steps, which read GitHub, when the view opens. Items the overview already shows, such as the stopped watcher or a pull request that needs you, appear once.
+
+Below, from `cedarloom overview`: the watcher's health, its work in progress, your open and merged pull requests, held starts and the next start. It reads them again every minute.
 
 ### Board
 
@@ -145,7 +153,7 @@ Check that the app can read your project.
 
 ![The Doctor view: the checks Node.js and Project, each Passed, then the link to the cedarloom plugin.](/img/screenshots/doctor-light.png#gh-light-mode-only)![The Doctor view: the checks Node.js and Project, each Passed, then the link to the cedarloom plugin.](/img/screenshots/doctor-dark.png#gh-dark-mode-only)
 
-The first view when the app opens: the checks of Node.js and of the project's Git repository, then a link to the cedarloom plugin. A failed check says what to do, such as to update Node.js.
+At `/doctor`: the checks of Node.js and of the project's Git repository, then a link to the cedarloom plugin. A failed check says what to do, such as to update Node.js.
 
 ### Setup
 

@@ -230,3 +230,44 @@ msgstr "Zeile {line} von {path} ist kein Bench-Lauf, den diese App lesen kann. A
 #. js-lingui-explicit-id
 msgid "report.missing"
 msgstr "Es gibt noch keinen Nutzungsbericht: {path} existiert nicht. Führen Sie cedarloom report aus, um ihn zu schreiben."
+
+#. js-lingui-explicit-id
+msgid "attention.watcher-stopped"
+msgstr "Der Watcher läuft nicht. Starten Sie ihn mit cedarloom start."
+
+#. js-lingui-explicit-id
+msgid "attention.poll-stale"
+msgstr "Der letzte Poll des Watchers endete vor {minutes} Minuten, mehr als die {limit} Minuten von app.stalePollMinutes."
+
+#. js-lingui-explicit-id
+msgid "attention.task-gave-up"
+msgstr "{task} hat aufgegeben: {outcome}."
+
+#. js-lingui-explicit-id
+msgid "attention.check-failed"
+msgstr "Die Prüfung {check} ist fehlgeschlagen: {detail}"
+
+#. js-lingui-explicit-id
+msgid "attention.pull-needs-owner"
+msgstr "{pull} braucht Sie: {reason}"
+
+#. js-lingui-explicit-id
+msgid "attention.owner-step"
+msgstr "Schritt für Sie {step}: {reason}"
+
+#. js-lingui-explicit-id
+msgid "attention.check-warned"
+msgstr "Die Prüfung {check} warnt: {detail}"
+
+#. js-lingui-explicit-id
+msgid "attention.job-capped"
+msgstr "Der Job {job} für {at} wurde an seiner Nutzungsgrenze gestoppt."
+
+#. js-lingui-explicit-id
+msgid "attention.verdict"
+msgstr "{problems, plural, =0 {Keine Probleme} one {# Problem} other {# Probleme}}, {waiting, plural, =0 {nichts wartet auf Sie} one {# Eintrag wartet auf Sie} other {# Einträge warten auf Sie}}{complete, select, true {} other { in den Abfragen, die geantwortet haben; die anderen haben nicht geantwortet}}."
+
+#. js-lingui-explicit-id
+msgid "attention.clear"
+msgstr "Alles in Ordnung"
+

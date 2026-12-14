@@ -70,6 +70,7 @@ const LOOKS = {
   },
   config: { match: ['ok', Check], differs: ['warn', TriangleAlert], missing: ['bad', CircleX] },
   watcher: { running: ['ok', Check], stopped: ['bad', X] },
+  attention: { error: ['bad', X], warning: ['warn', Hand] },
   start: { held: ['warn', Lock], started: ['accent', Play] },
   schedule: { on: ['ok', Check], off: ['neutral', Minus] },
 } satisfies Record<string, Looks>;

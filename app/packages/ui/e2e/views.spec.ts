@@ -34,14 +34,16 @@ test('the token in the fragment opens the session, leaves the address and each v
   await page.goto(new URL('/', url).href);
   await expect(page.getByRole('alert')).toBeVisible();
   await page.goto(url);
+  await expect(page).toHaveURL(new URL('/', url).href);
+  await expect(viewLink(page, 'Home')).toHaveAttribute('aria-current', 'page');
+  await viewLink(page, 'Doctor').click();
   await expect(page.getByRole('main').getByRole('table')).toBeVisible();
   const plugin = 'https://cedarloom.github.io/cedarloom/';
   await expect(page.getByRole('link', { name: plugin })).toHaveAttribute('href', plugin);
-  expect(page.url()).toBe(new URL('/', url).href);
   await accessible(page);
   await opened(page, '/runs', 'Runs');
   await accessible(page);
-  await opened(page, '/', 'Doctor');
+  await opened(page, '/doctor', 'Doctor');
   // A view's link changes the URL, and Back returns to the view before it.
   await viewLink(page, 'Runs').click();
   await expect(page).toHaveURL(new URL('/runs', url).href);
@@ -50,6 +52,7 @@ test('the token in the fragment opens the session, leaves the address and each v
   // The printed link opened again: its token is spent, the cookie of the first opening holds.
   const again = await page.context().newPage();
   await again.goto(url);
+  await viewLink(again, 'Doctor').click();
   await expect(again.getByRole('main').getByRole('table')).toBeVisible();
 });
 
@@ -338,6 +341,8 @@ const dashboards: Answers = {
   'GET /api/overview': () => [200, overview],
   'GET /api/queue': () => [200, queue],
   'GET /api/setup': () => [200, setup],
+  'GET /api/tasks': () => [200, { tasks: [] }],
+  'GET /api/thresholds': () => [200, { stalePollMinutes: 10, failedTaskHours: 24 }],
 };
 
 // The page in a color scheme passes axe and matches its screenshot (compared in CI only).
@@ -355,8 +360,10 @@ const inBothSchemes = async (page: Page, name: string): Promise<void> => {
   await inScheme(page, name, 'dark');
 };
 
-test('the Overview view shows the watcher and keeps it while it asks again a minute later', async ({ page }) => {
-  // Twelve minutes after the last poll.
+test('the home view states what needs you, shows the watcher and keeps it while it asks again a minute later', async ({
+  page,
+}) => {
+  // Twelve minutes after the last poll, two more than the threshold.
   await page.clock.install({ time: new Date('2026-11-19T06:10:00.000Z') });
   let asked = 0;
   const again = Promise.withResolvers<void>();
@@ -364,21 +371,33 @@ test('the Overview view shows the watcher and keeps it while it asks again a min
   await runsWith(
     page,
     {
+      ...machine,
+      ...dashboards,
       'GET /api/overview': async () => [200, asked++ === 0 ? overview : await again.promise.then(() => stopped)],
     },
     '/overview',
   );
+  // The Overview's old address leads to Home.
+  await expect(page).toHaveURL(new URL('/', url).href);
   const panel = page.getByRole('main');
+  await expect(panel.getByRole('heading', { level: 2 }).first()).toHaveText('2 problems, 2 items wait for you.');
+  const attention = panel.getByRole('list').first().getByRole('listitem');
+  await expect(attention).toHaveText([
+    "ProblemThe watcher's last poll ended 12 minutes ago, more than the 10 minutes of app.stalePollMinutes.",
+    'ProblemThe check disk failed: free disk 12 GiB, at or below the floor of 20 GiB',
+    'WaitingOwner step merge acme/site#12: green and clean',
+    'WaitingOwner step needs-owner acme/docs#7: review threads',
+  ]);
   await expect(panel).toContainText('4242');
   await expect(panel.getByRole('link', { name: /^Open pull requests/ })).toHaveAttribute('href', '#overview-pulls');
   await expect(panel.locator('time[datetime="2026-11-19T05:58:00.000Z"]')).toContainText('12 minutes ago');
-  await expect(panel.getByRole('listitem')).toContainText('cedarloom overview --json');
+  await expect(panel.getByRole('listitem').filter({ hasText: 'cedarloom overview --json' })).toHaveCount(1);
   await expect(panel.getByRole('link', { name: 'acme/app#20' })).toHaveAttribute(
     'href',
     'https://github.com/acme/app/pull/20',
   );
   await expect(panel).toContainText('not picked: blocked by acme/app#12');
-  await inBothSchemes(page, 'overview');
+  await inBothSchemes(page, 'home');
   await page.clock.runFor(60_000);
   await expect.poll(() => asked).toBe(2);
   // While the second answer is open, the first stays and no loader shows.
@@ -386,6 +405,7 @@ test('the Overview view shows the watcher and keeps it while it asks again a min
   await expect(page.getByRole('status')).toHaveCount(0);
   again.resolve();
   await expect(panel).not.toContainText('4242');
+  await expect(attention.first()).toHaveText('ProblemThe watcher is not running. Start it with cedarloom start.');
 });
 
 test('the work board shows ready, running, review and done cards, the worker slots and the owner steps', async ({
@@ -463,7 +483,7 @@ test('the work board keeps its lanes when the owner steps fail to load', async (
 test('the repository filter narrows each view, stays in the address from view to view and clears at once', async ({
   page,
 }) => {
-  await runsWith(page, { ...machine, ...dashboards }, '/overview');
+  await runsWith(page, { ...machine, ...dashboards }, '/');
   const side = page.getByRole('group', { name: 'Filter' });
   const panel = page.getByRole('main');
   // One organization: only the repositories to choose from, each with its items on the view.
@@ -489,15 +509,16 @@ test('the repository filter narrows each view, stays in the address from view to
   await expect(page.getByRole('link', { name: 'https://github.com/acme/docs/pull/7' })).toHaveCount(0);
   // A shared address may name a repository the data lacks: it stays to remove, and the view says nothing matches.
   await page.goto(new URL('/overview?repo=acme/gone', url).href);
+  await expect(page).toHaveURL(/\/\?repo=acme(%2F|\/)gone$/);
   await expect(panel).toContainText('Nothing on this view matches the filter.');
   await side.getByLabel('Repositories').click();
   await expect(page.getByRole('option')).toHaveText(['acme/app4 items', 'acme/gone0 items', 'acme/site1 item']);
   await page.keyboard.press('Escape');
   await panel.getByRole('button', { name: 'Clear filter' }).click();
-  await expect(page).toHaveURL(new URL('/overview', url).href);
+  await expect(page).toHaveURL(new URL('/', url).href);
   await expect(panel.getByRole('link', { name: /^Open pull requests/ })).toContainText('1');
   await page.reload();
-  await expect(page).toHaveURL(new URL('/overview', url).href);
+  await expect(page).toHaveURL(new URL('/', url).href);
 });
 
 test('the Queue view moves local entries to the top or the bottom with the queue command', async ({ page }) => {
@@ -858,10 +879,10 @@ test('the views group into Work and Setup, the main content takes the focus, and
   page,
 }) => {
   await page.emulateMedia({ colorScheme: 'light' });
-  await runsWith(page, dashboards, '/overview');
+  await runsWith(page, dashboards, '/');
   const nav = page.getByRole('navigation', { name: 'Views' });
   await expect(nav.getByRole('group', { name: 'Work' }).getByRole('link')).toHaveText([
-    'Overview',
+    'Home',
     'Board',
     'Queue',
     'Runs',

@@ -13,7 +13,7 @@ msgstr "Loading"
 
 #. js-lingui-explicit-id
 msgid "ui.view"
-msgstr "{view, select, doctor {Doctor} runs {Runs} config {Config} steps {Owner steps} board {Board} shortcuts {Shortcuts} overview {Overview} queue {Queue} setup {Setup} tasks {Tasks} cost {Cost} flow {Flow} bench {Bench} agents {Agents} other {{view}}}"
+msgstr "{view, select, doctor {Doctor} runs {Runs} config {Config} steps {Owner steps} board {Board} shortcuts {Shortcuts} home {Home} queue {Queue} setup {Setup} tasks {Tasks} cost {Cost} flow {Flow} bench {Bench} agents {Agents} other {{view}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.doctor.check"
@@ -490,3 +490,7 @@ msgstr "The repository filter does not apply to this view: it shows every reposi
 #. js-lingui-explicit-id
 msgid "ui.filter.most"
 msgstr "At most {count} at once."
+
+#. js-lingui-explicit-id
+msgid "ui.attention.severity"
+msgstr "{severity, select, error {Problem} warning {Waiting} other {{severity}}}"

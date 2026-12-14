@@ -1,0 +1,122 @@
+import type { AttentionThresholds, OwnerSteps, SetupChecks, TaskRecords, WatcherOverview } from './cedarloom.ts';
+import type { Code, Finding, Params } from './finding.ts';
+
+/** The reads Home rests on, each null until it answers or when it failed. */
+export interface AttentionReads {
+  overview: Pick<WatcherOverview, 'health' | 'pullRequests' | 'inProgress'> | null;
+  setup: SetupChecks | null;
+  tasks: TaskRecords | null;
+  steps: OwnerSteps | null;
+  thresholds: AttentionThresholds | null;
+}
+
+/** What Home says first: the count of problems and waiting items, all clear, or nothing found in the reads that answered. */
+export interface Verdict {
+  code: Code;
+  params: Params;
+}
+
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
+// The task outcomes after which the watcher starts no further job; capped, limit and stopped ones go on or were the owner's.
+const GAVE_UP = new Set(['failed', 'refused', 'timed out', 'stalled']);
+
+const red = (code: Code, params: Params = {}): Finding => ({ code, severity: 'error', params });
+const amber = (code: Code, params: Params = {}): Finding => ({ code, severity: 'warning', params });
+
+const watcherItems = (
+  { health }: NonNullable<AttentionReads['overview']>,
+  thresholds: AttentionThresholds | null,
+  now: number,
+): Finding[] => {
+  if (!health.running) return [red('attention.watcher-stopped')];
+  if (thresholds === null || health.polled === null) return [];
+  const age = now - Date.parse(health.polled);
+  // Compared before rounding, so a poll seconds past the limit is stale; shown in whole minutes as its relative time.
+  return age > thresholds.stalePollMinutes * MINUTE
+    ? [red('attention.poll-stale', { minutes: Math.floor(age / MINUTE), limit: thresholds.stalePollMinutes })]
+    : [];
+};
+
+const taskRef = ({ repo, issue, pr }: TaskRecords[number]): string => {
+  const number = issue ?? pr;
+  return number === null ? repo : `${repo}#${String(number)}`;
+};
+
+const gaveUp = (tasks: TaskRecords, { failedTaskHours }: AttentionThresholds, now: number): Finding[] =>
+  tasks
+    .filter(
+      ({ outcome, end }) =>
+        outcome !== null && GAVE_UP.has(outcome) && end !== null && now - Date.parse(end) <= failedTaskHours * HOUR,
+    )
+    .map((task) => red('attention.task-gave-up', { task: taskRef(task), outcome: task.outcome }));
+
+// The watcher check and owner step repeat the overview's stopped watcher, a needs-owner step a pull request it flags.
+const WATCHER = 'watcher';
+
+const checkItems = (setup: SetupChecks, status: 'fail' | 'warn', stopped: boolean): Finding[] =>
+  setup.checks
+    .filter((check) => check.status === status && !(stopped && check.id === WATCHER))
+    .map(({ id, text }) =>
+      status === 'fail'
+        ? red('attention.check-failed', { check: id, detail: text })
+        : amber('attention.check-warned', { check: id, detail: text }),
+    );
+
+// The pull requests that need the owner, then the owner steps that repeat none of them nor the stopped watcher.
+const ownerItems = (overview: AttentionReads['overview'], steps: OwnerSteps | null, stopped: boolean): Finding[] => {
+  const pulls = (overview?.pullRequests ?? []).flatMap(({ repo, number, needsOwner }) =>
+    needsOwner === null ? [] : [{ pull: `${repo}#${String(number)}`, reason: needsOwner }],
+  );
+  const flagged = new Set(pulls.map(({ pull }) => pull.toLowerCase()));
+  const repeated = ({ kind, target }: OwnerSteps['steps'][number]): boolean =>
+    (stopped && kind === WATCHER) || (kind === 'needs-owner' && flagged.has(target.toLowerCase()));
+  return [
+    ...pulls.map((params) => amber('attention.pull-needs-owner', params)),
+    ...(steps?.steps ?? [])
+      .filter((step) => !repeated(step))
+      .map(({ kind, target, reason }) =>
+        amber('attention.owner-step', { step: target === '' ? kind : `${kind} ${target}`, reason }),
+      ),
+  ];
+};
+
+const cappedItems = ({ inProgress }: NonNullable<AttentionReads['overview']>): Finding[] =>
+  inProgress
+    .filter(({ status }) => status === 'capped')
+    .map(({ job, repo, numbers }) =>
+      amber('attention.job-capped', { job, at: [repo, ...numbers.map((n) => `#${String(n)}`)].join(' ') }),
+    );
+
+/**
+ * Home's attention list from the reads that answered, red before amber: the watcher stopped or its last poll older than
+ * the threshold, tasks that gave up within the threshold, failed checks; then pull requests that need the owner, owner
+ * steps, checks with a warning and capped jobs. `now` in milliseconds.
+ */
+export const attentionItems = (
+  { overview, setup, tasks, steps, thresholds }: AttentionReads,
+  now: number,
+): Finding[] => {
+  const stopped = overview !== null && !overview.health.running;
+  return [
+    ...(overview === null ? [] : watcherItems(overview, thresholds, now)),
+    ...(tasks === null || thresholds === null ? [] : gaveUp(tasks, thresholds, now)),
+    ...(setup === null ? [] : checkItems(setup, 'fail', stopped)),
+    ...ownerItems(overview, steps, stopped),
+    ...(setup === null ? [] : checkItems(setup, 'warn', stopped)),
+    ...(overview === null ? [] : cappedItems(overview)),
+  ];
+};
+
+/**
+ * The verdict over `items`: their problems and waiting items, which a read that did not answer leaves incomplete, as
+ * does a remembered answer whose fresh read failed (`refreshFailed`); all clear only when every read answered and none
+ * holds either.
+ */
+export const attentionVerdict = (reads: AttentionReads, items: readonly Finding[], refreshFailed: boolean): Verdict => {
+  const problems = items.filter(({ severity }) => severity === 'error').length;
+  const complete = !refreshFailed && !Object.values(reads).includes(null);
+  return complete && items.length === 0
+    ? { code: 'attention.clear', params: {} }
+    : { code: 'attention.verdict', params: { problems, waiting: items.length - problems, complete } };
+};

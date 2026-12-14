@@ -45,6 +45,27 @@ export const ConfigShow = z.object({
 });
 export type ConfigShow = z.infer<typeof ConfigShow>;
 
+/** When Home marks the watcher's last poll and a task that gave up red: past these minutes, within these hours. */
+export const AttentionThresholds = z.strictObject({
+  stalePollMinutes: z.int().positive(),
+  failedTaskHours: z.int().positive(),
+});
+export type AttentionThresholds = z.infer<typeof AttentionThresholds>;
+
+const THRESHOLD_DEFAULTS: AttentionThresholds = { stalePollMinutes: 10, failedTaskHours: 24 };
+
+/** The thresholds of `cedarloom config show --json`; a command that prints none of them gets the defaults. */
+export const ConfigThresholds = z
+  .object({
+    app: z
+      .object({
+        stalePollMinutes: z.int().positive().default(THRESHOLD_DEFAULTS.stalePollMinutes),
+        failedTaskHours: z.int().positive().default(THRESHOLD_DEFAULTS.failedTaskHours),
+      })
+      .default(THRESHOLD_DEFAULTS),
+  })
+  .transform(({ app }) => app);
+
 /**
  * The agents: a row per model candidate of each role, a command reviewer's with its command in place of host and model, and the
  * verifier without a layer; a row per scheduled run, on while the schedules, the run and one of its triggers are.

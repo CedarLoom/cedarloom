@@ -518,6 +518,59 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/thresholds': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['AttentionThresholds'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ApplyRefusal'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/todo': {
     parameters: {
       query?: never;
@@ -1469,6 +1522,16 @@ export interface components {
           | 'apply.recovered'
           | 'apply.unsettled'
           | 'apply.write-mismatch'
+          | 'attention.check-failed'
+          | 'attention.check-warned'
+          | 'attention.clear'
+          | 'attention.job-capped'
+          | 'attention.owner-step'
+          | 'attention.poll-stale'
+          | 'attention.pull-needs-owner'
+          | 'attention.task-gave-up'
+          | 'attention.verdict'
+          | 'attention.watcher-stopped'
           | 'bench.unreadable'
           | 'cli.bad-value'
           | 'cli.flag-conflict'
@@ -1696,6 +1759,16 @@ export interface components {
             | 'apply.recovered'
             | 'apply.unsettled'
             | 'apply.write-mismatch'
+            | 'attention.check-failed'
+            | 'attention.check-warned'
+            | 'attention.clear'
+            | 'attention.job-capped'
+            | 'attention.owner-step'
+            | 'attention.poll-stale'
+            | 'attention.pull-needs-owner'
+            | 'attention.task-gave-up'
+            | 'attention.verdict'
+            | 'attention.watcher-stopped'
             | 'bench.unreadable'
             | 'cli.bad-value'
             | 'cli.flag-conflict'
@@ -1763,6 +1836,16 @@ export interface components {
           | 'apply.recovered'
           | 'apply.unsettled'
           | 'apply.write-mismatch'
+          | 'attention.check-failed'
+          | 'attention.check-warned'
+          | 'attention.clear'
+          | 'attention.job-capped'
+          | 'attention.owner-step'
+          | 'attention.poll-stale'
+          | 'attention.pull-needs-owner'
+          | 'attention.task-gave-up'
+          | 'attention.verdict'
+          | 'attention.watcher-stopped'
           | 'bench.unreadable'
           | 'cli.bad-value'
           | 'cli.flag-conflict'
@@ -1827,6 +1910,16 @@ export interface components {
           | 'apply.recovered'
           | 'apply.unsettled'
           | 'apply.write-mismatch'
+          | 'attention.check-failed'
+          | 'attention.check-warned'
+          | 'attention.clear'
+          | 'attention.job-capped'
+          | 'attention.owner-step'
+          | 'attention.poll-stale'
+          | 'attention.pull-needs-owner'
+          | 'attention.task-gave-up'
+          | 'attention.verdict'
+          | 'attention.watcher-stopped'
           | 'bench.unreadable'
           | 'cli.bad-value'
           | 'cli.flag-conflict'
@@ -1922,6 +2015,16 @@ export interface components {
           | 'apply.recovered'
           | 'apply.unsettled'
           | 'apply.write-mismatch'
+          | 'attention.check-failed'
+          | 'attention.check-warned'
+          | 'attention.clear'
+          | 'attention.job-capped'
+          | 'attention.owner-step'
+          | 'attention.poll-stale'
+          | 'attention.pull-needs-owner'
+          | 'attention.task-gave-up'
+          | 'attention.verdict'
+          | 'attention.watcher-stopped'
           | 'bench.unreadable'
           | 'cli.bad-value'
           | 'cli.flag-conflict'
@@ -1989,6 +2092,16 @@ export interface components {
         | 'apply.recovered'
         | 'apply.unsettled'
         | 'apply.write-mismatch'
+        | 'attention.check-failed'
+        | 'attention.check-warned'
+        | 'attention.clear'
+        | 'attention.job-capped'
+        | 'attention.owner-step'
+        | 'attention.poll-stale'
+        | 'attention.pull-needs-owner'
+        | 'attention.task-gave-up'
+        | 'attention.verdict'
+        | 'attention.watcher-stopped'
         | 'bench.unreadable'
         | 'cli.bad-value'
         | 'cli.flag-conflict'
@@ -2053,6 +2166,16 @@ export interface components {
         | 'apply.recovered'
         | 'apply.unsettled'
         | 'apply.write-mismatch'
+        | 'attention.check-failed'
+        | 'attention.check-warned'
+        | 'attention.clear'
+        | 'attention.job-capped'
+        | 'attention.owner-step'
+        | 'attention.poll-stale'
+        | 'attention.pull-needs-owner'
+        | 'attention.task-gave-up'
+        | 'attention.verdict'
+        | 'attention.watcher-stopped'
         | 'bench.unreadable'
         | 'cli.bad-value'
         | 'cli.flag-conflict'
@@ -2134,6 +2257,10 @@ export interface components {
         merges: number | null;
       }[];
     };
+    AttentionThresholdsInput: {
+      stalePollMinutes: number;
+      failedTaskHours: number;
+    };
     OwnerStepsInput: {
       steps: (
         | {
@@ -2162,6 +2289,16 @@ export interface components {
           | 'apply.recovered'
           | 'apply.unsettled'
           | 'apply.write-mismatch'
+          | 'attention.check-failed'
+          | 'attention.check-warned'
+          | 'attention.clear'
+          | 'attention.job-capped'
+          | 'attention.owner-step'
+          | 'attention.poll-stale'
+          | 'attention.pull-needs-owner'
+          | 'attention.task-gave-up'
+          | 'attention.verdict'
+          | 'attention.watcher-stopped'
           | 'bench.unreadable'
           | 'cli.bad-value'
           | 'cli.flag-conflict'
@@ -2330,6 +2467,16 @@ export interface components {
           | 'apply.recovered'
           | 'apply.unsettled'
           | 'apply.write-mismatch'
+          | 'attention.check-failed'
+          | 'attention.check-warned'
+          | 'attention.clear'
+          | 'attention.job-capped'
+          | 'attention.owner-step'
+          | 'attention.poll-stale'
+          | 'attention.pull-needs-owner'
+          | 'attention.task-gave-up'
+          | 'attention.verdict'
+          | 'attention.watcher-stopped'
           | 'bench.unreadable'
           | 'cli.bad-value'
           | 'cli.flag-conflict'
@@ -2408,6 +2555,16 @@ export interface components {
           | 'apply.recovered'
           | 'apply.unsettled'
           | 'apply.write-mismatch'
+          | 'attention.check-failed'
+          | 'attention.check-warned'
+          | 'attention.clear'
+          | 'attention.job-capped'
+          | 'attention.owner-step'
+          | 'attention.poll-stale'
+          | 'attention.pull-needs-owner'
+          | 'attention.task-gave-up'
+          | 'attention.verdict'
+          | 'attention.watcher-stopped'
           | 'bench.unreadable'
           | 'cli.bad-value'
           | 'cli.flag-conflict'
@@ -2769,6 +2926,16 @@ export interface components {
           | 'apply.recovered'
           | 'apply.unsettled'
           | 'apply.write-mismatch'
+          | 'attention.check-failed'
+          | 'attention.check-warned'
+          | 'attention.clear'
+          | 'attention.job-capped'
+          | 'attention.owner-step'
+          | 'attention.poll-stale'
+          | 'attention.pull-needs-owner'
+          | 'attention.task-gave-up'
+          | 'attention.verdict'
+          | 'attention.watcher-stopped'
           | 'bench.unreadable'
           | 'cli.bad-value'
           | 'cli.flag-conflict'
@@ -2996,6 +3163,16 @@ export interface components {
             | 'apply.recovered'
             | 'apply.unsettled'
             | 'apply.write-mismatch'
+            | 'attention.check-failed'
+            | 'attention.check-warned'
+            | 'attention.clear'
+            | 'attention.job-capped'
+            | 'attention.owner-step'
+            | 'attention.poll-stale'
+            | 'attention.pull-needs-owner'
+            | 'attention.task-gave-up'
+            | 'attention.verdict'
+            | 'attention.watcher-stopped'
             | 'bench.unreadable'
             | 'cli.bad-value'
             | 'cli.flag-conflict'
@@ -3063,6 +3240,16 @@ export interface components {
           | 'apply.recovered'
           | 'apply.unsettled'
           | 'apply.write-mismatch'
+          | 'attention.check-failed'
+          | 'attention.check-warned'
+          | 'attention.clear'
+          | 'attention.job-capped'
+          | 'attention.owner-step'
+          | 'attention.poll-stale'
+          | 'attention.pull-needs-owner'
+          | 'attention.task-gave-up'
+          | 'attention.verdict'
+          | 'attention.watcher-stopped'
           | 'bench.unreadable'
           | 'cli.bad-value'
           | 'cli.flag-conflict'
@@ -3127,6 +3314,16 @@ export interface components {
           | 'apply.recovered'
           | 'apply.unsettled'
           | 'apply.write-mismatch'
+          | 'attention.check-failed'
+          | 'attention.check-warned'
+          | 'attention.clear'
+          | 'attention.job-capped'
+          | 'attention.owner-step'
+          | 'attention.poll-stale'
+          | 'attention.pull-needs-owner'
+          | 'attention.task-gave-up'
+          | 'attention.verdict'
+          | 'attention.watcher-stopped'
           | 'bench.unreadable'
           | 'cli.bad-value'
           | 'cli.flag-conflict'
@@ -3222,6 +3419,16 @@ export interface components {
           | 'apply.recovered'
           | 'apply.unsettled'
           | 'apply.write-mismatch'
+          | 'attention.check-failed'
+          | 'attention.check-warned'
+          | 'attention.clear'
+          | 'attention.job-capped'
+          | 'attention.owner-step'
+          | 'attention.poll-stale'
+          | 'attention.pull-needs-owner'
+          | 'attention.task-gave-up'
+          | 'attention.verdict'
+          | 'attention.watcher-stopped'
           | 'bench.unreadable'
           | 'cli.bad-value'
           | 'cli.flag-conflict'
@@ -3289,6 +3496,16 @@ export interface components {
         | 'apply.recovered'
         | 'apply.unsettled'
         | 'apply.write-mismatch'
+        | 'attention.check-failed'
+        | 'attention.check-warned'
+        | 'attention.clear'
+        | 'attention.job-capped'
+        | 'attention.owner-step'
+        | 'attention.poll-stale'
+        | 'attention.pull-needs-owner'
+        | 'attention.task-gave-up'
+        | 'attention.verdict'
+        | 'attention.watcher-stopped'
         | 'bench.unreadable'
         | 'cli.bad-value'
         | 'cli.flag-conflict'
@@ -3353,6 +3570,16 @@ export interface components {
         | 'apply.recovered'
         | 'apply.unsettled'
         | 'apply.write-mismatch'
+        | 'attention.check-failed'
+        | 'attention.check-warned'
+        | 'attention.clear'
+        | 'attention.job-capped'
+        | 'attention.owner-step'
+        | 'attention.poll-stale'
+        | 'attention.pull-needs-owner'
+        | 'attention.task-gave-up'
+        | 'attention.verdict'
+        | 'attention.watcher-stopped'
         | 'bench.unreadable'
         | 'cli.bad-value'
         | 'cli.flag-conflict'
@@ -3434,6 +3661,10 @@ export interface components {
         merges: number | null;
       }[];
     };
+    AttentionThresholds: {
+      stalePollMinutes: number;
+      failedTaskHours: number;
+    };
     OwnerSteps: {
       steps: (
         | {
@@ -3462,6 +3693,16 @@ export interface components {
           | 'apply.recovered'
           | 'apply.unsettled'
           | 'apply.write-mismatch'
+          | 'attention.check-failed'
+          | 'attention.check-warned'
+          | 'attention.clear'
+          | 'attention.job-capped'
+          | 'attention.owner-step'
+          | 'attention.poll-stale'
+          | 'attention.pull-needs-owner'
+          | 'attention.task-gave-up'
+          | 'attention.verdict'
+          | 'attention.watcher-stopped'
           | 'bench.unreadable'
           | 'cli.bad-value'
           | 'cli.flag-conflict'
@@ -3630,6 +3871,16 @@ export interface components {
           | 'apply.recovered'
           | 'apply.unsettled'
           | 'apply.write-mismatch'
+          | 'attention.check-failed'
+          | 'attention.check-warned'
+          | 'attention.clear'
+          | 'attention.job-capped'
+          | 'attention.owner-step'
+          | 'attention.poll-stale'
+          | 'attention.pull-needs-owner'
+          | 'attention.task-gave-up'
+          | 'attention.verdict'
+          | 'attention.watcher-stopped'
           | 'bench.unreadable'
           | 'cli.bad-value'
           | 'cli.flag-conflict'
@@ -3708,6 +3959,16 @@ export interface components {
           | 'apply.recovered'
           | 'apply.unsettled'
           | 'apply.write-mismatch'
+          | 'attention.check-failed'
+          | 'attention.check-warned'
+          | 'attention.clear'
+          | 'attention.job-capped'
+          | 'attention.owner-step'
+          | 'attention.poll-stale'
+          | 'attention.pull-needs-owner'
+          | 'attention.task-gave-up'
+          | 'attention.verdict'
+          | 'attention.watcher-stopped'
           | 'bench.unreadable'
           | 'cli.bad-value'
           | 'cli.flag-conflict'

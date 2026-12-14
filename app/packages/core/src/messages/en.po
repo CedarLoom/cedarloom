@@ -230,3 +230,44 @@ msgstr "Line {line} of {path} is no bench run this app can read. Update cedarloo
 #. js-lingui-explicit-id
 msgid "report.missing"
 msgstr "There is no usage report yet: {path} does not exist. Run cedarloom report to write it."
+
+#. js-lingui-explicit-id
+msgid "attention.watcher-stopped"
+msgstr "The watcher is not running. Start it with cedarloom start."
+
+#. js-lingui-explicit-id
+msgid "attention.poll-stale"
+msgstr "The watcher's last poll ended {minutes} minutes ago, more than the {limit} minutes of app.stalePollMinutes."
+
+#. js-lingui-explicit-id
+msgid "attention.task-gave-up"
+msgstr "{task} gave up: {outcome}."
+
+#. js-lingui-explicit-id
+msgid "attention.check-failed"
+msgstr "The check {check} failed: {detail}"
+
+#. js-lingui-explicit-id
+msgid "attention.pull-needs-owner"
+msgstr "{pull} needs you: {reason}"
+
+#. js-lingui-explicit-id
+msgid "attention.owner-step"
+msgstr "Owner step {step}: {reason}"
+
+#. js-lingui-explicit-id
+msgid "attention.check-warned"
+msgstr "The check {check} warns: {detail}"
+
+#. js-lingui-explicit-id
+msgid "attention.job-capped"
+msgstr "The job {job} on {at} stopped at its usage cap."
+
+#. js-lingui-explicit-id
+msgid "attention.verdict"
+msgstr "{problems, plural, =0 {No problems} one {# problem} other {# problems}}, {waiting, plural, =0 {nothing waits for you} one {# item waits for you} other {# items wait for you}}{complete, select, true {} other { in the reads that answered; the others did not answer}}."
+
+#. js-lingui-explicit-id
+msgid "attention.clear"
+msgstr "All clear"
+

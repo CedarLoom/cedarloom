@@ -59,6 +59,7 @@ export const uiRoutes = (app: FastifyInstance, root: string): void => {
   // The paths of the UI's router (packages/ui/src/views.tsx): a reload or a link opens the view it names.
   for (const path of [
     '/',
+    '/doctor',
     '/runs',
     '/runs/:id',
     '/config',

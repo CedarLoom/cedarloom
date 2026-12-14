@@ -13,7 +13,7 @@ msgstr "Wird geladen"
 
 #. js-lingui-explicit-id
 msgid "ui.view"
-msgstr "{view, select, doctor {Diagnose} runs {Läufe} config {Konfiguration} steps {Ihre Schritte} board {Board} shortcuts {Kurzwege} overview {Übersicht} queue {Warteschlange} setup {Einrichtung} tasks {Aufgaben} cost {Kosten} flow {Fluss} bench {Bench} agents {Agenten} other {{view}}}"
+msgstr "{view, select, doctor {Diagnose} runs {Läufe} config {Konfiguration} steps {Ihre Schritte} board {Board} shortcuts {Kurzwege} home {Start} queue {Warteschlange} setup {Einrichtung} tasks {Aufgaben} cost {Kosten} flow {Fluss} bench {Bench} agents {Agenten} other {{view}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.doctor.check"
@@ -490,3 +490,7 @@ msgstr "Der Repository-Filter gilt nicht für diese Ansicht: Sie zeigt alle Repo
 #. js-lingui-explicit-id
 msgid "ui.filter.most"
 msgstr "Höchstens {count} auf einmal."
+
+#. js-lingui-explicit-id
+msgid "ui.attention.severity"
+msgstr "{severity, select, error {Problem} warning {Wartet} other {{severity}}}"

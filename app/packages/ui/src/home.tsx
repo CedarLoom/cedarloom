@@ -4,7 +4,8 @@ import type { Api } from './api.ts';
 import { StatusBadge } from './badge.tsx';
 import { WithFindings } from './findings.tsx';
 import { Listing } from './listing.tsx';
-import { Load } from './load.tsx';
+import { Attention } from './attention.tsx';
+import { Shown, useAnswer } from './load.tsx';
 import { Scoped } from './repo-scope.tsx';
 import { Section } from './section.tsx';
 import { text } from './message.ts';
@@ -160,16 +161,33 @@ const overviewRefs = (overview: Watched): string[] => [
   ...overview.next.map(({ repo }) => repo),
 ];
 
-/** Tiles that count and lead to its sections, the watcher's health, its work in progress, the owner's open and merged pull requests, held and next starts. */
-export const Overview = ({ client }: { client: Api }): ReactNode => (
-  <Load request={() => client.GET('/api/overview')} every={REFRESH_MS}>
-    {(answer) => (
-      <Scoped refs={overviewRefs(answer)}>
-        {(keep) => <Watcher overview={scopedOverview(answer, keep)} keep={keep} />}
-      </Scoped>
-    )}
-  </Load>
-);
+/**
+ * What needs the owner, from each read as it answers; then tiles that count and lead to the overview's sections, the
+ * watcher's health, its work in progress, the owner's open and merged pull requests, held and next starts.
+ */
+export const Home = ({ client }: { client: Api }): ReactNode => {
+  const overview = useAnswer(() => client.GET('/api/overview'), REFRESH_MS);
+  const answers = {
+    overview,
+    // doctor and todo read GitHub, as Setup and Owner steps do, once per opening; tasks reads only local files.
+    setup: useAnswer(() => client.GET('/api/setup')),
+    tasks: useAnswer(() => client.GET('/api/tasks'), REFRESH_MS),
+    steps: useAnswer(() => client.GET('/api/todo')),
+    thresholds: useAnswer(() => client.GET('/api/thresholds')),
+  };
+  return (
+    <Stack>
+      <Attention answers={answers} />
+      <Shown answered={overview}>
+        {(answer) => (
+          <Scoped refs={overviewRefs(answer)}>
+            {(keep) => <Watcher overview={scopedOverview(answer, keep)} keep={keep} />}
+          </Scoped>
+        )}
+      </Shown>
+    </Stack>
+  );
+};
 
 // The next starts in scope keep their positions in the whole start order.
 const Watcher = ({
