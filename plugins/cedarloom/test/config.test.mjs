@@ -540,6 +540,18 @@ test('config: ownerAsk only tightens: the watch entry sets it, else its owner, e
   assert.throws(() => ask({ watch: { repos: { 'owner/repo': { ownerAsk: 'autonomous' } } } }), /watch\.repos\["owner\/repo"\]\.ownerAsk: must be one of strict, balanced, auto/);
 });
 
+test('config: ownerAsk bypass only global: the user config\'s top level sets it for every repository, any other place refuses it', () => {
+  const resolved = (user, project, repo = 'owner/repo') => resolveConfig({ ...setup({ user, project }), ...(repo ? { repo } : {}) });
+  const on = resolved({ ownerAsk: 'bypass', watch: { repos: { 'owner/repo': { ownerAsk: 'strict' } } } }, { ownerAsk: 'strict' });
+  assert.deepEqual([on.ownerAsk, on.sources.ownerAsk], ['bypass', 'user']);
+  assert.equal(resolved({ ownerAsk: 'bypass' }, undefined, null).ownerAsk, 'bypass');
+  assert.throws(() => resolved({ ownerAsk: 'balanced' }), /ownerAsk: the user config takes only "bypass" here/);
+  assert.throws(() => resolved({ watch: { repos: { 'owner/repo': { ownerAsk: 'bypass' } } } }), /watch\.repos\["owner\/repo"\]\.ownerAsk: "bypass" is set only as the user config's top-level ownerAsk/);
+  assert.throws(() => resolved({ watch: { owners: { owner: { ownerAsk: 'bypass' } } } }), /watch\.owners\["owner"\]\.ownerAsk: "bypass" is set only/);
+  assert.throws(() => resolved({ repos: { 'owner/repo': { ownerAsk: 'bypass' } } }), /repos\["owner\/repo"\]\.ownerAsk: unknown key/);
+  assert.throws(() => resolved(undefined, { ownerAsk: 'bypass' }), /cedarloom\.json: ownerAsk: "bypass" is set only/);
+});
+
 test('config: the owner/repo of a remote URL on gh\'s host as gh reads it', () => {
   for (const [url, repo, host] of [
     ['https://github.com/owner/repo.git', 'owner/repo'],

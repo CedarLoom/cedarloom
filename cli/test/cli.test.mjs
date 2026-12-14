@@ -481,6 +481,24 @@ test('cli: status and status --json print the stored counts while they are fresh
   assert.deepEqual(JSON.parse(json.stdout).counts, stored);
 });
 
+test('cli: status names bypass while the user config sets it, which config set writes there and refuses for a repository', () => {
+  const { home, file, cli } = setup(JSON.stringify({ watch: { repos: { 'o/r': { path: '/tmp/o-r' } } } }));
+  const bin = join(home, 'bin');
+  mkdirSync(bin);
+  writeFileSync(join(bin, 'gh'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
+  const counts = join(home, 'state', 'cedarloom', 'watcher', 'status-line.json');
+  mkdirSync(dirname(counts), { recursive: true });
+  writeFileSync(counts, JSON.stringify({ at: new Date().toISOString(), running: 0, steps: 0, next: null }));
+  const status = () => cli.env({ PATH: `${bin}:/usr/bin:/bin` })('status').stdout.split('\n');
+  assert.ok(!status().includes('ownerAsk: bypass'));
+  const refused = cli('config', 'set', 'watch.repos.o/r.ownerAsk', 'bypass');
+  assert.match(refused.stderr, /ownerAsk: "bypass" is set only as the user config's top-level ownerAsk/);
+  const set = cli('config', 'set', 'ownerAsk', 'bypass');
+  assert.equal(set.status, 0, set.stderr);
+  assert.equal(JSON.parse(readFileSync(file, 'utf8')).ownerAsk, 'bypass');
+  assert.ok(status().includes('ownerAsk: bypass'));
+});
+
 test('cli: todo names the unmet ruleset rule and the unresolved review threads of a blocked needs-owner pull request', () => {
   const { home, cli } = setup(JSON.stringify({ watch: { repos: { 'o/r': { path: '/tmp/o-r' } } } }));
   const bin = join(home, 'bin');

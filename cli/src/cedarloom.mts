@@ -815,6 +815,7 @@ function status(json: boolean) {
   if ('ended' in s) console.log(`last end: ${s['ended'] ?? 'not logged'}`);
   console.log(`last poll ended: ${shown(s['polled'])}`);
   console.log(`log: ${s['log']}`);
+  if (s['ownerAsk'] === 'bypass') console.log('ownerAsk: bypass');
   const host = pluginHost();
   console.log(`cedarloom ${VERSION}; ${PLUGIN} ${installOf(host)?.version ?? 'not installed'} in ${PLUGIN_HOSTS[host].name}`);
 }

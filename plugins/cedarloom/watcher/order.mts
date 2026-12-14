@@ -13,7 +13,10 @@ export type Priority = (typeof PRIORITY)[number];
 // How much the watcher asks the owner in a repository, the strictest first: strict for every stop; balanced and auto take a
 // recorded default for a capped worker's pull request without a red check, a failed build run (one retry) and answered review bot threads.
 export const OWNER_ASK = ['strict', 'balanced', 'auto'] as const;
-export type OwnerAsk = (typeof OWNER_ASK)[number];
+type Level = (typeof OWNER_ASK)[number];
+// The level the watcher applies: a repository's, or bypass, which only the user config's top-level ownerAsk sets for every repository:
+// a default in place of every stop the watcher makes on an owner ask (docs/watcher-config.md#owner-asks).
+export type OwnerAsk = Level | 'bypass';
 
 // queued: a ready issue's position in the owner's queue, before every issue not queued; tier: a ready issue's place by its priority
 // label (ready.mts tier), 0 for other work; age: when its pull request or issue was opened (ISO), empty where there is none, which
@@ -34,8 +37,8 @@ export type Limits = { maxWorkers: number; maxOpenPullRequests: number };
 // A monorepo's area in a repository entry: its path globs from the repository root, alone or with the area's own limits.
 type AreaEntry = string[] | (Partial<Limits> & { paths: string[] });
 // A repository entry of the user config's watch, alone (watch.repos) or under its owner (watch.owners.<login>.repos).
-type Entry = Partial<Limits> & { path?: string; priority?: Priority; ownerAsk?: OwnerAsk; enabled?: boolean; areas?: Record<string, AreaEntry> };
-export type Watch = { owners: Record<string, Partial<Limits> & { priority?: Priority; ownerAsk?: OwnerAsk; enabled?: boolean; repos?: Record<string, Entry> }>; repos: Record<string, Entry> };
+type Entry = Partial<Limits> & { path?: string; priority?: Priority; ownerAsk?: Level; enabled?: boolean; areas?: Record<string, AreaEntry> };
+export type Watch = { owners: Record<string, Partial<Limits> & { priority?: Priority; ownerAsk?: Level; enabled?: boolean; repos?: Record<string, Entry> }>; repos: Record<string, Entry> };
 
 // The value of name in record, its key compared without case, as GitHub compares names.
 const named = <T,>(record: Record<string, T> | undefined, name: string): T | undefined => Object.entries(record ?? {}).find(([k]) => k.toLowerCase() === name.toLowerCase())?.[1];
@@ -49,7 +52,7 @@ export function priorityOf(watch: Watch, repo: string, committed?: Priority | nu
 }
 // repo's ownerAsk: its own entry's, under its owner or alone, else its owner's, else strict; committed, the level its committed
 // cedarloom.json sets, only makes it stricter.
-export function ownerAskOf(watch: Watch, repo: string, committed?: OwnerAsk | null): OwnerAsk {
+export function ownerAskOf(watch: Watch, repo: string, committed?: Level | null): Level {
   const owner = named(watch.owners, repo.split('/')[0] ?? '');
   const own = named(owner?.repos, repo)?.ownerAsk ?? named(watch.repos, repo)?.ownerAsk ?? owner?.ownerAsk ?? 'strict';
   return committed && OWNER_ASK.indexOf(committed) < OWNER_ASK.indexOf(own) ? committed : own;

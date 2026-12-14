@@ -277,7 +277,7 @@
     },
     "ownerAsk": {
       "enum": ["strict", "balanced", "auto"],
-      "description": "How much the watcher asks the owner in this repository, which may only make stricter what the watch entry of your user config gives: a looser value than that entry's counts as the entry's. strict sends every stop to the owner; balanced and auto take a recorded default for a capped worker's pull request without a red check, one retry of a failed build run and answered review bot threads. Set strict for a repository where every stop should wait for you.",
+      "description": "How much the watcher asks the owner in this repository, which may only make stricter what the watch entry of your user config gives: a looser value than that entry's counts as the entry's. strict sends every stop to the owner; balanced and auto take a recorded default for a capped worker's pull request without a red check, one retry of a failed build run and answered review bot threads. Set strict for a repository where every stop should wait for you. bypass is set only as the user config's top-level ownerAsk.",
       "examples": ["strict"]
     },
     "preGate": {
