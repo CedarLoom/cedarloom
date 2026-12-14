@@ -5,9 +5,9 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
-import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
+import { basename, dirname, isAbsolute, join, posix, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { git, IMAGE_PREFIX, program, workerEnv } from './plain.mts';
+import { BRIEF, git, IMAGE_PREFIX, program, RESULT, workerEnv } from './plain.mts';
 
 // This script, for the briefs that name it.
 export const SCRIPT = fileURLToPath(import.meta.url);
@@ -23,17 +23,97 @@ const BUILT = ['build', 'dockerFile', 'context', 'image', 'features', 'overrideF
   'containerEnv', 'overrideCommand', 'portsAttributes', 'otherPortsAttributes', 'forwardPorts', 'shutdownAction', 'updateRemoteUserUID',
   'hostRequirements'];
 
-// The image key: the config's files by their path and content, and the lockfiles in the workspace root. The config's files: every
-// file of its folder but .env, which initializeCommand may write per worktree, or for a config in the workspace root the config
-// alone, and the Dockerfile it names wherever it is. A file that cannot be read counts as missing.
-// shortcut: a Dockerfile whose build context copies other repository files is keyed by the lockfiles alone; key the context too when
-// a repository needs it.
+// A Docker path pattern (.dockerignore, a COPY source) as a regular expression: * and ? within a segment, ** across segments,
+// [...] a class, \ an escape (https://docs.docker.com/build/concepts/context/#dockerignore-files).
+const dockerPattern = (p: string) => {
+  let re = '';
+  for (let i = 0; i < p.length; i++) {
+    const c = p[i] as string;
+    if (c === '*' && p[i + 1] === '*') { i += p[i + 2] === '/' ? 2 : 1; re += i + 1 < p.length ? '(.*/)?' : '.*'; }
+    else if (c === '*') re += '[^/]*';
+    else if (c === '?') re += '[^/]';
+    else if (c === '[' && p.indexOf(']', i + 1) > i) { re += p.slice(i, p.indexOf(']', i + 1) + 1); i = p.indexOf(']', i + 1); }
+    else re += (c === '\\' && i + 1 < p.length ? (p[++i] as string) : c).replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
+  }
+  return new RegExp(`^${re}$`);
+};
+// A path as Docker cleans it, relative to the context: '' for the context itself.
+const clean = (p: string) => { const c = posix.normalize(p).replace(/\/+$/, '').replace(/^\/+/, ''); return c === '.' ? '' : c; };
+// Whether a pattern matches a path or one of its parent folders.
+const matches = (re: RegExp, path: string) => path.split('/').some((_, i, parts) => re.test(parts.slice(0, i + 1).join('/')));
+
+// The files a Dockerfile takes from its build context, as Docker sends it: the sources of each COPY and ADD but those --from another
+// stage or image, and of each RUN --mount bind mount without from, a bind mount's default being the whole context. A folder stands
+// for every file in it, a pattern for every match, a source that names an ARG for the whole context. The context's files leave out
+// what the Dockerfile's own <Dockerfile>.dockerignore, else the context's .dockerignore, excludes, and every .git, which differs per
+// worktree. Sources outside the context, URLs and heredocs take none. A Dockerfile that cannot be read takes none.
+export function contextFiles(dockerfile: string, context: string) {
+  let text: string;
+  try { text = readFileSync(dockerfile, 'utf8'); } catch { return []; }
+  const sources: string[] = [];
+  // Comment lines go first: a comment may sit between the lines of an instruction.
+  for (const line of text.split(/\r?\n/).filter((l) => !/^\s*#/.test(l)).join('\n').replace(/\\[ \t]*\r?\n/g, ' ').split('\n')) {
+    const m = /^\s*(COPY|ADD|RUN)\s+((?:--\S+\s+)*)(.*)$/i.exec(line);
+    if (!m) continue;
+    const flags = (m[2] ?? '').split(/\s+/).filter(Boolean);
+    if (m[1]?.toUpperCase() === 'RUN') {
+      for (const mount of flags.filter((f) => f.startsWith('--mount='))) {
+        const o = Object.fromEntries(mount.slice('--mount='.length).split(',').map((kv) => [kv.split('=')[0], kv.slice(kv.indexOf('=') + 1)]));
+        if ((o['type'] ?? 'bind') === 'bind' && o['from'] === undefined) sources.push(o['source'] ?? o['src'] ?? '.');
+      }
+      continue;
+    }
+    if (flags.some((f) => f.startsWith('--from='))) continue;
+    let args: unknown;
+    try { args = m[3]?.trim().startsWith('[') ? JSON.parse(m[3]) : undefined; } catch { /* not JSON: the shell form */ }
+    sources.push(...(Array.isArray(args) ? args.map(String) : (m[3] ?? '').trim().split(/\s+/)).slice(0, -1));
+  }
+  let ignore = '';
+  for (const file of [`${dockerfile}.dockerignore`, join(context, '.dockerignore')]) {
+    try { ignore = readFileSync(file, 'utf8'); break; } catch { /* none here */ }
+  }
+  // Docker's rules: a # line is a comment, a ! line an exception, and the last rule that matches a path or a parent folder decides.
+  const rules = ignore.split(/\r?\n/).filter((l) => !l.startsWith('#')).map((l) => l.trim()).filter(Boolean)
+    .map((l) => ({ except: l.startsWith('!'), re: dockerPattern(clean(l.replace(/^!\s*/, ''))) }));
+  const ignored = (path: string) => rules.reduce((out, r) => (matches(r.re, path) ? !r.except : out), false);
+  const exceptions = rules.some((r) => r.except);
+  // The files at path in the context; a folder an exception cannot reach into again is not read.
+  const walk = (path: string): string[] => {
+    if (path.split('/').includes('.git')) return [];
+    let entries;
+    // readdirSync throws on a file, which then stands for itself.
+    try { entries = readdirSync(join(context, path), { withFileTypes: true }); } catch { return path && !ignored(path) ? [path] : []; }
+    return entries.flatMap((e) => {
+      const p = path ? `${path}/${e.name}` : e.name;
+      if (e.isDirectory()) return exceptions || !ignored(p) ? walk(p) : [];
+      return (e.isFile() || e.isSymbolicLink()) && e.name !== '.git' && !ignored(p) ? [p] : [];
+    });
+  };
+  let all: string[] | undefined;
+  return [...new Set(sources.filter((s) => !s.startsWith('<<') && !/^[a-z][a-z0-9+.-]*:\/\/|^git@/i.test(s)).flatMap((s) => {
+    const path = s.includes('$') ? '' : clean(s);
+    if (path === '..' || path.startsWith('../')) return [];
+    if (!/[*?[\\]/.test(path)) return walk(path);
+    const re = dockerPattern(path);
+    return (all ??= walk('')).filter((f) => matches(re, f));
+  }))].map((p) => join(context, p));
+}
+
+// The image key: the config's files by their path and content, the files its Dockerfile takes from its build context (contextFiles)
+// but those each worktree has its own of (the brief, the result file and the config folder's .env), and the lockfiles in the workspace
+// root. The config's files: every file of its folder but .env, which initializeCommand may write per worktree, or for a config in the
+// workspace root the config alone, and the Dockerfile it names wherever it is. A file that cannot be read counts as missing.
 export function imageKey(configFile: string, config: Record<string, unknown>, workspace: string) {
   const dir = dirname(configFile);
-  const dockerfile = (config['build'] as { dockerfile?: string } | undefined)?.dockerfile ?? (config['dockerFile'] as string | undefined);
+  const build = config['build'] as { dockerfile?: string; context?: string } | undefined;
+  const dockerfile = build?.dockerfile ?? (config['dockerFile'] as string | undefined);
+  const context = resolve(dir, build?.context ?? (config['context'] as string | undefined) ?? '.');
+  // Compared by real path: the workspace and the config's folder may name one folder through a link.
+  const real = (path: string) => { try { return realpathSync(path); } catch { return path; } };
+  const own = [join(real(workspace), BRIEF), join(real(workspace), RESULT), join(real(dir), '.env')], realContext = real(context);
   const files = [...new Set([
     ...(realpathSync(dir) === realpathSync(workspace) ? [configFile] : readdirSync(dir, { recursive: true, withFileTypes: true }).filter((f) => f.isFile() && f.name !== '.env').map((f) => join(f.parentPath, f.name))),
-    ...(dockerfile ? [resolve(dir, dockerfile)] : []),
+    ...(dockerfile ? [resolve(dir, dockerfile), ...contextFiles(resolve(dir, dockerfile), context).filter((f) => !own.includes(join(realContext, relative(context, f))))] : []),
   ])];
   const hash = createHash('sha256');
   for (const f of [...files, ...LOCKFILES.map((l) => join(workspace, l))].sort()) {
