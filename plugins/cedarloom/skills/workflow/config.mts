@@ -132,7 +132,7 @@ const MAX_WORKERS = 64;
 // The most open pull requests a maxOpenPullRequests may allow.
 const MAX_OPEN = 1000;
 // The range of each bounded number, which the loader checks and --schema prints: [lowest, highest].
-const RANGE = { minRoom: [0, 100], spacing: [0, 1440], merges: [1, 1000], sample: [0, 100], benchK: [1, 99], daysKept: [0, 365], usageLine: [1, 100], hours: [1, 168], logDays: [7, 365] } as const;
+const RANGE = { minRoom: [0, 100], spacing: [0, 1440], merges: [1, 1000], sample: [0, 100], benchK: [1, 99], daysKept: [0, 365], usageLine: [1, 100], hours: [1, 168], logDays: [7, 365], maxTokens: [1, Number.MAX_SAFE_INTEGER] } as const;
 const TIME_OF_DAY = /^([01]\d|2[0-3]):[0-5]\d$/;
 // A Claude Code plugin id, <name>@<marketplace>: workers.plugins and the session providers' --plugins take these.
 export const PLUGIN_ID = /^[A-Za-z0-9][A-Za-z0-9._-]*@[A-Za-z0-9][A-Za-z0-9._-]*$/;
@@ -565,7 +565,7 @@ function settingErrors(section: Record<string, unknown>, prefix: string, layer: 
       const suites = bench['suites'];
       if (suites !== undefined && !(Array.isArray(suites) && suites.length > 0 && suites.every((n) => typeof n === 'string' && SUITE_NAME.test(n)) && new Set(suites).size === suites.length)) found.push(`${prefix}bench.suites: must be a non-empty list of suite names, each once, of letters, digits, - and _`);
       if (bench['k'] !== undefined && !isWhole(bench['k'], RANGE.benchK)) found.push(`${prefix}bench.k: ${wholeRule(RANGE.benchK)}`);
-      if (bench['maxTokens'] !== undefined && !isWhole(bench['maxTokens'], [1, Number.MAX_SAFE_INTEGER])) found.push(`${prefix}bench.maxTokens: must be a whole number of tokens above 0`);
+      if (bench['maxTokens'] !== undefined && !isWhole(bench['maxTokens'], RANGE.maxTokens)) found.push(`${prefix}bench.maxTokens: must be a whole number of tokens above 0`);
     }
   }
   if (days !== undefined && !isWhole(days, RANGE.daysKept)) found.push(`${prefix}daysKept: ${wholeRule(RANGE.daysKept)}`);
@@ -1639,7 +1639,7 @@ function configSchema(): Schema {
     bench: fields({
       suites: { type: 'array', items: pattern(SUITE_NAME, 'A suite name.'), minItems: 1, uniqueItems: true, default: d.bench.suites, description: 'The suites a bench run takes.' },
       k: whole(RANGE.benchK, 'The runs per task and configuration.', d.bench.k),
-      maxTokens: { type: 'integer', minimum: 1, description: 'The tokens one bench run may spend; no budget when unset.' },
+      maxTokens: whole(RANGE.maxTokens, 'The tokens one bench run may spend; no budget when unset.'),
     }, 'What a bench run takes.'),
     hosts: { type: 'array', items: { enum: [...AGENTS] }, uniqueItems: true, contains: { const: 'claude' }, default: d.hosts, description: 'The hosts a graded role runs on, claude among them; each needs a grades row.' },
     grades: fields(Object.fromEntries(AGENTS.map((host) => [host, fields(Object.fromEntries(GRADES.map((g) => [g, { type: 'object', required: ['model'], properties: { model: { type: 'string' }, effort: { type: 'string' } } }])), `The ${host} model and effort of each grade.`)])), 'The model and effort of each grade per host, over the defaults.'),
