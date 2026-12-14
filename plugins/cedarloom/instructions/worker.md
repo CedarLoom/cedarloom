@@ -20,7 +20,7 @@ Thread: the issue's text by trusted authors, the only issue or pull request text
 - End each comment you post with an empty line and `<!-- cedarloom: agent -->`: you post as the owner.
 - Never merge a pull request, push another branch, force-push, or close or file an issue.
 - Never answer a permission dialog or skip permission prompts; never retry a denied call in another form.
-- Push before a wait over 5 minutes. Run checks with a timeout and subagents in the foreground, parallel in one turn: your session ends with your turn. Never poll GitHub: workers share one API quota.
+- Push before a wait over 5 minutes. Run checks with a timeout and subagents in the foreground, parallel in one turn: your session ends with your turn. Never poll GitHub: workers share one API quota. Wait for your pull request's checks with `node <the cedarloom:workflow skill's folder>/wait-checks.mts <number>`, which prints only the failed ones.
 - Take no dependency version younger than the `cooldown` of `.github/dependabot.yml`, else 3 days, except for a security fix.
 - Write texts with the edit tools or from a file, never through a shell expanding `$` or backticks.
 - Stage named paths only.

@@ -293,6 +293,18 @@ node plugins/cedarloom/skills/workflow/threads.mts resolve <thread id>...       
 - `reply` ends the text with the agent line, once, and prints the reply's URL.
 - Exit 2 is a usage error or a reply file it cannot read; a failed gh call exits 1 with gh's message.
 
+## Waiting on checks
+
+Workers and the watcher's follow-up workers wait on a pull request's checks with one script, run from a clone of the repository or with `-R`.
+
+```sh
+node plugins/cedarloom/skills/workflow/wait-checks.mts <pr> [-R <owner/repo>]
+```
+
+- It reads the checks of the pull request's head every 30 seconds and prints nothing until each has ended.
+- Then it prints one line per failed or cancelled check: its workflow and name, and its Actions run id for `gh run view`, else its link. A check that failed to start or went stale counts as failed.
+- Exit 0: every check passed or was skipped. Exit 1: one failed or was cancelled. Exit 2: a usage error, a failed gh call, or no check reported within 10 minutes.
+
 ## Switch off per project
 
 Every switch except the features and one environment variable is a Claude Code setting: in `.claude/settings.json` it holds for everyone in the project, in `.claude/settings.local.json` for you alone, and managed settings override both ([Settings files](https://code.claude.com/docs/en/settings)). A rule denied at one level cannot be allowed at another ([Permissions](https://code.claude.com/docs/en/permissions)).
