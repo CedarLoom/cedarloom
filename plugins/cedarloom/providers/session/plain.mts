@@ -70,14 +70,16 @@ export function mergeArg(commit: string | undefined) {
 }
 
 // Merges commit, which the repository holds, into the worktree and stops before the merge commit: the worktree is mid-merge, with
-// the conflicts left for the worker. A merge that fails other than at its conflicts throws.
+// the conflicts left for the worker. A merge that fails other than at its conflicts throws, and so does one that leaves no merge in
+// progress, as for a head that already holds commit.
 export function mergeInto(worktree: string, commit: string) {
+  const merging = () => { try { return git(worktree, 'rev-parse', '--verify', '--quiet', 'MERGE_HEAD') === commit; } catch { return false; } };
   try { git(worktree, 'merge', '--quiet', '--no-commit', '--no-ff', commit); } catch (e) {
     // Exit 1 with MERGE_HEAD written: the merge stopped at its conflicts.
-    let stopped = false;
-    try { stopped = (e as { status?: number }).status === 1 && git(worktree, 'rev-parse', '--verify', '--quiet', 'MERGE_HEAD') === commit; } catch { /* no merge in progress */ }
-    if (!stopped) throw e;
+    if ((e as { status?: number }).status === 1 && merging()) return;
+    throw e;
   }
+  if (!merging()) throw new Error(`merging ${commit} left no merge in progress: the head already holds it`);
 }
 
 // The start time of pid, or null when no such process runs: a pid the system gave to another process after a restart has another start time.

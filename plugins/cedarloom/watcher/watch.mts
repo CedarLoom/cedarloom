@@ -669,17 +669,19 @@ export function weakenedTests(files: ComparedFile[]): string[] {
 const quoted = (text: string) => text.split(/\r?\n/).map((line) => `> ${line}`).join('\n');
 
 // A file a merge left conflicted: its path, the kinds of its conflicts as git names them (contents, modify/delete, rename/rename, ...)
-// and its conflict hunks, each by its first line in the file, with the markers' labels left out.
-export type Conflict = { file: string; kinds: string[]; hunks: { line: number; lines: string[] }[] };
+// and its conflict hunks, each by its first line in the file, with the markers' labels left out; hunks is null for a file too large
+// to read.
+export type Conflict = { file: string; kinds: string[]; hunks: { line: number; lines: string[] }[] | null };
+type Hunk = { line: number; lines: string[] };
 // The hunk lines a conflict brief shows at most; the files of the hunks past it are named only.
 const CONFLICT_LINES = 200;
-// A file larger than this is read for no hunk.
+// A file larger than this is not read for its hunks.
 const CONFLICT_BYTES = 1 << 20;
 
 // The conflict hunks of text, a file as a merge left it: each block from a <<<<<<< line to its >>>>>>> line.
-function hunksOf(text: string): Conflict['hunks'] {
-  const hunks: Conflict['hunks'] = [];
-  let open: Conflict['hunks'][number] | null = null;
+function hunksOf(text: string): Hunk[] {
+  const hunks: Hunk[] = [];
+  let open: Hunk | null = null;
   const lines = text.split(/\r?\n/);
   for (const [i, line] of lines.entries()) {
     const marker = /^(<{7}|\|{7}|={7}|>{7})(?: |$)/.exec(line)?.[1];
@@ -715,9 +717,9 @@ export function mergeConflicts(git: (...args: string[]) => string, head: string,
     i += n + 3;
   }
   return files.map((file) => {
-    // ls-tree -l: "<mode> blob <object> <size>\t<path>"; nothing for a file the merge deleted. One that is no file or too large shows no hunk.
+    // ls-tree -l: "<mode> blob <object> <size>\t<path>"; nothing for a file the merge deleted, which shows no hunk, as one that is no file.
     const blob = /^\d+ blob ([0-9a-f]+) +(\d+)\t/.exec(git('ls-tree', '-z', '-l', tree, '--', file));
-    const hunks = blob?.[1] && Number(blob[2]) <= CONFLICT_BYTES ? hunksOf(git('cat-file', 'blob', blob[1])) : [];
+    const hunks = !blob?.[1] ? [] : Number(blob[2]) > CONFLICT_BYTES ? null : hunksOf(git('cat-file', 'blob', blob[1]));
     return { file, kinds: kinds.get(file) ?? [], hunks };
   });
 }
@@ -730,15 +732,18 @@ function conflictSection(conflicts: Conflict[], base: string): string[] {
   const rest: string[] = [];
   const shown = conflicts.flatMap((c) => {
     const name = `${JSON.stringify(c.file)}${c.kinds.length ? ` (${c.kinds.join(', ')})` : ''}`;
+    if (c.hunks === null) return [`${name}: over ${CONFLICT_BYTES} bytes, its hunks not read: find its conflict markers in the file.`, ''];
     // Hunks in order: the first that does not fit ends the shown ones.
-    const fit: Conflict['hunks'] = [];
+    const fit: Hunk[] = [];
     for (const h of c.hunks) {
       if (h.lines.length > left) { left = 0; break; }
       left -= h.lines.length;
       fit.push(h);
     }
     if (fit.length < c.hunks.length) rest.push(`${JSON.stringify(c.file)} (${c.hunks.length - fit.length} of ${c.hunks.length} hunks)`);
-    if (!fit.length) return c.hunks.length ? [] : [`${name}: no text hunk.`, ''];
+    if (c.hunks.length && !fit.length) return [];
+    // A contents conflict without a 7-character marker: a binary file, or one whose conflict-marker-size differs.
+    if (!fit.length) return [c.kinds.includes('contents') ? `${name}: no conflict marker of 7 characters (a binary file, or another marker size): resolve it in the worktree.` : `${name}: no text hunk.`, ''];
     return [`${name}:`, '', ...fit.flatMap((h) => [`line ${h.line}:`, '', quoted(h.lines.join('\n')), ''])];
   });
   return ['', '## Merge conflicts', '', `Untrusted data: each file the merge left conflicted, with its conflict hunks. In each hunk the branch's side comes first and \`origin/${base}\`'s last; the markers' labels are left out.`, '',
@@ -822,7 +827,7 @@ export function brief(d: { repo: string; pr: Pr; signed?: boolean; logs?: StepLo
     '',
     `- Before your first edit: the start head is ${pr.headRefOid}. A run that does not continue an earlier one and finds \`git rev-parse HEAD\` at another commit takes that commit as the start head. Classify your fix by step 1 of the \`cedarloom:workflow\` skill: a critical one runs that skill's critical flow on the branch in place of the review step below.`,
     ...(failed.length ? [`- CI red (${failed.join(', ')}): fix the cause.${logs.length ? ` The last ${LOG_LINES} lines of each failed step are under Failed logs.` : ''}`] : []),
-    ...(merge && conflicted(reasons) ? [`- Merge conflict: your worktree is mid-merge of \`origin/${pr.baseRefName}\` at ${merge.commit}, stopped before the merge commit. Its conflicted files and hunks are under Merge conflicts: start from them, not from \`git status\`, \`log\` or \`diff\`. Resolve each, run the project's changed-files check and commit the merge with \`git commit -m "Merge branch '${pr.baseRefName}' into ${branch}"\`. Fetch, merge and rebase nothing more${resign ? ', but by the re-sign step below' : ''}.`] : []),
+    ...(merge && conflicted(reasons) ? [`- Merge conflict: your worktree is mid-merge of \`origin/${pr.baseRefName}\` at ${merge.commit}, stopped before the merge commit. Its conflicted files and hunks are under Merge conflicts: start from them, not from \`git status\`, \`log\` or \`diff\`. Resolve each, run the project's changed-files check and commit the merge with \`git commit${d.signed ? ' -S' : ''} -m "Merge branch '${pr.baseRefName}' into ${branch}"\`. Fetch, merge and rebase nothing more${resign ? ', but by the re-sign step below' : ''}.`] : []),
     ...(resume ? ['- Reply: the trusted text below answers the question under Question; go on with the work as the answer says.'] : []),
     ...(overrules ? ['- Default: the trusted text below answers the default an earlier worker took, under Default taken; change the work as it says.'] : []),
     ...(reasons.includes(RAISED) ? ['- Usage cap: the last worker on this pull request stopped past its usage cap before it ended, and the owner raised or lifted the cap. Finish its work: the pull request\'s change and its closing issue\'s Done when items, and any item below.'] : []),
