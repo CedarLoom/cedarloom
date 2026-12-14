@@ -9,7 +9,7 @@ for (const v of ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_COMMON_DIR', 'GIT_INDEX_FILE',
 const dir = mkdtempSync(join(tmpdir(), 'cl-plugin-test-'));
 // The user config of the developer would switch the hooks' features: each test process starts with none.
 Object.assign(process.env, { TMPDIR: dir, TEMP: dir, TMP: dir, XDG_CONFIG_HOME: join(dir, 'config') });
-// An adapter's cleanup lists and removes the containers of a job's worktree: Podman and Docker on PATH list none, so no test reads or
+// A session provider's cleanup lists and removes the containers of a job's worktree: Podman and Docker on PATH list none, so no test reads or
 // removes a container of this machine.
 const engines = join(dir, 'engines');
 mkdirSync(engines);

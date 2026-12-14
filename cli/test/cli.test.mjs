@@ -9,6 +9,8 @@ import { edit, inProgress, parse, queued } from '../src/cedarloom.mts';
 
 const CLI = fileURLToPath(new URL('../src/cedarloom.mts', import.meta.url));
 const PLUGINS = fileURLToPath(new URL('../../plugins/', import.meta.url));
+// The installed plugin's version in the fixtures: the command's own, which it requires.
+const VERSION = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
 
 test('cli: each command parses to its arguments, and a wrong one is refused', () => {
   for (const [argv, command] of [
@@ -40,7 +42,7 @@ test('cli: each command parses to its arguments, and a wrong one is refused', ()
     [['logs', '--json', '--since', '7d', '--level', 'warn'], { name: 'logs json', args: ['--since', '7d', '--level', 'warn', '-n', '50'] }],
     [['config', 'set', 'maxWorkers', '2'], { name: 'config set', scope: 'user', key: ['maxWorkers'], value: 2 }],
     [['config', 'set', 'watch.cleanupTime', '04:30'], { name: 'config set', scope: 'user', key: ['watch', 'cleanupTime'], value: '04:30' }],
-    [['config', 'set', 'runtime', 'null'], { name: 'config set', scope: 'user', key: ['runtime'], value: null }],
+    [['config', 'set', 'session', 'null'], { name: 'config set', scope: 'user', key: ['session'], value: null }],
     [['config', 'set', '--scope', 'project', 'features.scores', 'true'], { name: 'config set', scope: 'project', key: ['features', 'scores'], value: true }],
     [['config', 'set', 'repos.CedarLoom/cedarloom.github.io.readyIssues.enabled', 'true'], { name: 'config set', scope: 'user', key: ['repos', 'CedarLoom/cedarloom.github.io', 'readyIssues', 'enabled'], value: true }],
     [['config', 'set', 'repos.o/site.github.io.dispatchWorkflows', '["snapshots.yml"]'], { name: 'config set', scope: 'user', key: ['repos', 'o/site.github.io', 'dispatchWorkflows'], value: ['snapshots.yml'] }],
@@ -69,7 +71,7 @@ test('cli: each command parses to its arguments, and a wrong one is refused', ()
 // and an empty watcher state; returns a run of the command line.
 function setup(user) {
   const home = mkdtempSync(join(tmpdir(), 'cli-'));
-  const list = { version: 2, plugins: { 'cedarloom@cedarloom': [{ scope: 'user', installPath: join(PLUGINS, 'cedarloom'), version: '0.0.0' }] } };
+  const list = { version: 2, plugins: { 'cedarloom@cedarloom': [{ scope: 'user', installPath: join(PLUGINS, 'cedarloom'), version: VERSION }] } };
   mkdirSync(join(home, 'claude', 'plugins'), { recursive: true });
   writeFileSync(join(home, 'claude', 'plugins', 'installed_plugins.json'), JSON.stringify(list));
   const file = join(home, 'config', 'cedarloom', 'cedarloom.json');
@@ -311,7 +313,7 @@ test('cli: doctor keeps the usage scan of the day with its date and plugin versi
   const unused = (now) => JSON.parse(cli.env({ PATH: join(home, 'none'), NODE_OPTIONS: `--import=${clock}`, TEST_NOW: String(now) })('doctor', '--json').stdout).checks.filter((c) => c.id.startsWith('skills:unused')).map((c) => [c.id, c.status]);
   assert.deepEqual(unused(noon), [['skills:unused:skill:dusty', 'advice']]);
   const kept = join(home, 'state', 'cedarloom', 'watcher', 'usage-scan.json');
-  assert.deepEqual([JSON.parse(readFileSync(kept, 'utf8')).day, JSON.parse(readFileSync(kept, 'utf8')).version], [new Date(noon).toISOString().slice(0, 10), '0.0.0']);
+  assert.deepEqual([JSON.parse(readFileSync(kept, 'utf8')).day, JSON.parse(readFileSync(kept, 'utf8')).version], [new Date(noon).toISOString().slice(0, 10), VERSION]);
   // The scan refuses to run from now on; the day's scan still counts.
   writeFileSync(file, '{ "monitor": { "scripts": false } }');
   assert.deepEqual(unused(noon), [['skills:unused:skill:dusty', 'advice']]);
@@ -346,7 +348,7 @@ test('cli: doctor runs each Claude Code hook with planted input on a temporary s
   writeFileSync(join(copy, 'hooks', 'open.mjs'), '');
   const file = readFileSync(join(real, 'hooks', 'claude-code.json'), 'utf8').replace('hooks/working-rules.mts', 'hooks/broken.mjs').replace('hooks/github-guard/github-guard.mts', 'hooks/open.mjs');
   writeFileSync(join(copy, 'hooks', 'claude-code.json'), file);
-  writeFileSync(join(home, 'claude', 'plugins', 'installed_plugins.json'), JSON.stringify({ version: 2, plugins: { 'cedarloom@cedarloom': [{ scope: 'user', installPath: copy, version: '0.0.0' }] } }));
+  writeFileSync(join(home, 'claude', 'plugins', 'installed_plugins.json'), JSON.stringify({ version: 2, plugins: { 'cedarloom@cedarloom': [{ scope: 'user', installPath: copy, version: VERSION }] } }));
   const broken = hooks();
   assert.equal(broken.status, 'fail');
   assert.match(broken.text, /exited with status 1/);
@@ -420,7 +422,7 @@ test('cli: config compare names a user grade row as the fix of a default role, a
 });
 
 test('cli: update names a worker or scheduled run that runs or waits for an answer as kept running, not one that stopped or ended', () => {
-  const job = (job, status) => ({ job, repo: 'o/r', runtime: 'plain', status });
+  const job = (job, status) => ({ job, repo: 'o/r', sessionProvider: 'plain', status });
   assert.deepEqual(inProgress([job('a', 'running'), job('b', 'needs-you'), job('c', 'stopped'), job('d', 'out of time'), job('e', 'ended')]).map((j) => j.job), ['a', 'b']);
 });
 
@@ -603,7 +605,7 @@ test('cli: overview joins the watcher\'s jobs, notes and needs-owner reasons wit
   const { home, cli } = setup(JSON.stringify({ watch: { repos: { 'o/r': { path: '/tmp/o-r' } } } }));
   const state = join(home, 'state', 'cedarloom', 'watcher');
   mkdirSync(state, { recursive: true });
-  const job = (fields) => ({ runtime: 'plain', repo: 'o/r', branch: 'b', started: '2026-12-09T08:00:00.000Z', ...fields });
+  const job = (fields) => ({ sessionProvider: 'plain', repo: 'o/r', branch: 'b', started: '2026-12-09T08:00:00.000Z', ...fields });
   writeFileSync(join(state, 'jobs.json'), JSON.stringify([
     job({ job: 'b1', issue: 7, ready: 'cl:ready' }),
     job({ job: 'f1', pr: 3, followUp: true, waited: [{ cause: 'owner', from: '2026-12-09T08:30:00.000Z' }] }),
@@ -662,7 +664,7 @@ test('cli: overview joins the watcher\'s jobs, notes and needs-owner reasons wit
   assert.equal(out.status, 0, out.stderr);
   assert.doesNotMatch(out.stderr, /not read/);
   const o = JSON.parse(out.stdout);
-  assert.deepEqual([o.health.running, o.health.ended, o.health.runtime, o.health.maxWorkers], [false, '2026-12-09T08:00:00.000Z error ended: signal SIGTERM', 'plain', 'auto']);
+  assert.deepEqual([o.health.running, o.health.ended, o.health.sessionProvider, o.health.maxWorkers], [false, '2026-12-09T08:00:00.000Z error ended: signal SIGTERM', 'plain', 'auto']);
   assert.deepEqual(o.inProgress.map((j) => [j.kind, j.numbers, j.titles, j.status]), [['worker', [7], ['Seven'], 'running'], ['follow-up', [3], ['Three'], 'needs-you']]);
   assert.deepEqual(o.pullRequests.map((p) => [p.number, p.checks, p.mergeState, p.followUps, p.needsOwner, p.capped, p.cap, p.watcher]), [
     [3, 'failure', 'blocked', 2, 'needs-owner: 6 follow-ups ran and still a failed check', false, null, 'skip: it waits for the owner (needs-owner)'],
@@ -698,7 +700,7 @@ test('cli: overview waits: --json sums the waits by cause of the tasks that ende
   const state = join(home, 'state', 'cedarloom', 'watcher');
   mkdirSync(state, { recursive: true });
   const ago = (hours) => new Date(Date.now() - hours * 3_600_000).toISOString();
-  const end = (issue, pr, start, exitAt, limit) => ({ event: 'ended', at: exitAt, repo: 'o/r', issue, pr, job: `b${issue}`, kind: 'build', start, exitAt, active: 60, waits: { owner: 0, limit, unwatched: 0, ci: 0 }, outcome: null, runtime: 'plain', host: 'claude', model: 'opus', effort: 'high', tokens: 'unreadable', sessions: 'unreadable', calls: null });
+  const end = (issue, pr, start, exitAt, limit) => ({ event: 'ended', at: exitAt, repo: 'o/r', issue, pr, job: `b${issue}`, kind: 'build', start, exitAt, active: 60, waits: { owner: 0, limit, unwatched: 0, ci: 0 }, outcome: null, sessionProvider: 'plain', host: 'claude', model: 'opus', effort: 'high', tokens: 'unreadable', sessions: 'unreadable', calls: null });
   const closed = (issue, pr, at, ci) => ({ event: 'closed', at, repo: 'o/r', issue, pr, state: 'merged', pushed: ci.start, opened: ci.start, ci: [{ ...ci, result: 'green' }], reviews: [], questions: 0, owner: [] });
   writeFileSync(join(state, 'tasks.jsonl'), [
     // Ended 2 hours ago: queued 2 hours, a usage limit of 30 minutes, CI 1 hour.
@@ -759,14 +761,14 @@ test('cli: update restarts a running watcher, and its running worker keeps runni
   writeFileSync(join(bin, 'claude'), `#!/bin/sh\necho "claude $*" >> '${calls}'\n`);
   chmodSync(join(bin, 'gh'), 0o755);
   chmodSync(join(bin, 'claude'), 0o755);
-  // A runtime whose one worker runs throughout.
-  const adapter = join(home, 'adapter.mjs');
-  writeFileSync(adapter, `const [cmd, id] = process.argv.slice(2);
+  // A session provider whose one worker runs throughout.
+  const provider = join(home, 'provider.mjs');
+  writeFileSync(provider, `const [cmd, id] = process.argv.slice(2);
 console.log(JSON.stringify(cmd === 'status' ? { job: id, status: 'running', branch: 'feat/1-x', result: null } : { job: id, stopped: true }));
 `);
   const state = join(home, 'state', 'cedarloom', 'watcher');
   mkdirSync(state, { recursive: true });
-  writeFileSync(join(state, 'jobs.json'), JSON.stringify([{ job: 'w1', runtime: adapter, repo: 'o/r', pr: 1, branch: 'feat/1-x', started: new Date().toISOString() }]));
+  writeFileSync(join(state, 'jobs.json'), JSON.stringify([{ job: 'w1', sessionProvider: provider, repo: 'o/r', pr: 1, branch: 'feat/1-x', started: new Date().toISOString() }]));
   const run = cli.env({ PATH: `${bin}:/usr/bin:/bin` });
   // The process that `start` started: the supervisor, which ends its watcher on SIGTERM.
   const pid = () => JSON.parse(readFileSync(join(state, 'watcher.json'), 'utf8')).supervisor.pid;
@@ -779,7 +781,7 @@ console.log(JSON.stringify(cmd === 'status' ? { job: id, status: 'running', bran
     const updated = run('update');
     pids.add(pid());
     assert.equal(updated.status, 0, updated.stderr);
-    assert.match(updated.stdout, /o\/r#1\t.*\trunning\tw1/);
+    assert.match(updated.stdout, /o\/r#1\trunning\tw1/);
     assert.equal(pids.size, 2, 'the watcher runs again as a new process');
     // The new watcher's first poll read the worker: wait for its end.
     const polled = () => JSON.parse(readFileSync(join(state, 'watcher.json'), 'utf8')).polled;
@@ -826,10 +828,13 @@ if [ "$2" = list ]; then echo '${JSON.stringify([{ name: 'cedarloom', path: join
   // The newest version folder of Codex's cache; the older one holds no plugin.
   mkdirSync(join(codex, 'plugins', 'cache', 'cedarloom', 'cedarloom', '9.10.0'), { recursive: true });
   symlinkSync(join(PLUGINS, 'cedarloom'), join(codex, 'plugins', 'cache', 'cedarloom', 'cedarloom', '9.11.0'));
-  // The new host's loader checks a change of pluginHost.
+  // A plugin at another version than the command's: a command that runs its scripts refuses, the new host's loader for a change of
+  // pluginHost too, which names the command's install at the newer plugin's version, and update repairs it.
   rmSync(file);
-  assert.equal(cli.env({ ...noClaude, CODEX_HOME: codex })('config', 'set', 'pluginHost', 'codex').status, 0);
-  assert.equal(run('codex', 'list', noClaude).status, 0);
+  const mismatch = cli.env({ ...noClaude, CODEX_HOME: codex })('config', 'set', 'pluginHost', 'codex');
+  assert.equal(mismatch.status, 1);
+  assert.match(mismatch.stderr, /^cedarloom \d+\.\d+\.\d+ does not run cedarloom 9\.11\.0 in Codex; bring both to one version: npm install --global @cedarloom\/cli@9\.11\.0$/m);
+  assert.equal(run('codex', 'list', noClaude).status, 1);
   const codexUpdate = run('codex', 'update', noClaude);
   assert.equal(codexUpdate.status, 0, codexUpdate.stderr);
   assert.equal(codexUpdate.calls, 'codex plugin marketplace upgrade cedarloom\ncodex plugin add cedarloom@cedarloom\n');
@@ -844,6 +849,8 @@ if [ "$2" = list ]; then echo '${JSON.stringify([{ name: 'cedarloom', path: join
 
 test('cli: update installs the command at the plugin\'s version from npm\'s global folder, and names the command when npm cannot', () => {
   const { home, cli } = setup('{}\n');
+  // The plugin at 0.0.0, which update installs the command at.
+  writeFileSync(join(home, 'claude', 'plugins', 'installed_plugins.json'), JSON.stringify({ version: 2, plugins: { 'cedarloom@cedarloom': [{ scope: 'user', installPath: join(PLUGINS, 'cedarloom'), version: '0.0.0' }] } }));
   const bin = join(home, 'bin');
   mkdirSync(bin);
   const calls = join(home, 'calls');
@@ -1102,7 +1109,7 @@ function measured() {
   const { home, cli } = setup('{}');
   const watcher = join(home, 'state', 'cedarloom', 'watcher');
   mkdirSync(watcher, { recursive: true });
-  const ended = (repo, issue, job, day, outcome, tokens) => ({ event: 'ended', at: `${day}T10:00:00.000Z`, repo, issue, pr: null, job, kind: 'build', start: `${day}T09:00:00.000Z`, exitAt: `${day}T10:00:00.000Z`, outcome, runtime: 'plain', host: 'claude', model: 'm', effort: null, tokens, sessions: [], calls: null });
+  const ended = (repo, issue, job, day, outcome, tokens) => ({ event: 'ended', at: `${day}T10:00:00.000Z`, repo, issue, pr: null, job, kind: 'build', start: `${day}T09:00:00.000Z`, exitAt: `${day}T10:00:00.000Z`, outcome, sessionProvider: 'plain', host: 'claude', model: 'm', effort: null, tokens, sessions: [], calls: null });
   const events = [
     { event: 'claimed', at: '2026-11-01T09:00:00.000Z', repo: 'acme/widget', issue: 1, pr: null },
     ended('acme/widget', 1, 'b1', '2026-11-01', null, [{ host: 'claude', model: 'm', account: null, subagent: false, reviewer: false, input_tokens: 700, output_tokens: 200, cache_creation_input_tokens: 100, cache_read_input_tokens: 5000 }]),
@@ -1252,7 +1259,7 @@ test('cli: bench suggest lists the repository\'s merged tasks with checks by kin
   const { home, repo, at } = benched();
   const watcher = join(home, 'state', 'cedarloom', 'watcher');
   mkdirSync(watcher, { recursive: true });
-  const ended = (issue, job, outcome = null) => ({ event: 'ended', at: '2026-11-01T10:00:00.000Z', repo: 'acme/widget', issue, pr: null, job, kind: 'build', start: '2026-11-01T09:00:00.000Z', exitAt: '2026-11-01T10:00:00.000Z', outcome, runtime: 'plain', host: 'claude', model: 'm', effort: null, tokens: 'unreadable', sessions: [], calls: null });
+  const ended = (issue, job, outcome = null) => ({ event: 'ended', at: '2026-11-01T10:00:00.000Z', repo: 'acme/widget', issue, pr: null, job, kind: 'build', start: '2026-11-01T09:00:00.000Z', exitAt: '2026-11-01T10:00:00.000Z', outcome, sessionProvider: 'plain', host: 'claude', model: 'm', effort: null, tokens: 'unreadable', sessions: [], calls: null });
   const closed = (issue) => ({ event: 'closed', at: '2026-11-01T13:00:00.000Z', repo: 'acme/widget', issue, pr: issue + 100, state: 'merged', pushed: '2026-11-01T10:00:00.000Z', opened: '2026-11-01T10:00:00.000Z', ci: [], reviews: [], questions: 0, owner: [] });
   // 5 merged on the first try, 8 after a second build worker; 6 has no check, 7 failed and 9 is gone from GitHub.
   const events = [ended(5, 'b5'), closed(5), ended(6, 'b6'), closed(6), ended(7, 'b7', 'failed'), ended(8, 'b8'), ended(8, 'b8x'), closed(8), ended(9, 'b9'), closed(9)];

@@ -1,22 +1,22 @@
 name: Dev container engine
 
-# The shared dev container images, the package cache volume and their cleanup (plugins/cedarloom/adapter/devcontainer.mts and
-# plain.mts) on Docker Engine with the dev container CLI: plugins/cedarloom/test/devcontainer-engine.test.mjs, alone, which the plugin
+# The shared dev container images, the package cache volume and their cleanup (providers/sandbox/devcontainer.mts and
+# providers/session/plain.mts of plugins/cedarloom) on Docker Engine with the dev container CLI: plugins/cedarloom/test/devcontainer-engine.test.mjs, alone, which the plugin
 # tests skip. Not a required check: a required check that the paths filter skips would stay pending.
 on:
   push:
     branches: [main]
     paths:
-      - 'plugins/cedarloom/adapter/devcontainer.mts'
-      - 'plugins/cedarloom/adapter/plain.mts'
+      - 'plugins/cedarloom/providers/sandbox/devcontainer.mts'
+      - 'plugins/cedarloom/providers/session/plain.mts'
       - 'plugins/cedarloom/test/devcontainer-engine.test.mjs'
       - 'plugins/cedarloom/test/git-repo.mjs'
       - 'plugins/cedarloom/watcher/delete-branch.mjs'
       - '.github/workflows/devcontainer.yml'
   pull_request:
     paths:
-      - 'plugins/cedarloom/adapter/devcontainer.mts'
-      - 'plugins/cedarloom/adapter/plain.mts'
+      - 'plugins/cedarloom/providers/sandbox/devcontainer.mts'
+      - 'plugins/cedarloom/providers/session/plain.mts'
       - 'plugins/cedarloom/test/devcontainer-engine.test.mjs'
       - 'plugins/cedarloom/test/git-repo.mjs'
       - 'plugins/cedarloom/watcher/delete-branch.mjs'

@@ -14,7 +14,7 @@ import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { ADAPTERS } from '../../adapter/runtime.mts';
+import { PROVIDERS } from '../../providers/session/run.mts';
 import { gitProgram, program } from '../../hooks/git-program.mts';
 import { RULES, styleBody } from '../../hooks/hook-config.mts';
 import { roomOf, routed, type Candidate as UsageCandidate, type Usage } from '../../watcher/account-usage.mts';
@@ -58,13 +58,13 @@ const DEFAULTS = fileURLToPath(new URL('models.json', import.meta.url));
 const HOST_MODELS = fileURLToPath(new URL('host-models.mts', import.meta.url));
 // The settings a repo layer (local or project) may hold besides models, and those only the user config may hold.
 const REPO_SETTINGS = ['features', 'mode', 'merge', 'sensitivePaths', 'trustedAuthors', 'alerts', 'resumeOnReply', 'daysKept', 'readyIssues', 'schedules', 'dispatchWorkflows', 'scoring'];
-// workerPermissionMode, workers, runtime and terminalCommand are user-only: a project config must not raise what a worker may do or name a
+// workerPermissionMode, workers, session and terminalCommand are user-only: a project config must not raise what a worker may do or name a
 // command this machine runs; nor may it send this machine's notifications elsewhere (notify) or name the engine whose failure holds
 // its starts (containerEngine).
 // hosts and grades are user-only for the same reason: only the owner names a host other than Claude. pluginHost names the host whose
 // plugin install the cedarloom command runs on this machine. usage sets the accounts this machine's workers use up, and caps the usage
 // metrics that stop them. allowRemovals lets a session remove issues and their requirements without the owner's consent (the GitHub guard).
-const USER_ONLY = ['hosts', 'grades', 'pluginHost', 'usage', 'caps', 'maxWorkers', 'maxOpenPullRequests', 'workerPermissionMode', 'workers', 'runtime', 'terminalCommand', 'worktreesBesideClone', 'allowRemovals', 'scheduleHours', 'sessionHours', 'watch', 'notify', 'containerEngine'];
+const USER_ONLY = ['hosts', 'grades', 'pluginHost', 'usage', 'caps', 'maxWorkers', 'maxOpenPullRequests', 'workerPermissionMode', 'workers', 'session', 'terminalCommand', 'worktreesBesideClone', 'allowRemovals', 'scheduleHours', 'sessionHours', 'watch', 'notify', 'containerEngine'];
 // daysKept decides what this machine deletes, mode whether its sessions ask the user, and dispatchWorkflows which workflows the GitHub
 // guard lets a session dispatch: a project config, which any merged pull request can change, may set none of them. Of scoring, it
 // sets only scorers: sample decides how much of this machine's usage the judge spends.
@@ -121,9 +121,9 @@ const MAX_WORKERS = 64;
 // The most open pull requests a maxOpenPullRequests may allow.
 const MAX_OPEN = 1000;
 // Claude Code's permission modes (https://code.claude.com/docs/en/permission-modes) without plan, which does no work headless; the
-// runtimes accept the same list.
+// session providers accept the same list.
 export const WORKER_MODES = ['default', 'acceptEdits', 'auto', 'dontAsk', 'bypassPermissions'];
-// A Claude Code plugin id, <name>@<marketplace>: workers.plugins and the runtimes' --plugins take these.
+// A Claude Code plugin id, <name>@<marketplace>: workers.plugins and the session providers' --plugins take these.
 export const PLUGIN_ID = /^[A-Za-z0-9][A-Za-z0-9._-]*@[A-Za-z0-9][A-Za-z0-9._-]*$/;
 export const REPO_NAME = /^[A-Za-z0-9][A-Za-z0-9-]*\/(?!\.\.?$)[A-Za-z0-9._-]+$/;
 // A GitHub user or organization login.
@@ -204,7 +204,7 @@ type Resolved = {
   workerPermissionMode: string;
   // The plugins a Claude worker loads besides CedarLoom.
   workers: { plugins: string[] };
-  runtime: string;
+  session: string;
   terminalCommand: string[] | null;
   containerEngine: string | null;
   worktreesBesideClone: boolean;
@@ -606,7 +606,7 @@ function watchEntryErrors(entry: unknown, path: string, allowed: string[]): stri
 // watch.repos keyed by owner/repo, and the watch.paused list.
 function userErrors(doc: unknown, defaults: Grades): string[] {
   if (!isObject(doc)) return ['must be a JSON object'];
-  const found = entries(doc).filter(([k]) => !USER_KEYS.includes(k)).map(([k]) => `${shown(k)}: unknown key, expected one of ${USER_KEYS.join(', ')}`);
+  const found = entries(doc).filter(([k]) => !USER_KEYS.includes(k)).map(([k]) => `${shown(k)}: unknown key, ${k === 'runtime' ? 'set session instead' : `expected one of ${USER_KEYS.join(', ')}`}`);
   if (doc['models'] !== undefined) found.push(...modelErrors(doc['models'], 'models'));
   const badGrades = doc['grades'] === undefined ? [] : gradeErrors(doc['grades'], 'grades');
   found.push(...badGrades);
@@ -655,9 +655,9 @@ function userErrors(doc: unknown, defaults: Grades): string[] {
     if (bad.length || !isObject(workers)) found.push(...bad);
     else if (workers['plugins'] !== undefined && !(Array.isArray(workers['plugins']) && workers['plugins'].every((id) => typeof id === 'string' && PLUGIN_ID.test(id)))) found.push('workers.plugins: must be a list of Claude Code plugin ids, each <name>@<marketplace>');
   }
-  const runtime = doc['runtime'];
-  // A path's file is not checked here: it may come and go. The runtime's caller reports it.
-  if (runtime !== undefined && !(typeof runtime === 'string' && (ADAPTERS.includes(runtime) || isAbsolute(runtime)))) found.push(`runtime: must be one of ${ADAPTERS.join(', ')} or the absolute path of an adapter command`);
+  const session = doc['session'];
+  // A path's file is not checked here: it may come and go. The provider's caller reports it.
+  if (session !== undefined && !(typeof session === 'string' && (PROVIDERS.includes(session) || isAbsolute(session)))) found.push(`session: must be one of ${PROVIDERS.join(', ')} or the absolute path of a session provider command`);
   if (doc['terminalCommand'] !== undefined && !(isStrings(doc['terminalCommand']) && (doc['terminalCommand'] as string[]).length > 0)) found.push('terminalCommand: must be a list of non-empty strings, the program first');
   for (const key of ['worktreesBesideClone', 'allowRemovals']) if (doc[key] !== undefined && typeof doc[key] !== 'boolean') found.push(`${key}: must be true or false`);
   if (doc['ownerAsk'] !== undefined && doc['ownerAsk'] !== 'bypass') found.push('ownerAsk: the user config takes only "bypass" here; set a repository\'s level on its watch entry');
@@ -1048,7 +1048,7 @@ function candidate({ host, model, effort }: Candidate, reviews = false): Candida
 const reviewerKey = (r: Reviewer) => JSON.stringify('command' in r ? r.command : r.candidates);
 const sameReviewer = (a: Reviewer, b: Reviewer) => ('command' in a) === ('command' in b) && reviewerKey(a) === reviewerKey(b);
 
-// { files, ignored, hosts, grades, models, verifier, features, monitor, mode, merge, sensitivePaths, trustedAuthors, dispatchWorkflows, alerts, daysKept, pluginHost, usage, caps, maxWorkers, maxOpenPullRequests, workerPermissionMode, workers, runtime, terminalCommand,
+// { files, ignored, hosts, grades, models, verifier, features, monitor, mode, merge, sensitivePaths, trustedAuthors, dispatchWorkflows, alerts, daysKept, pluginHost, usage, caps, maxWorkers, maxOpenPullRequests, workerPermissionMode, workers, session, terminalCommand,
 // containerEngine, worktreesBesideClone, allowRemovals, scheduleHours, sessionHours, resumeOnReply, readyIssues, priority, ownerAsk, schedules, scoring, limits, watch }: build's, light's and each monitor role's { grade, candidates, layer }, each layer replacing the ones before it role by role, the project config's
 // list keeping the other hosts' candidates before it; a monitor role no layer sets is light's of the layers before the project config, marked from: light. A grade names its row of the grade table on each of the user config's hosts,
 // in their order (claude alone by default); the user config's grades replace the default rows one by one. A repo
@@ -1259,7 +1259,7 @@ export function resolveConfig({ project = '.', repository, repo, env = process.e
     maxOpenPullRequests: (user['maxOpenPullRequests'] as number | undefined) ?? HOST_OPEN,
     workerPermissionMode: (user['workerPermissionMode'] as string | undefined) ?? 'auto',
     workers: { plugins: (user['workers'] as { plugins?: string[] } | undefined)?.plugins ?? [] },
-    runtime: (user['runtime'] as string | undefined) ?? 'plain',
+    session: (user['session'] as string | undefined) ?? 'plain',
     terminalCommand: (user['terminalCommand'] as string[] | undefined) ?? null,
     containerEngine: (user['containerEngine'] as string | undefined) ?? null,
     worktreesBesideClone: user['worktreesBesideClone'] === true,
@@ -1450,7 +1450,7 @@ function main() {
   if (result.limits) console.log(`limits: maxWorkers ${result.limits.maxWorkers}, maxOpenPullRequests ${result.limits.maxOpenPullRequests}`);
   console.log(`workerPermissionMode: ${result.workerPermissionMode}`);
   console.log(`workers.plugins: ${list(result.workers.plugins)}`);
-  console.log(`runtime: ${shown(result.runtime)}`);
+  console.log(`session: ${shown(result.session)}`);
   console.log(`terminalCommand: ${result.terminalCommand ? result.terminalCommand.map(shown).join(' ') : 'the platform default'}`);
   console.log(`containerEngine: ${result.containerEngine ?? 'none'}`);
   console.log(`worktreesBesideClone: ${result.worktreesBesideClone ? 'on' : 'off'}`);

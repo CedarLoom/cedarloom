@@ -103,11 +103,11 @@ esac
 writeFileSync(headFile, '\n');
 process.env.PATH = `${bin}${delimiter}${dirname(execFileSync('sh', ['-c', 'command -v git'], { encoding: 'utf8' }).trim())}`;
 
-const runtime = join(root, 'adapter.mjs');
-writeFileSync(runtime, `const [cmd, id] = process.argv.slice(2);
+const providerScript = join(root, 'provider.mjs');
+writeFileSync(providerScript, `const [cmd, id] = process.argv.slice(2);
 console.log(JSON.stringify(cmd === 'status' ? { job: id, status: 'running', result: null } : { job: id, stopped: true }));
 `);
-writeFileSync(join(dir, 'jobs.json'), JSON.stringify([{ job: 'busy', runtime, repo: 'o/x', pr: 3, followUp: true, branch: 'feat/3-x', started: new Date().toISOString() }]));
+writeFileSync(join(dir, 'jobs.json'), JSON.stringify([{ job: 'busy', sessionProvider: providerScript, repo: 'o/x', pr: 3, followUp: true, branch: 'feat/3-x', started: new Date().toISOString() }]));
 
 const { cycle, merge } = await import('../watcher/cedarloom.mts');
 // The result of merging #7 at head abc while GitHub reads the head as current, and the gh calls it made.
@@ -180,7 +180,7 @@ test('watcher merge: a real conflict starts a worker, its conflict follow-up hel
 });
 
 test('watcher merge: a capped run continues: the conflict follow-up of #8 takes over the worktree of its capped worker through continue', () => {
-  // An adapter that records each call and the brief continue gets; the capped worker's job is gone once continue moved it.
+  // A provider that records each call and the brief continue gets; the capped worker's job is gone once continue moved it.
   const recording = join(root, 'continuing.mjs'), log = join(root, 'continuing.log');
   writeFileSync(log, '');
   writeFileSync(recording, `import { appendFileSync, readFileSync } from 'node:fs';
@@ -188,7 +188,7 @@ const args = process.argv.slice(2);
 appendFileSync(${JSON.stringify(log)}, JSON.stringify({ args, brief: args[0] === 'continue' ? readFileSync(args[args.indexOf('--brief-file') + 1], 'utf8') : null }) + '\\n');
 console.log(JSON.stringify(args[0] === 'continue' ? { job: 'next', worktree: '/w/next', branch: 'feat/8-x' } : { job: args[1], status: 'running', result: null }));
 `);
-  const capped = { job: 'capped', runtime: recording, repo: 'o/a', pr: 8, followUp: true, conflict: true, branch: 'feat/8-x', started: '2026-12-08T10:00:00Z', head: 'e'.repeat(40), outOfTime: true, capped: true, handled: true, outcome: true };
+  const capped = { job: 'capped', sessionProvider: recording, repo: 'o/a', pr: 8, followUp: true, conflict: true, branch: 'feat/8-x', started: '2026-12-08T10:00:00Z', head: 'e'.repeat(40), outOfTime: true, capped: true, handled: true, outcome: true };
   writeFileSync(join(dir, 'jobs.json'), JSON.stringify([capped]));
   // A home that does not exist: the host check cannot read the machine and allows 2, whatever this machine's load; git keeps its config.
   Object.assign(process.env, { HOME: join(root, 'none'), GIT_CONFIG_GLOBAL: join(root, '.gitconfig') });
@@ -205,7 +205,7 @@ console.log(JSON.stringify(args[0] === 'continue' ? { job: 'next', worktree: '/w
   const [old, next] = JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8'));
   assert.deepEqual([old.job, old.continued], ['capped', true]);
   // Its start head stays the capped run's, so a run that continues it in turn rechecks from there too.
-  assert.deepEqual([next.job, next.runtime, next.worktree, next.followUp, next.conflict, next.head], ['next', recording, '/w/next', true, true, 'e'.repeat(40)]);
+  assert.deepEqual([next.job, next.sessionProvider, next.worktree, next.followUp, next.conflict, next.head], ['next', recording, '/w/next', true, true, 'e'.repeat(40)]);
 });
 
 test('watcher reviews: a single owner needs-owner pull request gets no comment, and one log line per head', () => {

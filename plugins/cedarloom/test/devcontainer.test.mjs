@@ -5,7 +5,7 @@ import { mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } fro
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
-import { containerConfig, imageKey, imageRepository, SCRIPT } from '../adapter/devcontainer.mts';
+import { containerConfig, imageKey, imageRepository, SCRIPT } from '../providers/sandbox/devcontainer.mts';
 import { initRepo } from './git-repo.mjs';
 
 test('devcontainer: two worktrees with the same config and lockfile share a key; a lockfile or config change makes a new one, a worktree .env does not', () => {

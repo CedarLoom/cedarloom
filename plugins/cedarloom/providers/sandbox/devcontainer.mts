@@ -1,4 +1,4 @@
-// A worker's `devcontainer up` with one image per repository and dev container config (docs/runtime-adapters.md#shared-dev-container-image):
+// A worker's `devcontainer up` with one image per repository and dev container config (docs/providers/session.md#shared-dev-container-image):
 // `node devcontainer.mts up <devcontainer up options>`. The dev container CLI names its build after the workspace folder, so each
 // worktree would build its own image; this builds the config once as cedarloom-<repo>-<hash>:<key>, a Compose config each service
 // that builds as cedarloom-<repo>-<hash>/<service>:<key>, and starts the worktree's containers from them, with a package cache volume
@@ -8,7 +8,7 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, posix, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { BRIEF, git, IMAGE_PREFIX, packagesVolume, program, RESULT, workerEnv } from './plain.mts';
+import { BRIEF, git, IMAGE_PREFIX, packagesVolume, program, RESULT, workerEnv } from '../session/plain.mts';
 
 // This script, for the briefs that name it.
 export const SCRIPT = fileURLToPath(import.meta.url);

@@ -5,8 +5,8 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { imageRepository, SCRIPT } from '../adapter/devcontainer.mts';
-import { composeProject, jobContainers, program, removeContainers } from '../adapter/plain.mts';
+import { imageRepository, SCRIPT } from '../providers/sandbox/devcontainer.mts';
+import { composeProject, jobContainers, program, removeContainers } from '../providers/session/plain.mts';
 import { initRepo } from './git-repo.mjs';
 
 // The shared dev container image, package cache volume and cleanup against a real engine and the dev container CLI: CI's
@@ -30,7 +30,7 @@ const hasVolume = (repository) => volumes().includes(`${repository}-packages`);
 const others = (repository) => new Set([...images(), ...volumes().map((v) => v.replace(/-packages$/, ''))]
   .map((r) => r.split(/[/:]/)[0]).filter((r) => r.startsWith('cedarloom-') && r !== repository));
 
-// A clone with the files given and linked worktrees named like job ids, as the adapters name them, each with its Compose project.
+// A clone with the files given and linked worktrees named like job ids, as the session providers name them, each with its Compose project.
 function fixture(files) {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'engine-')));
   const clone = join(root, 'clone');

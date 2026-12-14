@@ -64,7 +64,7 @@ You can just describe a task. These commands start a specific kind of work:
 
 ## Hand issues to workers (optional)
 
-The orchestration part of the plugin starts a Claude Code, Codex or Antigravity worker for each issue you hand it, headless unless you pick another runtime, and its watcher looks after the pull requests.
+The orchestration part of the plugin starts a Claude Code, Codex or Antigravity worker for each issue you hand it, headless unless you pick another session provider, and its watcher looks after the pull requests.
 
 1. Switch `readyIssues` on in your user config for a repository the [watcher](docs/watcher.md) watches, and start the watcher with `cedarloom start`.
 2. Mark an issue `cl:ready`, yourself or through `/assistant`. The watcher starts one worker for it ([Ready issues](docs/watcher-start-order.md#ready-issues)).
@@ -110,7 +110,7 @@ The plugin holds these parts. The [features](docs/plugins.md#features) in `cedar
 | Repository | Sets up and maintains a repository for agents: instructions, dev container, audits of docs and code, optimization and hardening passes, and a scout of what its tools and dependencies changed. Each change is a plan item you approve first. The scout is the exception for its own folder `.cedarloom/scout/` and that folder's line in `.git/info/exclude`: it writes both on every run, before it asks you to confirm its sources, and keeps them when you decline. | none |
 | Orchestration | The [assistant](docs/skills.md#the-assistant), which reports status and files or starts issues on your word from any session, and the [watcher](docs/watcher.md), which starts one worker per ready issue, follows up on and merges your open pull requests, fixes or reports security alerts and cleans up after its workers. | none (runs only when started) |
 | Rules | The working rules for every session. | `features.rules` |
-| Runtime adapters | Run the workers in [Orca](docs/adapters/orca.md) instead of the default runtime ([Runtime adapters](docs/runtime-adapters.md)). It needs the Orca app. | `runtime` |
+| Session providers | Run the workers in [Orca](docs/providers/orca.md) instead of the default provider ([Session providers](docs/providers/session.md)). It needs the Orca app. | `session` |
 | Monitor | A mishap log, one file per cause, and `/kaizen` to rank the causes and decide on fixes; a [usage report](docs/monitor.md), `cedarloom report`, of the tools, skills and subagents your Claude Code, Codex and Antigravity sessions use. | `monitor.scripts` (on by default), `monitor.mishaps` (the mishap line, off by default) and `monitor.analyze` (the watcher's weekly analysis, off by default) in the user config, `features.scores` for the task score's efficiency part |
 
 ### Codex
