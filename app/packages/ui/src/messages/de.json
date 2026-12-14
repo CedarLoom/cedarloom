@@ -988,6 +988,11 @@
     ],
     "ui.tasks.all": [["filter", "select", { "model": ["Alle Modelle"], "status": ["Alle Status"], "other": ["Alle"] }]],
     "ui.tasks.back": ["Alle Aufgaben"],
+    "ui.tasks.costs": [
+      "Die Zeit in ",
+      ["phases"],
+      " kostete den Score Punkte; das Warten auf Sie und auf CI zählt nicht."
+    ],
     "ui.tasks.counted": [["merged"], " gemergt, ", ["failed"], " fehlgeschlagen"],
     "ui.tasks.duration": [["unit", "select", { "minutes": [["amount"], " Min."], "other": [["amount"], " Std."] }]],
     "ui.tasks.filter": [

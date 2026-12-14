@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { filtered, outliersOf, type Task, tasksTiles, typicalTimes } from './task-measures.ts';
+import { filtered, outliersOf, scoreCosts, type Task, tasksTiles, typicalTimes } from './task-measures.ts';
 import { timelineOf } from './task-timeline.ts';
 
 // A time `hours` after midnight of 1 December 2026.
@@ -107,6 +107,33 @@ describe('task phase times', () => {
     expect(outliersOf(b, typical, now)).toEqual([]);
     expect(outliersOf(c, typical, now)).toEqual(['review']);
     expect(outliersOf(running, typical, now)).toEqual(['build']);
+  });
+});
+
+// A merged task of eight hours, its CI rounds an hour and its needs-owner span half an hour of it, with its owner waits in hours.
+const waited = (owner: number): Task => ({
+  ...timed('acme/app', { build: 0.25, review: 0.125, ci: 0.125, owner: 0.375, wait: 0.125 }),
+  waits: { queue: 0, owner, ci: 1, limit: 0 },
+});
+
+describe('task score costs', () => {
+  it('cost the score: the counted phases of a merged task over its free hour, longest first, without the owner and CI', () => {
+    expect(scoreCosts(waited(3))).toEqual(['build', 'review', 'wait']);
+  });
+
+  it('cost the score: a needs-owner span during a CI round counts once', () => {
+    const phases = { ...task.phases, ci: [{ ...span(1, 7), result: 'green' as const }], owner: [span(1, 7)] };
+    expect(scoreCosts({ ...waited(6), phases, waits: { queue: 0, owner: 6, ci: 6, limit: 0 } })).toEqual([
+      'build',
+      'review',
+      'wait',
+    ]);
+  });
+
+  it('cost the score: none within the free hour, for a task that did not merge, or without waits', () => {
+    expect(scoreCosts(waited(6))).toEqual([]);
+    expect(scoreCosts({ ...waited(3), outcome: 'failed' })).toEqual([]);
+    expect(scoreCosts({ ...waited(3), waits: null })).toEqual([]);
   });
 });
 

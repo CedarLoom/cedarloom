@@ -396,6 +396,10 @@ msgid "ui.tasks.idle"
 msgstr "Idle for {time}"
 
 #. js-lingui-explicit-id
+msgid "ui.tasks.costs"
+msgstr "Time in {phases} cost the score its points; waiting for you and for CI counts for nothing."
+
+#. js-lingui-explicit-id
 msgid "ui.tasks.slow"
 msgstr "Over twice its typical time"
 

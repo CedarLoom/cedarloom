@@ -396,6 +396,10 @@ msgid "ui.tasks.idle"
 msgstr "{time} untätig"
 
 #. js-lingui-explicit-id
+msgid "ui.tasks.costs"
+msgstr "Die Zeit in {phases} kostete den Score Punkte; das Warten auf Sie und auf CI zählt nicht."
+
+#. js-lingui-explicit-id
 msgid "ui.tasks.slow"
 msgstr "Mehr als doppelt so lang wie üblich"
 

@@ -351,8 +351,8 @@ const TaskWaits = z.object(WAIT_FIELDS);
 
 /**
  * `cedarloom tasks --json`: the watcher's task records, from queue or claim to merge, each with its phases, its follow-up
- * and conflict rounds, its workers' hosts and tokens per model and hashed account, its score (null while it runs) and each phase's share of its time
- * and tokens.
+ * and conflict rounds, its workers' hosts and tokens per model and hashed account, its score (null while it runs), each phase's share of its time
+ * and tokens, and its waits by cause.
  */
 export const TaskRecords = z.array(
   z.object({

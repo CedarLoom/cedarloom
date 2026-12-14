@@ -6,7 +6,7 @@ import { AddToBench } from './bench-add.tsx';
 import { chartColor } from './chart-color.ts';
 import { Empty, Listing } from './listing.tsx';
 import { focused } from './load.tsx';
-import { text } from './message.ts';
+import { language, text } from './message.ts';
 import { Section } from './section.tsx';
 import { itemOf } from './starts.tsx';
 import { durationText, numberText, percentText, tokensText } from './task-format.ts';
@@ -19,6 +19,7 @@ import {
   phaseTime,
   phaseTokens,
   roundsOf,
+  scoreCosts,
   statusOf,
   type Task,
   tokensOf,
@@ -111,12 +112,14 @@ const Lanes = ({ task, now }: { task: Task; now: number }): ReactNode => {
 };
 
 // Each phase the task spent time in: its time, marked when over twice its typical time in the repository, that typical
-// time, its share of time and tokens; the owner's wait apart, as owner time, not agent time.
+// time, its share of time and tokens, then the phases that cost the score's time part its points; the owner's wait apart,
+// as owner time, not agent time.
 const Phases = ({ task, tasks, now }: { task: Task; tasks: readonly Task[]; now: number }): ReactNode => {
   const tokens = phaseTokens(task);
   const typical = typicalTimes(tasks, task.repo);
   const slow = outliersOf(task, typical, now);
   const shown = PHASES.filter((phase) => (task.shares.time[phase] ?? 0) > 0 || spansOf(task, phase).length > 0);
+  const costs = scoreCosts(task);
   const row = (phase: Phase): [string, ...ReactNode[]] => {
     const spent = phase === 'build' || phase === 'fix' ? tokens[phase] : undefined;
     return [
@@ -141,6 +144,13 @@ const Phases = ({ task, tasks, now }: { task: Task; tasks: readonly Task[]; now:
     <>
       <Section title={text('ui.tasks.section', { section: 'phases' })}>
         <Listing columns={columns} numbers={numbers} rows={shown.filter((phase) => phase !== 'owner').map(row)} />
+        {costs.length > 0 && (
+          <Text>
+            {text('ui.tasks.costs', {
+              phases: new Intl.ListFormat(language).format(costs.map((phase) => text('ui.tasks.phase', { phase }))),
+            })}
+          </Text>
+        )}
       </Section>
       {shown.includes('owner') && (
         <Section title={text('ui.tasks.section', { section: 'owner' })}>

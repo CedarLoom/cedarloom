@@ -947,6 +947,11 @@
     ],
     "ui.tasks.all": [["filter", "select", { "model": ["All models"], "status": ["All statuses"], "other": ["All"] }]],
     "ui.tasks.back": ["All tasks"],
+    "ui.tasks.costs": [
+      "Time in ",
+      ["phases"],
+      " cost the score its points; waiting for you and for CI counts for nothing."
+    ],
     "ui.tasks.counted": [["merged"], " merged, ", ["failed"], " failed"],
     "ui.tasks.duration": [["unit", "select", { "minutes": [["amount"], " min"], "other": [["amount"], " h"] }]],
     "ui.tasks.filter": [

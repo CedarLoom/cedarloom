@@ -477,6 +477,7 @@ const taskOf = (issue: number, outcome: string | null, end: string | null) => ({
   jobs: [],
   score: null,
   shares: { time: {}, tokens: null },
+  waits: null,
 });
 // Before the window, at its start, inside it, at its end and running: the second and third ended in it.
 const TASKS = [

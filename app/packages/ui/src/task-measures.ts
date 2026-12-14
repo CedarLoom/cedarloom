@@ -189,3 +189,42 @@ export const outliersOf = (task: Task, typical: Partial<Record<Phase, number>>, 
     const usual = typical[phase];
     return usual !== undefined && phaseTime(task, phase, now) > 2 * usual;
   });
+
+// The phases that are waits: the score's time part leaves them out.
+const WAITS: ReadonlySet<Phase> = new Set(['queued', 'ci', 'owner']);
+
+// The time within `from` to `to` that the spans cover, overlaps counted once, in milliseconds; a span without an end lasts to `to`.
+const coveredMs = (spans: readonly { start: string; end: string | null }[], from: number, to: number): number => {
+  let covered = 0;
+  let reach = from;
+  const clipped = spans.map(
+    ({ start, end }) => [Date.parse(start), end === null ? to : Math.min(to, Date.parse(end))] as const,
+  );
+  for (const [start, end] of clipped.toSorted(([a], [b]) => a - b)) {
+    const low = Math.max(start, reach);
+    if (end > low) {
+      covered += end - low;
+      reach = end;
+    }
+  }
+  return covered;
+};
+
+/**
+ * The phases whose time cost a merged task the points of its score's time part, longest first: none within its free hour,
+ * counted as cedarloom counts it, from its claim, else its first worker's start, to its merge, less its needs-owner spans and
+ * CI rounds, overlaps counted once, and its jobs' owner waits beyond those spans.
+ */
+export const scoreCosts = (task: Task): Phase[] => {
+  if (task.outcome !== 'merged' || task.end === null || task.waits === null) return [];
+  const from = Date.parse(task.phases.claimed?.start ?? task.phases.build?.start ?? task.start);
+  const to = Date.parse(task.end);
+  const { owner, ci } = task.phases;
+  // waits.owner holds the needs-owner spans and the jobs' owner waits over the whole task; the rest is the jobs' alone.
+  const jobWaits = Math.max(0, task.waits.owner * HOUR_MS - coveredMs(owner, Date.parse(task.start), to));
+  const counted = to - from - coveredMs([...owner, ...ci], from, to) - jobWaits;
+  if (counted <= HOUR_MS) return [];
+  // A merged task's time ends at its end, so no `now` counts.
+  const time = (phase: Phase): number => phaseTime(task, phase, 0);
+  return PHASES.filter((phase) => !WAITS.has(phase) && time(phase) > 0).toSorted((a, b) => time(b) - time(a));
+};

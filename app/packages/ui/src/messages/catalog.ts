@@ -185,6 +185,7 @@ export const MESSAGE_IDS = [
   'ui.steps.script',
   'ui.tasks.all',
   'ui.tasks.back',
+  'ui.tasks.costs',
   'ui.tasks.counted',
   'ui.tasks.duration',
   'ui.tasks.filter',
@@ -418,6 +419,7 @@ export interface MessagePlaceholders {
   'ui.steps.script': never;
   'ui.tasks.all': 'filter';
   'ui.tasks.back': never;
+  'ui.tasks.costs': 'phases';
   'ui.tasks.counted': 'failed' | 'merged';
   'ui.tasks.duration': 'amount' | 'unit';
   'ui.tasks.filter': 'filter';
