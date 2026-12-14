@@ -236,3 +236,51 @@ else if (args.includes('config')) {
     sets.add(changed[0][1]);
   }
 });
+
+test('devcontainer: an empty dockerComposeFile reads the workspace .env in every Compose call, as the dev container CLI does, also for a COMPOSE_FILE in a subfolder', () => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'devcontainer-env-')));
+  const bin = join(root, 'bin'), state = join(root, 'engine.json'), log = join(root, 'log');
+  mkdirSync(bin);
+  writeFileSync(state, '[]');
+  writeFileSync(log, '');
+  // The dev container CLI: build adds its image, up logs the Compose files of its override and the COMPOSE_FILE it gets.
+  writeFileSync(join(bin, 'devcontainer'), `#!${process.execPath}
+const { appendFileSync, readFileSync, writeFileSync } = require('node:fs');
+const [cmd, ...rest] = process.argv.slice(2);
+const at = (o) => rest[rest.indexOf(o) + 1];
+const file = at('--workspace-folder') + '/.devcontainer/devcontainer.json';
+if (cmd === 'read-configuration') console.log(JSON.stringify({ configuration: { ...JSON.parse(readFileSync(file, 'utf8')), configFilePath: { fsPath: file } } }));
+if (cmd === 'build') writeFileSync(${JSON.stringify(state)}, JSON.stringify([...JSON.parse(readFileSync(${JSON.stringify(state)}, 'utf8')), at('--image-name')]));
+if (cmd === 'up') appendFileSync(${JSON.stringify(log)}, JSON.stringify([JSON.parse(readFileSync(at('--override-config'), 'utf8')).dockerComposeFile, process.env.COMPOSE_FILE]));
+`, { mode: 0o755 });
+  // Compose: V lives only in the workspace .env, so config and build fail without it as --env-file.
+  writeFileSync(join(bin, 'engine'), `#!${process.execPath}
+const { readFileSync, writeFileSync } = require('node:fs');
+const { dirname } = require('node:path');
+const args = process.argv.slice(2);
+const images = JSON.parse(readFileSync(${JSON.stringify(state)}, 'utf8'));
+const files = args.filter((a, i) => args[i - 1] === '-f');
+const ws = files.length ? dirname(dirname(files[0])) : '';
+if (args[0] === 'image') process.exitCode = images.includes(args[2]) ? 0 : 1;
+else if (args[0] === 'context') process.exitCode = 1;
+else if (args[0] === 'run' || args.includes('version')) process.exitCode = 0;
+else if (args[args.indexOf('--env-file') + 1] !== ws + '/.env') { console.error('required variable V is missing a value'); process.exitCode = 1; }
+else if (args.includes('config')) console.log(['services:', '  app:', '    build:', '      context: ' + ws + '/sub', '  tool:', '    build:', '      context: ' + ws + '/sub', ''].join('\\n'));
+else if (args.includes('build')) writeFileSync(${JSON.stringify(state)}, JSON.stringify([...images, ...Object.values(JSON.parse(readFileSync(files.at(-1), 'utf8')).services).map((s) => s.image)]));
+`, { mode: 0o755 });
+  const ws = join(root, 'clone');
+  mkdirSync(join(ws, '.devcontainer'), { recursive: true });
+  mkdirSync(join(ws, 'sub'));
+  initRepo(ws);
+  writeFileSync(join(ws, '.devcontainer', 'devcontainer.json'), JSON.stringify({ dockerComposeFile: [], service: 'app', workspaceFolder: '/w' }));
+  writeFileSync(join(ws, '.env'), 'COMPOSE_FILE=sub/compose.yml\nV=1\n');
+  writeFileSync(join(ws, 'sub', 'compose.yml'), 'services: {}\n');
+  writeFileSync(join(ws, 'sub', 'Dockerfile'), 'FROM alpine\n');
+  const env = { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}` };
+  delete env.COMPOSE_FILE;
+  const r = spawnSync(process.execPath, [SCRIPT, 'up', '--workspace-folder', ws, '--docker-path', join(bin, 'engine')], { encoding: 'utf8', env });
+  assert.equal(r.status, 0, r.stderr);
+  // devcontainer up keeps the empty list, so it passes the .env itself, and finds the Compose files, the start file among them, in COMPOSE_FILE.
+  const gitDir = realpathSync(join(ws, '.git'));
+  assert.deepEqual(JSON.parse(readFileSync(log, 'utf8')), [[], [join(ws, 'sub', 'compose.yml'), join(gitDir, 'cedarloom-compose', 'compose.json')].join(delimiter)]);
+});

@@ -329,9 +329,15 @@ async function up(args: string[]) {
     // The dev container CLI's Compose: the engine's compose command where it has one, else --docker-compose-path or docker-compose.
     const path = option(args, '--docker-compose-path') ?? 'docker-compose';
     const [file, ...pre] = (ok(engine, ['compose', 'version', '--short']) ? [engine, 'compose'] : [isAbsolute(path) ? path : program(path)]) as [string, ...string[]];
-    const compose = [...pre, ...files.flatMap((f) => ['-f', f])];
+    // For an empty dockerComposeFile list the dev container CLI passes the workspace .env, where it is a file, to each Compose call
+    // (envFile in https://github.com/devcontainers/cli/blob/v0.90.0/src/spec-node/dockerCompose.ts): Compose alone would read the .env
+    // of the first file's folder, another for a COMPOSE_FILE in a subfolder.
+    const listed = [configuration['dockerComposeFile']].flat().length > 0;
+    let envFile: string[] = [];
+    try { if (!listed && statSync(join(workspace, '.env')).isFile()) envFile = ['--env-file', join(workspace, '.env')]; } catch { /* no .env */ }
+    const compose = [...pre, ...files.flatMap((f) => ['-f', f]), ...envFile];
     // A file another service extends, read alone; one Compose refuses alone gives no build, so that service builds per worktree.
-    const read = (extendsFile: string) => { try { return run(file, [...pre, '-f', resolve(workspace, extendsFile), 'config'], workspace); } catch { return undefined; } };
+    const read = (extendsFile: string) => { try { return run(file, [...pre, '-f', resolve(workspace, extendsFile), ...envFile, 'config'], workspace); } catch { return undefined; } };
     const builds = composeBuilds(run(file, [...compose, 'config'], workspace), workspace, read);
     const key = imageKey(configFile, configuration, workspace, [...builds.values()]);
     const service = String(configuration['service']);
@@ -365,7 +371,13 @@ async function up(args: string[]) {
       services[s] = { build: { context: folder, ...(b.dockerfile === undefined ? { dockerfile_inline: stage } : { dockerfile: join(folder, `${s}.Dockerfile`) }), target: 'cedarloom', pull: false } };
     }
     writeFileSync(join(folder, 'compose.json'), JSON.stringify({ services }, null, 2));
-    from = { dockerComposeFile: [...files, join(folder, 'compose.json')] };
+    // The empty list stays, with the files in COMPOSE_FILE, where the dev container CLI looks first for it, so up passes the .env too.
+    const all = [...files, join(folder, 'compose.json')];
+    if (listed) from = { dockerComposeFile: all };
+    else {
+      from = { dockerComposeFile: [] };
+      process.env['COMPOSE_FILE'] = all.join(delimiter);
+    }
   }
   // The engine creates the volume on first use, owned by root: each run makes it writable for the container's user again, and creates
   // it before `up` needs it.
