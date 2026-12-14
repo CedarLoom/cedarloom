@@ -337,12 +337,14 @@ type Lane = [string, string, IconName];
 type Message = [string, string, string, boolean];
 
 function Exchange({lanes, messages, caption}: {lanes: Lane[]; messages: Message[]; caption: string}): ReactNode {
-  const laneIndex = (l: string) => {
+  // The index and entry of lane l.
+  const lane = (l: string): [number, Lane] => {
     const i = lanes.findIndex(([key]) => key === l);
-    if (i < 0) throw new Error(`Exchange: no lane "${l}"`);
-    return i;
+    const entry = lanes[i];
+    if (!entry) throw new Error(`Exchange: no lane "${l}"`);
+    return [i, entry];
   };
-  const laneName = (l: string) => lanes[laneIndex(l)][1];
+  const laneName = (l: string) => lane(l)[1][1];
   return (
     <figure className={styles.figure}>
       <div className={styles.exchange} style={{'--lanes': lanes.length} as CSSProperties}>
@@ -358,8 +360,8 @@ function Exchange({lanes, messages, caption}: {lanes: Lane[]; messages: Message[
         </ul>
         <ol className={styles.messages}>
           {messages.map(([from, to, text, reply], i) => {
-            const a = laneIndex(from);
-            const b = laneIndex(to);
+            const [a] = lane(from);
+            const [b] = lane(to);
             // A message to the sender's own lane is a box from that lane to the right edge.
             const style = (
               a === b

@@ -7,7 +7,7 @@ import { readFileSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { hookSettings } from '../core/config.mts';
+import { hookSettings, LOGIN, REPO_NAME } from '../core/config.mts';
 import { stateFolder } from '../core/state.mts';
 import { NEEDS_OWNER, NOT_PASSED, QUESTION, type Text } from './watch.mts';
 
@@ -188,6 +188,17 @@ export const read = (file: string): Event[] =>
 // The watcher's tasks.jsonl, as the watcher finds its state folder.
 export function tasksFile() {
   return join(stateFolder(), 'watcher', 'tasks.jsonl');
+}
+
+// Whether a repository, as owner/repo, is one of repos or belongs to one of owners, case aside; every one, and a row without one,
+// without either: the --repo and --owner of kaizen.mts and score.mts report.
+export function scope(repos: string[], owners: string[]): (repo: string | null) => boolean {
+  for (const r of repos) if (!REPO_NAME.test(r)) throw new Error(`--repo takes owner/repo, not ${r}`);
+  for (const o of owners) if (!LOGIN.test(o)) throw new Error(`--owner takes a GitHub user or organization, not ${o}`);
+  if (!repos.length && !owners.length) return () => true;
+  const named = new Set(repos.map((r) => r.toLowerCase()));
+  const of = new Set(owners.map((o) => o.toLowerCase()));
+  return (repo) => repo !== null && REPO_NAME.test(repo) && (named.has(repo.toLowerCase()) || of.has((repo.split('/')[0] ?? '').toLowerCase()));
 }
 
 // --since: <n>m, <n>h, <n>d before now, or a date or time. A day its month does not have, such as 2026-02-30, is no date: Date.parse

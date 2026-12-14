@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -9,6 +10,7 @@ import { lint, scorerOf } from '../lint.mts';
 import { condense, judgeOf, judges, score, scoreReport } from '../monitor/score.mts';
 
 const FIXTURES = fileURLToPath(new URL('fixtures/score', import.meta.url));
+const SCORE = fileURLToPath(new URL('../monitor/score.mts', import.meta.url));
 const SINCE = '2026-01-01T00:00:00.000Z';
 const now = () => new Date('2026-12-12T10:00:00.000Z');
 const ended = (job, sessions, more = {}) => ({ at: '2026-12-11T09:00:00.000Z', repo: 'acme/app', issue: 7, pr: 8, event: 'ended', job, kind: 'build', start: '2026-12-11T08:00:00.000Z', exitAt: null, outcome: null, sessionProvider: 'plain', agent: 'claude', model: 'opus', effort: 'high', tokens: 'unreadable', sessions, calls: null, ...more });
@@ -36,7 +38,7 @@ function clone(repo, files) {
   return root;
 }
 // A fake judge that answers the first label of the prompt.
-const first = (c, prompt) => `{"label": "${/^- (\S+) \(score/m.exec(prompt)[1]}", "reason": "First."}`;
+const first = (c, prompt) => ({ text: `{"label": "${/^- (\S+) \(score/m.exec(prompt)[1]}", "reason": "First."}`, tokens: null });
 const graded = (rows) => rows.map((r) => [r.job, r.scorer, r.label]);
 
 test('scorer precedence: a project scorer replaces the user\'s of its name for the project\'s jobs, and a user scorer the plugin\'s', () => {
@@ -91,9 +93,9 @@ test('the runner condenses each job\'s transcript for the judge and writes its g
   // job-d continues job-d0, which stopped at its usage limit: one run by both their sessions.
   const m = machine({ models: { light: [CLAUDE] }, features: { judge: true }, scoring: { sample: 100, scorers: ['efficiency'] } }, [ended('job-a', ['s-clean']), ended('job-b', ['s-errors']), ended('job-d0', ['s-clean'], { outcome: 'limit' }), ended('job-d', ['s-meta'], { first: 'job-d0' })]);
   // A fake judge: a run with a failed call is wasteful.
-  const judge = (c, prompt) => `Graded.\n{"label": "${/^error /m.test(prompt) ? 'wasteful' : 'efficient'}", "reason": "Read\\u0007 the calls."}`;
+  const judge = (c, prompt) => ({ text: `Graded.\n{"label": "${/^error /m.test(prompt) ? 'wasteful' : 'efficient'}", "reason": "Read\\u0007 the calls."}`, tokens: null });
   const rows = score({ env: m.env, since: SINCE, judge, now, log: () => {} });
-  const row = (job, sessions, label, s) => ({ at: '2026-12-12T10:00:00.000Z', scorer: 'efficiency', label, score: s, reason: 'Read  the calls.', passed: s >= 0.5, repo: 'acme/app', issue: 7, pr: 8, job, sessions, judge: CLAUDE });
+  const row = (job, sessions, label, s) => ({ at: '2026-12-12T10:00:00.000Z', scorer: 'efficiency', label, score: s, reason: 'Read  the calls.', passed: s >= 0.5, repo: 'acme/app', issue: 7, pr: 8, job, sessions, judge: CLAUDE, tokens: null });
   const expected = [row('job-a', ['s-clean'], 'efficient', 1), row('job-b', ['s-errors'], 'wasteful', 0), row('job-d', ['s-clean', 's-meta'], 'wasteful', 0)];
   assert.deepEqual(rows, expected);
   assert.deepEqual(readFileSync(m.scores, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)), expected);
@@ -101,7 +103,7 @@ test('the runner condenses each job\'s transcript for the judge and writes its g
 });
 
 test('the judge switch: off grades nothing; on, the light role\'s other vendor grades the sampled jobs by the chosen scorers', () => {
-  const answer = () => '{"label": "concise", "reason": "Short {ok}."}';
+  const answer = () => ({ text: '{"label": "concise", "reason": "Short {ok}."}', tokens: null });
   const jobs = ['job-1', 'job-2', 'job-3', 'job-4'].map((j) => ended(j, ['s-clean']));
   const off = machine({}, jobs);
   assert.deepEqual(score({ env: off.env, since: SINCE, judge: answer, now, log: () => {} }), []);
@@ -116,7 +118,7 @@ test('the judge switch: off grades nothing; on, the light role\'s other vendor g
 });
 
 test('scoring batch checks every judge agent: the user config and each repository section name their judge agent, and a batch on one agent grades only the jobs it judges', () => {
-  const answer = () => '{"label": "concise", "reason": "Short."}';
+  const answer = () => ({ text: '{"label": "concise", "reason": "Short."}', tokens: null });
   const m = machine({ agents: ['claude', 'codex'], models: { light: [CLAUDE] }, features: { judge: true }, scoring: { sample: 100, scorers: ['verbosity'] }, repos: { 'acme/other': { models: { light: [CODEX] } } } }, [ended('job-a', ['s-clean']), ended('job-o', ['s-clean'], { repo: 'acme/other' })]);
   assert.deepEqual(judges(m.env), [CLAUDE, CODEX]);
   assert.deepEqual(graded(score({ env: m.env, agent: 'codex', since: SINCE, judge: answer, now, log: () => {} })), [['job-o', 'verbosity', 'concise']]);
@@ -124,13 +126,28 @@ test('scoring batch checks every judge agent: the user config and each repositor
 });
 
 test('the judge role: unset, the judge comes from models.light; set, from models.judge', () => {
-  const answer = () => '{"label": "concise", "reason": "Short."}';
+  const answer = () => ({ text: '{"label": "concise", "reason": "Short."}', tokens: null });
   const judgeOfRows = (models) => {
     const m = machine({ models, features: { judge: true }, scoring: { sample: 100, scorers: ['verbosity'] } }, [ended('job-1', ['s-clean'])]);
     return score({ env: m.env, since: SINCE, judge: answer, now, log: () => {} }).map((r) => r.judge);
   };
   assert.deepEqual(judgeOfRows({ light: [CLAUDE] }), [CLAUDE]);
   assert.deepEqual(judgeOfRows({ light: [CLAUDE], judge: 'fast' }), [{ agent: 'claude', model: 'haiku', effort: 'medium' }]);
+});
+
+test('judge records tokens: a Claude Code judge\'s input, output and cache write tokens go on its row', () => {
+  const m = machine({ models: { light: [CLAUDE] }, features: { judge: true }, scoring: { sample: 100, scorers: ['verbosity'] } }, [ended('job-a', ['s-clean'])]);
+  const bin = mkdtempSync(join(tmpdir(), 'score-bin-'));
+  // Claude Code's -p --output-format json answer, with the first label of the prompt.
+  writeFileSync(join(bin, 'claude'), `#!${process.execPath}
+const prompt = require('node:fs').readFileSync(0, 'utf8');
+const label = /^- (\\S+) \\(score/m.exec(prompt)[1];
+console.log(JSON.stringify({ type: 'result', result: JSON.stringify({ label, reason: 'First.' }), usage: { input_tokens: 1200, output_tokens: 80, cache_creation_input_tokens: 300, cache_read_input_tokens: 9000 } }));
+`, { mode: 0o755 });
+  const out = spawnSync(process.execPath, [SCORE, '--since', SINCE], { env: { ...m.env, PATH: `${bin}:${process.env.PATH}` }, encoding: 'utf8' });
+  assert.equal(out.status, 0, out.stderr);
+  const rows = readFileSync(m.scores, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
+  assert.deepEqual(rows.map((r) => [r.job, r.scorer, r.tokens]), [['job-a', 'verbosity', { input: 1200, output: 80, cacheWrite: 300 }]]);
 });
 
 test('scores report: each scorer\'s graded and passed runs per UTC day of the window, and its failed rows newest first', () => {
@@ -143,7 +160,10 @@ test('scores report: each scorer\'s graded and passed runs per UTC day of the wi
     row('2026-12-11T10:00:00.000Z', 'efficiency', true),
     row('2026-12-11T11:00:00.000Z', 'verbosity', false, { label: 'wordy', reason: 'Long.', issue: 9, pr: null, job: 'job-b' }),
   ].map((r) => `\n${JSON.stringify(r)}`).join('') + '\n{"at": "2026-12-11T12:00');
-  assert.deepEqual(scoreReport({ env: m.env, since: '2026-12-01T00:00:00.000Z', until: '2026-12-12T00:00:00.000Z' }), {
+  // The judge's tokens are the CLI's scores tokens test.
+  const report = scoreReport({ env: m.env, since: '2026-12-01T00:00:00.000Z', until: '2026-12-12T00:00:00.000Z' });
+  delete report.tokens;
+  assert.deepEqual(report, {
     window: { since: '2026-12-01T00:00:00.000Z', until: '2026-12-12T00:00:00.000Z' },
     scorers: [
       { scorer: 'efficiency', days: [{ day: '2026-12-10', graded: 2, passed: 1 }, { day: '2026-12-11', graded: 1, passed: 1 }] },

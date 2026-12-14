@@ -42,7 +42,7 @@ export const repoRef = ({next, releaseTag}: {next: boolean; releaseTag?: string}
 export function repoLinks({root, repo, ref}: {root: string; repo: string; ref: string}) {
   const rewrite = (url: string, file: File): string => {
     if (/^([a-z][a-z0-9+.-]*:|#|\/)/i.test(url)) return url;
-    const [path, hash = ''] = url.split('#');
+    const [path = '', hash = ''] = url.split('#');
     const target = resolve(dirname(file.path), path);
     const fromRoot = relative(root, target);
     if (fromRoot in referencePages) return url;

@@ -63,7 +63,7 @@ Prints the last lines of the watcher's log (`-n`, 50 by default) and, with `-f`,
 
 The workers and scheduled runs the watcher has not handled yet: repository, pull request, alerts, red default branch commit or issue, session provider, status, job and, for a running one, its use of each usage metric switched on as the watcher's last poll read it against its cap in force, such as `tokens 152k of 2000k` or `active minutes 40 of 90` (`tokens 152k` without a cap, `?` before a read, `-` for one not running or with neither).
 
-- `--json` prints the watcher's list as it is, each job with its `metrics`: per metric `used` (`null`: not read yet) and `cap` (`null`: none), and its `active` time and `waits` per cause (`owner`, `limit`, `unwatched`, `ci`) up to now, in minutes ([Active time](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher/start-order.md#active-time)), and `lastProgress`, when a poll last saw progress (`null`: none yet; [Stall](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher/start-order.md#stall-and-usage-cap)).
+- `--json` prints the watcher's list as it is, each job with its `metrics`: per metric `used` (`null`: not read yet) and `cap` (`null`: none), and its `active` time and `waits` per cause (`owner`, `limit`, `unwatched`, `ci`) up to now, in minutes ([Active time](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher/start-order.md#active-time)), `lastProgress`, when a poll last saw progress (`null`: none yet; [Stall](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher/start-order.md#stall-and-usage-cap)), and its `branch` and `worktree` (the absolute path its last status named, `null` before).
 
 ### `cedarloom cap <owner/repo#n> <tokens|x2|unlimited>`
 
@@ -91,7 +91,7 @@ What the watcher does, as plain tables for an 80-column terminal: long titles cu
 - Next starts: the first ten of the last poll's start order, as `queue` prints it.
 - It reads `notes.json` and `owner.json` in the watcher's state folder, `status`, `list`, the user config, `ready.json`, the task records and one GraphQL request for the pull requests, the titles and how many open issues each ready issue blocks; the blockers are the watcher's own read.
 - `--json` prints the same as one JSON document: `since`, `health`, `limits`, `waits` (`null` where not read), `inProgress`, `pullRequests`, `merged`, `held`, `ready` and `next`.
-- Each `inProgress` entry has the job's `metrics`, `active`, `waits` and `lastProgress` as `list --json` names them; each `pullRequests` entry has `capped`, `true` while its `needs-owner` comes from the stop of its worker past its usage cap, and `cap`, that cap's metric (`tokens`, `outputTokens` or `minutes`; `null` otherwise).
+- Each `inProgress` entry has the job's `branch`, `worktree` (its absolute path as its last status named it, `null` before), `metrics`, `active`, `waits` and `lastProgress` as `list --json` names them; each `pullRequests` entry has `capped`, `true` while its `needs-owner` comes from the stop of its worker past its usage cap, and `cap`, that cap's metric (`tokens`, `outputTokens` or `minutes`; `null` otherwise).
 - Each `ready` entry has `repo`, `read` and `issues`, each issue its `number`, `title`, `priority` (its `cl:p` label or `null`), `size` (the value of its body's `Size:` line or `null`), `blockers` (the open issues that block it, `#12` or `owner/repo#12`; `null` where the read left them unread) and `blocks` (how many open issues it blocks; `null` while GitHub was not read).
 - GitHub that cannot be read prints a warning, leaves those parts empty and exits 1.
 
@@ -297,8 +297,9 @@ Runs the plugin's `mishap.mts list` and prints the [mishap log](https://github.c
 
 ### `cedarloom todo [--json | --script <file>] [--refresh]`
 
-Lists the open steps only you can take, one line each with the reason it is open: a gh login, a released plugin version that is not installed (`cedarloom update`), a watcher that is not running, a green pull request with merge state `CLEAN` that the watcher leaves to you (labelled `needs-owner`, from a fork, a release-please one, or in a repository where `merge` is off, by the user config and the `cedarloom.json` of its default branch), with its merge command, or its page when it is labelled `needs-owner`, and a `needs-owner` pull request it cannot merge (a conflict, review threads), which you take by hand, and each step the running watcher left to you in `notes.json`, as a failed push-only run on a default branch with its workflow and run page ([Red default branch](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher/follow-ups.md#red-default-branch)).
+Lists the open steps only you can take, one line each with the reason it is open: a gh login, a released plugin version that is not installed (`cedarloom update`), a watcher that is not running, a green pull request with merge state `CLEAN` that the watcher leaves to you (labelled `needs-owner`, from a fork, a release-please one, or in a repository where `merge` is off, by the user config and the `cedarloom.json` of its default branch), with its merge command, or its page when it is labelled `needs-owner`, a `needs-owner` pull request it cannot merge (a conflict, review threads), which you take by hand, an open issue of a watched repository labelled `needs-owner` or `cl:needs-human` and not `cl:deferred`, and each step the running watcher left to you in `notes.json`, as a failed push-only run on a default branch with its workflow and run page ([Red default branch](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher/follow-ups.md#red-default-branch)).
 
+- An open issue labelled `needs-owner` or `cl:needs-human` is an `owner-issue` step, with its title as the reason and its page; those issues are read in one GraphQL query per 50 repositories.
 - For one GitHub blocks (merge state `BLOCKED`), the reason names each unmet rule of its base branch's rulesets (unresolved review threads with their count where the ruleset requires thread resolution, a required review missing or changes requested, a required check not green, a commit without a verified signature) from the branch's rules and the review threads; classic branch protection is not read, and a read that fails is named in the reason.
 - Where the watcher would label a `needs-owner` pull request again at its merge gate, as it changes a sensitive path (one of the plugin's built-in paths and names, one of `sensitivePaths` below `ownerAsk` bypass, or a path no command could quote; not from a fork or release-please, `merge` on), its `merge` or `needs-owner` step says `comes back after removal: changes <paths>; merge or close it yourself`, with at most 3 paths and a count of the rest: removing the label does not help.
 - The plugin's watcher script matches the changed files read (first 100 from `pulls.json`, first 40 from a live GitHub listing), each by its new path, without the links of the base branch the watcher follows; where none matches and the pull request changes more, the step says how many it read and that the label may come back.
@@ -335,13 +336,21 @@ Runs the plugin's `skills/kaizen/kaizen.mts`, the script of the kaizen skill, an
 - `--json` prints the script's JSON as it is: one object, an array of them per period, or an array of rows.
 - A refusal of the script is printed and exits 1.
 
-### `cedarloom scores [--json] [--since <time>]`
+### `cedarloom scores [--json] [--since <time>] [--repo <owner/repo>]... [--owner <owner>]...`
 
-Runs the plugin's `score.mts report` and prints the [rubric scores](https://github.com/CedarLoom/cedarloom/blob/main/docs/monitor.md#rubric-scores) of `scores.jsonl` graded in the window from `--since` (`<number>` and `m`, `h` or `d`, or a date; 7 days by default) to now: a table per scorer, one row per UTC day with a graded run, with its graded and passed runs and their rate, then the failed runs, newest first, each with the judge's reason.
+Runs the plugin's `score.mts report` and prints the [rubric scores](https://github.com/CedarLoom/cedarloom/blob/main/docs/monitor.md#rubric-scores) of `scores.jsonl` graded in the window from `--since` (`<number>` and `m`, `h` or `d`, or a date; 7 days by default) to now: a table per scorer, one row per UTC day with a graded run, with its graded and passed runs and their rate, then the failed runs, newest first, each with the judge's reason, then the judge's tokens of the window and why kaizen's are not recorded.
 
-- `--json` prints the script's JSON: `window`, `scorers` (each `scorer` with its `days`: `day`, `graded`, `passed`) and `failed` (each `at`, `scorer`, `label`, `score`, `reason`, `repo`, `issue`, `pr` and `job`).
+- `--json` prints the script's JSON: `window`, `tokens` (`judge`: `input`, `output`, `cacheWrite` and `unread`; `kaizen`: `null`, with its reason in `reasons`), `scorers` (each `scorer` with its `days`: `day`, `graded`, `passed`) and `failed` (each `at`, `scorer`, `label`, `score`, `reason`, `repo`, `issue`, `pr` and `job`).
 - It reads `scores.jsonl` alone.
 - A refusal of the script is printed and exits 1.
+
+### `cedarloom score <owner/repo#n> [--dry-run] [--json]`
+
+Runs the plugin's `score.mts --task` and grades the jobs of one task, the issue or pull request, with the [rubric scorers](https://github.com/CedarLoom/cedarloom/blob/main/docs/monitor.md#rubric-scores): each ended Claude Code worker job of it in `tasks.jsonl`, at any age and without the sample, by each scorer not yet graded for it, appending its rows to `scores.jsonl`.
+
+- It refuses while `features.judge` is off for the repository.
+- `--dry-run` calls no judge and prints each job with its scorers and the estimated input tokens, the prompt's characters over 4, and their sum.
+- `--json` prints the script's JSON: `task` with `jobs` (`job`, `scorers`, `tokens`) and `tokens` for a dry run, else `task` with `rows`, the rows it wrote.
 
 ### `cedarloom improvements [--json] [--since <time>]`
 

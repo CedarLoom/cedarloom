@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { due, issueChange, kept, mergesSince, runBrief, scheduled, slot, spacingHold, trigger } from '../watcher/schedules.mts';
+import { due, fileRunPlan, issueChange, kept, mergesSince, runBrief, scheduled, slot, spacingHold, trigger } from '../watcher/schedules.mts';
 
 // Machine time; 7 December 2026 is a Monday.
 const at = (day, hours, minutes = 0) => new Date(2026, 11, day, hours, minutes).getTime();
@@ -118,14 +118,13 @@ test('schedules: backlog without change skips its time; a merge or an issue chan
   assert.deepEqual(trigger({ ...due, merges: 1, issues: () => assert.fail('issues read') }), { by: 'time', slot: at(10, 4) });
 });
 
-test('schedules: the backlog change read leaves out the watcher\'s own run reports and backlog plans, closed, edited, ticked or relabelled', () => {
+test('schedules: the backlog change read leaves out the watcher\'s own backlog and maintain plans, closed, edited, ticked or relabelled', () => {
   const item = (title, login, labels = []) => ({ title, user: { login }, labels });
   const plan = (login, labels = ['cl:from-backlog', 'needs-owner']) => item('Plan: backlog 2026-12-14', login, labels);
   assert.equal(issueChange([], 'cl-bot'), false);
-  assert.equal(issueChange([plan('cl-bot'), item('CedarLoom maintain audit', 'CL-Bot')], 'cl-bot'), false);
-  // Someone else's plan or report, another source's plan, or any other issue or pull request, is a change.
+  assert.equal(issueChange([plan('cl-bot'), plan('CL-Bot', ['cl:from-maintain'])], 'cl-bot'), false);
+  // Someone else's plan, another source's plan, or any other issue or pull request, is a change.
   assert.equal(issueChange([plan('mallory')], 'cl-bot'), true);
-  assert.equal(issueChange([item('CedarLoom maintain audit', 'mallory')], 'cl-bot'), true);
   assert.equal(issueChange([plan('cl-bot', ['cl:from-improve', 'needs-owner'])], 'cl-bot'), true);
   assert.equal(issueChange([plan('cl-bot'), item('Fix the login', 'owner')], 'cl-bot'), true);
   // An author without a login, as the change read gives a deleted account's, is someone else.
@@ -159,4 +158,36 @@ test('scheduled backlog run proposes: it runs autonomous, whose one GitHub write
   assert.match(brief('backlog'), /arguments `autonomous`/);
   assert.match(brief('backlog'), /write to GitHub only with `bl propose <file> --apply`/);
   assert.match(brief('maintain'), /write nothing to GitHub/);
+});
+
+test('schedules: maintain files one plan of its findings, adds a later run\'s new ones to it, and files no report issue', () => {
+  // A fake gh holding the issues of acme/app by number.
+  const issues = {};
+  let next = 100;
+  const gh = (args, input) => {
+    const [group, sub, n] = args;
+    const flag = (name) => args[args.indexOf(name) + 1];
+    if (group === 'issue' && sub === 'list') return JSON.stringify(Object.entries(issues).filter(([, i]) => i.labels.includes(flag('--label'))).map(([number, i]) => ({ ...i, number: Number(number), url: `https://github.com/acme/app/issues/${number}`, labels: i.labels.map((name) => ({ name })) })));
+    if (group === 'issue' && sub === 'create') {
+      issues[++next] = { state: 'OPEN', title: flag('--title'), body: input, labels: args.flatMap((a, k) => (args[k - 1] === '--label' ? [a] : [])) };
+      return `https://github.com/acme/app/issues/${next}\n`;
+    }
+    if (group === 'issue' && sub === 'edit') { if (args.includes('--body-file')) issues[n].body = input; else issues[n].labels.push(flag('--add-label')); return ''; }
+    if (group === 'issue' && sub === 'comment') return '';
+    throw new Error(`unexpected gh ${args.join(' ')}`);
+  };
+  const draft = (key) => ({ key, title: `Fix ${key}`, why: `why ${key}`, impact: `impact ${key}`, evidence: `src/${key}.ts:1`, removal: false, body: `Fix ${key}.` });
+  const run = (drafts, date) => fileRunPlan({ repo: 'acme/app', run: 'maintain', drafts, gh, now: new Date(`${date}T04:00:00Z`) });
+  // A draft without its fields, or one that mentions a login, is dropped; the others make one plan.
+  const first = run([draft('a'), draft('b'), { key: 'c' }, { ...draft('m'), body: 'Ask @alice.' }], '2026-12-14');
+  assert.equal(first.plan, 'https://github.com/acme/app/issues/101');
+  assert.deepEqual(first.added, [{ n: 1, title: 'Fix a' }, { n: 2, title: 'Fix b' }]);
+  assert.equal(first.dropped.length, 2);
+  assert.deepEqual(Object.values(issues).map((i) => [i.title, i.labels]), [['Plan: maintain 2026-12-14', ['cl:from-maintain', 'needs-owner']]]);
+  // The next run adds only its new finding to the open plan and labels it needs-owner again.
+  issues[101].labels = ['cl:from-maintain'];
+  const second = run([draft('a'), draft('d')], '2026-12-21');
+  assert.equal(second.plan, 'https://github.com/acme/app/issues/101');
+  assert.deepEqual(second.added, [{ n: 3, title: 'Fix d' }]);
+  assert.deepEqual(Object.values(issues).map((i) => [i.title, i.labels]), [['Plan: maintain 2026-12-14', ['cl:from-maintain', 'needs-owner']]]);
 });

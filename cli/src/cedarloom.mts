@@ -102,7 +102,10 @@ export const USAGE = `usage: cedarloom <command>
                                    took it and the loosest that still asks, the choice, its comment and risk class (--since: m, h, d or a date)
   ${MEASURES_USAGE}
                                    the kaizen skill's measures of the watcher's tasks (--since: 7d), per day or week, or one row per job
-  scores [--json] [--since <t>]    each rubric scorer's graded and passed runs per UTC day (--since: 7d), and the failed runs with the judge's reason
+  scores [--json] [--since <t>] [--repo <owner/repo>]... [--owner <owner>]...
+                                   each rubric scorer's graded and passed runs per UTC day (--since: 7d), and the failed runs with the judge's reason
+  score <owner/repo#n> [--dry-run] [--json]
+                                   grade one task's jobs with the rubric scorers; --dry-run: its jobs, scorers and estimated tokens, no judge call
   improvements [--json] [--since <t>]
                                    the kaizen skill's ranked causes (--since: 7d), each with its issue and state, and their counts
   overview [--json] [--since <t>]  the watcher's health, its limits' use, work in progress, open pull requests, merges within --since (24h; m, h or d), ready issues with their blockers, held and next starts
@@ -152,6 +155,7 @@ export type Command =
   | { name: 'overview'; json: boolean; since: number }
   | { name: 'tasks' | 'choices'; args: string[] }
   | { name: 'scores' | 'improvements'; json: boolean; args: string[] }
+  | { name: 'score'; target: string; dryRun: boolean; json: boolean }
   | { name: 'measures'; json: boolean; args: string[] }
   | { name: 'watch add' | 'watch remove'; target: string; path?: string }
   | { name: 'watch list'; json: boolean }
@@ -179,6 +183,20 @@ const repoArg = (value: string | undefined) => {
   return value;
 };
 
+// scores and improvements: --json, --since, and for scores --repo and --owner, any number of each.
+function scoresArgs(first: 'scores' | 'improvements', argv: string[]): Command {
+  // The plugin's score.mts and improve.mts check the --since, --repo and --owner values.
+  const c: Command = { name: first, json: false, args: [] };
+  const scoped = first === 'scores' ? ['--since', '--repo', '--owner'] : ['--since'];
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i] ?? '', value = argv[i + 1];
+    if (arg === '--json' && !c.json) c.json = true;
+    else if (scoped.includes(arg) && value) { c.args.push(arg, value); i += 1; }
+    else throw new Usage(`${first} [--json] [--since <number>m|h|d or a date]${first === 'scores' ? ' [--repo <owner/repo>]... [--owner <owner>]...' : ''}`);
+  }
+  return c;
+}
+
 // The command line, checked; throws Usage.
 export function parse(argv: string[]): Command {
   const [first = '', second, third, fourth, ...extra] = argv;
@@ -189,6 +207,12 @@ export function parse(argv: string[]): Command {
   if (first === 'logs') return logsArgs(argv.slice(1));
   if (first === 'setup') return setupArgs(argv.slice(1));
   if (first === 'todo') return todoArgs(argv.slice(1));
+  if (first === 'scores' || first === 'improvements') return scoresArgs(first, argv.slice(1));
+  if (first === 'score') {
+    const flags = argv.slice(2);
+    if (!second || !ISSUE.test(second) || flags.some((f, i) => !['--dry-run', '--json'].includes(f) || flags.indexOf(f) !== i)) throw new Usage('score <owner/repo#n> [--dry-run] [--json]');
+    return { name: 'score', target: second, dryRun: flags.includes('--dry-run'), json: flags.includes('--json') };
+  }
   const count = (n: number) => { if (argv.length !== n) throw new Usage(`${first}: wrong number of arguments`); };
   if (extra.length) throw new Usage('too many arguments');
   switch (first) {
@@ -250,16 +274,6 @@ export function parse(argv: string[]): Command {
         else throw new Usage(`${first} [--json] [--since <number>m|h|d or a date]`);
       }
       return { name: first, args };
-    }
-    case 'scores': case 'improvements': {
-      // The plugin's score.mts and improve.mts check the --since value.
-      const c: Command = { name: first, json: false, args: [] };
-      for (let i = 1; i < argv.length; i++) {
-        if (argv[i] === '--json' && !c.json) c.json = true;
-        else if (argv[i] === '--since' && argv[i + 1]) c.args.push('--since', argv[++i] ?? '');
-        else throw new Usage(`${first} [--json] [--since <number>m|h|d or a date]`);
-      }
-      return c;
     }
     case 'lint': {
       const c: Command = { name: 'lint', path: process.cwd(), json: false };
@@ -1071,7 +1085,7 @@ function logs(follow: boolean, lines: number) {
 // read it (null: not read) and its cap in force (null: none); active and waits: its run's active time and its waits per cause until
 // the list, in minutes; lastProgress: when a poll last saw progress (null: none).
 type Metrics = Record<string, { used: number | null; cap: number | null }>;
-export type Job = { repo: string; pr?: number; followUp?: true; alerts?: string[]; red?: string; issue?: number; schedule?: string; sessionProvider: string; started: string; status: string; job: string; metrics: Metrics; active: number; waits: Record<string, number>; lastProgress: string | null };
+export type Job = { repo: string; pr?: number; followUp?: true; alerts?: string[]; red?: string; issue?: number; schedule?: string; sessionProvider: string; branch: string; worktree: string | null; started: string; status: string; job: string; metrics: Metrics; active: number; waits: Record<string, number>; lastProgress: string | null };
 // Each metric as the tables name it.
 const NAMES: Record<string, string> = { tokens: 'tokens', outputTokens: 'output tokens', minutes: 'active minutes' };
 // A running job's use of each metric against its cap, as tokens 152k of 2000k or active minutes 40 of 90; - for another, or one with neither.
@@ -2376,7 +2390,51 @@ const TODO_KINDS: Kind[] = [
     open: async (t) => { const n = watcherNotes().get(t.toLowerCase()); return n?.hold === 'owner' ? n.text : null; },
     page: async (t) => /https:\/\/[^\s,]+/.exec(watcherNotes().get(t.toLowerCase())?.text ?? '')?.[0] ?? '',
   },
+  {
+    // An open issue that waits for the owner's answer, with its page; one labelled cl:deferred the owner put off.
+    id: 'owner-issue', targets: (notRead) => (listedIssues ??= readOwnerIssues(notRead)),
+    open: async (t) => {
+      const [, , issue] = await issueOf(t);
+      const on = OWNER_ISSUE_LABELS.filter((l) => issue.labels.includes(l));
+      return issue.state === 'OPEN' && on.length && !issue.labels.includes('cl:deferred') ? printable(`labelled ${on.join(', ')}: ${issue.title}`) : null;
+    },
+    page: async (t) => { const [repo, n] = await issueOf(t); return `https://github.com/${repo}/issues/${n}`; },
+  },
 ];
+
+// The labels of an issue that waits for the owner.
+const OWNER_ISSUE_LABELS = ['needs-owner', 'cl:needs-human'];
+type Issue = { title: string; state: string; labels: string[] };
+// Issues by owner/repo#number: the listing's, read once per run.
+const issues = new Map<string, Issue>();
+let listedIssues: Promise<string[]> | undefined;
+// The open issues of the watched repositories labelled with one of OWNER_ISSUE_LABELS, newest first, in the repositories' order: one
+// GraphQL query per 50 repositories (eachRepository). A repository not read is named to notRead and left out.
+// shortcut: the newest 100 such issues of a repository, page when one holds more.
+async function readOwnerIssues(notRead: (text: string) => void): Promise<string[]> {
+  const repos = await watchedRepos(await resolving(), readPolledPulls());
+  type Node = { number: number; title: string; state: string; labels: { nodes: { name: string }[] } };
+  const byRepo = new Map<string, string[]>();
+  await eachRepository<{ issues: { nodes: Node[] } }>(repos, () => `issues(states: OPEN, labels: ${JSON.stringify(OWNER_ISSUE_LABELS)}, first: 100, orderBy: { field: CREATED_AT, direction: DESC }) { nodes { number title state labels(first: 100) { nodes { name } } } }`, (repo, answer, error) => {
+    if (!answer) return notRead(`${repo}: owner issues not read: ${error}`);
+    byRepo.set(repo, answer.issues.nodes.map((i) => {
+      const target = `${repo}#${i.number}`;
+      issues.set(target, { title: i.title, state: i.state, labels: i.labels.nodes.map((l) => l.name.toLowerCase()) });
+      return target;
+    }));
+  });
+  return repos.flatMap((repo) => byRepo.get(repo) ?? []);
+}
+// An issue as owner/repo#number: the listing's, or the one the script checks.
+async function issueOf(target: string): Promise<[string, number, Issue]> {
+  const m = /^(.+)#(\d+)$/.exec(target);
+  if (!m?.[1] || !REPO.test(m[1])) throw new Usage(`not an issue as owner/repo#number: ${target}`);
+  const repo = m[1], n = Number(m[2]);
+  const listed = issues.get(target);
+  if (listed) return [repo, n, listed];
+  const read = JSON.parse(await ghAsync('issue', 'view', String(n), '-R', repo, '--json', 'title,state,labels')) as { title: string; state: string; labels: { name: string }[] };
+  return [repo, n, { title: read.title, state: read.state, labels: read.labels.map((l) => l.name.toLowerCase()) }];
+}
 
 // Every kind of kinds and target reads at once; the steps keep the order of TODO_KINDS and of each kind's targets.
 async function openSteps(notRead = warn, refresh = false, kinds = TODO_KINDS): Promise<Step[]> {
@@ -2631,6 +2689,7 @@ function printMeasures(doc: Doc | Doc[], rows: boolean) {
 // The score script's report: a table of each scorer's days, then the failed runs with the judge's reason under each.
 type ScoreReport = {
   window: { since: string; until: string };
+  tokens: { judge: { input: number; output: number; cacheWrite: number; unread: number }; kaizen: null; reasons: { kaizen: string } };
   scorers: { scorer: string; days: { day: string; graded: number; passed: number }[] }[];
   failed: { at: string; scorer: string; label: string; reason: string; repo: string | null; issue: number | null; pr: number | null; job: string | null }[];
 };
@@ -2639,6 +2698,8 @@ function printScores(r: ScoreReport) {
   for (const s of r.scorers) console.log(`\n${printable(s.scorer)}\n${table(['DAY', 'GRADED', 'PASSED', 'RATE'], s.days.map((d) => [d.day, String(d.graded), String(d.passed), `${Math.round((d.passed / d.graded) * 100)}%`]), 3)}`);
   const failed = r.failed.map((f) => [f.at.slice(0, 16).replace('T', ' '), f.scorer, f.label, f.repo === null ? 'local session' : `${f.repo}${f.issue === null ? '' : `#${f.issue}`}`]);
   if (failed.length) console.log(`\nFailed (${failed.length})\n${table(['AT', 'SCORER', 'LABEL', 'WHERE'], failed, 3, r.failed.map((f) => f.reason))}`);
+  const j = r.tokens.judge;
+  console.log(`\njudge tokens: input ${j.input}, output ${j.output}, cache write ${j.cacheWrite}${j.unread ? `, ${j.unread} rows unread` : ''}\nkaizen tokens: not recorded: ${r.tokens.reasons.kaizen}`);
 }
 
 // The improve script's report: the ranked causes with their issues, the rank's reason under each, then the counts.
@@ -2759,7 +2820,7 @@ function overview(since: number) {
     waits = Object.fromEntries(CAUSES.map((c) => [c, Math.round(ended.reduce((s, t) => s + t.waits[c], 0) * 100) / 100])) as Record<TaskWaitCause, number>;
   } catch (e) { warn(`task waits not read: ${(e as Error).message}`); }
 
-  const inProgressJobs = jobs.map((j) => ({ kind: kindOf(j), repo: j.repo, numbers: numbersOf(j), titles: numbersOf(j).map((n) => lookup(j.repo)?.[`n${n}`]?.title ?? ''), ...(j.schedule ? { schedule: j.schedule } : {}), ...(j.alerts ? { alerts: j.alerts } : {}), sessionProvider: j.sessionProvider, started: j.started, status: j.status, job: j.job, metrics: j.metrics, active: j.active, waits: j.waits, lastProgress: j.lastProgress }));
+  const inProgressJobs = jobs.map((j) => ({ kind: kindOf(j), repo: j.repo, numbers: numbersOf(j), titles: numbersOf(j).map((n) => lookup(j.repo)?.[`n${n}`]?.title ?? ''), ...(j.schedule ? { schedule: j.schedule } : {}), ...(j.alerts ? { alerts: j.alerts } : {}), sessionProvider: j.sessionProvider, branch: j.branch, worktree: j.worktree, started: j.started, status: j.status, job: j.job, metrics: j.metrics, active: j.active, waits: j.waits, lastProgress: j.lastProgress }));
   // Once its repository was read, a hold on an issue or pull request that is no longer open (or no longer found: deleted or
   // transferred), or on a default branch no longer red, is over; a repository not read keeps its holds.
   const over = (l: Note) => {
@@ -3182,6 +3243,20 @@ async function main(c: Command) {
       const out = run(process.execPath, [join(pluginFolder(), 'monitor', 'score.mts'), 'report', ...c.args], { maxBuffer: 2 ** 30 });
       if (out.status !== 0) throw new Error(out.stderr || 'the score script failed');
       return c.json ? process.stdout.write(out.stdout) : printScores(JSON.parse(out.stdout) as ScoreReport);
+    }
+    case 'score': {
+      const out = run(process.execPath, [join(pluginFolder(), 'monitor', 'score.mts'), '--task', c.target, ...(c.dryRun ? ['--dry-run'] : [])], { maxBuffer: 2 ** 30 });
+      if (out.status !== 0) throw new Error(out.stderr || 'the score script failed');
+      // A judge call that failed is logged and skipped: its line goes on.
+      process.stderr.write(out.stderr);
+      if (c.json) return process.stdout.write(out.stdout);
+      const answer = JSON.parse(out.stdout) as { jobs?: { job: string | null; scorers: string[]; tokens: number }[]; tokens?: number; rows?: { job: string | null; scorer: string; label: string; score: number; passed: boolean; reason: string }[] };
+      if (answer.jobs) {
+        for (const j of answer.jobs) console.log(printable(`${j.job ?? 'session'}: ${j.scorers.join(', ')} (about ${j.tokens} tokens)`));
+        return console.log(`${answer.jobs.length ? `about ${answer.tokens ?? 0} input tokens in all` : 'nothing to grade'}: a dry run, no judge call`);
+      }
+      for (const r of answer.rows ?? []) console.log(printable(`${r.job ?? 'session'}: ${r.scorer} ${r.label} (${r.score}${r.passed ? ', passed' : ''}): ${r.reason}`));
+      return answer.rows?.length ? undefined : console.log('nothing graded: no job of the task was due, or each judge call failed (see the lines above)');
     }
     case 'improvements': {
       const out = run(process.execPath, [join(pluginFolder(), 'skills', 'kaizen', 'improve.mts'), 'report', ...c.args], { maxBuffer: 2 ** 30 });
