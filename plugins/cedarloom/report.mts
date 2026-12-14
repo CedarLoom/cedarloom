@@ -24,6 +24,8 @@ node report.mts [--since <period>] [--host <host>] [--project <name>] [--hash-pr
   2 minutes; a failed read ends the reads. Each time read is kept in report-ready.json beside the page and not read again.`;
 
 const here = fileURLToPath(new URL('.', import.meta.url));
+// A repository name in lower case with --hash-projects: the first 12 hex digits of its SHA-256, as the scan hashes one.
+const hashed = (repo: string) => createHash('sha256').update(repo).digest('hex').slice(0, 12);
 
 // One of the plugin's scripts with --json output, as a value; its refusal ends this script with its message and exit code.
 function json(script: string, args: string[]): unknown {
@@ -83,7 +85,7 @@ const why = (e: unknown) => ((e as { stderr?: unknown }).stderr ? String((e as {
 // The watcher's tasks (watcher/tasks.jsonl) that ended from the start of the period before since (an ISO time; as long as since to
 // now) to today, so the page compares the two; with since null, all, none before. reads gets a merged issue's ready label time, once
 // per task; after the first failed read and past its time, the lead is null, and a warning names the unread.
-function tasks(file: string, since: string | null, hashed: boolean, reads: Reads): Row[] {
+function tasks(file: string, since: string | null, hash: boolean, reads: Reads): Row[] {
   const now = new Date().toISOString();
   const from = since ? new Date(2 * Date.parse(since) - Date.parse(now)).toISOString() : '';
   let unread = 0, stop = '';
@@ -95,7 +97,7 @@ function tasks(file: string, since: string | null, hashed: boolean, reads: Reads
     if (!t.end || !t.outcome || t.end.slice(0, 10) > now.slice(0, 10) || t.end < from) return [];
     // In lower case, as the scan names a repository.
     const named = USAGE_REPO.test(t.repo) ? t.repo.toLowerCase() : '';
-    const repo = named && hashed ? createHash('sha256').update(named).digest('hex').slice(0, 12) : named;
+    const repo = named && hash ? hashed(named) : named;
     const spent = t.jobs.flatMap((j) => j.tokens ?? []);
     const host = most(spent, (r) => r.host) ?? t.jobs.toSorted((a, b) => a.start.localeCompare(b.start)).find((j) => j.host)?.host ?? null;
     let labelled: string | null = null;
@@ -163,7 +165,8 @@ function report(args: string[]) {
     writeFileSync(`${readyFile}.${process.pid}`, JSON.stringify(Object.fromEntries(known)));
     renameSync(`${readyFile}.${process.pid}`, readyFile);
   }
-  const mishaps = json('mishap.mts', ['list', '--json']);
+  const mishaps = json('mishap.mts', ['list', '--json']) as { causes: { places: { repo: string | null }[] }[] };
+  if (values['hash-projects']) for (const place of mishaps.causes.flatMap((c) => c.places)) place.repo &&= hashed(place.repo);
   // --host keeps the tasks with their most tokens on that host, as the page's host pick does.
   const data = JSON.stringify({ scan, mishaps, tasks: values.host === undefined ? rows : rows.filter((r) => r.host === values.host), held: held(join(dir, 'watcher', 'watcher.log'), scan.since) });
   if (values.json) {

@@ -43,6 +43,8 @@ export const VENDOR_MODEL = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$/;
 // An OpenCode model is provider/model; its variant goes in effort.
 const OPENCODE_MODEL = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}\/[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$/;
 const COMMAND = /^(?=.*\S)[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}]{1,1000}$/u;
+// A program's name, which git-program.mts looks up on PATH: no folder, no leading - or ..
+const PROGRAM = /^[A-Za-z0-9_][A-Za-z0-9._+-]{0,99}$/;
 // A build candidate's citation of the bench run that chose it for its size: one line of 1 to 200 characters.
 const BENCH = /^(?=.*\S)[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}]{1,200}$/u;
 // The hosts a candidate names; a host without a candidate in a role runs its default model there.
@@ -85,8 +87,9 @@ const MODES = ['here', 'away'];
 const USER_KEYS = ['$schema', 'models', 'monitor', 'repos', 'rules', ...REPO_SETTINGS, ...USER_ONLY];
 const REPO_KEYS = ['models', ...REPO_SETTINGS];
 // The project config holds only these keys; priority, ownerAsk and limits, its repository's watcher limits, only there, as the user
-// config's watch entry sets them on this machine.
-const PROJECT_KEYS = ['$schema', 'priority', 'ownerAsk', ...REPO_KEYS.filter((k) => !NOT_PROJECT.includes(k)), 'limits'];
+// config's watch entry sets them on this machine. preGate, the commands gate.mts runs before the repository's own gate, only there too:
+// they run only where a session runs that gate, which is the repository's code already.
+const PROJECT_KEYS = ['$schema', 'priority', 'ownerAsk', 'preGate', ...REPO_KEYS.filter((k) => !NOT_PROJECT.includes(k)), 'limits'];
 // The keys sources names: each feature and each setting, readyIssues and schedules by their fields; the model roles carry their own layer.
 const SOURCE_KEYS = [
   ...Object.keys(FEATURES).map((k) => `features.${k}`),
@@ -831,7 +834,37 @@ function projectErrors(doc: Record<string, unknown>, ignored: string[]): string[
   const userOnly = USER_KEYS.filter((k) => doc[k] !== undefined && !PROJECT_KEYS.includes(k) && !NOT_PROJECT.includes(k)).map((k) => `${k}: user config only, set it there`);
   const limits = doc['limits'] === undefined ? [] : unknownKeys(doc['limits'], 'limits', ['maxWorkers', 'maxOpenPullRequests'], ignored);
   if (!limits.length && isObject(doc['limits'])) limits.push(...limitErrors(doc['limits'], 'limits'));
-  return [...userOnly, ...oneOf(doc['priority'], PRIORITY, 'priority'), ...oneOf(doc['ownerAsk'], OWNER_ASK, 'ownerAsk'), ...limits, ...settingErrors(doc, '', 'project', ignored), ...(doc['models'] === undefined ? [] : modelErrors(doc['models'], 'models', true, ignored))];
+  return [...userOnly, ...oneOf(doc['priority'], PRIORITY, 'priority'), ...oneOf(doc['ownerAsk'], OWNER_ASK, 'ownerAsk'), ...preGateErrors(doc['preGate'], ignored), ...limits, ...settingErrors(doc, '', 'project', ignored), ...(doc['models'] === undefined ? [] : modelErrors(doc['models'], 'models', true, ignored))];
+}
+
+// The errors of preGate: a list of { run, files }, run the program's name and its arguments, files the git pathspecs of the changed files
+// it takes, all of them without files.
+function preGateErrors(value: unknown, ignored: string[]): string[] {
+  if (value === undefined) return [];
+  if (!Array.isArray(value)) return ['preGate: must be a list of { run, files }'];
+  return value.flatMap((entry: unknown, i) => {
+    const at = `preGate[${i}]`;
+    const bad = unknownKeys(entry, at, ['run', 'files'], ignored);
+    if (bad.length || !isObject(entry)) return bad;
+    const { run, files } = entry;
+    return [
+      ...(Array.isArray(run) && typeof run[0] === 'string' && PROGRAM.test(run[0]) && run.every((a) => typeof a === 'string') ? [] : [`${at}.run: must be a list of strings, the first a program's name on PATH`]),
+      ...(files === undefined || (isStrings(files) && (files as string[]).length > 0) ? [] : [`${at}.files: must be a non-empty list of git pathspecs`]),
+    ];
+  });
+}
+
+type PreGate = { run: string[]; files?: string[] }[];
+
+// The preGate of the project config in project, checked alone, none without the file: a refusal of another key, which a session only
+// warns of, leaves the repository's gate to run.
+export function preGateOf(project: string): PreGate {
+  const path = join(resolve(project), 'cedarloom.json');
+  const doc = readJson(path);
+  if (!isObject(doc)) return [];
+  const errors = preGateErrors(doc['preGate'], []);
+  if (errors.length) throw new Refused(errors.map((e) => `${path}: ${e}`).join('\n'), 'project');
+  return (doc['preGate'] as PreGate | undefined) ?? [];
 }
 
 // The parsed project config and its ignored keys, or undefined when it does not exist; every refusal is marked as the project config's.

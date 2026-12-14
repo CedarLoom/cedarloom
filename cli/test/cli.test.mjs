@@ -44,6 +44,7 @@ test('cli: each command parses to its arguments, and a wrong one is refused', ()
     [['cap', 'o/r#5', '250000'], { name: 'cap', task: 'o/r#5', value: '250000' }],
     [['queue'], { name: 'queue', json: false }],
     [['tasks'], { name: 'tasks', args: [] }],
+    [['mishaps', '--json'], { name: 'mishaps', json: true }],
     [['tasks', '--since', '7d', '--json'], { name: 'tasks', args: ['--since', '7d', '--json'] }],
     [['queue', '--json'], { name: 'queue', json: true }],
     [['queue', 'add', 'o/r#12'], { name: 'queue add', issue: 'o/r#12' }],
@@ -319,6 +320,26 @@ test('cli: update names a worker or scheduled run that runs or waits for an answ
   assert.deepEqual(inProgress([job('a', 'running'), job('b', 'needs-you'), job('c', 'stopped'), job('d', 'out of time'), job('e', 'ended')]).map((j) => j.job), ['a', 'b']);
 });
 
+// The sh case line of a gh whose GraphQL query (api graphql -f) answers each repository it names with its open pull requests in open
+// (by owner/repo, as gh pr view prints them) on one page, each check's run with its head repository in heads (by run id) as its branch.
+function graphqlCase(bin, open, heads) {
+  writeFileSync(join(bin, 'graphql.mjs'), `const open = ${JSON.stringify(open)}, heads = ${JSON.stringify(heads)};
+const query = process.argv.find((a) => a.startsWith('query=')) ?? '';
+const context = ({ workflowName, ...c }) => {
+  if (c.context) return c;
+  const run = Number(/runs\\/(\\d+)\\//.exec(c.detailsUrl ?? '')?.[1]);
+  return { ...c, checkSuite: { workflowRun: { databaseId: run, workflow: { name: workflowName } }, branch: heads[run] ? { repository: { nameWithOwner: heads[run] } } : null } };
+};
+const node = ({ labels, statusCheckRollup, ...pr }) => ({ ...pr, labels: { nodes: labels }, commits: { nodes: [{ commit: { statusCheckRollup: { contexts: { nodes: statusCheckRollup.map(context) } } } }] } });
+const data = {};
+for (const [, alias, owner, name] of query.matchAll(/(r\\d+): repository\\(owner: "([^"]+)", name: "([^"]+)"/g)) {
+  data[alias] = { pullRequests: { nodes: (open[owner + '/' + name] ?? []).map(node), pageInfo: { hasNextPage: false, endCursor: null } } };
+}
+console.log(JSON.stringify({ data }));
+`);
+  return `"api graphql -f") exec '${process.execPath}' '${join(bin, 'graphql.mjs')}' "$@";;`;
+}
+
 test('cli: todo lists the open owner steps, and its script checks each again, asks, reports a failure and goes on', () => {
   const { home, cli } = setup(JSON.stringify({ watch: { repos: { 'o/r': { path: '/tmp/o-r' } } } }));
   const bin = join(home, 'bin');
@@ -329,14 +350,12 @@ test('cli: todo lists the open owner steps, and its script checks each again, as
   const pr = (n, mergeStateStatus, state = 'OPEN') => ({ number: n, state, isDraft: false, isCrossRepository: false, headRefName: 'b', labels: [{ name: 'needs-owner' }], mergeStateStatus, statusCheckRollup: rollup, headRefOid: 'abc' });
   writeFileSync(join(bin, 'gh'), `#!/bin/sh
 [ -e '${home}/offline' ] && exit 1
-case "$1 $2" in
-  "api user") echo me;;
-  "api repos/CedarLoom/cedarloom/releases/latest") echo cedarloom-v0.0.0;;
-  "api repos/o/r/actions/runs/13") echo fork/r;;
-  "api repos/o/r/actions/runs/"*) echo o/r;;
-  "pr list") echo '${JSON.stringify([pr(1, 'CLEAN'), pr(2, 'DIRTY')])}';;
-  "pr view") if [ "$3" = 2 ]; then if [ -e '${home}/merged' ]; then echo '${JSON.stringify(pr(2, 'UNKNOWN', 'CLOSED'))}'; else echo '${JSON.stringify(pr(2, 'DIRTY'))}'; fi; elif [ -e '${home}/merged' ]; then echo '${JSON.stringify(pr(1, 'UNKNOWN', 'MERGED'))}'; else echo '${JSON.stringify(pr(1, 'CLEAN'))}'; fi;;
-  "pr merge") echo "$@" > '${home}/merge'; exit 1;;
+case "$1 $2 $3" in
+  "api user "*) echo me;;
+  "api repos/CedarLoom/cedarloom/releases/latest "*) echo cedarloom-v0.0.0;;
+  ${graphqlCase(bin, { 'o/r': [pr(1, 'CLEAN'), pr(2, 'DIRTY')] }, { 11: 'o/r', 12: 'o/r', 13: 'fork/r' })}
+  "pr view "*) if [ "$3" = 2 ]; then if [ -e '${home}/merged' ]; then echo '${JSON.stringify(pr(2, 'UNKNOWN', 'CLOSED'))}'; else echo '${JSON.stringify(pr(2, 'DIRTY'))}'; fi; elif [ -e '${home}/merged' ]; then echo '${JSON.stringify(pr(1, 'UNKNOWN', 'MERGED'))}'; else echo '${JSON.stringify(pr(1, 'CLEAN'))}'; fi;;
+  "pr merge "*) echo "$@" > '${home}/merge'; exit 1;;
   *) exit 1;;
 esac
 `, { mode: 0o755 });
@@ -364,7 +383,8 @@ esac
   const pause = new Int32Array(new SharedArrayBuffer(4));
   for (const end = Date.now() + 60_000; Date.now() < end && !readFileSync(counts, 'utf8');) Atomics.wait(pause, 0, 0, 200);
   assert.equal(todo('statusline').stdout, line);
-  // A step not read leaves the earlier counts.
+  // Counts older than 5 minutes are read again; a step not read leaves the earlier counts.
+  writeFileSync(counts, JSON.stringify({ ...JSON.parse(readFileSync(counts, 'utf8')), at: new Date(Date.now() - 10 * 60_000).toISOString() }));
   writeFileSync(join(home, 'offline'), '');
   assert.equal(todo('status').status, 1);
   assert.equal(todo('statusline').stdout, line);
@@ -388,6 +408,19 @@ esac
   assert.ok(!second.stdout.includes('pull/2'), second.stdout);
 });
 
+test('cli: status prints the stored counts while they are fresh, with a gh that fails every call', () => {
+  const { home, cli } = setup(JSON.stringify({ watch: { repos: { 'o/r': { path: '/tmp/o-r' } } } }));
+  const bin = join(home, 'bin');
+  mkdirSync(bin);
+  writeFileSync(join(bin, 'gh'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
+  const counts = join(home, 'state', 'cedarloom', 'watcher', 'status-line.json');
+  mkdirSync(dirname(counts), { recursive: true });
+  writeFileSync(counts, JSON.stringify({ at: new Date().toISOString(), running: 2, steps: 7, next: 'o/r#5' }));
+  const status = cli.env({ PATH: `${bin}:/usr/bin:/bin` })('status');
+  assert.equal(status.status, 0, status.stderr);
+  assert.equal(status.stdout.split('\n')[0], 'cedarloom: 2 running, 7 owner steps, next o/r#5');
+});
+
 test('cli: todo names the unmet ruleset rule and the unresolved review threads of a blocked needs-owner pull request', () => {
   const { home, cli } = setup(JSON.stringify({ watch: { repos: { 'o/r': { path: '/tmp/o-r' } } } }));
   const bin = join(home, 'bin');
@@ -396,14 +429,48 @@ test('cli: todo names the unmet ruleset rule and the unresolved review threads o
   // The ruleset requires thread resolution and no approving review; two pages of review threads hold 5 unresolved ones.
   writeFileSync(join(bin, 'gh'), `#!/bin/sh
 case "$1 $2 $3" in
-  "pr list "*) echo '${JSON.stringify([pr])}';;
-  "api graphql "*) printf '3\\n2\\n';;
+  ${graphqlCase(bin, { 'o/r': [pr] }, {})}
+  "api graphql --paginate") printf '3\\n2\\n';;
   "api --paginate repos/o/r/rules/branches/main") echo '{"type":"pull_request","parameters":{"required_approving_review_count":0,"required_review_thread_resolution":true}}'; echo '{"type":"deletion"}';;
   *) exit 1;;
 esac
 `, { mode: 0o755 });
   const listed = cli.env({ PATH: `${bin}:/usr/bin:/bin` })('todo', '--json');
   assert.deepEqual(JSON.parse(listed.stdout).steps.filter((s) => s.kind === 'needs-owner').map((s) => s.reason), ['labelled needs-owner: blocked: 5 unresolved review thread(s); the ruleset requires thread resolution']);
+});
+
+test('cli: todo keeps each run\'s head repository in run-heads.json, so a run GitHub answers once still counts as the repository\'s own', () => {
+  const { home, cli } = setup(JSON.stringify({ watch: { repos: { 'o/r': { path: '/tmp/o-r' } } } }));
+  const bin = join(home, 'bin');
+  mkdirSync(bin);
+  const pr = { number: 1, state: 'OPEN', isDraft: false, isCrossRepository: false, headRefName: 'b', baseRefName: 'main', labels: [{ name: 'needs-owner' }], mergeStateStatus: 'CLEAN', reviewDecision: '', statusCheckRollup: [{ name: 'ci', workflowName: 'w', status: 'COMPLETED', conclusion: 'SUCCESS', detailsUrl: 'https://github.com/o/r/actions/runs/21/job/1' }], headRefOid: 'abc' };
+  writeFileSync(join(bin, 'gh'), `#!/bin/sh
+case "$1 $2 $3" in
+  ${graphqlCase(bin, { 'o/r': [pr] }, {})}
+  "api repos/o/r/actions/runs/21 "*) [ -e '${home}/asked' ] && exit 1; touch '${home}/asked'; echo o/r;;
+  *) exit 1;;
+esac
+`, { mode: 0o755 });
+  // GraphQL names no branch of the run, so its head repository is read once from GitHub.
+  const merges = () => JSON.parse(cli.env({ PATH: `${bin}:/usr/bin:/bin` })('todo', '--json').stdout).steps.filter((s) => s.kind === 'merge').map((s) => s.target);
+  assert.deepEqual(merges(), ['o/r#1']);
+  assert.deepEqual(merges(), ['o/r#1']);
+});
+
+test('cli: todo reads the open pull requests of all watched repositories in one GraphQL query, and its steps keep the repository order', () => {
+  const { home, cli } = setup(JSON.stringify({ watch: { repos: { 'o/b': { path: '/tmp/o-b' }, 'o/a': { path: '/tmp/o-a' } } } }));
+  const bin = join(home, 'bin');
+  mkdirSync(bin);
+  const pr = (repo, n, mergeStateStatus) => ({ number: n, state: 'OPEN', isDraft: false, isCrossRepository: false, headRefName: 'b', baseRefName: 'main', labels: [{ name: 'needs-owner' }], mergeStateStatus, reviewDecision: null, statusCheckRollup: [{ name: 'ci', workflowName: 'w', status: 'COMPLETED', conclusion: 'SUCCESS', detailsUrl: `https://github.com/${repo}/actions/runs/${n}/job/1` }], headRefOid: 'abc' });
+  // Each run's head repository comes with the query: gh answers no REST call.
+  writeFileSync(join(bin, 'gh'), `#!/bin/sh
+case "$1 $2 $3" in
+  ${graphqlCase(bin, { 'o/a': [pr('o/a', 1, 'CLEAN'), pr('o/a', 2, 'DIRTY')], 'o/b': [pr('o/b', 3, 'CLEAN'), pr('o/b', 4, 'DIRTY')] }, { 1: 'o/a', 2: 'o/a', 3: 'o/b', 4: 'o/b' })}
+  *) exit 1;;
+esac
+`, { mode: 0o755 });
+  const steps = JSON.parse(cli.env({ PATH: `${bin}:/usr/bin:/bin` })('todo', '--json').stdout).steps.filter((s) => s.target);
+  assert.deepEqual(steps.map((s) => [s.kind, s.target]), [['merge', 'o/b#3'], ['merge', 'o/a#1'], ['needs-owner', 'o/b#4'], ['needs-owner', 'o/a#2']]);
 });
 
 test('cli: overview joins the watcher\'s jobs and log with the watched repositories\' pull requests, and fits 80 columns before the URL', () => {
@@ -831,6 +898,27 @@ test('cli: tasks prints the watcher\'s task records, and a refused --since exits
   assert.match(refused.stderr, /^tasks: --since takes .* not 3w$/m);
 });
 
+test('cli: mishaps report prints each cause of the mishap folder with its kind and Seen dates, never its text', () => {
+  const { home, cli } = setup('{}');
+  const folder = join(home, 'state', 'cedarloom', 'mishaps');
+  mkdirSync(folder, { recursive: true });
+  const cause = (slug, kind, status, seen) => writeFileSync(join(folder, `${slug}.md`), `# T\n\n- Kind: ${kind}\n- Cost: secret cost\n- Status: ${status}\n\nSecret text.\n\n## Seen\n${seen.map((d) => `- ${d} w: c\n`).join('')}`);
+  cause('guard-refuses-shell-variable', 'rule blocked work', 'new', ['2026-11-01', '2026-11-03']);
+  cause('review-round-over-nit', 'waste', 'declined', ['2026-11-02']);
+  cause('wrong-base-branch', 'failure', 'accepted 2026-11-10', ['2026-11-04', '2026-11-05', '2026-11-06']);
+  const out = cli('mishaps', '--json');
+  assert.equal(out.status, 0, out.stderr);
+  assert.doesNotMatch(out.stdout, /secret/i);
+  assert.deepEqual(JSON.parse(out.stdout).causes.map((c) => [c.slug, c.kind, c.status, c.status_date, c.seen, c.seen_per_week_before]), [
+    ['wrong-base-branch', 'failure', 'accepted', '2026-11-10', ['2026-11-04', '2026-11-05', '2026-11-06'], 0.75],
+    ['guard-refuses-shell-variable', 'rule blocked work', 'new', null, ['2026-11-01', '2026-11-03'], undefined],
+    ['review-round-over-nit', 'waste', 'declined', null, ['2026-11-02'], undefined],
+  ]);
+  const text = cli('mishaps');
+  assert.equal(text.status, 0, text.stderr);
+  assert.match(text.stdout, /^3 wrong-base-branch \(accepted 2026-11-10\)$/m);
+});
+
 // A watcher state folder with a merged task of 1000 tokens in acme/widget on 2026-11-01, a failed one with unread tokens in
 // other/app on 2026-11-02, a held start in each and a held queue entry of other/app; returns the setup's run of the command line.
 function measured() {
@@ -916,6 +1004,7 @@ if (!repository || numbers.some((n) => !issues[n])) { console.error('GraphQL: Co
 
 const TASK5 = {
   title: 'acme/widget#5',
+  repo: 'acme/widget',
   prompt: '**Goal:** Widgets.\n\n**Done when:**\n- It lists. Check: `node --test test/list.test.mjs`\n- A note.\n- It writes. Check: `test -f widgets.json` and Check: `grep -q w widgets.json` in `src/`\n\n**Size:** M',
   successCriteria: ['node --test test/list.test.mjs', 'test -f widgets.json', 'grep -q w widgets.json'],
   startingRepoRefs: [BASE],
@@ -952,7 +1041,7 @@ test('cli: bench list prints each suite with its tasks, and remove takes a task 
   const file = join(home, 'config', 'cedarloom', 'bench', 'default.json');
   const listed = cli('bench', 'list');
   assert.equal(listed.status, 0, listed.stderr);
-  assert.equal(listed.stdout, `user default (${file}): 2 tasks\n  acme/widget#5  kind:feat size:M\n  acme/widget#8  kind:fix size:S\n`);
+  assert.equal(listed.stdout, `user default (${file}): 2 tasks\n  acme/widget#5  acme/widget  kind:feat size:M\n  acme/widget#8  acme/widget  kind:fix size:S\n`);
   assert.equal(cli('bench', 'remove', 'Acme/Widget#8').status, 0);
   assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')).tasks, [TASK5]);
   const last = cli('bench', 'remove', 'acme/widget#5');

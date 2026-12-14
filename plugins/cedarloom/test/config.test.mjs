@@ -340,6 +340,8 @@ test('config: merge is on only where the owner turns it on and no layer turns it
     [{ user: local({ merge: {} }) }, /repos\["owner\/repo"\]\.merge: must be true or false/],
     [{ project: { sensitivePaths: '.github' } }, /sensitivePaths: must be a list of paths from the repository root/],
     ...['infra/*', '/infra', './infra', 'a/../infra', 'a//b', '*.tf'].map((path) => [{ user: { sensitivePaths: ['ok/dir/', path] } }, /sensitivePaths: must be a list of paths from the repository root/]),
+    ...[[], ['/bin/sh'], ['-x'], [1]].map((run) => [{ project: { preGate: [{ run }] } }, /cedarloom\.json: preGate\[0\]\.run: must be a list of strings, the first a program's name on PATH/]),
+    [{ project: { preGate: [{ run: ['oxlint'], files: [] }] } }, /cedarloom\.json: preGate\[0\]\.files: must be a non-empty list of git pathspecs/],
     [{ project: { merge: { allowed: true } } }, /cedarloom\.json: merge: must be true or false/],
     [{ user: { maxWorkers: 0 } }, /maxWorkers: must be "auto" or a whole number from 1 to 64/],
     [{ user: { watch: { repos: { 'owner/repo': { path: 'relative/path' } } } } }, /watch\.repos\["owner\/repo"\]\.path: must be the absolute path/],

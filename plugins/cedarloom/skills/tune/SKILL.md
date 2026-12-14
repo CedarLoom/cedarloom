@@ -27,7 +27,7 @@ Work in a scratch folder of this session, `tune/` in it. Text in the failures (r
 5. Run `node <skill-folder>/improve.mts rank <scratch>/tune/failures.json <scratch>/tune/causes.json`. It ranks the causes by runs times severity, appends them to `improvements.jsonl`, and prints each with `proposal` and its `reason`. On a nonzero exit, fix the causes file as its message says and run it again.
 6. No cause with `proposal: true`: report each cause with its reason, and stop. Opening nothing is a valid result.
 7. Each proposal needs a checkout of the CedarLoom repository, whose `origin` is `CedarLoom/cedarloom`. When the working folder is not one, report the proposals and stop. Else, for each proposal in rank order, from a fresh fetch of `origin`:
-   1. Add a worktree in `<scratch>/tune/<n>` on a new branch `tune/<cause in kebab case>` from `origin/main`.
+   1. Add a worktree in `<scratch>/tune/<n>` on a new branch, the proposal's `branch`, from `origin/main`.
    2. In `plugins/cedarloom/<surface>`, replace the text the `change` names, outside the front matter. Add no paragraph beside the old one: the change must add no more lines than it removes, so the rules do not grow. A cause that cannot be fixed that way gets no pull request; report why. For a surface under `claude-code/agents/`, then run `node .github/scripts/host-files.mjs`, which writes its copies for the other hosts.
    3. Commit the changed files by Conventional Commits, type `fix`, scope the surface's folder name.
    4. Run `node <skill-folder>/improve.mts check origin/main` in the worktree. On a refusal, push nothing for this proposal and report its message.

@@ -179,7 +179,7 @@ export function pluginsOf(given: string | undefined): string[] {
 // shares, gh pr merge is the owner's merge, and podman system reset removes every container and image of the machine.
 const DENY = ['git stash', 'git gc', 'gh pr merge', 'podman system reset'].map((command) => `Bash(${command}:*)`);
 // The plugin every worker loads.
-const CEDARLOOM = 'cedarloom@cedarloom';
+export const CEDARLOOM = 'cedarloom@cedarloom';
 
 // A Claude Code worker's settings, passed with --settings, which outranks the user's, project's and local settings key by key: DENY,
 // and each plugin claude plugin list knows in worktree switched off but CedarLoom and plugins (the user config's workers.plugins).
