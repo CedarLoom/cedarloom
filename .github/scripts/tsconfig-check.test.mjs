@@ -16,5 +16,12 @@ test('tsconfig check: strict and the three flags over the extends chain, each st
     'cli/tsconfig.json: noImplicitOverride must be true',
   ]);
   assert.equal(tsconfigErrors(write('site.json', `{ "extends": "@scope/base", "compilerOptions": { "strict": true, ${flags} } }`), root)[0], 'site.json: set noImplicitAny to true, as @scope/base may turn it off');
-  assert.deepEqual(tsconfigErrors(write('solution.json', '{ "files": [], "references": [{ "path": "./cli" }] }'), root), []);
+  // A solution compiles nothing: the configs it references must pass. One with an include compiles files and is checked itself.
+  assert.deepEqual(tsconfigErrors(write('solution.json', '{ "files": [], "references": [{ "path": "./cli" }, { "path": "./tsconfig.json" }] }'), root), [
+    'cli/tsconfig.json: strictNullChecks turns a strict check off',
+    'cli/tsconfig.json: noImplicitOverride must be true',
+  ]);
+  assert.equal(tsconfigErrors(write('included.json', '{ "files": [], "include": ["src"], "references": [] }'), root)[0], 'included.json: strict must be true');
+  // A package after a base outranks it: what the base set counts no more.
+  assert.equal(tsconfigErrors(write('late.json', '{ "extends": ["./tsconfig.json", "@scope/base"] }'), root)[0], 'late.json: strict must be true');
 });

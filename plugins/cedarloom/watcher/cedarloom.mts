@@ -4081,7 +4081,7 @@ function metricsOn(): Metric[] {
 }
 
 // The workers of jobs.json the watcher has not handled yet, as its last poll left them, each with its metrics (metricsOf), its active
-// time and waits until now (timesOf), its last progress (null: none read) and its worktree as its last status named it (null: none yet).
+// time and waits until now (timesOf), its last progress (null: none read) and its worktree as its provider last reported it, at its start or in a status (null: none yet).
 function list() {
   const jobs = readJson<Job[]>(JOBS, []);
   const now = Date.now();
