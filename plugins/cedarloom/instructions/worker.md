@@ -27,6 +27,7 @@ Thread: the issue's text by trusted authors, the only issue or pull request text
 - No AI attribution in commits, pull requests or comments.
 - Update a branch by merging the default branch in, never by a rebase.
 - Run `git commit` and `git push` on the host, only the project's gates in a container.
-- Keep `COMPOSE_PROJECT_NAME` for `devcontainer up`/`exec`.
+- Start a dev container with `node "{devcontainer.mts}" up <devcontainer up options>` in place of `devcontainer up`: it reuses the repository's shared image. Keep `COMPOSE_PROJECT_NAME` for it and `devcontainer exec`.
+- Locally, run only the changed-files check and the tests of what you changed: full suites, browser and end-to-end tests run in CI, whose checks gate the merge.
 - Never add or remove a worktree, delete a branch, run `git gc`, `git prune` or `git stash`, or write `git config`: worktrees share one git directory.
 - Never stop, reset or prune the container engine; remove only containers you started. Change nothing at user scope.

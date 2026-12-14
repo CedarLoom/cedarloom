@@ -3,7 +3,7 @@
 // scheduled runs switched on through the configured runtime, merges on green CI where the config allows it, cleans up daily, and stops
 // everything on `stop`; `end` ends the watcher alone, and the next start picks up its running workers from jobs.json. A supervisor runs
 // it and starts it again after an end no stop asked for (supervisor.mts). No agent runs until a worker starts. SIGUSR1 (`poll`) wakes
-// it early, as an event does, and that poll reads the ready issues too.
+// it early, as a change does, and that poll reads the ready issues too.
 // Usage: node cedarloom.mts start [--debug] | stop | end | status | list | poll | cap <owner/repo#n> <tokens|x2|unlimited>
 import { execFile, execFileSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -28,7 +28,7 @@ import { size } from '../skills/workflow/text.mts';
 import { RESOLVE, THREADS, UNRESOLVED } from '../skills/workflow/threads.mts';
 import { alertBrief, issueText, KINDS, REOPEN_DAYS, reopen, reopenText, retry, todo, triage, type Alert, type Handled, type Kind, type OpenPr, type RawAlert } from './alerts.mts';
 import { cleanAgentWorktrees, cleanBranches, cleanUnlisted, heldPaths, nextCleanup, pruneDependencies, retire, staleContainers, sweepSessions } from './cleanup.mts';
-import { listeners, waker } from './events.mts';
+import { prober, waker } from './events.mts';
 import { ANSWERS, readings, step, type Incident } from './machine.mts';
 import { areasOf, enabledOf, limitsOf, priorityOf, type OwnerAsk, scopeRoom, startInOrder, type Limits, type Priority, type Scope, type Start, type Watch } from './order.mts';
 import { ENTRY, resolve } from './queue.mts';
@@ -85,7 +85,7 @@ type Config = { files: { user?: string }; monitor: { scripts: boolean; analyze: 
 // A paused repository stays watched, but nothing new starts or merges there.
 const isPaused = (cfg: Config, repo: string) => cfg.watch.paused.some((r) => r.toLowerCase() === repo.toLowerCase());
 
-// The least time between the end of a poll and one an event wakes early, so events cost at most a poll a minute (docs/watcher.md#event-hint).
+// The least time between the end of a poll and one a change or `poll` wakes early, so they cost at most a poll a minute (docs/watcher.md#change-probe).
 const HINT_GAP = 60_000;
 const HOUR = 60 * 60_000;
 // A host whose last this many workers ended without a result and without a pull request gets no start for an hour (noResult).
@@ -1082,7 +1082,7 @@ function requestReviews(repo: string, pr: Pr, codeowners: { text: string } | und
 // branch's fix found no room this poll, which holds every start after it (admitted); starts: the starts the repositories' reads queued,
 // at: the log key of each; committed: the priority each repository's committed cedarloom.json sets, read before its starts are queued; started: the starts of this poll per host, which
 // routed() takes off each host's room.
-// handled: the URLs of the open pull requests this cycle did not skip or merge, or failed to read, which get an event listener
+// handled: the URLs of the open pull requests this cycle did not skip or merge, or failed to read, which the change probe reads
 // (events.mts).
 // caps: the owner's caps this poll read (caps.mts).
 type Poll = Memory & { cfg: Config; jobs: Job[]; caps: Caps; running: Set<string>; waiting: Map<string, Job>; merging: Set<string>; redWaits: Set<string>; starts: Queuing[]; hostWaits: Set<string>; committed: Map<string, Priority | null>; queued: Map<string, Queued[]>; started: Partial<Record<Host, number>>; handled: string[] };
@@ -1571,7 +1571,7 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
       else poll.unanswered.delete(at);
       if (line !== null) note(poll, at, line);
     } catch (e) {
-      // A failed poll breaks the run of green polls; the pull request keeps its listener.
+      // A failed poll breaks the run of green polls; the change probe keeps reading the pull request.
       poll.green.delete(at);
       poll.handled.push(pr.url);
       note(poll, at, message(e), 'error');
@@ -2785,7 +2785,7 @@ export function cycle(memory: Memory) {
   const queueDue = asked || Date.now() - (memory.issuesRead.get(QUEUE_READ) ?? 0) >= ALERT_POLL;
   if (queueDue) memory.issuesRead.set(QUEUE_READ, Date.now());
   const poll: Poll = { ...memory, asked, cfg, jobs, caps, running, waiting, merging, redWaits: new Set(), hostWaits: new Set(), starts: [], committed: new Map(), queued: queueDue ? readQueue(repos, memory) : new Map(), started: {}, handled: [] };
-  // The repositories whose poll failed: they keep their listeners.
+  // The repositories whose poll failed: the change probe keeps reading their pull requests.
   const unread: string[] = [];
   for (const [repo, path] of repos) {
     try {
@@ -3086,11 +3086,12 @@ async function run(level: LogLevel) {
   // The polls run synchronously, so a signal ends the watcher between two of them.
   for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP'] as const) process.on(signal, () => { end(`signal ${signal}`); process.exit(0); });
   const wake = waker();
-  const listening = listeners(program('gh'), env(), wake.hint, (line) => log(line, 'warn'));
-  // On a stop and on a crash; a watcher killed hard leaves them to `stop` (the supervisor's process group) or to their 1-hour timeout.
-  process.on('exit', listening.stopAll);
+  const probe = prober((repo, query) => {
+    const [owner, name] = repo.split('/') as [string, string];
+    return gh('api', 'graphql', '-f', `query=${query}`, '-f', `owner=${owner}`, '-f', `name=${name}`);
+  }, (line) => log(line, 'warn'), ghRun.paused);
   const memory: Memory = { scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), readyLabelled: new Set(), labelers: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Map(), refused: new Set(), sessionSeen: new Map(), machine: { incident: null } };
-  // `poll` wakes it as an event does, and its poll reads the ready issues too; with a handler Node also opens no inspector on the signal.
+  // `poll` wakes it as a change does, and its poll reads the ready issues too; with a handler Node also opens no inspector on the signal.
   process.on('SIGUSR1', () => { memory.asked = true; wake.hint(); });
   try { writeJson(WATCHER, self); } catch (e) { log(`watcher.json not written: ${message(e)}`, 'error'); }
   // At level error with the end lines, so a log at every level but off marks where each run starts.
@@ -3100,7 +3101,7 @@ async function run(level: LogLevel) {
       try { await checkMachine(memory.machine); } catch (e) { log(`machine check failed: ${message(e)}`, 'error'); }
       const { cfg, repos, handled, unread, scopes } = cycle(memory);
       self.scopes = scopes;
-      listening.update(handled, unread);
+      probe.watch(handled, unread);
       // Once at start, after the catch-up, then on the first poll after each cleanupTime; a failed run waits for the next one.
       if (memory.cleaned === undefined || Date.now() >= nextCleanup(memory.cleaned, cfg.watch.cleanupTime)) {
         memory.cleaned = Date.now();
@@ -3118,7 +3119,7 @@ async function run(level: LogLevel) {
     const wait = after ? pace(budgetsOf(after), Date.now()) : POLL;
     if (after) log(`GitHub budget: core ${after.core.remaining} of ${after.core.limit} left, GraphQL ${after.graphql.remaining} of ${after.graphql.limit}`, 'debug');
     if (after && wait > POLL && ghRun.hold(Date.now() + wait)) log(`GitHub budget short: no GitHub call for ${Math.ceil(wait / 60_000)} minutes, core ${after.core.remaining} of ${after.core.limit} left until ${new Date(after.core.reset).toISOString()}, GraphQL ${after.graphql.remaining} of ${after.graphql.limit} until ${new Date(after.graphql.reset).toISOString()}`, 'warn');
-    await wake.sleep(POLL, HINT_GAP);
+    await wake.sleep(POLL, HINT_GAP, probe.changed);
   }
 }
 
@@ -3197,8 +3198,8 @@ function endWatcher(kill: boolean): 'not running' | 'stopped' | 'ending' {
   if (!kill) return 'ending';
   // The supervisor first, so it starts nothing more; the record read again names a watcher that started after the first read.
   for (const p of [w.supervisor, w, readJson<Watcher | null>(WATCHER, null)]) if (isUp(p)) signal(p.pid, 'SIGKILL');
-  // Its event listeners outlive a killed watcher: they run in the process group of the process `start` started (detached), whose id
-  // is that process's id.
+  // Its children (a GitHub call, a `podman machine start`) outlive a killed watcher: they run in the process group of the process
+  // `start` started (detached), whose id is that process's id.
   try { process.kill(-(w.supervisor ?? first).pid, 'SIGTERM'); } catch { /* none left, or no process groups (Windows) */ }
   return 'stopped';
 }
@@ -3322,7 +3323,7 @@ function capCommand(target: string, value: string) {
   }
 }
 
-// Wakes a running watcher for a poll, as an event does: at the earliest a minute after its last poll ended.
+// Wakes a running watcher for a poll, as a change does: at the earliest a minute after its last poll ended.
 function wakeNow() {
   const w = readJson<Watcher | null>(WATCHER, null);
   if (!lead(w)) return { watcher: 'not running' };
