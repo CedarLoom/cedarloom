@@ -1,4 +1,4 @@
-// The watcher's leftover runs (docs/watcher-scheduled.md#leftover-runs), without I/O: a bench run (bench.mts) of the suites of
+// The watcher's leftover runs (docs/watcher/scheduled.md#leftover-runs), without I/O: a bench run (bench.mts) of the suites of
 // bench.suites in turn or a scoring batch (score.mts) on one judge agent, on usage room that the signed-in account's next 7-day reset
 // of the run's agent would discard,
 // and a bench run for each Claude model that models.json gains, which waits for such room too. A leftover run never takes room the build workers could use before that reset.

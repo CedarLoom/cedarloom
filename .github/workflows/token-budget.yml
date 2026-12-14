@@ -15,7 +15,7 @@ on:
       - 'plugins/*/claude-code/agents/**'
       - 'plugins/*/instructions/**'
       - 'plugins/*/providers/agent/*-notes.md'
-      - 'docs/agents/**'
+      - 'docs/footguns/**'
       - '.github/token-budget.json'
       - '.github/workflows/token-budget.yml'
 

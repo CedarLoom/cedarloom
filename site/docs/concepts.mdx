@@ -74,7 +74,7 @@ The guard refuses only the commands it recognizes, so a command written to get a
 
 :::
 
-In depth: [GitHub guard](/reference/plugins#github-guard), [the watcher's merge](../../docs/watcher-follow-ups.md#merge)
+In depth: [GitHub guard](/reference/plugins/github#github-guard), [the watcher's merge](../../docs/watcher/follow-ups.md#merge)
 
 ## Questions and away mode
 
@@ -90,7 +90,7 @@ In away mode, the agent stops asking. It takes each safe choice that is easy to 
 
 `away off`, typed in any session where your agent lets it, ends away mode everywhere and asks you up to 5 of the saved questions. A session the `mode` setting started away stays away until you type `off` in that session; on Antigravity, `off` changes nothing while `mode` is `away`.
 
-In depth: [Questions and away](../../docs/questions.md), [Terminal questions](/reference/plugins#terminal-questions)
+In depth: [Questions and away](../../docs/questions.md), [Terminal questions](/reference/plugins/questions#terminal-questions)
 
 ## The review loop
 
@@ -108,7 +108,7 @@ Every job the watcher starts records its tokens and outcome. `/kaizen` reads tho
 
 <ImproveLoop />
 
-In depth: [Task records](../../docs/monitor.md#task-records), [Bench](/reference/plugins#bench), [0008 Measure, route and improve](../../docs/decisions/0008-measure-route-improve.md)
+In depth: [Task records](../../docs/monitor.md#task-records), [Bench](/reference/plugins/bench#bench), [0008 Measure, route and improve](../../docs/decisions/0008-measure-route-improve.md)
 
 ## Terms
 
@@ -134,7 +134,7 @@ Each term of CedarLoom has one meaning, given here. Other pages link to this one
 | Watcher switches | `readyIssues` and `schedules`, which say what the watcher does alone besides pull requests and alerts: ready issues (off by default) and each scheduled run (off by default). Only your user or local config switches one on; off in any layer wins, and a project config (`cedarloom.json`) may only switch them off. |
 | Poll | One pass of the watcher over its repositories, every 3 minutes. `cedarloom poll` starts one now. |
 | Change probe | One GraphQL query per repository, each minute between polls, that wakes the watcher early when a pull request it follows changed (a check finished, a review). The poll still decides. |
-| Machine check | A check the watcher runs on each poll when the user config's `containerEngine` is `"podman"`: Podman answers, and its VM disk is under 80 % ([machine checks](../../docs/watcher-scheduled.md#machine-checks)). Alert keeps meaning a GitHub security alert. |
+| Machine check | A check the watcher runs on each poll when the user config's `containerEngine` is `"podman"`: Podman answers, and its VM disk is under 80 % ([machine checks](../../docs/watcher/scheduled.md#machine-checks)). Alert keeps meaning a GitHub security alert. |
 | Machine incident | The time from a failed machine check to the first poll on which that check passes and no check fails. It sends a notification at its start and its recovery, and the watcher starts no worker meanwhile. |
 | Pause | A repository in `watch.paused` stays watched, but nothing starts or merges there until `cedarloom resume`. |
 
@@ -163,7 +163,7 @@ Each term of CedarLoom has one meaning, given here. Other pages link to this one
 | Guardrail | A hook that stops a session that forgets a rule, such as the GitHub guard. It refuses only what it recognizes and can be worked around. |
 | Boundary | What holds even when a session misbehaves: GitHub rulesets and required checks, sensitive paths, scoped tokens and an isolated environment. |
 
-In depth: [the plugin](/reference/plugins), [the workflow skill](../../plugins/cedarloom/skills/workflow/SKILL.md) and [the watcher](../../docs/watcher.md).
+In depth: [the plugin](/reference/plugins), [the workflow skill](../../plugins/cedarloom/skills/workflow/SKILL.md) and [the watcher](../../docs/watcher/index.md).
 
 ## Questions
 
@@ -185,4 +185,4 @@ Partly. Codex runs the skills and the hooks of the `cedarloom` plugin once you t
 
 ### How do I turn a part off?
 
-Set its switch in the `features` block of `cedarloom.json` in your user config, or disable the `cedarloom` plugin for a project ([switch off per project](/reference/plugins#switch-off-per-project)).
+Set its switch in the `features` block of `cedarloom.json` in your user config, or disable the `cedarloom` plugin for a project ([switch off per project](/reference/plugins/claude-code#switch-off-per-project)).

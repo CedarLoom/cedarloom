@@ -1,4 +1,4 @@
-// Plan issues (docs/plugins.md#plan-issues): an automated backlog or kaizen run files at most one issue for the owner, a numbered
+// Plan issues (docs/plugins/questions.md#plan-issues): an automated backlog or kaizen run files at most one issue for the owner, a numbered
 // checklist of its proposals; the owner accepts items, and `accept`, a script with no model, files only those as ordinary issues.
 // Usage: node watcher/plan.mts accept <owner/repo> <number> [--ready <label>]
 // Exit 0 ok, 1 refused or failed, 2 usage error.

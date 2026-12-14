@@ -1,4 +1,4 @@
-// The machine checks of each poll and the machine incident they open (docs/watcher-scheduled.md#machine-checks).
+// The machine checks of each poll and the machine incident they open (docs/watcher/scheduled.md#machine-checks).
 
 // The share of the Podman VM's disk at which its check fails, in percent.
 const DISK_LIMIT = 80;

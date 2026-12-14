@@ -10,7 +10,7 @@
     "plugins/*/claude-code/agents/**/*.md",
     "plugins/*/instructions/**/*.md",
     "plugins/*/providers/agent/*-notes.md",
-    "docs/agents/**/*.md"
+    "docs/footguns/**/*.md"
   ],
   "budget": {
     "alwaysLoaded": 1200,
@@ -60,7 +60,7 @@
   "baseline": {
     "AGENTS.md": 826,
     "CLAUDE.md": 3,
-    "docs/agents/git-and-processes.md": 910,
+    "docs/footguns/git-and-processes.md": 910,
     "plugins/cedarloom/instructions/worker.md": 715,
     "plugins/cedarloom/instructions/project.md": 119,
     "plugins/cedarloom/skills/audit/SKILL.md": 1429,

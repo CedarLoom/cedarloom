@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// The bench (docs/plugins.md#bench): runs each task of a suite in each of its configurations k times, each run a headless worker in a
+// The bench (docs/plugins/bench.md#bench): runs each task of a suite in each of its configurations k times, each run a headless worker in a
 // new clone of the repository at the task's commit, grades a run by the task's checks, appends one line per run to bench.jsonl in the
 // CedarLoom state folder and prints a matrix of tasks by configurations. A configuration may pin the CedarLoom version its workers run;
 // --compare adds each configuration pinned to one. It runs only with features.bench on: it spends usage. The bench key of the user and

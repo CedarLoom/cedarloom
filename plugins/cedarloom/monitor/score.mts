@@ -192,7 +192,7 @@ function transcriptOf(env: Env, id: string): string | undefined {
 }
 
 // project: the root of a clone, whose files apply to the jobs of the repository its origin names. agent: the one judge agent to grade
-// on, as a leftover batch checked room on it alone (docs/watcher-scheduled.md#leftover-runs); a run whose judge is on another waits.
+// on, as a leftover batch checked room on it alone (docs/watcher/scheduled.md#leftover-runs); a run whose judge is on another waits.
 type Options = { env?: Env; project?: string | null; since?: string; sessions?: string[]; agent?: string; judge?: Judge; now?: () => Date; log?: (line: string) => void };
 
 // Grades the runs and appends each row to scores.jsonl as it comes; returns the rows. Each run takes features.judge, scoring and

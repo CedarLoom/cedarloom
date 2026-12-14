@@ -4,7 +4,7 @@
 
 Every change but a behavior-free one gets a review before its pull request ([Risk classes and flows](../workflow.md)). Each reviewer reads the whole diff and costs a session's tokens and an agent's usage.
 
-Workers run on several agents. The build role already picks its agent by usage room: the candidate with the most room goes first ([Worker cap](../watcher-start-order.md#worker-cap)). A reviewer from another vendor than the builder's may catch what the builder's model misses.
+Workers run on several agents. The build role already picks its agent by usage room: the candidate with the most room goes first ([Worker cap](../watcher/start-order.md#worker-cap)). A reviewer from another vendor than the builder's may catch what the builder's model misses.
 
 ## Decision
 

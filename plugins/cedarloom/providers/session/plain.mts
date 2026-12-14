@@ -31,7 +31,7 @@ const jobsDir = () => stateDir('session/plain');
 // A job's temporary folder, the worker's TMPDIR: the usage scan finds the sessions of the external reviewers it starts there.
 const tempOf = (id: string) => join(jobsDir(), id, 'tmp');
 
-// A program from an absolute folder of PATH, never by its bare name (docs/agents/git-and-processes.md, Program lookup).
+// A program from an absolute folder of PATH, never by its bare name (docs/footguns/git-and-processes.md, Program lookup).
 export const program = (name: string) => {
   const found = (process.env['PATH'] ?? '').split(delimiter).filter((folder) => isAbsolute(folder))
     .map((folder) => join(folder, process.platform === 'win32' ? `${name}.exe` : name))

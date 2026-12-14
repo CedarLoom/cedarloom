@@ -1,4 +1,4 @@
-// Whose text the watcher trusts (docs/watcher-follow-ups.md#trusted-text): the repository owner, a trustedAuthors login, or a member or collaborator with write access.
+// Whose text the watcher trusts (docs/watcher/follow-ups.md#trusted-text): the repository owner, a trustedAuthors login, or a member or collaborator with write access.
 
 // MEMBER is any member of the owning organization and COLLABORATOR any invited collaborator: either may have only the Read role, so each counts only with write access.
 const ASSOCIATED = ['MEMBER', 'COLLABORATOR'];

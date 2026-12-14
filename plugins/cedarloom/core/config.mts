@@ -1349,7 +1349,7 @@ export function modelLine(result: Omit<Facts, 'trustedAuthors'>, agent: Agent, r
   return `CedarLoom model roles: build ${onAgent(result.models.build)} (a session CedarLoom starts; yours runs on your model), reviewers ${result.models.review.map(runs).join('; ')} (each reviews: one on a model of this agent or as review agent in a review subagent; the others by their run lines, all in one review.mts run), verifier ${verifier} (verify, and the recheck when critical), light ${onAgent(result.models.light)} (research)${result.features.kaizen ? `, improve ${onAgent(result.models.improve)} (the kaizen skill's improvement step)` : ''}. Critical work runs this agent's reviewers and the verifier at effort high, or their own when higher.`;
 }
 
-// What a worker may decide in place of asking at each ownerAsk level (docs/watcher-config.md#owner-asks), the one place a brief takes it from.
+// What a worker may decide in place of asking at each ownerAsk level (docs/watcher/config.md#owner-asks), the one place a brief takes it from.
 const OWNER_STEPS = 'A critical-risk task, and a question on security, data, money, publishing, access or a gate, still goes in `question`.';
 const ASK_RULES: Record<OwnerAsk, string> = {
   strict: 'a question goes in `question`.',
