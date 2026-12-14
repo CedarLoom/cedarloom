@@ -1,6 +1,6 @@
 // The usage scan: counts the tools, skills, subagents, tool errors, repeated tool calls and tokens in the session transcripts of
-// Claude Code, Codex and Antigravity per host, repository, project, session and day.
-// Usage: node scan.mts [--since 24h|7d|30d|all|<n>h|<n>d|<date>] [--host claude|codex|antigravity] [--project <name>] [--worktree <path>] [--temp <path>] [--hash-projects] [--json] | --help
+// Claude Code, Codex and Antigravity per agent, repository, project, session and day.
+// Usage: node scan.mts [--since 24h|7d|30d|all|<n>h|<n>d|<date>] [--agent claude|codex|antigravity] [--project <name>] [--worktree <path>] [--temp <path>] [--hash-projects] [--json] | --help
 import { createHash } from 'node:crypto';
 import { createReadStream, readdirSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -12,28 +12,28 @@ import { hookSettings, USAGE_REPO, usageRepo } from './skills/workflow/config.mt
 const HELP = `Usage scan: counts what your agents used, from the session transcripts of Claude Code in \${CLAUDE_CONFIG_DIR:-~/.claude}/projects,
 Codex in \${CODEX_HOME:-~/.codex}/sessions and Antigravity in ~/.gemini/antigravity-cli.
 
-node scan.mts [--since <period>] [--host <host>] [--project <name>] [--worktree <path>] [--temp <path>] [--hash-projects] [--json]
+node scan.mts [--since <period>] [--agent <agent>] [--project <name>] [--worktree <path>] [--temp <path>] [--hash-projects] [--json]
   --since          24h, 7d (default), 30d, all, <n>h, <n>d or a date such as 2026-11-01
-  --host           only the sessions of claude, codex or antigravity
+  --agent          only the sessions of claude, codex or antigravity
   --project        only the sessions whose repository or folder name contains <name> (any case), or whose label is <name>
   --worktree       only the sessions whose working folder is <path>, as the watcher reads a worker's tokens
-  --temp           also the sessions whose working folder is <path> or below it, on any host, their rows marked as a reviewer's
+  --temp           also the sessions whose working folder is <path> or below it, on any agent, their rows marked as a reviewer's
   --hash-projects  label each repository and project with a short hash of its name instead of the name
   --json           print the counts as JSON instead of the Markdown table of the top tools, skills and subagents
-It reads transcripts and sessions.jsonl of the CedarLoom state folder and writes nothing. The output holds host names, names, counts,
+It reads transcripts and sessions.jsonl of the CedarLoom state folder and writes nothing. The output holds agent names, names, counts,
 days, session ids, model names, hashed account ids, repository and project labels, token totals and CI-watch times only.
 It runs while monitor.scripts is on in the user config cedarloom.json, as it is by default.`;
 
-const SCHEMA_VERSION = 8;
+const SCHEMA_VERSION = 9;
 // Every key the output may hold; the output is checked against it before it is printed.
-const ALLOWED = new Set(['schema_version', 'since', 'files', 'sessions', 'skipped_lines', 'usage', 'tokens', 'host', 'project', 'repo', 'session', 'day', 'kind', 'name', 'count', 'errors', 'repeats', 'ci_waits', 'model', 'account', 'subagent', 'reviewer', 'input_tokens', 'output_tokens', 'cache_creation_input_tokens', 'cache_read_input_tokens']);
+const ALLOWED = new Set(['schema_version', 'since', 'files', 'sessions', 'skipped_lines', 'usage', 'tokens', 'agent', 'project', 'repo', 'session', 'day', 'kind', 'name', 'count', 'errors', 'repeats', 'ci_waits', 'model', 'account', 'subagent', 'reviewer', 'input_tokens', 'output_tokens', 'cache_creation_input_tokens', 'cache_read_input_tokens']);
 const TOKENS = ['input_tokens', 'output_tokens', 'cache_creation_input_tokens', 'cache_read_input_tokens'] as const;
-const HOSTS = ['claude', 'codex', 'antigravity'] as const;
-const HOST_NAMES = { claude: 'Claude Code', codex: 'Codex', antigravity: 'Antigravity' };
+const AGENTS = ['claude', 'codex', 'antigravity'] as const;
+const AGENT_NAMES = { claude: 'Claude Code', codex: 'Codex', antigravity: 'Antigravity' };
 // A stored name is one word: never a path, a command or a sentence. Anything else is stored as `other`.
 const NAME = /^[\w.:@-]{1,100}$/;
 const name = (value: unknown) => (typeof value === 'string' && NAME.test(value) ? value : 'other');
-// Claude Code's project folder name for a path, so that a project has the same label on every host.
+// Claude Code's project folder name for a path, so that a project has the same label on every agent.
 const folderOf = (path: string) => path.replace(/[^a-zA-Z0-9]/g, '-');
 // A command that watches CI: the workflow's wait-checks.mts, gh run watch and gh pr checks --watch, after variable assignments or
 // timeout <duration>.
@@ -46,11 +46,11 @@ function watchesCi(command: string): boolean {
   return parts.some((p, i) => i % 2 === 0 && CI_WATCH.test(p.trim().replace(/^[({!]\s*/, '')) && !background(i));
 }
 
-type Host = (typeof HOSTS)[number];
+type Agent = (typeof AGENTS)[number];
 type Kind = 'tool' | 'skill' | 'subagent';
 type Spent = Record<(typeof TOKENS)[number], number>;
-type Usage = { host: Host; project: string; session: string; day: string; kind: Kind; name: string; count: number; errors: number; repeats?: number; ci_waits?: [string, string][] };
-type Tokens = { host: Host; project: string; session: string; day: string; model: string; account: string | null; subagent: boolean } & Spent;
+type Usage = { agent: Agent; project: string; session: string; day: string; kind: Kind; name: string; count: number; errors: number; repeats?: number; ci_waits?: [string, string][] };
+type Tokens = { agent: Agent; project: string; session: string; day: string; model: string; account: string | null; subagent: boolean } & Spent;
 // The counts of one session: a tool call's rows (call: the tool's, with its input), and the tokens of a model response.
 type Counter = { bump: (day: string, kind: Kind, n: string) => Usage; call: (day: string, tool: string, input: string) => Usage; spend: (day: string, model: string, used: Spent, account?: string | null) => void };
 type Block = { type?: unknown; id?: unknown; name?: unknown; input?: Record<string, unknown>; text?: unknown; tool_use_id?: unknown; is_error?: unknown };
@@ -140,13 +140,13 @@ function parsed(text: unknown): unknown {
 
 // scores: count each tool's repeated calls (features.scores).
 async function scan(args: string[], scores: boolean) {
-  const { values } = parseArgs({ args, options: { since: { type: 'string', default: '7d' }, host: { type: 'string' }, project: { type: 'string' }, worktree: { type: 'string' }, temp: { type: 'string' }, 'hash-projects': { type: 'boolean' }, json: { type: 'boolean' } } });
-  if (values.host !== undefined && !(HOSTS as readonly string[]).includes(values.host)) throw new Refused(`--host takes ${HOSTS.join(', ')}, not ${values.host}`);
+  const { values } = parseArgs({ args, options: { since: { type: 'string', default: '7d' }, agent: { type: 'string' }, project: { type: 'string' }, worktree: { type: 'string' }, temp: { type: 'string' }, 'hash-projects': { type: 'boolean' }, json: { type: 'boolean' } } });
+  if (values.agent !== undefined && !(AGENTS as readonly string[]).includes(values.agent)) throw new Refused(`--agent takes ${AGENTS.join(', ')}, not ${values.agent}`);
   const from = since(values.since);
   const filter = values.project?.toLowerCase();
-  const wanted = (host: Host) => values.host === undefined || values.host === host;
-  // A host whose transcripts are read: --host's, and with --temp each, for its sessions below that folder.
-  const scanned = (host: Host) => wanted(host) || values.temp !== undefined;
+  const wanted = (agent: Agent) => values.agent === undefined || values.agent === agent;
+  // An agent whose transcripts are read: --agent's, and with --temp each, for its sessions below that folder.
+  const scanned = (agent: Agent) => wanted(agent) || values.temp !== undefined;
   if (values.temp !== undefined && !isAbsolute(values.temp)) throw new Refused(`--temp takes an absolute path, not ${values.temp}`);
   // Resolved, so that a trailing separator or a .. names the same folder.
   const temp = values.temp === undefined ? undefined : resolve(values.temp);
@@ -156,15 +156,15 @@ async function scan(args: string[], scores: boolean) {
     const path = relative(temp, folder);
     return path !== '..' && !path.startsWith(`..${sep}`) && !isAbsolute(path);
   };
-  // A session skipped before its transcript is read, by its working folder as each host names it: one of another --host, or
-  // another --worktree; a session below --temp is kept on any host, since a worker runs a reviewer on another host there.
-  const skip = (host: Host, folder: unknown) => !below(folder) && (!wanted(host) || (values.worktree !== undefined && folder !== values.worktree));
+  // A session skipped before its transcript is read, by its working folder as each agent names it: one of another --agent, or
+  // another --worktree; a session below --temp is kept on any agent, since a worker runs a reviewer on another agent there.
+  const skip = (agent: Agent, folder: unknown) => !below(folder) && (!wanted(agent) || (values.worktree !== undefined && folder !== values.worktree));
   const usage = new Map<string, Usage>();
   const tokens = new Map<string, Tokens>();
   // A resumed or forked session repeats records of the session it continues: each message and tool call counts once, for the first file in name order.
   const messages = new Set<string>();
   const calls = new Map<unknown, Usage[]>(); // tool call id: the rows its error counts for
-  const inputs = new Map<string, Set<string>>(); // per host and session: the hashes of its tool calls' tool and input
+  const inputs = new Map<string, Set<string>>(); // per agent and session: the hashes of its tool calls' tool and input
   // Claude Code's foreground calls that watch CI in a session's own transcript, by call id: the row they count for, their call and result times.
   const watches = new Map<string, { row: Usage; from: number; to?: number }>();
   let skipped = 0;
@@ -182,17 +182,17 @@ async function scan(args: string[], scores: boolean) {
   };
   const read: [folder: string, session: string][] = [];
   // subagent: the transcript is a subagent's, whose tokens count for its session in rows of their own.
-  const counter = (host: Host, project: string, session: string, subagent = false): Counter => {
+  const counter = (agent: Agent, project: string, session: string, subagent = false): Counter => {
     const bump = (day: string, kind: Kind, n: string) => {
-      const key = [host, project, session, day, kind, n].join('\0');
-      const row = usage.get(key) ?? { host, project, session, day, kind, name: n, count: 0, errors: 0 };
+      const key = [agent, project, session, day, kind, n].join('\0');
+      const row = usage.get(key) ?? { agent, project, session, day, kind, name: n, count: 0, errors: 0 };
       row.count++;
       usage.set(key, row);
       return row;
     };
     // A repeat: a call with the same tool and input as an earlier call of its session, counted from a hash held in memory only.
     // shortcut: a test rerun after an edit or a poll with the same input counts too; skip those once they dominate the counts.
-    const seen = inputs.get(`${host}\0${session}`) ?? inputs.set(`${host}\0${session}`, new Set()).get(`${host}\0${session}`)!;
+    const seen = inputs.get(`${agent}\0${session}`) ?? inputs.set(`${agent}\0${session}`, new Set()).get(`${agent}\0${session}`)!;
     const call = (day: string, tool: string, input: string) => {
       const row = bump(day, 'tool', tool);
       if (!scores) return row;
@@ -202,13 +202,13 @@ async function scan(args: string[], scores: boolean) {
       return row;
     };
     return { bump, call, spend: (day, model, used, account = null) => {
-      const key = [host, project, session, day, model, account, subagent].join('\0');
-      const row = tokens.get(key) ?? { host, project, session, day, model, account, subagent, input_tokens: 0, output_tokens: 0, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 };
+      const key = [agent, project, session, day, model, account, subagent].join('\0');
+      const row = tokens.get(key) ?? { agent, project, session, day, model, account, subagent, input_tokens: 0, output_tokens: 0, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 };
       for (const k of TOKENS) row[k] += used[k];
       tokens.set(key, row);
     } };
   };
-  // A file's records; a line that is not JSON counts as skipped. Unknown records and fields are ignored: no host documents its transcript format.
+  // A file's records; a line that is not JSON counts as skipped. Unknown records and fields are ignored: no agent documents its transcript format.
   async function* records(file: string): AsyncGenerator {
     for await (const text of lines(file)) {
       if (!text.trim()) continue;
@@ -232,7 +232,7 @@ async function scan(args: string[], scores: boolean) {
   };
   // Every Claude Code project folder starts with -, the name of the root folder.
   const tempPrefix = temp === undefined || folderOf(temp) === '-' ? '-' : `${folderOf(temp)}-`;
-  // Every session counts, its working folder unchecked: no --worktree, and no other --host.
+  // Every session counts, its working folder unchecked: no --worktree, and no other --agent.
   const any = values.worktree === undefined && wanted('claude');
   for (const folder of scanned('claude') ? entries(claude, false) : []) {
     // A session below --temp has a folder named as the temporary folder or a longer name starting with it.
@@ -454,9 +454,9 @@ async function scan(args: string[], scores: boolean) {
   const shown = (text: string) => (values['hash-projects'] ? createHash('sha256').update(text).digest('hex').slice(0, 12) : text);
   // --project keeps a session whose repository or folder name contains the text, or whose label is the text.
   const kept = (folder: string, repo: string | null) => !filter || [folder, repo].some((n) => n !== null && (n.toLowerCase().includes(filter) || shown(n) === values.project));
-  const sorted = <T extends Usage | Tokens>(map: Map<string, T>) => [...map].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).flatMap(([, { host, project, ...row }]) => {
+  const sorted = <T extends Usage | Tokens>(map: Map<string, T>) => [...map].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).flatMap(([, { agent, project, ...row }]) => {
     const repo = repoOf(row.session);
-    return kept(project, repo) ? [{ host, project: shown(project), repo: repo === null ? null : shown(repo), ...row }] : [];
+    return kept(project, repo) ? [{ agent, project: shown(project), repo: repo === null ? null : shown(repo), ...row }] : [];
   });
   // A reviewer's session: its first working folder is below --temp.
   const marked = <T extends { session: string }>(row: T) => ({ ...row, reviewer: below(cwds.get(row.session)?.[0]) });
@@ -465,7 +465,7 @@ async function scan(args: string[], scores: boolean) {
     schema_version: SCHEMA_VERSION,
     since: values.since === 'all' ? null : new Date(from).toISOString(),
     files: read.filter(([folder, session]) => kept(folder, repoOf(session))).length,
-    sessions: new Set([...rows.usage, ...rows.tokens].map((row) => `${row.host}\0${row.project}\0${row.session}`)).size,
+    sessions: new Set([...rows.usage, ...rows.tokens].map((row) => `${row.agent}\0${row.project}\0${row.session}`)).size,
     skipped_lines: skipped,
     ...rows,
   };
@@ -494,22 +494,22 @@ function check(value: unknown): void {
   }
 }
 
-// The table of cedarloom report: the ten most used names of each kind, with their host and errors, summed from the JSON rows alone.
+// The table of cedarloom report: the ten most used names of each kind, with their agent and errors, summed from the JSON rows alone.
 function markdown(report: { since: string | null; files: number; sessions: number; skipped_lines: number; usage: Usage[] }) {
   const scope = report.since ? `since ${report.since}` : 'all time';
   if (!report.usage.length) return `No tool, skill or subagent use in Claude Code, Codex or Antigravity transcripts (${scope}).`;
-  const totals = new Map<string, { host: Host; kind: Kind; name: string; count: number; errors: number }>();
+  const totals = new Map<string, { agent: Agent; kind: Kind; name: string; count: number; errors: number }>();
   for (const row of report.usage) {
-    const key = `${row.host}\0${row.kind}\0${row.name}`;
-    const total = totals.get(key) ?? { host: row.host, kind: row.kind, name: row.name, count: 0, errors: 0 };
+    const key = `${row.agent}\0${row.kind}\0${row.name}`;
+    const total = totals.get(key) ?? { agent: row.agent, kind: row.kind, name: row.name, count: 0, errors: 0 };
     total.count += row.count;
     total.errors += row.errors;
     totals.set(key, total);
   }
-  const lines = [`Agent usage (${scope}): ${report.sessions} sessions, ${report.files} transcript files, ${report.skipped_lines} unreadable lines skipped.`, '', '| Kind | Name | Host | Uses | Errors |', '| --- | --- | --- | --- | --- |'];
+  const lines = [`Agent usage (${scope}): ${report.sessions} sessions, ${report.files} transcript files, ${report.skipped_lines} unreadable lines skipped.`, '', '| Kind | Name | Agent | Uses | Errors |', '| --- | --- | --- | --- | --- |'];
   for (const kind of ['tool', 'skill', 'subagent'] as const) {
-    const top = [...totals.values()].filter((t) => t.kind === kind).sort((a, b) => b.count - a.count || (a.name < b.name ? -1 : a.name > b.name ? 1 : a.host < b.host ? -1 : 1)).slice(0, 10);
-    for (const t of top) lines.push(`| ${kind} | ${t.name} | ${HOST_NAMES[t.host]} | ${t.count} | ${t.errors} |`);
+    const top = [...totals.values()].filter((t) => t.kind === kind).sort((a, b) => b.count - a.count || (a.name < b.name ? -1 : a.name > b.name ? 1 : a.agent < b.agent ? -1 : 1)).slice(0, 10);
+    for (const t of top) lines.push(`| ${kind} | ${t.name} | ${AGENT_NAMES[t.agent]} | ${t.count} | ${t.errors} |`);
   }
   return lines.join('\n');
 }

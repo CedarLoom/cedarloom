@@ -23,7 +23,7 @@ export function readUsage(agents: WorkerAgent[]): AgentUsage[] {
     const read = JSON.parse(execFileSync(process.execPath, [SELF, 'usage', ...agents], { encoding: 'utf8', cwd: homedir(), env: process.env, stdio: ['ignore', 'pipe', 'ignore'], timeout: READ_MS, killSignal: 'SIGKILL', maxBuffer: 16 << 20, windowsHide: true }));
     if (Array.isArray(read) && read.length === agents.length) return read as AgentUsage[];
   } catch { /* each agent reads unknown below */ }
-  return agents.map((a) => ({ host: a, reader: 'run.mts', state: 'unknown', why: 'the usage readers failed' }));
+  return agents.map((a) => ({ agent: a, reader: 'run.mts', state: 'unknown', why: 'the usage readers failed' }));
 }
 
 if (process.argv[1] === SELF) {

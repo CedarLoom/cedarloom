@@ -24,9 +24,9 @@ function measures(events, log = [], args = [], parts = {}) {
 }
 
 // Input, output and cache writes count, cache reads do not: each row counts n tokens.
-const tokens = (host, n) => [{ host, model: 'm', account: null, subagent: false, reviewer: false, input_tokens: n - 300, output_tokens: 200, cache_creation_input_tokens: 100, cache_read_input_tokens: 5000 }];
+const tokens = (agent, n) => [{ agent, model: 'm', account: null, subagent: false, reviewer: false, input_tokens: n - 300, output_tokens: 200, cache_creation_input_tokens: 100, cache_read_input_tokens: 5000 }];
 const claimed = (issue, at) => ({ event: 'claimed', at, repo: 'acme/widget', issue, pr: null });
-const ended = (issue, job, kind, start, exitAt, outcome, t) => ({ event: 'ended', at: exitAt, repo: 'acme/widget', issue, pr: null, job, kind, start, exitAt, outcome, sessionProvider: 'plain', host: 'claude', model: 'm', effort: null, tokens: t, sessions: [], calls: null });
+const ended = (issue, job, kind, start, exitAt, outcome, t) => ({ event: 'ended', at: exitAt, repo: 'acme/widget', issue, pr: null, job, kind, start, exitAt, outcome, sessionProvider: 'plain', agent: 'claude', model: 'm', effort: null, tokens: t, sessions: [], calls: null });
 const merged = (issue, pr, opened, at, owner, questions) => ({ event: 'closed', at, repo: 'acme/widget', issue, pr, state: 'merged', pushed: opened, opened, ci: [], reviews: [], questions, owner });
 
 test('kaizen: the measures of a window with merged, failed and stopped tasks and held starts', () => {
@@ -58,7 +58,7 @@ test('kaizen: the measures of a window with merged, failed and stopped tasks and
   ]);
   assert.deepEqual(out, {
     tokensPerMerge: 3250,
-    tokensPerMergeByHost: { claude: 2250, codex: 1000 },
+    tokensPerMergeByAgent: { claude: 2250, codex: 1000 },
     merges: 2,
     mergesPerDay: 1,
     firstTryRate: 0.25,
@@ -96,7 +96,7 @@ test('kaizen: failed jobs count in tokens per merged change', () => {
 test('kaizen: an empty window prints zeros, no null', () => {
   assert.deepEqual(measures([]), {
     tokensPerMerge: 0,
-    tokensPerMergeByHost: {},
+    tokensPerMergeByAgent: {},
     merges: 0,
     mergesPerDay: 0,
     firstTryRate: 0,
@@ -200,7 +200,7 @@ test('improve files one plan, no pull request: its proposals as items, labelled 
     writeFileSync(join(home, 'failures.json'), JSON.stringify({ window: {}, failures: [{ run: 'acme/billing#3', source: 'job', repo: 'acme/billing', pr: null }] }));
     return improve(['file', join(home, 'ranked.json'), join(home, 'failures.json')], tmpdir(), home, { PATH: `${join(home, 'bin')}:${process.env.PATH}` });
   };
-  const r = run([ranked('retries', true), ranked('stale docs', true), ranked('leaks', true, 'name the billing repo of acme'), ranked('host outage', false)]);
+  const r = run([ranked('retries', true), ranked('stale docs', true), ranked('leaks', true, 'name the billing repo of acme'), ranked('agent outage', false)]);
   assert.equal(r.status, 0, r.stderr);
   const out = JSON.parse(r.stdout);
   assert.deepEqual([out.plan, out.added.map((i) => i.title), out.unfit], ['https://github.com/CedarLoom/cedarloom/issues/77', [title('retries'), title('stale docs')], [{ title: title('leaks'), why: 'not proposed: it names acme' }]]);
@@ -255,7 +255,7 @@ test('improvements report: the window\'s newest row per cause, ranked by score, 
   writeFileSync(join(home, 'state', 'cedarloom', 'improvements.jsonl'), [
     row('2026-10-20T10:00:00.000Z', 'old cause', 6),
     row('2026-11-02T10:00:00.000Z', 'stale docs', 2),
-    row('2026-11-09T10:00:00.000Z', 'host outage', 2, { proposal: false, reason: 'seen in 1 run, a proposal needs 2' }),
+    row('2026-11-09T10:00:00.000Z', 'agent outage', 2, { proposal: false, reason: 'seen in 1 run, a proposal needs 2' }),
     row('2026-11-09T10:00:00.000Z', 'retries', 6),
     row('2026-11-09T10:00:00.000Z', 'stale docs', 4),
     row('2026-11-03T10:00:00.000Z', 'Stale docs', 2),
@@ -275,7 +275,7 @@ test('improvements report: the window\'s newest row per cause, ranked by score, 
   assert.deepEqual([out.causes, out.counts], [[
     cause('retries', 6, { number: 41, url: 'https://github.com/CedarLoom/cedarloom/issues/41', state: 'closed' }),
     cause('stale docs', 4, { number: 42, url: 'https://github.com/CedarLoom/cedarloom/issues/42', state: 'open' }),
-    cause('host outage', 2, null, { proposal: false, reason: 'seen in 1 run, a proposal needs 2' }),
+    cause('agent outage', 2, null, { proposal: false, reason: 'seen in 1 run, a proposal needs 2' }),
     cause('Stale docs', 2, { number: 42, url: 'https://github.com/CedarLoom/cedarloom/issues/42', state: 'open' }),
   ], { open: 1, closed: 1 }]);
 });

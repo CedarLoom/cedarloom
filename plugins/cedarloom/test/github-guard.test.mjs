@@ -377,8 +377,8 @@ test('github guard: every other workflow dispatch stays refused', () => {
     'gh api repos/o/r/actions/workflows/snapshots.yml/dispatches -f ref=feat/x',
   ]) assert.match(run(command) ?? '', /refused a release/, command);
   assert.match(run('gh workflow run snapshots.yml --ref feat/x', { workdir: tmpdir() }) ?? '', /refused a release/);
-  // A host whose hook input does not name the shell's folder.
-  for (const host of ['codex', 'antigravity']) assert.match(run('gh workflow run snapshots.yml --ref feat/x', {}, {}, ['--host', host]) ?? '', /refused a release/, host);
+  // An agent whose hook input does not name the shell's folder.
+  for (const agent of ['codex', 'antigravity']) assert.match(run('gh workflow run snapshots.yml --ref feat/x', {}, {}, ['--agent', agent]) ?? '', /refused a release/, agent);
   assert.match(run('gh workflow run snapshots.yml --ref feat/x', {}, { GH_REPO: 'o/x' }) ?? '', /refused a release/);
   // gh picks the repository set-default named, or another remote, over origin; without origin/HEAD the default branch is unknown.
   // An origin/HEAD outside origin or on a branch gone after a rename and a prune; a remote branch named like a tag.

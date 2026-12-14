@@ -1,5 +1,5 @@
 // Usage: node config.mts [<project path> | [--repository <file>] [--repo <owner/repo>]] [--json | --get <key>]   or   node config.mts --repos   or
-// node config.mts --schema   or   node config.mts [<project path>] --hook [--host <host>]
+// node config.mts --schema   or   node config.mts [<project path>] --hook [--agent <agent>]
 // Resolves CedarLoom's config key by key, each layer over the one before: the defaults (models.json beside this file), the user
 // config, its repos["<owner/repo>"] section (the local config) and the project config: <project path>/cedarloom.json, or the
 // --repository file (- for stdin). The project's owner/repo comes from its origin, or from --repo. Prints each model role with the
@@ -7,8 +7,8 @@
 // --get <key> prints one value of the --json object, key a dotted path of its object keys (trustedAuthors, readyIssues.label; a
 // list's items are no keys): a string or number as is, a list one item per line, an object as JSON; a key it lacks exits 2. With --hook, it prints the
 // SessionStart hook's JSON: a refused user config or project config is named in one warning and left out, and the other layers apply.
-// --host (claude, codex, antigravity or opencode) names the models the hook's host runs: a graded role's row on that host, else its
-// first candidate there, and each reviewer as pickReviewer() picks it; the hook adds that host's notes (providers/agent/<host>-notes.md).
+// --agent (claude, codex, antigravity or opencode) names the models the hook's agent runs: a graded role's row on that agent, else its
+// first candidate there, and each reviewer as pickReviewer() picks it; the hook adds that agent's notes (providers/agent/<agent>-notes.md).
 // --schema prints one JSON Schema of every key of the three layers, with the scopes and effects of each (configSchema).
 import { execFileSync } from 'node:child_process';
 import { closeSync, constants, existsSync, fstatSync, lstatSync, openSync, readFileSync, readSync, realpathSync } from 'node:fs';
@@ -1052,7 +1052,7 @@ export function pickReviewer(r: Role, agent: Agent, grades: Grades, read: (agent
   const [first, ...others] = [...(row ? [candidate({ ...row, agent })] : []), ...r.candidates.filter((c) => c.agent !== agent && c.run)];
   if (!first || !others.length || !(WORKERS as string[]).includes(first.agent)) return first;
   const runnable = [first, ...others] as UsageCandidate[];
-  const usage: Usage = { state: 'on', hosts: read([...new Set(runnable.map((c) => c.agent))]) };
+  const usage: Usage = { state: 'on', agents: read([...new Set(runnable.map((c) => c.agent))]) };
   const lead = routed(runnable, { graded: true, critical: false, usage, started: {} })[0] as Candidate;
   const base = roomOf(usage, first as UsageCandidate);
   return lead !== first || base === null ? lead : (others.find((c) => roomOf(usage, c as UsageCandidate) === base) ?? first);
@@ -1329,9 +1329,9 @@ export function modelLine(result: Omit<Facts, 'trustedAuthors'>, agent: Agent, r
     const got = read(agents.filter((h) => !readings.has(h)));
     if (!got) {
       unread = true;
-      return agents.map((h): AgentUsage => ({ host: h, reader: 'none', state: 'unknown', why: 'not read' }));
+      return agents.map((h): AgentUsage => ({ agent: h, reader: 'none', state: 'unknown', why: 'not read' }));
     }
-    for (const h of got) readings.set(h.host, h);
+    for (const h of got) readings.set(h.agent, h);
     return agents.map((h) => readings.get(h) as AgentUsage);
   };
   const runs = (r: Reviewer) => {
@@ -1361,7 +1361,7 @@ const ASK_RULES: Record<OwnerAsk, string> = {
 // pick needing an agent the reading lacks is left open.
 export function configFacts(result: Facts, agent: Agent, usage: Usage): string {
   const read = (agents: UsageCandidate['agent'][]) => {
-    const got = agents.map((h) => (usage.state === 'on' ? usage.hosts.find((u) => u.host === h) : undefined));
+    const got = agents.map((h) => (usage.state === 'on' ? usage.agents.find((u) => u.agent === h) : undefined));
     return got.every((u) => u !== undefined) ? got : null;
   };
   const reviewer = (r: Reviewer) => ('candidates' in r
@@ -1446,16 +1446,16 @@ function printRepos(usage: string, alone: boolean) {
 function main() {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
-    options: { repository: { type: 'string' }, repo: { type: 'string' }, repos: { type: 'boolean' }, schema: { type: 'boolean' }, json: { type: 'boolean' }, get: { type: 'string' }, hook: { type: 'boolean' }, host: { type: 'string', default: 'claude' } },
+    options: { repository: { type: 'string' }, repo: { type: 'string' }, repos: { type: 'boolean' }, schema: { type: 'boolean' }, json: { type: 'boolean' }, get: { type: 'string' }, hook: { type: 'boolean' }, agent: { type: 'string', default: 'claude' } },
   });
-  const { repository, repo, repos, schema, json, get, hook, host } = values;
-  const usage = 'usage: node config.mts [<project path> | [--repository <file>] [--repo <owner/repo>]] [--json | --get <key>] | node config.mts --repos | node config.mts --schema | node config.mts [<project path>] --hook [--host claude|codex|antigravity|opencode]\n<key>: a dotted path into the --json object, such as trustedAuthors or readyIssues.label\n--repos: stdin holds { "<owner/repo>": <its cedarloom.json text or null> }';
+  const { repository, repo, repos, schema, json, get, hook, agent: name } = values;
+  const usage = 'usage: node config.mts [<project path> | [--repository <file>] [--repo <owner/repo>]] [--json | --get <key>] | node config.mts --repos | node config.mts --schema | node config.mts [<project path>] --hook [--agent claude|codex|antigravity|opencode]\n<key>: a dotted path into the --json object, such as trustedAuthors or readyIssues.label\n--repos: stdin holds { "<owner/repo>": <its cedarloom.json text or null> }';
   if (schema) {
     if (process.argv.length > 3) throw new Refused(`--schema: takes no other argument\n${usage}`);
     return console.log(JSON.stringify(configSchema(), null, 2));
   }
-  if (repos) return printRepos(usage, !positionals.length && repository === undefined && repo === undefined && !json && get === undefined && !hook && host === 'claude');
-  if (positionals.length > 1 || ((repository !== undefined || repo !== undefined) && positionals.length) || (json && get !== undefined) || (hook && (repository !== undefined || repo !== undefined || json || get !== undefined)) || !AGENTS.includes(host as Agent) || (!hook && host !== 'claude')) throw new Refused(usage);
+  if (repos) return printRepos(usage, !positionals.length && repository === undefined && repo === undefined && !json && get === undefined && !hook && name === 'claude');
+  if (positionals.length > 1 || ((repository !== undefined || repo !== undefined) && positionals.length) || (json && get !== undefined) || (hook && (repository !== undefined || repo !== undefined || json || get !== undefined)) || !AGENTS.includes(name as Agent) || (!hook && name !== 'claude')) throw new Refused(usage);
   if (repo !== undefined && !REPO_NAME.test(repo)) throw new Refused(`--repo: must name a repository as owner/repo\n${usage}`);
   // The repository: --repo, else the project folder's origin, so ownerAsk and limits show for the folder config show runs in.
   const project = positionals[0] ?? null;
@@ -1463,9 +1463,9 @@ function main() {
   const { result, warnings } = hook ? leftOut(lookup.project ?? '.', process.env, true) : { result: resolveConfig({ ...lookup, listAgents: true }), warnings: [] };
   if (hook) {
     // Claude Code shows systemMessage to the user as a warning, not as a hook failure.
-    const roles = modelLine(result, host as Agent);
-    // The host notes: what differs per host, which the shared rules, skills and agents leave out.
-    const notes = readFileSync(fileURLToPath(new URL(`../../providers/agent/${host}-notes.md`, import.meta.url)), 'utf8').trim();
+    const roles = modelLine(result, name as Agent);
+    // The agent notes: what differs per agent, which the shared rules, skills and agents leave out.
+    const notes = readFileSync(fileURLToPath(new URL(`../../providers/agent/${name}-notes.md`, import.meta.url)), 'utf8').trim();
     const additionalContext = [...warnings.map(({ layer }) => `CedarLoom config: the ${layer} config was refused and left out.`), roles, notes].join('\n');
     const messages = [...warnings.map(({ shown }) => shown), ...result.errors.map((e) => `CedarLoom config: ${e}`), ...(result.ignored.length ? [ignoredLine(result)] : [])];
     return console.log(JSON.stringify({ ...(messages.length ? { systemMessage: messages.join('\n') } : {}), hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext } }));

@@ -29,7 +29,7 @@ const plugin: Plugin = JSON.parse(readFileSync(new URL('opencode/plugin.json', r
 const warn = (line: string) => process.stderr.write(`${line}\n`);
 
 // A hook script's run with input in folder: its stdout parsed, its stderr passed on; a failure rejects. OpenCode runs plugins in its
-// own process, so the scripts run under the node of PATH, as on the other hosts, and without blocking that process.
+// own process, so the scripts run under the node of PATH, as on the other agents, and without blocking that process.
 function runScript([script, ...args]: Script['args'], input: object, folder: string): Promise<Output> {
   return new Promise((resolve, reject) => {
     const node = program('node');
@@ -111,7 +111,7 @@ if (isMain()) {
     if (flag !== '--away') throw new Error('usage: node hooks/opencode.mts --away [<span>|off]');
     // A person loads the skill, so the input reads as attended, as the question switch reads every OpenCode session.
     const input = { hook_event_name: 'UserPromptExpansion', command_name: 'cedarloom:away', command_args: args.join(' '), cwd: process.cwd(), permission_mode: 'default' };
-    const line = (await runScript(['hooks/ask/ask.mts', '--host', 'opencode'], input, process.cwd())).hookSpecificOutput?.additionalContext;
+    const line = (await runScript(['hooks/ask/ask.mts', '--agent', 'opencode'], input, process.cwd())).hookSpecificOutput?.additionalContext;
     process.stdout.write(`${line ?? 'The away command changed nothing: the away feature is off.'}\n`);
   } catch (error) {
     process.stderr.write(`cedarloom: the away command failed (${(error as Error).message}); nothing changed.\n`);

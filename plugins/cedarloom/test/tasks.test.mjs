@@ -13,7 +13,7 @@ const SCAN = fileURLToPath(new URL('../scan.mts', import.meta.url));
 const t = (hhmm) => `2026-12-01T${hhmm}:00.000Z`;
 
 test('tasks: one record per task from its queue to its merge, a pull request\'s events joined to its issue\'s, --since leaving out older ends', () => {
-  const tokens = [{ host: 'claude', model: 'claude-opus-5-5', account: 'ba36a4edd92d', subagent: false, input_tokens: 100, output_tokens: 10, cache_creation_input_tokens: 5, cache_read_input_tokens: 1000 }];
+  const tokens = [{ agent: 'claude', model: 'claude-opus-5-5', account: 'ba36a4edd92d', subagent: false, input_tokens: 100, output_tokens: 10, cache_creation_input_tokens: 5, cache_read_input_tokens: 1000 }];
   const run = (sha, created, updated, conclusion, status = 'completed') => ({ head_sha: sha, created_at: `2026-12-01T${created}:00Z`, updated_at: `2026-12-01T${updated}:00Z`, status, conclusion });
   const text = (kind, at, body, state) => ({ kind, author: 'someone', association: 'OWNER', body, at: `2026-12-01T${at}:00Z`, ...(state ? { state } : {}) });
   const label = (event, name, at) => ({ event, label: name, at: `2026-12-01T${at}:00Z` });
@@ -34,18 +34,18 @@ test('tasks: one record per task from its queue to its merge, a pull request\'s 
   const events = [
     { event: 'queued', at: t('09:00'), repo: 'o/r', issue: 5, pr: null },
     { event: 'claimed', at: t('10:00'), repo: 'o/r', issue: 5, pr: null },
-    { event: 'ended', at: t('11:00'), repo: 'o/r', issue: 5, pr: 9, job: 'b1', kind: 'build', start: t('10:00'), outcome: null, sessionProvider: 'plain', host: null, effort: null, tokens },
-    { event: 'ended', at: t('13:00'), repo: 'o/r', issue: null, pr: 9, job: 'f1', kind: 'follow-up', start: t('12:30'), outcome: null, sessionProvider: 'plain', host: 'codex', effort: null, tokens: 'unreadable' },
+    { event: 'ended', at: t('11:00'), repo: 'o/r', issue: 5, pr: 9, job: 'b1', kind: 'build', start: t('10:00'), outcome: null, sessionProvider: 'plain', agent: null, effort: null, tokens },
+    { event: 'ended', at: t('13:00'), repo: 'o/r', issue: null, pr: 9, job: 'f1', kind: 'follow-up', start: t('12:30'), outcome: null, sessionProvider: 'plain', agent: 'codex', effort: null, tokens: 'unreadable' },
     closed,
     // Issue 6's pull request closed unmerged, then a new claim's worker failed: that attempt decides.
     { ...closing({ repo: 'o/r', issue: 6, pr: 12, state: 'closed', opened: '2026-12-01T08:00:00Z', at: '2026-12-01T09:00:00Z', runs: [], texts: [], labels: [] }) },
     { event: 'claimed', at: t('10:00'), repo: 'o/r', issue: 6, pr: null },
-    { event: 'ended', at: t('12:00'), repo: 'o/r', issue: 6, pr: null, job: 'b2', kind: 'build', start: t('10:00'), outcome: 'failed', sessionProvider: 'plain', host: 'claude', tokens: 'unreadable' },
+    { event: 'ended', at: t('12:00'), repo: 'o/r', issue: 6, pr: null, job: 'b2', kind: 'build', start: t('10:00'), outcome: 'failed', sessionProvider: 'plain', agent: 'claude', tokens: 'unreadable' },
     // Issue 7's worker failed, then the owner's retry claimed it again: the task is open again.
-    { event: 'ended', at: t('11:00'), repo: 'o/r', issue: 7, pr: null, job: 'b3', kind: 'build', start: t('09:30'), outcome: 'failed', sessionProvider: 'plain', host: 'claude', tokens: 'unreadable' },
+    { event: 'ended', at: t('11:00'), repo: 'o/r', issue: 7, pr: null, job: 'b3', kind: 'build', start: t('09:30'), outcome: 'failed', sessionProvider: 'plain', agent: 'claude', tokens: 'unreadable' },
     { event: 'claimed', at: t('13:00'), repo: 'o/r', issue: 7, pr: null },
     // A fix worker without an issue or pull request is a task of its own, which ended before --since.
-    { event: 'ended', at: '2026-11-01T10:00:00.000Z', repo: 'o/r', issue: null, pr: null, job: 'x1', kind: 'fix', start: '2026-11-01T09:00:00.000Z', outcome: 'failed', sessionProvider: 'plain', host: 'claude', tokens: 'unreadable' },
+    { event: 'ended', at: '2026-11-01T10:00:00.000Z', repo: 'o/r', issue: null, pr: null, job: 'x1', kind: 'fix', start: '2026-11-01T09:00:00.000Z', outcome: 'failed', sessionProvider: 'plain', agent: 'claude', tokens: 'unreadable' },
   ];
   const state = mkdtempSync(join(tmpdir(), 'tasks-'));
   mkdirSync(join(state, 'cedarloom', 'watcher'), { recursive: true });
@@ -71,8 +71,8 @@ test('tasks: one record per task from its queue to its merge, a pull request\'s 
     },
     counts: { ciRed: 1, ciGreen: 1, findings: { blocking: 1, important: 1, minor: 1 }, followUps: 1, conflicts: 0, questions: 1 },
     jobs: [
-      { job: 'b1', kind: 'build', start: t('10:00'), end: t('11:00'), outcome: null, sessionProvider: 'plain', host: null, effort: null, version: null, tokens, reason: null, waits: null, ownerWaits: [] },
-      { job: 'f1', kind: 'follow-up', start: t('12:30'), end: t('13:00'), outcome: null, sessionProvider: 'plain', host: 'codex', effort: null, version: null, tokens: null, reason: null, waits: null, ownerWaits: [] },
+      { job: 'b1', kind: 'build', start: t('10:00'), end: t('11:00'), outcome: null, sessionProvider: 'plain', agent: null, effort: null, version: null, tokens, reason: null, waits: null, ownerWaits: [] },
+      { job: 'f1', kind: 'follow-up', start: t('12:30'), end: t('13:00'), outcome: null, sessionProvider: 'plain', agent: 'codex', effort: null, version: null, tokens: null, reason: null, waits: null, ownerWaits: [] },
     ],
     // Merged 40, first CI red 0 of 10, one round 6.67 of 10, three owner touches 0 of 10, 2.5 hours to merge 9.38 of 10 (from the
     // claim, less 60 minutes on the owner and 30 in CI); the follow-up's tokens and both jobs' calls unknown, so tokens and efficiency
@@ -86,14 +86,14 @@ test('tasks: one record per task from its queue to its merge, a pull request\'s 
 });
 
 test('tasks: a fix job that stopped at its usage limit before its pull request and the run that continued it are one task', () => {
-  const end = (job, at, pr, outcome, first) => ({ event: 'ended', at: t(at), repo: 'o/r', issue: null, pr, job, kind: 'fix', start: t('09:00'), outcome, sessionProvider: 'plain', host: 'claude', tokens: 'unreadable', ...(first ? { first } : {}) });
+  const end = (job, at, pr, outcome, first) => ({ event: 'ended', at: t(at), repo: 'o/r', issue: null, pr, job, kind: 'fix', start: t('09:00'), outcome, sessionProvider: 'plain', agent: 'claude', tokens: 'unreadable', ...(first ? { first } : {}) });
   const closed = closing({ repo: 'o/r', issue: null, pr: 15, state: 'merged', opened: '2026-12-01T11:00:00Z', at: '2026-12-01T12:00:00Z', runs: [], texts: [], labels: [] });
   const tasks = fold([end('a', '10:00', null, 'limit'), end('b', '11:30', 15, null, 'a'), closed]);
   assert.deepEqual(tasks.map((k) => [k.pr, k.outcome, k.jobs.map((j) => j.outcome)]), [[15, 'merged', ['limit', null]]]);
 });
 
 test('tasks: the ended event of a scheduled run, or of a kind no worker has, joins no task', () => {
-  const end = (job, kind, issue) => ({ event: 'ended', at: t('10:00'), repo: 'o/r', issue, pr: null, job, kind, start: t('09:00'), outcome: null, sessionProvider: 'plain', host: 'claude', model: 'opus', effort: 'high', tokens: 'unreadable', sessions: 'unreadable' });
+  const end = (job, kind, issue) => ({ event: 'ended', at: t('10:00'), repo: 'o/r', issue, pr: null, job, kind, start: t('09:00'), outcome: null, sessionProvider: 'plain', agent: 'claude', model: 'opus', effort: 'high', tokens: 'unreadable', sessions: 'unreadable' });
   const tasks = fold([{ event: 'claimed', at: t('09:00'), repo: 'o/r', issue: 3, pr: null }, end('r1', 'schedule', 3), end('x1', 'other', null)]);
   assert.deepEqual(tasks.map((k) => [k.issue, k.jobs.length]), [[3, 0]]);
 });
@@ -101,8 +101,8 @@ test('tasks: the ended event of a scheduled run, or of a kind no worker has, joi
 // Issue n's task: one build worker from 10:00 to 11:00 with its tokens (input only) and calls, its pull request merged at 11:00 with no
 // CI round, so merged, rounds, owner touches and time each earn their whole weight.
 const merged = (n, input, calls) => [
-  { event: 'ended', at: t('11:00'), repo: 'o/r', issue: n, pr: 100 + n, job: `b${n}`, kind: 'build', start: t('10:00'), outcome: null, sessionProvider: 'plain', host: 'claude', model: 'opus', effort: 'high', sessions: [], calls,
-    tokens: input === null ? null : [{ host: 'claude', model: 'opus', account: null, subagent: false, input_tokens: input, output_tokens: 0, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 }] },
+  { event: 'ended', at: t('11:00'), repo: 'o/r', issue: n, pr: 100 + n, job: `b${n}`, kind: 'build', start: t('10:00'), outcome: null, sessionProvider: 'plain', agent: 'claude', model: 'opus', effort: 'high', sessions: [], calls,
+    tokens: input === null ? null : [{ agent: 'claude', model: 'opus', account: null, subagent: false, input_tokens: input, output_tokens: 0, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 }] },
   closing({ repo: 'o/r', issue: n, pr: 100 + n, state: 'merged', opened: '2026-12-01T10:30:00Z', at: '2026-12-01T11:00:00Z', runs: [], texts: [], labels: [] }),
 ];
 
@@ -151,13 +151,13 @@ test('tasks: with the scores switch off, the scan counts no repeated tool calls 
 });
 
 test('tasks: a build span ends at exitAt, when the worker exited, not when the watcher found it', () => {
-  const ended = { event: 'ended', at: t('11:00'), repo: 'o/r', issue: 8, pr: null, job: 'b8', kind: 'build', start: t('10:00'), exitAt: t('10:40'), outcome: 'failed', sessionProvider: 'plain', host: 'claude', model: 'opus', effort: 'high', tokens: 'unreadable', sessions: 'unreadable', calls: null };
+  const ended = { event: 'ended', at: t('11:00'), repo: 'o/r', issue: 8, pr: null, job: 'b8', kind: 'build', start: t('10:00'), exitAt: t('10:40'), outcome: 'failed', sessionProvider: 'plain', agent: 'claude', model: 'opus', effort: 'high', tokens: 'unreadable', sessions: 'unreadable', calls: null };
   assert.equal(fold([ended])[0].phases.build.end, t('10:40'));
 });
 
 test('tasks: a task counts its cache reads apart and sums subagent rows apart from main sessions', () => {
-  const row = (subagent, input, output, write, read) => ({ host: 'claude', model: 'opus', account: null, subagent, input_tokens: input, output_tokens: output, cache_creation_input_tokens: write, cache_read_input_tokens: read });
-  const end = (job, tokens) => ({ event: 'ended', at: t('11:00'), repo: 'o/r', issue: 4, pr: null, job, kind: 'build', start: t('10:00'), outcome: 'failed', sessionProvider: 'plain', host: 'claude', model: 'opus', effort: 'high', tokens, sessions: [], calls: null });
+  const row = (subagent, input, output, write, read) => ({ agent: 'claude', model: 'opus', account: null, subagent, input_tokens: input, output_tokens: output, cache_creation_input_tokens: write, cache_read_input_tokens: read });
+  const end = (job, tokens) => ({ event: 'ended', at: t('11:00'), repo: 'o/r', issue: 4, pr: null, job, kind: 'build', start: t('10:00'), outcome: 'failed', sessionProvider: 'plain', agent: 'claude', model: 'opus', effort: 'high', tokens, sessions: [], calls: null });
   const [task] = fold([end('b1', [row(false, 100, 20, 5, 3000), row(true, 40, 8, 2, 900)]), end('b2', [row(true, 10, 1, 0, 100)])]);
   assert.deepEqual(tokenParts(task), { main: 125, subagents: 61, cacheReads: 4000 });
 });
@@ -178,12 +178,12 @@ test('tasks: ended reason: a job that failed, stopped or was capped records why,
     [{ pr: 7 }, null, gaveUp('Done: checks green, handed to the watcher.'), null],
     [{}, 'question', { status: 'done', result: { question: 'Which file?', reason: null } }, null],
   ]) assert.deepEqual(reasonOf(job, outcome, s), reason, JSON.stringify({ job, outcome }));
-  const ended = { event: 'ended', at: t('11:00'), repo: 'o/r', issue: 8, pr: null, job: 'b8', kind: 'build', start: t('10:00'), exitAt: null, outcome: 'failed', sessionProvider: 'plain', host: 'claude', model: 'opus', effort: 'high', tokens: 'unreadable', sessions: 'unreadable', calls: null, reason: { class: 'no result', text: 'the worker ended without .cedarloom/result.json' } };
+  const ended = { event: 'ended', at: t('11:00'), repo: 'o/r', issue: 8, pr: null, job: 'b8', kind: 'build', start: t('10:00'), exitAt: null, outcome: 'failed', sessionProvider: 'plain', agent: 'claude', model: 'opus', effort: 'high', tokens: 'unreadable', sessions: 'unreadable', calls: null, reason: { class: 'no result', text: 'the worker ended without .cedarloom/result.json' } };
   assert.deepEqual(fold([ended])[0].jobs[0].reason, { class: 'no result', text: 'the worker ended without .cedarloom/result.json' });
 });
 
 test('tasks: job effort: a task record\'s job lists the effort and the CedarLoom version of its ended event', () => {
-  const ended = { event: 'ended', at: t('11:00'), repo: 'o/r', issue: 8, pr: null, job: 'b8', kind: 'build', start: t('10:00'), exitAt: null, outcome: 'failed', sessionProvider: 'plain', host: 'claude', model: 'opus', effort: 'high', version: '0.37.0', tokens: 'unreadable', sessions: 'unreadable', calls: null };
+  const ended = { event: 'ended', at: t('11:00'), repo: 'o/r', issue: 8, pr: null, job: 'b8', kind: 'build', start: t('10:00'), exitAt: null, outcome: 'failed', sessionProvider: 'plain', agent: 'claude', model: 'opus', effort: 'high', version: '0.37.0', tokens: 'unreadable', sessions: 'unreadable', calls: null };
   const [job] = fold([ended])[0].jobs;
   assert.deepEqual([job.effort, job.version], ['high', '0.37.0']);
 });
@@ -199,7 +199,7 @@ test('tasks: task waits: tasks --json gives a task\'s hours queued, on the owner
   const events = [
     { event: 'queued', at: t('08:00'), repo: 'o/r', issue: 5, pr: null },
     { event: 'claimed', at: t('10:00'), repo: 'o/r', issue: 5, pr: null },
-    { event: 'ended', at: t('12:05'), repo: 'o/r', issue: 5, pr: 9, job: 'b1', kind: 'build', start: t('10:00'), exitAt: t('12:00'), active: 20, waits: { owner: 45, limit: 30, unwatched: 15, ci: 10 }, ownerWaits: [{ from: at('10:45'), to: at('11:30') }], outcome: null, sessionProvider: 'plain', host: 'claude', model: 'opus', effort: 'high', tokens: 'unreadable', sessions: 'unreadable', calls: null },
+    { event: 'ended', at: t('12:05'), repo: 'o/r', issue: 5, pr: 9, job: 'b1', kind: 'build', start: t('10:00'), exitAt: t('12:00'), active: 20, waits: { owner: 45, limit: 30, unwatched: 15, ci: 10 }, ownerWaits: [{ from: at('10:45'), to: at('11:30') }], outcome: null, sessionProvider: 'plain', agent: 'claude', model: 'opus', effort: 'high', tokens: 'unreadable', sessions: 'unreadable', calls: null },
     closed,
   ];
   const state = mkdtempSync(join(tmpdir(), 'tasks-waits-'));
@@ -214,7 +214,7 @@ test('tasks: task waits: tasks --json gives a task\'s hours queued, on the owner
 
 test('tasks: owner wait overlap: a job\'s owner wait counts in full where a needs-owner span in its run does not cover it at the same time', () => {
   // The worker waited for the owner from 10:00 to 11:00 without the label; the owner set needs-owner from 12:00 to 13:00.
-  const ended = { event: 'ended', at: t('13:30'), repo: 'o/r', issue: 4, pr: 8, job: 'b4', kind: 'build', start: t('09:00'), exitAt: t('13:30'), active: 150, waits: { owner: 60, limit: 0, unwatched: 0, ci: 0 }, ownerWaits: [{ from: t('10:00'), to: t('11:00') }], outcome: null, sessionProvider: 'plain', host: 'claude', model: 'opus', effort: 'high', tokens: 'unreadable', sessions: 'unreadable', calls: null };
+  const ended = { event: 'ended', at: t('13:30'), repo: 'o/r', issue: 4, pr: 8, job: 'b4', kind: 'build', start: t('09:00'), exitAt: t('13:30'), active: 150, waits: { owner: 60, limit: 0, unwatched: 0, ci: 0 }, ownerWaits: [{ from: t('10:00'), to: t('11:00') }], outcome: null, sessionProvider: 'plain', agent: 'claude', model: 'opus', effort: 'high', tokens: 'unreadable', sessions: 'unreadable', calls: null };
   const closed = closing({ repo: 'o/r', issue: 4, pr: 8, state: 'merged', opened: t('09:30'), at: t('14:00'), runs: [], texts: [], labels: [{ event: 'labeled', label: 'needs-owner', at: t('12:00') }, { event: 'unlabeled', label: 'needs-owner', at: t('13:00') }] });
   const [task] = fold([{ event: 'claimed', at: t('09:00'), repo: 'o/r', issue: 4, pr: null }, ended, closed]);
   assert.equal(waits(task, t('14:00')).owner, 2);
@@ -222,7 +222,7 @@ test('tasks: owner wait overlap: a job\'s owner wait counts in full where a need
 
 test('tasks: score waits once: a job\'s owner wait during a CI round leaves that hour out of the time to merge once', () => {
   // Claimed 09:00, merged 14:00; the worker waited for the owner from 10:00 to 11:00, without the label, while CI ran.
-  const ended = { event: 'ended', at: t('13:30'), repo: 'o/r', issue: 3, pr: 6, job: 'b3', kind: 'build', start: t('09:00'), exitAt: t('13:30'), active: 210, waits: { owner: 60, limit: 0, unwatched: 0, ci: 0 }, ownerWaits: [{ from: t('10:00'), to: t('11:00') }], outcome: null, sessionProvider: 'plain', host: 'claude', model: 'opus', effort: 'high', tokens: 'unreadable', sessions: 'unreadable', calls: null };
+  const ended = { event: 'ended', at: t('13:30'), repo: 'o/r', issue: 3, pr: 6, job: 'b3', kind: 'build', start: t('09:00'), exitAt: t('13:30'), active: 210, waits: { owner: 60, limit: 0, unwatched: 0, ci: 0 }, ownerWaits: [{ from: t('10:00'), to: t('11:00') }], outcome: null, sessionProvider: 'plain', agent: 'claude', model: 'opus', effort: 'high', tokens: 'unreadable', sessions: 'unreadable', calls: null };
   const closed = closing({ repo: 'o/r', issue: 3, pr: 6, state: 'merged', opened: t('09:50'), at: t('14:00'), runs: [{ head_sha: 'a', created_at: t('10:00'), updated_at: t('11:00'), status: 'completed', conclusion: 'success' }], texts: [], labels: [] });
   const tasks = fold([{ event: 'claimed', at: t('09:00'), repo: 'o/r', issue: 3, pr: null }, ended, closed]);
   // Merged 40, first CI green 10, rounds 10, owner touches 10, 4 hours to merge 8.75 of 10; tokens and efficiency left out: of 80.
@@ -234,7 +234,7 @@ test('tasks: score leaves out waits: a task that queued a day and whose worker w
   const task = (n, queued, end, owner) => [
     ...(queued ? [{ event: 'queued', at: day(1, '08:00'), repo: 'o/r', issue: n, pr: null }] : []),
     { event: 'claimed', at: day(2, '08:00'), repo: 'o/r', issue: n, pr: null },
-    { event: 'ended', at: end, repo: 'o/r', issue: n, pr: 100 + n, job: `b${n}`, kind: 'build', start: day(2, '08:00'), exitAt: end, active: 60, waits: { owner: owner ? 1440 : 0, limit: 0, unwatched: 0, ci: 0 }, ownerWaits: owner ? [{ from: day(2, '08:30'), to: day(3, '08:30') }] : [], outcome: null, sessionProvider: 'plain', host: 'claude', model: 'opus', effort: 'high', tokens: 'unreadable', sessions: 'unreadable', calls: null },
+    { event: 'ended', at: end, repo: 'o/r', issue: n, pr: 100 + n, job: `b${n}`, kind: 'build', start: day(2, '08:00'), exitAt: end, active: 60, waits: { owner: owner ? 1440 : 0, limit: 0, unwatched: 0, ci: 0 }, ownerWaits: owner ? [{ from: day(2, '08:30'), to: day(3, '08:30') }] : [], outcome: null, sessionProvider: 'plain', agent: 'claude', model: 'opus', effort: 'high', tokens: 'unreadable', sessions: 'unreadable', calls: null },
     closing({ repo: 'o/r', issue: n, pr: 100 + n, state: 'merged', opened: end, at: new Date(Date.parse(end) + 30 * 60_000).toISOString(), runs: [], texts: [], labels: [] }),
   ];
   const tasks = fold([...task(1, true, day(3, '09:00'), true), ...task(2, false, day(2, '09:00'), false)]);

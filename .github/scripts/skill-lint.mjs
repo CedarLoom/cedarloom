@@ -16,7 +16,7 @@ const message = (base) => (f) => `${join(base, f.file)}${f.line === null ? '' : 
 // The dead links and anchors of Markdown files under base.
 const deadLinks = (base, files) => refFindings(base, loadConfig(root), files.map((f) => relative(base, f).split(sep).join('/'))).filter((f) => f.level === 'error').map(message(base));
 
-// shortcut: CedarLoom's own front matter stays a strict subset of YAML that host-files.mjs and skills-doc.mjs read as plain text:
+// shortcut: CedarLoom's own front matter stays a strict subset of YAML that agent-files.mjs and skills-doc.mjs read as plain text:
 // no nested, list or multi-line value apart from the metadata map. Lift it once those read YAML.
 const nested = (file, fm) => Object.entries(fm.fields).filter(([key, raw]) => (key !== 'metadata' && fm.blocks[key]) || (typeof raw === 'string' && /^[[{|>]/.test(raw)))
   .map(([key]) => `${file}: front matter ${key}: nested, list and multi-line values are not supported`);

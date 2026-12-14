@@ -160,12 +160,12 @@ test('mishap lock: add and status wait while the cause file is locked, then both
   assert.deepEqual(readdirSync(folder), ['flaky-test.md']);
 });
 
-test('mishap detect: the detectors record three failed ends in a row of one host and model, one job red on three pull requests within 7 days and held starts of no reason class, each once under its own date', () => {
+test('mishap detect: the detectors record three failed ends in a row of one agent and model, one job red on three pull requests within 7 days and held starts of no reason class, each once under its own date', () => {
   const root = mkdtempSync(join(tmpdir(), 'mishap-'));
   const env = { ...process.env, XDG_STATE_HOME: join(root, 'state'), XDG_CONFIG_HOME: join(root, 'config') };
   const watcher = join(root, 'state', 'cedarloom', 'watcher');
   mkdirSync(watcher, { recursive: true });
-  const end = (at, host, model, outcome, issue) => JSON.stringify({ event: 'ended', at, repo: 'o/r', issue, pr: null, host, model, outcome });
+  const end = (at, agent, model, outcome, issue) => JSON.stringify({ event: 'ended', at, repo: 'o/r', issue, pr: null, agent, model, outcome });
   // gemini fails three times in a row; claude's row of failures breaks at a done end.
   writeFileSync(join(watcher, 'tasks.jsonl'), [
     end('2026-11-01T01:00:00.000Z', 'gemini', 'g-pro', 'failed', 1),

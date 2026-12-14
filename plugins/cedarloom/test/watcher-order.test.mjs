@@ -194,8 +194,8 @@ test('watcher critical issue: a ready issue of Risk: critical waits alone while 
   writeFileSync(join(root, 'issues-hi.json'), `[${issue(2, [], '2026-11-01T00:00:00Z', body('**critical**'))},${issue(3, [], '2026-11-02T00:00:00Z', body('elevated'))}]`);
   try {
     const { lines } = run();
-    assert.deepEqual(JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8')).filter((j) => j.ready).map((j) => [j.issue, j.host]), [[3, 'antigravity']]);
-    assert.ok(lines.some((l) => l.startsWith('o/hi#2: not picked: critical work waits for the first build candidate: no host starts: claude at its usage limit')), lines.join('\n'));
+    assert.deepEqual(JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8')).filter((j) => j.ready).map((j) => [j.issue, j.agent]), [[3, 'antigravity']]);
+    assert.ok(lines.some((l) => l.startsWith('o/hi#2: not picked: critical work waits for the first build candidate: no agent starts: claude at its usage limit')), lines.join('\n'));
   } finally { rmSync(join(root, 'issues-hi.json')); rmSync(join(dir, 'limits.json')); }
 });
 
@@ -206,7 +206,7 @@ test('watcher critical issue: a critical issue starts on the first build candida
   writeFileSync(join(root, 'issues-hi.json'), `[${issue(2, [], '2026-11-01T00:00:00Z', `${SPEC}\nRisk: critical\n`)}]`);
   try {
     run();
-    assert.deepEqual(JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8')).filter((j) => j.ready).map((j) => [j.issue, j.host]), [[2, 'claude']]);
+    assert.deepEqual(JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8')).filter((j) => j.ready).map((j) => [j.issue, j.agent]), [[2, 'claude']]);
   } finally { rmSync(join(root, 'issues-hi.json')); }
 });
 

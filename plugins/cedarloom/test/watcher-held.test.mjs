@@ -76,17 +76,17 @@ test('watcher held follow-up: a follow-up for review threads that waits for room
   assert.ok(!second.gh.includes('pr comment'), second.gh);
 });
 
-test('watcher held follow-up: a no-result pause holds a host whose last three workers ended without a result or pull request', () => {
+test('watcher held follow-up: a no-result pause holds an agent whose last three workers ended without a result or pull request', () => {
   writeFileSync(comments, '');
-  const crashed = [1, 2, 3].map((n) => ({ job: `crash-${n}`, sessionProvider: providerScript, repo: 'o/x', branch: `feat/${n}-y`, issue: n, host: 'claude', model: 'opus', started: '2026-12-09T00:00:00Z' }));
+  const crashed = [1, 2, 3].map((n) => ({ job: `crash-${n}`, sessionProvider: providerScript, repo: 'o/x', branch: `feat/${n}-y`, issue: n, agent: 'claude', model: 'opus', started: '2026-12-09T00:00:00Z' }));
   writeFileSync(join(dir, 'jobs.json'), JSON.stringify([busy, ...crashed]));
   const { lines } = run();
-  assert.ok(lines.some((l) => /^o\/a#1: follow-up held: no host starts: claude after 3 workers in a row without a result until /.test(l)), lines.join('\n'));
+  assert.ok(lines.some((l) => /^o\/a#1: follow-up held: no agent starts: claude after 3 workers in a row without a result until /.test(l)), lines.join('\n'));
 });
 
 test('watcher held follow-up: a quick crash of a follow-up worker costs no try', () => {
   writeFileSync(comments, '');
-  writeFileSync(join(dir, 'jobs.json'), JSON.stringify([busy, { job: 'crash-quick', sessionProvider: providerScript, repo: 'o/a', pr: 1, followUp: true, branch: 'feat/1-x', host: 'claude', model: 'opus', started: new Date(Date.now() - 60_000).toISOString() }]));
+  writeFileSync(join(dir, 'jobs.json'), JSON.stringify([busy, { job: 'crash-quick', sessionProvider: providerScript, repo: 'o/a', pr: 1, followUp: true, branch: 'feat/1-x', agent: 'claude', model: 'opus', started: new Date(Date.now() - 60_000).toISOString() }]));
   const first = run();
   assert.ok(first.gh.split('\n').some((l) => l.startsWith('pr comment 1 -R o/a ') && l.includes('CedarLoom counts no try for the last follow-up: its worker ended within 5 minutes without a result.')), first.gh);
 
