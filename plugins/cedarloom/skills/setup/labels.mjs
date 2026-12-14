@@ -17,6 +17,7 @@ const LABELS = [
   ['cl:triage', 'Filed through the issue template; the owner reads it before adding another label.'],
   ['cl:removal-ok', 'The owner consents to closing it as not planned or a duplicate, or to dropping Done when items.'],
   ['cl:from-backlog', "A backlog run's plan: nothing changed. The owner accepts its items or closes it."],
+  ['cl:from-maintain', "A maintain run's plan: nothing changed. The owner accepts its items or closes it."],
   ['cl:plan-accepted', 'The owner accepts the plan: its accepted items are filed as issues.'],
   ['cl:uncapped', 'Lifts the usage caps of this task when a writer adds it'],
   ['needs-owner', 'Waits for the owner'],
