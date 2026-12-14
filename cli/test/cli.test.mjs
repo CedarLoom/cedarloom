@@ -425,7 +425,8 @@ test('cli: update names a worker or scheduled run that runs or waits for an answ
 });
 
 // The sh case line of a gh whose GraphQL query (api graphql -f) answers each repository it names with its open pull requests in open
-// (by owner/repo, as gh pr view prints them) on one page, each check's run with its head repository in heads (by run id) as its branch.
+// (by owner/repo, as gh pr view prints them) on one page, or with each pull request it names by number, each check's run with its head
+// repository in heads (by run id) as its branch.
 function graphqlCase(bin, open, heads) {
   writeFileSync(join(bin, 'graphql.mjs'), `const open = ${JSON.stringify(open)}, heads = ${JSON.stringify(heads)};
 const query = process.argv.find((a) => a.startsWith('query=')) ?? '';
@@ -436,8 +437,12 @@ const context = ({ workflowName, ...c }) => {
 };
 const node = ({ labels, statusCheckRollup, files = [], ...pr }) => ({ ...pr, labels: { nodes: labels }, files: { nodes: files }, commits: { nodes: [{ commit: { statusCheckRollup: { contexts: { nodes: statusCheckRollup.map(context) } } } }] } });
 const data = {};
-for (const [, alias, owner, name] of query.matchAll(/(r\\d+): repository\\(owner: "([^"]+)", name: "([^"]+)"/g)) {
-  data[alias] = { pullRequests: { nodes: (open[owner + '/' + name] ?? []).map(node), pageInfo: { hasNextPage: false, endCursor: null } } };
+for (const part of query.split(/(?=r\\d+: repository\\()/)) {
+  const [, alias, owner, name] = /^(r\\d+): repository\\(owner: "([^"]+)", name: "([^"]+)"/.exec(part) ?? [];
+  if (!alias) continue;
+  const list = open[owner + '/' + name] ?? [];
+  const numbers = [...part.matchAll(/p(\\d+): pullRequest\\(number: \\d+\\)/g)].map((m) => Number(m[1]));
+  data[alias] = numbers.length ? Object.fromEntries(numbers.map((n) => [\`p\${n}\`, node(list.find((pr) => pr.number === n))])) : { pullRequests: { nodes: list.map(node), pageInfo: { hasNextPage: false, endCursor: null } } };
 }
 console.log(JSON.stringify({ data }));
 `);
@@ -583,7 +588,7 @@ esac
   assert.deepEqual(merges(), ['o/r#1']);
 });
 
-test('cli: todo reads the open pull requests of all watched repositories in one GraphQL query, and its steps keep the repository order', () => {
+test('cli: todo reads the open pull requests of all watched repositories together, and its steps keep the repository order', () => {
   const { home, cli } = setup(JSON.stringify({ watch: { repos: { 'o/b': { path: '/tmp/o-b' }, 'o/a': { path: '/tmp/o-a' } } } }));
   const bin = join(home, 'bin');
   mkdirSync(bin);
