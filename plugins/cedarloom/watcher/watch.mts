@@ -533,7 +533,7 @@ export function decide(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boo
   if (c.paused) return { action: 'wait', reason: `${PAUSED}, no merge` };
   if (!checks.length) return { action: 'wait', reason: 'no checks on the head' };
   if (unready.length) return { action: 'wait', reason: `checks not green: ${unready.join(', ')}` };
-  // CLEAN: GitHub's own gate (required checks, reviews, an up-to-date base) passes too.
+  // CLEAN: GitHub's own gate (required checks, reviews, an up-to-date base where the base's rules require one) passes too.
   if (pr.mergeStateStatus !== 'CLEAN') return { action: 'wait', reason: `merge state ${pr.mergeStateStatus}` };
   if (pr.baseRefName !== c.defaultBranch) return { action: 'wait', reason: `its base is not ${c.defaultBranch}` };
   const red = isRed(c.defaultHead);
