@@ -91,10 +91,12 @@ if (isMain(import.meta.url)) {
   }
   // The schema is written by hand: its features are checked, not written, in both modes.
   const schema = 'plugins/cedarloom/skills/workflow/cedarloom.schema.json';
-  // Imported here, so the site, which imports sources from this file, loads no loader.
-  const { FEATURES } = await import('../../plugins/cedarloom/skills/workflow/config.mts');
-  for (const error of featureErrors(JSON.parse(readFileSync(`${root}/${schema}`, 'utf8')), FEATURES)) {
-    console.log(`::error::${schema}: ${error}, as FEATURES in skills/workflow/config.mts gives it`);
-    process.exitCode = 1;
-  }
+  // Imported here, so the site, which imports sources from this file, loads no loader; without a top-level await, which does not
+  // parse once the site's loader (jiti) compiles this file to CommonJS. A rejection ends the process with status 1, as Node.js does.
+  void import('../../plugins/cedarloom/skills/workflow/config.mts').then(({ FEATURES }) => {
+    for (const error of featureErrors(JSON.parse(readFileSync(`${root}/${schema}`, 'utf8')), FEATURES)) {
+      console.log(`::error::${schema}: ${error}, as FEATURES in skills/workflow/config.mts gives it`);
+      process.exitCode = 1;
+    }
+  });
 }

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { closeSync, mkdirSync, mkdtempSync, openSync, readFileSync, writeFileSync } from 'node:fs';
+import { closeSync, fstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, readSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -147,14 +147,17 @@ console.log('grandchild ' + spawn(process.execPath, ['-e', 'setInterval(() => {}
 setInterval(() => {}, 1000);
 `);
   const until = Date.now() + 5000;
-  const fd = openSync(out, 'w');
+  // Read back through the same descriptor, never by path again.
+  const fd = openSync(out, 'w+');
   const run = spawn(process.execPath, [fileURLToPath(new URL('../watcher/leftover-run.mts', import.meta.url)), String(until), script], { detached: true, stdio: ['ignore', fd, fd] });
-  closeSync(fd);
   const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
   for (let i = 0; i < 300 && alive(-run.pid); i++) await new Promise((done) => setTimeout(done, 100));
   assert.ok(Date.now() >= until);
   assert.equal(alive(-run.pid), false);
-  const [first, ...rest] = readFileSync(out, 'utf8').trim().split('\n');
+  const text = Buffer.alloc(fstatSync(fd).size);
+  readSync(fd, text, 0, text.length, 0);
+  closeSync(fd);
+  const [first, ...rest] = text.toString('utf8').trim().split('\n');
   assert.equal(alive(Number(first.split(' ')[1])), false);
   assert.deepEqual(rest, ['leftover run exit 1']);
 });

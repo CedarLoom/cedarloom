@@ -10,10 +10,12 @@ process.env.XDG_STATE_HOME = join(root, 'state');
 const dir = join(root, 'state', 'cedarloom', 'watcher');
 mkdirSync(dir, { recursive: true });
 const file = join(dir, 'choices.jsonl');
-// gh: a comment on pull request 20 of o/a prints its link, one on 21 fails.
+// gh: a comment on pull request 20 of o/a prints its link, one on 21 fails. The body is read, as gh does: an unread one fails the
+// watcher's write with EPIPE once this exits.
 const bin = join(root, 'bin');
 mkdirSync(bin);
 writeFileSync(join(bin, 'gh'), `#!/bin/sh
+cat > /dev/null
 case "$*" in
   "pr comment 20 -R o/a --body-file -") echo 'https://github.com/o/a/pull/20#issuecomment-6' ;;
   *) echo 'HTTP 502' >&2; exit 1 ;;
