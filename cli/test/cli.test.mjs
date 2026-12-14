@@ -34,6 +34,7 @@ test('cli: each command parses to its arguments, and a wrong one is refused', ()
     [['lint', '--json', 'repo'], { name: 'lint', path: resolve('repo'), json: true }],
     [['setup'], { name: 'setup', path: process.cwd(), yes: false }],
     [['setup', '--yes', 'repo'], { name: 'setup', path: resolve('repo'), yes: true }],
+    [['setup', '--agents', 'codex,agy'], { name: 'setup', path: process.cwd(), yes: false, agents: ['codex', 'agy'] }],
     [['todo', '--script', 'todo.sh'], { name: 'todo', json: false, script: resolve('todo.sh') }],
     [['status', '--json'], { name: 'status', json: true }],
     [['logs'], { name: 'logs', follow: false, lines: 50 }],
@@ -62,7 +63,7 @@ test('cli: each command parses to its arguments, and a wrong one is refused', ()
     [['config', 'set', 'watch.repos.o/site.priority.io.path', '/srv/site'], { name: 'config set', scope: 'user', key: ['watch', 'repos', 'o/site.priority.io', 'path'], value: '/srv/site' }],
     [['config', 'set', 'watch.repos.o/site.github.io.enabled', 'false'], { name: 'config set', scope: 'user', key: ['watch', 'repos', 'o/site.github.io', 'enabled'], value: false }],
   ]) assert.deepEqual(parse(argv), command, argv.join(' '));
-  for (const argv of [[], ['begin'], ['logs', '-f', '--json'], ['logs', '--json', '--json'], ['logs', '--level', 'warn'], ['start', 'now'], ['pause'], ['pause', 'acme'], ['pause', 'o/r.git'], ['merge', 'yes', 'o/r'], ['watch', 'remove', 'o/r', 'path'], ['watch', 'list', 'acme'], ['config', 'set', 'a..b', '1'], ['config', 'set', '__proto__.maxWorkers', '1'], ['config', 'set', 'merge'], ['config', 'set', '--scope', 'team', 'merge', 'true'], ['config', 'set', '--scope', 'local', 'merge'], ['config', 'set', '--scope'], ['watch', 'add', 'o/r', ''], ['logs', '-n'], ['logs', '-n', '-5'], ['logs', '-x'], ['doctor', '--yaml'], ['doctor', '--json', '--json'], ['todo', '--script'], ['todo', '--json', '--script', 'f'], ['report', '3w'], ['report', '--project', '--hash-projects'], ['report', '--json', '--json'], ['queue', 'add', 'o/r'], ['queue', 'move', 'o/r#1'], ['queue', 'add', 'o/r#1', '0'], ['queue', 'list'], ['tasks', '--since'], ['tasks', '--yaml'], ['lint', 'a', 'b'], ['lint', '--yaml'], ['lint', '--json', '--json'], ['lint', ''], ['setup', 'a', 'b'], ['setup', '--yes', '--yes'], ['setup', '-y'], ['list', '--yaml'], ['cap', 'o/r#5'], ['cap', 'o/r', '1000'], ['cap', 'o/r#5', 'x3'], ['cap', 'o/r#5', '0'], ['ready'], ['ready', 'o/r'], ['ready', 'o/r#5', 'x'], ['issue', 'new', 'o/r'], ['issue', 'new', 'o/r#5', 'f'], ['issue', 'add', 'o/r', 'f'], ['issue', 'new', 'o/r', 'f', 'g']]) {
+  for (const argv of [[], ['begin'], ['logs', '-f', '--json'], ['logs', '--json', '--json'], ['logs', '--level', 'warn'], ['start', 'now'], ['pause'], ['pause', 'acme'], ['pause', 'o/r.git'], ['merge', 'yes', 'o/r'], ['watch', 'remove', 'o/r', 'path'], ['watch', 'list', 'acme'], ['config', 'set', 'a..b', '1'], ['config', 'set', '__proto__.maxWorkers', '1'], ['config', 'set', 'merge'], ['config', 'set', '--scope', 'team', 'merge', 'true'], ['config', 'set', '--scope', 'local', 'merge'], ['config', 'set', '--scope'], ['watch', 'add', 'o/r', ''], ['logs', '-n'], ['logs', '-n', '-5'], ['logs', '-x'], ['doctor', '--yaml'], ['doctor', '--json', '--json'], ['todo', '--script'], ['todo', '--json', '--script', 'f'], ['report', '3w'], ['report', '--project', '--hash-projects'], ['report', '--json', '--json'], ['queue', 'add', 'o/r'], ['queue', 'move', 'o/r#1'], ['queue', 'add', 'o/r#1', '0'], ['queue', 'list'], ['tasks', '--since'], ['tasks', '--yaml'], ['lint', 'a', 'b'], ['lint', '--yaml'], ['lint', '--json', '--json'], ['lint', ''], ['setup', 'a', 'b'], ['setup', '--yes', '--yes'], ['setup', '-y'], ['setup', '--agents'], ['setup', '--agents', 'claude,vim'], ['setup', '--agents', 'claude', '--agents', 'codex'], ['list', '--yaml'], ['cap', 'o/r#5'], ['cap', 'o/r', '1000'], ['cap', 'o/r#5', 'x3'], ['cap', 'o/r#5', '0'], ['ready'], ['ready', 'o/r'], ['ready', 'o/r#5', 'x'], ['issue', 'new', 'o/r'], ['issue', 'new', 'o/r#5', 'f'], ['issue', 'add', 'o/r', 'f'], ['issue', 'new', 'o/r', 'f', 'g']]) {
     assert.throws(() => parse(argv), Error, argv.join(' '));
   }
 });
@@ -195,6 +196,12 @@ else { console.error('HTTP 404: Not Found'); process.exit(1); }
   const run = (...args) => spawnSync(process.execPath, [CLI, 'setup', folder, ...args], { env: { ...env, PATH: bin }, encoding: 'utf8' });
   const creates = () => (existsSync(log) ? readFileSync(log, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l).at(-1)) : []);
 
+  // Only the agents --agents selects: Antigravity alone gets no watch entry and no Claude Code steps.
+  const selected = run('--agents', 'agy');
+  assert.equal(selected.status, 0, selected.stderr);
+  assert.match(selected.stdout, /agents: antigravity$/m);
+  assert.ok(!/watch add|statusLine/.test(selected.stdout), selected.stdout);
+
   // Without --yes and without a terminal: the plan, and nothing applied.
   const plan = run();
   assert.equal(plan.status, 0, plan.stderr);
@@ -216,6 +223,27 @@ else { console.error('HTTP 404: Not Found'); process.exit(1); }
   assert.match(again.stdout, /nothing to change/);
   assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), { hosts: ['claude', 'antigravity'], watch: { owners: {}, repos: { 'Acme/Site': { path: folder } } } });
   assert.equal(creates().length, 8);
+});
+
+test('cli: setup writes nothing when the user config changed between its plan and its apply', () => {
+  const { home, file, env } = setup('{}\n');
+  const { folder } = inRepository(env);
+  const bin = join(home, 'bin');
+  mkdirSync(bin);
+  symlinkSync(process.env.PATH.split(delimiter).map((f) => join(f, 'git')).find((f) => existsSync(f)), join(bin, 'git'));
+  writeFileSync(join(bin, 'claude'), '#!/bin/sh\necho 2.1.345\n', { mode: 0o755 });
+  writeFileSync(join(bin, 'agy'), '#!/bin/sh\nif [ "$1" = models ]; then printf "gemini-4-neon-high\\ta\\ngemini-4-hydrogen-high\\tb\\ngemini-4-hydrogen-medium\\tc\\n"; else echo 1.0.0; fi\n', { mode: 0o755 });
+  // Another terminal sets hosts while setup reads the labels, after it read the user config for its plan.
+  writeFileSync(join(bin, 'gh'), `#!${process.execPath}
+const { writeFileSync } = require('node:fs');
+const args = process.argv.slice(2);
+if (args[0] === 'label' && args[1] === 'list') { writeFileSync(${JSON.stringify(file)}, '{"hosts":["claude"]}\\n'); console.log('[]'); }
+else { console.error('HTTP 404: Not Found'); process.exit(1); }
+`, { mode: 0o755 });
+  const applied = spawnSync(process.execPath, [CLI, 'setup', folder, '--yes'], { env: { ...env, PATH: bin }, encoding: 'utf8' });
+  assert.equal(applied.status, 1, applied.stdout);
+  assert.match(applied.stderr, /changed since the plan/);
+  assert.equal(readFileSync(file, 'utf8'), '{"hosts":["claude"]}\n');
 });
 
 test('cli: logs prints the last lines of the watcher log, or that there is none', () => {

@@ -77,7 +77,7 @@ const THREADS_LEFT = 'CedarLoom leaves the unresolved review threads to you at';
 const ANSWERED = 'CedarLoom resolves the review bot threads a follow-up answered at';
 // The heading of each comment with which the watcher takes a default at ownerAsk bypass in place of asking the owner; the choice
 // follows it. MORE, in the reasons of the one more follow-up a safety stop gets, so its count comment records it; OPEN, with the head
-// after it, for a pull request it leaves open, once per head.
+// after it (and the kind of default, other than left open, in brackets), for a pull request it leaves open, once per head and kind.
 export const BYPASS = 'CedarLoom bypass: took';
 const MORE = `${BYPASS} one more follow-up instead of asking`;
 // The why of the one more follow-up a count comment's reasons take (MORE), or null.
@@ -472,9 +472,11 @@ export function decide(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boo
   const waits = `it waits for the owner (${NEEDS_OWNER})`;
   const ask = c.ownerAsk ?? 'strict';
   const bypass = ask === 'bypass';
+  // Said, and so recorded, once per head and kind: another kind's default at that head gets its comment too.
   const open = (why: string, kind: Kind = 'left open'): Decision => {
-    const said = lastPost(c.texts, c.self, `${OPEN} ${pr.headRefOid}`);
-    return { action: 'wait', reason: `left open by ownerAsk bypass: ${why}`, took: { kind, reason: why }, ...(said ? {} : { comment: `${OPEN} ${pr.headRefOid}: ${why}. It gets no \`${NEEDS_OWNER}\` and no follow-up for that, and merges by its usual rules once nothing holds it. To take it yourself, add \`${NEEDS_OWNER}\`.` }) };
+    const heading = `${OPEN} ${pr.headRefOid}${kind === 'left open' ? '' : ` (${kind})`}:`;
+    const said = lastPost(c.texts, c.self, heading);
+    return { action: 'wait', reason: `left open by ownerAsk bypass: ${why}`, took: { kind, reason: why }, ...(said ? {} : { comment: `${heading} ${why}. It gets no \`${NEEDS_OWNER}\` and no follow-up for that, and merges by its usual rules once nothing holds it. To take it yourself, add \`${NEEDS_OWNER}\`.` }) };
   };
   // Only a reply's follow-up goes past a worker that waits for an answer, and it stops that worker.
   if (c.running && !(answer.length && counted.length < MAX_FOLLOW_UPS)) return { action: 'skip', reason: waits };

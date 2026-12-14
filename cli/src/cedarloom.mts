@@ -75,9 +75,11 @@ export const USAGE = `usage: cedarloom <command>
                                    set a config key: a dotted path, a JSON value or text; null removes it. user (the default): the
                                    user config; project: the cedarloom.json of the repository whose top folder is here; local: the
                                    user config's repos entry of the repository whose origin is here
-  setup [<path>] [--yes]           set up CedarLoom for a repository (the current folder) and this machine: the user config keys it
-                                   lacks (hosts and model roles of the agents found, the watch entry) and the labels the repository
-                                   lacks; prints the plan, applies it after one yes (--yes: without asking), then the warnings
+  setup [<path>] [--yes] [--agents <list>]
+                                   set up CedarLoom for a repository (the current folder) and this machine: the user config keys it
+                                   lacks (hosts and model roles of the agents found, or of those --agents names of claude, codex,
+                                   agy and opencode, the watch entry) and the labels the repository lacks; prints the plan, applies it
+                                   after one yes (--yes: without asking), then the warnings
   lint [<path>] [--json]           check the agent instruction files of a repository (the current folder): skill, agent and command
                                    front matter, dead links, imports and paths, CLAUDE.md beside AGENTS.md, long files; exit 1 on an error
   doctor [--json]                  check the plugin host's plugin, gh, Claude Code, cswap, free disk, the user config, usage lines, rulesets, the watcher and each host's hooks; advise on installed skills
@@ -150,8 +152,8 @@ export type Command =
   | { name: 'config set'; scope: ConfigScope; key: string[]; value: unknown }
   | { name: 'report'; since: string; host?: string; project?: string; hashProjects: boolean; json: boolean }
   | { name: 'lint'; path: string; json: boolean }
-  | { name: 'setup'; path: string; yes: boolean }
   | { name: 'bench run'; suite?: string; k?: number; split?: string; compare?: string }
+  | { name: 'setup'; path: string; yes: boolean; agents?: string[] }
   | { name: 'bench'; args: string[] }
   | { name: 'queue'; json: boolean } | { name: 'queue add' | 'queue move'; issue: string; position?: number } | { name: 'queue remove'; issue: string };
 
@@ -258,12 +260,16 @@ export function parse(argv: string[]): Command {
       return c;
     }
     case 'setup': {
-      const c: Command = { name: 'setup', path: process.cwd(), yes: false };
+      const c: Extract<Command, { name: 'setup' }> = { name: 'setup', path: process.cwd(), yes: false };
       let path = false;
-      for (const arg of argv.slice(1)) {
+      const rest = argv.slice(1);
+      while (rest.length) {
+        const arg = rest.shift() ?? '';
+        const agents = arg === '--agents' ? rest.shift()?.split(',') : undefined;
         if (arg === '--yes' && !c.yes) c.yes = true;
+        else if (agents && !c.agents && agents.every((a) => (Object.values(AGENTS) as string[]).includes(a))) c.agents = agents;
         else if (!path && arg && !arg.startsWith('-')) { c.path = resolve(arg); path = true; }
-        else throw new Usage('setup [<path>] [--yes]');
+        else throw new Usage('setup [<path>] [--yes] [--agents <claude,codex,agy,opencode>]');
       }
       return c;
     }
@@ -651,7 +657,8 @@ const userFile = () => {
 // Changes the config file of c's scope (the user config for any other command or a list of them, as setup writes) by c, after the
 // watcher's own loader accepted the result, through a temporary file and a rename, config set and setup keeping the file it replaces
 // as <file>.bak, and wakes a running watcher so it reads it.
-function write(c: Command | Command[]) {
+// planned: for setup, the user config's bytes its plan was made from, null for none.
+function write(c: Command | Command[], planned?: Buffer | null) {
   const one = Array.isArray(c) ? undefined : c;
   const scope = one?.name === 'config set' ? one.scope : 'user';
   // The repository here, as the loader finds it from origin: the local scope's section, and the local layer a project value is checked over.
@@ -685,6 +692,8 @@ function write(c: Command | Command[]) {
     if (code === 'ELOOP') throw new Error(`${file}: is a link, so nothing is written; --scope project writes only the repository's own file`);
     if (code !== 'ENOENT') throw e;
   }
+  // Another write since the plan may have set what it plans, which setup never changes once set: a new plan decides.
+  if (planned !== undefined && !(old && planned ? old.bytes.equals(planned) : !old && !planned)) throw new Error(`nothing written: ${file} changed since the plan; run cedarloom setup again`);
   let doc: unknown;
   try { doc = JSON.parse(old?.bytes.toString('utf8') ?? '{}'); } catch (e) { throw new Error(`${file}: not valid JSON, fix it first: ${(e as Error).message}`); }
   if (!isObject(doc)) throw new Error(`${file}: not a JSON object, fix it first`);
@@ -768,8 +777,8 @@ async function setupCommand(c: Extract<Command, { name: 'setup' }>) {
   const cfg = JSON.parse(here.stdout) as Resolved & { repo?: string | null; features: Record<string, boolean> };
   const repo = cfg.repo;
   if (!repo) throw new Error(`${c.path}: no origin names a GitHub repository`);
-  const agents = (Object.keys(AGENTS) as (keyof typeof AGENTS)[]).filter((a) => onPath(AGENTS[a]));
-  if (!agents.length) throw new Error(`no agent found on PATH: ${Object.values(AGENTS).join(', ')}`);
+  const agents = (Object.keys(AGENTS) as (keyof typeof AGENTS)[]).filter((a) => (c.agents?.includes(AGENTS[a]) ?? true) && onPath(AGENTS[a]));
+  if (!agents.length) throw new Error(`no agent found on PATH: ${(c.agents ?? Object.values(AGENTS)).join(', ')}`);
   const script = (name: string) => join(pluginFolder(), 'skills', 'setup', name);
   const items: Command[] = [];
   const steps: string[] = [];
@@ -780,7 +789,11 @@ async function setupCommand(c: Extract<Command, { name: 'setup' }>) {
   const balanced = /\nbalanced:(?: unchanged|\n(\{[\s\S]*?\n\}))\n/.exec(hosts.stdout);
   if (!balanced) throw new Error(`the setup hosts script printed no balanced roles:\n${hosts.stdout}`);
   const proposed = (balanced[1] ? JSON.parse(balanced[1]) : {}) as { hosts?: string[]; models?: Doc };
-  const user = readJson(userFile());
+  // The bytes the plan is made from, which the write checks.
+  let planned: Buffer | null = null;
+  try { planned = readFileSync(userFile()); } catch { /* none yet */ }
+  let user: unknown;
+  try { user = JSON.parse(planned?.toString('utf8') ?? ''); } catch { /* none, or not JSON: the write refuses it */ }
   const own: Doc = isObject(user) ? user : {};
   const models = isObject(own['models']) ? own['models'] : undefined;
   // A written hosts would move where the file's grade roles run, and a new grade role without it would run on Claude Code alone.
@@ -814,7 +827,7 @@ async function setupCommand(c: Extract<Command, { name: 'setup' }>) {
   if (!items.length && !labels.length) console.log('nothing to change');
   else if (!c.yes && !process.stdin.isTTY) console.log('nothing applied: no terminal to ask; run it again with --yes to apply this plan');
   else if (c.yes || (await asked('Apply this plan? [y/N] '))) {
-    if (items.length) write(items);
+    if (items.length) write(items, planned);
     if (labels.length) {
       const created = run(process.execPath, [script('labels.mjs'), 'create', repo, ...labels.map((l) => l.split('\t')[0] ?? '')]);
       process.stdout.write(created.stdout);
