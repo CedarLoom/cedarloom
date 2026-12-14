@@ -41,6 +41,7 @@ case "$*" in
   "pr list -R o/a --state open"*) cat '${prs}' ;;
   "issue list -R o/a"*) printf '%s\\n' '[{"number":1,"title":"Issue 1","labels":[],"createdAt":"2026-11-01T00:00:00Z","updatedAt":"2026-12-09T00:00:00Z","body":${JSON.stringify(`${SPEC}Change docs/watcher.md.\n`)}}]' ;;
   *collaborators/me/permission*) echo '{"permission":"admin"}' ;;
+  *git/trees/*) printf '%s\\n' docs/watcher.md README.md ;;
   *timeline*) echo '{"label":"cl:ready","actor":"me"}' ;;
   *--slurp*) echo '[[]]' ;;
   *matching-refs*) echo '[]' ;;
@@ -67,12 +68,12 @@ const run = (open) => {
   return { lines, started: JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8')).flatMap((j) => (j.ready ? [j.issue] : [])) };
 };
 
-test('watcher ready issues: a waiting parked draft holds no hot file, so a ready issue on that file starts; a ready pull request on it holds the issue', () => {
+test('watcher ready issues: a waiting parked draft holds no file, so a ready issue on that file starts; a ready pull request on it holds the issue', () => {
   const parked = run([pr(7, { author: { login: 'me' }, isDraft: true, labels: [{ name: 'cl:parked' }], mergeStateStatus: 'DRAFT' }), pr(13)]);
   assert.ok(parked.lines.includes('o/a#7: skip: parked: #13 changes hot file README.md'), parked.lines.join('\n'));
   assert.deepEqual(parked.started, [1], parked.lines.join('\n'));
 
   const ready = run([pr(7), pr(13)]);
   assert.deepEqual(ready.started, [], ready.lines.join('\n'));
-  assert.ok(ready.lines.includes('o/a#1: not picked: #7 changes hot file docs/watcher.md'), ready.lines.join('\n'));
+  assert.ok(ready.lines.includes('o/a#1: not picked: #7 changes docs/watcher.md'), ready.lines.join('\n'));
 });

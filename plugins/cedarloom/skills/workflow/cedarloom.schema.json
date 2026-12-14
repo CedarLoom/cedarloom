@@ -240,7 +240,7 @@
         "minLength": 1,
         "pattern": "^(?!/)(?!(?:.*/)?\\.{1,2}(?:/|$))(?!.*//)(?!.*/$)[^*?\\\\]+$"
       },
-      "description": "Files from the repository root, each one literal path, that at most one open pull request or starting ready issue changes at a time: a ready issue that names one waits while an open pull request changes it, and a worker whose change touches one another open pull request changes opens a draft labelled cl:parked, which the watcher resumes once no other open pull request changes it. Entries add up over the config layers; no folders or wildcards. Add a file only from its conflict history (merge conflicts, conflict follow-ups or fix rounds it caused), never by guess.",
+      "description": "Files from the repository root, each one literal path, that park a worker's pull request: a worker whose change touches one another open pull request changes opens a draft labelled cl:parked, which the watcher resumes once no other open pull request changes it. Entries add up over the config layers; no folders or wildcards. Add a file only from its conflict history (merge conflicts, conflict follow-ups or fix rounds it caused), never by guess.",
       "examples": [["CHANGELOG.md", "docs/config.md"]]
     },
     "trustedAuthors": {
@@ -284,6 +284,11 @@
       "enum": ["high", "normal", "low"],
       "description": "The repository priority in the watcher's start order, which may only lower what the watch entry of your user config gives: a higher value than that entry's counts as the entry's. Set low for a repository whose work may wait behind your other repositories.",
       "examples": ["low"]
+    },
+    "ownerAsk": {
+      "enum": ["strict", "balanced", "autonomous"],
+      "description": "How much the watcher asks the owner in this repository, which may only make stricter what the watch entry of your user config gives: a looser value than that entry's counts as the entry's. strict sends every stop to the owner; balanced and autonomous take a recorded default for a capped worker's pull request without a red check, one retry of a failed build run and answered review bot threads. Set strict for a repository where every stop should wait for you.",
+      "examples": ["strict"]
     },
     "readyIssues": {
       "type": "object",

@@ -42,10 +42,10 @@ case "$*" in
   "pr list -R o/a --state open"*) ${cat(prs)} ;;
   "pr list"*|"issue list"*) echo '[]' ;;
   "api repos/o/a/commits/${HEAD} "*) echo ${T0} ;;
-  "api repos/o/a/issues/5/comments "*) ${cat(join(root, 'comments-5'))} ;;
-  "api repos/o/a/issues/6/comments "*) ${cat(join(root, 'comments-6'))} ;;
-  "api repos/o/a/issues/5/events "*) ${cat(join(root, 'events-5'))} ;;
-  "api repos/o/a/issues/6/events "*) ${cat(join(root, 'events-6'))} ;;
+  "api -i repos/o/a/issues/5/comments?"*) printf 'HTTP/2.0 200 OK\\n\\n1\\n'; ${cat(join(root, 'comments-5'))} ;;
+  "api -i repos/o/a/issues/6/comments?"*) printf 'HTTP/2.0 200 OK\\n\\n1\\n'; ${cat(join(root, 'comments-6'))} ;;
+  "api -i repos/o/a/issues/5/events?"*) printf 'HTTP/2.0 200 OK\\n\\n1\\n'; ${cat(join(root, 'events-5'))} ;;
+  "api -i repos/o/a/issues/6/events?"*) printf 'HTTP/2.0 200 OK\\n\\n1\\n'; ${cat(join(root, 'events-6'))} ;;
   *) ;;
 esac
 `, { mode: 0o755 });
@@ -95,34 +95,34 @@ const started = new Date(Date.now() - 3_600_000).toISOString();
 const job = (id, over) => ({ job: id, runtime, repo: 'o/r', branch: `feat/${id}-x`, started, host: 'claude', ...over });
 
 test('cap override: the next poll stops a job past the cap the owner set; a cap at or under its tokens, and x2 without a cap, are refused', () => {
-  // 1101 tokens, under its own cap of 5000.
+  // 1105 tokens (1100 input, 1 output weighed 5), under its own cap of 5000.
   spend('o1', 1100);
-  const [polled] = poll([job('o1', { issue: 1, cap: 5000 }), job('o2', { issue: 2 })]);
-  assert.equal(polled.tokens, 1101);
-  assert.equal(script('cap', 'o/r#1', '1101').status, 2);
+  const [polled] = poll([job('o1', { issue: 1, caps: { tokens: 5000 } }), job('o2', { issue: 2 })]);
+  assert.deepEqual(polled.used, { tokens: 1105 });
+  assert.equal(script('cap', 'o/r#1', '1105').status, 2);
   assert.equal(existsSync(join(dir, 'caps.json')), false);
-  assert.equal(script('cap', 'o/r#1', '1102').json.cap, 1102);
+  assert.equal(script('cap', 'o/r#1', '1106').json.metrics.tokens.cap, 1106);
 
-  // 1202 tokens: past the owner's 1102, far under its own 5000.
+  // 1210 tokens: past the owner's 1106, far under its own 5000.
   spend('o1', 100);
   const [capped] = poll();
-  assert.deepEqual([capped.capped, readFileSync(stops, 'utf8')], [1102, 'o1\n']);
+  assert.deepEqual([capped.capped, readFileSync(stops, 'utf8')], [{ metric: 'tokens', cap: 1106 }, 'o1\n']);
 
   assert.equal(script('cap', 'o/r#2', 'x2').status, 2);
-  assert.equal(script('cap', 'o/r#2', 'unlimited').json.cap, null);
+  assert.equal(script('cap', 'o/r#2', 'unlimited').json.metrics.tokens.cap, null);
 });
 
-test('list cap: the watcher\'s list carries each job\'s cap in force and its tokens as the last poll read them', () => {
+test('list cap: the watcher\'s list carries each job\'s cap in force and its usage as the last poll read it', () => {
   spend('l3', 1100);
-  poll([job('l3', { issue: 3, cap: 5000 }), job('l4', { issue: 4 })]);
-  const usage = () => script('list').json.map((j) => [j.job, j.cap, j.tokens]);
-  assert.deepEqual(usage(), [['l3', 5000, 1101], ['l4', null, null]]);
-  assert.equal(script('cap', 'o/r#3', 'x2').json.cap, 10_000);
-  assert.deepEqual(usage(), [['l3', 10_000, 1101], ['l4', null, null]]);
+  poll([job('l3', { issue: 3, caps: { tokens: 5000 } }), job('l4', { issue: 4 })]);
+  const usage = () => script('list').json.map((j) => [j.job, j.metrics]);
+  assert.deepEqual(usage(), [['l3', { tokens: { used: 1105, cap: 5000 } }], ['l4', { tokens: { used: null, cap: null } }]]);
+  assert.equal(script('cap', 'o/r#3', 'x2').json.metrics.tokens.cap, 10_000);
+  assert.deepEqual(usage(), [['l3', { tokens: { used: 1105, cap: 10_000 } }], ['l4', { tokens: { used: null, cap: null } }]]);
 });
 
 test('cap restarts: on a pull request whose worker the watcher stopped past its cap, cap removes the cap stop\'s needs-owner and a follow-up goes on under the new cap; another\'s needs-owner stays', () => {
-  const stopped = (n) => job(`k${n}`, { repo: 'o/a', pr: n, branch: `feat/${n}-x`, started: '2026-12-08T23:00:00Z', handled: true, outOfTime: true, capped: 1000, cap: 1000, tokens: 1500, outcome: true });
+  const stopped = (n) => job(`k${n}`, { repo: 'o/a', pr: n, branch: `feat/${n}-x`, started: '2026-12-08T23:00:00Z', handled: true, outOfTime: true, capped: { metric: 'tokens', cap: 1000 }, caps: { tokens: 1000 }, used: { tokens: 1500 }, outcome: true });
   writeFileSync(join(dir, 'jobs.json'), JSON.stringify([stopped(5), stopped(6)]));
   const labelled = `${JSON.stringify({ event: 'labeled', label: 'needs-owner', at: '2026-12-09T00:00:01Z' })}\n`;
   writeFileSync(join(root, 'comments-5'), `${JSON.stringify(capStop)}\n`);

@@ -244,7 +244,7 @@ test('write: keeps the newest 500 entries of a file, dropping the oldest by date
   assert.equal(ids.at(-1), 'new');
 });
 
-test('write: refuses a link in the base path, a tracked base and a base git does not ignore; a proof path through a linked folder and bad input write nothing', () => {
+test('read and write refuse a link in the base path and a tracked base, also in another case or as a submodule; write refuses a base git does not ignore; a proof path through a linked folder and bad input write nothing', () => {
   const linked = repo();
   const elsewhere = mkdtempSync(join(tmpdir(), 'elsewhere-'));
   symlinkSync(elsewhere, join(linked.root, '.cedarloom'));
@@ -258,6 +258,19 @@ test('write: refuses a link in the base path, a tracked base and a base git does
   tracked.git('add', '-f', '.cedarloom/knowledge/verdicts.json');
   tracked.git('commit', '-qm', 'base');
   assert.throws(() => writeBase(tracked.root, { verdicts: [entry] }, NOW), Refused);
+  assert.throws(() => readBase(tracked.root, NOW), Refused);
+
+  const otherCase = repo();
+  mkdirSync(join(otherCase.root, '.CedarLoom/Knowledge'), { recursive: true });
+  writeFileSync(join(otherCase.root, '.CedarLoom/Knowledge/verdicts.json'), JSON.stringify({ entries: [] }));
+  otherCase.git('add', '-f', '.CedarLoom/Knowledge/verdicts.json');
+  otherCase.git('commit', '-qm', 'base');
+  assert.throws(() => readBase(otherCase.root, NOW), Refused);
+
+  const submodule = repo();
+  submodule.git('update-index', '--add', '--cacheinfo', `160000,${submodule.git('rev-parse', 'HEAD')},.cedarloom`);
+  store(submodule.root, 'verdicts', { entries: [] });
+  assert.throws(() => readBase(submodule.root, NOW), Refused);
 
   const negated = repo();
   writeFileSync(join(negated.root, '.gitignore'), '!.cedarloom/knowledge/\n!.cedarloom/knowledge/*.json\n');
@@ -287,6 +300,7 @@ test('the script exits 1 when refused, 2 on bad input and 3 outside a repository
   const linked = repo();
   symlinkSync(mkdtempSync(join(tmpdir(), 'elsewhere-')), join(linked.root, '.cedarloom'));
   assert.equal(run(linked.root, ['read']), 1);
+  assert.equal(run(repo().root, ['read'], '', { ...process.env, GIT_LITERAL_PATHSPECS: '1' }), 0);
   assert.equal(run(repo().root, ['write'], 'no json'), 2);
   const outside = mkdtempSync(join(tmpdir(), 'no-repo-'));
   // The ceiling stops git from finding a repository above the temp folder.

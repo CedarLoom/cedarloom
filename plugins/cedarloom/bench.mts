@@ -46,7 +46,7 @@ type Tokens = { input_tokens: number; output_tokens: number; cache_creation_inpu
 // hash of the signed-in Claude account, as the usage scan names it; null when unread.
 export type Run = { at: string; suite: string; task: string; configuration: Configuration; run: number; solved: boolean; capped: boolean; timedOut: boolean; error: string | null; checks: (number | null)[]; account: string | null; tokens: Tokens; wallMs: number };
 
-// A run's tokens past this cap (input, output and cache writes, as the watcher's usage cap counts them) stop it unsolved.
+// A run's tokens past this cap (input, output and cache writes) stop it unsolved.
 const TOKEN_CAP = 2_000_000;
 const RUN_MS = 60 * 60_000;
 const CHECK_MS = 10 * 60_000;
@@ -421,7 +421,7 @@ export async function runSuite(suite: Suite, { repo, k, now = () => new Date(), 
           stop = null;
           if (interrupted) return { runs, stopped: 'interrupted', refused };
           const run: Run = { at: now().toISOString(), suite: suite.name, task: task.title, configuration: c, run: i, solved: checks.length > 0 && checks.every((s) => s === 0), capped: ran.capped, timedOut: ran.timedOut, error: ran.error, checks, account: ran.account, tokens: ran.tokens, wallMs };
-          mkdirSync(state(env), { recursive: true });
+          mkdirSync(state(env), { recursive: true, mode: 0o700 });
           // Each line after a line break, as tasks.jsonl: a write a crash cut off stays a line of its own.
           appendFileSync(file, `\n${JSON.stringify(run)}`);
           runs.push(run);

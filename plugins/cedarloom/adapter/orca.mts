@@ -8,6 +8,7 @@ import { delimiter, dirname, isAbsolute, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { refuseUntrustedHooks } from './codex-trust.mts';
 import { prompt as firstPrompt, refuseBranchHooks, workerOf } from './hosts.mts';
+import { RUNS } from '../watcher/delete-branch.mjs';
 import { jobContainers, readBrief, readResult, removeContainers, RESULT, type Result } from './plain.mts';
 
 type Job = { job: string; repo: string; worktreeId: string; worktree: string; paneKey: string; branch: string; stopped: boolean };
@@ -45,8 +46,6 @@ const run = (cmd: string, args: string[], env: NodeJS.ProcessEnv) =>
 
 // A worker shares the repository's git config: no hook, fsmonitor, replace ref, ext:: transport or lazy fetch it configured runs here. core.hooksPath does not reach a hook that git config defines (git 2.54), so each hook.<name> is turned off as well.
 const PROMISOR = /^(?:remote\..+\.(?:promisor|partialclonefilter)|extensions\.partialclone)$/is;
-// Settings of the repository's own config (local or worktree scope, which the worker can write) that run a command in status, fetch or worktree remove, or send origin's fetch elsewhere.
-const RUNS = /^(?:url\..*\.(?:insteadof|pushinsteadof)|remote\.origin\.(?:uploadpack|receivepack|proxy|vcs)|core\.(?:sshcommand|gitproxy|askpass|alternaterefscommand)|credential\..*|include(?:if)?\..*|filter\..*\.(?:clean|smudge|process))$/is;
 // An origin URL of the form <transport>::<address>, or with a scheme git has no transport of its own for, makes fetch run git-remote-<transport> (transport_get in git's transport.c).
 const HELPER = /^(?:[a-z][a-z0-9+.-]*::|(?!(?:https?|ftps?|ssh|git|file|git\+ssh|ssh\+git):\/\/)[a-z][a-z0-9+.-]*:\/\/)/i;
 const git = (dir: string, ...args: string[]) => {
@@ -67,9 +66,9 @@ const git = (dir: string, ...args: string[]) => {
   // -c splits at the first =, so such a name could not be turned off.
   if (hooks.some((name) => name.includes('='))) throw new Error('git config defines a hook whose name holds =, which -c cannot turn off');
   // status runs git in each checked-out submodule, under that repository's own config, which the listing above does not read.
-  if (args[0] === 'status') {
-    const nested = pinned(['ls-files', '--stage', '-z']).split('\0').filter((entry) => entry.startsWith('160000 ')).map((entry) => entry.slice(entry.indexOf('\t') + 1)).find((path) => existsSync(join(dir, path, '.git')));
-    if (nested !== undefined) throw new Error(`the worktree holds the submodule ${nested}, whose own git config git status would use`);
+  // Any submodule in the index: core.worktree can move the folder git checks out of reach of a path test here.
+  if (args[0] === 'status' && pinned(['ls-files', '--stage', '-z']).split('\0').some((entry) => entry.startsWith('160000 '))) {
+    throw new Error('the worktree holds a submodule, whose own git config git status would use');
   }
   return pinned([...hooks.flatMap((name) => ['-c', `hook.${name}.enabled=false`]), ...args]).trim();
 };
@@ -204,12 +203,13 @@ function start(argv: string[]) {
   excludeResult(repo);
 
   const job = randomUUID();
-  mkdirSync(join(jobsDir(), job), { recursive: true });
+  mkdirSync(join(jobsDir(), job), { recursive: true, mode: 0o700 });
   let created: Created | undefined;
   try {
     // Orca makes no detached worktree: it checks out a new local branch, named from the job, at the remote head, which cleanup deletes with the worktree.
     // Every value goes in the --flag=value form, so a brief that starts with "-" is no option. No automation is made: CedarLoom asks status itself.
-    created = orca<Created>('worktree', 'create', `--repo=path:${repo}`, `--name=${job}`, `--base-branch=refs/remotes/origin/${from}`, '--no-parent',
+    // --setup=skip: the branch's orca.yaml setup scripts would run on the host, outside the worker's hooks.
+    created = orca<Created>('worktree', 'create', `--repo=path:${repo}`, `--name=${job}`, `--base-branch=refs/remotes/origin/${from}`, '--no-parent', '--setup=skip',
       `--agent=${host}`, ...(model === undefined ? [] : [`--model=${model}`]), ...(effort === undefined ? [] : [`--effort=${effort}`]), '--surface=terminal', `--prompt=${firstPrompt(host, brief)}`);
     const { outcome, receipt, prompt } = created.launch ?? {};
     // Recorded before the checks below, so a worktree whose removal fails keeps a job that stop and cleanup reach.

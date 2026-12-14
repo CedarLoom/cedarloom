@@ -45,7 +45,8 @@
             "hooks/github-guard/github-guard.mts",
             "--host",
             "opencode"
-          ]
+          ],
+          "block": true
         }
       ]
     }

@@ -11,7 +11,7 @@ import { delimiter, dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { RATE_LIMIT } from '../../watcher/policy.mjs';
-import { GIT, NO_FSMONITOR, gitOptions } from '../audit/token-budget.mts';
+import { GIT, NO_FSMONITOR, gitOptions, trackedAt } from '../audit/token-budget.mts';
 
 type Gh = (args: string[], input?: string) => string;
 type Kind = 'comment' | 'edit' | 'labels' | 'defer' | 'milestone' | 'close' | 'reopen' | 'blocked-by';
@@ -376,7 +376,8 @@ const isLink = (path: string) => {
 // The ledger folder, local only: a link in its path, tracked files in it or a .gitignore rule that keeps it are refused; else its line goes into info/exclude.
 function ledgerDir(root: string): string {
   for (const rel of ['.cedarloom', BASE, `${BASE}/inventory.json`, `${BASE}/inventory.partial.json`, `${BASE}/applied.json`]) if (isLink(join(root, rel))) throw new Refused(`${rel} is a link`);
-  if (git(root, 'ls-files', '--', BASE)) throw new Refused(`${BASE} holds tracked files`);
+  const hit = trackedAt(root, BASE);
+  if (hit) throw new Refused(`${hit} is tracked`);
   // Every file of the ledger and the temporary files writeJson leaves after a failed rename: a rule that ignores only some would leave the rest to `git add .`.
   const allIgnored = () => ['inventory.json', 'inventory.partial.json', 'ledger.json', 'plan.json', 'applied.json', `inventory.json.${process.pid}.tmp`, `inventory.partial.json.${process.pid}.tmp`, `applied.json.${process.pid}.tmp`].every((name) => ignored(root, `${BASE}/${name}`));
   if (!allIgnored()) {

@@ -31,8 +31,8 @@ case "$*" in
   "pr edit "*) cat > '${body}' ;;
   "api user "*) echo me ;;
   "pr list -R o/w --state open"*) cat '${prs}' ;;
-  "api repos/o/w/issues/7/comments "*) cat '${comments}' ;;
-  "api repos/o/w/issues/7/events "*) cat '${events}' ;;
+  "api -i repos/o/w/issues/7/comments?"*) printf 'HTTP/2.0 200 OK\\n\\n1\\n'; cat '${comments}' ;;
+  "api -i repos/o/w/issues/7/events?"*) printf 'HTTP/2.0 200 OK\\n\\n1\\n'; cat '${events}' ;;
   "api repos/o/w/commits/"*) echo 2026-12-08T00:00:00Z ;;
   "api repos/o/w/"*) ;;
   *reviewThreads*) cat '${threads}' ;;
@@ -71,7 +71,7 @@ test("watcher closing reference: another author's pull request is left as it is"
 // #7 of o/w: the watcher's green pull request, labelled needs-owner. The watcher labelled it for the review threads left at OLD.
 const OLD = 'a'.repeat(40);
 const NEW = 'b'.repeat(40);
-const owned = (head) => ({ number: 7, url: 'https://github.com/o/w/pull/7', title: 'x', author: { login: 'me' }, headRefName: 'feat/7-x', headRefOid: head, baseRefName: 'main', isDraft: false, isCrossRepository: false, labels: [{ name: 'needs-owner' }], mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN', reviewDecision: '', statusCheckRollup: [{ name: 'checks', workflowName: 'ci', status: 'COMPLETED', conclusion: 'SUCCESS' }], updatedAt: '2026-12-09T00:00:00Z' });
+const owned = (head) => ({ number: 7, url: 'https://github.com/o/w/pull/7', title: 'x', author: { login: 'me' }, headRefName: 'feat/7-x', headRefOid: head, baseRefName: 'main', isDraft: false, isCrossRepository: false, labels: [{ name: 'needs-owner' }], mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN', reviewDecision: '', statusCheckRollup: [{ name: 'checks', status: 'COMPLETED', conclusion: 'SUCCESS' }], updatedAt: '2026-12-09T00:00:00Z' });
 const left = { author: 'me', association: 'OWNER', body: `CedarLoom leaves the unresolved review threads to you at ${OLD}: 6 follow-ups ran and still 1 unresolved review thread(s) at ${OLD}.\n\n<!-- cedarloom: agent -->`, at: '2026-12-09T10:00:00Z' };
 const labelled = { event: 'labeled', label: 'needs-owner', at: '2026-12-09T10:00:01Z' };
 const thread = { id: 'PRRT_1', comment: '41', path: 'src/a.ts', line: 1, outdated: false, author: 'rabbit[bot]', bot: true, url: 'https://github.com/o/w/pull/7#discussion_r1', body: 'handle null' };
