@@ -30,7 +30,7 @@ Run in a clone of the repository or one of its worktrees. `scout` below is `node
 
 Each run, propose sources before reading:
 
-1. Add to `missing` what no source covers and `## Skipped` does not name among the agent hosts and session providers the project is set up for (`CLAUDE.md`, `.claude/`, `AGENTS.md`, `.codex/`, the `session` of the CedarLoom config) and the direct dependencies of manifests `scout` does not read (it reads `package.json`, `requirements*.txt`, pyproject `dependencies`, `go.mod`, `Cargo.toml`, `Gemfile`).
+1. Add to `missing` what no source covers and `## Skipped` does not name among the agents and session providers the project is set up for (`CLAUDE.md`, `.claude/`, `AGENTS.md`, `.codex/`, the `session` of the CedarLoom config) and the direct dependencies of manifests `scout` does not read (it reads `package.json`, `requirements*.txt`, pyproject `dependencies`, `go.mod`, `Cargo.toml`, `Gemfile`).
 2. Find each item's source: the GitHub releases of its repository (from its manifest or registry entry), else its changelog file, else its changelog or news page. Propose a skip instead for a type-only package, a dependency one file imports for a detail, or an operating system program.
 3. Write each source found as a `proposed` line and run `scout` again; fix or drop a line it refuses.
 
@@ -44,7 +44,7 @@ A proposed source is read once, in the first run without its `last-seen.json` en
    - A changelog file: `https://raw.githubusercontent.com/<owner/repo>/HEAD/<path>`, from the top down to the entry's version, or through the entry's date.
    - A page: the items dated on or after the entry; an undated page is read whole and marked undated. For a docs index, keep its page URLs in `<id>.pages.txt` in the folder. A page is due when its URL is not in that file, or when the index or the page dates it on or after the entry; a known page without such a date is not due. Read only the due pages that could meet the ranking or the watch list.
    - A source that fails to load: note why.
-   - With more than 5 sources, split them over parallel research subagents (`cedarloom:research`; a host without plugin agents: a general subagent), read-only. Give each its sources, their entries, the previous report, these rules, the ranking and the watch list. Have each return per source: loaded or why not, the covered span and any unread span, the newest version or date read, the ranked items with source URLs, and the watch-list quotes.
+   - With more than 5 sources, split them over parallel research subagents (`cedarloom:research`; an agent without plugin agents: a general subagent), read-only. Give each its sources, their entries, the previous report, these rules, the ranking and the watch list. Have each return per source: loaded or why not, the covered span and any unread span, the newest version or date read, the ranked items with source URLs, and the watch-list quotes.
 3. **Rank.** Keep an item only when it falls in one of these classes, highest first: a breaking change the project must handle; it saves tokens or time; it removes a workaround the project runs; it closes a gap in an open issue. Name the file and line or the open issue it touches; for a tool the repository does not name, the workflow step it changes. Drop every other item.
 4. **Watch list.** For each entry, quote what the sources say in the covered span, or write "no change".
 5. **Report.** Write `report-<YYYY-MM-DD>-<HHMM>.md` and give it as your final message:

@@ -296,7 +296,7 @@ export function capacity<C extends Candidate>(input: { folder: string; working: 
   const base = kept.swap.toReversed().find((r) => at - r.at >= 60_000) ?? kept.swap[0] ?? null;
   const tried: { c: C | null; d: Decision }[] = [];
   for (const c of candidates.length ? candidates : [null]) {
-    const d = admit({ machine, memory: { estimate: guess.bytes, pending: reserves.length, lastSwapped: base?.swapped ?? null, lastSwappedAt: base?.at ?? null }, usage, burn: burn(c ? (usageKept[c.host]?.samples ?? []) : []), config, working, others: c ? Object.entries(byHost).reduce((sum, [h, n]) => sum + (h === c.host ? 0 : n ?? 0), 0) : 0, candidate: c, lines, diskFloor, now: at });
+    const d = admit({ machine, memory: { estimate: guess.bytes, pending: reserves.length, lastSwapped: base?.swapped ?? null, lastSwappedAt: base?.at ?? null }, usage, burn: burn(c ? (usageKept[c.agent]?.samples ?? []) : []), config, working, others: c ? Object.entries(byHost).reduce((sum, [h, n]) => sum + (h === c.agent ? 0 : n ?? 0), 0) : 0, candidate: c, lines, diskFloor, now: at });
     tried.push({ c, d });
     // Only a usage term differs between candidates: past any other, the next one is held alike.
     if (working < d.limit || !USAGE_BY.includes(d.limitedBy)) break;
@@ -317,8 +317,8 @@ export function capacity<C extends Candidate>(input: { folder: string; working: 
     }
     if (changed) save(usageFile, next, notes);
   }
-  const named = (c: Candidate | null) => (c ? `${c.host} ${c.model}` : 'any model');
-  // A term other than usage is the same for every candidate: its line leads with that cause, without a host and model.
+  const named = (c: Candidate | null) => (c ? `${c.agent} ${c.model}` : 'any model');
+  // A term other than usage is the same for every candidate: its line leads with that cause, without an agent and model.
   const decisions = USAGE_BY.includes(decision.limitedBy) ? `host: ${tried.map(({ c, d }) => `${named(c)}: limit ${d.limit}${working < d.limit ? '' : ', full'}; ${d.reason}`).join('; ')}` : decision.reason;
   const largest = !fits && decision.limitedBy === 'memory' && other ? [`largest process tree outside the workers: ${other.name} (${gib(other.bytes)})`] : [];
   const line = `${decisions}; ${[...decision.numbers, ...largest, ...usageNumbers(usage)].join(', ')}, ${taken.length} agent sessions measured, estimate from ${guess.from === 'seed' ? 'the seed' : `${guess.workers} sampled sessions (p90)`}${notes.length ? `; ${notes.join('; ')}` : ''}`;

@@ -4,7 +4,7 @@ Rules for the text the plugin loads into a session. `.github/scripts/skill-lint.
 
 ## Budgets
 
-Budgets count the words of the body after the front matter, the same on every host without a tokenizer. Above the budget the lint warns, above the cap it fails.
+Budgets count the words of the body after the front matter, the same on every agent without a tokenizer. Above the budget the lint warns, above the cap it fails.
 
 | Text | Budget | Cap |
 |---|---|---|
@@ -34,7 +34,7 @@ A file the owner allows over its cap is listed in `AT_SIZE` in the lint at that 
 ## Descriptions
 
 - Third person ("Reviews a pull request ..."), never "I" or "you": the description goes into the system prompt.
-- The use case first, then the details: a host's listing can cut a long description short.
+- The use case first, then the details: an agent's listing can cut a long description short.
 
 ## Invocation
 

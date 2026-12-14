@@ -50,12 +50,12 @@ test('usage limit: a Claude result naming the usage limit and a reset at 14:00 p
   const limit = agent('claude').limitOf(fixture('claude'), at);
   const paused = { claude: resetOf(limit.resetsAt, usageOff, 'claude', at) };
   assert.equal(paused.claude, two);
-  const candidates = [{ host: 'claude', model: 'opus' }, { host: 'antigravity', model: 'gemini-3-pro-high' }];
+  const candidates = [{ agent: 'claude', model: 'opus' }, { agent: 'antigravity', model: 'gemini-3-pro-high' }];
   const order = (critical) => routed(candidates, { graded: false, critical, usage: usageOff, started: {} });
-  assert.deepEqual(unpaused(order(false), paused, at + 60_000), [{ host: 'antigravity', model: 'gemini-3-pro-high' }]);
+  assert.deepEqual(unpaused(order(false), paused, at + 60_000), [{ agent: 'antigravity', model: 'gemini-3-pro-high' }]);
   // Critical work waits for its first candidate's host, which has room again at its reset.
   assert.deepEqual(unpaused(order(true), paused, at + 60_000), []);
-  assert.deepEqual(unpaused(order(true), paused, two), [{ host: 'claude', model: 'opus' }]);
+  assert.deepEqual(unpaused(order(true), paused, two), [{ agent: 'claude', model: 'opus' }]);
 });
 
 test('usage limit: without a reset in the output the pause lasts until the reading\'s used-up window resets, else 60 minutes', () => {

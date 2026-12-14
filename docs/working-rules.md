@@ -2,7 +2,7 @@
 
 Every CedarLoom session works by nine working rules. They cover thinking first, risk, asking, simplicity, surgical changes, verification, safety, evidence and writing. Each rule says why it applies, and the whole text stays under 820 words. This page states each rule with what it asks, its limits and an example. The quick tour: [Principles](https://cedarloom.github.io/cedarloom/principles).
 
-The text agents load is [instructions/global.md](../plugins/cedarloom/instructions/global.md), and [instructions/style.md](../plugins/cedarloom/instructions/style.md) for section 9. With `features.rules` on (the default), a hook adds it to each session at start, after `/clear` and after compaction; Codex runs that hook only once you trust it ([Hosts](plugins.md#hosts)). Section 9 is the plugin's output style in Claude Code, where the `outputStyle` setting selects it (`cedarloom setup` names it as your step where none is set), and its `always_on` rule in Antigravity; elsewhere the hook adds it after the rules. In Claude Code a subagent gets sections 7 and 8, except the plugin's own agents, which carry their own lines; on other hosts a subagent gets no copy. Every subagent works from its brief ([Working rules](plugins.md#working-rules)). What each host runs: [Hosts](plugins.md#hosts).
+The text agents load is [instructions/global.md](../plugins/cedarloom/instructions/global.md), and [instructions/style.md](../plugins/cedarloom/instructions/style.md) for section 9. With `features.rules` on (the default), a hook adds it to each session at start, after `/clear` and after compaction; Codex runs that hook only once you trust it ([Agents](plugins.md#agents)). Section 9 is the plugin's output style in Claude Code, where the `outputStyle` setting selects it (`cedarloom setup` names it as your step where none is set), and its `always_on` rule in Antigravity; elsewhere the hook adds it after the rules. In Claude Code a subagent gets sections 7 and 8, except the plugin's own agents, which carry their own lines; on other agents a subagent gets no copy. Every subagent works from its brief ([Working rules](plugins.md#working-rules)). What each agent runs: [Agents](plugins.md#agents).
 
 ## Precedence
 
@@ -16,7 +16,7 @@ Example: a project's `AGENTS.md` says "no tests by default". That sets the proje
 
 Fails when: `features.rules` is off or the file cannot be read. The session then works without these rules, and the skills name rules it never got. A file it cannot read gets a warning that names it, and the session still starts; with the feature off, the hook adds nothing and shows nothing. With the feature off, the organization file is not added either.
 
-Fails when: the organization file or the user config that names it cannot be read, or the file is too long. The hook then adds the working rules without it, warns the user with the error and tells the session to do no work and have the user fix it. The hook asks no host to stop the session (Claude Code does not stop at session start), so the stop is an instruction, not a block.
+Fails when: the organization file or the user config that names it cannot be read, or the file is too long. The hook then adds the working rules without it, warns the user with the error and tells the session to do no work and have the user fix it. The hook asks no agent to stop the session (Claude Code does not stop at session start), so the stop is an instruction, not a block.
 
 ## 1. Think first
 
