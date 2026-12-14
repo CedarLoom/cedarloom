@@ -1,4 +1,4 @@
-// The hosts a worker runs on and the command line of each one's CLI (docs/runtime-adapters.md#command): every adapter checks its
+// The hosts a worker runs on and the command line of each one's CLI (docs/providers/session.md#command): every provider checks its
 // --host, --permission-mode, --model and --effort here.
 import { lstatSync } from 'node:fs';
 import { join } from 'node:path';
@@ -17,7 +17,7 @@ export const PROGRAMS: Record<Host, string> = { claude: 'claude', codex: 'codex'
 // Whether host can run a worker in workerPermissionMode mode; a config host outside HOSTS (OpenCode) runs none.
 export const runs = (host: string, mode: string) => host === 'claude' || (HOSTS.includes(host as Host) && UNATTENDED.includes(mode));
 
-// The worker an adapter's start options name; throws a usage error for a value its host does not take.
+// The worker a session provider's start options name; throws a usage error for a value its host does not take.
 export function workerOf(values: { host?: string | undefined; 'permission-mode'?: string | undefined; model?: string | undefined; effort?: string | undefined }): Worker {
   const { host, 'permission-mode': mode, model, effort } = values;
   if (!HOSTS.includes(host as Host)) throw new Error(`usage: --host must be one of ${HOSTS.join(', ')}`);
@@ -52,7 +52,7 @@ const CODEX_HOOK_FILES = ['hooks.json', 'hooks', 'config.toml'];
 // in a linked worktree those of the main checkout too; without it, a project config.toml can turn the CedarLoom hooks off. So a Codex
 // worker does not start where either one's .codex is no folder or holds anything that can name hooks. Nothing is read: a config's text
 // can hide a key in escapes, and a link could point anywhere.
-// branch: the branch's worktree, or, where the runtime makes the worktree itself, its commit and a lister that prints git ls-tree -z
+// branch: the branch's worktree, or, where the session provider makes the worktree itself, its commit and a lister that prints git ls-tree -z
 // of a tree-ish. Tree names compare case-folded, and any non-ASCII name in .codex refuses, since macOS checks out names that differ
 // in case or by a ligature (conﬁg.toml) as one. main: the main checkout, the folder that holds the repository's common git folder.
 export function refuseBranchHooks(w: Worker, branch: string | { commit: string; lsTree: (tree: string) => string }, main: string) {
@@ -103,7 +103,7 @@ function nextClock(at: number, hour: number, minute: number, half: string, day?:
   return t.getTime();
 }
 
-// A run's end at host's usage limit, read from the host's own JSON output of its last run (the plain adapter's output.jsonl), with the
+// A run's end at host's usage limit, read from the host's own JSON output of its last run (the plain provider's output.jsonl), with the
 // reset time it names (ms, null when it names none); null for any other end. at: when the output was last written, which a reset
 // given as a clock time or a wait counts from. Only the host's error record counts, never the model's own text:
 // - Claude Code: the last result object, with is_error and "You've hit your [session|weekly|usage|<model>] limit · resets 2pm" (or

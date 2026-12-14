@@ -46,14 +46,14 @@ esac
 process.env.PATH = bin;
 Object.assign(process.env, { HOME: root, XDG_DATA_HOME: join(root, 'data') });
 
-const runtime = join(root, 'adapter.mjs');
-writeFileSync(runtime, `const [cmd, id] = process.argv.slice(2);
+const providerScript = join(root, 'provider.mjs');
+writeFileSync(providerScript, `const [cmd, id] = process.argv.slice(2);
 const failed = { status: 'failed', result: { question: null, reason: 'gh pr create failed: HTTP 500: Internal Server Error', summary: 'Built the change.' } };
 // A worker on pull request 30 that took a default in place of a question.
 const took = { status: 'done', result: { pr: 'https://github.com/o/a/pull/30', question: null, default: 'Port 8080.', reason: null, summary: 'Built it.' } };
 console.log(JSON.stringify(cmd === 'status' ? { job: id, ...(['pushed', 'retried'].includes(id) ? failed : id === 'took' ? took : { status: 'running', result: null }) } : { job: id, stopped: true }));
 `);
-const busy = { job: 'busy', runtime, repo: 'o/x', pr: 3, followUp: true, branch: 'feat/3-x', started: new Date().toISOString() };
+const busy = { job: 'busy', sessionProvider: providerScript, repo: 'o/x', pr: 3, followUp: true, branch: 'feat/3-x', started: new Date().toISOString() };
 writeFileSync(join(dir, 'jobs.json'), JSON.stringify([busy]));
 const memory = () => ({ scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), refused: new Set(), machine: { incident: null } });
 // The log lines of one cycle on the open pull requests open.
@@ -69,7 +69,7 @@ const run = (open) => {
 const { cycle } = await import('../watcher/cedarloom.mts');
 
 test('watcher resume: a build worker that pushed its branch but whose pull request failed with a GitHub 5xx opens after 5xx, and a later poll opens once', () => {
-  writeFileSync(join(dir, 'jobs.json'), JSON.stringify([busy, { job: 'pushed', runtime, repo: 'o/a', issue: 20, ready: 'cl:ready', branch: 'feat/20-x', started: new Date().toISOString() }]));
+  writeFileSync(join(dir, 'jobs.json'), JSON.stringify([busy, { job: 'pushed', sessionProvider: providerScript, repo: 'o/a', issue: 20, ready: 'cl:ready', branch: 'feat/20-x', started: new Date().toISOString() }]));
   const first = run([]);
   assert.match(first.gh, /^pr create -R o\/a --head feat\/20-x --title fix: open the pull request --body-file - << Built the change\.  Closes o\/a#20  <!-- cedarloom: agent -->>>$/m);
   assert.ok(first.lines.includes('o/a#20: worker pushed pushed feat/20-x without a pull request after a GitHub 5xx, pull request opened'), first.lines.join('\n'));
@@ -80,7 +80,7 @@ test('watcher resume: a build worker that pushed its branch but whose pull reque
 });
 
 test('watcher resume: a create after a GitHub 5xx that fails, whose end then fails too, is not tried again when the next poll retries the end', () => {
-  const job = { job: 'retried', runtime, repo: 'o/a', issue: 21, ready: 'cl:ready', branch: 'feat/21-x', started: new Date().toISOString() };
+  const job = { job: 'retried', sessionProvider: providerScript, repo: 'o/a', issue: 21, ready: 'cl:ready', branch: 'feat/21-x', started: new Date().toISOString() };
   writeFileSync(join(dir, 'jobs.json'), JSON.stringify([busy, job]));
   const first = run([]);
   assert.match(first.gh, /^pr create -R o\/a --head feat\/21-x /m);
@@ -97,7 +97,7 @@ test('watcher resume: a default taken is posted on the pull request without need
   const kept = readFileSync(user, 'utf8');
   const end = (ownerAsk) => {
     writeFileSync(user, JSON.stringify({ maxWorkers: 1, watch: { repos: { 'o/a': { path: join(root, 'a'), ...(ownerAsk ? { ownerAsk } : {}) } } } }));
-    writeFileSync(join(dir, 'jobs.json'), JSON.stringify([busy, { job: 'took', runtime, repo: 'o/a', pr: 30, followUp: true, branch: 'feat/30-x', started: new Date().toISOString() }]));
+    writeFileSync(join(dir, 'jobs.json'), JSON.stringify([busy, { job: 'took', sessionProvider: providerScript, repo: 'o/a', pr: 30, followUp: true, branch: 'feat/30-x', started: new Date().toISOString() }]));
     return run([pr(30)]).gh;
   };
   try {

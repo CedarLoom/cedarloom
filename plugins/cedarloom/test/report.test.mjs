@@ -10,7 +10,7 @@ const SCRIPT = fileURLToPath(new URL('../report.mts', import.meta.url));
 const FIXTURES = fileURLToPath(new URL('fixtures', import.meta.url));
 // tasks.jsonl lines: a pull request of repo merged or closed at at, and a worker without one that ended at at.
 const closed = (repo, pr, at, state = 'merged') => ({ event: 'closed', at, repo, issue: null, pr, state, pushed: at, opened: at, ci: [], reviews: [], questions: 0, owner: [] });
-const failed = (repo, issue, at) => ({ event: 'ended', at, repo, issue, pr: null, job: `j${issue}`, kind: 'build', start: at, outcome: 'failed', runtime: 'plain', host: 'claude', tokens: 'unreadable' });
+const failed = (repo, issue, at) => ({ event: 'ended', at, repo, issue, pr: null, job: `j${issue}`, kind: 'build', start: at, outcome: 'failed', sessionProvider: 'plain', host: 'claude', tokens: 'unreadable' });
 const lines = (events) => events.map((e) => `${JSON.stringify(e)}\n`).join('');
 
 test('report: the data holds the scan and mishap data but none of the prompt text, paths or cause text in their sources', () => {
@@ -100,7 +100,7 @@ if (path === 'repos/acme/widget/issues/5/events') process.stdout.write('bug\\t20
 else { process.stderr.write('HTTP 404: Not Found'); process.exit(1); }
 `, { mode: 0o755 });
   const tokens = (host, model, account, input) => ({ host, model, account, input_tokens: input, output_tokens: 10, cache_creation_input_tokens: 5, cache_read_input_tokens: 1000 });
-  const job = (repo, issue, pr, at, spent) => ({ event: 'ended', at, repo, issue, pr, job: `j${issue}`, kind: 'build', start: '2026-11-02T08:00:00.000Z', outcome: null, runtime: 'plain', host: 'claude', tokens: spent });
+  const job = (repo, issue, pr, at, spent) => ({ event: 'ended', at, repo, issue, pr, job: `j${issue}`, kind: 'build', start: '2026-11-02T08:00:00.000Z', outcome: null, sessionProvider: 'plain', host: 'claude', tokens: spent });
   writeFileSync(join(watcher, 'tasks.jsonl'), lines([
     job('acme/widget', 5, 7, '2026-11-02T09:00:00.000Z', [tokens('claude', 'opus', 'a1', 100), tokens('claude', 'opus', 'b2', 200), tokens('codex', 'gpt-5', null, 50)]),
     { ...closed('acme/widget', 7, '2026-11-02T10:00:00.000Z'), issue: 5 },

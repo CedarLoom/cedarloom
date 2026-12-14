@@ -25,7 +25,7 @@ function measures(events, log = [], args = []) {
 // Input, output and cache writes count, cache reads do not: each row counts n tokens.
 const tokens = (host, n) => [{ host, model: 'm', account: null, subagent: false, reviewer: false, input_tokens: n - 300, output_tokens: 200, cache_creation_input_tokens: 100, cache_read_input_tokens: 5000 }];
 const claimed = (issue, at) => ({ event: 'claimed', at, repo: 'acme/widget', issue, pr: null });
-const ended = (issue, job, kind, start, exitAt, outcome, t) => ({ event: 'ended', at: exitAt, repo: 'acme/widget', issue, pr: null, job, kind, start, exitAt, outcome, runtime: 'plain', host: 'claude', model: 'm', effort: null, tokens: t, sessions: [], calls: null });
+const ended = (issue, job, kind, start, exitAt, outcome, t) => ({ event: 'ended', at: exitAt, repo: 'acme/widget', issue, pr: null, job, kind, start, exitAt, outcome, sessionProvider: 'plain', host: 'claude', model: 'm', effort: null, tokens: t, sessions: [], calls: null });
 const merged = (issue, pr, opened, at, owner, questions) => ({ event: 'closed', at, repo: 'acme/widget', issue, pr, state: 'merged', pushed: opened, opened, ci: [], reviews: [], questions, owner });
 
 test('kaizen: the measures of a window with merged, failed and stopped tasks and held starts', () => {

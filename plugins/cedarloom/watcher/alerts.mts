@@ -3,7 +3,7 @@
 // checked structured fields (package, versions, severity, a link built here) leave this file; an advisory's summary or description
 // never does, and no secret is read.
 import { AGENT_LINE } from './thread.mjs';
-import { SCRIPT } from '../adapter/devcontainer.mts';
+import { SCRIPT } from '../providers/sandbox/devcontainer.mts';
 
 // Each kind's REST path and query for its open alerts; hide_secret keeps the secret itself out of GitHub's answer.
 export const KINDS = { dependabot: 'dependabot/alerts?state=open', 'code-scanning': 'code-scanning/alerts?state=open', 'secret-scanning': 'secret-scanning/alerts?state=open&hide_secret=true' } as const;
@@ -33,7 +33,7 @@ const VERSION = /^[A-Za-z0-9][A-Za-z0-9.+_~-]{0,63}$/;
 const SEVERITIES = ['low', 'medium', 'high', 'critical'];
 // The brief line of both watcher workers, follow-up (watch.mts) and fix.
 export const PUBLIC = 'The `question`, `default`, `reason` and `summary` you write may be posted publicly: they name no local path, account or secret.';
-// How a worker starts its dev container (docs/runtime-adapters.md#shared-dev-container-image), and what it checks locally: CI runs the
+// How a worker starts its dev container (docs/providers/session.md#shared-dev-container-image), and what it checks locally: CI runs the
 // rest on its pull request, and the merge waits for CI.
 export const CONTAINER = `Start a dev container with \`node "${SCRIPT}" up <devcontainer up options>\` in place of \`devcontainer up\`: it reuses the repository's shared image and package cache. Run it and every \`devcontainer exec\` with the \`COMPOSE_PROJECT_NAME\` your environment sets, where set, and never change it: it keeps your dev container apart from other workers'.`;
 export const CHECKS = 'Locally, run only the changed-files check the project\'s Commands name and the tests of what you changed. Full suites, browser and end-to-end tests run in CI on your pull request, whose checks gate the merge: never run them locally.';
@@ -138,7 +138,7 @@ export function alertBrief({ repo, base, branch, group }: { repo: string; base: 
   ].join('\n');
 }
 
-// A fix job that ended without a pull request: its adapter job id, its branch, the keys of every alert it covered, the worker's
+// A fix job that ended without a pull request: its provider job id, its branch, the keys of every alert it covered, the worker's
 // question or the reason it gave up, if any, and pushed: its branch is on origin.
 type FailedFix = { job: string; branch: string; alerts: string[]; question?: string | null; reason?: string | null; pushed?: boolean };
 

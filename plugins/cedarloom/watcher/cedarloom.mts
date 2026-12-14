@@ -1,6 +1,6 @@
 // The watcher (docs/watcher.md): polls the open pull requests, security alerts and, where readyIssues is on, ready issues of the watched repositories
 // (every repository with a watch entry and every repository of watch.owners it can push to), starts follow-up, fix and build workers and the
-// scheduled runs switched on through the configured runtime, merges on green CI where the config allows it, cleans up daily, and stops
+// scheduled runs switched on through the configured session provider, merges on green CI where the config allows it, cleans up daily, and stops
 // everything on `stop`; `end` ends the watcher alone, and the next start picks up its running workers from jobs.json. A supervisor runs
 // it and starts it again after an end no stop asked for (supervisor.mts). No agent runs until a worker starts. SIGUSR1 (`poll`) wakes
 // it early, as a change does, and that poll reads the ready issues too.
@@ -13,10 +13,10 @@ import { homedir, tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { jobContainers, program, readJob, removeContainers, running as workerRuns, startTime } from '../adapter/plain.mts';
-import { imageRepository } from '../adapter/devcontainer.mts';
+import { jobContainers, program, readJob, removeContainers, running as workerRuns, startTime } from '../providers/session/plain.mts';
+import { imageRepository } from '../providers/sandbox/devcontainer.mts';
 import { runs } from '../adapter/hosts.mts';
-import { ADAPTERS, command } from '../adapter/runtime.mts';
+import { PROVIDERS, command } from '../providers/session/run.mts';
 import { hookFreeGit } from './delete-branch.mjs';
 import { burn, parseUsageSamples, resetOf, roomOf, routed, unpaused, type Usage } from './account-usage.mts';
 import { capacity, endContainers, HARD_MAX, measure, reserved } from './host-capacity.mts';
@@ -57,7 +57,7 @@ import { adoptRed, brief, BYPASS, capDefault, defaultComment, FROM_BACKLOG, PLAN
 // reviewers, as its last status named it, for their tokens; started: when the watcher started it (ISO); count: its count comment while not yet posted;
 // handled: its end was dealt with; asked: its needs-you was posted; waited: its waits (Wait), which its active time leaves out; stopped: `stop` ended it;
 // ended: `stop` found it already not running, keeping its result for the next poll;
-// runtime: the runtime it started in, which status, stop and cleanup use; ready: a build worker's readyIssues.label, which marks a
+// sessionProvider: the session provider it started in, which status, stop and cleanup use; ready: a build worker's readyIssues.label, which marks a
 // job as one; outOfTime: the watcher stopped it at its time limit (late), or as stalled (stalled); followUp: a follow-up
 // worker the watcher started on pr; conflict: its follow-up merges the base in; begun: a continued run's own start, its continue (ISO);
 // schedule: the scheduled run it is; queued: a build worker's issue came from the owner's queue and has no ready label; role: what admitted() started it on, which its continuation takes again;
@@ -73,9 +73,9 @@ import { adoptRed, brief, BYPASS, capDefault, defaultComment, FROM_BACKLOG, PLAN
 // never takes ownerAsk's default; version: the CedarLoom version of the watcher that started it, which its ended event names;
 // waitedOut: the watcher set it aside past the wait limit (setAside), holding no slot until it continues in its worktree; hours: the
 // scheduleHours that stopped a scheduled run out of time (late).
-type Job = { job: string; runtime: string; repo: string; queued?: true; pr?: number; alerts?: string[]; red?: string; followUp?: boolean; conflict?: boolean; begun?: string; issue?: number; closesIssue?: true; files?: string[]; host?: Host; model?: string; effort?: string; outcome?: true; closed?: true; worktree?: string; temp?: string; ready?: string; outOfTime?: boolean; stalled?: true; schedule?: Run | 'analyze'; branch: string; started: string; count?: string; handled?: boolean; asked?: boolean; waited?: Wait[]; stopped?: boolean; ended?: boolean; role?: Role; limited?: true; stuck?: true; first?: string; refused?: true; quick?: boolean; caps?: Metrics; used?: Metrics; capped?: { metric: Metric; cap: number }; overridden?: true; prTried?: true; continued?: true; head?: string; requested?: true; version?: string; waitedOut?: true; hours?: number };
+type Job = { job: string; sessionProvider: string; repo: string; queued?: true; pr?: number; alerts?: string[]; red?: string; followUp?: boolean; conflict?: boolean; begun?: string; issue?: number; closesIssue?: true; files?: string[]; host?: Host; model?: string; effort?: string; outcome?: true; closed?: true; worktree?: string; temp?: string; ready?: string; outOfTime?: boolean; stalled?: true; schedule?: Run | 'analyze'; branch: string; started: string; count?: string; handled?: boolean; asked?: boolean; waited?: Wait[]; stopped?: boolean; ended?: boolean; role?: Role; limited?: true; stuck?: true; first?: string; refused?: true; quick?: boolean; caps?: Metrics; used?: Metrics; capped?: { metric: Metric; cap: number }; overridden?: true; prTried?: true; continued?: true; head?: string; requested?: true; version?: string; waitedOut?: true; hours?: number };
 // limit: the run stopped at its host's usage limit, with the reset its output named; refused: the host refused the worker's work, a
-// failed status that ends as a refused start (docs/runtime-adapters.md#command).
+// failed status that ends as a refused start (docs/providers/session.md#command).
 type Limit = { host: Host; resetsAt: string | null };
 // A wait of a job, from and to as ISO times, to missing while it lasts: owner, its polls read needs-you; limit, from its usage-limit end
 // until its continue; unwatched, the computer slept or no watcher ran (unwatched()). A tool call that waits in its session is no wait.
@@ -89,7 +89,7 @@ type Build = { grade?: string; candidates: Candidate[]; sized?: (Candidate & { s
 // alone (claude), is a red default branch's fix (fix) or critical work (critical).
 // judge: a scoring batch's judge, which runs in print mode rather than as a worker, so workerPermissionMode does not hold its host.
 type Role = { build: Build; claude?: true; fix?: true; critical?: true; judge?: true };
-type Config = { files: { user?: string }; monitor: { scripts: boolean; analyze: boolean }; containerEngine: string | null; ignored: string[]; models: { build: Build; judge: Build; analyze: Build }; merge: boolean; sensitivePaths: string[]; trustedAuthors: string[]; alerts: boolean; resumeOnReply: boolean; readyIssues: { enabled: boolean; label: string }; priority: Priority | null; ownerAsk: OwnerAsk | null; schedules: Schedules; scheduleHours: number; sessionHours: number; caps: Record<Metric, boolean> & { waits: number | false }; daysKept: number; usage: { lines: Record<Host, Lines> }; maxWorkers: number | 'auto'; maxOpenPullRequests: number; limits: Limits | null; workerPermissionMode: string; workers: { plugins: string[] }; runtime: string; terminalCommand: string[] | null; worktreesBesideClone: boolean; watch: Watch & { paused: string[]; cleanupTime: string; logLevel: LogLevel } };
+type Config = { files: { user?: string }; monitor: { scripts: boolean; analyze: boolean }; containerEngine: string | null; ignored: string[]; models: { build: Build; judge: Build; analyze: Build }; merge: boolean; sensitivePaths: string[]; trustedAuthors: string[]; alerts: boolean; resumeOnReply: boolean; readyIssues: { enabled: boolean; label: string }; priority: Priority | null; ownerAsk: OwnerAsk | null; schedules: Schedules; scheduleHours: number; sessionHours: number; caps: Record<Metric, boolean> & { waits: number | false }; daysKept: number; usage: { lines: Record<Host, Lines> }; maxWorkers: number | 'auto'; maxOpenPullRequests: number; limits: Limits | null; workerPermissionMode: string; workers: { plugins: string[] }; session: string; terminalCommand: string[] | null; worktreesBesideClone: boolean; watch: Watch & { paused: string[]; cleanupTime: string; logLevel: LogLevel } };
 
 // The config facts of a worker brief for the build candidate admitted() picked (config.mts configFacts), with the usage reading
 // it picked by, none without one, as startWorker then starts nothing. cfg is the loader's JSON of the whole resolved config, of
@@ -114,8 +114,8 @@ const DISCOVERY = 60 * 60_000;
 const MANY = 50;
 // Owner issues opened or updated per alert poll, below GitHub's limit on content creation.
 const ISSUES_PER_POLL = 10;
-// The adapters whose job folders lie in <state>/cedarloom/<runtime>-adapter/.
-const UNLISTED_RUNTIMES = ['plain', 'terminal'];
+// The providers whose job folders lie in <state>/cedarloom/session/<provider>/.
+const UNLISTED_PROVIDERS = ['plain', 'terminal'];
 // The free disk a start leaves, as cleanup.diskFloorGB's default.
 const DISK_FLOOR = 20 * 2 ** 30;
 const STOP_WAIT = 10 * 60_000;
@@ -174,7 +174,7 @@ const log = (line: string, level: Level = 'info', hold: Hold | null = null) => {
   return out;
 };
 const message = (e: unknown) => escaped(String((e as { stderr?: string }).stderr || (e as Error).message).trim().split('\n')[0] ?? '');
-// The built-in adapters store each job in <state>/<id>/job.json; ENOENT on that file means the job folder is already gone.
+// The built-in providers store each job in <state>/<id>/job.json; ENOENT on that file means the job folder is already gone.
 const missingJob = (e: unknown) => /\bENOENT\b.*job\.json/.test(message(e));
 
 // The caller's repository variables would point git at another repository, GH_REPO gh at another repository.
@@ -287,7 +287,7 @@ export function spent(job: Pick<Job, 'repo' | 'job' | 'started' | 'begun' | 'hos
   const ci = tools.flatMap((r) => r.ci_waits ?? []).filter(([from]) => Date.parse(from) >= runStart(job)).map(([from, to]) => ({ from, to }));
   return { tokens: tokensOf(scan.tokens), sessions, calls, ci };
 }
-// A runtime, model or effort name as stored; one given as a path is stored as other.
+// A session provider, model or effort name as stored; one given as a path is stored as other.
 const NAME = /^[\w.:@-]{1,100}$/;
 const named = (name: string) => (NAME.test(name) ? name : 'other');
 // When job exited: the newest write of its Claude Code transcripts since its start (lastWrite), as an ISO time; null without one or
@@ -310,7 +310,7 @@ function ended(job: Job, outcome: Exclude<Outcome, 'merged'> | null, s: Pick<Sta
   const { ci, ...used } = spent(job);
   if (ci !== null) ciWaited(job, ci);
   const end = Date.parse(exitAt ?? at);
-  const event: Event = { event: 'ended', at, repo: job.repo, issue: job.issue ?? null, pr: job.pr ?? null, job: job.job, kind: kindOf(job), start: job.started, exitAt, ...timesOf(job, end), ownerWaits: ownerWaits(job, end), outcome, runtime: named(job.runtime), host: job.host ?? null, model: job.model === undefined ? null : named(job.model), effort: job.effort === undefined ? null : named(job.effort), ...used, ...(job.first === undefined ? {} : { first: job.first }), ...(job.overridden ? { overridden: true } : {}), ...(job.waitedOut ? { waitedOut: true } : {}), ...(reason ? { reason } : {}), ...(job.version === undefined ? {} : { version: job.version }) };
+  const event: Event = { event: 'ended', at, repo: job.repo, issue: job.issue ?? null, pr: job.pr ?? null, job: job.job, kind: kindOf(job), start: job.started, exitAt, ...timesOf(job, end), ownerWaits: ownerWaits(job, end), outcome, sessionProvider: named(job.sessionProvider), host: job.host ?? null, model: job.model === undefined ? null : named(job.model), effort: job.effort === undefined ? null : named(job.effort), ...used, ...(job.first === undefined ? {} : { first: job.first }), ...(job.overridden ? { overridden: true } : {}), ...(job.waitedOut ? { waitedOut: true } : {}), ...(reason ? { reason } : {}), ...(job.version === undefined ? {} : { version: job.version }) };
   if (strict) task(event);
   else try { task(event); } catch (e) { log(`${job.repo}: job ${job.job}: task event ended not written: ${message(e)}`, 'error'); return; }
   job.outcome = true;
@@ -321,7 +321,7 @@ function ended(job: Job, outcome: Exclude<Outcome, 'merged'> | null, s: Pick<Sta
 // file holds a question ends as question.
 export const outcomeOf = (job: Pick<Job, 'outOfTime' | 'stalled' | 'capped' | 'stopped' | 'pr' | 'refused' | 'followUp'>, s: Pick<Status, 'status' | 'result'>): Exclude<Outcome, 'merged' | 'closed'> | null => (job.outOfTime ? (job.capped ? 'capped' : job.stalled ? 'stalled' : 'timed out') : job.stopped ? 'stopped' : job.pr === undefined && s.result?.question ? 'question' : s.status === 'failed' && (job.pr === undefined || job.followUp) ? (job.refused ? 'refused' : 'failed') : job.pr !== undefined ? null : s.status === 'stopped' ? 'stopped' : 'failed');
 // Why a job ended failed, timed out, stalled, stopped or capped, for its ended event; null for any other outcome. The text is the one
-// the watcher logs: for a failed job the worker's reason, else the adapter's (no result file read: class no result), checks red where
+// the watcher logs: for a failed job the worker's reason, else the provider's (no result file read: class no result), checks red where
 // it names red or failing checks; for a stop, what stopped it.
 const CHECKS_RED = /\b(checks|CI)\b[^.;,:]{0,40}\b(red|fail\w*)\b|\b(red|failing) (checks?|CI)\b/i;
 export function reasonOf(job: Pick<Job, 'outOfTime' | 'stalled' | 'capped' | 'stopped' | 'hours'>, outcome: Outcome | null, s: Pick<Status, 'status' | 'result' | 'reason'> | null): Reason | null {
@@ -338,9 +338,9 @@ export function reasonOf(job: Pick<Job, 'outOfTime' | 'stalled' | 'capped' | 'st
 // follow-up worker, whose pull request was there before it started.
 export const withPr = (s: Status, pr: number): Status => (s.status === 'failed' && s.result === null ? { status: 'done', result: null, reason: `no result file, pull request #${pr} found${s.reason ? ` (${s.reason})` : ''}` } : s);
 
-// The JSON of runtime's adapter (adapter/runtime.mts, docs/runtime-adapters.md#choose-a-runtime). cleanup refuses with exit 1 and still prints it.
-function adapter(runtime: string, ...args: string[]) {
-  const [file, lead] = command(runtime);
+// The JSON of a session provider (providers/session/run.mts, docs/providers/session.md#choose-a-provider). cleanup refuses with exit 1 and still prints it.
+function provider(name: string, ...args: string[]) {
+  const [file, lead] = command(name);
   try { return JSON.parse(exec(file, [...lead, ...args])); } catch (e) {
     const out = (e as { status?: number; stdout?: string }).status === 1 ? (e as { stdout?: string }).stdout : undefined;
     if (out) return JSON.parse(out);
@@ -348,8 +348,8 @@ function adapter(runtime: string, ...args: string[]) {
   }
 }
 
-// An adapter's cleanup output: the built-in adapters name the containers of the job's worktree they stopped and removed, the images
-// built for them and the package cache volumes that they removed, and those they kept; an adapter of your own may leave out stopped,
+// A provider's cleanup output: the built-in providers name the containers of the job's worktree they stopped and removed, the images
+// built for them and the package cache volumes that they removed, and those they kept; a provider of your own may leave out stopped,
 // images and volumes. Each line starts with its count, for a leak trend.
 type Removed = { stopped?: string[]; removed: string[]; images?: string[]; volumes?: string[]; kept: string[] };
 type Cleaned = { removed: boolean; reason?: string; containers?: Removed };
@@ -362,7 +362,7 @@ const removals = (c: Removed) => [
 ];
 const cleaned = (out: Cleaned) => (out.removed ? ['removed', ...(out.containers ? removals(out.containers) : [])].join('; ') : `kept: ${out.reason}`);
 
-// A status read that failed on a missing job folder or job.json: each adapter prints the read's error on a line of its stderr.
+// A status read that failed on a missing job folder or job.json: each provider prints the read's error on a line of its stderr.
 const gone = (e: unknown, id: string) => /^ENOENT: .*[\\/]([^\\/]+)[\\/]job\.json'$/m.exec(String((e as { stderr?: string }).stderr ?? ''))?.[1] === id;
 
 // The loader's JSON.
@@ -543,12 +543,12 @@ function hostRoom(poll: Poll, role: Role) {
   return { ...decision, room: decision.candidate ? roomOf(measured.usage, decision.candidate) : null, role, usage: measured.usage };
 }
 
-// The runtimes whose worktree git adds; Orca places its own by its settings.
+// The providers whose worktree git adds; Orca places its own by its settings.
 const BESIDE_CLONE = ['plain', 'terminal'];
-// The runtimes that start Claude Code with the worker settings, and so take --plugins.
+// The providers that start Claude Code with the worker settings, and so take --plugins.
 const PLUGINS = ['plain', 'terminal', 'orca'];
-// The --plugins option of runtime for the user config's workers.plugins; none where it is empty or the runtime takes none.
-const pluginArgs = (runtime: string, { plugins }: { plugins: string[] }) => (plugins.length && PLUGINS.includes(runtime) ? ['--plugins', JSON.stringify(plugins)] : []);
+// The --plugins option of provider for the user config's workers.plugins; none where it is empty or the provider takes none.
+const pluginArgs = (provider: string, { plugins }: { plugins: string[] }) => (plugins.length && PLUGINS.includes(provider) ? ['--plugins', JSON.stringify(plugins)] : []);
 
 // The run a pull request's next run continues in (startWorker): its newest job, once the watcher stopped it at its usage cap and handled
 // its end; null otherwise, also once a later run started on it.
@@ -561,13 +561,13 @@ export function cappedRun<J extends Pick<Job, 'repo' | 'pr' | 'capped' | 'handle
 // capped run's, so its recheck also reads the commits that run pushed before its own review.
 const continuesCapped = (branch: string, capped: Pick<Job, 'head' | 'waitedOut'>) => `## ${capped.waitedOut ? 'Set-aside' : 'Capped'} run\n\nYou do not run at \`origin/${branch}\`: you continue in the worktree of the earlier run on this pull request, which the watcher ${capped.waitedOut ? 'set aside past its wait limit' : 'stopped at its usage cap'}. It holds that run's commits not yet pushed and its uncommitted edits, and may be behind \`origin/${branch}\`, which the watcher fetched. Keep that work: finish and commit it, merge \`origin/${branch}\` in when it moved (never rebase), and go on with the steps above. ${capped.head ? `Your start head is ${capped.head}, the earlier run's.` : 'Your start head stays the one the steps name.'}`;
 
-// Starts a worker in the user config's runtime with text and its limits (limitsBlock) as its brief, in its workerPermissionMode (and terminalCommand for the
-// terminal runtime, worktreesBesideClone for BESIDE_CLONE, workers.plugins for PLUGINS) on the build candidate admitted() picked (room), and records it with its
+// Starts a worker through the user config's session provider with text and its limits (limitsBlock) as its brief, in its workerPermissionMode (and terminalCommand for the
+// terminal provider, worktreesBesideClone for BESIDE_CLONE, workers.plugins for PLUGINS) on the build candidate admitted() picked (room), and records it with its
 // host, role and own usage caps in jobs.json; the brief names the caps in force, the owner's cap of its task applied (caps.mts). With
-// capped (cappedRun), the worker continues in that run's worktree through its adapter's continue, with the continuesCapped section in
-// its brief; a continue that fails (a runtime without it, say), other than a refusal (exit 3), is logged and the worker starts from
+// capped (cappedRun), the worker continues in that run's worktree through its provider's continue, with the continuesCapped section in
+// its brief; a continue that fails (a provider without it, say), other than a refusal (exit 3), is logged and the worker starts from
 // origin, while the capped run keeps its worktree.
-function startWorker(clone: string, text: string, job: Omit<Job, 'job' | 'started' | 'runtime'>, base: string | undefined, { candidate, role }: { candidate: Candidate | null; role: Role }, poll: Poll, capped: Job | null = null): Job {
+function startWorker(clone: string, text: string, job: Omit<Job, 'job' | 'started' | 'sessionProvider'>, base: string | undefined, { candidate, role }: { candidate: Candidate | null; role: Role }, poll: Poll, capped: Job | null = null): Job {
   if (!candidate) throw new Error('no build candidate has room');
   mkdirSync(join(DIR, 'briefs'), { recursive: true, mode: 0o700 });
   const file = join(DIR, 'briefs', `${job.repo.replace('/', '-')}-${job.branch.replaceAll('/', '-')}.md`);
@@ -576,23 +576,23 @@ function startWorker(clone: string, text: string, job: Omit<Job, 'job' | 'starte
   let caps: Metrics = {};
   try { caps = capsOf(readTasks(TASKS), kindOf(job), on); } catch (e) { log(`${job.repo}: tasks.jsonl not read, ${job.branch} starts without a usage cap: ${message(e)}`, 'warn'); }
   const owner = capOf(readCaps(), job, poll.jobs);
-  // The time before the adapter's start, so the brief's stop time is never later than the one late() counts from the recorded start.
+  // The time before the provider's start, so the brief's stop time is never later than the one late() counts from the recorded start.
   const limits = limitsBlock(job, Date.now(), poll.cfg.scheduleHours, applied(owner, caps, on), owner);
   const write = (into: Job | null) => writeFileSync(file, `${text.trimEnd()}\n\n${into ? `${continuesCapped(job.branch, into)}\n\n` : ''}${limits}`);
   write(capped);
   try {
     const { terminalCommand, worktreesBesideClone } = poll.cfg;
-    let runtime = poll.cfg.runtime;
+    let sessionProvider = poll.cfg.session;
     const worker = ['--host', candidate.host, '--permission-mode', poll.cfg.workerPermissionMode, '--model', candidate.model, ...(candidate.effort === undefined ? [] : ['--effort', candidate.effort])];
     // A session tree first sampled from here on can be this worker's (reserved).
     const begun = Date.now();
     let started: { job: string; worktree?: unknown; head?: string } | null = null;
     if (capped) {
       try {
-        const out = adapter(capped.runtime, 'continue', capped.job, '--brief-file', file, ...worker, ...pluginArgs(capped.runtime, poll.cfg.workers)) as { job: string; worktree?: unknown; left?: unknown };
+        const out = provider(capped.sessionProvider, 'continue', capped.job, '--brief-file', file, ...worker, ...pluginArgs(capped.sessionProvider, poll.cfg.workers)) as { job: string; worktree?: unknown; left?: unknown };
         // Its start head stays the capped run's, which its brief names, so a run continued again names it too.
         started = { ...out, ...(capped.head === undefined ? {} : { head: capped.head }) };
-        runtime = capped.runtime;
+        sessionProvider = capped.sessionProvider;
         capped.continued = true;
         log(`${job.repo}#${job.pr}: worker ${out.job} continues in the worktree of ${capped.waitedOut ? 'set-aside' : 'capped'} worker ${capped.job}${typeof out.left === 'string' ? `; its old job folder stays: ${out.left}` : ''}`);
       } catch (e) {
@@ -603,11 +603,11 @@ function startWorker(clone: string, text: string, job: Omit<Job, 'job' | 'starte
       // A set-aside run continues once: in the new run, else its worktree stays for the owner, as a capped run's does.
       if (capped.waitedOut) { capped.handled = true; endWaits(capped, Date.now()); }
     }
-    started ??= adapter(runtime, 'start', '--repo', clone, '--branch', job.branch, ...(base === undefined ? [] : ['--base', base]), '--brief-file', file, ...worker,
-      ...(runtime === 'terminal' && terminalCommand ? ['--terminal-command', JSON.stringify(terminalCommand)] : []),
-      ...(worktreesBesideClone && BESIDE_CLONE.includes(runtime) ? ['--worktrees-beside-clone'] : []),
-      ...pluginArgs(runtime, poll.cfg.workers)) as { job: string; worktree?: unknown };
-    const record: Job = { ...job, job: started.job, runtime, host: candidate.host, model: candidate.model, ...(candidate.effort === undefined ? {} : { effort: candidate.effort }), role, started: new Date().toISOString(), version: VERSION, ...(Object.keys(caps).length ? { caps } : {}), ...(overrides(owner, on) ? { overridden: true as const } : {}), ...(typeof started.worktree === 'string' && started.worktree ? { worktree: started.worktree } : {}), ...(started.head === undefined ? {} : { head: started.head }) };
+    started ??= provider(sessionProvider, 'start', '--repo', clone, '--branch', job.branch, ...(base === undefined ? [] : ['--base', base]), '--brief-file', file, ...worker,
+      ...(sessionProvider === 'terminal' && terminalCommand ? ['--terminal-command', JSON.stringify(terminalCommand)] : []),
+      ...(worktreesBesideClone && BESIDE_CLONE.includes(sessionProvider) ? ['--worktrees-beside-clone'] : []),
+      ...pluginArgs(sessionProvider, poll.cfg.workers)) as { job: string; worktree?: unknown };
+    const record: Job = { ...job, job: started.job, sessionProvider, host: candidate.host, model: candidate.model, ...(candidate.effort === undefined ? {} : { effort: candidate.effort }), role, started: new Date().toISOString(), version: VERSION, ...(Object.keys(caps).length ? { caps } : {}), ...(overrides(owner, on) ? { overridden: true as const } : {}), ...(typeof started.worktree === 'string' && started.worktree ? { worktree: started.worktree } : {}), ...(started.head === undefined ? {} : { head: started.head }) };
     poll.jobs.push(record);
     poll.started[candidate.host] = (poll.started[candidate.host] ?? 0) + 1;
     writeJson(JOBS, poll.jobs);
@@ -698,7 +698,7 @@ const failedLogs = (runs: WorkflowRun[]): StepLog[] => runs.flatMap((r) => r.job
 
 // d.signed: the rules of the base require signed commits; d.logs: the failed steps of the head's runs; d.facts: the config facts.
 function startFollowUp(repo: string, clone: string, pr: Pr, d: Extract<Decision, { action: 'follow-up' }> & { signed: boolean; logs: StepLog[]; facts: string }, room: { candidate: Candidate | null; role: Role }, poll: Poll) {
-  // The adapter's start fetches the head only: a conflict's merge needs origin's base as it is now, also in a clone made just before. Its
+  // The provider's start fetches the head only: a conflict's merge needs origin's base as it is now, also in a clone made just before. Its
   // continue fetches nothing: a worker that continues a capped run (cappedRun) merges in the head as it is now.
   if (!BRANCH.test(pr.baseRefName) || !BRANCH.test(pr.headRefName)) throw new Error('a branch has no plain name');
   hookFreeGit(clone)('fetch', '--quiet', 'origin', `+refs/heads/${pr.baseRefName}:refs/remotes/origin/${pr.baseRefName}`, `+refs/heads/${pr.headRefName}:refs/remotes/origin/${pr.headRefName}`);
@@ -928,14 +928,14 @@ function newestOid(repo: string): string | null {
 }
 
 // The end of a red fix worker that has no pull request yet: its owner issue links the pull request it opened, else says it ended
-// without one and quotes its question or reason (the adapter's goes to the log only), labelled needs-owner. No second fix worker starts
+// without one and quotes its question or reason (the provider's goes to the log only), labelled needs-owner. No second fix worker starts
 // for its commit. A worker that waits for an answer with no pull request to ask on is stopped. One that found no cause in the code
 // (its result's rerun) gets the commit's failed runs that are still on their first attempt rerun, so none runs a second time, while
 // the commit is still the newest of the default branch, read now: a newer commit's runs may have deployed. The owner issue says so
 // and stays for a commit still red after it; the green commit closes it (closeRed).
 function endRed(job: Job & { red: string; issue: number }, s: Status, memory: Pick<Memory, 'seen'>): string {
   const opened = prOf(job);
-  if (!opened && s.status === 'needs-you') adapter(job.runtime, 'stop', job.job);
+  if (!opened && s.status === 'needs-you') provider(job.sessionProvider, 'stop', job.job);
   const end = { question: job.stopped ? null : s.result?.question || (s.status === 'needs-you' ? s.reason || null : null), reason: job.stopped ? 'It was stopped by `cedarloom stop`.' : job.outOfTime ? `It ran out of time (${limitOf(job)}).` : s.result?.reason || null };
   const cause = opened || job.stopped || job.outOfTime || end.question ? null : s.result?.rerun || null;
   let reran: string[] = [];
@@ -1360,7 +1360,7 @@ function repoConfig(repo: string) {
 }
 
 // The clone of repo: the path of its watch entry, else the watcher's own under CLONES (in lower case: macOS joins names that differ in case
-// only), made when missing unless make is false. The watcher's own is `git init` with origin set to the https URL: the adapter and the
+// only), made when missing unless make is false. The watcher's own is `git init` with origin set to the https URL: the provider and the
 // merge in code fetch the refs they need, and a killed watcher leaves no half-fetched clone, only one without origin, which the next
 // call completes. Its origin must name repo.
 const cloneDir = (repo: string, path: string | undefined) => path ?? join(CLONES, ...repo.toLowerCase().split('/'));
@@ -1634,7 +1634,7 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
             }
             // A reply to a question: the worker that still waits for its answer goes, and so does the label.
             if (f.resume) {
-              if (waiting) { adapter(waiting.runtime, 'stop', waiting.job); endWaits(waiting, Date.now(), 'owner'); }
+              if (waiting) { provider(waiting.sessionProvider, 'stop', waiting.job); endWaits(waiting, Date.now(), 'owner'); }
               ownerLift(repo, pr.number);
               pr.labels = pr.labels.filter((l) => l.name.toLowerCase() !== NEEDS_OWNER);
             }
@@ -1758,9 +1758,9 @@ function closeTask(repo: string, n: number, issue: number | null): Event {
 }
 
 // Merged or closed: each job of a pull request of repo that prs (its open ones) no longer lists is stopped if it runs or waits and
-// goes through the adapter's cleanup (worktree, job folder, containers), and its review request is forgotten. A build worker and a
+// goes through the provider's cleanup (worktree, job folder, containers), and its review request is forgotten. A build worker and a
 // job that waits after its usage limit get their pull request by their branch first (prOf).
-// The adapter refuses a worktree with work only this machine holds: the job stays, logged, for the next poll and the daily cleanup.
+// The provider refuses a worktree with work only this machine holds: the job stays, logged, for the next poll and the daily cleanup.
 function retireClosed(repo: string, prs: Pick<Pr, 'number' | 'headRefName' | 'isCrossRepository'>[], poll: Poll) {
   const ofRepo = (j: Job) => j.repo.toLowerCase() === repo.toLowerCase();
   const open = new Set(prs.map((pr) => pr.number));
@@ -1785,11 +1785,11 @@ function retireClosed(repo: string, prs: Pick<Pr, 'number' | 'headRefName' | 'is
       // A worker linked above still holds its branch's slot; a stopped worker frees its slots for the starts later in this poll. A handled
       // job holds none: a running follow-up on the same pull request holds that key.
       const taken = job.handled ? [] : [key(repo, job.pr), ...(linked.has(job) ? [branchKey(repo, job.branch)] : [])].filter((k) => poll.running.has(k));
-      if (taken.length) { adapter(job.runtime, 'stop', job.job); endWaits(job, Date.now(), 'owner'); for (const k of taken) poll.running.delete(k); }
+      if (taken.length) { provider(job.sessionProvider, 'stop', job.job); endWaits(job, Date.now(), 'owner'); for (const k of taken) poll.running.delete(k); }
       // A build worker decides its issue here, also after its end was handled: a pull request closed unmerged leaves it unfinished.
       settle(job, `The pull request #${job.pr} of the CedarLoom worker for this issue ${state === 'MERGED' ? 'merged' : 'closed'} without closing it`);
       ended(job, job.handled ? null : 'stopped', { status: 'stopped', result: null, reason: `its pull request ${state.toLowerCase()} while it ran` }, true);
-      const out = adapter(job.runtime, 'cleanup', job.job) as Cleaned;
+      const out = provider(job.sessionProvider, 'cleanup', job.job) as Cleaned;
       if (out.removed) poll.jobs.splice(poll.jobs.indexOf(job), 1);
       note(poll, `${repo}#${job.pr} worker ${job.job}`, `${state.toLowerCase()}, ${cleaned(out)}`);
     } catch (e) {
@@ -2463,7 +2463,7 @@ function openAfter5xx(job: Job, s: Status): boolean {
 }
 
 // The end of a fix worker that has no pull request yet: without one, the job gets one owner issue that names all its alerts and quotes
-// the worker's own question or reason (the adapter's reason, which can name a local path, goes to the log only), and alerts.json records
+// the worker's own question or reason (the provider's reason, which can name a local path, goes to the log only), and alerts.json records
 // the issue on each alert, so closing it retries them. A job `stop` ended frees its alerts instead, with no issue, unless its branch is
 // on origin, which a new fix job could not push to. A worker that waits for an answer with no pull request to ask on is stopped: nobody
 // would answer it.
@@ -2478,7 +2478,7 @@ function endFix(job: Job & { alerts: string[] }, s: Status): string {
     writeJson(ALERTS, handled);
     return 'no pull request, stopped by cedarloom stop: its alerts get a new fix job';
   }
-  if (status === 'needs-you') adapter(job.runtime, 'stop', job.job);
+  if (status === 'needs-you') provider(job.sessionProvider, 'stop', job.job);
   // needs-you without a result file asks in its status's reason, as cycle reads it for a pull request. `stop` leaves no worker text.
   const question = job.stopped ? null : s.result?.question || (status === 'needs-you' ? s.reason || null : null);
   const reason = job.stopped ? null : job.outOfTime ? `It ran out of time (${limitOf(job)}).` : s.result?.reason || null;
@@ -2535,7 +2535,7 @@ function pastWaits(job: Pick<Job, 'started' | 'begun' | 'waited'>, now: number, 
 // and its ended event, unless its usage limit wrote one, marks it, with no worker outcome.
 function setAside(job: Job, jobs: Job[], hours: number) {
   const at = `${job.repo}${job.pr === undefined ? ` ${job.branch}` : `#${job.pr}`}`;
-  if (!job.limited) { try { adapter(job.runtime, 'stop', job.job); } catch (e) { log(`${at}: worker ${job.job} not stopped: ${message(e)}`, 'warn'); } }
+  if (!job.limited) { try { provider(job.sessionProvider, 'stop', job.job); } catch (e) { log(`${at}: worker ${job.job} not stopped: ${message(e)}`, 'warn'); } }
   job.waitedOut = true;
   ended(job, null, null);
   writeJson(JOBS, jobs);
@@ -2730,7 +2730,7 @@ function limitEnd(job: Job, limit: Limit, jobs: Job[]) {
 }
 
 // Each job that waits after its usage limit continues as a new run on the next candidate with room, by the role it started on
-// (admitted, which leaves out the hosts at their limit): its adapter's continue moves the worktree and branch, uncommitted edits
+// (admitted, which leaves out the hosts at their limit): its provider's continue moves the worktree and branch, uncommitted edits
 // included, to the new run, whose brief adds the continue note. The new run takes the job's place in jobs.json with its own id and
 // host, its start kept (prOf links a pull request the first run opened), its waits ended and its time limit counted from now (begun), with no count
 // comment; alerts.json follows the new id. The waiting jobs hold no slot against each other here, only against the starts after them.
@@ -2754,7 +2754,7 @@ function continueLimited(poll: Poll) {
       if (!room.fits || !room.candidate) { note(poll, at, `worker ${job.job} waits to continue after its usage limit: ${room.line}`); continue; }
       c = room.candidate;
       const begun = Date.now();
-      const out = adapter(job.runtime, 'continue', job.job, '--host', c.host, '--permission-mode', poll.cfg.workerPermissionMode, '--model', c.model, ...(c.effort === undefined ? [] : ['--effort', c.effort]), ...pluginArgs(job.runtime, poll.cfg.workers)) as { job: string; worktree?: unknown; left?: unknown };
+      const out = provider(job.sessionProvider, 'continue', job.job, '--host', c.host, '--permission-mode', poll.cfg.workerPermissionMode, '--model', c.model, ...(c.effort === undefined ? [] : ['--effort', c.effort]), ...pluginArgs(job.sessionProvider, poll.cfg.workers)) as { job: string; worktree?: unknown; left?: unknown };
       const now = Date.now();
       const next: Job = { ...job, job: out.job, first: job.first ?? job.job, host: c.host, model: c.model, begun: new Date(now).toISOString(), waited: (job.waited ?? []).map((w) => ({ ...w })), version: VERSION };
       endWaits(next, now);
@@ -2817,7 +2817,7 @@ export function cycle(memory: Memory) {
   for (const job of jobs) {
     try {
       countJob(job, jobs);
-      // Handled jobs have already ended; polling their adapter again is wasted work and leaks slots if their state folder is gone.
+      // Handled jobs have already ended; polling their provider again is wasted work and leaks slots if their state folder is gone.
       if (job.handled) continue;
       // A job that waits to continue after its usage limit keeps its slots (and a conflict follow-up its repository's merge), so no
       // follow-up or second worker starts on its pull request or branch; it has no time limit while it waits. Past the wait limit it is
@@ -2858,7 +2858,7 @@ export function cycle(memory: Memory) {
       // Its status unread: a job overdue stops as running.
       let unread = false;
       let s: Status;
-      try { s = adapter(job.runtime, 'status', job.job) as Status; } catch (e) {
+      try { s = provider(job.sessionProvider, 'status', job.job) as Status; } catch (e) {
         // A clean-up removed its job folder: it ends as failed by its usual end below, holds no slot and leaves jobs.json once handled.
         if (gone(e, job.job)) {
           dropped.add(job);
@@ -2901,7 +2901,7 @@ export function cycle(memory: Memory) {
       const capped = passed !== undefined;
       if ((overdue || capped) && (job.outOfTime || s.status === 'running' || (job.schedule !== undefined && s.status === 'needs-you'))) {
         if (!job.outOfTime) {
-          try { adapter(job.runtime, 'stop', job.job); } catch (e) { log(`${job.repo}: ${what} ${job.job} not stopped: ${message(e)}`, 'warn'); }
+          try { provider(job.sessionProvider, 'stop', job.job); } catch (e) { log(`${job.repo}: ${what} ${job.job} not stopped: ${message(e)}`, 'warn'); }
           job.outOfTime = true;
           if (quiet) job.stalled = true;
           if (passed !== undefined) job.capped = { metric: passed, cap: cap[passed]! };
@@ -2920,14 +2920,14 @@ export function cycle(memory: Memory) {
         aside.set(live(job), job);
         continue;
       }
-      // Someone answered a waiting worker in its runtime: the needs-owner its question set goes, as a reply would lift it.
+      // Someone answered a waiting worker where it runs: the needs-owner its question set goes, as a reply would lift it.
       if (job.asked && job.pr !== undefined && (s.status === 'running' || s.status === 'done')) {
         if (cfg.resumeOnReply) {
           memory.self ||= gh('api', 'user', '--jq', '.login').trim();
           const last = labelTimes(job.repo, job.pr);
           if (labelComment(texts(job.repo, job.pr), memory.self, { labelled: last('labeled', NEEDS_OWNER), unlabelled: last('unlabeled', NEEDS_OWNER) }, QUESTION)) {
             ownerLift(job.repo, job.pr);
-            log(`${job.repo}#${job.pr}: worker ${job.job} was answered in its runtime and is ${s.status}, ${NEEDS_OWNER} removed`);
+            log(`${job.repo}#${job.pr}: worker ${job.job} was answered where it runs and is ${s.status}, ${NEEDS_OWNER} removed`);
           }
         }
         delete job.asked;
@@ -2952,7 +2952,7 @@ export function cycle(memory: Memory) {
       ends.set(job, s);
       if (job.schedule) {
         // Nobody answers a scheduled run: one that waits is stopped. Handled before the report, so a run never files twice.
-        if (s.status === 'needs-you') { try { adapter(job.runtime, 'stop', job.job); } catch (e) { log(`${job.repo}: ${job.schedule} run ${job.job} not stopped: ${message(e)}`, 'warn'); } }
+        if (s.status === 'needs-you') { try { provider(job.sessionProvider, 'stop', job.job); } catch (e) { log(`${job.repo}: ${job.schedule} run ${job.job} not stopped: ${message(e)}`, 'warn'); } }
         const end = s.status === 'needs-you' ? { ...s, status: 'stopped' as const, reason: 'stopped by the watcher: nobody answers a scheduled run' } : s;
         ended(job, s.status === 'done' && !job.stopped && !s.result?.question ? null : outcomeOf(job, end), end);
         job.handled = true;
@@ -3011,7 +3011,7 @@ export function cycle(memory: Memory) {
         }
         settle(job, `The CedarLoom worker for this issue ${question ? 'asked a question' : job.outOfTime ? `ran out of time (${limitOf(job)})` : s.status === 'failed' ? 'failed' : `ended (${s.status})`} without a pull request`, question || s.result?.reason || null, ask === 'bypass' ? (memory.self ||= gh('api', 'user', '--jq', '.login').trim()) : undefined);
         // Nobody would answer a waiting one with no pull request to ask on.
-        if (s.status === 'needs-you') adapter(job.runtime, 'stop', job.job);
+        if (s.status === 'needs-you') provider(job.sessionProvider, 'stop', job.job);
         job.handled = true;
         ended(job, outcomeOf(job, s) ?? 'failed', s);
         log(`${job.repo} ${job.branch}: worker ${job.job} ${s.status} without a pull request`);
@@ -3258,7 +3258,7 @@ const configDirs = () => {
   return set && isAbsolute(set) ? [...dirs, set] : dirs;
 };
 
-// The daily cleanup, on this machine only: removes ended workers through the adapter (their containers, running ones stopped first, and images too), also for a
+// The daily cleanup, on this machine only: removes ended workers through the provider (their containers, running ones stopped first, and images too), also for a
 // repository whose config is refused, as daysKept is the machine's; prunes worktrees whose folder is gone,
 // removes merged agent worktrees and deletes local branches of merged pull requests in the watched clones that exist; it makes no clone and deletes none. In a worker it
 // keeps it removes old dependency folders, and it removes old Claude Code session scratch folders; without lsof both stay. Work only
@@ -3267,7 +3267,7 @@ const configDirs = () => {
 // gone a day after they stopped, each with the images built for it, and on those engines and containerEngine the shared dev container
 // images and package cache volumes of the repositories it no longer covers. watched: what the last poll watched; the
 // repositories of jobs.json that it no longer watches (archived, switched off, no longer pushable) get the cleanup too. A job folder of
-// UNLISTED_RUNTIMES that no jobs.json record lists goes through the adapter's cleanup daysKept days after its last change. While
+// UNLISTED_PROVIDERS that no jobs.json record lists goes through the provider's cleanup daysKept days after its last change. While
 // scripts (monitor.scripts) is on, the mishap detectors run last.
 export function cleanup(watched: [string, string | undefined][], daysKept: number, scripts: boolean, containerEngine: string | null) {
   log('cleanup started');
@@ -3285,7 +3285,7 @@ export function cleanup(watched: [string, string | undefined][], daysKept: numbe
         try {
           let s: Status;
           try {
-            s = adapter(job.runtime, 'status', job.job) as Status;
+            s = provider(job.sessionProvider, 'status', job.job) as Status;
           } catch (e) {
             // A job with a pull request stays until its pull request's closed event is written (retireClosed).
             if (job.handled && job.count === undefined && (job.pr === undefined || job.closed) && missingJob(e)) {
@@ -3298,12 +3298,12 @@ export function cleanup(watched: [string, string | undefined][], daysKept: numbe
           const state = job.pr === undefined ? null : (JSON.parse(gh('pr', 'view', String(job.pr), '-R', repo, '--json', 'state')) as { state: string }).state;
           const why = job.pr === undefined || job.closed ? retire(job, s.status, state, Date.now(), days) : null;
           if (why) {
-            // The adapter refuses a running worker and a worktree with uncommitted, untracked or unpushed work.
-            const out = adapter(job.runtime, 'cleanup', job.job) as Cleaned;
+            // The provider refuses a running worker and a worktree with uncommitted, untracked or unpushed work.
+            const out = provider(job.sessionProvider, 'cleanup', job.job) as Cleaned;
             log(`${at}: worker ${job.job}: ${why}, ${cleaned(out)}`);
             if (out.removed) { jobs.splice(jobs.indexOf(job), 1); continue; }
           }
-          // A runtime without a worktree yet reports none.
+          // A provider without a worktree yet reports none.
           if (open && s.worktree) logRemovals(`${at}: worker ${job.job}`, pruneDependencies(job, s.status, s.worktree, hookFreeGit(s.worktree), open, Date.now()));
         } catch (e) { log(`${at}: worker ${job.job}: ${message(e)}`, 'warn'); }
       }
@@ -3334,24 +3334,24 @@ export function cleanup(watched: [string, string | undefined][], daysKept: numbe
     } catch (e) { log(`${at}: ${message(e)}`, 'warn'); }
   }
   const listed = new Set(jobs.map((j) => j.job));
-  for (const runtime of UNLISTED_RUNTIMES) {
+  for (const name of UNLISTED_PROVIDERS) {
     try {
-      const { removed, kept } = cleanUnlisted(join(DIR, '..', `${runtime}-adapter`), listed, Date.now(), daysKept, (id) => {
-        const out = adapter(runtime, 'cleanup', id) as Cleaned;
-        if (out.removed && out.containers && (out.containers.removed.length || out.containers.kept.length)) log(`cleanup: ${runtime} job folder ${id}: ${cleaned(out)}`);
+      const { removed, kept } = cleanUnlisted(join(DIR, '..', 'session', name), listed, Date.now(), daysKept, (id) => {
+        const out = provider(name, 'cleanup', id) as Cleaned;
+        if (out.removed && out.containers && (out.containers.removed.length || out.containers.kept.length)) log(`cleanup: ${name} job folder ${id}: ${cleaned(out)}`);
         return out;
       });
-      if (removed.length) log(`cleanup: ${runtime} job folders no jobs.json record lists, removed: ${removed.join(', ')}`);
-      for (const k of kept) log(`cleanup: ${runtime} job folder ${k.job}, which no jobs.json record lists, kept: ${k.why}`);
-    } catch (e) { log(`cleanup: ${runtime} job folders not read: ${message(e)}`, 'warn'); }
+      if (removed.length) log(`cleanup: ${name} job folders no jobs.json record lists, removed: ${removed.join(', ')}`);
+      for (const k of kept) log(`cleanup: ${name} job folder ${k.job}, which no jobs.json record lists, kept: ${k.why}`);
+    } catch (e) { log(`cleanup: ${name} job folders not read: ${message(e)}`, 'warn'); }
   }
   // The containers a worker started in a plain job folder that no live job holds, or in another job folder that is gone, which no
   // job's cleanup reaches, and the images built for them; then the shared images and volumes of the repositories this cleanup does not
   // cover, by the real path of each clone it covers, as devcontainer.mts names them.
   try {
-    const plain = join(DIR, '..', 'plain-adapter');
+    const plain = join(DIR, '..', 'session', 'plain');
     const covered = new Set([...repos.values()].flatMap(([repo, path]) => { try { return [imageRepository(realpathSync(cloneDir(repo, path)))]; } catch { return []; } }));
-    const lines = removals(removeContainers(staleContainers(jobContainers(ADAPTERS.map((runtime) => join(DIR, '..', `${runtime}-adapter`))), Date.now(), plain, (id) => workerRuns(readJob(plain, id))), { watched: covered, engines: containerEngine === null ? [] : [containerEngine] }));
+    const lines = removals(removeContainers(staleContainers(jobContainers(PROVIDERS.map((name) => join(DIR, '..', 'session', name))), Date.now(), plain, (id) => workerRuns(readJob(plain, id))), { watched: covered, engines: containerEngine === null ? [] : [containerEngine] }));
     if (lines.length) log(`cleanup: worker containers: ${lines.join('; ')}`);
   } catch (e) { log(`cleanup: worker containers: ${message(e)}`, 'warn'); }
   for (const engine of ['podman', 'docker']) {
@@ -3381,10 +3381,10 @@ export function cleanup(watched: [string, string | undefined][], daysKept: numbe
 // The workers of jobs.json still alive, for an end line: those not handled, stopped, ended or waiting after a usage limit, a plain
 // worker only while its process runs.
 function alive(): string {
-  const plain = join(DIR, '..', 'plain-adapter');
+  const plain = join(DIR, '..', 'session', 'plain');
   const runs = (j: Job) => { try { return workerRuns(readJob<{ pid: number; started: string }>(plain, j.job)); } catch { return false; } };
   try {
-    const n = readJson<Job[]>(JOBS, []).filter((j) => !j.handled && !j.stopped && !j.ended && !j.limited && (j.runtime !== 'plain' || runs(j))).length;
+    const n = readJson<Job[]>(JOBS, []).filter((j) => !j.handled && !j.stopped && !j.ended && !j.limited && (j.sessionProvider !== 'plain' || runs(j))).length;
     return `${n} worker${n === 1 ? '' : 's'} alive`;
   } catch (e) { return `workers alive not read: ${message(e)}`; }
 }
@@ -3503,7 +3503,7 @@ async function superviseWatcher(level: LogLevel) {
 function start(debug: boolean) {
   // Reads the user config once, so a bad config or loader fails here and not in the log.
   const { watch } = loader([]);
-  // The cedarloom state folder (the watcher's and the adapters' files) and the clones (with the worktrees beside them) hold private
+  // The cedarloom state folder (the watcher's and the providers' files) and the clones (with the worktrees beside them) hold private
   // repository names, issues, source and briefs: their owner's only.
   for (const dir of [DIR, CLONES]) mkdirSync(dir, { recursive: true, mode: 0o700 });
   chmodSync(join(DIR, '..'), 0o700);
@@ -3561,12 +3561,12 @@ function end() {
 
 function stop() {
   const watcher = endWatcher(true);
-  // An adapter that cannot stop a worker (one that names a thread to stop in its app, say) fails: the others still get stopped.
+  // A provider that cannot stop a worker (one that names a thread to stop in its app, say) fails: the others still get stopped.
   const notStopped: { job: string; repo: string; pr?: number; message: string }[] = [];
   const jobs = readJson<Job[]>(JOBS, []);
   const stopOne = (job: Job) => {
     try {
-      const out = adapter(job.runtime, 'stop', job.job) as { stopped?: boolean };
+      const out = provider(job.sessionProvider, 'stop', job.job) as { stopped?: boolean };
       // The next start hands a stopped job over without a comment or issue (cycle).
       // A job that waits to continue after its usage limit, or one set aside, has no worker to stop: it ends as stopped, which replaces
       // its limit or set-aside end.
@@ -3582,7 +3582,7 @@ function stop() {
       return { ...job, error: text };
     }
   };
-  // Handled jobs have already ended; stopping them again fails when their adapter state is gone.
+  // Handled jobs have already ended; stopping them again fails when their provider state is gone.
   const active = jobs.filter((j) => !j.handled);
   const workers = active.map(stopOne);
   if (active.length) writeJson(JOBS, jobs);
@@ -3653,7 +3653,7 @@ function list() {
   const caps = readCaps((line) => console.error(line));
   const on = metricsOn();
   return jobs.filter((j) => !j.handled).map((j) => ({
-    job: j.job, runtime: j.runtime, repo: j.repo, branch: j.branch, started: j.started,
+    job: j.job, sessionProvider: j.sessionProvider, repo: j.repo, branch: j.branch, started: j.started,
     ...(j.pr === undefined ? {} : { pr: j.pr }), ...(j.followUp ? { followUp: true } : {}), ...(j.alerts ? { alerts: j.alerts } : {}), ...(j.red ? { red: j.red } : {}), ...(j.issue === undefined ? {} : { issue: j.issue }), ...(j.schedule ? { schedule: j.schedule } : {}),
     status: j.stopped ? 'stopped' : j.waitedOut ? 'waited out' : j.outOfTime ? (j.capped ? 'capped' : j.stalled ? 'stalled' : 'out of time') : j.ended ? 'ended' : waitsOn(j, 'owner') ? 'needs-you' : 'running',
     metrics: metricsOf(j, caps, jobs, on), ...timesOf(j, now),

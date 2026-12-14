@@ -6,12 +6,12 @@ import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
-import { terminalStatus } from '../adapter/terminal.mts';
+import { terminalStatus } from '../providers/session/terminal.mts';
 import { initRepo } from './git-repo.mjs';
 
-const SCRIPT = fileURLToPath(new URL('../adapter/terminal.mts', import.meta.url));
+const SCRIPT = fileURLToPath(new URL('../providers/session/terminal.mts', import.meta.url));
 
-test('terminal adapter: the status follows the result file first, then the recorded worker and the hooks\' state', () => {
+test('terminal provider: the status follows the result file first, then the recorded worker and the hooks\' state', () => {
   const result = (reason) => ({ pr: null, summary: 's', followUps: [], question: null, reason });
   const at = (o) => terminalStatus({ alive: true, state: null, result: null, error: null, writing: false, ...o });
   assert.deepEqual(at({ result: result(null) }), { status: 'done', result: result(null) });
@@ -36,11 +36,11 @@ printf '{"pr":null,"summary":"done","followUps":[]}\\n' > .cedarloom/result.json
 exec sleep 30
 `;
 
-// Runs body with a temporary repository, a fake claude first on PATH and the terminal adapter, then ends the fake claude and its
-// children even when body throws. The adapter starts the launch script detached, so the worker it records before start returns, which
+// Runs body with a temporary repository, a fake claude first on PATH and the terminal provider, then ends the fake claude and its
+// children even when body throws. The provider starts the launch script detached, so the worker it records before start returns, which
 // becomes the fake claude, leads its own process group.
 async function withFakeClaude(body) {
-  const root = mkdtempSync(join(tmpdir(), 'terminal-adapter-'));
+  const root = mkdtempSync(join(tmpdir(), 'session-terminal-'));
   const origin = join(root, 'origin');
   mkdirSync(origin);
   initRepo(origin);
@@ -52,7 +52,7 @@ async function withFakeClaude(body) {
   // A space and a quote in the state folder: every path in the launch script and the hooks is quoted for sh.
   const state = join(root, "st a't'e");
   const env = { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`, XDG_STATE_HOME: state, ARGS_FILE: join(root, 'args'), GO_FILE: join(root, 'go') };
-  const adapter = (...args) => {
+  const provider = (...args) => {
     const r = spawnSync(process.execPath, [SCRIPT, ...args], { env, encoding: 'utf8' });
     assert.equal(r.stderr, '');
     return { code: r.status, out: JSON.parse(r.stdout) };
@@ -60,16 +60,16 @@ async function withFakeClaude(body) {
   const until = async (job, wanted) => {
     let status;
     for (let i = 0; i < 100 && status?.status !== wanted; i++) {
-      status = adapter('status', job).out;
+      status = provider('status', job).out;
       if (status.status !== wanted) await sleep(100);
     }
     assert.equal(status.status, wanted);
     return status;
   };
   try {
-    await body({ root, repo, state, adapter, until });
+    await body({ root, repo, state, provider, until });
   } finally {
-    const jobs = join(state, 'cedarloom', 'terminal-adapter');
+    const jobs = join(state, 'cedarloom', 'session', 'terminal');
     for (const job of existsSync(jobs) ? readdirSync(jobs) : []) {
       const { pid } = JSON.parse(readFileSync(join(jobs, job, 'job.json'), 'utf8'));
       // A job without a recorded worker has no process group to end: kill(-0) would end the test runner's own.
@@ -78,11 +78,11 @@ async function withFakeClaude(body) {
   }
 }
 
-test('terminal adapter: start launches the script through the prefix, claude gets the mode and the settings, the hooks set needs-you and running, a written result is done while the session stays open, cleanup ends it and removes the worktree', () => withFakeClaude(async ({ root, repo, state, adapter, until }) => {
+test('terminal provider: start launches the script through the prefix, claude gets the mode and the settings, the hooks set needs-you and running, a written result is done while the session stays open, cleanup ends it and removes the worktree', () => withFakeClaude(async ({ root, repo, state, provider, until }) => {
   writeFileSync(join(root, 'brief.md'), 'the brief');
 
-  const { job, worktree } = adapter('start', '--host', 'claude', '--repo', repo, '--branch', 'main', '--brief-file', join(root, 'brief.md'), '--permission-mode', 'acceptEdits', '--terminal-command', '["/bin/sh"]').out;
-  const dir = join(state, 'cedarloom', 'terminal-adapter', job);
+  const { job, worktree } = provider('start', '--host', 'claude', '--repo', repo, '--branch', 'main', '--brief-file', join(root, 'brief.md'), '--permission-mode', 'acceptEdits', '--terminal-command', '["/bin/sh"]').out;
+  const dir = join(state, 'cedarloom', 'session', 'terminal', job);
   for (let i = 0; i < 100 && !existsSync(join(root, 'args')); i++) await sleep(100);
   // The prompt names the brief's copy in the worktree.
   const args = readFileSync(join(root, 'args'), 'utf8');
@@ -90,7 +90,7 @@ test('terminal adapter: start launches the script through the prefix, claude get
   // The launch script sets the Compose project: the terminal window does not inherit this call's environment.
   assert.ok(args.endsWith(`\nrepo-${job.slice(0, 8)}\n`), args);
   assert.equal(readFileSync(join(worktree, '.cedarloom', 'brief.md'), 'utf8'), 'the brief');
-  assert.equal(adapter('status', job).out.status, 'running');
+  assert.equal(provider('status', job).out.status, 'running');
 
   const { hooks, permissions, enabledPlugins } = JSON.parse(readFileSync(join(dir, 'settings.json'), 'utf8'));
   // The plain worker's deny rules and plugin allowlist come with the hooks.
@@ -99,25 +99,25 @@ test('terminal adapter: start launches the script through the prefix, claude get
   const hook = (event, input) => assert.equal(spawnSync('/bin/sh', ['-c', hooks[event][0].hooks[0].command], { input, encoding: 'utf8' }).status, 0);
   hook('Notification', JSON.stringify({ hook_event_name: 'Notification', notification_type: 'permission_prompt', message: 'Claude needs your permission to use Bash' }));
   // The notification's text is the worker's: the watcher posts the reason, so it never carries that text.
-  const waiting = adapter('status', job).out;
+  const waiting = provider('status', job).out;
   assert.equal(waiting.status, 'needs-you');
   assert.ok(!JSON.stringify(waiting).includes('permission to use Bash'), JSON.stringify(waiting));
   hook('PostToolUse', '{}');
-  assert.equal(adapter('status', job).out.status, 'running');
+  assert.equal(provider('status', job).out.status, 'running');
 
   writeFileSync(join(root, 'go'), '');
   await until(job, 'done');
   const { pid } = JSON.parse(readFileSync(join(dir, 'job.json'), 'utf8'));
-  assert.deepEqual(adapter('cleanup', job), { code: 0, out: { job, removed: true, containers: { stopped: [], removed: [], images: [], volumes: [], kept: [] } } });
+  assert.deepEqual(provider('cleanup', job), { code: 0, out: { job, removed: true, containers: { stopped: [], removed: [], images: [], volumes: [], kept: [] } } });
   assert.throws(() => process.kill(pid, 0), { code: 'ESRCH' });
 }));
 
-test('terminal adapter: a test that fails while its worker waits leaves no fake agent running', async () => {
+test('terminal provider: a test that fails while its worker waits leaves no fake agent running', async () => {
   let pid;
-  await assert.rejects(withFakeClaude(async ({ root, repo, state, adapter }) => {
+  await assert.rejects(withFakeClaude(async ({ root, repo, state, provider }) => {
     writeFileSync(join(root, 'brief.md'), 'the brief');
-    const { job } = adapter('start', '--host', 'claude', '--repo', repo, '--branch', 'main', '--brief-file', join(root, 'brief.md'), '--permission-mode', 'acceptEdits', '--terminal-command', '["/bin/sh"]').out;
-    ({ pid } = JSON.parse(readFileSync(join(state, 'cedarloom', 'terminal-adapter', job, 'job.json'), 'utf8')));
+    const { job } = provider('start', '--host', 'claude', '--repo', repo, '--branch', 'main', '--brief-file', join(root, 'brief.md'), '--permission-mode', 'acceptEdits', '--terminal-command', '["/bin/sh"]').out;
+    ({ pid } = JSON.parse(readFileSync(join(state, 'cedarloom', 'session', 'terminal', job, 'job.json'), 'utf8')));
     throw new Error('the test failed');
   }), { message: 'the test failed' });
   // A killed process stays in the process table until its new parent reaps it.

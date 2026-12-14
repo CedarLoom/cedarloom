@@ -400,7 +400,7 @@ export function BuildToMerge(): ReactNode {
       ]}
       messages={[
         ['you', 'watcher', 'the ready label on an issue', false],
-        ['watcher', 'worker', 'brief, own worktree, in the configured runtime', false],
+        ['watcher', 'worker', 'brief, own worktree, through the session provider', false],
         ['worker', 'worker', 'build, fresh review subagents, open the pull request', false],
         ['worker', 'watcher', 'pull request, summary, question', true],
         ['watcher', 'watcher', 'failed check or change request: a follow-up worker', false],
@@ -414,22 +414,22 @@ export function BuildToMerge(): ReactNode {
 export function Architecture(): ReactNode {
   return (
     <Exchange
-      caption="The parts at work, top to bottom: the CLI, the watcher and the adapters on your machine, the plugin in each host session, GitHub as the queue. The CedarLoom app and the Orca panel are optional views."
+      caption="The parts at work, top to bottom: the CLI, the watcher and the session providers on your machine, the plugin in each host session, GitHub as the queue. The CedarLoom app and the Orca panel are optional views."
       lanes={[
         ['you', 'You', 'person'],
         ['watcher', 'Watcher', 'eye'],
-        ['runtime', 'Runtime', 'layers'],
+        ['provider', 'Session provider', 'layers'],
         ['session', 'Session', 'bot'],
         ['github', 'GitHub', 'pr'],
       ]}
       messages={[
         ['you', 'watcher', 'cedarloom start, from the CLI', false],
         ['watcher', 'github', 'each poll: pull requests, ready issues, alerts', false],
-        ['watcher', 'runtime', "the adapter's start: worktree and brief", false],
-        ['runtime', 'session', 'a host headless, or in a terminal or Orca', false],
+        ['watcher', 'provider', "the provider's start: worktree and brief", false],
+        ['provider', 'session', 'a host headless, or in a terminal or Orca', false],
         ['session', 'session', "the plugin's hooks, skills and agents: build and review", false],
         ['session', 'github', 'push, open the pull request', false],
-        ['runtime', 'watcher', "each poll: the worker's status and result", false],
+        ['provider', 'watcher', "each poll: the worker's status and result", false],
         ['watcher', 'github', 'follow-ups and merges, by its rules', false],
         ['watcher', 'you', 'its state, through the CLI, the CedarLoom app or the Orca panel', false],
       ]}
