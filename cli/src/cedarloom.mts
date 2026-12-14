@@ -75,6 +75,7 @@ export const USAGE = `usage: cedarloom <command>
   tasks [--json] [--since <t>]     the watcher's task records, from queue or claim to merge: each phase's time, rounds and tokens, score and phase shares (--since: m, h, d or a date)
   ${MEASURES_USAGE}
                                    the tune skill's measures of the watcher's tasks (--since: 7d), per day or week, or one row per job
+  scores [--json] [--since <t>]    each rubric scorer's graded and passed runs per UTC day (--since: 7d), and the failed runs with the judge's reason
   overview [--json] [--since <t>]  the watcher's health, its limits' use, work in progress, open pull requests, merges within --since (24h; m, h or d), ready issues with their blockers, held and next starts
   queue [--json]                   what starts next, in the watcher's order, then the queued issues its last poll did not reach
   queue add <owner/repo#n> [<pos>] add an issue to the queue, at position pos (1 is the top) or last
@@ -106,6 +107,7 @@ export type Command =
   | { name: 'todo'; json: boolean; script?: string; check?: { kind: string; target: string } }
   | { name: 'overview'; json: boolean; since: number }
   | { name: 'tasks'; args: string[] }
+  | { name: 'scores'; json: boolean; args: string[] }
   | { name: 'measures'; json: boolean; args: string[] }
   | { name: 'watch add' | 'watch remove'; target: string; path?: string }
   | { name: 'watch list'; json: boolean }
@@ -188,6 +190,16 @@ export function parse(argv: string[]): Command {
         else throw new Usage('tasks [--json] [--since <number>m|h|d or a date]');
       }
       return { name: 'tasks', args };
+    }
+    case 'scores': {
+      // The plugin's score.mts checks the --since value.
+      const c: Command = { name: 'scores', json: false, args: [] };
+      for (let i = 1; i < argv.length; i++) {
+        if (argv[i] === '--json' && !c.json) c.json = true;
+        else if (argv[i] === '--since' && argv[i + 1]) c.args.push('--since', argv[++i] ?? '');
+        else throw new Usage('scores [--json] [--since <number>m|h|d or a date]');
+      }
+      return c;
     }
     case 'lint': {
       const c: Command = { name: 'lint', path: process.cwd(), json: false };
@@ -1748,6 +1760,19 @@ function printMeasures(doc: Doc | Doc[], rows: boolean) {
   for (const r of cells) console.log(r.map((c, i) => `${c}${' '.repeat(widths[i]! - [...c].length)}`).join('  ').trimEnd());
 }
 
+// The score script's report: a table of each scorer's days, then the failed runs with the judge's reason under each.
+type ScoreReport = {
+  window: { since: string; until: string };
+  scorers: { scorer: string; days: { day: string; graded: number; passed: number }[] }[];
+  failed: { at: string; scorer: string; label: string; reason: string; repo: string | null; issue: number | null; pr: number | null; job: string | null }[];
+};
+function printScores(r: ScoreReport) {
+  console.log(`rubric scores from ${r.window.since} to ${r.window.until}${r.scorers.length ? '' : ': none'}`);
+  for (const s of r.scorers) console.log(`\n${printable(s.scorer)}\n${table(['DAY', 'GRADED', 'PASSED', 'RATE'], s.days.map((d) => [d.day, String(d.graded), String(d.passed), `${Math.round((d.passed / d.graded) * 100)}%`]), 3)}`);
+  const failed = r.failed.map((f) => [f.at.slice(0, 16).replace('T', ' '), f.scorer, f.label, f.repo === null ? 'local session' : `${f.repo}${f.issue === null ? '' : `#${f.issue}`}`]);
+  if (failed.length) console.log(`\nFailed (${failed.length})\n${table(['AT', 'SCORER', 'LABEL', 'WHERE'], failed, 3, r.failed.map((f) => f.reason))}`);
+}
+
 // The follow-up comment the watcher posts and counts (countLine and COUNT in the plugin's watcher/watch.mts).
 const FOLLOW_UP = /^CedarLoom follow-up \d+ of \d+\b/;
 const PR_NODE = 'number title url repository { nameWithOwner isFork isArchived viewerPermission }';
@@ -2223,6 +2248,11 @@ async function main(c: Command) {
       const out = run(process.execPath, [join(pluginFolder(), 'skills', 'tune', 'tune.mts'), ...c.args], { maxBuffer: 2 ** 30 });
       if (out.status !== 0) throw new Error(out.stderr || 'the tune script failed');
       return c.json ? process.stdout.write(out.stdout) : printMeasures(JSON.parse(out.stdout) as Doc | Doc[], c.args.includes('--rows'));
+    }
+    case 'scores': {
+      const out = run(process.execPath, [join(pluginFolder(), 'score.mts'), 'report', ...c.args], { maxBuffer: 2 ** 30 });
+      if (out.status !== 0) throw new Error(out.stderr || 'the score script failed');
+      return c.json ? process.stdout.write(out.stdout) : printScores(JSON.parse(out.stdout) as ScoreReport);
     }
     case 'overview': {
       const o = overview(c.since);
