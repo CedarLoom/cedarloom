@@ -41,10 +41,11 @@ export type Configuration = { host: typeof BENCH_HOST; model: string; effort?: s
 export type Task = { title: string; prompt: string; successCriteria: string[]; startingRepoRefs: string[]; tags: string[] };
 export type Suite = { name: string; configurations: Configuration[]; tasks: Task[]; tokenCap: number };
 type Tokens = { input_tokens: number; output_tokens: number; cache_creation_input_tokens: number; cache_read_input_tokens: number };
-// One line of bench.jsonl. checks: each check's exit status in order, null for one stopped at its time limit; none for a run that was
+// One line of bench.jsonl. started: when its suite run started; planned: the runs that suite run plans, tasks times configurations
+// not refused times k. checks: each check's exit status in order, null for one stopped at its time limit; none for a run that was
 // capped, timed out or failed. error: why the worker failed (its error result, or no result), which stops the suite. account: the
 // hash of the signed-in Claude account, as the usage scan names it; null when unread.
-export type Run = { at: string; suite: string; task: string; configuration: Configuration; run: number; solved: boolean; capped: boolean; timedOut: boolean; error: string | null; checks: (number | null)[]; account: string | null; tokens: Tokens; wallMs: number };
+export type Run = { at: string; suite: string; started: string; planned: number; task: string; configuration: Configuration; run: number; solved: boolean; capped: boolean; timedOut: boolean; error: string | null; checks: (number | null)[]; account: string | null; tokens: Tokens; wallMs: number };
 
 // A run's tokens past this cap (input, output and cache writes) stop it unsolved.
 const TOKEN_CAP = 2_000_000;
@@ -368,6 +369,7 @@ function preflight(suite: Suite, repo: string, config: ReturnType<typeof resolve
 // 0. A failed run or an error stops the suite, and so do SIGINT and SIGTERM, which kill the running worker or check and record nothing
 // of that run; stopped names why.
 export async function runSuite(suite: Suite, { repo, k, now = () => new Date(), log = console.error, timeoutMs = RUN_MS, source = SOURCE }: Options): Promise<{ runs: Run[]; stopped: string | null; refused: Map<string, string> }> {
+  const started = now().toISOString();
   const env = workerEnv();
   const config = resolveConfig({ project: repo, env });
   const user = config.files.user === undefined ? {} : JSON.parse(readFileSync(config.files.user, 'utf8')) as Doc;
@@ -395,6 +397,7 @@ export async function runSuite(suite: Suite, { repo, k, now = () => new Date(), 
       const why = plugin === undefined ? unusable.get(c.version) : loaderRefusal(plugin, c.variant, user, env, versions);
       if (why !== undefined) { refused.set(labelOf(c), why); log(`${labelOf(c)}: refused, ${why}`); }
     }
+    const planned = suite.tasks.length * (suite.configurations.length - refused.size) * k;
     for (const [t, task] of suite.tasks.entries()) for (const c of suite.configurations) {
       if (refused.has(labelOf(c))) continue;
       const plugin = c.version === undefined ? undefined : plugins.get(c.version);
@@ -410,17 +413,17 @@ export async function runSuite(suite: Suite, { repo, k, now = () => new Date(), 
           const runEnv: Env = { ...env, XDG_CONFIG_HOME: configFolder(dir, env, h.user), TMPDIR: temp, COMPOSE_PROJECT_NAME: composeProject(clone, createHash('sha256').update(dir).digest('hex')) };
           writeFileSync(join(dir, 'settings.json'), `${JSON.stringify(workerSettings(clone, plugin === undefined ? h.plugins : [...h.plugins, INLINE]), null, 2)}\n`);
           const argv = ['-p', '--output-format', 'stream-json', '--verbose', ...flags(w), ...(plugin === undefined ? [] : ['--plugin-dir', plugin]), '--settings', join(dir, 'settings.json'), h.prompt];
-          const started = Date.now();
+          const begun = Date.now();
           const ran = await work(argv, clone, runEnv, suite.tokenCap, timeoutMs, (s) => { stop = s; });
           stop = null;
           if (interrupted) return { runs, stopped: 'interrupted', refused };
-          const wallMs = Date.now() - started;
+          const wallMs = Date.now() - begun;
           const checkEnv = Object.fromEntries(CHECK_VARS.filter((v) => runEnv[v] !== undefined).map((v) => [v, runEnv[v]]));
           const checks: (number | null)[] = [];
           if (!ran.capped && !ran.timedOut && ran.error === null) for (const command of task.successCriteria) checks.push(await check(command, clone, checkEnv, (s) => { stop = s; }));
           stop = null;
           if (interrupted) return { runs, stopped: 'interrupted', refused };
-          const run: Run = { at: now().toISOString(), suite: suite.name, task: task.title, configuration: c, run: i, solved: checks.length > 0 && checks.every((s) => s === 0), capped: ran.capped, timedOut: ran.timedOut, error: ran.error, checks, account: ran.account, tokens: ran.tokens, wallMs };
+          const run: Run = { at: now().toISOString(), suite: suite.name, started, planned, task: task.title, configuration: c, run: i, solved: checks.length > 0 && checks.every((s) => s === 0), capped: ran.capped, timedOut: ran.timedOut, error: ran.error, checks, account: ran.account, tokens: ran.tokens, wallMs };
           mkdirSync(state(env), { recursive: true, mode: 0o700 });
           // Each line after a line break, as tasks.jsonl: a write a crash cut off stays a line of its own.
           appendFileSync(file, `\n${JSON.stringify(run)}`);

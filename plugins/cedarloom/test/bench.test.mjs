@@ -50,7 +50,8 @@ function machine(plan, more = {}) {
   git('commit', '-q', '-m', 'start');
   Object.assign(process.env, { PATH: `${bin}${delimiter}${process.env.PATH}`, FAKE_PLAN: plan, FAKE_COUNT: join(root, 'count'), FAKE_PLUGINS: join(root, 'plugins'), XDG_STATE_HOME: join(root, 'state'), CLAUDE_CONFIG_DIR: join(root, 'claude') });
   const suite = suiteOf({ name: 'core', configurations: [CLAUDE], tasks: [{ title: 'add done', prompt: 'Add the file done.', successCriteria: ['test -f done'], startingRepoRefs: [git('rev-parse', 'HEAD')] }], ...more }, 'suite.json');
-  return { repo, suite, plugins: () => readFileSync(join(root, 'plugins'), 'utf8').trim().split('\n') };
+  const lines = () => readFileSync(join(root, 'state', 'cedarloom', 'bench.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+  return { repo, suite, lines, plugins: () => readFileSync(join(root, 'plugins'), 'utf8').trim().split('\n') };
 }
 
 // A CedarLoom repository whose plugin folder's VERSION reads one at the tag v1 and two on main, each with a config loader that reads
@@ -147,6 +148,14 @@ test('bench: version refused, for its cell alone, when the ref does not resolve,
   assert.match(refused.get('claude/opus/high/full@old'), /features\.bench: unknown key/);
   assert.match(refused.get('claude/opus/high/full@broken'), /does not load it as cedarloom@inline/);
   assert.match(matrix(pinned, runs, refused).split('\n')[1], /^add done +1\/1 200t \d+s +refused +refused +refused$/);
+});
+
+test('bench: each line names its suite run\'s start and planned runs', async () => {
+  const { repo, suite, lines } = machine('pass,pass,pass,pass,pass,pass');
+  const two = { ...suite, tasks: [suite.tasks[0], { ...suite.tasks[0], title: 'add done again' }], configurations: [CLAUDE, { ...CLAUDE, version: 'nope' }] };
+  let minute = 0;
+  await runSuite(two, { repo, k: 3, log: () => {}, now: () => new Date(Date.UTC(2026, 11, 14, 10, minute++)), source: cedarloom() });
+  assert.deepEqual(lines().map((l) => [l.started, l.planned]), Array(6).fill(['2026-12-14T10:00:00.000Z', 6]));
 });
 
 test('bench: compare ref adds each configuration pinned to the ref after it', () => {
