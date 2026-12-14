@@ -165,7 +165,7 @@ test('the Changes view previews the undo of a change, applies it and shows its f
 test('the Changes view shows the diff of each step and withholds a credentials file', async ({ page }) => {
   await changesWith(page, {});
   await page.getByRole('link', { name: 'r1' }).click();
-  await expect(page.getByRole('heading', { name: '0 .claude/notes.md' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '.claude/notes.md', exact: true })).toBeVisible();
   await expect(page.getByText('+notes', { exact: false })).toBeVisible();
   await expect(page.getByText('This file holds credentials: its text is never shown.')).toBeVisible();
   await accessible(page);
@@ -1125,7 +1125,9 @@ test('the Tasks view sorts and filters the tasks and shows weekly trends', async
 
 test('a task opens on its timeline, with tabs of its scores, artifacts and metadata', async ({ page }) => {
   const panel = await tasksView(page);
+  await panel.getByLabel('Model').selectOption('gpt-6');
   await panel.getByRole('button', { name: 'acme/site#7' }).click();
+  await expect(page).toHaveURL(/\/tasks\/acme%2Fsite%207%209%20.*\?model=gpt-6$/);
   await expect(panel.getByRole('tabpanel').getByRole('row')).toHaveText([
     'PhaseTimeTimeline',
     'Build1.5 h',
@@ -1156,6 +1158,11 @@ test('a task opens on its timeline, with tabs of its scores, artifacts and metad
   ]);
   await accessible(page);
   await panel.getByRole('button', { name: 'All tasks' }).click();
+  await expect(panel.getByRole('button', { name: 'acme/site#7' })).toBeFocused();
+  // The browser's Back returns to the list with its filter as well.
+  await panel.getByRole('button', { name: 'acme/site#7' }).click();
+  await page.goBack();
+  await expect(panel.getByLabel('Model')).toHaveValue('gpt-6');
   await expect(panel.getByRole('button', { name: 'acme/site#7' })).toBeFocused();
 });
 

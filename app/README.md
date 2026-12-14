@@ -11,7 +11,7 @@
 [![Checks](https://github.com/CedarLoom/app/actions/workflows/checks.yml/badge.svg?branch=main)](https://github.com/CedarLoom/app/actions/workflows/checks.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](REUSE.toml)
 
-The CedarLoom app shows your project and CedarLoom's watcher in your browser: the checks, the changes you can undo, and every issue from ready to merged. A change is a recorded edit CedarLoom made to files in the project, such as below `.claude/`. The app belongs to CedarLoom, the [cedarloom plugin](https://cedarloom.github.io/cedarloom/) for [Claude Code](https://code.claude.com/docs/en/overview), and works without it.
+The CedarLoom app shows your project and CedarLoom's watcher in your browser: the checks, the changes you can undo, and every issue from ready to merged. A change is a recorded edit CedarLoom made to files in the project, such as below `.claude/`. The app belongs to CedarLoom, the [cedarloom plugin](https://cedarloom.github.io/cedarloom/) for Claude Code, Codex, Antigravity and OpenCode, and works without it.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="site/static/img/screenshots/board-dark.png">

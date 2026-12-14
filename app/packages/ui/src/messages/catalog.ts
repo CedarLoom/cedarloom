@@ -189,6 +189,7 @@ export const MESSAGE_IDS = [
   'ui.tasks.counted',
   'ui.tasks.duration',
   'ui.tasks.filter',
+  'ui.tasks.gone',
   'ui.tasks.idle',
   'ui.tasks.link',
   'ui.tasks.none',
@@ -423,6 +424,7 @@ export interface MessagePlaceholders {
   'ui.tasks.counted': 'failed' | 'merged';
   'ui.tasks.duration': 'amount' | 'unit';
   'ui.tasks.filter': 'filter';
+  'ui.tasks.gone': never;
   'ui.tasks.idle': 'time';
   'ui.tasks.link': 'item' | 'kind';
   'ui.tasks.none': never;

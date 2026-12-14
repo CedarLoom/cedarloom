@@ -141,6 +141,20 @@ export const pointsOf = <T extends Total>(totals: readonly T[], x: Axis, y: Axis
     return at === null || to === null || total.k === 0 ? [] : [{ ...total, x: at, y: to }];
   });
 
+const position = ({ x, y }: { x: number; y: number }): string => `${String(x)} ${String(y)}`;
+
+/** Each point with its sideways shift in marks, so the points of one position sit side by side around it, the first leftmost. */
+export const tieShifts = <T extends { x: number; y: number }>(points: readonly T[]): (T & { shift: number })[] => {
+  const counts = new Map<string, number>();
+  for (const point of points) counts.set(position(point), (counts.get(position(point)) ?? 0) + 1);
+  const seen = new Map<string, number>();
+  return points.map((point) => {
+    const at = seen.get(position(point)) ?? 0;
+    seen.set(position(point), at + 1);
+    return { ...point, shift: at - ((counts.get(position(point)) ?? 1) - 1) / 2 };
+  });
+};
+
 // The total with the least value, a total without one left out; the first of equals.
 const least = (totals: readonly Total[], value: (total: Total) => number | null): Total | null =>
   totals.reduce<Total | null>((best, total) => {

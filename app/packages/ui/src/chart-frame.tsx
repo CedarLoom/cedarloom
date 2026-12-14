@@ -13,9 +13,9 @@ type XAxis = { bands: readonly string[] } | Ticks;
 
 /**
  * A band or point as its tooltip shows it: its title and each series' value; `x` is its band's index or its value on a
- * linear axis, `y` the value its tooltip points at.
+ * linear axis, `y` the value its tooltip points at, `dx` the pixels its mark sits beside that place.
  */
-export type Tip = { title: string; x: number; y: number; values: readonly (Key & { value: string })[] };
+export type Tip = { title: string; x: number; y: number; dx?: number; values: readonly (Key & { value: string })[] };
 
 /** Where the marks go: the middle of a band (by its index) or a value of a linear axis, a band's width, and a value's height. */
 export type Place = {
@@ -59,6 +59,9 @@ const placeOf = (width: number, x: XAxis, y: Ticks): Place => {
   return { left, plot: room, band: 0, yOf, xOf: (value) => left + (value / xTop) * room };
 };
 
+// Where a tip's mark sits along x.
+const tipX = (place: Place, { x, dx = 0 }: Tip): number => place.xOf(x) + dx;
+
 // The index of the tip nearest a point of the plot: along x for bands, in both directions for points.
 const nearestOf = (
   tips: readonly Tip[],
@@ -66,8 +69,8 @@ const nearestOf = (
   banded: boolean,
   [px, py]: readonly [number, number],
 ): number | null => {
-  const distances = tips.map(({ x, y }) =>
-    banded ? Math.abs(place.xOf(x) - px) : Math.hypot(place.xOf(x) - px, place.yOf(y) - py),
+  const distances = tips.map((tip) =>
+    banded ? Math.abs(tipX(place, tip) - px) : Math.hypot(tipX(place, tip) - px, place.yOf(tip.y) - py),
   );
   const nearest = distances.indexOf(Math.min(...distances));
   return nearest < 0 ? null : nearest;
@@ -211,7 +214,7 @@ const Plot = ({
     <XLabels place={place} x={x} />
     {marks(place)}
     {tip && 'ticks' in x && (
-      <circle cx={place.xOf(tip.x)} cy={place.yOf(tip.y)} r={9} fill="none" stroke="var(--cl-ink)" strokeWidth={1.5} />
+      <circle cx={tipX(place, tip)} cy={place.yOf(tip.y)} r={9} fill="none" stroke="var(--cl-ink)" strokeWidth={1.5} />
     )}
   </>
 );
@@ -257,7 +260,7 @@ export const ChartFrame = ({
         >
           {place.plot > 0 && <Plot place={place} x={x} y={y} tip={tip} marks={marks} />}
         </svg>
-        {tip && <TipBox id={id} tip={tip} at={place.xOf(tip.x)} width={width} />}
+        {tip && <TipBox id={id} tip={tip} at={tipX(place, tip)} width={width} />}
       </div>
     </ChartCard>
   );

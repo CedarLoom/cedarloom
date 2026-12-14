@@ -471,7 +471,9 @@ describe('errors inside routes', () => {
 });
 
 describe('UI files', () => {
-  it.each(['/', '/cost'])('serves index.html for %s, never from a cache', async (url) => {
+  // A task's key of a long repository name runs past the router's 100-character limit of a parameter.
+  const task = `/tasks/${encodeURIComponent(`acme/${'a'.repeat(80)} 7 9 2026-11-30T09:00:00.000Z`)}`;
+  it.each(['/', '/cost', task])('serves index.html for %s, never from a cache', async (url) => {
     const { app } = await server(built);
     const reply = await app.inject({ method: 'GET', url, headers: { host: HOST } });
     expect([reply.statusCode, reply.headers['content-type'], reply.headers['cache-control'], reply.body]).toEqual([

@@ -1,5 +1,6 @@
 import { Group, Paper, SimpleGrid, Stack, Table, Text } from '@mantine/core';
-import { type ReactNode, useState } from 'react';
+import { useNavigate, useSearch } from '@tanstack/react-router';
+import type { ReactNode } from 'react';
 import type { Api } from './api.ts';
 import {
   AXES,
@@ -12,6 +13,7 @@ import {
   recommendationsOf,
   suitesOf,
   summaryOf,
+  tieShifts,
   type Total,
   totalsOf,
   type Unseparated,
@@ -25,7 +27,9 @@ import { FeatureNotice } from './feature-notice.tsx';
 import { Empty, Listing } from './listing.tsx';
 import { Load } from './load.tsx';
 import { text } from './message.ts';
+import type { ScopeSearch } from './repo-filter.ts';
 import { Scoped } from './repo-scope.tsx';
+import type { BenchSearch } from './view-search.ts';
 import { Section } from './section.tsx';
 import { durationText, percentText, tokensText } from './task-format.ts';
 
@@ -164,6 +168,9 @@ const looksOf = (totals: readonly Total[]): Looked[] => {
 
 type Point = Looked & { x: number; y: number };
 
+// The pixels between tied points: a mark's width and a gap.
+const TIED = 13;
+
 // A configuration's mark at the size of a legend swatch.
 const swatchOf = ({ look }: Looked): ReactNode => (
   <svg width={14} height={14} aria-hidden style={{ flex: 'none' }}>
@@ -184,6 +191,7 @@ const Plot = ({
   y: Axis;
 }): ReactNode => {
   const [xName, yName] = [text('ui.bench.axis', { axis: x }), text('ui.bench.axis', { axis: y })];
+  const shifted = tieShifts(points);
   return (
     <ChartFrame
       label={text('ui.bench.chart', { x: xName, y: yName })}
@@ -197,13 +205,14 @@ const Plot = ({
         y,
         points.map(({ y: at }) => at),
       )}
-      tips={points.map((point) => {
+      tips={shifted.map((point) => {
         const { color } = point.look;
         const swatch = swatchOf(point);
         return {
           title: point.label,
           x: point.x,
           y: point.y,
+          dx: point.shift * TIED,
           values: [
             { name: xName, color, swatch, value: axisText(x, point.x) },
             { name: yName, color, swatch, value: axisText(y, point.y) },
@@ -211,16 +220,29 @@ const Plot = ({
         };
       })}
       marks={({ xOf, yOf }) =>
-        points.map((point) => <Mark key={point.key} x={xOf(point.x)} y={yOf(point.y)} r={6} look={point.look} />)
+        shifted.map((point) => (
+          <Mark key={point.key} x={xOf(point.x) + point.shift * TIED} y={yOf(point.y)} r={6} look={point.look} />
+        ))
       }
     />
   );
 };
 
+// A change of the suite or the chart's axes, kept in the address.
+const useChoose = (): ((change: BenchSearch) => void) => {
+  const navigate = useNavigate();
+  return (change) =>
+    void navigate({
+      to: '/bench',
+      search: (prev: ScopeSearch & BenchSearch) => ({ ...prev, ...change }),
+      replace: true,
+    });
+};
+
 // One point per configuration on the axes chosen above the chart, and the legend of their marks.
 const Chart = ({ totals }: { totals: readonly Total[] }): ReactNode => {
-  const [x, setX] = useState<Axis>('tokensPerSolved');
-  const [y, setY] = useState<Axis>('passAtK');
+  const { x = 'tokensPerSolved', y = 'passAtK' } = useSearch({ from: '/bench' });
+  const choose = useChoose();
   const looked = looksOf(totals);
   return (
     <Section title={text('ui.bench.section', { section: 'chart' })}>
@@ -232,7 +254,7 @@ const Chart = ({ totals }: { totals: readonly Total[] }): ReactNode => {
             value={filter === 'x' ? x : y}
             values={AXES}
             label={(axis) => text('ui.bench.axis', { axis })}
-            choose={filter === 'x' ? setX : setY}
+            choose={(axis) => choose({ [filter]: axis })}
           />
         ))}
       </Group>
@@ -348,7 +370,8 @@ const Suite = ({ runs }: { runs: readonly BenchRun[] }): ReactNode => {
 
 // The suites of the runs, the latest run's shown first, and again when the filter leaves the chosen one no run.
 const Suites = ({ runs, latest }: { runs: readonly BenchRun[]; latest: string }): ReactNode => {
-  const [chosen, setSuite] = useState(latest);
+  const { suite: chosen = latest } = useSearch({ from: '/bench' });
+  const choose = useChoose();
   const suite = suitesOf(runs).includes(chosen) ? chosen : latest;
   return (
     <Stack>
@@ -358,7 +381,7 @@ const Suites = ({ runs, latest }: { runs: readonly BenchRun[]; latest: string })
           value={suite}
           values={suitesOf(runs)}
           label={(name) => name}
-          choose={setSuite}
+          choose={(name) => choose({ suite: name })}
         />
       </Group>
       <Suite key={suite} runs={runs.filter((run) => run.suite === suite)} />

@@ -69,7 +69,13 @@ const Track = ({
         }}
       >
         {label !== undefined && (
-          <Text size="xs" px={4} style={{ whiteSpace: 'nowrap' }}>
+          // A label runs away from the nearer end of the track, so it stays inside the chart.
+          <Text
+            size="xs"
+            px={4}
+            pos="absolute"
+            style={{ whiteSpace: 'nowrap', ...(bar.from > 1 - bar.to ? { right: 0 } : { left: 0 }) }}
+          >
             {label(bar)}
           </Text>
         )}

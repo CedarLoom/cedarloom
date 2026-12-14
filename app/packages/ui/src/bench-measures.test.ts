@@ -1,6 +1,6 @@
 import { BenchRuns } from '@cedarloom/core';
 import { expect, it } from 'vitest';
-import { pointsOf, recommendationsOf, suitesOf, summaryOf, totalsOf } from './bench-measures.ts';
+import { pointsOf, recommendationsOf, suitesOf, summaryOf, tieShifts, totalsOf } from './bench-measures.ts';
 import recorded from './fixtures/bench.jsonl?raw';
 
 // The runs of a bench.jsonl, each after a line break.
@@ -90,4 +90,23 @@ it('bench recommendations: two configurations whose paired difference holds 0 ar
       difference: { low: expect.closeTo(-0.1067, 4), high: expect.closeTo(0.3289, 4) },
     },
   });
+});
+
+const shifts = (points: { x: number; y: number }[]): number[] => tieShifts(points).map(({ shift }) => shift);
+
+it('chart: tied bench points sit side by side around their position, a lone point stays on it', () => {
+  expect(
+    shifts([
+      { x: 1, y: 1 },
+      { x: 2, y: 1 },
+      { x: 1, y: 1 },
+      { x: 1, y: 1 },
+    ]),
+  ).toEqual([-1, 0, 0, 1]);
+  expect(
+    shifts([
+      { x: 3, y: 0.5 },
+      { x: 3, y: 0.5 },
+    ]),
+  ).toEqual([-0.5, 0.5]);
 });

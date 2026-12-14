@@ -1,0 +1,44 @@
+import { type CostWindow, MeasureWindow } from '@cedarloom/core';
+import { AXES, type Axis } from './bench-measures.ts';
+import { ORDER_NAMES, type Order, PERIOD_NAMES, type Period, STATUS_NAMES, type Status } from './task-measures.ts';
+
+// A value the view knows, else none: a stale or edited link opens the view's default.
+const oneOf = <T extends string>(values: readonly T[], value: unknown): T | undefined =>
+  values.find((known) => known === value);
+
+const named = (value: unknown): string | undefined => (typeof value === 'string' && value !== '' ? value : undefined);
+
+/** The filters and order of Tasks, kept in the address of the list and of a task's detail. */
+export type TasksSearch = {
+  model?: string | undefined;
+  status?: Status | undefined;
+  period?: Period | undefined;
+  order?: Order | undefined;
+};
+export const tasksSearch = (search: Record<string, unknown>): TasksSearch => ({
+  model: named(search['model']),
+  status: oneOf(STATUS_NAMES, search['status']),
+  period: oneOf(PERIOD_NAMES, search['period']),
+  order: oneOf(ORDER_NAMES, search['order']),
+});
+
+/** The window of Cost and whether it draws days or weeks. */
+export type CostSearch = { since?: CostWindow['since'] | undefined; by?: CostWindow['by'] | undefined };
+export const costSearch = (search: Record<string, unknown>): CostSearch => ({
+  since: oneOf(MeasureWindow.options, search['since']),
+  by: oneOf(['day', 'week'] as const, search['by']),
+});
+
+/** The window of Flow. */
+export type FlowSearch = { since?: MeasureWindow | undefined };
+export const flowSearch = (search: Record<string, unknown>): FlowSearch => ({
+  since: oneOf(MeasureWindow.options, search['since']),
+});
+
+/** The suite of Bench and the axes of its chart. */
+export type BenchSearch = { suite?: string | undefined; x?: Axis | undefined; y?: Axis | undefined };
+export const benchSearch = (search: Record<string, unknown>): BenchSearch => ({
+  suite: named(search['suite']),
+  x: oneOf(AXES, search['x']),
+  y: oneOf(AXES, search['y']),
+});

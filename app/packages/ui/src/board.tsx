@@ -340,6 +340,7 @@ export const Board = ({ client }: { client: Api }): ReactNode => {
     <Load
       queryKey={['todo']}
       request={() => client.GET('/api/todo')}
+      every={REFRESH_MS}
       pending={lanes(null)}
       failed={(alert) => lanes(null, alert)}
     >

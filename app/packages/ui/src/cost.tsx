@@ -1,6 +1,7 @@
 import type { CostWindow } from '@cedarloom/core';
 import { Anchor, Button, Group, Stack } from '@mantine/core';
 import { ChevronRight } from 'lucide-react';
+import { useNavigate, useSearch } from '@tanstack/react-router';
 import { type ReactNode, useState } from 'react';
 import type { Api } from './api.ts';
 import { hostColor } from './chart-color.ts';
@@ -19,6 +20,7 @@ import {
 } from './cost-measures.ts';
 import { Listing } from './listing.tsx';
 import { Load } from './load.tsx';
+import type { ScopeSearch } from './repo-filter.ts';
 import { ServerScoped, useMeasureQuery } from './repo-scope.tsx';
 import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
@@ -26,6 +28,7 @@ import { Section } from './section.tsx';
 import { itemOf, workText } from './starts.tsx';
 import { numberText, percentText, tokensText } from './task-format.ts';
 import { Tiles } from './tiles.tsx';
+import type { CostSearch } from './view-search.ts';
 import { When } from './when.tsx';
 
 type Report = components['schemas']['CostReport'];
@@ -247,7 +250,11 @@ const windowed = (since: CostWindow['since'], shown: CostWindow): CostWindow => 
  * `cedarloom tasks --json`, of the filter's repositories; another window or filter reads the commands again.
  */
 export const Cost = ({ client }: { client: Api }): ReactNode => {
-  const [shown, setShown] = useState<CostWindow>({ since: '7d', by: 'day' });
+  const search = useSearch({ from: '/cost' });
+  const shown: CostWindow = { since: search.since ?? '7d', by: search.by ?? 'day' };
+  const navigate = useNavigate();
+  const setShown = (next: CostWindow): void =>
+    void navigate({ to: '/cost', search: (prev: ScopeSearch & CostSearch) => ({ ...prev, ...next }), replace: true });
   const scope = useMeasureQuery();
   return (
     <Stack>

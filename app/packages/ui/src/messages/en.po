@@ -81,7 +81,7 @@ msgstr "{status, select, pass {Passed} warn {Warning} fail {Failed} skipped {Ski
 
 #. js-lingui-explicit-id
 msgid "ui.doctor.plugin"
-msgstr "Claude Code gets CedarLoom from the cedarloom plugin:"
+msgstr "CedarLoom comes as the cedarloom plugin for Claude Code, Codex, Antigravity and OpenCode:"
 
 #. js-lingui-explicit-id
 msgid "ui.column"
@@ -382,6 +382,10 @@ msgstr "{kind, select, issue {Issue {item}} other {Pull request {item}}}"
 #. js-lingui-explicit-id
 msgid "ui.tasks.summary"
 msgstr "Score: {score}. Time to merge: {toMerge}. Rounds: {rounds}. Tokens: {tokens}."
+
+#. js-lingui-explicit-id
+msgid "ui.tasks.gone"
+msgstr "This task is not among the tasks shown: cedarloom no longer lists it, or the filter leaves it out."
 
 #. js-lingui-explicit-id
 msgid "ui.tasks.back"

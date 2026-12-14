@@ -415,7 +415,7 @@
       ]
     ],
     "ui.doctor.check": [["id", "select", { "node": ["Node.js"], "project": ["Project"], "other": [["id"]] }]],
-    "ui.doctor.plugin": ["Claude Code gets CedarLoom from the cedarloom plugin:"],
+    "ui.doctor.plugin": ["CedarLoom comes as the cedarloom plugin for Claude Code, Codex, Antigravity and OpenCode:"],
     "ui.doctor.status": [
       [
         "status",
@@ -967,6 +967,9 @@
           "other": [["filter"]]
         }
       ]
+    ],
+    "ui.tasks.gone": [
+      "This task is not among the tasks shown: cedarloom no longer lists it, or the filter leaves it out."
     ],
     "ui.tasks.idle": ["Idle for ", ["time"]],
     "ui.tasks.link": [["kind", "select", { "issue": ["Issue ", ["item"]], "other": ["Pull request ", ["item"]] }]],

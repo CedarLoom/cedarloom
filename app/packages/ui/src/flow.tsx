@@ -1,7 +1,8 @@
 import './flow.css';
 import { JOB_KINDS, type JobKind, type MeasureWindow, TIME_CAUSES, type TimeCause, WAIT_CAUSES } from '@cedarloom/core';
 import { Group, SimpleGrid, Stack, Text, Title } from '@mantine/core';
-import { type ReactNode, useState } from 'react';
+import { useNavigate, useSearch } from '@tanstack/react-router';
+import type { ReactNode } from 'react';
 import type { Api } from './api.ts';
 import { DayBars } from './day-bars.tsx';
 import { Listing } from './listing.tsx';
@@ -13,6 +14,8 @@ import { Section } from './section.tsx';
 import { durationText, numberText } from './task-format.ts';
 import { TaskLink } from './task-link.tsx';
 import { Tiles } from './tiles.tsx';
+import type { ScopeSearch } from './repo-filter.ts';
+import type { FlowSearch } from './view-search.ts';
 import { WindowPicker } from './window-picker.tsx';
 
 type Flow = components['schemas']['Flow'];
@@ -223,7 +226,14 @@ const Measured = ({ flow, since }: { flow: Flow; since: MeasureWindow }): ReactN
  * filter asks the server again.
  */
 export const FlowView = ({ client }: { client: Api }): ReactNode => {
-  const [since, setSince] = useState<MeasureWindow>('7d');
+  const { since = '7d' } = useSearch({ from: '/flow' });
+  const navigate = useNavigate();
+  const setSince = (next: MeasureWindow): void =>
+    void navigate({
+      to: '/flow',
+      search: (prev: ScopeSearch & FlowSearch) => ({ ...prev, since: next }),
+      replace: true,
+    });
   const scope = useMeasureQuery();
   return (
     <Stack>

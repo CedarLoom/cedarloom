@@ -37,6 +37,7 @@ import { text } from './message.ts';
 import { type Offer, type ScopeSearch, scopeOf, searchOf } from './repo-filter.ts';
 import { OfferContext, RepoFilter } from './repo-scope.tsx';
 import { ThemeSwitch } from './theme-switch.tsx';
+import { benchSearch, costSearch, flowSearch, tasksSearch } from './view-search.ts';
 import { useWatchedRepos, type WatchedRepos } from './watched-repos.ts';
 import { Clock } from './when.tsx';
 
@@ -314,12 +315,18 @@ const routeTree = root.addChildren([
       createLazyRoute('/queue')({ component: () => <Queue client={useClient()} /> }),
     ),
   ),
-  createRoute({ getParentRoute: () => root, path: '/tasks' }).lazy(() =>
+  createRoute({ getParentRoute: () => root, path: '/tasks', validateSearch: tasksSearch }).lazy(() =>
     import('./tasks.tsx').then(({ Tasks }) =>
       createLazyRoute('/tasks')({ component: () => <Tasks client={useClient()} /> }),
     ),
   ),
-  createRoute({ getParentRoute: () => root, path: '/cost' }).lazy(() =>
+  // A task's detail keeps the list's filters, so its way back returns to the list as it was.
+  createRoute({ getParentRoute: () => root, path: '/tasks/$taskId', validateSearch: tasksSearch }).lazy(() =>
+    import('./tasks.tsx').then(({ TaskView }) =>
+      createLazyRoute('/tasks/$taskId')({ component: () => <TaskView client={useClient()} /> }),
+    ),
+  ),
+  createRoute({ getParentRoute: () => root, path: '/cost', validateSearch: costSearch }).lazy(() =>
     import('./cost.tsx').then(({ Cost }) =>
       createLazyRoute('/cost')({ component: () => <Cost client={useClient()} /> }),
     ),
@@ -329,12 +336,12 @@ const routeTree = root.addChildren([
       createLazyRoute('/usage')({ component: () => <UsageView client={useClient()} /> }),
     ),
   ),
-  createRoute({ getParentRoute: () => root, path: '/flow' }).lazy(() =>
+  createRoute({ getParentRoute: () => root, path: '/flow', validateSearch: flowSearch }).lazy(() =>
     import('./flow.tsx').then(({ FlowView }) =>
       createLazyRoute('/flow')({ component: () => <FlowView client={useClient()} /> }),
     ),
   ),
-  createRoute({ getParentRoute: () => root, path: '/bench' }).lazy(() =>
+  createRoute({ getParentRoute: () => root, path: '/bench', validateSearch: benchSearch }).lazy(() =>
     import('./bench.tsx').then(({ Bench }) =>
       createLazyRoute('/bench')({ component: () => <Bench client={useClient()} /> }),
     ),

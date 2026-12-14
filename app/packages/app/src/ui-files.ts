@@ -73,6 +73,8 @@ export const uiRoutes = (app: FastifyInstance, root: string): void => {
     '/queue',
     '/setup',
     '/tasks',
+    // A wildcard, as a task's key may run past the router's 100-character limit of a parameter.
+    '/tasks/*',
     '/cost',
     '/usage',
     '/bench',

@@ -38,7 +38,7 @@ const Diffs = ({ client, id }: { client: Api; id: string }): ReactNode => (
           steps.map((step, index) => (
             // A change may hold more than one operation on a path.
             <Stack key={String(index)} gap="xs">
-              <Title order={4}>{`${String(index)} ${step.path}`}</Title>
+              <Title order={4}>{step.path}</Title>
               {'diff' in step ? (
                 <Code block tabIndex={0}>
                   {step.diff}
