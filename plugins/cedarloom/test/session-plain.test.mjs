@@ -6,6 +6,7 @@ import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
+import { codexHome } from './codex-home.mjs';
 import { initRepo } from './git-repo.mjs';
 
 const SCRIPT = fileURLToPath(new URL('../providers/session/plain.mts', import.meta.url));
@@ -28,14 +29,7 @@ mkdir -p .cedarloom
 printf '{"pr":null,"summary":"%s","followUps":[]}\\n' "$brief" > .cedarloom/result.json
 `;
 
-// A Codex home with the CedarLoom plugin enabled and its hooks on, so a Codex start passes the hooks check on any machine.
-const CODEX_HOME = mkdtempSync(join(tmpdir(), 'codex-home-'));
-const PLUGIN = join(CODEX_HOME, 'plugins', 'cache', 'cedarloom', 'cedarloom', '9.9.0');
-mkdirSync(join(PLUGIN, 'hooks'), { recursive: true });
-mkdirSync(join(PLUGIN, '.codex-plugin'));
-writeFileSync(join(PLUGIN, 'hooks', 'codex.json'), '{"hooks":{"SessionStart":[{"hooks":[{"type":"command","command":"true"}]}]}}');
-writeFileSync(join(PLUGIN, '.codex-plugin', 'plugin.json'), '{"name":"cedarloom","version":"9.9.0","hooks":"./hooks/codex.json"}');
-writeFileSync(join(CODEX_HOME, 'config.toml'), '[plugins."cedarloom@cedarloom"]\nenabled = true\n');
+const CODEX_HOME = codexHome();
 
 test('readResult turns a pr number into the pull request URL of origin\'s repository and refuses a pr of another', (t) => {
   const ghHost = process.env.GH_HOST;
