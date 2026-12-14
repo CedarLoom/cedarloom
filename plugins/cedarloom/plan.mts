@@ -192,7 +192,7 @@ export function acceptPlan({ repo, n, gh, readyLabel, trustedAuthors = [] }: { r
     : Date.parse(event.at) - Date.parse(plan.createdAt) < FILED_WITH ? `${PLAN_ACCEPTED} was added as the plan was filed`
     : parse(plan.body).problem;
   if (refused) {
-    // The label first, so a failed comment posts none twice.
+    // The label first: if its removal fails, the next poll posts no second comment.
     gh(['issue', 'edit', String(n), '-R', repo, '--remove-label', PLAN_ACCEPTED]);
     gh(['issue', 'comment', String(n), '-R', repo, '--body-file', '-'], agentPost(`Not run: ${refused}. Fix it, restoring the body from its history if it was edited, and add \`${PLAN_ACCEPTED}\` again.`));
     return { plan: n, refused };
