@@ -153,6 +153,7 @@ export function parse(argv: string[]): Command {
   if (first === 'measures') return measures(argv.slice(1));
   if (first === 'config' && second === 'set') return configSet(argv.slice(2));
   if (first === 'bench') return bench(argv.slice(1));
+  if (first === 'logs') return logsArgs(argv.slice(1));
   const count = (n: number) => { if (argv.length !== n) throw new Usage(`${first}: wrong number of arguments`); };
   if (extra.length) throw new Usage('too many arguments');
   switch (first) {
@@ -230,22 +231,6 @@ export function parse(argv: string[]): Command {
     }
     case '--help': case '-h': case 'help': return { name: 'help' };
     case '--version': case '-v': return { name: 'version' };
-    case 'logs': {
-      // The plugin's watcher script checks the --since and --level values.
-      let follow = false, json = false, lines = '50';
-      const args: string[] = [];
-      for (let i = 1; i < argv.length; i++) {
-        const value = argv[i + 1] ?? '';
-        if (argv[i] === '-f') follow = true;
-        else if (argv[i] === '--json' && !json) json = true;
-        else if (argv[i] === '-n' && /^\d+$/.test(value)) { lines = value; i++; }
-        else if ((argv[i] === '--since' || argv[i] === '--level') && value && !value.startsWith('-')) { args.push(argv[i] ?? '', value); i++; }
-        else throw new Usage(`logs [-f] [-n <lines>] | ${LOGS_USAGE}`);
-      }
-      if (json && !follow) return { name: 'logs json', args: [...args, '-n', lines] };
-      if (json || args.length) throw new Usage(`logs [-f] [-n <lines>] | ${LOGS_USAGE}`);
-      return { name: 'logs', follow, lines: Number(lines) };
-    }
     case 'pause': case 'resume':
       count(2);
       return { name: first, repo: repoArg(second) };
@@ -292,6 +277,23 @@ export function parse(argv: string[]): Command {
     default:
       throw new Usage(first ? `unknown command: ${first}` : 'no command');
   }
+}
+
+// The logs arguments; the plugin's watcher script checks the --since and --level values.
+function logsArgs(argv: string[]): Command {
+  let follow = false, json = false, lines = '50';
+  const args: string[] = [];
+  for (let i = 0; i < argv.length; i++) {
+    const value = argv[i + 1] ?? '';
+    if (argv[i] === '-f') follow = true;
+    else if (argv[i] === '--json' && !json) json = true;
+    else if (argv[i] === '-n' && /^\d+$/.test(value)) { lines = value; i++; }
+    else if ((argv[i] === '--since' || argv[i] === '--level') && value && !value.startsWith('-')) { args.push(argv[i] ?? '', value); i++; }
+    else throw new Usage(`logs [-f] [-n <lines>] | ${LOGS_USAGE}`);
+  }
+  if (json && !follow) return { name: 'logs json', args: [...args, '-n', lines] };
+  if (json || args.length) throw new Usage(`logs [-f] [-n <lines>] | ${LOGS_USAGE}`);
+  return { name: 'logs', follow, lines: Number(lines) };
 }
 
 // The measures' arguments for the plugin's tune.mts, which checks their values.

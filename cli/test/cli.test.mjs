@@ -35,6 +35,7 @@ test('cli: each command parses to its arguments, and a wrong one is refused', ()
     [['logs'], { name: 'logs', follow: false, lines: 50 }],
     [['logs', '-n', '5', '-f'], { name: 'logs', follow: true, lines: 5 }],
     [['logs', '--json', '--level', 'warn'], { name: 'logs json', args: ['--level', 'warn', '-n', '50'] }],
+    [['logs', '--json', '--since', '7d', '--level', 'warn'], { name: 'logs json', args: ['--since', '7d', '--level', 'warn', '-n', '50'] }],
     [['config', 'set', 'maxWorkers', '2'], { name: 'config set', scope: 'user', key: ['maxWorkers'], value: 2 }],
     [['config', 'set', 'watch.cleanupTime', '04:30'], { name: 'config set', scope: 'user', key: ['watch', 'cleanupTime'], value: '04:30' }],
     [['config', 'set', 'runtime', 'null'], { name: 'config set', scope: 'user', key: ['runtime'], value: null }],
