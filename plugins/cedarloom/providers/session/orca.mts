@@ -1,16 +1,16 @@
 // The Orca session provider for CedarLoom (docs/providers/orca.md): runs one Claude Code, Codex or Antigravity worker per job in a worktree that Orca creates, as a terminal agent.
-// Usage: node orca.mts start --repo <path> --branch <name> [--base <name>] --brief-file <path> --host <host> [--permission-mode <mode>] [--model <model>] [--effort <level>] [--plugins <JSON list>] | status <job> | stop <job> | cleanup <job>
+// Usage: node orca.mts start --repo <path> --branch <name> [--base <name>] --brief-file <path> --host <host> [--permission-mode <mode>] [--model <model>] [--effort <level>] [--plugins <JSON list>] | status <job> | nudge <job> | stop <job> | cleanup <job>
 // | continue <job> --host <host> [--permission-mode <mode>] [--model <model>] [--effort <level>] [--plugins <JSON list>] [--brief-file <path>]
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { appendFileSync, closeSync, constants, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
-import { refuseUntrustedHooks } from '../../adapter/codex-trust.mts';
-import { prompt as firstPrompt, refuseBranchHooks, workerOf, type Worker } from '../../adapter/hosts.mts';
-import { continuedBrief, git, jobContainers, pluginsOf, program, readBrief, readResult, removeContainers, RESULT, stateDir, workerEnv, workerSettings, type Result } from './plain.mts';
+import { agent, workerOf, type Worker } from '../agent/contract.mts';
+import { continuedBrief, git, jobContainers, NUDGE, pluginsOf, program, readBrief, readResult, removeContainers, RESULT, stateDir, workerEnv, workerSettings, type Result } from './plain.mts';
 
-type Job = { job: string; repo: string; worktreeId: string; worktree: string; paneKey: string; branch: string; stopped: boolean };
+// nudged: nudge sent the worker its one nudge.
+type Job = { job: string; repo: string; worktreeId: string; worktree: string; paneKey: string; branch: string; stopped: boolean; nudged?: boolean };
 type Launch = { outcome?: { kind?: string; paneKey?: string }; receipt?: { detail?: string }; prompt?: { outcome?: string } };
 type Terminal = { handle: string; tabId: string; leafId: string; agentIdentity?: string };
 
@@ -76,6 +76,7 @@ const workerTerminal = (job: Job) => terminalsOf(job).find((t) => paneOf(t) === 
 
 // The worker's status from Orca's agent state: working, blocked or waiting (both mean it needs a person) and done (its turn ended).
 // The agent runs while the worker's terminal names one: a terminal whose agent exited stays open at a shell, and an agent has no row until it first reports to Orca.
+// It only reads: a worker waiting at its prompt without a result file that had no nudge yet gets nudge: true, and nudge sends it.
 function jobStatus(job: Job) {
   const out = (status: string, result: Result | null, reason?: string) => ({ job: job.job, status, worktree: job.worktree, branch: job.branch, result, ...(reason === undefined ? {} : { reason }) });
   let states: string[] = [];
@@ -98,8 +99,8 @@ function jobStatus(job: Job) {
     return out('failed', null, (e as Error).message);
   }
   if (result) return out(result.reason === null ? 'done' : 'failed', result);
-  // The agent does not end after its turn: one waiting at its prompt without a result asked something or stopped early.
-  if (alive) return out('needs-you', null, `the worker waits at its prompt without ${RESULT}`);
+  // The agent does not end after its turn: one waiting at its prompt without a result stopped early or asked something.
+  if (alive) return { ...out('needs-you', null, `the worker waits at its prompt without ${RESULT}`), ...(job.nudged ? {} : { nudge: true }) };
   return job.stopped ? out('stopped', null, `the worker was stopped without ${RESULT}`) : out('failed', null, `the worker ended without ${RESULT}`);
 }
 
@@ -154,7 +155,7 @@ function writeSettings(worktree: string, plugins: string[]) {
 function launch(job: Job, worker: Worker, brief: string) {
   const { host, model, effort } = worker;
   const { outcome, receipt, prompt } = orca<Launch>('agent', 'launch', `--worktree=id:${job.worktreeId}`, `--agent=${host}`,
-    ...(model === undefined ? [] : [`--model=${model}`]), ...(effort === undefined ? [] : [`--effort=${effort}`]), '--surface=terminal', `--prompt=${firstPrompt(host, brief)}`);
+    ...(model === undefined ? [] : [`--model=${model}`]), ...(effort === undefined ? [] : [`--effort=${effort}`]), '--surface=terminal', `--prompt=${agent(host).prompt(brief)}`);
   // A terminal, so that stop can close it; Orca may fall back from a chat, never to one.
   if (outcome?.kind !== 'terminal' || !outcome.paneKey) throw new Error(`Orca started no terminal agent: ${receipt?.detail ?? 'its reply has no outcome'}`);
   writeJob({ ...job, paneKey: outcome.paneKey });
@@ -164,7 +165,7 @@ function launch(job: Job, worker: Worker, brief: string) {
 // The worker of start and continue: Orca's agent launch takes no permission flag and answers the workspace trust question only for agents it starts, so the worker runs in the mode of Orca's own setting; Orca starts Codex without --dangerously-bypass-hook-trust.
 function workerFrom(values: { host?: string | undefined; 'permission-mode'?: string | undefined; model?: string | undefined; effort?: string | undefined }) {
   const worker = workerOf(values);
-  refuseUntrustedHooks(worker.host);
+  agent(worker.host).refuseUntrustedHooks?.();
   if (worker.mode !== undefined) console.error(`--permission-mode ${worker.mode} is ignored: Orca's agent permission setting applies`);
   return worker;
 }
@@ -190,7 +191,7 @@ function start(argv: string[]) {
   // The explicit refspec updates the remote-tracking ref whatever fetch refspec the clone has, and never takes a tag of that name.
   git(repo, 'fetch', '--quiet', 'origin', `+refs/heads/${from}:refs/remotes/origin/${from}`);
   // Read from the branch's commit, before Orca makes a worktree.
-  if (worker.host === 'codex') refuseBranchHooks(worker, { commit: `refs/remotes/origin/${from}`, lsTree: (tree) => git(repo, 'ls-tree', '-z', tree) }, dirname(git(repo, 'rev-parse', '--path-format=absolute', '--git-common-dir')));
+  if (worker.host === 'codex') agent(worker.host).refuseBranchHooks({ commit: `refs/remotes/origin/${from}`, lsTree: (tree) => git(repo, 'ls-tree', '-z', tree) }, dirname(git(repo, 'rev-parse', '--path-format=absolute', '--git-common-dir')));
   // Orca works in a repository it knows: one it does not know is added first.
   try {
     orca('repo', 'show', `--repo=path:${repo}`);
@@ -242,7 +243,7 @@ function continueJob(id: string, argv: string[]) {
   const worker = workerFrom(values);
   const plugins = pluginsOf(values['plugins']);
   const brief = continuedBrief(values['brief-file'], join(jobsDir(), id, 'brief.md'));
-  refuseBranchHooks(worker, old.worktree, dirname(git(old.worktree, 'rev-parse', '--path-format=absolute', '--git-common-dir')));
+  agent(worker.host).refuseBranchHooks(old.worktree, dirname(git(old.worktree, 'rev-parse', '--path-format=absolute', '--git-common-dir')));
   // A job of an earlier provider version may predate the settings' exclude line.
   excludeFiles(old.repo);
   if (worker.host === 'claude') writeSettings(old.worktree, plugins);
@@ -254,7 +255,7 @@ function continueJob(id: string, argv: string[]) {
   if (folder) rmSync(join(old.worktree, RESULT), { force: true });
   const job = randomUUID();
   const dir = join(jobsDir(), job);
-  const record: Job = { ...old, job, paneKey: '', stopped: false };
+  const record: Job = { ...old, job, paneKey: '', stopped: false, nudged: false };
   const before = new Set(terminalsOf(old).map(paneOf));
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   try {
@@ -277,6 +278,17 @@ function continueJob(id: string, argv: string[]) {
 }
 
 const status = (id: string) => jobStatus(readJob(id));
+
+// The worker's one nudge (docs/providers/session.md#command), for a status with nudge: true. It is recorded before it is sent, so that
+// no later call sends another; --wait-submit returns once its turn started, or after 20 seconds. A send that fails throws.
+function nudge(id: string) {
+  const job = readJob(id);
+  const terminal = 'nudge' in jobStatus(job) ? workerTerminal(job) : undefined;
+  if (!terminal) return { job: id, nudged: false, reason: job.nudged ? 'the worker had its nudge' : `the worker does not wait at its prompt without ${RESULT}` };
+  writeJob({ ...job, nudged: true });
+  orca('terminal', 'send', `--terminal=${terminal.handle}`, `--text=${NUDGE}`, '--enter', '--wait-submit=20');
+  return { job: id, nudged: true };
+}
 
 function stop(id: string) {
   const job = readJob(id);
@@ -321,10 +333,11 @@ const [command, ...rest] = process.argv.slice(2);
 try {
   const out = command === 'start' ? start(rest)
     : command === 'status' ? status(rest[0] ?? '')
+    : command === 'nudge' ? nudge(rest[0] ?? '')
     : command === 'stop' ? stop(rest[0] ?? '')
     : command === 'cleanup' ? cleanup(rest[0] ?? '')
     : command === 'continue' ? continueJob(rest[0] ?? '', rest.slice(1))
-    : (() => { throw new Error('usage: orca.mts start|status|stop|cleanup|continue'); })();
+    : (() => { throw new Error('usage: orca.mts start|status|nudge|stop|cleanup|continue'); })();
   console.log(JSON.stringify(out));
   if ('removed' in out && !out.removed) process.exitCode = 1;
 } catch (e) {

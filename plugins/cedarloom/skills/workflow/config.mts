@@ -1,4 +1,4 @@
-// Usage: node config.mts [<project path> | [--repository <file>] [--repo <owner/repo>]] [--json | --get <key>]   or   node config.mts [<project path>] --hook [--host <host>]
+// Usage: node config.mts [<project path> | [--repository <file>] [--repo <owner/repo>]] [--json | --get <key>]   or   node config.mts --repos   or   node config.mts [<project path>] --hook [--host <host>]
 // Resolves CedarLoom's config key by key, each layer over the one before: the defaults (models.json beside this file), the user
 // config, its repos["<owner/repo>"] section (the local config) and the project config: <project path>/cedarloom.json, or the
 // --repository file (- for stdin). The project's owner/repo comes from its origin, or from --repo. Prints each model role with the
@@ -7,7 +7,7 @@
 // list's items are no keys): a string or number as is, a list one item per line, an object as JSON; a key it lacks exits 2. With --hook, it prints the
 // SessionStart hook's JSON: a refused user config or project config is named in one warning and left out, and the other layers apply.
 // --host (claude, codex, antigravity or opencode) names the models the hook's host runs: a graded role's row on that host, else its
-// first candidate there, and each reviewer as pickReviewer() picks it; the hook adds that host's notes (hosts/<host>.md).
+// first candidate there, and each reviewer as pickReviewer() picks it; the hook adds that host's notes (providers/agent/<host>-notes.md).
 import { execFileSync } from 'node:child_process';
 import { closeSync, constants, existsSync, fstatSync, lstatSync, openSync, readFileSync, readSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -18,15 +18,15 @@ import { PROVIDERS } from '../../providers/session/run.mts';
 import { gitProgram, program } from '../../hooks/git-program.mts';
 import { RULES, styleBody } from '../../hooks/hook-config.mts';
 import { roomOf, routed, type Candidate as UsageCandidate, type Usage } from '../../watcher/account-usage.mts';
-import { readUsage, type HostUsage } from '../../watcher/host-usage.mts';
+import { CODEX_EFFORTS } from '../../providers/agent/codex.mts';
+import { EFFORTS, MODELS, WORKER_MODES } from '../../providers/agent/claude.mts';
+import { AGENTS, agent, LOW, VENDOR_MODEL, WORKERS, type Agent, type AgentUsage, type WorkerAgent } from '../../providers/agent/contract.mts';
+import { readUsage } from '../../providers/agent/run.mts';
 import { CAPS, METRICS, WAIT_HOURS, type Metric } from '../../watcher/metrics.mts';
 import { LEVELS, type LogLevel } from '../../watcher/log.mts';
 import { HOST_OPEN, limitsOf, OWNER_ASK, ownerAskOf, PRIORITY, SHARED, type Limits, type OwnerAsk, type Priority, type Watch as Watched } from '../../watcher/order.mts';
 import { SIZES } from './text.mts';
 
-// Rank for "never lower": the model first, then the effort. An effort below medium is refused on every host.
-export const MODELS = ['haiku', 'sonnet', 'opus', 'fable'];
-export const EFFORTS = ['medium', 'high', 'xhigh', 'max'];
 // A role's grade, weakest first: the grade table maps each to a model and effort per host.
 export const GRADES = ['fast', 'standard', 'frontier'] as const;
 // The monitor's roles: judge (the rubric scorers of score.mts), improve (the kaizen skill's improvement step) and analyze (the watcher's
@@ -36,28 +36,21 @@ const MONITOR_ROLES = ['judge', 'improve', 'analyze'] as const;
 const ROLES = ['build', 'review', 'light', ...MONITOR_ROLES] as const;
 // The roles of one grade or candidate list; review holds a list of reviewers instead.
 const LIST_ROLES = ['build', 'light', ...MONITOR_ROLES] as const;
-// The efforts Codex takes, a vendor model name, and a command line: one line with a non-space character and no control or format
-// character.
-export const CODEX_EFFORTS = ['medium', 'high', 'xhigh'];
-// An effort below medium in an Antigravity slug's suffix or an OpenCode variant.
-export const LOW = /(?:^|-)(?:minimal|low)$/i;
-export const VENDOR_MODEL = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$/;
 // An OpenCode model is provider/model; its variant goes in effort.
 const OPENCODE_MODEL = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}\/[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$/;
+// A command line: one line with a non-space character and no control or format character.
 const COMMAND = /^(?=.*\S)[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}]{1,1000}$/u;
 // A program's name, which git-program.mts looks up on PATH: no folder, no leading - or ..
 const PROGRAM = /^[A-Za-z0-9_][A-Za-z0-9._+-]{0,99}$/;
 // A build candidate's citation of the bench run that chose it for its size: one line of 1 to 200 characters.
 const BENCH = /^(?=.*\S)[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}]{1,200}$/u;
-// The hosts a candidate names; a host without a candidate in a role runs its default model there.
-export const HOSTS = ['claude', 'codex', 'antigravity', 'opencode'] as const;
 const HOST_NAMES = { claude: 'Claude', codex: 'Codex', antigravity: 'Antigravity', opencode: 'OpenCode' };
-// The model a role without a candidate on host runs, as the model line and review.mts name it.
-export const defaultModel = (host: Host) => `the ${HOST_NAMES[host]} default model`;
+// The model a role without a candidate on host runs there, as the model line and review.mts name it.
+export const defaultModel = (host: Agent) => `the ${HOST_NAMES[host]} default model`;
 const DEFAULTS = fileURLToPath(new URL('models.json', import.meta.url));
-const HOST_MODELS = fileURLToPath(new URL('host-models.mts', import.meta.url));
+const AGENT_RUN = fileURLToPath(new URL('../../providers/agent/run.mts', import.meta.url));
 // The settings a repo layer (local or project) may hold besides models, and those only the user config may hold.
-const REPO_SETTINGS = ['features', 'mode', 'merge', 'sensitivePaths', 'trustedAuthors', 'alerts', 'resumeOnReply', 'daysKept', 'readyIssues', 'schedules', 'dispatchWorkflows', 'scoring'];
+const REPO_SETTINGS = ['features', 'mode', 'merge', 'sensitivePaths', 'trustedAuthors', 'alerts', 'resumeOnReply', 'daysKept', 'readyIssues', 'schedules', 'dispatchWorkflows', 'scoring', 'bench'];
 // workerPermissionMode, workers, session and terminalCommand are user-only: a project config must not raise what a worker may do or name a
 // command this machine runs; nor may it send this machine's notifications elsewhere (notify) or name the engine whose failure holds
 // its starts (containerEngine).
@@ -67,17 +60,30 @@ const REPO_SETTINGS = ['features', 'mode', 'merge', 'sensitivePaths', 'trustedAu
 const USER_ONLY = ['hosts', 'grades', 'pluginHost', 'usage', 'caps', 'maxWorkers', 'maxOpenPullRequests', 'workerPermissionMode', 'workers', 'session', 'terminalCommand', 'worktreesBesideClone', 'allowRemovals', 'scheduleHours', 'sessionHours', 'watch', 'notify', 'containerEngine'];
 // daysKept decides what this machine deletes, mode whether its sessions ask the user, and dispatchWorkflows which workflows the GitHub
 // guard lets a session dispatch: a project config, which any merged pull request can change, may set none of them. Of scoring, it
-// sets only scorers: sample decides how much of this machine's usage the judge spends.
-const NOT_PROJECT = [...USER_ONLY, 'daysKept', 'mode', 'dispatchWorkflows'];
+// sets only scorers: sample decides how much of this machine's usage the judge spends. bench sets what a bench run spends, as
+// features.bench does.
+const NOT_PROJECT = [...USER_ONLY, 'daysKept', 'mode', 'dispatchWorkflows', 'bench'];
 // The features each hook (scores: the usage scan and the task score; judge: the rubric scorers of score.mts; bench: bench.mts;
-// kaizen: the kaizen skill's improvement step) checks first, with their defaults. A project config may turn a feature on, never off: a
-// cloned repository must not weaken a check or what the owner set on this machine. judge and bench, which spend this machine's usage,
-// only the user or local config sets; kaizen, which files issues from it, only the user config.
-const FEATURES = { rules: true, guard: true, away: true, scores: true, judge: false, bench: false, kaizen: false };
-// The features that spend this machine's usage.
-const SPENDING = ['judge', 'bench'];
+// kaizen: the kaizen skill's improvement step) checks first, with their defaults and whether they call a model, as config show's
+// featureDetails gives them; the schema's features are the ones that call none (.github/scripts/skills-doc.mjs checks it). A project
+// config may turn a feature on, never off: a cloned repository must not weaken a check or what the owner set on this machine. A feature
+// that calls a model spends this machine's usage: only the user or local config sets it; kaizen, which files issues from it, only the user config.
+export const FEATURES = {
+  rules: { default: true, model: false },
+  guard: { default: true, model: false },
+  away: { default: true, model: false },
+  scores: { default: true, model: false },
+  judge: { default: false, model: true },
+  bench: { default: false, model: true },
+  kaizen: { default: false, model: true },
+};
+const featureDefaults = () => Object.fromEntries(Object.entries(FEATURES).map(([key, f]) => [key, f.default])) as Features;
 // The percent of finished jobs the judge grades, by default.
 const SAMPLE = 20;
+// What a bench run takes by default: its suites (the first one bench run runs without a suite, all of them the watcher's leftover
+// runs in turn) and its runs per task and configuration. A suite name: a file name of the suite folders without .json (bench.mts).
+const BENCH_DEFAULTS = { suites: ['default'], k: 3 };
+export const SUITE_NAME = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
 // The monitor's switches in the user config, with their defaults: scripts runs the usage scan, the task tokens, the session's
 // repository line and the watcher's daily mishap detectors; mishaps adds the mishap line to each session; analyze runs the watcher's
 // weekly analysis, which spends this machine's usage and files issues from its logs.
@@ -96,8 +102,8 @@ const PROJECT_KEYS = ['$schema', 'priority', 'ownerAsk', 'preGate', ...REPO_KEYS
 // The keys sources names: each feature and each setting, readyIssues and schedules by their fields; the model roles carry their own layer.
 const SOURCE_KEYS = [
   ...Object.keys(FEATURES).map((k) => `features.${k}`),
-  ...REPO_SETTINGS.filter((k) => !['features', 'readyIssues', 'schedules'].includes(k)),
-  'readyIssues.enabled', 'readyIssues.label', 'schedules.enabled', 'schedules.minRoom', 'schedules.spacing', 'schedules.runs',
+  ...REPO_SETTINGS.filter((k) => !['features', 'readyIssues', 'schedules', 'bench'].includes(k)),
+  'bench.suites', 'bench.k', 'bench.maxTokens', 'readyIssues.enabled', 'readyIssues.label', 'schedules.enabled', 'schedules.minRoom', 'schedules.spacing', 'schedules.runs',
   ...USER_ONLY, 'priority', ...Object.keys(MONITOR).map((k) => `monitor.${k}`),
 ];
 // The switches any layer turns off, and the lists that add up over the layers (resolveConfig).
@@ -112,17 +118,13 @@ const SCHEDULE_HOURS = 8;
 const SESSION_HOURS = 2;
 // The hosts whose plugin install the cedarloom command runs (pluginHost), claude by default.
 const PLUGIN_HOSTS = ['claude', 'codex', 'antigravity'];
-// The hosts with a usage reader (watcher/host-usage.mts), and the used percent of an account's 5-hour and weekly windows at
-// which the watcher starts no more workers on it, by default.
-const USAGE_HOSTS = ['claude', 'codex', 'antigravity'] as const;
+// The used percent of an account's 5-hour and weekly windows at which the watcher starts no more workers on it, by default, for each
+// host with a usage reader (WORKERS of providers/agent/contract.mts).
 const USAGE_LINES = { fiveHour: 90, weekly: 95 };
-// The most workers maxWorkers may allow: HARD_MAX of watcher/host-capacity.mts.
+// The most workers maxWorkers may allow: HARD_MAX of watcher/capacity.mts.
 const MAX_WORKERS = 64;
 // The most open pull requests a maxOpenPullRequests may allow.
 const MAX_OPEN = 1000;
-// Claude Code's permission modes (https://code.claude.com/docs/en/permission-modes) without plan, which does no work headless; the
-// session providers accept the same list.
-export const WORKER_MODES = ['default', 'acceptEdits', 'auto', 'dontAsk', 'bypassPermissions'];
 // A Claude Code plugin id, <name>@<marketplace>: workers.plugins and the session providers' --plugins take these.
 export const PLUGIN_ID = /^[A-Za-z0-9][A-Za-z0-9._-]*@[A-Za-z0-9][A-Za-z0-9._-]*$/;
 export const REPO_NAME = /^[A-Za-z0-9][A-Za-z0-9-]*\/(?!\.\.?$)[A-Za-z0-9._-]+$/;
@@ -148,16 +150,15 @@ const WORKFLOW_FILE = /^[A-Za-z0-9_][A-Za-z0-9._-]*\.ya?ml$/;
 const LABEL = /^(?![\s-])(?!.*\s$)(?!(?:cl:session|needs-owner)$)[^,\p{Cc}\p{Cf}\p{Zl}\p{Zp}]{1,50}$/iu;
 
 type ListRole = (typeof LIST_ROLES)[number];
-export type Host = (typeof HOSTS)[number];
 // A model on a host; an Antigravity candidate has no effort, its slug names it, and an OpenCode one's effort is an optional variant. run, on a reviewer's Codex candidate, is the command
 // line that reads the brief and the diff on stdin and prints its findings.
-type Candidate = { host: Host; model: string; effort?: string; run?: string[] };
+type Candidate = { host: Agent; model: string; effort?: string; run?: string[] };
 type Size = (typeof SIZES)[number];
 // A build candidate for the issues of one size, with the bench run that chose it.
 type Sized = Candidate & { size: Size; bench: string };
 type Grade = (typeof GRADES)[number];
 // Per host, each grade's model and effort.
-type Grades = Partial<Record<Host, Record<Grade, { model: string; effort?: string }>>>;
+type Grades = Partial<Record<Agent, Record<Grade, { model: string; effort?: string }>>>;
 type Layer = 'default' | 'user' | 'local' | 'project';
 // A role named by a grade keeps it beside its candidates, one per host of the user config's hosts. from: light, on a monitor role no
 // layer sets, which runs as the light role. sized: build's candidates for one issue size each, kept out of candidates (buildFor).
@@ -181,7 +182,7 @@ type Resolved = {
   ignored: string[];
   // The errors that leave one key out and keep the rest of its file: a features.improve, named by its file and path.
   errors: string[];
-  hosts: Host[];
+  hosts: Agent[];
   grades: Grades;
   models: Record<ListRole, Role> & { review: Reviewer[] };
   verifier: Candidate;
@@ -195,7 +196,7 @@ type Resolved = {
   alerts: boolean;
   daysKept: number;
   pluginHost: string;
-  usage: { lines: Record<(typeof USAGE_HOSTS)[number], { fiveHour: number; weekly: number; layer: 'user' | 'default' }> };
+  usage: { lines: Record<WorkerAgent, { fiveHour: number; weekly: number; layer: 'user' | 'default' }> };
   // The usage metrics whose caps stop a watcher's job (watcher/metrics.mts), each switched on or off, and waits, the hours of waits
   // after which the watcher sets a job aside (false: never).
   caps: Record<Metric, boolean> & { waits: number | false };
@@ -221,6 +222,8 @@ type Resolved = {
   schedules: { enabled: boolean; minRoom: number; spacing: number; runs: Record<keyof typeof RUN_TIMES, ScheduledRun> };
   // The judge's sample of finished jobs in percent, and the scorers it runs by name, null for all of them.
   scoring: { sample: number; scorers: string[] | null };
+  // What a bench run takes: its suites, its runs per task and configuration, and the tokens one bench run may spend (null: no budget).
+  bench: { suites: string[]; k: number; maxTokens: number | null };
   watch: Watch;
 };
 type Env = Record<string, string | undefined>;
@@ -304,7 +307,7 @@ function reviewErrors(value: unknown, path: string, inProject: boolean, ignored?
 }
 
 // The errors of one model on host at path: a candidate { host, model, effort }, or a grade table row without host.
-function modelOnHost(host: Host, entry: Record<string, unknown>, at: string, row = false, ignored?: string[]): string[] {
+function modelOnHost(host: Agent, entry: Record<string, unknown>, at: string, row = false, ignored?: string[]): string[] {
   const bad = unknownKeys(entry, at, [...(row ? [] : ['host']), 'model', ...(host === 'antigravity' ? [] : ['effort'])], ignored);
   if (bad.length) return bad;
   const { model, effort } = entry;
@@ -346,9 +349,9 @@ function candidateErrors(value: unknown, path: string, inProject: boolean, ignor
     const entry = sized ? rest : given;
     if (sized) found.push(...sizeErrors(size, bench, at));
     const host = entry['host'];
-    if (!HOSTS.includes(host as Host)) { found.push(`${at}.host: must be one of ${HOSTS.join(', ')}`); continue; }
+    if (!AGENTS.includes(host as Agent)) { found.push(`${at}.host: must be one of ${AGENTS.join(', ')}`); continue; }
     if (inProject && host !== 'claude') { found.push(`${at}.host: a project config names Claude candidates only, set it in the user or local config`); continue; }
-    found.push(...modelOnHost(host as Host, entry, at, false, ignored));
+    found.push(...modelOnHost(host as Agent, entry, at, false, ignored));
   }
   if (sized && value.every((c) => isObject(c) && c['size'] !== undefined)) found.push(`${path}: needs a candidate without size, which the issues of every other size start on`);
   return found;
@@ -367,7 +370,7 @@ function modelErrors(models: unknown, path: string, inProject = false, ignored?:
 
 // The errors of the user config's grade table at path: per host, per grade, the row { model, effort } that replaces the default's.
 function gradeErrors(grades: unknown, path: string): string[] {
-  const bad = unknownKeys(grades, path, [...HOSTS]);
+  const bad = unknownKeys(grades, path, [...AGENTS]);
   if (bad.length || !isObject(grades)) return bad;
   return entries(grades).flatMap(([host, rows]) => {
     const badRows = unknownKeys(rows, `${path}.${host}`, [...GRADES]);
@@ -375,26 +378,26 @@ function gradeErrors(grades: unknown, path: string): string[] {
     return entries(rows).flatMap(([grade, row]) => {
       const at = `${path}.${host}.${grade}`;
       if (!isObject(row)) return [`${at}: must be an object { model, effort }`];
-      return modelOnHost(host as Host, row, at, true);
+      return modelOnHost(host as Agent, row, at, true);
     });
   });
 }
 
 // The errors of the user config's hosts at path: the hosts a grade names, in order, each with a row of every grade in table.
 function hostsErrors(hosts: unknown, path: string, table: Grades): string[] {
-  if (!(Array.isArray(hosts) && hosts.every((h) => HOSTS.includes(h)) && new Set(hosts).size === hosts.length && hosts.includes('claude'))) return [`${path}: must be a list of hosts from ${HOSTS.join(', ')}, each once, claude among them`];
-  return (hosts as Host[]).flatMap((host) => GRADES.filter((g) => !table[host]?.[g]).map((g) => `${path}: ${host} has no row for ${g}, set grades.${host}.${g}`));
+  if (!(Array.isArray(hosts) && hosts.every((h) => AGENTS.includes(h)) && new Set(hosts).size === hosts.length && hosts.includes('claude'))) return [`${path}: must be a list of hosts from ${AGENTS.join(', ')}, each once, claude among them`];
+  return (hosts as Agent[]).flatMap((host) => GRADES.filter((g) => !table[host]?.[g]).map((g) => `${path}: ${host} has no row for ${g}, set grades.${host}.${g}`));
 }
 
 // The grade table: the defaults', each row the user config sets replacing its own.
 function gradeTable(defaults: Grades, user: unknown): Grades {
   const table: Grades = structuredClone(defaults);
-  for (const [host, rows] of entries(isObject(user) ? user : {})) table[host as Host] = { ...table[host as Host], ...(rows as object) } as NonNullable<Grades[Host]>;
+  for (const [host, rows] of entries(isObject(user) ? user : {})) table[host as Agent] = { ...table[host as Agent], ...(rows as object) } as NonNullable<Grades[Agent]>;
   return table;
 }
 
 // The candidates a grade names: its row on each host, in the order of hosts.
-const graded = (grade: Grade, hosts: Host[], table: Grades): Candidate[] => hosts.map((host) => ({ ...(table[host]?.[grade] as { model: string; effort?: string }), host }));
+const graded = (grade: Grade, hosts: Agent[], table: Grades): Candidate[] => hosts.map((host) => ({ ...(table[host]?.[grade] as { model: string; effort?: string }), host }));
 
 // Each candidate of a checked models section at path, with its key path; a grade names none.
 function candidatesOf(models: unknown, path: string): [string, Candidate][] {
@@ -405,13 +408,13 @@ function candidatesOf(models: unknown, path: string): [string, Candidate][] {
 }
 
 // The model names host lists, or undefined where the list cannot be read: its program is missing, or the call fails or times out.
-// OpenCode has no list host-models.mts reads.
-export function listedModels(host: Host, env: Env): string[] | undefined {
-  const name = host === 'codex' ? 'codex' : host === 'antigravity' ? 'agy' : undefined;
-  const file = name && program(name, env['PATH'] ?? '');
+// Claude Code and OpenCode have no list.
+export function listedModels(host: Agent, env: Env): string[] | undefined {
+  const provider = agent(host);
+  const file = provider.models && program(provider.program, env['PATH'] ?? '');
   if (!file) return undefined;
   try {
-    return JSON.parse(execFileSync(process.execPath, [HOST_MODELS, host, file], { env, cwd: homedir(), encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 15_000, killSignal: 'SIGKILL', windowsHide: true }));
+    return JSON.parse(execFileSync(process.execPath, [AGENT_RUN, 'models', host, file], { env, cwd: homedir(), encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 15_000, killSignal: 'SIGKILL', windowsHide: true }));
   } catch {
     return undefined;
   }
@@ -507,8 +510,8 @@ function settingErrors(section: Record<string, unknown>, prefix: string, layer: 
     if (bad.length || !isObject(features)) found.push(...bad);
     else for (const [key, on] of entries(features).filter(([k]) => Object.hasOwn(FEATURES, k))) {
       if (typeof on !== 'boolean') found.push(`${prefix}features.${key}: must be true or false`);
-      else if (layer === 'project' && SPENDING.includes(key)) found.push(`features.${key}: a project config may not set it, as it spends this machine's usage; set it in the user or local config`);
       else if (layer !== 'user' && key === 'kaizen') found.push(`${prefix}features.kaizen: only the user config may set it, as it files issues from this machine`);
+      else if (layer === 'project' && FEATURES[key as keyof Features].model) found.push(`features.${key}: a project config may not set it, as it spends this machine's usage; set it in the user or local config`);
       else if (layer === 'project' && !on) found.push(`features.${key}: a project config may only turn a feature on; turn it off in the user or local config`);
     }
   }
@@ -541,6 +544,17 @@ function settingErrors(section: Record<string, unknown>, prefix: string, layer: 
       if (scoring['sample'] !== undefined && !isWhole(scoring['sample'], 0, 100)) found.push(`${prefix}scoring.sample: must be a whole number from 0 to 100`);
       const scorers = scoring['scorers'];
       if (scorers !== undefined && !(isStrings(scorers) && (scorers as string[]).length > 0 && once(scorers as string[]))) found.push(`${prefix}scoring.scorers: must be a non-empty list of scorer names, each once`);
+    }
+  }
+  const bench = section['bench'];
+  if (bench !== undefined && !inProject) {
+    const bad = unknownKeys(bench, `${prefix}bench`, ['suites', 'k', 'maxTokens']);
+    if (bad.length || !isObject(bench)) found.push(...bad);
+    else {
+      const suites = bench['suites'];
+      if (suites !== undefined && !(Array.isArray(suites) && suites.length > 0 && suites.every((n) => typeof n === 'string' && SUITE_NAME.test(n)) && new Set(suites).size === suites.length)) found.push(`${prefix}bench.suites: must be a non-empty list of suite names, each once, of letters, digits, - and _`);
+      if (bench['k'] !== undefined && !isWhole(bench['k'], 1, 99)) found.push(`${prefix}bench.k: must be a whole number from 1 to 99`);
+      if (bench['maxTokens'] !== undefined && !isWhole(bench['maxTokens'], 1, Number.MAX_SAFE_INTEGER)) found.push(`${prefix}bench.maxTokens: must be a whole number of tokens above 0`);
     }
   }
   if (days !== undefined && !(typeof days === 'number' && Number.isInteger(days) && days >= 0 && days <= 365)) found.push(`${prefix}daysKept: must be a whole number from 0 to 365`);
@@ -626,7 +640,7 @@ function userErrors(doc: unknown, defaults: Grades): string[] {
     const lines = isObject(usage) ? usage['lines'] : undefined;
     if (bad.length || lines === undefined) found.push(...bad);
     else {
-      const badHosts = unknownKeys(lines, 'usage.lines', [...USAGE_HOSTS]);
+      const badHosts = unknownKeys(lines, 'usage.lines', [...WORKERS]);
       found.push(...badHosts);
       for (const [host, entry] of badHosts.length ? [] : entries(lines as Record<string, unknown>)) {
         const badLines = unknownKeys(entry, `usage.lines.${host}`, ['fiveHour', 'weekly']);
@@ -748,11 +762,11 @@ const codeOf = (error: unknown) => (error instanceof Error && 'code' in error ? 
 // A file as errors name it; - is the project config on stdin.
 const named = (path: string) => (path === '-' ? 'cedarloom.json from stdin' : path);
 
-// The parsed file, or undefined when it does not exist; path - is stdin.
-function readJson(path: string): unknown {
+// The parsed file, or undefined when it does not exist; path - is stdin, unless its text is given.
+function readJson(path: string, given?: string): unknown {
   let text;
   try {
-    text = path === '-' ? readFileSync(0, 'utf8') : readFile(path);
+    text = given ?? (path === '-' ? readFileSync(0, 'utf8') : readFile(path));
   } catch (error) {
     if (error instanceof Refused) throw error;
     if (codeOf(error) === 'ENOENT') return undefined;
@@ -839,7 +853,8 @@ export function usageRepo(folder: string): string | null | undefined {
   return USAGE_REPO.test(name) ? name.toLowerCase() : null;
 }
 
-type Lookup = { project?: string | null; repository?: string | undefined; repo?: string | undefined; env?: Env | undefined; skipUser?: boolean | undefined; skipProject?: boolean | undefined; listHosts?: boolean | undefined };
+// text: the --repository file's text, read already. lists: the hosts' model lists read already, which the lookup adds to.
+type Lookup = { project?: string | null; repository?: string | undefined; text?: string | undefined; repo?: string | undefined; env?: Env | undefined; skipUser?: boolean | undefined; skipProject?: boolean | undefined; listHosts?: boolean | undefined; lists?: Map<Agent, string[] | undefined> | undefined };
 
 // The errors of the project config: user config keys it may not hold, the repo settings and models. The keys this plugin version
 // does not know, at any depth, go to ignored by their paths: a newer version's settings, which this one never reads, so they are
@@ -883,9 +898,9 @@ export function preGateOf(project: string): PreGate {
 }
 
 // The parsed project config and its ignored keys, or undefined when it does not exist; every refusal is marked as the project config's.
-function readProject(path: string): { doc: Record<string, unknown>; ignored: string[] } | undefined {
+function readProject(path: string, text?: string): { doc: Record<string, unknown>; ignored: string[] } | undefined {
   try {
-    const doc = readJson(path);
+    const doc = readJson(path, text);
     if (doc === undefined) return undefined;
     if (!isObject(doc)) throw new Refused(`${named(path)}: must be a JSON object`);
     const ignored: string[] = [];
@@ -955,7 +970,7 @@ function instructionLayers(features: Features, env: Env): { name: string; file: 
 
 // The layers in order; a file that does not exist is left out, and so are the user config without env, the local section
 // without its repository or with skipUser, and the project config without project or repository, or with skipProject.
-function layers({ project, repository: given, repo, env, skipUser, skipProject, listHosts }: Lookup): Found[] {
+function layers({ project, repository: given, text, repo, env, skipUser, skipProject, listHosts, lists = new Map() }: Lookup): Found[] {
   const defaults = readJson(DEFAULTS) as { models: unknown; grades: Grades };
   const found: Found[] = [{ layer: 'default', path: DEFAULTS, at: 'models', models: defaults.models, settings: { grades: defaults.grades } }];
   const user = env && !skipUser ? userFile(env) : undefined;
@@ -977,7 +992,7 @@ function layers({ project, repository: given, repo, env, skipUser, skipProject, 
     if (key && entry) found.push({ layer: 'local', path: user, at: `repos[${JSON.stringify(key)}].models`, models: entry['models'] ?? {}, settings: entry });
   }
   const projectPath = skipProject ? undefined : (given ?? (project ? join(resolve(project), 'cedarloom.json') : undefined));
-  const read = projectPath ? readProject(projectPath) : undefined;
+  const read = projectPath ? readProject(projectPath, text) : undefined;
   if (projectPath && read) found.push({ layer: 'project', path: named(projectPath), at: 'models', models: read.doc['models'] ?? {}, settings: read.doc, ignored: read.ignored });
   // readProject has checked the project models already.
   const errors = found.flatMap(({ layer, path, at, models }) => (layer === 'project' ? [] : modelErrors(models, at).map((e) => `${path}: ${e}`)));
@@ -985,7 +1000,6 @@ function layers({ project, repository: given, repo, env, skipUser, skipProject, 
   // Only the user and local config name another host, so a model a host does not list is that file's error. The
   // hooks that read only the features skip it (listHosts unset): they run on every tool call.
   if (!listHosts) return found;
-  const lists = new Map<Host, string[] | undefined>();
   const unlisted: string[] = [];
   for (const { path, at, models } of found) {
     for (const [key, c] of candidatesOf(models, at)) {
@@ -996,7 +1010,7 @@ function layers({ project, repository: given, repo, env, skipUser, skipProject, 
   }
   // The grade rows of the user config's other hosts.
   const userFound = found.find(({ layer }) => layer === 'user');
-  const { hosts, grades } = (userFound?.settings ?? {}) as { hosts?: Host[]; grades?: unknown };
+  const { hosts, grades } = (userFound?.settings ?? {}) as { hosts?: Agent[]; grades?: unknown };
   const table = gradeTable(defaults.grades, grades);
   for (const host of (hosts ?? []).filter((h) => h !== 'claude')) {
     for (const grade of GRADES) {
@@ -1019,11 +1033,11 @@ export const commandLabel = (r: { command: string }) => `command \`${shown(r.com
 // grade runs its row on host or another host's row with a run line; that one takes the review when its usage room (read, only for
 // two or more and a usage reader on host) leads the row's by the build role's lead (routed()), or on equal room, as another vendor
 // than the session's builder.
-export function pickReviewer(r: Role, host: Host, grades: Grades, read: (hosts: UsageCandidate['host'][]) => HostUsage[] = readUsage): Candidate | undefined {
+export function pickReviewer(r: Role, host: Agent, grades: Grades, read: (hosts: UsageCandidate['host'][]) => AgentUsage[] = readUsage): Candidate | undefined {
   if (r.grade === undefined) return r.candidates.find((c) => c.host === host || c.run);
   const row = grades[host]?.[r.grade];
   const [first, ...others] = [...(row ? [candidate({ ...row, host })] : []), ...r.candidates.filter((c) => c.host !== host && c.run)];
-  if (!first || !others.length || !(USAGE_HOSTS as readonly string[]).includes(first.host)) return first;
+  if (!first || !others.length || !(WORKERS as string[]).includes(first.host)) return first;
   const runnable = [first, ...others] as UsageCandidate[];
   const usage: Usage = { state: 'on', hosts: read([...new Set(runnable.map((c) => c.host))]) };
   const lead = routed(runnable, { graded: true, critical: false, usage, started: {} })[0] as Candidate;
@@ -1038,10 +1052,10 @@ export function buildFor<R extends { sized?: { size: string }[] }>(build: R, siz
   return own.length ? { candidates: own } : build;
 }
 
-// A checked candidate as resolved; a reviewer's Codex candidate gets its run line.
+// A checked candidate as resolved; a reviewer's candidate gets its agent's run line, where the agent has one.
 function candidate({ host, model, effort }: Candidate, reviews = false): Candidate {
-  const run = reviews && host === 'codex' ? { run: ['codex', 'exec', '--sandbox', 'read-only', '--skip-git-repo-check', '-m', model, '-c', `model_reasoning_effort="${effort}"`, '-'] } : {};
-  return { host, model, ...(effort === undefined ? {} : { effort }), ...run };
+  const run = reviews ? agent(host).reviewRun?.(model, effort) : undefined;
+  return { host, model, ...(effort === undefined ? {} : { effort }), ...(run ? { run } : {}) };
 }
 
 // The same candidates or command, whether a grade or a list names them.
@@ -1049,7 +1063,7 @@ const reviewerKey = (r: Reviewer) => JSON.stringify('command' in r ? r.command :
 const sameReviewer = (a: Reviewer, b: Reviewer) => ('command' in a) === ('command' in b) && reviewerKey(a) === reviewerKey(b);
 
 // { files, ignored, hosts, grades, models, verifier, features, monitor, mode, merge, sensitivePaths, trustedAuthors, dispatchWorkflows, alerts, daysKept, pluginHost, usage, caps, maxWorkers, maxOpenPullRequests, workerPermissionMode, workers, session, terminalCommand,
-// containerEngine, worktreesBesideClone, allowRemovals, scheduleHours, sessionHours, resumeOnReply, readyIssues, priority, ownerAsk, schedules, scoring, limits, watch }: build's, light's and each monitor role's { grade, candidates, layer }, each layer replacing the ones before it role by role, the project config's
+// containerEngine, worktreesBesideClone, allowRemovals, scheduleHours, sessionHours, resumeOnReply, readyIssues, priority, ownerAsk, schedules, scoring, bench, limits, watch }: build's, light's and each monitor role's { grade, candidates, layer }, each layer replacing the ones before it role by role, the project config's
 // list keeping the other hosts' candidates before it; a monitor role no layer sets is light's of the layers before the project config, marked from: light. A grade names its row of the grade table on each of the user config's hosts,
 // in their order (claude alone by default); the user config's grades replace the default rows one by one. A repo
 // layer (local or project) may raise a role above the layers before it, never lower it: each of its Claude candidates, a grade's by its row, ranks at least
@@ -1063,13 +1077,13 @@ const sameReviewer = (a: Reviewer, b: Reviewer) => ('command' in a) === ('comman
 // one turns it on (only the user or local layer can), else its default; each of their values comes from the last layer that sets
 // it, a project time or merge count only moves later, rarer or higher than the layers before it, and a project limit only lower. trustedAuthors adds up over
 // the layers too, so a repo layer adds logins and never drops the user config's; so does dispatchWorkflows, which only the user and
-// local config set. Each feature, mode, daysKept and each field of scoring come from the last
+// local config set. Each feature, mode, daysKept and each field of scoring and bench come from the last
 // layer that sets them; monitor comes from the user config alone. priority: the project config's, which only lowers the watch entry's (order.mts priorityOf), else null. ownerAsk: bypass where the user config sets it, else the level of the repository repo names, its watch entry's
 // made stricter by the project config's (order.mts ownerAskOf), else null. ignored: the project config's keys this version does not know, each by its path (projectErrors). errors: see Resolved.
-export function resolveConfig({ project = '.', repository, repo, env = process.env, skipUser, skipProject, listHosts }: Lookup = {}): Resolved {
-  const found = layers({ project, repository, repo, env, skipUser, skipProject, listHosts });
+export function resolveConfig({ project = '.', repository, text, repo, env = process.env, skipUser, skipProject, listHosts, lists }: Lookup = {}): Resolved {
+  const found = layers({ project, repository, text, repo, env, skipUser, skipProject, listHosts, lists });
   const user = found.find(({ layer }) => layer === 'user')?.settings ?? {};
-  const hosts = (user['hosts'] as Host[] | undefined) ?? ['claude'];
+  const hosts = (user['hosts'] as Agent[] | undefined) ?? ['claude'];
   const grades = gradeTable(found[0]?.settings['grades'] as Grades, user['grades']);
   // A checked grade or candidate list as resolved: a grade names its row on each host; a reviewer's Codex candidate gets its run line;
   // a build candidate with a size goes to sized. Another role's size is a project config's ignored key (modelErrors).
@@ -1187,7 +1201,8 @@ export function resolveConfig({ project = '.', repository, repo, env = process.e
   const readyIssues = { enabled: switched(['readyIssues', 'enabled'], false), label: lastOf(found, ['readyIssues', 'label'], READY_LABEL) };
   const schedules = { enabled: switched(['schedules', 'enabled'], true), minRoom: lastOf(found, ['schedules', 'minRoom'], MIN_ROOM), spacing: lastOf(found, ['schedules', 'spacing'], SPACING), runs };
   const scoring = { sample: lastOf(found, ['scoring', 'sample'], SAMPLE), scorers: lastOf<string[] | null>(found, ['scoring', 'scorers'], null) };
-  const features = { ...FEATURES };
+  const bench = { suites: lastOf(found, ['bench', 'suites'], BENCH_DEFAULTS.suites), k: lastOf(found, ['bench', 'k'], BENCH_DEFAULTS.k), maxTokens: lastOf<number | null>(found, ['bench', 'maxTokens'], null) };
+  const features = featureDefaults();
   for (const key of Object.keys(FEATURES) as (keyof Features)[]) {
     const on = found.findLast(({ settings }) => typeof (settings['features'] as Partial<Features> | undefined)?.[key] === 'boolean')?.settings['features'] as Features | undefined;
     if (on) features[key] = on[key];
@@ -1250,7 +1265,7 @@ export function resolveConfig({ project = '.', repository, repo, env = process.e
     alerts,
     daysKept,
     pluginHost: (user['pluginHost'] as string | undefined) ?? 'claude',
-    usage: { lines: Object.fromEntries(USAGE_HOSTS.map((host) => {
+    usage: { lines: Object.fromEntries(WORKERS.map((host) => {
       const set = (user['usage'] as { lines?: Record<string, Partial<typeof USAGE_LINES>> } | undefined)?.lines?.[host];
       return [host, { fiveHour: set?.fiveHour ?? USAGE_LINES.fiveHour, weekly: set?.weekly ?? USAGE_LINES.weekly, layer: set?.fiveHour !== undefined || set?.weekly !== undefined ? 'user' : 'default' }];
     })) as Resolved['usage']['lines'] },
@@ -1272,6 +1287,7 @@ export function resolveConfig({ project = '.', repository, repo, env = process.e
     ownerAsk: bypass ? 'bypass' : repo ? ownerAskOf(watch, repo, asked) : null,
     schedules,
     scoring,
+    bench,
     limits,
     watch,
   };
@@ -1285,7 +1301,7 @@ export type Facts = Pick<Resolved, 'grades' | 'models' | 'verifier' | 'features'
 // The SessionStart hook's model line for a session on host: each role's model there, else the host's default model, and each
 // reviewer as pickReviewer() picks it there, each host's usage read once by read for all reviewers. A read that gives null has no
 // reading of those hosts: a pick that needs one names the reviewer's candidates, picked by usage room at review time.
-export function modelLine(result: Omit<Facts, 'trustedAuthors'>, host: Host, read: (hosts: UsageCandidate['host'][]) => HostUsage[] | null = readUsage): string {
+export function modelLine(result: Omit<Facts, 'trustedAuthors'>, host: Agent, read: (hosts: UsageCandidate['host'][]) => AgentUsage[] | null = readUsage): string {
   const fallback = defaultModel(host);
   // A role's model on host, without reading usage: a grade's row there, else its first candidate there.
   const onHost = (r: Role) => {
@@ -1293,16 +1309,16 @@ export function modelLine(result: Omit<Facts, 'trustedAuthors'>, host: Host, rea
     const c = row ? candidate({ ...row, host }) : r.candidates.find((c) => c.host === host);
     return c ? modelOf(c) : fallback;
   };
-  const readings = new Map<string, HostUsage>();
+  const readings = new Map<string, AgentUsage>();
   let unread = false;
   const once = (hosts: UsageCandidate['host'][]) => {
     const got = read(hosts.filter((h) => !readings.has(h)));
     if (!got) {
       unread = true;
-      return hosts.map((h): HostUsage => ({ host: h, reader: 'none', state: 'unknown', why: 'not read' }));
+      return hosts.map((h): AgentUsage => ({ host: h, reader: 'none', state: 'unknown', why: 'not read' }));
     }
     for (const h of got) readings.set(h.host, h);
-    return hosts.map((h) => readings.get(h) as HostUsage);
+    return hosts.map((h) => readings.get(h) as AgentUsage);
   };
   const runs = (r: Reviewer) => {
     if (!('candidates' in r)) return commandLabel(r);
@@ -1329,7 +1345,7 @@ const ASK_RULES: Record<OwnerAsk, string> = {
 // reviewer with its run line where it has one, trustedAuthors and the ownerAsk level with what it lets the worker decide, so the
 // worker reads no config for them. usage: the reading the watcher's poll took for the start; it reads none of its own, so a reviewer
 // pick needing a host the reading lacks is left open.
-export function configFacts(result: Facts, host: Host, usage: Usage): string {
+export function configFacts(result: Facts, host: Agent, usage: Usage): string {
   const read = (hosts: UsageCandidate['host'][]) => {
     const got = hosts.map((h) => (usage.state === 'on' ? usage.hosts.find((u) => u.host === h) : undefined));
     return got.every((u) => u !== undefined) ? got : null;
@@ -1378,18 +1394,50 @@ export function hookSettings(project = '.', env: Env = process.env): { features:
     const { features, monitor, mode, dispatchWorkflows, allowRemovals } = leftOut(project, env).result;
     return { features, monitor, mode, dispatchWorkflows, allowRemovals };
   } catch (error) {
-    return { features: { ...FEATURES }, monitor: { ...MONITOR }, mode: 'here', dispatchWorkflows: [], allowRemovals: false, error: error instanceof Error ? error.message : String(error) };
+    return { features: featureDefaults(), monitor: { ...MONITOR }, mode: 'here', dispatchWorkflows: [], allowRemovals: false, error: error instanceof Error ? error.message : String(error) };
   }
+}
+
+// The --json object of a resolved config.
+function printedOf(result: Resolved, repo: string | undefined) {
+  const instructions = instructionLayers(result.features, process.env);
+  // featureDetails: each feature's value, default, the layer that set it and whether it calls a model.
+  const featureDetails = Object.fromEntries(Object.entries(FEATURES).map(([key, f]) => [key, { value: result.features[key as keyof Features], default: f.default, layer: result.sources[`features.${key}`], model: f.model }]));
+  // repo: the owner/repo of the local layer, which cedarloom config set --scope local writes.
+  return { ...result, featureDetails, instructions, repo: repo ?? null };
+}
+
+// --repos: the config of each repository stdin names, with the cedarloom.json text of its default branch (null without one), as
+// --repository - --repo <owner/repo> --json gives it one at a time, or { error } with the refusal. Each host's model list is read
+// once for all of them.
+function printRepos(usage: string, alone: boolean) {
+  if (!alone) throw new Refused(`--repos: takes no other argument\n${usage}`);
+  let input: unknown;
+  try { input = JSON.parse(readFileSync(0, 'utf8')); } catch (error) { throw new Refused(`--repos: stdin is no JSON: ${(error as Error).message}\n${usage}`); }
+  if (!isObject(input) || !Object.entries(input).every(([name, text]) => REPO_NAME.test(name) && (text === null || typeof text === 'string'))) throw new Refused(`--repos: stdin must be an object of owner/repo keys, each the text of its cedarloom.json or null\n${usage}`);
+  const lists = new Map<Agent, string[] | undefined>();
+  const printed = Object.fromEntries(Object.entries(input).map(([repo, text]) => {
+    try {
+      const result = resolveConfig({ project: null, repo, ...(text === null ? {} : { repository: '-', text: text as string }), listHosts: true, lists });
+      for (const e of result.errors) console.error(`error: ${repo}: ${e}`);
+      return [repo, printedOf(result, repo)];
+    } catch (error) {
+      if (!(error instanceof Refused)) throw error;
+      return [repo, { error: error.message }];
+    }
+  }));
+  console.log(JSON.stringify(printed));
 }
 
 function main() {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
-    options: { repository: { type: 'string' }, repo: { type: 'string' }, json: { type: 'boolean' }, get: { type: 'string' }, hook: { type: 'boolean' }, host: { type: 'string', default: 'claude' } },
+    options: { repository: { type: 'string' }, repo: { type: 'string' }, repos: { type: 'boolean' }, json: { type: 'boolean' }, get: { type: 'string' }, hook: { type: 'boolean' }, host: { type: 'string', default: 'claude' } },
   });
-  const { repository, repo, json, get, hook, host } = values;
-  const usage = 'usage: node config.mts [<project path> | [--repository <file>] [--repo <owner/repo>]] [--json | --get <key>] | node config.mts [<project path>] --hook [--host claude|codex|antigravity|opencode]\n<key>: a dotted path into the --json object, such as trustedAuthors or readyIssues.label';
-  if (positionals.length > 1 || ((repository !== undefined || repo !== undefined) && positionals.length) || (json && get !== undefined) || (hook && (repository !== undefined || repo !== undefined || json || get !== undefined)) || !HOSTS.includes(host as Host) || (!hook && host !== 'claude')) throw new Refused(usage);
+  const { repository, repo, repos, json, get, hook, host } = values;
+  const usage = 'usage: node config.mts [<project path> | [--repository <file>] [--repo <owner/repo>]] [--json | --get <key>] | node config.mts --repos | node config.mts [<project path>] --hook [--host claude|codex|antigravity|opencode]\n<key>: a dotted path into the --json object, such as trustedAuthors or readyIssues.label\n--repos: stdin holds { "<owner/repo>": <its cedarloom.json text or null> }';
+  if (repos) return printRepos(usage, !positionals.length && repository === undefined && repo === undefined && !json && get === undefined && !hook && host === 'claude');
+  if (positionals.length > 1 || ((repository !== undefined || repo !== undefined) && positionals.length) || (json && get !== undefined) || (hook && (repository !== undefined || repo !== undefined || json || get !== undefined)) || !AGENTS.includes(host as Agent) || (!hook && host !== 'claude')) throw new Refused(usage);
   if (repo !== undefined && !REPO_NAME.test(repo)) throw new Refused(`--repo: must name a repository as owner/repo\n${usage}`);
   // The repository: --repo, else the project folder's origin, so ownerAsk and limits show for the folder config show runs in.
   const project = positionals[0] ?? null;
@@ -1397,17 +1445,16 @@ function main() {
   const { result, warnings } = hook ? leftOut(lookup.project ?? '.', process.env, true) : { result: resolveConfig({ ...lookup, listHosts: true }), warnings: [] };
   if (hook) {
     // Claude Code shows systemMessage to the user as a warning, not as a hook failure.
-    const roles = modelLine(result, host as Host);
+    const roles = modelLine(result, host as Agent);
     // The host notes: what differs per host, which the shared rules, skills and agents leave out.
-    const notes = readFileSync(fileURLToPath(new URL(`../../hosts/${host}.md`, import.meta.url)), 'utf8').trim();
+    const notes = readFileSync(fileURLToPath(new URL(`../../providers/agent/${host}-notes.md`, import.meta.url)), 'utf8').trim();
     const additionalContext = [...warnings.map(({ layer }) => `CedarLoom config: the ${layer} config was refused and left out.`), roles, notes].join('\n');
     const messages = [...warnings.map(({ shown }) => shown), ...result.errors.map((e) => `CedarLoom config: ${e}`), ...(result.ignored.length ? [ignoredLine(result)] : [])];
     return console.log(JSON.stringify({ ...(messages.length ? { systemMessage: messages.join('\n') } : {}), hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext } }));
   }
   for (const e of result.errors) console.error(`error: ${e}`);
-  const instructions = instructionLayers(result.features, process.env);
-  // repo: the owner/repo of the local layer, which cedarloom config set --scope local writes.
-  const printed = { ...result, instructions, repo: lookup.repo ?? null };
+  const printed = printedOf(result, lookup.repo);
+  const { instructions } = printed;
   if (json) return console.log(JSON.stringify(printed, null, 2));
   if (get !== undefined) {
     // Each step of the path an own key of an object, never a list's index or a string's property.
@@ -1464,6 +1511,7 @@ function main() {
   if (result.ownerAsk) console.log(`ownerAsk: ${result.ownerAsk}`);
   console.log(`schedules: ${on(result.schedules.enabled)}, minRoom ${result.schedules.minRoom}, spacing ${result.schedules.spacing}`);
   console.log(`scoring: sample ${result.scoring.sample}%, scorers ${result.scoring.scorers ? list(result.scoring.scorers) : 'all'}`);
+  console.log(`bench: suites ${list(result.bench.suites)}, k ${result.bench.k}, maxTokens ${result.bench.maxTokens ?? 'none'}`);
   for (const [name, r] of Object.entries(result.schedules.runs)) console.log(`schedules.runs.${name}: ${on(r.enabled)}, time ${on(r.time.on)} ${r.time.at}, merges ${on(r.merges.on)} ${r.merges.count}${r.models ? `, models ${ranked(r.models)}` : ''}`);
   console.log(`watch.cleanupTime: ${result.watch.cleanupTime}`);
   console.log(`watch.logLevel: ${result.watch.logLevel}`);

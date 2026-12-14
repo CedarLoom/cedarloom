@@ -1,14 +1,14 @@
 // The watcher's scheduled runs (docs/watcher-scheduled.md#scheduled-runs), without I/O: whether a run is on and due, the brief it gets and the
 // issue it leaves. Each run applies nothing: the maintain run audits and leaves its report; the backlog run files its proposals as one
 // plan issue (plan.mts), its only issue; the owner runs the approved part in a session, or accepts the plan's items.
-import type { Host } from './host-usage.mts';
+import type { WorkerAgent } from '../providers/agent/contract.mts';
 import { PUBLIC } from './alerts.mts';
-import { PLAN_TITLE } from './watch.mts';
+import { FROM_BACKLOG, PLAN_TITLE } from './watch.mts';
 
 // Each run's skill and its arguments.
 export const RUNS = { maintain: 'recurring audit-only', backlog: 'autonomous' } as const;
 export type Run = keyof typeof RUNS;
-type Candidate = { host: Host; model: string; effort?: string };
+type Candidate = { host: WorkerAgent; model: string; effort?: string };
 export type ScheduledRun = { enabled: boolean; time: { on: boolean; at: string }; merges: { on: boolean; count: number }; models?: Candidate[] };
 export type Schedules = { enabled: boolean; minRoom: number; spacing: number; runs: Record<Run, ScheduledRun> };
 // What a run does beyond its skill: the backlog run reads only trusted text, which its fetch filters (backlog.mts --trusted-only).
@@ -77,9 +77,8 @@ export function due({ at, last, now }: { at: string; last: number | undefined; n
 }
 
 // What schedules.json keeps per repository and run: last, as kept gives it; slot, the time the last start or skip used up; head, the
-// default branch's head at the last start, none while the run is off, so a run switched on counts merges from then; ended, for backlog,
-// GitHub's time of its last run's write to its plan issue, after the run's own writes; none from a start until then.
-export type Kept = { last: number | undefined; slot: number | undefined; head: string | undefined; ended: number | undefined };
+// default branch's head at the last start, none while the run is off, so a run switched on counts merges from then.
+export type Kept = { last: number | undefined; slot: number | undefined; head: string | undefined };
 
 // The merges since head: the commits of history (the default branch's, newest first) before head, an app's (bot) left out.
 // shortcut: history holds the newest 100 commits, so a head older than those counts the others among them, and a count above that waits
@@ -110,11 +109,12 @@ export function trigger({ run, r, last, used, merges, issues, now }: { run: Run;
 
 // The items a backlog run's change read takes: the newest issues and pull requests changed since a time.
 export const CHANGE_PAGE = 10;
-// Whether the items of a change read hold a change: any but the watcher's (self's) own run reports and plan issues (plan.mts), which
-// the run files and the owner ticks, closes, edits or relabels. A full page counts as a change, as more may follow.
-export function issueChange(items: { title: string; user: { login: string } | null }[], self: string): boolean {
-  const own = new Set((Object.keys(RUNS) as Run[]).filter((r) => REPORTS[r]).map(runTitle));
-  return items.length >= CHANGE_PAGE || items.some((i) => i.user?.login.toLowerCase() !== self.toLowerCase() || !(own.has(i.title) || i.title.startsWith(PLAN_TITLE)));
+// Whether the items of a change read hold a change: any but the watcher's (self's) own run reports and backlog plan issues (plan.mts:
+// titled PLAN_TITLE and labelled FROM_BACKLOG), which the run files and the owner ticks, closes, edits or relabels. An item without its
+// author's login (a deleted account) is another author's. A full page counts as a change, as more may follow.
+export function issueChange(items: { title: string; user: { login: string | null } | null; labels: string[] }[], self: string): boolean {
+  const reports = new Set((Object.keys(RUNS) as Run[]).filter((r) => REPORTS[r]).map(runTitle));
+  return items.length >= CHANGE_PAGE || items.some((i) => i.user?.login?.toLowerCase() !== self.toLowerCase() || !(reports.has(i.title) || (i.title.startsWith(PLAN_TITLE) && i.labels.includes(FROM_BACKLOG))));
 }
 
 // Why a scheduled start waits behind the newest scheduled start of the machine's jobs (a run's or the analysis's), or null: one starts

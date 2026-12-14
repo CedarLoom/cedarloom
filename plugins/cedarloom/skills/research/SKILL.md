@@ -1,7 +1,6 @@
 ---
 name: research
-description: "Runs one task as research by the research playbook."
-disable-model-invocation: true
+description: "Researches a question or several items, with a source and a confidence per claim."
 argument-hint: "<task>"
 metadata:
   when: "On request, for a question or a list of items you want researched without the agent guessing the task's kind."
@@ -10,7 +9,7 @@ metadata:
 
 # Research
 
-Typed as the `research` command with the task. No task given and none open in the conversation: ask for it, or without terminal questions stop and say it is missing. An item of another kind in the task runs by its own flow of the skill `cedarloom:workflow`.
+The task comes with the `research` command or the user's request. No task given and none open in the conversation: ask for it, or without terminal questions stop and say it is missing. An item of another kind in the task runs by its own flow of the skill `cedarloom:workflow`.
 
 - Research is for outside dependencies and hard exploration. A question the code answers needs none: read the code.
 - No branch and no repository edits. Notes go to a scratch directory outside the repository unless the user asks for them in it, with one exception: a result a later task builds on goes into the repository as a named note file, which the implementation task reads and its issue or pull request names.

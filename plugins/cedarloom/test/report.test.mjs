@@ -108,8 +108,8 @@ else { process.stderr.write('HTTP 404: Not Found'); process.exit(1); }
     { ...closed('acme/tool', 8, '2026-11-02T11:00:00.000Z'), issue: 6 },
   ]));
   // acme/widget#5 is held twice for a Starts after line with other texts (one start), then again after its worker's start; its repository's
-  // ready issues held twice for usage around that start; a start waits behind a paused-looking key and a host tried two models, the last
-  // one full at its ceiling: worker cap both.
+  // ready issues held twice for usage around that start; a start waits behind a paused-looking key and the host is at its ceiling:
+  // worker cap both; a follow-up waits for the load: machine.
   writeFileSync(join(watcher, 'watcher.log'), [
     '2026-11-02T09:00:00.000Z info acme/widget#5: not picked: blocked by #4, behind acme/widget#3',
     '2026-11-02T09:05:00.000Z info acme/widget ready issues: held: host: claude opus: limit 2, full; claude usage unknown (x); usage-5h: claude 5-hour room 40 points',
@@ -120,7 +120,8 @@ else { process.stderr.write('HTTP 404: Not Found'); process.exit(1); }
     '2026-11-02T09:30:00.000Z info acme/widget ready issues: held: host: claude opus: limit 2; usage-7d: claude 7-day room 1 points',
     '2026-11-02T09:40:00.000Z info acme/widget#5: not picked: starts after acme/widget#9 merges',
     '2026-11-02T09:50:00.000Z info acme/paused-tools#2: not picked: it waits for room under the worker cap, behind acme/paused-tools#1',
-    '2026-11-02T09:55:00.000Z info acme/tool ready issues: held: host: claude opus: limit 2, full; usage-5h: claude 5-hour room 0 points; codex gpt-5: limit 2, full; ceiling: ceiling 2; 2 worker jobs running',
+    '2026-11-02T09:55:00.000Z info acme/tool ready issues: held: ceiling: ceiling 2; 2 worker jobs running',
+    '2026-11-02T09:56:00.000Z info acme/tool#8: follow-up held: load: load 27.0 at or above 18 cores; 1 worker jobs running',
     '2026-11-03T09:10:00.000Z info acme/tool#6: not picked: blocked by #4',
     'not a log line',
   ].join('\n'));
@@ -137,7 +138,7 @@ test('report: a merged issue gets its hours from the ready label, its tokens per
     { repo: 'acme/widget', lead: 12, tokens: [{ host: 'claude', model: 'opus', tokens: 330 }, { host: 'codex', model: 'gpt-5', tokens: 65 }] },
     { repo: 'acme/tool', lead: null, tokens: null },
   ]);
-  assert.deepEqual(data.held, [{ reason: 'blocked', count: 2 }, { reason: 'starts after', count: 2 }, { reason: 'usage', count: 2 }, { reason: 'worker cap', count: 2 }]);
+  assert.deepEqual(data.held, [{ reason: 'blocked', count: 2 }, { reason: 'machine', count: 1 }, { reason: 'starts after', count: 2 }, { reason: 'usage', count: 2 }, { reason: 'worker cap', count: 2 }]);
 });
 
 test('report: a ready label time read once is not read from GitHub again, and an unread one is', () => {

@@ -13,7 +13,7 @@ export type Priority = (typeof PRIORITY)[number];
 // How much the watcher asks the owner in a repository, the strictest first: strict for every stop; balanced and auto take a
 // recorded default for a capped worker's pull request without a red check, a failed build run (one retry) and answered review bot threads.
 export const OWNER_ASK = ['strict', 'balanced', 'auto'] as const;
-type Level = (typeof OWNER_ASK)[number];
+export type Level = (typeof OWNER_ASK)[number];
 // The level the watcher applies: a repository's, or bypass, which only the user config's top-level ownerAsk sets for every repository:
 // a default in place of every stop the watcher makes on an owner ask (docs/watcher-config.md#owner-asks).
 export type OwnerAsk = Level | 'bypass';

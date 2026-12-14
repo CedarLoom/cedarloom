@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
@@ -260,7 +261,7 @@ test('watcher cleanup: an unlisted job folder goes through the provider once day
 });
 
 // A Podman in root/bin first on PATH that lists and inspects from the engine.json it returns, and logs each rm, rmi and volume rm
-// to engine.json.<command>; a docker whose service is off.
+// to engine.json.<command>; a docker whose service is off. An image's layers are its layers entry, else its name alone.
 const fakeEngine = (t, root) => {
   const bin = join(root, 'bin');
   mkdirSync(bin);
@@ -268,13 +269,14 @@ const fakeEngine = (t, root) => {
   writeFileSync(join(bin, 'podman'), `#!${process.execPath}
 const { appendFileSync, readFileSync } = require('node:fs');
 const [cmd, ...rest] = process.argv.slice(2);
-const { containers, images, volumes } = JSON.parse(readFileSync(${JSON.stringify(state)}, 'utf8'));
+const { containers, images, volumes, layers = {} } = JSON.parse(readFileSync(${JSON.stringify(state)}, 'utf8'));
 const label = rest.find((a) => a.startsWith('label='))?.slice('label='.length);
-const ancestor = rest.find((a) => a.startsWith('ancestor='))?.slice('ancestor='.length);
 const volume = rest.find((a) => a.startsWith('volume='))?.slice('volume='.length);
-if (cmd === 'ps') console.log(containers.filter((c) => (ancestor ? c.Image === ancestor : volume ? c.Volumes?.includes(volume) : label in c.Config.Labels)).map((c) => c.Id).join('\\n'));
+const listed = containers.filter((c) => rest.includes(c.Id));
+if (cmd === 'ps') console.log(containers.filter((c) => (volume ? c.Volumes?.includes(volume) : label ? label in c.Config.Labels : true)).map((c) => c.Id).join('\\n'));
 else if (cmd === 'volume' && rest[0] === 'ls') console.log(volumes.join('\\n'));
-else if (cmd === 'inspect') console.log(JSON.stringify(containers.filter((c) => rest.includes(c.Id))));
+else if (cmd === 'image' && rest[0] === 'inspect') console.log(rest.slice(3).map((ref) => ref + ' ' + JSON.stringify(ref in layers ? layers[ref] : [ref])).join('\\n'));
+else if (cmd === 'inspect') console.log(rest.includes('--format') ? listed.map((c) => c.Image).join('\\n') : JSON.stringify(listed));
 else if (cmd === 'images') console.log(images.join('\\n'));
 else appendFileSync(${JSON.stringify(state)} + '.' + cmd, rest.at(-1) + '\\n');
 `, { mode: 0o755 });
@@ -379,19 +381,74 @@ test('watcher cleanup: an unheld container of a plain job folder (gone, or its w
   for (const kept of ['running', 'young', 'fresh', 'unknown', 'live', 'nested', 'held', 'unread']) assert.ok(out.kept.some((line) => line.startsWith(`podman ${kept} `)), kept);
 });
 
-test('watcher cleanup: on the configured engine, a repository no longer watched loses its shared images and package cache volume unless a container uses them, a watched one keeps its newest image and its volume, and no volume of another name goes', (t) => {
+test('watcher cleanup: on the configured engine, a repository no longer watched loses its shared images and package cache volume unless a container uses them, also through an image built on them, a watched one keeps its newest image and its volume, a layerless image no container runs goes, and no volume of another name goes', (t) => {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'watcher-volumes-')));
   const state = fakeEngine(t, root);
   writeFileSync(state, JSON.stringify({
-    containers: [{ Id: 'user', Image: 'localhost/cedarloom-used-0000abcd:k', Volumes: ['cedarloom-used-0000abcd-packages'], Config: { Labels: {} } }],
-    images: ['localhost/cedarloom-watched-0000abcd:new', 'localhost/cedarloom-watched-0000abcd:old', 'localhost/cedarloom-gone-0000abcd:k', 'localhost/cedarloom-used-0000abcd:k', 'docker.io/library/node:22'],
+    // child runs the dev container CLI's -uid image, which BuildKit built on cedarloom-base: no parent link, only its layers say so;
+    // cedarloom-gone shares its first layer alone; cedarloom-empty has no layers (FROM scratch, metadata only).
+    containers: [
+      { Id: 'user', Image: 'localhost/cedarloom-used-0000abcd:k', Volumes: ['cedarloom-used-0000abcd-packages'], Config: { Labels: {} } },
+      { Id: 'child', Image: 'sha256:c1', Config: { Labels: {} } },
+    ],
+    images: ['localhost/cedarloom-watched-0000abcd:new', 'localhost/cedarloom-watched-0000abcd:old', 'localhost/cedarloom-gone-0000abcd:k', 'localhost/cedarloom-used-0000abcd:k', 'localhost/cedarloom-base-0000abcd:k', 'localhost/cedarloom-empty-0000abcd:k', 'docker.io/library/node:22'],
+    layers: { 'localhost/cedarloom-base-0000abcd:k': ['l1', 'l2'], 'localhost/cedarloom-gone-0000abcd:k': ['l1', 'g2'], 'localhost/cedarloom-empty-0000abcd:k': null, 'sha256:c1': ['l1', 'l2', 'l3'] },
     volumes: ['cedarloom-watched-0000abcd-packages', 'cedarloom-gone-0000abcd-packages', 'cedarloom-used-0000abcd-packages', 'myapp-packages'],
   }));
   const logged = (cmd) => (existsSync(`${state}.${cmd}`) ? readFileSync(`${state}.${cmd}`, 'utf8').trim().split('\n') : []);
   const out = removeContainers({ containers: [], kept: [] }, { watched: new Set(['cedarloom-watched-0000abcd']), engines: ['podman'] });
-  assert.deepEqual(logged('rmi'), ['localhost/cedarloom-watched-0000abcd:old', 'localhost/cedarloom-gone-0000abcd:k']);
+  assert.deepEqual(logged('rmi'), ['localhost/cedarloom-watched-0000abcd:old', 'localhost/cedarloom-gone-0000abcd:k', 'localhost/cedarloom-empty-0000abcd:k']);
   assert.deepEqual(logged('volume'), ['cedarloom-gone-0000abcd-packages']);
   assert.deepEqual(out.volumes, ['podman cedarloom-gone-0000abcd-packages']);
+});
+
+test('watcher cleanup: a watched repository whose path is a linked worktree keeps the shared image and package cache volume its workers start from, while one no longer watched loses its own', async (t) => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'watcher-linked-')));
+  const git = (process.env.PATH ?? '').split(delimiter).map((d) => join(d, 'git')).find((p) => existsSync(p));
+  const state = fakeEngine(t, root);
+  // The clone app, a linked worktree of it that the config names, and a worker's worktree, which devcontainer.mts names its image from.
+  const clone = join(root, 'app');
+  mkdirSync(clone);
+  const run = initRepo(clone);
+  run('worktree', 'add', '-q', '-b', 'linked', join(root, 'linked'));
+  run('worktree', 'add', '-q', '-b', 'worker', join(root, 'worker'));
+  const repository = `cedarloom-app-${createHash('sha256').update(clone).digest('hex').slice(0, 8)}`;
+  // And a repository no longer watched, whose image and volume go: the cleanup pass ran.
+  writeFileSync(state, JSON.stringify({ containers: [], images: [`localhost/${repository}:k`, 'localhost/cedarloom-gone-0000abcd:k'], volumes: [`${repository}-packages`, 'cedarloom-gone-0000abcd-packages'] }));
+  // No gh: the cleanup reads nothing of GitHub. git, from the PATH before, for the clone.
+  symlinkSync(git, join(root, 'bin', 'git'));
+  writeFileSync(join(root, 'bin', 'gh'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
+  const keys = ['XDG_STATE_HOME', 'XDG_CONFIG_HOME', 'PATH', 'HOME', 'CLAUDE_CODE_TMPDIR'];
+  const saved = Object.fromEntries(keys.map((k) => [k, process.env[k]]));
+  t.after(() => { for (const [k, v] of Object.entries(saved)) if (v === undefined) delete process.env[k]; else process.env[k] = v; });
+  Object.assign(process.env, { XDG_STATE_HOME: join(root, 'state'), XDG_CONFIG_HOME: join(root, 'config'), PATH: join(root, 'bin'), HOME: root, CLAUDE_CODE_TMPDIR: join(root, 'scratch') });
+  mkdirSync(join(root, 'state', 'cedarloom', 'watcher'), { recursive: true });
+  const { cleanup } = await import('../watcher/cedarloom.mts');
+  cleanup([['o/app', join(root, 'linked')]], 7, false, 'podman');
+  assert.deepEqual([readFileSync(`${state}.rmi`, 'utf8'), readFileSync(`${state}.volume`, 'utf8')], ['localhost/cedarloom-gone-0000abcd:k\n', 'cedarloom-gone-0000abcd-packages\n']);
+});
+
+test('watcher cleanup: a Compose repository keeps the images of its newest key, one per service, and its volume; an older key and a repository no longer watched lose theirs unless a container uses them', (t) => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'watcher-compose-')));
+  const state = fakeEngine(t, root);
+  writeFileSync(state, JSON.stringify({
+    containers: [{ Id: 'user', Image: 'localhost/cedarloom-used-0000abcd/app:k', Volumes: ['cedarloom-used-0000abcd-packages'], Config: { Labels: {} } }],
+    images: [
+      'localhost/cedarloom-app-0000abcd/worker:new',
+      'localhost/cedarloom-app-0000abcd/app:new',
+      'localhost/cedarloom-app-0000abcd/worker:old',
+      'localhost/cedarloom-app-0000abcd/app:old',
+      // Of the repository's single-container config before it moved to Compose.
+      'localhost/cedarloom-app-0000abcd:older',
+      'localhost/cedarloom-gone-0000abcd/app:k',
+      'localhost/cedarloom-used-0000abcd/app:k',
+    ],
+    volumes: ['cedarloom-app-0000abcd-packages', 'cedarloom-gone-0000abcd-packages', 'cedarloom-used-0000abcd-packages'],
+  }));
+  const logged = (cmd) => (existsSync(`${state}.${cmd}`) ? readFileSync(`${state}.${cmd}`, 'utf8').trim().split('\n') : []);
+  removeContainers({ containers: [], kept: [] }, { watched: new Set(['cedarloom-app-0000abcd']), engines: ['podman'] });
+  assert.deepEqual(logged('rmi'), ['localhost/cedarloom-app-0000abcd/worker:old', 'localhost/cedarloom-app-0000abcd/app:old', 'localhost/cedarloom-app-0000abcd:older', 'localhost/cedarloom-gone-0000abcd/app:k']);
+  assert.deepEqual(logged('volume'), ['cedarloom-gone-0000abcd-packages']);
 });
 
 test('watcher cleanup: the daily detect records the mishaps of the watcher\'s files while monitor.scripts is on, and nothing while it is off', async (t) => {

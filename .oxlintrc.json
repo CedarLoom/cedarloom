@@ -61,7 +61,7 @@
     "no-unmodified-loop-condition": "off",
     // Off: the scan calls the saved process.emitWarning with .call(process).
     "typescript/unbound-method": "off",
-    // Off: for-of loops in the setup hosts script and the watcher iterate a spread copy.
+    // Off: for-of loops in the setup agents script and the watcher iterate a spread copy.
     "unicorn/no-useless-spread": "off",
     // Off: the watcher reads the last of a filtered list by at(-1).
     "unicorn/prefer-array-find": "off",

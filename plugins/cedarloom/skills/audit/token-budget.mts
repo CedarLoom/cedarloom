@@ -598,8 +598,8 @@ export function deadRefs(root: string, cfg: Config, paths = scope(root, cfg)) {
         if (!/^(\.{1,2}\/)?[\w@.-]+(\/[\w@.-]+)+\/?$/.test(path)) continue;
         if ([dir, root].some((base) => existsSync(join(base, path)))) continue;
         const first = path.split('/')[0]!;
-        // A path under .git is git's own data, and in a worktree .git is a file.
-        if (first === '.git') continue;
+        // A path under .git is git's own data, and in a worktree .git is a file; .cedarloom holds the files CedarLoom writes in a clone.
+        if (first === '.git' || first === '.cedarloom') continue;
         if (first.startsWith('.') ? /^\.{1,2}$/.test(first) || existsSync(join(root, first)) : [dir, root].some((base) => existsSync(join(base, first)))) dead('path', token!, 'warning');
       }
     }

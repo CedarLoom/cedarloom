@@ -30,17 +30,16 @@ The required checks:
 
 - `actionlint`, REUSE and `zizmor` (a checkout keeps its credentials only with a `zizmor: ignore[artipacked]` reason).
 - No em dash or emoji in text files (lockfiles, PNG files and changelogs apart).
-- No `2.1.x` version other than `2.1.345`, the Claude Code minimum in the README's Requirements, written into `check.mjs` (other version lines pass; changelogs, tests, package manifests, lockfiles, workflows, the `plugin-checks` pin and `bench/README.md` apart).
+- No `2.1.x` version other than `2.1.345`, the Claude Code minimum in the README's Requirements, written into `check.mjs` (other version lines pass; changelogs, tests, package manifests, lockfiles, workflows and the `plugin-checks` pin apart).
 - No host's command prefix (`/cedarloom:`, `$cedarloom:`), tool or built-in command in the shared `instructions/`, `skills/`, `claude-code/agents/` and `hooks/` files of a plugin, the host hook files apart ([Hosts](plugins.md#hosts)).
 - No other host's command prefix, tool or built-in command in the text a host loads: its session-start hook output on the defaults, its notes, agents and native rules (`.github/scripts/host-text.mjs`, whose `NAMES` both checks read).
-- The TypeScript check (a plugin script written in TypeScript is a `.mts` file that Node.js runs as it is, with no `.mjs` beside it, and imports name the `.mts` file): `pnpm install --frozen-lockfile --ignore-scripts` of the root `package.json` (TypeScript, Oxlint and `@types/node`, for development and CI only), then `tsc -p .`, which type-checks the `.mts` files under `plugins/`, `cli/src/` and `bench/` and writes nothing (`noEmit`). Then `pnpm exec oxlint plugins cli .github/scripts` lints the plugin's `.mts` files, the CLI's sources and tests and the `.github/scripts/` scripts by `.oxlintrc.json` at the repository root, type-aware, and fails on any finding; a rule the current sources break is off there with a one-line reason. Last, `.github/scripts/typescript-sources.mjs` fails on a plugin `.mjs` outside `test/` that is not on its list of unconverted scripts, on a `.mjs` and `.mts` of the same name side by side, and on a listed script that is no longer tracked.
+- The TypeScript check (a plugin script written in TypeScript is a `.mts` file that Node.js runs as it is, with no `.mjs` beside it, and imports name the `.mts` file): `pnpm install --frozen-lockfile --ignore-scripts` of the root `package.json` (TypeScript, Oxlint and `@types/node`, for development and CI only), then `tsc -p .`, which type-checks the `.mts` files under `plugins/` and `cli/src/` and writes nothing (`noEmit`). Then `pnpm exec oxlint plugins cli .github/scripts` lints the plugin's `.mts` files, the CLI's sources and tests and the `.github/scripts/` scripts by `.oxlintrc.json` at the repository root, type-aware, and fails on any finding; a rule the current sources break is off there with a one-line reason. Last, `.github/scripts/typescript-sources.mjs` fails on a plugin `.mjs` outside `test/` that is not on its list of unconverted scripts, on a `.mjs` and `.mts` of the same name side by side, and on a listed script that is no longer tracked.
 - The `.github/scripts/` tests and checks:
   - skill lint with the word budgets of [Authoring](authoring.md), then `plugins/cedarloom/lint.mts`, the instruction lint of `cedarloom lint`, over the repository: an error fails, warnings print,
   - plugin boundary,
   - generated docs and host files ([Hosts](plugins.md#hosts)),
   - no GitHub link to a repository file or folder in `site/docs` (`site-links.mjs`): a page there links it by its relative path, which the site build links at the release tag or `main`.
-  - stale docs (`docs-check.mjs`): a repository path in backticks in `README.md`, `cli/README.md`, `docs/`, `site/docs/` or a plugin skill that names no tracked file or folder (a path counts when its first folder is tracked at the root, beside the file or at its plugin's root; the script lists the paths the docs name in other repositories), a command of the CLI's usage text that the command table of `cli/README.md` lacks or a row there the usage text lacks, and a page in `docs/` that no other tracked Markdown page links and the site does not publish (`site/repo-links.ts`).
-- The bench campaign's stop at the usage lines (`bench/lib.test.mjs`).
+  - stale docs (`docs-check.mjs`): a repository path in backticks in `README.md`, `cli/README.md`, `docs/`, `site/docs/` or a plugin skill that names no tracked file or folder (a path counts when its first folder is tracked at the root, beside the file or at its plugin's root, and not under `.cedarloom/`, the folder CedarLoom writes in a clone; the script lists the paths the docs name in other repositories), a command of the CLI's usage text that the command table of `cli/README.md` lacks or a row there the usage text lacks, and a page in `docs/` that no other tracked Markdown page links and the site does not publish (`site/repo-links.ts`).
 - The shape of `brand/sites.json`, the top bar every CedarLoom site shares (`brand/sites.test.mjs`).
 - The token budget (`token-budget.mts check --budget-only`), the only budget check that fails.
 
@@ -49,7 +48,11 @@ The plugin boundary check (`.github/scripts/plugin-boundary.mjs`) fails when a t
 - holds a path that leaves its plugin folder (a `../` path resolved from the file's folder, `${CLAUDE_PLUGIN_ROOT}/..`),
 - imports a package that is neither a `node:` module nor `claude-code`,
 - has a hook matcher in `hooks/*.json` whose `^<prefix>:` is not the plugin's name in `.claude-plugin/plugin.json`,
-- breaks rule `orca-only-orchestration`: the name `orca` as a word or inside an identifier (cases: `plugin-boundary.test.mjs`) fails outside the orchestration parts of a plugin (its session providers, `adapter/`, `watcher/`, `test/`, `skills/assistant/` and `instructions/worker.md`); the workflow, repository, rules and monitor features work without Orca.
+- breaks rule `orca-only-orchestration`: the name `orca` as a word or inside an identifier (cases: `plugin-boundary.test.mjs`) fails outside the orchestration parts of a plugin (its session providers, the Codex agent provider `plugins/cedarloom/providers/agent/codex.mts`, `watcher/`, `test/`, `skills/assistant/` and `instructions/worker.md`); the workflow, repository, rules and monitor features work without Orca.
+
+### Dev container engine
+
+`devcontainer.yml` runs on pull requests and pushes to `main` that change `plugins/cedarloom/providers/sandbox/devcontainer.mts`, `plugins/cedarloom/providers/session/plain.mts`, its test or the workflow, so it is not a required check. On Docker Engine with the dev container CLI, and a `docker-container` builder selected, it runs `plugins/cedarloom/test/devcontainer-engine.test.mjs` alone: two worktrees of a single-container repository start from one [shared image](providers/session.md#shared-dev-container-image) and share the package cache volume, and the built-in providers' cleanup and the watcher's daily cleanup remove what they should. Its Compose case skips on Docker, where Compose is unsupported ([CedarLoom/cedarloom#1448](https://github.com/CedarLoom/cedarloom/issues/1448)), so a green job says nothing of a Compose start or its external volume: run that case on Podman. The plugin tests skip that file. Run it against a local engine with `CEDARLOOM_ENGINE_TEST=podman node --test plugins/cedarloom/test/devcontainer-engine.test.mjs` (or `docker`, without the Compose case): it builds, starts and removes images, containers and volumes of that engine.
 
 ### Token budget
 
@@ -86,7 +89,7 @@ A new limit is the measured load plus 10 percent, rounded up to the next 100; a 
 
 ## Bench
 
-`bench/` replays merged tasks in four arms of Claude Code (no CedarLoom, the rules, the protected hooks, rules and workflow) and compares acceptance, tokens, cost and time, on your own credential, not in CI: [Bench](../bench/README.md).
+`.cedarloom/bench/replay.json` is this repository's project suite `replay`: nine merged tasks of CedarLoom, each graded by its `referencePaths` from its `mergeRef`, in one configuration (`claude`, `opus`, `high`, `full`). `cedarloom bench run replay --split all` in a clone runs all nine on your own credential, with `features.bench` on, not in CI ([Bench](plugins.md#bench)).
 
 ## Evals
 

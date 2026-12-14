@@ -1,0 +1,63 @@
+// The agent provider of Antigravity (contract.mts): its CLI agy, its worker's command line, its usage-limit end, its usage reader
+// (`agy usage --json` with `agy models`) and its model list (`agy models`, one "<slug>\t<name>" line each).
+import { execFileSync } from 'node:child_process';
+import { program } from '../../hooks/git-program.mts';
+import type { Account, AgentUsage, Windows, Worker, WorkerProvider } from './contract.mts';
+import { blank, call, iso, isObject, json, lastJson, LIST_MS, reading, text, unknown } from './usage.mts';
+
+const flags = ({ mode, model }: Worker) => [...(mode === 'auto' ? ['--mode', 'auto'] : mode === 'bypassPermissions' ? ['--dangerously-skip-permissions'] : []), ...(model === undefined ? [] : ['--model', model])];
+
+// `agy usage --json` with the "<slug>\t<name>" lines of `agy models`: the signed-in account. Each group's buckets are the windows of
+// every model it lists, by the slug whose name is a listed name, or one with its "(Effort)" suffix.
+export function parseAgyUsage(usageText: string, modelsText: string): Account {
+  const doc = json(usageText, 'agy usage');
+  const groups = isObject(doc) && isObject(doc['command']) && isObject(doc['command']['data']) ? doc['command']['data']['groups'] : undefined;
+  if (!isObject(doc) || doc['status'] !== 'SUCCESS' || !Array.isArray(groups)) throw new Error('agy usage printed no groups');
+  const slugs = modelsText.split('\n').flatMap((line) => { const m = /^(\S+)\t(.+)$/.exec(line); return m ? [{ slug: (m[1] as string).toLowerCase(), name: (m[2] as string).trim() }] : []; });
+  const models: Record<string, Windows> = {};
+  for (const g of groups) {
+    if (!isObject(g) || !Array.isArray(g['buckets'])) throw new Error('agy usage printed a group without buckets');
+    const windows = blank();
+    for (const b of g['buckets']) {
+      if (!isObject(b) || typeof b['remaining_fraction'] !== 'number' || !(b['remaining_fraction'] >= 0 && b['remaining_fraction'] <= 1)) throw new Error('agy usage printed a bucket without a remaining fraction');
+      const window = { pct: (1 - b['remaining_fraction']) * 100, resetsAt: iso(b['reset_time'], 'agy usage') };
+      if (b['window'] === '5h') windows.five = window;
+      else if (b['window'] === 'weekly') windows.seven = window;
+    }
+    const listed = /Models within this group:\s*([^\n]*)/.exec(String(g['description'] ?? ''))?.[1]?.split(',').map((n) => n.trim()) ?? [];
+    for (const { slug, name } of slugs) if (listed.includes(name) || listed.includes(name.replace(/\s*\([^)]*\)$/, ''))) models[slug] = windows;
+  }
+  if (!Object.keys(models).length) throw new Error('agy usage matched no model of agy models');
+  return { host: 'antigravity', id: 'signed-in', active: true, disabled: false, status: 'ok', age: 0, five: null, seven: null, models };
+}
+
+async function readUsage(): Promise<AgentUsage> {
+  const agy = program('agy');
+  return agy ? reading('antigravity', 'agy usage', async () => { const [usage, models] = await Promise.all([call(agy, ['usage', '--json']), call(agy, ['models'])]); return [parseAgyUsage(usage, models)]; }) : unknown('antigravity', 'agy usage', 'agy not on PATH');
+}
+
+export const antigravity = {
+  program: 'agy',
+  worker: true,
+  models: async (file) => {
+    const out = execFileSync(file, ['models'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: LIST_MS, killSignal: 'SIGKILL', windowsHide: true });
+    return out.split('\n').flatMap((line) => /^(\S+)\t/.exec(line)?.[1] ?? []);
+  },
+  flags,
+  // agy's -p takes the prompt as its value.
+  args: (w, how, text) => [...(how === 'print' ? ['--output-format', 'json'] : []), ...flags(w), how === 'print' ? '-p' : '-i', text],
+  prompt: (text) => text,
+  // The error object of its last JSON object, a TerminalQuotaError or "exhausted your capacity", with "reset after 2h30m5s"; a
+  // RetryableQuotaError, a per-minute limit it retries, is none. Only this error record counts, never the model's own text.
+  limitOf: (output, at) => {
+    const last = lastJson(output, () => true)?.['error'];
+    const e = typeof last === 'object' && last !== null ? last as Record<string, unknown> : undefined;
+    if (!e || e['type'] === 'RetryableQuotaError' || !(e['type'] === 'TerminalQuotaError' || /exhausted your capacity/i.test(text(e['message'])))) return null;
+    const m = /\breset after (?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s)?/.exec(text(e['message']));
+    const wait = m && (m[1] || m[2] || m[3]) ? ((Number(m[1] ?? 0) * 60 + Number(m[2] ?? 0)) * 60 + Number(m[3] ?? 0)) * 1000 : null;
+    return { resetsAt: wait === null ? null : at + wait };
+  },
+  readUsage,
+  // A branch's hooks refuse a Codex worker only.
+  refuseBranchHooks: () => {},
+} satisfies WorkerProvider;

@@ -3,7 +3,7 @@
 // request, with the judge, a model of the judge role (the light role while models.judge is unset), by each scorer of the plugin's, the
 // user's and the current repository's scorer folders, and appends a row per run and scorer to scores.jsonl in the CedarLoom state
 // folder. It runs only with features.judge on. A transcript goes to the judge's host alone.
-// Usage: node score.mts [--since <n>m|h|d | <date>] [--session <id or transcript file>]...
+// Usage: node score.mts [--since <n>m|h|d | <date>] [--session <id or transcript file>]... [--host <host>]
 //        node score.mts report [--since <n>m|h|d | <date>]   (default: the last 7 days)
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -12,8 +12,8 @@ import { homedir, tmpdir } from 'node:os';
 import { isAbsolute, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { PROGRAMS } from './adapter/hosts.mts';
 import { gitProgram, program } from './hooks/git-program.mts';
+import { agent, type Agent } from './providers/agent/contract.mts';
 import { scorerOf, type Scorer } from './lint.mts';
 import { originRepo, plainFile, projectFolder, resolveConfig, runGit, userFolder } from './skills/workflow/config.mts';
 import { read, since as sinceOf } from './watcher/tasks.mts';
@@ -126,6 +126,16 @@ export function judgeOf(role: { candidates: Candidate[] }, builder: string | nul
   return runnable.find((c) => c.host !== builder) ?? runnable[0];
 }
 
+// The judge of the watcher's jobs on each judge host score() uses, each host once: of the user config and of each of its repos
+// sections, where features.judge is on. Their builder is Claude Code, the only one score() grades.
+export function judges(env: Env = process.env): Candidate[] {
+  const user = resolveConfig({ project: null, env });
+  const doc = (user.files.user === undefined ? {} : JSON.parse(readFileSync(user.files.user, 'utf8'))) as { repos?: Record<string, unknown> };
+  const repos = Object.keys(doc.repos ?? {}).filter((k) => !k.startsWith('//')).map((repo) => resolveConfig({ project: null, repo, env }));
+  const found = [user, ...repos].flatMap((c) => (c.features.judge ? [judgeOf(c.models.judge, 'claude')] : []));
+  return found.filter((c, i): c is Candidate => c !== undefined && found.findIndex((d) => d?.host === c.host) === i);
+}
+
 // Whether the job falls in the sample of percent: a hash of its id, so every scorer and every run of score.mts picks the same jobs.
 const sampled = (job: string, percent: number) => createHash('sha256').update(job).digest().readUInt32BE(0) % 10_000 < percent * 100;
 
@@ -159,8 +169,9 @@ function verdict(answer: string, scorer: Scorer): { label: string; score: number
 
 // The judge on its host's CLI, in an empty folder so no project instructions load, with the prompt on stdin.
 const runJudge: Judge = (c, text) => {
-  const file = program(PROGRAMS[c.host as keyof typeof PROGRAMS]);
-  if (!file) throw new Error(`${c.host}: its program ${PROGRAMS[c.host as keyof typeof PROGRAMS]} is not on PATH`);
+  const { program: name } = agent(c.host as Agent);
+  const file = program(name);
+  if (!file) throw new Error(`${c.host}: its program ${name} is not on PATH`);
   const dir = mkdtempSync(join(tmpdir(), 'cedarloom-judge-'));
   try {
     return execFileSync(file, JUDGE_ARGS[c.host]!(c), { cwd: dir, input: text, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'], maxBuffer: 1 << 24, timeout: 600_000, killSignal: 'SIGKILL', windowsHide: true });
@@ -180,8 +191,9 @@ function transcriptOf(env: Env, id: string): string | undefined {
   return undefined;
 }
 
-// project: the root of a clone, whose files apply to the jobs of the repository its origin names.
-type Options = { env?: Env; project?: string | null; since?: string; sessions?: string[]; judge?: Judge; now?: () => Date; log?: (line: string) => void };
+// project: the root of a clone, whose files apply to the jobs of the repository its origin names. host: the one judge host to grade
+// on, as a leftover batch checked room on it alone (docs/watcher-scheduled.md#leftover-runs); a run whose judge is on another waits.
+type Options = { env?: Env; project?: string | null; since?: string; sessions?: string[]; host?: string; judge?: Judge; now?: () => Date; log?: (line: string) => void };
 
 // Grades the runs and appends each row to scores.jsonl as it comes; returns the rows. Each run takes features.judge, scoring and
 // models.judge (else models.light) from the user config and its repository's section, never from a project config, but for one
@@ -191,7 +203,7 @@ type Options = { env?: Env; project?: string | null; since?: string; sessions?: 
 // that repository's jobs ungraded, not the others'. A session given is graded by every scorer of scoring.scorers. A worker job of
 // Claude Code that ended since since (7 days back by default) is graded in scoring.sample percent times the scorer's samplingRate,
 // once per scorer; a job that stopped at its usage limit is graded with the run that continued it, by all their sessions.
-export function score({ env = process.env, project = null, since, sessions = [], judge = runJudge, now = () => new Date(), log = console.error }: Options = {}): Row[] {
+export function score({ env = process.env, project = null, since, sessions = [], host, judge = runJudge, now = () => new Date(), log = console.error }: Options = {}): Row[] {
   const projectRepo = project === null ? undefined : originRepo(project)?.toLowerCase();
   const inProject = (repo: string | null) => repo !== null && repo.toLowerCase() === projectRepo;
   const configs = new Map<string | null, ReturnType<typeof resolveConfig>>();
@@ -261,6 +273,7 @@ export function score({ env = process.env, project = null, since, sessions = [],
     if (!due.length) continue;
     const c = judgeOf(config.models.judge, run.builder);
     if (!c) throw new Error(`models.${config.models.judge.from ?? 'judge'} names no candidate on claude or codex, the hosts a judge runs on`);
+    if (host !== undefined && c.host !== host) continue;
     const transcript = capped(run.transcripts.map((t, i) => `session ${run.sessions[i]}:\n${condense(t)}`).join('\n\n'));
     for (const scorer of due) {
       let graded;
@@ -304,16 +317,17 @@ export function scoreReport({ env = process.env, since, until }: { env?: Env; si
 }
 
 function main() {
-  const { values, positionals } = parseArgs({ allowPositionals: true, options: { since: { type: 'string' }, session: { type: 'string', multiple: true } } });
-  if (positionals[0] === 'report' && positionals.length === 1 && !values.session) {
+  const { values, positionals } = parseArgs({ allowPositionals: true, options: { since: { type: 'string' }, session: { type: 'string', multiple: true }, host: { type: 'string' } } });
+  if (positionals[0] === 'report' && positionals.length === 1 && !values.session && values.host === undefined) {
     const until = new Date().toISOString();
     return console.log(JSON.stringify(scoreReport({ since: sinceOf(values.since ?? '7d'), until }), null, 2));
   }
-  if (positionals.length) throw new Error('usage: score.mts [--since <time>] [--session <id or transcript file>]... | report [--since <time>]');
+  if (values.host !== undefined && !Object.hasOwn(JUDGE_ARGS, values.host)) throw new Error(`--host takes ${Object.keys(JUDGE_ARGS).join(', ')}, the hosts a judge runs on`);
+  if (positionals.length) throw new Error('usage: score.mts [--since <time>] [--session <id or transcript file>]... [--host <host>] | report [--since <time>]');
   const git = gitProgram();
   let project: string | null = null;
   try { if (git) project = runGit(git, process.cwd(), ['rev-parse', '--show-toplevel']); } catch { /* no repository here: no project files */ }
-  const rows = score({ project, ...(values.since === undefined ? {} : { since: sinceOf(values.since) }), sessions: values.session ?? [] });
+  const rows = score({ project, ...(values.since === undefined ? {} : { since: sinceOf(values.since) }), sessions: values.session ?? [], ...(values.host === undefined ? {} : { host: values.host }) });
   for (const r of rows) console.log(`${r.job ?? r.sessions.join(' ')}: ${r.scorer} ${r.label} (${r.score}${r.passed ? ', passed' : ''}): ${r.reason}`);
 }
 
