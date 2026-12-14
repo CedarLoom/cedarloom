@@ -219,25 +219,50 @@ main:focus {
   main {
     padding: var(--cl-space-lg) var(--cl-space-md) var(--cl-space-xl);
   }
+}
 
-  /* On a phone, every control is at least 44 px tall. */
+/* On a phone or coarse pointer, every control is at least 44 px tall and inputs stay at 16 px so mobile browsers never zoom them. */
+@media (max-width: 48em), (pointer: coarse) {
   .skip,
-  .shell td .mantine-Anchor-root {
+  .shell td .mantine-Anchor-root,
+  .shell .mantine-Anchor-root[type="button"],
+  .shell .mantine-Radio-label {
     display: inline-flex;
+    align-items: center;
+  }
+
+  [data-combobox-option] {
+    display: flex;
     align-items: center;
   }
 
   .skip,
   .shell td .mantine-Anchor-root,
+  .shell .mantine-Anchor-root[type="button"],
   .nav a,
   .shell .mantine-Button-root,
-  .shell .mantine-NativeSelect-input,
-  .shell .mantine-MultiSelect-input {
+  .shell .mantine-Input-input,
+  .shell .mantine-Tabs-tab,
+  .shell .mantine-Radio-label,
+  [data-combobox-option] {
     min-height: var(--cl-size-target-coarse);
+  }
+
+  .shell .mantine-Radio-body {
+    align-items: center;
+  }
+
+  .shell summary {
+    min-height: var(--cl-size-target-coarse);
+    padding-block: var(--cl-space-sm);
   }
 
   .shell .mantine-ActionIcon-root {
     min-width: var(--cl-size-target-coarse);
     min-height: var(--cl-size-target-coarse);
+  }
+
+  .shell .mantine-Input-input {
+    font-size: 1rem;
   }
 }

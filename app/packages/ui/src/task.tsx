@@ -51,7 +51,7 @@ const Track = ({
     miw={240}
     // A label may run past its bar, so a short gap still shows its length.
     style={{ overflow: label === undefined ? 'hidden' : 'visible' }}
-    bg={label === undefined ? 'var(--mantine-color-default-border)' : 'transparent'}
+    bg={label === undefined ? 'var(--cl-line)' : 'transparent'}
     aria-hidden={label === undefined}
   >
     {bars.map((bar, index) => (

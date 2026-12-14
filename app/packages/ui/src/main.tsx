@@ -53,16 +53,17 @@ import { routerFor } from './views.tsx';
 // The accent from brand/tokens.css, mixed toward white (0 to 5) and black (7 to 9) around shade 6, the shade that fills use.
 const accent = (share: number, end: 'white' | 'black'): string =>
   `color-mix(in srgb, var(--cl-accent) ${share}%, ${end})`;
-// Mantine's surface, text and link colors take the brand tokens in both schemes.
+// Mantine's surface, text, link and control colors take the brand tokens in both schemes.
 const tokens = {
   '--mantine-color-body': 'var(--cl-surface)',
   '--mantine-color-text': 'var(--cl-ink)',
   '--mantine-color-dimmed': 'var(--cl-ink-2)',
-  '--mantine-color-error': 'var(--cl-danger)',
+  '--mantine-color-error': 'var(--cl-danger-text)',
   '--mantine-color-anchor': 'var(--cl-ink)',
-  '--mantine-color-default-border': 'var(--cl-line)',
+  '--mantine-color-default-border': 'var(--cl-control-line)',
+  '--mantine-primary-color-contrast': 'var(--cl-on-accent)',
 };
-// Accent fills take the primary contrast color, which the dark scheme sets to the surface: white on its light accent is 2.1:1.
+// Accent fills take the primary contrast token so text on the accent stays readable in both schemes.
 const variantColorResolver: VariantColorsResolver = (input) => {
   const colors = defaultVariantColorsResolver(input);
   const filledAccent =
@@ -86,6 +87,7 @@ const theme = createTheme({
   },
   primaryColor: 'accent',
   primaryShade: 6,
+  respectReducedMotion: true,
   fontFamily: 'var(--cl-font-family)',
   headings: { fontFamily: 'var(--cl-font-family)', fontWeight: 'var(--cl-font-weight-strong)' },
   components: {
@@ -106,7 +108,6 @@ const cssVariablesResolver: CSSVariablesResolver = () => ({
     // Mantine derives these from shade 9 with functions that read var(), hex, rgb or hsl colors, not color-mix().
     '--mantine-color-accent-light': 'color-mix(in srgb, var(--cl-accent) 15%, var(--cl-surface))',
     '--mantine-color-accent-light-hover': 'color-mix(in srgb, var(--cl-accent) 25%, var(--cl-surface))',
-    '--mantine-primary-color-contrast': 'var(--cl-surface)',
   },
 });
 

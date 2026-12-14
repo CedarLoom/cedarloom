@@ -89,8 +89,10 @@
   .board {
     grid-template-columns: repeat(4, min(84vw, 20rem));
   }
+}
 
-  /* On a phone, every control is at least 44 px tall. */
+@media (max-width: 48em), (pointer: coarse) {
+  /* On a phone or coarse pointer, every control is at least 44 px tall. */
   .board-card .mantine-Anchor-root,
   .board-steps {
     display: inline-flex;
