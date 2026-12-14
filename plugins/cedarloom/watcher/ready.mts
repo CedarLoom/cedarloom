@@ -1,5 +1,6 @@
 // The watcher's ready issues (docs/watcher-start-order.md#ready-issues), without I/O: which issues start a build worker, and the brief each
 // worker gets, with only the issue text whose author trusted(item) accepts.
+import { SCRIPT } from '../adapter/devcontainer.mts';
 import { byAgent } from '../pipeline/thread.mjs';
 import { ready, startsAfter } from '../skills/workflow/text.mts';
 import { SHARED, type Area } from './order.mts';
@@ -128,7 +129,7 @@ export function workerBrief({ repo, number, title, labels, base, issue, comments
   const quoted = entries.map((e) => [`${e.agent ? 'Agent text' : e.kind === 'body' ? 'Issue body' : 'Comment'}, ${e.author ?? '(deleted)'}, ${e.at}, ${e.url}`, '', ...e.text.split(/\r?\n/).map((l) => (l ? `> ${l}` : '>'))].join('\n'));
   const values: Record<string, string> = {
     'owner/repo': repo, number: String(number), title, branch, base,
-    'sibling issues, earlier attempts, the owner\'s answer; or none': 'none', thread: [...quoted, `Comments left out: ${left}`].join('\n\n'),
+    'sibling issues, earlier attempts, the owner\'s answer; or none': 'none', 'devcontainer.mts': SCRIPT, thread: [...quoted, `Comments left out: ${left}`].join('\n\n'),
   };
   return { branch, text: template.replace(/^(# [^\n]*\n\n)[^\n]*\n\n/, '$1').replace(/\{([^{}\n]+)\}/g, (m, k: string) => values[k] ?? m) };
 }
