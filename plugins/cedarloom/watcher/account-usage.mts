@@ -97,7 +97,7 @@ export function roomOf(usage: Usage, { agent, model }: Candidate): number | null
 }
 
 // The order a start tries its candidates in. Critical work takes the first candidate alone, and a strict list keeps its order. A
-// grade's candidates (graded) rank by room, less STARTED points per start of this poll on their host (started): another candidate
+// grade's candidates (graded) rank by room, less STARTED points per start of this poll on their agent (started): another candidate
 // goes before the first one only when it leads that one's known room by LEAD points, and after the first one the others follow by
 // room, most first, ties in their order. A candidate of unknown room keeps its place.
 export function routed<C extends Candidate>(candidates: C[], { graded, critical, usage, started }: { graded: boolean; critical: boolean; usage: Usage; started: Partial<Record<WorkerAgent, number>> }): C[] {
@@ -112,7 +112,7 @@ export function routed<C extends Candidate>(candidates: C[], { graded, critical,
   return [...ahead, first, ...others.filter((c) => !ahead.includes(c)).map((c) => (room.get(c) === null ? c : (rest.shift() as C)))];
 }
 
-// The candidates of order whose host is not at its usage limit at now; paused: each host's reset time (ms) after a run stopped at
+// The candidates of order whose agent is not at its usage limit at now; paused: each agent's reset time (ms) after a run stopped at
 // its limit. Critical work keeps its first candidate alone (routed), so it waits for that host's reset.
 export const unpaused = <C extends Candidate>(order: C[], paused: Partial<Record<WorkerAgent, number>>, now: number) => order.filter((c) => !((paused[c.agent] ?? 0) > now));
 

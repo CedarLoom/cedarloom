@@ -591,16 +591,17 @@ function pluginAgent(): PluginAgent {
 // The agent a user config document names, read from file.
 function agentIn(doc: unknown, file: string): PluginAgent {
   if (!isObject(doc)) throw new Error(`${file}: not a JSON object, fix it first`);
+  if ('pluginHost' in doc) throw new Error(`pluginHost in ${file}: unknown key, set pluginAgent instead`);
   const agent = doc['pluginAgent'];
   if (agent === undefined) return 'claude';
   if (typeof agent === 'string' && Object.hasOwn(PLUGIN_AGENTS, agent)) return agent as PluginAgent;
   throw new Error(`pluginAgent in ${file}: must be one of ${Object.keys(PLUGIN_AGENTS).join(', ')}`);
 }
 const pluginInstall = () => installOf(pluginAgent());
-// Help prints it in place of the host when the user config cannot name one.
+// Help prints it in place of the agent when the user config cannot name one.
 const agentLine = () => { try { return `plugin agent: ${PLUGIN_AGENTS[pluginAgent()].name} (pluginAgent in ${userFile()}, claude by default)`; } catch (e) { return `plugin agent: ${(e as Error).message}`; } };
 
-// What brings the command and host's plugin at version to one version. cedarloom update updates the plugin agent's plugin, then the
+// What brings the command and agent's plugin at version to one version. cedarloom update updates the plugin agent's plugin, then the
 // command to its version; for another agent, an older plugin takes that agent's update commands and a newer one the command's install.
 function versionFix(agent: PluginAgent, version: string): string {
   let current = false;

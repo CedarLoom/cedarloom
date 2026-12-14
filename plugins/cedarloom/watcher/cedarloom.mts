@@ -534,7 +534,7 @@ export function merge(repo: string, n: number, head: string, base: string): stri
   return line;
 }
 
-// The host limit for one more start on build's candidates whose host runs a worker in workerPermissionMode, in the order routed()
+// The host limit for one more start on build's candidates whose agent runs a worker in workerPermissionMode, in the order routed()
 // gives by each host's room, without the hosts at their usage limit (limits.json): critical work keeps the first candidate alone, so it
 // waits for that host's reset. claude keeps Claude's alone, for a scheduled run, whose unattended runs are tested on Claude Code
 // only. candidate is the first one with room, which startWorker starts, and room its usage room in percent (null: unknown). An open machine incident holds every start. While a red default
@@ -554,7 +554,7 @@ function hostRoom(poll: Poll, role: Role) {
   const candidates = build.candidates.filter((c) => (claude ? c.agent === 'claude' : judge || runs(c.agent, cfg.workerPermissionMode)) && !poll.refused.has(c.agent));
   const refused = poll.refused.size ? `, as ${[...poll.refused].join(', ')} refused a worker since the watcher started, until it restarts` : '';
   // Nothing can start: held before a scheduled run is marked as run or a clone is made.
-  if (!candidates.length) return { limit: 0, fits: false, limitedBy: 'ceiling' as const, line: claude ? `models.build names no Claude candidate, and a scheduled run starts on Claude Code${refused}` : `models.build names no candidate whose host runs a worker in workerPermissionMode ${cfg.workerPermissionMode}: Codex and Antigravity run in auto and bypassPermissions only, OpenCode in none${refused}`, candidate: null, room: null, role };
+  if (!candidates.length) return { limit: 0, fits: false, limitedBy: 'ceiling' as const, line: claude ? `models.build names no Claude candidate, and a scheduled run starts on Claude Code${refused}` : `models.build names no candidate whose agent runs a worker in workerPermissionMode ${cfg.workerPermissionMode}: Codex and Antigravity run in auto and bypassPermissions only, OpenCode in none${refused}`, candidate: null, room: null, role };
   const measured = measure(DIR, [...new Set(candidates.map((c) => c.agent))]);
   // A number replaces the "auto" ceiling, as host.json's maxWorkers does; an invalid host.json (config null) still starts nothing.
   const config = typeof cfg.maxWorkers === 'number' && measured.config ? { ...measured.config, maxWorkers: cfg.maxWorkers } : measured.config;
@@ -952,7 +952,7 @@ function fixRed(repo: string, base: string, oid: string, clone: () => string, bu
   }
   delete mark.adopted;
   if (!build.candidates.some((c) => runs(c.agent, poll.cfg.workerPermissionMode) && !poll.refused.has(c.agent))) {
-    const none = `models.build names no candidate whose host runs a worker in workerPermissionMode ${poll.cfg.workerPermissionMode} and has not refused one since the watcher started`;
+    const none = `models.build names no candidate whose agent runs a worker in workerPermissionMode ${poll.cfg.workerPermissionMode} and has not refused one since the watcher started`;
     noteHeld(poll, at, `${red}, no fix: ${none}, owner issue #${issue({ none })}`, 'merges');
     return null;
   }
@@ -2009,7 +2009,7 @@ function pollIssues(repo: string, clone: () => string, base: string, head: strin
       const own = buildFor(build, sized);
       if (own !== build && !own.candidates.some((c) => runs(c.agent, poll.cfg.workerPermissionMode) && !poll.refused.has(c.agent))) {
         poll.issuesRead.delete(issue.queued === undefined ? repo.toLowerCase() : QUEUE_READ);
-        return hold(`not picked: models.build names no size ${sized} candidate whose host runs a worker in workerPermissionMode ${poll.cfg.workerPermissionMode} and has not refused one since the watcher started`);
+        return hold(`not picked: models.build names no size ${sized} candidate whose agent runs a worker in workerPermissionMode ${poll.cfg.workerPermissionMode} and has not refused one since the watcher started`);
       }
       const now = admitted(poll, { build: own });
       const limit = now.fits ? scopeHeld(poll, repo, true, candidate.files) : null;
@@ -2940,7 +2940,7 @@ function continueLimited(poll: Poll) {
     const role = job.role ?? { build: poll.cfg.models.build };
     try {
       // No host is left to continue on before a restart: it ends as failed, as a continue that fails.
-      if (role.build.candidates.every((x) => poll.refused.has(x.agent))) throw new Error(`every candidate's host refused a worker since the watcher started: ${[...new Set(role.build.candidates.map((x) => x.agent))].join(', ')}`);
+      if (role.build.candidates.every((x) => poll.refused.has(x.agent))) throw new Error(`every candidate's agent refused a worker since the watcher started: ${[...new Set(role.build.candidates.map((x) => x.agent))].join(', ')}`);
       // A set-aside conflict follow-up held its repository's turn no more: it waits for a conflict follow-up that runs there.
       if (job.waitedOut && job.conflict && poll.merging.has(job.repo.toLowerCase())) { note(poll, at, `worker ${job.job} waits to continue after its usage limit: a conflict follow-up runs in ${job.repo}`); continue; }
       const room = admitted(poll, role);
@@ -2971,7 +2971,7 @@ function continueLimited(poll: Poll) {
         }
       } catch (e) { note(poll, at, `worker ${out.job}: after its continue: ${message(e)}`, 'warn'); }
     } catch (e) {
-      // Exit 3: the candidate's host refused the worker's mode or its CLI's version, and the worktree stayed with the job; it waits for the next candidate.
+      // Exit 3: the candidate's agent refused the worker's mode or its CLI's version, and the worktree stayed with the job; it waits for the next candidate.
       if ((e as { status?: unknown }).status === 3 && c) {
         poll.refused.add(c.agent);
         note(poll, at, `worker ${job.job} waits to continue after its usage limit: ${c.agent} refused it: ${message(e)}`);

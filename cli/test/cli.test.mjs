@@ -1010,6 +1010,10 @@ if [ "$2" = list ]; then echo '${JSON.stringify([{ name: 'cedarloom', path: join
   const refused = run('opencode', 'status');
   assert.equal(refused.status, 1);
   assert.match(refused.stderr, /pluginAgent/);
+  writeFileSync(file, JSON.stringify({ pluginHost: 'codex' }));
+  const old = cli.env({ ...noClaude, CODEX_HOME: codex })('status');
+  assert.equal(old.status, 1);
+  assert.match(old.stderr, /pluginHost in .*: unknown key, set pluginAgent instead/);
 });
 
 test('cli: update installs the command at the plugin\'s version from npm\'s global folder, and names the command when npm cannot', () => {
