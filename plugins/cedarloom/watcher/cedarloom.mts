@@ -1953,7 +1953,8 @@ function pollSchedules(repo: string, clone: () => string, base: string, head: st
     // First seen on, the head is the default branch's; while off, none.
     const keep: Kept = { last: kept({ on, last: was.last, at: r.time.at, now }), slot: was.slot, head: on ? was.head ?? head : undefined, ended: was.ended };
     if (JSON.stringify(keep) !== JSON.stringify(was)) save(k, keep);
-    // A backlog run's own issues count as no change: changes count from its last run's report, else (no report) from its last start.
+    // A backlog run's own reports and proposals count as no change (issueChange): changes count from its last run's report, else (no
+    // report) from its last start.
     const since = was.ended ?? was.last ?? 0;
     const fired = on ? trigger({ run, r, last: was.last, used: was.slot, merges: mergesSince(history, keep.head), issues: () => issueChanged(repo, since, poll.self ?? ''), now }) : null;
     if (!fired) continue;
@@ -2023,7 +2024,7 @@ function pollAnalyze(repo: string, clone: () => string, base: string, cfg: Confi
 }
 
 // Whether an issue or pull request of repo other than self's run reports changed after t (ms), by GitHub's updated time (issueChange).
-const issueChanged = (repo: string, t: number, self: string) => issueChange(JSON.parse(gh('api', `repos/${repo}/issues?state=all&since=${new Date(t).toISOString()}&per_page=${CHANGE_PAGE}`, '--jq', '[.[] | {title, user: {login: .user.login}}]')) as { title: string; user: { login: string | null } }[], self);
+const issueChanged = (repo: string, t: number, self: string) => issueChange(JSON.parse(gh('api', `repos/${repo}/issues?state=all&since=${new Date(t).toISOString()}&per_page=${CHANGE_PAGE}`, '--jq', '[.[] | {title, user: {login: .user.login}, labels: [.labels[].name]}]')) as { title: string; user: { login: string | null }; labels: string[] }[], self);
 
 // The open issues of repo, for skipped(): shortcut: the newest 1000.
 const openIssues = (repo: string) => JSON.parse(gh('issue', 'list', '-R', repo, '--state', 'open', '--limit', '1000', '--json', 'number,title,body')) as OpenIssue[];

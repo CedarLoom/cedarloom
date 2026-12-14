@@ -109,11 +109,12 @@ export function trigger({ run, r, last, used, merges, issues, now }: { run: Run;
 
 // The items a backlog run's change read takes: the newest issues and pull requests changed since a time.
 export const CHANGE_PAGE = 10;
-// Whether the items of a change read hold a change: any but the watcher's (self's) own run reports, which the owner closes, edits or
-// relabels. An item without its author's login (a deleted account) is another author's. A full page counts as a change, as more may follow.
-export function issueChange(items: { title: string; user: { login: string | null } | null }[], self: string): boolean {
-  const own = new Set((Object.keys(RUNS) as Run[]).map(runTitle));
-  return items.length >= CHANGE_PAGE || items.some((i) => i.user?.login?.toLowerCase() !== self.toLowerCase() || !own.has(i.title));
+// Whether the items of a change read hold a change: any but the watcher's (self's) own run reports and backlog proposals (labelled
+// FROM_BACKLOG), which the owner closes, edits or relabels. An item without its author's login (a deleted account) is another
+// author's. A full page counts as a change, as more may follow.
+export function issueChange(items: { title: string; user: { login: string | null } | null; labels: string[] }[], self: string): boolean {
+  const reports = new Set((Object.keys(RUNS) as Run[]).map(runTitle));
+  return items.length >= CHANGE_PAGE || items.some((i) => i.user?.login?.toLowerCase() !== self.toLowerCase() || !(reports.has(i.title) || i.labels.includes(FROM_BACKLOG)));
 }
 
 // Why a scheduled start waits behind the newest scheduled start of the machine's jobs (a run's or the analysis's), or null: one starts

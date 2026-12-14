@@ -118,13 +118,16 @@ test('schedules: backlog without change skips its time; a merge or an issue chan
   assert.deepEqual(trigger({ ...due, merges: 1, issues: () => assert.fail('issues read') }), { by: 'time', slot: at(10, 4) });
 });
 
-test('schedules: the backlog change read leaves out the watcher\'s own run reports, closed, edited or relabelled', () => {
-  const item = (title, login) => ({ title, user: { login } });
+test('schedules: the backlog change read leaves out the watcher\'s own run reports and proposals, closed, edited or relabelled', () => {
+  const item = (title, login, labels = []) => ({ title, user: { login }, labels });
   assert.equal(issueChange([], 'cl-bot'), false);
   assert.equal(issueChange([item('CedarLoom backlog audit', 'cl-bot'), item('CedarLoom maintain audit', 'CL-Bot')], 'cl-bot'), false);
   // Someone else's issue of that title, or any other issue or pull request, is a change.
   assert.equal(issueChange([item('CedarLoom backlog audit', 'mallory')], 'cl-bot'), true);
   assert.equal(issueChange([item('CedarLoom backlog audit', 'cl-bot'), item('Fix the login', 'owner')], 'cl-bot'), true);
+  // A proposal of the run, filed in its session as the watcher's login, is none; one labelled so by someone else is a change.
+  assert.equal(issueChange([item('Plan the login rework', 'cl-bot', ['cl:from-backlog', 'needs-owner'])], 'cl-bot'), false);
+  assert.equal(issueChange([item('Plan the login rework', 'mallory', ['cl:from-backlog'])], 'cl-bot'), true);
   // An author without a login, as the change read gives a deleted account's, is someone else.
   assert.equal(issueChange([item('CedarLoom backlog audit', null)], 'cl-bot'), true);
   // A full page of 10 may hide more: a change.
