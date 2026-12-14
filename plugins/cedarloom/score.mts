@@ -2,7 +2,7 @@
 // The rubric scorers (docs/monitor.md#rubric-scores): grades a sample of the watcher's finished jobs, or local Claude Code sessions on
 // request, with the judge, a model of the judge role (the light role while models.judge is unset), by each scorer of the plugin's, the
 // user's and the current repository's scorer folders, and appends a row per run and scorer to scores.jsonl in the CedarLoom state
-// folder. It runs only with features.judge on. A transcript goes to the judge's host alone.
+// folder. It runs only with features.judge on. A transcript goes to the judge's agent alone.
 // Usage: node score.mts [--since <n>m|h|d | <date>] [--session <id or transcript file>]... [--host <host>]
 //        node score.mts report [--since <n>m|h|d | <date>]   (default: the last 7 days)
 import { execFileSync } from 'node:child_process';
@@ -25,7 +25,7 @@ const WORKERS = ['build', 'follow-up', 'conflict', 'fix'];
 // The most characters of the condensed transcripts of a run, and of one message, tool input or error in them.
 const MAX = 200_000;
 const PART = 2_000;
-// The hosts a judge runs on, each with its print mode's arguments after the program: no hook, MCP server, user config or kept session,
+// The agents a judge runs on, each with its print mode's arguments after the program: no hook, MCP server, user config or kept session,
 // and no tool on Claude Code; Codex keeps its shell in its read-only sandbox.
 // shortcut: Antigravity and OpenCode judges are not run; add their print mode once one is the only other vendor a user enables.
 const JUDGE_ARGS: Record<string, (c: Candidate) => string[]> = {
@@ -33,7 +33,7 @@ const JUDGE_ARGS: Record<string, (c: Candidate) => string[]> = {
   codex: (c) => ['exec', '--sandbox', 'read-only', '--skip-git-repo-check', '--ephemeral', '--ignore-user-config', '-m', c.model, ...(c.effort ? ['-c', `model_reasoning_effort="${c.effort}"`] : []), '-'],
 };
 
-type Candidate = { host: string; model: string; effort?: string };
+type Candidate = { agent: string; model: string; effort?: string };
 // A judge answers a prompt on a candidate with its text.
 type Judge = (c: Candidate, prompt: string) => string;
 // One graded run: a watcher job (job and repo set) or a local session (both null).
@@ -119,21 +119,21 @@ export function condense(transcript: string): string {
 // The text with its middle left out past MAX characters.
 const capped = (text: string) => (text.length > MAX ? `${text.slice(0, MAX / 2)}\n[${text.length - MAX} characters left out]\n${text.slice(-MAX / 2)}` : text);
 
-// The judge of a run whose builder ran on builder: the judge role's first candidate on a judge host of another vendor than the builder's,
-// else its first on a judge host. shortcut: a host stands for its vendor, so an Antigravity or OpenCode model of the builder's vendor counts as another.
+// The judge of a run whose builder ran on builder: the judge role's first candidate on a judge agent of another vendor than the builder's,
+// else its first on a judge agent. shortcut: an agent stands for its vendor, so an Antigravity or OpenCode model of the builder's vendor counts as another.
 export function judgeOf(role: { candidates: Candidate[] }, builder: string | null): Candidate | undefined {
-  const runnable = role.candidates.filter((c) => Object.hasOwn(JUDGE_ARGS, c.host));
-  return runnable.find((c) => c.host !== builder) ?? runnable[0];
+  const runnable = role.candidates.filter((c) => Object.hasOwn(JUDGE_ARGS, c.agent));
+  return runnable.find((c) => c.agent !== builder) ?? runnable[0];
 }
 
-// The judge of the watcher's jobs on each judge host score() uses, each host once: of the user config and of each of its repos
+// The judge of the watcher's jobs on each judge agent score() uses, each agent once: of the user config and of each of its repos
 // sections, where features.judge is on. Their builder is Claude Code, the only one score() grades.
 export function judges(env: Env = process.env): Candidate[] {
   const user = resolveConfig({ project: null, env });
   const doc = (user.files.user === undefined ? {} : JSON.parse(readFileSync(user.files.user, 'utf8'))) as { repos?: Record<string, unknown> };
   const repos = Object.keys(doc.repos ?? {}).filter((k) => !k.startsWith('//')).map((repo) => resolveConfig({ project: null, repo, env }));
   const found = [user, ...repos].flatMap((c) => (c.features.judge ? [judgeOf(c.models.judge, 'claude')] : []));
-  return found.filter((c, i): c is Candidate => c !== undefined && found.findIndex((d) => d?.host === c.host) === i);
+  return found.filter((c, i): c is Candidate => c !== undefined && found.findIndex((d) => d?.agent === c.agent) === i);
 }
 
 // Whether the job falls in the sample of percent: a hash of its id, so every scorer and every run of score.mts picks the same jobs.
@@ -167,14 +167,14 @@ function verdict(answer: string, scorer: Scorer): { label: string; score: number
   throw new Error(`the judge named no label of ${scorer.name}`);
 }
 
-// The judge on its host's CLI, in an empty folder so no project instructions load, with the prompt on stdin.
+// The judge on its agent's CLI, in an empty folder so no project instructions load, with the prompt on stdin.
 const runJudge: Judge = (c, text) => {
-  const { program: name } = agent(c.host as Agent);
+  const { program: name } = agent(c.agent as Agent);
   const file = program(name);
-  if (!file) throw new Error(`${c.host}: its program ${name} is not on PATH`);
+  if (!file) throw new Error(`${c.agent}: its program ${name} is not on PATH`);
   const dir = mkdtempSync(join(tmpdir(), 'cedarloom-judge-'));
   try {
-    return execFileSync(file, JUDGE_ARGS[c.host]!(c), { cwd: dir, input: text, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'], maxBuffer: 1 << 24, timeout: 600_000, killSignal: 'SIGKILL', windowsHide: true });
+    return execFileSync(file, JUDGE_ARGS[c.agent]!(c), { cwd: dir, input: text, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'], maxBuffer: 1 << 24, timeout: 600_000, killSignal: 'SIGKILL', windowsHide: true });
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -272,8 +272,8 @@ export function score({ env = process.env, project = null, since, sessions = [],
     const due = all.filter((s) => !done.has(key(run, s.name)) && (run.chain === null || sampled(run.chain, (config.scoring.sample * s.samplingRate) / 100)));
     if (!due.length) continue;
     const c = judgeOf(config.models.judge, run.builder);
-    if (!c) throw new Error(`models.${config.models.judge.from ?? 'judge'} names no candidate on claude or codex, the hosts a judge runs on`);
-    if (host !== undefined && c.host !== host) continue;
+    if (!c) throw new Error(`models.${config.models.judge.from ?? 'judge'} names no candidate on claude or codex, the agents a judge runs on`);
+    if (host !== undefined && c.agent !== host) continue;
     const transcript = capped(run.transcripts.map((t, i) => `session ${run.sessions[i]}:\n${condense(t)}`).join('\n\n'));
     for (const scorer of due) {
       let graded;

@@ -187,7 +187,7 @@ test('cli: setup basic path writes the missing user-config keys, the watch entry
   mkdirSync(bin);
   symlinkSync(process.env.PATH.split(delimiter).map((f) => join(f, 'git')).find((f) => existsSync(f)), join(bin, 'git'));
   writeFileSync(join(bin, 'claude'), '#!/bin/sh\necho 2.1.345\n', { mode: 0o755 });
-  // Antigravity lists every model of its grade rows, so the balanced roles add it to hosts.
+  // Antigravity lists every model of its grade rows, so the balanced roles add it to agents.
   writeFileSync(join(bin, 'agy'), '#!/bin/sh\nif [ "$1" = models ]; then printf "gemini-4-neon-high\\ta\\ngemini-4-hydrogen-high\\tb\\ngemini-4-hydrogen-medium\\tc\\n"; else echo 1.0.0; fi\n', { mode: 0o755 });
   const log = join(home, 'gh.log');
   writeFileSync(join(bin, 'gh'), `#!${process.execPath}
@@ -210,7 +210,7 @@ else { console.error('HTTP 404: Not Found'); process.exit(1); }
   // Without --yes and without a terminal: the plan, and nothing applied.
   const plan = run();
   assert.equal(plan.status, 0, plan.stderr);
-  assert.match(plan.stdout, /set hosts \["claude","antigravity"\]/);
+  assert.match(plan.stdout, /set agents \["claude","antigravity"\]/);
   assert.ok(plan.stdout.includes(`watch add Acme/Site ${folder}`), plan.stdout);
   assert.match(plan.stdout, /cl:needs-human/);
   assert.match(plan.stdout, /nothing applied/);
@@ -219,14 +219,14 @@ else { console.error('HTTP 404: Not Found'); process.exit(1); }
 
   const applied = run('--yes');
   assert.equal(applied.status, 0, applied.stderr);
-  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), { hosts: ['claude', 'antigravity'], watch: { owners: {}, repos: { 'Acme/Site': { path: folder } } } });
+  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), { agents: ['claude', 'antigravity'], watch: { owners: {}, repos: { 'Acme/Site': { path: folder } } } });
   assert.deepEqual(creates().sort(), ['cl:deferred', 'cl:follow-up', 'cl:from-backlog', 'cl:needs-human', 'cl:plan-accepted', 'cl:removal-ok', 'cl:triage', 'cl:uncapped', 'needs-owner']);
   assert.match(applied.stdout, /^warnings:$/m);
 
   const again = run('--yes');
   assert.equal(again.status, 0, again.stderr);
   assert.match(again.stdout, /nothing to change/);
-  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), { hosts: ['claude', 'antigravity'], watch: { owners: {}, repos: { 'Acme/Site': { path: folder } } } });
+  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), { agents: ['claude', 'antigravity'], watch: { owners: {}, repos: { 'Acme/Site': { path: folder } } } });
   assert.equal(creates().length, 9);
 });
 
@@ -277,17 +277,17 @@ test('cli: setup writes nothing when the user config changed between its plan an
   symlinkSync(process.env.PATH.split(delimiter).map((f) => join(f, 'git')).find((f) => existsSync(f)), join(bin, 'git'));
   writeFileSync(join(bin, 'claude'), '#!/bin/sh\necho 2.1.345\n', { mode: 0o755 });
   writeFileSync(join(bin, 'agy'), '#!/bin/sh\nif [ "$1" = models ]; then printf "gemini-4-neon-high\\ta\\ngemini-4-hydrogen-high\\tb\\ngemini-4-hydrogen-medium\\tc\\n"; else echo 1.0.0; fi\n', { mode: 0o755 });
-  // Another terminal sets hosts while setup reads the labels, after it read the user config for its plan.
+  // Another terminal sets agents while setup reads the labels, after it read the user config for its plan.
   writeFileSync(join(bin, 'gh'), `#!${process.execPath}
 const { writeFileSync } = require('node:fs');
 const args = process.argv.slice(2);
-if (args[0] === 'label' && args[1] === 'list') { writeFileSync(${JSON.stringify(file)}, '{"hosts":["claude"]}\\n'); console.log('[]'); }
+if (args[0] === 'label' && args[1] === 'list') { writeFileSync(${JSON.stringify(file)}, '{"agents":["claude"]}\\n'); console.log('[]'); }
 else { console.error('HTTP 404: Not Found'); process.exit(1); }
 `, { mode: 0o755 });
   const applied = spawnSync(process.execPath, [CLI, 'setup', folder, '--yes'], { env: { ...env, PATH: bin }, encoding: 'utf8' });
   assert.equal(applied.status, 1, applied.stdout);
   assert.match(applied.stderr, /changed since the plan/);
-  assert.equal(readFileSync(file, 'utf8'), '{"hosts":["claude"]}\n');
+  assert.equal(readFileSync(file, 'utf8'), '{"agents":["claude"]}\n');
 });
 
 test('cli: logs prints the last lines of the watcher log, or that there is none', () => {
@@ -481,7 +481,7 @@ test('cli: config compare finds an OpenCode install by its plugins entry, turned
 });
 
 test('cli: config compare names a user grade row as the fix of a default role, and a user reviewer list by its candidates', () => {
-  const { home, cli } = setup(JSON.stringify({ grades: { claude: { frontier: { model: 'fable', effort: 'high' } } }, models: { review: [[{ host: 'claude', model: 'sonnet', effort: 'high' }]] } }));
+  const { home, cli } = setup(JSON.stringify({ grades: { claude: { frontier: { model: 'fable', effort: 'high' } } }, models: { review: [[{ agent: 'claude', model: 'sonnet', effort: 'high' }]] } }));
   const bin = join(home, 'bin');
   mkdirSync(bin);
   writeFileSync(join(bin, 'gh'), '#!/bin/sh\necho cedarloom-v9.9.0\n', { mode: 0o755 });
@@ -1002,32 +1002,32 @@ test('cli: update keeps the watcher on a refused config, and names the refused k
   }
 });
 
-test('cli: each command runs the install of the user config\'s pluginHost, and update runs that host\'s update commands', () => {
+test('cli: each command runs the install of the user config\'s pluginAgent, and update runs that agent\'s update commands', () => {
   const { home, file, cli } = setup('{}\n');
   const bin = join(home, 'bin');
   mkdirSync(bin);
   const calls = join(home, 'calls');
   const codex = join(home, 'codex');
   // claude and codex record their arguments; agy lists its install of this repository's plugin and records the rest.
-  for (const host of ['claude', 'codex']) writeFileSync(join(bin, host), `#!/bin/sh\necho "${host} $*" >> '${calls}'\n`, { mode: 0o755 });
+  for (const agent of ['claude', 'codex']) writeFileSync(join(bin, agent), `#!/bin/sh\necho "${agent} $*" >> '${calls}'\n`, { mode: 0o755 });
   writeFileSync(join(bin, 'agy'), `#!/bin/sh
 if [ "$2" = list ]; then echo '${JSON.stringify([{ name: 'cedarloom', path: join(PLUGINS, 'cedarloom'), version: '9.9.0' }])}'; else echo "agy $*" >> '${calls}'; fi
 `, { mode: 0o755 });
   // An npm with no global folder: the command stays as it is.
   writeFileSync(join(bin, 'npm'), '#!/bin/sh\n', { mode: 0o755 });
-  const run = (pluginHost, command, extra = {}) => {
-    writeFileSync(file, JSON.stringify(pluginHost === undefined ? {} : { pluginHost }));
+  const run = (pluginAgent, command, extra = {}) => {
+    writeFileSync(file, JSON.stringify(pluginAgent === undefined ? {} : { pluginAgent }));
     rmSync(calls, { force: true });
     const out = cli.env({ PATH: `${bin}:/usr/bin:/bin`, CODEX_HOME: codex, ...extra })(command);
     return { ...out, calls: existsSync(calls) ? readFileSync(calls, 'utf8') : '' };
   };
-  for (const host of [undefined, 'claude']) {
-    const out = run(host, 'update');
+  for (const agent of [undefined, 'claude']) {
+    const out = run(agent, 'update');
     assert.equal(out.status, 0, out.stderr);
     assert.equal(out.calls, 'claude plugin marketplace update cedarloom\nclaude plugin update cedarloom@cedarloom --scope user\n');
   }
 
-  // Without Claude Code's install, each other host's own one runs.
+  // Without Claude Code's install, each other agent's own one runs.
   const noClaude = { CLAUDE_CONFIG_DIR: join(home, 'none') };
   const missing = run('codex', 'list', noClaude);
   assert.equal(missing.status, 1);
@@ -1035,10 +1035,10 @@ if [ "$2" = list ]; then echo '${JSON.stringify([{ name: 'cedarloom', path: join
   // The newest version folder of Codex's cache; the older one holds no plugin.
   mkdirSync(join(codex, 'plugins', 'cache', 'cedarloom', 'cedarloom', '9.10.0'), { recursive: true });
   symlinkSync(join(PLUGINS, 'cedarloom'), join(codex, 'plugins', 'cache', 'cedarloom', 'cedarloom', '9.11.0'));
-  // A plugin at another version than the command's: a command that runs its scripts refuses, the new host's loader for a change of
-  // pluginHost too, which names the command's install at the newer plugin's version, and update repairs it.
+  // A plugin at another version than the command's: a command that runs its scripts refuses, the new agent's loader for a change of
+  // pluginAgent too, which names the command's install at the newer plugin's version, and update repairs it.
   rmSync(file);
-  const mismatch = cli.env({ ...noClaude, CODEX_HOME: codex })('config', 'set', 'pluginHost', 'codex');
+  const mismatch = cli.env({ ...noClaude, CODEX_HOME: codex })('config', 'set', 'pluginAgent', 'codex');
   assert.equal(mismatch.status, 1);
   assert.match(mismatch.stderr, /^cedarloom \d+\.\d+\.\d+ does not run cedarloom 9\.11\.0 in Codex; bring both to one version: npm install --global @cedarloom\/cli@9\.11\.0$/m);
   assert.equal(run('codex', 'list', noClaude).status, 1);
@@ -1051,7 +1051,11 @@ if [ "$2" = list ]; then echo '${JSON.stringify([{ name: 'cedarloom', path: join
 
   const refused = run('opencode', 'status');
   assert.equal(refused.status, 1);
-  assert.match(refused.stderr, /pluginHost/);
+  assert.match(refused.stderr, /pluginAgent/);
+  writeFileSync(file, JSON.stringify({ pluginHost: 'codex' }));
+  const old = cli.env({ ...noClaude, CODEX_HOME: codex })('status');
+  assert.equal(old.status, 1);
+  assert.match(old.stderr, /pluginHost in .*: unknown key, set pluginAgent instead/);
 });
 
 test('cli: update installs the command at the plugin\'s version from npm\'s global folder, and names the command when npm cannot', () => {
@@ -1373,7 +1377,7 @@ const ISSUES = {
 // A user config whose build role is Claude sonnet at medium effort, a git repository and a fake gh answering ISSUES; returns a run of the
 // command line in a folder.
 function benched() {
-  const { home, env } = setup(JSON.stringify({ models: { build: [{ host: 'claude', model: 'sonnet', effort: 'medium' }] } }));
+  const { home, env } = setup(JSON.stringify({ models: { build: [{ agent: 'claude', model: 'sonnet', effort: 'medium' }] } }));
   const bin = join(home, 'bin');
   mkdirSync(bin);
   writeFileSync(join(bin, 'gh'), `#!${process.execPath}

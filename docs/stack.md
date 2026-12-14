@@ -2,19 +2,19 @@
 
 This page lists the tools CedarLoom works with and where each part of the plugin lives in this repository. It is for readers who want to know how CedarLoom is built. The quick tour: [Concepts](https://cedarloom.github.io/cedarloom/concepts). How the parts work together: [Architecture](architecture.md).
 
-CedarLoom ships as one plugin, [cedarloom](../plugins/cedarloom), for Claude Code, Codex, Antigravity and OpenCode ([hosts](plugins.md#hosts)). It holds the workflow, repository, orchestration, rules and monitor features and the session provider for Orca; `features` in `cedarloom.json` switch the hooks ([plugins](plugins.md#features)). The [`cedarloom` command](../cli/README.md) is an npm package. Install steps: [README](../README.md#install).
+CedarLoom ships as one plugin, [cedarloom](../plugins/cedarloom), for Claude Code, Codex, Antigravity and OpenCode ([agents](plugins.md#agents)). It holds the workflow, repository, orchestration, rules and monitor features and the session provider for Orca; `features` in `cedarloom.json` switch the hooks ([plugins](plugins.md#features)). The [`cedarloom` command](../cli/README.md) is an npm package. Install steps: [README](../README.md#install).
 
-## Supported hosts
+## Supported agents
 
-CedarLoom supports Claude Code, Codex, Antigravity and OpenCode. What each feature does on each of them: [Hosts](plugins.md#hosts).
+CedarLoom supports Claude Code, Codex, Antigravity and OpenCode. What each feature does on each of them: [Agents](plugins.md#agents).
 
-Other hosts that read `AGENTS.md` or Claude Code files may load parts of CedarLoom. That is untested and unsupported: the GitHub guard and the workers are not enforced there.
+Other agents that read `AGENTS.md` or Claude Code files may load parts of CedarLoom. That is untested and unsupported: the GitHub guard and the workers are not enforced there.
 
-A further host is added only when all three hold:
+A further agent is added only when all three hold:
 
 - A user asks for it in an issue.
-- The host documents a command hook that can deny a tool call, and a session-start hook that adds context.
-- A recorded real run of the session features passes on that host, on an account the maintainer can get free or for one month.
+- The agent documents a command hook that can deny a tool call, and a session-start hook that adds context.
+- A recorded real run of the session features passes on that agent, on an account the maintainer can get free or for one month.
 
 ## Components
 
@@ -41,7 +41,7 @@ Each path with what it holds and how it reaches a session.
 - `plugins/*/skills/<name>`: the skills, described in [Skills](skills.md).
   - Linked as plugin skills `cedarloom:<name>`.
 - [plugins/cedarloom/claude-code/agents](../plugins/cedarloom/claude-code/agents): the workflow's subagents (review, recheck, verify, research), each with its role's model and effort and its tools. The workflow starts the reviewers for each change, the rechecker for a fix of a critical change (and a watcher follow-up worker for its own commits), the verifier for a research answer a critical change builds on, and one research agent per item when research runs items in parallel.
-  - Linked as Claude Code plugin agents `cedarloom:<role>`; generated as Codex agent roles `cedarloom-<role>` and Antigravity subagents `<role>` in `agents/` ([hosts](plugins.md#hosts)).
+  - Linked as Claude Code plugin agents `cedarloom:<role>`; generated as Codex agent roles `cedarloom-<role>` and Antigravity subagents `<role>` in `agents/` ([agents](plugins.md#agents)).
 - [plugins/cedarloom/hooks/ask](../plugins/cedarloom/hooks/ask/ask.mts): refuses the question tool and plan mode while `/cedarloom:away` or the config key `mode` has the session away, and sets that state ([plugins](plugins.md#terminal-questions)).
   - Linked as Claude Code plugin hooks, on while the plugin is enabled and hooks are not disabled.
 - [plugins/cedarloom/hooks/github-guard](../plugins/cedarloom/hooks/github-guard/github-guard.mts): refuses `gh` merges outside the merge path, releases, GitHub admin operations and gh token commands in every session and subagent, fails closed on its own error and when its config cannot load ([plugins](plugins.md#github-guard)).

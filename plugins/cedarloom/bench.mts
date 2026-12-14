@@ -781,7 +781,7 @@ function issuesOf(repo: string, numbers: number[]): { name: string; found: Map<n
 
 // The configuration of a new suite: the build role's Claude model and effort, in the full harness.
 function buildConfiguration(env: Env): Configuration {
-  const c = resolveConfig({ env }).models.build.candidates.find((m) => m.host === BENCH_HOST);
+  const c = resolveConfig({ env }).models.build.candidates.find((m) => m.agent === BENCH_HOST);
   if (!c) throw new Error(`the build role names no ${BENCH_HOST} model for a new suite's configuration: write the suite file by hand`);
   return { host: BENCH_HOST, model: c.model, ...(c.effort === undefined ? {} : { effort: c.effort }), variant: 'full' };
 }

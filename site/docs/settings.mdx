@@ -48,9 +48,9 @@ In `readyIssues` and `schedules` the file may only switch off, raise a run's `me
 
 A key that starts with `//` is a comment. A setting you leave out takes its default. The sections below come from the [schema](https://cedarloom.github.io/cedarloom/schema/cedarloom.json) that editors read from the `$schema` line: a table of the settings, then one section per setting with its fields and an example. A field path such as `models.build[].host` names the `host` of each entry of the `models.build` list.
 
-Each model role is a grade (`frontier`, `standard` or `fast`), which runs that grade's model on each host your user config names, or a list of candidates `{ host, model, effort }`, first one first: in order of preference. This file names `claude` candidates only; Codex, Antigravity and OpenCode candidates, the hosts and the grade table go in your user config ([Model map](../../docs/plugins.md#model-map)).
+Each model role is a grade (`frontier`, `standard` or `fast`), which runs that grade's model on each agent your user config names, or a list of candidates `{ agent, model, effort }`, first one first: in order of preference. This file names `claude` candidates only; Codex, Antigravity and OpenCode candidates, the agents and the grade table go in your user config ([Model map](../../docs/plugins.md#model-map)).
 
-The user-only keys `hosts`, `grades`, `pluginHost`, `usage`, `caps`, `maxWorkers`, `maxOpenPullRequests`, `workerPermissionMode`, `workers`, `session`, `terminalCommand`, `worktreesBesideClone`, `allowRemovals`, `scheduleHours`, `sessionHours`, `watch`, `notify`, `containerEngine`, `rules`, `daysKept`, `dispatchWorkflows` and `bench` go in your user config, never in this file, and so does `ownerAsk` `"bypass"`.
+The user-only keys `agents`, `grades`, `pluginAgent`, `usage`, `caps`, `maxWorkers`, `maxOpenPullRequests`, `workerPermissionMode`, `workers`, `session`, `terminalCommand`, `worktreesBesideClone`, `allowRemovals`, `scheduleHours`, `sessionHours`, `watch`, `notify`, `containerEngine`, `rules`, `daysKept`, `dispatchWorkflows` and `bench` go in your user config, never in this file, and so does `ownerAsk` `"bypass"`.
 
 In depth: [Watcher config](../../docs/watcher-config.md#keys)
 
@@ -106,7 +106,7 @@ The memory the capacity check keeps free beside the workers.
 
 **Type** object · **Default** per field
 
-The account-usage check, which holds starts while the accounts of a host are near their usage lines.
+The account-usage check, which holds starts while the accounts of an agent are near their usage lines.
 
 ```json
 {
@@ -121,22 +121,22 @@ The account-usage check, which holds starts while the accounts of a host are nea
     <dt id="host-usage-enabled"><code>usage.enabled</code></dt>
     <dd>
       <p><strong>Type</strong> string or boolean · <strong>Allowed</strong> auto, false · <strong>Default</strong> <code>auto</code></p>
-      <p>"auto" reads each host's own usage, as described below. false turns the account-usage check off; starts then wait only for memory, load, disk and the worker cap.</p>
+      <p>"auto" reads each agent's own usage, as described below. false turns the account-usage check off; starts then wait only for memory, load, disk and the worker cap.</p>
     </dd>
   </div>
 </dl>
 
-The account-usage check reads each host a candidate of the run's role names, without a model turn:
+The account-usage check reads each agent a candidate of the run's role names, without a model turn:
 
-| Host | Reader | Accounts it reads |
+| Agent | Reader | Accounts it reads |
 |---|---|---|
 | Claude Code | `cswap list --json` with `cswap config list --json`, when `cswap` is on the PATH; else Claude Code's `get_usage` control request, through a `claude -p` session that runs no hook and no model turn | every account `cswap` has enabled, else the signed-in one |
 | Codex | `codex-auth list --json --skip-api`, when `codex-auth` is on the PATH; else `account/rateLimits/read` through `codex app-server` | every `codex-auth` account, else the signed-in one |
 | Antigravity | `agy usage --json` and `agy models` | the signed-in account; each model group's windows count for the models it lists |
 
-CedarLoom only reads `cswap` and never switches accounts or changes its settings. A host whose reader is missing or fails reads unknown, as does Claude Code signed in with an API key, which has no plan limits. Its starts then wait only for memory, load, disk and the worker cap. A reading older than 15 minutes does not count.
+CedarLoom only reads `cswap` and never switches accounts or changes its settings. An agent whose reader is missing or fails reads unknown, as does Claude Code signed in with an API key, which has no plan limits. Its starts then wait only for memory, load, disk and the worker cap. A reading older than 15 minutes does not count.
 
-Each host has its own lines: an account is used up to its 5-hour line in its 5-hour windows and its weekly line in its 7-day windows, its model windows' included. With `cswap` on the PATH, a Claude account's lines are cswap's: its 5-hour line is the account's own `cswap threshold`, else `autoswitch.threshold`, and its weekly line `autoswitch.weeklyThreshold`, else its 5-hour line. While cswap's lines cannot be read, no Claude worker starts, and the watcher's log line names the cause. Without `cswap`, and for Codex and Antigravity, the user config's `usage.lines` sets each host's lines, 90 % and 95 % by default ([Watcher config](../../docs/watcher-config.md#keys)):
+Each agent has its own lines: an account is used up to its 5-hour line in its 5-hour windows and its weekly line in its 7-day windows, its model windows' included. With `cswap` on the PATH, a Claude account's lines are cswap's: its 5-hour line is the account's own `cswap threshold`, else `autoswitch.threshold`, and its weekly line `autoswitch.weeklyThreshold`, else its 5-hour line. While cswap's lines cannot be read, no Claude worker starts, and the watcher's log line names the cause. Without `cswap`, and for Codex and Antigravity, the user config's `usage.lines` sets each agent's lines, 90 % and 95 % by default ([Watcher config](../../docs/watcher-config.md#keys)):
 
 ```json
 {
@@ -144,4 +144,4 @@ Each host has its own lines: an account is used up to its 5-hour line in its 5-h
 }
 ```
 
-`cedarloom doctor` prints each host's lines and their source: cswap, the user config or the default. The week is not paced, so an account can use its 7-day room early in the week. A host has room while any account it reaches is under both lines over the next two hours. Where the reading has a window for the candidate's model, that window must be under its lines on some account too; otherwise the next candidate of the role is checked. The room left below the lines, divided by one worker's measured burn on that host over the next two hours, sets how many workers start, so fewer start near a line and none once the room is smaller than one worker's burn. A host whose readings change too rarely to measure a burn starts by the lines alone.
+`cedarloom doctor` prints each agent's lines and their source: cswap, the user config or the default. The week is not paced, so an account can use its 7-day room early in the week. An agent has room while any account it reaches is under both lines over the next two hours. Where the reading has a window for the candidate's model, that window must be under its lines on some account too; otherwise the next candidate of the role is checked. The room left below the lines, divided by one worker's measured burn on that agent over the next two hours, sets how many workers start, so fewer start near a line and none once the room is smaller than one worker's burn. An agent whose readings change too rarely to measure a burn starts by the lines alone.

@@ -374,7 +374,7 @@ test('watcher: stall history: a kind\'s stall minutes are 1.5 times the 99th per
 // A follow-up on pull request #7 that asked its question hours ago and waits for the answer since, its run started a day before.
 const asking = (id, hours, over = {}) => ({ job: id, sessionProvider: providerScript, repo: 'o/r', pr: 7, followUp: true, branch: 'feat/7-x', started: hoursAgo(48), host: 'claude', asked: true, waited: [{ cause: 'owner', from: hoursAgo(hours) }], ...over });
 // A build worker that stopped at the claude usage limit hours ago and waits to continue on claude, which waits for its reset.
-const claude = { build: { candidates: [{ host: 'claude', model: 'opus' }] } };
+const claude = { build: { candidates: [{ agent: 'claude', model: 'opus' }] } };
 const limited = (id, hours) => ({ job: id, sessionProvider: providerScript, repo: 'o/r', branch: 'feat/9-x', issue: 9, started: hoursAgo(hours + 1), host: 'claude', role: claude, limited: true, outcome: true, waited: [{ cause: 'limit', from: hoursAgo(hours) }] });
 const resetLater = () => writeFileSync(join(dir, 'limits.json'), JSON.stringify({ claude: '2099-12-03T14:00:00.000Z' }));
 

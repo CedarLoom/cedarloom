@@ -10,7 +10,7 @@ The provider ships in the `cedarloom` plugin, as one command that Node.js runs a
 
 - Orca running on this machine (tested with Orca 1.4.287), with its CLI as `ORCA_CLI_COMMAND`, an absolute path such as `/Applications/Orca.app/Contents/Resources/bin/orca` (set in Orca's own terminals), else `orca` on PATH (`orca-ide` on Linux, where a bare `orca` is often the screen reader).
 - The repository you pass as `--repo`, with an `origin` remote. When Orca does not know it yet, `start` adds it (`orca repo add --path <repo>`).
-- The worker host's agent installed where Orca can start it (`orca agent installed` lists `claude`, `codex` or `antigravity`), with Orca's hooks for it, so Orca reports the agent's state (`orca agent hooks status`).
+- The worker's agent installed where Orca can start it (`orca agent installed` lists `claude`, `codex` or `antigravity`), with Orca's hooks for it, so Orca reports the agent's state (`orca agent hooks status`).
 - Node.js 22.18 or later and git. Linux and macOS; Windows is untested.
 
 ## Subcommands

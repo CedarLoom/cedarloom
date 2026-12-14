@@ -130,7 +130,7 @@ test('ready: brief config facts: the build brief names the model line, each revi
   mkdirSync(join(home, 'cedarloom'));
   writeFileSync(join(home, 'cedarloom', 'cedarloom.json'), JSON.stringify({
     trustedAuthors: ['review-bot'],
-    models: { review: [{ command: 'my-review --findings' }, [{ host: 'codex', model: 'gpt-5-codex', effort: 'high' }], 'frontier'] },
+    models: { review: [{ command: 'my-review --findings' }, [{ agent: 'codex', model: 'gpt-5-codex', effort: 'high' }], 'frontier'] },
   }));
   const config = resolveConfig({ project: mkdtempSync(join(tmpdir(), 'ready-project-')), env: { XDG_CONFIG_HOME: home, HOME: home } });
   const item = { user: { login: 'owner' }, author_association: 'OWNER', body: 'Goal: add the flag.', created_at: '2026-12-01T00:00:00Z', html_url: 'https://github.com/o/r/issues/7' };

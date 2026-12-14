@@ -29,7 +29,7 @@ function review(reviewers) {
 }
 
 test('review run: a command and a Codex candidate review the brief and the diff, each with its exit code', () => {
-  const { status, stdout, stderr } = review([{ command: 'echo from command; cat' }, [{ host: 'codex', model: 'gpt-x', effort: 'high' }]]);
+  const { status, stdout, stderr } = review([{ command: 'echo from command; cat' }, [{ agent: 'codex', model: 'gpt-x', effort: 'high' }]]);
   assert.equal(status, 0, stderr);
   const blocks = stdout.split(/^== /m).slice(1);
   const command = blocks.find((b) => b.startsWith('command'));
@@ -39,7 +39,7 @@ test('review run: a command and a Codex candidate review the brief and the diff,
 });
 
 test('review run failure: a reviewer that exits non-zero fails the call, its errors printed', () => {
-  const { status, stdout } = review([{ command: 'cat >/dev/null; echo quota gone >&2; exit 3' }, [{ host: 'codex', model: 'gpt-x', effort: 'high' }]]);
+  const { status, stdout } = review([{ command: 'cat >/dev/null; echo quota gone >&2; exit 3' }, [{ agent: 'codex', model: 'gpt-x', effort: 'high' }]]);
   assert.equal(status, 1);
   assert.match(stdout, /^== command `cat >\/dev\/null; echo quota gone >&2; exit 3`: exit 3\n-- stderr\nquota gone\n/m);
   assert.match(stdout, /^== codex gpt-x high: exit 0$/m);
