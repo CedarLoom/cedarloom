@@ -430,7 +430,7 @@ test('config: readyIssues and schedules switch on only in the user or local conf
   const none = resolved(undefined, undefined);
   assert.deepEqual({ readyIssues: none.readyIssues, schedules: none.schedules }, {
     readyIssues: { enabled: false, label: 'cl:ready' },
-    schedules: { enabled: true, minRoom: 30, runs: { maintain: run('Mon 04:00'), backlog: run('Thu 04:00') } },
+    schedules: { enabled: true, minRoom: 30, spacing: 10, runs: { maintain: run('Mon 04:00'), backlog: run('Thu 04:00') } },
   });
   for (const [user, project, enabled] of [
     [{ readyIssues: { enabled: true } }, undefined, true],
@@ -442,8 +442,8 @@ test('config: readyIssues and schedules switch on only in the user or local conf
   assert.equal(resolved({ readyIssues: { label: 'ready' }, ...local({ readyIssues: { label: 'agent: go' } }) }, undefined).readyIssues.label, 'agent: go');
   // A run switched on locally, its time trigger switched off by the project config: the time stays.
   const maintain = { enabled: true, time: { on: true, at: 'Tue 05:00' }, merges: { on: true, count: 10 }, models: pair('opus', 'high') };
-  const on = resolved({ schedules: { minRoom: 50 }, ...local({ schedules: { runs: { maintain } } }) }, { schedules: { runs: { maintain: { time: { on: false }, merges: { count: 12 } } } } }).schedules;
-  assert.deepEqual(on, { enabled: true, minRoom: 50, runs: { maintain: { enabled: true, time: { on: false, at: 'Tue 05:00' }, merges: { on: true, count: 12 }, models: pair('opus', 'high') }, backlog: run('Thu 04:00') } });
+  const on = resolved({ schedules: { minRoom: 50 }, ...local({ schedules: { spacing: 0, runs: { maintain } } }) }, { schedules: { runs: { maintain: { time: { on: false }, merges: { count: 12 } } } } }).schedules;
+  assert.deepEqual(on, { enabled: true, minRoom: 50, spacing: 0, runs: { maintain: { enabled: true, time: { on: false, at: 'Tue 05:00' }, merges: { on: true, count: 12 }, models: pair('opus', 'high') }, backlog: run('Thu 04:00') } });
   assert.equal(resolved({ schedules: { runs: { maintain } } }, { schedules: { enabled: false } }).schedules.enabled, false);
   assert.equal(resolved({ schedules: { runs: { maintain } } }, { schedules: { runs: { maintain: { enabled: false } } } }).schedules.runs.maintain.enabled, false);
 });
@@ -454,6 +454,7 @@ test('config: a malformed readyIssues or schedules is refused', () => {
     [{ user: { schedules: ['Mon 04:00'] } }, /schedules: must be an object/],
     [{ user: { readyIssues: { enabled: 'yes' } } }, /readyIssues\.enabled: must be true or false/],
     ...[-1, 101, 2.5, '30'].map((room) => [{ user: { schedules: { minRoom: room } } }, /schedules\.minRoom: must be a whole number from 0 to 100/]),
+    ...[-1, 1441, 2.5, '10'].map((spacing) => [{ user: { schedules: { spacing } } }, /schedules\.spacing: must be a whole number from 0 to 1440/]),
     ...[0, 1001, 2.5].map((count) => [{ user: { schedules: { runs: { maintain: { merges: { count } } } } } }, /merges\.count: must be a whole number from 1 to 1000/]),
     [{ user: { schedules: { runs: { maintain: { models: [candidate('codex', 'gpt-x', 'high')] } } } } }, /schedules\.runs\.maintain\.models: must name a Claude candidate/],
     [{ user: { schedules: { runs: { maintain: { models: pair('opus', 'huge') } } } } }, /schedules\.runs\.maintain\.models\[0\]\.effort: must be one of/],
@@ -495,6 +496,7 @@ test('config: a project config may only switch off, raise merges.count or name a
   for (const [path, value] of [
     ['readyIssues.label', { readyIssues: { label: 'go' } }],
     ['schedules.minRoom', { schedules: { minRoom: 80 } }],
+    ['schedules.spacing', { schedules: { spacing: 0 } }],
     ['schedules.runs.maintain.models', { schedules: { runs: { maintain: { models: pair('fable', 'max') } } } }],
   ]) assert.throws(() => resolved(undefined, value), new RegExp(`cedarloom\\.json: ${path.replaceAll('.', '\\.')}: set it in the user or local config`));
   // Later in the period or rarer than the time before it, from the default or the local layer.

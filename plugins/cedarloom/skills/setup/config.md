@@ -52,14 +52,7 @@ Before the plan shows it, check the new file: write it as `<temporary folder>/ce
 
 ## Watcher start and stop
 
-The report prints the commands; the skill never runs them. With the `cedarloom` command on PATH (`command -v cedarloom`), `cedarloom start` and `cedarloom stop`. Without it, name its install, `npm install --global @cedarloom/cli`, and print the script's form:
-
-```sh
-node <plugin folder>/watcher/cedarloom.mts start
-node <plugin folder>/watcher/cedarloom.mts stop
-```
-
-Resolve `<plugin folder>` when the skill runs: the `installPath` of the `"scope": "user"` entry of `cedarloom@cedarloom` in Claude Code's `installed_plugins.json` (in `$CLAUDE_CODE_PLUGIN_CACHE_DIR` when set, else in `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/plugins`). Say that each plugin update moves it. Without a user-scope install, print the commands with the placeholder and link [Start and stop](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher.md#start-and-stop).
+The report prints `cedarloom start` and `cedarloom stop`; the skill never runs them. Without the `cedarloom` command on PATH (`command -v cedarloom`), it first names its install, `npm install --global @cedarloom/cli`.
 
 ## Output style
 
