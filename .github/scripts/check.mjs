@@ -35,8 +35,8 @@ const GROUPS = {
   core: [
     // Em dash and emoji in tracked text files; lockfiles, PNG files and the generated changelogs (release-please's breaking-changes heading has U+26A0) excluded.
     ['Forbidden characters', [noMatch('\\x{2014}|[\\x{1F000}-\\x{1FAFF}\\x{2300}-\\x{23FF}\\x{2600}-\\x{27BF}\\x{2B00}-\\x{2BFF}]|\\x{FE0F}', [':!*pnpm-lock.yaml', ':!*.png', ':!*CHANGELOG.md'])]],
-    // One minimum Claude Code version, stated in the README's Requirements: any other 2.1.x version fails. Changelogs, tests, package manifests and lockfiles, workflows (action pin comments), the CI pin and the bench README (the version its isolation was tried on) are exempt.
-    ['Claude Code version', [noMatch('(?<![\\d.])2\\.1\\.(?!345(?!\\d))\\d+', [':!*CHANGELOG.md', ':!.github/claude-code', ':!*.test.*', ':!*/test/*', ':!.github/workflows', ':!*pnpm-lock.yaml', ':!*package.json', ':!*pnpm-workspace.yaml', ':!bench/README.md'])]],
+    // One minimum Claude Code version, stated in the README's Requirements: any other 2.1.x version fails. Changelogs, tests, package manifests and lockfiles, workflows (action pin comments) and the CI pin are exempt.
+    ['Claude Code version', [noMatch('(?<![\\d.])2\\.1\\.(?!345(?!\\d))\\d+', [':!*CHANGELOG.md', ':!.github/claude-code', ':!*.test.*', ':!*/test/*', ':!.github/workflows', ':!*pnpm-lock.yaml', ':!*package.json', ':!*pnpm-workspace.yaml'])]],
     // The rules, skills, agents and hook lines every host loads hold on every host: a host's command prefix, tool or built-in command (NAMES in host-text.mjs) belongs in its notes, plugins/*/providers/agent/<host>-notes.md. The host hook files are exempt; the generated host folders lie outside the scope.
     ['Host-neutral text', [noMatch(Object.values(HOST_NAMES).flat().join('|'), [':!plugins/*/hooks/claude-code.json', ':!plugins/*/hooks/codex.json', ':!plugins/*/hooks/antigravity.mts', ':!plugins/*/hooks/opencode.mts'], [':(glob)plugins/*/instructions/**', ':(glob)plugins/*/skills/**', ':(glob)plugins/*/claude-code/agents/**', ':(glob)plugins/*/hooks/**'])]],
     // The text each host loads names no other host's tools or commands (host-text.mjs).
@@ -62,8 +62,6 @@ const GROUPS = {
     ['Site links', [node('.github/scripts/site-links.mjs')]],
     // Backticked repository paths, the CLI's commands and the docs pages the docs name exist, and every docs page is linked.
     ['Docs', [node(...testEnv, '.github/scripts/docs-check.test.mjs'), node('.github/scripts/docs-check.mjs')]],
-    // The bench campaign stops at the watcher's usage lines.
-    ['Bench', [node('--test', 'bench/lib.test.mjs')]],
     // brand/sites.json, the top bar every CedarLoom site shares.
     ['Site list', [node('--test', 'brand/sites.test.mjs')]],
     // The budget in .github/token-budget.json binds here, a required check; token-budget.yml only reports the change.

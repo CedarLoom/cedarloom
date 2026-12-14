@@ -135,7 +135,7 @@ A finished task scores 0 to 100, a running one has none. Each component earns it
 
 ### Rubric scores
 
-Counts miss judgment failures, so a model grades a sample of finished jobs by rubric. `node <plugin folder>/score.mts [--since <time>] [--session <id or transcript file>]...` runs only with `features.judge` on, off by default ([Features](plugins.md#features)). The watcher also runs it on usage room a reset would discard ([Leftover runs](watcher-scheduled.md#leftover-runs)).
+Counts miss judgment failures, so a model grades a sample of finished jobs by rubric. `node <plugin folder>/score.mts [--since <time>] [--session <id or transcript file>]... [--host <host>]` runs only with `features.judge` on, off by default ([Features](plugins.md#features)). `--host` grades only the runs whose judge runs on that host. The watcher also runs it on usage room a reset would discard ([Leftover runs](watcher-scheduled.md#leftover-runs)).
 
 - The scorers are `<slug>/scorer.md` files in the [Open Factory Spec](https://github.com/warpdotdev/open-factory-spec) scorer form: front matter with `name`, `description`, `scopeMode: task`, `labels` (each `value`, `score` from 0 to 1 and `description`), `passingScore` and `samplingRate`, and the rubric as the body. The plugin's, in its `scorers/` folder, each encode a rule the working rules or the project's instruction files state: `efficiency`, `procedure-compliance`, `verbosity` and `redundant-tests`. `cedarloom lint` checks scorer files, in a repository's `scorers/` and `.cedarloom/scorers/` folders.
 - Scorers load from three folders: the plugin's, yours (`$XDG_CONFIG_HOME/cedarloom/scorers/`, `~/.config` when the variable is unset or not absolute) and the repository's `.cedarloom/scorers/`. A scorer replaces one of the same `name` in a folder before it: the repository's yours, yours the plugin's. The repository's folder counts when `score.mts` runs in a clone of it, and only for that repository's jobs. A scorer file with an error, or two scorers of one name in one folder, refuse them; in the repository's folder, so does a link (`.cedarloom`, `.cedarloom/scorers`, a scorer folder or file), as a clone could point it outside itself. A refused repository folder or project config, or a `scoring.scorers` name no scorer has, leaves that repository's jobs ungraded, with a line naming why, and the others are graded.
@@ -182,6 +182,23 @@ With `features.kaizen` on in the user config, off by default ([Features](plugins
 - `report [--since <time>]` prints the causes of `improvements.jsonl` in the window, the last 7 days by default, whatever `features.kaizen`: the newest row of each cause, ranked by `score`, each with `cause`, `surface`, `runs`, `severity`, `score`, `proposal`, `reason`, `change` and `issue`, the `cl:from-improve` plan that holds its `title` as an item, an open one else the newest (`number`, `url`, `state` as `open` or `closed`), or `null`; and `counts`, the plans by state. One `gh issue list` reads them. `cedarloom improvements` ([CLI](../cli/README.md)) runs it.
 
 With no proposal, the step reports each cause's reason and files nothing.
+
+## Choices
+
+Each default the [watcher](watcher.md) takes in place of asking you, at `ownerAsk` `"balanced"`, `"auto"` or `"bypass"` ([Owner asks](watcher-config.md#owner-asks)), adds one JSON line to `choices.jsonl` in its state folder once the comment that says it is posted, written as `tasks.jsonl` is: a line a crash cut off is skipped. A post that fails adds none, and the watcher posts it again on a later poll; only the comments after a merge (past sensitive paths or weakened tests, or of a red default branch's fix), and the count comment of one more conflict follow-up whose merge the watcher pushed itself, are not posted again, and their line has no link. `cedarloom choices [--since <time>] [--json]` ([CLI](../cli/README.md)) lists the lines newest first, those since `--since` (`<number>` and `m`, `h` or `d`, or a date). A line names:
+
+- `at` (UTC) and `task`, the pull request or issue as `owner/repo#n`;
+- `reason`, why the watcher would have asked, and `choice`, what it took in place of asking: a worker's own text for a worker's default;
+- `ask`, the level that took it, and `asks`, the loosest level that still asks you;
+- `url`, the link of its comment, the issue's for an issue it closed, else `null`;
+- `risk`, by the default:
+
+| Default | `risk` | `asks` |
+| --- | --- | --- |
+| A worker stopped past its usage cap without a red check, a failed build run's one retry, review bot threads a follow-up answered | `routine` | `strict` |
+| A worker's default, by the most its level lets it decide: a reading of the issue's text at `balanced`, a product choice too at `auto`, anything but work only you can do at `bypass` | `routine`, `elevated`, `critical` | `strict`, `balanced`, `auto` |
+| At `bypass`: one more follow-up past the safety stop, a pull request left open at the stop, any other worker out of time, the issue of a build run left open | `elevated` | `auto` |
+| At `bypass`: a pull request left open for review threads by a person or an app outside `trustedAuthors`, a merge past sensitive paths or weakened tests, the merge of a red default branch's fix (critical or not: its worker labels a critical one `needs-owner` only below `bypass`), an issue closed as completed | `critical` | `auto` |
 
 ## Held starts
 

@@ -52,7 +52,7 @@ test('account usage: each account\'s 7-day room is its distance to the 95 line, 
 
 test('account usage: a stale reading is unknown, a stale or signed-out other account is dropped, a login holds every start, and another account\'s room admits', () => {
   const stale = usageTerms(read(account(1, { active: true, age: 3600 })), NO_BURN, OPUS, NOW, LINES);
-  assert.deepEqual([stale.terms, Boolean(stale.lead)], [[], true]);
+  assert.deepEqual([stale.terms, stale.numbers.length], [[], 1]);
   // Account 2 would add 90 points of 5-hour room if it counted.
   for (const other of [account(2, { age: 3600 }), account(2, { status: 'relogin_required' })]) assert.deepEqual(terms(read(account(1, { active: true, p5: 70 }), other), { b5: 10, b7: null }), [['usage-5h', 1]]);
   assert.deepEqual(terms(read(account(1, { active: true, status: 'no_credentials', age: 0 }))), [['account', 0]]);
@@ -117,7 +117,7 @@ test('account usage: Codex at 95 % of its 5-hour window adds no room, and a host
   const usage = { state: 'on', hosts: [{ host: 'codex', reader: 'codex app-server', state: 'read', accounts: [codex] }] };
   assert.deepEqual(terms(usage, NO_BURN, { host: 'codex', model: 'gpt-5.5' }), [['usage-5h', 0]]);
   const unknown = usageTerms(usage, NO_BURN, OPUS, NOW, LINES);
-  assert.deepEqual([unknown.terms, Boolean(unknown.lead)], [[], true]);
+  assert.deepEqual([unknown.terms, unknown.numbers.length], [[], 1]);
 });
 
 test('account usage: with cswap a Claude account stops at cswap\'s lines and its own threshold, and a host without them at the user config\'s', () => {

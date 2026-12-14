@@ -1,14 +1,13 @@
 ---
 name: audit
-description: "Audits agent instructions, docs, code or the drift between docs and code and reports findings with file and line evidence, changing nothing; with fix, applies the findings as line cuts and one diff per finding, each on your approval."
-disable-model-invocation: true
+description: "Audits instructions, docs, code or doc drift, reporting findings with file and line evidence; fix applies each on approval."
 argument-hint: "[fix] <path | instructions | docs | drift [path] | code> [token budget]"
 metadata:
   when: "On request, before a cleanup or a release, after instruction files or docs grew, or after you wrote or changed a rule file. With fix: after an audit, or when instruction files or docs are above a token budget."
   writes: "Report: nothing, a numbered list of findings in the conversation. Fix: the approved cuts and diffs in the working tree, uncommitted; the protect list, the baseline and, for a target outside the default, include in .github/token-budget.json; a cut plan in a temporary folder."
 ---
 
-Arguments: $ARGUMENTS (Codex: the text after the skill name). `fix` as the first word selects [fix mode](#fix-mode); a path named fix gets a leading `./`. The target follows. A path audits that file or folder. `instructions`, `docs` or `code` audits that kind across the repository. `drift`, with an optional docs path, checks the docs against the code. No target: say that the audit needs one of these targets, and stop.
+Arguments: $ARGUMENTS (Codex: the text after the skill name), else the user's request. `fix` as the first word selects [fix mode](#fix-mode); a path named fix gets a leading `./`. The target follows. A path audits that file or folder. `instructions`, `docs` or `code` audits that kind across the repository. `drift`, with an optional docs path, checks the docs against the code. No target: say that the audit needs one of these targets, and stop.
 
 ## Report mode
 

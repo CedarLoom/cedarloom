@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { initRepo } from './git-repo.mjs';
 import { lint, scorerOf } from '../lint.mts';
-import { condense, judgeOf, score, scoreReport } from '../score.mts';
+import { condense, judgeOf, judges, score, scoreReport } from '../score.mts';
 
 const FIXTURES = fileURLToPath(new URL('fixtures/score', import.meta.url));
 const SINCE = '2026-01-01T00:00:00.000Z';
@@ -113,6 +113,14 @@ test('the judge switch: off grades nothing; on, the light role\'s other vendor g
   const local = machine({ features: { judge: true }, repos: { 'acme/app': { features: { judge: false } } } }, jobs);
   assert.deepEqual(score({ env: local.env, since: SINCE, judge: answer, now, log: () => {} }), []);
   assert.deepEqual(judgeOf({ candidates: [CLAUDE, CODEX] }, 'codex'), CLAUDE);
+});
+
+test('scoring batch checks every judge host: the user config and each repository section name their judge host, and a batch on one host grades only the jobs it judges', () => {
+  const answer = () => '{"label": "concise", "reason": "Short."}';
+  const m = machine({ hosts: ['claude', 'codex'], models: { light: [CLAUDE] }, features: { judge: true }, scoring: { sample: 100, scorers: ['verbosity'] }, repos: { 'acme/other': { models: { light: [CODEX] } } } }, [ended('job-a', ['s-clean']), ended('job-o', ['s-clean'], { repo: 'acme/other' })]);
+  assert.deepEqual(judges(m.env), [CLAUDE, CODEX]);
+  assert.deepEqual(graded(score({ env: m.env, host: 'codex', since: SINCE, judge: answer, now, log: () => {} })), [['job-o', 'verbosity', 'concise']]);
+  assert.deepEqual(graded(score({ env: m.env, host: 'claude', since: SINCE, judge: answer, now, log: () => {} })), [['job-a', 'verbosity', 'concise']]);
 });
 
 test('the judge role: unset, the judge comes from models.light; set, from models.judge', () => {

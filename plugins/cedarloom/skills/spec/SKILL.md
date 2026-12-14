@@ -1,7 +1,6 @@
 ---
 name: spec
-description: "Settles one task with you and writes the spec the workflow builds against: goal, scope, risk class, the steps, an acceptance table and the open questions."
-disable-model-invocation: true
+description: "Settles one task with the user and writes its spec: goal, scope, risk, steps and acceptance."
 argument-hint: "<task, or the path of a spec to revise>"
 metadata:
   when: "On request, for work whose goal, scope or risk is open; headless as the prompt line of the spec command with the task."

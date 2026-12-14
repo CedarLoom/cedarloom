@@ -56,6 +56,9 @@ switch (args.slice(0, 2).join(' ')) {
   case 'terminal list':
     reply({ terminals: state.terminals, hostScope, totalCount: state.terminals.length, truncated: false });
     break;
+  case 'terminal send':
+    reply({ accepted: true });
+    break;
   case 'terminal close':
     state.terminals = state.terminals.filter((t) => `--terminal=${t.handle}` !== args[2]);
     state.agents = [];

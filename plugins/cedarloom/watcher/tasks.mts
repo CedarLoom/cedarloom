@@ -165,16 +165,20 @@ export function fold(events: Event[]): Task[] {
   });
 }
 
-// The events of file; a line that is no event (a write a crash cut off) is skipped.
-export function read(file: string): Event[] {
+// The values of a file of one JSON value per line (tasks.jsonl, choices.jsonl), none for a missing file; a line a crash cut off is skipped.
+export function rows<T>(file: string): Partial<T>[] {
   let text = '';
   try { text = readFileSync(file, 'utf8'); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; }
   return text.split('\n').flatMap((line) => {
-    let e: Partial<Event> | null;
-    try { e = JSON.parse(line) as Partial<Event> | null; } catch { return []; }
-    return e && typeof e.at === 'string' && !Number.isNaN(Date.parse(e.at)) && typeof e.repo === 'string' && ['queued', 'claimed', 'ended', 'closed'].includes(String(e.event)) ? [e as Event] : [];
+    let e: Partial<T> | null;
+    try { e = JSON.parse(line) as Partial<T> | null; } catch { return []; }
+    return e && typeof e === 'object' ? [e] : [];
   });
 }
+
+// The events of file; a line that is no event (a write a crash cut off) is skipped.
+export const read = (file: string): Event[] =>
+  rows<Event>(file).filter((e): e is Event => typeof e.at === 'string' && !Number.isNaN(Date.parse(e.at)) && typeof e.repo === 'string' && ['queued', 'claimed', 'ended', 'closed'].includes(String(e.event)));
 
 // The watcher's tasks.jsonl, as the watcher finds its state folder.
 export function tasksFile() {

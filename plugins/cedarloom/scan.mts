@@ -521,7 +521,7 @@ try {
     const { features, monitor, error } = hookSettings();
     // A config that cannot be resolved runs no scan, as the monitor hook records no session then.
     if (error !== undefined) throw new Refused(`the config could not be resolved: ${error.split('\n')[0]}`);
-    if (!monitor.scripts) throw new Refused('monitor.scripts is off: turn it on in the user config cedarloom.json with /cedarloom:setup config');
+    if (!monitor.scripts) throw new Refused('monitor.scripts is off: turn it on with cedarloom config set monitor.scripts true');
     await scan(args, features.scores);
   }
 } catch (error) {

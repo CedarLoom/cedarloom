@@ -1,7 +1,8 @@
 // Fails on stale docs, each finding with its file and line:
 // - a repository path in backticks in README.md, cli/README.md, docs/, site/docs/ or a plugin skill that names no tracked
 //   file or folder. A token counts as a repository path when its first folder is tracked at the repository root, beside the
-//   file, or (in a plugin) at the plugin's root; it holds when the whole path is tracked from one of them,
+//   file, or (in a plugin) at the plugin's root; it holds when the whole path is tracked from one of them. A path under .cedarloom/,
+//   the folder CedarLoom writes in a clone, is not checked,
 // - a command of the CLI's usage text that the command table of cli/README.md does not list, or a row there for a command
 //   the usage text does not have,
 // - a page in docs/ that no other tracked Markdown page links, by relative path or GitHub URL, and the site does not publish.
@@ -31,7 +32,7 @@ export function pathFindings(tracked, read) {
     const bases = ['', posix.dirname(file), ...(/^plugins\/[^/]+/.exec(file) ?? [])];
     return [...prose(linesOf(read(file)))].flatMap(([line, text]) => [...text.matchAll(/`([^`\s]+)`/g)].flatMap(([, token]) => {
       const path = pathOf(token);
-      if (!PATH.test(path) || ELSEWHERE.has(path)) return [];
+      if (!PATH.test(path) || ELSEWHERE.has(path) || path.startsWith('.cedarloom/')) return [];
       const at = bases.map((base) => posix.join(base, path).replace(/\/$/, ''));
       if (!bases.some((base) => folders.has(posix.join(base, path.split('/')[0]))) || at.some(exists)) return [];
       return [`${file}:${line}: \`${path}\` names no tracked file or folder`];
