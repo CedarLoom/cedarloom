@@ -36,7 +36,8 @@ export type InteractiveProvider = Common & { worker: false };
 // end at the agent's usage limit, read from its own JSON output, with the reset time it names (ms, null when it names none); null for
 // any other end; at: when the output was last written. readUsage: the agent's usage reading, which never throws. refuseBranchHooks
 // and refuseUntrustedHooks throw where a worker on the agent would run hooks of the branch or the main checkout (branch: its worktree,
-// or its commit and a git ls-tree -z lister; main: the main checkout), or would run without the CedarLoom hooks.
+// or its commit and a git ls-tree -z lister; main: the main checkout), or would run without the CedarLoom hooks. refuseHooksOff
+// throws where a worker started with the agent's flags would run without the CedarLoom hooks.
 export type WorkerProvider = Common & {
   worker: true;
   flags: (w: Worker) => string[];
@@ -46,6 +47,7 @@ export type WorkerProvider = Common & {
   readUsage: (now: number) => Promise<AgentUsage>;
   refuseBranchHooks: (branch: string | { commit: string; lsTree: (tree: string) => string }, main: string) => void;
   refuseUntrustedHooks?: () => void;
+  refuseHooksOff?: () => void;
 };
 
 const PROVIDERS: { [A in Agent]: A extends WorkerAgent ? WorkerProvider : InteractiveProvider } = { claude, codex, antigravity, opencode };

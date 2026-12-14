@@ -182,7 +182,7 @@ function main() {
   } catch (e) {
     // Text from git or the worker could steer the terminal: control characters go.
     console.error(String((e as Error).message).replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, '?'));
-    process.exitCode = 2;
+    process.exitCode = (e as { refused?: unknown }).refused ? 3 : 2;
   }
 }
 

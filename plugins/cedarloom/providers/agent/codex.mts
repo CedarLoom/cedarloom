@@ -4,7 +4,9 @@
 // server's model/list, hidden models included, page by page; the server answers only while its stdin stays open.
 // Whether Codex runs every CedarLoom hook: the plugin's hooks are on and trusted for its folder as it is now. Orca starts Codex
 // without --dangerously-bypass-hook-trust, and Codex skips an untrusted hook and runs the tool call anyway, the GitHub guard's too:
-// its start refuses a Codex worker unless this holds. `cedarloom config compare` runs this script for its hooks row.
+// its start refuses a Codex worker unless this holds. The plain and terminal providers start Codex with that flag, which runs every
+// enabled hook without stored trust: they refuse a Codex worker only while the hooks are off. `cedarloom config compare` runs this
+// script for its hooks row.
 // Usage: node codex.mts: prints {"trusted": true|false|null, "fix": "..."} for CODEX_HOME, else ~/.codex.
 import { spawn } from 'node:child_process';
 import { closeSync, constants, fstatSync, lstatSync, openSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
@@ -125,8 +127,10 @@ function pluginFolder(codexHome: string): string | undefined {
   return version === undefined ? undefined : join(cache, version);
 }
 
-// systemConfig: Codex's system config, whose features apply too.
-export function codexHooks(codexHome: string, systemConfig = '/etc/codex/config.toml'): Trust {
+// Whether Codex runs the CedarLoom hooks at all, stored trust aside: the plugin installed and enabled, its hooks file read, the hooks
+// and plugins features on and no CedarLoom hook disabled. A Trust where one fails, else the plugin folder, the hooks' state keys and
+// the config's tables. systemConfig: Codex's system config, whose features apply too.
+function hooksOn(codexHome: string, systemConfig: string): Trust | { folder: string; keys: string[]; tables: Map<string, Record<string, string>> } {
   const folder = pluginFolder(codexHome);
   if (folder === undefined) return { trusted: null, fix: `install the cedarloom plugin in Codex (no plugin folder in ${codexHome})` };
   let hooks: Record<string, { hooks?: unknown[] }[]> = {};
@@ -152,14 +156,32 @@ export function codexHooks(codexHome: string, systemConfig = '/etc/codex/config.
   }
   const tables = tomlTables(text);
   if (tables.get(`plugins."${ID}"`)?.['enabled'] !== 'true') return { trusted: false, fix: `set enabled = true under [plugins."${ID}"] in ${configFile}` };
+  // Codex skips a state entry whose value has another type, so enabled must be absent or a bare true.
+  if (!keys.every((k) => [undefined, 'true'].includes(tables.get(k)?.['enabled']))) return { trusted: false, fix: 'turn the CedarLoom hooks on in Codex: /hooks' };
+  return { folder, keys, tables };
+}
+
+// What to do before Codex runs the CedarLoom hooks in a worker started with --dangerously-bypass-hook-trust, which needs no stored
+// trust: empty when hooksOn holds.
+export function codexHooksOff(codexHome: string, systemConfig = '/etc/codex/config.toml'): string {
+  const on = hooksOn(codexHome, systemConfig);
+  return 'fix' in on ? on.fix : '';
+}
+
+// Whether Codex runs every CedarLoom hook without --dangerously-bypass-hook-trust: hooksOn holds and each hook is trusted for the
+// plugin folder as it is now.
+export function codexHooks(codexHome: string, systemConfig = '/etc/codex/config.toml'): Trust {
+  const on = hooksOn(codexHome, systemConfig);
+  if ('fix' in on) return on;
+  const { folder, keys, tables } = on;
   const content = fingerprint(folder);
   // A hook without trusted_content_hash counts as untrusted, though Codex may still trust it from an older record: this fails closed.
-  // Codex skips a state entry whose value has another type, so enabled must be absent or a bare true, the hashes strings.
+  // Codex skips a state entry whose value has another type, so the hashes must be strings.
   // shortcut: trusted_hash counts as any non-empty string, not against Codex's hash of the hook's TOML form, so a Codex update that
   // changes that form goes unseen; ask Codex (app-server hooks/list) if that misleads.
   const trusted = content !== null && keys.every((k) => {
     const state = tables.get(k) ?? {};
-    return /^".+"$/.test(state['trusted_hash'] ?? '') && state['trusted_content_hash'] === `"${content}"` && [undefined, 'true'].includes(state['enabled']);
+    return /^".+"$/.test(state['trusted_hash'] ?? '') && state['trusted_content_hash'] === `"${content}"`;
   });
   return trusted ? { trusted, fix: '' } : { trusted, fix: 'trust the CedarLoom hooks in Codex: /hooks' };
 }
@@ -319,6 +341,11 @@ export const codex = {
   },
   readUsage,
   refuseBranchHooks,
+  // Throws while Codex would run no CedarLoom hook, even with --dangerously-bypass-hook-trust.
+  refuseHooksOff: () => {
+    const fix = codexHooksOff(process.env['CODEX_HOME'] || join(homedir(), '.codex'));
+    if (fix) throw new Error(`a Codex worker would run without the CedarLoom hooks, the GitHub guard among them: ${fix}`);
+  },
   // Throws while Codex would skip a CedarLoom hook.
   refuseUntrustedHooks: () => {
     const { trusted, fix } = codexHooks(process.env['CODEX_HOME'] || join(homedir(), '.codex'));

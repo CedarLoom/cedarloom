@@ -137,6 +137,46 @@ test('codex trust: Orca refuses a Codex worker while a hook is untrusted, before
   }
 });
 
+test('codex hooks off: plain and terminal refuse a Codex worker with exit 3 while Codex would run no CedarLoom hook, and stale trust passes', { skip: systemConfig }, () => {
+  const root = mkdtempSync(join(tmpdir(), 'codex-off-'));
+  const origin = join(root, 'origin');
+  mkdirSync(origin);
+  initRepo(origin);
+  const repo = join(root, 'repo');
+  execFileSync('git', ['clone', '-q', origin, repo]);
+  writeFileSync(join(root, 'brief.md'), 'work');
+  const state = join(root, 'state');
+  const run = (provider, home, args) => spawnSync(process.execPath, [join(PROVIDERS, provider), ...args], { env: { ...process.env, XDG_STATE_HOME: state, CODEX_HOME: home }, encoding: 'utf8' });
+  const start = (provider, home, at = repo) => run(provider, home, ['start', '--host', 'codex', '--repo', at, '--branch', 'main', '--brief-file', join(root, 'brief.md'), '--permission-mode', 'auto', '--model', 'gpt-x']);
+  const featureOff = codexHome(['[features]\nhooks = false\n', PLUGIN, ...TRUST].join('\n')).home;
+  const hookOff = codexHome([PLUGIN, ...TRUST, '[hooks.state."cedarloom@cedarloom:hooks/codex.json:pre_tool_use:0:0"]\nenabled = false\n'].join('\n')).home;
+  for (const provider of ['plain.mts', 'terminal.mts']) {
+    const off = start(provider, featureOff);
+    assert.equal(off.status, 3, provider);
+    assert.match(off.stderr, /refused start: a Codex worker would run without the CedarLoom hooks.*codex features enable hooks/, provider);
+    const disabled = start(provider, hookOff);
+    assert.equal(disabled.status, 3, provider);
+    assert.match(disabled.stderr, /turn the CedarLoom hooks on in Codex: \/hooks/, provider);
+  }
+  assert.equal(execFileSync('git', ['-C', repo, 'worktree', 'list'], { encoding: 'utf8' }).trim().split('\n').length, 1);
+  // Stale trust (a file of the plugin changed since) with the hooks on passes this check: the start fails later, on its repository.
+  const stale = codexHome([PLUGIN, ...TRUST].join('\n'));
+  writeFileSync(join(stale.plugin, 'README.md'), 'x');
+  const later = start('plain.mts', stale.home, join(root, 'missing'));
+  assert.equal(later.status, 2);
+  assert.doesNotMatch(later.stderr, /CedarLoom hooks/);
+  // A continue is refused before anything of the old job moves.
+  const id = '00000000-0000-4000-8000-000000000000';
+  const job = join(state, 'cedarloom', 'session', 'plain', id);
+  mkdirSync(job, { recursive: true });
+  const record = JSON.stringify({ job: id, pid: 999_999_999, started: 'never', worktree: join(root, 'gone') });
+  writeFileSync(join(job, 'job.json'), record);
+  const again = run('plain.mts', featureOff, ['continue', id, '--host', 'codex', '--permission-mode', 'auto', '--model', 'gpt-x']);
+  assert.equal(again.status, 3);
+  assert.match(again.stderr, /CedarLoom hooks/);
+  assert.equal(readFileSync(join(job, 'job.json'), 'utf8'), record);
+});
+
 // A real Codex session on this machine's Codex home, its login and installed plugin: a temporary home would need a copy of the login,
 // whose token refresh could end the real one. It runs where the providers would start a Codex worker.
 const codex = (process.env.PATH ?? '').split(delimiter).filter(isAbsolute).map((d) => join(d, 'codex')).find((p) => existsSync(p));
