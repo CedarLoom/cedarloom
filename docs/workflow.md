@@ -45,7 +45,7 @@ The `research` skill starts a task as research, and the `spec` skill writes a sp
 Routine and elevated changes run five steps.
 
 1. **Classify**: the risk line.
-2. **Build**: the session builds the change and the callers, tests and docs it breaks, with a targeted check after each edit. It commits by the project's convention, else by [Conventional Commits 1.0.0](https://www.conventionalcommits.org/en/v1.0.0/).
+2. **Build**: the session builds the change and the callers, tests and docs it breaks, with a targeted check after each edit. It builds the best design it knows: a change too big for one pull request splits into several (data first, then view), never into a stopgap or a part left for later. When only a stopgap fits, it asks the owner first; a worker puts the split into its `question`. It commits by the project's convention, else by [Conventional Commits 1.0.0](https://www.conventionalcommits.org/en/v1.0.0/).
 3. **Review once**: each configured reviewer reviews the branch's diff ([Review loop](review-loop.md)).
 4. **Fix**: at most two fix rounds. A round fixes the real Blocking and Important findings, then each reviewer that raised one reviews the fix diff. Findings left after the last round follow [Left after the last round](review-loop.md#left-after-the-last-round).
 5. **Pull request**: the session runs the project's full gate once after the last edit, pushes and opens the pull request. The flow ends there: the [watcher](watcher.md)'s follow-ups own red CI and review threads, so no session waits on CI. Without a watcher on the repository, the session's report leaves them to the user.

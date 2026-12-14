@@ -41,7 +41,7 @@ Each finding has one entry: id (`<reviewer>-<n>`), file and line, severity, evid
 
 | Severity | Means |
 |---|---|
-| Blocking | wrong behavior, a security defect, data loss, an acceptance row unmet |
+| Blocking | wrong behavior, a security defect, data loss, an acceptance row unmet, a stopgap over a known better design or an asked-for part deferred without the owner's yes |
 | Important | a likely defect, or one of the kinds listed below |
 | Minor | style, naming |
 
