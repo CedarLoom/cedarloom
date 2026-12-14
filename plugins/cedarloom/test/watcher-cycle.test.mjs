@@ -39,15 +39,23 @@ const started = new Date(Date.now() - 3_600_000).toISOString();
 
 test('watcher: a job whose job folder is gone leaves jobs.json after its task event', () => {
   // A build worker, tracked by its branch, whose job folder in plain-adapter/ a clean-up removed.
-  const job = { job: '0b1c2d3e-4f50-4a6b-8c7d-9e0f1a2b3c4d', runtime: 'plain', repo: 'o/r', branch: 'fix/1-x', issue: 1, started: '2026-12-07T10:00:00Z' };
+  const job = { job: '0b1c2d3e-4f50-4a6b-8c7d-9e0f1a2b3c4d', runtime: 'plain', repo: 'o/r', branch: 'fix/1-x', issue: 1, started };
   // Its task keeps its end: it failed without a result, with no worktree to read tokens from.
-  assert.deepEqual(poll([job]), [{ event: 'ended', repo: 'o/r', issue: 1, pr: null, job: job.job, kind: 'build', start: job.started, exitAt: null, outcome: 'failed', runtime: 'plain', host: null, model: null, effort: null, tokens: 'unreadable', sessions: 'unreadable', calls: 'unreadable', reason: { class: 'no result', text: 'its job folder is gone' } }]);
+  assert.deepEqual(poll([job]), [{ event: 'ended', repo: 'o/r', issue: 1, pr: null, job: job.job, kind: 'build', start: job.started, exitAt: null, active: 60, waits: { owner: 0, limit: 0, unwatched: 0 }, outcome: 'failed', runtime: 'plain', host: null, model: null, effort: null, tokens: 'unreadable', sessions: 'unreadable', calls: 'unreadable', reason: { class: 'no result', text: 'its job folder is gone' } }]);
   assert.deepEqual(JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8')), []);
 });
 
 test('watcher: a scheduled run ended done writes its ended event with kind schedule', () => {
   const run = { job: 'r1', runtime: adapter, repo: 'o/r', branch: 'cedarloom/scout', schedule: 'scout', started, host: 'claude', model: 'sonnet' };
-  assert.deepEqual(poll([run]), [{ event: 'ended', repo: 'o/r', issue: null, pr: null, job: 'r1', kind: 'schedule', start: started, exitAt: null, outcome: null, runtime: 'other', host: 'claude', model: 'sonnet', effort: null, tokens: 'unreadable', sessions: 'unreadable', calls: 'unreadable' }]);
+  assert.deepEqual(poll([run]), [{ event: 'ended', repo: 'o/r', issue: null, pr: null, job: 'r1', kind: 'schedule', start: started, exitAt: null, active: 60, waits: { owner: 0, limit: 0, unwatched: 0 }, outcome: null, runtime: 'other', host: 'claude', model: 'sonnet', effort: null, tokens: 'unreadable', sessions: 'unreadable', calls: 'unreadable' }]);
+});
+
+test('watcher: ended active time: the ended event carries the active time and the waits per cause in minutes, overlaps counted once', () => {
+  const ago = (minutes) => new Date(Date.parse(started) + (60 - minutes) * 60_000).toISOString();
+  // It waited for an answer from 50 to 20 minutes ago, and no watcher ran from 30 to 10 minutes ago.
+  const waited = [{ cause: 'owner', from: ago(50), to: ago(20) }, { cause: 'unwatched', from: ago(30), to: ago(10) }];
+  const [event] = poll([{ job: 'w1', runtime: adapter, repo: 'o/r', branch: 'fix/1-x', issue: 1, started, waited }]);
+  assert.deepEqual([event.active, event.waits], [20, { owner: 30, limit: 0, unwatched: 20 }]);
 });
 
 test('watcher: ended names sessions of its worktree with their tokens', () => {
@@ -189,7 +197,7 @@ test('watcher: every brief names its limits: its stop time from its start and ho
   const { starts } = readyPoll([readyIssue(5)]);
   assert.match(starts[0].brief, /\n## Limits\n[\s\S]*15 minutes[\s\S]*`reason` in `\.cedarloom\/result\.json`[^\n]*\n$/);
   assert.doesNotMatch(starts[0].brief, /\d{4}-\d\d-\d\dT\d\d:\d\dZ/);
-  // A follow-up stops 2 hours after its start, a scheduled run after scheduleHours and never as stalled; the stop time drops the seconds.
+  // A follow-up stops 2 hours after its start at the earliest, a scheduled run after scheduleHours and never as stalled; the stop time drops the seconds.
   const start = Date.parse('2026-12-12T10:00:30Z');
   assert.match(limitsBlock({ followUp: true }, start, 8, {}), /2026-12-12T12:00Z/);
   const run = limitsBlock({ schedule: 'scout' }, start, 8, {});

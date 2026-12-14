@@ -40,16 +40,23 @@ test('watcher usage limit: a follow-up that stopped at the claude limit pauses c
   writeFileSync(join(dir, 'jobs.json'), JSON.stringify([{ job: 'old', runtime: adapter, repo: 'o/r', pr: 7, followUp: true, branch: 'feat/7-x', started, host: 'claude', role }]));
   const log = console.log;
   console.log = () => {};
+  const before = Date.now();
   try { cycle(memory()); } finally { console.log = log; }
+  const after = Date.now();
 
   assert.deepEqual(JSON.parse(readFileSync(join(dir, 'limits.json'), 'utf8')), { claude: '2099-12-03T14:00:00.000Z' });
   assert.ok(readFileSync(runs, 'utf8').split('\n').includes('continue old --host antigravity --permission-mode bypassPermissions --model gemini-3-pro-high'));
   const [job, ...more] = JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8'));
   // The new run names the CedarLoom version of the watcher that started it.
   const { version } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
-  assert.deepEqual([{ ...job, resumed: undefined }, more], [{ job: 'new', runtime: adapter, repo: 'o/r', pr: 7, followUp: true, branch: 'feat/7-x', started, host: 'antigravity', model: 'gemini-3-pro-high', role, first: 'old', resumed: undefined, worktree: '/w/new', version }, []]);
+  const { begun, waited, ...rest } = job;
+  assert.deepEqual([rest, more], [{ job: 'new', runtime: adapter, repo: 'o/r', pr: 7, followUp: true, branch: 'feat/7-x', started, host: 'antigravity', model: 'gemini-3-pro-high', role, first: 'old', worktree: '/w/new', version }, []]);
+  // Its limit wait began and ended in this poll, at its continue, where the new run's time starts.
+  const during = (time) => Date.parse(time) >= before && Date.parse(time) <= after;
+  assert.deepEqual(waited.map((w) => [w.cause, during(w.from), during(w.to)]), [['limit', true, true]]);
+  assert.ok(during(begun), begun);
   const [{ at, tokens, sessions, ...event }] = readFileSync(join(dir, 'tasks.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
-  assert.deepEqual(event, { event: 'ended', repo: 'o/r', issue: null, pr: 7, job: 'old', kind: 'follow-up', start: started, exitAt: null, outcome: 'limit', runtime: 'other', host: 'claude', model: null, effort: null, calls: 'unreadable' });
+  assert.deepEqual(event, { event: 'ended', repo: 'o/r', issue: null, pr: 7, job: 'old', kind: 'follow-up', start: started, exitAt: null, active: 0, waits: { owner: 0, limit: 0, unwatched: 0 }, outcome: 'limit', runtime: 'other', host: 'claude', model: null, effort: null, calls: 'unreadable' });
   assert.deepEqual(readFileSync(calls, 'utf8').split('\n').filter(Boolean), ['pr list -R o/r --state open --limit 200 --json number,headRefName,isCrossRepository']);
 });
 

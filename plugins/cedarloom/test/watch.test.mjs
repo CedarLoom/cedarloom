@@ -50,7 +50,7 @@ test('watch: the merge gate merges a green, clean pull request with merge on, an
   assert.deepEqual(sensitiveFiles(decision, [], []), decision);
 });
 
-test('watch: a head first seen green merges once it is still green 3 minutes later, and a new head starts the wait again', () => {
+test('watch: a head merges once it was first seen 3 minutes ago, and a new head starts the wait again', () => {
   const first = greenWait(undefined, 'a', 0);
   assert.deepEqual(first, { merges: false, green: { head: 'a', since: 0 } });
   const waits = greenWait(first.green, 'a', 179_000);
