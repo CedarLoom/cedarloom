@@ -14,8 +14,8 @@ const UNCONVERTED = [
   'plugins/cedarloom/watcher/merge-checks.mjs',
   'plugins/cedarloom/watcher/merge.mjs',
   'plugins/cedarloom/watcher/policy.mjs',
-  'plugins/cedarloom/pipeline/precheck.mjs',
-  'plugins/cedarloom/pipeline/thread.mjs',
+  'plugins/cedarloom/watcher/precheck.mjs',
+  'plugins/cedarloom/watcher/thread.mjs',
   'plugins/cedarloom/skills/setup/labels.mjs',
 ];
 

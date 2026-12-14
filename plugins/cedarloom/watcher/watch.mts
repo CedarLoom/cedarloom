@@ -4,8 +4,8 @@ import { fileURLToPath } from 'node:url';
 import { checkStates, FAILED, type Check } from './merge.mjs';
 import { ownerOnly, unsafe } from './merge-checks.mjs';
 import { OWNER_ONLY, OWNER_ONLY_NAMES, RATE_LIMIT } from './policy.mjs';
-import { trusts } from '../pipeline/precheck.mjs';
-import { AGENT_LINE, byAgent } from '../pipeline/thread.mjs';
+import { trusts } from './precheck.mjs';
+import { AGENT_LINE, byAgent } from './thread.mjs';
 import { CHECKS, CONTAINER, PUBLIC } from './alerts.mts';
 import type { OwnerAsk } from './order.mts';
 

@@ -2,7 +2,7 @@
 
 ## Context
 
-CedarLoom serves four hosts: Claude Code, Codex, Antigravity and OpenCode. Their hook events, tool names, commands and agent formats differ ([Hosts](../plugins.md#hosts)). Workers can run in several runtimes: headless, in a terminal window, or in apps such as Orca, T3 Code, Herdr and Paseo.
+CedarLoom serves four hosts: Claude Code, Codex, Antigravity and OpenCode. Their hook events, tool names, commands and agent formats differ ([Hosts](../plugins.md#hosts)). Workers can run in several runtimes: headless, in a terminal window, or in an app such as Orca.
 
 The rules, the workflow and the watcher are the same work on every host and runtime. Code or text that names one host or runtime ties that part to it.
 

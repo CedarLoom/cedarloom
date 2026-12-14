@@ -45,8 +45,8 @@ test('watch: the merge gate merges a green, clean pull request with merge on, an
     sensitiveFiles(['src/a.ts', '.github/workflows/ci.yml', 'pkg/AGENTS.md', 'cedarloom.json', 'infra/main.tf', 'docker-compose.yml', 'src/.Claude/settings.json'], ['infra'], []),
     ['.github/workflows/ci.yml', 'cedarloom.json', 'infra/main.tf', 'docker-compose.yml', 'src/.Claude/settings.json'],
   );
-  assert.deepEqual(sensitiveFiles(['plugins/cedarloom/pipeline/gate.mts', 'src/pipeline/x.ts', 'plugins/cedarloom/watcher/order.mts'], [], []), ['plugins/cedarloom/pipeline/gate.mts']);
-  const decision = ['plugins/cedarloom/watcher/policy.mjs', 'plugins/cedarloom/watcher/merge-checks.mjs', 'plugins/cedarloom/watcher/merge.mjs', 'plugins/cedarloom/watcher/delete-branch.mjs', 'plugins/cedarloom/watcher/ready.mts', 'plugins/cedarloom/pipeline/precheck.mjs', 'plugins/cedarloom/pipeline/thread.mjs'];
+  assert.deepEqual(sensitiveFiles(['plugins/cedarloom/hooks/github-guard/gate.mts', 'src/hooks/github-guard/x.ts', 'plugins/cedarloom/watcher/order.mts'], [], []), ['plugins/cedarloom/hooks/github-guard/gate.mts']);
+  const decision = ['plugins/cedarloom/watcher/policy.mjs', 'plugins/cedarloom/watcher/merge-checks.mjs', 'plugins/cedarloom/watcher/merge.mjs', 'plugins/cedarloom/watcher/delete-branch.mjs', 'plugins/cedarloom/watcher/ready.mts', 'plugins/cedarloom/watcher/precheck.mjs', 'plugins/cedarloom/watcher/thread.mjs'];
   assert.deepEqual(sensitiveFiles(decision, [], []), decision);
 });
 
