@@ -7,7 +7,7 @@
 // path it prints first, prints the gate's failing lines (those naming an error or a failure, else its last 40 lines) and exits with
 // the gate's exit code. Exit 2 on a usage error, a refused config, a failed git call or a program not on PATH.
 import { execFileSync, spawnSync, type SpawnSyncReturns } from 'node:child_process';
-import { closeSync, mkdtempSync, openSync, readFileSync } from 'node:fs';
+import { closeSync, fstatSync, mkdtempSync, openSync, readSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
@@ -21,6 +21,13 @@ const PASSED = /^\s*(?:\u2714|ok \d|PASS\b)/;
 const SHOWN_LINES = 100;
 const PRE_GATE_MS = 5 * 60_000;
 const GATE_MS = 60 * 60_000;
+
+// The whole file behind fd from its start: the gate moved the shared file position to its end.
+function written(fd: number): string {
+  const bytes = Buffer.alloc(fstatSync(fd).size);
+  for (let at = 0, n = 1; at < bytes.length && n > 0; at += n) n = readSync(fd, bytes, at, bytes.length - at, at);
+  return bytes.toString('utf8');
+}
 
 // A program on PATH, else a refusal; spawned by its file, never by its bare name.
 function found(name: string): string {
@@ -77,19 +84,20 @@ function main(): number {
   }
   const [command = '', ...args] = positionals;
   const log = join(mkdtempSync(join(tmpdir(), 'cedarloom-gate-')), 'gate.log');
-  const fd = openSync(log, 'wx');
+  // Read back through this descriptor, never by the path, which could name another file by then.
+  const fd = openSync(log, 'wx+');
   // Printed first, so a call stopped before the gate ends still names its log.
   console.log(`gate: log ${log}`);
   // A gate named by a path, such as ./gradlew, runs from the checkout; a bare name is looked up on PATH.
   const r = spawnSync(command.includes('/') ? command : found(command), args, { env: gitEnv(), stdio: ['ignore', fd, fd], timeout: GATE_MS, killSignal: 'SIGKILL', windowsHide: true });
-  closeSync(fd);
   const code = r.status ?? 1;
   if (code !== 0) {
-    const output = lines(readFileSync(log, 'utf8'));
+    const output = lines(written(fd));
     const failing = output.filter((line) => FAILING.test(line) && !PASSED.test(line));
     for (const line of (failing.length ? failing : output.slice(-40)).slice(0, SHOWN_LINES)) console.log(line);
     if (failing.length > SHOWN_LINES) console.log(`... ${failing.length - SHOWN_LINES} more failing lines in the log`);
   }
+  closeSync(fd);
   console.log(`gate: ${ended(r)}`);
   return code;
 }
