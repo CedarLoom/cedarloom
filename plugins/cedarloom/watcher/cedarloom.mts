@@ -45,7 +45,7 @@ import { judgeOf } from '../score.mts';
 import { kept, mergesSince, runBrief, runReport, RUNS, runTitle, scheduled, trigger, type Kept, type Run, type Schedules } from './schedules.mts';
 import { ANALYZE_AT, ANALYZE_REPO, analyzeBrief, analyzeDue, analyzes, draftBody, PLAN, skipped, toFile, type Cause, type OpenIssue } from './analyze.mts';
 import { folder as mishapFolder } from '../mishap.mts';
-import { adoptRed, brief, BYPASS, capDefault, FROM_BACKLOG, CAPPED, capStopped, changedOwners, codeOwners, conflicted, countLine, decide, failedStep, fenced, greenWait, held, heldThreads, infraReruns, isRed, labelComment, mergeComment, NEEDS_OWNER, NO_TRY, OUT_OF_TIME, PAUSED, POLL, QUESTION, questionComment, QUICK_MINUTES, rateGate, redBrief, releaseComment, reruns, reviewers, rulesetTeams, mergeHold, SESSION, sessionEnd, skipReason, staleSession, NOT_PASSED, pace, WORKTREE_MINUTES, stepLog, wantsReview, watchable, workerEnd, type Budget, type Decision, type DefaultHead, type Green, type Listed, type Pr, type RequiredReviewer, type RunJob, type StepLog, type Text, type Thread, type Trust, type WorkflowRun, type ComparedFile } from './watch.mts';
+import { adoptRed, brief, BYPASS, capDefault, LEFT_OPEN, FROM_BACKLOG, CAPPED, capStopped, changedOwners, codeOwners, conflicted, countLine, decide, failedStep, fenced, greenWait, held, heldThreads, infraReruns, isRed, labelComment, mergeComment, NEEDS_OWNER, NO_TRY, OUT_OF_TIME, PAUSED, POLL, QUESTION, questionComment, QUICK_MINUTES, rateGate, redBrief, releaseComment, reruns, reviewers, rulesetTeams, mergeHold, SESSION, sessionEnd, skipReason, staleSession, NOT_PASSED, pace, WORKTREE_MINUTES, stepLog, wantsReview, watchable, workerEnd, type Budget, type Decision, type DefaultHead, type Green, type Listed, type Pr, type RequiredReviewer, type RunJob, type StepLog, type Text, type Thread, type Trust, type WorkflowRun, type ComparedFile } from './watch.mts';
 
 // pr: its pull request, for a fix worker once it opened one; alerts: the alert keys a fix worker fixes; red: the red default branch
 // commit a fix worker fixes; issue: the owner issue of the failed fix job a fix worker retries, a red fix worker's owner issue, or the
@@ -732,11 +732,11 @@ const MAIN_RED = 'Main red at';
 type RedState = { paused: true } | { none: string } | { adopted: number } | { branch: string; pr?: number; end?: { question: string | null; reason: string | null } };
 function redText(repo: string, oid: string, state: RedState) {
   const quote = (text: string) => text.split(/\r?\n/).map((l) => `> ${l}`).join('\n');
-  const rules = 'merges on green by the usual rules, unless it changes a sensitive path, weakens a test or its worker labels it `needs-owner` as critical';
+  const rules = 'merges on green by the usual rules, unless a merge check of its `ownerAsk` level holds it or its worker labels it `needs-owner` as critical';
   let what: string;
   if ('paused' in state) what = 'The repository is paused (`watch.paused`), so no fix worker starts: fix it yourself.';
   else if ('none' in state) what = `No fix worker can start (${state.none}): fix it yourself.`;
-  else if ('adopted' in state) what = `The watcher adopted #${state.adopted} as the fix, so no fix worker starts. It passes the red hold and merges by the usual rules, unless it changes a sensitive path, weakens a test or has \`needs-owner\`. If it fails a check or closes, a fix worker starts.`;
+  else if ('adopted' in state) what = `The watcher adopted #${state.adopted} as the fix, so no fix worker starts. It passes the red hold and merges by the usual rules, unless a merge check of its \`ownerAsk\` level holds it or it has \`needs-owner\`. If it fails a check or closes, a fix worker starts.`;
   else if (state.end) {
     const said = state.end.question ? `\n\nIts question:\n\n${quote(state.end.question)}` : state.end.reason ? `\n\nIts reason:\n\n${quote(state.end.reason)}` : '';
     what = `The CedarLoom fix worker on the branch \`${state.branch}\` ended without a pull request, and no other starts for this commit. While it stays red, fix it yourself.${said}`;
@@ -1474,8 +1474,8 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
       const newest = poll.jobs.findLast((j) => ofRepo(j) && j.pr === pr.number);
       const owner = newest?.handled && newest.capped !== undefined ? capOf(poll.caps, newest, poll.jobs) : null;
       const capRaised = owner !== null && newest?.capped !== undefined && applied(owner, newest.caps ?? {}, onOf(cfg.caps))[newest.capped.metric] !== newest.capped.cap;
-      // At bypass, the newest follow-up that carried trusted text ran out of time and took the default (decide).
-      const redo = cfg.ownerAsk === 'bypass' && newest?.handled === true && newest.outOfTime === true && newest.requested === true && !pr.labels.some((l) => l.name.toLowerCase() === NEEDS_OWNER);
+      // At bypass, the newest follow-up that carried trusted text ran out of time and took the default (decide): its start head's date.
+      const redo = cfg.ownerAsk === 'bypass' && newest?.head !== undefined && newest?.handled === true && newest.outOfTime === true && newest.requested === true && !pr.labels.some((l) => l.name.toLowerCase() === NEEDS_OWNER);
       const state = JSON.stringify([capRaised, redo, pr.updatedAt, pr.mergeable, pr.mergeStateStatus, pr.reviewDecision, pr.statusCheckRollup, defaultHead?.oid, cfg.resumeOnReply, cfg.trustedAuthors, running, waits]);
       const skipped = held(pr, running, waits, cfg.resumeOnReply, mergers) ?? (quiet?.state === state ? quiet.reason : null);
       let d: Decision;
@@ -1489,6 +1489,7 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
         all = texts(repo, pr.number);
         const trust: Trust = { writes, trustedAuthors: cfg.trustedAuthors };
         const headDate = commitDate(repo, pr.headRefOid);
+        const started = redo && newest?.head !== undefined ? commitDate(repo, newest.head) : undefined;
         // The label events, oldest first: when cl:session was last removed, and when needs-owner was last added and removed.
         const last = labelTimes(repo, pr.number);
         const needsOwner = { labelled: last('labeled', NEEDS_OWNER), unlabelled: last('unlabeled', NEEDS_OWNER) };
@@ -1500,7 +1501,7 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
           job.closesIssue = true;
           if (added) log(`${at}: ${added}`);
         }
-        d = decide(pr, { threads: () => reviewThreads(repo, pr.number), unsigned, texts: all, trust, headDate, sessionEnd: sessionEnd(all, poll.self ?? '', last('labeled', SESSION), last('unlabeled', SESSION), last('unlabeled', SESSION, last('labeled', SESSION))), running, waiting: waits, needsOwner, resume: cfg.resumeOnReply, merge: cfg.merge, paused, defaultBranch: base, defaultHead, redFixes, adoptedRed, self: poll.self ?? '', codeOwners: owners, capRaised, redo, ownerAsk: cfg.ownerAsk ?? 'strict' });
+        d = decide(pr, { threads: () => reviewThreads(repo, pr.number), unsigned, texts: all, trust, headDate, sessionEnd: sessionEnd(all, poll.self ?? '', last('labeled', SESSION), last('unlabeled', SESSION), last('unlabeled', SESSION, last('labeled', SESSION))), running, waiting: waits, needsOwner, resume: cfg.resumeOnReply, merge: cfg.merge, paused, defaultBranch: base, defaultHead, redFixes, adoptedRed, self: poll.self ?? '', codeOwners: owners, capRaised, redo: started, ownerAsk: cfg.ownerAsk ?? 'strict' });
       }
       // null: the start order logs it (startAll).
       let line: string | null = `${d.action}: ${'reason' in d ? d.reason : d.reasons.join('; ')}`;
@@ -1611,7 +1612,7 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
       }
       keep(poll.green, at, wait.green);
       if (d.action !== 'skip' && !line?.startsWith('merged ')) poll.handled.push(pr.url);
-      if (d.action === 'skip' && pr.labels.some((l) => l.name.toLowerCase() === NEEDS_OWNER)) poll.unanswered.set(at, { state, reason: d.reason });
+      if ((d.action === 'skip' && pr.labels.some((l) => l.name.toLowerCase() === NEEDS_OWNER)) || (d.action === 'wait' && d.reason.startsWith(LEFT_OPEN))) poll.unanswered.set(at, { state, reason: d.reason });
       else poll.unanswered.delete(at);
       if (line !== null) note(poll, at, line);
     } catch (e) {
@@ -2220,7 +2221,7 @@ function toOwner(repo: string, n: number, why: string | null, ready: string, que
   if (bypass && why !== null) {
     const posts = lines<{ author: string | null; body: string | null; at: string }>('api', `repos/${repo}/issues/${n}/comments`, '--paginate', '--jq', '.[] | {author: .user.login, body, at: .created_at}');
     const said = posts.some((p) => p.author?.toLowerCase() === bypass.self.toLowerCase() && byAgent(p.body ?? '') && p.body?.startsWith(BYPASS) && Date.parse(p.at) >= Date.parse(bypass.since));
-    if (!said) ghRun(['issue', 'comment', String(n), '-R', repo, '--body-file', '-'], agentPost(`${BYPASS} leaving the issue open instead of asking: ${why}. No worker starts it again on its own: to retry, ${queued ? 'queue it again' : `add \`${ready}\` again`}; to take it yourself, add \`${NEEDS_OWNER}\`.${quoted}`));
+    if (!said) ghRun(['issue', 'comment', String(n), '-R', repo, '--body-file', '-'], agentPost(`${BYPASS} leaving the issue open instead of asking: ${why}. No worker starts it again on its own: to retry, add \`${ready}\` again; to take it yourself, add \`${NEEDS_OWNER}\`.${quoted}`));
     return;
   }
   const retry = queued ? ': it stays queued' : ` and add \`${ready}\` again`;
@@ -2270,7 +2271,7 @@ function retryOnce(job: Job, why: string, ask: OwnerAsk, self: string): boolean 
   if (posts.some((p) => p.author?.toLowerCase() === self.toLowerCase() && byAgent(p.body ?? '') && p.body?.startsWith(RETRY))) return false;
   dropLabel(job.repo, job.issue, SESSION);
   if (!job.queued) addLabel(job.repo, job.issue, job.ready);
-  ghRun(['issue', 'comment', String(job.issue), '-R', job.repo, '--body-file', '-'], agentPost(`${RETRY} its CedarLoom worker ${why} without a pull request. By \`ownerAsk\` ${ask}, CedarLoom takes the default in place of asking you: one more worker, ${headOf(job) ? `${RETRY_BRANCH} \`${job.branch}\` where this one pushed it` : 'from the default branch, as this one pushed nothing'}. If that one fails too, the issue waits for you. To stop the retry, add \`${NEEDS_OWNER}\`.`));
+  ghRun(['issue', 'comment', String(job.issue), '-R', job.repo, '--body-file', '-'], agentPost(`${RETRY} its CedarLoom worker ${why} without a pull request. By \`ownerAsk\` ${ask}, CedarLoom takes the default in place of asking you: one more worker, ${headOf(job) ? `${RETRY_BRANCH} \`${job.branch}\` where this one pushed it` : 'from the default branch, as this one pushed nothing'}. If that one fails too, the issue ${ask === 'bypass' && !job.queued ? 'stays open with no worker on it' : 'waits for you'}. To stop the retry, add \`${NEEDS_OWNER}\`.`));
   return true;
 }
 
@@ -3416,7 +3417,8 @@ function status() {
   try { text = readFileSync(log, 'utf8'); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') console.error(`${log} not read, no runs: ${message(e)}`); }
   const sup = w?.supervisor;
   let bypass = false;
-  try { bypass = loader([]).ownerAsk === 'bypass'; } catch (e) { console.error(`config not read, no ownerAsk: ${message(e)}`); }
+  // The user config alone: a refused project config of the folder status runs in must not hide it.
+  try { bypass = loader(['--repository', '-'], '{}').ownerAsk === 'bypass'; } catch (e) { console.error(`config not read, no ownerAsk: ${message(e)}`); }
   return {
     running: running !== null, ...(running ? { pid: running.pid } : {}), ...(ended === undefined || running ? {} : { ended }), polled: w?.polled ?? null, scopes: w?.scopes ?? [], log,
     started: isUp(w) ? w.at ?? null : null, supervisor: isUp(sup) ? { pid: sup.pid, started: sup.at ?? null } : null, runs: runsOf(text, Date.now(), isUp(w)),

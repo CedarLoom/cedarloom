@@ -65,6 +65,8 @@ const ANSWERED = 'CedarLoom resolves the review bot threads a follow-up answered
 export const BYPASS = 'CedarLoom bypass: took';
 const MORE = `${BYPASS} one more follow-up instead of asking`;
 const OPEN = `${BYPASS} leaving it open instead of asking at`;
+// The reason of decide's wait for a pull request bypass leaves open, which the caller caches as a needs-owner skip.
+export const LEFT_OPEN = 'left open by ownerAsk bypass:';
 // The comment of a worker that ran out of time on a pull request, which sets needs-owner, or keeps one already on for that reason.
 export const OUT_OF_TIME = 'The CedarLoom worker on this pull request ran out of time';
 // The limit of a worker stopped past its usage cap, as the out-of-time comment names it in brackets after OUT_OF_TIME.
@@ -428,7 +430,7 @@ export function redBrief({ repo, base, oid, branch, issue, workflow }: { repo: s
 // strict, review bot threads a follow-up answered are resolved once per head. At bypass a pull request without needs-owner never gets
 // it here: a safety stop gets one more follow-up, and what would go to the owner after it leaves the pull request open (no merge
 // while it holds), said once per head.
-export function decide(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boolean; texts: Text[]; trust: Trust; headDate: string; sessionEnd: string | null; running: boolean; waiting: boolean; needsOwner: NeedsOwner; resume: boolean; merge: boolean; paused: boolean; defaultBranch: string; defaultHead: DefaultHead | null; redFixes: string[]; adoptedRed?: number | null | undefined; self: string; codeOwners: string[]; capRaised?: boolean; redo?: boolean; ownerAsk?: OwnerAsk }): Decision {
+export function decide(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boolean; texts: Text[]; trust: Trust; headDate: string; sessionEnd: string | null; running: boolean; waiting: boolean; needsOwner: NeedsOwner; resume: boolean; merge: boolean; paused: boolean; defaultBranch: string; defaultHead: DefaultHead | null; redFixes: string[]; adoptedRed?: number | null | undefined; self: string; codeOwners: string[]; capRaised?: boolean; redo?: string | undefined; ownerAsk?: OwnerAsk }): Decision {
   const skipped = held(pr, c.running, c.waiting, c.resume, [c.self, ...c.trust.trustedAuthors, ...c.codeOwners]);
   if (skipped) return { action: 'skip', reason: skipped };
   const kept = followUps(c.texts, c.trust, c.self);
@@ -446,7 +448,7 @@ export function decide(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boo
   const bypass = ask === 'bypass';
   const open = (why: string): Decision => {
     const said = lastPost(c.texts, c.self, `${OPEN} ${pr.headRefOid}`);
-    return { action: 'wait', reason: `left open by ownerAsk bypass: ${why}`, ...(said ? {} : { comment: `${OPEN} ${pr.headRefOid}: ${why}. It gets no \`${NEEDS_OWNER}\` and no follow-up for that, and merges by its usual rules once nothing holds it. To take it yourself, add \`${NEEDS_OWNER}\`.` }) };
+    return { action: 'wait', reason: `${LEFT_OPEN} ${why}`, ...(said ? {} : { comment: `${OPEN} ${pr.headRefOid}: ${why}. It gets no \`${NEEDS_OWNER}\` and no follow-up for that, and merges by its usual rules once nothing holds it. To take it yourself, add \`${NEEDS_OWNER}\`.` }) };
   };
   // Only a reply's follow-up goes past a worker that waits for an answer, and it stops that worker.
   if (c.running && !(answer.length && counted.length < MAX_FOLLOW_UPS)) return { action: 'skip', reason: waits };
@@ -465,10 +467,11 @@ export function decide(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boo
   const merged = conflicts.some((t) => !(Date.parse(t.at) <= session));
   // After a cap raise (capRaised: the newest worker on the pull request stopped past its usage cap, and the owner's cap differs) the
   // stopped follow-up's count is no baseline: its text goes to the follow-up that goes on. So at bypass after the newest follow-up,
-  // which carried trusted text, ran out of time (redo): no needs-owner made the owner look, so its text goes on too.
+  // which carried trusted text, ran out of time (redo: the commit date of the head it started on, the baseline in place of the head's,
+  // which its own push may have moved past the text): no needs-owner made the owner look, so its text goes on too.
   const raised = c.capRaised === true;
-  const answered = raised || c.redo === true ? counted.slice(0, -1) : counted;
-  const baseline = Math.max(...(answered.length ? answered : merged ? [] : [Date.parse(c.headDate)]), session);
+  const answered = raised || c.redo !== undefined ? counted.slice(0, -1) : counted;
+  const baseline = Math.max(...(answered.length ? answered : merged ? [] : [Date.parse(c.redo ?? c.headDate)]), session);
   const requested = requests(c.texts, c.trust, baseline, answered.length > 0);
   const asked = answer.length ? c.texts.filter((t) => requested.includes(t) || answer.includes(t)) : requested;
   // Minor review bot text starts nothing itself, but goes to the follow-up another reason starts (asked).
@@ -551,7 +554,7 @@ export function decide(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boo
     // Above strict, threads a follow-up answered with a reason, each by the watcher's login, are resolved: the default taken in place
     // of the owner's look, once per head, so a thread reopened after it goes to the owner.
     const answered = left && !owner && ask !== 'strict' && threads.every((t) => t.answeredBy?.toLowerCase() === c.self.toLowerCase()) && !lastPost(c.texts, c.self, `${ANSWERED} ${pr.headRefOid}`);
-    if (answered) return { action: 'resolve', reason: `${left}, each answered by a follow-up: resolved by ownerAsk ${ask}`, threads: threads.map((t) => t.id), comment: `${ANSWERED} ${pr.headRefOid}: ${left}, and a follow-up answered each with a fix or a reason. By \`ownerAsk\` ${ask}, CedarLoom takes the default and resolves them now in place of asking you; the pull request merges by its usual rules once green. To look first, add \`${NEEDS_OWNER}\`; a thread still open at this head, as after a failed resolve, or reopened goes to you.\n\n${threads.map((t) => `- ${t.url}`).join('\n')}` };
+    if (answered) return { action: 'resolve', reason: `${left}, each answered by a follow-up: resolved by ownerAsk ${ask}`, threads: threads.map((t) => t.id), comment: `${ANSWERED} ${pr.headRefOid}: ${left}, and a follow-up answered each with a fix or a reason. By \`ownerAsk\` ${ask}, CedarLoom takes the default and resolves them now in place of asking you; the pull request merges by its usual rules once green. To look first, add \`${NEEDS_OWNER}\`; a thread still open at this head, as after a failed resolve, or reopened ${bypass ? 'keeps it open' : 'goes to you'}.\n\n${threads.map((t) => `- ${t.url}`).join('\n')}` };
     if (left) return owner ? hold(`${waits}: ${left}`) : bypass ? open(left) : { action: 'needs-owner', reason: left, comment: `${THREADS_LEFT} ${pr.headRefOid}: ${left}. ${STOP} CedarLoom removes \`${NEEDS_OWNER}\` once no review thread is open, the checks are green and the head has moved.` };
     if (c.paused) return { action: 'wait', reason: `${PAUSED}, no follow-up for ${threads.length} unresolved ${onHead}` };
     // Counted, so it answers the minor review bot text too.

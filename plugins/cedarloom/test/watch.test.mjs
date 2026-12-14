@@ -204,11 +204,16 @@ test('watch: ownerAsk bypass takes one more follow-up at a safety stop, then lea
   const person = { id: 'PRRT_2', comment: '42', bot: false, author: 'collab', path: 'src/a.ts', line: 1, outdated: false, url: 'https://github.com/o/r/pull/7#discussion_r2', body: 'why?', answeredBy: null };
   assert.equal(decide(blocked, ctx({ threads: () => [person], ...bypass })).action, 'wait');
   assert.equal(decide(blocked, ctx({ threads: () => [person], ownerAsk: 'auto' })).action, 'needs-owner');
-  // A follow-up that carried a person's request and ran out of time (redo): the request goes to the next follow-up, not to the merge.
+  // A follow-up that carried a person's request and ran out of time (redo, its start head's date): the request goes to the next
+  // follow-up, not to the merge, also when it was the first and its push moved the head past the request.
   const asked = [count(1), say('collab', 'COLLABORATOR', 'rename foo', '2026-12-01T11:30:00Z'), count(2)];
   assert.equal(decide(pr(), ctx({ texts: asked, ...bypass })).action, 'merge');
-  const redo = decide(pr(), ctx({ texts: asked, redo: true, ...bypass }));
+  const redo = decide(pr(), ctx({ texts: asked, redo: '2026-12-01T09:00:00Z', ...bypass }));
   assert.deepEqual([redo.action, redo.n, redo.texts.map((t) => t.body)], ['follow-up', 3, ['rename foo']]);
+  const first = [say('collab', 'COLLABORATOR', 'rename foo', '2026-12-01T10:30:00Z'), count(1)];
+  const pushed = { headDate: '2026-12-01T11:45:00Z', ...bypass };
+  assert.equal(decide(pr(), ctx({ texts: first, ...pushed })).action, 'merge');
+  assert.deepEqual(decide(pr(), ctx({ texts: first, redo: '2026-12-01T09:00:00Z', ...pushed })).texts.map((t) => t.body), ['rename foo']);
   // A capped worker's pull request takes the default with a red check too, never over needs-owner.
   assert.deepEqual([capDefault('bypass', pr(red)), capDefault('auto', pr(red)), capDefault('bypass', pr({ labels: [{ name: 'needs-owner' }] }))], [true, false, false]);
   // The config's sensitive paths and weakened tests merge at bypass; the built-in owner-only paths and an unread comparison do not.
