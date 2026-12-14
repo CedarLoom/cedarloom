@@ -156,6 +156,10 @@ const CAPS = join(DIR, 'caps.json');
 // notes.json: the newest line this watcher logged of each key (Note) since it started; owner.json: why the watcher labelled each pull
 // request needs-owner (Owned), by key(repo, n). The cedarloom command's overview reads both.
 const NOTES = join(DIR, 'notes.json'), OWNED = join(DIR, 'owner.json');
+// pulls.json: per watched repository its poll time and config, and per open pull request (owner/repo#n) its gh pr list fields with
+// updatedAt, written after each poll; cedarloom todo reads it while younger than two polls.
+// run-heads.json: the head repository of each GitHub Actions run by run id, kept 30 days, shared with cedarloom todo.
+const PULLS = join(DIR, 'pulls.json'), RUN_HEADS = join(DIR, 'run-heads.json');
 const JOBS = join(DIR, 'jobs.json'), WATCHER = join(DIR, 'watcher.json'), ALERTS = join(DIR, 'alerts.json'), SCHEDULES = join(DIR, 'schedules.json'), TASKS = join(DIR, 'tasks.jsonl'), CHOICES = join(DIR, 'choices.jsonl');
 const DATA = process.env['XDG_DATA_HOME'];
 const CLONES = join(DATA && isAbsolute(DATA) ? DATA : join(homedir(), '.local', 'share'), 'cedarloom', 'clones');
@@ -654,14 +658,37 @@ function startWorker(clone: string, text: string, job: Omit<Job, 'job' | 'starte
 }
 
 // The head repository (owner/name) of each run of a watched repository read so far, by run id: it never changes.
+// Shared with cedarloom todo through run-heads.json, which keeps entries for 30 days.
+const RUN_HEADS_KEPT = 30 * 24 * HOUR;
+const REPO = /^[A-Za-z0-9][A-Za-z0-9-]*\/(?!\.\.?$)[A-Za-z0-9._-]+$/;
+type RunHead = { repo: string; at: string };
 const runHeads = new Map<number, string>();
+function readRunHeads(): Map<number, RunHead> {
+  let doc: unknown = {};
+  try { doc = JSON.parse(readFileSync(RUN_HEADS, 'utf8')); } catch { /* none yet, or written again below */ }
+  const since = Date.now() - RUN_HEADS_KEPT;
+  const entries = doc && typeof doc === 'object' && !Array.isArray(doc) ? Object.entries(doc as Record<string, unknown>) : [];
+  return new Map(entries.flatMap(([id, e]): [number, RunHead][] => {
+    if (!(Number(id) > 0) || !e || typeof e !== 'object' || Array.isArray(e)) return [];
+    const { repo, at } = e as Record<string, unknown>;
+    return typeof repo === 'string' && (repo === '' || REPO.test(repo)) && typeof at === 'string' && Date.parse(at) > since ? [[Number(id), { repo, at }]] : [];
+  }));
+}
 // The head repository of repo's run id, '' for one whose head repository was deleted; null while it cannot be read.
 function runHead(repo: string, id: number): string | null {
   const known = runHeads.get(id);
   if (known !== undefined) return known;
+  const stored = readRunHeads();
+  const kept = stored.get(id)?.repo;
+  if (kept !== undefined) {
+    runHeads.set(id, kept);
+    return kept;
+  }
   try {
     const head = gh('api', `repos/${repo}/actions/runs/${id}`, '--jq', '.head_repository.full_name // ""').trim();
     runHeads.set(id, head);
+    stored.set(id, { repo: head, at: new Date().toISOString() });
+    try { writeJson(RUN_HEADS, Object.fromEntries(stored)); } catch (e) { log(`run-heads.json not written: ${message(e)}`, 'warn'); }
     return head;
   } catch { return null; }
 }
@@ -1224,8 +1251,11 @@ function requestReviews(repo: string, pr: Pr, codeowners: { text: string } | und
 // routed() takes off each host's room.
 // handled: the URLs of the open pull requests this cycle did not skip or merge, or failed to read, which the change probe reads
 // (events.mts).
-// caps: the owner's caps this poll read (caps.mts). begun: when this poll began.
-type Poll = Memory & { begun: number; cfg: Config; jobs: Job[]; caps: Caps; running: Set<string>; waiting: Map<string, Job>; aside: Map<string, Job>; merging: Set<string>; redWaits: Set<string>; starts: Queuing[]; hostWaits: Set<string>; committed: Map<string, Priority | null>; queued: Map<string, Queued[]>; started: Partial<Record<WorkerAgent, number>>; handled: string[] };
+// Per repository in pulls.json: when it was polled and, when its config was read, the fields cedarloom todo reads of it.
+type PolledEntry = { polled: string; merge?: boolean; sensitivePaths?: string[]; ownerAsk?: OwnerAsk | null };
+type PolledRepo = PolledEntry & { repo: string; prs: Pr[] };
+// caps: the owner's caps this poll read (caps.mts). begun: when this poll began. pulls: each repository read this poll, for pulls.json.
+type Poll = Memory & { begun: number; cfg: Config; jobs: Job[]; caps: Caps; running: Set<string>; waiting: Map<string, Job>; aside: Map<string, Job>; merging: Set<string>; redWaits: Set<string>; starts: Queuing[]; hostWaits: Set<string>; committed: Map<string, Priority | null>; queued: Map<string, Queued[]>; started: Partial<Record<WorkerAgent, number>>; handled: string[]; pulls: Map<string, PolledRepo> };
 // An issue the owner's queue starts this poll, as pollIssues reads an issue, with the position of its queue entry.
 type Queued = { number: number; title: string; labels: { name: string }[]; createdAt: string; updatedAt: string; body: string; queued: number };
 // A start for startAll: tier, age and queued as order.mts reads them; at, its log key; number and title, of its issue or pull request
@@ -1445,7 +1475,7 @@ function watched(cfg: Config, memory: Memory): [string, string | undefined][] {
 function pollRepo(repo: string, path: string | undefined, poll: Poll) {
   // By this poll's count of them (readHeads): none costs no call, and a list of the count plus 10 one GraphQL point up to 49 asked, where 100 cost three
   // (GitHub prices a list by the number it asks for). A list the count leaves full, or one without a count, is read up to 200.
-  const list = (limit: number) => JSON.parse(gh('pr', 'list', '-R', repo, '--state', 'open', '--limit', String(limit), '--json', 'number,url,title,author,headRefName,headRefOid,baseRefName,isDraft,isCrossRepository,labels,mergeable,mergeStateStatus,reviewDecision,statusCheckRollup,createdAt,updatedAt')) as Pr[];
+  const list = (limit: number) => JSON.parse(gh('pr', 'list', '-R', repo, '--state', 'open', '--limit', String(limit), '--json', 'number,url,title,author,headRefName,headRefOid,baseRefName,isDraft,isCrossRepository,labels,mergeable,mergeStateStatus,reviewDecision,statusCheckRollup,createdAt,updatedAt,files,changedFiles')) as Pr[];
   const count = poll.open?.get(repo.toLowerCase());
   const limit = count === undefined ? 200 : Math.min(200, count + 10);
   let prs = count === 0 ? [] : list(limit);
@@ -1486,6 +1516,7 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
   if (!read) {
     if (!poll.empty.has(repo.toLowerCase())) log(`${repo}: no commits yet, skipped`);
     poll.empty.add(repo.toLowerCase());
+    poll.pulls.set(repo.toLowerCase(), { repo, polled: new Date().toISOString(), prs: [] });
     return;
   }
   const { base, defaultHead, history, codeowners, cfg } = read;
@@ -1568,8 +1599,9 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
       return poll.sessionSeen.has(k) ? Date.now() : undefined;
     }
   };
-  // Whether a merge of this repository ran this poll, which moved the base.
+  // Whether a merge of this repository ran this poll, which moved the base; mergedNumbers leaves merged pull requests out of pulls.json.
   let merged = false;
+  const mergedNumbers = new Set<number>();
   for (const pr of prs) {
     // After a rate limit the rest of this poll leaves GitHub alone: the next poll reads the repository again.
     if (ghRun.paused()) throw new Error(`GitHub calls paused ${ghRun.why()}, the rest of this repository waits for the next poll`);
@@ -1601,12 +1633,17 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
       const skipped = held(pr, running, waits, cfg.resumeOnReply, mergers) ?? (quiet?.state === state ? quiet.reason : null);
       let d: Decision;
       let all: Text[] = [];
-      if (skipped) d = { action: 'skip', reason: skipped };
-      else {
+      if (skipped) {
+        d = { action: 'skip', reason: skipped };
+        // Populate run-heads.json for skipped non-fork pull requests that cedarloom todo may read (release-please, needs-owner, outsiders),
+        // without mutating pr.statusCheckRollup.
+        if (!pr.isCrossRepository && !pr.labels.some((l) => l.name.toLowerCase() === SESSION) && (!pr.isDraft || pr.labels.some((l) => l.name.toLowerCase() === NEEDS_OWNER))) own(repo, pr.statusCheckRollup);
+      } else {
         if (!COMMIT.test(pr.headRefOid)) throw new Error('no head commit');
-        // gh pr list reads the first 100 checks only, gh pr view all of them.
+        // gh pr list reads the first 100 checks only, gh pr view all of them. Keep pr.statusCheckRollup raw for pulls.json so a transient
+        // run-head lookup failure never persists a synthetic IN_PROGRESS check there.
         const rollup = (pr.statusCheckRollup?.length ?? 0) < 100 ? pr.statusCheckRollup : (JSON.parse(gh('pr', 'view', String(pr.number), '-R', repo, '--json', 'statusCheckRollup')) as Pick<Pr, 'statusCheckRollup'>).statusCheckRollup;
-        pr.statusCheckRollup = own(repo, rollup);
+        const judged: Pr = { ...pr, statusCheckRollup: own(repo, rollup) };
         all = texts(repo, pr.number);
         const trust: Trust = { writes, trustedAuthors: cfg.trustedAuthors };
         const headDate = commitDate(repo, pr.headRefOid);
@@ -1622,7 +1659,7 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
           job.closesIssue = true;
           if (added) log(`${at}: ${added}`);
         }
-        d = decide(pr, { threads: () => reviewThreads(repo, pr.number), unsigned, texts: all, trust, headDate, sessionEnd: sessionEnd(all, poll.self ?? '', last('labeled', SESSION), last('unlabeled', SESSION), last('unlabeled', SESSION, last('labeled', SESSION))), running, waiting: waits, needsOwner, resume: cfg.resumeOnReply, merge: cfg.merge, paused, defaultBranch: base, defaultHead, redFixes, adoptedRed, self: poll.self ?? '', codeOwners: owners, capRaised, redo: started, ownerAsk: cfg.ownerAsk ?? 'strict' });
+        d = decide(judged, { threads: () => reviewThreads(repo, pr.number), unsigned, texts: all, trust, headDate, sessionEnd: sessionEnd(all, poll.self ?? '', last('labeled', SESSION), last('unlabeled', SESSION), last('unlabeled', SESSION, last('labeled', SESSION))), running, waiting: waits, needsOwner, resume: cfg.resumeOnReply, merge: cfg.merge, paused, defaultBranch: base, defaultHead, redFixes, adoptedRed, self: poll.self ?? '', codeOwners: owners, capRaised, redo: started, ownerAsk: cfg.ownerAsk ?? 'strict' });
       }
       // null: the start order logs it (startAll).
       let line: string | null = `${d.action}: ${'reason' in d ? d.reason : d.reasons.join('; ')}`;
@@ -1720,6 +1757,7 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
             merged = true;
             line = merge(repo, pr.number, pr.headRefOid, base);
             if (line.startsWith('merged ')) {
+              mergedNumbers.add(pr.number);
               scoped.mine = scoped.mine.filter((p) => p !== pr);
               // The minor review bot text no follow-up answered goes to the owner; the merge stands when the post fails.
               const said = mergeComment(d.minor);
@@ -1750,6 +1788,12 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
     }
     if (!paused) try { requestReviews(repo, pr, codeowners, poll); } catch (e) { note(poll, `${at} reviews`, message(e), 'warn'); }
   }
+  poll.pulls.set(repo.toLowerCase(), {
+    repo,
+    polled: new Date().toISOString(),
+    ...(configRead ? { merge: cfg.merge, sensitivePaths: cfg.sensitivePaths, ownerAsk: cfg.ownerAsk } : {}),
+    prs: prs.filter((pr) => !mergedNumbers.has(pr.number)),
+  });
 
   // Security alerts and ready issues, every 10 minutes: on the first poll at least that long after the last read; ready issues also on `poll`.
   // The owner's queued issues on every poll, with readyIssues on or off; the labelled ones when their read is due.
@@ -3154,7 +3198,7 @@ export function cycle(memory: Memory) {
   readHeads(repos, memory);
   const queueDue = asked || Date.now() - (memory.issuesRead.get(QUEUE_READ) ?? 0) >= ALERT_POLL;
   if (queueDue) memory.issuesRead.set(QUEUE_READ, Date.now());
-  const poll: Poll = { ...memory, begun: Date.now(), asked, cfg, jobs, caps, running, waiting, aside, merging, redWaits: new Set(), hostWaits: new Set(), starts: [], committed: new Map(), queued: queueDue ? readQueue(repos, memory) : new Map(), started: {}, handled: [] };
+  const poll: Poll = { ...memory, begun: Date.now(), asked, cfg, jobs, caps, running, waiting, aside, merging, redWaits: new Set(), hostWaits: new Set(), starts: [], committed: new Map(), queued: queueDue ? readQueue(repos, memory) : new Map(), started: {}, handled: [], pulls: new Map() };
   // The repositories whose poll failed: the change probe keeps reading their pull requests.
   const unread: string[] = [];
   for (const [repo, path] of repos) {
@@ -3181,6 +3225,7 @@ export function cycle(memory: Memory) {
   startAll(poll);
   try { pollLeftover(poll, repos); } catch (e) { note(poll, 'leftover run', message(e), 'error'); }
   writeJson(JOBS, jobs);
+  writePulls(cfg, repos, poll.pulls, memory.discovered);
   pruneCaps(jobs);
   log(`GitHub calls this poll: ${calls.rest} REST, ${calls.unchanged} of them answered 304 (not counted by GitHub), ${calls.graphql} GraphQL`, 'debug');
   return { cfg, repos, handled: poll.handled, unread, scopes: scopesNow(poll) };
@@ -3439,6 +3484,50 @@ function rateLimits(): RateLimits | null {
 }
 // Each rate limit at a poll's end with what the poll's own calls spent of it: REST calls less those answered 304, and GraphQL calls.
 const budgetsOf = (after: RateLimits): Budget[] => [{ ...after.core, spent: calls.rest - calls.unchanged }, { ...after.graphql, spent: calls.graphql }];
+
+// pulls.json: per watched repository its poll time and config, per discovered watch.owners login its poll time, and per open pull
+// request (owner/repo#n) its gh pr list fields with updatedAt. A watched repository whose poll failed this cycle keeps its previous
+// entry with its old poll time so it ages out after two polls; an unwatched repository is dropped.
+function writePulls(cfg: Config, repos: [string, string | undefined][], polled: Map<string, PolledRepo>, discovered: Memory['discovered']) {
+  const watched = new Set(repos.map(([repo]) => repo.toLowerCase()));
+  let prevRepos: Record<string, PolledEntry> = {};
+  let prevPulls: Record<string, Pr> = {};
+  try {
+    const doc = readJson<unknown>(PULLS, null);
+    if (doc && typeof doc === 'object' && !Array.isArray(doc)) {
+      const r = (doc as Record<string, unknown>)['repos'];
+      const p = (doc as Record<string, unknown>)['pulls'];
+      if (r && typeof r === 'object' && !Array.isArray(r)) prevRepos = r as Record<string, PolledEntry>;
+      if (p && typeof p === 'object' && !Array.isArray(p)) prevPulls = p as Record<string, Pr>;
+    }
+  } catch { /* starts over */ }
+  const nextRepos: Record<string, PolledEntry> = {};
+  const nextPulls: Record<string, Pr> = {};
+  for (const [repo, entry] of Object.entries(prevRepos)) {
+    const lower = repo.toLowerCase();
+    if (!watched.has(lower) || polled.has(lower)) continue;
+    nextRepos[repo] = entry;
+  }
+  for (const [k, pr] of Object.entries(prevPulls)) {
+    const split = k.lastIndexOf('#');
+    const lower = split > 0 ? k.slice(0, split).toLowerCase() : '';
+    if (!watched.has(lower) || polled.has(lower)) continue;
+    nextPulls[k] = pr;
+  }
+  for (const entry of polled.values()) {
+    const { repo, prs, ...meta } = entry;
+    nextRepos[repo] = meta;
+    for (const pr of prs) nextPulls[`${repo}#${pr.number}`] = pr;
+  }
+  const recorded = new Set(Object.keys(nextRepos).map((r) => r.toLowerCase()));
+  const now = new Date().toISOString();
+  const owners: Record<string, string> = {};
+  for (const owner of Object.keys(cfg.watch.owners)) {
+    const lower = owner.toLowerCase();
+    if (cfg.watch.owners[owner]?.enabled !== false && discovered.has(lower) && repos.every(([r]) => r.split('/')[0]?.toLowerCase() !== lower || recorded.has(r.toLowerCase()))) owners[owner] = now;
+  }
+  try { writeJson(PULLS, { owners, repos: nextRepos, pulls: nextPulls }); } catch (e) { log(`pulls.json not written: ${message(e)}`, 'error'); }
+}
 
 // notes.json at a watcher's start, empty, and after each of its polls.
 const writeNotes = () => { try { writeJson(NOTES, [...notes.values()]); } catch (e) { log(`notes.json not written: ${message(e)}`, 'error'); } };
