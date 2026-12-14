@@ -18,7 +18,7 @@ export const referencePages: Record<string, {slug: string; title?: string; sideb
   'docs/watcher-follow-ups.md': {slug: '/reference/watcher-follow-ups', sidebar_label: 'Follow-ups and merges'},
   'docs/watcher-scheduled.md': {slug: '/reference/watcher-scheduled', sidebar_label: 'Scheduled work'},
   'docs/watcher-config.md': {slug: '/reference/watcher-config', sidebar_label: 'Config'},
-  'docs/runtime-adapters.md': {slug: '/reference/runtime-adapters'},
+  'docs/providers/session.md': {slug: '/reference/providers/session'},
   'docs/stack.md': {slug: '/reference/stack'},
   'docs/development.md': {slug: '/reference/development'},
   'docs/authoring.md': {slug: '/reference/authoring'},

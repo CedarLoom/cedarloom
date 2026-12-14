@@ -38,7 +38,7 @@ A file the owner allows over its cap is listed in `AT_SIZE` in the lint at that 
 
 ## Invocation
 
-- `disable-model-invocation: true` for a skill only the user starts: one with side effects or a moment the user picks (a setup, a release, a mode switch). Claude Code leaves it out of the model's listing; for Codex the lint requires `policy.allow_implicit_invocation: false` in the skill's OpenAI YAML.
+- `disable-model-invocation: true` for a user-only skill, by the rule in [Skills](skills.md). Claude Code leaves it out of the model's listing; for Codex the lint requires `policy.allow_implicit_invocation: false` in the skill's OpenAI YAML.
 - `user-invocable: false` for background knowledge the model loads when it applies but nobody types as a command: the skill leaves the `/` menu and stays in the model's listing.
 
 ## Writing

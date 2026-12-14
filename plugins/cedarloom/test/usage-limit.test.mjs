@@ -10,7 +10,7 @@ import { limitOf } from '../adapter/hosts.mts';
 import { resetOf, routed, snapshotOf, unpaused } from '../watcher/account-usage.mts';
 import { initRepo } from './git-repo.mjs';
 
-// Each host's output of a run that stopped at its usage limit, as the plain adapter keeps it in output.jsonl. Reconstructed from each
+// Each host's output of a run that stopped at its usage limit, as the plain provider keeps it in output.jsonl. Reconstructed from each
 // host's source and docs (Codex: codex-rs/protocol/src/error.rs; Claude Code: its error texts; Antigravity: Gemini CLI's JSON error),
 // not captured from a live run.
 const fixture = (host) => readFileSync(fileURLToPath(new URL(`./fixtures/limit/${host}.jsonl`, import.meta.url)), 'utf8');
@@ -120,7 +120,7 @@ fi
 printf '{"pr":null,"summary":"continued","followUps":[]}\\n' > .cedarloom/result.json
 `;
 
-test('plain adapter: a run at its usage limit reports limit, and continue runs the brief again on another host in the same worktree, uncommitted edits included', async () => {
+test('plain provider: a run at its usage limit reports limit, and continue runs the brief again on another host in the same worktree, uncommitted edits included', async () => {
   const root = mkdtempSync(join(tmpdir(), 'usage-limit-'));
   const origin = join(root, 'origin');
   mkdirSync(origin);
@@ -133,11 +133,11 @@ test('plain adapter: a run at its usage limit reports limit, and continue runs t
   writeFileSync(limit, fixture('claude'));
   for (const cli of ['claude', 'codex']) writeFileSync(join(bin, cli), FAKE(limit), { mode: 0o755 });
   const env = { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`, XDG_STATE_HOME: join(root, 'state') };
-  const script = fileURLToPath(new URL('../adapter/plain.mts', import.meta.url));
-  const adapter = (...args) => spawnSync(process.execPath, [script, ...args], { env, encoding: 'utf8' });
+  const script = fileURLToPath(new URL('../providers/session/plain.mts', import.meta.url));
+  const provider = (...args) => spawnSync(process.execPath, [script, ...args], { env, encoding: 'utf8' });
   const ended = async (job) => {
     for (let i = 0; i < 100; i++) {
-      const out = JSON.parse(adapter('status', job).stdout);
+      const out = JSON.parse(provider('status', job).stdout);
       if (out.status !== 'running') return out;
       await sleep(100);
     }
@@ -146,14 +146,14 @@ test('plain adapter: a run at its usage limit reports limit, and continue runs t
   const brief = join(root, 'brief.md');
   writeFileSync(brief, 'build\n');
 
-  const first = JSON.parse(adapter('start', '--repo', repo, '--branch', 'main', '--brief-file', brief, '--host', 'claude', '--permission-mode', 'auto').stdout);
+  const first = JSON.parse(provider('start', '--repo', repo, '--branch', 'main', '--brief-file', brief, '--host', 'claude', '--permission-mode', 'auto').stdout);
   const stopped = await ended(first.job);
   assert.equal(stopped.status, 'failed');
   assert.equal(stopped.limit.host, 'claude');
   const reset = new Date(stopped.limit.resetsAt);
   assert.deepEqual([reset.getHours(), reset.getMinutes()], [14, 0]);
 
-  const next = JSON.parse(adapter('continue', first.job, '--host', 'codex', '--permission-mode', 'auto').stdout);
+  const next = JSON.parse(provider('continue', first.job, '--host', 'codex', '--permission-mode', 'auto').stdout);
   assert.notEqual(next.job, first.job);
   assert.equal(next.branch, 'main');
   const done = await ended(next.job);
@@ -162,5 +162,5 @@ test('plain adapter: a run at its usage limit reports limit, and continue runs t
   assert.equal(readFileSync(join(next.worktree, 'wip.txt'), 'utf8'), 'wip\n');
   assert.equal(existsSync(first.worktree), false);
   // The old job is gone: only the new one reaches the worktree.
-  assert.equal(adapter('status', first.job).status, 2);
+  assert.equal(provider('status', first.job).status, 2);
 });

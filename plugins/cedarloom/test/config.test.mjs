@@ -351,12 +351,12 @@ test('config: merge is on only where the owner turns it on and no layer turns it
   assert.deepEqual(resolveConfig(setup({ user: { watch: { paused: ['owner/repo'] } } })).watch.paused, ['owner/repo']);
   assert.equal(resolveConfig(setup()).maxWorkers, 'auto');
   assert.equal(resolveConfig(setup()).workerPermissionMode, 'auto');
-  assert.equal(resolveConfig(setup()).runtime, 'plain');
+  assert.equal(resolveConfig(setup()).session, 'plain');
   assert.equal(resolveConfig(setup()).terminalCommand, null);
-  // A missing adapter file is the runtime's error, not the config's.
-  const adapter = join(tmpdir(), 'no-such-adapter.mts');
-  assert.equal(resolveConfig(setup({ user: { runtime: adapter } })).runtime, adapter);
-  assert.equal(resolveConfig(setup({ user: { runtime: 'orca' } })).runtime, 'orca');
+  // A missing provider file is the provider's error, not the config's.
+  const provider = join(tmpdir(), 'no-such-provider.mts');
+  assert.equal(resolveConfig(setup({ user: { session: provider } })).session, provider);
+  assert.equal(resolveConfig(setup({ user: { session: 'orca' } })).session, 'orca');
   assert.equal(resolveConfig(setup()).resumeOnReply, true);
   assert.equal(resolveConfig({ ...setup({ user: { resumeOnReply: true }, project: { resumeOnReply: false } }), repo: 'owner/repo' }).resumeOnReply, false);
 
@@ -367,8 +367,9 @@ test('config: merge is on only where the owner turns it on and no layer turns it
     [{ project: { workerPermissionMode: 'bypassPermissions' } }, /cedarloom\.json: workerPermissionMode: user-only/],
     [{ user: local({ workerPermissionMode: 'bypassPermissions' }) }, /repos\["owner\/repo"\]\.workerPermissionMode: unknown key/],
     [{ user: { workerPermissionMode: 'plan' } }, /cedarloom\.json: workerPermissionMode: must be one of default, acceptEdits, auto, dontAsk, bypassPermissions/],
-    [{ project: { runtime: 'terminal' } }, /cedarloom\.json: runtime: user-only/],
-    [{ user: local({ runtime: 'terminal' }) }, /repos\["owner\/repo"\]\.runtime: unknown key/],
+    [{ project: { session: 'terminal' } }, /cedarloom\.json: session: user-only/],
+    [{ user: local({ session: 'terminal' }) }, /repos\["owner\/repo"\]\.session: unknown key/],
+    [{ user: { runtime: 'terminal' } }, /cedarloom\.json: runtime: unknown key, set session instead/],
     [{ project: { merge: 'yes' } }, /cedarloom\.json: merge: must be true or false/],
     [{ user: local({ merge: {} }) }, /repos\["owner\/repo"\]\.merge: must be true or false/],
     [{ project: { sensitivePaths: '.github' } }, /sensitivePaths: must be a list of paths from the repository root/],
@@ -407,7 +408,7 @@ test('config: improve key error: features.improve in each layer is named with fe
   assert.ok(systemMessage.includes(`CedarLoom config: ${user}: ${rule}`), systemMessage);
 });
 
-test('config: each feature and the mode come from the last layer that sets them; a project config may only turn a feature on and may not set the mode', () => {
+test('config: feature keys, feature set: each feature and the mode come from the last layer that sets them; a project config may only turn a feature on, may set none that calls a model, kaizen only in the user config, and may not set the mode', () => {
   assert.equal(resolveConfig(setup()).mode, 'here');
   const at = { ...setup({ user: { mode: 'away', features: { rules: false, scores: true, guard: false }, repos: { 'owner/repo': { features: { scores: false, away: false } } } }, project: { features: { rules: true, scores: true } } }), repo: 'owner/repo' };
   assert.deepEqual(resolveConfig(at).features, { rules: true, guard: false, away: false, scores: true, judge: false, bench: false, kaizen: false });
@@ -417,9 +418,26 @@ test('config: each feature and the mode come from the last layer that sets them;
     [{ project: { mode: 'here' } }, /cedarloom\.json: mode: set it in the user or local config/],
     [{ project: { features: { judge: true } } }, /cedarloom\.json: features\.judge: a project config may not set it/],
     [{ project: { features: { bench: true } } }, /cedarloom\.json: features\.bench: a project config may not set it/],
+    [{ project: { features: { kaizen: true } } }, /cedarloom\.json: features\.kaizen: only the user config may set it/],
     [{ user: { features: { rules: 'off' } } }, /features\.rules: must be true or false/],
     [{ user: { features: { orchestration: false } } }, /features\.orchestration: unknown key, expected one of rules, guard, away, scores/],
     [{ user: { mode: 'Away' } }, /mode: must be one of here, away/],
+  ]) assert.throws(() => resolveConfig(setup(files)), message);
+});
+
+test('config: bench key: suites, k and maxTokens come from the last of the user and local config, with their defaults; a project config may not set it', () => {
+  const resolved = (user, project) => resolveConfig({ ...setup({ user, project }), repo: 'owner/repo' }).bench;
+  assert.deepEqual(resolved(undefined, undefined), { suites: ['default'], k: 3, maxTokens: null });
+  assert.deepEqual(resolved({ bench: { suites: ['web', 'api'], maxTokens: 5000000 } }), { suites: ['web', 'api'], k: 3, maxTokens: 5000000 });
+  assert.deepEqual(resolved({ bench: { suites: ['web'], k: 5 }, repos: { 'owner/repo': { bench: { k: 1 } } } }), { suites: ['web'], k: 1, maxTokens: null });
+  for (const [files, message] of [
+    [{ project: { bench: { k: 1 } } }, /cedarloom\.json: bench: set it in the user or local config/],
+    [{ user: { bench: { k: 0 } } }, /bench\.k: must be a whole number from 1 to 99/],
+    [{ user: { bench: { suites: [] } } }, /bench\.suites: must be a non-empty list of suite names/],
+    [{ user: { bench: { suites: ['web', 'web'] } } }, /bench\.suites: must be a non-empty list of suite names, each once/],
+    [{ user: { bench: { suites: ['../web'] } } }, /bench\.suites: must be a non-empty list of suite names/],
+    [{ user: { bench: { maxTokens: 0 } } }, /bench\.maxTokens: must be a whole number of tokens above 0/],
+    [{ user: { bench: { budget: 1 } } }, /bench\.budget: unknown key/],
   ]) assert.throws(() => resolveConfig(setup(files)), message);
 });
 
@@ -602,14 +620,23 @@ test('config: --json names the files by the layer names default, user, local and
   assert.deepEqual(Object.keys(JSON.parse(printed.stdout).files), ['default', 'user', 'local', 'project']);
 });
 
-test('config: --json gives sources per key: the layer that decides each feature and setting, else default', () => {
+test('config: --json gives sources per key: the layer that decides each feature and setting, else default, and feature details: each feature with its value, default, layer and model use', () => {
   const at = setup({
-    user: { mode: 'away', maxWorkers: 2, features: { rules: false }, monitor: { mishaps: true }, alerts: false, repos: { 'owner/repo': { features: { scores: false }, trustedAuthors: ['app[bot]'], merge: true, readyIssues: { label: 'go' } } }, watch: { repos: { 'owner/repo': { maxOpenPullRequests: 3 } } } },
+    user: { mode: 'away', maxWorkers: 2, features: { rules: false, judge: true }, monitor: { mishaps: true }, alerts: false, repos: { 'owner/repo': { features: { scores: false, bench: true }, trustedAuthors: ['app[bot]'], merge: true, readyIssues: { label: 'go' } } }, watch: { repos: { 'owner/repo': { maxOpenPullRequests: 3 } } } },
     project: { features: { rules: true }, trustedAuthors: [], alerts: true, merge: true, limits: { maxWorkers: 1 }, schedules: { runs: {} } },
   });
   const printed = spawnSync(process.execPath, [script, '--repository', join(at.project, 'cedarloom.json'), '--repo', 'owner/repo', '--json'], { encoding: 'utf8', env: { ...process.env, ...at.env } });
   assert.equal(printed.status, 0, printed.stderr);
-  const { sources } = JSON.parse(printed.stdout);
+  const { sources, featureDetails } = JSON.parse(printed.stdout);
+  assert.deepEqual(featureDetails, {
+    rules: { value: true, default: true, layer: 'project', model: false },
+    guard: { value: true, default: true, layer: 'default', model: false },
+    away: { value: true, default: true, layer: 'default', model: false },
+    scores: { value: false, default: true, layer: 'local', model: false },
+    judge: { value: true, default: false, layer: 'user', model: true },
+    bench: { value: true, default: false, layer: 'local', model: true },
+    kaizen: { value: false, default: false, layer: 'default', model: true },
+  });
   assert.deepEqual(
     Object.fromEntries(['features.rules', 'features.scores', 'features.guard', 'monitor.scripts', 'monitor.mishaps', 'mode', 'maxWorkers', 'trustedAuthors', 'alerts', 'merge', 'readyIssues.enabled', 'readyIssues.label', 'daysKept', 'limits.maxWorkers', 'limits.maxOpenPullRequests', 'schedules.runs'].map((key) => [key, sources[key]])),
     { 'features.rules': 'project', 'features.scores': 'local', 'features.guard': 'default', 'monitor.scripts': 'default', 'monitor.mishaps': 'user', mode: 'user', maxWorkers: 'user', trustedAuthors: 'local', alerts: 'user', merge: 'local', 'readyIssues.enabled': 'default', 'readyIssues.label': 'local', daysKept: 'default', 'limits.maxWorkers': 'project', 'limits.maxOpenPullRequests': 'user', 'schedules.runs': 'default' },

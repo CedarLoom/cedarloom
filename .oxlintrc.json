@@ -9,9 +9,9 @@
     "complexity": ["off", { "max": 10 }],
     // Off: many existing functions nest deeper than three blocks; flattening them is a refactor.
     "max-depth": ["off", { "max": 3 }],
-    // Off: the watcher, config, scan and adapter entry points run past 50 lines; splitting them is a refactor.
+    // Off: the watcher, config, scan and provider entry points run past 50 lines; splitting them is a refactor.
     "max-lines-per-function": ["off", { "max": 50, "skipBlankLines": true, "skipComments": true }],
-    // Off: helpers in the watcher and adapters take five or more parameters; an options object changes every caller.
+    // Off: helpers in the watcher and providers take five or more parameters; an options object changes every caller.
     "max-params": ["off", { "max": 4 }],
     // Off: the sources pick values with chained ternaries throughout; rewriting them is a refactor.
     "no-nested-ternary": "off",
@@ -45,7 +45,7 @@
     "unicorn/prefer-set-has": "off",
     // Off: the sources sort in place; toSorted in their place is a change of its own.
     "unicorn/no-array-sort": "off",
-    // Off: the adapters and scripts print String() of values typed unknown, a child process's stdout or stderr among them; typing each is a refactor.
+    // Off: the providers and scripts print String() of values typed unknown, a child process's stdout or stderr among them; typing each is a refactor.
     "typescript/no-base-to-string": "off",
     // Off: adding a cause changes the errors the scripts throw.
     "preserve-caught-error": "off",

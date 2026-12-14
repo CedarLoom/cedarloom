@@ -1,7 +1,7 @@
 // The task records (docs/monitor.md#task-records): the watcher appends one event per line to tasks.jsonl in its state folder, keyed by
 // repository and issue or pull request, before a job leaves jobs.json; fold() reads them back as one record per task, from its queue
 // or claim to the merge or close of its pull request. An event holds times, counts, outcomes, hosts, model names, CedarLoom versions and
-// hashed account ids only: no prompt, reply, code, path or command, apart from what a worker or its adapter wrote in a reason's text.
+// hashed account ids only: no prompt, reply, code, path or command, apart from what a worker or its provider wrote in a reason's text.
 // Usage: node tasks.mts [--json] [--since <n>m|h|d | <date>]
 import { readFileSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -39,10 +39,10 @@ export type WaitCause = 'owner' | 'limit' | 'unwatched' | 'ci';
 // of the watcher that started it); closed: its pull request merged or closed, with what GitHub holds of it.
 export type Event = { at: string; repo: string; issue: number | null; pr: number | null } & (
   | { event: 'queued' | 'claimed' }
-  | { event: 'ended'; job: string; kind: Kind | Lead; start: string; exitAt: string | null; active: number; waits: Record<WaitCause, number>; ownerWaits: Interval[]; outcome: Exclude<Outcome, 'merged'> | null; runtime: string; host: string | null; model: string | null; effort: string | null; tokens: Tokens[] | 'unreadable'; sessions: string[] | 'unreadable'; calls: Calls | 'unreadable' | null; first?: string; overridden?: true; waitedOut?: true; reason?: Reason; version?: string }
+  | { event: 'ended'; job: string; kind: Kind | Lead; start: string; exitAt: string | null; active: number; waits: Record<WaitCause, number>; ownerWaits: Interval[]; outcome: Exclude<Outcome, 'merged'> | null; sessionProvider: string; host: string | null; model: string | null; effort: string | null; tokens: Tokens[] | 'unreadable'; sessions: string[] | 'unreadable'; calls: Calls | 'unreadable' | null; first?: string; overridden?: true; waitedOut?: true; reason?: Reason; version?: string }
   | { event: 'closed'; state: 'merged' | 'closed'; pushed: string; opened: string; ci: Ci[]; reviews: Review[]; questions: number; owner: Span[] }
 );
-type Job = { job: string; kind: Kind; start: string; end: string; outcome: Outcome | null; runtime: string; host: string | null; effort: string | null; version: string | null; tokens: Tokens[] | null; calls: Calls | null; reason: Reason | null; waits: Record<WaitCause, number> | null; ownerWaits: Interval[] };
+type Job = { job: string; kind: Kind; start: string; end: string; outcome: Outcome | null; sessionProvider: string; host: string | null; effort: string | null; version: string | null; tokens: Tokens[] | null; calls: Calls | null; reason: Reason | null; waits: Record<WaitCause, number> | null; ownerWaits: Interval[] };
 export type Task = {
   repo: string; issue: number | null; pr: number | null; outcome: Outcome | null; start: string; end: string | null;
   phases: { queued: Span | null; claimed: Span | null; build: Span | null; push: Span | null; ci: Ci[]; review: Review[]; fix: (Span & { kind: Kind })[]; owner: Span[]; merge: Span | null };
@@ -119,7 +119,7 @@ export function fold(events: Event[]): Task[] {
   }
   return [...groups.values()].map((es) => {
     const ended = [...new Map(es.flatMap((e) => (e.event === 'ended' ? [[e.job, e] as const] : []))).values()];
-    const jobs: Job[] = ended.map((e) => ({ job: e.job, kind: e.kind, start: iso(e.start), end: e.exitAt ?? e.at, outcome: e.outcome, runtime: e.runtime, host: e.host, effort: e.effort, version: e.version ?? null, tokens: Array.isArray(e.tokens) ? e.tokens : null, calls: e.calls === 'unreadable' ? null : e.calls, reason: e.reason ?? null, waits: e.waits ?? null, ownerWaits: e.ownerWaits ?? [] }));
+    const jobs: Job[] = ended.map((e) => ({ job: e.job, kind: e.kind, start: iso(e.start), end: e.exitAt ?? e.at, outcome: e.outcome, sessionProvider: e.sessionProvider, host: e.host, effort: e.effort, version: e.version ?? null, tokens: Array.isArray(e.tokens) ? e.tokens : null, calls: e.calls === 'unreadable' ? null : e.calls, reason: e.reason ?? null, waits: e.waits ?? null, ownerWaits: e.ownerWaits ?? [] }));
     const closed = es.findLast((e) => e.event === 'closed');
     const queuedAt = es.find((e) => e.event === 'queued')?.at;
     const claimedAt = es.find((e) => e.event === 'claimed')?.at;
@@ -165,16 +165,20 @@ export function fold(events: Event[]): Task[] {
   });
 }
 
-// The events of file; a line that is no event (a write a crash cut off) is skipped.
-export function read(file: string): Event[] {
+// The values of a file of one JSON value per line (tasks.jsonl, choices.jsonl), none for a missing file; a line a crash cut off is skipped.
+export function rows<T>(file: string): Partial<T>[] {
   let text = '';
   try { text = readFileSync(file, 'utf8'); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; }
   return text.split('\n').flatMap((line) => {
-    let e: Partial<Event> | null;
-    try { e = JSON.parse(line) as Partial<Event> | null; } catch { return []; }
-    return e && typeof e.at === 'string' && !Number.isNaN(Date.parse(e.at)) && typeof e.repo === 'string' && ['queued', 'claimed', 'ended', 'closed'].includes(String(e.event)) ? [e as Event] : [];
+    let e: Partial<T> | null;
+    try { e = JSON.parse(line) as Partial<T> | null; } catch { return []; }
+    return e && typeof e === 'object' ? [e] : [];
   });
 }
+
+// The events of file; a line that is no event (a write a crash cut off) is skipped.
+export const read = (file: string): Event[] =>
+  rows<Event>(file).filter((e): e is Event => typeof e.at === 'string' && !Number.isNaN(Date.parse(e.at)) && typeof e.repo === 'string' && ['queued', 'claimed', 'ended', 'closed'].includes(String(e.event)));
 
 // The watcher's tasks.jsonl, as the watcher finds its state folder.
 export function tasksFile() {

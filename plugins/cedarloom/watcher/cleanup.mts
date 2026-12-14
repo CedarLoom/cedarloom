@@ -1,9 +1,9 @@
-// The watcher's daily cleanup (docs/watcher-scheduled.md#daily-cleanup), without gh or the adapter: which ended worker goes, which local branch
+// The watcher's daily cleanup (docs/watcher-scheduled.md#daily-cleanup), without gh or the session provider: which ended worker goes, which local branch
 // of a merged pull request goes, which agent worktree goes, which job folder no jobs.json record lists, which dependency folders of
 // a kept worker, which worker containers and which old session scratch folders go, and when the next run is due. It never deletes work that only this machine holds.
 import { type Dirent, existsSync, lstatSync, readdirSync, readFileSync, realpathSync, rmSync, statSync } from 'node:fs';
 import { basename, isAbsolute, join, resolve, sep } from 'node:path';
-import type { Containers } from '../adapter/plain.mts';
+import type { Containers } from '../providers/session/plain.mts';
 import { BRANCH } from './policy.mjs';
 
 type Git = (...args: string[]) => string;
@@ -16,7 +16,7 @@ const HOUR = 3_600_000;
 const stderr = (e: unknown) => String((e as { stderr?: string }).stderr || (e as Error).message).trim().split('\n')[0];
 const failure = (e: unknown) => `not checked: ${stderr(e)}`;
 const DEPENDENCIES = new Set(['node_modules', '.venv', 'dist', 'build', '.turbo']);
-// The job ids the adapters give and Claude Code's session ids: a job or session folder's name.
+// The job ids the providers give and Claude Code's session ids: a job or session folder's name.
 const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 // An ended worker whose end the watcher has dealt with: its question and count comment posted.
@@ -157,7 +157,7 @@ export function cleanAgentWorktrees(gitAt: (dir: string) => Git, clone: string, 
 
 // Removes the dependency folders (DEPENDENCIES) of a finished worker the cleanup keeps, once nothing in its worktree changed for 24
 // hours and no process holds a path in it (held). Only a folder git ignores, reached through no link, that holds no .git, goes.
-// worktree: the one its runtime's status names, which must be a linked worktree whose top it is, never the user's own clone; git
+// worktree: the one its provider's status names, which must be a linked worktree whose top it is, never the user's own clone; git
 // runs in it.
 export function pruneDependencies(job: { handled?: boolean; count?: string }, status: string, worktree: string, git: Git, held: string[], now: number) {
   const removed: Removal[] = [], failed: Failure[] = [];
@@ -236,7 +236,7 @@ export function sweepSessions(root: string, configDirs: string[], held: string[]
   return { removed, failed };
 }
 
-// Hands each job folder in root that no jobs.json record lists to remove, the adapter's cleanup, which refuses a running worker and
+// Hands each job folder in root that no jobs.json record lists to remove, the provider's cleanup, which refuses a running worker and
 // work only this machine holds. A folder goes daysKept days, and at least an hour, after its last change (the newest mtime of the
 // folder and its entries: job.json, a log the worker writes, the worktree's top level), so a job another process still starts stays;
 // a link or another name stays untouched. Returns what went and what stayed, why.
@@ -264,7 +264,7 @@ export function cleanUnlisted(root: string, listed: Set<string>, now: number, da
 }
 
 // The containers of found that the daily cleanup removes; the others become kept lines. Each one's job folder is its label folder up
-// to its first job id, else the label folder. In plain, the plain adapter's job folder root, a job folder that no live job holds
+// to its first job id, else the label folder. In plain, the plain provider's job folder root, a job folder that no live job holds
 // (gone, or its worker no longer runs: runs(id)) loses its containers, running ones too, as a job that ended while the watcher was down
 // never ran its own cleanup. Elsewhere only a stopped container goes, once its job folder is gone and it was created and last stopped
 // more than a day before now: a job folder that still exists belongs to a job whose own cleanup removes its containers.

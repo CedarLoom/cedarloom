@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync, renameSync, statfsSync, statSync, writeFileSync } from 'node:fs';
 import { availableParallelism, freemem, homedir, loadavg, totalmem } from 'node:os';
 import { isAbsolute, join } from 'node:path';
-import { jobContainers, stopContainers } from '../adapter/plain.mts';
+import { jobContainers, stopContainers } from '../providers/session/plain.mts';
 import { burn, nextUsageSamples, parseUsageSamples, snapshotOf, usageNumbers, usageTerms, type Burn, type Candidate, type Usage, type UsageSamples, type UsageTerm } from './account-usage.mts';
 import { readUsage, type Host, type HostUsage, type Lines } from './host-usage.mts';
 
@@ -188,7 +188,7 @@ export function admit(input: { machine: Machine | null; memory: { estimate: numb
   terms.push(...u.terms.map((t) => ({ ...t, value: input.others + t.value })));
   numbers.push(...u.numbers);
   const binding = terms.reduce((low, t) => (t.value < low.value ? t : low));
-  return { limit: Math.max(0, binding.value), limitedBy: binding.by, reason: [u.lead, `${binding.by}: ${binding.reason}`].filter(Boolean).join('; '), numbers };
+  return { limit: Math.max(0, binding.value), limitedBy: binding.by, reason: `${binding.by}: ${binding.reason}`, numbers };
 }
 
 // Programs by their file, never a bare name; the C locale keeps their numbers plain. Five seconds each.
@@ -317,9 +317,10 @@ export function capacity<C extends Candidate>(input: { folder: string; working: 
     if (changed) save(usageFile, next, notes);
   }
   const named = (c: Candidate | null) => (c ? `${c.host} ${c.model}` : 'any model');
-  const decisions = tried.map(({ c, d }) => `${named(c)}: limit ${d.limit}${working < d.limit ? '' : ', full'}; ${d.reason}`).join('; ');
+  // A term other than usage is the same for every candidate: its line leads with that cause, without a host and model.
+  const decisions = USAGE_BY.includes(decision.limitedBy) ? `host: ${tried.map(({ c, d }) => `${named(c)}: limit ${d.limit}${working < d.limit ? '' : ', full'}; ${d.reason}`).join('; ')}` : decision.reason;
   const largest = !fits && decision.limitedBy === 'memory' && other ? [`largest process tree outside the workers: ${other.name} (${gib(other.bytes)})`] : [];
-  const line = `host: ${decisions}; ${[...decision.numbers, ...largest, ...usageNumbers(usage)].join(', ')}, ${taken.length} agent sessions measured, estimate from ${guess.from === 'seed' ? 'the seed' : `${guess.workers} sampled sessions (p90)`}${notes.length ? `; ${notes.join('; ')}` : ''}`;
+  const line = `${decisions}; ${[...decision.numbers, ...largest, ...usageNumbers(usage)].join(', ')}, ${taken.length} agent sessions measured, estimate from ${guess.from === 'seed' ? 'the seed' : `${guess.workers} sampled sessions (p90)`}${notes.length ? `; ${notes.join('; ')}` : ''}`;
   return { limit: decision.limit, fits, limitedBy: decision.limitedBy, line, candidate: fits ? chosen : null };
 }
 

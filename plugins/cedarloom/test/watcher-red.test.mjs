@@ -84,12 +84,13 @@ esac
 process.env.PATH = bin;
 Object.assign(process.env, { HOME: root, XDG_DATA_HOME: join(root, 'data') });
 
-// A runtime adapter: busy runs, every other job has ended with its reason.
-const runtime = join(root, 'adapter.mjs');
-writeFileSync(runtime, `const [cmd, id] = process.argv.slice(2);
-console.log(JSON.stringify(cmd === 'status' ? { job: id, status: id === 'busy' ? 'running' : 'done', result: { question: null, reason: 'The failure is in a third-party service.' } } : { job: id, stopped: true }));
+// A session provider: busy runs, a job whose id starts with rerun has ended asking for a rerun, every other job has ended with its reason.
+const providerScript = join(root, 'provider.mjs');
+writeFileSync(providerScript, `const [cmd, id] = process.argv.slice(2);
+const result = id.startsWith('rerun') ? { question: null, reason: null, rerun: 'The runner lost its network.' } : { question: null, reason: 'The failure is in a third-party service.' };
+console.log(JSON.stringify(cmd === 'status' ? { job: id, status: id === 'busy' ? 'running' : 'done', result } : { job: id, stopped: true }));
 `);
-const busy = { job: 'busy', runtime, repo: 'o/x', pr: 3, followUp: true, branch: 'feat/3-x', started: new Date().toISOString() };
+const busy = { job: 'busy', sessionProvider: providerScript, repo: 'o/x', pr: 3, followUp: true, branch: 'feat/3-x', started: new Date().toISOString() };
 const jobs = (list) => writeFileSync(join(dir, 'jobs.json'), JSON.stringify(list));
 const memory = (red) => ({ scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), readyWaits: new Map(), labelers: new Map(), red, empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), refused: new Set(), machine: { incident: null } });
 // The log lines of one cycle, and the gh calls it made; given, the memory of an earlier cycle of the same watcher run.
@@ -116,7 +117,7 @@ test('watcher red default branch: the fix of a red default branch comes first in
 });
 
 test('watcher red default branch: a fix worker that ended without a pull request leaves the owner issue with needs-owner and its reason, and no second worker starts for that commit', () => {
-  jobs([busy, { job: 'fix', runtime, repo: 'o/r', branch: 'cedarloom/red-bbbbbbb', red: RED, issue: 4, started: new Date().toISOString() }]);
+  jobs([busy, { job: 'fix', sessionProvider: providerScript, repo: 'o/r', branch: 'cedarloom/red-bbbbbbb', red: RED, issue: 4, started: new Date().toISOString() }]);
   const { lines, gh } = run(new Map());
   const edit = gh.split('\n').find((l) => l.startsWith('issue edit 4 -R o/r '));
   assert.match(edit, /--add-label needs-owner/);
@@ -137,6 +138,39 @@ test('watcher red default branch: a failed job whose runner log says no runner t
     assert.doesNotMatch(gh, /^issue (create|edit) -R o\/r --title Main red/m);
   } finally {
     writeFileSync(redRunsFile, '');
+  }
+});
+
+test('watcher red rerun asked: a fix worker that found no cause in the code gets the failed runs rerun once, and a commit still red after it keeps the owner issue', () => {
+  const attempt = (n) => writeFileSync(redRunsFile, `${JSON.stringify({ id: 12, name: 'ci', event: 'push', conclusion: 'failure', status: 'completed', run_attempt: n, workflow_id: 3, created_at: '2026-12-07T06:00:00Z', head_repository: { full_name: 'o/r' } })}\n`);
+  const fix = { job: 'rerun', sessionProvider: providerScript, repo: 'o/r', branch: 'cedarloom/red-bbbbbbb', red: RED, issue: 4, started: new Date().toISOString() };
+  const edit = (gh) => gh.split('\n').find((l) => l.startsWith('issue edit 4 -R o/r '));
+  try {
+    attempt(1);
+    jobs([busy, fix]);
+    const asked = run(new Map());
+    assert.deepEqual(asked.gh.split('\n').filter((l) => l.startsWith('run rerun ')), ['run rerun 12 --failed -R o/r <<>>']);
+    assert.match(edit(asked.gh), /--add-label needs-owner/);
+    assert.match(edit(asked.gh), /> The runner lost its network\./);
+    // Pending while the rerun runs, then still red after it, with the fix's record gone from jobs.json: no second rerun and no fix
+    // worker, and the owner issue stays open.
+    writeFileSync(stateFile, 'PENDING');
+    run(undefined, asked.mem);
+    writeFileSync(stateFile, 'FAILURE');
+    attempt(2);
+    jobs([busy]);
+    const red = run(undefined, asked.mem);
+    assert.doesNotMatch(red.gh, /^run rerun /m);
+    assert.doesNotMatch(red.gh, /^issue close /m);
+    assert.ok(!red.lines.some((l) => l.startsWith('o/r main: ')), red.lines.join('\n'));
+    // A rerun asked for runs already rerun once is none: the owner issue keeps needs-owner.
+    jobs([busy, { ...fix, job: 'rerun-again' }]);
+    const again = run(new Map());
+    assert.doesNotMatch(again.gh, /^run rerun /m);
+    assert.match(edit(again.gh), /--add-label needs-owner/);
+  } finally {
+    writeFileSync(redRunsFile, '');
+    writeFileSync(stateFile, 'FAILURE');
   }
 });
 

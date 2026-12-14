@@ -34,7 +34,7 @@ const sidebars: SidebarsConfig = {
           link: {type: 'doc', id: 'docs/watcher'},
           items: ['docs/watcher-start-order', 'docs/watcher-follow-ups', 'docs/watcher-scheduled', 'docs/watcher-config'],
         },
-        'docs/runtime-adapters',
+        'docs/providers/session',
         'docs/stack',
         'docs/development',
         'docs/authoring',

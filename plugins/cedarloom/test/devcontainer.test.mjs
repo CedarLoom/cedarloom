@@ -1,9 +1,12 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
-import { containerConfig, imageKey, imageRepository } from '../adapter/devcontainer.mts';
+import { containerConfig, imageKey, imageRepository, SCRIPT } from '../providers/sandbox/devcontainer.mts';
+import { initRepo } from './git-repo.mjs';
 
 test('devcontainer: two worktrees with the same config and lockfile share a key; a lockfile or config change makes a new one, a worktree .env does not', () => {
   const worktree = (env, lock) => {
@@ -32,20 +35,37 @@ test('devcontainer: two worktrees with the same config and lockfile share a key;
   assert.notEqual(rootKey(), before);
 });
 
+test('devcontainer: an empty dockerComposeFile keys the Compose files the dev container CLI finds: COMPOSE_FILE, else the one the workspace .env names, else docker-compose.yml and its override', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'devcontainer-'));
+  mkdirSync(join(dir, '.devcontainer'));
+  for (const file of ['docker-compose.yml', 'docker-compose.override.yml', 'other.yml']) writeFileSync(join(dir, file), 'services: {}\n');
+  const key = () => imageKey(join(dir, '.devcontainer', 'devcontainer.json'), { dockerComposeFile: [] }, dir);
+  let n = 0;
+  const changes = (file) => { const before = key(); writeFileSync(join(dir, file), `# ${n++}\n`); return key() !== before; };
+  assert.deepEqual(['docker-compose.yml', 'docker-compose.override.yml', 'other.yml'].map(changes), [true, true, false]);
+  writeFileSync(join(dir, '.env'), 'A=1\nCOMPOSE_FILE=other.yml\n');
+  assert.deepEqual(['docker-compose.yml', 'other.yml'].map(changes), [false, true]);
+  const saved = process.env.COMPOSE_FILE;
+  t.after(() => { if (saved === undefined) delete process.env.COMPOSE_FILE; else process.env.COMPOSE_FILE = saved; });
+  process.env.COMPOSE_FILE = 'docker-compose.yml';
+  assert.deepEqual(['docker-compose.yml', 'other.yml'].map(changes), [true, false]);
+});
+
 test('devcontainer: the image repository is a valid name that tells two clones of one name apart', () => {
-  const name = imageRepository('/clones/acme/.github');
-  assert.match(name, /^cedarloom-github-[0-9a-f]{8}$/);
-  assert.notEqual(imageRepository('/clones/acme/app'), imageRepository('/clones/fork/app'));
+  const root = mkdtempSync(join(tmpdir(), 'devcontainer-clones-'));
+  const clone = (...path) => { const dir = join(root, ...path); mkdirSync(dir, { recursive: true }); initRepo(dir); return dir; };
+  assert.match(imageRepository(clone('acme', '.github')), /^cedarloom-github-[0-9a-f]{8}$/);
+  assert.notEqual(imageRepository(clone('acme', 'app')), imageRepository(clone('fork', 'app')));
 });
 
 test('devcontainer: the container config leaves to the image what it was built with, so no lifecycle command runs twice', () => {
   const config = { build: { dockerfile: 'Dockerfile' }, features: { x: {} }, postCreateCommand: 'npm ci', remoteUser: 'node', containerEnv: { A: '1' }, mounts: ['source=x,target=/x,type=volume'], runArgs: ['--init'], workspaceFolder: '/w', configFilePath: { fsPath: '/w/.devcontainer/devcontainer.json' } };
-  assert.deepEqual(containerConfig(config, 'cedarloom-r:k', 'cedarloom-r-packages'), {
+  assert.deepEqual(containerConfig(config, { image: 'cedarloom-r:k' }, 'cedarloom-r-packages'), {
     runArgs: ['--init'],
     workspaceFolder: '/w',
     image: 'cedarloom-r:k',
     containerEnv: { npm_config_cache: '/cedarloom-packages/npm', npm_config_store_dir: '/cedarloom-packages/pnpm' },
-    mounts: [{ type: 'volume', source: 'cedarloom-r-packages', target: '/cedarloom-packages' }],
+    mounts: [{ type: 'volume', source: 'cedarloom-r-packages', target: '/cedarloom-packages', external: true }],
   });
 });
 
@@ -94,4 +114,115 @@ test('devcontainer: a COPY . . config gives two worktrees of one commit the same
   const arg = key(b);
   writeFileSync(join(b, 'other.txt'), 'new');
   assert.notEqual(key(b), arg);
+});
+
+test('devcontainer: two worktrees of one Compose repository start from one built image per service that builds, on the engine\'s own builder, after the initializeCommand ran once; a changed build input builds a new set', () => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'devcontainer-compose-')));
+  const bin = join(root, 'bin'), state = join(root, 'engine.json'), log = join(root, 'log'), race = join(root, 'race');
+  mkdirSync(bin);
+  writeFileSync(state, '[]');
+  // The dev container CLI: read-configuration reads the workspace's config, build adds its --image-name to the engine, up logs its override
+  // and the builder its Compose builds run on.
+  writeFileSync(join(bin, 'devcontainer'), `#!${process.execPath}
+const { appendFileSync, readFileSync, writeFileSync } = require('node:fs');
+const [cmd, ...rest] = process.argv.slice(2);
+const at = (o) => rest[rest.indexOf(o) + 1];
+const file = at('--workspace-folder') + '/.devcontainer/devcontainer.json';
+if (cmd === 'read-configuration') console.log(JSON.stringify({ configuration: { ...JSON.parse(readFileSync(file, 'utf8')), configFilePath: { fsPath: file } } }));
+if (cmd === 'build') writeFileSync(${JSON.stringify(state)}, JSON.stringify([...JSON.parse(readFileSync(${JSON.stringify(state)}, 'utf8')), at('--image-name')]));
+if (cmd !== 'read-configuration') appendFileSync(${JSON.stringify(log)}, JSON.stringify(cmd === 'up' ? ['up', JSON.parse(readFileSync(at('--override-config'), 'utf8')), process.env.BUILDX_BUILDER] : [cmd, at('--image-name')]) + '\\n');
+`, { mode: 0o755 });
+  // The engine: context show answers as Docker does, compose config prints the services as podman-compose does (a named build context
+  // as written, which podman build takes from its working folder), compose build adds the images its last -f names (with the race file,
+  // a cleanup removes the app's image meanwhile), and run fails without its image.
+  writeFileSync(join(bin, 'engine'), `#!${process.execPath}
+const { appendFileSync, existsSync, readFileSync, writeFileSync } = require('node:fs');
+const { dirname } = require('node:path');
+const args = process.argv.slice(2);
+const images = JSON.parse(readFileSync(${JSON.stringify(state)}, 'utf8'));
+const files = args.filter((a, i) => args[i - 1] === '-f');
+if (args[0] === 'image') process.exitCode = images.includes(args[2]) ? 0 : 1;
+else if (args[0] === 'run') process.exitCode = images.includes(args.at(-3)) ? 0 : 125;
+else if (args[0] === 'context') console.log('desktop-linux');
+else if (args.includes('config')) {
+  const ws = dirname(dirname(files[0]));
+  // A required variable of the .env the config's initializeCommand writes.
+  if (!existsSync(ws + '/.devcontainer/.env')) { console.error('required variable VERSION is missing a value'); process.exit(1); }
+  // The app's build args come from the version file, as an extends file outside the config's folder would set them.
+  const version = readFileSync(ws + '/version', 'utf8');
+  console.log(['services:', '  app:', '    build:', '      args:', '      - VERSION=' + version, '      context: ' + ws, '      dockerfile: .devcontainer/Dockerfile', '  db:', '    image: postgres:16',
+    '  tool:', '    build:', '      additional_contexts:', '      - assets=assets', '      - base=docker-image://alpine', '      context: ' + ws + '/tool', '      dockerfile_inline: |', '        FROM alpine', '        COPY . /', '  worker:', '    build:', "      context: '" + ws + "/worker", "        tools'", ''].join('\\n'));
+} else if (args.includes('build')) {
+  const named = Object.values(JSON.parse(readFileSync(files.at(-1), 'utf8')).services).map((s) => s.image);
+  const kept = existsSync(${JSON.stringify(race)}) ? images.filter((i) => !i.includes('/app:')) : images;
+  writeFileSync(${JSON.stringify(state)}, JSON.stringify([...kept, ...named]));
+  appendFileSync(${JSON.stringify(log)}, JSON.stringify(['compose build', ...named]) + '\\n');
+}
+`, { mode: 0o755 });
+  const clone = join(root, 'clone');
+  for (const d of ['.devcontainer', 'worker tools', 'tool', 'assets']) mkdirSync(join(clone, d), { recursive: true });
+  const git = initRepo(clone);
+  writeFileSync(join(clone, '.devcontainer', 'devcontainer.json'), JSON.stringify({ dockerComposeFile: 'compose.yml', service: 'app', features: { x: {} }, initializeCommand: 'echo VERSION=1 > .devcontainer/.env', postCreateCommand: 'npm ci', workspaceFolder: '/w' }));
+  writeFileSync(join(clone, '.devcontainer', 'compose.yml'), 'services: {}\n');
+  writeFileSync(join(clone, '.devcontainer', 'Dockerfile'), 'FROM node:22\nCOPY package.json /app/\n');
+  // podman-compose builds a service that names no Dockerfile from its context's Containerfile before its Dockerfile.
+  writeFileSync(join(clone, 'worker tools', 'Containerfile'), 'FROM alpine\nCOPY tool.sh /\n');
+  writeFileSync(join(clone, 'worker tools', 'Dockerfile'), 'FROM alpine\n');
+  writeFileSync(join(clone, 'worker tools', 'tool.sh'), 'echo 1\n');
+  writeFileSync(join(clone, 'package.json'), '{}');
+  writeFileSync(join(clone, 'version'), '1');
+  writeFileSync(join(clone, 'tool', 'a.txt'), 'a');
+  writeFileSync(join(clone, 'assets', 'v.txt'), '1');
+  git('add', '-A');
+  git('commit', '-qm', 'compose');
+  for (const w of ['a', 'b']) git('worktree', 'add', '-q', join(root, w));
+  const up = (w) => {
+    writeFileSync(log, '');
+    const r = spawnSync(process.execPath, [SCRIPT, 'up', '--workspace-folder', join(root, w), '--docker-path', join(bin, 'engine')], { encoding: 'utf8', env: { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}` } });
+    assert.equal(r.status, 0, r.stderr);
+    return readFileSync(log, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+  };
+  // The images each service that builds starts from, by the Dockerfile, or inline Dockerfile, the override's Compose file names.
+  const from = (config) => {
+    const services = JSON.parse(readFileSync(config.dockerComposeFile.at(-1), 'utf8')).services;
+    return Object.fromEntries(Object.entries(services).map(([s, { build }]) => [s, build.dockerfile_inline === undefined ? readFileSync(build.dockerfile, 'utf8') : `inline ${build.dockerfile_inline}`]));
+  };
+
+  const a = up('a');
+  assert.equal(a.length, 3);
+  const [[, app], [, tool, worker]] = a;
+  // In the clone's repository, as the cleanup names it from the clone: its folder name and the hash of its real path.
+  assert.match(app, new RegExp(`^cedarloom-clone-${createHash('sha256').update(clone).digest('hex').slice(0, 8)}/app:[0-9a-f]{16}$`));
+  assert.deepEqual(a.slice(0, 2), [['build', app], ['compose build', tool, worker]]);
+  assert.deepEqual([tool, worker], [app.replace('/app:', '/tool:'), app.replace('/app:', '/worker:')]);
+  const [, configA, builder] = a[2];
+  assert.equal(builder, 'desktop-linux');
+  assert.deepEqual(from(configA), { app: `FROM ${app} AS cedarloom\n`, tool: `inline FROM ${tool} AS cedarloom\n`, worker: `FROM ${worker} AS cedarloom\n` });
+  assert.deepEqual(configA.dockerComposeFile.slice(0, -1), [join(root, 'a', '.devcontainer', 'compose.yml')]);
+  assert.equal(configA.features, undefined);
+  assert.equal(configA.postCreateCommand, undefined);
+  // The script ran the initializeCommand before compose config, so devcontainer up does not run it again.
+  assert.equal(configA.initializeCommand, undefined);
+
+  const b = up('b');
+  assert.equal(b.length, 1);
+  assert.deepEqual(from(b[0][1]), from(configA));
+
+  // A cleanup removes the app's image while the other services build: it is built again before its container starts.
+  writeFileSync(state, JSON.stringify([app]));
+  writeFileSync(race, '');
+  const raced = up('b');
+  rmSync(race);
+  assert.deepEqual(raced.map(([step, image]) => (step === 'up' ? step : [step, image])), [['compose build', tool], ['build', app], 'up']);
+
+  // Each change builds a new set: a file the worker's Containerfile copies, in a folder whose name compose config wraps over two lines;
+  // the app's build args; a file in the context of the tool's inline Dockerfile; a file in the tool's named build context.
+  const sets = new Set([app]);
+  for (const [file, text] of [['worker tools/tool.sh', 'echo 2\n'], ['version', '2'], ['tool/a.txt', 'b'], ['assets/v.txt', '2']]) {
+    writeFileSync(join(root, 'b', file), text);
+    const changed = up('b');
+    assert.equal(changed.length, 3, file);
+    assert.ok(!sets.has(changed[0][1]), file);
+    sets.add(changed[0][1]);
+  }
 });

@@ -1,0 +1,487 @@
+import assert from 'node:assert/strict';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { delimiter, join } from 'node:path';
+import { test } from 'node:test';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { fileURLToPath } from 'node:url';
+import { initRepo } from './git-repo.mjs';
+
+const SCRIPT = fileURLToPath(new URL('../providers/session/plain.mts', import.meta.url));
+const { readResult, startTime } = await import(SCRIPT);
+
+// A stand-in for each host's CLI: it prints Claude Code's lowest version a worker takes and the plugins of $FAKE_PLUGINS (none when unset), else its arguments and its Compose project to its output and a line to stderr, reads the brief from the worktree, commits a file when the brief says so, and writes the result file.
+const FAKE_CLAUDE = `#!/bin/sh
+if [ "$1" = --version ]; then echo '2.1.345 (Claude Code)'; exit 0; fi
+if [ "$1" = plugin ]; then echo "\${FAKE_PLUGINS:-[]}"; exit 0; fi
+echo "$@"
+echo "$COMPOSE_PROJECT_NAME"
+echo notice >&2
+brief=$(cat .cedarloom/brief.md)
+if [ "$brief" = commit ]; then
+  echo x > x.txt
+  git add x.txt
+  git -c user.email=t@example.com -c user.name=t -c commit.gpgsign=false commit -qm x
+fi
+mkdir -p .cedarloom
+printf '{"pr":null,"summary":"%s","followUps":[]}\\n' "$brief" > .cedarloom/result.json
+`;
+
+test('readResult turns a pr number into the pull request URL of origin\'s repository and refuses a pr of another', (t) => {
+  const ghHost = process.env.GH_HOST;
+  t.after(() => { if (ghHost !== undefined) process.env.GH_HOST = ghHost; });
+  delete process.env.GH_HOST;
+  const worktree = mkdtempSync(join(tmpdir(), 'result-'));
+  mkdirSync(join(worktree, '.cedarloom'));
+  const read = (pr) => {
+    writeFileSync(join(worktree, '.cedarloom/result.json'), JSON.stringify({ pr }));
+    return readResult(worktree, () => 'git@github.com:o/r.js.git\n').pr;
+  };
+  assert.equal(read(12), 'https://github.com/o/r.js/pull/12');
+  assert.equal(read('https://github.com/O/R.js/pull/3'), 'https://github.com/o/r.js/pull/3');
+  for (const pr of ['https://github.com/o/rxjs/pull/1', 'https://example.com/o/r.js/pull/1', 'https://github.com/o/r.js/pull/1/files', '12', 0, -1, 1.5, true]) {
+    assert.throws(() => read(pr), { message: '.cedarloom/result.json: pr is no pull request URL or number of o/r.js' }, String(pr));
+  }
+  writeFileSync(join(worktree, '.cedarloom/result.json'), '{"pr":null}');
+  assert.equal(readResult(worktree, () => { throw new Error('origin read for no pr'); }).pr, null);
+});
+
+test('readResult reads a default and a done commit as text and refuses another type', () => {
+  const worktree = mkdtempSync(join(tmpdir(), 'result-'));
+  mkdirSync(join(worktree, '.cedarloom'));
+  const read = (result) => {
+    writeFileSync(join(worktree, '.cedarloom/result.json'), JSON.stringify(result));
+    const { default: taken, done } = readResult(worktree, () => '');
+    return { default: taken, done };
+  };
+  assert.deepEqual(read({ default: 'Port 8080.', done: 'c'.repeat(40) }), { default: 'Port 8080.', done: 'c'.repeat(40) });
+  assert.deepEqual(read({}), { default: null, done: null });
+  assert.throws(() => read({ default: { port: 8080 } }), { message: '.cedarloom/result.json: default is no string' });
+  assert.throws(() => read({ done: true }), { message: '.cedarloom/result.json: done is no string' });
+});
+
+test('plain provider: start runs the host\'s CLI in the permission mode, model and effort given and refuses another mode; cleanup removes a finished clean worktree, also one beside the clone, and refuses one with an unpushed commit', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'session-plain-'));
+  const origin = join(root, 'origin');
+  mkdirSync(origin);
+  initRepo(origin);
+  const repo = join(root, 'repo');
+  execFileSync('git', ['clone', '-q', origin, repo]);
+  const bin = join(root, 'bin');
+  mkdirSync(bin);
+  for (const cli of ['claude', 'codex', 'agy']) writeFileSync(join(bin, cli), FAKE_CLAUDE, { mode: 0o755 });
+  const env = { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`, XDG_STATE_HOME: join(root, 'state') };
+  const provider = (...args) => {
+    const r = spawnSync(process.execPath, [SCRIPT, ...args], { env, encoding: 'utf8' });
+    assert.equal(r.stderr, '');
+    return { code: r.status, out: JSON.parse(r.stdout) };
+  };
+  const finished = async (job) => {
+    for (let i = 0; i < 100; i++) {
+      const { out } = provider('status', job);
+      if (out.status !== 'running') return out;
+      await sleep(100);
+    }
+    throw new Error('the fake worker did not end');
+  };
+  const brief = (text) => {
+    const path = join(root, `${text}.md`);
+    writeFileSync(path, text);
+    return path;
+  };
+
+  const refusedMode = spawnSync(process.execPath, [SCRIPT, 'start', '--host', 'claude', '--repo', repo, '--branch', 'main', '--brief-file', brief('clean'), '--permission-mode', 'plan'], { env, encoding: 'utf8' });
+  assert.equal(refusedMode.status, 2);
+  assert.match(refusedMode.stderr, /--permission-mode must be one of default, acceptEdits, auto, dontAsk, bypassPermissions/);
+
+  const clean = provider('start', '--host', 'claude', '--repo', repo, '--branch', 'main', '--brief-file', brief('clean'), '--permission-mode', 'acceptEdits', '--model', 'sonnet', '--effort', 'high').out;
+  assert.equal((await finished(clean.job)).status, 'done');
+  const log = (job) => readFileSync(join(root, 'state', 'cedarloom', 'session', 'plain', job, 'output.jsonl'), 'utf8');
+  const PROMPT = 'Read .cedarloom/brief.md in this folder and do what it says.';
+  assert.equal(log(clean.job), `-p --output-format json --permission-mode acceptEdits --model sonnet --effort high --settings ${join(root, 'state', 'cedarloom', 'session', 'plain', clean.job, 'settings.json')} ${PROMPT}\nrepo-${clean.job.slice(0, 8)}\n`);
+  assert.match(readFileSync(join(root, 'state', 'cedarloom', 'session', 'plain', clean.job, 'worker.log'), 'utf8'), /^notice\n\d{4}-\d\d-\d\dT\S+Z worker ended: exit code 0\n$/);
+  assert.deepEqual(provider('cleanup', clean.job), { code: 0, out: { job: clean.job, removed: true, containers: { stopped: [], removed: [], images: [], volumes: [], kept: [] } } });
+  assert.equal(existsSync(clean.worktree), false);
+
+  // Codex and Antigravity run unattended in auto and bypassPermissions only, each with its own flags.
+  const refusedHost = spawnSync(process.execPath, [SCRIPT, 'start', '--host', 'codex', '--repo', repo, '--branch', 'main', '--brief-file', brief('clean'), '--permission-mode', 'acceptEdits'], { env, encoding: 'utf8' });
+  assert.equal(refusedHost.status, 2);
+  assert.match(refusedHost.stderr, /--permission-mode must be one of auto, bypassPermissions for codex/);
+  // An effort below medium is refused on each host, in an Antigravity slug too.
+  for (const [host, ...rest] of [['claude', '--effort', 'low'], ['codex', '--effort', 'minimal'], ['antigravity', '--model', 'gemini-x-low']]) {
+    const low = spawnSync(process.execPath, [SCRIPT, 'start', '--host', host, '--repo', repo, '--branch', 'main', '--brief-file', brief('clean'), '--permission-mode', 'auto', ...rest], { env, encoding: 'utf8' });
+    assert.equal(low.status, 2, host);
+  }
+  const codex = provider('start', '--host', 'codex', '--repo', repo, '--branch', 'main', '--brief-file', brief('clean'), '--permission-mode', 'auto', '--model', 'gpt-x', '--effort', 'xhigh').out;
+  assert.equal((await finished(codex.job)).status, 'done');
+  assert.ok(log(codex.job).startsWith(`exec --json --approve-for-me -c sandbox_workspace_write.network_access=true --dangerously-bypass-hook-trust -m gpt-x -c model_reasoning_effort="xhigh" ${PROMPT}`));
+  provider('cleanup', codex.job);
+  const agy = provider('start', '--host', 'antigravity', '--repo', repo, '--branch', 'main', '--brief-file', brief('clean'), '--permission-mode', 'bypassPermissions', '--model', 'gemini-x').out;
+  assert.equal((await finished(agy.job)).status, 'done');
+  assert.equal(log(agy.job), `--output-format json --dangerously-skip-permissions --model gemini-x -p ${PROMPT}\nrepo-${agy.job.slice(0, 8)}\n`);
+  provider('cleanup', agy.job);
+
+  // Two workers of one repository started at once each get their own Compose project, so devcontainer up makes two containers.
+  // The project name keeps only what Compose takes from the clone's folder name.
+  const odd = join(root, '_My.Repo');
+  execFileSync('git', ['clone', '-q', origin, odd]);
+  const first = provider('start', '--host', 'claude', '--repo', odd, '--branch', 'main', '--brief-file', brief('clean'), '--permission-mode', 'auto').out;
+  const second = provider('start', '--host', 'claude', '--repo', odd, '--branch', 'main', '--brief-file', brief('clean'), '--permission-mode', 'auto').out;
+  for (const job of [first.job, second.job]) {
+    assert.equal((await finished(job)).status, 'done');
+    assert.equal(log(job).split('\n')[1], `myrepo-${job.slice(0, 8)}`);
+    provider('cleanup', job);
+  }
+
+  // A Codex worker runs hooks without trust, so it refuses a branch that could carry its own.
+  mkdirSync(join(repo, '.codex'));
+  writeFileSync(join(repo, '.codex', 'config.toml'), 'model = "x"\n');
+  execFileSync('git', ['-C', repo, 'add', '.codex']);
+  execFileSync('git', ['-C', repo, '-c', 'user.email=t@example.com', '-c', 'user.name=t', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'codex config']);
+  execFileSync('git', ['-C', repo, 'push', '-q', 'origin', 'HEAD:refs/heads/hooked']);
+  execFileSync('git', ['-C', repo, 'reset', '-q', '--hard', 'HEAD~1']);
+  const hooked = spawnSync(process.execPath, [SCRIPT, 'start', '--host', 'codex', '--repo', repo, '--branch', 'hooked', '--brief-file', brief('clean'), '--permission-mode', 'auto'], { env, encoding: 'utf8' });
+  assert.equal(hooked.status, 2);
+  assert.match(hooked.stderr, /^the branch has .*\.codex\/config\.toml/);
+  // In a linked worktree, Codex also reads the main checkout's .codex.
+  mkdirSync(join(repo, '.codex'));
+  writeFileSync(join(repo, '.codex', 'hooks.json'), '{}\n');
+  const rooted = spawnSync(process.execPath, [SCRIPT, 'start', '--host', 'codex', '--repo', repo, '--branch', 'main', '--brief-file', brief('clean'), '--permission-mode', 'auto'], { env, encoding: 'utf8' });
+  assert.equal(rooted.status, 2);
+  assert.match(rooted.stderr, /^the main checkout has /);
+  rmSync(join(repo, '.codex'), { recursive: true });
+
+  const beside = provider('start', '--host', 'claude', '--repo', repo, '--branch', 'main', '--brief-file', brief('beside'), '--permission-mode', 'auto', '--worktrees-beside-clone').out;
+  assert.equal(beside.worktree, join(realpathSync(root), 'repo.worktrees', beside.job));
+  assert.equal((await finished(beside.job)).status, 'done');
+  assert.equal(existsSync(join(root, 'state', 'cedarloom', 'session', 'plain', beside.job, 'job.json')), true);
+  assert.deepEqual(provider('cleanup', beside.job), { code: 0, out: { job: beside.job, removed: true, containers: { stopped: [], removed: [], images: [], volumes: [], kept: [] } } });
+  assert.equal(existsSync(beside.worktree), false);
+  assert.equal(existsSync(join(root, 'state', 'cedarloom', 'session', 'plain', beside.job)), false);
+
+  const dirty = provider('start', '--host', 'claude', '--repo', repo, '--base', 'main', '--branch', 'feat/x', '--brief-file', brief('commit'), '--permission-mode', 'auto').out;
+  const status = await finished(dirty.job);
+  assert.equal(status.status, 'done');
+  assert.equal(status.result.summary, 'commit');
+  const refused = provider('cleanup', dirty.job);
+  assert.equal(refused.code, 1);
+  assert.equal(refused.out.removed, false);
+  assert.equal(existsSync(join(dirty.worktree, 'x.txt')), true);
+});
+
+test('plain provider: worker end logged with its signal when the CLI is killed with SIGKILL', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'plain-killed-'));
+  const origin = join(root, 'origin');
+  mkdirSync(origin);
+  initRepo(origin);
+  const repo = join(root, 'repo');
+  execFileSync('git', ['clone', '-q', origin, repo]);
+  const bin = join(root, 'bin');
+  mkdirSync(bin);
+  // A Claude Code that passes the version and plugin checks of a start, then kills itself.
+  writeFileSync(join(bin, 'claude'), `#!/bin/sh\nif [ "$1" = --version ]; then echo '2.1.345 (Claude Code)'; exit 0; fi\nif [ "$1" = plugin ]; then echo '[]'; exit 0; fi\nkill -9 $$\n`, { mode: 0o755 });
+  const env = { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`, XDG_STATE_HOME: join(root, 'state') };
+  const provider = (...args) => JSON.parse(spawnSync(process.execPath, [SCRIPT, ...args], { env, encoding: 'utf8' }).stdout);
+  writeFileSync(join(root, 'brief.md'), 'brief');
+  const { job } = provider('start', '--host', 'claude', '--repo', repo, '--branch', 'main', '--brief-file', join(root, 'brief.md'), '--permission-mode', 'auto');
+  for (let i = 0; i < 100 && provider('status', job).status === 'running'; i++) await sleep(100);
+  assert.match(readFileSync(join(root, 'state', 'cedarloom', 'session', 'plain', job, 'worker.log'), 'utf8'), /^\d{4}-\d\d-\d\dT\S+Z worker ended: signal SIGKILL\n$/);
+
+  // A stop signals the job's process group: the CLI's end is logged too. The stop waits for the CLI to run, as a signal before then
+  // ends the job's process before it runs the CLI, with no end to log.
+  const ran = join(root, 'ran');
+  writeFileSync(join(bin, 'claude'), `#!/bin/sh\nif [ "$1" = --version ]; then echo '2.1.345 (Claude Code)'; exit 0; fi\nif [ "$1" = plugin ]; then echo '[]'; exit 0; fi\ntouch '${ran}'\nexec sleep 30\n`, { mode: 0o755 });
+  const slow = provider('start', '--host', 'claude', '--repo', repo, '--branch', 'main', '--brief-file', join(root, 'brief.md'), '--permission-mode', 'auto');
+  for (let i = 0; i < 100 && !existsSync(ran); i++) await sleep(100);
+  assert.deepEqual(provider('stop', slow.job), { job: slow.job, stopped: true });
+  assert.match(readFileSync(join(root, 'state', 'cedarloom', 'session', 'plain', slow.job, 'worker.log'), 'utf8'), /^\d{4}-\d\d-\d\dT\S+Z worker ended: signal SIGTERM\n$/);
+});
+
+// A container engine that lists the containers of a JSON file, inspects them as Podman and Docker print them and logs each stop and rm.
+const fakeEngine = (state) => `#!${process.execPath}
+const { appendFileSync, readFileSync } = require('node:fs');
+const [cmd, ...rest] = process.argv.slice(2);
+const all = JSON.parse(readFileSync(${JSON.stringify(state)}, 'utf8'));
+const label = rest.find((a) => a.startsWith('label='))?.slice('label='.length);
+if (cmd === 'ps') console.log(all.filter((c) => c.Config.Labels && label in c.Config.Labels).map((c) => c.Id).join('\\n'));
+else if (cmd === 'inspect') console.log(JSON.stringify(all.filter((c) => rest.includes(c.Id))));
+else if (cmd === 'stop' || cmd === 'rm') appendFileSync(${JSON.stringify(state)} + '.' + cmd, rest.at(-1) + '\\n');
+`;
+
+test('plain provider: cleanup of a finished job removes the containers started from its worktree, a running finished container stopped first, and keeps every other; a live job keeps its own, and none goes while work is uncommitted', () => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'plain-containers-')));
+  const origin = join(root, 'origin');
+  mkdirSync(origin);
+  initRepo(origin);
+  const repo = join(root, 'repo');
+  execFileSync('git', ['clone', '-q', origin, repo]);
+  const bin = join(root, 'bin');
+  mkdirSync(bin);
+  const state = join(root, 'containers.json');
+  writeFileSync(join(bin, 'podman'), fakeEngine(state), { mode: 0o755 });
+  writeFileSync(join(bin, 'docker'), '#!/bin/sh\necho "Cannot connect to the Docker daemon" >&2\nexit 1\n', { mode: 0o755 });
+  const env = { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`, XDG_STATE_HOME: join(root, 'state') };
+  // A job of an ended worker (no process has its pid's start time), or with live of this running process, its worktree detached at origin's head.
+  const job = (id, live = false) => {
+    const worktree = join(root, `wt-${id}`);
+    execFileSync('git', ['-C', repo, 'worktree', 'add', '-q', '--detach', worktree, 'origin/main']);
+    const dir = join(root, 'state', 'cedarloom', 'session', 'plain', id);
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, 'job.json'), JSON.stringify({ job: id, pid: live ? process.pid : 999999, started: live ? startTime(process.pid) : 'never', repo, worktree, branch: 'main' }));
+    return worktree;
+  };
+  const container = (Id, Running, labels) => ({ Id, Name: `/${Id}-name`, State: { Running }, Config: { Labels: labels } });
+  const cleanup = (id) => {
+    const r = spawnSync(process.execPath, [SCRIPT, 'cleanup', id], { env, encoding: 'utf8' });
+    return { code: r.status, out: JSON.parse(r.stdout) };
+  };
+  const logged = (cmd) => (existsSync(`${state}.${cmd}`) ? readFileSync(`${state}.${cmd}`, 'utf8').trim().split('\n') : []);
+  const removedIds = () => logged('rm');
+
+  const a = '00000000-0000-4000-8000-00000000000a';
+  const wtA = job(a);
+  writeFileSync(state, JSON.stringify([
+    container('mine', false, { 'devcontainer.local_folder': wtA }),
+    container('composed', false, { 'com.docker.compose.project.working_dir': `${wtA}/.devcontainer` }),
+    container('sibling', false, { 'devcontainer.local_folder': `${wtA}-other` }),
+    container('dotted', false, { 'devcontainer.local_folder': `${wtA}/../elsewhere` }),
+    container('unlabelled', false, null),
+  ]));
+  const removedA = cleanup(a);
+  assert.equal(removedA.out.removed, true);
+  // The docker that cannot be read holds nothing back.
+  assert.equal(removedA.out.containers.kept.length, 1);
+  assert.deepEqual(removedIds(), ['mine', 'composed']);
+  assert.equal(existsSync(wtA), false);
+
+  const b = '00000000-0000-4000-8000-00000000000b';
+  const wtB = job(b);
+  writeFileSync(state, JSON.stringify([container('busy', true, { 'devcontainer.local_folder': wtB }), container('done', false, { 'devcontainer.local_folder': wtB })]));
+  const removedB = cleanup(b);
+  assert.equal(removedB.out.removed, true);
+  assert.equal(existsSync(wtB), false);
+  assert.deepEqual(removedB.out.containers.stopped, ['podman busy-name']);
+  assert.deepEqual(logged('stop'), ['busy']);
+  assert.deepEqual(removedIds(), ['mine', 'composed', 'busy', 'done']);
+
+  const d = '00000000-0000-4000-8000-00000000000d';
+  const wtD = job(d, true);
+  writeFileSync(state, JSON.stringify([container('live', true, { 'devcontainer.local_folder': wtD })]));
+  assert.deepEqual(cleanup(d), { code: 1, out: { job: d, removed: false, reason: 'the worker is running; stop it first' } });
+  assert.deepEqual(logged('stop'), ['busy']);
+  assert.equal(existsSync(wtD), true);
+
+  const c = '00000000-0000-4000-8000-00000000000c';
+  const wtC = job(c);
+  writeFileSync(join(wtC, 'notes.txt'), 'only here\n');
+  writeFileSync(state, JSON.stringify([container('kept', false, { 'devcontainer.local_folder': wtC })]));
+  assert.deepEqual(cleanup(c), { code: 1, out: { job: c, removed: false, reason: 'uncommitted changes in 1 paths' } });
+  assert.equal(readFileSync(join(wtC, 'notes.txt'), 'utf8'), 'only here\n');
+  assert.deepEqual(removedIds(), ['mine', 'composed', 'busy', 'done']);
+});
+
+// A Claude Code fake that ends each turn without a result file, with a result object on session s1: one of a stopped subagent when the
+// brief starts with "subagent", one of a usage limit when it is "limit". Run resumed on s1, it writes the result file when the brief ends
+// with "once". Each run writes its arguments, one per line, to first.args or resumed.args in root. finished starts a job on a brief of
+// its text and returns its status once it ended.
+function resumeRig(name) {
+  const root = mkdtempSync(join(tmpdir(), name));
+  const origin = join(root, 'origin');
+  mkdirSync(origin);
+  initRepo(origin);
+  const repo = join(root, 'repo');
+  execFileSync('git', ['clone', '-q', origin, repo]);
+  const bin = join(root, 'bin');
+  mkdirSync(bin);
+  writeFileSync(join(bin, 'claude'), `#!/bin/sh
+if [ "$1" = --version ]; then echo '2.1.345 (Claude Code)'; exit 0; fi
+if [ "$1" = plugin ]; then echo '[]'; exit 0; fi
+brief=$(cat .cedarloom/brief.md)
+case "$*" in *"--resume s1 "*) printf '%s\\n' "$@" > '${root}/resumed.args'
+  case "$brief" in *once) printf '{"summary":"%s"}\\n' "$*" > .cedarloom/result.json; exit 0 ;; esac ;;
+*) printf '%s\\n' "$@" > '${root}/first.args' ;; esac
+case "$brief" in
+subagent*) echo '{"type":"result","session_id":"s1","subagent_stats":{"killed":{"parent":0,"user":0,"system":1}}}' ;;
+limit) echo '{"type":"result","session_id":"s1","is_error":true,"result":"You\u2019ve hit your limit · resets 2pm"}' ;;
+*) echo '{"type":"result","session_id":"s1"}' ;;
+esac
+`, { mode: 0o755 });
+  const env = { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`, XDG_STATE_HOME: join(root, 'state') };
+  const provider = (...args) => JSON.parse(spawnSync(process.execPath, [SCRIPT, ...args], { env, encoding: 'utf8' }).stdout);
+  const finished = async (text) => {
+    writeFileSync(join(root, text), text);
+    const { job } = provider('start', '--host', 'claude', '--repo', repo, '--branch', 'main', '--brief-file', join(root, text), '--permission-mode', 'auto');
+    for (let i = 0; i < 100; i++) {
+      const out = provider('status', job);
+      if (out.status !== 'running') return out;
+      await sleep(100);
+    }
+    throw new Error('the fake worker did not end');
+  };
+  const argv = (file) => readFileSync(join(root, file), 'utf8').split('\n').slice(0, -2);
+  return { root, finished, argv };
+}
+
+test('plain provider: a Claude Code worker that ends its turn while a subagent runs, which the session then stops, is resumed once on its session with an account switch allowed, and a second such end fails with that reason', async () => {
+  const { root, finished, argv } = resumeRig('plain-resume-');
+  const resumed = await finished('subagent once');
+  assert.equal(resumed.status, 'done');
+  const settings = join(root, 'state', 'cedarloom', 'session', 'plain', resumed.job, 'settings.json');
+  assert.deepEqual(argv('first.args'), ['-p', '--output-format', 'json', '--permission-mode', 'auto', '--settings', settings]);
+  assert.deepEqual(argv('resumed.args'), ['-p', '--output-format', 'json', '--permission-mode', 'auto', '--settings', settings, '--resume', 's1', '--allow-account-switch']);
+  const stopped = await finished('subagent twice');
+  assert.equal(stopped.status, 'failed');
+  assert.match(stopped.reason, /subagent/);
+});
+
+test('plain provider: a Claude Code worker resumes once after an end without result on its session, and one at its usage limit is not resumed', async () => {
+  const { root, finished, argv } = resumeRig('plain-nudge-');
+  const nudged = await finished('once');
+  assert.equal(nudged.status, 'done');
+  assert.deepEqual(argv('resumed.args').slice(-3), ['--resume', 's1', '--allow-account-switch']);
+  const again = await finished('twice');
+  assert.deepEqual([again.status, again.limit], ['failed', undefined]);
+  rmSync(join(root, 'resumed.args'));
+  const limited = await finished('limit');
+  assert.equal(limited.limit.host, 'claude');
+  assert.equal(existsSync(join(root, 'resumed.args')), false);
+});
+
+test('plain provider: a Claude Code start whose claude version is below 2.1.345, by number and not by text, is refused with exit 3 naming 2.1.345 and leaves no worktree', () => {
+  const root = mkdtempSync(join(tmpdir(), 'plain-version-'));
+  const origin = join(root, 'origin');
+  mkdirSync(origin);
+  initRepo(origin);
+  const repo = join(root, 'repo');
+  execFileSync('git', ['clone', '-q', origin, repo]);
+  const bin = join(root, 'bin');
+  mkdirSync(bin);
+  writeFileSync(join(root, 'brief'), 'build');
+  const env = { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`, XDG_STATE_HOME: join(root, 'state') };
+  const start = (version) => {
+    writeFileSync(join(bin, 'claude'), `#!/bin/sh\nif [ "$1" = --version ]; then echo '${version} (Claude Code)'; fi\nif [ "$1" = plugin ]; then echo '[]'; fi\n`, { mode: 0o755 });
+    return spawnSync(process.execPath, [SCRIPT, 'start', '--host', 'claude', '--repo', repo, '--branch', 'main', '--brief-file', join(root, 'brief'), '--permission-mode', 'auto'], { env, encoding: 'utf8' });
+  };
+  const worktrees = () => execFileSync('git', ['-C', repo, 'worktree', 'list', '--porcelain'], { encoding: 'utf8' }).match(/^worktree /gm).length;
+
+  // 2.1.99 sorts after 2.1.345 as text.
+  for (const version of ['2.1.344', '2.1.99']) {
+    const refused = start(version);
+    assert.equal(refused.status, 3, version);
+    assert.match(refused.stderr, /2\.1\.345/);
+    assert.equal(worktrees(), 1);
+  }
+  assert.equal(start('2.1.1000').status, 0);
+  assert.equal(worktrees(), 2);
+});
+
+test('plain provider: an Antigravity start in auto that agy would run in its default mode is refused with exit 3 and leaves no worktree, and a worker whose reads were denied ends as a refused start', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'plain-agy-'));
+  const origin = join(root, 'origin');
+  mkdirSync(origin);
+  initRepo(origin);
+  const repo = join(root, 'repo');
+  execFileSync('git', ['clone', '-q', origin, repo]);
+  const bin = join(root, 'bin');
+  mkdirSync(bin);
+  // agy 1.5's output on an account without --mode auto: the warning on its probe, else one result object with a denied read and no result file.
+  writeFileSync(join(bin, 'agy'), `#!/bin/sh
+case "$*" in
+  *--print-timeout*) echo 'warning: --mode auto is not available for this account; continuing in the default mode.' >&2 ;;
+  *) echo '{"status":"SUCCESS","num_turns":1,"denied_actions":[{"action":"read_file","display_name":"ReadFile"}]}' ;;
+esac
+`, { mode: 0o755 });
+  const env = { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`, XDG_STATE_HOME: join(root, 'state') };
+  const start = (mode) => spawnSync(process.execPath, [SCRIPT, 'start', '--host', 'antigravity', '--repo', repo, '--branch', 'main', '--brief-file', join(root, 'brief'), '--permission-mode', mode, '--model', 'gemini-x'], { env, encoding: 'utf8' });
+  writeFileSync(join(root, 'brief'), 'build');
+
+  const refused = start('auto');
+  assert.equal(refused.status, 3);
+  assert.equal(execFileSync('git', ['-C', repo, 'worktree', 'list', '--porcelain'], { encoding: 'utf8' }).match(/^worktree /gm).length, 1);
+
+  const { job } = JSON.parse(start('bypassPermissions').stdout);
+  for (let i = 0; i < 100; i++) {
+    const out = JSON.parse(spawnSync(process.execPath, [SCRIPT, 'status', job], { env, encoding: 'utf8' }).stdout);
+    if (out.status === 'running') { await sleep(100); continue; }
+    assert.deepEqual([out.status, out.refused, out.result], ['failed', true, null]);
+    return;
+  }
+  throw new Error('the fake worker did not end');
+});
+
+// A clone of a new origin, a fake claude (FAKE_CLAUDE) first on PATH that lists plugins, and the provider, with the start's stderr and exit code.
+function withClaude(plugins) {
+  const root = mkdtempSync(join(tmpdir(), 'plain-settings-'));
+  const origin = join(root, 'origin');
+  mkdirSync(origin);
+  initRepo(origin);
+  const repo = join(root, 'repo');
+  execFileSync('git', ['clone', '-q', origin, repo]);
+  const bin = join(root, 'bin');
+  mkdirSync(bin);
+  writeFileSync(join(bin, 'claude'), FAKE_CLAUDE, { mode: 0o755 });
+  const env = { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`, XDG_STATE_HOME: join(root, 'state'), FAKE_PLUGINS: JSON.stringify(plugins) };
+  const brief = join(root, 'brief.md');
+  writeFileSync(brief, 'build');
+  const start = (...extra) => spawnSync(process.execPath, [SCRIPT, 'start', '--host', 'claude', '--repo', repo, '--branch', 'main', '--brief-file', brief, '--permission-mode', 'auto', ...extra], { env, encoding: 'utf8' });
+  const settings = async (...extra) => {
+    const r = start(...extra);
+    assert.equal(r.status, 0, r.stderr);
+    const { job } = JSON.parse(r.stdout);
+    for (let i = 0; i < 100; i++) {
+      if (JSON.parse(spawnSync(process.execPath, [SCRIPT, 'status', job], { env, encoding: 'utf8' }).stdout).status !== 'running') break;
+      await sleep(100);
+    }
+    const dir = join(root, 'state', 'cedarloom', 'session', 'plain', job);
+    assert.ok(readFileSync(join(dir, 'output.jsonl'), 'utf8').startsWith(`-p --output-format json --permission-mode auto --settings ${join(dir, 'settings.json')} `));
+    return JSON.parse(readFileSync(join(dir, 'settings.json'), 'utf8'));
+  };
+  return { root, origin, repo, bin, env, brief, start, settings };
+}
+
+test('plain provider: worker settings: a Claude Code worker runs with --settings that deny git stash, git gc, gh pr merge and podman system reset', async () => {
+  const { permissions } = await withClaude([]).settings();
+  assert.deepEqual(permissions.deny, ['Bash(git stash:*)', 'Bash(git gc:*)', 'Bash(gh pr merge:*)', 'Bash(podman system reset:*)']);
+});
+
+test('plain provider: plugin allowlist: a Claude Code worker loads CedarLoom and the --plugins plugins, every other plugin claude lists is off, Claude Code\'s own stay as set, and a --plugins value that is no list of plugin ids is refused', async () => {
+  const at = withClaude([{ id: 'cedarloom@cedarloom' }, { id: 'other@x' }, { id: 'wanted@y' }, { id: 'core@builtin' }]);
+  const { enabledPlugins } = await at.settings('--plugins', '["wanted@y"]');
+  assert.deepEqual(enabledPlugins, { 'cedarloom@cedarloom': true, 'other@x': false, 'wanted@y': true });
+  for (const bad of ['wanted@y', '["wanted"]', '[1]']) {
+    const r = at.start('--plugins', bad);
+    assert.equal(r.status, 2, bad);
+    assert.match(r.stderr, /--plugins must be a JSON list/);
+  }
+});
+
+test('plain provider: worker temp: a worker runs with TMPDIR, an existing folder in its job folder, which status names', async () => {
+  const { root, bin, env, start } = withClaude([]);
+  writeFileSync(join(bin, 'claude'), `#!/bin/sh
+if [ "$1" = --version ]; then echo '2.1.345 (Claude Code)'; exit 0; fi
+if [ "$1" = plugin ]; then echo '[]'; exit 0; fi
+[ -d "$TMPDIR" ] && echo "$TMPDIR"
+`, { mode: 0o755 });
+  const r = start();
+  assert.equal(r.status, 0, r.stderr);
+  const { job } = JSON.parse(r.stdout);
+  let out;
+  for (let i = 0; i < 100 && (out = JSON.parse(spawnSync(process.execPath, [SCRIPT, 'status', job], { env, encoding: 'utf8' }).stdout)).status === 'running'; i++) await sleep(100);
+  const temp = join(root, 'state', 'cedarloom', 'session', 'plain', job, 'tmp');
+  assert.deepEqual([readFileSync(join(root, 'state', 'cedarloom', 'session', 'plain', job, 'output.jsonl'), 'utf8'), out.temp], [`${temp}\n`, temp]);
+});
+
+test('plain provider: brief-empty: a brief of whitespace only fetches nothing, starts no worker and fails with brief-empty', () => {
+  const { origin, repo, bin, brief, start } = withClaude([]);
+  // A branch only on origin: a start that fetched it would leave its remote-tracking ref.
+  execFileSync('git', ['-C', origin, 'branch', 'only-origin']);
+  // Any call of claude, the version probe first, leaves a mark.
+  writeFileSync(join(bin, 'claude'), `#!/bin/sh\ntouch '${join(bin, 'ran')}'\n`, { mode: 0o755 });
+  writeFileSync(brief, ' \n\t\n');
+  const r = start('--branch', 'only-origin');
+  assert.equal(r.status, 2);
+  assert.match(r.stderr, /^brief-empty: /);
+  assert.equal(spawnSync('git', ['-C', repo, 'rev-parse', '--verify', '--quiet', 'refs/remotes/origin/only-origin']).status, 1);
+  assert.equal(existsSync(join(bin, 'ran')), false);
+});

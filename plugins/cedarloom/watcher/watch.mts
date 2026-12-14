@@ -7,6 +7,7 @@ import { OWNER_ONLY, OWNER_ONLY_NAMES, RATE_LIMIT } from './policy.mjs';
 import { trusts } from './precheck.mjs';
 import { AGENT_LINE, byAgent } from './thread.mjs';
 import { CHECKS, CONTAINER, PUBLIC } from './alerts.mts';
+import type { Kind } from './choices.mts';
 import type { OwnerAsk } from './order.mts';
 
 // The safety stop against endless fix loops: at most this many counted follow-ups per pull request (stopComment).
@@ -76,9 +77,11 @@ const THREADS_LEFT = 'CedarLoom leaves the unresolved review threads to you at';
 const ANSWERED = 'CedarLoom resolves the review bot threads a follow-up answered at';
 // The heading of each comment with which the watcher takes a default at ownerAsk bypass in place of asking the owner; the choice
 // follows it. MORE, in the reasons of the one more follow-up a safety stop gets, so its count comment records it; OPEN, with the head
-// after it, for a pull request it leaves open, once per head.
+// after it (and the kind of default, other than left open, in brackets), for a pull request it leaves open, once per head and kind.
 export const BYPASS = 'CedarLoom bypass: took';
 const MORE = `${BYPASS} one more follow-up instead of asking`;
+// The why of the one more follow-up a count comment's reasons take (MORE), or null.
+export const moreOf = (body: string) => new RegExp(`${MORE} \\(([^]*)\\)\\. `).exec(body)?.[1] ?? null;
 const OPEN = `${BYPASS} leaving it open instead of asking at`;
 // The comment of a worker that ran out of time on a pull request, which sets needs-owner, or keeps one already on for that reason.
 export const OUT_OF_TIME = 'The CedarLoom worker on this pull request ran out of time';
@@ -122,10 +125,14 @@ export type Thread = { id: string; comment: string | null; bot: boolean; author:
 export type FollowUp = { reasons: string[]; failed: string[]; texts: Text[]; resume?: Text; overrules?: Text; threads?: Thread[] } & ({ n: number; head: string } | { conflict: string });
 // comment: posted on the pull request before the label; resolve: the review threads to resolve, by id, after the comment.
 export type Decision =
-  | { action: 'skip' | 'wait' | 'needs-owner' | 'lift'; reason: string; comment?: string }
-  | { action: 'resolve'; reason: string; comment: string; threads: string[] }
+  | { action: 'skip' | 'wait' | 'lift'; reason: string }
+  | { action: 'needs-owner'; reason: string; comment?: string }
+  // A pull request left open at bypass: the kind of that default and why, which its comment, once per head, records (choices.mts).
+  | { action: 'wait'; reason: string; comment?: string; took: { kind: Kind; reason: string } }
+  | { action: 'resolve'; reason: string; comment: string; threads: string[]; ask: Exclude<OwnerAsk, 'strict'> }
   | ({ action: 'follow-up' } & FollowUp)
-  | { action: 'merge'; reason: string; minor: Text[] };
+  // fix: the fix of the red default branch, which the watcher's own fix worker holds for the owner below bypass when critical.
+  | { action: 'merge'; reason: string; minor: Text[]; fix?: true };
 
 // The trust of a text's author, as the bots decide it (precheck.mjs trusts): 'person' for the repository owner or a member or
 // collaborator with write access, even when also listed; else 'listed' for a trustedAuthors login (review bots go there); else null.
@@ -426,6 +433,7 @@ export function redBrief({ repo, base, oid, branch, issue, workflow, ownerAsk }:
     '',
     `- Find the failed check and its cause: \`gh run list -R ${repo} --commit ${oid}\`, then \`gh run view <run id> -R ${repo} --log-failed\`.`,
     '- Fix the cause with the smallest change that makes the check pass. Never rerun, skip, delete or loosen a check or test.',
+    '- When the logs show no cause in the code (a service, network or runner failure, say), change nothing and open no pull request: give that cause as `rerun` in the result file and end. The watcher then reruns the failed runs once.',
     `- Classify the fix's risk by step 1 of \`${workflow}\`.`,
     `- Run the project's changed-files check, commit by the repository's conventions, and push with \`git push origin HEAD:refs/heads/${branch}\`. Never force-push.`,
     `- ${CHECKS}`,
@@ -434,7 +442,7 @@ export function redBrief({ repo, base, oid, branch, issue, workflow, ownerAsk }:
     ownerAsk === 'bypass' ? '- Any fix, a critical one too, merges on green through the watcher.' : `- A critical fix: add the label \`${NEEDS_OWNER}\` to the pull request; the owner merges it. Any other fix merges on green through the watcher.`,
     `- Wait for the checks of your push with \`node ${WAIT_SCRIPT} <number> -R ${repo}\`, which prints only the failed checks, and end once they are green. A check that turns red: give its name as \`reason\` in the result file and end; the watcher follows it up.`,
     `- End the pull request body and each comment you post with an empty line and \`${AGENT_LINE}\`.`,
-    '- Last, write `.cedarloom/result.json` in the worktree: `{"pr": "<url>", "summary": "<what you did>", "question": null, "reason": null}`. A question you need answered goes in `question`, and you end. A reason you gave up goes in `reason`.',
+    '- Last, write `.cedarloom/result.json` in the worktree: `{"pr": "<url>", "summary": "<what you did>", "question": null, "reason": null, "rerun": null}`. A question you need answered goes in `question`, and you end. A reason you gave up goes in `reason`.',
     `- ${PUBLIC}`,
   ].join('\n');
 }
@@ -465,9 +473,11 @@ export function decide(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boo
   const waits = `it waits for the owner (${NEEDS_OWNER})`;
   const ask = c.ownerAsk ?? 'strict';
   const bypass = ask === 'bypass';
-  const open = (why: string): Decision => {
-    const said = lastPost(c.texts, c.self, `${OPEN} ${pr.headRefOid}`);
-    return { action: 'wait', reason: `left open by ownerAsk bypass: ${why}`, ...(said ? {} : { comment: `${OPEN} ${pr.headRefOid}: ${why}. It gets no \`${NEEDS_OWNER}\` and no follow-up for that, and merges by its usual rules once nothing holds it. To take it yourself, add \`${NEEDS_OWNER}\`.` }) };
+  // Said, and so recorded, once per head and kind: another kind's default at that head gets its comment too.
+  const open = (why: string, kind: Kind = 'left open'): Decision => {
+    const heading = `${OPEN} ${pr.headRefOid}${kind === 'left open' ? '' : ` (${kind})`}:`;
+    const said = lastPost(c.texts, c.self, heading);
+    return { action: 'wait', reason: `left open by ownerAsk bypass: ${why}`, took: { kind, reason: why }, ...(said ? {} : { comment: `${heading} ${why}. It gets no \`${NEEDS_OWNER}\` and no follow-up for that, and merges by its usual rules once nothing holds it. To take it yourself, add \`${NEEDS_OWNER}\`.` }) };
   };
   // Only a reply's follow-up goes past a worker that waits for an answer, and it stops that worker.
   if (c.running && !(answer.length && counted.length < MAX_FOLLOW_UPS)) return { action: 'skip', reason: waits };
@@ -567,7 +577,7 @@ export function decide(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boo
   if (threads.length) {
     // A worker answers a review bot's thread only: an app in trustedAuthors. Any other thread is the owner's to resolve.
     const others = threads.filter((t) => !(t.bot && t.author !== null && c.trust.trustedAuthors.includes(t.author)));
-    if (others.length && !owner && bypass) return open(`${others.length} review thread(s) by a person or an app outside trustedAuthors stay open; no worker reads them`);
+    if (others.length && !owner && bypass) return open(`${others.length} review thread(s) by a person or an app outside trustedAuthors stay open; no worker reads them`, 'outside threads');
     if (others.length) return owner ? hold(`${waits}: ${others.length} review thread(s) by a person or an app outside trustedAuthors`) : { action: 'needs-owner', reason: `${others.length} review thread(s) by a person or an app outside trustedAuthors`, comment: `CedarLoom leaves these review threads to you: a person or an app outside \`trustedAuthors\` opened them, and a follow-up worker resolves only a review bot's.\n\n${others.map((t) => `- ${t.url}`).join('\n')}` };
     // The count comment names the head, so each head gets one follow-up for its threads.
     const onHead = `review thread(s) at ${pr.headRefOid}`;
@@ -575,8 +585,8 @@ export function decide(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boo
       : counted.length >= MAX_FOLLOW_UPS ? `${counted.length} follow-ups ran and still ${threads.length} unresolved ${onHead}` : null;
     // Above strict, threads a follow-up answered with a reason, each by the watcher's login, are resolved: the default taken in place
     // of the owner's look, once per head, so a thread reopened after it goes to the owner.
-    const answered = left && !owner && ask !== 'strict' && threads.every((t) => t.answeredBy?.toLowerCase() === c.self.toLowerCase()) && !lastPost(c.texts, c.self, `${ANSWERED} ${pr.headRefOid}`);
-    if (answered) return { action: 'resolve', reason: `${left}, each answered by a follow-up: resolved by ownerAsk ${ask}`, threads: threads.map((t) => t.id), comment: `${ANSWERED} ${pr.headRefOid}: ${left}, and a follow-up answered each with a fix or a reason. By \`ownerAsk\` ${ask}, CedarLoom takes the default and resolves them now in place of asking you; the pull request merges by its usual rules once green. To look first, add \`${NEEDS_OWNER}\`; a thread still open at this head, as after a failed resolve, or reopened ${bypass ? 'keeps it open' : 'goes to you'}.\n\n${threads.map((t) => `- ${t.url}`).join('\n')}` };
+    const answered = left && !owner && threads.every((t) => t.answeredBy?.toLowerCase() === c.self.toLowerCase()) && !lastPost(c.texts, c.self, `${ANSWERED} ${pr.headRefOid}`);
+    if (answered && ask !== 'strict') return { action: 'resolve', ask, reason: `${left}, each answered by a follow-up: resolved by ownerAsk ${ask}`, threads: threads.map((t) => t.id), comment: `${ANSWERED} ${pr.headRefOid}: ${left}, and a follow-up answered each with a fix or a reason. By \`ownerAsk\` ${ask}, CedarLoom takes the default and resolves them now in place of asking you; the pull request merges by its usual rules once green. To look first, add \`${NEEDS_OWNER}\`; a thread still open at this head, as after a failed resolve, or reopened ${bypass ? 'keeps it open' : 'goes to you'}.\n\n${threads.map((t) => `- ${t.url}`).join('\n')}` };
     if (left) return owner ? hold(`${waits}: ${left}`) : bypass ? open(left) : { action: 'needs-owner', reason: left, comment: `${THREADS_LEFT} ${pr.headRefOid}: ${left}. ${STOP} CedarLoom removes \`${NEEDS_OWNER}\` once no review thread is open, the checks are green and the head has moved.` };
     if (c.paused) return { action: 'wait', reason: `${PAUSED}, no follow-up for ${threads.length} unresolved ${onHead}` };
     // Counted, so it answers the minor review bot text too.
@@ -603,7 +613,7 @@ export function decide(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boo
   const fix = red && (workerFix || adopted);
   if (red && !fix) return { action: 'wait', reason: `${c.defaultBranch} is red at ${c.defaultHead?.oid.slice(0, 7)}, only its fix merges` };
   const passed = checks.length ? 'CI green' : 'no checks';
-  return { action: 'merge', reason: fix ? `${passed}, the fix of red ${c.defaultBranch}` : passed, minor };
+  return { action: 'merge', reason: fix ? `${passed}, the fix of red ${c.defaultBranch}` : passed, minor, ...(fix ? { fix: true as const } : {}) };
 }
 
 // The files that keep a pull request from merging: the built-in sensitive paths and names of policy.mjs (container and lefthook
@@ -611,6 +621,11 @@ export function decide(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boo
 // branch's tree ([path, read] pairs), and paths no command could quote.
 export const sensitiveFiles = (files: string[], sensitivePaths: string[], tree: [string, () => string][]) =>
   [...new Set([...ownerOnly({ merge: { ownerOnlyPaths: [...OWNER_ONLY, ...sensitivePaths], ownerOnlyNames: OWNER_ONLY_NAMES } }, files, tree), ...unsafe(files)])];
+
+// The files that send a pull request to the owner at the merge gate, at every merge: sensitiveFiles, without the config's
+// sensitivePaths at ownerAsk bypass, which takes the merge past those.
+export const ownerFiles = (files: string[], sensitivePaths: string[], ownerAsk: OwnerAsk, tree: [string, () => string][]) =>
+  sensitiveFiles(files, ownerAsk === 'bypass' ? [] : sensitivePaths, tree);
 
 // What a pull request that would merge holds, by the files it lands (a string: why they cannot be judged) and the base's links (tree):
 // owner, the reason it goes to the owner (needs-owner), else null; taken, at ownerAsk bypass, the config's sensitive paths and the
@@ -622,7 +637,7 @@ export function mergeHold(files: ComparedFile[] | string, tree: [string, () => s
   const links = tree.map(([path, read]): [string, () => string] => { let target: string | undefined; return [path, () => (target ??= read())]; });
   const sensitive = sensitiveFiles(names, sensitivePaths, links);
   const bypass = ownerAsk === 'bypass';
-  if (bypass ? sensitiveFiles(names, [], links).length : sensitive.length) return { owner: `sensitive paths ${sensitive.join(', ')}`, taken: null };
+  if (ownerFiles(names, sensitivePaths, ownerAsk, links).length) return { owner: `sensitive paths ${sensitive.join(', ')}`, taken: null };
   const weakened = weakenedTests(files);
   const held = [...(sensitive.length ? [`sensitive paths ${sensitive.join(', ')}`] : []), ...(weakened.length ? [`weakened tests ${weakened.join(', ')}`] : [])];
   return bypass ? { owner: null, taken: held.join('; ') || null } : { owner: held[0] ?? null, taken: null };

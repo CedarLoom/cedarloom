@@ -1,0 +1,40 @@
+# 0009: Providers by capability
+
+## Context
+
+CedarLoom works with several interchangeable integrations. Workers run in Claude Code, Codex or Antigravity. A tool hosts each worker's session: headless, a terminal window or Orca. A worker may start its dev container through a shared image. Issues and pull requests live on GitHub.
+
+Each integration does one kind of work that another could do instead. When each kind has its own name and its own layout, a reader cannot tell which code is core and which is one integration among several.
+
+## Decision
+
+The core keeps the registry, the configuration and the lifecycle. The watcher is the orchestrator: it decides what runs, when, and what happens to the result. Each interchangeable integration is a provider of one capability:
+
+- **agent**: the CLI a worker runs, such as Claude Code or Codex.
+- **session**: the tool that hosts a worker's session. A session provider starts, watches, stops, continues and cleans up one worker session.
+- **sandbox**: the container a worker builds and checks in.
+- **issues**: the work queue and its labels. GitHub is the only implementation.
+- **repository**: branches, pull requests, checks and merges. GitHub is the only implementation.
+
+Each capability follows the same layout and rules:
+
+- **Layout.** A capability's providers live in `plugins/cedarloom/providers/<capability>/`: one file per implementation, and a `contract.mts` that states the contract in code once the core calls the providers in-process. Each file is `.mts` with no dependencies: it needs nothing beyond Node.js ([0003](0003-typescript-without-a-build.md)).
+- **Registry.** The core lists the built-in providers of a capability and maps a configured name to its file. For sessions, that is `PROVIDERS` in [providers/session/run.mts](../../plugins/cedarloom/providers/session/run.mts).
+- **Configuration.** The user config names a provider by the capability's name, such as `session`. A name picks a built-in provider; an absolute path picks one outside the plugin.
+- **Lifecycle.** The core starts, watches, stops and cleans up through the contract only. A provider keeps its own state in `<state>/cedarloom/<capability>/<provider>/`.
+
+The session contract is the page [Session providers](../providers/session.md). The agent providers sit in `plugins/cedarloom/adapter/`, and the shared dev container image script in `providers/sandbox/`.
+
+## Consequences
+
+- A new integration is a new file in its capability's folder. It joins the registry and keeps the contract; no other part of the core changes.
+- One word, provider, names every interchangeable integration in code, config, docs and state folders.
+- A provider keeps to its contract's surface, even where its tool offers more.
+- A capability with a single implementation still gets its folder, so a second one needs no move.
+
+## Rejected options
+
+- **One name per capability.** Separate words for each kind of integration hide that they follow one pattern.
+- **Providers that orchestrate.** A tool that decides what runs next would split that decision between it and the watcher.
+- **One folder for all integrations.** A flat folder mixes capabilities whose contracts differ.
+- **Providers as packages with dependencies.** A provider would need an install step, against [0003](0003-typescript-without-a-build.md).

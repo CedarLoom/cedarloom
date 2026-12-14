@@ -54,18 +54,18 @@ const GIT = ['/usr/bin/git', '/usr/local/bin/git', '/opt/homebrew/bin/git'].find
 writeFileSync(join(bin, 'git'), `#!/bin/sh\ncase " $* " in *" fetch "*) exit 0 ;; esac\nexec '${GIT}' "$@"\n`, { mode: 0o755 });
 process.env.PATH = `${bin}:${process.env.PATH}`;
 
-// A runtime adapter: job <id> runs in /w/<id>; it records each stop, and each start (by its branch) and continue (by the job it
+// A session provider: job <id> runs in /w/<id>; it records each stop, and each start (by its branch) and continue (by the job it
 // continues) with its brief.
 const stops = join(root, 'stops.log'), starts = join(root, 'starts.jsonl');
-const runtime = join(root, 'adapter.mjs');
-writeFileSync(runtime, `import { appendFileSync, readFileSync } from 'node:fs';
+const providerScript = join(root, 'provider.mjs');
+writeFileSync(providerScript, `import { appendFileSync, readFileSync } from 'node:fs';
 const args = process.argv.slice(2);
 if (args[0] === 'stop') appendFileSync(${JSON.stringify(stops)}, args[1] + '\\n');
 if (args[0] === 'start' || args[0] === 'continue') appendFileSync(${JSON.stringify(starts)}, JSON.stringify({ run: args[0], of: args[0] === 'start' ? args[args.indexOf('--branch') + 1] : args[1], brief: readFileSync(args[args.indexOf('--brief-file') + 1], 'utf8') }) + '\\n');
 console.log(JSON.stringify(args[0] === 'start' || args[0] === 'continue' ? { job: 'started' } : args[0] === 'status' ? { job: args[1], status: 'running', result: null, worktree: '/w/' + args[1] } : { job: args[1], stopped: true, removed: true, kept: [] }));
 `);
 mkdirSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom'), { recursive: true });
-writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ runtime, merge: false, caps: { minutes: false }, watch: { repos: { 'o/a': { path: clone } } } }));
+writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ session: providerScript, merge: false, caps: { minutes: false }, watch: { repos: { 'o/a': { path: clone } } } }));
 
 // A message of tokens input tokens and 1 output token in the transcript of job id's worktree.
 const spend = (id, tokens) => {
@@ -92,7 +92,7 @@ const script = (...args) => {
   return { status: out.status, stderr: out.stderr, json: out.status === 0 ? JSON.parse(out.stdout) : null, gh: readFileSync(calls, 'utf8') };
 };
 const started = new Date(Date.now() - 3_600_000).toISOString();
-const job = (id, over) => ({ job: id, runtime, repo: 'o/r', branch: `feat/${id}-x`, started, host: 'claude', ...over });
+const job = (id, over) => ({ job: id, sessionProvider: providerScript, repo: 'o/r', branch: `feat/${id}-x`, started, host: 'claude', ...over });
 
 test('cap override: the next poll stops a job past the cap the owner set; a cap at or under its tokens, and x2 without a cap, are refused', () => {
   // 1105 tokens (1100 input, 1 output weighed 5), under its own cap of 5000.

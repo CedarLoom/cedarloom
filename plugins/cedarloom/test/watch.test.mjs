@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { adoptRed, brief, capDefault, changedOwners, codeOwners, countLine, decide, defaultComment, greenWait, infraReruns, infrastructure, mergeHold, pace, questionComment, rateGate, redBrief, reruns, stepLog, releaseComment, requests, reviewers, rulesetTeams, sensitiveFiles, sessionEnd, staleSession, wantsReview, watchable, weakenedTests, workerEnd } from '../watcher/watch.mts';
+import { adoptRed, brief, capDefault, changedOwners, codeOwners, countLine, decide, defaultComment, greenWait, infraReruns, infrastructure, mergeHold, moreOf, pace, questionComment, rateGate, redBrief, reruns, stepLog, releaseComment, requests, reviewers, rulesetTeams, sensitiveFiles, sessionEnd, staleSession, wantsReview, watchable, weakenedTests, workerEnd } from '../watcher/watch.mts';
 
 const HEAD = 'a'.repeat(40);
 const AGENT = '\n\n<!-- cedarloom: agent -->';
@@ -91,7 +91,9 @@ test('watch: a pull request that would merge waits while the default branch is r
   for (const state of ['PENDING', 'EXPECTED', 'SUCCESS', null]) assert.equal(decide(pr(), ctx(head(state))).action, 'merge', state);
   assert.equal(decide(pr(red), ctx(head('FAILURE'))).action, 'follow-up');
   const fix = { headRefName: 'cedarloom/red-bbbbbbb' };
-  assert.equal(decide(pr(fix), ctx(head('FAILURE'))).action, 'merge');
+  // The watcher records the fix's merge at bypass by this mark, whatever its worker wrote (choices.jsonl).
+  assert.deepEqual(['action', 'fix'].map((k) => decide(pr(fix), ctx(head('FAILURE')))[k]), ['merge', true]);
+  assert.equal(decide(pr(), ctx(head('SUCCESS'))).fix, undefined);
   // Another author's pull request on the fix branch, and the fix with needs-owner, do not merge.
   assert.equal(decide(pr({ ...fix, author: { login: 'lead' } }), ctx({ ...head('FAILURE'), codeOwners: ['lead'] })).action, 'wait');
   assert.equal(decide(pr({ ...fix, labels: [{ name: 'needs-owner' }] }), ctx(head('FAILURE'))).action, 'skip');
@@ -191,6 +193,8 @@ test('watch: ownerAsk bypass takes one more follow-up at a safety stop, then lea
   const more = decide(pr(red), ctx({ texts: six, ...bypass }));
   assert.deepEqual([more.action, more.n, more.reasons], ['follow-up', 7, ['CI red: checks', 'CedarLoom bypass: took one more follow-up instead of asking (the same checks failed after two follow-ups in a row)']]);
   const seventh = say('me', 'OWNER', `CedarLoom follow-up 7 of 6 at ${'b'.repeat(40)}: CI red: checks; CedarLoom bypass: took one more follow-up instead of asking (the same checks failed after two follow-ups in a row). A worker is on it.${AGENT}`, '2026-12-01T17:00:00Z');
+  // Its count comment records the default with why (choices.jsonl); one without it records none.
+  assert.deepEqual([moreOf(seventh.body), moreOf(six.at(-1).body)], ['the same checks failed after two follow-ups in a row', null]);
   const left = decide(pr(red), ctx({ texts: [...six, seventh], ...bypass }));
   assert.equal(left.action, 'wait');
   assert.ok(left.comment.startsWith(`CedarLoom bypass: took leaving it open instead of asking at ${HEAD}: the same checks failed after two follow-ups in a row.`), left.comment);
@@ -207,7 +211,12 @@ test('watch: ownerAsk bypass takes one more follow-up at a safety stop, then lea
   // Review threads by a person stay open, unread by any worker, with no needs-owner.
   const blocked = pr({ mergeStateStatus: 'BLOCKED', reviewDecision: '' });
   const person = { id: 'PRRT_2', comment: '42', bot: false, author: 'collab', path: 'src/a.ts', line: 1, outdated: false, url: 'https://github.com/o/r/pull/7#discussion_r2', body: 'why?', answeredBy: null };
-  assert.equal(decide(blocked, ctx({ threads: () => [person], ...bypass })).action, 'wait');
+  assert.deepEqual(['action', 'took'].map((k) => decide(blocked, ctx({ threads: () => [person], ...bypass }))[k]), ['wait', { kind: 'outside threads', reason: '1 review thread(s) by a person or an app outside trustedAuthors stay open; no worker reads them' }]);
+  // A default of another kind at that head gets its own comment, which records it, once: the left-open comment says another default.
+  const outside = decide(blocked, ctx({ texts: [said], threads: () => [person], ...bypass }));
+  assert.ok(outside.comment?.startsWith(`CedarLoom bypass: took leaving it open instead of asking at ${HEAD} (outside threads): 1 review thread(s)`), outside.comment);
+  const saidOutside = say('me', 'OWNER', `${outside.comment}${AGENT}`, '2026-12-01T19:00:00Z');
+  assert.deepEqual([decide(blocked, ctx({ texts: [said, saidOutside], threads: () => [person], ...bypass })).comment, decide(pr(red), ctx({ texts: [...six, seventh, saidOutside], ...bypass })).comment?.slice(0, 20)], [undefined, 'CedarLoom bypass: to']);
   assert.equal(decide(blocked, ctx({ threads: () => [person], ownerAsk: 'auto' })).action, 'needs-owner');
   // A follow-up that carried a person's request and ran out of time (redo, its start head's date): the request goes to the next
   // follow-up, not to the merge, also when it was the first and its push moved the head past the request.

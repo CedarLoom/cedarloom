@@ -1,7 +1,6 @@
 ---
 name: scout
-description: "Reads the changelogs, releases, docs and blogs of the tools and dependencies a repository builds on, ranks what the project could gain or must handle, and reports, for you to decide."
-disable-model-invocation: true
+description: "Reports upstream changes in a repository's tools and dependencies that the project could use or must handle."
 metadata:
   when: "On request in a clone of the repository, for example once a week or before planning work; the first run proposes the sources from the repository's dependencies and agent tools and asks you to confirm them."
   writes: "The source list, the last-seen state and one report per run in `.cedarloom/scout/`, kept out of git by its line in `.git/info/exclude`. Issues only on your word. No install, upgrade or setting change."
@@ -31,7 +30,7 @@ Run in a clone of the repository or one of its worktrees. `scout` below is `node
 
 Each run, propose sources before reading:
 
-1. Add to `missing` what no source covers and `## Skipped` does not name among the agent hosts and runtimes the project is set up for (`CLAUDE.md`, `.claude/`, `AGENTS.md`, `.codex/`, the `runtime` of the CedarLoom config) and the direct dependencies of manifests `scout` does not read (it reads `package.json`, `requirements*.txt`, pyproject `dependencies`, `go.mod`, `Cargo.toml`, `Gemfile`).
+1. Add to `missing` what no source covers and `## Skipped` does not name among the agent hosts and session providers the project is set up for (`CLAUDE.md`, `.claude/`, `AGENTS.md`, `.codex/`, the `session` of the CedarLoom config) and the direct dependencies of manifests `scout` does not read (it reads `package.json`, `requirements*.txt`, pyproject `dependencies`, `go.mod`, `Cargo.toml`, `Gemfile`).
 2. Find each item's source: the GitHub releases of its repository (from its manifest or registry entry), else its changelog file, else its changelog or news page. Propose a skip instead for a type-only package, a dependency one file imports for a detail, or an operating system program.
 3. Write each source found as a `proposed` line and run `scout` again; fix or drop a line it refuses.
 
