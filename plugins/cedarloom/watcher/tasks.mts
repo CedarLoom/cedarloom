@@ -13,6 +13,8 @@ import { NEEDS_OWNER, NOT_PASSED, QUESTION, type Text } from './watch.mts';
 
 export type Outcome = 'merged' | 'closed' | 'failed' | 'question' | 'refused' | 'stopped' | 'timed out' | 'stalled' | 'capped' | 'limit';
 export type Span = { start: string; end: string | null };
+// A wait's time: from its start to its end.
+export type Interval = { from: string; to: string };
 // Only a worker's ended event joins a task: a scheduled run, or a job of any other kind, opens no pull request of its own.
 const KINDS = ['build', 'follow-up', 'conflict', 'fix'] as const;
 type Kind = (typeof KINDS)[number];
@@ -27,19 +29,20 @@ export type Calls = { failed: number; repeated: number };
 export type Reason = { class: 'no result' | 'checks red' | 'out of time' | 'cap' | 'stopped' | 'other'; text: string };
 type Ci = { start: string; end: string; result: 'red' | 'green' };
 type Review = { start: string; end: string; findings: Findings };
-// What a job waited for: owner, an answer; limit, its continue after a usage limit; unwatched, a watcher (docs/watcher-start-order.md#active-time).
-export type WaitCause = 'owner' | 'limit' | 'unwatched';
+// What a job waited for: owner, an answer; limit, its continue after a usage limit; unwatched, a watcher; ci, CI in a foreground call
+// (docs/watcher-start-order.md#active-time).
+export type WaitCause = 'owner' | 'limit' | 'unwatched' | 'ci';
 // queued: the start order first held the issue; claimed: a build worker started for it; ended: one of the watcher's jobs ended
 // (exitAt: its newest Claude Code transcript write, null without one and when the watcher stopped it out of time; active and waits: its
-// run's active time and waits per cause in minutes, up to exitAt, else at; outcome null: done, a worker's pull request decides; sessions: the ids of its host's sessions in its worktree; calls: null with
+// run's active time and waits per cause in minutes, up to exitAt, else at; ownerWaits: its run's owner waits up to that end; outcome null: done, a worker's pull request decides; sessions: the ids of its host's sessions in its worktree; calls: null with
 // features.scores off; tokens, sessions and calls: unreadable where the usage scan could not read them; first: the first run of a job that continued after its usage limit; overridden: the owner's cap of its task applied to it, so its usage leaves its kind's caps; waitedOut: the watcher set it aside past the wait limit, so it has no worker outcome and leaves its kind's caps; reason: why it ended failed, timed out, stalled, stopped or capped; version: the CedarLoom version
 // of the watcher that started it); closed: its pull request merged or closed, with what GitHub holds of it.
 export type Event = { at: string; repo: string; issue: number | null; pr: number | null } & (
   | { event: 'queued' | 'claimed' }
-  | { event: 'ended'; job: string; kind: Kind | Lead; start: string; exitAt: string | null; active: number; waits: Record<WaitCause, number>; outcome: Exclude<Outcome, 'merged' | 'closed'> | null; runtime: string; host: string | null; model: string | null; effort: string | null; tokens: Tokens[] | 'unreadable'; sessions: string[] | 'unreadable'; calls: Calls | 'unreadable' | null; first?: string; overridden?: true; waitedOut?: true; reason?: Reason; version?: string }
+  | { event: 'ended'; job: string; kind: Kind | Lead; start: string; exitAt: string | null; active: number; waits: Record<WaitCause, number>; ownerWaits: Interval[]; outcome: Exclude<Outcome, 'merged' | 'closed'> | null; runtime: string; host: string | null; model: string | null; effort: string | null; tokens: Tokens[] | 'unreadable'; sessions: string[] | 'unreadable'; calls: Calls | 'unreadable' | null; first?: string; overridden?: true; waitedOut?: true; reason?: Reason; version?: string }
   | { event: 'closed'; state: 'merged' | 'closed'; pushed: string; opened: string; ci: Ci[]; reviews: Review[]; questions: number; owner: Span[] }
 );
-type Job = { job: string; kind: Kind; start: string; end: string; outcome: Outcome | null; runtime: string; host: string | null; effort: string | null; version: string | null; tokens: Tokens[] | null; calls: Calls | null; reason: Reason | null };
+type Job = { job: string; kind: Kind; start: string; end: string; outcome: Outcome | null; runtime: string; host: string | null; effort: string | null; version: string | null; tokens: Tokens[] | null; calls: Calls | null; reason: Reason | null; waits: Record<WaitCause, number> | null; ownerWaits: Interval[] };
 export type Task = {
   repo: string; issue: number | null; pr: number | null; outcome: Outcome | null; start: string; end: string | null;
   phases: { queued: Span | null; claimed: Span | null; build: Span | null; push: Span | null; ci: Ci[]; review: Review[]; fix: (Span & { kind: Kind })[]; owner: Span[]; merge: Span | null };
@@ -116,7 +119,7 @@ export function fold(events: Event[]): Task[] {
   }
   return [...groups.values()].map((es) => {
     const ended = [...new Map(es.flatMap((e) => (e.event === 'ended' ? [[e.job, e] as const] : []))).values()];
-    const jobs: Job[] = ended.map((e) => ({ job: e.job, kind: e.kind, start: iso(e.start), end: e.exitAt ?? e.at, outcome: e.outcome, runtime: e.runtime, host: e.host, effort: e.effort, version: e.version ?? null, tokens: Array.isArray(e.tokens) ? e.tokens : null, calls: e.calls === 'unreadable' ? null : e.calls, reason: e.reason ?? null }));
+    const jobs: Job[] = ended.map((e) => ({ job: e.job, kind: e.kind, start: iso(e.start), end: e.exitAt ?? e.at, outcome: e.outcome, runtime: e.runtime, host: e.host, effort: e.effort, version: e.version ?? null, tokens: Array.isArray(e.tokens) ? e.tokens : null, calls: e.calls === 'unreadable' ? null : e.calls, reason: e.reason ?? null, waits: e.waits ?? null, ownerWaits: e.ownerWaits ?? [] }));
     const closed = es.findLast((e) => e.event === 'closed');
     const queuedAt = es.find((e) => e.event === 'queued')?.at;
     const claimedAt = es.find((e) => e.event === 'claimed')?.at;
@@ -208,8 +211,41 @@ export const rounds = (t: Task) => t.counts.followUps + t.counts.conflicts;
 // A merged change's first try: one build or fix worker and no follow-up or conflict round. A run that stopped at its usage limit is
 // part of the job that continues it, not a worker of its own.
 export const firstTry = (t: Task) => t.outcome === 'merged' && rounds(t) === 0 && t.jobs.filter((j) => (j.kind === 'build' || j.kind === 'fix') && j.outcome !== 'limit').length === 1;
+const HOUR = 3_600_000;
 // Hours from a merged task's start to its merge, else null.
-export const hoursToMerge = (t: Task) => (t.outcome === 'merged' && t.end ? (Date.parse(t.end) - Date.parse(t.start)) / 3_600_000 : null);
+export const hoursToMerge = (t: Task) => (t.outcome === 'merged' && t.end ? (Date.parse(t.end) - Date.parse(t.start)) / HOUR : null);
+// The time of waits within start to end, overlaps counted once; a wait that lasts runs to end.
+export function within(waits: { from: string; to?: string }[], start: number, end: number): number {
+  let sum = 0;
+  let reach = start;
+  for (const [a, b] of waits.map((w) => [Date.parse(w.from), w.to === undefined ? end : Date.parse(w.to)] as const).toSorted((x, y) => x[0] - y[0])) {
+    const from = Math.max(a, reach);
+    const to = Math.min(b, end);
+    if (to > from) { sum += to - from; reach = to; }
+  }
+  return sum;
+}
+// A task's phase spans as waits; one without its end lasts.
+const asWaits = (spans: (Span | null)[]) => spans.flatMap((s) => (s === null ? [] : [{ from: s.start, ...(s.end === null ? {} : { to: s.end }) }]));
+// A task's waits on the owner: its needs-owner spans and its jobs' owner waits. A worker's question sets the label while the worker
+// waits: within() counts that time once.
+const ownerWaits = (t: Task) => [...asWaits(t.phases.owner), ...t.jobs.flatMap((j) => j.ownerWaits)];
+// A task's waits by cause in hours, to its end or now while it runs: queue, from its first queued event to its claim; owner, its
+// needs-owner spans and its jobs' owner waits; ci, its CI rounds; limit, its jobs' limit waits.
+export function waits(t: Task, now: string): Record<'queue' | 'owner' | 'ci' | 'limit', number> {
+  const end = Date.parse(t.end ?? now);
+  const hours = (ms: number) => Math.round((ms / HOUR) * 100) / 100;
+  const of = (ws: { from: string; to?: string }[]) => within(ws, Date.parse(t.start), end);
+  return { queue: hours(of(asWaits([t.phases.queued]))), owner: hours(of(ownerWaits(t))), ci: hours(of(asWaits(t.phases.ci))), limit: hours(t.jobs.reduce((s, j) => s + (j.waits?.limit ?? 0) * 60_000, 0)) };
+}
+// Hours from a merged task's claim, else its first worker's start, to its merge, less its owner waits and CI rounds (waits), overlaps
+// counted once, else null.
+function workHours(t: Task) {
+  if (t.outcome !== 'merged' || !t.end) return null;
+  const from = Date.parse(t.phases.claimed?.start ?? first(t.jobs.map((j) => j.start)) ?? t.start);
+  const to = Date.parse(t.end);
+  return Math.max(0, to - from - within([...ownerWaits(t), ...asWaits(t.phases.ci)], from, to)) / HOUR;
+}
 
 // The median tokens of each job kind, over the jobs whose tokens are known. A run that stopped at its usage limit is part of a job, not
 // one: it is left out here and in a task's usual tokens, and its tokens count in the task's.
@@ -228,7 +264,7 @@ export function medians(tasks: Task[]): Map<Kind, number> {
 // median tokens per job kind (medians()); scores: features.scores, without which the efficiency part is left out.
 export function score(t: Task, kinds: Map<Kind, number>, scores: boolean): number | null {
   if (t.outcome === null) return null;
-  const hours = hoursToMerge(t);
+  const hours = workHours(t);
   const tokens = spentBy(t);
   // The tokens its jobs' kinds take at their median.
   const usual = t.jobs.filter(whole).reduce((s, j) => s + (kinds.get(j.kind) ?? NaN), 0);
@@ -272,7 +308,7 @@ export function shares(t: Task, now: string): Shares {
   return { time: share(ms, Date.parse(end) - Date.parse(t.start)), tokens: tokens === null ? null : share(byPhase, tokens) };
 }
 
-// The tasks that ended at or after --since, or have not ended, oldest first, each with its score, phase shares and token parts.
+// The tasks that ended at or after --since, or have not ended, oldest first, each with its score, phase shares, token parts and waits.
 function main(args: string[]) {
   const { values } = parseArgs({ args, options: { json: { type: 'boolean' }, since: { type: 'string' } } });
   const from = values.since === undefined ? '' : since(values.since);
@@ -280,7 +316,7 @@ function main(args: string[]) {
   const all = fold(read(tasksFile()));
   const kinds = medians(all);
   const { scores } = hookSettings().features;
-  const tasks = all.filter((t) => t.end === null || t.end >= from).sort((a, b) => a.start.localeCompare(b.start)).map((t) => ({ ...t, score: score(t, kinds, scores), shares: shares(t, now), tokens: tokenParts(t) }));
+  const tasks = all.filter((t) => t.end === null || t.end >= from).sort((a, b) => a.start.localeCompare(b.start)).map((t) => ({ ...t, score: score(t, kinds, scores), shares: shares(t, now), tokens: tokenParts(t), waits: waits(t, now) }));
   if (values.json) return console.log(JSON.stringify(tasks, null, 2));
   if (!tasks.length) return console.log('no tasks');
   const rows = [['TASK', 'OUTCOME', 'SCORE', 'START', 'END', 'CI RED/GREEN', 'FINDINGS B/I/M', 'FOLLOW-UPS', 'QUESTIONS', 'TOKENS'], ...tasks.map((t) => {

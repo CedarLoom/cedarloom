@@ -57,6 +57,10 @@ export const USAGE = `usage: cedarloom <command>
                                    tokens replace each job's tokens cap, x2 doubles each cap (active minutes too),
                                    unlimited removes them
   poll                             wake the watcher for a poll now
+  ready <owner/repo#n>             add the ready label to an open issue without cl:session or needs-owner, in a watched repository with
+                                   readyIssues on that you can push to, and wake the watcher; else print why and add none
+  issue new <owner/repo> <file>    file an issue: the file's first line the title, the rest the body, which must pass the ready
+                                   check of a spec; prints owner/repo#n, else the failures, and files nothing
   watch add <owner>                watch every repository of a GitHub user or organization
   watch add <owner/repo> [<path>]  watch a repository: its clone's path, or none when its owner is watched
   watch remove <owner | owner/repo>
@@ -90,18 +94,25 @@ export const USAGE = `usage: cedarloom <command>
   queue add <owner/repo#n> [<pos>] add an issue to the queue, at position pos (1 is the top) or last
   queue move <owner/repo#n> <pos>  move a queued issue to position pos
   queue remove <owner/repo#n>      take an issue out of the queue
+  bench init                       write your default suite of this clone's repository: 12 tasks bench suggest --pick 12 picks, in the
+                                   build role's Claude configuration; prints the planned runs; refuses to replace one
   bench run [<suite>] [--k <n>] [--compare <version>]
-                                   run each task of a suite (a suite name, as bench list names it, or a suite file; bench/suite.json here
-                                   by default) in each of its configurations k times (3),
+                                   run each task of a suite (a suite name, as bench list names it, or a suite file; default without
+                                   one) in each of its configurations k times (3),
                                    graded by its checks, and print a matrix of tasks by configurations; --compare adds each
                                    configuration pinned to a CedarLoom tag, branch, commit or pull/<n>; needs features.bench
-  bench add <owner/repo#n> [--suite <name>] [--scope user|project]
+  bench add <owner/repo#n> [--suite <name>] [--scope user|project] [--dry-run] [--json]
                                    add a merged issue to a suite (default) as a task: its body, its Check: commands, its pull
-                                   request's base and merge commits and test files, its kind and size; user (the default): your suite folder, project: .cedarloom/bench
+                                   request's base and merge commits and test files, its kind and size; user (the default): your suite folder, project: .cedarloom/bench;
+                                   --dry-run writes nothing; --json prints the suite file, the task and the reason bench suggest gives it
   bench remove <owner/repo#n> [--suite <name>] [--scope user|project]
                                    take a task out of a suite
-  bench list                       the suites of your and this repository's suite folders, with their tasks
-  bench suggest                    merged tasks of the watcher's task log that bench add takes, by kind, size and first try; adds none
+  bench list [--json]              the suites of your and this repository's suite folders, with their tasks; --json: each with its scope
+                                   and file
+  bench suggest [--repo <owner/repo>] [--pick <n>]
+                                   merged tasks of this clone's repository (or --repo) in the watcher's task log that bench add takes
+                                   and no suite holds, several tries and low task scores first, each with why; --pick n picks a set
+                                   of n, kinds and sizes in proportion; adds none
   bench report [<suite>] [--since <t>]
                                    each configuration's solve rate in bench.jsonl with its 95% interval clustered by task, and the
                                    paired difference of two configurations on the same tasks (--since: m, h, d or a date)
@@ -113,6 +124,8 @@ export type Command =
   | { name: 'start'; debug: boolean }
   | { name: 'list'; json: boolean }
   | { name: 'cap'; task: string; value: string }
+  | { name: 'ready'; issue: string }
+  | { name: 'issue new'; repo: string; file: string }
   | { name: 'config show'; json: boolean }
   | { name: 'doctor'; json: boolean }
   | { name: 'usage'; json: boolean }
@@ -174,6 +187,14 @@ export function parse(argv: string[]): Command {
       if (!second || !ISSUE.test(second)) throw new Usage(`not a task as owner/repo#number: ${second ?? '(none)'}`);
       if (!/^([1-9]\d{0,11}|x2|unlimited)$/.test(third ?? '')) throw new Usage(`not tokens, x2 or unlimited: ${third ?? '(none)'}`);
       return { name: 'cap', task: second, value: third ?? '' };
+    case 'ready':
+      count(2);
+      if (!second || !ISSUE.test(second)) throw new Usage(`not an issue as owner/repo#number: ${second}`);
+      return { name: 'ready', issue: second };
+    case 'issue':
+      if (second !== 'new' || !fourth) throw new Usage('issue new <owner/repo> <file>');
+      count(4);
+      return { name: 'issue new', repo: repoArg(third), file: resolve(fourth) };
     case 'doctor':
       if (argv.length > 2 || (second !== undefined && second !== '--json')) throw new Usage('doctor [--json]');
       return { name: 'doctor', json: second === '--json' };
@@ -326,21 +347,30 @@ function report(args: string[]): Command {
   return c;
 }
 
-// bench's arguments: run [<suite>] [--k <n>] [--compare <version>]; add or remove <owner/repo#n> [--suite <name>] [--scope <scope>];
-// list; suggest; report [<suite>] [--since <t>]. bench.mts checks the suite, the version and the option values.
+// bench's arguments: init; run [<suite>] [--k <n>] [--compare <version>]; add or remove <owner/repo#n> [--suite <name>]
+// [--scope <scope>], add also [--dry-run] [--json]; list [--json]; suggest [--repo <owner/repo>] [--pick <n>]; report [<suite>]
+// [--since <t>]. bench.mts checks the suite, the version and the option values.
 function bench(args: string[]): Command {
   const [sub, issue, ...options] = args;
-  if (sub === 'add' || sub === 'remove') {
-    if (!issue || !ISSUE.test(issue)) throw new Usage(`not an issue as owner/repo#number: ${issue ?? '(none)'}`);
+  // Each option of rest once: one of valued with a value, one of flags alone.
+  const only = (rest: string[], valued: string[], flags: string[] = []) => {
     const seen = new Set<string>();
-    for (let i = 0; i < options.length; i += 2) {
-      const option = options[i]!, value = options[i + 1];
-      if (!['--suite', '--scope'].includes(option) || seen.has(option) || !value || value.startsWith('-')) throw new Usage(`bench ${sub}: not an argument here: ${option}`);
+    for (let i = 0; i < rest.length; i++) {
+      const option = rest[i]!, value = rest[i + 1];
+      if (seen.has(option)) throw new Usage(`bench ${sub}: not an argument here: ${option}`);
+      if (valued.includes(option) && value && !value.startsWith('-')) i++;
+      else if (!flags.includes(option)) throw new Usage(`bench ${sub}: not an argument here: ${option}`);
       seen.add(option);
     }
-    return { name: 'bench', args };
+    return { name: 'bench', args } as const;
+  };
+  if (sub === 'add' || sub === 'remove') {
+    if (!issue || !ISSUE.test(issue)) throw new Usage(`not an issue as owner/repo#number: ${issue ?? '(none)'}`);
+    return only(options, ['--suite', '--scope'], sub === 'add' ? ['--dry-run', '--json'] : []);
   }
-  if ((sub === 'list' || sub === 'suggest') && args.length === 1) return { name: 'bench', args };
+  if (sub === 'init' && args.length === 1) return { name: 'bench', args };
+  if (sub === 'list') return only(args.slice(1), [], ['--json']);
+  if (sub === 'suggest') return only(args.slice(1), ['--repo', '--pick']);
   if (sub === 'report') {
     let suite = false, since = false;
     for (let i = 1; i < args.length; i++) {
@@ -352,7 +382,7 @@ function bench(args: string[]): Command {
     return { name: 'bench', args };
   }
   const c: Command = { name: 'bench run', k: 3 };
-  if (sub !== 'run') throw new Usage('bench run [<suite>] [--k <n>] [--compare <version>], bench add|remove <owner/repo#n> [--suite <name>] [--scope user|project], bench list, bench suggest or bench report [<suite>] [--since <t>]');
+  if (sub !== 'run') throw new Usage('bench init, bench run [<suite>] [--k <n>] [--compare <version>], bench add <owner/repo#n> [--suite <name>] [--scope user|project] [--dry-run] [--json], bench remove <owner/repo#n> [--suite <name>] [--scope user|project], bench list [--json], bench suggest [--repo <owner/repo>] [--pick <n>] or bench report [<suite>] [--since <t>]');
   for (let i = 1; i < args.length; i++) {
     const arg = args[i] ?? '', value = args[i + 1] ?? '';
     if (arg === '--k' && /^[1-9]\d?$/.test(value)) c.k = Number(args[++i]);
@@ -883,6 +913,56 @@ function cap(task: string, value: string) {
   for (const [m, u] of Object.entries(out.metrics)) console.log(`${task}: usage cap of ${NAMES[m] ?? m} ${u.cap === null ? 'unlimited' : u.cap}${u.used === null ? '' : `, ${u.used} used by job ${out.job} at the last poll`}`);
   if (out.needsOwner) console.log(`needs-owner: ${out.needsOwner}`);
   wake();
+}
+
+// The issue and its repository as the start checks of ready read them, with the cedarloom.json of the default branch.
+const READY_READ = 'query($owner: String!, $name: String!, $n: Int!) { repository(owner: $owner, name: $name) { nameWithOwner isArchived isFork viewerPermission object(expression: "HEAD:cedarloom.json") { ... on Blob { text isTruncated } } issue(number: $n) { state labels(first: 100) { nodes { name } } } } }';
+type ReadyRead = Listed & { object: { text?: string | null; isTruncated?: boolean } | null; issue: { state: string; labels: { nodes: { name: string }[] } } };
+// Adds the readyIssues.label of the issue's repository, as the watcher reads its config, once the start checks pass: the issue open,
+// without cl:session or needs-owner, readyIssues on, the repository watched and the gh login able to push there, since the watcher
+// starts only on a label set with write access. Else it prints each failed check and adds nothing. cl:removal-ok, the owner's consent
+// to remove an issue that the GitHub guard keeps from every session, it never adds.
+function ready(issue: string) {
+  const [repo = '', n = ''] = issue.split('#');
+  const [owner = '', name = ''] = repo.split('/');
+  const r = (JSON.parse(gh('api', 'graphql', '-f', `query=${READY_READ}`, '-f', `owner=${owner}`, '-f', `name=${name}`, '-F', `n=${n}`)) as { data: { repository: ReadyRead } }).data.repository;
+  if (r.object && (typeof r.object.text !== 'string' || r.object.isTruncated)) throw new Error(`${r.nameWithOwner}: cedarloom.json not read: no text file, or one GitHub cuts`);
+  const cfg = resolved(...mergeInput(r.nameWithOwner, r.object?.text ?? null));
+  const labels = r.issue.labels.nodes.map((l) => l.name.toLowerCase());
+  const { enabled, label } = cfg.readyIssues;
+  const failed = [
+    r.issue.state !== 'OPEN' && `${issue} is not open`,
+    labels.includes('cl:session') && `${issue} has cl:session: work on it runs`,
+    labels.includes('needs-owner') && `${issue} has needs-owner: it waits for you to remove the label`,
+    !enabled && `readyIssues is off for ${r.nameWithOwner}`,
+    !watched(cfg, r) && `${r.nameWithOwner} is not watched: cedarloom watch add`,
+    !PUSH.includes(r.viewerPermission ?? '') && `the gh login's access to ${r.nameWithOwner} is ${r.viewerPermission ?? 'none'}, not write: the watcher starts only on a label set with write access`,
+    same(label, 'cl:removal-ok') && 'readyIssues.label is cl:removal-ok, the owner\'s consent to remove an issue, which only the owner adds',
+  ].filter((f) => typeof f === 'string');
+  if (failed.length) throw new Error(`${issue}: no label added:\n${failed.join('\n')}`);
+  gh('issue', 'edit', n, '-R', r.nameWithOwner, '--add-label', label);
+  console.log(`${r.nameWithOwner}#${n}: labelled ${label}`);
+  if (cfg.watch.paused.some((p) => same(p, r.nameWithOwner))) console.log(`${r.nameWithOwner} is paused: the issue waits until cedarloom resume ${r.nameWithOwner}`);
+  wake();
+}
+
+// Files one issue in repo from file: its first line, without a heading's #, the title, the lines after it the body. The body must pass
+// the plugin's ready check of an issue (text.mts ready), else the command prints the failures and files nothing. The issue gets no
+// label: cedarloom ready adds the ready label, and no command adds cl:removal-ok, which the GitHub guard keeps from every session.
+function issueNew(repo: string, file: string) {
+  const [first = '', ...rest] = readFileSync(file, 'utf8').replace(/\r\n?/g, '\n').split('\n');
+  const title = first.replace(/^#+\s/, '').trim();
+  if (!title) throw new Error(`${file}: not filed, its first line, the title, is empty`);
+  const body = rest.join('\n').replace(/^\s*\n/, '').trimEnd();
+  const folder = mkdtempSync(join(tmpdir(), 'cedarloom-issue-'));
+  try {
+    writeFileSync(join(folder, 'body.md'), body);
+    const checked = run(process.execPath, [join(pluginFolder(), 'skills', 'workflow', 'text.mts'), 'ready', join(folder, 'body.md')]);
+    if (checked.status !== 0) throw new Error(`${file}: not filed, the body fails the ready check:\n${checked.stderr}`);
+  } finally { rmSync(folder, { recursive: true, force: true }); }
+  const out = run('gh', ['api', `repos/${repo}/issues`, '--input', '-', '--jq', '.number'], { ...GH_LIMITS, input: JSON.stringify({ title, body }) });
+  if (out.status !== 0 || !/^\d+$/.test(out.stdout.trim())) throw new Error(`gh api repos/${repo}/issues: ${out.stderr.split('\n')[0] || `exit status ${out.status}`}`);
+  console.log(`${repo}#${out.stdout.trim()}`);
 }
 
 // The jobs an update keeps running: a worker or scheduled run that runs or waits for an answer.
@@ -1504,7 +1584,7 @@ function resolved(input: string | undefined, ...args: string[]) {
 // resolved, as a promise, so several loaders run at once.
 const resolving = async (input: string | undefined, ...args: string[]) => loaded(await started(process.execPath, [loaderPath(), ...args, '--json'], { cwd: tmpdir(), timeout: 60_000, killSignal: 'SIGKILL', input }));
 type WatchEntry = { path?: string; priority?: string; enabled?: boolean };
-type Resolved = { merge: boolean; runtime: string; maxWorkers: number | 'auto'; usage: { lines: Record<string, { fiveHour: number; weekly: number; layer: 'user' | 'default' }> }; watch: { owners: Record<string, { priority?: string; enabled?: boolean; repos: Record<string, WatchEntry> }>; repos: Record<string, WatchEntry>; paused: string[] } };
+type Resolved = { merge: boolean; readyIssues: { enabled: boolean; label: string }; runtime: string; maxWorkers: number | 'auto'; usage: { lines: Record<string, { fiveHour: number; weekly: number; layer: 'user' | 'default' }> }; watch: { owners: Record<string, { priority?: string; enabled?: boolean; repos: Record<string, WatchEntry> }>; repos: Record<string, WatchEntry>; paused: string[] } };
 // Whether the watcher touches repo, as enabledOf in the plugin's watcher/order.mts decides: its own entry's enabled, else its owner's, else true.
 function enabledOf({ watch }: Resolved, repo: string): boolean {
   const owner = Object.entries(watch.owners).find(([login]) => same(login, repo.split('/')[0] ?? ''))?.[1];
@@ -1517,6 +1597,12 @@ const entryNames = (cfg: Resolved) => [...Object.values(cfg.watch.owners).flatMa
 // As the watcher lists an owner's repositories (DISCOVER and watchable in the plugin's watcher).
 const DISCOVER = 'query($owner: String!, $endCursor: String) { repositoryOwner(login: $owner) { repositories(first: 100, after: $endCursor, ownerAffiliations: [OWNER]) { nodes { nameWithOwner isArchived isFork viewerPermission } pageInfo { hasNextPage endCursor } } } }';
 type Listed = { nameWithOwner: string; isArchived: boolean; isFork: boolean; viewerPermission: string | null };
+const PUSH = ['ADMIN', 'MAINTAIN', 'WRITE'];
+// Whether the watcher polls r: a repository with a watch entry, else one of a watch.owners login it would list (watchable in the
+// plugin's watcher/watch.mts): not archived or a fork, one it can push to, switched on.
+const watched = (cfg: Resolved, r: Listed) => entryNames(cfg).some((k) => same(k, r.nameWithOwner))
+  || (Object.keys(cfg.watch.owners).some((o) => same(o, r.nameWithOwner.split('/')[0] ?? '')) && !r.isArchived && !r.isFork
+    && PUSH.includes(r.viewerPermission ?? '') && enabledOf(cfg, r.nameWithOwner));
 // The watched repositories: those with a watch entry, and each switched-on watch.owners login's own ones, not archived or forks, that
 // it can push to; of them those switched on.
 function watchedRepos(cfg = resolved(undefined)): string[] {
@@ -1526,7 +1612,7 @@ function watchedRepos(cfg = resolved(undefined)): string[] {
     let listed: Listed[];
     try { listed = gh('api', 'graphql', '--paginate', '-f', `query=${DISCOVER}`, '-f', `owner=${owner}`, '--jq', '.data.repositoryOwner.repositories.nodes[]').split('\n').filter(Boolean).map((l) => JSON.parse(l) as Listed); } catch (e) { warn(`${owner}: repositories not listed: ${(e as Error).message}`); continue; }
     for (const r of listed) {
-      if (REPO.test(r.nameWithOwner) && same(r.nameWithOwner.split('/')[0] ?? '', owner) && !r.isArchived && !r.isFork && ['ADMIN', 'MAINTAIN', 'WRITE'].includes(r.viewerPermission ?? '') && enabledOf(cfg, r.nameWithOwner)) all.set(r.nameWithOwner.toLowerCase(), r.nameWithOwner);
+      if (REPO.test(r.nameWithOwner) && same(r.nameWithOwner.split('/')[0] ?? '', owner) && watched(cfg, r)) all.set(r.nameWithOwner.toLowerCase(), r.nameWithOwner);
     }
   }
   for (const repo of entryNames(cfg)) all.set(repo.toLowerCase(), repo);
@@ -1950,6 +2036,9 @@ type OpenNode = FoundPr & { mergeStateStatus: string; labels: { nodes: { name: s
 // A scope's use against its limits after the watcher's last poll (Scope in the plugin's watcher/order.mts): the host has no maxWorkers there.
 type Scope = { name: string; maxWorkers?: number; maxOpenPullRequests: number; workers: number; open: number; starting: number };
 type Overview = ReturnType<typeof overview>;
+// The causes a task waits for, as the plugin's watcher/tasks.mts gives them (docs/monitor.md#task-records).
+const CAUSES = ['queue', 'owner', 'ci', 'limit'] as const;
+type TaskWaitCause = (typeof CAUSES)[number];
 
 // What the watcher does, from its status, list and log and one GraphQL request: the open and recently merged pull requests of the
 // gh login in the watched repositories, and the titles of the issues and pull requests its jobs work on. GitHub that cannot be read
@@ -2011,14 +2100,10 @@ function overview(since: number) {
     else if (found.issueCount > 100) console.error(`note: the newest 100 of ${found.issueCount} ${part} pull requests of the gh login read`);
   }
 
-  // A repository with a watch entry, else one of an owner the watcher would list (watchable in the plugin's watcher/watch.mts).
   // The count of a pull request with more comments than the newest 100 read is not known: null.
   const followUps = (p: OpenNode) => p.comments.totalCount > p.comments.nodes.length ? null
     : p.comments.nodes.filter((c) => c.author?.login === data?.viewer?.login && FOLLOW_UP.test(c.body)).length;
-  const watched = (r: FoundPr['repository']) => entryNames(cfg).some((k) => same(k, r.nameWithOwner))
-    || (Object.keys(cfg.watch.owners).some((o) => same(o, r.nameWithOwner.split('/')[0] ?? '')) && !r.isArchived && !r.isFork
-      && ['ADMIN', 'MAINTAIN', 'WRITE'].includes(r.viewerPermission ?? '') && enabledOf(cfg, r.nameWithOwner));
-  const pullRequests = (data?.open?.nodes ?? []).filter((p) => p?.repository && watched(p.repository)).map((p) => {
+  const pullRequests = (data?.open?.nodes ?? []).filter((p) => p?.repository && watched(cfg, p.repository)).map((p) => {
     const repo = p.repository.nameWithOwner;
     const needsOwner = p.labels.nodes.some((l) => l.name.toLowerCase() === 'needs-owner') ? log.owner.get(`${repo}#${p.number}`.toLowerCase()) ?? 'needs-owner, reason not logged' : null;
     return {
@@ -2031,8 +2116,16 @@ function overview(since: number) {
       capped: needsOwner !== null && /\bstopped after its usage cap of \d+ (?:output )?tokens\b/.test(needsOwner),
     };
   }).sort((a, b) => a.repo.localeCompare(b.repo) || a.number - b.number);
-  const merged = (data?.merged?.nodes ?? []).filter((p) => p?.repository && watched(p.repository) && Date.parse(p.mergedAt) >= Date.parse(from))
+  const merged = (data?.merged?.nodes ?? []).filter((p) => p?.repository && watched(cfg, p.repository) && Date.parse(p.mergedAt) >= Date.parse(from))
     .map((p) => ({ repo: p.repository.nameWithOwner, number: p.number, title: p.title, url: p.url, mergedAt: p.mergedAt })).sort((a, b) => b.mergedAt.localeCompare(a.mergedAt));
+  // The hours per wait cause of the tasks that ended within since, from the plugin's watcher/tasks.mts; tasks it cannot list warn and leave null.
+  let waits: Record<TaskWaitCause, number> | null = null;
+  const listed = run(process.execPath, [join(pluginFolder(), 'watcher', 'tasks.mts'), '--json', '--since', from], { maxBuffer: 2 ** 30 });
+  try {
+    if (listed.status !== 0) throw new Error(listed.stderr.split('\n')[0] || `exit status ${listed.status}`);
+    const ended = (JSON.parse(listed.stdout) as { end: string | null; waits: Record<TaskWaitCause, number> }[]).filter((t) => t.end !== null);
+    waits = Object.fromEntries(CAUSES.map((c) => [c, Math.round(ended.reduce((s, t) => s + t.waits[c], 0) * 100) / 100])) as Record<TaskWaitCause, number>;
+  } catch (e) { warn(`task waits not read: ${(e as Error).message}`); }
 
   const inProgressJobs = jobs.map((j) => ({ kind: kindOf(j), repo: j.repo, numbers: numbersOf(j), titles: numbersOf(j).map((n) => lookup(j.repo)?.[`n${n}`]?.title ?? ''), ...(j.schedule ? { schedule: j.schedule } : {}), ...(j.alerts ? { alerts: j.alerts } : {}), runtime: j.runtime, started: j.started, status: j.status, job: j.job, metrics: j.metrics, active: j.active, waits: j.waits }));
   // Once its repository was read, a hold on an issue or pull request that is no longer open (or no longer found: deleted or
@@ -2051,7 +2144,7 @@ function overview(since: number) {
     if (lookup(b.repo) && found?.state !== 'OPEN') return [];
     return [{ ...i, blocks: found?.issueDependenciesSummary?.blocking ?? null }];
   }) }));
-  return { since: from, health, limits: (s['scopes'] as Scope[] | undefined) ?? [], inProgress: inProgressJobs, pullRequests, merged, held, ready, next: order.slice(0, 10) };
+  return { since: from, health, limits: (s['scopes'] as Scope[] | undefined) ?? [], waits, inProgress: inProgressJobs, pullRequests, merged, held, ready, next: order.slice(0, 10) };
 }
 
 function printOverview(o: Overview) {
@@ -2059,6 +2152,8 @@ function printOverview(o: Overview) {
   console.log(`watcher: ${h.running ? `running, process ${h.pid}` : 'not running'}; last poll ${h.polled ? `${ago(h.polled)} ago (${h.polled})` : 'never'}`);
   console.log(`last end: ${h.ended === null ? 'none logged' : printable(h.ended)}`);
   console.log(`runtime ${h.runtime}, maxWorkers ${h.maxWorkers}, ${o.inProgress.length} in progress`);
+  // The tasks ended since o.since, as the merged section's.
+  console.log(`ops waits: ${o.waits === null ? 'not read' : CAUSES.map((c) => `${c} ${o.waits![c]}h`).join(', ')}`);
   const section = (title: string, rows: unknown[], text: () => string) => console.log(`\n${title} (${rows.length})${rows.length ? `\n${text()}` : ''}`);
   const limits = o.limits.map((l) => [l.name, `${l.workers}${l.maxWorkers === undefined ? '' : `/${l.maxWorkers}`}`, `${l.open}+${l.starting}/${l.maxOpenPullRequests}`]);
   section('Limits: workers, open pull requests + starting ones', limits, () => table(['SCOPE', 'WORKERS', 'OPEN'], limits, 0));
@@ -2374,6 +2469,8 @@ async function main(c: Command) {
     case 'statusline': return statusLine();
     case 'list': return list(c.json);
     case 'cap': return cap(c.task, c.value);
+    case 'ready': return ready(c.issue);
+    case 'issue new': return issueNew(c.repo, c.file);
     case 'logs': return logs(c.follow, c.lines);
     case 'logs json': {
       const out = run(process.execPath, [join(pluginFolder(), 'watcher', 'cedarloom.mts'), 'logs', ...c.args], { maxBuffer: 2 ** 30 });

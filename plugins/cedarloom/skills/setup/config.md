@@ -1,6 +1,6 @@
 # CedarLoom config, watcher, labels and issue template
 
-Contents: [Current config](#current-config), [Repo config](#repo-config), [User config](#user-config), [Watcher start and stop](#watcher-start-and-stop), [Status line](#status-line), [Labels](#labels), [Issue template](#issue-template), [Review and report](#review-and-report).
+Contents: [Current config](#current-config), [Repo config](#repo-config), [User config](#user-config), [Watcher start and stop](#watcher-start-and-stop), [Output style](#output-style), [Status line](#status-line), [Labels](#labels), [Issue template](#issue-template), [Review and report](#review-and-report).
 
 `<owner/repo>` is the repository `git remote get-url origin` names, so a fork's clone never reaches its upstream. `<workflow skill folder>` is the folder of the `cedarloom:workflow` skill. `check` below is `node <workflow skill folder>/config.mts`, the loader every CedarLoom caller reads the config through. Its keys, layers and values are the only ones setup writes ([Model map](https://github.com/CedarLoom/cedarloom/blob/main/docs/plugins.md#model-map), [watcher config](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher-config.md#keys)); `check` exits 0 for a config it takes, and each error line names the file and the key: every check also reads the user config, so an error that names it is the user config's.
 
@@ -30,7 +30,7 @@ Absent: propose it with each key that has a value, the project config also with 
 
 ## User config
 
-Outside the repository the skill writes this file alone. Propose its keys as one plan item: the whole new file and its diff. It keeps every key the user did not answer. The model roles, the features, the mode and the watcher's settings, each asked:
+Outside the repository the skill writes this file and the [Output style](#output-style) alone. Propose its keys as one plan item: the whole new file and its diff. It keeps every key the user did not answer. The model roles, the features, the mode and the watcher's settings, each asked:
 
 - `models`: run `node <skill folder>/hosts.mts <agent>...` (`<skill folder>` as in [Labels](#labels)) with the selected agents (`claude`, `codex`, `antigravity`, `opencode`), and show its output up to `balanced:` as it is. Where a plan item drops stale keys from the user config, run it with `XDG_CONFIG_HOME=<temporary folder>` holding the config without them, as in the check below. It lists the hosts found with their version, account switcher and room now, then the roles it proposes in each mode. Balanced names each role by a grade that runs on every proposed host; strict names a candidate list per role, first with room wins. It reads no sign-in and prints no address; add none. Ask one question, recommending the first: write balanced, write strict, keep the current roles, or name what to change. Write: the plan item takes the keys of the JSON after `balanced:` or `strict:`, which holds `models` with the roles the file already sets and those that changed, and for balanced `hosts`; after `<mode>: unchanged`, they stay as they are. Name what to change: apply the named changes to that mode's JSON, after `unchanged` to the current roles shown, and show the roles again. Keep: `models` and `hosts` stay as they are. Where it exits 1, show the hosts and its errors as the owner's to fix, and propose no roles.
 
@@ -52,18 +52,15 @@ Before the plan shows it, check the new file: write it as `<temporary folder>/ce
 
 ## Watcher start and stop
 
-The report prints the commands; the skill never runs them. With the `cedarloom` command on PATH (`command -v cedarloom`), `cedarloom start` and `cedarloom stop`. Without it, name its install, `npm install --global @cedarloom/cli`, and print the script's form:
+The report prints `cedarloom start` and `cedarloom stop`; the skill never runs them. Without the `cedarloom` command on PATH (`command -v cedarloom`), it first names its install, `npm install --global @cedarloom/cli`.
 
-```sh
-node <plugin folder>/watcher/cedarloom.mts start
-node <plugin folder>/watcher/cedarloom.mts stop
-```
+## Output style
 
-Resolve `<plugin folder>` when the skill runs: the `installPath` of the `"scope": "user"` entry of `cedarloom@cedarloom` in Claude Code's `installed_plugins.json` (in `$CLAUDE_CODE_PLUGIN_CACHE_DIR` when set, else in `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/plugins`). Say that each plugin update moves it. Without a user-scope install, print the commands with the placeholder and link [Start and stop](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher.md#start-and-stop).
+With Claude Code selected, `features.rules` on, and no `outputStyle` in `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/settings.json`: a plan item that sets `"outputStyle": "cedarloom:CedarLoom"` there, the plugin's style that carries section 9 of the working rules. Apply adds that key alone, keeps the rest of the file and writes it two-space indented with a final newline. A file that does not parse gets no item, and the plan says why; a file that sets a style gets none, as the user chose. The report says how to switch back: remove that key from the file; Claude Code's output style command switches only the current project.
 
 ## Status line
 
-Offer, with Claude Code selected and the `cedarloom` command on PATH, where `statusLine` is unset in `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/settings.json`: Claude Code's status line with the watcher's running jobs, the owner's open steps and the next start, recommending it. It reads counts `cedarloom status` refreshes every 5 minutes in the background, never GitHub on a render. Accepted, it is the user's step, as the skill writes no user settings: add `"statusLine": { "type": "command", "command": "cedarloom statusline" }` to that file; removing the key switches it off.
+Offer, with Claude Code selected and the `cedarloom` command on PATH, where `statusLine` is unset in `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/settings.json`: Claude Code's status line with the watcher's running jobs, the owner's open steps and the next start, recommending it. It reads counts `cedarloom status` refreshes every 5 minutes in the background, never GitHub on a render. Accepted, it is the user's step: add `"statusLine": { "type": "command", "command": "cedarloom statusline" }` to that file; removing the key switches it off.
 
 ## Labels
 
@@ -78,5 +75,5 @@ Offer, accepted or declined: where the repository has no `.github/ISSUE_TEMPLATE
 
 ## Review and report
 
-- Review: each new or changed config passes `check` (the user config as above), and holds only the keys and values the plan named. No refused key stays. The user config's `models` and `hosts` changed only where the user answered to write the roles or named the changes, and other keys only as answered.
-- Report: each config item with each stale key it dropped, the watcher's start and stop commands, the accepted status line step, and each label not created.
+- Review: each new or changed config passes `check` (the user config as above), and holds only the keys and values the plan named. No refused key stays. The Claude Code settings changed only in `outputStyle`. The user config's `models` and `hosts` changed only where the user answered to write the roles or named the changes, and other keys only as answered.
+- Report: each config item with each stale key it dropped, the watcher's start and stop commands, the output style item and how to switch back, the accepted status line step, and each label not created.

@@ -21,12 +21,12 @@ node scan.mts [--since <period>] [--host <host>] [--project <name>] [--worktree 
   --hash-projects  label each repository and project with a short hash of its name instead of the name
   --json           print the counts as JSON instead of the Markdown table of the top tools, skills and subagents
 It reads transcripts and sessions.jsonl of the CedarLoom state folder and writes nothing. The output holds host names, names, counts,
-days, session ids, model names, hashed account ids, repository and project labels and token totals only.
+days, session ids, model names, hashed account ids, repository and project labels, token totals and CI-watch times only.
 It runs while monitor.scripts is on in the user config cedarloom.json, as it is by default.`;
 
-const SCHEMA_VERSION = 7;
+const SCHEMA_VERSION = 8;
 // Every key the output may hold; the output is checked against it before it is printed.
-const ALLOWED = new Set(['schema_version', 'since', 'files', 'sessions', 'skipped_lines', 'usage', 'tokens', 'host', 'project', 'repo', 'session', 'day', 'kind', 'name', 'count', 'errors', 'repeats', 'model', 'account', 'subagent', 'reviewer', 'input_tokens', 'output_tokens', 'cache_creation_input_tokens', 'cache_read_input_tokens']);
+const ALLOWED = new Set(['schema_version', 'since', 'files', 'sessions', 'skipped_lines', 'usage', 'tokens', 'host', 'project', 'repo', 'session', 'day', 'kind', 'name', 'count', 'errors', 'repeats', 'ci_waits', 'model', 'account', 'subagent', 'reviewer', 'input_tokens', 'output_tokens', 'cache_creation_input_tokens', 'cache_read_input_tokens']);
 const TOKENS = ['input_tokens', 'output_tokens', 'cache_creation_input_tokens', 'cache_read_input_tokens'] as const;
 const HOSTS = ['claude', 'codex', 'antigravity'] as const;
 const HOST_NAMES = { claude: 'Claude Code', codex: 'Codex', antigravity: 'Antigravity' };
@@ -35,11 +35,21 @@ const NAME = /^[\w.:@-]{1,100}$/;
 const name = (value: unknown) => (typeof value === 'string' && NAME.test(value) ? value : 'other');
 // Claude Code's project folder name for a path, so that a project has the same label on every host.
 const folderOf = (path: string) => path.replace(/[^a-zA-Z0-9]/g, '-');
+// A command that watches CI: the workflow's wait-checks.mts, gh run watch and gh pr checks --watch, after variable assignments or
+// timeout <duration>.
+const CI_WATCH = /^(?:\w+=\S*\s+|timeout\s+\S+\s+)*(?:node\s.*\bwait-checks\.mts\b|gh\s+run\s+watch\b|gh\s+pr\s+checks\b.*\s--watch\b)/;
+// Whether a shell call watches CI in the foreground: one of its commands, split at ; && || | & and newlines outside quotes, watches
+// CI, and no lone & after its pipeline sends it to the background. Quoted text, such as an echo's, runs nothing.
+function watchesCi(command: string): boolean {
+  const parts = command.replace(/'[^']*'|"(?:[^"\\]|\\.)*"/g, (q) => q.replace(/[;&|\n]/g, ' ')).split(/(&&|\|\||[;|\n]|(?<![<>])&(?!>))/);
+  const background = (i: number): boolean => (parts[i + 1] === '|' ? background(i + 2) : parts[i + 1] === '&');
+  return parts.some((p, i) => i % 2 === 0 && CI_WATCH.test(p.trim().replace(/^[({!]\s*/, '')) && !background(i));
+}
 
 type Host = (typeof HOSTS)[number];
 type Kind = 'tool' | 'skill' | 'subagent';
 type Spent = Record<(typeof TOKENS)[number], number>;
-type Usage = { host: Host; project: string; session: string; day: string; kind: Kind; name: string; count: number; errors: number; repeats?: number };
+type Usage = { host: Host; project: string; session: string; day: string; kind: Kind; name: string; count: number; errors: number; repeats?: number; ci_waits?: [string, string][] };
 type Tokens = { host: Host; project: string; session: string; day: string; model: string; account: string | null; subagent: boolean } & Spent;
 // The counts of one session: a tool call's rows (call: the tool's, with its input), and the tokens of a model response.
 type Counter = { bump: (day: string, kind: Kind, n: string) => Usage; call: (day: string, tool: string, input: string) => Usage; spend: (day: string, model: string, used: Spent, account?: string | null) => void };
@@ -155,6 +165,8 @@ async function scan(args: string[], scores: boolean) {
   const messages = new Set<string>();
   const calls = new Map<unknown, Usage[]>(); // tool call id: the rows its error counts for
   const inputs = new Map<string, Set<string>>(); // per host and session: the hashes of its tool calls' tool and input
+  // Claude Code's foreground calls that watch CI in a session's own transcript, by call id: the row they count for, their call and result times.
+  const watches = new Map<string, { row: Usage; from: number; to?: number }>();
   let skipped = 0;
 
   const recent = (file: string) => { try { return statSync(file).mtimeMs >= from; } catch { return false; } };
@@ -292,8 +304,14 @@ async function scan(args: string[], scores: boolean) {
             const path = input['file_path'];
             if (tool === 'Read' && typeof path === 'string' && basename(path) === 'SKILL.md') rows.push(count.bump(day, 'skill', name(basename(dirname(path)))));
             if (call) calls.set(call, rows);
+            const command = input['command'];
+            if (call && !subagent && tool === 'Bash' && input['run_in_background'] !== true && typeof command === 'string' && watchesCi(command) && Number.isFinite(Date.parse(String(line.timestamp)))) watches.set(call, { row: rows[0]!, from: Date.parse(String(line.timestamp)) });
           }
         } else if (line.type === 'user') {
+          for (const block of blocks) {
+            const watch = typeof block.tool_use_id === 'string' && block.type === 'tool_result' ? watches.get(block.tool_use_id) : undefined;
+            if (watch && Number.isFinite(Date.parse(String(line.timestamp)))) watch.to ??= Date.parse(String(line.timestamp));
+          }
           for (const block of blocks) if (block.type === 'tool_result' && block.is_error === true) {
             for (const row of calls.get(block.tool_use_id) ?? []) row.errors++;
             if (calls.has(block.tool_use_id)) calls.set(block.tool_use_id, []);
@@ -313,6 +331,10 @@ async function scan(args: string[], scores: boolean) {
       if (!away.has(session)) read.push([folder, session]);
     }
   }
+
+  // A watch without its result still waits: it counts up to now.
+  const now = Date.now();
+  for (const { row, from, to } of watches.values()) (row.ci_waits ??= []).push([new Date(from).toISOString(), new Date(Math.max(from, to ?? now)).toISOString()]);
 
   // Codex: <CODEX_HOME>/sessions/<year>/<month>/<day>/rollout-*.jsonl, one per session, whose session_meta record names its folder;
   // a subagent's file names its parent thread and counts for that session, marked as a subagent's.

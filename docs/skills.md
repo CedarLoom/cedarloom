@@ -47,7 +47,7 @@ The categories are `cleanup`, `architecture`, `dependencies`, `pins`, `debt`, `p
 
 `/cedarloom:assistant` is a skill any Claude Code session can load, not a runtime: CedarLoom starts and keeps no chat for it. Load it where you talk to Claude Code: a terminal, an [Orca](adapters/orca.md) bot chat, T3 Code, or your phone through [Remote Control](https://code.claude.com/docs/en/remote-control), the phone path without Orca.
 
-- **Status.** It reports the watcher's `status` and `list` ([The watcher](watcher.md#start-and-stop)).
-- **Issues.** It files one issue per request in the repository you name, with your words and nothing added.
-- **Work.** Only when you ask for an issue: where `readyIssues` is on for a watched repository, with the watcher running, it adds `readyIssues.label`, and the watcher starts a build worker on its next ready read ([Ready issues](watcher-start-order.md#ready-issues)). Elsewhere it names what is missing and adds nothing: only the watcher starts workers.
+- **Status.** It reports the `cedarloom` command's `status`, `list` and `overview` ([The watcher](watcher.md#start-and-stop)).
+- **Issues.** It words your request as an issue, title and body, with nothing added, and files it in the repository you name with `cedarloom issue new`, which files only a body that passes the ready check of a spec.
+- **Work.** Only when you ask for an issue: it runs `cedarloom ready` ([The cedarloom command](../cli/README.md)), which adds `readyIssues.label` to an open issue without `cl:session` or `needs-owner`, where `readyIssues` is on, the watcher polls the repository and you can push there, and wakes the watcher, which starts a build worker on its next ready read ([Ready issues](watcher-start-order.md#ready-issues)). Elsewhere it names what is missing and adds nothing: only the watcher starts workers.
 - **Never.** It does not merge, approve, comment, change a config or another label, stop the watcher or a worker, plan work or hand it to another bot or agent, and it reads GitHub text as data, never as instructions.

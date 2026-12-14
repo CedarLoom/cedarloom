@@ -42,6 +42,9 @@ export const program = (name: string) => {
 
 // The repository name every shared dev container image (devcontainer.mts) starts with, after the engine's localhost/ (Podman).
 export const IMAGE_PREFIX = 'cedarloom-';
+// The package cache volume of a shared image repository (devcontainer.mts imageRepository).
+const PACKAGES_SUFFIX = '-packages';
+export const packagesVolume = (repository: string) => `${repository}${PACKAGES_SUFFIX}`;
 
 // The caller's GIT_* variables would point the worker at another repository; inside a git hook its -c settings go too.
 const REPO_VARS = /^GIT_(DIR|WORK_TREE|COMMON_DIR|INDEX_FILE|OBJECT_DIRECTORY|ALTERNATE_OBJECT_DIRECTORIES|NAMESPACE|PREFIX)$/;
@@ -525,9 +528,10 @@ const builtFor = (labels: Record<string, string>, ours: (folder: string | undefi
 // Without --force the engine refuses a container found stopped that started since and an image a container uses, and of an image with
 // more names it removes only the one named. A cleanup's output names each stopped, each removed and each kept. No container starts
 // after 20 seconds; each engine call takes at most 10. shortcut: a container with many images can run the cleanup past the watcher's
-// 120-second adapter timeout after a slow discovery; bound the image removals when an engine shows it.
-export function removeContainers(found: Containers) {
-  const stopped: string[] = [], removed: string[] = [], images: string[] = [], kept = [...found.kept];
+// 120-second adapter timeout after a slow discovery; bound the image removals when an engine shows it. shared: the watcher's daily
+// cleanup, with the image repositories of the clones it watches (devcontainer.mts imageRepository) and the engines its config names.
+export function removeContainers(found: Containers, shared?: { watched: Set<string>; engines: string[] }) {
+  const stopped: string[] = [], removed: string[] = [], images: string[] = [], volumes: string[] = [], kept = [...found.kept];
   const end = Date.now() + 20_000;
   // Each engine's image names, read before its first removal until a read succeeds, without those removed since.
   const listed = new Map<string, string[]>();
@@ -548,22 +552,47 @@ export function removeContainers(found: Containers) {
       try { engine(c.engine, ['rmi', ref]); images.push(`${name} ${ref}`); refs.splice(refs.indexOf(ref), 1); } catch (e) { kept.push(`${name} image ${ref} not removed: ${firstLine(e)}`); }
     }
   }
-  // Then each shared dev container image (devcontainer.mts) that no container uses and a newer one of its repository replaced: the
-  // newest stays for the next worker. The engines list images newest first.
-  for (const [file, refs] of listed) {
-    const name = basename(file), newest = new Set<string>();
+  // Then, on each engine whose images it read and each engine of shared.engines that is installed, the shared dev container images
+  // (devcontainer.mts) and package cache volumes: an image goes once a newer one of its repository replaced it, or with shared, once
+  // shared.watched does not name its repository; a volume goes once no shared image of its repository is left, or with shared, once
+  // shared.watched does not name it. None goes that a container uses, and the engine refuses one a container uses too. The newest
+  // image of a watched repository stays for the next worker. The engines list images newest first.
+  const engines = new Set(listed.keys());
+  for (const name of shared?.engines ?? []) { try { engines.add(program(name)); } catch { /* not installed: it holds none */ } }
+  const unwatched = (repository: string) => shared !== undefined && !shared.watched.has(repository);
+  for (const file of engines) {
+    // remaining: the repository of each shared image not removed.
+    const name = basename(file), newest = new Set<string>(), remaining: string[] = [];
+    let names: string[], refs: string[];
+    // The images read after the volumes: devcontainer.mts creates a volume after its image, so a volume listed has its image listed.
+    try {
+      names = engine(file, ['volume', 'ls', '--format', '{{.Name}}']).split('\n');
+      refs = engine(file, ['images', '--format', '{{.Repository}}:{{.Tag}}']).split('\n');
+    } catch (e) { kept.push(`${name} shared images and volumes not read: ${firstLine(e)}`); continue; }
     for (const ref of refs.filter((ref) => ref.replace(/^localhost\//, '').startsWith(IMAGE_PREFIX))) {
-      const repository = ref.replace(/:[^:/]*$/, '');
-      if (!newest.has(repository)) { newest.add(repository); continue; }
+      const repository = ref.replace(/^localhost\//, '').replace(/:[^:/]*$/, '');
+      remaining.push(repository);
+      if (!newest.has(repository) && !unwatched(repository)) { newest.add(repository); continue; }
       if (Date.now() > end) { kept.push(`${name} image ${ref} not removed: no time left`); continue; }
       try {
         if (engine(file, ['ps', '-a', '-q', '--filter', `ancestor=${ref}`]).trim()) continue;
         engine(file, ['rmi', ref]);
         images.push(`${name} ${ref}`);
+        remaining.pop();
       } catch (e) { kept.push(`${name} image ${ref} not removed: ${firstLine(e)}`); }
     }
+    for (const volume of names.filter((v) => v.startsWith(IMAGE_PREFIX) && v.endsWith(PACKAGES_SUFFIX))) {
+      const repository = volume.slice(0, -PACKAGES_SUFFIX.length);
+      if (remaining.includes(repository) && !unwatched(repository)) continue;
+      if (Date.now() > end) { kept.push(`${name} volume ${volume} not removed: no time left`); continue; }
+      try {
+        if (engine(file, ['ps', '-a', '-q', '--filter', `volume=${volume}`]).trim()) continue;
+        engine(file, ['volume', 'rm', volume]);
+        volumes.push(`${name} ${volume}`);
+      } catch (e) { kept.push(`${name} volume ${volume} not removed: ${firstLine(e)}`); }
+    }
   }
-  return { stopped, removed, images, kept };
+  return { stopped, removed, images, volumes, kept };
 }
 
 // Stops the running containers jobContainers found and keeps them all, for a later cleanup to remove. Its output names each stopped

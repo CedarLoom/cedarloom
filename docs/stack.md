@@ -36,6 +36,8 @@ Each path with what it holds and how it reaches a session.
   - Filled by the watcher for each build worker (`watcher/ready.mts`); no setup installs it as a rule file.
 - [plugins/cedarloom/instructions/global.md](../plugins/cedarloom/instructions/global.md): the working rules for every session ([plugins](plugins.md#working-rules)).
   - Linked as context the rules hook adds at session start, in Claude Code, Codex and Antigravity, and before each model request in OpenCode; no setup installs it as a rule file.
+- [plugins/cedarloom/instructions/style.md](../plugins/cedarloom/instructions/style.md): section 9 of the working rules ([plugins](plugins.md#output-style)).
+  - Linked as the output style the Claude Code manifest names, applied where the `outputStyle` setting selects it; `host-files.mjs` writes it as Antigravity's `rules/writing.md`, and the rules hook adds it elsewhere.
 - `plugins/*/skills/<name>`: the skills, described in [Skills](skills.md).
   - Linked as plugin skills `cedarloom:<name>`.
 - [plugins/cedarloom/claude-code/agents](../plugins/cedarloom/claude-code/agents): the workflow's subagents (review, recheck, verify, research), each with its role's model and effort and its tools. The workflow starts the reviewers for each change, the rechecker for a fix of a critical change (and a watcher follow-up worker for its own commits), the verifier for a research answer a critical change builds on, and one research agent per item when research runs items in parallel.

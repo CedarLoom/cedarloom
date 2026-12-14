@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { due, kept, mergesSince, runBrief, scheduled, slot, trigger } from '../watcher/schedules.mts';
+import { due, issueChange, kept, mergesSince, runBrief, scheduled, slot, spacingHold, trigger } from '../watcher/schedules.mts';
 
 // Machine time; 7 December 2026 is a Monday.
 const at = (day, hours, minutes = 0) => new Date(2026, 11, day, hours, minutes).getTime();
@@ -74,7 +74,7 @@ test('schedules: a monthly run is due once a month on its day; every 2 weeks, on
 
 test('schedules: a run is switched on only while schedules, the run and one of its triggers are', () => {
   const run = { enabled: true, time: { on: true, at: 'Mon 04:00' }, merges: { on: false, count: 25 } };
-  const of = (schedules, r) => scheduled({ enabled: schedules, minRoom: 30, runs: { maintain: r, backlog: run } }, 'maintain');
+  const of = (schedules, r) => scheduled({ enabled: schedules, minRoom: 30, spacing: 10, runs: { maintain: r, backlog: run } }, 'maintain');
   assert.equal(of(true, run), true);
   assert.equal(of(false, run), false);
   assert.equal(of(true, { ...run, enabled: false }), false);
@@ -91,7 +91,7 @@ test('schedules: the merge count leaves out an app\'s commits and counts down to
   assert.equal(mergesSince(history, undefined), 0);
 });
 
-test('schedules: a start by merges uses up the next time; maintain without a merge skips its time, backlog does not', () => {
+test('schedules: a start by merges uses up the next time; maintain without a merge skips its time', () => {
   const r = { enabled: true, time: { on: true, at: 'Mon 04:00' }, merges: { on: true, count: 3 } };
   // Last started Monday 30 November. Merges reach the count on Sunday 6 December: started, using up Monday 7 December 04:00.
   const sunday = trigger({ run: 'maintain', r, last: at(0, 4, 3), used: at(0, 4), merges: 3, now: at(6, 12) });
@@ -101,12 +101,52 @@ test('schedules: a start by merges uses up the next time; maintain without a mer
   // A start by merges after Monday's time uses up the next Monday's.
   assert.deepEqual(trigger({ run: 'maintain', r, last: at(7, 4, 3), used: at(7, 4), merges: 3, now: at(7, 20) }), { by: 'merges', slot: at(14, 4) });
   assert.equal(trigger({ run: 'maintain', r, last: at(7, 20), used: at(14, 4), merges: 1, now: at(14, 4, 1) }), null);
-  // Due by time with no merge since the last start: maintain skips that time, backlog starts.
+  // Due by time with no merge since the last start: maintain skips that time.
   const quiet = { last: at(0, 4, 3), used: at(0, 4), merges: 0, now: at(7, 4, 1) };
   assert.deepEqual(trigger({ run: 'maintain', r, ...quiet }), { by: 'skip', slot: at(7, 4) });
-  assert.deepEqual(trigger({ run: 'backlog', r, ...quiet }), { by: 'time', slot: at(7, 4) });
   // Every 2 weeks: a start by merges after Monday's time uses up the time two weeks on.
   assert.deepEqual(trigger({ run: 'maintain', r: { ...r, time: { on: true, at: '2w Mon 04:00' } }, last: at(7, 4, 3), used: at(7, 4), merges: 3, now: at(7, 20) }), { by: 'merges', slot: at(21, 4) });
+});
+
+test('schedules: backlog without change skips its time; a merge or an issue change since its last run starts it', () => {
+  const r = { enabled: true, time: { on: true, at: 'Thu 04:00' }, merges: { on: false, count: 25 } };
+  // Last started Thursday 3 December; due Thursday 10 December.
+  const due = { run: 'backlog', r, last: at(3, 4, 3), used: at(3, 4), now: at(10, 4, 1) };
+  assert.deepEqual(trigger({ ...due, merges: 0, issues: () => false }), { by: 'skip', slot: at(10, 4) });
+  assert.deepEqual(trigger({ ...due, merges: 0, issues: () => true }), { by: 'time', slot: at(10, 4) });
+  // A merge starts it without reading the issues.
+  assert.deepEqual(trigger({ ...due, merges: 1, issues: () => assert.fail('issues read') }), { by: 'time', slot: at(10, 4) });
+});
+
+test('schedules: the backlog change read leaves out the watcher\'s own run reports, closed, edited or relabelled', () => {
+  const item = (title, login) => ({ title, user: { login } });
+  assert.equal(issueChange([], 'cl-bot'), false);
+  assert.equal(issueChange([item('CedarLoom backlog audit', 'cl-bot'), item('CedarLoom maintain audit', 'CL-Bot')], 'cl-bot'), false);
+  // Someone else's issue of that title, or any other issue or pull request, is a change.
+  assert.equal(issueChange([item('CedarLoom backlog audit', 'mallory')], 'cl-bot'), true);
+  assert.equal(issueChange([item('CedarLoom backlog audit', 'cl-bot'), item('Fix the login', 'owner')], 'cl-bot'), true);
+  // A full page of 10 may hide more: a change.
+  assert.equal(issueChange(Array.from({ length: 10 }, () => item('CedarLoom backlog audit', 'cl-bot')), 'cl-bot'), true);
+});
+
+test('schedules: scheduled starts keep their spacing: one per poll, the next spacing minutes after the newest, the analysis included', () => {
+  const t = at(7, 4);
+  const minute = 60_000;
+  const jobs = [
+    { job: 'w-1', started: new Date(t - 60 * 60_000).toISOString() },
+    { job: 'm-1', schedule: 'maintain', started: new Date(t - 30 * 60_000).toISOString() },
+    { job: 'a-1', schedule: 'analyze', started: new Date(t).toISOString() },
+  ];
+  // A poll that began at now.
+  const hold = (list, spacing, now, begun = now) => spacingHold(list, { spacing, now, begun });
+  assert.equal(hold([], 10, t), null);
+  assert.equal(hold(jobs, 10, t + 9 * minute), 'held: the analyze run a-1 started less than 10 minutes ago (schedules.spacing)');
+  assert.equal(hold(jobs, 10, t + 10 * minute), null);
+  // A worker that is no scheduled run holds nothing.
+  assert.equal(hold(jobs.slice(0, 1), 10, t), null);
+  // Without spacing, still one per poll.
+  assert.equal(hold(jobs, 0, t + minute), null);
+  assert.equal(hold(jobs, 0, t + minute, t - minute), 'held: the analyze run a-1 started this poll');
 });
 
 test('scheduled backlog run proposes: it runs autonomous, whose one GitHub write is bl propose; maintain writes nothing', () => {

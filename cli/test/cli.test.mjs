@@ -45,6 +45,8 @@ test('cli: each command parses to its arguments, and a wrong one is refused', ()
     [['list', '--json'], { name: 'list', json: true }],
     [['cap', 'o/r#5', 'x2'], { name: 'cap', task: 'o/r#5', value: 'x2' }],
     [['cap', 'o/r#5', '250000'], { name: 'cap', task: 'o/r#5', value: '250000' }],
+    [['ready', 'o/r#5'], { name: 'ready', issue: 'o/r#5' }],
+    [['issue', 'new', 'o/r', 'issue.md'], { name: 'issue new', repo: 'o/r', file: resolve('issue.md') }],
     [['queue'], { name: 'queue', json: false }],
     [['tasks'], { name: 'tasks', args: [] }],
     [['mishaps', '--json'], { name: 'mishaps', json: true }],
@@ -56,7 +58,7 @@ test('cli: each command parses to its arguments, and a wrong one is refused', ()
     [['config', 'set', 'watch.repos.o/site.priority.io.path', '/srv/site'], { name: 'config set', scope: 'user', key: ['watch', 'repos', 'o/site.priority.io', 'path'], value: '/srv/site' }],
     [['config', 'set', 'watch.repos.o/site.github.io.enabled', 'false'], { name: 'config set', scope: 'user', key: ['watch', 'repos', 'o/site.github.io', 'enabled'], value: false }],
   ]) assert.deepEqual(parse(argv), command, argv.join(' '));
-  for (const argv of [[], ['begin'], ['logs', '-f', '--json'], ['logs', '--json', '--json'], ['logs', '--level', 'warn'], ['start', 'now'], ['pause'], ['pause', 'acme'], ['pause', 'o/r.git'], ['merge', 'yes', 'o/r'], ['watch', 'remove', 'o/r', 'path'], ['watch', 'list', 'acme'], ['config', 'set', 'a..b', '1'], ['config', 'set', '__proto__.maxWorkers', '1'], ['config', 'set', 'merge'], ['config', 'set', '--scope', 'team', 'merge', 'true'], ['config', 'set', '--scope', 'local', 'merge'], ['config', 'set', '--scope'], ['watch', 'add', 'o/r', ''], ['logs', '-n'], ['logs', '-n', '-5'], ['logs', '-x'], ['doctor', '--yaml'], ['doctor', '--json', '--json'], ['todo', '--script'], ['todo', '--json', '--script', 'f'], ['report', '3w'], ['report', '--project', '--hash-projects'], ['report', '--json', '--json'], ['queue', 'add', 'o/r'], ['queue', 'move', 'o/r#1'], ['queue', 'add', 'o/r#1', '0'], ['queue', 'list'], ['tasks', '--since'], ['tasks', '--yaml'], ['lint', 'a', 'b'], ['lint', '--yaml'], ['lint', '--json', '--json'], ['lint', ''], ['list', '--yaml'], ['cap', 'o/r#5'], ['cap', 'o/r', '1000'], ['cap', 'o/r#5', 'x3'], ['cap', 'o/r#5', '0']]) {
+  for (const argv of [[], ['begin'], ['logs', '-f', '--json'], ['logs', '--json', '--json'], ['logs', '--level', 'warn'], ['start', 'now'], ['pause'], ['pause', 'acme'], ['pause', 'o/r.git'], ['merge', 'yes', 'o/r'], ['watch', 'remove', 'o/r', 'path'], ['watch', 'list', 'acme'], ['config', 'set', 'a..b', '1'], ['config', 'set', '__proto__.maxWorkers', '1'], ['config', 'set', 'merge'], ['config', 'set', '--scope', 'team', 'merge', 'true'], ['config', 'set', '--scope', 'local', 'merge'], ['config', 'set', '--scope'], ['watch', 'add', 'o/r', ''], ['logs', '-n'], ['logs', '-n', '-5'], ['logs', '-x'], ['doctor', '--yaml'], ['doctor', '--json', '--json'], ['todo', '--script'], ['todo', '--json', '--script', 'f'], ['report', '3w'], ['report', '--project', '--hash-projects'], ['report', '--json', '--json'], ['queue', 'add', 'o/r'], ['queue', 'move', 'o/r#1'], ['queue', 'add', 'o/r#1', '0'], ['queue', 'list'], ['tasks', '--since'], ['tasks', '--yaml'], ['lint', 'a', 'b'], ['lint', '--yaml'], ['lint', '--json', '--json'], ['lint', ''], ['list', '--yaml'], ['cap', 'o/r#5'], ['cap', 'o/r', '1000'], ['cap', 'o/r#5', 'x3'], ['cap', 'o/r#5', '0'], ['ready'], ['ready', 'o/r'], ['ready', 'o/r#5', 'x'], ['issue', 'new', 'o/r'], ['issue', 'new', 'o/r#5', 'f'], ['issue', 'add', 'o/r', 'f'], ['issue', 'new', 'o/r', 'f', 'g']]) {
     assert.throws(() => parse(argv), Error, argv.join(' '));
   }
 });
@@ -643,6 +645,35 @@ test('cli: overview joins the watcher\'s jobs and log with the watched repositor
   for (const line of text.stdout.split('\n')) assert.ok(line.replace(/ *(https:\/\/\S+|URL)$/, '').length <= 80, line);
 });
 
+test('cli: overview waits: --json sums the waits by cause of the tasks that ended within --since', () => {
+  const { home, cli } = setup('{}\n');
+  const state = join(home, 'state', 'cedarloom', 'watcher');
+  mkdirSync(state, { recursive: true });
+  const ago = (hours) => new Date(Date.now() - hours * 3_600_000).toISOString();
+  const end = (issue, pr, start, exitAt, limit) => ({ event: 'ended', at: exitAt, repo: 'o/r', issue, pr, job: `b${issue}`, kind: 'build', start, exitAt, active: 60, waits: { owner: 0, limit, unwatched: 0, ci: 0 }, outcome: null, runtime: 'plain', host: 'claude', model: 'opus', effort: 'high', tokens: 'unreadable', sessions: 'unreadable', calls: null });
+  const closed = (issue, pr, at, ci) => ({ event: 'closed', at, repo: 'o/r', issue, pr, state: 'merged', pushed: ci.start, opened: ci.start, ci: [{ ...ci, result: 'green' }], reviews: [], questions: 0, owner: [] });
+  writeFileSync(join(state, 'tasks.jsonl'), [
+    // Ended 2 hours ago: queued 2 hours, a usage limit of 30 minutes, CI 1 hour.
+    { event: 'queued', at: ago(10), repo: 'o/r', issue: 1, pr: null },
+    { event: 'claimed', at: ago(8), repo: 'o/r', issue: 1, pr: null },
+    end(1, 11, ago(8), ago(4), 30),
+    closed(1, 11, ago(2), { start: ago(4), end: ago(3) }),
+    // Ended 3 days ago, and one still open: neither counts.
+    { event: 'queued', at: ago(90), repo: 'o/r', issue: 2, pr: null },
+    { event: 'claimed', at: ago(80), repo: 'o/r', issue: 2, pr: null },
+    end(2, 12, ago(80), ago(76), 60),
+    closed(2, 12, ago(72), { start: ago(76), end: ago(73) }),
+    { event: 'queued', at: ago(9), repo: 'o/r', issue: 3, pr: null },
+    { event: 'claimed', at: ago(5), repo: 'o/r', issue: 3, pr: null },
+  ].map((e) => JSON.stringify(e)).join('\n'));
+  const bin = join(home, 'bin');
+  mkdirSync(bin);
+  writeFileSync(join(bin, 'gh'), `#!/bin/sh\necho '${JSON.stringify({ data: { viewer: { login: 'me' }, open: { issueCount: 0, nodes: [] }, merged: { issueCount: 0, nodes: [] } } })}'\n`, { mode: 0o755 });
+  const out = cli.env({ PATH: `${bin}:/usr/bin:/bin` })('overview', '--json');
+  assert.equal(out.status, 0, out.stderr);
+  assert.deepEqual(JSON.parse(out.stdout).waits, { queue: 2, owner: 0, ci: 1, limit: 0.5 });
+});
+
 test('cli: a started watcher ended by SIGTERM logs one end line, which status prints', () => {
   const { home, cli } = setup('{}\n');
   const bin = join(home, 'bin');
@@ -1149,7 +1180,7 @@ test('cli: bench writes no suite through a link at its temporary name, and still
   assert.deepEqual(readdirSync(folder).filter((f) => !f.endsWith('.tmp')), ['core.json']);
 });
 
-test('cli: bench suggest lists the task log\'s merged tasks with checks by kind, size and first try, and writes nothing', () => {
+test('cli: bench suggest lists the repository\'s merged tasks with checks by kind and size, each with why, and writes nothing', () => {
   const { home, repo, at } = benched();
   const watcher = join(home, 'state', 'cedarloom', 'watcher');
   mkdirSync(watcher, { recursive: true });
@@ -1158,12 +1189,12 @@ test('cli: bench suggest lists the task log\'s merged tasks with checks by kind,
   // 5 merged on the first try, 8 after a second build worker; 6 has no check, 7 failed and 9 is gone from GitHub.
   const events = [ended(5, 'b5'), closed(5), ended(6, 'b6'), closed(6), ended(7, 'b7', 'failed'), ended(8, 'b8'), ended(8, 'b8x'), closed(8), ended(9, 'b9'), closed(9)];
   writeFileSync(join(watcher, 'tasks.jsonl'), events.map((e) => JSON.stringify(e)).join('\n') + '\n');
-  const out = at(repo)('bench', 'suggest');
+  const out = at(repo)('bench', 'suggest', '--repo', 'acme/widget');
   assert.equal(out.status, 0, out.stderr);
   assert.equal(out.stdout, [
-    'KIND  SIZE  TRIES    TASK           TITLE',
-    'feat  M     one      acme/widget#5  feat(cli): widgets list',
-    'fix   S     several  acme/widget#8  Widget count',
+    'KIND  SIZE  TASK           WHY                                         TITLE',
+    'feat  M     acme/widget#5  first try, score 98, merged 2026-11-01      feat(cli): widgets list',
+    'fix   S     acme/widget#8  several tries, score 98, merged 2026-11-01  Widget count',
     '',
   ].join('\n'));
   assert.equal(existsSync(join(home, 'config', 'cedarloom', 'bench')), false);
@@ -1247,4 +1278,61 @@ test('cli: queue writes the queue file in the watcher\'s state folder, made its 
   const queued = { class: 'ready', source: 'queue', repo: 'O/LIB', number: 2, title: 'Two', priority: 'low', held: 'not picked: it waits for room under the worker cap' };
   writeFileSync(join(home, 'state', 'cedarloom', 'watcher', 'order.json'), JSON.stringify([follow, queued]));
   assert.deepEqual(JSON.parse(cli('queue', '--json').stdout), { starts: [follow, queued], unreached: ['o/r#5'] });
+});
+
+// A user config with readyIssues on that watches acme/site and owner me, and a fake gh: its GraphQL read answers each repository of
+// REPOS and its issues, and each other call is logged to gh.log and answered with an issue URL.
+const REPOS = {
+  'acme/site': { nameWithOwner: 'acme/site', isArchived: false, isFork: false, viewerPermission: 'WRITE', object: null, issues: { 5: [], 6: ['needs-owner'] } },
+  'acme/other': { nameWithOwner: 'acme/other', isArchived: false, isFork: false, viewerPermission: 'ADMIN', object: null, issues: { 7: [] } },
+  'me/dots': { nameWithOwner: 'me/dots', isArchived: false, isFork: false, viewerPermission: 'READ', object: null, issues: { 8: [] } },
+};
+function filing() {
+  const { home, cli } = setup(JSON.stringify({ readyIssues: { enabled: true }, watch: { owners: { me: {} }, repos: { 'acme/site': { path: '/srv/site' } } } }));
+  const bin = join(home, 'bin');
+  mkdirSync(bin);
+  writeFileSync(join(bin, 'gh'), `#!${process.execPath}
+const { appendFileSync, readFileSync } = require('node:fs');
+const args = process.argv.slice(2);
+const field = (name) => args.find((a) => a.startsWith(name + '='))?.slice(name.length + 1);
+if (args[0] === 'api' && args[1] === 'graphql') {
+  const { issues, ...repository } = ${JSON.stringify(REPOS)}[field('owner') + '/' + field('name')];
+  const labels = issues[field('n')];
+  console.log(JSON.stringify({ data: { repository: { ...repository, issue: { state: 'OPEN', labels: { nodes: labels.map((name) => ({ name })) } } } } }));
+} else {
+  appendFileSync(${JSON.stringify(join(home, 'gh.log'))}, JSON.stringify({ args, input: args.includes('--input') ? readFileSync(0, 'utf8') : undefined }) + '\\n');
+  console.log(args[0] === 'api' ? '41' : 'https://github.com/acme/site/issues/5');
+}
+`, { mode: 0o755 });
+  const calls = () => (existsSync(join(home, 'gh.log')) ? readFileSync(join(home, 'gh.log'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)) : []);
+  return { home, cli: cli.env({ PATH: `${bin}${delimiter}${process.env.PATH}` }), calls };
+}
+
+test('cli: ready command labels a ready issue, and one with needs-owner, in an unwatched repository or without write access gets no label and its reason', () => {
+  const { cli, calls } = filing();
+  const labelled = cli('ready', 'acme/site#5');
+  assert.equal(labelled.status, 0, labelled.stderr);
+  assert.deepEqual(calls().map((c) => c.args), [['issue', 'edit', '5', '-R', 'acme/site', '--add-label', 'cl:ready']]);
+  for (const [issue, reason] of [['acme/site#6', 'needs-owner'], ['acme/other#7', 'acme/other is not watched'], ['me/dots#8', 'not write']]) {
+    const refused = cli('ready', issue);
+    assert.equal(refused.status, 1, issue);
+    assert.match(refused.stderr, new RegExp(reason), issue);
+  }
+  assert.equal(calls().length, 1);
+});
+
+test('cli: issue new files a ready body with the first line as its title, and an unready one prints its failures and files nothing', () => {
+  const { home, cli, calls } = filing();
+  const file = join(home, 'issue.md');
+  writeFileSync(file, '# feat: widgets list\r\n\r\n**Goal:** Widgets.\r\n\r\n**Done when:**\r\n- It lists. Check: `node --test test/list.test.mjs`\r\n\r\n**Size:** S\r\n');
+  const filed = cli('issue', 'new', 'acme/site', file);
+  assert.equal(filed.status, 0, filed.stderr);
+  assert.equal(filed.stdout, 'acme/site#41\n');
+  assert.deepEqual(calls().map((c) => [c.args, JSON.parse(c.input)]), [[['api', 'repos/acme/site/issues', '--input', '-', '--jq', '.number'], { title: 'feat: widgets list', body: '**Goal:** Widgets.\n\n**Done when:**\n- It lists. Check: `node --test test/list.test.mjs`\n\n**Size:** S' }]]);
+  writeFileSync(file, 'feat: widgets\n\n**Goal:** Widgets.\n\n**Size:** L\n');
+  const refused = cli('issue', 'new', 'acme/site', file);
+  assert.equal(refused.status, 1);
+  assert.match(refused.stderr, /size: L, not S or M/);
+  assert.match(refused.stderr, /done: 0 items, not 1 to 4/);
+  assert.equal(calls().length, 1);
 });
