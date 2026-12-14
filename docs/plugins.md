@@ -38,7 +38,7 @@ The plugin has one `features` block in `cedarloom.json`. Each feature switches o
 
 | Feature | Default | Switches |
 |---|---|---|
-| `rules` | on | the [working rules](#working-rules) added at session start, and their sections 7 and 8 to a Claude Code subagent; not the [output style](#output-style), which Claude Code loads with the plugin |
+| `rules` | on | the [working rules](#working-rules) added at session start, and their sections 7 and 8 to a Claude Code subagent; not the [output style](#output-style) where your settings select it |
 | `guard` | on | the [GitHub guard](#github-guard) hook |
 | `away` | on | the [terminal-questions](#terminal-questions) hook: the question-tool switch and `/cedarloom:away` |
 | `scores` | on | the usage scan's count of repeated tool calls and the efficiency part of the [task score](monitor.md#task-scores); it makes no model call |
@@ -59,7 +59,7 @@ The plugin has one `features` block in `cedarloom.json`. Each feature switches o
 
 - With `features.rules` on, the plugin adds the working rules in [instructions/global.md](../plugins/cedarloom/instructions/global.md) to the context of each session, at `SessionStart` on startup, `/clear` and compaction (a resumed session keeps its earlier copy).
 - In Claude Code, a `SubagentStart` hook adds sections 7 and 8 (Safe by default, Claims carry evidence) verbatim to each subagent: built-in, custom or another plugin's. The plugin's own agents (`cedarloom:*`) get nothing, since their definitions carry their own lines. A subagent gets no organization rules file, and on other hosts it gets no copy. Every subagent works from its brief and agent definition.
-- Section 9, Write for the reader, sits in [instructions/style.md](../plugins/cedarloom/instructions/style.md). Claude Code loads it as the plugin's [output style](#output-style) and Antigravity as the plugin rule `rules/writing.md`; on Codex and OpenCode the hook adds it after the rules.
+- Section 9, Write for the reader, sits in [instructions/style.md](../plugins/cedarloom/instructions/style.md). Claude Code loads it as the plugin's [output style](#output-style) where your settings select that style, and Antigravity as the plugin rule `rules/writing.md`; elsewhere the hook adds it after the rules.
 - For the full simplicity rules, the [ponytail](https://github.com/DietrichGebert/ponytail) plugin works as a companion.
 - The skills name a working-rules section where they need the rule instead of repeating it.
 - Before work on an issue, a session rates its confidence in what done means. When it is low, the session builds nothing and asks with a sharper issue; a worker puts that into its `question` ([Decide or ask](working-rules.md#3-decide-or-ask)).
@@ -79,10 +79,12 @@ The plugin has one `features` block in `cedarloom.json`. Each feature switches o
 
 - The manifest's `outputStyles` names [instructions/style.md](../plugins/cedarloom/instructions/style.md): the style `CedarLoom`, section 9 of the working rules ([Output styles](https://code.claude.com/docs/en/output-styles)).
 - Each host loads section 9 its own way. Antigravity loads `rules/writing.md`, an `always_on` rule `host-files.mjs` writes from the style ([Build plugins](https://antigravity.google/docs/build-plugins)). Codex documents no plugin route for instructions ([Build plugins](https://developers.openai.com/codex/plugins/build)), so the rules hook adds section 9 there, and on OpenCode, whose plugin hook puts it into the system prompt.
-- `force-for-plugin: true` applies it in every Claude Code session with the plugin enabled, a `claude -p` worker included, over the user's `outputStyle` setting. `features.rules` does not switch it, nor Antigravity's rule; disabling the plugin does.
+- It applies where Claude Code's `outputStyle` setting is `cedarloom:CedarLoom`. Your own `outputStyle` always wins: the plugin forces no style.
+- With `features.rules` on, `/cedarloom:setup` sets `"outputStyle": "cedarloom:CedarLoom"` in `~/.claude/settings.json` (`$CLAUDE_CONFIG_DIR` when set) where that file sets no style, as a plan item you can decline. `/output-style` switches to another style. A watcher's `claude -p` worker reads the settings of its own Claude Code config folder, so one on another account's folder gets section 9 from the hook.
+- Where no setting selects the style, the working rules hook adds section 9 to the session start, after the rules, while `features.rules` is on. It reads `outputStyle` from the user, project and local settings files, the last that sets one winning; a style selected only in managed settings or by `--settings` gets section 9 twice. `features.rules` switches the hook's copy, not a style your settings select, nor Antigravity's rule.
 - `keep-coding-instructions: true` keeps Claude Code's software engineering instructions beside it.
 - It sits in the system prompt, so it survives compaction without the hook. A subagent runs its own system prompt and gets no style; a fork inherits it.
-- `/output-style` lists it as `cedarloom:CedarLoom`, also in `claude -p`. It marks the `outputStyle` setting as current, not the forced style; the system prompt holds the forced style under `# Output Style: cedarloom:CedarLoom`.
+- `/output-style` lists it as `cedarloom:CedarLoom`. The system prompt holds it under `# Output Style: cedarloom:CedarLoom`.
 
 ## Mishap log
 

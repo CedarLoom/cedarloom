@@ -30,9 +30,19 @@ test('working rules hook: adds the rules at session start by default and nothing
   assert.equal(run(SESSION, { env: config({ rules: false }) }), null);
 });
 
-test('working rules hook: adds section 9 on the other hosts alone, since Claude Code loads it as the output style', () => {
-  assert.ok(!run(SESSION).additionalContext.includes('## 9. Write for the reader'));
-  assert.ok(/\n## 8\. [\s\S]*\n## 9\. Write for the reader\n/.test(run(SESSION, { args: ['--host', 'codex'] }).additionalContext));
+test('working rules hook: adds section 9 after the rules, in Claude Code unless its settings select the output style that carries it', () => {
+  const section9 = /\n## 8\. [\s\S]*\n## 9\. Write for the reader\n/;
+  const user = mkdtempSync(join(tmpdir(), 'working-rules-claude-'));
+  const project = mkdtempSync(join(tmpdir(), 'working-rules-project-'));
+  const env = { CLAUDE_CONFIG_DIR: user, CLAUDE_PROJECT_DIR: project };
+  assert.ok(section9.test(run(SESSION, { env, args: ['--host', 'codex'] }).additionalContext));
+  assert.ok(section9.test(run(SESSION, { env }).additionalContext));
+  writeFileSync(join(user, 'settings.json'), JSON.stringify({ outputStyle: 'cedarloom:CedarLoom' }));
+  assert.ok(!run(SESSION, { env }).additionalContext.includes('## 9. Write for the reader'));
+  // The local settings outrank the user's.
+  mkdirSync(join(project, '.claude'));
+  writeFileSync(join(project, '.claude', 'settings.local.json'), JSON.stringify({ outputStyle: 'Explanatory' }));
+  assert.ok(section9.test(run(SESSION, { env }).additionalContext));
 });
 
 test('working rules hook: gives a subagent sections 7 and 8 alone, a cedarloom agent nothing, and nothing when the feature rules is off', () => {

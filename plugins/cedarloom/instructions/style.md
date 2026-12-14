@@ -2,7 +2,6 @@
 name: CedarLoom
 description: "Section 9 of the working rules: result first, short plain sentences, evidence a skimming reader can check."
 keep-coding-instructions: true
-force-for-plugin: true
 ---
 
 ## 9. Write for the reader
