@@ -24,7 +24,6 @@ export const referencePages: Record<string, {slug: string; title?: string; sideb
   'docs/authoring.md': {slug: '/reference/authoring'},
   'docs/releasing.md': {slug: '/reference/releasing'},
   'SECURITY.md': {slug: '/reference/security'},
-  // The cedarloom command, its own top bar item (brand/sites.json) and no sidebar entry.
   'cli/README.md': {slug: '/cli', title: 'CLI'},
 };
 

@@ -1,7 +1,7 @@
 ---
 slug: /
 title: Home
-description: CedarLoom makes Claude Code plan, test and review its own work, with more checks for a risky task than for a small one.
+description: CedarLoom makes Claude Code, Codex, Antigravity and OpenCode plan, test and review their own work, with more checks for a risky task than for a small one.
 hide_title: true
 ---
 
@@ -17,7 +17,7 @@ export const features = [
   {
     name: 'Workflow',
     icon: 'plan',
-    text: 'Decides before the first edit how much planning, testing and review a task needs, then runs those steps. Also stops Claude Code from merging pull requests, publishing releases and changing GitHub settings through gh.',
+    text: 'Decides before the first edit how much planning, testing and review a task needs, then runs those steps. Also stops the agent from merging pull requests, publishing releases and changing GitHub settings through gh.',
     commands: ['/spec', '/away'],
   },
   {
@@ -40,7 +40,7 @@ export const features = [
   },
 ];
 
-<header className={styles.hero}>
+<header className={styles.hero} data-pagefind-meta="title:Home">
   <Heading as="h1">
     <ThemedImage
       className={styles.wordmark}
@@ -48,7 +48,7 @@ export const features = [
       sources={{light: useBaseUrl('/cedarloom-light.svg'), dark: useBaseUrl('/cedarloom-dark.svg')}}
     />
   </Heading>
-  <p className={styles.lead}>CedarLoom makes Claude Code plan, test and review its own work before it hands a change to you. A risky task gets more checks than a small one. It is for developers who use Claude Code on GitHub repositories.</p>
+  <p className={styles.lead}>CedarLoom makes Claude Code, Codex, Antigravity and OpenCode plan, test and review their own work before they hand a change to you. A risky task gets more checks than a small one. It is for developers who use one of these agents on GitHub repositories.</p>
   <div className={styles.actions}>
     <Link className="button button--primary button--lg" to="#install">Install</Link>
     <Link className="button button--secondary button--lg" to="/concepts">How it works</Link>
@@ -57,7 +57,7 @@ export const features = [
 
 ## Install
 
-You need Claude Code 2.1.345 or later, Node.js 22.18.0 or later in the 22 line, or 24.3.0 or later, Git and the GitHub CLI. CedarLoom is one plugin; there is no separate app to run.
+You need Claude Code 2.1.345 or later, Node.js 22.18.0 or later in the 22 line, or 24.3.0 or later, Git and the GitHub CLI. CedarLoom is one plugin; the [app](/app) is optional.
 
 Tested on: the `cedarloom` plugin runs its tests on Linux in CI, with Node.js 22.18.0 and 26.13.0, and on macOS locally. Windows is untested.
 
