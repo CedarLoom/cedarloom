@@ -69,7 +69,7 @@
     },
     {
       "name": "backlog",
-      "description": "Cleans up a GitHub issue backlog on evidence: checks each issue against the code, pull requests and releases, maps duplicates, conflicts and dependencies, challenges feature ideas, refines issues and applies only the changes you approve.",
+      "description": "Cleans up a GitHub issue backlog on evidence: checks each issue against the code, pull requests and releases, maps duplicates, conflicts and dependencies, challenges feature ideas, refines issues and applies only the changes you approve; an autonomous or recurring run files its proposals as issues and applies nothing.",
       "autoinvoke": false
     },
     {

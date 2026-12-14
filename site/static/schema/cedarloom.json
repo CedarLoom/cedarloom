@@ -373,10 +373,10 @@
             },
             "backlog": {
               "$ref": "#/$defs/run",
-              "description": "The backlog skill as audit-only."
+              "description": "The backlog skill as autonomous: it files its proposals as issues labelled cl:from-backlog and needs-owner and applies nothing."
             }
           },
-          "description": "Each scheduled run. Each changes nothing and files its report as one issue labelled needs-owner, or comments on the one still open."
+          "description": "Each scheduled run. Each applies nothing and files its report as one issue labelled needs-owner, or comments on the one still open."
         }
       },
       "description": "The watcher's scheduled audit runs. A run starts only where your user or local config switches it on; this file may only switch off, raise a merge count or name a later or rarer time. Off in any config layer wins. minRoom and a run's models go in your user config. Switch a run off, or move it later, where its reports come too often.",

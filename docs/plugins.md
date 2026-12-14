@@ -114,6 +114,8 @@ An owner question waits as an issue labeled `cl:needs-human` in the repository, 
 | `cl:follow-up` | found during other work and reported by workers, reviewers and jobs; you choose whether it starts |
 | `cl:triage` | filed through the issue template; read it before adding another label |
 | `cl:removal-ok` | your consent to remove the issue: a session may close it as not planned or a duplicate, or drop Done when items ([Removals need your consent](#removals-need-your-consent)) |
+| `cl:from-backlog` | a backlog run's proposal: nothing changed; act on it in `/cedarloom:backlog`, or close it |
+| `needs-owner` | waits for you: the watcher starts no work on it until you remove the label |
 
 Rejected work is closed as not planned, with no label. `/cedarloom:setup` lists the labels the repository lacks and creates the ones you approve.
 
