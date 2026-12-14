@@ -4,11 +4,11 @@ import { mkdirSync, mkdtempSync, realpathSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { homedir, tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
-import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { storeDir } from '@cedarloom/use-cases';
 import { z } from 'zod';
 import { recordRun } from './recorded-run.ts';
+import { openSession, startApp } from './started-app.ts';
 
 // Runs Schemathesis against cedarloom-app started in a fixture project that holds run r1, with a session of its token.
 // Each undo case gets a run recorded for it (schemathesis_hooks.py asks the fixture server below), as an undo settles
@@ -28,29 +28,12 @@ recordRun(root, store);
 
 const path = (relative: string): string => fileURLToPath(new URL(relative, import.meta.url));
 const fixtures = createServer();
-const server = spawn(process.execPath, [path('../bin/cedarloom-app.js'), '--no-open', '--json', '--port', '0'], {
-  cwd: root,
-  env,
-  stdio: ['ignore', 'pipe', 'inherit'],
-});
+const { server, url, port } = await startApp(root, env);
 try {
-  // A server that exits before its first line fails the run instead of leaving it waiting.
-  const [line] = await Promise.race([
-    once(createInterface({ input: server.stdout }), 'line'),
-    once(server, 'exit').then(([code]) => Promise.reject(new Error(`cedarloom-app exited with ${code}`))),
-  ]);
-  const { url, port } = JSON.parse(line).result;
   const base = `http://127.0.0.1:${port}`;
-  const exchange = await fetch(`${base}/api/session`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ token: new URL(url).hash.slice('#t='.length) }),
-  });
-  if (!exchange.ok) throw new Error(`token exchange answered ${exchange.status}`);
-  const cookie = exchange.headers.get('set-cookie')?.split(';')[0];
-  const { csrf } = z.object({ csrf: z.string() }).parse(await exchange.json());
+  const { cookie, csrf } = await openSession(url, fetch);
   // Every operation documents its 4XX answers, so a run whose cookie or CSRF header the server refuses would still pass.
-  const credentials = { cookie: cookie ?? '', 'x-cedarloom-csrf': csrf };
+  const credentials = { cookie, 'x-cedarloom-csrf': csrf };
   const session = await fetch(`${base}/api/session`, { headers: credentials });
   if (session.status !== 200) throw new Error(`GET /api/session with the cookie answered ${session.status}`);
   // Only unsafe methods check the CSRF header; an undo of a run that does not exist passes it and answers 404.
@@ -65,7 +48,7 @@ try {
     try {
       const id = `u${++recorded}`;
       recordRun(root, store, id, `${id}.md`);
-      const preview = await fetch(`${base}/api/runs/${id}/undo`, { headers: { cookie: cookie ?? '' } });
+      const preview = await fetch(`${base}/api/runs/${id}/undo`, { headers: { cookie } });
       if (!preview.ok) throw new Error(`GET /api/runs/${id}/undo answered ${preview.status}`);
       const { planHash } = z.object({ planHash: z.string() }).parse(await preview.json());
       reply.end(JSON.stringify({ id, planHash }));
