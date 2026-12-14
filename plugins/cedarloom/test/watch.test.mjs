@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { adoptRed, brief, capDefault, headState, isRed, changedOwners, codeOwners, countLine, decide, defaultComment, greenWait, infraReruns, infrastructure, mergeHold, pace, questionComment, rateGate, redBrief, reruns, stepLog, releaseComment, requests, reviewers, rulesetTeams, sensitiveFiles, sessionEnd, staleSession, wantsReview, watchable, weakenedTests, workerEnd } from '../watcher/watch.mts';
+import { adoptRed, brief, capDefault, headState, changedOwners, codeOwners, countLine, decide, defaultComment, greenWait, infraReruns, infrastructure, mergeHold, pace, questionComment, rateGate, redBrief, reruns, stepLog, releaseComment, requests, reviewers, rulesetTeams, sensitiveFiles, sessionEnd, staleSession, wantsReview, watchable, weakenedTests, workerEnd } from '../watcher/watch.mts';
 
 const HEAD = 'a'.repeat(40);
 const AGENT = '\n\n<!-- cedarloom: agent -->';
@@ -14,18 +14,18 @@ const red = { statusCheckRollup: [run('checks', 'FAILURE')] };
 const facts = 'Config facts: none in this test.';
 
 test('watch: a failed push-only run alone leaves merges going, and a failed pull request check still holds them', () => {
-  const check = (name, workflowName, conclusion, run) => ({ name, workflowName, status: 'COMPLETED', conclusion, startedAt: '2026-12-14T06:00:00Z', completedAt: '2026-12-14T06:05:00Z', detailsUrl: `https://github.com/o/r/actions/runs/${run}/job/${run}1` });
-  const release = check('release-please', 'Release', 'FAILURE', 7);
-  const prChecks = new Set(['unit', 'lint']);
-  const pushOnly = headState([check('unit', 'ci', 'SUCCESS', 5), release, check('release-please', 'Release', 'FAILURE', 7)], prChecks);
-  assert.deepEqual(pushOnly, { state: 'SUCCESS', pushOnly: [{ workflow: 'Release', url: 'https://github.com/o/r/actions/runs/7' }] });
-  const at = (state) => ({ defaultHead: { oid: 'b'.repeat(40), state } });
-  assert.equal(decide(pr(), ctx(at(pushOnly.state))).action, 'merge');
-  const failed = headState([check('unit', 'ci', 'FAILURE', 5), release], prChecks);
-  assert.equal(failed.state, 'FAILURE');
-  assert.equal(decide(pr(), ctx(at(failed.state))).reason, 'main is red at bbbbbbb, only its fix merges');
+  const check = (name, workflowName, conclusion, run, startedAt = '2026-12-14T06:00:00Z') => ({ name, workflowName, status: 'COMPLETED', conclusion, startedAt, completedAt: startedAt, detailsUrl: `https://github.com/o/r/actions/runs/${run}/job/${run}1` });
+  // Pull requests run ci's build and unit; Pages has a build job too, which runs on pushes only.
+  const prChecks = new Set(['build\nci', 'unit\nci']);
+  const pages = check('build', 'Pages', 'FAILURE', 7);
+  const release = check('release-please', 'Release', 'FAILURE', 8);
+  assert.deepEqual(headState([check('build', 'ci', 'SUCCESS', 5), check('build', 'Pages', 'SUCCESS', 6, '2026-12-14T05:00:00Z'), pages, release, check('deploy', 'Docs', 'SUCCESS', 9)], prChecks), {
+    state: 'SUCCESS',
+    pushOnly: [{ workflow: 'Pages', url: 'https://github.com/o/r/actions/runs/7' }, { workflow: 'Release', url: 'https://github.com/o/r/actions/runs/8' }],
+  });
+  assert.deepEqual(headState([check('unit', 'ci', 'FAILURE', 5), release], prChecks), { state: 'FAILURE', pushOnly: [{ workflow: 'Release', url: 'https://github.com/o/r/actions/runs/8' }] });
   // Without a pull request check read, every check counts.
-  assert.ok(isRed({ oid: 'b'.repeat(40), state: headState([release], new Set()).state }));
+  assert.equal(headState([release], new Set()).state, 'FAILURE');
 });
 
 test('watch: the merge gate merges a green, clean pull request with merge on, and nothing else', () => {

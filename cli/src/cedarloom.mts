@@ -1880,7 +1880,7 @@ const TODO_KINDS: Kind[] = [
     // the first page its line links.
     id: 'owner', targets: () => [...watcherNotes().values()].filter((n) => n.hold === 'owner').map((n) => n.key),
     open: (t) => { const n = watcherNotes().get(t.toLowerCase()); return n?.hold === 'owner' ? n.text : null; },
-    page: (t) => /https:\/\/\S+/.exec(watcherNotes().get(t.toLowerCase())?.text ?? '')?.[0] ?? '',
+    page: (t) => /https:\/\/[^\s,]+/.exec(watcherNotes().get(t.toLowerCase())?.text ?? '')?.[0] ?? '',
   },
 ];
 

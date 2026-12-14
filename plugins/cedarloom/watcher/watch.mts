@@ -395,23 +395,27 @@ export const isRed = (head: DefaultHead | null) => head?.state === 'FAILURE' || 
 
 // A failed check of a push-only run on the default branch: its workflow's name (the check's own for a status) and its run's page.
 export type PushOnly = { workflow: string; url: string };
-// The state of the default branch's newest commit from its own checks (own). Only a check whose name the repository's pull requests
-// also report (prChecks) counts: a failed push-only run (release, deploy, pages) holds no merge, as no pull request can fix it. With
+// A check's identity, as checkStates tells runs apart: a status by its context, a check run by its name and workflow.
+export const checkKey = (c: Check) => c.context ?? `${c.name ?? ''}\n${c.workflowName ?? ''}`;
+// The state of the default branch's newest commit from its own checks (own). Only a check the repository's pull requests also report
+// (prChecks, by checkKey) counts: a failed push-only run (release, deploy, pages) holds no merge, as no pull request can fix it. With
 // no pull request check given, every check counts. state: FAILURE for a counted red check, PENDING for a counted pending one, else
-// SUCCESS, null for none; pushOnly: the failed checks left out, one per run.
+// SUCCESS, null for none; pushOnly: the red checks left out, by their newest run, one per run.
 export function headState(own: Check[], prChecks: Set<string>): { state: string | null; pushOnly: PushOnly[] } {
-  const counts = (name: string) => prChecks.size === 0 || prChecks.has(name);
-  const checks = checkStates(own);
-  const counted = checks.filter((c) => counts(c.name));
-  const left = new Set(checks.filter((c) => c.state === 'red' && !counts(c.name)).map((c) => c.name));
+  const groups = new Map<string, Check[]>();
+  for (const c of own) groups.set(checkKey(c), [...(groups.get(checkKey(c)) ?? []), c]);
+  const counted: string[] = [];
   const pushOnly = new Map<string, PushOnly>();
-  for (const c of own) {
-    const name = c.context ?? c.name ?? '';
-    if (!left.has(name)) continue;
-    const url = /^https:\/\/github\.com\/[^/]+\/[^/]+\/actions\/runs\/\d+/.exec(c.detailsUrl ?? '')?.[0] ?? c.detailsUrl ?? '';
-    if (!pushOnly.has(url)) pushOnly.set(url, { workflow: c.workflowName || name, url });
+  for (const [key, group] of groups) {
+    const state = checkStates(group)[0]?.state ?? 'pending';
+    if (prChecks.size === 0 || prChecks.has(key)) counted.push(state);
+    else if (state === 'red') {
+      const newest = group.reduce((a, b) => (Date.parse(b.startedAt ?? '') > Date.parse(a.startedAt ?? '') ? b : a));
+      const url = /^https:\/\/github\.com\/[^/]+\/[^/]+\/actions\/runs\/\d+/.exec(newest.detailsUrl ?? '')?.[0] ?? newest.detailsUrl ?? '';
+      if (!pushOnly.has(url)) pushOnly.set(url, { workflow: newest.workflowName || (newest.context ?? newest.name ?? ''), url });
+    }
   }
-  const state = counted.some((c) => c.state === 'red') ? 'FAILURE' : counted.some((c) => c.state === 'pending') ? 'PENDING' : counted.length ? 'SUCCESS' : null;
+  const state = counted.includes('red') ? 'FAILURE' : counted.includes('pending') ? 'PENDING' : counted.length ? 'SUCCESS' : null;
   return { state, pushOnly: [...pushOnly.values()] };
 }
 

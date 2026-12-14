@@ -38,9 +38,10 @@ const contextsFile = join(root, 'contexts');
 const context = (run, conclusion, startedAt) => JSON.stringify({ name: 'unit', status: 'COMPLETED', conclusion, startedAt, completedAt: startedAt, detailsUrl: `https://github.com/o/r/actions/runs/${run}/job/${run}0`, checkSuite: { workflowRun: { workflow: { name: 'ci' } } } });
 const ownRed = `${context(12, 'FAILURE', '2026-12-07T06:00:00Z')}\n`;
 writeFileSync(contextsFile, ownRed);
-// The check names o/r's recent pull requests report, one JSON string each: unit runs on pull requests too.
+// The checks o/r's recent pull requests report, one JSON line each: ci's unit runs on pull requests too.
 const prChecksFile = join(root, 'pr-checks');
-writeFileSync(prChecksFile, '"unit"\n');
+const prCheck = (workflow) => `${JSON.stringify({ name: 'unit', checkSuite: { workflowRun: { workflow: { name: workflow } } } })}\n`;
+writeFileSync(prChecksFile, prCheck('ci'));
 // The watcher's issues titled "Main red at bbbbbbb", and issue 9's last comment, as a test sets them.
 const ownFile = join(root, 'own'), commentFile = join(root, 'comment');
 writeFileSync(ownFile, '[]');
@@ -165,14 +166,15 @@ test('watcher red default branch: a fork pull request run at the head commit nei
 
 test('watcher red default branch: a failed push-only run holds no merge and starts no fix, and its note names the workflow and its run', () => {
   try {
-    writeFileSync(prChecksFile, '"lint"\n');
+    // A pull request runs a unit job of another workflow only.
+    writeFileSync(prChecksFile, prCheck('pr'));
     jobs([busy]);
     const { lines, gh } = run(new Map());
     assert.ok(!lines.some((l) => l.startsWith('o/r main: red at') || l.includes('the fix of red')), lines.join('\n'));
     assert.doesNotMatch(gh, /^issue create -R o\/r --title Main red/m);
     assert.ok(lines.includes('o/r main push-only: failed at bbbbbbb, merges go on: ci https://github.com/o/r/actions/runs/12'), lines.join('\n'));
   } finally {
-    writeFileSync(prChecksFile, '"unit"\n');
+    writeFileSync(prChecksFile, prCheck('ci'));
   }
 });
 
