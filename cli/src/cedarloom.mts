@@ -75,9 +75,11 @@ export const USAGE = `usage: cedarloom <command>
                                    set a config key: a dotted path, a JSON value or text; null removes it. user (the default): the
                                    user config; project: the cedarloom.json of the repository whose top folder is here; local: the
                                    user config's repos entry of the repository whose origin is here
-  setup [<path>] [--yes]           set up CedarLoom for a repository (the current folder) and this machine: the user config keys it
-                                   lacks (hosts and model roles of the agents found, the watch entry) and the labels the repository
-                                   lacks; prints the plan, applies it after one yes (--yes: without asking), then the warnings
+  setup [<path>] [--yes] [--agents <list>]
+                                   set up CedarLoom for a repository (the current folder) and this machine: the user config keys it
+                                   lacks (hosts and model roles of the agents found, or of those --agents names of claude, codex,
+                                   agy and opencode, the watch entry) and the labels the repository lacks; prints the plan, applies it
+                                   after one yes (--yes: without asking), then the warnings
   lint [<path>] [--json]           check the agent instruction files of a repository (the current folder): skill, agent and command
                                    front matter, dead links, imports and paths, CLAUDE.md beside AGENTS.md, long files; exit 1 on an error
   doctor [--json]                  check the plugin host's plugin, gh, Claude Code, cswap, free disk, the user config, usage lines, rulesets, the watcher and each host's hooks; advise on installed skills
@@ -150,7 +152,7 @@ export type Command =
   | { name: 'config set'; scope: ConfigScope; key: string[]; value: unknown }
   | { name: 'report'; since: string; host?: string; project?: string; hashProjects: boolean; json: boolean }
   | { name: 'lint'; path: string; json: boolean }
-  | { name: 'setup'; path: string; yes: boolean }
+  | { name: 'setup'; path: string; yes: boolean; agents?: string[] }
   | { name: 'bench run'; suite?: string; k: number; compare?: string }
   | { name: 'bench'; args: string[] }
   | { name: 'queue'; json: boolean } | { name: 'queue add' | 'queue move'; issue: string; position?: number } | { name: 'queue remove'; issue: string };
@@ -258,12 +260,16 @@ export function parse(argv: string[]): Command {
       return c;
     }
     case 'setup': {
-      const c: Command = { name: 'setup', path: process.cwd(), yes: false };
+      const c: Extract<Command, { name: 'setup' }> = { name: 'setup', path: process.cwd(), yes: false };
       let path = false;
-      for (const arg of argv.slice(1)) {
+      const rest = argv.slice(1);
+      while (rest.length) {
+        const arg = rest.shift() ?? '';
+        const agents = arg === '--agents' ? rest.shift()?.split(',') : undefined;
         if (arg === '--yes' && !c.yes) c.yes = true;
+        else if (agents && !c.agents && agents.every((a) => (Object.values(AGENTS) as string[]).includes(a))) c.agents = agents;
         else if (!path && arg && !arg.startsWith('-')) { c.path = resolve(arg); path = true; }
-        else throw new Usage('setup [<path>] [--yes]');
+        else throw new Usage('setup [<path>] [--yes] [--agents <claude,codex,agy,opencode>]');
       }
       return c;
     }
@@ -764,8 +770,8 @@ async function setupCommand(c: Extract<Command, { name: 'setup' }>) {
   const cfg = JSON.parse(here.stdout) as Resolved & { repo?: string | null; features: Record<string, boolean> };
   const repo = cfg.repo;
   if (!repo) throw new Error(`${c.path}: no origin names a GitHub repository`);
-  const agents = (Object.keys(AGENTS) as (keyof typeof AGENTS)[]).filter((a) => onPath(AGENTS[a]));
-  if (!agents.length) throw new Error(`no agent found on PATH: ${Object.values(AGENTS).join(', ')}`);
+  const agents = (Object.keys(AGENTS) as (keyof typeof AGENTS)[]).filter((a) => (c.agents?.includes(AGENTS[a]) ?? true) && onPath(AGENTS[a]));
+  if (!agents.length) throw new Error(`no agent found on PATH: ${(c.agents ?? Object.values(AGENTS)).join(', ')}`);
   const script = (name: string) => join(pluginFolder(), 'skills', 'setup', name);
   const items: Command[] = [];
   const steps: string[] = [];
