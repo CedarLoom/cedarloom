@@ -50,6 +50,7 @@ export default function settingsPlugin(context: LoadContext): Plugin<Setting[]> 
         const name = node.$ref?.replace('#/$defs/', '');
         if (!name) return node;
         const def = schema.$defs[name];
+        if (!def) throw new Error(`cedarloom.schema.json: ${node.$ref} names no definition`);
         return {...def, description: node.description ?? def.description, default: node.default ?? def.default};
       };
       const typeOf = (node: Node): string => {
