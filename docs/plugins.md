@@ -73,8 +73,7 @@ The plugin has one `features` block in `cedarloom.json`. Each feature switches o
 - The working rules, the heading and the file together stay below 9,500 bytes, since Claude Code replaces a session start context above 10,000 characters with a preview ([Hooks](https://code.claude.com/docs/en/hooks)). Codex cuts this hook's text above 4,000 tokens, which a file in a dense script can reach below that size.
 - The file is not added when it is missing, unreadable or too long, when `rules` is malformed, or when the user config cannot be read or is no valid JSON and names `"rules"`. The hook then warns the user with the error (on Antigravity and OpenCode in the hook log only) and tells the session, in a fixed line without the path, to do no work and have the user fix `rules.extra`. The hook asks no host to stop the session (Claude Code does not stop at session start), so that stop is an instruction.
 - Every session the hook runs in gets the file: an interactive one, and a worker or scheduled run the watcher starts. A runtime that starts sessions with another environment (Herdr, Paseo, a terminal window: [Runtime adapters](runtime-adapters.md)) reads the user config of that environment.
-- `cedarloom config show` names each instruction layer the hook adds and its file (`instructions` in `--json`), and the error that keeps the organization file out.
-
+- `cedarloom config show` names each instruction layer the hook adds and its file (`instructions` in `--json`), and the error that keeps the organization file out. It does not list `instructions/style.md`, section 9, which every host loads.
 
 ## Output style
 
@@ -84,6 +83,7 @@ The plugin has one `features` block in `cedarloom.json`. Each feature switches o
 - `keep-coding-instructions: true` keeps Claude Code's software engineering instructions beside it.
 - It sits in the system prompt, so it survives compaction without the hook. A subagent runs its own system prompt and gets no style; a fork inherits it.
 - `/output-style` lists it as `cedarloom:CedarLoom`, also in `claude -p`. It marks the `outputStyle` setting as current, not the forced style; the system prompt holds the forced style under `# Output Style: cedarloom:CedarLoom`.
+
 ## Mishap log
 
 - The mishap line is opt-in: `monitor.mishaps` in the user config is off by default.

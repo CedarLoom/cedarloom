@@ -87,7 +87,7 @@ const BUDGETS = [
   { kind: 'SKILL.md', path: /\/skills\/[^/]+\/SKILL\.md$/, soft: 1200, hard: 3000 },
   { kind: 'skill reference file', path: /\/skills\/[^/]+\/.+\.md$/, soft: 1500, hard: 3000 },
   { kind: 'subagent prompt', path: /(^|\/)plugins\/[^/]+\/claude-code\/agents\/.+\.md$/, soft: 400, hard: 600 },
-  { kind: 'working rules file', path: /(^|\/)plugins\/[^/]+\/instructions\/global\.md$/, soft: 699, hard: 699 },
+  { kind: 'working rules text (global.md with style.md)', path: /(^|\/)plugins\/[^/]+\/instructions\/global\.md$/, soft: 820, hard: 820 },
   { kind: 'rules file', path: /(^|\/)plugins\/[^/]+\/instructions\/.+\.md$/, soft: 450, hard: 600 },
 ];
 
@@ -215,7 +215,11 @@ if (isMain(import.meta.url)) {
   const launches = [...bareLaunches(files), ...literalModels(files)];
   const instructions = [...pluginParts('skills'), ...pluginParts('claude-code/agents'), ...pluginParts('instructions')].flatMap(markdownFiles)
     .map((f) => relative(root, f).split(sep).join('/'));
-  const budgets = instructions.map((path) => wordBudget(path, readFileSync(join(root, path), 'utf8')));
+  // The working rules end in section 9, the output style beside global.md, so global.md's budget counts both bodies.
+  const read = (path) => readFileSync(join(root, path), 'utf8');
+  const style = (path) => path.replace(/global\.md$/, 'style.md');
+  const text = (path) => (path.endsWith('/instructions/global.md') && instructions.includes(style(path)) ? `${read(path)}\n${read(style(path)).replace(FRONT_MATTER, '')}` : read(path));
+  const budgets = instructions.map((path) => wordBudget(path, text(path)));
   const errors = [...dirs.flatMap(lintSkill), ...skillNames(dirs), ...agents.flatMap(lintAgent), ...launches, ...budgets.flatMap((b) => b.errors), ...orphanAtSize(instructions)];
   const warnings = [...[...dirs, ...agents].flatMap(descriptionWarnings), ...budgets.flatMap((b) => b.warnings)];
   for (const e of errors) console.log(`::error::${e.replace(root + '/', '')}`);
