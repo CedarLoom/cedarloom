@@ -82,7 +82,7 @@ export const USAGE = `usage: cedarloom <command>
   mishaps [--json]                 the mishap log by cause: Seen count, slug and status; --json adds kind, status date, Seen dates with their repositories, and rates
   todo [--json | --script <file>]  the open steps only the owner can take, or one bash script that runs them, each after a y/N
   ${REPORT_USAGE}
-                                   the most used tools, skills and subagents of your sessions, and a chart page of them
+                                   the most used tools, skills and subagents of your sessions; --json the usage scan, mishaps, tasks and held starts
   tasks [--json] [--since <t>]     the watcher's task records, from queue or claim to merge: each phase's time, rounds and tokens, score and phase shares (--since: m, h, d or a date)
   ${MEASURES_USAGE}
                                    the kaizen skill's measures of the watcher's tasks (--since: 7d), per day or week, or one row per job
@@ -2447,15 +2447,13 @@ function hookRuns(host: HostName, folder: string, guard: boolean, rules: boolean
 // Above report.mts's own two calls of 10 minutes each and its GitHub reads of at most 2 minutes, so a stalled scan ends with its message there.
 // The output goes straight to this process's own: the report's data runs to megabytes, past any buffer.
 const REPORT_LIMITS: SpawnSyncOptions = { timeout: 1_440_000, killSignal: 'SIGKILL', stdio: ['ignore', 'inherit', 'pipe'] };
-// The usage table of scan.mts, then the page path report.mts prints, each with its warnings; a refusal or timeout of either exits 1.
+// The usage table of scan.mts, or with --json the data report.mts prints, with its warnings; a refusal or timeout exits 1.
 function usageReport(c: Extract<Command, { name: 'report' }>) {
   const args = [`--since=${c.since}`, ...(c.host === undefined ? [] : [`--host=${c.host}`]), ...(c.project === undefined ? [] : [`--project=${c.project}`]), ...(c.hashProjects ? ['--hash-projects'] : [])];
-  // --json prints the page's data alone: no table, no page.
-  for (const script of c.json ? ['report.mts'] : ['scan.mts', 'report.mts']) {
-    const out = run(process.execPath, [join(pluginFolder(), script), ...args, ...(c.json ? ['--json'] : [])], REPORT_LIMITS);
-    if (out.status !== 0) throw new Error(out.stderr || `${script} failed`);
-    if (out.stderr) console.error(out.stderr);
-  }
+  const script = c.json ? 'report.mts' : 'scan.mts';
+  const out = run(process.execPath, [join(pluginFolder(), script), ...args], REPORT_LIMITS);
+  if (out.status !== 0) throw new Error(out.stderr || `${script} failed`);
+  if (out.stderr) console.error(out.stderr);
 }
 
 type UsageWindow = { pct: number; resetsAt: string | null };

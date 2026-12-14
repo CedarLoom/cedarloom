@@ -80,7 +80,7 @@ test('codex trust: checks the folder Codex loads, the release above its prerelea
 // The adapters read the machine's system Codex config, whose features apply over the fixture's.
 const systemConfig = existsSync('/etc/codex/config.toml') && 'this machine has a system Codex config';
 
-test('codex trust: Orca, T3 Code and Paseo refuse a Codex worker while a hook is untrusted, before any runtime call', { skip: systemConfig }, () => {
+test('codex trust: Orca refuses a Codex worker while a hook is untrusted, before any runtime call', { skip: systemConfig }, () => {
   const root = mkdtempSync(join(tmpdir(), 'codex-refuse-'));
   const origin = join(root, 'origin');
   mkdirSync(origin);
@@ -90,15 +90,13 @@ test('codex trust: Orca, T3 Code and Paseo refuse a Codex worker while a hook is
   const bin = join(root, 'bin');
   mkdirSync(bin);
   const calls = join(root, 'calls');
-  for (const name of ['orca', 'orca-ide', 't3', 'paseo']) writeFileSync(join(bin, name), `#!/bin/sh\necho ${name} >> '${calls}'\nexit 1\n`, { mode: 0o755 });
+  for (const name of ['orca', 'orca-ide']) writeFileSync(join(bin, name), `#!/bin/sh\necho ${name} >> '${calls}'\nexit 1\n`, { mode: 0o755 });
   writeFileSync(join(root, 'brief.md'), 'work');
   const { home } = codexHome(PLUGIN);
   const env = { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`, XDG_STATE_HOME: join(root, 'state'), CODEX_HOME: home };
-  for (const adapter of ['orca', 't3code', 'paseo']) {
-    const r = spawnSync(process.execPath, [join(ADAPTERS, `${adapter}.mts`), 'start', '--host', 'codex', '--repo', repo, '--branch', 'main', '--brief-file', join(root, 'brief.md'), '--permission-mode', 'auto', '--model', 'gpt-x'], { env, encoding: 'utf8' });
-    assert.equal(r.status, 2, adapter);
-    assert.match(r.stderr, /\/hooks/, adapter);
-  }
+  const r = spawnSync(process.execPath, [join(ADAPTERS, 'orca.mts'), 'start', '--host', 'codex', '--repo', repo, '--branch', 'main', '--brief-file', join(root, 'brief.md'), '--permission-mode', 'auto', '--model', 'gpt-x'], { env, encoding: 'utf8' });
+  assert.equal(r.status, 2);
+  assert.match(r.stderr, /\/hooks/);
   assert.equal(existsSync(calls), false);
   assert.equal(execFileSync('git', ['-C', repo, 'worktree', 'list'], { encoding: 'utf8' }).trim().split('\n').length, 1);
 
@@ -108,8 +106,7 @@ test('codex trust: Orca, T3 Code and Paseo refuse a Codex worker while a hook is
   writeFileSync(join(origin, '.codex', 'config.toml'), '[features]\nhooks = false\n');
   execFileSync('git', ['-C', origin, 'add', '-A']);
   execFileSync('git', ['-C', origin, 'commit', '-qm', 'hooks off']);
-  // In another case, which macOS checks out as .codex; Paseo reads its worktree through the file system, which decides that, so only
-  // Orca and T3 Code run these.
+  // In another case, which macOS checks out as .codex.
   execFileSync('git', ['-C', origin, 'checkout', '-qb', 'hooks-off-case', 'main']);
   mkdirSync(join(origin, '.CODEX'));
   writeFileSync(join(origin, '.CODEX', 'config.toml'), '[features]\nhooks = false\n');
@@ -122,12 +119,10 @@ test('codex trust: Orca, T3 Code and Paseo refuse a Codex worker while a hook is
   execFileSync('git', ['-C', origin, 'add', '-A']);
   execFileSync('git', ['-C', origin, 'commit', '-qm', 'hooks off']);
   const trustedEnv = { ...env, CODEX_HOME: codexHome([PLUGIN, ...TRUST].join('\n')).home };
-  for (const [branch, adapters] of [['hooks-off', ['orca', 't3code', 'paseo']], ['hooks-off-case', ['orca', 't3code']], ['hooks-off-fold', ['orca', 't3code']]]) {
-    for (const adapter of adapters) {
-      const r = spawnSync(process.execPath, [join(ADAPTERS, `${adapter}.mts`), 'start', '--host', 'codex', '--repo', repo, '--branch', branch, '--brief-file', join(root, 'brief.md'), '--permission-mode', 'auto', '--model', 'gpt-x'], { env: trustedEnv, encoding: 'utf8' });
-      assert.equal(r.status, 2, `${adapter} ${branch}`);
-      assert.match(r.stderr, /the branch has a \.codex/, `${adapter} ${branch}`);
-    }
+  for (const branch of ['hooks-off', 'hooks-off-case', 'hooks-off-fold']) {
+    const r = spawnSync(process.execPath, [join(ADAPTERS, 'orca.mts'), 'start', '--host', 'codex', '--repo', repo, '--branch', branch, '--brief-file', join(root, 'brief.md'), '--permission-mode', 'auto', '--model', 'gpt-x'], { env: trustedEnv, encoding: 'utf8' });
+    assert.equal(r.status, 2, branch);
+    assert.match(r.stderr, /the branch has a \.codex/, branch);
   }
   assert.equal(existsSync(calls), false);
   assert.equal(execFileSync('git', ['-C', repo, 'worktree', 'list'], { encoding: 'utf8' }).trim().split('\n').length, 1);

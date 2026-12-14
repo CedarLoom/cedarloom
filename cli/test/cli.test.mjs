@@ -952,7 +952,7 @@ test('cli: doctor advises on a project auto memory past 200 lines or 25 KB, name
   ]);
 });
 
-test('cli: report prints the usage table and the chart page path, and a refused period exits 1 with its message', () => {
+test('cli: report prints the usage table, and a refused period exits 1 with its message', () => {
   const { home, cli } = setup('{}');
   mkdirSync(join(home, 'claude', 'projects', 'p'), { recursive: true });
   const use = { type: 'assistant', timestamp: new Date().toISOString(), message: { content: [{ type: 'tool_use', id: 't1', name: 'Skill', input: { skill: 'daily' } }] } };
@@ -962,7 +962,6 @@ test('cli: report prints the usage table and the chart page path, and a refused 
   const out = run('report', 'all');
   assert.equal(out.status, 0, out.stderr);
   assert.ok(out.stdout.includes('| skill | daily | Claude Code | 1 | 0 |'), out.stdout);
-  assert.ok(out.stdout.endsWith(`${join(home, 'state', 'cedarloom', 'report.html')}\n`), out.stdout);
 
   const refused = run('report', '--since', '3w');
   assert.equal(refused.status, 1);
