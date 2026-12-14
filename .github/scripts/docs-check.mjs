@@ -16,7 +16,7 @@ import { isMain } from './main.mjs';
 
 // Paths the docs name in a repository CedarLoom works in, or in a plugin folder or a build, not in this repository.
 const ELSEWHERE = new Set([
-  '.claude-plugin/plugin.json', 'cli/dist/', 'docs/CODEOWNERS', 'docs/agents', 'docs/agents/', 'docs/agents/review-checklist.md',
+  '.claude-plugin/plugin.json', 'cli/dist/', 'docs/CODEOWNERS', 'docs/agents/review-checklist.md',
   '.github/ISSUE_TEMPLATE', '.github/ISSUE_TEMPLATE/work.md', '.github/copilot-instructions.md',
   '.github/actions', '.github/agents', '.github/dependabot.yaml', '.github/instructions', '.github/prompts', '.github/rulesets', '.github/settings.yml',
   '.github/mergify.yml', '.github/mergify.yaml', '.github/.kodiak.toml', '.github/renovate.json', '.github/renovate.json5', '.github/renovate.jsonc',

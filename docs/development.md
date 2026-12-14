@@ -56,7 +56,7 @@ The plugin boundary check (`.github/scripts/plugin-boundary.mjs`) fails when a t
 
 ### Token budget
 
-`token-budget.yml` runs on pull requests that change the files agents load (`include` in `.github/token-budget.json`: instruction files, plugin skills, agents, rules and agent notes, `docs/footguns/`; the README, other docs and the issue and pull request templates are not measured). It never fails on the budget. It:
+`token-budget.yml` runs on pull requests that change the files agents load (`include` in `.github/token-budget.json`: instruction files, plugin skills, agents, rules and agent notes, `docs/agents/`; the README, other docs and the issue and pull request templates are not measured). It never fails on the budget. It:
 
 - measures base and head with `plugins/cedarloom/skills/audit/token-budget.mts`,
 - writes the change into its job summary and into a block in the pull request description (pull requests from this repository only).
