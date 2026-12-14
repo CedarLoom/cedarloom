@@ -1,7 +1,8 @@
 // The mechanical parts of the backlog skill (ledger.md): `fetch` stores every issue in scope, all pages, in the local ledger; `apply` runs the approved actions of a plan, a dry run unless --apply;
-// `panel` merges several models' verdict files; `spec` reads a model's spec check reply (refine.md).
+// `propose` files proposals as issues for the owner and applies nothing, a dry run unless --apply; `panel` merges several models' verdict files; `spec` reads a model's spec check reply (refine.md).
 // Usage, from a clone of the repository: node backlog.mts fetch <owner/repo> [--state open|closed|all] [--trusted-only]
 //        node backlog.mts apply --plan <file> [--apply]
+//        node backlog.mts propose <file> [--apply]
 //        node backlog.mts panel <verdict file> <verdict file>...
 //        node backlog.mts spec <reply file>
 // Exit 0 ok, 1 something was not done (a refused ledger, a failed or skipped action, a run stopped by the rate limit, a spec that needs a rewrite), 2 bad input, 3 any other failure (git, gh, the file system).
@@ -11,6 +12,8 @@ import { delimiter, dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { RATE_LIMIT } from '../../watcher/policy.mjs';
+import { FROM_BACKLOG, NEEDS_OWNER } from '../../watcher/watch.mts';
+import { agentPost } from '../../pipeline/thread.mjs';
 import { GIT, NO_FSMONITOR, gitOptions, trackedAt } from '../audit/token-budget.mts';
 
 type Gh = (args: string[], input?: string) => string;
@@ -46,6 +49,10 @@ const STATE_REASON: Record<Reason, string> = { completed: 'COMPLETED', 'not plan
 const PAGE = 50;
 // Closing, reopening, labels and milestones need triage access or higher; anyone signed in can comment on a public issue.
 const WRITERS = ['TRIAGE', 'WRITE', 'MAINTAIN', 'ADMIN'];
+// One run files at most this many proposals: one per decision card or cluster, never one per action.
+const MAX_PROPOSALS = 10;
+// The only execution that applies a plan (SKILL.md, Controls): autonomous and recurring runs propose.
+const APPLIES = 'plan-and-apply';
 
 class Refused extends Error {}
 class BadInput extends Error {}
@@ -324,6 +331,63 @@ export function applyPlan(plan: Plan, log: LogEntry[], { gh, now, record }: { gh
   return { done: ran.filter((e) => e.result === 'done').map((e) => e.action), skipped: ran.filter((e) => e.result === 'skipped').map((e) => ({ id: e.action, why: e.why })), failed: ran.filter((e) => e.result === 'failed').map((e) => ({ id: e.action, why: e.why })), notApproved, remaining, stopped };
 }
 
+type Proposal = { title: string; issues: number[]; body: string };
+// A proposals file: { repo, proposals: [{ title, issues, body }] }, one per decision card or cluster (apply.md, Propose).
+export function parseProposals(value: unknown): { repo: string; proposals: Proposal[] } {
+  if (!isObject(value) || typeof value['repo'] !== 'string' || !REPO.test(value['repo'])) throw new BadInput('the proposals file needs repo as owner/name');
+  const list = value['proposals'];
+  if (!Array.isArray(list) || list.length === 0 || list.length > MAX_PROPOSALS) throw new BadInput(`the proposals file needs a proposals list of 1 to ${MAX_PROPOSALS}: one per decision card or cluster`);
+  const proposals = list.map((p: unknown, i): Proposal => {
+    const bad = (why: string) => new BadInput(`proposal ${i + 1}: ${why}`);
+    if (!isObject(p) || typeof p['title'] !== 'string' || !/^\S[^\n]{0,199}$/.test(p['title'])) throw bad('needs title, one line of 1 to 200 characters');
+    if (typeof p['body'] !== 'string' || p['body'].trim() === '') throw bad('needs body');
+    const issues = p['issues'];
+    if (!Array.isArray(issues) || issues.length === 0 || !issues.every((n) => Number.isSafeInteger(n) && n >= 1) || new Set(issues).size !== issues.length) throw bad('needs issues, a list of distinct issue numbers');
+    return { title: p['title'], body: p['body'], issues: [...issues].sort((a, b) => a - b) };
+  });
+  return { repo: value['repo'], proposals };
+}
+
+// The hidden line naming a proposal's issues: a proposal with the same line, open or closed, gets no second one, so a closed one stays rejected.
+const proposalMarker = (p: Proposal) => `<!-- backlog-proposal: ${p.issues.join(',')} -->`;
+const proposalCommand = (repo: string, p: Proposal) => ({
+  args: ['issue', 'create', '-R', repo, '--title', p.title, '--label', FROM_BACKLOG, '--label', NEEDS_OWNER, '--body-file', '-'],
+  // The agent line marks the body as a model's, never the owner's, where the watcher quotes it to a worker.
+  input: agentPost(`${p.body.trimEnd()}\n\nIssues: ${p.issues.map((n) => `#${n}`).join(', ')}\n\nNothing changed yet: a backlog run proposes and applies nothing. To act on it, run the CedarLoom backlog skill on these issues with plan-and-apply and approve its actions, then close this issue; or close it.\n\n${proposalMarker(p)}`),
+});
+
+// Files each proposal as an issue for the owner, skipping one an earlier proposal already covers, open or closed; with apply false, a dry run that calls no gh.
+export function propose(repo: string, proposals: Proposal[], gh: Gh, apply: boolean) {
+  if (!apply) return { dryRun: true, proposals: proposals.map((p) => { const c = proposalCommand(repo, p); return { issues: p.issues, command: shell(c.args), stdin: c.input }; }) };
+  const known = JSON.parse(call(gh, ['issue', 'list', '-R', repo, '--label', FROM_BACKLOG, '--state', 'all', '--limit', '1000', '--json', 'number,state,body'])) as { number: number; state: string; body: string }[];
+  const filed: { issues: number[]; url: string }[] = [];
+  const skipped: { issues: number[]; why: string }[] = [];
+  const failed: { issues: number[]; why: string }[] = [];
+  let stopped: string | null = null;
+  for (const p of proposals) {
+    if (stopped) { failed.push({ issues: p.issues, why: 'not run: the rate limit stopped the run' }); continue; }
+    const same = known.find((o) => o.body.includes(proposalMarker(p)));
+    if (same) { skipped.push({ issues: p.issues, why: `proposal #${same.number} (${same.state.toLowerCase()})` }); continue; }
+    try {
+      const c = proposalCommand(repo, p);
+      const url = call(gh, c.args, c.input).trim();
+      filed.push({ issues: p.issues, url });
+      known.push({ number: Number(url.split('/').at(-1)), state: 'OPEN', body: c.input });
+    } catch (e) {
+      failed.push({ issues: p.issues, why: firstLine(e) });
+      if (e instanceof RateLimited) stopped = firstLine(e);
+    }
+  }
+  return { filed, skipped, failed, stopped };
+}
+
+// The ledger's execution control: only plan-and-apply applies a plan. A missing or unreadable ledger refuses too.
+function checkExecution(dir: string) {
+  let execution: unknown;
+  try { execution = (JSON.parse(readFileSync(join(dir, 'ledger.json'), 'utf8')) as { settings?: { execution?: unknown } }).settings?.execution; } catch { execution = undefined; }
+  if (execution !== APPLIES) throw new Refused(`the ledger's settings.execution is ${typeof execution === 'string' ? execution : 'not set'}: only ${APPLIES} applies a plan; an autonomous or recurring run files its proposals with \`propose\` (apply.md)`);
+}
+
 // Several models' verdict files merged: per issue each model's vote, the majority (the status more than half the files vote for, else
 // null, so a missing vote never counts as agreement) and the top status's agreement count. A file is { model, verdicts: { "<issue>": { status, ... } } }.
 export function panel(files: unknown[]) {
@@ -379,7 +443,7 @@ function ledgerDir(root: string): string {
   const hit = trackedAt(root, BASE);
   if (hit) throw new Refused(`${hit} is tracked`);
   // Every file of the ledger and the temporary files writeJson leaves after a failed rename: a rule that ignores only some would leave the rest to `git add .`.
-  const allIgnored = () => ['inventory.json', 'inventory.partial.json', 'ledger.json', 'plan.json', 'applied.json', `inventory.json.${process.pid}.tmp`, `inventory.partial.json.${process.pid}.tmp`, `applied.json.${process.pid}.tmp`].every((name) => ignored(root, `${BASE}/${name}`));
+  const allIgnored = () => ['inventory.json', 'inventory.partial.json', 'ledger.json', 'plan.json', 'proposals.json', 'applied.json', `inventory.json.${process.pid}.tmp`, `inventory.partial.json.${process.pid}.tmp`, `applied.json.${process.pid}.tmp`].every((name) => ignored(root, `${BASE}/${name}`));
   if (!allIgnored()) {
     // --git-path answers relative to the repository root, or absolute in a linked worktree.
     const exclude = resolve(root, git(root, 'rev-parse', '--git-path', 'info/exclude'));
@@ -439,7 +503,7 @@ const writers = (repo: string) => {
 const printable = (value: unknown) => JSON.stringify(value, null, 2).replace(/[\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
 
 function run(argv: string[], cwd: string, print: (s: string) => void): number {
-  const usage = 'usage: node backlog.mts fetch <owner/repo> [--state open|closed|all] [--trusted-only] | apply --plan <file> [--apply] | panel <verdict file> <verdict file>... | spec <reply file>';
+  const usage = 'usage: node backlog.mts fetch <owner/repo> [--state open|closed|all] [--trusted-only] | apply --plan <file> [--apply] | propose <file> [--apply] | panel <verdict file> <verdict file>... | spec <reply file>';
   let parsed;
   try { parsed = parseArgs({ args: argv, allowPositionals: true, strict: true, options: { state: { type: 'string' }, plan: { type: 'string' }, apply: { type: 'boolean' }, 'trusted-only': { type: 'boolean' } } }); } catch (e) { throw new BadInput(`${firstLine(e)}; ${usage}`); }
   const { values, positionals } = parsed;
@@ -466,6 +530,7 @@ function run(argv: string[], cwd: string, print: (s: string) => void): number {
     const dir = ledgerDir(git(cwd, 'rev-parse', '--show-toplevel'));
     const log = readLog(dir);
     if (!values.apply) { print(printable({ dryRun: true, actions: preview(plan, log) })); return 0; }
+    checkExecution(dir);
     const all = [...log];
     const result = applyPlan(plan, log, { gh: realGh, now, record: (e) => { all.push(e); writeJson(dir, 'applied.json', { entries: all }); } });
     print(printable(result));
@@ -474,6 +539,12 @@ function run(argv: string[], cwd: string, print: (s: string) => void): number {
   const json = (file: string): unknown => {
     try { return JSON.parse(readFileSync(file, 'utf8')); } catch (e) { throw new BadInput(`${file}: ${firstLine(e)}`); }
   };
+  if (command === 'propose' && rest.length === 1 && !values.state && !values.plan && !values['trusted-only']) {
+    const { repo, proposals } = parseProposals(json(rest[0] ?? ''));
+    const result = propose(repo, proposals, realGh, values.apply === true);
+    print(printable(result));
+    return 'failed' in result && result.failed.length ? 1 : 0;
+  }
   const bare = !values.state && !values.plan && !values.apply && !values['trusted-only'];
   if (command === 'panel' && bare) { print(printable(panel(rest.map(json)))); return 0; }
   if (command === 'spec' && bare && rest.length === 1) {
