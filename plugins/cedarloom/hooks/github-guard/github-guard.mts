@@ -55,8 +55,8 @@ const UNREAD = 'a GraphQL query from a file or stdin, which the guard cannot rea
 const GIT_ALIAS = 'a git alias the guard cannot read: from an environment variable, or in a chain of aliases too long';
 // Removals, which need the owner's consent unless the user config's allowRemovals is on: closing an issue as not planned or as a
 // duplicate, deleting it, and an issue body edit that drops Done when items. BODY: a body edit the guard cannot show keeps them.
-// LABEL: an owner's label set by a session: the consent label, unless allowRemovals is on, and the label that accepts a plan
-// (plan.mts PLAN_ACCEPTED), always.
+// LABEL: an owner's label set by a session: the consent label, unless allowRemovals is on, and the labels that accept a plan
+// (plan.mts PLAN_ACCEPTED) and lift a task's usage caps (UNCAPPED), always.
 const REMOVAL = "a removal of an issue without the owner's consent (a close as not planned or as a duplicate, or a delete)";
 const BODY = 'an issue body edit that may drop Done when items';
 const LABEL = "a change that sets an owner's label";
@@ -67,7 +67,7 @@ const UNCAPPED = 'cl:uncapped';
 const NEXT: Record<string, string> = {
   [REMOVAL]: `Ask the owner: they close it on GitHub, or add the label ${CONSENT} to the issue; then \`gh issue close <n> -R <owner/repo> --reason "not planned"\` (or \`--duplicate-of <m>\`) alone passes. A duplicate passes once its canonical issue holds each of its Done when items, else its body, else its title.`,
   [BODY]: `Edit an issue body only as \`gh issue edit <n> -R <owner/repo> --body-file <absolute path>\` alone: it passes while the new body keeps as many Done when items, or the issue carries the owner's label ${CONSENT}.`,
-  [LABEL]: `Only the owner sets ${CONSENT} and ${PLAN_ACCEPTED}, on GitHub.`,
+  [LABEL]: `Only the owner sets ${CONSENT}, ${PLAN_ACCEPTED} and ${UNCAPPED}, on GitHub.`,
 };
 // The call aliased gives for an alias past its depth limit, which gitCategory refuses as GIT_ALIAS.
 const DEEP_ALIAS = '\0alias';

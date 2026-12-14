@@ -2987,13 +2987,14 @@ function continueLimited(poll: Poll) {
   for (const k of taken) poll.running.add(k);
 }
 
-// An issue's or pull request's labels and its newest labeled events.
-const LABELED = 'labels(first: 50) { nodes { name } } timelineItems(itemTypes: LABELED_EVENT, last: 50) { nodes { ... on LabeledEvent { createdAt label { name } actor { login } } } }';
-type Labeled = { labels: { nodes: { name: string }[] }; timelineItems: { nodes: { createdAt: string; label: { name: string }; actor: { login: string } | null }[] } } | null;
+// An issue's or pull request's labels and its newest labeled events, each with its label as it is now: an event names the label it
+// added, so a label renamed since shows its new name on it (updatedAt tells).
+const LABELED = 'labels(first: 50) { nodes { name } } timelineItems(itemTypes: LABELED_EVENT, last: 50) { nodes { ... on LabeledEvent { createdAt label { name updatedAt } actor { login } } } }';
+type Labeled = { labels: { nodes: { name: string }[] }; timelineItems: { nodes: { createdAt: string; label: { name: string; updatedAt: string }; actor: { login: string } | null }[] } } | null;
 // The label UNCAPPED on a task of an open job lifts its usage caps, as `cap <task> unlimited` does, when its last addition came from a
-// login with write access (writers) while no job of the task ran: a worker acts as the owner's login, and the GitHub guard refuses it
-// the label only on the gh calls it reads. It applies once, with the later of that addition's time and now as the cap's at: a later
-// `cap` wins over it, and adding the label again lifts that. A label from anyone else changes nothing and is logged once. While an
+// login with write access (writers) while no job of the task ran, and the label was not changed after it: a worker acts as the owner's
+// login, and the GitHub guard refuses it the label only on the gh calls it reads. It applies once, with the later of that addition's
+// time and now as the cap's at: a later `cap` wins over it, and adding the label again lifts that. A label from anyone else changes nothing and is logged once. While an
 // unlimited cap at or after the addition is in force, on a pull request whose last worker the watcher stopped past its cap, it removes
 // needs-owner where that stop alone set it (capStopped), as capCommand does. Adds to caps.
 function uncapped(memory: Memory, jobs: Job[], caps: Caps) {
@@ -3005,7 +3006,13 @@ function uncapped(memory: Memory, jobs: Job[], caps: Caps) {
     // ENTRY leaves no quote or brace in an owner, name or number.
     const query = `query { ${chunk.map((k, j) => { const [, repo = '', n = ''] = ENTRY.exec(k) ?? []; const [owner, name] = repo.split('/'); return `t${j}: repository(owner: "${owner}", name: "${name}") { issueOrPullRequest(number: ${n}) { ... on Issue { ${LABELED} } ... on PullRequest { ${LABELED} } } }`; }).join(' ')} }`;
     try {
-      const data = (JSON.parse(gh('api', 'graphql', '-f', `query=${query}`)) as { data: Record<string, { issueOrPullRequest: Labeled } | null> }).data;
+      // gh exits 1 on an answer with errors, such as an issue gone, whose data still holds the others.
+      let text: string;
+      try { text = gh('api', 'graphql', '-f', `query=${query}`); } catch (e) {
+        text = String((e as { stdout?: unknown }).stdout ?? '');
+        if (!text.trim()) throw e;
+      }
+      const data = (JSON.parse(text) as { data?: Record<string, { issueOrPullRequest: Labeled } | null> | null }).data ?? {};
       chunk.forEach((k, j) => items.set(k, data[`t${j}`]?.issueOrPullRequest ?? null));
     } catch (e) { return note(memory, UNCAPPED, `not read: ${message(e)}`, 'warn'); }
   }
@@ -3023,7 +3030,15 @@ function uncapped(memory: Memory, jobs: Job[], caps: Caps) {
       const login = added?.actor?.login ?? null;
       const repo = job.repo.toLowerCase();
       if (!writes.has(repo)) writes.set(repo, writers(job.repo, (_cmd, args) => ghRun(args)));
-      if (!added || login === null || !writes.get(repo)?.(login)) {
+      if (!added) {
+        note(memory, at, 'ignored: its addition is not among the last 50 label events', 'warn');
+        continue;
+      }
+      if (Date.parse(added.label.updatedAt) > Date.parse(added.createdAt)) {
+        note(memory, at, 'ignored: the label was changed after its addition, as a rename to it would', 'warn');
+        continue;
+      }
+      if (login === null || !writes.get(repo)?.(login)) {
         note(memory, at, `ignored: added by ${login ?? 'no actor'}, who has no write access`, 'warn');
         continue;
       }

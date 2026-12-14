@@ -217,14 +217,14 @@ else { console.error('HTTP 404: Not Found'); process.exit(1); }
   const applied = run('--yes');
   assert.equal(applied.status, 0, applied.stderr);
   assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), { hosts: ['claude', 'antigravity'], watch: { owners: {}, repos: { 'Acme/Site': { path: folder } } } });
-  assert.deepEqual(creates().sort(), ['cl:deferred', 'cl:follow-up', 'cl:from-backlog', 'cl:needs-human', 'cl:plan-accepted', 'cl:removal-ok', 'cl:triage', 'needs-owner']);
+  assert.deepEqual(creates().sort(), ['cl:deferred', 'cl:follow-up', 'cl:from-backlog', 'cl:needs-human', 'cl:plan-accepted', 'cl:removal-ok', 'cl:triage', 'cl:uncapped', 'needs-owner']);
   assert.match(applied.stdout, /^warnings:$/m);
 
   const again = run('--yes');
   assert.equal(again.status, 0, again.stderr);
   assert.match(again.stdout, /nothing to change/);
   assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), { hosts: ['claude', 'antigravity'], watch: { owners: {}, repos: { 'Acme/Site': { path: folder } } } });
-  assert.equal(creates().length, 8);
+  assert.equal(creates().length, 9);
 });
 
 test('cli: setup writes nothing when the user config changed between its plan and its apply', () => {

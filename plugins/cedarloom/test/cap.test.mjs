@@ -174,8 +174,8 @@ test('uncapped label: cl:uncapped from a writer lifts its task\'s caps once and 
   assert.doesNotMatch(readFileSync(calls, 'utf8'), /issueOrPullRequest/);
 
   const T1 = '2026-12-09T01:00:00Z';
-  const event = (actor, at = T1) => ({ createdAt: at, label: { name: 'cl:uncapped' }, actor: actor && { login: actor } });
-  const item = (...events) => ({ labels: { nodes: [{ name: 'bug' }, { name: 'cl:uncapped' }] }, timelineItems: { nodes: [{ createdAt: '2026-12-09T00:00:00Z', label: { name: 'bug' }, actor: { login: 'w' } }, ...events] } });
+  const event = (actor, at = T1, updatedAt = '2026-01-01T00:00:00Z') => ({ createdAt: at, label: { name: 'cl:uncapped', updatedAt }, actor: actor && { login: actor } });
+  const item = (...events) => ({ labels: { nodes: [{ name: 'bug' }, { name: 'cl:uncapped' }] }, timelineItems: { nodes: [{ createdAt: '2026-12-09T00:00:00Z', label: { name: 'bug', updatedAt: '2026-01-01T00:00:00Z' }, actor: { login: 'w' } }, ...events] } });
   writeFileSync(join(root, 'items.json'), JSON.stringify({
     'o/a#21': item(event('w')),
     'o/a#22': item(event('r')),
@@ -187,6 +187,8 @@ test('uncapped label: cl:uncapped from a writer lifts its task\'s caps once and 
     'o/a#26': item(event('w')),
     // On the issue of pull request #9, whose follow-up runs.
     'o/a#27': item(event('w')),
+    // A writer's addition of another label, renamed to cl:uncapped since.
+    'o/a#28': item(event('w', T1, '2026-12-09T03:00:00Z')),
     'o/a#5': item(event('w')),
     'o/a#6': item(event('w')),
   }));
@@ -198,7 +200,7 @@ test('uncapped label: cl:uncapped from a writer lifts its task\'s caps once and 
   // #6: a question came after the cap stop, so another reason holds its needs-owner.
   writeFileSync(join(root, 'comments-6'), [capStop, agent('CedarLoom follow-up question:\n\n> Which one?', '2026-12-09T00:02:00Z')].map((c) => JSON.stringify(c)).join('\n') + '\n');
   writeFileSync(join(root, 'events-6'), labelled);
-  const issues = [21, 22, 23, 24, 25].map((n) => job(`u${n}`, { repo: 'o/a', issue: n }));
+  const issues = [21, 22, 23, 24, 25, 28].map((n) => job(`u${n}`, { repo: 'o/a', issue: n }));
   writeFileSync(join(dir, 'jobs.json'), JSON.stringify([...issues, job('u26', { repo: 'o/a', issue: 26, handled: true }), job('b9', { repo: 'o/a', issue: 27, pr: 9, handled: true }), job('f9', { repo: 'o/a', pr: 9, followUp: true })]));
   writeFileSync(prs, '[]');
 
@@ -221,6 +223,7 @@ test('uncapped label: cl:uncapped from a writer lifts its task\'s caps once and 
   assert.deepEqual(JSON.parse(readFileSync(capsFile, 'utf8')), caps);
   for (const [n, by] of [[22, 'r'], [23, 'no actor'], [24, 'x\\[bot\\]'], [25, 'r']]) assert.equal(said.filter((l) => new RegExp(`o/a#${n} cl:uncapped: ignored: added by ${by},`).test(l)).length, 1, String(n));
   assert.equal(said.filter((l) => /o\/a#26 cl:uncapped: ignored: added while a job of its task ran/.test(l)).length, 1);
+  assert.equal(said.filter((l) => /o\/a#28 cl:uncapped: ignored: the label was changed after its addition/.test(l)).length, 1);
   assert.match(readFileSync(calls, 'utf8'), /^label create cl:uncapped -R o\/a --color /m);
   assert.doesNotMatch(readFileSync(calls, 'utf8'), /collaborators\/x/);
 
