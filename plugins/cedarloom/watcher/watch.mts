@@ -60,7 +60,7 @@ export const questionComment = (question: string) => `${QUESTION}\n\n${question.
 const THREADS_LEFT = 'CedarLoom leaves the unresolved review threads to you at';
 // The heading of the comment with which the watcher resolves review bot threads a follow-up answered (ownerAsk above strict); the
 // head follows it, so each head gets it once.
-const ANSWERED = 'CedarLoom resolved the review bot threads a follow-up answered at';
+const ANSWERED = 'CedarLoom resolves the review bot threads a follow-up answered at';
 // The comment of a worker that ran out of time on a pull request, which sets needs-owner, or keeps one already on for that reason.
 export const OUT_OF_TIME = 'The CedarLoom worker on this pull request ran out of time';
 // The limit of a worker stopped past its usage cap, as the out-of-time comment names it in brackets after OUT_OF_TIME.
@@ -503,7 +503,7 @@ export function decide(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boo
     // of the owner's look, once per head, so a thread reopened after it goes to the owner.
     const ask = c.ownerAsk ?? 'strict';
     const answered = left && !owner && ask !== 'strict' && threads.every((t) => t.answeredBy?.toLowerCase() === c.self.toLowerCase()) && !lastPost(c.texts, c.self, `${ANSWERED} ${pr.headRefOid}`);
-    if (answered) return { action: 'resolve', reason: `${left}, each answered by a follow-up: resolved by ownerAsk ${ask}`, threads: threads.map((t) => t.id), comment: `${ANSWERED} ${pr.headRefOid}: ${left}, and a follow-up answered each with a fix or a reason. By \`ownerAsk\` ${ask}, CedarLoom takes the default and resolves them in place of asking you; the pull request merges by its usual rules once green. To look first, add \`${NEEDS_OWNER}\`; a thread reopened at this head goes to you.\n\n${threads.map((t) => `- ${t.url}`).join('\n')}` };
+    if (answered) return { action: 'resolve', reason: `${left}, each answered by a follow-up: resolved by ownerAsk ${ask}`, threads: threads.map((t) => t.id), comment: `${ANSWERED} ${pr.headRefOid}: ${left}, and a follow-up answered each with a fix or a reason. By \`ownerAsk\` ${ask}, CedarLoom takes the default and resolves them now in place of asking you; the pull request merges by its usual rules once green. To look first, add \`${NEEDS_OWNER}\`; a thread still open at this head, as after a failed resolve, or reopened goes to you.\n\n${threads.map((t) => `- ${t.url}`).join('\n')}` };
     if (left) return owner ? hold(`${waits}: ${left}`) : { action: 'needs-owner', reason: left, comment: `${THREADS_LEFT} ${pr.headRefOid}: ${left}. ${STOP} CedarLoom removes \`${NEEDS_OWNER}\` once no review thread is open, the checks are green and the head has moved.` };
     if (c.paused) return { action: 'wait', reason: `${PAUSED}, no follow-up for ${threads.length} unresolved ${onHead}` };
     return { action: 'follow-up', n: counted.length + 1, head: pr.headRefOid, reasons: [`${threads.length} unresolved ${onHead}`], failed: [], texts: [], threads };

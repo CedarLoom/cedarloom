@@ -1714,10 +1714,13 @@ function pollIssues(repo: string, clone: () => string, base: string, head: strin
       const claimed = [SESSION, NEEDS_OWNER].find((l) => has.includes(l));
       if (claimed || (issue.queued === undefined && !has.includes(ready.toLowerCase()))) return hold(`not started: ${claimed ? `it has ${claimed}` : `it no longer has ${ready}`}`);
       const comments = lines<Item>('api', '--paginate', `repos/${repo}/issues/${n}/comments`, '--jq', '.[]');
-      const brief = workerBrief({ repo, number: n, title: item.title, labels: item.labels.map((l) => l.name), base, hot, issue: item, comments, trusted, template: readFileSync(WORKER, 'utf8') });
+      // A retry continues the branch its retried worker pushed, also after the issue's title or labels changed, while it is there.
+      const pushed = retriedBranch(comments, poll.self ?? '', n);
+      const kept = pushed !== undefined && headOf({ repo, branch: pushed }) !== null ? pushed : undefined;
+      const brief = workerBrief({ repo, number: n, title: item.title, labels: item.labels.map((l) => l.name), base, hot, issue: item, comments, trusted, template: readFileSync(WORKER, 'utf8'), kept });
       if (!brief) return hold(`not started: ${bodyToOwner(repo, n, item, ready, issue.queued !== undefined)}`);
-      // A retry continues the branch an earlier worker pushed; a new branch starts from the default branch.
-      const fresh = headOf({ repo, branch: brief.branch }) === null;
+      // Else the issue's branch, continued where an earlier worker pushed it; a new branch starts from the default branch.
+      const fresh = kept === undefined && headOf({ repo, branch: brief.branch }) === null;
       const job = startWorker(clone(), brief.text, { repo, branch: brief.branch, issue: n, ready, files: candidate.files, ...(issue.queued === undefined ? {} : { queued: true }) }, fresh ? base : undefined, now, poll);
       poll.running.add(live(job));
       record({ event: 'claimed', at: job.started, repo, issue: n, pr: null }, `${repo}#${n}`);
@@ -2111,8 +2114,18 @@ function settle(job: Job, why?: string, detail: string | null = null) {
   if (why !== undefined) toOwner(job.repo, job.issue, job.stopped ? null : why, job.ready, job.queued === true, detail);
 }
 
-// The heading of the comment with which the watcher retries a build worker's issue once (ownerAsk above strict).
+// The heading of the comment with which the watcher retries a build worker's issue once (ownerAsk above strict), and the words
+// before the branch it names where the retried worker pushed one.
 const RETRY = 'CedarLoom retries this issue once:';
+const RETRY_BRANCH = 'which continues the branch';
+
+// The watcher's (self) retry comment is the record of the branch issue n's retried worker pushed: the branch it names, where that
+// is one of issue n's branches (branchOf), else undefined.
+function retriedBranch(comments: Item[], self: string, n: number): string | undefined {
+  const post = comments.findLast((c) => self !== '' && c.user?.login.toLowerCase() === self.toLowerCase() && byAgent(c.body ?? '') && c.body?.startsWith(RETRY));
+  const named = post?.body?.slice(RETRY.length).match(new RegExp(`${RETRY_BRANCH} \`([^\`]+)\``))?.[1];
+  return named !== undefined && new RegExp(`^(?:feat|fix)/${n}-[a-z0-9-]+$`).test(named) ? named : undefined;
+}
 
 // repo's ownerAsk by the config its default branch holds; strict when that config cannot be read.
 function askOf(repo: string): OwnerAsk {
@@ -2132,7 +2145,7 @@ function retryOnce(job: Job, why: string, ask: OwnerAsk, self: string): boolean 
   if (posts.some((p) => p.author?.toLowerCase() === self.toLowerCase() && byAgent(p.body ?? '') && p.body?.startsWith(RETRY))) return false;
   dropLabel(job.repo, job.issue, SESSION);
   if (!job.queued) addLabel(job.repo, job.issue, job.ready);
-  ghRun(['issue', 'comment', String(job.issue), '-R', job.repo, '--body-file', '-'], agentPost(`${RETRY} its CedarLoom worker ${why} without a pull request. By \`ownerAsk\` ${ask}, CedarLoom takes the default in place of asking you: one more worker, ${headOf(job) ? `which continues the branch \`${job.branch}\` where this one pushed it` : 'from the default branch, as this one pushed nothing'}. If that one fails too, the issue waits for you. To stop the retry, add \`${NEEDS_OWNER}\`.`));
+  ghRun(['issue', 'comment', String(job.issue), '-R', job.repo, '--body-file', '-'], agentPost(`${RETRY} its CedarLoom worker ${why} without a pull request. By \`ownerAsk\` ${ask}, CedarLoom takes the default in place of asking you: one more worker, ${headOf(job) ? `${RETRY_BRANCH} \`${job.branch}\` where this one pushed it` : 'from the default branch, as this one pushed nothing'}. If that one fails too, the issue waits for you. To stop the retry, add \`${NEEDS_OWNER}\`.`));
   return true;
 }
 
@@ -2606,6 +2619,10 @@ export function cycle(memory: Memory) {
         const ask = job.capped === undefined || job.requested ? 'strict' : askOf(job.repo);
         const view = ask === 'strict' ? null : JSON.parse(gh('pr', 'view', String(job.pr), '-R', job.repo, '--json', 'statusCheckRollup,labels')) as Pick<Pr, 'statusCheckRollup' | 'labels'>;
         if (view && capDefault(ask, view)) {
+          // cl:session and the issue's claim go first, as for a worker that ended, so held() lets the usual rules go on; a failed call
+          // keeps the job for the next poll.
+          dropLabel(job.repo, job.pr, SESSION);
+          settle(job);
           comment(job.repo, job.pr, `${OUT_OF_TIME} (${limitOf(job)}) and was stopped. No check of its pull request is red, so by \`ownerAsk\` ${ask} CedarLoom takes the default in place of asking you: it goes on by its usual rules and merges once green. To look first, add \`${NEEDS_OWNER}\`.${raise}`);
           job.handled = true;
           ended(job, outcomeOf(job, s.status));

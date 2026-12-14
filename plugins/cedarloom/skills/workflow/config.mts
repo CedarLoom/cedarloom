@@ -1276,7 +1276,9 @@ function main() {
   const usage = 'usage: node config.mts [<project path> | [--repository <file>] [--repo <owner/repo>]] [--json] | node config.mts [<project path>] --hook [--host claude|codex|antigravity|opencode]';
   if (positionals.length > 1 || ((repository !== undefined || repo !== undefined) && positionals.length) || (hook && (repository !== undefined || repo !== undefined || json)) || !HOSTS.includes(host as Host) || (!hook && host !== 'claude')) throw new Refused(usage);
   if (repo !== undefined && !REPO_NAME.test(repo)) throw new Refused(`--repo: must name a repository as owner/repo\n${usage}`);
-  const lookup = { project: positionals[0] ?? null, repository, repo };
+  // The repository: --repo, else the project folder's origin, so ownerAsk and limits show for the folder config show runs in.
+  const project = positionals[0] ?? null;
+  const lookup = { project, repository, repo: repo ?? (project && !hook ? originRepo(project) : undefined) };
   const { result, warnings } = hook ? leftOut(lookup.project ?? '.', process.env, true) : { result: resolveConfig({ ...lookup, listHosts: true }), warnings: [] };
   const fallback = defaultModel(host as Host);
   const model = (c: Candidate | undefined) => (c ? [c.model, c.effort].filter(Boolean).join(' ') : fallback);
@@ -1307,7 +1309,7 @@ function main() {
   }
   const instructions = instructionLayers(result.features, process.env);
   // repo: the owner/repo of the local layer, which cedarloom config set --scope local writes.
-  if (json) return console.log(JSON.stringify({ ...result, instructions, repo: repo ?? (lookup.project ? originRepo(lookup.project) : undefined) ?? null }, null, 2));
+  if (json) return console.log(JSON.stringify({ ...result, instructions, repo: lookup.repo ?? null }, null, 2));
   console.log(`Files: ${Object.entries(result.files).map(([layer, path]) => `${layer} ${path}`).join('; ')}`);
   console.log(`instructions: ${instructions.length ? instructions.map((l) => `${l.name} ${shown(l.file)}${l.error ? ` (not added: ${l.error})` : ''}`).join('; ') : 'none, the rules feature is off'}`);
   if (result.ignored.length) console.log(ignoredLine(result));
