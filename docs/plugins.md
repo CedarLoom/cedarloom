@@ -114,6 +114,8 @@ An owner question waits as an issue labeled `cl:needs-human` in the repository, 
 | `cl:follow-up` | found during other work and reported by workers, reviewers and jobs; you choose whether it starts |
 | `cl:triage` | filed through the issue template; read it before adding another label |
 | `cl:removal-ok` | your consent to remove the issue: a session may close it as not planned or a duplicate, or drop Done when items ([Removals need your consent](#removals-need-your-consent)) |
+| `cl:from-backlog` | a backlog run's proposal: nothing changed; act on it in `/cedarloom:backlog`, or close it |
+| `needs-owner` | waits for you: the watcher starts no work on it until you remove the label |
 
 Rejected work is closed as not planned, with no label. `/cedarloom:setup` lists the labels the repository lacks and creates the ones you approve.
 
@@ -149,7 +151,7 @@ A session removes no issue and no requirement without your consent. The guard re
 
 You consent per issue by adding the label `cl:removal-ok` on GitHub. Then a tool command that is exactly `gh issue close <n> -R <owner/repo>` with `--reason`, `--duplicate-of` or `--comment`, or the body edit above, passes for that issue. The command holds no other option and no comma or character a shell expands; the guard reads the issue's labels with `gh issue view`, and a failed read refuses. The label stays until you remove it. A duplicate close of that form also passes without the label once the canonical issue (`--duplicate-of`, same repository) holds each Done when item of the duplicate as text, else its whole body, else its title.
 
-The guard reads label names, not label IDs or files: a GraphQL label mutation, a label rename or a new issue's labels from `gh api --input` can still set `cl:removal-ok`. To let sessions remove without asking, set `"allowRemovals": true` in the user config ([Config](watcher-config.md#keys)), off by default; only the user config sets it. The [backlog skill](skills.md)'s `bl apply` and the watcher run gh as child processes, which no hook sees: the skill asks you before it closes.
+The guard reads label names, not label IDs or files: a GraphQL label mutation, a label rename or a new issue's labels from `gh api --input` can still set `cl:removal-ok`. To let sessions remove without asking, set `"allowRemovals": true` in the user config ([Config](watcher-config.md#keys)), off by default; only the user config sets it. The [backlog skill](skills.md)'s `bl apply` and the watcher run gh as child processes, which no hook sees: the skill asks you before it closes, and its autonomous, recurring and scheduled runs only file proposals, which `bl apply --apply` enforces by refusing those modes.
 
 ## Model map
 

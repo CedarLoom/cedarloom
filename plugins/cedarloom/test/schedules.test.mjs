@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { due, kept, mergesSince, scheduled, slot, trigger } from '../watcher/schedules.mts';
+import { due, kept, mergesSince, runBrief, scheduled, slot, trigger } from '../watcher/schedules.mts';
 
 // Machine time; 7 December 2026 is a Monday.
 const at = (day, hours, minutes = 0) => new Date(2026, 11, day, hours, minutes).getTime();
@@ -107,4 +107,11 @@ test('schedules: a start by merges uses up the next time; maintain without a mer
   assert.deepEqual(trigger({ run: 'backlog', r, ...quiet }), { by: 'time', slot: at(7, 4) });
   // Every 2 weeks: a start by merges after Monday's time uses up the time two weeks on.
   assert.deepEqual(trigger({ run: 'maintain', r: { ...r, time: { on: true, at: '2w Mon 04:00' } }, last: at(7, 4, 3), used: at(7, 4), merges: 3, now: at(7, 20) }), { by: 'merges', slot: at(21, 4) });
+});
+
+test('scheduled backlog run proposes: it runs autonomous, whose one GitHub write is bl propose; maintain writes nothing', () => {
+  const brief = (run) => runBrief({ repo: 'acme/app', run, skill: '/plugin/skills/x/SKILL.md' });
+  assert.match(brief('backlog'), /arguments `autonomous`/);
+  assert.match(brief('backlog'), /write to GitHub only with `bl propose <file> --apply`/);
+  assert.match(brief('maintain'), /write nothing to GitHub/);
 });
