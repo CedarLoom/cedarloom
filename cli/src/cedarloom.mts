@@ -2355,7 +2355,7 @@ async function openSteps(notRead = warn, refresh = false, kinds = TODO_KINDS): P
   return found.flat();
 }
 // A step that cedarloom merge takes, not the script.
-const merged = (s: Step) => s.kind === 'merge' && s.command !== undefined;
+const forMergeCommand = (s: Step) => s.kind === 'merge' && s.command !== undefined;
 
 const stepLine = (s: Step) => `${s.kind}${s.target ? ` ${s.target}` : ''}: ${s.reason}${s.command ? ` (run: ${s.command.join(' ')})` : s.page ? ` (by hand: ${s.page})` : ''}`;
 const quoted = (s: string) => `'${s.replaceAll("'", `'\\''`)}'`;
@@ -2381,8 +2381,8 @@ function script(steps: Step[]): string {
     '  if [[ $answer != [yY] ]]; then echo "  not run"; return; fi',
     '  "$@" || { echo "FAILED $kind $target: exit status $?"; failed=1; }',
     '}',
-    ...steps.filter((s) => s.command && !merged(s)).map((s) => `step ${[s.kind, s.target, ...(s.command ?? [])].map(quoted).join(' ')}`),
-    ...(steps.some(merged) ? [`echo ${quoted(`Merge steps: ${steps.filter(merged).length}, run cedarloom merge in a terminal`)}`] : []),
+    ...steps.filter((s) => s.command && !forMergeCommand(s)).map((s) => `step ${[s.kind, s.target, ...(s.command ?? [])].map(quoted).join(' ')}`),
+    ...(steps.some(forMergeCommand) ? [`echo ${quoted(`Merge steps: ${steps.filter(forMergeCommand).length}, run cedarloom merge in a terminal`)}`] : []),
     'hand() {',
     '  local kind=$1 target=$2 state',
     '  if ! state=$(cedarloom todo --check "$kind" ${target:+"$target"}); then echo "FAILED $kind $target: not checked"; failed=1; return; fi',
@@ -2406,7 +2406,7 @@ async function todo(c: Extract<Command, { name: 'todo' }>) {
   if (c.json) return console.log(JSON.stringify({ steps }, null, 2));
   if (c.script) {
     writeFileSync(c.script, script(steps), { mode: 0o755 });
-    return console.log(`written: ${c.script}, ${steps.filter((s) => s.command && !merged(s)).length} steps to run, ${steps.filter((s) => !s.command).length} by hand, ${steps.filter(merged).length} for cedarloom merge; run it with bash ${c.script}`);
+    return console.log(`written: ${c.script}, ${steps.filter((s) => s.command && !forMergeCommand(s)).length} steps to run, ${steps.filter((s) => !s.command).length} by hand, ${steps.filter(forMergeCommand).length} for cedarloom merge; run it with bash ${c.script}`);
   }
   if (!steps.length) return console.log('no open owner steps');
   for (const s of steps) console.log(stepLine(s));
@@ -2471,8 +2471,9 @@ async function mergeSteps() {
     return console.error('cedarloom merge asks you which to merge; run it in a terminal');
   }
   const kind = TODO_KINDS.find((k) => k.id === 'merge');
+  if (!kind) throw new Error('todo has no merge kind');
   const listed: (MergeStep & { reason: string })[] = [];
-  for (const s of (await openSteps(warn, true, kind ? [kind] : [])).filter(merged)) {
+  for (const s of (await openSteps(warn, true, [kind])).filter(forMergeCommand)) {
     const [, , pr] = await prOf(s.target);
     listed.push({ target: s.target, reason: s.reason, head: pr.headRefOid, base: pr.baseRefName, watcher: pr.changedFiles > pr.files.length || pr.files.some((f) => f.path.startsWith(WATCHER_CODE)) });
   }
@@ -2487,19 +2488,25 @@ async function mergeSteps() {
       prs.delete(target);
       prReads.delete(target);
       const [, , pr] = await prOf(target);
-      return { head: pr.headRefOid, base: pr.baseRefName, why: labelled(pr, 'needs-owner') ? null : (await kind?.open(target)) ?? null, unknown: pr.mergeStateStatus === 'UNKNOWN' };
+      return { head: pr.headRefOid, base: pr.baseRefName, why: labelled(pr, 'needs-owner') ? null : await kind.open(target), unknown: pr.mergeStateStatus === 'UNKNOWN' };
     },
     merge: async (step) => {
       const [repo, n] = await prOf(step.target);
       await ghAsync('pr', 'merge', String(n), '-R', repo, '--squash', '--match-head-commit', step.head);
       // gh pr merge may only turn auto-merge on or queue the pull request: merged is what GitHub says after it.
-      const after = JSON.parse(await ghAsync('pr', 'view', String(n), '-R', repo, '--json', 'state,autoMergeRequest')) as { state: string; autoMergeRequest: unknown };
-      if (after.state === 'MERGED') return null;
-      if (after.autoMergeRequest) {
-        await ghAsync('pr', 'merge', String(n), '-R', repo, '--disable-auto');
-        return 'gh turned auto-merge on in place of a merge; turned off again';
+      try {
+        const after = JSON.parse(await ghAsync('pr', 'view', String(n), '-R', repo, '--json', 'state,autoMergeRequest')) as { state: string; autoMergeRequest: unknown };
+        if (after.state === 'MERGED') return null;
+        if (after.autoMergeRequest) {
+          await ghAsync('pr', 'merge', String(n), '-R', repo, '--disable-auto');
+          return 'gh turned auto-merge on in place of a merge; turned off again';
+        }
+        return `not merged: it is ${after.state.toLowerCase()}`;
+      } catch (e) {
+        // Not read, or auto-merge not turned off: once more, so the stop leaves no merge for later.
+        try { await ghAsync('pr', 'merge', String(n), '-R', repo, '--disable-auto'); } catch { /* none on, or still not reachable */ }
+        return `not read after gh merged it (${(e as Error).message}); auto-merge may be on: check ${prUrl(repo, n)}`;
       }
-      return `not merged: it is ${after.state.toLowerCase()}`;
     },
     say: (line) => console.log(line),
     pause: () => new Promise((go) => setTimeout(go, 3000)),

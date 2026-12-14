@@ -554,6 +554,9 @@ test('github guard: guard refuses cedarloom merge, however it is run, and lets t
     'npx @cedarloom/cli merge',
     'npx @cedarloom/cli@1.2.3 merge',
     'pnpm exec cedarloom merge',
-  ]) assert.match(guard(command) ?? '', /refused a merge outside the merge path/, command);
+    'npx -p @cedarloom/cli cedarloom merge',
+    'npm exec --package @cedarloom/cli -- cedarloom merge',
+    '/usr/local/lib/node_modules/@cedarloom/cli/dist/cedarloom.mjs merge',
+  ]) assert.notEqual(guard(command), null, command);
   for (const command of ['cedarloom todo --check merge o/r#1', 'cedarloom merge off o/r', 'cedarloom merge on o/r', 'cedarloom todo --script /tmp/t.sh', 'node build.mjs merge']) assert.equal(guard(command), null, command);
 });

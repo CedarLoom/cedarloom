@@ -644,7 +644,8 @@ esac
   const file = join(home, 'todo.sh');
   assert.equal(todo('todo', '--script', file).status, 0);
   const bash = (input) => spawnSync('bash', [file], { env: { PATH: `${bin}:/usr/bin:/bin`, CLAUDE_CONFIG_DIR: join(home, 'claude'), XDG_CONFIG_HOME: join(home, 'config'), XDG_STATE_HOME: join(home, 'state') }, input, encoding: 'utf8' });
-  const first = bash('y\nn\n');
+  // A third yes would run a merge step the script must not hold.
+  const first = bash('y\nn\ny\n');
   assert.equal(first.status, 1, first.stderr);
   assert.equal(readFileSync(join(home, 'login'), 'utf8'), 'auth login\n');
   assert.ok(!existsSync(join(home, 'merge')));
@@ -661,7 +662,7 @@ esac
   assert.ok(!second.stdout.includes('pull/'), second.stdout);
 });
 
-test('cli: merge command merges in order, the watcher\'s own code last, and stops at a changed head, a step no longer open or a failed merge', async () => {
+test('cli: merge command merges in order and stops: the watcher\'s own code last; at a changed head, a step no longer open or a failed merge', async () => {
   const step = (target, watcher = false) => ({ target, head: `h-${target}`, base: 'main', watcher });
   const run = async (answer, state = {}, failing = null) => {
     const merges = [];

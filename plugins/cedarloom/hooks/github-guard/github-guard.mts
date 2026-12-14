@@ -63,6 +63,7 @@ const GIT_ALIAS = 'a git alias the guard cannot read: from an environment variab
 const REMOVAL = "a removal of an issue without the owner's consent (a close as not planned or as a duplicate, or a delete)";
 const BODY = 'an issue body edit that may drop Done when items';
 const LABEL = "a change that sets an owner's label";
+const CLI_MERGE = "cedarloom merge, the owner's merge of the pull requests they confirm";
 const CONSENT = 'cl:removal-ok';
 const PLAN_ACCEPTED = 'cl:plan-accepted';
 const UNCAPPED = 'cl:uncapped';
@@ -71,6 +72,7 @@ const NEXT: Record<string, string> = {
   [REMOVAL]: `Ask the owner: they close it on GitHub, or add the label ${CONSENT} to the issue; then \`gh issue close <n> -R <owner/repo> --reason "not planned"\` (or \`--duplicate-of <m>\`) alone passes. A duplicate passes once its canonical issue holds each of its Done when items, else its body, else its title.`,
   [BODY]: `Edit an issue body only as \`gh issue edit <n> -R <owner/repo> --body-file <absolute path>\` alone: it passes while the new body keeps as many Done when items, or the issue carries the owner's label ${CONSENT}.`,
   [LABEL]: `Only the owner sets ${CONSENT}, ${PLAN_ACCEPTED} and ${UNCAPPED}, on GitHub.`,
+  [CLI_MERGE]: 'The owner runs `cedarloom merge` in a terminal: tell them which pull requests wait for it.',
 };
 // The call aliased gives for an alias past its depth limit, which gitCategory refuses as GIT_ALIAS.
 const DEEP_ALIAS = '\0alias';
@@ -466,10 +468,13 @@ function guarded(words: string[], depth: number): string[][] {
     return flag > 0 && script !== undefined ? guardLine(script, depth + 1, false) : [];
   }
   if (/^git-credential(-|$)/.test(name)) return [['git', name.slice(4), ...rest.slice(1)]];
-  if (name === 'cedarloom') return [rest];
+  if (CLI_FILES.has(name)) return [['cedarloom', ...rest.slice(1)]];
   if (RUNNERS.has(name)) {
-    const at = rest.findIndex((w, k) => k > 0 && (CLI_FILES.has(program(w)) || /^@cedarloom\/cli(@|$)/i.test(w)));
-    return at > 0 ? [['cedarloom', ...rest.slice(at + 1)]] : [];
+    let at = rest.findIndex((w, k) => k > 0 && (CLI_FILES.has(program(w)) || /^@cedarloom\/cli(@|$)/i.test(w)));
+    if (at < 1) return [];
+    // npx -p @cedarloom/cli cedarloom merge, npm exec --package @cedarloom/cli -- cedarloom merge: the command's own name after the package.
+    while (rest[at + 1] === '--' || CLI_FILES.has(program(rest[at + 1] ?? ''))) at += 1;
+    return [['cedarloom', ...rest.slice(at + 1)]];
   }
   return name === 'gh' || name === 'git' ? [rest, ...(name === 'git' ? aliased(rest, depth) : [])] : [];
 }
@@ -792,7 +797,7 @@ async function consentShown(command: string, calls: string[][], gh: (args: strin
 }
 
 // The category of a cedarloom call, or null: cedarloom merge merges pull requests; merge on | off writes the config.
-const cliCategory = (args: string[]) => (args[0] === 'merge' && !['on', 'off'].includes(args[1] ?? '') ? MERGE : null);
+const cliCategory = (args: string[]) => (args[0] === 'merge' && !['on', 'off'].includes(args[1] ?? '') ? CLI_MERGE : null);
 
 // The refusal for a tool command, or null. allow: allowRemovals; consent: whether the owner consented to the command's removal.
 async function refusal(command: string, allow: boolean, consent: (calls: string[][]) => Promise<boolean>) {
