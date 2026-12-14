@@ -1323,7 +1323,7 @@ async function directoryFindings(): Promise<Check[]> {
 // The owner's steps: each kind finds its open steps from live state and checks one again when the script runs it. A kind with a
 // command runs in the script after a y/N; one with a page is printed at the script's end. A new kind is one entry of TODO_KINDS.
 type Step = { kind: string; target: string; reason: string; command?: string[]; page?: string };
-type Kind = { id: string; targets: () => string[]; open: (target: string) => string | null; command?: (target: string) => string[]; page?: (target: string) => string };
+type Kind = { id: string; targets: (notRead: (text: string) => void) => string[]; open: (target: string) => string | null; command?: (target: string) => string[]; page?: (target: string) => string };
 
 const warn = (text: string) => { console.error(`warning: ${text}`); process.exitCode = 1; };
 const GH_LIMITS = { timeout: 60_000, killSignal: 'SIGKILL' } as const;
@@ -1400,8 +1400,8 @@ const prFrom = ({ labels, reviewDecision, commits, ...pr }: PrNode): Pr => ({
 const prs = new Map<string, Pr>();
 let listedPrs: string[] | undefined;
 // The open pull requests of the watched repositories, newest first, in their order: one GraphQL query per 50 repositories and page,
-// as the watcher's readHeads reads them. A repository whose page is not read is left out with a warning.
-function openPrs(): string[] {
+// as the watcher's readHeads reads them. A repository whose page is not read is left out, named to notRead.
+function openPrs(notRead: (text: string) => void): string[] {
   if (listedPrs) return listedPrs;
   // Read before the cache is set: a failure reaches each kind that lists pull requests.
   const repos = watchedRepos();
@@ -1417,14 +1417,14 @@ function openPrs(): string[] {
         return `r${j}: repository(owner: ${JSON.stringify(owner)}, name: ${JSON.stringify(name)}) { pullRequests(states: OPEN, first: 50, orderBy: { field: CREATED_AT, direction: DESC }${after ? `, after: ${JSON.stringify(after)}` : ''}) { nodes { ${PR_GRAPHQL} } pageInfo { hasNextPage endCursor } } }`;
       }).join(' ')} }`;
       // gh prints the data of the repositories it read when another one fails (a repository gone, say).
-      const out = run('gh', ['api', 'graphql', '-f', `query=${query}`], GH_LIMITS);
+      const out = run('gh', ['api', 'graphql', '-f', `query=${query}`], { ...GH_LIMITS, maxBuffer: 2 ** 30 });
       let data: Record<string, { pullRequests?: PrPage } | null> | undefined;
       try { data = (JSON.parse(out.stdout) as { data?: typeof data }).data; } catch { /* named below */ }
       part.forEach(([repo], j) => {
         const page = data?.[`r${j}`]?.pullRequests;
         if (!page) {
           found.delete(repo);
-          return warn(`${repo}: pull requests not read: ${out.stderr.split('\n')[0] || `exit status ${out.status}`}`);
+          return notRead(`${repo}: pull requests not read: ${out.stderr.split('\n')[0] || `exit status ${out.status}`}`);
         }
         found.get(repo)?.push(...page.nodes.map(prFrom));
         if (page.pageInfo.hasNextPage) next.push([repo, page.pageInfo.endCursor]);
@@ -1615,7 +1615,7 @@ function openSteps(notRead = warn): Step[] {
   const steps: Step[] = [];
   for (const kind of TODO_KINDS) {
     let targets: string[];
-    try { targets = kind.targets(); } catch (e) { notRead(`${kind.id}: not read: ${(e as Error).message}`); continue; }
+    try { targets = kind.targets(notRead); } catch (e) { notRead(`${kind.id}: not read: ${(e as Error).message}`); continue; }
     for (const target of targets) {
       try {
         const reason = kind.open(target);
