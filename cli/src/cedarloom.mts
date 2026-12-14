@@ -1038,10 +1038,12 @@ async function doctor(json: boolean) {
         else line(`usage-lines:${host}`, true, `${host} usage lines (5-hour/weekly) from ${l.layer === 'user' ? 'the user config' : 'the default'}: ${l.fiveHour}/${l.weekly}%`);
       }
       const repos = [...new Set([...entryNames(resolved), ...Object.keys(doc.repos ?? {})].filter((r) => !r.startsWith('//')))];
-      eachRepository<{ rulesets?: { totalCount?: unknown } | null }>(repos, () => 'rulesets(first: 1) { totalCount }', (repo, answer, error) => {
+      eachRepository<{ isPrivate?: unknown; rulesets?: { totalCount?: unknown } | null }>(repos, () => 'isPrivate rulesets(first: 1) { totalCount }', (repo, answer, error) => {
         const count = answer?.rulesets?.totalCount;
-        // GitHub Free shows no rulesets of a private repository and answers with an upgrade message: nothing the owner fixes.
-        if (typeof count !== 'number' && /Upgrade to GitHub /.test(error)) report({ id: `ruleset:${repo}`, status: 'advice', text: `${repo}: rulesets cannot be read on this GitHub plan` });
+        // GitHub Free shows no rulesets of a private repository: GraphQL counts none, REST answers 403 with an upgrade message, so a
+        // private repository without one is read once more there. Nothing the owner fixes.
+        const hidden = count === 0 && answer?.isPrivate === true && /Upgrade to GitHub .*\(HTTP 403\)/.test(run('gh', ['api', `repos/${repo}/rulesets`, '--jq', 'length'], GH_LIMITS).stderr);
+        if (hidden) report({ id: `ruleset:${repo}`, status: 'advice', text: `${repo}: rulesets cannot be read on this GitHub plan` });
         else line(`ruleset:${repo}`, typeof count === 'number' && count > 0, `${repo}: ${typeof count !== 'number' ? `rulesets not read: ${error}` : count > 0 ? `rulesets: ${count}` : 'no ruleset: protect the default branch with one that requires the checks'}`);
       });
     }
