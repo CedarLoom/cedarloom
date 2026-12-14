@@ -193,7 +193,7 @@ test('improve files issues, no pull request: one per proposal, labelled cl:from-
   assert.deepEqual(made.map((a) => a.slice(0, 2)), [['issue', 'list'], ['issue', 'create']]);
   assert.deepEqual(made[1].slice(2, 10), ['-R', 'CedarLoom/cedarloom', '--title', title('retries'), '--label', 'cl:from-improve', '--label', 'needs-owner']);
   // A ranked file rank would not give files nothing.
-  for (const entries of [[ranked('a', true), ranked('b', true), ranked('c', true), ranked('d', true)], [{ ...ranked('a', true), title: 'any title' }], [{ ...ranked('a', true), surface: '../../etc/x.md', title: 'improve: a in ../../etc/x.md' }]]) {
+  for (const entries of [[ranked('a', true), ranked('b', true), ranked('c', true), ranked('d', true)], [{ ...ranked('a', true), title: 'any title' }], [{ ...ranked('a', true), surface: 'skills/tune/./SKILL.md', title: 'improve: a in skills/tune/./SKILL.md' }]]) {
     const refused = run(entries);
     assert.equal(refused.status, 1, JSON.stringify(entries));
   }

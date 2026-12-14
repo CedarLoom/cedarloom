@@ -49,7 +49,8 @@ const stateDir = () => {
   const xdg = process.env['XDG_STATE_HOME'];
   return join(xdg && isAbsolute(xdg) ? xdg : join(homedir(), '.local', 'state'), 'cedarloom');
 };
-const onSurface = (path: string) => path.endsWith('.md') && SURFACES.some((s) => path.startsWith(s));
+// Whether path is a Markdown file of the plugin that exists under an instruction surface, written as it is.
+const onSurface = (path: unknown): path is string => typeof path === 'string' && normalize(path) === path && path.endsWith('.md') && SURFACES.some((s) => path.startsWith(s)) && !!statSync(join(PLUGIN, path), { throwIfNoEntry: false })?.isFile();
 // The cause in kebab case, so causes that differ only in case or punctuation are one, and the title of its issue, which names its surface.
 const slugOf = (cause: string) => cause.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
 const titleOf = (cause: string, surface: string) => `improve: ${slugOf(cause)} in ${surface}`;
@@ -120,7 +121,7 @@ function causesOf(value: unknown, known: Set<string>): Cause[] {
     const at = `cause ${i + 1}`;
     if (!isString(c?.cause) || !isString(c.change)) throw new Error(`${at}: cause and change must be non-empty text`);
     if (!slugOf(c.cause)) throw new Error(`${at}: cause must hold a letter a-z or a digit, for its issue title`);
-    if (!isString(c.surface) || normalize(c.surface) !== c.surface || !onSurface(c.surface) || !statSync(join(PLUGIN, c.surface), { throwIfNoEntry: false })?.isFile()) throw new Error(`${at}: surface must be a Markdown file of the plugin under ${SURFACES.join(', ')}, not ${JSON.stringify(c.surface)}`);
+    if (!onSurface(c.surface)) throw new Error(`${at}: surface must be a Markdown file of the plugin under ${SURFACES.join(', ')}, not ${JSON.stringify(c.surface)}`);
     const title = titleOf(c.cause, c.surface);
     if (titles.has(title)) throw new Error(`${at}: cause ${titles.get(title)} has its issue title ${title}`);
     titles.set(title, i + 1);
@@ -172,7 +173,7 @@ function issues(gh: (...args: string[]) => string): Map<string, Issue> {
 export function fileProposals(ranked: Ranked[], hidden: string[], gh: (...args: string[]) => string): ({ title: string; url: string; filed: boolean } | { title: string; why: string })[] {
   const proposals = ranked.filter((r) => r.proposal);
   if (proposals.length > MAX_PROPOSALS) throw new Error(`the ranked file holds ${proposals.length} proposals, rank gives ${MAX_PROPOSALS} at most`);
-  for (const r of proposals) if (!isString(r.cause) || !isString(r.surface) || !onSurface(r.surface) || r.title !== titleOf(r.cause, r.surface)) throw new Error(`${JSON.stringify(r.title)}: not a proposal rank gives`);
+  for (const r of proposals) if (!isString(r.cause) || !onSurface(r.surface) || r.title !== titleOf(r.cause, r.surface)) throw new Error(`${JSON.stringify(r.title)}: not a proposal rank gives`);
   const known = issues(gh);
   return proposals.map((r) => {
     const found = known.get(r.title);
@@ -185,7 +186,8 @@ export function fileProposals(ranked: Ranked[], hidden: string[], gh: (...args: 
       `- Runs: ${r.runs}, severity ${r.severity}, score ${r.score}: ${r.reason}`,
       `- Change: ${r.change}`,
     ].join('\n'));
-    const unfit = publicProblem(`${r.title}\n${body}`, hidden);
+    // The model wrote cause and change; the rest is this script's text, which names a surface such as skills/ a repository may share.
+    const unfit = publicProblem(`${r.cause}\n${r.change}`, hidden);
     if (unfit) return { title: r.title, why: `not filed: it ${unfit}` };
     return { title: r.title, url: gh('issue', 'create', '-R', REPO, '--title', r.title, '--label', FROM, '--label', NEEDS_OWNER, '--body', body).trim(), filed: true };
   });
