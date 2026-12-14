@@ -1,7 +1,7 @@
 // The task records (docs/monitor.md#task-records): the watcher appends one event per line to tasks.jsonl in its state folder, keyed by
 // repository and issue or pull request, before a job leaves jobs.json; fold() reads them back as one record per task, from its queue
 // or claim to the merge or close of its pull request. An event holds times, counts, outcomes, hosts, model names and hashed account
-// ids only: no prompt, reply, code, path or command.
+// ids only: no prompt, reply, code, path or command, apart from what a worker or its adapter wrote in a reason's text.
 // Usage: node tasks.mts [--json] [--since <n>m|h|d | <date>]
 import { readFileSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -23,17 +23,19 @@ type Findings = { blocking: number; important: number; minor: number };
 export type Tokens = { host: string; model: string; account: string | null; subagent: boolean; reviewer: boolean; input_tokens: number; output_tokens: number; cache_creation_input_tokens: number; cache_read_input_tokens: number };
 // A job's failed tool calls and its repeated ones (the same tool and input as an earlier call of its session), from the usage scan.
 export type Calls = { failed: number; repeated: number };
+// Why a job ended failed, timed out, stalled, stopped or capped: its class and the text the watcher logs for it.
+export type Reason = { class: 'no result' | 'checks red' | 'out of time' | 'cap' | 'stopped' | 'other'; text: string };
 type Ci = { start: string; end: string; result: 'red' | 'green' };
 type Review = { start: string; end: string; findings: Findings };
 // queued: the start order first held the issue; claimed: a build worker started for it; ended: one of the watcher's jobs ended
 // (exitAt: its newest Claude Code transcript write, null without one and when the watcher stopped it out of time; outcome null: done, a worker's pull request decides; sessions: the ids of its host's sessions in its worktree; calls: null with
-// features.scores off; tokens, sessions and calls: unreadable where the usage scan could not read them; first: the first run of a job that continued after its usage limit; overridden: the owner's cap of its task applied to it, so its usage leaves its kind's caps); closed: its pull request merged or closed, with what GitHub holds of it.
+// features.scores off; tokens, sessions and calls: unreadable where the usage scan could not read them; first: the first run of a job that continued after its usage limit; overridden: the owner's cap of its task applied to it, so its usage leaves its kind's caps; reason: why it ended failed, timed out, stalled, stopped or capped); closed: its pull request merged or closed, with what GitHub holds of it.
 export type Event = { at: string; repo: string; issue: number | null; pr: number | null } & (
   | { event: 'queued' | 'claimed' }
-  | { event: 'ended'; job: string; kind: Kind | Lead; start: string; exitAt: string | null; outcome: Exclude<Outcome, 'merged' | 'closed'> | null; runtime: string; host: string | null; model: string | null; effort: string | null; tokens: Tokens[] | 'unreadable'; sessions: string[] | 'unreadable'; calls: Calls | 'unreadable' | null; first?: string; overridden?: true }
+  | { event: 'ended'; job: string; kind: Kind | Lead; start: string; exitAt: string | null; outcome: Exclude<Outcome, 'merged' | 'closed'> | null; runtime: string; host: string | null; model: string | null; effort: string | null; tokens: Tokens[] | 'unreadable'; sessions: string[] | 'unreadable'; calls: Calls | 'unreadable' | null; first?: string; overridden?: true; reason?: Reason }
   | { event: 'closed'; state: 'merged' | 'closed'; pushed: string; opened: string; ci: Ci[]; reviews: Review[]; questions: number; owner: Span[] }
 );
-type Job = { job: string; kind: Kind; start: string; end: string; outcome: Outcome | null; runtime: string; host: string | null; tokens: Tokens[] | null; calls: Calls | null };
+type Job = { job: string; kind: Kind; start: string; end: string; outcome: Outcome | null; runtime: string; host: string | null; tokens: Tokens[] | null; calls: Calls | null; reason: Reason | null };
 export type Task = {
   repo: string; issue: number | null; pr: number | null; outcome: Outcome | null; start: string; end: string | null;
   phases: { queued: Span | null; claimed: Span | null; build: Span | null; push: Span | null; ci: Ci[]; review: Review[]; fix: (Span & { kind: Kind })[]; owner: Span[]; merge: Span | null };
@@ -110,7 +112,7 @@ export function fold(events: Event[]): Task[] {
   }
   return [...groups.values()].map((es) => {
     const ended = [...new Map(es.flatMap((e) => (e.event === 'ended' ? [[e.job, e] as const] : []))).values()];
-    const jobs: Job[] = ended.map((e) => ({ job: e.job, kind: e.kind, start: iso(e.start), end: e.exitAt ?? e.at, outcome: e.outcome, runtime: e.runtime, host: e.host, tokens: Array.isArray(e.tokens) ? e.tokens : null, calls: e.calls === 'unreadable' ? null : e.calls }));
+    const jobs: Job[] = ended.map((e) => ({ job: e.job, kind: e.kind, start: iso(e.start), end: e.exitAt ?? e.at, outcome: e.outcome, runtime: e.runtime, host: e.host, tokens: Array.isArray(e.tokens) ? e.tokens : null, calls: e.calls === 'unreadable' ? null : e.calls, reason: e.reason ?? null }));
     const closed = es.findLast((e) => e.event === 'closed');
     const queuedAt = es.find((e) => e.event === 'queued')?.at;
     const claimedAt = es.find((e) => e.event === 'claimed')?.at;

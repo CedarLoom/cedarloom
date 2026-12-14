@@ -40,8 +40,8 @@ const started = new Date(Date.now() - 3_600_000).toISOString();
 test('watcher: a job whose job folder is gone leaves jobs.json after its task event', () => {
   // A build worker, tracked by its branch, whose job folder in plain-adapter/ a clean-up removed.
   const job = { job: '0b1c2d3e-4f50-4a6b-8c7d-9e0f1a2b3c4d', runtime: 'plain', repo: 'o/r', branch: 'fix/1-x', issue: 1, started: '2026-12-07T10:00:00Z' };
-  // Its task keeps its end: it failed, with no worktree to read tokens from.
-  assert.deepEqual(poll([job]), [{ event: 'ended', repo: 'o/r', issue: 1, pr: null, job: job.job, kind: 'build', start: job.started, exitAt: null, outcome: 'failed', runtime: 'plain', host: null, model: null, effort: null, tokens: 'unreadable', sessions: 'unreadable', calls: 'unreadable' }]);
+  // Its task keeps its end: it failed without a result, with no worktree to read tokens from.
+  assert.deepEqual(poll([job]), [{ event: 'ended', repo: 'o/r', issue: 1, pr: null, job: job.job, kind: 'build', start: job.started, exitAt: null, outcome: 'failed', runtime: 'plain', host: null, model: null, effort: null, tokens: 'unreadable', sessions: 'unreadable', calls: 'unreadable', reason: { class: 'no result', text: 'its job folder is gone' } }]);
   assert.deepEqual(JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8')), []);
 });
 

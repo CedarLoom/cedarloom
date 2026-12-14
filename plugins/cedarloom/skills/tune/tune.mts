@@ -89,7 +89,7 @@ function rubric(): Map<string, Record<string, number>> {
   return found;
 }
 
-// One row per job that ended in [from, until), by its end: its task, its counted signals (tokens without cache reads, null where
+// One row per job that ended in [from, until), by its end: its task, why it failed, its counted signals (tokens without cache reads, null where
 // unread; failed and repeated tool calls), its task's outcome and score, and its rubric scores. all: every task, for the median
 // tokens per job kind the task score weighs against, as cedarloom tasks computes it.
 function rows(tasks: Task[], all: Task[], from: string, until: string) {
@@ -99,7 +99,7 @@ function rows(tasks: Task[], all: Task[], from: string, until: string) {
   return tasks.flatMap((t) => {
     const taskScore = score(t, kinds, scores);
     return t.jobs.filter((j) => j.end >= from && j.end < until).map((j) => ({
-      repo: t.repo, issue: t.issue, pr: t.pr, job: j.job, kind: j.kind, host: j.host, start: j.start, end: j.end, outcome: j.outcome,
+      repo: t.repo, issue: t.issue, pr: t.pr, job: j.job, kind: j.kind, host: j.host, start: j.start, end: j.end, outcome: j.outcome, reason: j.reason,
       tokens: total(j.tokens) ?? null, calls: j.calls, taskOutcome: t.outcome, taskScore, scores: graded.get(`${t.repo.toLowerCase()} ${j.job}`) ?? {},
     }));
   }).sort((a, b) => a.end.localeCompare(b.end));
