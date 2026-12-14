@@ -733,7 +733,7 @@ function summaryLine() {
 // The stored count line while its counts are younger than STATUS_TTL by their own time, not the file's, which statusline moves when
 // it starts a refresh; false when they are older, missing or not printed.
 function storedLine(): boolean {
-  let at = NaN;
+  let at: number;
   try { at = Date.parse((JSON.parse(readFileSync(statusFile(), 'utf8')) as { at?: string }).at ?? ''); } catch { return false; }
   const age = Date.now() - at;
   if (!(age >= 0 && age < STATUS_TTL)) return false;
