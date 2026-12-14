@@ -25,6 +25,8 @@ function setup() {
   const bin = join(root, 'bin');
   mkdirSync(bin);
   for (const name of ['orca', 'orca-ide']) writeFileSync(join(bin, name), `#!/bin/sh\nexec '${process.execPath}' '${FAKE}' "$@"\n`, { mode: 0o755 });
+  // claude plugin list --json, which the worker settings read.
+  writeFileSync(join(bin, 'claude'), `#!/bin/sh\necho '[{"id":"other@market"},{"id":"cedarloom@cedarloom"},{"id":"code@builtin"}]'\n`, { mode: 0o755 });
   const stateFile = join(root, 'orca.json');
   writeFileSync(stateFile, JSON.stringify({ repos: [], agents: [], terminals: [], log: [] }));
   const { ORCA_CLI_COMMAND, ORCA_ENVIRONMENT, ...env } = process.env;
@@ -40,7 +42,7 @@ function setup() {
     return state;
   };
   writeFileSync(join(root, 'brief.md'), '- a brief that starts with a dash\n');
-  const started = adapter('start', '--host', 'claude', '--repo', repo, '--base', 'main', '--branch', 'feat/x', '--brief-file', join(root, 'brief.md'));
+  const started = adapter('start', '--host', 'claude', '--repo', repo, '--base', 'main', '--branch', 'feat/12-x', '--brief-file', join(root, 'brief.md'), '--plugins', '["extra@market"]');
   assert.equal(started.code, 0);
   adapter.env = env;
   return { git, adapter, orca, repo, root, ...started.out };
@@ -72,7 +74,7 @@ test('orca adapter: status maps Orca agent states and the result file', () => {
   assert.equal(status().status, 'failed');
   // Another agent a person opened in the worktree is not the worker.
   orca({ agents: [agent('working', 'other:pane')], terminals: [] });
-  assert.deepEqual(status(), { job, worktree, branch: 'feat/x', status: 'failed', result: null, reason: 'the worker ended without .cedarloom/result.json' });
+  assert.deepEqual(status(), { job, worktree, branch: 'feat/12-x', status: 'failed', result: null, reason: 'the worker ended without .cedarloom/result.json' });
 
   orca({ agents: [agent('working')], terminals });
   assert.deepEqual(adapter('stop', job), { code: 0, out: { job, stopped: true } });
@@ -83,7 +85,7 @@ test('orca adapter: status maps Orca agent states and the result file', () => {
   orca({ agents: [agent('done')], terminals });
   mkdirSync(join(worktree, '.cedarloom'));
   writeFileSync(join(worktree, '.cedarloom/result.json'), '{"summary":"did it"}');
-  assert.deepEqual(status(), { job, worktree, branch: 'feat/x', status: 'done', result: { pr: null, summary: 'did it', followUps: [], question: null, default: null, done: null, reason: null } });
+  assert.deepEqual(status(), { job, worktree, branch: 'feat/12-x', status: 'done', result: { pr: null, summary: 'did it', followUps: [], question: null, default: null, done: null, reason: null } });
   writeFileSync(join(worktree, '.cedarloom/result.json'), '{"reason":"no access"}');
   assert.equal(status().status, 'failed');
   writeFileSync(join(worktree, '.cedarloom/result.json'), '{"summary":3}');
@@ -129,7 +131,7 @@ test('orca adapter: cleanup refuses a live worker, unpushed work and command-run
   git(worktree, 'add', 'x.txt');
   git(worktree, 'commit', '-qm', 'x');
   assert.deepEqual(adapter('cleanup', job), { code: 1, out: { job, removed: false, reason: '1 commits that no origin branch holds' } });
-  git(worktree, 'push', '-q', 'origin', 'HEAD:refs/heads/feat/x');
+  git(worktree, 'push', '-q', 'origin', 'HEAD:refs/heads/feat/12-x');
 
   // A setting the worker can write in the shared config that makes git run a command stops every git call.
   git(repo, 'config', 'core.sshCommand', 'touch pwned');
@@ -158,11 +160,55 @@ test('orca adapter: cleanup refuses a live worker, unpushed work and command-run
 });
 
 test('orca adapter: start adds a repository Orca does not know, skips repository setup and refuses an unknown permission mode', () => {
-  const { adapter, orca, repo, root } = setup();
+  const { git, adapter, orca, repo, root } = setup();
   assert.ok(orca().log.some((a) => a.join(' ') === `repo add --path=${repo} --environment=local --json`));
   // The job's branch is untrusted: its orca.yaml setup scripts would run on the host.
   assert.ok(orca().log.find((a) => a[0] === 'worktree' && a[1] === 'create').includes('--setup=skip'));
 
   const args = [SCRIPT, 'start', '--host', 'claude', '--repo', repo, '--base', 'main', '--branch', 'feat/y', '--brief-file', join(root, 'brief.md'), '--permission-mode', 'plan'];
   assert.equal(spawnSync(process.execPath, args, { env: adapter.env }).status, 2);
+
+  // fetch takes the first origin URL, which can name a remote helper that git runs as a command.
+  const url = git(repo, 'config', 'remote.origin.url').trim();
+  git(repo, 'config', '--replace-all', 'remote.origin.url', 'foo::x');
+  git(repo, 'config', '--add', 'remote.origin.url', url);
+  const helper = spawnSync(process.execPath, args.slice(0, -2), { env: adapter.env, encoding: 'utf8' });
+  assert.equal(helper.status, 2);
+  assert.match(helper.stderr, /remote\.origin\.url names a remote helper/);
+});
+
+test('orca adapter: start names the worktree after the repository, the issue and the job, and gives a Claude Code worker its settings', () => {
+  const { orca, job, worktree } = setup();
+  assert.ok(orca().log.find((a) => a[0] === 'worktree' && a[1] === 'create').includes(`--name=repo-12-${job.slice(0, 8)}`));
+  assert.deepEqual(JSON.parse(readFileSync(join(worktree, '.claude/settings.local.json'), 'utf8')).enabledPlugins, { 'other@market': false, 'cedarloom@cedarloom': true, 'extra@market': true });
+});
+
+test('orca adapter: continue refuses a live worker, then starts a new agent in the stopped job\'s worktree', () => {
+  const { adapter, orca, job, worktree, root } = setup();
+  const prompts = () => orca().log.filter((a) => a[0] === 'agent' && a[1] === 'launch').map((a) => a.find((arg) => arg.startsWith('--prompt=')));
+
+  orca({ agents: [agent('working')] });
+  const refused = spawnSync(process.execPath, [SCRIPT, 'continue', job, '--host', 'claude'], { env: adapter.env, encoding: 'utf8' });
+  assert.equal(refused.status, 2);
+  assert.match(refused.stderr, /the worker is running; stop it first/);
+
+  adapter('stop', job);
+  writeFileSync(join(worktree, 'wip.txt'), 'uncommitted\n');
+  // A result the capped run wrote is not the new run's.
+  mkdirSync(join(worktree, '.cedarloom'));
+  writeFileSync(join(worktree, '.cedarloom/result.json'), '{"summary":"old"}');
+  const next = adapter('continue', job, '--host', 'claude');
+  assert.equal(next.code, 0);
+  assert.notEqual(next.out.job, job);
+  assert.equal(next.out.worktree, worktree);
+  assert.equal(readFileSync(join(worktree, 'wip.txt'), 'utf8'), 'uncommitted\n');
+  assert.ok(prompts().at(-1).startsWith('--prompt=- a brief that starts with a dash\n'));
+  assert.equal(adapter('status', next.out.job).out.status, 'running');
+  assert.equal(spawnSync(process.execPath, [SCRIPT, 'status', job], { env: adapter.env }).status, 2);
+
+  // The watcher's follow-up of a capped run brings its own brief.
+  adapter('stop', next.out.job);
+  writeFileSync(join(root, 'follow-up.md'), 'the follow-up\n');
+  assert.equal(adapter('continue', next.out.job, '--host', 'claude', '--brief-file', join(root, 'follow-up.md')).code, 0);
+  assert.equal(prompts().at(-1), '--prompt=the follow-up\n');
 });

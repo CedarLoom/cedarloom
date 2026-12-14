@@ -1,4 +1,4 @@
-// A stand-in for the orca CLI, in the reply shapes of Orca 1.4.287: worktree create adds a real git worktree, repo show knows the repositories repo add added, agent list and terminal list print the rows of the state file in $FAKE_ORCA, and every call is logged there.
+// A stand-in for the orca CLI, in the reply shapes of Orca 1.4.287: worktree create adds a real git worktree, agent launch the worker's terminal, repo show knows the repositories repo add added, agent list and terminal list print the rows of the state file in $FAKE_ORCA, and every call is logged there.
 import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -26,17 +26,19 @@ switch (args.slice(0, 2).join(' ')) {
     const path = join(dirname(file), 'workspaces', flag('name'));
     execFileSync('git', ['-C', repo, 'worktree', 'add', '-q', '-b', flag('name'), path, flag('base-branch')]);
     state.worktree = { repo, path, branch: flag('name') };
-    state.terminals = [{ handle: 'term_bb156068', tabId: 'ce762b9f', leafId: 'ee50f848', worktreeId: `${repoId}::${path}`, worktreePath: path, title: 'claude', connected: true, agentIdentity: 'claude' }];
+    state.terminals = [];
+    reply({ worktree: { id: `${repoId}::${path}`, repoId, path, branch: `refs/heads/${flag('name')}`, baseRef: flag('base-branch'), isMainWorktree: false }, lineage: null });
+    break;
+  }
+  case 'agent launch': {
+    const worktreeId = flag('worktree').slice('id:'.length);
+    state.terminals = [{ handle: 'term_bb156068', tabId: 'ce762b9f', leafId: 'ee50f848', worktreeId, worktreePath: state.worktree.path, title: flag('agent'), connected: true, agentIdentity: flag('agent') }];
     reply({
-      worktree: { id: `${repoId}::${path}`, repoId, path, branch: `refs/heads/${flag('name')}`, baseRef: flag('base-branch'), isMainWorktree: false },
-      lineage: null,
-      launch: {
-        outcome: { kind: 'terminal', handle: 'term_bb156068', paneKey: 'ce762b9f:ee50f848' },
-        worktreeId: `${repoId}::${path}`,
-        receipt: { mode: 'terminal', preferred: 'terminal', reason: 'requested', detail: 'Started a terminal agent, as requested.' },
-        prompt: { delivery: 'submit', outcome: 'handed-to-terminal' },
-        operationId: '1796470461734-0d377626',
-      },
+      outcome: { kind: 'terminal', handle: 'term_bb156068', paneKey: 'ce762b9f:ee50f848' },
+      worktreeId,
+      receipt: { mode: 'terminal', preferred: 'terminal', reason: 'requested', detail: 'Started a terminal agent, as requested.' },
+      prompt: { delivery: 'submit', outcome: 'handed-to-terminal' },
+      operationId: '1796470461734-0d377626',
     });
     break;
   }

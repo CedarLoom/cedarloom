@@ -33,7 +33,7 @@ test('the when column comes from the field, else from the description after its 
   assert.equal(user.when, 'On request.');
   assert.equal(user.start, 'you: `/u` or `/cedarloom:u` (Codex `$cedarloom:u`, Antigravity `/u`, OpenCode `@cedarloom-u`)');
 });
-test('the first sentence ends where the earlier /^(.*?\.)(?:\s+(.*))?$/ ended it', () => {
+test('the first sentence ends where the earlier /^(.*?\\.)(?:\\s+(.*))?$/ ended it', () => {
   const FIRST = /^(.*?\.)(?:\s+(.*))?$/;
   for (const d of ['Does a. Use when b.', 'Does a.b. Use when c.', 'Does a.  Use when b.', 'v1.2 does a. When b.', 'Does a. When b. And c.']) {
     const [, purpose, rest] = FIRST.exec(d);

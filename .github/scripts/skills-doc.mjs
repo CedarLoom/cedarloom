@@ -15,9 +15,10 @@ const row = (cells) => `| ${cells.join(' | ')} |`;
 const unquote = (v) => (v ?? '').replace(/^"(.*)"$/, '$1');
 
 // One skill's row fields; the "when" comes from `metadata.when`, else from the description after its first sentence.
+/** @param {string} text @param {string} plugin */
 export function skillEntry(text, plugin) {
   const fm = frontMatter(text);
-  const name = fm?.name;
+  const name = typeof fm?.name === 'string' ? fm.name : undefined;
   const metadata = fm?.metadata ?? {};
   const writes = unquote(metadata.writes);
   if (!name || !fm.description || !writes) throw new Error(`${name ?? 'a skill'}: front matter needs name, description and metadata.writes`);
@@ -69,6 +70,7 @@ export function sources() {
 
 if (isMain(import.meta.url)) {
   // The site serves its copy at the URL a cedarloom.json names in "$schema", for editors; the loader checks the file in code.
+  /** @type {[string, string, (page: string) => string][]} */
   const files = [
     ['docs/skills.md', 'the skill front matter', (page) => update(page, sources())],
     ['site/static/schema/cedarloom.json', 'plugins/cedarloom/skills/workflow/cedarloom.schema.json', () => readFileSync(`${root}/plugins/cedarloom/skills/workflow/cedarloom.schema.json`, 'utf8')],

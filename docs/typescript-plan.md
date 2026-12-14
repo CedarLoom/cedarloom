@@ -114,11 +114,11 @@ Measured on macOS (Apple silicon), 30 runs each, a 1,083-line hook script with t
 
 `.oxlintrc.json` at the repository root, with `oxlint` 1.96.0 and `oxlint-tsgolint` 7.0.2009 as exact `devDependencies`, holds the lint config: the `typescript`, `unicorn`, `oxc`, `import` and `node` plugins, the `correctness`, `suspicious` and `perf` categories as errors, type-aware with warnings denied, and the size and style rules of this plan (complexity 10, depth 3, 50 lines per function, 4 parameters). A rule the current `.mts` sources break is off there, its limits kept, with a one-line reason.
 
-- No suppression file and no per-file override: a finding is fixed in the code, or its rule is off for the whole lint in `.oxlintrc.json` with a one-line reason. `ignorePatterns` leaves out the files that are not TypeScript yet; a file enters the lint when it becomes `.mts`.
+- No suppression file and no per-file override: a finding is fixed in the code, or its rule is off for the whole lint in `.oxlintrc.json` with a one-line reason. `ignorePatterns` leaves out the plugin files that are not TypeScript yet; a plugin file enters the lint when it becomes `.mts`. The `.github/scripts/` `.mjs` files are linted as they are.
 
 ## Checks
 
-- Step "TypeScript check" of `.github/scripts/check.mjs`, which job `checks-core` runs and a local check runs the same way: `pnpm install --frozen-lockfile --ignore-scripts`, `tsc -p .`, `pnpm exec oxlint plugins`, `node .github/scripts/typescript-sources.mjs`.
+- Step "TypeScript check" of `.github/scripts/check.mjs`, which job `checks-core` runs and a local check runs the same way: `pnpm install --frozen-lockfile --ignore-scripts`, `tsc -p .`, `pnpm exec oxlint plugins cli .github/scripts`, `node .github/scripts/typescript-sources.mjs`.
 - `typescript-sources.mjs` fails on a tracked `.mjs` under `plugins/*/` outside `test/` that is not on its list of unconverted scripts, on a `.mjs` and `.mts` of the same name side by side, and on a listed path that no longer exists. Each conversion removes the scripts it converts from the list; the last one empties it, so from then on a new `.mjs` script fails.
 - `plugin-tests` keeps running `node --test` on the sources users run, with no install and no build, on Linux. From PR 2 it also runs on Node.js 22.18.0 exactly, the lowest supported version, besides the current version.
 - `plugin-checks` runs `claude plugin validate --strict` and the install test on the plugin folder as it is; both passed on `main` at 1cf4111 with `.mts` files in the workflow and orchestration parts.
