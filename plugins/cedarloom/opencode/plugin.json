@@ -74,17 +74,12 @@
     },
     {
       "name": "kaizen",
-      "description": "Prints the measures of the watcher's tasks, headed by tokens per merged change, and proposes three changes at most, each with its measure and run count, for you to decide. With features.kaizen on, it also groups the week's failures by cause and files at most three issues for the owner, each proposing a text change in one instruction file.",
+      "description": "Prints the watcher's task measures, headed by tokens per merged change, ranks the mishap log's causes, then proposes changes for you to decide. With features.kaizen on, it also files at most three issues for the owner from the week's failures, each proposing a text change in one instruction file.",
       "autoinvoke": false
     },
     {
       "name": "maintain",
       "description": "Runs a full, incremental, targeted, recurring or audit-only optimization and hardening pass over a repository: dead code, duplicates, dependencies, architecture, tests, performance, security, reliability, build and CI, docs and instruction drift, hygiene. Resumes from a local coverage ledger.",
-      "autoinvoke": false
-    },
-    {
-      "name": "mishaps",
-      "description": "Ranks the causes in the mishap log by how often they were seen and proposes one change for each of the top five, for you to decide.",
       "autoinvoke": false
     },
     {

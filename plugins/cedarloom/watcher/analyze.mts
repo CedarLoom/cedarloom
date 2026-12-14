@@ -9,7 +9,7 @@ export const ANALYZE_REPO = 'CedarLoom/cedarloom';
 export const ANALYZE_AT = 'Sat 04:00';
 export const PLAN = 'cl:plan';
 const MAX_DRAFTS = 3;
-// The statuses of a cause the owner decided on in /mishaps.
+// The statuses of a cause the owner decided on in the kaizen skill (mishap.mts status).
 const DECIDED = ['accepted', 'declined', 'done'];
 // The most characters of one data section in the brief.
 const MAX_DATA = 100_000;

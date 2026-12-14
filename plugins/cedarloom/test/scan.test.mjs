@@ -63,7 +63,7 @@ test('scan: counts tools, skills, subagents, errors and tokens per host, project
       `antigravity ${GAMMA} 2026-12-04 tool invoke_subagent 1 0`,
       `antigravity ${GAMMA} 2026-12-04 tool read_file 1 0`,
       `antigravity ${GAMMA} 2026-12-04 tool run_command 1 1`,
-      `claude ${ALPHA} 2026-11-30 skill cedarloom:mishaps 1 0`,
+      `claude ${ALPHA} 2026-11-30 skill cedarloom:kaizen 1 0`,
       `claude ${ALPHA} 2026-11-30 skill cedarloom:spec 1 0`,
       `claude ${ALPHA} 2026-11-30 skill tdd 1 0`,
       `claude ${ALPHA} 2026-11-30 tool Bash 1 1`,
