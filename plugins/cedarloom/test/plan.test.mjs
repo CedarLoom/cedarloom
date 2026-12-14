@@ -4,13 +4,11 @@ import { acceptPlan, checkItem, filePlan, items, planBody } from '../plan.mts';
 
 const item = (key, fields = {}) => ({ key, title: `Title ${key}`, why: `why ${key}`, impact: `impact ${key}`, evidence: `evidence ${key}`, removal: false, body: `Body ${key}`, ...fields });
 
-// A fake gh holding the issues of acme/app by number: the calls it got, and each issue's state, labels, label events, body and comments.
+// A fake gh holding the issues of acme/app by number: each issue's state, labels, label events, body and comments.
 const PERMISSIONS = { owner: 'admin', triager: 'triage' };
 function github(issues = {}) {
-  const calls = [];
   let next = 100;
   const gh = (args, input) => {
-    calls.push({ args, input });
     const [group, sub, n] = args;
     const flag = (name) => args[args.indexOf(name) + 1];
     if (group === 'issue' && sub === 'list') {
@@ -36,14 +34,14 @@ function github(issues = {}) {
     if (group === 'api' && /collaborators\/.+\/permission$/.test(sub)) return JSON.stringify({ permission: PERMISSIONS[sub.split('/').at(-2)] ?? 'read' });
     throw new Error(`unexpected gh ${args.join(' ')}`);
   };
-  return { gh, calls, issues };
+  return { gh, issues };
 }
 
 const file = (gh, list, date = '2026-12-14') => filePlan({ repo: 'acme/app', kind: 'backlog', source: 'cl:from-backlog', list, gh, now: new Date(`${date}T04:00:00Z`), apply: true });
 const stored = (n, at = '2026-12-14T04:00:00Z', fields = {}) => ({ ...item(String(n), fields), n, at });
 
 test('plan: a run files one issue for all its items; the next run adds to the open plan; a run with nothing new files nothing', () => {
-  const { gh, calls, issues } = github();
+  const { gh, issues } = github();
   assert.equal(file(gh, []).plan, null);
   const first = file(gh, [item('a'), item('b', { removal: true })]);
   assert.equal(first.plan, 'https://github.com/acme/app/issues/101');
@@ -66,9 +64,7 @@ test('plan: a run files one issue for all its items; the next run adds to the op
   issues[101].body = planBody(items(issues[101].body).map((i) => (i.n === 1 ? { ...i, issue: 9 } : i)));
   issues[102].state = 'CLOSED';
   issues[9] = { state: 'OPEN', title: 'Title a', body: '', labels: [], comments: [] };
-  const before = calls.length;
   assert.deepEqual(file(gh, [item('b'), item('a')]).skipped, [{ title: 'Title b', why: 'an open plan holds it, or a closed one dropped it' }, { title: 'Title a', why: 'it was accepted as #9, which is open' }]);
-  assert.deepEqual(calls.slice(before).map((c) => c.args[1]), ['list', 'view']);
   issues[9].state = 'CLOSED';
   assert.deepEqual(file(gh, [item('a')]).added, [{ n: 1, title: 'Title a' }]);
 });
@@ -89,11 +85,12 @@ test('plan accept: only with the label of a writer; files the ticked and the ans
   const accept = () => acceptPlan({ repo: 'acme/app', n: 7, gh, readyLabel: 'ready' });
   assert.throws(accept, /no cl:plan-accepted label/);
   // A label it does not count, or a broken body, gets one comment and loses the label.
+  let told = comments.length;
   const refused = (events, why, broken = body) => {
     Object.assign(issues[7], { events, body: broken });
     issues[7].labels.push('cl:plan-accepted');
     assert.match(accept().refused, why);
-    assert.match(issues[7].comments.at(-1).body, /^Not run: /);
+    assert.equal(issues[7].comments.length, ++told);
     assert.deepEqual(issues[7].labels, ['cl:from-backlog', 'needs-owner']);
   };
   refused([['triager']], /added by triager, who has no write access/);

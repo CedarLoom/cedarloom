@@ -9,6 +9,7 @@ import { parseArgs } from 'node:util';
 import { program } from './hooks/git-program.mts';
 import { agentPost, byAgent } from './pipeline/thread.mjs';
 import { trusts, writers } from './pipeline/precheck.mjs';
+import { resolveConfig } from './skills/workflow/config.mts';
 import { ready } from './skills/workflow/text.mts';
 import { PLAN } from './watcher/analyze.mts';
 import { FROM_BACKLOG, FROM_IMPROVE, NEEDS_OWNER } from './watcher/watch.mts';
@@ -113,6 +114,13 @@ const hasAccepted = (p: Pick<Listed, 'labels'>) => p.labels.some((l) => l.name.t
 // issue an accepted one became is open. No new item files nothing. With apply false, a dry run of gh reads.
 export function filePlan({ repo, kind, source, list, gh, now, apply }: { repo: string; kind: string; source: string; list: Item[]; gh: Gh; now: Date; apply: boolean }) {
   const found = plans(repo, source, gh);
+  // Whether issue n of repo is open; a deleted one is not.
+  const issueOpen = (n: number) => {
+    try { return (JSON.parse(gh(['issue', 'view', String(n), '-R', repo, '--json', 'state'])) as { state: string }).state.toLowerCase() === 'open'; } catch (e) {
+      if (/Could not resolve to an issue/i.test(String((e as { stderr?: string }).stderr ?? (e as Error).message))) return false;
+      throw e;
+    }
+  };
   const known = new Set<string>();
   // The newest issue each key of a closed plan became.
   const filed = new Map<string, number>();
@@ -124,7 +132,7 @@ export function filePlan({ repo, kind, source, list, gh, now, apply }: { repo: s
   const fresh = list.filter((i) => {
     const issue = filed.get(i.key);
     const why = known.has(i.key) ? 'an open plan holds it, or a closed one dropped it'
-      : issue && (JSON.parse(gh(['issue', 'view', String(issue), '-R', repo, '--json', 'state'])) as { state: string }).state.toLowerCase() === 'open' ? `it was accepted as #${issue}, which is open`
+      : issue && issueOpen(issue) ? `it was accepted as #${issue}, which is open`
       : null;
     if (why) { skipped.push({ title: i.title, why }); return false; }
     known.add(i.key);
@@ -184,11 +192,12 @@ export function acceptPlan({ repo, n, gh, readyLabel, trustedAuthors = [] }: { r
     : Date.parse(event.at) - Date.parse(plan.createdAt) < FILED_WITH ? `${PLAN_ACCEPTED} was added as the plan was filed`
     : parse(plan.body).problem;
   if (refused) {
-    gh(['issue', 'comment', String(n), '-R', repo, '--body-file', '-'], agentPost(`Not run: ${refused}. Fix it, restoring the body from its history if it was edited, and add \`${PLAN_ACCEPTED}\` again.`));
+    // The label first, so a failed comment posts none twice.
     gh(['issue', 'edit', String(n), '-R', repo, '--remove-label', PLAN_ACCEPTED]);
+    gh(['issue', 'comment', String(n), '-R', repo, '--body-file', '-'], agentPost(`Not run: ${refused}. Fix it, restoring the body from its history if it was edited, and add \`${PLAN_ACCEPTED}\` again.`));
     return { plan: n, refused };
   }
-  const list = whole(repo, n, plan.body);
+  const { list } = parse(plan.body);
   const trusted = trusts({ trustedAuthors }, writes);
   const comments = json<{ user: { login: string }; author_association: string; body: string; created_at: string }>(['api', `repos/${repo}/issues/${n}/comments`, '--paginate', '--jq', '.[] | {user: {login: .user.login}, author_association, body, created_at}']).filter((c) => !byAgent(c.body) && trusted(c));
   // An answer names only the items that existed when it was posted, so `accept all` takes none a later run added.
@@ -230,7 +239,10 @@ if (isMain()) {
   try {
     const { values, positionals: [command, repo, number] } = parseArgs({ allowPositionals: true, options: { ready: { type: 'string' } } });
     if (command !== 'accept' || !repo || !/^[\w-]+\/[\w.-]+$/.test(repo) || !/^[1-9]\d*$/.test(number ?? '')) { console.error(usage); process.exit(2); }
-    console.log(JSON.stringify(acceptPlan({ repo, n: Number(number), gh: ghCli(), readyLabel: values.ready ?? null }), null, 2));
+    // The trustedAuthors of the user and local config: the watcher adds the project config's from the default branch.
+    const result = acceptPlan({ repo, n: Number(number), gh: ghCli(), readyLabel: values.ready ?? null, trustedAuthors: resolveConfig({ project: null, repo }).trustedAuthors });
+    console.log(JSON.stringify(result, null, 2));
+    if ('refused' in result) process.exitCode = 1;
   } catch (e) {
     console.error(`plan: ${(e as Error).message.split('\n')[0]}`);
     process.exitCode = 1;
