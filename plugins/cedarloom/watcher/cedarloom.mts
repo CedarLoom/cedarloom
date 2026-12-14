@@ -38,7 +38,7 @@ import { filesOf, inAreas, paths, pick, priority, PRIORITIES, tier, workerBrief,
 import { runsOf, supervise, took } from './supervisor.mts';
 import { applied, capOf, keysOf, next as nextCap, overrides, parse as parseCaps, VALUE, type Cap, type Caps } from './caps.mts';
 import { CAPS as DEFAULT_CAPS, capsOf, measure as usageOf, NAMES, onOf, type Metric, type Metrics } from './metrics.mts';
-import { closing, read as readTasks, since as sinceOf, tokensOf, type Calls, type Event, type Outcome, type Reason, type Tokens, type WaitCause } from './tasks.mts';
+import { closing, read as readTasks, since as sinceOf, tokensOf, within, type Calls, type Event, type Outcome, type Reason, type Tokens, type WaitCause } from './tasks.mts';
 import { claudeModels, keptOf, leftover, nextRun, withModels, type Kind as LeftoverKind } from './leftover.mts';
 import { userSuite, withModel, type Suite } from '../bench.mts';
 import { judgeOf } from '../score.mts';
@@ -2345,25 +2345,17 @@ function endFix(job: Job & { alerts: string[] }, s: Status): string {
 const hoursOf = (job: Pick<Job, 'schedule'>, scheduleHours: number) => (job.schedule !== undefined ? scheduleHours : null);
 
 const CAUSES: WaitCause[] = ['owner', 'limit', 'unwatched', 'ci'];
-// The time of waits within start to end, overlaps counted once; a wait that lasts runs to end.
-function within(waits: Wait[], start: number, end: number): number {
-  let sum = 0;
-  let reach = start;
-  for (const [a, b] of waits.map((w) => [Date.parse(w.from), w.to === undefined ? end : Date.parse(w.to)] as const).toSorted((x, y) => x[0] - y[0])) {
-    const from = Math.max(a, reach);
-    const to = Math.min(b, end);
-    if (to > from) { sum += to - from; reach = to; }
-  }
-  return sum;
-}
 // When job's run started: a continued run at its continue (begun), any other at its start.
 const runStart = (job: Pick<Job, 'started' | 'begun'>) => Date.parse(job.begun ?? job.started);
 // The active time of job's run at end, in milliseconds: from its run's start to end, less its waits.
 const activeOf = (job: Pick<Job, 'started' | 'begun' | 'waited'>, end: number) => Math.max(0, end - runStart(job) - within(job.waited ?? [], runStart(job), end));
-// The active time and the waits per cause of job's run at end, in whole minutes, as its ended event, list and overview carry them.
+// The active time and the waits per cause of job's run at end, in whole minutes, as its ended event, list and overview carry them. Its
+// limit wait is the one a continued run continued from, which ends at its start (the run that stopped at its usage limit ended before
+// it), and one that lasts while it waits to continue.
 export function timesOf(job: Pick<Job, 'started' | 'begun' | 'waited'>, end: number): { active: number; waits: Record<WaitCause, number> } {
   const minutes = (ms: number) => Math.round(ms / 60_000);
-  return { active: minutes(activeOf(job, end)), waits: Object.fromEntries(CAUSES.map((c) => [c, minutes(within((job.waited ?? []).filter((w) => w.cause === c), runStart(job), end))])) as Record<WaitCause, number> };
+  const of = (c: WaitCause) => (job.waited ?? []).filter((w) => w.cause === c && (c !== 'limit' || w.to === undefined || (job.begun !== undefined && Date.parse(w.to) === runStart(job))));
+  return { active: minutes(activeOf(job, end)), waits: Object.fromEntries(CAUSES.map((c) => [c, minutes(within(of(c), c === 'limit' ? 0 : runStart(job), end))])) as Record<WaitCause, number> };
 }
 const waitsOn = (job: Pick<Job, 'waited'>, cause: WaitCause) => job.waited?.some((w) => w.cause === cause && w.to === undefined) ?? false;
 // Opens a wait of cause at at, unless one lasts.

@@ -625,6 +625,35 @@ test('cli: overview joins the watcher\'s jobs and log with the watched repositor
   for (const line of text.stdout.split('\n')) assert.ok(line.replace(/ *(https:\/\/\S+|URL)$/, '').length <= 80, line);
 });
 
+test('cli: overview waits: --json sums the waits by cause of the tasks that ended within --since', () => {
+  const { home, cli } = setup('{}\n');
+  const state = join(home, 'state', 'cedarloom', 'watcher');
+  mkdirSync(state, { recursive: true });
+  const ago = (hours) => new Date(Date.now() - hours * 3_600_000).toISOString();
+  const end = (issue, pr, start, exitAt, limit) => ({ event: 'ended', at: exitAt, repo: 'o/r', issue, pr, job: `b${issue}`, kind: 'build', start, exitAt, active: 60, waits: { owner: 0, limit, unwatched: 0, ci: 0 }, outcome: null, runtime: 'plain', host: 'claude', model: 'opus', effort: 'high', tokens: 'unreadable', sessions: 'unreadable', calls: null });
+  const closed = (issue, pr, at, ci) => ({ event: 'closed', at, repo: 'o/r', issue, pr, state: 'merged', pushed: ci.start, opened: ci.start, ci: [{ ...ci, result: 'green' }], reviews: [], questions: 0, owner: [] });
+  writeFileSync(join(state, 'tasks.jsonl'), [
+    // Ended 2 hours ago: queued 2 hours, a usage limit of 30 minutes, CI 1 hour.
+    { event: 'queued', at: ago(10), repo: 'o/r', issue: 1, pr: null },
+    { event: 'claimed', at: ago(8), repo: 'o/r', issue: 1, pr: null },
+    end(1, 11, ago(8), ago(4), 30),
+    closed(1, 11, ago(2), { start: ago(4), end: ago(3) }),
+    // Ended 3 days ago, and one still open: neither counts.
+    { event: 'queued', at: ago(90), repo: 'o/r', issue: 2, pr: null },
+    { event: 'claimed', at: ago(80), repo: 'o/r', issue: 2, pr: null },
+    end(2, 12, ago(80), ago(76), 60),
+    closed(2, 12, ago(72), { start: ago(76), end: ago(73) }),
+    { event: 'queued', at: ago(9), repo: 'o/r', issue: 3, pr: null },
+    { event: 'claimed', at: ago(5), repo: 'o/r', issue: 3, pr: null },
+  ].map((e) => JSON.stringify(e)).join('\n'));
+  const bin = join(home, 'bin');
+  mkdirSync(bin);
+  writeFileSync(join(bin, 'gh'), `#!/bin/sh\necho '${JSON.stringify({ data: { viewer: { login: 'me' }, open: { issueCount: 0, nodes: [] }, merged: { issueCount: 0, nodes: [] } } })}'\n`, { mode: 0o755 });
+  const out = cli.env({ PATH: `${bin}:/usr/bin:/bin` })('overview', '--json');
+  assert.equal(out.status, 0, out.stderr);
+  assert.deepEqual(JSON.parse(out.stdout).waits, { queue: 2, owner: 0, ci: 1, limit: 0.5 });
+});
+
 test('cli: a started watcher ended by SIGTERM logs one end line, which status prints', () => {
   const { home, cli } = setup('{}\n');
   const bin = join(home, 'bin');
