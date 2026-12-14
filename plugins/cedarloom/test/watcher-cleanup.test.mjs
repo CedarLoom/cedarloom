@@ -402,7 +402,7 @@ test('watcher cleanup: on the configured engine, a repository no longer watched 
   assert.deepEqual(out.volumes, ['podman cedarloom-gone-0000abcd-packages']);
 });
 
-test('watcher cleanup: a watched repository whose path is a linked worktree keeps the shared image and package cache volume its workers start from', async (t) => {
+test('watcher cleanup: a watched repository whose path is a linked worktree keeps the shared image and package cache volume its workers start from, while one no longer watched loses its own', async (t) => {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'watcher-linked-')));
   const git = (process.env.PATH ?? '').split(delimiter).map((d) => join(d, 'git')).find((p) => existsSync(p));
   const state = fakeEngine(t, root);
@@ -413,7 +413,8 @@ test('watcher cleanup: a watched repository whose path is a linked worktree keep
   run('worktree', 'add', '-q', '-b', 'linked', join(root, 'linked'));
   run('worktree', 'add', '-q', '-b', 'worker', join(root, 'worker'));
   const repository = `cedarloom-app-${createHash('sha256').update(clone).digest('hex').slice(0, 8)}`;
-  writeFileSync(state, JSON.stringify({ containers: [], images: [`localhost/${repository}:k`], volumes: [`${repository}-packages`] }));
+  // And a repository no longer watched, whose image and volume go: the cleanup pass ran.
+  writeFileSync(state, JSON.stringify({ containers: [], images: [`localhost/${repository}:k`, 'localhost/cedarloom-gone-0000abcd:k'], volumes: [`${repository}-packages`, 'cedarloom-gone-0000abcd-packages'] }));
   // No gh: the cleanup reads nothing of GitHub. git, from the PATH before, for the clone.
   symlinkSync(git, join(root, 'bin', 'git'));
   writeFileSync(join(root, 'bin', 'gh'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
@@ -424,7 +425,7 @@ test('watcher cleanup: a watched repository whose path is a linked worktree keep
   mkdirSync(join(root, 'state', 'cedarloom', 'watcher'), { recursive: true });
   const { cleanup } = await import('../watcher/cedarloom.mts');
   cleanup([['o/app', join(root, 'linked')]], 7, false, 'podman');
-  assert.deepEqual([existsSync(`${state}.rmi`), existsSync(`${state}.volume`)], [false, false]);
+  assert.deepEqual([readFileSync(`${state}.rmi`, 'utf8'), readFileSync(`${state}.volume`, 'utf8')], ['localhost/cedarloom-gone-0000abcd:k\n', 'cedarloom-gone-0000abcd-packages\n']);
 });
 
 test('watcher cleanup: a Compose repository keeps the images of its newest key, one per service, and its volume; an older key and a repository no longer watched lose theirs unless a container uses them', (t) => {
