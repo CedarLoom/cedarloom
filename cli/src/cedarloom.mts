@@ -38,7 +38,7 @@ const LOGIN = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/;
 const HOUR = 3_600_000;
 
 const MEASURES_USAGE = 'measures [--json] [--since <t>] [--by day|week | --rows] [--repo <owner/repo>]... [--owner <owner>]...';
-const REPORT_USAGE = 'report [24h | 7d | 30d | all] [--since <period or date>] [--host <host>] [--project <name>] [--hash-projects]';
+const REPORT_USAGE = 'report [24h | 7d | 30d | all] [--since <period or date>] [--host <host>] [--project <name>] [--hash-projects] [--json]';
 export const USAGE = `usage: cedarloom <command>
 
   start [--debug]                  start the watcher, with --debug at log level debug
@@ -108,7 +108,7 @@ export type Command =
   | { name: 'pause' | 'resume'; repo: string }
   | { name: 'merge'; on: boolean; repo: string }
   | { name: 'config set'; scope: ConfigScope; key: string[]; value: unknown }
-  | { name: 'report'; since: string; host?: string; project?: string; hashProjects: boolean }
+  | { name: 'report'; since: string; host?: string; project?: string; hashProjects: boolean; json: boolean }
   | { name: 'lint'; path: string; json: boolean }
   | { name: 'bench run'; suite?: string; k: number; compare?: string }
   | { name: 'bench'; args: string[] }
@@ -262,11 +262,12 @@ function measures(args: string[]): Command {
 
 // The report's arguments; scan.mts checks the values.
 function report(args: string[]): Command {
-  const c: Command = { name: 'report', since: '7d', hashProjects: false };
+  const c: Command = { name: 'report', since: '7d', hashProjects: false, json: false };
   for (let i = 0; i < args.length; i++) {
     const arg = args[i] ?? '', value = args[i + 1];
     if (i === 0 && ['24h', '7d', '30d', 'all'].includes(arg)) c.since = arg;
     else if (arg === '--hash-projects') c.hashProjects = true;
+    else if (arg === '--json' && !c.json) c.json = true;
     else if (value && !value.startsWith('--') && (arg === '--since' || arg === '--host' || arg === '--project')) {
       if (arg === '--since') c.since = value;
       else c[arg === '--host' ? 'host' : 'project'] = value;
@@ -2055,8 +2056,9 @@ const REPORT_LIMITS = { timeout: 1_440_000, killSignal: 'SIGKILL' } as const;
 // The usage table of scan.mts, then the page path report.mts prints, each with its warnings; a refusal or timeout of either exits 1.
 function usageReport(c: Extract<Command, { name: 'report' }>) {
   const args = [`--since=${c.since}`, ...(c.host === undefined ? [] : [`--host=${c.host}`]), ...(c.project === undefined ? [] : [`--project=${c.project}`]), ...(c.hashProjects ? ['--hash-projects'] : [])];
-  for (const script of ['scan.mts', 'report.mts']) {
-    const out = run(process.execPath, [join(pluginFolder(), script), ...args], REPORT_LIMITS);
+  // --json prints the page's data alone: no table, no page.
+  for (const script of c.json ? ['report.mts'] : ['scan.mts', 'report.mts']) {
+    const out = run(process.execPath, [join(pluginFolder(), script), ...args, ...(c.json ? ['--json'] : [])], REPORT_LIMITS);
     if (out.status !== 0) throw new Error(out.stderr || `${script} failed`);
     if (out.stderr) console.error(out.stderr);
     process.stdout.write(out.stdout);

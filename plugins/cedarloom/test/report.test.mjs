@@ -60,6 +60,24 @@ test('report: the page holds each ended task of the watcher with its day, outcom
   ]);
 });
 
+test('report: --json prints the data of the page, the scan, mishaps, tasks and held starts, and writes no page', () => {
+  const root = mkdtempSync(join(tmpdir(), 'report-'));
+  const watcher = join(root, 'state', 'cedarloom', 'watcher');
+  mkdirSync(watcher, { recursive: true });
+  mkdirSync(join(root, 'config', 'cedarloom'), { recursive: true });
+  writeFileSync(join(root, 'config', 'cedarloom', 'cedarloom.json'), JSON.stringify({}));
+  writeFileSync(join(watcher, 'tasks.jsonl'), lines([failed('acme/widget', 8, '2026-11-01T10:00:00.000Z')]));
+  const r = spawnSync(process.execPath, [SCRIPT, '--since', 'all', '--json'], { env: { ...process.env, CLAUDE_CONFIG_DIR: FIXTURES, CODEX_HOME: join(FIXTURES, 'codex'), HOME: root, XDG_STATE_HOME: join(root, 'state'), XDG_CONFIG_HOME: join(root, 'config') }, encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  const data = JSON.parse(r.stdout);
+  assert.deepEqual(Object.keys(data), ['scan', 'mishaps', 'tasks', 'held']);
+  assert.equal(data.scan.since, null);
+  assert.ok(data.scan.usage.some((row) => row.project === '-home-dev-alpha'), r.stdout);
+  assert.deepEqual(data.tasks.map(({ day, outcome, repo, issue }) => ({ day, outcome, repo, issue })), [{ day: '2026-11-01', outcome: 'failed', repo: 'acme/widget', issue: 8 }]);
+  assert.deepEqual(data.held, []);
+  assert.equal(existsSync(join(root, 'state', 'cedarloom', 'report.html')), false);
+});
+
 // The page of a period with two merged issues: acme/widget#5 with its tokens known and a ready label 12 hours before its merge, and
 // acme/tool#6, whose label events gh cannot read and whose tokens are unknown; and a watcher log with held starts.
 function throughput() {
