@@ -718,7 +718,7 @@ esac
 
   const stale = new Date(Date.now() - 7 * 60_000).toISOString();
   writeFileSync(join(state, 'pulls.json'), JSON.stringify({
-    repos: { 'o/r': { polled: stale, merge: false }, 'o/idle': { polled: now, merge: true } },
+    repos: { 'o/r': { polled: stale, merge: false, sensitivePaths: [], ownerAsk: 'strict' }, 'o/idle': { polled: now, merge: true, sensitivePaths: [], ownerAsk: 'strict' } },
     pulls: { 'o/r#1': polledPr(1, 'CLEAN', ['needs-owner']) },
   }));
   const aged = JSON.parse(cli.env({ PATH: `${bin}:/usr/bin:/bin` })('todo', '--json').stdout).steps.filter((s) => s.target);

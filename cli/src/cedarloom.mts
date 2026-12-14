@@ -1796,8 +1796,8 @@ const watched = (cfg: Resolved, r: Listed) => entryNames(cfg).some((k) => same(k
   || (Object.keys(cfg.watch.owners).some((o) => same(o, r.nameWithOwner.split('/')[0] ?? '')) && !r.isArchived && !r.isFork
     && PUSH.includes(r.viewerPermission ?? '') && enabledOf(cfg, r.nameWithOwner));
 // The watched repositories: those with a watch entry, and each switched-on watch.owners login's own ones, not archived or forks, that
-// it can push to; of them those switched on. When polled holds fresh entries of pulls.json for a switched-on owner, all of that
-// owner's entries in pulls.json stand for its listing without calling GitHub, so any stale repository among them still reads live.
+// it can push to; of them those switched on. When polled holds a fresh discovery entry in pulls.json for a switched-on owner, all of
+// that owner's entries in pulls.json stand for its listing without calling GitHub, so any stale repository among them still reads live.
 async function watchedRepos(cfg: Resolved, polled?: PolledPulls | null): Promise<string[]> {
   const { watch } = cfg;
   const all = new Map<string, string>();
@@ -1805,8 +1805,7 @@ async function watchedRepos(cfg: Resolved, polled?: PolledPulls | null): Promise
   const uncached: string[] = [];
   const cachedByOwner = new Map<string, string[]>();
   for (const owner of owners) {
-    const hasFresh = polled ? [...polled.fresh.values()].some((b) => same(b.repo.split('/')[0] ?? '', owner) && enabledOf(cfg, b.repo)) : false;
-    if (hasFresh && polled) cachedByOwner.set(owner, polled.known.filter((r) => same(r.split('/')[0] ?? '', owner) && enabledOf(cfg, r)));
+    if (polled?.owners.has(owner.toLowerCase())) cachedByOwner.set(owner, polled.known.filter((r) => same(r.split('/')[0] ?? '', owner) && enabledOf(cfg, r)));
     else uncached.push(owner);
   }
   // Each uncached owner's listing at once; one not listed is left out.
@@ -1875,7 +1874,7 @@ const mergeStep = (pr: PrHead) => isMergeStep({ ...pr, labels: pr.labels.nodes }
 // The watcher's pulls.json: per repository its poll time and config, and per open pull request (owner/repo#n) its gh pr list fields
 // with updatedAt. openPrs takes a repository from it while its entry is younger than two polls (6 minutes).
 type PolledBucket = { repo: string; polled: string; merge?: boolean; sensitivePaths?: string[]; ownerAsk?: string | null; prs: Pr[] };
-type PolledPulls = { fresh: Map<string, PolledBucket>; known: string[] };
+type PolledPulls = { owners: Set<string>; fresh: Map<string, PolledBucket>; known: string[] };
 const pullsFile = () => join(stateFolder(), 'pulls.json');
 const PULLS_TTL = 2 * 3 * 60_000;
 function readPolledPulls(): PolledPulls | null {
@@ -1883,6 +1882,14 @@ function readPolledPulls(): PolledPulls | null {
   try { doc = JSON.parse(readFileSync(pullsFile(), 'utf8')); } catch { return null; }
   if (!isObject(doc) || !isObject(doc['repos']) || !isObject(doc['pulls'])) return null;
   const now = Date.now();
+  const owners = new Set<string>();
+  if (isObject(doc['owners'])) {
+    for (const [owner, at] of Object.entries(doc['owners'])) {
+      if (!LOGIN.test(owner) || typeof at !== 'string') continue;
+      const age = now - Date.parse(at);
+      if (age >= 0 && age < PULLS_TTL) owners.add(owner.toLowerCase());
+    }
+  }
   const fresh = new Map<string, PolledBucket>();
   const known: string[] = [];
   for (const [repo, entry] of Object.entries(doc['repos'])) {
@@ -1934,8 +1941,12 @@ function readPolledPulls(): PolledPulls | null {
     });
   }
   for (const lower of invalid) fresh.delete(lower);
-  for (const bucket of fresh.values()) bucket.prs.sort((a, b) => b.number - a.number);
-  return { fresh, known };
+  // A repository with open pull requests must carry its resolved config from the watcher, else read it live so its committed cedarloom.json applies.
+  for (const [lower, bucket] of fresh) {
+    if (bucket.prs.length && (bucket.merge === undefined || bucket.sensitivePaths === undefined || bucket.ownerAsk === undefined)) fresh.delete(lower);
+    else bucket.prs.sort((a, b) => b.number - a.number);
+  }
+  return { owners, fresh, known };
 }
 // Pull requests read in full at once, in queries of PR_CHUNK.
 const PR_CHUNK = 5;
@@ -1963,18 +1974,12 @@ async function readOpenPrs(notRead: (text: string) => void, refresh = false): Pr
   const byRepo = new Map<string, string[]>();
   // Repositories from pulls.json: populate repoConfigs without calling GitHub, then keep ownersStep and, where merge is off, mergeStep.
   const freshWithSteps = freshRepos.map(([repo, bucket]): [string, PolledBucket, Pr[]] => [repo, bucket, bucket.prs.filter((pr) => isOwnersStep(pr) || isMergeStep(pr))]).filter(([, , list]) => list.length);
-  const needsLocal = freshWithSteps.filter(([, bucket]) => bucket.merge === undefined).map(([repo]) => repo);
-  const localConfigs = needsLocal.length ? configsOf(new Map(needsLocal.map((r) => [r, null]))) : Promise.resolve(new Map<string, Resolved | Error>());
   for (const [repo, bucket] of freshWithSteps) {
-    const cfg = bucket.merge !== undefined
-      ? Promise.resolve({ ...userCfg, merge: bucket.merge, sensitivePaths: bucket.sensitivePaths ?? userCfg.sensitivePaths, ownerAsk: bucket.ownerAsk !== undefined ? bucket.ownerAsk : userCfg.ownerAsk })
-      : localConfigs.then((all) => configIn(all, repo));
-    cfg.catch(() => { /* named by its step */ });
-    repoConfigs.set(repo, cfg);
+    repoConfigs.set(repo, Promise.resolve({ ...userCfg, merge: bucket.merge!, sensitivePaths: bucket.sensitivePaths!, ownerAsk: bucket.ownerAsk! }));
   }
   const mergeOff = async (repo: string) => { try { return !(await repoConfig(repo)).merge; } catch { return true; } };
-  const freshTask = Promise.all(freshWithSteps.map(async ([repo, , list]) => {
-    const off = list.some((pr) => !isOwnersStep(pr)) && await mergeOff(repo);
+  const freshTask = Promise.all(freshWithSteps.map(async ([repo, bucket, list]) => {
+    const off = !bucket.merge;
     const targets: string[] = [];
     for (const pr of list) {
       if (!isOwnersStep(pr) && !off) continue;
