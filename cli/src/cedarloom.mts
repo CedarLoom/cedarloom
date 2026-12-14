@@ -2505,7 +2505,7 @@ async function mergeSteps() {
       } catch (e) {
         // Not read, or auto-merge not turned off: once more, so the stop leaves no merge for later.
         try { await ghAsync('pr', 'merge', String(n), '-R', repo, '--disable-auto'); } catch { /* none on, or still not reachable */ }
-        return `not read after gh merged it (${(e as Error).message}); auto-merge may be on: check ${prUrl(repo, n)}`;
+        return `not confirmed merged (${(e as Error).message}); auto-merge may be on: check ${prUrl(repo, n)}`;
       }
     },
     say: (line) => console.log(line),
