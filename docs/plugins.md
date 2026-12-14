@@ -184,6 +184,7 @@ Every CedarLoom caller takes a subagent's or a started session's model and effor
 
 ```sh
 node plugins/cedarloom/skills/workflow/config.mts [<project path> | [--repository <file>] [--repo <owner/repo>]] [--json | --get <key>]
+node plugins/cedarloom/skills/workflow/config.mts --repos
 ```
 
 | Role | Default | Runs |
@@ -239,6 +240,7 @@ Each role takes a grade (balanced) or a candidate list (strict):
 - On each host a graded role runs its grade's row there, read from the table without usage, and a role with a list its first candidate on that host, else the host's default model: the session passes that model when it starts a subagent, as in Claude Code. The generated Codex, Antigravity and OpenCode agents carry their role's default row or first default candidate on their host, else none, so they run the host's default. A session you start keeps its own host. The watcher starts a worker on the `build` candidate its [worker cap](watcher-start-order.md#worker-cap) picks by room, among those whose host runs in `workerPermissionMode` (Codex and Antigravity: `auto` or `bypassPermissions`; OpenCode runs no worker), and a scheduled run on its first Claude candidate ([Runtime adapters](runtime-adapters.md#command)).
 - Each file it reads by path is a regular file of at most 1,000,000 bytes, a link to one included; any other file is refused. Piped input goes through `--repository -`.
 - The watcher passes `cedarloom.json` as it reads it from the default branch, piped to `--repository -`, and the project's `--repo`, so a local edit or another checked-out branch does not change its lookup.
+- `--repos` resolves many repositories in one process, as `cedarloom watch list` and `cedarloom todo` read them: stdin holds `{ "<owner/repo>": <the cedarloom.json text of its default branch, or null without one> }`, and it prints `{ "<owner/repo>": <the --json object of --repository - --repo <owner/repo>> }`, or `{ "error": <the refusal> }` for a repository whose config is refused. Each host's model list is read once for all of them.
 - A repo layer (`local` or `project`) may raise `build` or `light` but not lower it, and the local config a monitor role above what the user config sets for it: each of its Claude candidates, a grade's by its Claude row, ranks at least the first Claude candidate the layers before it give. Rank: the model first (`haiku`, `sonnet`, `opus`, `fable`), then the effort (`medium`, `high`, `xhigh`, `max`). So a project `standard` under the default `frontier` is refused.
 - A refused file exits 1 with each error, the file that holds it and the key.
 - `--get <key>` prints one value of the `--json` object as plain text. `<key>` is a dotted path of its object keys, such as `trustedAuthors`, `readyIssues.label` or `models.review`; a list's items are no keys. A string or number prints as it is, a list one item per line, an object as JSON on one line. A key the object lacks exits 2 with the usage.

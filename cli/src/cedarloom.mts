@@ -1030,12 +1030,12 @@ type ReadyRead = Listed & { object: { text?: string | null; isTruncated?: boolea
 // without cl:session or needs-owner, readyIssues on, the repository watched and the gh login able to push there, since the watcher
 // starts only on a label set with write access. Else it prints each failed check and adds nothing. cl:removal-ok, the owner's consent
 // to remove an issue that the GitHub guard keeps from every session, it never adds.
-function ready(issue: string) {
+async function ready(issue: string) {
   const [repo = '', n = ''] = issue.split('#');
   const [owner = '', name = ''] = repo.split('/');
   const r = (JSON.parse(gh('api', 'graphql', '-f', `query=${READY_READ}`, '-f', `owner=${owner}`, '-f', `name=${name}`, '-F', `n=${n}`)) as { data: { repository: ReadyRead } }).data.repository;
   if (r.object && (typeof r.object.text !== 'string' || r.object.isTruncated)) throw new Error(`${r.nameWithOwner}: cedarloom.json not read: no text file, or one GitHub cuts`);
-  const cfg = resolved(...mergeInput(r.nameWithOwner, r.object?.text ?? null));
+  const cfg = await repoConfigOf(r.nameWithOwner, r.object?.text ?? null);
   const labels = r.issue.labels.nodes.map((l) => l.name.toLowerCase());
   const { enabled, label } = cfg.readyIssues;
   const failed = [
@@ -1672,25 +1672,32 @@ const started = (file: string, args: string[], options: SpawnOptions & { input?:
   child.on('close', (status) => done({ status: status ?? 1, stdout, stderr: stderr.trim() }));
   child.stdin?.on('error', () => { /* a child that exits before reading its input fails by its status */ }).end(input ?? '');
 });
-// f of each item, at most limit at once, in the items' order.
-async function pooled<T, R>(items: T[], limit: number, f: (item: T) => Promise<R>): Promise<R[]> {
-  const results: R[] = [];
-  let next = 0;
-  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, async () => {
-    for (let i = next++; i < items.length; i = next++) results[i] = await f(items[i] as T);
-  }));
-  return results;
-}
 function loaded(out: ReturnType<typeof run>) {
   if (out.status !== 0) throw new Error(`user config: ${out.stderr}`);
   return JSON.parse(out.stdout) as Resolved;
 }
-// The loader's config outside any project folder: the user config's, for one repository with --repo, input on stdin.
-function resolved(input: string | undefined, ...args: string[]) {
-  return loaded(run(process.execPath, [loaderPath(), ...args, '--json'], { cwd: tmpdir(), ...(input === undefined ? {} : { input }) }));
+// The user config as the loader resolves it outside any project folder.
+const resolved = () => loaded(run(process.execPath, [loaderPath(), '--json'], { cwd: tmpdir() }));
+// The config of each repository as the watcher reads it, the user config with the cedarloom.json text of its default branch (null
+// where it has none): one loader process for all of them, which reads each host's model list once. A repository whose config the
+// loader refuses gets the refusal.
+async function configsOf(files: Map<string, string | null>): Promise<Map<string, Resolved | Error>> {
+  const out = await started(process.execPath, [loaderPath(), '--repos'], { cwd: tmpdir(), timeout: 60_000, killSignal: 'SIGKILL', input: JSON.stringify(Object.fromEntries(files)) });
+  if (out.status !== 0) throw new Error(`user config: ${out.stderr}`);
+  const printed = JSON.parse(out.stdout) as Record<string, Resolved | { error: string }>;
+  return new Map([...files.keys()].map((repo) => {
+    const cfg = printed[repo];
+    return [repo, cfg === undefined ? new Error(`${repo}: no config printed`) : 'error' in cfg ? new Error(`${repo}: ${cfg.error}`) : cfg];
+  }));
 }
-// resolved, as a promise, so several loaders run at once.
-const resolving = async (input: string | undefined, ...args: string[]) => loaded(await started(process.execPath, [loaderPath(), ...args, '--json'], { cwd: tmpdir(), timeout: 60_000, killSignal: 'SIGKILL', input }));
+// repo's config of configsOf, or its refusal thrown.
+function configIn(configs: Map<string, Resolved | Error>, repo: string): Resolved {
+  const own = configs.get(repo) ?? new Error(`${repo}: no config printed`);
+  if (own instanceof Error) throw own;
+  return own;
+}
+// The config of one repository (configsOf).
+const repoConfigOf = async (repo: string, text: string | null) => configIn(await configsOf(new Map([[repo, text]])), repo);
 type WatchEntry = { path?: string; priority?: string; enabled?: boolean };
 type Resolved = { merge: boolean; sensitivePaths: string[]; ownerAsk: string | null; readyIssues: { enabled: boolean; label: string }; runtime: string; maxWorkers: number | 'auto'; usage: { lines: Record<string, { fiveHour: number; weekly: number; layer: 'user' | 'default' }> }; watch: { owners: Record<string, { priority?: string; enabled?: boolean; repos: Record<string, WatchEntry> }>; repos: Record<string, WatchEntry>; paused: string[] } };
 // Whether the watcher touches repo, as enabledOf in the plugin's watcher/order.mts decides: its own entry's enabled, else its owner's, else true.
@@ -1713,7 +1720,7 @@ const watched = (cfg: Resolved, r: Listed) => entryNames(cfg).some((k) => same(k
     && PUSH.includes(r.viewerPermission ?? '') && enabledOf(cfg, r.nameWithOwner));
 // The watched repositories: those with a watch entry, and each switched-on watch.owners login's own ones, not archived or forks, that
 // it can push to; of them those switched on.
-function watchedRepos(cfg = resolved(undefined)): string[] {
+function watchedRepos(cfg = resolved()): string[] {
   const { watch } = cfg;
   const all = new Map<string, string>();
   for (const owner of Object.keys(watch.owners).filter((o) => watch.owners[o]?.enabled !== false)) {
@@ -1728,13 +1735,12 @@ function watchedRepos(cfg = resolved(undefined)): string[] {
 }
 
 // watch list: each watched repository, by name, with whether it is paused and whether the watcher merges there, as mergeOn reads it:
-// every default branch's cedarloom.json in one GraphQL query, then the loader of each, at most 4 at once.
+// every default branch's cedarloom.json in one GraphQL query, then one loader process for all of them.
 async function watchList(json: boolean) {
-  const cfg = resolved(undefined);
+  const cfg = resolved();
   const names = watchedRepos(cfg).sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase()));
-  const files = cedarloomFiles(names);
-  const merges = await pooled(names, 4, async (repo) => (await resolving(...mergeInput(repo, files.get(repo) ?? null))).merge);
-  const repos = names.map((repo, i) => ({ repo, paused: cfg.watch.paused.some((p) => same(p, repo)), merge: merges[i] }));
+  const configs = await configsOf(cedarloomFiles(names));
+  const repos = names.map((repo) => ({ repo, paused: cfg.watch.paused.some((p) => same(p, repo)), merge: configIn(configs, repo).merge }));
   if (json) return console.log(JSON.stringify({ repos }, null, 2));
   const width = Math.max(0, ...repos.map((r) => r.repo.length));
   for (const r of repos) console.log(`${r.repo.padEnd(width)}  merge ${r.merge ? 'on' : 'off'}${r.paused ? '  paused' : ''}`);
@@ -1893,13 +1899,14 @@ function cedarloomFiles(repos: string[]): Map<string, string | null> {
   });
   return files;
 }
-// The loader's input and arguments for repo's merge: the user config, with the project file text where there is one.
-const mergeInput = (repo: string, text: string | null): [string | undefined, ...string[]] => (text === null ? [undefined, '--repo', repo] : [text, '--repository', '-', '--repo', repo]);
 // repo's config as the watcher reads it: the user config with the cedarloom.json of the default branch, when there is one.
 const repoConfigs = new Map<string, Resolved>();
 function repoConfig(repo: string): Resolved {
   let cfg = repoConfigs.get(repo);
-  if (!cfg) repoConfigs.set(repo, cfg = resolved(...mergeInput(repo, cedarloomFiles([repo]).get(repo) ?? null)));
+  if (!cfg) {
+    const text = cedarloomFiles([repo]).get(repo) ?? null;
+    repoConfigs.set(repo, cfg = loaded(run(process.execPath, [loaderPath(), ...(text === null ? [] : ['--repository', '-']), '--repo', repo, '--json'], { cwd: tmpdir(), ...(text === null ? {} : { input: text }) })));
+  }
   return cfg;
 }
 const mergeOn = (repo: string) => repoConfig(repo).merge;
@@ -2182,7 +2189,7 @@ type TaskWaitCause = (typeof CAUSES)[number];
 // warns and leaves those parts empty.
 function overview(since: number) {
   const s = watcher('status');
-  const cfg = resolved(undefined);
+  const cfg = resolved();
   const jobs = inProgress(watcher<Job[]>('list'));
   // Notes or reasons that cannot be read warn and leave those parts empty, as GitHub does its parts.
   let notes = new Map<string, Note>(), owned = new Map<string, Owned>();

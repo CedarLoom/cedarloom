@@ -1,4 +1,4 @@
-// Usage: node config.mts [<project path> | [--repository <file>] [--repo <owner/repo>]] [--json | --get <key>]   or   node config.mts [<project path>] --hook [--host <host>]
+// Usage: node config.mts [<project path> | [--repository <file>] [--repo <owner/repo>]] [--json | --get <key>]   or   node config.mts --repos   or   node config.mts [<project path>] --hook [--host <host>]
 // Resolves CedarLoom's config key by key, each layer over the one before: the defaults (models.json beside this file), the user
 // config, its repos["<owner/repo>"] section (the local config) and the project config: <project path>/cedarloom.json, or the
 // --repository file (- for stdin). The project's owner/repo comes from its origin, or from --repo. Prints each model role with the
@@ -776,11 +776,11 @@ const codeOf = (error: unknown) => (error instanceof Error && 'code' in error ? 
 // A file as errors name it; - is the project config on stdin.
 const named = (path: string) => (path === '-' ? 'cedarloom.json from stdin' : path);
 
-// The parsed file, or undefined when it does not exist; path - is stdin.
-function readJson(path: string): unknown {
+// The parsed file, or undefined when it does not exist; path - is stdin, unless its text is given.
+function readJson(path: string, given?: string): unknown {
   let text;
   try {
-    text = path === '-' ? readFileSync(0, 'utf8') : readFile(path);
+    text = given ?? (path === '-' ? readFileSync(0, 'utf8') : readFile(path));
   } catch (error) {
     if (error instanceof Refused) throw error;
     if (codeOf(error) === 'ENOENT') return undefined;
@@ -867,7 +867,8 @@ export function usageRepo(folder: string): string | null | undefined {
   return USAGE_REPO.test(name) ? name.toLowerCase() : null;
 }
 
-type Lookup = { project?: string | null; repository?: string | undefined; repo?: string | undefined; env?: Env | undefined; skipUser?: boolean | undefined; skipProject?: boolean | undefined; listHosts?: boolean | undefined };
+// text: the --repository file's text, read already. lists: the hosts' model lists read already, which the lookup adds to.
+type Lookup = { project?: string | null; repository?: string | undefined; text?: string | undefined; repo?: string | undefined; env?: Env | undefined; skipUser?: boolean | undefined; skipProject?: boolean | undefined; listHosts?: boolean | undefined; lists?: Map<Host, string[] | undefined> | undefined };
 
 // The errors of the project config: user config keys it may not hold, the repo settings and models. The keys this plugin version
 // does not know, at any depth, go to ignored by their paths: a newer version's settings, which this one never reads, so they are
@@ -911,9 +912,9 @@ export function preGateOf(project: string): PreGate {
 }
 
 // The parsed project config and its ignored keys, or undefined when it does not exist; every refusal is marked as the project config's.
-function readProject(path: string): { doc: Record<string, unknown>; ignored: string[] } | undefined {
+function readProject(path: string, text?: string): { doc: Record<string, unknown>; ignored: string[] } | undefined {
   try {
-    const doc = readJson(path);
+    const doc = readJson(path, text);
     if (doc === undefined) return undefined;
     if (!isObject(doc)) throw new Refused(`${named(path)}: must be a JSON object`);
     const ignored: string[] = [];
@@ -983,7 +984,7 @@ function instructionLayers(features: Features, env: Env): { name: string; file: 
 
 // The layers in order; a file that does not exist is left out, and so are the user config without env, the local section
 // without its repository or with skipUser, and the project config without project or repository, or with skipProject.
-function layers({ project, repository: given, repo, env, skipUser, skipProject, listHosts }: Lookup): Found[] {
+function layers({ project, repository: given, text, repo, env, skipUser, skipProject, listHosts, lists = new Map() }: Lookup): Found[] {
   const defaults = readJson(DEFAULTS) as { models: unknown; grades: Grades };
   const found: Found[] = [{ layer: 'default', path: DEFAULTS, at: 'models', models: defaults.models, settings: { grades: defaults.grades } }];
   const user = env && !skipUser ? userFile(env) : undefined;
@@ -1005,7 +1006,7 @@ function layers({ project, repository: given, repo, env, skipUser, skipProject, 
     if (key && entry) found.push({ layer: 'local', path: user, at: `repos[${JSON.stringify(key)}].models`, models: entry['models'] ?? {}, settings: entry });
   }
   const projectPath = skipProject ? undefined : (given ?? (project ? join(resolve(project), 'cedarloom.json') : undefined));
-  const read = projectPath ? readProject(projectPath) : undefined;
+  const read = projectPath ? readProject(projectPath, text) : undefined;
   if (projectPath && read) found.push({ layer: 'project', path: named(projectPath), at: 'models', models: read.doc['models'] ?? {}, settings: read.doc, ignored: read.ignored });
   // readProject has checked the project models already.
   const errors = found.flatMap(({ layer, path, at, models }) => (layer === 'project' ? [] : modelErrors(models, at).map((e) => `${path}: ${e}`)));
@@ -1013,7 +1014,6 @@ function layers({ project, repository: given, repo, env, skipUser, skipProject, 
   // Only the user and local config name another host, so a model a host does not list is that file's error. The
   // hooks that read only the features skip it (listHosts unset): they run on every tool call.
   if (!listHosts) return found;
-  const lists = new Map<Host, string[] | undefined>();
   const unlisted: string[] = [];
   for (const { path, at, models } of found) {
     for (const [key, c] of candidatesOf(models, at)) {
@@ -1094,8 +1094,8 @@ const sameReviewer = (a: Reviewer, b: Reviewer) => ('command' in a) === ('comman
 // local config set. Each feature, mode, daysKept and each field of scoring and bench come from the last
 // layer that sets them; monitor comes from the user config alone. priority: the project config's, which only lowers the watch entry's (order.mts priorityOf), else null. ownerAsk: bypass where the user config sets it, else the level of the repository repo names, its watch entry's
 // made stricter by the project config's (order.mts ownerAskOf), else null. ignored: the project config's keys this version does not know, each by its path (projectErrors). errors: see Resolved.
-export function resolveConfig({ project = '.', repository, repo, env = process.env, skipUser, skipProject, listHosts }: Lookup = {}): Resolved {
-  const found = layers({ project, repository, repo, env, skipUser, skipProject, listHosts });
+export function resolveConfig({ project = '.', repository, text, repo, env = process.env, skipUser, skipProject, listHosts, lists }: Lookup = {}): Resolved {
+  const found = layers({ project, repository, text, repo, env, skipUser, skipProject, listHosts, lists });
   const user = found.find(({ layer }) => layer === 'user')?.settings ?? {};
   const hosts = (user['hosts'] as Host[] | undefined) ?? ['claude'];
   const grades = gradeTable(found[0]?.settings['grades'] as Grades, user['grades']);
@@ -1412,13 +1412,45 @@ export function hookSettings(project = '.', env: Env = process.env): { features:
   }
 }
 
+// The --json object of a resolved config.
+function printedOf(result: Resolved, repo: string | undefined) {
+  const instructions = instructionLayers(result.features, process.env);
+  // featureDetails: each feature's value, default, the layer that set it and whether it calls a model.
+  const featureDetails = Object.fromEntries(Object.entries(FEATURES).map(([key, f]) => [key, { value: result.features[key as keyof Features], default: f.default, layer: result.sources[`features.${key}`], model: f.model }]));
+  // repo: the owner/repo of the local layer, which cedarloom config set --scope local writes.
+  return { ...result, featureDetails, instructions, repo: repo ?? null };
+}
+
+// --repos: the config of each repository stdin names, with the cedarloom.json text of its default branch (null without one), as
+// --repository - --repo <owner/repo> --json gives it one at a time, or { error } with the refusal. Each host's model list is read
+// once for all of them.
+function printRepos(usage: string, alone: boolean) {
+  if (!alone) throw new Refused(`--repos: takes no other argument\n${usage}`);
+  let input: unknown;
+  try { input = JSON.parse(readFileSync(0, 'utf8')); } catch (error) { throw new Refused(`--repos: stdin is no JSON: ${(error as Error).message}\n${usage}`); }
+  if (!isObject(input) || !Object.entries(input).every(([name, text]) => REPO_NAME.test(name) && (text === null || typeof text === 'string'))) throw new Refused(`--repos: stdin must be an object of owner/repo keys, each the text of its cedarloom.json or null\n${usage}`);
+  const lists = new Map<Host, string[] | undefined>();
+  const printed = Object.fromEntries(Object.entries(input).map(([repo, text]) => {
+    try {
+      const result = resolveConfig({ project: null, repo, ...(text === null ? {} : { repository: '-', text: text as string }), listHosts: true, lists });
+      for (const e of result.errors) console.error(`error: ${repo}: ${e}`);
+      return [repo, printedOf(result, repo)];
+    } catch (error) {
+      if (!(error instanceof Refused)) throw error;
+      return [repo, { error: error.message }];
+    }
+  }));
+  console.log(JSON.stringify(printed));
+}
+
 function main() {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
-    options: { repository: { type: 'string' }, repo: { type: 'string' }, json: { type: 'boolean' }, get: { type: 'string' }, hook: { type: 'boolean' }, host: { type: 'string', default: 'claude' } },
+    options: { repository: { type: 'string' }, repo: { type: 'string' }, repos: { type: 'boolean' }, json: { type: 'boolean' }, get: { type: 'string' }, hook: { type: 'boolean' }, host: { type: 'string', default: 'claude' } },
   });
-  const { repository, repo, json, get, hook, host } = values;
-  const usage = 'usage: node config.mts [<project path> | [--repository <file>] [--repo <owner/repo>]] [--json | --get <key>] | node config.mts [<project path>] --hook [--host claude|codex|antigravity|opencode]\n<key>: a dotted path into the --json object, such as trustedAuthors or readyIssues.label';
+  const { repository, repo, repos, json, get, hook, host } = values;
+  const usage = 'usage: node config.mts [<project path> | [--repository <file>] [--repo <owner/repo>]] [--json | --get <key>] | node config.mts --repos | node config.mts [<project path>] --hook [--host claude|codex|antigravity|opencode]\n<key>: a dotted path into the --json object, such as trustedAuthors or readyIssues.label\n--repos: stdin holds { "<owner/repo>": <its cedarloom.json text or null> }';
+  if (repos) return printRepos(usage, !positionals.length && repository === undefined && repo === undefined && !json && get === undefined && !hook && host === 'claude');
   if (positionals.length > 1 || ((repository !== undefined || repo !== undefined) && positionals.length) || (json && get !== undefined) || (hook && (repository !== undefined || repo !== undefined || json || get !== undefined)) || !HOSTS.includes(host as Host) || (!hook && host !== 'claude')) throw new Refused(usage);
   if (repo !== undefined && !REPO_NAME.test(repo)) throw new Refused(`--repo: must name a repository as owner/repo\n${usage}`);
   // The repository: --repo, else the project folder's origin, so ownerAsk and limits show for the folder config show runs in.
@@ -1436,11 +1468,8 @@ function main() {
     return console.log(JSON.stringify({ ...(messages.length ? { systemMessage: messages.join('\n') } : {}), hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext } }));
   }
   for (const e of result.errors) console.error(`error: ${e}`);
-  const instructions = instructionLayers(result.features, process.env);
-  // featureDetails: each feature's value, default, the layer that set it and whether it calls a model.
-  const featureDetails = Object.fromEntries(Object.entries(FEATURES).map(([key, f]) => [key, { value: result.features[key as keyof Features], default: f.default, layer: result.sources[`features.${key}`], model: f.model }]));
-  // repo: the owner/repo of the local layer, which cedarloom config set --scope local writes.
-  const printed = { ...result, featureDetails, instructions, repo: lookup.repo ?? null };
+  const printed = printedOf(result, lookup.repo);
+  const { instructions } = printed;
   if (json) return console.log(JSON.stringify(printed, null, 2));
   if (get !== undefined) {
     // Each step of the path an own key of an object, never a list's index or a string's property.
