@@ -31,26 +31,12 @@ const keptOf = ({ headers }: Response, arrived: number): Kept | null => {
   return { at: arrived - Number(age) * 1000, arrived, failure: failure === null ? null : failureText(failure) };
 };
 
-/**
- * The answer of `request`, sent when it mounts and, with `every`, again every that many milliseconds: a loader until
- * the first arrives, then the latest answer's data or its refusal, or an alert when the server cannot be reached or
- * answers with neither; with `focus`, the alert takes the focus. Data from the server's memory shows its age, in an amber
- * note when the read after it failed.
- */
-export const Load = <T,>({
-  request,
-  children,
-  focus = false,
-  every,
-}: {
-  request: () => Promise<Answer<T>>;
-  children: (data: T) => ReactNode;
-  focus?: boolean;
-  every?: number;
-}): ReactNode => {
+// Asked again only `every` after an answer, so a slow answer never overlaps the next request.
+const useAnswer = <T,>(
+  request: () => Promise<Answer<T>>,
+  every: number | undefined,
+): { answer: Answer<T>; kept: Kept | null } | 'unreachable' | null => {
   const [answer, setAnswer] = useState<{ answer: Answer<T>; kept: Kept | null } | 'unreachable' | null>(null);
-  // Sent once, or again `every` after each answer, so a slow answer never overlaps the next request; a parent remounts
-  // it with a key to ask again.
   useEffect(() => {
     let mounted = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -75,11 +61,45 @@ export const Load = <T,>({
       clearTimeout(timer);
     };
   }, []);
-  if (answer === null) return <Loader role="status" aria-label={text('ui.loading')} />;
-  if (answer === 'unreachable') return <Failed message={text('ui.unreachable')} focus={focus} />;
+  return answer;
+};
+
+// In the place of the data, so views shown before or instead of it keep their state when the data arrives.
+const inPlace = (node: ReactNode): ReactNode => (
+  <>
+    {null}
+    {node}
+  </>
+);
+
+/**
+ * The answer of `request`, sent when it mounts and, with `every`, again every that many milliseconds: `pending`, by
+ * default a loader, until the first arrives, then the latest answer's data or its refusal, or an alert when the server
+ * cannot be reached or answers with neither, placed by `failed`; with `focus`, the alert takes the focus. Data from the
+ * server's memory shows its age, in an amber note when the read after it failed. A parent remounts it with a key to ask
+ * again.
+ */
+export const Load = <T,>({
+  request,
+  children,
+  focus = false,
+  every,
+  pending = <Loader role="status" aria-label={text('ui.loading')} />,
+  failed = (alert) => alert,
+}: {
+  request: () => Promise<Answer<T>>;
+  children: (data: T) => ReactNode;
+  focus?: boolean;
+  every?: number;
+  pending?: ReactNode;
+  failed?: (alert: ReactNode) => ReactNode;
+}): ReactNode => {
+  const answer = useAnswer(request, every);
+  if (answer === null) return inPlace(pending);
+  if (answer === 'unreachable') return inPlace(failed(<Failed message={text('ui.unreachable')} focus={focus} />));
   const { answer: shown, kept } = answer;
   if (!shown.response.ok || shown.data === undefined)
-    return <Failed message={refusalText(shown.error)} focus={focus} />;
+    return inPlace(failed(<Failed message={refusalText(shown.error)} focus={focus} />));
   // The same tree with and without the age, so the data's views keep their state when it shows.
   return (
     <>

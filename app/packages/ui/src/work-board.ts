@@ -2,7 +2,6 @@ import type { components } from './openapi.d.ts';
 
 type Watched = components['schemas']['WatcherOverview'];
 type Queued = components['schemas']['StartQueue'];
-type Steps = components['schemas']['OwnerSteps'];
 type ReadyIssue = Watched['ready'][number]['issues'][number];
 
 /** An issue, a pull request or a repository on GitHub, with its page. */
@@ -52,8 +51,8 @@ export interface DoneCard extends Linked {
 }
 
 /**
- * The board's columns, the owner's open steps, the host's workers (null before a poll) against its configured cap, a number or
- * auto, and the next start.
+ * The board's columns, the host's workers (null before a poll) against its configured cap, a number or auto, and the next
+ * start.
  */
 export interface WorkBoard {
   ready: ReadyCard[];
@@ -61,7 +60,6 @@ export interface WorkBoard {
   progress: ProgressCard[];
   review: ReviewCard[];
   done: DoneCard[];
-  steps: number;
   slots: { workers: number; max: number | string } | null;
   next: ReadyCard | null;
 }
@@ -130,8 +128,8 @@ const readyColumn = (overview: Watched, queue: Queued, working: Set<string>) => 
   return { ready, blocked };
 };
 
-/** The cards of the overview, the start order and the owner's steps, from the views' own answers. */
-export const workBoard = (overview: Watched, queue: Queued, todo: Steps): WorkBoard => {
+/** The cards of the overview and the start order, from the views' own answers. */
+export const workBoard = (overview: Watched, queue: Queued): WorkBoard => {
   const working = new Set(overview.inProgress.flatMap(({ repo, numbers }) => numbers.map((n) => keyOf(repo, n))));
   const { ready, blocked } = readyColumn(overview, queue, working);
   const host = overview.limits.find(({ name }) => name === 'host');
@@ -157,7 +155,6 @@ export const workBoard = (overview: Watched, queue: Queued, todo: Steps): WorkBo
       needsOwner,
     })),
     done: overview.merged.map(({ repo, number, title, url, mergedAt }) => ({ repo, number, title, url, mergedAt })),
-    steps: todo.steps.length,
     slots: host === undefined ? null : { workers: host.workers, max: overview.health.maxWorkers },
     next: ready[0] ?? null,
   };

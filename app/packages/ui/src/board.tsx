@@ -171,18 +171,23 @@ const Lane = ({ column, cards, children }: { column: Column; cards: ReactNode[];
   </section>
 );
 
-// The host's workers against its cap, the next start, and the owner's open steps, which lead to their view.
-const Slots = ({ board }: { board: WorkBoard }): ReactNode => (
+// The host's workers against its cap, the next start, and the owner's open steps or why they did not load.
+const Slots = ({ board, steps }: { board: WorkBoard; steps: ReactNode }): ReactNode => (
   <Group gap="md">
     {board.slots !== null && <Text fw={600}>{text('ui.board.slots', board.slots)}</Text>}
     <Text>
       {text('ui.board.next', { next: board.next === null ? null : `${itemOf(board.next)} ${board.next.title}` })}
     </Text>
-    <Link to="/steps" className="badge board-steps" data-tone="warn">
-      <Hand size={12} aria-hidden />
-      {text('ui.board.steps', { count: board.steps })}
-    </Link>
+    {steps}
   </Group>
+);
+
+// The owner's open steps in scope, which lead to their view.
+const StepsLink = ({ count }: { count: number }): ReactNode => (
+  <Link to="/steps" className="badge board-steps" data-tone="warn">
+    <Hand size={12} aria-hidden />
+    {text('ui.board.steps', { count })}
+  </Link>
 );
 
 const Columns = ({ board }: { board: WorkBoard }): ReactNode => (
@@ -223,44 +228,57 @@ const watched = async (
 };
 
 // The repositories of the board's cards and the owner's steps; a machine's step names none.
-const boardRefs = (board: WorkBoard, todo: Schemas['OwnerSteps']): string[] => [
+const boardRefs = (board: WorkBoard, steps: Schemas['OwnerSteps']['steps']): string[] => [
   ...[...board.ready, ...board.blocked, ...board.progress, ...board.review, ...board.done].map(({ repo }) => repo),
-  ...todo.steps.flatMap(({ target }) => (target === '' ? [] : [target])),
+  ...steps.flatMap(({ target }) => (target === '' ? [] : [target])),
 ];
 
-// The cards and steps in scope; a ready card keeps its position, the workers and the next start are the host's.
-const scopedBoard = (board: WorkBoard, todo: Schemas['OwnerSteps'], keep: (ref: string) => boolean): WorkBoard => ({
+// The cards in scope; a ready card keeps its position, the workers and the next start are the host's.
+const scopedBoard = (board: WorkBoard, keep: (ref: string) => boolean): WorkBoard => ({
   ...board,
   ready: board.ready.filter(({ repo }) => keep(repo)),
   blocked: board.blocked.filter(({ repo }) => keep(repo)),
   progress: board.progress.filter(({ repo }) => keep(repo)),
   review: board.review.filter(({ repo }) => keep(repo)),
   done: board.done.filter(({ repo }) => keep(repo)),
-  steps: todo.steps.filter(({ target }) => target === '' || keep(target)).length,
 });
 
 /** Ready starts, work in progress, open and merged pull requests across the watched repositories, with the worker slots. */
-export const Board = ({ client }: { client: Api }): ReactNode => (
-  <Load request={() => client.GET('/api/todo')}>
-    {(todo) => (
-      <Load request={() => watched(client)} every={REFRESH_MS}>
-        {({ overview, queue }) => {
-          const board = workBoard(overview, queue, todo);
-          return (
-            <Scoped refs={boardRefs(board, todo)}>
-              {(keep) => {
-                const shown = scopedBoard(board, todo, keep);
-                return (
-                  <WithFindings findings={[...todo.findings, ...overview.findings, ...queue.findings]}>
-                    <Slots board={shown} />
-                    <Columns board={shown} />
-                  </WithFindings>
-                );
-              }}
-            </Scoped>
-          );
-        }}
-      </Load>
-    )}
-  </Load>
-);
+export const Board = ({ client }: { client: Api }): ReactNode => {
+  // The lanes show before the owner's steps, and stay when they fail to load: `note` takes the steps' place.
+  const lanes = (todo: Schemas['OwnerSteps'] | null, note: ReactNode = null): ReactNode => (
+    <Load request={() => watched(client)} every={REFRESH_MS}>
+      {({ overview, queue }) => {
+        const board = workBoard(overview, queue);
+        const steps = todo?.steps ?? [];
+        return (
+          <Scoped refs={boardRefs(board, steps)}>
+            {(keep) => {
+              const shown = scopedBoard(board, keep);
+              return (
+                <WithFindings findings={[...(todo?.findings ?? []), ...overview.findings, ...queue.findings]}>
+                  <Slots
+                    board={shown}
+                    steps={
+                      todo === null ? (
+                        note
+                      ) : (
+                        <StepsLink count={steps.filter(({ target }) => target === '' || keep(target)).length} />
+                      )
+                    }
+                  />
+                  <Columns board={shown} />
+                </WithFindings>
+              );
+            }}
+          </Scoped>
+        );
+      }}
+    </Load>
+  );
+  return (
+    <Load request={() => client.GET('/api/todo')} pending={lanes(null)} failed={(alert) => lanes(null, alert)}>
+      {(todo) => lanes(todo)}
+    </Load>
+  );
+};

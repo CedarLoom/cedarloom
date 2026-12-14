@@ -101,20 +101,7 @@ const queue: Schemas['StartQueue'] = {
   unreached: ['acme/docs#3'],
   findings: [],
 };
-const todo: Schemas['OwnerSteps'] = {
-  steps: [
-    { kind: 'merge', target: 'acme/site#12', reason: 'green and clean', command: ['gh', 'pr', 'merge', '12'] },
-    {
-      kind: 'needs-owner',
-      target: 'acme/docs#8',
-      reason: 'review threads',
-      page: 'https://github.com/acme/docs/pull/8',
-    },
-  ],
-  findings: [],
-};
-
-const board = workBoard(overview, queue, todo);
+const board = workBoard(overview, queue);
 const named = (cards: { repo: string; number: number | null }[]): string[] =>
   cards.map(({ repo, number }) => `${repo}#${String(number)}`);
 
@@ -128,7 +115,7 @@ it('work board columns: ready in start order without started or blocked starts, 
   expect([board.ready, board.progress, board.review, board.done].map((column) => column.length)).toEqual([2, 2, 2, 2]);
 });
 
-it("work board card: rank, size, blockers and GitHub pages, the repository's hue and the owner's steps", () => {
+it("work board card: rank, size, blockers and GitHub pages and the repository's hue", () => {
   expect(board.ready[1]).toEqual({
     repo: 'acme/site',
     number: 15,
@@ -149,7 +136,6 @@ it("work board card: rank, size, blockers and GitHub pages, the repository's hue
   ]);
   expect(board.review[1]).toMatchObject({ followUps: null, needsOwner: 'blocked: unresolved review threads' });
   expect([repoHue('acme/site'), repoHue('ACME/Site'), repoHue('acme/docs')]).toEqual([171, 171, 327]);
-  expect(board.steps).toBe(2);
 });
 
 it("work board slots: the host's workers against its cap, the next start and a ready card's unblock count", () => {

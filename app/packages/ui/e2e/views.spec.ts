@@ -422,6 +422,44 @@ test('the work board shows ready, running, review and done cards, the worker slo
   await expect(page).toHaveURL(new URL('/steps', url).href);
 });
 
+test('the work board shows its lanes before the owner steps arrive', async ({ page }) => {
+  const todo = Promise.withResolvers<void>();
+  await runsWith(
+    page,
+    {
+      ...machine,
+      ...dashboards,
+      'GET /api/todo': async () => todo.promise.then(() => [200, { ...ownerSteps, findings: [] }]),
+    },
+    '/board',
+  );
+  const panel = page.getByRole('main');
+  await expect(panel.locator('.board h2')).toHaveText([
+    'Ready 0 cards',
+    'In progress 1 card',
+    'Review 1 card',
+    'Done 1 card',
+  ]);
+  await expect(panel.getByRole('link', { name: /owner step/ })).toHaveCount(0);
+  todo.resolve();
+  await expect(panel.getByRole('link', { name: '2 owner steps' })).toBeVisible();
+  await expect(panel.locator('.board h2')).toHaveCount(4);
+});
+
+test('the work board keeps its lanes when the owner steps fail to load', async ({ page }) => {
+  const todo = Promise.withResolvers<void>();
+  await runsWith(
+    page,
+    { ...machine, ...dashboards, 'GET /api/todo': async () => todo.promise.then(() => [503, {}]) },
+    '/board',
+  );
+  const panel = page.getByRole('main');
+  await expect(panel.locator('.board h2')).toHaveCount(4);
+  todo.resolve();
+  await expect(panel.getByRole('alert')).toHaveCount(1);
+  await expect(panel.locator('.board h2')).toHaveCount(4);
+});
+
 test('the repository filter narrows each view, stays in the address from view to view and clears at once', async ({
   page,
 }) => {
