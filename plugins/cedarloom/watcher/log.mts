@@ -1,5 +1,8 @@
 // The watcher log (watcher.log in the watcher's state folder): its levels, its lines and the starts it holds, each with its reason class.
 
+import { copyFileSync, readdirSync, readFileSync, statSync, truncateSync, unlinkSync } from 'node:fs';
+import { join } from 'node:path';
+
 // The log levels from the least to the most lines; watch.logLevel and the watcher's start take one of them.
 export const LEVELS = ['off', 'error', 'warn', 'info', 'debug'] as const;
 export type LogLevel = (typeof LEVELS)[number];
@@ -105,4 +108,41 @@ export function logLines(text: string, { since, level, n }: { since: string | nu
     out.push({ time: p.at, level: p.level, ref: REF.exec(p.key)?.[1] ?? null, text: p.text, ...(held ? { reason: held.kind } : {}) });
   }
   return out.slice(Math.max(0, out.length - n));
+}
+
+// A part of the log that rotate() moved aside: watcher.log.<the time of the move>, whose name orders as that time.
+const PART = /^watcher\.log\.(\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d-\d{3}Z)$/;
+// The time a part's name holds.
+const movedAt = (name: string) => (PART.exec(name)?.[1] ?? '').replace(/T(\d\d)-(\d\d)-(\d\d)-/, 'T$1:$2:$3.');
+const parts = (dir: string) => {
+  try { return readdirSync(dir).filter((n) => PART.test(n)).sort(); } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === 'ENOENT') return [];
+    throw e;
+  }
+};
+// Moves watcher.log in dir to a part once it holds more than max bytes. The watcher and its supervisor keep writing through the file
+// they opened, so it is copied and emptied, not renamed.
+// shortcut: a line written between the copy and the truncate is lost; rename and reopen the output in the supervisor if that bites.
+export function rotate(dir: string, max = 10 * 2 ** 20, now = new Date()) {
+  const file = join(dir, 'watcher.log');
+  if ((statSync(file, { throwIfNoEntry: false })?.size ?? 0) <= max) return;
+  copyFileSync(file, join(dir, `watcher.log.${now.toISOString().replace(/[:.]/g, '-')}`));
+  truncateSync(file);
+}
+// The log's text in time order, its parts then watcher.log, those moved before since (an ISO time) left out: they hold only older
+// lines. A missing file reads as empty.
+export function readLog(dir: string, since: string | null = null) {
+  const names = [...parts(dir).filter((n) => since === null || movedAt(n) >= since), 'watcher.log'];
+  return names.map((n) => {
+    try { return readFileSync(join(dir, n), 'utf8'); } catch (e) {
+      if ((e as NodeJS.ErrnoException).code === 'ENOENT') return '';
+      throw e;
+    }
+  }).join('');
+}
+// Deletes the parts in dir moved before the cutoff (an ISO time): every line they hold is older. Returns the names deleted.
+export function dropParts(dir: string, cutoff: string) {
+  const old = parts(dir).filter((n) => movedAt(n) < cutoff);
+  for (const n of old) unlinkSync(join(dir, n));
+  return old;
 }

@@ -7,7 +7,7 @@ import { isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { originRepo, Refused, REPO_NAME } from './skills/workflow/config.mts';
-import { holds, parsed } from './watcher/log.mts';
+import { holds, parsed, readLog } from './watcher/log.mts';
 import { read, type Event } from './watcher/tasks.mts';
 
 const KINDS = ['failure', 'correction', 'rule blocked work', 'waste'];
@@ -267,8 +267,7 @@ function detect(args: string[]) {
   let mark = '';
   try { mark = readFileSync(markFile, 'utf8').trim(); } catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }
   if (mark && Number.isNaN(Date.parse(mark))) throw new Refused(`${markFile}: holds no time`);
-  let log = '';
-  try { log = readFileSync(join(dir, 'watcher.log'), 'utf8'); } catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }
+  const log = readLog(dir);
   const since = (f: Found) => f.at > mark && f.at <= now;
   const all = [...failedEnds(read(join(dir, 'tasks.jsonl'))).filter(since), ...redJobs(log).filter(since), ...heldOther(log, mark, now)];
   for (const f of all.sort((a, b) => a.at.localeCompare(b.at))) console.log(`${write(f, f.at.slice(0, 10), true)}: ${f.who}: ${f.cost}`);

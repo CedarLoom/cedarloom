@@ -39,7 +39,7 @@ The script reads the session transcripts of three hosts:
 
 Each session belongs to a repository:
 
-- With `monitor.scripts` on, the SessionStart hook appends one line to `sessions.jsonl` in `${XDG_STATE_HOME:-~/.local/state}/cedarloom`: the session id and the repository of its folder. The scan takes a session's repository from its last line there.
+- With `monitor.scripts` on, the SessionStart hook appends one line to `sessions.jsonl` in `${XDG_STATE_HOME:-~/.local/state}/cedarloom`: the session id, the repository of its folder and the time. The scan takes a session's repository from its last line there.
 - A session without a line takes the repository of its last working folder that is still a git work tree.
 - A repository is `owner/repo`, the last two path parts of its origin's URL on any host, in lower case. Without an origin, or with one that is a local path, it is `local/<name>`, the folder name of its main work tree, so its worktrees count as one.
 - A folder outside any git repository, an origin URL whose path has fewer than two parts, or a name with characters other than letters, digits and `. _ -`, gives none.
@@ -69,7 +69,7 @@ The scan writes no file, `report.mts` only `report-ready.json` in the state fold
 - a project label: a folder name Claude Code derives from the project's path, as above, or with `--hash-projects` the first 12 hex digits of its SHA-256;
 - a repository: `owner/repo`, `local/<name>` or `null`, as above, or with `--hash-projects` the first 12 hex digits of its SHA-256.
 
-It never stores prompt text, assistant text, thinking, tool input or output, file contents, file paths, shell commands or secrets; `sessions.jsonl` holds only session ids and repositories. It reads a tool input and a conversation's workspace in memory only to find a name or a label, or to count a repeated tool call. No setting adds a field beyond this list.
+It never stores prompt text, assistant text, thinking, tool input or output, file contents, file paths, shell commands or secrets; `sessions.jsonl` holds only session ids, repositories and times. It reads a tool input and a conversation's workspace in memory only to find a name or a label, or to count a repeated tool call. No setting adds a field beyond this list.
 
 ## Task records
 

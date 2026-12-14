@@ -100,16 +100,15 @@ export function closing(c: { repo: string; issue: number | null; pr: number; sta
 }
 
 type Step = Exclude<Event, { event: 'ended' }> | (Extract<Event, { event: 'ended' }> & { kind: Kind });
-// One record per task: the events of a pull request join those of the issue that an event names beside it, and the runs of one job
-// (first) the task any of them names; a job with neither is a task of its own. A job's ended event counts once, its last.
-export function fold(events: Event[]): Task[] {
-  const sorted = events.filter((e): e is Step => e.event !== 'ended' || (KINDS as readonly string[]).includes(e.kind)).toSorted((a, b) => a.at.localeCompare(b.at));
+// The events of each task, in the order of sorted (by time): the events of a pull request join those of the issue that an event names
+// beside it, and the runs of one job (first) the task any of them names; a job with neither is a task of its own.
+export function grouped<E extends Event>(sorted: E[]): E[][] {
   const issueOf = new Map<string, number>();
   for (const e of sorted) if (e.issue !== null && e.pr !== null) issueOf.set(`${e.repo.toLowerCase()}#${e.pr}`, e.issue);
   const run = (e: Event) => (e.event === 'ended' ? `${e.repo.toLowerCase()} ${e.first ?? e.job}` : '');
   const named = new Map<string, Event>();
   for (const e of sorted) if (run(e) && (e.issue !== null || e.pr !== null) && !named.has(run(e))) named.set(run(e), e);
-  const groups = new Map<string, Step[]>();
+  const groups = new Map<string, E[]>();
   for (const e of sorted) {
     const repo = e.repo.toLowerCase();
     const at = e.issue === null && e.pr === null ? named.get(run(e)) ?? e : e;
@@ -117,7 +116,13 @@ export function fold(events: Event[]): Task[] {
     const k = issue !== undefined ? `${repo} issue ${issue}` : at.pr !== null ? `${repo} pr ${at.pr}` : `${repo} job ${'job' in e ? e.first ?? e.job : e.at}`;
     groups.set(k, [...(groups.get(k) ?? []), e]);
   }
-  return [...groups.values()].map((es) => {
+  return [...groups.values()];
+}
+
+// One record per task (grouped). A job's ended event counts once, its last.
+export function fold(events: Event[]): Task[] {
+  const sorted = events.filter((e): e is Step => e.event !== 'ended' || (KINDS as readonly string[]).includes(e.kind)).toSorted((a, b) => a.at.localeCompare(b.at));
+  return grouped(sorted).map((es) => {
     const ended = [...new Map(es.flatMap((e) => (e.event === 'ended' ? [[e.job, e] as const] : []))).values()];
     const jobs: Job[] = ended.map((e) => ({ job: e.job, kind: e.kind, start: iso(e.start), end: e.exitAt ?? e.at, outcome: e.outcome, sessionProvider: e.sessionProvider, host: e.host, effort: e.effort, version: e.version ?? null, tokens: Array.isArray(e.tokens) ? e.tokens : null, calls: e.calls === 'unreadable' ? null : e.calls, reason: e.reason ?? null, waits: e.waits ?? null, ownerWaits: e.ownerWaits ?? [] }));
     const closed = es.findLast((e) => e.event === 'closed');

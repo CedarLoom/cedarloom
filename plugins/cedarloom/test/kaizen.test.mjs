@@ -10,13 +10,14 @@ import { planBody } from '../plan.mts';
 const SCRIPT = fileURLToPath(new URL('../skills/kaizen/kaizen.mts', import.meta.url));
 const WINDOW = ['--since', '2026-11-01', '--until', '2026-11-03'];
 
-// kaizen.mts with args over a watcher state folder holding these events and log lines, for the two days of WINDOW.
-function measures(events, log = [], args = []) {
+// kaizen.mts with args over a watcher state folder holding these events and log lines, and the log parts by name, for the two days of WINDOW.
+function measures(events, log = [], args = [], parts = {}) {
   const state = mkdtempSync(join(tmpdir(), 'kaizen-'));
   const watcher = join(state, 'cedarloom', 'watcher');
   mkdirSync(watcher, { recursive: true });
   if (events.length) writeFileSync(join(watcher, 'tasks.jsonl'), events.map((e) => JSON.stringify(e)).join('\n') + '\n');
   if (log.length) writeFileSync(join(watcher, 'watcher.log'), log.join('\n') + '\n');
+  for (const [name, lines] of Object.entries(parts)) writeFileSync(join(watcher, name), lines.join('\n') + '\n');
   const r = spawnSync(process.execPath, [SCRIPT, ...WINDOW, ...args], { env: { ...process.env, XDG_STATE_HOME: state }, encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr);
   return JSON.parse(r.stdout);
@@ -69,6 +70,14 @@ test('kaizen: the measures of a window with merged, failed and stopped tasks and
     runs: { tasks: 4, jobs: 6, tokensUnread: 1, withOwner: 1 },
     window: { since: '2026-11-01T00:00:00.000Z', until: '2026-11-03T00:00:00.000Z' },
   });
+});
+
+test('kaizen: held starts of a rotated log part count, and a part moved before the window is not read', () => {
+  const out = measures([], ['2026-11-02T13:00:00.000Z info acme/widget#7: held: blocked by #3'], [], {
+    'watcher.log.2026-10-31T12-00-00-000Z': ['2026-11-01T09:00:00.000Z info acme/widget#9: held: blocked by #4'],
+    'watcher.log.2026-11-02T12-00-00-000Z': ['2026-11-01T10:00:00.000Z info acme/widget#8: held: blocked by #3'],
+  });
+  assert.deepEqual([out.heldStarts, out.heldByReason], [2, { blocked: 2 }]);
 });
 
 test('kaizen: failed jobs count in tokens per merged change', () => {
