@@ -3,6 +3,9 @@ import { type AttentionReads, attentionItems, ConfigThresholds, uptimeOf, usageM
 import { describe, expect, it } from 'vitest';
 import {
   agentSetup,
+  benchAdd,
+  benchCandidate,
+  benchSuites,
   capTask,
   configCompare,
   costReport,
@@ -360,6 +363,59 @@ describe('the cap command', () => {
       'cedarloom cap acme/site#12 x2',
       'cedarloom cap acme/site#12 1',
     ]);
+  });
+});
+
+describe('the bench commands', () => {
+  const ADD = 'cedarloom bench add acme/site#7 --suite smoke --scope project';
+
+  it('bench add with a suite and scope: runs cedarloom bench add with them, and its dry run gives what the task would add', async () => {
+    const { exec, ran } = fake({
+      [ADD]: printed('added acme/site#7 to /home/owner/src/site/.cedarloom/bench/smoke.json\n'),
+      [`${ADD} --dry-run --json`]: printed(recorded('bench-add.json')),
+    });
+    const add = { issue: 'acme/site#7', suite: 'smoke', scope: 'project' } as const;
+    expect(await benchCandidate(exec, add)).toEqual({
+      ok: true,
+      value: {
+        file: '/home/owner/.config/cedarloom/bench/default.json',
+        kind: 'feat',
+        size: 'M',
+        checks: ['pnpm exec vitest run src/footer.test.ts', 'pnpm run build'],
+        reason: 'first try, score 0.92, merged 2026-12-10',
+      },
+    });
+    expect(await benchAdd(exec, add)).toEqual({
+      ok: true,
+      value: 'added acme/site#7 to /home/owner/src/site/.cedarloom/bench/smoke.json\n',
+    });
+    expect(ran).toEqual([`${ADD} --dry-run --json`, ADD]);
+  });
+
+  it('bench suites: the suites of both scopes by their file name, and a warning for the suite file the command refused', async () => {
+    const refused = { scope: 'project', file: '/home/owner/src/site/.cedarloom/bench/old.json', error: 'no tasks' };
+    // bench add --suite nightly writes nightly.json, whatever name the file holds.
+    const renamed = { scope: 'user', file: '/home/owner/.config/cedarloom/bench/nightly.json', name: 'Nightly checks' };
+    const listed = `[${JSON.stringify(refused)}, ${JSON.stringify(renamed)}, ${recorded('bench-list.json').trim().slice(1)}`;
+    const { exec } = fake({ 'cedarloom bench list --json': printed(listed, 1) });
+    expect(await benchSuites(exec)).toEqual({
+      ok: true,
+      value: {
+        suites: [
+          { name: 'nightly', scope: 'user' },
+          { name: 'default', scope: 'user' },
+          { name: 'smoke', scope: 'user' },
+          { name: 'ui', scope: 'project' },
+        ],
+        findings: [
+          {
+            code: 'command.partial',
+            severity: 'warning',
+            params: { command: 'cedarloom bench list --json', exitCode: 1 },
+          },
+        ],
+      },
+    });
   });
 });
 

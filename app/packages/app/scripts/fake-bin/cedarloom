@@ -24,7 +24,7 @@ const answers = {
   'usage --json': () => recorded('usage.json'),
   'status --json': () => recorded('status.json'),
   'queue move': () => `1. ${args[2]}\n`,
-  'bench add': () => `added ${args[2]} to the default suite\n`,
+  'bench list --json': () => recorded('bench-list.json'),
   'config set --scope user features.bench true': () => 'written: /home/owner/.config/cedarloom/cedarloom.json\n',
   'config set --scope local features.bench true': () => 'written: /home/owner/.config/cedarloom/cedarloom.json\n',
   status: () => 'watcher: running, process 4\n',
@@ -47,10 +47,14 @@ const measures = {
 };
 // logs --json with any window and level: the recorded lines.
 const logs = () => recorded('logs.json');
+// bench add <issue> --suite <name> --scope <scope>, and with --dry-run --json the recorded candidate, whatever the task.
+const benchAdd = () =>
+  args.includes('--dry-run') ? recorded('bench-add.json') : `added ${args[2]} to the ${args[4]} suite\n`;
 const answer =
   answers[args.join(' ')] ??
   (args[0] === 'measures' ? measures[unscoped.join(' ')] : undefined) ??
   (args[0] === 'logs' && args[1] === '--json' ? logs : undefined) ??
+  (args[0] === 'bench' && args[1] === 'add' ? benchAdd : undefined) ??
   (args.length === 2 || args[0] === 'cap' ? answers[args[0]] : undefined) ??
   (args.length === 3 ? answers[args.slice(0, 2).join(' ')] : undefined) ??
   (args.length === 4 ? answers[args.slice(0, 2).join(' ')] : undefined);

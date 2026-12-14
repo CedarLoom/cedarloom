@@ -2,7 +2,9 @@ import {
   AgentSetup,
   AttentionThresholds,
   BenchAdd,
+  BenchCandidate,
   BenchRuns,
+  BenchSuites,
   CapChange,
   type Code,
   CommandOutput,
@@ -41,7 +43,9 @@ import {
   agentSetup,
   attentionThresholds,
   benchAdd,
+  benchCandidate,
   benchRuns,
+  benchSuites,
   capTask,
   configCompare,
   costReport,
@@ -108,6 +112,8 @@ const BODIES = {
   mishaps: MishapLog.meta({ id: 'MishapLog' }),
   bench: BenchRuns.meta({ id: 'BenchRuns' }),
   benchAdd: BenchAdd.meta({ id: 'BenchAdd' }),
+  suites: BenchSuites.meta({ id: 'BenchSuites' }),
+  candidate: BenchCandidate.meta({ id: 'BenchCandidate' }),
   move: QueueMove.meta({ id: 'QueueMove' }),
   features: FeatureStates.meta({ id: 'FeatureStates' }),
   enable: FeatureEnable.meta({ id: 'FeatureEnable' }),
@@ -154,12 +160,21 @@ const maxAgeOf = (header: string | undefined): number | undefined => {
 
 const read = <T extends z.ZodType>(body: T) => ({ schema: { response: { 200: body, ...ERRORS } } });
 
-// GET /api/bench: the bench's recorded runs. POST /api/bench/add: adds the task of an issue to the bench's default suite.
+// GET /api/bench: the bench's recorded runs. GET /api/bench/suites: the suites of the user and project suite folders.
+// GET /api/bench/candidate: what adding the task of an issue to a suite of a scope would add. POST /api/bench/add: adds it.
 const benchRoutes = (app: FastifyInstance, machine: Machine): void => {
   const { answer, output } = replies(machine.version);
   const routes = app.withTypeProvider<ZodTypeProvider>();
   routes.get('/api/bench', read(BODIES.bench), async (_req, reply) =>
     answer(reply, await benchRuns(machine.bench, machine.read)),
+  );
+  routes.get('/api/bench/suites', read(BODIES.suites), async (_req, reply) =>
+    answer(reply, await benchSuites(machine.exec)),
+  );
+  // Only a checked issue, suite name and scope reach the command line.
+  const candidate = { schema: { querystring: BenchAdd, response: { 200: BODIES.candidate, ...ERRORS } } };
+  routes.get('/api/bench/candidate', candidate, async ({ query }, reply) =>
+    answer(reply, await benchCandidate(machine.exec, query)),
   );
   const add = { schema: { body: BODIES.benchAdd, response: { 200: BODIES.output, ...ERRORS } } };
   routes.post('/api/bench/add', add, async ({ body }, reply) => output(reply, await benchAdd(machine.exec, body)));
@@ -296,12 +311,12 @@ const shortcutRoutes = (app: FastifyInstance, { exec, now, version }: Machine, l
  * GET /api/config, /api/agents, /api/thresholds, /api/todo, /api/watcher (the watcher's status), /api/watcher/logs,
  * /api/watcher/list, /api/watcher/repos, /api/needs-owner, /api/overview, /api/queue, /api/setup, /api/tasks, /api/cost,
  * /api/flow, /api/report, /api/scores, /api/improvements, /api/mishaps, /api/features, /api/usage, /api/watcher/runs and
- * /api/logs (the watcher's log lines of a window and least level): the reads of the cedarloom command and gh. GET
- * /api/bench: the bench's recorded runs.
+ * /api/logs (the watcher's log lines of a window and least level), /api/bench/suites and /api/bench/candidate: the reads
+ * of the cedarloom command and gh. GET /api/bench: the bench's recorded runs.
  * The config, todo, status, repos, overview, setup and report reads take seconds, most of them crawling GitHub: they answer at
  * once with their last answer and start a fresh read at most once a minute.
  * POST /api/watcher/poll, /api/watcher/pause, /api/watcher/resume and /api/queue/move: the commands that change only the local
- * watcher and its queue. POST /api/bench/add: adds a task to the bench's default suite. POST /api/features/enable: turns a
+ * watcher and its queue. POST /api/bench/add: adds a task to a bench suite of a scope. POST /api/features/enable: turns a
  * feature on in a config scope.
  */
 export const watcherRoutes = (app: FastifyInstance, machine: Machine, log: (error: unknown) => void): void => {

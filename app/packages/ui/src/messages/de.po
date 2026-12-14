@@ -628,6 +628,54 @@ msgid "ui.bench.add"
 msgstr "Zur Bench hinzufügen"
 
 #. js-lingui-explicit-id
+msgid "ui.bench.suite"
+msgstr "Suite"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.new-suite"
+msgstr "Neue Suite"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.new-name"
+msgstr "Name der neuen Suite"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.name-rule"
+msgstr "Ein Suite-Name beginnt mit einem Buchstaben oder einer Ziffer und enthält nur Buchstaben, Ziffern, - und _, höchstens 64."
+
+#. js-lingui-explicit-id
+msgid "ui.bench.scope"
+msgstr "Suite-Ordner"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.scope-option"
+msgstr "{scope, select, user {Benutzer: Ihr Suite-Ordner, für jedes Repository auf diesem Rechner} other {Projekt: .cedarloom/bench des Repositorys hier, für alle, die daran arbeiten}}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.file"
+msgstr "Fügt die Aufgabe zu {file} hinzu."
+
+#. js-lingui-explicit-id
+msgid "ui.bench.tags"
+msgstr "Art: {kind, select, none {keine} other {{kind}}}. Größe: {size, select, none {keine} other {{size}}}."
+
+#. js-lingui-explicit-id
+msgid "ui.bench.reason"
+msgstr "Warum sie in Frage kommt: {reason}."
+
+#. js-lingui-explicit-id
+msgid "ui.bench.unranked"
+msgstr "Das Aufgabenprotokoll des Watchers enthält keinen Merge dieser Aufgabe, daher hat sie weder Versuche noch Bewertung."
+
+#. js-lingui-explicit-id
+msgid "ui.bench.checks"
+msgstr "{count, plural, one {Die Bench bewertet einen Lauf mit dieser Prüfung:} other {Die Bench bewertet einen Lauf mit diesen # Prüfungen:}}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.confirm"
+msgstr "Hinzufügen"
+
+#. js-lingui-explicit-id
 msgid "ui.bench.legend"
 msgstr "Konfigurationen"
 

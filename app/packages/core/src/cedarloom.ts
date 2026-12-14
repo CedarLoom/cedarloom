@@ -557,9 +557,37 @@ export type BenchRun = z.infer<typeof BenchRun>;
 export const BenchRuns = z.object({ runs: z.array(BenchRun) });
 export type BenchRuns = z.infer<typeof BenchRuns>;
 
-/** Adds the task of an issue to the bench's default suite with `cedarloom bench add`. */
-export const BenchAdd = z.strictObject({ issue: IssueRef });
+/** A bench suite's name, as `cedarloom bench add --suite` takes it; it starts with no dash, so no command takes it for a flag. */
+export const BenchSuiteName = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/);
+
+/** The suite folder of a bench suite: the user's, or the project's in `.cedarloom/bench` of the repository here. */
+export const BenchScope = z.enum(['user', 'project']);
+export type BenchScope = z.infer<typeof BenchScope>;
+
+/** Adds the task of an issue to a bench suite of a scope with `cedarloom bench add`. */
+export const BenchAdd = z.strictObject({ issue: IssueRef, suite: BenchSuiteName, scope: BenchScope });
 export type BenchAdd = z.infer<typeof BenchAdd>;
+
+/** The suites of the user and project suite folders, from `cedarloom bench list --json`; a warning when it refused a suite file. */
+export const BenchSuites = z.strictObject({
+  suites: z.array(z.strictObject({ name: BenchSuiteName, scope: BenchScope })),
+  findings: z.array(Finding),
+});
+export type BenchSuites = z.infer<typeof BenchSuites>;
+
+/**
+ * What `cedarloom bench add --dry-run --json` says of a task: the suite file it would write, the task's kind and size (null
+ * without one), its checks, and why `cedarloom bench suggest` ranks it, as the command words it (null for a task the
+ * watcher's task log holds no merge of).
+ */
+export const BenchCandidate = z.strictObject({
+  file: z.string(),
+  kind: z.string().nullable(),
+  size: z.string().nullable(),
+  checks: z.array(z.string()),
+  reason: z.string().nullable(),
+});
+export type BenchCandidate = z.infer<typeof BenchCandidate>;
 
 // A repository as the usage report names it, null for a session or task without one.
 const ReportRepo = RepoName.nullable();

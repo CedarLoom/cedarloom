@@ -13,7 +13,7 @@ npx @cedarloom/app
 
 ## The cedarloom command
 
-Every view but Changes and Bench reads the output of the [`cedarloom` command](https://cedarloom.github.io/cedarloom/cli) 0.32.0 or later, with `gh`, on this machine; Bench reads only whether its feature is on, from `cedarloom` 0.37.0 or later, and the usage and watcher runs of Home and Health need 0.38.0 or later. Without the command, these views say how to install it, and Health shows only the app's own checks:
+Every view but Changes and Bench reads the output of the [`cedarloom` command](https://cedarloom.github.io/cedarloom/cli) 0.32.0 or later, with `gh`, on this machine; Bench reads only whether its feature is on, from `cedarloom` 0.37.0 or later, the usage and watcher runs of Home and Health need 0.38.0 or later, and Add to bench needs the `bench list --json` and `bench add --dry-run --json` of a release after 0.38.0. Without the command, these views say how to install it, and Health shows only the app's own checks:
 
 ```bash
 npm install --global @cedarloom/cli
@@ -21,7 +21,7 @@ npm install --global @cedarloom/cli
 
 The reads that take seconds, most of them crawling GitHub (`config compare`, `todo`, `status`, `watch list`, `overview` and `doctor`), answer at once from the app's memory once they have been read, with how old that answer is, and the app starts each read again at most once a minute.
 
-The app imports no plugin code, and these views change no file of the project. Four kinds of buttons run commands: To top and To bottom in Queue, Add to bench on a task, the watcher buttons in Shortcuts, and Enable where a view's feature is off, which changes your user config.
+The app imports no plugin code, and these views change files only through four kinds of buttons, which run commands: To top and To bottom in Queue, Add to bench on a task, which writes a suite file in your suite folder or the project's `.cedarloom/bench`, the watcher buttons in Shortcuts, and Enable where a view's feature is off, which changes your user config.
 
 ## Filter
 
@@ -121,7 +121,7 @@ See where one task spent its time and tokens.
 
 ![One task opened on its timeline: build, review, a fix after red CI, CI again and merge.](/img/screenshots/task-light.png#gh-light-mode-only)![One task opened on its timeline: build, review, a fix after red CI, CI again and merge.](/img/screenshots/task-dark.png#gh-dark-mode-only)
 
-A task opens its phases with their time and tokens, and links its issue and pull request. Its Scores tab sets each phase's time beside its typical time, the median over the finished tasks of the same repository that spent time in it, and marks a phase that took over twice as long. The time waiting for you shows apart, as your time, not the agents'. A task of an issue has an Add to bench button, which runs `cedarloom bench add`.
+A task opens its phases with their time and tokens, and links its issue and pull request. Its Scores tab sets each phase's time beside its typical time, the median over the finished tasks of the same repository that spent time in it, and marks a phase that took over twice as long. The time waiting for you shows apart, as your time, not the agents'. A task of an issue has an Add to bench button, which opens a form before it adds anything. You pick the suite, one that `cedarloom bench list --json` lists or a new name, with `default` first, and its scope: `user`, your suite folder for every repository on this machine, or `project`, `.cedarloom/bench` of the repository the app runs in. Picking a listed suite picks the scope that holds it, the project's when both do, as `cedarloom bench run` takes the project's first. A suite goes by its file's name, which `--suite` takes. The form then shows why the task is a candidate, from `cedarloom bench add --dry-run --json`: the suite file it would go into, its kind and size, its tries and score as `cedarloom bench suggest` ranks it, and the checks that grade a run. A task the suite holds already, or one of another repository, shows the refusal instead. Add runs `cedarloom bench add <owner/repo#n> --suite <name> --scope <scope>` and shows what it printed.
 
 ### Cost
 

@@ -668,6 +668,9 @@ describe('the usage report', () => {
   });
 });
 
+// The answer to a request whose `field` the route's schema refuses.
+const refused = (field: string) => [400, { code: 'api.bad-fields', params: { issues: [field] } }];
+
 describe('the bench routes', () => {
   it('reads the runs of bench.jsonl in the state folder', async () => {
     const tokens = { input_tokens: 1, output_tokens: 2, cache_creation_input_tokens: 3, cache_read_input_tokens: 4 };
@@ -689,17 +692,53 @@ describe('the bench routes', () => {
     expect(await send('GET', '/api/bench')).toEqual([200, { runs: [{ ...run, repo: 'acme/site' }] }]);
   });
 
-  it('adds the task of an issue with cedarloom bench add, and runs nothing for an issue a command could take for a flag', async () => {
-    const { send, ran } = await served({ 'cedarloom bench add acme/site#7': 'added acme/site#7\n' });
-    expect(await send('POST', '/api/bench/add', { issue: 'acme/site#7' })).toEqual([
+  it('adds the task of an issue to a suite of a scope with cedarloom bench add, and runs nothing for an issue or suite a command could take for a flag', async () => {
+    const add = 'cedarloom bench add acme/site#7 --suite smoke --scope project';
+    const { send, ran } = await served({ [add]: 'added acme/site#7\n' });
+    const body = { issue: 'acme/site#7', suite: 'smoke', scope: 'project' };
+    expect(await send('POST', '/api/bench/add', body)).toEqual([200, { output: 'added acme/site#7\n' }]);
+    expect(await send('POST', '/api/bench/add', { ...body, issue: '--help/x#1' })).toEqual(refused('issue'));
+    expect(await send('POST', '/api/bench/add', { ...body, suite: '--help' })).toEqual(refused('suite'));
+    expect(await send('POST', '/api/bench/add', { ...body, scope: 'local' })).toEqual(refused('scope'));
+    expect(ran).toEqual([add]);
+  });
+});
+
+describe('the bench form reads', () => {
+  it('bench suites: names the suite and scope of each suite file cedarloom bench list --json reads', async () => {
+    const suite = { configurations: [], tasks: [], tokenCap: 2_000_000 };
+    const listed = [
+      { scope: 'user', file: '/home/owner/.config/cedarloom/bench/default.json', name: 'default', ...suite },
+      { scope: 'project', file: '/home/owner/src/site/.cedarloom/bench/ui.json', name: 'ui', ...suite },
+    ];
+    const { send } = await served({ 'cedarloom bench list --json': JSON.stringify(listed) });
+    expect(await send('GET', '/api/bench/suites')).toEqual([
       200,
-      { output: 'added acme/site#7\n' },
+      {
+        suites: [
+          { name: 'default', scope: 'user' },
+          { name: 'ui', scope: 'project' },
+        ],
+        findings: [],
+      },
     ]);
-    expect(await send('POST', '/api/bench/add', { issue: '--help/x#1' })).toEqual([
+  });
+
+  it('bench candidate: gives the file, kind, size, checks and reason of cedarloom bench add --dry-run --json, and refuses a suite a command could take for a flag', async () => {
+    const dryRun = 'cedarloom bench add acme/site#7 --suite default --scope user --dry-run --json';
+    const task = { title: 'acme/site#7', successCriteria: ['pnpm run build'], tags: ['size:S', 'kind:fix'] };
+    const file = '/home/owner/.config/cedarloom/bench/default.json';
+    const { send, ran } = await served({ [dryRun]: JSON.stringify({ file, task, reason: null }) });
+    const query = 'issue=acme%2Fsite%237&scope=user';
+    expect(await send('GET', `/api/bench/candidate?${query}&suite=default`)).toEqual([
+      200,
+      { file, kind: 'fix', size: 'S', checks: ['pnpm run build'], reason: null },
+    ]);
+    expect(await send('GET', `/api/bench/candidate?${query}&suite=-x`)).toEqual([
       400,
-      { code: 'api.bad-fields', params: { issues: ['issue'] } },
+      { code: 'api.bad-fields', params: { issues: ['suite'] } },
     ]);
-    expect(ran).toEqual(['cedarloom bench add acme/site#7']);
+    expect(ran).toEqual([dryRun]);
   });
 });
 

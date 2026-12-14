@@ -46,14 +46,43 @@
       ]
     ],
     "ui.bench.chart": [["y"], " gegen ", ["x"], " je Konfiguration"],
+    "ui.bench.checks": [
+      [
+        "count",
+        "plural",
+        {
+          "one": ["Die Bench bewertet einen Lauf mit dieser Prüfung:"],
+          "other": ["Die Bench bewertet einen Lauf mit diesen ", "#", " Prüfungen:"]
+        }
+      ]
+    ],
+    "ui.bench.confirm": ["Hinzufügen"],
     "ui.bench.empty": [
       "Noch keine Bench-Läufe. Dieser Befehl führt eine Suite aus und schreibt jeden Lauf in bench.jsonl im Zustandsordner von CedarLoom:"
     ],
+    "ui.bench.file": ["Fügt die Aufgabe zu ", ["file"], " hinzu."],
     "ui.bench.filter": [
       ["filter", "select", { "suite": ["Suite"], "x": ["Waagrechte Achse"], "other": ["Senkrechte Achse"] }]
     ],
     "ui.bench.interval": [["low"], " bis ", ["high"]],
     "ui.bench.legend": ["Konfigurationen"],
+    "ui.bench.name-rule": [
+      "Ein Suite-Name beginnt mit einem Buchstaben oder einer Ziffer und enthält nur Buchstaben, Ziffern, - und _, höchstens 64."
+    ],
+    "ui.bench.new-name": ["Name der neuen Suite"],
+    "ui.bench.new-suite": ["Neue Suite"],
+    "ui.bench.reason": ["Warum sie in Frage kommt: ", ["reason"], "."],
+    "ui.bench.scope": ["Suite-Ordner"],
+    "ui.bench.scope-option": [
+      [
+        "scope",
+        "select",
+        {
+          "user": ["Benutzer: Ihr Suite-Ordner, für jedes Repository auf diesem Rechner"],
+          "other": ["Projekt: .cedarloom/bench des Repositorys hier, für alle, die daran arbeiten"]
+        }
+      ]
+    ],
     "ui.bench.section": [
       [
         "section",
@@ -66,11 +95,22 @@
         }
       ]
     ],
+    "ui.bench.suite": ["Suite"],
     "ui.bench.summary": [
       ["tokens"],
       " Tokens in ",
       ["runs", "plural", { "one": ["#", " erledigten Lauf"], "other": ["#", " erledigten Läufen"] }],
       " dieser Suite."
+    ],
+    "ui.bench.tags": [
+      "Art: ",
+      ["kind", "select", { "none": ["keine"], "other": [["kind"]] }],
+      ". Größe: ",
+      ["size", "select", { "none": ["keine"], "other": [["size"]] }],
+      "."
+    ],
+    "ui.bench.unranked": [
+      "Das Aufgabenprotokoll des Watchers enthält keinen Merge dieser Aufgabe, daher hat sie weder Versuche noch Bewertung."
     ],
     "ui.bench.unseparated": [
       [

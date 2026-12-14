@@ -628,6 +628,54 @@ msgid "ui.bench.add"
 msgstr "Add to bench"
 
 #. js-lingui-explicit-id
+msgid "ui.bench.suite"
+msgstr "Suite"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.new-suite"
+msgstr "New suite"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.new-name"
+msgstr "Name of the new suite"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.name-rule"
+msgstr "A suite name starts with a letter or digit and holds only letters, digits, - and _, at most 64."
+
+#. js-lingui-explicit-id
+msgid "ui.bench.scope"
+msgstr "Suite folder"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.scope-option"
+msgstr "{scope, select, user {User: your suite folder, for every repository on this machine} other {Project: .cedarloom/bench of the repository here, for everyone who works on it}}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.file"
+msgstr "Adds the task to {file}."
+
+#. js-lingui-explicit-id
+msgid "ui.bench.tags"
+msgstr "Kind: {kind, select, none {none} other {{kind}}}. Size: {size, select, none {none} other {{size}}}."
+
+#. js-lingui-explicit-id
+msgid "ui.bench.reason"
+msgstr "Why it is a candidate: {reason}."
+
+#. js-lingui-explicit-id
+msgid "ui.bench.unranked"
+msgstr "The watcher's task log holds no merge of this task, so it has no tries or score."
+
+#. js-lingui-explicit-id
+msgid "ui.bench.checks"
+msgstr "{count, plural, one {The bench grades a run by this check:} other {The bench grades a run by these # checks:}}"
+
+#. js-lingui-explicit-id
+msgid "ui.bench.confirm"
+msgstr "Add"
+
+#. js-lingui-explicit-id
 msgid "ui.bench.legend"
 msgstr "Configurations"
 

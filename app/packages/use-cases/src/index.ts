@@ -4,6 +4,8 @@ export {
   agentSetup,
   attentionThresholds,
   benchAdd,
+  benchCandidate,
+  benchSuites,
   capTask,
   configCompare,
   costReport,

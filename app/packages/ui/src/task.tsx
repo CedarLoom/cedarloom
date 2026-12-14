@@ -1,8 +1,8 @@
 import { Anchor, Box, Button, Group, Stack, Tabs, Text, Title } from '@mantine/core';
 import type { ReactNode } from 'react';
-import { Action } from './action.tsx';
 import type { Api } from './api.ts';
 import { StatusBadge } from './badge.tsx';
+import { AddToBench } from './bench-add.tsx';
 import { chartColor } from './chart-color.ts';
 import { Empty, Listing } from './listing.tsx';
 import { focused } from './load.tsx';
@@ -188,21 +188,12 @@ const Metadata = ({ task }: { task: Task }): ReactNode => (
   />
 );
 
-// Adds the task of the issue to the bench's default suite, and shows what cedarloom bench add printed.
-const AddToBench = ({ client, issue }: { client: Api; issue: string }): ReactNode => (
-  <Action
-    label={text('ui.bench.add')}
-    request={() => client.POST('/api/bench/add', { body: { issue } })}
-    shown={({ output }) => output}
-  />
-);
-
 const TABS = ['timeline', 'scores', 'artifacts', 'metadata'] as const;
 
 type Detail = { task: Task; tasks: readonly Task[]; now: number; back: () => void; client: Api };
 
 /**
- * A task's outcome and, for a task of an issue, the action that adds it to the bench's default suite, then tabs of its timeline,
+ * A task's outcome and, for a task of an issue, the form that adds it to a bench suite, then tabs of its timeline,
  * scores, artifacts and metadata; its phase times compare with those of `tasks`; `back` returns to the list.
  */
 export const TaskDetail = ({ task, tasks, now, back, client }: Detail): ReactNode => {

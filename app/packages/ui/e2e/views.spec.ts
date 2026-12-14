@@ -1447,19 +1447,87 @@ test('the bench view names its picks or says the top two are not separable, plot
   await expect(panel.getByText('1 run done', { exact: false })).toHaveText('80K tokens over 1 run done in this suite.');
 });
 
-test('a task of an issue adds to the bench with cedarloom bench add', async ({ page }) => {
+test('Add to bench picks a suite and scope, shows why the task is a candidate, and adds it with cedarloom bench add', async ({
+  page,
+}) => {
+  let sent: unknown;
+  const asked: string[] = [];
+  const suites = [
+    { name: 'smoke', scope: 'user' },
+    { name: 'ui', scope: 'project' },
+  ];
+  const candidate = {
+    file: '/home/owner/src/site/.cedarloom/bench/ui.json',
+    kind: 'feat',
+    size: null,
+    checks: ['pnpm exec vitest run src/footer.test.ts', 'pnpm run build'],
+    reason: 'first try, score 0.92, merged 2026-12-10',
+  };
+  const panel = await tasksView(page, {
+    'GET /api/bench/suites': () => [200, { suites, findings: [] }],
+    'GET /api/bench/candidate': () => [200, candidate],
+    'POST /api/bench/add': () => [200, { output: 'added acme/site#7 to the ui suite\n' }],
+  });
+  page.on('request', (request) => {
+    if (request.method() === 'POST') sent = request.postDataJSON();
+    const { pathname, search } = new URL(request.url());
+    if (pathname === '/api/bench/candidate') asked.push(new URLSearchParams(search).toString());
+  });
+  await panel.getByRole('button', { name: 'acme/site#7' }).click();
+  await panel.getByRole('button', { name: 'Add to bench' }).click();
+  const suite = panel.getByLabel('Suite', { exact: true });
+  await expect(suite.locator('option')).toHaveText(['default', 'smoke', 'ui', 'New suite']);
+  await suite.selectOption('ui');
+  await expect(panel.getByRole('radio', { name: /^Project/ })).toBeChecked();
+  await expect(panel.getByText('Adds the task to /home/owner/src/site/.cedarloom/bench/ui.json.')).toBeVisible();
+  await expect(panel.getByText('Kind: feat. Size: none.')).toBeVisible();
+  await expect(panel.getByText('Why it is a candidate: first try, score 0.92, merged 2026-12-10.')).toBeVisible();
+  await expect(panel.getByRole('listitem').filter({ has: page.locator('code') })).toHaveText(candidate.checks);
+  expect(asked).toContain('issue=acme%2Fsite%237&suite=ui&scope=project');
+  await accessible(page);
+  await panel.getByRole('button', { name: 'Add', exact: true }).click();
+  await expect(panel.getByText('added acme/site#7 to the ui suite')).toBeVisible();
+  expect(sent).toEqual({ issue: 'acme/site#7', suite: 'ui', scope: 'project' });
+  await expect(suite).toBeHidden();
+});
+
+test('Add to bench takes a new suite once its name is valid', async ({ page }) => {
   let sent: unknown;
   const panel = await tasksView(page, {
-    'POST /api/bench/add': () => [200, { output: 'added acme/site#7 to the default suite\n' }],
+    'GET /api/bench/suites': () => [200, { suites: [], findings: [] }],
+    'GET /api/bench/candidate': () => [
+      200,
+      {
+        file: '/home/owner/.config/cedarloom/bench/nightly.json',
+        kind: null,
+        size: 'M',
+        checks: ['true'],
+        reason: null,
+      },
+    ],
+    'POST /api/bench/add': () => [200, { output: 'added acme/site#7 to the nightly suite\n' }],
   });
   page.on('request', (request) => {
     if (request.method() === 'POST') sent = request.postDataJSON();
   });
   await panel.getByRole('button', { name: 'acme/site#7' }).click();
   await panel.getByRole('button', { name: 'Add to bench' }).click();
-  await expect(panel.getByText('added acme/site#7 to the default suite')).toBeVisible();
-  expect(sent).toEqual({ issue: 'acme/site#7' });
-  await accessible(page);
+  await panel.getByLabel('Suite', { exact: true }).selectOption({ label: 'New suite' });
+  const add = panel.getByRole('button', { name: 'Add', exact: true });
+  await expect(add).toBeDisabled();
+  const name = panel.getByLabel('Name of the new suite');
+  await name.fill('-x');
+  await name.blur();
+  await expect(panel.getByText('A suite name starts with a letter or digit')).toBeVisible();
+  await expect(add).toBeDisabled();
+  await name.fill('nightly');
+  await name.press('Enter');
+  await expect(
+    panel.getByText("The watcher's task log holds no merge of this task, so it has no tries or score."),
+  ).toBeVisible();
+  await add.click();
+  await expect(panel.getByText('added acme/site#7 to the nightly suite')).toBeVisible();
+  expect(sent).toEqual({ issue: 'acme/site#7', suite: 'nightly', scope: 'user' });
 });
 
 test('the Bench view says its feature is off, what it does, and turns it on in the picked scope once confirmed', async ({

@@ -15,12 +15,24 @@ export const MESSAGE_IDS = [
   'ui.bench.card',
   'ui.bench.cell',
   'ui.bench.chart',
+  'ui.bench.checks',
+  'ui.bench.confirm',
   'ui.bench.empty',
+  'ui.bench.file',
   'ui.bench.filter',
   'ui.bench.interval',
   'ui.bench.legend',
+  'ui.bench.name-rule',
+  'ui.bench.new-name',
+  'ui.bench.new-suite',
+  'ui.bench.reason',
+  'ui.bench.scope',
+  'ui.bench.scope-option',
   'ui.bench.section',
+  'ui.bench.suite',
   'ui.bench.summary',
+  'ui.bench.tags',
+  'ui.bench.unranked',
   'ui.bench.unseparated',
   'ui.bench.value',
   'ui.board.blocked',
@@ -234,12 +246,24 @@ export interface MessagePlaceholders {
   'ui.bench.card': 'card';
   'ui.bench.cell': 'k' | 'part' | 'passAtK' | 'passHatK' | 'solved' | 'time' | 'tokens';
   'ui.bench.chart': 'x' | 'y';
+  'ui.bench.checks': 'count';
+  'ui.bench.confirm': never;
   'ui.bench.empty': never;
+  'ui.bench.file': 'file';
   'ui.bench.filter': 'filter';
   'ui.bench.interval': 'high' | 'low';
   'ui.bench.legend': never;
+  'ui.bench.name-rule': never;
+  'ui.bench.new-name': never;
+  'ui.bench.new-suite': never;
+  'ui.bench.reason': 'reason';
+  'ui.bench.scope': never;
+  'ui.bench.scope-option': 'scope';
   'ui.bench.section': 'section';
+  'ui.bench.suite': never;
   'ui.bench.summary': 'runs' | 'tokens';
+  'ui.bench.tags': 'kind' | 'size';
+  'ui.bench.unranked': never;
   'ui.bench.unseparated': 'difference' | 'first' | 'interval' | 'part' | 'second';
   'ui.bench.value': 'card' | 'interval' | 'rate' | 'tokens';
   'ui.board.blocked': 'count';

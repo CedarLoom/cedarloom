@@ -46,14 +46,43 @@
       ]
     ],
     "ui.bench.chart": [["y"], " against ", ["x"], " per configuration"],
+    "ui.bench.checks": [
+      [
+        "count",
+        "plural",
+        {
+          "one": ["The bench grades a run by this check:"],
+          "other": ["The bench grades a run by these ", "#", " checks:"]
+        }
+      ]
+    ],
+    "ui.bench.confirm": ["Add"],
     "ui.bench.empty": [
       "No bench runs yet. This command runs a suite and records each run in bench.jsonl in the CedarLoom state folder:"
     ],
+    "ui.bench.file": ["Adds the task to ", ["file"], "."],
     "ui.bench.filter": [
       ["filter", "select", { "suite": ["Suite"], "x": ["Horizontal axis"], "other": ["Vertical axis"] }]
     ],
     "ui.bench.interval": [["low"], " to ", ["high"]],
     "ui.bench.legend": ["Configurations"],
+    "ui.bench.name-rule": [
+      "A suite name starts with a letter or digit and holds only letters, digits, - and _, at most 64."
+    ],
+    "ui.bench.new-name": ["Name of the new suite"],
+    "ui.bench.new-suite": ["New suite"],
+    "ui.bench.reason": ["Why it is a candidate: ", ["reason"], "."],
+    "ui.bench.scope": ["Suite folder"],
+    "ui.bench.scope-option": [
+      [
+        "scope",
+        "select",
+        {
+          "user": ["User: your suite folder, for every repository on this machine"],
+          "other": ["Project: .cedarloom/bench of the repository here, for everyone who works on it"]
+        }
+      ]
+    ],
     "ui.bench.section": [
       [
         "section",
@@ -66,12 +95,21 @@
         }
       ]
     ],
+    "ui.bench.suite": ["Suite"],
     "ui.bench.summary": [
       ["tokens"],
       " tokens over ",
       ["runs", "plural", { "one": ["#", " run"], "other": ["#", " runs"] }],
       " done in this suite."
     ],
+    "ui.bench.tags": [
+      "Kind: ",
+      ["kind", "select", { "none": ["none"], "other": [["kind"]] }],
+      ". Size: ",
+      ["size", "select", { "none": ["none"], "other": [["size"]] }],
+      "."
+    ],
+    "ui.bench.unranked": ["The watcher's task log holds no merge of this task, so it has no tries or score."],
     "ui.bench.unseparated": [
       [
         "part",
