@@ -6,7 +6,7 @@
 // again after a kill or a reboot (service.mts). No agent runs until a worker starts. SIGUSR1 (`poll`) wakes
 // it early, as a change does, and that poll reads the ready issues too.
 // Usage: node cedarloom.mts start [--debug] | stop | end | status | list | poll | cap <owner/repo#n> <tokens|x2|unlimited>
-//   | logs [--since <t>] [--level <level>] [-n <lines>]
+//   | logs [--since <t>] [--level <level>] [-n <lines>] | sensitive <json> | clones <json>
 import { execFile, execFileSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { appendFileSync, chmodSync, closeSync, type Dirent, existsSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, statfsSync, statSync, writeFileSync } from 'node:fs';
@@ -4101,10 +4101,25 @@ function sensitive(input: string): string[] {
   return ownerFiles(doc.files, doc.sensitivePaths, doc.ownerAsk as OwnerAsk, []);
 }
 
+// The clone the watcher works in for each repository of the JSON list input (cloneDir, by its watch entry's path), and whether that
+// folder is the top folder of a Git working tree, for the CLI's watch list. It makes no clone and reads no GitHub.
+function clones(input: string): Record<string, { clone: string; cloned: boolean }> {
+  const repos = JSON.parse(input) as unknown;
+  if (!Array.isArray(repos) || !repos.every((r): r is string => typeof r === 'string')) throw new Error('clones: input is a JSON list of owner/repo');
+  const { watch } = loader([]);
+  const paths = new Map([...Object.values(watch.owners).flatMap((o) => Object.entries(o.repos ?? {})), ...Object.entries(watch.repos)].map(([repo, entry]) => [repo.toLowerCase(), entry.path]));
+  return Object.fromEntries(repos.map((repo) => {
+    const clone = cloneDir(repo, paths.get(repo.toLowerCase()));
+    let cloned = false;
+    try { cloned = realpathSync(hookFreeGit(clone)('rev-parse', '--show-toplevel').trim()) === realpathSync(clone); } catch { /* no folder, or none of a working tree */ }
+    return [repo, { clone, cloned }];
+  }));
+}
+
 const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(SELF); } catch { return false; } };
 if (isMain()) {
   const [command = '', ...rest] = process.argv.slice(2);
-  const usage = new Error(`usage: cedarloom.mts start [--debug] | stop | end | status | list | poll | ${CAP_USAGE} | logs [--since <t>] [--level <level>] [-n <lines>] | sensitive <json>`);
+  const usage = new Error(`usage: cedarloom.mts start [--debug] | stop | end | status | list | poll | ${CAP_USAGE} | logs [--since <t>] [--level <level>] [-n <lines>] | sensitive <json> | clones <json>`);
   // The log level start passes on to the supervisor and the supervisor to the watcher; without one, the user config's watch.logLevel.
   const level = () => {
     if (!rest.length) return loader([]).watch.logLevel;
@@ -4120,6 +4135,7 @@ if (isMain()) {
     else if (command === 'cap' && rest.length === 2) console.log(JSON.stringify(capCommand(rest[0] ?? '', rest[1] ?? '')));
     else if (command === 'logs') console.log(JSON.stringify(logs(rest)));
     else if (command === 'sensitive' && rest.length === 1) console.log(JSON.stringify(sensitive(rest[0] ?? '')));
+    else if (command === 'clones' && rest.length === 1) console.log(JSON.stringify(clones(rest[0] ?? '')));
     else if (!rest.length && Object.hasOwn(commands, command)) console.log(JSON.stringify(commands[command]?.()));
     else throw usage;
   } catch (e) {

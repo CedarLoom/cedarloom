@@ -1595,7 +1595,7 @@ esac
 `, { mode: 0o755 });
   const out = cli.env({ PATH: `${bin}:/usr/bin:/bin` })('watch', 'list', '--json');
   assert.equal(out.status, 0, out.stderr);
-  assert.deepEqual(JSON.parse(out.stdout), { repos: [
+  assert.deepEqual({ repos: JSON.parse(out.stdout).repos.map(({ repo, paused, merge }) => ({ repo, paused, merge })) }, { repos: [
     { repo: 'acme/a', paused: false, merge: false }, { repo: 'acme/b', paused: false, merge: true }, { repo: 'acme/c', paused: false, merge: false },
     { repo: 'acme/d', paused: false, merge: true }, { repo: 'acme/site', paused: true, merge: true }, { repo: 'o/gone', paused: false, merge: true },
     { repo: 'o/r', paused: false, merge: false },
@@ -1603,6 +1603,22 @@ esac
   const failed = cli.env({ PATH: `${bin}:/usr/bin:/bin`, FIELD_ERROR: '1' })('watch', 'list', '--json');
   assert.equal(failed.status, 1);
   assert.match(failed.stderr, /acme\/b: cedarloom.json not read: Something went wrong/);
+});
+
+test('cli: watch list clone names the folder the watcher works in for each repository, and whether it is a Git working tree', () => {
+  const clone = realpathSync(mkdtempSync(join(tmpdir(), 'cli-clone-')));
+  assert.equal(spawnSync('git', ['-C', clone, 'init', '--quiet']).status, 0);
+  const { home, cli } = setup(JSON.stringify({ watch: { repos: { 'o/a': { path: clone }, 'o/b': {}, 'o/c': { path: '/nonexistent/o-c' } } } }));
+  const bin = join(home, 'bin');
+  mkdirSync(bin);
+  writeFileSync(join(bin, 'gh'), `#!/bin/sh\ncase "$1 $2 $3" in\n  ${graphqlCase(bin, {}, {})}\n  *) exit 1;;\nesac\n`, { mode: 0o755 });
+  const out = cli.env({ PATH: `${bin}:/usr/bin:/bin` })('watch', 'list', '--json');
+  assert.equal(out.status, 0, out.stderr);
+  assert.deepEqual(JSON.parse(out.stdout).repos.map(({ repo, clone: folder, cloned }) => [repo, folder, cloned]), [
+    ['o/a', clone, true],
+    ['o/b', join(home, '.local', 'share', 'cedarloom', 'clones', 'o', 'b'), false],
+    ['o/c', '/nonexistent/o-c', false],
+  ]);
 });
 
 test('cli: queue writes the queue file in the watcher\'s state folder, made its owner\'s only, and lists it, and refuses an issue queued twice', () => {
