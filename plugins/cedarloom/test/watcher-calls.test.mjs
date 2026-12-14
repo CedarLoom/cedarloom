@@ -73,4 +73,6 @@ test('watcher calls: conditional read reuses a 304 answer, and reads every page 
   // Not kept: the next read asks without an ETag.
   for (let i = 0; i < 2; i++) assert.deepEqual(conditional('repos/o/c/issues/2/comments', '.[]'), [{ n: 1 }, { n: 2 }]);
   assert.deepEqual(traced(() => conditional('repos/o/c/issues/2/comments', '.[]')).gh[0], 'api -i repos/o/c/issues/2/comments?per_page=100 --jq length, (.[])');
+  // A path with a query gets the page size as one more parameter.
+  assert.deepEqual(traced(() => conditional('repos/o/c/alerts?state=open', '.[]')).gh[0], 'api -i repos/o/c/alerts?state=open&per_page=100 --jq length, (.[])');
 });

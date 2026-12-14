@@ -181,9 +181,10 @@ const PAGE = 100;
 const answers = new Map<string, { etag: string; out: string }>();
 // Each line of a GET of path through --jq jq, as lines gives it, by a conditional request: it sends the ETag of its last answer, and a
 // 304, which GitHub's rate limit does not count, reuses that answer. A full page is read again with --paginate and not kept: a 304 of
-// the first page says nothing of the next, where a new item of these oldest-first lists lands.
+// the first page says nothing of the next, where a new item of these oldest-first lists lands. An answer that is an object, such as a
+// list of workflow runs, is one page: its length counts its keys.
 export function conditional<T>(path: string, jq: string): T[] {
-  const url = `${path}?per_page=${PAGE}`;
+  const url = `${path}${path.includes('?') ? '&' : '?'}per_page=${PAGE}`;
   const key = `${url} ${jq}`;
   const known = answers.get(key);
   let out: string;
@@ -861,11 +862,12 @@ function workflowText(run: BranchRun, logs: StepLog[]) {
 // shortcut: the newest 100 completed runs on base only; page further once other runs push a workflow's newest out of them between polls.
 function pollWorkflows(repo: string, base: string, poll: Poll) {
   const newest = new Map<number, BranchRun>();
-  for (const r of lines<BranchRun>('api', `repos/${repo}/actions/runs?branch=${encodeURIComponent(base)}&status=completed&per_page=100`, '--jq', '.workflow_runs[]')) {
+  for (const r of conditional<BranchRun>(`repos/${repo}/actions/runs?branch=${encodeURIComponent(base)}&status=completed`, '.workflow_runs[]')) {
     if (OFF_HEAD.includes(r.event) && (newest.get(r.workflow_id)?.created_at ?? '') < r.created_at) newest.set(r.workflow_id, r);
   }
   if (!newest.size) return;
-  const active = new Set(lines<number>('api', '--paginate', `repos/${repo}/actions/workflows?per_page=100`, '--jq', '.workflows[] | select(.state == "active") | .id'));
+  // shortcut: the first 100 workflows only (one conditional page); page further once a watched repository has more.
+  const active = new Set(conditional<number>(`repos/${repo}/actions/workflows`, '.workflows[] | select(.state == "active") | .id'));
   for (const id of newest.keys()) if (!active.has(id)) newest.delete(id);
   if (!newest.size) return;
   const issues = JSON.parse(gh('issue', 'list', '-R', repo, '--state', 'all', '--search', `in:title "${WORKFLOW_FAILED}" author:@me`, '--json', 'number,title,state,body', '--limit', '100')) as { number: number; title: string; state: string; body: string }[];
@@ -888,7 +890,7 @@ function pollAlerts(repo: string, clone: () => string, base: string, open: OpenP
   const read: Partial<Record<Kind, RawAlert[]>> = {};
   for (const [kind, path] of Object.entries(KINDS) as [Kind, string][]) {
     try {
-      read[kind] = (JSON.parse(gh('api', '--paginate', '--slurp', `repos/${repo}/${path}&per_page=100`)) as RawAlert[][]).flat();
+      read[kind] = conditional<RawAlert>(`repos/${repo}/${path}`, '.[]');
       note(poll, `${repo} ${kind} alerts`, 'read');
     } catch (e) { note(poll, `${repo} ${kind} alerts`, `not read: ${message(e)}`, 'warn'); }
   }
@@ -2340,7 +2342,7 @@ export function lastWrite(worktree: string, dirs: string[]): number | null {
 // A queued issue: its state, text, labels and the pull requests that close it.
 const QUEUED = 'query($owner: String!, $name: String!, $n: Int!) { repository(owner: $owner, name: $name) { issue(number: $n) { state title createdAt updatedAt body labels(first: 100) { nodes { name } } closedByPullRequestsReferences(first: 50) { nodes { state isCrossRepository } } } } }';
 // The open issues that block issue n of repo, as owner/repo#number, read on every read: closing a blocker need not change the issue.
-const openBlockers = (repo: string, n: number) => lines<{ number: number; repo: string }>('api', `repos/${repo}/issues/${n}/dependencies/blocked_by`, '--paginate', '--jq', '.[] | select(.state == "open") | {number, repo: (.repository_url | sub("^.*/repos/"; ""))}')
+const openBlockers = (repo: string, n: number) => conditional<{ number: number; repo: string }>(`repos/${repo}/issues/${n}/dependencies/blocked_by`, '.[] | select(.state == "open") | {number, repo: (.repository_url | sub("^.*/repos/"; ""))}')
   .map((b) => `${b.repo}#${b.number}`);
 
 // The state of pull request ref (owner/repo#number), read on every ready read: a merge need not change the issue that waits for it. A

@@ -65,9 +65,9 @@ case "$*" in
   "api repos/o/a/actions/runs/1 "*) echo o/a ;;
   "api repos/o/r/actions/runs/13 "*) echo fork/r ;;
   "api repos/o/r/actions/runs/14 "*) exit 1 ;;
-  "api repos/o/r/actions/runs?branch=main&"*) while IFS= read -r l; do echo "$l"; done < '${runsFile}' ;;
+  "api -i repos/o/r/actions/runs?branch=main&"*) printf 'HTTP/2.0 200 OK\\r\\n\\r\\n2\\n'; while IFS= read -r l; do echo "$l"; done < '${runsFile}' ;;
   *'in:title "Workflow failed"'*|'issue list -R o/r --state open --search in:title "Main red at" '*) while IFS= read -r l || [ -n "$l" ]; do printf '%s\\n' "$l"; done < '${issuesFile}' ;;
-  "api --paginate repos/o/r/actions/workflows?per_page=100"*) echo 9 ;;
+  "api -i repos/o/r/actions/workflows?per_page=100"*) printf 'HTTP/2.0 200 OK\\r\\n\\r\\n2\\n9\\n' ;;
   "api --paginate repos/o/r/actions/runs?head_sha=${RED}&"*) while IFS= read -r l; do echo "$l"; done < '${redRunsFile}' ;;
   "api --paginate repos/o/r/actions/runs/12/jobs"*) echo '{"id":12,"name":"unit","conclusion":"failure","started_at":"2026-12-07T06:00:00Z","completed_at":"2026-12-07T06:00:09Z","steps":[{"name":"Test","conclusion":"failure","started_at":"2026-12-07T06:00:01Z","completed_at":"2026-12-07T06:00:08Z"}]}' ;;
   "api --allow-escape-sequences repos/o/r/actions/jobs/12/logs") printf '2026-12-07T06:00:05.000Z ##[error]The job was not acquired by Runner of type hosted even after multiple attempts\n' ;;
