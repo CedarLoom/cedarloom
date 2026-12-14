@@ -7,6 +7,7 @@ import { OWNER_ONLY, OWNER_ONLY_NAMES, RATE_LIMIT } from './policy.mjs';
 import { trusts } from '../pipeline/precheck.mjs';
 import { AGENT_LINE, byAgent } from '../pipeline/thread.mjs';
 import { PUBLIC } from './alerts.mts';
+import type { OwnerAsk } from './order.mts';
 
 // The safety stop against endless fix loops: at most this many counted follow-ups per pull request (stopComment).
 const MAX_FOLLOW_UPS = 6;
@@ -58,6 +59,9 @@ const stopComment = (why: string) => `CedarLoom stops its follow-ups here: ${why
 export const questionComment = (question: string) => `${QUESTION}\n\n${question.split(/\r?\n/).map((l) => `> ${l}`).join('\n')}`;
 // The heading of the comment that marks needs-owner as set for review threads still open after their follow-ups; the head follows it.
 const THREADS_LEFT = 'CedarLoom leaves the unresolved review threads to you at';
+// The heading of the comment with which the watcher resolves review bot threads a follow-up answered (ownerAsk above strict); the
+// head follows it, so each head gets it once.
+const ANSWERED = 'CedarLoom resolves the review bot threads a follow-up answered at';
 // The comment of a worker that ran out of time on a pull request, which sets needs-owner, or keeps one already on for that reason.
 export const OUT_OF_TIME = 'The CedarLoom worker on this pull request ran out of time';
 // The limit of a worker stopped past its usage cap, as the out-of-time comment names it in brackets after OUT_OF_TIME.
@@ -91,13 +95,15 @@ export type Text = { kind: 'comment' | 'review' | 'review comment'; author: stri
 // writes(login): write access to the repository (precheck.mjs writers); trustedAuthors: the config's list.
 export type Trust = { writes: (login: string | undefined) => boolean; trustedAuthors: string[] };
 // An unresolved review thread by its opening comment (threads.mts list): id, the node the worker resolves; comment, the opening
-// comment's id the worker replies to; bot, an app opened it (author then its <slug>[bot] login, as trustedAuthors names it).
-export type Thread = { id: string; comment: string | null; bot: boolean; author: string | null; path: string; line: number | null; outdated: boolean; url: string; body: string };
+// comment's id the worker replies to; bot, an app opened it (author then its <slug>[bot] login, as trustedAuthors names it);
+// answeredBy, the login of its last reply where that reply is agent text (a worker's fix or reason), else null.
+export type Thread = { id: string; comment: string | null; bot: boolean; author: string | null; path: string; line: number | null; outdated: boolean; url: string; body: string; answeredBy: string | null };
 // n: a counted follow-up's number, head: the pull request's head it starts on; conflict: a conflict follow-up's "<default branch> <head>"; threads: the review threads it answers.
 export type FollowUp = { reasons: string[]; failed: string[]; texts: Text[]; resume?: Text; threads?: Thread[] } & ({ n: number; head: string } | { conflict: string });
-// comment: posted on the pull request before the label.
+// comment: posted on the pull request before the label; resolve: the review threads to resolve, by id, after the comment.
 export type Decision =
   | { action: 'skip' | 'wait' | 'needs-owner' | 'lift'; reason: string; comment?: string }
+  | { action: 'resolve'; reason: string; comment: string; threads: string[] }
   | ({ action: 'follow-up' } & FollowUp)
   | { action: 'merge'; reason: string };
 
@@ -134,7 +140,7 @@ export function requests(texts: Text[], trust: Trust, baseline: number, followed
 // The times needs-owner was last added to and removed from a pull request (its issue events), or null.
 export type NeedsOwner = { labelled: string | null; unlabelled: string | null };
 
-const labelled = (pr: Pr) => pr.labels.some((l) => l.name.toLowerCase() === NEEDS_OWNER);
+const labelled = (pr: Pick<Pr, 'labels'>) => pr.labels.some((l) => l.name.toLowerCase() === NEEDS_OWNER);
 
 // Why the watcher leaves pr alone before it reads its text, or null. needs-owner leaves the decision to decide, and with resume
 // (resumeOnReply on) a worker that waits for an answer (waiting) holds the pull request no more, as a reply stops it. parkedBy, for a
@@ -168,6 +174,12 @@ export function capStopped(texts: Text[], self: string, needsOwner: NeedsOwner, 
   const post = lastPost(texts, self, '');
   return !!post?.body.startsWith(CAP_STOP) && Date.parse(post.at) >= labelled;
 }
+
+// Whether the stop of a worker past its usage cap takes the default in place of needs-owner: above strict, on a pull request read as
+// it ends without needs-owner and without a red check. The usual rules (decide) then hold it: it waits for pending checks, gets
+// follow-ups for a conflict or review bot threads, goes to the owner for what is the owner's at every level, and merges once green.
+export const capDefault = (ownerAsk: OwnerAsk, pr: Pick<Pr, 'statusCheckRollup' | 'labels'>) =>
+  ownerAsk !== 'strict' && !labelled(pr) && !checkStates(pr.statusCheckRollup).some((x) => x.state === 'red');
 
 // The replies to question: a person's text after it (the repository owner, a member or collaborator with write access), never a
 // trustedAuthors-only login's or agent text.
@@ -240,6 +252,21 @@ export function skipReason(pr: Pr, running: boolean, ours = false): string | nul
 
 // The watcher's poll interval.
 export const POLL = 3 * 60_000;
+// The share of each GitHub rate limit the watcher leaves to workers and the owner.
+const RESERVE = 0.1;
+// One GitHub rate limit at the end of a poll: its limit, what is left until reset (epoch ms), and what the account spent during the poll.
+export type Budget = { limit: number; remaining: number; reset: number; spent: number };
+
+// How long after a poll the next poll that calls GitHub waits: POLL, or longer so that each budget left, less its reserve, lasts until
+// its reset at spent per such poll; with nothing left above the reserve, until the reset.
+export function pace(budgets: Budget[], now: number): number {
+  return Math.max(POLL, ...budgets.map(({ limit, remaining, reset, spent }) => {
+    const left = reset - now;
+    const room = remaining - limit * RESERVE;
+    if (left <= 0) return POLL;
+    return room <= 0 ? left : Math.min(left, (left * Math.max(spent, 0)) / room);
+  }));
+}
 export type Green = { head: string; since: number };
 
 // Whether a head the gate would merge merges now, and the record of it to keep. A slow workflow may not have reported on a fresh head
@@ -333,13 +360,13 @@ const redAuthor = (pr: Pr, self: string, codeOwners: string[]) => {
 };
 
 // Picks an open pull request to adopt as the fix of a red default branch (base), or null: targeting base, no draft, fork or
-// release-please pull request, authored by self or a code owner, with every check green (at least one), and whose head contains
-// the red commit (contains). Keeps an already-adopted pull request (current) while it still holds and has no failed check, so a
+// release-please pull request, authored by self or a code owner, with every check green (at least one) of those own gives (the
+// repository's own runs), and whose head contains the red commit (contains). Keeps an already-adopted pull request (current) while it still holds and has no failed check, so a
 // follow-up push waiting on checks starts no fix worker; otherwise picks the first qualifying pull request in prs.
-export function adoptRed(prs: Pr[], c: { base: string; self: string; codeOwners: string[]; current?: number; contains: (pr: Pr) => boolean }): Pr | null {
+export function adoptRed(prs: Pr[], c: { base: string; self: string; codeOwners: string[]; current?: number; contains: (pr: Pr) => boolean; own: (pr: Pr) => Check[] }): Pr | null {
   const eligible = (pr: Pr, kept: boolean) => {
     if (pr.baseRefName !== c.base || pr.isDraft || pr.isCrossRepository || pr.headRefName.startsWith(RELEASE_BRANCH) || !redAuthor(pr, c.self, c.codeOwners)) return false;
-    const checks = checkStates(pr.statusCheckRollup);
+    const checks = checkStates(c.own(pr));
     return kept ? !checks.some((x) => x.state === 'red') : checks.length > 0 && checks.every((x) => x.state === 'green');
   };
   const kept = c.current === undefined ? undefined : prs.find((pr) => pr.number === c.current);
@@ -378,8 +405,9 @@ export function redBrief({ repo, base, oid, branch, issue, workflow }: { repo: s
 // makes a pull request that would merge wait, all but the watcher's own fixes (one by self from redFixes, the branches of the watcher's
 // red fix jobs of the repository) or an adopted fix (adoptedRed, by self or a code owner); threads: reads the unresolved review threads; unsigned: reads whether the base's rules require signed
 // commits and a commit of the pull request has no verified signature; parkedBy, for a parked draft of the watcher's login alone: why it
-// still waits, or null, so one that no longer waits gets a counted follow-up that resumes it and never merges as a draft.
-export function decide(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boolean; texts: Text[]; trust: Trust; headDate: string; sessionEnd: string | null; running: boolean; waiting: boolean; needsOwner: NeedsOwner; resume: boolean; merge: boolean; paused: boolean; defaultBranch: string; defaultHead: DefaultHead | null; redFixes: string[]; adoptedRed?: number | null | undefined; self: string; codeOwners: string[]; parkedBy?: string | null | undefined; capRaised?: boolean }): Decision {
+// still waits, or null, so one that no longer waits gets a counted follow-up that resumes it and never merges as a draft. ownerAsk:
+// the repository's level, strict where not given; above strict, review bot threads a follow-up answered are resolved once per head.
+export function decide(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boolean; texts: Text[]; trust: Trust; headDate: string; sessionEnd: string | null; running: boolean; waiting: boolean; needsOwner: NeedsOwner; resume: boolean; merge: boolean; paused: boolean; defaultBranch: string; defaultHead: DefaultHead | null; redFixes: string[]; adoptedRed?: number | null | undefined; self: string; codeOwners: string[]; parkedBy?: string | null | undefined; capRaised?: boolean; ownerAsk?: OwnerAsk }): Decision {
   const skipped = held(pr, c.running, c.waiting, c.resume, [c.self, ...c.trust.trustedAuthors, ...c.codeOwners], c.parkedBy);
   if (skipped) return { action: 'skip', reason: skipped };
   const kept = followUps(c.texts, c.trust, c.self);
@@ -487,6 +515,11 @@ export function decide(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boo
     const onHead = `review thread(s) at ${pr.headRefOid}`;
     const left = counts.some((t) => t.body.includes(onHead)) ? `a follow-up answered the ${onHead} and ${threads.length} stay unresolved`
       : counted.length >= MAX_FOLLOW_UPS ? `${counted.length} follow-ups ran and still ${threads.length} unresolved ${onHead}` : null;
+    // Above strict, threads a follow-up answered with a reason, each by the watcher's login, are resolved: the default taken in place
+    // of the owner's look, once per head, so a thread reopened after it goes to the owner.
+    const ask = c.ownerAsk ?? 'strict';
+    const answered = left && !owner && ask !== 'strict' && threads.every((t) => t.answeredBy?.toLowerCase() === c.self.toLowerCase()) && !lastPost(c.texts, c.self, `${ANSWERED} ${pr.headRefOid}`);
+    if (answered) return { action: 'resolve', reason: `${left}, each answered by a follow-up: resolved by ownerAsk ${ask}`, threads: threads.map((t) => t.id), comment: `${ANSWERED} ${pr.headRefOid}: ${left}, and a follow-up answered each with a fix or a reason. By \`ownerAsk\` ${ask}, CedarLoom takes the default and resolves them now in place of asking you; the pull request merges by its usual rules once green. To look first, add \`${NEEDS_OWNER}\`; a thread still open at this head, as after a failed resolve, or reopened goes to you.\n\n${threads.map((t) => `- ${t.url}`).join('\n')}` };
     if (left) return owner ? hold(`${waits}: ${left}`) : { action: 'needs-owner', reason: left, comment: `${THREADS_LEFT} ${pr.headRefOid}: ${left}. ${STOP} CedarLoom removes \`${NEEDS_OWNER}\` once no review thread is open, the checks are green and the head has moved.` };
     if (c.paused) return { action: 'wait', reason: `${PAUSED}, no follow-up for ${threads.length} unresolved ${onHead}` };
     return { action: 'follow-up', n: counted.length + 1, head: pr.headRefOid, reasons: [`${threads.length} unresolved ${onHead}`], failed: [], texts: [], threads };
@@ -513,33 +546,30 @@ export function decide(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boo
 }
 
 // The files that keep a pull request from merging: the built-in sensitive paths and names of policy.mjs (container and lefthook
-// files by name, through ownerOnly), the config's sensitivePaths added to them, and paths no command could quote.
-export const sensitiveFiles = (files: string[], sensitivePaths: string[]) =>
-  [...new Set([...ownerOnly({ merge: { ownerOnlyPaths: [...OWNER_ONLY, ...sensitivePaths], ownerOnlyNames: OWNER_ONLY_NAMES } }, files), ...unsafe(files)])];
+// files by name, through ownerOnly), the config's sensitivePaths added to them, each followed through the links of the base
+// branch's tree ([path, read] pairs), and paths no command could quote.
+export const sensitiveFiles = (files: string[], sensitivePaths: string[], tree: [string, () => string][]) =>
+  [...new Set([...ownerOnly({ merge: { ownerOnlyPaths: [...OWNER_ONLY, ...sensitivePaths], ownerOnlyNames: OWNER_ONLY_NAMES } }, files, tree), ...unsafe(files)])];
 
 // A JS or TS test file: named *.test.* or *.spec.*, or under a test, tests or __tests__ folder.
 const TEST_FILE = /(?:\.(?:test|spec)\.(?:[^/]*\.)?|(?:^|\/)(?:tests?|__tests__)\/.*\.)(?:[cm]?[jt]s|[jt]sx)$/;
 
-// How a diff (git diff -U0 --text --no-renames, a/ and b/ prefixes) weakens tests, as "<file> <how>": a deleted test file, or an
-// added line in one with .only( or .skip(.
-export function weakenedTests(diff: string): string[] {
+// A file of GitHub's comparison of two commits (REST compare): its path, the path a rename or copy took it from, and its patch,
+// which GitHub leaves out for a large or binary file.
+export type ComparedFile = { filename: string; previous_filename?: string; status: string; additions: number; patch?: string };
+
+// How the files of a comparison weaken tests, as "<file> <how>": a test file removed or renamed away, an added line in one with
+// .only( or .skip(, one that GitHub shows no patch for (a binary file, say), which no check could read, or one renamed or copied from
+// a file that was no test, whose patch shows only the lines the rename changed.
+export function weakenedTests(files: ComparedFile[]): string[] {
   const hits = new Set<string>();
-  let file = '';
-  let test = false;
-  let hunks = false;
-  for (const line of diff.split('\n')) {
-    if (line.startsWith('diff --git ')) {
-      // "a/<path> b/<path>" with the same path twice, so its length gives the path even when it holds " b/". git quotes a path
-      // with " or \ as "a/<path>" "b/<path>"; a control character, which it escapes otherwise, stops the merge in sensitiveFiles.
-      const paths = line.slice('diff --git '.length);
-      const quoted = paths.startsWith('"');
-      file = quoted ? paths.slice(3, 3 + (paths.length - 9) / 2).replace(/\\(["\\])/g, '$1') : paths.slice(2, 2 + (paths.length - 5) / 2);
-      test = TEST_FILE.test(file);
-      hunks = false;
-    } else if (!test) continue;
-    else if (line.startsWith('@@')) hunks = true;
-    else if (!hunks && line.startsWith('deleted file mode ')) hits.add(`${file} deleted`);
-    else if (hunks && line.startsWith('+')) for (const [, how] of line.matchAll(/\.(only|skip)\(/g)) hits.add(`${file} adds .${how}(`);
+  for (const f of files) {
+    const gone = f.status === 'removed' ? f.filename : f.status === 'renamed' ? f.previous_filename : undefined;
+    if (gone !== undefined && TEST_FILE.test(gone)) hits.add(`${gone} deleted`);
+    if (f.status === 'removed' || !TEST_FILE.test(f.filename)) continue;
+    if (f.patch === undefined) { hits.add(`${f.filename} has no patch on GitHub`); continue; }
+    if (f.previous_filename !== undefined && !TEST_FILE.test(f.previous_filename)) { hits.add(`${f.filename} ${f.status} from ${f.previous_filename}`); continue; }
+    for (const line of f.patch.split('\n')) if (line.startsWith('+')) for (const [, how] of line.matchAll(/\.(only|skip)\(/g)) hits.add(`${f.filename} adds .${how}(`);
   }
   return [...hits];
 }
@@ -634,7 +664,7 @@ export function brief(d: { repo: string; pr: Pr; signed?: boolean; logs?: StepLo
       `- Unsigned commits: the rules of \`${pr.baseRefName}\` require signed commits. Note \`git rev-parse HEAD\` as the old head, then re-sign: \`git rebase --rebase-merges --force-rebase --gpg-sign <merge base>\`, with the merge base from \`git merge-base origin/${pr.baseRefName} HEAD\`. A redone merge that stops on a conflict takes the original merge's files (\`git restore --source=<original merge> --staged --worktree .\`) and continues. Then each commit of \`git rev-list origin/${pr.baseRefName}..HEAD\` must have a header line starting with \`gpgsig\` in \`git cat-file commit <commit>\` (\`%G?\` prints \`N\` for a signature git cannot verify), and \`git diff --quiet <old head> HEAD\` must pass. Otherwise end an open rebase with \`git rebase --abort\`, push nothing more, give the cause as \`reason\` in the result file and end. Push with \`git push --force-with-lease=refs/heads/${branch}:<old head> origin HEAD:refs/heads/${branch}\`.`,
     ] : []),
     ...(threads.length ? [
-      `- Then, on each thread, write what you fixed or why you declined it to a file and reply with \`node ${THREADS_SCRIPT} reply ${pr.number} <comment> <file>\`, which adds the agent line. Resolve the threads with \`node ${THREADS_SCRIPT} resolve <thread>...\`.`,
+      `- Then, on each thread, write what you fixed or why you declined it to a file and reply with \`node ${THREADS_SCRIPT} reply ${pr.number} <comment> <file>\`, which adds the agent line. Resolve the threads with \`node ${THREADS_SCRIPT} resolve <thread>...\`. A thread whose finding needs the owner's decision: leave it unresolved and put the decision you need in \`question\` in the result file.`,
       `- Wait for the checks of your push with \`node ${WAIT_SCRIPT} ${pr.number} -R ${repo}\`, which prints only the failed checks, and end once they are green. A check that turns red: give its name as \`reason\` in the result file and end; the watcher follows it up.`,
     ] : []),
     `- End each comment you post with an empty line and \`${AGENT_LINE}\`. Do not post a follow-up count: the watcher did.`,
@@ -653,13 +683,22 @@ const RATE_WAIT = 60_000;
 const RATE_WAIT_MAX = 60 * 60_000;
 
 // gh calls through run that, after a rate limit, make no GitHub call until the wait has passed; log gets one line per limit, and
-// paused() says whether the wait still runs. A call that succeeds resets the wait.
+// paused() says whether the wait still runs, why() why: after a rate limit, or to keep the budget, which hold(at) sets until at and
+// says whether it moved the end. A call that succeeds resets the wait.
 export function rateGate<A extends unknown[]>(run: (...args: A) => string, log: (line: string) => void, now: () => number = Date.now) {
   let until = 0;
   let wait = RATE_WAIT;
+  let reason = 'after a rate limit';
   const paused = () => now() < until;
+  const why = () => reason;
+  const hold = (at: number) => {
+    if (at <= until) return false;
+    until = at;
+    reason = 'to keep the GitHub budget';
+    return true;
+  };
   const call = (...args: A) => {
-    if (paused()) throw new Error(`GitHub calls paused until ${new Date(until).toISOString()} after a rate limit`);
+    if (paused()) throw new Error(`GitHub calls paused until ${new Date(until).toISOString()} ${reason}`);
     try {
       const out = run(...args);
       wait = RATE_WAIT;
@@ -667,12 +706,13 @@ export function rateGate<A extends unknown[]>(run: (...args: A) => string, log: 
     } catch (e) {
       const first = String((e as { stderr?: unknown }).stderr || (e as Error).message).trim().split('\n')[0] ?? '';
       if (RATE_LIMIT.test(first)) {
-        until = now() + wait;
+        until = Math.max(until, now() + wait);
+        reason = 'after a rate limit';
         wait = Math.min(wait * 2, RATE_WAIT_MAX);
         log(`GitHub rate limit (${first}): no GitHub call until ${new Date(until).toISOString()}`);
       }
       throw e;
     }
   };
-  return Object.assign(call, { paused });
+  return Object.assign(call, { paused, why, hold });
 }

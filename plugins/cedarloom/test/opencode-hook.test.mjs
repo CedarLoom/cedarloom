@@ -76,14 +76,14 @@ test('opencode shim: --away 2h refuses the question tool and adds the away line 
   assert.equal(await context(), here);
 });
 
-test('opencode shim: a question switch that fails refuses the call, as in Claude Code', async () => {
+test('opencode shim: a question switch or guard that fails refuses the call, as in Claude Code', async () => {
   machineConfig();
   const { call } = await plugin();
   const path = process.env.PATH;
   process.env.PATH = '';
   try {
     await assert.rejects(call('question', { questions: [] }));
-    await call('shell', { command: 'gh pr merge 1' });
+    await assert.rejects(call('shell', { command: 'echo hi' }), /github-guard\.mts failed/);
   } finally {
     process.env.PATH = path;
   }

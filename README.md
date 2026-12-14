@@ -47,7 +47,7 @@ At the end you get a short report: each check Claude ran and its result.
 The plugin also changes two things in every session:
 
 - Claude gets a short set of [working rules](plugins/cedarloom/instructions/global.md). One example: make the smallest change that does the whole task. For the full simplicity rules, add the [ponytail](https://github.com/DietrichGebert/ponytail) plugin as a companion.
-- Claude Code does not merge pull requests, publish releases, change repository settings or print your GitHub token with `gh`. You do those yourself on GitHub; the one exception is the optional watcher, which merges only where your user config allows. A hook (a check that runs before each command) refuses the `gh` commands it recognizes and lets through any it cannot read, so also protect your main branch and release tags on GitHub ([details](docs/plugins.md#github-guard)).
+- Claude Code does not merge pull requests, publish releases, change repository settings or print your GitHub token with `gh` or `git credential`. You do those yourself on GitHub; the one exception is the optional watcher, which merges only where your user config allows. A hook (a check that runs before each command) refuses the `gh` and `git` commands it recognizes and lets through any it cannot read (one too long to read it refuses), so also protect your main branch and release tags on GitHub ([details](docs/plugins.md#github-guard)).
 
 ## Useful commands
 
@@ -85,7 +85,7 @@ How an issue moves, step by step: [Lifecycle](https://cedarloom.github.io/cedarl
 
 If something fails:
 
-- Node.js older than 22.18.0: the plugin scripts exit with `ERR_UNKNOWN_FILE_EXTENSION`. The question tool and plan mode stay refused, and the GitHub guard checks nothing.
+- Node.js older than 22.18.0: the plugin scripts exit with `ERR_UNKNOWN_FILE_EXTENSION`. The question tool, plan mode and every shell call stay refused (in Codex and Antigravity the shell calls go ahead unchecked by the GitHub guard).
 - Node.js 23.6.0 to 24.2.x runs the scripts but is not supported: it prints an extra two-line `ExperimentalWarning` before each error.
 - Node.js does not run these files from a path that contains a `node_modules` folder, so keep the plugin out of one.
 

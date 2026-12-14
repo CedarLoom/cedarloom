@@ -20,3 +20,17 @@ export function checkStates(rollup) {
   }
   return [...newest.values()].map((c) => ({ name: c.context ?? c.name, state: stateOf(c), conclusion: c.conclusion ?? c.state }));
 }
+
+// The checks of rollup that repo's own GitHub Actions runs report: a fork pull request at the same commit starts runs in repo whose head
+// repository is the fork, and those are left out. headOf(run id) gives a run's head repository, null while it cannot be read: such a run
+// counts as pending. An Actions check that names no run is no fork's (a fork's token cannot create checks) and stays as GitHub reports it.
+export function ownChecks(rollup, repo, headOf) {
+  return (rollup ?? []).flatMap((c) => {
+    if (!c.workflowName) return [c];
+    const id = /\/actions\/runs\/(\d+)\//.exec(c.detailsUrl ?? '')?.[1];
+    if (id === undefined) return [c];
+    const head = headOf(Number(id));
+    if (head === null) return [{ ...c, status: 'IN_PROGRESS', conclusion: null }];
+    return head.toLowerCase() === repo.toLowerCase() ? [c] : [];
+  });
+}

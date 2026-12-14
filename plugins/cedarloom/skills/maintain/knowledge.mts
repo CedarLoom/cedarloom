@@ -7,7 +7,7 @@ import { createHash } from 'node:crypto';
 import { appendFileSync, chmodSync, closeSync, constants, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, posix, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { GIT, NO_FSMONITOR, gitOptions } from '../audit/token-budget.mts';
+import { GIT, NO_FSMONITOR, gitOptions, trackedAt } from '../audit/token-budget.mts';
 
 const KINDS = ['verdicts', 'tests', 'architecture', 'tools', 'questions', 'coverage', 'baseline'];
 const VERDICTS: unknown[] = ['open', 'approved', 'fixed', 'kept', 'rejected', 'issue'];
@@ -90,13 +90,15 @@ const nonEmpty = (v: unknown): v is string => typeof v === 'string' && v.trim() 
 // A stored path names a file or folder inside the repository: relative, with / separators, no .. segment, no trailing / and not . (the whole repository is tree).
 const insidePath = (p: unknown) => nonEmpty(p) && p !== '.' && !p.startsWith('/') && !p.endsWith('/') && !p.includes('\\') && !p.split('/').includes('..') && posix.normalize(p) === p;
 
-// A link in the base's path would let a write or a later delete of the folder leave the repository.
-function refuseLinks(root: string) {
+// A link in the base's path would let a write or a later delete of the folder leave the repository; a tracked base, or a submodule at .cedarloom, holds entries the repository chose, not this machine's passes.
+function refuseShared(root: string) {
   for (const rel of ['.cedarloom', BASE, ...KINDS.map((k) => `${BASE}/${k}.json`)]) {
     let link = false;
     try { link = lstatSync(join(root, rel)).isSymbolicLink(); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; }
     if (link) throw new Refused(`${rel} is a link`);
   }
+  const hit = trackedAt(root, BASE);
+  if (hit) throw new Refused(`${hit} is tracked`);
 }
 
 // The reason a verdict cannot stand, or '' when its fields are complete.
@@ -157,7 +159,7 @@ function staleness(root: string, kind: string, e: Stored, tree: string, isClean:
 }
 
 export function readBase(root: string, now: Date) {
-  refuseLinks(root);
+  refuseShared(root);
   const tree = git(root, 'rev-parse', 'HEAD^{tree}');
   const isClean = clean(root);
   const out: { reuse: Record<string, Stored[]>; recheck: Record<string, { id: string | null; why: string }[]>; ignored: string[] } = { reuse: {}, recheck: {}, ignored: [] };
@@ -272,8 +274,7 @@ export function writeBase(root: string, input: unknown, now: Date) {
     if (!KINDS.includes(kind)) throw new BadInput(`unknown kind ${kind}; kinds: ${KINDS.join(', ')}`);
     if (!Array.isArray(list)) throw new BadInput(`${kind} must be a list of entries`);
   }
-  refuseLinks(root);
-  if (git(root, 'ls-files', '--', BASE)) throw new Refused(`${BASE} holds tracked files`);
+  refuseShared(root);
   const context = { commit: git(root, 'rev-parse', 'HEAD'), tree: git(root, 'rev-parse', 'HEAD^{tree}'), isClean: clean(root), date: now.toISOString().slice(0, 10) };
   // Every entry is checked before the first write, so bad input changes nothing.
   const incoming = Object.fromEntries(Object.entries(input).map(([kind, list]) => [kind, (list as Input[]).map((e) => stored(root, kind, e, context))]));

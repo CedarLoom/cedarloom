@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { adoptRed, brief, changedOwners, codeOwners, countLine, decide, greenWait, infraReruns, infrastructure, questionComment, rateGate, redBrief, reruns, stepLog, releaseComment, requests, reviewers, rulesetTeams, sensitiveFiles, sessionEnd, staleSession, wantsReview, watchable, weakenedTests, workerEnd } from '../watcher/watch.mts';
+import { adoptRed, brief, capDefault, changedOwners, codeOwners, countLine, decide, greenWait, infraReruns, infrastructure, pace, questionComment, rateGate, redBrief, reruns, stepLog, releaseComment, requests, reviewers, rulesetTeams, sensitiveFiles, sessionEnd, staleSession, wantsReview, watchable, weakenedTests, workerEnd } from '../watcher/watch.mts';
 
 const HEAD = 'a'.repeat(40);
 const AGENT = '\n\n<!-- cedarloom: agent -->';
@@ -38,14 +38,14 @@ test('watch: the merge gate merges a green, clean pull request with merge on, an
   assert.equal(decide(pr({ ...red, author: { login: 'app/rabbit' } }), ctx({ self: 'other' })).action, 'follow-up');
   assert.equal(decide(pr({ ...red, author: { login: 'lead' } }), ctx({ self: 'other', codeOwners: ['Lead'] })).action, 'follow-up');
   assert.deepEqual(codeOwners('# owners\n*  @Lead  @acme/core  dev@example.com\n/docs/ @writer # docs\n'), { logins: ['lead', 'writer'], teams: [['acme', 'core']] });
-  assert.deepEqual(sensitiveFiles(['src/a.ts', 'README.md'], []), []);
+  assert.deepEqual(sensitiveFiles(['src/a.ts', 'README.md'], [], []), []);
   assert.deepEqual(
-    sensitiveFiles(['src/a.ts', '.github/workflows/ci.yml', 'pkg/AGENTS.md', 'cedarloom.json', 'infra/main.tf', 'docker-compose.yml', 'src/.Claude/settings.json'], ['infra']),
-    ['.github/workflows/ci.yml', 'pkg/AGENTS.md', 'cedarloom.json', 'infra/main.tf', 'docker-compose.yml', 'src/.Claude/settings.json'],
+    sensitiveFiles(['src/a.ts', '.github/workflows/ci.yml', 'pkg/AGENTS.md', 'cedarloom.json', 'infra/main.tf', 'docker-compose.yml', 'src/.Claude/settings.json'], ['infra'], []),
+    ['.github/workflows/ci.yml', 'cedarloom.json', 'infra/main.tf', 'docker-compose.yml', 'src/.Claude/settings.json'],
   );
-  assert.deepEqual(sensitiveFiles(['plugins/cedarloom/pipeline/gate.mts', 'src/pipeline/x.ts', 'plugins/cedarloom/watcher/order.mts'], []), ['plugins/cedarloom/pipeline/gate.mts']);
+  assert.deepEqual(sensitiveFiles(['plugins/cedarloom/pipeline/gate.mts', 'src/pipeline/x.ts', 'plugins/cedarloom/watcher/order.mts'], [], []), ['plugins/cedarloom/pipeline/gate.mts']);
   const decision = ['plugins/cedarloom/watcher/policy.mjs', 'plugins/cedarloom/watcher/merge-checks.mjs', 'plugins/cedarloom/watcher/merge.mjs', 'plugins/cedarloom/watcher/delete-branch.mjs', 'plugins/cedarloom/watcher/ready.mts', 'plugins/cedarloom/pipeline/precheck.mjs', 'plugins/cedarloom/pipeline/thread.mjs'];
-  assert.deepEqual(sensitiveFiles(decision, []), decision);
+  assert.deepEqual(sensitiveFiles(decision, [], []), decision);
 });
 
 test('watch: a head first seen green merges once it is still green 3 minutes later, and a new head starts the wait again', () => {
@@ -61,15 +61,17 @@ test('watch: a head first seen green merges once it is still green 3 minutes lat
   assert.deepEqual(greenWait(still.green, 'b', 300_000), { merges: true, green: { head: 'b', since: 120_000 } });
 });
 
-test('watch: a deleted test file and an added .skip( in one weaken tests, an added test and a deleted source file do not', () => {
-  const diff = [
-    'diff --git a/src/old.mjs b/src/old.mjs', 'deleted file mode 100644', 'index 587be6b..0000000', '--- a/src/old.mjs', '+++ /dev/null', '@@ -1 +0,0 @@', '-x',
-    'diff --git a/test/a.test.mjs b/test/a.test.mjs', 'index 0f7623e..27b7acd 100644', '--- a/test/a.test.mjs', '+++ b/test/a.test.mjs', "@@ -1,0 +2,2 @@ it('a', () => {});", "+it.skip('b', () => {});", "+it('c', () => {});",
-    'diff --git a/test/gone.test.mjs b/test/gone.test.mjs', 'deleted file mode 100644', 'index 975fbec..0000000', '--- a/test/gone.test.mjs', '+++ /dev/null', '@@ -1 +0,0 @@', '-y',
-    'diff --git "a/test/q\\"x.test.js" "b/test/q\\"x.test.js"', 'deleted file mode 100644', 'index 587be6b..0000000', '--- "a/test/q\\"x.test.js"', '+++ /dev/null', '@@ -1 +0,0 @@', '-x',
-    '',
-  ].join('\n');
-  assert.deepEqual(weakenedTests(diff), ['test/a.test.mjs adds .skip(', 'test/gone.test.mjs deleted', 'test/q"x.test.js deleted']);
+test('watch: a removed or renamed test file, an added .skip(, a test file without a patch and one renamed from no test weaken tests, an added test and a removed source file do not', () => {
+  const files = [
+    { filename: 'src/old.mjs', status: 'removed', additions: 0, patch: '@@ -1 +0,0 @@\n-x' },
+    { filename: 'test/a.test.mjs', status: 'modified', additions: 2, patch: "@@ -1,0 +2,2 @@ it('a', () => {});\n+it.skip('b', () => {});\n+it('c', () => {});" },
+    { filename: 'test/gone.test.mjs', status: 'removed', additions: 0 },
+    { filename: 'src/moved.mjs', previous_filename: 'test/moved.test.mjs', status: 'renamed', additions: 0 },
+    { filename: 'test/bin.test.mjs', status: 'modified', additions: 0 },
+    { filename: 'test/x.test.mjs', previous_filename: 'src/x.mjs', status: 'renamed', additions: 0, patch: '@@ -1 +1 @@\n-a\n+b' },
+    { filename: 'test/new.test.mjs', status: 'added', additions: 1, patch: "@@ -0,0 +1 @@\n+it('d', () => {});" },
+  ];
+  assert.deepEqual(weakenedTests(files), ['test/a.test.mjs adds .skip(', 'test/gone.test.mjs deleted', 'test/moved.test.mjs deleted', 'test/bin.test.mjs has no patch on GitHub', 'test/x.test.mjs renamed from src/x.mjs']);
 });
 
 test('watch: a pull request that would merge waits while the default branch is red, but the watcher\'s own fix of it, and merges when it is not', () => {
@@ -97,7 +99,7 @@ test('watch: a pull request that would merge waits while the default branch is r
 });
 
 test('watch: adoptRed picks a green pull request by self or a code owner whose head contains the red commit, and drops it on failure', () => {
-  const opt = (over = {}) => ({ base: 'main', self: 'me', codeOwners: ['Lead'], contains: (p) => p.headRefOid === HEAD, ...over });
+  const opt = (over = {}) => ({ base: 'main', self: 'me', codeOwners: ['Lead'], contains: (p) => p.headRefOid === HEAD, own: (p) => p.statusCheckRollup, ...over });
   const pending = { statusCheckRollup: [{ name: 'checks', workflowName: 'ci', status: 'IN_PROGRESS', conclusion: null, startedAt: '2026-12-01T10:01:00Z' }] };
   // Disqualified: wrong base, draft, fork, release-please, non-owner/bot author, missing/pending/red checks, head without red commit.
   for (const bad of [
@@ -117,6 +119,8 @@ test('watch: adoptRed picks a green pull request by self or a code owner whose h
   const owner = pr({ number: 11, author: { login: 'lead' } });
   assert.equal(adoptRed([own], opt())?.number, 10);
   assert.equal(adoptRed([owner], opt())?.number, 11);
+  // Only the repository's own runs count: a green rollup whose own runs failed is not adopted.
+  assert.equal(adoptRed([own], opt({ own: () => red.statusCheckRollup })), null);
   // Already adopted stays adopted while checks are pending on a head containing the red commit, and drops on failure, draft or close.
   assert.equal(adoptRed([pr({ number: 11, ...pending }), own], opt({ current: 11 }))?.number, 11);
   assert.equal(adoptRed([pr({ number: 11, ...red }), own], opt({ current: 11 }))?.number, 10);
@@ -150,6 +154,27 @@ test('watch: a needs-owner pull request gets a review bot thread follow-up, unle
   assert.deepEqual(d.reasons, ['1 unresolved review thread(s) at abc']);
   const question = say('me', 'OWNER', `${questionComment('Which name?')}${AGENT}`, '2026-12-01T10:00:00Z');
   assert.equal(decide(owned, ctx({ ...c, texts: [question], resume: true, needsOwner: { labelled: '2026-12-01T10:00:01Z', unlabelled: null } })).action, 'skip');
+});
+
+test('watch: ownerAsk balanced takes the default for a capped worker\'s pull request and answered review bot threads; strict asks the owner', () => {
+  // A worker stopped at its usage cap: needs-owner at strict, none at balanced and auto while no check is red.
+  const pending = { statusCheckRollup: [{ ...run('checks', null), status: 'IN_PROGRESS' }] };
+  assert.equal(capDefault('strict', pr()), false);
+  for (const ask of ['balanced', 'auto']) {
+    for (const over of [{}, pending, { mergeStateStatus: 'BLOCKED' }]) assert.equal(capDefault(ask, pr(over)), true, JSON.stringify({ ask, over }));
+    for (const over of [red, { labels: [{ name: 'needs-owner' }] }]) assert.equal(capDefault(ask, pr(over)), false, JSON.stringify({ ask, over }));
+  }
+  // Review bot threads a follow-up answered at this head: resolved once at balanced, the owner's at strict, when one is unanswered,
+  // or once resolved at this head before.
+  const blocked = pr({ mergeStateStatus: 'BLOCKED', reviewDecision: '' });
+  const thread = (answeredBy) => ({ id: 'PRRT_1', comment: '41', bot: true, author: 'rabbit[bot]', path: 'src/a.ts', url: 'https://github.com/o/r/pull/7#discussion_r1', body: 'handle null', answeredBy });
+  const count = say('me', 'OWNER', `CedarLoom follow-up 1 of 6 at ${HEAD}: 1 unresolved review thread(s) at ${HEAD}. A worker is on it.${AGENT}`, '2026-12-01T10:00:00Z');
+  const resolved = decide(blocked, ctx({ texts: [count], threads: () => [thread('me')], ownerAsk: 'balanced' }));
+  assert.deepEqual([resolved.action, resolved.threads], ['resolve', ['PRRT_1']]);
+  assert.equal(decide(blocked, ctx({ texts: [count], threads: () => [thread('me')], ownerAsk: 'strict' })).action, 'needs-owner');
+  assert.equal(decide(blocked, ctx({ texts: [count], threads: () => [thread(null)], ownerAsk: 'balanced' })).action, 'needs-owner');
+  const once = say('me', 'OWNER', `${resolved.comment}${AGENT}`, '2026-12-01T11:00:00Z');
+  assert.equal(decide(blocked, ctx({ texts: [count, once], threads: () => [thread('me')], ownerAsk: 'balanced' })).action, 'needs-owner');
 });
 
 test('watch: the watcher\'s needs-owner for review threads waits on open threads and stays under a change request or a later label', () => {
@@ -488,6 +513,34 @@ test('watch: a failed job whose runner log says no runner took it is rerun in pl
   const d = { n: 1, reasons: ['CI red: unit'], failed: ['unit'], texts: [] };
   assert.deepEqual(reruns(d, [run('2026-12-07T15:53:58Z ##[error]The job was not acquired by Runner of type hosted even after multiple attempts')]).map((r) => r.id), [9]);
   assert.deepEqual(reruns(d, [run('2026-12-07T15:53:58Z expected 2, got 3')]), []);
+});
+
+test('watcher rate gate: hold stops every GitHub call until its time and names the budget; a rate limit after it names the limit', () => {
+  let clock = Date.parse('2026-12-13T21:00:00Z');
+  const call = rateGate((name) => {
+    if (name === 'limited') throw Object.assign(new Error('failed'), { stderr: 'gh: API rate limit already exceeded for user ID 1. (HTTP 403)' });
+    return 'ok';
+  }, () => {}, () => clock);
+  assert.equal(call.hold(clock + 600_000), true);
+  assert.throws(() => call('a'), /^Error: GitHub calls paused until 2026-12-13T21:10:00.000Z to keep the GitHub budget$/);
+  clock += 600_000;
+  assert.equal(call('b'), 'ok');
+  assert.throws(() => call('limited'));
+  assert.equal(call.hold(clock + 30_000), false);
+  assert.equal(call.why(), 'after a rate limit');
+});
+
+test('watcher pace stretches the poll as a GitHub budget runs short, and waits for the reset with nothing above the reserve', () => {
+  const now = Date.parse('2026-12-13T21:00:00Z');
+  const hour = { limit: 5000, reset: now + 60 * 60_000 };
+  // 20 polls left at 3 minutes: 4,500 above the reserve covers 60 points a poll, so the poll stays at 3 minutes.
+  assert.equal(pace([{ ...hour, remaining: 5000, spent: 60 }, { ...hour, remaining: 4000, spent: 10 }], now), 180_000);
+  // 900 above the reserve at 90 points a poll lasts 10 polls: 6 minutes apart.
+  assert.equal(pace([{ ...hour, remaining: 1400, spent: 90 }], now), 360_000);
+  // At or below the reserve: until the reset, 60 minutes.
+  assert.equal(pace([{ ...hour, remaining: 500, spent: 1 }], now), 3_600_000);
+  // A reset already past, or no spend, keeps 3 minutes.
+  assert.equal(pace([{ ...hour, reset: now - 1, remaining: 0, spent: 90 }, { ...hour, remaining: 600, spent: 0 }], now), 180_000);
 });
 
 test('watcher rate gate: a GitHub rate limit stops every GitHub call for a minute, doubled per limit in a row, and logs it once', () => {

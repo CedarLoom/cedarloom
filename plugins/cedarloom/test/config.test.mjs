@@ -475,6 +475,20 @@ test('config: a project config may set priority to high, normal or low, and noth
   assert.throws(() => priority({ priority: 'urgent' }), /cedarloom\.json: priority: must be one of high, normal, low/);
 });
 
+test('config: ownerAsk only tightens: the watch entry sets it, else its owner, else strict, and a project config only makes it stricter', () => {
+  const ask = (user, project) => resolveConfig({ ...setup({ user, project }), repo: 'owner/repo' }).ownerAsk;
+  const owner = (o, r) => ({ watch: { owners: { owner: { ...o, repos: { 'owner/repo': r } } } } });
+  assert.equal(ask(undefined, undefined), 'strict');
+  assert.equal(ask(undefined, { ownerAsk: 'auto' }), 'strict');
+  assert.equal(ask(owner({ ownerAsk: 'balanced' }, {}), undefined), 'balanced');
+  assert.equal(ask(owner({ ownerAsk: 'strict' }, { ownerAsk: 'auto' }), { ownerAsk: 'balanced' }), 'balanced');
+  assert.equal(ask(owner({}, { ownerAsk: 'balanced' }), { ownerAsk: 'auto' }), 'balanced');
+  assert.equal(ask(owner({}, { ownerAsk: 'balanced' }), { ownerAsk: 'strict' }), 'strict');
+  assert.equal(resolveConfig(setup({ project: { ownerAsk: 'strict' } })).ownerAsk, null);
+  assert.throws(() => ask(undefined, { ownerAsk: 'loose' }), /cedarloom\.json: ownerAsk: must be one of strict, balanced, auto/);
+  assert.throws(() => ask({ watch: { repos: { 'owner/repo': { ownerAsk: 'autonomous' } } } }), /watch\.repos\["owner\/repo"\]\.ownerAsk: must be one of strict, balanced, auto/);
+});
+
 test('config: the owner/repo of a remote URL on gh\'s host as gh reads it', () => {
   for (const [url, repo, host] of [
     ['https://github.com/owner/repo.git', 'owner/repo'],
