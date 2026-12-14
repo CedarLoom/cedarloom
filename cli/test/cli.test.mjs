@@ -375,7 +375,8 @@ esac
   const pause = new Int32Array(new SharedArrayBuffer(4));
   for (const end = Date.now() + 60_000; Date.now() < end && !readFileSync(counts, 'utf8');) Atomics.wait(pause, 0, 0, 200);
   assert.equal(todo('statusline').stdout, line);
-  // A step not read leaves the earlier counts.
+  // Counts older than 5 minutes are read again; a step not read leaves the earlier counts.
+  writeFileSync(counts, JSON.stringify({ ...JSON.parse(readFileSync(counts, 'utf8')), at: new Date(Date.now() - 10 * 60_000).toISOString() }));
   writeFileSync(join(home, 'offline'), '');
   assert.equal(todo('status').status, 1);
   assert.equal(todo('statusline').stdout, line);
@@ -397,6 +398,19 @@ esac
   assert.equal(second.status, 0, second.stdout);
   assert.ok(!existsSync(join(home, 'merge')));
   assert.ok(!second.stdout.includes('pull/2'), second.stdout);
+});
+
+test('cli: status prints the stored counts while they are fresh, with a gh that fails every call', () => {
+  const { home, cli } = setup(JSON.stringify({ watch: { repos: { 'o/r': { path: '/tmp/o-r' } } } }));
+  const bin = join(home, 'bin');
+  mkdirSync(bin);
+  writeFileSync(join(bin, 'gh'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
+  const counts = join(home, 'state', 'cedarloom', 'watcher', 'status-line.json');
+  mkdirSync(dirname(counts), { recursive: true });
+  writeFileSync(counts, JSON.stringify({ at: new Date().toISOString(), running: 2, steps: 7, next: 'o/r#5' }));
+  const status = cli.env({ PATH: `${bin}:/usr/bin:/bin` })('status');
+  assert.equal(status.status, 0, status.stderr);
+  assert.equal(status.stdout.split('\n')[0], 'cedarloom: 2 running, 7 owner steps, next o/r#5');
 });
 
 test('cli: todo names the unmet ruleset rule and the unresolved review threads of a blocked needs-owner pull request', () => {

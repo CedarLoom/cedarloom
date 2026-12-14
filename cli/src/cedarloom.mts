@@ -696,9 +696,22 @@ function summaryLine() {
   process.stdout.write(line.stdout);
 }
 
+// The stored count line while its counts are younger than STATUS_TTL by their own time, not the file's, which statusline moves when
+// it starts a refresh; false when they are older, missing or not printed.
+function storedLine(): boolean {
+  let at = NaN;
+  try { at = Date.parse((JSON.parse(readFileSync(statusFile(), 'utf8')) as { at?: string }).at ?? ''); } catch { return false; }
+  const age = Date.now() - at;
+  if (!(age >= 0 && age < STATUS_TTL)) return false;
+  const line = statusPrint([]);
+  if (line.status !== 0) return false;
+  process.stdout.write(line.stdout);
+  return true;
+}
+
 function status() {
   const s = watcher('status');
-  try { summaryLine(); } catch (e) { warn(`count line: ${(e as Error).message}`); }
+  try { if (!storedLine()) summaryLine(); } catch (e) { warn(`count line: ${(e as Error).message}`); }
   console.log(s['running'] ? `watcher: running, process ${s['pid']}` : 'watcher: not running');
   // Absent before a first start; null after a SIGKILL or a power loss.
   if ('ended' in s) console.log(`last end: ${s['ended'] ?? 'not logged'}`);
