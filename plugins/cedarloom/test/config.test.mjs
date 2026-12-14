@@ -351,12 +351,12 @@ test('config: merge is on only where the owner turns it on and no layer turns it
   assert.deepEqual(resolveConfig(setup({ user: { watch: { paused: ['owner/repo'] } } })).watch.paused, ['owner/repo']);
   assert.equal(resolveConfig(setup()).maxWorkers, 'auto');
   assert.equal(resolveConfig(setup()).workerPermissionMode, 'auto');
-  assert.equal(resolveConfig(setup()).runtime, 'plain');
+  assert.equal(resolveConfig(setup()).session, 'plain');
   assert.equal(resolveConfig(setup()).terminalCommand, null);
-  // A missing adapter file is the runtime's error, not the config's.
-  const adapter = join(tmpdir(), 'no-such-adapter.mts');
-  assert.equal(resolveConfig(setup({ user: { runtime: adapter } })).runtime, adapter);
-  assert.equal(resolveConfig(setup({ user: { runtime: 'herdr' } })).runtime, 'herdr');
+  // A missing provider file is the provider's error, not the config's.
+  const provider = join(tmpdir(), 'no-such-provider.mts');
+  assert.equal(resolveConfig(setup({ user: { session: provider } })).session, provider);
+  assert.equal(resolveConfig(setup({ user: { session: 'orca' } })).session, 'orca');
   assert.equal(resolveConfig(setup()).resumeOnReply, true);
   assert.equal(resolveConfig({ ...setup({ user: { resumeOnReply: true }, project: { resumeOnReply: false } }), repo: 'owner/repo' }).resumeOnReply, false);
 
@@ -367,8 +367,9 @@ test('config: merge is on only where the owner turns it on and no layer turns it
     [{ project: { workerPermissionMode: 'bypassPermissions' } }, /cedarloom\.json: workerPermissionMode: user-only/],
     [{ user: local({ workerPermissionMode: 'bypassPermissions' }) }, /repos\["owner\/repo"\]\.workerPermissionMode: unknown key/],
     [{ user: { workerPermissionMode: 'plan' } }, /cedarloom\.json: workerPermissionMode: must be one of default, acceptEdits, auto, dontAsk, bypassPermissions/],
-    [{ project: { runtime: 'terminal' } }, /cedarloom\.json: runtime: user-only/],
-    [{ user: local({ runtime: 'terminal' }) }, /repos\["owner\/repo"\]\.runtime: unknown key/],
+    [{ project: { session: 'terminal' } }, /cedarloom\.json: session: user-only/],
+    [{ user: local({ session: 'terminal' }) }, /repos\["owner\/repo"\]\.session: unknown key/],
+    [{ user: { runtime: 'terminal' } }, /cedarloom\.json: runtime: unknown key, set session instead/],
     [{ project: { merge: 'yes' } }, /cedarloom\.json: merge: must be true or false/],
     [{ user: local({ merge: {} }) }, /repos\["owner\/repo"\]\.merge: must be true or false/],
     [{ project: { sensitivePaths: '.github' } }, /sensitivePaths: must be a list of paths from the repository root/],

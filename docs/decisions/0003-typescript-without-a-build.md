@@ -2,7 +2,7 @@
 
 ## Context
 
-The plugin's scripts run from a host's plugin cache: hooks before tool calls and at session start, the watcher, the adapters and the skill scripts. A host installs a plugin as its folder and runs `node` on these files. Users should need nothing beyond Node.js.
+The plugin's scripts run from a host's plugin cache: hooks before tool calls and at session start, the watcher, the providers and the skill scripts. A host installs a plugin as its folder and runs `node` on these files. Users should need nothing beyond Node.js.
 
 Types catch errors that tests miss. A build step would put a generated file between the reviewed source and the file a user runs.
 

@@ -11,7 +11,7 @@ import { isAbsolute, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { program } from '../../hooks/git-program.mts';
-import { byAgent } from '../../pipeline/thread.mjs';
+import { byAgent } from '../../watcher/thread.mjs';
 import { checkItem, filePlan, ghCli, items, plans, type Gh, type Item } from '../../plan.mts';
 import { sh } from '../../watcher/policy.mjs';
 import { publicProblem } from '../../watcher/analyze.mts';

@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync, renameSync, statfsSync, statSync, writeFileSync } from 'node:fs';
 import { availableParallelism, freemem, homedir, loadavg, totalmem } from 'node:os';
 import { isAbsolute, join } from 'node:path';
-import { jobContainers, stopContainers } from '../adapter/plain.mts';
+import { jobContainers, stopContainers } from '../providers/session/plain.mts';
 import { burn, nextUsageSamples, parseUsageSamples, snapshotOf, usageNumbers, usageTerms, type Burn, type Candidate, type Usage, type UsageSamples, type UsageTerm } from './account-usage.mts';
 import { readUsage, type Host, type HostUsage, type Lines } from './host-usage.mts';
 

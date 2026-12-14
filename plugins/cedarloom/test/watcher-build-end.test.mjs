@@ -35,9 +35,9 @@ chmodSync(join(bin, 'gh'), 0o755);
 process.env.PATH = `${bin}:${process.env.PATH}`;
 const { cycle, readPrFiles } = await import('../watcher/cedarloom.mts');
 
-// A fake runtime: each worker's status is the file status-<job>.json.
-const adapter = join(state, 'fake-adapter.mjs');
-writeFileSync(adapter, `import { readFileSync } from 'node:fs';
+// A fake session provider: each worker's status is the file status-<job>.json.
+const provider = join(state, 'fake-provider.mjs');
+writeFileSync(provider, `import { readFileSync } from 'node:fs';
 const [cmd, id] = process.argv.slice(2);
 if (cmd === 'stop') console.log(JSON.stringify({ job: id, stopped: true }));
 else console.log(readFileSync(${JSON.stringify(join(state, 'status-'))} + id + '.json', 'utf8'));
@@ -51,7 +51,7 @@ const run = () => {
   return readFileSync(calls, 'utf8');
 };
 // jobs.json with one build worker per issue, worker<n> on feat/<n>-x.
-const workers = (...issues) => writeFileSync(join(dir, 'jobs.json'), JSON.stringify(issues.map((n) => ({ job: `worker${n}`, runtime: adapter, repo: 'o/r', issue: n, ready: 'cl:ready', branch: `feat/${n}-x`, started: new Date(Date.now() - 60_000).toISOString() }))));
+const workers = (...issues) => writeFileSync(join(dir, 'jobs.json'), JSON.stringify(issues.map((n) => ({ job: `worker${n}`, sessionProvider: provider, repo: 'o/r', issue: n, ready: 'cl:ready', branch: `feat/${n}-x`, started: new Date(Date.now() - 60_000).toISOString() }))));
 
 test('watcher: an open pull request\'s changed files are read by its head', () => {
   const poll = { prFiles: new Map() };
@@ -98,7 +98,7 @@ test('watcher: at ownerAsk bypass a build worker that failed without a pull requ
   mkdirSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom'), { recursive: true });
   writeFileSync(user, JSON.stringify({ ownerAsk: 'bypass' }));
   try {
-    writeFileSync(join(dir, 'jobs.json'), JSON.stringify([6, 8].map((n) => ({ job: `worker${n}`, runtime: adapter, repo: 'o/r', issue: n, ready: 'cl:ready', branch: `feat/${n}-x`, started: new Date(Date.now() - 60_000).toISOString(), ...(n === 8 ? { queued: true } : {}) }))));
+    writeFileSync(join(dir, 'jobs.json'), JSON.stringify([6, 8].map((n) => ({ job: `worker${n}`, sessionProvider: provider, repo: 'o/r', issue: n, ready: 'cl:ready', branch: `feat/${n}-x`, started: new Date(Date.now() - 60_000).toISOString(), ...(n === 8 ? { queued: true } : {}) }))));
     for (const n of [6, 8]) status(`worker${n}`, { status: 'failed', branch: `feat/${n}-x`, result: { question: null, reason: 'The tests do not build.' } });
     const after = run();
     assert.doesNotMatch(after, /issues\/6\/labels -f labels\[\]=needs-owner/);
@@ -113,7 +113,7 @@ test('watcher: a build worker that reports its done checks passing gives its iss
   const on = 'c'.repeat(40);
   const done = { 11: on, 12: 'main', 13: 'd'.repeat(40), 14: on };
   const end = () => {
-    writeFileSync(join(dir, 'jobs.json'), JSON.stringify([11, 12, 13, 14].map((n) => ({ job: `worker${n}`, runtime: adapter, repo: 'o/r', issue: n, ready: 'cl:ready', branch: `feat/${n}-x`, started: new Date(Date.now() - 60_000).toISOString(), ...(n === 14 ? { queued: true } : {}) }))));
+    writeFileSync(join(dir, 'jobs.json'), JSON.stringify([11, 12, 13, 14].map((n) => ({ job: `worker${n}`, sessionProvider: provider, repo: 'o/r', issue: n, ready: 'cl:ready', branch: `feat/${n}-x`, started: new Date(Date.now() - 60_000).toISOString(), ...(n === 14 ? { queued: true } : {}) }))));
     for (const [n, sha] of Object.entries(done)) status(`worker${n}`, { status: 'done', branch: `feat/${n}-x`, result: { question: null, reason: null, done: sha } });
     return run();
   };

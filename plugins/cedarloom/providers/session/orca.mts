@@ -1,4 +1,4 @@
-// The Orca runtime adapter for CedarLoom (docs/runtime-adapters.md): runs one Claude Code, Codex or Antigravity worker per job in a worktree that Orca creates, as a terminal agent.
+// The Orca session provider for CedarLoom (docs/providers/orca.md): runs one Claude Code, Codex or Antigravity worker per job in a worktree that Orca creates, as a terminal agent.
 // Usage: node orca.mts start --repo <path> --branch <name> [--base <name>] --brief-file <path> --host <host> [--permission-mode <mode>] [--model <model>] [--effort <level>] [--plugins <JSON list>] | status <job> | nudge <job> | stop <job> | cleanup <job>
 // | continue <job> --host <host> [--permission-mode <mode>] [--model <model>] [--effort <level>] [--plugins <JSON list>] [--brief-file <path>]
 import { execFileSync } from 'node:child_process';
@@ -6,8 +6,8 @@ import { randomUUID } from 'node:crypto';
 import { appendFileSync, closeSync, constants, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
-import { refuseUntrustedHooks } from './codex-trust.mts';
-import { prompt as firstPrompt, refuseBranchHooks, workerOf, type Worker } from './hosts.mts';
+import { refuseUntrustedHooks } from '../../adapter/codex-trust.mts';
+import { prompt as firstPrompt, refuseBranchHooks, workerOf, type Worker } from '../../adapter/hosts.mts';
 import { continuedBrief, git, jobContainers, NUDGE, pluginsOf, program, readBrief, readResult, removeContainers, RESULT, stateDir, workerEnv, workerSettings, type Result } from './plain.mts';
 
 // nudged: nudge sent the worker its one nudge.
@@ -16,7 +16,7 @@ type Launch = { outcome?: { kind?: string; paneKey?: string }; receipt?: { detai
 type Terminal = { handle: string; tabId: string; leafId: string; agentIdentity?: string };
 
 const JOB_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-const jobsDir = () => stateDir('orca-adapter');
+const jobsDir = () => stateDir('session/orca');
 // A Claude Code worker's settings (workerSettings), in the worktree: Orca's agent launch takes no --settings, and Claude Code ranks
 // local settings above the user's and the project's.
 const SETTINGS = '.claude/settings.local.json';
@@ -245,7 +245,7 @@ function continueJob(id: string, argv: string[]) {
   const plugins = pluginsOf(values['plugins']);
   const brief = continuedBrief(values['brief-file'], join(jobsDir(), id, 'brief.md'));
   refuseBranchHooks(worker, old.worktree, dirname(git(old.worktree, 'rev-parse', '--path-format=absolute', '--git-common-dir')));
-  // A job of an earlier adapter version may predate the settings' exclude line.
+  // A job of an earlier provider version may predate the settings' exclude line.
   excludeFiles(old.repo);
   if (worker.host === 'claude') writeSettings(old.worktree, plugins);
   const open = workerTerminal(old);
@@ -280,7 +280,7 @@ function continueJob(id: string, argv: string[]) {
 
 const status = (id: string) => jobStatus(readJob(id));
 
-// The worker's one nudge (docs/runtime-adapters.md#command), for a status with nudge: true. It is recorded before it is sent, so that
+// The worker's one nudge (docs/providers/session.md#command), for a status with nudge: true. It is recorded before it is sent, so that
 // no later call sends another; --wait-submit returns once its turn started, or after 20 seconds. A send that fails throws.
 function nudge(id: string) {
   const job = readJob(id);

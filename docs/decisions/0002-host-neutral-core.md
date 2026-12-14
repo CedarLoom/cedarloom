@@ -1,8 +1,10 @@
 # 0002: A host-neutral core with runtime adapters
 
+Superseded by [0009](0009-providers-by-capability.md).
+
 ## Context
 
-CedarLoom serves four hosts: Claude Code, Codex, Antigravity and OpenCode. Their hook events, tool names, commands and agent formats differ ([Hosts](../plugins.md#hosts)). Workers can run in several runtimes: headless, in a terminal window, or in apps such as Orca, T3 Code, Herdr and Paseo.
+CedarLoom serves four hosts: Claude Code, Codex, Antigravity and OpenCode. Their hook events, tool names, commands and agent formats differ ([Hosts](../plugins.md#hosts)). Workers can run in several runtimes: headless, in a terminal window, or in an app such as Orca.
 
 The rules, the workflow and the watcher are the same work on every host and runtime. Code or text that names one host or runtime ties that part to it.
 
@@ -11,12 +13,12 @@ The rules, the workflow and the watcher are the same work on every host and runt
 The rules, skills, agents and hooks name no host and no runtime. Two thin layers hold the differences.
 
 - **Hosts.** The rules, skills, agents and hook scripts are the same on every host. Each host's differences live in its host notes, `hosts/<host>.md` (Claude Code: `hosts/claude-code.md`), which a session-start hook adds. The Claude Code files are the source; `host-files.mjs` writes the other hosts' files from them. The `Host-neutral text` check fails on a host's command prefix, tool or built-in command in the rules, skills, agents or hooks.
-- **Runtimes.** A runtime adapter is one command with `start`, `status`, `stop` and `cleanup`, and `continue` where it reports a `limit` end, each printing one JSON object ([Runtime adapters](../runtime-adapters.md)). The watcher reaches every runtime through [adapter/runtime.mts](../../plugins/cedarloom/adapter/runtime.mts). The rest of the plugin runs no adapter itself; it imports only shared helpers of `plain.mts`, such as `program`.
+- **Runtimes.** A runtime adapter is one command with `start`, `status`, `stop` and `cleanup`, and `continue` where it reports a `limit` end, each printing one JSON object ([Session providers](../providers/session.md)). The watcher reaches every runtime through [providers/session/run.mts](../../plugins/cedarloom/providers/session/run.mts). The rest of the plugin runs no adapter itself; it imports only shared helpers of `plain.mts`, such as `program`.
 
 ## Consequences
 
 - A new host needs host notes, generated host files and a run of the session features ([Supported hosts](../stack.md#supported-hosts)). The config loader's `HOSTS` list must name it, and the watcher's host lists must name it to run its workers and read its usage.
-- A new runtime needs one adapter that keeps the contract. A built-in adapter also joins `ADAPTERS` in `adapter/runtime.mts`, so the user config's `runtime` key can name it; the key can instead name the absolute path of an adapter outside the plugin.
+- A new runtime needs one adapter that keeps the contract. A built-in adapter also joins `PROVIDERS` in `providers/session/run.mts`, so the user config's `session` key can name it; the key can instead name the absolute path of an adapter outside the plugin.
 - A feature a host cannot support shows as "no" or "partial" in the hosts table and in its host notes. The rules, skills and hooks do not branch on the host.
 - Text for agents refers to "your host notes" instead of a command, tool or prefix.
 - Every adapter keeps to the contract's surface, even where its runtime offers more.

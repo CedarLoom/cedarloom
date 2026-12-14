@@ -8,9 +8,9 @@ import { fileURLToPath } from 'node:url';
 
 const WATCHER = fileURLToPath(new URL('../watcher/cedarloom.mts', import.meta.url));
 
-// Minimal runtime adapter script driven by job id prefix: live-* stops, done-* is already ended,
+// Minimal session provider script driven by job id prefix: live-* stops, done-* is already ended,
 // stuck-* refuses stop.
-const FAKE_ADAPTER = `import { exit } from 'node:process';
+const FAKE_PROVIDER = `import { exit } from 'node:process';
 const [cmd, id = ''] = process.argv.slice(2);
 if (cmd === 'status') {
   if (id.startsWith('live-')) { console.log(JSON.stringify({ job: id, status: 'running', branch: 'feat/2-live', result: null })); exit(0); }
@@ -20,7 +20,7 @@ if (cmd === 'status') {
 if (cmd === 'stop') {
   if (id.startsWith('live-')) { console.log(JSON.stringify({ job: id, stopped: true })); exit(0); }
   if (id.startsWith('done-')) { console.log(JSON.stringify({ job: id, stopped: false, reason: 'the worker is not running' })); exit(0); }
-  console.error('cannot stop thread in runtime');
+  console.error('cannot stop thread in its app');
   exit(2);
 }
 exit(2);
@@ -28,8 +28,8 @@ exit(2);
 
 function setup() {
   const root = mkdtempSync(join(tmpdir(), 'watcher-stop-'));
-  const adapter = join(root, 'fake-adapter.mjs');
-  writeFileSync(adapter, FAKE_ADAPTER);
+  const provider = join(root, 'fake-provider.mjs');
+  writeFileSync(provider, FAKE_PROVIDER);
   const state = join(root, 'state');
   const watcherDir = join(state, 'cedarloom', 'watcher');
   mkdirSync(watcherDir, { recursive: true });
@@ -38,24 +38,24 @@ function setup() {
     const r = spawnSync(process.execPath, [WATCHER, ...args], { env, encoding: 'utf8' });
     return { status: r.status, out: JSON.parse(r.stdout), stderr: r.stderr };
   };
-  return { adapter, watcherDir, run };
+  return { provider, watcherDir, run };
 }
 
 test('watcher stop: skips handled jobs with missing state, marks already-ended jobs ended without losing their result', () => {
-  const { adapter, watcherDir, run } = setup();
+  const { provider, watcherDir, run } = setup();
   const started = '2026-12-07T19:00:00.000Z';
   const jobsFile = join(watcherDir, 'jobs.json');
   writeFileSync(jobsFile, JSON.stringify([
-    // Already handled job whose plain-adapter/<id>/job.json does not exist.
-    { job: '00000000-0000-0000-0000-000000000001', runtime: 'plain', repo: 'o/r', branch: 'issue-1', issue: 1, started, handled: true },
+    // Already handled job whose session/plain/<id>/job.json does not exist.
+    { job: '00000000-0000-0000-0000-000000000001', sessionProvider: 'plain', repo: 'o/r', branch: 'issue-1', issue: 1, started, handled: true },
     // Unhandled worker that is still running.
-    { job: 'live-worker', runtime: adapter, repo: 'o/r', pr: 10, branch: 'feat/live', started, waited: [{ cause: 'owner', from: started }] },
+    { job: 'live-worker', sessionProvider: provider, repo: 'o/r', pr: 10, branch: 'feat/live', started, waited: [{ cause: 'owner', from: started }] },
     // Unhandled worker that finished on its own before stop.
-    { job: 'done-worker', runtime: adapter, repo: 'o/r', pr: 11, branch: 'feat/done', started, waited: [{ cause: 'owner', from: started }] },
+    { job: 'done-worker', sessionProvider: provider, repo: 'o/r', pr: 11, branch: 'feat/done', started, waited: [{ cause: 'owner', from: started }] },
     // Unhandled worker that already timed out before an earlier end finished handling it.
-    { job: 'done-late', runtime: adapter, repo: 'o/r', pr: 13, branch: 'feat/late', started, outOfTime: true },
+    { job: 'done-late', sessionProvider: provider, repo: 'o/r', pr: 13, branch: 'feat/late', started, outOfTime: true },
     // A build worker of a ready issue that is still running.
-    { job: 'live-build', runtime: adapter, repo: 'o/r', issue: 2, ready: 'cl:ready', branch: 'feat/2-live', started },
+    { job: 'live-build', sessionProvider: provider, repo: 'o/r', issue: 2, ready: 'cl:ready', branch: 'feat/2-live', started },
   ]));
 
   const stopped = run('stop');
@@ -99,15 +99,15 @@ test('watcher stop: skips handled jobs with missing state, marks already-ended j
 });
 
 test('watcher stop: keeps an unhandled worker that refuses stop in notStopped and running in list', () => {
-  const { adapter, watcherDir, run } = setup();
+  const { provider, watcherDir, run } = setup();
   const started = '2026-12-07T19:00:00.000Z';
   writeFileSync(join(watcherDir, 'jobs.json'), JSON.stringify([
-    { job: 'stuck-worker', runtime: adapter, repo: 'o/r', pr: 12, branch: 'feat/stuck', started },
+    { job: 'stuck-worker', sessionProvider: provider, repo: 'o/r', pr: 12, branch: 'feat/stuck', started },
   ]));
 
   const stopped = run('stop');
   assert.equal(stopped.status, 1);
-  assert.deepEqual(stopped.out.notStopped, [{ job: 'stuck-worker', repo: 'o/r', pr: 12, message: 'cannot stop thread in runtime' }]);
+  assert.deepEqual(stopped.out.notStopped, [{ job: 'stuck-worker', repo: 'o/r', pr: 12, message: 'cannot stop thread in its app' }]);
 
   const listed = run('list');
   assert.deepEqual(listed.out.map((j) => ({ job: j.job, status: j.status })), [{ job: 'stuck-worker', status: 'running' }]);

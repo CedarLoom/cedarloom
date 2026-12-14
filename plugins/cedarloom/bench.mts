@@ -25,7 +25,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { accountHash } from './account.mts';
 import { flags, workerOf } from './adapter/hosts.mts';
-import { CEDARLOOM, composeProject, git, program, workerEnv, workerSettings } from './adapter/plain.mts';
+import { CEDARLOOM, composeProject, git, program, workerEnv, workerSettings } from './providers/session/plain.mts';
 import { escaped } from './watcher/policy.mjs';
 import { ENTRY } from './watcher/queue.mts';
 import { firstTry, fold, medians, read, score, since as sinceOf, tasksFile } from './watcher/tasks.mts';

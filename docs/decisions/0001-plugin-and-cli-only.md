@@ -10,7 +10,7 @@ The supported hosts (Claude Code, Codex, Antigravity and OpenCode) already run s
 
 CedarLoom ships two things: the `cedarloom` plugin ([plugins/cedarloom](../../plugins/cedarloom)) and the `cedarloom` command ([cli](../../cli/README.md)).
 
-- The plugin holds the hooks, skills, agents, instructions, runtime adapters, watcher and pipeline. Each host loads it as a plugin.
+- The plugin holds the hooks, skills, agents, instructions, session providers and watcher. Each host loads it as a plugin.
 - The CLI starts and steers the watcher and edits the user config. It runs the installed plugin's scripts as child processes and imports no plugin code.
 - State lives in files under the XDG folders and on GitHub ([State](../architecture.md#state)). No running process holds state alone.
 - The watcher is a Node process under your supervisor. It runs no model and serves nothing.
@@ -19,8 +19,8 @@ CedarLoom ships two things: the `cedarloom` plugin ([plugins/cedarloom](../../pl
 
 - You install nothing beyond the plugin, the CLI and the tools of the [Requirements](../../README.md#requirements): Node.js, Git and the GitHub CLI. There is no server to host, no database to back up and no account to create.
 - A restarted watcher reads its files and GitHub and goes on.
-- You see and steer the work in the host's session view, in a terminal and on GitHub. CedarLoom serves no view of its own: the one page it writes, the `cedarloom report` chart page, is a static file that opens offline.
-- A feature that needs a view must fit a host, a terminal, GitHub or a static file, or it does not ship.
+- You see and steer the work in the host's session view, in a terminal and on GitHub. The plugin and the CLI serve no view and write no page.
+- A feature that needs a view must fit a host, a terminal or GitHub, or it does not ship.
 - The plugin and the CLI share one release ([Releasing](../releasing.md)).
 
 ## Rejected options

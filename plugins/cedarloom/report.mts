@@ -1,6 +1,6 @@
-// The usage report page: runs the usage scan and the mishap list as JSON and writes one HTML page with their charts, the chart
-// libraries and the data inlined, so it opens offline from the file.
-// Usage: node report.mts [--since <period>] [--host <host>] [--project <name>] [--hash-projects] [--json] | --help
+// The usage report's data: runs the usage scan and the mishap list as JSON and prints them with the watcher's tasks and held starts
+// as one JSON document.
+// Usage: node report.mts [--since <period>] [--host <host>] [--project <name>] [--hash-projects] | --help
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
@@ -8,20 +8,19 @@ import { homedir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { program } from './adapter/plain.mts';
+import { program } from './providers/session/plain.mts';
 import { hookSettings, resolveConfig, USAGE_REPO } from './skills/workflow/config.mts';
 import { holds } from './watcher/log.mts';
 import { fold, hoursToMerge, medians, read, rounds, score, shares, tokensKnown, total, type Shares, type Tokens } from './watcher/tasks.mts';
 
-const HELP = `Usage report page: charts of the usage scan, the mishap log and the watcher's tasks in \${XDG_STATE_HOME:-~/.local/state}/cedarloom/report.html.
+const HELP = `Usage report data: the usage scan, the mishap log, the watcher's tasks and held starts as one JSON document.
 
-node report.mts [--since <period>] [--host <host>] [--project <name>] [--hash-projects] [--json]
-  The options are those of scan.mts. --json prints the page's data as one JSON document, {"scan", "mishaps", "tasks", "held"}, and
-  writes no page. The page holds only what scan.mts --json and mishap.mts list --json print, the
-  watcher's finished tasks: per task its day, outcome, repository, score, hours to merge and from the ready label to the merge,
-  rounds to merge, phase shares, model, host, tokens per host and model, work class, issue and pull request; and the watcher
-  log's held starts per reason. The ready label's time comes from GitHub through gh, one read per merged issue, for at most
-  2 minutes; a failed read ends the reads. Each time read is kept in report-ready.json beside the page and not read again.`;
+node report.mts [--since <period>] [--host <host>] [--project <name>] [--hash-projects]
+  The options are those of scan.mts. It prints {"scan", "mishaps", "tasks", "held"}: only what scan.mts --json and
+  mishap.mts list --json print, the watcher's finished tasks: per task its day, outcome, repository, score, hours to merge
+  and from the ready label to the merge, rounds to merge, phase shares, model, host, tokens per host and model, work class,
+  issue and pull request; and the watcher log's held starts per reason. The ready label's time comes from GitHub through gh, one read per merged issue, for at most
+  2 minutes; a failed read ends the reads. Each time read is kept in report-ready.json in the state folder and not read again.`;
 
 const here = fileURLToPath(new URL('.', import.meta.url));
 // A repository name in lower case with --hash-projects: the first 12 hex digits of its SHA-256, as the scan hashes one.
@@ -41,16 +40,16 @@ function json(script: string, args: string[]): unknown {
   return JSON.parse(r.stdout);
 }
 
-// A finished task of the watcher on the page: the day of its end, whether it ended in the period before, its outcome, repository (null
+// A finished task of the watcher in the data: the day of its end, whether it ended in the period before, its outcome, repository (null
 // when it is no repository name, hashed as the scan hashes it with --hash-projects), score, hours to merge, rounds, phase shares, the
 // model and the host with its most tokens (the host of its first worker where no tokens are known), its tokens per host and model
 // (input, output and cache writes; null unless each worker's are known), hours from the ready label to the merge (lead), its work
-// class, issue and pull request; no other field reaches the page.
+// class, issue and pull request; no other field reaches the data.
 type Row = { day: string; before: boolean; outcome: string; repo: string | null; score: number; hours: number | null; lead: number | null; rounds: number; shares: Shares; model: string | null; host: string | null; tokens: Spent[] | null; work: 'issue' | 'fix' | 'follow-up'; issue: number | null; pr: number | null };
 type Spent = { host: string; model: string; tokens: number };
 // The time the issue last got its label before the merge, null without one, read within ms; throws when GitHub cannot be read in time.
 type ReadyAt = (repo: string, issue: number, merged: string, ms: number) => string | null;
-// The page's reads of the ready label: ready, for the tasks of host (all with undefined), until the time given by until (ms); known
+// The reads of the ready label: ready, for the tasks of host (all with undefined), until the time given by until (ms); known
 // holds the times read before, by repository, issue and merge time, and takes each new one.
 type Reads = { ready: ReadyAt; host: string | undefined; until: number; known: Map<string, string | null> };
 
@@ -83,7 +82,7 @@ const readyAt: ReadyAt = (repo, issue, merged, ms) => {
 const why = (e: unknown) => ((e as { stderr?: unknown }).stderr ? String((e as { stderr: unknown }).stderr).trim() : '').split('\n')[0] || (e instanceof Error ? e.message.split('\n')[0] : String(e));
 
 // The watcher's tasks (watcher/tasks.jsonl) that ended from the start of the period before since (an ISO time; as long as since to
-// now) to today, so the page compares the two; with since null, all, none before. reads gets a merged issue's ready label time, once
+// now) to today, so a view can compare the two; with since null, all, none before. reads gets a merged issue's ready label time, once
 // per task; after the first failed read and past its time, the lead is null, and a warning names the unread.
 function tasks(file: string, since: string | null, hash: boolean, reads: Reads): Row[] {
   const now = new Date().toISOString();
@@ -151,8 +150,8 @@ function readyTimes(file: string): Map<string, string | null> {
 
 function report(args: string[]) {
   // parseArgs refuses an unknown option before any scan runs; the values pass on to scan.mts as given.
-  const { values } = parseArgs({ args, options: { since: { type: 'string' }, host: { type: 'string' }, project: { type: 'string' }, 'hash-projects': { type: 'boolean' }, json: { type: 'boolean' } } });
-  const scan = json('scan.mts', ['--json', ...args.filter((a) => a !== '--json')]) as { since: string | null };
+  const { values } = parseArgs({ args, options: { since: { type: 'string' }, host: { type: 'string' }, project: { type: 'string' }, 'hash-projects': { type: 'boolean' } } });
+  const scan = json('scan.mts', ['--json', ...args]) as { since: string | null };
   const state = process.env['XDG_STATE_HOME'];
   const dir = join(state && isAbsolute(state) ? state : join(homedir(), '.local/state'), 'cedarloom');
   const readyFile = join(dir, 'report-ready.json');
@@ -167,23 +166,9 @@ function report(args: string[]) {
   }
   const mishaps = json('mishap.mts', ['list', '--json']) as { causes: { places: { repo: string | null }[] }[] };
   if (values['hash-projects']) for (const place of mishaps.causes.flatMap((c) => c.places)) place.repo &&= hashed(place.repo);
-  // --host keeps the tasks with their most tokens on that host, as the page's host pick does.
+  // --host keeps the tasks with their most tokens on that host.
   const data = JSON.stringify({ scan, mishaps, tasks: values.host === undefined ? rows : rows.filter((r) => r.host === values.host), held: held(join(dir, 'watcher', 'watcher.log'), scan.since) });
-  if (values.json) {
-    process.stdout.write(`${data}\n`);
-    return;
-  }
-  const file = join(dir, 'report.html');
-  const parts: Record<string, string> = {
-    '/*CHART*/': readFileSync(join(here, 'vendor/chart.umd.min.js'), 'utf8'),
-    '/*MATRIX*/': readFileSync(join(here, 'vendor/chartjs-chart-matrix.min.js'), 'utf8'),
-    // `<` escaped, so no value can end the script element it sits in.
-    '/*DATA*/': data.replaceAll('<', '\\u003c'),
-  };
-  const page = readFileSync(join(here, 'report.html'), 'utf8').replace(/\/\*(CHART|MATRIX|DATA)\*\//g, (marker) => parts[marker]!);
-  mkdirSync(dir, { recursive: true, mode: 0o700 });
-  writeFileSync(file, page);
-  console.log(file);
+  process.stdout.write(`${data}\n`);
 }
 
 const args = process.argv.slice(2);

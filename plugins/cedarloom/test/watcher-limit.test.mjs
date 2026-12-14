@@ -20,10 +20,10 @@ const calls = join(root, 'gh.log');
 writeFileSync(calls, '');
 writeFileSync(join(bin, 'gh'), `#!/bin/sh\necho "$*" >> '${calls}'\necho '[{"number":7,"headRefName":"feat/7-x","isCrossRepository":false}]'\n`, { mode: 0o755 });
 process.env.PATH = `${bin}:${process.env.PATH}`;
-// A runtime adapter: the old job stopped at the claude usage limit, which resets at 14:00; continue starts the new job.
-const adapter = join(root, 'adapter.mjs');
-const runs = join(root, 'adapter.log');
-writeFileSync(adapter, `import { appendFileSync } from 'node:fs';
+// A session provider: the old job stopped at the claude usage limit, which resets at 14:00; continue starts the new job.
+const provider = join(root, 'provider.mjs');
+const runs = join(root, 'provider.log');
+writeFileSync(provider, `import { appendFileSync } from 'node:fs';
 const args = process.argv.slice(2);
 appendFileSync(${JSON.stringify(runs)}, args.join(' ') + '\\n');
 const [cmd, id] = args;
@@ -32,14 +32,14 @@ console.log(JSON.stringify(cmd === 'continue' ? { job: 'new', worktree: '/w/new'
   : cmd === 'status' ? { job: id, status: 'running', result: null } : { job: id, stopped: false, reason: 'the worker is not running' }));
 `);
 mkdirSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom'), { recursive: true });
-writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 2, runtime: adapter, workerPermissionMode: 'bypassPermissions', watch: { repos: {} } }));
+writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 2, session: provider, workerPermissionMode: 'bypassPermissions', watch: { repos: {} } }));
 const memory = () => ({ scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), refused: new Set(), machine: { incident: null } });
 const { cycle } = await import('../watcher/cedarloom.mts');
 
 test('watcher usage limit: a follow-up that stopped at the claude limit pauses claude until its 14:00 reset and continues on the antigravity candidate, with no comment, label or count', () => {
   const role = { build: { candidates: [{ host: 'claude', model: 'opus' }, { host: 'antigravity', model: 'gemini-3-pro-high' }] } };
   const started = new Date().toISOString();
-  writeFileSync(join(dir, 'jobs.json'), JSON.stringify([{ job: 'old', runtime: adapter, repo: 'o/r', pr: 7, followUp: true, branch: 'feat/7-x', started, host: 'claude', role }]));
+  writeFileSync(join(dir, 'jobs.json'), JSON.stringify([{ job: 'old', sessionProvider: provider, repo: 'o/r', pr: 7, followUp: true, branch: 'feat/7-x', started, host: 'claude', role }]));
   const log = console.log;
   console.log = () => {};
   const before = Date.now();
@@ -52,19 +52,19 @@ test('watcher usage limit: a follow-up that stopped at the claude limit pauses c
   // The new run names the CedarLoom version of the watcher that started it.
   const { version } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
   const { begun, waited, ...rest } = job;
-  assert.deepEqual([rest, more], [{ job: 'new', runtime: adapter, repo: 'o/r', pr: 7, followUp: true, branch: 'feat/7-x', started, host: 'antigravity', model: 'gemini-3-pro-high', role, first: 'old', worktree: '/w/new', version }, []]);
+  assert.deepEqual([rest, more], [{ job: 'new', sessionProvider: provider, repo: 'o/r', pr: 7, followUp: true, branch: 'feat/7-x', started, host: 'antigravity', model: 'gemini-3-pro-high', role, first: 'old', worktree: '/w/new', version }, []]);
   // Its limit wait began and ended in this poll, at its continue, where the new run's time starts.
   const during = (time) => Date.parse(time) >= before && Date.parse(time) <= after;
   assert.deepEqual(waited.map((w) => [w.cause, during(w.from), during(w.to)]), [['limit', true, true]]);
   assert.ok(during(begun), begun);
   const [{ at, tokens, sessions, ...event }] = readFileSync(join(dir, 'tasks.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
-  assert.deepEqual(event, { event: 'ended', repo: 'o/r', issue: null, pr: 7, job: 'old', kind: 'follow-up', start: started, exitAt: null, active: 0, waits: { owner: 0, limit: 0, unwatched: 0, ci: 0 }, ownerWaits: [], outcome: 'limit', runtime: 'other', host: 'claude', model: null, effort: null, calls: 'unreadable' });
+  assert.deepEqual(event, { event: 'ended', repo: 'o/r', issue: null, pr: 7, job: 'old', kind: 'follow-up', start: started, exitAt: null, active: 0, waits: { owner: 0, limit: 0, unwatched: 0, ci: 0 }, ownerWaits: [], outcome: 'limit', sessionProvider: 'other', host: 'claude', model: null, effort: null, calls: 'unreadable' });
   assert.deepEqual(readFileSync(calls, 'utf8').split('\n').filter(Boolean), ['pr list -R o/r --state open --limit 200 --json number,headRefName,isCrossRepository']);
 });
 
 test('watcher usage limit: a worker that `cedarloom stop` found ended at its limit ends as stopped and does not continue', () => {
   writeFileSync(runs, '');
-  writeFileSync(join(dir, 'jobs.json'), JSON.stringify([{ job: 'old', runtime: adapter, repo: 'o/r', pr: 7, followUp: true, branch: 'feat/7-x', started: new Date().toISOString(), host: 'claude', ended: true }]));
+  writeFileSync(join(dir, 'jobs.json'), JSON.stringify([{ job: 'old', sessionProvider: provider, repo: 'o/r', pr: 7, followUp: true, branch: 'feat/7-x', started: new Date().toISOString(), host: 'claude', ended: true }]));
   const log = console.log;
   console.log = () => {};
   try { cycle(memory()); } finally { console.log = log; }

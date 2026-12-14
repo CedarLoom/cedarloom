@@ -1,7 +1,7 @@
-// The plain runtime adapter (docs/runtime-adapters.md): runs one headless worker per job (`claude -p`, `codex exec` or `agy -p`) in a
-// detached git worktree, with no runtime app.
-// The other adapters share its result file parser; the terminal and Paseo runtimes (terminal.mts, paseo.mts) also share its worktree
-// setup, brief and cleanup, exported here.
+// The plain session provider (docs/providers/session.md#the-plain-provider): runs one headless worker per job (`claude -p`, `codex exec` or `agy -p`) in a
+// detached git worktree, with no app of its own.
+// The other providers share its result file parser; the terminal provider (terminal.mts) also shares its worktree setup, brief and
+// cleanup, exported here.
 // Usage: node plain.mts start --repo <path> --branch <name> [--base <name>] --brief-file <path> --host <host> --permission-mode <mode> [--model <model>] [--effort <level>] [--plugins <JSON list>] [--worktrees-beside-clone] | status <job> | stop <job> | cleanup <job>
 // | continue <job> --host <host> --permission-mode <mode> [--model <model>] [--effort <level>] [--plugins <JSON list>] [--brief-file <path>]
 // (run <output file> <cli> <worker>: the job's own process, which start launches)
@@ -12,10 +12,10 @@ import { homedir } from 'node:os';
 import { basename, delimiter, dirname, isAbsolute, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { hookFreeGit } from '../watcher/delete-branch.mjs';
-import { repoOf } from '../watcher/policy.mjs';
-import { PLUGIN_ID } from '../skills/workflow/config.mts';
-import { args, limitOf, PROGRAMS, refuseBranchHooks, workerOf, type Host, type Worker } from './hosts.mts';
+import { hookFreeGit } from '../../watcher/delete-branch.mjs';
+import { repoOf } from '../../watcher/policy.mjs';
+import { PLUGIN_ID } from '../../skills/workflow/config.mts';
+import { args, limitOf, PROGRAMS, refuseBranchHooks, workerOf, type Host, type Worker } from '../../adapter/hosts.mts';
 
 type Job = { job: string; pid: number; started: string; repo: string; worktree: string; branch: string; host: Host };
 // drafts: the watcher's weekly analysis's issue drafts (watcher/analyze.mts checks each), only where the file holds them.
@@ -25,9 +25,9 @@ export const RESULT = '.cedarloom/result.json';
 const JOB_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 // The XDG spec ignores a relative XDG_STATE_HOME.
 const STATE = process.env['XDG_STATE_HOME'];
-// A runtime's folder of job folders: plain-adapter, terminal-adapter.
+// A provider's folder of job folders: session/plain, session/terminal, session/orca.
 export const stateDir = (name: string) => join(STATE && isAbsolute(STATE) ? STATE : join(homedir(), '.local', 'state'), 'cedarloom', name);
-const jobsDir = () => stateDir('plain-adapter');
+const jobsDir = () => stateDir('session/plain');
 // A job's temporary folder, the worker's TMPDIR: the usage scan finds the sessions of the external reviewers it starts there.
 const tempOf = (id: string) => join(jobsDir(), id, 'tmp');
 
@@ -153,7 +153,7 @@ export function readResult(worktree: string, origin: () => string): Result | nul
 // The brief every worker reads from its worktree, where each host reads without asking; its prompt names it.
 export const BRIEF = '.cedarloom/brief.md';
 export const PROMPT = `Read ${BRIEF} in this folder and do what it says.`;
-// The text of the brief file at path; a blank one starts no worker, which would idle on it. Every runtime reads its brief here.
+// The text of the brief file at path; a blank one starts no worker, which would idle on it. Every provider reads its brief here.
 export function readBrief(path: string) {
   const text = readFileSync(path, 'utf8');
   if (!text.trim()) throw new Error(`brief-empty: the brief file ${path} holds no text`);
@@ -194,15 +194,15 @@ export function workerSettings(worktree: string, plugins: string[]) {
   return { permissions: { deny: DENY }, enabledPlugins: Object.fromEntries([...off.map((id) => [id, false]), ...[CEDARLOOM, ...plugins].map((id) => [id, true])]) };
 }
 
-// What a runtime's launch gets: the job, its folder and worktree, the checked arguments, the worker they name, the other options
+// What a provider's launch gets: the job, its folder and worktree, the checked arguments, the worker they name, the other options
 // and the brief's text.
 export type Started = { job: string; dir: string; worktree: string; repo: string; branch: string; worker: Worker; brief: string; values: Record<string, string | undefined> };
 
-// A runtime's start: checks the arguments, fetches the branch or its base, adds the job's detached worktree in a new folder under
+// A provider's start: checks the arguments, fetches the branch or its base, adds the job's detached worktree in a new folder under
 // root, or with --worktrees-beside-clone at <repo>.worktrees/<job> beside a new job folder under root, adds excluded (paths in the
 // worktree) to the repository's info/exclude, refuses a Codex worker that could run hooks unreviewed, then runs launch, which starts
 // the worker and writes job.json. A launch that throws takes the worktree and the job folder with it, unless its error sets keepJob.
-// options: the runtime's own string options.
+// options: the provider's own string options.
 export function startJob(argv: string[], root: string, excluded: string[], launch: (s: Started) => void, options: string[] = []) {
   const strings = Object.fromEntries(['repo', 'branch', 'base', 'brief-file', 'host', 'permission-mode', 'model', 'effort', ...options].map((o) => [o, { type: 'string' as const }]));
   const { values: parsed } = parseArgs({ args: argv, options: { ...strings, 'worktrees-beside-clone': { type: 'boolean' } }, strict: true });
@@ -229,7 +229,7 @@ export function startJob(argv: string[], root: string, excluded: string[], launc
   git(repo, 'worktree', 'add', '--quiet', '--detach', worktree, `refs/remotes/origin/${from}`);
   try {
     mkdirSync(dir, { recursive: true, mode: 0o700 });
-    // Keeps the runtime's files out of the worker's commits; info/exclude is shared by every worktree of the repository.
+    // Keeps the provider's files out of the worker's commits; info/exclude is shared by every worktree of the repository.
     const exclude = resolve(worktree, git(worktree, 'rev-parse', '--git-path', 'info/exclude'));
     let text = '';
     try {
@@ -252,7 +252,7 @@ export function startJob(argv: string[], root: string, excluded: string[], launc
     refuseBranchHooks(worker, worktree, dirname(git(worktree, 'rev-parse', '--path-format=absolute', '--git-common-dir')));
     launch({ job, dir, worktree, repo, branch, worker, brief, values });
   } catch (e) {
-    // A launch whose runtime may still run the worker throws with keepJob set: its job.json stays, for stop and cleanup.
+    // A launch whose provider may still run the worker throws with keepJob set: its job.json stays, for stop and cleanup.
     if ((e as { keepJob?: unknown }).keepJob) throw e;
     // No job.json means no later call can reach this job: undo it here.
     git(repo, 'worktree', 'remove', '--force', worktree);
@@ -272,7 +272,7 @@ const runsOf = (output: string) => output.split('\n').flatMap((line) => {
   return [{ session: typeof v.session_id === 'string' ? v.session_id : null, stopped: Number(v.subagent_stats?.killed?.system) > 0 }];
 });
 const RESUME = `Your turn ended while a subagent you started still ran, and the headless session stopped it. Run it again in the foreground, wait for it in this turn, and go on with ${BRIEF}.`;
-// The one nudge a worker whose turn ended without the result file gets, here and in the Orca runtime (orca.mts).
+// The one nudge a worker whose turn ended without the result file gets, here and in the Orca provider (orca.mts).
 export const NUDGE = `Your turn ended without ${RESULT}. Go on with ${BRIEF} until its work is done, then write ${RESULT} as it says; if you cannot go on, write the file with your question or your reason.`;
 
 // Whether output holds an Antigravity result object with a denied file read: its mode let the worker read no file, as agy's default
@@ -292,7 +292,7 @@ const refusal = (reason: string) => Object.assign(new Error(reason), { refused: 
 function refuseOldClaude(cli: string, worker: Worker, dir: string) {
   if (worker.host !== 'claude') return;
   const version = (text: string) => /(\d+)\.(\d+)\.(\d+)/.exec(text)?.slice(1).map(Number);
-  const manifest = JSON.parse(readFileSync(new URL('../.claude-plugin/plugin.json', import.meta.url), 'utf8')) as { engines?: { 'claude-code'?: unknown } };
+  const manifest = JSON.parse(readFileSync(new URL('../../.claude-plugin/plugin.json', import.meta.url), 'utf8')) as { engines?: { 'claude-code'?: unknown } };
   const min = version(String(manifest.engines?.['claude-code'] ?? ''));
   if (!min) throw new Error('the plugin\'s .claude-plugin/plugin.json names no Claude Code minimum in engines.claude-code');
   const probe = spawnSync(cli, ['--version'], { cwd: dir, env: workerEnv(), encoding: 'utf8', timeout: 20_000, killSignal: 'SIGKILL', windowsHide: true });
@@ -539,7 +539,7 @@ const builtFor = (labels: Record<string, string>, ours: (folder: string | undefi
 // Without --force the engine refuses a container found stopped that started since and an image a container uses, and of an image with
 // more names it removes only the one named. A cleanup's output names each stopped, each removed and each kept. No container starts
 // after 20 seconds; each engine call takes at most 10. shortcut: a container with many images can run the cleanup past the watcher's
-// 120-second adapter timeout after a slow discovery; bound the image removals when an engine shows it. shared: the watcher's daily
+// 120-second provider timeout after a slow discovery; bound the image removals when an engine shows it. shared: the watcher's daily
 // cleanup, with the image repositories of the clones it watches (devcontainer.mts imageRepository) and the engines its config names.
 export function removeContainers(found: Containers, shared?: { watched: Set<string>; engines: string[] }) {
   const stopped: string[] = [], removed: string[] = [], images: string[] = [], volumes: string[] = [], kept = [...found.kept];
@@ -663,6 +663,6 @@ function main() {
   }
 }
 
-// The watcher and the other adapters import from here; only the command line runs main.
+// The watcher and the other providers import from here; only the command line runs main.
 const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } };
 if (isMain()) main();

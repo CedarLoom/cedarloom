@@ -1,5 +1,5 @@
-// The terminal runtime (docs/runtime-adapters.md#the-terminal-runtime): runs one interactive worker (`claude`, `codex` or `agy`) per
-// job in a new window of the user's terminal app, in a detached git worktree set up as the plain adapter does, so the user can watch
+// The terminal session provider (docs/providers/session.md#the-terminal-provider): runs one interactive worker (`claude`, `codex` or `agy`) per
+// job in a new window of the user's terminal app, in a detached git worktree set up as the plain provider does, so the user can watch
 // and answer it.
 // Usage: node terminal.mts start --repo <path> --branch <name> [--base <name>] --brief-file <path> --host <host> --permission-mode <mode>
 //   [--model <model>] [--effort <level>] [--terminal-command <JSON argv>] [--plugins <JSON list>] [--worktrees-beside-clone] | status <job> | stop <job> | cleanup <job>;
@@ -8,7 +8,7 @@ import { spawn } from 'node:child_process';
 import { closeSync, constants, fstatSync, openSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { args, PROGRAMS } from './hosts.mts';
+import { args, PROGRAMS } from '../../adapter/hosts.mts';
 import { BRIEF, composeProject, git, pluginsOf, program, PROMPT, readJob, readResult, removeJob, RESULT, startJob, startTime, stateDir, workerEnv, workerSettings, writeBrief, writeJob, type Result } from './plain.mts';
 
 // pid and started: the worker's process, which the launch script records before start returns.
@@ -18,7 +18,7 @@ type Status = 'running' | 'needs-you' | 'done' | 'failed' | 'stopped';
 const SELF = fileURLToPath(import.meta.url);
 // The time a window gets to record its worker before start fails.
 const LAUNCH_WAIT = 30_000;
-const jobsDir = () => stateDir('terminal-adapter');
+const jobsDir = () => stateDir('session/terminal');
 
 // The variables that choose the plugins Claude Code loads.
 const CLAUDE_VARS = ['CLAUDE_CONFIG_DIR', 'CLAUDE_CODE_PLUGIN_CACHE_DIR', 'CLAUDE_CODE_PLUGIN_DIRS'];
