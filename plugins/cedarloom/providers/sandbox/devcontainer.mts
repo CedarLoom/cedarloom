@@ -319,6 +319,9 @@ async function up(args: string[]) {
       writeFileSync(names, JSON.stringify({ services: Object.fromEntries(missing.map((s) => [s, { image: images.get(s) }])) }));
       const status = pass(file, [...compose, '-f', names, 'build', ...missing], workspace);
       if (status) return status;
+      // Those builds can take minutes, in which a cleanup may remove the main service's image a newer key replaced: built again if so.
+      const again = build(image);
+      if (again) return again;
     }
     // An override cannot drop a service's build, and the dev container CLI builds the services before it creates their containers: each
     // build becomes a stage of its shared image alone, inline where the service's is (Compose refuses both), under a target of its own,

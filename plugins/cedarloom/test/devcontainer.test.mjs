@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
@@ -118,7 +118,7 @@ test('devcontainer: a COPY . . config gives two worktrees of one commit the same
 
 test('devcontainer: two worktrees of one Compose repository start from one built image per service that builds, on the engine\'s own builder, after the initializeCommand ran once; a changed build input builds a new set', () => {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'devcontainer-compose-')));
-  const bin = join(root, 'bin'), state = join(root, 'engine.json'), log = join(root, 'log');
+  const bin = join(root, 'bin'), state = join(root, 'engine.json'), log = join(root, 'log'), race = join(root, 'race');
   mkdirSync(bin);
   writeFileSync(state, '[]');
   // The dev container CLI: read-configuration reads the workspace's config, build adds its --image-name to the engine, up logs its override
@@ -133,7 +133,8 @@ if (cmd === 'build') writeFileSync(${JSON.stringify(state)}, JSON.stringify([...
 if (cmd !== 'read-configuration') appendFileSync(${JSON.stringify(log)}, JSON.stringify(cmd === 'up' ? ['up', JSON.parse(readFileSync(at('--override-config'), 'utf8')), process.env.BUILDX_BUILDER] : [cmd, at('--image-name')]) + '\\n');
 `, { mode: 0o755 });
   // The engine: context show answers as Docker does, compose config prints the services as podman-compose does (a named build context
-  // as written, which podman build takes from its working folder), compose build adds the images its last -f names.
+  // as written, which podman build takes from its working folder), compose build adds the images its last -f names (with the race file,
+  // a cleanup removes the app's image meanwhile), and run fails without its image.
   writeFileSync(join(bin, 'engine'), `#!${process.execPath}
 const { appendFileSync, existsSync, readFileSync, writeFileSync } = require('node:fs');
 const { dirname } = require('node:path');
@@ -141,6 +142,7 @@ const args = process.argv.slice(2);
 const images = JSON.parse(readFileSync(${JSON.stringify(state)}, 'utf8'));
 const files = args.filter((a, i) => args[i - 1] === '-f');
 if (args[0] === 'image') process.exitCode = images.includes(args[2]) ? 0 : 1;
+else if (args[0] === 'run') process.exitCode = images.includes(args.at(-3)) ? 0 : 125;
 else if (args[0] === 'context') console.log('desktop-linux');
 else if (args.includes('config')) {
   const ws = dirname(dirname(files[0]));
@@ -152,7 +154,8 @@ else if (args.includes('config')) {
     '  tool:', '    build:', '      additional_contexts:', '      - assets=assets', '      - base=docker-image://alpine', '      context: ' + ws + '/tool', '      dockerfile_inline: |', '        FROM alpine', '        COPY . /', '  worker:', '    build:', "      context: '" + ws + "/worker", "        tools'", ''].join('\\n'));
 } else if (args.includes('build')) {
   const named = Object.values(JSON.parse(readFileSync(files.at(-1), 'utf8')).services).map((s) => s.image);
-  writeFileSync(${JSON.stringify(state)}, JSON.stringify([...images, ...named]));
+  const kept = existsSync(${JSON.stringify(race)}) ? images.filter((i) => !i.includes('/app:')) : images;
+  writeFileSync(${JSON.stringify(state)}, JSON.stringify([...kept, ...named]));
   appendFileSync(${JSON.stringify(log)}, JSON.stringify(['compose build', ...named]) + '\\n');
 }
 `, { mode: 0o755 });
@@ -204,6 +207,13 @@ else if (args.includes('config')) {
   const b = up('b');
   assert.equal(b.length, 1);
   assert.deepEqual(from(b[0][1]), from(configA));
+
+  // A cleanup removes the app's image while the other services build: it is built again before its container starts.
+  writeFileSync(state, JSON.stringify([app]));
+  writeFileSync(race, '');
+  const raced = up('b');
+  rmSync(race);
+  assert.deepEqual(raced.map(([step, image]) => (step === 'up' ? step : [step, image])), [['compose build', tool], ['build', app], 'up']);
 
   // Each change builds a new set: a file the worker's Containerfile copies, in a folder whose name compose config wraps over two lines;
   // the app's build args; a file in the context of the tool's inline Dockerfile; a file in the tool's named build context.
