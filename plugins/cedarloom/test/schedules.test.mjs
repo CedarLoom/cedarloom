@@ -118,20 +118,20 @@ test('schedules: backlog without change skips its time; a merge or an issue chan
   assert.deepEqual(trigger({ ...due, merges: 1, issues: () => assert.fail('issues read') }), { by: 'time', slot: at(10, 4) });
 });
 
-test('schedules: the backlog change read leaves out the watcher\'s own run reports and proposals, closed, edited or relabelled', () => {
+test('schedules: the backlog change read leaves out the watcher\'s own run reports and backlog plans, closed, edited, ticked or relabelled', () => {
   const item = (title, login, labels = []) => ({ title, user: { login }, labels });
+  const plan = (login, labels = ['cl:from-backlog', 'needs-owner']) => item('Plan: backlog 2026-12-14', login, labels);
   assert.equal(issueChange([], 'cl-bot'), false);
-  assert.equal(issueChange([item('CedarLoom backlog audit', 'cl-bot'), item('CedarLoom maintain audit', 'CL-Bot')], 'cl-bot'), false);
-  // Someone else's issue of that title, or any other issue or pull request, is a change.
-  assert.equal(issueChange([item('CedarLoom backlog audit', 'mallory')], 'cl-bot'), true);
-  assert.equal(issueChange([item('CedarLoom backlog audit', 'cl-bot'), item('Fix the login', 'owner')], 'cl-bot'), true);
-  // A proposal of the run, filed in its session as the watcher's login, is none; one labelled so by someone else is a change.
-  assert.equal(issueChange([item('Plan the login rework', 'cl-bot', ['cl:from-backlog', 'needs-owner'])], 'cl-bot'), false);
-  assert.equal(issueChange([item('Plan the login rework', 'mallory', ['cl:from-backlog'])], 'cl-bot'), true);
+  assert.equal(issueChange([plan('cl-bot'), item('CedarLoom maintain audit', 'CL-Bot')], 'cl-bot'), false);
+  // Someone else's plan or report, another source's plan, or any other issue or pull request, is a change.
+  assert.equal(issueChange([plan('mallory')], 'cl-bot'), true);
+  assert.equal(issueChange([item('CedarLoom maintain audit', 'mallory')], 'cl-bot'), true);
+  assert.equal(issueChange([plan('cl-bot', ['cl:from-improve', 'needs-owner'])], 'cl-bot'), true);
+  assert.equal(issueChange([plan('cl-bot'), item('Fix the login', 'owner')], 'cl-bot'), true);
   // An author without a login, as the change read gives a deleted account's, is someone else.
-  assert.equal(issueChange([item('CedarLoom backlog audit', null)], 'cl-bot'), true);
+  assert.equal(issueChange([plan(null)], 'cl-bot'), true);
   // A full page of 10 may hide more: a change.
-  assert.equal(issueChange(Array.from({ length: 10 }, () => item('CedarLoom backlog audit', 'cl-bot')), 'cl-bot'), true);
+  assert.equal(issueChange(Array.from({ length: 10 }, () => plan('cl-bot')), 'cl-bot'), true);
 });
 
 test('schedules: scheduled starts keep their spacing: one per poll, the next spacing minutes after the newest, the analysis included', () => {

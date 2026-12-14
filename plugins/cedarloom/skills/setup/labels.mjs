@@ -16,7 +16,8 @@ const LABELS = [
   ['cl:follow-up', 'Found during other work, sized for one pull request; the owner chooses whether it starts.'],
   ['cl:triage', 'Filed through the issue template; the owner reads it before adding another label.'],
   ['cl:removal-ok', 'The owner consents to closing it as not planned or a duplicate, or to dropping Done when items.'],
-  ['cl:from-backlog', 'A backlog run proposes it; nothing changed. The owner acts on it or closes it.'],
+  ['cl:from-backlog', "A backlog run's plan: nothing changed. The owner accepts its items or closes it."],
+  ['cl:plan-accepted', 'The owner accepts the plan: its accepted items are filed as issues.'],
   ['needs-owner', 'Waits for the owner'],
 ];
 

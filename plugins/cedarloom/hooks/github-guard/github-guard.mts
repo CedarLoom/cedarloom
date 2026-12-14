@@ -55,16 +55,18 @@ const UNREAD = 'a GraphQL query from a file or stdin, which the guard cannot rea
 const GIT_ALIAS = 'a git alias the guard cannot read: from an environment variable, or in a chain of aliases too long';
 // Removals, which need the owner's consent unless the user config's allowRemovals is on: closing an issue as not planned or as a
 // duplicate, deleting it, and an issue body edit that drops Done when items. BODY: a body edit the guard cannot show keeps them.
-// LABEL: the owner's consent label set by a session.
+// LABEL: an owner's label set by a session: the consent label, unless allowRemovals is on, and the label that accepts a plan
+// (plan.mts PLAN_ACCEPTED), always.
 const REMOVAL = "a removal of an issue without the owner's consent (a close as not planned or as a duplicate, or a delete)";
 const BODY = 'an issue body edit that may drop Done when items';
-const LABEL = "a change that sets the owner's consent label";
+const LABEL = "a change that sets an owner's label";
 const CONSENT = 'cl:removal-ok';
+const PLAN_ACCEPTED = 'cl:plan-accepted';
 // What a session does instead of a refused call, by category.
 const NEXT: Record<string, string> = {
   [REMOVAL]: `Ask the owner: they close it on GitHub, or add the label ${CONSENT} to the issue; then \`gh issue close <n> -R <owner/repo> --reason "not planned"\` (or \`--duplicate-of <m>\`) alone passes. A duplicate passes once its canonical issue holds each of its Done when items, else its body, else its title.`,
   [BODY]: `Edit an issue body only as \`gh issue edit <n> -R <owner/repo> --body-file <absolute path>\` alone: it passes while the new body keeps as many Done when items, or the issue carries the owner's label ${CONSENT}.`,
-  [LABEL]: `Only the owner sets ${CONSENT}, on GitHub.`,
+  [LABEL]: `Only the owner sets ${CONSENT} and ${PLAN_ACCEPTED}, on GitHub.`,
 };
 // The call aliased gives for an alias past its depth limit, which gitCategory refuses as GIT_ALIAS.
 const DEEP_ALIAS = '\0alias';
@@ -546,8 +548,9 @@ function positionals(args: string[], values: boolean) {
 // The category of a gh api call, or null. graphql is judged on whole, the mutations of the whole tool command, so a query in a
 // here-document counts too, and on the call's words, so quotes that split a name hide nothing. A query the guard cannot read
 // (--input, a query a command substitution fills in, a typed query field from a file or with a placeholder gh fills in) is refused
-// unless the command shows a merge or admin mutation. Unless allow (allowRemovals) holds, a removal mutation, a write of an issue's
-// state_reason other than completed or reopened, of its body or from --input, and a write that names the consent label are refused too.
+// unless the command shows a merge or admin mutation. Unless allow (allowRemovals) holds, a removal mutation and a write of an issue's
+// state_reason other than completed or reopened, of its body or from --input are refused too; and a write of labels that names an
+// owner's label (ownerLabel) or sends them from --input.
 function api(args: string[], whole: Mutations, allow: boolean) {
   let method = '';
   let body = false;
@@ -587,13 +590,14 @@ function api(args: string[], whole: Mutations, allow: boolean) {
   }
   if ((method || (body ? 'POST' : 'GET')) === 'GET') return null;
   // repos/<owner>/<repo>/issues[/<n>[/labels]]: a field's key and value, the value in lower case as GitHub matches label names.
-  if (!allow && parts[0] === 'repos' && parts[3] === 'issues' && parts.length <= 6) {
+  if (parts[0] === 'repos' && parts[3] === 'issues' && parts.length <= 6) {
     const sent = fields.map((f) => { const at = f.indexOf('='); return at < 0 ? { key: f, value: '' } : { key: f.slice(0, at), value: f.slice(at + 1) }; });
     const issue = parts.length === 5 && /^\d+$/.test(parts[4] ?? '');
-    if (issue && sent.some((f) => f.key === 'state_reason' && !['completed', 'reopened'].includes(f.value))) return REMOVAL;
-    if (issue && (input || sent.some((f) => f.key === 'body'))) return BODY;
-    // A new issue's labels from --input go unread: closing an issue a session just filed removes nothing of the owner's.
-    if ((parts.length === 4 || issue || parts[5] === 'labels') && ((input && parts.length > 4) || sent.some((f) => f.value.toLowerCase().split(',').some((v) => v.trim() === CONSENT)))) return LABEL;
+    if (!allow && issue && sent.some((f) => f.key === 'state_reason' && !['completed', 'reopened'].includes(f.value))) return REMOVAL;
+    if (!allow && issue && (input || sent.some((f) => f.key === 'body'))) return BODY;
+    // A new issue's labels from --input go unread: closing an issue a session just filed removes nothing of the owner's, and a plan
+    // filed already accepted is not run (plan.mts acceptPlan).
+    if ((parts.length === 4 || issue || parts[5] === 'labels') && ((input && parts.length > 4) || ownerLabel(sent.map((f) => f.value), allow))) return LABEL;
   }
   if (parts[0] === 'user') return ADMIN;
   if (parts[0] === 'orgs') return parts.length === 2 || parts.some((p) => ORG_PARTS.has(p)) ? ADMIN : null;
@@ -620,16 +624,17 @@ function optionValues(args: string[], short: string, long: string): string[] {
   }
   return out;
 }
-const hasConsent = (values: string[]) => values.some((v) => v.toLowerCase().split(',').some((name) => name.trim() === CONSENT));
+// Whether label values (each a comma-separated list) name an owner's label: PLAN_ACCEPTED, or CONSENT unless allow (allowRemovals) holds.
+const ownerLabel = (values: string[], allow: boolean) => values.some((v) => v.toLowerCase().split(',').some((name) => name.trim() === PLAN_ACCEPTED || (!allow && name.trim() === CONSENT)));
 
-// The category of a gh issue call unless allow (allowRemovals) holds, or null: a close with a reason other than completed or as a
-// duplicate, a delete, a body edit, and the consent label added.
+// The category of a gh issue call, or null: an owner's label added (ownerLabel); unless allow (allowRemovals) holds, also a close with
+// a reason other than completed or as a duplicate, a delete and a body edit.
 function issueCategory(sub: string | undefined, rest: string[], allow: boolean) {
+  if ((sub === 'edit' && ownerLabel(optionValues(rest, '', 'add-label'), allow)) || (sub === 'create' && ownerLabel(optionValues(rest, 'l', 'label'), allow))) return LABEL;
   if (allow) return null;
   if (sub === 'close' && (optionValues(rest, 'r', 'reason').some((r) => r.toLowerCase().replace(/[_-]/g, ' ') !== 'completed') || optionValues(rest, '', 'duplicate-of').length)) return REMOVAL;
   if (sub === 'delete') return REMOVAL;
   if (sub === 'edit' && (optionValues(rest, 'b', 'body').length || optionValues(rest, 'F', 'body-file').length)) return BODY;
-  if ((sub === 'edit' && hasConsent(optionValues(rest, '', 'add-label'))) || (sub === 'create' && hasConsent(optionValues(rest, 'l', 'label')))) return LABEL;
   return null;
 }
 
