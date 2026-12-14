@@ -10,7 +10,7 @@ precedence = "aggregate"
 SPDX-FileCopyrightText = "2026 Eike Landin"
 SPDX-License-Identifier = "MIT"
 
-# The CedarLoom name and logos, which the site serves from brand/: LICENSES/LicenseRef-Brand.txt.
+# The CedarLoom name and logos in brand/: LICENSES/LicenseRef-Brand.txt.
 [[annotations]]
 path = "brand/**"
 precedence = "override"

@@ -13,7 +13,7 @@ export function baselineOf(actual: string): string {
   if (groups === undefined) throw new Error(`screenshots: no baseline matches ${actual}`);
   const { spec, project, name } = groups;
   return project === 'showcase'
-    ? `site/static/img/screenshots/${name}.png`
+    ? `docs/screenshots/${name}.png`
     : `packages/ui/e2e/${spec}.spec.ts-snapshots/${name}-${project}-linux.png`;
 }
 

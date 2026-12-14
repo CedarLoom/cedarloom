@@ -11,7 +11,7 @@ export default defineConfig({
   projects: [
     { name: 'chromium', use: devices['Desktop Chrome'], testIgnore: 'showcase.spec.ts' },
     { name: 'firefox', use: devices['Desktop Firefox'], testIgnore: 'showcase.spec.ts' },
-    // The screenshots of README.md and the site, in the one folder both read.
+    // The screenshots of README.md and the app's docs, in docs/screenshots.
     {
       name: 'showcase',
       use: {
@@ -21,7 +21,7 @@ export default defineConfig({
         timezoneId: 'UTC',
       },
       testMatch: 'showcase.spec.ts',
-      snapshotPathTemplate: '{testDir}/../../../site/static/img/screenshots/{arg}{ext}',
+      snapshotPathTemplate: '{testDir}/../../../docs/screenshots/{arg}{ext}',
     },
   ],
 });

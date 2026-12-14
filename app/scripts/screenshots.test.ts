@@ -8,12 +8,12 @@ describe('baselineOf', () => {
     ).toBe('packages/ui/e2e/views.spec.ts-snapshots/queue-dark-firefox-linux.png');
   });
 
-  it('maps a showcase screenshot to the site folder', () => {
+  it('maps a showcase screenshot to the docs folder', () => {
     expect(
       baselineOf(
         'packages/ui/test-results/showcase-board-filtered-in-the-light-scheme-showcase/board-filtered-light-actual.png',
       ),
-    ).toBe('site/static/img/screenshots/board-filtered-light.png');
+    ).toBe('docs/screenshots/board-filtered-light.png');
   });
 
   it('refuses a file outside the test results', () => {

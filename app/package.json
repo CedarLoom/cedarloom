@@ -9,7 +9,7 @@
   },
   "scripts": {
     "api": "pnpm --filter @cedarloom/app run openapi && pnpm --filter @cedarloom/ui run client",
-    "build": "pnpm --recursive --filter !@cedarloom/app --filter !cedarloom-app-site run build && pnpm --filter @cedarloom/app run build",
+    "build": "pnpm --recursive --filter !@cedarloom/app run build && pnpm --filter @cedarloom/app run build",
     "typecheck": "pnpm --recursive --parallel run typecheck && tsc --project tsconfig.json",
     "lint": "oxlint",
     "format": "biome check --write .",
@@ -24,7 +24,6 @@
   },
   "knip": {
     "ignore": [
-      "site/**",
       "packages/app/scripts/fake-bin/not-recorded.mjs"
     ],
     "ignoreBinaries": [

@@ -14,8 +14,8 @@
 The CedarLoom app shows your project and CedarLoom's watcher in your browser: the checks, the changes you can undo, and every issue from ready to merged. A change is a recorded edit CedarLoom made to files in the project, such as below `.claude/`. The app belongs to CedarLoom, the [cedarloom plugin](https://cedarloom.github.io/cedarloom/) for Claude Code, Codex, Antigravity and OpenCode, and works without it.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="site/static/img/screenshots/board-dark.png">
-  <img src="site/static/img/screenshots/board-light.png" alt="The Board: ready issues in start order, two workers in progress, pull requests in review (one waits on a question for you) and the day's merges." width="640">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/board-dark.png">
+  <img src="docs/screenshots/board-light.png" alt="The Board: ready issues in start order, two workers in progress, pull requests in review (one waits on a question for you) and the day's merges." width="640">
 </picture>
 
 Follow every issue from ready to merged across your repositories.
@@ -34,7 +34,7 @@ Every view but Changes and Bench reads the output of the [`cedarloom` command](h
 
 ## More
 
-- [Getting started](https://cedarloom.github.io/app/getting-started): the first run and where the app keeps its state
-- [Web UI](https://cedarloom.github.io/app/web-ui): each view, in the order of the app's navigation, with its screenshot
+- [Getting started](https://cedarloom.github.io/cedarloom/app/getting-started): the first run and where the app keeps its state
+- [Web UI](https://cedarloom.github.io/cedarloom/app/web-ui): each view, in the order of the app's navigation, with its screenshot
 - Development: [AGENTS.md](AGENTS.md) lists the commands and rules
 - Licenses: [REUSE.toml](REUSE.toml)

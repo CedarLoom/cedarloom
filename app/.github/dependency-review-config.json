@@ -1,13 +1,5 @@
 {
-  "allow-dependencies-licenses": [
-    "pkg:pypi/typing-extensions",
-    "pkg:npm/caniuse-lite",
-    "pkg:npm/argparse",
-    "pkg:npm/path-is-inside",
-    "pkg:npm/unicode-match-property-value-ecmascript",
-    "pkg:npm/require-like",
-    "pkg:npm/uri-js"
-  ],
+  "allow-dependencies-licenses": ["pkg:pypi/typing-extensions", "pkg:npm/argparse"],
   "allow-licenses": [
     "0BSD",
     "Apache-2.0",

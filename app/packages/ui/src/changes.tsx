@@ -14,7 +14,7 @@ import { When } from './when.tsx';
 
 type Schemas = components['schemas'];
 
-const DOCS = 'https://cedarloom.github.io/app/web-ui#changes';
+const DOCS = 'https://cedarloom.github.io/cedarloom/app/web-ui#changes';
 
 declare module '@tanstack/react-router' {
   interface HistoryState {

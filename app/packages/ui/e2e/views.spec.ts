@@ -849,7 +849,7 @@ test('each of Changes, Queue and Bench explains an empty view and what fills it'
   const panel = page.getByRole('main');
   await expect(panel.getByRole('link', { name: /Web UI/ })).toHaveAttribute(
     'href',
-    'https://cedarloom.github.io/app/web-ui#changes',
+    'https://cedarloom.github.io/cedarloom/app/web-ui#changes',
   );
   await accessibleInBoth(page);
   await page.goto(new URL('/queue', url).href);
