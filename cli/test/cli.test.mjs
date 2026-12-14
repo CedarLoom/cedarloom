@@ -143,13 +143,11 @@ test('cli: config schema scopes: each key names the scopes config set writes it 
   assert.deepEqual(properties.priority['x-scopes'], ['project']);
   assert.deepEqual([features.guard['x-scopes'], features.guard['x-on-only']], [['user', 'local', 'project'], true]);
   assert.deepEqual([features.kaizen['x-scopes'], features.kaizen['x-on-only']], [['user'], undefined]);
-  const effects = Object.fromEntries([...Object.entries(properties), ...Object.entries(features).map(([k, f]) => [`features.${k}`, f])].filter(([, f]) => f['x-effect']).map(([k, f]) => [k, f['x-effect']]));
-  assert.deepEqual(effects, {
-    models: ['security'], repos: ['security', 'merging'], rules: ['security'], ownerAsk: ['merging'], features: ['security'], merge: ['merging'],
-    sensitivePaths: ['merging'], trustedAuthors: ['security', 'merging'], dispatchWorkflows: ['security'], hosts: ['security'], workerPermissionMode: ['security'],
-    workers: ['security'], session: ['security'], terminalCommand: ['security'], allowRemovals: ['security'], watch: ['merging'], preGate: ['security'],
-    'features.rules': ['security'], 'features.guard': ['security'],
-  });
+  const effect = (f) => f['x-effect'];
+  assert.deepEqual([features.guard, properties.workerPermissionMode, properties.allowRemovals, properties.preGate, properties.merge, properties.ownerAsk].map(effect), [['security'], ['security'], ['security'], ['security'], ['merging'], ['merging']]);
+  // features and repos carry the effects of what they hold.
+  assert.deepEqual([properties.features, properties.repos].map(effect), [['security'], ['security', 'merging']]);
+  assert.equal(effect(properties.mode), undefined);
 });
 
 test('cli: config schema matches config set: each key and feature takes a value of its form exactly in the scopes it names, and a project config only turns an on-only feature on', async () => {

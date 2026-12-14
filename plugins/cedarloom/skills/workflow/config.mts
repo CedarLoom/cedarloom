@@ -131,6 +131,9 @@ const USAGE_LINES = { fiveHour: 90, weekly: 95 };
 const MAX_WORKERS = 64;
 // The most open pull requests a maxOpenPullRequests may allow.
 const MAX_OPEN = 1000;
+// The range of each bounded number, which the loader checks and --schema prints: [lowest, highest].
+const RANGE = { minRoom: [0, 100], spacing: [0, 1440], merges: [1, 1000], sample: [0, 100], benchK: [1, 99], daysKept: [0, 365], usageLine: [1, 100], hours: [1, 168], logDays: [7, 365] } as const;
+const TIME_OF_DAY = /^([01]\d|2[0-3]):[0-5]\d$/;
 // A Claude Code plugin id, <name>@<marketplace>: workers.plugins and the session providers' --plugins take these.
 export const PLUGIN_ID = /^[A-Za-z0-9][A-Za-z0-9._-]*@[A-Za-z0-9][A-Za-z0-9._-]*$/;
 export const REPO_NAME = /^[A-Za-z0-9][A-Za-z0-9-]*\/(?!\.\.?$)[A-Za-z0-9._-]+$/;
@@ -452,7 +455,8 @@ const once = (list: string[]) => new Set(list.map((s) => s.toLowerCase())).size 
 const PATH = /^(?!\/)(?!(?:.*\/)?\.{1,2}(?:\/|$))(?!.*\/\/)[^*?\\\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+$/u;
 const isPaths = (v: unknown) => isStrings(v) && (v as string[]).every((p) => PATH.test(p));
 const PATHS = 'must be a list of paths from the repository root, without a leading / or ./, . or .. segments or wildcards';
-const isWhole = (v: unknown, min: number, max: number) => typeof v === 'number' && Number.isInteger(v) && v >= min && v <= max;
+const isWhole = (v: unknown, [min, max]: readonly [number, number]) => typeof v === 'number' && Number.isInteger(v) && v >= min && v <= max;
+const wholeRule = ([min, max]: readonly [number, number]) => `must be a whole number from ${min} to ${max}`;
 
 // A watcher switch at path: true or false, and in a project config only false, so a cloned repository switches nothing on.
 const switchErrors = (value: unknown, path: string, inProject: boolean) =>
@@ -466,8 +470,8 @@ function scheduleErrors(schedules: unknown, path: string, inProject: boolean, ig
   const bad = unknownKeys(schedules, path, ['enabled', 'minRoom', 'spacing', 'runs'], ignored);
   if (bad.length || !isObject(schedules)) return bad;
   const found = [...switchErrors(schedules['enabled'], `${path}.enabled`, inProject), ...ownerOnly(schedules['minRoom'], `${path}.minRoom`, inProject), ...ownerOnly(schedules['spacing'], `${path}.spacing`, inProject)];
-  if (schedules['minRoom'] !== undefined && !isWhole(schedules['minRoom'], 0, 100)) found.push(`${path}.minRoom: must be a whole number from 0 to 100`);
-  if (schedules['spacing'] !== undefined && !isWhole(schedules['spacing'], 0, 1440)) found.push(`${path}.spacing: must be a whole number from 0 to 1440`);
+  if (schedules['minRoom'] !== undefined && !isWhole(schedules['minRoom'], RANGE.minRoom)) found.push(`${path}.minRoom: ${wholeRule(RANGE.minRoom)}`);
+  if (schedules['spacing'] !== undefined && !isWhole(schedules['spacing'], RANGE.spacing)) found.push(`${path}.spacing: ${wholeRule(RANGE.spacing)}`);
   const runs = schedules['runs'];
   if (runs === undefined) return found;
   const badRuns = unknownKeys(runs, `${path}.runs`, Object.keys(RUN_TIMES), ignored);
@@ -485,7 +489,7 @@ function scheduleErrors(schedules: unknown, path: string, inProject: boolean, ig
     }
     const triggers: [string, string, (v: unknown) => boolean, string][] = [
       ['time', 'at', (v) => typeof v === 'string' && AT.test(v), AT_RULE],
-      ['merges', 'count', (v) => isWhole(v, 1, 1000), 'must be a whole number from 1 to 1000'],
+      ['merges', 'count', (v) => isWhole(v, RANGE.merges), wholeRule(RANGE.merges)],
     ];
     for (const [key, field, valid, rule] of triggers) {
       const trigger = run[key];
@@ -548,7 +552,7 @@ function settingErrors(section: Record<string, unknown>, prefix: string, layer: 
     if (bad.length || !isObject(scoring)) found.push(...bad);
     else {
       found.push(...ownerOnly(scoring['sample'], `${prefix}scoring.sample`, inProject));
-      if (scoring['sample'] !== undefined && !isWhole(scoring['sample'], 0, 100)) found.push(`${prefix}scoring.sample: must be a whole number from 0 to 100`);
+      if (scoring['sample'] !== undefined && !isWhole(scoring['sample'], RANGE.sample)) found.push(`${prefix}scoring.sample: ${wholeRule(RANGE.sample)}`);
       const scorers = scoring['scorers'];
       if (scorers !== undefined && !(isStrings(scorers) && (scorers as string[]).length > 0 && once(scorers as string[]))) found.push(`${prefix}scoring.scorers: must be a non-empty list of scorer names, each once`);
     }
@@ -560,11 +564,11 @@ function settingErrors(section: Record<string, unknown>, prefix: string, layer: 
     else {
       const suites = bench['suites'];
       if (suites !== undefined && !(Array.isArray(suites) && suites.length > 0 && suites.every((n) => typeof n === 'string' && SUITE_NAME.test(n)) && new Set(suites).size === suites.length)) found.push(`${prefix}bench.suites: must be a non-empty list of suite names, each once, of letters, digits, - and _`);
-      if (bench['k'] !== undefined && !isWhole(bench['k'], 1, 99)) found.push(`${prefix}bench.k: must be a whole number from 1 to 99`);
-      if (bench['maxTokens'] !== undefined && !isWhole(bench['maxTokens'], 1, Number.MAX_SAFE_INTEGER)) found.push(`${prefix}bench.maxTokens: must be a whole number of tokens above 0`);
+      if (bench['k'] !== undefined && !isWhole(bench['k'], RANGE.benchK)) found.push(`${prefix}bench.k: ${wholeRule(RANGE.benchK)}`);
+      if (bench['maxTokens'] !== undefined && !isWhole(bench['maxTokens'], [1, Number.MAX_SAFE_INTEGER])) found.push(`${prefix}bench.maxTokens: must be a whole number of tokens above 0`);
     }
   }
-  if (days !== undefined && !(typeof days === 'number' && Number.isInteger(days) && days >= 0 && days <= 365)) found.push(`${prefix}daysKept: must be a whole number from 0 to 365`);
+  if (days !== undefined && !isWhole(days, RANGE.daysKept)) found.push(`${prefix}daysKept: ${wholeRule(RANGE.daysKept)}`);
   if (layer === 'project') for (const key of NOT_PROJECT) if (section[key] !== undefined) found.push(`${key}: ${USER_ONLY.includes(key) ? 'user-only, set it in the user config' : 'set it in the user or local config'}`);
   return found;
 }
@@ -579,8 +583,8 @@ export function secretUrl(value: unknown): boolean {
 
 // The errors of the limits of a watch entry or the project config at path: maxWorkers and maxOpenPullRequests, each a whole number.
 const limitErrors = (entry: Record<string, unknown>, path: string) => [
-  ...(entry['maxWorkers'] !== undefined && !isWhole(entry['maxWorkers'], 1, MAX_WORKERS) ? [`${path}.maxWorkers: must be a whole number from 1 to ${MAX_WORKERS}`] : []),
-  ...(entry['maxOpenPullRequests'] !== undefined && !isWhole(entry['maxOpenPullRequests'], 1, MAX_OPEN) ? [`${path}.maxOpenPullRequests: must be a whole number from 1 to ${MAX_OPEN}`] : []),
+  ...(entry['maxWorkers'] !== undefined && !isWhole(entry['maxWorkers'], [1, MAX_WORKERS]) ? [`${path}.maxWorkers: must be a whole number from 1 to ${MAX_WORKERS}`] : []),
+  ...(entry['maxOpenPullRequests'] !== undefined && !isWhole(entry['maxOpenPullRequests'], [1, MAX_OPEN]) ? [`${path}.maxOpenPullRequests: must be a whole number from 1 to ${MAX_OPEN}`] : []),
 ];
 
 // A path glob from the repository root as an area names it: * and ? within a segment, ** across segments; no leading or trailing /,
@@ -652,7 +656,7 @@ function userErrors(doc: unknown, defaults: Grades): string[] {
       for (const [agent, entry] of badAgents.length ? [] : entries(lines as Record<string, unknown>)) {
         const badLines = unknownKeys(entry, `usage.lines.${agent}`, ['fiveHour', 'weekly']);
         found.push(...badLines);
-        if (!badLines.length) for (const [key, pct] of entries(entry as Record<string, unknown>)) if (!(typeof pct === 'number' && pct >= 1 && pct <= 100)) found.push(`usage.lines.${agent}.${key}: must be a percent from 1 to 100`);
+        if (!badLines.length) for (const [key, pct] of entries(entry as Record<string, unknown>)) if (!(typeof pct === 'number' && pct >= RANGE.usageLine[0] && pct <= RANGE.usageLine[1])) found.push(`usage.lines.${agent}.${key}: must be a percent from ${RANGE.usageLine[0]} to ${RANGE.usageLine[1]}`);
       }
     }
   }
@@ -662,12 +666,12 @@ function userErrors(doc: unknown, defaults: Grades): string[] {
     if (bad.length || !isObject(caps)) found.push(...bad);
     else {
       for (const key of [...METRICS, 'progress']) if (caps[key] !== undefined && typeof caps[key] !== 'boolean') found.push(`caps.${key}: must be true or false`);
-      if (caps['waits'] !== undefined && caps['waits'] !== false && !isWhole(caps['waits'], 1, 168)) found.push('caps.waits: must be false or a whole number of hours from 1 to 168');
+      if (caps['waits'] !== undefined && caps['waits'] !== false && !isWhole(caps['waits'], RANGE.hours)) found.push(`caps.waits: must be false or a whole number of hours from ${RANGE.hours[0]} to ${RANGE.hours[1]}`);
     }
   }
   const max = doc['maxWorkers'];
   if (max !== undefined && max !== 'auto' && !(typeof max === 'number' && Number.isInteger(max) && max >= 1 && max <= MAX_WORKERS)) found.push(`maxWorkers: must be "auto" or a whole number from 1 to ${MAX_WORKERS}`);
-  if (doc['maxOpenPullRequests'] !== undefined && !isWhole(doc['maxOpenPullRequests'], 1, MAX_OPEN)) found.push(`maxOpenPullRequests: must be a whole number from 1 to ${MAX_OPEN}`);
+  if (doc['maxOpenPullRequests'] !== undefined && !isWhole(doc['maxOpenPullRequests'], [1, MAX_OPEN])) found.push(`maxOpenPullRequests: must be a whole number from 1 to ${MAX_OPEN}`);
   const mode = doc['workerPermissionMode'];
   if (mode !== undefined && !WORKER_MODES.includes(mode as string)) found.push(`workerPermissionMode: must be one of ${WORKER_MODES.join(', ')}`);
   const workers = doc['workers'];
@@ -684,7 +688,7 @@ function userErrors(doc: unknown, defaults: Grades): string[] {
   if (doc['ownerAsk'] !== undefined && doc['ownerAsk'] !== 'bypass') found.push('ownerAsk: the user config takes only "bypass" here; set a repository\'s level on its watch entry');
   for (const key of ['scheduleHours', 'sessionHours']) {
     const hours = doc[key];
-    if (hours !== undefined && !(typeof hours === 'number' && Number.isInteger(hours) && hours >= 1 && hours <= 168)) found.push(`${key}: must be a whole number from 1 to 168`);
+    if (hours !== undefined && !isWhole(hours, RANGE.hours)) found.push(`${key}: ${wholeRule(RANGE.hours)}`);
   }
   if (doc['containerEngine'] !== undefined && doc['containerEngine'] !== 'podman') found.push('containerEngine: must be "podman", the only engine the machine checks know');
   const notify = doc['notify'];
@@ -701,10 +705,10 @@ function userErrors(doc: unknown, defaults: Grades): string[] {
     const bad = unknownKeys(watch, 'watch', ['owners', 'repos', 'paused', 'cleanupTime', 'logLevel', 'logDays']);
     if (bad.length || !isObject(watch)) found.push(...bad);
     else {
-      if (watch['cleanupTime'] !== undefined && !(typeof watch['cleanupTime'] === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(watch['cleanupTime']))) found.push('watch.cleanupTime: must be a time of day as HH:MM, 00:00 to 23:59');
+      if (watch['cleanupTime'] !== undefined && !(typeof watch['cleanupTime'] === 'string' && TIME_OF_DAY.test(watch['cleanupTime']))) found.push('watch.cleanupTime: must be a time of day as HH:MM, 00:00 to 23:59');
       if (watch['logLevel'] !== undefined && !(LEVELS as readonly unknown[]).includes(watch['logLevel'])) found.push(`watch.logLevel: must be one of ${LEVELS.join(', ')}`);
       const days = watch['logDays'];
-      if (days !== undefined && !(typeof days === 'number' && Number.isInteger(days) && days >= 7 && days <= 365)) found.push('watch.logDays: must be a whole number from 7 to 365');
+      if (days !== undefined && !isWhole(days, RANGE.logDays)) found.push(`watch.logDays: ${wholeRule(RANGE.logDays)}`);
       // The owners with an entry, in lower case.
       const owners = new Set<string>();
       const repoEntries = (repos: unknown, at: string, owner?: string) => repoKeyErrors(repos, at, (entry, where) => watchEntryErrors(entry, where, ['path', 'priority', 'ownerAsk', 'enabled', 'maxWorkers', 'maxOpenPullRequests', 'areas']))
@@ -1538,12 +1542,15 @@ function main() {
   console.log(`set outside the defaults: ${list(Object.entries(result.sources).filter(([, layer]) => layer !== 'default').map(([key, layer]) => `${key} (${layer})`))}`);
 }
 
-// What a key changes: what an agent session may do on GitHub or run on this machine (security), or what the watcher merges (merging).
+// What a key changes: what an agent session may do on GitHub, post there from this machine or run on it (security), or what the
+// watcher merges or what lifts a hold on a merge (merging).
 type Effect = 'security' | 'merging';
 // The keys of each effect, as --schema labels them; features and repos carry the effects of what they hold.
 const EFFECTS: Record<string, Effect[]> = {
   'features.guard': ['security'],
   'features.rules': ['security'],
+  'features.kaizen': ['security'],
+  monitor: ['security'],
   models: ['security'],
   hosts: ['security'],
   workerPermissionMode: ['security'],
@@ -1557,12 +1564,13 @@ const EFFECTS: Record<string, Effect[]> = {
   trustedAuthors: ['security', 'merging'],
   merge: ['merging'],
   ownerAsk: ['merging'],
+  resumeOnReply: ['merging'],
   sensitivePaths: ['merging'],
   watch: ['merging'],
 };
 type Schema = Record<string, unknown>;
 const bool = (description: string, value?: boolean): Schema => ({ type: 'boolean', ...(value === undefined ? {} : { default: value }), description });
-const whole = (minimum: number, maximum: number, description: string, value?: number): Schema => ({ type: 'integer', minimum, maximum, ...(value === undefined ? {} : { default: value }), description });
+const whole = ([minimum, maximum]: readonly [number, number], description: string, value?: number): Schema => ({ type: 'integer', minimum, maximum, ...(value === undefined ? {} : { default: value }), description });
 const pattern = (re: RegExp, description: string): Schema => ({ type: 'string', pattern: re.source, description });
 const strings: Schema = { type: 'string', minLength: 1 };
 // An object of the given keys and comment keys (//), as unknownKeys reads it.
@@ -1586,7 +1594,7 @@ function configSchema(): Schema {
   const candidate = (extra: Record<string, Schema> = {}): Schema => ({ type: 'object', required: ['host', 'model'], properties: { host: { enum: [...AGENTS] }, model: { type: 'string' }, effort: { type: 'string' }, ...extra } });
   const candidates = (extra?: Record<string, Schema>): Schema => ({ type: 'array', minItems: 1, items: candidate(extra) });
   const role: Schema = { anyOf: [grade, candidates()] };
-  const limits = { maxWorkers: whole(1, MAX_WORKERS, 'The most workers the watcher runs at once there.'), maxOpenPullRequests: whole(1, MAX_OPEN, 'The most open pull requests there at which the watcher still starts a build.') };
+  const limits = { maxWorkers: whole([1, MAX_WORKERS], 'The most workers the watcher runs at once there.'), maxOpenPullRequests: whole([1, MAX_OPEN], 'The most open pull requests there at which the watcher still starts a build.') };
   const entry = { priority: { enum: [...PRIORITY], description: 'Its priority in the watcher\'s start order.' }, ownerAsk: { enum: [...OWNER_ASK], description: 'How much the watcher asks the owner there.' }, enabled: bool('false switches it off.'), ...limits };
   const repoEntry = fields({ path: pattern(ABSOLUTE, 'The absolute path of the repository\'s clone.'), ...entry, areas: { type: 'object', description: 'Areas of the repository, each a list of path globs or { paths, maxWorkers, maxOpenPullRequests }.' } }, 'A watched repository.');
   const forms: Record<string, Schema> = {
@@ -1613,52 +1621,52 @@ function configSchema(): Schema {
     trustedAuthors: { type: 'array', items: strings, default: d.trustedAuthors, description: 'Logins whose review text the watcher acts on and whose pull requests it may merge; they add up over the layers.' },
     alerts: bool('false keeps the watcher from reading the repository\'s security alerts.', d.alerts),
     resumeOnReply: bool('true lets your reply to a worker\'s question resume it.', d.resumeOnReply),
-    daysKept: whole(0, 365, 'The days the watcher keeps finished worktrees and their logs.', d.daysKept),
+    daysKept: whole(RANGE.daysKept, 'The days the watcher keeps finished worktrees and their logs.', d.daysKept),
     readyIssues: fields({ enabled: bool('true lets the watcher build the issues labelled ready.', d.readyIssues.enabled), label: { ...pattern(LABEL, 'The label that marks an issue ready.'), default: d.readyIssues.label } }, 'The issues the watcher builds on its own.'),
     schedules: fields({
       enabled: bool('false switches every scheduled run off.', d.schedules.enabled),
-      minRoom: whole(0, 100, 'The usage room in percent a scheduled run needs.', d.schedules.minRoom),
-      spacing: whole(0, 1440, 'The minutes between two scheduled starts.', d.schedules.spacing),
+      minRoom: whole(RANGE.minRoom, 'The usage room in percent a scheduled run needs.', d.schedules.minRoom),
+      spacing: whole(RANGE.spacing, 'The minutes between two scheduled starts.', d.schedules.spacing),
       runs: fields(Object.fromEntries(Object.keys(RUN_TIMES).map((name) => [name, fields({
         enabled: bool('true switches the run on.'),
         time: fields({ on: bool('true starts it at its time.'), at: pattern(AT, AT_RULE) }, 'Its start time.'),
-        merges: fields({ on: bool('true starts it after a number of merges.'), count: whole(1, 1000, 'The merges that start it.') }, 'Its start after merges.'),
+        merges: fields({ on: bool('true starts it after a number of merges.'), count: whole(RANGE.merges, 'The merges that start it.') }, 'Its start after merges.'),
         models: candidates(),
       }, `The ${name} run.`)])), 'Each scheduled run.'),
     }, 'The watcher\'s scheduled runs.'),
     dispatchWorkflows: { type: 'array', items: pattern(WORKFLOW_FILE, 'A workflow file name, as snapshots.yml.'), default: d.dispatchWorkflows, description: 'The workflows the GitHub guard lets a session dispatch; they add up over the layers.' },
-    scoring: fields({ sample: whole(0, 100, 'The percent of finished jobs the judge grades.', d.scoring.sample), scorers: { type: 'array', items: strings, minItems: 1, uniqueItems: true, description: 'The rubric scorers the judge runs, by name; all of them when unset.' } }, 'The judge\'s grading.'),
+    scoring: fields({ sample: whole(RANGE.sample, 'The percent of finished jobs the judge grades.', d.scoring.sample), scorers: { type: 'array', items: strings, minItems: 1, uniqueItems: true, description: 'The rubric scorers the judge runs, by name; all of them when unset.' } }, 'The judge\'s grading.'),
     bench: fields({
       suites: { type: 'array', items: pattern(SUITE_NAME, 'A suite name.'), minItems: 1, uniqueItems: true, default: d.bench.suites, description: 'The suites a bench run takes.' },
-      k: whole(1, 99, 'The runs per task and configuration.', d.bench.k),
+      k: whole(RANGE.benchK, 'The runs per task and configuration.', d.bench.k),
       maxTokens: { type: 'integer', minimum: 1, description: 'The tokens one bench run may spend; no budget when unset.' },
     }, 'What a bench run takes.'),
     hosts: { type: 'array', items: { enum: [...AGENTS] }, uniqueItems: true, contains: { const: 'claude' }, default: d.hosts, description: 'The hosts a graded role runs on, claude among them; each needs a grades row.' },
     grades: fields(Object.fromEntries(AGENTS.map((host) => [host, fields(Object.fromEntries(GRADES.map((g) => [g, { type: 'object', required: ['model'], properties: { model: { type: 'string' }, effort: { type: 'string' } } }])), `The ${host} model and effort of each grade.`)])), 'The model and effort of each grade per host, over the defaults.'),
     pluginHost: { enum: [...PLUGIN_HOSTS], default: d.pluginHost, description: 'The host whose plugin install the cedarloom command runs.' },
-    usage: fields({ lines: fields(Object.fromEntries(WORKERS.map((host) => [host, fields(Object.fromEntries(Object.entries(USAGE_LINES).map(([w, pct]) => [w, { type: 'number', minimum: 1, maximum: 100, default: pct, description: `The used percent of the ${w} window at which the watcher starts no more workers.` }])), `The ${host} account's lines.`)])), 'The usage lines per host.') }, 'The usage of this machine\'s accounts.'),
+    usage: fields({ lines: fields(Object.fromEntries(WORKERS.map((host) => [host, fields(Object.fromEntries(Object.entries(USAGE_LINES).map(([w, pct]) => [w, { type: 'number', minimum: RANGE.usageLine[0], maximum: RANGE.usageLine[1], default: pct, description: `The used percent of the ${w} window at which the watcher starts no more workers.` }])), `The ${host} account's lines.`)])), 'The usage lines per host.') }, 'The usage of this machine\'s accounts.'),
     caps: fields({
       ...Object.fromEntries(METRICS.map((m) => [m, bool(`true stops a job at its ${m} cap.`, d.caps[m])])),
-      waits: { anyOf: [{ const: false }, whole(1, 168, 'Hours')], default: d.caps.waits, description: 'The hours of waits after which the watcher sets a job aside; false: never.' },
+      waits: { anyOf: [{ const: false }, whole(RANGE.hours, 'Hours')], default: d.caps.waits, description: 'The hours of waits after which the watcher sets a job aside; false: never.' },
       progress: bool('true stops a worker that makes no progress.', d.caps.progress),
     }, 'The usage caps that stop a job.'),
-    maxWorkers: { anyOf: [{ const: 'auto' }, whole(1, MAX_WORKERS, 'Workers')], default: d.maxWorkers, description: 'The most workers the watcher runs at once on this machine.' },
-    maxOpenPullRequests: whole(1, MAX_OPEN, 'The most open pull requests per repository at which the watcher still starts a build.', d.maxOpenPullRequests),
+    maxWorkers: { anyOf: [{ const: 'auto' }, whole([1, MAX_WORKERS], 'Workers')], default: d.maxWorkers, description: 'The most workers the watcher runs at once on this machine.' },
+    maxOpenPullRequests: whole([1, MAX_OPEN], 'The most open pull requests per repository at which the watcher still starts a build.', d.maxOpenPullRequests),
     workerPermissionMode: { enum: [...WORKER_MODES], default: d.workerPermissionMode, description: 'The permission mode a Claude worker runs in.' },
     workers: fields({ plugins: { type: 'array', items: pattern(PLUGIN_ID, 'A plugin id, <name>@<marketplace>.'), description: 'The plugins a Claude worker loads besides CedarLoom.' } }, 'What a worker loads.'),
     session: { anyOf: [{ enum: [...PROVIDERS] }, pattern(ABSOLUTE, 'The absolute path of a session provider command.')], default: d.session, description: 'Where the watcher runs a worker\'s session.' },
     terminalCommand: { type: 'array', items: strings, minItems: 1, description: 'The command that opens a terminal, the program first; the platform default when unset.' },
     worktreesBesideClone: bool('true puts worker worktrees beside the clone.', d.worktreesBesideClone),
     allowRemovals: bool('true lets a session remove issues and their requirements without your consent.', d.allowRemovals),
-    scheduleHours: whole(1, 168, 'The hours a scheduled run runs before the watcher stops it.', d.scheduleHours),
-    sessionHours: whole(1, 168, 'The hours a pull request with cl:session and no worker keeps the label.', d.sessionHours),
+    scheduleHours: whole(RANGE.hours, 'The hours a scheduled run runs before the watcher stops it.', d.scheduleHours),
+    sessionHours: whole(RANGE.hours, 'The hours a pull request with cl:session and no worker keeps the label.', d.sessionHours),
     watch: fields({
       owners: keyed(LOGIN, fields({ ...entry, repos: keyed(REPOSITORY, repoEntry, 'Its repositories with settings of their own.') }, 'A watched owner.'), 'The owners whose repositories the watcher polls, by login.'),
       repos: keyed(REPOSITORY, repoEntry, 'The repositories the watcher polls, by owner/repo.'),
       paused: { type: 'array', items: pattern(REPOSITORY, 'A repository as owner/repo.'), uniqueItems: true, description: 'The repositories where the watcher starts and merges nothing.' },
-      cleanupTime: { ...pattern(/^([01]\d|2[0-3]):[0-5]\d$/, 'The daily cleanup\'s time, HH:MM.'), default: d.watch.cleanupTime },
+      cleanupTime: { ...pattern(TIME_OF_DAY, 'The daily cleanup\'s time, HH:MM.'), default: d.watch.cleanupTime },
       logLevel: { enum: [...LEVELS], default: d.watch.logLevel, description: 'The watcher\'s log level.' },
-      logDays: whole(7, 365, 'The days the watcher keeps its log and task records.', d.watch.logDays),
+      logDays: whole(RANGE.logDays, 'The days the watcher keeps its log and task records.', d.watch.logDays),
     }, 'What the watcher polls and how it logs.'),
     notify: fields({ ntfy: pattern(/^https:\/\//, 'The https URL of an ntfy topic.'), heartbeat: pattern(/^https:\/\//, 'The https ping URL of a heartbeat check.') }, 'Where the watcher sends notifications.'),
     containerEngine: { enum: ['podman'], description: 'The container engine whose failure holds the watcher\'s starts.' },
@@ -1667,8 +1675,8 @@ function configSchema(): Schema {
   const effects: Record<string, Effect[]> = {
     ...EFFECTS,
     features: [...new Set(Object.keys(FEATURES).flatMap((k) => EFFECTS[`features.${k}`] ?? []))],
-    repos: [...new Set(REPO_KEYS.flatMap((k) => EFFECTS[k] ?? []))],
   };
+  effects['repos'] = [...new Set(REPO_KEYS.flatMap((k) => effects[k] ?? []))];
   const keys = [...new Set([...USER_KEYS, ...REPO_KEYS, ...PROJECT_KEYS])].filter((k) => k !== '$schema');
   const named = [...keys, ...Object.keys(FEATURES).map((k) => `features.${k}`)];
   for (const key of Object.keys(effects)) if (!named.includes(key)) throw new Refused(`--schema: EFFECTS names ${key}, which no layer takes`);
