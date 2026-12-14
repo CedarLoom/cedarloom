@@ -1552,7 +1552,7 @@ const EFFECTS: Record<string, Effect[]> = {
   'features.kaizen': ['security'],
   monitor: ['security'],
   models: ['security'],
-  hosts: ['security'],
+  agents: ['security'],
   workerPermissionMode: ['security'],
   workers: ['security'],
   session: ['security'],
@@ -1585,13 +1585,13 @@ const REPOSITORY = new RegExp(`^(?!.*\\.[Gg][Ii][Tt]$)${REPO_NAME.source.slice(1
 // x-scopes, the layers cedarloom config set --scope writes it in, from those lists and FEATURES; x-on-only where a project config may
 // only turn it on; x-effect from EFFECTS; and, where the project config takes it in another form, x-project, a reference to that form
 // in cedarloom.schema.json, which $defs.project holds whole. Each key's own form is the user and local config's: never narrower than
-// the loader's checks, it leaves some to them (a model and effort per host, a scorer's name), and a write the form takes may still be
+// the loader's checks, it leaves some to them (a model and effort per agent, a scorer's name), and a write the form takes may still be
 // refused. Defaults come from the loader's resolved defaults.
 function configSchema(): Schema {
   const d = resolveConfig({ project: null, skipUser: true });
   const project = JSON.parse(readFileSync(fileURLToPath(new URL('cedarloom.schema.json', import.meta.url)), 'utf8').replaceAll('"#/$defs/', '"#/$defs/project/$defs/')) as { properties: Record<string, Schema> } & Schema;
   const grade: Schema = { enum: [...GRADES], description: `a grade: ${GRADES.join(', ')}` };
-  const candidate = (extra: Record<string, Schema> = {}): Schema => ({ type: 'object', required: ['host', 'model'], properties: { host: { enum: [...AGENTS] }, model: { type: 'string' }, effort: { type: 'string' }, ...extra } });
+  const candidate = (extra: Record<string, Schema> = {}): Schema => ({ type: 'object', required: ['agent', 'model'], properties: { agent: { enum: [...AGENTS] }, model: { type: 'string' }, effort: { type: 'string' }, ...extra } });
   const candidates = (extra?: Record<string, Schema>): Schema => ({ type: 'array', minItems: 1, items: candidate(extra) });
   const role: Schema = { anyOf: [grade, candidates()] };
   const limits = { maxWorkers: whole([1, MAX_WORKERS], 'The most workers the watcher runs at once there.'), maxOpenPullRequests: whole([1, MAX_OPEN], 'The most open pull requests there at which the watcher still starts a build.') };
@@ -1602,7 +1602,7 @@ function configSchema(): Schema {
       build: { anyOf: [grade, candidates({ size: { enum: [...SIZES] }, bench: { type: 'string' } })] },
       review: { anyOf: [grade, { type: 'array', minItems: 1, items: { anyOf: [grade, candidates(), fields({ command: pattern(COMMAND, 'A command line that reads the brief on stdin.') }, 'A command reviewer.')] } }] },
       ...Object.fromEntries(['light', ...MONITOR_ROLES].map((r) => [r, role])),
-    }, 'The model of each role: a grade, or candidates { host, model, effort }; a reviewer may also be a command. The loader checks each model and effort for its host.'),
+    }, 'The model of each role: a grade, or candidates { agent, model, effort }; a reviewer may also be a command. The loader checks each model and effort for its agent.'),
     monitor: fields({
       folder: pattern(ABSOLUTE, 'The absolute path of the mishap log\'s folder.'),
       ...Object.fromEntries(Object.keys(MONITOR).map((k) => [k, bool(`The monitor's ${k} switch.`, d.monitor[k as keyof Monitor])])),
@@ -1641,10 +1641,10 @@ function configSchema(): Schema {
       k: whole(RANGE.benchK, 'The runs per task and configuration.', d.bench.k),
       maxTokens: whole(RANGE.maxTokens, 'The tokens one bench run may spend; no budget when unset.'),
     }, 'What a bench run takes.'),
-    hosts: { type: 'array', items: { enum: [...AGENTS] }, uniqueItems: true, contains: { const: 'claude' }, default: d.hosts, description: 'The hosts a graded role runs on, claude among them; each needs a grades row.' },
-    grades: fields(Object.fromEntries(AGENTS.map((host) => [host, fields(Object.fromEntries(GRADES.map((g) => [g, { type: 'object', required: ['model'], properties: { model: { type: 'string' }, effort: { type: 'string' } } }])), `The ${host} model and effort of each grade.`)])), 'The model and effort of each grade per host, over the defaults.'),
-    pluginHost: { enum: [...PLUGIN_HOSTS], default: d.pluginHost, description: 'The host whose plugin install the cedarloom command runs.' },
-    usage: fields({ lines: fields(Object.fromEntries(WORKERS.map((host) => [host, fields(Object.fromEntries(Object.entries(USAGE_LINES).map(([w, pct]) => [w, { type: 'number', minimum: RANGE.usageLine[0], maximum: RANGE.usageLine[1], default: pct, description: `The used percent of the ${w} window at which the watcher starts no more workers.` }])), `The ${host} account's lines.`)])), 'The usage lines per host.') }, 'The usage of this machine\'s accounts.'),
+    agents: { type: 'array', items: { enum: [...AGENTS] }, uniqueItems: true, contains: { const: 'claude' }, default: d.agents, description: 'The agents a graded role runs on, claude among them; each needs a grades row.' },
+    grades: fields(Object.fromEntries(AGENTS.map((agent) => [agent, fields(Object.fromEntries(GRADES.map((g) => [g, { type: 'object', required: ['model'], properties: { model: { type: 'string' }, effort: { type: 'string' } } }])), `The ${agent} model and effort of each grade.`)])), 'The model and effort of each grade per agent, over the defaults.'),
+    pluginAgent: { enum: [...PLUGIN_AGENTS], default: d.pluginAgent, description: 'The agent whose plugin install the cedarloom command runs.' },
+    usage: fields({ lines: fields(Object.fromEntries(WORKERS.map((agent) => [agent, fields(Object.fromEntries(Object.entries(USAGE_LINES).map(([w, pct]) => [w, { type: 'number', minimum: RANGE.usageLine[0], maximum: RANGE.usageLine[1], default: pct, description: `The used percent of the ${w} window at which the watcher starts no more workers.` }])), `The ${agent} account's lines.`)])), 'The usage lines per agent.') }, 'The usage of this machine\'s accounts.'),
     caps: fields({
       ...Object.fromEntries(METRICS.map((m) => [m, bool(`true stops a job at its ${m} cap.`, d.caps[m])])),
       waits: { anyOf: [{ const: false }, whole(RANGE.hours, 'Hours')], default: d.caps.waits, description: 'The hours of waits after which the watcher sets a job aside; false: never.' },
