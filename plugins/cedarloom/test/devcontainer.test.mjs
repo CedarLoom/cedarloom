@@ -151,9 +151,9 @@ else if (args.includes('config')) {
   // A required variable of the .env the config's initializeCommand writes.
   if (!existsSync(ws + '/.devcontainer/.env')) { console.error('required variable VERSION is missing a value'); process.exit(1); }
   // The app's build args come from the version file, as an extends file outside the config's folder would set them.
-  const version = readFileSync(ws + '/version', 'utf8');
+  const version = readFileSync(ws + '/version', 'utf8'), label = readFileSync(ws + '/label', 'utf8');
   console.log(['services:', '  app:', '    build:', '      args:', '      - VERSION=' + version, '      context: ' + ws, '      dockerfile: .devcontainer/Dockerfile', '  db:', '    image: postgres:16',
-    '  tool:', '    build:', '      additional_contexts:', '      - assets=assets', '      - base=docker-image://alpine', '      context: ' + ws + '/tool', '      dockerfile_inline: |', '        FROM alpine', '        COPY . /', '  worker:', '    build:', "      context: '" + ws + "/worker", "        tools'", ''].join('\\n'));
+    '  tool:', '    build:', '      additional_contexts:', '      - assets=assets', '      - base=docker-image://alpine', '      context: ' + ws + '/tool', '      labels:', '        v: ' + label, '      dockerfile_inline: |', '        FROM alpine', '        COPY . /', '  worker:', '    build:', "      context: '" + ws + "/worker", "        tools'", ''].join('\\n'));
 } else if (args.includes('build')) {
   const named = Object.values(JSON.parse(readFileSync(files.at(-1), 'utf8')).services).map((s) => s.image);
   const kept = existsSync(${JSON.stringify(race)}) ? images.filter((i) => !i.includes('/app:')) : images;
@@ -173,6 +173,7 @@ else if (args.includes('config')) {
   writeFileSync(join(clone, 'worker tools', 'tool.sh'), 'echo 1\n');
   writeFileSync(join(clone, 'package.json'), '{}');
   writeFileSync(join(clone, 'version'), '1');
+  writeFileSync(join(clone, 'label'), '1');
   writeFileSync(join(clone, 'tool', 'a.txt'), 'a');
   writeFileSync(join(clone, 'assets', 'v.txt'), '1');
   git('add', '-A');
@@ -218,9 +219,10 @@ else if (args.includes('config')) {
   assert.deepEqual(raced.map(([step, image]) => (step === 'up' ? step : [step, image])), [['compose build', tool], ['build', app], 'up']);
 
   // Each change builds a new set: a file the worker's Containerfile copies, in a folder whose name compose config wraps over two lines;
-  // the app's build args; a file in the context of the tool's inline Dockerfile; a file in the tool's named build context.
+  // the app's build args; a file in the context of the tool's inline Dockerfile; a file in the tool's named build context; the tool's
+  // build label, as compose config prints it interpolated.
   const sets = new Set([app]);
-  for (const [file, text] of [['worker tools/tool.sh', 'echo 2\n'], ['version', '2'], ['tool/a.txt', 'b'], ['assets/v.txt', '2']]) {
+  for (const [file, text] of [['worker tools/tool.sh', 'echo 2\n'], ['version', '2'], ['tool/a.txt', 'b'], ['assets/v.txt', '2'], ['label', '2']]) {
     writeFileSync(join(root, 'b', file), text);
     const changed = up('b');
     assert.equal(changed.length, 3, file);

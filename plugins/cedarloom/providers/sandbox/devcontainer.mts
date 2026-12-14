@@ -102,8 +102,9 @@ export function contextFiles(dockerfile: string | undefined, context: string) {
 }
 
 // An image a config builds: its Dockerfile (undefined when inline) and its build context, absolute, and for a Compose service the
-// lines of its build's args, target and inline Dockerfile and its named build contexts that are no folder, which a file the key does
-// not read may set, and its named build contexts that are a folder, absolute, by name.
+// lines of its build as compose config prints them, interpolated, but its context, with the workspace's path as ., which a file the
+// key does not read may set (args, labels, target, an inline Dockerfile, named build contexts), and its named build contexts that are
+// a folder, absolute, by name.
 type Build = { dockerfile: string | undefined; context: string; settings?: string; contexts?: Record<string, string> };
 // The Compose files of a config, as the dev container CLI finds them: those dockerComposeFile names, relative to the config's folder;
 // for an empty list, the ones COMPOSE_FILE names, else the workspace .env's COMPOSE_FILE, relative to the workspace, else its
@@ -136,6 +137,7 @@ const unquote = (v: string) => (v.startsWith('"') ? JSON.parse(v) as string : v.
 // Docker Compose a map of absolute paths. A named context with a scheme (docker-image://, service:, a URL) is no folder. A long value
 // may go on over more lines, each further in.
 function composeBuilds(text: string, workspace: string) {
+  const local = (line: string) => [...new Set([realpathSync(workspace), workspace])].sort((a, b) => b.length - a.length).reduce((l, w) => l.split(w).join('.'), line);
   const found = new Map<string, { context?: string; dockerfile?: string; inline?: boolean; settings: string; named: [string, string][] }>();
   const path: { key: string; indent: number }[] = [];
   let scalar: { build: { context?: string; dockerfile?: string }; key: 'context' | 'dockerfile'; indent: number } | undefined;
@@ -154,7 +156,8 @@ function composeBuilds(text: string, workspace: string) {
     const entry = found.get(service) ?? { settings: '', named: [] };
     found.set(service, entry);
     // A list item of args stays at their level, so it goes by the path of the key above it.
-    if (key === 'args' || key === 'target' || key === 'dockerfile_inline') entry.settings += `${line.trim()}\n`;
+    // The context's files stand for it; the other lines go in as they are, a worktree's path aside, so worktrees of one build share it.
+    if (!(path.length === 4 && key === 'context')) entry.settings += `${local(line.trim())}\n`;
     if (key === 'additional_contexts') {
       const item = m ? undefined : /^\s*-\s+(.*)$/.exec(line)?.[1];
       const pair = item !== undefined ? unquote(item.trim()) : m && path.length === 5 ? `${m[1]}=${unquote(m[2] ?? '')}` : '';
@@ -170,9 +173,8 @@ function composeBuilds(text: string, workspace: string) {
   const folder = (value: string) => !/^[a-z][a-z0-9+.-]*:|^git@/i.test(value);
   return new Map([...found].filter(([, b]) => b.context !== undefined).map(([service, b]): [string, Build] => {
     const context = unquote(b.context as string);
-    const settings = b.settings + b.named.filter(([, v]) => !folder(v)).map(([n, v]) => `additional_contexts ${n}=${v}\n`).join('');
     const contexts = Object.fromEntries(b.named.filter(([, v]) => folder(v)).map(([n, v]) => [n, resolve(workspace, v)]));
-    return [service, { context, dockerfile: b.inline ? undefined : resolve(context, b.dockerfile === undefined ? buildFile(context) : unquote(b.dockerfile)), settings, contexts }];
+    return [service, { context, dockerfile: b.inline ? undefined : resolve(context, b.dockerfile === undefined ? buildFile(context) : unquote(b.dockerfile)), settings: b.settings, contexts }];
   }));
 }
 
@@ -187,7 +189,7 @@ const configBuilds = (configFile: string, config: Record<string, unknown>): Buil
 };
 
 // The image key: the config's files by their path and content, the files each build's Dockerfile takes from its build context
-// (contextFiles), every file of each named build context that is a folder, by its name and path, but those each worktree has its own
+// (contextFiles), every file of each named build context that is a folder, but those each worktree has its own
 // of (each .git, the brief, the result file and the config folder's .env), and the lockfiles in
 // the workspace root. The config's files: every file of its folder but .env, which initializeCommand may write per worktree, or for a
 // config in the workspace root the config alone, the Compose files it names and each build's Dockerfile, wherever they are. A file
@@ -213,7 +215,6 @@ export function imageKey(configFile: string, config: Record<string, unknown>, wo
   ])];
   const hash = createHash('sha256');
   for (const settings of builds.map((b) => b.settings).filter(Boolean)) hash.update(`${settings}\0`);
-  for (const [name, folder] of builds.flatMap((b) => Object.entries(b.contexts ?? {}))) hash.update(`${name}=${relative(workspace, folder)}\0`);
   for (const f of [...files, ...LOCKFILES.map((l) => join(workspace, l))].sort()) {
     let content: Buffer;
     try { content = readFileSync(f); } catch { continue; }
