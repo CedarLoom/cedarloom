@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join, relative, resolve } from 'node:path';
@@ -131,6 +131,65 @@ function inRepository(env) {
   for (const args of [['init', '--quiet'], ['remote', 'add', 'origin', 'https://github.com/Acme/Site.git']]) assert.equal(spawnSync('git', ['-C', folder, ...args]).status, 0);
   return { folder, project: join(folder, 'cedarloom.json'), set: (...args) => spawnSync(process.execPath, [CLI, 'config', 'set', ...args], { cwd: folder, env, encoding: 'utf8' }) };
 }
+
+test('cli: config schema scopes: each key names the scopes config set writes it in, and its security or merging effect', () => {
+  const { cli } = setup('{}');
+  const out = cli('config', 'schema', '--json');
+  assert.equal(out.status, 0, out.stderr);
+  const { properties } = JSON.parse(out.stdout);
+  const features = properties.features.properties;
+  assert.deepEqual(properties.workerPermissionMode['x-scopes'], ['user']);
+  assert.deepEqual(properties.merge['x-scopes'], ['user', 'local', 'project']);
+  assert.deepEqual(properties.priority['x-scopes'], ['project']);
+  assert.deepEqual([features.guard['x-scopes'], features.guard['x-on-only']], [['user', 'local', 'project'], true]);
+  assert.deepEqual([features.kaizen['x-scopes'], features.kaizen['x-on-only']], [['user'], undefined]);
+  const effect = (f) => f['x-effect'];
+  assert.deepEqual([features.guard, properties.workerPermissionMode, properties.allowRemovals, properties.preGate, properties.merge, properties.ownerAsk].map(effect), [['security'], ['security'], ['security'], ['security'], ['merging'], ['merging']]);
+  // features and repos carry the effects of what they hold.
+  assert.deepEqual([properties.features, properties.repos].map(effect), [['security'], ['security', 'merging']]);
+  assert.equal(effect(properties.mode), undefined);
+});
+
+test('cli: config schema matches config set: each key and feature takes a value of its form exactly in the scopes it names, and a project config only turns an on-only feature on', async () => {
+  const { cli } = setup('{}');
+  const schema = JSON.parse(cli('config', 'schema', '--json').stdout);
+  const resolved = (form) => (form.$ref ? resolved(form.$ref.slice(2).split('/').reduce((o, k) => o[k], schema)) : form);
+  const sample = (given) => {
+    const form = resolved(given);
+    if (form.default !== undefined) return form.default;
+    if (form.enum) return form.enum[0];
+    if (form.anyOf) return sample(form.anyOf[0]);
+    return { object: {}, array: Array.from({ length: form.minItems ?? 0 }, () => sample(form.items)), string: 'x', boolean: false, integer: form.minimum }[form.type];
+  };
+  const SCOPES = ['user', 'local', 'project'];
+  const cases = [
+    ...Object.entries(schema.properties).flatMap(([key, form]) => SCOPES.map((scope) => ({ key, scope, value: sample(scope === 'project' && form['x-project'] ? form['x-project'] : form), ok: form['x-scopes'].includes(scope) }))),
+    ...Object.entries(schema.properties.features.properties).flatMap(([name, form]) => [
+      ...SCOPES.map((scope) => ({ key: `features.${name}`, scope, value: true, ok: form['x-scopes'].includes(scope) })),
+      ...(form['x-on-only'] ? [{ key: `features.${name}`, scope: 'project', value: false, ok: false }] : []),
+    ]),
+  ];
+  // Each call in a fresh user config and repository: a write would change what the next one is checked against.
+  const run = ({ key, scope, value }) => {
+    const { env } = setup('{}');
+    const { folder } = inRepository(env);
+    return new Promise((done) => {
+      const child = spawn(process.execPath, [CLI, 'config', 'set', '--scope', scope, key, JSON.stringify(value)], { cwd: folder, env });
+      let stderr = '';
+      child.stderr.on('data', (d) => { stderr += d; });
+      child.on('close', (status) => done({ status, stderr }));
+    });
+  };
+  const results = [];
+  for (let i = 0; i < cases.length; i += 8) results.push(...await Promise.all(cases.slice(i, i + 8).map(run)));
+  // A refusal of the key in that scope, never of the value.
+  const REFUSED = /unknown key|user-only|user config only|set it in the user or local config|only the user config may set it|may only turn a feature on/;
+  const wrong = cases.flatMap((c, i) => {
+    const { status, stderr } = results[i];
+    return (c.ok ? status === 0 : status !== 0 && REFUSED.test(stderr)) ? [] : [`${c.scope} ${c.key} ${JSON.stringify(c.value)}: exit ${status} ${stderr.trim()}`];
+  });
+  assert.deepEqual(wrong, []);
+});
 
 test('cli: config set scope project writes the repository\'s cedarloom.json, and scope local the user config\'s entry of its origin, case aside', () => {
   const { file, env } = setup('{\n  "repos": {\n    "acme/site": {\n      "merge": true\n    }\n  }\n}\n');

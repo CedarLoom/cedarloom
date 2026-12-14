@@ -71,6 +71,7 @@ export const USAGE = `usage: cedarloom <command>
   update                           update the plugin in the plugin agent (pluginAgent) and this command, and restart a running watcher; its workers keep running
   config show [--json]             the config here, with the layer that set each model role, feature and setting and the instruction layers the rules hook adds
   config compare                   each host's config against CedarLoom's suggestions, as JSON
+  config schema --json             the JSON Schema of every config key, with the scopes config set writes it in and its security or merging effect
   config set [--scope user|project|local] <key> <value>
                                    set a config key: a dotted path, a JSON value or text; null removes it. user (the default): the
                                    user config; project: the cedarloom.json of the repository whose top folder is here; local: the
@@ -137,6 +138,7 @@ export type Command =
   | { name: 'ready'; issue: string }
   | { name: 'issue new'; repo: string; file: string }
   | { name: 'config show'; json: boolean }
+  | { name: 'config schema' }
   | { name: 'doctor'; json: boolean }
   | { name: 'usage'; json: boolean }
   | { name: 'mishaps'; json: boolean }
@@ -314,7 +316,11 @@ export function parse(argv: string[]): Command {
         count(2);
         return { name: 'config compare' };
       }
-      throw new Usage('config show | compare | set [--scope user|project|local] <key> <value>');
+      if (second === 'schema') {
+        if (argv.length !== 3 || third !== '--json') throw new Usage('config schema --json');
+        return { name: 'config schema' };
+      }
+      throw new Usage('config show | compare | schema --json | set [--scope user|project|local] <key> <value>');
     default:
       throw new Usage(first ? `unknown command: ${first}` : 'no command');
   }
@@ -2986,6 +2992,11 @@ async function main(c: Command) {
     }
     case 'config show': {
       const out = run(process.execPath, [loaderPath(), process.cwd(), ...(c.json ? ['--json'] : [])], { stdio: 'inherit' });
+      process.exitCode = out.status;
+      return;
+    }
+    case 'config schema': {
+      const out = run(process.execPath, [loaderPath(), '--schema'], { stdio: 'inherit' });
       process.exitCode = out.status;
       return;
     }
