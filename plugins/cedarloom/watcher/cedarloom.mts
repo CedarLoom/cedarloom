@@ -3516,10 +3516,12 @@ function writePulls(cfg: Config, repos: [string, string | undefined][], polled: 
     nextRepos[repo] = meta;
     for (const pr of prs) nextPulls[`${repo}#${pr.number}`] = pr;
   }
+  const recorded = new Set(Object.keys(nextRepos).map((r) => r.toLowerCase()));
   const now = new Date().toISOString();
   const owners: Record<string, string> = {};
   for (const owner of Object.keys(cfg.watch.owners)) {
-    if (cfg.watch.owners[owner]?.enabled !== false && discovered.has(owner.toLowerCase())) owners[owner] = now;
+    const lower = owner.toLowerCase();
+    if (cfg.watch.owners[owner]?.enabled !== false && discovered.has(lower) && repos.every(([r]) => r.split('/')[0]?.toLowerCase() !== lower || recorded.has(r.toLowerCase()))) owners[owner] = now;
   }
   try { writeJson(PULLS, { owners, repos: nextRepos, pulls: nextPulls }); } catch (e) { log(`pulls.json not written: ${message(e)}`, 'error'); }
 }
