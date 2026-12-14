@@ -18,7 +18,7 @@ Some files run code in CI with its secrets or on your machine, or decide what a 
 - A pull request that changes a gate, trust or guard file waits for you, a small fix too. Other watcher changes merge on green.
 - Any change to the watcher reaches a running watcher only through a release pull request you merge.
 - No config layer can shrink the list, so a cloned repository cannot weaken it.
-- The list names each file, in the watcher's folder or outside it, that makes the merge decision, a trust decision or the guard's, such as `hooks/git-program.mts` and `skills/workflow/config.mts`. A new such file joins the list in the same pull request.
+- The list names each file, in the watcher's folder or outside it, that makes the merge decision, decides whose text reaches a worker on a ready issue or a pull request thread, or switches the guard, such as `hooks/git-program.mts` and `skills/workflow/config.mts`. A new such file joins the list in the same pull request. The scheduled backlog run's trust filter (`skills/backlog/backlog.mts`, `watcher/schedules.mts`) decides no merge and is not on it.
 - The helpers those files import, such as `order.mts` or `alerts.mts`, run in the same process, and any module the watcher loads could change the gate at run time. For those, the release pull request you merge is the gate.
 
 ## Rejected options
