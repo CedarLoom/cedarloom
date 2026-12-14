@@ -33,7 +33,7 @@ case "$*" in
   "pr list"*|"issue list"*) echo '[]' ;;
   *reviewThreads*) echo '${JSON.stringify(thread)}' ;;
   "api repos/o/a/commits/${HEAD} "*) echo 2026-12-08T00:00:00Z ;;
-  "api repos/o/a/issues/1/comments "*) while IFS= read -r line; do printf '%s\\n' "$line"; done < '${comments}' ;;
+  "api -i repos/o/a/issues/1/comments?"*) printf 'HTTP/2.0 200 OK\\n\\n1\\n'; while IFS= read -r line; do printf '%s\\n' "$line"; done < '${comments}' ;;
   *) ;;
 esac
 `, { mode: 0o755 });

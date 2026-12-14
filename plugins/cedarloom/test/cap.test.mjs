@@ -42,10 +42,10 @@ case "$*" in
   "pr list -R o/a --state open"*) ${cat(prs)} ;;
   "pr list"*|"issue list"*) echo '[]' ;;
   "api repos/o/a/commits/${HEAD} "*) echo ${T0} ;;
-  "api repos/o/a/issues/5/comments "*) ${cat(join(root, 'comments-5'))} ;;
-  "api repos/o/a/issues/6/comments "*) ${cat(join(root, 'comments-6'))} ;;
-  "api repos/o/a/issues/5/events "*) ${cat(join(root, 'events-5'))} ;;
-  "api repos/o/a/issues/6/events "*) ${cat(join(root, 'events-6'))} ;;
+  "api -i repos/o/a/issues/5/comments?"*) printf 'HTTP/2.0 200 OK\\n\\n1\\n'; ${cat(join(root, 'comments-5'))} ;;
+  "api -i repos/o/a/issues/6/comments?"*) printf 'HTTP/2.0 200 OK\\n\\n1\\n'; ${cat(join(root, 'comments-6'))} ;;
+  "api -i repos/o/a/issues/5/events?"*) printf 'HTTP/2.0 200 OK\\n\\n1\\n'; ${cat(join(root, 'events-5'))} ;;
+  "api -i repos/o/a/issues/6/events?"*) printf 'HTTP/2.0 200 OK\\n\\n1\\n'; ${cat(join(root, 'events-6'))} ;;
   *) ;;
 esac
 `, { mode: 0o755 });

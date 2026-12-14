@@ -43,7 +43,7 @@ import { judgeOf } from '../score.mts';
 import { kept, mergesSince, runBrief, runReport, RUNS, runTitle, scheduled, trigger, type Kept, type Run, type Schedules } from './schedules.mts';
 import { ANALYZE_AT, ANALYZE_REPO, analyzeBrief, analyzeDue, analyzes, draftBody, PLAN, skipped, toFile, type Cause, type OpenIssue } from './analyze.mts';
 import { folder as mishapFolder } from '../mishap.mts';
-import { adoptRed, brief, capDefault, CAPPED, capStopped, changedOwners, codeOwners, conflicted, countLine, decide, failedStep, fenced, greenWait, held, heldThreads, infraReruns, isRed, labelComment, NEEDS_OWNER, NO_TRY, OUT_OF_TIME, PARKED, parked, PAUSED, POLL, QUESTION, questionComment, QUICK_MINUTES, rateGate, redBrief, releaseComment, reruns, reviewers, rulesetTeams, sensitiveFiles, SESSION, sessionEnd, skipReason, staleSession, NOT_PASSED, WORKTREE_MINUTES, stepLog, wantsReview, watchable, weakenedTests, workerEnd, type Decision, type DefaultHead, type Green, type Listed, type Pr, type RequiredReviewer, type RunJob, type StepLog, type Text, type Thread, type Trust, type WorkflowRun, type ComparedFile } from './watch.mts';
+import { adoptRed, brief, capDefault, CAPPED, capStopped, changedOwners, codeOwners, conflicted, countLine, decide, failedStep, fenced, greenWait, held, heldThreads, infraReruns, isRed, labelComment, NEEDS_OWNER, NO_TRY, OUT_OF_TIME, PARKED, parked, PAUSED, POLL, QUESTION, questionComment, QUICK_MINUTES, rateGate, redBrief, releaseComment, reruns, reviewers, rulesetTeams, sensitiveFiles, SESSION, sessionEnd, skipReason, staleSession, NOT_PASSED, pace, WORKTREE_MINUTES, stepLog, wantsReview, watchable, weakenedTests, workerEnd, type Budget, type Decision, type DefaultHead, type Green, type Listed, type Pr, type RequiredReviewer, type RunJob, type StepLog, type Text, type Thread, type Trust, type WorkflowRun, type ComparedFile } from './watch.mts';
 
 // pr: its pull request, for a fix worker once it opened one; alerts: the alert keys a fix worker fixes; red: the red default branch
 // commit a fix worker fixes; issue: the owner issue of the failed fix job a fix worker retries, a red fix worker's owner issue, or the
@@ -155,10 +155,64 @@ const missingJob = (e: unknown) => /\bENOENT\b.*job\.json/.test(message(e));
 const REPO_VARS = /^(GH_REPO|GIT_(DIR|WORK_TREE|COMMON_DIR|INDEX_FILE|OBJECT_DIRECTORY|ALTERNATE_OBJECT_DIRECTORIES|NAMESPACE|PREFIX))$/;
 const env = () => ({ ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !REPO_VARS.test(k))), GIT_TERMINAL_PROMPT: '0' });
 const exec = (file: string, args: string[], input?: string) => execFileSync(file, args, { input, encoding: 'utf8', env: env(), stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'], maxBuffer: 64 << 20, timeout: 120_000, killSignal: 'SIGKILL', windowsHide: true });
-const ghRun = rateGate((args: string[], input?: string) => exec(program('gh'), args, input), (line) => log(line, 'warn'));
+// The GitHub calls of the running poll by kind: unchanged counts the REST calls GitHub answered 304, which its rate limit does not count.
+// shortcut: gh's pr and issue commands count as one GraphQL call each, as gh makes most of them with one; count gh's own requests if that misleads.
+const calls = { rest: 0, graphql: 0, unchanged: 0 };
+const ghRun = rateGate((args: string[], input?: string) => {
+  calls[args[0] === 'pr' || args[0] === 'issue' || args[1] === 'graphql' ? 'graphql' : 'rest']++;
+  return exec(program('gh'), args, input);
+}, (line) => log(line, 'warn'));
 const gh = (...args: string[]) => ghRun(args);
 // Each line of a --paginate --jq that prints one JSON object per item.
-const lines = <T,>(...args: string[]) => gh(...args).split('\n').filter(Boolean).map((line) => JSON.parse(line) as T);
+const parsed = <T,>(out: string) => out.split('\n').filter(Boolean).map((line) => JSON.parse(line) as T);
+const lines = <T,>(...args: string[]) => parsed<T>(gh(...args));
+// Sets key to value as the newest entry of map, dropping the oldest above KEPT.
+// shortcut: a bound by count, about 4 entries per handled pull request; prune by pull request if the watcher's memory grows.
+const KEPT = 500;
+const keep = <K, V>(map: Map<K, V>, key: K, value: V) => {
+  map.delete(key);
+  map.set(key, value);
+  for (const old of map.keys()) { if (map.size <= KEPT) break; map.delete(old); }
+  return value;
+};
+// The page size of a conditional read, GitHub's largest.
+const PAGE = 100;
+// The ETag and --jq output of each conditional read, by its path and filter.
+const answers = new Map<string, { etag: string; out: string }>();
+// Each line of a GET of path through --jq jq, as lines gives it, by a conditional request: it sends the ETag of its last answer, and a
+// 304, which GitHub's rate limit does not count, reuses that answer. A full page is read again with --paginate and not kept: a 304 of
+// the first page says nothing of the next, where a new item of these oldest-first lists lands.
+export function conditional<T>(path: string, jq: string): T[] {
+  const url = `${path}?per_page=${PAGE}`;
+  const key = `${url} ${jq}`;
+  const known = answers.get(key);
+  let out: string;
+  try {
+    // The page's length first, then the filter's lines.
+    out = gh('api', '-i', ...(known ? ['-H', `If-None-Match: ${known.etag}`] : []), url, '--jq', `length, (${jq})`);
+  } catch (e) {
+    // With --jq, gh fails on the empty body of a 304 and prints its status line on stdout.
+    if (!known || !/^HTTP\/\S+ 304\b/.test(String((e as { stdout?: unknown }).stdout ?? ''))) throw e;
+    calls.unchanged++;
+    return parsed<T>(keep(answers, key, known).out);
+  }
+  const split = /\r?\n\r?\n/.exec(out);
+  const head = split ? out.slice(0, split.index) : out;
+  const [length = '', ...items] = (split ? out.slice(split.index + split[0].length) : '').split('\n');
+  if (Number(length) >= PAGE) {
+    answers.delete(key);
+    return lines<T>('api', '--paginate', url, '--jq', jq);
+  }
+  const body = items.join('\n');
+  const etag = /^etag:[ \t]*(\S.*?)[ \t]*$/im.exec(head)?.[1];
+  if (etag) keep(answers, key, { etag, out: body });
+  else answers.delete(key);
+  return parsed<T>(body);
+}
+// A commit's committer date, read once per commit: it never changes.
+const dates = new Map<string, string>();
+const commitDate = (repo: string, sha: string) => dates.get(`${repo.toLowerCase()} ${sha}`)
+  ?? keep(dates, `${repo.toLowerCase()} ${sha}`, gh('api', `repos/${repo}/commits/${sha}`, '--jq', '.commit.committer.date').trim());
 // A temporary file per process: `start` and the watcher it starts write watcher.json at about the same time.
 const writeJson = (file: string, value: unknown) => { const tmp = `${file}.${process.pid}.tmp`; writeFileSync(tmp, `${JSON.stringify(value, null, 2)}\n`); renameSync(tmp, file); };
 const readJson = <T,>(file: string, empty: T): T => { try { return JSON.parse(readFileSync(file, 'utf8')) as T; } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') return empty; throw e; } };
@@ -273,7 +327,7 @@ function dropLabel(repo: string, n: number, name: string) {
   }
 }
 // The label events of issue or pull request n, oldest first.
-const labelEvents = (repo: string, n: number) => lines<{ event: string; label: string; at: string }>('api', `repos/${repo}/issues/${n}/events`, '--paginate', '--jq', '.[] | select(.event == "labeled" or .event == "unlabeled") | {event, label: (.label.name | ascii_downcase), at: .created_at}');
+const labelEvents = (repo: string, n: number) => conditional<{ event: string; label: string; at: string }>(`repos/${repo}/issues/${n}/events`, '.[] | select(.event == "labeled" or .event == "unlabeled") | {event, label: (.label.name | ascii_downcase), at: .created_at}');
 // The time label name was last added (labeled) or removed (unlabeled) on issue or pull request n.
 function labelTimes(repo: string, n: number) {
   const events = labelEvents(repo, n);
@@ -284,9 +338,9 @@ function texts(repo: string, n: number): Text[] {
   const of = (kind: Text['kind']) => (t: Omit<Text, 'kind' | 'body'> & { body: string | null }): Text => ({ ...t, kind, body: t.body ?? '' });
   const fields = (at: string) => `.[] | {author: .user.login, association: .author_association, body, at: ${at}${at === '.submitted_at' ? ', state' : ''}}`;
   return [
-    ...lines<Text>('api', `repos/${repo}/issues/${n}/comments`, '--paginate', '--jq', fields('.created_at')).map(of('comment')),
-    ...lines<Text>('api', `repos/${repo}/pulls/${n}/reviews`, '--paginate', '--jq', fields('.submitted_at')).map(of('review')),
-    ...lines<Text>('api', `repos/${repo}/pulls/${n}/comments`, '--paginate', '--jq', fields('.created_at')).map(of('review comment')),
+    ...conditional<Text>(`repos/${repo}/issues/${n}/comments`, fields('.created_at')).map(of('comment')),
+    ...conditional<Text>(`repos/${repo}/pulls/${n}/reviews`, fields('.submitted_at')).map(of('review')),
+    ...conditional<Text>(`repos/${repo}/pulls/${n}/comments`, fields('.created_at')).map(of('review comment')),
   ];
 }
 
@@ -939,7 +993,7 @@ function countJob(job: Job, jobs: Job[]) {
 // workers in a row that ended without a result (NO_RESULT_ENDS), and until when it gets no start after them; sessionSeen: per cl:session
 // pull request whose branch has a worktree on this machine, by key(repo, n), when a process was last seen in it, or since when the
 // worktree is known (staleSession's seen).
-type Memory = { scoped: Map<string, { repo: string; mine: Pick<Pr, 'number' | 'labels'>[]; heads: string[]; limits: Limits }>; seen: Map<string, string>; green: Map<string, Green>; labelled: Set<string>; alerted: Map<string, number>; issuesRead: Map<string, number>; asked?: boolean; discovered: Map<string, { at: number; listed: Listed[] }>; unanswered: Map<string, { state: string; reason: string }>; readyLabelled: Set<string>; labelers: Map<string, { updatedAt: string; login: string | null }>; red: Map<string, { oid: string; checked?: true; issue?: number; body?: string; fixed?: true; adopted?: number; contains?: Map<string, boolean> }>; empty: Set<string>; reviewsAsked: Map<string, string>; prFiles: Map<string, { head: string; files: string[] }>; trees?: Map<string, { head: string; files: string[] }>; readyWaits: Map<string, boolean>; refused: Set<Host>; sessionSeen: Map<string, number>; noResult?: Map<Host, { ends: number; until: number }>; clock?: { wall: number; mono: number }; watching?: number; cleaned?: number; self?: string; machine: { incident: Incident | null } };
+type Memory = { open?: Map<string, number>; scoped: Map<string, { repo: string; mine: Pick<Pr, 'number' | 'labels'>[]; heads: string[]; limits: Limits }>; seen: Map<string, string>; green: Map<string, Green>; labelled: Set<string>; alerted: Map<string, number>; issuesRead: Map<string, number>; asked?: boolean; discovered: Map<string, { at: number; listed: Listed[] }>; unanswered: Map<string, { state: string; reason: string }>; readyLabelled: Set<string>; labelers: Map<string, { updatedAt: string; login: string | null }>; red: Map<string, { oid: string; checked?: true; issue?: number; body?: string; fixed?: true; adopted?: number; contains?: Map<string, boolean> }>; empty: Set<string>; reviewsAsked: Map<string, string>; prFiles: Map<string, { head: string; files: string[] }>; trees?: Map<string, { head: string; files: string[] }>; readyWaits: Map<string, boolean>; refused: Set<Host>; sessionSeen: Map<string, number>; noResult?: Map<Host, { ends: number; until: number }>; clock?: { wall: number; mono: number }; watching?: number; cleaned?: number; self?: string; machine: { incident: Incident | null } };
 const LABELS = [[SESSION, 'A session works on this pull request'], [NEEDS_OWNER, 'Waits for the owner'], [PARKED, 'A parked draft: CedarLoom resumes it once no other open pull request changes its hot files']] as const;
 // GitHub reads the first of these that exists.
 const CODEOWNERS = ['.github/CODEOWNERS', 'CODEOWNERS', 'docs/CODEOWNERS'];
@@ -1026,11 +1080,10 @@ const queue = (poll: Poll, s: Omit<Queuing, 'priority' | 'tier' | 'age' | 'run'>
 };
 // A row of order.json; source: where a start came from, a ready issue's from the owner's queue or the ready label.
 const row = ({ start: s, held }: { start: Queuing; held: string | null }) => ({ class: s.work, source: s.work !== 'ready' ? s.work : s.queued === undefined ? 'label' : 'queue', repo: s.repo, number: s.number ?? null, title: s.title, priority: s.priority, held });
-const RATE_HELD = 'GitHub calls paused after a rate limit';
 
 // Starts what the poll queued in the one start order (order.mts) across all repositories: each start checks its room as it comes, so
 // one earlier in the order takes a free slot first, and a held one logs once per reason the start before it in the order, which it waits
-// behind. After a rate limit the rest wait for the next poll, as a start reads GitHub; a ready issue's read is due again then. Writes
+// behind. After a rate limit, or while the GitHub budget is kept, the rest wait for the next poll, as a start reads GitHub; a ready issue's read is due again then. Writes
 // the order with each start's hold to order.json.
 function startAll(poll: Poll) {
   let before: string | undefined;
@@ -1038,7 +1091,7 @@ function startAll(poll: Poll) {
     let held: string | null = null, failed: string | null = null;
     if (ghRun.paused()) {
       if (s.work === 'ready') poll.issuesRead.delete(s.queued === undefined ? s.repo.toLowerCase() : QUEUE_READ);
-      held = `held: ${RATE_HELD}, it waits for the next poll`;
+      held = `held: GitHub calls paused ${ghRun.why()}, it waits for the next poll`;
     } else try { s.run((why) => { held = why; }); } catch (e) { failed = message(e); note(poll, s.at, failed, 'error'); }
     if (held && poll.seen.get(s.at) !== held) log(`${s.at}: ${held}${before ? `, behind ${before}` : ''}`);
     // An issue's first hold in this watcher run starts its queued phase (tasks.mts takes the first); its claim clears seen.
@@ -1229,7 +1282,13 @@ function watched(cfg: Config, memory: Memory): [string, string | undefined][] {
 
 // Reads repo and queues each start it finds (queue), which startAll starts once every repository is read.
 function pollRepo(repo: string, path: string | undefined, poll: Poll) {
-  const prs = JSON.parse(gh('pr', 'list', '-R', repo, '--state', 'open', '--limit', '200', '--json', 'number,url,title,author,headRefName,headRefOid,baseRefName,isDraft,isCrossRepository,labels,mergeable,mergeStateStatus,reviewDecision,statusCheckRollup,createdAt,updatedAt')) as Pr[];
+  // By this poll's count of them (readHeads): none costs no call, and a list of the count plus 10 one GraphQL point up to 49 asked, where 100 cost three
+  // (GitHub prices a list by the number it asks for). A list the count leaves full, or one without a count, is read up to 200.
+  const list = (limit: number) => JSON.parse(gh('pr', 'list', '-R', repo, '--state', 'open', '--limit', String(limit), '--json', 'number,url,title,author,headRefName,headRefOid,baseRefName,isDraft,isCrossRepository,labels,mergeable,mergeStateStatus,reviewDecision,statusCheckRollup,createdAt,updatedAt')) as Pr[];
+  const count = poll.open?.get(repo.toLowerCase());
+  const limit = count === undefined ? 200 : Math.min(200, count + 10);
+  let prs = count === 0 ? [] : list(limit);
+  if (count && limit < 200 && prs.length === limit) prs = list(200);
   // shortcut: the newest 200 open pull requests only; page through gh api once a watched repository has more.
   if (prs.length === 200) note(poll, `${repo} pull requests`, 'only the newest 200 open pull requests are watched', 'warn');
   // Oldest first: the conflicts an owner's merge leaves are resolved in pull request order.
@@ -1351,7 +1410,7 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
   let merged = false;
   for (const pr of prs) {
     // After a rate limit the rest of this poll leaves GitHub alone: the next poll reads the repository again.
-    if (ghRun.paused()) throw new Error('GitHub calls paused after a rate limit, the rest of this repository waits for the next poll');
+    if (ghRun.paused()) throw new Error(`GitHub calls paused ${ghRun.why()}, the rest of this repository waits for the next poll`);
     const at = `${repo}#${pr.number}`;
     try {
       const running = poll.running.has(key(repo, pr.number)) || poll.running.has(branchKey(repo, pr.headRefName));
@@ -1382,7 +1441,7 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
         pr.statusCheckRollup = own(repo, rollup);
         all = texts(repo, pr.number);
         const trust: Trust = { writes, trustedAuthors: cfg.trustedAuthors };
-        const headDate = gh('api', `repos/${repo}/commits/${pr.headRefOid}`, '--jq', '.commit.committer.date').trim();
+        const headDate = commitDate(repo, pr.headRefOid);
         // The label events, oldest first: when cl:session was last removed, and when needs-owner was last added and removed.
         const last = labelTimes(repo, pr.number);
         const needsOwner = { labelled: last('labeled', NEEDS_OWNER), unlabelled: last('unlabeled', NEEDS_OWNER) };
@@ -2345,18 +2404,23 @@ function readQueue(repos: [string, string | undefined][], memory: Memory): Map<s
   return found;
 }
 
-// Each watched repository's default branch, whether its newest commit is red, into memory.red before any start: one GraphQL query per 50
-// repositories. A query that fails (a repository gone, say) leaves its repositories as their last read had them.
+// Each watched repository's default branch, whether its newest commit is red, into memory.red before any start, and its number of open
+// pull requests into memory.open: one GraphQL query per 50 repositories. A query that fails (a repository gone, say) leaves its
+// repositories red as their last read had them, and without a count.
 function readHeads(repos: [string, string | undefined][], memory: Memory) {
+  const open = (memory.open ??= new Map());
+  open.clear();
   for (let i = 0; i < repos.length; i += 50) {
     const part = repos.slice(i, i + 50);
     const query = `query { ${part.map(([repo], j) => {
       const [owner = '', name = ''] = repo.split('/');
-      return `r${j}: repository(owner: ${JSON.stringify(owner)}, name: ${JSON.stringify(name)}) { defaultBranchRef { target { ... on Commit { oid statusCheckRollup { state } } } } }`;
+      return `r${j}: repository(owner: ${JSON.stringify(owner)}, name: ${JSON.stringify(name)}) { pullRequests(states: OPEN) { totalCount } defaultBranchRef { target { ... on Commit { oid statusCheckRollup { state } } } } }`;
     }).join(' ')} }`;
     try {
-      const found = (JSON.parse(gh('api', 'graphql', '-f', `query=${query}`)) as { data: Record<string, { defaultBranchRef: { target: { oid?: string; statusCheckRollup?: { state: string } | null } | null } | null } | null> }).data;
+      const found = (JSON.parse(gh('api', 'graphql', '-f', `query=${query}`)) as { data: Record<string, { pullRequests?: { totalCount?: number }; defaultBranchRef: { target: { oid?: string; statusCheckRollup?: { state: string } | null } | null } | null } | null> }).data;
       part.forEach(([repo], j) => {
+        const count = found[`r${j}`]?.pullRequests?.totalCount;
+        if (typeof count === 'number') open.set(repo.toLowerCase(), count);
         const head = found[`r${j}`]?.defaultBranchRef?.target;
         markRed(memory.red, repo, head?.oid !== undefined && COMMIT.test(head.oid) && isRed({ oid: head.oid, state: ownState(repo, head.oid, head.statusCheckRollup?.state ?? null) }) ? head.oid : null);
       });
@@ -2440,6 +2504,7 @@ function continueLimited(poll: Poll) {
 }
 
 export function cycle(memory: Memory) {
+  Object.assign(calls, { rest: 0, graphql: 0, unchanged: 0 });
   const cfg = loader([]);
   const on = onOf(cfg.caps);
   const jobs = readJson<Job[]>(JOBS, []);
@@ -2732,6 +2797,7 @@ export function cycle(memory: Memory) {
   try { pollLeftover(poll, repos); } catch (e) { note(poll, 'leftover run', message(e), 'error'); }
   writeJson(JOBS, jobs);
   pruneCaps(jobs);
+  log(`GitHub calls this poll: ${calls.rest} REST, ${calls.unchanged} of them answered 304 (not counted by GitHub), ${calls.graphql} GraphQL`, 'debug');
   return { cfg, repos, handled: poll.handled, unread, scopes: scopesNow(poll) };
 }
 
@@ -2974,6 +3040,21 @@ function alive(): string {
   } catch (e) { return `workers alive not read: ${message(e)}`; }
 }
 
+type RateLimits = Record<'core' | 'graphql', { limit: number; remaining: number; reset: number }>;
+// The account's core and GraphQL rate limits, reset in epoch ms; null when the read fails. GitHub does not count this read.
+function rateLimits(): RateLimits | null {
+  try {
+    const r = JSON.parse(exec(program('gh'), ['api', 'rate_limit', '--jq', '.resources | {core, graphql}'])) as Record<'core' | 'graphql', { limit: number; remaining: number; reset: number }>;
+    return { core: { ...r.core, reset: r.core.reset * 1000 }, graphql: { ...r.graphql, reset: r.graphql.reset * 1000 } };
+  } catch { return null; }
+}
+// Each rate limit at a poll's end with what the account spent since the last poll ended: the drop in one window, all the new window
+// used after a reset, and nothing without an earlier read, so a failed read never stretches a sleep.
+const budgetsOf = (before: RateLimits | null, after: RateLimits): Budget[] => (['core', 'graphql'] as const).map((k) => ({
+  ...after[k],
+  spent: !before ? 0 : before[k].reset === after[k].reset ? before[k].remaining - after[k].remaining : after[k].limit - after[k].remaining,
+}));
+
 async function run(level: LogLevel) {
   logAt(level);
   // Its supervisor names itself, and is recorded only while it is still the parent: an orphan's parent is another process.
@@ -3003,6 +3084,7 @@ async function run(level: LogLevel) {
   try { writeJson(WATCHER, self); } catch (e) { log(`watcher.json not written: ${message(e)}`, 'error'); }
   // At level error with the end lines, so a log at every level but off marks where each run starts.
   log('started', 'error');
+  let before = rateLimits();
   for (;;) {
     try {
       try { await checkMachine(memory.machine); } catch (e) { log(`machine check failed: ${message(e)}`, 'error'); }
@@ -3020,6 +3102,13 @@ async function run(level: LogLevel) {
     // When the last poll ended, for `status`. The record names this process and its supervisor, as its start wrote them.
     self.polled = new Date().toISOString();
     try { writeJson(WATCHER, self); } catch (e) { log(`watcher.json not written: ${message(e)}`, 'error'); }
+    // A budget short of its reset holds every GitHub call for the wait pace gives, for workers and the owner; the polls go on, so
+    // workers are still checked and stopped, and the machine check and heartbeat run.
+    const after = rateLimits();
+    const wait = after ? pace(budgetsOf(before, after), Date.now()) : POLL;
+    before = after;
+    if (after) log(`GitHub budget: core ${after.core.remaining} of ${after.core.limit} left, GraphQL ${after.graphql.remaining} of ${after.graphql.limit}`, 'debug');
+    if (after && wait > POLL && ghRun.hold(Date.now() + wait)) log(`GitHub budget short: no GitHub call for ${Math.ceil(wait / 60_000)} minutes, core ${after.core.remaining} of ${after.core.limit} left until ${new Date(after.core.reset).toISOString()}, GraphQL ${after.graphql.remaining} of ${after.graphql.limit} until ${new Date(after.graphql.reset).toISOString()}`, 'warn');
     await wake.sleep(POLL, HINT_GAP);
   }
 }
