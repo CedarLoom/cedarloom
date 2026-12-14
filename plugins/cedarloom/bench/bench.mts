@@ -2,7 +2,7 @@
 // The bench (docs/plugins.md#bench): runs each task of a suite in each of its configurations k times, each run a headless worker in a
 // new clone of the repository at the task's commit, grades a run by the task's checks, appends one line per run to bench.jsonl in the
 // CedarLoom state folder and prints a matrix of tasks by configurations. A configuration may pin the CedarLoom version its workers run;
-// --compare adds each configuration pinned to one. It runs only with features.bench on: it spends usage. The bench key of the user and
+// --compare adds each Claude Code configuration pinned to one. It runs only with features.bench on: it spends usage. The bench key of the user and
 // local config gives the suite run runs without one (the first of bench.suites), its k, and bench.maxTokens, the tokens one run may
 // spend. init writes the user's default suite from the tasks suggest picks for the clone's repository. add, remove and list manage
 // the suites of the user and project suite folders; suggest lists merged tasks of one repository in the watcher's task log that add
@@ -216,7 +216,7 @@ export function matrix(suite: Suite, split: Split, runs: Run[], refused: Map<str
 function details(suite: Suite, runs: Run[], refused: Map<string, string>): string[] {
   return [...[...refused].map(([label, why]) => `${label}: refused, ${why}`), ...suite.tasks.flatMap((t) => suite.configurations.flatMap((c) => {
     const m = cellOf(runs.filter((r) => r.task === t.title && sameConfiguration(r.configuration, c)));
-    const tokens = m.tokensPerSolved === null ? 'none solved' : m.tokensPerSolved.map((s) => `${s.agent} ${s.account ?? 'unread account'} ${s.tokens}`).join(', ');
+    const tokens = m.tokensPerSolved === null ? 'none solved' : m.tokensPerSolved.map((s) => `${s.agent} ${s.account ?? (s.agent === 'claude' ? 'unread account' : 'no account')} ${s.tokens}`).join(', ');
     return m.k ? [`${t.title} ${labelOf(c)}: pass@${m.k} ${m.passAtK}, pass^${m.k} ${m.passHatK}, tokens per solved task ${tokens}, ${Math.round(m.wallMs / 1000)}s a run`] : [];
   }))];
 }

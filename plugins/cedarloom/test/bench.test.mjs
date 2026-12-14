@@ -259,7 +259,7 @@ test('bench: each line records the versions its worker ran, the plugin folder\'s
   assert.deepEqual(lines().map((l) => [l.plugin, l.claudeCode]), [[{ version: '0.9.0' }, '9.1.2'], [{ version: '1.0.0', commit }, '9.1.2']]);
 });
 
-test('bench: compare ref adds each configuration pinned to the ref after it', () => {
+test('bench: compare ref adds each Claude Code configuration pinned to the ref after it', () => {
   const suite = suiteOf({ name: 'core', configurations: [CLAUDE, { ...CLAUDE, variant: 'no-rules' }], tasks: [{ title: 'docs', prompt: 'Fix the docs.', successCriteria: ['true'], startingRepoRefs: ['main'] }] }, 'suite.json');
   assert.deepEqual(compared(suite, 'pull/12').configurations.map(labelOf), ['claude/opus/high/full', 'claude/opus/high/full@pull/12', 'claude/opus/high/no-rules', 'claude/opus/high/no-rules@pull/12']);
   assert.throws(() => compared(suite, '--upload-pack=x'), /--compare/);

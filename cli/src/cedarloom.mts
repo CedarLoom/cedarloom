@@ -109,8 +109,8 @@ export const USAGE = `usage: cedarloom <command>
   queue move <owner/repo#n> <pos>  move a queued issue to position pos
   queue remove <owner/repo#n>      take an issue out of the queue
   bench init                       write your default suite of this clone's repository: 12 tasks bench suggest --pick 12 picks, with
-                                   the build role's candidate of each agent that runs a worker; prints the planned runs; refuses to
-                                   replace one
+                                   the build role's first candidate of each agent that runs a worker in workerPermissionMode; prints
+                                   the planned runs; refuses to replace one
   bench run [<suite>] [--k <n>] [--split dev|heldout|all] [--compare <version>]
                                    run each task of a suite (a suite name, as bench list names it, or a suite file; the first of
                                    bench.suites without one) in the split (dev) in each of its configurations k times (bench.k),
