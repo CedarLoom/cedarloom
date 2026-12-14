@@ -283,7 +283,7 @@ test('watcher: schedule hours ci: the CI watch the scan reads before the stop de
 });
 
 // A codex worker on issue 3 in the worktree <root>/w/<id>, started minutes ago, that stalls after 30 active minutes without progress.
-const idle = (id, minutes, over = {}) => ({ job: id, sessionProvider: providerScript, repo: 'o/r', branch: `feat/3-${id}`, issue: 3, started: minutesAgo(minutes), host: 'codex', stall: 30, worktree: join(root, 'w', id), ...over });
+const idle = (id, minutes, over = {}) => ({ job: id, sessionProvider: providerScript, repo: 'o/r', branch: `feat/3-${id}`, issue: 3, started: minutesAgo(minutes), agent: 'codex', stall: 30, worktree: join(root, 'w', id), ...over });
 
 test('watcher: stall no progress: 30 active minutes without a new HEAD or a change in git status stop a worker as stalled with its work kept; progress, a wait and progress off do not', () => {
   const { path } = worktree('s1');

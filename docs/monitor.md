@@ -206,11 +206,11 @@ The watcher logs a start it holds to `watcher.log` in its state folder, again ea
 
 ## JSON output
 
-`node scan.mts --json` prints one object, `schema_version` 8:
+`node scan.mts --json` prints one object, `schema_version` 9:
 
 | Field | Value |
 |---|---|
-| `schema_version` | `8`; a change to the fields below raises it |
+| `schema_version` | `9`; a change to the fields below raises it |
 | `since` | the start of the period (ISO 8601), `null` for `all` |
 | `files`, `sessions`, `skipped_lines` | transcript files read, sessions counted, lines that were not JSON |
 | `usage` | one row per agent, project, session, day, kind and name: `agent`, `project`, `repo` (the session's repository or `null`), `session`, `day`, `kind` (`tool`, `skill` or `subagent`), `name`, `count`, `errors`, `reviewer` (`true` for a session below `--temp`), on a `tool` row while `features.scores` is on `repeats` (its repeated calls), and on a Claude Code `Bash` row whose session watched CI `ci_waits`: one `[start, end]` pair of UTC times per foreground call of the session that runs `node <plugin>/skills/workflow/wait-checks.mts`, `gh run watch` or `gh pr checks --watch` as one of its commands, from the call to its result, or to the scan while it still waits; a call that sends that command to the background with `&` or `run_in_background`, one that only quotes it, as an `echo` does, and a subagent's call count none |

@@ -2687,7 +2687,7 @@ export function limitsBlock(job: Pick<Job, 'schedule' | 'followUp' | 'conflict' 
   ].join('\n');
 }
 
-// Whether worker job stalled at now, on any host: it has stall minutes and a worktree, is no scheduled run, and runs (not stopped,
+// Whether worker job stalled at now, on any agent: it has stall minutes and a worktree, is no scheduled run, and runs (not stopped,
 // out of time, ended or waiting for an answer), and its progress read now (progressed) leaves its stall minutes of active time since
 // its last progress, else since its run's start (quietOf). A git read that fails is logged once per job.
 const unreadGit = new Set<string>();

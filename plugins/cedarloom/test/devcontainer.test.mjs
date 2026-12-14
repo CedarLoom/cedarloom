@@ -73,7 +73,7 @@ test('devcontainer: a file the Dockerfile copies from its build context changes 
   const dir = mkdtempSync(join(tmpdir(), 'devcontainer-'));
   mkdirSync(join(dir, '.devcontainer'));
   mkdirSync(join(dir, 'scripts'));
-  writeFileSync(join(dir, '.devcontainer', 'Dockerfile'), 'FROM node:22 AS base\n# COPY src.js /src.js\nCOPY --chown=node:node \\\n  scripts/ /opt/scripts/\nCOPY ["tool.cfg", "/etc/"]\nCOPY --from=base /etc/agents /stage\n');
+  writeFileSync(join(dir, '.devcontainer', 'Dockerfile'), 'FROM node:22 AS base\n# COPY src.js /src.js\nCOPY --chown=node:node \\\n  scripts/ /opt/scripts/\nCOPY ["tool.cfg", "/etc/"]\nCOPY --from=base /etc/hosts /stage\n');
   writeFileSync(join(dir, 'scripts', 'setup.sh'), 'echo 1\n');
   writeFileSync(join(dir, 'tool.cfg'), 'a\n');
   writeFileSync(join(dir, 'src.js'), 'a\n');
