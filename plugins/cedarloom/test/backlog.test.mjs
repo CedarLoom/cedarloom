@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { applyPlan, fetchIssues, panel, parsePlan, preview, specCheck, trustedOnly } from '../skills/backlog/backlog.mts';
+import { applyPlan, fetchIssues, panel, parsePlan, parseProposals, preview, propose, specCheck, trustedOnly } from '../skills/backlog/backlog.mts';
 import { GIT } from '../skills/audit/token-budget.mts';
 
 const SCRIPT = fileURLToPath(new URL('../skills/backlog/backlog.mts', import.meta.url));
@@ -342,4 +342,51 @@ test('backlog: a ledger folder git tracks in another case or as a submodule is r
     git('add', '-f', '.CedarLoom/Backlog/applied.json');
   }), [1, true]);
   assert.deepEqual(refused((root, git) => git('update-index', '--add', '--cacheinfo', `160000,${git('rev-parse', 'HEAD')},.cedarloom`)), [1, true]);
+});
+
+test('backlog propose files one issue per card: both labels, none twice for the same issues, a closed one stays rejected, nothing in the dry run', () => {
+  const open = [{ number: 40, state: 'CLOSED', body: 'Rejected proposal\n\n<!-- backlog-proposal: 3,7 -->' }];
+  const calls = [];
+  const gh = (args, input) => {
+    calls.push(args);
+    if (args[1] === 'list') return JSON.stringify(open);
+    assert.deepEqual(args.slice(0, 2), ['issue', 'create']);
+    open.push({ number: 41, state: 'OPEN', body: input });
+    return 'https://github.com/acme/app/issues/41\n';
+  };
+  const { repo, proposals } = parseProposals({ repo: 'acme/app', proposals: [
+    { title: 'Merge the export issues into #2', issues: [5, 2], body: 'Card D1: #5 repeats #2.' },
+    { title: 'Close #3 and #7 as done', issues: [7, 3], body: 'Both shipped in v1.2.' },
+  ] });
+
+  assert.equal(propose(repo, proposals, gh, false).dryRun, true);
+  assert.equal(calls.length, 0);
+  const first = propose(repo, proposals, gh, true);
+  const again = propose(repo, proposals, gh, true);
+
+  assert.deepEqual(first.filed, [{ issues: [2, 5], url: 'https://github.com/acme/app/issues/41' }]);
+  assert.deepEqual(first.skipped, [{ issues: [3, 7], why: 'proposal #40 (closed)' }]);
+  assert.deepEqual(again.filed, []);
+  const created = calls.filter((a) => a[1] === 'create');
+  assert.equal(created.length, 1);
+  assert.deepEqual(created[0].filter((_, i) => created[0][i - 1] === '--label'), ['cl:from-backlog', 'needs-owner']);
+  assert.throws(() => parseProposals({ repo: 'acme/app', proposals: Array.from({ length: 11 }, (_, i) => ({ title: `t${i}`, issues: [i + 1], body: 'b' })) }), /1 to 10/);
+});
+
+test('backlog apply refuses automated modes: --apply runs only when the ledger says plan-and-apply', () => {
+  const root = mkdtempSync(join(tmpdir(), 'backlog-mode-'));
+  execFileSync(GIT, ['-C', root, 'init', '-q']);
+  const planFile = join(mkdtempSync(join(tmpdir(), 'backlog-plan-')), 'plan.json');
+  writeFileSync(planFile, JSON.stringify({ id: 'p1', repo: 'acme/app', actions: [] }));
+  const apply = (execution) => {
+    mkdirSync(join(root, '.cedarloom/backlog'), { recursive: true });
+    if (execution) writeFileSync(join(root, '.cedarloom/backlog/ledger.json'), JSON.stringify({ settings: { execution } }));
+    const r = spawnSync(process.execPath, [SCRIPT, 'apply', '--plan', planFile, '--apply'], { cwd: root, encoding: 'utf8' });
+    return [r.status, /settings\.execution/.test(r.stderr)];
+  };
+
+  assert.deepEqual(apply(null), [1, true]);
+  assert.deepEqual(apply('autonomous'), [1, true]);
+  assert.deepEqual(apply('recurring'), [1, true]);
+  assert.deepEqual(apply('plan-and-apply'), [0, false]);
 });

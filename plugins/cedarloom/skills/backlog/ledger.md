@@ -8,12 +8,13 @@ The state of a cleanup, so an interrupted or compacted run resumes without askin
 | `inventory.partial.json` | a `bl fetch` that stopped early (`complete` false) | the fields of `inventory.json`; it exists only while the last fetch stopped early, and the next complete fetch removes it |
 | `ledger.json` | you | see below |
 | `plan.json` | you | the plan below |
+| `proposals.json` | you, in an autonomous or recurring run | the proposals `bl propose` files ([apply.md](apply.md), Propose) |
 | `verdicts-<model>.json` | you, one per model of a panel ([verify.md](verify.md)) | `model` and `verdicts`, that model's verdicts as `ledger.json` holds them |
 | `applied.json` | `bl apply` | one entry per attempted action: `plan`, `repo`, `action`, `kind`, `issue`, `result` (`done`, `skipped`, `failed`), `why`, `updatedAt` after the write, `at` |
 
 `ledger.json` holds:
 
-- `settings`: scope, depth, interaction, execution, and `delegations` (each a category of decisions the user handed over, its limits and when).
+- `settings`: scope, depth, interaction, execution (`audit-only`, `plan-and-apply`, `autonomous` or `recurring`, exactly; `bl apply --apply` reads it), and `delegations` (each a category of decisions the user handed over, its limits and when).
 - `coverage`: per issue number `pending`, `reviewed`, `excluded` or `blocked`, with the reason; per component path `inspected` or not.
 - `verdicts`: per issue number `status` from [verify.md](verify.md), `evidence` and `confidence`.
 - `graph`: the edges from [graph.md](graph.md), each `from`, `to`, `type` and evidence.

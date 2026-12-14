@@ -17,6 +17,8 @@ const THREADS_SCRIPT = script('../skills/workflow/threads.mts');
 const WAIT_SCRIPT = script('../skills/workflow/wait-checks.mts');
 export const SESSION = 'cl:session';
 export const NEEDS_OWNER = 'needs-owner';
+// A backlog run's proposal (skills/backlog/apply.md, Propose), which also carries NEEDS_OWNER.
+export const FROM_BACKLOG = 'cl:from-backlog';
 export const PAUSED = 'paused (watch.paused)';
 
 // Text quoted in a post or a brief, fenced by more backticks than any line holds, so no line ends the fence or mentions anyone.
