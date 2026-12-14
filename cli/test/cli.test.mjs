@@ -44,6 +44,7 @@ test('cli: each command parses to its arguments, and a wrong one is refused', ()
     [['cap', 'o/r#5', '250000'], { name: 'cap', task: 'o/r#5', value: '250000' }],
     [['queue'], { name: 'queue', json: false }],
     [['tasks'], { name: 'tasks', args: [] }],
+    [['mishaps', '--json'], { name: 'mishaps', json: true }],
     [['tasks', '--since', '7d', '--json'], { name: 'tasks', args: ['--since', '7d', '--json'] }],
     [['queue', '--json'], { name: 'queue', json: true }],
     [['queue', 'add', 'o/r#12'], { name: 'queue add', issue: 'o/r#12' }],
@@ -888,6 +889,27 @@ test('cli: tasks prints the watcher\'s task records, and a refused --since exits
   const refused = cli('tasks', '--since', '3w');
   assert.equal(refused.status, 1);
   assert.match(refused.stderr, /^tasks: --since takes .* not 3w$/m);
+});
+
+test('cli: mishaps report prints each cause of the mishap folder with its kind and Seen dates, never its text', () => {
+  const { home, cli } = setup('{}');
+  const folder = join(home, 'state', 'cedarloom', 'mishaps');
+  mkdirSync(folder, { recursive: true });
+  const cause = (slug, kind, status, seen) => writeFileSync(join(folder, `${slug}.md`), `# T\n\n- Kind: ${kind}\n- Cost: secret cost\n- Status: ${status}\n\nSecret text.\n\n## Seen\n${seen.map((d) => `- ${d} w: c\n`).join('')}`);
+  cause('guard-refuses-shell-variable', 'rule blocked work', 'new', ['2026-11-01', '2026-11-03']);
+  cause('review-round-over-nit', 'waste', 'declined', ['2026-11-02']);
+  cause('wrong-base-branch', 'failure', 'accepted 2026-11-10', ['2026-11-04', '2026-11-05', '2026-11-06']);
+  const out = cli('mishaps', '--json');
+  assert.equal(out.status, 0, out.stderr);
+  assert.doesNotMatch(out.stdout, /secret/i);
+  assert.deepEqual(JSON.parse(out.stdout).causes.map((c) => [c.slug, c.kind, c.status, c.status_date, c.seen, c.seen_per_week_before]), [
+    ['wrong-base-branch', 'failure', 'accepted', '2026-11-10', ['2026-11-04', '2026-11-05', '2026-11-06'], 0.75],
+    ['guard-refuses-shell-variable', 'rule blocked work', 'new', null, ['2026-11-01', '2026-11-03'], undefined],
+    ['review-round-over-nit', 'waste', 'declined', null, ['2026-11-02'], undefined],
+  ]);
+  const text = cli('mishaps');
+  assert.equal(text.status, 0, text.stderr);
+  assert.match(text.stdout, /^3 wrong-base-branch \(accepted 2026-11-10\)$/m);
 });
 
 // A watcher state folder with a merged task of 1000 tokens in acme/widget on 2026-11-01, a failed one with unread tokens in

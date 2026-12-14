@@ -68,6 +68,7 @@ export const USAGE = `usage: cedarloom <command>
   doctor [--json]                  check the plugin host's plugin, gh, Claude Code, cswap, free disk, the user config, usage lines, rulesets, the watcher and each host's hooks; advise on installed skills
   usage [--json]                   each host's accounts by number: 5-hour and 7-day use, their resets and the usage lines in
                                    force, from the watcher's last kept reading; reads local files only
+  mishaps [--json]                 the mishap log by cause: Seen count, slug and status; --json adds kind, Seen dates and rates
   todo [--json | --script <file>]  the open steps only the owner can take, or one bash script that runs them, each after a y/N
   ${REPORT_USAGE}
                                    the most used tools, skills and subagents of your sessions, and a chart page of them
@@ -101,6 +102,7 @@ export type Command =
   | { name: 'config show'; json: boolean }
   | { name: 'doctor'; json: boolean }
   | { name: 'usage'; json: boolean }
+  | { name: 'mishaps'; json: boolean }
   | { name: 'todo'; json: boolean; script?: string; check?: { kind: string; target: string } }
   | { name: 'overview'; json: boolean; since: number }
   | { name: 'tasks'; args: string[] }
@@ -158,6 +160,9 @@ export function parse(argv: string[]): Command {
     case 'usage':
       if (argv.length > 2 || (second !== undefined && second !== '--json')) throw new Usage('usage [--json]');
       return { name: 'usage', json: second === '--json' };
+    case 'mishaps':
+      if (argv.length > 2 || (second !== undefined && second !== '--json')) throw new Usage('mishaps [--json]');
+      return { name: 'mishaps', json: second === '--json' };
     case 'todo':
       if (argv.length === 1 || (argv.length === 2 && second === '--json')) return { name: 'todo', json: second === '--json' };
       if (second === '--script' && third && argv.length === 3) return { name: 'todo', json: false, script: resolve(third) };
@@ -2182,6 +2187,11 @@ async function main(c: Command) {
     case 'update': return update();
     case 'doctor': if (await doctor(c.json)) process.exitCode = 1; return;
     case 'usage': return usageCommand(c.json);
+    case 'mishaps': {
+      const out = run(process.execPath, [join(pluginFolder(), 'mishap.mts'), 'list', ...(c.json ? ['--json'] : [])], { maxBuffer: 2 ** 30 });
+      if (out.status !== 0) throw new Error(out.stderr || 'the mishap list failed');
+      return process.stdout.write(out.stdout);
+    }
     case 'todo': return todo(c);
     case 'watch list': return watchList(c.json);
     case 'report': return usageReport(c);
