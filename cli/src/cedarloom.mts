@@ -75,11 +75,12 @@ export const USAGE = `usage: cedarloom <command>
                                    set a config key: a dotted path, a JSON value or text; null removes it. user (the default): the
                                    user config; project: the cedarloom.json of the repository whose top folder is here; local: the
                                    user config's repos entry of the repository whose origin is here
-  setup [<path>] [--yes] [--agents <list>]
+  setup [<path>] [--yes] [--agents <list>] [--plan <file>]
                                    set up CedarLoom for a repository (the current folder) and this machine: the user config keys it
                                    lacks (hosts and model roles of the agents found, or of those --agents names of claude, codex,
                                    agy and opencode, the watch entry) and the labels the repository lacks; prints the plan, applies it
-                                   after one yes (--yes: without asking), then the warnings
+                                   after one yes (--yes: without asking), then the warnings; --plan also saves the plan in a file
+  setup --apply <file>             apply the plan setup --plan saved, without asking, only while a plan made now is the same
   lint [<path>] [--json]           check the agent instruction files of a repository (the current folder): skill, agent and command
                                    front matter, dead links, imports and paths, CLAUDE.md beside AGENTS.md, long files; exit 1 on an error
   doctor [--json]                  check the plugin host's plugin, gh, Claude Code, cswap, free disk, the user config, usage lines, rulesets, the watcher and each host's hooks; advise on installed skills
@@ -153,7 +154,7 @@ export type Command =
   | { name: 'report'; since: string; host?: string; project?: string; hashProjects: boolean; json: boolean }
   | { name: 'lint'; path: string; json: boolean }
   | { name: 'bench run'; suite?: string; k?: number; split?: string; compare?: string }
-  | { name: 'setup'; path: string; yes: boolean; agents?: string[] }
+  | { name: 'setup'; path: string; yes: boolean; agents?: string[]; plan?: string; apply?: string }
   | { name: 'bench'; args: string[] }
   | { name: 'queue'; json: boolean } | { name: 'queue add' | 'queue move'; issue: string; position?: number } | { name: 'queue remove'; issue: string };
 
@@ -176,6 +177,7 @@ export function parse(argv: string[]): Command {
   if (first === 'config' && second === 'set') return configSet(argv.slice(2));
   if (first === 'bench') return bench(argv.slice(1));
   if (first === 'logs') return logsArgs(argv.slice(1));
+  if (first === 'setup') return setupArgs(argv.slice(1));
   const count = (n: number) => { if (argv.length !== n) throw new Usage(`${first}: wrong number of arguments`); };
   if (extra.length) throw new Usage('too many arguments');
   switch (first) {
@@ -259,20 +261,6 @@ export function parse(argv: string[]): Command {
       }
       return c;
     }
-    case 'setup': {
-      const c: Extract<Command, { name: 'setup' }> = { name: 'setup', path: process.cwd(), yes: false };
-      let path = false;
-      const rest = argv.slice(1);
-      while (rest.length) {
-        const arg = rest.shift() ?? '';
-        const agents = arg === '--agents' ? rest.shift()?.split(',') : undefined;
-        if (arg === '--yes' && !c.yes) c.yes = true;
-        else if (agents && !c.agents && agents.every((a) => (Object.values(AGENTS) as string[]).includes(a))) c.agents = agents;
-        else if (!path && arg && !arg.startsWith('-')) { c.path = resolve(arg); path = true; }
-        else throw new Usage('setup [<path>] [--yes] [--agents <claude,codex,agy,opencode>]');
-      }
-      return c;
-    }
     case '--help': case '-h': case 'help': return { name: 'help' };
     case '--version': case '-v': return { name: 'version' };
     case 'pause': case 'resume':
@@ -324,6 +312,26 @@ export function parse(argv: string[]): Command {
 }
 
 // The logs arguments; the plugin's watcher script checks the --since and --level values.
+// setup's options, each at most once, in any order; --apply alone, since the plan file names the path and the agents.
+function setupArgs(argv: string[]): Command {
+  const c: Extract<Command, { name: 'setup' }> = { name: 'setup', path: process.cwd(), yes: false };
+  const usage = new Usage('setup [<path>] [--yes] [--agents <claude,codex,agy,opencode>] [--plan <file>] | setup --apply <file>');
+  let path = false;
+  const rest = [...argv];
+  while (rest.length) {
+    const arg = rest.shift() ?? '';
+    const value = ['--agents', '--plan', '--apply'].includes(arg) ? rest.shift() : undefined;
+    const agents = arg === '--agents' ? value?.split(',') : undefined;
+    if (arg === '--yes' && !c.yes) c.yes = true;
+    else if (agents && !c.agents && agents.every((a) => (Object.values(AGENTS) as string[]).includes(a))) c.agents = agents;
+    else if ((arg === '--plan' || arg === '--apply') && value && c[arg.slice(2) as 'plan' | 'apply'] === undefined) c[arg.slice(2) as 'plan' | 'apply'] = resolve(value);
+    else if (!path && arg && !arg.startsWith('-')) { c.path = resolve(arg); path = true; }
+    else throw usage;
+  }
+  if (c.apply !== undefined && (path || c.yes || c.agents || c.plan !== undefined)) throw usage;
+  return c;
+}
+
 function logsArgs(argv: string[]): Command {
   let follow = false, json = false, lines = '50';
   const args: string[] = [];
@@ -769,7 +777,14 @@ async function asked(question: string): Promise<boolean> {
 // The basic setup of a repository and this machine, by the plugin's setup scripts: the keys the user config lacks (hosts and the model
 // roles hosts.mts proposes as balanced, and with Claude Code, whose sessions the watcher starts, the repository's watch entry where
 // owner discovery misses it) and the labels the repository lacks. Prints one plan, applies it after one yes, then the warnings.
-async function setupCommand(c: Extract<Command, { name: 'setup' }>) {
+async function setupCommand(command: Extract<Command, { name: 'setup' }>) {
+  // --apply: the plan --plan saved, whose path and agents this plan takes.
+  let approved: { path: string; agents: string[] | null; items: unknown; labels: unknown } | undefined;
+  if (command.apply !== undefined) {
+    try { approved = JSON.parse(readFileSync(command.apply, 'utf8')) as typeof approved; } catch (e) { throw new Error(`${command.apply}: no plan of cedarloom setup --plan: ${(e as Error).message}`); }
+    if (!isObject(approved) || typeof approved.path !== 'string') throw new Error(`${command.apply}: no plan of cedarloom setup --plan`);
+  }
+  const c = approved ? { ...command, path: approved.path, ...(approved.agents ? { agents: approved.agents } : {}) } : command;
   // The repository's top folder, as --scope project needs it: the watch entry's path.
   if (!existsSync(join(c.path, '.git'))) throw new Error(`${c.path}: not the top folder of a git repository`);
   const here = run(process.execPath, [loaderPath(), c.path, '--json']);
@@ -824,9 +839,19 @@ async function setupCommand(c: Extract<Command, { name: 'setup' }>) {
   if (items.length) console.log([`user config ${userFile()}:`, ...items.map((i) => `  ${i.name === 'config set' ? `set ${i.key.join('.')} ${JSON.stringify(i.value)}` : `watch add ${repo} ${c.path}`}`)].join('\n'));
   if (labels.length) console.log([`labels to create in ${repo}:`, ...labels.map((l) => `  ${l}`)].join('\n'));
   if (steps.length) console.log(['your steps:', ...steps.map((s) => `  ${s}`)].join('\n'));
+  const plan = { path: c.path, agents: c.agents ?? null, items, labels };
+  if (c.plan !== undefined) {
+    writeFileSync(c.plan, `${JSON.stringify(plan, null, 2)}\n`);
+    console.log(`plan: ${c.plan}; cedarloom setup --apply ${c.plan} applies it while a new plan is the same`);
+  }
+  // The approved plan applies as it is, without a question, and only while a plan made now is the same: what changed since is the user's to approve.
+  const unchanged = approved && JSON.stringify([items, labels]) === JSON.stringify([approved.items, approved.labels]);
   if (!items.length && !labels.length) console.log('nothing to change');
-  else if (!c.yes && !process.stdin.isTTY) console.log('nothing applied: no terminal to ask; run it again with --yes to apply this plan');
-  else if (c.yes || (await asked('Apply this plan? [y/N] '))) {
+  else if (approved && !unchanged) {
+    console.error(`nothing applied: this plan differs from the plan in ${c.apply ?? ''}; approve this one and apply it`);
+    process.exitCode = 1;
+  } else if (!approved && !c.yes && !process.stdin.isTTY) console.log('nothing applied: no terminal to ask; run it again with --yes to apply this plan');
+  else if (approved || c.yes || (await asked('Apply this plan? [y/N] '))) {
     if (items.length) write(items, planned);
     if (labels.length) {
       const created = run(process.execPath, [script('labels.mjs'), 'create', repo, ...labels.map((l) => l.split('\t')[0] ?? '')]);

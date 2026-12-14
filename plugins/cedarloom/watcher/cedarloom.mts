@@ -1521,10 +1521,10 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
   if (red !== null && !poll.red.get(repo.toLowerCase())?.fixed && !poll.jobs.some((j) => ofRepo(j) && j.red === red)) {
     try { adoptedRed = fixRed(repo, base, red, clone, cfg.models.build, paused, prs, owners, poll); } catch (e) { noteHeld(poll, `${repo} ${base}`, `red at ${red.slice(0, 7)}, merges held, fix not started: ${message(e)}`, 'merges', 'error'); }
   }
-  // The branches of the repository's red fix jobs: their fixes merge past a red default branch (decide) only while it is red, and each
-  // one that merges at bypass is recorded as a red fix, red or not by then: its worker took no needs-owner for a critical fix.
-  const redJobs = poll.jobs.filter((j) => ofRepo(j) && j.red !== undefined).map((j) => j.branch);
-  const redFixes = red === null ? [] : redJobs;
+  // The repository's red fix jobs: their branches merge past a red default branch (decide) only while it is red, and each one's pull
+  // request that merges at bypass is recorded as a red fix, red or not by then: its worker took no needs-owner for a critical fix.
+  const redJobs = poll.jobs.filter((j) => ofRepo(j) && j.red !== undefined);
+  const redFixes = red === null ? [] : redJobs.map((j) => j.branch);
 
   // Each base branch's signature rule, read once per poll and only for a pull request that GitHub blocks or a follow-up.
   const signed = new Map<string, boolean>();
@@ -1727,7 +1727,7 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
                 bypassMerged({ repo, n: pr.number, kind: 'merge', ask: 'bypass', reason: hold.taken }, `${BYPASS} the merge instead of asking: ${hold.taken}. Review it yourself.`, (e) => note(poll, `${at} bypass comment`, `not posted: ${message(e)}`, 'warn'));
               }
               // At bypass the fix of a red default branch merges, a critical one too: recorded whatever its worker wrote.
-              if ((d.fix || redJobs.includes(pr.headRefName)) && cfg.ownerAsk === 'bypass') {
+              if ((d.fix || redJobs.some((j) => j.pr === pr.number)) && cfg.ownerAsk === 'bypass') {
                 line += '; ownerAsk bypass took the merge of the red fix';
                 bypassMerged({ repo, n: pr.number, kind: 'red fix', ask: 'bypass', reason: `the fix of red ${base}, critical or not` }, `${BYPASS} the merge of this fix of red \`${base}\` instead of asking: at \`ownerAsk\` bypass a critical fix gets no \`${NEEDS_OWNER}\`. Review it yourself.`, (e) => note(poll, `${at} bypass comment`, `not posted: ${message(e)}`, 'warn'));
               }
