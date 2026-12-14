@@ -125,15 +125,30 @@ test('orca adapter: cleanup refuses a live worker, unpushed work and command-run
   assert.match(refused.stderr, /core\.sshcommand/);
   assert.equal(existsSync(worktree), true);
   git(repo, 'config', '--unset', 'core.sshCommand');
+  // So does one that lets a fetch, with its credential, reach a host it does not verify.
+  git(repo, 'config', 'http.sslVerify', 'false');
+  const unverified = spawnSync(process.execPath, [SCRIPT, 'cleanup', job], { env: adapter.env, encoding: 'utf8' });
+  assert.equal(unverified.status, 2);
+  assert.match(unverified.stderr, /http\.sslverify/);
+  git(repo, 'config', '--unset', 'http.sslVerify');
+  // A submodule in the index, wherever its work tree is (core.worktree can move it), would run git under its own config.
+  git(worktree, 'update-index', '--add', '--cacheinfo', `160000,${String(git(worktree, 'rev-parse', 'HEAD')).trim()},sub`);
+  const nested = spawnSync(process.execPath, [SCRIPT, 'cleanup', job], { env: adapter.env, encoding: 'utf8' });
+  assert.equal(nested.status, 2);
+  assert.match(nested.stderr, /holds a submodule/);
+  assert.equal(existsSync(worktree), true);
+  git(worktree, 'rm', '-q', '--cached', 'sub');
 
   assert.deepEqual(adapter('cleanup', job), { code: 0, out: { job, removed: true, containers: { stopped: [], removed: [], images: [], kept: [] } } });
   assert.equal(existsSync(worktree), false);
   assert.ok(orca().log.at(-1).includes('--delete-branch'));
 });
 
-test('orca adapter: start adds a repository Orca does not know and refuses an unknown permission mode', () => {
+test('orca adapter: start adds a repository Orca does not know, skips repository setup and refuses an unknown permission mode', () => {
   const { adapter, orca, repo, root } = setup();
   assert.ok(orca().log.some((a) => a.join(' ') === `repo add --path=${repo} --environment=local --json`));
+  // The job's branch is untrusted: its orca.yaml setup scripts would run on the host.
+  assert.ok(orca().log.find((a) => a[0] === 'worktree' && a[1] === 'create').includes('--setup=skip'));
 
   const args = [SCRIPT, 'start', '--host', 'claude', '--repo', repo, '--base', 'main', '--branch', 'feat/y', '--brief-file', join(root, 'brief.md'), '--permission-mode', 'plan'];
   assert.equal(spawnSync(process.execPath, args, { env: adapter.env }).status, 2);

@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { delimiter, join } from 'node:path';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { check as lint, fill, redFirst, template } from '../skills/workflow/text.mts';
+import { check as lint, fill, fillTemplate, redFirst, template } from '../skills/workflow/text.mts';
 
 const problems = (kind, values) => fill(kind, values).problems;
 const check = (text, template) => lint(text, template).problems;
@@ -176,6 +176,32 @@ test('check refuses a template closing line left empty', () => {
   assert.deepEqual(check('## Linked issue\n\nNone\n', template), []);
 });
 
+test('text pr one call fills the repository template by its headings, adds a section it lacks, and checks it, printing only the failures', () => {
+  const root = mkdtempSync(join(tmpdir(), 'text-pr-'));
+  mkdirSync(join(root, '.github'));
+  const prTemplate = '## Summary\n\n<!-- What and why. -->\n\n## Linked issue\n\nCloses #\n';
+  writeFileSync(join(root, '.github', 'pull_request_template.md'), prTemplate);
+  writeFileSync(join(root, 'issue.md'), '**Goal:** Dark theme.\n\n**Done when:**\n- Dark. Check: `a`\n- Contrast. Check: `b`\n- Logo. Check: `c`\n\n**Size:** S\n');
+  const text = fileURLToPath(new URL('../skills/workflow/text.mts', import.meta.url));
+  const pr = (rows) => {
+    writeFileSync(join(root, 'fields.json'), JSON.stringify({ summary: 'The theme turns dark.', 'Done when': rows, 'Linked issue': 'Closes acme/app#7' }));
+    return spawnSync(process.execPath, [text, 'pr', 'fields.json', 'out.md', '--issue', 'issue.md'], { cwd: root, encoding: 'utf8' });
+  };
+  const { status, stdout, stderr } = pr('- **Met:** Dark.\n- **Met:** Contrast.');
+  assert.deepEqual({ status, stdout, stderr }, { status: 1, stdout: '', stderr: 'done: 2 rows, the issue has 3 Done when items\n' });
+  assert.equal(existsSync(join(root, 'out.md')), false);
+  assert.equal(pr('- **Met:** Dark.\n- **Met:** Contrast.\n- **Met:** Logo.').status, 0);
+  assert.equal(readFileSync(join(root, 'out.md'), 'utf8'), '## Summary\n\nThe theme turns dark.\n\n## Linked issue\n\nCloses acme/app#7\n\n## Done when\n\n- **Met:** Dark.\n- **Met:** Contrast.\n- **Met:** Logo.\n');
+  assert.equal(spawnSync(process.execPath, [text, 'check', 'out.md', '.github/pull_request_template.md', '--issue', 'issue.md'], { cwd: root }).status, 0);
+  rmSync(root, { recursive: true });
+});
+
+test('a template fill reaches the text above the first heading, reads Windows line ends and refuses a name without a section', () => {
+  const crlf = 'Closes #\r\n\r\n## Summary\r\n\r\n<!-- What. -->\r\n';
+  assert.deepEqual(fillTemplate(crlf, { '(top)': 'Closes acme/app#7', summary: 'Dark.' }), { text: 'Closes acme/app#7\n\n## Summary\n\nDark.\n', problems: [] });
+  assert.deepEqual(fillTemplate(crlf, { Sumary: 'Dark.' }).problems, ['Sumary: no section of the template, whose sections are (top), Summary']);
+});
+
 test('template takes the checkout\'s own, else the owner\'s default, and says why there is none', () => {
   const root = mkdtempSync(join(tmpdir(), 'text-template-'));
   // A fake gh: lists an upper-case template in every folder and prints the path of a file it was asked for, or fails as gh does for a missing one.
@@ -187,12 +213,10 @@ test('template takes the checkout\'s own, else the owner\'s default, and says wh
   mkdirSync(join(own, 'docs'), { recursive: true });
   writeFileSync(join(own, 'docs', 'PULL_REQUEST_TEMPLATE.md'), '## Own\n');
   assert.deepEqual(template('pr', 'acme', own, gh), { text: '## Own\n', from: join('docs', 'PULL_REQUEST_TEMPLATE.md') });
-  // A checkout without one: the command reads the owner's default through the gh on PATH, front matter kept for a pull request.
+  // A checkout without one reads the owner's default through gh, front matter kept for a pull request.
   const bare = join(root, 'bare');
   mkdirSync(bare);
-  const out = execFileSync(process.execPath, [fileURLToPath(new URL('../skills/workflow/text.mts', import.meta.url)), 'template', 'pr', 'acme', 'pr.md'], { cwd: bare, env: { ...process.env, PATH: `${root}${delimiter}${process.env.PATH}` }, encoding: 'utf8' });
-  assert.equal(out, 'pr.md (from acme/.github/.github/PULL_REQUEST_TEMPLATE.md)\n');
-  assert.equal(readFileSync(join(bare, 'pr.md'), 'utf8'), '---\n\n## From repos/acme/.github/contents/.github/PULL_REQUEST_TEMPLATE.md\n');
+  assert.deepEqual(template('pr', 'acme', bare, gh), { text: '---\n\n## From repos/acme/.github/contents/.github/PULL_REQUEST_TEMPLATE.md\n', from: 'acme/.github/.github/PULL_REQUEST_TEMPLATE.md' });
   assert.deepEqual(template('issue', 'acme', bare, missing), { text: null, note: 'neither the checkout nor acme/.github has a work issue template: fill the goal or bug kind' });
   mkdirSync(join(own, '.github', 'ISSUE_TEMPLATE'), { recursive: true });
   writeFileSync(join(own, '.github', 'ISSUE_TEMPLATE', 'bug.yml'), 'name: Bug\n');

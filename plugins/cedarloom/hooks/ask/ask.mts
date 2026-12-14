@@ -75,7 +75,7 @@ const refusal = (input: HookInput, now: number) => {
   return why && alone(why);
 };
 const save = (window: object, path = file!) => {
-  mkdirSync(dir!, { recursive: true });
+  mkdirSync(dir!, { recursive: true, mode: 0o700 });
   // A rename replaces the file whole, so another process never reads a half-written window, which would read as away until off.
   const temp = `${path}.${process.pid}.tmp`;
   try {

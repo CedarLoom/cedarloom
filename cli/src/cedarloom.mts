@@ -3,7 +3,7 @@
 // processes from its install folder, and edits the user config. It imports no plugin code and keeps no state of its own but
 // doctor's cache of the CedarLoom Directory's data and the status line's counts.
 import { spawn, spawnSync, type SpawnSyncOptions } from 'node:child_process';
-import { closeSync, constants, existsSync, fstatSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statfsSync, statSync, utimesSync, writeFileSync } from 'node:fs';
+import { chmodSync, closeSync, constants, existsSync, fstatSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statfsSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { basename, delimiter, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -38,7 +38,7 @@ const LOGIN = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/;
 const HOUR = 3_600_000;
 
 const MEASURES_USAGE = 'measures [--json] [--since <t>] [--by day|week | --rows] [--repo <owner/repo>]... [--owner <owner>]...';
-const REPORT_USAGE = 'report [24h | 7d | 30d | all] [--since <period or date>] [--host <host>] [--project <name>] [--hash-projects]';
+const REPORT_USAGE = 'report [24h | 7d | 30d | all] [--since <period or date>] [--host <host>] [--project <name>] [--hash-projects] [--json]';
 export const USAGE = `usage: cedarloom <command>
 
   start [--debug]                  start the watcher, with --debug at log level debug
@@ -108,7 +108,7 @@ export type Command =
   | { name: 'pause' | 'resume'; repo: string }
   | { name: 'merge'; on: boolean; repo: string }
   | { name: 'config set'; scope: ConfigScope; key: string[]; value: unknown }
-  | { name: 'report'; since: string; host?: string; project?: string; hashProjects: boolean }
+  | { name: 'report'; since: string; host?: string; project?: string; hashProjects: boolean; json: boolean }
   | { name: 'lint'; path: string; json: boolean }
   | { name: 'bench run'; suite?: string; k: number; compare?: string }
   | { name: 'bench'; args: string[] }
@@ -262,11 +262,12 @@ function measures(args: string[]): Command {
 
 // The report's arguments; scan.mts checks the values.
 function report(args: string[]): Command {
-  const c: Command = { name: 'report', since: '7d', hashProjects: false };
+  const c: Command = { name: 'report', since: '7d', hashProjects: false, json: false };
   for (let i = 0; i < args.length; i++) {
     const arg = args[i] ?? '', value = args[i + 1];
     if (i === 0 && ['24h', '7d', '30d', 'all'].includes(arg)) c.since = arg;
     else if (arg === '--hash-projects') c.hashProjects = true;
+    else if (arg === '--json' && !c.json) c.json = true;
     else if (value && !value.startsWith('--') && (arg === '--since' || arg === '--host' || arg === '--project')) {
       if (arg === '--since') c.since = value;
       else c[arg === '--host' ? 'host' : 'project'] = value;
@@ -318,7 +319,7 @@ function configSet(args: string[]): Command {
 const REPO_KEYS = ['models', 'features', 'mode', 'merge', 'sensitivePaths', 'hotFiles', 'trustedAuthors', 'alerts', 'resumeOnReply', 'daysKept', 'readyIssues', 'schedules', 'dispatchWorkflows', 'scoring'];
 
 // The keys of a repository's watch entry, under watch.repos or an owner's watch.owners.<login>.repos.
-const WATCH_KEYS = ['path', 'priority', 'enabled', 'maxWorkers', 'maxOpenPullRequests', 'areas'];
+const WATCH_KEYS = ['path', 'priority', 'ownerAsk', 'enabled', 'maxWorkers', 'maxOpenPullRequests', 'areas'];
 
 // The path of a dotted key. Under repos, watch.repos or watch.owners.<login>.repos, a segment holding a / starts an owner/repo name
 // that keeps its dots, up to the next key of a repository's section under repos (repos.o/site.github.io.merge is repos,
@@ -611,7 +612,9 @@ function queue(c: Extract<Command, { name: 'queue' | 'queue add' | 'queue move' 
   if (!(Array.isArray(list) && list.every((e) => typeof e === 'string'))) throw new Error(`${file}: not a list of owner/repo#number, fix or remove it first`);
   if (c.name !== 'queue') {
     list = queued(list, c);
-    mkdirSync(dirname(file), { recursive: true });
+    mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
+    // Private repository names: the cedarloom state folder is its owner's only, as the watcher's start makes it.
+    chmodSync(join(dirname(file), '..'), 0o700);
     writeFileSync(`${file}.tmp`, `${JSON.stringify(list, null, 2)}\n`);
     renameSync(`${file}.tmp`, file);
   }
@@ -678,7 +681,7 @@ function summaryLine() {
   const summary = { at: new Date().toISOString(), running: watcher<Job[]>('list').filter((j) => j.status === 'running').length, steps: steps.length, next: next ? `${next.repo}${next.number === null ? '' : `#${next.number}`}` : null };
   const file = statusFile();
   const own = `${file}.${process.pid}`;
-  mkdirSync(dirname(file), { recursive: true });
+  mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
   writeFileSync(own, JSON.stringify(summary));
   const line = statusPrint([own]);
   if (notRead) rmSync(own);
@@ -707,7 +710,7 @@ function statusLine() {
   try { age = Date.now() - statSync(file).mtimeMs; } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; }
   let refresh = age > STATUS_TTL;
   if (refresh && age === Infinity) {
-    mkdirSync(dirname(file), { recursive: true });
+    mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
     // Another render created it first and refreshes.
     try { writeFileSync(file, '', { flag: 'wx' }); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e; refresh = false; }
   } else if (refresh) utimesSync(file, new Date(), new Date());
@@ -1167,7 +1170,7 @@ async function directoryFile<T>(path: string, maxBytes: number, valid: (doc: unk
   if (!valid(doc)) throw new Error(`${path} is not in the Directory's format`);
   // The cache is best effort: an unwritable one leaves the data read. A rename keeps a concurrent reader off a partial file.
   try {
-    mkdirSync(dirname(file), { recursive: true });
+    mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
     writeFileSync(`${file}.${process.pid}`, text);
     renameSync(`${file}.${process.pid}`, file);
   } catch { /* read again next time */ }
@@ -1356,7 +1359,7 @@ function watchList(json: boolean) {
   for (const r of repos) console.log(`${r.repo.padEnd(width)}  merge ${r.merge ? 'on' : 'off'}${r.paused ? '  paused' : ''}`);
 }
 
-type CheckRun = { name?: string; workflowName?: string; context?: string; status?: string; conclusion?: string; state?: string; startedAt?: string; completedAt?: string };
+type CheckRun = { name?: string; workflowName?: string; context?: string; status?: string; conclusion?: string; state?: string; startedAt?: string; completedAt?: string; detailsUrl?: string };
 type Pr = { number: number; state: string; isDraft: boolean; isCrossRepository: boolean; headRefName: string; baseRefName: string; labels: { name: string }[]; mergeStateStatus: string; reviewDecision: string; statusCheckRollup: CheckRun[]; headRefOid: string };
 const PR_FIELDS = 'number,state,isDraft,isCrossRepository,headRefName,baseRefName,labels,mergeStateStatus,reviewDecision,statusCheckRollup,headRefOid';
 // Pull requests by owner/repo#number: the listing's, or the one the script checks, read once per run.
@@ -1380,12 +1383,39 @@ function openPrs(): string[] {
   }
   return listedPrs;
 }
+// The head repository of each run read so far, by run id: it never changes.
+const runHeads = new Map<number, string>();
+// The checks of rollup that repo's own GitHub Actions runs report, as the watcher reads them (ownChecks in the plugin's
+// watcher/merge.mjs): a fork pull request's runs at the same commit are left out; a run whose head repository cannot be read counts as
+// pending, and an Actions check that names no run stays as GitHub reports it.
+function ownChecks(repo: string, rollup: CheckRun[]): CheckRun[] {
+  return rollup.flatMap((c) => {
+    if (!c.workflowName) return [c];
+    const id = Number(/\/actions\/runs\/(\d+)\//.exec(c.detailsUrl ?? '')?.[1] ?? NaN);
+    if (!(id > 0)) return [c];
+    let head = runHeads.get(id);
+    if (head === undefined) {
+      const out = run('gh', ['api', `repos/${repo}/actions/runs/${id}`, '--jq', '.head_repository.full_name // ""'], GH_LIMITS);
+      if (out.status === 0) runHeads.set(id, head = out.stdout.trim());
+    }
+    if (head === undefined) return [{ ...c, status: 'IN_PROGRESS', conclusion: '' }];
+    return same(head, repo) ? [c] : [];
+  });
+}
+// The pull requests whose checks are repo's own already (ownChecks); a fork's own runs have the fork as head, so its checks stay.
+const owned = new Set<Pr>();
 function prOf(target: string): [string, number, Pr] {
   const m = /^(.+)#(\d+)$/.exec(target);
   if (!m?.[1] || !REPO.test(m[1])) throw new Usage(`not a pull request as owner/repo#number: ${target}`);
   const repo = m[1], n = Number(m[2]);
   let pr = prs.get(target);
   if (!pr) prs.set(target, pr = JSON.parse(gh('pr', 'view', String(n), '-R', repo, '--json', PR_FIELDS)) as Pr);
+  if (!owned.has(pr) && !pr.isCrossRepository) {
+    // gh pr list reads the first 100 checks only, gh pr view all of them.
+    const rollup = pr.statusCheckRollup.length < 100 ? pr.statusCheckRollup : (JSON.parse(gh('pr', 'view', String(n), '-R', repo, '--json', 'statusCheckRollup')) as Pick<Pr, 'statusCheckRollup'>).statusCheckRollup;
+    pr.statusCheckRollup = ownChecks(repo, rollup);
+    owned.add(pr);
+  }
   return [repo, n, pr];
 }
 const prUrl = (repo: string, n: number) => `https://github.com/${repo}/pull/${n}`;
@@ -2026,8 +2056,9 @@ const REPORT_LIMITS = { timeout: 1_440_000, killSignal: 'SIGKILL' } as const;
 // The usage table of scan.mts, then the page path report.mts prints, each with its warnings; a refusal or timeout of either exits 1.
 function usageReport(c: Extract<Command, { name: 'report' }>) {
   const args = [`--since=${c.since}`, ...(c.host === undefined ? [] : [`--host=${c.host}`]), ...(c.project === undefined ? [] : [`--project=${c.project}`]), ...(c.hashProjects ? ['--hash-projects'] : [])];
-  for (const script of ['scan.mts', 'report.mts']) {
-    const out = run(process.execPath, [join(pluginFolder(), script), ...args], REPORT_LIMITS);
+  // --json prints the page's data alone: no table, no page.
+  for (const script of c.json ? ['report.mts'] : ['scan.mts', 'report.mts']) {
+    const out = run(process.execPath, [join(pluginFolder(), script), ...args, ...(c.json ? ['--json'] : [])], REPORT_LIMITS);
     if (out.status !== 0) throw new Error(out.stderr || `${script} failed`);
     if (out.stderr) console.error(out.stderr);
     process.stdout.write(out.stdout);

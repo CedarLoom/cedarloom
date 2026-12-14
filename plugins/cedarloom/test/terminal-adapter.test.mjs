@@ -13,10 +13,10 @@ const SCRIPT = fileURLToPath(new URL('../adapter/terminal.mts', import.meta.url)
 
 test('terminal adapter: the status follows the result file first, then the recorded worker and the hooks\' state', () => {
   const result = (reason) => ({ pr: null, summary: 's', followUps: [], question: null, reason });
-  const at = (o) => terminalStatus({ alive: true, state: null, message: null, result: null, error: null, writing: false, ...o });
+  const at = (o) => terminalStatus({ alive: true, state: null, result: null, error: null, writing: false, ...o });
   assert.deepEqual(at({ result: result(null) }), { status: 'done', result: result(null) });
   assert.deepEqual(at({ alive: false, result: result('gave up') }), { status: 'failed', result: result('gave up') });
-  assert.deepEqual(at({ state: 'needs-you', message: 'Claude needs your permission to use Bash' }), { status: 'needs-you', result: null, reason: 'Claude needs your permission to use Bash' });
+  assert.equal(at({ state: 'needs-you' }).status, 'needs-you');
   assert.deepEqual(at({ state: 'running' }), { status: 'running', result: null });
   // A result file that does not parse yet while the worker runs is one it is still writing.
   assert.deepEqual(at({ error: 'not JSON', writing: true }), { status: 'running', result: null });
@@ -98,7 +98,10 @@ test('terminal adapter: start launches the script through the prefix, claude get
   assert.deepEqual(enabledPlugins, { 'other@x': false, 'cedarloom@cedarloom': true });
   const hook = (event, input) => assert.equal(spawnSync('/bin/sh', ['-c', hooks[event][0].hooks[0].command], { input, encoding: 'utf8' }).status, 0);
   hook('Notification', JSON.stringify({ hook_event_name: 'Notification', notification_type: 'permission_prompt', message: 'Claude needs your permission to use Bash' }));
-  assert.deepEqual(adapter('status', job).out, { job, status: 'needs-you', worktree, branch: 'main', result: null, reason: 'Claude needs your permission to use Bash' });
+  // The notification's text is the worker's: the watcher posts the reason, so it never carries that text.
+  const waiting = adapter('status', job).out;
+  assert.equal(waiting.status, 'needs-you');
+  assert.ok(!JSON.stringify(waiting).includes('permission to use Bash'), JSON.stringify(waiting));
   hook('PostToolUse', '{}');
   assert.equal(adapter('status', job).out.status, 'running');
 

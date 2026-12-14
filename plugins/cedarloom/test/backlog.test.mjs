@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
@@ -322,4 +322,24 @@ test('backlog fetch: a rate limit on an author lookup of --trusted-only stops th
   const r = spawnSync(process.execPath, [SCRIPT, 'fetch', 'acme/app', '--trusted-only'], { cwd: root, env: { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}` }, encoding: 'utf8' });
   assert.equal(r.status, 1, r.stderr);
   assert.match(r.stderr, /secondary rate limit/);
+});
+
+test('backlog: a ledger folder git tracks in another case or as a submodule is refused before anything is written', () => {
+  const planFile = join(mkdtempSync(join(tmpdir(), 'backlog-plan-')), 'plan.json');
+  writeFileSync(planFile, JSON.stringify({ id: 'p1', repo: 'acme/app', actions: [] }));
+  const refused = (prepare) => {
+    const root = mkdtempSync(join(tmpdir(), 'backlog-tracked-'));
+    const git = (...args) => execFileSync(GIT, ['-C', root, ...args], { encoding: 'utf8' }).trim();
+    git('init', '-q');
+    git('-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '-q', '--allow-empty', '--no-gpg-sign', '-m', 'init');
+    prepare(root, git);
+    const r = spawnSync(process.execPath, [SCRIPT, 'apply', '--plan', planFile], { cwd: root, encoding: 'utf8' });
+    return [r.status, r.stderr.includes('is tracked')];
+  };
+  assert.deepEqual(refused((root, git) => {
+    mkdirSync(join(root, '.CedarLoom/Backlog'), { recursive: true });
+    writeFileSync(join(root, '.CedarLoom/Backlog/applied.json'), '{"entries":[]}');
+    git('add', '-f', '.CedarLoom/Backlog/applied.json');
+  }), [1, true]);
+  assert.deepEqual(refused((root, git) => git('update-index', '--add', '--cacheinfo', `160000,${git('rev-parse', 'HEAD')},.cedarloom`)), [1, true]);
 });

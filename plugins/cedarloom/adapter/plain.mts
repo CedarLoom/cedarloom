@@ -222,7 +222,7 @@ export function startJob(argv: string[], root: string, excluded: string[], launc
   const worktree = beside ? join(`${git(repo, 'rev-parse', '--show-toplevel')}.worktrees`, job) : join(dir, 'worktree');
   git(repo, 'worktree', 'add', '--quiet', '--detach', worktree, `refs/remotes/origin/${from}`);
   try {
-    mkdirSync(dir, { recursive: true });
+    mkdirSync(dir, { recursive: true, mode: 0o700 });
     // Keeps the runtime's files out of the worker's commits; info/exclude is shared by every worktree of the repository.
     const exclude = resolve(worktree, git(worktree, 'rev-parse', '--git-path', 'info/exclude'));
     let text = '';
@@ -390,7 +390,7 @@ function continueJob(id: string, argv: string[]) {
   const worktree = old.worktree === join(jobsDir(), id, 'worktree') ? join(dir, 'worktree') : join(dirname(old.worktree), job);
   refuseBranchHooks(worker, old.worktree, dirname(git(old.worktree, 'rev-parse', '--path-format=absolute', '--git-common-dir')));
   const containers = removeContainers(jobContainers([old.worktree]));
-  mkdirSync(dir);
+  mkdirSync(dir, { mode: 0o700 });
   try {
     git(old.repo, 'worktree', 'move', old.worktree, worktree);
   } catch (e) {

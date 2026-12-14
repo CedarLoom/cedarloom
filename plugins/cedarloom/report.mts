@@ -1,6 +1,6 @@
 // The usage report page: runs the usage scan and the mishap list as JSON and writes one HTML page with their charts, the chart
 // libraries and the data inlined, so it opens offline from the file.
-// Usage: node report.mts [--since <period>] [--host <host>] [--project <name>] [--hash-projects] | --help
+// Usage: node report.mts [--since <period>] [--host <host>] [--project <name>] [--hash-projects] [--json] | --help
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -15,8 +15,9 @@ import { fold, hoursToMerge, medians, read, rounds, score, shares, tokensKnown, 
 
 const HELP = `Usage report page: charts of the usage scan, the mishap log and the watcher's tasks in \${XDG_STATE_HOME:-~/.local/state}/cedarloom/report.html.
 
-node report.mts [--since <period>] [--host <host>] [--project <name>] [--hash-projects]
-  The options are those of scan.mts. The page holds only what scan.mts --json and mishap.mts list --json print, the
+node report.mts [--since <period>] [--host <host>] [--project <name>] [--hash-projects] [--json]
+  The options are those of scan.mts. --json prints the page's data as one JSON document, {"scan", "mishaps", "tasks", "held"}, and
+  writes no page. The page holds only what scan.mts --json and mishap.mts list --json print, the
   watcher's finished tasks: per task its day, outcome, repository, score, hours to merge and from the ready label to the merge,
   rounds to merge, phase shares, model, host, tokens per host and model, work class, issue and pull request; and the watcher
   log's held starts per reason. The ready label's time comes from GitHub through gh, one read per merged issue, for at most
@@ -131,22 +132,27 @@ function held(file: string, since: string | null): { reason: string; count: numb
 
 function report(args: string[]) {
   // parseArgs refuses an unknown option before any scan runs; the values pass on to scan.mts as given.
-  const { values } = parseArgs({ args, options: { since: { type: 'string' }, host: { type: 'string' }, project: { type: 'string' }, 'hash-projects': { type: 'boolean' } } });
-  const scan = json('scan.mts', ['--json', ...args]) as { since: string | null };
+  const { values } = parseArgs({ args, options: { since: { type: 'string' }, host: { type: 'string' }, project: { type: 'string' }, 'hash-projects': { type: 'boolean' }, json: { type: 'boolean' } } });
+  const scan = json('scan.mts', ['--json', ...args.filter((a) => a !== '--json')]) as { since: string | null };
   const state = process.env['XDG_STATE_HOME'];
   const dir = join(state && isAbsolute(state) ? state : join(homedir(), '.local/state'), 'cedarloom');
   const rows = tasks(join(dir, 'watcher', 'tasks.jsonl'), scan.since, values['hash-projects'] === true, { ready: readyAt, host: values.host, until: Date.now() + 120_000 });
   const mishaps = json('mishap.mts', ['list', '--json']);
+  // --host keeps the tasks with their most tokens on that host, as the page's host pick does.
+  const data = JSON.stringify({ scan, mishaps, tasks: values.host === undefined ? rows : rows.filter((r) => r.host === values.host), held: held(join(dir, 'watcher', 'watcher.log'), scan.since) });
+  if (values.json) {
+    process.stdout.write(`${data}\n`);
+    return;
+  }
   const file = join(dir, 'report.html');
-  // `<` escaped, so no value can end the script element it sits in.
   const parts: Record<string, string> = {
     '/*CHART*/': readFileSync(join(here, 'vendor/chart.umd.min.js'), 'utf8'),
     '/*MATRIX*/': readFileSync(join(here, 'vendor/chartjs-chart-matrix.min.js'), 'utf8'),
-    // --host keeps the tasks with their most tokens on that host, as the page's host pick does.
-    '/*DATA*/': JSON.stringify({ scan, mishaps, tasks: values.host === undefined ? rows : rows.filter((r) => r.host === values.host), held: held(join(dir, 'watcher', 'watcher.log'), scan.since) }).replaceAll('<', '\\u003c'),
+    // `<` escaped, so no value can end the script element it sits in.
+    '/*DATA*/': data.replaceAll('<', '\\u003c'),
   };
   const page = readFileSync(join(here, 'report.html'), 'utf8').replace(/\/\*(CHART|MATRIX|DATA)\*\//g, (marker) => parts[marker]!);
-  mkdirSync(dir, { recursive: true });
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
   writeFileSync(file, page);
   console.log(file);
 }

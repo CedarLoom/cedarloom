@@ -126,10 +126,11 @@ export function thread(issue: Item, comments: Item[], trusted: (item: Item) => b
 
 // The build worker's brief for issue number of repo: the worker brief template (instructions/worker.md) filled in one pass, so
 // issue text that holds a {placeholder} stays as written, without the template's line for the person who fills it. An issue whose
-// body's author trusted(item) refuses gives null: none of its text reaches a brief.
-export function workerBrief({ repo, number, title, labels, base, hot, issue, comments, trusted, template }: { repo: string; number: number; title: string; labels: string[]; base: string; hot: string[]; issue: Item; comments: Item[]; trusted: (item: Item) => boolean; template: string }): { branch: string; text: string } | null {
+// body's author trusted(item) refuses gives null: none of its text reaches a brief. kept: the branch a retried worker pushed, which
+// the brief names in place of the issue's branch (branchOf).
+export function workerBrief({ repo, number, title, labels, base, hot, issue, comments, trusted, template, kept }: { repo: string; number: number; title: string; labels: string[]; base: string; hot: string[]; issue: Item; comments: Item[]; trusted: (item: Item) => boolean; template: string; kept?: string | undefined }): { branch: string; text: string } | null {
   if (!trusted(issue)) return null;
-  const branch = branchOf(number, title, labels);
+  const branch = kept ?? branchOf(number, title, labels);
   const { thread: entries, left } = thread(issue, comments, trusted);
   const quoted = entries.map((e) => [`${e.agent ? 'Agent text' : e.kind === 'body' ? 'Issue body' : 'Comment'}, ${e.author ?? '(deleted)'}, ${e.at}, ${e.url}`, '', ...e.text.split(/\r?\n/).map((l) => (l ? `> ${l}` : '>'))].join('\n'));
   const values: Record<string, string> = {

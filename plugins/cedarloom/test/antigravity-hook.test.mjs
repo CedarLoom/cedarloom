@@ -78,7 +78,10 @@ test('antigravity adapter: at session start a missing agent folder or a failed h
   assert.match(failed.out.injectSteps[0].systemMessage.systemMessage, /failed/);
 });
 
-test('antigravity adapter: a tool hook in a missing folder still answers, and input it cannot read exits non-zero, which lets the call through', () => {
+test('antigravity adapter: a tool hook in a missing folder still answers, and one that fails refuses the call', () => {
   assert.deepEqual(raw('hooks/github-guard/github-guard.mts', JSON.stringify({ ...command('echo hi'), cwd: missing })), { status: 0, out: { decision: 'allow' } });
-  assert.deepEqual(raw('hooks/github-guard/github-guard.mts', 'not json'), { status: 1, out: null });
+  const unread = raw('hooks/github-guard/github-guard.mts', 'not json');
+  assert.equal(unread.out.decision, 'deny');
+  const failed = raw('hooks/no-such-hook.mjs', JSON.stringify(command('echo hi')));
+  assert.equal(failed.out.decision, 'deny');
 });
