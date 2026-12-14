@@ -69,3 +69,45 @@ test('log level: watch.logLevel off writes no line, and start --debug runs the w
     for (const pid of pids) try { process.kill(pid, 'SIGTERM'); } catch { /* ended */ }
   }
 });
+
+test('logs json: each line with and without a level as an object with the task or repository it names and a held start\'s reason class; --level warn keeps warnings and errors', () => {
+  const root = mkdtempSync(join(tmpdir(), 'watcher-logs-'));
+  const dir = join(root, 'state', 'cedarloom', 'watcher');
+  mkdirSync(dir, { recursive: true });
+  // An older watcher's lines without a level, a crash's output without a time, then lines of each level.
+  const log = [
+    '2026-12-01T10:00:00.000Z started',
+    '2026-12-01T10:00:01.000Z o/r#2: not picked: blocked by #1',
+    'TypeError: x',
+    '    at y (file:1:1)',
+    '2026-12-02T10:00:00.000Z error started',
+    '2026-12-02T10:00:01.000Z warn o/r#1 runs: not read: y',
+    '2026-12-02T10:00:02.000Z info queue o/s#3: held: rate limit',
+    '2026-12-02T10:00:03.000Z debug o/r#2: not picked: blocked by #1',
+    '2026-12-02T10:00:04.000Z info o/s main: merged #5',
+    '',
+  ].join('\n');
+  writeFileSync(join(dir, 'watcher.log'), log);
+  writeFileSync(join(dir, 'watcher.json'), JSON.stringify({ level: 'debug' }));
+  const logs = (...args) => spawnSync(process.execPath, [WATCHER, 'logs', ...args], { env: { ...process.env, XDG_STATE_HOME: join(root, 'state') }, encoding: 'utf8' });
+  const lines = (...args) => {
+    const out = logs(...args);
+    assert.equal(out.status, 0, out.stderr);
+    return JSON.parse(out.stdout).lines;
+  };
+  const all = [
+    { time: '2026-12-01T10:00:00.000Z', level: 'info', ref: null, text: 'started' },
+    { time: '2026-12-01T10:00:01.000Z', level: 'info', ref: 'o/r#2', text: 'o/r#2: not picked: blocked by #1', reason: 'blocked' },
+    { time: '2026-12-02T10:00:00.000Z', level: 'error', ref: null, text: 'started' },
+    { time: '2026-12-02T10:00:01.000Z', level: 'warn', ref: 'o/r#1', text: 'o/r#1 runs: not read: y' },
+    { time: '2026-12-02T10:00:02.000Z', level: 'info', ref: 'o/s#3', text: 'queue o/s#3: held: rate limit', reason: 'rate limit' },
+    { time: '2026-12-02T10:00:03.000Z', level: 'debug', ref: 'o/r#2', text: 'o/r#2: not picked: blocked by #1', reason: 'blocked' },
+    { time: '2026-12-02T10:00:04.000Z', level: 'info', ref: 'o/s', text: 'o/s main: merged #5' },
+  ];
+  const out = logs();
+  assert.equal(out.status, 0, out.stderr);
+  assert.deepEqual(JSON.parse(out.stdout), { file: join(dir, 'watcher.log'), bytes: 391, level: 'debug', lines: all });
+  assert.deepEqual(lines('--level', 'warn'), [all[2], all[3]]);
+  assert.deepEqual(lines('--since', '2026-12-02', '--level', 'info', '-n', '2'), [all[4], all[6]]);
+  assert.equal(logs('--level', 'off').status, 2);
+});

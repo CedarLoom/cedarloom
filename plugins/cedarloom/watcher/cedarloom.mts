@@ -5,12 +5,14 @@
 // it and starts it again after an end no stop asked for (supervisor.mts). No agent runs until a worker starts. SIGUSR1 (`poll`) wakes
 // it early, as a change does, and that poll reads the ready issues too.
 // Usage: node cedarloom.mts start [--debug] | stop | end | status | list | poll | cap <owner/repo#n> <tokens|x2|unlimited>
+//   | logs [--since <t>] [--level <level>] [-n <lines>]
 import { execFile, execFileSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { appendFileSync, chmodSync, closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, statfsSync, statSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
 import { jobContainers, program, readJob, removeContainers, running as workerRuns, startTime } from '../adapter/plain.mts';
 import { runs } from '../adapter/hosts.mts';
 import { ADAPTERS, command } from '../adapter/runtime.mts';
@@ -20,7 +22,7 @@ import { capacity, endContainers, HARD_MAX, measure, reserved } from './host-cap
 import { type Host, type Lines } from './host-usage.mts';
 import { checkStates, ownChecks, type Check } from './merge.mjs';
 import { BRANCH, escaped, repoOf } from './policy.mjs';
-import { LEVELS, logger, stamp, type Level, type LogLevel } from './log.mts';
+import { LEVELS, logger, logLines, stamp, type Level, type LogLevel } from './log.mts';
 import { trusts, writers } from '../pipeline/precheck.mjs';
 import { agentPost, byAgent } from '../pipeline/thread.mjs';
 import { buildFor, configFacts, hookSettings, secretUrl, type Facts } from '../skills/workflow/config.mts';
@@ -36,7 +38,7 @@ import { filesOf, inAreas, paths, pick, priority, PRIORITIES, tier, workerBrief,
 import { supervise, took } from './supervisor.mts';
 import { applied, capOf, keysOf, next as nextCap, overrides, parse as parseCaps, VALUE, type Cap, type Caps } from './caps.mts';
 import { CAPS as DEFAULT_CAPS, capsOf, measure as usageOf, NAMES, onOf, type Metric, type Metrics } from './metrics.mts';
-import { closing, read as readTasks, tokensOf, type Calls, type Event, type Outcome, type Reason, type Tokens } from './tasks.mts';
+import { closing, read as readTasks, since as sinceOf, tokensOf, type Calls, type Event, type Outcome, type Reason, type Tokens } from './tasks.mts';
 import { claudeModels, keptOf, leftover, nextRun, withModels, type Kind as LeftoverKind } from './leftover.mts';
 import { userSuite, withModel, type Suite } from '../bench.mts';
 import { judgeOf } from '../score.mts';
@@ -3092,7 +3094,7 @@ async function run(level: LogLevel) {
   logAt(level);
   // Its supervisor names itself, and is recorded only while it is still the parent: an orphan's parent is another process.
   const sup = Number(process.env[SUPERVISOR]);
-  const self: Watcher = { pid: process.pid, started: startTime(process.pid) ?? '', ...(sup === process.ppid ? { supervisor: { pid: sup, started: startTime(sup) ?? '' } } : {}) };
+  const self: Watcher = { pid: process.pid, started: startTime(process.pid) ?? '', level, ...(sup === process.ppid ? { supervisor: { pid: sup, started: startTime(sup) ?? '' } } : {}) };
   // One line for every end the process sees (all but SIGKILL and a power loss), in the log at every level but off and in watcher.json
   // for `status`.
   let ended = false;
@@ -3145,10 +3147,10 @@ async function run(level: LogLevel) {
   }
 }
 
-// The watcher's process (once it runs) and its supervisor's; polled: when its last poll ended; ended: the log line of its end, or the
-// supervisor's when it gave up; scopes: each scope's use against its limits after its last poll (scopesNow).
+// The watcher's process (once it runs) and its supervisor's; level: the log level start gave them; polled: when its last poll ended;
+// ended: the log line of its end, or the supervisor's when it gave up; scopes: each scope's use against its limits after its last poll (scopesNow).
 type Proc = { pid: number; started: string };
-type Watcher = Partial<Proc> & { polled?: string; ended?: string; supervisor?: Proc; scopes?: Scope[] };
+type Watcher = Partial<Proc> & { level?: LogLevel; polled?: string; ended?: string; supervisor?: Proc; scopes?: Scope[] };
 const isUp = <T extends Partial<Proc>>(p: T | null | undefined): p is T & Proc => p?.pid !== undefined && startTime(p.pid) === p.started;
 // The process a running watcher is stopped through: its supervisor, which also waits to restart it, else, once that was killed, the
 // watcher itself; null when neither runs.
@@ -3195,12 +3197,13 @@ function start(debug: boolean) {
   const env = { ...process.env };
   delete env['ORCA_PROVIDER_TREE'];
   // In the state folder: a watcher started inside a worktree would count as a process working in it (staleSession).
-  const child = spawn(process.execPath, [SELF, 'supervise', debug ? 'debug' : watch.logLevel], { cwd: DIR, env, detached: true, stdio: ['ignore', out, out], windowsHide: true });
+  const level = debug ? 'debug' : watch.logLevel;
+  const child = spawn(process.execPath, [SELF, 'supervise', level], { cwd: DIR, env, detached: true, stdio: ['ignore', out, out], windowsHide: true });
   child.on('error', () => {});
   closeSync(out);
   if (child.pid === undefined) throw new Error('the watcher did not start');
   child.unref();
-  writeJson(WATCHER, { supervisor: { pid: child.pid, started: startTime(child.pid) ?? '' } });
+  writeJson(WATCHER, { supervisor: { pid: child.pid, started: startTime(child.pid) ?? '' }, level });
   return { pid: child.pid, log: join(DIR, 'watcher.log') };
 }
 
@@ -3272,6 +3275,20 @@ function status() {
   const ended = w ? w.ended ?? null : undefined;
   const running = lead(w);
   return { running: running !== null, ...(running ? { pid: running.pid } : {}), ...(ended === undefined || running ? {} : { ended }), polled: w?.polled ?? null, scopes: w?.scopes ?? [], log: join(DIR, 'watcher.log') };
+}
+
+// `logs [--since <t>] [--level <level>] [-n <lines>]`: the log's lines since --since (sinceOf), at --level or above it (debug: all), the
+// last n of them (all), with the log file, its size and the log level of the watcher's last start (null before one).
+function logs(args: string[]) {
+  const { values } = parseArgs({ args, options: { since: { type: 'string' }, level: { type: 'string' }, lines: { type: 'string', short: 'n' } } });
+  const { level = 'debug', lines } = values;
+  if (level === 'off' || !(LEVELS as readonly string[]).includes(level)) throw new Error(`--level takes error, warn, info or debug, not ${level}`);
+  if (lines !== undefined && !/^\d{1,9}$/.test(lines)) throw new Error(`-n takes a count of lines, not ${lines}`);
+  const file = join(DIR, 'watcher.log');
+  let text = '';
+  try { text = readFileSync(file, 'utf8'); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; }
+  const since = values.since === undefined ? null : sinceOf(values.since);
+  return { file, bytes: Buffer.byteLength(text), level: readJson<Watcher | null>(WATCHER, null)?.level ?? null, lines: logLines(text, { since, level: level as Level, n: lines === undefined ? Infinity : Number(lines) }) };
 }
 
 // The usage of each metric switched on and its cap in force, the one a stopped job passed (metricsOf): used as the last poll that
@@ -3359,7 +3376,7 @@ function wakeNow() {
 const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(SELF); } catch { return false; } };
 if (isMain()) {
   const [command = '', ...rest] = process.argv.slice(2);
-  const usage = new Error(`usage: cedarloom.mts start [--debug] | stop | end | status | list | poll | ${CAP_USAGE}`);
+  const usage = new Error(`usage: cedarloom.mts start [--debug] | stop | end | status | list | poll | ${CAP_USAGE} | logs [--since <t>] [--level <level>] [-n <lines>]`);
   // The log level start passes on to the supervisor and the supervisor to the watcher.
   const level = () => { const [l = ''] = rest; if (rest.length !== 1 || !(LEVELS as readonly string[]).includes(l)) throw usage; return l as LogLevel; };
   try {
@@ -3368,6 +3385,7 @@ if (isMain()) {
     else if (command === 'supervise') await superviseWatcher(level());
     else if (command === 'start' && (!rest.length || (rest.length === 1 && rest[0] === '--debug'))) console.log(JSON.stringify(start(rest.length === 1)));
     else if (command === 'cap' && rest.length === 2) console.log(JSON.stringify(capCommand(rest[0] ?? '', rest[1] ?? '')));
+    else if (command === 'logs') console.log(JSON.stringify(logs(rest)));
     else if (!rest.length && Object.hasOwn(commands, command)) console.log(JSON.stringify(commands[command]?.()));
     else throw usage;
   } catch (e) {

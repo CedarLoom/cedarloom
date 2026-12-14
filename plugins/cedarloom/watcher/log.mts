@@ -8,8 +8,21 @@ export type Level = Exclude<LogLevel, 'off'>;
 // Whether the log at threshold writes a line at level.
 const writes = (threshold: LogLevel, level: Level) => LEVELS.indexOf(level) <= LEVELS.indexOf(threshold);
 
-// A watcher log line: its time, its level, the key of what it is about, its text.
-export const LINE = /^(\d{4}-\d\d-\d\dT\S+) (error|warn|info|debug) ([^:]+): (.*)$/;
+// A watcher log line: its time, its level, which an older watcher's line has none of, and its text.
+const LINE = /^(\d{4}-\d\d-\d\dT\S+) (?:(error|warn|info|debug) )?(.*)$/;
+// A line's text: the key of what it is about, before its first colon, and what it says of it.
+const KEYED = /^([^:]+): (.*)$/;
+// The task (owner/repo#n) or repository a key names: its first owner/repo word, as in owner/repo#n, queue owner/repo#n, owner/repo main.
+const REF = /(?:^|\s)([A-Za-z0-9][A-Za-z0-9-]*\/[A-Za-z0-9._-]+(?:#\d+)?)(?=\s|$)/;
+
+// A log line's time, level (info for a line without one), text, key and what it says; null for a line without a time, such as the
+// output of a crash.
+export function parsed(line: string): { at: string; level: Level; text: string; key: string; said: string } | null {
+  const [, at = '', level = 'info', text = ''] = LINE.exec(line) ?? [];
+  if (Number.isNaN(Date.parse(at))) return null;
+  const [, key = '', said = ''] = KEYED.exec(text) ?? [];
+  return { at, level: level as Level, text, key, said };
+}
 
 // The reason classes of a held start, matched in order on the reason the watcher logs; any other is other. A room line names its
 // binding term after the host's limit and an optional usage lead: limit 4, full; memory: ... The match starts at the last candidate's
@@ -28,17 +41,23 @@ const HELD = /^(?:(?:(?:follow-up |fix |due, )?held|not picked|red at \w+, merge
 function holdTracker() {
   const last = new Map<string, string>();
   return (key: string, said: string): { kind: string; reason: string } | null | undefined => {
-    const [, reason] = HELD.exec(said) ?? [];
-    if (reason === undefined) {
+    const held = heldOf(said);
+    if (held === undefined) {
       last.delete(key);
       return undefined;
     }
-    const decided = reason.replace(/^.*: limit \d+/, '');
-    const kind = REASONS.find(([, re]) => re.test(decided))?.[0] ?? 'other';
-    if (last.get(key) === kind) return null;
-    last.set(key, kind);
-    return { kind, reason };
+    if (last.get(key) === held.kind) return null;
+    last.set(key, held.kind);
+    return held;
   };
+}
+
+// The reason class and reason of a held start's text; undefined for any other text.
+function heldOf(said: string): { kind: string; reason: string } | undefined {
+  const [, reason] = HELD.exec(said) ?? [];
+  if (reason === undefined) return undefined;
+  const decided = reason.replace(/^.*: limit \d+/, '');
+  return { kind: REASONS.find(([, re]) => re.test(decided))?.[0] ?? 'other', reason };
 }
 
 // A log line: its time, its level and its text, which the caller escaped.
@@ -51,7 +70,7 @@ export function logger(threshold: LogLevel, write: (line: string) => void) {
   const track = holdTracker();
   return (level: Level, text: string) => {
     if (level !== 'debug') {
-      const [, key = '', said = ''] = /^([^:]+): (.*)$/.exec(text) ?? [];
+      const [, key = '', said = ''] = KEYED.exec(text) ?? [];
       if (track(key, said) === null && level === 'info') level = 'debug';
     }
     const line = stamp(level, text);
@@ -67,10 +86,22 @@ export function holds(text: string): { at: string; key: string; kind: string; re
   const track = holdTracker();
   const found: { at: string; key: string; kind: string; reason: string }[] = [];
   for (const line of text.split('\n')) {
-    const [, at = '', , key = '', said = ''] = LINE.exec(line) ?? [];
-    if (Number.isNaN(Date.parse(at))) continue;
-    const held = track(key, said);
-    if (held) found.push({ at, key, ...held });
+    const p = parsed(line);
+    const held = p && track(p.key, p.said);
+    if (held) found.push({ at: p.at, key: p.key, ...held });
   }
   return found;
+}
+
+// The log text's lines since the given time, at level or above it, the last n of them: each with its time, level, the task or
+// repository its key names (null for none), its text and, for a held start, its reason class (holds). A line without a time is left out.
+export function logLines(text: string, { since, level, n }: { since: string | null; level: Level; n: number }) {
+  const out: { time: string; level: Level; ref: string | null; text: string; reason?: string }[] = [];
+  for (const line of text.split('\n')) {
+    const p = parsed(line);
+    if (!p || (since !== null && Date.parse(p.at) < Date.parse(since)) || !writes(level, p.level)) continue;
+    const held = heldOf(p.said);
+    out.push({ time: p.at, level: p.level, ref: REF.exec(p.key)?.[1] ?? null, text: p.text, ...(held ? { reason: held.kind } : {}) });
+  }
+  return out.slice(Math.max(0, out.length - n));
 }

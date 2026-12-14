@@ -37,6 +37,7 @@ const ISSUE = /^[A-Za-z0-9][A-Za-z0-9-]*\/(?!\.\.?$)[A-Za-z0-9._-]+#[1-9]\d{0,9}
 const LOGIN = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/;
 const HOUR = 3_600_000;
 
+const LOGS_USAGE = 'logs --json [--since <t>] [--level <level>] [-n <lines>]';
 const MEASURES_USAGE = 'measures [--json] [--since <t>] [--by day|week | --rows] [--repo <owner/repo>]... [--owner <owner>]...';
 const REPORT_USAGE = 'report [24h | 7d | 30d | all] [--since <period or date>] [--host <host>] [--project <name>] [--hash-projects] [--json]';
 export const USAGE = `usage: cedarloom <command>
@@ -45,6 +46,9 @@ export const USAGE = `usage: cedarloom <command>
   stop | status                    stop or check the watcher (stop also stops its workers); status also counts running jobs and owner steps and names the next start
   statusline                       that count line for Claude Code's status line, from the counts status last wrote, refreshed in the background every 5 minutes
   logs [-f] [-n <lines>]           the last lines of the watcher's log (50), -f to follow it
+  ${LOGS_USAGE}
+                                   those lines as JSON, each with its time, level, task or repository and a held start's reason
+                                   class (--since: m, h, d or a date); --level keeps that level and those above it
   list [--json]                    the watcher's workers and scheduled runs, with each running one's usage and cap per metric
   cap <owner/repo#n> <tokens|x2|unlimited>
                                    set the usage caps of a task's running job and its next jobs until it merges or closes:
@@ -114,6 +118,7 @@ export type Command =
   | { name: 'watch add' | 'watch remove'; target: string; path?: string }
   | { name: 'watch list'; json: boolean }
   | { name: 'logs'; follow: boolean; lines: number }
+  | { name: 'logs json'; args: string[] }
   | { name: 'pause' | 'resume'; repo: string }
   | { name: 'merge'; on: boolean; repo: string }
   | { name: 'config set'; scope: ConfigScope; key: string[]; value: unknown }
@@ -216,13 +221,20 @@ export function parse(argv: string[]): Command {
     case '--help': case '-h': case 'help': return { name: 'help' };
     case '--version': case '-v': return { name: 'version' };
     case 'logs': {
-      const c: Command = { name: 'logs', follow: false, lines: 50 };
+      // The plugin's watcher script checks the --since and --level values.
+      let follow = false, json = false, lines = '50';
+      const args: string[] = [];
       for (let i = 1; i < argv.length; i++) {
-        if (argv[i] === '-f') c.follow = true;
-        else if (argv[i] === '-n' && /^\d+$/.test(argv[i + 1] ?? '')) c.lines = Number(argv[++i]);
-        else throw new Usage('logs [-f] [-n <lines>]');
+        const value = argv[i + 1] ?? '';
+        if (argv[i] === '-f') follow = true;
+        else if (argv[i] === '--json' && !json) json = true;
+        else if (argv[i] === '-n' && /^\d+$/.test(value)) { lines = value; i++; }
+        else if ((argv[i] === '--since' || argv[i] === '--level') && value && !value.startsWith('-')) { args.push(argv[i] ?? '', value); i++; }
+        else throw new Usage(`logs [-f] [-n <lines>] | ${LOGS_USAGE}`);
       }
-      return c;
+      if (json && !follow) return { name: 'logs json', args: [...args, '-n', lines] };
+      if (json || args.length) throw new Usage(`logs [-f] [-n <lines>] | ${LOGS_USAGE}`);
+      return { name: 'logs', follow, lines: Number(lines) };
     }
     case 'pause': case 'resume':
       count(2);
@@ -2238,6 +2250,11 @@ async function main(c: Command) {
     case 'list': return list(c.json);
     case 'cap': return cap(c.task, c.value);
     case 'logs': return logs(c.follow, c.lines);
+    case 'logs json': {
+      const out = run(process.execPath, [join(pluginFolder(), 'watcher', 'cedarloom.mts'), 'logs', ...c.args], { maxBuffer: 2 ** 30 });
+      if (out.status !== 0) throw new Error(out.stderr || 'the watcher\'s logs failed');
+      return console.log(JSON.stringify(JSON.parse(out.stdout), null, 2));
+    }
     case 'poll': return console.log(`watcher: ${watcher('poll')['watcher']}`);
     case 'update': return update();
     case 'doctor': if (await doctor(c.json)) process.exitCode = 1; return;
