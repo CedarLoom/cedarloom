@@ -9,6 +9,7 @@ import { parseArgs } from 'node:util';
 import { program } from '../core/git.mts';
 import { agentPost, byAgent } from './thread.mjs';
 import { trusts, writers } from './precheck.mjs';
+import { github } from '../providers/repository/github.mts';
 import { resolveConfig } from '../core/config.mts';
 import { ready } from '../skills/workflow/text.mts';
 import { FROM_BACKLOG, FROM_IMPROVE, FROM_MAINTAIN, NEEDS_OWNER, PLAN, PLAN_TITLE } from './watch.mts';
@@ -201,7 +202,7 @@ export function acceptPlan({ repo, n, gh, readyLabel, trustedAuthors = [] }: { r
   const labels = plan.labels.map((l) => l.name.toLowerCase());
   if (plan.state.toLowerCase() !== 'open' || !plan.title.startsWith(PREFIX) || !SOURCES.some((s) => labels.includes(s))) throw new Error(`${repo}#${n} is no open plan: its title starts with ${JSON.stringify(PREFIX)} and it carries ${SOURCES.join(' or ')}`);
   if (!labels.includes(PLAN_ACCEPTED)) throw new Error(`${repo}#${n} has no ${PLAN_ACCEPTED} label: the owner accepts a plan by adding it`);
-  const writes = writers(repo, (_cmd, args) => gh(args));
+  const writes = writers((login) => github(gh).permission(repo, login));
   const json = <T,>(args: string[]) => gh(args).split('\n').filter(Boolean).map((l) => JSON.parse(l) as T);
   // A person with triage access can label an issue, but only write access marks work ready (watcher ready issues). A label added as
   // the plan was filed (the guard does not read a new issue's labels from gh api --input) is no owner's acceptance.

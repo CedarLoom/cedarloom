@@ -12,6 +12,7 @@ import { delimiter, dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { RATE_LIMIT } from '../../watcher/policy.mjs';
+import { github, runner } from '../../providers/repository/github.mts';
 import { FROM_BACKLOG } from '../../watcher/watch.mts';
 import { checkItem, filePlan, type Item } from '../../watcher/plan.mts';
 import { GIT, NO_FSMONITOR, gitOptions, trackedAt } from '../audit/token-budget.mts';
@@ -74,6 +75,8 @@ function call(gh: Gh, args: string[], input?: string): string {
     throw e;
   }
 }
+// The repository provider over gh, each call as call makes it.
+const repository = (gh: Gh) => github((args, input) => call(gh, args, input));
 
 const FIELDS = `number title body state stateReason url createdAt updatedAt closedAt author { login }
   labels(first: 100) { nodes { name } } milestone { title number } assignees(first: 20) { nodes { login } }
@@ -283,9 +286,9 @@ export function applyPlan(plan: Plan, log: LogEntry[], { gh, now, record }: { gh
   };
   const notApproved = plan.actions.filter((a) => a.approved !== true).map((a) => a.id);
   const pending = runOrder(plan.actions).filter((a) => a.approved === true && !doneIds().has(a.id));
-  const me = pending.length ? call(gh, ['api', 'user', '--jq', '.login']).trim() : '';
+  const me = pending.length ? repository(gh).login() : '';
   // Refused before the first write: without triage access a close fails after its note, which stays public.
-  const access = pending.length ? call(gh, ['repo', 'view', plan.repo, '--json', 'viewerPermission', '--jq', '.viewerPermission']).trim() : '';
+  const access = pending.length ? repository(gh).viewerPermission(plan.repo) : '';
   if (pending.length && !WRITERS.includes(access)) throw new Error(`the gh user has ${access || 'no'} access to ${plan.repo}; applying needs triage or higher`);
   // An older gh lacks --duplicate-of: refused before the first write, so no canonical edit lands without its close.
   if (pending.some((a) => a.reason === 'duplicate') && !call(gh, ['issue', 'close', '--help']).includes('--duplicate-of')) throw new Error('this gh cannot close as duplicate (no --duplicate-of); update gh and rerun');
@@ -452,7 +455,7 @@ function readLog(dir: string): LogEntry[] {
 export const programOf = (name: string) => (process.env['PATH'] ?? '').split(delimiter).filter((f) => isAbsolute(f)).map((f) => join(f, process.platform === 'win32' ? `${name}.exe` : name)).find((p) => {
   try { return statSync(p).isFile(); } catch { return false; }
 });
-const realGh: Gh = (args, input) => execFileSync(programOf('gh') ?? fail('gh is not in an absolute folder of PATH'), args, { input: input ?? '', encoding: 'utf8', windowsHide: true, timeout: 120_000, killSignal: 'SIGKILL', maxBuffer: 1 << 28 });
+const realGh: Gh = runner({ maxBuffer: 1 << 28 });
 // Whether login has write access to repo: admin or write (maintain reads as write) from the permission API, asked once per login. A
 // bot login, which the API does not name so, and a failed lookup count as none, so no text passes on a guess. A rate limit stops the fetch.
 const writers = (repo: string) => {
@@ -460,7 +463,7 @@ const writers = (repo: string) => {
   return (login: string) => {
     if (!known.has(login)) {
       let write = false;
-      if (/^[A-Za-z0-9-]+$/.test(login)) try { write = ['admin', 'write'].includes(JSON.parse(call(realGh, ['api', `repos/${repo}/collaborators/${login}/permission`])).permission); } catch (e) { if (e instanceof RateLimited) throw e; }
+      if (/^[A-Za-z0-9-]+$/.test(login)) try { write = ['admin', 'write'].includes(repository(realGh).permission(repo, login)); } catch (e) { if (e instanceof RateLimited) throw e; }
       known.set(login, write);
     }
     return known.get(login) === true;

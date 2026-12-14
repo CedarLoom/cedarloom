@@ -7,6 +7,8 @@ import { execFileSync } from 'node:child_process';
 import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { programOf } from '../backlog/backlog.mts';
+import type { RepositoryProvider } from '../../providers/repository/contract.mts';
+import { ghProgram, github, runner } from '../../providers/repository/github.mts';
 
 type Ruleset = { target?: string; enforcement?: string; current_user_can_bypass?: string; conditions?: { ref_name?: { include?: string[]; exclude?: string[] } }; rules?: { type: string }[] };
 // What GitHub says about the repository; stable: whether the branch exists; tag: a release tag name, none where nothing releases.
@@ -66,38 +68,35 @@ export type Machine = { Name?: string; Rosetta?: boolean };
 // crashes write core files of many gigabytes.
 export const rosettaWarnings = (machines: Machine[]): string[] => machines.filter((m) => m.Rosetta !== true).map((m) => `The Podman machine ${m.Name ?? '(unnamed)'} runs without Rosetta, so amd64 containers run under qemu emulation: set rosetta = true under [machine] in containers.conf, then restart the machine.`);
 
-type Gh = (args: string[]) => string;
 const firstLine = (e: unknown) => ((e as { stderr?: string }).stderr || (e as Error).message || '').split('\n')[0]?.replace(/[\p{Cc}\p{Cf}]/gu, '?') ?? '';
 
 // The facts from GitHub, and a warning for each read that failed: nothing it cannot read passes as safe.
-export function gather(repo: string, tag: string | undefined, gh: Gh): { facts: Facts; failed: string[] } {
+export function gather(repo: string, tag: string | undefined, repository: RepositoryProvider): { facts: Facts; failed: string[] } {
   const failed: string[] = [];
-  const read = <T,>(what: string, args: string[], fallback: T, missing?: T): T => {
+  const read = <T,>(what: string, get: () => T, fallback: T, missing?: T): T => {
     try {
-      return JSON.parse(gh(['api', ...args])) as T;
+      return get();
     } catch (e) {
       if (missing !== undefined && /HTTP 404/.test(firstLine(e))) return missing;
       failed.push(`Could not read ${what} of ${repo} (${firstLine(e)}): check it on GitHub.`);
       return fallback;
     }
   };
-  const meta = read<{ permissions?: { admin?: boolean }; default_branch?: string }>('the repository', [`repos/${repo}`], {});
-  // --slurp: one array of the pages.
-  const list = read<{ id: number }[][]>('the rulesets', ['--paginate', '--slurp', `repos/${repo}/rulesets`], []).flat();
-  const rulesets = list.map((r) => read<Ruleset>(`ruleset ${r.id}`, [`repos/${repo}/rulesets/${r.id}`], {}));
-  const stable = read<boolean | object>('the branch stable', [`repos/${repo}/branches/stable`], true, false) !== false;
+  const meta = read<{ permissions?: { admin?: boolean }; default_branch?: string }>('the repository', () => repository.repository(repo), {});
+  const list = read<{ id: number }[][]>('the rulesets', () => repository.rulesets(repo), []).flat();
+  const rulesets = list.map((r) => read<Ruleset>(`ruleset ${r.id}`, () => repository.ruleset(repo, r.id), {}));
+  const stable = read<boolean | object>('the branch stable', () => repository.branch(repo, 'stable'), true, false) !== false;
   return { facts: { repo, admin: meta.permissions?.admin === true, defaultBranch: meta.default_branch ?? '', rulesets, stable, tag }, failed };
 }
 
 if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
   const [repo, tag, ...rest] = process.argv.slice(2);
-  const program = programOf('gh');
+  const program = ghProgram();
   if (!repo || !REPO.test(repo) || rest.length || !program) {
     console.error(program ? 'usage: node warnings.mts <owner/repo> [<release tag>]' : 'gh is not in an absolute folder of PATH');
     process.exitCode = 2;
   } else {
-    const gh: Gh = (args) => execFileSync(program, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, timeout: 60_000, killSignal: 'SIGKILL' });
-    const { facts, failed } = gather(repo, tag, gh);
+    const { facts, failed } = gather(repo, tag, github(runner({ program, timeout: 60_000 })));
     const machine: string[] = [];
     // shortcut: process.arch reads x64 for a Node.js that itself runs under Rosetta, which then skips the check.
     const podman = process.platform === 'darwin' && process.arch === 'arm64' ? programOf('podman') : undefined;

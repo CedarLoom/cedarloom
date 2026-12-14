@@ -23,7 +23,7 @@ Each capability follows the same layout and rules:
 - **Configuration.** The user config names a provider by the capability's name, such as `session`. A name picks a built-in provider; an absolute path picks one outside the plugin.
 - **Lifecycle.** The core starts, watches, stops and cleans up through the contract only. A provider keeps its own state in `<state>/cedarloom/<capability>/<provider>/`.
 
-The session contract is the page [Session providers](../providers/session.md). The agent providers sit in `plugins/cedarloom/providers/agent/`, one file and one notes file per agent CLI, and the shared dev container image script in `providers/sandbox/`.
+The session contract is the page [Session providers](../providers/session.md). The repository contract is `plugins/cedarloom/providers/repository/contract.mts`; its one provider, `github.mts`, runs gh and keeps the watcher's GitHub API budget. Its callers import it directly: no config names a repository provider. The agent providers sit in `plugins/cedarloom/providers/agent/`, one file and one notes file per agent CLI, and the shared dev container image script in `providers/sandbox/`.
 
 ## Consequences
 

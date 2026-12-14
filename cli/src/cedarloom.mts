@@ -3,12 +3,14 @@
 // processes from its install folder, and edits the user config. It imports no plugin code and keeps no state of its own but
 // doctor's cache of the CedarLoom Directory's data and of the day's usage scan, the status line's counts and the head repository of
 // each run todo read.
-import { spawn, spawnSync, type SpawnOptions, type SpawnSyncOptions } from 'node:child_process';
+import { spawn, type SpawnOptions, type SpawnSyncOptions } from 'node:child_process';
 import { chmodSync, closeSync, constants, existsSync, fchmodSync, fstatSync, fsyncSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statfsSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { basename, delimiter, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { fileURLToPath } from 'node:url';
+import { branchRules, commitsVerified, disableAutoMerge, gh, ghAsync, ghRan, isFork, latestReleaseTag, login as ghLogin, mergePullRequest, ownerRepositories, pullRequest, pullRequestSearch, releaseTag, releaseTagQuick, repositoriesQuery, rulesetsRead, runHeadRepository, unresolvedThreadCount, type Listed } from './github.mts';
+import { gate, run, started } from './process.mts';
 
 const VERSION = (JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { version: string }).version;
 const MARKETPLACE = 'cedarloom';
@@ -664,12 +666,6 @@ function pluginFolder(agent = pluginAgent()): string {
   return install.folder;
 }
 
-// A program that cannot start (not on PATH, say) fails as one that exits 127.
-const run = (file: string, args: string[], options: SpawnSyncOptions = {}) => {
-  const out = spawnSync(file, args, { encoding: 'utf8', ...options });
-  if (out.error) return { status: 127, stdout: '', stderr: `${file} did not run: ${out.error.message}` };
-  return { status: out.status ?? 1, stdout: String(out.stdout ?? ''), stderr: String(out.stderr ?? '').trim() };
-};
 const loaderPath = (agent?: PluginAgent) => join(pluginFolder(agent), 'core', 'config.mts');
 // A plugin folder's config loader, as its own hooks/claude-code.json starts it on SessionStart (node <script> . --hook), so a folder
 // of any version names its own; undefined when the file names none in the plugin folder.
@@ -870,7 +866,7 @@ async function setupCommand(command: Extract<Command, { name: 'setup' }>) {
     // An owner entry covers its repositories but a fork, which discovery skips; a switched-off one stays off.
     const named = [...Object.values(cfg.watch.owners).flatMap((o) => Object.keys(o.repos ?? {})), ...Object.keys(cfg.watch.repos)].some((r) => same(r, repo));
     const owner = Object.entries(cfg.watch.owners).find(([login]) => same(login, repo.split('/')[0] ?? ''))?.[1];
-    if (!named && (!owner || (owner.enabled !== false && gh('repo', 'view', repo, '--json', 'isFork', '--jq', '.isFork').trim() === 'true'))) items.push({ name: 'watch add', target: repo, path: c.path });
+    if (!named && (!owner || (owner.enabled !== false && isFork(repo)))) items.push({ name: 'watch add', target: repo, path: c.path });
     const settingsFile = join(process.env['CLAUDE_CONFIG_DIR'] || join(homedir(), '.claude'), 'settings.json');
     const settings = readJson(settingsFile) as Doc | undefined;
     if (cfg.features['rules'] && settings?.['outputStyle'] === undefined) steps.push(`output style: add "outputStyle": "cedarloom:CedarLoom" to ${settingsFile}, the plugin's style with section 9 of the working rules`);
@@ -912,7 +908,7 @@ async function setupCommand(command: Extract<Command, { name: 'setup' }>) {
   } else console.log('nothing applied');
 
   // The newest release's tag, for the tag ruleset warning; none where the repository has no release.
-  const release = run('gh', ['release', 'view', '-R', repo, '--json', 'tagName', '--jq', '.tagName'], GH_LIMITS);
+  const release = releaseTag(repo);
   const tag = release.status === 0 ? release.stdout.trim() : '';
   const warned = run(process.execPath, [script('warnings.mts'), repo, ...(tag ? [tag] : [])]);
   const warnings = warned.status === 0 ? warned.stdout.split('\n').filter(Boolean) : [`the warnings were not read: ${warned.stderr.split('\n')[0] ?? ''}`];
@@ -1168,7 +1164,7 @@ function issueNew(repo: string, file: string) {
     const checked = run(process.execPath, [join(pluginFolder(), 'skills', 'workflow', 'text.mts'), 'ready', join(folder, 'body.md')]);
     if (checked.status !== 0) throw new Error(`${file}: not filed, the body fails the ready check:\n${checked.stderr}`);
   } finally { rmSync(folder, { recursive: true, force: true }); }
-  const out = run('gh', ['api', `repos/${repo}/issues`, '--input', '-', '--jq', '.number'], { ...GH_LIMITS, input: JSON.stringify({ title, body }) });
+  const out = ghRan(['api', `repos/${repo}/issues`, '--input', '-', '--jq', '.number'], { input: JSON.stringify({ title, body }) });
   if (out.status !== 0 || !/^\d+$/.test(out.stdout.trim())) throw new Error(`gh api repos/${repo}/issues: ${out.stderr.split('\n')[0] || `exit status ${out.status}`}`);
   console.log(`${repo}#${out.stdout.trim()}`);
 }
@@ -1309,7 +1305,7 @@ async function doctor(json: boolean) {
   const cswap = onPath('cswap');
 
   const login = async () => {
-    const out = await ghStarted(['api', 'user', '--jq', '.login']);
+    const out = await ghLogin();
     return [line('gh', out.status === 0, out.status === 0 ? `gh logged in as ${out.stdout.trim()}` : `gh: ${out.stderr.split('\n')[0] || 'not logged in'}${out.status === 127 ? '' : ': gh auth login'}`)];
   };
   const accounts = async () => {
@@ -1385,7 +1381,7 @@ async function doctor(json: boolean) {
       const count = answer?.rulesets?.totalCount;
       // GitHub Free shows no rulesets of a private repository: GraphQL counts none, REST answers 403 with an upgrade message, so a
       // private repository without one is read once more there. Nothing the owner fixes.
-      const hidden = count === 0 && answer?.isPrivate === true && /Upgrade to GitHub .*\(HTTP 403\)/.test((await ghStarted(['api', `repos/${repo}/rulesets`, '--jq', 'length'])).stderr);
+      const hidden = count === 0 && answer?.isPrivate === true && /Upgrade to GitHub .*\(HTTP 403\)/.test((await rulesetsRead(repo)).stderr);
       if (hidden) return { id: `ruleset:${repo}`, status: 'advice', text: `${repo}: rulesets cannot be read on this GitHub plan` };
       return line(`ruleset:${repo}`, typeof count === 'number' && count > 0, `${repo}: ${typeof count !== 'number' ? `rulesets not read: ${error}` : count > 0 ? `rulesets: ${count}` : 'no ruleset: protect the default branch with one that requires the checks'}`);
     }));
@@ -1791,34 +1787,8 @@ type Step = { kind: string; target: string; reason: string; command?: string[]; 
 type Kind = { id: string; targets: (notRead: (text: string) => void, refresh?: boolean) => Promise<string[]>; open: (target: string) => Promise<string | null>; command?: (target: string) => Promise<string[] | null>; page?: (target: string) => Promise<string | null>; sensitive?: (target: string) => Promise<string[]> };
 
 const warn = (text: string) => { console.error(`warning: ${text}`); process.exitCode = 1; };
-const GH_LIMITS = { timeout: 60_000, killSignal: 'SIGKILL' } as const;
-const ghOut = (args: string[], out: ReturnType<typeof run>) => {
-  if (out.status !== 0) throw new Error(`gh ${args.slice(0, 2).join(' ')}: ${out.stderr.split('\n')[0] || `exit status ${out.status}`}`);
-  return out.stdout;
-};
-const gh = (...args: string[]) => ghOut(args, run('gh', args, GH_LIMITS));
-// Runs each task it is given, at most limit at once, the others waiting in turn.
-function gate(limit: number) {
-  let free = limit;
-  const waiting: (() => void)[] = [];
-  return async <T,>(task: () => Promise<T>): Promise<T> => {
-    if (free > 0) free -= 1;
-    else await new Promise<void>((go) => waiting.push(go));
-    try { return await task(); } finally {
-      const next = waiting.shift();
-      if (next) next();
-      else free += 1;
-    }
-  };
-}
-// gh calls of this process run at most 8 at once: GitHub allows 100 concurrent requests across REST and GraphQL
-// (https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api), and a running watcher shares them.
-const ghGate = gate(8);
-const ghStarted = (args: string[]) => ghGate(() => started('gh', args, GH_LIMITS));
 // The plugin's scripts run at most 4 at once: each is a Node process.
 const scriptGate = gate(4);
-// gh, without waiting for the call, so several run at once.
-const ghAsync = async (...args: string[]) => ghOut(args, await ghStarted(args));
 // Reads fields of each repository in one GraphQL query per 50 repositories, the queries at once, each repository under its alias, and
 // hands each what GitHub answered for it, with the errors GitHub names under its alias (errors) and the first one's message, else gh's
 // first error line, for a field it did not read (a repository gone, say). gh prints the data it read when another repository fails.
@@ -1830,7 +1800,7 @@ async function eachRepository<T>(repos: string[], fields: (repo: string) => stri
       const [owner = '', name = ''] = repo.split('/');
       return `r${j}: repository(owner: ${JSON.stringify(owner)}, name: ${JSON.stringify(name)}) { ${fields(repo)} }`;
     }).join(' ')} }`;
-    const out = await ghStarted(['api', 'graphql', '-f', `query=${query}`]);
+    const out = await repositoriesQuery(query);
     let body: { data?: Record<string, T | null>; errors?: GraphqlError[] } | undefined;
     try { body = JSON.parse(out.stdout); } catch { /* named below */ }
     const failed = out.stderr.split('\n')[0] || `exit status ${out.status}`;
@@ -1840,17 +1810,6 @@ async function eachRepository<T>(repos: string[], fields: (repo: string) => stri
     });
   }));
 }
-// run, without waiting for the child, so several run at once.
-const started = (file: string, args: string[], options: SpawnOptions & { input?: string | undefined } = {}) => new Promise<ReturnType<typeof run>>((done) => {
-  const { input, ...rest } = options;
-  const child = spawn(file, args, { windowsHide: true, ...rest });
-  let stdout = '', stderr = '';
-  child.stdout?.setEncoding('utf8').on('data', (d: string) => { stdout += d; });
-  child.stderr?.setEncoding('utf8').on('data', (d: string) => { stderr += d; });
-  child.on('error', (e) => done({ status: 127, stdout: '', stderr: `${file} did not run: ${e.message}` }));
-  child.on('close', (status) => done({ status: status ?? 1, stdout, stderr: stderr.trim() }));
-  child.stdin?.on('error', () => { /* a child that exits before reading its input fails by its status */ }).end(input ?? '');
-});
 function loaded(out: ReturnType<typeof run>) {
   if (out.status !== 0) throw new Error(`user config: ${out.stderr}`);
   return JSON.parse(out.stdout) as Resolved;
@@ -1890,9 +1849,6 @@ function enabledOf({ watch }: Resolved, repo: string): boolean {
 // The repositories with a watch entry, under their owner or in watch.repos, that are switched on.
 const entryNames = (cfg: Resolved) => [...Object.values(cfg.watch.owners).flatMap((o) => Object.keys(o.repos)), ...Object.keys(cfg.watch.repos)].filter((r) => enabledOf(cfg, r));
 
-// As the watcher lists an owner's repositories (DISCOVER and watchable in the plugin's watcher).
-const DISCOVER = 'query($owner: String!, $endCursor: String) { repositoryOwner(login: $owner) { repositories(first: 100, after: $endCursor, ownerAffiliations: [OWNER]) { nodes { nameWithOwner isArchived isFork viewerPermission } pageInfo { hasNextPage endCursor } } } }';
-type Listed = { nameWithOwner: string; isArchived: boolean; isFork: boolean; viewerPermission: string | null };
 const PUSH = ['ADMIN', 'MAINTAIN', 'WRITE'];
 // Whether the watcher polls r: a repository with a watch entry, else one of a watch.owners login it would list (watchable in the
 // plugin's watcher/watch.mts): not archived or a fork, one it can push to, switched on.
@@ -1915,7 +1871,7 @@ async function watchedRepos(cfg: Resolved, polled?: PolledPulls | null): Promise
   // Each uncached owner's listing at once; one not listed is left out.
   const listed = new Map<string, Listed[]>();
   await Promise.all(uncached.map(async (owner) => {
-    try { listed.set(owner, (await ghAsync('api', 'graphql', '--paginate', '-f', `query=${DISCOVER}`, '-f', `owner=${owner}`, '--jq', '.data.repositoryOwner.repositories.nodes[]')).split('\n').filter(Boolean).map((l) => JSON.parse(l) as Listed)); } catch (e) { warn(`${owner}: repositories not listed: ${(e as Error).message}`); }
+    try { listed.set(owner, await ownerRepositories(owner)); } catch (e) { warn(`${owner}: repositories not listed: ${(e as Error).message}`); }
   }));
   for (const owner of owners) {
     const fromFile = cachedByOwner.get(owner);
@@ -2203,7 +2159,7 @@ async function ownChecks(repo: string, rollup: CheckRun[]): Promise<CheckRun[]> 
     if (head === undefined) {
       // One read per run, though several pull requests report it.
       let read = runReads.get(id);
-      if (!read) runReads.set(id, read = ghStarted(['api', `repos/${repo}/actions/runs/${id}`, '--jq', '.head_repository.full_name // ""']).then((out) => (out.status === 0 ? out.stdout.trim() : undefined)));
+      if (!read) runReads.set(id, read = runHeadRepository(repo, id).then((out) => (out.status === 0 ? out.stdout.trim() : undefined)));
       head = await read;
     }
     if (head === undefined) return [{ ...c, status: 'IN_PROGRESS', conclusion: '' }];
@@ -2229,10 +2185,10 @@ async function readPr(target: string): Promise<[string, number, Pr]> {
   const m = /^(.+)#(\d+)$/.exec(target);
   if (!m?.[1] || !REPO.test(m[1])) throw new Usage(`not a pull request as owner/repo#number: ${target}`);
   const repo = m[1], n = Number(m[2]);
-  const pr = prs.get(target) ?? JSON.parse(await ghAsync('pr', 'view', String(n), '-R', repo, '--json', PR_FIELDS)) as Pr;
+  const pr = prs.get(target) ?? await pullRequest<Pr>(repo, n, PR_FIELDS);
   if (!pr.isCrossRepository) {
     // The listing reads the first 100 checks only, gh pr view all of them.
-    const rollup = pr.statusCheckRollup.length < 100 ? pr.statusCheckRollup : (JSON.parse(await ghAsync('pr', 'view', String(n), '-R', repo, '--json', 'statusCheckRollup')) as Pick<Pr, 'statusCheckRollup'>).statusCheckRollup;
+    const rollup = pr.statusCheckRollup.length < 100 ? pr.statusCheckRollup : (await pullRequest<Pick<Pr, 'statusCheckRollup'>>(repo, n, 'statusCheckRollup')).statusCheckRollup;
     pr.statusCheckRollup = await ownChecks(repo, rollup);
   }
   return [repo, n, pr];
@@ -2305,24 +2261,17 @@ async function backText(repo: string, pr: Pr): Promise<string> {
   return pr.changedFiles > pr.files.length ? `; ${pr.files.length} of its ${pr.changedFiles} changed files read: the label may come back after removal` : '';
 }
 const UNMERGEABLE: Record<string, string> = { DIRTY: 'a merge conflict', BEHIND: 'behind its base', UNSTABLE: 'a failed check', CLEAN: 'a check not green' };
-const THREADS = 'query($owner: String!, $name: String!, $n: Int!, $endCursor: String) { repository(owner: $owner, name: $name) { pullRequest(number: $n) { reviewThreads(first: 100, after: $endCursor) { nodes { isResolved } pageInfo { hasNextPage endCursor } } } } }';
 type Rule = { type: string; parameters?: { required_approving_review_count?: number; required_review_thread_resolution?: boolean; required_status_checks?: { context: string }[] } };
 // Whether a commit of the pull request may have no verified signature, as the watcher reads it (unverified in the plugin's watcher):
 // GitHub lists a pull request's first 250 commits only, so a full listing counts too.
 async function unverified(repo: string, n: number) {
-  const verified = (await ghAsync('api', '--paginate', `repos/${repo}/pulls/${n}/commits?per_page=100`, '--jq', '.[].commit.verification.verified')).split('\n').filter(Boolean);
+  const verified = await commitsVerified(repo, n);
   return verified.length >= 250 || verified.includes('false');
 }
 // What blocks a pull request GitHub reports BLOCKED: the unmet rules of its base branch's rulesets, with its unresolved review threads.
 // A review GitHub's review decision misses counts, whichever rule asks for it; names from GitHub are made printable.
 async function blocker(repo: string, n: number, pr: Pr): Promise<string> {
-  const [owner = '', name = ''] = repo.split('/');
-  const [threadPages, ruleLines] = await Promise.all([
-    ghAsync('api', 'graphql', '--paginate', '-f', `query=${THREADS}`, '-f', `owner=${owner}`, '-f', `name=${name}`, '-F', `n=${n}`, '--jq', '[.data.repository.pullRequest.reviewThreads.nodes[] | select(.isResolved | not)] | length'),
-    ghAsync('api', '--paginate', `repos/${repo}/rules/branches/${encodeURIComponent(pr.baseRefName)}`, '--jq', '.[]'),
-  ]);
-  const threads = threadPages.split('\n').filter(Boolean).reduce((sum, page) => sum + Number(page), 0);
-  const rules = ruleLines.split('\n').filter(Boolean).map((l) => JSON.parse(l) as Rule);
+  const [threads, rules] = await Promise.all([unresolvedThreadCount(repo, n), branchRules<Rule>(repo, pr.baseRefName)]);
   const reviews = rules.filter((r) => r.type === 'pull_request').map((r) => r.parameters ?? {});
   const approvals = Math.max(0, ...reviews.map((p) => p.required_approving_review_count ?? 0));
   const checks = rules.flatMap((r) => (r.type === 'required_status_checks' ? r.parameters?.required_status_checks ?? [] : []).map((c) => c.context));
@@ -2346,14 +2295,14 @@ const TODO_KINDS: Kind[] = [
   {
     id: 'gh-login', targets: async () => [''], command: async () => ['gh', 'auth', 'login'],
     // As doctor checks the login.
-    open: async () => { const out = await ghStarted(['api', 'user', '--jq', '.login']); return out.status === 0 ? null : `gh: ${out.stderr.split('\n')[0] || 'not logged in'}`; },
+    open: async () => { const out = await ghLogin(); return out.status === 0 ? null : `gh: ${out.stderr.split('\n')[0] || 'not logged in'}`; },
   },
   {
     // A plugin that is not installed is doctor's.
     id: 'plugin-update', targets: async () => (pluginInstall() ? [''] : []), command: async () => ['cedarloom', 'update'],
     open: async () => {
       const own = pluginInstall();
-      const latest = versionOf(await ghAsync('api', `repos/${RELEASES}/releases/latest`, '--jq', '.tag_name'));
+      const latest = versionOf(await latestReleaseTag(RELEASES));
       if (!own || !latest) throw new Error(own ? `no version in the latest release tag of ${RELEASES}` : `${PLUGIN}@${MARKETPLACE} is not installed`);
       const have = versionOf(own.version);
       return !have || below(have, latest) ? `${PLUGIN} ${own.version} is installed, ${latest.join('.')} is released` : null;
@@ -2597,18 +2546,18 @@ async function mergeSteps() {
       // gh pr merge may only turn auto-merge on or queue the pull request, and may fail after GitHub acted: merged is what GitHub says
       // after it, either way.
       let failed = '';
-      try { await ghAsync('pr', 'merge', String(n), '-R', repo, '--squash', '--match-head-commit', step.head); } catch (e) { failed = `gh pr merge failed (${(e as Error).message}); `; }
+      try { await mergePullRequest(repo, n, step.head); } catch (e) { failed = `gh pr merge failed (${(e as Error).message}); `; }
       try {
-        const after = JSON.parse(await ghAsync('pr', 'view', String(n), '-R', repo, '--json', 'state,autoMergeRequest')) as { state: string; autoMergeRequest: unknown };
+        const after = await pullRequest<{ state: string; autoMergeRequest: unknown }>(repo, n, 'state,autoMergeRequest');
         if (after.state === 'MERGED') return null;
         if (after.autoMergeRequest) {
-          await ghAsync('pr', 'merge', String(n), '-R', repo, '--disable-auto');
+          await disableAutoMerge(repo, n);
           return `${failed}gh turned auto-merge on in place of a merge; turned off again`;
         }
         return `${failed}not merged: it is ${after.state.toLowerCase()}`;
       } catch (e) {
         // Not read, or auto-merge not turned off: once more, so the stop leaves no merge for later.
-        try { await ghAsync('pr', 'merge', String(n), '-R', repo, '--disable-auto'); } catch { /* none on, or still not reachable */ }
+        try { await disableAutoMerge(repo, n); } catch { /* none on, or still not reachable */ }
         return `not confirmed merged (${(e as Error).message}); auto-merge may be on: check ${prUrl(repo, n)}`;
       }
     },
@@ -2784,7 +2733,7 @@ function overview(since: number) {
   type Item = { title: string; state: string; issueDependenciesSummary?: { blocking: number } } | null;
   type Data = { viewer?: { login: string } | null; open?: { issueCount: number; nodes: OpenNode[] } | null; merged?: { issueCount: number; nodes: (FoundPr & { mergedAt: string })[] } | null } & Record<string, (Record<string, Item> & { head?: { target: { statusCheckRollup: { state: string } | null } } | null }) | null | undefined>;
   // gh exits 1 when an alias fails (an issue deleted or transferred) and still prints the rest: that alias stays null.
-  const out = run('gh', ['api', 'graphql', '-f', `query=${query}`, '-f', 'open=is:pr is:open archived:false author:@me', '-f', `merged=is:pr is:merged author:@me merged:>=${from}`], GH_LIMITS);
+  const out = pullRequestSearch(query, from);
   let data: Data | undefined;
   try { data = (JSON.parse(out.stdout) as { data?: Data }).data; } catch { /* reported below */ }
   // Each search on its own: one that failed warns and leaves its part empty, the other and the aliases still count.
@@ -2914,7 +2863,7 @@ async function compare(): Promise<{ rows: Row[]; folders: Partial<Record<AgentNa
   const agentRows: Promise<Row[]>[] = [];
   // Each installed agent's plugin folder, in the order of the agents below.
   const folders: Partial<Record<AgentName, string>> = {};
-  const releasing = started('gh', ['release', 'view', '--repo', SOURCE.split('#')[0] ?? '', '--json', 'tagName', '--jq', '.tagName'], { timeout: 15_000, killSignal: 'SIGKILL' }).then((release) => {
+  const releasing = releaseTagQuick(SOURCE.split('#')[0] ?? '').then((release) => {
     const latest = release.status === 0 ? versionText(release.stdout) : null;
     return { latest, versionFix: (fix: string) => (latest === null ? `latest release not read: ${release.stderr.split('\n')[0] || `no version in ${JSON.stringify(release.stdout.trim())}`}` : fix) };
   });

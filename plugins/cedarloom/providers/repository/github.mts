@@ -1,0 +1,232 @@
+// The GitHub repository provider (contract.mts), through gh. It owns the gh runner (program lookup, environment and time limits)
+// and the watcher's API budget, which the issue calls share: one rate gate and one count of the calls each poll makes. gh reads
+// GH_HOST and GH_CONFIG_DIR from the environment, so a GitHub Enterprise host works as with gh alone.
+import { execFileSync } from 'node:child_process';
+import { program } from '../../core/git.mts';
+import { childEnv, escaped, RATE_LIMIT } from '../../watcher/policy.mjs';
+import { AGENT_LINE } from '../../watcher/thread.mjs';
+import type { RepositoryProvider } from './contract.mts';
+
+// One gh call: its stdout; a failed call throws execFileSync's error, with gh's stderr and stdout.
+export type Run = (args: string[], input?: string) => string;
+type RunOptions = { program?: string; env?: () => NodeJS.ProcessEnv; cwd?: string; timeout?: number; maxBuffer?: number; stderr?: 'pipe' | 'inherit' };
+// gh as an absolute program of PATH, undefined where none is: Windows looks for a bare name in the working folder first.
+export const ghProgram = () => program('gh');
+// A runner of gh, found on each call unless program names it. 64 MB: a thousand pull requests with their bodies do not fit Node's
+// default of 1 MB. Two minutes by default and SIGKILL, so a gh that hangs or ignores SIGTERM ends. env: the child's environment, by
+// default the caller's.
+export const runner = ({ program: file, env, stderr = 'pipe', ...limits }: RunOptions = {}): Run => (args, input) => {
+  const gh = file ?? ghProgram();
+  if (!gh) throw new Error('gh is in no absolute folder of PATH');
+  return execFileSync(gh, args, { input, encoding: 'utf8', ...(env ? { env: env() } : {}), stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', stderr], maxBuffer: 64 << 20, timeout: 120_000, killSignal: 'SIGKILL', windowsHide: true, ...limits });
+};
+
+// gh does not show the Retry-After header, so a rate limit waits GitHub's documented minimum, doubled for each limit in a row up to the
+// hour a primary limit lasts at most.
+const RATE_WAIT = 60_000;
+const RATE_WAIT_MAX = 60 * 60_000;
+
+// gh calls through run that, after a rate limit, make no GitHub call until the wait has passed; log gets one line per limit, and
+// paused() says whether the wait still runs, why() why: after a rate limit, or to keep the budget, which hold(at) sets until at and
+// says whether it moved the end. A call that succeeds resets the wait.
+export function rateGate<A extends unknown[]>(run: (...args: A) => string, log: (line: string) => void, now: () => number = Date.now) {
+  let until = 0;
+  let wait = RATE_WAIT;
+  let reason = 'after a rate limit';
+  const paused = () => now() < until;
+  const why = () => reason;
+  const hold = (at: number) => {
+    if (at <= until) return false;
+    until = at;
+    reason = 'to keep the GitHub budget';
+    return true;
+  };
+  const call = (...args: A) => {
+    if (paused()) throw new Error(`GitHub calls paused until ${new Date(until).toISOString()} ${reason}`);
+    try {
+      const out = run(...args);
+      wait = RATE_WAIT;
+      return out;
+    } catch (e) {
+      const first = String((e as { stderr?: unknown }).stderr || (e as Error).message).trim().split('\n')[0] ?? '';
+      if (RATE_LIMIT.test(first)) {
+        until = Math.max(until, now() + wait);
+        reason = 'after a rate limit';
+        wait = Math.min(wait * 2, RATE_WAIT_MAX);
+        log(`GitHub rate limit (${first}): no GitHub call until ${new Date(until).toISOString()}`);
+      }
+      throw e;
+    }
+  };
+  return Object.assign(call, { paused, why, hold });
+}
+
+// The watcher's runner: without the variables that point gh or git at another repository.
+const free = runner({ env: childEnv });
+// The GitHub calls of the running poll by kind: unchanged counts the REST calls GitHub answered 304, which its rate limit does not count.
+// shortcut: gh's pr and issue commands count as one GraphQL call each, as gh makes most of them with one; count gh's own requests if that misleads.
+export const calls = { rest: 0, graphql: 0, unchanged: 0 };
+let warn = (line: string) => { console.error(line); };
+// The line of each rate limit the budget meets goes to say from now on.
+export const onRateLimit = (say: (line: string) => void) => { warn = say; };
+// The watcher's one GitHub budget, for every gh call of its process: counted by kind and held by one rate gate. A rate_limit read,
+// which GitHub does not count, passes uncounted while the gate holds.
+const gate = rateGate((args: string[], input?: string) => {
+  calls[args[0] === 'pr' || args[0] === 'issue' || args[1] === 'graphql' ? 'graphql' : 'rest']++;
+  return free(args, input);
+}, (line) => warn(line));
+export const budget = Object.assign((args: string[], input?: string) => (args[1] === 'rate_limit' ? free(args, input) : gate(args, input)), { paused: gate.paused, why: gate.why, hold: gate.hold });
+
+// Each line of a --paginate --jq that prints one JSON object per item.
+export const parsed = <T,>(out: string) => out.split('\n').filter(Boolean).map((line) => JSON.parse(line) as T);
+const listed = (out: string) => out.split('\n').filter(Boolean);
+// Sets key to value as the newest entry of map, dropping the oldest above KEPT.
+// shortcut: a bound by count, about 4 entries per handled pull request; prune by pull request if the watcher's memory grows.
+const KEPT = 500;
+const keep = <K, V>(map: Map<K, V>, key: K, value: V) => {
+  map.delete(key);
+  map.set(key, value);
+  for (const old of map.keys()) { if (map.size <= KEPT) break; map.delete(old); }
+  return value;
+};
+// The page size of a conditional read, GitHub's largest.
+const PAGE = 100;
+// The ETag and --jq output of each conditional read, by its path and filter.
+const answers = new Map<string, { etag: string; out: string }>();
+// Each line of a GET of path through --jq jq, as parsed gives it, by a conditional request: it sends the ETag of its last answer, and
+// a 304, which GitHub's rate limit does not count, reuses that answer. A full page is read again with --paginate and not kept: a 304
+// of the first page says nothing of the next, where a new item of these oldest-first lists lands. An answer that is an object, such
+// as a list of workflow runs, is one page: its length counts its keys.
+export function conditional<T>(run: Run, path: string, jq: string): T[] {
+  const url = `${path}${path.includes('?') ? '&' : '?'}per_page=${PAGE}`;
+  const key = `${url} ${jq}`;
+  const known = answers.get(key);
+  let out: string;
+  try {
+    // The page's length first, then the filter's lines.
+    out = run(['api', '-i', ...(known ? ['-H', `If-None-Match: ${known.etag}`] : []), url, '--jq', `length, (${jq})`]);
+  } catch (e) {
+    // With --jq, gh fails on the empty body of a 304 and prints its status line on stdout.
+    if (!known || !/^HTTP\/\S+ 304\b/.test(String((e as { stdout?: unknown }).stdout ?? ''))) throw e;
+    calls.unchanged++;
+    return parsed<T>(keep(answers, key, known).out);
+  }
+  const split = /\r?\n\r?\n/.exec(out);
+  const head = split ? out.slice(0, split.index) : out;
+  const [length = '', ...items] = (split ? out.slice(split.index + split[0].length) : '').split('\n');
+  if (Number(length) >= PAGE) {
+    answers.delete(key);
+    return parsed<T>(run(['api', '--paginate', url, '--jq', jq]));
+  }
+  const body = items.join('\n');
+  const etag = /^etag:[ \t]*(\S.*?)[ \t]*$/im.exec(head)?.[1];
+  if (etag) keep(answers, key, { etag, out: body });
+  else answers.delete(key);
+  return parsed<T>(body);
+}
+
+const THREADS = 'query($owner: String!, $name: String!, $n: Int!, $endCursor: String) { repository(owner: $owner, name: $name) { pullRequest(number: $n) { reviewThreads(first: 100, after: $endCursor) { nodes { id isResolved isOutdated path line comments(first: 1) { nodes { fullDatabaseId author { __typename login } url body } } newest: comments(last: 1) { totalCount nodes { author { login } body } } } pageInfo { hasNextPage endCursor } } } } }';
+// One JSON line per unresolved thread; a bot author gets its <slug>[bot] login, as trustedAuthors names it. answeredBy: the login of
+// its last reply where that reply carries the agent line, else null.
+const UNRESOLVED = `.data.repository.pullRequest.reviewThreads.nodes[] | select(.isResolved | not) | .comments.nodes[0] as $c | .newest as $r | {id, comment: ($c.fullDatabaseId // null), path: (.path // ""), line, outdated: .isOutdated, author: (if $c.author.__typename == "Bot" then "\\($c.author.login)[bot]" else $c.author.login end), bot: ($c.author.__typename == "Bot"), url: ($c.url // ""), body: ($c.body // ""), answeredBy: (if $r.totalCount > 1 and (($r.nodes[0].body // "") | split("\\n") | any(.[]; gsub("^\\\\s+|\\\\s+$"; "") == ${JSON.stringify(AGENT_LINE)})) then ($r.nodes[0].author.login // null) else null end)}`;
+const RESOLVE = 'mutation($id: ID!) { resolveReviewThread(input: { threadId: $id }) { thread { id } } }';
+// gh fills {owner} and {repo} from the current folder's repository.
+const HERE = '{owner}/{repo}';
+const ownerName = (repo: string) => { const [owner = '', name = ''] = repo.split('/'); return { owner, name }; };
+// The path of a pull request's reviews or review comments.
+const TEXTS = (repo: string, n: number, list: string) => `repos/${repo}/pulls/${n}/${list}`;
+
+// The provider over run, a runner or the budget.
+export const github = (run: Run): RepositoryProvider => {
+  const gh = (...args: string[]) => run(args);
+  const graphql: RepositoryProvider['graphql'] = (query, variables = {}, read = {}) => gh('api', 'graphql', ...(read.paginate ? ['--paginate'] : []), '-f', `query=${query}`,
+    ...Object.entries(variables).flatMap(([k, v]) => [typeof v === 'number' ? '-F' : '-f', `${k}=${v}`]), ...(read.jq === undefined ? [] : ['--jq', read.jq]));
+  const texts = <T,>(repo: string, n: number, list: string, jq: string, cached: boolean) => (cached ? conditional<T>(run, TEXTS(repo, n, list), jq) : parsed<T>(gh('api', TEXTS(repo, n, list), '--paginate', '--jq', jq)));
+  return {
+    login: () => gh('api', 'user', '--jq', '.login').trim(),
+    viewerPermission: (repo) => gh('repo', 'view', repo, '--json', 'viewerPermission', '--jq', '.viewerPermission').trim(),
+    permission: (repo, login) => (JSON.parse(gh('api', `repos/${repo}/collaborators/${login}/permission`)) as { permission: string }).permission,
+    admins: (repo) => listed(gh('api', '--paginate', `repos/${repo}/collaborators?permission=admin&per_page=100`, '--jq', '.[].login')),
+    teamMembers: (org, team) => listed(gh('api', `orgs/${org}/teams/${team}/members`, '--paginate', '--jq', '.[].login')),
+    teamSlug: (orgId, team) => gh('api', `organizations/${orgId}/team/${team}`, '--jq', '.slug').trim(),
+    ownerAccount: (repo) => JSON.parse(gh('api', `repos/${repo}`, '--jq', '{type: .owner.type, id: .owner.id}')) as { type: string; id: number },
+    rateLimits: () => JSON.parse(gh('api', 'rate_limit', '--jq', '.resources | {core, graphql}')) as ReturnType<RepositoryProvider['rateLimits']>,
+
+    repository: (repo) => JSON.parse(gh('api', `repos/${repo}`)),
+    // --slurp: one array of the pages.
+    rulesets: (repo) => JSON.parse(gh('api', '--paginate', '--slurp', `repos/${repo}/rulesets`)),
+    ruleset: (repo, id) => JSON.parse(gh('api', `repos/${repo}/rulesets/${id}`)),
+    branch: (repo, name) => JSON.parse(gh('api', `repos/${repo}/branches/${name}`)),
+    ruleTypes: (repo, branch) => gh('api', '--paginate', `repos/${repo}/rules/branches/${encodeURIComponent(branch)}`, '--jq', '.[].type').split('\n'),
+    requiredReviewers: (repo, branch) => parsed(gh('api', '--paginate', `repos/${repo}/rules/branches/${encodeURIComponent(branch)}`, '--jq', '.[] | select(.type == "pull_request") | .parameters.required_reviewers[]?')),
+    branchTip: (repo, branch) => gh('api', `repos/${repo}/git/ref/heads/${branch.split('/').map(encodeURIComponent).join('/')}`, '--jq', '.object.sha').trim(),
+    branchHead: (repo, branch) => (JSON.parse(gh('api', `repos/${repo}/git/matching-refs/heads/${branch}`)) as { ref: string; object: { sha: string } }[]).find((r) => r.ref === `refs/heads/${branch}`)?.object.sha ?? null,
+    commit: (repo, sha) => JSON.parse(gh('api', `repos/${repo}/commits/${sha}`)),
+    commitDate: (repo, sha) => gh('api', `repos/${repo}/commits/${sha}`, '--jq', '.commit.committer.date').trim(),
+    commitParents: (repo, sha) => listed(gh('api', `repos/${repo}/commits/${sha}`, '--jq', '.parents[].sha')),
+    // One commit per page: only the status is read.
+    compareStatus: (repo, base, head) => gh('api', `repos/${repo}/compare/${base}...${head}?per_page=1`, '--jq', '.status').trim(),
+    comparedFiles: (repo, base, head) => JSON.parse(gh('api', `repos/${repo}/compare/${base}...${head}`, '--jq', '.files')),
+    treeFiles: (repo, ref) => listed(gh('api', `repos/${repo}/git/trees/${encodeURIComponent(ref)}?recursive=1`, '--jq', '.tree[] | select(.type == "blob") | .path')),
+    treeLinks: (repo, sha) => JSON.parse(gh('api', `repos/${repo}/git/trees/${sha}?recursive=1`, '--jq', '{truncated, links: [.tree[] | select(.mode == "120000") | [.path, .sha]]}')) as { truncated: boolean; links: [string, string][] },
+    blobText: (repo, sha) => Buffer.from(gh('api', `repos/${repo}/git/blobs/${sha}`, '--jq', '.content'), 'base64').toString(),
+    contents: (repo, path) => JSON.parse(gh('api', `repos/${repo}/contents/${path}`)),
+    rawFile: (repo, path) => gh('api', '-H', 'Accept: application/vnd.github.raw+json', `repos/${repo}/contents/${path}`),
+
+    pullRequests: (repo, { state, head, author, limit }, fields) => JSON.parse(gh('pr', 'list', '-R', repo, ...(head === undefined ? [] : ['--head', head]), '--state', state, ...(author === undefined ? [] : ['--author', author]), ...(limit === undefined ? [] : ['--limit', String(limit)]), '--json', fields)),
+    pullRequest: (repo, n, fields) => JSON.parse(gh('pr', 'view', String(n), '-R', repo, '--json', fields)),
+    pullRequestState: (repo, n) => {
+      const [state = '', merged] = gh('api', `repos/${repo}/pulls/${n}`, '--jq', '.state + " " + (.merged | tostring)').trim().split(' ');
+      return { state, merged: merged === 'true' };
+    },
+    testMerge: (repo, n) => {
+      const [head = '', merge = ''] = gh('api', `repos/${repo}/pulls/${n}`, '--jq', '.head.sha, .merge_commit_sha // ""').split('\n');
+      return { head, merge };
+    },
+    pullRequestFiles: (repo, n) => listed(gh('api', '--paginate', `repos/${repo}/pulls/${n}/files?per_page=100`, '--jq', '.[] | .filename, (.previous_filename // empty)')),
+    commitVerifications: (repo, n) => listed(gh('api', '--paginate', `repos/${repo}/pulls/${n}/commits?per_page=100`, '--jq', '.[].commit.verification.verified')),
+    createPullRequest: (repo, head, title, body) => run(['pr', 'create', '-R', repo, '--head', head, '--title', title, '--body-file', '-'], body),
+    editPullRequestBody: (repo, n, body) => { run(['pr', 'edit', String(n), '-R', repo, '--body-file', '-'], body); },
+    mergePullRequest: (repo, n, head) => { gh('pr', 'merge', String(n), '-R', repo, '--squash', '--match-head-commit', head); },
+    disableAutoMerge: (repo, n) => { gh('pr', 'merge', String(n), '-R', repo, '--disable-auto'); },
+    pullRequestChecks: <T,>(n: string, repo?: string) => {
+      const args = ['pr', 'checks', n, ...(repo ? ['-R', repo] : []), '--json', 'name,bucket,state,link,workflow'];
+      // With --json, gh exits 0 with the checks on stdout, pending or failed ones too; with none yet, it exits 1 with empty stdout.
+      let out: { status: number | string | null; stdout: string; stderr: string };
+      try { out = { status: 0, stdout: run(args), stderr: '' }; } catch (e) {
+        const failed = e as Error & { code?: unknown; status?: number | null; signal?: string | null; stdout?: string; stderr?: string };
+        // gh did not run, ran out of time or printed more than the buffer holds.
+        if (typeof failed.code === 'string') throw new Error(`gh pr checks: ${failed.message}`);
+        out = { status: failed.status ?? failed.signal ?? null, stdout: failed.stdout ?? '', stderr: failed.stderr ?? '' };
+      }
+      try { return JSON.parse(out.stdout) as T[]; } catch {
+        if (/no checks reported/.test(out.stderr)) return [];
+        throw new Error(`gh pr checks exited ${out.status}: ${escaped(out.stderr.trim())}`);
+      }
+    },
+
+    requestedReviewers: (repo, n) => JSON.parse(gh('api', `repos/${repo}/pulls/${n}/requested_reviewers`, '--jq', '{users: [.users[].login], teams: [.teams[].slug]}')) as { users: string[]; teams: string[] },
+    reviewersAt: (repo, n, head) => listed(gh('api', '--paginate', `repos/${repo}/pulls/${n}/reviews?per_page=100`, '--jq', `.[] | select(.commit_id == "${head}" and (.state == "APPROVED" or .state == "CHANGES_REQUESTED")) | .user.login // empty`)),
+    requestReviewers: (repo, n, fields) => { gh('api', '-X', 'POST', `repos/${repo}/pulls/${n}/requested_reviewers`, ...fields.flatMap((f) => ['-f', f])); },
+    reviews: (repo, n, jq, cached) => texts(repo, n, 'reviews', jq, cached),
+    reviewComments: (repo, n, jq, cached) => texts(repo, n, 'comments', jq, cached),
+    unresolvedThreads: (repo, n) => {
+      const { owner, name } = ownerName(repo ?? HERE);
+      return parsed(gh('api', 'graphql', '--paginate', '-f', `query=${THREADS}`, ...(repo ? ['-f', `owner=${owner}`, '-f', `name=${name}`] : ['-F', `owner=${owner}`, '-F', `name=${name}`]), '-F', `n=${n}`, '--jq', UNRESOLVED));
+    },
+    replyInThread: (repo, n, comment, body) => run(['api', '-X', 'POST', `repos/${repo ?? HERE}/pulls/${n}/comments/${comment}/replies`, '--input', '-', '--jq', '.html_url'], JSON.stringify({ body })).trim(),
+    resolveThread: (id) => { graphql(RESOLVE, { id }); },
+
+    runHeadRepository: (repo, id) => gh('api', `repos/${repo}/actions/runs/${id}`, '--jq', '.head_repository.full_name // ""').trim(),
+    headRuns: (repo, head) => parsed(gh('api', '--paginate', `repos/${repo}/actions/runs?head_sha=${head}&per_page=100`, '--jq', '.workflow_runs[]')),
+    branchRuns: (repo, branch, jq) => parsed(gh('api', '--paginate', `repos/${repo}/actions/runs?branch=${encodeURIComponent(branch)}&per_page=100`, '--jq', jq)),
+    completedRuns: (repo, branch) => conditional(run, `repos/${repo}/actions/runs?branch=${encodeURIComponent(branch)}&status=completed`, '.workflow_runs[]'),
+    activeWorkflows: (repo) => conditional<number>(run, `repos/${repo}/actions/workflows`, '.workflows[] | select(.state == "active") | .id'),
+    runJobs: (repo, id) => parsed(gh('api', '--paginate', `repos/${repo}/actions/runs/${id}/jobs?per_page=100`, '--jq', '.jobs[]')),
+    jobLog: (repo, id) => gh('api', '--allow-escape-sequences', `repos/${repo}/actions/jobs/${id}/logs`),
+    rerunFailed: (repo, id) => { gh('run', 'rerun', String(id), '--failed', '-R', repo); },
+    alerts: (repo, path) => conditional(run, `repos/${repo}/${path}`, '.[]'),
+
+    graphql,
+  };
+};
