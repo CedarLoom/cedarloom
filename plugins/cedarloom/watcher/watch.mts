@@ -332,13 +332,13 @@ const redAuthor = (pr: Pr, self: string, codeOwners: string[]) => {
 };
 
 // Picks an open pull request to adopt as the fix of a red default branch (base), or null: targeting base, no draft, fork or
-// release-please pull request, authored by self or a code owner, with every check green (at least one), and whose head contains
-// the red commit (contains). Keeps an already-adopted pull request (current) while it still holds and has no failed check, so a
+// release-please pull request, authored by self or a code owner, with every check green (at least one) of those own gives (the
+// repository's own runs), and whose head contains the red commit (contains). Keeps an already-adopted pull request (current) while it still holds and has no failed check, so a
 // follow-up push waiting on checks starts no fix worker; otherwise picks the first qualifying pull request in prs.
-export function adoptRed(prs: Pr[], c: { base: string; self: string; codeOwners: string[]; current?: number; contains: (pr: Pr) => boolean }): Pr | null {
+export function adoptRed(prs: Pr[], c: { base: string; self: string; codeOwners: string[]; current?: number; contains: (pr: Pr) => boolean; own: (pr: Pr) => Check[] }): Pr | null {
   const eligible = (pr: Pr, kept: boolean) => {
     if (pr.baseRefName !== c.base || pr.isDraft || pr.isCrossRepository || pr.headRefName.startsWith(RELEASE_BRANCH) || !redAuthor(pr, c.self, c.codeOwners)) return false;
-    const checks = checkStates(pr.statusCheckRollup);
+    const checks = checkStates(c.own(pr));
     return kept ? !checks.some((x) => x.state === 'red') : checks.length > 0 && checks.every((x) => x.state === 'green');
   };
   const kept = c.current === undefined ? undefined : prs.find((pr) => pr.number === c.current);
@@ -512,33 +512,30 @@ export function decide(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boo
 }
 
 // The files that keep a pull request from merging: the built-in sensitive paths and names of policy.mjs (container and lefthook
-// files by name, through ownerOnly), the config's sensitivePaths added to them, and paths no command could quote.
-export const sensitiveFiles = (files: string[], sensitivePaths: string[]) =>
-  [...new Set([...ownerOnly({ merge: { ownerOnlyPaths: [...OWNER_ONLY, ...sensitivePaths], ownerOnlyNames: OWNER_ONLY_NAMES } }, files), ...unsafe(files)])];
+// files by name, through ownerOnly), the config's sensitivePaths added to them, each followed through the links of the base
+// branch's tree ([path, read] pairs), and paths no command could quote.
+export const sensitiveFiles = (files: string[], sensitivePaths: string[], tree: [string, () => string][]) =>
+  [...new Set([...ownerOnly({ merge: { ownerOnlyPaths: [...OWNER_ONLY, ...sensitivePaths], ownerOnlyNames: OWNER_ONLY_NAMES } }, files, tree), ...unsafe(files)])];
 
 // A JS or TS test file: named *.test.* or *.spec.*, or under a test, tests or __tests__ folder.
 const TEST_FILE = /(?:\.(?:test|spec)\.(?:[^/]*\.)?|(?:^|\/)(?:tests?|__tests__)\/.*\.)(?:[cm]?[jt]s|[jt]sx)$/;
 
-// How a diff (git diff -U0 --text --no-renames, a/ and b/ prefixes) weakens tests, as "<file> <how>": a deleted test file, or an
-// added line in one with .only( or .skip(.
-export function weakenedTests(diff: string): string[] {
+// A file of GitHub's comparison of two commits (REST compare): its path, the path a rename or copy took it from, and its patch,
+// which GitHub leaves out for a large or binary file.
+export type ComparedFile = { filename: string; previous_filename?: string; status: string; additions: number; patch?: string };
+
+// How the files of a comparison weaken tests, as "<file> <how>": a test file removed or renamed away, an added line in one with
+// .only( or .skip(, one that GitHub shows no patch for (a binary file, say), which no check could read, or one renamed or copied from
+// a file that was no test, whose patch shows only the lines the rename changed.
+export function weakenedTests(files: ComparedFile[]): string[] {
   const hits = new Set<string>();
-  let file = '';
-  let test = false;
-  let hunks = false;
-  for (const line of diff.split('\n')) {
-    if (line.startsWith('diff --git ')) {
-      // "a/<path> b/<path>" with the same path twice, so its length gives the path even when it holds " b/". git quotes a path
-      // with " or \ as "a/<path>" "b/<path>"; a control character, which it escapes otherwise, stops the merge in sensitiveFiles.
-      const paths = line.slice('diff --git '.length);
-      const quoted = paths.startsWith('"');
-      file = quoted ? paths.slice(3, 3 + (paths.length - 9) / 2).replace(/\\(["\\])/g, '$1') : paths.slice(2, 2 + (paths.length - 5) / 2);
-      test = TEST_FILE.test(file);
-      hunks = false;
-    } else if (!test) continue;
-    else if (line.startsWith('@@')) hunks = true;
-    else if (!hunks && line.startsWith('deleted file mode ')) hits.add(`${file} deleted`);
-    else if (hunks && line.startsWith('+')) for (const [, how] of line.matchAll(/\.(only|skip)\(/g)) hits.add(`${file} adds .${how}(`);
+  for (const f of files) {
+    const gone = f.status === 'removed' ? f.filename : f.status === 'renamed' ? f.previous_filename : undefined;
+    if (gone !== undefined && TEST_FILE.test(gone)) hits.add(`${gone} deleted`);
+    if (f.status === 'removed' || !TEST_FILE.test(f.filename)) continue;
+    if (f.patch === undefined) { hits.add(`${f.filename} has no patch on GitHub`); continue; }
+    if (f.previous_filename !== undefined && !TEST_FILE.test(f.previous_filename)) { hits.add(`${f.filename} ${f.status} from ${f.previous_filename}`); continue; }
+    for (const line of f.patch.split('\n')) if (line.startsWith('+')) for (const [, how] of line.matchAll(/\.(only|skip)\(/g)) hits.add(`${f.filename} adds .${how}(`);
   }
   return [...hits];
 }

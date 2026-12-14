@@ -33,6 +33,11 @@ writeFileSync(redRunsFile, '');
 writeFileSync(stateFile, 'FAILURE');
 writeFileSync(issuesFile, '[]');
 writeFileSync(prsFile, '[]');
+// The check contexts of RED, one JSON line each: run 12 is o/r's own, run 13 one a fork pull request started at RED.
+const contextsFile = join(root, 'contexts');
+const context = (run, conclusion, startedAt) => JSON.stringify({ name: 'unit', status: 'COMPLETED', conclusion, startedAt, completedAt: startedAt, detailsUrl: `https://github.com/o/r/actions/runs/${run}/job/${run}0`, checkSuite: { workflowRun: { workflow: { name: 'ci' } } } });
+const ownRed = `${context(12, 'FAILURE', '2026-12-07T06:00:00Z')}\n`;
+writeFileSync(contextsFile, ownRed);
 // The watcher's issues titled "Main red at bbbbbbb", and issue 9's last comment, as a test sets them.
 const ownFile = join(root, 'own'), commentFile = join(root, 'comment');
 writeFileSync(ownFile, '[]');
@@ -49,12 +54,17 @@ case "$*" in
   *"r0: repository"*) echo '{"data":{"r0":{"defaultBranchRef":${head('a', 'SUCCESS')}},"r1":{"defaultBranchRef":${head('r', `'"$state"'`)}}}}' ;;
   *defaultBranchRef*name=r) echo '${repo('r', `'"$state"'`)}' ;;
   *defaultBranchRef*name=a) echo '${repo('a', 'SUCCESS')}' ;;
-  "pr list -R o/a --state open"*) echo '[{"number":1,"url":"https://github.com/o/a/pull/1","title":"x","author":{"login":"me"},"headRefName":"feat/1-x","headRefOid":"${HEAD}","baseRefName":"main","isDraft":false,"isCrossRepository":false,"labels":[],"mergeable":"MERGEABLE","mergeStateStatus":"CLEAN","reviewDecision":"","statusCheckRollup":[{"name":"checks","workflowName":"ci","status":"COMPLETED","conclusion":"FAILURE"}],"updatedAt":"2026-12-09T00:00:00Z"}]' ;;
+  "pr list -R o/a --state open"*) echo '[{"number":1,"url":"https://github.com/o/a/pull/1","title":"x","author":{"login":"me"},"headRefName":"feat/1-x","headRefOid":"${HEAD}","baseRefName":"main","isDraft":false,"isCrossRepository":false,"labels":[],"mergeable":"MERGEABLE","mergeStateStatus":"CLEAN","reviewDecision":"","statusCheckRollup":[{"name":"checks","workflowName":"ci","status":"COMPLETED","conclusion":"FAILURE","detailsUrl":"https://github.com/o/a/actions/runs/1/job/2"}],"updatedAt":"2026-12-09T00:00:00Z"}]' ;;
   "pr list -R o/r --state open"*) while IFS= read -r l || [ -n "$l" ]; do printf '%s\\n' "$l"; done < '${prsFile}' ;;
   "api repos/o/r/compare/${RED}...${FIX_HEAD}?per_page=1 --jq .status") echo ahead ;;
   "api repos/o/r/compare/${RED}...${STALE_HEAD}?per_page=1 --jq .status") echo diverged ;;
   "api repos/o/r/compare/${RED}...${UNCOMPARED_HEAD}?per_page=1 --jq .status") echo 'HTTP 502: Bad Gateway' >&2; exit 1 ;;
   "api repos/o/r/commits/"*" --jq .commit.committer.date") echo 2026-12-09T00:00:00Z ;;
+  *"-f oid=${RED} --jq"*) while IFS= read -r l; do echo "$l"; done < '${contextsFile}' ;;
+  "api repos/o/r/actions/runs/12 "*) echo o/r ;;
+  "api repos/o/a/actions/runs/1 "*) echo o/a ;;
+  "api repos/o/r/actions/runs/13 "*) echo fork/r ;;
+  "api repos/o/r/actions/runs/14 "*) exit 1 ;;
   "api repos/o/r/actions/runs?branch=main&"*) while IFS= read -r l; do echo "$l"; done < '${runsFile}' ;;
   *'in:title "Workflow failed"'*|'issue list -R o/r --state open --search in:title "Main red at" '*) while IFS= read -r l || [ -n "$l" ]; do printf '%s\\n' "$l"; done < '${issuesFile}' ;;
   "api --paginate repos/o/r/actions/workflows?per_page=100"*) echo 9 ;;
@@ -118,7 +128,7 @@ test('watcher red default branch: a fix worker that ended without a pull request
 });
 
 test('watcher red default branch: a failed job whose runner log says no runner took it reruns once, with no worker and no owner issue', () => {
-  writeFileSync(redRunsFile, `${JSON.stringify({ id: 12, name: 'ci', event: 'push', conclusion: 'failure', status: 'completed', run_attempt: 1, workflow_id: 3, created_at: '2026-12-07T06:00:00Z' })}\n`);
+  writeFileSync(redRunsFile, `${JSON.stringify({ id: 12, name: 'ci', event: 'push', conclusion: 'failure', status: 'completed', run_attempt: 1, workflow_id: 3, created_at: '2026-12-07T06:00:00Z', head_repository: { full_name: 'o/r' } })}\n`);
   try {
     jobs([busy]);
     const { lines, gh } = run(new Map());
@@ -127,6 +137,25 @@ test('watcher red default branch: a failed job whose runner log says no runner t
     assert.doesNotMatch(gh, /^issue (create|edit) -R o\/r --title Main red/m);
   } finally {
     writeFileSync(redRunsFile, '');
+  }
+});
+
+test('watcher red default branch: a fork pull request run at the head commit neither turns it red nor hides the own red run', () => {
+  try {
+    writeFileSync(contextsFile, `${context(12, 'SUCCESS', '2026-12-07T06:00:00Z')}\n${context(13, 'FAILURE', '2026-12-07T07:00:00Z')}\n`);
+    jobs([busy]);
+    const green = run(new Map());
+    assert.ok(!green.lines.some((l) => l.startsWith('o/r main: red at')), green.lines.join('\n'));
+    assert.doesNotMatch(green.gh, /^issue create -R o\/r --title Main red/m);
+    writeFileSync(contextsFile, `${context(12, 'FAILURE', '2026-12-07T06:00:00Z')}\n${context(13, 'SUCCESS', '2026-12-07T07:00:00Z')}\n`);
+    jobs([busy]);
+    assert.match(run(new Map()).gh, /^issue create -R o\/r --title Main red at bbbbbbb /m);
+    // A run whose head repository cannot be read keeps GitHub's red.
+    writeFileSync(contextsFile, `${context(14, 'FAILURE', '2026-12-07T06:00:00Z')}\n`);
+    jobs([busy]);
+    assert.match(run(new Map()).gh, /^issue create -R o\/r --title Main red at bbbbbbb /m);
+  } finally {
+    writeFileSync(contextsFile, ownRed);
   }
 });
 

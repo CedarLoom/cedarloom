@@ -3,8 +3,8 @@
 // Usage: node token-budget.mts <measure|protect|cut|baseline|check> [options]   (USAGE below; exit 0 ok, 1 check failed, 2 usage error or a failure such as git's)
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, statSync, writeFileSync } from 'node:fs';
-import { basename, dirname, join, posix, resolve } from 'node:path';
+import { closeSync, constants, existsSync, mkdirSync, openSync, readFileSync, readdirSync, realpathSync, statSync, writeFileSync } from 'node:fs';
+import { basename, dirname, join, posix, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const USAGE = `node token-budget.mts <command> [--root <dir>]
@@ -48,32 +48,66 @@ const sum = (values: number[]) => values.reduce((n, v) => n + v, 0);
 // Code-unit order, the same on every machine: localeCompare would follow the locale and reorder the stored baseline.
 const byCodeUnit = (a: string, b: string) => Number(a > b) - Number(a < b);
 
-function globRegex(glob: string) {
-  let re = '';
+// A glob as a matcher: `**/` any folders or none, `**` anything, `*` anything but `/`, `?` one character but `/`. It runs the
+// pattern's states side by side, so a config's glob costs at most its length times the path's: a regular expression backtracks.
+type GlobStep = 'dirs' | 'all' | 'name' | 'one' | { char: string };
+function globMatcher(glob: string) {
+  const steps: GlobStep[] = [];
   for (let i = 0; i < glob.length; i++) {
     const c = glob[i]!;
     if (c === '*' && glob[i + 1] === '*') {
       i++;
-      if (glob[i + 1] === '/') { i++; re += '(?:.*/)?'; } else re += '.*';
-    } else if (c === '*') re += '[^/]*';
-    else if (c === '?') re += '[^/]';
-    else re += c.replace(/[.+^${}()|[\]\\]/g, '\\$&');
+      if (glob[i + 1] === '/') { i++; steps.push('dirs'); } else steps.push('all');
+    } else steps.push(c === '*' ? 'name' : c === '?' ? 'one' : { char: c });
   }
-  return new RegExp(`^${re}$`);
+  // Entering a step that can match nothing enters the next one too. A `dirs` step i is the state -1 - i, which ends only at a `/`.
+  const enter = (states: Set<number>, i: number) => {
+    for (; ; i++) {
+      const id = steps[i] === 'dirs' ? -1 - i : i;
+      if (states.has(id)) return;
+      states.add(id);
+      if (i === steps.length || typeof steps[i] === 'object' || steps[i] === 'one') return;
+    }
+  };
+  return (path: string) => {
+    let states = new Set<number>();
+    enter(states, 0);
+    // By UTF-16 code unit, as the glob's characters are read.
+    for (const c of path.split('')) {
+      const next = new Set<number>();
+      for (const id of states) {
+        if (id < 0) { next.add(id); if (c === '/') enter(next, -id); continue; }
+        const step = steps[id];
+        if (step === undefined) continue;
+        if (typeof step === 'object') { if (step.char === c) enter(next, id + 1); }
+        else if (step === 'one') { if (c !== '/') enter(next, id + 1); }
+        else if (step === 'all' || c !== '/') enter(next, id);
+      }
+      if (!next.size) return false;
+      states = next;
+    }
+    return states.has(steps.length);
+  };
 }
 
-// The raw config is what `protect --add` and `baseline --write` write back; the defaults never land in the file.
+// The raw config is what `protect --add` and `baseline --write` write back; the defaults never land in the file. Never read through
+// a link at the config or its folder, for the reason saveConfig gives.
 export function loadConfig(root: string) {
   const file = join(root, CONFIG);
+  if (existsSync(file) && realpathSync(file) !== join(realpathSync(root), CONFIG)) throw new Error(`${CONFIG}: a symlink or in a symlinked folder: not read`);
   const raw: RawConfig = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {};
   // A protect entry names its file as measure does (`./AGENTS.md` is `AGENTS.md`), so that the guard finds the file a cut changes.
   const protect = (raw.protect ?? []).map((p) => ({ ...p, file: posix.normalize(p.file) }));
-  return { raw, include: raw.include ?? INCLUDE, exclude: raw.exclude ?? EXCLUDE, budget: (raw.budget ?? {}) as Budget, alwaysLoadedFiles: raw.alwaysLoadedFiles ?? [], protect, baseline: raw.baseline ?? {}, ignoreRefs: (raw.ignoreRefs ?? []).map((p) => new RegExp(p)) };
+  return { raw, include: raw.include ?? INCLUDE, exclude: raw.exclude ?? EXCLUDE, budget: (raw.budget ?? {}) as Budget, alwaysLoadedFiles: raw.alwaysLoadedFiles ?? [], protect, baseline: raw.baseline ?? {}, ignoreRefs: raw.ignoreRefs ?? [] };
 }
 
+// Never through a link at the config or its folder: a repository could point either at a file outside it.
 function saveConfig(root: string, raw: RawConfig) {
-  mkdirSync(dirname(join(root, CONFIG)), { recursive: true });
-  writeFileSync(join(root, CONFIG), `${JSON.stringify(raw, null, 2)}\n`);
+  const dir = dirname(join(root, CONFIG));
+  mkdirSync(dir, { recursive: true });
+  if (realpathSync(dir) !== join(realpathSync(root), dirname(CONFIG))) throw new Error(`${dirname(CONFIG)}: a symlink or in a symlinked folder: not written`);
+  const fd = openSync(join(root, CONFIG), constants.O_WRONLY | constants.O_CREAT | constants.O_TRUNC | constants.O_NOFOLLOW, 0o644);
+  try { writeFileSync(fd, `${JSON.stringify(raw, null, 2)}\n`); } finally { closeSync(fd); }
 }
 
 function walk(root: string, dir = ''): string[] {
@@ -101,6 +135,23 @@ const gitEnv = () => {
 export const NO_FSMONITOR = ['-c', 'core.fsmonitor=false'];
 export const gitOptions = () => ({ env: gitEnv(), windowsHide: true, timeout: 60_000, killSignal: 'SIGKILL' as const });
 
+// A file git tracks at a folder above `base` or at or under `base` (a relative path), or undefined. Matched without regard to case,
+// and by each path as written and as stored on disk: a case-insensitive or HFS+ file system opens .CedarLoom or a name with an
+// ignored character at the same folder.
+export function trackedAt(root: string, base: string) {
+  if (!GIT) throw new Error('git is not in the macOS developer tools, /usr/bin, /usr/local/bin, /opt/homebrew/bin or Program Files');
+  const real = realpathSync.native(root);
+  const names = (rel: string) => {
+    try { return [rel, relative(real, realpathSync.native(join(root, rel))).split(sep).join('/')]; } catch (e) { const { code } = e as NodeJS.ErrnoException; if (code === 'ENOENT' || code === 'ENOTDIR') return [rel]; throw e; }
+  };
+  const parts = base.split('/');
+  const above = parts.slice(0, -1).flatMap((_, i) => names(parts.slice(0, i + 1).join('/'))).map((p) => p.toLowerCase());
+  const bases = names(base).map((p) => p.toLowerCase());
+  // --no-literal-pathspecs: GIT_LITERAL_PATHSPECS in the environment makes git refuse --icase-pathspecs.
+  const tracked = execFileSync(GIT, [...NO_FSMONITOR, '-C', root, '--no-literal-pathspecs', '--icase-pathspecs', 'ls-files', '-z', '--', ...new Set([...above, ...bases])], { ...gitOptions(), encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 1 << 26 }).split('\0');
+  return tracked.find((p) => p && (above.includes(p.toLowerCase()) || bases.some((b) => p.toLowerCase() === b || p.toLowerCase().startsWith(`${b}/`))));
+}
+
 // Whether `dir` or a folder above it holds a .git entry, intact or not.
 const gitAtOrAbove = (dir: string): boolean => existsSync(join(dir, '.git')) || (dirname(dir) !== dir && gitAtOrAbove(dirname(dir)));
 
@@ -125,11 +176,35 @@ function ignored(root: string, path: string) {
   }
 }
 
-export function scope(root: string, cfg: Config) {
-  const inc = cfg.include.map(globRegex);
-  const exc = cfg.exclude.map(globRegex);
-  return [...new Set(repoFiles(root))].filter((p) => inc.some((re) => re.test(p)) && !exc.some((re) => re.test(p)) && existsSync(join(root, p))).sort(byCodeUnit);
+// Whether `path` resolves, links followed, to a regular file of the repository: a tracked link can point anywhere, a FIFO would hang the read.
+// A link's target must be a file git could list too, so that no link reads .git or an ignored file such as .env.
+function inRepo(root: string, path: string) {
+  try {
+    const top = realpathSync(root);
+    const real = realpathSync(join(root, path));
+    if (!real.startsWith(top + sep) || !statSync(real).isFile()) return false;
+    const target = relative(top, real).split(sep).join('/');
+    return real === join(top, path) || (!target.split('/').includes('.git') && !ignored(root, target));
+  } catch {
+    return false;
+  }
 }
+
+// The paths a command names, each checked as scope checks the files it lists.
+function named(root: string, paths: string[]) {
+  return paths.map((p) => {
+    if (!inRepo(root, p)) throw new Error(`${p}: not a regular file in the repository`);
+    return posix.normalize(p);
+  });
+}
+
+// The files include and exclude select, as git lists them; scope keeps those inRepo accepts.
+function selected(root: string, cfg: Config) {
+  const inc = cfg.include.map(globMatcher);
+  const exc = cfg.exclude.map(globMatcher);
+  return [...new Set(repoFiles(root))].filter((p) => inc.some((match) => match(p)) && !exc.some((match) => match(p)) && existsSync(join(root, p))).sort(byCodeUnit);
+}
+export const scope = (root: string, cfg: Config) => selected(root, cfg).filter((p) => inRepo(root, p));
 
 // Front matter as `key: value` fields (quotes dropped) with their first and last line, and the number of its closing `---` line;
 // end 0 when there is none. Indented lines continue the field above: a folded or literal block, or a wrapped value.
@@ -160,11 +235,11 @@ export const COMMAND = /^\.claude\/commands\/.+\.md$/;
 // Codex does not read .claude/skills.
 function codexHides(root: string, path: string) {
   if (path.startsWith('.claude/')) return true;
-  const yaml = join(root, dirname(path), 'agents', 'openai.yaml');
-  if (!existsSync(yaml)) return false;
+  const yaml = join(dirname(path), 'agents', 'openai.yaml');
+  if (!inRepo(root, yaml)) return false;
   let policy = false;
   let indent: number | undefined;
-  for (const line of linesOf(readFileSync(yaml, 'utf8'))) {
+  for (const line of linesOf(readFileSync(join(root, yaml), 'utf8'))) {
     if (/^\s*(#|$)/.test(line)) continue;
     const lead = /^ */.exec(line)![0].length;
     if (!lead) { policy = /^policy:\s*(#.*)?$/.test(line); indent = undefined; }
@@ -203,11 +278,11 @@ export const importsOf = (path: string, text: string) => [...prose(linesOf(text)
 // Returns the always-loaded text it cannot count: imported files in the repository that git does not ignore outside the
 // measured set, and alwaysLoadedFiles patterns that match no measured file.
 function classify(root: string, cfg: Config, files: Record<string, FileInfo>, texts: Record<string, string>) {
-  const extra = cfg.alwaysLoadedFiles.map(globRegex);
+  const extra = cfg.alwaysLoadedFiles.map(globMatcher);
   const unscopedRule = (p: string) => /^\.claude\/rules\/.+\.md$/.test(p) && !('paths' in frontMatter(linesOf(texts[p]!)).fields);
   const paths = Object.keys(files);
-  const unmeasured = cfg.alwaysLoadedFiles.filter((_, i) => !paths.some((p) => extra[i]!.test(p))).map((g) => `alwaysLoadedFiles ${g} matches no measured file`);
-  let hop = paths.filter((p) => ROOT_INSTRUCTIONS.test(p) || unscopedRule(p) || extra.some((re) => re.test(p)));
+  const unmeasured = cfg.alwaysLoadedFiles.filter((_, i) => !paths.some((p) => extra[i]!(p))).map((g) => `alwaysLoadedFiles ${g} matches no measured file`);
+  let hop = paths.filter((p) => ROOT_INSTRUCTIONS.test(p) || unscopedRule(p) || extra.some((match) => match(p)));
   const whole = new Set(hop);
   for (let depth = 0; depth < 4 && hop.length; depth++) {
     const next = new Set<string>();
@@ -233,11 +308,13 @@ function classify(root: string, cfg: Config, files: Record<string, FileInfo>, te
 export function measure(root: string, cfg: Config, only: string[] = []) {
   const files: Record<string, FileInfo> = {};
   const texts: Record<string, string> = {};
-  for (const path of only.length ? only.map((p) => posix.normalize(p)) : scope(root, cfg)) {
+  const picked = only.length ? named(root, only) : selected(root, cfg);
+  const refused = picked.filter((p) => !inRepo(root, p));
+  for (const path of picked.filter((p) => !refused.includes(p))) {
     const text = texts[path] = readFileSync(join(root, path), 'utf8');
     files[path] = { lines: linesOf(text).length, bytes: Buffer.byteLength(text, 'utf8'), tokens: tokensOf(text), listed: listedTokens(path, linesOf(text), root), sha256: sha256(text) };
   }
-  const unmeasured = classify(root, cfg, files, texts);
+  const unmeasured = [...refused.map((p) => `${p}: not measured: a link out of the repository, into .git, to a file git ignores or to no regular file`), ...classify(root, cfg, files, texts)];
   const all = Object.values(files);
   return { files, total: sum(all.map((f) => f.tokens)), listed: sum(all.map((f) => f.listed)), alwaysLoaded: sum(all.map((f) => f.always!)), unmeasured };
 }
@@ -426,7 +503,7 @@ function anchorsOf(text: string) {
   const out = new Set<string>();
   const seen = new Map<string, number>();
   for (const [, line] of prose(linesOf(text))) {
-    for (const [, id] of line.matchAll(/<[a-z]+\s[^>]*\b(?:name|id)="([^"]+)"/g)) out.add(id!.toLowerCase());
+    for (const [, id] of line.matchAll(/<[a-z]+\s[^<>]*\b(?:name|id)="([^"]+)"/g)) out.add(id!.toLowerCase());
     const h = HEADING.exec(line);
     if (!h) continue;
     const base = slug(headingText(h[2]!));
@@ -497,7 +574,6 @@ export function deadRefs(root: string, cfg: Config, paths = scope(root, cfg)) {
   const out: Ref[] = [];
   const anchors = new Map<string, Set<string>>();
   const anchorsIn = (abs: string) => anchors.get(abs) ?? anchors.set(abs, anchorsOf(readFileSync(abs, 'utf8'))).get(abs)!;
-  const ignored = (target: string) => cfg.ignoreRefs.some((re) => re.test(target));
   for (const file of paths) {
     const abs = join(root, file);
     const dir = dirname(abs);
@@ -505,7 +581,7 @@ export function deadRefs(root: string, cfg: Config, paths = scope(root, cfg)) {
     const rows = [...prose(linesOf(readFileSync(abs, 'utf8')))];
     for (const [j, [line, raw]] of rows.entries()) {
       const plain = blankCode(raw);
-      const dead = (kind: string, target: string, level = 'error') => { if (!ignored(target)) out.push({ file, line, kind, target, level }); };
+      const dead = (kind: string, target: string, level = 'error') => { if (!cfg.ignoreRefs.includes(target)) out.push({ file, line, kind, target, level }); };
       for (const target of rowLinks(rows, j)) {
         if (/^([a-z][a-z0-9+.-]*:|\/\/)/i.test(target)) continue;
         const [path, fragment] = target.split('#');
@@ -513,7 +589,8 @@ export function deadRefs(root: string, cfg: Config, paths = scope(root, cfg)) {
         const plugin = clean.startsWith(PLUGIN_ROOT) && pluginFolder(root, dir);
         const to = !clean ? abs : plugin ? join(plugin, clean.slice(PLUGIN_ROOT.length)) : clean.startsWith('/') ? join(root, clean) : join(dir, clean);
         if (!existsSync(to)) dead('link', target);
-        else if (fragment && to.endsWith('.md') && isFile(to) && !anchorsIn(to).has(decode(fragment).toLowerCase())) dead('anchor', target);
+        // Anchors only of a file in the repository: a link can lead out of it, with `../` or through a link.
+        else if (fragment && to.endsWith('.md') && inRepo(root, relative(root, to)) && !anchorsIn(to).has(decode(fragment).toLowerCase())) dead('anchor', target);
       }
       if (imports) for (const [, , target] of plain.matchAll(IMPORT)) if (!existsSync(join(dir, target!))) dead('import', `@${target}`);
       for (const [, token] of raw.matchAll(/`([^`\s]+)`/g)) {
@@ -544,7 +621,7 @@ function measuredSkills(root: string, files: Record<string, FileInfo>) {
   }));
 }
 const isPaths = (v: unknown): v is string[] => Array.isArray(v) && v.every((f) => typeof f === 'string');
-const readFirstTokens = (root: string, entry: Record<string, unknown>) => sum((isPaths(entry['readFirst']) ? entry['readFirst'] : []).filter((f) => isFile(join(root, f))).map((f) => tokensOf(readFileSync(join(root, f), 'utf8'))));
+const readFirstTokens = (root: string, entry: Record<string, unknown>) => sum((isPaths(entry['readFirst']) ? entry['readFirst'] : []).filter((f) => inRepo(root, f)).map((f) => tokensOf(readFileSync(join(root, f), 'utf8'))));
 // The headroom rule for a new limit: the measured load plus 10 percent, rounded up to the next 100.
 const suggested = (tokens: number) => Math.ceil((tokens * 11) / 1000) * 100;
 const entryHint = (p: string, tokens: number) => `"${p}": { "max": ${suggested(tokens)} } in budget.skills`;
@@ -578,7 +655,7 @@ function budgetErrors(root: string, budget: unknown, files: Record<string, FileI
     out.push(...limitErrors(`${at}: max`, entry['max']));
     if (!('readFirst' in entry) || p === DEFAULT) continue;
     if (!isPaths(entry['readFirst'])) out.push(`${at}: readFirst is not a list of paths`);
-    else out.push(...entry['readFirst'].filter((f) => !isFile(join(root, f))).map((f) => `${at}: read-first file ${f} does not exist`));
+    else out.push(...entry['readFirst'].filter((f) => !inRepo(root, f)).map((f) => `${at}: read-first file ${f} is not a regular file in the repository`));
   }
   if (!Object.hasOwn(skillEntries, DEFAULT)) {
     out.push(...Object.entries(skills).filter(([p]) => !Object.hasOwn(skillEntries, p)).map(([p, tokens]) => `${p}: ${tokens} on invocation and no budget.skills entry or default; add ${entryHint(p, tokens)}`));
@@ -667,7 +744,7 @@ export function run(argv: string[], print: (line: string) => void = console.log)
   }
   if (command === 'protect' && opts.suggest) {
     // In measured form, so that each printed file can go to `protect --add` as it stands.
-    const out = (opts._.length ? opts._.map((p) => posix.normalize(p)) : scope(root, cfg)).flatMap((file) => {
+    const out = (opts._.length ? named(root, opts._) : scope(root, cfg)).flatMap((file) => {
       const lines = linesOf(readFileSync(join(root, file), 'utf8'));
       return suggest(lines, file, root).map((r) => ({ file, ...r, text: norm(lines.slice(r.start - 1, r.end).join(' ')).slice(0, 100) }));
     });

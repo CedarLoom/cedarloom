@@ -1,12 +1,10 @@
-// hookFreeGit: git in a checkout that a worker shares, for the watcher and the plain and terminal runtimes (docs/runtime-adapters.md, The plain adapter).
-import { existsSync } from 'node:fs';
+// hookFreeGit: git in a checkout that a worker shares, for the watcher and the plain and terminal runtimes; RUNS also guards the Herdr, Orca and T3 Code adapters' own git (docs/runtime-adapters.md, The plain adapter).
 import { devNull } from 'node:os';
-import { join } from 'node:path';
 import { gitProgram } from '../hooks/git-program.mts';
 import { OWN, partialClone, redacted, settings, sh } from './policy.mjs';
 
 // Settings of the repository's own config (local or worktree scope, which a worker can write) that run a command or send a fetch elsewhere, but hook.<name>, which -c turns off here.
-const RUNS = /^(?:filter\..*|merge\..*\.driver|diff\.external|diff\..*\.(?:textconv|command)|gpg(?:\..*)?\.program|gpg\.ssh\.defaultkeycommand|url\..*\.(?:insteadof|pushinsteadof)|remote\..*\.(?:uploadpack|receivepack|proxy|vcs)|protocol\.(?:.*\.)?allow|http\.(?:.*\.)?(?:proxy|sslverify|sslcainfo|sslcapath|curloptresolve)|(?:fetch|transfer)\.bundleuri|core\.(?:sshcommand|alternaterefscommand|gitproxy|askpass|pager|editor)|sequence\.editor|credential\..*|include(?:if)?\..*)$/is;
+export const RUNS = /^(?:filter\..*|merge\..*\.driver|diff\.external|diff\..*\.(?:textconv|command)|gpg(?:\..*)?\.program|gpg\.ssh\.defaultkeycommand|url\..*\.(?:insteadof|pushinsteadof)|remote\..*\.(?:uploadpack|receivepack|proxy|vcs)|protocol\.(?:.*\.)?allow|http\.(?:.*\.)?(?:proxy|sslverify|sslcainfo|sslcapath|curloptresolve)|(?:fetch|transfer)\.bundleuri|core\.(?:sshcommand|alternaterefscommand|gitproxy|askpass|pager|editor)|sequence\.editor|credential\..*|include(?:if)?\..*)$/is;
 
 // git in the project with no hook, no fsmonitor, no ext:: transport, no submodule and no lazy fetch, which a worker sharing this git directory could have configured, and in the C locale, as callers parse its output. core.hooksPath does not reach a hook that git config defines (git 2.54), so each hook.<name> is turned off as well.
 export function hookFreeGit(project, program = gitProgram()) {
@@ -22,11 +20,8 @@ export function hookFreeGit(project, program = gitProgram()) {
     const hooks = [...new Set(listed.map(([, key]) => /^hook\.(.+)\.[^.]+$/is.exec(key)?.[1]).filter((name) => name !== undefined))];
     // -c splits at the first =, so such a name could not be turned off.
     if (hooks.some((name) => name.includes('='))) throw new Error('git config defines a hook whose name holds =, which -c cannot turn off');
-    // status runs git in each gitlink of the index that holds a repository, under that repository's own config, which the listing above does not read; worktree remove refuses such a worktree too. Paths are relative to project, which callers pass as a checkout's top.
-    if (args[0] === 'status') {
-      const nested = run('ls-files', '--stage', '-z').split('\0').filter((entry) => entry.startsWith('160000 ')).map((entry) => entry.slice(entry.indexOf('\t') + 1)).find((path) => existsSync(join(project, path, '.git')));
-      if (nested !== undefined) throw new Error(`${project} holds the submodule ${nested}, whose own git config git status would use`);
-    }
+    // status runs git in each gitlink of the index that holds a repository, under that repository's own config, which the listing above does not read; worktree remove refuses such a worktree too. Any gitlink: core.worktree can move the folder git checks out of reach of a path test here.
+    if (args[0] === 'status' && run('ls-files', '--stage', '-z').split('\0').some((entry) => entry.startsWith('160000 '))) throw new Error(`${project} holds a submodule, whose own git config git status would use`);
     // A fetch would also fetch submodules, in their own repositories and under their config: the option wins over fetch.recurseSubmodules and submodule.<name>.fetchRecurseSubmodules.
     const call = args[0] === 'fetch' ? ['fetch', '--no-recurse-submodules', ...args.slice(1)] : args;
     return run(...hooks.flatMap((name) => ['-c', `hook.${name}.enabled=false`]), ...call);

@@ -53,9 +53,9 @@
   },
   "ignoreRefs": [
     "docs/agents/review-checklist.md",
-    "^docs/adr/$",
-    "^\\.github/copilot-instructions\\.md$",
-    "^\\.github/ISSUE_TEMPLATE(/work\\.md)?$"
+    ".github/copilot-instructions.md",
+    ".github/ISSUE_TEMPLATE",
+    ".github/ISSUE_TEMPLATE/work.md"
   ],
   "baseline": {
     "AGENTS.md": 826,

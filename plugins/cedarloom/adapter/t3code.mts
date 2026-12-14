@@ -8,6 +8,7 @@ import { delimiter, dirname, isAbsolute, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { refuseUntrustedHooks } from './codex-trust.mts';
 import { prompt, refuseBranchHooks, workerOf } from './hosts.mts';
+import { RUNS } from '../watcher/delete-branch.mjs';
 import { jobContainers, readBrief, readResult, removeContainers, RESULT, type Containers, type Result } from './plain.mts';
 
 // worktree is empty and t3Branch null until T3 Code reports them.
@@ -53,10 +54,8 @@ const run = (cwd: string, file: string, args: string[], input?: number | string,
 // The worker shares the repository's git config: no hook, fsmonitor, replace ref or lazy fetch it configured runs here.
 // core.hooksPath does not reach a hook that git config defines (git 2.54), so each hook.<name> is turned off as well.
 const PROMISOR = /^(?:remote\.(.+)\.(?:promisor|partialclonefilter)|extensions\.partialclone)$/is;
-// Settings of the repository's own config that run a command or send a fetch elsewhere: a worker can write them, and git here runs outside its sandbox.
 // An origin URL of the form <transport>::<address>, or with a scheme git has no transport of its own for, makes fetch run git-remote-<transport> (transport_get in git's transport.c).
 const HELPER = /^(?:[a-z][a-z0-9+.-]*::|(?!(?:https?|ftps?|ssh|git|file|git\+ssh|ssh\+git):\/\/)[a-z][a-z0-9+.-]*:\/\/)/i;
-const RUNS_COMMAND = /^(filter\..*\.(clean|smudge|process)|diff\.external|diff\..*\.(textconv|command)|url\..*\.(insteadof|pushinsteadof)|remote\..*\.(uploadpack|receivepack|proxy|vcs)|protocol\..*allow|core\.(sshcommand|gitproxy|pager|askpass|alternaterefscommand)|credential\..*|include(if)?\..*)$/is;
 const gitWith = (input: string, dir: string, ...args: string[]) => {
   const base = ['--no-replace-objects', '-C', dir, '-c', `core.hooksPath=${devNull}`, '-c', 'core.fsmonitor=false', '-c', 'protocol.ext.allow=never'];
   const gitFile = program('git');
@@ -68,13 +67,18 @@ const gitWith = (input: string, dir: string, ...args: string[]) => {
   });
   const keys = settings.map(({ key }) => key);
   if (keys.some((key) => PROMISOR.test(key))) throw new Error('git config names a promisor remote or a partial clone filter, whose lazy fetch can run a command');
-  const own = settings.find(({ scope, key }) => (scope === 'local' || scope === 'worktree') && RUNS_COMMAND.test(key));
+  const own = settings.find(({ scope, key }) => (scope === 'local' || scope === 'worktree') && RUNS.test(key));
   // Only the section and the name: a subsection can hold a URL with a token in it.
-  if (own) throw new Error(`the repository's git config sets ${own.key.replace(/^([^.]+)\..+\.([^.]+)$/s, '$1.*.$2')}, which can run a command; remove it to go on`);
+  if (own) throw new Error(`the repository's git config sets ${own.key.replace(/^([^.]+)\..+\.([^.]+)$/s, '$1.*.$2')}, which can make git run a command or fetch from elsewhere; remove it to go on`);
   if (settings.some(({ key, value }) => key === 'remote.origin.url' && HELPER.test(value))) throw new Error('remote.origin.url names a remote helper, which git runs as a command');
   const hooks = [...new Set(keys.map((key) => /^hook\.(.+)\.[^.]+$/is.exec(key)?.[1]).filter((name) => name !== undefined))];
   // -c splits at the first =, so such a name could not be turned off.
   if (hooks.some((name) => name.includes('='))) throw new Error('git config defines a hook whose name holds =, which -c cannot turn off');
+  // status runs git in each checked-out submodule, under that repository's own config, which the listing above does not read.
+  // Any submodule in the index: core.worktree can move the folder git checks out of reach of a path test here.
+  if (args[0] === 'status' && run(dir, gitFile, [...base, 'ls-files', '--stage', '-z']).split('\0').some((entry) => entry.startsWith('160000 '))) {
+    throw new Error('the worktree holds a submodule, whose own git config git status would use');
+  }
   return run(dir, gitFile, [...base, ...hooks.flatMap((name) => ['-c', `hook.${name}.enabled=false`]), ...args], input).trim();
 };
 const git = (dir: string, ...args: string[]) => gitWith('', dir, ...args);
@@ -88,7 +92,7 @@ const readJob = (id: string): Job => {
 };
 const writeJob = (job: Job) => {
   const dir = join(jobsDir(), job.job);
-  mkdirSync(dir, { recursive: true });
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
   writeFileSync(join(dir, 'job.json.tmp'), `${JSON.stringify(job, null, 2)}\n`);
   renameSync(join(dir, 'job.json.tmp'), join(dir, 'job.json'));
 };
@@ -159,7 +163,7 @@ function start(argv: string[]) {
   // T3 Code makes no detached worktree, and refuses a --branch that exists locally, as the branch of an earlier worker on it does:
   // without --branch it checks out a new throwaway branch (t3/<id>) at origin/<from>, which stands in for the detached HEAD.
   // The job folder is made before the launch, so a launched thread always gets its record.
-  mkdirSync(jobsDir(), { recursive: true });
+  mkdirSync(jobsDir(), { recursive: true, mode: 0o700 });
   const launched = t3(repo, ['thread', 'start', repo, '-', '--worktree', `origin/${from}`, ...selection, '--json'], prompt(host, brief)) as { threadId?: unknown };
   if (typeof launched.threadId !== 'string' || !launched.threadId) throw new Error('t3 thread start printed no thread id');
   // Recorded at once, so status, stop and cleanup reach the thread even when the wait below fails.
@@ -233,15 +237,12 @@ function cleanup(id: string) {
   if (worktree && existsSync(worktree)) {
     const changed = git(worktree, 'status', '--porcelain', '--untracked-files=all', '--ignore-submodules=none');
     if (changed) return refuse(`uncommitted changes in ${changed.split('\n').length} paths`);
-    // Commits that no origin branch holds, as this clone last saw origin: a push updates that view. T3 Code checks submodules out too.
+    // Commits that no origin branch holds, as this clone last saw origin: a push updates that view.
     const unpushed = Number(git(worktree, 'rev-list', '--count', 'HEAD', '--not', '--remotes=origin'));
     if (unpushed) return refuse(`${unpushed} commits that no origin branch holds`);
-    const inSubmodules = git(worktree, 'submodule', 'foreach', '--quiet', '--recursive', 'git rev-list --count HEAD --branches --not --remotes=origin').split('\n').reduce((sum, n) => sum + Number(n), 0);
-    // A submodule's git directory goes with the worktree, so its other local branches count too.
-    if (inSubmodules) return refuse(`${inSubmodules} commits in submodules that their origin does not hold`);
     // A message sent since the first check can resume the thread in this worktree: it is checked again right before the removal.
     if (state(show(job)) !== 'ended') return refuse('the worker resumed; stop it first');
-    // --force only for the submodules git refuses to remove otherwise: the checks above found the worktree clean.
+    // --force: git refuses a worktree whose git folder holds a submodule's repository, and its own clean check runs git status; the checks above found the worktree clean.
     git(job.repo, 'worktree', 'remove', '--force', worktree);
   } else {
     git(job.repo, 'worktree', 'prune');

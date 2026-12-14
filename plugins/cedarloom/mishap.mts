@@ -104,7 +104,7 @@ function write({ slug, kind, cost, who, text, idea }: Entry, date: string, once 
   const file = join(dir, `${slug}.md`);
   const seen = `- ${date} ${who}: ${cost}\n`;
   if (Buffer.byteLength(seen) > MAX_SEEN) throw new Refused(`the Seen line would be over ${MAX_SEEN} bytes: shorten --cost or --who`);
-  mkdirSync(dir, { recursive: true });
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
   // A known slug needs only --cost and --who; a new one also --kind and --text.
   if (kind && text?.trim()) {
     const title = slug.replaceAll('-', ' ').replace(/^./, (c) => c.toUpperCase());
@@ -224,7 +224,7 @@ function detect(args: string[]) {
   const since = (f: Found) => f.at > mark && f.at <= now;
   const all = [...failedEnds(read(join(dir, 'tasks.jsonl'))).filter(since), ...redJobs(log).filter(since), ...heldOther(log, mark, now)];
   for (const f of all.sort((a, b) => a.at.localeCompare(b.at))) console.log(`${write(f, f.at.slice(0, 10), true)}: ${f.who}: ${f.cost}`);
-  mkdirSync(dir, { recursive: true });
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
   const temp = `${markFile}.${process.pid}.tmp`;
   writeFileSync(temp, `${now}\n`);
   renameSync(temp, markFile);

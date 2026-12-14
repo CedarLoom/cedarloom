@@ -7,7 +7,7 @@
 // Usage: node cedarloom.mts start [--debug] | stop | end | status | list | poll | cap <owner/repo#n> <tokens|x2|unlimited>
 import { execFile, execFileSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, statfsSync, statSync, writeFileSync } from 'node:fs';
+import { appendFileSync, chmodSync, closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, statfsSync, statSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -18,7 +18,7 @@ import { hookFreeGit } from './delete-branch.mjs';
 import { burn, parseUsageSamples, resetOf, roomOf, routed, unpaused } from './account-usage.mts';
 import { capacity, endContainers, HARD_MAX, measure, reserved } from './host-capacity.mts';
 import { type Host, type Lines } from './host-usage.mts';
-import { checkStates } from './merge.mjs';
+import { checkStates, ownChecks, type Check } from './merge.mjs';
 import { BRANCH, escaped, repoOf } from './policy.mjs';
 import { LEVELS, logger, stamp, type Level, type LogLevel } from './log.mts';
 import { trusts, writers } from '../pipeline/precheck.mjs';
@@ -43,7 +43,7 @@ import { judgeOf } from '../score.mts';
 import { kept, mergesSince, runBrief, runReport, RUNS, runTitle, scheduled, trigger, type Kept, type Run, type Schedules } from './schedules.mts';
 import { ANALYZE_AT, ANALYZE_REPO, analyzeBrief, analyzeDue, analyzes, draftBody, PLAN, skipped, toFile, type Cause, type OpenIssue } from './analyze.mts';
 import { folder as mishapFolder } from '../mishap.mts';
-import { adoptRed, brief, CAPPED, capStopped, changedOwners, codeOwners, conflicted, countLine, decide, failedStep, fenced, greenWait, held, heldThreads, infraReruns, isRed, labelComment, NEEDS_OWNER, NO_TRY, OUT_OF_TIME, PARKED, parked, PAUSED, POLL, QUESTION, questionComment, QUICK_MINUTES, rateGate, redBrief, releaseComment, reruns, reviewers, rulesetTeams, sensitiveFiles, SESSION, sessionEnd, skipReason, staleSession, NOT_PASSED, WORKTREE_MINUTES, stepLog, wantsReview, watchable, weakenedTests, workerEnd, type Decision, type DefaultHead, type Green, type Listed, type Pr, type RequiredReviewer, type RunJob, type StepLog, type Text, type Thread, type Trust, type WorkflowRun } from './watch.mts';
+import { adoptRed, brief, CAPPED, capStopped, changedOwners, codeOwners, conflicted, countLine, decide, failedStep, fenced, greenWait, held, heldThreads, infraReruns, isRed, labelComment, NEEDS_OWNER, NO_TRY, OUT_OF_TIME, PARKED, parked, PAUSED, POLL, QUESTION, questionComment, QUICK_MINUTES, rateGate, redBrief, releaseComment, reruns, reviewers, rulesetTeams, sensitiveFiles, SESSION, sessionEnd, skipReason, staleSession, NOT_PASSED, WORKTREE_MINUTES, stepLog, wantsReview, watchable, weakenedTests, workerEnd, type Decision, type DefaultHead, type Green, type Listed, type Pr, type RequiredReviewer, type RunJob, type StepLog, type Text, type Thread, type Trust, type WorkflowRun, type ComparedFile } from './watch.mts';
 
 // pr: its pull request, for a fix worker once it opened one; alerts: the alert keys a fix worker fixes; red: the red default branch
 // commit a fix worker fixes; issue: the owner issue of the failed fix job a fix worker retries, a red fix worker's owner issue, or the
@@ -303,23 +303,41 @@ function unverified(repo: string, n: number) {
   return verified.length >= 250 || verified.includes('false');
 }
 
-// The pull request's changed files from the clone, as merge-checks.mjs lists them, or the reason there are none to judge.
-function changedFiles(clone: string, base: string, pr: Pr): string[] | string {
-  const git = hookFreeGit(clone);
-  if (!BRANCH.test(pr.headRefName)) return 'the head branch has no plain name';
-  git('fetch', '--quiet', 'origin', `+refs/heads/${base}:refs/remotes/origin/${base}`, `+refs/heads/${pr.headRefName}:refs/remotes/origin/${pr.headRefName}`);
-  const head = git('rev-parse', '--verify', `refs/remotes/origin/${pr.headRefName}^{commit}`).trim();
+// GitHub lists at most 300 files of a comparison.
+const COMPARED_FILES = 300;
+
+// The files the squash merge of pr's judged head would land on its base, with their patches, from GitHub, or the reason there are
+// none to judge. GitHub's test merge of the head into the base's tip, compared with that tip, is that change whatever the merge bases
+// are, and each call names its commit, so nothing is read of another head. Not from the clone: a worker that shares its git
+// directory can rewrite the history and the objects a local diff reads. A test merge GitHub has not made yet for this head and tip
+// (the base moved) throws: no merge, and the next poll judges again. baseTip is the tip baseTipOf read for this decision; after a
+// merge of this poll pollRepo still judges no other pull request of the repository, in case GitHub answers with the tip before it.
+function landedFiles(repo: string, pr: Pr, baseTip: string): ComparedFile[] | string {
+  const [head = '', merge = ''] = gh('api', `repos/${repo}/pulls/${pr.number}`, '--jq', '.head.sha, .merge_commit_sha // ""').split('\n');
   if (head !== pr.headRefOid) return `the head moved to ${head}`;
-  // With several merge bases the three-dot diff hides what the head takes back from the others (merge-checks.mjs).
-  const bases = git('merge-base', '--all', `refs/remotes/origin/${base}`, head).split('\n').filter(Boolean).length;
-  if (bases !== 1) return `${bases} merge bases with ${base}`;
-  return git('-c', 'core.quotePath=false', 'diff', '--name-only', '--no-renames', '-z', `refs/remotes/origin/${base}...${head}`).split('\0').filter(Boolean);
+  if (!COMMIT.test(merge)) throw new Error('not merged: GitHub has no test merge of the head');
+  const parents = gh('api', `repos/${repo}/commits/${merge}`, '--jq', '.parents[].sha').split('\n').filter(Boolean);
+  if (parents.length !== 2 || parents[0] !== baseTip || parents[1] !== pr.headRefOid) throw new Error(`not merged: GitHub's test merge ${merge.slice(0, 7)} is not of the head into the base's tip`);
+  const files = JSON.parse(gh('api', `repos/${repo}/compare/${baseTip}...${merge}`, '--jq', '.files')) as ComparedFile[] | null;
+  if (!Array.isArray(files)) return 'GitHub compared no files';
+  if (files.length >= COMPARED_FILES) return `${files.length} changed files, the most GitHub compares`;
+  return files;
 }
 
-// The pull request's diff against base for weakenedTests, from the refs changedFiles fetched. The flags override diff and color
-// settings that would change the format; --text shows the lines of a file a NUL byte or a -diff attribute makes binary.
-const testDiff = (clone: string, base: string, head: string) =>
-  hookFreeGit(clone)('-c', 'core.quotePath=false', 'diff', '--text', '--no-renames', '--no-ext-diff', '--no-textconv', '--no-color', '--src-prefix=a/', '--dst-prefix=b/', '-U0', `refs/remotes/origin/${base}...${head}`);
+// The tip of base, read from GitHub when a merge is decided: the poll's read of the default branch can be minutes old.
+function baseTipOf(repo: string, base: string): string {
+  const tip = gh('api', `repos/${repo}/git/ref/heads/${base.split('/').map(encodeURIComponent).join('/')}`, '--jq', '.object.sha').trim();
+  if (!COMMIT.test(tip)) throw new Error(`not merged: the tip of ${base} has no commit id`);
+  return tip;
+}
+
+// The links of the base's tip as [path, read] pairs for sensitiveFiles (read gives a link's target), or the reason there are none to
+// judge. From GitHub, pinned to the commit, for the reason landedFiles gives; a tree GitHub truncates cannot be judged.
+function baseLinks(repo: string, baseTip: string): [string, () => string][] | string {
+  const tree = JSON.parse(gh('api', `repos/${repo}/git/trees/${baseTip}?recursive=1`, '--jq', '{truncated, links: [.tree[] | select(.mode == "120000") | [.path, .sha]]}')) as { truncated: boolean; links: [string, string][] };
+  if (tree.truncated) return `the tree of ${baseTip.slice(0, 7)} is more than GitHub lists`;
+  return tree.links.map(([path, sha]) => [path, () => Buffer.from(gh('api', `repos/${repo}/git/blobs/${sha}`, '--jq', '.content'), 'base64').toString()]);
+}
 
 // Merges pr pinned to the head the gate judged, never with --admin or --auto. Returns what happened.
 export function merge(repo: string, n: number, head: string, base: string): string {
@@ -327,7 +345,7 @@ export function merge(repo: string, n: number, head: string, base: string): stri
   const now = JSON.parse(gh('pr', 'view', String(n), '-R', repo, '--json', 'number,headRefName,headRefOid,baseRefName,isDraft,isCrossRepository,labels,statusCheckRollup,mergeStateStatus')) as Pr;
   // --match-head-commit pins the head only: a retargeted pull request would land on a base the file check did not use.
   if (now.baseRefName !== base) return `not merged: the base changed to ${now.baseRefName}`;
-  const checks = checkStates(now.statusCheckRollup);
+  const checks = checkStates(own(repo, now.statusCheckRollup));
   // A session or the owner may have taken it since the list was read.
   const skipped = now.isDraft ? 'a draft' : skipReason(now, false);
   if (skipped) return `not merged: ${skipped}`;
@@ -417,7 +435,7 @@ const continuesCapped = (branch: string, capped: Pick<Job, 'head'>) => `## Cappe
 // origin, while the capped run keeps its worktree.
 function startWorker(clone: string, text: string, job: Omit<Job, 'job' | 'started' | 'runtime'>, base: string | undefined, { candidate, role }: { candidate: Candidate | null; role: Role }, poll: Poll, capped: Job | null = null): Job {
   if (!candidate) throw new Error('no build candidate has room');
-  mkdirSync(join(DIR, 'briefs'), { recursive: true });
+  mkdirSync(join(DIR, 'briefs'), { recursive: true, mode: 0o700 });
   const file = join(DIR, 'briefs', `${job.repo.replace('/', '-')}-${job.branch.replaceAll('/', '-')}.md`);
   // An unreadable tasks.jsonl starts the worker without caps, as one below 10 ended jobs of its kind.
   const on = onOf(poll.cfg.caps);
@@ -468,11 +486,45 @@ function startWorker(clone: string, text: string, job: Omit<Job, 'job' | 'starte
   }
 }
 
-// The GitHub Actions runs of head, the newest of each workflow and event.
-type Listing = Omit<WorkflowRun, 'jobs'> & { workflow_id: number; event: string; created_at: string; status: string };
+// The head repository (owner/name) of each run of a watched repository read so far, by run id: it never changes.
+const runHeads = new Map<number, string>();
+// The head repository of repo's run id, '' for one whose head repository was deleted; null while it cannot be read.
+function runHead(repo: string, id: number): string | null {
+  const known = runHeads.get(id);
+  if (known !== undefined) return known;
+  try {
+    const head = gh('api', `repos/${repo}/actions/runs/${id}`, '--jq', '.head_repository.full_name // ""').trim();
+    runHeads.set(id, head);
+    return head;
+  } catch { return null; }
+}
+// The checks of rollup repo's own runs report (ownChecks): a fork pull request at the same commit neither turns it red nor green.
+const own = (repo: string, rollup: Check[] | null) => ownChecks(rollup, repo, (id) => runHead(repo, id));
+
+// The check contexts of a commit, as gh prints a pull request's statusCheckRollup.
+const CONTEXTS = 'query($owner: String!, $name: String!, $oid: GitObjectID!, $endCursor: String) { repository(owner: $owner, name: $name) { object(oid: $oid) { ... on Commit { statusCheckRollup { contexts(first: 100, after: $endCursor) { nodes { ... on CheckRun { name status conclusion startedAt completedAt detailsUrl checkSuite { workflowRun { workflow { name } } } } ... on StatusContext { context state createdAt } } pageInfo { hasNextPage endCursor } } } } } } }';
+type Context = { name?: string; status?: string; conclusion?: string | null; startedAt?: string; completedAt?: string; detailsUrl?: string; checkSuite?: { workflowRun: { workflow: { name: string } } | null } | null; context?: string; state?: string; createdAt?: string };
+// The rollup state of repo's commit oid that GitHub gives as state, counting only repo's own runs: a red state is read again from its
+// own checks (any red FAILURE, any pending PENDING, else SUCCESS, null for none). A failed read, of the checks or of a run's head
+// repository, keeps GitHub's state.
+function ownState(repo: string, oid: string, state: string | null): string | null {
+  if (!isRed({ oid, state })) return state;
+  const [owner = '', name = ''] = repo.split('/');
+  try {
+    const unread = () => { throw new Error('a run not read'); };
+    const checks = checkStates(ownChecks(lines<Context>('api', 'graphql', '--paginate', '-f', `query=${CONTEXTS}`, '-f', `owner=${owner}`, '-f', `name=${name}`, '-f', `oid=${oid}`, '--jq', '.data.repository.object.statusCheckRollup.contexts.nodes[]')
+      .map((c) => (c.context !== undefined ? { context: c.context ?? '', state: c.state ?? '', startedAt: c.createdAt ?? '' }
+        : { name: c.name ?? '', workflowName: c.checkSuite?.workflowRun?.workflow.name ?? '', status: c.status ?? '', conclusion: c.conclusion ?? null, startedAt: c.startedAt ?? '', completedAt: c.completedAt ?? '', detailsUrl: c.detailsUrl ?? '' })), repo, (id) => runHead(repo, id) ?? unread()));
+    return checks.some((c) => c.state === 'red') ? 'FAILURE' : checks.some((c) => c.state === 'pending') ? 'PENDING' : checks.length ? 'SUCCESS' : null;
+  } catch { return state; }
+}
+
+// The GitHub Actions runs of head that repo's own pushes and pull requests started, the newest of each workflow and event.
+type Listing = Omit<WorkflowRun, 'jobs'> & { workflow_id: number; event: string; created_at: string; status: string; head_repository?: { full_name: string } | null };
 function newestRuns(repo: string, head: string): Listing[] {
   const newest = new Map<string, Listing>();
   for (const r of lines<Listing>('api', '--paginate', `repos/${repo}/actions/runs?head_sha=${head}&per_page=100`, '--jq', '.workflow_runs[]')) {
+    if (r.head_repository?.full_name.toLowerCase() !== repo.toLowerCase()) continue;
     const k = `${r.workflow_id} ${r.event}`;
     if (!newest.has(k) || (newest.get(k)?.created_at ?? '') < r.created_at) newest.set(k, r);
   }
@@ -666,7 +718,7 @@ function fixRed(repo: string, base: string, oid: string, clone: () => string, bu
       return false;
     }
   };
-  const adopted = adoptRed(prs, { base, self: poll.self ?? '', codeOwners: owners, ...(mark.adopted === undefined ? {} : { current: mark.adopted }), contains });
+  const adopted = adoptRed(prs, { base, self: poll.self ?? '', codeOwners: owners, ...(mark.adopted === undefined ? {} : { current: mark.adopted }), contains, own: (pr) => own(repo, pr.statusCheckRollup) });
   if (adopted) {
     mark.adopted = adopted.number;
     note(poll, at, `${red}, adopted #${adopted.number} as the fix, owner issue #${issue({ adopted: adopted.number })}`);
@@ -1095,7 +1147,7 @@ function repoConfig(repo: string) {
   const base = defaultBranch(found.defaultBranchRef);
   if (base === null) return null;
   const target = found.defaultBranchRef?.target;
-  const defaultHead: DefaultHead | null = target?.oid === undefined ? null : { oid: target.oid, state: target.statusCheckRollup?.state ?? null };
+  const defaultHead: DefaultHead | null = target?.oid === undefined ? null : { oid: target.oid, state: ownState(repo, target.oid, target.statusCheckRollup?.state ?? null) };
   if (defaultHead && !COMMIT.test(defaultHead.oid)) throw new Error(`the head of ${base} has no commit id`);
   // A file that is there but not readable as text must not pass for a missing one: a setting in it would be lost.
   const text = (i: number) => {
@@ -1122,7 +1174,7 @@ function repoConfig(repo: string) {
 
 // The clone of repo: the path of its watch entry, else the watcher's own under CLONES (in lower case: macOS joins names that differ in case
 // only), made when missing unless make is false. The watcher's own is `git init` with origin set to the https URL: the adapter and the
-// merge check fetch the refs they need, and a killed watcher leaves no half-fetched clone, only one without origin, which the next
+// merge in code fetch the refs they need, and a killed watcher leaves no half-fetched clone, only one without origin, which the next
 // call completes. Its origin must name repo.
 function cloneOf(repo: string, path: string | undefined, make?: true): string;
 function cloneOf(repo: string, path: string | undefined, make: false): string | undefined;
@@ -1132,7 +1184,7 @@ function cloneOf(repo: string, path: string | undefined, make = true): string | 
   if (path === undefined && make) {
     try {
       const fresh = !existsSync(join(dir, '.git'));
-      if (fresh) mkdirSync(dir, { recursive: true });
+      if (fresh) mkdirSync(dir, { recursive: true, mode: 0o700 });
       // Each time: git init leaves a repository as it is and completes one an earlier init left half made.
       git()('init', '--quiet');
       if (fresh) log(`${repo}: clone made at ${dir}`);
@@ -1290,6 +1342,8 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
       return poll.sessionSeen.has(k) ? Date.now() : undefined;
     }
   };
+  // Whether a merge of this repository ran this poll, which moved the base.
+  let merged = false;
   for (const pr of prs) {
     // After a rate limit the rest of this poll leaves GitHub alone: the next poll reads the repository again.
     if (ghRun.paused()) throw new Error('GitHub calls paused after a rate limit, the rest of this repository waits for the next poll');
@@ -1318,6 +1372,9 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
       if (skipped) d = { action: 'skip', reason: skipped };
       else {
         if (!COMMIT.test(pr.headRefOid)) throw new Error('no head commit');
+        // gh pr list reads the first 100 checks only, gh pr view all of them.
+        const rollup = (pr.statusCheckRollup?.length ?? 0) < 100 ? pr.statusCheckRollup : (JSON.parse(gh('pr', 'view', String(pr.number), '-R', repo, '--json', 'statusCheckRollup')) as Pick<Pr, 'statusCheckRollup'>).statusCheckRollup;
+        pr.statusCheckRollup = own(repo, rollup);
         all = texts(repo, pr.number);
         const trust: Trust = { writes, trustedAuthors: cfg.trustedAuthors };
         const headDate = gh('api', `repos/${repo}/commits/${pr.headRefOid}`, '--jq', '.commit.committer.date').trim();
@@ -1396,10 +1453,18 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
         pr.labels = pr.labels.filter((l) => l.name.toLowerCase() !== NEEDS_OWNER);
       } else if (d.action === 'merge' && !wait?.merges) {
         line = 'wait: green, merges once still green 3 minutes after it was first seen green';
+      } else if (d.action === 'merge' && merged) {
+        line = 'wait: green, a merge of this repository ran this poll, judged against its base on the next poll';
       } else if (d.action === 'merge') {
-        const files = changedFiles(clone(), base, pr);
-        const sensitive = typeof files === 'string' ? [files] : sensitiveFiles(files, cfg.sensitivePaths);
-        const weakened = sensitive.length ? [] : weakenedTests(testDiff(clone(), base, pr.headRefOid));
+        const tip = baseTipOf(repo, base);
+        // The poll judged the default branch's state (red or not) and its config at defaultHead: a base that moved since waits.
+        if (tip !== defaultHead?.oid) throw new Error(`not merged: ${base} moved to ${tip.slice(0, 7)} since this poll read it, judged on the next poll`);
+        const landed = landedFiles(repo, pr, tip);
+        const links = typeof landed === 'string' ? landed : baseLinks(repo, tip);
+        const files = typeof links === 'string' ? links : landed;
+        // A renamed file counts by both its paths.
+        const sensitive = typeof files === 'string' ? [files] : sensitiveFiles(files.flatMap((f) => f.previous_filename === undefined ? [f.filename] : [f.previous_filename, f.filename]), cfg.sensitivePaths, typeof links === 'string' ? [] : links);
+        const weakened = typeof files === 'string' || sensitive.length ? [] : weakenedTests(files);
         if (sensitive.length) {
           ownerTakes(pr);
           line = `not merged, labelled ${NEEDS_OWNER}: ${typeof files === 'string' ? files : `sensitive paths ${sensitive.join(', ')}`}`;
@@ -1407,6 +1472,8 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
           ownerTakes(pr);
           line = `not merged, labelled ${NEEDS_OWNER}: weakened tests ${weakened.join(', ')}`;
         } else {
+          // Set first: a merge can land and the read after it fail.
+          merged = true;
           line = merge(repo, pr.number, pr.headRefOid, base);
           if (line.startsWith('merged ')) scoped.mine = scoped.mine.filter((p) => p !== pr);
         }
@@ -2244,7 +2311,7 @@ function readHeads(repos: [string, string | undefined][], memory: Memory) {
       const found = (JSON.parse(gh('api', 'graphql', '-f', `query=${query}`)) as { data: Record<string, { defaultBranchRef: { target: { oid?: string; statusCheckRollup?: { state: string } | null } | null } | null } | null> }).data;
       part.forEach(([repo], j) => {
         const head = found[`r${j}`]?.defaultBranchRef?.target;
-        markRed(memory.red, repo, head?.oid !== undefined && COMMIT.test(head.oid) && isRed({ oid: head.oid, state: head.statusCheckRollup?.state ?? null }) ? head.oid : null);
+        markRed(memory.red, repo, head?.oid !== undefined && COMMIT.test(head.oid) && isRed({ oid: head.oid, state: ownState(repo, head.oid, head.statusCheckRollup?.state ?? null) }) ? head.oid : null);
       });
       memory.seen.delete(`default branches ${i}`);
     } catch (e) { note(memory, `default branches ${i}`, `not read, taken as at their last read: ${message(e)}`, 'warn'); }
@@ -2918,7 +2985,11 @@ async function superviseWatcher(level: LogLevel) {
 function start(debug: boolean) {
   // Reads the user config once, so a bad config or loader fails here and not in the log.
   const { watch } = loader([]);
-  mkdirSync(DIR, { recursive: true });
+  // The cedarloom state folder (the watcher's and the adapters' files) and the clones (with the worktrees beside them) hold private
+  // repository names, issues, source and briefs: their owner's only.
+  for (const dir of [DIR, CLONES]) mkdirSync(dir, { recursive: true, mode: 0o700 });
+  chmodSync(join(DIR, '..'), 0o700);
+  chmodSync(CLONES, 0o700);
   const w = readJson<Watcher | null>(WATCHER, null);
   // shortcut: two starts in the same second can both pass this check; take a lock file if that happens.
   const running = lead(w);
