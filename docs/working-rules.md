@@ -100,7 +100,7 @@ Example: "The parser drops a trailing comma (`src/parse.mts:48`); confidence hig
 Readers skim, so the point comes first. The section covers every text: replies, reports, pull requests, issues, comments, commits and docs. In Claude Code it is the output style `CedarLoom` ([Output style](plugins.md#output-style)).
 
 - A text opens with the result, answer or request, then why and the evidence. Lead-ins, narration of steps and closing recaps stay out.
-- A simple question gets one to three sentences. What the reader asked for, and what they need to act safely (errors, failing output, warnings, a step to confirm), comes in full.
+- A simple question gets a brief answer, at the length it needs. What the reader asked for, and what they need to act safely (errors, failing output, warnings, a step to confirm), comes in full.
 - A long report opens with a short summary the reader can accept or reject. A plan for approval lists its changes one per line, so each can be accepted alone.
 - Sentences stay under 25 words, in plain words. A term or ID the reader may not know gets explained. Hedges stay out.
 - A table compares items; a list holds steps or separate points, one per item.
