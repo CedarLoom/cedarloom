@@ -315,7 +315,7 @@ function configSet(args: string[]): Command {
 }
 
 // The keys of a repository's section, as the loader names them (the plugin's skills/workflow/config.mts).
-const REPO_KEYS = ['models', 'features', 'mode', 'merge', 'sensitivePaths', 'hotFiles', 'trustedAuthors', 'alerts', 'resumeOnReply', 'daysKept', 'readyIssues', 'schedules', 'dispatchWorkflows', 'scoring'];
+const REPO_KEYS = ['models', 'features', 'mode', 'merge', 'sensitivePaths', 'trustedAuthors', 'alerts', 'resumeOnReply', 'daysKept', 'readyIssues', 'schedules', 'dispatchWorkflows', 'scoring'];
 
 // The keys of a repository's watch entry, under watch.repos or an owner's watch.owners.<login>.repos.
 const WATCH_KEYS = ['path', 'priority', 'ownerAsk', 'enabled', 'maxWorkers', 'maxOpenPullRequests', 'areas'];
