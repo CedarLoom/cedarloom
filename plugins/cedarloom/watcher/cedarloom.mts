@@ -14,6 +14,7 @@ import { dirname, isAbsolute, join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { jobContainers, program, readJob, removeContainers, running as workerRuns, startTime } from '../adapter/plain.mts';
+import { imageRepository } from '../adapter/devcontainer.mts';
 import { runs } from '../adapter/hosts.mts';
 import { ADAPTERS, command } from '../adapter/runtime.mts';
 import { hookFreeGit } from './delete-branch.mjs';
@@ -338,14 +339,15 @@ function adapter(runtime: string, ...args: string[]) {
 }
 
 // An adapter's cleanup output: the built-in adapters name the containers of the job's worktree they stopped and removed, the images
-// built for them that they removed, and those they kept; an adapter of your own may leave out stopped and images. Each line starts
-// with its count, for a leak trend.
-type Removed = { stopped?: string[]; removed: string[]; images?: string[]; kept: string[] };
+// built for them and the package cache volumes that they removed, and those they kept; an adapter of your own may leave out stopped,
+// images and volumes. Each line starts with its count, for a leak trend.
+type Removed = { stopped?: string[]; removed: string[]; images?: string[]; volumes?: string[]; kept: string[] };
 type Cleaned = { removed: boolean; reason?: string; containers?: Removed };
 const removals = (c: Removed) => [
   ...(c.stopped?.length ? [`${c.stopped.length} running containers stopped: ${c.stopped.join(', ')}`] : []),
   ...(c.removed.length ? [`${c.removed.length} containers removed: ${c.removed.join(', ')}`] : []),
   ...(c.images?.length ? [`${c.images.length} images removed: ${c.images.join(', ')}`] : []),
+  ...(c.volumes?.length ? [`${c.volumes.length} volumes removed: ${c.volumes.join(', ')}`] : []),
   ...c.kept,
 ];
 const cleaned = (out: Cleaned) => (out.removed ? ['removed', ...(out.containers ? removals(out.containers) : [])].join('; ') : `kept: ${out.reason}`);
@@ -1293,10 +1295,11 @@ function repoConfig(repo: string) {
 // only), made when missing unless make is false. The watcher's own is `git init` with origin set to the https URL: the adapter and the
 // merge in code fetch the refs they need, and a killed watcher leaves no half-fetched clone, only one without origin, which the next
 // call completes. Its origin must name repo.
+const cloneDir = (repo: string, path: string | undefined) => path ?? join(CLONES, ...repo.toLowerCase().split('/'));
 function cloneOf(repo: string, path: string | undefined, make?: true): string;
 function cloneOf(repo: string, path: string | undefined, make: false): string | undefined;
 function cloneOf(repo: string, path: string | undefined, make = true): string | undefined {
-  const dir = path ?? join(CLONES, ...repo.toLowerCase().split('/'));
+  const dir = cloneDir(repo, path);
   const git = () => hookFreeGit(dir);
   if (path === undefined && make) {
     try {
@@ -3098,11 +3101,12 @@ const configDirs = () => {
 // keeps it removes old dependency folders, and it removes old Claude Code session scratch folders; without lsof both stay. Work only
 // this machine holds stays, listed in the log, and so do stopped containers outside the job folders and low disk. Containers a worker
 // started in a plain job folder that no live job holds go, running ones stopped first, and stopped ones in another job folder that is
-// gone a day after they stopped, each with the images built for it. watched: what the last poll watched; the
+// gone a day after they stopped, each with the images built for it, and on those engines and containerEngine the shared dev container
+// images and package cache volumes of the repositories it no longer covers. watched: what the last poll watched; the
 // repositories of jobs.json that it no longer watches (archived, switched off, no longer pushable) get the cleanup too. A job folder of
 // UNLISTED_RUNTIMES that no jobs.json record lists goes through the adapter's cleanup daysKept days after its last change. While
 // scripts (monitor.scripts) is on, the mishap detectors run last.
-export function cleanup(watched: [string, string | undefined][], daysKept: number, scripts: boolean) {
+export function cleanup(watched: [string, string | undefined][], daysKept: number, scripts: boolean, containerEngine: string | null) {
   log('cleanup started');
   const open = openPaths('dependency folders');
   const jobs = readJson<Job[]>(JOBS, []);
@@ -3179,10 +3183,12 @@ export function cleanup(watched: [string, string | undefined][], daysKept: numbe
     } catch (e) { log(`cleanup: ${runtime} job folders not read: ${message(e)}`, 'warn'); }
   }
   // The containers a worker started in a plain job folder that no live job holds, or in another job folder that is gone, which no
-  // job's cleanup reaches, and the images built for them.
+  // job's cleanup reaches, and the images built for them; then the shared images and volumes of the repositories this cleanup does not
+  // cover, by the real path of each clone it covers, as devcontainer.mts names them.
   try {
     const plain = join(DIR, '..', 'plain-adapter');
-    const lines = removals(removeContainers(staleContainers(jobContainers(ADAPTERS.map((runtime) => join(DIR, '..', `${runtime}-adapter`))), Date.now(), plain, (id) => workerRuns(readJob(plain, id)))));
+    const covered = new Set([...repos.values()].flatMap(([repo, path]) => { try { return [imageRepository(realpathSync(cloneDir(repo, path)))]; } catch { return []; } }));
+    const lines = removals(removeContainers(staleContainers(jobContainers(ADAPTERS.map((runtime) => join(DIR, '..', `${runtime}-adapter`))), Date.now(), plain, (id) => workerRuns(readJob(plain, id))), { watched: covered, engines: containerEngine === null ? [] : [containerEngine] }));
     if (lines.length) log(`cleanup: worker containers: ${lines.join('; ')}`);
   } catch (e) { log(`cleanup: worker containers: ${message(e)}`, 'warn'); }
   for (const engine of ['podman', 'docker']) {
@@ -3275,7 +3281,7 @@ async function run(level: LogLevel) {
       // Once at start, after the catch-up, then on the first poll after each cleanupTime; a failed run waits for the next one.
       if (memory.cleaned === undefined || Date.now() >= nextCleanup(memory.cleaned, cfg.watch.cleanupTime)) {
         memory.cleaned = Date.now();
-        try { cleanup(repos, cfg.daysKept, cfg.monitor.scripts); } catch (e) { log(`cleanup failed: ${message(e)}`, 'error'); }
+        try { cleanup(repos, cfg.daysKept, cfg.monitor.scripts, cfg.containerEngine); } catch (e) { log(`cleanup failed: ${message(e)}`, 'error'); }
       }
       await heartbeat(cfg.files.user, memory.machine.incident !== null);
       log(`poll done: ${repos.length} repositories`, 'debug');

@@ -7,7 +7,7 @@ import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, posix, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { BRIEF, git, IMAGE_PREFIX, program, RESULT, workerEnv } from './plain.mts';
+import { BRIEF, git, IMAGE_PREFIX, packagesVolume, program, RESULT, workerEnv } from './plain.mts';
 
 // This script, for the briefs that name it.
 export const SCRIPT = fileURLToPath(import.meta.url);
@@ -165,7 +165,7 @@ function up(args: string[]) {
     if (status) return status;
   }
   // The engine creates the volume on first use, owned by root: each run makes it writable for the container's user again.
-  const packages = `${repository}-packages`;
+  const packages = packagesVolume(repository);
   run(engine, ['run', '--rm', '--user', '0', '--entrypoint', 'chmod', '-v', `${packages}:${PACKAGES_AT}`, image, '1777', PACKAGES_AT]);
   // In the worktree's own git folder: beside no other worktree's, and outside the work tree.
   const override = join(git(workspace, 'rev-parse', '--absolute-git-dir'), 'cedarloom-devcontainer.json');
