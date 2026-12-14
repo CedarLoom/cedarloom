@@ -30,7 +30,7 @@ It is one free plugin. You install it inside Claude Code; there is no separate a
    The first line adds CedarLoom's plugin list (a marketplace); the second installs from it. When the install asks for a scope, "user" turns the plugin on in every project on this computer.
 3. Run `/reload-plugins`, or start a new session. Type `/cedarloom:` to see the new commands.
 4. Ask for a change as you normally would, for example `Fix the broken link in the README`.
-5. Optional, once per repository: run `/cedarloom:setup`. It shows one plan for this computer and the repository: CedarLoom's settings with the suggested model roles for the agents it finds, the repository for the watcher and its labels. It changes nothing until you approve, then checks the install and says what the full setup would add. `/cedarloom:setup full` also proposes an `AGENTS.md` file with your project's commands, a dev container and release config, asks which [features](docs/plugins.md#features) to turn on and warns about unsafe settings. `/cedarloom:setup <section>` reruns one part: `agents`, `config`, `agents-md`, `devcontainer`, `release` or `cleanup`.
+5. Optional, once per repository: run `cedarloom setup` in its folder ([command](cli/README.md)). It shows one plan for this computer and the repository: the CedarLoom settings your user config lacks, with the suggested model roles for the agents it finds, the repository for the watcher and its labels. It changes nothing until you approve, then warns about unsafe settings. `/cedarloom:setup` runs it and also proposes an `AGENTS.md` file with your project's commands, a dev container and release config. `/cedarloom:setup <section>` reruns one part: `agents-md`, `devcontainer` or `release`.
 
 ## What happens next
 
@@ -58,7 +58,7 @@ You can just describe a task. These commands start a specific kind of work:
 | `/spec <task>` | Talks a bigger task through with you and writes a spec before any code. |
 | `/away` | Claude stops asking you questions and keeps working on safe choices; it saves the other questions for later. Add a time, such as `/away 2h`. This applies to every Claude Code session on this computer. |
 | `/away off` | Ends away mode and asks you up to 5 of the saved questions. |
-| `/setup` | Prepares a repository and this computer for agents: CedarLoom's settings, the watcher and the labels. Add `full` for an `AGENTS.md` file with its commands and a dev container too. It shows a plan and changes nothing until you approve it. |
+| `/setup` | Prepares a repository and this computer for agents: `cedarloom setup` for CedarLoom's settings, the watcher and the labels, then an `AGENTS.md` file with its commands, a dev container and release config. It shows a plan and changes nothing until you approve it. |
 
 [All commands](#all-commands) are listed further down.
 
@@ -102,7 +102,7 @@ claude plugin install cedarloom@cedarloom
 
 CedarLoom supports Claude Code, Codex, Antigravity and OpenCode. Other hosts, and what a new host needs: [Supported hosts](docs/stack.md#supported-hosts).
 
-The plugin holds these parts. The [features](docs/plugins.md#features) in `cedarloom.json` switch the hooks; `/cedarloom:setup config` asks which to turn on.
+The plugin holds these parts. The [features](docs/plugins.md#features) in `cedarloom.json` switch the hooks; `cedarloom config set features.<name> true` turns one on.
 
 | Part | What it gives you | Switch |
 |---|---|---|
@@ -158,7 +158,7 @@ After a `git pull`, copy the agents again. You load a skill with `@cedarloom-` a
 | `/spec <task>` | Settles one task with you and writes the spec. |
 | `/away` | Every session on this computer works alone until `off` or for a span. |
 | `/away off` | Comes back and asks you up to 5 saved questions. |
-| `/setup [full \| <section>]` | Sets up or updates a repository for agents: a basic setup, the full one, or one section. |
+| `/setup [<section>]` | Sets up or updates a repository for agents: `cedarloom setup` and every section, or one section. |
 | `/maintain [full \| incremental \| targeted \| recurring \| resume] [audit-only]` | Optimizes and hardens the repository in passes, or only lists findings ([examples](docs/skills.md#maintenance-passes)). |
 | `/audit [fix]` | Checks agent instructions, docs or code and lists findings; with `fix`, cuts text that says nothing and makes one change per finding, each for you to approve. |
 | `/backlog [scope] [depth] [interaction] [execution]` | Cleans up the GitHub issues against the code and applies only the changes you approve. |

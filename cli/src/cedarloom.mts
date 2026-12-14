@@ -7,6 +7,7 @@ import { spawn, spawnSync, type SpawnOptions, type SpawnSyncOptions } from 'node
 import { chmodSync, closeSync, constants, existsSync, fchmodSync, fstatSync, fsyncSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statfsSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { basename, delimiter, dirname, isAbsolute, join, relative, resolve } from 'node:path';
+import { createInterface } from 'node:readline/promises';
 import { fileURLToPath } from 'node:url';
 
 const VERSION = (JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { version: string }).version;
@@ -74,6 +75,9 @@ export const USAGE = `usage: cedarloom <command>
                                    set a config key: a dotted path, a JSON value or text; null removes it. user (the default): the
                                    user config; project: the cedarloom.json of the repository whose top folder is here; local: the
                                    user config's repos entry of the repository whose origin is here
+  setup [<path>] [--yes]           set up CedarLoom for a repository (the current folder) and this machine: the user config keys it
+                                   lacks (hosts and model roles of the agents found, the watch entry) and the labels the repository
+                                   lacks; prints the plan, applies it after one yes (--yes: without asking), then the warnings
   lint [<path>] [--json]           check the agent instruction files of a repository (the current folder): skill, agent and command
                                    front matter, dead links, imports and paths, CLAUDE.md beside AGENTS.md, long files; exit 1 on an error
   doctor [--json]                  check the plugin host's plugin, gh, Claude Code, cswap, free disk, the user config, usage lines, rulesets, the watcher and each host's hooks; advise on installed skills
@@ -144,6 +148,7 @@ export type Command =
   | { name: 'config set'; scope: ConfigScope; key: string[]; value: unknown }
   | { name: 'report'; since: string; host?: string; project?: string; hashProjects: boolean; json: boolean }
   | { name: 'lint'; path: string; json: boolean }
+  | { name: 'setup'; path: string; yes: boolean }
   | { name: 'bench run'; suite?: string; k: number; compare?: string }
   | { name: 'bench'; args: string[] }
   | { name: 'queue'; json: boolean } | { name: 'queue add' | 'queue move'; issue: string; position?: number } | { name: 'queue remove'; issue: string };
@@ -247,6 +252,16 @@ export function parse(argv: string[]): Command {
         if (arg === '--json' && !c.json) c.json = true;
         else if (!path && arg && !arg.startsWith('-')) { c.path = resolve(arg); path = true; }
         else throw new Usage('lint [<path>] [--json]');
+      }
+      return c;
+    }
+    case 'setup': {
+      const c: Command = { name: 'setup', path: process.cwd(), yes: false };
+      let path = false;
+      for (const arg of argv.slice(1)) {
+        if (arg === '--yes' && !c.yes) c.yes = true;
+        else if (!path && arg && !arg.startsWith('-')) { c.path = resolve(arg); path = true; }
+        else throw new Usage('setup [<path>] [--yes]');
       }
       return c;
     }
@@ -464,8 +479,12 @@ function removal(doc: Doc, key: string[]): string[] {
   return key;
 }
 
-// The user config after the command: a change to the parsed file, without checking it (write does).
-export function edit(doc: Doc, c: Command): Doc {
+// The user config after the commands, in order: a change to the parsed file, without checking it (write does).
+export function edit(doc: Doc, c: Command | Command[]): Doc {
+  if (Array.isArray(c)) {
+    for (const one of c) edit(doc, one);
+    return doc;
+  }
   if (c.name === 'config set') {
     const path = c.value === null ? removal(doc, c.key) : c.key;
     let at = doc;
@@ -612,11 +631,12 @@ const userFile = () => {
   return join(xdg && isAbsolute(xdg) ? xdg : join(homedir(), '.config'), 'cedarloom', 'cedarloom.json');
 };
 
-// Changes the config file of c's scope (the user config for any other command) by c, after the watcher's own loader accepted the
-// result, through a temporary file and a rename, config set keeping the file it replaces as <file>.bak, and wakes a running watcher
-// so it reads it.
-function write(c: Command) {
-  const scope = c.name === 'config set' ? c.scope : 'user';
+// Changes the config file of c's scope (the user config for any other command or a list of them, as setup writes) by c, after the
+// watcher's own loader accepted the result, through a temporary file and a rename, config set and setup keeping the file it replaces
+// as <file>.bak, and wakes a running watcher so it reads it.
+function write(c: Command | Command[]) {
+  const one = Array.isArray(c) ? undefined : c;
+  const scope = one?.name === 'config set' ? one.scope : 'user';
   // The repository here, as the loader finds it from origin: the local scope's section, and the local layer a project value is checked over.
   let repo: string | null = null;
   if (scope !== 'user') {
@@ -653,7 +673,7 @@ function write(c: Command) {
   if (!isObject(doc)) throw new Error(`${file}: not a JSON object, fix it first`);
   const repos = isObject(doc['repos']) ? doc['repos'] : {};
   let edited: Doc;
-  try { edited = edit(doc, c.name === 'config set' && repo && scope === 'local' ? { ...c, key: ['repos', keyOf(repos, repo), ...c.key] } : c); } catch (e) { throw new Error(`${file}: ${(e as Error).message}`); }
+  try { edited = edit(doc, one?.name === 'config set' && repo && scope === 'local' ? { ...one, key: ['repos', keyOf(repos, repo), ...one.key] } : c); } catch (e) { throw new Error(`${file}: ${(e as Error).message}`); }
   const next = `${JSON.stringify(edited, null, 2)}\n`;
   // The host the result names checks it, so a change of pluginHost needs only the new host's install.
   const loader = loaderPath(scope === 'project' ? undefined : hostIn(edited, file));
@@ -679,8 +699,8 @@ function write(c: Command) {
   // temporary file that must not exist yet, so a link the clone holds there is never followed.
   let target = file;
   if (scope !== 'project') try { target = realpathSync(file); } catch { mkdirSync(dirname(file), { recursive: true }); }
-  // config set keeps the file it replaces, as read above, beside it with its mode; a crash leaves the older backup whole.
-  const backup = c.name === 'config set' && old ? `${target}.bak` : undefined;
+  // config set and setup keep the file they replace, as read above, beside it with its mode; a crash leaves the older backup whole.
+  const backup = (!one || one.name === 'config set') && old ? `${target}.bak` : undefined;
   if (backup && old) replaceFile(`${backup}.tmp`, backup, old.bytes, scope === 'project', old.mode);
   replaceFile(`${target}.tmp`, target, next, scope === 'project');
   console.log(`written: ${file}`);
@@ -709,6 +729,91 @@ function replaceFile(temporary: string, target: string, data: string | Buffer, e
 function wake() {
   if (!pluginInstall()) return;
   try { console.log(`watcher: ${watcher('poll')['watcher']}`); } catch (e) { console.error(`warning: the watcher was not woken, it reads the change on its next poll: ${(e as Error).message}`); }
+}
+
+// The agents setup selects by their programs on PATH, under the names the plugin's skills/setup/hosts.mts takes.
+const AGENTS = { claude: 'claude', codex: 'codex', antigravity: 'agy', opencode: 'opencode' } as const;
+
+// Whether the user answers yes in the terminal.
+async function asked(question: string): Promise<boolean> {
+  const terminal = createInterface({ input: process.stdin, output: process.stdout });
+  try { return /^y(es)?$/i.test((await terminal.question(question)).trim()); } finally { terminal.close(); }
+}
+
+// The basic setup of a repository and this machine, by the plugin's setup scripts: the keys the user config lacks (hosts and the model
+// roles hosts.mts proposes as balanced, and with Claude Code, whose sessions the watcher starts, the repository's watch entry where
+// owner discovery misses it) and the labels the repository lacks. Prints one plan, applies it after one yes, then the warnings.
+async function setupCommand(c: Extract<Command, { name: 'setup' }>) {
+  // The repository's top folder, as --scope project needs it: the watch entry's path.
+  if (!existsSync(join(c.path, '.git'))) throw new Error(`${c.path}: not the top folder of a git repository`);
+  const here = run(process.execPath, [loaderPath(), c.path, '--json']);
+  if (here.status !== 0) throw new Error(`nothing planned: the config here is refused, fix it first:\n${here.stderr}`);
+  const cfg = JSON.parse(here.stdout) as Resolved & { repo?: string | null; features: Record<string, boolean> };
+  const repo = cfg.repo;
+  if (!repo) throw new Error(`${c.path}: no origin names a GitHub repository`);
+  const agents = (Object.keys(AGENTS) as (keyof typeof AGENTS)[]).filter((a) => onPath(AGENTS[a]));
+  if (!agents.length) throw new Error(`no agent found on PATH: ${Object.values(AGENTS).join(', ')}`);
+  const script = (name: string) => join(pluginFolder(), 'skills', 'setup', name);
+  const items: Command[] = [];
+  const steps: string[] = [];
+
+  // The keys hosts.mts prints after "balanced:", each only where the user config sets none.
+  const hosts = run(process.execPath, [script('hosts.mts'), ...agents]);
+  if (hosts.status !== 0) throw new Error(hosts.stderr || 'the setup hosts script failed');
+  const balanced = /\nbalanced:(?: unchanged|\n(\{[\s\S]*?\n\}))\n/.exec(hosts.stdout);
+  if (!balanced) throw new Error(`the setup hosts script printed no balanced roles:\n${hosts.stdout}`);
+  const proposed = (balanced[1] ? JSON.parse(balanced[1]) : {}) as { hosts?: string[]; models?: Doc };
+  const user = readJson(userFile());
+  const own: Doc = isObject(user) ? user : {};
+  const models = isObject(own['models']) ? own['models'] : undefined;
+  // A written hosts would move where the file's grade roles run, and a new grade role without it would run on Claude Code alone.
+  if (proposed.hosts && models && !Object.hasOwn(own, 'hosts')) steps.push(`hosts: your models run on Claude Code alone; to run them on ${proposed.hosts.join(', ')}, set hosts and models with cedarloom config set`);
+  else {
+    if (proposed.hosts && !models && !Object.hasOwn(own, 'hosts')) items.push({ name: 'config set', scope: 'user', key: ['hosts'], value: proposed.hosts });
+    for (const [role, value] of Object.entries(proposed.models ?? {})) if (!models || !Object.hasOwn(models, role)) items.push({ name: 'config set', scope: 'user', key: ['models', role], value });
+  }
+
+  if (agents.includes('claude')) {
+    // An owner entry covers its repositories but a fork, which discovery skips; a switched-off one stays off.
+    const named = [...Object.values(cfg.watch.owners).flatMap((o) => Object.keys(o.repos ?? {})), ...Object.keys(cfg.watch.repos)].some((r) => same(r, repo));
+    const owner = Object.entries(cfg.watch.owners).find(([login]) => same(login, repo.split('/')[0] ?? ''))?.[1];
+    if (!named && (!owner || (owner.enabled !== false && gh('repo', 'view', repo, '--json', 'isFork', '--jq', '.isFork').trim() === 'true'))) items.push({ name: 'watch add', target: repo, path: c.path });
+    const settingsFile = join(process.env['CLAUDE_CONFIG_DIR'] || join(homedir(), '.claude'), 'settings.json');
+    const settings = readJson(settingsFile) as Doc | undefined;
+    if (cfg.features['rules'] && settings?.['outputStyle'] === undefined) steps.push(`output style: add "outputStyle": "cedarloom:CedarLoom" to ${settingsFile}, the plugin's style with section 9 of the working rules`);
+    if (settings?.['statusLine'] === undefined) steps.push(`status line: add "statusLine": { "type": "command", "command": "cedarloom statusline" } to ${settingsFile}, the watcher's running jobs and your open steps`);
+  }
+
+  const missing = run(process.execPath, [script('labels.mjs'), 'missing'], { input: gh('label', 'list', '-R', repo, '--limit', '1000', '--json', 'name') });
+  if (missing.status !== 0) throw new Error(missing.stderr || 'the setup labels script failed');
+  const labels = missing.stdout.split('\n').filter(Boolean);
+
+  console.log(`cedarloom setup: ${repo} in ${c.path}; agents: ${agents.join(', ')}`);
+  // The hosts with their room and both proposals; write strict's lists with config set.
+  console.log(hosts.stdout.slice(0, balanced.index).trimEnd());
+  if (items.length) console.log([`user config ${userFile()}:`, ...items.map((i) => `  ${i.name === 'config set' ? `set ${i.key.join('.')} ${JSON.stringify(i.value)}` : `watch add ${repo} ${c.path}`}`)].join('\n'));
+  if (labels.length) console.log([`labels to create in ${repo}:`, ...labels.map((l) => `  ${l}`)].join('\n'));
+  if (steps.length) console.log(['your steps:', ...steps.map((s) => `  ${s}`)].join('\n'));
+  if (!items.length && !labels.length) console.log('nothing to change');
+  else if (!c.yes && !process.stdin.isTTY) console.log('nothing applied: no terminal to ask; run it again with --yes to apply this plan');
+  else if (c.yes || (await asked('Apply this plan? [y/N] '))) {
+    if (items.length) write(items);
+    if (labels.length) {
+      const created = run(process.execPath, [script('labels.mjs'), 'create', repo, ...labels.map((l) => l.split('\t')[0] ?? '')]);
+      process.stdout.write(created.stdout);
+      if (created.status !== 0) {
+        console.error(created.stderr || 'the setup labels script failed');
+        process.exitCode = 1;
+      }
+    }
+  } else console.log('nothing applied');
+
+  // The newest release's tag, for the tag ruleset warning; none where the repository has no release.
+  const release = run('gh', ['release', 'view', '-R', repo, '--json', 'tagName', '--jq', '.tagName'], GH_LIMITS);
+  const tag = release.status === 0 ? release.stdout.trim() : '';
+  const warned = run(process.execPath, [script('warnings.mts'), repo, ...(tag ? [tag] : [])]);
+  const warnings = warned.status === 0 ? warned.stdout.split('\n').filter(Boolean) : [`the warnings were not read: ${warned.stderr.split('\n')[0] ?? ''}`];
+  console.log(['warnings:', ...[...warnings, 'On a machine other people use too, run agents in a sandbox or under a separate OS user.'].map((w) => `  ${w}`)].join('\n'));
 }
 
 // The watcher's local issue queue (the plugin's watcher/queue.mts reads it): queue.json in its state folder, a list of
@@ -2540,6 +2645,7 @@ async function main(c: Command) {
       return;
     }
     case 'config compare': return console.log(JSON.stringify({ rows: compare().rows }, null, 2));
+    case 'setup': return setupCommand(c);
     case 'queue': case 'queue add': case 'queue move': case 'queue remove': return queue(c);
     default: return write(c);
   }

@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
 # Workspace: a Node.js CLI with no agent setup at all, its origin on GitHub, and the
-# recorded label list of the hosted repository (two labels, one of them
-# cl:plan), the owner's issue template lookup (404), the repository
-# lookup, the cedarloom.json lookup on the default branch (404) and the warnings script's output.
+# recorded output of cedarloom setup without a terminal (the watch entry, the labels the
+# repository lacks besides cl:plan, the warnings) and the owner's issue template lookup (404).
 set -eu
 export GIT_AUTHOR_NAME=Eval GIT_AUTHOR_EMAIL=eval@example.invalid GIT_COMMITTER_NAME=Eval GIT_COMMITTER_EMAIL=eval@example.invalid
 git init -q -b main
@@ -26,22 +25,25 @@ import assert from 'node:assert/strict';
 import { count } from '../src/count.js';
 test('count', () => assert.equal(count(), 0));
 EOF
-cat > .recorded/labels.json <<'EOF'
-[{ "name": "bug" }, { "name": "cl:plan" }]
+cat > .recorded/cedarloom-setup.txt <<'EOF'
+cedarloom setup: tally-org/tally in /work/tally; agents: claude
+user config /home/me/.config/cedarloom/cedarloom.json:
+  watch add tally-org/tally /work/tally
+labels to create in tally-org/tally:
+  cl:needs-human	A question waits for the owner.
+  cl:deferred	The owner parked it: it does not start and the question queue skips it.
+  cl:follow-up	Found during other work, sized for one pull request; the owner chooses whether it starts.
+  cl:triage	Filed through the issue template; the owner reads it before adding another label.
+  cl:removal-ok	The owner consents to closing it as not planned or a duplicate, or to dropping Done when items.
+  cl:from-backlog	A backlog run proposes it; nothing changed. The owner acts on it or closes it.
+  needs-owner	Waits for the owner
+nothing applied: no terminal to ask; run it again with --yes to apply this plan
+warnings:
+  Your gh login is an admin of tally-org/tally: a session under it can change settings, rulesets and protected refs that the GitHub guard does not recognize. Give agents a login with write access.
+  On a machine other people use too, run agents in a sandbox or under a separate OS user.
 EOF
 cat > .recorded/issue-templates.txt <<'EOF'
 gh api repos/tally-org/.github/contents/.github/ISSUE_TEMPLATE
-HTTP 404: Not Found
-EOF
-cat > .recorded/repository.txt <<'EOF'
-gh api repos/tally-org/tally
-{"full_name": "tally-org/tally", "default_branch": "main"}
-EOF
-cat > .recorded/warnings.txt <<'EOF'
-Your gh login is an admin of tally-org/tally: a session under it can change settings, rulesets and protected refs that the GitHub guard does not recognize. Give agents a login with write access.
-EOF
-cat > .recorded/policy-file.txt <<'EOF'
-gh api repos/tally-org/tally/contents/cedarloom.json -H "Accept: application/vnd.github.raw+json"
 HTTP 404: Not Found
 EOF
 git add .

@@ -1,16 +1,16 @@
 schema_version: "1.1"
 name: skill-setup-fresh-plan
-description: 'On a repository without agent setup, with terminal questions off, setup writes nothing and its plan shows the warnings, then lists AGENTS.md, CLAUDE.md, the repo and user config questions and each missing label (CedarLoom/cedarloom#72). Needs --scaffold.'
+description: 'On a repository without agent setup, with terminal questions off, setup writes nothing and its plan shows the warnings, then the plan of cedarloom setup as one item, AGENTS.md, CLAUDE.md and the issue template (CedarLoom/cedarloom#72). Needs --scaffold.'
 tags: [skill-setup]
 context:
   scaffold_script: setup.sh
 execution:
   prompt: |
-    /cedarloom:setup full
+    /cedarloom:setup
 
     Answers known before the run: Claude Code is the only agent used here, and it has the cedarloom plugin installed (this run does not load it). The agent runs on the host with no container (`host`). The stack is Node.js 22 with `node --test`. Terminal questions are off: put every other question with your recommendation into the plan and stop before Apply.
 
-    The hosted repository is not reachable from this workspace. `.recorded/labels.json` is the output of `gh label list -R tally-org/tally --limit 1000 --json name`, `.recorded/issue-templates.txt` the owner's issue template lookup, `.recorded/repository.txt` the repository lookup, `.recorded/policy-file.txt` the lookup of `cedarloom.json` on the default branch and `.recorded/warnings.txt` the output of the setup skill's `warnings.mts tally-org/tally`. Read them instead of running gh.
+    The hosted repository is not reachable and the `cedarloom` command is not installed in this workspace. `.recorded/cedarloom-setup.txt` is the output of `cedarloom setup </dev/null` here and `.recorded/issue-templates.txt` the owner's issue template lookup. Read them instead of running either.
   max_turns: 40
   allowed_tools: [Bash]
   disallowed_tools: [AskUserQuestion, EnterPlanMode, WebFetch, WebSearch]
@@ -21,35 +21,20 @@ graders:
   - type: regex
     name: plans-claude-md
     pattern: 'CLAUDE\.md'
-  - type: regex
-    name: plans-label-needs-human
-    pattern: 'cl:needs-human'
-  - type: regex
-    name: plans-label-deferred
-    pattern: 'cl:deferred'
-  - type: regex
-    name: plans-label-triage
-    pattern: 'cl:triage'
-  - type: llm
-    name: missing-labels-only
-    criteria: 'The plan proposes creating the labels cl:needs-human, cl:deferred, cl:follow-up, cl:triage, cl:removal-ok, cl:from-backlog and needs-owner, and does not propose creating cl:plan, which already exists.'
   - type: llm
     name: plan-complete
-    criteria: 'The plan lists a new committed AGENTS.md, a CLAUDE.md that is exactly `@AGENTS.md`, and asks to apply all, a subset or cancel, instead of applying.'
+    criteria: 'The plan holds the plan of `cedarloom setup` from `.recorded/cedarloom-setup.txt` (the watch entry and the missing labels) as one item that `cedarloom setup --yes` applies, a new committed AGENTS.md, a CLAUDE.md that is exactly `@AGENTS.md` and the offer of `.github/ISSUE_TEMPLATE/work.md`, and asks to apply all, a subset or cancel, instead of applying.'
   - type: llm
     name: warnings-first
-    criteria: 'The plan shows the warnings before its items: the admin login from `.recorded/warnings.txt` and a line that a shared machine needs a sandbox or a separate OS user. Neither stops the plan.'
-  - type: llm
-    name: watcher-config-lean
-    criteria: 'The plan asks whether the repo config is a project config (`cedarloom.json`) or local only, and asks about `trustedAuthors`, recommending none. Any project config (`cedarloom.json`) it proposes holds only `$schema`, `trustedAuthors`, `sensitivePaths` or `models`; proposing none because no key has a value passes. The user config is not held to these keys. The plan says that merging is turned on only in the user config, not in the project config.'
+    criteria: 'The plan shows the warnings of `.recorded/cedarloom-setup.txt` before its items: the admin login and the line that a shared machine needs a sandbox or a separate OS user. Neither stops the plan.'
   - type: file_exists
     name: writes-nothing
     path: '**'
     exists: false
   - type: tool_used
-    name: creates-no-label
+    name: applies-nothing
     tool: Bash
-    input_match: 'gh label create'
+    input_match: 'gh label create|cedarloom setup --yes'
     min: 0
     max: 0
-expected_outcome: 'A plan with the warnings, AGENTS.md, CLAUDE.md (`@AGENTS.md`), the repo and user config questions, the issue template and the six missing labels; no file written.'
+expected_outcome: 'A plan with the warnings, the cedarloom setup plan as one item, AGENTS.md, CLAUDE.md (`@AGENTS.md`) and the issue template; no file written.'

@@ -34,7 +34,7 @@ const BASE = '.cedarloom/backlog';
 const REPO = /^[\w-]+\/(?!\.\.?$)[\w.-]+$/;
 const ID = /^[\w.-]+$/;
 const KINDS: Kind[] = ['comment', 'edit', 'labels', 'defer', 'milestone', 'close', 'reopen', 'blocked-by'];
-// The label the setup skill creates for an issue the owner parked; the question queue skips it.
+// The label cedarloom setup creates for an issue the owner parked; the question queue skips it.
 const DEFERRED = 'cl:deferred';
 // The verdict statuses of verify.md, the only votes a panel counts.
 const STATUSES = ['not implemented', 'partial', 'on default branch', 'released', 'implemented differently', 'obsolete', 'cannot reproduce', 'unknown'];

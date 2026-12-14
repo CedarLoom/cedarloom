@@ -38,7 +38,7 @@
         ]
       },
       "plugins/cedarloom/skills/setup/SKILL.md": {
-        "max": 3800
+        "max": 2100
       },
       "plugins/cedarloom/skills/away/SKILL.md": {
         "max": 400
@@ -86,7 +86,6 @@
     "plugins/cedarloom/skills/maintain/test-audit.md": 986,
     "plugins/cedarloom/skills/maintain/tools.md": 860,
     "plugins/cedarloom/skills/setup/SKILL.md": 3536,
-    "plugins/cedarloom/skills/setup/config.md": 1884,
     "plugins/cedarloom/skills/setup/devcontainer.md": 908,
     "plugins/cedarloom/skills/setup/issue-templates/work.md": 120,
     "plugins/cedarloom/skills/setup/release.md": 2706,
