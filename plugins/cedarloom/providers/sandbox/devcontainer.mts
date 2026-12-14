@@ -3,7 +3,7 @@
 // worktree would build its own image; this builds the config once as cedarloom-<repo>-<hash>:<key>, a Compose config each service
 // that builds as cedarloom-<repo>-<hash>/<service>:<key>, and starts the worktree's containers from them, with a package cache volume
 // of that repository.
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, posix, relative, resolve, sep } from 'node:path';
@@ -216,13 +216,14 @@ export function imageRepository(workspace: string) {
   return `${IMAGE_PREFIX}${basename(clone).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'repo'}-${createHash('sha256').update(clone).digest('hex').slice(0, 8)}`;
 }
 
-// The config the container starts from: the workspace's, read and substituted by the dev container CLI, without what the image holds,
-// with from (the image, or the Compose files that start each service that builds from its shared image), the package cache volume and
-// the variables that point npm and pnpm at it, which `up` merges with the image's. The volume is external: a Compose project would
-// prefix its name with the project's, one volume per worktree; the dev container CLI ignores the key for a single container.
+// The config the container starts from: the workspace's, read and substituted by the dev container CLI, without what the image holds
+// and the initializeCommand, which up ran, with from (the image, or the Compose files that start each service that builds from its
+// shared image), the package cache volume and the variables that point npm and pnpm at it, which `up` merges with the image's. The
+// volume is external: a Compose project would prefix its name with the project's, one volume per worktree; the dev container CLI
+// ignores the key for a single container.
 export function containerConfig(config: Record<string, unknown>, from: Record<string, unknown>, packages: string) {
   return {
-    ...Object.fromEntries(Object.entries(config).filter(([k]) => !BUILT.includes(k))),
+    ...Object.fromEntries(Object.entries(config).filter(([k]) => !BUILT.includes(k) && k !== 'initializeCommand')),
     ...from,
     containerEnv: { npm_config_cache: `${PACKAGES_AT}/npm`, npm_config_store_dir: `${PACKAGES_AT}/pnpm` },
     mounts: [{ type: 'volume', source: packages, target: PACKAGES_AT, external: true }],
@@ -240,7 +241,21 @@ const run = (file: string, args: string[], cwd?: string) => execFileSync(file, a
 const pass = (file: string, args: string[], cwd?: string) => { const r = spawnSync(file, args, { cwd, env: workerEnv(), stdio: 'inherit', windowsHide: true }); if (r.error) throw r.error; return r.status ?? 1; };
 const ok = (file: string, args: string[]) => spawnSync(file, args, { env: workerEnv(), stdio: 'ignore', windowsHide: true }).status === 0;
 
-function up(args: string[]) {
+// The config's initializeCommand on the host, in the workspace, as the dev container CLI runs it: a string through the shell, an array
+// as a program and its arguments, the commands of an object at once. One that fails or cannot start fails startup.
+async function initialize(command: unknown, workspace: string) {
+  const shell = process.platform === 'win32' ? [process.env['ComSpec'] ?? 'cmd.exe', '/c'] : ['/bin/sh', '-c'];
+  const commands = typeof command === 'string' || Array.isArray(command) ? [command] : command && typeof command === 'object' ? Object.values(command) : [];
+  const argvs = commands.map((c) => (typeof c === 'string' ? (c.trim() ? [...shell, c] : []) : Array.isArray(c) ? c.map(String) : [])).filter((a) => a.length);
+  const statuses = await Promise.all(argvs.map(([file = '', ...rest]) => new Promise<number>((done) => {
+    let child;
+    try { child = spawn(isAbsolute(file) ? file : file.includes('/') ? resolve(workspace, file) : program(file), rest, { cwd: workspace, env: workerEnv(), stdio: 'inherit', windowsHide: true }); } catch { return done(1); }
+    child.on('error', () => done(1)).on('close', (code) => done(code ?? 1));
+  })));
+  if (statuses.some((s) => s !== 0)) throw new Error('the initializeCommand in the devcontainer.json failed');
+}
+
+async function up(args: string[]) {
   if (args.some((a) => a === '--override-config' || a.startsWith('--override-config='))) throw new Error('--override-config is this script\'s: start the container with devcontainer up');
   const workspace = resolve(option(args, '--workspace-folder') ?? '.');
   const docker = option(args, '--docker-path') ?? 'docker';
@@ -254,6 +269,9 @@ function up(args: string[]) {
   const shared = ['--workspace-folder', workspace, ...(['--config', '--docker-path', '--docker-compose-path'] as const).flatMap((o) => { const v = option(args, o); return v === undefined ? [] : [o, v]; })];
   const { configuration } = JSON.parse(run(devcontainer, ['read-configuration', ...shared])) as { configuration: Record<string, unknown> & { configFilePath: { fsPath: string } } };
   const configFile = configuration.configFilePath.fsPath;
+  // Before the key and the builds read what it may write (a .env Compose reads, a file a Dockerfile copies), as devcontainer up runs it
+  // before its build; the container's config leaves it out, so it runs once.
+  await initialize(configuration['initializeCommand'], workspace);
   const repository = imageRepository(workspace);
   // In the worktree's own git folder: beside no other worktree's, and outside the work tree.
   const gitDir = git(workspace, 'rev-parse', '--absolute-git-dir');
@@ -318,7 +336,7 @@ if (isMain()) {
   const [command, ...rest] = process.argv.slice(2);
   try {
     if (command !== 'up') throw new Error('usage: devcontainer.mts up <devcontainer up options>');
-    process.exitCode = up(rest);
+    process.exitCode = await up(rest);
   } catch (e) {
     console.error(String((e as Error).message).trim().split('\n')[0]);
     process.exitCode = 2;

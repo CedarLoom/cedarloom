@@ -100,7 +100,7 @@ test('devcontainer: a COPY . . config gives two worktrees of one commit the same
   assert.notEqual(key(b), arg);
 });
 
-test('devcontainer: two worktrees of one Compose repository start from one built image per service that builds, on the engine\'s own builder; a changed build input builds a new set', () => {
+test('devcontainer: two worktrees of one Compose repository start from one built image per service that builds, on the engine\'s own builder, after the initializeCommand ran once; a changed build input builds a new set', () => {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'devcontainer-compose-')));
   const bin = join(root, 'bin'), state = join(root, 'engine.json'), log = join(root, 'log');
   mkdirSync(bin);
@@ -119,7 +119,7 @@ if (cmd !== 'read-configuration') appendFileSync(${JSON.stringify(log)}, JSON.st
   // The engine: context show answers as Docker does, compose config prints the services as podman-compose does (a named build context
   // as written, which podman build takes from its working folder), compose build adds the images its last -f names.
   writeFileSync(join(bin, 'engine'), `#!${process.execPath}
-const { appendFileSync, readFileSync, writeFileSync } = require('node:fs');
+const { appendFileSync, existsSync, readFileSync, writeFileSync } = require('node:fs');
 const { dirname } = require('node:path');
 const args = process.argv.slice(2);
 const images = JSON.parse(readFileSync(${JSON.stringify(state)}, 'utf8'));
@@ -128,6 +128,8 @@ if (args[0] === 'image') process.exitCode = images.includes(args[2]) ? 0 : 1;
 else if (args[0] === 'context') console.log('desktop-linux');
 else if (args.includes('config')) {
   const ws = dirname(dirname(files[0]));
+  // A required variable of the .env the config's initializeCommand writes.
+  if (!existsSync(ws + '/.devcontainer/.env')) { console.error('required variable VERSION is missing a value'); process.exit(1); }
   // The app's build args come from the version file, as an extends file outside the config's folder would set them.
   const version = readFileSync(ws + '/version', 'utf8');
   console.log(['services:', '  app:', '    build:', '      args:', '      - VERSION=' + version, '      context: ' + ws, '      dockerfile: .devcontainer/Dockerfile', '  db:', '    image: postgres:16',
@@ -141,7 +143,7 @@ else if (args.includes('config')) {
   const clone = join(root, 'clone');
   for (const d of ['.devcontainer', 'worker tools', 'tool', 'assets']) mkdirSync(join(clone, d), { recursive: true });
   const git = initRepo(clone);
-  writeFileSync(join(clone, '.devcontainer', 'devcontainer.json'), JSON.stringify({ dockerComposeFile: 'compose.yml', service: 'app', features: { x: {} }, postCreateCommand: 'npm ci', workspaceFolder: '/w' }));
+  writeFileSync(join(clone, '.devcontainer', 'devcontainer.json'), JSON.stringify({ dockerComposeFile: 'compose.yml', service: 'app', features: { x: {} }, initializeCommand: 'echo VERSION=1 > .devcontainer/.env', postCreateCommand: 'npm ci', workspaceFolder: '/w' }));
   writeFileSync(join(clone, '.devcontainer', 'compose.yml'), 'services: {}\n');
   writeFileSync(join(clone, '.devcontainer', 'Dockerfile'), 'FROM node:22\nCOPY package.json /app/\n');
   // podman-compose builds a service that names no Dockerfile from its context's Containerfile before its Dockerfile.
@@ -180,6 +182,8 @@ else if (args.includes('config')) {
   assert.deepEqual(configA.dockerComposeFile.slice(0, -1), [join(root, 'a', '.devcontainer', 'compose.yml')]);
   assert.equal(configA.features, undefined);
   assert.equal(configA.postCreateCommand, undefined);
+  // The script ran the initializeCommand before compose config, so devcontainer up does not run it again.
+  assert.equal(configA.initializeCommand, undefined);
 
   const b = up('b');
   assert.equal(b.length, 1);
