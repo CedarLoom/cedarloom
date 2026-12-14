@@ -6,7 +6,7 @@
 // again after a kill or a reboot (service.mts). No agent runs until a worker starts. SIGUSR1 (`poll`) wakes
 // it early, as a change does, and that poll reads the ready issues too.
 // Usage: node cedarloom.mts start [--debug] | stop | end | status | list | poll | cap <owner/repo#n> <tokens|x2|unlimited>
-//   | logs [--since <t>] [--level <level>] [-n <lines>]
+//   | logs [--since <t>] [--level <level>] [-n <lines>] | sensitive <json> | clones <json>
 import { execFile, execFileSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { appendFileSync, chmodSync, closeSync, type Dirent, existsSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, statfsSync, statSync, writeFileSync } from 'node:fs';
@@ -1463,6 +1463,11 @@ function cloneOf(repo: string, path: string | undefined, make = true): string | 
 // An owner's own repositories, paged; ownerAffiliations keeps out a user's repositories of others it collaborates on.
 const DISCOVER = 'query($owner: String!, $endCursor: String) { repositoryOwner(login: $owner) { repositories(first: 100, after: $endCursor, ownerAffiliations: [OWNER]) { nodes { nameWithOwner isArchived isFork viewerPermission } pageInfo { hasNextPage endCursor } } } }';
 
+// Each repository with a watch entry, by its name in lower case: its name as the entry spells it and the entry's path. An owner's
+// repositories go first, so a watch.repos entry of the same name wins.
+const watchEntries = (watch: Config['watch']) => new Map([...Object.values(watch.owners).flatMap((o) => Object.entries(o.repos ?? {})), ...Object.entries(watch.repos)]
+  .map(([repo, entry]): [string, [string, string | undefined]] => [repo.toLowerCase(), [repo, entry.path]]));
+
 // The repositories to poll, each with the path of its entry or none: each watch.owners login's repositories (watchable), listed at
 // start and then hourly, and every repository with an entry, under its owner or in watch.repos, whose path wins; of them those
 // enabledOf keeps. An owner whose listing fails keeps its last one and is listed again next poll.
@@ -1482,7 +1487,7 @@ function watched(cfg: Config, memory: Memory): [string, string | undefined][] {
   const all = new Map<string, [string, string | undefined]>();
   for (const owner of owners) for (const repo of watchable(owner, memory.discovered.get(owner.toLowerCase())?.listed ?? [])) if (enabledOf(cfg.watch, repo)) all.set(repo.toLowerCase(), [repo, undefined]);
   if (listed) log(`watching ${all.size} repositories of ${owners.join(', ')}${all.size > MANY ? `: more than ${MANY}, each costs GitHub API calls every poll (docs/watcher-config.md#limits)` : ''}`);
-  for (const [repo, entry] of [...Object.values(cfg.watch.owners).flatMap((o) => Object.entries(o.repos ?? {})), ...Object.entries(cfg.watch.repos)]) if (enabledOf(cfg.watch, repo)) all.set(repo.toLowerCase(), [repo, entry.path]);
+  for (const [lower, [repo, path]] of watchEntries(cfg.watch)) if (enabledOf(cfg.watch, repo)) all.set(lower, [repo, path]);
   return [...all.values()];
 }
 
@@ -4101,10 +4106,28 @@ function sensitive(input: string): string[] {
   return ownerFiles(doc.files, doc.sensitivePaths, doc.ownerAsk as OwnerAsk, []);
 }
 
+// The clone the watcher works in for each repository of the JSON list input (cloneDir, by its watch entry's path, case aside), and
+// whether the watcher would work there: the folder is the top folder of a Git working tree whose origin names the repository, as
+// cloneOf checks it, read by hook-free git. Any error or refusal gives false for that repository alone. It makes no clone and reads
+// no GitHub.
+function clones(input: string): Record<string, { clone: string; cloned: boolean }> {
+  const repos = JSON.parse(input) as unknown;
+  if (!Array.isArray(repos) || !repos.every((r): r is string => typeof r === 'string')) throw new Error('clones: input is a JSON list of owner/repo');
+  const entries = watchEntries(loader([]).watch);
+  return Object.fromEntries(repos.map((repo) => {
+    const path = entries.get(repo.toLowerCase())?.[1];
+    const clone = cloneDir(repo, path);
+    let cloned = false;
+    // realpathSync.native: git names the folder in its case on disk, which a configured path may not use.
+    try { cloned = cloneOf(repo, path, false) !== undefined && realpathSync.native(hookFreeGit(clone)('rev-parse', '--show-toplevel').trim()) === realpathSync.native(clone); } catch { /* no folder, no working tree, another origin, or a config hook-free git refuses */ }
+    return [repo, { clone, cloned }];
+  }));
+}
+
 const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(SELF); } catch { return false; } };
 if (isMain()) {
   const [command = '', ...rest] = process.argv.slice(2);
-  const usage = new Error(`usage: cedarloom.mts start [--debug] | stop | end | status | list | poll | ${CAP_USAGE} | logs [--since <t>] [--level <level>] [-n <lines>] | sensitive <json>`);
+  const usage = new Error(`usage: cedarloom.mts start [--debug] | stop | end | status | list | poll | ${CAP_USAGE} | logs [--since <t>] [--level <level>] [-n <lines>] | sensitive <json> | clones <json>`);
   // The log level start passes on to the supervisor and the supervisor to the watcher; without one, the user config's watch.logLevel.
   const level = () => {
     if (!rest.length) return loader([]).watch.logLevel;
@@ -4120,6 +4143,7 @@ if (isMain()) {
     else if (command === 'cap' && rest.length === 2) console.log(JSON.stringify(capCommand(rest[0] ?? '', rest[1] ?? '')));
     else if (command === 'logs') console.log(JSON.stringify(logs(rest)));
     else if (command === 'sensitive' && rest.length === 1) console.log(JSON.stringify(sensitive(rest[0] ?? '')));
+    else if (command === 'clones' && rest.length === 1) console.log(JSON.stringify(clones(rest[0] ?? '')));
     else if (!rest.length && Object.hasOwn(commands, command)) console.log(JSON.stringify(commands[command]?.()));
     else throw usage;
   } catch (e) {

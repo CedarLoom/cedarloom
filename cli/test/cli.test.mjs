@@ -83,7 +83,7 @@ function setup(user) {
   const file = join(home, 'config', 'cedarloom', 'cedarloom.json');
   mkdirSync(join(home, 'config', 'cedarloom'), { recursive: true });
   writeFileSync(file, user);
-  const env = { ...process.env, HOME: home, CLAUDE_CONFIG_DIR: join(home, 'claude'), XDG_CONFIG_HOME: join(home, 'config'), XDG_STATE_HOME: join(home, 'state'), XDG_CACHE_HOME: join(home, 'cache'), CODEX_HOME: join(home, 'codex') };
+  const env = { ...process.env, HOME: home, CLAUDE_CONFIG_DIR: join(home, 'claude'), XDG_CONFIG_HOME: join(home, 'config'), XDG_STATE_HOME: join(home, 'state'), XDG_CACHE_HOME: join(home, 'cache'), XDG_DATA_HOME: join(home, 'data'), CODEX_HOME: join(home, 'codex') };
   delete env.CLAUDE_CODE_PLUGIN_CACHE_DIR;
   const run = (extra) => (...args) => spawnSync(process.execPath, [CLI, ...args], { env: { ...env, ...extra }, encoding: 'utf8', maxBuffer: 2 ** 30 });
   return { home, file, env, cli: Object.assign(run({}), { env: run }) };
@@ -1595,7 +1595,7 @@ esac
 `, { mode: 0o755 });
   const out = cli.env({ PATH: `${bin}:/usr/bin:/bin` })('watch', 'list', '--json');
   assert.equal(out.status, 0, out.stderr);
-  assert.deepEqual(JSON.parse(out.stdout), { repos: [
+  assert.deepEqual({ repos: JSON.parse(out.stdout).repos.map(({ repo, paused, merge }) => ({ repo, paused, merge })) }, { repos: [
     { repo: 'acme/a', paused: false, merge: false }, { repo: 'acme/b', paused: false, merge: true }, { repo: 'acme/c', paused: false, merge: false },
     { repo: 'acme/d', paused: false, merge: true }, { repo: 'acme/site', paused: true, merge: true }, { repo: 'o/gone', paused: false, merge: true },
     { repo: 'o/r', paused: false, merge: false },
@@ -1603,6 +1603,48 @@ esac
   const failed = cli.env({ PATH: `${bin}:/usr/bin:/bin`, FIELD_ERROR: '1' })('watch', 'list', '--json');
   assert.equal(failed.status, 1);
   assert.match(failed.stderr, /acme\/b: cedarloom.json not read: Something went wrong/);
+});
+
+test('cli: watch list clone names the folder the watcher works in for each repository, and whether the watcher would work there', () => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'cli-clone-')));
+  // A Git working tree at name with origin's URL, and config set in it.
+  const repo = (name, origin, config = []) => {
+    const dir = join(root, name);
+    mkdirSync(dir);
+    for (const args of [['init', '--quiet'], ['remote', 'add', 'origin', `https://github.com/${origin}.git`], ...config.map((c) => ['config', ...c])]) assert.equal(spawnSync('git', ['-C', dir, ...args]).status, 0);
+    return dir;
+  };
+  const plain = join(root, 'plain');
+  mkdirSync(plain);
+  const entries = {
+    'o/a': { path: repo('a', 'o/a') },
+    'o/b': {},
+    'o/c': { path: join(root, 'missing') },
+    'o/e': { path: plain },
+    'o/f': { path: join(repo('f', 'o/f'), 'sub') },
+    'o/g': { path: repo('g', 'other/g') },
+    // A config hook-free git refuses: a clean filter runs a program.
+    'o/h': { path: repo('h', 'o/h', [['filter.x.clean', 'cat']]) },
+  };
+  mkdirSync(entries['o/f'].path);
+  const { home, cli } = setup(JSON.stringify({ watch: { repos: entries } }));
+  const bin = join(home, 'bin');
+  mkdirSync(bin);
+  writeFileSync(join(bin, 'gh'), `#!/bin/sh\ncase "$1 $2 $3" in\n  ${graphqlCase(bin, {}, {})}\n  *) exit 1;;\nesac\n`, { mode: 0o755 });
+  const out = cli.env({ PATH: `${bin}:/usr/bin:/bin` })('watch', 'list', '--json');
+  assert.equal(out.status, 0, out.stderr);
+  const own = join(home, 'data', 'cedarloom', 'clones', 'o', 'b');
+  assert.deepEqual(JSON.parse(out.stdout).repos.map(({ repo: name, clone, cloned }) => [name, clone, cloned]), [
+    ['o/a', join(root, 'a'), true],
+    ['o/b', own, false],
+    ['o/c', join(root, 'missing'), false],
+    ['o/e', plain, false],
+    ['o/f', join(root, 'f', 'sub'), false],
+    ['o/g', join(root, 'g'), false],
+    ['o/h', join(root, 'h'), false],
+  ]);
+  // It makes no clone.
+  assert.equal(existsSync(own), false);
 });
 
 test('cli: queue writes the queue file in the watcher\'s state folder, made its owner\'s only, and lists it, and refuses an issue queued twice', () => {
