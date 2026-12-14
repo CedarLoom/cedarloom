@@ -977,7 +977,9 @@ function stop() {
 
 function start(debug: boolean) {
   const s = watcher('start', ...(debug ? ['--debug'] : []));
-  console.log(`watcher started, process ${String(s['pid'])}, log ${String(s['log'])}`);
+  // Under a user service, its file; without one, the supervisor's process.
+  console.log(`watcher started, ${typeof s['service'] === 'string' ? `service ${s['service']}` : `process ${String(s['pid'])}`}, log ${String(s['log'])}`);
+  if (typeof s['note'] === 'string') console.log(s['note']);
 }
 
 // Updates the plugin host's plugin, then restarts a running watcher from the new folder. Its workers keep running: each runs

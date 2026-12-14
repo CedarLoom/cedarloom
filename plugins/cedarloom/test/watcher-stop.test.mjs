@@ -33,7 +33,8 @@ function setup() {
   const state = join(root, 'state');
   const watcherDir = join(state, 'cedarloom', 'watcher');
   mkdirSync(watcherDir, { recursive: true });
-  const env = { ...process.env, XDG_STATE_HOME: state };
+  // HOME and XDG_CONFIG_HOME keep stop off the user's service files.
+  const env = { ...process.env, HOME: root, XDG_CONFIG_HOME: join(root, 'config'), XDG_STATE_HOME: state };
   const run = (...args) => {
     const r = spawnSync(process.execPath, [WATCHER, ...args], { env, encoding: 'utf8' });
     return { status: r.status, out: JSON.parse(r.stdout), stderr: r.stderr };

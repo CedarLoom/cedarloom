@@ -56,7 +56,9 @@ test('watcher: start makes the state and clones folders their owner\'s only and 
   mkdirSync(bin);
   writeFileSync(join(bin, 'gh'), '#!/bin/sh\necho "[]"\n');
   chmodSync(join(bin, 'gh'), 0o755);
-  const env = { ...process.env, XDG_STATE_HOME: join(root, 'state'), XDG_DATA_HOME: join(root, 'data'), PATH: `${bin}:/usr/bin:/bin` };
+  // No service manager answers, so start runs the supervisor itself; HOME and XDG_CONFIG_HOME keep stop off the user's service files.
+  for (const name of ['launchctl', 'systemctl']) writeFileSync(join(bin, name), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
+  const env = { ...process.env, HOME: root, XDG_CONFIG_HOME: join(root, 'config'), XDG_STATE_HOME: join(root, 'state'), XDG_DATA_HOME: join(root, 'data'), PATH: `${bin}:/usr/bin:/bin` };
   const run = (command) => JSON.parse(spawnSync(process.execPath, [WATCHER, command], { env, encoding: 'utf8' }).stdout);
   const dir = join(root, 'state', 'cedarloom', 'watcher');
   const log = () => (existsSync(join(dir, 'watcher.log')) ? readFileSync(join(dir, 'watcher.log'), 'utf8') : '');
@@ -83,6 +85,108 @@ test('watcher: start makes the state and clones folders their owner\'s only and 
   }
 });
 
+test('watcher: service start and stop: start writes and loads the launchd agent, else the systemd user unit, and stop unloads and removes it', () => {
+  const uid = process.getuid();
+  for (const kind of ['launchd', 'systemd']) {
+    const root = mkdtempSync(join(tmpdir(), `service-${kind}-`));
+    const bin = join(root, 'bin');
+    const calls = join(root, 'calls');
+    mkdirSync(bin);
+    // Each fake records its arguments; the one of the other manager fails, as it does where it does not run.
+    for (const name of ['launchctl', 'systemctl']) writeFileSync(join(bin, name), `#!/bin/sh\necho "${name} $*" >> '${calls}'\nexit ${(name === 'launchctl') === (kind === 'launchd') ? 0 : 1}\n`, { mode: 0o755 });
+    mkdirSync(join(root, 'config', 'cedarloom'), { recursive: true });
+    writeFileSync(join(root, 'config', 'cedarloom', 'cedarloom.json'), JSON.stringify({ watch: { logLevel: 'error' } }));
+    const path = `${bin}:/usr/bin:/bin`;
+    const env = { HOME: root, PATH: path, XDG_CONFIG_HOME: join(root, 'config'), XDG_STATE_HOME: join(root, 'state'), XDG_DATA_HOME: join(root, 'data') };
+    const run = (command) => {
+      const out = spawnSync(process.execPath, [WATCHER, command], { env, encoding: 'utf8' });
+      assert.equal(out.status, 0, out.stderr);
+      return JSON.parse(out.stdout);
+    };
+    const dir = join(root, 'state', 'cedarloom', 'watcher');
+    const log = join(dir, 'watcher.log');
+    const called = () => readFileSync(calls, 'utf8').split('\n').filter(Boolean);
+    const started = run('start');
+    if (kind === 'launchd') {
+      const file = join(root, 'Library', 'LaunchAgents', 'cedarloom.watcher.plist');
+      assert.deepEqual(started, { service: file, log });
+      assert.equal(readFileSync(file, 'utf8'), `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- cedarloom start writes this file and cedarloom stop removes it. -->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>cedarloom.watcher</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>${process.execPath}</string>
+    <string>${WATCHER}</string>
+    <string>supervise</string>
+    <string>error</string>
+  </array>
+  <key>WorkingDirectory</key>
+  <string>${dir}</string>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key>
+    <string>${path}</string>
+    <key>XDG_CONFIG_HOME</key>
+    <string>${join(root, 'config')}</string>
+    <key>XDG_STATE_HOME</key>
+    <string>${join(root, 'state')}</string>
+    <key>XDG_DATA_HOME</key>
+    <string>${join(root, 'data')}</string>
+  </dict>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <dict>
+    <key>SuccessfulExit</key>
+    <false/>
+  </dict>
+  <key>AbandonProcessGroup</key>
+  <true/>
+  <key>StandardOutPath</key>
+  <string>${log}</string>
+  <key>StandardErrorPath</key>
+  <string>${log}</string>
+</dict>
+</plist>
+`);
+      assert.deepEqual(called(), [`launchctl print gui/${uid}`, `launchctl print gui/${uid}/cedarloom.watcher`, `launchctl bootout gui/${uid}/cedarloom.watcher`, `launchctl bootstrap gui/${uid} ${file}`]);
+      assert.deepEqual(run('stop'), { watcher: 'not running', workers: [], notStopped: [] });
+      assert.deepEqual(called().slice(4), [`launchctl print gui/${uid}/cedarloom.watcher`, `launchctl bootout gui/${uid}/cedarloom.watcher`]);
+      assert.equal(existsSync(file), false);
+    } else {
+      const file = join(root, 'config', 'systemd', 'user', 'cedarloom-watcher.service');
+      assert.deepEqual(started, { service: file, log, note: 'the service starts at your login; to start it at boot before a login: loginctl enable-linger' });
+      assert.equal(readFileSync(file, 'utf8'), `# cedarloom start writes this file and cedarloom stop removes it.
+[Unit]
+Description=CedarLoom watcher supervisor
+
+[Service]
+ExecStart="${process.execPath}" "${WATCHER}" "supervise" "error"
+WorkingDirectory=${dir}
+Environment="PATH=${path}"
+Environment="XDG_CONFIG_HOME=${join(root, 'config')}"
+Environment="XDG_STATE_HOME=${join(root, 'state')}"
+Environment="XDG_DATA_HOME=${join(root, 'data')}"
+StandardOutput=append:${log}
+StandardError=append:${log}
+Restart=on-failure
+KillMode=process
+
+[Install]
+WantedBy=default.target
+`);
+      assert.deepEqual(called(), [`launchctl print gui/${uid}`, 'systemctl --user show-environment', 'systemctl --user daemon-reload', 'systemctl --user enable cedarloom-watcher.service', 'systemctl --user restart cedarloom-watcher.service']);
+      assert.deepEqual(run('stop'), { watcher: 'not running', workers: [], notStopped: [] });
+      assert.deepEqual(called().slice(5), ['systemctl --user disable --now cedarloom-watcher.service', 'systemctl --user daemon-reload']);
+      assert.equal(existsSync(file), false);
+    }
+  }
+});
+
 test('watcher: start drops the session tag: a watcher started with ORCA_PROVIDER_TREE set runs, and runs its programs, without it', async () => {
   const root = mkdtempSync(join(tmpdir(), 'supervised-tag-'));
   const bin = join(root, 'bin');
@@ -91,7 +195,9 @@ test('watcher: start drops the session tag: a watcher started with ORCA_PROVIDER
   // Each gh call the watcher makes appends the tag it got, or unset.
   writeFileSync(join(bin, 'gh'), `#!/bin/sh\necho "\${ORCA_PROVIDER_TREE-unset}" >> '${seen}'\necho "[]"\n`);
   chmodSync(join(bin, 'gh'), 0o755);
-  const env = { ...process.env, ORCA_PROVIDER_TREE: 'session-1', XDG_STATE_HOME: join(root, 'state'), XDG_DATA_HOME: join(root, 'data'), PATH: `${bin}:/usr/bin:/bin` };
+  // No service manager answers, so start runs the supervisor itself; HOME and XDG_CONFIG_HOME keep stop off the user's service files.
+  for (const name of ['launchctl', 'systemctl']) writeFileSync(join(bin, name), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
+  const env = { ...process.env, ORCA_PROVIDER_TREE: 'session-1', HOME: root, XDG_CONFIG_HOME: join(root, 'config'), XDG_STATE_HOME: join(root, 'state'), XDG_DATA_HOME: join(root, 'data'), PATH: `${bin}:/usr/bin:/bin` };
   const run = (command) => JSON.parse(spawnSync(process.execPath, [WATCHER, command], { env, encoding: 'utf8' }).stdout);
   const { pid } = run('start');
   try {
@@ -112,7 +218,9 @@ test('watcher: a watcher ended by a signal and its supervisor each leave their e
   chmodSync(join(bin, 'gh'), 0o755);
   mkdirSync(join(root, 'config', 'cedarloom'), { recursive: true });
   writeFileSync(join(root, 'config', 'cedarloom', 'cedarloom.json'), JSON.stringify({ watch: { logLevel: 'error' } }));
-  const env = { ...process.env, XDG_STATE_HOME: join(root, 'state'), XDG_CONFIG_HOME: join(root, 'config'), PATH: `${bin}:/usr/bin:/bin` };
+  // No service manager answers, so start runs the supervisor itself; HOME and XDG_CONFIG_HOME keep stop off the user's service files.
+  for (const name of ['launchctl', 'systemctl']) writeFileSync(join(bin, name), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
+  const env = { ...process.env, HOME: root, XDG_STATE_HOME: join(root, 'state'), XDG_CONFIG_HOME: join(root, 'config'), PATH: `${bin}:/usr/bin:/bin` };
   const run = (command) => JSON.parse(spawnSync(process.execPath, [WATCHER, command], { env, encoding: 'utf8' }).stdout);
   const dir = join(root, 'state', 'cedarloom', 'watcher');
   const log = () => (existsSync(join(dir, 'watcher.log')) ? readFileSync(join(dir, 'watcher.log'), 'utf8') : '');

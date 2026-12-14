@@ -2,7 +2,8 @@
 // (every repository with a watch entry and every repository of watch.owners it can push to), starts follow-up, fix and build workers and the
 // scheduled runs switched on through the configured runtime, merges on green CI where the config allows it, cleans up daily, and stops
 // everything on `stop`; `end` ends the watcher alone, and the next start picks up its running workers from jobs.json. A supervisor runs
-// it and starts it again after an end no stop asked for (supervisor.mts). No agent runs until a worker starts. SIGUSR1 (`poll`) wakes
+// it and starts it again after an end no stop asked for (supervisor.mts); the user's service manager runs the supervisor and starts it
+// again after a kill or a reboot (service.mts). No agent runs until a worker starts. SIGUSR1 (`poll`) wakes
 // it early, as a change does, and that poll reads the ready issues too.
 // Usage: node cedarloom.mts start [--debug] | stop | end | status | list | poll | cap <owner/repo#n> <tokens|x2|unlimited>
 //   | logs [--since <t>] [--level <level>] [-n <lines>]
@@ -37,6 +38,7 @@ import { areasOf, enabledOf, limitsOf, priorityOf, type OwnerAsk, scopeRoom, sta
 import { ENTRY, resolve } from './queue.mts';
 import { filesOf, inAreas, paths, pick, priority, PRIORITIES, tier, workerBrief, type Item } from './ready.mts';
 import { runsOf, supervise, took } from './supervisor.mts';
+import { load, manager, unload } from './service.mts';
 import { applied, capOf, keysOf, next as nextCap, overrides, parse as parseCaps, VALUE, type Cap, type Caps } from './caps.mts';
 import { CAPS as DEFAULT_CAPS, capsOf, measure as usageOf, NAMES, onOf, type Metric, type Metrics } from './metrics.mts';
 import { closing, read as readTasks, since as sinceOf, tokensOf, within, type Calls, type Event, type Interval, type Outcome, type Reason, type Tokens, type WaitCause } from './tasks.mts';
@@ -119,6 +121,8 @@ const UNLISTED_RUNTIMES = ['plain', 'terminal'];
 // The free disk a start leaves, as cleanup.diskFloorGB's default.
 const DISK_FLOOR = 20 * 2 ** 30;
 const STOP_WAIT = 10 * 60_000;
+// How long start waits for the supervisor it started to name itself.
+const START_WAIT = 10_000;
 const CAP_USAGE = 'cap <owner/repo#n> <tokens|x2|unlimited>';
 const SELF = fileURLToPath(import.meta.url);
 // The worker brief a build worker's brief fills (ready.mts workerBrief).
@@ -3454,7 +3458,8 @@ const SUPERVISOR = 'CEDARLOOM_SUPERVISOR';
 // but off logs them.
 async function superviseWatcher(level: LogLevel) {
   logAt(level);
-  process.env[SUPERVISOR] = `${process.pid} ${new Date().toISOString()}`;
+  const at = new Date().toISOString();
+  process.env[SUPERVISOR] = `${process.pid} ${at}`;
   let ended = false;
   const end = (why: string) => {
     if (ended) return;
@@ -3462,15 +3467,37 @@ async function superviseWatcher(level: LogLevel) {
     log(`supervisor ended: ${why} after ${took(process.uptime() * 1000)}, ${alive()}`, 'error');
   };
   process.on('exit', (code) => end(`exit code ${code}`));
-  // Set before the watcher starts; a handler runs after this function's first synchronous part, once stop is assigned. The supervisor
-  // ends once its watcher has.
+  // Set before the watcher starts: until then a signal only keeps it from starting. The supervisor ends once its watcher has.
+  let stopped = false;
+  let stop = () => { stopped = true; };
   for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP'] as const) process.on(signal, () => { end(`signal ${signal}`); stop(); });
-  const { stop, done } = supervise(process.execPath, [SELF, 'run', level], (line) => log(line, 'error'), undefined, () => `, ${alive()}`);
-  const gaveUp = await done;
+  // A watcher whose supervisor was killed runs on, and the service's manager started this one: two watchers would poll at once.
+  const before = readJson<Watcher | null>(WATCHER, null);
+  const left = isUp(before) ? before : null;
+  // The supervisor names itself in watcher.json, with a watcher left running; the last poll of the watcher before stays, so the new
+  // one counts the time since as unwatched.
+  const record = () => {
+    const w = readJson<Watcher | null>(WATCHER, null);
+    const kept = left && isUp(left) ? { pid: left.pid, started: left.started } : {};
+    writeJson(WATCHER, { ...(w?.polled === undefined ? {} : { polled: w.polled }), ...kept, supervisor: { pid: process.pid, started: startTime(process.pid) ?? '', at }, level });
+  };
+  record();
+  if (left) {
+    log(`supervisor: the watcher ${left.pid} of an ended supervisor runs; it ends after its poll, then this supervisor starts the watcher`, 'error');
+    try { process.kill(left.pid, 'SIGTERM'); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ESRCH') throw e; }
+    while (!stopped && isUp(left)) await new Promise((resolve) => setTimeout(resolve, 1000));
+    if (stopped) return;
+    // Its end wrote watcher.json.
+    record();
+  }
+  const s = supervise(process.execPath, [SELF, 'run', level], (line) => log(line, 'error'), undefined, () => `, ${alive()}`);
+  stop = s.stop;
+  const gaveUp = await s.done;
   if (gaveUp) try { writeJson(WATCHER, { ...readJson<Watcher>(WATCHER, {}), ended: stamp('error', escaped(gaveUp)) }); } catch { /* the log holds it */ }
 }
 
-// Starts the supervisor at the user config's watch.logLevel, or with debug at debug.
+// Starts the supervisor at the user config's watch.logLevel, or with debug at debug: under the user's service manager (service.mts),
+// else in the background, where a reboot or a killed supervisor leaves the watcher down.
 function start(debug: boolean) {
   // Reads the user config once, so a bad config or loader fails here and not in the log.
   const { watch } = loader([]);
@@ -3483,21 +3510,28 @@ function start(debug: boolean) {
   // shortcut: two starts in the same second can both pass this check; take a lock file if that happens.
   const running = lead(w);
   if (running) throw new Error(`a watcher runs already (process ${running.pid})`);
-  const out = openSync(join(DIR, 'watcher.log'), 'a');
+  const log = join(DIR, 'watcher.log');
+  const level = debug ? 'debug' : watch.logLevel;
+  // In the state folder: a watcher started inside a worktree would count as a process working in it (staleSession). The service file
+  // names this node and plugin folder; cedarloom update restarts through start, which writes it again.
+  const kind = manager();
+  if (kind) return { ...load(kind, [process.execPath, SELF, 'supervise', level], DIR, log), log };
+  const out = openSync(log, 'a');
   // Without the Orca session tag of the agent session that starts it: Orca signals every process that carries it when it closes that
   // session, which would end the supervisor, the watcher and its workers with it.
   const env = { ...process.env };
   delete env['ORCA_PROVIDER_TREE'];
-  // In the state folder: a watcher started inside a worktree would count as a process working in it (staleSession).
-  const level = debug ? 'debug' : watch.logLevel;
   const child = spawn(process.execPath, [SELF, 'supervise', level], { cwd: DIR, env, detached: true, stdio: ['ignore', out, out], windowsHide: true });
   child.on('error', () => {});
   closeSync(out);
   if (child.pid === undefined) throw new Error('the watcher did not start');
   child.unref();
-  // The last poll of the watcher before stays, so the new one counts the time since as unwatched.
-  writeJson(WATCHER, { ...(w?.polled === undefined ? {} : { polled: w.polled }), supervisor: { pid: child.pid, started: startTime(child.pid) ?? '' }, level });
-  return { pid: child.pid, log: join(DIR, 'watcher.log') };
+  // The supervisor names itself in watcher.json: once it has, a second start refuses.
+  const pause = new Int32Array(new SharedArrayBuffer(4));
+  const named = () => readJson<Watcher | null>(WATCHER, null)?.supervisor?.pid === child.pid;
+  for (const end = Date.now() + START_WAIT; !named() && Date.now() < end;) Atomics.wait(pause, 0, 0, 100);
+  if (!named()) throw new Error(`the watcher did not start: its supervisor ${child.pid} wrote no watcher.json within ${START_WAIT / 1000} s; see ${log}`);
+  return { pid: child.pid, log, note: 'no user service manager answered (launchctl, systemctl --user): a reboot or a killed supervisor leaves the watcher down until cedarloom start' };
 }
 
 // Ends the watcher process through its supervisor, which restarts nothing after it, waiting for a poll that runs, and with kill, kills it
@@ -3506,12 +3540,15 @@ function start(debug: boolean) {
 function endWatcher(kill: boolean): 'not running' | 'stopped' | 'ending' {
   const w = readJson<Watcher | null>(WATCHER, null);
   const first = lead(w);
-  if (!w || !first) return 'not running';
+  if (!w || !first) { unload(); return 'not running'; }
   // A watcher that ends between the check and the signal is no error.
   const signal = (pid: number, name: NodeJS.Signals) => { try { process.kill(pid, name); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ESRCH') throw e; } };
   signal(first.pid, 'SIGTERM');
   const pause = new Int32Array(new SharedArrayBuffer(4));
   for (const end = Date.now() + STOP_WAIT; lead(w) && Date.now() < end;) Atomics.wait(pause, 0, 0, 1000);
+  // After the wait, so the service's manager signals no supervisor that is still ending its watcher; before a kill, which the manager
+  // would answer with a restart.
+  unload();
   if (!lead(w)) return 'stopped';
   if (!kill) return 'ending';
   // The supervisor first, so it starts nothing more; the record read again names a watcher that started after the first read.

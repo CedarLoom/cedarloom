@@ -682,6 +682,8 @@ test('cli: a started watcher ended by SIGTERM logs one end line, which status pr
   mkdirSync(bin);
   writeFileSync(join(bin, 'gh'), '#!/bin/sh\necho "[]"\n');
   chmodSync(join(bin, 'gh'), 0o755);
+  // No service manager answers, so start runs the supervisor itself.
+  for (const name of ['launchctl', 'systemctl']) writeFileSync(join(bin, name), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
   const run = cli.env({ PATH: `${bin}:/usr/bin:/bin` });
   const log = join(home, 'state', 'cedarloom', 'watcher', 'watcher.log');
   const pause = new Int32Array(new SharedArrayBuffer(4));
@@ -713,6 +715,8 @@ test('cli: update restarts a running watcher, and its running worker keeps runni
   writeFileSync(join(bin, 'claude'), `#!/bin/sh\necho "claude $*" >> '${calls}'\n`);
   chmodSync(join(bin, 'gh'), 0o755);
   chmodSync(join(bin, 'claude'), 0o755);
+  // No service manager answers, so start runs the supervisor itself.
+  for (const name of ['launchctl', 'systemctl']) writeFileSync(join(bin, name), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
   // A runtime whose one worker runs throughout.
   const adapter = join(home, 'adapter.mjs');
   writeFileSync(adapter, `const [cmd, id] = process.argv.slice(2);
