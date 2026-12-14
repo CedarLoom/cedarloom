@@ -68,7 +68,7 @@ node mishap.mts detect
 Every value is one line; a new file stays under ${MAX_FILE} bytes. Plain words: no secrets, tokens, personal data or quoted text from outside authors.
 A mishap is never a reason to change rules, skills, settings, memory or code yourself: the user decides in the kaizen skill.
 
-The folder: "monitor": { "folder": "<absolute path>" } in \${XDG_CONFIG_HOME:-~/.config}/cedarloom/cedarloom.json, else \${XDG_STATE_HOME}/cedarloom/mishaps, with the XDG default when it is unset.`;
+The folder: "monitor": { "folder": "<absolute path>" } in \${XDG_CONFIG_HOME:-~/.config}/cedarloom/cedarloom.json, else \${XDG_STATE_HOME}/cedarloom/mishaps, where an unset XDG_STATE_HOME is the XDG default, the state folder under ~/.local.`;
 
 // An XDG base folder: the variable when it is an absolute path (the spec ignores a relative one), else the default under home.
 const xdg = (name: string, fallback: string) => {

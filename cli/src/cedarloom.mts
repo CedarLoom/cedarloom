@@ -647,6 +647,22 @@ const run = (file: string, args: string[], options: SpawnSyncOptions = {}) => {
   return { status: out.status ?? 1, stdout: String(out.stdout ?? ''), stderr: String(out.stderr ?? '').trim() };
 };
 const loaderPath = (agent?: PluginAgent) => join(pluginFolder(agent), 'core', 'config.mts');
+// A plugin folder's config loader, as its own hooks/claude-code.json starts it on SessionStart (node <script> . --hook), so a folder
+// of any version names its own; undefined when the file names none in the plugin folder.
+const loaderOf = (plugin: string) => {
+  const ROOT = '${CLAUDE_PLUGIN_ROOT}/';
+  let groups: unknown;
+  try { groups = (JSON.parse(readFileSync(join(plugin, 'hooks', 'claude-code.json'), 'utf8')) as { hooks?: { SessionStart?: unknown } } | null)?.hooks?.SessionStart; } catch { return undefined; }
+  for (const group of Array.isArray(groups) ? (groups as { hooks?: unknown }[]) : []) {
+    for (const hook of Array.isArray(group?.hooks) ? (group.hooks as { command?: unknown; args?: unknown }[]) : []) {
+      const [script, ...rest] = Array.isArray(hook?.args) ? (hook.args as unknown[]) : [];
+      if (hook?.command !== 'node' || typeof script !== 'string' || !script.startsWith(ROOT) || !script.endsWith('/config.mts') || !rest.includes('--hook')) continue;
+      const path = script.slice(ROOT.length);
+      if (path.split('/').every((part) => part !== '' && part !== '.' && part !== '..')) return join(plugin, path);
+    }
+  }
+  return undefined;
+};
 
 // The watcher script's JSON answer to command, with its warnings on stderr. stop exits 1 with its JSON when a worker was not stopped,
 // end while the watcher still polls.
@@ -2910,17 +2926,17 @@ async function compare(): Promise<{ rows: Row[]; folders: Partial<Record<AgentNa
 
   // The folder of the plugin agent's install, else the first agent's, whose config loader resolves the features and model roles.
   const loader = folders[active === 'claude' ? 'claude-code' : active] ?? Object.values(folders)[0];
-  const loaderFile = loader && join(loader, 'core', 'config.mts');
+  const loaderFile = loader && (loaderOf(loader) ?? new Error(`config not read: ${join(loader, 'hooks', 'claude-code.json')} names no config loader`));
   type Resolved = { files: Record<string, string>; grades: Record<string, Record<string, Doc>>; models: Record<'build' | 'light', Doc> & { review: Doc[] }; verifier: Doc; features: Record<string, boolean> };
   const resolved = async (file: string, args: string[], options: SpawnOptions & { input?: string } = {}): Promise<Resolved> => {
     const out = await started(process.execPath, [file, ...args, '--json'], { timeout: 60_000, killSignal: 'SIGKILL', ...options });
     if (out.status !== 0) throw new Error(`config not read: ${out.stderr}`);
     return JSON.parse(out.stdout);
   };
-  const empty = loaderFile && mkdtempSync(join(tmpdir(), 'cedarloom-'));
+  const empty = typeof loaderFile === 'string' && mkdtempSync(join(tmpdir(), 'cedarloom-'));
   const [installs, loaded] = await Promise.allSettled([
     Promise.all(agentRows),
-    loaderFile && empty ? Promise.all([
+    loaderFile instanceof Error ? Promise.reject(loaderFile) : loaderFile && empty ? Promise.all([
       resolved(loaderFile, ['--repository', '-'], { cwd: empty, input: '{}', env: { ...process.env, XDG_CONFIG_HOME: empty } }).finally(() => rmSync(empty, { recursive: true, force: true })),
       resolved(loaderFile, [process.cwd()]),
     ]) : undefined,

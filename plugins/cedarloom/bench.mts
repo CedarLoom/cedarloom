@@ -376,12 +376,29 @@ const said = (e: unknown) => {
   return escaped(lines.find((l) => /^\w*Error(?: \[\w+\])?: /.test(l)) ?? lines.at(-1) ?? (e as Error).message);
 };
 
+// A plugin folder's config loader, as its own hooks/claude-code.json starts it on SessionStart (node <script> . --hook), so a folder
+// of any version names its own; undefined when the file names none in the plugin folder.
+const loaderOf = (plugin: string) => {
+  const ROOT = '${CLAUDE_PLUGIN_ROOT}/';
+  let groups: unknown;
+  try { groups = (JSON.parse(readFileSync(join(plugin, 'hooks', 'claude-code.json'), 'utf8')) as { hooks?: { SessionStart?: unknown } } | null)?.hooks?.SessionStart; } catch { return undefined; }
+  for (const group of Array.isArray(groups) ? (groups as { hooks?: unknown }[]) : []) {
+    for (const hook of Array.isArray(group?.hooks) ? (group.hooks as { command?: unknown; args?: unknown }[]) : []) {
+      const [script, ...rest] = Array.isArray(hook?.args) ? (hook.args as unknown[]) : [];
+      if (hook?.command !== 'node' || typeof script !== 'string' || !script.startsWith(ROOT) || !script.endsWith('/config.mts') || !rest.includes('--hook')) continue;
+      const path = script.slice(ROOT.length);
+      if (path.split('/').every((part) => part !== '' && part !== '.' && part !== '..')) return join(plugin, path);
+    }
+  }
+  return undefined;
+};
+
 // Why a pinned plugin's own config loader would not run its workers on the variant's user config, undefined when it would: it refuses
 // that config (an older version refuses a key it does not know, and its hooks then leave the whole user config out), or no-rules does
 // not turn its rules off; a version without one is refused too. The loader runs in a new empty project folder under dir.
 function loaderRefusal(plugin: string, variant: Variant, user: Doc, env: Env, dir: string): string | undefined {
-  const loader = join(plugin, 'core', 'config.mts');
-  try { readFileSync(loader); } catch { return 'it holds no config loader at plugins/cedarloom/core/config.mts'; }
+  const loader = loaderOf(plugin) ?? '';
+  try { readFileSync(loader); } catch { return 'it holds no config loader that its hooks/claude-code.json starts'; }
   const at = mkdtempSync(join(dir, 'loader-'));
   mkdirSync(join(at, 'project'));
   let features: unknown;
