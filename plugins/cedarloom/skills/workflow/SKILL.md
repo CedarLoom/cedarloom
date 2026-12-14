@@ -12,11 +12,15 @@ metadata:
    - A change to authentication, permissions, secrets, input validation, production data or deploy configuration is critical. A file under `sensitivePaths` (`cedarloom.json`) makes it at least elevated. Keep a class the user or a spec gives, or raise it. Unsure whether critical: critical. Riskier work: a new line before the next edit.
    - Routine and elevated run the default flow below; critical runs the [critical flow](critical.md).
    - Research: [the research skill](../research/SKILL.md). A docs pass over several documents: [docs.md](docs.md). A bug of unknown cause: [diagnose.md](diagnose.md) first. A request that reads two ways: [settle.md](settle.md) first.
-2. **Build** in this session: the change and the callers, tests and docs it breaks, with targeted checks after each edit. Build the best design you know. Pull request size never justifies a stopgap or a deferred asked-for part: split the change into several pull requests (data first, then view). When only a stopgap fits, ask the owner before building it. Commit by the project's convention, else [Conventional Commits 1.0.0](https://www.conventionalcommits.org/en/v1.0.0/).
-3. **Review once.** Each configured reviewer reviews the branch's diff by [reviewers.md](reviewers.md); a Claude reviewer runs the built-in review command of your host notes at level `high` instead of a second pass of its own. A review that reports void (its context compacted) reruns as parts, one fresh reviewer each. A routine, behavior-free change (docs text, comments, copy, a rename) skips steps 3 and 4.
-4. **Fix.** At most two fix rounds. A round fixes the real Blocking and Important findings of all reviewers, except Pre-existing ones ([review-findings.md](review-findings.md)). Then each reviewer that raised one reviews the fix diff by [reviewers.md](reviewers.md), step 7. Left after the last round: Blocking keeps the pull request open and goes to the owner; Important becomes a follow-up issue; nits drop.
+2. **Build** in this session: the change and the callers, tests and docs it breaks, with targeted checks after each edit. Commit by the project's convention, else [Conventional Commits 1.0.0](https://www.conventionalcommits.org/en/v1.0.0/).
+3. **Review once.** Each configured reviewer reviews the branch's diff by [reviewers.md](reviewers.md). A review that reports void (its context compacted) reruns as parts, one fresh reviewer each. A routine, behavior-free change (docs text, comments, copy, a rename) skips steps 3 and 4.
+4. **Fix.** At most two fix rounds. A round fixes the real Blocking and Important findings of all reviewers, except Pre-existing ones ([review-findings.md](review-findings.md)). Then each reviewer that raised one reviews the fix diff by [reviewers.md](reviewers.md), step 7.
 5. **Pull request.** Run the project's full gate once after the last edit, push, and open the pull request. The flow ends there: the watcher's follow-ups own red CI and review threads; without a watcher on the repository, the report leaves them to the user.
    - A visible change alters what a user sees in a view: its layout, style or shown text. Its pull request carries a before and an after screenshot of each changed view, attached by [screenshots.md](screenshots.md).
+
+## Size
+
+Build the best known design, in several pull requests when too big for one (data first, then view). Ask the owner before a stopgap or a deferred asked-for part.
 
 ## Batch
 
