@@ -68,7 +68,7 @@ export const USAGE = `usage: cedarloom <command>
   doctor [--json]                  check the plugin host's plugin, gh, Claude Code, cswap, free disk, the user config, usage lines, rulesets, the watcher and each host's hooks; advise on installed skills
   usage [--json]                   each host's accounts by number: 5-hour and 7-day use, their resets and the usage lines in
                                    force, from the watcher's last kept reading; reads local files only
-  mishaps [--json]                 the mishap log by cause: Seen count, slug and status; --json adds kind, Seen dates and rates
+  mishaps [--json]                 the mishap log by cause: Seen count, slug and status; --json adds kind, status date, Seen dates with their repositories, and rates
   todo [--json | --script <file>]  the open steps only the owner can take, or one bash script that runs them, each after a y/N
   ${REPORT_USAGE}
                                    the most used tools, skills and subagents of your sessions, and a chart page of them

@@ -60,6 +60,16 @@ test('report: the page holds each ended task of the watcher with its day, outcom
   ]);
 });
 
+test('report: --hash-projects hashes the repository of each mishap Seen line as the scan hashes one', () => {
+  const root = mkdtempSync(join(tmpdir(), 'report-'));
+  const mishaps = join(root, 'state', 'cedarloom', 'mishaps');
+  mkdirSync(mishaps, { recursive: true });
+  writeFileSync(join(mishaps, 'flaky-test.md'), '# Flaky test\n\n- Kind: failure\n- Status: new\n\n## Seen\n- 2026-11-01 [Acme/Widget] w: c\n- 2026-11-02 w: c\n');
+  const r = spawnSync(process.execPath, [SCRIPT, '--since', 'all', '--hash-projects', '--json'], { env: { ...process.env, CLAUDE_CONFIG_DIR: FIXTURES, CODEX_HOME: join(FIXTURES, 'codex'), HOME: root, XDG_STATE_HOME: join(root, 'state'), XDG_CONFIG_HOME: join(root, 'config') }, encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(JSON.parse(r.stdout).mishaps.causes[0].places, [{ date: '2026-11-01', repo: 'b9d71e86eeaf' }, { date: '2026-11-02', repo: null }]);
+});
+
 test('report: --json prints the data of the page, the scan, mishaps, tasks and held starts, and writes no page', () => {
   const root = mkdtempSync(join(tmpdir(), 'report-'));
   const watcher = join(root, 'state', 'cedarloom', 'watcher');

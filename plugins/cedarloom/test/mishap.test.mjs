@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { initRepo } from './git-repo.mjs';
 
 const SCRIPT = fileURLToPath(new URL('../mishap.mts', import.meta.url));
 
@@ -12,7 +13,7 @@ test('mishap add: a new cause writes its file, the same slug again appends a See
   const root = mkdtempSync(join(tmpdir(), 'mishap-'));
   const env = { ...process.env, XDG_STATE_HOME: join(root, 'state'), XDG_CONFIG_HOME: join(root, 'config') };
   const add = (who, cost) => {
-    const r = spawnSync(process.execPath, [SCRIPT, 'add', '--slug', 'guard-refuses-heredoc', '--kind', 'rule blocked work', '--cost', cost, '--who', who, '--text', 'The guard refused a heredoc.'], { env, encoding: 'utf8' });
+    const r = spawnSync(process.execPath, [SCRIPT, 'add', '--slug', 'guard-refuses-heredoc', '--kind', 'rule blocked work', '--cost', cost, '--who', who, '--text', 'The guard refused a heredoc.'], { cwd: root, env, encoding: 'utf8' });
     assert.equal(r.status, 0, r.stderr);
   };
   add('builder in repo a', '3 retries');
@@ -37,6 +38,31 @@ The guard refused a heredoc.
 `);
 });
 
+test('mishap places: a cause seen twice in a repository and once machine-wide lists each Seen line with its repository', () => {
+  const root = mkdtempSync(join(tmpdir(), 'mishap-'));
+  const env = { ...process.env, XDG_STATE_HOME: join(root, 'state'), XDG_CONFIG_HOME: join(root, 'config'), GH_HOST: '' };
+  const clone = join(root, 'clone');
+  mkdirSync(join(clone, 'src'), { recursive: true });
+  initRepo(clone)('remote', 'add', 'origin', 'git@github.com:acme/widget.git');
+  const run = (cwd, ...args) => spawnSync(process.execPath, [SCRIPT, ...args], { cwd, env, encoding: 'utf8' });
+  const add = (cwd, ...extra) => {
+    const r = run(cwd, 'add', '--slug', 'flaky-test', '--kind', 'failure', '--cost', '1 retry', '--who', 'builder', '--text', 'A test failed.', ...extra);
+    assert.equal(r.status, 0, r.stderr);
+  };
+  // The clone's origin by default, from a folder below its top; none outside a clone; --repo names one anywhere, listed in lower case.
+  add(join(clone, 'src'));
+  add(root);
+  add(root, '--repo', 'Acme/Widget');
+  for (const wrong of [['--repo', 'acme/widget/x'], ['--who', '[acme/other] builder']]) {
+    const refused = run(root, 'add', '--slug', 'flaky-test', '--cost', '1 retry', '--who', 'builder', ...wrong);
+    assert.equal(refused.status, 1, wrong.join(' '));
+  }
+  const date = new Date().toISOString().slice(0, 10);
+  const [cause] = JSON.parse(run(root, 'list', '--json').stdout).causes;
+  assert.deepEqual(cause.seen, [date, date, date]);
+  assert.deepEqual(cause.places, [{ date, repo: 'acme/widget' }, { date, repo: null }, { date, repo: 'acme/widget' }]);
+});
+
 // A mishap folder with a cause accepted 40 days ago (UTC), seen 4 times in the 28 days up to that day and never since, and a new cause.
 function listJson() {
   const root = mkdtempSync(join(tmpdir(), 'mishap-'));
@@ -58,8 +84,8 @@ test('mishap list --json: an accepted cause seen 4 times in the 28 days up to it
   assert.deepEqual(JSON.parse(stdout), {
     schema_version: 1,
     causes: [
-      { slug: 'guard-refuses-heredoc', kind: 'rule blocked work', status: 'accepted', status_date: ago(40), seen: [ago(67), ago(60), ago(50), ago(40)], seen_per_week_before: 1, seen_per_week_after: 0 },
-      { slug: 'flaky-test', kind: 'failure', status: 'new', status_date: null, seen: [ago(3)] },
+      { slug: 'guard-refuses-heredoc', kind: 'rule blocked work', status: 'accepted', status_date: ago(40), seen: [ago(67), ago(60), ago(50), ago(40)], places: [67, 60, 50, 40].map((d) => ({ date: ago(d), repo: null })), seen_per_week_before: 1, seen_per_week_after: 0 },
+      { slug: 'flaky-test', kind: 'failure', status: 'new', status_date: null, seen: [ago(3)], places: [{ date: ago(3), repo: null }] },
     ],
   });
 });
@@ -67,7 +93,7 @@ test('mishap list --json: an accepted cause seen 4 times in the 28 days up to it
 test('mishap list --json: the output holds only allowlisted keys and never the text, cost or who of a cause', () => {
   const { stdout } = listJson();
   assert.doesNotMatch(stdout, /SECRET/);
-  const allowed = ['schema_version', 'causes', 'slug', 'kind', 'status', 'status_date', 'seen', 'seen_per_week_before', 'seen_per_week_after'];
+  const allowed = ['schema_version', 'causes', 'slug', 'kind', 'status', 'status_date', 'seen', 'places', 'date', 'repo', 'seen_per_week_before', 'seen_per_week_after'];
   const keys = (value) => (Array.isArray(value) ? value.flatMap(keys) : value && typeof value === 'object' ? Object.entries(value).flatMap(([k, v]) => [k, ...keys(v)]) : []);
   assert.deepEqual([...new Set(keys(JSON.parse(stdout)))].filter((k) => !allowed.includes(k)), []);
 });
@@ -111,8 +137,8 @@ test('mishap detect: the detectors record three failed ends in a row of one host
   rmSync(join(watcher, 'mishaps-detected'));
   run('detect');
   assert.deepEqual(JSON.parse(run('list', '--json')).causes, [
-    { slug: 'ci-job-red-on-three-pull-requests', kind: 'failure', status: 'new', status_date: null, seen: ['2026-11-09'] },
-    { slug: 'start-held-for-reason-other', kind: 'rule blocked work', status: 'new', status_date: null, seen: ['2026-11-06'] },
-    { slug: 'worker-ends-failed', kind: 'failure', status: 'new', status_date: null, seen: ['2026-11-02'] },
+    { slug: 'ci-job-red-on-three-pull-requests', kind: 'failure', status: 'new', status_date: null, seen: ['2026-11-09'], places: [{ date: '2026-11-09', repo: null }] },
+    { slug: 'start-held-for-reason-other', kind: 'rule blocked work', status: 'new', status_date: null, seen: ['2026-11-06'], places: [{ date: '2026-11-06', repo: null }] },
+    { slug: 'worker-ends-failed', kind: 'failure', status: 'new', status_date: null, seen: ['2026-11-02'], places: [{ date: '2026-11-02', repo: null }] },
   ]);
 });

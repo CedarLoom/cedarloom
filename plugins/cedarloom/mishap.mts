@@ -1,10 +1,11 @@
 // The mishap log: one Markdown file per cause in the monitor folder; a cause seen again gets one more line under `## Seen`.
-// Usage: node mishap.mts add --slug <cause> --kind <kind> --cost <cost> --who <who> --text <text> [--idea <idea>] | detect | list [--json] | --help
+// Usage: node mishap.mts add --slug <cause> --kind <kind> --cost <cost> --who <who> --text <text> [--idea <idea>] [--repo <owner/repo>] | detect | list [--json] | --help
 import { closeSync, constants, linkSync, mkdirSync, openSync, readFileSync, readdirSync, realpathSync, renameSync, unlinkSync, writeFileSync, writeSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+import { originRepo, Refused, REPO_NAME } from './skills/workflow/config.mts';
 import { holds, LINE } from './watcher/log.mts';
 import { read, type Event } from './watcher/tasks.mts';
 
@@ -14,12 +15,14 @@ const MAX_FILE = 800;
 const MAX_SEEN = 200;
 const SEEN = /^## Seen$/m;
 const STATUSES = ['new', 'proposed', 'accepted', 'declined', 'done'];
+// A Seen line: its date, then its repository in brackets, none for a machine-wide one: `- 2026-12-06 [acme/widget] builder: 3 retries`.
+const SEEN_LINE = /^- (\d{4}-\d\d-\d\d)(?: \[([^\]\s]+)\])?(?!\w)/;
 // A status with or without the date the review set it: `- Status: accepted 2026-12-06`.
 const STATUS = /^- Status: *(.+?)(?: +(\d{4}-\d\d-\d\d))? *$/m;
 const DAY = 86_400_000;
 const SCHEMA_VERSION = 1;
 // Every key the JSON may hold; the output is checked against it before it is printed.
-const ALLOWED = new Set(['schema_version', 'causes', 'slug', 'kind', 'status', 'status_date', 'seen', 'seen_per_week_before', 'seen_per_week_after']);
+const ALLOWED = new Set(['schema_version', 'causes', 'slug', 'kind', 'status', 'status_date', 'seen', 'places', 'date', 'repo', 'seen_per_week_before', 'seen_per_week_after']);
 
 const HELP = `Mishap log: one file per cause, so the count of Seen lines ranks the causes.
 
@@ -32,17 +35,18 @@ Do not record small deviations, one-off slowdowns, refusals that cost one retry,
 
 node mishap.mts list [--json]
   Prints the folder, then each known cause: its Seen count, slug and status. Run it first to reuse a slug.
-  --json  prints per cause its slug, kind, status, status date and Seen dates, and for an accepted or done cause
+  --json  prints per cause its slug, kind, status, status date, Seen dates and places, and for an accepted or done cause
           its Seen lines per 7 days in the 28 days before and after the status date; never its text or cost
-node mishap.mts add --slug <cause> --kind <kind> --cost <cost> --who <who> --text <text> [--idea <idea>]
-  A known slug gets one line "- <date> <who>: <cost>" under ## Seen and needs only --slug, --cost and --who.
+node mishap.mts add --slug <cause> --kind <kind> --cost <cost> --who <who> --text <text> [--idea <idea>] [--repo <owner/repo>]
+  A known slug gets one line "- <date> [<repo>] <who>: <cost>" under ## Seen and needs only --slug, --cost and --who.
   A new slug gets a short file <slug>.md.
   --slug  a stable name for the cause: lowercase words and hyphens, for example guard-refuses-shell-variable
   --kind  failure | correction | rule blocked work | waste
   --cost  time, tokens, a broken build, the user's attention
-  --who   the agent or session, and the repository
+  --who   the agent or session
   --text  up to two plain sentences a person understands without context
   --idea  optional, one line: a proposal only
+  --repo  the repository, by default the origin of the clone here; none outside a clone: machine-wide
 node mishap.mts detect
   Records three causes from the watcher's tasks.jsonl and watcher.log, each under the date it happened, with no model call:
   three failed ends in a row of one host and model, one CI job red on three pull requests of a repository within 7 days,
@@ -52,8 +56,6 @@ Every value is one line; a new file stays under ${MAX_FILE} bytes. Plain words: 
 A mishap is never a reason to change rules, skills, settings, memory or code yourself: the user decides in /mishaps.
 
 The folder: "monitor": { "folder": "<absolute path>" } in \${XDG_CONFIG_HOME:-~/.config}/cedarloom/cedarloom.json, else \${XDG_STATE_HOME:-~/.local/state}/cedarloom/mishaps.`;
-
-class Refused extends Error {}
 
 // An XDG base folder: the variable when it is an absolute path (the spec ignores a relative one), else the default under home.
 const xdg = (name: string, fallback: string) => {
@@ -82,11 +84,11 @@ export function folder() {
 // The day in UTC, as list --json counts the days between a Seen date and a status date.
 const today = () => new Date().toISOString().slice(0, 10);
 
-// A cause to write: a new slug needs kind and text, a known one only cost and who.
-type Entry = { slug: string; kind?: string | undefined; cost: string; who: string; text?: string | undefined; idea?: string | undefined };
+// A cause to write: a new slug needs kind and text, a known one only cost and who; without repo the Seen line is machine-wide.
+type Entry = { slug: string; kind?: string | undefined; cost: string; who: string; text?: string | undefined; idea?: string | undefined; repo?: string | undefined };
 
 function add(args: string[]) {
-  const { values } = parseArgs({ args, options: Object.fromEntries(['slug', 'kind', 'cost', 'who', 'text', 'idea'].map((k) => [k, { type: 'string' }])) });
+  const { values } = parseArgs({ args, options: Object.fromEntries(['slug', 'kind', 'cost', 'who', 'text', 'idea', 'repo'].map((k) => [k, { type: 'string' }])) });
   const v = values as Record<string, string | undefined>;
   for (const key of ['slug', 'cost', 'who']) if (!v[key]?.trim()) throw new Refused(`add needs --${key}`);
   for (const [key, value] of Object.entries(v)) if (/[\r\n]/.test(value ?? '')) throw new Refused(`--${key} must be one line`);
@@ -94,15 +96,18 @@ function add(args: string[]) {
   // readme.md is the folder's README.md on a case-insensitive file system.
   if (!SLUG.test(slug) || slug === 'readme') throw new Refused('--slug takes lowercase words and hyphens other than readme, for example guard-refuses-shell-variable');
   if (kind !== undefined && !KINDS.includes(kind)) throw new Refused(`--kind takes one of: ${KINDS.join(', ')}`);
-  console.log(write(v as Entry, today()));
+  if (v['repo'] !== undefined && !REPO_NAME.test(v['repo'])) throw new Refused('--repo takes a repository as owner/repo');
+  // A bracket there would read as the Seen line's repository.
+  if (v['who']!.startsWith('[')) throw new Refused('--who must not start with [: the repository goes in --repo');
+  console.log(write({ ...v, repo: v['repo'] ?? originRepo(process.cwd()) } as Entry, today()));
 }
 
 // Writes entry as seen on date: a new file for a new slug, else one more Seen line; returns what it did with the file's path. once
 // skips a Seen line the file already holds, so a detect run that failed before it moved its mark records nothing twice on the next.
-function write({ slug, kind, cost, who, text, idea }: Entry, date: string, once = false) {
+function write({ slug, kind, cost, who, text, idea, repo }: Entry, date: string, once = false) {
   const dir = folder();
   const file = join(dir, `${slug}.md`);
-  const seen = `- ${date} ${who}: ${cost}\n`;
+  const seen = `- ${date}${repo ? ` [${repo}]` : ''} ${who}: ${cost}\n`;
   if (Buffer.byteLength(seen) > MAX_SEEN) throw new Refused(`the Seen line would be over ${MAX_SEEN} bytes: shorten --cost or --who`);
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   // A known slug needs only --cost and --who; a new one also --kind and --text.
@@ -258,7 +263,12 @@ function list(args: string[]) {
       const kind = /^- Kind: *(.+?) *$/m.exec(c.text)?.[1];
       const status = STATUSES.includes(c.status) ? c.status : 'other';
       const at = day(c.date);
-      const seen = c.lines.map((line) => /^- (\d{4}-\d\d-\d\d)\b/.exec(line)?.[1]).filter((d): d is string => day(d) !== undefined);
+      // A bracketed name that is no repository counts as none; a repository in lower case, as the usage scan names one.
+      const places = c.lines.flatMap((line) => {
+        const [, date, repo] = SEEN_LINE.exec(line) ?? [];
+        return day(date) === undefined ? [] : [{ date: date!, repo: repo && REPO_NAME.test(repo) ? repo.toLowerCase() : null }];
+      });
+      const seen = places.map((p) => p.date);
       const rate = (from: number, to: number) => seen.filter((d) => day(d)! >= from && day(d)! <= to).length / 4;
       return {
         slug: c.slug,
@@ -266,6 +276,7 @@ function list(args: string[]) {
         status,
         status_date: at === undefined ? null : c.date,
         seen,
+        places,
         // A done cause keeps its accepted date (the mishaps skill), so both windows sit around the accepted day.
         // The status day itself counts before: the change is decided that day, not yet in effect.
         // Before is the 28 days ending with the status day, after the 28 days following it, once all of them are over.
