@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { reasonOf } from '../watcher/cedarloom.mts';
-import { closing, fold, medians, score, tokenParts } from '../watcher/tasks.mts';
+import { closing, fold, medians, score, tokenParts, waits } from '../watcher/tasks.mts';
 
 const SCRIPT = fileURLToPath(new URL('../watcher/tasks.mts', import.meta.url));
 const SCAN = fileURLToPath(new URL('../scan.mts', import.meta.url));
@@ -211,6 +211,14 @@ test('tasks: task waits: tasks --json gives a task\'s hours queued, on the owner
   // Queued 08:00 to 10:00; owner: the spans 11:00 to 11:30 and 14:00 to 15:00, and the job's wait from 10:45 to 11:30, 15 minutes outside
   // them; CI 30 and 20 minutes.
   assert.deepEqual(JSON.parse(r.stdout).map((k) => k.waits), [{ queue: 2, owner: 1.75, ci: 0.83, limit: 0.5 }]);
+});
+
+test('tasks: owner wait overlap: a job\'s owner wait counts in full where a needs-owner span in its run does not cover it at the same time', () => {
+  // The worker waited for the owner from 10:00 to 11:00 without the label; the owner set needs-owner from 12:00 to 13:00.
+  const ended = { event: 'ended', at: t('13:30'), repo: 'o/r', issue: 4, pr: 8, job: 'b4', kind: 'build', start: t('09:00'), exitAt: t('13:30'), active: 150, waits: { owner: 60, limit: 0, unwatched: 0, ci: 0 }, ownerWaits: [{ from: t('10:00'), to: t('11:00') }], outcome: null, runtime: 'plain', host: 'claude', model: 'opus', effort: 'high', tokens: 'unreadable', sessions: 'unreadable', calls: null };
+  const closed = closing({ repo: 'o/r', issue: 4, pr: 8, state: 'merged', opened: t('09:30'), at: t('14:00'), runs: [], texts: [], labels: [{ event: 'labeled', label: 'needs-owner', at: t('12:00') }, { event: 'unlabeled', label: 'needs-owner', at: t('13:00') }] });
+  const [task] = fold([{ event: 'claimed', at: t('09:00'), repo: 'o/r', issue: 4, pr: null }, ended, closed]);
+  assert.equal(waits(task, t('14:00')).owner, 2);
 });
 
 test('tasks: score leaves out waits: a task that queued a day and whose worker waited a day on the owner scores as one that did neither', () => {
