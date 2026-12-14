@@ -24,16 +24,17 @@ const BUILT = ['build', 'dockerFile', 'context', 'image', 'features', 'overrideF
   'hostRequirements'];
 
 // The image key: the config's files by their path and content, and the lockfiles in the workspace root. The config's files: every
-// file of its folder but .env, which initializeCommand may write per worktree; for a config in the workspace root, the config and
-// the Dockerfile it names. A file that cannot be read counts as missing.
+// file of its folder but .env, which initializeCommand may write per worktree, or for a config in the workspace root the config
+// alone, and the Dockerfile it names wherever it is. A file that cannot be read counts as missing.
 // shortcut: a Dockerfile whose build context copies other repository files is keyed by the lockfiles alone; key the context too when
 // a repository needs it.
 export function imageKey(configFile: string, config: Record<string, unknown>, workspace: string) {
   const dir = dirname(configFile);
   const dockerfile = (config['build'] as { dockerfile?: string } | undefined)?.dockerfile ?? (config['dockerFile'] as string | undefined);
-  const files = resolve(dir) === resolve(workspace)
-    ? [configFile, ...(dockerfile ? [resolve(dir, dockerfile)] : [])]
-    : readdirSync(dir, { recursive: true, withFileTypes: true }).filter((f) => f.isFile() && f.name !== '.env').map((f) => join(f.parentPath, f.name));
+  const files = [...new Set([
+    ...(realpathSync(dir) === realpathSync(workspace) ? [configFile] : readdirSync(dir, { recursive: true, withFileTypes: true }).filter((f) => f.isFile() && f.name !== '.env').map((f) => join(f.parentPath, f.name))),
+    ...(dockerfile ? [resolve(dir, dockerfile)] : []),
+  ])];
   const hash = createHash('sha256');
   for (const f of [...files, ...LOCKFILES.map((l) => join(workspace, l))].sort()) {
     let content: Buffer;
@@ -69,7 +70,7 @@ const pass = (file: string, args: string[]) => { const r = spawnSync(file, args,
 const ok = (file: string, args: string[]) => spawnSync(file, args, { env: workerEnv(), stdio: 'ignore', windowsHide: true }).status === 0;
 
 function up(args: string[]) {
-  if (option(args, '--override-config') !== undefined) throw new Error('--override-config is this script\'s: start the container with devcontainer up');
+  if (args.some((a) => a === '--override-config' || a.startsWith('--override-config='))) throw new Error('--override-config is this script\'s: start the container with devcontainer up');
   const workspace = resolve(option(args, '--workspace-folder') ?? '.');
   const docker = option(args, '--docker-path') ?? 'docker';
   const engine = isAbsolute(docker) ? docker : program(docker);
