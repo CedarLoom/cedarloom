@@ -1,5 +1,55 @@
 # Changelog
 
+## [0.39.0](https://github.com/CedarLoom/cedarloom/compare/cedarloom-v0.38.0...cedarloom-v0.39.0) (2026-12-14)
+
+
+### ⚠ BREAKING CHANGES
+
+* --agent and the agent field replace --host and host ([#1483](https://github.com/CedarLoom/cedarloom/issues/1483))
+* **watcher:** a conflict worker starts mid-merge, with the conflicted files and hunks in its brief ([#1471](https://github.com/CedarLoom/cedarloom/issues/1471))
+* agent config keys replace host keys ([#1476](https://github.com/CedarLoom/cedarloom/issues/1476))
+* **watcher:** cedarloom start runs the supervisor under launchd or a systemd user unit, so a kill or reboot restarts it ([#1460](https://github.com/CedarLoom/cedarloom/issues/1460))
+* batch 6 of 2026-12-14 (bench replay suite, bench key and splits, nudge, todo holds, OpenCode install, leftover reset stop) ([#1433](https://github.com/CedarLoom/cedarloom/issues/1433))
+* session providers replace runtime adapters ([#1458](https://github.com/CedarLoom/cedarloom/issues/1458))
+* **plugin:** retire report.html and Chart.js, delete dead pipeline modules and trim unused adapters ([#1431](https://github.com/CedarLoom/cedarloom/issues/1431))
+* **backlog,kaizen:** one plan issue per automated run, the owner accepts items before any work ([#1429](https://github.com/CedarLoom/cedarloom/issues/1429))
+* batch 4 of 2026-12-14 (CI waits, bench suggest and init, ready and issue new, schedule spacing, devcontainer cache) ([#1423](https://github.com/CedarLoom/cedarloom/issues/1423))
+
+### Features
+
+* --agent and the agent field replace --host and host ([#1483](https://github.com/CedarLoom/cedarloom/issues/1483)) ([48cad5f](https://github.com/CedarLoom/cedarloom/commit/48cad5f5b40c34f0838499cb66f0b8100f38b084))
+* agent config keys replace host keys ([#1476](https://github.com/CedarLoom/cedarloom/issues/1476)) ([3ca5bd7](https://github.com/CedarLoom/cedarloom/commit/3ca5bd7e960d355201d153b4c3def5a60a5ffcfc))
+* **backlog,kaizen:** one plan issue per automated run, the owner accepts items before any work ([#1429](https://github.com/CedarLoom/cedarloom/issues/1429)) ([202195a](https://github.com/CedarLoom/cedarloom/commit/202195a10b990eaba65e58522fcd5c4074af3d70))
+* batch 4 of 2026-12-14 (CI waits, bench suggest and init, ready and issue new, schedule spacing, devcontainer cache) ([#1423](https://github.com/CedarLoom/cedarloom/issues/1423)) ([b9f97e9](https://github.com/CedarLoom/cedarloom/commit/b9f97e946f9231207cac8ef2e32111091154e073))
+* batch 6 of 2026-12-14 (bench replay suite, bench key and splits, nudge, todo holds, OpenCode install, leftover reset stop) ([#1433](https://github.com/CedarLoom/cedarloom/issues/1433)) ([5e8b6d1](https://github.com/CedarLoom/cedarloom/commit/5e8b6d158795101a6524afac09647b4a0ee6157c))
+* **cli:** cedarloom config schema --json prints every config key with its scopes and security or merging effect ([#1484](https://github.com/CedarLoom/cedarloom/issues/1484)) ([957ef9e](https://github.com/CedarLoom/cedarloom/commit/957ef9ea94b54ec70e2b7f8eb436d860e97b6302))
+* **cli:** watch list --json names each watched repository's clone and whether the watcher would work there ([#1487](https://github.com/CedarLoom/cedarloom/issues/1487)) ([c6281b2](https://github.com/CedarLoom/cedarloom/commit/c6281b208b2a8008d689dc22e6a30050ec7d0c4d))
+* **plugin:** retire report.html and Chart.js, delete dead pipeline modules and trim unused adapters ([#1431](https://github.com/CedarLoom/cedarloom/issues/1431)) ([fce0034](https://github.com/CedarLoom/cedarloom/commit/fce00343e53e5ca557d5d4a6a26671ab7b043f10))
+* **rules:** section 9 is the CedarLoom output style the user settings select, and a rule on Antigravity ([#1389](https://github.com/CedarLoom/cedarloom/issues/1389)) ([3af3966](https://github.com/CedarLoom/cedarloom/commit/3af396678aed487e684acdb46010726e3df3a571))
+* session providers replace runtime adapters ([#1458](https://github.com/CedarLoom/cedarloom/issues/1458)) ([c7fff38](https://github.com/CedarLoom/cedarloom/commit/c7fff385113a96aa85598fbffcb9804d7a57b757))
+* **site:** Pagefind search, the CLI and app docs in the sidebar, underlined prose links ([#1426](https://github.com/CedarLoom/cedarloom/issues/1426)) ([b7280b7](https://github.com/CedarLoom/cedarloom/commit/b7280b78363ffe337267c68cce42ab548e00dcae))
+* **watcher:** a clean pull request with no checks merges by the usual rules ([#1456](https://github.com/CedarLoom/cedarloom/issues/1456)) ([87ae8c5](https://github.com/CedarLoom/cedarloom/commit/87ae8c51d123dd6efd059448c1b72b261eea8a09))
+* **watcher:** a conflict worker starts mid-merge, with the conflicted files and hunks in its brief ([#1471](https://github.com/CedarLoom/cedarloom/issues/1471)) ([d45872d](https://github.com/CedarLoom/cedarloom/commit/d45872dacf38e04cfc07e1441d038299fa7511e6))
+* **watcher:** a red fix worker that finds no code cause asks for one rerun, and the watcher runs it ([#1457](https://github.com/CedarLoom/cedarloom/issues/1457)) ([8e66b7e](https://github.com/CedarLoom/cedarloom/commit/8e66b7ebf0c83475c7083a5323f73fc45f71d163))
+* **watcher:** batch 7 of 2026-12-14: stall by progress, log rotation, pull request lists in the count query, update config check ([#1472](https://github.com/CedarLoom/cedarloom/issues/1472)) ([5aa1750](https://github.com/CedarLoom/cedarloom/commit/5aa1750d8306876d32f4ed8fa9a34dcac31e4682))
+* **watcher:** cedarloom start runs the supervisor under launchd or a systemd user unit, so a kill or reboot restarts it ([#1460](https://github.com/CedarLoom/cedarloom/issues/1460)) ([df8a31d](https://github.com/CedarLoom/cedarloom/commit/df8a31da197b7844915f572b228ef490411fbd94))
+* **watcher:** ownerAsk bypass, set once in the user config, takes a default for every stop of the watcher ([#1425](https://github.com/CedarLoom/cedarloom/issues/1425)) ([bf86009](https://github.com/CedarLoom/cedarloom/commit/bf8600950b20ca30170210676cbdd4e53ef57dc5))
+* **watcher:** the label cl:uncapped from a writer lifts a task's usage caps ([#1474](https://github.com/CedarLoom/cedarloom/issues/1474)) ([c565b3c](https://github.com/CedarLoom/cedarloom/commit/c565b3cb1f1236736fcee46c737287e1d7898862))
+* **watcher:** workers take a default in place of a question as ownerAsk allows ([#1430](https://github.com/CedarLoom/cedarloom/issues/1430)) ([5df9558](https://github.com/CedarLoom/cedarloom/commit/5df9558e60e7ddae0b8d8386ddb184bad9c59ac7))
+
+
+### Bug Fixes
+
+* **adapter:** Orca workers get the worker settings, continue and readable worktree names ([#1432](https://github.com/CedarLoom/cedarloom/issues/1432)) ([bdfeebb](https://github.com/CedarLoom/cedarloom/commit/bdfeebbea43dd06e94b9679e3de4a1481777e0cb))
+* batch 5 of 2026-12-14, review fixes for setup, choices and shared devcontainer images ([#1428](https://github.com/CedarLoom/cedarloom/issues/1428)) ([507aca9](https://github.com/CedarLoom/cedarloom/commit/507aca9864043409897b13dca67e17cac245b842))
+* **cli:** read structured watcher state instead of watcher.log, and lint cli and .github/scripts with Oxlint ([#1434](https://github.com/CedarLoom/cedarloom/issues/1434)) ([0c5af6e](https://github.com/CedarLoom/cedarloom/commit/0c5af6eabbeb79f8bfae11588ac1b51ba1c62fa6))
+* **watcher:** a failed push-only run on the default branch no longer holds merges ([#1462](https://github.com/CedarLoom/cedarloom/issues/1462)) ([bf6751e](https://github.com/CedarLoom/cedarloom/commit/bf6751e98e554dd056f2ebd96cb8d1bbd06f0632))
+
+
+### Performance Improvements
+
+* **watcher:** write polled pull requests to pulls.json and read them in todo ([#1466](https://github.com/CedarLoom/cedarloom/issues/1466)) ([0121fa2](https://github.com/CedarLoom/cedarloom/commit/0121fa2523d069eaeabd83597801b938a7e46e60))
+
 ## [0.38.0](https://github.com/CedarLoom/cedarloom/compare/cedarloom-v0.37.0...cedarloom-v0.38.0) (2026-12-14)
 
 
