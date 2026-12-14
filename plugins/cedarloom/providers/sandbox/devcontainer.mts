@@ -5,8 +5,8 @@
 // of that repository.
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
-import { basename, dirname, isAbsolute, join, posix, relative, resolve, sep } from 'node:path';
+import { mkdirSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
+import { basename, delimiter, dirname, isAbsolute, join, posix, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { BRIEF, git, IMAGE_PREFIX, packagesVolume, program, RESULT, workerEnv } from '../session/plain.mts';
 
@@ -105,8 +105,22 @@ export function contextFiles(dockerfile: string | undefined, context: string) {
 // lines of its build's args, target and inline Dockerfile and its named build contexts that are no folder, which a file the key does
 // not read may set, and its named build contexts that are a folder, absolute, by name.
 type Build = { dockerfile: string | undefined; context: string; settings?: string; contexts?: Record<string, string> };
-// The Compose files of a config, relative to its folder: none for a single-container config.
-const composeFiles = (configFile: string, config: Record<string, unknown>) => [config['dockerComposeFile'] ?? []].flat().map((f) => resolve(dirname(configFile), String(f)));
+// The Compose files of a config, as the dev container CLI finds them: those dockerComposeFile names, relative to the config's folder;
+// for an empty list, the ones COMPOSE_FILE names, else the workspace .env's COMPOSE_FILE, relative to the workspace, else its
+// docker-compose.yml and docker-compose.override.yml where that file is (getDockerComposeFilePaths in
+// https://github.com/devcontainers/cli/blob/v0.90.0/src/spec-configuration/configuration.ts). None for a single-container config.
+const composeFiles = (configFile: string, config: Record<string, unknown>, workspace: string) => {
+  if (!config['dockerComposeFile']) return [];
+  const named = [config['dockerComposeFile']].flat().map(String);
+  if (named.length) return named.map((f) => resolve(dirname(configFile), f));
+  let listed = process.env['COMPOSE_FILE'];
+  if (!listed) try { listed = /^COMPOSE_FILE=(.+)$/m.exec(readFileSync(join(workspace, '.env'), 'utf8'))?.[1]?.trim(); } catch { /* no .env */ }
+  if (listed) return listed.split(delimiter).map((f) => resolve(workspace, f));
+  const override = join(workspace, 'docker-compose.override.yml');
+  let file = false;
+  try { file = statSync(override).isFile(); } catch { /* none */ }
+  return [join(workspace, 'docker-compose.yml'), ...(file ? [override] : [])];
+};
 
 // The build file podman-compose takes for a service that names none: the first of these its context holds, else none, which it
 // refuses (container_to_build_args in https://github.com/containers/podman-compose/blob/v1.5.0/podman_compose.py).
@@ -185,7 +199,7 @@ export function imageKey(configFile: string, config: Record<string, unknown>, wo
   const own = [join(real(workspace), BRIEF), join(real(workspace), RESULT), join(real(dir), '.env')];
   const files = [...new Set([
     ...(realpathSync(dir) === realpathSync(workspace) ? [configFile] : readdirSync(dir, { recursive: true, withFileTypes: true }).filter((f) => f.isFile() && f.name !== '.env').map((f) => join(f.parentPath, f.name))),
-    ...composeFiles(configFile, config),
+    ...composeFiles(configFile, config, workspace),
     ...builds.flatMap(({ dockerfile, context }) => {
       const realContext = real(context);
       return [...(dockerfile === undefined ? [] : [dockerfile]), ...contextFiles(dockerfile, context).filter((f) => !own.includes(join(realContext, relative(context, f))))];
@@ -284,8 +298,7 @@ async function up(args: string[]) {
     const status = build(image);
     if (status) return status;
   } else {
-    const files = composeFiles(configFile, configuration);
-    if (!files.length) throw new Error('dockerComposeFile names no Compose file');
+    const files = composeFiles(configFile, configuration, workspace);
     // The dev container CLI's Compose: the engine's compose command where it has one, else --docker-compose-path or docker-compose.
     const path = option(args, '--docker-compose-path') ?? 'docker-compose';
     const [file, ...pre] = (ok(engine, ['compose', 'version', '--short']) ? [engine, 'compose'] : [isAbsolute(path) ? path : program(path)]) as [string, ...string[]];

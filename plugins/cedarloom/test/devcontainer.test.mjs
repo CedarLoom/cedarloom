@@ -35,6 +35,22 @@ test('devcontainer: two worktrees with the same config and lockfile share a key;
   assert.notEqual(rootKey(), before);
 });
 
+test('devcontainer: an empty dockerComposeFile keys the Compose files the dev container CLI finds: COMPOSE_FILE, else the one the workspace .env names, else docker-compose.yml and its override', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'devcontainer-'));
+  mkdirSync(join(dir, '.devcontainer'));
+  for (const file of ['docker-compose.yml', 'docker-compose.override.yml', 'other.yml']) writeFileSync(join(dir, file), 'services: {}\n');
+  const key = () => imageKey(join(dir, '.devcontainer', 'devcontainer.json'), { dockerComposeFile: [] }, dir);
+  let n = 0;
+  const changes = (file) => { const before = key(); writeFileSync(join(dir, file), `# ${n++}\n`); return key() !== before; };
+  assert.deepEqual(['docker-compose.yml', 'docker-compose.override.yml', 'other.yml'].map(changes), [true, true, false]);
+  writeFileSync(join(dir, '.env'), 'A=1\nCOMPOSE_FILE=other.yml\n');
+  assert.deepEqual(['docker-compose.yml', 'other.yml'].map(changes), [false, true]);
+  const saved = process.env.COMPOSE_FILE;
+  t.after(() => { if (saved === undefined) delete process.env.COMPOSE_FILE; else process.env.COMPOSE_FILE = saved; });
+  process.env.COMPOSE_FILE = 'docker-compose.yml';
+  assert.deepEqual(['docker-compose.yml', 'other.yml'].map(changes), [true, false]);
+});
+
 test('devcontainer: the image repository is a valid name that tells two clones of one name apart', () => {
   const root = mkdtempSync(join(tmpdir(), 'devcontainer-clones-'));
   const clone = (...path) => { const dir = join(root, ...path); mkdirSync(dir, { recursive: true }); initRepo(dir); return dir; };
