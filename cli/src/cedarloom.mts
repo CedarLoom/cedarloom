@@ -2420,7 +2420,6 @@ function compare(): { rows: Row[]; folders: Partial<Record<HostName, string>> } 
   // pattern of it ("-*", "-<prefix>.*"), turns it off and a later "<id>" back on.
   // shortcut: reads opencode.json as plain JSON (no comments, not opencode.jsonc) and IDs only after the folder's entry; parse JSONC if a setup goes unseen.
   const openFile = join(dirname(dirname(userFile())), 'opencode', 'opencode.json');
-  const openAgents = join(dirname(openFile), 'agents');
   const openPlugins = onPath('opencode') ? (readJson(openFile) as { plugins?: unknown } | undefined)?.plugins : undefined;
   const entries = Array.isArray(openPlugins) ? openPlugins : [];
   // A folder entry: a path, a file:// URL, or either as the object form's package; a URL Node cannot convert names no folder.
@@ -2431,7 +2430,7 @@ function compare(): { rows: Row[]; folders: Partial<Record<HostName, string>> } 
   };
   const at = entries.findIndex((e) => { const f = entryFolder(e); return f !== undefined && (readJson(join(f, 'package.json')) as Doc | undefined)?.['name'] === PLUGIN; });
   const openFolder = entryFolder(entries[at]);
-  if (openFolder === undefined) absent('opencode', `git clone --branch stable https://github.com/${SOURCE.split('#')[0]}.git <folder>/cedarloom && mkdir -p ${quoted(openAgents)} && cp <folder>/cedarloom/plugins/${PLUGIN}/opencode/agents/*.md ${quoted(openAgents)}, then add "<folder>/cedarloom/plugins/${PLUGIN}" to plugins in ${openFile}`);
+  if (openFolder === undefined) absent('opencode', `git clone --branch stable https://github.com/${SOURCE.split('#')[0]}.git <folder>/cedarloom && node <folder>/cedarloom/plugins/${PLUGIN}/opencode/install.mts, then add "<folder>/cedarloom/plugins/${PLUGIN}" to plugins in ${openFile}`);
   else {
     installedHosts.push('opencode');
     folders.opencode = openFolder;
@@ -2441,7 +2440,7 @@ function compare(): { rows: Row[]; folders: Partial<Record<HostName, string>> } 
     const version = (readJson(join(openFolder, 'package.json')) as Doc)['version'];
     rows.push(
       compared('opencode', 'installed', true, true, ''),
-      compared('opencode', 'version', latest, typeof version === 'string' ? version : null, versionFix(`git -C ${quoted(openFolder)} pull && cp ${quoted(join(openFolder, 'opencode', 'agents'))}/*.md ${quoted(openAgents)}`)),
+      compared('opencode', 'version', latest, typeof version === 'string' ? version : null, versionFix(`git -C ${quoted(openFolder)} pull && node ${quoted(join(openFolder, 'opencode', 'install.mts'))}`)),
       compared('opencode', 'enabled', true, on, `add "${PLUGIN}" after the last "-" entry that matches it in plugins in ${openFile}`),
     );
   }

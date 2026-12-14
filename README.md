@@ -136,19 +136,18 @@ You type `/` and the name, such as `/spec`. Settings come from `cedarloom.json` 
 
 ### OpenCode
 
-OpenCode 2 loads the plugin folder of a clone of this repository: the skills, the working rules, the model line, the GitHub guard and the away switch. Clone the `stable` branch, add its plugin folder to `plugins` in `~/.config/opencode/opencode.json`, and copy the review agents into OpenCode's agents folder:
+OpenCode 2 loads the plugin folder of a clone of this repository: the skills, the working rules, the model line, the GitHub guard and the away switch. Clone the `stable` branch, install the review agents into OpenCode's agents folder, and add the clone's plugin folder to `plugins` in `~/.config/opencode/opencode.json`:
 
 ```sh
 git clone --branch stable https://github.com/CedarLoom/cedarloom.git <folder>/cedarloom
-mkdir -p ~/.config/opencode/agents
-cp <folder>/cedarloom/plugins/cedarloom/opencode/agents/*.md ~/.config/opencode/agents/
+node <folder>/cedarloom/plugins/cedarloom/opencode/install.mts
 ```
 
 ```json
 { "plugins": ["<folder>/cedarloom/plugins/cedarloom"] }
 ```
 
-After a `git pull`, copy the agents again. You load a skill with `@cedarloom-` and the name, such as `@cedarloom-spec`. Away mode refuses the question tool but not the plan agent ([Hosts](docs/plugins.md#hosts)).
+After each `git pull`, run `install.mts` again to refresh the agents. You load a skill with `@cedarloom-` and the name, such as `@cedarloom-spec`. Away mode refuses the question tool but not the plan agent ([Hosts](docs/plugins.md#hosts)).
 
 ## All commands
 
