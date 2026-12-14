@@ -322,7 +322,7 @@ function configSet(args: string[]): Command {
 }
 
 // The keys of a repository's section, as the loader names them (the plugin's skills/workflow/config.mts).
-const REPO_KEYS = ['models', 'features', 'mode', 'merge', 'sensitivePaths', 'hotFiles', 'trustedAuthors', 'alerts', 'resumeOnReply', 'daysKept', 'readyIssues', 'schedules', 'dispatchWorkflows', 'scoring'];
+const REPO_KEYS = ['models', 'features', 'mode', 'merge', 'sensitivePaths', 'trustedAuthors', 'alerts', 'resumeOnReply', 'daysKept', 'readyIssues', 'schedules', 'dispatchWorkflows', 'scoring'];
 
 // The keys of a repository's watch entry, under watch.repos or an owner's watch.owners.<login>.repos.
 const WATCH_KEYS = ['path', 'priority', 'ownerAsk', 'enabled', 'maxWorkers', 'maxOpenPullRequests', 'areas'];
@@ -367,12 +367,27 @@ const drop = (list: string[], name: string) => { for (let i = list.length - 1; i
 // The key of repo in a section keyed by owner/repo, as it is written there, or repo.
 const keyOf = (doc: Doc, repo: string) => Object.keys(doc).find((k) => same(k, repo)) ?? repo;
 
+// The path a removal takes in doc. A repository name under repos that keyPath ran to the end, because no key of a repository's section
+// followed it, names that repository's key when doc holds no repository of the whole name but holds one of the name up to a dot, with
+// that key: repos.o/r.oldKey removes a key the loader no longer names.
+function removal(doc: Doc, key: string[]): string[] {
+  const [top, name, ...rest] = key;
+  const repos = doc['repos'];
+  if (top !== 'repos' || !name || rest.length || !isObject(repos) || Object.keys(repos).some((k) => same(k, name))) return key;
+  for (const [repo, entry] of Object.entries(repos)) {
+    const last = name.slice(repo.length + 1);
+    if (isObject(entry) && same(name.slice(0, repo.length + 1), `${repo}.`) && Object.hasOwn(entry, last)) return ['repos', repo, last];
+  }
+  return key;
+}
+
 // The user config after the command: a change to the parsed file, without checking it (write does).
 export function edit(doc: Doc, c: Command): Doc {
   if (c.name === 'config set') {
+    const path = c.value === null ? removal(doc, c.key) : c.key;
     let at = doc;
-    for (const key of c.key.slice(0, -1)) at = section(at, key);
-    const last = c.key.at(-1) ?? '';
+    for (const key of path.slice(0, -1)) at = section(at, key);
+    const last = path.at(-1) ?? '';
     if (c.value === null) delete at[last];
     else at[last] = c.value;
     return doc;

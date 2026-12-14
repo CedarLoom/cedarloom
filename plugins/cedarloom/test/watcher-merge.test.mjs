@@ -15,7 +15,8 @@ mkdirSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom'), { recursive: true });
 writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, watch: { repos: { 'o/a': { path: join(root, 'a') } } } }));
 
 // o/a's origin, git@github.com:o/a.git, is the bare repository o/a.git under root, through an ssh command of the global git config that
-// runs git's command there. main and feat/7-x change different files since their fork; main and feat/8-x change the same line.
+// runs git's command there. main and feat/7-x change different files since their fork, and so do main and feat/9-x; main and feat/8-x
+// change the same line.
 const origin = join(root, 'o', 'a.git');
 const ssh = join(root, 'ssh');
 writeFileSync(ssh, `#!/bin/sh\nfor last; do :; done\ncd '${root}' && eval "exec git \${last#git-}"\n`, { mode: 0o755 });
@@ -29,14 +30,17 @@ commit('a.txt', '1\n');
 commit('b.txt', '1\n');
 git(work, 'branch', 'feat/7-x');
 git(work, 'branch', 'feat/8-x');
+git(work, 'branch', 'feat/9-x');
 commit('b.txt', '2\n');
 git(work, 'switch', '--quiet', 'feat/7-x');
 commit('a.txt', '2\n');
 git(work, 'switch', '--quiet', 'feat/8-x');
 commit('b.txt', '3\n');
+git(work, 'switch', '--quiet', 'feat/9-x');
+commit('c.txt', '2\n');
 mkdirSync(origin, { recursive: true });
 git(origin, 'init', '--quiet', '--bare');
-git(work, 'push', '--quiet', origin, 'main', 'feat/7-x', 'feat/8-x');
+git(work, 'push', '--quiet', origin, 'main', 'feat/7-x', 'feat/8-x', 'feat/9-x');
 const tip = (branch) => git(origin, 'rev-parse', `refs/heads/${branch}`);
 const MAIN = tip('main');
 // GitHub's test merge of pull request #10.
@@ -214,7 +218,7 @@ test('watcher reviews: a single owner needs-owner pull request gets no comment, 
 // long enough to merge, GitHub's compare and MAIN's links as given; its log lines and gh calls.
 const gate = (numbers, { files = WORKFLOW, tree = NO_LINKS, base = MAIN } = {}) => {
   const head = tip('feat/7-x'), user = join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), before = readFileSync(user, 'utf8');
-  const heads = { 10: [head, 'feat/7-x'], 11: [tip('feat/8-x'), 'feat/8-x'] };
+  const heads = { 10: [head, 'feat/7-x'], 11: [tip('feat/8-x'), 'feat/8-x'], 12: [tip('feat/9-x'), 'feat/9-x'] };
   writeFileSync(user, JSON.stringify({ ...JSON.parse(before), merge: true }));
   writeFileSync(headFile, `${head}\n`);
   writeFileSync(compared, files);
@@ -247,6 +251,18 @@ test('watcher merge: a file a sensitive link of the default branch leads to, rea
   const truncated = gate([10], { files, tree: '{"truncated":true,"links":[]}' });
   assert.ok(truncated.lines.includes(`o/a#10: not merged, labelled needs-owner: the tree of ${MAIN.slice(0, 7)} is more than GitHub lists`), truncated.lines.join('\n'));
   assert.deepEqual(truncated.gh.filter((c) => c.startsWith('pr merge')), []);
+});
+
+test('watcher merge: stale base: a green head behind the default branch gets it merged in and waits, and one that holds it merges', () => {
+  const files = '[{"filename":"a.txt","status":"modified","additions":1,"patch":"@@ -1 +1 @@\\n-1\\n+2"}]';
+  const behind = tip('feat/9-x');
+  const { lines, gh } = gate([12], { files });
+  const pushed = tip('feat/9-x');
+  assert.deepEqual(git(origin, 'rev-list', '--parents', '-n', '1', pushed).split(' ').slice(1), [behind, MAIN]);
+  assert.ok(lines.includes(`o/a#12: wait: main moved to ${MAIN.slice(0, 7)}, merged it in as ${pushed.slice(0, 7)}, merges once that head is green`), lines.join('\n'));
+  assert.deepEqual(gh.filter((c) => c.startsWith('pr merge') || c.startsWith('api repos/o/a/pulls/12 ')), []);
+  // feat/7-x holds main since the conflict follow-up above merged it in.
+  assert.ok(gate([10], { files }).lines.some((l) => l.startsWith('o/a#10: merged ')));
 });
 
 test('watcher merge: after a merge, no other pull request of the repository is judged in the same poll, as its base moved', () => {
