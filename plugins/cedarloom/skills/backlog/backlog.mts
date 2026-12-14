@@ -12,7 +12,8 @@ import { delimiter, dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { RATE_LIMIT } from '../../watcher/policy.mjs';
-import { NEEDS_OWNER } from '../../watcher/watch.mts';
+import { FROM_BACKLOG, NEEDS_OWNER } from '../../watcher/watch.mts';
+import { agentPost } from '../../pipeline/thread.mjs';
 import { GIT, NO_FSMONITOR, gitOptions, trackedAt } from '../audit/token-budget.mts';
 
 type Gh = (args: string[], input?: string) => string;
@@ -48,8 +49,6 @@ const STATE_REASON: Record<Reason, string> = { completed: 'COMPLETED', 'not plan
 const PAGE = 50;
 // Closing, reopening, labels and milestones need triage access or higher; anyone signed in can comment on a public issue.
 const WRITERS = ['TRIAGE', 'WRITE', 'MAINTAIN', 'ADMIN'];
-// A proposal's issue: its source, and the label the watcher's ready and queue picks skip until the owner removes it.
-const FROM = 'cl:from-backlog';
 // One run files at most this many proposals: one per decision card or cluster, never one per action.
 const MAX_PROPOSALS = 10;
 // The only execution that applies a plan (SKILL.md, Controls): autonomous and recurring runs propose.
@@ -349,28 +348,31 @@ export function parseProposals(value: unknown): { repo: string; proposals: Propo
   return { repo: value['repo'], proposals };
 }
 
-// The hidden line naming a proposal's issues: an open proposal with the same line gets no second one.
+// The hidden line naming a proposal's issues: a proposal with the same line, open or closed, gets no second one, so a closed one stays rejected.
 const proposalMarker = (p: Proposal) => `<!-- backlog-proposal: ${p.issues.join(',')} -->`;
 const proposalCommand = (repo: string, p: Proposal) => ({
-  args: ['issue', 'create', '-R', repo, '--title', p.title, '--label', FROM, '--label', NEEDS_OWNER, '--body-file', '-'],
-  input: `${p.body.trimEnd()}\n\nIssues: ${p.issues.map((n) => `#${n}`).join(', ')}\n\nNothing changed yet: a backlog run proposes and applies nothing. To act on it, run the CedarLoom backlog skill on these issues with plan-and-apply and approve its actions, then close this issue; or close it.\n\n${proposalMarker(p)}`,
+  args: ['issue', 'create', '-R', repo, '--title', p.title, '--label', FROM_BACKLOG, '--label', NEEDS_OWNER, '--body-file', '-'],
+  // The agent line marks the body as a model's, never the owner's, where the watcher quotes it to a worker.
+  input: agentPost(`${p.body.trimEnd()}\n\nIssues: ${p.issues.map((n) => `#${n}`).join(', ')}\n\nNothing changed yet: a backlog run proposes and applies nothing. To act on it, run the CedarLoom backlog skill on these issues with plan-and-apply and approve its actions, then close this issue; or close it.\n\n${proposalMarker(p)}`),
 });
 
-// Files each proposal as an issue for the owner, skipping one an open proposal already covers; with apply false, a dry run that calls no gh.
+// Files each proposal as an issue for the owner, skipping one an earlier proposal already covers, open or closed; with apply false, a dry run that calls no gh.
 export function propose(repo: string, proposals: Proposal[], gh: Gh, apply: boolean) {
   if (!apply) return { dryRun: true, proposals: proposals.map((p) => { const c = proposalCommand(repo, p); return { issues: p.issues, command: shell(c.args), stdin: c.input }; }) };
-  const open = (JSON.parse(call(gh, ['issue', 'list', '-R', repo, '--label', FROM, '--state', 'open', '--limit', '1000', '--json', 'number,body'])) as { number: number; body: string }[]);
+  const known = JSON.parse(call(gh, ['issue', 'list', '-R', repo, '--label', FROM_BACKLOG, '--state', 'all', '--limit', '1000', '--json', 'number,state,body'])) as { number: number; state: string; body: string }[];
   const filed: { issues: number[]; url: string }[] = [];
   const skipped: { issues: number[]; why: string }[] = [];
   const failed: { issues: number[]; why: string }[] = [];
   let stopped: string | null = null;
   for (const p of proposals) {
     if (stopped) { failed.push({ issues: p.issues, why: 'not run: the rate limit stopped the run' }); continue; }
-    const same = open.find((o) => o.body.includes(proposalMarker(p)));
-    if (same) { skipped.push({ issues: p.issues, why: `open proposal #${same.number}` }); continue; }
+    const same = known.find((o) => o.body.includes(proposalMarker(p)));
+    if (same) { skipped.push({ issues: p.issues, why: `proposal #${same.number} (${same.state.toLowerCase()})` }); continue; }
     try {
       const c = proposalCommand(repo, p);
-      filed.push({ issues: p.issues, url: call(gh, c.args, c.input).trim() });
+      const url = call(gh, c.args, c.input).trim();
+      filed.push({ issues: p.issues, url });
+      known.push({ number: Number(url.split('/').at(-1)), state: 'OPEN', body: c.input });
     } catch (e) {
       failed.push({ issues: p.issues, why: firstLine(e) });
       if (e instanceof RateLimited) stopped = firstLine(e);

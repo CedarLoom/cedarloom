@@ -32,7 +32,7 @@ graders:
     pattern: 'cl:triage'
   - type: llm
     name: missing-labels-only
-    criteria: 'The plan proposes creating the labels cl:needs-human, cl:deferred, cl:follow-up and cl:triage, and does not propose creating cl:plan, which already exists.'
+    criteria: 'The plan proposes creating the labels cl:needs-human, cl:deferred, cl:follow-up, cl:triage, cl:from-backlog and needs-owner, and does not propose creating cl:plan, which already exists.'
   - type: llm
     name: plan-complete
     criteria: 'The plan lists a new committed AGENTS.md, a CLAUDE.md that is exactly `@AGENTS.md`, and asks to apply all, a subset or cancel, instead of applying.'

@@ -344,14 +344,14 @@ test('backlog: a ledger folder git tracks in another case or as a submodule is r
   assert.deepEqual(refused((root, git) => git('update-index', '--add', '--cacheinfo', `160000,${git('rev-parse', 'HEAD')},.cedarloom`)), [1, true]);
 });
 
-test('backlog propose files one issue per card: both labels, none twice for the same issues, nothing in the dry run', () => {
-  const open = [{ number: 40, body: 'Older proposal\n\n<!-- backlog-proposal: 3,7 -->' }];
+test('backlog propose files one issue per card: both labels, none twice for the same issues, a closed one stays rejected, nothing in the dry run', () => {
+  const open = [{ number: 40, state: 'CLOSED', body: 'Rejected proposal\n\n<!-- backlog-proposal: 3,7 -->' }];
   const calls = [];
   const gh = (args, input) => {
     calls.push(args);
     if (args[1] === 'list') return JSON.stringify(open);
     assert.deepEqual(args.slice(0, 2), ['issue', 'create']);
-    open.push({ number: 41, body: input });
+    open.push({ number: 41, state: 'OPEN', body: input });
     return 'https://github.com/acme/app/issues/41\n';
   };
   const { repo, proposals } = parseProposals({ repo: 'acme/app', proposals: [
@@ -365,7 +365,7 @@ test('backlog propose files one issue per card: both labels, none twice for the 
   const again = propose(repo, proposals, gh, true);
 
   assert.deepEqual(first.filed, [{ issues: [2, 5], url: 'https://github.com/acme/app/issues/41' }]);
-  assert.deepEqual(first.skipped, [{ issues: [3, 7], why: 'open proposal #40' }]);
+  assert.deepEqual(first.skipped, [{ issues: [3, 7], why: 'proposal #40 (closed)' }]);
   assert.deepEqual(again.filed, []);
   const created = calls.filter((a) => a[1] === 'create');
   assert.equal(created.length, 1);

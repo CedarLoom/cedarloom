@@ -14,7 +14,7 @@ The state of a cleanup, so an interrupted or compacted run resumes without askin
 
 `ledger.json` holds:
 
-- `settings`: scope, depth, interaction, execution (`bl apply --apply` reads it), and `delegations` (each a category of decisions the user handed over, its limits and when).
+- `settings`: scope, depth, interaction, execution (`audit-only`, `plan-and-apply`, `autonomous` or `recurring`, exactly; `bl apply --apply` reads it), and `delegations` (each a category of decisions the user handed over, its limits and when).
 - `coverage`: per issue number `pending`, `reviewed`, `excluded` or `blocked`, with the reason; per component path `inspected` or not.
 - `verdicts`: per issue number `status` from [verify.md](verify.md), `evidence` and `confidence`.
 - `graph`: the edges from [graph.md](graph.md), each `from`, `to`, `type` and evidence.
