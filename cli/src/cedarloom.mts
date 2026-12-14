@@ -1365,28 +1365,66 @@ function watchList(json: boolean) {
   for (const r of repos) console.log(`${r.repo.padEnd(width)}  merge ${r.merge ? 'on' : 'off'}${r.paused ? '  paused' : ''}`);
 }
 
-type CheckRun = { name?: string; workflowName?: string; context?: string; status?: string; conclusion?: string; state?: string; startedAt?: string; completedAt?: string; detailsUrl?: string };
+// run and head, from GraphQL only: the check's GitHub Actions run and that run's head repository, where GitHub names the run's branch.
+type CheckRun = { name?: string; workflowName?: string; context?: string; status?: string; conclusion?: string; state?: string; startedAt?: string; completedAt?: string; detailsUrl?: string; run?: number; head?: string };
 type Pr = { number: number; state: string; isDraft: boolean; isCrossRepository: boolean; headRefName: string; baseRefName: string; labels: { name: string }[]; mergeStateStatus: string; reviewDecision: string; statusCheckRollup: CheckRun[]; headRefOid: string };
 const PR_FIELDS = 'number,state,isDraft,isCrossRepository,headRefName,baseRefName,labels,mergeStateStatus,reviewDecision,statusCheckRollup,headRefOid';
+// The fields of PR_FIELDS in GraphQL, each check run with its run id and its run's head repository. A page of 50 pull requests with
+// 50 labels and 100 checks each keeps a query of 50 repositories within GitHub's 500,000 nodes.
+const PR_GRAPHQL = 'number state isDraft isCrossRepository headRefName baseRefName mergeStateStatus reviewDecision headRefOid labels(first: 50) { nodes { name } } commits(last: 1) { nodes { commit { statusCheckRollup { contexts(first: 100) { nodes { ... on CheckRun { name status conclusion startedAt completedAt detailsUrl checkSuite { workflowRun { databaseId workflow { name } } branch { repository { nameWithOwner } } } } ... on StatusContext { context state createdAt } } } } } } }';
+type Context = { name?: string; status?: string; conclusion?: string | null; startedAt?: string | null; completedAt?: string | null; detailsUrl?: string | null; checkSuite?: { workflowRun: { databaseId: number; workflow: { name: string } } | null; branch: { repository: { nameWithOwner: string } } | null } | null; context?: string; state?: string; createdAt?: string };
+type PrNode = Omit<Pr, 'labels' | 'reviewDecision' | 'statusCheckRollup'> & { labels: { nodes: { name: string }[] }; reviewDecision: string | null; commits: { nodes: { commit: { statusCheckRollup: { contexts: { nodes: Context[] } } | null } }[] } };
+type PrPage = { nodes: PrNode[]; pageInfo: { hasNextPage: boolean; endCursor: string | null } };
+// A pull request of the query as gh prints PR_FIELDS.
+const prFrom = ({ labels, reviewDecision, commits, ...pr }: PrNode): Pr => ({
+  ...pr, labels: labels.nodes, reviewDecision: reviewDecision ?? '',
+  statusCheckRollup: (commits.nodes[0]?.commit.statusCheckRollup?.contexts.nodes ?? []).map((c): CheckRun => (c.context !== undefined ? { context: c.context, state: c.state ?? '', startedAt: c.createdAt ?? '' } : {
+    name: c.name ?? '', workflowName: c.checkSuite?.workflowRun?.workflow.name ?? '', status: c.status ?? '', conclusion: c.conclusion ?? '', startedAt: c.startedAt ?? '', completedAt: c.completedAt ?? '', detailsUrl: c.detailsUrl ?? '',
+    ...(c.checkSuite?.workflowRun ? { run: c.checkSuite.workflowRun.databaseId } : {}), ...(c.checkSuite?.branch ? { head: c.checkSuite.branch.repository.nameWithOwner } : {}),
+  })),
+});
 // Pull requests by owner/repo#number: the listing's, or the one the script checks, read once per run.
 const prs = new Map<string, Pr>();
 let listedPrs: string[] | undefined;
+// The open pull requests of the watched repositories, newest first, in their order: one GraphQL query per 50 repositories and page,
+// as the watcher's readHeads reads them. A repository whose page is not read is left out with a warning.
 function openPrs(): string[] {
   if (listedPrs) return listedPrs;
   // Read before the cache is set: a failure reaches each kind that lists pull requests.
   const repos = watchedRepos();
-  listedPrs = [];
-  for (const repo of repos) {
-    try {
-      const listed = JSON.parse(gh('pr', 'list', '-R', repo, '--state', 'open', '--limit', '200', '--json', PR_FIELDS)) as Pr[];
-      // shortcut: the newest 200 open pull requests only, as the watcher reads them; page through gh api once a repository has more.
-      if (listed.length === 200) warn(`${repo}: only the newest 200 open pull requests are read`);
-      for (const pr of listed) {
-        prs.set(`${repo}#${pr.number}`, pr);
-        listedPrs.push(`${repo}#${pr.number}`);
-      }
-    } catch (e) { warn(`${repo}: pull requests not read: ${(e as Error).message}`); }
+  const found = new Map(repos.map((r): [string, Pr[]] => [r, []]));
+  // Each round reads the next page of each repository whose last page was full, up to 200 pull requests each.
+  let due = repos.map((r): [string, string | null] => [r, null]);
+  for (let round = 0; round < 4 && due.length; round += 1) {
+    const next: typeof due = [];
+    for (let i = 0; i < due.length; i += 50) {
+      const part = due.slice(i, i + 50);
+      const query = `query { ${part.map(([repo, after], j) => {
+        const [owner = '', name = ''] = repo.split('/');
+        return `r${j}: repository(owner: ${JSON.stringify(owner)}, name: ${JSON.stringify(name)}) { pullRequests(states: OPEN, first: 50, orderBy: { field: CREATED_AT, direction: DESC }${after ? `, after: ${JSON.stringify(after)}` : ''}) { nodes { ${PR_GRAPHQL} } pageInfo { hasNextPage endCursor } } }`;
+      }).join(' ')} }`;
+      // gh prints the data of the repositories it read when another one fails (a repository gone, say).
+      const out = run('gh', ['api', 'graphql', '-f', `query=${query}`], GH_LIMITS);
+      let data: Record<string, { pullRequests?: PrPage } | null> | undefined;
+      try { data = (JSON.parse(out.stdout) as { data?: typeof data }).data; } catch { /* named below */ }
+      part.forEach(([repo], j) => {
+        const page = data?.[`r${j}`]?.pullRequests;
+        if (!page) {
+          found.delete(repo);
+          return warn(`${repo}: pull requests not read: ${out.stderr.split('\n')[0] || `exit status ${out.status}`}`);
+        }
+        found.get(repo)?.push(...page.nodes.map(prFrom));
+        if (page.pageInfo.hasNextPage) next.push([repo, page.pageInfo.endCursor]);
+      });
+    }
+    due = next;
   }
+  // shortcut: the newest 200 open pull requests only, as the watcher reads them; read on once a repository has more.
+  for (const [repo] of due) warn(`${repo}: only the newest 200 open pull requests are read`);
+  listedPrs = [...found].flatMap(([repo, list]) => list.map((pr) => {
+    prs.set(`${repo}#${pr.number}`, pr);
+    return `${repo}#${pr.number}`;
+  }));
   return listedPrs;
 }
 // The head repository of each run, by run id, as run-heads.json in the watcher's state folder keeps it with the time it was read:
@@ -1414,27 +1452,29 @@ function keepHeads(heads: Map<number, RunHead>) {
 }
 // The checks of rollup that repo's own GitHub Actions runs report, as the watcher reads them (ownChecks in the plugin's
 // watcher/merge.mjs): a fork pull request's runs at the same commit are left out; a run whose head repository cannot be read counts as
-// pending, and an Actions check that names no run stays as GitHub reports it.
+// pending, and an Actions check that names no run stays as GitHub reports it. The head comes with the check (GraphQL), else from
+// run-heads.json, else from GitHub's run; a new one goes into run-heads.json, so todo --check reads none again.
 function ownChecks(repo: string, rollup: CheckRun[]): CheckRun[] {
   const heads = knownHeads();
-  let read = false;
+  let added = false;
   const own = rollup.flatMap((c) => {
     if (!c.workflowName) return [c];
-    const id = Number(/\/actions\/runs\/(\d+)\//.exec(c.detailsUrl ?? '')?.[1] ?? NaN);
+    const id = c.run ?? Number(/\/actions\/runs\/(\d+)\//.exec(c.detailsUrl ?? '')?.[1] ?? NaN);
     if (!(id > 0)) return [c];
-    let head = heads.get(id)?.repo;
+    let head = c.head ?? heads.get(id)?.repo;
     if (head === undefined) {
       const out = run('gh', ['api', `repos/${repo}/actions/runs/${id}`, '--jq', '.head_repository.full_name // ""'], GH_LIMITS);
-      if (out.status === 0) {
-        heads.set(id, { repo: head = out.stdout.trim(), at: new Date().toISOString() });
-        read = true;
-      }
+      if (out.status === 0) head = out.stdout.trim();
     }
     if (head === undefined) return [{ ...c, status: 'IN_PROGRESS', conclusion: '' }];
+    if (!heads.has(id)) {
+      heads.set(id, { repo: head, at: new Date().toISOString() });
+      added = true;
+    }
     return same(head, repo) ? [c] : [];
   });
   // A failed write costs the next run its reads again, not this one its steps.
-  if (read) try { keepHeads(heads); } catch (e) { console.error(`warning: ${runHeadsFile()}: not written: ${(e as Error).message}`); }
+  if (added) try { keepHeads(heads); } catch (e) { console.error(`warning: ${runHeadsFile()}: not written: ${(e as Error).message}`); }
   return own;
 }
 // The pull requests whose checks are repo's own already (ownChecks); a fork's own runs have the fork as head, so its checks stay.
@@ -1446,7 +1486,7 @@ function prOf(target: string): [string, number, Pr] {
   let pr = prs.get(target);
   if (!pr) prs.set(target, pr = JSON.parse(gh('pr', 'view', String(n), '-R', repo, '--json', PR_FIELDS)) as Pr);
   if (!owned.has(pr) && !pr.isCrossRepository) {
-    // gh pr list reads the first 100 checks only, gh pr view all of them.
+    // The listing reads the first 100 checks only, gh pr view all of them.
     const rollup = pr.statusCheckRollup.length < 100 ? pr.statusCheckRollup : (JSON.parse(gh('pr', 'view', String(n), '-R', repo, '--json', 'statusCheckRollup')) as Pick<Pr, 'statusCheckRollup'>).statusCheckRollup;
     pr.statusCheckRollup = ownChecks(repo, rollup);
     owned.add(pr);

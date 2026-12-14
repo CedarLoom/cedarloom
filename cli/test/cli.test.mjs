@@ -312,6 +312,26 @@ test('cli: update names a worker or scheduled run that runs or waits for an answ
   assert.deepEqual(inProgress([job('a', 'running'), job('b', 'needs-you'), job('c', 'stopped'), job('d', 'out of time'), job('e', 'ended')]).map((j) => j.job), ['a', 'b']);
 });
 
+// The sh case line of a gh whose GraphQL query (api graphql -f) answers each repository it names with its open pull requests in open
+// (by owner/repo, as gh pr view prints them) on one page, each check's run with its head repository in heads (by run id) as its branch.
+function graphqlCase(bin, open, heads) {
+  writeFileSync(join(bin, 'graphql.mjs'), `const open = ${JSON.stringify(open)}, heads = ${JSON.stringify(heads)};
+const query = process.argv.find((a) => a.startsWith('query=')) ?? '';
+const context = ({ workflowName, ...c }) => {
+  if (c.context) return c;
+  const run = Number(/runs\\/(\\d+)\\//.exec(c.detailsUrl ?? '')?.[1]);
+  return { ...c, checkSuite: { workflowRun: { databaseId: run, workflow: { name: workflowName } }, branch: heads[run] ? { repository: { nameWithOwner: heads[run] } } : null } };
+};
+const node = ({ labels, statusCheckRollup, ...pr }) => ({ ...pr, labels: { nodes: labels }, commits: { nodes: [{ commit: { statusCheckRollup: { contexts: { nodes: statusCheckRollup.map(context) } } } }] } });
+const data = {};
+for (const [, alias, owner, name] of query.matchAll(/(r\\d+): repository\\(owner: "([^"]+)", name: "([^"]+)"/g)) {
+  data[alias] = { pullRequests: { nodes: (open[owner + '/' + name] ?? []).map(node), pageInfo: { hasNextPage: false, endCursor: null } } };
+}
+console.log(JSON.stringify({ data }));
+`);
+  return `"api graphql -f") exec '${process.execPath}' '${join(bin, 'graphql.mjs')}' "$@";;`;
+}
+
 test('cli: todo lists the open owner steps, and its script checks each again, asks, reports a failure and goes on', () => {
   const { home, cli } = setup(JSON.stringify({ watch: { repos: { 'o/r': { path: '/tmp/o-r' } } } }));
   const bin = join(home, 'bin');
@@ -322,14 +342,12 @@ test('cli: todo lists the open owner steps, and its script checks each again, as
   const pr = (n, mergeStateStatus, state = 'OPEN') => ({ number: n, state, isDraft: false, isCrossRepository: false, headRefName: 'b', labels: [{ name: 'needs-owner' }], mergeStateStatus, statusCheckRollup: rollup, headRefOid: 'abc' });
   writeFileSync(join(bin, 'gh'), `#!/bin/sh
 [ -e '${home}/offline' ] && exit 1
-case "$1 $2" in
-  "api user") echo me;;
-  "api repos/CedarLoom/cedarloom/releases/latest") echo cedarloom-v0.0.0;;
-  "api repos/o/r/actions/runs/13") echo fork/r;;
-  "api repos/o/r/actions/runs/"*) echo o/r;;
-  "pr list") echo '${JSON.stringify([pr(1, 'CLEAN'), pr(2, 'DIRTY')])}';;
-  "pr view") if [ "$3" = 2 ]; then if [ -e '${home}/merged' ]; then echo '${JSON.stringify(pr(2, 'UNKNOWN', 'CLOSED'))}'; else echo '${JSON.stringify(pr(2, 'DIRTY'))}'; fi; elif [ -e '${home}/merged' ]; then echo '${JSON.stringify(pr(1, 'UNKNOWN', 'MERGED'))}'; else echo '${JSON.stringify(pr(1, 'CLEAN'))}'; fi;;
-  "pr merge") echo "$@" > '${home}/merge'; exit 1;;
+case "$1 $2 $3" in
+  "api user "*) echo me;;
+  "api repos/CedarLoom/cedarloom/releases/latest "*) echo cedarloom-v0.0.0;;
+  ${graphqlCase(bin, { 'o/r': [pr(1, 'CLEAN'), pr(2, 'DIRTY')] }, { 11: 'o/r', 12: 'o/r', 13: 'fork/r' })}
+  "pr view "*) if [ "$3" = 2 ]; then if [ -e '${home}/merged' ]; then echo '${JSON.stringify(pr(2, 'UNKNOWN', 'CLOSED'))}'; else echo '${JSON.stringify(pr(2, 'DIRTY'))}'; fi; elif [ -e '${home}/merged' ]; then echo '${JSON.stringify(pr(1, 'UNKNOWN', 'MERGED'))}'; else echo '${JSON.stringify(pr(1, 'CLEAN'))}'; fi;;
+  "pr merge "*) echo "$@" > '${home}/merge'; exit 1;;
   *) exit 1;;
 esac
 `, { mode: 0o755 });
@@ -389,8 +407,8 @@ test('cli: todo names the unmet ruleset rule and the unresolved review threads o
   // The ruleset requires thread resolution and no approving review; two pages of review threads hold 5 unresolved ones.
   writeFileSync(join(bin, 'gh'), `#!/bin/sh
 case "$1 $2 $3" in
-  "pr list "*) echo '${JSON.stringify([pr])}';;
-  "api graphql "*) printf '3\\n2\\n';;
+  ${graphqlCase(bin, { 'o/r': [pr] }, {})}
+  "api graphql --paginate") printf '3\\n2\\n';;
   "api --paginate repos/o/r/rules/branches/main") echo '{"type":"pull_request","parameters":{"required_approving_review_count":0,"required_review_thread_resolution":true}}'; echo '{"type":"deletion"}';;
   *) exit 1;;
 esac
@@ -405,15 +423,32 @@ test('cli: todo keeps each run\'s head repository in run-heads.json, so a run Gi
   mkdirSync(bin);
   const pr = { number: 1, state: 'OPEN', isDraft: false, isCrossRepository: false, headRefName: 'b', baseRefName: 'main', labels: [{ name: 'needs-owner' }], mergeStateStatus: 'CLEAN', reviewDecision: '', statusCheckRollup: [{ name: 'ci', workflowName: 'w', status: 'COMPLETED', conclusion: 'SUCCESS', detailsUrl: 'https://github.com/o/r/actions/runs/21/job/1' }], headRefOid: 'abc' };
   writeFileSync(join(bin, 'gh'), `#!/bin/sh
-case "$1 $2" in
-  "pr list") echo '${JSON.stringify([pr])}';;
-  "api repos/o/r/actions/runs/21") [ -e '${home}/asked' ] && exit 1; touch '${home}/asked'; echo o/r;;
+case "$1 $2 $3" in
+  ${graphqlCase(bin, { 'o/r': [pr] }, {})}
+  "api repos/o/r/actions/runs/21 "*) [ -e '${home}/asked' ] && exit 1; touch '${home}/asked'; echo o/r;;
   *) exit 1;;
 esac
 `, { mode: 0o755 });
+  // GraphQL names no branch of the run, so its head repository is read once from GitHub.
   const merges = () => JSON.parse(cli.env({ PATH: `${bin}:/usr/bin:/bin` })('todo', '--json').stdout).steps.filter((s) => s.kind === 'merge').map((s) => s.target);
   assert.deepEqual(merges(), ['o/r#1']);
   assert.deepEqual(merges(), ['o/r#1']);
+});
+
+test('cli: todo reads the open pull requests of all watched repositories in one GraphQL query, and its steps keep the repository order', () => {
+  const { home, cli } = setup(JSON.stringify({ watch: { repos: { 'o/b': { path: '/tmp/o-b' }, 'o/a': { path: '/tmp/o-a' } } } }));
+  const bin = join(home, 'bin');
+  mkdirSync(bin);
+  const pr = (repo, n, mergeStateStatus) => ({ number: n, state: 'OPEN', isDraft: false, isCrossRepository: false, headRefName: 'b', baseRefName: 'main', labels: [{ name: 'needs-owner' }], mergeStateStatus, reviewDecision: null, statusCheckRollup: [{ name: 'ci', workflowName: 'w', status: 'COMPLETED', conclusion: 'SUCCESS', detailsUrl: `https://github.com/${repo}/actions/runs/${n}/job/1` }], headRefOid: 'abc' });
+  // Each run's head repository comes with the query: gh answers no REST call.
+  writeFileSync(join(bin, 'gh'), `#!/bin/sh
+case "$1 $2 $3" in
+  ${graphqlCase(bin, { 'o/a': [pr('o/a', 1, 'CLEAN'), pr('o/a', 2, 'DIRTY')], 'o/b': [pr('o/b', 3, 'CLEAN'), pr('o/b', 4, 'DIRTY')] }, { 1: 'o/a', 2: 'o/a', 3: 'o/b', 4: 'o/b' })}
+  *) exit 1;;
+esac
+`, { mode: 0o755 });
+  const steps = JSON.parse(cli.env({ PATH: `${bin}:/usr/bin:/bin` })('todo', '--json').stdout).steps.filter((s) => s.target);
+  assert.deepEqual(steps.map((s) => [s.kind, s.target]), [['merge', 'o/b#3'], ['merge', 'o/a#1'], ['needs-owner', 'o/b#4'], ['needs-owner', 'o/a#2']]);
 });
 
 test('cli: overview joins the watcher\'s jobs and log with the watched repositories\' pull requests, and fits 80 columns before the URL', () => {
