@@ -1,10 +1,12 @@
 // The watcher's daily cleanup (docs/watcher-scheduled.md#daily-cleanup), without gh or the session provider: which ended worker goes, which local branch
 // of a merged pull request goes, which agent worktree goes, which job folder no jobs.json record lists, which dependency folders of
 // a kept worker, which worker containers and which old session scratch folders go, and when the next run is due. It never deletes work that only this machine holds.
-import { type Dirent, existsSync, lstatSync, readdirSync, readFileSync, realpathSync, rmSync, statSync } from 'node:fs';
+import { type Dirent, existsSync, lstatSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, isAbsolute, join, resolve, sep } from 'node:path';
 import type { Containers } from '../providers/session/plain.mts';
+import { dropParts } from './log.mts';
 import { BRANCH } from './policy.mjs';
+import { grouped, read, rows } from './tasks.mts';
 
 type Git = (...args: string[]) => string;
 type Merged = { number: number; headRefOid: string };
@@ -296,4 +298,34 @@ export function nextCleanup(last: number, time: string): number {
   next.setHours(hours, minutes, 0, 0);
   if (next.getTime() <= last) next.setDate(next.getDate() + 1);
   return next.getTime();
+}
+
+// The watcher's records past watch.logDays (cutoff, an ISO time) go: the log parts moved before it, the lines of sessions.jsonl in
+// state written before it, and the events of each task in dir's tasks.jsonl whose newest event is older. A session line without a
+// time stays. Each file is written whole through a rename. Returns what went, by file, for the log.
+// shortcut: a session line a hook appends between the read and the rename is lost; take a lock both sides honor if that matters.
+export function retain(dir: string, state: string, cutoff: string): string[] {
+  const done: string[] = [];
+  const parts = dropParts(dir, cutoff);
+  if (parts.length) done.push(`${parts.length} log parts`);
+  const old = (at: unknown) => typeof at === 'string' && Date.parse(at) < Date.parse(cutoff);
+  const rewrite = (file: string, lines: unknown[]) => {
+    writeFileSync(`${file}.tmp`, lines.map((l) => `${JSON.stringify(l)}\n`).join(''), { mode: 0o600 });
+    renameSync(`${file}.tmp`, file);
+  };
+  const tasks = join(dir, 'tasks.jsonl');
+  const events = read(tasks);
+  const stale = new Set(grouped(events.toSorted((a, b) => Date.parse(a.at) - Date.parse(b.at))).filter((es) => old(es.at(-1)?.at)).flat());
+  if (stale.size) {
+    rewrite(tasks, events.filter((e) => !stale.has(e)));
+    done.push(`${stale.size} task events`);
+  }
+  const sessions = join(state, 'sessions.jsonl');
+  const lines = rows<{ at: string }>(sessions);
+  const kept = lines.filter((l) => !old(l.at));
+  if (kept.length < lines.length) {
+    rewrite(sessions, kept);
+    done.push(`${lines.length - kept.length} session lines`);
+  }
+  return done;
 }

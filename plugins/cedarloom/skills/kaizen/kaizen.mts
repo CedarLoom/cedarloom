@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { hookSettings, LOGIN, REPO_NAME } from '../workflow/config.mts';
-import { holds } from '../../watcher/log.mts';
+import { holds, readLog } from '../../watcher/log.mts';
 import { firstTry, fold, medians, read, score, since, tasksFile, total, type Task } from '../../watcher/tasks.mts';
 
 const HOUR = 3_600_000;
@@ -130,8 +130,7 @@ function main(args: string[]) {
   let out: unknown;
   if (values.rows) out = rows(tasks, all, from, until);
   else {
-    let log = '';
-    try { log = readFileSync(join(dirname(file), 'watcher.log'), 'utf8'); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; }
+    const log = readLog(dirname(file), from);
     // A held start's key names its repository as its first owner/repo word: owner/repo#n, queue owner/repo#n, owner/repo ready issues.
     const held = holds(log).filter((h) => inScope(/(?:^|\s)([^\s#]+\/[^\s#]+)/.exec(h.key)?.[1] ?? ''));
     out = by ? periods(from, until, by).map(([a, b]) => measures(tasks, held, a, b)) : measures(tasks, held, from, until);

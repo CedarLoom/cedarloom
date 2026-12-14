@@ -22,11 +22,15 @@ writeFileSync(join(root, 'state', 'cedarloom', 'watcher', 'run-heads.json'), JSO
 const bin = join(root, 'bin');
 mkdirSync(bin);
 const calls = join(root, 'gh.log');
-const head = (count) => `{"pullRequests":{"totalCount":${count}},"defaultBranchRef":{"target":{"oid":"${'d'.repeat(40)}","statusCheckRollup":{"state":"SUCCESS"}}}}`;
+const head = (count, nodes) => `{"pullRequests":{"totalCount":${count}${nodes ? `,"nodes":${JSON.stringify(nodes)}` : ''}},"defaultBranchRef":{"target":{"oid":"${'d'.repeat(40)}","statusCheckRollup":{"state":"SUCCESS"}}}}`;
+// The count query after one that counted them lists them: o/busy its 2, o/full 11, as many as it asks for.
+const node = (repo, n) => ({ number: n, url: `https://github.com/${repo}/pull/${n}`, title: 'x', author: { kind: 'User', login: 'other' }, headRefName: `b-${n}`, headRefOid: 'c'.repeat(40), baseRefName: 'main', isDraft: true, isCrossRepository: false, labels: { nodes: [] }, mergeable: 'MERGEABLE', mergeStateStatus: 'DRAFT', reviewDecision: null, createdAt: '2026-12-13T00:00:00Z', updatedAt: '2026-12-13T00:00:00Z', commits: { nodes: [{ commit: { statusCheckRollup: null } }] } });
+const listed = `{"data":{"r0":${head(0)},"r1":${head(2, [node('o/busy', 2), node('o/busy', 1)])},"r2":${head(1, Array.from({ length: 11 }, (_, i) => node('o/full', i + 1)))}}}`;
 writeFileSync(join(bin, 'gh'), `#!/bin/sh
 echo "$*" >> '${calls}'
 case "$*" in
   "api user --jq .login") echo me ;;
+  *"r0: repository"*nodes*) echo '${listed}' ;;
   *"r0: repository"*) echo '{"data":{"r0":${head(0)},"r1":${head(2)},"r2":${head(1)}}}' ;;
   *defaultBranchRef*) echo '{"data":{"repository":{"defaultBranchRef":{"name":"main","target":{"oid":"${'d'.repeat(40)}","statusCheckRollup":{"state":"SUCCESS"}}},"f0":null,"f1":null,"f2":null,"f3":null}}}' ;;
   "pr list -R o/busy --state open --limit "*) while IFS= read -r l || [ -n "$l" ]; do printf '%s\\n' "$l"; done < '${busyPrs}' ;;
@@ -69,6 +73,18 @@ test('watcher calls: pull request list sized to the open count plus 10, read up 
     'pr list -R o/full --state open --limit 11',
     'pr list -R o/full --state open --limit 200',
   ]);
+});
+
+test('watcher calls: a poll after one that counted open pull requests reads them from the lists in the count query', () => {
+  const mem = memory();
+  traced(() => cycle(mem));
+  const { gh } = traced(() => cycle(mem));
+  const query = gh.find((c) => c.includes('r0: repository'));
+  assert.match(query, /r1: repository\(owner: "o", name: "busy"\) \{ pullRequests\(states: OPEN, first: 12, /);
+  assert.match(query, /r0: repository\(owner: "o", name: "idle"\) \{ pullRequests\(states: OPEN\) \{ totalCount \}/);
+  // o/busy reads none, and o/full, whose list came full, reads it as before.
+  assert.deepEqual(gh.filter((c) => c.startsWith('pr list')).map((c) => c.split(' --json')[0]), ['pr list -R o/full --state open --limit 11', 'pr list -R o/full --state open --limit 200']);
+  assert.deepEqual(mem.scoped.get('o/busy').heads, ['b-1', 'b-2']);
 });
 
 test('watcher calls: conditional read reuses a 304 answer, and reads every page of a full page', () => {

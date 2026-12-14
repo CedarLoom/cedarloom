@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { initRepo } from './git-repo.mjs';
-import { capsOf } from '../watcher/metrics.mts';
+import { capsOf, stallOf } from '../watcher/metrics.mts';
 
 // One state folder per test file: the watcher reads XDG_STATE_HOME once, on import.
 const root = mkdtempSync(join(tmpdir(), 'watcher-late-'));
@@ -40,7 +40,7 @@ console.log(JSON.stringify(args[0] === 'status' && args[1].startsWith('x') ? { j
 mkdirSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom'), { recursive: true });
 const config = (over = {}) => writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ session: providerScript, workerPermissionMode: 'bypassPermissions', watch: { repos: {} }, ...over }));
 config();
-const { cappedRun, ciWaited, cycle, defaultBranch, lastWrite, late, outcomeOf, polledStatus, spent, stalled, timesOf, unwatched, withPr } = await import('../watcher/cedarloom.mts');
+const { cappedRun, ciWaited, cycle, defaultBranch, late, outcomeOf, polledStatus, spent, timesOf, unwatched, withPr } = await import('../watcher/cedarloom.mts');
 const WATCHER = fileURLToPath(new URL('../watcher/cedarloom.mts', import.meta.url));
 const memory = () => ({ scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Map(), refused: new Set(), machine: { incident: null } });
 // One poll over jobs, else over jobs.json as it is; returns jobs.json after it, the provider's calls and the host's workers (its slots).
@@ -158,51 +158,6 @@ test('watcher: late counts active time: a scheduled run is out of time after sch
     [{ alerts: ['dependabot-1'] }, '23:00:00', false],
     [{ issue: 3, ready: 'cl:ready' }, '23:00:00', false],
   ]) assert.equal(late({ started, ...job }, at(time), 2), out, JSON.stringify({ job, time }));
-});
-
-// A Claude Code config folder with the transcripts of worktree /w/job-a, each written at its time.
-function transcripts(files) {
-  const dir = mkdtempSync(join(tmpdir(), 'stall-'));
-  for (const [file, time] of Object.entries(files)) {
-    const path = join(dir, 'projects', '-w-job-a', file);
-    mkdirSync(join(path, '..'), { recursive: true });
-    writeFileSync(path, '{}\n');
-    utimesSync(path, at(time) / 1000, at(time) / 1000);
-  }
-  return dir;
-}
-const quiet = (job, dir, time, watching = 0) => stalled({ started, ...job }, at(time), lastWrite('/w/job-a', [dir]), watching);
-
-test('watcher: a worker stalls after 15 minutes without a transcript write, a scheduled run and a worker with no transcript never', () => {
-  const dir = transcripts({ 's1.jsonl': '10:05:00' });
-  for (const [job, time, out] of [
-    [{ pr: 9 }, '10:19:59', false],
-    [{ pr: 9 }, '10:20:00', true],
-    [{ followUp: true, pr: 7 }, '10:20:00', true],
-    [{ alerts: ['dependabot-1'] }, '10:20:00', true],
-    [{ issue: 3, ready: 'cl:ready' }, '10:20:00', true],
-    [{ schedule: 'maintain' }, '12:00:00', false],
-    [{ pr: 9, stopped: true }, '12:00:00', false],
-  ]) assert.equal(quiet(job, dir, time), out, JSON.stringify({ job, time }));
-  assert.equal(quiet({ pr: 9 }, transcripts({}), '12:00:00'), false);
-  // The watcher woke from a sleep or started at 11:50: the time before it does not count.
-  assert.equal(quiet({ pr: 9 }, dir, '12:04:59', at('11:50:00')), false);
-  assert.equal(quiet({ pr: 9 }, dir, '12:05:00', at('11:50:00')), true);
-  assert.equal(outcomeOf({ outOfTime: true, stalled: true, pr: 9 }, { status: 'stopped', result: null }), 'stalled');
-});
-
-test('watcher: a recent subagent write keeps a worker running', () => {
-  const dir = transcripts({ 's1.jsonl': '10:05:00', 's1/subagents/agent-a.jsonl': '10:30:00' });
-  assert.equal(quiet({ pr: 9 }, dir, '10:44:59'), false);
-  assert.equal(quiet({ pr: 9 }, dir, '10:45:00'), true);
-});
-
-test('watcher: a worker waiting never stalls while it waits for an answer, and its 15 minutes start again once it runs again', () => {
-  const dir = transcripts({ 's1.jsonl': '10:05:00' });
-  assert.equal(quiet({ pr: 9, waited: [{ cause: 'owner', from: iso('10:10:00') }] }, dir, '12:00:00'), false);
-  const answered = [{ cause: 'owner', from: iso('10:10:00'), to: iso('11:00:00') }];
-  assert.equal(quiet({ pr: 9, waited: answered }, dir, '11:14:59'), false);
-  assert.equal(quiet({ pr: 9, waited: answered }, dir, '11:15:00'), true);
 });
 
 test('watcher: a worker with a pull request on its branch but no readable result file ends done, one without stays failed', () => {
@@ -326,6 +281,95 @@ test('watcher: schedule hours ci: the CI watch the scan reads before the stop de
     assert.deepEqual([after.outOfTime, after.handled], [undefined, undefined]);
   } finally { config(); }
 });
+
+// A codex worker on issue 3 in the worktree <root>/w/<id>, started minutes ago, that stalls after 30 active minutes without progress.
+const idle = (id, minutes, over = {}) => ({ job: id, sessionProvider: providerScript, repo: 'o/r', branch: `feat/3-${id}`, issue: 3, started: minutesAgo(minutes), host: 'codex', stall: 30, worktree: join(root, 'w', id), ...over });
+
+test('watcher: stall no progress: 30 active minutes without a new HEAD or a change in git status stop a worker as stalled with its work kept; progress, a wait and progress off do not', () => {
+  const { path } = worktree('s1');
+  const git = (...a) => spawnSync('git', ['-C', path, ...a], { encoding: 'utf8' }).stdout.trim();
+  // 20 minutes in, the first read records what it reads, which is no progress yet.
+  const first = poll([idle('s1', 20)]).jobs[0];
+  assert.deepEqual([first.outOfTime, first.lastProgress, typeof first.state], [undefined, undefined, 'string']);
+  // A newer write of a file git status already lists is progress: its 40 minutes without one so far are its longest gap.
+  const later = (Date.now() + 60_000) / 1000;
+  utimesSync(join(path, 'work.txt'), later, later);
+  const edited = poll([idle('s1', 40, { state: first.state })]).jobs[0];
+  assert.deepEqual([edited.outOfTime, edited.state === first.state, edited.maxGap, typeof edited.lastProgress], [undefined, false, 40, 'string']);
+  assert.equal(script('list').json[0].lastProgress, edited.lastProgress);
+  // A new HEAD alone is progress.
+  git('commit', '-q', '--allow-empty', '-m', 'more');
+  const committed = poll([idle('s1', 40, { state: edited.state })]).jobs[0];
+  assert.deepEqual([committed.outOfTime, committed.state === edited.state], [undefined, false]);
+  // 40 active minutes since its start without progress: stopped as stalled, its commits and uncommitted edit kept.
+  const head = git('rev-parse', 'HEAD');
+  const { jobs, calls } = poll([idle('s1', 40, { state: committed.state })]);
+  assert.deepEqual([jobs[0].stalled, jobs[0].handled, calls.filter((c) => !c.startsWith('status'))], [true, true, ['stop s1']]);
+  const event = endedOf('s1').at(-1);
+  assert.deepEqual([event.outcome, event.reason, event.maxGap], ['stalled', { class: 'out of time', text: 'stopped after 30 active minutes without progress' }, 40]);
+  assert.deepEqual([git('rev-parse', 'HEAD'), git('log', '-1', '--format=%s'), readFileSync(join(path, 'work.txt'), 'utf8')], [head, 'more', 'committed\nuncommitted\n']);
+  // 40 minutes since its last progress, 15 of them waiting for an answer; one that waits now; a scheduled run: none stalls.
+  const waits = poll([
+    idle('s1', 50, { state: committed.state, lastProgress: minutesAgo(40), waited: [{ cause: 'owner', from: minutesAgo(30), to: minutesAgo(15) }] }),
+    idle('q5', 60, { state: committed.state, worktree: path, waited: [{ cause: 'owner', from: minutesAgo(50) }] }),
+    idle('r1', 60, { state: committed.state, worktree: path, schedule: 'maintain' }),
+  ]);
+  assert.deepEqual(waits.jobs.map((j) => j.outOfTime), [undefined, undefined, undefined]);
+  // With progress off in caps, it runs on.
+  config({ caps: { progress: false } });
+  try {
+    assert.equal(poll([idle('s1', 40, { state: committed.state })]).jobs[0].outOfTime, undefined);
+  } finally { config(); }
+});
+
+test('watcher: stall no progress in a checkout with a submodule: a newer file time is progress, and without one it stalls; git status never runs there', () => {
+  const { path } = worktree('s2');
+  const git = (...a) => spawnSync('git', ['-C', path, ...a], { encoding: 'utf8' });
+  // A gitlink in the index, as a submodule leaves: hookFreeGit refuses git status here.
+  git('update-index', '--add', '--cacheinfo', `160000,${git('rev-parse', 'HEAD').stdout.trim()},sub`);
+  const first = poll([idle('s2', 20)]).jobs[0];
+  assert.equal(typeof first.state, 'string');
+  const later = (Date.now() + 60_000) / 1000;
+  mkdirSync(join(path, 'src'));
+  writeFileSync(join(path, 'src', 'new.txt'), 'x\n');
+  utimesSync(join(path, 'src', 'new.txt'), later, later);
+  const edited = poll([idle('s2', 40, { state: first.state })]).jobs[0];
+  assert.deepEqual([edited.outOfTime, edited.state === first.state, typeof edited.lastProgress], [undefined, false, 'string']);
+  // A file in a dependency folder is no progress.
+  mkdirSync(join(path, 'node_modules'));
+  writeFileSync(join(path, 'node_modules', 'dep.js'), 'x\n');
+  utimesSync(join(path, 'node_modules', 'dep.js'), later + 60, later + 60);
+  const { jobs } = poll([idle('s2', 40, { state: edited.state })]);
+  assert.deepEqual([jobs[0].stalled, jobs[0].handled], [true, true]);
+});
+
+test('watcher: stall no progress where hookFreeGit refuses the worktree: its files\' change times stand in, and without a newer one it stalls', () => {
+  const { path } = worktree('s3');
+  // A config key that runs a command, which a worker can set: hookFreeGit refuses every git call here.
+  spawnSync('git', ['-C', path, 'config', 'core.pager', 'cat']);
+  const first = poll([idle('s3', 20)]).jobs[0];
+  assert.equal(typeof first.state, 'string');
+  const later = (Date.now() + 60_000) / 1000;
+  writeFileSync(join(path, 'new.txt'), 'x\n');
+  utimesSync(join(path, 'new.txt'), later, later);
+  const edited = poll([idle('s3', 40, { state: first.state })]).jobs[0];
+  assert.deepEqual([edited.outOfTime, edited.state === first.state], [undefined, false]);
+  const { jobs } = poll([idle('s3', 40, { state: edited.state })]);
+  assert.deepEqual([jobs[0].stalled, jobs[0].handled], [true, true]);
+});
+
+test('watcher: stall history: a kind\'s stall minutes are 1.5 times the 99th percentile of its ended jobs\' maxGap, rounded up, at least 30; 60 below 10 of them, stalled ones left out', () => {
+  const gaps = (count, kind, maxGap, over = {}) => runs(count, kind, 20, { maxGap, ...over });
+  // 9 jobs with a maxGap: a stalled one and one without maxGap do not count.
+  assert.equal(stallOf([...gaps(9, 'build', 10), ...gaps(1, 'build', 10, { outcome: 'stalled' }), endedRun('build', 20)], 'build'), 60);
+  // A steady history: 1.5 times 10 is 15, raised to 30.
+  assert.equal(stallOf(gaps(10, 'fix', 10), 'fix'), 30);
+  // 1.5 times 30 is 45, rounded up to 50; another kind's jobs do not count.
+  assert.equal(stallOf([...gaps(10, 'follow-up', 30), ...gaps(10, 'build', 100)], 'follow-up'), 50);
+  // The last 50 with an outlier: the 99th percentile 60.8, times 1.5 is 91.2, rounded up to 100; an older one is out of the 50.
+  assert.equal(stallOf([...gaps(1, 'build', 115), ...gaps(49, 'build', 20), ...gaps(1, 'build', 100)], 'build'), 100);
+});
+
 
 // A follow-up on pull request #7 that asked its question hours ago and waits for the answer since, its run started a day before.
 const asking = (id, hours, over = {}) => ({ job: id, sessionProvider: providerScript, repo: 'o/r', pr: 7, followUp: true, branch: 'feat/7-x', started: hoursAgo(48), host: 'claude', asked: true, waited: [{ cause: 'owner', from: hoursAgo(hours) }], ...over });
