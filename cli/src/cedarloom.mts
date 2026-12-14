@@ -57,6 +57,8 @@ export const USAGE = `usage: cedarloom <command>
                                    tokens replace each job's tokens cap, x2 doubles each cap (active minutes too),
                                    unlimited removes them
   poll                             wake the watcher for a poll now
+  ready <owner/repo#n>             add the ready label to an open issue without cl:session or needs-owner, in a watched repository with
+                                   readyIssues on that you can push to, and wake the watcher; else print why and add none
   watch add <owner>                watch every repository of a GitHub user or organization
   watch add <owner/repo> [<path>]  watch a repository: its clone's path, or none when its owner is watched
   watch remove <owner | owner/repo>
@@ -120,6 +122,7 @@ export type Command =
   | { name: 'start'; debug: boolean }
   | { name: 'list'; json: boolean }
   | { name: 'cap'; task: string; value: string }
+  | { name: 'ready'; issue: string }
   | { name: 'config show'; json: boolean }
   | { name: 'doctor'; json: boolean }
   | { name: 'usage'; json: boolean }
@@ -181,6 +184,10 @@ export function parse(argv: string[]): Command {
       if (!second || !ISSUE.test(second)) throw new Usage(`not a task as owner/repo#number: ${second ?? '(none)'}`);
       if (!/^([1-9]\d{0,11}|x2|unlimited)$/.test(third ?? '')) throw new Usage(`not tokens, x2 or unlimited: ${third ?? '(none)'}`);
       return { name: 'cap', task: second, value: third ?? '' };
+    case 'ready':
+      count(2);
+      if (!second || !ISSUE.test(second)) throw new Usage(`not an issue as owner/repo#number: ${second}`);
+      return { name: 'ready', issue: second };
     case 'doctor':
       if (argv.length > 2 || (second !== undefined && second !== '--json')) throw new Usage('doctor [--json]');
       return { name: 'doctor', json: second === '--json' };
@@ -900,6 +907,37 @@ function cap(task: string, value: string) {
   wake();
 }
 
+// The issue and its repository as the start checks of ready read them, with the cedarloom.json of the default branch.
+const READY_READ = 'query($owner: String!, $name: String!, $n: Int!) { repository(owner: $owner, name: $name) { nameWithOwner isArchived isFork viewerPermission object(expression: "HEAD:cedarloom.json") { ... on Blob { text isTruncated } } issue(number: $n) { state labels(first: 100) { nodes { name } } } } }';
+type ReadyRead = Listed & { object: { text?: string | null; isTruncated?: boolean } | null; issue: { state: string; labels: { nodes: { name: string }[] } } };
+// Adds the readyIssues.label of the issue's repository, as the watcher reads its config, once the start checks pass: the issue open,
+// without cl:session or needs-owner, readyIssues on, the repository watched and the gh login able to push there, since the watcher
+// starts only on a label set with write access. Else it prints each failed check and adds nothing. cl:removal-ok, the owner's consent
+// to remove an issue that the GitHub guard keeps from every session, it never adds.
+function ready(issue: string) {
+  const [repo = '', n = ''] = issue.split('#');
+  const [owner = '', name = ''] = repo.split('/');
+  const r = (JSON.parse(gh('api', 'graphql', '-f', `query=${READY_READ}`, '-f', `owner=${owner}`, '-f', `name=${name}`, '-F', `n=${n}`)) as { data: { repository: ReadyRead } }).data.repository;
+  if (r.object && (typeof r.object.text !== 'string' || r.object.isTruncated)) throw new Error(`${r.nameWithOwner}: cedarloom.json not read: no text file, or one GitHub cuts`);
+  const cfg = resolved(...mergeInput(r.nameWithOwner, r.object?.text ?? null));
+  const labels = r.issue.labels.nodes.map((l) => l.name.toLowerCase());
+  const { enabled, label } = cfg.readyIssues;
+  const failed = [
+    r.issue.state !== 'OPEN' && `${issue} is not open`,
+    labels.includes('cl:session') && `${issue} has cl:session: work on it runs`,
+    labels.includes('needs-owner') && `${issue} has needs-owner: it waits for you to remove the label`,
+    !enabled && `readyIssues is off for ${r.nameWithOwner}`,
+    !watched(cfg, r) && `${r.nameWithOwner} is not watched: cedarloom watch add`,
+    !PUSH.includes(r.viewerPermission ?? '') && `the gh login's access to ${r.nameWithOwner} is ${r.viewerPermission ?? 'none'}, not write: the watcher starts only on a label set with write access`,
+    same(label, 'cl:removal-ok') && 'readyIssues.label is cl:removal-ok, the owner\'s consent to remove an issue, which only the owner adds',
+  ].filter((f) => typeof f === 'string');
+  if (failed.length) throw new Error(`${issue}: no label added:\n${failed.join('\n')}`);
+  gh('issue', 'edit', n, '-R', r.nameWithOwner, '--add-label', label);
+  console.log(`${r.nameWithOwner}#${n}: labelled ${label}`);
+  if (cfg.watch.paused.some((p) => same(p, r.nameWithOwner))) console.log(`${r.nameWithOwner} is paused: the issue waits until cedarloom resume ${r.nameWithOwner}`);
+  wake();
+}
+
 // The jobs an update keeps running: a worker or scheduled run that runs or waits for an answer.
 export const inProgress = (jobs: Job[]) => jobs.filter((j) => j.status === 'running' || j.status === 'needs-you');
 
@@ -1519,7 +1557,7 @@ function resolved(input: string | undefined, ...args: string[]) {
 // resolved, as a promise, so several loaders run at once.
 const resolving = async (input: string | undefined, ...args: string[]) => loaded(await started(process.execPath, [loaderPath(), ...args, '--json'], { cwd: tmpdir(), timeout: 60_000, killSignal: 'SIGKILL', input }));
 type WatchEntry = { path?: string; priority?: string; enabled?: boolean };
-type Resolved = { merge: boolean; runtime: string; maxWorkers: number | 'auto'; usage: { lines: Record<string, { fiveHour: number; weekly: number; layer: 'user' | 'default' }> }; watch: { owners: Record<string, { priority?: string; enabled?: boolean; repos: Record<string, WatchEntry> }>; repos: Record<string, WatchEntry>; paused: string[] } };
+type Resolved = { merge: boolean; readyIssues: { enabled: boolean; label: string }; runtime: string; maxWorkers: number | 'auto'; usage: { lines: Record<string, { fiveHour: number; weekly: number; layer: 'user' | 'default' }> }; watch: { owners: Record<string, { priority?: string; enabled?: boolean; repos: Record<string, WatchEntry> }>; repos: Record<string, WatchEntry>; paused: string[] } };
 // Whether the watcher touches repo, as enabledOf in the plugin's watcher/order.mts decides: its own entry's enabled, else its owner's, else true.
 function enabledOf({ watch }: Resolved, repo: string): boolean {
   const owner = Object.entries(watch.owners).find(([login]) => same(login, repo.split('/')[0] ?? ''))?.[1];
@@ -1532,6 +1570,12 @@ const entryNames = (cfg: Resolved) => [...Object.values(cfg.watch.owners).flatMa
 // As the watcher lists an owner's repositories (DISCOVER and watchable in the plugin's watcher).
 const DISCOVER = 'query($owner: String!, $endCursor: String) { repositoryOwner(login: $owner) { repositories(first: 100, after: $endCursor, ownerAffiliations: [OWNER]) { nodes { nameWithOwner isArchived isFork viewerPermission } pageInfo { hasNextPage endCursor } } } }';
 type Listed = { nameWithOwner: string; isArchived: boolean; isFork: boolean; viewerPermission: string | null };
+const PUSH = ['ADMIN', 'MAINTAIN', 'WRITE'];
+// Whether the watcher polls r: a repository with a watch entry, else one of a watch.owners login it would list (watchable in the
+// plugin's watcher/watch.mts): not archived or a fork, one it can push to, switched on.
+const watched = (cfg: Resolved, r: Listed) => entryNames(cfg).some((k) => same(k, r.nameWithOwner))
+  || (Object.keys(cfg.watch.owners).some((o) => same(o, r.nameWithOwner.split('/')[0] ?? '')) && !r.isArchived && !r.isFork
+    && PUSH.includes(r.viewerPermission ?? '') && enabledOf(cfg, r.nameWithOwner));
 // The watched repositories: those with a watch entry, and each switched-on watch.owners login's own ones, not archived or forks, that
 // it can push to; of them those switched on.
 function watchedRepos(cfg = resolved(undefined)): string[] {
@@ -1541,7 +1585,7 @@ function watchedRepos(cfg = resolved(undefined)): string[] {
     let listed: Listed[];
     try { listed = gh('api', 'graphql', '--paginate', '-f', `query=${DISCOVER}`, '-f', `owner=${owner}`, '--jq', '.data.repositoryOwner.repositories.nodes[]').split('\n').filter(Boolean).map((l) => JSON.parse(l) as Listed); } catch (e) { warn(`${owner}: repositories not listed: ${(e as Error).message}`); continue; }
     for (const r of listed) {
-      if (REPO.test(r.nameWithOwner) && same(r.nameWithOwner.split('/')[0] ?? '', owner) && !r.isArchived && !r.isFork && ['ADMIN', 'MAINTAIN', 'WRITE'].includes(r.viewerPermission ?? '') && enabledOf(cfg, r.nameWithOwner)) all.set(r.nameWithOwner.toLowerCase(), r.nameWithOwner);
+      if (REPO.test(r.nameWithOwner) && same(r.nameWithOwner.split('/')[0] ?? '', owner) && watched(cfg, r)) all.set(r.nameWithOwner.toLowerCase(), r.nameWithOwner);
     }
   }
   for (const repo of entryNames(cfg)) all.set(repo.toLowerCase(), repo);
@@ -2029,14 +2073,10 @@ function overview(since: number) {
     else if (found.issueCount > 100) console.error(`note: the newest 100 of ${found.issueCount} ${part} pull requests of the gh login read`);
   }
 
-  // A repository with a watch entry, else one of an owner the watcher would list (watchable in the plugin's watcher/watch.mts).
   // The count of a pull request with more comments than the newest 100 read is not known: null.
   const followUps = (p: OpenNode) => p.comments.totalCount > p.comments.nodes.length ? null
     : p.comments.nodes.filter((c) => c.author?.login === data?.viewer?.login && FOLLOW_UP.test(c.body)).length;
-  const watched = (r: FoundPr['repository']) => entryNames(cfg).some((k) => same(k, r.nameWithOwner))
-    || (Object.keys(cfg.watch.owners).some((o) => same(o, r.nameWithOwner.split('/')[0] ?? '')) && !r.isArchived && !r.isFork
-      && ['ADMIN', 'MAINTAIN', 'WRITE'].includes(r.viewerPermission ?? '') && enabledOf(cfg, r.nameWithOwner));
-  const pullRequests = (data?.open?.nodes ?? []).filter((p) => p?.repository && watched(p.repository)).map((p) => {
+  const pullRequests = (data?.open?.nodes ?? []).filter((p) => p?.repository && watched(cfg, p.repository)).map((p) => {
     const repo = p.repository.nameWithOwner;
     const needsOwner = p.labels.nodes.some((l) => l.name.toLowerCase() === 'needs-owner') ? log.owner.get(`${repo}#${p.number}`.toLowerCase()) ?? 'needs-owner, reason not logged' : null;
     return {
@@ -2049,7 +2089,7 @@ function overview(since: number) {
       capped: needsOwner !== null && /\bstopped after its usage cap of \d+ (?:output )?tokens\b/.test(needsOwner),
     };
   }).sort((a, b) => a.repo.localeCompare(b.repo) || a.number - b.number);
-  const merged = (data?.merged?.nodes ?? []).filter((p) => p?.repository && watched(p.repository) && Date.parse(p.mergedAt) >= Date.parse(from))
+  const merged = (data?.merged?.nodes ?? []).filter((p) => p?.repository && watched(cfg, p.repository) && Date.parse(p.mergedAt) >= Date.parse(from))
     .map((p) => ({ repo: p.repository.nameWithOwner, number: p.number, title: p.title, url: p.url, mergedAt: p.mergedAt })).sort((a, b) => b.mergedAt.localeCompare(a.mergedAt));
   // The hours per wait cause of the tasks that ended within since, from the plugin's watcher/tasks.mts; tasks it cannot list warn and leave null.
   let waits: Record<TaskWaitCause, number> | null = null;
@@ -2404,6 +2444,7 @@ async function main(c: Command) {
     case 'statusline': return statusLine();
     case 'list': return list(c.json);
     case 'cap': return cap(c.task, c.value);
+    case 'ready': return ready(c.issue);
     case 'logs': return logs(c.follow, c.lines);
     case 'logs json': {
       const out = run(process.execPath, [join(pluginFolder(), 'watcher', 'cedarloom.mts'), 'logs', ...c.args], { maxBuffer: 2 ** 30 });

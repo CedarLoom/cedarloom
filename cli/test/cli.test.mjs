@@ -45,6 +45,7 @@ test('cli: each command parses to its arguments, and a wrong one is refused', ()
     [['list', '--json'], { name: 'list', json: true }],
     [['cap', 'o/r#5', 'x2'], { name: 'cap', task: 'o/r#5', value: 'x2' }],
     [['cap', 'o/r#5', '250000'], { name: 'cap', task: 'o/r#5', value: '250000' }],
+    [['ready', 'o/r#5'], { name: 'ready', issue: 'o/r#5' }],
     [['queue'], { name: 'queue', json: false }],
     [['tasks'], { name: 'tasks', args: [] }],
     [['mishaps', '--json'], { name: 'mishaps', json: true }],
@@ -56,7 +57,7 @@ test('cli: each command parses to its arguments, and a wrong one is refused', ()
     [['config', 'set', 'watch.repos.o/site.priority.io.path', '/srv/site'], { name: 'config set', scope: 'user', key: ['watch', 'repos', 'o/site.priority.io', 'path'], value: '/srv/site' }],
     [['config', 'set', 'watch.repos.o/site.github.io.enabled', 'false'], { name: 'config set', scope: 'user', key: ['watch', 'repos', 'o/site.github.io', 'enabled'], value: false }],
   ]) assert.deepEqual(parse(argv), command, argv.join(' '));
-  for (const argv of [[], ['begin'], ['logs', '-f', '--json'], ['logs', '--json', '--json'], ['logs', '--level', 'warn'], ['start', 'now'], ['pause'], ['pause', 'acme'], ['pause', 'o/r.git'], ['merge', 'yes', 'o/r'], ['watch', 'remove', 'o/r', 'path'], ['watch', 'list', 'acme'], ['config', 'set', 'a..b', '1'], ['config', 'set', '__proto__.maxWorkers', '1'], ['config', 'set', 'merge'], ['config', 'set', '--scope', 'team', 'merge', 'true'], ['config', 'set', '--scope', 'local', 'merge'], ['config', 'set', '--scope'], ['watch', 'add', 'o/r', ''], ['logs', '-n'], ['logs', '-n', '-5'], ['logs', '-x'], ['doctor', '--yaml'], ['doctor', '--json', '--json'], ['todo', '--script'], ['todo', '--json', '--script', 'f'], ['report', '3w'], ['report', '--project', '--hash-projects'], ['report', '--json', '--json'], ['queue', 'add', 'o/r'], ['queue', 'move', 'o/r#1'], ['queue', 'add', 'o/r#1', '0'], ['queue', 'list'], ['tasks', '--since'], ['tasks', '--yaml'], ['lint', 'a', 'b'], ['lint', '--yaml'], ['lint', '--json', '--json'], ['lint', ''], ['list', '--yaml'], ['cap', 'o/r#5'], ['cap', 'o/r', '1000'], ['cap', 'o/r#5', 'x3'], ['cap', 'o/r#5', '0']]) {
+  for (const argv of [[], ['begin'], ['logs', '-f', '--json'], ['logs', '--json', '--json'], ['logs', '--level', 'warn'], ['start', 'now'], ['pause'], ['pause', 'acme'], ['pause', 'o/r.git'], ['merge', 'yes', 'o/r'], ['watch', 'remove', 'o/r', 'path'], ['watch', 'list', 'acme'], ['config', 'set', 'a..b', '1'], ['config', 'set', '__proto__.maxWorkers', '1'], ['config', 'set', 'merge'], ['config', 'set', '--scope', 'team', 'merge', 'true'], ['config', 'set', '--scope', 'local', 'merge'], ['config', 'set', '--scope'], ['watch', 'add', 'o/r', ''], ['logs', '-n'], ['logs', '-n', '-5'], ['logs', '-x'], ['doctor', '--yaml'], ['doctor', '--json', '--json'], ['todo', '--script'], ['todo', '--json', '--script', 'f'], ['report', '3w'], ['report', '--project', '--hash-projects'], ['report', '--json', '--json'], ['queue', 'add', 'o/r'], ['queue', 'move', 'o/r#1'], ['queue', 'add', 'o/r#1', '0'], ['queue', 'list'], ['tasks', '--since'], ['tasks', '--yaml'], ['lint', 'a', 'b'], ['lint', '--yaml'], ['lint', '--json', '--json'], ['lint', ''], ['list', '--yaml'], ['cap', 'o/r#5'], ['cap', 'o/r', '1000'], ['cap', 'o/r#5', 'x3'], ['cap', 'o/r#5', '0'], ['ready'], ['ready', 'o/r'], ['ready', 'o/r#5', 'x']]) {
     assert.throws(() => parse(argv), Error, argv.join(' '));
   }
 });
@@ -1259,4 +1260,45 @@ test('cli: queue writes the queue file in the watcher\'s state folder, made its 
   const queued = { class: 'ready', source: 'queue', repo: 'O/LIB', number: 2, title: 'Two', priority: 'low', held: 'not picked: it waits for room under the worker cap' };
   writeFileSync(join(home, 'state', 'cedarloom', 'watcher', 'order.json'), JSON.stringify([follow, queued]));
   assert.deepEqual(JSON.parse(cli('queue', '--json').stdout), { starts: [follow, queued], unreached: ['o/r#5'] });
+});
+
+// A user config with readyIssues on that watches acme/site and owner me, and a fake gh: its GraphQL read answers each repository of
+// REPOS and its issues, and each other call is logged to gh.log and answered with an issue URL.
+const REPOS = {
+  'acme/site': { nameWithOwner: 'acme/site', isArchived: false, isFork: false, viewerPermission: 'WRITE', object: null, issues: { 5: [], 6: ['needs-owner'] } },
+  'acme/other': { nameWithOwner: 'acme/other', isArchived: false, isFork: false, viewerPermission: 'ADMIN', object: null, issues: { 7: [] } },
+  'me/dots': { nameWithOwner: 'me/dots', isArchived: false, isFork: false, viewerPermission: 'READ', object: null, issues: { 8: [] } },
+};
+function filing() {
+  const { home, cli } = setup(JSON.stringify({ readyIssues: { enabled: true }, watch: { owners: { me: {} }, repos: { 'acme/site': { path: '/srv/site' } } } }));
+  const bin = join(home, 'bin');
+  mkdirSync(bin);
+  writeFileSync(join(bin, 'gh'), `#!${process.execPath}
+const { appendFileSync, readFileSync } = require('node:fs');
+const args = process.argv.slice(2);
+const field = (name) => args.find((a) => a.startsWith(name + '='))?.slice(name.length + 1);
+if (args[0] === 'api' && args[1] === 'graphql') {
+  const { issues, ...repository } = ${JSON.stringify(REPOS)}[field('owner') + '/' + field('name')];
+  const labels = issues[field('n')];
+  console.log(JSON.stringify({ data: { repository: { ...repository, issue: { state: 'OPEN', labels: { nodes: labels.map((name) => ({ name })) } } } } }));
+} else {
+  appendFileSync(${JSON.stringify(join(home, 'gh.log'))}, JSON.stringify({ args, input: args.includes('--input') ? readFileSync(0, 'utf8') : undefined }) + '\\n');
+  console.log(args[0] === 'api' ? '41' : 'https://github.com/acme/site/issues/5');
+}
+`, { mode: 0o755 });
+  const calls = () => (existsSync(join(home, 'gh.log')) ? readFileSync(join(home, 'gh.log'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)) : []);
+  return { home, cli: cli.env({ PATH: `${bin}${delimiter}${process.env.PATH}` }), calls };
+}
+
+test('cli: ready command labels a ready issue, and one with needs-owner, in an unwatched repository or without write access gets no label and its reason', () => {
+  const { cli, calls } = filing();
+  const labelled = cli('ready', 'acme/site#5');
+  assert.equal(labelled.status, 0, labelled.stderr);
+  assert.deepEqual(calls().map((c) => c.args), [['issue', 'edit', '5', '-R', 'acme/site', '--add-label', 'cl:ready']]);
+  for (const [issue, reason] of [['acme/site#6', 'needs-owner'], ['acme/other#7', 'acme/other is not watched'], ['me/dots#8', 'not write']]) {
+    const refused = cli('ready', issue);
+    assert.equal(refused.status, 1, issue);
+    assert.match(refused.stderr, new RegExp(reason), issue);
+  }
+  assert.equal(calls().length, 1);
 });
