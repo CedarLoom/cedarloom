@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.36.0](https://github.com/CedarLoom/cedarloom/compare/cedarloom-v0.35.0...cedarloom-v0.36.0) (2026-12-14)
+
+
+### ⚠ BREAKING CHANGES
+
+* **watcher:** the owner-only paths hold only what runs code in CI or on the host or controls merges ([#1348](https://github.com/CedarLoom/cedarloom/issues/1348))
+
+### Features
+
+* **watcher:** an ownerAsk level per user and repository, and balanced takes a recorded default for capped, failed and answered-thread work ([#1316](https://github.com/CedarLoom/cedarloom/issues/1316)) ([8f1852a](https://github.com/CedarLoom/cedarloom/commit/8f1852ab6cdf2a33fdc89ef16f15e6a565072739))
+* **watcher:** the owner-only paths hold only what runs code in CI or on the host or controls merges ([#1348](https://github.com/CedarLoom/cedarloom/issues/1348)) ([b3b3e55](https://github.com/CedarLoom/cedarloom/commit/b3b3e5519d53008eec2dbcf7f701b9bf16659661))
+
 ## [0.35.0](https://github.com/CedarLoom/cedarloom/compare/cedarloom-v0.34.0...cedarloom-v0.35.0) (2026-12-14)
 
 
