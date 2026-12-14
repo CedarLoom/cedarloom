@@ -1,5 +1,45 @@
 # Changelog
 
+## [0.9.0](https://github.com/CedarLoom/app/compare/v0.8.0...v0.9.0) (2026-12-14)
+
+
+### ⚠ BREAKING CHANGES
+
+* read sessionProvider from the cedarloom CLI in place of runtime ([#343](https://github.com/CedarLoom/app/issues/343))
+
+### Features
+
+* **app:** Home and the Board show a job set aside after a long wait ([#342](https://github.com/CedarLoom/app/issues/342)) ([d5fecfe](https://github.com/CedarLoom/app/commit/d5fecfe9125ed3c27d0817486a09880925aae30f))
+* **app:** start in any folder, with the runs refused outside a Git repository ([#290](https://github.com/CedarLoom/app/issues/290)) ([dde47e7](https://github.com/CedarLoom/app/commit/dde47e7618221e30927cea9df90dfda979d2ffd1))
+* batch 2 of 2026-12-14 (long lists, table cells) ([#335](https://github.com/CedarLoom/app/issues/335)) ([7d2435e](https://github.com/CedarLoom/app/commit/7d2435e322ee49ad0b3674ee73ca6df25e9aeebd))
+* batch 3 of 2026-12-14 (empty views explain themselves) ([#336](https://github.com/CedarLoom/app/issues/336)) ([000dc0a](https://github.com/CedarLoom/app/commit/000dc0af40b733ba00b0d8fad73ab090564000ee))
+* batch 4 of 2026-12-14 (job usage caps on the work board) ([#337](https://github.com/CedarLoom/app/issues/337)) ([483aa4b](https://github.com/CedarLoom/app/commit/483aa4ba21b512d290c8ba7dd1dee28a92fc4b66))
+* batch 5 of 2026-12-14 (feature notice picks the config scope) ([#338](https://github.com/CedarLoom/app/issues/338)) ([ba3d6ca](https://github.com/CedarLoom/app/commit/ba3d6cad025cbc786ae8bb56e7a72c43318fde24))
+* batch 6 of 2026-12-14 (views share one query cache) ([#339](https://github.com/CedarLoom/app/issues/339)) ([5ef6db7](https://github.com/CedarLoom/app/commit/5ef6db74b4c0054e2b757ebec2a050e241a2777f))
+* batch 7 of 2026-12-14 (Kaizen, Health logs, usage and uptime) ([#340](https://github.com/CedarLoom/app/issues/340)) ([531ae59](https://github.com/CedarLoom/app/commit/531ae59d2ef757ff9132999512d386b2217cac29))
+* batch 8 of 2026-12-14 (failure reasons on Tasks and Home) ([#341](https://github.com/CedarLoom/app/issues/341)) ([a8541f7](https://github.com/CedarLoom/app/commit/a8541f7d8fe245fe3d9ffa0f338f8341568907fc))
+* batch of 2026-12-14 (Home tiles, Health, charts, remembered reads) ([#332](https://github.com/CedarLoom/app/issues/332)) ([2a0fba7](https://github.com/CedarLoom/app/commit/2a0fba7c3185f2c348bc51cc67a290635155ae5b))
+* read sessionProvider from the cedarloom CLI in place of runtime ([#343](https://github.com/CedarLoom/app/issues/343)) ([b002863](https://github.com/CedarLoom/app/commit/b002863a32ef6fd89604976b20bea744812a2f02))
+* **ui:** a Health view of the watcher, its limits and the failing checks ([#331](https://github.com/CedarLoom/app/issues/331)) ([dd263e6](https://github.com/CedarLoom/app/commit/dd263e61de0ebab0a48867285fad58e4eb7bc6fc))
+* **ui:** a task route, filters in the address and cleaner charts ([#356](https://github.com/CedarLoom/app/issues/356)) ([b359381](https://github.com/CedarLoom/app/commit/b359381ea98e46bd0560fad74522ec0fb931614c))
+* **ui:** a Usage report view drawn from cedarloom report --json ([#295](https://github.com/CedarLoom/app/issues/295)) ([720bc65](https://github.com/CedarLoom/app/commit/720bc6565648cd94333b3756a9f9e0c8758318fd))
+* **ui:** Add to bench picks a suite and scope and shows why the task is a candidate ([#345](https://github.com/CedarLoom/app/issues/345)) ([bb6b7c5](https://github.com/CedarLoom/app/commit/bb6b7c511c34e3b1d6f890fad0a9ce996d3a584b))
+* **ui:** Home at / opens with a verdict and the problems that need the owner ([#329](https://github.com/CedarLoom/app/issues/329)) ([707904e](https://github.com/CedarLoom/app/commit/707904e26e983f734308935cc63206802ef0e5c4))
+* **ui:** show where task time went on Flow ([#344](https://github.com/CedarLoom/app/issues/344)) ([0018640](https://github.com/CedarLoom/app/commit/001864082c6c125d17d9f9173a776a242df4618b))
+* **ui:** the Runs view is named Changes, with its API under /api/changes ([#326](https://github.com/CedarLoom/app/issues/326)) ([bb32bac](https://github.com/CedarLoom/app/commit/bb32bac16332753d79f1ba74f54be7d22a9864c0))
+* **ui:** the Scores tab names the phases that cost the task score its points ([#346](https://github.com/CedarLoom/app/issues/346)) ([cd3b907](https://github.com/CedarLoom/app/commit/cd3b907767d6203202c92e11c4caa4303387024f))
+
+
+### Bug Fixes
+
+* **agents:** read cedarloom 0.36.0 config show, and name the field and versions of an unreadable shape ([#293](https://github.com/CedarLoom/app/issues/293)) ([81d2d84](https://github.com/CedarLoom/app/commit/81d2d8478930d8eef183fde4c7f974bff748c987))
+* **ui:** 3:1 control borders, text tokens, coarse-pointer targets and reduced motion ([#357](https://github.com/CedarLoom/app/issues/357)) ([44908e3](https://github.com/CedarLoom/app/commit/44908e3718a616f9cc2206da856eabdd87c25770))
+
+
+### Performance Improvements
+
+* **ui:** Board asks for its three reads together and shows the lanes before the owner steps ([#327](https://github.com/CedarLoom/app/issues/327)) ([9dae63f](https://github.com/CedarLoom/app/commit/9dae63ffca9ac8890733ce44010fdca0e0a0ffbf))
+
 ## [0.8.0](https://github.com/CedarLoom/app/compare/v0.7.0...v0.8.0) (2026-12-13)
 
 
