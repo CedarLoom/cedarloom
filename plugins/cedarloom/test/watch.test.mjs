@@ -212,6 +212,11 @@ test('watch: ownerAsk bypass takes one more follow-up at a safety stop, then lea
   const blocked = pr({ mergeStateStatus: 'BLOCKED', reviewDecision: '' });
   const person = { id: 'PRRT_2', comment: '42', bot: false, author: 'collab', path: 'src/a.ts', line: 1, outdated: false, url: 'https://github.com/o/r/pull/7#discussion_r2', body: 'why?', answeredBy: null };
   assert.deepEqual(['action', 'took'].map((k) => decide(blocked, ctx({ threads: () => [person], ...bypass }))[k]), ['wait', { kind: 'outside threads', reason: '1 review thread(s) by a person or an app outside trustedAuthors stay open; no worker reads them' }]);
+  // A default of another kind at that head gets its own comment, which records it, once: the left-open comment says another default.
+  const outside = decide(blocked, ctx({ texts: [said], threads: () => [person], ...bypass }));
+  assert.ok(outside.comment?.startsWith(`CedarLoom bypass: took leaving it open instead of asking at ${HEAD} (outside threads): 1 review thread(s)`), outside.comment);
+  const saidOutside = say('me', 'OWNER', `${outside.comment}${AGENT}`, '2026-12-01T19:00:00Z');
+  assert.deepEqual([decide(blocked, ctx({ texts: [said, saidOutside], threads: () => [person], ...bypass })).comment, decide(pr(red), ctx({ texts: [...six, seventh, saidOutside], ...bypass })).comment?.slice(0, 20)], [undefined, 'CedarLoom bypass: to']);
   assert.equal(decide(blocked, ctx({ threads: () => [person], ownerAsk: 'auto' })).action, 'needs-owner');
   // A follow-up that carried a person's request and ran out of time (redo, its start head's date): the request goes to the next
   // follow-up, not to the merge, also when it was the first and its push moved the head past the request.
