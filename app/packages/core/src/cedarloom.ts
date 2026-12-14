@@ -195,7 +195,7 @@ export const WatcherOverview = z.object({
     pid: z.int().nullable(),
     polled: z.string().nullable(),
     ended: z.string().nullable(),
-    runtime: z.string(),
+    sessionProvider: z.string(),
     maxWorkers: z.union([z.int(), z.string()]),
   }),
   // The workers of each scope after the last poll: the host's, named host, then each owner's and repository's with a worker or an open pull request.
@@ -218,7 +218,7 @@ export const WatcherOverview = z.object({
       titles: z.array(z.string()),
       schedule: z.string().optional(),
       alerts: z.array(z.string()).optional(),
-      runtime: z.string(),
+      sessionProvider: z.string(),
       started: z.string(),
       status: z.string(),
       job: z.string(),

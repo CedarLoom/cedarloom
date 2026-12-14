@@ -187,7 +187,7 @@ const Health = ({
       <Item item="polled">
         <LastPoll polled={health.polled} />
       </Item>
-      <Item item="runtime">{health.runtime}</Item>
+      <Item item="session">{health.sessionProvider}</Item>
       <Item item="workers">{String(health.maxWorkers)}</Item>
       {checks !== null && (
         <Item item="checks">

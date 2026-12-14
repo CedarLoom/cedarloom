@@ -228,7 +228,7 @@ type InProgress = WatcherOverview['inProgress'][number];
 const ListedJobs = z.array(
   z.object({
     job: z.string(),
-    runtime: z.string(),
+    sessionProvider: z.string(),
     repo: z.string(),
     started: z.string(),
     status: z.string(),
@@ -259,7 +259,7 @@ const overviewRow = (job: ListedJob): InProgress => ({
   titles: [],
   ...(job.schedule === undefined ? {} : { schedule: job.schedule }),
   ...(job.alerts === undefined ? {} : { alerts: job.alerts }),
-  runtime: job.runtime,
+  sessionProvider: job.sessionProvider,
   started: job.started,
   status: job.status,
   job: job.job,

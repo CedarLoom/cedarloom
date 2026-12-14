@@ -5,7 +5,7 @@
     "pid": 4242,
     "polled": "2026-11-19T05:58:00.000Z",
     "ended": null,
-    "runtime": "plain",
+    "sessionProvider": "plain",
     "maxWorkers": "auto",
     "log": "/home/me/.local/state/cedarloom/watcher/watcher.log"
   },
@@ -31,7 +31,7 @@
       "repo": "acme/site",
       "numbers": [12, 13],
       "titles": ["Add the export", "Fix the import"],
-      "runtime": "plain",
+      "sessionProvider": "plain",
       "started": "2026-11-19T05:40:00.000Z",
       "status": "running",
       "job": "1d3c2b9e-6a7f-4f6e-9c1d-2b8a7e5f4c3d"

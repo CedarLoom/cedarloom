@@ -1,7 +1,7 @@
 [
   {
     "job": "1d3c2b9e-6a7f-4f6e-9c1d-2b8a7e5f4c3d",
-    "runtime": "plain",
+    "sessionProvider": "plain",
     "repo": "acme/site",
     "branch": "batch/2026-11-19",
     "started": "2026-11-19T05:40:00.000Z",
@@ -14,7 +14,7 @@
   },
   {
     "job": "7e2a9c41-3b5d-4c8e-a1f6-9d0b2c4e6f18",
-    "runtime": "plain",
+    "sessionProvider": "plain",
     "repo": "acme/docs",
     "branch": "feat/9-link-the-guide",
     "started": "2026-11-18T09:00:00.000Z",

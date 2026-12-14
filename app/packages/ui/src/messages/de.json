@@ -821,7 +821,7 @@
         {
           "watcher": ["Watcher"],
           "polled": ["Letzte Abfrage"],
-          "runtime": ["Laufzeit"],
+          "session": ["Sitzung"],
           "workers": ["Worker-Obergrenze"],
           "ended": ["Letztes Ende"],
           "checks": ["Prüfungen"],

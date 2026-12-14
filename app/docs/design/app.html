@@ -496,7 +496,7 @@ th { color: var(--cl-ink-2); font-weight: 600; }
  "overview": {
   "since": "2026-12-09T06:00:00Z",
   "now": "2026-12-10T16:00:00Z",
-  "health": {"running": true, "pid": 4242, "polled": "2026-12-10T15:58:30Z", "runtime": "plain", "maxWorkers": 3, "busyWorkers": 2},
+  "health": {"running": true, "pid": 4242, "polled": "2026-12-10T15:58:30Z", "sessionProvider": "plain", "maxWorkers": 3, "busyWorkers": 2},
   "inProgress": [
    {"kind": "worker", "repo": "CedarLoom/second-brain", "numbers": [96], "titles": ["A doing state for tasks and an overdue task list"], "started": "2026-12-10T15:20:00Z", "status": "running", "phase": "build"},
    {"kind": "worker", "repo": "CedarLoom/app", "numbers": [202], "titles": ["Dependabot npm updates fail on the Mantine peer dependency"], "started": "2026-12-10T14:05:00Z", "status": "running", "phase": "review"},
@@ -703,7 +703,7 @@ function viewOverview() {
         <div class="h-item"><span class="h-label">Watcher</span><span class="h-val">${H.running ? `<span class="badge ok"><i class="pulse" aria-hidden="true"></i>Running</span>` : `<span class="badge bad">${icon('x')}Stopped</span>`}<span class="muted" style="font-weight:400">PID ${H.pid}</span></span></div>
         <div class="h-item"><span class="h-label">Last poll</span><span class="h-val">${t(H.polled)}</span></div>
         <div class="h-item"><span class="h-label">Workers busy</span><span class="h-val"><span class="meter" aria-hidden="true">${Array.from({ length: H.maxWorkers }, (_, i) => `<i class="${i < H.busyWorkers ? 'on' : ''}"></i>`).join('')}</span>${H.busyWorkers} of ${H.maxWorkers}</span></div>
-        <div class="h-item"><span class="h-label">Runtime</span><span class="h-val">${esc(H.runtime)}</span></div>
+        <div class="h-item"><span class="h-label">Session</span><span class="h-val">${esc(H.sessionProvider)}</span></div>
       </section>`
     + `<div class="sections"><div class="col">
         ${sec('overview-progress', 'In progress', O.inProgress.length, progress, `<a href="#board">Board</a>`)}

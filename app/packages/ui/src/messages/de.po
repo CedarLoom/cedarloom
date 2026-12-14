@@ -281,7 +281,7 @@ msgstr "Alle zeigen ({count})"
 
 #. js-lingui-explicit-id
 msgid "ui.overview.health"
-msgstr "{item, select, watcher {Watcher} polled {Letzte Abfrage} runtime {Laufzeit} workers {Worker-Obergrenze} ended {Letztes Ende} checks {Prüfungen} since {Läuft seit} other {{item}}}"
+msgstr "{item, select, watcher {Watcher} polled {Letzte Abfrage} session {Sitzung} workers {Worker-Obergrenze} ended {Letztes Ende} checks {Prüfungen} since {Läuft seit} other {{item}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.overview.section"

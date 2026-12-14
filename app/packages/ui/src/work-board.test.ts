@@ -4,7 +4,7 @@ import { repoHue, workBoard } from './work-board.ts';
 
 type Schemas = components['schemas'];
 
-const job = { runtime: 'plain', status: 'running' };
+const job = { sessionProvider: 'plain', status: 'running' };
 const pull = { checks: 'pending', mergeState: 'blocked', watcher: null };
 const merged = (repo: string, number: number, mergedAt: string) => ({
   repo,
@@ -15,7 +15,7 @@ const merged = (repo: string, number: number, mergedAt: string) => ({
 });
 const overview: Schemas['WatcherOverview'] = {
   since: '2026-11-18T06:00:00Z',
-  health: { running: true, pid: 4242, polled: null, ended: null, runtime: 'plain', maxWorkers: 5 },
+  health: { running: true, pid: 4242, polled: null, ended: null, sessionProvider: 'plain', maxWorkers: 5 },
   limits: [
     { name: 'repo acme/site', workers: 1 },
     { name: 'host', workers: 2 },

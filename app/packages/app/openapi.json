@@ -1735,7 +1735,7 @@
               },
               "polled": { "type": ["string", "null"] },
               "ended": { "type": ["string", "null"] },
-              "runtime": { "type": "string" },
+              "sessionProvider": { "type": "string" },
               "maxWorkers": {
                 "anyOf": [
                   { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
@@ -1743,7 +1743,7 @@
                 ]
               }
             },
-            "required": ["running", "pid", "polled", "ended", "runtime", "maxWorkers"]
+            "required": ["running", "pid", "polled", "ended", "sessionProvider", "maxWorkers"]
           },
           "limits": {
             "type": "array",
@@ -1774,7 +1774,7 @@
                 "titles": { "type": "array", "items": { "type": "string" } },
                 "schedule": { "type": "string" },
                 "alerts": { "type": "array", "items": { "type": "string" } },
-                "runtime": { "type": "string" },
+                "sessionProvider": { "type": "string" },
                 "started": { "type": "string" },
                 "status": { "type": "string" },
                 "job": { "type": "string" },
@@ -1802,7 +1802,7 @@
                   }
                 }
               },
-              "required": ["kind", "repo", "numbers", "titles", "runtime", "started", "status", "job"]
+              "required": ["kind", "repo", "numbers", "titles", "sessionProvider", "started", "status", "job"]
             }
           },
           "pullRequests": {
@@ -5481,7 +5481,7 @@
               },
               "polled": { "type": ["string", "null"] },
               "ended": { "type": ["string", "null"] },
-              "runtime": { "type": "string" },
+              "sessionProvider": { "type": "string" },
               "maxWorkers": {
                 "anyOf": [
                   { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
@@ -5489,7 +5489,7 @@
                 ]
               }
             },
-            "required": ["running", "pid", "polled", "ended", "runtime", "maxWorkers"],
+            "required": ["running", "pid", "polled", "ended", "sessionProvider", "maxWorkers"],
             "additionalProperties": false
           },
           "limits": {
@@ -5522,7 +5522,7 @@
                 "titles": { "type": "array", "items": { "type": "string" } },
                 "schedule": { "type": "string" },
                 "alerts": { "type": "array", "items": { "type": "string" } },
-                "runtime": { "type": "string" },
+                "sessionProvider": { "type": "string" },
                 "started": { "type": "string" },
                 "status": { "type": "string" },
                 "job": { "type": "string" },
@@ -5552,7 +5552,7 @@
                   "additionalProperties": false
                 }
               },
-              "required": ["kind", "repo", "numbers", "titles", "runtime", "started", "status", "job"],
+              "required": ["kind", "repo", "numbers", "titles", "sessionProvider", "started", "status", "job"],
               "additionalProperties": false
             }
           },

@@ -376,7 +376,7 @@ describe('the watcher overview', () => {
         pid: 4242,
         polled: '2026-11-19T05:58:00.000Z',
         ended: null,
-        runtime: 'plain',
+        sessionProvider: 'plain',
         maxWorkers: 'auto',
       },
       [

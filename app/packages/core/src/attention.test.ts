@@ -5,7 +5,7 @@ import { ConfigThresholds } from './cedarloom.ts';
 const NOW = Date.parse('2026-12-14T12:00:00.000Z');
 const ago = (minutes: number): string => new Date(NOW - minutes * 60_000).toISOString();
 
-const health = { running: true, pid: 4242, polled: ago(2), ended: null, runtime: 'claude', maxWorkers: 2 };
+const health = { running: true, pid: 4242, polled: ago(2), ended: null, sessionProvider: 'claude', maxWorkers: 2 };
 const pull = {
   repo: 'acme/app',
   number: 20,
@@ -23,7 +23,7 @@ const job = {
   repo: 'acme/app',
   numbers: [14],
   titles: ['Sort the list'],
-  runtime: 'claude',
+  sessionProvider: 'claude',
   started: ago(30),
   status: 'running',
   job: 'job-1',

@@ -37,7 +37,7 @@
         "start": "2026-11-23T08:12:00.000Z",
         "end": "2026-11-23T09:40:00.000Z",
         "outcome": null,
-        "runtime": "plain",
+        "sessionProvider": "plain",
         "host": "claude-code",
         "tokens": [
           {
@@ -99,7 +99,7 @@
         "start": "2026-11-30T09:02:00.000Z",
         "end": "2026-11-30T10:30:00.000Z",
         "outcome": null,
-        "runtime": "plain",
+        "sessionProvider": "plain",
         "host": "codex",
         "tokens": [
           {
@@ -118,7 +118,7 @@
         "start": "2026-12-01T07:30:00.000Z",
         "end": "2026-12-01T09:00:00.000Z",
         "outcome": null,
-        "runtime": "plain",
+        "sessionProvider": "plain",
         "host": "codex",
         "tokens": [
           {
@@ -180,7 +180,7 @@
         "start": "2026-12-02T13:01:00.000Z",
         "end": "2026-12-02T14:00:00.000Z",
         "outcome": "failed",
-        "runtime": "plain",
+        "sessionProvider": "plain",
         "host": "claude-code",
         "tokens": null,
         "reason": { "class": "no result", "text": "ended failed without a pull request" }
@@ -221,7 +221,7 @@
         "start": "2026-12-08T07:01:00.000Z",
         "end": "2026-12-08T08:32:00.000Z",
         "outcome": null,
-        "runtime": "plain",
+        "sessionProvider": "plain",
         "host": "claude-code",
         "tokens": [
           {
@@ -274,7 +274,7 @@
         "start": "2026-12-09T08:31:00.000Z",
         "end": "2026-12-09T10:00:00.000Z",
         "outcome": null,
-        "runtime": "plain",
+        "sessionProvider": "plain",
         "host": "claude-code",
         "tokens": [
           {
@@ -293,7 +293,7 @@
         "start": "2026-12-09T14:00:00.000Z",
         "end": "2026-12-09T15:00:00.000Z",
         "outcome": null,
-        "runtime": "plain",
+        "sessionProvider": "plain",
         "host": "claude-code",
         "tokens": [
           {

@@ -3291,7 +3291,7 @@ export interface components {
         pid: number | null;
         polled: string | null;
         ended: string | null;
-        runtime: string;
+        sessionProvider: string;
         maxWorkers: number | string;
       };
       limits: {
@@ -3309,7 +3309,7 @@ export interface components {
         titles: string[];
         schedule?: string;
         alerts?: string[];
-        runtime: string;
+        sessionProvider: string;
         started: string;
         status: string;
         job: string;
@@ -5218,7 +5218,7 @@ export interface components {
         pid: number | null;
         polled: string | null;
         ended: string | null;
-        runtime: string;
+        sessionProvider: string;
         maxWorkers: number | string;
       };
       limits: {
@@ -5236,7 +5236,7 @@ export interface components {
         titles: string[];
         schedule?: string;
         alerts?: string[];
-        runtime: string;
+        sessionProvider: string;
         started: string;
         status: string;
         job: string;

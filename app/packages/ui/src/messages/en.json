@@ -786,7 +786,7 @@
         {
           "watcher": ["Watcher"],
           "polled": ["Last poll"],
-          "runtime": ["Runtime"],
+          "session": ["Session"],
           "workers": ["Worker cap"],
           "ended": ["Last end"],
           "checks": ["Checks"],
