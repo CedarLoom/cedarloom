@@ -1463,14 +1463,14 @@ function cloneOf(repo: string, path: string | undefined, make = true): string | 
 // An owner's own repositories, paged; ownerAffiliations keeps out a user's repositories of others it collaborates on.
 const DISCOVER = 'query($owner: String!, $endCursor: String) { repositoryOwner(login: $owner) { repositories(first: 100, after: $endCursor, ownerAffiliations: [OWNER]) { nodes { nameWithOwner isArchived isFork viewerPermission } pageInfo { hasNextPage endCursor } } } }';
 
-// The repositories to poll, each with the path of its entry or none: each watch.owners login's repositories (watchable), listed at
-// start and then hourly, and every repository with an entry, under its owner or in watch.repos, whose path wins; of them those
-// enabledOf keeps. An owner whose listing fails keeps its last one and is listed again next poll.
 // Each repository with a watch entry, by its name in lower case: its name as the entry spells it and the entry's path. An owner's
 // repositories go first, so a watch.repos entry of the same name wins.
 const watchEntries = (watch: Config['watch']) => new Map([...Object.values(watch.owners).flatMap((o) => Object.entries(o.repos ?? {})), ...Object.entries(watch.repos)]
   .map(([repo, entry]): [string, [string, string | undefined]] => [repo.toLowerCase(), [repo, entry.path]]));
 
+// The repositories to poll, each with the path of its entry or none: each watch.owners login's repositories (watchable), listed at
+// start and then hourly, and every repository with an entry, under its owner or in watch.repos, whose path wins; of them those
+// enabledOf keeps. An owner whose listing fails keeps its last one and is listed again next poll.
 function watched(cfg: Config, memory: Memory): [string, string | undefined][] {
   let listed = false;
   // A switched-off owner is not listed: its repositories with enabled true have their entries.
