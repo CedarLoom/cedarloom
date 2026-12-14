@@ -1,5 +1,5 @@
 // The Orca session provider for CedarLoom (docs/providers/orca.md): runs one Claude Code, Codex or Antigravity worker per job in a worktree that Orca creates, as a terminal agent.
-// Usage: node orca.mts start --repo <path> --branch <name> [--base <name>] [--merge <commit>] --brief-file <path> --agent <agent> [--permission-mode <mode>] [--model <model>] [--effort <level>] [--plugins <JSON list>] | status <job> | nudge <job> | stop <job> | cleanup <job>
+// Usage: node orca.mts start --repo <path> --branch <name> [--base <name>] [--merge <commit>] --brief-file <path> --agent <agent> [--permission-mode <mode>] [--model <model>] [--effort <level>] [--plugins <JSON list>] | status <job> | nudge <job> | stop <job> | cleanup <job> [--dry-run | --salvage <folder>]
 // | continue <job> --agent <agent> [--permission-mode <mode>] [--model <model>] [--effort <level>] [--plugins <JSON list>] [--brief-file <path>]
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
@@ -8,6 +8,7 @@ import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { agent, workerOf, type Worker } from '../agent/contract.mts';
 import { continuedBrief, git, jobContainers, mergeArg, mergeInto, NUDGE, pluginsOf, program, readBrief, readResult, removeContainers, RESULT, stateDir, workerEnv, workerSettings, type Result } from './plain.mts';
+import { cleanupMode, decide, type Mode } from './salvage.mts';
 
 // nudged: nudge sent the worker its one nudge.
 type Job = { job: string; repo: string; worktreeId: string; worktree: string; paneKey: string; branch: string; stopped: boolean; nudged?: boolean };
@@ -305,30 +306,27 @@ function stop(id: string) {
   return { job: id, stopped: true };
 }
 
-function cleanup(id: string) {
+// Refuses a running worker, and a worktree that holds work (salvage.mts held) unless mode.salvage saved it; a dry run only answers.
+function cleanup(id: string, mode: Mode) {
   const job = readJob(id);
-  const refuse = (reason: string) => ({ job: id, removed: false, reason });
   const { status: now } = jobStatus(job);
-  if (now === 'running' || now === 'needs-you') return refuse(`the worker is ${now}; stop it first`);
-  if (existsSync(job.worktree)) {
-    const changed = git(job.worktree, 'status', '--porcelain', '--untracked-files=all');
-    if (changed) return refuse(`uncommitted changes in ${changed.split('\n').length} paths`);
-    // Commits that no origin branch holds, as this clone last saw origin: a push updates that view.
-    const unpushed = Number(git(job.worktree, 'rev-list', '--count', 'HEAD', '--not', '--remotes=origin'));
-    if (unpushed) return refuse(`${unpushed} commits that no origin branch holds`);
-  }
+  if (now === 'running' || now === 'needs-you') return { job: id, removed: false, reason: `the worker is ${now}; stop it first` };
+  const go = decide(id, job, mode);
+  if ('out' in go) return go.out;
+  const force = go.force ? ['--force'] : [];
   const containers = jobContainers([job.worktree]);
-  // Orca removes the worktree with git (which refuses a dirty one without --force), closes its terminals and deletes the job's local branch, whose commits origin holds.
+  // Orca removes the worktree with git (which refuses a dirty one without --force), closes its terminals and deletes the job's local
+  // branch, keeping one whose changes it cannot prove merged.
   try {
-    orca('worktree', 'rm', `--worktree=id:${job.worktreeId}`, '--delete-branch');
+    orca('worktree', 'rm', `--worktree=id:${job.worktreeId}`, ...force, '--delete-branch');
   } catch (e) {
     if (!gone(e)) throw e;
     // Orca no longer knows the worktree: git removes what is left of it.
-    if (existsSync(job.worktree)) git(job.repo, 'worktree', 'remove', job.worktree);
+    if (existsSync(job.worktree)) git(job.repo, 'worktree', 'remove', ...force, job.worktree);
     else git(job.repo, 'worktree', 'prune');
   }
   rmSync(join(jobsDir(), id), { recursive: true, force: true });
-  return { job: id, removed: true, containers: removeContainers(containers) };
+  return { job: id, removed: true, ...(go.salvaged ? { salvaged: go.salvaged } : {}), containers: removeContainers(containers) };
 }
 
 const [command, ...rest] = process.argv.slice(2);
@@ -337,7 +335,7 @@ try {
     : command === 'status' ? status(rest[0] ?? '')
     : command === 'nudge' ? nudge(rest[0] ?? '')
     : command === 'stop' ? stop(rest[0] ?? '')
-    : command === 'cleanup' ? cleanup(rest[0] ?? '')
+    : command === 'cleanup' ? cleanup(rest[0] ?? '', cleanupMode(rest.slice(1)))
     : command === 'continue' ? continueJob(rest[0] ?? '', rest.slice(1))
     : (() => { throw new Error('usage: orca.mts start|status|nudge|stop|cleanup|continue'); })();
   console.log(JSON.stringify(out));

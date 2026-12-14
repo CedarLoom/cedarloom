@@ -99,6 +99,13 @@ What the watcher does, as plain tables for an 80-column terminal: long titles cu
 
 Wakes the watcher for a poll now, at the earliest a minute after its last poll ended.
 
+### `cedarloom clean [--dry-run] [--json]`
+
+Asks the running watcher for its [daily cleanup](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher/scheduled.md#daily-cleanup) at its next poll and wakes it; it exits 1 while no watcher runs.
+
+- `--dry-run` lists each job folder that cleanup covers and changes nothing: its job, repository, pull request, age in days, size, verdict (`remove`, `salvage`, `prune dependencies` or `keep`) and reason, the reason on a line of its own.
+- `--json` prints the watcher's answer as it is, with `--dry-run` `{"rows": [...]}`, each row with `job`, `repo`, `pr`, `age`, `bytes`, `verdict` and `reason` ([Watcher](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher/index.md)).
+
 ### `cedarloom ready <owner/repo#n>`
 
 Adds the ready label (`readyIssues.label` of the repository's config, as the watcher reads it) to an issue once the start checks pass: the issue is open and has no `cl:session` or `needs-owner`, `readyIssues` is on, the watcher polls the repository and your gh login can push there, as the watcher starts only on a label set with write access ([Ready issues](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher/start-order.md#ready-issues)). Then it wakes the watcher and names a pause.

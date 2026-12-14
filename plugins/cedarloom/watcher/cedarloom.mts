@@ -9,7 +9,7 @@
 //   | logs [--since <t>] [--level <level>] [-n <lines>] | sensitive <json> | clones <json>
 import { execFile, execFileSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { appendFileSync, chmodSync, closeSync, type Dirent, existsSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, statfsSync, statSync, writeFileSync } from 'node:fs';
+import { appendFileSync, chmodSync, closeSync, type Dirent, existsSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, statfsSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { isAbsolute, join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -18,6 +18,7 @@ import { jobContainers, program, readJob, removeContainers, running as workerRun
 import { imageRepository } from '../providers/sandbox/devcontainer.mts';
 import { runs, type Lines, type WorkerAgent } from '../providers/agent/contract.mts';
 import { PROVIDERS } from '../providers/session/run.mts';
+import type { Kept as Refused } from '../providers/session/salvage.mts';
 import { hookFreeGit } from '../core/git.mts';
 import { provider as registered } from '../core/registry.mts';
 import { stateFolder } from '../core/state.mts';
@@ -32,7 +33,7 @@ import { buildFor, configFacts, hookSettings, secretUrl, type Facts } from '../c
 import { size } from '../skills/workflow/text.mts';
 import { RESOLVE, THREADS, UNRESOLVED } from '../skills/workflow/threads.mts';
 import { alertBrief, issueText, KINDS, REOPEN_DAYS, reopen, reopenText, retry, todo, triage, type Alert, type Handled, type Kind, type OpenPr, type RawAlert } from './alerts.mts';
-import { cleanAgentWorktrees, cleanBranches, cleanUnlisted, heldPaths, nextCleanup, pruneDependencies, retain, retire, staleContainers, sweepSessions } from './cleanup.mts';
+import { cleanAgentWorktrees, cleanBranches, cleanUnlisted, finished, heldPaths, nextCleanup, pruneDependencies, retain, retire, salvageDue, staleContainers, sweepSessions, unlisted, unlistedKept, walk } from './cleanup.mts';
 import { prober, waker } from './events.mts';
 import { ANSWERS, readings, step, type Incident } from './machine.mts';
 import { choiceOf, type Taken } from './choices.mts';
@@ -160,6 +161,9 @@ const NOTES = join(DIR, 'notes.json'), OWNED = join(DIR, 'owner.json');
 // updatedAt, written after each poll; cedarloom todo reads it while younger than two polls.
 // run-heads.json: the head repository of each GitHub Actions run by run id, kept 30 days, shared with cedarloom todo.
 const PULLS = join(DIR, 'pulls.json'), RUN_HEADS = join(DIR, 'run-heads.json');
+// The salvage folders (providers/session/salvage.mts), one per job, in the CedarLoom state folder; CLEAN_NOW asks the running watcher
+// for its cleanup at its next poll (clean).
+const SALVAGE = join(DIR, '..', 'salvage'), CLEAN_NOW = join(DIR, 'clean-now');
 const JOBS = join(DIR, 'jobs.json'), WATCHER = join(DIR, 'watcher.json'), ALERTS = join(DIR, 'alerts.json'), SCHEDULES = join(DIR, 'schedules.json'), TASKS = join(DIR, 'tasks.jsonl'), CHOICES = join(DIR, 'choices.jsonl');
 const DATA = process.env['XDG_DATA_HOME'];
 const CLONES = join(DATA && isAbsolute(DATA) ? DATA : join(homedir(), '.local', 'share'), 'cedarloom', 'clones');
@@ -377,7 +381,7 @@ function provider(name: string, ...args: string[]) {
 // built for them and the package cache volumes that they removed, and those they kept; a provider of your own may leave out stopped,
 // images and volumes. Each line starts with its count, for a leak trend.
 type Removed = { stopped?: string[]; removed: string[]; images?: string[]; volumes?: string[]; kept: string[] };
-type Cleaned = { removed: boolean; reason?: string; containers?: Removed };
+type Cleaned = { removed: boolean; reason?: string; salvaged?: string; containers?: Removed };
 const removals = (c: Removed) => [
   ...(c.stopped?.length ? [`${c.stopped.length} running containers stopped: ${c.stopped.join(', ')}`] : []),
   ...(c.removed.length ? [`${c.removed.length} containers removed: ${c.removed.join(', ')}`] : []),
@@ -385,7 +389,7 @@ const removals = (c: Removed) => [
   ...(c.volumes?.length ? [`${c.volumes.length} volumes removed: ${c.volumes.join(', ')}`] : []),
   ...c.kept,
 ];
-const cleaned = (out: Cleaned) => (out.removed ? ['removed', ...(out.containers ? removals(out.containers) : [])].join('; ') : `kept: ${out.reason}`);
+const cleaned = (out: Cleaned) => (out.removed ? [...(out.salvaged ? [`its work saved in ${out.salvaged}`] : []), 'removed', ...(out.containers ? removals(out.containers) : [])].join('; ') : `kept: ${out.reason}`);
 
 // A status read that failed on a missing job folder or job.json: each provider prints the read's error on a line of its stderr.
 const gone = (e: unknown, id: string) => /^ENOENT: .*[\\/]([^\\/]+)[\\/]job\.json'$/m.exec(String((e as { stderr?: string }).stderr ?? ''))?.[1] === id;
@@ -1909,7 +1913,8 @@ function closeTask(repo: string, n: number, issue: number | null): Event {
 // Merged or closed: each job of a pull request of repo that prs (its open ones) no longer lists is stopped if it runs or waits and
 // goes through the provider's cleanup (worktree, job folder, containers), and its review request is forgotten. A build worker and a
 // job that waits after its usage limit get their pull request by their branch first (prOf).
-// The provider refuses a worktree with work only this machine holds: the job stays, logged, for the next poll and the daily cleanup.
+// The provider refuses a worktree with work only this machine holds: the job stays, logged, for the next poll and the daily cleanup,
+// which salvages that work daysKept days after the close.
 function retireClosed(repo: string, prs: Pick<Pr, 'number' | 'headRefName' | 'isCrossRepository'>[], poll: Poll) {
   const ofRepo = (j: Job) => j.repo.toLowerCase() === repo.toLowerCase();
   const open = new Set(prs.map((pr) => pr.number));
@@ -3582,9 +3587,11 @@ function worktreesOf(repo: string, path: string | undefined): Worktree[] {
   });
 }
 
-// The paths every process of this user holds open, working folders included, from one lsof run; none, logged, when lsof fails.
+// The paths every process of this user holds open, working folders included, from one lsof run; openPaths: none, logged, when lsof
+// fails.
+const lsofPaths = () => heldPaths(exec(program('lsof'), ['-n', '-P', '-w', '-F', 'n']));
 const openPaths = (kept: string) => {
-  try { return heldPaths(exec(program('lsof'), ['-n', '-P', '-w', '-F', 'n'])); } catch (e) { log(`cleanup: open files not read, ${kept} kept: ${message(e)}`, 'warn'); return undefined; }
+  try { return lsofPaths(); } catch (e) { log(`cleanup: open files not read, ${kept} kept: ${message(e)}`, 'warn'); return undefined; }
 };
 const MIB = 2 ** 20;
 const logRemovals = (at: string, out: { removed: { path: string; bytes: number }[]; failed: { path: string; why: string }[] }) => {
@@ -3604,11 +3611,77 @@ const configDirs = () => {
   return set && isAbsolute(set) ? [...dirs, set] : dirs;
 };
 
+// A row of clean --dry-run: one job folder the cleanup covers, its age in days (since its start; for a folder no jobs.json record
+// lists, since its last change), the size of its worktree (of the job folder for an unlisted one; null when not read) and what the
+// cleanup would do with it, why.
+type CleanRow = { job: string; repo: string | null; pr: number | null; age: number; bytes: number | null; verdict: 'remove' | 'salvage' | 'prune dependencies' | 'keep'; reason: string };
+
+// The cleanup's verdict on each job folder it covers (cleanup), changing nothing: each jobs.json job, then each job folder of
+// UNLISTED_PROVIDERS that no record lists. A built-in provider answers through its cleanup's --dry-run; a provider of your own, whose
+// cleanup may not know that flag, is not asked.
+function cleanPlan(): CleanRow[] {
+  const now = Date.now(), day = 24 * HOUR;
+  const size = (path: string | undefined) => { if (!path) return null; try { return walk(path).bytes; } catch { return null; } };
+  const dry = (name: string, id: string) => provider(name, 'cleanup', id, '--dry-run') as Refused;
+  const date = (time: number) => new Date(time).toISOString().slice(0, 10);
+  let open: string[] | undefined;
+  try { open = lsofPaths(); } catch { open = undefined; }
+  const jobs = readJson<Job[]>(JOBS, []);
+  const rows: CleanRow[] = [];
+  for (const job of jobs.filter((j) => !j.continued)) {
+    const row = (bytes: number | null, verdict: CleanRow['verdict'], reason: string) => rows.push({ job: job.job, repo: job.repo, pr: job.pr ?? null, age: Math.floor((now - Date.parse(job.started)) / day), bytes, verdict, reason });
+    try {
+      if (!PROVIDERS.includes(job.sessionProvider)) { row(null, 'keep', 'not checked: a session provider of your own'); continue; }
+      const { daysKept: days } = loader(['--repo', job.repo]);
+      const s = provider(job.sessionProvider, 'status', job.job) as Status;
+      const bytes = size(s.worktree);
+      const pr = job.pr === undefined ? null : JSON.parse(gh('pr', 'view', String(job.pr), '-R', job.repo, '--json', 'state,closedAt')) as { state: string; closedAt: string | null };
+      const why = job.pr === undefined || job.closed ? retire(job, s.status, pr?.state ?? null, now, days) : null;
+      if (why) {
+        const out = dry(job.sessionProvider, job.job);
+        const due = salvageDue(job, pr?.state ?? null, pr?.closedAt ?? null, now, days);
+        if (out.wouldRemove) row(bytes, 'remove', why);
+        else if (due && out.salvage === true) row(bytes, 'salvage', `${why}; ${out.reason}, saved to ${join(SALVAGE, job.job)} first`);
+        else if (out.salvage === true && pr?.closedAt) row(bytes, 'keep', `${out.reason}; salvaged from ${date(Date.parse(pr.closedAt) + days * day)}`);
+        else row(bytes, 'keep', [out.reason ?? 'refused', ...(typeof out.salvage === 'string' && pr?.closedAt ? [out.salvage] : [])].join('; '));
+        continue;
+      }
+      const dependencies = s.worktree && finished(job, s.status) ? pruneDependencies(job, s.status, s.worktree, hookFreeGit(s.worktree), open ?? [], false).removed : [];
+      const folders = `${dependencies.length} dependency folders, ${dependencies.reduce((sum, d) => sum + d.bytes, 0)} bytes`;
+      if (dependencies.length) row(bytes, open ? 'prune dependencies' : 'keep', open ? folders : `${folders}, kept: no lsof to see the processes that hold them`);
+      else row(bytes, 'keep', pr && !job.closed ? `its pull request is ${pr.state.toLowerCase()}` : finished(job, s.status) ? `ended; it goes ${days} days after its start` : `the worker is ${s.status}`);
+    } catch (e) { row(null, 'keep', `not checked: ${message(e)}`); }
+  }
+  const { daysKept } = loader([]);
+  const listed = new Set(jobs.map((j) => j.job));
+  for (const name of UNLISTED_PROVIDERS) {
+    for (const { job, dir, changed } of unlisted(join(DIR, '..', 'session', name), listed)) {
+      let last = now;
+      const row = (verdict: CleanRow['verdict'], reason: string) => rows.push({ job, repo: null, pr: null, age: Math.floor((now - last) / day), bytes: size(dir), verdict, reason });
+      try {
+        last = changed();
+        if (now - last < unlistedKept(daysKept)) { row('keep', `no jobs.json record lists it; it goes ${daysKept} days after its last change`); continue; }
+        const out = dry(name, job);
+        row(out.wouldRemove ? 'remove' : 'keep', out.wouldRemove ? 'no jobs.json record lists it' : out.reason ?? 'refused');
+      } catch (e) { row('keep', `not checked: ${message(e)}`); }
+    }
+  }
+  return rows;
+}
+
+// clean: asks the running watcher for its daily cleanup at its next poll, which it wakes.
+function cleanNow() {
+  if (!lead(readJson<Watcher | null>(WATCHER, null))) throw new Error('the watcher is not running; it cleans up when it starts');
+  writeFileSync(CLEAN_NOW, '', { mode: 0o600 });
+  return { cleanup: 'requested', ...wakeNow() };
+}
+
 // The daily cleanup, on this machine only: removes ended workers through the provider (their containers, running ones stopped first, and images too), also for a
 // repository whose config is refused, as daysKept is the machine's; prunes worktrees whose folder is gone,
-// removes merged agent worktrees and deletes local branches of merged pull requests in the watched clones that exist; it makes no clone and deletes none. In a worker it
-// keeps it removes old dependency folders, and it removes old Claude Code session scratch folders; without lsof both stay. Work only
-// this machine holds stays, listed in the log, and so do stopped containers outside the job folders and low disk. Containers a worker
+// removes merged agent worktrees and deletes local branches of merged pull requests in the watched clones that exist; it makes no clone and deletes none. In a finished worker
+// it keeps it removes the dependency folders, and it removes old Claude Code session scratch folders; without lsof both stay. Work only
+// this machine holds stays, listed in the log, until a built-in provider salvages it daysKept days after its pull request merged or
+// closed (salvageDue), and so do stopped containers outside the job folders and low disk. Containers a worker
 // started in a plain job folder that no live job holds go, running ones stopped first, and stopped ones in another job folder that is
 // gone a day after they stopped, each with the images built for it, and on those engines and containerEngine the shared dev container
 // images and package cache volumes of the repositories it no longer covers. watched: what the last poll watched; the
@@ -3641,16 +3714,18 @@ export function cleanup(watched: [string, string | undefined][], daysKept: numbe
             }
             throw e;
           }
-          const state = job.pr === undefined ? null : (JSON.parse(gh('pr', 'view', String(job.pr), '-R', repo, '--json', 'state')) as { state: string }).state;
-          const why = job.pr === undefined || job.closed ? retire(job, s.status, state, Date.now(), days) : null;
+          const pr = job.pr === undefined ? null : JSON.parse(gh('pr', 'view', String(job.pr), '-R', repo, '--json', 'state,closedAt')) as { state: string; closedAt: string | null };
+          const why = job.pr === undefined || job.closed ? retire(job, s.status, pr?.state ?? null, Date.now(), days) : null;
           if (why) {
-            // The provider refuses a running worker and a worktree with uncommitted, untracked or unpushed work.
-            const out = provider(job.sessionProvider, 'cleanup', job.job) as Cleaned;
+            // The provider refuses a running worker, an unfinished git operation and a worktree with uncommitted, untracked or unpushed
+            // work; a built-in one salvages that work daysKept days after its pull request closed, and removes it then.
+            const salvage = PROVIDERS.includes(job.sessionProvider) && salvageDue(job, pr?.state ?? null, pr?.closedAt ?? null, Date.now(), days) ? ['--salvage', join(SALVAGE, job.job)] : [];
+            const out = provider(job.sessionProvider, 'cleanup', job.job, ...salvage) as Cleaned;
             log(`${at}: worker ${job.job}: ${why}, ${cleaned(out)}`);
             if (out.removed) { jobs.splice(jobs.indexOf(job), 1); continue; }
           }
           // A provider without a worktree yet reports none.
-          if (open && s.worktree) logRemovals(`${at}: worker ${job.job}`, pruneDependencies(job, s.status, s.worktree, hookFreeGit(s.worktree), open, Date.now()));
+          if (open && s.worktree) logRemovals(`${at}: worker ${job.job}`, pruneDependencies(job, s.status, s.worktree, hookFreeGit(s.worktree), open));
         } catch (e) { log(`${at}: worker ${job.job}: ${message(e)}`, 'warn'); }
       }
       writeJson(JOBS, jobs);
@@ -3837,7 +3912,10 @@ async function run(level: LogLevel) {
       self.scopes = scopes;
       probe.watch(handled, unread);
       // Once at start, after the catch-up, then on the first poll after each cleanupTime; a failed run waits for the next one.
-      if (memory.cleaned === undefined || Date.now() >= nextCleanup(memory.cleaned, cfg.watch.cleanupTime)) {
+      // clean asks for it at once; its request goes as it is read, so that one request runs one cleanup.
+      let asked = false;
+      try { unlinkSync(CLEAN_NOW); asked = true; } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') log(`cleanup: ${CLEAN_NOW} not read: ${message(e)}`, 'warn'); }
+      if (asked || memory.cleaned === undefined || Date.now() >= nextCleanup(memory.cleaned, cfg.watch.cleanupTime)) {
         memory.cleaned = Date.now();
         try { cleanup(repos, cfg.daysKept, cfg.monitor.scripts, cfg.containerEngine); } catch (e) { log(`cleanup failed: ${message(e)}`, 'error'); }
         try {
@@ -4178,7 +4256,7 @@ function clones(input: string): Record<string, { clone: string; cloned: boolean 
 const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(SELF); } catch { return false; } };
 if (isMain()) {
   const [command = '', ...rest] = process.argv.slice(2);
-  const usage = new Error(`usage: cedarloom.mts start [--debug] | stop | end | status | list | poll | ${CAP_USAGE} | logs [--since <t>] [--level <level>] [-n <lines>] | sensitive <json> | clones <json>`);
+  const usage = new Error(`usage: cedarloom.mts start [--debug] | stop | end | status | list | poll | ${CAP_USAGE} | logs [--since <t>] [--level <level>] [-n <lines>] | sensitive <json> | clones <json> | clean [--dry-run]`);
   // The log level start passes on to the supervisor and the supervisor to the watcher; without one, the user config's watch.logLevel.
   const level = () => {
     if (!rest.length) return loader([]).watch.logLevel;
@@ -4194,6 +4272,8 @@ if (isMain()) {
     else if (command === 'cap' && rest.length === 2) console.log(JSON.stringify(capCommand(rest[0] ?? '', rest[1] ?? '')));
     else if (command === 'logs') console.log(JSON.stringify(logs(rest)));
     else if (command === 'sensitive' && rest.length === 1) console.log(JSON.stringify(sensitive(rest[0] ?? '')));
+    else if (command === 'clean' && !rest.length) console.log(JSON.stringify(cleanNow()));
+    else if (command === 'clean' && rest.length === 1 && rest[0] === '--dry-run') console.log(JSON.stringify({ rows: cleanPlan() }));
     else if (command === 'clones' && rest.length === 1) console.log(JSON.stringify(clones(rest[0] ?? '')));
     else if (!rest.length && Object.hasOwn(commands, command)) console.log(JSON.stringify(commands[command]?.()));
     else throw usage;
