@@ -575,16 +575,24 @@ const pluginInstall = () => installOf(pluginHost());
 // Help prints it in place of the host when the user config cannot name one.
 const hostLine = () => { try { return `plugin host: ${PLUGIN_HOSTS[pluginHost()].name} (pluginHost in ${userFile()}, claude by default)`; } catch (e) { return `plugin host: ${(e as Error).message}`; } };
 
-let warned = false;
-// The install folder of the plugin host's plugin, with a warning when its version differs from this command's. Throws when it is not
-// installed there.
+// What brings the command and host's plugin at version to one version. cedarloom update updates the plugin host's plugin, then the
+// command to its version; for another host, an older plugin takes that host's update commands and a newer one the command's install.
+function versionFix(host: PluginHost, version: string): string {
+  let current = false;
+  try { current = host === pluginHost(); } catch { /* an invalid pluginHost is no current host */ }
+  if (current) return 'cedarloom update';
+  // npm installs a release version only (updateCommand): any other version takes the host's update commands.
+  const older = !/^\d+\.\d+\.\d+$/.test(version) || version.localeCompare(VERSION, 'en', { numeric: true }) < 0;
+  return older ? PLUGIN_HOSTS[host].update.map((c) => c.join(' ')).join(' && ') : `npm install --global ${PACKAGE}@${version}`;
+}
+// update and doctor, which repair or report the install, and stop, the kill switch, run the plugin's scripts at another version too.
+let mismatchAllowed = false;
+// The install folder of the plugin host's plugin. Throws when it is not installed there, or when its version differs from this
+// command's: the command runs the plugin's scripts by path, and those paths move between versions.
 function pluginFolder(host = pluginHost()): string {
   const install = installOf(host);
   if (!install) throw new Error(`the plugin ${PLUGIN}@${MARKETPLACE} is not installed in ${PLUGIN_HOSTS[host].name}, the plugin host (pluginHost in ${userFile()}): ${PLUGIN_HOSTS[host].install}`);
-  if (install.version !== VERSION && !warned) {
-    warned = true;
-    console.error(`warning: cedarloom ${VERSION} runs ${PLUGIN} ${install.version}; update both to one version: cedarloom update`);
-  }
+  if (install.version !== VERSION && !mismatchAllowed) throw new Error(`cedarloom ${VERSION} does not run ${PLUGIN} ${install.version} in ${PLUGIN_HOSTS[host].name}; bring both to one version: ${versionFix(host, install.version)}`);
   return install.folder;
 }
 
@@ -879,7 +887,7 @@ function logs(follow: boolean, lines: number) {
 // read it (null: not read) and its cap in force (null: none); active and waits: its run's active time and its waits per cause until
 // the list, in minutes.
 type Metrics = Record<string, { used: number | null; cap: number | null }>;
-export type Job = { repo: string; pr?: number; followUp?: true; alerts?: string[]; red?: string; issue?: number; schedule?: string; runtime: string; started: string; status: string; job: string; metrics: Metrics; active: number; waits: Record<string, number> };
+export type Job = { repo: string; pr?: number; followUp?: true; alerts?: string[]; red?: string; issue?: number; schedule?: string; sessionProvider: string; started: string; status: string; job: string; metrics: Metrics; active: number; waits: Record<string, number> };
 // Each metric as the tables name it.
 const NAMES: Record<string, string> = { tokens: 'tokens', outputTokens: 'output tokens', minutes: 'active minutes' };
 // A running job's use of each metric against its cap, as tokens 152k of 2000k or active minutes 40 of 90; - for another, or one with neither.
@@ -891,10 +899,10 @@ const usage = (j: Job) => {
   });
   return j.status !== 'running' || !shown.length ? '-' : shown.join(', ');
 };
-// A job's task, runtime, status and id.
+// A job's task, session provider, status and id.
 const task = (j: Job) => {
   const what = j.pr !== undefined ? `${j.repo}#${j.pr}` : j.schedule ? `${j.repo} scheduled ${j.schedule}` : j.red ? `${j.repo} red ${j.red.slice(0, 7)}` : j.alerts ? `${j.repo} alerts ${j.alerts.join(', ')}` : `${j.repo} issue #${j.issue}`;
-  return [what, j.runtime, j.status, j.job];
+  return [what, j.sessionProvider, j.status, j.job];
 };
 const row = (j: Job) => [...task(j), usage(j)].join('\t');
 
@@ -989,8 +997,9 @@ function update() {
   const watched = installOf(host) !== undefined;
   const running = watched && watcher('status')['running'] === true;
   const kept = watched ? inProgress(watcher<Job[]>('list')) : [];
-  // Without usage: the installed plugin, still the version before the update, need not list the metrics this command reads.
-  if (kept.length) console.log(`kept running:\n${kept.map((j) => task(j).join('\t')).join('\n')}`);
+  // Without usage or session provider: the installed plugin, still the version before the update, need not list the fields this
+  // command reads.
+  if (kept.length) console.log(`kept running:\n${kept.map((j) => { const [what, , status, job] = task(j); return [what, status, job].join('\t'); }).join('\n')}`);
   const endFirst = running && PLUGIN_HOSTS[host].inPlace === true;
   if (endFirst && !ended('plugin not updated: the watcher ends after the poll it runs; its workers keep running. Run cedarloom update again once cedarloom status says not running, then cedarloom start.')) return;
   for (const [file = '', ...args] of PLUGIN_HOSTS[host].update) if (run(file, args, { stdio: 'inherit' }).status !== 0) throw new Error(`${file} ${args.join(' ')} failed`);
@@ -1015,8 +1024,6 @@ const NPM_LIMITS = { timeout: 300_000, killSignal: 'SIGKILL' } as const;
 function updateCommand() {
   const version = pluginInstall()?.version ?? '';
   if (version === VERSION) return;
-  // Each outcome below names the version difference: the restart's warning would repeat it, or contradict a linked checkout's line.
-  warned = true;
   // The version goes into npm's argv: a spec such as a git URL would install other code.
   if (!/^\d+\.\d+\.\d+$/.test(version)) return warn(`the cedarloom command stays at ${VERSION}: the plugin's version ${printable(version)} is no release version`);
   const install = ['install', '--global', `${PACKAGE}@${version}`];
@@ -1584,7 +1591,7 @@ function resolved(input: string | undefined, ...args: string[]) {
 // resolved, as a promise, so several loaders run at once.
 const resolving = async (input: string | undefined, ...args: string[]) => loaded(await started(process.execPath, [loaderPath(), ...args, '--json'], { cwd: tmpdir(), timeout: 60_000, killSignal: 'SIGKILL', input }));
 type WatchEntry = { path?: string; priority?: string; enabled?: boolean };
-type Resolved = { merge: boolean; readyIssues: { enabled: boolean; label: string }; runtime: string; maxWorkers: number | 'auto'; usage: { lines: Record<string, { fiveHour: number; weekly: number; layer: 'user' | 'default' }> }; watch: { owners: Record<string, { priority?: string; enabled?: boolean; repos: Record<string, WatchEntry> }>; repos: Record<string, WatchEntry>; paused: string[] } };
+type Resolved = { merge: boolean; readyIssues: { enabled: boolean; label: string }; session: string; maxWorkers: number | 'auto'; usage: { lines: Record<string, { fiveHour: number; weekly: number; layer: 'user' | 'default' }> }; watch: { owners: Record<string, { priority?: string; enabled?: boolean; repos: Record<string, WatchEntry> }>; repos: Record<string, WatchEntry>; paused: string[] } };
 // Whether the watcher touches repo, as enabledOf in the plugin's watcher/order.mts decides: its own entry's enabled, else its owner's, else true.
 function enabledOf({ watch }: Resolved, repo: string): boolean {
   const owner = Object.entries(watch.owners).find(([login]) => same(login, repo.split('/')[0] ?? ''))?.[1];
@@ -2058,7 +2065,7 @@ function overview(since: number) {
   try { owned = ownerReasons(); } catch (e) { warn((e as Error).message); }
   // While the watcher runs, status gives no end: the newest run of status's runs that ended gives it.
   const lastRun = ((s['runs'] as { end: string | null; cause: string | null }[] | undefined) ?? []).findLast((r) => r.end !== null);
-  const health = { running: s['running'] === true, pid: (s['pid'] as number | undefined) ?? null, polled: (s['polled'] as string | null) ?? null, ended: 'ended' in s ? (s['ended'] as string | null) : lastRun ? `${lastRun.end} ended: ${lastRun.cause}` : null, runtime: cfg.runtime, maxWorkers: cfg.maxWorkers, log: String(s['log']) };
+  const health = { running: s['running'] === true, pid: (s['pid'] as number | undefined) ?? null, polled: (s['polled'] as string | null) ?? null, ended: 'ended' in s ? (s['ended'] as string | null) : lastRun ? `${lastRun.end} ended: ${lastRun.cause}` : null, sessionProvider: cfg.session, maxWorkers: cfg.maxWorkers, log: String(s['log']) };
   const kindOf = (j: Job) => (j.schedule ? 'scheduled' : j.alerts || j.red ? 'fix' : j.followUp ? 'follow-up' : 'worker');
   // Whole numbers only: they go into the GraphQL query.
   const numbersOf = (j: Job) => [...(j.issue === undefined ? [] : [j.issue]), ...(j.pr === undefined ? [] : [j.pr])].filter((n) => Number.isInteger(n) && n > 0);
@@ -2138,7 +2145,7 @@ function overview(since: number) {
     waits = Object.fromEntries(CAUSES.map((c) => [c, Math.round(ended.reduce((s, t) => s + t.waits[c], 0) * 100) / 100])) as Record<TaskWaitCause, number>;
   } catch (e) { warn(`task waits not read: ${(e as Error).message}`); }
 
-  const inProgressJobs = jobs.map((j) => ({ kind: kindOf(j), repo: j.repo, numbers: numbersOf(j), titles: numbersOf(j).map((n) => lookup(j.repo)?.[`n${n}`]?.title ?? ''), ...(j.schedule ? { schedule: j.schedule } : {}), ...(j.alerts ? { alerts: j.alerts } : {}), runtime: j.runtime, started: j.started, status: j.status, job: j.job, metrics: j.metrics, active: j.active, waits: j.waits }));
+  const inProgressJobs = jobs.map((j) => ({ kind: kindOf(j), repo: j.repo, numbers: numbersOf(j), titles: numbersOf(j).map((n) => lookup(j.repo)?.[`n${n}`]?.title ?? ''), ...(j.schedule ? { schedule: j.schedule } : {}), ...(j.alerts ? { alerts: j.alerts } : {}), sessionProvider: j.sessionProvider, started: j.started, status: j.status, job: j.job, metrics: j.metrics, active: j.active, waits: j.waits }));
   // Once its repository was read, a hold on an issue or pull request that is no longer open (or no longer found: deleted or
   // transferred), or on a default branch no longer red, is over; a repository not read keeps its holds.
   const over = (l: Note) => {
@@ -2162,14 +2169,14 @@ function printOverview(o: Overview) {
   const h = o.health;
   console.log(`watcher: ${h.running ? `running, process ${h.pid}` : 'not running'}; last poll ${h.polled ? `${ago(h.polled)} ago (${h.polled})` : 'never'}`);
   console.log(`last end: ${h.ended === null ? 'none logged' : printable(h.ended)}`);
-  console.log(`runtime ${h.runtime}, maxWorkers ${h.maxWorkers}, ${o.inProgress.length} in progress`);
+  console.log(`session ${h.sessionProvider}, maxWorkers ${h.maxWorkers}, ${o.inProgress.length} in progress`);
   // The tasks ended since o.since, as the merged section's.
   console.log(`ops waits: ${o.waits === null ? 'not read' : CAUSES.map((c) => `${c} ${o.waits![c]}h`).join(', ')}`);
   const section = (title: string, rows: unknown[], text: () => string) => console.log(`\n${title} (${rows.length})${rows.length ? `\n${text()}` : ''}`);
   const limits = o.limits.map((l) => [l.name, `${l.workers}${l.maxWorkers === undefined ? '' : `/${l.maxWorkers}`}`, `${l.open}+${l.starting}/${l.maxOpenPullRequests}`]);
   section('Limits: workers, open pull requests + starting ones', limits, () => table(['SCOPE', 'WORKERS', 'OPEN'], limits, 0));
-  const work = o.inProgress.map((j) => [j.kind, j.runtime, ago(j.started), j.status, usage(j), `${j.repo}${j.numbers.map((n) => ` #${n}`).join('')}`]);
-  section('In progress', work, () => table(['KIND', 'RUNTIME', 'AGE', 'STATUS', 'USAGE', 'WHAT'], work, 5, o.inProgress.map((j) => [j.schedule, ...(j.alerts ?? []).map((a) => `alert ${a}`), ...j.titles].filter(Boolean).join('; '))));
+  const work = o.inProgress.map((j) => [j.kind, j.sessionProvider, ago(j.started), j.status, usage(j), `${j.repo}${j.numbers.map((n) => ` #${n}`).join('')}`]);
+  section('In progress', work, () => table(['KIND', 'SESSION', 'AGE', 'STATUS', 'USAGE', 'WHAT'], work, 5, o.inProgress.map((j) => [j.schedule, ...(j.alerts ?? []).map((a) => `alert ${a}`), ...j.titles].filter(Boolean).join('; '))));
   const prs = o.pullRequests.map((p) => [`${p.repo}#${p.number}`, p.checks, p.mergeState, String(p.followUps ?? '?'), p.title, p.url]);
   section('Open pull requests', prs, () => table(['PR', 'CHECKS', 'MERGE', 'FU', 'TITLE', 'URL'], prs, 4, o.pullRequests.map((p) => (p.capped ? `${p.needsOwner}; to go on: cedarloom cap ${p.repo}#${p.number} ${p.cap === 'tokens' ? '<tokens|x2|unlimited>' : '<x2|unlimited>'}` : p.needsOwner ?? p.watcher ?? ''))));
   const merged = o.merged.map((p) => [`${p.repo}#${p.number}`, `${ago(p.mergedAt)} ago`, p.title, p.url]);
@@ -2266,7 +2273,7 @@ function compare(): { rows: Row[]; folders: Partial<Record<HostName, string>> } 
     const market = tables.get(`marketplaces.${MARKETPLACE}`);
     const id = `${PLUGIN}@${MARKETPLACE}`;
     const enabled = tables.get(`plugins."${id}"`)?.['enabled'];
-    // The plugin's trust check, run from the plugin host's install, whose watcher runs the adapters, else from Codex's; a reply of
+    // The plugin's trust check, run from the plugin host's install, whose watcher runs the session providers, else from Codex's; a reply of
     // another shape reads as not read.
     const check = run(process.execPath, [join(installOf(active)?.folder ?? folders.codex, 'adapter', 'codex-trust.mts')], { timeout: 30_000, killSignal: 'SIGKILL' });
     let trust: { trusted?: unknown; fix?: unknown } = {};
@@ -2475,9 +2482,10 @@ async function main(c: Command) {
     case 'help': return console.log(`${USAGE}\n\n${hostLine()}`);
     case 'version': return console.log(VERSION);
     case 'start': return start(c.debug);
-    case 'stop': return stop();
+    case 'stop': mismatchAllowed = true; return stop();
     case 'status': return status(c.json);
-    case 'statusline': return statusLine();
+    // Claude Code shows stdout only after exit status 0: a status line that fails says why there instead of going blank.
+    case 'statusline': try { return statusLine(); } catch (e) { return console.log(`cedarloom: ${(e as Error).message.split('\n')[0]}`); }
     case 'list': return list(c.json);
     case 'cap': return cap(c.task, c.value);
     case 'ready': return ready(c.issue);
@@ -2489,8 +2497,8 @@ async function main(c: Command) {
       return console.log(JSON.stringify(JSON.parse(out.stdout), null, 2));
     }
     case 'poll': return console.log(`watcher: ${String(watcher('poll')['watcher'])}`);
-    case 'update': return update();
-    case 'doctor': if (await doctor(c.json)) process.exitCode = 1; return;
+    case 'update': mismatchAllowed = true; return update();
+    case 'doctor': mismatchAllowed = true; if (await doctor(c.json)) process.exitCode = 1; return;
     case 'usage': return usageCommand(c.json);
     case 'mishaps': {
       const out = run(process.execPath, [join(pluginFolder(), 'mishap.mts'), 'list', ...(c.json ? ['--json'] : [])], { maxBuffer: 2 ** 30 });

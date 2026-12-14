@@ -6,7 +6,7 @@ import { capsOf, measure, smooth } from '../watcher/metrics.mts';
 
 const row = (model, over) => ({ host: 'claude', model, account: null, subagent: false, reviewer: false, input_tokens: 0, output_tokens: 0, cache_creation_input_tokens: 0, cache_read_input_tokens: 0, ...over });
 // An ended event of a job of kind with the token rows given.
-const ended = (kind, tokens, over = {}) => ({ event: 'ended', at: '2026-12-01T10:00:00.000Z', repo: 'o/r', issue: 1, pr: null, job: 'j', kind, start: '2026-12-01T09:00:00.000Z', exitAt: null, outcome: null, runtime: 'plain', host: 'claude', model: null, effort: null, tokens, sessions: ['s'], calls: null, ...over });
+const ended = (kind, tokens, over = {}) => ({ event: 'ended', at: '2026-12-01T10:00:00.000Z', repo: 'o/r', issue: 1, pr: null, job: 'j', kind, start: '2026-12-01T09:00:00.000Z', exitAt: null, outcome: null, sessionProvider: 'plain', host: 'claude', model: null, effort: null, tokens, sessions: ['s'], calls: null, ...over });
 // 7500 tokens (1000 input, 400 cache writes at 1.25, 200 output at 5, 100000 cache reads at 0.05 on Opus 5.5) and 200 output tokens.
 const usual = [row('claude-opus-5-5', { input_tokens: 1000, cache_creation_input_tokens: 400, output_tokens: 200, cache_read_input_tokens: 100_000 })];
 // 200000 tokens and 40000 output tokens.

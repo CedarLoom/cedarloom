@@ -42,10 +42,10 @@ esac
 process.env.PATH = bin;
 Object.assign(process.env, { HOME: root, XDG_DATA_HOME: join(root, 'data'), CLAUDE_CODE_TMPDIR: join(root, 'scratch') });
 
-// A runtime adapter that logs each call: the jobs w and w2 run, every other job has ended, and each cleanup removes its job.
+// A session provider that logs each call: the jobs w and w2 run, every other job has ended, and each cleanup removes its job.
 const calls = join(root, 'calls.log');
-const runtime = join(root, 'adapter.mjs');
-writeFileSync(runtime, `import { appendFileSync } from 'node:fs';
+const providerScript = join(root, 'provider.mjs');
+writeFileSync(providerScript, `import { appendFileSync } from 'node:fs';
 const [cmd, id] = process.argv.slice(2);
 appendFileSync(${JSON.stringify(calls)}, cmd + ' ' + id + '\\n');
 console.log(JSON.stringify(cmd === 'status' ? { job: id, status: id.startsWith('w') ? 'running' : 'done', result: null } : cmd === 'stop' ? { job: id, stopped: true } : { job: id, removed: true }));
@@ -53,14 +53,14 @@ console.log(JSON.stringify(cmd === 'status' ? { job: id, status: id.startsWith('
 
 const jobs = (list) => writeFileSync(join(dir, 'jobs.json'), JSON.stringify(list));
 const left = () => JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8'));
-// The jobs the adapter was asked to stop or clean up.
+// The jobs the provider was asked to stop or clean up.
 const asked = (cmd) => readFileSync(calls, 'utf8').trim().split('\n').filter((line) => line.startsWith(`${cmd} `)).map((line) => line.slice(cmd.length + 1)).sort();
 const { cleanup, cycle } = await import('../watcher/cedarloom.mts');
 
 test('watcher poll: a running build worker whose branch\'s pull request merged is stopped and removed in that poll, also when the config read fails and a fork\'s open pull request has the same branch name; an older pull request on a reused branch frees nothing', () => {
   writeFileSync(calls, '');
-  const kept = [{ job: 'w2', runtime, repo: 'o/r', branch: 'feat/9-z', issue: 9, ready: 'cl:ready', started: '2026-12-09T00:00:00Z' }];
-  jobs([{ job: 'w', runtime, repo: 'o/r', branch: 'feat/5-x', issue: 5, ready: 'cl:ready', started: '2026-12-09T00:00:00Z' }, ...kept]);
+  const kept = [{ job: 'w2', sessionProvider: providerScript, repo: 'o/r', branch: 'feat/9-z', issue: 9, ready: 'cl:ready', started: '2026-12-09T00:00:00Z' }];
+  jobs([{ job: 'w', sessionProvider: providerScript, repo: 'o/r', branch: 'feat/5-x', issue: 5, ready: 'cl:ready', started: '2026-12-09T00:00:00Z' }, ...kept]);
   cycle({ scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map() });
   assert.deepEqual(asked('stop'), ['w']);
   assert.deepEqual(asked('cleanup'), ['w']);
@@ -78,8 +78,8 @@ test('watcher poll: a running build worker whose branch\'s pull request merged i
 
 test('watcher daily cleanup: a refused repository config still retires an ended worker older than daysKept, but not one whose merged pull request has no closed event yet', () => {
   writeFileSync(calls, '');
-  const merged = { job: 'pr7', runtime, repo: 'o/r', branch: 'feat/5-x', issue: 5, pr: 7, started: '2026-11-01T00:00:00Z', handled: true };
-  jobs([{ job: 'old', runtime, repo: 'o/r', branch: 'fix/1-x', issue: 1, started: '2026-11-01T00:00:00Z', handled: true }, merged]);
+  const merged = { job: 'pr7', sessionProvider: providerScript, repo: 'o/r', branch: 'feat/5-x', issue: 5, pr: 7, started: '2026-11-01T00:00:00Z', handled: true };
+  jobs([{ job: 'old', sessionProvider: providerScript, repo: 'o/r', branch: 'fix/1-x', issue: 1, started: '2026-11-01T00:00:00Z', handled: true }, merged]);
   cleanup([['o/r', undefined]], 7, false, null);
   assert.deepEqual(asked('cleanup'), ['old']);
   assert.deepEqual(left(), [merged]);
@@ -87,7 +87,7 @@ test('watcher daily cleanup: a refused repository config still retires an ended 
 
 test('watcher poll: an issue whose build worker ended with a pull request goes to the owner when that pull request closes unmerged', () => {
   writeFileSync(calls, '');
-  jobs([{ job: 'h', runtime, repo: 'o/r', branch: 'feat/6-y', issue: 6, ready: 'cl:ready', pr: 11, handled: true, started: '2026-12-09T00:00:00Z' }]);
+  jobs([{ job: 'h', sessionProvider: providerScript, repo: 'o/r', branch: 'feat/6-y', issue: 6, ready: 'cl:ready', pr: 11, handled: true, started: '2026-12-09T00:00:00Z' }]);
   cycle({ scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map() });
   assert.deepEqual(readFileSync(calls, 'utf8').trim().split('\n').filter((l) => / 6$/.test(l)), ['issue comment 6', 'api -X 6']);
   assert.deepEqual(left(), []);

@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, symlink
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
-import { jobContainers, removeContainers } from '../adapter/plain.mts';
+import { jobContainers, removeContainers } from '../providers/session/plain.mts';
 import { hookFreeGit } from '../watcher/delete-branch.mjs';
 import { cleanAgentWorktrees, cleanBranches, cleanUnlisted, heldPaths, pruneDependencies, retire, staleContainers, sweepSessions } from '../watcher/cleanup.mts';
 import { initRepo } from './git-repo.mjs';
@@ -229,14 +229,14 @@ test('watcher cleanup: a session scratch folder goes 3 days after its last chang
   assert.ok(existsSync(join(root, '-proj', 'not-a-session', 'f')) && existsSync(join(base, 'elsewhere', id(6), 'f')));
 });
 
-test('watcher cleanup: an unlisted job folder goes through the adapter once daysKept days old; a dirty, a young and a listed one stay', () => {
+test('watcher cleanup: an unlisted job folder goes through the provider once daysKept days old; a dirty, a young and a listed one stay', () => {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'watcher-unlisted-')));
   const repo = join(root, 'clone');
   mkdirSync(repo);
   const git = initRepo(repo);
   // HEAD is on an origin branch, as after a push.
   git('update-ref', 'refs/remotes/origin/main', 'HEAD');
-  const jobs = join(root, 'state', 'cedarloom', 'plain-adapter');
+  const jobs = join(root, 'state', 'cedarloom', 'session', 'plain');
   const now = Date.now();
   const folder = (job, days, dirty = false) => {
     const worktree = join(jobs, job, 'worktree');
@@ -252,7 +252,7 @@ test('watcher cleanup: an unlisted job folder goes through the adapter once days
   const dirty = folder('00000000-0000-4000-8000-000000000002', 8, true);
   const young = folder('00000000-0000-4000-8000-000000000003', 6);
   const listed = folder('00000000-0000-4000-8000-000000000004', 8);
-  const remove = (id) => JSON.parse(spawnSync(process.execPath, [join(import.meta.dirname, '..', 'adapter', 'plain.mts'), 'cleanup', id], { env: { ...process.env, XDG_STATE_HOME: join(root, 'state') }, encoding: 'utf8' }).stdout);
+  const remove = (id) => JSON.parse(spawnSync(process.execPath, [join(import.meta.dirname, '..', 'providers', 'session', 'plain.mts'), 'cleanup', id], { env: { ...process.env, XDG_STATE_HOME: join(root, 'state') }, encoding: 'utf8' }).stdout);
   const result = cleanUnlisted(jobs, new Set([listed]), now, 7, remove);
   assert.deepEqual(result.removed, [clean]);
   assert.deepEqual(result.kept.map((k) => k.job), [dirty]);
@@ -289,15 +289,15 @@ test('watcher cleanup: an unheld container of a plain job folder (gone, or its w
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'watcher-containers-')));
   const state = fakeEngine(t, root);
 
-  const jobs = '/cedarloom-test/state/cedarloom/terminal-adapter';
+  const jobs = '/cedarloom-test/state/cedarloom/session/terminal';
   // Plain job folders: e ended, f gone, g live, h unread.
-  const plain = join(root, 'plain-adapter');
+  const plain = join(root, 'session', 'plain');
   const [e, f, g, h] = ['0000000e', '0000000f', '00000001', '00000002'].map((prefix) => `${prefix}-0000-4000-8000-000000000000`);
   for (const id of [e, g, h]) mkdirSync(join(plain, id, 'worktree'), { recursive: true });
   const runs = (id) => { if (id === h) throw new Error('job.json not read'); return id === g; };
   const composed = (id, project) => ({ 'com.docker.compose.project.working_dir': join(plain, id, 'worktree', '.devcontainer'), 'com.docker.compose.project': project, 'com.docker.compose.service': 'app' });
   // A job whose folder still exists: its own cleanup removes its containers.
-  const live = join(root, 'terminal-adapter');
+  const live = join(root, 'session', 'terminal');
   mkdirSync(join(live, '00000000-0000-4000-8000-00000000000c', 'worktree'), { recursive: true });
   const worktree = `${jobs}/00000000-0000-4000-8000-00000000000a/worktree`;
   const now = Date.parse('2026-12-09T12:00:00Z');
@@ -319,12 +319,12 @@ test('watcher cleanup: an unheld container of a plain job folder (gone, or its w
       container('orphan', true, '2026-12-09T11:00:00Z', '0001-01-01T00:00:00Z', composed(f, 'cl-0000000f')),
       { ...container('held', true, '2026-12-01T12:00:00Z', '0001-01-01T00:00:00Z', composed(g, 'cl-00000001')), Image: 'localhost/cedarloom-app:used', Volumes: ['cedarloom-held-0000abcd-packages'] },
       container('unread', false, '2026-12-01T12:00:00Z', '2026-12-02T12:00:00Z', composed(h, 'cl-00000002')),
-      container('sibling', false, '2026-12-01T12:00:00Z', '2026-12-02T12:00:00Z', { 'devcontainer.local_folder': '/cedarloom-test/state/cedarloom/plain-adapter-old/00000000-0000-4000-8000-00000000000b/worktree' }),
+      container('sibling', false, '2026-12-01T12:00:00Z', '2026-12-02T12:00:00Z', { 'devcontainer.local_folder': '/cedarloom-test/state/cedarloom/session/plain-old/00000000-0000-4000-8000-00000000000b/worktree' }),
     ],
     images: [
-      'localhost/vsc-worktree-e25b64321e828c153352b79f6ce808dfc4f2868a2fe27a3d6a14b1b1cb4d6a56:latest',
-      'localhost/vsc-worktree-e25b64321e828c153352b79f6ce808dfc4f2868a2fe27a3d6a14b1b1cb4d6a56-uid:latest',
-      'localhost/vsc-other/worktree-e25b64321e828c153352b79f6ce808dfc4f2868a2fe27a3d6a14b1b1cb4d6a56:latest',
+      'localhost/vsc-worktree-b67e6b21baf1a9861f87c9cd77c0304cdde04fce910ef12f4cb8b5e0363eec94:latest',
+      'localhost/vsc-worktree-b67e6b21baf1a9861f87c9cd77c0304cdde04fce910ef12f4cb8b5e0363eec94-uid:latest',
+      'localhost/vsc-other/worktree-b67e6b21baf1a9861f87c9cd77c0304cdde04fce910ef12f4cb8b5e0363eec94:latest',
       'localhost/vsc-project-8ce9a6181bfa46c13a48f2518cc10ebdf8db240b8946f052487cdf00ef014d56:latest',
       'localhost/cl-00000000_app:latest',
       'cl-00000000-app:latest',
@@ -364,8 +364,8 @@ test('watcher cleanup: an unheld container of a plain job folder (gone, or its w
   assert.deepEqual(out.stopped, ['podman unheld', 'podman orphan']);
   assert.deepEqual(logged('rm'), ['vsc', 'composed', 'myapp', 'mixed', 'unheld', 'orphan']);
   assert.deepEqual(logged('rmi'), [
-    'localhost/vsc-worktree-e25b64321e828c153352b79f6ce808dfc4f2868a2fe27a3d6a14b1b1cb4d6a56-uid:latest',
-    'localhost/vsc-worktree-e25b64321e828c153352b79f6ce808dfc4f2868a2fe27a3d6a14b1b1cb4d6a56:latest',
+    'localhost/vsc-worktree-b67e6b21baf1a9861f87c9cd77c0304cdde04fce910ef12f4cb8b5e0363eec94-uid:latest',
+    'localhost/vsc-worktree-b67e6b21baf1a9861f87c9cd77c0304cdde04fce910ef12f4cb8b5e0363eec94:latest',
     'localhost/cl-00000000_app:latest',
     'cl-00000000-app:latest',
     'localhost/cl-0000000e_app:latest',

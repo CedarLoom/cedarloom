@@ -8,7 +8,7 @@ import { homedir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { program } from './adapter/plain.mts';
+import { program } from './providers/session/plain.mts';
 import { hookSettings, resolveConfig, USAGE_REPO } from './skills/workflow/config.mts';
 import { holds } from './watcher/log.mts';
 import { fold, hoursToMerge, medians, read, rounds, score, shares, tokensKnown, total, type Shares, type Tokens } from './watcher/tasks.mts';

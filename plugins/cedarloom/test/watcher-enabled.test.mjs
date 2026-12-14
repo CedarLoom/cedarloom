@@ -31,10 +31,10 @@ esac
 process.env.PATH = bin;
 Object.assign(process.env, { HOME: root, XDG_DATA_HOME: join(root, 'data'), CLAUDE_CODE_TMPDIR: join(root, 'scratch') });
 
-// A runtime adapter that logs each call; every job has ended and each cleanup removes its job.
+// A session provider that logs each call; every job has ended and each cleanup removes its job.
 const calls = join(root, 'calls.log');
-const runtime = join(root, 'adapter.mjs');
-writeFileSync(runtime, `import { appendFileSync } from 'node:fs';
+const providerScript = join(root, 'provider.mjs');
+writeFileSync(providerScript, `import { appendFileSync } from 'node:fs';
 const [cmd, id] = process.argv.slice(2);
 appendFileSync(${JSON.stringify(calls)}, cmd + ' ' + id + '\\n');
 console.log(JSON.stringify(cmd === 'status' ? { job: id, status: 'done', result: null } : { job: id, removed: true }));
@@ -43,7 +43,7 @@ const { cycle } = await import('../watcher/cedarloom.mts');
 
 test('watcher poll: a switched-off repository is not polled, a switched-on one under a switched-off owner is, and the switched-off one\'s merged pull request frees its job', () => {
   writeFileSync(calls, '');
-  writeFileSync(join(dir, 'jobs.json'), JSON.stringify([{ job: 'j', runtime, repo: 'o/off', branch: 'feat/5-x', issue: 5, pr: 7, started: '2026-12-09T00:00:00Z', handled: true }]));
+  writeFileSync(join(dir, 'jobs.json'), JSON.stringify([{ job: 'j', sessionProvider: providerScript, repo: 'o/off', branch: 'feat/5-x', issue: 5, pr: 7, started: '2026-12-09T00:00:00Z', handled: true }]));
   const listed = (name) => ({ nameWithOwner: name, isArchived: false, isFork: false, viewerPermission: 'WRITE' });
   const memory = { scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(),
     discovered: new Map([['beta', { at: Date.now(), listed: [listed('beta/app'), listed('beta/off')] }]]) };

@@ -6,13 +6,13 @@ import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-const SCRIPT = fileURLToPath(new URL('../adapter/orca.mts', import.meta.url));
+const SCRIPT = fileURLToPath(new URL('../providers/session/orca.mts', import.meta.url));
 const FAKE = fileURLToPath(new URL('./fake-orca.mjs', import.meta.url));
 const PANE = 'ce762b9f:ee50f848';
 
 // A repository with an origin, the fake orca on PATH (orca-ide on Linux) and one job started through it.
 function setup() {
-  const root = mkdtempSync(join(tmpdir(), 'orca-adapter-'));
+  const root = mkdtempSync(join(tmpdir(), 'session-orca-'));
   const origin = join(root, 'origin.git');
   execFileSync('git', ['init', '-q', '--bare', '-b', 'main', origin]);
   const repo = join(root, 'repo');
@@ -31,7 +31,7 @@ function setup() {
   writeFileSync(stateFile, JSON.stringify({ repos: [], agents: [], terminals: [], log: [] }));
   const { ORCA_CLI_COMMAND, ORCA_ENVIRONMENT, ...env } = process.env;
   Object.assign(env, { PATH: `${bin}${delimiter}${process.env.PATH}`, XDG_STATE_HOME: join(root, 'state'), FAKE_ORCA: stateFile });
-  const adapter = (...args) => {
+  const provider = (...args) => {
     const r = spawnSync(process.execPath, [SCRIPT, ...args], { env, encoding: 'utf8' });
     assert.equal(r.stderr, '');
     return { code: r.status, out: JSON.parse(r.stdout) };
@@ -42,10 +42,10 @@ function setup() {
     return state;
   };
   writeFileSync(join(root, 'brief.md'), '- a brief that starts with a dash\n');
-  const started = adapter('start', '--host', 'claude', '--repo', repo, '--base', 'main', '--branch', 'feat/12-x', '--brief-file', join(root, 'brief.md'), '--plugins', '["extra@market"]');
+  const started = provider('start', '--host', 'claude', '--repo', repo, '--base', 'main', '--branch', 'feat/12-x', '--brief-file', join(root, 'brief.md'), '--plugins', '["extra@market"]');
   assert.equal(started.code, 0);
-  adapter.env = env;
-  return { git, adapter, orca, repo, root, ...started.out };
+  provider.env = env;
+  return { git, provider, orca, repo, root, ...started.out };
 }
 
 // An agent row as Orca 1.4.287 prints it in agent list.
@@ -54,9 +54,9 @@ const agent = (state, paneKey = PANE) => ({
   hostId: 'local', paneKey, title: 'Worker', lastAssistantMessage: null, updatedAt: 1796470465297,
 });
 
-test('orca adapter: status maps Orca agent states and the result file', () => {
-  const { adapter, orca, job, worktree } = setup();
-  const status = () => adapter('status', job).out;
+test('orca provider: status maps Orca agent states and the result file', () => {
+  const { provider, orca, job, worktree } = setup();
+  const status = () => provider('status', job).out;
   const terminals = orca().terminals;
   const exited = terminals.map(({ agentIdentity, ...t }) => t);
 
@@ -80,10 +80,10 @@ test('orca adapter: status maps Orca agent states and the result file', () => {
   assert.deepEqual(status(), { job, worktree, branch: 'feat/12-x', status: 'failed', result: null, reason: 'the worker ended without .cedarloom/result.json' });
 
   orca({ agents: [agent('working')], terminals });
-  assert.deepEqual(adapter('stop', job), { code: 0, out: { job, stopped: true } });
+  assert.deepEqual(provider('stop', job), { code: 0, out: { job, stopped: true } });
   assert.deepEqual(orca().log.at(-1), ['terminal', 'close', '--terminal=term_bb156068', '--environment=local', '--json']);
   assert.equal(status().status, 'stopped');
-  assert.deepEqual(adapter('stop', job).out, { job, stopped: false, reason: 'the worker is not running' });
+  assert.deepEqual(provider('stop', job).out, { job, stopped: false, reason: 'the worker is not running' });
 
   orca({ agents: [agent('done')], terminals });
   mkdirSync(join(worktree, '.cedarloom'));
@@ -96,106 +96,106 @@ test('orca adapter: status maps Orca agent states and the result file', () => {
 
   // A finished worker's open session closes on stop, which keeps its result.
   writeFileSync(join(worktree, '.cedarloom/result.json'), '{"summary":"did it"}');
-  assert.deepEqual(adapter('stop', job).out, { job, stopped: false, reason: 'the worker had ended; its session is closed' });
+  assert.deepEqual(provider('stop', job).out, { job, stopped: false, reason: 'the worker had ended; its session is closed' });
   assert.deepEqual(orca().log.at(-1), ['terminal', 'close', '--terminal=term_bb156068', '--environment=local', '--json']);
   assert.equal(status().status, 'done');
 });
 
-test('orca adapter: cleanup refuses a live worker, unpushed work and command-running git config, then removes the worktree', () => {
-  const { git, adapter, orca, job, worktree, repo } = setup();
+test('orca provider: cleanup refuses a live worker, unpushed work and command-running git config, then removes the worktree', () => {
+  const { git, provider, orca, job, worktree, repo } = setup();
 
   orca({ agents: [agent('working')] });
-  assert.deepEqual(adapter('cleanup', job), { code: 1, out: { job, removed: false, reason: 'the worker is running; stop it first' } });
+  assert.deepEqual(provider('cleanup', job), { code: 1, out: { job, removed: false, reason: 'the worker is running; stop it first' } });
   orca({ agents: [agent('blocked')] });
-  assert.deepEqual(adapter('cleanup', job), { code: 1, out: { job, removed: false, reason: 'the worker is needs-you; stop it first' } });
+  assert.deepEqual(provider('cleanup', job), { code: 1, out: { job, removed: false, reason: 'the worker is needs-you; stop it first' } });
 
   // The worker ended; its result file is excluded, so it does not count as untracked.
   orca({ agents: [], terminals: [] });
   mkdirSync(join(worktree, '.cedarloom'));
   writeFileSync(join(worktree, '.cedarloom/result.json'), '{}');
   writeFileSync(join(worktree, 'x.txt'), 'x\n');
-  assert.deepEqual(adapter('cleanup', job), { code: 1, out: { job, removed: false, reason: 'uncommitted changes in 1 paths' } });
+  assert.deepEqual(provider('cleanup', job), { code: 1, out: { job, removed: false, reason: 'uncommitted changes in 1 paths' } });
   git(worktree, 'add', 'x.txt');
   git(worktree, 'commit', '-qm', 'x');
-  assert.deepEqual(adapter('cleanup', job), { code: 1, out: { job, removed: false, reason: '1 commits that no origin branch holds' } });
+  assert.deepEqual(provider('cleanup', job), { code: 1, out: { job, removed: false, reason: '1 commits that no origin branch holds' } });
   git(worktree, 'push', '-q', 'origin', 'HEAD:refs/heads/feat/12-x');
 
   // A setting the worker can write in the shared config that makes git run a command stops every git call.
   git(repo, 'config', 'core.sshCommand', 'touch pwned');
-  const refused = spawnSync(process.execPath, [SCRIPT, 'cleanup', job], { env: adapter.env, encoding: 'utf8' });
+  const refused = spawnSync(process.execPath, [SCRIPT, 'cleanup', job], { env: provider.env, encoding: 'utf8' });
   assert.equal(refused.status, 2);
   assert.match(refused.stderr, /core\.sshcommand/);
   assert.equal(existsSync(worktree), true);
   git(repo, 'config', '--unset', 'core.sshCommand');
   // So does one that lets a fetch, with its credential, reach a host it does not verify.
   git(repo, 'config', 'http.sslVerify', 'false');
-  const unverified = spawnSync(process.execPath, [SCRIPT, 'cleanup', job], { env: adapter.env, encoding: 'utf8' });
+  const unverified = spawnSync(process.execPath, [SCRIPT, 'cleanup', job], { env: provider.env, encoding: 'utf8' });
   assert.equal(unverified.status, 2);
   assert.match(unverified.stderr, /http\.sslverify/);
   git(repo, 'config', '--unset', 'http.sslVerify');
   // A submodule in the index, wherever its work tree is (core.worktree can move it), would run git under its own config.
   git(worktree, 'update-index', '--add', '--cacheinfo', `160000,${String(git(worktree, 'rev-parse', 'HEAD')).trim()},sub`);
-  const nested = spawnSync(process.execPath, [SCRIPT, 'cleanup', job], { env: adapter.env, encoding: 'utf8' });
+  const nested = spawnSync(process.execPath, [SCRIPT, 'cleanup', job], { env: provider.env, encoding: 'utf8' });
   assert.equal(nested.status, 2);
   assert.match(nested.stderr, /holds a submodule/);
   assert.equal(existsSync(worktree), true);
   git(worktree, 'rm', '-q', '--cached', 'sub');
 
-  assert.deepEqual(adapter('cleanup', job), { code: 0, out: { job, removed: true, containers: { stopped: [], removed: [], images: [], volumes: [], kept: [] } } });
+  assert.deepEqual(provider('cleanup', job), { code: 0, out: { job, removed: true, containers: { stopped: [], removed: [], images: [], volumes: [], kept: [] } } });
   assert.equal(existsSync(worktree), false);
   assert.ok(orca().log.at(-1).includes('--delete-branch'));
 });
 
-test('orca adapter: start adds a repository Orca does not know, skips repository setup and refuses an unknown permission mode', () => {
-  const { git, adapter, orca, repo, root } = setup();
+test('orca provider: start adds a repository Orca does not know, skips repository setup and refuses an unknown permission mode', () => {
+  const { git, provider, orca, repo, root } = setup();
   assert.ok(orca().log.some((a) => a.join(' ') === `repo add --path=${repo} --environment=local --json`));
   // The job's branch is untrusted: its orca.yaml setup scripts would run on the host.
   assert.ok(orca().log.find((a) => a[0] === 'worktree' && a[1] === 'create').includes('--setup=skip'));
 
   const args = [SCRIPT, 'start', '--host', 'claude', '--repo', repo, '--base', 'main', '--branch', 'feat/y', '--brief-file', join(root, 'brief.md'), '--permission-mode', 'plan'];
-  assert.equal(spawnSync(process.execPath, args, { env: adapter.env }).status, 2);
+  assert.equal(spawnSync(process.execPath, args, { env: provider.env }).status, 2);
 
   // fetch takes the first origin URL, which can name a remote helper that git runs as a command.
   const url = git(repo, 'config', 'remote.origin.url').trim();
   git(repo, 'config', '--replace-all', 'remote.origin.url', 'foo::x');
   git(repo, 'config', '--add', 'remote.origin.url', url);
-  const helper = spawnSync(process.execPath, args.slice(0, -2), { env: adapter.env, encoding: 'utf8' });
+  const helper = spawnSync(process.execPath, args.slice(0, -2), { env: provider.env, encoding: 'utf8' });
   assert.equal(helper.status, 2);
   assert.match(helper.stderr, /remote\.origin\.url names a remote helper/);
 });
 
-test('orca adapter: start names the worktree after the repository, the issue and the job, and gives a Claude Code worker its settings', () => {
+test('orca provider: start names the worktree after the repository, the issue and the job, and gives a Claude Code worker its settings', () => {
   const { orca, job, worktree } = setup();
   assert.ok(orca().log.find((a) => a[0] === 'worktree' && a[1] === 'create').includes(`--name=repo-12-${job.slice(0, 8)}`));
   assert.deepEqual(JSON.parse(readFileSync(join(worktree, '.claude/settings.local.json'), 'utf8')).enabledPlugins, { 'other@market': false, 'cedarloom@cedarloom': true, 'extra@market': true });
 });
 
-test('orca adapter: continue refuses a live worker, then starts a new agent in the stopped job\'s worktree', () => {
-  const { adapter, orca, job, worktree, root } = setup();
+test('orca provider: continue refuses a live worker, then starts a new agent in the stopped job\'s worktree', () => {
+  const { provider, orca, job, worktree, root } = setup();
   const prompts = () => orca().log.filter((a) => a[0] === 'agent' && a[1] === 'launch').map((a) => a.find((arg) => arg.startsWith('--prompt=')));
 
   orca({ agents: [agent('working')] });
-  const refused = spawnSync(process.execPath, [SCRIPT, 'continue', job, '--host', 'claude'], { env: adapter.env, encoding: 'utf8' });
+  const refused = spawnSync(process.execPath, [SCRIPT, 'continue', job, '--host', 'claude'], { env: provider.env, encoding: 'utf8' });
   assert.equal(refused.status, 2);
   assert.match(refused.stderr, /the worker is running; stop it first/);
 
-  adapter('stop', job);
+  provider('stop', job);
   writeFileSync(join(worktree, 'wip.txt'), 'uncommitted\n');
   // A result the capped run wrote is not the new run's.
   mkdirSync(join(worktree, '.cedarloom'));
   writeFileSync(join(worktree, '.cedarloom/result.json'), '{"summary":"old"}');
-  const next = adapter('continue', job, '--host', 'claude');
+  const next = provider('continue', job, '--host', 'claude');
   assert.equal(next.code, 0);
   assert.notEqual(next.out.job, job);
   assert.equal(next.out.worktree, worktree);
   assert.equal(readFileSync(join(worktree, 'wip.txt'), 'utf8'), 'uncommitted\n');
   assert.ok(prompts().at(-1).startsWith('--prompt=- a brief that starts with a dash\n'));
-  assert.equal(adapter('status', next.out.job).out.status, 'running');
-  assert.equal(spawnSync(process.execPath, [SCRIPT, 'status', job], { env: adapter.env }).status, 2);
+  assert.equal(provider('status', next.out.job).out.status, 'running');
+  assert.equal(spawnSync(process.execPath, [SCRIPT, 'status', job], { env: provider.env }).status, 2);
 
   // The watcher's follow-up of a capped run brings its own brief.
-  adapter('stop', next.out.job);
+  provider('stop', next.out.job);
   writeFileSync(join(root, 'follow-up.md'), 'the follow-up\n');
-  assert.equal(adapter('continue', next.out.job, '--host', 'claude', '--brief-file', join(root, 'follow-up.md')).code, 0);
+  assert.equal(provider('continue', next.out.job, '--host', 'claude', '--brief-file', join(root, 'follow-up.md')).code, 0);
   assert.equal(prompts().at(-1), '--prompt=the follow-up\n');
 });

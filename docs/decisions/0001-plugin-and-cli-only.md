@@ -10,7 +10,7 @@ The supported hosts (Claude Code, Codex, Antigravity and OpenCode) already run s
 
 CedarLoom ships two things: the `cedarloom` plugin ([plugins/cedarloom](../../plugins/cedarloom)) and the `cedarloom` command ([cli](../../cli/README.md)).
 
-- The plugin holds the hooks, skills, agents, instructions, runtime adapters and watcher. Each host loads it as a plugin.
+- The plugin holds the hooks, skills, agents, instructions, session providers and watcher. Each host loads it as a plugin.
 - The CLI starts and steers the watcher and edits the user config. It runs the installed plugin's scripts as child processes and imports no plugin code.
 - State lives in files under the XDG folders and on GitHub ([State](../architecture.md#state)). No running process holds state alone.
 - The watcher is a Node process under your supervisor. It runs no model and serves nothing.
