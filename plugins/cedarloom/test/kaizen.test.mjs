@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { planBody } from '../plan.mts';
+import { planBody } from '../watcher/plan.mts';
 
 const SCRIPT = fileURLToPath(new URL('../skills/kaizen/kaizen.mts', import.meta.url));
 const WINDOW = ['--since', '2026-11-01', '--until', '2026-11-03'];

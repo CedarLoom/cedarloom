@@ -13,7 +13,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { RATE_LIMIT } from '../../watcher/policy.mjs';
 import { FROM_BACKLOG } from '../../watcher/watch.mts';
-import { checkItem, filePlan, type Item } from '../../plan.mts';
+import { checkItem, filePlan, type Item } from '../../watcher/plan.mts';
 import { GIT, NO_FSMONITOR, gitOptions, trackedAt } from '../audit/token-budget.mts';
 
 type Gh = (args: string[], input?: string) => string;

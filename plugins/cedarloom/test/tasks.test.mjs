@@ -9,7 +9,7 @@ import { reasonOf } from '../watcher/cedarloom.mts';
 import { closing, fold, medians, score, tokenParts, waits } from '../watcher/tasks.mts';
 
 const SCRIPT = fileURLToPath(new URL('../watcher/tasks.mts', import.meta.url));
-const SCAN = fileURLToPath(new URL('../scan.mts', import.meta.url));
+const SCAN = fileURLToPath(new URL('../monitor/scan.mts', import.meta.url));
 const t = (hhmm) => `2026-12-01T${hhmm}:00.000Z`;
 
 test('tasks: one record per task from its queue to its merge, a pull request\'s events joined to its issue\'s, --since leaving out older ends', () => {

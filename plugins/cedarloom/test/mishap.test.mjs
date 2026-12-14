@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { initRepo } from './git-repo.mjs';
 
-const SCRIPT = fileURLToPath(new URL('../mishap.mts', import.meta.url));
+const SCRIPT = fileURLToPath(new URL('../monitor/mishap.mts', import.meta.url));
 
 test('mishap add: a new cause writes its file, the same slug again appends a Seen line instead of a second file', () => {
   const root = mkdtempSync(join(tmpdir(), 'mishap-'));

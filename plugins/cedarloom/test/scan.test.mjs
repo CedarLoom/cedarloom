@@ -8,7 +8,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-const SCRIPT = fileURLToPath(new URL('../scan.mts', import.meta.url));
+const SCRIPT = fileURLToPath(new URL('../monitor/scan.mts', import.meta.url));
 const FIXTURES = fileURLToPath(new URL('fixtures', import.meta.url));
 const ALPHA = '-home-dev-alpha 11111111-1111-4111-8111-111111111111';
 const BETA = '-home-dev-beta 22222222-2222-4222-8222-222222222222';

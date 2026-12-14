@@ -21,12 +21,12 @@ metadata:
 
 ## Mishaps
 
-1. Run `node <skill-folder>/../../mishap.mts top 5 --status new,proposed`. It prints the mishap folder, then the five most seen causes nobody has decided on, each with its Seen count, slug and status. None: say so and skip the rest of this section.
+1. Run `node <skill-folder>/../../monitor/mishap.mts top 5 --status new,proposed`. It prints the mishap folder, then the five most seen causes nobody has decided on, each with its Seen count, slug and status. None: say so and skip the rest of this section.
 2. Read each cause's file, `<slug>.md` in that folder. For each, write for the user: the title, the Seen count, the kind, the cost, and one proposal: the smallest change that removes the cause (which rule, skill, script, setting or habit, and where), with your confidence.
    - For a repeated miss of a rule that text already states, propose a check: a hook, lint rule, test or CI gate. Name the check and where it runs. Propose more text only when no check can catch the miss.
 3. Ask the user to decide each proposal: accept, decline, or later.
-4. Record each decision with `node <skill-folder>/../../mishap.mts status <slug> <status>`, which sets the file's Status line with today's date and changes nothing else: `accepted` or `declined` for the user's decision, `proposed` for a proposal left for later, and `done` for an accepted cause whose change the user says has shipped, which keeps its accepted date.
-5. Run `node <skill-folder>/../../mishap.mts top 5 --status accepted` and ask the user which of those changes have shipped. Record each with `mishap.mts status <slug> done`.
+4. Record each decision with `node <skill-folder>/../../monitor/mishap.mts status <slug> <status>`, which sets the file's Status line with today's date and changes nothing else: `accepted` or `declined` for the user's decision, `proposed` for a proposal left for later, and `done` for an accepted cause whose change the user says has shipped, which keeps its accepted date.
+5. Run `node <skill-folder>/../../monitor/mishap.mts top 5 --status accepted` and ask the user which of those changes have shipped. Record each with `mishap.mts status <slug> done`.
 
 ## Improve
 

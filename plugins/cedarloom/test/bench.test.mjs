@@ -5,10 +5,10 @@ import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { cellOf, compared, harness, labelOf, matrix, ofSplit, report, runSuite, splitOf, suiteOf } from '../bench.mts';
+import { cellOf, compared, harness, labelOf, matrix, ofSplit, report, runSuite, splitOf, suiteOf } from '../bench/bench.mts';
 
 const CLAUDE = { agent: 'claude', model: 'opus', effort: 'high', variant: 'full' };
-const BENCH = fileURLToPath(new URL('../bench.mts', import.meta.url));
+const BENCH = fileURLToPath(new URL('../bench/bench.mts', import.meta.url));
 
 // A fake claude on PATH: --version prints 9.1.2; plugin list prints the folder of --plugin-dir as cedarloom@inline when its manifest
 // parses, else the folder FAKE_INSTALLED as cedarloom@cedarloom; a run appends the VERSION of its --plugin-dir (installed without one)

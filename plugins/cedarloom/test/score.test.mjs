@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { initRepo } from './git-repo.mjs';
 import { lint, scorerOf } from '../lint.mts';
-import { condense, judgeOf, judges, score, scoreReport } from '../score.mts';
+import { condense, judgeOf, judges, score, scoreReport } from '../monitor/score.mts';
 
 const FIXTURES = fileURLToPath(new URL('fixtures/score', import.meta.url));
 const SINCE = '2026-01-01T00:00:00.000Z';

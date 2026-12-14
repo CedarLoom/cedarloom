@@ -7,8 +7,8 @@ import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { parseArgs } from 'node:util';
 import { accountHash } from './account.mts';
-import { hookSettings, USAGE_REPO, usageRepo } from './core/config.mts';
-import { stateFolder } from './core/state.mts';
+import { hookSettings, USAGE_REPO, usageRepo } from '../core/config.mts';
+import { stateFolder } from '../core/state.mts';
 
 const HELP = `Usage scan: counts what your agents used, from the session transcripts of Claude Code in \${CLAUDE_CONFIG_DIR:-~/.claude}/projects,
 Codex in \${CODEX_HOME:-~/.codex}/sessions and Antigravity in ~/.gemini/antigravity-cli.

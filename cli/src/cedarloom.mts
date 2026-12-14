@@ -1411,7 +1411,7 @@ async function usageScan(plugin: Install | undefined): Promise<Doc[] | string> {
   let kept: unknown;
   try { kept = JSON.parse(readFileSync(file, 'utf8')); } catch { /* none yet, or scanned again below */ }
   if (isObject(kept) && kept['day'] === day && kept['version'] === plugin.version && Array.isArray(kept['usage'])) return kept['usage'].filter(isObject);
-  const scan = await started(process.execPath, [join(plugin.folder, 'scan.mts'), '--since', `${UNUSED_DAYS}d`, '--json'], { timeout: 120_000, killSignal: 'SIGKILL' });
+  const scan = await started(process.execPath, [join(plugin.folder, 'monitor', 'scan.mts'), '--since', `${UNUSED_DAYS}d`, '--json'], { timeout: 120_000, killSignal: 'SIGKILL' });
   let rows: unknown;
   try { rows = JSON.parse(scan.stdout)?.usage; } catch { /* reported below */ }
   if (scan.status !== 0 || !Array.isArray(rows)) return scan.stderr.split('\n')[0] || `the usage scan exited with status ${scan.status}`;
@@ -3081,7 +3081,7 @@ const REPORT_LIMITS: SpawnSyncOptions = { timeout: 1_440_000, killSignal: 'SIGKI
 function usageReport(c: Extract<Command, { name: 'report' }>) {
   const args = [`--since=${c.since}`, ...(c.agent === undefined ? [] : [`--agent=${c.agent}`]), ...(c.project === undefined ? [] : [`--project=${c.project}`]), ...(c.hashProjects ? ['--hash-projects'] : [])];
   const script = c.json ? 'report.mts' : 'scan.mts';
-  const out = run(process.execPath, [join(pluginFolder(), script), ...args], REPORT_LIMITS);
+  const out = run(process.execPath, [join(pluginFolder(), 'monitor', script), ...args], REPORT_LIMITS);
   if (out.status !== 0) throw new Error(out.stderr || `${script} failed`);
   if (out.stderr) console.error(out.stderr);
 }
@@ -3124,7 +3124,7 @@ async function main(c: Command) {
     case 'doctor': mismatchAllowed = true; if (await doctor(c.json)) process.exitCode = 1; return;
     case 'usage': return usageCommand(c.json);
     case 'mishaps': {
-      const out = run(process.execPath, [join(pluginFolder(), 'mishap.mts'), 'list', ...(c.json ? ['--json'] : [])], { maxBuffer: 2 ** 30 });
+      const out = run(process.execPath, [join(pluginFolder(), 'monitor', 'mishap.mts'), 'list', ...(c.json ? ['--json'] : [])], { maxBuffer: 2 ** 30 });
       if (out.status !== 0) throw new Error(out.stderr || 'the mishap list failed');
       return process.stdout.write(out.stdout);
     }
@@ -3142,12 +3142,12 @@ async function main(c: Command) {
     }
     // The plugin's bench prints its progress and the matrix as it goes; its status is this command's.
     case 'bench run': {
-      const out = run(process.execPath, [join(pluginFolder(), 'bench.mts'), 'run', ...(c.suite === undefined ? [] : [c.suite]), ...(c.k === undefined ? [] : ['--k', String(c.k)]), ...(c.split === undefined ? [] : ['--split', c.split]), ...(c.compare === undefined ? [] : ['--compare', c.compare])], { stdio: 'inherit' });
+      const out = run(process.execPath, [join(pluginFolder(), 'bench', 'bench.mts'), 'run', ...(c.suite === undefined ? [] : [c.suite]), ...(c.k === undefined ? [] : ['--k', String(c.k)]), ...(c.split === undefined ? [] : ['--split', c.split]), ...(c.compare === undefined ? [] : ['--compare', c.compare])], { stdio: 'inherit' });
       process.exitCode = out.status;
       return;
     }
     case 'bench': {
-      const out = run(process.execPath, [join(pluginFolder(), 'bench.mts'), ...c.args], { stdio: 'inherit' });
+      const out = run(process.execPath, [join(pluginFolder(), 'bench', 'bench.mts'), ...c.args], { stdio: 'inherit' });
       process.exitCode = out.status;
       return;
     }
@@ -3162,7 +3162,7 @@ async function main(c: Command) {
       return c.json ? process.stdout.write(out.stdout) : printMeasures(JSON.parse(out.stdout) as Doc | Doc[], c.args.includes('--rows'));
     }
     case 'scores': {
-      const out = run(process.execPath, [join(pluginFolder(), 'score.mts'), 'report', ...c.args], { maxBuffer: 2 ** 30 });
+      const out = run(process.execPath, [join(pluginFolder(), 'monitor', 'score.mts'), 'report', ...c.args], { maxBuffer: 2 ** 30 });
       if (out.status !== 0) throw new Error(out.stderr || 'the score script failed');
       return c.json ? process.stdout.write(out.stdout) : printScores(JSON.parse(out.stdout) as ScoreReport);
     }

@@ -7,11 +7,11 @@ import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { program } from './providers/session/plain.mts';
-import { hookSettings, resolveConfig, USAGE_REPO } from './core/config.mts';
-import { stateFolder } from './core/state.mts';
-import { holds, readLog } from './watcher/log.mts';
-import { fold, hoursToMerge, medians, read, rounds, score, shares, tokensKnown, total, type Shares, type Tokens } from './watcher/tasks.mts';
+import { program } from '../providers/session/plain.mts';
+import { hookSettings, resolveConfig, USAGE_REPO } from '../core/config.mts';
+import { stateFolder } from '../core/state.mts';
+import { holds, readLog } from '../watcher/log.mts';
+import { fold, hoursToMerge, medians, read, rounds, score, shares, tokensKnown, total, type Shares, type Tokens } from '../watcher/tasks.mts';
 
 const HELP = `Usage report data: the usage scan, the mishap log, the watcher's tasks and held starts as one JSON document.
 
