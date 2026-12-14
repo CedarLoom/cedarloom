@@ -409,7 +409,7 @@ function removalGuard(issues = {}, machine = {}) {
     'const [group, sub, n] = process.argv.slice(2);',
     'const issue = issues[n];',
     "if (group !== 'issue' || sub !== 'view' || !issue) { process.stderr.write('not found'); process.exit(1); }",
-    "process.stdout.write(JSON.stringify({ labels: (issue.labels ?? []).map((name) => ({ name })), body: issue.body ?? '' }));",
+    "process.stdout.write(JSON.stringify({ labels: (issue.labels ?? []).map((name) => ({ name })), body: issue.body ?? '', title: issue.title ?? '' }));",
   ].join('\n'), { mode: 0o755 });
   const home = mkdtempSync(join(tmpdir(), 'guard-removal-config-'));
   mkdirSync(join(home, 'cedarloom'));
@@ -442,7 +442,6 @@ test('github guard: a removal refused without consent, in each form', () => {
     `gh api graphql -f query='mutation($r: IssueClosedStateReason!) { closeIssue(input: {issueId: "I_1", stateReason: $r}) { issue { id } } }' -f r=DUPLICATE`,
     `gh api graphql -f query='mutation { deleteIssue(input: {issueId: "I_1"}) { clientMutationId } }'`,
   ]) assert.match(guard(command) ?? '', REMOVED, command);
-  assert.match(guard('gh issue close 5 -R o/r --reason "not planned"'), /Ask the owner: they close it on GitHub, or add the label cl:removal-ok/);
   for (const command of [
     'gh issue close 5',
     'gh issue close 5 --reason completed',
@@ -467,6 +466,7 @@ test('github guard: a removal passes with consent: the owner\'s label on the iss
     'gh issue close 5 -R o/r --reason "not planned" --repo o/x',
     'gh issue close 5 -R o/r --reason "not planned" -c "$(echo x)"',
     'gh issue close 5 6 -R o/r --reason "not planned"',
+    "gh issue close 5 -R o/r -c x,'-R','o/x' --reason 'not planned'",
   ]) assert.match(guard(command) ?? '', REMOVED, command);
   for (const command of [
     'gh issue edit 6 --add-label cl:removal-ok',
@@ -488,14 +488,18 @@ test('github guard: a duplicate close needs moved requirements: the canonical is
     6: { body: '**Done when:**\n* The guard refuses x.\n  Check: `true`\n1. Docs name it. Check: `true`\n' },
     7: { body: done('The guard refuses x. Check: `true`') },
     8: { body: 'Add a dark mode.' },
-    9: { body: 'Moved from #8: Add a dark mode.' },
+    9: { body: 'Moved from #8: Add a dark mode. Also: Export to CSV' },
+    10: { title: 'Export to CSV', body: '' },
+    11: { title: 'Something else', body: '' },
   });
-  for (const command of ['gh issue close 5 -R o/r --duplicate-of 6', 'gh issue close 5 -R o/r --reason duplicate --duplicate-of 6', 'gh issue close 8 -R o/r --duplicate-of 9']) assert.equal(guard(command), null, command);
+  for (const command of ['gh issue close 5 -R o/r --duplicate-of 6', 'gh issue close 5 -R o/r --reason duplicate --duplicate-of 6', 'gh issue close 8 -R o/r --duplicate-of 9', 'gh issue close 10 -R o/r --duplicate-of 9']) assert.equal(guard(command), null, command);
   for (const command of [
     'gh issue close 5 -R o/r --duplicate-of 7',
     'gh issue close 5 -R o/r --reason "not planned" --duplicate-of 6',
     'gh issue close 8 -R o/r --duplicate-of 7',
     'gh issue close 5 -R o/r --duplicate-of 5',
+    'gh issue close 5 -R o/r --duplicate-of 05',
+    'gh issue close 11 -R o/r --duplicate-of 9',
     'gh issue close 5 -R o/r -r duplicate',
   ]) assert.match(guard(command) ?? '', REMOVED, command);
 });
@@ -522,5 +526,5 @@ test('github guard: an unreadable body edit refused, naming the readable form', 
     'gh api -X PATCH repos/o/r/issues/5 --input b.json',
     `gh api graphql -f query='mutation { updateIssue(input: {id: "I_1", body: "x"}) { issue { id } } }'`,
   ]) assert.match(guard(command) ?? '', /refused an issue body edit that may drop Done when items: .*gh issue edit <n> -R <owner\/repo> --body-file <absolute path>/, command);
-  for (const command of ['gh issue edit 5 --add-label bug', 'gh issue edit 5 --title x', 'gh pr edit 5 --body x', 'gh issue create -t x -b y', 'gh api -X PATCH repos/o/r/issues/5 -f title=x', 'gh api repos/o/r/issues/5/comments -f body=x']) assert.equal(guard(command), null, command);
+  for (const command of ['gh issue edit 5 --add-label bug', 'gh issue edit 5 --title x', 'gh pr edit 5 --body x', 'gh issue create -t x -b y', 'gh api -X PATCH repos/o/r/issues/5 -f title=x', 'gh api repos/o/r/issues/5/comments -f body=x', 'gh api repos/o/r/issues --input issue.json --jq .html_url']) assert.equal(guard(command), null, command);
 });

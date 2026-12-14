@@ -592,7 +592,8 @@ function api(args: string[], whole: Mutations, allow: boolean) {
     const issue = parts.length === 5 && /^\d+$/.test(parts[4] ?? '');
     if (issue && sent.some((f) => f.key === 'state_reason' && !['completed', 'reopened'].includes(f.value))) return REMOVAL;
     if (issue && (input || sent.some((f) => f.key === 'body'))) return BODY;
-    if ((parts.length === 4 || issue || parts[5] === 'labels') && (input || sent.some((f) => f.value.toLowerCase().split(',').some((v) => v.trim() === CONSENT)))) return LABEL;
+    // A new issue's labels from --input go unread: closing an issue a session just filed removes nothing of the owner's.
+    if ((parts.length === 4 || issue || parts[5] === 'labels') && ((input && parts.length > 4) || sent.some((f) => f.value.toLowerCase().split(',').some((v) => v.trim() === CONSENT)))) return LABEL;
   }
   if (parts[0] === 'user') return ADMIN;
   if (parts[0] === 'orgs') return parts.length === 2 || parts.some((p) => ORG_PARTS.has(p)) ? ADMIN : null;
@@ -711,8 +712,11 @@ function dispatchAllowed(command: string, folders: unknown[], allowed: string[],
 
 // The removal form that may pass on the owner's consent, as a whole tool command: gh issue close or edit with no character a shell
 // expands, so gh gets the words the guard reads.
-const PLAIN = /^gh +issue +(close|edit) +[A-Za-z0-9 ._/:=,+"'-]+$/;
+// No comma either: PowerShell, whose commands the guard reads by sh rules, splits a word at one into several arguments.
+const PLAIN = /^gh +issue +(close|edit) +[A-Za-z0-9 ._/:=+"'-]+$/;
 const REPO = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
+// An issue number as gh reads one, so two spellings never name one issue.
+const NUMBER = /^[1-9]\d*$/;
 // The options of each plain form, each taking a value.
 const PLAIN_OPTIONS: Record<string, Record<string, string>> = {
   close: { '-R': 'repo', '--repo': 'repo', '-r': 'reason', '--reason': 'reason', '--duplicate-of': 'duplicate', '-c': 'comment', '--comment': 'comment' },
@@ -723,7 +727,7 @@ const flat = (text: string) => text.replace(/\s+/g, ' ').trim();
 
 // Whether the owner consented to the removal command makes: the command is one plain gh issue close or edit of one issue with -R, and
 // gh shows that issue with the label CONSENT; a close as a duplicate whose canonical issue (--duplicate-of, of the same repository)
-// holds each Done when item of the issue, or its whole body when it has none; or an edit by --body-file of an absolute path whose body
+// holds each Done when item of the issue, else its whole body, else its title; or an edit by --body-file of an absolute path whose body
 // has at least as many Done when items as the issue's. gh: runs gh and gives its output. A lookup that fails, such as of an issue gh
 // cannot read or a file that does not exist, shows no consent.
 async function consented(command: string, calls: string[][], gh: (args: string[]) => string) {
@@ -745,22 +749,23 @@ async function consentShown(command: string, calls: string[][], gh: (args: strin
     const name = PLAIN_OPTIONS[form]?.[flag];
     // An option given twice shows no consent: which value gh takes is not this reading's to guess.
     if (name && given[name] === undefined) given[name] = inline ?? words[++i] ?? '';
-    else if (/^\d+$/.test(flag) && inline === undefined) numbers.push(flag);
+    else if (NUMBER.test(flag) && inline === undefined) numbers.push(flag);
     else return false;
   }
   const [n] = numbers;
   if (numbers.length !== 1 || !n || !REPO.test(given['repo'] ?? '')) return false;
-  const view = (number: string) => JSON.parse(gh(['issue', 'view', number, '-R', given['repo']!, '--json', 'labels,body'])) as { labels: { name: string }[]; body: string };
+  const view = (number: string) => JSON.parse(gh(['issue', 'view', number, '-R', given['repo']!, '--json', 'labels,body,title'])) as { labels: { name: string }[]; body: string; title: string };
   const issue = view(n);
   if (issue.labels.some((l) => l.name.toLowerCase() === CONSENT)) return true;
   const { doneItems } = await import('../../skills/workflow/text.mts');
   const items = (body: string) => doneItems(body).map((item) => flat(item.replace(/^\s*(?:[-*+]|\d+[.)])\s+/, '')));
   if (form === 'close') {
     const canonical = given['duplicate'];
-    if (!canonical || !/^\d+$/.test(canonical) || canonical === n || !['duplicate', undefined].includes(given['reason']?.toLowerCase())) return false;
+    if (!canonical || !NUMBER.test(canonical) || canonical === n || !['duplicate', undefined].includes(given['reason']?.toLowerCase())) return false;
     const target = flat(view(canonical).body);
     const needed = items(issue.body);
-    return (needed.length ? needed : [flat(issue.body)]).every((item) => target.includes(item));
+    // Without Done when items the whole body is the requirement, and the title where the body is blank.
+    return (needed.length ? needed : [flat(issue.body) || flat(issue.title)]).every((item) => item !== '' && target.includes(item));
   }
   const file = given['file'] ?? '';
   return isAbsolute(file) && items(readFileSync(file, 'utf8')).length >= items(issue.body).length;
@@ -789,7 +794,7 @@ async function refusal(command: string, allow: boolean, consent: (calls: string[
 function runGh(args: string[]) {
   const gh = onPath('gh');
   if (!gh) throw new Error('gh is in no absolute folder of PATH');
-  return execFileSync(gh, args, { encoding: 'utf8', timeout: 20_000, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+  return execFileSync(gh, args, { encoding: 'utf8', timeout: 10_000, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
 }
 
 const loaded = await hookConfig('GitHub guard');
