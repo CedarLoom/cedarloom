@@ -131,7 +131,7 @@ test('improve: the improvement bar takes a cause seen in two runs, and neither o
     ['once', false, 'seen in 1 run, a proposal needs 2'],
   ]);
   const rows = readFileSync(join(state, 'improvements.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
-  assert.deepEqual(rows.map((r) => [r.cause, r.proposal, r.window.since, r.title]), [['ruled', false, '2026-11-01T00:00:00.000Z', 'improve: ruled'], ['twice', true, '2026-11-01T00:00:00.000Z', 'improve: twice'], ['once', false, '2026-11-01T00:00:00.000Z', 'improve: once']]);
+  assert.deepEqual(rows.map((r) => [r.cause, r.proposal, r.window.since, r.title]), [['ruled', false, '2026-11-01T00:00:00.000Z', 'improve: ruled in skills/workflow/SKILL.md'], ['twice', true, '2026-11-01T00:00:00.000Z', 'improve: twice in skills/workflow/SKILL.md'], ['once', false, '2026-11-01T00:00:00.000Z', 'improve: once in skills/workflow/SKILL.md']]);
 });
 
 test('improve: ranked causes order by runs affected times severity, and the top three become the proposals', () => {
@@ -169,20 +169,35 @@ function fakeGh(bin, listed) {
   return () => readFileSync(join(bin, 'calls.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
 }
 
-test('improve files issues, no pull request: one per proposal, labelled cl:from-improve and needs-owner, none for a title already filed', () => {
+test('improve files issues, no pull request: one per proposal, labelled cl:from-improve and needs-owner, none for an open title or a private name', () => {
   const home = mkdtempSync(join(tmpdir(), 'improve-'));
-  const calls = fakeGh(join(home, 'bin'), [{ number: 5, url: 'https://github.com/CedarLoom/cedarloom/issues/5', state: 'CLOSED', title: 'improve: stale-docs' }]);
-  const ranked = (name, proposal) => ({ cause: name, surface: 'skills/workflow/SKILL.md', runs: 2, severity: 3, score: 6, proposal, reason: 'seen in 2 runs at severity 3', change: `replace the line on ${name}`, title: `improve: ${name.replace(' ', '-')}` });
-  writeFileSync(join(home, 'ranked.json'), JSON.stringify([ranked('retries', true), ranked('stale docs', true), ranked('host outage', false)]));
-  const r = improve(['file', join(home, 'ranked.json')], tmpdir(), home, { PATH: `${join(home, 'bin')}:${process.env.PATH}` });
+  const title = (name) => `improve: ${name.replace(' ', '-')} in skills/workflow/SKILL.md`;
+  const calls = fakeGh(join(home, 'bin'), [
+    { number: 6, url: 'https://github.com/CedarLoom/cedarloom/issues/6', state: 'OPEN', title: title('stale docs') },
+    { number: 5, url: 'https://github.com/CedarLoom/cedarloom/issues/5', state: 'CLOSED', title: title('retries') },
+  ]);
+  const ranked = (name, proposal, change = `replace the line on ${name}`) => ({ cause: name, surface: 'skills/workflow/SKILL.md', runs: 2, severity: 3, score: 6, proposal, reason: 'seen in 2 runs at severity 3', change, title: title(name) });
+  const run = (entries) => {
+    writeFileSync(join(home, 'ranked.json'), JSON.stringify(entries));
+    writeFileSync(join(home, 'failures.json'), JSON.stringify({ window: {}, failures: [{ run: 'acme/billing#3', source: 'job', repo: 'acme/billing', pr: null }] }));
+    return improve(['file', join(home, 'ranked.json'), join(home, 'failures.json')], tmpdir(), home, { PATH: `${join(home, 'bin')}:${process.env.PATH}` });
+  };
+  const r = run([ranked('retries', true), ranked('stale docs', true), ranked('leaks', true, 'name the billing repo of acme'), ranked('host outage', false)]);
   assert.equal(r.status, 0, r.stderr);
   assert.deepEqual(JSON.parse(r.stdout), [
-    { title: 'improve: retries', url: 'https://github.com/CedarLoom/cedarloom/issues/77', filed: true },
-    { title: 'improve: stale-docs', url: 'https://github.com/CedarLoom/cedarloom/issues/5', filed: false },
+    { title: title('retries'), url: 'https://github.com/CedarLoom/cedarloom/issues/77', filed: true },
+    { title: title('stale docs'), url: 'https://github.com/CedarLoom/cedarloom/issues/6', filed: false },
+    { title: title('leaks'), why: 'not filed: it names acme' },
   ]);
   const made = calls();
   assert.deepEqual(made.map((a) => a.slice(0, 2)), [['issue', 'list'], ['issue', 'create']]);
-  assert.deepEqual(made[1].slice(2, 10), ['-R', 'CedarLoom/cedarloom', '--title', 'improve: retries', '--label', 'cl:from-improve', '--label', 'needs-owner']);
+  assert.deepEqual(made[1].slice(2, 10), ['-R', 'CedarLoom/cedarloom', '--title', title('retries'), '--label', 'cl:from-improve', '--label', 'needs-owner']);
+  // A ranked file rank would not give files nothing.
+  for (const entries of [[ranked('a', true), ranked('b', true), ranked('c', true), ranked('d', true)], [{ ...ranked('a', true), title: 'any title' }], [{ ...ranked('a', true), surface: '../../etc/x.md', title: 'improve: a in ../../etc/x.md' }]]) {
+    const refused = run(entries);
+    assert.equal(refused.status, 1, JSON.stringify(entries));
+  }
+  assert.equal(calls().length, 2);
 });
 
 test('improve run cannot open a pull request: the tune skill and improve.mts name no pull request create, push or worktree', () => {
@@ -219,7 +234,7 @@ test('improve: owner feedback is the owner\'s replies to the reviewer, each on t
 
 test('improvements report: the window\'s newest row per cause, ranked by score, each with its issue and the state counts', () => {
   const home = mkdtempSync(join(tmpdir(), 'improve-'));
-  const row = (at, cause, score, more = {}) => ({ at, window: { since: '2026-11-01T00:00:00.000Z', until: '2026-11-08T00:00:00.000Z' }, cause, surface: 'skills/workflow/SKILL.md', runs: 2, severity: score / 2, score, proposal: true, reason: `seen in 2 runs at severity ${score / 2}`, change: `replace the line on ${cause}`, title: `improve: ${cause.toLowerCase().replace(' ', '-')}`, ...more });
+  const row = (at, cause, score, more = {}) => ({ at, window: { since: '2026-11-01T00:00:00.000Z', until: '2026-11-08T00:00:00.000Z' }, cause, surface: 'skills/workflow/SKILL.md', runs: 2, severity: score / 2, score, proposal: true, reason: `seen in 2 runs at severity ${score / 2}`, change: `replace the line on ${cause}`, title: `improve: ${cause.toLowerCase().replace(' ', '-')} in skills/workflow/SKILL.md`, ...more });
   mkdirSync(join(home, 'state', 'cedarloom'), { recursive: true });
   writeFileSync(join(home, 'state', 'cedarloom', 'improvements.jsonl'), [
     row('2026-10-20T10:00:00.000Z', 'old cause', 6),
@@ -231,8 +246,9 @@ test('improvements report: the window\'s newest row per cause, ranked by score, 
   ].map((r) => `\n${JSON.stringify(r)}`).join(''));
   const bin = join(home, 'bin');
   fakeGh(bin, [
-    { number: 41, url: 'https://github.com/CedarLoom/cedarloom/issues/41', state: 'CLOSED', title: 'improve: retries' },
-    { number: 42, url: 'https://github.com/CedarLoom/cedarloom/issues/42', state: 'OPEN', title: 'improve: stale-docs' },
+    { number: 43, url: 'https://github.com/CedarLoom/cedarloom/issues/43', state: 'CLOSED', title: 'improve: stale-docs in skills/workflow/SKILL.md' },
+    { number: 41, url: 'https://github.com/CedarLoom/cedarloom/issues/41', state: 'CLOSED', title: 'improve: retries in skills/workflow/SKILL.md' },
+    { number: 42, url: 'https://github.com/CedarLoom/cedarloom/issues/42', state: 'OPEN', title: 'improve: stale-docs in skills/workflow/SKILL.md' },
   ]);
   const r = improve(['report', '--since', '2026-11-01'], tmpdir(), home, { PATH: `${bin}:${process.env.PATH}` });
   assert.equal(r.status, 0, r.stderr);

@@ -3,7 +3,7 @@
 // changes no file and opens no pull request. report prints the ranked causes with their issues, whatever the switch.
 // Usage: node improve.mts read [--since <n>m|h|d | <date>] [--until <n>m|h|d | <date>]   (default: the last 7 days)
 //        node improve.mts rank <failures file> <causes file>
-//        node improve.mts file <ranked file>   (the output of rank)
+//        node improve.mts file <ranked file> <failures file>   (the outputs of rank and read)
 //        node improve.mts report [--since <n>m|h|d | <date>]   (default: the last 7 days)
 import { appendFileSync, mkdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -13,6 +13,7 @@ import { parseArgs } from 'node:util';
 import { program } from '../../hooks/git-program.mts';
 import { agentPost, byAgent } from '../../pipeline/thread.mjs';
 import { sh } from '../../watcher/policy.mjs';
+import { publicProblem } from '../../watcher/analyze.mts';
 import { NEEDS_OWNER } from '../../watcher/watch.mts';
 import { findings, read, since, type Event } from '../../watcher/tasks.mts';
 import type { Text } from '../../watcher/watch.mts';
@@ -20,7 +21,7 @@ import { resolveConfig } from '../workflow/config.mts';
 
 const PLUGIN = fileURLToPath(new URL('../..', import.meta.url));
 // Where a proposal's issue goes, and its labels: where it came from, and needs-owner, so the watcher builds none until the owner
-// removes that label.
+// removes that label. Labels on a new issue need triage access there: the step is for the repository's maintainers.
 const REPO = 'CedarLoom/cedarloom';
 const FROM = 'cl:from-improve';
 // The folders of the plugin a cause may name: its instruction surfaces, Markdown files only. claude-code/agents/ is the source of the
@@ -49,8 +50,9 @@ const stateDir = () => {
   return join(xdg && isAbsolute(xdg) ? xdg : join(homedir(), '.local', 'state'), 'cedarloom');
 };
 const onSurface = (path: string) => path.endsWith('.md') && SURFACES.some((s) => path.startsWith(s));
-// The title of a cause's issue: the cause in kebab case, so causes that differ only in case or punctuation share one.
-const titleOf = (cause: string) => `improve: ${cause.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')}`;
+// The cause in kebab case, so causes that differ only in case or punctuation are one, and the title of its issue, which names its surface.
+const slugOf = (cause: string) => cause.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+const titleOf = (cause: string, surface: string) => `improve: ${slugOf(cause)} in ${surface}`;
 const part = (text: string) => (text.length > PART ? `${text.slice(0, PART)}...` : text);
 const lines = <T,>(text: string) => text.split('\n').filter(Boolean).map((line) => JSON.parse(line) as T);
 
@@ -117,11 +119,11 @@ function causesOf(value: unknown, known: Set<string>): Cause[] {
   return value.map((c: Partial<Cause>, i) => {
     const at = `cause ${i + 1}`;
     if (!isString(c?.cause) || !isString(c.change)) throw new Error(`${at}: cause and change must be non-empty text`);
-    const title = titleOf(c.cause);
-    if (title === 'improve: ') throw new Error(`${at}: cause must hold a letter a-z or a digit, for its issue title improve: <cause in kebab case>`);
+    if (!slugOf(c.cause)) throw new Error(`${at}: cause must hold a letter a-z or a digit, for its issue title`);
+    if (!isString(c.surface) || normalize(c.surface) !== c.surface || !onSurface(c.surface) || !statSync(join(PLUGIN, c.surface), { throwIfNoEntry: false })?.isFile()) throw new Error(`${at}: surface must be a Markdown file of the plugin under ${SURFACES.join(', ')}, not ${JSON.stringify(c.surface)}`);
+    const title = titleOf(c.cause, c.surface);
     if (titles.has(title)) throw new Error(`${at}: cause ${titles.get(title)} has its issue title ${title}`);
     titles.set(title, i + 1);
-    if (!isString(c.surface) || normalize(c.surface) !== c.surface || !onSurface(c.surface) || !statSync(join(PLUGIN, c.surface), { throwIfNoEntry: false })?.isFile()) throw new Error(`${at}: surface must be a Markdown file of the plugin under ${SURFACES.join(', ')}, not ${JSON.stringify(c.surface)}`);
     if (!Array.isArray(c.runs) || !c.runs.length || !c.runs.every(isString)) throw new Error(`${at}: runs must list the runs of its failures`);
     const unknown = c.runs.filter((r) => !known.has(r));
     if (unknown.length) throw new Error(`${at}: the failures hold no run ${unknown.join(', ')}`);
@@ -148,31 +150,43 @@ export function rank(found: Failure[], causes: Cause[]): Ranked[] {
         : proposals >= MAX_PROPOSALS ? `ranked below the top ${MAX_PROPOSALS} proposals`
         : null;
       if (why === null) proposals++;
-      return { cause: c.cause, surface: c.surface, runs: c.runs.length, severity: c.severity, score: c.score, proposal: why === null, reason: why ?? `seen in ${c.runs.length} runs at severity ${c.severity}`, change: c.change, title: titleOf(c.cause) };
+      return { cause: c.cause, surface: c.surface, runs: c.runs.length, severity: c.severity, score: c.score, proposal: why === null, reason: why ?? `seen in ${c.runs.length} runs at severity ${c.severity}`, change: c.change, title: titleOf(c.cause, c.surface) };
     });
 }
 
-// The CedarLoom issues labelled FROM, by title.
+// The CedarLoom issues labelled FROM, by title: an open one, else the newest (gh lists the newest first).
 function issues(gh: (...args: string[]) => string): Map<string, Issue> {
   const found = JSON.parse(gh('issue', 'list', '-R', REPO, '--label', FROM, '--state', 'all', '--limit', '1000', '--json', 'number,url,state,title')) as { number: number; url: string; state: string; title: string }[];
-  return new Map(found.map((i) => [i.title, { number: i.number, url: i.url, state: i.state.toLowerCase() === 'open' ? 'open' : 'closed' }]));
+  const out = new Map<string, Issue>();
+  for (const i of found) {
+    const state = i.state.toLowerCase() === 'open' ? 'open' : 'closed';
+    if (!out.has(i.title) || (state === 'open' && out.get(i.title)!.state === 'closed')) out.set(i.title, { number: i.number, url: i.url, state });
+  }
+  return out;
 }
 
-// Files one issue per proposal of ranked in REPO, labelled FROM and NEEDS_OWNER, unless an issue of its title exists, open or closed:
-// the owner decides each cause once. Returns each proposal's title, its issue's URL and whether this run filed it.
-export function fileProposals(ranked: Ranked[], gh: (...args: string[]) => string): { title: string; url: string; filed: boolean }[] {
+// Files one issue per proposal of ranked in REPO, labelled FROM and NEEDS_OWNER, unless an open issue has its title. ranked is rank's
+// output, which the model passes on: an entry whose title, surface or count rank would not give is refused. hidden: the names the issue,
+// which is public, must not hold (publicProblem). Returns per proposal its title and its issue's URL with whether this run filed it, or
+// why it was not filed.
+export function fileProposals(ranked: Ranked[], hidden: string[], gh: (...args: string[]) => string): ({ title: string; url: string; filed: boolean } | { title: string; why: string })[] {
+  const proposals = ranked.filter((r) => r.proposal);
+  if (proposals.length > MAX_PROPOSALS) throw new Error(`the ranked file holds ${proposals.length} proposals, rank gives ${MAX_PROPOSALS} at most`);
+  for (const r of proposals) if (!isString(r.cause) || !isString(r.surface) || !onSurface(r.surface) || r.title !== titleOf(r.cause, r.surface)) throw new Error(`${JSON.stringify(r.title)}: not a proposal rank gives`);
   const known = issues(gh);
-  return ranked.filter((r) => r.proposal).map((r) => {
+  return proposals.map((r) => {
     const found = known.get(r.title);
-    if (found) return { title: r.title, url: found.url, filed: false };
+    if (found?.state === 'open') return { title: r.title, url: found.url, filed: false };
     const body = agentPost([
-      `The tune skill's improvement step proposes this change; nothing changed yet. Remove \`${NEEDS_OWNER}\` to let it be built, or close the issue.`,
+      `The tune skill's improvement step proposes this change. Nothing changed yet. To have it built, write it as a ready spec, mark it ready and remove \`${NEEDS_OWNER}\`; or close it.`,
       '',
       `- Cause: ${r.cause}`,
       `- Surface: \`plugins/cedarloom/${r.surface}\``,
       `- Runs: ${r.runs}, severity ${r.severity}, score ${r.score}: ${r.reason}`,
       `- Change: ${r.change}`,
     ].join('\n'));
+    const unfit = publicProblem(`${r.title}\n${body}`, hidden);
+    if (unfit) return { title: r.title, why: `not filed: it ${unfit}` };
     return { title: r.title, url: gh('issue', 'create', '-R', REPO, '--title', r.title, '--label', FROM, '--label', NEEDS_OWNER, '--body', body).trim(), filed: true };
   });
 }
@@ -191,7 +205,7 @@ function report(from: string, until: string, gh: () => (...args: string[]) => st
     if (!seen || seen.at <= row.at) newest.set(row.cause, row);
   }
   const ranked = [...newest.values()].sort((a, b) => b.score - a.score || b.runs - a.runs || a.cause.localeCompare(b.cause));
-  const found = ranked.some((r) => r.proposal && isString(r.title)) ? issues(gh()) : new Map<string, Issue>();
+  const found = ranked.some((r) => isString(r.title)) ? issues(gh()) : new Map<string, Issue>();
   const causes = ranked.map(({ cause, surface, runs, severity, score, proposal, reason, change, title }) => ({ cause, surface, runs, severity, score, proposal, reason, change, issue: found.get(title) ?? null }));
   const counts = { open: 0, closed: 0 };
   // Each issue once: causes of other names in other runs can share a title.
@@ -228,11 +242,16 @@ function main(args: string[]) {
     // Each row after a line break, as scores.jsonl: a write a crash cut off stays a line of its own.
     for (const r of ranked) appendFileSync(join(stateDir(), 'improvements.jsonl'), `\n${JSON.stringify({ at, window: found.window, ...r })}`);
     console.log(JSON.stringify(ranked, null, 2));
-  } else if (command === 'file' && rest.length === 1) {
-    const ranked = JSON.parse(readFileSync(rest[0]!, 'utf8'));
+  } else if (command === 'file' && rest.length === 2) {
+    const [ranked, found] = rest.map((file) => JSON.parse(readFileSync(file, 'utf8')));
     if (!Array.isArray(ranked)) throw new Error(`${rest[0]}: not the output of improve.mts rank`);
-    console.log(JSON.stringify(fileProposals(ranked, ghHere()), null, 2));
-  } else throw new Error('usage: improve.mts read [--since <time>] [--until <time>] | rank <failures file> <causes file> | file <ranked file> | report [--since <time>]');
+    if (!Array.isArray(found?.failures)) throw new Error(`${rest[1]}: not the output of improve.mts read`);
+    // The repositories the failures came from, their owners and names: the public issue names none of them but CedarLoom's own.
+    const own = [REPO, ...REPO.split('/')].map((n) => n.toLowerCase());
+    const repos = (found.failures as Failure[]).flatMap((f) => (typeof f.repo === 'string' ? [f.repo, ...f.repo.split('/')] : []));
+    const hidden = [...new Set(repos.filter((n) => n && !own.includes(n.toLowerCase())))];
+    console.log(JSON.stringify(fileProposals(ranked, hidden, ghHere()), null, 2));
+  } else throw new Error('usage: improve.mts read [--since <time>] [--until <time>] | rank <failures file> <causes file> | file <ranked file> <failures file> | report [--since <time>]');
 }
 
 const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } };
