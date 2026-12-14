@@ -2892,7 +2892,6 @@ export function cycle(memory: Memory) {
           const sha = /^[0-9a-f]{40}$/.test(done) ? done : null;
           const closed = sha === null ? null : closeDone(job, sha);
           if (closed === null) settle(job, `The CedarLoom worker for this issue reports every done check already passing on the default branch${sha ? ` at ${sha}` : ', at a commit it did not name in full,'} and built nothing`);
-          if (s.status === 'needs-you') adapter(job.runtime, 'stop', job.job);
           job.handled = true;
           ended(job, closed === null ? 'question' : 'closed', s);
           log(`${job.repo} ${job.branch}: worker ${job.job} reports its issue done: ${closed ?? `to the owner, labelled ${NEEDS_OWNER}`}`);
