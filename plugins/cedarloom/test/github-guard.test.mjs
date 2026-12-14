@@ -474,8 +474,17 @@ test('github guard: a removal passes with consent: the owner\'s label on the iss
     'gh issue create -t x -b y -l cl:removal-ok',
     "gh api repos/o/r/issues/6/labels -f 'labels[]=cl:removal-ok'",
     "gh api -X PATCH repos/o/r/issues/6 -f 'labels[]=cl:removal-ok'",
-  ]) assert.match(guard(command) ?? '', /refused a change that sets the owner's consent label/, command);
+  ]) assert.match(guard(command) ?? '', /refused a change that sets an owner's label/, command);
   const allowed = removalGuard({}, { allowRemovals: true });
+  // The label that accepts a plan stays the owner's with allowRemovals on.
+  for (const command of [
+    'gh issue edit 6 -R o/r --add-label cl:plan-accepted',
+    'gh issue edit 6 --add-label=bug,CL:Plan-Accepted',
+    'gh issue create -t x -b y -l cl:plan-accepted',
+    "gh api repos/o/r/issues/6/labels -f 'labels[]=cl:plan-accepted'",
+    'gh api repos/o/r/issues/6/labels --input labels.json',
+  ]) for (const g of [guard, allowed]) assert.match(g(command) ?? '', /refused a change that sets an owner's label/, command);
+  assert.equal(allowed('gh issue edit 6 --add-label cl:removal-ok'), null);
   for (const command of ['gh issue close 6 --reason "not planned"', 'gh issue delete 6 --yes', 'gh issue edit 6 --body x', `gh api graphql -f query='mutation { deleteIssue(input: {issueId: "I_1"}) { clientMutationId } }'`]) assert.equal(allowed(command), null, command);
   assert.match(allowed('gh pr merge 1') ?? '', /refused a merge/);
   // A user config refused for another key turns nothing on.

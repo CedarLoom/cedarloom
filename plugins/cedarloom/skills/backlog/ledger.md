@@ -8,7 +8,7 @@ The state of a cleanup, so an interrupted or compacted run resumes without askin
 | `inventory.partial.json` | a `bl fetch` that stopped early (`complete` false) | the fields of `inventory.json`; it exists only while the last fetch stopped early, and the next complete fetch removes it |
 | `ledger.json` | you | see below |
 | `plan.json` | you | the plan below |
-| `proposals.json` | you, in an autonomous or recurring run | the proposals `bl propose` files ([apply.md](apply.md), Propose) |
+| `proposals.json` | you, in an autonomous or recurring run | the proposals `bl propose` files as one plan ([apply.md](apply.md), Propose) |
 | `verdicts-<model>.json` | you, one per model of a panel ([verify.md](verify.md)) | `model` and `verdicts`, that model's verdicts as `ledger.json` holds them |
 | `applied.json` | `bl apply` | one entry per attempted action: `plan`, `repo`, `action`, `kind`, `issue`, `result` (`done`, `skipped`, `failed`), `why`, `updatedAt` after the write, `at` |
 

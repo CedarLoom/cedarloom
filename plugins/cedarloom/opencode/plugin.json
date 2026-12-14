@@ -69,12 +69,12 @@
     },
     {
       "name": "backlog",
-      "description": "Cleans up a GitHub issue backlog on evidence: checks each issue against the code, pull requests and releases, maps duplicates, conflicts and dependencies, challenges feature ideas, refines issues and applies only the changes you approve; an autonomous or recurring run files its proposals as issues and applies nothing.",
+      "description": "Cleans up a GitHub issue backlog on evidence: checks each issue against the code, pull requests and releases, maps duplicates, conflicts and dependencies, challenges feature ideas, refines issues and applies only the changes you approve; an autonomous or recurring run files its proposals as one plan issue and applies nothing.",
       "autoinvoke": false
     },
     {
       "name": "kaizen",
-      "description": "Prints the watcher's task measures, headed by tokens per merged change, ranks the mishap log's causes, then proposes changes for you to decide. With features.kaizen on, it also files at most three issues for the owner from the week's failures, each proposing a text change in one instruction file.",
+      "description": "Prints the watcher's task measures, headed by tokens per merged change, ranks the mishap log's causes, then proposes changes for you to decide. With features.kaizen on, it also files one plan issue for the owner from the week's failures, at most three items, each proposing a text change in one instruction file.",
       "autoinvoke": false
     },
     {

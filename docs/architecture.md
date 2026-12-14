@@ -115,7 +115,7 @@ Decisions on how work flows, each with the options it rejects: [0004 GitHub is t
 
 ## Measure and improve
 
-Each layer of the harness must earn its tokens. The watcher's [task records](monitor.md#task-records) measure each job; [task scores](monitor.md#task-scores) and, with `features.judge` on, [rubric scores](monitor.md#rubric-scores) grade them; `/kaizen` reads both and proposes three changes at most, with `features.kaizen` on as issues for you ([Improvements](monitor.md#improvements)); the [bench](plugins.md#bench) runs merged tasks with and without a change.
+Each layer of the harness must earn its tokens. The watcher's [task records](monitor.md#task-records) measure each job; [task scores](monitor.md#task-scores) and, with `features.judge` on, [rubric scores](monitor.md#rubric-scores) grade them; `/kaizen` reads both and proposes three changes at most, with `features.kaizen` on as one [plan issue](plugins.md#plan-issues) for you ([Improvements](monitor.md#improvements)); the [bench](plugins.md#bench) runs merged tasks with and without a change.
 
 ```mermaid
 flowchart LR

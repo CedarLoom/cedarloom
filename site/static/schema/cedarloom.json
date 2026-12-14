@@ -373,7 +373,7 @@
             },
             "backlog": {
               "$ref": "#/$defs/run",
-              "description": "The backlog skill as autonomous: it files its proposals as issues labelled cl:from-backlog and needs-owner and applies nothing."
+              "description": "The backlog skill as autonomous: it files its proposals as one plan issue labelled cl:from-backlog and needs-owner and applies nothing."
             }
           },
           "description": "Each scheduled run. Each applies nothing and files its report as one issue labelled needs-owner, or comments on the one still open."
