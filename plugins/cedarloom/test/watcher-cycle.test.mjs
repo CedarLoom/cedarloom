@@ -204,3 +204,13 @@ test('watcher: brief cap: a build worker\'s brief names its usage cap once 10 bu
   assert.match(starts[0].brief, /\b4000\b/);
   assert.doesNotMatch(readyPoll([readyIssue(1)]).starts[0].brief, /Usage cap/);
 });
+
+test('watcher: ended names version: a worker records the CedarLoom version that started it, and its ended event names it', () => {
+  const { version } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+  const [job] = readyPoll([readyIssue(1)]).jobs;
+  assert.equal(job.version, version);
+  writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ runtime: adapter, watch: { repos: {} } }));
+  // A job a watcher of another version started keeps that version.
+  const [event] = poll([{ ...job, runtime: adapter, version: '0.36.0' }]);
+  assert.deepEqual([event.event, event.version], ['ended', '0.36.0']);
+});
