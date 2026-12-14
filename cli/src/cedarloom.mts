@@ -68,6 +68,8 @@ export const USAGE = `usage: cedarloom <command>
   watch list [--json]              the repositories the watcher polls, with whether each is paused and whether it merges there
   pause | resume <owner/repo>      start and merge nothing in a watched repository, or again
   merge on | off <owner/repo>      let the watcher merge there, or not
+  merge                            in a terminal: merge the pull requests of todo's merge steps you confirm, those without
+                                   needs-owner, the watcher's own code last; each read again first, the first failure stops it
   update                           update the plugin in the plugin agent (pluginAgent) and this command, and restart a running watcher; its workers keep running
   config show [--json]             the config here, with the layer that set each model role, feature and setting and the instruction layers the rules hook adds
   config compare                   each agent's config against CedarLoom's suggestions, as JSON
@@ -154,6 +156,7 @@ export type Command =
   | { name: 'logs json'; args: string[] }
   | { name: 'pause' | 'resume'; repo: string }
   | { name: 'merge'; on: boolean; repo: string }
+  | { name: 'merge steps' }
   | { name: 'config set'; scope: ConfigScope; key: string[]; value: unknown }
   | { name: 'report'; since: string; agent?: string; project?: string; hashProjects: boolean; json: boolean }
   | { name: 'lint'; path: string; json: boolean }
@@ -266,7 +269,8 @@ export function parse(argv: string[]): Command {
       count(2);
       return { name: first, repo: repoArg(second) };
     case 'merge':
-      if (second !== 'on' && second !== 'off') throw new Usage('merge on | off <owner/repo>');
+      if (second === undefined) return { name: 'merge steps' };
+      if (second !== 'on' && second !== 'off') throw new Usage('merge | merge on | off <owner/repo>');
       count(3);
       return { name: 'merge', on: second === 'on', repo: repoArg(third) };
     case 'queue': {
@@ -1723,9 +1727,10 @@ function todoArgs(args: string[]): Extract<Command, { name: 'todo' }> {
 }
 
 // The owner's steps: each kind finds its open steps from live state and checks one again when the script runs it. A kind with a
-// command runs in the script after a y/N; one with a page is printed at the script's end. A new kind is one entry of TODO_KINDS.
+// command runs in the script after a y/N, one of the merge kind in cedarloom merge instead; one with a page is printed at the script's
+// end. A new kind is one entry of TODO_KINDS.
 type Step = { kind: string; target: string; reason: string; command?: string[]; page?: string; sensitive?: string[] };
-type Kind = { id: string; targets: (notRead: (text: string) => void, refresh?: boolean) => Promise<string[]>; open: (target: string) => Promise<string | null>; command?: (target: string) => Promise<string[]>; page?: (target: string) => Promise<string>; sensitive?: (target: string) => Promise<string[]> };
+type Kind = { id: string; targets: (notRead: (text: string) => void, refresh?: boolean) => Promise<string[]>; open: (target: string) => Promise<string | null>; command?: (target: string) => Promise<string[] | null>; page?: (target: string) => Promise<string | null>; sensitive?: (target: string) => Promise<string[]> };
 
 const warn = (text: string) => { console.error(`warning: ${text}`); process.exitCode = 1; };
 const GH_LIMITS = { timeout: 60_000, killSignal: 'SIGKILL' } as const;
@@ -2301,7 +2306,7 @@ const TODO_KINDS: Kind[] = [
     open: async () => ((await watcherAsync('status'))['running'] === true ? null : 'the watcher is not running'),
   },
   {
-    // A green pull request the watcher leaves to the owner, with its page to look at before the y/N.
+    // A green pull request the watcher leaves to the owner: cedarloom merge merges it, or, labelled needs-owner, the owner by hand.
     id: 'merge', targets: openPrs,
     open: async (t) => {
       const [repo, n, pr] = await prOf(t);
@@ -2309,7 +2314,8 @@ const TODO_KINDS: Kind[] = [
       return why && printable(`${pr.statusCheckRollup.length ? 'green and clean' : 'clean, no checks'}, ${why}${await backText(repo, pr)}: ${prUrl(repo, n)}`);
     },
     sensitive: async (t) => { const [repo, , pr] = await prOf(t); return (await comesBack(repo, pr)) ?? []; },
-    command: async (t) => { const [repo, n, pr] = await prOf(t); return ['gh', 'pr', 'merge', String(n), '-R', repo, '--squash', '--match-head-commit', pr.headRefOid]; },
+    command: async (t) => { const [repo, n, pr] = await prOf(t); return labelled(pr, 'needs-owner') ? null : ['gh', 'pr', 'merge', String(n), '-R', repo, '--squash', '--match-head-commit', pr.headRefOid]; },
+    page: async (t) => { const [repo, n, pr] = await prOf(t); return labelled(pr, 'needs-owner') ? prUrl(repo, n) : null; },
   },
   {
     id: 'needs-owner', targets: openPrs,
@@ -2330,9 +2336,9 @@ const TODO_KINDS: Kind[] = [
   },
 ];
 
-// Every kind and target reads at once; the steps keep the order of TODO_KINDS and of each kind's targets.
-async function openSteps(notRead = warn, refresh = false): Promise<Step[]> {
-  const kinds = await Promise.all(TODO_KINDS.map(async (kind): Promise<Step[]> => {
+// Every kind of kinds and target reads at once; the steps keep the order of TODO_KINDS and of each kind's targets.
+async function openSteps(notRead = warn, refresh = false, kinds = TODO_KINDS): Promise<Step[]> {
+  const found = await Promise.all(kinds.map(async (kind): Promise<Step[]> => {
     let targets: string[];
     try { targets = await kind.targets(notRead, refresh); } catch (e) { notRead(`${kind.id}: not read: ${(e as Error).message}`); return []; }
     const steps = await Promise.all(targets.map(async (target): Promise<Step[]> => {
@@ -2340,19 +2346,23 @@ async function openSteps(notRead = warn, refresh = false): Promise<Step[]> {
         const reason = await kind.open(target);
         if (reason === null) return [];
         const sensitive = (await kind.sensitive?.(target)) ?? [];
-        return [{ kind: kind.id, target, reason, ...(kind.command ? { command: await kind.command(target) } : {}), ...(kind.page ? { page: await kind.page(target) } : {}), ...(sensitive.length ? { sensitive } : {}) }];
+        const command = (await kind.command?.(target)) ?? null, page = (await kind.page?.(target)) ?? null;
+        return [{ kind: kind.id, target, reason, ...(command ? { command } : {}), ...(page ? { page } : {}), ...(sensitive.length ? { sensitive } : {}) }];
       } catch (e) { notRead(`${kind.id} ${target}: not read: ${(e as Error).message}`); return []; }
     }));
     return steps.flat();
   }));
-  return kinds.flat();
+  return found.flat();
 }
+// A step that cedarloom merge takes, not the script.
+const merged = (s: Step) => s.kind === 'merge' && s.command !== undefined;
 
 const stepLine = (s: Step) => `${s.kind}${s.target ? ` ${s.target}` : ''}: ${s.reason}${s.command ? ` (run: ${s.command.join(' ')})` : s.page ? ` (by hand: ${s.page})` : ''}`;
 const quoted = (s: string) => `'${s.replaceAll("'", `'\\''`)}'`;
 
 // One bash script: each step checks its state again through todo --check, skips when it is done, asks y/N before it acts and
-// reports a failure without stopping the run; the steps no script can take follow at its end, each checked again the same way.
+// reports a failure without stopping the run; the merge steps without needs-owner are left to cedarloom merge, and the steps no script
+// can take follow at its end, each checked again the same way.
 function script(steps: Step[]): string {
   const self = [process.execPath, realpathSync(process.argv[1] ?? '')].map(quoted).join(' ');
   return [
@@ -2371,7 +2381,8 @@ function script(steps: Step[]): string {
     '  if [[ $answer != [yY] ]]; then echo "  not run"; return; fi',
     '  "$@" || { echo "FAILED $kind $target: exit status $?"; failed=1; }',
     '}',
-    ...steps.filter((s) => s.command).map((s) => `step ${[s.kind, s.target, ...(s.command ?? [])].map(quoted).join(' ')}`),
+    ...steps.filter((s) => s.command && !merged(s)).map((s) => `step ${[s.kind, s.target, ...(s.command ?? [])].map(quoted).join(' ')}`),
+    ...(steps.some(merged) ? [`echo ${quoted(`Merge steps: ${steps.filter(merged).length}, run cedarloom merge in a terminal`)}`] : []),
     'hand() {',
     '  local kind=$1 target=$2 state',
     '  if ! state=$(cedarloom todo --check "$kind" ${target:+"$target"}); then echo "FAILED $kind $target: not checked"; failed=1; return; fi',
@@ -2395,10 +2406,105 @@ async function todo(c: Extract<Command, { name: 'todo' }>) {
   if (c.json) return console.log(JSON.stringify({ steps }, null, 2));
   if (c.script) {
     writeFileSync(c.script, script(steps), { mode: 0o755 });
-    return console.log(`written: ${c.script}, ${steps.filter((s) => s.command).length} steps to run, ${steps.filter((s) => !s.command).length} by hand; run it with bash ${c.script}`);
+    return console.log(`written: ${c.script}, ${steps.filter((s) => s.command && !merged(s)).length} steps to run, ${steps.filter((s) => !s.command).length} by hand, ${steps.filter(merged).length} for cedarloom merge; run it with bash ${c.script}`);
   }
   if (!steps.length) return console.log('no open owner steps');
   for (const s of steps) console.log(stepLine(s));
+}
+
+// A merge step of cedarloom merge, with its pull request as listed: head, base, and whether it may change the watcher's own code (a
+// file under WATCHER_CODE, or more changed files than the listing read).
+export type MergeStep = { target: string; head: string; base: string; watcher: boolean };
+// A merge step read again: its head and base, why it is still the owner's merge step (null: no longer one), and whether GitHub still
+// computes its merge state (UNKNOWN), which a merge to its base leaves for a while.
+export type Reread = { head: string; base: string; why: string | null; unknown: boolean };
+const WATCHER_CODE = 'plugins/cedarloom/watcher/';
+// A merge of the watcher's own code restarts the watcher, so those merge after the others.
+const watcherLast = <T extends MergeStep>(steps: T[]): T[] => [...steps.filter((s) => !s.watcher), ...steps.filter((s) => s.watcher)];
+// Waits for GitHub's merge state: at most this many reads again, each after a pause.
+const UNKNOWN_READS = 5;
+// The merges cedarloom merge makes of listed, the watcher's own code last, for an answer: all, the numbers of steps in that order (1 3),
+// or none (empty). Each step is read again first, its merge state up to UNKNOWN_READS times more while GitHub computes it; a changed head
+// or base, a step no longer open, a failed read or merge stops the run, which names the steps not merged. False when it stopped or the answer is none of these.
+export async function mergeRun(listed: MergeStep[], answer: string, io: { reread: (target: string) => Promise<Reread>; merge: (step: MergeStep) => Promise<string | null>; say: (line: string) => void; pause: () => Promise<void> }): Promise<boolean> {
+  const steps = watcherLast(listed);
+  const words = answer.trim().toLowerCase().split(/[\s,]+/).filter(Boolean);
+  const numbers = words.map(Number);
+  let chosen: MergeStep[];
+  if (!words.length || (words.length === 1 && words[0] === 'none')) chosen = [];
+  else if (words.length === 1 && words[0] === 'all') chosen = steps;
+  else if (numbers.every((n) => Number.isInteger(n) && n >= 1 && n <= steps.length) && new Set(numbers).size === numbers.length) chosen = steps.filter((_, i) => numbers.includes(i + 1));
+  else {
+    io.say(`not an answer: ${answer.trim()}; nothing merged`);
+    return false;
+  }
+  if (!chosen.length) io.say('nothing merged');
+  for (const [i, step] of chosen.entries()) {
+    const stop = (why: string) => {
+      io.say(`stopped at ${step.target}: ${why}; not merged: ${chosen.slice(i).map((s) => s.target).join(', ')}`);
+      return false;
+    };
+    let now: Reread;
+    try {
+      now = await io.reread(step.target);
+      for (let read = 0; now.unknown && read < UNKNOWN_READS; read += 1) {
+        await io.pause();
+        now = await io.reread(step.target);
+      }
+    } catch (e) { return stop(`not read again: ${(e as Error).message}`); }
+    if (now.head !== step.head) return stop(`its head is ${now.head} now, not the listed ${step.head}`);
+    if (now.base !== step.base) return stop(`its base is ${now.base} now, not the listed ${step.base}`);
+    if (now.why === null) return stop(now.unknown ? 'GitHub still computes its merge state' : 'no longer a merge step of yours');
+    let failed: string | null;
+    try { failed = await io.merge(step); } catch (e) { failed = (e as Error).message; }
+    if (failed !== null) return stop(failed);
+    io.say(`merged ${step.target}`);
+  }
+  return true;
+}
+
+// cedarloom merge: in a terminal only, before any read, lists the merge steps without needs-owner, the watcher's own code last, asks
+// once which to merge and merges them by mergeRun, each with --match-head-commit of its listed head.
+async function mergeSteps() {
+  if (!process.stdin.isTTY || !process.stdout.isTTY) {
+    process.exitCode = 1;
+    return console.error('cedarloom merge asks you which to merge; run it in a terminal');
+  }
+  const kind = TODO_KINDS.find((k) => k.id === 'merge');
+  const listed: (MergeStep & { reason: string })[] = [];
+  for (const s of (await openSteps(warn, true, kind ? [kind] : [])).filter(merged)) {
+    const [, , pr] = await prOf(s.target);
+    listed.push({ target: s.target, reason: s.reason, head: pr.headRefOid, base: pr.baseRefName, watcher: pr.changedFiles > pr.files.length || pr.files.some((f) => f.path.startsWith(WATCHER_CODE)) });
+  }
+  const steps = watcherLast(listed);
+  if (!steps.length) return console.log('no merge steps');
+  for (const [i, s] of steps.entries()) console.log(`${i + 1}. ${s.target} ${s.reason}${s.watcher ? ' (the watcher\'s own code: last)' : ''}`);
+  const terminal = createInterface({ input: process.stdin, output: process.stdout });
+  let answer: string;
+  try { answer = await terminal.question('merge which? all, numbers (1 3), or none: '); } finally { terminal.close(); }
+  const done = await mergeRun(steps, answer, {
+    reread: async (target) => {
+      prs.delete(target);
+      prReads.delete(target);
+      const [, , pr] = await prOf(target);
+      return { head: pr.headRefOid, base: pr.baseRefName, why: labelled(pr, 'needs-owner') ? null : (await kind?.open(target)) ?? null, unknown: pr.mergeStateStatus === 'UNKNOWN' };
+    },
+    merge: async (step) => {
+      const [repo, n] = await prOf(step.target);
+      await ghAsync('pr', 'merge', String(n), '-R', repo, '--squash', '--match-head-commit', step.head);
+      // gh pr merge may only turn auto-merge on or queue the pull request: merged is what GitHub says after it.
+      const after = JSON.parse(await ghAsync('pr', 'view', String(n), '-R', repo, '--json', 'state,autoMergeRequest')) as { state: string; autoMergeRequest: unknown };
+      if (after.state === 'MERGED') return null;
+      if (after.autoMergeRequest) {
+        await ghAsync('pr', 'merge', String(n), '-R', repo, '--disable-auto');
+        return 'gh turned auto-merge on in place of a merge; turned off again';
+      }
+      return `not merged: it is ${after.state.toLowerCase()}`;
+    },
+    say: (line) => console.log(line),
+    pause: () => new Promise((go) => setTimeout(go, 3000)),
+  });
+  if (!done) process.exitCode = 1;
 }
 
 // A note of notes.json, which the watcher writes at its start and after each poll (log in the plugin's watcher/cedarloom.mts): the newest
@@ -2982,6 +3088,7 @@ async function main(c: Command) {
       return process.stdout.write(out.stdout);
     }
     case 'todo': return todo(c);
+    case 'merge steps': return mergeSteps();
     case 'watch list': return watchList(c.json);
     case 'report': return usageReport(c);
     // The plugin's lint prints its findings and exits 0, 1 on an error or 2 on a usage error; its status is this command's.

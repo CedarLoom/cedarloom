@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { delimiter, dirname, join, relative, resolve } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { edit, inProgress, parse, queued } from '../src/cedarloom.mts';
+import { edit, inProgress, mergeRun, parse, queued } from '../src/cedarloom.mts';
 
 const CLI = fileURLToPath(new URL('../src/cedarloom.mts', import.meta.url));
 const PLUGINS = fileURLToPath(new URL('../../plugins/', import.meta.url));
@@ -19,6 +19,7 @@ test('cli: each command parses to its arguments, and a wrong one is refused', ()
     [['--help'], { name: 'help' }],
     [['pause', 'o/r'], { name: 'pause', repo: 'o/r' }],
     [['merge', 'off', 'o/r.js'], { name: 'merge', on: false, repo: 'o/r.js' }],
+    [['merge'], { name: 'merge steps' }],
     [['watch', 'add', 'acme'], { name: 'watch add', target: 'acme' }],
     [['watch', 'add', 'acme/site'], { name: 'watch add', target: 'acme/site' }],
     [['watch', 'add', 'acme/site', 'src/site'], { name: 'watch add', target: 'acme/site', path: resolve('src/site') }],
@@ -582,7 +583,7 @@ console.log(JSON.stringify({ data }));
   return `"api graphql -f") exec '${process.execPath}' '${join(bin, 'graphql.mjs')}' "$@";;`;
 }
 
-test('cli: todo lists the open owner steps, and its script checks each again, asks, reports a failure and goes on', () => {
+test('cli: todo lists the open owner steps, and its script checks each again, asks, reports a failure, goes on and leaves merges to cedarloom merge', () => {
   const { home, cli } = setup(JSON.stringify({ watch: { repos: { 'o/r': { path: '/tmp/o-r' } } } }));
   const bin = join(home, 'bin');
   mkdirSync(bin);
@@ -590,23 +591,28 @@ test('cli: todo lists the open owner steps, and its script checks each again, as
   const check = (run, conclusion, startedAt) => ({ name: 'ci', workflowName: 'w', status: 'COMPLETED', conclusion, startedAt, detailsUrl: `https://github.com/o/r/actions/runs/${run}/job/1` });
   const rollup = [check(11, 'FAILURE', '2026-01-01T00:00:00Z'), check(12, 'SUCCESS', '2026-01-01T01:00:00Z'), check(13, 'FAILURE', '2026-01-01T02:00:00Z')];
   const pr = (n, mergeStateStatus, state = 'OPEN') => ({ number: n, state, isDraft: false, isCrossRepository: false, headRefName: 'b', labels: [{ name: 'needs-owner' }], mergeStateStatus, statusCheckRollup: rollup, headRefOid: 'abc' });
+  // Pull request 3, from a fork without needs-owner, is a merge step for cedarloom merge.
+  const fork = { ...pr(3, 'CLEAN'), isCrossRepository: true, labels: [], statusCheckRollup: [check(12, 'SUCCESS', '2026-01-01T01:00:00Z')] };
   writeFileSync(join(bin, 'gh'), `#!/bin/sh
 [ -e '${home}/offline' ] && exit 1
 case "$1 $2 $3" in
-  "api user "*) echo me;;
+  "api user "*) [ -e '${home}/logged-out' ] && exit 1; echo me;;
   "api repos/CedarLoom/cedarloom/releases/latest "*) echo cedarloom-v0.0.0;;
-  ${graphqlCase(bin, { 'o/r': [pr(1, 'CLEAN'), pr(2, 'DIRTY')] }, { 11: 'o/r', 12: 'o/r', 13: 'fork/r' })}
+  ${graphqlCase(bin, { 'o/r': [pr(1, 'CLEAN'), pr(2, 'DIRTY'), fork] }, { 11: 'o/r', 12: 'o/r', 13: 'fork/r' })}
   "pr view "*) if [ "$3" = 2 ]; then if [ -e '${home}/merged' ]; then echo '${JSON.stringify(pr(2, 'UNKNOWN', 'CLOSED'))}'; else echo '${JSON.stringify(pr(2, 'DIRTY'))}'; fi; elif [ -e '${home}/merged' ]; then echo '${JSON.stringify(pr(1, 'UNKNOWN', 'MERGED'))}'; else echo '${JSON.stringify(pr(1, 'CLEAN'))}'; fi;;
   "pr merge "*) echo "$@" > '${home}/merge'; exit 1;;
+  "auth login "*) echo "$@" > '${home}/login'; exit 1;;
   *) exit 1;;
 esac
 `, { mode: 0o755 });
   const todo = cli.env({ PATH: `${bin}:/usr/bin:/bin` });
   const listed = todo('todo', '--json');
   assert.equal(listed.status, 0, listed.stderr);
+  // A merge step labelled needs-owner is the owner's by hand; one without it carries its merge command.
   assert.deepEqual(JSON.parse(listed.stdout).steps.map((s) => [s.kind, s.target, s.command ?? s.page]), [
     ['watcher', '', ['cedarloom', 'start']],
-    ['merge', 'o/r#1', ['gh', 'pr', 'merge', '1', '-R', 'o/r', '--squash', '--match-head-commit', 'abc']],
+    ['merge', 'o/r#1', 'https://github.com/o/r/pull/1'],
+    ['merge', 'o/r#3', ['gh', 'pr', 'merge', '3', '-R', 'o/r', '--squash', '--match-head-commit', 'abc']],
     ['needs-owner', 'o/r#2', 'https://github.com/o/r/pull/2'],
   ]);
 
@@ -615,7 +621,7 @@ esac
   mkdirSync(dirname(order), { recursive: true });
   const start = (repo, number, held) => ({ class: 'issue', source: 'queue', repo, number, title: 't', priority: 'normal', held });
   writeFileSync(order, JSON.stringify([start('o/r', 4, null), start('o/r', 5, 'the worker cap')]));
-  const line = 'cedarloom: 0 running, 3 owner steps, next o/r#5\n';
+  const line = 'cedarloom: 0 running, 4 owner steps, next o/r#5\n';
   const status = todo('status');
   assert.equal(status.stdout.split('\n')[0], line.trim(), status.stderr);
   assert.equal(todo('statusline').stdout, line);
@@ -632,22 +638,64 @@ esac
   assert.equal(todo('statusline').stdout, line);
   rmSync(join(home, 'offline'));
 
+  // Logged out when the script is written: yes to the login, which fails, no to the watcher's start; the script merges nothing, and
+  // the steps to take by hand still follow.
+  writeFileSync(join(home, 'logged-out'), '');
   const file = join(home, 'todo.sh');
   assert.equal(todo('todo', '--script', file).status, 0);
   const bash = (input) => spawnSync('bash', [file], { env: { PATH: `${bin}:/usr/bin:/bin`, CLAUDE_CONFIG_DIR: join(home, 'claude'), XDG_CONFIG_HOME: join(home, 'config'), XDG_STATE_HOME: join(home, 'state') }, input, encoding: 'utf8' });
-  // No to the watcher's start, yes to the merge, which fails; the step to take by hand still follows.
-  const first = bash('n\ny\n');
+  const first = bash('y\nn\n');
   assert.equal(first.status, 1, first.stderr);
-  assert.equal(readFileSync(join(home, 'merge'), 'utf8'), 'pr merge 1 -R o/r --squash --match-head-commit abc\n');
+  assert.equal(readFileSync(join(home, 'login'), 'utf8'), 'auth login\n');
+  assert.ok(!existsSync(join(home, 'merge')));
+  assert.ok(first.stdout.includes('https://github.com/o/r/pull/1)'), first.stdout);
   assert.ok(first.stdout.trimEnd().endsWith('https://github.com/o/r/pull/2)'), first.stdout);
 
-  // Merged and closed by now: the merge step is not run again, and the step by hand is not printed.
-  rmSync(join(home, 'merge'));
+  // Logged in, merged and closed by now: the login is not asked for again, and the steps by hand are not printed.
+  rmSync(join(home, 'login'));
+  rmSync(join(home, 'logged-out'));
   writeFileSync(join(home, 'merged'), '');
-  const second = bash('n\ny\n');
+  const second = bash('n\n');
   assert.equal(second.status, 0, second.stdout);
-  assert.ok(!existsSync(join(home, 'merge')));
-  assert.ok(!second.stdout.includes('pull/2'), second.stdout);
+  assert.ok(!existsSync(join(home, 'login')));
+  assert.ok(!second.stdout.includes('pull/'), second.stdout);
+});
+
+test('cli: merge command merges in order, the watcher\'s own code last, and stops at a changed head, a step no longer open or a failed merge', async () => {
+  const step = (target, watcher = false) => ({ target, head: `h-${target}`, base: 'main', watcher });
+  const run = async (answer, state = {}, failing = null) => {
+    const merges = [];
+    const done = await mergeRun([step('o/r#1', true), step('o/r#2'), step('o/r#3')], answer, {
+      reread: async (target) => ({ head: `h-${target}`, base: 'main', why: 'from a fork', unknown: false, ...state[target]?.() }),
+      merge: async (s) => { merges.push(`${s.target} ${s.head}`); return s.target === failing ? 'refused' : null; },
+      say: () => {},
+      pause: async () => {},
+    });
+    return { done, merges };
+  };
+  assert.deepEqual(await run('all'), { done: true, merges: ['o/r#2 h-o/r#2', 'o/r#3 h-o/r#3', 'o/r#1 h-o/r#1'] });
+  // The numbers count in the listed order, the watcher's own code last.
+  assert.deepEqual(await run('3 1'), { done: true, merges: ['o/r#2 h-o/r#2', 'o/r#1 h-o/r#1'] });
+  for (const answer of ['', 'none']) assert.deepEqual(await run(answer), { done: true, merges: [] });
+  for (const answer of ['yes', '4', '1 1', 'all 1']) assert.deepEqual(await run(answer), { done: false, merges: [] });
+  assert.deepEqual(await run('all', { 'o/r#3': () => ({ head: 'moved' }) }), { done: false, merges: ['o/r#2 h-o/r#2'] });
+  assert.deepEqual(await run('all', { 'o/r#2': () => ({ base: 'next' }) }), { done: false, merges: [] });
+  assert.deepEqual(await run('all', { 'o/r#3': () => ({ why: null }) }), { done: false, merges: ['o/r#2 h-o/r#2'] });
+  assert.deepEqual(await run('all', {}, 'o/r#2'), { done: false, merges: ['o/r#2 h-o/r#2'] });
+  // A merge state GitHub still computes is read again until it is known.
+  let reads = 0;
+  assert.deepEqual(await run('2', { 'o/r#3': () => ({ unknown: (reads += 1) < 3 }) }), { done: true, merges: ['o/r#3 h-o/r#3'] });
+  assert.deepEqual(await run('2', { 'o/r#3': () => ({ unknown: true, why: null }) }), { done: false, merges: [] });
+});
+
+test('cli: merge refuses without a terminal before any read of GitHub', () => {
+  const { home, cli } = setup(JSON.stringify({ watch: { repos: { 'o/r': { path: '/tmp/o-r' } } } }));
+  const bin = join(home, 'bin');
+  mkdirSync(bin);
+  writeFileSync(join(bin, 'gh'), `#!/bin/sh\necho "$@" >> '${home}/gh'\nexit 1\n`, { mode: 0o755 });
+  const out = cli.env({ PATH: `${bin}:/usr/bin:/bin` })('merge');
+  assert.equal(out.status, 1, out.stderr);
+  assert.ok(!existsSync(join(home, 'gh')));
 });
 
 test('cli: status and status --json print the stored counts while they are fresh, with a gh that fails every call', () => {
@@ -822,7 +870,7 @@ test('cli: todo lists steps from the watched pull requests in a fresh pulls.json
   const offline = JSON.parse(cli.env({ PATH: `${bin}:/usr/bin:/bin` })('todo', '--json').stdout).steps.filter((s) => s.target);
   assert.deepEqual(offline.map((s) => [s.kind, s.target, s.command ?? s.page]), [
     ['merge', 'o/r#3', ['gh', 'pr', 'merge', '3', '-R', 'o/r', '--squash', '--match-head-commit', 'sha3']],
-    ['merge', 'o/r#1', ['gh', 'pr', 'merge', '1', '-R', 'o/r', '--squash', '--match-head-commit', 'sha1']],
+    ['merge', 'o/r#1', 'https://github.com/o/r/pull/1'],
     ['needs-owner', 'o/r#2', 'https://github.com/o/r/pull/2'],
   ]);
 

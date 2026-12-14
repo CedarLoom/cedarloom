@@ -30,6 +30,9 @@ const WRAPPERS = new Map(Object.entries({
   timeout: new Set(['-s', '--signal', '-k', '--kill-after']),
   xargs: new Set(['-I', '-n', '-P', '-L', '-s', '-d', '-E', '-a']),
 }));
+// Programs that run a package's command or a script file named after them: cedarloom's, as cedarloom merge (CLI_FILES).
+const RUNNERS = new Set(['node', 'tsx', 'npx', 'bunx', 'pnpm', 'npm', 'yarn', 'bun', 'deno']);
+const CLI_FILES = new Set(['cedarloom', 'cedarloom.mts', 'cedarloom.mjs', 'cedarloom.js']);
 // Shell words that can stand before a command.
 const KEYWORDS = new Set(['if', 'then', 'else', 'elif', 'do', 'while', 'until', '!', '{', '}']);
 const ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/;
@@ -441,9 +444,11 @@ function unwrap(words: string[]): string[] | string {
   return words.slice(i);
 }
 
-// The words of a gh or git call after its keywords, wrappers and assignments, the text of sh -c, env -S or eval read again; [] for
-// any other program. A credential helper run as git-credential[-<name>] reads as git credential[-<name>]. A text read again reads
-// every here-document body as commands, since its output may run.
+// The words of a gh, git or cedarloom call after its keywords, wrappers and assignments, the text of sh -c, env -S or eval read again;
+// [] for any other program. A RUNNERS call reads as cedarloom from its first word that names the cedarloom command (CLI_FILES, or the
+// package @cedarloom/cli), the runner's own options skipped whatever values they take. A credential helper run as
+// git-credential[-<name>] reads as git credential[-<name>]. A text read again reads every here-document body as commands, since its
+// output may run.
 function guarded(words: string[], depth: number): string[][] {
   const rest = unwrap(words);
   if (typeof rest === 'string') return guardLine(rest, depth + 1, false);
@@ -461,6 +466,11 @@ function guarded(words: string[], depth: number): string[][] {
     return flag > 0 && script !== undefined ? guardLine(script, depth + 1, false) : [];
   }
   if (/^git-credential(-|$)/.test(name)) return [['git', name.slice(4), ...rest.slice(1)]];
+  if (name === 'cedarloom') return [rest];
+  if (RUNNERS.has(name)) {
+    const at = rest.findIndex((w, k) => k > 0 && (CLI_FILES.has(program(w)) || /^@cedarloom\/cli(@|$)/i.test(w)));
+    return at > 0 ? [['cedarloom', ...rest.slice(at + 1)]] : [];
+  }
   return name === 'gh' || name === 'git' ? [rest, ...(name === 'git' ? aliased(rest, depth) : [])] : [];
 }
 
@@ -781,6 +791,9 @@ async function consentShown(command: string, calls: string[][], gh: (args: strin
   return isAbsolute(file) && items(readFileSync(file, 'utf8')).length >= items(issue.body).length;
 }
 
+// The category of a cedarloom call, or null: cedarloom merge merges pull requests; merge on | off writes the config.
+const cliCategory = (args: string[]) => (args[0] === 'merge' && !['on', 'off'].includes(args[1] ?? '') ? MERGE : null);
+
 // The refusal for a tool command, or null. allow: allowRemovals; consent: whether the owner consented to the command's removal.
 async function refusal(command: string, allow: boolean, consent: (calls: string[][]) => Promise<boolean>) {
   let calls: string[][];
@@ -793,7 +806,8 @@ async function refusal(command: string, allow: boolean, consent: (calls: string[
   // The whole tool command is read for mutations once, so a query in a here-document counts too.
   const whole = mutations(command);
   for (const words of calls) {
-    const found = program(words[0] ?? '') === 'git' ? gitCategory(words.slice(1)) : category(words.slice(1), whole, allow);
+    const head = program(words[0] ?? '');
+    const found = head === 'git' ? gitCategory(words.slice(1)) : head === 'cedarloom' ? cliCategory(words.slice(1)) : category(words.slice(1), whole, allow);
     if ((found === REMOVAL || found === BODY) && (await consent(calls))) continue;
     if (found) return `CedarLoom GitHub guard refused ${found}: \`${words.join(' ').replaceAll(FILLED, '').slice(0, 120)}\`. ${NEXT[found] ?? 'The owner does this on GitHub.'}`;
   }
