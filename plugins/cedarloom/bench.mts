@@ -9,7 +9,7 @@
 // would take and no suite holds, ranked, or picks a representative set, and writes nothing. report gives each configuration's solve
 // rate with its 95% interval, and paired differences, from bench.jsonl.
 // Usage: node bench.mts init
-//        node bench.mts run [<suite name or file>] [--k <n>] [--compare <version>]
+//        node bench.mts run [<suite name or file>] [--k <n>] [--split dev|heldout|all] [--compare <version>]
 //        node bench.mts add <owner/repo#n> [--suite <name>] [--scope user|project] [--dry-run] [--json]
 //        node bench.mts remove <owner/repo#n> [--suite <name>] [--scope user|project]
 //        node bench.mts list [--json]
@@ -182,9 +182,21 @@ export function cellOf(all: Run[]) {
   };
 }
 
-// The matrix of the suite's tasks by its configurations; a cell reads solved/k, the tokens per solved task (- with none solved) and
-// the mean wall time of a run, or refused for a configuration in refused (its label and why).
-export function matrix(suite: Suite, runs: Run[], refused: Map<string, string> = new Map()): string {
+// A task's split: heldout for one task in three, chosen by the hash of its title in lower case, else dev. bench add tags each task
+// with its split; a task without the tag is in dev.
+export const splitOf = (title: string): 'dev' | 'heldout' => (parseInt(createHash('sha256').update(title.toLowerCase()).digest('hex').slice(0, 8), 16) % 3 === 0 ? 'heldout' : 'dev');
+// The splits bench run takes: all runs every task.
+const SPLITS = ['dev', 'heldout', 'all'] as const;
+type Split = (typeof SPLITS)[number];
+// The suite with only the tasks of split.
+export function ofSplit(suite: Suite, split: Split): Suite {
+  return split === 'all' ? suite : { ...suite, tasks: suite.tasks.filter((t) => (t.tags.includes('split:heldout') ? 'heldout' : 'dev') === split) };
+}
+
+// The matrix of the suite's tasks of split by its configurations, its first column named by the split; a cell reads solved/k, the
+// tokens per solved task (- with none solved) and the mean wall time of a run, or refused for a configuration in refused (its label
+// and why).
+export function matrix(suite: Suite, split: Split, runs: Run[], refused: Map<string, string> = new Map()): string {
   const cell = (task: Task, c: Configuration) => {
     if (refused.has(labelOf(c))) return 'refused';
     const m = cellOf(runs.filter((r) => r.task === task.title && sameConfiguration(r.configuration, c)));
@@ -192,7 +204,7 @@ export function matrix(suite: Suite, runs: Run[], refused: Map<string, string> =
     const tokens = m.tokensPerSolved === null ? '-' : `${m.tokensPerSolved.reduce((n, s) => n + s.tokens, 0)}t`;
     return `${m.solved}/${m.k} ${tokens} ${Math.round(m.wallMs / 1000)}s`;
   };
-  const rows = [['TASK', ...suite.configurations.map(labelOf)], ...suite.tasks.map((t) => [t.title, ...suite.configurations.map((c) => cell(t, c))])];
+  const rows = [[`TASK (${split})`, ...suite.configurations.map(labelOf)], ...suite.tasks.map((t) => [t.title, ...suite.configurations.map((c) => cell(t, c))])];
   const widths = rows[0]!.map((_, i) => Math.max(...rows.map((r) => r[i]!.length)));
   return rows.map((r) => r.map((v, i) => v.padEnd(widths[i]!)).join('  ').trimEnd()).join('\n');
 }
@@ -732,8 +744,8 @@ const KIND = /^(\w+)(?:\([^)\n]*\))?!?:/;
 
 // The bench task of issue ref: its body the prompt, the Check: commands of its Done when items the success criteria, the base
 // commit of the newest merged pull request of its repository that closes it the start, its merge commit the merge, the test files it
-// added or changed the reference paths, and as tags its kind (the conventional type of its title, else of that pull request's) and its
-// Size. Throws each reason it cannot be one.
+// added or changed the reference paths, and as tags its kind (the conventional type of its title, else of that pull request's), its
+// Size and its split. Throws each reason it cannot be one.
 function taskOf(ref: string, issue: Issue): Task {
   const body = issue.body.replace(/\r\n?/g, '\n').trim();
   const checks = doneItems(body).flatMap((item) => [...item.matchAll(new RegExp(CHECK.source, 'g'))].map((m) => m[1]!));
@@ -743,7 +755,7 @@ function taskOf(ref: string, issue: Issue): Task {
   if (!pr || reasons.length) throw new Error(`${ref} is no bench task: ${reasons.join(', and ')}`);
   const kind = KIND.exec(issue.title)?.[1] ?? KIND.exec(pr.title)?.[1];
   const sized = size(body);
-  return { title: ref, repo: ref.split('#')[0]!, prompt: body, successCriteria: checks, startingRepoRefs: [pr.baseRefOid], mergeRef: pr.mergeCommit!.oid, referencePaths: (pr.files?.nodes ?? []).filter((f) => f.changeType !== 'DELETED' && TEST_FILE.test(f.path)).map((f) => f.path), tags: [...(kind ? [`kind:${kind.toLowerCase()}`] : []), ...(sized ? [`size:${sized}`] : [])] };
+  return { title: ref, repo: ref.split('#')[0]!, prompt: body, successCriteria: checks, startingRepoRefs: [pr.baseRefOid], mergeRef: pr.mergeCommit!.oid, referencePaths: (pr.files?.nodes ?? []).filter((f) => f.changeType !== 'DELETED' && TEST_FILE.test(f.path)).map((f) => f.path), tags: [...(kind ? [`kind:${kind.toLowerCase()}`] : []), ...(sized ? [`size:${sized}`] : []), `split:${splitOf(ref)}`] };
 }
 
 // The issues of repo by number, 50 to a GitHub GraphQL call, each one GitHub returns (not a deleted or transferred one, nor a pull
@@ -964,12 +976,12 @@ function init(env: Env = process.env): string[] {
   ];
 }
 
-const USAGE = 'usage: node bench.mts run [<suite name or file>] [--k <n>] [--compare <version>], add <owner/repo#n> [--suite <name>] [--scope user|project] [--dry-run] [--json], remove <owner/repo#n> [--suite <name>] [--scope user|project], init, list [--json], suggest [--repo <owner/repo>] [--pick <n>] or report [<suite>] [--since <time>]';
+const USAGE = 'usage: node bench.mts run [<suite name or file>] [--k <n>] [--split dev|heldout|all] [--compare <version>], add <owner/repo#n> [--suite <name>] [--scope user|project] [--dry-run] [--json], remove <owner/repo#n> [--suite <name>] [--scope user|project], init, list [--json], suggest [--repo <owner/repo>] [--pick <n>] or report [<suite>] [--since <time>]';
 // The options each command takes.
-const TAKES: Record<string, string[]> = { run: ['k', 'compare'], add: ['suite', 'scope', 'dry-run', 'json'], remove: ['suite', 'scope'], init: [], list: ['json'], suggest: ['repo', 'pick'], report: ['since'] };
+const TAKES: Record<string, string[]> = { run: ['k', 'split', 'compare'], add: ['suite', 'scope', 'dry-run', 'json'], remove: ['suite', 'scope'], init: [], list: ['json'], suggest: ['repo', 'pick'], report: ['since'] };
 
 async function main() {
-  const { values, positionals } = parseArgs({ allowPositionals: true, options: { k: { type: 'string' }, compare: { type: 'string' }, suite: { type: 'string' }, scope: { type: 'string' }, since: { type: 'string' }, repo: { type: 'string' }, pick: { type: 'string' }, json: { type: 'boolean' }, 'dry-run': { type: 'boolean' } } });
+  const { values, positionals } = parseArgs({ allowPositionals: true, options: { k: { type: 'string' }, split: { type: 'string' }, compare: { type: 'string' }, suite: { type: 'string' }, scope: { type: 'string' }, since: { type: 'string' }, repo: { type: 'string' }, pick: { type: 'string' }, json: { type: 'boolean' }, 'dry-run': { type: 'boolean' } } });
   const [command = '', given, ...extra] = positionals;
   const options = (Object.keys(values) as (keyof typeof values)[]).filter((k) => values[k] !== undefined);
   if (!Object.hasOwn(TAKES, command) || extra.length || options.some((o) => !TAKES[command]!.includes(o))) throw new Error(USAGE);
@@ -1015,6 +1027,8 @@ async function main() {
     return;
   }
   if (values.k !== undefined && !/^[1-9]\d?$/.test(values.k)) throw new Error(USAGE);
+  const split = (values.split ?? 'dev') as Split;
+  if (!SPLITS.includes(split)) throw new Error(`--split takes ${SPLITS.join(', ')}, not ${escaped(split)}`);
   const repo = git(process.cwd(), 'rev-parse', '--show-toplevel');
   const config = resolveConfig({ project: repo });
   if (!config.features.bench) throw new Error(BENCH_OFF);
@@ -1023,11 +1037,12 @@ async function main() {
   // current folder.
   const named = given === undefined || SUITE_NAME.test(given);
   const file = named ? namedSuite(given ?? config.bench.suites[0]!) : resolve(given);
-  const read = suiteOf(named ? suiteDoc(file) : JSON.parse(readFileSync(file, 'utf8')), file);
+  const read = ofSplit(suiteOf(named ? suiteDoc(file) : JSON.parse(readFileSync(file, 'utf8')), file), split);
+  if (!read.tasks.length) throw new Error(`${file}: no task of the ${split} split; bench run --split all runs every task`);
   const suite = values.compare === undefined ? read : compared(read, values.compare);
-  console.error(plan(suite, k, config.bench.maxTokens));
+  console.error(`${plan(suite, k, config.bench.maxTokens)}; split ${split}`);
   const { runs, stopped, refused } = await runSuite(suite, { repo, k, maxTokens: config.bench.maxTokens });
-  console.log([matrix(suite, runs, refused), '', ...details(suite, runs, refused)].join('\n'));
+  console.log([matrix(suite, split, runs, refused), '', ...details(suite, runs, refused)].join('\n'));
   if (stopped !== null) throw new Error(`the bench stopped: ${stopped}`);
 }
 

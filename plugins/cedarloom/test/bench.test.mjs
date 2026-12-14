@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { cellOf, compared, harness, labelOf, matrix, report, runSuite, suiteOf } from '../bench.mts';
+import { cellOf, compared, harness, labelOf, matrix, ofSplit, report, runSuite, splitOf, suiteOf } from '../bench.mts';
 
 const CLAUDE = { host: 'claude', model: 'opus', effort: 'high', variant: 'full' };
 const BENCH = fileURLToPath(new URL('../bench.mts', import.meta.url));
@@ -145,8 +145,8 @@ test('bench: the matrix of two configurations on three tasks', () => {
     run('add flag', CLAUDE, false, 500, 40_000), run('add flag', CLAUDE, false, 500, 40_000),
     run('docs', CLAUDE, true, 50, 5_000), run('docs', rules, true, 70, 6_000),
   ];
-  assert.equal(matrix(suite, runs), [
-    'TASK        claude/opus/high/full  claude/opus/high/no-rules',
+  assert.equal(matrix(suite, 'dev', runs), [
+    'TASK (dev)  claude/opus/high/full  claude/opus/high/no-rules',
     'fix parser  2/2 200t 15s           1/2 400t 30s',
     'add flag    0/2 - 40s              -',
     'docs        1/1 50t 5s             1/1 70t 6s',
@@ -159,7 +159,7 @@ test('bench: version columns, one per configuration pinned to a CedarLoom ref, e
   const { runs, stopped } = await runSuite(pinned, { repo, k: 1, log: () => {}, source: cedarloom() });
   assert.equal(stopped, null);
   assert.deepEqual(plugins(), ['one', 'two']);
-  assert.equal(matrix(pinned, runs).split('\n')[0], 'TASK      claude/opus/high/full@v1  claude/opus/high/full@main');
+  assert.equal(matrix(pinned, 'dev', runs).split('\n')[0], 'TASK (dev)  claude/opus/high/full@v1  claude/opus/high/full@main');
 });
 
 test('bench: version refused, for its cell alone, when the ref does not resolve, Claude Code does not load it or its loader refuses the user config', async () => {
@@ -171,7 +171,7 @@ test('bench: version refused, for its cell alone, when the ref does not resolve,
   assert.match(refused.get('claude/opus/high/full@nope'), /nope/);
   assert.match(refused.get('claude/opus/high/full@old'), /features\.bench: unknown key/);
   assert.match(refused.get('claude/opus/high/full@broken'), /does not load it as cedarloom@inline/);
-  assert.match(matrix(pinned, runs, refused).split('\n')[1], /^add done +1\/1 200t \d+s +refused +refused +refused$/);
+  assert.match(matrix(pinned, 'dev', runs, refused).split('\n')[1], /^add done +1\/1 200t \d+s +refused +refused +refused$/);
 });
 
 test('bench: each line names its suite run\'s start and planned runs', async () => {
@@ -252,6 +252,17 @@ test('bench: run refuses a suite whose tasks are not red at the start and green 
     return true;
   });
   assert.throws(plugins, /ENOENT/);
+});
+
+test('bench: held-out split: a title\'s split is stable, about one in three is held out, and bench run runs dev unless --split says otherwise', () => {
+  const titles = Array.from({ length: 600 }, (_, i) => `acme/widget#${i + 1}`);
+  const held = titles.filter((t) => splitOf(t) === 'heldout');
+  assert.ok(held.length > 160 && held.length < 240, `${held.length} of 600 held out`);
+  assert.deepEqual(['acme/widget#3', 'acme/widget#4', 'Acme/Widget#4', 'acme/widget#5'].map(splitOf), ['dev', 'heldout', 'heldout', 'dev']);
+  assert.deepEqual(added().tasks[0].tags, ['kind:feat', 'size:S', 'split:dev']);
+  const suite = suiteOf({ name: 'core', configurations: [CLAUDE], tasks: ['dev', 'heldout', null].map((split, i) => ({ title: `t${i}`, prompt: 'Fix it.', successCriteria: ['true'], startingRepoRefs: ['main'], tags: split ? [`split:${split}`] : [] })) }, 'suite.json');
+  assert.deepEqual(['dev', 'heldout', 'all'].map((split) => ofSplit(suite, split).tasks.map((t) => t.title)), [['t0', 't2'], ['t1'], ['t0', 't1', 't2']]);
+  assert.equal(matrix(ofSplit(suite, 'heldout'), 'heldout', []).split('\n')[0], 'TASK (heldout)  claude/opus/high/full');
 });
 
 test('bench: add records the pull request\'s test files, added or changed, as reference paths', () => {
@@ -450,6 +461,6 @@ test('bench: add dry run prints the task it would add with its reason as JSON, a
   const out = bench('add', 'acme/widget#2', '--dry-run', '--json');
   assert.equal(out.status, 0, out.stderr);
   const { file, task, reason } = JSON.parse(out.stdout);
-  assert.deepEqual([file, task.title, task.tags, task.successCriteria, task.startingRepoRefs, reason], [join(suites, 'default.json'), 'acme/widget#2', ['kind:feat', 'size:M'], ['test -f done'], ['a'.repeat(40)], 'several tries, score 100, merged 2026-11-02']);
+  assert.deepEqual([file, task.title, task.tags, task.successCriteria, task.startingRepoRefs, reason], [join(suites, 'default.json'), 'acme/widget#2', ['kind:feat', 'size:M', 'split:dev'], ['test -f done'], ['a'.repeat(40)], 'several tries, score 100, merged 2026-11-02']);
   assert.equal(existsSync(suites), false);
 });

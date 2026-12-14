@@ -102,9 +102,9 @@ export const USAGE = `usage: cedarloom <command>
   queue remove <owner/repo#n>      take an issue out of the queue
   bench init                       write your default suite of this clone's repository: 12 tasks bench suggest --pick 12 picks, in the
                                    build role's Claude configuration; prints the planned runs; refuses to replace one
-  bench run [<suite>] [--k <n>] [--compare <version>]
+  bench run [<suite>] [--k <n>] [--split dev|heldout|all] [--compare <version>]
                                    run each task of a suite (a suite name, as bench list names it, or a suite file; the first of
-                                   bench.suites without one) in each of its configurations k times (bench.k),
+                                   bench.suites without one) in the split (dev) in each of its configurations k times (bench.k),
                                    graded by its checks, and print a matrix of tasks by configurations; --compare adds each
                                    configuration pinned to a CedarLoom tag, branch, commit or pull/<n>; needs features.bench
   bench add <owner/repo#n> [--suite <name>] [--scope user|project] [--dry-run] [--json]
@@ -151,7 +151,7 @@ export type Command =
   | { name: 'report'; since: string; host?: string; project?: string; hashProjects: boolean; json: boolean }
   | { name: 'lint'; path: string; json: boolean }
   | { name: 'setup'; path: string; yes: boolean }
-  | { name: 'bench run'; suite?: string; k?: number; compare?: string }
+  | { name: 'bench run'; suite?: string; k?: number; split?: string; compare?: string }
   | { name: 'bench'; args: string[] }
   | { name: 'queue'; json: boolean } | { name: 'queue add' | 'queue move'; issue: string; position?: number } | { name: 'queue remove'; issue: string };
 
@@ -364,9 +364,9 @@ function report(args: string[]): Command {
   return c;
 }
 
-// bench's arguments: init; run [<suite>] [--k <n>] [--compare <version>]; add or remove <owner/repo#n> [--suite <name>]
+// bench's arguments: init; run [<suite>] [--k <n>] [--split <split>] [--compare <version>]; add or remove <owner/repo#n> [--suite <name>]
 // [--scope <scope>], add also [--dry-run] [--json]; list [--json]; suggest [--repo <owner/repo>] [--pick <n>]; report [<suite>]
-// [--since <t>]. bench.mts checks the suite, the version and the option values.
+// [--since <t>]. bench.mts checks the suite, the split, the version and the option values.
 function bench(args: string[]): Command {
   const [sub, issue, ...options] = args;
   // Each option of rest once: one of valued with a value, one of flags alone.
@@ -399,13 +399,14 @@ function bench(args: string[]): Command {
     return { name: 'bench', args };
   }
   const c: Command = { name: 'bench run' };
-  if (sub !== 'run') throw new Usage('bench init, bench run [<suite>] [--k <n>] [--compare <version>], bench add <owner/repo#n> [--suite <name>] [--scope user|project] [--dry-run] [--json], bench remove <owner/repo#n> [--suite <name>] [--scope user|project], bench list [--json], bench suggest [--repo <owner/repo>] [--pick <n>] or bench report [<suite>] [--since <t>]');
+  if (sub !== 'run') throw new Usage('bench init, bench run [<suite>] [--k <n>] [--split dev|heldout|all] [--compare <version>], bench add <owner/repo#n> [--suite <name>] [--scope user|project] [--dry-run] [--json], bench remove <owner/repo#n> [--suite <name>] [--scope user|project], bench list [--json], bench suggest [--repo <owner/repo>] [--pick <n>] or bench report [<suite>] [--since <t>]');
   for (let i = 1; i < args.length; i++) {
     const arg = args[i] ?? '', value = args[i + 1] ?? '';
     if (arg === '--k' && c.k === undefined && /^[1-9]\d?$/.test(value)) c.k = Number(args[++i]);
+    else if (arg === '--split' && c.split === undefined && /^[^-]/.test(value)) { c.split = value; i++; }
     else if (arg === '--compare' && c.compare === undefined && /^[^-]/.test(value)) { c.compare = value; i++; }
     else if (c.suite === undefined && arg && !arg.startsWith('-')) c.suite = arg;
-    else throw new Usage(`bench run: not an argument here: ${arg}; --k takes 1 to 99, --compare one version`);
+    else throw new Usage(`bench run: not an argument here: ${arg}; --k takes 1 to 99, --split dev, heldout or all, --compare one version`);
   }
   return c;
 }
@@ -2608,7 +2609,7 @@ async function main(c: Command) {
     }
     // The plugin's bench prints its progress and the matrix as it goes; its status is this command's.
     case 'bench run': {
-      const out = run(process.execPath, [join(pluginFolder(), 'bench.mts'), 'run', ...(c.suite === undefined ? [] : [c.suite]), ...(c.k === undefined ? [] : ['--k', String(c.k)]), ...(c.compare === undefined ? [] : ['--compare', c.compare])], { stdio: 'inherit' });
+      const out = run(process.execPath, [join(pluginFolder(), 'bench.mts'), 'run', ...(c.suite === undefined ? [] : [c.suite]), ...(c.k === undefined ? [] : ['--k', String(c.k)]), ...(c.split === undefined ? [] : ['--split', c.split]), ...(c.compare === undefined ? [] : ['--compare', c.compare])], { stdio: 'inherit' });
       process.exitCode = out.status;
       return;
     }
