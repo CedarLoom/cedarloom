@@ -22,8 +22,8 @@ const ghCalls = join(root, 'gh.log');
 // gh finds no issue, and pull request #7 of o/r open, which no job of these tests links by its branch.
 writeFileSync(join(bin, 'gh'), `#!/bin/sh\necho "$*" >> '${ghCalls}'\ncase "$*" in "api graphql"*) echo '{"data":{"repository":{"issue":null}}}' ;; "api user"*) echo me ;; "pr list -R o/r --state open --limit"*) echo '[{"number":7,"headRefName":"feat/7-x","isCrossRepository":false}]' ;; *) echo '[]' ;; esac\n`, { mode: 0o755 });
 process.env.PATH = `${bin}:${process.env.PATH}`;
-// A runtime adapter whose jobs run in the worktree <root>/w/<job>, a job q... waiting for an answer and a job x... ended at its usage
-// limit; continue moves a job's worktree to the new job n-<job>, and fails for a job x.... It logs each call.
+// A runtime adapter whose jobs run in the worktree <root>/w/<job>, a job q... waiting for an answer, a job p... at its prompt without a
+// result file, which nudge nudges, and a job x... ended at its usage limit; continue moves a job's worktree to the new job n-<job>, and fails for a job x.... It logs each call.
 const adapterCalls = join(root, 'adapter.log');
 const runtime = join(root, 'adapter.mjs');
 writeFileSync(runtime, `import { appendFileSync } from 'node:fs';
@@ -32,7 +32,9 @@ appendFileSync(${JSON.stringify(adapterCalls)}, args.join(' ') + '\\n');
 if (args[0] === 'continue' && args[1].startsWith('x')) { console.error('no continue'); process.exit(2); }
 const worktree = ${JSON.stringify(join(root, 'w'))} + '/' + args[1];
 console.log(JSON.stringify(args[0] === 'status' && args[1].startsWith('x') ? { job: args[1], status: 'failed', result: null, reason: 'the worker stopped at the claude usage limit', worktree }
+  : args[0] === 'status' && args[1].startsWith('p') ? { job: args[1], status: 'needs-you', result: null, worktree, nudge: true }
   : args[0] === 'status' ? { job: args[1], status: args[1].startsWith('q') ? 'needs-you' : 'running', result: null, worktree }
+  : args[0] === 'nudge' ? { job: args[1], nudged: true }
   : args[0] === 'continue' ? { job: 'n-' + args[1], worktree, branch: 'feat/7-x' } : { job: args[1], stopped: true }));
 `);
 mkdirSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom'), { recursive: true });
@@ -272,6 +274,13 @@ test('watcher: time cap history: a kind\'s minutes cap is 1.5 times the 99th per
   assert.equal(minutes(runs(10, 'build', 100), 'build'), 120);
   assert.deepEqual(capsOf(runs(10, 'schedule', 20), 'schedule', ['minutes']), {});
   assert.deepEqual(capsOf(runs(10, 'build', 20), 'build', []), {});
+});
+
+test('watcher: nudge: the poll nudges a worker its status offers it for, which then runs and opens no owner wait; one that asked gets none', () => {
+  const at = { runtime, repo: 'o/r', branch: 'feat/1-x', issue: 1, started: minutesAgo(30), host: 'claude' };
+  const nudged = poll([{ ...at, job: 'p1' }]);
+  assert.deepEqual([nudged.calls, nudged.jobs[0].waited, nudged.workers], [['status p1', 'nudge p1'], undefined, 1]);
+  assert.deepEqual(poll([{ ...at, job: 'p2', asked: true }]).calls, ['status p2']);
 });
 
 test('watcher: time cap stop: a build past its active minutes stops as capped with its worktree, commit and uncommitted edit kept; one under them runs on; cap x2 doubles them', () => {

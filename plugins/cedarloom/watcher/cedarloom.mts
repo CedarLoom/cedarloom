@@ -81,7 +81,7 @@ type Limit = { host: Host; resetsAt: string | null };
 // A wait of a job, from and to as ISO times, to missing while it lasts: owner, its polls read needs-you; limit, from its usage-limit end
 // until its continue; unwatched, the computer slept or no watcher ran (unwatched()). A tool call that waits in its session is no wait.
 type Wait = { cause: WaitCause; from: string; to?: string };
-type Status = { status: 'running' | 'needs-you' | 'done' | 'failed' | 'stopped'; worktree?: string; temp?: string; result: { question: string | null; default?: unknown; done?: unknown; reason: string | null; summary?: string | null; drafts?: unknown[] } | null; reason?: string; limit?: Limit; refused?: true };
+type Status = { status: 'running' | 'needs-you' | 'done' | 'failed' | 'stopped'; worktree?: string; temp?: string; result: { question: string | null; default?: unknown; done?: unknown; reason: string | null; summary?: string | null; drafts?: unknown[] } | null; reason?: string; limit?: Limit; refused?: true; nudge?: true };
 type Candidate = { host: Host; model: string; effort?: string };
 // grade: the role names a grade (balanced), else its candidates are a strict list. sized: the candidates for one issue size each
 // (config.mts buildFor()).
@@ -2861,6 +2861,13 @@ export function cycle(memory: Memory) {
           writeJson(JOBS, jobs);
         }
         s = { status: 'stopped', result: null };
+      }
+      // A worker at its prompt without a result file gets its one nudge (docs/runtime-adapters.md#command), here only: no other status
+      // read acts. Nudged, it runs again, and its time counts as active.
+      if (s.status === 'needs-you' && s.nudge && !job.asked && !job.stopped) {
+        try {
+          if ((adapter(job.runtime, 'nudge', job.job) as { nudged?: unknown }).nudged === true) s = { ...s, status: 'running' };
+        } catch (e) { log(`${job.repo}: ${what} ${job.job} not nudged: ${message(e)}`, 'warn'); }
       }
       // For list, which asked alone misses: a scheduled run waits without a question posted. Before the gh calls below,
       // which may fail; jobs.json is written after the loop.

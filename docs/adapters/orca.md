@@ -24,7 +24,9 @@ $ node adapter/orca.mts start --repo /work/app --base main --branch fix/login --
 {"job":"4d73a13f-5b1e-418f-b66e-b22c403bc2da","worktree":"/Users/me/orca/workspaces/app/4d73a13f-5b1e-418f-b66e-b22c403bc2da","branch":"fix/login"}
 ```
 
-`status` prints `running`, `needs-you` (the worker waits for a person: at a question or a permission prompt, or at its prompt after a turn that left no result file), `done`, `failed` or `stopped` (stopped without a result file), with the parsed `.cedarloom/result.json` once the worker wrote it.
+`status` prints `running`, `needs-you` (the worker waits for a person: at a question or a permission prompt, or at its prompt after a turn that left no result file), `done`, `failed` or `stopped` (stopped without a result file), with the parsed `.cedarloom/result.json` once the worker wrote it. It only reads. A worker at its prompt without a result file that had no nudge yet reads `needs-you` with `"nudge": true`.
+
+`nudge` gives such a worker its one nudge ([Command](../runtime-adapters.md#command)): it records the nudge in the job's `job.json`, sends a prompt to finish the brief's work and write the result file, waits up to 20 seconds for the turn to start, and prints `"nudged": true`. Any other worker, and one that had its nudge, gets `"nudged": false` with a `reason`. A send that fails exits 2 and leaves the nudge spent. The watcher's poll is its only caller.
 
 ```sh
 $ node adapter/orca.mts status 4d73a13f-5b1e-418f-b66e-b22c403bc2da
@@ -50,7 +52,8 @@ $ node adapter/orca.mts cleanup 4d73a13f-5b1e-418f-b66e-b22c403bc2da
 | Subcommand | Orca command |
 |---|---|
 | `start` | `orca repo show --repo=path:<repo>` (and `orca repo add --path=<repo>` when Orca does not know it), then `orca worktree create --repo=path:<repo> --name=<job> --base-branch=refs/remotes/origin/<branch or base> --no-parent --setup=skip --agent=<host> [--model=<model>] [--effort=<effort>] --surface=terminal --prompt=<brief>` |
-| `status` | `orca agent list --worktree=id:<worktree>`: `working` is running, `blocked` and `waiting` are needs-you, `done` reads the result file and is needs-you without one. The agent counts as alive while `orca terminal list` shows the worker's terminal with an `agentIdentity`: with no agent row (before it first reports to Orca) that is running, and once it exited the result file decides |
+| `status` | `orca agent list --worktree=id:<worktree>`: `working` is running, `blocked` and `waiting` are needs-you, `done` reads the result file and is needs-you without one, with `nudge` until the worker had its nudge. The agent counts as alive while `orca terminal list` shows the worker's terminal with an `agentIdentity`: with no agent row (before it first reports to Orca) that is running, and once it exited the result file decides |
+| `nudge` | `status`'s reads, then `orca terminal send --terminal=<the worker's terminal> --text=<nudge> --enter --wait-submit=20` |
 | `stop` | `orca terminal close --terminal=<the worker's terminal>` |
 | `cleanup` | the refusals above, then `orca worktree rm --worktree=id:<worktree> --delete-branch` |
 

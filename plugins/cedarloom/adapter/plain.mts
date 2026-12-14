@@ -262,16 +262,18 @@ export function startJob(argv: string[], root: string, excluded: string[], launc
   return { job, worktree, branch };
 }
 
-// One entry per Claude Code run in output (the job's output.jsonl), from its result object: the session id when the run ended its turn
-// while a subagent still ran, which the session then stopped (subagent_stats), else null.
+// One entry per Claude Code run in output (the job's output.jsonl), from its result object: its session id (null when it names none),
+// and whether the run ended its turn while a subagent still ran, which the session then stopped (subagent_stats).
 type ResultObject = { type?: unknown; session_id?: unknown; subagent_stats?: { killed?: { system?: unknown } } } | null;
-const stoppedSubagents = (output: string) => output.split('\n').flatMap((line) => {
+const runsOf = (output: string) => output.split('\n').flatMap((line) => {
   let v: ResultObject;
   try { v = JSON.parse(line) as ResultObject; } catch { return []; }
   if (v?.type !== 'result') return [];
-  return [typeof v.session_id === 'string' && Number(v.subagent_stats?.killed?.system) > 0 ? v.session_id : null];
+  return [{ session: typeof v.session_id === 'string' ? v.session_id : null, stopped: Number(v.subagent_stats?.killed?.system) > 0 }];
 });
 const RESUME = `Your turn ended while a subagent you started still ran, and the headless session stopped it. Run it again in the foreground, wait for it in this turn, and go on with ${BRIEF}.`;
+// The one nudge a worker whose turn ended without the result file gets, here and in the Orca runtime (orca.mts).
+export const NUDGE = `Your turn ended without ${RESULT}. Go on with ${BRIEF} until its work is done, then write ${RESULT} as it says; if you cannot go on, write the file with your question or your reason.`;
 
 // Whether output holds an Antigravity result object with a denied file read: its mode let the worker read no file, as agy's default
 // mode does in a headless run.
@@ -311,13 +313,15 @@ function refuseFallback(cli: string, worker: Worker, dir: string) {
 }
 
 // The job's process, in the worktree: runs the worker's CLI, a Claude Code worker with the job's settings.json, and once more on its
-// session when it ended its turn with a running subagent and wrote no result file, since a headless session ends with its turn. The
-// CLI writes to this process's stdout and stderr; each end of the CLI adds a line to stderr, the job's worker.log, with its exit code or
-// signal. A CLI ended by a signal runs no resume.
-function run(output: string, cli: string, json: string) {
+// session (the one nudge) when it ended its turn without the result file, since a headless session ends with its turn: with RESUME
+// after a turn that ended with a running subagent, else with NUDGE. The CLI writes to this process's stdout and stderr; each end of
+// the CLI adds a line to stderr, the job's worker.log, with its exit code or signal. No resume follows an end by a signal, one at the
+// host's usage limit, or a signal to this process (a stop, whose CLI may exit with a code).
+async function run(output: string, cli: string, json: string) {
   const worker = JSON.parse(json) as Worker;
   // A signal to the job's process group (stop, or a kill of the group) reaches the CLI too: this process outlives it to log its end.
-  for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP'] as const) process.on(signal, () => {});
+  let signalled = false;
+  for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP'] as const) process.on(signal, () => { signalled = true; });
   const once = (argv: string[]) => {
     const r = spawnSync(cli, argv, { stdio: 'inherit', windowsHide: true });
     console.error(`${new Date().toISOString()} worker ended: ${r.error ? `not started: ${r.error.message}` : r.signal ? `signal ${r.signal}` : `exit code ${r.status}`}`);
@@ -325,9 +329,13 @@ function run(output: string, cli: string, json: string) {
   };
   const settings = ['--settings', join(dirname(output), 'settings.json')];
   const first = once(args(worker, 'print', PROMPT, settings));
-  const session = worker.host === 'claude' && first.signal === null && !existsSync(RESULT) ? stoppedSubagents(readFileSync(output, 'utf8')).at(-1) : null;
+  // A signal that arrived while spawnSync blocked runs its handler only once the event loop turns.
+  await new Promise((done) => setImmediate(done));
+  if (worker.host !== 'claude' || signalled || first.signal !== null || existsSync(RESULT)) return;
+  const text = readFileSync(output, 'utf8');
+  const last = runsOf(text).at(-1);
   // The watcher may have switched the Claude account since the first run.
-  if (session) once(args(worker, 'print', RESUME, [...settings, '--resume', session, '--allow-account-switch']));
+  if (last?.session && !limitOf('claude', text, Date.now())) once(args(worker, 'print', last.stopped ? RESUME : NUDGE, [...settings, '--resume', last.session, '--allow-account-switch']));
 }
 
 // Runs the worker's CLI for job in worktree under a detached run of its own, with TMPDIR in the job's folder, a Claude Code worker
@@ -441,12 +449,12 @@ function status(id: string) {
       const fd = openSync(join(jobsDir(), id, 'output.jsonl'), 'r');
       try { at = fstatSync(fd).mtimeMs; output = readFileSync(fd, 'utf8'); } finally { closeSync(fd); }
     } catch { /* none: no host output to read */ }
-    // Its last two runs, the first and run's one resume, each ended that way.
-    const runs = stoppedSubagents(output);
+    const runs = runsOf(output);
     const limit = limitOf(job.host, output, at);
     if (limit) return { job: id, status: 'failed', worktree: job.worktree, temp: tempOf(id), branch: job.branch, result: null, reason: `the worker stopped at the ${job.host} usage limit`, limit: { host: job.host, resetsAt: limit.resetsAt === null ? null : new Date(limit.resetsAt).toISOString() } };
     if (deniedReads(output)) return { job: id, status: 'failed', worktree: job.worktree, temp: tempOf(id), branch: job.branch, result: null, reason: 'refused start: the host denied the worker its file reads, as its permission mode allows none in a headless run', refused: true };
-    const reason = runs.length > 1 && runs.at(-1) && runs.at(-2) ? 'the worker ended its turn while a subagent still ran, also after its one resume, and the session stopped the subagent' : `the worker ended without ${RESULT}`;
+    // Its last two runs, the first and run's one resume, each ended that way.
+    const reason = runs.length > 1 && runs.at(-1)?.stopped && runs.at(-2)?.stopped ? 'the worker ended its turn while a subagent still ran, also after its one resume, and the session stopped the subagent' : `the worker ended without ${RESULT}`;
     return { job: id, status: 'failed', worktree: job.worktree, temp: tempOf(id), branch: job.branch, result: null, reason };
   }
   return { job: id, status: result.reason === null ? 'done' : 'failed', worktree: job.worktree, temp: tempOf(id), branch: job.branch, result };
@@ -635,7 +643,7 @@ function cleanup(id: string) {
 function main() {
   const [command, ...rest] = process.argv.slice(2);
   // Its stdout is the host's output file: nothing of its own goes there.
-  if (command === 'run') return run(rest[0] ?? '', rest[1] ?? '', rest[2] ?? '');
+  if (command === 'run') return void run(rest[0] ?? '', rest[1] ?? '', rest[2] ?? '');
   try {
     const out = command === 'start' ? start(rest)
       : command === 'status' ? status(rest[0] ?? '')

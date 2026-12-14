@@ -1,5 +1,5 @@
 // The Orca runtime adapter for CedarLoom (docs/runtime-adapters.md): runs one Claude Code, Codex or Antigravity worker per job in a worktree that Orca creates, as a terminal agent.
-// Usage: node orca.mts start --repo <path> --branch <name> [--base <name>] --brief-file <path> --host <host> [--permission-mode <mode>] [--model <model>] [--effort <level>] | status <job> | stop <job> | cleanup <job>
+// Usage: node orca.mts start --repo <path> --branch <name> [--base <name>] --brief-file <path> --host <host> [--permission-mode <mode>] [--model <model>] [--effort <level>] | status <job> | nudge <job> | stop <job> | cleanup <job>
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { accessSync, appendFileSync, closeSync, constants, existsSync, fstatSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -9,9 +9,10 @@ import { parseArgs } from 'node:util';
 import { refuseUntrustedHooks } from './codex-trust.mts';
 import { prompt as firstPrompt, refuseBranchHooks, workerOf } from './hosts.mts';
 import { RUNS } from '../watcher/delete-branch.mjs';
-import { jobContainers, readBrief, readResult, removeContainers, RESULT, type Result } from './plain.mts';
+import { jobContainers, NUDGE, readBrief, readResult, removeContainers, RESULT, type Result } from './plain.mts';
 
-type Job = { job: string; repo: string; worktreeId: string; worktree: string; paneKey: string; branch: string; stopped: boolean };
+// nudged: nudge sent the worker its one nudge.
+type Job = { job: string; repo: string; worktreeId: string; worktree: string; paneKey: string; branch: string; stopped: boolean; nudged?: boolean };
 type Created = { worktree: { id: string; path: string }; launch?: { outcome?: { kind?: string; paneKey?: string }; receipt?: { detail?: string }; prompt?: { outcome?: string } } };
 type Terminal = { handle: string; tabId: string; leafId: string; agentIdentity?: string };
 
@@ -116,6 +117,7 @@ const workerTerminal = (job: Job) => {
 
 // The worker's status from Orca's agent state: working, blocked or waiting (both mean it needs a person) and done (its turn ended).
 // The agent runs while the worker's terminal names one: a terminal whose agent exited stays open at a shell, and an agent has no row until it first reports to Orca.
+// It only reads: a worker waiting at its prompt without a result file that had no nudge yet gets nudge: true, and nudge sends it.
 function jobStatus(job: Job) {
   const out = (status: string, result: Result | null, reason?: string) => ({ job: job.job, status, worktree: job.worktree, branch: job.branch, result, ...(reason === undefined ? {} : { reason }) });
   let states: string[] = [];
@@ -138,8 +140,8 @@ function jobStatus(job: Job) {
     return out('failed', null, (e as Error).message);
   }
   if (result) return out(result.reason === null ? 'done' : 'failed', result);
-  // The agent does not end after its turn: one waiting at its prompt without a result asked something or stopped early.
-  if (alive) return out('needs-you', null, `the worker waits at its prompt without ${RESULT}`);
+  // The agent does not end after its turn: one waiting at its prompt without a result stopped early or asked something.
+  if (alive) return { ...out('needs-you', null, `the worker waits at its prompt without ${RESULT}`), ...(job.nudged ? {} : { nudge: true }) };
   return job.stopped ? out('stopped', null, `the worker was stopped without ${RESULT}`) : out('failed', null, `the worker ended without ${RESULT}`);
 }
 
@@ -233,6 +235,17 @@ function start(argv: string[]) {
 
 const status = (id: string) => jobStatus(readJob(id));
 
+// The worker's one nudge (docs/runtime-adapters.md#command), for a status with nudge: true. It is recorded before it is sent, so that
+// no later call sends another; --wait-submit returns once its turn started, or after 20 seconds. A send that fails throws.
+function nudge(id: string) {
+  const job = readJob(id);
+  const terminal = 'nudge' in jobStatus(job) ? workerTerminal(job) : undefined;
+  if (!terminal) return { job: id, nudged: false, reason: job.nudged ? 'the worker had its nudge' : `the worker does not wait at its prompt without ${RESULT}` };
+  writeJob({ ...job, nudged: true });
+  orca('terminal', 'send', `--terminal=${terminal.handle}`, `--text=${NUDGE}`, '--enter', '--wait-submit=20');
+  return { job: id, nudged: true };
+}
+
 function stop(id: string) {
   const job = readJob(id);
   const { status: now } = jobStatus(job);
@@ -276,9 +289,10 @@ const [command, ...rest] = process.argv.slice(2);
 try {
   const out = command === 'start' ? start(rest)
     : command === 'status' ? status(rest[0] ?? '')
+    : command === 'nudge' ? nudge(rest[0] ?? '')
     : command === 'stop' ? stop(rest[0] ?? '')
     : command === 'cleanup' ? cleanup(rest[0] ?? '')
-    : (() => { throw new Error('usage: orca.mts start|status|stop|cleanup'); })();
+    : (() => { throw new Error('usage: orca.mts start|status|nudge|stop|cleanup'); })();
   console.log(JSON.stringify(out));
   if ('removed' in out && !out.removed) process.exitCode = 1;
 } catch (e) {

@@ -281,8 +281,12 @@ test('plain adapter: cleanup of a finished job removes the containers started fr
   assert.deepEqual(removedIds(), ['mine', 'composed', 'busy', 'done']);
 });
 
-test('plain adapter: a Claude Code worker that ends its turn while a subagent runs, which the session then stops, is resumed once on its session with an account switch allowed, and a second such end fails with that reason', async () => {
-  const root = mkdtempSync(join(tmpdir(), 'plain-resume-'));
+// A Claude Code fake that ends each turn without a result file, with a result object on session s1: one of a stopped subagent when the
+// brief starts with "subagent", one of a usage limit when it is "limit". Run resumed on s1, it writes the result file when the brief ends
+// with "once". Each run writes its arguments, one per line, to first.args or resumed.args in root. finished starts a job on a brief of
+// its text and returns its status once it ended.
+function resumeRig(name) {
+  const root = mkdtempSync(join(tmpdir(), name));
   const origin = join(root, 'origin');
   mkdirSync(origin);
   initRepo(origin);
@@ -290,17 +294,18 @@ test('plain adapter: a Claude Code worker that ends its turn while a subagent ru
   execFileSync('git', ['clone', '-q', origin, repo]);
   const bin = join(root, 'bin');
   mkdirSync(bin);
-  // Ends with Claude Code's result object of a stopped subagent and no result file, unless it runs resumed on session s1 with the brief "once".
-  // Each run writes its arguments, one per line, to first.args or resumed.args in root.
   writeFileSync(join(bin, 'claude'), `#!/bin/sh
 if [ "$1" = --version ]; then echo '2.1.345 (Claude Code)'; exit 0; fi
 if [ "$1" = plugin ]; then echo '[]'; exit 0; fi
-case "$*" in *"--resume s1 "*) printf '%s\\n' "$@" > '${root}/resumed.args' ;; *) printf '%s\\n' "$@" > '${root}/first.args' ;; esac
-case "$*" in *"--resume s1 "*) if [ "$(cat .cedarloom/brief.md)" = once ]; then
-  printf '{"summary":"%s"}\\n' "$*" > .cedarloom/result.json
-  exit 0
-fi ;; esac
-echo '{"type":"result","session_id":"s1","subagent_stats":{"killed":{"parent":0,"user":0,"system":1}}}'
+brief=$(cat .cedarloom/brief.md)
+case "$*" in *"--resume s1 "*) printf '%s\\n' "$@" > '${root}/resumed.args'
+  case "$brief" in *once) printf '{"summary":"%s"}\\n' "$*" > .cedarloom/result.json; exit 0 ;; esac ;;
+*) printf '%s\\n' "$@" > '${root}/first.args' ;; esac
+case "$brief" in
+subagent*) echo '{"type":"result","session_id":"s1","subagent_stats":{"killed":{"parent":0,"user":0,"system":1}}}' ;;
+limit) echo '{"type":"result","session_id":"s1","is_error":true,"result":"You\u2019ve hit your limit · resets 2pm"}' ;;
+*) echo '{"type":"result","session_id":"s1"}' ;;
+esac
 `, { mode: 0o755 });
   const env = { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`, XDG_STATE_HOME: join(root, 'state') };
   const adapter = (...args) => JSON.parse(spawnSync(process.execPath, [SCRIPT, ...args], { env, encoding: 'utf8' }).stdout);
@@ -314,16 +319,33 @@ echo '{"type":"result","session_id":"s1","subagent_stats":{"killed":{"parent":0,
     }
     throw new Error('the fake worker did not end');
   };
+  const argv = (file) => readFileSync(join(root, file), 'utf8').split('\n').slice(0, -2);
+  return { root, finished, argv };
+}
 
-  const resumed = await finished('once');
+test('plain adapter: a Claude Code worker that ends its turn while a subagent runs, which the session then stops, is resumed once on its session with an account switch allowed, and a second such end fails with that reason', async () => {
+  const { root, finished, argv } = resumeRig('plain-resume-');
+  const resumed = await finished('subagent once');
   assert.equal(resumed.status, 'done');
-  const argv = (name) => readFileSync(join(root, name), 'utf8').split('\n').slice(0, -2);
   const settings = join(root, 'state', 'cedarloom', 'plain-adapter', resumed.job, 'settings.json');
   assert.deepEqual(argv('first.args'), ['-p', '--output-format', 'json', '--permission-mode', 'auto', '--settings', settings]);
   assert.deepEqual(argv('resumed.args'), ['-p', '--output-format', 'json', '--permission-mode', 'auto', '--settings', settings, '--resume', 's1', '--allow-account-switch']);
-  const stopped = await finished('twice');
+  const stopped = await finished('subagent twice');
   assert.equal(stopped.status, 'failed');
   assert.match(stopped.reason, /subagent/);
+});
+
+test('plain adapter: a Claude Code worker resumes once after an end without result on its session, and one at its usage limit is not resumed', async () => {
+  const { root, finished, argv } = resumeRig('plain-nudge-');
+  const nudged = await finished('once');
+  assert.equal(nudged.status, 'done');
+  assert.deepEqual(argv('resumed.args').slice(-3), ['--resume', 's1', '--allow-account-switch']);
+  const again = await finished('twice');
+  assert.deepEqual([again.status, again.limit], ['failed', undefined]);
+  rmSync(join(root, 'resumed.args'));
+  const limited = await finished('limit');
+  assert.equal(limited.limit.host, 'claude');
+  assert.equal(existsSync(join(root, 'resumed.args')), false);
 });
 
 test('plain adapter: a Claude Code start whose claude version is below 2.1.345, by number and not by text, is refused with exit 3 naming 2.1.345 and leaves no worktree', () => {

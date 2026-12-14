@@ -67,9 +67,6 @@ test('orca adapter: status maps Orca agent states and the result file', () => {
   // Not reported to Orca yet: its terminal names the agent.
   orca({ agents: [] });
   assert.equal(status().status, 'running');
-  // Its turn ended without a result: it waits at its prompt.
-  orca({ agents: [agent('done')] });
-  assert.equal(status().status, 'needs-you');
   // Its Claude Code exited: the terminal stays open at a shell and names no agent.
   orca({ agents: [], terminals: exited });
   assert.equal(status().status, 'failed');
@@ -97,6 +94,22 @@ test('orca adapter: status maps Orca agent states and the result file', () => {
   assert.deepEqual(adapter('stop', job).out, { job, stopped: false, reason: 'the worker had ended; its session is closed' });
   assert.deepEqual(orca().log.at(-1), ['terminal', 'close', '--terminal=term_bb156068', '--environment=local', '--json']);
   assert.equal(status().status, 'done');
+});
+
+test('orca adapter: nudges once at the prompt without result, only through nudge, and a status read sends nothing', () => {
+  const { adapter, orca, job } = setup();
+  const sends = () => orca().log.filter((a) => a[0] === 'terminal' && a[1] === 'send').map((a) => a.slice(0, 3));
+  orca({ agents: [agent('done')] });
+  // Reads act on nothing: status offers the nudge, and cleanup reads the worker as waiting.
+  assert.deepEqual([adapter('status', job).out.status, adapter('status', job).out.nudge], ['needs-you', true]);
+  assert.deepEqual(adapter('cleanup', job).out, { job, removed: false, reason: 'the worker is needs-you; stop it first' });
+  assert.deepEqual(sends(), []);
+  assert.deepEqual(adapter('nudge', job).out, { job, nudged: true });
+  assert.deepEqual(sends(), [['terminal', 'send', '--terminal=term_bb156068']]);
+  // Each call is a process of its own: the job record keeps the nudge sent, so the worker waits and gets no second one.
+  assert.deepEqual([adapter('status', job).out.status, adapter('status', job).out.nudge], ['needs-you', undefined]);
+  assert.equal(adapter('nudge', job).out.nudged, false);
+  assert.deepEqual(sends(), [['terminal', 'send', '--terminal=term_bb156068']]);
 });
 
 test('orca adapter: cleanup refuses a live worker, unpushed work and command-running git config, then removes the worktree', () => {
