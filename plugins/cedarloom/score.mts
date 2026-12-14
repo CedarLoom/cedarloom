@@ -265,7 +265,7 @@ export function score({ env = process.env, project = null, since, sessions = [],
       let graded;
       try { graded = verdict(judge(c, prompt(scorer, transcript)), scorer); } catch (e) { log(`${run.job ?? run.sessions.join(' ')}: ${scorer.name} not graded: ${(e as Error).message.split('\n')[0]}`); continue; }
       const row: Row = { at: now().toISOString(), scorer: scorer.name, ...graded, passed: graded.score >= scorer.passingScore, repo: run.repo, issue: run.issue, pr: run.pr, job: run.job, sessions: run.sessions, judge: c };
-      mkdirSync(state(env), { recursive: true });
+      mkdirSync(state(env), { recursive: true, mode: 0o700 });
       // Each row after a line break, as tasks.jsonl: a write a crash cut off stays a line of its own.
       appendFileSync(file, `\n${JSON.stringify(row)}`);
       rows.push(row);

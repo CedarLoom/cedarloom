@@ -421,7 +421,7 @@ export async function runSuite(suite: Suite, { repo, k, now = () => new Date(), 
           stop = null;
           if (interrupted) return { runs, stopped: 'interrupted', refused };
           const run: Run = { at: now().toISOString(), suite: suite.name, task: task.title, configuration: c, run: i, solved: checks.length > 0 && checks.every((s) => s === 0), capped: ran.capped, timedOut: ran.timedOut, error: ran.error, checks, account: ran.account, tokens: ran.tokens, wallMs };
-          mkdirSync(state(env), { recursive: true });
+          mkdirSync(state(env), { recursive: true, mode: 0o700 });
           // Each line after a line break, as tasks.jsonl: a write a crash cut off stays a line of its own.
           appendFileSync(file, `\n${JSON.stringify(run)}`);
           runs.push(run);

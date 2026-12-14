@@ -47,13 +47,14 @@ function readSmall(path: string): string | null {
 }
 
 // The status from what the job left: the result file wins, even while the session stays open, since an interactive session does not
-// end on its own. alive: the recorded worker runs; state: what the hooks last wrote; message: the Notification hook's text; error: why
-// the result file was refused; writing: it is no JSON yet.
-export function terminalStatus({ alive, state, message, result, error, writing }: { alive: boolean; state: string | null; message: string | null; result: Result | null; error: string | null; writing: boolean }): { status: Status; result: Result | null; reason?: string } {
+// end on its own. alive: the recorded worker runs; state: what the hooks last wrote; error: why the result file was refused; writing:
+// it is no JSON yet.
+export function terminalStatus({ alive, state, result, error, writing }: { alive: boolean; state: string | null; result: Result | null; error: string | null; writing: boolean }): { status: Status; result: Result | null; reason?: string } {
   if (result) return { status: result.reason === null ? 'done' : 'failed', result };
   // A worker that still runs may be writing the file: it counts once it parses.
   if (error && !(alive && writing)) return { status: 'failed', result: null, reason: error };
-  if (alive) return state === 'needs-you' ? { status: 'needs-you', result: null, ...(message ? { reason: message } : {}) } : { status: 'running', result: null };
+  // A fixed reason: the watcher posts it, and the notification's text is the worker's.
+  if (alive) return state === 'needs-you' ? { status: 'needs-you', result: null, reason: 'the worker waits for a person in its terminal window' } : { status: 'running', result: null };
   return { status: 'stopped', result: null };
 }
 
@@ -70,12 +71,11 @@ function start(argv: string[]) {
     // Hooks of a Claude Code worker's session: a notification that it waits for a person (a permission prompt, an idle prompt, a form) means
     // needs-you; a prompt or a tool call means it works again. PreToolUse fires before the permission prompt, PostToolUse after it.
     // Each hook process writes its own temporary file ($$), so hooks that run at once do not share one.
-    const put = (name: string, from: string) => `${from} > ${quoted(join(dir, `${name}.`))}$$.tmp && mv ${quoted(join(dir, `${name}.`))}$$.tmp ${quoted(join(dir, name))}`;
-    const write = (name: string, value: string) => put(name, `printf '%s' ${value}`);
+    const write = (name: string, value: string) => `printf '%s' ${value} > ${quoted(join(dir, `${name}.`))}$$.tmp && mv ${quoted(join(dir, `${name}.`))}$$.tmp ${quoted(join(dir, name))}`;
     const working = { hooks: [{ type: 'command', command: write('state', 'running') }] };
     const settings = {
       hooks: {
-        Notification: [{ matcher: 'permission_prompt|idle_prompt|elicitation_dialog|elicitation_url_dialog', hooks: [{ type: 'command', command: `${put('notice.json', 'cat')} && ${write('state', 'needs-you')}` }] }],
+        Notification: [{ matcher: 'permission_prompt|idle_prompt|elicitation_dialog|elicitation_url_dialog', hooks: [{ type: 'command', command: write('state', 'needs-you') }] }],
         UserPromptSubmit: [working],
         PreToolUse: [{ matcher: '*', ...working }],
         PostToolUse: [{ matcher: '*', ...working }],
@@ -136,9 +136,7 @@ function status(id: string) {
   let error: string | null = null;
   let writing = false;
   try { result = readResult(job.worktree, () => git(job.repo, 'remote', 'get-url', 'origin')); } catch (e) { error = (e as Error).message; writing = e instanceof SyntaxError; }
-  let message: string | null = null;
-  try { const m: unknown = JSON.parse(readSmall(join(dir, 'notice.json')) ?? 'null')?.message; if (typeof m === 'string' && m) message = m.slice(0, 1000); } catch { /* no notice text */ }
-  const s = terminalStatus({ alive: alive(job), state: readSmall(join(dir, 'state')), message, result, error, writing });
+  const s = terminalStatus({ alive: alive(job), state: readSmall(join(dir, 'state')), result, error, writing });
   return { job: id, status: s.status, worktree: job.worktree, branch: job.branch, result: s.result, ...(s.reason === undefined ? {} : { reason: s.reason }) };
 }
 

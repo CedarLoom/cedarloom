@@ -38,6 +38,7 @@ writeFileSync(join(bin, 'gh'), `#!/bin/sh
 cat > /dev/null
 case "$*" in
   "api user --jq .login") echo me ;;
+  *"-f oid=${RED} --jq"*) echo '{"context":"ci","state":"FAILURE","createdAt":"2026-12-07T06:00:00Z"}' ;;
   *"r0: repository"*) echo '{"data":{"r0":{"defaultBranchRef":{${target}}}}}' ;;
   *defaultBranchRef*) echo '{"data":{"repository":{"defaultBranchRef":{"name":"main",${target}},"f0":null,"f1":null,"f2":null,"f3":null}}}' ;;
   "issue create -R o/r"*) echo https://github.com/o/r/issues/5 ;;

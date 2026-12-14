@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -50,19 +50,25 @@ test('supervisor: after 5 restarts within an hour it gives up with one line nami
   ]);
 });
 
-test('watcher: start runs it under a supervisor that logs a SIGKILL, and stop during the wait restarts nothing', async () => {
+test('watcher: start makes the state and clones folders their owner\'s only and runs the watcher under a supervisor that logs a SIGKILL, and stop during the wait restarts nothing', async () => {
   const root = mkdtempSync(join(tmpdir(), 'supervised-'));
   const bin = join(root, 'bin');
   mkdirSync(bin);
   writeFileSync(join(bin, 'gh'), '#!/bin/sh\necho "[]"\n');
   chmodSync(join(bin, 'gh'), 0o755);
-  const env = { ...process.env, XDG_STATE_HOME: join(root, 'state'), PATH: `${bin}:/usr/bin:/bin` };
+  const env = { ...process.env, XDG_STATE_HOME: join(root, 'state'), XDG_DATA_HOME: join(root, 'data'), PATH: `${bin}:/usr/bin:/bin` };
   const run = (command) => JSON.parse(spawnSync(process.execPath, [WATCHER, command], { env, encoding: 'utf8' }).stdout);
   const dir = join(root, 'state', 'cedarloom', 'watcher');
   const log = () => (existsSync(join(dir, 'watcher.log')) ? readFileSync(join(dir, 'watcher.log'), 'utf8') : '');
   const record = () => JSON.parse(readFileSync(join(dir, 'watcher.json'), 'utf8'));
+  // A state folder and a clones folder another writer made open to every user.
+  const clones = join(root, 'data', 'cedarloom', 'clones');
+  for (const folder of [dir, clones]) mkdirSync(folder, { recursive: true });
+  chmodSync(join(dir, '..'), 0o755);
+  chmodSync(clones, 0o755);
   const { pid } = run('start');
   try {
+    assert.deepEqual([join(dir, '..'), clones].map((folder) => statSync(folder).mode & 0o777), [0o700, 0o700]);
     // Its signal handlers are set before it logs its start.
     await until(() => log().includes(' started\n'));
     assert.equal(record().supervisor.pid, pid);
