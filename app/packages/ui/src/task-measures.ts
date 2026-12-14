@@ -41,7 +41,7 @@ export const hoursToMerge = (task: Task): number | null =>
   task.outcome === 'merged' && task.end !== null ? (Date.parse(task.end) - Date.parse(task.start)) / HOUR_MS : null;
 
 /** A task's time from its start to its end, or to `now` while it runs, in milliseconds. */
-export const durationOf = (task: Task, now: number): number =>
+const durationOf = (task: Task, now: number): number =>
   (task.end === null ? now : Date.parse(task.end)) - Date.parse(task.start);
 
 export const PERIOD_NAMES = ['week', 'month', 'quarter', 'all'] as const;
@@ -100,8 +100,29 @@ export type Week = { week: string; score: number | null; green: number | null; t
 const mean = (values: readonly number[]): number | null =>
   values.length === 0 ? null : values.reduce((sum, n) => sum + n, 0) / values.length;
 
-// The Monday (UTC) of the week of a time, as YYYY-MM-DD.
-const mondayOf = (time: string): string => {
+const median = (values: readonly number[]): number | null => {
+  const ordered = values.toSorted((a, b) => a - b);
+  const [low, high] = [ordered[(ordered.length - 1) >> 1], ordered[ordered.length >> 1]];
+  return low === undefined || high === undefined ? null : (low + high) / 2;
+};
+
+const scoresOf = (tasks: readonly Task[]): number[] => tasks.flatMap(({ score }) => (score === null ? [] : [score]));
+
+// The share of the tasks with a CI round whose first round was green; null without one.
+const greenOf = (tasks: readonly Task[]): number | null =>
+  mean(
+    tasks.filter(({ phases }) => phases.ci.length > 0).map(({ phases }) => Number(phases.ci[0]?.result === 'green')),
+  );
+
+// The tokens of each merged task whose tokens are known.
+const mergedTokens = (tasks: readonly Task[]): number[] =>
+  tasks.flatMap((task) => {
+    const tokens = task.outcome === 'merged' ? tokensOf(task) : null;
+    return tokens === null ? [] : [tokens];
+  });
+
+/** The Monday (UTC) of the week of a time or date, as YYYY-MM-DD. */
+export const mondayOf = (time: string): string => {
   const day = new Date(time.slice(0, 10));
   day.setUTCDate(day.getUTCDate() - ((day.getUTCDay() + 6) % 7));
   return day.toISOString().slice(0, 10);
@@ -115,17 +136,56 @@ export const weekly = (tasks: readonly Task[]): Week[] => {
   );
   return [...weeks]
     .toSorted(([a], [b]) => a.localeCompare(b))
-    .map(([week, ended]) => {
-      const tested = ended.filter(({ phases }) => phases.ci.length > 0);
-      const merged = ended.flatMap((task) => {
-        const tokens = task.outcome === 'merged' ? tokensOf(task) : null;
-        return tokens === null ? [] : [tokens];
-      });
-      return {
-        week,
-        score: mean(ended.flatMap(({ score }) => (score === null ? [] : [score]))),
-        green: mean(tested.map(({ phases }) => Number(phases.ci[0]?.result === 'green'))),
-        tokens: mean(merged),
-      };
-    });
+    .map(([week, ended]) => ({
+      week,
+      score: mean(scoresOf(ended)),
+      green: greenOf(ended),
+      tokens: mean(mergedTokens(ended)),
+    }));
 };
+
+/** The key numbers of the shown tasks: their count, merged and failed ones, median score, first-time green rate and median tokens per merged change. */
+export type TaskNumbers = {
+  count: number;
+  merged: number;
+  failed: number;
+  score: number | null;
+  green: number | null;
+  tokens: number | null;
+};
+
+export const tasksTiles = (tasks: readonly Task[]): TaskNumbers => ({
+  count: tasks.length,
+  merged: tasks.filter(({ outcome }) => outcome === 'merged').length,
+  failed: tasks.filter(({ outcome }) => outcome === 'failed').length,
+  score: median(scoresOf(tasks)),
+  green: greenOf(tasks),
+  tokens: median(mergedTokens(tasks)),
+});
+
+/** The phases of a task's time shares in cedarloom's order, then the time in none of them. */
+export const PHASES = ['queued', 'claimed', 'build', 'push', 'ci', 'review', 'fix', 'owner', 'merge', 'wait'] as const;
+export type Phase = (typeof PHASES)[number];
+
+/** The time a task spent in a phase, from the phase's share of its time, in milliseconds. */
+export const phaseTime = (task: Task, phase: Phase, now: number): number =>
+  (task.shares.time[phase] ?? 0) * durationOf(task, now);
+
+/** Each phase's median time over the repository's finished tasks that spent time in it, in milliseconds. */
+export const typicalTimes = (tasks: readonly Task[], repo: string): Partial<Record<Phase, number>> => {
+  // A finished task's time ends at its end, so no `now` counts.
+  const finished = tasks.filter((task) => task.repo === repo && task.end !== null);
+  const typical: Partial<Record<Phase, number>> = {};
+  for (const phase of PHASES) {
+    const time = median(finished.map((task) => phaseTime(task, phase, 0)).filter((ms) => ms > 0));
+    if (time !== null) typical[phase] = time;
+  }
+  return typical;
+};
+
+/** The phases in which a task spent over twice their typical time. */
+export const outliersOf = (task: Task, typical: Partial<Record<Phase, number>>, now: number): Phase[] =>
+  PHASES.filter((phase) => {
+    const usual = typical[phase];
+    return usual !== undefined && phaseTime(task, phase, now) > 2 * usual;
+  });

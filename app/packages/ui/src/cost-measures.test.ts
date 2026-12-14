@@ -1,6 +1,6 @@
 import { CostReport, JobRows } from '@cedarloom/core';
 import { expect, it } from 'vitest';
-import { perKind, perModel, periodsOf, topMerged } from './cost-measures.ts';
+import { byActivity, costTiles, perKind, perModel, periodsOf, topMerged } from './cost-measures.ts';
 import tasks from './fixtures/cost-tasks.json' with { type: 'json' };
 import periods from './fixtures/measures-days.json' with { type: 'json' };
 import rows from './fixtures/measures-rows.json' with { type: 'json' };
@@ -99,4 +99,52 @@ it('cost view top: the 20 merged changes of the window with the most tokens, mos
     [105, 500_000],
     [104, 400_000],
   ]);
+});
+
+it('cost view tiles: the tokens, merged changes, tokens per merged change and first-try rate of the window', () => {
+  // Six of 7, 8 of 9 and 7 of 7 tasks merged at the first try.
+  expect(costTiles(report)).toEqual({ tokens: 28_300_000, merges: 22, perMerge: 1_286_364, firstTry: 21 / 23 });
+});
+
+it('cost view tiles: a window with a job of unread tokens has no tokens and no tokens per merged change', () => {
+  const unread = JobRows.parse([{ ...rows[0], job: 'unread', tokens: null }]);
+  expect(costTiles({ periods: report.periods, rows: [...unread, ...report.rows] })).toEqual({
+    tokens: null,
+    merges: 22,
+    perMerge: null,
+    firstTry: 21 / 23,
+  });
+});
+
+it('cost view tiles: a window where nothing merged or ended has no tokens per merged change and no first-try rate', () => {
+  const quiet = { ...report.periods[0], merges: 0, firstTryRate: 0, runs: { tasks: 0 } };
+  expect(costTiles({ periods: CostReport.shape.periods.parse([quiet]), rows: [] })).toEqual({
+    tokens: 0,
+    merges: 0,
+    perMerge: null,
+    firstTry: null,
+  });
+});
+
+it('cost view periods: newest first, the periods without a merge or a job apart', () => {
+  const quiet = (since: string, until: string) => ({
+    ...report.periods[0],
+    merges: 0,
+    firstTryRate: 0,
+    tokensPerMerge: 0,
+    tokensPerMergeByHost: {},
+    runs: { tasks: 0, jobs: 0, tokensUnread: 0, withOwner: 0 },
+    window: { since, until },
+  });
+  const all = periodsOf({
+    periods: CostReport.shape.periods.parse([
+      quiet('2026-12-06T00:00:00.000Z', '2026-12-07T00:00:00.000Z'),
+      ...report.periods,
+      quiet('2026-12-10T00:00:00.000Z', '2026-12-11T00:00:00.000Z'),
+    ]),
+    rows: report.rows,
+  });
+  const { active, empty } = byActivity(all);
+  expect(active.map(({ since }) => since.slice(0, 10))).toEqual(['2026-12-09', '2026-12-08', '2026-12-07']);
+  expect(empty.map(({ since }) => since.slice(0, 10))).toEqual(['2026-12-10', '2026-12-06']);
 });

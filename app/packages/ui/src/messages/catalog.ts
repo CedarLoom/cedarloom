@@ -5,6 +5,7 @@
  * @public a catalog lists every id, whether its package reads the list or not.
  */
 export const MESSAGE_IDS = [
+  'ui.again',
   'ui.agents.intro',
   'ui.agents.section',
   'ui.agents.state',
@@ -48,6 +49,7 @@ export const MESSAGE_IDS = [
   'ui.changes.back',
   'ui.changes.docs',
   'ui.changes.empty',
+  'ui.chart.week',
   'ui.checks',
   'ui.column',
   'ui.config.intro',
@@ -55,16 +57,27 @@ export const MESSAGE_IDS = [
   'ui.copy',
   'ui.cost.by',
   'ui.cost.chart',
+  'ui.cost.empty',
   'ui.cost.filter',
   'ui.cost.legend',
   'ui.cost.section',
   'ui.cost.since',
+  'ui.cost.tile',
   'ui.diff',
   'ui.diff.withheld',
   'ui.doctor.check',
   'ui.doctor.plugin',
   'ui.doctor.status',
   'ui.empty',
+  'ui.feature.cancel',
+  'ui.feature.change',
+  'ui.feature.confirm',
+  'ui.feature.details',
+  'ui.feature.does',
+  'ui.feature.enable',
+  'ui.feature.layer',
+  'ui.feature.off',
+  'ui.feature.on',
   'ui.filter',
   'ui.filter.all',
   'ui.filter.by',
@@ -76,16 +89,21 @@ export const MESSAGE_IDS = [
   'ui.filter.shown',
   'ui.filter.unscoped',
   'ui.findings',
+  'ui.flow.from',
   'ui.flow.section',
   'ui.flow.tile',
   'ui.health.cap',
   'ui.health.checks',
   'ui.health.folded',
   'ui.health.meter',
+  'ui.health.none',
   'ui.health.reason',
   'ui.health.section',
-  'ui.health.tile',
-  'ui.health.total',
+  'ui.home.before',
+  'ui.home.cap',
+  'ui.home.checks',
+  'ui.home.tile',
+  'ui.home.trend',
   'ui.job.status',
   'ui.kept',
   'ui.kept.failed',
@@ -107,6 +125,7 @@ export const MESSAGE_IDS = [
   'ui.queue.moved',
   'ui.queue.order',
   'ui.queue.unreached',
+  'ui.reading',
   'ui.shortcuts.command',
   'ui.shortcuts.command-repo',
   'ui.shortcuts.list',
@@ -118,6 +137,7 @@ export const MESSAGE_IDS = [
   'ui.shortcuts.opened',
   'ui.shortcuts.report',
   'ui.shortcuts.repos',
+  'ui.shortcuts.state',
   'ui.shortcuts.watcher',
   'ui.show-all',
   'ui.skip',
@@ -127,6 +147,7 @@ export const MESSAGE_IDS = [
   'ui.steps.script',
   'ui.tasks.all',
   'ui.tasks.back',
+  'ui.tasks.counted',
   'ui.tasks.duration',
   'ui.tasks.filter',
   'ui.tasks.idle',
@@ -136,11 +157,14 @@ export const MESSAGE_IDS = [
   'ui.tasks.period',
   'ui.tasks.phase',
   'ui.tasks.section',
+  'ui.tasks.slow',
   'ui.tasks.sort',
   'ui.tasks.summary',
   'ui.tasks.tab',
+  'ui.tasks.tile',
   'ui.tasks.trend',
   'ui.theme',
+  'ui.tiles',
   'ui.title',
   'ui.undo',
   'ui.undo.apply',
@@ -157,6 +181,7 @@ export const MESSAGE_IDS = [
 
 /** The ICU arguments of each message, by id: the parameter names of its code. */
 export interface MessagePlaceholders {
+  'ui.again': never;
   'ui.agents.intro': never;
   'ui.agents.section': 'section';
   'ui.agents.state': 'state';
@@ -200,6 +225,7 @@ export interface MessagePlaceholders {
   'ui.changes.back': never;
   'ui.changes.docs': never;
   'ui.changes.empty': never;
+  'ui.chart.week': 'week';
   'ui.checks': 'checks';
   'ui.column': 'column';
   'ui.config.intro': never;
@@ -207,16 +233,27 @@ export interface MessagePlaceholders {
   'ui.copy': 'copied';
   'ui.cost.by': 'by';
   'ui.cost.chart': 'by';
+  'ui.cost.empty': 'count' | 'shown';
   'ui.cost.filter': 'filter';
   'ui.cost.legend': never;
   'ui.cost.section': 'period' | 'section';
   'ui.cost.since': 'since';
+  'ui.cost.tile': 'tile';
   'ui.diff': never;
   'ui.diff.withheld': 'reason';
   'ui.doctor.check': 'id';
   'ui.doctor.plugin': never;
   'ui.doctor.status': 'status';
   'ui.empty': never;
+  'ui.feature.cancel': never;
+  'ui.feature.change': 'file' | 'key';
+  'ui.feature.confirm': never;
+  'ui.feature.details': never;
+  'ui.feature.does': 'feature';
+  'ui.feature.enable': never;
+  'ui.feature.layer': 'layer';
+  'ui.feature.off': 'feature';
+  'ui.feature.on': 'feature';
   'ui.filter': never;
   'ui.filter.all': 'filter';
   'ui.filter.by': 'filter';
@@ -228,16 +265,21 @@ export interface MessagePlaceholders {
   'ui.filter.shown': 'kept' | 'names' | 'total';
   'ui.filter.unscoped': never;
   'ui.findings': never;
+  'ui.flow.from': 'day';
   'ui.flow.section': 'section';
   'ui.flow.tile': 'tile';
   'ui.health.cap': 'cap' | 'used';
   'ui.health.checks': 'failed' | 'warned';
   'ui.health.folded': 'count';
   'ui.health.meter': 'cap' | 'scope';
+  'ui.health.none': never;
   'ui.health.reason': 'key' | 'reason';
   'ui.health.section': 'section';
-  'ui.health.tile': 'tile';
-  'ui.health.total': 'total';
+  'ui.home.before': 'count';
+  'ui.home.cap': 'cap';
+  'ui.home.checks': 'passed' | 'total';
+  'ui.home.tile': 'tile';
+  'ui.home.trend': 'counts';
   'ui.job.status': 'key' | 'status';
   'ui.kept': 'ago';
   'ui.kept.failed': 'ago' | 'reason';
@@ -259,6 +301,7 @@ export interface MessagePlaceholders {
   'ui.queue.moved': 'issue' | 'to';
   'ui.queue.order': never;
   'ui.queue.unreached': never;
+  'ui.reading': 'reads';
   'ui.shortcuts.command': 'command';
   'ui.shortcuts.command-repo': 'command' | 'repo';
   'ui.shortcuts.list': never;
@@ -270,6 +313,7 @@ export interface MessagePlaceholders {
   'ui.shortcuts.opened': 'path';
   'ui.shortcuts.report': never;
   'ui.shortcuts.repos': never;
+  'ui.shortcuts.state': 'paused';
   'ui.shortcuts.watcher': never;
   'ui.show-all': 'count';
   'ui.skip': never;
@@ -279,6 +323,7 @@ export interface MessagePlaceholders {
   'ui.steps.script': never;
   'ui.tasks.all': 'filter';
   'ui.tasks.back': never;
+  'ui.tasks.counted': 'failed' | 'merged';
   'ui.tasks.duration': 'amount' | 'unit';
   'ui.tasks.filter': 'filter';
   'ui.tasks.idle': 'time';
@@ -288,11 +333,14 @@ export interface MessagePlaceholders {
   'ui.tasks.period': 'period';
   'ui.tasks.phase': 'phase';
   'ui.tasks.section': 'section';
+  'ui.tasks.slow': never;
   'ui.tasks.sort': 'sort';
   'ui.tasks.summary': 'rounds' | 'score' | 'toMerge' | 'tokens';
   'ui.tasks.tab': 'tab';
+  'ui.tasks.tile': 'tile';
   'ui.tasks.trend': 'trend';
   'ui.theme': 'scheme';
+  'ui.tiles': never;
   'ui.title': never;
   'ui.undo': never;
   'ui.undo.apply': never;

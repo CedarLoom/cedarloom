@@ -1,6 +1,6 @@
 import { Stack, Table, Text, ThemeIcon, VisuallyHidden } from '@mantine/core';
 import { Inbox } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { Fragment, type ReactNode } from 'react';
 import { text } from './message.ts';
 
 type Column =
@@ -43,6 +43,7 @@ type Column =
   | 'tokens'
   | 'phase'
   | 'share'
+  | 'typical'
   | 'timeline'
   | 'host'
   | 'model'
@@ -105,22 +106,43 @@ const None = (): ReactNode => (
 
 const blank = (cell: ReactNode): boolean => cell === null || cell === undefined || cell === '' || cell === NONE;
 
+// One row's cells, each under its column and aligned as `align` gives it.
+const Row = ({
+  cells,
+  columns,
+  align,
+}: {
+  cells: readonly ReactNode[];
+  columns: readonly Column[];
+  align: (column: Column | undefined) => { ta?: 'right' };
+}): ReactNode => (
+  <Table.Tr>
+    {cells.map((cell, index) => (
+      <Table.Td key={columns[index]} {...align(columns[index])}>
+        {blank(cell) ? <None /> : cell}
+      </Table.Td>
+    ))}
+  </Table.Tr>
+);
+
 /**
- * A table: a header of the named columns, then a row per entry (its key, then its cells); the `numbers` columns align
- * right; `empty`, if given, for none.
+ * A table: a header of the named columns, then a row per entry (its key, then its cells), and under the row of `open`'s
+ * key, if given, its detail across every column; the `numbers` columns align right; `empty`, if given, for none.
  */
 export const Listing = ({
   columns,
   rows,
   numbers = [],
   empty,
+  open,
 }: {
   columns: readonly Column[];
   rows: readonly (readonly [string, ...ReactNode[]])[];
   numbers?: readonly Column[];
   empty?: string;
+  open?: { key: string; detail: ReactNode } | undefined;
 }): ReactNode => {
-  const align = (column: Column | undefined) =>
+  const align = (column: Column | undefined): { ta?: 'right' } =>
     column !== undefined && numbers.includes(column) ? { ta: 'right' as const } : {};
   return rows.length === 0 && empty !== undefined ? (
     <Empty>{empty}</Empty>
@@ -138,13 +160,14 @@ export const Listing = ({
         </Table.Thead>
         <Table.Tbody>
           {rows.map(([key, ...cells]) => (
-            <Table.Tr key={key}>
-              {cells.map((cell, index) => (
-                <Table.Td key={columns[index]} {...align(columns[index])}>
-                  {blank(cell) ? <None /> : cell}
-                </Table.Td>
-              ))}
-            </Table.Tr>
+            <Fragment key={key}>
+              <Row cells={cells} columns={columns} align={align} />
+              {open?.key === key && (
+                <Table.Tr>
+                  <Table.Td colSpan={columns.length}>{open.detail}</Table.Td>
+                </Table.Tr>
+              )}
+            </Fragment>
           ))}
         </Table.Tbody>
       </Table>

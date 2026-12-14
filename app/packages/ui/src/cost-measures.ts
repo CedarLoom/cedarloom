@@ -42,6 +42,13 @@ export const periodsOf = ({ periods, rows }: Pick<Report, 'periods' | 'rows'>): 
     };
   });
 
+/** The periods with a merge or a job and those without, each newest first. */
+export const byActivity = (periods: readonly Period[]): { active: Period[]; empty: Period[] } => {
+  const newest = periods.toReversed();
+  const active = ({ merges, jobs }: Period): boolean => merges > 0 || jobs.length > 0;
+  return { active: newest.filter(active), empty: newest.filter((period) => !active(period)) };
+};
+
 /**
  * Per model, the tokens of every job of the tasks that ended in the window (the report's tasks), failed and stopped ones
  * included, over its merged tasks, rounded; most first. None without a merged task.
@@ -78,3 +85,23 @@ export const topMerged = (tasks: readonly Task[], count: number): { task: Task; 
     })
     .toSorted((a, b) => b.tokens - a.tokens)
     .slice(0, count);
+
+/**
+ * The window's key numbers: its jobs' tokens, null when a job's are unread, its merged changes, the tokens per merged
+ * change and the first-try rate of its ended tasks.
+ */
+export type CostTiles = { tokens: number | null; merges: number; perMerge: number | null; firstTry: number | null };
+
+export const costTiles = ({ periods, rows }: Pick<Report, 'periods' | 'rows'>): CostTiles => {
+  const tokens = rows.some((row) => row.tokens === null) ? null : rows.reduce((sum, row) => sum + (row.tokens ?? 0), 0);
+  const merges = periods.reduce((sum, period) => sum + period.merges, 0);
+  const ended = periods.reduce((sum, period) => sum + period.runs.tasks, 0);
+  // Each period's rate is rounded, its count of first tries whole.
+  const firsts = periods.reduce((sum, period) => sum + Math.round(period.firstTryRate * period.runs.tasks), 0);
+  return {
+    tokens,
+    merges,
+    perMerge: tokens === null || merges === 0 ? null : Math.round(tokens / merges),
+    firstTry: ended === 0 ? null : firsts / ended,
+  };
+};

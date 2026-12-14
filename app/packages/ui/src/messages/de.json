@@ -1,5 +1,6 @@
 {
   "messages": {
+    "ui.again": ["Erneut versuchen"],
     "ui.agents.intro": [
       "Welches Modell jede Rolle ausführt und was von selbst startet, wie cedarloom config show es ausgibt. Eine Ebene nennt die Konfiguration, die die Rolle festlegt: default, user, local oder project."
     ],
@@ -192,6 +193,7 @@
     "ui.changes.empty": [
       "Noch keine Änderungen. Eine Änderung ist eine aufgezeichnete Bearbeitung, die CedarLoom an Dateien unter .claude/ oder .cedarloom/workflows/ dieses Projekts vorgenommen hat und die Sie hier rückgängig machen können; die Arbeit des Watchers an Issues und Pull Requests ist keine. CedarLoom zeichnet eine auf, wenn es einen Workflow hinzufügt, bearbeitet, erzeugt, aus- oder einschaltet oder seinen Bot installiert, sichert oder wiederherstellt."
     ],
+    "ui.chart.week": ["Woche ab ", ["week"]],
     "ui.checks": [
       [
         "checks",
@@ -250,6 +252,7 @@
           "tokens": ["Tokens"],
           "phase": ["Phase"],
           "share": ["Zeitanteil"],
+          "typical": ["Üblich"],
           "timeline": ["Zeitachse"],
           "host": ["Host"],
           "model": ["Modell"],
@@ -306,6 +309,13 @@
       "Tokens je gemergter Änderung, Host und ",
       ["by", "select", { "day": ["Tag"], "other": ["Woche"] }]
     ],
+    "ui.cost.empty": [
+      [
+        "shown",
+        "select",
+        { "yes": ["Leere Zeiträume ausblenden"], "other": ["Leere Zeiträume zeigen (", ["count"], ")"] }
+      ]
+    ],
     "ui.cost.filter": [["filter", "select", { "since": ["Zeitfenster"], "other": ["Je"] }]],
     "ui.cost.legend": ["Hosts"],
     "ui.cost.section": [
@@ -323,6 +333,18 @@
     ],
     "ui.cost.since": [
       ["since", "select", { "7d": ["Letzte 7 Tage"], "30d": ["Letzte 30 Tage"], "other": ["Letzte 90 Tage"] }]
+    ],
+    "ui.cost.tile": [
+      [
+        "tile",
+        "select",
+        {
+          "tokens": ["Tokens"],
+          "merges": ["Gemergte Änderungen"],
+          "per_merged": ["Tokens je gemergter Änderung"],
+          "other": ["Quote beim ersten Versuch"]
+        }
+      ]
     ],
     "ui.diff": ["Diff"],
     "ui.diff.withheld": [
@@ -355,6 +377,36 @@
       ]
     ],
     "ui.empty": ["Keine."],
+    "ui.feature.cancel": ["Abbrechen"],
+    "ui.feature.change": [
+      "Dies setzt ",
+      ["key"],
+      " in Ihrer Benutzerkonfiguration ",
+      ["file"],
+      " auf true und weckt den Watcher, damit er die Änderung liest."
+    ],
+    "ui.feature.confirm": ["Einschalten"],
+    "ui.feature.details": ["Was dies tut"],
+    "ui.feature.does": [
+      [
+        "feature",
+        "select",
+        {
+          "bench": [
+            "Eingeschaltet lässt die Bench Worker an den Aufgaben einer Suite arbeiten, damit Sie Modelle und Einstellungen nach Erfolgsquote, Tokens und Zeit vergleichen können. Ihre Läufe verbrauchen die Nutzung dieses Rechners."
+          ],
+          "other": [["feature"]]
+        }
+      ]
+    ],
+    "ui.feature.enable": ["Aktivieren"],
+    "ui.feature.layer": [
+      "Ihre ",
+      ["layer"],
+      "-Konfiguration schaltet sie aus. Diese App ändert nur die Benutzerkonfiguration, die von dieser Konfiguration überschrieben wird."
+    ],
+    "ui.feature.off": ["Die Funktion ", ["feature"], " ist aus"],
+    "ui.feature.on": ["Die Funktion ", ["feature"], " ist an."],
     "ui.filter": ["Filter"],
     "ui.filter.all": [
       ["filter", "select", { "org": ["Alle Organisationen"], "repo": ["Alle Repositorys"], "other": ["Alle"] }]
@@ -378,6 +430,7 @@
     ],
     "ui.filter.unscoped": ["Der Repository-Filter gilt nicht für diese Ansicht: Sie zeigt alle Repositorys."],
     "ui.findings": ["Befunde"],
+    "ui.flow.from": ["Ab ", ["day"], ", dem ersten Tag des Zeitraums mit Aktivität."],
     "ui.flow.section": [
       [
         "section",
@@ -386,6 +439,8 @@
           "tiles": ["Je gemergter Änderung"],
           "pulls": ["Pull Requests je Tag"],
           "jobs": ["Jobs je Tag nach Art"],
+          "pulls_weekly": ["Pull Requests je Woche"],
+          "jobs_weekly": ["Jobs je Woche nach Art"],
           "days": ["Tage mit Aktivität"],
           "other": [["section"]]
         }
@@ -425,7 +480,7 @@
       [
         "count",
         "plural",
-        { "one": ["#", " bestandene Prüfung oder Hinweis"], "other": ["#", " bestandene Prüfungen und Hinweise"] }
+        { "one": ["#", " Prüfung bestanden oder mit Hinweis"], "other": ["#", " Prüfungen bestanden oder mit Hinweis"] }
       ]
     ],
     "ui.health.meter": [
@@ -433,22 +488,23 @@
       ": ",
       ["cap", "select", { "workers": ["Worker"], "other": ["offene Pull Requests"] }]
     ],
+    "ui.health.none": ["Keine Prüfung schlug fehl oder warnte."],
     "ui.health.reason": [
       [
         "key",
         "select",
         {
-          "blocked": ["Blockiert"],
-          "starts_after": ["Startet nach einem anderen"],
-          "overlap": ["Überschneidet einen laufenden Worker"],
-          "red_branch": ["Wartet auf die Korrektur eines roten Branches"],
+          "blocked": ["Durch ein Issue blockiert"],
+          "starts_after": ["Startet nach einem anderen Issue"],
+          "overlap": ["Ändert Dateien, die ein laufender Worker ändert"],
+          "red_branch": ["Wartet auf einen roten Standardzweig"],
           "rate_limit": ["GitHub-Ratenlimit"],
           "paused": ["Pausiert"],
-          "conflict_follow_up": ["Konflikt-Nacharbeit läuft"],
-          "machine": ["Kapazität der Maschine"],
+          "conflict_follow_up": ["Eine Konflikt-Nacharbeit läuft"],
+          "machine": ["Speicher, Last oder Platte der Maschine"],
           "usage": ["Nutzungsspielraum"],
           "worker_cap": ["Worker-Obergrenze"],
-          "limit": ["Grenze eines Bereichs"],
+          "limit": ["Eine andere Grenze"],
           "other": [["reason"]]
         }
       ]
@@ -466,16 +522,23 @@
         }
       ]
     ],
-    "ui.health.tile": [
+    "ui.home.before": [["count"], " in der Woche davor"],
+    "ui.home.cap": [["cap", "select", { "auto": ["Obergrenze auto"], "other": ["von ", ["cap"]] }]],
+    "ui.home.checks": [["passed"], " von ", ["total"], " bestanden"],
+    "ui.home.tile": [
       [
         "tile",
         "select",
-        { "watcher": ["Watcher"], "polled": ["Letzte Abfrage"], "checks": ["Prüfungen"], "other": [["tile"]] }
+        {
+          "progress": ["In Arbeit"],
+          "waits": ["Wartet auf Sie"],
+          "merged": ["Gemergt in 24 Stunden"],
+          "failed": ["Fehlgeschlagene Aufgaben in 7 Tagen"],
+          "other": [["tile"]]
+        }
       ]
     ],
-    "ui.health.total": [
-      ["total", "plural", { "one": ["von ", "#", " Prüfung"], "other": ["von ", "#", " Prüfungen"] }]
-    ],
+    "ui.home.trend": ["Pro Tag der letzten 7: ", ["counts"]],
     "ui.job.status": [
       [
         "key",
@@ -513,7 +576,7 @@
       ]
     ],
     "ui.nav": ["Ansichten"],
-    "ui.nav.group": [["group", "select", { "work": ["Arbeit"], "other": ["Einrichtung"] }]],
+    "ui.nav.group": [["group", "select", { "work": ["Arbeit"], "monitor": ["Überwachung"], "other": ["Einrichtung"] }]],
     "ui.operation.kind": [
       ["kind", "select", { "create": ["Anlegen"], "replace": ["Ersetzen"], "delete": ["Löschen"], "other": [["kind"]] }]
     ],
@@ -541,6 +604,7 @@
           "runtime": ["Laufzeit"],
           "workers": ["Worker-Obergrenze"],
           "ended": ["Letztes Ende"],
+          "checks": ["Prüfungen"],
           "other": [["item"]]
         }
       ]
@@ -557,6 +621,7 @@
           "merged": ["Gemergt"],
           "held": ["Zurückgehaltene Starts"],
           "next": ["Nächste Starts"],
+          "tasks": ["Aufgaben pro Tag"],
           "other": [["section"]]
         }
       ]
@@ -576,6 +641,23 @@
     ],
     "ui.queue.order": ["Startreihenfolge"],
     "ui.queue.unreached": ["In der Warteschlange, von der letzten Abfrage nicht erreicht"],
+    "ui.reading": [
+      [
+        "reads",
+        "select",
+        {
+          "pulls": ["Liest Pull Requests von GitHub"],
+          "steps": ["Liest Ihre Schritte von GitHub"],
+          "checks": ["Liest die Prüfungen von cedarloom doctor"],
+          "repos": ["Liest die beobachteten Repositorys aus cedarloom watch list"],
+          "owner": ["Sucht auf GitHub Pull Requests mit dem Label needs-owner"],
+          "status": ["Liest den Status des Watchers von GitHub"],
+          "logs": ["Liest die letzten Logzeilen des Watchers"],
+          "list": ["Liest die Worker des Watchers"],
+          "other": [["reads"]]
+        }
+      ]
+    ],
     "ui.shortcuts.command": [
       [
         "command",
@@ -597,6 +679,7 @@
     "ui.shortcuts.opened": [["path"], " geöffnet."],
     "ui.shortcuts.report": ["Nutzungsbericht"],
     "ui.shortcuts.repos": ["Beobachtete Repositorys"],
+    "ui.shortcuts.state": [["paused", "select", { "true": ["Pausiert"], "other": ["Aktiv"] }]],
     "ui.shortcuts.watcher": ["Watcher"],
     "ui.show-all": ["Alle zeigen (", ["count"], ")"],
     "ui.skip": ["Zum Hauptinhalt springen"],
@@ -608,6 +691,7 @@
     ],
     "ui.tasks.all": [["filter", "select", { "model": ["Alle Modelle"], "status": ["Alle Status"], "other": ["Alle"] }]],
     "ui.tasks.back": ["Alle Aufgaben"],
+    "ui.tasks.counted": [["merged"], " gemergt, ", ["failed"], " fehlgeschlagen"],
     "ui.tasks.duration": [["unit", "select", { "minutes": [["amount"], " Min."], "other": [["amount"], " Std."] }]],
     "ui.tasks.filter": [
       [
@@ -674,8 +758,18 @@
       ]
     ],
     "ui.tasks.section": [
-      ["section", "select", { "trends": ["Verlauf je Woche"], "phases": ["Zeit je Phase"], "other": [["section"]] }]
+      [
+        "section",
+        "select",
+        {
+          "trends": ["Verlauf je Woche"],
+          "phases": ["Zeit je Phase"],
+          "owner": ["Ihre Zeit, getrennt von der Zeit der Agenten"],
+          "other": [["section"]]
+        }
+      ]
     ],
+    "ui.tasks.slow": ["Mehr als doppelt so lang wie üblich"],
     "ui.tasks.sort": [
       [
         "sort",
@@ -710,6 +804,18 @@
         { "timeline": ["Zeitachse"], "scores": ["Bewertung"], "artifacts": ["Artefakte"], "other": ["Metadaten"] }
       ]
     ],
+    "ui.tasks.tile": [
+      [
+        "tile",
+        "select",
+        {
+          "count": ["Aufgaben"],
+          "score": ["Median der Punkte"],
+          "green": ["Quote beim ersten Mal grün"],
+          "other": ["Median Tokens je gemergter Änderung"]
+        }
+      ]
+    ],
     "ui.tasks.trend": [
       [
         "trend",
@@ -723,6 +829,7 @@
       ]
     ],
     "ui.theme": [["scheme", "select", { "dark": ["Dunkles Design"], "other": ["Helles Design"] }]],
+    "ui.tiles": ["Kennzahlen"],
     "ui.title": ["CedarLoom"],
     "ui.undo": ["Rückgängig machen"],
     "ui.undo.apply": ["Diese Änderung rückgängig machen"],
@@ -747,7 +854,6 @@
         "view",
         "select",
         {
-          "doctor": ["Diagnose"],
           "changes": ["Änderungen"],
           "config": ["Konfiguration"],
           "steps": ["Ihre Schritte"],
@@ -755,13 +861,12 @@
           "shortcuts": ["Kurzwege"],
           "home": ["Start"],
           "queue": ["Warteschlange"],
-          "setup": ["Einrichtung"],
           "tasks": ["Aufgaben"],
           "cost": ["Kosten"],
           "flow": ["Fluss"],
           "bench": ["Bench"],
           "agents": ["Agenten"],
-          "health": ["Zustand"],
+          "health": ["Systemzustand"],
           "other": [["view"]]
         }
       ]

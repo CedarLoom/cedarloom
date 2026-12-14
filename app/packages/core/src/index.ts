@@ -19,10 +19,14 @@ export {
   CapChange,
   CommandOutput,
   ConfigCompare,
+  ConfigFeatures,
   ConfigShow,
   ConfigThresholds,
   CostReport,
   CostWindow,
+  FeatureEnable,
+  FeatureEnabled,
+  FeatureStates,
   Flow,
   JOB_KINDS,
   type JobKind,
@@ -40,6 +44,7 @@ export {
   QueueMove,
   RepoName,
   SetupChecks,
+  ShownFeature,
   StartQueue,
   StartQueueResult,
   TaskList,
@@ -47,7 +52,6 @@ export {
   WatchedRepos,
   WatcherOverview,
   WatcherOverviewResult,
-  WatcherShortcuts,
 } from './cedarloom.ts';
 export { canonicalHash, canonicalJson, type Hasher, JsonValue } from './canonical-json.ts';
 export { Code, Finding, Params, Refusal } from './finding.ts';

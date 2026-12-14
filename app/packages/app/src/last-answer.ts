@@ -8,42 +8,96 @@ export interface Kept<T> {
   failure: Refusal | null;
 }
 
+/** How long, in milliseconds, after the start of a read the next one may start: the reads behind it crawl GitHub. */
+const minAge = 60_000;
+
 /**
- * A slow read that answers at once with its last answer while a fresh read runs, one at a time; only the first request
- * waits for its read. `now` is a monotonic clock in milliseconds.
+ * A slow read from memory, which waits for the read that is due or running when its answer is older than `maxAge`
+ * seconds, and `renew`, which reads it anew after a change and waits for that read; the error of a read before it that no
+ * request threw yet goes to `log`, as the renewed read supersedes it.
  */
-export const lastAnswer = <T>(read: () => Promise<Opened<T>>, now: () => number): (() => Promise<Kept<T>>) => {
-  let last: { value: T; at: number } | undefined;
-  let failure: Refusal | null = null;
-  // The error of a read that threw while the last answer stood in for it, for the next request to throw; a fresh read
-  // starts first.
-  let thrown: { error: unknown } | undefined;
-  let running: Promise<Opened<T>> | undefined;
-  const fresh = (): Promise<Opened<T>> =>
-    (running ??= read()
+export interface Remembered<T> {
+  (maxAge?: number): Promise<Kept<T>>;
+  renew: (log: (error: unknown) => void) => Promise<void>;
+}
+
+// What the reads of a slow read left: its last answer and when its read ended, the refusal of the last read, the read that
+// runs and when the last one started.
+interface Reads<T> {
+  last: { value: T; at: number } | undefined;
+  failure: Refusal | null;
+  running: Promise<Opened<T>> | undefined;
+  started: number;
+}
+
+// `read`, one at a time: a call while one runs gets that one; each read records in `reads` what it gave.
+const freshRead =
+  <T>(reads: Reads<T>, read: () => Promise<Opened<T>>, now: () => number) =>
+  (): Promise<Opened<T>> => {
+    if (reads.running !== undefined) return reads.running;
+    reads.started = now();
+    reads.running = read()
       .then((done) => {
-        if (done.ok) {
-          last = { value: done.value, at: now() };
-          failure = null;
-        } else failure = done.refusal;
+        if (done.ok) reads.last = { value: done.value, at: now() };
+        reads.failure = done.ok ? null : done.refusal;
         return done;
       })
+      .catch((error: unknown) => {
+        reads.failure = { code: 'api.internal', params: {} };
+        throw error;
+      })
       .finally(() => {
-        running = undefined;
-      }));
-  return async () => {
-    const reading = fresh();
-    if (last === undefined) return { answer: await reading, age: null, failure: null };
-    reading.catch((error: unknown) => {
-      failure = { code: 'api.internal', params: {} };
+        reads.running = undefined;
+      });
+    return reads.running;
+  };
+
+/**
+ * A slow read that answers at once with its last answer, or before the first one with the refusal of its last read, and
+ * starts a fresh read, one at a time and at most one per `minAge`, after it; only the first request, and one whose
+ * `maxAge` the last answer exceeds, waits for a read.
+ * `now` is a monotonic clock in milliseconds.
+ */
+export const lastAnswer = <T>(read: () => Promise<Opened<T>>, now: () => number): Remembered<T> => {
+  const reads: Reads<T> = { last: undefined, failure: null, running: undefined, started: -Infinity };
+  const fresh = freshRead(reads, read, now);
+  // The error of a read that threw in the background, after the first answer or a change, for the next request to throw.
+  let thrown: { error: unknown } | undefined;
+  // A read after the last answer, whose refusal or error shows with it.
+  const after = (): Promise<unknown> =>
+    fresh().catch((error: unknown) => {
       thrown = { error };
     });
-    // The server's error handler logs it, which the refusal api.internal points to.
-    if (thrown !== undefined) {
-      const { error } = thrown;
-      thrown = undefined;
-      throw error;
-    }
-    return { answer: { ok: true, value: last.value }, age: Math.floor((now() - last.at) / 1000), failure };
+  // The server's error handler logs it, which the refusal api.internal points to.
+  const rethrow = (): void => {
+    const rethrown = thrown;
+    thrown = undefined;
+    if (rethrown !== undefined) throw rethrown.error;
   };
+  const ageOf = (at: number): number => Math.floor((now() - at) / 1000);
+  // Without an answer yet, the refusal of the last read stands in for it until the next read is due.
+  const first = async (due: boolean): Promise<Kept<T>> =>
+    reads.failure !== null && reads.running === undefined && !due
+      ? { answer: { ok: false, refusal: reads.failure }, age: null, failure: null }
+      : { answer: await fresh(), age: null, failure: null };
+  const answer = async (maxAge = Infinity): Promise<Kept<T>> => {
+    rethrow();
+    const due = reads.running === undefined && now() - reads.started >= minAge;
+    if (reads.last === undefined) return first(due);
+    if (ageOf(reads.last.at) > maxAge && (due || reads.running !== undefined)) {
+      // An answer older than the request takes waits for the read that renews it, whose error throws here.
+      await after();
+      rethrow();
+    } else if (due) void after();
+    return { answer: { ok: true, value: reads.last.value }, age: ageOf(reads.last.at), failure: reads.failure };
+  };
+  return Object.assign(answer, {
+    renew: async (log: (error: unknown) => void): Promise<void> => {
+      // A read that started before the change may answer with the state before it.
+      await Promise.allSettled([reads.running]);
+      if (thrown !== undefined) log(thrown.error);
+      thrown = undefined;
+      await after();
+    },
+  });
 };

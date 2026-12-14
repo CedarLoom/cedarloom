@@ -1,13 +1,18 @@
 import {
   type AgentSetup,
   type BenchAdd,
+  type CommandOutput,
   type CapChange,
   ConfigCompare,
+  ConfigFeatures,
   ConfigShow,
   ConfigThresholds,
   type AttentionThresholds,
   type CostReport,
   type CostWindow,
+  type FeatureEnable,
+  type FeatureEnabled,
+  type FeatureStates,
   type Finding,
   type Flow,
   JobRows,
@@ -26,10 +31,9 @@ import {
   TaskRecords,
   type WatchedRepos,
   WatcherOverview,
-  type WatcherShortcuts,
 } from '@cedarloom/core';
 import { z } from 'zod';
-import type { Exec } from './command-runner.ts';
+import { type Exec, stoppedEarly } from './command-runner.ts';
 import type { Opened } from './store.ts';
 
 type Command = Parameters<Exec>[0];
@@ -150,6 +154,35 @@ export const agentSetup = async (exec: Exec): Promise<Opened<AgentSetup>> => {
     merges: merges.on ? merges.count : null,
   }));
   return { ok: true, value: { roles, automations } };
+};
+
+/** Whether each feature a view shows is on and the layer that set it, and the user config, from `cedarloom config show --json`. */
+export const featureStates = (exec: Exec): Promise<Opened<FeatureStates>> =>
+  whole(exec, 'cedarloom', ['config', 'show', '--json'], ConfigFeatures);
+
+/**
+ * Turns a feature on in the user config with `cedarloom config set`, which writes only a result its loader accepts, then
+ * wakes the watcher; the features after it, with a warning when the wake failed, or the reason config set printed for a
+ * refusal, which it exits 1 with.
+ */
+export const featureEnable = async (exec: Exec, { feature }: FeatureEnable): Promise<Opened<FeatureEnabled>> => {
+  const key = `features.${feature}`;
+  const args = ['config', 'set', '--scope', 'user', key, 'true'];
+  const done = await exec('cedarloom', args);
+  if (done === null) return { ok: false, refusal: { code: 'command.missing', params: { command: 'cedarloom' } } };
+  if (done.exitCode === 1) {
+    const reason = `${done.stderr}${done.stdout}`.trim();
+    return { ok: false, refusal: { code: 'config.refused', params: { key, reason } } };
+  }
+  if (done.exitCode !== 0) return failed('cedarloom', args, done);
+  // The change is written, so a wake that did not end is a warning as well.
+  const polled = await printed(exec, 'cedarloom', ['poll']).catch((error: unknown): Opened<string> => {
+    if (!stoppedEarly(error)) throw error;
+    return { ok: false, refusal: { code: 'command.stopped', params: { command: 'cedarloom poll' } } };
+  });
+  const findings: Finding[] = polled.ok ? [] : [{ ...polled.refusal, severity: 'warning' }];
+  const states = await featureStates(exec);
+  return states.ok ? { ok: true, value: { ...states.value, findings } } : states;
 };
 
 /** Home's thresholds from `cedarloom config show --json`, the defaults where the command prints none. */
@@ -319,18 +352,11 @@ export const queueMove = (exec: Exec, { issue, to }: QueueMove): Promise<Opened<
 export const capTask = (exec: Exec, { task, value }: CapChange): Promise<Opened<string>> =>
   printed(exec, 'cedarloom', ['cap', task, String(value)]);
 
-const DoctorChecks = z.object({ checks: z.array(z.object({ id: z.string() })) });
+const WatchList = z.object({ repos: z.array(z.object({ repo: RepoName, paused: z.boolean() })) });
 
-/** The repositories the machine config names: doctor checks a ruleset in each, as `ruleset:<owner/repo>`. */
-export const watchedRepos = async (exec: Exec): Promise<Opened<WatchedRepos>> => {
-  const doctor = await document(exec, 'cedarloom', ['doctor', '--json'], DoctorChecks);
-  if (!doctor.ok) return doctor;
-  const repos = doctor.value.data.checks.flatMap(({ id }) => {
-    const repo = id.startsWith('ruleset:') ? id.slice('ruleset:'.length) : '';
-    return RepoName.safeParse(repo).success ? [repo] : [];
-  });
-  return { ok: true, value: { repos } };
-};
+/** The repositories the watcher polls and whether each is paused, from `cedarloom watch list --json`; a warning when it could not list an owner's. */
+export const watchedRepos = (exec: Exec): Promise<Opened<WatchedRepos>> =>
+  partial(exec, ['watch', 'list', '--json'], WatchList);
 
 const SearchedPulls = z.array(
   z.object({
@@ -341,17 +367,12 @@ const SearchedPulls = z.array(
   }),
 );
 
-/** The watcher's status, its last 20 log lines and `cedarloom list`. */
-export const watcherShortcuts = async (exec: Exec): Promise<Opened<WatcherShortcuts>> => {
-  const [status, logs, list] = await Promise.all([
-    printed(exec, 'cedarloom', ['status']),
-    printed(exec, 'cedarloom', ['logs', '-n', '20']),
-    printed(exec, 'cedarloom', ['list']),
-  ]);
-  if (!status.ok) return status;
-  if (!logs.ok) return logs;
-  if (!list.ok) return list;
-  return { ok: true, value: { status: status.value, logs: logs.value, list: list.value } };
+const WATCHER_STATE = { status: ['status'], logs: ['logs', '-n', '20'], list: ['list'] } as const;
+
+/** The watcher's status, its last 20 log lines or its workers and scheduled runs (`cedarloom list`), as cedarloom printed it. */
+export const watcherState = async (exec: Exec, part: keyof typeof WATCHER_STATE): Promise<Opened<CommandOutput>> => {
+  const done = await printed(exec, 'cedarloom', WATCHER_STATE[part]);
+  return done.ok ? { ok: true, value: { output: done.value } } : done;
 };
 
 /** The open pull requests labeled needs-owner in the repositories of these owners, whoever opened them. */

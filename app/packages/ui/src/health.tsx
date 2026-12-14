@@ -1,59 +1,102 @@
 import './health.css';
-import { Anchor, Group, Loader, Paper, SimpleGrid, Stack, Text } from '@mantine/core';
-import { type ReactNode, useState } from 'react';
+import { Anchor, Group, Loader, Stack, Text } from '@mantine/core';
+import type { ReactNode } from 'react';
 import type { Api } from './api.ts';
+import { StatusBadge } from './badge.tsx';
 import { CapBar } from './cap-bar.tsx';
 import { WithFindings } from './findings.tsx';
-import { checkGroups, type Gauge, heldBars, scopeLimits } from './health-measures.ts';
-import { Listing } from './listing.tsx';
+import { type CheckList, checkList, type Gauge, heldBars, scopeLimits } from './health-measures.ts';
+import { Empty, Listing } from './listing.tsx';
 import { type Answered, dataOf, Shown, useAnswer } from './load.tsx';
 import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
 import { Section } from './section.tsx';
-import { checkRow } from './setup.tsx';
+import { Tiles } from './tiles.tsx';
 import { LastPoll, WatcherState } from './watcher-state.tsx';
 
 type Schemas = components['schemas'];
-type Check = Schemas['SetupChecks']['checks'][number];
+// A check of the app's or of cedarloom doctor: its row key, its name, its status and what it found.
+type Check = { key: string; name: string; status: string; detail: string };
 
-// The overview reads GitHub once per run, so a minute keeps the watcher current without spending the API quota.
+// cedarloom overview reads GitHub once per run, so a minute keeps it current without spending the API quota.
 const REFRESH_MS = 60_000;
 
-const Tile = ({ tile, children }: { tile: 'watcher' | 'polled' | 'checks'; children: ReactNode }): ReactNode => (
-  <Paper withBorder radius="md" p="md">
-    <Text size="sm" c="dimmed">
-      {text('ui.health.tile', { tile })}
-    </Text>
-    <Text component="div" size="xl" fw={600}>
-      {children}
-    </Text>
-  </Paper>
-);
+const PLUGIN = 'https://cedarloom.github.io/cedarloom/';
 
-// A tile's value from an answer: a loader until it arrives, a dash when it failed, which its section explains.
+// The app's own checks, each with the messages of its findings, whose codes start with its id.
+const appChecks = ({ checks, findings }: Schemas['DoctorResult']): Check[] =>
+  checks.map(({ id, status }) => ({
+    key: `app ${id}`,
+    name: text('ui.doctor.check', { id }),
+    status,
+    detail: findings
+      .filter(({ code }) => code.startsWith(`${id}.`))
+      .map(({ code, params }) => text(code, params))
+      .join(' '),
+  }));
+
+const cliChecks = ({ checks }: Schemas['SetupChecks']): Check[] =>
+  checks.map(({ id, status, text: detail }) => ({ key: id, name: id, status, detail }));
+
+// The app's checks beside those of cedarloom doctor, of the reads that answered; null while neither did.
+const checksOf = (app: Schemas['DoctorResult'] | null, cli: Schemas['SetupChecks'] | null): CheckList<Check> | null =>
+  app === null && cli === null
+    ? null
+    : checkList([...(app === null ? [] : appChecks(app)), ...(cli === null ? [] : cliChecks(cli))]);
+
+const checkRows = (checks: readonly Check[]): [string, ...ReactNode[]][] =>
+  checks.map(({ key, name, status, detail }) => [
+    key,
+    name,
+    <StatusBadge kind="doctor" status={status}>
+      {text('ui.doctor.status', { status })}
+    </StatusBadge>,
+    detail,
+  ]);
+
+// A tile without its value: a loader while its read is pending, a dash once it failed, which its section explains.
+const unanswered = (pending: boolean): ReactNode =>
+  pending ? <Loader size="sm" role="status" aria-label={text('ui.loading')} /> : '-';
+
 const tileOf = <T,>(answered: Answered<T>, value: (data: T) => ReactNode): ReactNode => {
   const data = dataOf(answered);
-  if (data !== null) return value(data);
-  return answered === null ? <Loader size="sm" role="status" aria-label={text('ui.loading')} /> : '-';
+  return data === null ? unanswered(answered === null) : value(data);
 };
 
-// The passed checks and advice behind a button that shows them.
-const Folded = ({ checks }: { checks: readonly Check[] }): ReactNode => {
-  const [open, setOpen] = useState(false);
-  if (checks.length === 0) return null;
+// The watcher, its last poll, and how many checks pass with the failed and warning ones counted below.
+const HealthTiles = ({
+  overview,
+  checks,
+  pending,
+}: {
+  overview: Answered<Schemas['WatcherOverview']>;
+  checks: CheckList<Check> | null;
+  pending: boolean;
+}): ReactNode => {
+  const count = (status: string): number => checks?.problems.filter((check) => check.status === status).length ?? 0;
   return (
-    <>
-      <Anchor
-        component="button"
-        type="button"
-        aria-expanded={open}
-        onClick={() => setOpen(!open)}
-        style={{ alignSelf: 'flex-start' }}
-      >
-        {text('ui.health.folded', { count: checks.length })}
-      </Anchor>
-      {open && <Listing columns={['check', 'status', 'detail']} rows={checks.map(checkRow)} />}
-    </>
+    <Tiles
+      tiles={[
+        {
+          name: text('ui.overview.health', { item: 'watcher' }),
+          value: tileOf(overview, ({ health: { running, pid } }) => <WatcherState running={running} pid={pid} />),
+        },
+        {
+          name: text('ui.overview.health', { item: 'polled' }),
+          value: tileOf(overview, ({ health: { polled } }) => <LastPoll polled={polled} />),
+        },
+        {
+          name: text('ui.overview.health', { item: 'checks' }),
+          value:
+            checks === null
+              ? unanswered(pending)
+              : text('ui.home.checks', { passed: checks.passed, total: checks.ran }),
+          ...(checks !== null && {
+            detail: text('ui.health.checks', { failed: count('fail'), warned: count('warn') }),
+          }),
+        },
+      ]}
+    />
   );
 };
 
@@ -70,40 +113,6 @@ const GaugeCell = ({ scope, cap: kind, gauge }: { scope: string; cap: 'workers' 
   );
 };
 
-const Tiles = ({
-  overview,
-  setup,
-}: {
-  overview: Answered<Schemas['WatcherOverview']>;
-  setup: Answered<Schemas['SetupChecks']>;
-}): ReactNode => (
-  <SimpleGrid cols={{ base: 1, xs: 3 }}>
-    <Tile tile="watcher">
-      {tileOf(overview, ({ health: { running, pid } }) => (
-        <WatcherState running={running} pid={pid} />
-      ))}
-    </Tile>
-    <Tile tile="polled">
-      {tileOf(overview, ({ health: { polled } }) => (
-        <LastPoll polled={polled} />
-      ))}
-    </Tile>
-    <Tile tile="checks">
-      {tileOf(setup, ({ checks }) => {
-        const count = (status: string): number => checks.filter((check) => check.status === status).length;
-        return (
-          <>
-            {text('ui.health.checks', { failed: count('fail'), warned: count('warn') })}
-            <Text size="sm" c="dimmed">
-              {text('ui.health.total', { total: checks.length })}
-            </Text>
-          </>
-        );
-      })}
-    </Tile>
-  </SimpleGrid>
-);
-
 const Limits = ({ overview }: { overview: Schemas['WatcherOverview'] }): ReactNode => (
   <Listing
     columns={['scope', 'workers', 'open_pulls']}
@@ -112,7 +121,7 @@ const Limits = ({ overview }: { overview: Schemas['WatcherOverview'] }): ReactNo
       scope,
       scope,
       <GaugeCell scope={scope} cap="workers" gauge={workers} />,
-      pulls === null ? '' : <GaugeCell scope={scope} cap="pulls" gauge={pulls} />,
+      pulls === null ? text('ui.tasks.none') : <GaugeCell scope={scope} cap="pulls" gauge={pulls} />,
     ])}
   />
 );
@@ -133,32 +142,55 @@ const Held = ({ byReason }: { byReason: Schemas['Flow']['heldByReason'] }): Reac
   />
 );
 
+// Every check, the failed and warning ones first, with the passed ones and the advice folded.
+const AllChecks = ({ checks: { shown, folded } }: { checks: CheckList<Check> }): ReactNode => (
+  <Section title={text('ui.health.section', { section: 'checks' })}>
+    <Listing columns={['check', 'status', 'detail']} empty={text('ui.empty')} rows={checkRows(shown)} />
+    {folded.length > 0 && (
+      <details>
+        <summary>{text('ui.health.folded', { count: folded.length })}</summary>
+        <Listing columns={['check', 'status', 'detail']} rows={checkRows(folded)} />
+      </details>
+    )}
+  </Section>
+);
+
 /**
- * The watcher's health: tiles of the watcher, its last poll and the checks of `cedarloom doctor`; the failed and warning
- * checks; each scope's limits as meters against their caps; the held starts of the last 7 days by reason; then every
- * check, with the passed ones and advice folded. Each read shows as soon as it answers.
+ * The watcher's health: tiles of the watcher, its last poll and the checks that pass; the failed and warning checks;
+ * each scope's limits as meters against their caps from `cedarloom overview`; the held starts of the last 7 days by the
+ * class of their reason; then every check, the passed ones and the advice folded, and where the cedarloom plugin lives.
+ * The checks are the app's own and those of `cedarloom doctor`, each shown once it answers, so the app's show without
+ * the command. Each read loads on its own.
  */
 export const Health = ({ client }: { client: Api }): ReactNode => {
   const overview = useAnswer(() => client.GET('/api/overview'), REFRESH_MS);
+  const doctor = useAnswer(() => client.GET('/api/doctor'));
   const setup = useAnswer(() => client.GET('/api/setup'));
   const flow = useAnswer(() => client.GET('/api/flow', { params: { query: { since: '7d' } } }));
-  const checks = dataOf(setup);
+  const app = dataOf(doctor.answered);
+  const cli = dataOf(setup.answered);
+  const checks = checksOf(app, cli);
   return (
     <Stack gap="xl">
-      <Tiles overview={overview} setup={setup} />
+      <HealthTiles
+        overview={overview.answered}
+        checks={checks}
+        pending={doctor.answered === null || setup.answered === null}
+      />
       <Section title={text('ui.health.section', { section: 'problems' })}>
-        <Shown answered={setup}>
-          {({ checks: all }) => (
-            <Listing
-              columns={['check', 'status', 'detail']}
-              empty={text('ui.empty')}
-              rows={checkGroups(all).problems.map(checkRow)}
-            />
-          )}
+        {/* Each read's loader, or why it failed; the checks of those that answered show below. */}
+        <Shown {...doctor}>{() => null}</Shown>
+        <Shown {...setup} reads="checks">
+          {() => null}
         </Shown>
+        {checks !== null && checks.problems.length > 0 ? (
+          <Listing columns={['check', 'status', 'detail']} rows={checkRows(checks.problems)} />
+        ) : (
+          app !== null && cli !== null && <Empty>{text('ui.health.none')}</Empty>
+        )}
       </Section>
       <Section title={text('ui.health.section', { section: 'limits' })}>
-        <Shown answered={overview}>
+        <Shown {...overview} reads="pulls">
           {(watched) => (
             <WithFindings findings={watched.findings}>
               <Limits overview={watched} />
@@ -167,20 +199,12 @@ export const Health = ({ client }: { client: Api }): ReactNode => {
         </Shown>
       </Section>
       <Section title={text('ui.health.section', { section: 'held' })}>
-        <Shown answered={flow}>{({ heldByReason }) => <Held byReason={heldByReason} />}</Shown>
+        <Shown {...flow}>{({ heldByReason }) => <Held byReason={heldByReason} />}</Shown>
       </Section>
-      {checks !== null && <AllChecks checks={checks.checks} />}
+      {checks !== null && <AllChecks checks={checks} />}
+      <Text>
+        {text('ui.doctor.plugin')} <Anchor href={PLUGIN}>{PLUGIN}</Anchor>
+      </Text>
     </Stack>
-  );
-};
-
-// Every check, the failed and warning ones first, with the passed ones and advice folded.
-const AllChecks = ({ checks }: { checks: readonly Check[] }): ReactNode => {
-  const { shown, folded } = checkGroups(checks);
-  return (
-    <Section title={text('ui.health.section', { section: 'checks' })}>
-      {shown.length > 0 && <Listing columns={['check', 'status', 'detail']} rows={shown.map(checkRow)} />}
-      <Folded checks={folded} />
-    </Section>
   );
 };

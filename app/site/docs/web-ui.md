@@ -13,27 +13,38 @@ npx @cedarloom/app
 
 ## The cedarloom command
 
-Every view but Changes, Bench and Doctor reads the output of the [`cedarloom` command](https://cedarloom.github.io/cedarloom/cli) 0.32.0 or later, with `gh`, on this machine. Without the command, these views say how to install it:
+Every view but Changes and Bench reads the output of the [`cedarloom` command](https://cedarloom.github.io/cedarloom/cli) 0.32.0 or later, with `gh`, on this machine; Bench reads only whether its feature is on, from `cedarloom` 0.37.0 or later. Without the command, these views say how to install it, and Health shows only the app's own checks:
 
 ```bash
 npm install --global @cedarloom/cli
 ```
 
-The app imports no plugin code, and these views change no file of the project. Three kinds of buttons run commands: To top and To bottom in Queue, Add to bench on a task, and the watcher buttons in Shortcuts.
+The reads that take seconds, most of them crawling GitHub (`config compare`, `todo`, `status`, `watch list`, `overview` and `doctor`), answer at once from the app's memory once they have been read, with how old that answer is, and the app starts each read again at most once a minute.
+
+The app imports no plugin code, and these views change no file of the project. Four kinds of buttons run commands: To top and To bottom in Queue, Add to bench on a task, the watcher buttons in Shortcuts, and Enable where a view's feature is off, which changes your user config.
 
 ## Filter
 
 The Filter under the navigation narrows Home (all but its attention list), Board, Queue, Tasks, Cost, Flow and Owner steps to the organizations and repositories you choose. With none chosen, they show everything.
 
-- It offers the repositories of what the current view holds, with the count of items of each where the view counts them.
+- It offers the repositories the watcher polls and their organizations on every view, as soon as the app opens, and any other the current view holds. Once the view's items arrive, each shows how many it has, where the view counts them.
 - While it is on, a note above the view says what the counts cover. Clear filter shows everything again.
 - The choice stays in the address, so a link shares it. The next page you open without one starts from your last choice.
 - Cost and Flow pass it to `cedarloom measures` as `--repo` or `--owner`, so their figures per period cover only those repositories. While no filter is on, Cost counts the tasks of each repository that ended in the window; with one on, and always on Flow, the repositories go without a count.
 - Changes and Bench say the filter does not apply to them: a change names no repository, and a bench task names one only when it came from an issue.
 
+## Reads
+
+- A read that fails says why, with Try again, which reads again in place.
+- An answer from the app's memory stays when the read after it fails, with a note that says why and no Try again, since the app starts that read again at most once a minute. Until a first answer arrives, a failed read stands for that minute, so Try again within it shows the same failure.
+- When a read of Home, Board, Owner steps, Health or Shortcuts runs longer than two seconds, a line beside its loader says what it reads, such as pull requests from GitHub.
+- The views that read again every minute wait while their browser tab is hidden, and read at once when it shows again after a minute or more.
+
 ## Views
 
-The views follow the app's navigation: Work, then Setup.
+The views follow the app's navigation: Work, Monitor, then Setup.
+
+A chart has its legend above it and a tooltip with each series' value under the pointer. Tab to a chart, then use the arrow keys, Home and End to step through its periods or points; Escape closes the tooltip.
 
 ### Home
 
@@ -74,7 +85,7 @@ Narrow the Board, or any view the Filter covers, to the repositories you care ab
 
 Decide what the watcher starts next.
 
-From `cedarloom queue`: what starts next from every source, in start order. To top and To bottom move an entry of your local queue with `cedarloom queue move`.
+From `cedarloom queue`: what starts next from every source, in start order. To top and To bottom move an entry of your local queue with `cedarloom queue move`; both are off while the local queue holds one entry.
 
 ### Changes
 
@@ -97,25 +108,26 @@ Read what a change did before you undo it.
 
 Compare how the watcher's tasks went, by model and period.
 
-![Tasks: finished and running tasks with outcome, score, time to merge, rounds and tokens; one failed, one closed, one waiting for you.](/img/screenshots/tasks-light.png#gh-light-mode-only)![Tasks: finished and running tasks with outcome, score, time to merge, rounds and tokens; one failed, one closed, one waiting for you.](/img/screenshots/tasks-dark.png#gh-dark-mode-only)
+![Tasks: tiles with the count, median score, first-time green rate and median tokens per merged change, the weekly trends, then finished and running tasks with outcome, score, time to merge, rounds and tokens; one failed, one closed, one waiting for you.](/img/screenshots/tasks-light.png#gh-light-mode-only)![Tasks: tiles with the count, median score, first-time green rate and median tokens per merged change, the weekly trends, then finished and running tasks with outcome, score, time to merge, rounds and tokens; one failed, one closed, one waiting for you.](/img/screenshots/tasks-dark.png#gh-dark-mode-only)
 
-From `cedarloom tasks`, read once when the view opens: finished and running tasks with score, outcome, time to merge, rounds and tokens, sorted and filtered by model and period. Charts show the score, the first-time green rate and the tokens per merged change per week.
+From `cedarloom tasks`, read once when the view opens. Four tiles open the view: the shown tasks with how many merged and failed, their median score, their first-time green rate and their median tokens per merged change. Charts below them show the score, the first-time green rate and the tokens per merged change per week. Then the finished and running tasks with score, outcome, time to merge, rounds and tokens, sorted and filtered by model and period.
 
 See where one task spent its time and tokens.
 
 ![One task opened on its timeline: build, review, a fix after red CI, CI again and merge.](/img/screenshots/task-light.png#gh-light-mode-only)![One task opened on its timeline: build, review, a fix after red CI, CI again and merge.](/img/screenshots/task-dark.png#gh-dark-mode-only)
 
-A task opens its phases with their time and tokens, and links its issue and pull request. A task of an issue has an Add to bench button, which runs `cedarloom bench add`.
+A task opens its phases with their time and tokens, and links its issue and pull request. Its Scores tab sets each phase's time beside its typical time, the median over the finished tasks of the same repository that spent time in it, and marks a phase that took over twice as long. The time waiting for you shows apart, as your time, not the agents'. A task of an issue has an Add to bench button, which runs `cedarloom bench add`.
 
 ### Cost
 
 Track what each merged change costs in tokens.
 
-![Cost: tokens per merged change per day and host over the last 7 days.](/img/screenshots/cost-light.png#gh-light-mode-only)![Cost: tokens per merged change per day and host over the last 7 days.](/img/screenshots/cost-dark.png#gh-dark-mode-only)
+![Cost: tiles with the tokens, merged changes, tokens per merged change and first-try rate of the last 7 days, then tokens per merged change per day and host.](/img/screenshots/cost-light.png#gh-light-mode-only)![Cost: tiles with the tokens, merged changes, tokens per merged change and first-try rate of the last 7 days, then tokens per merged change per day and host.](/img/screenshots/cost-dark.png#gh-dark-mode-only)
 
-From `cedarloom measures`, for the last 7, 30 or 90 days, per day or week:
+From `cedarloom measures`, for the last 7, 30 or 90 days, per day or week (the 90 days start per week):
 
-- A chart and a table by period: merges, first-try rate, tokens per merged change with each host's share, and failed and repeated tool calls. A period opens its jobs, most tokens first.
+- Four tiles for the window: its tokens, its merged changes, the tokens per merged change and the first-try rate. While a job's tokens are unread, both token tiles show none.
+- A chart and a table by period, newest first: merges, first-try rate, tokens per merged change with each host's share, and failed and repeated tool calls. Periods without a merge or a job fold behind Show empty periods. A period opens its jobs under its row, most tokens first.
 - Below: tokens per merged change per model (from `cedarloom tasks`), tokens per job kind, and the 20 merged changes with the most tokens.
 
 ### Flow
@@ -128,7 +140,8 @@ From `cedarloom measures` and `tasks`, for the last 7, 30 or 90 days:
 
 - The median hours from claim to pull request, pull request to your first step, that step to merge, and claim to merge.
 - Your touches per merged change.
-- Charts per UTC day: pull requests opened against those merged, and the jobs that ended by kind (build, fix, follow-up and conflict).
+- Charts per UTC day, per week over 90 days, from the window's first day with activity: pull requests opened against those merged, and the jobs that ended by kind (build, fix, follow-up and conflict).
+- The days with activity, newest first.
 
 ### Bench
 
@@ -142,6 +155,8 @@ The runs `cedarloom bench run` recorded in `bench.jsonl` in CedarLoom's state fo
 - A chart plots each configuration on two axes you choose from pass@k, pass^k, tokens per solved task and wall time.
 - A matrix of tasks by configurations (host, model, effort, harness variant and CedarLoom version) gives each cell's solved runs, pass@k, pass^k, tokens per solved task and wall time. A table gives the totals per configuration, its solve rate and 95% interval among them.
 
+While `features.bench` is off, a notice says so, what the bench does and that its runs spend this machine's usage. Enable shows the change, `features.bench` set to true in your user config, and makes it once you confirm: `cedarloom config set --scope user features.bench true`, whose loader checks the result before it writes, then `cedarloom poll`. A refused change shows the reason `cedarloom` gave. Where a local or project config turns the feature off, the notice names it and offers no change.
+
 ### Owner steps
 
 Clear the steps only you can take.
@@ -150,31 +165,17 @@ From `cedarloom todo`: each step with its command or page, and `cedarloom todo -
 
 ### Health
 
-See whether the watcher runs, how full each scope is and which checks fail.
+See whether the watcher runs, where it hits its limits and which checks fail.
 
-From `cedarloom overview`, `doctor` and `measures`, each shown as soon as it answers:
+![Health: the watcher, its last poll and the checks that pass, then each scope's workers and open pull requests against their caps and the held starts by reason.](/img/screenshots/health-light.png#gh-light-mode-only)![Health: the watcher, its last poll and the checks that pass, then each scope's workers and open pull requests against their caps and the held starts by reason.](/img/screenshots/health-dark.png#gh-dark-mode-only)
 
-- Tiles: the watcher, its last poll and the count of failed and warning checks.
-- The failed checks, then those with a warning.
-- Each scope's workers and open pull requests against their caps, as meters that turn amber once full. A worker without a pull request yet counts as open.
-- The starts the watcher held in the last 7 days, by the class of their reason, most first.
-- All checks, with the passed ones and advice folded behind a link.
+At `/health`, where the old addresses `/doctor` and `/setup` lead, each read shown as soon as it answers: tiles for the watcher, its last poll and how many checks pass, with the count of failed and warning checks, then the failed checks and those with a warning. The checks are the app's own, of Node.js and of the project's Git repository, and those of `cedarloom doctor`: the plugin, gh, the accounts, free disk, the machine config, the rulesets and the watcher. A failed check says what to do, such as to update Node.js.
 
-The overview is read again every minute; the checks and held starts when the view opens.
+From `cedarloom overview`, read again every minute: each scope's workers and open pull requests against their caps, as meters that turn amber once full. A worker without a pull request yet counts as open.
 
-### Doctor
+From `cedarloom measures`: the starts the watcher held in the last 7 days, by the class of their reason, most first.
 
-Check that the app can read your project.
-
-![The Doctor view: the checks Node.js and Project, each Passed, then the link to the cedarloom plugin.](/img/screenshots/doctor-light.png#gh-light-mode-only)![The Doctor view: the checks Node.js and Project, each Passed, then the link to the cedarloom plugin.](/img/screenshots/doctor-dark.png#gh-dark-mode-only)
-
-At `/doctor`: the checks of Node.js and of the project's Git repository, then a link to the cedarloom plugin. A failed check says what to do, such as to update Node.js.
-
-### Setup
-
-Find what blocks CedarLoom on this machine.
-
-From `cedarloom doctor`: the checks of the plugin, gh, the accounts, free disk, the machine config, the rulesets and the watcher.
+Then every check, with the passed ones and the advice folded, and a link to the cedarloom plugin.
 
 ### Config
 
@@ -192,7 +193,7 @@ From `cedarloom config show`: the model, host, effort and config layer of each r
 
 Wake, pause or resume the watcher without a terminal.
 
-The usage report, the watcher's status and last log lines, `cedarloom list`, and your open pull requests labeled `needs-owner`. Its buttons run `cedarloom poll`, and `cedarloom pause` or `resume` for a repository, which change only the watcher on this machine.
+The usage report, the watcher's status, its last log lines and `cedarloom list`, each loaded on its own, the repositories of `cedarloom watch list`, each Paused or Active, and your open pull requests labeled `needs-owner`. Its buttons run `cedarloom poll`, and for each repository the one that changes its state, `cedarloom pause` or `resume`, and both while the read of the repositories failed, so their state may be out of date; these change only the watcher on this machine.
 
 ## Options
 

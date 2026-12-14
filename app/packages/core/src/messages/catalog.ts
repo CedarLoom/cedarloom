@@ -37,7 +37,9 @@ export const MESSAGE_IDS = [
   'command.missing',
   'command.partial',
   'command.shape',
+  'command.stopped',
   'command.unreadable',
+  'config.refused',
   'node.version-unsupported',
   'plan.file-changed',
   'plan.folder-denied',
@@ -109,7 +111,9 @@ export interface MessagePlaceholders {
   'command.missing': 'command';
   'command.partial': 'command' | 'exitCode';
   'command.shape': 'app' | 'command' | 'field' | 'program' | 'version';
+  'command.stopped': 'command';
   'command.unreadable': 'command';
+  'config.refused': 'key' | 'reason';
   'node.version-unsupported': 'found' | 'required';
   'plan.file-changed': 'path';
   'plan.folder-denied': 'denied' | 'path';

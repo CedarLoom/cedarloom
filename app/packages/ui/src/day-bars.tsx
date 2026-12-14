@@ -1,132 +1,113 @@
-import { Group, Text } from '@mantine/core';
 import type { ReactNode } from 'react';
-import { ChartCard } from './chart-card.tsx';
+import { ChartFrame, type Place } from './chart-frame.tsx';
+import { ticks } from './chart-ticks.ts';
+import { text } from './message.ts';
+import { numberText } from './task-format.ts';
+import { mondayOf } from './task-measures.ts';
 
 /** A series of counts: its name, its color and its count on each day. */
 export type Series = { name: string; color: string; counts: readonly number[] };
 
-const WIDTH = 480;
-const BASE = 148;
-const TOP = 20;
-// The least room a day label takes, so labels skip days rather than overlap.
-const LABEL = 44;
+// The widest a band's bars get, so a few days do not draw slabs.
+const WIDEST = 48;
 
-// Each series by its color and name, so no series is told by color alone.
-const Legend = ({ series }: { series: readonly Series[] }): ReactNode => (
-  <Group gap="md">
-    {series.map(({ name, color }) => (
-      <Group key={name} gap={6} wrap="nowrap">
-        <svg width={10} height={10} aria-hidden>
-          <rect width={10} height={10} rx={2} fill={color} />
-        </svg>
-        <Text size="sm">{name}</Text>
-      </Group>
-    ))}
-  </Group>
-);
+// The days' counts summed per week, each week by its Monday.
+const weeksOf = (days: readonly string[], series: readonly Series[]): { bands: string[]; series: Series[] } => {
+  const mondays = days.map(mondayOf);
+  const bands = [...new Set(mondays)];
+  return {
+    bands,
+    series: series.map((one) => ({
+      ...one,
+      counts: bands.map((week) =>
+        mondays.reduce((sum, monday, day) => sum + (monday === week ? (one.counts[day] ?? 0) : 0), 0),
+      ),
+    })),
+  };
+};
 
-type Bar = { name: string; color: string; count: number; x: number; y: number; height: number };
-
-// A day's bars of a count above 0, stacked or side by side from `left`, each `width` wide and `unit` tall per count.
-const barsOf = (
-  series: readonly Series[],
-  counts: readonly number[],
-  { left, width, unit, stacked }: { left: number; width: number; unit: number; stacked: boolean },
-): Bar[] => {
-  let below = BASE;
-  return series.flatMap(({ name, color }, place) => {
-    const count = counts[place] ?? 0;
-    if (count === 0) return [];
-    const y = (stacked ? below : BASE) - count * unit;
-    below = y;
-    return [{ name, color, count, x: stacked ? left : left + place * width, y, height: count * unit }];
+// Each band's bars of a count above 0, stacked or side by side.
+const Bars = ({
+  place: { xOf, band: room, yOf },
+  bands,
+  counts,
+  series,
+  stacked,
+}: {
+  place: Place;
+  bands: readonly string[];
+  counts: readonly (readonly number[])[];
+  series: readonly Series[];
+  stacked: boolean;
+}): ReactNode => {
+  const wide = Math.min(room * 0.7, WIDEST);
+  const width = stacked ? wide : wide / series.length;
+  return counts.map((band, index) => {
+    // The top of the bars stacked so far.
+    let below = 0;
+    return (
+      <g key={bands[index]}>
+        {series.map(({ name, color }, place) => {
+          const count = band[place] ?? 0;
+          if (count === 0) return null;
+          const from = stacked ? below : 0;
+          below = from + count;
+          return (
+            <rect
+              key={name}
+              x={xOf(index) - wide / 2 + (stacked ? 0 : place * width)}
+              y={yOf(from + count)}
+              width={width}
+              height={yOf(from) - yOf(from + count)}
+              fill={color}
+              stroke="var(--cl-page)"
+              strokeWidth={Math.min(1, width / 4)}
+            />
+          );
+        })}
+      </g>
+    );
   });
 };
 
-// A day's bars, and its label under `middle` when `named`.
-const Day = ({
-  day,
-  bars,
-  width,
-  middle,
-  named,
-}: {
-  day: string;
-  bars: readonly Bar[];
-  width: number;
-  middle: number;
-  named: boolean;
-}): ReactNode => (
-  <g>
-    {bars.map(({ name, color, count, x, y, height }) => (
-      <rect
-        key={name}
-        x={x}
-        y={y}
-        width={width}
-        height={height}
-        fill={color}
-        stroke="var(--cl-page)"
-        strokeWidth={Math.min(1, width / 4)}
-      >
-        <title>{`${day}: ${name} ${String(count)}`}</title>
-      </rect>
-    ))}
-    {named && (
-      <text x={middle} y={166} fontSize={11} textAnchor="middle" fill="var(--mantine-color-dimmed)">
-        {day.slice(5)}
-      </text>
-    )}
-  </g>
-);
-
 /**
- * A bar per day and series, stacked or side by side, under the legend; the table beside it holds every count, so the
- * chart is named only.
+ * A bar per day and series, stacked or side by side, or per week when `weekly`, in the chart frame; each band's tooltip
+ * names every series' count.
  */
 export const DayBars = ({
   label,
   days,
-  series,
+  series: daily,
   stacked,
+  weekly,
 }: {
   label: string;
   days: readonly string[];
   series: readonly Series[];
   stacked: boolean;
+  weekly: boolean;
 }): ReactNode => {
-  const step = (WIDTH - 16) / Math.max(days.length, 1);
-  const band = step * 0.7;
-  const counts = days.map((_, day) => series.map((one) => one.counts[day] ?? 0));
-  const top = Math.max(1, ...counts.map((day) => (stacked ? day.reduce((sum, n) => sum + n, 0) : Math.max(...day))));
-  const every = Math.ceil(LABEL / step);
-  const width = stacked ? band : band / series.length;
-  const unit = (BASE - TOP) / top;
+  const { bands, series } = weekly ? weeksOf(days, daily) : { bands: days, series: daily };
+  const counts = bands.map((_, index) => series.map((one) => one.counts[index] ?? 0));
+  // Each band's height: its counts' sum when stacked, else its largest count.
+  const heights = counts.map((band) => (stacked ? band.reduce((sum, n) => sum + n, 0) : Math.max(0, ...band)));
   return (
-    <ChartCard>
-      <Legend series={series} />
-      <svg viewBox={`0 0 ${String(WIDTH)} 172`} role="img" aria-label={label}>
-        <text x={0} y={12} fontSize={11} fill="var(--mantine-color-dimmed)">
-          {String(top)}
-        </text>
-        <line x1={0} x2={WIDTH} y1={TOP} y2={TOP} stroke="var(--mantine-color-default-border)" strokeDasharray="2 4" />
-        {days.map((day, index) => (
-          <Day
-            key={day}
-            day={day}
-            bars={barsOf(series, counts[index] ?? [], {
-              left: 8 + index * step + (step - band) / 2,
-              width,
-              unit,
-              stacked,
-            })}
-            width={width}
-            middle={8 + index * step + step / 2}
-            named={(days.length - 1 - index) % every === 0}
-          />
-        ))}
-        <line x1={0} x2={WIDTH} y1={BASE} y2={BASE} stroke="var(--mantine-color-default-border)" />
-      </svg>
-    </ChartCard>
+    <ChartFrame
+      label={label}
+      legend={series}
+      x={{ bands: bands.map((band) => band.slice(5)) }}
+      y={{ ticks: ticks(Math.max(0, ...heights), true), text: numberText }}
+      tips={bands.map((band, index) => ({
+        title: weekly ? text('ui.chart.week', { week: band }) : band,
+        x: index,
+        y: heights[index] ?? 0,
+        values: series.map(({ name, color }, place) => ({
+          name,
+          color,
+          value: numberText(counts[index]?.[place] ?? 0),
+        })),
+      }))}
+      marks={(place) => <Bars place={place} bands={bands} counts={counts} series={series} stacked={stacked} />}
+    />
   );
 };

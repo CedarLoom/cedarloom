@@ -9,7 +9,7 @@ import { Scoped } from './repo-scope.tsx';
 import { ShowAll } from './show-all.tsx';
 import { itemOf } from './starts.tsx';
 import { statusText, TaskDetail } from './task.tsx';
-import { durationText, numberText, tokensText } from './task-format.ts';
+import { durationText, numberText, percentText, tokensText } from './task-format.ts';
 import { StatusBadge } from './badge.tsx';
 import { When } from './when.tsx';
 import {
@@ -26,9 +26,11 @@ import {
   statusOf,
   sorted,
   type Task,
+  tasksTiles,
   tokensOf,
   weekly,
 } from './task-measures.ts';
+import { Tiles } from './tiles.tsx';
 import { Trends } from './trends.tsx';
 
 // A task's key: a task names its repository and its issue or pull request, else it is a job's of its own with its start.
@@ -83,6 +85,25 @@ const Filters = ({
   </Group>
 );
 
+// The key numbers of the shown tasks.
+const TaskTiles = ({ tasks }: { tasks: readonly Task[] }): ReactNode => {
+  const { count, merged, failed, score, green, tokens } = tasksTiles(tasks);
+  return (
+    <Tiles
+      tiles={[
+        {
+          name: text('ui.tasks.tile', { tile: 'count' }),
+          value: String(count),
+          detail: text('ui.tasks.counted', { merged: String(merged), failed: String(failed) }),
+        },
+        { name: text('ui.tasks.tile', { tile: 'score' }), value: numberText(score) },
+        { name: text('ui.tasks.tile', { tile: 'green' }), value: percentText(green) },
+        { name: text('ui.tasks.tile', { tile: 'tokens' }), value: tokensText(tokens) },
+      ]}
+    />
+  );
+};
+
 // A task's row: its button opens it, and takes the focus when the task was the one left for the list.
 const taskRow = (task: Task, open: (key: string) => void, left: string | null): [string, ...ReactNode[]] => {
   const key = keyOf(task);
@@ -117,7 +138,7 @@ const Dashboard = ({ tasks, client }: { tasks: Task[]; client: Api }): ReactNode
       setLeft(open);
       setOpen(null);
     };
-    return <TaskDetail task={opened} now={now} back={back} client={client} />;
+    return <TaskDetail task={opened} tasks={tasks} now={now} back={back} client={client} />;
   }
   const listed = filtered(tasks, shown, now);
   const ordered = sorted(listed, shown.order);
@@ -125,6 +146,8 @@ const Dashboard = ({ tasks, client }: { tasks: Task[]; client: Api }): ReactNode
   const leftAt = ordered.findIndex((task) => keyOf(task) === left);
   return (
     <Stack>
+      <TaskTiles tasks={listed} />
+      <Trends weeks={weekly(listed)} />
       <Filters
         tasks={tasks}
         shown={shown}
@@ -144,14 +167,13 @@ const Dashboard = ({ tasks, client }: { tasks: Task[]; client: Api }): ReactNode
           />
         )}
       </ShowAll>
-      <Trends weeks={weekly(listed)} />
     </Stack>
   );
 };
 
 /**
- * The watcher's tasks from one read of `cedarloom tasks --json`, which reads only local files: filters, order, a task's phases
- * and the weekly trends work on that read, without another request.
+ * The watcher's tasks from one read of `cedarloom tasks --json`, which reads only local files: the key numbers and weekly trends
+ * of the shown tasks, filters, order and a task's phases against their typical times work on that read, without another request.
  */
 export const Tasks = ({ client }: { client: Api }): ReactNode => (
   <Load request={() => client.GET('/api/tasks')}>

@@ -224,8 +224,16 @@ msgid "command.shape"
 msgstr "{command} printed {field} in a form cedarloom-app {app} cannot read, with {program} {version} installed. Update the older of the two, then load this page again; if both are the latest, report it at https://github.com/CedarLoom/app/issues."
 
 #. js-lingui-explicit-id
+msgid "command.stopped"
+msgstr "{command} was stopped before it ended: it ran past its time limit, printed past its output limit or received a signal. Run it in a terminal to see why."
+
+#. js-lingui-explicit-id
 msgid "command.partial"
 msgstr "{command} stopped with exit code {exitCode} after a warning, so parts of this view may be missing. Run it in a terminal to see the warning."
+
+#. js-lingui-explicit-id
+msgid "config.refused"
+msgstr "cedarloom config set did not turn on {key}: {reason}"
 
 #. js-lingui-explicit-id
 msgid "bench.unreadable"

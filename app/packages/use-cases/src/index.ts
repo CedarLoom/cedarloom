@@ -7,6 +7,8 @@ export {
   capTask,
   configCompare,
   costReport,
+  featureEnable,
+  featureStates,
   flow,
   needsOwner,
   ownerSteps,
@@ -17,7 +19,7 @@ export {
   watchedRepos,
   watcherCommand,
   watcherOverview,
-  watcherShortcuts,
+  watcherState,
 } from './cedarloom.ts';
 export { type Exec, type Executed, execIn } from './command-runner.ts';
 export { type DoctorRequest, doctor } from './doctor.ts';

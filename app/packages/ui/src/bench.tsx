@@ -16,22 +16,17 @@ import {
   totalsOf,
   type Unseparated,
 } from './bench-measures.ts';
-import { ChartCard } from './chart-card.tsx';
 import { hostColor } from './chart-color.ts';
+import { ChartFrame, type Ticks } from './chart-frame.tsx';
+import { ticks } from './chart-ticks.ts';
 import { Choice } from './choice.tsx';
 import { CopyLine } from './copy-line.tsx';
+import { FeatureNotice } from './feature-notice.tsx';
 import { Empty, Listing } from './listing.tsx';
 import { Load } from './load.tsx';
 import { text } from './message.ts';
 import { Section } from './section.tsx';
 import { durationText, percentText, tokensText } from './task-format.ts';
-
-const WIDTH = 640;
-const HEIGHT = 280;
-const LEFT = 16;
-const RIGHT = 16;
-const TOP = 24;
-const BOTTOM = 40;
 
 // A value on an axis: the pass rates as shares, tokens compact, wall time in minutes or hours.
 const axisText = (axis: Axis, value: number | null): string => {
@@ -99,9 +94,18 @@ const Picks = ({ totals }: { totals: readonly Total[] }): ReactNode => {
   );
 };
 
-// The top of an axis: a rate reaches 1, tokens and time the largest value.
-const topOf = (axis: Axis, values: readonly number[]): number =>
-  axis === 'passAtK' || axis === 'passHatK' ? 1 : Math.max(1, ...values);
+// An axis from 0: a rate reaches 1, tokens the largest value, wall time the largest in whole minutes, or hours from one.
+const ticksFor = (axis: Axis, values: readonly number[]): Ticks => {
+  const named = (value: number): string => axisText(axis, value);
+  const top = Math.max(0, ...values);
+  if (axis === 'passAtK' || axis === 'passHatK') return { ticks: ticks(1), text: named };
+  if (axis === 'wallMs') {
+    // durationText shows an hour or more in hours.
+    const unit = top >= 3_600_000 ? 3_600_000 : 60_000;
+    return { ticks: ticks(top / unit, unit === 60_000).map((count) => count * unit), text: named };
+  }
+  return { ticks: ticks(top), text: named };
+};
 
 /** A configuration's mark: its host's color, and its shape (0 the circle, then POLYGONS) among its host's configurations. */
 type Look = { color: string; shape: number };
@@ -159,51 +163,56 @@ const looksOf = (totals: readonly Total[]): Looked[] => {
 
 type Point = Looked & { x: number; y: number };
 
-// The points on the axes x and y, each axis from 0 to its top, marked as the legend names them; the totals table holds
-// every value, so the chart is named only.
-const Plot = ({ points, x, y }: { points: Point[]; x: Axis; y: Axis }): ReactNode => {
-  const xTop = topOf(
-    x,
-    points.map((point) => point.x),
-  );
-  const yTop = topOf(
-    y,
-    points.map((point) => point.y),
-  );
+// A configuration's mark at the size of a legend swatch.
+const swatchOf = ({ look }: Looked): ReactNode => (
+  <svg width={14} height={14} aria-hidden style={{ flex: 'none' }}>
+    <Mark x={7} y={7} r={5} look={look} />
+  </svg>
+);
+
+// The points on the axes x and y, marked as the legend names them; each point's tooltip names its values.
+const Plot = ({
+  points,
+  looked,
+  x,
+  y,
+}: {
+  points: Point[];
+  looked: readonly Looked[];
+  x: Axis;
+  y: Axis;
+}): ReactNode => {
   const [xName, yName] = [text('ui.bench.axis', { axis: x }), text('ui.bench.axis', { axis: y })];
-  const base = HEIGHT - BOTTOM;
-  const border = 'var(--mantine-color-default-border)';
-  const dimmed = 'var(--mantine-color-dimmed)';
   return (
-    <svg
-      viewBox={`0 0 ${String(WIDTH)} ${String(HEIGHT)}`}
-      role="img"
-      aria-label={text('ui.bench.chart', { x: xName, y: yName })}
-    >
-      <text x={LEFT} y={12} fontSize={11} fill={dimmed}>
-        {`${yName}: ${axisText(y, yTop)}`}
-      </text>
-      <line x1={LEFT} x2={LEFT} y1={TOP} y2={base} stroke={border} />
-      <line x1={LEFT} x2={WIDTH - RIGHT} y1={base} y2={base} stroke={border} />
-      <line x1={LEFT} x2={WIDTH - RIGHT} y1={TOP} y2={TOP} stroke={border} strokeDasharray="2 4" />
-      <text x={WIDTH - RIGHT} y={base + 16} fontSize={11} textAnchor="end" fill={dimmed}>
-        {`${xName}: ${axisText(x, xTop)}`}
-      </text>
-      <text x={LEFT} y={base + 16} fontSize={11} fill={dimmed}>
-        {axisText(x, 0)}
-      </text>
-      {points.map((point) => (
-        <Mark
-          key={point.key}
-          x={LEFT + (point.x / xTop) * (WIDTH - LEFT - RIGHT)}
-          y={TOP + (1 - point.y / yTop) * (base - TOP)}
-          r={6}
-          look={point.look}
-        >
-          <title>{`${point.label}: ${axisText(x, point.x)}, ${axisText(y, point.y)}`}</title>
-        </Mark>
-      ))}
-    </svg>
+    <ChartFrame
+      label={text('ui.bench.chart', { x: xName, y: yName })}
+      legend={looked.map((total) => ({ name: total.label, color: total.look.color, swatch: swatchOf(total) }))}
+      legendLabel={text('ui.bench.legend')}
+      x={ticksFor(
+        x,
+        points.map(({ x: at }) => at),
+      )}
+      y={ticksFor(
+        y,
+        points.map(({ y: at }) => at),
+      )}
+      tips={points.map((point) => {
+        const { color } = point.look;
+        const swatch = swatchOf(point);
+        return {
+          title: point.label,
+          x: point.x,
+          y: point.y,
+          values: [
+            { name: xName, color, swatch, value: axisText(x, point.x) },
+            { name: yName, color, swatch, value: axisText(y, point.y) },
+          ],
+        };
+      })}
+      marks={({ xOf, yOf }) =>
+        points.map((point) => <Mark key={point.key} x={xOf(point.x)} y={yOf(point.y)} r={6} look={point.look} />)
+      }
+    />
   );
 };
 
@@ -226,19 +235,7 @@ const Chart = ({ totals }: { totals: readonly Total[] }): ReactNode => {
           />
         ))}
       </Group>
-      <ChartCard>
-        <Plot points={pointsOf(looked, x, y)} x={x} y={y} />
-        <Group gap="md" component="ul" aria-label={text('ui.bench.legend')} m={0} p={0} style={{ listStyle: 'none' }}>
-          {looked.map(({ key, label, look }) => (
-            <Group key={key} gap={6} component="li">
-              <svg width={14} height={14} aria-hidden>
-                <Mark x={7} y={7} r={5} look={look} />
-              </svg>
-              <Text size="sm">{label}</Text>
-            </Group>
-          ))}
-        </Group>
-      </ChartCard>
+      <Plot points={pointsOf(looked, x, y)} looked={looked} x={x} y={y} />
     </Section>
   );
 };
@@ -367,16 +364,19 @@ const Suites = ({ runs, latest }: { runs: readonly BenchRun[]; latest: string })
   );
 };
 
-/** The runs `cedarloom bench run` recorded in bench.jsonl, one suite at a time, from one read. */
+/** The runs `cedarloom bench run` recorded in bench.jsonl, one suite at a time, from one read; a notice while the feature is off. */
 export const Bench = ({ client }: { client: Api }): ReactNode => (
-  <Load request={() => client.GET('/api/bench')}>
-    {({ runs }) => {
-      const latest = runs.at(-1);
-      return latest === undefined ? (
-        <Empty below={<CopyLine line="cedarloom bench run" />}>{text('ui.bench.empty')}</Empty>
-      ) : (
-        <Suites runs={runs} latest={latest.suite} />
-      );
-    }}
-  </Load>
+  <>
+    <FeatureNotice client={client} feature="bench" />
+    <Load request={() => client.GET('/api/bench')}>
+      {({ runs }) => {
+        const latest = runs.at(-1);
+        return latest === undefined ? (
+          <Empty below={<CopyLine line="cedarloom bench run" />}>{text('ui.bench.empty')}</Empty>
+        ) : (
+          <Suites runs={runs} latest={latest.suite} />
+        );
+      }}
+    </Load>
+  </>
 );

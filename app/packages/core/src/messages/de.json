@@ -141,10 +141,15 @@
       ["version"],
       ". Aktualisieren Sie das ältere der beiden Programme und laden Sie diese Seite dann neu; sind beide aktuell, melden Sie es unter https://github.com/CedarLoom/app/issues."
     ],
+    "command.stopped": [
+      ["command"],
+      " wurde vor seinem Ende gestoppt: Der Befehl lief über sein Zeitlimit, schrieb über sein Ausgabelimit hinaus oder erhielt ein Signal. Führen Sie den Befehl in einem Terminal aus, um den Grund zu sehen."
+    ],
     "command.unreadable": [
       ["command"],
       " hat eine Ausgabe geschrieben, die diese App nicht lesen kann. Aktualisieren Sie diesen Befehl und laden Sie diese Seite dann neu."
     ],
+    "config.refused": ["cedarloom config set hat ", ["key"], " nicht eingeschaltet: ", ["reason"]],
     "node.version-unsupported": ["Node.js ", ["found"], " läuft; CedarLoom braucht Node.js ", ["required"], "."],
     "plan.file-changed": [
       ["path"],

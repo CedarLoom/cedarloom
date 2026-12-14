@@ -1,5 +1,5 @@
 import { JOB_KINDS, type JobKind, type MeasureWindow } from '@cedarloom/core';
-import { Group, Paper, SimpleGrid, Stack, Text } from '@mantine/core';
+import { Group, SimpleGrid, Stack, Text } from '@mantine/core';
 import { type ReactNode, useState } from 'react';
 import type { Api } from './api.ts';
 import { DayBars } from './day-bars.tsx';
@@ -10,6 +10,7 @@ import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
 import { Section } from './section.tsx';
 import { durationText, numberText } from './task-format.ts';
+import { Tiles } from './tiles.tsx';
 import { WindowPicker } from './window-picker.tsx';
 
 type Flow = components['schemas']['Flow'];
@@ -27,45 +28,41 @@ const KINDS = {
   conflict: { column: 'conflict', color: 'var(--cl-chart-4)' },
 } as const satisfies Record<JobKind, { column: string; color: string }>;
 
-const Tile = ({ tile, value }: { tile: (typeof MEDIANS)[number] | 'touches'; value: string }): ReactNode => (
-  <Paper withBorder radius="md" p="md">
-    <Text size="sm" c="dimmed">
-      {text('ui.flow.tile', { tile })}
-    </Text>
-    <Text size="xl" fw={600}>
-      {value}
-    </Text>
-  </Paper>
-);
-
 type Day = Flow['days'][number];
 
 // A day's counts in the order of the table's columns after the day.
 const countsOf = ({ opened, merged, jobs }: Day): number[] => [opened, merged, ...JOB_KINDS.map((kind) => jobs[kind])];
+const active = (day: Day): boolean => countsOf(day).some((count) => count > 0);
 const rowOf = (day: Day): [string, ...string[]] => [day.day, day.day, ...countsOf(day).map(String)];
 
 // Hours in milliseconds, null for none.
 const hoursMs = (hours: number | null): number | null => (hours === null ? null : hours * 3_600_000);
 
-const Tiles = ({
+const FlowTiles = ({
   medianHours,
   ownerTouchesPerMerge,
 }: Pick<Flow, 'medianHours' | 'ownerTouchesPerMerge'>): ReactNode => (
   <Section title={text('ui.flow.section', { section: 'tiles' })}>
-    <SimpleGrid cols={{ base: 1, xs: 2, md: 5 }}>
-      {MEDIANS.map((median) => (
-        <Tile key={median} tile={median} value={durationText(hoursMs(medianHours[median]))} />
-      ))}
-      <Tile tile="touches" value={numberText(ownerTouchesPerMerge)} />
-    </SimpleGrid>
+    <Tiles
+      tiles={[
+        ...MEDIANS.map((tile) => ({
+          name: text('ui.flow.tile', { tile }),
+          value: durationText(hoursMs(medianHours[tile])),
+        })),
+        { name: text('ui.flow.tile', { tile: 'touches' }), value: numberText(ownerTouchesPerMerge) },
+      ]}
+    />
   </Section>
 );
 
-// A chart of the pull requests opened against those merged, and one of the jobs by kind, per day.
-const Charts = ({ days }: { days: readonly Day[] }): ReactNode => {
+// Pull requests opened against merged, and jobs by kind, from the first active day, per week in a 90-day window.
+const Charts = ({ days: all, since }: { days: readonly Day[]; since: MeasureWindow }): ReactNode => {
+  const first = all.findIndex(active);
+  const days = first > 0 ? all.slice(first) : all;
   const named = days.map(({ day }) => day);
-  const pulls = text('ui.flow.section', { section: 'pulls' });
-  const jobs = text('ui.flow.section', { section: 'jobs' });
+  const weekly = since === '90d';
+  const pulls = text('ui.flow.section', { section: weekly ? 'pulls_weekly' : 'pulls' });
+  const jobs = text('ui.flow.section', { section: weekly ? 'jobs_weekly' : 'jobs' });
   const pullSeries = (['opened', 'merged'] as const).map((column) => ({
     name: text('ui.column', { column }),
     color: PULLS[column],
@@ -77,28 +74,35 @@ const Charts = ({ days }: { days: readonly Day[] }): ReactNode => {
     counts: days.map((day) => day.jobs[kind]),
   }));
   return (
-    <SimpleGrid cols={{ base: 1, lg: 2 }} spacing="xl">
-      <Section title={pulls}>
-        <DayBars label={pulls} days={named} series={pullSeries} stacked={false} />
-      </Section>
-      <Section title={jobs}>
-        <DayBars label={jobs} days={named} series={jobSeries} stacked />
-      </Section>
-    </SimpleGrid>
+    <Stack gap="xs">
+      <SimpleGrid cols={{ base: 1, lg: 2 }} spacing="xl">
+        <Section title={pulls}>
+          <DayBars label={pulls} days={named} series={pullSeries} stacked={false} weekly={weekly} />
+        </Section>
+        <Section title={jobs}>
+          <DayBars label={jobs} days={named} series={jobSeries} stacked weekly={weekly} />
+        </Section>
+      </SimpleGrid>
+      {first > 0 && (
+        <Text size="sm" c="dimmed">
+          {text('ui.flow.from', { day: named[0] ?? '' })}
+        </Text>
+      )}
+    </Stack>
   );
 };
 
-// The tiles of the window, its charts, and a table of each day with a count.
-const Measured = ({ flow }: { flow: Flow }): ReactNode => (
+// The tiles of the window, its charts, and a table of each day with a count, newest first.
+const Measured = ({ flow, since }: { flow: Flow; since: MeasureWindow }): ReactNode => (
   <Stack gap="xl">
-    <Tiles medianHours={flow.medianHours} ownerTouchesPerMerge={flow.ownerTouchesPerMerge} />
-    <Charts days={flow.days} />
+    <FlowTiles medianHours={flow.medianHours} ownerTouchesPerMerge={flow.ownerTouchesPerMerge} />
+    <Charts days={flow.days} since={since} />
     <Section title={text('ui.flow.section', { section: 'days' })}>
       <Listing
         columns={['day', 'opened', 'merged', ...JOB_KINDS.map((kind) => KINDS[kind].column)]}
         numbers={['opened', 'merged', ...JOB_KINDS.map((kind) => KINDS[kind].column)]}
         empty={text('ui.empty')}
-        rows={flow.days.filter((day) => countsOf(day).some((count) => count > 0)).map(rowOf)}
+        rows={flow.days.filter(active).toReversed().map(rowOf)}
       />
     </Section>
   </Stack>
@@ -123,7 +127,7 @@ export const FlowView = ({ client }: { client: Api }): ReactNode => {
       >
         {(flow) => (
           <ServerScoped names={flow.repos} refs={null}>
-            <Measured flow={flow} />
+            <Measured flow={flow} since={since} />
           </ServerScoped>
         )}
       </Load>

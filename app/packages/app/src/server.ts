@@ -46,14 +46,16 @@ const requestError = (error: unknown): error is FastifyError & { statusCode: num
   return typeof code === 'string' && code.startsWith('FST_ERR_') && typeof statusCode === 'number' && statusCode < 500;
 };
 
+// depth null: the default hides a finding's params, such as the path of a recovery.skipped in StepFailed.
+const printed = (error: unknown): string => `${printableLines(inspect(error, { depth: null }))}\n`;
+
 // Anything else is internal, a thrown non-Error too; a failed step's 500 names its change, whose earlier steps may have written.
 const errors = (app: FastifyInstance, log: (text: string) => void): void => {
   app.setErrorHandler((error: FastifyError, req, reply) => {
     if (requestError(error)) return reply.code(error.statusCode).send(badRequest(error));
     // The request stream's own error (a client gone mid-body), which Fastify's body reader passes on.
     if (error instanceof Error && error === req.raw.errored) return reply.code(400).send(refusal('api.bad-request'));
-    // depth null: the default hides a finding's params, such as the path of a recovery.skipped in StepFailed.
-    log(`${printableLines(inspect(error, { depth: null }))}\n`);
+    log(printed(error));
     const change = error instanceof StepFailed ? { change: error.change } : {};
     return reply.code(500).send({ ...refusal('api.internal'), ...change });
   });
@@ -183,7 +185,7 @@ export const buildServer = async ({ session, log, project, machine, ui }: Server
   errors(app, log);
   sessionRoutes(app, session);
   apiRoutes(app, project);
-  watcherRoutes(app, machine);
+  watcherRoutes(app, machine, (error) => log(printed(error)));
   uiRoutes(app, ui);
   return app;
 };

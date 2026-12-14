@@ -295,7 +295,7 @@ const scopedBoard = (board: WorkBoard, keep: (ref: string) => boolean): WorkBoar
 export const Board = ({ client }: { client: Api }): ReactNode => {
   // The lanes show before the owner's steps, and stay when they fail to load: `note` takes the steps' place.
   const lanes = (todo: Schemas['OwnerSteps'] | null, note: ReactNode = null): ReactNode => (
-    <Load request={() => watched(client)} every={REFRESH_MS}>
+    <Load request={() => watched(client)} every={REFRESH_MS} reads="pulls">
       {({ overview, queue }) => {
         const board = workBoard(overview, queue);
         const steps = todo?.steps ?? [];

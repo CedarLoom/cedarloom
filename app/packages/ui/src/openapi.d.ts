@@ -677,6 +677,218 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/overview': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['WatcherOverview'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ApplyRefusal'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/queue': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['StartQueue'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ApplyRefusal'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/setup': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['SetupChecks'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ApplyRefusal'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/tasks': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['TaskList'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ApplyRefusal'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/watcher': {
     parameters: {
       query?: never;
@@ -699,7 +911,113 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            'application/json': components['schemas']['WatcherShortcuts'];
+            'application/json': components['schemas']['CommandOutput'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ApplyRefusal'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/watcher/logs': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['CommandOutput'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ApplyRefusal'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/watcher/list': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['CommandOutput'];
           };
         };
         /** @description Default Response */
@@ -1062,218 +1380,6 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  '/api/overview': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Default Response */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            'application/json': components['schemas']['WatcherOverview'];
-          };
-        };
-        /** @description Default Response */
-        '4XX': {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            'application/json': components['schemas']['Refusal'];
-          };
-        };
-        /** @description Default Response */
-        '5XX': {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            'application/json': components['schemas']['ApplyRefusal'];
-          };
-        };
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/api/queue': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Default Response */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            'application/json': components['schemas']['StartQueue'];
-          };
-        };
-        /** @description Default Response */
-        '4XX': {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            'application/json': components['schemas']['Refusal'];
-          };
-        };
-        /** @description Default Response */
-        '5XX': {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            'application/json': components['schemas']['ApplyRefusal'];
-          };
-        };
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/api/setup': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Default Response */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            'application/json': components['schemas']['SetupChecks'];
-          };
-        };
-        /** @description Default Response */
-        '4XX': {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            'application/json': components['schemas']['Refusal'];
-          };
-        };
-        /** @description Default Response */
-        '5XX': {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            'application/json': components['schemas']['ApplyRefusal'];
-          };
-        };
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/api/tasks': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Default Response */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            'application/json': components['schemas']['TaskList'];
-          };
-        };
-        /** @description Default Response */
-        '4XX': {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            'application/json': components['schemas']['Refusal'];
-          };
-        };
-        /** @description Default Response */
-        '5XX': {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            'application/json': components['schemas']['ApplyRefusal'];
-          };
-        };
-      };
-    };
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
   '/api/cost': {
     parameters: {
       query?: never;
@@ -1499,6 +1605,116 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/features': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['FeatureStates'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ApplyRefusal'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/features/enable': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          'application/json': components['schemas']['FeatureEnableInput'];
+        };
+      };
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['FeatureEnabled'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ApplyRefusal'];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/queue/move': {
     parameters: {
       query?: never;
@@ -1655,7 +1871,9 @@ export interface components {
           | 'command.missing'
           | 'command.partial'
           | 'command.shape'
+          | 'command.stopped'
           | 'command.unreadable'
+          | 'config.refused'
           | 'node.version-unsupported'
           | 'plan.file-changed'
           | 'plan.folder-denied'
@@ -1893,7 +2111,9 @@ export interface components {
             | 'command.missing'
             | 'command.partial'
             | 'command.shape'
+            | 'command.stopped'
             | 'command.unreadable'
+            | 'config.refused'
             | 'node.version-unsupported'
             | 'plan.file-changed'
             | 'plan.folder-denied'
@@ -1971,7 +2191,9 @@ export interface components {
           | 'command.missing'
           | 'command.partial'
           | 'command.shape'
+          | 'command.stopped'
           | 'command.unreadable'
+          | 'config.refused'
           | 'node.version-unsupported'
           | 'plan.file-changed'
           | 'plan.folder-denied'
@@ -2046,7 +2268,9 @@ export interface components {
           | 'command.missing'
           | 'command.partial'
           | 'command.shape'
+          | 'command.stopped'
           | 'command.unreadable'
+          | 'config.refused'
           | 'node.version-unsupported'
           | 'plan.file-changed'
           | 'plan.folder-denied'
@@ -2152,7 +2376,9 @@ export interface components {
           | 'command.missing'
           | 'command.partial'
           | 'command.shape'
+          | 'command.stopped'
           | 'command.unreadable'
+          | 'config.refused'
           | 'node.version-unsupported'
           | 'plan.file-changed'
           | 'plan.folder-denied'
@@ -2231,7 +2457,9 @@ export interface components {
           | 'command.missing'
           | 'command.partial'
           | 'command.shape'
+          | 'command.stopped'
           | 'command.unreadable'
+          | 'config.refused'
           | 'node.version-unsupported'
           | 'plan.file-changed'
           | 'plan.folder-denied'
@@ -2309,7 +2537,9 @@ export interface components {
         | 'command.missing'
         | 'command.partial'
         | 'command.shape'
+        | 'command.stopped'
         | 'command.unreadable'
+        | 'config.refused'
         | 'node.version-unsupported'
         | 'plan.file-changed'
         | 'plan.folder-denied'
@@ -2384,7 +2614,9 @@ export interface components {
         | 'command.missing'
         | 'command.partial'
         | 'command.shape'
+        | 'command.stopped'
         | 'command.unreadable'
+        | 'config.refused'
         | 'node.version-unsupported'
         | 'plan.file-changed'
         | 'plan.folder-denied'
@@ -2508,7 +2740,9 @@ export interface components {
           | 'command.missing'
           | 'command.partial'
           | 'command.shape'
+          | 'command.stopped'
           | 'command.unreadable'
+          | 'config.refused'
           | 'node.version-unsupported'
           | 'plan.file-changed'
           | 'plan.folder-denied'
@@ -2560,13 +2794,90 @@ export interface components {
         url: string;
       }[];
     };
-    WatcherShortcutsInput: {
-      status: string;
-      logs: string;
-      list: string;
-    };
     WatchedReposInput: {
-      repos: string[];
+      repos: {
+        repo: string;
+        paused: boolean;
+      }[];
+      findings: {
+        /** @enum {string} */
+        code:
+          | 'api.bad-fields'
+          | 'api.bad-request'
+          | 'api.internal'
+          | 'api.not-found'
+          | 'apply.backup-failed'
+          | 'apply.no-hard-links'
+          | 'apply.recovered'
+          | 'apply.unsettled'
+          | 'apply.write-mismatch'
+          | 'attention.check-failed'
+          | 'attention.check-warned'
+          | 'attention.clear'
+          | 'attention.job-capped'
+          | 'attention.owner-step'
+          | 'attention.poll-stale'
+          | 'attention.pull-needs-owner'
+          | 'attention.task-gave-up'
+          | 'attention.verdict'
+          | 'attention.watcher-stopped'
+          | 'bench.unreadable'
+          | 'change.already-undone'
+          | 'change.not-found'
+          | 'cli.bad-value'
+          | 'cli.flag-conflict'
+          | 'cli.internal'
+          | 'cli.missing-argument'
+          | 'cli.surplus-argument'
+          | 'cli.unknown-flag'
+          | 'command.failed'
+          | 'command.missing'
+          | 'command.partial'
+          | 'command.shape'
+          | 'command.stopped'
+          | 'command.unreadable'
+          | 'config.refused'
+          | 'node.version-unsupported'
+          | 'plan.file-changed'
+          | 'plan.folder-denied'
+          | 'plan.name-not-portable'
+          | 'plan.name-too-long'
+          | 'plan.not-text'
+          | 'plan.path-nested'
+          | 'plan.path-outside-roots'
+          | 'plan.path-through-file'
+          | 'plan.spelling-clash'
+          | 'plan.stale'
+          | 'plan.symlink'
+          | 'plan.text-mismatch'
+          | 'project.git-unreadable'
+          | 'project.none'
+          | 'project.not-found'
+          | 'project.path-unresolvable'
+          | 'recovery.skipped'
+          | 'report.missing'
+          | 'server.listen-failed'
+          | 'server.port-in-use'
+          | 'session.cookie'
+          | 'session.csrf'
+          | 'session.host'
+          | 'session.origin'
+          | 'session.token'
+          | 'store.locked'
+          | 'store.unreadable'
+          | 'store.version-unsupported'
+          | 'undo.backup-changed'
+          | 'undo.backup-missing'
+          | 'undo.file-changed'
+          | 'undo.replaced'
+          | 'undo.result-kept'
+          | 'undo.unsettled';
+        /** @enum {string} */
+        severity: 'error' | 'warning' | 'info';
+        params: {
+          [key: string]: string | number | boolean | null | string[];
+        };
+      }[];
     };
     CommandOutputInput: {
       output: string;
@@ -2695,7 +3006,9 @@ export interface components {
           | 'command.missing'
           | 'command.partial'
           | 'command.shape'
+          | 'command.stopped'
           | 'command.unreadable'
+          | 'config.refused'
           | 'node.version-unsupported'
           | 'plan.file-changed'
           | 'plan.folder-denied'
@@ -2784,7 +3097,9 @@ export interface components {
           | 'command.missing'
           | 'command.partial'
           | 'command.shape'
+          | 'command.stopped'
           | 'command.unreadable'
+          | 'config.refused'
           | 'node.version-unsupported'
           | 'plan.file-changed'
           | 'plan.folder-denied'
@@ -3111,6 +3426,107 @@ export interface components {
       /** @enum {string} */
       to: 'top' | 'bottom';
     };
+    FeatureStatesInput: {
+      user: string;
+      features: {
+        bench: {
+          on: boolean;
+          layer: string;
+        };
+      };
+    };
+    FeatureEnableInput: {
+      /** @enum {string} */
+      feature: 'bench';
+    };
+    FeatureEnabledInput: {
+      user: string;
+      features: {
+        bench: {
+          on: boolean;
+          layer: string;
+        };
+      };
+      findings: {
+        /** @enum {string} */
+        code:
+          | 'api.bad-fields'
+          | 'api.bad-request'
+          | 'api.internal'
+          | 'api.not-found'
+          | 'apply.backup-failed'
+          | 'apply.no-hard-links'
+          | 'apply.recovered'
+          | 'apply.unsettled'
+          | 'apply.write-mismatch'
+          | 'attention.check-failed'
+          | 'attention.check-warned'
+          | 'attention.clear'
+          | 'attention.job-capped'
+          | 'attention.owner-step'
+          | 'attention.poll-stale'
+          | 'attention.pull-needs-owner'
+          | 'attention.task-gave-up'
+          | 'attention.verdict'
+          | 'attention.watcher-stopped'
+          | 'bench.unreadable'
+          | 'change.already-undone'
+          | 'change.not-found'
+          | 'cli.bad-value'
+          | 'cli.flag-conflict'
+          | 'cli.internal'
+          | 'cli.missing-argument'
+          | 'cli.surplus-argument'
+          | 'cli.unknown-flag'
+          | 'command.failed'
+          | 'command.missing'
+          | 'command.partial'
+          | 'command.shape'
+          | 'command.stopped'
+          | 'command.unreadable'
+          | 'config.refused'
+          | 'node.version-unsupported'
+          | 'plan.file-changed'
+          | 'plan.folder-denied'
+          | 'plan.name-not-portable'
+          | 'plan.name-too-long'
+          | 'plan.not-text'
+          | 'plan.path-nested'
+          | 'plan.path-outside-roots'
+          | 'plan.path-through-file'
+          | 'plan.spelling-clash'
+          | 'plan.stale'
+          | 'plan.symlink'
+          | 'plan.text-mismatch'
+          | 'project.git-unreadable'
+          | 'project.none'
+          | 'project.not-found'
+          | 'project.path-unresolvable'
+          | 'recovery.skipped'
+          | 'report.missing'
+          | 'server.listen-failed'
+          | 'server.port-in-use'
+          | 'session.cookie'
+          | 'session.csrf'
+          | 'session.host'
+          | 'session.origin'
+          | 'session.token'
+          | 'store.locked'
+          | 'store.unreadable'
+          | 'store.version-unsupported'
+          | 'undo.backup-changed'
+          | 'undo.backup-missing'
+          | 'undo.file-changed'
+          | 'undo.replaced'
+          | 'undo.result-kept'
+          | 'undo.unsettled';
+        /** @enum {string} */
+        severity: 'error' | 'warning' | 'info';
+        params: {
+          [key: string]: string | number | boolean | null | string[];
+        };
+      }[];
+    };
     CapChangeInput: {
       task: string;
       value: number | ('x2' | 'unlimited');
@@ -3163,7 +3579,9 @@ export interface components {
           | 'command.missing'
           | 'command.partial'
           | 'command.shape'
+          | 'command.stopped'
           | 'command.unreadable'
+          | 'config.refused'
           | 'node.version-unsupported'
           | 'plan.file-changed'
           | 'plan.folder-denied'
@@ -3401,7 +3819,9 @@ export interface components {
             | 'command.missing'
             | 'command.partial'
             | 'command.shape'
+            | 'command.stopped'
             | 'command.unreadable'
+            | 'config.refused'
             | 'node.version-unsupported'
             | 'plan.file-changed'
             | 'plan.folder-denied'
@@ -3479,7 +3899,9 @@ export interface components {
           | 'command.missing'
           | 'command.partial'
           | 'command.shape'
+          | 'command.stopped'
           | 'command.unreadable'
+          | 'config.refused'
           | 'node.version-unsupported'
           | 'plan.file-changed'
           | 'plan.folder-denied'
@@ -3554,7 +3976,9 @@ export interface components {
           | 'command.missing'
           | 'command.partial'
           | 'command.shape'
+          | 'command.stopped'
           | 'command.unreadable'
+          | 'config.refused'
           | 'node.version-unsupported'
           | 'plan.file-changed'
           | 'plan.folder-denied'
@@ -3660,7 +4084,9 @@ export interface components {
           | 'command.missing'
           | 'command.partial'
           | 'command.shape'
+          | 'command.stopped'
           | 'command.unreadable'
+          | 'config.refused'
           | 'node.version-unsupported'
           | 'plan.file-changed'
           | 'plan.folder-denied'
@@ -3739,7 +4165,9 @@ export interface components {
           | 'command.missing'
           | 'command.partial'
           | 'command.shape'
+          | 'command.stopped'
           | 'command.unreadable'
+          | 'config.refused'
           | 'node.version-unsupported'
           | 'plan.file-changed'
           | 'plan.folder-denied'
@@ -3817,7 +4245,9 @@ export interface components {
         | 'command.missing'
         | 'command.partial'
         | 'command.shape'
+        | 'command.stopped'
         | 'command.unreadable'
+        | 'config.refused'
         | 'node.version-unsupported'
         | 'plan.file-changed'
         | 'plan.folder-denied'
@@ -3892,7 +4322,9 @@ export interface components {
         | 'command.missing'
         | 'command.partial'
         | 'command.shape'
+        | 'command.stopped'
         | 'command.unreadable'
+        | 'config.refused'
         | 'node.version-unsupported'
         | 'plan.file-changed'
         | 'plan.folder-denied'
@@ -4016,7 +4448,9 @@ export interface components {
           | 'command.missing'
           | 'command.partial'
           | 'command.shape'
+          | 'command.stopped'
           | 'command.unreadable'
+          | 'config.refused'
           | 'node.version-unsupported'
           | 'plan.file-changed'
           | 'plan.folder-denied'
@@ -4068,13 +4502,90 @@ export interface components {
         url: string;
       }[];
     };
-    WatcherShortcuts: {
-      status: string;
-      logs: string;
-      list: string;
-    };
     WatchedRepos: {
-      repos: string[];
+      repos: {
+        repo: string;
+        paused: boolean;
+      }[];
+      findings: {
+        /** @enum {string} */
+        code:
+          | 'api.bad-fields'
+          | 'api.bad-request'
+          | 'api.internal'
+          | 'api.not-found'
+          | 'apply.backup-failed'
+          | 'apply.no-hard-links'
+          | 'apply.recovered'
+          | 'apply.unsettled'
+          | 'apply.write-mismatch'
+          | 'attention.check-failed'
+          | 'attention.check-warned'
+          | 'attention.clear'
+          | 'attention.job-capped'
+          | 'attention.owner-step'
+          | 'attention.poll-stale'
+          | 'attention.pull-needs-owner'
+          | 'attention.task-gave-up'
+          | 'attention.verdict'
+          | 'attention.watcher-stopped'
+          | 'bench.unreadable'
+          | 'change.already-undone'
+          | 'change.not-found'
+          | 'cli.bad-value'
+          | 'cli.flag-conflict'
+          | 'cli.internal'
+          | 'cli.missing-argument'
+          | 'cli.surplus-argument'
+          | 'cli.unknown-flag'
+          | 'command.failed'
+          | 'command.missing'
+          | 'command.partial'
+          | 'command.shape'
+          | 'command.stopped'
+          | 'command.unreadable'
+          | 'config.refused'
+          | 'node.version-unsupported'
+          | 'plan.file-changed'
+          | 'plan.folder-denied'
+          | 'plan.name-not-portable'
+          | 'plan.name-too-long'
+          | 'plan.not-text'
+          | 'plan.path-nested'
+          | 'plan.path-outside-roots'
+          | 'plan.path-through-file'
+          | 'plan.spelling-clash'
+          | 'plan.stale'
+          | 'plan.symlink'
+          | 'plan.text-mismatch'
+          | 'project.git-unreadable'
+          | 'project.none'
+          | 'project.not-found'
+          | 'project.path-unresolvable'
+          | 'recovery.skipped'
+          | 'report.missing'
+          | 'server.listen-failed'
+          | 'server.port-in-use'
+          | 'session.cookie'
+          | 'session.csrf'
+          | 'session.host'
+          | 'session.origin'
+          | 'session.token'
+          | 'store.locked'
+          | 'store.unreadable'
+          | 'store.version-unsupported'
+          | 'undo.backup-changed'
+          | 'undo.backup-missing'
+          | 'undo.file-changed'
+          | 'undo.replaced'
+          | 'undo.result-kept'
+          | 'undo.unsettled';
+        /** @enum {string} */
+        severity: 'error' | 'warning' | 'info';
+        params: {
+          [key: string]: string | number | boolean | null | string[];
+        };
+      }[];
     };
     CommandOutput: {
       output: string;
@@ -4203,7 +4714,9 @@ export interface components {
           | 'command.missing'
           | 'command.partial'
           | 'command.shape'
+          | 'command.stopped'
           | 'command.unreadable'
+          | 'config.refused'
           | 'node.version-unsupported'
           | 'plan.file-changed'
           | 'plan.folder-denied'
@@ -4292,7 +4805,9 @@ export interface components {
           | 'command.missing'
           | 'command.partial'
           | 'command.shape'
+          | 'command.stopped'
           | 'command.unreadable'
+          | 'config.refused'
           | 'node.version-unsupported'
           | 'plan.file-changed'
           | 'plan.folder-denied'
@@ -4618,6 +5133,107 @@ export interface components {
       issue: string;
       /** @enum {string} */
       to: 'top' | 'bottom';
+    };
+    FeatureStates: {
+      user: string;
+      features: {
+        bench: {
+          on: boolean;
+          layer: string;
+        };
+      };
+    };
+    FeatureEnable: {
+      /** @enum {string} */
+      feature: 'bench';
+    };
+    FeatureEnabled: {
+      user: string;
+      features: {
+        bench: {
+          on: boolean;
+          layer: string;
+        };
+      };
+      findings: {
+        /** @enum {string} */
+        code:
+          | 'api.bad-fields'
+          | 'api.bad-request'
+          | 'api.internal'
+          | 'api.not-found'
+          | 'apply.backup-failed'
+          | 'apply.no-hard-links'
+          | 'apply.recovered'
+          | 'apply.unsettled'
+          | 'apply.write-mismatch'
+          | 'attention.check-failed'
+          | 'attention.check-warned'
+          | 'attention.clear'
+          | 'attention.job-capped'
+          | 'attention.owner-step'
+          | 'attention.poll-stale'
+          | 'attention.pull-needs-owner'
+          | 'attention.task-gave-up'
+          | 'attention.verdict'
+          | 'attention.watcher-stopped'
+          | 'bench.unreadable'
+          | 'change.already-undone'
+          | 'change.not-found'
+          | 'cli.bad-value'
+          | 'cli.flag-conflict'
+          | 'cli.internal'
+          | 'cli.missing-argument'
+          | 'cli.surplus-argument'
+          | 'cli.unknown-flag'
+          | 'command.failed'
+          | 'command.missing'
+          | 'command.partial'
+          | 'command.shape'
+          | 'command.stopped'
+          | 'command.unreadable'
+          | 'config.refused'
+          | 'node.version-unsupported'
+          | 'plan.file-changed'
+          | 'plan.folder-denied'
+          | 'plan.name-not-portable'
+          | 'plan.name-too-long'
+          | 'plan.not-text'
+          | 'plan.path-nested'
+          | 'plan.path-outside-roots'
+          | 'plan.path-through-file'
+          | 'plan.spelling-clash'
+          | 'plan.stale'
+          | 'plan.symlink'
+          | 'plan.text-mismatch'
+          | 'project.git-unreadable'
+          | 'project.none'
+          | 'project.not-found'
+          | 'project.path-unresolvable'
+          | 'recovery.skipped'
+          | 'report.missing'
+          | 'server.listen-failed'
+          | 'server.port-in-use'
+          | 'session.cookie'
+          | 'session.csrf'
+          | 'session.host'
+          | 'session.origin'
+          | 'session.token'
+          | 'store.locked'
+          | 'store.unreadable'
+          | 'store.version-unsupported'
+          | 'undo.backup-changed'
+          | 'undo.backup-missing'
+          | 'undo.file-changed'
+          | 'undo.replaced'
+          | 'undo.result-kept'
+          | 'undo.unsettled';
+        /** @enum {string} */
+        severity: 'error' | 'warning' | 'info';
+        params: {
+          [key: string]: string | number | boolean | null | string[];
+        };
+      }[];
     };
     CapChange: {
       task: string;

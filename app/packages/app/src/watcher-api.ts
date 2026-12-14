@@ -9,6 +9,9 @@ import {
   ConfigCompare,
   CostReport,
   CostWindow,
+  FeatureEnable,
+  FeatureEnabled,
+  FeatureStates,
   Flow,
   MeasureScope,
   MeasureWindow,
@@ -23,7 +26,6 @@ import {
   TaskList,
   WatchedRepos,
   WatcherOverviewResult,
-  WatcherShortcuts,
 } from '@cedarloom/core';
 import {
   agentSetup,
@@ -33,6 +35,8 @@ import {
   capTask,
   configCompare,
   costReport,
+  featureEnable,
+  featureStates,
   flow,
   needsOwner,
   type Exec,
@@ -45,7 +49,7 @@ import {
   watchedRepos,
   watcherCommand,
   watcherOverview,
-  watcherShortcuts,
+  watcherState,
 } from '@cedarloom/use-cases';
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
@@ -77,7 +81,6 @@ const BODIES = {
   thresholds: AttentionThresholds.meta({ id: 'AttentionThresholds' }),
   steps: OwnerStepsResult.meta({ id: 'OwnerSteps' }),
   needsOwner: NeedsOwner.meta({ id: 'NeedsOwner' }),
-  shortcuts: WatcherShortcuts.meta({ id: 'WatcherShortcuts' }),
   repos: WatchedRepos.meta({ id: 'WatchedRepos' }),
   output: CommandOutput.meta({ id: 'CommandOutput' }),
   repo: z.strictObject({ repo: RepoName }).meta({ id: 'WatchedRepo' }),
@@ -91,11 +94,20 @@ const BODIES = {
   bench: BenchRuns.meta({ id: 'BenchRuns' }),
   benchAdd: BenchAdd.meta({ id: 'BenchAdd' }),
   move: QueueMove.meta({ id: 'QueueMove' }),
+  features: FeatureStates.meta({ id: 'FeatureStates' }),
+  enable: FeatureEnable.meta({ id: 'FeatureEnable' }),
+  enabled: FeatureEnabled.meta({ id: 'FeatureEnabled' }),
   cap: CapChange.meta({ id: 'CapChange' }),
 };
 
-// A command that is not installed is no fault of the request; one that failed is a fault of the command.
-const STATUS: Partial<Record<Code, number>> = { 'command.missing': 503, 'report.missing': 404 };
+// A command that is not installed is no fault of the request; one that failed is a fault of the command; a config change the
+// loader refuses conflicts with the config.
+const STATUS: Partial<Record<Code, number>> = {
+  'api.internal': 500,
+  'command.missing': 503,
+  'report.missing': 404,
+  'config.refused': 409,
+};
 
 // The replies of the routes; a refusal of a command's output shape names this app's version beside the command's.
 const replies = (version: string) => {
@@ -116,6 +128,12 @@ const replies = (version: string) => {
   return { refuse, answer, output, kept };
 };
 
+// The most seconds old an answer may be that a request's Cache-Control: max-age takes; a header without it takes any.
+const maxAgeOf = (header: string | undefined): number | undefined => {
+  const seconds = /(?:^|,)\s*max-age=(\d+)\s*(?:,|$)/i.exec(header ?? '')?.[1];
+  return seconds === undefined ? undefined : Number(seconds);
+};
+
 const read = <T extends z.ZodType>(body: T) => ({ schema: { response: { 200: body, ...ERRORS } } });
 
 // GET /api/bench: the bench's recorded runs. POST /api/bench/add: adds the task of an issue to the bench's default suite.
@@ -127,6 +145,18 @@ const benchRoutes = (app: FastifyInstance, machine: Machine): void => {
   );
   const add = { schema: { body: BODIES.benchAdd, response: { 200: BODIES.output, ...ERRORS } } };
   routes.post('/api/bench/add', add, async ({ body }, reply) => output(reply, await benchAdd(machine.exec, body)));
+};
+
+// GET /api/features: whether each feature a view shows is on. POST /api/features/enable: turns one on in the user config.
+const featureRoutes = (app: FastifyInstance, { exec, version }: Machine): void => {
+  const { answer } = replies(version);
+  const routes = app.withTypeProvider<ZodTypeProvider>();
+  routes.get('/api/features', read(BODIES.features), async (_req, reply) => answer(reply, await featureStates(exec)));
+  // Only a name of the fixed list reaches the command line, always with the user scope and the value true.
+  const enable = { schema: { body: BODIES.enable, response: { 200: BODIES.enabled, ...ERRORS } } };
+  routes.post('/api/features/enable', enable, async ({ body }, reply) =>
+    answer(reply, await featureEnable(exec, body)),
+  );
 };
 
 // A scope of one value arrives as a string, of several as an array.
@@ -157,28 +187,25 @@ const measureRoutes = (app: FastifyInstance, { exec, version }: Machine): void =
   );
 };
 
-/**
- * The watcher routes and the bench routes:
- * GET /api/config, /api/agents, /api/thresholds, /api/todo, /api/watcher, /api/watcher/repos, /api/needs-owner, /api/overview, /api/queue, /api/setup,
- * /api/tasks, /api/cost and /api/flow: the reads of the cedarloom command and gh. GET /api/bench: the bench's recorded runs.
- * The overview and setup reads, which take seconds, answer at once with their last answer while a fresh read runs.
- * POST /api/watcher/poll, /api/watcher/pause, /api/watcher/resume and /api/queue/move: the commands that change only the local
- * watcher and its queue. POST /api/watcher/cap: sets the usage caps of a task's jobs. POST /api/bench/add: adds a task to the bench's default suite. POST /api/report: opens the usage report.
- */
-export const watcherRoutes = (app: FastifyInstance, machine: Machine): void => {
+// GET /api/watcher, /api/watcher/logs, /api/watcher/list and /api/watcher/repos: the watcher's status, its last log lines,
+// its workers and its repositories, each read on its own; the repositories wait for a fresh read when the last one is older
+// than the request's Cache-Control: max-age. GET /api/needs-owner: the needs-owner pull requests of owners.
+// POST /api/watcher/poll, /api/watcher/pause and /api/watcher/resume: the commands that change only the local watcher; a
+// pause or resume answers once the repositories are read anew. POST /api/watcher/cap: sets the usage caps of a task's jobs.
+const shortcutRoutes = (app: FastifyInstance, { exec, now, version }: Machine, log: (error: unknown) => void): void => {
   const routes = app.withTypeProvider<ZodTypeProvider>();
-  const { exec } = machine;
-  const { refuse, answer, output, kept } = replies(machine.version);
-  routes.get('/api/config', read(BODIES.config), async (_req, reply) => answer(reply, await configCompare(exec)));
-  routes.get('/api/agents', read(BODIES.agents), async (_req, reply) => answer(reply, await agentSetup(exec)));
-  routes.get('/api/thresholds', read(BODIES.thresholds), async (_req, reply) =>
-    answer(reply, await attentionThresholds(exec)),
+  const { answer, output, kept } = replies(version);
+  const status = lastAnswer(() => watcherState(exec, 'status'), now);
+  routes.get('/api/watcher', read(BODIES.output), async (_req, reply) => kept(reply, await status()));
+  for (const part of ['logs', 'list'] as const) {
+    routes.get(`/api/watcher/${part}`, read(BODIES.output), async (_req, reply) =>
+      answer(reply, await watcherState(exec, part)),
+    );
+  }
+  const repos = lastAnswer(() => watchedRepos(exec), now);
+  routes.get('/api/watcher/repos', read(BODIES.repos), async ({ headers }, reply) =>
+    kept(reply, await repos(maxAgeOf(headers['cache-control']))),
   );
-  routes.get('/api/todo', read(BODIES.steps), async (_req, reply) => answer(reply, await ownerSteps(exec)));
-  routes.get('/api/watcher', read(BODIES.shortcuts), async (_req, reply) =>
-    answer(reply, await watcherShortcuts(exec)),
-  );
-  routes.get('/api/watcher/repos', read(BODIES.repos), async (_req, reply) => answer(reply, await watchedRepos(exec)));
   // One owner or several, as ?owner=a&owner=b; at most 10, since gh's search query has a length limit.
   const owners = z.strictObject({ owner: z.union([Owner, z.array(Owner).min(1).max(10)]) });
   const pulls = { schema: { querystring: owners, response: { 200: BODIES.needsOwner, ...ERRORS } } };
@@ -190,21 +217,51 @@ export const watcherRoutes = (app: FastifyInstance, machine: Machine): void => {
   );
   const repo = { schema: { body: BODIES.repo, response: { 200: BODIES.output, ...ERRORS } } };
   for (const command of ['pause', 'resume'] as const) {
-    routes.post(`/api/watcher/${command}`, repo, async ({ body }, reply) =>
-      output(reply, await watcherCommand(exec, [command, body.repo])),
-    );
+    routes.post(`/api/watcher/${command}`, repo, async ({ body }, reply) => {
+      const done = await watcherCommand(exec, [command, body.repo]);
+      // The repositories in memory hold the state before the change; the next GET answers with the new one.
+      if (done.ok) await repos.renew(log);
+      return output(reply, done);
+    });
   }
   // A new cap lets a task's jobs spend more usage: only a checked task and value reach the command line.
   const cap = { schema: { body: BODIES.cap, response: { 200: BODIES.output, ...ERRORS } } };
   routes.post('/api/watcher/cap', cap, async ({ body }, reply) => output(reply, await capTask(exec, body)));
+};
+
+/**
+ * The watcher routes and the bench routes:
+ * GET /api/config, /api/agents, /api/thresholds, /api/todo, /api/watcher (the watcher's status), /api/watcher/logs,
+ * /api/watcher/list, /api/watcher/repos, /api/needs-owner, /api/overview, /api/queue, /api/setup, /api/tasks, /api/cost
+ * /api/flow and /api/features: the reads of the cedarloom command and gh. GET /api/bench: the bench's recorded runs.
+ * The config, todo, status, repos, overview and setup reads take seconds, most of them crawling GitHub: they answer at
+ * once with their last answer and start a fresh read at most once a minute.
+ * POST /api/watcher/poll, /api/watcher/pause, /api/watcher/resume and /api/queue/move: the commands that change only the local
+ * watcher and its queue. POST /api/bench/add: adds a task to the bench's default suite. POST /api/features/enable: turns a
+ * feature on in the user config. POST /api/report: opens the usage report.
+ */
+export const watcherRoutes = (app: FastifyInstance, machine: Machine, log: (error: unknown) => void): void => {
+  const routes = app.withTypeProvider<ZodTypeProvider>();
+  const { exec } = machine;
+  const { refuse, answer, kept } = replies(machine.version);
+  const config = lastAnswer(() => configCompare(exec), machine.now);
+  routes.get('/api/config', read(BODIES.config), async (_req, reply) => kept(reply, await config()));
+  routes.get('/api/agents', read(BODIES.agents), async (_req, reply) => answer(reply, await agentSetup(exec)));
+  routes.get('/api/thresholds', read(BODIES.thresholds), async (_req, reply) =>
+    answer(reply, await attentionThresholds(exec)),
+  );
+  const todo = lastAnswer(() => ownerSteps(exec), machine.now);
+  routes.get('/api/todo', read(BODIES.steps), async (_req, reply) => kept(reply, await todo()));
   const overview = lastAnswer(() => watcherOverview(exec), machine.now);
   routes.get('/api/overview', read(BODIES.overview), async (_req, reply) => kept(reply, await overview()));
   routes.get('/api/queue', read(BODIES.queue), async (_req, reply) => answer(reply, await startQueue(exec)));
   const setup = lastAnswer(() => setupChecks(exec), machine.now);
   routes.get('/api/setup', read(BODIES.setup), async (_req, reply) => kept(reply, await setup()));
   routes.get('/api/tasks', read(BODIES.tasks), async (_req, reply) => answer(reply, await taskList(exec)));
+  shortcutRoutes(app, machine, log);
   measureRoutes(app, machine);
   benchRoutes(app, machine);
+  featureRoutes(app, machine);
   // The queue after the move: its unreached entries show it at once, its start order after the watcher's next poll.
   const move = { schema: { body: BODIES.move, response: { 200: BODIES.queue, ...ERRORS } } };
   routes.post('/api/queue/move', move, async ({ body }, reply) => {

@@ -24,17 +24,16 @@ import {
   ListOrdered,
   ListTodo,
   SlidersHorizontal,
-  Stethoscope,
-  Wrench,
   Zap,
 } from 'lucide-react';
-import { createContext, type ReactNode, use, useEffect, useRef, useState } from 'react';
+import { createContext, type ReactNode, use, useEffect, useMemo, useRef, useState } from 'react';
 import { type Api, api } from './api.ts';
-import { type Answer, Failed, Load } from './load.tsx';
+import { type Answer, dataOf, Failed, Shown, useAnswer } from './load.tsx';
 import { text } from './message.ts';
 import { type Offer, type ScopeSearch, scopeOf, searchOf } from './repo-filter.ts';
 import { OfferContext, RepoFilter, Unscoped } from './repo-scope.tsx';
 import { ThemeSwitch } from './theme-switch.tsx';
+import { useWatchedRepos, type WatchedRepos } from './watched-repos.ts';
 import { Clock } from './when.tsx';
 
 // Each view's path, in its group of the navigation; a change's path falls under its view.
@@ -48,9 +47,7 @@ const VIEWS = [
   { to: '/flow', view: 'flow', group: 'work', filtered: true, icon: <ChartColumn size={16} aria-hidden /> },
   { to: '/bench', view: 'bench', group: 'work', icon: <FlaskConical size={16} aria-hidden /> },
   { to: '/steps', view: 'steps', group: 'work', filtered: true, icon: <ListTodo size={16} aria-hidden /> },
-  { to: '/health', view: 'health', group: 'setup', icon: <HeartPulse size={16} aria-hidden /> },
-  { to: '/doctor', view: 'doctor', group: 'setup', icon: <Stethoscope size={16} aria-hidden /> },
-  { to: '/setup', view: 'setup', group: 'setup', icon: <Wrench size={16} aria-hidden /> },
+  { to: '/health', view: 'health', group: 'monitor', icon: <HeartPulse size={16} aria-hidden /> },
   { to: '/config', view: 'config', group: 'setup', icon: <SlidersHorizontal size={16} aria-hidden /> },
   { to: '/agents', view: 'agents', group: 'setup', icon: <Bot size={16} aria-hidden /> },
   { to: '/shortcuts', view: 'shortcuts', group: 'setup', icon: <Zap size={16} aria-hidden /> },
@@ -59,7 +56,7 @@ const VIEWS = [
 // The views by group; a link marks its view as the current page, Home's only on its own path.
 const Nav = (): ReactNode => (
   <nav className="nav" aria-label={text('ui.nav')}>
-    {(['work', 'setup'] as const).map((group) => (
+    {(['work', 'monitor', 'setup'] as const).map((group) => (
       <div key={group} className="nav-group" role="group" aria-labelledby={`nav-${group}`}>
         <span id={`nav-${group}`} className="nav-label">
           {text('ui.nav.group', { group })}
@@ -88,19 +85,40 @@ const useClient = (): Api => {
   return client;
 };
 
-// The views reach the server with the session's CSRF value.
-const Opened = ({ csrf }: { csrf: string }): ReactNode => {
-  const [client] = useState(() => api({ 'x-cedarloom-csrf': csrf }));
-  return (
-    <ClientContext value={client}>
-      <Outlet />
-    </ClientContext>
-  );
+const WatchedContext = createContext<WatchedRepos | null>(null);
+const useWatched = (): WatchedRepos => {
+  const watched = use(WatchedContext);
+  if (watched === null) throw new Error('A view renders only in an open session.');
+  return watched;
 };
 
-// After a view change, the focus moves to the main content, where the next Tab starts.
+// The session, the client that reaches the server with its CSRF value once it opens, and the watched repositories and
+// their names.
+const useSession = (session: Session) => {
+  const opened = useAnswer(session);
+  const csrf = dataOf(opened.answered)?.csrf;
+  const client = useMemo(() => (csrf === undefined ? null : api({ 'x-cedarloom-csrf': csrf })), [csrf]);
+  const watched = useWatchedRepos(client);
+  return { opened, client, watched, repos: dataOf(watched.answered)?.repos.map(({ repo }) => repo) ?? [] };
+};
+
+// The views of an open session, which share its client and the watched repositories.
+const Views = ({ opened, client, watched }: ReturnType<typeof useSession>): ReactNode => (
+  <Shown {...opened}>
+    {() => (
+      <ClientContext value={client}>
+        <WatchedContext value={watched}>
+          <Outlet />
+        </WatchedContext>
+      </ClientContext>
+    )}
+  </Shown>
+);
+
+// After a view change, the focus moves to the main content, where the next Tab starts. The filter offers the watched
+// repositories on each view.
 const Shell = (): ReactNode => {
-  const session: Session = root.useRouteContext({ select: (context) => context.session });
+  const opened = useSession(root.useRouteContext({ select: (context) => context.session }));
   const top = useLocation({ select: ({ pathname }) => `/${pathname.split('/')[1] ?? ''}` });
   const active = VIEWS.find(({ to }) => to === top);
   const filtered = active !== undefined && 'filtered' in active;
@@ -128,7 +146,10 @@ const Shell = (): ReactNode => {
       <header className="side">
         <Text className="brand">{text('ui.title')}</Text>
         <Nav />
-        <RepoFilter offer={offer} applies={filtered} />
+        <RepoFilter
+          offer={{ refs: offer?.refs ?? null, names: [...opened.repos, ...(offer?.names ?? [])] }}
+          applies={filtered}
+        />
         <ThemeSwitch className="theme" />
       </header>
       <main id="main" tabIndex={-1} ref={main}>
@@ -140,7 +161,7 @@ const Shell = (): ReactNode => {
         {active?.group === 'work' && !filtered && <Unscoped />}
         <Clock now={Date.now}>
           <OfferContext value={setOffer}>
-            <Load request={session}>{({ csrf }) => <Opened csrf={csrf} />}</Load>
+            <Views {...opened} />
           </OfferContext>
         </Clock>
       </main>
@@ -163,11 +184,6 @@ const routeTree = root.addChildren([
   createRoute({ getParentRoute: () => root, path: '/health' }).lazy(() =>
     import('./health.tsx').then(({ Health }) =>
       createLazyRoute('/health')({ component: () => <Health client={useClient()} /> }),
-    ),
-  ),
-  createRoute({ getParentRoute: () => root, path: '/doctor' }).lazy(() =>
-    import('./doctor.tsx').then(({ Doctor }) =>
-      createLazyRoute('/doctor')({ component: () => <Doctor client={useClient()} /> }),
     ),
   ),
   createRoute({ getParentRoute: () => root, path: '/changes' }).lazy(() =>
@@ -203,17 +219,25 @@ const routeTree = root.addChildren([
   ),
   createRoute({ getParentRoute: () => root, path: '/shortcuts' }).lazy(() =>
     import('./shortcuts.tsx').then(({ Shortcuts }) =>
-      createLazyRoute('/shortcuts')({ component: () => <Shortcuts client={useClient()} /> }),
+      createLazyRoute('/shortcuts')({ component: () => <Shortcuts client={useClient()} watched={useWatched()} /> }),
     ),
   ),
-  // The Overview's old address, in bookmarks and shared links, leads to Home, which holds it.
-  createRoute({
-    getParentRoute: () => root,
-    path: '/overview',
-    beforeLoad: ({ search }) => {
-      throw redirect({ to: '/', search, hash: true, replace: true });
-    },
-  }),
+  // Old addresses, in bookmarks and shared links, lead to the view that holds them now.
+  ...(
+    [
+      ['/overview', '/'],
+      ['/doctor', '/health'],
+      ['/setup', '/health'],
+    ] as const
+  ).map(([path, to]) =>
+    createRoute({
+      getParentRoute: () => root,
+      path,
+      beforeLoad: ({ search }) => {
+        throw redirect({ to, search, hash: true, replace: true });
+      },
+    }),
+  ),
   createRoute({ getParentRoute: () => root, path: '/board' }).lazy(() =>
     import('./board.tsx').then(({ Board }) =>
       createLazyRoute('/board')({ component: () => <Board client={useClient()} /> }),
@@ -222,11 +246,6 @@ const routeTree = root.addChildren([
   createRoute({ getParentRoute: () => root, path: '/queue' }).lazy(() =>
     import('./queue.tsx').then(({ Queue }) =>
       createLazyRoute('/queue')({ component: () => <Queue client={useClient()} /> }),
-    ),
-  ),
-  createRoute({ getParentRoute: () => root, path: '/setup' }).lazy(() =>
-    import('./setup.tsx').then(({ Setup }) =>
-      createLazyRoute('/setup')({ component: () => <Setup client={useClient()} /> }),
     ),
   ),
   createRoute({ getParentRoute: () => root, path: '/tasks' }).lazy(() =>

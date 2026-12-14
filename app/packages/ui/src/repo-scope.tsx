@@ -208,12 +208,12 @@ const FilterOf = ({ filter, options, value, choose }: Choosing): ReactNode => {
 };
 
 /**
- * The organization and repository filter of every view: its options are those the current view offers, or null on a
- * view it does not apply to, which shows the chosen scope as text.
+ * The organization and repository filter of every view: its options are those `offer` names and counts; on a view it
+ * does not apply to, it shows the chosen scope as text.
  */
-export const RepoFilter = ({ offer, applies }: { offer: Offer | null; applies: boolean }): ReactNode => {
+export const RepoFilter = ({ offer, applies }: { offer: Offer; applies: boolean }): ReactNode => {
   const { scope, choose } = useScope();
-  const options = optionsFor(offer ?? { refs: [], names: [] }, scope);
+  const options = optionsFor(offer, scope);
   return (
     <div className="filter" role="group" aria-labelledby="filter-label">
       <span id="filter-label" className="nav-label">

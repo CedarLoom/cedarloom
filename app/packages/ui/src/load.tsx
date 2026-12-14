@@ -1,6 +1,6 @@
 import { Refusal } from '@cedarloom/core';
-import { Alert, Loader, Text } from '@mantine/core';
-import { type ReactNode, useEffect, useState } from 'react';
+import { Alert, Button, Group, Loader, Stack, Text } from '@mantine/core';
+import { type ReactNode, useCallback, useEffect, useState } from 'react';
 import { text } from './message.ts';
 import { relativeText, useNow } from './when.tsx';
 
@@ -34,21 +34,44 @@ const keptOf = ({ headers }: Response, arrived: number): Kept | null => {
 /** An answer as it shows: null until it arrives, 'unreachable' when the server could not be reached. */
 export type Answered<T> = { answer: Answer<T>; kept: Kept | null } | 'unreachable' | null;
 
+/** An answer as it shows, and how to ask for it again in place. */
+export interface Asked<T> {
+  answered: Answered<T>;
+  again: () => void;
+}
+
+/** An answer as it shows, and how to ask for it again while it stays. */
+export type Renewed<T> = Asked<T> & { refresh: () => void };
+
 /**
- * The answer of `request`, sent when the component mounts and, with `every`, again every that many milliseconds; the
- * latest one stays until the next arrives.
+ * The answer of `request`, sent when the component mounts or `request` stops being null and, with `every`, again every
+ * that many milliseconds while the page is visible; the latest one stays until the next arrives, which `refresh` asks
+ * for at once, and `again` drops it and asks at once.
  */
-export const useAnswer = <T,>(request: () => Promise<Answer<T>>, every?: number): Answered<T> => {
+export const useAnswer = <T,>(request: (() => Promise<Answer<T>>) | null, every?: number): Renewed<T> => {
   const [answer, setAnswer] = useState<Answered<T>>(null);
-  // Sent once, or again `every` after each answer, so a slow answer never overlaps the next request; a parent remounts
-  // it with a key to ask again.
+  const [asked, setAsked] = useState(0);
+  const refresh = useCallback(() => setAsked((count) => count + 1), []);
+  // Sent once, or again `every` after each answer, so a slow answer never overlaps the next request; a hidden page holds
+  // the next request until it shows, and sends it then if it was due. A parent remounts it with a key to ask again.
   useEffect(() => {
+    if (request === null) return undefined;
     let mounted = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const next = (): void => {
-      if (mounted && every !== undefined) timer = setTimeout(ask, every);
+    // When the next request is due, while none is open.
+    let due: number | undefined;
+    const schedule = (): void => {
+      clearTimeout(timer);
+      if (due !== undefined && document.visibilityState !== 'hidden')
+        timer = setTimeout(ask, Math.max(0, due - Date.now()));
     };
-    const ask = (): void =>
+    const next = (): void => {
+      if (!mounted || every === undefined) return;
+      due = Date.now() + every;
+      schedule();
+    };
+    const ask = (): void => {
+      due = undefined;
       void request().then(
         (received) => {
           if (mounted) setAnswer({ answer: received, kept: keptOf(received.response, Date.now()) });
@@ -60,13 +83,23 @@ export const useAnswer = <T,>(request: () => Promise<Answer<T>>, every?: number)
           throw error;
         },
       );
+    };
     ask();
+    document.addEventListener('visibilitychange', schedule);
     return () => {
       mounted = false;
       clearTimeout(timer);
+      document.removeEventListener('visibilitychange', schedule);
     };
-  }, []);
-  return answer;
+  }, [asked, request === null]);
+  return {
+    answered: answer,
+    again: () => {
+      setAnswer(null);
+      setAsked((count) => count + 1);
+    },
+    refresh,
+  };
 };
 
 /** The data of an answer that arrived without a refusal, else null. */
@@ -91,33 +124,63 @@ const inPlace = (node: ReactNode): ReactNode => (
   </>
 );
 
+/** What a slow read waits for, as `ui.reading` names it. */
+export type Reads = 'pulls' | 'steps' | 'checks' | 'repos' | 'owner' | 'status' | 'logs' | 'list';
+
+// How long a read runs before the loader says what it waits for.
+const SLOW_MS = 2000;
+
+/** A loader; with `reads`, once the read runs longer than SLOW_MS, a line beside it that names what it waits for. */
+const Pending = ({ reads }: { reads: Reads | undefined }): ReactNode => {
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setSlow(true), SLOW_MS);
+    return () => clearTimeout(timer);
+  }, []);
+  return (
+    <Group gap="sm">
+      <Loader role="status" aria-label={text('ui.loading')} />
+      {slow && reads !== undefined && (
+        <Text size="sm" c="dimmed">
+          {text('ui.reading', { reads })}
+        </Text>
+      )}
+    </Group>
+  );
+};
+
 /** How an answer shows before it arrives and when it fails. */
 interface Placed {
   focus?: boolean;
+  reads?: Reads;
   pending?: ReactNode;
   failed?: (alert: ReactNode) => ReactNode;
 }
 
 /**
- * An answer: `pending`, by default a loader, until it arrives, then its data or its refusal, or an alert when the server
- * cannot be reached or answers with neither, placed by `failed`; with `focus`, the alert takes the focus. Data from the
- * server's memory shows its age, in an amber note when the read after it failed.
+ * An answer: `pending`, by default a loader that names what it `reads` when slow, until it arrives, then its data or
+ * its refusal, or an alert with Try again when the server cannot be reached or answers with neither, placed by `failed`;
+ * with `focus`, the alert takes the focus. Data from the server's memory shows its age, in an amber note when the read
+ * after it failed.
  */
 export const Shown = <T,>({
   answered,
+  again,
   children,
   focus = false,
-  pending = <Loader role="status" aria-label={text('ui.loading')} />,
+  reads,
+  pending = <Pending reads={reads} />,
   failed = (alert) => alert,
-}: Placed & {
-  answered: Answered<T>;
-  children: (data: T) => ReactNode;
-}): ReactNode => {
+}: Placed &
+  Asked<T> & {
+    children: (data: T) => ReactNode;
+  }): ReactNode => {
   if (answered === null) return inPlace(pending);
-  if (answered === 'unreachable') return inPlace(failed(<Failed message={text('ui.unreachable')} focus={focus} />));
+  if (answered === 'unreachable')
+    return inPlace(failed(<Failed message={text('ui.unreachable')} focus={focus} again={again} />));
   const { answer: shown, kept } = answered;
   if (!shown.response.ok || shown.data === undefined)
-    return inPlace(failed(<Failed message={refusalText(shown.error)} focus={focus} />));
+    return inPlace(failed(<Failed message={refusalText(shown.error)} focus={focus} again={again} />));
   // The same tree with and without the age, so the data's views keep their state when it shows.
   return (
     <>
@@ -138,7 +201,7 @@ export const Load = <T,>({
   children: (data: T) => ReactNode;
   every?: number;
 }): ReactNode => (
-  <Shown answered={useAnswer(request, every)} {...placed}>
+  <Shown {...useAnswer(request, every)} {...placed}>
     {children}
   </Shown>
 );
@@ -170,9 +233,38 @@ export const refusalText = (error: unknown): string => {
 /** A ref that focuses its element when it mounts, as where the element that had the focus is gone. */
 export const focused = (node: HTMLElement | null): void => node?.focus();
 
-/** An alert; with `focus`, it takes the focus when it shows, as where the element that had it is gone. */
-export const Failed = ({ message, focus }: { message: string; focus: boolean }): ReactNode => (
+/**
+ * An alert; with `focus`, it takes the focus when it shows, as where the element that had it is gone; with `again`, a
+ * button that asks again.
+ */
+export const Failed = ({
+  message,
+  focus,
+  again,
+}: {
+  message: string;
+  focus: boolean;
+  again?: () => void;
+}): ReactNode => (
   <Alert color="red" role="alert" tabIndex={-1} ref={focus ? focused : undefined}>
-    {message}
+    {again === undefined ? (
+      message
+    ) : (
+      <Stack gap="xs" align="flex-start">
+        {message}
+        <Button
+          size="xs"
+          variant="light"
+          color="red"
+          onClick={(event) => {
+            // The button goes with the alert, so the focus waits in the main content, where the next Tab starts.
+            event.currentTarget.closest('main')?.focus();
+            again();
+          }}
+        >
+          {text('ui.again')}
+        </Button>
+      </Stack>
+    )}
   </Alert>
 );

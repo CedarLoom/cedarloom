@@ -1,4 +1,4 @@
-import type { Exec } from '@cedarloom/use-cases';
+import type { Exec, Executed } from '@cedarloom/use-cases';
 import { describe, expect, it, onTestFinished } from 'vitest';
 import { buildServer } from './server.ts';
 import { Session } from './session.ts';
@@ -8,22 +8,22 @@ const HOST = '127.0.0.1:0';
 const REPORT = '/state/cedarloom/report.html';
 const BENCH = '/state/cedarloom/bench.jsonl';
 
-// A server on `machine` with an exchanged session: cookie secret-1, CSRF value secret-2, which `headers` carry.
-const withSession = async (machine: Machine) => {
+// A server on `machine` with an exchanged session: cookie secret-1, CSRF value secret-2, which `headers` carry; it logs to `log`.
+const withSession = async (machine: Machine, log: (text: string) => void) => {
   let count = 0;
   const session = new Session({ now: () => 0, secret: () => `secret-${count++}` });
   const clock = { now: () => new Date(0), newChangeId: () => 'r1' };
   const project = { tree: null, clock, node: '26.13.0', required: '>=26', cwd: '' };
-  const app = await buildServer({ session, log: () => undefined, project, machine, ui: '' });
+  const app = await buildServer({ session, log, project, machine, ui: '' });
   onTestFinished(() => app.close());
   await app.inject({ method: 'POST', url: '/api/session', headers: { host: HOST }, payload: { token: 'secret-0' } });
   return { app, headers: { host: HOST, cookie: 'cedarloom_session_0=secret-1', 'x-cedarloom-csrf': 'secret-2' } };
 };
 
-// A server whose cedarloom answers each command line from `answers` (null: not installed; a promise: once it settles) and whose
-// files hold `files`. `ran` and `opened` record the command lines run and the files opened; `later` moves its clock on.
+// A server whose cedarloom answers each command line from `answers` (a text: its stdout, with exit code 1 when empty; null: not
+// installed; a promise: once it settles) and whose files hold `files`. `ran` and `opened` record the command lines run and the files opened, `logged` what the server logs; `later` moves its clock on.
 const served = async (
-  answers: Record<string, string | Promise<string> | null>,
+  answers: Record<string, string | Promise<string> | Executed | null>,
   report = false,
   files: Record<string, string> = {},
 ) => {
@@ -32,8 +32,9 @@ const served = async (
   const exec: Exec = async (command, args) => {
     const line = [command, ...args].join(' ');
     ran.push(line);
-    const stdout = (await answers[line]) ?? null;
-    return stdout === null ? null : { exitCode: stdout === '' ? 1 : 0, stdout, stderr: '' };
+    const answer = (await answers[line]) ?? null;
+    if (answer === null || typeof answer === 'object') return answer;
+    return { exitCode: answer === '' ? 1 : 0, stdout: answer, stderr: '' };
   };
   const read = async (path: string) => {
     const text = files[path];
@@ -52,7 +53,8 @@ const served = async (
     now: () => time,
     version: '0.9.0',
   };
-  const { app, headers } = await withSession(machine);
+  const logged: string[] = [];
+  const { app, headers } = await withSession(machine, (text) => void logged.push(text));
   const send = async (method: 'GET' | 'POST', url: string, payload?: object) => {
     const reply = await app.inject({ method, url, headers, ...(payload === undefined ? {} : { payload }) });
     return [reply.statusCode, reply.json()];
@@ -62,18 +64,22 @@ const served = async (
     const reply = await app.inject({ method: 'POST', url, headers: sent, payload });
     return [reply.statusCode, reply.json()];
   };
-  // A GET's status, body, age and failure header.
-  const get = async (url: string) => {
-    const reply = await app.inject({ method: 'GET', url, headers });
+  // A GET's status, body, age and failure header; `extra` adds request headers.
+  const get = async (url: string, extra: Record<string, string> = {}) => {
+    const reply = await app.inject({ method: 'GET', url, headers: { ...headers, ...extra } });
     return [reply.statusCode, reply.json(), reply.headers['age'], reply.headers['cedarloom-failure']];
   };
   const later = (ms: number) => {
     time += ms;
   };
-  return { send, post, get, ran, opened, later };
+  return { send, post, get, ran, opened, logged, later };
 };
 
 const DOCTOR = 'cedarloom doctor --json';
+const LIST = 'cedarloom watch list --json';
+// What cedarloom watch list prints for acme/site, and the answer of GET /api/watcher/repos for it.
+const watching = (paused: boolean) => JSON.stringify({ repos: [{ repo: 'acme/site', paused, merge: true }] });
+const watched = (paused: boolean) => ({ repos: [{ repo: 'acme/site', paused }], findings: [] });
 const checks = (status: string) => ({ checks: [{ id: 'watcher', status, text: 'watcher running' }] });
 
 describe('the last answer of a slow read', () => {
@@ -94,14 +100,14 @@ describe('the last answer of a slow read', () => {
     await get('/api/setup');
     const failing = Promise.withResolvers<string>();
     answers[DOCTOR] = failing.promise;
-    later(5000);
+    later(65_000);
     await get('/api/setup');
     failing.resolve('');
     answers[DOCTOR] = new Promise<string>(() => undefined);
     const failure = encodeURIComponent(
       JSON.stringify({ code: 'command.failed', params: { command: DOCTOR, exitCode: 1, message: null } }),
     );
-    await expect.poll(() => get('/api/setup')).toEqual([200, checks('pass'), '5', failure]);
+    await expect.poll(() => get('/api/setup')).toEqual([200, checks('pass'), '65', failure]);
   });
 
   it('throws the error of a read that threw once, then answers with its last answer and the failure', async () => {
@@ -110,13 +116,111 @@ describe('the last answer of a slow read', () => {
     await get('/api/setup');
     const throwing = Promise.withResolvers<string>();
     answers[DOCTOR] = throwing.promise;
-    later(5000);
+    later(65_000);
     await get('/api/setup');
     throwing.reject(new Error('killed by its timeout'));
     answers[DOCTOR] = new Promise<string>(() => undefined);
     await expect.poll(async () => (await get('/api/setup'))[0]).toBe(500);
     const failure = encodeURIComponent(JSON.stringify({ code: 'api.internal', params: {} }));
-    expect(await get('/api/setup')).toEqual([200, checks('pass'), '5', failure]);
+    expect(await get('/api/setup')).toEqual([200, checks('pass'), '65', failure]);
+  });
+});
+
+describe('the reads that crawl GitHub', () => {
+  it.each([
+    ['/api/todo', 'cedarloom todo --json', '{"steps":[]}', { steps: [], findings: [] }],
+    ['/api/watcher', 'cedarloom status', 'watcher: running\n', { output: 'watcher: running\n' }],
+    [
+      '/api/watcher/repos',
+      'cedarloom watch list --json',
+      '{"repos":[{"repo":"acme/site","paused":false,"merge":true}]}',
+      { repos: [{ repo: 'acme/site', paused: false }], findings: [] },
+    ],
+    ['/api/config', 'cedarloom config compare', '{"rows":[]}', { rows: [] }],
+  ])(
+    'answers a second GET %s within a minute from memory with its age, though the command now fails',
+    async (url, line, printed, body) => {
+      const answers: Record<string, string> = { [line]: printed };
+      const { get, later } = await served(answers);
+      expect(await get(url)).toEqual([200, body, undefined, undefined]);
+      answers[line] = '';
+      later(59_000);
+      expect(await get(url)).toEqual([200, body, '59', undefined]);
+    },
+  );
+
+  it('starts a fresh read at most once a minute, also after a failed read', async () => {
+    const answers: Record<string, string> = { [DOCTOR]: JSON.stringify(checks('pass')) };
+    const { get, later } = await served(answers);
+    await get('/api/setup');
+    answers[DOCTOR] = '';
+    later(60_000);
+    await get('/api/setup');
+    const failure = encodeURIComponent(
+      JSON.stringify({ code: 'command.failed', params: { command: DOCTOR, exitCode: 1, message: null } }),
+    );
+    await expect.poll(() => get('/api/setup')).toEqual([200, checks('pass'), '60', failure]);
+    answers[DOCTOR] = JSON.stringify(checks('fail'));
+    later(59_000);
+    expect(await get('/api/setup')).toEqual([200, checks('pass'), '119', failure]);
+    expect(await get('/api/setup')).toEqual([200, checks('pass'), '119', failure]);
+    later(1000);
+    await get('/api/setup');
+    await expect.poll(() => get('/api/setup')).toEqual([200, checks('fail'), '0', undefined]);
+  });
+});
+
+describe('a request with Cache-Control: max-age', () => {
+  it('waits for the fresh read when the last answer is older than its Cache-Control max-age', async () => {
+    const answers: Record<string, string> = { [LIST]: watching(false) };
+    const { get, later } = await served(answers);
+    await get('/api/watcher/repos');
+    answers[LIST] = watching(true);
+    later(299_000);
+    expect(await get('/api/watcher/repos', { 'cache-control': 'max-age=300' })).toEqual([
+      200,
+      watched(false),
+      '299',
+      undefined,
+    ]);
+    await expect.poll(() => get('/api/watcher/repos')).toEqual([200, watched(true), '0', undefined]);
+    answers[LIST] = watching(false);
+    later(301_000);
+    expect(await get('/api/watcher/repos', { 'cache-control': 'no-cache, max-age=300' })).toEqual([
+      200,
+      watched(false),
+      '0',
+      undefined,
+    ]);
+  });
+});
+
+describe('a first read that failed', () => {
+  it('answers the refusal of a first read that failed for a minute, then reads again', async () => {
+    const answers: Record<string, string> = { [DOCTOR]: '' };
+    const { get, later } = await served(answers);
+    const refusal = { code: 'command.failed', params: { command: DOCTOR, exitCode: 1, message: null } };
+    expect(await get('/api/setup')).toEqual([502, refusal, undefined, undefined]);
+    answers[DOCTOR] = JSON.stringify(checks('pass'));
+    later(59_000);
+    expect(await get('/api/setup')).toEqual([502, refusal, undefined, undefined]);
+    later(1000);
+    expect(await get('/api/setup')).toEqual([200, checks('pass'), undefined, undefined]);
+  });
+
+  it('throws the error of a first read that threw, then answers api.internal for a minute without reading again', async () => {
+    const threw = Promise.reject(new Error('killed by its timeout'));
+    // Handled here too, as the read awaits it only once the request arrives.
+    threw.catch(() => undefined);
+    const answers: Record<string, Promise<string>> = { [DOCTOR]: threw };
+    const { get, later, ran } = await served(answers);
+    expect((await get('/api/setup'))[0]).toBe(500);
+    answers[DOCTOR] = Promise.resolve(JSON.stringify(checks('pass')));
+    later(59_000);
+    expect(await get('/api/setup')).toEqual([500, { code: 'api.internal', params: {} }, undefined, undefined]);
+    expect(ran).toEqual([DOCTOR]);
+    later(1000);
+    expect(await get('/api/setup')).toEqual([200, checks('pass'), undefined, undefined]);
   });
 });
 
@@ -166,16 +270,71 @@ describe('the watcher routes', () => {
       { code: 'command.failed', params: { command: 'cedarloom poll', exitCode: 1, message: null } },
     ]);
   });
+});
 
-  it('pauses a repository and answers with what cedarloom printed', async () => {
-    const { send, ran } = await served({ 'cedarloom pause acme/site': 'paused acme/site\n' });
+describe('a pause or resume', () => {
+  it('pauses a repository, answers with what cedarloom printed and reads the watched repositories anew', async () => {
+    const answers = { 'cedarloom pause acme/site': 'paused acme/site\n', [LIST]: watching(false) };
+    const { send, get, ran, later } = await served(answers);
+    expect(await get('/api/watcher/repos')).toEqual([200, watched(false), undefined, undefined]);
+    later(10_000);
+    answers[LIST] = watching(true);
     expect(await send('POST', '/api/watcher/pause', { repo: 'acme/site' })).toEqual([
       200,
       { output: 'paused acme/site\n' },
     ]);
-    expect(ran).toEqual(['cedarloom pause acme/site']);
+    expect(await get('/api/watcher/repos')).toEqual([200, watched(true), '0', undefined]);
+    expect(ran).toEqual([LIST, 'cedarloom pause acme/site', LIST]);
   });
 
+  it('reads the watched repositories after a resume once the read that ran before it ends', async () => {
+    const before = Promise.withResolvers<string>();
+    const answers: Record<string, string | Promise<string>> = {
+      'cedarloom resume acme/site': 'resumed acme/site\n',
+      [LIST]: watching(true),
+    };
+    const { send, get, later } = await served(answers);
+    await get('/api/watcher/repos');
+    answers[LIST] = before.promise;
+    later(60_000);
+    await get('/api/watcher/repos');
+    answers[LIST] = watching(false);
+    const resumed = send('POST', '/api/watcher/resume', { repo: 'acme/site' });
+    before.resolve(watching(true));
+    expect(await resumed).toEqual([200, { output: 'resumed acme/site\n' }]);
+    expect(await get('/api/watcher/repos')).toEqual([200, watched(false), '0', undefined]);
+  });
+
+  it('reads the watched repositories anew only after a pause that worked', async () => {
+    const { send, ran } = await served({ 'cedarloom pause acme/site': '', [LIST]: watching(false) });
+    await send('GET', '/api/watcher/repos');
+    expect((await send('POST', '/api/watcher/pause', { repo: 'acme/site' }))[0]).toBe(502);
+    expect(ran).toEqual([LIST, 'cedarloom pause acme/site']);
+  });
+});
+
+describe('a pause after a read that threw', () => {
+  it('answers the renewed repositories after a pause, and logs the error of the read before it that threw', async () => {
+    const threw = Promise.reject(new Error('killed by its timeout'));
+    // Handled here too, as the read awaits it only once the request arrives.
+    threw.catch(() => undefined);
+    const answers: Record<string, string | Promise<string>> = {
+      'cedarloom pause acme/site': 'paused acme/site\n',
+      [LIST]: watching(false),
+    };
+    const { send, get, later, logged } = await served(answers);
+    await get('/api/watcher/repos');
+    answers[LIST] = threw;
+    later(60_000);
+    await get('/api/watcher/repos');
+    answers[LIST] = watching(true);
+    await send('POST', '/api/watcher/pause', { repo: 'acme/site' });
+    expect(await get('/api/watcher/repos')).toEqual([200, watched(true), '0', undefined]);
+    expect(logged.join('')).toContain('killed by its timeout');
+  });
+});
+
+describe('the watcher routes that read gh and check their input', () => {
   it('searches the needs-owner pull requests of each owner the query names', async () => {
     const search =
       'gh search prs --label needs-owner --state open --owner acme --json repository,number,title,url --limit 100';
@@ -190,6 +349,32 @@ describe('the watcher routes', () => {
       { code: 'api.bad-fields', params: { issues: ['repo'] } },
     ]);
     expect(ran).toEqual([]);
+  });
+});
+
+describe('the watcher reads', () => {
+  it('reads the watched repositories with cedarloom watch list and answers whether each is paused', async () => {
+    const listed = { repos: [{ repo: 'acme/site', paused: true, merge: false }] };
+    const { send, ran } = await served({ 'cedarloom watch list --json': JSON.stringify(listed) });
+    expect(await send('GET', '/api/watcher/repos')).toEqual([
+      200,
+      { repos: [{ repo: 'acme/site', paused: true }], findings: [] },
+    ]);
+    expect(ran).toEqual(['cedarloom watch list --json']);
+  });
+
+  it('answers 502 for a status that exits 1 and still reads the log lines and the workers', async () => {
+    const { send } = await served({
+      'cedarloom status': '',
+      'cedarloom logs -n 20': 'polled acme/site\n',
+      'cedarloom list': 'no workers\n',
+    });
+    expect(await send('GET', '/api/watcher')).toEqual([
+      502,
+      { code: 'command.failed', params: { command: 'cedarloom status', exitCode: 1, message: null } },
+    ]);
+    expect(await send('GET', '/api/watcher/logs')).toEqual([200, { output: 'polled acme/site\n' }]);
+    expect(await send('GET', '/api/watcher/list')).toEqual([200, { output: 'no workers\n' }]);
   });
 });
 
@@ -443,4 +628,83 @@ describe('the bench routes', () => {
     ]);
     expect(ran).toEqual(['cedarloom bench add acme/site#7']);
   });
+});
+
+const SET = 'cedarloom config set --scope user features.bench true';
+const SHOW = 'cedarloom config show --json';
+// What config show prints of the user config and the features, with bench on or off in a layer.
+const shownFeatures = (bench: boolean, layer: string) =>
+  JSON.stringify({
+    files: { user: '/home/me/.config/cedarloom/cedarloom.json' },
+    sources: { 'features.bench': layer, 'features.judge': 'default' },
+    features: { bench, judge: false },
+  });
+
+describe('the feature routes', () => {
+  it('answers whether each feature a view shows is on, the layer that set it and the user config', async () => {
+    const { send } = await served({ [SHOW]: shownFeatures(false, 'default') });
+    expect(await send('GET', '/api/features')).toEqual([
+      200,
+      { user: '/home/me/.config/cedarloom/cedarloom.json', features: { bench: { on: false, layer: 'default' } } },
+    ]);
+  });
+
+  it('turns a feature on with config set in the user scope, wakes the watcher, then answers the features', async () => {
+    const { send, ran } = await served({
+      [SET]: 'written\n',
+      'cedarloom poll': 'watcher: polled\n',
+      [SHOW]: shownFeatures(true, 'user'),
+    });
+    expect(await send('POST', '/api/features/enable', { feature: 'bench' })).toEqual([
+      200,
+      {
+        user: '/home/me/.config/cedarloom/cedarloom.json',
+        features: { bench: { on: true, layer: 'user' } },
+        findings: [],
+      },
+    ]);
+    expect(ran).toEqual([SET, 'cedarloom poll', SHOW]);
+  });
+
+  const stopped = Promise.reject(Object.assign(new Error('Command failed'), { killed: true, signal: 'SIGTERM' }));
+  // Handled here too, as a change awaits it only once its request arrives.
+  stopped.catch(() => undefined);
+  it.each([
+    ['exits 1', '', { code: 'command.failed', params: { command: 'cedarloom poll', exitCode: 1, message: null } }],
+    ['is stopped at its timeout', stopped, { code: 'command.stopped', params: { command: 'cedarloom poll' } }],
+  ])('answers the features after a change it wrote, with a warning when the wake %s', async (_, poll, finding) => {
+    const { send } = await served({ [SET]: 'written\n', 'cedarloom poll': poll, [SHOW]: shownFeatures(true, 'user') });
+    expect(await send('POST', '/api/features/enable', { feature: 'bench' })).toEqual([
+      200,
+      {
+        user: '/home/me/.config/cedarloom/cedarloom.json',
+        features: { bench: { on: true, layer: 'user' } },
+        findings: [{ ...finding, severity: 'warning' }],
+      },
+    ]);
+  });
+});
+
+describe('the refused feature changes', () => {
+  it('answers 409 with the reason config set printed when its loader refuses the change, and runs nothing after it', async () => {
+    const reason = 'not written: the loader refuses the result:\nfeatures.bench: not allowed here';
+    const { send, ran } = await served({ [SET]: { exitCode: 1, stdout: '', stderr: `${reason}\n` } });
+    expect(await send('POST', '/api/features/enable', { feature: 'bench' })).toEqual([
+      409,
+      { code: 'config.refused', params: { key: 'features.bench', reason } },
+    ]);
+    expect(ran).toEqual([SET]);
+  });
+
+  it.each([{ feature: 'guard' }, { feature: 'bench --scope project' }, {}])(
+    'runs nothing for a feature no view shows: %j',
+    async (payload) => {
+      const { send, ran } = await served({});
+      expect(await send('POST', '/api/features/enable', payload)).toEqual([
+        400,
+        { code: 'api.bad-fields', params: { issues: ['feature'] } },
+      ]);
+      expect(ran).toEqual([]);
+    },
+  );
 });

@@ -27,7 +27,7 @@ const SHOTS: { name: string; path: string; open?: (page: Page) => Promise<void> 
   { name: 'cost', path: '/cost' },
   { name: 'flow', path: '/flow' },
   { name: 'bench', path: '/bench' },
-  { name: 'doctor', path: '/doctor' },
+  { name: 'health', path: '/health' },
 ];
 const SCHEMES = ['light', 'dark'] as const;
 

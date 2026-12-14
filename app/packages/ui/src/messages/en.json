@@ -1,5 +1,6 @@
 {
   "messages": {
+    "ui.again": ["Try again"],
     "ui.agents.intro": [
       "Which model runs each role and what starts on its own, as cedarloom config show prints it. A layer names the config that set the role: default, user, local or project."
     ],
@@ -182,6 +183,7 @@
     "ui.changes.empty": [
       "No changes yet. A change is a recorded edit CedarLoom made to files below .claude/ or .cedarloom/workflows/ of this project, which you can undo here; the watcher's work on issues and pull requests is not one. CedarLoom records one when it adds, edits, generates, turns off or turns on a workflow, or installs, snapshots or restores its bot."
     ],
+    "ui.chart.week": ["Week of ", ["week"]],
     "ui.checks": [
       [
         "checks",
@@ -240,6 +242,7 @@
           "tokens": ["Tokens"],
           "phase": ["Phase"],
           "share": ["Share of time"],
+          "typical": ["Typical"],
           "timeline": ["Timeline"],
           "host": ["Host"],
           "model": ["Model"],
@@ -296,6 +299,9 @@
       "Tokens per merged change per host and ",
       ["by", "select", { "day": ["day"], "other": ["week"] }]
     ],
+    "ui.cost.empty": [
+      ["shown", "select", { "yes": ["Hide empty periods"], "other": ["Show empty periods (", ["count"], ")"] }]
+    ],
     "ui.cost.filter": [["filter", "select", { "since": ["Window"], "other": ["Per"] }]],
     "ui.cost.legend": ["Hosts"],
     "ui.cost.section": [
@@ -313,6 +319,18 @@
     ],
     "ui.cost.since": [
       ["since", "select", { "7d": ["Last 7 days"], "30d": ["Last 30 days"], "other": ["Last 90 days"] }]
+    ],
+    "ui.cost.tile": [
+      [
+        "tile",
+        "select",
+        {
+          "tokens": ["Tokens"],
+          "merges": ["Merged changes"],
+          "per_merged": ["Tokens per merged change"],
+          "other": ["First-try rate"]
+        }
+      ]
     ],
     "ui.diff": ["Diff"],
     "ui.diff.withheld": [
@@ -345,6 +363,36 @@
       ]
     ],
     "ui.empty": ["None."],
+    "ui.feature.cancel": ["Cancel"],
+    "ui.feature.change": [
+      "This sets ",
+      ["key"],
+      " to true in your user config, ",
+      ["file"],
+      ", and wakes the watcher so it reads the change."
+    ],
+    "ui.feature.confirm": ["Turn it on"],
+    "ui.feature.details": ["What this does"],
+    "ui.feature.does": [
+      [
+        "feature",
+        "select",
+        {
+          "bench": [
+            "With it on, the bench runs workers on the tasks of a suite, so you can compare models and settings by pass rate, tokens and time. Its runs spend this machine's usage."
+          ],
+          "other": [["feature"]]
+        }
+      ]
+    ],
+    "ui.feature.enable": ["Enable"],
+    "ui.feature.layer": [
+      "Your ",
+      ["layer"],
+      " config turns it off. This app changes only the user config, which that config overrides."
+    ],
+    "ui.feature.off": ["The ", ["feature"], " feature is off"],
+    "ui.feature.on": ["The ", ["feature"], " feature is on."],
     "ui.filter": ["Filter"],
     "ui.filter.all": [
       ["filter", "select", { "org": ["All organizations"], "repo": ["All repositories"], "other": ["All"] }]
@@ -368,6 +416,7 @@
     ],
     "ui.filter.unscoped": ["The repository filter does not apply to this view: it shows every repository."],
     "ui.findings": ["Findings"],
+    "ui.flow.from": ["From ", ["day"], ", the first day of the window with activity."],
     "ui.flow.section": [
       [
         "section",
@@ -376,6 +425,8 @@
           "tiles": ["Per merged change"],
           "pulls": ["Pull requests per day"],
           "jobs": ["Jobs per day by kind"],
+          "pulls_weekly": ["Pull requests per week"],
+          "jobs_weekly": ["Jobs per week by kind"],
           "days": ["Days with activity"],
           "other": [["section"]]
         }
@@ -412,29 +463,34 @@
       ["warned", "plural", { "one": ["#", " warning"], "other": ["#", " warnings"] }]
     ],
     "ui.health.folded": [
-      ["count", "plural", { "one": ["#", " passed check or advice"], "other": ["#", " passed checks and advice"] }]
+      [
+        "count",
+        "plural",
+        { "one": ["#", " check passed or gave advice"], "other": ["#", " checks passed or gave advice"] }
+      ]
     ],
     "ui.health.meter": [
       ["scope"],
       ": ",
       ["cap", "select", { "workers": ["workers"], "other": ["open pull requests"] }]
     ],
+    "ui.health.none": ["No check failed or warned."],
     "ui.health.reason": [
       [
         "key",
         "select",
         {
-          "blocked": ["Blocked"],
-          "starts_after": ["Starts after another"],
-          "overlap": ["Overlaps a running worker"],
-          "red_branch": ["Waits for a red branch fix"],
+          "blocked": ["Blocked by an issue"],
+          "starts_after": ["Starts after another issue"],
+          "overlap": ["Changes files a running worker changes"],
+          "red_branch": ["Waits for a red default branch"],
           "rate_limit": ["GitHub rate limit"],
           "paused": ["Paused"],
-          "conflict_follow_up": ["Conflict follow-up runs"],
-          "machine": ["Machine room"],
+          "conflict_follow_up": ["A conflict follow-up runs"],
+          "machine": ["Machine memory, load or disk"],
           "usage": ["Usage room"],
           "worker_cap": ["Worker cap"],
-          "limit": ["Scope limit"],
+          "limit": ["Another limit"],
           "other": [["reason"]]
         }
       ]
@@ -452,10 +508,23 @@
         }
       ]
     ],
-    "ui.health.tile": [
-      ["tile", "select", { "watcher": ["Watcher"], "polled": ["Last poll"], "checks": ["Checks"], "other": [["tile"]] }]
+    "ui.home.before": [["count"], " the week before"],
+    "ui.home.cap": [["cap", "select", { "auto": ["cap auto"], "other": ["of ", ["cap"]] }]],
+    "ui.home.checks": [["passed"], " of ", ["total"], " pass"],
+    "ui.home.tile": [
+      [
+        "tile",
+        "select",
+        {
+          "progress": ["In progress"],
+          "waits": ["Waits for you"],
+          "merged": ["Merged in 24 hours"],
+          "failed": ["Failed tasks in 7 days"],
+          "other": [["tile"]]
+        }
+      ]
     ],
-    "ui.health.total": [["total", "plural", { "one": ["of ", "#", " check"], "other": ["of ", "#", " checks"] }]],
+    "ui.home.trend": ["Per day of the last 7: ", ["counts"]],
     "ui.job.status": [
       [
         "key",
@@ -487,7 +556,7 @@
       ]
     ],
     "ui.nav": ["Views"],
-    "ui.nav.group": [["group", "select", { "work": ["Work"], "other": ["Setup"] }]],
+    "ui.nav.group": [["group", "select", { "work": ["Work"], "monitor": ["Monitor"], "other": ["Setup"] }]],
     "ui.operation.kind": [
       ["kind", "select", { "create": ["Create"], "replace": ["Replace"], "delete": ["Delete"], "other": [["kind"]] }]
     ],
@@ -515,6 +584,7 @@
           "runtime": ["Runtime"],
           "workers": ["Worker cap"],
           "ended": ["Last end"],
+          "checks": ["Checks"],
           "other": [["item"]]
         }
       ]
@@ -531,6 +601,7 @@
           "merged": ["Merged"],
           "held": ["Held starts"],
           "next": ["Next starts"],
+          "tasks": ["Tasks per day"],
           "other": [["section"]]
         }
       ]
@@ -550,6 +621,23 @@
     ],
     "ui.queue.order": ["Start order"],
     "ui.queue.unreached": ["Queued, not reached by the last poll"],
+    "ui.reading": [
+      [
+        "reads",
+        "select",
+        {
+          "pulls": ["Reading pull requests from GitHub"],
+          "steps": ["Reading the owner steps from GitHub"],
+          "checks": ["Reading the checks of cedarloom doctor"],
+          "repos": ["Reading the watched repositories from cedarloom watch list"],
+          "owner": ["Searching GitHub for pull requests labeled needs-owner"],
+          "status": ["Reading the watcher's status from GitHub"],
+          "logs": ["Reading the watcher's last log lines"],
+          "list": ["Reading the watcher's workers"],
+          "other": [["reads"]]
+        }
+      ]
+    ],
     "ui.shortcuts.command": [
       ["command", "select", { "poll": ["Poll now"], "pause": ["Pause"], "resume": ["Resume"], "other": [["command"]] }]
     ],
@@ -567,6 +655,7 @@
     "ui.shortcuts.opened": ["Opened ", ["path"], "."],
     "ui.shortcuts.report": ["Usage report"],
     "ui.shortcuts.repos": ["Watched repositories"],
+    "ui.shortcuts.state": [["paused", "select", { "true": ["Paused"], "other": ["Active"] }]],
     "ui.shortcuts.watcher": ["Watcher"],
     "ui.show-all": ["Show all (", ["count"], ")"],
     "ui.skip": ["Skip to the main content"],
@@ -578,6 +667,7 @@
     ],
     "ui.tasks.all": [["filter", "select", { "model": ["All models"], "status": ["All statuses"], "other": ["All"] }]],
     "ui.tasks.back": ["All tasks"],
+    "ui.tasks.counted": [["merged"], " merged, ", ["failed"], " failed"],
     "ui.tasks.duration": [["unit", "select", { "minutes": [["amount"], " min"], "other": [["amount"], " h"] }]],
     "ui.tasks.filter": [
       [
@@ -639,8 +729,18 @@
       ]
     ],
     "ui.tasks.section": [
-      ["section", "select", { "trends": ["Trends per week"], "phases": ["Time per phase"], "other": [["section"]] }]
+      [
+        "section",
+        "select",
+        {
+          "trends": ["Trends per week"],
+          "phases": ["Time per phase"],
+          "owner": ["Owner time, apart from agent time"],
+          "other": [["section"]]
+        }
+      ]
     ],
+    "ui.tasks.slow": ["Over twice its typical time"],
     "ui.tasks.sort": [
       [
         "sort",
@@ -675,6 +775,18 @@
         { "timeline": ["Timeline"], "scores": ["Scores"], "artifacts": ["Artifacts"], "other": ["Metadata"] }
       ]
     ],
+    "ui.tasks.tile": [
+      [
+        "tile",
+        "select",
+        {
+          "count": ["Tasks"],
+          "score": ["Median score"],
+          "green": ["First-time green rate"],
+          "other": ["Median tokens per merged change"]
+        }
+      ]
+    ],
     "ui.tasks.trend": [
       [
         "trend",
@@ -688,6 +800,7 @@
       ]
     ],
     "ui.theme": [["scheme", "select", { "dark": ["Dark theme"], "other": ["Light theme"] }]],
+    "ui.tiles": ["Key numbers"],
     "ui.title": ["CedarLoom"],
     "ui.undo": ["Undo"],
     "ui.undo.apply": ["Undo this change"],
@@ -708,7 +821,6 @@
         "view",
         "select",
         {
-          "doctor": ["Doctor"],
           "changes": ["Changes"],
           "config": ["Config"],
           "steps": ["Owner steps"],
@@ -716,7 +828,6 @@
           "shortcuts": ["Shortcuts"],
           "home": ["Home"],
           "queue": ["Queue"],
-          "setup": ["Setup"],
           "tasks": ["Tasks"],
           "cost": ["Cost"],
           "flow": ["Flow"],

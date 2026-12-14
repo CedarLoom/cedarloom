@@ -11,23 +11,24 @@ import { Section } from './section.tsx';
 import { itemOf } from './starts.tsx';
 import { durationText, numberText, percentText, tokensText } from './task-format.ts';
 import {
-  durationOf,
   hoursToMerge,
   jobTokens,
+  outliersOf,
+  type Phase,
+  PHASES,
+  phaseTime,
   phaseTokens,
   roundsOf,
   statusOf,
   type Task,
   tokensOf,
+  typicalTimes,
 } from './task-measures.ts';
 import { type Bar, spansOf, timelineOf } from './task-timeline.ts';
 
 /** A task's status: its outcome, or Running or Waiting for you while it has none. */
 export const statusText = (status: string): string =>
   text('ui.tasks.outcome', { key: status.replaceAll(' ', '_'), outcome: status });
-
-// The phases in cedarloom's order of their share, then the time in none of them.
-const PHASES = ['queued', 'claimed', 'build', 'push', 'ci', 'review', 'fix', 'owner', 'merge', 'wait'] as const;
 
 const percent = (fraction: number): string => `${String(fraction * 100)}%`;
 
@@ -109,29 +110,44 @@ const Lanes = ({ task, now }: { task: Task; now: number }): ReactNode => {
   );
 };
 
-// Each phase the task spent time in: its time, share of time and tokens.
-const Phases = ({ task, now }: { task: Task; now: number }): ReactNode => {
+// Each phase the task spent time in: its time, marked when over twice its typical time in the repository, that typical
+// time, its share of time and tokens; the owner's wait apart, as owner time, not agent time.
+const Phases = ({ task, tasks, now }: { task: Task; tasks: readonly Task[]; now: number }): ReactNode => {
   const tokens = phaseTokens(task);
-  const whole = durationOf(task, now);
+  const typical = typicalTimes(tasks, task.repo);
+  const slow = outliersOf(task, typical, now);
   const shown = PHASES.filter((phase) => (task.shares.time[phase] ?? 0) > 0 || spansOf(task, phase).length > 0);
+  const row = (phase: Phase): [string, ...ReactNode[]] => {
+    const spent = phase === 'build' || phase === 'fix' ? tokens[phase] : undefined;
+    return [
+      phase,
+      text('ui.tasks.phase', { phase }),
+      <Group gap="xs" wrap="nowrap">
+        {durationText(phaseTime(task, phase, now))}
+        {slow.includes(phase) && (
+          <StatusBadge kind="phase" status="slow">
+            {text('ui.tasks.slow')}
+          </StatusBadge>
+        )}
+      </Group>,
+      durationText(typical[phase] ?? null),
+      percentText(task.shares.time[phase] ?? 0),
+      spent === undefined ? '' : tokensText(spent),
+    ];
+  };
+  const columns = ['phase', 'time', 'typical', 'share', 'tokens'] as const;
+  const numbers = ['time', 'typical', 'share', 'tokens'] as const;
   return (
-    <Section title={text('ui.tasks.section', { section: 'phases' })}>
-      <Listing
-        columns={['phase', 'time', 'share', 'tokens']}
-        numbers={['time', 'share', 'tokens']}
-        rows={shown.map((phase) => {
-          const share = task.shares.time[phase] ?? 0;
-          const spent = phase === 'build' || phase === 'fix' ? tokens[phase] : undefined;
-          return [
-            phase,
-            text('ui.tasks.phase', { phase }),
-            durationText(share * whole),
-            percentText(share),
-            spent === undefined ? '' : tokensText(spent),
-          ];
-        })}
-      />
-    </Section>
+    <>
+      <Section title={text('ui.tasks.section', { section: 'phases' })}>
+        <Listing columns={columns} numbers={numbers} rows={shown.filter((phase) => phase !== 'owner').map(row)} />
+      </Section>
+      {shown.includes('owner') && (
+        <Section title={text('ui.tasks.section', { section: 'owner' })}>
+          <Listing columns={columns} numbers={numbers} rows={[row('owner')]} />
+        </Section>
+      )}
+    </>
   );
 };
 
@@ -183,13 +199,13 @@ const AddToBench = ({ client, issue }: { client: Api; issue: string }): ReactNod
 
 const TABS = ['timeline', 'scores', 'artifacts', 'metadata'] as const;
 
-type Detail = { task: Task; now: number; back: () => void; client: Api };
+type Detail = { task: Task; tasks: readonly Task[]; now: number; back: () => void; client: Api };
 
 /**
  * A task's outcome and, for a task of an issue, the action that adds it to the bench's default suite, then tabs of its timeline,
- * scores, artifacts and metadata; `back` returns to the list.
+ * scores, artifacts and metadata; its phase times compare with those of `tasks`; `back` returns to the list.
  */
-export const TaskDetail = ({ task, now, back, client }: Detail): ReactNode => {
+export const TaskDetail = ({ task, tasks, now, back, client }: Detail): ReactNode => {
   const hours = hoursToMerge(task);
   return (
     <Stack align="flex-start">
@@ -223,7 +239,7 @@ export const TaskDetail = ({ task, now, back, client }: Detail): ReactNode => {
                 tokens: tokensText(tokensOf(task)),
               })}
             </Text>
-            <Phases task={task} now={now} />
+            <Phases task={task} tasks={tasks} now={now} />
           </Stack>
         </Tabs.Panel>
         <Tabs.Panel value="artifacts" pt="md">

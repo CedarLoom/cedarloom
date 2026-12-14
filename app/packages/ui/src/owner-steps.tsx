@@ -14,7 +14,7 @@ const SCRIPT = 'cedarloom todo --script owner-steps.sh';
 
 /** The steps of `cedarloom todo --json` in scope, a machine's always, each with its reason and its command or page, then the script of them all. */
 export const OwnerSteps = ({ client }: { client: Api }): ReactNode => (
-  <Load request={() => client.GET('/api/todo')}>
+  <Load request={() => client.GET('/api/todo')} reads="steps">
     {({ steps, findings }) => (
       <Scoped refs={steps.flatMap(({ target }) => (target === '' ? [] : [target]))}>
         {(keep) => (

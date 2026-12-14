@@ -2,6 +2,7 @@
   "files": {
     "default": "/plugin/skills/workflow/models.json",
     "machine": "/home/owner/.config/cedarloom/cedarloom.json",
+    "user": "/home/owner/.config/cedarloom/cedarloom.json",
     "local": "/home/owner/.config/cedarloom/cedarloom.json",
     "committed": "/work/acme/app/cedarloom.json"
   },
@@ -34,7 +35,8 @@
     ]
   },
   "verifier": { "host": "claude", "model": "opus", "effort": "max" },
-  "features": { "rules": true },
+  "sources": { "features.rules": "default", "features.bench": "default" },
+  "features": { "rules": true, "bench": false },
   "mode": "here",
   "merge": true,
   "schedules": {

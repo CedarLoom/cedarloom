@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { AxeBuilder } from '@axe-core/playwright';
-import { expect, type Page, test } from '@playwright/test';
+import { CostReport, TaskRecords } from '@cedarloom/core';
+import { expect, type Locator, type Page, test } from '@playwright/test';
 import { appServer } from './app-server.ts';
 
 const served = appServer();
@@ -36,24 +37,22 @@ test('the token in the fragment opens the session, leaves the address and each v
   await page.goto(url);
   await expect(page).toHaveURL(new URL('/', url).href);
   await expect(viewLink(page, 'Home')).toHaveAttribute('aria-current', 'page');
-  await viewLink(page, 'Doctor').click();
-  await expect(page.getByRole('main').getByRole('table')).toBeVisible();
-  const plugin = 'https://cedarloom.github.io/cedarloom/';
-  await expect(page.getByRole('link', { name: plugin })).toHaveAttribute('href', plugin);
+  await viewLink(page, 'Changes').click();
+  await expect(page.getByRole('main')).toContainText('No changes yet.');
+  await accessible(page);
+  await opened(page, '/bench', 'Bench');
   await accessible(page);
   await opened(page, '/changes', 'Changes');
-  await accessible(page);
-  await opened(page, '/doctor', 'Doctor');
   // A view's link changes the URL, and Back returns to the view before it.
-  await viewLink(page, 'Changes').click();
-  await expect(page).toHaveURL(new URL('/changes', url).href);
+  await viewLink(page, 'Bench').click();
+  await expect(page).toHaveURL(new URL('/bench', url).href);
   await page.goBack();
-  await expect(viewLink(page, 'Doctor')).toHaveAttribute('aria-current', 'page');
+  await expect(viewLink(page, 'Changes')).toHaveAttribute('aria-current', 'page');
   // The printed link opened again: its token is spent, the cookie of the first opening holds.
   const again = await page.context().newPage();
   await again.goto(url);
-  await viewLink(again, 'Doctor').click();
-  await expect(again.getByRole('main').getByRole('table')).toBeVisible();
+  await viewLink(again, 'Changes').click();
+  await expect(again.getByRole('main')).toContainText('No changes yet.');
 });
 
 test.describe('with a browser that prefers German', () => {
@@ -112,7 +111,9 @@ const diff = {
     { path: '.claude/.credentials.json', withheld: 'credentials' },
   ],
 };
-type Answers = Record<string, (() => [number, unknown] | Promise<[number, unknown]>) | undefined>;
+// A status, a body and, if any, headers.
+type Reply = [number, unknown] | [number, unknown, Record<string, string>];
+type Answers = Record<string, (() => Reply | Promise<Reply>) | undefined>;
 
 // The view at `path`, by default Changes, with the API answered by `answers`, by method and path: no recorded change is
 // needed. An unlisted request fails as one the server never answered.
@@ -129,8 +130,8 @@ const changesWith = async (page: Page, answers: Answers, path = '/changes'): Pro
     const request = route.request();
     const answer = all[`${request.method()} ${new URL(request.url()).pathname}`];
     if (answer === undefined) return route.abort();
-    const [status, json] = await answer();
-    return route.fulfill({ status, json });
+    const [status, json, headers] = await answer();
+    return route.fulfill({ status, json, ...(headers !== undefined && { headers }) });
   });
   await page.goto(new URL(path, url).href);
 };
@@ -216,11 +217,11 @@ test('All changes that fails shows an alert that takes the focus', async ({ page
 });
 
 test('a view whose script does not load shows an alert in the shell that takes the focus', async ({ page }) => {
-  await page.route('**/assets/doctor-*.js', (route) => route.abort());
+  await page.route('**/assets/agents-*.js', (route) => route.abort());
   await changesWith(page, {});
-  await viewLink(page, 'Doctor').click();
+  await viewLink(page, 'Agents').click();
   await expect(page.getByRole('main').getByRole('alert')).toBeFocused();
-  await expect(viewLink(page, 'Doctor')).toHaveAttribute('aria-current', 'page');
+  await expect(viewLink(page, 'Agents')).toHaveAttribute('aria-current', 'page');
 });
 
 test('a change opened by URL stays on reload, and its list link focuses the change it left', async ({ page }) => {
@@ -269,11 +270,6 @@ const ownerSteps = {
     },
   ],
 };
-const shortcuts = {
-  status: 'watcher: running, process 4\n',
-  logs: 'polled acme/site\n',
-  list: 'no workers\n',
-};
 const pullRequests = [
   { repo: 'acme/docs', number: 7, title: 'feat: search', url: 'https://github.com/acme/docs/pull/7' },
 ];
@@ -281,8 +277,10 @@ const machine: Answers = {
   'GET /api/config': () => [200, compared],
   'GET /api/todo': () => [200, { ...ownerSteps, findings: [] }],
   'GET /api/needs-owner': () => [200, { pullRequests }],
-  'GET /api/watcher': () => [200, shortcuts],
-  'GET /api/watcher/repos': () => [200, { repos: ['acme/site'] }],
+  'GET /api/watcher': () => [200, { output: 'watcher: running, process 4\n' }],
+  'GET /api/watcher/logs': () => [200, { output: 'polled acme/site\n' }],
+  'GET /api/watcher/list': () => [200, { output: 'no workers\n' }],
+  'GET /api/watcher/repos': () => [200, { repos: [{ repo: 'acme/site', paused: true }], findings: [] }],
 };
 
 const start = (number: number, title: string, source: string, held: string | null = null) => ({
@@ -371,7 +369,16 @@ const setup = {
     { id: 'cswap', status: 'skipped', text: 'cswap: not on the PATH' },
   ],
 };
+const doctor = {
+  checks: [
+    { id: 'node', status: 'pass' },
+    { id: 'project', status: 'pass' },
+  ],
+  findings: [],
+};
 const dashboards: Answers = {
+  'GET /api/doctor': () => [200, doctor],
+  'GET /api/flow': () => [200, flow],
   'GET /api/overview': () => [200, overview],
   'GET /api/queue': () => [200, queue],
   'GET /api/setup': () => [200, setup],
@@ -402,6 +409,39 @@ const inBothSchemes = async (page: Page, name: string): Promise<void> => {
   await inScheme(page, name, 'dark');
 };
 
+const tasks = JSON.parse(
+  readFileSync(new URL('../../use-cases/src/fixtures/tasks.json', import.meta.url), 'utf8'),
+) as unknown;
+
+// The fixture's first task, of acme/app, with `outcome` that ended at `end`.
+const endedTask = (outcome: string, end: string) => ({ ...TaskRecords.parse(tasks)[0], outcome, end });
+
+// The overview of the home view, after the watcher's last end 40 minutes before its clock.
+const endedOverview = {
+  ...overview,
+  health: {
+    ...overview.health,
+    ended: '2026-11-19T05:30:00.000Z error ended: signal SIGTERM after 9.5 h, 2 workers alive',
+  },
+};
+
+// The tasks of the home view: merged an hour before its clock, failed two and nine days before.
+const homeTasks = [
+  endedTask('merged', '2026-11-19T05:10:00.000Z'),
+  endedTask('failed', '2026-11-17T06:00:00.000Z'),
+  endedTask('failed', '2026-11-10T06:00:00.000Z'),
+];
+
+// The home view's tiles, chart and checks of the tasks and setup above, at its clock.
+const expectHomeTiles = async (panel: Locator): Promise<void> => {
+  await expect(panel.getByRole('link', { name: /^Waits for you/ })).toHaveAttribute('href', '#overview-pulls');
+  await expect(panel.getByRole('link', { name: /^In progress/ })).toContainText('1cap auto');
+  await expect(panel.getByRole('link', { name: /^Merged in 24 hours/ })).toContainText('hours1');
+  await expect(panel.getByRole('link', { name: /^Failed tasks in 7 days/ })).toContainText('11 the week before');
+  await expect(panel.getByRole('img', { name: /^Tasks per day; / })).toHaveCount(1);
+  await expect(panel).toContainText('1 of 2 pass');
+};
+
 test('the home view states what needs you, shows the watcher and keeps it while it asks again a minute later', async ({
   page,
 }) => {
@@ -415,7 +455,8 @@ test('the home view states what needs you, shows the watcher and keeps it while 
     {
       ...machine,
       ...dashboards,
-      'GET /api/overview': async () => [200, asked++ === 0 ? overview : await again.promise.then(() => stopped)],
+      'GET /api/overview': async () => [200, asked++ === 0 ? endedOverview : await again.promise.then(() => stopped)],
+      'GET /api/tasks': () => [200, { tasks: homeTasks }],
     },
     '/overview',
   );
@@ -431,7 +472,9 @@ test('the home view states what needs you, shows the watcher and keeps it while 
     'WaitingOwner step needs-owner acme/docs#7: review threads',
   ]);
   await expect(panel).toContainText('4242');
-  await expect(panel.getByRole('link', { name: /^Open pull requests/ })).toHaveAttribute('href', '#overview-pulls');
+  await expectHomeTiles(panel);
+  await expect(panel.locator('time[datetime="2026-11-19T05:30:00.000Z"]')).toContainText('40 minutes ago');
+  await expect(panel).toContainText('signal SIGTERM after 9.5 h, 2 workers alive');
   await expect(panel.locator('time[datetime="2026-11-19T05:58:00.000Z"]')).toContainText('12 minutes ago');
   await expect(panel.getByRole('listitem').filter({ hasText: 'cedarloom overview --json' })).toHaveCount(1);
   await expect(panel.locator('#overview-pulls').getByRole('link', { name: 'acme/app#20' })).toHaveAttribute(
@@ -609,8 +652,7 @@ test('the repository filter narrows each view, stays in the address from view to
   await page.keyboard.press('Escape');
   await expect(page).toHaveURL(/[?&]repo=acme(%2F|\/)site$/);
   await expect(panel).toContainText('Filtered to acme/site: the counts and lists cover 1 of 5 items.');
-  await expect(panel.getByRole('link', { name: /^Merged/ })).toContainText('1');
-  await expect(panel.getByRole('link', { name: /^Open pull requests/ })).toContainText('0');
+  await expect(panel.getByRole('link', { name: /^In progress/ })).toContainText('progress0');
   await accessible(page);
   await viewLink(page, 'Queue').click();
   await expect(page).toHaveURL(/\/queue\?repo=acme(%2F|\/)site$/);
@@ -631,9 +673,86 @@ test('the repository filter narrows each view, stays in the address from view to
   await page.keyboard.press('Escape');
   await panel.getByRole('button', { name: 'Clear filter' }).click();
   await expect(page).toHaveURL(new URL('/', url).href);
-  await expect(panel.getByRole('link', { name: /^Open pull requests/ })).toContainText('1');
+  await expect(panel.getByRole('link', { name: /^In progress/ })).toContainText('progress1');
   await page.reload();
   await expect(page).toHaveURL(new URL('/', url).href);
+});
+
+test('the filter on Home offers and keeps the repositories of the tasks its tiles count', async ({ page }) => {
+  await page.clock.install({ time: new Date('2026-11-19T06:10:00.000Z') });
+  const failed = { ...endedTask('failed', '2026-11-17T06:00:00.000Z'), repo: 'beta/api' };
+  await changesWith(
+    page,
+    { ...machine, ...dashboards, 'GET /api/tasks': () => [200, { tasks: [...homeTasks, failed] }] },
+    '/?repo=beta/api',
+  );
+  const panel = page.getByRole('main');
+  await expect(panel).toContainText('Filtered to beta/api: the counts and lists cover 1 of 9 items.');
+  await expect(panel.getByRole('link', { name: /^Failed tasks in 7 days/ })).toContainText('days1');
+  await page.getByRole('group', { name: 'Filter' }).getByLabel('Repositories').click();
+  await expect(page.getByRole('option')).toHaveText(['acme/app7 items', 'acme/site1 item', 'beta/api1 item']);
+});
+
+test('the watched repositories from the server memory, older than five minutes, are read again on the next focus', async ({
+  page,
+}) => {
+  let repo = 'zeta/watched';
+  await changesWith(
+    page,
+    {
+      ...machine,
+      ...dashboards,
+      'GET /api/watcher/repos': () => [200, { repos: [{ repo, paused: false }], findings: [] }, { age: '400' }],
+    },
+    '/',
+  );
+  const repositories = page.getByRole('group', { name: 'Filter' }).getByLabel('Repositories');
+  const options = page.getByRole('listbox').getByRole('option');
+  // The filter offers the list once the page took the answer in, with the age of its read.
+  await repositories.click();
+  await expect(options.filter({ hasText: /^zeta\/watched/ })).toBeVisible();
+  await page.keyboard.press('Escape');
+  repo = 'zeta/renewed';
+  await page.evaluate(() => dispatchEvent(new Event('focus')));
+  await repositories.click();
+  await expect(options.filter({ hasText: /^zeta\/renewed/ })).toBeVisible();
+  await expect(options.filter({ hasText: /^zeta\/watched/ })).toHaveCount(0);
+});
+
+test('the filter keeps the watched repositories when a view switches while its reads are held back', async ({
+  page,
+}) => {
+  const held = new Promise<[number, unknown]>(() => undefined);
+  const watched = ['acme/app', 'acme/site', 'beta/api'].map((repo) => ({ repo, paused: false }));
+  await changesWith(
+    page,
+    {
+      'GET /api/tasks': () => [200, { tasks }],
+      'GET /api/watcher/repos': () => [200, { repos: watched, findings: [] }],
+      'GET /api/overview': () => held,
+      'GET /api/queue': () => held,
+      'GET /api/todo': () => held,
+    },
+    '/tasks',
+  );
+  const side = page.getByRole('group', { name: 'Filter' });
+  // The open picker's options; the Tasks view's own choices are native selects.
+  const options = page.getByRole('listbox').getByRole('option');
+  // The watched repositories and their organizations, counted by the view's items.
+  await side.getByLabel('Organizations').click();
+  await expect(options).toHaveText(['acme5 items', 'beta0 items']);
+  await page.keyboard.press('Escape');
+  await side.getByLabel('Repositories').click();
+  await expect(options).toHaveText(['acme/app3 items', 'acme/site2 items', 'beta/api0 items']);
+  await page.keyboard.press('Escape');
+  // Before Board's items arrive, the same choices without counts.
+  await viewLink(page, 'Board').click();
+  await expect(page.getByRole('main').getByRole('status')).toHaveCount(1);
+  await side.getByLabel('Organizations').click();
+  await expect(options).toHaveText(['acme', 'beta']);
+  await page.keyboard.press('Escape');
+  await side.getByLabel('Repositories').click();
+  await expect(options).toHaveText(['acme/app', 'acme/site', 'beta/api']);
 });
 
 test('the Queue view moves local entries to the top or the bottom with the queue command', async ({ page }) => {
@@ -684,17 +803,151 @@ test('each of Changes, Queue and Bench explains an empty view and what fills it'
   await accessibleInBoth(page);
 });
 
-test('the Setup view shows the checks of cedarloom doctor', async ({ page }) => {
-  await changesWith(page, dashboards, '/setup');
+test('the Queue view offers no move for the only entry of the local queue', async ({ page }) => {
+  const one = { ...queue, starts: queue.starts.slice(0, 2), unreached: [] };
+  await changesWith(page, { ...dashboards, 'GET /api/queue': () => [200, one] }, '/queue');
   const panel = page.getByRole('main');
-  await expect(panel.getByRole('row', { name: /disk/ })).toContainText('free disk 12 GiB');
-  await expect(panel).toContainText('cswap: not on the PATH');
-  await inBothSchemes(page, 'setup');
+  await expect(panel.getByRole('button', { name: 'To top: acme/app#14' })).toBeDisabled();
+  await expect(panel.getByRole('button', { name: 'To bottom: acme/app#14' })).toBeDisabled();
 });
 
-const tasks = JSON.parse(
-  readFileSync(new URL('../../use-cases/src/fixtures/tasks.json', import.meta.url), 'utf8'),
-) as unknown;
+// The overview of the health view: a repository at its cap of open pull requests.
+const healthOverview = {
+  ...overview,
+  findings: [],
+  limits: [
+    { name: 'host', workers: 1, open: 2, starting: 0, maxOpenPullRequests: 10 },
+    { name: 'repo acme/site', workers: 1, open: 2, starting: 1, maxWorkers: 2, maxOpenPullRequests: 3 },
+  ],
+};
+
+test('the health view lists the failing checks first, meters each scope against its caps and ranks the held starts', async ({
+  page,
+}) => {
+  await page.clock.install({ time: new Date('2026-11-19T06:10:00.000Z') });
+  await changesWith(page, { ...dashboards, 'GET /api/overview': () => [200, healthOverview] }, '/health');
+  const panel = page.getByRole('main');
+  const table = (index: number) => panel.getByRole('table').nth(index);
+  await expect(panel).toContainText('Running, process 4242');
+  await expect(panel).toContainText('Checks3 of 4 pass1 failed, 0 warnings');
+  await expect(table(0).getByRole('row')).toHaveText([/^Check/, /^disk.*free disk 12 GiB/]);
+  await expect(table(1).locator('tbody tr')).toHaveText([
+    'host1 of an automatic cap2 of 10',
+    'repo acme/site1 of 23 of 3',
+  ]);
+  await expect(panel.getByRole('meter', { name: 'repo acme/site: open pull requests' })).toHaveAttribute(
+    'aria-valuetext',
+    '3 of 3',
+  );
+  await expect(panel.getByRole('meter', { name: 'repo acme/site: workers' })).toHaveAttribute('aria-valuenow', '1');
+  await expect(table(2).locator('tbody tr')).toHaveText(['Worker cap3', 'Blocked by an issue1']);
+  await expect(table(3).getByRole('row')).toHaveText([/^Check/, /^disk/, /^cswap/]);
+  await expect(panel.getByText('3 checks passed or gave advice')).toBeVisible();
+  await expect(panel.getByRole('row', { name: /^gh/ })).toBeHidden();
+  await inBothSchemes(page, 'health');
+  await panel.getByText('3 checks passed or gave advice').click();
+  await expect(panel.getByRole('row', { name: /^gh/ })).toBeVisible();
+});
+
+test('health takes over checks: /doctor and /setup land on Health, which lists the app checks beside the CLI checks', async ({
+  page,
+}) => {
+  const unready = {
+    checks: [
+      { id: 'node', status: 'pass' },
+      { id: 'project', status: 'warn' },
+    ],
+    findings: [{ code: 'project.not-found', severity: 'warning', params: { cwd: '/tmp/notes' } }],
+  };
+  await changesWith(page, { ...dashboards, 'GET /api/doctor': () => [200, unready] }, '/doctor?repo=acme/app');
+  await expect(page).toHaveURL(/\/health\?repo=acme(%2F|\/)app$/);
+  await expect(viewLink(page, 'Health')).toHaveAttribute('aria-current', 'page');
+  const panel = page.getByRole('main');
+  await expect(panel.getByRole('table').first().getByRole('row')).toHaveText([
+    /^Check/,
+    /^disk/,
+    /^Project.*\/tmp\/notes/,
+  ]);
+  await expect(panel).toContainText('2 of 4 pass');
+  await panel.getByText('2 checks passed or gave advice').click();
+  await expect(panel.getByRole('row', { name: /^Node\.js/ })).toBeVisible();
+  const plugin = 'https://cedarloom.github.io/cedarloom/';
+  await expect(panel.getByRole('link', { name: plugin })).toHaveAttribute('href', plugin);
+  await page.goto(new URL('/setup', url).href);
+  await expect(page).toHaveURL(new URL('/health', url).href);
+  await expect(panel.getByRole('row', { name: /^disk/ }).first()).toBeVisible();
+});
+
+test('a failed read asks again on Try again, says what it reads while it is slow and shows the data', async ({
+  page,
+}) => {
+  await page.clock.install({ time: new Date('2026-12-10T12:00:00.000Z') });
+  let asked = 0;
+  const again = Promise.withResolvers<void>();
+  await changesWith(
+    page,
+    {
+      ...dashboards,
+      'GET /api/setup': async () => (asked++ === 0 ? [503, {}] : again.promise.then(() => [200, setup])),
+    },
+    '/health',
+  );
+  const panel = page.getByRole('main');
+  await expect(panel.getByRole('alert')).toContainText('The CedarLoom app does not answer.');
+  await panel.getByRole('button', { name: 'Try again' }).click();
+  await expect(panel.getByRole('alert')).toHaveCount(0);
+  // The button left with the alert; the focus waits in the main content.
+  await expect(panel).toBeFocused();
+  await expect(panel.getByRole('status')).toHaveCount(1);
+  await expect(panel).not.toContainText('Reading the checks of cedarloom doctor');
+  await page.clock.runFor(2000);
+  await expect(panel).toContainText('Reading the checks of cedarloom doctor');
+  again.resolve();
+  await expect(panel.getByRole('row', { name: /disk/ }).first()).toContainText('free disk 12 GiB');
+  await expect(panel.getByRole('status')).toHaveCount(0);
+});
+
+// The overview of a watcher with process `pid`.
+const withPid = (pid: number) => ({ ...overview, health: { ...overview.health, pid } });
+
+test('the home view pauses in a hidden tab and asks again once it shows', async ({ page }) => {
+  await page.clock.install({ time: new Date('2026-11-19T06:10:00.000Z') });
+  // The page is hidden while its session storage says so.
+  await page.addInitScript(() => {
+    Object.defineProperty(document, 'visibilityState', {
+      get: () => (sessionStorage.getItem('hidden') === 'true' ? 'hidden' : 'visible'),
+    });
+  });
+  // After the first, the overview a request gets names another process while the page is hidden than once it shows.
+  let hidden = false;
+  let asked = false;
+  const hide = (value: boolean) => {
+    hidden = value;
+    return page.evaluate((stored) => {
+      sessionStorage.setItem('hidden', String(stored));
+      document.dispatchEvent(new Event('visibilitychange'));
+    }, value);
+  };
+  await changesWith(
+    page,
+    {
+      ...machine,
+      ...dashboards,
+      'GET /api/overview': () => {
+        const first = !asked;
+        asked = true;
+        return [200, first ? overview : withPid(hidden ? 1111 : 5555)];
+      },
+    },
+    '/',
+  );
+  const panel = page.getByRole('main');
+  await expect(panel).toContainText('4242');
+  await hide(true);
+  await page.clock.runFor(61_000);
+  await hide(false);
+  await expect(panel).toContainText('5555');
+});
 
 // The Tasks view the day after the last task: its relative times and running task stay the same between runs.
 const tasksView = async (page: Page, answers: Answers = {}) => {
@@ -705,20 +958,22 @@ const tasksView = async (page: Page, answers: Answers = {}) => {
 
 test('the Tasks view sorts and filters the tasks and shows weekly trends', async ({ page }) => {
   const panel = await tasksView(page);
-  const trends = panel.getByRole('table').nth(1);
+  const trends = panel.getByRole('table').first();
   await expect(trends.locator('tbody tr')).toHaveText([
     '2026-11-2398100%2M',
     '2026-11-30450%3.9M',
     '2026-12-0799100%1M',
   ]);
   await inBothSchemes(page, 'tasks');
+  // The list of tasks; with no finished task shown, the trends hold no table.
+  const listed = panel.getByRole('table').filter({ has: page.getByRole('columnheader', { name: 'Outcome' }) });
   await panel.getByLabel('Sort').selectOption({ label: 'Lowest score first' });
-  await expect(panel.getByRole('table').first().getByRole('button').first()).toHaveText('acme/app#15');
+  await expect(listed.getByRole('button').first()).toHaveText('acme/app#15');
   await panel.getByLabel('Status').selectOption({ label: 'Running' });
-  await expect(panel.getByRole('table').first().getByRole('button')).toHaveText(['acme/app#18']);
+  await expect(listed.getByRole('button')).toHaveText(['acme/app#18']);
   await panel.getByLabel('Status').selectOption({ label: 'All statuses' });
   await panel.getByLabel('Model').selectOption('gpt-6');
-  await expect(panel.getByRole('table').first().getByRole('button')).toHaveText(['acme/site#7']);
+  await expect(listed.getByRole('button')).toHaveText(['acme/site#7']);
 });
 
 test('a task opens on its timeline, with tabs of its scores, artifacts and metadata', async ({ page }) => {
@@ -756,6 +1011,17 @@ test('a task opens on its timeline, with tabs of its scores, artifacts and metad
   await panel.getByRole('button', { name: 'All tasks' }).click();
   await expect(panel.getByRole('button', { name: 'acme/site#7' })).toBeFocused();
 });
+
+// The tooltip of each band of a chart, oldest first, as the keyboard steps through them from the chart's focus.
+const expectTips = async (page: Page, chart: Locator, tips: readonly string[]): Promise<void> => {
+  await chart.focus();
+  await chart.press('Home');
+  await tips.reduce(async (before, tip) => {
+    await before;
+    await expect(page.getByRole('tooltip')).toHaveText(tip);
+    await chart.press('ArrowRight');
+  }, Promise.resolve());
+};
 
 // Copies of the first fixture task, each an issue of its own that started a minute after the one before.
 const manyTasks = (count: number): unknown[] => {
@@ -801,7 +1067,10 @@ test('long lists show their first 50 tasks, 10 merged and held rows and 10 done 
   page,
 }) => {
   const panel = await tasksView(page, { 'GET /api/tasks': () => [200, { tasks: manyTasks(60) }] });
-  const listed = panel.getByRole('table').first().locator('tbody tr');
+  const listed = panel
+    .getByRole('table')
+    .filter({ has: page.getByRole('columnheader', { name: 'Outcome' }) })
+    .locator('tbody tr');
   await expect(listed).toHaveCount(50);
   await expect(listed.first()).toContainText('acme/app#159');
   await panel.getByRole('button', { name: 'Show all (60)' }).click();
@@ -835,9 +1104,28 @@ test('long lists show their first 50 tasks, 10 merged and held rows and 10 done 
   await expect(panel.locator('.board-card[data-held="true"]')).toHaveCount(11);
 });
 
+test('a link to the tasks per day scrolls there once the tasks answer after the overview', async ({ page }) => {
+  await page.clock.install({ time: new Date('2026-11-19T06:10:00.000Z') });
+  const tasksHeld = Promise.withResolvers<void>();
+  await changesWith(
+    page,
+    {
+      ...machine,
+      ...dashboards,
+      'GET /api/overview': () => [200, longOverview],
+      'GET /api/tasks': async () => tasksHeld.promise.then((): Reply => [200, { tasks: homeTasks }]),
+    },
+    '/#overview-tasks',
+  );
+  const panel = page.getByRole('main');
+  await expect(panel.getByRole('link', { name: /^Failed tasks in 7 days/ })).toHaveAttribute('href', '#overview-tasks');
+  tasksHeld.resolve();
+  await expect(panel.locator('#overview-tasks')).toBeInViewport();
+});
+
 test('in tables numbers align right, an empty cell reads none and references link to GitHub', async ({ page }) => {
   const panel = await tasksView(page);
-  const listed = panel.getByRole('table').first();
+  const listed = panel.getByRole('table').filter({ has: page.getByRole('columnheader', { name: 'Outcome' }) });
   await expect(listed.getByRole('columnheader', { name: 'Score' })).toHaveCSS('text-align', 'right');
   const running = listed.getByRole('row', { name: /acme\/app#18/ });
   await expect(running.getByRole('cell').nth(3)).toHaveCSS('text-align', 'right');
@@ -910,7 +1198,7 @@ test('the cost view shows tokens per merged change per day and host, opens a day
   await changesWith(page, { 'GET /api/cost': () => (answered++ === 0 ? [200, cost] : [502, refusal]) }, '/cost');
   const panel = page.getByRole('main');
   await expect(panel.getByRole('table').first().locator('tbody tr').first()).toHaveText(
-    '2026-12-07786%757.1Kclaude-code 400Kcodex 357.1K510',
+    '2026-12-097100%1.9Mclaude-code 1.9M411',
   );
   await expect(panel.getByRole('table').last().locator('tbody tr').first()).toContainText('acme/app#1022.7M');
   await inBothSchemes(page, 'cost');
@@ -922,16 +1210,62 @@ test('the cost view shows tokens per merged change per day and host, opens a day
   expect(asked).toEqual(['?since=7d&by=day', '?since=30d&by=day']);
 });
 
+// The tiles of a view, in their order, each its name, value and detail.
+const tilesOf = (panel: Locator) => panel.getByRole('list', { name: 'Key numbers' }).getByRole('listitem');
+// The top of an element on the page.
+const top = async (shown: Locator): Promise<number> => (await shown.boundingBox())?.y ?? Number.NaN;
+
+test('Tasks and Cost open with their key numbers first, in light and dark', async ({ page }) => {
+  const panel = await tasksView(page);
+  await expect(tilesOf(panel)).toHaveText([
+    'Tasks53 merged, 1 failed',
+    'Median score77.5',
+    'First-time green rate67%',
+    'Median tokens per merged change2M',
+  ]);
+  // The tiles, then the trends, then the filters above the list of tasks.
+  const [tiles, trends, sort, listed] = await Promise.all([
+    top(tilesOf(panel).first()),
+    top(panel.getByRole('table').first()),
+    top(panel.getByLabel('Sort')),
+    top(panel.getByRole('table').nth(1)),
+  ]);
+  expect(tiles).toBeLessThan(trends);
+  expect(trends).toBeLessThan(sort);
+  expect(sort).toBeLessThan(listed);
+  await accessibleIn(page, 'light');
+  await accessibleIn(page, 'dark');
+  await changesWith(page, { 'GET /api/cost': () => [200, cost] }, '/cost');
+  await expect(tilesOf(panel)).toHaveText([
+    'Tokens28.3M',
+    'Merged changes22',
+    'Tokens per merged change1.3M',
+    'First-try rate91%',
+  ]);
+  const chart = panel.getByRole('img', { name: 'Tokens per merged change per host and day' });
+  expect(await top(tilesOf(panel).first())).toBeLessThan(await top(chart));
+  await accessibleIn(page, 'light');
+  await accessibleIn(page, 'dark');
+});
+
 // The runs of the bench fixture, a bench.jsonl whose runs each follow a line break.
 const benchRuns = readFileSync(new URL('../src/fixtures/bench.jsonl', import.meta.url), 'utf8')
   .split('\n')
   .slice(1)
   .map((line): unknown => JSON.parse(line));
 
+// The features the views show as the app answers them, with bench on or off in a layer.
+const USER_CONFIG = '/home/me/.config/cedarloom/cedarloom.json';
+const featuresOf = (on: boolean, layer: string) => ({ user: USER_CONFIG, features: { bench: { on, layer } } });
+
 test('the bench view names its picks or says the top two are not separable, plots each configuration on the chosen axes and shows another suite', async ({
   page,
 }) => {
-  await changesWith(page, { 'GET /api/bench': () => [200, { runs: benchRuns }] }, '/bench');
+  await changesWith(
+    page,
+    { 'GET /api/bench': () => [200, { runs: benchRuns }], 'GET /api/features': () => [200, featuresOf(true, 'user')] },
+    '/bench',
+  );
   const panel = page.getByRole('main');
   await expect(panel.getByText('31 runs done', { exact: false })).toHaveText(
     '8.6M tokens over 31 runs done in this suite.',
@@ -974,6 +1308,65 @@ test('a task of an issue adds to the bench with cedarloom bench add', async ({ p
   await panel.getByRole('button', { name: 'Add to bench' }).click();
   await expect(panel.getByText('added acme/site#7 to the default suite')).toBeVisible();
   expect(sent).toEqual({ issue: 'acme/site#7' });
+  await accessible(page);
+});
+
+test('the Bench view says its feature is off, what it does, and turns it on in the user config once confirmed', async ({
+  page,
+}) => {
+  let sent: unknown;
+  await changesWith(
+    page,
+    {
+      'GET /api/bench': () => [200, { runs: [] }],
+      'GET /api/features': () => [200, featuresOf(false, 'default')],
+      'POST /api/features/enable': () => [200, { ...featuresOf(true, 'user'), findings: [] }],
+    },
+    '/bench',
+  );
+  page.on('request', (request) => {
+    if (request.method() === 'POST') sent = request.postDataJSON();
+  });
+  const notice = page.getByRole('group', { name: 'The bench feature is off' });
+  await expect(notice.getByText('cedarloom config set', { exact: false })).toBeHidden();
+  await accessibleIn(page, 'light');
+  await accessibleIn(page, 'dark');
+  await notice.getByRole('button', { name: 'Enable' }).click();
+  await expect(notice).toContainText(USER_CONFIG);
+  await notice.getByText('What this does').click();
+  await expect(notice.getByText('cedarloom config set --scope user features.bench true')).toBeVisible();
+  await accessible(page);
+  expect(sent).toBeUndefined();
+  await notice.getByRole('button', { name: 'Turn it on' }).click();
+  await expect(notice).toHaveCount(0);
+  await expect(page.getByRole('main').locator(':focus')).toBeVisible();
+  expect(sent).toEqual({ feature: 'bench' });
+});
+
+test('a feature is off notice shows the reason of a refused change, and offers no change another layer would undo', async ({
+  page,
+}) => {
+  const reason = 'not written: the loader refuses the result';
+  let features = featuresOf(false, 'user');
+  await changesWith(
+    page,
+    {
+      'GET /api/bench': () => [200, { runs: [] }],
+      'GET /api/features': () => [200, features],
+      'POST /api/features/enable': () => [409, { code: 'config.refused', params: { key: 'features.bench', reason } }],
+    },
+    '/bench',
+  );
+  const notice = page.getByRole('group', { name: 'The bench feature is off' });
+  await notice.getByRole('button', { name: 'Enable' }).click();
+  await notice.getByRole('button', { name: 'Turn it on' }).click();
+  await expect(page.getByRole('alert')).toBeFocused();
+  await expect(page.getByRole('alert')).toContainText(reason);
+  await accessible(page);
+  features = featuresOf(false, 'local');
+  await page.reload();
+  await expect(notice).toContainText('local');
+  await expect(notice.getByRole('button')).toHaveCount(0);
   await accessible(page);
 });
 
@@ -1023,67 +1416,108 @@ test('the Flow view shows the flow tiles and charts of a window, and the refusal
     'Owner touches2',
   ];
   await Promise.all(tiles.map((tile) => expect(panel).toContainText(tile)));
-  await expect(panel.getByRole('img', { name: 'Pull requests per day' }).locator('rect title')).toHaveText([
-    '2026-11-30: Opened 1',
-    '2026-12-01: Merged 1',
+  // The charts start at the window's first day with activity.
+  await expectTips(page, panel.getByRole('img', { name: 'Pull requests per day' }), [
+    '2026-11-30Opened1Merged0',
+    '2026-12-01Opened0Merged1',
+    '2026-12-02Opened0Merged0',
+    '2026-12-03Opened0Merged0',
   ]);
-  await expect(panel.getByRole('img', { name: 'Jobs per day by kind' }).locator('rect title')).toHaveText([
-    '2026-11-30: Build 1',
-    '2026-12-01: Follow-up 1',
-    '2026-12-02: Build 1',
+  await expectTips(page, panel.getByRole('img', { name: 'Jobs per day by kind' }), [
+    '2026-11-30Build1Fix0Follow-up0Conflict0',
+    '2026-12-01Build0Fix0Follow-up1Conflict0',
+    '2026-12-02Build1Fix0Follow-up0Conflict0',
+    '2026-12-03Build0Fix0Follow-up0Conflict0',
   ]);
+  await panel.getByRole('img', { name: 'Jobs per day by kind' }).blur();
   await expect(panel.getByRole('table').locator('tbody tr')).toHaveText([
-    '2026-11-30101000',
-    '2026-12-01010010',
     '2026-12-02001000',
+    '2026-12-01010010',
+    '2026-11-30101000',
   ]);
   await inBothSchemes(page, 'flow');
   await panel.getByLabel('Window').selectOption({ label: 'Last 30 days' });
   await expect(panel.getByRole('alert')).toHaveText(
-    'cedarloom measures --json --since 30d stopped with exit code 1. Run it in a terminal to see why.',
+    'cedarloom measures --json --since 30d stopped with exit code 1. Run it in a terminal to see why.Try again',
   );
   expect(asked).toEqual(['7d', '30d']);
 });
 
-test('the health view shows the failed check first, each scope against its caps and the held starts by reason', async ({
+test('a chart tooltip names each series value on hover and keyboard focus, and Cost and Flow pass axe with one open', async ({
   page,
 }) => {
-  await page.clock.install({ time: new Date('2026-11-19T06:10:00.000Z') });
-  // acme/app is full: two workers of two.
-  const full = {
-    ...overview,
-    limits: [
-      ...overview.limits,
-      { name: 'repo acme/app', workers: 2, open: 1, starting: 1, maxWorkers: 2, maxOpenPullRequests: 3 },
-    ],
-  };
-  await changesWith(
-    page,
-    { ...dashboards, 'GET /api/overview': () => [200, full], 'GET /api/flow': () => [200, flow] },
-    '/health',
-  );
+  await page.clock.setFixedTime(new Date('2026-12-10T12:00:00.000Z'));
+  await changesWith(page, { 'GET /api/cost': () => [200, cost], 'GET /api/flow': () => [200, flow] }, '/cost');
   const panel = page.getByRole('main');
-  const table = (index: number) => panel.getByRole('table').nth(index);
-  await expect(panel).toContainText('Checks1 failed, 0 warningsof 3 checks');
-  await expect(table(0).locator('tbody tr')).toHaveText([
-    'diskFailedfree disk 12 GiB, at or below the floor of 20 GiB',
+  const tip = page.getByRole('tooltip');
+  const bars = panel.getByRole('img', { name: 'Tokens per merged change per host and day' });
+  // Focus opens the newest period; the arrow keys step to the others.
+  await bars.focus();
+  await expect(tip).toHaveText('2026-12-09claude-code1.9Mcodex0');
+  await bars.press('ArrowLeft');
+  await expect(tip).toHaveText('2026-12-08claude-code1.2Mcodex62.5K');
+  await accessibleIn(page, 'light');
+  await accessibleIn(page, 'dark');
+  await bars.press('Escape');
+  await expect(tip).toHaveCount(0);
+  await bars.blur();
+  // The pointer over the middle of the three periods opens it.
+  await bars.hover();
+  await expect(tip).toHaveText('2026-12-08claude-code1.2Mcodex62.5K');
+  await page.mouse.move(0, 0);
+  await expect(tip).toHaveCount(0);
+  await viewLink(page, 'Flow').click();
+  const pulls = panel.getByRole('img', { name: 'Pull requests per day' });
+  await pulls.focus();
+  await expect(tip).toHaveText('2026-12-03Opened0Merged0');
+  await pulls.press('Home');
+  await expect(tip).toHaveText('2026-11-30Opened1Merged0');
+  await accessibleIn(page, 'light');
+  await accessibleIn(page, 'dark');
+});
+
+test('Cost lists its periods newest first, folds the empty ones and opens the period jobs under its row', async ({
+  page,
+}) => {
+  const parsed = CostReport.shape.periods.parse(cost.periods);
+  const [first] = parsed;
+  const quiet = {
+    ...first,
+    merges: 0,
+    firstTryRate: 0,
+    tokensPerMerge: 0,
+    tokensPerMergeByHost: {},
+    runs: { tasks: 0, jobs: 0, tokensUnread: 0, withOwner: 0 },
+    window: { since: '2026-12-06T00:00:00.000Z', until: '2026-12-07T00:00:00.000Z' },
+  };
+  const answer = { ...cost, periods: [quiet, ...parsed] };
+  await changesWith(page, { 'GET /api/cost': () => [200, answer] }, '/cost');
+  const panel = page.getByRole('main');
+  const periods = panel.getByRole('table').first();
+  // The rows of the periods table, without those of a table opened in it.
+  const rows = periods.locator(':scope > tbody > tr');
+  await expect(rows.locator(':scope > td:first-child')).toHaveText(['2026-12-09', '2026-12-08', '2026-12-07']);
+  await panel.getByRole('button', { name: 'Show empty periods (1)' }).click();
+  await expect(rows.locator(':scope > td:first-child')).toHaveText([
+    '2026-12-09',
+    '2026-12-08',
+    '2026-12-07',
+    '2026-12-06',
   ]);
-  await expect(table(1).locator('tbody tr')).toHaveText([
-    'host1 of an automatic cap1 of 10',
-    'repo acme/app2 of 22 of 3',
-  ]);
-  await expect(panel.getByRole('meter', { name: 'repo acme/app: workers' })).toHaveAttribute(
-    'aria-valuetext',
-    '2 of 2',
-  );
-  await expect(table(2).locator('tbody tr')).toHaveText(['Worker cap3', 'Blocked1']);
-  await expect(table(3).locator('tbody tr')).toHaveText([/^disk/, /^cswap/]);
-  await inBothSchemes(page, 'health');
-  const fold = panel.getByRole('button', { name: '1 passed check or advice' });
-  await fold.click();
-  await expect(fold).toHaveAttribute('aria-expanded', 'true');
-  await expect(panel.getByRole('row', { name: /gh: logged in/ })).toBeVisible();
-  await accessible(page);
+  const opener = panel.getByRole('button', { name: '2026-12-08' });
+  await expect(opener).toHaveAttribute('aria-expanded', 'false');
+  await opener.click();
+  await expect(opener).toHaveAttribute('aria-expanded', 'true');
+  // The jobs open in the row right under the period's.
+  await expect(rows.nth(2).getByRole('heading', { name: 'Jobs of 2026-12-08, most tokens first' })).toBeVisible();
+  await expect(rows.nth(2).getByRole('table').locator('tbody tr').first()).toContainText('acme/app#115');
+  await accessibleIn(page, 'light');
+  await accessibleIn(page, 'dark');
+  await opener.click();
+  await expect(opener).toHaveAttribute('aria-expanded', 'false');
+  await expect(panel.getByRole('heading', { name: /^Jobs of / })).toHaveCount(0);
+  await panel.getByRole('button', { name: 'Hide empty periods' }).click();
+  await expect(rows).toHaveCount(3);
 });
 
 test('Cost and Flow ask the server for the chosen repositories and say what their figures cover', async ({ page }) => {
@@ -1169,14 +1603,25 @@ test('the view of agents shows each model role and each scheduled run', async ({
   await inBothSchemes(page, 'agents');
 });
 
-test('the Shortcuts view pauses a repository and notes a missing usage report', async ({ page }) => {
+test('the Shortcuts view pauses a repository, shows the log lines while the status fails and notes a missing usage report', async ({
+  page,
+}) => {
   let sent: unknown;
+  let paused = false;
   const report = { code: 'report.missing', params: { path: '/state/cedarloom/report.html' } };
   await changesWith(
     page,
     {
       ...machine,
-      'POST /api/watcher/pause': () => [200, { output: 'paused acme/site\n' }],
+      'GET /api/watcher': () => [
+        502,
+        { code: 'command.failed', params: { command: 'cedarloom status', exitCode: 1, message: null } },
+      ],
+      'GET /api/watcher/repos': () => [200, { repos: [{ repo: 'acme/site', paused }], findings: [] }],
+      'POST /api/watcher/pause': () => {
+        paused = true;
+        return [200, { output: 'paused acme/site\n' }];
+      },
       'POST /api/report': () => [404, report],
     },
     '/shortcuts',
@@ -1184,13 +1629,104 @@ test('the Shortcuts view pauses a repository and notes a missing usage report', 
   page.on('request', (request) => {
     if (request.method() === 'POST' && request.url().endsWith('/pause')) sent = request.postDataJSON();
   });
-  await expect(page.getByText('watcher: running, process 4')).toBeVisible();
+  await expect(page.getByRole('alert')).toContainText('cedarloom status');
+  await expect(page.getByText('polled acme/site')).toBeVisible();
+  await expect(page.getByText('no workers')).toBeVisible();
+  const row = page.getByRole('row', { name: /acme\/site/ });
+  await expect(row).toContainText('Active');
   await expect(page.getByRole('link', { name: 'acme/docs#7' })).toBeVisible();
   await page.getByRole('button', { name: 'Pause acme/site' }).click();
   await expect(page.getByText('paused acme/site')).toBeVisible();
+  await expect(row).toContainText('Paused');
   expect(sent).toEqual({ repo: 'acme/site' });
   await page.getByRole('button', { name: 'Open the usage report' }).click();
-  await expect(page.getByRole('alert')).toContainText('/state/cedarloom/report.html');
+  await expect(page.getByRole('alert').filter({ hasText: '/state/cedarloom/report.html' })).toBeVisible();
+  await accessible(page);
+});
+
+test('the needs-owner search of Shortcuts asks again when the repositories read anew name another owner', async ({
+  page,
+}) => {
+  let repos = [{ repo: 'acme/site', paused: false }];
+  const owners: string[][] = [];
+  page.on('request', (request) => {
+    const asked = new URL(request.url());
+    if (asked.pathname === '/api/needs-owner') owners.push(asked.searchParams.getAll('owner'));
+  });
+  await changesWith(
+    page,
+    {
+      ...machine,
+      'GET /api/watcher/repos': () => [200, { repos, findings: [] }],
+      'POST /api/watcher/pause': () => {
+        repos = [
+          { repo: 'acme/site', paused: true },
+          { repo: 'beta/api', paused: false },
+        ];
+        return [200, { output: 'paused acme/site\n' }];
+      },
+    },
+    '/shortcuts',
+  );
+  await expect.poll(() => owners).toEqual([['acme']]);
+  await page.getByRole('button', { name: 'Pause acme/site' }).click();
+  await expect(page.getByRole('row', { name: /beta\/api/ })).toBeVisible();
+  await expect.poll(() => owners).toEqual([['acme'], ['acme', 'beta']]);
+});
+
+test('a paused repository on Shortcuts shows Paused and only Resume, then Active and only Pause once it resumes', async ({
+  page,
+}) => {
+  let paused = true;
+  await changesWith(
+    page,
+    {
+      ...machine,
+      'GET /api/watcher/repos': () => [200, { repos: [{ repo: 'acme/site', paused }], findings: [] }],
+      'POST /api/watcher/resume': () => {
+        paused = false;
+        return [200, { output: 'resumed acme/site\n' }];
+      },
+    },
+    '/shortcuts',
+  );
+  const row = page.getByRole('row', { name: /acme\/site/ });
+  await expect(row).toContainText('Paused');
+  await expect(row.getByRole('button')).toHaveText(['Resume']);
+  await row.getByRole('button', { name: 'Resume acme/site' }).click();
+  await expect(row).toContainText('resumed acme/site');
+  await expect(row).toContainText('Active');
+  await expect(row.getByRole('button')).toHaveText(['Pause']);
+  await expect(row.getByRole('button', { name: 'Pause acme/site' })).toBeEnabled();
+  await accessible(page);
+});
+
+test('a pause whose read of the repositories anew failed offers Resume beside Pause on Shortcuts', async ({ page }) => {
+  const failed = {
+    code: 'command.failed',
+    params: { command: 'cedarloom watch list --json', exitCode: 1, message: null },
+  };
+  let headers: Record<string, string> | undefined;
+  await changesWith(
+    page,
+    {
+      ...machine,
+      'GET /api/watcher/repos': () =>
+        headers === undefined
+          ? [200, { repos: [{ repo: 'acme/site', paused: false }], findings: [] }]
+          : [200, { repos: [{ repo: 'acme/site', paused: false }], findings: [] }, headers],
+      'POST /api/watcher/pause': () => {
+        headers = { age: '30', 'cedarloom-failure': encodeURIComponent(JSON.stringify(failed)) };
+        return [200, { output: 'paused acme/site\n' }];
+      },
+    },
+    '/shortcuts',
+  );
+  const row = page.getByRole('row', { name: /acme\/site/ });
+  await expect(row.getByRole('button')).toHaveText(['Pause']);
+  await row.getByRole('button', { name: 'Pause acme/site' }).click();
+  await expect(row).toContainText('paused acme/site');
+  await expect(row.getByRole('button')).toHaveText(['Pause', 'Resume']);
   await accessible(page);
 });
 
@@ -1201,7 +1737,7 @@ test('the new views read in the dark scheme at phone width', async ({ page }) =>
   await expect(page.getByRole('row', { name: /features\.monitor/ })).toBeVisible();
   await accessible(page);
   await opened(page, '/shortcuts', 'Shortcuts');
-  await expect(page.getByRole('button', { name: 'Pause acme/site' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Resume acme/site' })).toBeVisible();
   await accessible(page);
   // A link in a table is a control too: at least 44 px tall on a phone.
   await opened(page, '/steps', 'Owner steps');
@@ -1209,7 +1745,7 @@ test('the new views read in the dark scheme at phone width', async ({ page }) =>
   expect(box?.height).toBeGreaterThanOrEqual(44);
 });
 
-test('the views group into Work and Setup, the main content takes the focus, and t switches the theme', async ({
+test('the views group into Work, Monitor and Setup, the main content takes the focus, and t switches the theme', async ({
   page,
 }) => {
   await page.emulateMedia({ colorScheme: 'light' });
@@ -1226,10 +1762,8 @@ test('the views group into Work and Setup, the main content takes the focus, and
     'Bench',
     'Owner steps',
   ]);
+  await expect(nav.getByRole('group', { name: 'Monitor' }).getByRole('link')).toHaveText(['Health']);
   await expect(nav.getByRole('group', { name: 'Setup' }).getByRole('link')).toHaveText([
-    'Health',
-    'Doctor',
-    'Setup',
     'Config',
     'Agents',
     'Shortcuts',

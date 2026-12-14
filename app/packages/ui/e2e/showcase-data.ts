@@ -2,6 +2,7 @@ import {
   AttentionThresholds,
   CostReport,
   DoctorResult,
+  FeatureStates,
   Flow,
   OwnerStepsResult,
   Change,
@@ -554,7 +555,11 @@ const overview = {
     runtime: 'plain',
     maxWorkers: 3,
   },
-  limits: [{ name: 'host', workers: 2 }],
+  limits: [
+    { name: 'host', workers: 2, open: 4, starting: 0, maxOpenPullRequests: 10 },
+    { name: `repo ${TIDE}`, workers: 1, open: 2, starting: 0, maxWorkers: 1, maxOpenPullRequests: 3 },
+    { name: `repo ${FIELD}`, workers: 1, open: 0, starting: 1, maxOpenPullRequests: 3 },
+  ],
   inProgress: [
     {
       kind: 'worker',
@@ -903,6 +908,10 @@ export const ANSWERS: Record<string, unknown> = {
   }),
   'GET /api/flow': Flow.parse(flow),
   'GET /api/bench': BenchRuns.parse({ runs: benchRuns }),
+  'GET /api/features': FeatureStates.parse({
+    user: '/home/sam/.config/cedarloom/cedarloom.json',
+    features: { bench: { on: true, layer: 'user' } },
+  }),
   'GET /api/changes': ChangeList.parse({ changes }),
   [`GET /api/changes/${CHANGE}`]: Change.parse(change),
   [`GET /api/changes/${CHANGE}/diff`]: ChangeDiff.parse(diff),

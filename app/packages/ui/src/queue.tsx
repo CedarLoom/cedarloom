@@ -16,14 +16,17 @@ type Answered = { count: number; moved: { issue: string; to: To } | { failed: st
 // The start order changes only with the watcher's poll, at least a minute apart.
 const REFRESH_MS = 60_000;
 
-// To top and To bottom for an entry of the local queue. cedarloom queue --json gives no queue.json position, so the
-// entries move only to the top or the bottom, which need none, and no entry is known to be first or last.
+// To top and To bottom for an entry of the local queue, off while it is the only one. cedarloom queue --json gives no
+// queue.json position, and its start order shows a move only after the watcher's next poll, so the entries move only to
+// the top or the bottom, which need none, and only a lone entry is known to be first and last.
 const Moves = ({
   issue,
+  alone,
   moving,
   move,
 }: {
   issue: string;
+  alone: boolean;
   moving: boolean;
   move: (issue: string, to: To) => void;
 }): ReactNode => (
@@ -34,7 +37,7 @@ const Moves = ({
         size="compact-sm"
         variant="default"
         aria-label={text('ui.queue.move-label', { to, issue })}
-        disabled={moving}
+        disabled={moving || alone}
         onClick={() => move(issue, to)}
       >
         {text('ui.queue.move', { to })}
@@ -95,7 +98,8 @@ const MoveAnswer = ({ moved }: { moved: Answered['moved'] }): ReactNode =>
 // The start order and the unreached entries of a queue answer, with To top and To bottom on each local entry.
 const Ordered = ({ client, refreshed }: { client: Api; refreshed: Queued }): ReactNode => {
   const { queue, answered, moving, move } = useMoves(client, refreshed);
-  const moves = (issue: string): ReactNode => <Moves issue={issue} moving={moving} move={move} />;
+  const alone = queue.starts.filter(({ source }) => source === 'queue').length + queue.unreached.length === 1;
+  const moves = (issue: string): ReactNode => <Moves issue={issue} alone={alone} moving={moving} move={move} />;
   return (
     <Scoped refs={[...queue.starts.map(({ repo }) => repo), ...queue.unreached]}>
       {(keep) => <Listed queue={queue} keep={keep} answered={answered} moves={moves} />}

@@ -107,10 +107,6 @@ export const Owner = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/);
 const REPO = String.raw`[A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9._-]{1,100}`;
 export const RepoName = z.string().regex(new RegExp(`^${REPO}$`));
 
-/** The watcher's status, its last log lines and `cedarloom list` as the command prints them. */
-export const WatcherShortcuts = z.strictObject({ status: z.string(), logs: z.string(), list: z.string() });
-export type WatcherShortcuts = z.infer<typeof WatcherShortcuts>;
-
 /** The open pull requests labeled needs-owner. */
 export const NeedsOwner = z.strictObject({
   pullRequests: z.array(
@@ -124,8 +120,14 @@ export const NeedsOwner = z.strictObject({
 });
 export type NeedsOwner = z.infer<typeof NeedsOwner>;
 
-/** The repositories the machine config names, which `cedarloom pause` and `resume` act on. */
-export const WatchedRepos = z.strictObject({ repos: z.array(RepoName) });
+/**
+ * The repositories the watcher polls, which `cedarloom pause` and `resume` act on, and whether each is paused; a warning
+ * when an owner's repositories could not be listed.
+ */
+export const WatchedRepos = z.strictObject({
+  repos: z.array(z.strictObject({ repo: RepoName, paused: z.boolean() })),
+  findings: z.array(Finding),
+});
 export type WatchedRepos = z.infer<typeof WatchedRepos>;
 
 /** What a watcher command printed. */
@@ -476,3 +478,44 @@ export type BenchRuns = z.infer<typeof BenchRuns>;
 /** Adds the task of an issue to the bench's default suite with `cedarloom bench add`. */
 export const BenchAdd = z.strictObject({ issue: IssueRef });
 export type BenchAdd = z.infer<typeof BenchAdd>;
+
+const FeatureState = z.strictObject({ on: z.boolean(), layer: z.string() });
+
+/**
+ * Whether each feature a view shows is on and the config layer that set it, and the path of the user config; these features
+ * are the only ones the app turns on, each as `features.<name>` in the user config.
+ */
+export const FeatureStates = z.strictObject({
+  user: z.string(),
+  features: z.strictObject({ bench: FeatureState }),
+});
+export type FeatureStates = z.infer<typeof FeatureStates>;
+
+/** A feature a view shows. */
+export const ShownFeature = FeatureStates.shape.features.keyof();
+export type ShownFeature = z.infer<typeof ShownFeature>;
+
+/**
+ * The features a view shows from `cedarloom config show --json`, which prints each feature's value and, under sources, the
+ * layer that set it: default, user, local or project.
+ */
+export const ConfigFeatures = z
+  .object({
+    files: z.object({ user: z.string() }),
+    features: z.object({ bench: z.boolean() }),
+    sources: z.object({ 'features.bench': z.string() }),
+  })
+  .transform(
+    ({ files, features, sources }): FeatureStates => ({
+      user: files.user,
+      features: { bench: { on: features.bench, layer: sources['features.bench'] } },
+    }),
+  );
+
+/** Turns a feature a view shows on in the user config. */
+export const FeatureEnable = z.strictObject({ feature: ShownFeature });
+export type FeatureEnable = z.infer<typeof FeatureEnable>;
+
+/** The features after a change turned one on, with a warning when the watcher was not woken to read it. */
+export const FeatureEnabled = FeatureStates.extend({ findings: z.array(Finding) });
+export type FeatureEnabled = z.infer<typeof FeatureEnabled>;

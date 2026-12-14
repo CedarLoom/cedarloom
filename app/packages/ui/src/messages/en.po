@@ -12,8 +12,16 @@ msgid "ui.loading"
 msgstr "Loading"
 
 #. js-lingui-explicit-id
+msgid "ui.reading"
+msgstr "{reads, select, pulls {Reading pull requests from GitHub} steps {Reading the owner steps from GitHub} checks {Reading the checks of cedarloom doctor} repos {Reading the watched repositories from cedarloom watch list} owner {Searching GitHub for pull requests labeled needs-owner} status {Reading the watcher's status from GitHub} logs {Reading the watcher's last log lines} list {Reading the watcher's workers} other {{reads}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.again"
+msgstr "Try again"
+
+#. js-lingui-explicit-id
 msgid "ui.view"
-msgstr "{view, select, doctor {Doctor} changes {Changes} config {Config} steps {Owner steps} board {Board} shortcuts {Shortcuts} home {Home} queue {Queue} setup {Setup} tasks {Tasks} cost {Cost} flow {Flow} bench {Bench} agents {Agents} health {Health} other {{view}}}"
+msgstr "{view, select, changes {Changes} config {Config} steps {Owner steps} board {Board} shortcuts {Shortcuts} home {Home} queue {Queue} tasks {Tasks} cost {Cost} flow {Flow} bench {Bench} agents {Agents} health {Health} other {{view}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.doctor.check"
@@ -29,7 +37,7 @@ msgstr "Claude Code gets CedarLoom from the cedarloom plugin:"
 
 #. js-lingui-explicit-id
 msgid "ui.column"
-msgstr "{column, select, check {Check} status {Status} run {Run} change {Change} action {Action} subject {Subject} started {Started} operation {Operation} path {Path} setting {Setting} suggested {Suggested} actual {Actual} state {State} fix {Fix} target {Target} reason {Reason} repo {Repository} kind {Kind} what {What} title {Title} checks {Checks} merge {Merge state} note {Note} merged {Merged} time {Time} position {Position} class {Class} source {Source} priority {Priority} detail {Detail} move {Move} task {Task} outcome {Outcome} score {Score} to_merge {Time to merge} rounds {Rounds} tokens {Tokens} phase {Phase} share {Share of time} timeline {Timeline} host {Host} model {Model} account {Account} week {Week} green {First-time green} per_merged {Tokens per merged change} role {Role} effort {Effort} layer {Layer} merges {Merges} period {Period} first_try {First-try rate} hosts {Per host} failed_calls {Failed tool calls} repeated_calls {Repeated tool calls} jobs {Jobs} day {Day} opened {Opened} build {Build} follow_up {Follow-up} conflict {Conflict} variant {Variant} version {CedarLoom version} pass_at_k {pass@k} pass_hat_k {pass^k} per_solved {Tokens per solved task} per_run {Tokens per run} wall {Wall time per run} runs {Runs} scope {Scope} workers {Workers} open_pulls {Open pull requests} held {Held starts} solve_rate {Solve rate} interval {95% interval} other {{column}}}"
+msgstr "{column, select, check {Check} status {Status} run {Run} change {Change} action {Action} subject {Subject} started {Started} operation {Operation} path {Path} setting {Setting} suggested {Suggested} actual {Actual} state {State} fix {Fix} target {Target} reason {Reason} repo {Repository} kind {Kind} what {What} title {Title} checks {Checks} merge {Merge state} note {Note} merged {Merged} time {Time} position {Position} class {Class} source {Source} priority {Priority} detail {Detail} move {Move} task {Task} outcome {Outcome} score {Score} to_merge {Time to merge} rounds {Rounds} tokens {Tokens} phase {Phase} share {Share of time} typical {Typical} timeline {Timeline} host {Host} model {Model} account {Account} week {Week} green {First-time green} per_merged {Tokens per merged change} role {Role} effort {Effort} layer {Layer} merges {Merges} period {Period} first_try {First-try rate} hosts {Per host} failed_calls {Failed tool calls} repeated_calls {Repeated tool calls} jobs {Jobs} day {Day} opened {Opened} build {Build} follow_up {Follow-up} conflict {Conflict} variant {Variant} version {CedarLoom version} pass_at_k {pass@k} pass_hat_k {pass^k} per_solved {Tokens per solved task} per_run {Tokens per run} wall {Wall time per run} runs {Runs} scope {Scope} workers {Workers} open_pulls {Open pull requests} held {Held starts} solve_rate {Solve rate} interval {95% interval} other {{column}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.change.status"
@@ -192,6 +200,10 @@ msgid "ui.shortcuts.none"
 msgstr "None."
 
 #. js-lingui-explicit-id
+msgid "ui.shortcuts.state"
+msgstr "{paused, select, true {Paused} other {Active}}"
+
+#. js-lingui-explicit-id
 msgid "ui.shortcuts.command"
 msgstr "{command, select, poll {Poll now} pause {Pause} resume {Resume} other {{command}}}"
 
@@ -209,11 +221,11 @@ msgstr "Show all ({count})"
 
 #. js-lingui-explicit-id
 msgid "ui.overview.health"
-msgstr "{item, select, watcher {Watcher} polled {Last poll} runtime {Runtime} workers {Worker cap} ended {Last end} other {{item}}}"
+msgstr "{item, select, watcher {Watcher} polled {Last poll} runtime {Runtime} workers {Worker cap} ended {Last end} checks {Checks} other {{item}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.overview.section"
-msgstr "{section, select, progress {In progress} pulls {Open pull requests} merged {Merged} held {Held starts} next {Next starts} other {{section}}}"
+msgstr "{section, select, progress {In progress} pulls {Open pull requests} merged {Merged} held {Held starts} next {Next starts} tasks {Tasks per day} other {{section}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.overview.merged"
@@ -289,7 +301,7 @@ msgstr "{sort, select, newest {Newest first} oldest {Oldest first} worst {Lowest
 
 #. js-lingui-explicit-id
 msgid "ui.tasks.section"
-msgstr "{section, select, trends {Trends per week} phases {Time per phase} other {{section}}}"
+msgstr "{section, select, trends {Trends per week} phases {Time per phase} owner {Owner time, apart from agent time} other {{section}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.tasks.trend"
@@ -324,6 +336,18 @@ msgid "ui.tasks.idle"
 msgstr "Idle for {time}"
 
 #. js-lingui-explicit-id
+msgid "ui.tasks.slow"
+msgstr "Over twice its typical time"
+
+#. js-lingui-explicit-id
+msgid "ui.tasks.tile"
+msgstr "{tile, select, count {Tasks} score {Median score} green {First-time green rate} other {Median tokens per merged change}}"
+
+#. js-lingui-explicit-id
+msgid "ui.tasks.counted"
+msgstr "{merged} merged, {failed} failed"
+
+#. js-lingui-explicit-id
 msgid "ui.tasks.none"
 msgstr "none"
 
@@ -336,12 +360,32 @@ msgid "ui.overview.never"
 msgstr "Never"
 
 #. js-lingui-explicit-id
+msgid "ui.home.tile"
+msgstr "{tile, select, progress {In progress} waits {Waits for you} merged {Merged in 24 hours} failed {Failed tasks in 7 days} other {{tile}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.home.cap"
+msgstr "{cap, select, auto {cap auto} other {of {cap}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.home.before"
+msgstr "{count} the week before"
+
+#. js-lingui-explicit-id
+msgid "ui.home.trend"
+msgstr "Per day of the last 7: {counts}"
+
+#. js-lingui-explicit-id
+msgid "ui.home.checks"
+msgstr "{passed} of {total} pass"
+
+#. js-lingui-explicit-id
 msgid "ui.nav"
 msgstr "Views"
 
 #. js-lingui-explicit-id
 msgid "ui.nav.group"
-msgstr "{group, select, work {Work} other {Setup}}"
+msgstr "{group, select, work {Work} monitor {Monitor} other {Setup}}"
 
 #. js-lingui-explicit-id
 msgid "ui.skip"
@@ -460,12 +504,28 @@ msgid "ui.cost.legend"
 msgstr "Hosts"
 
 #. js-lingui-explicit-id
+msgid "ui.cost.empty"
+msgstr "{shown, select, yes {Hide empty periods} other {Show empty periods ({count})}}"
+
+#. js-lingui-explicit-id
+msgid "ui.cost.tile"
+msgstr "{tile, select, tokens {Tokens} merges {Merged changes} per_merged {Tokens per merged change} other {First-try rate}}"
+
+#. js-lingui-explicit-id
+msgid "ui.chart.week"
+msgstr "Week of {week}"
+
+#. js-lingui-explicit-id
 msgid "ui.flow.section"
-msgstr "{section, select, tiles {Per merged change} pulls {Pull requests per day} jobs {Jobs per day by kind} days {Days with activity} other {{section}}}"
+msgstr "{section, select, tiles {Per merged change} pulls {Pull requests per day} jobs {Jobs per day by kind} pulls_weekly {Pull requests per week} jobs_weekly {Jobs per week by kind} days {Days with activity} other {{section}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.flow.tile"
 msgstr "{tile, select, claimToPr {Median claim to pull request} prToOwner {Median pull request to owner} ownerToMerge {Median owner to merge} claimToMerge {Median claim to merge} touches {Owner touches} other {{tile}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.flow.from"
+msgstr "From {day}, the first day of the window with activity."
 
 #. js-lingui-explicit-id
 msgid "ui.bench.filter"
@@ -564,28 +624,24 @@ msgid "ui.attention.severity"
 msgstr "{severity, select, error {Problem} warning {Waiting} other {{severity}}}"
 
 #. js-lingui-explicit-id
-msgid "ui.health.tile"
-msgstr "{tile, select, watcher {Watcher} polled {Last poll} checks {Checks} other {{tile}}}"
+msgid "ui.health.section"
+msgstr "{section, select, problems {Failed and warning checks} limits {Limits per scope} held {Held starts by reason, last 7 days} checks {All checks} other {{section}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.health.none"
+msgstr "No check failed or warned."
 
 #. js-lingui-explicit-id
 msgid "ui.health.checks"
 msgstr "{failed} failed, {warned, plural, one {# warning} other {# warnings}}"
 
 #. js-lingui-explicit-id
-msgid "ui.health.total"
-msgstr "{total, plural, one {of # check} other {of # checks}}"
-
-#. js-lingui-explicit-id
-msgid "ui.health.section"
-msgstr "{section, select, problems {Failed and warning checks} limits {Limits per scope} held {Held starts by reason, last 7 days} checks {All checks} other {{section}}}"
+msgid "ui.health.cap"
+msgstr "{cap, select, auto {{used} of an automatic cap} none {{used}, no cap} other {{used} of {cap}}}"
 
 #. js-lingui-explicit-id
 msgid "ui.health.folded"
-msgstr "{count, plural, one {# passed check or advice} other {# passed checks and advice}}"
-
-#. js-lingui-explicit-id
-msgid "ui.health.cap"
-msgstr "{cap, select, auto {{used} of an automatic cap} none {{used}, no cap} other {{used} of {cap}}}"
+msgstr "{count, plural, one {# check passed or gave advice} other {# checks passed or gave advice}}"
 
 #. js-lingui-explicit-id
 msgid "ui.health.meter"
@@ -593,4 +649,44 @@ msgstr "{scope}: {cap, select, workers {workers} other {open pull requests}}"
 
 #. js-lingui-explicit-id
 msgid "ui.health.reason"
-msgstr "{key, select, blocked {Blocked} starts_after {Starts after another} overlap {Overlaps a running worker} red_branch {Waits for a red branch fix} rate_limit {GitHub rate limit} paused {Paused} conflict_follow_up {Conflict follow-up runs} machine {Machine room} usage {Usage room} worker_cap {Worker cap} limit {Scope limit} other {{reason}}}"
+msgstr "{key, select, blocked {Blocked by an issue} starts_after {Starts after another issue} overlap {Changes files a running worker changes} red_branch {Waits for a red default branch} rate_limit {GitHub rate limit} paused {Paused} conflict_follow_up {A conflict follow-up runs} machine {Machine memory, load or disk} usage {Usage room} worker_cap {Worker cap} limit {Another limit} other {{reason}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.feature.off"
+msgstr "The {feature} feature is off"
+
+#. js-lingui-explicit-id
+msgid "ui.feature.does"
+msgstr "{feature, select, bench {With it on, the bench runs workers on the tasks of a suite, so you can compare models and settings by pass rate, tokens and time. Its runs spend this machine's usage.} other {{feature}}}"
+
+#. js-lingui-explicit-id
+msgid "ui.feature.layer"
+msgstr "Your {layer} config turns it off. This app changes only the user config, which that config overrides."
+
+#. js-lingui-explicit-id
+msgid "ui.feature.enable"
+msgstr "Enable"
+
+#. js-lingui-explicit-id
+msgid "ui.feature.change"
+msgstr "This sets {key} to true in your user config, {file}, and wakes the watcher so it reads the change."
+
+#. js-lingui-explicit-id
+msgid "ui.feature.details"
+msgstr "What this does"
+
+#. js-lingui-explicit-id
+msgid "ui.feature.confirm"
+msgstr "Turn it on"
+
+#. js-lingui-explicit-id
+msgid "ui.feature.cancel"
+msgstr "Cancel"
+
+#. js-lingui-explicit-id
+msgid "ui.feature.on"
+msgstr "The {feature} feature is on."
+
+#. js-lingui-explicit-id
+msgid "ui.tiles"
+msgstr "Key numbers"

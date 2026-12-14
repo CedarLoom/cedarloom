@@ -1,8 +1,35 @@
 import type { components } from './openapi.d.ts';
 
-type Schemas = components['schemas'];
-type Check = Schemas['SetupChecks']['checks'][number];
-type Watched = Schemas['WatcherOverview'];
+type Watched = components['schemas']['WatcherOverview'];
+
+// The statuses of a check that ran, worst first, then skipped; any other status the app does not know shows after them.
+const RANKED = ['fail', 'warn', 'skipped'];
+// Passed checks and advice fold away under All checks.
+const FOLDED = new Set(['pass', 'advice']);
+
+/** The checks as the Health view lists them, and how many of those that ran (failed, warned or passed) passed. */
+export interface CheckList<C> {
+  /** The failed, then the warning checks. */
+  problems: C[];
+  /** Every check that does not fold, worst first. */
+  shown: C[];
+  /** The passed checks and the advice, in their order. */
+  folded: C[];
+  passed: number;
+  ran: number;
+}
+
+export const checkList = <C extends { status: string }>(checks: readonly C[]): CheckList<C> => {
+  const rank = ({ status }: C): number => (RANKED.includes(status) ? RANKED.indexOf(status) : RANKED.length);
+  const shown = checks.filter(({ status }) => !FOLDED.has(status)).toSorted((a, b) => rank(a) - rank(b));
+  return {
+    problems: shown.filter(({ status }) => status === 'fail' || status === 'warn'),
+    shown,
+    folded: checks.filter(({ status }) => FOLDED.has(status)),
+    passed: checks.filter(({ status }) => status === 'pass').length,
+    ran: checks.filter(({ status }) => ['fail', 'warn', 'pass'].includes(status)).length,
+  };
+};
 
 /** A count against its cap: a number, `auto` or another word the watcher prints for a cap it sets itself, or none. */
 export interface Gauge {
@@ -16,20 +43,6 @@ export interface ScopeLimits {
   workers: Gauge;
   pulls: Gauge | null;
 }
-
-// The statuses that need the owner, failed first, and those that fold away.
-const PROBLEMS = ['fail', 'warn'];
-const FOLDED = new Set(['pass', 'advice']);
-
-/**
- * The checks as the Health view shows them: the failed then the warning ones; all of them, those first, but the passed
- * ones and advice, which fold away.
- */
-export const checkGroups = (checks: readonly Check[]): { problems: Check[]; shown: Check[]; folded: Check[] } => {
-  const problems = PROBLEMS.flatMap((status) => checks.filter((check) => check.status === status));
-  const others = checks.filter(({ status }) => !PROBLEMS.includes(status) && !FOLDED.has(status));
-  return { problems, shown: [...problems, ...others], folded: checks.filter(({ status }) => FOLDED.has(status)) };
-};
 
 /**
  * Each scope's workers and open pull requests against their caps, as the watcher counts them: the host's worker cap is

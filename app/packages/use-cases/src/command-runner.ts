@@ -43,6 +43,12 @@ const runnable = (file: string): boolean => {
   }
 };
 
+/** Whether `execIn` rejected for a command it stopped at its timeout or output limit, or that a signal ended. */
+export const stoppedEarly = (error: unknown): boolean =>
+  error instanceof Error &&
+  (('signal' in error && typeof error.signal === 'string') ||
+    ('code' in error && error.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER'));
+
 /**
  * Runs a command from PATH in cwd by its full path and without a shell, so no argument is parsed again; a command killed
  * by its timeout or over the output limit rejects.

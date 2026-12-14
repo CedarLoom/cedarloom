@@ -15,7 +15,7 @@ import {
   watchedRepos,
   watcherCommand,
   watcherOverview,
-  watcherShortcuts,
+  watcherState,
 } from './cedarloom.ts';
 import type { Exec, Executed } from './command-runner.ts';
 
@@ -113,26 +113,44 @@ describe('the cedarloom reads', () => {
       { code: 'command.partial', severity: 'warning', params: { command: 'cedarloom todo --json', exitCode: 1 } },
     ]);
   });
+});
 
-  it('names the repositories of the ruleset checks of cedarloom doctor', async () => {
-    const { exec } = fake({ 'cedarloom doctor --json': printed(recorded('doctor.json'), 1) });
-    expect(await watchedRepos(exec)).toEqual({ ok: true, value: { repos: ['acme/site', 'acme/docs'] } });
+describe('the watcher reads', () => {
+  it('gives the repositories of cedarloom watch list and whether each is paused, and a warning when it could not list them all', async () => {
+    const { exec } = fake({ 'cedarloom watch list --json': printed(recorded('watch-list.json'), 1) });
+    expect(await watchedRepos(exec)).toEqual({
+      ok: true,
+      value: {
+        repos: [
+          { repo: 'acme/docs', paused: false },
+          { repo: 'acme/site', paused: true },
+        ],
+        findings: [
+          {
+            code: 'command.partial',
+            severity: 'warning',
+            params: { command: 'cedarloom watch list --json', exitCode: 1 },
+          },
+        ],
+      },
+    });
   });
 
-  it('gives the watcher texts', async () => {
+  it('gives each watcher text on its own', async () => {
     const { exec } = fake({
       'cedarloom status': printed('watcher: running, process 4\n'),
       'cedarloom logs -n 20': printed('no watcher log yet: /state/watcher.log\n'),
       'cedarloom list': printed('no workers\n'),
     });
-    expect(await watcherShortcuts(exec)).toEqual({
+    expect(await watcherState(exec, 'status')).toEqual({
       ok: true,
-      value: {
-        status: 'watcher: running, process 4\n',
-        logs: 'no watcher log yet: /state/watcher.log\n',
-        list: 'no workers\n',
-      },
+      value: { output: 'watcher: running, process 4\n' },
     });
+    expect(await watcherState(exec, 'logs')).toEqual({
+      ok: true,
+      value: { output: 'no watcher log yet: /state/watcher.log\n' },
+    });
+    expect(await watcherState(exec, 'list')).toEqual({ ok: true, value: { output: 'no workers\n' } });
   });
 });
 

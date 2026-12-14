@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { filtered, type Task } from './task-measures.ts';
+import { filtered, outliersOf, type Task, tasksTiles, typicalTimes } from './task-measures.ts';
 import { timelineOf } from './task-timeline.ts';
 
 // A time `hours` after midnight of 1 December 2026.
@@ -75,5 +75,72 @@ describe('task status filter', () => {
     expect(listed('failed')).toEqual(['acme/failed']);
     expect(listed('stopped')).toEqual(['acme/stopped']);
     expect(listed('')).toHaveLength(6);
+  });
+});
+
+// A task of eight hours with its time shares; `shares` exact in binary, so the times are whole hours.
+const timed = (repo: string, time: Task['shares']['time'], ended = true): Task => ({
+  ...task,
+  repo,
+  outcome: ended ? 'merged' : null,
+  start: at(0),
+  end: ended ? at(8) : null,
+  shares: { time, tokens: null },
+});
+
+describe('task phase times', () => {
+  const a = timed('acme/app', { build: 0.25, review: 0.125, owner: 0.5, wait: 0.125 });
+  const b = timed('acme/app', { build: 0.5, review: 0.125, owner: 0.125, wait: 0.25 });
+  const c = timed('acme/app', { build: 0.125, review: 0.375, wait: 0.5 });
+  const running = timed('acme/app', { build: 0.75, owner: 0.25 }, false);
+  const other = timed('acme/site', { build: 1 });
+  const typical = typicalTimes([a, b, c, running, other], 'acme/app');
+
+  it('typical: the median time of each phase over the finished tasks of the repository that spent time in it', () => {
+    expect(typical).toEqual({ build: 7_200_000, review: 3_600_000, owner: 9_000_000, wait: 7_200_000 });
+  });
+
+  it('typical: a phase over twice its typical time is an outlier, one at twice it is not', () => {
+    const now = Date.parse(at(8));
+    expect(outliersOf(a, typical, now)).toEqual([]);
+    expect(outliersOf(b, typical, now)).toEqual([]);
+    expect(outliersOf(c, typical, now)).toEqual(['review']);
+    expect(outliersOf(running, typical, now)).toEqual(['build']);
+  });
+});
+
+const spent = (tokens: number): Task['jobs'] => [
+  {
+    kind: 'build',
+    host: 'claude-code',
+    tokens: [{ model: 'm', account: null, input_tokens: tokens, output_tokens: 0, cache_creation_input_tokens: 0 }],
+  },
+];
+const ran = (outcome: string | null, score: number | null, ci: Task['phases']['ci'], jobs: Task['jobs']): Task => ({
+  ...task,
+  outcome,
+  score,
+  phases: { ...task.phases, ci },
+  jobs,
+});
+
+describe('Tasks tiles', () => {
+  const red = { ...span(1, 2), result: 'red' as const };
+  const green = { ...span(1, 2), result: 'green' as const };
+
+  it('tiles: the count with merged and failed, the median score, the first-time green rate and median tokens per merged change', () => {
+    expect(
+      tasksTiles([
+        ran('merged', 90, [red, green], spent(100)),
+        ran('merged', 80, [green], spent(300)),
+        ran('failed', 30, [], spent(50)),
+        ran(null, null, [green], spent(10)),
+        ran('merged', 70, [green], [{ kind: 'build', host: null, tokens: null }]),
+      ]),
+    ).toEqual({ count: 5, merged: 3, failed: 1, score: 75, green: 0.75, tokens: 200 });
+  });
+
+  it('tiles: no task leaves each median and the rate without a value', () => {
+    expect(tasksTiles([])).toEqual({ count: 0, merged: 0, failed: 0, score: null, green: null, tokens: null });
   });
 });

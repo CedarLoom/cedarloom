@@ -19,7 +19,7 @@ export const CapBar = ({
     aria-label={label}
     aria-valuemin={0}
     aria-valuemax={cap}
-    aria-valuenow={used}
+    aria-valuenow={Math.min(used, cap)}
     aria-valuetext={value}
     data-full={used >= cap}
   >
