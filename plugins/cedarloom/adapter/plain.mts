@@ -15,6 +15,7 @@ import { parseArgs } from 'node:util';
 import { hookFreeGit } from '../watcher/delete-branch.mjs';
 import { repoOf } from '../watcher/policy.mjs';
 import { PLUGIN_ID } from '../skills/workflow/config.mts';
+import { IMAGE_PREFIX } from './devcontainer.mts';
 import { args, limitOf, PROGRAMS, refuseBranchHooks, workerOf, type Host, type Worker } from './hosts.mts';
 
 type Job = { job: string; pid: number; started: string; repo: string; worktree: string; branch: string; host: Host };
@@ -543,6 +544,20 @@ export function removeContainers(found: Containers) {
     // Podman names a local image localhost/<repository>; a child image (a longer name) goes before its parent.
     for (const ref of refs.filter((ref) => c.built(ref.replace(/^localhost\//, '').replace(/:[^:/]*$/, ''))).sort((a, b) => b.length - a.length)) {
       try { engine(c.engine, ['rmi', ref]); images.push(`${name} ${ref}`); refs.splice(refs.indexOf(ref), 1); } catch (e) { kept.push(`${name} image ${ref} not removed: ${firstLine(e)}`); }
+    }
+  }
+  // Then each shared dev container image (devcontainer.mts) that no container uses and a newer one of its repository replaced: the
+  // newest stays for the next worker. The engines list images newest first.
+  for (const [file, refs] of listed) {
+    const name = basename(file), newest = new Set<string>();
+    for (const ref of refs.filter((ref) => ref.replace(/^localhost\//, '').startsWith(IMAGE_PREFIX))) {
+      const repository = ref.replace(/:[^:/]*$/, '');
+      if (!newest.has(repository)) { newest.add(repository); continue; }
+      try {
+        if (engine(file, ['ps', '-a', '-q', '--filter', `ancestor=${ref}`]).trim()) continue;
+        engine(file, ['rmi', ref]);
+        images.push(`${name} ${ref}`);
+      } catch (e) { kept.push(`${name} image ${ref} not removed: ${firstLine(e)}`); }
     }
   }
   return { stopped, removed, images, kept };
