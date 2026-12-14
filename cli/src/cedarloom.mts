@@ -1320,6 +1320,8 @@ async function doctor(json: boolean) {
   // A worker agent signed in here (an active account read ok by the plugin's usage reader) but not in the user config's agents,
   // where no graded role runs.
   const unlistedAgents = async (resolved: Resolved): Promise<Check[]> => {
+    // A plugin older than this command prints no agents; the plugin check names the update.
+    if (usageOff || !Array.isArray(resolved.agents)) return [];
     const missing = WORKER_AGENTS.filter((a) => !resolved.agents.includes(a));
     if (!missing.length) return [];
     const out = await started(process.execPath, [join(pluginFolder(), 'providers', 'agent', 'run.mts'), 'usage', ...missing], { timeout: 30_000, killSignal: 'SIGKILL' });

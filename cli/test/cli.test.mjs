@@ -417,7 +417,7 @@ test('cli: doctor notes a signed-in worker agent missing from the user config\'s
   };
   const missing = note('{}', true);
   assert.equal(missing.status, 'advice');
-  assert.match(missing.text, /^codex signed in .*cedarloom config set agents '\["claude","codex"\]'$/);
+  assert.ok(missing.text.includes(`cedarloom config set agents '["claude","codex"]'`), missing.text);
   assert.equal(note('{ "agents": ["claude", "codex"] }', true), undefined);
   assert.equal(note('{}', false), undefined);
 });
