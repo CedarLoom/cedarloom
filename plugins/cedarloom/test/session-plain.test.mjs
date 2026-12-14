@@ -11,7 +11,7 @@ import { initRepo } from './git-repo.mjs';
 const SCRIPT = fileURLToPath(new URL('../providers/session/plain.mts', import.meta.url));
 const { readResult, startTime } = await import(SCRIPT);
 
-// A stand-in for each host's CLI: it prints Claude Code's lowest version a worker takes and the plugins of $FAKE_PLUGINS (none when unset), else its arguments and its Compose project to its output and a line to stderr, reads the brief from the worktree, commits a file when the brief says so, and writes the result file.
+// A stand-in for each agent's CLI: it prints Claude Code's lowest version a worker takes and the plugins of $FAKE_PLUGINS (none when unset), else its arguments and its Compose project to its output and a line to stderr, reads the brief from the worktree, commits a file when the brief says so, and writes the result file.
 const FAKE_CLAUDE = `#!/bin/sh
 if [ "$1" = --version ]; then echo '2.1.345 (Claude Code)'; exit 0; fi
 if [ "$1" = plugin ]; then echo "\${FAKE_PLUGINS:-[]}"; exit 0; fi
@@ -27,6 +27,15 @@ fi
 mkdir -p .cedarloom
 printf '{"pr":null,"summary":"%s","followUps":[]}\\n' "$brief" > .cedarloom/result.json
 `;
+
+// A Codex home with the CedarLoom plugin enabled and its hooks on, so a Codex start passes the hooks check on any machine.
+const CODEX_HOME = mkdtempSync(join(tmpdir(), 'codex-home-'));
+const PLUGIN = join(CODEX_HOME, 'plugins', 'cache', 'cedarloom', 'cedarloom', '9.9.0');
+mkdirSync(join(PLUGIN, 'hooks'), { recursive: true });
+mkdirSync(join(PLUGIN, '.codex-plugin'));
+writeFileSync(join(PLUGIN, 'hooks', 'codex.json'), '{"hooks":{"SessionStart":[{"hooks":[{"type":"command","command":"true"}]}]}}');
+writeFileSync(join(PLUGIN, '.codex-plugin', 'plugin.json'), '{"name":"cedarloom","version":"9.9.0","hooks":"./hooks/codex.json"}');
+writeFileSync(join(CODEX_HOME, 'config.toml'), '[plugins."cedarloom@cedarloom"]\nenabled = true\n');
 
 test('readResult turns a pr number into the pull request URL of origin\'s repository and refuses a pr of another', (t) => {
   const ghHost = process.env.GH_HOST;
@@ -61,7 +70,7 @@ test('readResult reads a default and a done commit as text and refuses another t
   assert.throws(() => read({ done: true }), { message: '.cedarloom/result.json: done is no string' });
 });
 
-test('plain provider: start runs the host\'s CLI in the permission mode, model and effort given and refuses another mode; cleanup removes a finished clean worktree, also one beside the clone, and refuses one with an unpushed commit', async () => {
+test('plain provider: start runs the agent\'s CLI in the permission mode, model and effort given and refuses another mode; cleanup removes a finished clean worktree, also one beside the clone, and refuses one with an unpushed commit', async () => {
   const root = mkdtempSync(join(tmpdir(), 'session-plain-'));
   const origin = join(root, 'origin');
   mkdirSync(origin);
@@ -71,7 +80,7 @@ test('plain provider: start runs the host\'s CLI in the permission mode, model a
   const bin = join(root, 'bin');
   mkdirSync(bin);
   for (const cli of ['claude', 'codex', 'agy']) writeFileSync(join(bin, cli), FAKE_CLAUDE, { mode: 0o755 });
-  const env = { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`, XDG_STATE_HOME: join(root, 'state') };
+  const env = { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`, XDG_STATE_HOME: join(root, 'state'), CODEX_HOME };
   const provider = (...args) => {
     const r = spawnSync(process.execPath, [SCRIPT, ...args], { env, encoding: 'utf8' });
     assert.equal(r.stderr, '');
@@ -91,11 +100,11 @@ test('plain provider: start runs the host\'s CLI in the permission mode, model a
     return path;
   };
 
-  const refusedMode = spawnSync(process.execPath, [SCRIPT, 'start', '--host', 'claude', '--repo', repo, '--branch', 'main', '--brief-file', brief('clean'), '--permission-mode', 'plan'], { env, encoding: 'utf8' });
+  const refusedMode = spawnSync(process.execPath, [SCRIPT, 'start', '--agent', 'claude', '--repo', repo, '--branch', 'main', '--brief-file', brief('clean'), '--permission-mode', 'plan'], { env, encoding: 'utf8' });
   assert.equal(refusedMode.status, 2);
   assert.match(refusedMode.stderr, /--permission-mode must be one of default, acceptEdits, auto, dontAsk, bypassPermissions/);
 
-  const clean = provider('start', '--host', 'claude', '--repo', repo, '--branch', 'main', '--brief-file', brief('clean'), '--permission-mode', 'acceptEdits', '--model', 'sonnet', '--effort', 'high').out;
+  const clean = provider('start', '--agent', 'claude', '--repo', repo, '--branch', 'main', '--brief-file', brief('clean'), '--permission-mode', 'acceptEdits', '--model', 'sonnet', '--effort', 'high').out;
   assert.equal((await finished(clean.job)).status, 'done');
   const log = (job) => readFileSync(join(root, 'state', 'cedarloom', 'session', 'plain', job, 'output.jsonl'), 'utf8');
   const PROMPT = 'Read .cedarloom/brief.md in this folder and do what it says.';
@@ -105,19 +114,19 @@ test('plain provider: start runs the host\'s CLI in the permission mode, model a
   assert.equal(existsSync(clean.worktree), false);
 
   // Codex and Antigravity run unattended in auto and bypassPermissions only, each with its own flags.
-  const refusedHost = spawnSync(process.execPath, [SCRIPT, 'start', '--host', 'codex', '--repo', repo, '--branch', 'main', '--brief-file', brief('clean'), '--permission-mode', 'acceptEdits'], { env, encoding: 'utf8' });
-  assert.equal(refusedHost.status, 2);
-  assert.match(refusedHost.stderr, /--permission-mode must be one of auto, bypassPermissions for codex/);
-  // An effort below medium is refused on each host, in an Antigravity slug too.
-  for (const [host, ...rest] of [['claude', '--effort', 'low'], ['codex', '--effort', 'minimal'], ['antigravity', '--model', 'gemini-x-low']]) {
-    const low = spawnSync(process.execPath, [SCRIPT, 'start', '--host', host, '--repo', repo, '--branch', 'main', '--brief-file', brief('clean'), '--permission-mode', 'auto', ...rest], { env, encoding: 'utf8' });
-    assert.equal(low.status, 2, host);
+  const refusedAgent = spawnSync(process.execPath, [SCRIPT, 'start', '--agent', 'codex', '--repo', repo, '--branch', 'main', '--brief-file', brief('clean'), '--permission-mode', 'acceptEdits'], { env, encoding: 'utf8' });
+  assert.equal(refusedAgent.status, 2);
+  assert.match(refusedAgent.stderr, /--permission-mode must be one of auto, bypassPermissions for codex/);
+  // An effort below medium is refused on each agent, in an Antigravity slug too.
+  for (const [agent, ...rest] of [['claude', '--effort', 'low'], ['codex', '--effort', 'minimal'], ['antigravity', '--model', 'gemini-x-low']]) {
+    const low = spawnSync(process.execPath, [SCRIPT, 'start', '--agent', agent, '--repo', repo, '--branch', 'main', '--brief-file', brief('clean'), '--permission-mode', 'auto', ...rest], { env, encoding: 'utf8' });
+    assert.equal(low.status, 2, agent);
   }
-  const codex = provider('start', '--host', 'codex', '--repo', repo, '--branch', 'main', '--brief-file', brief('clean'), '--permission-mode', 'auto', '--model', 'gpt-x', '--effort', 'xhigh').out;
+  const codex = provider('start', '--agent', 'codex', '--repo', repo, '--branch', 'main', '--brief-file', brief('clean'), '--permission-mode', 'auto', '--model', 'gpt-x', '--effort', 'xhigh').out;
   assert.equal((await finished(codex.job)).status, 'done');
   assert.ok(log(codex.job).startsWith(`exec --json --approve-for-me -c sandbox_workspace_write.network_access=true --dangerously-bypass-hook-trust -m gpt-x -c model_reasoning_effort="xhigh" ${PROMPT}`));
   provider('cleanup', codex.job);
-  const agy = provider('start', '--host', 'antigravity', '--repo', repo, '--branch', 'main', '--brief-file', brief('clean'), '--permission-mode', 'bypassPermissions', '--model', 'gemini-x').out;
+  const agy = provider('start', '--agent', 'antigravity', '--repo', repo, '--branch', 'main', '--brief-file', brief('clean'), '--permission-mode', 'bypassPermissions', '--model', 'gemini-x').out;
   assert.equal((await finished(agy.job)).status, 'done');
   assert.equal(log(agy.job), `--output-format json --dangerously-skip-permissions --model gemini-x -p ${PROMPT}\nrepo-${agy.job.slice(0, 8)}\n`);
   provider('cleanup', agy.job);
@@ -126,8 +135,8 @@ test('plain provider: start runs the host\'s CLI in the permission mode, model a
   // The project name keeps only what Compose takes from the clone's folder name.
   const odd = join(root, '_My.Repo');
   execFileSync('git', ['clone', '-q', origin, odd]);
-  const first = provider('start', '--host', 'claude', '--repo', odd, '--branch', 'main', '--brief-file', brief('clean'), '--permission-mode', 'auto').out;
-  const second = provider('start', '--host', 'claude', '--repo', odd, '--branch', 'main', '--brief-file', brief('clean'), '--permission-mode', 'auto').out;
+  const first = provider('start', '--agent', 'claude', '--repo', odd, '--branch', 'main', '--brief-file', brief('clean'), '--permission-mode', 'auto').out;
+  const second = provider('start', '--agent', 'claude', '--repo', odd, '--branch', 'main', '--brief-file', brief('clean'), '--permission-mode', 'auto').out;
   for (const job of [first.job, second.job]) {
     assert.equal((await finished(job)).status, 'done');
     assert.equal(log(job).split('\n')[1], `myrepo-${job.slice(0, 8)}`);
@@ -141,18 +150,18 @@ test('plain provider: start runs the host\'s CLI in the permission mode, model a
   execFileSync('git', ['-C', repo, '-c', 'user.email=t@example.com', '-c', 'user.name=t', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'codex config']);
   execFileSync('git', ['-C', repo, 'push', '-q', 'origin', 'HEAD:refs/heads/hooked']);
   execFileSync('git', ['-C', repo, 'reset', '-q', '--hard', 'HEAD~1']);
-  const hooked = spawnSync(process.execPath, [SCRIPT, 'start', '--host', 'codex', '--repo', repo, '--branch', 'hooked', '--brief-file', brief('clean'), '--permission-mode', 'auto'], { env, encoding: 'utf8' });
+  const hooked = spawnSync(process.execPath, [SCRIPT, 'start', '--agent', 'codex', '--repo', repo, '--branch', 'hooked', '--brief-file', brief('clean'), '--permission-mode', 'auto'], { env, encoding: 'utf8' });
   assert.equal(hooked.status, 2);
   assert.match(hooked.stderr, /^the branch has .*\.codex\/config\.toml/);
   // In a linked worktree, Codex also reads the main checkout's .codex.
   mkdirSync(join(repo, '.codex'));
   writeFileSync(join(repo, '.codex', 'hooks.json'), '{}\n');
-  const rooted = spawnSync(process.execPath, [SCRIPT, 'start', '--host', 'codex', '--repo', repo, '--branch', 'main', '--brief-file', brief('clean'), '--permission-mode', 'auto'], { env, encoding: 'utf8' });
+  const rooted = spawnSync(process.execPath, [SCRIPT, 'start', '--agent', 'codex', '--repo', repo, '--branch', 'main', '--brief-file', brief('clean'), '--permission-mode', 'auto'], { env, encoding: 'utf8' });
   assert.equal(rooted.status, 2);
   assert.match(rooted.stderr, /^the main checkout has /);
   rmSync(join(repo, '.codex'), { recursive: true });
 
-  const beside = provider('start', '--host', 'claude', '--repo', repo, '--branch', 'main', '--brief-file', brief('beside'), '--permission-mode', 'auto', '--worktrees-beside-clone').out;
+  const beside = provider('start', '--agent', 'claude', '--repo', repo, '--branch', 'main', '--brief-file', brief('beside'), '--permission-mode', 'auto', '--worktrees-beside-clone').out;
   assert.equal(beside.worktree, join(realpathSync(root), 'repo.worktrees', beside.job));
   assert.equal((await finished(beside.job)).status, 'done');
   assert.equal(existsSync(join(root, 'state', 'cedarloom', 'session', 'plain', beside.job, 'job.json')), true);
@@ -160,7 +169,7 @@ test('plain provider: start runs the host\'s CLI in the permission mode, model a
   assert.equal(existsSync(beside.worktree), false);
   assert.equal(existsSync(join(root, 'state', 'cedarloom', 'session', 'plain', beside.job)), false);
 
-  const dirty = provider('start', '--host', 'claude', '--repo', repo, '--base', 'main', '--branch', 'feat/x', '--brief-file', brief('commit'), '--permission-mode', 'auto').out;
+  const dirty = provider('start', '--agent', 'claude', '--repo', repo, '--base', 'main', '--branch', 'feat/x', '--brief-file', brief('commit'), '--permission-mode', 'auto').out;
   const status = await finished(dirty.job);
   assert.equal(status.status, 'done');
   assert.equal(status.result.summary, 'commit');
@@ -181,10 +190,10 @@ test('plain provider: worker end logged with its signal when the CLI is killed w
   mkdirSync(bin);
   // A Claude Code that passes the version and plugin checks of a start, then kills itself.
   writeFileSync(join(bin, 'claude'), `#!/bin/sh\nif [ "$1" = --version ]; then echo '2.1.345 (Claude Code)'; exit 0; fi\nif [ "$1" = plugin ]; then echo '[]'; exit 0; fi\nkill -9 $$\n`, { mode: 0o755 });
-  const env = { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`, XDG_STATE_HOME: join(root, 'state') };
+  const env = { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`, XDG_STATE_HOME: join(root, 'state'), CODEX_HOME };
   const provider = (...args) => JSON.parse(spawnSync(process.execPath, [SCRIPT, ...args], { env, encoding: 'utf8' }).stdout);
   writeFileSync(join(root, 'brief.md'), 'brief');
-  const { job } = provider('start', '--host', 'claude', '--repo', repo, '--branch', 'main', '--brief-file', join(root, 'brief.md'), '--permission-mode', 'auto');
+  const { job } = provider('start', '--agent', 'claude', '--repo', repo, '--branch', 'main', '--brief-file', join(root, 'brief.md'), '--permission-mode', 'auto');
   for (let i = 0; i < 100 && provider('status', job).status === 'running'; i++) await sleep(100);
   assert.match(readFileSync(join(root, 'state', 'cedarloom', 'session', 'plain', job, 'worker.log'), 'utf8'), /^\d{4}-\d\d-\d\dT\S+Z worker ended: signal SIGKILL\n$/);
 
@@ -192,7 +201,7 @@ test('plain provider: worker end logged with its signal when the CLI is killed w
   // ends the job's process before it runs the CLI, with no end to log.
   const ran = join(root, 'ran');
   writeFileSync(join(bin, 'claude'), `#!/bin/sh\nif [ "$1" = --version ]; then echo '2.1.345 (Claude Code)'; exit 0; fi\nif [ "$1" = plugin ]; then echo '[]'; exit 0; fi\ntouch '${ran}'\nexec sleep 30\n`, { mode: 0o755 });
-  const slow = provider('start', '--host', 'claude', '--repo', repo, '--branch', 'main', '--brief-file', join(root, 'brief.md'), '--permission-mode', 'auto');
+  const slow = provider('start', '--agent', 'claude', '--repo', repo, '--branch', 'main', '--brief-file', join(root, 'brief.md'), '--permission-mode', 'auto');
   for (let i = 0; i < 100 && !existsSync(ran); i++) await sleep(100);
   assert.deepEqual(provider('stop', slow.job), { job: slow.job, stopped: true });
   assert.match(readFileSync(join(root, 'state', 'cedarloom', 'session', 'plain', slow.job, 'worker.log'), 'utf8'), /^\d{4}-\d\d-\d\dT\S+Z worker ended: signal SIGTERM\n$/);
@@ -221,7 +230,7 @@ test('plain provider: cleanup of a finished job removes the containers started f
   const state = join(root, 'containers.json');
   writeFileSync(join(bin, 'podman'), fakeEngine(state), { mode: 0o755 });
   writeFileSync(join(bin, 'docker'), '#!/bin/sh\necho "Cannot connect to the Docker daemon" >&2\nexit 1\n', { mode: 0o755 });
-  const env = { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`, XDG_STATE_HOME: join(root, 'state') };
+  const env = { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`, XDG_STATE_HOME: join(root, 'state'), CODEX_HOME };
   // A job of an ended worker (no process has its pid's start time), or with live of this running process, its worktree detached at origin's head.
   const job = (id, live = false) => {
     const worktree = join(root, `wt-${id}`);
@@ -307,11 +316,11 @@ limit) echo '{"type":"result","session_id":"s1","is_error":true,"result":"You\u2
 *) echo '{"type":"result","session_id":"s1"}' ;;
 esac
 `, { mode: 0o755 });
-  const env = { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`, XDG_STATE_HOME: join(root, 'state') };
+  const env = { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`, XDG_STATE_HOME: join(root, 'state'), CODEX_HOME };
   const provider = (...args) => JSON.parse(spawnSync(process.execPath, [SCRIPT, ...args], { env, encoding: 'utf8' }).stdout);
   const finished = async (text) => {
     writeFileSync(join(root, text), text);
-    const { job } = provider('start', '--host', 'claude', '--repo', repo, '--branch', 'main', '--brief-file', join(root, text), '--permission-mode', 'auto');
+    const { job } = provider('start', '--agent', 'claude', '--repo', repo, '--branch', 'main', '--brief-file', join(root, text), '--permission-mode', 'auto');
     for (let i = 0; i < 100; i++) {
       const out = provider('status', job);
       if (out.status !== 'running') return out;
@@ -344,7 +353,7 @@ test('plain provider: a Claude Code worker resumes once after an end without res
   assert.deepEqual([again.status, again.limit], ['failed', undefined]);
   rmSync(join(root, 'resumed.args'));
   const limited = await finished('limit');
-  assert.equal(limited.limit.host, 'claude');
+  assert.equal(limited.limit.agent, 'claude');
   assert.equal(existsSync(join(root, 'resumed.args')), false);
 });
 
@@ -358,10 +367,10 @@ test('plain provider: a Claude Code start whose claude version is below 2.1.345,
   const bin = join(root, 'bin');
   mkdirSync(bin);
   writeFileSync(join(root, 'brief'), 'build');
-  const env = { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`, XDG_STATE_HOME: join(root, 'state') };
+  const env = { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`, XDG_STATE_HOME: join(root, 'state'), CODEX_HOME };
   const start = (version) => {
     writeFileSync(join(bin, 'claude'), `#!/bin/sh\nif [ "$1" = --version ]; then echo '${version} (Claude Code)'; fi\nif [ "$1" = plugin ]; then echo '[]'; fi\n`, { mode: 0o755 });
-    return spawnSync(process.execPath, [SCRIPT, 'start', '--host', 'claude', '--repo', repo, '--branch', 'main', '--brief-file', join(root, 'brief'), '--permission-mode', 'auto'], { env, encoding: 'utf8' });
+    return spawnSync(process.execPath, [SCRIPT, 'start', '--agent', 'claude', '--repo', repo, '--branch', 'main', '--brief-file', join(root, 'brief'), '--permission-mode', 'auto'], { env, encoding: 'utf8' });
   };
   const worktrees = () => execFileSync('git', ['-C', repo, 'worktree', 'list', '--porcelain'], { encoding: 'utf8' }).match(/^worktree /gm).length;
 
@@ -392,8 +401,8 @@ case "$*" in
   *) echo '{"status":"SUCCESS","num_turns":1,"denied_actions":[{"action":"read_file","display_name":"ReadFile"}]}' ;;
 esac
 `, { mode: 0o755 });
-  const env = { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`, XDG_STATE_HOME: join(root, 'state') };
-  const start = (mode) => spawnSync(process.execPath, [SCRIPT, 'start', '--host', 'antigravity', '--repo', repo, '--branch', 'main', '--brief-file', join(root, 'brief'), '--permission-mode', mode, '--model', 'gemini-x'], { env, encoding: 'utf8' });
+  const env = { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`, XDG_STATE_HOME: join(root, 'state'), CODEX_HOME };
+  const start = (mode) => spawnSync(process.execPath, [SCRIPT, 'start', '--agent', 'antigravity', '--repo', repo, '--branch', 'main', '--brief-file', join(root, 'brief'), '--permission-mode', mode, '--model', 'gemini-x'], { env, encoding: 'utf8' });
   writeFileSync(join(root, 'brief'), 'build');
 
   const refused = start('auto');
@@ -421,10 +430,10 @@ function withClaude(plugins) {
   const bin = join(root, 'bin');
   mkdirSync(bin);
   writeFileSync(join(bin, 'claude'), FAKE_CLAUDE, { mode: 0o755 });
-  const env = { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`, XDG_STATE_HOME: join(root, 'state'), FAKE_PLUGINS: JSON.stringify(plugins) };
+  const env = { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`, XDG_STATE_HOME: join(root, 'state'), CODEX_HOME, FAKE_PLUGINS: JSON.stringify(plugins) };
   const brief = join(root, 'brief.md');
   writeFileSync(brief, 'build');
-  const start = (...extra) => spawnSync(process.execPath, [SCRIPT, 'start', '--host', 'claude', '--repo', repo, '--branch', 'main', '--brief-file', brief, '--permission-mode', 'auto', ...extra], { env, encoding: 'utf8' });
+  const start = (...extra) => spawnSync(process.execPath, [SCRIPT, 'start', '--agent', 'claude', '--repo', repo, '--branch', 'main', '--brief-file', brief, '--permission-mode', 'auto', ...extra], { env, encoding: 'utf8' });
   const settings = async (...extra) => {
     const r = start(...extra);
     assert.equal(r.status, 0, r.stderr);

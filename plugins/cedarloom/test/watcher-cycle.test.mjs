@@ -41,13 +41,13 @@ test('watcher: a job whose job folder is gone leaves jobs.json after its task ev
   // A build worker, tracked by its branch, whose job folder in session/plain/ a clean-up removed.
   const job = { job: '0b1c2d3e-4f50-4a6b-8c7d-9e0f1a2b3c4d', sessionProvider: 'plain', repo: 'o/r', branch: 'fix/1-x', issue: 1, started };
   // Its task keeps its end: it failed without a result, with no worktree to read tokens from.
-  assert.deepEqual(poll([job]), [{ event: 'ended', repo: 'o/r', issue: 1, pr: null, job: job.job, kind: 'build', start: job.started, exitAt: null, active: 60, waits: { owner: 0, limit: 0, unwatched: 0, ci: 0 }, ownerWaits: [], outcome: 'failed', sessionProvider: 'plain', host: null, model: null, effort: null, tokens: 'unreadable', sessions: 'unreadable', calls: 'unreadable', reason: { class: 'no result', text: 'its job folder is gone' } }]);
+  assert.deepEqual(poll([job]), [{ event: 'ended', repo: 'o/r', issue: 1, pr: null, job: job.job, kind: 'build', start: job.started, exitAt: null, active: 60, waits: { owner: 0, limit: 0, unwatched: 0, ci: 0 }, ownerWaits: [], outcome: 'failed', sessionProvider: 'plain', agent: null, model: null, effort: null, tokens: 'unreadable', sessions: 'unreadable', calls: 'unreadable', reason: { class: 'no result', text: 'its job folder is gone' } }]);
   assert.deepEqual(JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8')), []);
 });
 
 test('watcher: a scheduled run ended done writes its ended event with kind schedule', () => {
-  const run = { job: 'r1', sessionProvider: provider, repo: 'o/r', branch: 'cedarloom/scout', schedule: 'scout', started, host: 'claude', model: 'sonnet' };
-  assert.deepEqual(poll([run]), [{ event: 'ended', repo: 'o/r', issue: null, pr: null, job: 'r1', kind: 'schedule', start: started, exitAt: null, active: 60, waits: { owner: 0, limit: 0, unwatched: 0, ci: 0 }, ownerWaits: [], outcome: null, sessionProvider: 'other', host: 'claude', model: 'sonnet', effort: null, tokens: 'unreadable', sessions: 'unreadable', calls: 'unreadable' }]);
+  const run = { job: 'r1', sessionProvider: provider, repo: 'o/r', branch: 'cedarloom/scout', schedule: 'scout', started, agent: 'claude', model: 'sonnet' };
+  assert.deepEqual(poll([run]), [{ event: 'ended', repo: 'o/r', issue: null, pr: null, job: 'r1', kind: 'schedule', start: started, exitAt: null, active: 60, waits: { owner: 0, limit: 0, unwatched: 0, ci: 0 }, ownerWaits: [], outcome: null, sessionProvider: 'other', agent: 'claude', model: 'sonnet', effort: null, tokens: 'unreadable', sessions: 'unreadable', calls: 'unreadable' }]);
 });
 
 test('watcher: ended active time: the ended event carries the active time and the waits per cause in minutes, overlaps counted once', () => {
@@ -66,8 +66,8 @@ test('watcher: ended names sessions of its worktree with their tokens', () => {
   writeFileSync(join(folder, 's2.jsonl'), `${reply('m2')}\n`);
   // An interrupted turn: a tool call under the <synthetic> model, which used no tokens.
   writeFileSync(join(folder, 's3.jsonl'), `${JSON.stringify({ cwd: '/w/job-s', timestamp: new Date().toISOString(), type: 'assistant', message: { id: 'm3', model: '<synthetic>', content: [{ type: 'tool_use', id: 't3', name: 'Bash', input: {} }], usage: { input_tokens: 0, output_tokens: 0 } } })}\n`);
-  const [event] = poll([{ job: 'failed', sessionProvider: provider, repo: 'o/r', branch: 'fix/1-x', issue: 1, started, host: 'claude' }]);
-  assert.deepEqual([event.sessions, event.tokens], [['s1', 's2', 's3'], [{ host: 'claude', model: 'claude-opus-5-5', account: null, subagent: false, reviewer: false, input_tokens: 20, output_tokens: 2, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 }]]);
+  const [event] = poll([{ job: 'failed', sessionProvider: provider, repo: 'o/r', branch: 'fix/1-x', issue: 1, started, agent: 'claude' }]);
+  assert.deepEqual([event.sessions, event.tokens], [['s1', 's2', 's3'], [{ agent: 'claude', model: 'claude-opus-5-5', account: null, subagent: false, reviewer: false, input_tokens: 20, output_tokens: 2, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 }]]);
 });
 
 test('watcher: scan temp folder: ended counts the tokens of the sessions below the temporary folder its status names as reviewer rows, and not their sessions', () => {
@@ -82,8 +82,8 @@ test('watcher: scan temp folder: ended counts the tokens of the sessions below t
   writeFileSync(temp, `const [cmd, id] = process.argv.slice(2);
 console.log(JSON.stringify(cmd === 'status' ? { job: id, status: 'done', result: null, branch: 'fix/1-x', worktree: '/w/job-v', temp: '/w/tmp-v' } : { job: id, stopped: true, removed: true, kept: [] }));
 `);
-  const [event] = poll([{ job: 'v', sessionProvider: temp, repo: 'o/r', branch: 'fix/1-x', issue: 1, started, host: 'claude' }]);
-  const row = (reviewer, input) => ({ host: 'claude', model: 'claude-opus-5-5', account: null, subagent: false, reviewer, input_tokens: input, output_tokens: 1, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 });
+  const [event] = poll([{ job: 'v', sessionProvider: temp, repo: 'o/r', branch: 'fix/1-x', issue: 1, started, agent: 'claude' }]);
+  const row = (reviewer, input) => ({ agent: 'claude', model: 'claude-opus-5-5', account: null, subagent: false, reviewer, input_tokens: input, output_tokens: 1, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 });
   assert.deepEqual([event.sessions, event.tokens], [['v1'], [row(false, 10), row(true, 20)]]);
 });
 
@@ -113,7 +113,7 @@ const [cmd, id] = process.argv.slice(2);
 if (cmd === 'stop') appendFileSync(${JSON.stringify(stops)}, id + '\\n');
 console.log(JSON.stringify(cmd === 'status' ? { job: id, status: 'running', result: null, worktree: '/w/job-c' } : { job: id, stopped: true, removed: true, kept: [] }));
 `);
-  const job = { job: 'c1', sessionProvider: running, repo: 'o/r', branch: 'fix/1-x', issue: 1, started, host: 'claude' };
+  const job = { job: 'c1', sessionProvider: running, repo: 'o/r', branch: 'fix/1-x', issue: 1, started, agent: 'claude' };
   assert.deepEqual([poll([{ ...job, caps: { tokens: 105 } }]), readFileSync(stops, 'utf8')], [[], '']);
   const [event] = poll([{ ...job, caps: { tokens: 104 } }]);
   assert.deepEqual([event.outcome, readFileSync(stops, 'utf8')], ['capped', 'c1\n']);
@@ -206,8 +206,8 @@ test('watcher: every brief names its limits: its stop time from its start and ho
 });
 
 test('watcher: brief cap: a build worker\'s brief names its usage cap once 10 build workers ended', () => {
-  const tokens = [{ host: 'claude', model: 'm', account: null, subagent: false, input_tokens: 1000, output_tokens: 0, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 }];
-  const events = Array.from({ length: 10 }, (_, i) => ({ event: 'ended', at: '2026-12-01T10:00:00.000Z', repo: 'o/r', issue: 20 + i, pr: null, job: `b${i}`, kind: 'build', start: '2026-12-01T09:00:00.000Z', exitAt: null, outcome: 'failed', sessionProvider: 'plain', host: 'claude', model: null, effort: null, tokens, sessions: ['s'], calls: null }));
+  const tokens = [{ agent: 'claude', model: 'm', account: null, subagent: false, input_tokens: 1000, output_tokens: 0, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 }];
+  const events = Array.from({ length: 10 }, (_, i) => ({ event: 'ended', at: '2026-12-01T10:00:00.000Z', repo: 'o/r', issue: 20 + i, pr: null, job: `b${i}`, kind: 'build', start: '2026-12-01T09:00:00.000Z', exitAt: null, outcome: 'failed', sessionProvider: 'plain', agent: 'claude', model: null, effort: null, tokens, sessions: ['s'], calls: null }));
   const { starts } = readyPoll([readyIssue(1)], SPEC, events);
   assert.match(starts[0].brief, /\b4000\b/);
   assert.doesNotMatch(readyPoll([readyIssue(1)]).starts[0].brief, /Usage cap/);

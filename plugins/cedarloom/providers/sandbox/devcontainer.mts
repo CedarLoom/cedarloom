@@ -102,8 +102,9 @@ export function contextFiles(dockerfile: string | undefined, context: string) {
 }
 
 // An image a config builds: its Dockerfile (undefined when inline) and its build context, absolute, and for a Compose service the
-// lines of its build's args, target and inline Dockerfile and its named build contexts that are no folder, which a file the key does
-// not read may set, and its named build contexts that are a folder, absolute, by name.
+// lines of its build as compose config prints them, interpolated, but its context, with the workspace's path as ., which a file the
+// key does not read may set (args, labels, target, an inline Dockerfile, named build contexts), and its named build contexts that are
+// a folder, absolute, by name.
 type Build = { dockerfile: string | undefined; context: string; settings?: string; contexts?: Record<string, string> };
 // The Compose files of a config, as the dev container CLI finds them: those dockerComposeFile names, relative to the config's folder;
 // for an empty list, the ones COMPOSE_FILE names, else the workspace .env's COMPOSE_FILE, relative to the workspace, else its
@@ -134,11 +135,37 @@ const unquote = (v: string) => (v.startsWith('"') ? JSON.parse(v) as string : v.
 // and its Dockerfile relative to it; podman-compose prints no Dockerfile a service does not name (buildFile), and a named context as
 // written, a list of name=value, which podman build takes from its working folder, the workspace as the dev container CLI runs Compose;
 // Docker Compose a map of absolute paths. A named context with a scheme (docker-image://, service:, a URL) is no folder. A long value
-// may go on over more lines, each further in.
-function composeBuilds(text: string, workspace: string) {
-  const found = new Map<string, { context?: string; dockerfile?: string; inline?: boolean; settings: string; named: [string, string][] }>();
+// may go on over more lines, each further in. podman-compose prints the files before it resolves extends, so a service that extends
+// another takes that one's build under its own keys: from this output, or from the output of the file it names, which read gives
+// for its path from the workspace, as podman-compose opens it, one level deep (resolve_extends in
+// https://github.com/containers/podman-compose/blob/v1.6.0/podman_compose.py).
+function composeBuilds(text: string, workspace: string, read: (file: string) => string | undefined) {
+  const { found, extended } = composeServices(text, workspace);
+  const inherited = (service: string, seen: string[]): Raw | undefined => {
+    const own = found.get(service), from = extended.get(service);
+    if (!from || seen.includes(service)) return own;
+    const text = from.file === undefined ? undefined : read(from.file);
+    const base = from.file === undefined ? inherited(from.service, [...seen, service]) : text === undefined ? undefined : composeServices(text, workspace).found.get(from.service);
+    return !base || !own ? base ?? own : { context: own.context ?? base.context, dockerfile: own.dockerfile ?? base.dockerfile, inline: own.inline ?? base.inline, settings: base.settings + own.settings, named: [...base.named, ...own.named] };
+  };
+  const folder = (value: string) => !/^[a-z][a-z0-9+.-]*:|^git@/i.test(value);
+  return new Map([...new Set([...found.keys(), ...extended.keys()])].flatMap((service): [string, Build][] => {
+    const b = inherited(service, []);
+    if (b?.context === undefined) return [];
+    const context = unquote(b.context);
+    const contexts = Object.fromEntries(b.named.filter(([, v]) => folder(v)).map(([n, v]) => [n, resolve(workspace, v)]));
+    return [[service, { context, dockerfile: b.inline ? undefined : resolve(context, b.dockerfile === undefined ? buildFile(context) : unquote(b.dockerfile)), settings: b.settings, contexts }]];
+  }));
+}
+
+// A service's build as composeServices reads it, raw, and the service it extends, with the file that holds it unless its own.
+type Raw = { context?: string | undefined; dockerfile?: string | undefined; inline?: boolean | undefined; settings: string; named: [string, string][] };
+function composeServices(text: string, workspace: string) {
+  const local = (line: string) => [...new Set([realpathSync(workspace), workspace])].sort((a, b) => b.length - a.length).reduce((l, w) => l.split(w).join('.'), line);
+  const found = new Map<string, Raw>();
+  const extended = new Map<string, { file?: string; service: string }>();
   const path: { key: string; indent: number }[] = [];
-  let scalar: { build: { context?: string; dockerfile?: string }; key: 'context' | 'dockerfile'; indent: number } | undefined;
+  let scalar: { build: Raw; key: 'context' | 'dockerfile'; indent: number } | undefined;
   for (const line of text.split(/\r?\n/)) {
     const indent = line.search(/\S/);
     if (indent < 0 || line[indent] === '#') continue;
@@ -150,11 +177,18 @@ function composeBuilds(text: string, workspace: string) {
       path.push({ key: m[1] as string, indent });
     }
     const [top, service, build, key] = path.map((p) => p.key);
+    if (top === 'services' && service !== undefined && build === 'extends' && m?.[2] !== undefined && path.length <= 4) {
+      const from = extended.get(service) ?? { service: '' };
+      if (key === 'file') from.file = unquote(m[2]);
+      else from.service = unquote(m[2]);
+      extended.set(service, from);
+    }
     if (top !== 'services' || build !== 'build' || service === undefined) continue;
     const entry = found.get(service) ?? { settings: '', named: [] };
     found.set(service, entry);
     // A list item of args stays at their level, so it goes by the path of the key above it.
-    if (key === 'args' || key === 'target' || key === 'dockerfile_inline') entry.settings += `${line.trim()}\n`;
+    // The context's files stand for it; the other lines go in as they are, a worktree's path aside, so worktrees of one build share it.
+    if (!(path.length === 4 && key === 'context')) entry.settings += `${local(line.trim())}\n`;
     if (key === 'additional_contexts') {
       const item = m ? undefined : /^\s*-\s+(.*)$/.exec(line)?.[1];
       const pair = item !== undefined ? unquote(item.trim()) : m && path.length === 5 ? `${m[1]}=${unquote(m[2] ?? '')}` : '';
@@ -167,13 +201,7 @@ function composeBuilds(text: string, workspace: string) {
       scalar = { build: entry, key, indent };
     }
   }
-  const folder = (value: string) => !/^[a-z][a-z0-9+.-]*:|^git@/i.test(value);
-  return new Map([...found].filter(([, b]) => b.context !== undefined).map(([service, b]): [string, Build] => {
-    const context = unquote(b.context as string);
-    const settings = b.settings + b.named.filter(([, v]) => !folder(v)).map(([n, v]) => `additional_contexts ${n}=${v}\n`).join('');
-    const contexts = Object.fromEntries(b.named.filter(([, v]) => folder(v)).map(([n, v]) => [n, resolve(workspace, v)]));
-    return [service, { context, dockerfile: b.inline ? undefined : resolve(context, b.dockerfile === undefined ? buildFile(context) : unquote(b.dockerfile)), settings, contexts }];
-  }));
+  return { found, extended };
 }
 
 // The shared image of a Compose service: in the clone's image repository, by the service's name in the characters an image name allows.
@@ -187,7 +215,7 @@ const configBuilds = (configFile: string, config: Record<string, unknown>): Buil
 };
 
 // The image key: the config's files by their path and content, the files each build's Dockerfile takes from its build context
-// (contextFiles), every file of each named build context that is a folder, by its name and path, but those each worktree has its own
+// (contextFiles), every file of each named build context that is a folder, but those each worktree has its own
 // of (each .git, the brief, the result file and the config folder's .env), and the lockfiles in
 // the workspace root. The config's files: every file of its folder but .env, which initializeCommand may write per worktree, or for a
 // config in the workspace root the config alone, the Compose files it names and each build's Dockerfile, wherever they are. A file
@@ -213,7 +241,6 @@ export function imageKey(configFile: string, config: Record<string, unknown>, wo
   ])];
   const hash = createHash('sha256');
   for (const settings of builds.map((b) => b.settings).filter(Boolean)) hash.update(`${settings}\0`);
-  for (const [name, folder] of builds.flatMap((b) => Object.entries(b.contexts ?? {}))) hash.update(`${name}=${relative(workspace, folder)}\0`);
   for (const f of [...files, ...LOCKFILES.map((l) => join(workspace, l))].sort()) {
     let content: Buffer;
     try { content = readFileSync(f); } catch { continue; }
@@ -302,8 +329,21 @@ async function up(args: string[]) {
     // The dev container CLI's Compose: the engine's compose command where it has one, else --docker-compose-path or docker-compose.
     const path = option(args, '--docker-compose-path') ?? 'docker-compose';
     const [file, ...pre] = (ok(engine, ['compose', 'version', '--short']) ? [engine, 'compose'] : [isAbsolute(path) ? path : program(path)]) as [string, ...string[]];
-    const compose = [...pre, ...files.flatMap((f) => ['-f', f])];
-    const builds = composeBuilds(run(file, [...compose, 'config'], workspace), workspace);
+    // For an empty dockerComposeFile list the dev container CLI passes the workspace .env, where it is a file, to each Compose call
+    // (envFile in https://github.com/devcontainers/cli/blob/v0.90.0/src/spec-node/dockerCompose.ts): Compose alone would read the .env
+    // of the first file's folder, another for a COMPOSE_FILE in a subfolder.
+    const listed = [configuration['dockerComposeFile']].flat().length > 0;
+    let envFile: string[] = [];
+    try { if (!listed && statSync(join(workspace, '.env')).isFile()) envFile = ['--env-file', join(workspace, '.env')]; } catch { /* no .env */ }
+    const compose = [...pre, ...files.flatMap((f) => ['-f', f]), ...envFile];
+    // A file another service extends, read alone with the main project's .env: the workspace one above, else the one beside the first
+    // listed file, which Compose reads for the main project; read alone it would take the .env of the extended file's folder. One
+    // Compose refuses alone gives no build, so that service builds per worktree.
+    let projectEnv = envFile;
+    const first = files[0];
+    try { if (listed && first !== undefined && statSync(join(dirname(resolve(workspace, first)), '.env')).isFile()) projectEnv = ['--env-file', join(dirname(resolve(workspace, first)), '.env')]; } catch { /* no .env */ }
+    const read = (extendsFile: string) => { try { return run(file, [...pre, '-f', resolve(workspace, extendsFile), ...projectEnv, 'config'], workspace); } catch { return undefined; } };
+    const builds = composeBuilds(run(file, [...compose, 'config'], workspace), workspace, read);
     const key = imageKey(configFile, configuration, workspace, [...builds.values()]);
     const service = String(configuration['service']);
     const images = new Map([...builds.keys(), service].map((s) => [s, serviceImage(repository, s, key)]));
@@ -336,7 +376,13 @@ async function up(args: string[]) {
       services[s] = { build: { context: folder, ...(b.dockerfile === undefined ? { dockerfile_inline: stage } : { dockerfile: join(folder, `${s}.Dockerfile`) }), target: 'cedarloom', pull: false } };
     }
     writeFileSync(join(folder, 'compose.json'), JSON.stringify({ services }, null, 2));
-    from = { dockerComposeFile: [...files, join(folder, 'compose.json')] };
+    // The empty list stays, with the files in COMPOSE_FILE, where the dev container CLI looks first for it, so up passes the .env too.
+    const all = [...files, join(folder, 'compose.json')];
+    if (listed) from = { dockerComposeFile: all };
+    else {
+      from = { dockerComposeFile: [] };
+      process.env['COMPOSE_FILE'] = all.join(delimiter);
+    }
   }
   // The engine creates the volume on first use, owned by root: each run makes it writable for the container's user again, and creates
   // it before `up` needs it.

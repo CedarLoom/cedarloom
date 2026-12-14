@@ -10,7 +10,7 @@ const SCRIPT = fileURLToPath(new URL('../report.mts', import.meta.url));
 const FIXTURES = fileURLToPath(new URL('fixtures', import.meta.url));
 // tasks.jsonl lines: a pull request of repo merged or closed at at, and a worker without one that ended at at.
 const closed = (repo, pr, at, state = 'merged') => ({ event: 'closed', at, repo, issue: null, pr, state, pushed: at, opened: at, ci: [], reviews: [], questions: 0, owner: [] });
-const failed = (repo, issue, at) => ({ event: 'ended', at, repo, issue, pr: null, job: `j${issue}`, kind: 'build', start: at, outcome: 'failed', sessionProvider: 'plain', host: 'claude', tokens: 'unreadable' });
+const failed = (repo, issue, at) => ({ event: 'ended', at, repo, issue, pr: null, job: `j${issue}`, kind: 'build', start: at, outcome: 'failed', sessionProvider: 'plain', agent: 'claude', tokens: 'unreadable' });
 const lines = (events) => events.map((e) => `${JSON.stringify(e)}\n`).join('');
 
 test('report: the data holds the scan and mishap data but none of the prompt text, paths or cause text in their sources', () => {
@@ -47,10 +47,10 @@ test('report: the data holds each ended task of the watcher with its day, outcom
   assert.equal(r.status, 0, r.stderr);
   const data = JSON.parse(r.stdout);
   // Merged with nothing against it: 70 of the 70 known points. Not merged and without CI, tokens or calls: rounds 10 and owner 10 of 70.
-  const row = { before: false, hours: null, lead: null, rounds: 0, shares: { time: {}, tokens: null }, model: null, host: null, tokens: null, pr: null, issue: null };
+  const row = { before: false, hours: null, lead: null, rounds: 0, shares: { time: {}, tokens: null }, model: null, agent: null, tokens: null, pr: null, issue: null };
   assert.deepEqual(data.tasks, [
-    { ...row, day: '2026-11-01', outcome: 'failed', repo: 'acme/widget', score: 29, host: 'claude', work: 'issue', issue: 8 },
-    { ...row, day: '2026-11-01', outcome: 'failed', repo: 'acme/tool', score: 29, host: 'claude', work: 'fix', issue: 20 },
+    { ...row, day: '2026-11-01', outcome: 'failed', repo: 'acme/widget', score: 29, agent: 'claude', work: 'issue', issue: 8 },
+    { ...row, day: '2026-11-01', outcome: 'failed', repo: 'acme/tool', score: 29, agent: 'claude', work: 'fix', issue: 20 },
     { ...row, day: '2026-11-02', outcome: 'merged', repo: 'acme/widget', score: 100, hours: 0, work: 'follow-up', pr: 7 },
     { ...row, day: '2026-11-02', outcome: 'closed', repo: 'acme/tool', score: 29, work: 'follow-up', pr: 9 },
   ]);
@@ -99,8 +99,8 @@ const path = process.argv[4];
 if (path === 'repos/acme/widget/issues/5/events') process.stdout.write('bug\\t2026-11-01T20:00:00Z\\nCL:Ready-For-Agent\\t2026-11-01T21:00:00Z\\ncl:ready-for-agent\\t2026-11-01T22:00:00Z\\ncl:ready-for-agent\\t2026-11-03T08:00:00Z\\n');
 else { process.stderr.write('HTTP 404: Not Found'); process.exit(1); }
 `, { mode: 0o755 });
-  const tokens = (host, model, account, input) => ({ host, model, account, input_tokens: input, output_tokens: 10, cache_creation_input_tokens: 5, cache_read_input_tokens: 1000 });
-  const job = (repo, issue, pr, at, spent) => ({ event: 'ended', at, repo, issue, pr, job: `j${issue}`, kind: 'build', start: '2026-11-02T08:00:00.000Z', outcome: null, sessionProvider: 'plain', host: 'claude', tokens: spent });
+  const tokens = (agent, model, account, input) => ({ agent, model, account, input_tokens: input, output_tokens: 10, cache_creation_input_tokens: 5, cache_read_input_tokens: 1000 });
+  const job = (repo, issue, pr, at, spent) => ({ event: 'ended', at, repo, issue, pr, job: `j${issue}`, kind: 'build', start: '2026-11-02T08:00:00.000Z', outcome: null, sessionProvider: 'plain', agent: 'claude', tokens: spent });
   writeFileSync(join(watcher, 'tasks.jsonl'), lines([
     job('acme/widget', 5, 7, '2026-11-02T09:00:00.000Z', [tokens('claude', 'opus', 'a1', 100), tokens('claude', 'opus', 'b2', 200), tokens('codex', 'gpt-5', null, 50)]),
     { ...closed('acme/widget', 7, '2026-11-02T10:00:00.000Z'), issue: 5 },
@@ -108,7 +108,7 @@ else { process.stderr.write('HTTP 404: Not Found'); process.exit(1); }
     { ...closed('acme/tool', 8, '2026-11-02T11:00:00.000Z'), issue: 6 },
   ]));
   // acme/widget#5 is held twice for a Starts after line with other texts (one start), then again after its worker's start; its repository's
-  // ready issues held twice for usage around that start; a start waits behind a paused-looking key and the host is at its ceiling:
+  // ready issues held twice for usage around that start; a start waits behind a paused-looking key and the agent is at its ceiling:
   // worker cap both; a follow-up waits for the load: machine.
   writeFileSync(join(watcher, 'watcher.log'), [
     '2026-11-02T09:00:00.000Z info acme/widget#5: not picked: blocked by #4, behind acme/widget#3',
@@ -131,11 +131,11 @@ else { process.stderr.write('HTTP 404: Not Found'); process.exit(1); }
   return { bin, env, data: JSON.parse(r.stdout) };
 }
 
-test('report: a merged issue gets its hours from the ready label, its tokens per host and model, and the log its held starts per reason', () => {
+test('report: a merged issue gets its hours from the ready label, its tokens per agent and model, and the log its held starts per reason', () => {
   const { data } = throughput();
   // The last ready label before the merge at 10:00, in any case: 12 hours; cache reads and accounts left out of the tokens.
   assert.deepEqual(data.tasks.map(({ repo, lead, tokens }) => ({ repo, lead, tokens })), [
-    { repo: 'acme/widget', lead: 12, tokens: [{ host: 'claude', model: 'opus', tokens: 330 }, { host: 'codex', model: 'gpt-5', tokens: 65 }] },
+    { repo: 'acme/widget', lead: 12, tokens: [{ agent: 'claude', model: 'opus', tokens: 330 }, { agent: 'codex', model: 'gpt-5', tokens: 65 }] },
     { repo: 'acme/tool', lead: null, tokens: null },
   ]);
   assert.deepEqual(data.held, [{ reason: 'blocked', count: 2 }, { reason: 'machine', count: 1 }, { reason: 'starts after', count: 2 }, { reason: 'usage', count: 2 }, { reason: 'worker cap', count: 2 }]);

@@ -231,7 +231,7 @@ function refuseBranchHooks(branch: string | { commit: string; lsTree: (tree: str
     return entries(commit).some((e) => e.name === '.codex' && (e.type !== 'tree' || entries(e.object).some((c) => CODEX_HOOK_FILES.includes(c.name) || /[^\x20-\x7e]/.test(c.name))));
   };
   for (const [has, what] of [[typeof branch === 'string' ? holds(branch) : inTree(branch), 'the branch'], [holds(main), 'the main checkout']] as const) {
-    if (has) throw new Error(`${what} has a .codex that is no folder, or .codex/hooks.json, .codex/hooks or .codex/config.toml, which could run hooks unreviewed in a Codex worker or turn its CedarLoom hooks off: start it on another host`);
+    if (has) throw new Error(`${what} has a .codex that is no folder, or .codex/hooks.json, .codex/hooks or .codex/config.toml, which could run hooks unreviewed in a Codex worker or turn its CedarLoom hooks off: start it on another agent`);
   }
 }
 
@@ -262,7 +262,7 @@ export function parseCodexAuth(text: string, now: number): Account[] {
     const updated = usage['updated_at'];
     const age = typeof updated === 'number' && Number.isFinite(updated) ? Math.max(0, now / 1000 - updated) : Infinity;
     const status = usage['source'] === 'none' || !windows.five || !windows.seven ? 'no_data' : 'ok';
-    return { host: 'codex' as const, id: a['account_key'], active: a['active'], disabled: false, status, age, ...windows, models: {} };
+    return { agent: 'codex' as const, id: a['account_key'], active: a['active'], disabled: false, status, age, ...windows, models: {} };
   });
 }
 
@@ -282,7 +282,7 @@ export function parseCodexRateLimits(result: unknown): Account {
     else own = { five: own.five ?? windows.five, seven: own.seven ?? windows.seven };
   }
   const id = typeof result['accountId'] === 'string' && result['accountId'] ? result['accountId'] : 'signed-in';
-  return { host: 'codex', id, active: true, disabled: false, status: own.five && own.seven ? 'ok' : 'no_data', age: 0, ...own, models };
+  return { agent: 'codex', id, active: true, disabled: false, status: own.five && own.seven ? 'ok' : 'no_data', age: 0, ...own, models };
 }
 
 // codex app-server: initialize, then account/rateLimits/read.

@@ -94,7 +94,7 @@ test('codex trust: Orca refuses a Codex worker while a hook is untrusted, before
   writeFileSync(join(root, 'brief.md'), 'work');
   const { home } = codexHome(PLUGIN);
   const env = { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`, XDG_STATE_HOME: join(root, 'state'), CODEX_HOME: home };
-  const r = spawnSync(process.execPath, [join(PROVIDERS, 'orca.mts'), 'start', '--host', 'codex', '--repo', repo, '--branch', 'main', '--brief-file', join(root, 'brief.md'), '--permission-mode', 'auto', '--model', 'gpt-x'], { env, encoding: 'utf8' });
+  const r = spawnSync(process.execPath, [join(PROVIDERS, 'orca.mts'), 'start', '--agent', 'codex', '--repo', repo, '--branch', 'main', '--brief-file', join(root, 'brief.md'), '--permission-mode', 'auto', '--model', 'gpt-x'], { env, encoding: 'utf8' });
   assert.equal(r.status, 2);
   assert.match(r.stderr, /\/hooks/);
   assert.equal(existsSync(calls), false);
@@ -120,7 +120,7 @@ test('codex trust: Orca refuses a Codex worker while a hook is untrusted, before
   execFileSync('git', ['-C', origin, 'commit', '-qm', 'hooks off']);
   const trustedEnv = { ...env, CODEX_HOME: codexHome([PLUGIN, ...TRUST].join('\n')).home };
   for (const branch of ['hooks-off', 'hooks-off-case', 'hooks-off-fold']) {
-    const r = spawnSync(process.execPath, [join(PROVIDERS, 'orca.mts'), 'start', '--host', 'codex', '--repo', repo, '--branch', branch, '--brief-file', join(root, 'brief.md'), '--permission-mode', 'auto', '--model', 'gpt-x'], { env: trustedEnv, encoding: 'utf8' });
+    const r = spawnSync(process.execPath, [join(PROVIDERS, 'orca.mts'), 'start', '--agent', 'codex', '--repo', repo, '--branch', branch, '--brief-file', join(root, 'brief.md'), '--permission-mode', 'auto', '--model', 'gpt-x'], { env: trustedEnv, encoding: 'utf8' });
     assert.equal(r.status, 2, branch);
     assert.match(r.stderr, /the branch has a \.codex/, branch);
   }
@@ -147,7 +147,7 @@ test('codex hooks off: plain and terminal refuse a Codex worker with exit 3 whil
   writeFileSync(join(root, 'brief.md'), 'work');
   const state = join(root, 'state');
   const run = (provider, home, args) => spawnSync(process.execPath, [join(PROVIDERS, provider), ...args], { env: { ...process.env, XDG_STATE_HOME: state, CODEX_HOME: home }, encoding: 'utf8' });
-  const start = (provider, home, at = repo) => run(provider, home, ['start', '--host', 'codex', '--repo', at, '--branch', 'main', '--brief-file', join(root, 'brief.md'), '--permission-mode', 'auto', '--model', 'gpt-x']);
+  const start = (provider, home, at = repo) => run(provider, home, ['start', '--agent', 'codex', '--repo', at, '--branch', 'main', '--brief-file', join(root, 'brief.md'), '--permission-mode', 'auto', '--model', 'gpt-x']);
   const featureOff = codexHome(['[features]\nhooks = false\n', PLUGIN, ...TRUST].join('\n')).home;
   const hookOff = codexHome([PLUGIN, ...TRUST, '[hooks.state."cedarloom@cedarloom:hooks/codex.json:pre_tool_use:0:0"]\nenabled = false\n'].join('\n')).home;
   // Codex reads an inline table as it reads the header form; the check cannot, so it refuses.
@@ -176,7 +176,7 @@ test('codex hooks off: plain and terminal refuse a Codex worker with exit 3 whil
   mkdirSync(job, { recursive: true });
   const record = JSON.stringify({ job: id, pid: 999_999_999, started: 'never', worktree: join(root, 'gone') });
   writeFileSync(join(job, 'job.json'), record);
-  const again = run('plain.mts', featureOff, ['continue', id, '--host', 'codex', '--permission-mode', 'auto', '--model', 'gpt-x']);
+  const again = run('plain.mts', featureOff, ['continue', id, '--agent', 'codex', '--permission-mode', 'auto', '--model', 'gpt-x']);
   assert.equal(again.status, 3);
   assert.match(again.stderr, /CedarLoom hooks/);
   assert.equal(readFileSync(join(job, 'job.json'), 'utf8'), record);
@@ -198,7 +198,7 @@ test('codex hooks off: the terminal worker runs on the Codex home its start chec
   const env = { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`, XDG_STATE_HOME: join(root, 'state'), CODEX_HOME: home };
   // The window's own environment names another home, with the hooks off there.
   const window = JSON.stringify(['/usr/bin/env', `CODEX_HOME=${codexHome('[features]\nhooks = false\n').home}`, '/bin/sh']);
-  const r = spawnSync(process.execPath, [join(PROVIDERS, 'terminal.mts'), 'start', '--host', 'codex', '--repo', repo, '--branch', 'main', '--brief-file', join(root, 'brief.md'), '--permission-mode', 'auto', '--model', 'gpt-x', '--terminal-command', window], { env, encoding: 'utf8' });
+  const r = spawnSync(process.execPath, [join(PROVIDERS, 'terminal.mts'), 'start', '--agent', 'codex', '--repo', repo, '--branch', 'main', '--brief-file', join(root, 'brief.md'), '--permission-mode', 'auto', '--model', 'gpt-x', '--terminal-command', window], { env, encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr);
   for (let i = 0; i < 100 && !existsSync(seen); i++) await new Promise((done) => setTimeout(done, 100));
   assert.equal(readFileSync(seen, 'utf8'), home);

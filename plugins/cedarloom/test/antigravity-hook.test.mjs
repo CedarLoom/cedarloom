@@ -39,8 +39,8 @@ test('antigravity adapter: the working rules arrive as an injected system messag
 
 test('antigravity adapter: the question tool is refused while the mode is away and allowed while here', () => {
   const ask = { hookEventName: 'PreToolUse', toolCall: { id: 't2', name: 'ask_question', args: { questions: [] } } };
-  assert.equal(answer('hooks/ask/ask.mts --host antigravity', ask, { mode: 'away' }).decision, 'deny');
-  assert.deepEqual(answer('hooks/ask/ask.mts --host antigravity', ask), { decision: 'allow' });
+  assert.equal(answer('hooks/ask/ask.mts --agent antigravity', ask, { mode: 'away' }).decision, 'deny');
+  assert.deepEqual(answer('hooks/ask/ask.mts --agent antigravity', ask), { decision: 'allow' });
 });
 
 test('antigravity adapter: --away 2h refuses the question tool in the next session, and --away off allows it again', () => {
@@ -48,9 +48,9 @@ test('antigravity adapter: --away 2h refuses the question tool in the next sessi
   const away = (arg) => spawnSync(process.execPath, [ADAPTER, '--away', arg], { cwd: mkdtempSync(join(tmpdir(), 'agy-project-')), encoding: 'utf8', env: { ...process.env, XDG_CONFIG_HOME: config, CLAUDE_PLUGIN_DATA: join(config, 'data') } });
   const ask = { hookEventName: 'PreToolUse', toolCall: { id: 't3', name: 'ask_question', args: { questions: [] } } };
   assert.equal(away('2h').status, 0);
-  assert.equal(answer('hooks/ask/ask.mts --host antigravity', ask, {}, config).decision, 'deny');
+  assert.equal(answer('hooks/ask/ask.mts --agent antigravity', ask, {}, config).decision, 'deny');
   assert.equal(away('off').status, 0);
-  assert.deepEqual(answer('hooks/ask/ask.mts --host antigravity', ask, {}, config), { decision: 'allow' });
+  assert.deepEqual(answer('hooks/ask/ask.mts --agent antigravity', ask, {}, config), { decision: 'allow' });
 });
 
 test('antigravity adapter: with the mode away, --away off changes nothing, so a run nobody watches cannot end the machine-wide away', () => {

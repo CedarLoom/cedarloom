@@ -1,7 +1,7 @@
 // The terminal session provider (docs/providers/session.md#the-terminal-provider): runs one interactive worker (`claude`, `codex` or `agy`) per
 // job in a new window of the user's terminal app, in a detached git worktree set up as the plain provider does, so the user can watch
 // and answer it.
-// Usage: node terminal.mts start --repo <path> --branch <name> [--base <name>] --brief-file <path> --host <host> --permission-mode <mode>
+// Usage: node terminal.mts start --repo <path> --branch <name> [--base <name>] [--merge <commit>] --brief-file <path> --agent <agent> --permission-mode <mode>
 //   [--model <model>] [--effort <level>] [--terminal-command <JSON argv>] [--plugins <JSON list>] [--worktrees-beside-clone] | status <job> | stop <job> | cleanup <job>;
 //   `record <job folder> <pid>` is the launch script's own call.
 import { spawn } from 'node:child_process';
@@ -67,7 +67,7 @@ function start(argv: string[]) {
     const plugins = pluginsOf(values['plugins']);
     const [first = '', ...rest] = launch;
     const launcher = isAbsolute(first) ? first : program(first);
-    const cli = program(agent(worker.host).program);
+    const cli = program(agent(worker.agent).program);
     writeBrief(worktree, brief);
     // Hooks of a Claude Code worker's session: a notification that it waits for a person (a permission prompt, an idle prompt, a form) means
     // needs-you; a prompt or a tool call means it works again. PreToolUse fires before the permission prompt, PostToolUse after it.
@@ -85,23 +85,23 @@ function start(argv: string[]) {
     // shortcut: Codex and Antigravity sessions get no such hooks, so they read as running until they end; add their hooks once a
     // worker on them waits unseen.
     // With the deny rules and plugin allowlist of a plain worker.
-    if (worker.host === 'claude') writeFileSync(join(dir, 'settings.json'), `${JSON.stringify({ ...workerSettings(worktree, plugins), ...settings }, null, 2)}\n`);
-    const extra = worker.host === 'claude' ? ['--settings', join(dir, 'settings.json')] : [];
+    if (worker.agent === 'claude') writeFileSync(join(dir, 'settings.json'), `${JSON.stringify({ ...workerSettings(worktree, plugins), ...settings }, null, 2)}\n`);
+    const extra = worker.agent === 'claude' ? ['--settings', join(dir, 'settings.json')] : [];
     const script = join(dir, 'run.sh');
     writeFileSync(script, [
       '#!/bin/sh',
-      `# CedarLoom worker ${job}: records its process, then becomes ${agent(worker.host).program} in the worktree.`,
+      `# CedarLoom worker ${job}: records its process, then becomes ${agent(worker.agent).program} in the worktree.`,
       'unset GIT_DIR GIT_WORK_TREE GIT_COMMON_DIR GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_NAMESPACE GIT_PREFIX',
       // In the script, since the window's environment is the terminal app's, not this call's.
       `export COMPOSE_PROJECT_NAME=${quoted(composeProject(repo, job))}`,
       // Claude Code's config and plugin folders as the plugin listing of workerSettings read them, which the window's own may differ from.
       ...CLAUDE_VARS.map((k) => { const v = process.env[k]; return v === undefined ? `unset ${k}` : `export ${k}=${quoted(v)}`; }),
       // The Codex home whose CedarLoom hooks the start checked (refuseHooksOff), which the window's own may differ from.
-      ...(worker.host === 'codex' ? [`export CODEX_HOME=${quoted(process.env['CODEX_HOME'] || join(homedir(), '.codex'))}`] : []),
+      ...(worker.agent === 'codex' ? [`export CODEX_HOME=${quoted(process.env['CODEX_HOME'] || join(homedir(), '.codex'))}`] : []),
       `cd ${quoted(worktree)} || exit 1`,
       // The job folder, not the job id: the window's environment may set another XDG_STATE_HOME than this call's.
       `${quoted(process.execPath)} ${quoted(SELF)} record ${quoted(dir)} "$$" || exit 1`,
-      `exec ${[cli, ...agent(worker.host).args(worker, 'session', PROMPT, extra)].map(quoted).join(' ')}`,
+      `exec ${[cli, ...agent(worker.agent).args(worker, 'session', PROMPT, extra)].map(quoted).join(' ')}`,
       '',
     ].join('\n'), { mode: 0o700 });
     writeJob(jobsDir(), { job, repo, worktree, branch } satisfies Job);
@@ -122,7 +122,7 @@ function start(argv: string[]) {
   }, ['terminal-command', 'plugins']);
 }
 
-// The launch script's call: records its own process, which then becomes the host's CLI, so status and stop follow that process.
+// The launch script's call: records its own process, which then becomes the agent's CLI, so status and stop follow that process.
 function record(folder: string, pidText: string) {
   const pid = Number(pidText);
   if (!isAbsolute(folder) || !Number.isInteger(pid) || pid !== process.ppid) throw new Error('usage: record takes the job folder and the process id of the launch script that runs it');

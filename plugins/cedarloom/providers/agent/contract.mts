@@ -1,6 +1,6 @@
 // The agent providers (docs/decisions/0009-providers-by-capability.md): one file per agent CLI beside this one, with its notes as
 // <agent>-notes.md. A worker runs Claude Code, Codex or Antigravity; OpenCode is an interactive agent only, so the watcher never starts
-// it as a worker. Every session provider checks its --host, --permission-mode, --model and --effort here (docs/providers/session.md#command).
+// it as a worker. Every session provider checks its --agent, --permission-mode, --model and --effort here (docs/providers/session.md#command).
 // run.mts runs the usage readers and the model lists.
 import { antigravity } from './antigravity.mts';
 import { claude, EFFORTS, MODELS, WORKER_MODES } from './claude.mts';
@@ -21,10 +21,10 @@ export type Lines = { fiveHour: number; weekly: number };
 // active: the account a start runs on; disabled: held out of rotation by the switcher; status: ok, or why the reading does not count;
 // age: seconds since the reading; models: the windows of one model, by its lower-case name as a candidate names it; lines: the
 // account's own lines where the reader gives them (cswap), else the agent's lines of the user config apply.
-export type Account = Windows & { host: WorkerAgent; id: string; active: boolean; disabled: boolean; status: string; age: number; models: Record<string, Windows>; lines?: Lines };
+export type Account = Windows & { agent: WorkerAgent; id: string; active: boolean; disabled: boolean; status: string; age: number; models: Record<string, Windows>; lines?: Lines };
 // hold: the reader's lines are unreadable, so the agent's starts wait.
-export type AgentUsage = { host: WorkerAgent; reader: string; state: 'read'; accounts: Account[] } | { host: WorkerAgent; reader: string; state: 'unknown'; why: string; hold?: true };
-export type Worker = { host: WorkerAgent; mode?: string; model?: string; effort?: string };
+export type AgentUsage = { agent: WorkerAgent; reader: string; state: 'read'; accounts: Account[] } | { agent: WorkerAgent; reader: string; state: 'unknown'; why: string; hold?: true };
+export type Worker = { agent: WorkerAgent; mode?: string; model?: string; effort?: string };
 
 // program: the CLI the agent runs. models: the model names it lists from its program file, where it has a list. reviewRun: the
 // command line of a reviewer on it, which reads the brief on stdin, where it runs one.
@@ -61,18 +61,18 @@ export const VENDOR_MODEL = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$/;
 // in auto and bypassPermissions only.
 const UNATTENDED = ['auto', 'bypassPermissions'];
 
-// Whether the agent name can run a worker in workerPermissionMode mode; a config host that is no worker (OpenCode) runs none.
+// Whether the agent name can run a worker in workerPermissionMode mode; a config agent that is no worker (OpenCode) runs none.
 export const runs = (name: string, mode: string) => name === 'claude' || ((WORKERS as string[]).includes(name) && UNATTENDED.includes(mode));
 
 // The worker a session provider's start options name; throws a usage error for a value its agent does not take.
-export function workerOf(values: { host?: string | undefined; 'permission-mode'?: string | undefined; model?: string | undefined; effort?: string | undefined }): Worker {
-  const { host, 'permission-mode': mode, model, effort } = values;
-  if (!(WORKERS as string[]).includes(host as string)) throw new Error(`usage: --host must be one of ${WORKERS.join(', ')}`);
-  const a = host as WorkerAgent;
+export function workerOf(values: { agent?: string | undefined; 'permission-mode'?: string | undefined; model?: string | undefined; effort?: string | undefined }): Worker {
+  const { agent: name, 'permission-mode': mode, model, effort } = values;
+  if (!(WORKERS as string[]).includes(name as string)) throw new Error(`usage: --agent must be one of ${WORKERS.join(', ')}`);
+  const a = name as WorkerAgent;
   if (mode !== undefined && !(WORKER_MODES.includes(mode) && runs(a, mode))) throw new Error(`usage: --permission-mode must be one of ${(a === 'claude' ? WORKER_MODES : UNATTENDED).join(', ')} for ${a}`);
   if (model !== undefined && !(a === 'claude' ? MODELS.includes(model) : VENDOR_MODEL.test(model))) throw new Error(`usage: --model must be ${a === 'claude' ? `one of ${MODELS.join(', ')}` : 'a model name of letters, digits, ., _, : and -'} for ${a}`);
   if (model !== undefined && a === 'antigravity' && LOW.test(model)) throw new Error('usage: --model names an effort below medium');
   if (effort !== undefined && a === 'antigravity') throw new Error('usage: --effort is for claude and codex: an Antigravity model name holds its effort');
   if (effort !== undefined && !(a === 'claude' ? EFFORTS : CODEX_EFFORTS).includes(effort)) throw new Error(`usage: --effort must be one of ${(a === 'claude' ? EFFORTS : CODEX_EFFORTS).join(', ')} for ${a}`);
-  return { host: a, ...(mode === undefined ? {} : { mode }), ...(model === undefined ? {} : { model }), ...(effort === undefined ? {} : { effort }) };
+  return { agent: a, ...(mode === undefined ? {} : { mode }), ...(model === undefined ? {} : { model }), ...(effort === undefined ? {} : { effort }) };
 }

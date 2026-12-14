@@ -81,7 +81,7 @@ async function withFakeClaude(body) {
 test('terminal provider: start launches the script through the prefix, claude gets the mode and the settings, the hooks set needs-you and running, a written result is done while the session stays open, cleanup ends it and removes the worktree', () => withFakeClaude(async ({ root, repo, state, provider, until }) => {
   writeFileSync(join(root, 'brief.md'), 'the brief');
 
-  const { job, worktree } = provider('start', '--host', 'claude', '--repo', repo, '--branch', 'main', '--brief-file', join(root, 'brief.md'), '--permission-mode', 'acceptEdits', '--terminal-command', '["/bin/sh"]').out;
+  const { job, worktree } = provider('start', '--agent', 'claude', '--repo', repo, '--branch', 'main', '--brief-file', join(root, 'brief.md'), '--permission-mode', 'acceptEdits', '--terminal-command', '["/bin/sh"]').out;
   const dir = join(state, 'cedarloom', 'session', 'terminal', job);
   for (let i = 0; i < 100 && !existsSync(join(root, 'args')); i++) await sleep(100);
   // The prompt names the brief's copy in the worktree.
@@ -116,7 +116,7 @@ test('terminal provider: a test that fails while its worker waits leaves no fake
   let pid;
   await assert.rejects(withFakeClaude(async ({ root, repo, state, provider }) => {
     writeFileSync(join(root, 'brief.md'), 'the brief');
-    const { job } = provider('start', '--host', 'claude', '--repo', repo, '--branch', 'main', '--brief-file', join(root, 'brief.md'), '--permission-mode', 'acceptEdits', '--terminal-command', '["/bin/sh"]').out;
+    const { job } = provider('start', '--agent', 'claude', '--repo', repo, '--branch', 'main', '--brief-file', join(root, 'brief.md'), '--permission-mode', 'acceptEdits', '--terminal-command', '["/bin/sh"]').out;
     ({ pid } = JSON.parse(readFileSync(join(state, 'cedarloom', 'session', 'terminal', job, 'job.json'), 'utf8')));
     throw new Error('the test failed');
   }), { message: 'the test failed' });

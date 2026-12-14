@@ -1,7 +1,7 @@
 // PreToolUse guard for Bash, Monitor and PowerShell: refuses the gh calls that are the owner's to make on GitHub (admin settings,
 // merges outside the merge path, releases, the gh token, removals without the owner's consent) and the git calls that print the stored
 // credentials. It refuses only what
-// it recognizes; a command it cannot read within its budget, and any error of its own, it refuses (hosts block on its failure too). A
+// it recognizes; a command it cannot read within its budget, and any error of its own, it refuses (agents block on its failure too). A
 // config that cannot load fails closed: the guard runs as if on, lets no dispatch through and says why.
 // It stops a mistaken session, not one that works around it. Off while the feature guard is off.
 import { execFileSync } from 'node:child_process';
@@ -808,9 +808,9 @@ function runGh(args: string[]) {
 }
 
 const loaded = await hookConfig('GitHub guard');
-// The hosts whose hook input names the folder the shell command runs in; the others (--host codex, antigravity) dispatch nothing.
+// The agents whose hook input names the folder the shell command runs in; the others (--agent codex, antigravity) dispatch nothing.
 const argv = process.argv.slice(2);
-const unseen = !['claude', 'opencode'].includes(argv.includes('--host') ? (argv[argv.indexOf('--host') + 1] ?? '') : 'claude');
+const unseen = !['claude', 'opencode'].includes(argv.includes('--agent') ? (argv[argv.indexOf('--agent') + 1] ?? '') : 'claude');
 if ('warning' in loaded || loaded.settings.features.guard) {
   let reason = null;
   try {

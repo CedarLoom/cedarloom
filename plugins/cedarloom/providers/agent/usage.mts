@@ -64,9 +64,9 @@ export function converse(file: string, args: string[], childEnv: NodeJS.ProcessE
 export const failed = (e: unknown, name: string) => ((e as { code?: unknown }).code === 'ETIMEDOUT' || (e as { killed?: boolean }).killed ? `${name} ran past 10 s` : (e as Error).message.startsWith(name) ? (e as Error).message : `${name} failed`);
 
 // An agent's reading that names why it is unknown, and the reading of read, unknown with its failure where read throws.
-export const unknown = (agent: WorkerAgent, reader: string, why: string): AgentUsage => ({ host: agent, reader, state: 'unknown', why });
+export const unknown = (agent: WorkerAgent, reader: string, why: string): AgentUsage => ({ agent, reader, state: 'unknown', why });
 export async function reading(agent: WorkerAgent, reader: string, read: () => Promise<Account[]>): Promise<AgentUsage> {
-  try { return { host: agent, reader, state: 'read', accounts: await read() }; } catch (e) { return unknown(agent, reader, failed(e, reader.split(' ')[0] as string)); }
+  try { return { agent, reader, state: 'read', accounts: await read() }; } catch (e) { return unknown(agent, reader, failed(e, reader.split(' ')[0] as string)); }
 }
 
 // The last JSON object of an agent's output, one per line, among those keep takes; a line that is no JSON is skipped. Output that

@@ -236,7 +236,7 @@ test('ask hook: where the input shows an unattended session, off changes nothing
     assert.notEqual(awayEnd(machine(data), Date.now()), null);
     assert.equal(decision(scratch(), fields, env), 'deny', JSON.stringify([fields, env]));
   }
-  // A host's own name is attended, as Claude Code keeps it.
+  // An agent's own name is attended, as Claude Code keeps it.
   for (const env of ['cli', 'claude-vscode', 'local-agent', 'claude-desktop-3p', 'remote', 'something'].map((entrypoint) => ({ CLAUDE_CODE_ENTRYPOINT: entrypoint }))) {
     const data = scratch();
     run(data, { ...off, permission_mode: 'default' }, env);
@@ -244,24 +244,24 @@ test('ask hook: where the input shows an unattended session, off changes nothing
   }
 });
 
-test('ask hook: off typed under a host that starts its own sessions, as a chat app, ends the away of every session', () => {
+test('ask hook: off typed under an agent that starts its own sessions, as a chat app, ends the away of every session', () => {
   const data = scratch();
-  const host = { CLAUDE_CODE_ENTRYPOINT: 'something' };
+  const agent = { CLAUDE_CODE_ENTRYPOINT: 'something' };
   run(data, typed('2h'), { CLAUDE_PID: '4343' });
-  run(data, { ...off, permission_mode: 'bypassPermissions' }, host);
+  run(data, { ...off, permission_mode: 'bypassPermissions' }, agent);
   assert.equal(decision(data, {}, { CLAUDE_PID: '4343' }), 'none');
 });
 
-test('ask hook: on another host the start line follows the mode and the machine-wide away, with no file per process and no entrypoint', () => {
-  const host = (data, env) => {
-    const r = spawnSync(process.execPath, [HOOK, '--host', 'codex'], { input: JSON.stringify(start('startup')), env: { ...ENV, CLAUDE_CODE_ENTRYPOINT: '', CLAUDE_PLUGIN_DATA: data, CLAUDE_PID: '4242', ...env }, encoding: 'utf8' });
+test('ask hook: on another agent the start line follows the mode and the machine-wide away, with no file per process and no entrypoint', () => {
+  const agent = (data, env) => {
+    const r = spawnSync(process.execPath, [HOOK, '--agent', 'codex'], { input: JSON.stringify(start('startup')), env: { ...ENV, CLAUDE_CODE_ENTRYPOINT: '', CLAUDE_PLUGIN_DATA: data, CLAUDE_PID: '4242', ...env }, encoding: 'utf8' });
     assert.equal(r.status, 0, r.stderr);
     return r.stdout === '' ? null : JSON.parse(r.stdout).hookSpecificOutput.additionalContext;
   };
   const data = scratch();
-  assert.equal(host(data, mode('here')), null);
-  assert.match(host(data, mode('away')), /^Away until off:/);
+  assert.equal(agent(data, mode('here')), null);
+  assert.match(agent(data, mode('away')), /^Away until off:/);
   assert.equal(existsSync(file(data)), false);
   run(data, typed('2h'));
-  assert.match(host(data, mode('here')), /^Away until \d/);
+  assert.match(agent(data, mode('here')), /^Away until \d/);
 });

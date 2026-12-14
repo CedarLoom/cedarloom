@@ -7,12 +7,12 @@ import { parseCodexAuth, parseCodexRateLimits } from '../providers/agent/codex.m
 
 const H = 3_600_000, DAY = 24 * H, NOW = Date.parse('2026-12-02T12:00:00Z');
 const account = (number, { active = false, p5 = 0, r5 = NOW + 4 * H, p7 = 0, r7 = NOW + 2 * H + 3.5 * DAY, status = 'ok', age = 60, models = {} } = {}) =>
-  ({ host: 'claude', id: String(number), active, disabled: false, status, age, five: { pct: p5, resetsAt: r5 }, seven: { pct: p7, resetsAt: r7 }, models });
-const claude = (...accounts) => ({ host: 'claude', reader: 'cswap', state: 'read', accounts });
-const read = (...accounts) => ({ state: 'on', hosts: [claude(...accounts)] });
+  ({ agent: 'claude', id: String(number), active, disabled: false, status, age, five: { pct: p5, resetsAt: r5 }, seven: { pct: p7, resetsAt: r7 }, models });
+const claude = (...accounts) => ({ agent: 'claude', reader: 'cswap', state: 'read', accounts });
+const read = (...accounts) => ({ state: 'on', agents: [claude(...accounts)] });
 const NO_BURN = { b5: null, b7: null };
 const OPUS = { agent: 'claude', model: 'opus' };
-// The user config's default lines on every host, and cswap's as its defaults set them.
+// The user config's default lines on every agent, and cswap's as its defaults set them.
 const LINES = { claude: { fiveHour: 90, weekly: 95 }, codex: { fiveHour: 90, weekly: 95 }, antigravity: { fiveHour: 90, weekly: 95 } };
 const CSWAP = { threshold: 90, weeklyThreshold: 95 };
 // [by, value] of each usage term, for a start on candidate.
@@ -69,7 +69,7 @@ test('account usage: an account that is off (cswap disable) adds no room unless 
   assert.deepEqual(terms(parsed(row(1, true, 70, false), row(2, false, 0, false)), { b5: 10, b7: null }), [['usage-5h', 5]]);
   assert.deepEqual(terms(parsed(row(1, true, 70, true)), { b5: 10, b7: null }), [['usage-5h', 1]]);
   // The burn reading keeps it: cswap may switch away from it between two readings, and its points then still count.
-  assert.deepEqual(Object.keys(snapshotOf(parsed(row(1, true, 70, false), row(2, false, 0, true)).hosts[0], 3, NOW).accounts), ['1', '2']);
+  assert.deepEqual(Object.keys(snapshotOf(parsed(row(1, true, 70, false), row(2, false, 0, true)).agents[0], 3, NOW).accounts), ['1', '2']);
 });
 
 test('account usage: a candidate whose model window is at its line on every account waits, and its window on one account with room admits it', () => {
@@ -78,20 +78,20 @@ test('account usage: a candidate whose model window is at its line on every acco
   assert.deepEqual(terms(read(account(1, { active: true, models: window(95) })), NO_BURN, { agent: 'claude', model: 'sonnet' }), []);
   assert.deepEqual(terms(read(account(1, { active: true, models: window(95) }), account(2, { models: window(40) }))), []);
   assert.deepEqual(terms(read(account(1, { active: true }))), []);
-  // Account 1 has host room but a full opus window; account 2 has opus room but is at its 7-day line: no account can run opus.
+  // Account 1 has agent room but a full opus window; account 2 has opus room but is at its 7-day line: no account can run opus.
   assert.deepEqual(terms(read(account(1, { active: true, models: window(96) }), account(2, { p7: 97, models: window(40) }))), [['model-window', 0]]);
   // An account with room and no opus window of its own can run it.
   assert.deepEqual(terms(read(account(1, { active: true, models: window(96) }), account(2))), []);
 });
 
-test('account usage: a graded start goes to the host whose signed-in room in its tighter window leads the first host\'s by 10 points', () => {
+test('account usage: a graded start goes to the agent whose signed-in room in its tighter window leads the first agent\'s by 10 points', () => {
   const at = (p5, p7) => ({ five: { pct: p5, resetsAt: null }, seven: { pct: p7, resetsAt: null } });
-  const signedIn = (host, windows, models = {}) => ({ host, reader: 'test', state: 'read', accounts: [{ host, id: 'signed-in', active: true, disabled: false, status: 'ok', age: 0, five: null, seven: null, ...windows, models }] });
+  const signedIn = (agent, windows, models = {}) => ({ agent, reader: 'test', state: 'read', accounts: [{ agent, id: 'signed-in', active: true, disabled: false, status: 'ok', age: 0, five: null, seven: null, ...windows, models }] });
   const CLAUDE = { agent: 'claude', model: 'opus' }, CODEX = { agent: 'codex', model: 'gpt-5.5' }, AGY = { agent: 'antigravity', model: 'gemini-pro' };
   // Claude's room is 50 (its 7-day window); account 2 has more but is not signed in. Antigravity has only its model group's windows.
   const claude = signedIn('claude', at(30, 50));
   claude.accounts.push(account(2));
-  const usage = (codex5, agy = at(10, 15), first = claude) => ({ state: 'on', hosts: [first, signedIn('codex', at(codex5, 20)), signedIn('antigravity', {}, { 'gemini-pro': agy })] });
+  const usage = (codex5, agy = at(10, 15), first = claude) => ({ state: 'on', agents: [first, signedIn('codex', at(codex5, 20)), signedIn('antigravity', {}, { 'gemini-pro': agy })] });
   const order = (u, { graded = true, critical = false, started = {} } = {}, candidates = [CLAUDE, CODEX]) => routed(candidates, { graded, critical, usage: u, started }).map((c) => c.agent);
   // Codex's tighter window is its 5-hour one: room 60 leads by 10, room 59 by 9.
   assert.deepEqual(order(usage(40)), ['codex', 'claude']);
@@ -100,27 +100,27 @@ test('account usage: a graded start goes to the host whose signed-in room in its
   // Antigravity's model group leaves 85, most room first; three starts on it this poll leave 55.
   assert.deepEqual(order(usage(40), {}, [CLAUDE, CODEX, AGY]), ['antigravity', 'codex', 'claude']);
   assert.deepEqual(order(usage(40), { started: { antigravity: 3 } }, [CLAUDE, CODEX, AGY]), ['codex', 'claude', 'antigravity']);
-  // A first host with 5 points left keeps its place without a 10-point lead, and the others follow by room (14 before 12).
+  // A first agent with 5 points left keeps its place without a 10-point lead, and the others follow by room (14 before 12).
   assert.deepEqual(order(usage(88, at(86, 10), signedIn('claude', at(95, 50))), {}, [CLAUDE, CODEX, AGY]), ['claude', 'antigravity', 'codex']);
-  // Unknown room keeps its place: an unknown first host stays first, an unknown other host is passed only by a leader.
-  assert.deepEqual(order(usage(0, at(10, 15), { host: 'claude', reader: 'test', state: 'unknown', why: 'test' }), {}, [CLAUDE, CODEX, AGY]), ['claude', 'antigravity', 'codex']);
-  assert.deepEqual(order({ state: 'on', hosts: [claude, signedIn('antigravity', {}, { 'gemini-pro': at(10, 15) })] }, {}, [CLAUDE, CODEX, AGY]), ['antigravity', 'claude', 'codex']);
+  // Unknown room keeps its place: an unknown first agent stays first, an unknown other agent is passed only by a leader.
+  assert.deepEqual(order(usage(0, at(10, 15), { agent: 'claude', reader: 'test', state: 'unknown', why: 'test' }), {}, [CLAUDE, CODEX, AGY]), ['claude', 'antigravity', 'codex']);
+  assert.deepEqual(order({ state: 'on', agents: [claude, signedIn('antigravity', {}, { 'gemini-pro': at(10, 15) })] }, {}, [CLAUDE, CODEX, AGY]), ['antigravity', 'claude', 'codex']);
   assert.deepEqual(order({ state: 'off', why: 'test' }), ['claude', 'codex']);
-  // A strict list keeps its order, and critical work keeps the first host alone.
+  // A strict list keeps its order, and critical work keeps the first agent alone.
   assert.deepEqual(order(usage(0), { graded: false }), ['claude', 'codex']);
   assert.deepEqual(order(usage(0), { critical: true }), ['claude']);
 });
 
-test('account usage: Codex at 95 % of its 5-hour window adds no room, and a host without a reading starts by the other terms', () => {
+test('account usage: Codex at 95 % of its 5-hour window adds no room, and an agent without a reading starts by the other terms', () => {
   const window = (usedPercent, windowDurationMins, resetsAt) => ({ usedPercent, windowDurationMins, resetsAt });
   const codex = parseCodexRateLimits({ rateLimitsByLimitId: { codex: { limitId: 'codex', normalModelSlug: null, primary: window(95, 300, NOW / 1000 + 3 * 3600), secondary: window(20, 10080, NOW / 1000 + 3 * 86400) } }, accountId: 'acct-1' });
-  const usage = { state: 'on', hosts: [{ host: 'codex', reader: 'codex app-server', state: 'read', accounts: [codex] }] };
+  const usage = { state: 'on', agents: [{ agent: 'codex', reader: 'codex app-server', state: 'read', accounts: [codex] }] };
   assert.deepEqual(terms(usage, NO_BURN, { agent: 'codex', model: 'gpt-5.5' }), [['usage-5h', 0]]);
   const unknown = usageTerms(usage, NO_BURN, OPUS, NOW, LINES);
   assert.deepEqual([unknown.terms, unknown.numbers.length], [[], 1]);
 });
 
-test('account usage: with cswap a Claude account stops at cswap\'s lines and its own threshold, and a host without them at the user config\'s', () => {
+test('account usage: with cswap a Claude account stops at cswap\'s lines and its own threshold, and an agent without them at the user config\'s', () => {
   const config = (threshold, weekly) => parseCswapConfig(JSON.stringify({ schemaVersion: 1, path: '/x/settings.json', settings: [{ key: 'autoswitch.threshold', value: threshold, isSet: true }, { key: 'autoswitch.weeklyThreshold', value: weekly, isSet: weekly !== null }] }));
   const row = (p5, p7, extra = {}) => ({ number: 1, active: true, usageStatus: 'ok', usageAgeSeconds: 30, ...extra, usage: { fiveHour: { pct: p5, resetsAt: '2026-12-02T18:00:00Z' }, sevenDay: { pct: p7, resetsAt: '2026-12-06T02:00:00Z' } } });
   const cswap = (lines, ...rows) => read(...parseCswap(JSON.stringify({ schemaVersion: 1, accounts: rows }), lines));
@@ -136,7 +136,7 @@ test('account usage: with cswap a Claude account stops at cswap\'s lines and its
   // A cswap that prints no weeklyThreshold has none set.
   assert.deepEqual(parseCswapConfig(JSON.stringify({ schemaVersion: 1, settings: [{ key: 'autoswitch.threshold', value: 95 }] })), { threshold: 95, weeklyThreshold: null });
   // Codex without cswap: a user config 5-hour line of 80 holds an account at 85 %.
-  const codex = { state: 'on', hosts: [{ host: 'codex', reader: 'codex-auth', state: 'read', accounts: [{ ...account(1, { active: true, p5: 85 }), host: 'codex' }] }] };
+  const codex = { state: 'on', agents: [{ agent: 'codex', reader: 'codex-auth', state: 'read', accounts: [{ ...account(1, { active: true, p5: 85 }), agent: 'codex' }] }] };
   const gpt = { agent: 'codex', model: 'gpt-5.5' };
   assert.deepEqual(terms(codex, NO_BURN, gpt, { ...LINES, codex: { fiveHour: 80, weekly: 95 } }), [['usage-5h', 0]]);
   assert.deepEqual(terms(codex, NO_BURN, gpt), []);
@@ -190,7 +190,7 @@ test('account usage: codex-auth gives every account by its key with its windows 
     { number: 2, account_key: 'user-b::account-2', email: 'other@example.com', active: false, usage: { source: 'none', primary: null, secondary: null } },
   ] });
   const [one, two] = parseCodexAuth(text, NOW);
-  assert.deepEqual(one, { host: 'codex', id: 'user-a::account-1', active: true, disabled: false, status: 'ok', age: 120, five: { pct: 95, resetsAt: NOW + 3600 * 1000 }, seven: { pct: 20, resetsAt: NOW + 86400 * 1000 }, models: {} });
+  assert.deepEqual(one, { agent: 'codex', id: 'user-a::account-1', active: true, disabled: false, status: 'ok', age: 120, five: { pct: 95, resetsAt: NOW + 3600 * 1000 }, seven: { pct: 20, resetsAt: NOW + 86400 * 1000 }, models: {} });
   assert.deepEqual([two.status, two.age], ['no_data', Infinity]);
   assert.doesNotMatch(JSON.stringify([one, two]), /example/);
 });
