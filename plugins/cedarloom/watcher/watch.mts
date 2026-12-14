@@ -65,8 +65,6 @@ const ANSWERED = 'CedarLoom resolves the review bot threads a follow-up answered
 export const BYPASS = 'CedarLoom bypass: took';
 const MORE = `${BYPASS} one more follow-up instead of asking`;
 const OPEN = `${BYPASS} leaving it open instead of asking at`;
-// The reason of decide's wait for a pull request bypass leaves open, which the caller caches as a needs-owner skip.
-export const LEFT_OPEN = 'left open by ownerAsk bypass:';
 // The comment of a worker that ran out of time on a pull request, which sets needs-owner, or keeps one already on for that reason.
 export const OUT_OF_TIME = 'The CedarLoom worker on this pull request ran out of time';
 // The limit of a worker stopped past its usage cap, as the out-of-time comment names it in brackets after OUT_OF_TIME.
@@ -448,7 +446,7 @@ export function decide(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boo
   const bypass = ask === 'bypass';
   const open = (why: string): Decision => {
     const said = lastPost(c.texts, c.self, `${OPEN} ${pr.headRefOid}`);
-    return { action: 'wait', reason: `${LEFT_OPEN} ${why}`, ...(said ? {} : { comment: `${OPEN} ${pr.headRefOid}: ${why}. It gets no \`${NEEDS_OWNER}\` and no follow-up for that, and merges by its usual rules once nothing holds it. To take it yourself, add \`${NEEDS_OWNER}\`.` }) };
+    return { action: 'wait', reason: `left open by ownerAsk bypass: ${why}`, ...(said ? {} : { comment: `${OPEN} ${pr.headRefOid}: ${why}. It gets no \`${NEEDS_OWNER}\` and no follow-up for that, and merges by its usual rules once nothing holds it. To take it yourself, add \`${NEEDS_OWNER}\`.` }) };
   };
   // Only a reply's follow-up goes past a worker that waits for an answer, and it stops that worker.
   if (c.running && !(answer.length && counted.length < MAX_FOLLOW_UPS)) return { action: 'skip', reason: waits };
