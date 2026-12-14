@@ -4,7 +4,7 @@
 // user's and the current repository's scorer folders, and appends a row per run and scorer to scores.jsonl in the CedarLoom state
 // folder. It runs only with features.judge on. A transcript goes to the judge's agent alone.
 // Usage: node score.mts [--since <n>m|h|d | <date>] [--session <id or transcript file>]... [--agent <agent>]
-//        node score.mts report [--since <n>m|h|d | <date>]   (default: the last 7 days)
+//        node score.mts report [--since <n>m|h|d | <date>] [--repo <owner/repo>]... [--owner <owner>]...   (default: the last 7 days)
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { appendFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync } from 'node:fs';
@@ -17,7 +17,7 @@ import { agent, type Agent } from '../providers/agent/contract.mts';
 import { scorerOf, type Scorer } from '../lint.mts';
 import { originRepo, plainFile, projectFolder, resolveConfig, runGit, userFolder } from '../core/config.mts';
 import { stateFolder } from '../core/state.mts';
-import { read, since as sinceOf } from '../watcher/tasks.mts';
+import { read, scope, since as sinceOf } from '../watcher/tasks.mts';
 
 const SCORERS = fileURLToPath(new URL('scorers', import.meta.url));
 const SESSION = /^[\w-]{1,100}$/;
@@ -288,15 +288,15 @@ export function score({ env = process.env, project = null, since, sessions = [],
   return rows;
 }
 
-// The rows of scores.jsonl graded in [since, until): each scorer's graded and passed runs per UTC day with a row, and the failed rows,
-// newest first. A line a crash cut off is left out.
-export function scoreReport({ env = process.env, since, until }: { env?: Env; since: string; until: string }) {
+// The rows of scores.jsonl graded in [since, until) whose repository inScope keeps: each scorer's graded and passed runs per UTC day
+// with a row, and the failed rows, newest first. A line a crash cut off is left out.
+export function scoreReport({ env = process.env, since, until, inScope = () => true }: { env?: Env; since: string; until: string; inScope?: (repo: string | null) => boolean }) {
   let text = '';
   try { text = readFileSync(join(stateFolder(env), 'scores.jsonl'), 'utf8'); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; }
   const rows = text.split('\n').flatMap((line): Row[] => {
     try {
       const row = JSON.parse(line) as Row | null;
-      return typeof row?.at === 'string' && typeof row.scorer === 'string' && typeof row.passed === 'boolean' && row.at >= since && row.at < until ? [row] : [];
+      return typeof row?.at === 'string' && typeof row.scorer === 'string' && typeof row.passed === 'boolean' && row.at >= since && row.at < until && inScope(row.repo ?? null) ? [row] : [];
     } catch { return []; }
   });
   const days = new Map<string, Map<string, { day: string; graded: number; passed: number }>>();
@@ -317,13 +317,14 @@ export function scoreReport({ env = process.env, since, until }: { env?: Env; si
 }
 
 function main() {
-  const { values, positionals } = parseArgs({ allowPositionals: true, options: { since: { type: 'string' }, session: { type: 'string', multiple: true }, agent: { type: 'string' } } });
+  const { values, positionals } = parseArgs({ allowPositionals: true, options: { since: { type: 'string' }, session: { type: 'string', multiple: true }, agent: { type: 'string' }, repo: { type: 'string', multiple: true }, owner: { type: 'string', multiple: true } } });
   if (positionals[0] === 'report' && positionals.length === 1 && !values.session && values.agent === undefined) {
     const until = new Date().toISOString();
-    return console.log(JSON.stringify(scoreReport({ since: sinceOf(values.since ?? '7d'), until }), null, 2));
+    return console.log(JSON.stringify(scoreReport({ since: sinceOf(values.since ?? '7d'), until, inScope: scope(values.repo ?? [], values.owner ?? []) }), null, 2));
   }
+  if (values.repo || values.owner) throw new Error('--repo and --owner narrow score.mts report only');
   if (values.agent !== undefined && !Object.hasOwn(JUDGE_ARGS, values.agent)) throw new Error(`--agent takes ${Object.keys(JUDGE_ARGS).join(', ')}, the agents a judge runs on`);
-  if (positionals.length) throw new Error('usage: score.mts [--since <time>] [--session <id or transcript file>]... [--agent <agent>] | report [--since <time>]');
+  if (positionals.length) throw new Error('usage: score.mts [--since <time>] [--session <id or transcript file>]... [--agent <agent>] | report [--since <time>] [--repo <owner/repo>]... [--owner <owner>]...');
   const git = gitProgram();
   let project: string | null = null;
   try { if (git) project = runGit(git, process.cwd(), ['rev-parse', '--show-toplevel']); } catch { /* no repository here: no project files */ }

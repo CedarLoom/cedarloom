@@ -1512,6 +1512,25 @@ test('cli: measures repo filter prints only that repository\'s numbers, case asi
   assert.deepEqual([m.tokensPerMerge, m.merges, m.firstTryRate, m.heldStarts, m.runs], [0, 0, 0, 2, { tasks: 1, jobs: 1, tokensUnread: 1, withOwner: 0 }]);
 });
 
+test('cli: scores of a scope count only the rows of the named repositories or owners, and a local session only without a flag', () => {
+  const { home, cli } = setup('{}');
+  mkdirSync(join(home, 'state', 'cedarloom'), { recursive: true });
+  const row = (repo, passed, job) => ({ at: '2026-11-01T10:00:00.000Z', scorer: 'efficiency', label: passed ? 'good' : 'poor', score: passed ? 1 : 0, passed, reason: `reason ${job}`, repo, issue: 1, pr: null, job });
+  const rows = [row('acme/widget', true, 'a1'), row('acme/widget', false, 'a2'), row('acme/site', true, 's1'), row('other/app', false, 'o1'), row(null, true, 'local')];
+  writeFileSync(join(home, 'state', 'cedarloom', 'scores.jsonl'), rows.map((r) => JSON.stringify(r)).join('\n') + '\n');
+  const scores = (...flags) => {
+    const out = cli('scores', '--json', '--since', '2026-11-01', ...flags);
+    assert.equal(out.status, 0, out.stderr);
+    const report = JSON.parse(out.stdout);
+    return [report.scorers.flatMap((s) => s.days.map((d) => [d.graded, d.passed])), report.failed.map((f) => f.job).sort()];
+  };
+  assert.deepEqual(scores('--repo', 'Acme/Widget'), [[[2, 1]], ['a2']]);
+  assert.deepEqual(scores('--owner', 'acme'), [[[3, 2]], ['a2']]);
+  assert.deepEqual(scores('--repo', 'other/app', '--owner', 'acme'), [[[4, 2]], ['a2', 'o1']]);
+  assert.deepEqual(scores(), [[[5, 3]], ['a2', 'o1']]);
+  assert.equal(cli('scores', '--repo', 'not-a-repo').status, 1);
+});
+
 const BASE = 'a'.repeat(40), MERGE = 'd'.repeat(40);
 const pr = (merged, baseRefOid = BASE, repo = 'acme/widget') => ({ title: 'feat(cli): widgets list', merged, mergedAt: merged ? '2026-11-02T00:00:00Z' : null, baseRefOid, mergeCommit: merged ? { oid: MERGE } : null, baseRepository: { nameWithOwner: repo }, changedFiles: 2, files: { nodes: [{ path: 'test/list.test.mjs', changeType: 'ADDED' }, { path: 'src/list.mjs', changeType: 'MODIFIED' }] } });
 const done = (items, size = 'M') => `**Goal:** Widgets.\r\n\r\n**Done when:**\r\n${items.map((i) => `- ${i}`).join('\r\n')}\r\n\r\n**Size:** ${size}\r\n`;

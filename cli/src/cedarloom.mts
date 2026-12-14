@@ -100,7 +100,8 @@ export const USAGE = `usage: cedarloom <command>
                                    took it and the loosest that still asks, the choice, its comment and risk class (--since: m, h, d or a date)
   ${MEASURES_USAGE}
                                    the kaizen skill's measures of the watcher's tasks (--since: 7d), per day or week, or one row per job
-  scores [--json] [--since <t>]    each rubric scorer's graded and passed runs per UTC day (--since: 7d), and the failed runs with the judge's reason
+  scores [--json] [--since <t>] [--repo <owner/repo>]... [--owner <owner>]...
+                                   each rubric scorer's graded and passed runs per UTC day (--since: 7d), and the failed runs with the judge's reason
   improvements [--json] [--since <t>]
                                    the kaizen skill's ranked causes (--since: 7d), each with its issue and state, and their counts
   overview [--json] [--since <t>]  the watcher's health, its limits' use, work in progress, open pull requests, merges within --since (24h; m, h or d), ready issues with their blockers, held and next starts
@@ -176,6 +177,20 @@ const repoArg = (value: string | undefined) => {
   return value;
 };
 
+// scores and improvements: --json, --since, and for scores --repo and --owner, any number of each.
+function scoresArgs(first: 'scores' | 'improvements', argv: string[]): Command {
+  // The plugin's score.mts and improve.mts check the --since, --repo and --owner values.
+  const c: Command = { name: first, json: false, args: [] };
+  const scoped = first === 'scores' ? ['--since', '--repo', '--owner'] : ['--since'];
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i] ?? '', value = argv[i + 1];
+    if (arg === '--json' && !c.json) c.json = true;
+    else if (scoped.includes(arg) && value) { c.args.push(arg, value); i += 1; }
+    else throw new Usage(`${first} [--json] [--since <number>m|h|d or a date]${first === 'scores' ? ' [--repo <owner/repo>]... [--owner <owner>]...' : ''}`);
+  }
+  return c;
+}
+
 // The command line, checked; throws Usage.
 export function parse(argv: string[]): Command {
   const [first = '', second, third, fourth, ...extra] = argv;
@@ -186,6 +201,7 @@ export function parse(argv: string[]): Command {
   if (first === 'logs') return logsArgs(argv.slice(1));
   if (first === 'setup') return setupArgs(argv.slice(1));
   if (first === 'todo') return todoArgs(argv.slice(1));
+  if (first === 'scores' || first === 'improvements') return scoresArgs(first, argv.slice(1));
   const count = (n: number) => { if (argv.length !== n) throw new Usage(`${first}: wrong number of arguments`); };
   if (extra.length) throw new Usage('too many arguments');
   switch (first) {
@@ -242,16 +258,6 @@ export function parse(argv: string[]): Command {
         else throw new Usage(`${first} [--json] [--since <number>m|h|d or a date]`);
       }
       return { name: first, args };
-    }
-    case 'scores': case 'improvements': {
-      // The plugin's score.mts and improve.mts check the --since value.
-      const c: Command = { name: first, json: false, args: [] };
-      for (let i = 1; i < argv.length; i++) {
-        if (argv[i] === '--json' && !c.json) c.json = true;
-        else if (argv[i] === '--since' && argv[i + 1]) c.args.push('--since', argv[++i] ?? '');
-        else throw new Usage(`${first} [--json] [--since <number>m|h|d or a date]`);
-      }
-      return c;
     }
     case 'lint': {
       const c: Command = { name: 'lint', path: process.cwd(), json: false };

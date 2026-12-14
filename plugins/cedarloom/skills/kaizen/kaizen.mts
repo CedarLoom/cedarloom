@@ -6,9 +6,9 @@
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { parseArgs } from 'node:util';
-import { hookSettings, LOGIN, REPO_NAME } from '../../core/config.mts';
+import { hookSettings } from '../../core/config.mts';
 import { holds, readLog } from '../../watcher/log.mts';
-import { firstTry, fold, medians, read, score, since, tasksFile, total, type Task } from '../../watcher/tasks.mts';
+import { firstTry, fold, medians, read, scope, score, since, tasksFile, total, type Task } from '../../watcher/tasks.mts';
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -103,16 +103,6 @@ function rows(tasks: Task[], all: Task[], from: string, until: string) {
       tokens: total(j.tokens) ?? null, calls: j.calls, taskOutcome: t.outcome, taskScore, scores: graded.get(`${t.repo.toLowerCase()} ${j.job}`) ?? {},
     }));
   }).sort((a, b) => a.end.localeCompare(b.end));
-}
-
-// Whether a repository, as owner/repo, is one of repos or belongs to one of owners, case aside; every one without either.
-function scope(repos: string[], owners: string[]): (repo: string) => boolean {
-  for (const r of repos) if (!REPO_NAME.test(r)) throw new Error(`--repo takes owner/repo, not ${r}`);
-  for (const o of owners) if (!LOGIN.test(o)) throw new Error(`--owner takes a GitHub user or organization, not ${o}`);
-  if (!repos.length && !owners.length) return () => true;
-  const named = new Set(repos.map((r) => r.toLowerCase()));
-  const of = new Set(owners.map((o) => o.toLowerCase()));
-  return (repo) => REPO_NAME.test(repo) && (named.has(repo.toLowerCase()) || of.has(repo.split('/')[0]!.toLowerCase()));
 }
 
 function main(args: string[]) {
