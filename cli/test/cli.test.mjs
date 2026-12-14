@@ -231,7 +231,7 @@ else { console.error('HTTP 404: Not Found'); process.exit(1); }
 });
 
 test('cli: setup --apply applies the plan --plan saved only while a new plan is the same, without asking', () => {
-  const { home, file, env } = setup('{"hosts":["claude"]}\n');
+  const { home, file, env } = setup('{"agents":["claude"]}\n');
   const { folder } = inRepository(env);
   const bin = join(home, 'bin');
   mkdirSync(bin);
@@ -250,7 +250,7 @@ else if (args[0] === 'label' && args[1] === 'create') appendFileSync(${JSON.stri
 else { console.error('HTTP 404: Not Found'); process.exit(1); }
 `, { mode: 0o755 });
   // The watch entry is in the user config, so the labels are the whole plan.
-  writeFileSync(file, JSON.stringify({ hosts: ['claude'], watch: { repos: { 'Acme/Site': { path: folder } } } }));
+  writeFileSync(file, JSON.stringify({ agents: ['claude'], watch: { repos: { 'Acme/Site': { path: folder } } } }));
   const run = (...args) => spawnSync(process.execPath, [CLI, 'setup', ...args], { env: { ...env, PATH: bin }, encoding: 'utf8', cwd: folder });
   const plan = join(home, 'plan.json');
   const planned = run(folder, '--agents', 'claude', '--plan', plan);
