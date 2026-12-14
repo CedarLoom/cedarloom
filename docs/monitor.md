@@ -20,7 +20,7 @@ With `monitor.analyze` on in the user config, off by default, the [watcher](watc
 
 ## Usage report
 
-`cedarloom report [24h | 7d | 30d | all] [--since <period or date>] [--host <host>] [--project <name>] [--hash-projects]` runs `scan.mts` and prints one table: the ten most used tools, skills and subagents of the period (default `7d`), each with its host and error count. `--host claude`, `codex` or `antigravity` keeps one host's sessions.
+`cedarloom report [24h | 7d | 30d | all] [--since <period or date>] [--host <host>] [--project <name>] [--hash-projects] [--json]` runs `scan.mts` and prints one table: the ten most used tools, skills and subagents of the period (default `7d`), each with its host and error count. `--host claude`, `codex` or `antigravity` keeps one host's sessions.
 
 Then it runs `report.mts`, which writes one HTML page to `${XDG_STATE_HOME:-~/.local/state}/cedarloom/report.html` and prints its path. The page takes the same arguments (the mishap charts always cover the whole log), holds the output of `scan.mts --json` and `mishap.mts list --json`, the [watcher's finished tasks](#task-records) and its [held starts](#held-starts) and nothing else, and opens offline from the file, in light and dark. It shows:
 
@@ -37,6 +37,8 @@ Then it runs `report.mts`, which writes one HTML page to `${XDG_STATE_HOME:-~/.l
 The picker above the tiles lists the repositories by tokens; the folders whose sessions have no repository come last, by tokens, under "No repository". A repository shows the tiles, the usage charts and the task charts of all its folders. A folder, picked there or with a click on a bar of the folders by tokens, shows the tiles and the usage charts of that folder alone. "All repositories" shows all again. The fragment `#project=<label>` holds the pick, a repository or a folder, so a reload keeps it. The transcript file and skipped line counts and the mishap charts are never filtered, and the task charts are not filtered by folder.
 
 The host row under the picker lists "All hosts" and each host with sessions in the data. A host shows its tiles and charts alone, together with the picked repository or folder. With a host picked, and on a page written with `--host`, the task charts keep the tasks whose most tokens ran on that host (their first worker's host where none are known). While Antigravity's tokens are in view, the tokens subtitle notes that Antigravity records no cache writes. A model keeps its color whatever the picks. The fragment holds the host as `host=<host>`, the split by host as `split=host` and the task split as `by=model`, `by=host` or `by=work`.
+
+With `--json`, `cedarloom report` prints the page's data instead, as one JSON document, and writes no page and no table: `scan` (the output of `scan.mts --json`), `mishaps` (of `mishap.mts list --json`), `tasks` (the finished tasks with the fields above) and `held` (the held starts per reason, each with its `reason` and `count`).
 
 Each chart has a tooltip and a table view. The page inlines Chart.js and chartjs-chart-matrix from `vendor/`, beside their MIT license texts.
 
