@@ -506,7 +506,7 @@ function hostRoom(poll: Poll, role: Role) {
 // The runtimes whose worktree git adds; Orca and T3 Code place theirs by their own settings.
 const BESIDE_CLONE = ['plain', 'terminal', 'paseo', 'herdr'];
 // The runtimes that start Claude Code with the worker settings, and so take --plugins.
-const PLUGINS = ['plain', 'terminal'];
+const PLUGINS = ['plain', 'terminal', 'orca'];
 // The --plugins option of runtime for the user config's workers.plugins; none where it is empty or the runtime takes none.
 const pluginArgs = (runtime: string, { plugins }: { plugins: string[] }) => (plugins.length && PLUGINS.includes(runtime) ? ['--plugins', JSON.stringify(plugins)] : []);
 
