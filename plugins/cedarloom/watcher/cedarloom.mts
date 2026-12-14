@@ -373,7 +373,7 @@ const label = (repo: string, n: number) => gh('api', '-X', 'POST', `repos/${repo
 // Why the watcher labelled a pull request needs-owner: the line it logged for it and, for a worker it stopped past its usage cap, that
 // cap's metric, else null.
 type Owned = { reason: string; cap: Metric | null };
-// owner.json, rewritten with change; one that cannot be read or written is logged and left as it is.
+// owner.json, rewritten with change by the watcher process alone; one that cannot be read or written is logged and left as it is.
 // shortcut: an entry stays once its pull request merges or closes; drop those once owner.json grows large.
 const owned = (change: (all: Record<string, Owned>) => void) => {
   let all: Record<string, Owned>;
@@ -386,8 +386,11 @@ const ownerLabel = (repo: string, n: number, reason: string, cap: Metric | null 
   label(repo, n);
   owned((all) => { all[key(repo, n)] = { reason, cap }; });
 };
-const unlabel = (repo: string, n: number) => {
-  gh('api', '-X', 'DELETE', `repos/${repo}/issues/${n}/labels/${NEEDS_OWNER}`);
+const unlabel = (repo: string, n: number) => gh('api', '-X', 'DELETE', `repos/${repo}/issues/${n}/labels/${NEEDS_OWNER}`);
+// The watcher lifts needs-owner: the label, then its reason in owner.json. The `cap` command's removal leaves owner.json to the
+// watcher, whose next label of that pull request replaces the reason.
+const ownerLift = (repo: string, n: number) => {
+  unlabel(repo, n);
   owned((all) => { delete all[key(repo, n)]; });
 };
 const addLabel = (repo: string, n: number, name: string) => gh('api', '-X', 'POST', `repos/${repo}/issues/${n}/labels`, '-f', `labels[]=${name}`);
@@ -1598,7 +1601,7 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
             // A reply to a question: the worker that still waits for its answer goes, and so does the label.
             if (f.resume) {
               if (waiting) { adapter(waiting.runtime, 'stop', waiting.job); endWaits(waiting, Date.now(), 'owner'); }
-              unlabel(repo, pr.number);
+              ownerLift(repo, pr.number);
               pr.labels = pr.labels.filter((l) => l.name.toLowerCase() !== NEEDS_OWNER);
             }
             startFollowUp(repo, clone(), pr, { ...f, signed: signs(pr.baseRefName), logs: failedLogs(withLogs(repo, runs)), facts: factsOf(cfg, room) }, room, poll);
@@ -1618,7 +1621,7 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
         comment(repo, pr.number, d.comment);
         for (const id of d.threads) gh('api', 'graphql', '-f', `query=${RESOLVE}`, '-f', `id=${id}`);
       } else if (d.action === 'lift') {
-        unlabel(repo, pr.number);
+        ownerLift(repo, pr.number);
         pr.labels = pr.labels.filter((l) => l.name.toLowerCase() !== NEEDS_OWNER);
       } else if (d.action === 'merge' && !wait.merges) {
         line = 'wait: green, merges once its head was first seen 3 minutes ago';
@@ -2869,7 +2872,7 @@ export function cycle(memory: Memory) {
           memory.self ||= gh('api', 'user', '--jq', '.login').trim();
           const last = labelTimes(job.repo, job.pr);
           if (labelComment(texts(job.repo, job.pr), memory.self, { labelled: last('labeled', NEEDS_OWNER), unlabelled: last('unlabeled', NEEDS_OWNER) }, QUESTION)) {
-            unlabel(job.repo, job.pr);
+            ownerLift(job.repo, job.pr);
             log(`${job.repo}#${job.pr}: worker ${job.job} was answered in its runtime and is ${s.status}, ${NEEDS_OWNER} removed`);
           }
         }
