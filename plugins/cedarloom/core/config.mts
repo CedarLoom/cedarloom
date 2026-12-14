@@ -16,18 +16,19 @@ import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { PROVIDERS } from '../../providers/session/run.mts';
-import { gitProgram, program } from '../../hooks/git-program.mts';
-import { RULES, styleBody } from '../../hooks/hook-config.mts';
-import { roomOf, routed, type Candidate as UsageCandidate, type Usage } from '../../watcher/account-usage.mts';
-import { CODEX_EFFORTS } from '../../providers/agent/codex.mts';
-import { EFFORTS, MODELS, WORKER_MODES } from '../../providers/agent/claude.mts';
-import { AGENTS, agent, LOW, VENDOR_MODEL, WORKERS, type Agent, type AgentUsage, type WorkerAgent } from '../../providers/agent/contract.mts';
-import { readUsage } from '../../providers/agent/run.mts';
-import { CAPS, METRICS, WAIT_HOURS, type Metric } from '../../watcher/metrics.mts';
-import { LEVELS, type LogLevel } from '../../watcher/log.mts';
-import { HOST_OPEN, limitsOf, OWNER_ASK, ownerAskOf, PRIORITY, SHARED, type Limits, type OwnerAsk, type Priority, type Watch as Watched } from '../../watcher/order.mts';
-import { SIZES } from './text.mts';
+import { gitProgram, program } from './git.mts';
+import { PROVIDERS } from '../providers/session/run.mts';
+import { refusal } from './registry.mts';
+import { RULES, styleBody } from '../hooks/hook-config.mts';
+import { roomOf, routed, type Candidate as UsageCandidate, type Usage } from '../watcher/account-usage.mts';
+import { CODEX_EFFORTS } from '../providers/agent/codex.mts';
+import { EFFORTS, MODELS, WORKER_MODES } from '../providers/agent/claude.mts';
+import { AGENTS, agent, LOW, VENDOR_MODEL, WORKERS, type Agent, type AgentUsage, type WorkerAgent } from '../providers/agent/contract.mts';
+import { readUsage } from '../providers/agent/run.mts';
+import { CAPS, METRICS, WAIT_HOURS, type Metric } from '../watcher/metrics.mts';
+import { LEVELS, type LogLevel } from '../watcher/log.mts';
+import { HOST_OPEN, limitsOf, OWNER_ASK, ownerAskOf, PRIORITY, SHARED, type Limits, type OwnerAsk, type Priority, type Watch as Watched } from '../watcher/order.mts';
+import { SIZES } from '../skills/workflow/text.mts';
 
 // A role's grade, weakest first: the grade table maps each to a model and effort per agent.
 export const GRADES = ['fast', 'standard', 'frontier'] as const;
@@ -42,7 +43,7 @@ const LIST_ROLES = ['build', 'light', ...MONITOR_ROLES] as const;
 const OPENCODE_MODEL = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}\/[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$/;
 // A command line: one line with a non-space character and no control or format character.
 const COMMAND = /^(?=.*\S)[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}]{1,1000}$/u;
-// A program's name, which git-program.mts looks up on PATH: no folder, no leading - or ..
+// A program's name, which git.mts looks up on PATH: no folder, no leading - or ..
 const PROGRAM = /^[A-Za-z0-9_][A-Za-z0-9._+-]{0,99}$/;
 // A build candidate's citation of the bench run that chose it for its size: one line of 1 to 200 characters.
 const BENCH = /^(?=.*\S)[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}]{1,200}$/u;
@@ -50,7 +51,7 @@ const AGENT_NAMES = { claude: 'Claude', codex: 'Codex', antigravity: 'Antigravit
 // The model a role without a candidate on agent runs there, as the model line and review.mts name it.
 export const defaultModel = (agent: Agent) => `the ${AGENT_NAMES[agent]} default model`;
 const DEFAULTS = fileURLToPath(new URL('models.json', import.meta.url));
-const AGENT_RUN = fileURLToPath(new URL('../../providers/agent/run.mts', import.meta.url));
+const AGENT_RUN = fileURLToPath(new URL('../providers/agent/run.mts', import.meta.url));
 // The settings a repo layer (local or project) may hold besides models, and those only the user config may hold.
 const REPO_SETTINGS = ['features', 'mode', 'merge', 'sensitivePaths', 'trustedAuthors', 'alerts', 'resumeOnReply', 'daysKept', 'readyIssues', 'schedules', 'dispatchWorkflows', 'scoring', 'bench'];
 // workerPermissionMode, workers, session and terminalCommand are user-only: a project config must not raise what a worker may do or name a
@@ -359,7 +360,8 @@ function candidateErrors(value: unknown, path: string, inProject: boolean, ignor
     if (sized) found.push(...sizeErrors(size, bench, at));
     if (Object.hasOwn(entry, 'host')) { found.push(`${at}.host: unknown key, set agent instead`); continue; }
     const agent = entry['agent'];
-    if (!AGENTS.includes(agent as Agent)) { found.push(`${at}.agent: must be one of ${AGENTS.join(', ')}`); continue; }
+    const unknown = refusal('agent', agent);
+    if (unknown) { found.push(`${at}.${unknown}`); continue; }
     if (inProject && agent !== 'claude') { found.push(`${at}.agent: a project config names Claude candidates only, set it in the user or local config`); continue; }
     found.push(...modelOnAgent(agent as Agent, entry, at, false, ignored));
   }
@@ -682,7 +684,8 @@ function userErrors(doc: unknown, defaults: Grades): string[] {
   }
   const session = doc['session'];
   // A path's file is not checked here: it may come and go. The provider's caller reports it.
-  if (session !== undefined && !(typeof session === 'string' && (PROVIDERS.includes(session) || isAbsolute(session)))) found.push(`session: must be one of ${PROVIDERS.join(', ')} or the absolute path of a session provider command`);
+  const unknownSession = session === undefined ? null : refusal('session', session);
+  if (unknownSession) found.push(unknownSession);
   if (doc['terminalCommand'] !== undefined && !(isStrings(doc['terminalCommand']) && (doc['terminalCommand'] as string[]).length > 0)) found.push('terminalCommand: must be a list of non-empty strings, the program first');
   for (const key of ['worktreesBesideClone', 'allowRemovals']) if (doc[key] !== undefined && typeof doc[key] !== 'boolean') found.push(`${key}: must be true or false`);
   if (doc['ownerAsk'] !== undefined && doc['ownerAsk'] !== 'bypass') found.push('ownerAsk: the user config takes only "bypass" here; set a repository\'s level on its watch entry');
@@ -1368,7 +1371,7 @@ export function configFacts(result: Facts, agent: Agent, usage: Usage): string {
     ? `${r.grade ? `${r.grade}: ` : ''}${r.candidates.map((c) => `${described(c)} ${c.run ? `by run line \`${c.run.join(' ')}\`` : 'as review agent'}`).join(' or ')}`
     : `${commandLabel(r)} by run line \`${r.run}\``);
   return [
-    'Config facts, from the user config and the default branch\'s `cedarloom.json`; `node <workflow skill folder>/config.mts . --get <key>` prints any other value:',
+    'Config facts, from the user config and the default branch\'s `cedarloom.json`; `node <workflow skill folder>/../../core/config.mts . --get <key>` prints any other value:',
     `- ${modelLine(result, agent, read)}`,
     ...result.models.review.map((r) => `- Reviewer ${reviewer(r)}`),
     `- trustedAuthors: ${result.trustedAuthors.join(', ') || 'none'}`,
@@ -1465,7 +1468,7 @@ function main() {
     // Claude Code shows systemMessage to the user as a warning, not as a hook failure.
     const roles = modelLine(result, name as Agent);
     // The agent notes: what differs per agent, which the shared rules, skills and agents leave out.
-    const notes = readFileSync(fileURLToPath(new URL(`../../providers/agent/${name}-notes.md`, import.meta.url)), 'utf8').trim();
+    const notes = readFileSync(fileURLToPath(new URL(`../providers/agent/${name}-notes.md`, import.meta.url)), 'utf8').trim();
     const additionalContext = [...warnings.map(({ layer }) => `CedarLoom config: the ${layer} config was refused and left out.`), roles, notes].join('\n');
     const messages = [...warnings.map(({ shown }) => shown), ...result.errors.map((e) => `CedarLoom config: ${e}`), ...(result.ignored.length ? [ignoredLine(result)] : [])];
     return console.log(JSON.stringify({ ...(messages.length ? { systemMessage: messages.join('\n') } : {}), hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext } }));

@@ -1,7 +1,7 @@
 // The agent provider of Claude Code (contract.mts): its models, efforts and permission modes, its worker's command line, its
 // usage-limit end and its usage reader. The reader takes `cswap list --json` with the lines of `cswap config list --json`, both of
 // which only read, else the signed-in account through Claude Code's get_usage control request.
-import { program } from '../../hooks/git-program.mts';
+import { program } from '../../core/git.mts';
 import { counted } from '../../watcher/account-usage.mts';
 import type { Account, AgentUsage, Window, Windows, Worker, WorkerProvider } from './contract.mts';
 import { call, converse, failed, iso, isObject, json, lastJson, line, nextClock, percent, reading, text, unknown } from './usage.mts';

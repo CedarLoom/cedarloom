@@ -6,18 +6,18 @@
 //        node improve.mts file <ranked file> <failures file>   (the outputs of rank and read)
 //        node improve.mts report [--since <n>m|h|d | <date>]   (default: the last 7 days)
 import { appendFileSync, mkdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
-import { homedir } from 'node:os';
-import { isAbsolute, join, normalize } from 'node:path';
+import { join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { program } from '../../hooks/git-program.mts';
+import { program } from '../../core/git.mts';
+import { stateFolder } from '../../core/state.mts';
 import { byAgent } from '../../watcher/thread.mjs';
 import { checkItem, filePlan, ghCli, items, plans, type Gh, type Item } from '../../plan.mts';
 import { sh } from '../../watcher/policy.mjs';
 import { publicProblem } from '../../watcher/analyze.mts';
 import { findings, read, since, type Event } from '../../watcher/tasks.mts';
 import { FROM_IMPROVE, type Text } from '../../watcher/watch.mts';
-import { resolveConfig } from '../workflow/config.mts';
+import { resolveConfig } from '../../core/config.mts';
 
 const PLUGIN = fileURLToPath(new URL('../..', import.meta.url));
 // Where the plan of the proposals goes (plan.mts), labelled where it came from and needs-owner. Labels on a new issue need triage
@@ -44,10 +44,6 @@ type Cause = { cause: string; surface: string; runs: string[]; rule: string | nu
 export type Ranked = { cause: string; surface: string; runs: number; severity: number; score: number; proposal: boolean; reason: string; change: string; title: string };
 type Issue = { number: number; url: string; state: 'open' | 'closed' };
 
-const stateDir = () => {
-  const xdg = process.env['XDG_STATE_HOME'];
-  return join(xdg && isAbsolute(xdg) ? xdg : join(homedir(), '.local', 'state'), 'cedarloom');
-};
 // Whether path is a Markdown file of the plugin that exists under an instruction surface, written as it is.
 const onSurface = (path: unknown): path is string => typeof path === 'string' && normalize(path) === path && path.endsWith('.md') && SURFACES.some((s) => path.startsWith(s)) && !!statSync(join(PLUGIN, path), { throwIfNoEntry: false })?.isFile();
 // The cause in kebab case, so causes that differ only in case or punctuation are one, and the title of its issue, which names its surface.
@@ -86,7 +82,7 @@ function texts(gh: (...args: string[]) => string, repo: string, n: number): Text
 // the jobs it continued (first).
 function failures(from: string, until: string, gh: (...args: string[]) => string): Failure[] {
   const inWindow = (t: string) => t >= from && t < until;
-  const events = read(join(stateDir(), 'watcher', 'tasks.jsonl'));
+  const events = read(join(stateFolder(), 'watcher', 'tasks.jsonl'));
   const ended = events.filter((e): e is Extract<Event, { event: 'ended' }> => e.event === 'ended');
   const chainOf = new Map<string | null, string>(ended.map((e) => [e.job, e.first ?? e.job]));
   const issueOf = new Map(events.flatMap((e) => (e.issue !== null && e.pr !== null ? [[`${e.repo.toLowerCase()}#${e.pr}`, e.issue] as const] : [])));
@@ -95,7 +91,7 @@ function failures(from: string, until: string, gh: (...args: string[]) => string
     return n === null ? alone : `${repo.toLowerCase()}#${n}`;
   };
   let scores: { at: string; scorer: string; label: string; reason: string; passed: boolean; repo: string | null; issue: number | null; pr: number | null; job: string | null; sessions: string[] }[] = [];
-  try { scores = readFileSync(join(stateDir(), 'scores.jsonl'), 'utf8').split('\n').flatMap((line) => { try { return line ? [JSON.parse(line)] : []; } catch { return []; } }); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; }
+  try { scores = readFileSync(join(stateFolder(), 'scores.jsonl'), 'utf8').split('\n').flatMap((line) => { try { return line ? [JSON.parse(line)] : []; } catch { return []; } }); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; }
   const self = gh('api', 'user', '--jq', '.login').trim();
   const closed = events.filter((e) => e.event === 'closed' && e.pr !== null && inWindow(e.at));
   return [
@@ -194,7 +190,7 @@ export function planItems(ranked: Ranked[], hidden: string[]): { items: Item[]; 
 // or null, and the plans counted by state. A line a crash cut off is left out.
 function report(from: string, until: string, gh: () => Gh) {
   let text = '';
-  try { text = readFileSync(join(stateDir(), 'improvements.jsonl'), 'utf8'); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; }
+  try { text = readFileSync(join(stateFolder(), 'improvements.jsonl'), 'utf8'); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; }
   const newest = new Map<string, Ranked & { at: string }>();
   for (const line of text.split('\n')) {
     let row: (Ranked & { at: string }) | null;
@@ -236,10 +232,10 @@ function main(args: string[]) {
     const [found, given] = rest.map((file) => JSON.parse(readFileSync(file, 'utf8')));
     if (!Array.isArray(found?.failures)) throw new Error(`${rest[0]}: not the output of improve.mts read`);
     const ranked = rank(found.failures, causesOf(given, new Set(found.failures.map((f: Failure) => f.run))));
-    mkdirSync(stateDir(), { recursive: true, mode: 0o700 });
+    mkdirSync(stateFolder(), { recursive: true, mode: 0o700 });
     const at = new Date().toISOString();
     // Each row after a line break, as scores.jsonl: a write a crash cut off stays a line of its own.
-    for (const r of ranked) appendFileSync(join(stateDir(), 'improvements.jsonl'), `\n${JSON.stringify({ at, window: found.window, ...r })}`);
+    for (const r of ranked) appendFileSync(join(stateFolder(), 'improvements.jsonl'), `\n${JSON.stringify({ at, window: found.window, ...r })}`);
     console.log(JSON.stringify(ranked, null, 2));
   } else if (command === 'file' && rest.length === 2) {
     const [ranked, found] = rest.map((file) => JSON.parse(readFileSync(file, 'utf8')));

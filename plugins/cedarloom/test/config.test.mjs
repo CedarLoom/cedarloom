@@ -5,9 +5,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { buildFor, configFacts, pickReviewer, repoOfUrl, resolveConfig } from '../skills/workflow/config.mts';
+import { buildFor, configFacts, pickReviewer, repoOfUrl, resolveConfig } from '../core/config.mts';
 
-const script = fileURLToPath(new URL('../skills/workflow/config.mts', import.meta.url));
+const script = fileURLToPath(new URL('../core/config.mts', import.meta.url));
 
 // A project folder and a config home, each with its file when given, the project a git repository when origin is given; returns the arguments of a lookup.
 function setup({ user, project: projectDoc, origin } = {}) {

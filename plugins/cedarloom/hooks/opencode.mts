@@ -10,7 +10,7 @@
 import { spawn } from 'node:child_process';
 import { readFileSync, realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { program } from './git-program.mts';
+import { program } from '../core/git.mts';
 
 type Script = { args: [string, ...string[]]; block?: true };
 type Plugin = { hooks: { SessionStart: Script[]; PreToolUse: Record<string, Script[]> }; skills: { name: string; description: string; autoinvoke: boolean }[] };

@@ -9,7 +9,7 @@ import { realpathSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { program } from '../../hooks/git-program.mts';
+import { program } from '../../core/git.mts';
 import { escaped } from '../../watcher/policy.mjs';
 
 const USAGE = 'usage: node wait-checks.mts <pr> [-R <owner/repo>]';

@@ -16,7 +16,7 @@ Each item names what goes wrong in OpenCode's V2 plugin API (OpenCode 2) and the
 - **No hook event tells an unattended run apart**, so the question switch refuses only while away, as on Antigravity.
 - **The shell tool** is `shell`, and its input's `command` is the whole command line.
 - **Subagents:** whether the tool and context hooks run in a subagent's session has not been run.
-- **Runtime:** plugin code runs inside OpenCode, not under Node.js, so the shim starts the hook scripts with the `node` of `PATH` (`program` in `hooks/git-program.mts`), and asynchronously: a synchronous spawn would stall every session of that process.
+- **Runtime:** plugin code runs inside OpenCode, not under Node.js, so the shim starts the hook scripts with the `node` of `PATH` (`program` in `core/git.mts`), and asynchronously: a synchronous spawn would stall every session of that process.
 
 ## Skills, agents and commands
 

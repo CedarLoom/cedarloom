@@ -19,7 +19,7 @@ import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { appendFileSync, closeSync, constants, fstatSync, linkSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
-import { dirname, isAbsolute, join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -29,7 +29,8 @@ import { CEDARLOOM, composeProject, git, program, workerEnv, workerSettings } fr
 import { escaped } from './watcher/policy.mjs';
 import { ENTRY } from './watcher/queue.mts';
 import { firstTry, fold, medians, read, score, since as sinceOf, tasksFile } from './watcher/tasks.mts';
-import { configHome, hookSettings, originRepo, plainFile, projectFolder, REPO_NAME, resolveConfig, SUITE_NAME, userFolder } from './skills/workflow/config.mts';
+import { configHome, hookSettings, originRepo, plainFile, projectFolder, REPO_NAME, resolveConfig, SUITE_NAME, userFolder } from './core/config.mts';
+import { stateFolder } from './core/state.mts';
 import { doneItems, size } from './skills/workflow/text.mts';
 import { CHECK } from './skills/workflow/text-kinds.mts';
 
@@ -87,7 +88,6 @@ const VERSION_RULE = 'must be a tag, a branch, a commit id or pull/<n> of CedarL
 const REPO_PATH = /^(?!.*(?:^|\/)(?:\.\.?|\.git)(?:\/|$))(?!.*\/\/)[^/\\\0][^\\\0]*(?<!\/)$/is;
 const isObject = (v: unknown): v is Doc => typeof v === 'object' && v !== null && !Array.isArray(v);
 const text = (v: unknown) => typeof v === 'string' && v.trim() !== '';
-const state = (env: Env) => join(env['XDG_STATE_HOME'] && isAbsolute(env['XDG_STATE_HOME']) ? env['XDG_STATE_HOME'] : join(env['HOME'] || homedir(), '.local', 'state'), 'cedarloom');
 export const labelOf = (c: Configuration) => `${[c.agent, c.model, ...(c.effort === undefined ? [] : [c.effort]), c.variant].join('/')}${c.version === undefined ? '' : `@${c.version}`}`;
 const sameConfiguration = (a: Configuration, b: Configuration) => labelOf(a) === labelOf(b);
 // The tokens a cap and a cell count: input, output and cache writes.
@@ -285,7 +285,7 @@ function reportLines({ rates, differences }: ReturnType<typeof report>): string[
 // The runs of bench.jsonl in the state folder: each line that parses as a run; none without the file.
 function benchLines(env: Env): Run[] {
   let source: string;
-  try { source = readFileSync(join(state(env), 'bench.jsonl'), 'utf8'); } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') return []; throw e; }
+  try { source = readFileSync(join(stateFolder(env), 'bench.jsonl'), 'utf8'); } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') return []; throw e; }
   return source.split('\n').flatMap((line) => {
     let r: unknown;
     try { r = JSON.parse(line); } catch { return []; }
@@ -376,12 +376,29 @@ const said = (e: unknown) => {
   return escaped(lines.find((l) => /^\w*Error(?: \[\w+\])?: /.test(l)) ?? lines.at(-1) ?? (e as Error).message);
 };
 
+// A plugin folder's config loader, as its own hooks/claude-code.json starts it on SessionStart (node <script> . --hook), so a folder
+// of any version names its own; undefined when the file names none in the plugin folder.
+const loaderOf = (plugin: string) => {
+  const ROOT = '${CLAUDE_PLUGIN_ROOT}/';
+  let groups: unknown;
+  try { groups = (JSON.parse(readFileSync(join(plugin, 'hooks', 'claude-code.json'), 'utf8')) as { hooks?: { SessionStart?: unknown } } | null)?.hooks?.SessionStart; } catch { return undefined; }
+  for (const group of Array.isArray(groups) ? (groups as { hooks?: unknown }[]) : []) {
+    for (const hook of Array.isArray(group?.hooks) ? (group.hooks as { command?: unknown; args?: unknown }[]) : []) {
+      const [script, ...rest] = Array.isArray(hook?.args) ? (hook.args as unknown[]) : [];
+      if (hook?.command !== 'node' || typeof script !== 'string' || !script.startsWith(ROOT) || !script.endsWith('/config.mts') || !rest.includes('--hook')) continue;
+      const path = script.slice(ROOT.length);
+      if (path.split('/').every((part) => part !== '' && part !== '.' && part !== '..')) return join(plugin, path);
+    }
+  }
+  return undefined;
+};
+
 // Why a pinned plugin's own config loader would not run its workers on the variant's user config, undefined when it would: it refuses
 // that config (an older version refuses a key it does not know, and its hooks then leave the whole user config out), or no-rules does
 // not turn its rules off; a version without one is refused too. The loader runs in a new empty project folder under dir.
 function loaderRefusal(plugin: string, variant: Variant, user: Doc, env: Env, dir: string): string | undefined {
-  const loader = join(plugin, 'skills', 'workflow', 'config.mts');
-  try { readFileSync(loader); } catch { return 'it holds no config loader at plugins/cedarloom/skills/workflow/config.mts'; }
+  const loader = loaderOf(plugin) ?? '';
+  try { readFileSync(loader); } catch { return 'it holds no config loader that its hooks/claude-code.json starts'; }
   const at = mkdtempSync(join(dir, 'loader-'));
   mkdirSync(join(at, 'project'));
   let features: unknown;
@@ -598,7 +615,7 @@ export async function runSuite(suite: Suite, { repo, k, maxTokens = null, now = 
   const user = config.files.user === undefined ? {} : JSON.parse(readFileSync(config.files.user, 'utf8')) as Doc;
   const origin = originRepo(repo) ?? null;
   const refs = preflight(suite, repo, origin, config, env, user);
-  const file = join(state(env), 'bench.jsonl');
+  const file = join(stateFolder(env), 'bench.jsonl');
   const runs: Run[] = [];
   const refused = new Map<string, string>();
   let stop: (() => void) | null = null, interrupted = false;
@@ -660,7 +677,7 @@ export async function runSuite(suite: Suite, { repo, k, maxTokens = null, now = 
           stop = null;
           if (interrupted) return { runs, stopped: 'interrupted', refused };
           const run: Run = { at: now().toISOString(), repo: origin, suite: suite.name, started, planned, task: task.title, configuration: c, plugin: loaded, claudeCode, run: i, solved: checks.length > 0 && checks.every((s) => s === 0), capped: ran.capped, timedOut: ran.timedOut, error: ran.error, checks, account: ran.account, tokens: ran.tokens, wallMs };
-          mkdirSync(state(env), { recursive: true, mode: 0o700 });
+          mkdirSync(stateFolder(env), { recursive: true, mode: 0o700 });
           // Each line after a line break, as tasks.jsonl: a write a crash cut off stays a line of its own.
           appendFileSync(file, `\n${JSON.stringify(run)}`);
           runs.push(run);
@@ -997,7 +1014,7 @@ async function main() {
   }
   if (command === 'report') {
     const lines = reportLines(report(benchLines(process.env), given, values.since === undefined ? undefined : sinceOf(values.since)));
-    console.log(lines.length > 1 ? lines.join('\n') : `no run in ${join(state(process.env), 'bench.jsonl')}${given === undefined ? '' : ` of the suite ${escaped(given)}`}${values.since === undefined ? '' : ` since ${escaped(values.since)}`}`);
+    console.log(lines.length > 1 ? lines.join('\n') : `no run in ${join(stateFolder(), 'bench.jsonl')}${given === undefined ? '' : ` of the suite ${escaped(given)}`}${values.since === undefined ? '' : ` since ${escaped(values.since)}`}`);
     return;
   }
   if (command === 'suggest') {

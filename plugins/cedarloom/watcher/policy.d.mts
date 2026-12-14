@@ -6,3 +6,7 @@ export const RATE_LIMIT: RegExp;
 export function escaped(text: string, to?: string | ((c: string) => string)): string;
 export function sh(cwd: string, cmd: string, args: string[], timeout?: number, env?: Record<string, string>): string;
 export function repoOf(url: string, env?: Record<string, string | undefined>): string;
+export function settings(output: string): [scope: string, key: string, value?: string][];
+export const OWN: string[];
+export function redacted(key: string): string;
+export function partialClone(found: [scope: string, key: string, value?: string][]): boolean;

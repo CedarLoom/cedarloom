@@ -10,7 +10,7 @@ import { isAbsolute } from 'node:path';
 import { resolve } from 'node:path';
 import { text } from 'node:stream/consumers';
 import { hookConfig } from '../hook-config.mts';
-import { gitProgram, program as onPath } from '../git-program.mts';
+import { gitProgram, program as onPath } from '../../core/git.mts';
 
 const SHELLS = new Set(['sh', 'bash', 'zsh', 'dash', 'ksh']);
 // Programs that run their words as a command line.

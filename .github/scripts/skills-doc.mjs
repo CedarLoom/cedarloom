@@ -73,7 +73,7 @@ if (isMain(import.meta.url)) {
   /** @type {[string, string, (page: string) => string][]} */
   const files = [
     ['docs/skills.md', 'the skill front matter', (page) => update(page, sources())],
-    ['site/static/schema/cedarloom.json', 'plugins/cedarloom/skills/workflow/cedarloom.schema.json', () => readFileSync(`${root}/plugins/cedarloom/skills/workflow/cedarloom.schema.json`, 'utf8')],
+    ['site/static/schema/cedarloom.json', 'plugins/cedarloom/core/cedarloom.schema.json', () => readFileSync(`${root}/plugins/cedarloom/core/cedarloom.schema.json`, 'utf8')],
   ];
   for (const [name, source, expected] of files) {
     const file = `${root}/${name}`;
@@ -90,12 +90,12 @@ if (isMain(import.meta.url)) {
     }
   }
   // The schema is written by hand: its features are checked, not written, in both modes.
-  const schema = 'plugins/cedarloom/skills/workflow/cedarloom.schema.json';
+  const schema = 'plugins/cedarloom/core/cedarloom.schema.json';
   // Imported here, so the site, which imports sources from this file, loads no loader; without a top-level await, which does not
   // parse once the site's loader (jiti) compiles this file to CommonJS. A rejection ends the process with status 1, as Node.js does.
-  void import('../../plugins/cedarloom/skills/workflow/config.mts').then(({ FEATURES }) => {
+  void import('../../plugins/cedarloom/core/config.mts').then(({ FEATURES }) => {
     for (const error of featureErrors(JSON.parse(readFileSync(`${root}/${schema}`, 'utf8')), FEATURES)) {
-      console.log(`::error::${schema}: ${error}, as FEATURES in skills/workflow/config.mts gives it`);
+      console.log(`::error::${schema}: ${error}, as FEATURES in core/config.mts gives it`);
       process.exitCode = 1;
     }
   });

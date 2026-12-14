@@ -2,9 +2,9 @@
 // command (subagents report to their session); while monitor.scripts is on, one line in sessions.jsonl of the state folder with the
 // session id and its repository, which the usage scan groups sessions by.
 import { appendFileSync, mkdirSync, readFileSync, realpathSync } from 'node:fs';
-import { homedir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { stateFolder } from '../core/state.mts';
 import { hookConfig } from './hook-config.mts';
 
 const loaded = await hookConfig('monitor');
@@ -21,8 +21,7 @@ const real = (path: string) => { try { return realpathSync(path); } catch { retu
 const agentFolder = typeof cwd === 'string' && isAbsolute(cwd) && real(cwd) !== real(fileURLToPath(new URL('..', import.meta.url)));
 const repo = monitor?.scripts && agentFolder && typeof session === 'string' && /^[\w.:@-]{1,100}$/.test(session) ? loaded.config?.usageRepo(cwd) : undefined;
 if (repo) {
-  const state = process.env['XDG_STATE_HOME'];
-  const dir = join(state && isAbsolute(state) ? state : join(homedir(), '.local', 'state'), 'cedarloom');
+  const dir = stateFolder();
   try {
     mkdirSync(dir, { recursive: true, mode: 0o700 });
     appendFileSync(join(dir, 'sessions.jsonl'), `${JSON.stringify({ session, repo, at: new Date().toISOString() })}\n`);

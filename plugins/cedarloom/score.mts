@@ -9,13 +9,14 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { appendFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
-import { isAbsolute, join, relative } from 'node:path';
+import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { gitProgram, program } from './hooks/git-program.mts';
+import { gitProgram, program } from './core/git.mts';
 import { agent, type Agent } from './providers/agent/contract.mts';
 import { scorerOf, type Scorer } from './lint.mts';
-import { originRepo, plainFile, projectFolder, resolveConfig, runGit, userFolder } from './skills/workflow/config.mts';
+import { originRepo, plainFile, projectFolder, resolveConfig, runGit, userFolder } from './core/config.mts';
+import { stateFolder } from './core/state.mts';
 import { read, since as sinceOf } from './watcher/tasks.mts';
 
 const SCORERS = fileURLToPath(new URL('scorers', import.meta.url));
@@ -44,7 +45,6 @@ type Env = Record<string, string | undefined>;
 type Block = { type?: unknown; text?: unknown; name?: unknown; id?: unknown; input?: Record<string, unknown>; tool_use_id?: unknown; is_error?: unknown; content?: unknown };
 type Line = { type?: unknown; isMeta?: unknown; cwd?: unknown; message?: { content?: unknown } } | null;
 
-const state = (env: Env) => join(env['XDG_STATE_HOME'] && isAbsolute(env['XDG_STATE_HOME']) ? env['XDG_STATE_HOME'] : join(env['HOME'] || homedir(), '.local', 'state'), 'cedarloom');
 const claudeDir = (env: Env) => env['CLAUDE_CONFIG_DIR'] || join(env['HOME'] || homedir(), '.claude');
 const cut = (text: string, max = PART) => (text.length > max ? `${text.slice(0, max)} [${text.length - max} more characters]` : text);
 const lineCount = (text: unknown) => (typeof text === 'string' && text ? text.split('\n').length - (text.endsWith('\n') ? 1 : 0) : 0);
@@ -239,7 +239,7 @@ export function score({ env = process.env, project = null, since, sessions = [],
     chosen.set(repo, picked);
     return picked;
   };
-  const file = join(state(env), 'scores.jsonl');
+  const file = join(stateFolder(env), 'scores.jsonl');
   const key = (run: { job: string | null; sessions: string[] }, scorer: string) => `${run.job ?? run.sessions.join(' ')}\0${scorer}`;
   const done = new Set<string>();
   try {
@@ -247,7 +247,7 @@ export function score({ env = process.env, project = null, since, sessions = [],
       try { const row = JSON.parse(line) as Row; done.add(key(row, row.scorer)); } catch { /* a line a crash cut off */ }
     }
   } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; }
-  const ended = read(join(state(env), 'watcher', 'tasks.jsonl')).flatMap((e) => (e.event === 'ended' && WORKERS.includes(e.kind) ? [e] : []));
+  const ended = read(join(stateFolder(env), 'watcher', 'tasks.jsonl')).flatMap((e) => (e.event === 'ended' && WORKERS.includes(e.kind) ? [e] : []));
   const runs: (Run & { chain: string | null })[] = sessions.length
     ? (on(null) ? sessions : []).map((s) => {
       const transcript = s.endsWith('.jsonl') ? readFileSync(s, 'utf8') : SESSION.test(s) ? transcriptOf(env, s) : undefined;
@@ -279,7 +279,7 @@ export function score({ env = process.env, project = null, since, sessions = [],
       let graded;
       try { graded = verdict(judge(c, prompt(scorer, transcript)), scorer); } catch (e) { log(`${run.job ?? run.sessions.join(' ')}: ${scorer.name} not graded: ${(e as Error).message.split('\n')[0]}`); continue; }
       const row: Row = { at: now().toISOString(), scorer: scorer.name, ...graded, passed: graded.score >= scorer.passingScore, repo: run.repo, issue: run.issue, pr: run.pr, job: run.job, sessions: run.sessions, judge: c };
-      mkdirSync(state(env), { recursive: true, mode: 0o700 });
+      mkdirSync(stateFolder(env), { recursive: true, mode: 0o700 });
       // Each row after a line break, as tasks.jsonl: a write a crash cut off stays a line of its own.
       appendFileSync(file, `\n${JSON.stringify(row)}`);
       rows.push(row);
@@ -292,7 +292,7 @@ export function score({ env = process.env, project = null, since, sessions = [],
 // newest first. A line a crash cut off is left out.
 export function scoreReport({ env = process.env, since, until }: { env?: Env; since: string; until: string }) {
   let text = '';
-  try { text = readFileSync(join(state(env), 'scores.jsonl'), 'utf8'); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; }
+  try { text = readFileSync(join(stateFolder(env), 'scores.jsonl'), 'utf8'); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; }
   const rows = text.split('\n').flatMap((line): Row[] => {
     try {
       const row = JSON.parse(line) as Row | null;

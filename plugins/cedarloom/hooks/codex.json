@@ -10,7 +10,7 @@
           },
           {
             "type": "command",
-            "command": "node \"$PLUGIN_ROOT/skills/workflow/config.mts\" . --hook --agent codex",
+            "command": "node \"$PLUGIN_ROOT/core/config.mts\" . --hook --agent codex",
             "additionalContextLimit": 4000
           }
         ]

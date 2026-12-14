@@ -7,7 +7,8 @@ import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { parseArgs } from 'node:util';
 import { accountHash } from './account.mts';
-import { hookSettings, USAGE_REPO, usageRepo } from './skills/workflow/config.mts';
+import { hookSettings, USAGE_REPO, usageRepo } from './core/config.mts';
+import { stateFolder } from './core/state.mts';
 
 const HELP = `Usage scan: counts what your agents used, from the session transcripts of Claude Code in \${CLAUDE_CONFIG_DIR:-~/.claude}/projects,
 Codex in \${CODEX_HOME:-~/.codex}/sessions and Antigravity in ~/.gemini/antigravity-cli.
@@ -476,9 +477,8 @@ async function scan(args: string[], scores: boolean) {
 // The repository of each session the SessionStart hook recorded in sessions.jsonl of the state folder; the last line of a session wins,
 // and a line whose session or repository is no name is skipped.
 async function sessionRepos() {
-  const state = process.env['XDG_STATE_HOME'];
   const repos = new Map<string, string>();
-  for await (const text of lines(join(state && isAbsolute(state) ? state : join(homedir(), '.local', 'state'), 'cedarloom', 'sessions.jsonl'))) {
+  for await (const text of lines(join(stateFolder(), 'sessions.jsonl'))) {
     const line = parsed(text) as { session?: unknown; repo?: unknown } | undefined;
     if (typeof line?.session === 'string' && NAME.test(line.session) && typeof line.repo === 'string' && USAGE_REPO.test(line.repo)) repos.set(line.session, line.repo.toLowerCase());
   }

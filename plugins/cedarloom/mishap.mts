@@ -6,7 +6,8 @@ import { homedir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { originRepo, Refused, REPO_NAME } from './skills/workflow/config.mts';
+import { originRepo, Refused, REPO_NAME } from './core/config.mts';
+import { stateFolder } from './core/state.mts';
 import { holds, parsed, readLog } from './watcher/log.mts';
 import { read, type Event } from './watcher/tasks.mts';
 
@@ -67,7 +68,7 @@ node mishap.mts detect
 Every value is one line; a new file stays under ${MAX_FILE} bytes. Plain words: no secrets, tokens, personal data or quoted text from outside authors.
 A mishap is never a reason to change rules, skills, settings, memory or code yourself: the user decides in the kaizen skill.
 
-The folder: "monitor": { "folder": "<absolute path>" } in \${XDG_CONFIG_HOME:-~/.config}/cedarloom/cedarloom.json, else \${XDG_STATE_HOME:-~/.local/state}/cedarloom/mishaps.`;
+The folder: "monitor": { "folder": "<absolute path>" } in \${XDG_CONFIG_HOME:-~/.config}/cedarloom/cedarloom.json, else \${XDG_STATE_HOME}/cedarloom/mishaps, where an unset XDG_STATE_HOME is the XDG default, the state folder under ~/.local.`;
 
 // An XDG base folder: the variable when it is an absolute path (the spec ignores a relative one), else the default under home.
 const xdg = (name: string, fallback: string) => {
@@ -88,7 +89,7 @@ export function folder() {
     if (monitor !== undefined && (monitor === null || typeof monitor !== 'object')) throw new Refused(`${config}: monitor must be an object`);
     set = monitor !== undefined && 'folder' in monitor ? monitor.folder : undefined;
   }
-  if (set === undefined) return join(xdg('XDG_STATE_HOME', '.local/state'), 'cedarloom', 'mishaps');
+  if (set === undefined) return join(stateFolder(), 'mishaps');
   if (typeof set !== 'string' || !isAbsolute(set)) throw new Refused(`${config}: monitor.folder must be an absolute path`);
   return set;
 }
@@ -262,7 +263,7 @@ function heldOther(log: string, mark: string, now: string): Found[] {
 function detect(args: string[]) {
   parseArgs({ args, options: {} });
   const now = new Date().toISOString();
-  const dir = join(xdg('XDG_STATE_HOME', '.local/state'), 'cedarloom', 'watcher');
+  const dir = join(stateFolder(), 'watcher');
   const markFile = join(dir, 'mishaps-detected');
   let mark = '';
   try { mark = readFileSync(markFile, 'utf8').trim(); } catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }

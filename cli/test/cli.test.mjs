@@ -1112,8 +1112,8 @@ test('cli: update keeps the watcher on a refused config, and names the refused k
   const { home, cli } = setup('{}\n');
   // The new version: a loader that refuses the config.
   const folder = join(home, 'new-version');
-  mkdirSync(join(folder, 'skills', 'workflow'), { recursive: true });
-  writeFileSync(join(folder, 'skills', 'workflow', 'config.mts'), 'console.error("cedarloom.json: ownerAsk: takes only \\"bypass\\"");\nprocess.exit(1);\n');
+  mkdirSync(join(folder, 'core'), { recursive: true });
+  writeFileSync(join(folder, 'core', 'config.mts'), 'console.error("cedarloom.json: ownerAsk: takes only \\"bypass\\"");\nprocess.exit(1);\n');
   const { bin } = updatingClaude(home, folder);
   const run = cli.env({ PATH: `${bin}:/usr/bin:/bin` });
   const state = join(home, 'state', 'cedarloom', 'watcher');

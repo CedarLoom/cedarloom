@@ -12,9 +12,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { gitProgram, program } from '../../hooks/git-program.mts';
+import { gitProgram, program } from '../../core/git.mts';
 import { AGENTS, type Agent } from '../../providers/agent/contract.mts';
-import { commandLabel, defaultModel, described, gitEnv, pickReviewer, Refused, resolveConfig, type Reviewer } from './config.mts';
+import { commandLabel, defaultModel, described, gitEnv, pickReviewer, Refused, resolveConfig, type Reviewer } from '../../core/config.mts';
 
 const USAGE = 'usage: node review.mts run <base> <brief file> [--agent claude|codex|antigravity|opencode]';
 

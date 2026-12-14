@@ -1,6 +1,6 @@
 # Reviewers
 
-The configured reviewers are on the SessionStart model line, and with their run lines under Config facts in a worker's brief. Without either: `node <this skill's folder>/config.mts . --get models.review`.
+The configured reviewers are on the SessionStart model line, and with their run lines under Config facts in a worker's brief. Without either: `node <this skill's folder>/../../core/config.mts . --get models.review`.
 
 1. **Brief.** Each reviewer gets the same brief: the task, its acceptance rows where it has them, the rules (`AGENTS.md`), the diff range, the repository's path and the findings format below.
 2. **Run each.** Independent reviewers run in parallel; in a headless session, as foreground subagents started in one turn.
