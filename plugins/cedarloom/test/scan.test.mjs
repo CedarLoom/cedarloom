@@ -99,7 +99,7 @@ test('scan: counts tools, skills, subagents, errors and tokens per host, project
 test('scan: the output holds only allowlisted keys and none of the prompt, thinking, tool input or output text or paths in the transcripts', () => {
   const { stdout } = scan();
   assert.doesNotMatch(stdout, /MARKER|\/home\//);
-  const allowed = ['schema_version', 'since', 'files', 'sessions', 'skipped_lines', 'usage', 'tokens', 'host', 'project', 'repo', 'session', 'day', 'kind', 'name', 'count', 'errors', 'repeats', 'ci_wait_ms', 'model', 'account', 'subagent', 'reviewer', 'input_tokens', 'output_tokens', 'cache_creation_input_tokens', 'cache_read_input_tokens'];
+  const allowed = ['schema_version', 'since', 'files', 'sessions', 'skipped_lines', 'usage', 'tokens', 'host', 'project', 'repo', 'session', 'day', 'kind', 'name', 'count', 'errors', 'repeats', 'ci_waits', 'model', 'account', 'subagent', 'reviewer', 'input_tokens', 'output_tokens', 'cache_creation_input_tokens', 'cache_read_input_tokens'];
   const keys = (value) => (Array.isArray(value) ? value.flatMap(keys) : value && typeof value === 'object' ? Object.entries(value).flatMap(([k, v]) => [k, ...keys(v)]) : []);
   assert.deepEqual([...new Set(keys(JSON.parse(stdout)))].filter((k) => !allowed.includes(k)), []);
 });
@@ -197,7 +197,7 @@ test('scan: --temp keeps the sessions below the temporary folder as reviewer row
   assert.deepEqual(JSON.parse(r.stdout).tokens.map((t) => `${t.host} ${t.session} ${t.subagent} ${t.reviewer} ${t.input_tokens}`), ['claude s1 false false 10', 'claude s2 false true 20', 'claude s2 true true 5', 'claude s5 true true 9', 'codex c1 false true 30']);
 });
 
-test('scan ci wait: a foreground call that watches CI counts from its call to its result, a running one up to the scan; a background call and a subagent\'s count none', () => {
+test('scan ci wait: a foreground call that watches CI counts from its call to its result, a running one up to the scan; a background call or command, a quoted mention and a subagent\'s call count none', () => {
   const root = mkdtempSync(join(tmpdir(), 'scan-ci-'));
   const folder = join(root, 'claude', 'projects', '-w-job-c');
   mkdirSync(join(folder, 's1', 'subagents'), { recursive: true });
@@ -209,6 +209,8 @@ test('scan ci wait: a foreground call that watches CI counts from its call to it
     call('t2', '2026-12-02T08:10:00.000Z', "node '/p/skills/workflow/wait-checks.mts' 5 -R o/r", false), result('t2', '2026-12-02T08:12:30.000Z'),
     call('t3', '2026-12-02T08:20:00.000Z', 'gh run watch 7 --exit-status', true), result('t3', '2026-12-02T08:20:01.000Z'),
     call('t4', '2026-12-02T08:30:00.000Z', 'npm test', false), result('t4', '2026-12-02T08:40:00.000Z'),
+    call('t7', '2026-12-02T08:41:00.000Z', "printf '%s\\n' 'gh run watch 7'; sleep 60", false), result('t7', '2026-12-02T08:42:00.000Z'),
+    call('t8', '2026-12-02T08:43:00.000Z', 'gh run watch 7 & npm test', false), result('t8', '2026-12-02T08:44:00.000Z'),
   ]);
   write(join(folder, 's1', 'subagents', 'agent-1.jsonl'), [call('t5', '2026-12-02T09:00:00.000Z', 'gh run watch 8', false), result('t5', '2026-12-02T09:05:00.000Z')]);
   const started = new Date(Date.now() - 60_000);
@@ -218,8 +220,9 @@ test('scan ci wait: a foreground call that watches CI counts from its call to it
   const after = Date.now();
   assert.equal(r.status, 0, r.stderr);
   const usage = JSON.parse(r.stdout).usage;
-  assert.deepEqual(usage.filter((u) => u.session === 's1').map((u) => `${u.day} ${u.name} ${u.count} ${u.ci_wait_ms}`), ['2026-12-02 Bash 5 330000']);
-  const running = usage.find((u) => u.session === 's2').ci_wait_ms;
-  assert.ok(running >= before - started.getTime() && running <= after - started.getTime(), String(running));
+  assert.deepEqual(usage.filter((u) => u.session === 's1').map((u) => [u.day, u.name, u.count, u.ci_waits]), [['2026-12-02', 'Bash', 7, [['2026-12-02T08:00:00.000Z', '2026-12-02T08:03:00.000Z'], ['2026-12-02T08:10:00.000Z', '2026-12-02T08:12:30.000Z']]]]);
+  const [[from, to]] = usage.find((u) => u.session === 's2').ci_waits;
+  assert.equal(from, started.toISOString());
+  assert.ok(Date.parse(to) >= before && Date.parse(to) <= after, to);
   assert.doesNotMatch(r.stdout, /MARKER|gh |watch/);
 });

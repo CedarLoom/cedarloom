@@ -39,7 +39,7 @@ import { filesOf, inAreas, paths, pick, priority, PRIORITIES, tier, workerBrief,
 import { runsOf, supervise, took } from './supervisor.mts';
 import { applied, capOf, keysOf, next as nextCap, overrides, parse as parseCaps, VALUE, type Cap, type Caps } from './caps.mts';
 import { CAPS as DEFAULT_CAPS, capsOf, measure as usageOf, NAMES, onOf, type Metric, type Metrics } from './metrics.mts';
-import { closing, read as readTasks, since as sinceOf, tokensOf, within, type Calls, type Event, type Outcome, type Reason, type Tokens, type WaitCause } from './tasks.mts';
+import { closing, read as readTasks, since as sinceOf, tokensOf, within, type Calls, type Event, type Interval, type Outcome, type Reason, type Tokens, type WaitCause } from './tasks.mts';
 import { claudeModels, keptOf, leftover, nextRun, withModels, type Kind as LeftoverKind } from './leftover.mts';
 import { userSuite, withModel, type Suite } from '../bench.mts';
 import { judgeOf } from '../score.mts';
@@ -255,28 +255,21 @@ const SCAN = fileURLToPath(new URL('../scan.mts', import.meta.url));
 // The tokens of job's sessions per host, model and account, the ids of those sessions and their failed and repeated tool calls (null
 // with features.scores off), as the usage scan reads them from the transcripts of its worktree since it started, on its host where the
 // watcher started it, and the tokens of the external reviewers below its temporary folder, on any host, as reviewer rows; all unreadable, said with why (say, the log by default), where its status named no worktree, the scan refuses (monitor.scripts off, say) or finds
-// no session: unreadable, not a job that spent nothing. ci: the milliseconds its sessions watched CI in a foreground call since its run's
-// start, null where unreadable.
-export function spent(job: Pick<Job, 'repo' | 'job' | 'started' | 'begun' | 'host' | 'worktree' | 'temp'>, say: (line: string, level: Level) => void = log): { tokens: Tokens[] | 'unreadable'; sessions: string[] | 'unreadable'; calls: Calls | 'unreadable' | null; ci: number | null } {
+// no session: unreadable, not a job that spent nothing. ci: the foreground calls of its sessions that watched CI since its run's start,
+// each from its call to its result (or the scan), null where unreadable.
+export function spent(job: Pick<Job, 'repo' | 'job' | 'started' | 'begun' | 'host' | 'worktree' | 'temp'>, say: (line: string, level: Level) => void = log): { tokens: Tokens[] | 'unreadable'; sessions: string[] | 'unreadable'; calls: Calls | 'unreadable' | null; ci: Interval[] | null } {
   const none = (why: string) => { say(`${job.repo}: job ${job.job}: tokens not read: ${why}`, 'warn'); return { tokens: 'unreadable' as const, sessions: 'unreadable' as const, calls: 'unreadable' as const, ci: null }; };
   if (!job.worktree) return none('its status named no worktree');
-  type Scan = { usage: { session: string; kind: string; errors: number; repeats?: number; ci_wait_ms?: number; reviewer: boolean }[]; tokens: (Tokens & { session: string })[] };
-  const read = (since: string) => JSON.parse(exec(process.execPath, [SCAN, '--json', '--since', since, ...(job.host ? ['--host', job.host] : []), '--worktree', job.worktree!, ...(job.temp ? ['--temp', job.temp] : [])])) as Scan;
-  // The worker's tool rows of a scan: a reviewer's are not the worker's.
-  const toolsOf = (s: Scan) => s.usage.filter((r) => r.kind === 'tool' && !r.reviewer);
-  let scan: Scan;
-  // A continued run's CI watch counts from its own start: where it kept the worktree, the scan since the job's start holds the run's before it.
-  let ci: number;
-  try {
-    scan = read(job.started);
-    ci = toolsOf(job.begun === undefined ? scan : read(job.begun)).reduce((s, r) => s + (r.ci_wait_ms ?? 0), 0);
-  } catch (e) { return none(message(e)); }
+  let scan: { usage: { session: string; kind: string; errors: number; repeats?: number; ci_waits?: [string, string][]; reviewer: boolean }[]; tokens: (Tokens & { session: string })[] };
+  try { scan = JSON.parse(exec(process.execPath, [SCAN, '--json', '--since', job.started, ...(job.host ? ['--host', job.host] : []), '--worktree', job.worktree, ...(job.temp ? ['--temp', job.temp] : [])])); } catch (e) { return none(message(e)); }
   // A session can have tool rows and no token row: an interrupted turn's <synthetic> model used no tokens. A reviewer's sessions and
   // tool calls are not the worker's.
   const sessions = [...new Set([...scan.tokens, ...scan.usage].filter((r) => !r.reviewer).map((r) => r.session))];
   if (!sessions.length) return none('no session found in its worktree since its start');
-  const tools = toolsOf(scan);
+  const tools = scan.usage.filter((r) => r.kind === 'tool' && !r.reviewer);
   const calls = hookSettings().features.scores ? { failed: tools.reduce((s, r) => s + r.errors, 0), repeated: tools.reduce((s, r) => s + (r.repeats ?? 0), 0) } : null;
+  // A continued run's CI watch counts from its own start: where it kept the worktree, the scan also holds the run's before it.
+  const ci = tools.flatMap((r) => r.ci_waits ?? []).filter(([from]) => Date.parse(from) >= runStart(job)).map(([from, to]) => ({ from, to }));
   return { tokens: tokensOf(scan.tokens), sessions, calls, ci };
 }
 // A runtime, model or effort name as stored; one given as a path is stored as other.
@@ -299,8 +292,9 @@ function ended(job: Job, outcome: Exclude<Outcome, 'merged' | 'closed'> | null, 
   const at = new Date().toISOString();
   const exitAt = exitOf(job);
   const { ci, ...used } = spent(job);
-  if (ci !== null) ciWaited(job, ci, Date.parse(exitAt ?? at));
-  const event: Event = { event: 'ended', at, repo: job.repo, issue: job.issue ?? null, pr: job.pr ?? null, job: job.job, kind: kindOf(job), start: job.started, exitAt, ...timesOf(job, Date.parse(exitAt ?? at)), outcome, runtime: named(job.runtime), host: job.host ?? null, model: job.model === undefined ? null : named(job.model), effort: job.effort === undefined ? null : named(job.effort), ...used, ...(job.first === undefined ? {} : { first: job.first }), ...(job.overridden ? { overridden: true } : {}), ...(job.waitedOut ? { waitedOut: true } : {}), ...(reason ? { reason } : {}), ...(job.version === undefined ? {} : { version: job.version }) };
+  if (ci !== null) ciWaited(job, ci);
+  const end = Date.parse(exitAt ?? at);
+  const event: Event = { event: 'ended', at, repo: job.repo, issue: job.issue ?? null, pr: job.pr ?? null, job: job.job, kind: kindOf(job), start: job.started, exitAt, ...timesOf(job, end), ownerWaits: ownerWaits(job, end), outcome, runtime: named(job.runtime), host: job.host ?? null, model: job.model === undefined ? null : named(job.model), effort: job.effort === undefined ? null : named(job.effort), ...used, ...(job.first === undefined ? {} : { first: job.first }), ...(job.overridden ? { overridden: true } : {}), ...(job.waitedOut ? { waitedOut: true } : {}), ...(reason ? { reason } : {}), ...(job.version === undefined ? {} : { version: job.version }) };
   if (strict) task(event);
   else try { task(event); } catch (e) { log(`${job.repo}: job ${job.job}: task event ended not written: ${message(e)}`, 'error'); return; }
   job.outcome = true;
@@ -2386,13 +2380,21 @@ const runStart = (job: Pick<Job, 'started' | 'begun'>) => Date.parse(job.begun ?
 // The active time of job's run at end, in milliseconds: from its run's start to end, less its waits.
 const activeOf = (job: Pick<Job, 'started' | 'begun' | 'waited'>, end: number) => Math.max(0, end - runStart(job) - within(job.waited ?? [], runStart(job), end));
 // The active time and the waits per cause of job's run at end, in whole minutes, as its ended event, list and overview carry them. Its
-// limit wait is the one a continued run continued from, which ends at its start (the run that stopped at its usage limit ended before
-// it), and one that lasts while it waits to continue.
+// limit waits are the one a continued run continued from, which ends at its start (the run that stopped at its usage limit ended before
+// it), and its own: one that lasts while it waits to continue, or that its stop ended, after its exit (end).
 export function timesOf(job: Pick<Job, 'started' | 'begun' | 'waited'>, end: number): { active: number; waits: Record<WaitCause, number> } {
   const minutes = (ms: number) => Math.round(ms / 60_000);
-  const of = (c: WaitCause) => (job.waited ?? []).filter((w) => w.cause === c && (c !== 'limit' || w.to === undefined || (job.begun !== undefined && Date.parse(w.to) === runStart(job))));
-  return { active: minutes(activeOf(job, end)), waits: Object.fromEntries(CAUSES.map((c) => [c, minutes(within(of(c), c === 'limit' ? 0 : runStart(job), end))])) as Record<WaitCause, number> };
+  const of = (c: WaitCause) => (job.waited ?? []).filter((w) => w.cause === c && (c !== 'limit' || w.to === undefined || Date.parse(w.to) >= runStart(job)));
+  const limits = of('limit');
+  const limit = within(limits, 0, Math.max(end, ...limits.flatMap((w) => (w.to === undefined ? [] : [Date.parse(w.to)]))));
+  return { active: minutes(activeOf(job, end)), waits: Object.fromEntries(CAUSES.map((c) => [c, minutes(c === 'limit' ? limit : within(of(c), runStart(job), end))])) as Record<WaitCause, number> };
 }
+// The owner waits of job's run up to end, each within its run's start and end, as its ended event carries them.
+export const ownerWaits = (job: Pick<Job, 'started' | 'begun' | 'waited'>, end: number): Interval[] => (job.waited ?? []).flatMap((w) => {
+  const from = Math.max(Date.parse(w.from), runStart(job));
+  const to = Math.min(w.to === undefined ? end : Date.parse(w.to), end);
+  return w.cause === 'owner' && to > from ? [{ from: new Date(from).toISOString(), to: new Date(to).toISOString() }] : [];
+});
 const waitsOn = (job: Pick<Job, 'waited'>, cause: WaitCause) => job.waited?.some((w) => w.cause === cause && w.to === undefined) ?? false;
 // Opens a wait of cause at at, unless one lasts.
 function wait(job: Job, cause: WaitCause, at: number) {
@@ -2421,11 +2423,9 @@ function setAside(job: Job, jobs: Job[], hours: number) {
   writeJson(JOBS, jobs);
   log(`${at}: worker ${job.job} set aside after ${hours} hours of waits (caps.waits); its worktree and branch stay, its slots are free`);
 }
-// The CI watch of job's sessions the usage scan read at at (total: in milliseconds since its run's start, spent()): the part its run's ci
-// waits do not hold yet becomes a ci wait that ends at at, as the scan read no times.
-export function ciWaited(job: Pick<Job, 'started' | 'begun' | 'waited'>, total: number, at: number) {
-  const held = (job.waited ?? []).reduce((s, w) => s + (w.cause === 'ci' && Date.parse(w.to!) > runStart(job) ? Date.parse(w.to!) - Date.parse(w.from) : 0), 0);
-  if (total > held) (job.waited ??= []).push({ cause: 'ci', from: new Date(at - (total - held)).toISOString(), to: new Date(at).toISOString() });
+// The CI watch of job's run the usage scan read (spent()): its calls become the run's ci waits, in place of those an earlier read gave.
+export function ciWaited(job: Pick<Job, 'started' | 'begun' | 'waited'>, watches: Interval[]) {
+  job.waited = [...(job.waited ?? []).filter((w) => w.cause !== 'ci' || Date.parse(w.from) < runStart(job)), ...watches.map((w) => ({ cause: 'ci' as const, ...w }))];
 }
 // What the poll at now read of job: needs-you opens its owner wait, any other status ends it.
 export function polledStatus(job: Job, status: Status['status'], now: number) {
@@ -2482,7 +2482,7 @@ export function limitsBlock(job: Pick<Job, 'schedule' | 'followUp' | 'conflict' 
 // answer at the last poll, one that ended and one with no transcript found (written null) never stall.
 export function stalled(job: Pick<Job, 'schedule' | 'handled' | 'stopped' | 'outOfTime' | 'ended' | 'started' | 'begun' | 'waited'>, now: number, written: number | null, watching: number): boolean {
   if (written === null || job.handled || job.stopped || job.outOfTime || job.ended || waitsOn(job, 'owner') || job.schedule !== undefined) return false;
-  // A ci wait ends where the scan read it, not where its call did: a long CI watch stalls as before.
+  // The ci wait of a CI watch that still runs ends at the scan's read: a long CI watch stalls as before.
   return now - Math.max(written, runStart(job), ...(job.waited ?? []).map((w) => (w.to === undefined || w.cause === 'ci' ? 0 : Date.parse(w.to))), watching) >= STALL_MINUTES * 60_000;
 }
 
@@ -2733,8 +2733,12 @@ export function cycle(memory: Memory) {
       // Past its minutes cap (its active time), a worker is stopped as one out of time, also when its status cannot be read.
       const owner = capOf(caps, job, jobs);
       const cap = applied(owner, job.caps ?? {}, on);
-      const timed = !job.stopped && !job.outOfTime && !job.ended && cap.minutes !== undefined && timesOf(job, now).active > cap.minutes;
-      const overdue = quiet || timed || late(job, now, cfg.scheduleHours);
+      const over = () => !job.stopped && !job.outOfTime && !job.ended && cap.minutes !== undefined && timesOf(job, now).active > cap.minutes;
+      const due = quiet || late(job, now, cfg.scheduleHours);
+      let timed = over();
+      let overdue = due || timed;
+      // Its status unread: a job overdue stops as running.
+      let unread = false;
       let s: Status;
       try { s = adapter(job.runtime, 'status', job.job) as Status; } catch (e) {
         // A clean-up removed its job folder: it ends as failed by its usual end below, holds no slot and leaves jobs.json once handled.
@@ -2745,6 +2749,7 @@ export function cycle(memory: Memory) {
           if (!overdue) throw e;
           log(`${job.repo}: ${what} ${job.job}: status not read: ${message(e)}`, 'warn');
           s = { status: 'running', result: null };
+          unread = true;
         }
       }
       if (s.worktree) job.worktree = s.worktree;
@@ -2758,11 +2763,16 @@ export function cycle(memory: Memory) {
       // A running worker's usage of each metric switched on, for list; it is capped once one passes its cap in force. Unreadable tokens
       // never do, and keep the last usage read; minutes is its active time. The owner's cap marks only a job it applies to while it runs.
       if (s.status === 'running' && overrides(owner, on)) job.overridden = true;
-      if (!overdue && s.status === 'running' && !job.stopped) {
+      if (!due && !unread && s.status === 'running' && !job.stopped) {
         // Logged only where a token cap is in force: a read on each poll of an uncapped job would fill the log. Read with every metric
-        // off too, for the ci wait that active time, and so minutes, leaves out.
+        // off too, for the ci wait that active time, and so minutes, leaves out: past its minutes cap only by the active time before
+        // this read, it runs on. Unread, the stop stands.
         const { tokens, ci } = spent(job, Object.keys(cap).some((m) => m !== 'minutes') ? log : () => {});
-        if (ci !== null) ciWaited(job, ci, now);
+        if (ci !== null) {
+          ciWaited(job, ci);
+          timed = over();
+          overdue = timed;
+        }
         const all = Array.isArray(tokens) ? usageOf(tokens) : null;
         if (on.length) job.used = Object.fromEntries(on.flatMap((m) => {
           const n = m === 'minutes' ? timesOf(job, now).active : all ? all[m] : job.used?.[m];

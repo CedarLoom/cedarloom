@@ -104,25 +104,31 @@ test('watcher: job waits: polls that read needs-you, a sleep and a restart recor
   assert.equal(unwatched(steady, [kept], at('13:05:00'), 4 * MIN), false);
 });
 
-test('watcher: job ci wait: the CI watch the scan reads grows the job\'s ci wait by what it had not recorded, and active time leaves it out, overlaps once', () => {
+test('watcher: job ci wait: the CI watch calls the scan reads, at their own times, are the job\'s ci waits, and active time leaves them out, overlaps once', () => {
   const job = { job: 'a', repo: 'o/r', pr: 7, followUp: true, branch: 'feat/7-x', started };
-  ciWaited(job, 10 * MIN, at('10:30:00'));
-  ciWaited(job, 10 * MIN, at('10:40:00'));
-  // The computer slept from 10:50 to 11:00, while the worker watched CI.
+  // It watched CI from 10:00 to 10:04, then waited on the owner from 10:05 to 10:10; the poll at 10:10 read the watch.
+  polledStatus(job, 'needs-you', at('10:05:00'));
+  polledStatus(job, 'running', at('10:10:00'));
+  ciWaited(job, [{ from: iso('10:00:00'), to: iso('10:04:00') }]);
+  assert.deepEqual(timesOf(job, at('10:10:00')), { active: 1, waits: { owner: 5, limit: 0, unwatched: 0, ci: 4 } });
+  // A watch from 10:40 still runs at the read at 10:55; the computer slept from 10:50 to 11:00; the read at 11:05 finds it ended at 11:00.
+  ciWaited(job, [{ from: iso('10:00:00'), to: iso('10:04:00') }, { from: iso('10:40:00'), to: iso('10:55:00') }]);
   job.waited.push({ cause: 'unwatched', from: iso('10:50:00'), to: iso('11:00:00') });
-  ciWaited(job, 25 * MIN, at('11:00:00'));
-  assert.deepEqual(job.waited.filter((w) => w.cause === 'ci'), [{ cause: 'ci', from: iso('10:20:00.000'), to: iso('10:30:00.000') }, { cause: 'ci', from: iso('10:45:00.000'), to: iso('11:00:00.000') }]);
-  assert.deepEqual(timesOf(job, at('11:00:00')), { active: 35, waits: { owner: 0, limit: 0, unwatched: 10, ci: 25 } });
+  ciWaited(job, [{ from: iso('10:00:00'), to: iso('10:04:00') }, { from: iso('10:40:00'), to: iso('11:00:00') }]);
+  assert.deepEqual(job.waited.filter((w) => w.cause === 'ci').map((w) => [w.from, w.to]), [[iso('10:00:00'), iso('10:04:00')], [iso('10:40:00'), iso('11:00:00')]]);
+  assert.deepEqual(timesOf(job, at('11:05:00')), { active: 36, waits: { owner: 5, limit: 0, unwatched: 10, ci: 24 } });
 });
 
 test('watcher: continued waits: a continued run\'s waits carry the limit wait it continued from, and its ci wait counts its own CI watch', () => {
   // It continued at 11:00 after a usage limit from 10:30, in a new worktree; the run before it watched CI from 10:10 to 10:20.
   const job = { job: 'b', first: 'a', repo: 'o/r', pr: 7, followUp: true, branch: 'feat/7-x', started, begun: iso('11:00:00'), waited: [{ cause: 'ci', from: iso('10:10:00'), to: iso('10:20:00') }, { cause: 'limit', from: iso('10:30:00'), to: iso('11:00:00') }] };
-  ciWaited(job, 8 * MIN, at('11:30:00'));
+  ciWaited(job, [{ from: iso('11:22:00'), to: iso('11:30:00') }]);
   assert.deepEqual(timesOf(job, at('12:00:00')), { active: 52, waits: { owner: 0, limit: 30, unwatched: 0, ci: 8 } });
-  // At its own usage limit at 12:00 it waits to continue: list shows that wait as it lasts.
+  // At its own usage limit at 12:00 it waits to continue: list shows that wait as it lasts, and its stop at 13:00 keeps it, past its exit at 12:00.
   job.waited.push({ cause: 'limit', from: iso('12:00:00') });
   assert.deepEqual(timesOf(job, at('12:20:00')).waits.limit, 50);
+  job.waited.at(-1).to = iso('13:00:00');
+  assert.deepEqual(timesOf(job, at('12:00:00')).waits.limit, 90);
 });
 
 test('watcher: late counts active time: a scheduled run is out of time after scheduleHours of it, a worker never; an answer, a usage limit or a sleep does not count, a continued run counts from its own start', () => {
@@ -275,6 +281,16 @@ test('watcher: time cap stop: a build past its active minutes stops as capped wi
   assert.deepEqual([first.jobs[0].outOfTime, first.jobs[0].used.minutes, first.calls], [undefined, 60, ['status u1']]);
   // 100 minutes since its start, 20 of them waiting for an answer: 80 active minutes, under its 90.
   assert.equal(poll([{ ...under, started: minutesAgo(100), waited: [{ cause: 'owner', from: minutesAgo(50), to: minutesAgo(30) }] }]).jobs[0].outOfTime, undefined);
+  // 100 minutes since its start, 20 of them in a CI watch this poll reads first: 80 active minutes, it runs on.
+  const cwd = join(root, 'w', 'u2');
+  const folder = join(root, 'claude', 'projects', cwd.replace(/[^a-zA-Z0-9]/g, '-'));
+  mkdirSync(folder, { recursive: true });
+  writeFileSync(join(folder, 's-u2.jsonl'), [
+    { cwd, timestamp: minutesAgo(30), type: 'assistant', message: { content: [{ type: 'tool_use', id: 'w1', name: 'Bash', input: { command: 'gh run watch 7' } }] } },
+    { cwd, timestamp: minutesAgo(10), type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'w1', content: 'ok' }] } },
+  ].map((l) => `${JSON.stringify(l)}\n`).join(''));
+  const watched = poll([{ ...under, job: 'u2', started: minutesAgo(100) }]).jobs[0];
+  assert.deepEqual([watched.outOfTime, watched.used.minutes], [undefined, 80]);
   const { path, head } = worktree('c1');
   const { jobs, calls } = poll([{ ...under, job: 'c1', issue: 2, branch: 'feat/2-x', started: minutesAgo(91) }]);
   assert.deepEqual([jobs[0].capped, jobs[0].handled, calls.filter((c) => !c.startsWith('status'))], [{ metric: 'minutes', cap: 90 }, true, ['stop c1']]);

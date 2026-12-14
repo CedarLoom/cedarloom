@@ -71,8 +71,8 @@ test('tasks: one record per task from its queue to its merge, a pull request\'s 
     },
     counts: { ciRed: 1, ciGreen: 1, findings: { blocking: 1, important: 1, minor: 1 }, followUps: 1, conflicts: 0, questions: 1 },
     jobs: [
-      { job: 'b1', kind: 'build', start: t('10:00'), end: t('11:00'), outcome: null, runtime: 'plain', host: null, effort: null, version: null, tokens, reason: null, waits: null },
-      { job: 'f1', kind: 'follow-up', start: t('12:30'), end: t('13:00'), outcome: null, runtime: 'plain', host: 'codex', effort: null, version: null, tokens: null, reason: null, waits: null },
+      { job: 'b1', kind: 'build', start: t('10:00'), end: t('11:00'), outcome: null, runtime: 'plain', host: null, effort: null, version: null, tokens, reason: null, waits: null, ownerWaits: [] },
+      { job: 'f1', kind: 'follow-up', start: t('12:30'), end: t('13:00'), outcome: null, runtime: 'plain', host: 'codex', effort: null, version: null, tokens: null, reason: null, waits: null, ownerWaits: [] },
     ],
     // Merged 40, first CI red 0 of 10, one round 6.67 of 10, three owner touches 0 of 10, 2.5 hours to merge 9.38 of 10 (from the
     // claim, less 60 minutes on the owner and 30 in CI); the follow-up's tokens and both jobs' calls unknown, so tokens and efficiency
@@ -189,7 +189,7 @@ test('tasks: job effort: a task record\'s job lists the effort and the CedarLoom
   assert.deepEqual([job.effort, job.version], ['high', '0.37.0']);
 });
 
-test('tasks: task waits: tasks --json gives a task\'s hours queued, on the owner, in CI and at a usage limit; a job\'s owner wait counts where no needs-owner span covers it', () => {
+test('tasks: task waits: tasks --json gives a task\'s hours queued, on the owner, in CI and at a usage limit; a job\'s owner wait counts where no needs-owner span covers it at the same time', () => {
   const at = (hhmm) => `2026-12-01T${hhmm}:00Z`;
   const closed = closing({
     repo: 'o/r', issue: 5, pr: 9, state: 'merged', opened: at('12:00'), at: at('15:00'),
@@ -200,7 +200,7 @@ test('tasks: task waits: tasks --json gives a task\'s hours queued, on the owner
   const events = [
     { event: 'queued', at: t('08:00'), repo: 'o/r', issue: 5, pr: null },
     { event: 'claimed', at: t('10:00'), repo: 'o/r', issue: 5, pr: null },
-    { event: 'ended', at: t('12:05'), repo: 'o/r', issue: 5, pr: 9, job: 'b1', kind: 'build', start: t('10:00'), exitAt: t('12:00'), active: 20, waits: { owner: 45, limit: 30, unwatched: 15, ci: 10 }, outcome: null, runtime: 'plain', host: 'claude', model: 'opus', effort: 'high', tokens: 'unreadable', sessions: 'unreadable', calls: null },
+    { event: 'ended', at: t('12:05'), repo: 'o/r', issue: 5, pr: 9, job: 'b1', kind: 'build', start: t('10:00'), exitAt: t('12:00'), active: 20, waits: { owner: 45, limit: 30, unwatched: 15, ci: 10 }, ownerWaits: [{ from: at('10:45'), to: at('11:30') }], outcome: null, runtime: 'plain', host: 'claude', model: 'opus', effort: 'high', tokens: 'unreadable', sessions: 'unreadable', calls: null },
     closed,
   ];
   const state = mkdtempSync(join(tmpdir(), 'tasks-waits-'));
@@ -208,7 +208,8 @@ test('tasks: task waits: tasks --json gives a task\'s hours queued, on the owner
   writeFileSync(join(state, 'cedarloom', 'watcher', 'tasks.jsonl'), events.map((e) => JSON.stringify(e)).join('\n'));
   const r = spawnSync(process.execPath, [SCRIPT, '--json'], { env: { ...process.env, XDG_STATE_HOME: state }, encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr);
-  // Queued 08:00 to 10:00; owner: the spans 11:00 to 11:30 and 14:00 to 15:00, and 15 of the job's 45 minutes outside them; CI 30 and 20 minutes.
+  // Queued 08:00 to 10:00; owner: the spans 11:00 to 11:30 and 14:00 to 15:00, and the job's wait from 10:45 to 11:30, 15 minutes outside
+  // them; CI 30 and 20 minutes.
   assert.deepEqual(JSON.parse(r.stdout).map((k) => k.waits), [{ queue: 2, owner: 1.75, ci: 0.83, limit: 0.5 }]);
 });
 
@@ -217,10 +218,10 @@ test('tasks: score leaves out waits: a task that queued a day and whose worker w
   const task = (n, queued, end, owner) => [
     ...(queued ? [{ event: 'queued', at: day(1, '08:00'), repo: 'o/r', issue: n, pr: null }] : []),
     { event: 'claimed', at: day(2, '08:00'), repo: 'o/r', issue: n, pr: null },
-    { event: 'ended', at: end, repo: 'o/r', issue: n, pr: 100 + n, job: `b${n}`, kind: 'build', start: day(2, '08:00'), exitAt: end, active: 60, waits: { owner, limit: 0, unwatched: 0, ci: 0 }, outcome: null, runtime: 'plain', host: 'claude', model: 'opus', effort: 'high', tokens: 'unreadable', sessions: 'unreadable', calls: null },
+    { event: 'ended', at: end, repo: 'o/r', issue: n, pr: 100 + n, job: `b${n}`, kind: 'build', start: day(2, '08:00'), exitAt: end, active: 60, waits: { owner: owner ? 1440 : 0, limit: 0, unwatched: 0, ci: 0 }, ownerWaits: owner ? [{ from: day(2, '08:30'), to: day(3, '08:30') }] : [], outcome: null, runtime: 'plain', host: 'claude', model: 'opus', effort: 'high', tokens: 'unreadable', sessions: 'unreadable', calls: null },
     closing({ repo: 'o/r', issue: n, pr: 100 + n, state: 'merged', opened: end, at: new Date(Date.parse(end) + 30 * 60_000).toISOString(), runs: [], texts: [], labels: [] }),
   ];
-  const tasks = fold([...task(1, true, day(3, '09:00'), 1440), ...task(2, false, day(2, '09:00'), 0)]);
+  const tasks = fold([...task(1, true, day(3, '09:00'), true), ...task(2, false, day(2, '09:00'), false)]);
   // Merged 40, rounds 10, owner touches 10, 1.5 hours to merge 9.79 of 10; CI, tokens and efficiency left out: of 70.
   assert.deepEqual(tasks.map((k) => score(k, medians(tasks), true)), [100, 100]);
 });
