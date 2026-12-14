@@ -38,7 +38,7 @@ console.log(JSON.stringify(args[0] === 'status' && args[1].startsWith('x') ? { j
 mkdirSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom'), { recursive: true });
 const config = (over = {}) => writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ runtime, workerPermissionMode: 'bypassPermissions', watch: { repos: {} }, ...over }));
 config();
-const { cappedRun, cycle, defaultBranch, lastWrite, late, outcomeOf, polledStatus, spent, stalled, timesOf, unwatched, withPr } = await import('../watcher/cedarloom.mts');
+const { cappedRun, ciWaited, cycle, defaultBranch, lastWrite, late, outcomeOf, polledStatus, spent, stalled, timesOf, unwatched, withPr } = await import('../watcher/cedarloom.mts');
 const WATCHER = fileURLToPath(new URL('../watcher/cedarloom.mts', import.meta.url));
 const memory = () => ({ scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Map(), refused: new Set(), machine: { incident: null } });
 // One poll over jobs, else over jobs.json as it is; returns jobs.json after it, the adapter's calls and the host's workers (its slots).
@@ -95,13 +95,24 @@ test('watcher: job waits: polls that read needs-you, a sleep and a restart recor
   const restarted = { polled: at('11:40:00') };
   unwatched(restarted, [kept], at('12:40:00'), 0);
   polledStatus(kept, 'running', at('12:40:00'));
-  assert.deepEqual(timesOf(kept, at('13:00:00')), { active: 60, waits: { owner: 60, limit: 0, unwatched: 90 } });
+  assert.deepEqual(timesOf(kept, at('13:00:00')), { active: 60, waits: { owner: 60, limit: 0, unwatched: 90, ci: 0 } });
   // A handled job gets no wait, and a poll within a minute of the last one's clock none either.
   const handled = { ...kept, waited: [], handled: true };
   unwatched({ polled: at('12:40:00') }, [handled], at('13:40:00'), 0);
   assert.deepEqual(handled.waited, []);
   const steady = { clock: { wall: at('13:00:00'), mono: 0 } };
   assert.equal(unwatched(steady, [kept], at('13:05:00'), 4 * MIN), false);
+});
+
+test('watcher: job ci wait: the CI watch the scan reads grows the job\'s ci wait by what it had not recorded, and active time leaves it out, overlaps once', () => {
+  const job = { job: 'a', repo: 'o/r', pr: 7, followUp: true, branch: 'feat/7-x', started };
+  ciWaited(job, 10 * MIN, at('10:30:00'));
+  ciWaited(job, 10 * MIN, at('10:40:00'));
+  // The computer slept from 10:50 to 11:00, while the worker watched CI.
+  job.waited.push({ cause: 'unwatched', from: iso('10:50:00'), to: iso('11:00:00') });
+  ciWaited(job, 25 * MIN, at('11:00:00'));
+  assert.deepEqual(job.waited.filter((w) => w.cause === 'ci'), [{ cause: 'ci', from: iso('10:20:00.000'), to: iso('10:30:00.000') }, { cause: 'ci', from: iso('10:45:00.000'), to: iso('11:00:00.000') }]);
+  assert.deepEqual(timesOf(job, at('11:00:00')), { active: 35, waits: { owner: 0, limit: 0, unwatched: 10, ci: 25 } });
 });
 
 test('watcher: late counts active time: a scheduled run is out of time after scheduleHours of it, a worker never; an answer, a usage limit or a sleep does not count, a continued run counts from its own start', () => {
@@ -209,7 +220,7 @@ test('watcher: a repository with no default branch ref has no commits, a default
 });
 
 test('watcher: usage unreadable: a job whose usage cannot be read records unreadable, never null', () => {
-  assert.deepEqual(spent({ repo: 'o/r', job: 'j', started }), { tokens: 'unreadable', sessions: 'unreadable', calls: 'unreadable' });
+  assert.deepEqual(spent({ repo: 'o/r', job: 'j', started }), { tokens: 'unreadable', sessions: 'unreadable', calls: 'unreadable', ci: null });
 });
 
 test('watcher: a capped run continues: the next run on its pull request takes over its worktree, while it is the newest job there', () => {
