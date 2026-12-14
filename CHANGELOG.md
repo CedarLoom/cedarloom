@@ -1,5 +1,31 @@
 # Changelog
 
+## [0.37.0](https://github.com/CedarLoom/cedarloom/compare/cedarloom-v0.36.0...cedarloom-v0.37.0) (2026-12-14)
+
+
+### ⚠ BREAKING CHANGES
+
+* **watcher:** the ownerAsk level autonomous is named auto ([#1354](https://github.com/CedarLoom/cedarloom/issues/1354))
+* **workflow:** text.mts pr finds the template, fills and checks a pull request body in one call ([#1318](https://github.com/CedarLoom/cedarloom/issues/1318))
+
+### Features
+
+* **monitor:** cedarloom report --json prints the usage report's data ([#1373](https://github.com/CedarLoom/cedarloom/issues/1373)) ([3a94c5c](https://github.com/CedarLoom/cedarloom/commit/3a94c5c0d6ea4d5d27765d18562f8e5d64672932))
+* **watcher:** the ownerAsk level autonomous is named auto ([#1354](https://github.com/CedarLoom/cedarloom/issues/1354)) ([724da00](https://github.com/CedarLoom/cedarloom/commit/724da00131f813c010e24c83cc7d70847c246e68))
+* **workflow:** text.mts pr finds the template, fills and checks a pull request body in one call ([#1318](https://github.com/CedarLoom/cedarloom/issues/1318)) ([4eb4e2d](https://github.com/CedarLoom/cedarloom/commit/4eb4e2d5b7d5578b7a22832b8c969daf1e81277e))
+
+## [0.36.0](https://github.com/CedarLoom/cedarloom/compare/cedarloom-v0.35.0...cedarloom-v0.36.0) (2026-12-14)
+
+
+### ⚠ BREAKING CHANGES
+
+* **watcher:** the owner-only paths hold only what runs code in CI or on the host or controls merges ([#1348](https://github.com/CedarLoom/cedarloom/issues/1348))
+
+### Features
+
+* **watcher:** an ownerAsk level per user and repository, and balanced takes a recorded default for capped, failed and answered-thread work ([#1316](https://github.com/CedarLoom/cedarloom/issues/1316)) ([8f1852a](https://github.com/CedarLoom/cedarloom/commit/8f1852ab6cdf2a33fdc89ef16f15e6a565072739))
+* **watcher:** the owner-only paths hold only what runs code in CI or on the host or controls merges ([#1348](https://github.com/CedarLoom/cedarloom/issues/1348)) ([b3b3e55](https://github.com/CedarLoom/cedarloom/commit/b3b3e5519d53008eec2dbcf7f701b9bf16659661))
+
 ## [0.35.0](https://github.com/CedarLoom/cedarloom/compare/cedarloom-v0.34.0...cedarloom-v0.35.0) (2026-12-14)
 
 

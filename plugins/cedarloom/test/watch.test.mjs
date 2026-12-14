@@ -157,10 +157,10 @@ test('watch: a needs-owner pull request gets a review bot thread follow-up, unle
 });
 
 test('watch: ownerAsk balanced takes the default for a capped worker\'s pull request and answered review bot threads; strict asks the owner', () => {
-  // A worker stopped at its usage cap: needs-owner at strict, none at balanced and autonomous while no check is red.
+  // A worker stopped at its usage cap: needs-owner at strict, none at balanced and auto while no check is red.
   const pending = { statusCheckRollup: [{ ...run('checks', null), status: 'IN_PROGRESS' }] };
   assert.equal(capDefault('strict', pr()), false);
-  for (const ask of ['balanced', 'autonomous']) {
+  for (const ask of ['balanced', 'auto']) {
     for (const over of [{}, pending, { mergeStateStatus: 'BLOCKED' }]) assert.equal(capDefault(ask, pr(over)), true, JSON.stringify({ ask, over }));
     for (const over of [red, { labels: [{ name: 'needs-owner' }] }]) assert.equal(capDefault(ask, pr(over)), false, JSON.stringify({ ask, over }));
   }

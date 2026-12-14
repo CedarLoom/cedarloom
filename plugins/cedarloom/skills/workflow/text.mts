@@ -1,13 +1,16 @@
 // Usage: node text.mts <kind>: prints the most words of the filled text, where the kind has a cap, and the kind's fields, each with what it holds and its limits, as JSON.
 // Usage: node text.mts <kind> <fields file> <out file>: fills the kind's template from the fields (JSON), lints it and writes <out file>
 // for --body-file (the question kind writes JSON with both question forms); prints the path. Exit 1 prints one line per problem and writes nothing.
+// Usage: node text.mts pr [<fields file> <out file>], in the checkout's root: with a pull request template of the checkout, else of the
+// owner of its GitHub origin, prints where it came from and its sections, or fills each section the fields name by its heading and checks
+// the body as check does; without one, the pr kind.
 // Usage: node text.mts check <file> [<template file>]: lints a text written to a project's own template, the template's own lines left out; exit 1 on a problem.
 // --issue <issue body file> after a pr fill or a check: exit 1 unless the done rows are as many as the issue's Done when items.
 // Usage: node text.mts ready <file> [--red-first]: checks an issue body against the goal rules of a ready spec; exit 1 prints one line per problem.
 // --red-first, once the rules pass: runs each done item's check in a detached worktree of origin/HEAD, run in a clone; exit 1 when
 // every check passes there (the work is done) or one runs over 60 seconds. It runs the body's commands: only on a body you trust, or in a sandbox.
-// Usage: node text.mts template <pr|issue> <owner> <out file>: writes the template a new pull request or work issue starts from, the
-// checkout's own, else the owner's default in <owner>/.github, and prints where it came from; exit 1 prints why there is none.
+// Usage: node text.mts template issue <owner> <out file>: writes the template a new work issue starts from, the checkout's own, else
+// the owner's default in <owner>/.github, and prints where it came from; exit 1 prints why there is none.
 // A "warning:" line (two sentences that may say one fact twice) changes no exit code.
 // Exit 2 on a usage error or a file it cannot read.
 import { execFileSync, spawn } from 'node:child_process';
@@ -311,7 +314,8 @@ const notFound = (error: unknown) => /HTTP 404/.test(String((error as { stderr?:
 // The template a new pull request (pr) or work issue (issue) starts from, as GitHub finds it: the checkout's own, else the owner's
 // default in <owner>/.github, read through gh; either in any case of the name, a pull request's in .github/, the root or docs/.
 // A checkout with issue templates of its own and no work.md among them gets none: GitHub then shows no default of the owner.
-export function template(kind: 'pr' | 'issue', owner: string, folder = '.', gh = program('gh')): { text: string; from: string } | { text: null; note: string } {
+// failed: why a read of the owner's templates failed, where one did.
+export function template(kind: 'pr' | 'issue', owner: string | undefined, folder = '.', gh = program('gh')): { text: string; from: string } | { text: null; note: string; failed?: string } {
   const name = kind === 'pr' ? 'pull_request_template.md' : 'work.md';
   const places = kind === 'pr' ? ['.github', '', 'docs'] : ['.github/ISSUE_TEMPLATE'];
   const body = (text: string) => (kind === 'issue' ? text.replace(FRONT_MATTER, '') : text);
@@ -321,6 +325,7 @@ export function template(kind: 'pr' | 'issue', owner: string, folder = '.', gh =
     if (found) return { text: body(readOwn(folder, place, found)), from: join(place, found) };
   }
   if (kind === 'issue' && entries(join(folder, '.github', 'ISSUE_TEMPLATE'))?.length) return { text: null, note: `the repository's own issue templates hold no ${name}: ${fallback}` };
+  if (owner === undefined) return { text: null, note: `the checkout has no GitHub origin to name an owner whose default to read: ${fallback}` };
   if (!gh) return { text: null, note: `gh is not on PATH, so ${owner}/.github was not read: ${fallback}` };
   const api = (path: string, raw: boolean) => execFileSync(gh, ['api', ...(raw ? ['-H', 'Accept: application/vnd.github.raw+json'] : []), `repos/${owner}/.github/contents/${path}`], {
     env: { ...process.env, GH_PROMPT_DISABLED: '1' }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 30_000, killSignal: 'SIGKILL', windowsHide: true,
@@ -341,8 +346,83 @@ export function template(kind: 'pr' | 'issue', owner: string, folder = '.', gh =
     }
     return { text: null, note: `neither the checkout nor ${owner}/.github has a ${kind === 'pr' ? 'pull request' : 'work issue'} template: ${fallback}` };
   } catch (error) {
-    return { text: null, note: `could not read the templates of ${owner}/.github (${shown(String((error as { stderr?: unknown }).stderr ?? '')) || shown((error as Error).message)}): ${fallback}` };
+    const failed = `could not read the templates of ${owner}/.github (${shown(String((error as { stderr?: unknown }).stderr ?? '')) || shown((error as Error).message)})`;
+    return { text: null, note: `${failed}: ${fallback}`, failed };
   }
+}
+
+// The owner of the checkout's GitHub origin, undefined without one: an scp-like remote (git@github.com:owner/repo) or a URL whose
+// host is github.com.
+const originOwner = (folder: string) => {
+  const git = program('git');
+  if (!git) return undefined;
+  try {
+    const url = execFileSync(git, ['-C', folder, 'remote', 'get-url', 'origin'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 10_000, killSignal: 'SIGKILL', windowsHide: true });
+    return /^(?:[\w.-]+@github\.com:|(?:https?|ssh|git):\/\/(?:[^@/\s]+@)?github\.com(?::\d+)?\/)([A-Za-z0-9][A-Za-z0-9-]{0,38})\//i.exec(url.trim())?.[1];
+  } catch {
+    // No repository, or one without an origin.
+    return undefined;
+  }
+};
+
+const FENCE = /^\s*(?:```|~~~)/;
+const HEADING = /^#{1,6}[ \t]+(.*?)[ \t#]*$/;
+// The name of a template's text above its first heading, as a section of its own.
+const TOP = '(top)';
+// A section the fields may add where the template lacks it: the done rows.
+const ADDED = 'Done when';
+// The sections of a template: the text above its first heading (TOP, line -1), where it holds any, then each heading line outside
+// code; each with the template's text under it and the line that ends it (the next heading).
+export const sections = (template: string) => {
+  const lines = template.replace(/\r\n?/g, '\n').split('\n');
+  const found: { heading: string; line: number; end: number }[] = [{ heading: TOP, line: -1, end: lines.length }];
+  let fence = false;
+  lines.forEach((line, i) => {
+    if (FENCE.test(line)) fence = !fence;
+    const heading = fence ? undefined : HEADING.exec(line)?.[1];
+    if (!heading) return;
+    const last = found.at(-1);
+    if (last) last.end = i;
+    found.push({ heading, line: i, end: lines.length });
+  });
+  return found.map((section) => ({ ...section, text: lines.slice(section.line + 1, section.end).join('\n').trim() })).filter((section) => section.line >= 0 || section.text !== '');
+};
+
+// The template with the text of each section that values name (case aside) replaced by its value; a section the values leave out
+// keeps the template's text, where check finds a closing line left empty. A Done when part the template lacks is added at the end;
+// any other name the template has no section of is a problem.
+export function fillTemplate(template: string, values: Values): { text: string; problems: [] } | { text: null; problems: string[] } {
+  const key = (name: string) => name.trim().toLowerCase();
+  const parts = sections(template);
+  const has = (name: string) => parts.some((part) => key(part.heading) === key(name));
+  const problems = Object.entries(values).flatMap(([name, value]) => [
+    ...(has(name) || key(name) === key(ADDED) ? [] : [`${name}: no section of the template, whose sections are ${parts.map((part) => part.heading).join(', ')}`]),
+    ...(isText(value) ? [] : [`${name}: a text`]),
+  ]);
+  if (problems.length) return { text: null, problems };
+  const given = new Map(Object.entries(values).map(([name, value]) => [key(name), (value as string).trim()]));
+  const lines = template.replace(/\r\n?/g, '\n').split('\n');
+  const out = parts.flatMap((part) => {
+    const value = given.get(key(part.heading));
+    if (value === undefined) return lines.slice(Math.max(part.line, 0), part.end);
+    return part.line < 0 ? [value, ''] : [lines[part.line] ?? '', '', value, ''];
+  });
+  const added = has(ADDED) ? undefined : given.get(key(ADDED));
+  return { text: [out.join('\n').trimEnd(), added !== undefined && `## ${ADDED}\n\n${added}`].filter(Boolean).join('\n\n') + '\n', problems: [] };
+}
+
+// A pull request body in one call: the checkout's template, else the owner's default, filled from values keyed by its headings and
+// checked as check does; without either, the pr kind. A failed read of the owner's templates throws: the kind would hide it.
+export function pullRequest(values: Values, issue?: string, folder = '.', gh = program('gh')): { text: string | null; problems: string[]; warnings: string[]; from?: string } {
+  const found = template('pr', originOwner(folder), folder, gh);
+  if (found.text === null) {
+    if (found.failed) throw new Error(found.failed);
+    return fill('pr', values, issue);
+  }
+  const filled = fillTemplate(found.text, values);
+  if (filled.text === null) return { text: null, problems: filled.problems, warnings: [], from: found.from };
+  const { problems, warnings } = check(filled.text, found.text, issue);
+  return { text: problems.length ? null : filled.text, problems, warnings, from: found.from };
 }
 
 // O_NOFOLLOW: a link planted at the out path never redirects the write to another file; the folders of the path are the caller's.
@@ -363,7 +443,7 @@ if (isMain()) {
     if (at !== -1 && (issueFile === undefined || (kind !== 'pr' && kind !== 'check'))) throw new Error('usage: --issue <issue body file> goes with a pr fill or check');
     if (red !== -1 && kind !== 'ready') throw new Error('usage: --red-first goes with ready');
     const issue = issueFile === undefined ? undefined : readFileSync(issueFile, 'utf8');
-    if (kind === 'template' && (from === 'pr' || from === 'issue') && to !== undefined && /^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/.test(to) && extra !== undefined && args.length === 4) {
+    if (kind === 'template' && from === 'issue' && to !== undefined && /^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/.test(to) && extra !== undefined && args.length === 4) {
       const found = template(from, to);
       if (found.text === null) {
         console.error(found.note);
@@ -382,6 +462,21 @@ if (isMain()) {
       const problems = rules.length || red === -1 ? rules : await redFirst(body);
       for (const line of problems) console.error(line);
       process.exitCode = problems.length ? 1 : 0;
+    } else if (kind === 'pr' && from === undefined && issue === undefined) {
+      const found = template('pr', originOwner('.'));
+      if (found.text === null && found.failed) throw new Error(found.failed);
+      const fields = found.text === null ? { words: KINDS['pr']?.words, fields: KINDS['pr']?.fields } : { from: found.from, sections: Object.fromEntries(sections(found.text).map((part) => [part.heading, part.text])) };
+      console.log(JSON.stringify(fields, null, 2));
+    } else if (kind === 'pr' && from !== undefined && to !== undefined && extra === undefined) {
+      const values: unknown = JSON.parse(readFileSync(from, 'utf8'));
+      if (typeof values !== 'object' || values === null || Array.isArray(values)) throw new Error(`${from}: no JSON object`);
+      const result = pullRequest(values as Values, issue);
+      for (const line of [...result.problems, ...result.warnings.map((w) => `warning: ${w}`)]) console.error(line);
+      if (result.text === null) process.exitCode = 1;
+      else {
+        write(to, result.text);
+        console.log(result.from === undefined ? to : `${to} (from ${result.from})`);
+      }
     } else if (kind !== undefined && Object.hasOwn(KINDS, kind) && from === undefined && issue === undefined) {
       console.log(JSON.stringify({ words: KINDS[kind]?.words, fields: KINDS[kind]?.fields }, null, 2));
     } else if (kind !== undefined && Object.hasOwn(KINDS, kind) && from !== undefined && to !== undefined && extra === undefined) {
@@ -394,7 +489,7 @@ if (isMain()) {
         write(to, result.text);
         console.log(to);
       }
-    } else throw new Error(`usage: node text.mts <kind> [<fields file> <out file>], check <file> [<template file>], ready <file> [--red-first] or template <pr|issue> <owner> <out file>; --issue <issue body file> after a pr fill or check; kinds: ${Object.keys(KINDS).join(', ')}`);
+    } else throw new Error(`usage: node text.mts <kind> [<fields file> <out file>], check <file> [<template file>], ready <file> [--red-first] or template issue <owner> <out file>; pr finds and fills a pull request template; --issue <issue body file> after a pr fill or check; kinds: ${Object.keys(KINDS).join(', ')}`);
   } catch (error) {
     console.error(error instanceof Error ? error.message : String(error));
     process.exitCode = 2;
