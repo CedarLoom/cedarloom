@@ -75,7 +75,7 @@ import { adoptRed, brief, BYPASS, capDefault, moreOf, defaultComment, FROM_BACKL
 // never takes ownerAsk's default; version: the CedarLoom version of the watcher that started it, which its ended event names;
 // waitedOut: the watcher set it aside past the wait limit (setAside), holding no slot until it continues in its worktree; hours: the
 // scheduleHours that stopped a scheduled run out of time (late); stall: a worker's active minutes without progress after which it
-// stalls (metrics.mts stallOf); state: what the last read of its progress read (progressOf); lastProgress: when a poll last read
+// stalls (metrics.mts stallOf); state: what the last read of its progress read (progressOf); lastProgress: when a poll last saw
 // progress (ISO); maxGap: its longest active minutes without progress up to that poll.
 type Job = { job: string; sessionProvider: string; repo: string; queued?: true; pr?: number; alerts?: string[]; red?: string; followUp?: boolean; conflict?: boolean; begun?: string; issue?: number; closesIssue?: true; files?: string[]; host?: WorkerAgent; model?: string; effort?: string; outcome?: true; closed?: true; worktree?: string; temp?: string; ready?: string; outOfTime?: boolean; stalled?: true; schedule?: Run | 'analyze'; branch: string; started: string; count?: string; handled?: boolean; asked?: boolean; waited?: Wait[]; stopped?: boolean; ended?: boolean; role?: Role; limited?: true; stuck?: true; first?: string; refused?: true; quick?: boolean; caps?: Metrics; used?: Metrics; capped?: { metric: Metric; cap: number }; overridden?: true; prTried?: true; continued?: true; head?: string; requested?: true; version?: string; waitedOut?: true; hours?: number; stall?: number; state?: string; lastProgress?: string; maxGap?: number };
 // limit: the run stopped at its host's usage limit, with the reset its output named; refused: the host refused the worker's work, a
@@ -2668,9 +2668,9 @@ function progressed(job: Job, state: string, now: number) {
 // lists, so an edit of a file already listed counts. hookFreeGit runs git without hooks, an fsmonitor or optional locks, so a read
 // never runs the worker's config or holds index.lock while the worker's own git runs; each git call gets PROGRESS_READ, so a worktree
 // that blocks git (a FIFO .gitignore, say) holds the poll no longer. hookFreeGit refuses git status in a worktree with a submodule,
-// whose own config status would run: there the newest change time of its files stands in for the status (newestFile). Where git fails
-// or hookFreeGit refuses the worktree (a config key that runs a command, say, which the worker can set), that time alone stands in, and
-// unread gets the error.
+// whose own config status would run: there the newest change time of its files stands in for the status (newestFile). Where hookFreeGit
+// refuses the worktree (a config key that runs a command, say, which the worker can set), that time alone stands in, and unread gets
+// the refusal; a git call that fails or times out throws, so a read that fails once counts as no progress.
 const PROGRESS_READ = 15_000;
 function progressOf(worktree: string, unread: (e: unknown) => void): string {
   const hash = (text: string) => createHash('sha256').update(text).digest('hex');
@@ -2681,6 +2681,8 @@ function progressOf(worktree: string, unread: (e: unknown) => void): string {
     if (git('ls-files', '--stage', '-z').split('\0').some((entry) => entry.startsWith('160000 '))) return hash(`${head}\0${newestFile(worktree)}`);
     listed = git('status', '--porcelain', '-z', '--untracked-files=all');
   } catch (e) {
+    // A git that ran and failed carries its exit status; a refusal of hookFreeGit is a plain Error.
+    if (e instanceof Error && 'status' in e) throw e;
     unread(e);
     return hash(`\0${newestFile(worktree)}`);
   }
@@ -2816,7 +2818,7 @@ const LISTED = 500;
 
 // Each watched repository's default branch, whether its newest commit is red, into memory.red before any start, and its number of open
 // pull requests into memory.open: one GraphQL query per 50 repositories. A repository with open pull requests at the last read also
-// gets their list, as gh pr list gives it, into memory.lists: the count then plus 10, newest first (pollRepo). A query that fails
+// gets their list, as gh pr list gives it, into memory.lists: the count then plus 10, newest first, below 100 at that read (pollRepo). A query that fails
 // (a repository gone, say) leaves its repositories red as their last read had them, and without a count or list.
 function readHeads(repos: [string, string | undefined][], memory: Memory) {
   const open = (memory.open ??= new Map()), lists = (memory.lists ??= new Map());
@@ -3789,8 +3791,8 @@ function status() {
   let text = '';
   // The last 7 days, and the running watcher's run from its start.
   const week = new Date(Date.now() - 7 * 24 * HOUR).toISOString();
-  const since = running && running.started < week ? running.started : week;
-  // shortcut: reads the log of the last 7 days whole for the runs on each status, 0.2 s with a 3.4 MB log; read its tail from the end once logs grow far past that.
+  const since = running?.at !== undefined && running.at < week ? running.at : week;
+  // shortcut: reads the log from that time whole for the runs on each status, 0.2 s with a 3.4 MB log; read its tail from the end once logs grow far past that.
   try { text = readLog(DIR, since); } catch (e) { console.error(`${log} not read, no runs: ${message(e)}`); }
   const sup = w?.supervisor;
   let bypass = false;

@@ -162,7 +162,7 @@ test('tasks: a task counts its cache reads apart and sums subagent rows apart fr
   assert.deepEqual(tokenParts(task), { main: 125, subagents: 61, cacheReads: 4000 });
 });
 
-test('tasks: ended reason: a job that failed, stalled, stopped or was capped records why, its task record keeps it', () => {
+test('tasks: ended reason: a job that failed, stopped or was capped records why, its task record keeps it', () => {
   const noResult = { status: 'failed', result: null, reason: 'the worker ended without .cedarloom/result.json' };
   const gaveUp = (reason) => ({ status: 'failed', result: { question: null, reason } });
   const stop = { status: 'stopped', result: null };
