@@ -58,6 +58,8 @@ export const USAGE = `usage: cedarloom <command>
                                    tokens replace each job's tokens cap, x2 doubles each cap (active minutes too),
                                    unlimited removes them
   poll                             wake the watcher for a poll now
+  clean [--dry-run] [--json]       ask the running watcher for its daily cleanup now; --dry-run lists each job folder it covers
+                                   with its age, size, verdict and reason, and changes nothing
   ready <owner/repo#n>             add the ready label to an open issue without cl:session or needs-owner, in a watched repository with
                                    readyIssues on that you can push to, and wake the watcher; else print why and add none
   issue new <owner/repo> <file>    file an issue: the file's first line the title, the rest the body, which must pass the ready
@@ -145,6 +147,7 @@ export type Command =
   | { name: 'doctor'; json: boolean }
   | { name: 'usage'; json: boolean }
   | { name: 'mishaps'; json: boolean }
+  | { name: 'clean'; dryRun: boolean; json: boolean }
   | { name: 'todo'; json: boolean; refresh: boolean; script?: string; check?: { kind: string; target: string } }
   | { name: 'overview'; json: boolean; since: number }
   | { name: 'tasks' | 'choices'; args: string[] }
@@ -220,6 +223,11 @@ export function parse(argv: string[]): Command {
     case 'usage':
       if (argv.length > 2 || (second !== undefined && second !== '--json')) throw new Usage('usage [--json]');
       return { name: 'usage', json: second === '--json' };
+    case 'clean': {
+      const flags = argv.slice(1);
+      if (flags.some((f) => f !== '--dry-run' && f !== '--json') || new Set(flags).size !== flags.length) throw new Usage('clean [--dry-run] [--json]');
+      return { name: 'clean', dryRun: flags.includes('--dry-run'), json: flags.includes('--json') };
+    }
     case 'mishaps':
       if (argv.length > 2 || (second !== undefined && second !== '--json')) throw new Usage('mishaps [--json]');
       return { name: 'mishaps', json: second === '--json' };
@@ -1240,6 +1248,8 @@ const LOGIN_STATES = ['relogin_required', 'no_credentials'];
 const versionOf = (text: string) => /(\d+)\.(\d+)\.(\d+)/.exec(text)?.slice(1).map(Number);
 const below = (a: number[], b: number[]) => { const i = a.findIndex((n, k) => n !== b[k]); return i >= 0 && (a[i] ?? 0) < (b[i] ?? 0); };
 const gib = (bytes: number) => `${(bytes / 2 ** 30).toFixed(1)} GiB`;
+// A row of the watcher's clean --dry-run: one job folder and what the daily cleanup would do with it.
+type CleanRow = { job: string; repo: string | null; pr: number | null; age: number; bytes: number | null; verdict: string; reason: string };
 const LIMITS = { timeout: 5_000, killSignal: 'SIGKILL' } as const;
 // The worker agents of the plugin's providers/agent/contract.mts (WORKERS); the CLI imports no plugin code.
 const WORKER_AGENTS = ['claude', 'codex', 'antigravity'];
@@ -3123,6 +3133,13 @@ async function main(c: Command) {
     case 'update': mismatchAllowed = true; return update();
     case 'doctor': mismatchAllowed = true; if (await doctor(c.json)) process.exitCode = 1; return;
     case 'usage': return usageCommand(c.json);
+    case 'clean': {
+      const out = await watcherAsync<{ rows?: CleanRow[]; watcher?: string }>('clean', ...(c.dryRun ? ['--dry-run'] : []));
+      if (c.json) return console.log(JSON.stringify(out, null, 2));
+      if (!out.rows) return console.log(`cleanup requested: the watcher ${out.watcher ?? 'was not woken'}`);
+      if (!out.rows.length) return console.log('no job folders');
+      return console.log(table(['JOB', 'REPOSITORY', 'PR', 'AGE', 'SIZE', 'VERDICT'], out.rows.map((r) => [r.job.slice(0, 8), r.repo ?? '-', r.pr === null ? '-' : `#${r.pr}`, `${r.age}d`, r.bytes === null ? '?' : gib(r.bytes), r.verdict]), 1, out.rows.map((r) => r.reason)));
+    }
     case 'mishaps': {
       const out = run(process.execPath, [join(pluginFolder(), 'monitor', 'mishap.mts'), 'list', ...(c.json ? ['--json'] : [])], { maxBuffer: 2 ** 30 });
       if (out.status !== 0) throw new Error(out.stderr || 'the mishap list failed');

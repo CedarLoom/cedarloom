@@ -23,6 +23,7 @@ case "$*" in
   "pr list -R o/r --head feat/5-x --state all"*) echo '[{"number":7,"headRefName":"feat/5-x","isCrossRepository":false,"createdAt":"2026-12-09T01:00:00Z"}]' ;;
   "pr list -R o/r --head feat/9-z --state all"*) echo '[{"number":3,"headRefName":"feat/9-z","isCrossRepository":false,"createdAt":"2026-12-01T00:00:00Z"}]' ;;
   "pr view 7 -R o/r --json state") echo '{"state":"MERGED"}' ;;
+  "pr view 7 -R o/r --json state,closedAt") echo '{"state":"MERGED","closedAt":"2026-12-09T03:00:00Z"}' ;;
   "pr view 7 -R o/r --json createdAt,closedAt,mergedAt,headRefName,commits") echo '{"createdAt":"2026-12-09T01:00:00Z","closedAt":"2026-12-09T03:00:00Z","mergedAt":"2026-12-09T03:00:00Z","headRefName":"feat/5-x","commits":[{"oid":"a1"}]}' ;;
   "api --paginate repos/o/r/actions/runs?branch=feat%2F5-x&per_page=100"*) echo '{"head_sha":"a1","created_at":"2026-12-09T01:30:00Z","updated_at":"2026-12-09T02:00:00Z","status":"completed","conclusion":"success"}'; echo '{"head_sha":"b2","created_at":"2026-12-01T01:30:00Z","updated_at":"2026-12-01T02:00:00Z","status":"completed","conclusion":"failure"}' ;;
   "api -i repos/o/r/issues/7/"*|"api -i repos/o/r/pulls/7/"*) ;;
