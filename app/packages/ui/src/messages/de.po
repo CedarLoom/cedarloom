@@ -660,8 +660,16 @@ msgid "ui.feature.does"
 msgstr "{feature, select, bench {Eingeschaltet lässt die Bench Worker an den Aufgaben einer Suite arbeiten, damit Sie Modelle und Einstellungen nach Erfolgsquote, Tokens und Zeit vergleichen können. Ihre Läufe verbrauchen die Nutzung dieses Rechners.} other {{feature}}}"
 
 #. js-lingui-explicit-id
-msgid "ui.feature.layer"
-msgstr "Ihre {layer}-Konfiguration schaltet sie aus. Diese App ändert nur die Benutzerkonfiguration, die von dieser Konfiguration überschrieben wird."
+msgid "ui.feature.source"
+msgstr "{layer, select, default {Die Voreinstellung von CedarLoom schaltet sie aus.} other {Ihre {layer}-Konfiguration schaltet sie aus.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.feature.scopes"
+msgstr "Wo sie eingeschaltet wird"
+
+#. js-lingui-explicit-id
+msgid "ui.feature.scope"
+msgstr "{scope, select, user {Benutzer: Ihre Benutzerkonfiguration, für jedes Repository auf diesem Rechner} local {Lokal: der Eintrag des Repositorys hier in Ihrer Benutzerkonfiguration, für dieses Repository auf diesem Rechner} other {Projekt: die cedarloom.json des Repositorys, für alle, die daran arbeiten}}"
 
 #. js-lingui-explicit-id
 msgid "ui.feature.enable"
@@ -669,7 +677,7 @@ msgstr "Aktivieren"
 
 #. js-lingui-explicit-id
 msgid "ui.feature.change"
-msgstr "Dies setzt {key} in Ihrer Benutzerkonfiguration {file} auf true und weckt den Watcher, damit er die Änderung liest."
+msgstr "Dies setzt {key} {scope, select, user {in Ihrer Benutzerkonfiguration {file}} local {im Eintrag des Repositorys hier in Ihrer Benutzerkonfiguration {file}} other {in der cedarloom.json des Repositorys}} auf true und weckt den Watcher, damit er die Änderung liest."
 
 #. js-lingui-explicit-id
 msgid "ui.feature.details"

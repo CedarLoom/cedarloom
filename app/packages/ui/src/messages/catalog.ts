@@ -75,9 +75,11 @@ export const MESSAGE_IDS = [
   'ui.feature.details',
   'ui.feature.does',
   'ui.feature.enable',
-  'ui.feature.layer',
   'ui.feature.off',
   'ui.feature.on',
+  'ui.feature.scope',
+  'ui.feature.scopes',
+  'ui.feature.source',
   'ui.filter',
   'ui.filter.all',
   'ui.filter.by',
@@ -246,14 +248,16 @@ export interface MessagePlaceholders {
   'ui.doctor.status': 'status';
   'ui.empty': never;
   'ui.feature.cancel': never;
-  'ui.feature.change': 'file' | 'key';
+  'ui.feature.change': 'file' | 'key' | 'scope';
   'ui.feature.confirm': never;
   'ui.feature.details': never;
   'ui.feature.does': 'feature';
   'ui.feature.enable': never;
-  'ui.feature.layer': 'layer';
   'ui.feature.off': 'feature';
   'ui.feature.on': 'feature';
+  'ui.feature.scope': 'scope';
+  'ui.feature.scopes': never;
+  'ui.feature.source': 'layer';
   'ui.filter': never;
   'ui.filter.all': 'filter';
   'ui.filter.by': 'filter';

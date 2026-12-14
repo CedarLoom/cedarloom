@@ -1254,9 +1254,13 @@ const benchRuns = readFileSync(new URL('../src/fixtures/bench.jsonl', import.met
   .slice(1)
   .map((line): unknown => JSON.parse(line));
 
-// The features the views show as the app answers them, with bench on or off in a layer.
+// The features the views show as the app answers them, with bench on or off in a layer, in the repository acme/app.
 const USER_CONFIG = '/home/me/.config/cedarloom/cedarloom.json';
-const featuresOf = (on: boolean, layer: string) => ({ user: USER_CONFIG, features: { bench: { on, layer } } });
+const featuresOf = (on: boolean, layer: string) => ({
+  user: USER_CONFIG,
+  repo: 'acme/app',
+  features: { bench: { on, layer } },
+});
 
 test('the bench view names its picks or says the top two are not separable, plots each configuration on the chosen axes and shows another suite', async ({
   page,
@@ -1311,7 +1315,7 @@ test('a task of an issue adds to the bench with cedarloom bench add', async ({ p
   await accessible(page);
 });
 
-test('the Bench view says its feature is off, what it does, and turns it on in the user config once confirmed', async ({
+test('the Bench view says its feature is off, what it does, and turns it on in the picked scope once confirmed', async ({
   page,
 }) => {
   let sent: unknown;
@@ -1332,18 +1336,24 @@ test('the Bench view says its feature is off, what it does, and turns it on in t
   await accessibleIn(page, 'light');
   await accessibleIn(page, 'dark');
   await notice.getByRole('button', { name: 'Enable' }).click();
+  await expect(notice.getByRole('radio', { name: /^User/ })).toBeChecked();
   await expect(notice).toContainText(USER_CONFIG);
+  const project = notice.getByRole('radio', { name: /^Project/ });
+  await expect(project).toBeDisabled();
+  await expect(project).toHaveAccessibleDescription(/features\.bench.+project/);
   await notice.getByText('What this does').click();
   await expect(notice.getByText('cedarloom config set --scope user features.bench true')).toBeVisible();
+  await notice.getByRole('radio', { name: /^Local/ }).check();
+  await expect(notice.getByText('cedarloom config set --scope local features.bench true')).toBeVisible();
   await accessible(page);
   expect(sent).toBeUndefined();
   await notice.getByRole('button', { name: 'Turn it on' }).click();
   await expect(notice).toHaveCount(0);
   await expect(page.getByRole('main').locator(':focus')).toBeVisible();
-  expect(sent).toEqual({ feature: 'bench' });
+  expect(sent).toEqual({ feature: 'bench', scope: 'local' });
 });
 
-test('a feature is off notice shows the reason of a refused change, and offers no change another layer would undo', async ({
+test('a feature is off notice shows the reason of a refused change, and disables a scope another layer would undo', async ({
   page,
 }) => {
   const reason = 'not written: the loader refuses the result';
@@ -1366,7 +1376,11 @@ test('a feature is off notice shows the reason of a refused change, and offers n
   features = featuresOf(false, 'local');
   await page.reload();
   await expect(notice).toContainText('local');
-  await expect(notice.getByRole('button')).toHaveCount(0);
+  await notice.getByRole('button', { name: 'Enable' }).click();
+  const user = notice.getByRole('radio', { name: /^User/ });
+  await expect(user).toBeDisabled();
+  await expect(user).toHaveAccessibleDescription(/features\.bench.+user.+local/);
+  await expect(notice.getByRole('radio', { name: /^Local/ })).toBeChecked();
   await accessible(page);
 });
 

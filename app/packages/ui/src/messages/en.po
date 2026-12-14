@@ -660,8 +660,16 @@ msgid "ui.feature.does"
 msgstr "{feature, select, bench {With it on, the bench runs workers on the tasks of a suite, so you can compare models and settings by pass rate, tokens and time. Its runs spend this machine's usage.} other {{feature}}}"
 
 #. js-lingui-explicit-id
-msgid "ui.feature.layer"
-msgstr "Your {layer} config turns it off. This app changes only the user config, which that config overrides."
+msgid "ui.feature.source"
+msgstr "{layer, select, default {CedarLoom's default turns it off.} other {Your {layer} config turns it off.}}"
+
+#. js-lingui-explicit-id
+msgid "ui.feature.scopes"
+msgstr "Where to turn it on"
+
+#. js-lingui-explicit-id
+msgid "ui.feature.scope"
+msgstr "{scope, select, user {User: your user config, for every repository on this machine} local {Local: the entry of the repository here in your user config, for this repository on this machine} other {Project: the repository's cedarloom.json, for everyone who works on it}}"
 
 #. js-lingui-explicit-id
 msgid "ui.feature.enable"
@@ -669,7 +677,7 @@ msgstr "Enable"
 
 #. js-lingui-explicit-id
 msgid "ui.feature.change"
-msgstr "This sets {key} to true in your user config, {file}, and wakes the watcher so it reads the change."
+msgstr "This sets {key} to true in {scope, select, user {your user config, {file},} local {the entry of the repository here in your user config, {file},} other {the repository's cedarloom.json}} and wakes the watcher so it reads the change."
 
 #. js-lingui-explicit-id
 msgid "ui.feature.details"

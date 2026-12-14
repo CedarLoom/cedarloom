@@ -40,19 +40,17 @@ const NEEDS_OWNER =
 
 const agents = () => agentSetup(fake({ 'cedarloom config show --json': printed(recorded('config-show.json')) }).exec);
 
+// The build role both recorded config shows set in the user config.
+const USER_BUILD = [
+  { role: 'build', host: 'claude', model: 'opus', command: null, effort: 'high', layer: 'user' },
+  { role: 'build', host: 'antigravity', model: 'gemini-4-neon-high', command: null, effort: null, layer: 'user' },
+];
+
 describe('the agent setup of cedarloom config show', () => {
-  it('agents roles: a row per candidate with its host, model, effort and layer, a command reviewer by its command', async () => {
+  it('agents roles with the scope names: a row per candidate with its host, model, effort and layer, a command reviewer by its command', async () => {
     const roles = await agents();
     expect(roles.ok && roles.value.roles).toEqual([
-      { role: 'build', host: 'claude', model: 'opus', command: null, effort: 'high', layer: 'machine' },
-      {
-        role: 'build',
-        host: 'antigravity',
-        model: 'gemini-4-neon-high',
-        command: null,
-        effort: null,
-        layer: 'machine',
-      },
+      ...USER_BUILD,
       { role: 'light', host: 'claude', model: 'sonnet', command: null, effort: 'medium', layer: 'default' },
       { role: 'review', host: 'codex', model: 'gpt-6', command: null, effort: 'xhigh', layer: 'local' },
       {
@@ -61,7 +59,7 @@ describe('the agent setup of cedarloom config show', () => {
         model: null,
         command: 'review-bot --diff "$(cat)"',
         effort: null,
-        layer: 'committed',
+        layer: 'project',
       },
       { role: 'verifier', host: 'claude', model: 'opus', command: null, effort: 'max', layer: null },
     ]);
@@ -71,8 +69,7 @@ describe('the agent setup of cedarloom config show', () => {
     const { exec } = fake({ 'cedarloom config show --json': printed(recorded('config-show-0.36.0.json')) });
     const read = await agentSetup(exec);
     expect(read.ok && read.value.roles).toEqual([
-      { role: 'build', host: 'claude', model: 'opus', command: null, effort: 'high', layer: 'user' },
-      { role: 'build', host: 'antigravity', model: 'gemini-4-neon-high', command: null, effort: null, layer: 'user' },
+      ...USER_BUILD,
       { role: 'light', host: 'claude', model: 'sonnet', command: null, effort: 'medium', layer: 'user' },
       { role: 'light', host: 'antigravity', model: 'gemini-4-neon-medium', command: null, effort: null, layer: 'user' },
       { role: 'review', host: 'claude', model: 'opus', command: null, effort: 'high', layer: 'default' },
@@ -421,7 +418,7 @@ describe('the cost report', () => {
   });
 });
 
-describe('the cost report of a scope', () => {
+describe('the repo filter of the cost report', () => {
   it('narrows the periods with the flags of the scope, and the jobs and tasks to it in any case, but names every job repository once', async () => {
     const other = { repo: 'beta/api', job: 'build-beta-api-1', kind: 'build', start: '2026-11-12T09:00:00.000Z' };
     const site = { ...other, repo: 'acme/site', job: 'build-acme-site-2' };

@@ -236,6 +236,10 @@ msgid "config.refused"
 msgstr "cedarloom config set hat {key} nicht eingeschaltet: {reason}"
 
 #. js-lingui-explicit-id
+msgid "config.scope"
+msgstr "{key} kann nicht in der {scope}-Konfiguration gesetzt werden: {reason, select, spends {Eine Projektkonfiguration darf es nicht setzen, da es die Nutzung dieses Rechners verbraucht} overridden {Ihre {layer}-Konfiguration setzt es und überschreibt jene} no_repo {Die lokale Konfiguration ist der Eintrag des Repositorys hier in der Benutzerkonfiguration, und die App läuft außerhalb eines Repositorys mit origin} other {{reason}}}"
+
+#. js-lingui-explicit-id
 msgid "bench.unreadable"
 msgstr "Zeile {line} von {path} ist kein Bench-Lauf, den diese App lesen kann. Aktualisieren Sie cedarloom-app und laden Sie diese Seite dann neu."
 

@@ -1,10 +1,9 @@
 {
   "files": {
     "default": "/plugin/skills/workflow/models.json",
-    "machine": "/home/owner/.config/cedarloom/cedarloom.json",
     "user": "/home/owner/.config/cedarloom/cedarloom.json",
-    "local": "/home/owner/.config/cedarloom/cedarloom.json",
-    "committed": "/work/acme/app/cedarloom.json"
+    "local": "/home/owner/.config/cedarloom/cedarloom.json repos[\"acme/app\"]",
+    "project": "/work/acme/app/cedarloom.json"
   },
   "ignored": [],
   "hosts": ["claude", "codex", "antigravity"],
@@ -15,7 +14,7 @@
         { "host": "claude", "model": "opus", "effort": "high" },
         { "host": "antigravity", "model": "gemini-4-neon-high" }
       ],
-      "layer": "machine"
+      "layer": "user"
     },
     "light": {
       "grade": "fast",
@@ -30,7 +29,7 @@
       {
         "command": "review-bot --diff \"$(cat)\"",
         "run": "sh -c 'cat review.txt | sh -c \"review-bot --diff \\\"$(cat)\\\"\"'",
-        "layer": "committed"
+        "layer": "project"
       }
     ]
   },
@@ -55,5 +54,6 @@
       }
     }
   },
-  "instructions": []
+  "instructions": [],
+  "repo": "acme/app"
 }

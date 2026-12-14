@@ -101,12 +101,13 @@ const BODIES = {
 };
 
 // A command that is not installed is no fault of the request; one that failed is a fault of the command; a config change the
-// loader refuses conflicts with the config.
+// loader refuses, or in a scope the feature may not use, conflicts with the config.
 const STATUS: Partial<Record<Code, number>> = {
   'api.internal': 500,
   'command.missing': 503,
   'report.missing': 404,
   'config.refused': 409,
+  'config.scope': 409,
 };
 
 // The replies of the routes; a refusal of a command's output shape names this app's version beside the command's.
@@ -147,12 +148,12 @@ const benchRoutes = (app: FastifyInstance, machine: Machine): void => {
   routes.post('/api/bench/add', add, async ({ body }, reply) => output(reply, await benchAdd(machine.exec, body)));
 };
 
-// GET /api/features: whether each feature a view shows is on. POST /api/features/enable: turns one on in the user config.
+// GET /api/features: whether each feature a view shows is on. POST /api/features/enable: turns one on in a config scope.
 const featureRoutes = (app: FastifyInstance, { exec, version }: Machine): void => {
   const { answer } = replies(version);
   const routes = app.withTypeProvider<ZodTypeProvider>();
   routes.get('/api/features', read(BODIES.features), async (_req, reply) => answer(reply, await featureStates(exec)));
-  // Only a name of the fixed list reaches the command line, always with the user scope and the value true.
+  // Only a name of the fixed list and a scope of config set reach the command line, always with the value true.
   const enable = { schema: { body: BODIES.enable, response: { 200: BODIES.enabled, ...ERRORS } } };
   routes.post('/api/features/enable', enable, async ({ body }, reply) =>
     answer(reply, await featureEnable(exec, body)),
@@ -238,7 +239,7 @@ const shortcutRoutes = (app: FastifyInstance, { exec, now, version }: Machine, l
  * once with their last answer and start a fresh read at most once a minute.
  * POST /api/watcher/poll, /api/watcher/pause, /api/watcher/resume and /api/queue/move: the commands that change only the local
  * watcher and its queue. POST /api/bench/add: adds a task to the bench's default suite. POST /api/features/enable: turns a
- * feature on in the user config. POST /api/report: opens the usage report.
+ * feature on in a config scope. POST /api/report: opens the usage report.
  */
 export const watcherRoutes = (app: FastifyInstance, machine: Machine, log: (error: unknown) => void): void => {
   const routes = app.withTypeProvider<ZodTypeProvider>();

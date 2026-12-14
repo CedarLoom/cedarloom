@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { JsonValue } from './canonical-json.ts';
-import { Finding } from './finding.ts';
+import { Finding, type Refusal } from './finding.ts';
 
 // The JSON of the cedarloom command as its README documents it; z.object drops keys a newer command adds.
 
@@ -19,8 +19,16 @@ export const ConfigCompare = z.object({
 });
 export type ConfigCompare = z.infer<typeof ConfigCompare>;
 
+/** The config layers of cedarloom 0.36.0 and later, each over the ones before it: CedarLoom's defaults, then the scopes. */
+export const ConfigLayer = z.enum(['default', 'user', 'local', 'project']);
+export type ConfigLayer = z.infer<typeof ConfigLayer>;
+
 // The config layer that set a role: default, user, local or project since cedarloom 0.36.0, default, machine, local or committed before.
 const Layer = z.string();
+
+/** The scopes `cedarloom config set --scope` writes: the user config, its entry of the repository here, the repository's cedarloom.json. */
+export const ConfigScope = ConfigLayer.exclude(['default']);
+export type ConfigScope = z.infer<typeof ConfigScope>;
 const Candidate = z.object({ host: z.string(), model: z.string(), effort: z.string().optional() });
 const Role = z.object({ candidates: z.array(Candidate), layer: Layer });
 
@@ -479,14 +487,15 @@ export type BenchRuns = z.infer<typeof BenchRuns>;
 export const BenchAdd = z.strictObject({ issue: IssueRef });
 export type BenchAdd = z.infer<typeof BenchAdd>;
 
-const FeatureState = z.strictObject({ on: z.boolean(), layer: z.string() });
+const FeatureState = z.strictObject({ on: z.boolean(), layer: ConfigLayer });
 
 /**
- * Whether each feature a view shows is on and the config layer that set it, and the path of the user config; these features
- * are the only ones the app turns on, each as `features.<name>` in the user config.
+ * Whether each feature a view shows is on and the config layer that set it, the path of the user config and the repository
+ * here, whose local config `--scope local` writes (null outside one); these features are the only ones the app turns on.
  */
 export const FeatureStates = z.strictObject({
   user: z.string(),
+  repo: z.string().nullable(),
   features: z.strictObject({ bench: FeatureState }),
 });
 export type FeatureStates = z.infer<typeof FeatureStates>;
@@ -497,24 +506,48 @@ export type ShownFeature = z.infer<typeof ShownFeature>;
 
 /**
  * The features a view shows from `cedarloom config show --json`, which prints each feature's value and, under sources, the
- * layer that set it: default, user, local or project.
+ * layer that set it, and the repository of the local layer.
  */
 export const ConfigFeatures = z
   .object({
     files: z.object({ user: z.string() }),
     features: z.object({ bench: z.boolean() }),
-    sources: z.object({ 'features.bench': z.string() }),
+    sources: z.object({ 'features.bench': ConfigLayer }),
+    repo: z.string().nullable(),
   })
   .transform(
-    ({ files, features, sources }): FeatureStates => ({
+    ({ files, features, sources, repo }): FeatureStates => ({
       user: files.user,
+      repo,
       features: { bench: { on: features.bench, layer: sources['features.bench'] } },
     }),
   );
 
-/** Turns a feature a view shows on in the user config. */
-export const FeatureEnable = z.strictObject({ feature: ShownFeature });
+/** Turns a feature a view shows on in a config scope. */
+export const FeatureEnable = z.strictObject({ feature: ShownFeature, scope: ConfigScope });
 export type FeatureEnable = z.infer<typeof FeatureEnable>;
+
+// The scopes cedarloom's loader refuses for a feature, by reason: a project config may not set one that spends this machine's usage.
+const REFUSED: Record<ShownFeature, Partial<Record<ConfigScope, 'spends'>>> = { bench: { project: 'spends' } };
+
+/**
+ * Why a feature may not change in a scope, or null: the loader refuses the key there, a layer over the scope sets it, or a
+ * local config without a repository here.
+ */
+export const scopeRefusal = (
+  { repo, features }: FeatureStates,
+  feature: ShownFeature,
+  scope: ConfigScope,
+): Refusal | null => {
+  const { layer } = features[feature];
+  const reason =
+    REFUSED[feature][scope] ??
+    (ConfigLayer.options.indexOf(layer) > ConfigLayer.options.indexOf(scope) ? 'overridden' : null) ??
+    (scope === 'local' && repo === null ? 'no_repo' : null);
+  return reason === null
+    ? null
+    : { code: 'config.scope', params: { key: `features.${feature}`, scope, reason, layer } };
+};
 
 /** The features after a change turned one on, with a warning when the watcher was not woken to read it. */
 export const FeatureEnabled = FeatureStates.extend({ findings: z.array(Finding) });

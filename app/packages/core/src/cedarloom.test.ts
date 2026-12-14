@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Measures, WatcherOverview } from './cedarloom.ts';
+import { type FeatureStates, Measures, scopeRefusal, WatcherOverview } from './cedarloom.ts';
 
 const limits = [
   { name: 'host', workers: 2, open: 3, starting: 1, maxOpenPullRequests: 10 },
@@ -50,5 +50,29 @@ describe('the cedarloom JSON', () => {
       5,
       { 'worker cap': 3, blocked: 2 },
     ]);
+  });
+});
+
+// The features with bench off as the layer set it, in the repository repo or outside one.
+const benchOff = (layer: FeatureStates['features']['bench']['layer'], repo: string | null): FeatureStates => ({
+  user: '/home/me/.config/cedarloom/cedarloom.json',
+  repo,
+  features: { bench: { on: false, layer } },
+});
+
+describe('the scopes a feature change may use', () => {
+  it('scope picker: refuses the project scope for bench, a scope under the layer that set it, and local outside a repository', () => {
+    const refusal = (layer: 'default' | 'local', repo: string | null, scope: 'user' | 'local' | 'project') =>
+      scopeRefusal(benchOff(layer, repo), 'bench', scope)?.params['reason'] ?? null;
+    expect(refusal('default', 'acme/app', 'user')).toBeNull();
+    expect(refusal('default', 'acme/app', 'local')).toBeNull();
+    expect(refusal('default', 'acme/app', 'project')).toBe('spends');
+    expect(refusal('local', 'acme/app', 'user')).toBe('overridden');
+    expect(refusal('local', 'acme/app', 'local')).toBeNull();
+    expect(refusal('default', null, 'local')).toBe('no_repo');
+    expect(scopeRefusal(benchOff('local', 'acme/app'), 'bench', 'user')).toEqual({
+      code: 'config.scope',
+      params: { key: 'features.bench', scope: 'user', reason: 'overridden', layer: 'local' },
+    });
   });
 });

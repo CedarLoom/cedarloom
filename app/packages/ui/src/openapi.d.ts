@@ -1874,6 +1874,7 @@ export interface components {
           | 'command.stopped'
           | 'command.unreadable'
           | 'config.refused'
+          | 'config.scope'
           | 'node.version-unsupported'
           | 'plan.file-changed'
           | 'plan.folder-denied'
@@ -2114,6 +2115,7 @@ export interface components {
             | 'command.stopped'
             | 'command.unreadable'
             | 'config.refused'
+            | 'config.scope'
             | 'node.version-unsupported'
             | 'plan.file-changed'
             | 'plan.folder-denied'
@@ -2194,6 +2196,7 @@ export interface components {
           | 'command.stopped'
           | 'command.unreadable'
           | 'config.refused'
+          | 'config.scope'
           | 'node.version-unsupported'
           | 'plan.file-changed'
           | 'plan.folder-denied'
@@ -2271,6 +2274,7 @@ export interface components {
           | 'command.stopped'
           | 'command.unreadable'
           | 'config.refused'
+          | 'config.scope'
           | 'node.version-unsupported'
           | 'plan.file-changed'
           | 'plan.folder-denied'
@@ -2379,6 +2383,7 @@ export interface components {
           | 'command.stopped'
           | 'command.unreadable'
           | 'config.refused'
+          | 'config.scope'
           | 'node.version-unsupported'
           | 'plan.file-changed'
           | 'plan.folder-denied'
@@ -2460,6 +2465,7 @@ export interface components {
           | 'command.stopped'
           | 'command.unreadable'
           | 'config.refused'
+          | 'config.scope'
           | 'node.version-unsupported'
           | 'plan.file-changed'
           | 'plan.folder-denied'
@@ -2540,6 +2546,7 @@ export interface components {
         | 'command.stopped'
         | 'command.unreadable'
         | 'config.refused'
+        | 'config.scope'
         | 'node.version-unsupported'
         | 'plan.file-changed'
         | 'plan.folder-denied'
@@ -2617,6 +2624,7 @@ export interface components {
         | 'command.stopped'
         | 'command.unreadable'
         | 'config.refused'
+        | 'config.scope'
         | 'node.version-unsupported'
         | 'plan.file-changed'
         | 'plan.folder-denied'
@@ -2743,6 +2751,7 @@ export interface components {
           | 'command.stopped'
           | 'command.unreadable'
           | 'config.refused'
+          | 'config.scope'
           | 'node.version-unsupported'
           | 'plan.file-changed'
           | 'plan.folder-denied'
@@ -2837,6 +2846,7 @@ export interface components {
           | 'command.stopped'
           | 'command.unreadable'
           | 'config.refused'
+          | 'config.scope'
           | 'node.version-unsupported'
           | 'plan.file-changed'
           | 'plan.folder-denied'
@@ -3009,6 +3019,7 @@ export interface components {
           | 'command.stopped'
           | 'command.unreadable'
           | 'config.refused'
+          | 'config.scope'
           | 'node.version-unsupported'
           | 'plan.file-changed'
           | 'plan.folder-denied'
@@ -3100,6 +3111,7 @@ export interface components {
           | 'command.stopped'
           | 'command.unreadable'
           | 'config.refused'
+          | 'config.scope'
           | 'node.version-unsupported'
           | 'plan.file-changed'
           | 'plan.folder-denied'
@@ -3428,23 +3440,29 @@ export interface components {
     };
     FeatureStatesInput: {
       user: string;
+      repo: string | null;
       features: {
         bench: {
           on: boolean;
-          layer: string;
+          /** @enum {string} */
+          layer: 'default' | 'user' | 'local' | 'project';
         };
       };
     };
     FeatureEnableInput: {
       /** @enum {string} */
       feature: 'bench';
+      /** @enum {string} */
+      scope: 'user' | 'local' | 'project';
     };
     FeatureEnabledInput: {
       user: string;
+      repo: string | null;
       features: {
         bench: {
           on: boolean;
-          layer: string;
+          /** @enum {string} */
+          layer: 'default' | 'user' | 'local' | 'project';
         };
       };
       findings: {
@@ -3485,6 +3503,7 @@ export interface components {
           | 'command.stopped'
           | 'command.unreadable'
           | 'config.refused'
+          | 'config.scope'
           | 'node.version-unsupported'
           | 'plan.file-changed'
           | 'plan.folder-denied'
@@ -3582,6 +3601,7 @@ export interface components {
           | 'command.stopped'
           | 'command.unreadable'
           | 'config.refused'
+          | 'config.scope'
           | 'node.version-unsupported'
           | 'plan.file-changed'
           | 'plan.folder-denied'
@@ -3822,6 +3842,7 @@ export interface components {
             | 'command.stopped'
             | 'command.unreadable'
             | 'config.refused'
+            | 'config.scope'
             | 'node.version-unsupported'
             | 'plan.file-changed'
             | 'plan.folder-denied'
@@ -3902,6 +3923,7 @@ export interface components {
           | 'command.stopped'
           | 'command.unreadable'
           | 'config.refused'
+          | 'config.scope'
           | 'node.version-unsupported'
           | 'plan.file-changed'
           | 'plan.folder-denied'
@@ -3979,6 +4001,7 @@ export interface components {
           | 'command.stopped'
           | 'command.unreadable'
           | 'config.refused'
+          | 'config.scope'
           | 'node.version-unsupported'
           | 'plan.file-changed'
           | 'plan.folder-denied'
@@ -4087,6 +4110,7 @@ export interface components {
           | 'command.stopped'
           | 'command.unreadable'
           | 'config.refused'
+          | 'config.scope'
           | 'node.version-unsupported'
           | 'plan.file-changed'
           | 'plan.folder-denied'
@@ -4168,6 +4192,7 @@ export interface components {
           | 'command.stopped'
           | 'command.unreadable'
           | 'config.refused'
+          | 'config.scope'
           | 'node.version-unsupported'
           | 'plan.file-changed'
           | 'plan.folder-denied'
@@ -4248,6 +4273,7 @@ export interface components {
         | 'command.stopped'
         | 'command.unreadable'
         | 'config.refused'
+        | 'config.scope'
         | 'node.version-unsupported'
         | 'plan.file-changed'
         | 'plan.folder-denied'
@@ -4325,6 +4351,7 @@ export interface components {
         | 'command.stopped'
         | 'command.unreadable'
         | 'config.refused'
+        | 'config.scope'
         | 'node.version-unsupported'
         | 'plan.file-changed'
         | 'plan.folder-denied'
@@ -4451,6 +4478,7 @@ export interface components {
           | 'command.stopped'
           | 'command.unreadable'
           | 'config.refused'
+          | 'config.scope'
           | 'node.version-unsupported'
           | 'plan.file-changed'
           | 'plan.folder-denied'
@@ -4545,6 +4573,7 @@ export interface components {
           | 'command.stopped'
           | 'command.unreadable'
           | 'config.refused'
+          | 'config.scope'
           | 'node.version-unsupported'
           | 'plan.file-changed'
           | 'plan.folder-denied'
@@ -4717,6 +4746,7 @@ export interface components {
           | 'command.stopped'
           | 'command.unreadable'
           | 'config.refused'
+          | 'config.scope'
           | 'node.version-unsupported'
           | 'plan.file-changed'
           | 'plan.folder-denied'
@@ -4808,6 +4838,7 @@ export interface components {
           | 'command.stopped'
           | 'command.unreadable'
           | 'config.refused'
+          | 'config.scope'
           | 'node.version-unsupported'
           | 'plan.file-changed'
           | 'plan.folder-denied'
@@ -5136,23 +5167,29 @@ export interface components {
     };
     FeatureStates: {
       user: string;
+      repo: string | null;
       features: {
         bench: {
           on: boolean;
-          layer: string;
+          /** @enum {string} */
+          layer: 'default' | 'user' | 'local' | 'project';
         };
       };
     };
     FeatureEnable: {
       /** @enum {string} */
       feature: 'bench';
+      /** @enum {string} */
+      scope: 'user' | 'local' | 'project';
     };
     FeatureEnabled: {
       user: string;
+      repo: string | null;
       features: {
         bench: {
           on: boolean;
-          layer: string;
+          /** @enum {string} */
+          layer: 'default' | 'user' | 'local' | 'project';
         };
       };
       findings: {
@@ -5193,6 +5230,7 @@ export interface components {
           | 'command.stopped'
           | 'command.unreadable'
           | 'config.refused'
+          | 'config.scope'
           | 'node.version-unsupported'
           | 'plan.file-changed'
           | 'plan.folder-denied'

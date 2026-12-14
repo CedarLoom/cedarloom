@@ -17,6 +17,7 @@ const answers = {
   'queue move': () => `1. ${args[2]}\n`,
   'bench add': () => `added ${args[2]} to the default suite\n`,
   'config set --scope user features.bench true': () => 'written: /home/owner/.config/cedarloom/cedarloom.json\n',
+  'config set --scope local features.bench true': () => 'written: /home/owner/.config/cedarloom/cedarloom.json\n',
   status: () => 'watcher: running, process 4\n',
   'logs -n 20': () => 'polled acme/site\n',
   list: () => 'no workers\n',

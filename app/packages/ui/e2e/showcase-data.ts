@@ -910,6 +910,7 @@ export const ANSWERS: Record<string, unknown> = {
   'GET /api/bench': BenchRuns.parse({ runs: benchRuns }),
   'GET /api/features': FeatureStates.parse({
     user: '/home/sam/.config/cedarloom/cedarloom.json',
+    repo: 'acme/app',
     features: { bench: { on: true, layer: 'user' } },
   }),
   'GET /api/changes': ChangeList.parse({ changes }),

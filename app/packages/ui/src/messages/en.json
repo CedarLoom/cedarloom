@@ -367,9 +367,17 @@
     "ui.feature.change": [
       "This sets ",
       ["key"],
-      " to true in your user config, ",
-      ["file"],
-      ", and wakes the watcher so it reads the change."
+      " to true in ",
+      [
+        "scope",
+        "select",
+        {
+          "user": ["your user config, ", ["file"], ","],
+          "local": ["the entry of the repository here in your user config, ", ["file"], ","],
+          "other": ["the repository's cedarloom.json"]
+        }
+      ],
+      " and wakes the watcher so it reads the change."
     ],
     "ui.feature.confirm": ["Turn it on"],
     "ui.feature.details": ["What this does"],
@@ -386,13 +394,27 @@
       ]
     ],
     "ui.feature.enable": ["Enable"],
-    "ui.feature.layer": [
-      "Your ",
-      ["layer"],
-      " config turns it off. This app changes only the user config, which that config overrides."
-    ],
     "ui.feature.off": ["The ", ["feature"], " feature is off"],
     "ui.feature.on": ["The ", ["feature"], " feature is on."],
+    "ui.feature.scope": [
+      [
+        "scope",
+        "select",
+        {
+          "user": ["User: your user config, for every repository on this machine"],
+          "local": ["Local: the entry of the repository here in your user config, for this repository on this machine"],
+          "other": ["Project: the repository's cedarloom.json, for everyone who works on it"]
+        }
+      ]
+    ],
+    "ui.feature.scopes": ["Where to turn it on"],
+    "ui.feature.source": [
+      [
+        "layer",
+        "select",
+        { "default": ["CedarLoom's default turns it off."], "other": ["Your ", ["layer"], " config turns it off."] }
+      ]
+    ],
     "ui.filter": ["Filter"],
     "ui.filter.all": [
       ["filter", "select", { "org": ["All organizations"], "repo": ["All repositories"], "other": ["All"] }]

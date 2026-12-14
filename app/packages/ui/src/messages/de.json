@@ -381,8 +381,16 @@
     "ui.feature.change": [
       "Dies setzt ",
       ["key"],
-      " in Ihrer Benutzerkonfiguration ",
-      ["file"],
+      " ",
+      [
+        "scope",
+        "select",
+        {
+          "user": ["in Ihrer Benutzerkonfiguration ", ["file"]],
+          "local": ["im Eintrag des Repositorys hier in Ihrer Benutzerkonfiguration ", ["file"]],
+          "other": ["in der cedarloom.json des Repositorys"]
+        }
+      ],
       " auf true und weckt den Watcher, damit er die Änderung liest."
     ],
     "ui.feature.confirm": ["Einschalten"],
@@ -400,13 +408,32 @@
       ]
     ],
     "ui.feature.enable": ["Aktivieren"],
-    "ui.feature.layer": [
-      "Ihre ",
-      ["layer"],
-      "-Konfiguration schaltet sie aus. Diese App ändert nur die Benutzerkonfiguration, die von dieser Konfiguration überschrieben wird."
-    ],
     "ui.feature.off": ["Die Funktion ", ["feature"], " ist aus"],
     "ui.feature.on": ["Die Funktion ", ["feature"], " ist an."],
+    "ui.feature.scope": [
+      [
+        "scope",
+        "select",
+        {
+          "user": ["Benutzer: Ihre Benutzerkonfiguration, für jedes Repository auf diesem Rechner"],
+          "local": [
+            "Lokal: der Eintrag des Repositorys hier in Ihrer Benutzerkonfiguration, für dieses Repository auf diesem Rechner"
+          ],
+          "other": ["Projekt: die cedarloom.json des Repositorys, für alle, die daran arbeiten"]
+        }
+      ]
+    ],
+    "ui.feature.scopes": ["Wo sie eingeschaltet wird"],
+    "ui.feature.source": [
+      [
+        "layer",
+        "select",
+        {
+          "default": ["Die Voreinstellung von CedarLoom schaltet sie aus."],
+          "other": ["Ihre ", ["layer"], "-Konfiguration schaltet sie aus."]
+        }
+      ]
+    ],
     "ui.filter": ["Filter"],
     "ui.filter.all": [
       ["filter", "select", { "org": ["Alle Organisationen"], "repo": ["Alle Repositorys"], "other": ["Alle"] }]

@@ -26,6 +26,7 @@ import {
   type Refusal,
   RepoName,
   SetupChecks,
+  scopeRefusal,
   StartQueue,
   type TaskList,
   TaskRecords,
@@ -156,18 +157,22 @@ export const agentSetup = async (exec: Exec): Promise<Opened<AgentSetup>> => {
   return { ok: true, value: { roles, automations } };
 };
 
-/** Whether each feature a view shows is on and the layer that set it, and the user config, from `cedarloom config show --json`. */
+/** Whether each feature a view shows is on and the layer that set it, the user config and the repository here, from `cedarloom config show --json`. */
 export const featureStates = (exec: Exec): Promise<Opened<FeatureStates>> =>
   whole(exec, 'cedarloom', ['config', 'show', '--json'], ConfigFeatures);
 
 /**
- * Turns a feature on in the user config with `cedarloom config set`, which writes only a result its loader accepts, then
- * wakes the watcher; the features after it, with a warning when the wake failed, or the reason config set printed for a
- * refusal, which it exits 1 with.
+ * Turns a feature on in a config scope with `cedarloom config set`, which writes only a result its loader accepts, then
+ * wakes the watcher; the features after it, with a warning when the wake failed. It refuses a scope the feature may not use
+ * by the features before it, and gives the reason config set printed for a refusal, which it exits 1 with.
  */
-export const featureEnable = async (exec: Exec, { feature }: FeatureEnable): Promise<Opened<FeatureEnabled>> => {
+export const featureEnable = async (exec: Exec, { feature, scope }: FeatureEnable): Promise<Opened<FeatureEnabled>> => {
+  const before = await featureStates(exec);
+  if (!before.ok) return before;
+  const refusal = scopeRefusal(before.value, feature, scope);
+  if (refusal !== null) return { ok: false, refusal };
   const key = `features.${feature}`;
-  const args = ['config', 'set', '--scope', 'user', key, 'true'];
+  const args = ['config', 'set', '--scope', scope, key, 'true'];
   const done = await exec('cedarloom', args);
   if (done === null) return { ok: false, refusal: { code: 'command.missing', params: { command: 'cedarloom' } } };
   if (done.exitCode === 1) {

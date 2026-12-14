@@ -1,26 +1,75 @@
-import type { FeatureEnabled, FeatureStates, ShownFeature } from '@cedarloom/core';
-import { Box, Button, Code, Group, Paper, Stack, Text, Title } from '@mantine/core';
+import {
+  ConfigScope,
+  type FeatureEnabled,
+  type FeatureStates,
+  type Refusal,
+  type ShownFeature,
+  scopeRefusal,
+} from '@cedarloom/core';
+import { Box, Button, Code, Group, Paper, Radio, Stack, Text, Title } from '@mantine/core';
 import { type ReactNode, useState } from 'react';
 import type { Api } from './api.ts';
 import { WithFindings } from './findings.tsx';
 import { Failed, focused, refusalText, Shown, useAnswer } from './load.tsx';
 import { text } from './message.ts';
 
-// The layers the user config overrides; a local or project config overrides it.
-const UNDER_USER = new Set(['default', 'user']);
-
 type Step = 'off' | 'asked' | 'sending' | { failed: string };
 
 type Change = { client: Api; feature: ShownFeature; changed: (states: FeatureEnabled) => void };
 
-// Enable, which shows the change to the user config at `user` and the commands that make it, then makes it once confirmed.
-const Enable = ({ client, feature, changed, user }: Change & { user: string }): ReactNode => {
-  const [step, setStep] = useState<Step>('off');
+type Refusals = { scope: ConfigScope; refusal: Refusal | null }[];
+
+// The scopes to pick from, each one the feature may not use disabled with its reason.
+const Scopes = ({
+  refusals,
+  scope,
+  pick,
+  sending,
+}: {
+  refusals: Refusals;
+  scope: ConfigScope | null;
+  pick: (scope: ConfigScope) => void;
+  sending: boolean;
+}): ReactNode => (
+  <Radio.Group<ConfigScope> label={text('ui.feature.scopes')} value={scope} onChange={pick}>
+    <Stack gap="xs" mt="xs">
+      {refusals.map(({ scope: option, refusal }) => (
+        <Radio
+          key={option}
+          value={option}
+          label={text('ui.feature.scope', { scope: option })}
+          disabled={refusal !== null || sending}
+          description={refusal === null ? undefined : text(refusal.code, refusal.params)}
+        />
+      ))}
+    </Stack>
+  </Radio.Group>
+);
+
+// The change in `scope`, whose user config is at `user`, and the commands that make it.
+const Planned = ({ feature, scope, user }: { feature: ShownFeature; scope: ConfigScope; user: string }): ReactNode => {
   const key = `features.${feature}`;
-  const send = async (): Promise<void> => {
+  return (
+    <>
+      <Text>{text('ui.feature.change', { key, scope, file: user })}</Text>
+      <details>
+        <summary>{text('ui.feature.details')}</summary>
+        <Code block>{`cedarloom config set --scope ${scope} ${key} true\ncedarloom poll`}</Code>
+      </details>
+    </>
+  );
+};
+
+// Enable, which lets the owner pick the scope, the first one the feature may use at first, and shows the change and the
+// commands that make it, then makes it once confirmed.
+const Enable = ({ client, feature, changed, states }: Change & { states: FeatureStates }): ReactNode => {
+  const [step, setStep] = useState<Step>('off');
+  const refusals = ConfigScope.options.map((scope) => ({ scope, refusal: scopeRefusal(states, feature, scope) }));
+  const [scope, setScope] = useState(refusals.find(({ refusal }) => refusal === null)?.scope ?? null);
+  const send = async (to: ConfigScope): Promise<void> => {
     setStep('sending');
     try {
-      const { data, error } = await client.POST('/api/features/enable', { body: { feature } });
+      const { data, error } = await client.POST('/api/features/enable', { body: { feature, scope: to } });
       if (data === undefined) {
         setStep({ failed: refusalText(error) });
         return;
@@ -41,13 +90,14 @@ const Enable = ({ client, feature, changed, user }: Change & { user: string }): 
   }
   return (
     <>
-      <Text>{text('ui.feature.change', { key, file: user })}</Text>
-      <details>
-        <summary>{text('ui.feature.details')}</summary>
-        <Code block>{`cedarloom config set --scope user ${key} true\ncedarloom poll`}</Code>
-      </details>
+      <Scopes refusals={refusals} scope={scope} pick={setScope} sending={step === 'sending'} />
+      {scope !== null && <Planned feature={feature} scope={scope} user={states.user} />}
       <Group>
-        <Button loading={step === 'sending'} onClick={() => void send()}>
+        <Button
+          loading={step === 'sending'}
+          disabled={scope === null}
+          onClick={() => scope !== null && void send(scope)}
+        >
           {text('ui.feature.confirm')}
         </Button>
         <Button variant="default" disabled={step === 'sending'} onClick={() => setStep('off')}>
@@ -59,7 +109,7 @@ const Enable = ({ client, feature, changed, user }: Change & { user: string }): 
   );
 };
 
-// The off feature: what it does and, where the user config decides, Enable; elsewhere the layer that turns it off.
+// The off feature: what it does, the layer that turns it off, and Enable.
 const Off = ({ states, ...change }: Change & { states: FeatureStates }): ReactNode => {
   const { feature } = change;
   const id = `feature-${feature}`;
@@ -71,11 +121,8 @@ const Off = ({ states, ...change }: Change & { states: FeatureStates }): ReactNo
           {text('ui.feature.off', { feature })}
         </Title>
         <Text>{text('ui.feature.does', { feature })}</Text>
-        {UNDER_USER.has(layer) ? (
-          <Enable {...change} user={states.user} />
-        ) : (
-          <Text>{text('ui.feature.layer', { layer })}</Text>
-        )}
+        <Text>{text('ui.feature.source', { layer })}</Text>
+        <Enable {...change} states={states} />
       </Stack>
     </Paper>
   );
@@ -102,9 +149,9 @@ const Notice = ({ client, feature, read }: { client: Api; feature: ShownFeature;
 };
 
 /**
- * While a view's feature is off, a notice that says so, what the feature does and what it spends, with Enable: once
- * confirmed, `cedarloom config set --scope user features.<name> true`, then `cedarloom poll`. Without the cedarloom
- * command, which Enable runs, it shows nothing.
+ * While a view's feature is off, a notice that says so, what the feature does and what it spends, and the layer that turns it
+ * off, with Enable: once confirmed, `cedarloom config set --scope <scope> features.<name> true` in the picked scope, then
+ * `cedarloom poll`. Without the cedarloom command, which Enable runs, it shows nothing.
  */
 export const FeatureNotice = ({ client, feature }: { client: Api; feature: ShownFeature }): ReactNode => {
   const asked = useAnswer(() => client.GET('/api/features'));

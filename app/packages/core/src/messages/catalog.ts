@@ -40,6 +40,7 @@ export const MESSAGE_IDS = [
   'command.stopped',
   'command.unreadable',
   'config.refused',
+  'config.scope',
   'node.version-unsupported',
   'plan.file-changed',
   'plan.folder-denied',
@@ -114,6 +115,7 @@ export interface MessagePlaceholders {
   'command.stopped': 'command';
   'command.unreadable': 'command';
   'config.refused': 'key' | 'reason';
+  'config.scope': 'key' | 'layer' | 'reason' | 'scope';
   'node.version-unsupported': 'found' | 'required';
   'plan.file-changed': 'path';
   'plan.folder-denied': 'denied' | 'path';

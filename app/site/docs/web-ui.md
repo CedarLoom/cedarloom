@@ -155,7 +155,7 @@ The runs `cedarloom bench run` recorded in `bench.jsonl` in CedarLoom's state fo
 - A chart plots each configuration on two axes you choose from pass@k, pass^k, tokens per solved task and wall time.
 - A matrix of tasks by configurations (host, model, effort, harness variant and CedarLoom version) gives each cell's solved runs, pass@k, pass^k, tokens per solved task and wall time. A table gives the totals per configuration, its solve rate and 95% interval among them.
 
-While `features.bench` is off, a notice says so, what the bench does and that its runs spend this machine's usage. Enable shows the change, `features.bench` set to true in your user config, and makes it once you confirm: `cedarloom config set --scope user features.bench true`, whose loader checks the result before it writes, then `cedarloom poll`. A refused change shows the reason `cedarloom` gave. Where a local or project config turns the feature off, the notice names it and offers no change.
+While `features.bench` is off, a notice says so, what the bench does, that its runs spend this machine's usage and which config turns it off: CedarLoom's default, or your user or local config. Enable lets you pick the scope: `user`, your user config for every repository on this machine; `local`, the entry of the repository the app runs in within your user config; or `project`, that repository's `cedarloom.json`. A scope the key may not use is disabled with its reason: a project config may not set `features.bench`, as its runs spend this machine's usage; a config under the one that sets it would be overridden; and `local` needs the app to run in a repository with an origin. Enable shows the change and makes it once you confirm: `cedarloom config set --scope <scope> features.bench true`, whose loader checks the result before it writes, then `cedarloom poll`. A refused change shows the reason `cedarloom` gave.
 
 ### Owner steps
 
@@ -187,7 +187,7 @@ From `cedarloom config compare`: each host's config against the suggestions, eac
 
 See which model and effort each role runs on, and when the scheduled runs start.
 
-From `cedarloom config show`: the model, host, effort and config layer of each role, and each scheduled run with its state, time and merge count.
+From `cedarloom config show`: the model, host, effort and config layer of each role (`default`, `user`, `local` or `project`), and each scheduled run with its state, time and merge count.
 
 ### Shortcuts
 
