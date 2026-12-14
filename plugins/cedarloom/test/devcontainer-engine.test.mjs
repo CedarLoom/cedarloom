@@ -109,7 +109,7 @@ test('devcontainer engine: two worktrees start from one shared image and one pac
   }
 });
 
-test('devcontainer engine: two worktrees of a Compose repository start from one shared image per service that builds and share the external volume; cleanup removes them once unwatched', { skip, timeout: 480_000 }, () => {
+test('devcontainer engine: two worktrees of a Compose repository start from one shared image per service that builds and share the external volume; cleanup removes them once unwatched', { skip: skip || (ENGINE === 'docker' && 'Compose on Docker is unsupported until CedarLoom/cedarloom#1448'), timeout: 480_000 }, () => {
   // A service whose main process ends on SIGTERM, so each stop takes no 5 seconds.
   const service = (dockerfile) => `    build:\n      context: .\n      dockerfile: ${dockerfile}\n    command: ["sh", "-c", "trap 'exit 0' TERM; while sleep 1; do :; done"]\n`;
   const f = fixture({
