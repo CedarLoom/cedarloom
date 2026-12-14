@@ -1135,6 +1135,11 @@ function update() {
   for (const [file = '', ...args] of PLUGIN_HOSTS[host].update) if (run(file, args, { stdio: 'inherit' }).status !== 0) throw new Error(`${file} ${args.join(' ')} failed`);
   updateCommand();
   if (!running) return;
+  // The new version's loader reads the config before the old watcher ends: a config it refuses would keep the new watcher from starting.
+  try { resolved(); } catch (e) {
+    process.exitCode = 1;
+    return console.error(`${endFirst ? 'watcher not restarted' : 'watcher kept running on the version before'}: the new version refuses the ${(e as Error).message}\nFix the config, then run cedarloom ${endFirst ? 'start' : 'update again'}.`);
+  }
   if (!endFirst && !ended('watcher not restarted: it ends after the poll it runs; its workers keep running. Run cedarloom start once cedarloom status says not running.')) return;
   start(false);
 }
