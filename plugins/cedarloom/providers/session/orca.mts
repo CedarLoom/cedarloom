@@ -311,7 +311,7 @@ function cleanup(id: string, mode: Mode) {
   const job = readJob(id);
   const { status: now } = jobStatus(job);
   if (now === 'running' || now === 'needs-you') return { job: id, removed: false, reason: `the worker is ${now}; stop it first` };
-  const go = decide(id, job.worktree, mode);
+  const go = decide(id, job, mode);
   if ('out' in go) return go.out;
   const force = go.force ? ['--force'] : [];
   const containers = jobContainers([job.worktree]);

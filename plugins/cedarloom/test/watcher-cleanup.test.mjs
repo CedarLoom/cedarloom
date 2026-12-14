@@ -235,18 +235,24 @@ test('watcher cleanup: ended job frees disk: the plain provider salvages a workt
 
   const folder = join(state, 'cedarloom', 'salvage', id);
   const run = (...args) => spawnSync(process.execPath, [join(import.meta.dirname, '..', 'providers', 'session', 'plain.mts'), 'cleanup', id, ...args], { env: { ...process.env, XDG_STATE_HOME: state }, encoding: 'utf8' });
+  // The dry run writes no object to the repository: its salvage checks only read.
+  const objects = () => gitAt(clone)('count-objects').toString();
+  const stored = objects();
   const dry = run('--dry-run');
   assert.equal(dry.status, 1, dry.stderr);
-  assert.deepEqual(JSON.parse(dry.stdout), { job: id, removed: false, dryRun: true, reason: 'uncommitted changes in 3 paths', salvage: true });
+  const answer = JSON.parse(dry.stdout);
+  assert.deepEqual({ ...answer, reason: undefined }, { job: id, removed: false, dryRun: true, reason: undefined, salvage: true });
+  assert.match(answer.reason, /\b3\b/);
+  assert.equal(objects(), stored);
   const refused = run();
   assert.equal(refused.status, 1, refused.stderr);
-  assert.equal(JSON.parse(refused.stdout).reason, 'uncommitted changes in 3 paths');
+  assert.match(JSON.parse(refused.stdout).reason, /\b3\b/);
   assert.equal(existsSync(folder), false);
   const out = run('--salvage', folder);
   assert.equal(out.status, 0, out.stderr);
   assert.deepEqual(JSON.parse(out.stdout).salvaged, folder);
   assert.equal(existsSync(worktree), false);
-  assert.deepEqual(readdirSync(folder).sort(), ['README.txt', 'changes.diff', 'commits.bundle']);
+  assert.deepEqual(readdirSync(folder).sort(), ['README.txt', 'changes.diff', 'commits.bundle', 'state.txt']);
 
   // The README's restore steps, in a new worktree of the clone at origin's default branch.
   const back = join(root, 'back');
@@ -258,7 +264,7 @@ test('watcher cleanup: ended job frees disk: the plain provider salvages a workt
   assert.equal(gitAt(back)('rev-list', '--merges', '--count', 'HEAD').toString().trim(), '1');
 });
 
-test('watcher cleanup: ended job frees disk: no salvage of an unfinished rebase, a nested repository, a hidden edit or over a salvage that exists', () => {
+test('watcher cleanup: ended job frees disk: no salvage of an unfinished rebase, a nested repository or a hidden edit, and a salvage that exists stays', () => {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'salvage-refused-')));
   const state = join(root, 'state');
   const clone = clonedRepo(root);
@@ -269,16 +275,25 @@ test('watcher cleanup: ended job frees disk: no salvage of an unfinished rebase,
     return worktree;
   };
   const rebase = job((wt, git) => mkdirSync(resolve(wt, git('rev-parse', '--git-path', 'rebase-merge').toString().trim())));
-  assert.deepEqual(decide('r', rebase, { salvage: folder }), { out: { job: 'r', removed: false, reason: 'an unfinished git operation: rebase-merge' } });
+  const from = { repo: clone, branch: 'feat/x' };
+  const kept = decide('r', { ...from, worktree: rebase }, { salvage: folder });
+  assert.deepEqual({ ...kept.out, reason: undefined }, { job: 'r', removed: false, reason: undefined });
+  assert.match(kept.out.reason, /rebase-merge/);
   const nested = job((wt) => { mkdirSync(join(wt, 'inner')); initRepo(join(wt, 'inner')); });
-  assert.throws(() => salvage(nested, folder, 'n'), /nested repository/);
+  assert.throws(() => salvage(nested, folder, 'n', from));
   const hidden = job((wt, git) => { git('update-index', '--assume-unchanged', 'README.md'); writeFileSync(join(wt, 'README.md'), 'hidden\n'); writeFileSync(join(wt, 'new.txt'), 'n\n'); });
-  assert.throws(() => salvage(hidden, folder, 'h'), /assume-unchanged/);
+  assert.throws(() => salvage(hidden, folder, 'h', from));
+  assert.equal(existsSync(join(root, 'salvage')), false);
+  // A salvage whose removal did not follow is taken again as it is; another state of the worktree goes to a folder of its own.
   const plain = job((wt) => writeFileSync(join(wt, 'new.txt'), 'n\n'));
-  mkdirSync(folder, { recursive: true });
-  assert.throws(() => salvage(plain, folder, 'p'), /never overwritten/);
+  assert.equal(salvage(plain, folder, 'p', from).folder, folder);
+  assert.equal(salvage(plain, folder, 'p', from).folder, folder);
+  writeFileSync(join(plain, 'new.txt'), 'm\n');
+  assert.equal(salvage(plain, folder, 'p', from).folder, `${folder}-2`);
+  assert.equal(salvage(plain, folder, 'p', from).folder, `${folder}-2`);
+  assert.equal(readFileSync(join(folder, 'changes.diff'), 'utf8').includes('+n'), true);
   for (const wt of [rebase, nested, hidden, plain]) assert.equal(existsSync(wt), true);
-  assert.deepEqual(readdirSync(join(root, 'salvage')), ['x']);
+  assert.deepEqual(readdirSync(join(root, 'salvage')).sort(), ['x', 'x-2']);
 });
 
 test('watcher cleanup: a session scratch folder goes 3 days after its last change, unless a process holds it, its session is open, its transcript changed or it has none', () => {

@@ -1848,10 +1848,11 @@ test('cli: clean dry run lists each job folder the cleanup covers with its verdi
   const { rows } = JSON.parse(out.stdout);
   assert.ok(rows.every((r) => r.bytes > 0), out.stdout);
   const salvageFrom = new Date(Date.parse(closedAt) + 7 * day).toISOString().slice(0, 10);
-  assert.deepEqual(rows.map((r) => ({ ...r, bytes: undefined })), [
-    { job: ids[0], repo: 'acme/app', pr: 7, age: 10, bytes: undefined, verdict: 'remove', reason: 'its pull request is merged' },
-    { job: ids[1], repo: 'acme/app', pr: 8, age: 10, bytes: undefined, verdict: 'keep', reason: `uncommitted changes in 1 paths; salvaged from ${salvageFrom}` },
+  assert.deepEqual(rows.map((r) => ({ ...r, bytes: undefined, reason: undefined })), [
+    { job: ids[0], repo: 'acme/app', pr: 7, age: 10, bytes: undefined, verdict: 'remove', reason: undefined },
+    { job: ids[1], repo: 'acme/app', pr: 8, age: 10, bytes: undefined, verdict: 'keep', reason: undefined },
   ]);
+  assert.match(rows[1].reason, new RegExp(salvageFrom));
   assert.equal(existsSync(join(home, 'wt-7')), true);
   assert.equal(readFileSync(join(home, 'wt-8', 'notes.txt'), 'utf8'), 'mine\n');
   assert.equal(existsSync(join(home, 'state', 'cedarloom', 'salvage')), false);

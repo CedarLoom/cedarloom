@@ -9,7 +9,7 @@
 //   | logs [--since <t>] [--level <level>] [-n <lines>] | sensitive <json> | clones <json>
 import { execFile, execFileSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { appendFileSync, chmodSync, closeSync, type Dirent, existsSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, statfsSync, statSync, writeFileSync } from 'node:fs';
+import { appendFileSync, chmodSync, closeSync, type Dirent, existsSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, statfsSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { isAbsolute, join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -3587,9 +3587,11 @@ function worktreesOf(repo: string, path: string | undefined): Worktree[] {
   });
 }
 
-// The paths every process of this user holds open, working folders included, from one lsof run; none, logged, when lsof fails.
+// The paths every process of this user holds open, working folders included, from one lsof run; openPaths: none, logged, when lsof
+// fails.
+const lsofPaths = () => heldPaths(exec(program('lsof'), ['-n', '-P', '-w', '-F', 'n']));
 const openPaths = (kept: string) => {
-  try { return heldPaths(exec(program('lsof'), ['-n', '-P', '-w', '-F', 'n'])); } catch (e) { log(`cleanup: open files not read, ${kept} kept: ${message(e)}`, 'warn'); return undefined; }
+  try { return lsofPaths(); } catch (e) { log(`cleanup: open files not read, ${kept} kept: ${message(e)}`, 'warn'); return undefined; }
 };
 const MIB = 2 ** 20;
 const logRemovals = (at: string, out: { removed: { path: string; bytes: number }[]; failed: { path: string; why: string }[] }) => {
@@ -3622,6 +3624,8 @@ function cleanPlan(): CleanRow[] {
   const size = (path: string | undefined) => { if (!path) return null; try { return walk(path).bytes; } catch { return null; } };
   const dry = (name: string, id: string) => provider(name, 'cleanup', id, '--dry-run') as Refused;
   const date = (time: number) => new Date(time).toISOString().slice(0, 10);
+  let open: string[] | undefined;
+  try { open = lsofPaths(); } catch { open = undefined; }
   const jobs = readJson<Job[]>(JOBS, []);
   const rows: CleanRow[] = [];
   for (const job of jobs.filter((j) => !j.continued)) {
@@ -3642,8 +3646,9 @@ function cleanPlan(): CleanRow[] {
         else row(bytes, 'keep', [out.reason ?? 'refused', ...(typeof out.salvage === 'string' && pr?.closedAt ? [out.salvage] : [])].join('; '));
         continue;
       }
-      const dependencies = s.worktree && finished(job, s.status) ? pruneDependencies(job, s.status, s.worktree, hookFreeGit(s.worktree), [], false).removed : [];
-      if (dependencies.length) row(bytes, 'prune dependencies', `${dependencies.length} dependency folders, ${dependencies.reduce((sum, d) => sum + d.bytes, 0)} bytes, unless a process holds them`);
+      const dependencies = s.worktree && finished(job, s.status) ? pruneDependencies(job, s.status, s.worktree, hookFreeGit(s.worktree), open ?? [], false).removed : [];
+      const folders = `${dependencies.length} dependency folders, ${dependencies.reduce((sum, d) => sum + d.bytes, 0)} bytes`;
+      if (dependencies.length) row(bytes, open ? 'prune dependencies' : 'keep', open ? folders : `${folders}, kept: no lsof to see the processes that hold them`);
       else row(bytes, 'keep', pr && !job.closed ? `its pull request is ${pr.state.toLowerCase()}` : finished(job, s.status) ? `ended; it goes ${days} days after its start` : `the worker is ${s.status}`);
     } catch (e) { row(null, 'keep', `not checked: ${message(e)}`); }
   }
@@ -3907,11 +3912,11 @@ async function run(level: LogLevel) {
       self.scopes = scopes;
       probe.watch(handled, unread);
       // Once at start, after the catch-up, then on the first poll after each cleanupTime; a failed run waits for the next one.
-      // clean asks for it at once.
-      const asked = existsSync(CLEAN_NOW);
+      // clean asks for it at once; its request goes as it is read, so that one request runs one cleanup.
+      let asked = false;
+      try { unlinkSync(CLEAN_NOW); asked = true; } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') log(`cleanup: ${CLEAN_NOW} not read: ${message(e)}`, 'warn'); }
       if (asked || memory.cleaned === undefined || Date.now() >= nextCleanup(memory.cleaned, cfg.watch.cleanupTime)) {
         memory.cleaned = Date.now();
-        if (asked) rmSync(CLEAN_NOW, { force: true });
         try { cleanup(repos, cfg.daysKept, cfg.monitor.scripts, cfg.containerEngine); } catch (e) { log(`cleanup failed: ${message(e)}`, 'error'); }
         try {
           const gone = retain(DIR, join(DIR, '..'), new Date(Date.now() - cfg.watch.logDays * 24 * HOUR).toISOString());

@@ -683,8 +683,8 @@ export function stopContainers(found: Containers) {
 // Removes the worktree, the folder, the containers and the images built for them of a job whose worker no longer runs, or refuses a
 // worktree with an unfinished git operation, uncommitted changes, untracked files or commits no origin branch holds (salvage.mts held):
 // with mode.salvage it saves such work there first and removes it then. A dry run (mode.dryRun) only answers what it would do.
-export function removeJob(root: string, id: string, job: { repo: string; worktree: string }, mode: Mode = {}) {
-  const go = decide(id, job.worktree, mode);
+export function removeJob(root: string, id: string, job: { repo: string; worktree: string; branch: string }, mode: Mode = {}) {
+  const go = decide(id, job, mode);
   if ('out' in go) return go.out;
   const containers = jobContainers([job.worktree]);
   if (existsSync(job.worktree)) git(job.repo, 'worktree', 'remove', ...(go.force ? ['--force'] : []), job.worktree);

@@ -1,13 +1,13 @@
 // What keeps a job's worktree from the built-in session providers' cleanup, and its salvage (docs/providers/session.md#cleanup):
 // with --salvage <folder> cleanup saves that work to the folder, checks the copy byte for byte and only then removes the worktree.
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, resolve, sep } from 'node:path';
 import { hookFreeGit } from '../../core/git.mts';
 
 // The files of an unfinished rebase, merge, cherry-pick, revert or bisect: a worktree remove deletes them, an autostash with them. A
 // squash merge writes no MERGE_HEAD, only its MERGE_AUTOSTASH.
-export const OPERATIONS = ['rebase-merge', 'rebase-apply', 'MERGE_HEAD', 'MERGE_AUTOSTASH', 'CHERRY_PICK_HEAD', 'REVERT_HEAD', 'sequencer', 'BISECT_LOG'];
+const OPERATIONS = ['rebase-merge', 'rebase-apply', 'MERGE_HEAD', 'MERGE_AUTOSTASH', 'CHERRY_PICK_HEAD', 'REVERT_HEAD', 'sequencer', 'BISECT_LOG'];
 
 type Git = (...args: string[]) => string;
 
@@ -17,12 +17,44 @@ export function operations(worktree: string, git: Git): string[] {
   return OPERATIONS.filter((_, i) => existsSync(resolve(worktree, paths[i] ?? '')));
 }
 
+// The tracked files marked assume-unchanged (a lowercase tag) or skip-worktree (S): git status and add -A see no edit of such a file,
+// and a worktree remove deletes it.
+export const hiddenFiles = (git: Git) => git('ls-files', '-v', '-z').split('\0').filter((entry) => /^[a-zS] /.test(entry)).length;
+
 // The changed and untracked paths of worktree, one per path; a nested repository's ends in a slash.
 const changes = (git: Git) => git('status', '--porcelain', '-z', '--untracked-files=all', '--no-renames').split('\0').filter(Boolean).map((entry) => entry.slice(3));
 
+// How many of paths a filter rewrites on add, read in parts so that no argument list grows past the system's limit.
+function filtered(git: Git, paths: string[]) {
+  let count = 0;
+  for (let i = 0; i < paths.length; i += 1000) {
+    const part = paths.slice(i, i + 1000);
+    // check-attr -z: path, attribute, value, each ended by a NUL.
+    const attrs = git('check-attr', '-z', 'filter', '--', ...part).split('\0');
+    count += part.filter((_, j) => !['unspecified', 'unset'].includes(attrs[j * 3 + 2] ?? 'unspecified')).length;
+  }
+  return count;
+}
+
+// Why salvage refuses worktree, or null, read without writing to it or its repository: an unfinished operation, a submodule or nested
+// repository, a hidden edit (hiddenFiles), a changed file a filter rewrites on add, an origin without a default branch.
+function refusal(worktree: string, git: Git): string | null {
+  const unfinished = operations(worktree, git);
+  if (unfinished.length) return `an unfinished git operation: ${unfinished.join(', ')}`;
+  if (git('ls-files', '--stage', '-z').split('\0').some((entry) => entry.startsWith('160000 '))) return 'it holds a submodule';
+  const paths = changes(git);
+  if (paths.some((path) => path.endsWith('/'))) return 'it holds a nested repository';
+  const hidden = hiddenFiles(git);
+  if (hidden) return `${hidden} tracked files marked assume-unchanged or skip-worktree, whose edits git status hides`;
+  const rewritten = filtered(git, paths);
+  if (rewritten) return `a filter rewrites ${rewritten} changed files on add, so the copy would not hold them as they are`;
+  try { git('rev-parse', '--verify', '--quiet', 'refs/remotes/origin/HEAD'); } catch { return 'origin/HEAD is not set (git remote set-head origin --auto sets it)'; }
+  return null;
+}
+
 // Why cleanup keeps worktree, or null: an unfinished operation, which no salvage takes (salvageable false), uncommitted or untracked
 // paths, or commits that no origin branch holds, as this clone last saw origin. A folder that is gone holds nothing.
-export function held(worktree: string): { reason: string; salvageable: boolean } | null {
+function held(worktree: string): { reason: string; salvageable: boolean } | null {
   if (!existsSync(worktree)) return null;
   const git = hookFreeGit(worktree);
   const unfinished = operations(worktree, git);
@@ -40,50 +72,52 @@ function snapshot(worktree: string, dir: string) {
   const index = join(dir, 'index');
   const own = resolve(worktree, hookFreeGit(worktree)('rev-parse', '--git-path', 'index').trim());
   const git = hookFreeGit(worktree, undefined, undefined, { GIT_INDEX_FILE: index });
-  if (existsSync(own)) copyFileSync(own, index);
-  else git('read-tree', 'HEAD');
+  // A worktree without an index yet starts from HEAD.
+  try { copyFileSync(own, index); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; git('read-tree', 'HEAD'); }
   git('add', '-A');
   return { git, head: git('rev-parse', 'HEAD').trim(), tree: git('write-tree').trim() };
 }
 
 // The state of worktree that salvage saved, to compare right before the removal: an edit in between keeps the worktree.
-export function state(worktree: string): string {
+function state(worktree: string): string {
   const dir = mkdtempSync(join(tmpdir(), 'cedarloom-salvage-'));
   try { const { head, tree } = snapshot(worktree, dir); return `${head} ${tree}`; } finally { rmSync(dir, { recursive: true, force: true }); }
 }
 
-const restore = (job: string, head: string, bundle: boolean, diff: boolean) => `The work of CedarLoom job ${job}, saved before its worktree was removed, at HEAD ${head}.
-Restore it in a checkout of the same repository:
+// The clone and branch of a job's worktree, which README.txt names.
+export type Origin = { repo: string; branch: string };
+
+const restore = (job: string, from: Origin, head: string, bundle: boolean, diff: boolean) => `The work of CedarLoom job ${job}, branch ${from.branch} of the clone ${from.repo}, saved before its worktree was removed, at HEAD ${head}.
+Restore it in that clone or another checkout of the same repository:
 ${bundle ? `  git fetch <this folder>/commits.bundle HEAD && git checkout --detach FETCH_HEAD\n` : `  git checkout --detach ${head}\n`}${diff ? '  git apply --binary --whitespace=nowarn <this folder>/changes.diff\n' : ''}`;
 
-// Saves the work of worktree to folder, absolute, outside the worktree, not there yet: commits.bundle, the commits from origin's default
-// branch (origin/HEAD) to HEAD, which keeps merge commits; changes.diff, every changed and untracked file against HEAD, binary ones
-// too; README.txt, how to restore them. It refuses, saving nothing, an unfinished operation, a nested repository or submodule, a file
-// marked assume-unchanged or skip-worktree, a file a filter rewrites on add, an origin without a default branch, and a copy that does not give back the same tree. It writes into a
-// folder beside folder and renames it at the end. Returns the state it saved (state()).
-export function salvage(worktree: string, folder: string, job: string): string {
+// Saves the work of worktree to folder, absolute and outside the worktree: commits.bundle, the commits from origin's default branch
+// (origin/HEAD) to HEAD, which keeps merge commits; changes.diff, every changed and untracked file against HEAD, binary ones too;
+// README.txt, how to restore them; state.txt, the state it saved (state()). It refuses, saving nothing, what refusal() names and a copy
+// that does not give back the same tree. It writes into a folder beside folder and renames it at the end. A folder there already, or a
+// folder-<n>, that holds this state is the salvage of an earlier cleanup whose removal did not follow, and it stays; one that holds
+// another state is never overwritten: the work goes to the first free folder-<n>. Returns the folder and the state.
+export function salvage(worktree: string, folder: string, job: string, from: Origin): { folder: string; state: string } {
   if (!isAbsolute(folder) || resolve(folder) === resolve(worktree) || resolve(folder).startsWith(resolve(worktree) + sep)) throw new Error(`--salvage takes an absolute folder outside the worktree: ${folder}`);
-  if (existsSync(folder)) throw new Error(`${folder} exists: a salvage is never overwritten`);
   const git = hookFreeGit(worktree);
-  const unfinished = operations(worktree, git);
-  if (unfinished.length) throw new Error(`not salvaged: an unfinished git operation: ${unfinished.join(', ')}`);
-  if (changes(git).some((path) => path.endsWith('/'))) throw new Error('not salvaged: it holds a nested repository');
-  // A lowercase tag is assume-unchanged, S skip-worktree: add -A does not see an edit of such a file, so the copy would miss it.
-  const hidden = git('ls-files', '-v', '-z').split('\0').filter((entry) => /^[a-zS] /.test(entry)).length;
-  if (hidden) throw new Error(`not salvaged: ${hidden} tracked files marked assume-unchanged or skip-worktree, whose edits git status hides`);
-  try { git('rev-parse', '--verify', '--quiet', 'refs/remotes/origin/HEAD'); } catch { throw new Error('not salvaged: origin/HEAD is not set (git remote set-head origin --auto sets it)'); }
+  const refused = refusal(worktree, git);
+  if (refused) throw new Error(`not salvaged: ${refused}`);
   mkdirSync(dirname(folder), { recursive: true, mode: 0o700 });
   const tmp = `${folder}.tmp-${process.pid}`;
   rmSync(tmp, { recursive: true, force: true });
   mkdirSync(tmp, { mode: 0o700 });
   try {
     const { git: indexed, head, tree } = snapshot(worktree, tmp);
+    const saved = `${head} ${tree}`;
+    for (let n = 2, first = folder; existsSync(folder); folder = `${first}-${n++}`) {
+      let before = '';
+      try { before = readFileSync(join(folder, 'state.txt'), 'utf8'); } catch { /* a folder without state.txt holds another state */ }
+      if (before === saved) { rmSync(tmp, { recursive: true, force: true }); return { folder, state: saved }; }
+    }
+    // A nested repository or filtered file made since refusal() read the worktree.
     if (indexed('ls-files', '--stage', '-z').split('\0').some((entry) => entry.startsWith('160000 '))) throw new Error('not salvaged: it holds a nested repository or submodule');
     const paths = indexed('diff', '--cached', '--name-only', '-z', '--no-renames', 'HEAD').split('\0').filter(Boolean);
-    // check-attr -z: path, attribute, value, each ended by a NUL.
-    const attrs = paths.length ? git('check-attr', '-z', 'filter', '--', ...paths).split('\0') : [];
-    const filtered = paths.filter((_, i) => !['unspecified', 'unset'].includes(attrs[i * 3 + 2] ?? 'unspecified'));
-    if (filtered.length) throw new Error(`not salvaged: a filter rewrites ${filtered.length} changed files on add, so the copy would not hold them as they are`);
+    if (filtered(git, paths)) throw new Error('not salvaged: a filter rewrites changed files on add, so the copy would not hold them as they are');
     let bundle = false;
     try { git('merge-base', '--is-ancestor', 'HEAD', 'refs/remotes/origin/HEAD'); } catch {
       const file = join(tmp, 'commits.bundle');
@@ -104,9 +138,10 @@ export function salvage(worktree: string, folder: string, job: string): string {
       rmSync(check);
     }
     rmSync(join(tmp, 'index'));
-    writeFileSync(join(tmp, 'README.txt'), restore(job, head, bundle, diff), { mode: 0o600 });
+    writeFileSync(join(tmp, 'README.txt'), restore(job, from, head, bundle, diff), { mode: 0o600 });
+    writeFileSync(join(tmp, 'state.txt'), saved, { mode: 0o600 });
     renameSync(tmp, folder);
-    return `${head} ${tree}`;
+    return { folder, state: saved };
   } catch (e) {
     rmSync(tmp, { recursive: true, force: true });
     throw e;
@@ -123,23 +158,19 @@ export function cleanupMode(args: string[]): Mode {
 }
 
 // The cleanup of a job's worktree that held() and mode decide, before the provider removes it: a refusal, a dry run's answer, or go,
-// forced and salvaged into mode.salvage when it holds work. A dry run with work tries the salvage into a temporary folder.
+// forced and salvaged (salvage()) when it holds work. A dry run with work runs only the checks of the salvage that write nothing.
 // A cleanup that removes nothing: its reason, or for a dry run whether it would remove the worktree, and whether a salvage would take it.
 export type Kept = { job: string; removed: false; reason?: string; dryRun?: true; wouldRemove?: true; salvage?: true | string };
-export function decide(id: string, worktree: string, mode: Mode): { out: Kept } | { force: boolean; salvaged?: string } {
-  const kept = held(worktree);
+export function decide(id: string, job: Origin & { worktree: string }, mode: Mode): { out: Kept } | { force: boolean; salvaged?: string } {
+  const kept = held(job.worktree);
   if (mode.dryRun) {
     if (!kept) return { out: { job: id, removed: false, dryRun: true, wouldRemove: true } };
-    let answer: true | string = kept.salvageable ? true : 'not salvaged: an unfinished git operation';
-    if (kept.salvageable) {
-      const dir = mkdtempSync(join(tmpdir(), 'cedarloom-salvage-'));
-      try { salvage(worktree, join(dir, id), id); } catch (e) { answer = String((e as Error).message).split('\n')[0] ?? ''; } finally { rmSync(dir, { recursive: true, force: true }); }
-    }
-    return { out: { job: id, removed: false, dryRun: true, reason: kept.reason, salvage: answer } };
+    const refused = refusal(job.worktree, hookFreeGit(job.worktree));
+    return { out: { job: id, removed: false, dryRun: true, reason: kept.reason, salvage: refused ? `not salvaged: ${refused}` : true } };
   }
   if (!kept) return { force: false };
   if (!mode.salvage || !kept.salvageable) return { out: { job: id, removed: false, reason: kept.reason } };
-  const saved = salvage(worktree, mode.salvage, id);
-  if (state(worktree) !== saved) return { out: { job: id, removed: false, reason: `it changed during its salvage, kept; the salvage is in ${mode.salvage}` } };
-  return { force: true, salvaged: mode.salvage };
+  const saved = salvage(job.worktree, mode.salvage, id, job);
+  if (state(job.worktree) !== saved.state) return { out: { job: id, removed: false, reason: `it changed during its salvage, kept; the salvage is in ${saved.folder}` } };
+  return { force: true, salvaged: saved.folder };
 }

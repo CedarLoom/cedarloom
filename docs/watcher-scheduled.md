@@ -71,9 +71,10 @@ A built-in provider's `cleanup <job> --salvage <folder>` saves the work of a job
 
 - `commits.bundle`: the commits from origin's default branch (`origin/HEAD`) to HEAD, merge commits included, when HEAD is not in that branch. `git bundle verify` checks it.
 - `changes.diff`: every changed and untracked file against HEAD, binary ones too, made in an index of its own, so the worktree's index stays as it is. Applied to HEAD in another index, it must give back the same tree, byte for byte, or nothing is saved.
-- `README.txt`: the job, its HEAD and the commands that restore the work in a checkout of the repository.
+- `README.txt`: the job, its clone and branch, its HEAD and the commands that restore the work in a checkout of the repository.
+- `state.txt`: the HEAD and tree it saved.
 
-It saves nothing, and the worktree stays, while a git operation is unfinished, while the worktree holds a nested repository or submodule, a file marked assume-unchanged or skip-worktree, a changed file that a git filter rewrites on add, or when `origin/HEAD` is not set (`git remote set-head origin --auto` sets it). It never writes over a salvage folder that exists. A file the worktree changes during the salvage keeps the worktree, with the salvage folder. Ignored files are not saved.
+It saves nothing, and the worktree stays, while a git operation is unfinished, while the worktree holds a nested repository or submodule, a file marked assume-unchanged or skip-worktree, a changed file that a git filter rewrites on add, or when `origin/HEAD` is not set (`git remote set-head origin --auto` sets it). It never writes over a salvage folder that exists: one (`<job>/` or a `<job>-<n>/`) that holds the same HEAD and tree is the salvage of an earlier cleanup whose removal did not follow, and the worktree goes; otherwise the work goes to the first free `<job>-<n>/`. A file the worktree changes during the salvage keeps the worktree, with the salvage folder. Ignored files are not saved.
 
 ## Machine checks
 

@@ -5,7 +5,7 @@
 import { type Dirent, existsSync, lstatSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, isAbsolute, join, resolve, sep } from 'node:path';
 import type { Containers } from '../providers/session/plain.mts';
-import { OPERATIONS } from '../providers/session/salvage.mts';
+import { hiddenFiles, operations } from '../providers/session/salvage.mts';
 import { dropParts } from './log.mts';
 import { BRANCH } from './policy.mjs';
 import { grouped, read, rows } from './tasks.mts';
@@ -129,11 +129,7 @@ export function cleanAgentWorktrees(gitAt: (dir: string) => Git, clone: string, 
         const dependency = (line: string) => line.startsWith('!! ') && line.endsWith('/') && DEPENDENCIES.has(basename(line.slice(3, -1)));
         const changed = entries.filter((line) => !dependency(line)).join('\n');
         const dependencies = entries.filter(dependency).map((line) => line.slice(3, -1));
-        // A lowercase tag is assume-unchanged, S skip-worktree: git status shows no edit of such a file, and a worktree remove deletes it.
-        const hidden = at('ls-files', '-v', '-z').split('\0').filter((entry) => /^[a-zS] /.test(entry)).length;
-        const paths = at('rev-parse', ...OPERATIONS.flatMap((name) => ['--git-path', name])).split('\n');
-        const operations = OPERATIONS.filter((_, i) => existsSync(resolve(worktree, paths[i] ?? '')));
-        return { head, ref, changed, dependencies, hidden, operations };
+        return { head, ref, changed, dependencies, hidden: hiddenFiles(at), operations: operations(worktree, at) };
       };
       const checked = state();
       const { head, ref } = checked;
