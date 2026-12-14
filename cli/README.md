@@ -30,10 +30,8 @@ Stops the watcher, every worker it started and a running leftover run, and remov
 
 ### `cedarloom status [--json]`
 
-First one line: the jobs `list` shows as `running`, the count of the steps `todo` lists and the next start, the first of the last poll's start order that did not start (as `queue` prints it).
+First one line: the jobs `list` shows as `running`, the count of the steps `todo` lists and the next start, the first of the last poll's start order that did not start (as `queue` prints it). These are the counts of `status-line.json` in the watcher's state folder while they are younger than 5 minutes; older or missing ones it reads live, as `todo` does (a step it cannot read prints a warning and exits 1). Then whether the watcher runs, when its last poll ended, why its last run ended when it does not run, its log file, `ownerAsk: bypass` while the user config sets [`ownerAsk` bypass](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher/config.md#owner-asks), and the versions of the command and the plugin.
 
-- These are the counts of `status-line.json` in the watcher's state folder while they are younger than 5 minutes; older or missing ones it reads live, as `todo` does (a step it cannot read prints a warning and exits 1).
-- Then whether the watcher runs, when its last poll ended, why its last run ended when it does not run, its log file, `ownerAsk: bypass` while the user config sets [`ownerAsk` bypass](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher/config.md#owner-asks), and the versions of the command and the plugin.
 - It writes the counts it read live to `status-line.json`, which the plugin's `watcher/status-line.mts` prints; with a step it could not read, it keeps the earlier counts there.
 - A count line that fails prints a warning and the other lines still follow.
 - `status --json` prints the same as one JSON document, without the count line's text: `counts` (`at`, `running`, `steps` and `next`, read as the count line reads them; `null` when they cannot be read, with a warning), the watcher script's `running`, `pid`, `ended`, `polled`, `scopes`, `log` and, while bypass is on, `ownerAsk`, then `started` (when the running watcher started, `null` while none runs), `supervisor` (the running supervisor's `pid` and `started`, else `null`), `runs`, `version` and `plugin` (`agent` and `version`, `null` when not installed).
@@ -103,9 +101,8 @@ Wakes the watcher for a poll now, at the earliest a minute after its last poll e
 
 ### `cedarloom ready <owner/repo#n>`
 
-Adds the ready label (`readyIssues.label` of the repository's config, as the watcher reads it) to an issue once the start checks pass: the issue is open and has no `cl:session` or `needs-owner`, `readyIssues` is on, the watcher polls the repository and your gh login can push there, as the watcher starts only on a label set with write access ([Ready issues](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher/start-order.md#ready-issues)).
+Adds the ready label (`readyIssues.label` of the repository's config, as the watcher reads it) to an issue once the start checks pass: the issue is open and has no `cl:session` or `needs-owner`, `readyIssues` is on, the watcher polls the repository and your gh login can push there, as the watcher starts only on a label set with write access ([Ready issues](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher/start-order.md#ready-issues)). Then it wakes the watcher and names a pause.
 
-- Then it wakes the watcher and names a pause.
 - A failed check prints its reason and exits 1 with no label added.
 - It never adds `cl:removal-ok`, the owner's consent the [GitHub guard](https://github.com/CedarLoom/cedarloom/blob/main/docs/plugins/github.md#removals-need-your-consent) keeps from sessions.
 
@@ -164,9 +161,8 @@ In a terminal only: lists the `merge` steps of `todo` without `needs-owner`, num
 
 ### `cedarloom queue [--json]`
 
-Prints what starts next from every source, in the watcher's [start order](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher/start-order.md#start-order) as its last poll wrote it to `order.json`: each start's class, source (`queue` marks your local queue's entries), priority, repository and number and title, with its held reason or `started` under it.
+Prints what starts next from every source, in the watcher's [start order](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher/start-order.md#start-order) as its last poll wrote it to `order.json`: each start's class, source (`queue` marks your local queue's entries), priority, repository and number and title, with its held reason or `started` under it. Then the entries of the local queue ([Queue](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher/start-order.md#queue)) that poll did not reach.
 
-- Then the entries of the local queue ([Queue](https://github.com/CedarLoom/cedarloom/blob/main/docs/watcher/start-order.md#queue)) that poll did not reach.
 - `--json` prints `{ "starts", "unreached" }`.
 
 ### `cedarloom queue add <owner/repo#n> [<position>]`
@@ -183,9 +179,8 @@ Takes an issue out of the queue and wakes the watcher.
 
 ### `cedarloom update`
 
-Updates the plugin in the plugin agent (`pluginAgent`): `claude plugin marketplace update cedarloom` and `claude plugin update cedarloom@cedarloom --scope user`, `codex plugin marketplace upgrade cedarloom` and `codex plugin add cedarloom@cedarloom`, or, as Antigravity has no update command, `agy plugin install` again.
+Updates the plugin in the plugin agent (`pluginAgent`): `claude plugin marketplace update cedarloom` and `claude plugin update cedarloom@cedarloom --scope user`, `codex plugin marketplace upgrade cedarloom` and `codex plugin add cedarloom@cedarloom`, or, as Antigravity has no update command, `agy plugin install` again. Then it restarts a running watcher with the new version.
 
-- Then it restarts a running watcher with the new version.
 - It first reads the config with the new version's loader: where that refuses the config, the old watcher keeps running, the update prints the refusal with its key and exits 1, and `cedarloom update` after the fix restarts it.
 - It names each worker or scheduled run that `list` shows as `running` or `needs-you`: they keep running, and the restarted watcher picks them up from its state.
 - A watcher still in its poll after 10 minutes is not restarted: it ends after that poll, and `cedarloom start` starts it again.

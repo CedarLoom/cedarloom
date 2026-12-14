@@ -8,8 +8,8 @@ type File = {path: string};
 export const referencePages: Record<string, {slug: string; title?: string; sidebar_label?: string}> = {
   'README.md': {slug: '/reference', title: 'Get started', sidebar_label: 'Get started'},
   'docs/plugins/index.md': {slug: '/reference/plugins'},
-  'docs/plugins/rules.md': {slug: '/reference/plugins/rules', sidebar_label: 'Working rules'},
-  'docs/plugins/questions.md': {slug: '/reference/plugins/questions', sidebar_label: 'Questions'},
+  'docs/plugins/rules.md': {slug: '/reference/plugins/rules', sidebar_label: 'Working rules, output style and mishap log'},
+  'docs/plugins/questions.md': {slug: '/reference/plugins/questions', sidebar_label: 'Terminal and owner questions'},
   'docs/plugins/github.md': {slug: '/reference/plugins/github', sidebar_label: 'GitHub'},
   'docs/plugins/bench.md': {slug: '/reference/plugins/bench', sidebar_label: 'Bench'},
   'docs/plugins/claude-code.md': {slug: '/reference/plugins/claude-code', sidebar_label: 'Claude Code settings'},
