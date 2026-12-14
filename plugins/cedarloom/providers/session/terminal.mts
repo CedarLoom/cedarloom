@@ -2,7 +2,7 @@
 // job in a new window of the user's terminal app, in a detached git worktree set up as the plain provider does, so the user can watch
 // and answer it.
 // Usage: node terminal.mts start --repo <path> --branch <name> [--base <name>] [--merge <commit>] --brief-file <path> --agent <agent> --permission-mode <mode>
-//   [--model <model>] [--effort <level>] [--terminal-command <JSON argv>] [--plugins <JSON list>] [--worktrees-beside-clone] | status <job> | stop <job> | cleanup <job>;
+//   [--model <model>] [--effort <level>] [--terminal-command <JSON argv>] [--plugins <JSON list>] [--worktrees-beside-clone] | status <job> | stop <job> | cleanup <job> [--dry-run | --salvage <folder>];
 //   `record <job folder> <pid>` is the launch script's own call.
 import { spawn } from 'node:child_process';
 import { closeSync, constants, fstatSync, openSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
@@ -11,6 +11,7 @@ import { basename, dirname, isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { agent } from '../agent/contract.mts';
 import { BRIEF, composeProject, git, pluginsOf, program, PROMPT, readJob, readResult, removeJob, RESULT, startJob, startTime, stateDir, workerEnv, workerSettings, writeBrief, writeJob, type Result } from './plain.mts';
+import { cleanupMode, type Mode } from './salvage.mts';
 
 // pid and started: the worker's process, which the launch script records before start returns.
 type Job = { job: string; repo: string; worktree: string; branch: string; pid?: number; started?: string };
@@ -162,13 +163,13 @@ function stop(id: string) {
   return ended ? { job: id, stopped: false, reason: 'the worker had ended; its session is closed' } : { job: id, stopped: true };
 }
 
-// A done or failed worker's session stays open until cleanup ends it; a running or waiting one is refused.
-function cleanup(id: string) {
+// A done or failed worker's session stays open until cleanup ends it, a dry run's too; a running or waiting one is refused.
+function cleanup(id: string, mode: Mode) {
   const job = readJob<Job>(jobsDir(), id);
   const { status: now } = status(id);
   if (now === 'running' || now === 'needs-you') return { job: id, removed: false, reason: 'the worker is running; stop it first' };
-  if (alive(job)) end(job);
-  return removeJob(jobsDir(), id, job);
+  if (alive(job) && !mode.dryRun) end(job);
+  return removeJob(jobsDir(), id, job, mode);
 }
 
 function main() {
@@ -177,7 +178,7 @@ function main() {
     const out = command === 'start' ? start(rest)
       : command === 'status' ? status(rest[0] ?? '')
       : command === 'stop' ? stop(rest[0] ?? '')
-      : command === 'cleanup' ? cleanup(rest[0] ?? '')
+      : command === 'cleanup' ? cleanup(rest[0] ?? '', cleanupMode(rest.slice(1)))
       : command === 'record' ? record(rest[0] ?? '', rest[1] ?? '')
       : (() => { throw new Error('usage: terminal.mts start|status|stop|cleanup'); })();
     console.log(JSON.stringify(out));

@@ -36,6 +36,7 @@ labels to create in tally-org/tally:
   cl:triage	Filed through the issue template; the owner reads it before adding another label.
   cl:removal-ok	The owner consents to closing it as not planned or a duplicate, or to dropping Done when items.
   cl:from-backlog	A backlog run's plan: nothing changed. The owner accepts its items or closes it.
+  cl:from-maintain	A maintain run's plan: nothing changed. The owner accepts its items or closes it.
   cl:plan-accepted	The owner accepts the plan: its accepted items are filed as issues.
   needs-owner	Waits for the owner
 nothing applied: no terminal to ask; run it again with --yes to apply this plan

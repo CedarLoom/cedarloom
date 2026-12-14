@@ -1,4 +1,4 @@
-// Plan issues (docs/plugins.md#plan-issues): an automated backlog or kaizen run files at most one issue for the owner, a numbered
+// Plan issues (docs/plugins.md#plan-issues): an automated backlog, maintain or kaizen run files at most one issue for the owner, a numbered
 // checklist of its proposals; the owner accepts items, and `accept`, a script with no model, files only those as ordinary issues.
 // Usage: node watcher/plan.mts accept <owner/repo> <number> [--ready <label>]
 // Exit 0 ok, 1 refused or failed, 2 usage error.
@@ -11,13 +11,12 @@ import { agentPost, byAgent } from './thread.mjs';
 import { trusts, writers } from './precheck.mjs';
 import { resolveConfig } from '../core/config.mts';
 import { ready } from '../skills/workflow/text.mts';
-import { PLAN } from './analyze.mts';
-import { FROM_BACKLOG, FROM_IMPROVE, NEEDS_OWNER, PLAN_TITLE } from './watch.mts';
+import { FROM_BACKLOG, FROM_IMPROVE, FROM_MAINTAIN, NEEDS_OWNER, PLAN, PLAN_TITLE } from './watch.mts';
 
 // The owner's label that accepts a plan; the guard refuses a session that sets it (hooks/github-guard).
 export const PLAN_ACCEPTED = 'cl:plan-accepted';
 const PREFIX = PLAN_TITLE;
-const SOURCES = [FROM_BACKLOG, FROM_IMPROVE];
+const SOURCES = [FROM_BACKLOG, FROM_MAINTAIN, FROM_IMPROVE];
 // GitHub takes an issue body of at most 65,536 characters; an item that would pass this waits for a later plan.
 const MAX_BODY = 60_000;
 const MAX_TITLE = 200;
@@ -30,6 +29,25 @@ const DATA = /^<!-- cl-plan-item (\{.*\}) -->$/;
 const TICK = /^- \[([ xX])\] (\d+)\. /;
 // An owner's answer: `accept 1,3` or `accept all`, alone on a line.
 const ANSWER = /^[ \t]*accept[ \t]+(all|\d+(?:[ \t]*,[ \t]*\d+)*)[ \t]*$/gim;
+
+// A path on this machine: a home folder by name, ~/ or $HOME, a temporary, mounted or volume folder, or a Windows drive or user path.
+const LOCAL_PATH = /(?:^|[^\w.-])(?:~\/|\$\{?HOME\b|\/(?:Users|home|root|private|var|tmp|mnt|opt|media|Volumes)\/|[A-Za-z]:\\|\\Users\\)/;
+// A mention of a login outside code, which would notify that account.
+const MENTION = /(?:^|[^\w`@./-])@[A-Za-z0-9][A-Za-z0-9-]*/;
+// Text without its fenced blocks and code spans.
+const prose = (text: string) => text.replace(/^(`{3,}|~{3,})[^]*?^\1/gm, ' ').replace(/`[^`\n]*`/g, ' ');
+
+// Whether text names slug as a whole slug, not as part of a longer one.
+export const names = (text: string, slug: string) => new RegExp(`(?<![\\w-])${slug.replace(/[^\w-]/g, '\\$&')}(?![\\w-])`, 'i').test(text);
+
+// Why text may not go into a public issue, or null: it names a local path, mentions a login outside code
+// or names one of hidden, the names of the owner's other repositories and owners.
+export function publicProblem(text: string, hidden: string[]): string | null {
+  if (LOCAL_PATH.test(text)) return 'names a local path';
+  if (MENTION.test(prose(text))) return 'mentions a login';
+  const named = hidden.find((h) => names(text, h));
+  return named ? `names ${named}` : null;
+}
 
 export type Gh = (args: string[], input?: string) => string;
 // key: what marks the proposal as the same in a later run (filePlan).

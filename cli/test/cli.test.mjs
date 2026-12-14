@@ -280,14 +280,14 @@ else { console.error('HTTP 404: Not Found'); process.exit(1); }
   const applied = run('--yes');
   assert.equal(applied.status, 0, applied.stderr);
   assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), { agents: ['claude', 'antigravity'], watch: { owners: {}, repos: { 'Acme/Site': { path: folder } } } });
-  assert.deepEqual(creates().sort(), ['cl:deferred', 'cl:follow-up', 'cl:from-backlog', 'cl:needs-human', 'cl:plan-accepted', 'cl:removal-ok', 'cl:triage', 'cl:uncapped', 'needs-owner']);
+  assert.deepEqual(creates().sort(), ['cl:deferred', 'cl:follow-up', 'cl:from-backlog', 'cl:from-maintain', 'cl:needs-human', 'cl:plan-accepted', 'cl:removal-ok', 'cl:triage', 'cl:uncapped', 'needs-owner']);
   assert.match(applied.stdout, /^warnings:$/m);
 
   const again = run('--yes');
   assert.equal(again.status, 0, again.stderr);
   assert.match(again.stdout, /nothing to change/);
   assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), { agents: ['claude', 'antigravity'], watch: { owners: {}, repos: { 'Acme/Site': { path: folder } } } });
-  assert.equal(creates().length, 9);
+  assert.equal(creates().length, 10);
 });
 
 test('cli: setup --apply applies the plan --plan saved only while a new plan is the same, without asking', () => {
@@ -299,7 +299,7 @@ test('cli: setup --apply applies the plan --plan saved only while a new plan is 
   writeFileSync(join(bin, 'claude'), '#!/bin/sh\necho 2.1.345\n', { mode: 0o755 });
   // The repository's labels are the lines of the file labels; gh label create adds one.
   const existing = join(home, 'labels');
-  const all = ['cl:deferred', 'cl:follow-up', 'cl:from-backlog', 'cl:needs-human', 'cl:plan-accepted', 'cl:removal-ok', 'cl:triage', 'cl:uncapped', 'needs-owner', 'cl:plan'];
+  const all = ['cl:deferred', 'cl:follow-up', 'cl:from-backlog', 'cl:from-maintain', 'cl:needs-human', 'cl:plan-accepted', 'cl:removal-ok', 'cl:triage', 'cl:uncapped', 'needs-owner', 'cl:plan'];
   writeFileSync(existing, all.filter((l) => l !== 'cl:triage').join('\n'));
   writeFileSync(join(bin, 'gh'), `#!${process.execPath}
 const { appendFileSync, readFileSync } = require('node:fs');
@@ -581,7 +581,7 @@ test('cli: update names a worker or scheduled run that runs or waits for an answ
 
 // The sh case line of a gh whose GraphQL query (api graphql -f) answers each repository it names with its open pull requests in open
 // (by owner/repo, as gh pr view prints them) on one page, or with each pull request it names by number, each check's run with its head
-// repository in heads (by run id) as its branch.
+// repository in heads (by run id) as its branch; a query of issues finds none.
 function graphqlCase(bin, open, heads) {
   writeFileSync(join(bin, 'graphql.mjs'), `const open = ${JSON.stringify(open)}, heads = ${JSON.stringify(heads)};
 const query = process.argv.find((a) => a.startsWith('query=')) ?? '';
@@ -597,7 +597,7 @@ for (const part of query.split(/(?=r\\d+: repository\\()/)) {
   if (!alias) continue;
   const list = open[owner + '/' + name] ?? [];
   const numbers = [...part.matchAll(/p(\\d+): pullRequest\\(number: \\d+\\)/g)].map((m) => Number(m[1]));
-  data[alias] = numbers.length ? Object.fromEntries(numbers.map((n) => [\`p\${n}\`, node(list.find((pr) => pr.number === n))])) : { pullRequests: { nodes: list.map(node), pageInfo: { hasNextPage: false, endCursor: null } } };
+  data[alias] = part.includes('issues(') ? { issues: { nodes: [] } } : numbers.length ? Object.fromEntries(numbers.map((n) => [\`p\${n}\`, node(list.find((pr) => pr.number === n))])) : { pullRequests: { nodes: list.map(node), pageInfo: { hasNextPage: false, endCursor: null } } };
 }
 console.log(JSON.stringify({ data }));
 `);
@@ -753,6 +753,41 @@ test('cli: status names bypass while the user config sets it, which config set w
   assert.equal(set.status, 0, set.stderr);
   assert.equal(JSON.parse(readFileSync(file, 'utf8')).ownerAsk, 'bypass');
   assert.ok(status().includes('ownerAsk: bypass'));
+});
+
+test('cli: todo lists owner issues: each open needs-owner or cl:needs-human issue of a watched repository but a deferred one, with its page, read together', () => {
+  const { home, cli } = setup(JSON.stringify({ watch: { repos: { 'o/b': { path: '/tmp/o-b' }, 'o/a': { path: '/tmp/o-a' } } } }));
+  const bin = join(home, 'bin');
+  mkdirSync(bin);
+  const issue = (number, title, labels, state = 'OPEN') => ({ number, title, state, labels: { nodes: labels.map((name) => ({ name })) } });
+  const open = { 'o/a': [issue(2, 'Which name?', ['cl:needs-human']), issue(3, 'Later', ['cl:needs-human', 'cl:deferred'])], 'o/b': [issue(5, 'Pick a plan', ['needs-owner', 'bug'])] };
+  // One query reads the issues of both repositories; the pull request listing finds none.
+  writeFileSync(join(bin, 'graphql.mjs'), `import { appendFileSync } from 'node:fs';
+const open = ${JSON.stringify(open)};
+const query = process.argv.find((a) => a.startsWith('query=')) ?? '';
+const data = {};
+for (const [, alias, owner, name] of query.matchAll(/(r\\d+): repository\\(owner: "([^"]+)", name: "([^"]+)"\\)/g)) {
+  data[alias] = query.includes('issues(') ? { issues: { nodes: open[owner + '/' + name] ?? [] } } : { pullRequests: { nodes: [], pageInfo: { hasNextPage: false, endCursor: null } } };
+}
+if (query.includes('issues(')) appendFileSync(${JSON.stringify(join(home, 'issue-queries'))}, 'q\\n');
+console.log(JSON.stringify({ data }));
+`);
+  writeFileSync(join(bin, 'gh'), `#!/bin/sh
+case "$1 $2 $3" in
+  "api graphql -f") exec '${process.execPath}' '${join(bin, 'graphql.mjs')}' "$@";;
+  "issue view 2") echo '${JSON.stringify({ title: 'Which name?', state: 'CLOSED', labels: [{ name: 'cl:needs-human' }] })}';;
+  *) exit 1;;
+esac
+`, { mode: 0o755 });
+  const run = cli.env({ PATH: `${bin}:/usr/bin:/bin` });
+  const steps = JSON.parse(run('todo', '--json').stdout).steps.filter((s) => s.kind === 'owner-issue');
+  assert.deepEqual(steps, [
+    { kind: 'owner-issue', target: 'o/b#5', reason: 'labelled needs-owner: Pick a plan', page: 'https://github.com/o/b/issues/5' },
+    { kind: 'owner-issue', target: 'o/a#2', reason: 'labelled cl:needs-human: Which name?', page: 'https://github.com/o/a/issues/2' },
+  ]);
+  assert.equal(readFileSync(join(home, 'issue-queries'), 'utf8'), 'q\n');
+  // The script's check reads the issue again: closed since, it is done.
+  assert.equal(run('todo', '--check', 'owner-issue', 'o/a#2').stdout.trim(), 'done: no longer open');
 });
 
 test('cli: todo names the unmet ruleset rule and the unresolved review threads of a blocked needs-owner pull request', () => {
@@ -1010,6 +1045,19 @@ test('cli: overview joins the watcher\'s jobs, notes and needs-owner reasons wit
   assert.match(text.stdout, /^host +2 +3\+1\/20\nrepo o\/r +2\/2 +3\+1\/5$/m);
   assert.match(text.stdout, /^o\/r +2 +1 +.+ ago$/m);
   for (const line of text.stdout.split('\n')) assert.ok(line.replace(/ *(https:\/\/\S+|URL)$/, '').length <= 80, line);
+});
+
+test('cli: overview names the worktree and branch of each running job, null before its status names a worktree', () => {
+  const { home, cli } = setup(JSON.stringify({ watch: { repos: { 'o/r': { path: '/tmp/o-r' } } } }));
+  const state = join(home, 'state', 'cedarloom', 'watcher');
+  mkdirSync(state, { recursive: true });
+  const job = (fields) => ({ sessionProvider: 'plain', repo: 'o/r', started: '2026-12-09T08:00:00.000Z', ...fields });
+  writeFileSync(join(state, 'jobs.json'), JSON.stringify([job({ job: 'b1', issue: 7, branch: 'feat/7-x', worktree: '/work/o-r/feat-7-x' }), job({ job: 'f1', pr: 3, followUp: true, branch: 'fix/3-y' })]));
+  const bin = join(home, 'bin');
+  mkdirSync(bin);
+  writeFileSync(join(bin, 'gh'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
+  const o = JSON.parse(cli.env({ PATH: `${bin}:/usr/bin:/bin` })('overview', '--json').stdout);
+  assert.deepEqual(o.inProgress.map((j) => [j.job, j.branch, j.worktree]), [['b1', 'feat/7-x', '/work/o-r/feat-7-x'], ['f1', 'fix/3-y', null]]);
 });
 
 test('cli: overview waits: --json sums the waits by cause of the tasks that ended within --since', () => {
@@ -1512,6 +1560,88 @@ test('cli: measures repo filter prints only that repository\'s numbers, case asi
   assert.deepEqual([m.tokensPerMerge, m.merges, m.firstTryRate, m.heldStarts, m.runs], [0, 0, 0, 2, { tasks: 1, jobs: 1, tokensUnread: 1, withOwner: 0 }]);
 });
 
+test('cli: scores of a scope count only the rows of the named repositories or owners, and a local session only without a flag', () => {
+  const { home, cli } = setup('{}');
+  mkdirSync(join(home, 'state', 'cedarloom'), { recursive: true });
+  const row = (repo, passed, job) => ({ at: '2026-11-01T10:00:00.000Z', scorer: 'efficiency', label: passed ? 'good' : 'poor', score: passed ? 1 : 0, passed, reason: `reason ${job}`, repo, issue: 1, pr: null, job });
+  const rows = [row('acme/widget', true, 'a1'), row('acme/widget', false, 'a2'), row('acme/site', true, 's1'), row('other/app', false, 'o1'), row(null, true, 'local')];
+  writeFileSync(join(home, 'state', 'cedarloom', 'scores.jsonl'), rows.map((r) => JSON.stringify(r)).join('\n') + '\n');
+  const scores = (...flags) => {
+    const out = cli('scores', '--json', '--since', '2026-11-01', ...flags);
+    assert.equal(out.status, 0, out.stderr);
+    const report = JSON.parse(out.stdout);
+    return [report.scorers.flatMap((s) => s.days.map((d) => [d.graded, d.passed])), report.failed.map((f) => f.job).sort()];
+  };
+  assert.deepEqual(scores('--repo', 'Acme/Widget'), [[[2, 1]], ['a2']]);
+  assert.deepEqual(scores('--owner', 'acme'), [[[3, 2]], ['a2']]);
+  assert.deepEqual(scores('--repo', 'other/app', '--owner', 'acme'), [[[4, 2]], ['a2', 'o1']]);
+  assert.deepEqual(scores(), [[[5, 3]], ['a2', 'o1']]);
+  assert.equal(cli('scores', '--repo', 'not-a-repo').status, 1);
+});
+
+test('cli: scores tokens sums the judge tokens of the window, counts the rows without them, and names why kaizen has none', () => {
+  const { home, cli } = setup('{}');
+  mkdirSync(join(home, 'state', 'cedarloom'), { recursive: true });
+  const row = (at, tokens) => ({ at, scorer: 'efficiency', label: 'good', score: 1, passed: true, reason: 'Fine.', repo: 'acme/widget', issue: 1, pr: null, job: 'a1', tokens });
+  const rows = [row('2026-11-01T10:00:00.000Z', { input: 1200, output: 80, cacheWrite: 300 }), row('2026-11-01T11:00:00.000Z', { input: 900, output: 40, cacheWrite: 0 }), row('2026-11-01T12:00:00.000Z', null), row('2026-10-01T10:00:00.000Z', { input: 5, output: 5, cacheWrite: 5 })];
+  writeFileSync(join(home, 'state', 'cedarloom', 'scores.jsonl'), rows.map((r) => JSON.stringify(r)).join('\n') + '\n');
+  const out = cli('scores', '--json', '--since', '2026-11-01');
+  assert.equal(out.status, 0, out.stderr);
+  const { tokens } = JSON.parse(out.stdout);
+  assert.deepEqual([tokens.judge, tokens.kaizen], [{ input: 2100, output: 120, cacheWrite: 300, unread: 1 }, null]);
+  assert.match(tokens.reasons.kaizen, /CedarLoom\/cedarloom#1485/);
+});
+
+// A machine where acme/app#7 has two ended build jobs with Claude Code transcripts, b1 (of pull request #8) and b2, a follow-up job f1
+// that names only pull request #8, and other/x#7 one build job, o1; the judge
+// switch is on and the one scorer is the user's tiny; a fake claude judge answers good and counts its calls. Returns the setup.
+function scoring(config = { features: { judge: true }, scoring: { scorers: ['tiny'] }, models: { light: [{ agent: 'claude', model: 'sonnet', effort: 'medium' }] } }) {
+  const ctx = setup(JSON.stringify(config));
+  const { home } = ctx;
+  const watcher = join(home, 'state', 'cedarloom', 'watcher');
+  mkdirSync(watcher, { recursive: true });
+  const ended = (repo, issue, job, session, pr = null, kind = 'build') => ({ event: 'ended', at: '2026-01-05T10:00:00.000Z', repo, issue, pr, job, kind, start: '2026-01-05T09:00:00.000Z', exitAt: null, outcome: null, sessionProvider: 'plain', agent: 'claude', model: 'm', effort: null, tokens: [], sessions: [session], calls: null });
+  writeFileSync(join(watcher, 'tasks.jsonl'), [ended('acme/app', 7, 'b1', 's1', 8), ended('acme/app', 7, 'b2', 's2'), ended('acme/app', null, 'f1', 's4', 8, 'follow-up'), ended('other/x', 7, 'o1', 's3')].map((e) => `\n${JSON.stringify(e)}`).join(''));
+  const projects = join(home, 'claude', 'projects', 'p');
+  mkdirSync(projects, { recursive: true });
+  for (const id of ['s1', 's2', 's3', 's4']) writeFileSync(join(projects, `${id}.jsonl`), `${JSON.stringify({ type: 'user', message: { role: 'user', content: `Rename the greeting, ${id}.` } })}\n`);
+  mkdirSync(join(home, 'config', 'cedarloom', 'scorers', 'tiny'), { recursive: true });
+  writeFileSync(join(home, 'config', 'cedarloom', 'scorers', 'tiny', 'scorer.md'), '---\nname: tiny\ndescription: "Judges tiny."\nscopeMode: task\nlabels:\n  - value: good\n    score: 1\n  - value: bad\n    score: 0\npassingScore: 0.5\n---\nGrade it.\n');
+  const bin = join(home, 'bin');
+  mkdirSync(bin);
+  writeFileSync(join(bin, 'claude'), `#!${process.execPath}
+require('node:fs').appendFileSync(${JSON.stringify(join(home, 'judged'))}, 'call\\n');
+console.log(JSON.stringify({ result: '{"label": "good", "reason": "Fine."}', usage: { input_tokens: 100, output_tokens: 10, cache_creation_input_tokens: 0 } }));
+`, { mode: 0o755 });
+  return { ...ctx, run: ctx.cli.env({ PATH: `${bin}:${process.env.PATH}` }), calls: () => (existsSync(join(home, 'judged')) ? readFileSync(join(home, 'judged'), 'utf8').split('\n').filter(Boolean).length : 0) };
+}
+
+test('cli: score one task dry run prints the task\'s jobs, their scorers and the estimated tokens, and calls no judge', () => {
+  const { run, calls } = scoring();
+  const out = run('score', 'acme/app#7', '--dry-run', '--json');
+  assert.equal(out.status, 0, out.stderr);
+  assert.deepEqual(JSON.parse(out.stdout), { task: 'acme/app#7', jobs: [{ job: 'b1', scorers: ['tiny'], tokens: 125 }, { job: 'b2', scorers: ['tiny'], tokens: 125 }, { job: 'f1', scorers: ['tiny'], tokens: 125 }], tokens: 375 });
+  assert.equal(calls(), 0);
+});
+
+test('cli: score one task grades its jobs once each, and refuses while features.judge is off', () => {
+  const { home, run, calls } = scoring();
+  const first = run('score', 'acme/app#7', '--json');
+  assert.equal(first.status, 0, first.stderr);
+  assert.deepEqual(JSON.parse(first.stdout).rows.map((r) => [r.job, r.scorer, r.label]), [['b1', 'tiny', 'good'], ['b2', 'tiny', 'good'], ['f1', 'tiny', 'good']]);
+  const rows = readFileSync(join(home, 'state', 'cedarloom', 'scores.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l).job);
+  assert.deepEqual(rows, ['b1', 'b2', 'f1']);
+  // Graded already: no judge call, no row.
+  assert.deepEqual(JSON.parse(run('score', 'acme/app#7', '--json').stdout).rows, []);
+  assert.equal(calls(), 3);
+  const off = scoring({ scoring: { scorers: ['tiny'] }, models: { light: [{ agent: 'claude', model: 'sonnet', effort: 'medium' }] } });
+  // A task with no ended job is refused too.
+  const refused = off.run('score', 'acme/app#9');
+  assert.equal(refused.status, 1);
+  assert.match(refused.stderr, /features\.judge is off/);
+  assert.equal(off.calls(), 0);
+});
+
 const BASE = 'a'.repeat(40), MERGE = 'd'.repeat(40);
 const pr = (merged, baseRefOid = BASE, repo = 'acme/widget') => ({ title: 'feat(cli): widgets list', merged, mergedAt: merged ? '2026-11-02T00:00:00Z' : null, baseRefOid, mergeCommit: merged ? { oid: MERGE } : null, baseRepository: { nameWithOwner: repo }, changedFiles: 2, files: { nodes: [{ path: 'test/list.test.mjs', changeType: 'ADDED' }, { path: 'src/list.mjs', changeType: 'MODIFIED' }] } });
 const done = (items, size = 'M') => `**Goal:** Widgets.\r\n\r\n**Done when:**\r\n${items.map((i) => `- ${i}`).join('\r\n')}\r\n\r\n**Size:** ${size}\r\n`;
@@ -1814,4 +1944,47 @@ test('cli: issue new files a ready body with the first line as its title, and an
   assert.match(refused.stderr, /size: L, not S or M/);
   assert.match(refused.stderr, /done: 0 items, not 1 to 4/);
   assert.equal(calls().length, 1);
+});
+
+test('cli: clean dry run lists each job folder the cleanup covers with its verdict and reason, and changes nothing', () => {
+  const { home, cli } = setup('{}');
+  const git = (dir, ...args) => { const out = spawnSync('git', ['-C', dir, ...args], { encoding: 'utf8' }); assert.equal(out.status, 0, out.stderr); return out.stdout; };
+  const seed = join(home, 'seed');
+  mkdirSync(seed);
+  git(seed, 'init', '-q', '-b', 'main');
+  writeFileSync(join(seed, 'README.md'), '# P\n');
+  git(seed, 'add', '-A');
+  git(seed, '-c', 'user.email=t@example.com', '-c', 'user.name=t', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'init');
+  const clone = join(home, 'clone');
+  git(home, 'clone', '-q', seed, clone);
+  const day = 86_400_000, closedAt = new Date(Date.now() - 2 * day).toISOString();
+  // Two ended plain jobs of merged pull requests, started 10 days ago: #7's worktree is clean, #8's holds an untracked file.
+  const job = (id, pr) => {
+    const worktree = join(home, `wt-${pr}`);
+    git(clone, 'worktree', 'add', '-q', '--detach', worktree, 'origin/HEAD');
+    mkdirSync(join(home, 'state', 'cedarloom', 'session', 'plain', id), { recursive: true });
+    writeFileSync(join(home, 'state', 'cedarloom', 'session', 'plain', id, 'job.json'), JSON.stringify({ job: id, pid: 2 ** 22 + 1, started: 'never', repo: clone, worktree, branch: `feat/${pr}`, agent: 'claude' }));
+    return { job: id, sessionProvider: 'plain', repo: 'acme/app', branch: `feat/${pr}`, pr, closed: true, handled: true, started: new Date(Date.now() - 10 * day - 60_000).toISOString() };
+  };
+  const ids = ['11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222'];
+  mkdirSync(join(home, 'state', 'cedarloom', 'watcher'), { recursive: true });
+  writeFileSync(join(home, 'state', 'cedarloom', 'watcher', 'jobs.json'), JSON.stringify([job(ids[0], 7), job(ids[1], 8)]));
+  writeFileSync(join(home, 'wt-8', 'notes.txt'), 'mine\n');
+  const bin = join(home, 'bin');
+  mkdirSync(bin);
+  writeFileSync(join(bin, 'gh'), `#!/bin/sh\ncase "$*" in\n  "pr view "?" -R acme/app --json state,closedAt") echo '{"state":"MERGED","closedAt":"${closedAt}"}' ;;\n  *) exit 1 ;;\nesac\n`, { mode: 0o755 });
+  const out = cli.env({ PATH: `${bin}:${process.env.PATH}` })('clean', '--dry-run', '--json');
+  assert.equal(out.status, 0, out.stderr);
+  const { rows } = JSON.parse(out.stdout);
+  assert.ok(rows.every((r) => r.bytes > 0), out.stdout);
+  const salvageFrom = new Date(Date.parse(closedAt) + 7 * day).toISOString().slice(0, 10);
+  assert.deepEqual(rows.map((r) => ({ ...r, bytes: undefined, reason: undefined })), [
+    { job: ids[0], repo: 'acme/app', pr: 7, age: 10, bytes: undefined, verdict: 'remove', reason: undefined },
+    { job: ids[1], repo: 'acme/app', pr: 8, age: 10, bytes: undefined, verdict: 'keep', reason: undefined },
+  ]);
+  assert.match(rows[1].reason, new RegExp(salvageFrom));
+  assert.equal(existsSync(join(home, 'wt-7')), true);
+  assert.equal(readFileSync(join(home, 'wt-8', 'notes.txt'), 'utf8'), 'mine\n');
+  assert.equal(existsSync(join(home, 'state', 'cedarloom', 'salvage')), false);
+  assert.deepEqual(readdirSync(join(home, 'state', 'cedarloom', 'session', 'plain')).sort(), ids);
 });
