@@ -36,6 +36,10 @@ test('devcontainer: two worktrees with the same config and lockfile share a key;
 });
 
 test('devcontainer: an empty dockerComposeFile keys the Compose files the dev container CLI finds: COMPOSE_FILE, else the one the workspace .env names, else docker-compose.yml and its override', (t) => {
+  // A COMPOSE_FILE of the caller's shell would win over the defaults and the .env.
+  const saved = process.env.COMPOSE_FILE;
+  t.after(() => { if (saved === undefined) delete process.env.COMPOSE_FILE; else process.env.COMPOSE_FILE = saved; });
+  delete process.env.COMPOSE_FILE;
   const dir = mkdtempSync(join(tmpdir(), 'devcontainer-'));
   mkdirSync(join(dir, '.devcontainer'));
   for (const file of ['docker-compose.yml', 'docker-compose.override.yml', 'other.yml']) writeFileSync(join(dir, file), 'services: {}\n');
@@ -45,8 +49,6 @@ test('devcontainer: an empty dockerComposeFile keys the Compose files the dev co
   assert.deepEqual(['docker-compose.yml', 'docker-compose.override.yml', 'other.yml'].map(changes), [true, true, false]);
   writeFileSync(join(dir, '.env'), 'A=1\nCOMPOSE_FILE=other.yml\n');
   assert.deepEqual(['docker-compose.yml', 'other.yml'].map(changes), [false, true]);
-  const saved = process.env.COMPOSE_FILE;
-  t.after(() => { if (saved === undefined) delete process.env.COMPOSE_FILE; else process.env.COMPOSE_FILE = saved; });
   process.env.COMPOSE_FILE = 'docker-compose.yml';
   assert.deepEqual(['docker-compose.yml', 'other.yml'].map(changes), [true, false]);
 });
