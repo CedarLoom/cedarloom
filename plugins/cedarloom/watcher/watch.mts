@@ -253,11 +253,12 @@ export function skipReason(pr: Pr, running: boolean, ours = false): string | nul
 export const POLL = 3 * 60_000;
 // The share of each GitHub rate limit the watcher leaves to workers and the owner.
 const RESERVE = 0.1;
-// One GitHub rate limit at the end of a poll: its limit, what is left until reset (epoch ms), and what the account spent during the poll.
+// One GitHub rate limit at the end of a poll: its limit, what the account has left until reset (epoch ms), and what the watcher's own
+// calls spent during the poll. Others' spend lowers remaining but stretches no wait: holding the watcher saves only its own calls.
 export type Budget = { limit: number; remaining: number; reset: number; spent: number };
 
 // How long after a poll the next poll that calls GitHub waits: POLL, or longer so that each budget left, less its reserve, lasts until
-// its reset at spent per such poll; with nothing left above the reserve, until the reset.
+// its reset at the watcher's spend per such poll; with nothing left above the reserve, until the reset.
 export function pace(budgets: Budget[], now: number): number {
   return Math.max(POLL, ...budgets.map(({ limit, remaining, reset, spent }) => {
     const left = reset - now;
