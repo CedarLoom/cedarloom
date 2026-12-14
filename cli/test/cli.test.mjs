@@ -35,7 +35,9 @@ test('cli: each command parses to its arguments, and a wrong one is refused', ()
     [['setup'], { name: 'setup', path: process.cwd(), yes: false }],
     [['setup', '--yes', 'repo'], { name: 'setup', path: resolve('repo'), yes: true }],
     [['setup', '--agents', 'codex,agy'], { name: 'setup', path: process.cwd(), yes: false, agents: ['codex', 'agy'] }],
-    [['todo', '--script', 'todo.sh'], { name: 'todo', json: false, script: resolve('todo.sh') }],
+    [['todo', '--script', 'todo.sh'], { name: 'todo', json: false, refresh: false, script: resolve('todo.sh') }],
+    [['todo', '--refresh', '--json'], { name: 'todo', json: true, refresh: true }],
+    [['todo', '--script', 'todo.sh', '--refresh'], { name: 'todo', json: false, refresh: true, script: resolve('todo.sh') }],
     [['status', '--json'], { name: 'status', json: true }],
     [['logs'], { name: 'logs', follow: false, lines: 50 }],
     [['logs', '-n', '5', '-f'], { name: 'logs', follow: true, lines: 5 }],
@@ -63,7 +65,7 @@ test('cli: each command parses to its arguments, and a wrong one is refused', ()
     [['config', 'set', 'watch.repos.o/site.priority.io.path', '/srv/site'], { name: 'config set', scope: 'user', key: ['watch', 'repos', 'o/site.priority.io', 'path'], value: '/srv/site' }],
     [['config', 'set', 'watch.repos.o/site.github.io.enabled', 'false'], { name: 'config set', scope: 'user', key: ['watch', 'repos', 'o/site.github.io', 'enabled'], value: false }],
   ]) assert.deepEqual(parse(argv), command, argv.join(' '));
-  for (const argv of [[], ['begin'], ['logs', '-f', '--json'], ['logs', '--json', '--json'], ['logs', '--level', 'warn'], ['start', 'now'], ['pause'], ['pause', 'acme'], ['pause', 'o/r.git'], ['merge', 'yes', 'o/r'], ['watch', 'remove', 'o/r', 'path'], ['watch', 'list', 'acme'], ['config', 'set', 'a..b', '1'], ['config', 'set', '__proto__.maxWorkers', '1'], ['config', 'set', 'merge'], ['config', 'set', '--scope', 'team', 'merge', 'true'], ['config', 'set', '--scope', 'local', 'merge'], ['config', 'set', '--scope'], ['watch', 'add', 'o/r', ''], ['logs', '-n'], ['logs', '-n', '-5'], ['logs', '-x'], ['doctor', '--yaml'], ['doctor', '--json', '--json'], ['todo', '--script'], ['todo', '--json', '--script', 'f'], ['report', '3w'], ['report', '--project', '--hash-projects'], ['report', '--json', '--json'], ['queue', 'add', 'o/r'], ['queue', 'move', 'o/r#1'], ['queue', 'add', 'o/r#1', '0'], ['queue', 'list'], ['tasks', '--since'], ['tasks', '--yaml'], ['lint', 'a', 'b'], ['lint', '--yaml'], ['lint', '--json', '--json'], ['lint', ''], ['setup', 'a', 'b'], ['setup', '--yes', '--yes'], ['setup', '-y'], ['setup', '--agents'], ['setup', '--agents', 'claude,vim'], ['setup', '--agents', 'claude', '--agents', 'codex'], ['list', '--yaml'], ['cap', 'o/r#5'], ['cap', 'o/r', '1000'], ['cap', 'o/r#5', 'x3'], ['cap', 'o/r#5', '0'], ['ready'], ['ready', 'o/r'], ['ready', 'o/r#5', 'x'], ['issue', 'new', 'o/r'], ['issue', 'new', 'o/r#5', 'f'], ['issue', 'add', 'o/r', 'f'], ['issue', 'new', 'o/r', 'f', 'g']]) {
+  for (const argv of [[], ['begin'], ['logs', '-f', '--json'], ['logs', '--json', '--json'], ['logs', '--level', 'warn'], ['start', 'now'], ['pause'], ['pause', 'acme'], ['pause', 'o/r.git'], ['merge', 'yes', 'o/r'], ['watch', 'remove', 'o/r', 'path'], ['watch', 'list', 'acme'], ['config', 'set', 'a..b', '1'], ['config', 'set', '__proto__.maxWorkers', '1'], ['config', 'set', 'merge'], ['config', 'set', '--scope', 'team', 'merge', 'true'], ['config', 'set', '--scope', 'local', 'merge'], ['config', 'set', '--scope'], ['watch', 'add', 'o/r', ''], ['logs', '-n'], ['logs', '-n', '-5'], ['logs', '-x'], ['doctor', '--yaml'], ['doctor', '--json', '--json'], ['todo', '--script'], ['todo', '--json', '--script', 'f'], ['todo', '--refresh', '--refresh'], ['todo', '--check', 'merge', 'o/r#1', '--refresh'], ['report', '3w'], ['report', '--project', '--hash-projects'], ['report', '--json', '--json'], ['queue', 'add', 'o/r'], ['queue', 'move', 'o/r#1'], ['queue', 'add', 'o/r#1', '0'], ['queue', 'list'], ['tasks', '--since'], ['tasks', '--yaml'], ['lint', 'a', 'b'], ['lint', '--yaml'], ['lint', '--json', '--json'], ['lint', ''], ['setup', 'a', 'b'], ['setup', '--yes', '--yes'], ['setup', '-y'], ['setup', '--agents'], ['setup', '--agents', 'claude,vim'], ['setup', '--agents', 'claude', '--agents', 'codex'], ['list', '--yaml'], ['cap', 'o/r#5'], ['cap', 'o/r', '1000'], ['cap', 'o/r#5', 'x3'], ['cap', 'o/r#5', '0'], ['ready'], ['ready', 'o/r'], ['ready', 'o/r#5', 'x'], ['issue', 'new', 'o/r'], ['issue', 'new', 'o/r#5', 'f'], ['issue', 'add', 'o/r', 'f'], ['issue', 'new', 'o/r', 'f', 'g']]) {
     assert.throws(() => parse(argv), Error, argv.join(' '));
   }
 });
@@ -215,14 +217,14 @@ else { console.error('HTTP 404: Not Found'); process.exit(1); }
   const applied = run('--yes');
   assert.equal(applied.status, 0, applied.stderr);
   assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), { hosts: ['claude', 'antigravity'], watch: { owners: {}, repos: { 'Acme/Site': { path: folder } } } });
-  assert.deepEqual(creates().sort(), ['cl:deferred', 'cl:follow-up', 'cl:from-backlog', 'cl:needs-human', 'cl:plan-accepted', 'cl:removal-ok', 'cl:triage', 'needs-owner']);
+  assert.deepEqual(creates().sort(), ['cl:deferred', 'cl:follow-up', 'cl:from-backlog', 'cl:needs-human', 'cl:plan-accepted', 'cl:removal-ok', 'cl:triage', 'cl:uncapped', 'needs-owner']);
   assert.match(applied.stdout, /^warnings:$/m);
 
   const again = run('--yes');
   assert.equal(again.status, 0, again.stderr);
   assert.match(again.stdout, /nothing to change/);
   assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), { hosts: ['claude', 'antigravity'], watch: { owners: {}, repos: { 'Acme/Site': { path: folder } } } });
-  assert.equal(creates().length, 8);
+  assert.equal(creates().length, 9);
 });
 
 test('cli: setup writes nothing when the user config changed between its plan and its apply', () => {
@@ -688,6 +690,63 @@ esac
   ]);
 });
 
+test('cli: todo lists steps from the watched pull requests in a fresh pulls.json with a gh that fails every call, and --refresh or older entries read GitHub', () => {
+  const { home, cli } = setup(JSON.stringify({ watch: { repos: { 'o/r': { path: '/tmp/o-r' }, 'o/idle': { path: '/tmp/o-idle' } } } }));
+  const bin = join(home, 'bin');
+  mkdirSync(bin);
+  const state = join(home, 'state', 'cedarloom', 'watcher');
+  mkdirSync(state, { recursive: true });
+  const now = new Date().toISOString();
+  const check = (run) => ({ name: 'ci', workflowName: 'w', status: 'COMPLETED', conclusion: 'SUCCESS', startedAt: '2026-12-14T00:00:00Z', detailsUrl: `https://github.com/o/r/actions/runs/${run}/job/1` });
+  const polledPr = (n, mergeStateStatus, labels, extra = {}) => ({
+    number: n, url: `https://github.com/o/r/pull/${n}`, title: `p${n}`, author: { login: 'me' },
+    headRefName: `b-${n}`, headRefOid: `sha${n}`, baseRefName: 'main', isDraft: false, isCrossRepository: false,
+    labels: labels.map((name) => ({ name })), mergeable: 'MERGEABLE', mergeStateStatus, reviewDecision: '',
+    statusCheckRollup: [check(21)], createdAt: '2026-12-14T00:00:00Z', updatedAt: '2026-12-14T00:05:00Z',
+    files: [], changedFiles: 0, ...extra,
+  });
+  writeFileSync(join(state, 'run-heads.json'), JSON.stringify({ 21: { repo: 'o/r', at: now } }));
+  writeFileSync(join(state, 'pulls.json'), JSON.stringify({
+    repos: {
+      'o/r': { polled: now, merge: false, sensitivePaths: [], ownerAsk: 'strict' },
+      'o/idle': { polled: now, merge: true, sensitivePaths: [], ownerAsk: 'strict' },
+    },
+    pulls: {
+      'o/r#1': polledPr(1, 'CLEAN', ['needs-owner']),
+      'o/r#2': polledPr(2, 'DIRTY', ['needs-owner']),
+      'o/r#3': polledPr(3, 'CLEAN', []),
+    },
+  }));
+  writeFileSync(join(bin, 'gh'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
+  const offline = JSON.parse(cli.env({ PATH: `${bin}:/usr/bin:/bin` })('todo', '--json').stdout).steps.filter((s) => s.target);
+  assert.deepEqual(offline.map((s) => [s.kind, s.target, s.command ?? s.page]), [
+    ['merge', 'o/r#3', ['gh', 'pr', 'merge', '3', '-R', 'o/r', '--squash', '--match-head-commit', 'sha3']],
+    ['merge', 'o/r#1', ['gh', 'pr', 'merge', '1', '-R', 'o/r', '--squash', '--match-head-commit', 'sha1']],
+    ['needs-owner', 'o/r#2', 'https://github.com/o/r/pull/2'],
+  ]);
+
+  // --refresh ignores fresh pulls.json and reads GitHub; an entry older than two polls reads GitHub without --refresh.
+  const livePr = { number: 9, state: 'OPEN', isDraft: false, isCrossRepository: false, headRefName: 'live', baseRefName: 'main', labels: [{ name: 'needs-owner' }], mergeStateStatus: 'CLEAN', reviewDecision: '', statusCheckRollup: [check(21)], headRefOid: 'live9' };
+  writeFileSync(join(bin, 'gh'), `#!/bin/sh
+case "$1 $2 $3" in
+  "api user "*) echo me;;
+  "api repos/CedarLoom/cedarloom/releases/latest "*) echo cedarloom-v0.0.0;;
+  ${graphqlCase(bin, { 'o/r': [livePr], 'o/idle': [] }, { 21: 'o/r' })}
+  *) exit 1;;
+esac
+`, { mode: 0o755 });
+  const refreshed = JSON.parse(cli.env({ PATH: `${bin}:/usr/bin:/bin` })('todo', '--json', '--refresh').stdout).steps.filter((s) => s.target);
+  assert.deepEqual(refreshed.map((s) => [s.kind, s.target]), [['merge', 'o/r#9']]);
+
+  const stale = new Date(Date.now() - 7 * 60_000).toISOString();
+  writeFileSync(join(state, 'pulls.json'), JSON.stringify({
+    repos: { 'o/r': { polled: stale, merge: false, sensitivePaths: [], ownerAsk: 'strict' }, 'o/idle': { polled: now, merge: true, sensitivePaths: [], ownerAsk: 'strict' } },
+    pulls: { 'o/r#1': polledPr(1, 'CLEAN', ['needs-owner']) },
+  }));
+  const aged = JSON.parse(cli.env({ PATH: `${bin}:/usr/bin:/bin` })('todo', '--json').stdout).steps.filter((s) => s.target);
+  assert.deepEqual(aged.map((s) => [s.kind, s.target]), [['merge', 'o/r#9']]);
+});
+
 test('cli: overview joins the watcher\'s jobs, notes and needs-owner reasons with the watched repositories\' pull requests, and fits 80 columns before the URL', () => {
   const { home, cli } = setup(JSON.stringify({ watch: { repos: { 'o/r': { path: '/tmp/o-r' } } } }));
   const state = join(home, 'state', 'cedarloom', 'watcher');
@@ -840,18 +899,30 @@ test('cli: a started watcher ended by SIGTERM logs one end line, which status pr
   }
 });
 
-test('cli: update restarts a running watcher, and its running worker keeps running and stays the watcher\'s', () => {
-  const { home, cli } = setup('{}\n');
+// A fake claude that records its arguments, and whose plugin update installs the plugin at folder, a new version's.
+function updatingClaude(home, folder) {
   const bin = join(home, 'bin');
   mkdirSync(bin);
   const calls = join(home, 'calls');
-  // gh answers every call with an empty list; claude records its arguments.
-  writeFileSync(join(bin, 'gh'), '#!/bin/sh\necho "[]"\n');
-  writeFileSync(join(bin, 'claude'), `#!/bin/sh\necho "claude $*" >> '${calls}'\n`);
-  chmodSync(join(bin, 'gh'), 0o755);
-  chmodSync(join(bin, 'claude'), 0o755);
+  const list = { version: 2, plugins: { 'cedarloom@cedarloom': [{ scope: 'user', installPath: folder, version: VERSION }] } };
+  writeFileSync(join(bin, 'gh'), '#!/bin/sh\necho "[]"\n', { mode: 0o755 });
+  writeFileSync(join(bin, 'claude'), `#!/bin/sh
+echo "claude $*" >> '${calls}'
+if [ "$2" = update ]; then echo '${JSON.stringify(list)}' > '${join(home, 'claude', 'plugins', 'installed_plugins.json')}'; fi
+`, { mode: 0o755 });
   // No service manager answers, so start runs the supervisor itself.
   for (const name of ['launchctl', 'systemctl']) writeFileSync(join(bin, name), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
+  return { bin, calls };
+}
+// The command line of process pid.
+const argsOf = (pid) => spawnSync('ps', ['-o', 'args=', '-p', String(pid)], { encoding: 'utf8' }).stdout;
+
+test('cli: update restarts the watcher on the new version, and its running worker keeps running and stays the watcher\'s', () => {
+  const { home, cli } = setup('{}\n');
+  // The new version: a copy of the plugin at another folder.
+  const folder = join(home, 'new-version');
+  cpSync(join(PLUGINS, 'cedarloom'), folder, { recursive: true });
+  const { bin, calls } = updatingClaude(home, folder);
   // A session provider whose one worker runs throughout.
   const provider = join(home, 'provider.mjs');
   writeFileSync(provider, `const [cmd, id] = process.argv.slice(2);
@@ -874,6 +945,7 @@ console.log(JSON.stringify(cmd === 'status' ? { job: id, status: 'running', bran
     assert.equal(updated.status, 0, updated.stderr);
     assert.match(updated.stdout, /o\/r#1\trunning\tw1/);
     assert.equal(pids.size, 2, 'the watcher runs again as a new process');
+    assert.ok(argsOf(pid()).includes(folder), 'the new supervisor runs from the new version\'s folder');
     // The new watcher's first poll read the worker: wait for its end.
     const polled = () => JSON.parse(readFileSync(join(state, 'watcher.json'), 'utf8')).polled;
     for (const end = Date.now() + 60_000; Date.now() < end && !polled();) Atomics.wait(pause, 0, 0, 200);
@@ -883,6 +955,30 @@ console.log(JSON.stringify(cmd === 'status' ? { job: id, status: 'running', bran
     assert.match(run('list').stdout, /^o\/r#1\t[^\t]+\trunning\tw1\tactive minutes \d+\n$/);
   } finally {
     for (const p of pids) { try { process.kill(p, 'SIGTERM'); } catch { /* ended */ } }
+  }
+});
+
+test('cli: update keeps the watcher on a refused config, and names the refused key', () => {
+  const { home, cli } = setup('{}\n');
+  // The new version: a loader that refuses the config.
+  const folder = join(home, 'new-version');
+  mkdirSync(join(folder, 'skills', 'workflow'), { recursive: true });
+  writeFileSync(join(folder, 'skills', 'workflow', 'config.mts'), 'console.error("cedarloom.json: ownerAsk: takes only \\"bypass\\"");\nprocess.exit(1);\n');
+  const { bin } = updatingClaude(home, folder);
+  const run = cli.env({ PATH: `${bin}:/usr/bin:/bin` });
+  const state = join(home, 'state', 'cedarloom', 'watcher');
+  const pid = () => JSON.parse(readFileSync(join(state, 'watcher.json'), 'utf8')).supervisor.pid;
+  const started = run('start');
+  assert.equal(started.status, 0, started.stderr);
+  const before = pid();
+  try {
+    const updated = run('update');
+    assert.equal(updated.status, 1);
+    assert.ok(updated.stderr.includes('cedarloom.json: ownerAsk: takes only "bypass"'), updated.stderr);
+    assert.equal(pid(), before);
+    assert.doesNotThrow(() => process.kill(before, 0), 'the old supervisor still runs');
+  } finally {
+    try { process.kill(before, 'SIGTERM'); } catch { /* ended */ }
   }
 });
 

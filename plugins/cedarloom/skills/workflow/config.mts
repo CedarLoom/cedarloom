@@ -111,6 +111,7 @@ const OFF_WINS = ['merge', 'alerts', 'resumeOnReply', 'readyIssues.enabled', 'sc
 const ADDED_UP = ['sensitivePaths', 'trustedAuthors', 'dispatchWorkflows'];
 const DAYS_KEPT = 7;
 const CLEANUP_TIME = '03:00';
+const LOG_DAYS = 90;
 const LOG_LEVEL: LogLevel = 'info';
 // The hours a scheduled run of the watcher runs before the watcher stops it.
 const SCHEDULE_HOURS = 8;
@@ -171,7 +172,7 @@ export type Reviewer = Role | { command: string; run: string; layer: Layer };
 // project config's keys this version does not know (projectErrors).
 type Found = { layer: Layer; path: string; at: string; models: unknown; settings: Record<string, unknown>; ignored?: string[] };
 type ScheduledRun = { enabled: boolean; time: { on: boolean; at: string }; merges: { on: boolean; count: number }; models?: Candidate[] };
-type Watch = Watched & { paused: string[]; cleanupTime: string; logLevel: LogLevel };
+type Watch = Watched & { paused: string[]; cleanupTime: string; logLevel: LogLevel; logDays: number };
 export type Features = Record<keyof typeof FEATURES, boolean>;
 type Monitor = Record<keyof typeof MONITOR, boolean>;
 type Resolved = {
@@ -197,9 +198,9 @@ type Resolved = {
   daysKept: number;
   pluginHost: string;
   usage: { lines: Record<WorkerAgent, { fiveHour: number; weekly: number; layer: 'user' | 'default' }> };
-  // The usage metrics whose caps stop a watcher's job (watcher/metrics.mts), each switched on or off, and waits, the hours of waits
-  // after which the watcher sets a job aside (false: never).
-  caps: Record<Metric, boolean> & { waits: number | false };
+  // The usage metrics whose caps stop a watcher's job (watcher/metrics.mts), each switched on or off, waits, the hours of waits
+  // after which the watcher sets a job aside (false: never), and progress, whether a worker without progress stalls.
+  caps: Record<Metric, boolean> & { waits: number | false; progress: boolean };
   maxWorkers: number | 'auto';
   maxOpenPullRequests: number;
   workerPermissionMode: string;
@@ -651,10 +652,10 @@ function userErrors(doc: unknown, defaults: Grades): string[] {
   }
   const caps = doc['caps'];
   if (caps !== undefined) {
-    const bad = unknownKeys(caps, 'caps', [...METRICS, 'waits']);
+    const bad = unknownKeys(caps, 'caps', [...METRICS, 'waits', 'progress']);
     if (bad.length || !isObject(caps)) found.push(...bad);
     else {
-      for (const key of METRICS) if (caps[key] !== undefined && typeof caps[key] !== 'boolean') found.push(`caps.${key}: must be true or false`);
+      for (const key of [...METRICS, 'progress']) if (caps[key] !== undefined && typeof caps[key] !== 'boolean') found.push(`caps.${key}: must be true or false`);
       if (caps['waits'] !== undefined && caps['waits'] !== false && !isWhole(caps['waits'], 1, 168)) found.push('caps.waits: must be false or a whole number of hours from 1 to 168');
     }
   }
@@ -691,11 +692,13 @@ function userErrors(doc: unknown, defaults: Grades): string[] {
   }
   const watch = doc['watch'];
   if (watch !== undefined) {
-    const bad = unknownKeys(watch, 'watch', ['owners', 'repos', 'paused', 'cleanupTime', 'logLevel']);
+    const bad = unknownKeys(watch, 'watch', ['owners', 'repos', 'paused', 'cleanupTime', 'logLevel', 'logDays']);
     if (bad.length || !isObject(watch)) found.push(...bad);
     else {
       if (watch['cleanupTime'] !== undefined && !(typeof watch['cleanupTime'] === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(watch['cleanupTime']))) found.push('watch.cleanupTime: must be a time of day as HH:MM, 00:00 to 23:59');
       if (watch['logLevel'] !== undefined && !(LEVELS as readonly unknown[]).includes(watch['logLevel'])) found.push(`watch.logLevel: must be one of ${LEVELS.join(', ')}`);
+      const days = watch['logDays'];
+      if (days !== undefined && !(typeof days === 'number' && Number.isInteger(days) && days >= 7 && days <= 365)) found.push('watch.logDays: must be a whole number from 7 to 365');
       // The owners with an entry, in lower case.
       const owners = new Set<string>();
       const repoEntries = (repos: unknown, at: string, owner?: string) => repoKeyErrors(repos, at, (entry, where) => watchEntryErrors(entry, where, ['path', 'priority', 'ownerAsk', 'enabled', 'maxWorkers', 'maxOpenPullRequests', 'areas']))
@@ -1188,6 +1191,7 @@ export function resolveConfig({ project = '.', repository, text, repo, env = pro
     paused: given.paused ?? [],
     cleanupTime: given.cleanupTime ?? CLEANUP_TIME,
     logLevel: given.logLevel ?? LOG_LEVEL,
+    logDays: given.logDays ?? LOG_DAYS,
   };
   // The repository's limits where repo names it: its watch entry's, else its priority's, each the smaller of that and the project
   // config's, so the file only lowers them. A higher project value is not refused: the bound differs from machine to machine.
@@ -1269,7 +1273,7 @@ export function resolveConfig({ project = '.', repository, text, repo, env = pro
       const set = (user['usage'] as { lines?: Record<string, Partial<typeof USAGE_LINES>> } | undefined)?.lines?.[host];
       return [host, { fiveHour: set?.fiveHour ?? USAGE_LINES.fiveHour, weekly: set?.weekly ?? USAGE_LINES.weekly, layer: set?.fiveHour !== undefined || set?.weekly !== undefined ? 'user' : 'default' }];
     })) as Resolved['usage']['lines'] },
-    caps: { ...Object.fromEntries(METRICS.map((m) => [m, (user['caps'] as Partial<Record<Metric, boolean>> | undefined)?.[m] ?? CAPS[m]])), waits: (user['caps'] as { waits?: number | false } | undefined)?.waits ?? WAIT_HOURS } as Resolved['caps'],
+    caps: { ...Object.fromEntries(METRICS.map((m) => [m, (user['caps'] as Partial<Record<Metric, boolean>> | undefined)?.[m] ?? CAPS[m]])), waits: (user['caps'] as { waits?: number | false } | undefined)?.waits ?? WAIT_HOURS, progress: (user['caps'] as { progress?: boolean } | undefined)?.progress ?? true } as Resolved['caps'],
     maxWorkers: (user['maxWorkers'] as number | 'auto' | undefined) ?? 'auto',
     maxOpenPullRequests: (user['maxOpenPullRequests'] as number | undefined) ?? HOST_OPEN,
     workerPermissionMode: (user['workerPermissionMode'] as string | undefined) ?? 'auto',
@@ -1491,7 +1495,7 @@ function main() {
   console.log(`daysKept: ${result.daysKept}`);
   console.log(`pluginHost: ${result.pluginHost}`);
   console.log(`usage.lines: ${Object.entries(result.usage.lines).map(([host, l]) => `${host} ${l.fiveHour}/${l.weekly} (${l.layer})`).join(', ')}`);
-  console.log(`caps: ${METRICS.map((m) => `${m} ${result.caps[m] ? 'on' : 'off'}`).join(', ')}, waits ${result.caps.waits === false ? 'off' : `${result.caps.waits} hours`}`);
+  console.log(`caps: ${METRICS.map((m) => `${m} ${result.caps[m] ? 'on' : 'off'}`).join(', ')}, waits ${result.caps.waits === false ? 'off' : `${result.caps.waits} hours`}, progress ${result.caps.progress ? 'on' : 'off'}`);
   console.log(`maxWorkers: ${result.maxWorkers}`);
   console.log(`maxOpenPullRequests: ${result.maxOpenPullRequests}`);
   if (result.limits) console.log(`limits: maxWorkers ${result.limits.maxWorkers}, maxOpenPullRequests ${result.limits.maxOpenPullRequests}`);
@@ -1515,6 +1519,7 @@ function main() {
   for (const [name, r] of Object.entries(result.schedules.runs)) console.log(`schedules.runs.${name}: ${on(r.enabled)}, time ${on(r.time.on)} ${r.time.at}, merges ${on(r.merges.on)} ${r.merges.count}${r.models ? `, models ${ranked(r.models)}` : ''}`);
   console.log(`watch.cleanupTime: ${result.watch.cleanupTime}`);
   console.log(`watch.logLevel: ${result.watch.logLevel}`);
+  console.log(`watch.logDays: ${result.watch.logDays}`);
   // An entry as its name, then off or on, its priority, ownerAsk, limits, path and area names where set.
   const entry = (name: string, e: Partial<Limits> & { enabled?: boolean; priority?: string; ownerAsk?: string; path?: string; areas?: Record<string, unknown> }) => [name, e.enabled === undefined ? '' : e.enabled ? 'on' : 'off', e.priority, e.ownerAsk === undefined ? '' : `ownerAsk ${e.ownerAsk}`, e.maxWorkers === undefined ? '' : `maxWorkers ${e.maxWorkers}`, e.maxOpenPullRequests === undefined ? '' : `maxOpenPullRequests ${e.maxOpenPullRequests}`, e.path, Object.keys(e.areas ?? {}).filter((k) => !k.startsWith('//')).map(shown).join(', ').replace(/^(?=.)/, 'areas ')].filter(Boolean).join(' ');
   console.log(`watch.owners: ${list(Object.entries(result.watch.owners).map(([login, o]) => `${entry(login, o)}${Object.keys(o.repos ?? {}).length ? ` (${Object.entries(o.repos ?? {}).map(([r, e]) => entry(r, e)).join(', ')})` : ''}`))}`);

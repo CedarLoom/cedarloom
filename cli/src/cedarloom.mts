@@ -86,7 +86,9 @@ export const USAGE = `usage: cedarloom <command>
   usage [--json]                   each host's accounts by number: 5-hour and 7-day use, their resets and the usage lines in
                                    force, from the watcher's last kept reading; reads local files only
   mishaps [--json]                 the mishap log by cause: Seen count, slug and status; --json adds kind, status date, Seen dates with their repositories, and rates
-  todo [--json | --script <file>]  the open steps only the owner can take, or one bash script that runs them, each after a y/N
+  todo [--json | --script <file>] [--refresh]
+                                   the open steps only the owner can take, from the watcher's pulls.json while fresh (--refresh reads GitHub),
+                                   or one bash script that runs them, each after a y/N
   ${REPORT_USAGE}
                                    the most used tools, skills and subagents of your sessions; --json the usage scan, mishaps, tasks and held starts
   tasks [--json] [--since <t>]     the watcher's task records, from queue or claim to merge: each phase's time, rounds and tokens, score and phase shares (--since: m, h, d or a date)
@@ -138,7 +140,7 @@ export type Command =
   | { name: 'doctor'; json: boolean }
   | { name: 'usage'; json: boolean }
   | { name: 'mishaps'; json: boolean }
-  | { name: 'todo'; json: boolean; script?: string; check?: { kind: string; target: string } }
+  | { name: 'todo'; json: boolean; refresh: boolean; script?: string; check?: { kind: string; target: string } }
   | { name: 'overview'; json: boolean; since: number }
   | { name: 'tasks' | 'choices'; args: string[] }
   | { name: 'scores' | 'improvements'; json: boolean; args: string[] }
@@ -176,6 +178,7 @@ export function parse(argv: string[]): Command {
   if (first === 'config' && second === 'set') return configSet(argv.slice(2));
   if (first === 'bench') return bench(argv.slice(1));
   if (first === 'logs') return logsArgs(argv.slice(1));
+  if (first === 'todo') return todoArgs(argv.slice(1));
   const count = (n: number) => { if (argv.length !== n) throw new Usage(`${first}: wrong number of arguments`); };
   if (extra.length) throw new Usage('too many arguments');
   switch (first) {
@@ -213,12 +216,6 @@ export function parse(argv: string[]): Command {
     case 'mishaps':
       if (argv.length > 2 || (second !== undefined && second !== '--json')) throw new Usage('mishaps [--json]');
       return { name: 'mishaps', json: second === '--json' };
-    case 'todo':
-      if (argv.length === 1 || (argv.length === 2 && second === '--json')) return { name: 'todo', json: second === '--json' };
-      if (second === '--script' && third && argv.length === 3) return { name: 'todo', json: false, script: resolve(third) };
-      // The script's own check of a step: todo --check <kind> [<target>].
-      if (second === '--check' && third && argv.length <= 4) return { name: 'todo', json: false, check: { kind: third, target: fourth ?? '' } };
-      throw new Usage('todo [--json | --script <file>]');
     case 'overview': {
       const c: Command = { name: 'overview', json: false, since: 24 * HOUR };
       for (let i = 1; i < argv.length; i++) {
@@ -1012,9 +1009,9 @@ function logs(follow: boolean, lines: number) {
 
 // A job of the watcher's `list`: metrics, for each usage metric switched on, its use as the watcher's last poll that found it running
 // read it (null: not read) and its cap in force (null: none); active and waits: its run's active time and its waits per cause until
-// the list, in minutes.
+// the list, in minutes; lastProgress: when a poll last saw progress (null: none).
 type Metrics = Record<string, { used: number | null; cap: number | null }>;
-export type Job = { repo: string; pr?: number; followUp?: true; alerts?: string[]; red?: string; issue?: number; schedule?: string; sessionProvider: string; started: string; status: string; job: string; metrics: Metrics; active: number; waits: Record<string, number> };
+export type Job = { repo: string; pr?: number; followUp?: true; alerts?: string[]; red?: string; issue?: number; schedule?: string; sessionProvider: string; started: string; status: string; job: string; metrics: Metrics; active: number; waits: Record<string, number>; lastProgress: string | null };
 // Each metric as the tables name it.
 const NAMES: Record<string, string> = { tokens: 'tokens', outputTokens: 'output tokens', minutes: 'active minutes' };
 // A running job's use of each metric against its cap, as tokens 152k of 2000k or active minutes 40 of 90; - for another, or one with neither.
@@ -1135,6 +1132,12 @@ function update() {
   for (const [file = '', ...args] of PLUGIN_HOSTS[host].update) if (run(file, args, { stdio: 'inherit' }).status !== 0) throw new Error(`${file} ${args.join(' ')} failed`);
   updateCommand();
   if (!running) return;
+  // The new version's loader reads the config before the old watcher ends: a config it refuses would keep the new watcher from starting.
+  const check = run(process.execPath, [loaderPath(), '--json'], { cwd: tmpdir() });
+  if (check.status !== 0) {
+    process.exitCode = 1;
+    return console.error(`${endFirst ? 'watcher not restarted' : 'watcher kept running on the version before'}: the new version refuses the user config: ${check.stderr}\nFix the config, then run cedarloom ${endFirst ? 'start' : 'update again'}.`);
+  }
   if (!endFirst && !ended('watcher not restarted: it ends after the poll it runs; its workers keep running. Run cedarloom start once cedarloom status says not running.')) return;
   start(false);
 }
@@ -1669,10 +1672,28 @@ async function directoryFindings(): Promise<Check[]> {
   }));
 }
 
+// todo [--json | --script <file>] [--refresh], and the script's own todo --check <kind> [<target>].
+function todoArgs(args: string[]): Extract<Command, { name: 'todo' }> {
+  const [first, second, third] = args;
+  if (first === '--check') {
+    if (!second || args.length > 3) throw new Usage('todo [--json | --script <file>] [--refresh]');
+    return { name: 'todo', json: false, refresh: false, check: { kind: second, target: third ?? '' } };
+  }
+  let json = false, refresh = false;
+  let script: string | undefined;
+  for (let i = 0; i < args.length; i++) {
+    if (args[i] === '--json' && !json && script === undefined) json = true;
+    else if (args[i] === '--refresh' && !refresh) refresh = true;
+    else if (args[i] === '--script' && !json && script === undefined && args[i + 1]) script = resolve(args[++i] ?? '');
+    else throw new Usage('todo [--json | --script <file>] [--refresh]');
+  }
+  return { name: 'todo', json, refresh, ...(script === undefined ? {} : { script }) };
+}
+
 // The owner's steps: each kind finds its open steps from live state and checks one again when the script runs it. A kind with a
 // command runs in the script after a y/N; one with a page is printed at the script's end. A new kind is one entry of TODO_KINDS.
 type Step = { kind: string; target: string; reason: string; command?: string[]; page?: string; sensitive?: string[] };
-type Kind = { id: string; targets: (notRead: (text: string) => void) => Promise<string[]>; open: (target: string) => Promise<string | null>; command?: (target: string) => Promise<string[]>; page?: (target: string) => Promise<string>; sensitive?: (target: string) => Promise<string[]> };
+type Kind = { id: string; targets: (notRead: (text: string) => void, refresh?: boolean) => Promise<string[]>; open: (target: string) => Promise<string | null>; command?: (target: string) => Promise<string[]>; page?: (target: string) => Promise<string>; sensitive?: (target: string) => Promise<string[]> };
 
 const warn = (text: string) => { console.error(`warning: ${text}`); process.exitCode = 1; };
 const GH_LIMITS = { timeout: 60_000, killSignal: 'SIGKILL' } as const;
@@ -1784,17 +1805,30 @@ const watched = (cfg: Resolved, r: Listed) => entryNames(cfg).some((k) => same(k
   || (Object.keys(cfg.watch.owners).some((o) => same(o, r.nameWithOwner.split('/')[0] ?? '')) && !r.isArchived && !r.isFork
     && PUSH.includes(r.viewerPermission ?? '') && enabledOf(cfg, r.nameWithOwner));
 // The watched repositories: those with a watch entry, and each switched-on watch.owners login's own ones, not archived or forks, that
-// it can push to; of them those switched on.
-async function watchedRepos(cfg: Resolved): Promise<string[]> {
+// it can push to; of them those switched on. When polled holds a fresh discovery entry in pulls.json for a switched-on owner, all of
+// that owner's entries in pulls.json stand for its listing without calling GitHub, so any stale repository among them still reads live.
+async function watchedRepos(cfg: Resolved, polled?: PolledPulls | null): Promise<string[]> {
   const { watch } = cfg;
   const all = new Map<string, string>();
   const owners = Object.keys(watch.owners).filter((o) => watch.owners[o]?.enabled !== false);
-  // Each owner's listing at once; one not listed is left out.
-  const listings = await Promise.all(owners.map(async (owner) => {
-    try { return (await ghAsync('api', 'graphql', '--paginate', '-f', `query=${DISCOVER}`, '-f', `owner=${owner}`, '--jq', '.data.repositoryOwner.repositories.nodes[]')).split('\n').filter(Boolean).map((l) => JSON.parse(l) as Listed); } catch (e) { warn(`${owner}: repositories not listed: ${(e as Error).message}`); return []; }
+  const uncached: string[] = [];
+  const cachedByOwner = new Map<string, string[]>();
+  for (const owner of owners) {
+    if (polled?.owners.has(owner.toLowerCase())) cachedByOwner.set(owner, polled.known.filter((r) => same(r.split('/')[0] ?? '', owner) && enabledOf(cfg, r)));
+    else uncached.push(owner);
+  }
+  // Each uncached owner's listing at once; one not listed is left out.
+  const listed = new Map<string, Listed[]>();
+  await Promise.all(uncached.map(async (owner) => {
+    try { listed.set(owner, (await ghAsync('api', 'graphql', '--paginate', '-f', `query=${DISCOVER}`, '-f', `owner=${owner}`, '--jq', '.data.repositoryOwner.repositories.nodes[]')).split('\n').filter(Boolean).map((l) => JSON.parse(l) as Listed)); } catch (e) { warn(`${owner}: repositories not listed: ${(e as Error).message}`); }
   }));
-  for (const [i, owner] of owners.entries()) {
-    for (const r of listings[i] ?? []) {
+  for (const owner of owners) {
+    const fromFile = cachedByOwner.get(owner);
+    if (fromFile) {
+      for (const repo of fromFile) all.set(repo.toLowerCase(), repo);
+      continue;
+    }
+    for (const r of listed.get(owner) ?? []) {
       if (REPO.test(r.nameWithOwner) && same(r.nameWithOwner.split('/')[0] ?? '', owner) && watched(cfg, r)) all.set(r.nameWithOwner.toLowerCase(), r.nameWithOwner);
     }
   }
@@ -1840,68 +1874,180 @@ const CEDARLOOM_FILE = 'object(expression: "HEAD:cedarloom.json") { ... on Blob 
 type FileAnswer = { object?: { text?: string | null; isTruncated?: boolean } | null };
 // A pull request that may be a needs-owner step, or a merge step whatever merge says (ownersMerge): no session on it, and labelled
 // needs-owner, or no draft (as mergeable needs) from a fork or release-please.
-const ownersStep = (pr: PrHead) => { const head = { labels: pr.labels.nodes }; return !labelled(head, 'cl:session') && (labelled(head, 'needs-owner') || (!pr.isDraft && (pr.isCrossRepository || pr.headRefName.startsWith('release-please--')))); };
+const isOwnersStep = (pr: Pick<Pr, 'labels' | 'isDraft' | 'isCrossRepository' | 'headRefName'>) =>
+  !labelled(pr, 'cl:session') && (labelled(pr, 'needs-owner') || (!pr.isDraft && (pr.isCrossRepository || pr.headRefName.startsWith('release-please--'))));
 // Any other pull request without a session and no draft is a merge step only where merge is off.
-const mergeStep = (pr: PrHead) => !labelled({ labels: pr.labels.nodes }, 'cl:session') && !pr.isDraft;
+const isMergeStep = (pr: Pick<Pr, 'labels' | 'isDraft'>) => !labelled(pr, 'cl:session') && !pr.isDraft;
+const ownersStep = (pr: PrHead) => isOwnersStep({ ...pr, labels: pr.labels.nodes });
+const mergeStep = (pr: PrHead) => isMergeStep({ ...pr, labels: pr.labels.nodes });
+// The watcher's pulls.json: per repository its poll time and config, and per open pull request (owner/repo#n) its gh pr list fields
+// with updatedAt. openPrs takes a repository from it while its entry is younger than two polls (6 minutes).
+type PolledBucket = { repo: string; polled: string; merge?: boolean; sensitivePaths?: string[]; ownerAsk?: string | null; prs: Pr[] };
+type PolledPulls = { owners: Set<string>; fresh: Map<string, PolledBucket>; known: string[] };
+const pullsFile = () => join(stateFolder(), 'pulls.json');
+const PULLS_TTL = 2 * 3 * 60_000;
+function readPolledPulls(): PolledPulls | null {
+  let doc: unknown;
+  try { doc = JSON.parse(readFileSync(pullsFile(), 'utf8')); } catch { return null; }
+  if (!isObject(doc) || !isObject(doc['repos']) || !isObject(doc['pulls'])) return null;
+  const now = Date.now();
+  const owners = new Set<string>();
+  if (isObject(doc['owners'])) {
+    for (const [owner, at] of Object.entries(doc['owners'])) {
+      if (!LOGIN.test(owner) || typeof at !== 'string') continue;
+      const age = now - Date.parse(at);
+      if (age >= 0 && age < PULLS_TTL) owners.add(owner.toLowerCase());
+    }
+  }
+  const fresh = new Map<string, PolledBucket>();
+  const known: string[] = [];
+  for (const [repo, entry] of Object.entries(doc['repos'])) {
+    if (!REPO.test(repo) || !isObject(entry) || typeof entry['polled'] !== 'string') continue;
+    known.push(repo);
+    const age = now - Date.parse(entry['polled']);
+    if (!(age >= 0 && age < PULLS_TTL)) continue;
+    const bucket: PolledBucket = { repo, polled: entry['polled'], prs: [] };
+    if (typeof entry['merge'] === 'boolean') bucket.merge = entry['merge'];
+    if (Array.isArray(entry['sensitivePaths']) && entry['sensitivePaths'].every((s) => typeof s === 'string')) bucket.sensitivePaths = entry['sensitivePaths'];
+    if (entry['ownerAsk'] === null || typeof entry['ownerAsk'] === 'string') bucket.ownerAsk = entry['ownerAsk'];
+    fresh.set(repo.toLowerCase(), bucket);
+  }
+  const invalid = new Set<string>();
+  for (const [k, v] of Object.entries(doc['pulls'])) {
+    const m = /^(.+)#(\d+)$/.exec(k);
+    if (!m?.[1] || !REPO.test(m[1])) continue;
+    const lower = m[1].toLowerCase();
+    const bucket = fresh.get(lower);
+    if (!bucket || invalid.has(lower)) continue;
+    const n = Number(m[2]);
+    const validLabels = isObject(v) && Array.isArray(v['labels']) && v['labels'].every((l) => isObject(l) && typeof l['name'] === 'string');
+    const validRollup = isObject(v) && (v['statusCheckRollup'] === undefined || v['statusCheckRollup'] === null || (Array.isArray(v['statusCheckRollup']) && v['statusCheckRollup'].every(isObject)));
+    const validFiles = isObject(v) && (v['files'] === undefined || (Array.isArray(v['files']) && v['files'].every((f) => isObject(f) && typeof f['path'] === 'string')));
+    const validChanged = isObject(v) && (v['changedFiles'] === undefined || (typeof v['changedFiles'] === 'number' && v['changedFiles'] >= 0));
+    const validReview = isObject(v) && (v['reviewDecision'] === undefined || v['reviewDecision'] === null || typeof v['reviewDecision'] === 'string');
+    const validState = isObject(v) && (v['state'] === undefined || typeof v['state'] === 'string');
+    if (!isObject(v) || v['number'] !== n || !Number.isInteger(n) || n <= 0 || typeof v['isDraft'] !== 'boolean' || typeof v['isCrossRepository'] !== 'boolean'
+      || typeof v['headRefName'] !== 'string' || typeof v['baseRefName'] !== 'string' || typeof v['headRefOid'] !== 'string'
+      || typeof v['mergeStateStatus'] !== 'string' || typeof v['updatedAt'] !== 'string' || !validLabels || !validRollup || !validFiles || !validChanged || !validReview || !validState) {
+      invalid.add(lower);
+      continue;
+    }
+    const files = (v['files'] as { path: string }[] | undefined) ?? [];
+    bucket.prs.push({
+      number: n,
+      state: (v['state'] as string | undefined) ?? 'OPEN',
+      isDraft: v['isDraft'],
+      isCrossRepository: v['isCrossRepository'],
+      headRefName: v['headRefName'],
+      baseRefName: v['baseRefName'],
+      labels: v['labels'] as { name: string }[],
+      mergeStateStatus: v['mergeStateStatus'],
+      reviewDecision: (v['reviewDecision'] as string | null | undefined) ?? '',
+      statusCheckRollup: (v['statusCheckRollup'] as CheckRun[] | null | undefined) ?? [],
+      headRefOid: v['headRefOid'],
+      files,
+      changedFiles: (v['changedFiles'] as number | undefined) ?? files.length,
+    });
+  }
+  for (const lower of invalid) fresh.delete(lower);
+  // A repository with open pull requests must carry its resolved config from the watcher, else read it live so its committed cedarloom.json applies.
+  for (const [lower, bucket] of fresh) {
+    if (bucket.prs.length && (bucket.merge === undefined || bucket.sensitivePaths === undefined || bucket.ownerAsk === undefined)) fresh.delete(lower);
+    else bucket.prs.sort((a, b) => b.number - a.number);
+  }
+  return { owners, fresh, known };
+}
 // Pull requests read in full at once, in queries of PR_CHUNK.
 const PR_CHUNK = 5;
 // Pull requests by owner/repo#number: the listing's, read once per run.
 const prs = new Map<string, Pr>();
 let listedPrs: Promise<string[]> | undefined;
-// The open pull requests of the watched repositories that may be an owner's step, newest first, in their order. One GraphQL query per
-// 50 repositories and page reads the fields that tell (PR_HEAD), as the watcher's readHeads lists them, with the cedarloom.json of each
-// repository. Then these are read in full, PR_CHUNK to a query, the queries at once: each ownersStep at once, with the config loader of
-// their repositories, and each other mergeStep once the loader finds merge off in its repository. A repository whose page is not read
-// is left out, and a pull request not read in full, each named to notRead. Read once: both kinds that list pull requests share it, and
-// a failure reaches each.
-const openPrs = (notRead: (text: string) => void) => (listedPrs ??= readOpenPrs(notRead));
-async function readOpenPrs(notRead: (text: string) => void): Promise<string[]> {
-  const repos = await watchedRepos(await resolving());
-  const found = new Map(repos.map((r): [string, PrHead[]] => [r, []]));
-  const files = new Map<string, string | null | Error>();
-  // Each round reads the next page of each repository whose last page was full, up to 200 pull requests each.
-  let due = repos.map((r): [string, string | null] => [r, null]);
-  for (let round = 0; round < 2 && due.length; round += 1) {
-    const next: typeof due = [];
-    const after = new Map(due);
-    await eachRepository<{ pullRequests?: { nodes: PrHead[]; pageInfo: { hasNextPage: boolean; endCursor: string | null } } } & FileAnswer>(due.map(([repo]) => repo), (repo) => {
-      const cursor = after.get(repo);
-      return `${round ? '' : CEDARLOOM_FILE} pullRequests(states: OPEN, first: 100, orderBy: { field: CREATED_AT, direction: DESC }${cursor ? `, after: ${JSON.stringify(cursor)}` : ''}) { nodes { ${PR_HEAD} } pageInfo { hasNextPage endCursor } }`;
-    }, (repo, answer, error, errors) => {
-      const page = answer?.pullRequests;
-      if (!page) {
-        found.delete(repo);
-        return notRead(`${repo}: pull requests not read: ${error}`);
-      }
-      if (!round) try { files.set(repo, fileOf(repo, answer, error, errors)); } catch (e) { files.set(repo, e as Error); }
-      found.get(repo)?.push(...page.nodes);
-      if (page.pageInfo.hasNextPage) next.push([repo, page.pageInfo.endCursor]);
-    });
-    due = next;
+// The open pull requests of the watched repositories that may be an owner's step, newest first, in their order. Without refresh, a
+// repository whose entry in the watcher's pulls.json is younger than two polls comes from that file without calling GitHub; older or
+// missing repositories (and all of them with refresh) are read from GitHub: one GraphQL query per 50 repositories and page reads the
+// fields that tell (PR_HEAD) with cedarloom.json, then those that may be steps are read in full, PR_CHUNK to a query, the queries at
+// once. A repository whose page is not read is left out, and a pull request not read in full, each named to notRead. Read once: both
+// kinds that list pull requests share it, and a failure reaches each.
+const openPrs = (notRead: (text: string) => void, refresh = false) => (listedPrs ??= readOpenPrs(notRead, refresh));
+async function readOpenPrs(notRead: (text: string) => void, refresh = false): Promise<string[]> {
+  const userCfg = await resolving();
+  const cached = refresh ? null : readPolledPulls();
+  const repos = await watchedRepos(userCfg, cached);
+  const freshRepos: [string, PolledBucket][] = [];
+  const staleRepos: string[] = [];
+  for (const repo of repos) {
+    const bucket = cached?.fresh.get(repo.toLowerCase());
+    if (bucket) freshRepos.push([repo, bucket]);
+    else staleRepos.push(repo);
   }
-  // shortcut: the newest 200 open pull requests only, as the watcher reads them; read on once a repository has more.
-  for (const [repo] of due) warn(`${repo}: only the newest 200 open pull requests are read`);
-  const possible = [...found].flatMap(([repo, list]) => list.filter((pr) => ownersStep(pr) || mergeStep(pr)).map((pr): [string, string, PrHead] => [`${repo}#${pr.number}`, repo, pr]));
-  const withSteps = [...new Set(possible.map(([, repo]) => repo))];
-  const read = new Map(withSteps.flatMap((repo) => { const f = files.get(repo); return f instanceof Error ? [] : [[repo, f ?? null] as const]; }));
-  const configs = read.size ? configsOf(read) : Promise.resolve(new Map<string, Resolved | Error>());
-  for (const repo of withSteps) {
-    const file = files.get(repo);
-    const cfg = file instanceof Error ? Promise.reject(file) : configs.then((all) => configIn(all, repo));
-    // Awaited by the steps that need it; a failure is theirs.
-    cfg.catch(() => { /* named by its step */ });
-    repoConfigs.set(repo, cfg);
+  const byRepo = new Map<string, string[]>();
+  // Repositories from pulls.json: populate repoConfigs without calling GitHub, then keep ownersStep and, where merge is off, mergeStep.
+  const freshWithSteps = freshRepos.map(([repo, bucket]): [string, PolledBucket, Pr[]] => [repo, bucket, bucket.prs.filter((pr) => isOwnersStep(pr) || isMergeStep(pr))]).filter(([, , list]) => list.length);
+  for (const [repo, bucket] of freshWithSteps) {
+    repoConfigs.set(repo, Promise.resolve({ ...userCfg, merge: bucket.merge!, sensitivePaths: bucket.sensitivePaths!, ownerAsk: bucket.ownerAsk! }));
   }
-  // A repository whose config is not read reads its other pull requests too, so each merge step names the failure.
   const mergeOff = async (repo: string) => { try { return !(await repoConfig(repo)).merge; } catch { return true; } };
-  await Promise.all([
-    readInFull(possible.filter(([, , pr]) => ownersStep(pr)), notRead),
-    (async () => {
-      const off = new Set((await Promise.all(withSteps.map(async (repo) => ((await mergeOff(repo)) ? [repo] : [])))).flat());
-      await readInFull(possible.filter(([, repo, pr]) => !ownersStep(pr) && off.has(repo)), notRead);
-    })(),
-  ]);
-  return possible.flatMap(([target]) => (prs.has(target) ? [target] : []));
+  const freshTask = Promise.all(freshWithSteps.map(async ([repo, bucket, list]) => {
+    const off = !bucket.merge;
+    const targets: string[] = [];
+    for (const pr of list) {
+      if (!isOwnersStep(pr) && !off) continue;
+      const target = `${repo}#${pr.number}`;
+      prs.set(target, pr);
+      targets.push(target);
+    }
+    byRepo.set(repo, targets);
+  }));
+  const staleTask = staleRepos.length ? (async () => {
+    const found = new Map(staleRepos.map((r): [string, PrHead[]] => [r, []]));
+    const files = new Map<string, string | null | Error>();
+    // Each round reads the next page of each repository whose last page was full, up to 200 pull requests each.
+    let due = staleRepos.map((r): [string, string | null] => [r, null]);
+    for (let round = 0; round < 2 && due.length; round += 1) {
+      const next: typeof due = [];
+      const after = new Map(due);
+      await eachRepository<{ pullRequests?: { nodes: PrHead[]; pageInfo: { hasNextPage: boolean; endCursor: string | null } } } & FileAnswer>(due.map(([repo]) => repo), (repo) => {
+        const cursor = after.get(repo);
+        return `${round ? '' : CEDARLOOM_FILE} pullRequests(states: OPEN, first: 100, orderBy: { field: CREATED_AT, direction: DESC }${cursor ? `, after: ${JSON.stringify(cursor)}` : ''}) { nodes { ${PR_HEAD} } pageInfo { hasNextPage endCursor } }`;
+      }, (repo, answer, error, errors) => {
+        const page = answer?.pullRequests;
+        if (!page) {
+          found.delete(repo);
+          return notRead(`${repo}: pull requests not read: ${error}`);
+        }
+        if (!round) try { files.set(repo, fileOf(repo, answer, error, errors)); } catch (e) { files.set(repo, e as Error); }
+        found.get(repo)?.push(...page.nodes);
+        if (page.pageInfo.hasNextPage) next.push([repo, page.pageInfo.endCursor]);
+      });
+      due = next;
+    }
+    // shortcut: the newest 200 open pull requests only, as the watcher reads them; read on once a repository has more.
+    for (const [repo] of due) warn(`${repo}: only the newest 200 open pull requests are read`);
+    const possible = [...found].flatMap(([repo, list]) => list.filter((pr) => ownersStep(pr) || mergeStep(pr)).map((pr): [string, string, PrHead] => [`${repo}#${pr.number}`, repo, pr]));
+    const withSteps = [...new Set(possible.map(([, repo]) => repo))];
+    const read = new Map(withSteps.flatMap((repo) => { const f = files.get(repo); return f instanceof Error ? [] : [[repo, f ?? null] as const]; }));
+    const configs = read.size ? configsOf(read) : Promise.resolve(new Map<string, Resolved | Error>());
+    for (const repo of withSteps) {
+      const file = files.get(repo);
+      const cfg = file instanceof Error ? Promise.reject(file) : configs.then((all) => configIn(all, repo));
+      // Awaited by the steps that need it; a failure is theirs.
+      cfg.catch(() => { /* named by its step */ });
+      repoConfigs.set(repo, cfg);
+    }
+    // A repository whose config is not read reads its other pull requests too, so each merge step names the failure.
+    await Promise.all([
+      readInFull(possible.filter(([, , pr]) => ownersStep(pr)), notRead),
+      (async () => {
+        const off = new Set((await Promise.all(withSteps.map(async (repo) => ((await mergeOff(repo)) ? [repo] : [])))).flat());
+        await readInFull(possible.filter(([, repo, pr]) => !ownersStep(pr) && off.has(repo)), notRead);
+      })(),
+    ]);
+    for (const [target, repo] of possible) {
+      if (prs.has(target)) byRepo.set(repo, [...(byRepo.get(repo) ?? []), target]);
+    }
+  })() : Promise.resolve();
+  await Promise.all([freshTask, staleTask]);
+  return repos.flatMap((repo) => byRepo.get(repo) ?? []);
 }
 // Reads each pull request of list in full into prs, PR_CHUNK to a query, the queries at once.
 async function readInFull(list: [string, string, PrHead][], notRead: (text: string) => void) {
@@ -2048,7 +2194,7 @@ function comesBack(repo: string, pr: Pr): Promise<string[] | null> {
   if (!files) heldFiles.set(pr, files = (async () => {
     if (!labelled(pr, 'needs-owner') || pr.isCrossRepository || pr.headRefName.startsWith('release-please--')) return null;
     const { merge, sensitivePaths, ownerAsk } = await repoConfig(repo);
-    return merge ? scriptGate(() => watcherAsync<string[]>('sensitive', JSON.stringify({ files: pr.files.map((f) => f.path), sensitivePaths, ownerAsk: ownerAsk ?? 'strict' }))) : null;
+    return merge ? (pr.files.length ? scriptGate(() => watcherAsync<string[]>('sensitive', JSON.stringify({ files: pr.files.map((f) => f.path), sensitivePaths, ownerAsk: ownerAsk ?? 'strict' }))) : []) : null;
   })());
   return files;
 }
@@ -2149,10 +2295,10 @@ const TODO_KINDS: Kind[] = [
 ];
 
 // Every kind and target reads at once; the steps keep the order of TODO_KINDS and of each kind's targets.
-async function openSteps(notRead = warn): Promise<Step[]> {
+async function openSteps(notRead = warn, refresh = false): Promise<Step[]> {
   const kinds = await Promise.all(TODO_KINDS.map(async (kind): Promise<Step[]> => {
     let targets: string[];
-    try { targets = await kind.targets(notRead); } catch (e) { notRead(`${kind.id}: not read: ${(e as Error).message}`); return []; }
+    try { targets = await kind.targets(notRead, refresh); } catch (e) { notRead(`${kind.id}: not read: ${(e as Error).message}`); return []; }
     const steps = await Promise.all(targets.map(async (target): Promise<Step[]> => {
       try {
         const reason = await kind.open(target);
@@ -2209,7 +2355,7 @@ async function todo(c: Extract<Command, { name: 'todo' }>) {
     const reason = await kind.open(c.check.target);
     return console.log(reason === null ? 'done: no longer open' : `open: ${reason}`);
   }
-  const steps = await openSteps();
+  const steps = await openSteps(warn, c.refresh);
   if (c.json) return console.log(JSON.stringify({ steps }, null, 2));
   if (c.script) {
     writeFileSync(c.script, script(steps), { mode: 0o755 });
@@ -2420,7 +2566,7 @@ function overview(since: number) {
     waits = Object.fromEntries(CAUSES.map((c) => [c, Math.round(ended.reduce((s, t) => s + t.waits[c], 0) * 100) / 100])) as Record<TaskWaitCause, number>;
   } catch (e) { warn(`task waits not read: ${(e as Error).message}`); }
 
-  const inProgressJobs = jobs.map((j) => ({ kind: kindOf(j), repo: j.repo, numbers: numbersOf(j), titles: numbersOf(j).map((n) => lookup(j.repo)?.[`n${n}`]?.title ?? ''), ...(j.schedule ? { schedule: j.schedule } : {}), ...(j.alerts ? { alerts: j.alerts } : {}), sessionProvider: j.sessionProvider, started: j.started, status: j.status, job: j.job, metrics: j.metrics, active: j.active, waits: j.waits }));
+  const inProgressJobs = jobs.map((j) => ({ kind: kindOf(j), repo: j.repo, numbers: numbersOf(j), titles: numbersOf(j).map((n) => lookup(j.repo)?.[`n${n}`]?.title ?? ''), ...(j.schedule ? { schedule: j.schedule } : {}), ...(j.alerts ? { alerts: j.alerts } : {}), sessionProvider: j.sessionProvider, started: j.started, status: j.status, job: j.job, metrics: j.metrics, active: j.active, waits: j.waits, lastProgress: j.lastProgress }));
   // Once its repository was read, a hold on an issue or pull request that is no longer open (or no longer found: deleted or
   // transferred), or on a default branch no longer red, is over; a repository not read keeps its holds.
   const over = (l: Note) => {

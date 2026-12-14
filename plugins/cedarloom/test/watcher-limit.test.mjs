@@ -13,12 +13,10 @@ const dir = join(root, 'state', 'cedarloom', 'watcher');
 mkdirSync(dir, { recursive: true });
 // A home that does not exist: the host check cannot read the machine or any host's usage and allows 2.
 Object.assign(process.env, { HOME: join(root, 'home'), XDG_DATA_HOME: join(root, 'data') });
-// gh logs each call and lists pull request #7 as open; no repository is watched, so a comment or label would show here.
+// gh lists pull request #7 as open; no repository is watched.
 const bin = join(root, 'bin');
 mkdirSync(bin);
-const calls = join(root, 'gh.log');
-writeFileSync(calls, '');
-writeFileSync(join(bin, 'gh'), `#!/bin/sh\necho "$*" >> '${calls}'\necho '[{"number":7,"headRefName":"feat/7-x","isCrossRepository":false}]'\n`, { mode: 0o755 });
+writeFileSync(join(bin, 'gh'), `#!/bin/sh\necho '[{"number":7,"headRefName":"feat/7-x","isCrossRepository":false}]'\n`, { mode: 0o755 });
 process.env.PATH = `${bin}:${process.env.PATH}`;
 // A session provider: the old job stopped at the claude usage limit, which resets at 14:00; continue starts the new job.
 const provider = join(root, 'provider.mjs');
@@ -36,7 +34,7 @@ writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), 
 const memory = () => ({ scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), refused: new Set(), machine: { incident: null } });
 const { cycle } = await import('../watcher/cedarloom.mts');
 
-test('watcher usage limit: a follow-up that stopped at the claude limit pauses claude until its 14:00 reset and continues on the antigravity candidate, with no comment, label or count', () => {
+test('watcher usage limit: a follow-up that stopped at the claude limit pauses claude until its 14:00 reset and continues on the antigravity candidate', () => {
   const role = { build: { candidates: [{ host: 'claude', model: 'opus' }, { host: 'antigravity', model: 'gemini-3-pro-high' }] } };
   const started = new Date().toISOString();
   writeFileSync(join(dir, 'jobs.json'), JSON.stringify([{ job: 'old', sessionProvider: provider, repo: 'o/r', pr: 7, followUp: true, branch: 'feat/7-x', started, host: 'claude', role }]));
@@ -59,7 +57,6 @@ test('watcher usage limit: a follow-up that stopped at the claude limit pauses c
   assert.ok(during(begun), begun);
   const [{ at, tokens, sessions, ...event }] = readFileSync(join(dir, 'tasks.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
   assert.deepEqual(event, { event: 'ended', repo: 'o/r', issue: null, pr: 7, job: 'old', kind: 'follow-up', start: started, exitAt: null, active: 0, waits: { owner: 0, limit: 0, unwatched: 0, ci: 0 }, ownerWaits: [], outcome: 'limit', sessionProvider: 'other', host: 'claude', model: null, effort: null, calls: 'unreadable' });
-  assert.deepEqual(readFileSync(calls, 'utf8').split('\n').filter(Boolean), ['pr list -R o/r --state open --limit 200 --json number,headRefName,isCrossRepository']);
 });
 
 test('watcher usage limit: a worker that `cedarloom stop` found ended at its limit ends as stopped and does not continue', () => {

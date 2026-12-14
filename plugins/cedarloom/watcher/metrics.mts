@@ -55,6 +55,21 @@ type Kind = Extract<Event, { event: 'ended' }>['kind'];
 const MAX_MINUTES = 120;
 const START_MINUTES = 60;
 const START_BUILD_MINUTES = 90;
+// A worker kind's stall minutes (stallOf): at least MIN_STALL, and START_STALL below 10 ended jobs with a maxGap.
+const MIN_STALL = 30;
+const START_STALL = 60;
+// The ended jobs of kind whose runs count toward its caps: LEFT_OUT, overridden and waitedOut ones apart (capsOf).
+const endsOf = (events: Event[], kind: Kind) => events.flatMap((e) => (e.event === 'ended' && e.kind === kind && !LEFT_OUT.includes(e.outcome) && !e.overridden && !e.waitedOut ? [e] : []));
+// The up to last 50 of values above 0, sorted; an event written before a value was recorded has none.
+const lastOf = (values: (number | undefined)[]) => values.filter((v): v is number => typeof v === 'number' && v > 0).slice(-50).sort((a, b) => a - b);
+// A time in minutes from a kind's history of it: 1.5 times the 99th percentile of values (lastOf), rounded up by smooth, from min to
+// max; start below 10 of them.
+const timeOf = (values: (number | undefined)[], start: number, min: number, max: number) => {
+  const n = lastOf(values);
+  return n.length < 10 ? start : Math.min(max, Math.max(min, smooth(1.5 * quantile(n, 0.99))));
+};
+// The active minutes without progress after which a worker of kind stalls, from its ended jobs' maxGap (timeOf).
+export const stallOf = (events: Event[], kind: Kind) => timeOf(endsOf(events, kind).map((e) => e.maxGap), START_STALL, MIN_STALL, Infinity);
 // The caps of a job of kind for each metric of on, over the last 50 ended jobs of that kind that give the metric above 0: their token
 // metrics where their tokens were read, minutes their active time. A token metric's cap is 1.5 times the interpolated 99th percentile,
 // at least 4 times their median, rounded up by smooth; none below 10 of them. The minutes cap is 1.5 times the 99th percentile, rounded
@@ -62,14 +77,11 @@ const START_BUILD_MINUTES = 90;
 // ended at a cap, stalled or out of time (LEFT_OUT), under the owner's cap of its task (overridden) or set aside past the wait limit
 // (waitedOut), is left out.
 export function capsOf(events: Event[], kind: Kind, on: readonly Metric[]): Metrics {
-  const ends = events.flatMap((e) => (e.event === 'ended' && e.kind === kind && !LEFT_OUT.includes(e.outcome) && !e.overridden && !e.waitedOut ? [e] : []));
+  const ends = endsOf(events, kind);
   const read = ends.flatMap((e) => (Array.isArray(e.tokens) ? [measure(e.tokens)] : []));
   return Object.fromEntries(on.flatMap((m): [Metric, number][] => {
-    if (m === 'minutes' && kind === 'schedule') return [];
-    const values = m === 'minutes' ? ends.map((e) => e.active) : read.map((r) => r[m]);
-    // An event written before active time was recorded has none.
-    const n = values.filter((v) => typeof v === 'number' && v > 0).slice(-50).sort((a, b) => a - b);
-    if (m === 'minutes') return [[m, n.length < 10 ? (kind === 'build' ? START_BUILD_MINUTES : START_MINUTES) : Math.min(MAX_MINUTES, smooth(1.5 * quantile(n, 0.99)))]];
+    if (m === 'minutes') return kind === 'schedule' ? [] : [[m, timeOf(ends.map((e) => e.active), kind === 'build' ? START_BUILD_MINUTES : START_MINUTES, 0, MAX_MINUTES)]];
+    const n = lastOf(read.map((r) => r[m]));
     return n.length < 10 ? [] : [[m, smooth(Math.max(1.5 * quantile(n, 0.99), 4 * quantile(n, 0.5)))]];
   }));
 }
