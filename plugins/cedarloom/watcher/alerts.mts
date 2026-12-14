@@ -32,7 +32,7 @@ const MANIFEST = /^(?!\/)(?!.*(?:^|\/)\.\.?(?:\/|$))[A-Za-z0-9._/-]{1,255}$/;
 const VERSION = /^[A-Za-z0-9][A-Za-z0-9.+_~-]{0,63}$/;
 const SEVERITIES = ['low', 'medium', 'high', 'critical'];
 // The brief line of both watcher workers, follow-up (watch.mts) and fix.
-export const PUBLIC = 'The `question`, `reason` and `summary` you write may be posted publicly: they name no local path, account or secret.';
+export const PUBLIC = 'The `question`, `default`, `reason` and `summary` you write may be posted publicly: they name no local path, account or secret.';
 // How a worker starts its dev container (docs/runtime-adapters.md#shared-dev-container-image), and what it checks locally: CI runs the
 // rest on its pull request, and the merge waits for CI.
 export const CONTAINER = `Start a dev container with \`node "${SCRIPT}" up <devcontainer up options>\` in place of \`devcontainer up\`: it reuses the repository's shared image and package cache. Run it and every \`devcontainer exec\` with the \`COMPOSE_PROJECT_NAME\` your environment sets, where set, and never change it: it keeps your dev container apart from other workers'.`;
