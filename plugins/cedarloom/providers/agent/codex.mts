@@ -154,9 +154,10 @@ function hooksOn(codexHome: string, systemConfig: string): Trust | { folder: str
   if (`${system}\n${text}`.split('\n').some((line) => /(^|[\s{,.])["']?(hooks|codex_hooks|plugins)["']?\s*=\s*false\b/.test(uncommented(line)))) {
     return { trusted: false, fix: `turn Codex's hooks and plugins features on: codex features enable hooks && codex features enable plugins, and remove any profile's false value from ${configFile}` };
   }
-  // Codex also reads a hook's state from an inline table, a dotted key or a header in single quotes, which tomlTables misses, so a
-  // CedarLoom hook named on any other line than its [hooks.state."<hook>"] header fails closed.
-  if (text.split('\n').some((line) => { const code = uncommented(line).trim(); return code.includes(`${ID}:hooks/codex.json`) && !/^\[hooks\.state\."[^"]+"\]$/.test(code); })) {
+  // Codex also reads a hook's state from an inline table, a dotted key, a header in single quotes or a key with escapes, which
+  // tomlTables misses, so a CedarLoom hook named on any other line than its plain [hooks.state."<hook>"] header fails closed.
+  const unescaped = (code: string) => code.replace(/\\u([0-9a-fA-F]{4})|\\U([0-9a-fA-F]{8})/g, (_, short?: string, long?: string) => { const n = parseInt(short ?? long ?? '', 16); return n > 0x10ffff ? '\ufffd' : String.fromCodePoint(n); });
+  if (text.split('\n').some((line) => { const code = uncommented(line).trim(), read = unescaped(code); return read.includes(`${ID}:hooks/codex.json`) && (read !== code || !/^\[hooks\.state\."[^"]+"\]$/.test(code)); })) {
     return { trusted: false, fix: `write each CedarLoom hook's state as a [hooks.state."<hook>"] table in ${configFile}, or set it again in Codex: /hooks` };
   }
   const tables = tomlTables(text);

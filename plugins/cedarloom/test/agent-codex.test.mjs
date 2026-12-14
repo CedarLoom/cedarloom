@@ -151,6 +151,7 @@ test('codex hooks off: plain and terminal refuse a Codex worker with exit 3 whil
   const featureOff = codexHome(['[features]\nhooks = false\n', PLUGIN, ...TRUST].join('\n')).home;
   const hookOff = codexHome([PLUGIN, ...TRUST, '[hooks.state."cedarloom@cedarloom:hooks/codex.json:pre_tool_use:0:0"]\nenabled = false\n'].join('\n')).home;
   // Codex reads an inline table as it reads the header form; the check cannot, so it refuses.
+  const escaped = codexHome([PLUGIN, ...TRUST, '[hooks.state."cedarloom\\u0040cedarloom:hooks/codex.json:pre_tool_use:0:0"]\nenabled = false\n'].join('\n')).home;
   const inline = codexHome([PLUGIN, ...TRUST, '[hooks.state]\n"cedarloom@cedarloom:hooks/codex.json:pre_tool_use:0:0" = { enabled = false }\n'].join('\n')).home;
   for (const provider of ['plain.mts', 'terminal.mts']) {
     const off = start(provider, featureOff);
@@ -160,6 +161,7 @@ test('codex hooks off: plain and terminal refuse a Codex worker with exit 3 whil
     assert.equal(disabled.status, 3, provider);
     assert.match(disabled.stderr, /turn the CedarLoom hooks on in Codex: \/hooks/, provider);
     assert.equal(start(provider, inline).status, 3, provider);
+    assert.equal(start(provider, escaped).status, 3, provider);
   }
   assert.equal(execFileSync('git', ['-C', repo, 'worktree', 'list'], { encoding: 'utf8' }).trim().split('\n').length, 1);
   // Stale trust (a file of the plugin changed since) with the hooks on passes this check: the start fails later, on its repository.
