@@ -1,7 +1,11 @@
+import { readFileSync } from 'node:fs';
+
 // The working rules the working rules hook adds and the config loader names.
 export const RULES = new URL('../instructions/global.md', import.meta.url);
 // Their section 9, the plugin's output style in Claude Code, which the hook adds where no setting selects that style.
 export const STYLE = new URL('../instructions/style.md', import.meta.url);
+// Section 9 as the hook adds it: the style without its front matter.
+export const styleBody = () => readFileSync(STYLE, 'utf8').replace(/^---\n[\s\S]*?\n---\n+/, '');
 
 // The config a hook reads first, loaded inside its error handling: config.mts is imported here, not at the hook's start, so a module
 // that fails to load is caught like a config that cannot be resolved. Either gives a warning, and the hook runs on its defaults; a

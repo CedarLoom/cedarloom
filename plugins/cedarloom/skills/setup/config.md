@@ -63,11 +63,11 @@ Resolve `<plugin folder>` when the skill runs: the `installPath` of the `"scope"
 
 ## Output style
 
-With Claude Code selected, `features.rules` on, and no `outputStyle` in `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/settings.json`: a plan item that sets `"outputStyle": "cedarloom:CedarLoom"` there, the plugin's style that carries section 9 of the working rules. Apply adds that key alone, keeps the rest of the file and writes it two-space indented with a final newline. A file that does not parse gets no item, and the plan says why; a file that sets a style gets none, as the user chose. The report names Claude Code's output style command, which switches to another style.
+With Claude Code selected, `features.rules` on, and no `outputStyle` in `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/settings.json`: a plan item that sets `"outputStyle": "cedarloom:CedarLoom"` there, the plugin's style that carries section 9 of the working rules. Apply adds that key alone, keeps the rest of the file and writes it two-space indented with a final newline. A file that does not parse gets no item, and the plan says why; a file that sets a style gets none, as the user chose. The report says how to switch back: remove that key from the file; Claude Code's output style command switches only the current project.
 
 ## Status line
 
-Offer, with Claude Code selected and the `cedarloom` command on PATH, where `statusLine` is unset in `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/settings.json`: Claude Code's status line with the watcher's running jobs, the owner's open steps and the next start, recommending it. It reads counts `cedarloom status` refreshes every 5 minutes in the background, never GitHub on a render. Accepted, it is the user's step, as the skill writes no user settings: add `"statusLine": { "type": "command", "command": "cedarloom statusline" }` to that file; removing the key switches it off.
+Offer, with Claude Code selected and the `cedarloom` command on PATH, where `statusLine` is unset in `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/settings.json`: Claude Code's status line with the watcher's running jobs, the owner's open steps and the next start, recommending it. It reads counts `cedarloom status` refreshes every 5 minutes in the background, never GitHub on a render. Accepted, it is the user's step: add `"statusLine": { "type": "command", "command": "cedarloom statusline" }` to that file; removing the key switches it off.
 
 ## Labels
 
@@ -82,5 +82,5 @@ Offer, accepted or declined: where the repository has no `.github/ISSUE_TEMPLATE
 
 ## Review and report
 
-- Review: each new or changed config passes `check` (the user config as above), and holds only the keys and values the plan named. No refused key stays. The user config's `models` and `hosts` changed only where the user answered to write the roles or named the changes, and other keys only as answered.
-- Report: each config item with each stale key it dropped, the watcher's start and stop commands, the accepted status line step, and each label not created.
+- Review: each new or changed config passes `check` (the user config as above), and holds only the keys and values the plan named. No refused key stays. The Claude Code settings changed only in `outputStyle`. The user config's `models` and `hosts` changed only where the user answered to write the roles or named the changes, and other keys only as answered.
+- Report: each config item with each stale key it dropped, the watcher's start and stop commands, the output style item and how to switch back, the accepted status line step, and each label not created.

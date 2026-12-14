@@ -8,7 +8,7 @@ import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { hookConfig, RULES, STYLE } from './hook-config.mts';
+import { hookConfig, RULES, STYLE, styleBody } from './hook-config.mts';
 
 const { hook_event_name: event, agent_type: agent, cwd } = JSON.parse(readFileSync(0, 'utf8'));
 const subagent = event === 'SubagentStart';
@@ -45,7 +45,7 @@ try {
   const text = subagent ? rules.match(/^## 7\. [\s\S]*/m)?.[0].trimEnd() : rules;
   if (text === undefined) throw new Error('no sections 7 and 8');
   file = STYLE;
-  const style = subagent || host === 'antigravity' || (host === 'claude' && styleSelected()) ? [] : [readFileSync(STYLE, 'utf8').replace(/^---\n[\s\S]*?\n---\n+/, '')];
+  const style = subagent || host === 'antigravity' || (host === 'claude' && styleSelected()) ? [] : [styleBody()];
   context.push(text, ...style);
 } catch (error) {
   const warning = `cedarloom: cannot read ${fileURLToPath(file)} (${(error as NodeJS.ErrnoException).code ?? (error as Error).message}), the working rules were not added`;
