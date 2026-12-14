@@ -16,7 +16,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { jobContainers, program, readJob, removeContainers, running as workerRuns, startTime } from '../providers/session/plain.mts';
 import { imageRepository } from '../providers/sandbox/devcontainer.mts';
-import { runs, type Lines, type WorkerAgent } from '../providers/agent/contract.mts';
+import { runs, WORKERS, type Lines, type WorkerAgent } from '../providers/agent/contract.mts';
 import { PROVIDERS } from '../providers/session/run.mts';
 import { hookFreeGit } from '../core/git.mts';
 import { provider as registered } from '../core/registry.mts';
@@ -149,7 +149,7 @@ const QUEUE_READ = 'queue';
 // limits.json: each agent at its usage limit and its reset time (ISO), before which it gets no start (limitEnd).
 const LIMITS = join(DIR, 'limits.json');
 // leftover.json: the leftover runs' state (leftover.mts keptOf) and the run that runs (pollLeftover); leftover.log, the output and
-// exit status of the last run; leftover-suite.json, the suite of a bench run for a new model.
+// exit status of the last run; leftover-suite.json, the suite of the last bench run: a suite's configurations on one agent.
 const LEFTOVER = join(DIR, 'leftover.json'), LEFTOVER_LOG = join(DIR, 'leftover.log'), LEFTOVER_SUITE = join(DIR, 'leftover-suite.json');
 // caps.json: the owner's usage cap per task (caps.mts), which `cap` writes and each poll reads.
 const CAPS = join(DIR, 'caps.json');
@@ -2364,9 +2364,9 @@ function stopLeftover(why: string): string | null {
 }
 
 // The leftover runs (leftover.mts): once no start of this poll waits for the host limit (hostWaits), one bench run of the user's
-// suites of bench.suites in turn, each in the clone of the watched repository its tasks name, or one scoring batch on one judge agent
-// score.mts uses, of the jobs judged there, on room the next 7-day reset of the run's agent would discard; a Claude model models.json
-// gains waits for its bench run there. Each needs its feature (features.bench, features.judge) and the host limit. One runs at a
+// suites of bench.suites in turn, of a suite's configurations on one agent, each in the clone of the watched repository its tasks
+// name, or one scoring batch on one judge agent score.mts uses, of the jobs judged there, on room the next 7-day reset of the run's
+// agent would discard; a Claude model models.json gains waits for its Claude bench run there. Each needs its feature (features.bench, features.judge) and the host limit. One runs at a
 // time, as its own process group, which is stopped once a start waits for the host limit and stops itself at that reset
 // (leftover-run.mts). A model leaves the waiting ones once its run exits 0.
 function pollLeftover(poll: Poll, repos: [string, string | undefined][]) {
@@ -2401,7 +2401,12 @@ function pollLeftover(poll: Poll, repos: [string, string | undefined][]) {
   // The user's suites of bench.suites that can run, each with the clone it runs in: the watched repository its tasks name. A suite
   // that cannot run (no file, an invalid one, no one watched repository, a paused one, no task of the dev split bench run runs) is
   // named and skipped: the other suites and the scoring batch still get their turn.
-  const suites = new Map<string, { suite: Suite; file: string; clone: () => string; runs: number }>();
+  const suites = new Map<string, { suite: Suite; clone: () => string; runs: Partial<Record<WorkerAgent, number>> }>();
+  // A suite's configurations on one agent, Claude's on a waiting model.
+  const onAgent = (suite: Suite, a: WorkerAgent): Suite => {
+    const own = { ...suite, configurations: suite.configurations.filter((c) => c.agent === a) };
+    return a === 'claude' && state.pending[0] !== undefined && own.configurations.length ? withModel(own, state.pending[0]) : own;
+  };
   if (features.bench) {
     for (const name of cfg.bench.suites) {
       const skip = (why: string) => note(poll, `${at} bench ${name}`, why);
@@ -2410,17 +2415,18 @@ function pollLeftover(poll: Poll, repos: [string, string | undefined][]) {
       if (!found) { skip(`no suite ${name} in the user suite folder (cedarloom bench add --suite ${name})`); continue; }
       const named = [...new Set(found.suite.tasks.map((t) => t.repo?.toLowerCase()))];
       const entry = named.length === 1 ? repos.find(([repo]) => repo.toLowerCase() === named[0]) : undefined;
-      const suite = state.pending[0] === undefined ? found.suite : withModel(found.suite, state.pending[0]);
-      const runs = ofSplit(suite, 'dev').tasks.length * suite.configurations.length;
+      const tasks = ofSplit(found.suite, 'dev').tasks.length;
+      const runs = Object.fromEntries(WORKERS.map((a) => [a, tasks * onAgent(found.suite, a).configurations.length]));
       if (!entry) skip(`the suite ${name} names no one watched repository in its tasks (repo, else a title owner/repo#n)`);
       else if (isPaused(cfg, entry[0])) noteHeld(poll, `${at} bench ${name}`, `held: ${PAUSED}`);
-      else if (!runs) skip(`the suite ${name} has no task of the dev split, which bench run runs`);
-      else suites.set(name, { suite, file: found.file, clone: () => cloneOf(entry[0], entry[1]), runs });
+      else if (!tasks) skip(`the suite ${name} has no task of the dev split, which bench run runs`);
+      else suites.set(name, { suite: found.suite, clone: () => cloneOf(entry[0], entry[1]), runs });
     }
   }
   const bench = suites.size ? { suites: [...suites].map(([name, s]) => ({ name, runs: s.runs })) } : null;
   const judges = features.judge ? judgesOf() : [];
-  const agents = [...new Set([...(bench ? ['claude' as const] : []), ...judges.map((j) => j.agent as WorkerAgent)])];
+  const benchAgents = WORKERS.filter((a) => [...suites.values()].some((s) => (s.runs[a] ?? 0) > 0));
+  const agents = [...new Set([...benchAgents, ...judges.map((j) => j.agent as WorkerAgent)])];
   if (!agents.length) return;
   const measured = measure(DIR, agents);
   let samples: ReturnType<typeof parseUsageSamples> = null;
@@ -2430,23 +2436,23 @@ function pollLeftover(poll: Poll, repos: [string, string | undefined][]) {
   const workers = Math.min(HARD_MAX, typeof max === 'number' ? max : measured.machine?.cores ?? HARD_MAX);
   const now = Date.now();
   const left = (agent: WorkerAgent) => leftover(measured.usage, agent, burn(samples?.[agent]?.samples ?? []), workers, cfg.usage.lines[agent], now);
-  const benchLeft = bench ? left('claude') : null;
+  const benchLeft = benchAgents.map((a) => ({ agent: a, left: left(a) }));
   const judgeLeft = judges.map((j) => ({ agent: j.agent as WorkerAgent, left: left(j.agent as WorkerAgent) }));
-  const next = nextRun(state, bench ? { left: benchLeft, suites: bench.suites } : null, judgeLeft);
-  const chosen = next?.kind === 'bench' ? benchLeft : judgeLeft.find((j) => j.agent === next?.agent)?.left;
+  const next = nextRun(state, bench ? { agents: benchLeft, suites: bench.suites } : null, judgeLeft);
+  const chosen = (next?.kind === 'bench' ? benchLeft : judgeLeft).find((j) => j.agent === next?.agent)?.left;
   if (!next || !chosen) return note(poll, at, 'no room a 7-day reset would discard beyond what build workers could use');
   const ran = next.kind === 'bench' ? suites.get(next.suite) : undefined;
   const judge = next.kind === 'judge' ? judges.find((j) => j.agent === next.agent) : undefined;
-  const role: Role = next.kind === 'bench' || !judge ? { build: { candidates: [{ agent: 'claude', model: ran?.suite.configurations[0]?.model ?? '' }] }, claude: true } : { build: { candidates: [judge as Candidate] }, judge: true };
+  const benched = next.kind === 'bench' && ran ? onAgent(ran.suite, next.agent) : undefined;
+  const role: Role = next.kind === 'bench' || !judge ? { build: { candidates: [{ agent: next.agent, model: benched?.configurations[0]?.model ?? '' }] }, ...(next.agent === 'claude' ? { claude: true } : {}) } : { build: { candidates: [judge as Candidate] }, judge: true };
   const room = admitted(poll, role);
   if (!room.fits) return noteHeld(poll, at, `held: ${room.line}`);
   let args: string[], cwd: string;
   if (next.kind === 'judge') { cwd = DIR; args = [SCORE, '--agent', next.agent]; }
-  else if (ran) {
-    cwd = ran.clone();
-    let file = ran.file;
-    if (next.model !== null) { writeJson(LEFTOVER_SUITE, ran.suite); file = LEFTOVER_SUITE; }
-    args = [BENCH, 'run', file, '--k', '1'];
+  else if (benched) {
+    cwd = ran!.clone();
+    writeJson(LEFTOVER_SUITE, benched);
+    args = [BENCH, 'run', LEFTOVER_SUITE, '--k', '1'];
   } else return;
   const out = openSync(LEFTOVER_LOG, 'w');
   let pid: number | undefined;
@@ -2461,7 +2467,7 @@ function pollLeftover(poll: Poll, repos: [string, string | undefined][]) {
   // The window and a bench run's suite count as used at the start, so a run that fails does not start again on each poll.
   state = begun(state, next, chosen.resetsAt, now);
   save({ kind: next.kind, suite: next.kind === 'bench' ? next.suite : null, model: next.kind === 'bench' ? next.model : null, pid, started });
-  log(`${at}: started the ${next.kind} run ${pid}${next.kind === 'bench' ? ` of the suite ${next.suite}${next.model ? ` for ${next.model}` : ''}` : ` of the jobs judged on ${next.agent}`}, at most ${next.hours} hours before the 7-day reset at ${new Date(chosen.resetsAt).toISOString()}`);
+  log(`${at}: started the ${next.kind} run ${pid}${next.kind === 'bench' ? ` of the suite ${next.suite} on ${next.agent}${next.model ? ` for ${next.model}` : ''}` : ` of the jobs judged on ${next.agent}`}, at most ${next.hours} hours before the 7-day reset at ${new Date(chosen.resetsAt).toISOString()}`);
 }
 
 const LINKED = 'query($owner: String!, $name: String!, $n: Int!) { repository(owner: $owner, name: $name) { issue(number: $n) { state labels(first: 100) { nodes { name } } closedByPullRequestsReferences(first: 50, includeClosedPrs: true) { nodes { state isCrossRepository } } } } }';

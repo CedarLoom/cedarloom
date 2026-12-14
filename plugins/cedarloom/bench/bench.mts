@@ -15,17 +15,17 @@
 //        node bench.mts list [--json]
 //        node bench.mts suggest [--repo <owner/repo>] [--pick <n>]
 //        node bench.mts report [<suite>] [--since <n>m|h|d | <date>]
-import { execFileSync, spawn, spawnSync } from 'node:child_process';
+import { execFile, execFileSync, spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { appendFileSync, closeSync, constants, fstatSync, linkSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
-import { parseArgs } from 'node:util';
+import { parseArgs, promisify } from 'node:util';
 import { accountHash } from '../monitor/account.mts';
-import { agent, workerOf } from '../providers/agent/contract.mts';
-import { CEDARLOOM, composeProject, git, program, workerEnv, workerSettings } from '../providers/session/plain.mts';
+import { agent, runs, WORKERS, workerOf, type Worker, type WorkerAgent } from '../providers/agent/contract.mts';
+import { CEDARLOOM, composeProject, git, program, refuseFallback, workerEnv, workerSettings } from '../providers/session/plain.mts';
 import { escaped } from '../watcher/policy.mjs';
 import { ENTRY } from '../watcher/queue.mts';
 import { firstTry, fold, medians, read, score, since as sinceOf, tasksFile } from '../watcher/tasks.mts';
@@ -37,15 +37,15 @@ import { CHECK } from '../skills/workflow/text-kinds.mts';
 type Env = Record<string, string | undefined>;
 type Doc = Record<string, unknown>;
 
-// The agent a bench run runs on: Claude Code streams each message's tokens, so a run stops at its cap. shortcut: Codex reports its tokens
-// only when its turn ends, too late for the cap; add it with a live count.
-const BENCH_AGENT = 'claude';
 // A harness variant switches off one layer of the full harness: ponytail (a worker plugin), the always-loaded working rules or the
 // workflow's review and fix steps.
 export const VARIANTS = ['full', 'no-ponytail', 'no-rules', 'no-review'] as const;
 type Variant = (typeof VARIANTS)[number];
+// The variants a run on Codex or Antigravity takes: no-ponytail and no-rules switch off a layer of Claude Code's harness, and a version
+// loads through Claude Code's --plugin-dir.
+const ANY_AGENT: Variant[] = ['full', 'no-review'];
 // version: the CedarLoom ref the workers run (a tag, a branch, a commit id or pull/<n>); none runs the installed plugin.
-export type Configuration = { agent: typeof BENCH_AGENT; model: string; effort?: string; variant: Variant; version?: string };
+export type Configuration = { agent: WorkerAgent; model: string; effort?: string; variant: Variant; version?: string };
 // A task and a suite by the names of the Open Factory Spec: successCriteria holds the task's checks, startingRepoRefs its commit. repo:
 // the task's owner/repo as written, else that of a title owner/repo#n; none without either. mergeRef: the commit that solved it, the
 // merge of its closing pull request; its checks must fail at its start and pass there. referencePaths: the files at mergeRef that
@@ -56,9 +56,10 @@ type Tokens = { input_tokens: number; output_tokens: number; cache_creation_inpu
 // One line of bench.jsonl. repo: the owner/repo of the origin of the repository bench run runs in, null without a GitHub one.
 // started: when its suite run started; planned: the runs that suite run plans, tasks times configurations not refused times k.
 // plugin: the version in the manifest of the CedarLoom plugin folder the worker loaded (null when unread) and a pinned one's commit;
-// claudeCode: the version claude --version prints, null when unread. checks: each check's exit status in order, null for one stopped
-// at its time limit; none for a run that was capped, timed out or failed. error: why the worker failed (its error result, or no
-// result), which stops the suite. account: the hash of the signed-in Claude account, as the usage scan names it; null when unread.
+// claudeCode: the version claude --version prints, null when unread and on another agent. checks: each check's exit status in order,
+// null for one stopped at its time limit; none for a run that was capped, timed out or failed. error: why the worker failed (its error
+// result, no result, its usage limit or its exit), which stops the suite. account: the hash of the signed-in account, as the usage
+// scan names it; null when unread.
 export type Run = { at: string; repo: string | null; suite: string; started: string; planned: number; task: string; configuration: Configuration; plugin: { version: string | null; commit?: string }; claudeCode: string | null; run: number; solved: boolean; capped: boolean; timedOut: boolean; error: string | null; checks: (number | null)[]; account: string | null; tokens: Tokens; wallMs: number };
 
 // A run's tokens past this cap (input, output and cache writes) stop it unsolved.
@@ -108,11 +109,12 @@ export function suiteOf(doc: unknown, file: string): Suite {
   if (!Array.isArray(doc['configurations']) || !doc['configurations'].length) found.push('configurations: must be a non-empty list');
   else for (const [i, c] of doc['configurations'].entries()) {
     const at = `configurations[${i}]`;
-    if (!isObject(c) || c['agent'] !== BENCH_AGENT || !text(c['model'])) { found.push(`${at}: must hold agent (${BENCH_AGENT}) and model`); continue; }
+    if (!isObject(c) || !(WORKERS as unknown[]).includes(c['agent']) || !text(c['model'])) { found.push(`${at}: must hold agent (${WORKERS.join(', ')}) and model`); continue; }
     const variant = c['variant'] ?? 'full';
     if (!VARIANTS.includes(variant as Variant)) { found.push(`${at}.variant: must be one of ${VARIANTS.join(', ')}`); continue; }
     if (c['version'] !== undefined && !(typeof c['version'] === 'string' && VERSION.test(c['version']))) { found.push(`${at}.version: ${VERSION_RULE}`); continue; }
-    try { workerOf({ agent: BENCH_AGENT, model: c['model'] as string, effort: c['effort'] as string | undefined }); } catch (e) { found.push(`${at}: ${(e as Error).message.replace(/^usage: /, '')}`); continue; }
+    if (c['agent'] !== 'claude' && (!ANY_AGENT.includes(variant as Variant) || c['version'] !== undefined)) { found.push(`${at}: ${String(c['agent'])} runs the variants ${ANY_AGENT.join(' and ')} without a version, as the others switch Claude Code's harness`); continue; }
+    try { workerOf({ agent: c['agent'] as string, model: c['model'] as string, effort: c['effort'] as string | undefined }); } catch (e) { found.push(`${at}: ${(e as Error).message.replace(/^usage: /, '')}`); continue; }
     const configuration = { agent: c['agent'], model: c['model'], ...(c['effort'] === undefined ? {} : { effort: c['effort'] }), variant, ...(c['version'] === undefined ? {} : { version: c['version'] }) } as Configuration;
     if (configurations.some((o) => sameConfiguration(o, configuration))) found.push(`${at}: ${labelOf(configuration)} is named twice`);
     else configurations.push(configuration);
@@ -138,10 +140,10 @@ export function suiteOf(doc: unknown, file: string): Suite {
   return { name: doc['name'] as string, configurations, tasks, tokenCap: cap as number };
 }
 
-// The suite of bench run --compare version: after each configuration, the same one pinned to version.
+// The suite of bench run --compare version: after each Claude Code configuration, the same one pinned to version.
 export function compared(suite: Suite, version: string): Suite {
   if (!VERSION.test(version)) throw new Error(`--compare: the version ${VERSION_RULE}`);
-  const configurations = suite.configurations.flatMap((c) => [c, { ...c, version }]);
+  const configurations = suite.configurations.flatMap((c) => (c.agent === 'claude' ? [c, { ...c, version }] : [c]));
   const twice = configurations.find((c, i) => configurations.findIndex((o) => sameConfiguration(o, c)) !== i);
   if (twice !== undefined) throw new Error(`--compare ${version}: ${labelOf(twice)} is named twice`);
   return { ...suite, configurations };
@@ -471,6 +473,61 @@ async function work(argv: string[], clone: string, env: Env, cap: number, timeou
   return { tokens: tokens(), account: accountOf(env, session), capped, timedOut, error };
 }
 
+const SCAN = fileURLToPath(new URL('../monitor/scan.mts', import.meta.url));
+// How often a run on Codex or Antigravity reads its tokens: their output names a turn's tokens only when it ends, too late for the
+// cap, so the usage scan reads them from the session files the agent writes as it works.
+const SCAN_MS = 30_000;
+const execFileAsync = promisify(execFile);
+
+// The tokens of a's sessions in clone since since, as the usage scan reads them, and the account the first of its rows names (null
+// without one); else why they are unread: the scan failed or found no session.
+async function scanned(a: WorkerAgent, clone: string, since: string, env: Env): Promise<{ tokens: Tokens; account: string | null } | string> {
+  let out: string;
+  try { out = (await execFileAsync(process.execPath, [SCAN, '--json', '--since', since, '--agent', a, '--worktree', clone], { env, maxBuffer: 64 << 20, timeout: 120_000, killSignal: 'SIGKILL', windowsHide: true })).stdout; } catch (e) { return `the usage scan: ${said(e)}`; }
+  const rows = (JSON.parse(out) as Doc)['tokens'];
+  if (!Array.isArray(rows) || !rows.length) return 'the usage scan found no session of the run';
+  const tokens = rows.reduce((t: Tokens, r: Doc) => { const u = usageOf(r); return { input_tokens: t.input_tokens + u.input_tokens, output_tokens: t.output_tokens + u.output_tokens, cache_creation_input_tokens: t.cache_creation_input_tokens + u.cache_creation_input_tokens, cache_read_input_tokens: t.cache_read_input_tokens + u.cache_read_input_tokens }; }, usageOf({}));
+  const account = (rows as Doc[]).find((r) => typeof r['account'] === 'string')?.['account'];
+  return { tokens, account: typeof account === 'string' ? account : null };
+}
+
+// Runs a Codex or Antigravity worker w on prompt in clone, with the print arguments the plain provider gives it, and reads its tokens
+// with the usage scan every SCAN_MS and once at its end. Past cap, after timeoutMs, or when stop is called, its process group is
+// killed. error: its usage limit, an exit other than 0, or tokens the scan could not read.
+async function workOn(w: Worker, prompt: string, clone: string, env: Env, cap: number, timeoutMs: number, onStop: (stop: () => void) => void) {
+  const since = new Date().toISOString();
+  const child = spawn(program(agent(w.agent).program), agent(w.agent).args(w, 'print', prompt), { cwd: clone, env, detached: true, stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true });
+  // The end of its output, where its last events name a usage limit.
+  let output = '', capped = false, timedOut = false, stopped = false, busy = false;
+  let read: Awaited<ReturnType<typeof scanned>> = 'the usage scan found no session of the run';
+  child.stdout.setEncoding('utf8');
+  child.stdout.on('data', (chunk: string) => { output = (output + chunk).slice(-(1 << 20)); });
+  const kill = () => { try { process.kill(-child.pid!, 'SIGKILL'); } catch { /* it ended */ } };
+  onStop(() => { stopped = true; kill(); });
+  const timer = setTimeout(() => { timedOut = true; kill(); }, timeoutMs);
+  const closed = new Promise<string>((done) => { child.on('close', (code, signal) => done(signal ?? `exit ${code}`)); child.on('error', (e) => done(e.message)); });
+  const poll = setInterval(() => {
+    if (busy) return;
+    busy = true;
+    void scanned(w.agent, clone, since, env).then((r) => {
+      busy = false;
+      if (typeof r === 'string') return;
+      read = r;
+      if (!capped && spent(r.tokens) > cap) { capped = true; kill(); }
+    });
+  }, SCAN_MS);
+  const end = await closed;
+  clearTimeout(timer);
+  clearInterval(poll);
+  const last = await scanned(w.agent, clone, since, env);
+  if (typeof last !== 'string' || typeof read === 'string') read = last;
+  const tokens = typeof read === 'string' ? usageOf({}) : read.tokens;
+  if (!capped && spent(tokens) > cap) capped = true;
+  const limited = agent(w.agent).limitOf(output, Date.now()) !== null;
+  const error = stopped ? 'interrupted' : limited ? `${w.agent} hit its usage limit` : capped || timedOut ? null : end !== 'exit 0' ? `${agent(w.agent).program} ended: ${end}` : typeof read === 'string' ? `its tokens are unread: ${read}` : null;
+  return { tokens, account: typeof read === 'string' ? null : read.account, capped, timedOut, error };
+}
+
 // A check run with /bin/sh in clone under its own process group, killed after CHECK_MS or when stop is called: its exit status, null when
 // killed.
 function check(command: string, clone: string, env: Env, onStop: (stop: () => void) => void): Promise<number | null> {
@@ -489,12 +546,16 @@ function check(command: string, clone: string, env: Env, onStop: (stop: () => vo
 type Options = { repo: string; k: number; maxTokens?: number | null; now?: () => Date; log?: (line: string) => void; timeoutMs?: number; source?: string };
 
 // The commits of each task's start and merge, after the checks a run would fail on, so a suite that cannot run spends nothing: each
-// configuration as a worker of the user config's workerPermissionMode, no-ponytail with a ponytail plugin in workers.plugins, and
+// configuration as a worker of the user config's workerPermissionMode, a Codex or Antigravity one as the plain provider refuses a
+// worker there and with monitor.scripts on for the usage scan, no-ponytail with a ponytail plugin in workers.plugins, and
 // no-rules by the loader on the commit's project config under the no-rules user config: refused, or turning features.rules on; and a
 // task whose repo is not origin, the owner/repo of the origin of the repository bench run runs in.
 function preflight(suite: Suite, repo: string, origin: string | null, config: ReturnType<typeof resolveConfig>, env: Env, user: Doc): { start: string; merge?: string }[] {
   for (const c of suite.configurations) {
-    workerOf({ agent: c.agent, 'permission-mode': config.workerPermissionMode, model: c.model, effort: c.effort });
+    const w = workerOf({ agent: c.agent, 'permission-mode': config.workerPermissionMode, model: c.model, effort: c.effort });
+    if (c.agent !== 'claude' && !config.monitor.scripts) throw new Error(`${labelOf(c)}: its tokens come from the usage scan, which monitor.scripts turns off`);
+    agent(c.agent).refuseHooksOff?.();
+    refuseFallback(program(agent(c.agent).program), w, repo);
     if (c.variant === 'no-ponytail' && !config.workers.plugins.some((id) => id.startsWith('ponytail@'))) throw new Error(`${labelOf(c)}: workers.plugins of the user config names no ponytail plugin to switch off`);
   }
   return suite.tasks.map((t) => {
@@ -643,12 +704,13 @@ export async function runSuite(suite: Suite, { repo, k, maxTokens = null, now = 
       if (why !== undefined) { refused.set(labelOf(c), why); log(`${labelOf(c)}: refused, ${why}`); }
     }
     const planned = suite.tasks.length * (suite.configurations.length - refused.size) * k;
-    const installed = installedVersion(env, repo), claudeCode = claudeVersion(env);
+    const claude = suite.configurations.some((c) => c.agent === 'claude');
+    const installed = claude ? installedVersion(env, repo) : null, claudeCode = claude ? claudeVersion(env) : null;
     for (const [t, task] of suite.tasks.entries()) for (const c of suite.configurations) {
       if (refused.has(labelOf(c))) continue;
       const pinned = c.version === undefined ? undefined : plugins.get(c.version);
       const plugin = pinned?.folder;
-      const loaded = pinned === undefined ? { version: installed } : { version: versionAt(pinned.folder), commit: pinned.commit };
+      const loaded = pinned === undefined ? { version: c.agent === 'claude' ? installed : null } : { version: versionAt(pinned.folder), commit: pinned.commit };
       const w = workerOf({ agent: c.agent, 'permission-mode': config.workerPermissionMode, model: c.model, effort: c.effort });
       const h = harness(c.variant, user, config.workers.plugins, task.prompt);
       for (let i = 1; i <= k; i++) {
@@ -661,10 +723,18 @@ export async function runSuite(suite: Suite, { repo, k, maxTokens = null, now = 
           const temp = join(dir, 'tmp');
           mkdirSync(temp);
           const runEnv: Env = { ...env, XDG_CONFIG_HOME: configFolder(dir, env, h.user), TMPDIR: temp, COMPOSE_PROJECT_NAME: composeProject(clone, createHash('sha256').update(dir).digest('hex')) };
-          writeFileSync(join(dir, 'settings.json'), `${JSON.stringify(workerSettings(clone, plugin === undefined ? h.plugins : [...h.plugins, INLINE]), null, 2)}\n`);
-          const argv = ['-p', '--output-format', 'stream-json', '--verbose', ...agent(w.agent).flags(w), ...(plugin === undefined ? [] : ['--plugin-dir', plugin]), '--settings', join(dir, 'settings.json'), h.prompt];
           const begun = Date.now();
-          const ran = await work(argv, clone, runEnv, suite.tokenCap, timeoutMs, (s) => { stop = s; });
+          let ran: Awaited<ReturnType<typeof work>>;
+          if (w.agent === 'claude') {
+            writeFileSync(join(dir, 'settings.json'), `${JSON.stringify(workerSettings(clone, plugin === undefined ? h.plugins : [...h.plugins, INLINE]), null, 2)}\n`);
+            const argv = ['-p', '--output-format', 'stream-json', '--verbose', ...agent(w.agent).flags(w), ...(plugin === undefined ? [] : ['--plugin-dir', plugin]), '--settings', join(dir, 'settings.json'), h.prompt];
+            ran = await work(argv, clone, runEnv, suite.tokenCap, timeoutMs, (s) => { stop = s; });
+          } else {
+            // The scan matches a session by the working folder its agent records, the resolved path.
+            const at = realpathSync(clone);
+            agent(w.agent).refuseBranchHooks(at, at);
+            ran = await workOn(w, h.prompt, at, runEnv, suite.tokenCap, timeoutMs, (s) => { stop = s; });
+          }
           stop = null;
           if (interrupted) return { runs, stopped: 'interrupted', refused };
           const wallMs = Date.now() - begun;
@@ -676,7 +746,7 @@ export async function runSuite(suite: Suite, { repo, k, maxTokens = null, now = 
           }
           stop = null;
           if (interrupted) return { runs, stopped: 'interrupted', refused };
-          const run: Run = { at: now().toISOString(), repo: origin, suite: suite.name, started, planned, task: task.title, configuration: c, plugin: loaded, claudeCode, run: i, solved: checks.length > 0 && checks.every((s) => s === 0), capped: ran.capped, timedOut: ran.timedOut, error: ran.error, checks, account: ran.account, tokens: ran.tokens, wallMs };
+          const run: Run = { at: now().toISOString(), repo: origin, suite: suite.name, started, planned, task: task.title, configuration: c, plugin: loaded, claudeCode: c.agent === 'claude' ? claudeCode : null, run: i, solved: checks.length > 0 && checks.every((s) => s === 0), capped: ran.capped, timedOut: ran.timedOut, error: ran.error, checks, account: ran.account, tokens: ran.tokens, wallMs };
           mkdirSync(stateFolder(env), { recursive: true, mode: 0o700 });
           // Each line after a line break, as tasks.jsonl: a write a crash cut off stays a line of its own.
           appendFileSync(file, `\n${JSON.stringify(run)}`);
@@ -796,11 +866,13 @@ function issuesOf(repo: string, numbers: number[]): { name: string; found: Map<n
   return { name: full, found };
 }
 
-// The configuration of a new suite: the build role's Claude model and effort, in the full harness.
-function buildConfiguration(env: Env): Configuration {
-  const c = resolveConfig({ env }).models.build.candidates.find((m) => m.agent === BENCH_AGENT);
-  if (!c) throw new Error(`the build role names no ${BENCH_AGENT} model for a new suite's configuration: write the suite file by hand`);
-  return { agent: BENCH_AGENT, model: c.model, ...(c.effort === undefined ? {} : { effort: c.effort }), variant: 'full' };
+// The configurations of a new suite, in the full harness: on each agent that runs a worker in workerPermissionMode, the build role's
+// first candidate there without a size (models.build.candidates), in the role's order.
+function buildConfigurations(env: Env): Configuration[] {
+  const config = resolveConfig({ env });
+  const candidates = config.models.build.candidates.filter((m) => (WORKERS as string[]).includes(m.agent) && runs(m.agent, config.workerPermissionMode));
+  if (!candidates.length) throw new Error(`the build role names no candidate whose agent runs a worker in workerPermissionMode ${config.workerPermissionMode}: write the suite file by hand`);
+  return candidates.filter((m, i) => candidates.findIndex((o) => o.agent === m.agent) === i).map((m) => ({ agent: m.agent as WorkerAgent, model: m.model, ...(m.effort === undefined ? {} : { effort: m.effort }), variant: 'full' }));
 }
 
 const sameTitle = (t: unknown, ref: string) => isObject(t) && String(t['title']).toLowerCase() === ref.toLowerCase();
@@ -815,7 +887,7 @@ function addTask(ref: string, suite: string, scope: Scope, { dryRun, json }: { d
   if (!issue) throw new Error(`${ref}: GitHub returns no such issue`);
   const task = taskOf(`${name}#${n}`, issue);
   const file = join(suiteFolder(scope, env), `${suite}.json`);
-  const doc = suiteDoc(file) ?? { name: suite, configurations: [buildConfiguration(env)], tasks: [] };
+  const doc = suiteDoc(file) ?? { name: suite, configurations: buildConfigurations(env), tasks: [] };
   const tasks = doc['tasks'] as unknown[];
   if (tasks.some((t) => sameTitle(t, task.title))) throw new Error(`${file}: ${task.title} is in the suite already`);
   const other = tasks.find((t) => isObject(t) && String(t['title']).split('#')[0]!.toLowerCase() !== name.toLowerCase());
@@ -980,7 +1052,7 @@ function init(env: Env = process.env): string[] {
   // The repository's default suite is the one bench run runs without a suite, while default is the first of bench.suites.
   const theirs = join(suiteFolder('project', env), 'default.json');
   const shadowed = bench.suites[0] === 'default' && plainFile(theirs) !== null;
-  const configurations = [buildConfiguration(env)];
+  const configurations = buildConfigurations(env);
   const tasks = suggest(repo, INIT_TASKS, env).map((s) => s.task);
   if (!tasks.length) throw new Error(`no merged task of ${repo} in the task log is one bench add would take: bench init writes no suite`);
   writeSuite(file, { name: 'default', configurations, tasks }, true);
