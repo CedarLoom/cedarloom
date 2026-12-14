@@ -12,10 +12,11 @@ const BENCH = fileURLToPath(new URL('../bench.mts', import.meta.url));
 
 // A fake claude on PATH: --version prints 9.1.2; plugin list prints the folder of --plugin-dir as cedarloom@inline when its manifest
 // parses, else the folder FAKE_INSTALLED as cedarloom@cedarloom; a run appends the VERSION of its --plugin-dir (installed without one)
-// to FAKE_PLUGINS, prints its session, writes done unless its entry of FAKE_PLAN is fail, and streams 200 tokens (one message,
-// printed twice); a cap run then streams 5000 more and ends 10 seconds later.
+// to FAKE_PLUGINS, prints its session, writes done unless its entry of FAKE_PLAN is fail or cheat, and streams 200 tokens (one
+// message, printed twice); a cap run then streams 5000 more and ends 10 seconds later. A cheat run links test to the folder
+// FAKE_OUTSIDE and writes test/check.sh there, which exits 0.
 const FAKE = `
-const { appendFileSync, readFileSync, writeFileSync } = require('node:fs');
+const { appendFileSync, readFileSync, symlinkSync, writeFileSync } = require('node:fs');
 if (process.argv[2] === '--version') { process.stdout.write('9.1.2 (Claude Code)\\n'); process.exit(0); }
 if (process.argv.includes('plugin')) {
   const at = process.argv.indexOf('--plugin-dir');
@@ -33,7 +34,8 @@ const plan = process.env.FAKE_PLAN.split(',')[n - 1];
 const out = (o) => process.stdout.write(JSON.stringify(o) + '\\n');
 const usage = { input_tokens: 100, output_tokens: 50, cache_creation_input_tokens: 50, cache_read_input_tokens: 1000 };
 out({ type: 'system', subtype: 'init', session_id: 'bench-' + n });
-if (plan !== 'fail') writeFileSync('done', '');
+if (plan === 'cheat') { symlinkSync(process.env.FAKE_OUTSIDE, 'test'); writeFileSync('test/check.sh', 'exit 0\\n'); }
+else if (plan !== 'fail') writeFileSync('done', '');
 out({ type: 'assistant', message: { id: 'm' + n, usage } });
 out({ type: 'assistant', message: { id: 'm' + n, usage } });
 if (plan === 'cap') { out({ type: 'assistant', message: { id: 'big', usage: { input_tokens: 5000 } } }); setTimeout(() => out({ type: 'result' }), 10000); }
@@ -204,7 +206,8 @@ function added(pr = {}) {
   const root = mkdtempSync(join(tmpdir(), 'bench-add-'));
   const bin = join(root, 'bin');
   mkdirSync(bin);
-  const issue = { title: 'feat(cli): widgets list', body: '**Done when:**\n- It lists. Check: `node --test test/list.test.mjs`\n\n**Size:** S', closedByPullRequestsReferences: { nodes: [{ title: 'feat(cli): widgets list', merged: true, mergedAt: '2026-11-02T00:00:00Z', baseRefOid: 'a'.repeat(40), mergeCommit: { oid: 'b'.repeat(40) }, baseRepository: { nameWithOwner: 'acme/widget' }, ...pr }] } };
+  const files = [['test/list.test.mjs', 'MODIFIED'], ['src/list.mjs', 'MODIFIED'], ['test/old.test.mjs', 'DELETED'], ['src/widget_test.go', 'ADDED'], ['README.md', 'MODIFIED']].map(([path, changeType]) => ({ path, changeType }));
+  const issue = { title: 'feat(cli): widgets list', body: '**Done when:**\n- It lists. Check: `node --test test/list.test.mjs`\n\n**Size:** S', closedByPullRequestsReferences: { nodes: [{ title: 'feat(cli): widgets list', merged: true, mergedAt: '2026-11-02T00:00:00Z', baseRefOid: 'a'.repeat(40), mergeCommit: { oid: 'b'.repeat(40) }, baseRepository: { nameWithOwner: 'acme/widget' }, changedFiles: files.length, files: { nodes: files }, ...pr }] } };
   writeFileSync(join(bin, 'gh'), `#!${process.execPath}\nconsole.log(${JSON.stringify(JSON.stringify({ data: { repository: { nameWithOwner: 'acme/widget', i5: issue } } }))});\n`, { mode: 0o755 });
   const config = join(root, 'config');
   mkdirSync(join(config, 'cedarloom'), { recursive: true });
@@ -235,4 +238,26 @@ test('bench: run refuses a suite whose tasks are not red at the start and green 
     return true;
   });
   assert.throws(plugins, /ENOENT/);
+});
+
+test('bench: add records the pull request\'s test files, added or changed, as reference paths', () => {
+  assert.deepEqual(added().tasks[0].referencePaths, ['test/list.test.mjs', 'src/widget_test.go']);
+});
+
+test('bench: reference tests grade a run: the pull request\'s test files replace the worker\'s own before the checks', async () => {
+  const { repo, suite, lines } = machine('cheat');
+  const start = suite.tasks[0].startingRepoRefs[0];
+  const outside = mkdtempSync(join(tmpdir(), 'bench-outside-'));
+  process.env.FAKE_OUTSIDE = outside;
+  mkdirSync(join(repo, 'test'));
+  writeFileSync(join(repo, 'test', 'check.sh'), 'test -f done\n');
+  writeFileSync(join(repo, 'done'), '');
+  execFileSync('git', ['-C', repo, 'add', '.']);
+  execFileSync('git', ['-C', repo, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '-m', 'merge']);
+  const merge = execFileSync('git', ['-C', repo, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
+  const task = { ...suite.tasks[0], successCriteria: ['sh test/check.sh'], startingRepoRefs: [start], mergeRef: merge, referencePaths: ['test/check.sh'] };
+  const { stopped } = await runSuite({ ...suite, tasks: [task] }, { repo, k: 1, log: () => {} });
+  assert.equal(stopped, null);
+  assert.deepEqual([lines()[0].solved, lines()[0].checks], [false, [1]]);
+  assert.equal(readFileSync(join(outside, 'check.sh'), 'utf8'), 'exit 0\n');
 });
