@@ -2023,7 +2023,7 @@ function pollAnalyze(repo: string, clone: () => string, base: string, cfg: Confi
 }
 
 // Whether an issue or pull request of repo other than self's run reports changed after t (ms), by GitHub's updated time (issueChange).
-const issueChanged = (repo: string, t: number, self: string) => issueChange(JSON.parse(gh('api', `repos/${repo}/issues?state=all&since=${new Date(t).toISOString()}&per_page=${CHANGE_PAGE}`, '--jq', '[.[] | {title, user: {login: .user.login}}]')) as { title: string; user: { login: string } }[], self);
+const issueChanged = (repo: string, t: number, self: string) => issueChange(JSON.parse(gh('api', `repos/${repo}/issues?state=all&since=${new Date(t).toISOString()}&per_page=${CHANGE_PAGE}`, '--jq', '[.[] | {title, user: {login: .user.login}}]')) as { title: string; user: { login: string | null } }[], self);
 
 // The open issues of repo, for skipped(): shortcut: the newest 1000.
 const openIssues = (repo: string) => JSON.parse(gh('issue', 'list', '-R', repo, '--state', 'open', '--limit', '1000', '--json', 'number,title,body')) as OpenIssue[];

@@ -125,6 +125,8 @@ test('schedules: the backlog change read leaves out the watcher\'s own run repor
   // Someone else's issue of that title, or any other issue or pull request, is a change.
   assert.equal(issueChange([item('CedarLoom backlog audit', 'mallory')], 'cl-bot'), true);
   assert.equal(issueChange([item('CedarLoom backlog audit', 'cl-bot'), item('Fix the login', 'owner')], 'cl-bot'), true);
+  // An author without a login, as the change read gives a deleted account's, is someone else.
+  assert.equal(issueChange([item('CedarLoom backlog audit', null)], 'cl-bot'), true);
   // A full page of 10 may hide more: a change.
   assert.equal(issueChange(Array.from({ length: 10 }, () => item('CedarLoom backlog audit', 'cl-bot')), 'cl-bot'), true);
 });
