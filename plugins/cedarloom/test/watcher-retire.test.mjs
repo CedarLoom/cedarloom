@@ -66,7 +66,8 @@ test('watcher poll: a running build worker whose branch\'s pull request merged i
   assert.deepEqual(asked('cleanup'), ['w']);
   // Its issue loses cl:session and the ready label as it leaves.
   assert.deepEqual(asked('unlabel'), ['cl%3Aready', 'cl%3Asession']);
-  assert.deepEqual(left(), kept);
+  // The worker that runs on keeps its record, with its active minutes as this poll read them.
+  assert.deepEqual(left().map(({ used, ...j }) => j), kept);
   // Before it left jobs.json, its pull request's merge and then the worker's end (stopped, as it still ran) went to tasks.jsonl.
   const events = readFileSync(join(dir, 'tasks.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
   assert.deepEqual(events.map(({ event, issue, pr, outcome, state, ci }) => ({ event, issue, pr, outcome, state, ci })), [

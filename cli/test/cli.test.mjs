@@ -687,7 +687,8 @@ console.log(JSON.stringify(cmd === 'status' ? { job: id, status: 'running', bran
     for (const end = Date.now() + 60_000; Date.now() < end && !polled();) Atomics.wait(pause, 0, 0, 200);
     assert.ok(polled(), 'the new watcher ended a poll');
     assert.match(readFileSync(calls, 'utf8'), /claude plugin update cedarloom@cedarloom --scope user/);
-    assert.equal(run('list').stdout, `o/r#1\t${adapter}\trunning\tw1\t-\n`);
+    // Its active minutes as the poll read them.
+    assert.match(run('list').stdout, /^o\/r#1\t[^\t]+\trunning\tw1\tactive minutes \d+\n$/);
   } finally {
     for (const p of pids) { try { process.kill(p, 'SIGTERM'); } catch { /* ended */ } }
   }

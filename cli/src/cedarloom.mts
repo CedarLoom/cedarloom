@@ -54,7 +54,8 @@ export const USAGE = `usage: cedarloom <command>
   list [--json]                    the watcher's workers and scheduled runs, with each running one's usage and cap per metric
   cap <owner/repo#n> <tokens|x2|unlimited>
                                    set the usage caps of a task's running job and its next jobs until it merges or closes:
-                                   tokens replace each job's tokens cap, x2 doubles each cap, unlimited removes them
+                                   tokens replace each job's tokens cap, x2 doubles each cap (active minutes too),
+                                   unlimited removes them
   poll                             wake the watcher for a poll now
   watch add <owner>                watch every repository of a GitHub user or organization
   watch add <owner/repo> [<path>]  watch a repository: its clone's path, or none when its owner is watched
@@ -847,11 +848,14 @@ function logs(follow: boolean, lines: number) {
 type Metrics = Record<string, { used: number | null; cap: number | null }>;
 export type Job = { repo: string; pr?: number; followUp?: true; alerts?: string[]; red?: string; issue?: number; schedule?: string; runtime: string; started: string; status: string; job: string; metrics: Metrics; active: number; waits: Record<string, number> };
 // Each metric as the tables name it.
-const NAMES: Record<string, string> = { tokens: 'tokens', outputTokens: 'output tokens' };
-// A running job's use of each metric against its cap, as tokens 152k of 2000k; - for another, or one with neither.
+const NAMES: Record<string, string> = { tokens: 'tokens', outputTokens: 'output tokens', minutes: 'active minutes' };
+// A running job's use of each metric against its cap, as tokens 152k of 2000k or active minutes 40 of 90; - for another, or one with neither.
 const k = (n: number) => `${Math.round(n / 1000)}k`;
 const usage = (j: Job) => {
-  const shown = Object.entries(j.metrics).filter(([, u]) => u.used !== null || u.cap !== null).map(([m, u]) => `${NAMES[m] ?? m} ${u.used === null ? '?' : k(u.used)}${u.cap === null ? '' : ` of ${k(u.cap)}`}`);
+  const shown = Object.entries(j.metrics).filter(([, u]) => u.used !== null || u.cap !== null).map(([m, u]) => {
+    const n = (v: number) => (m === 'minutes' ? String(v) : k(v));
+    return `${NAMES[m] ?? m} ${u.used === null ? '?' : n(u.used)}${u.cap === null ? '' : ` of ${n(u.cap)}`}`;
+  });
   return j.status !== 'running' || !shown.length ? '-' : shown.join(', ');
 };
 // A job's task, runtime, status and id.

@@ -1,15 +1,18 @@
 // The usage metrics a job's caps count (docs/watcher-start-order.md#stall-and-usage-cap), without I/O. tokens weighs each token by its
 // price relative to its model's input price (https://platform.claude.com/docs/en/about-claude/pricing); outputTokens counts output
-// tokens alone. The user config's caps switches each one: an off metric stops no job and shows nowhere.
+// tokens alone; minutes counts the run's active time (docs/watcher-start-order.md#active-time). The user config's caps switches each
+// one: an off metric stops no job and shows nowhere.
 import type { Event, Tokens } from './tasks.mts';
 
-export const METRICS = ['tokens', 'outputTokens'] as const;
+export const METRICS = ['tokens', 'outputTokens', 'minutes'] as const;
 export type Metric = (typeof METRICS)[number];
 export type Metrics = Partial<Record<Metric, number>>;
+// The metrics a job's token rows give (measure).
+type TokenMetric = Exclude<Metric, 'minutes'>;
 // Each metric's switch in the user config's caps, by default.
-export const CAPS: Record<Metric, boolean> = { tokens: true, outputTokens: false };
+export const CAPS: Record<Metric, boolean> = { tokens: true, outputTokens: false, minutes: true };
 // Each metric as texts name it.
-export const NAMES: Record<Metric, string> = { tokens: 'tokens', outputTokens: 'output tokens' };
+export const NAMES: Record<Metric, string> = { tokens: 'tokens', outputTokens: 'output tokens', minutes: 'active minutes' };
 
 // The metrics caps switches on.
 export const onOf = (caps: Record<Metric, boolean>): Metric[] => METRICS.filter((m) => caps[m]);
@@ -18,8 +21,8 @@ export const onOf = (caps: Record<Metric, boolean>): Metric[] => METRICS.filter(
 // 0.1 on any other model.
 const cacheRead = (model: string) => (/(opus|sonnet)-5[-.]5(?!\d)/i.test(model) ? 0.05 : /(fable|mythos)-5[-.][12](?!\d)/i.test(model) ? 0.025 : 0.1);
 
-// Each metric of a job's token rows: tokens counts an input token 1, a cache write 1.25, an output token 5 and a cache read by cacheRead.
-export function measure(rows: Tokens[]): Record<Metric, number> {
+// Each token metric of a job's token rows: tokens counts an input token 1, a cache write 1.25, an output token 5 and a cache read by cacheRead.
+export function measure(rows: Tokens[]): Record<TokenMetric, number> {
   return {
     tokens: Math.round(rows.reduce((s, r) => s + r.input_tokens + 1.25 * r.cache_creation_input_tokens + 5 * r.output_tokens + cacheRead(r.model) * r.cache_read_input_tokens, 0)),
     outputTokens: rows.reduce((s, r) => s + r.output_tokens, 0),
@@ -45,13 +48,24 @@ const quantile = (sorted: number[], q: number) => {
 // one the watcher stopped at a cap, stalled or out of time did not finish.
 const LEFT_OUT: (string | null)[] = ['limit', 'capped', 'stalled', 'timed out'];
 type Kind = Extract<Event, { event: 'ended' }>['kind'];
-// The caps of a job of kind for each metric of on: 1.5 times the interpolated 99th percentile of the metric over the last 50 ended jobs
-// of that kind whose tokens were read and give it above 0, at least 4 times their median, rounded up by smooth; none below 10 of them.
-// A job that ended at a cap, stalled or out of time (LEFT_OUT), or under the owner's cap of its task (overridden), is left out.
+// A worker kind's minutes cap: at most MAX_MINUTES, and START_MINUTES (build its own) below 10 ended jobs with active time.
+const MAX_MINUTES = 120;
+const START_MINUTES = 60;
+const START_BUILD_MINUTES = 90;
+// The caps of a job of kind for each metric of on, over the last 50 ended jobs of that kind that give the metric above 0: their token
+// metrics where their tokens were read, minutes their active time. A token metric's cap is 1.5 times the interpolated 99th percentile,
+// at least 4 times their median, rounded up by smooth; none below 10 of them. The minutes cap is 1.5 times the 99th percentile, rounded
+// up by smooth, at most MAX_MINUTES; below 10 of them its start value; a scheduled run has none (it keeps scheduleHours). A job that
+// ended at a cap, stalled or out of time (LEFT_OUT), or under the owner's cap of its task (overridden), is left out.
 export function capsOf(events: Event[], kind: Kind, on: readonly Metric[]): Metrics {
-  const runs = events.flatMap((e) => (e.event === 'ended' && e.kind === kind && !LEFT_OUT.includes(e.outcome) && !e.overridden && Array.isArray(e.tokens) ? [measure(e.tokens)] : []));
-  return Object.fromEntries(on.flatMap((m) => {
-    const n = runs.map((r) => r[m]).filter((v) => v > 0).slice(-50).sort((a, b) => a - b);
+  const ends = events.flatMap((e) => (e.event === 'ended' && e.kind === kind && !LEFT_OUT.includes(e.outcome) && !e.overridden ? [e] : []));
+  const read = ends.flatMap((e) => (Array.isArray(e.tokens) ? [measure(e.tokens)] : []));
+  return Object.fromEntries(on.flatMap((m): [Metric, number][] => {
+    if (m === 'minutes' && kind === 'schedule') return [];
+    const values = m === 'minutes' ? ends.map((e) => e.active) : read.map((r) => r[m]);
+    // An event written before active time was recorded has none.
+    const n = values.filter((v) => typeof v === 'number' && v > 0).slice(-50).sort((a, b) => a - b);
+    if (m === 'minutes') return [[m, n.length < 10 ? (kind === 'build' ? START_BUILD_MINUTES : START_MINUTES) : Math.min(MAX_MINUTES, smooth(1.5 * quantile(n, 0.99)))]];
     return n.length < 10 ? [] : [[m, smooth(Math.max(1.5 * quantile(n, 0.99), 4 * quantile(n, 0.5)))]];
   }));
 }

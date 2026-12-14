@@ -100,12 +100,10 @@ const HINT_GAP = 60_000;
 const HOUR = 60 * 60_000;
 // A host whose last this many workers ended without a result and without a pull request gets no start for an hour (noResult).
 const NO_RESULT_ENDS = 3;
-// The hours of active time a follow-up or fix worker runs before the watcher stops it.
-const WORKER_HOURS = 2;
 // The minutes without a transcript write after which the watcher stops a worker as stalled.
 const STALL_MINUTES = 15;
 // The time limit that stopped job, as the texts about its end name it.
-const limitOf = (job: Pick<Job, 'stalled' | 'capped'>) => (job.capped !== undefined ? `${CAPPED} ${job.capped.cap} ${NAMES[job.capped.metric]}` : job.stalled ? `${STALL_MINUTES} minutes without a transcript write` : `${WORKER_HOURS} hours of active time`);
+const limitOf = (job: Pick<Job, 'stalled' | 'capped'>) => (job.capped !== undefined ? `${CAPPED} ${job.capped.cap} ${NAMES[job.capped.metric]}` : job.stalled ? `${STALL_MINUTES} minutes without a transcript write` : 'scheduleHours of active time');
 const ALERT_POLL = 10 * 60_000;
 const DISCOVERY = 60 * 60_000;
 // Above this many discovered repositories the log warns of the API cost (docs/watcher-config.md#limits).
@@ -2316,9 +2314,9 @@ function endFix(job: Job & { alerts: string[] }, s: Status): string {
   return `no pull request${status === 'needs-you' ? ', stopped' : ''}${job.stopped ? ', stopped by cedarloom stop' : ''}, owner issue #${issue}`;
 }
 
-// The hours job runs before the watcher stops it: scheduleHours for a scheduled run, WORKER_HOURS for a follow-up or fix worker; a
-// build worker has no limit (null).
-const hoursOf = (job: Pick<Job, 'schedule' | 'followUp' | 'alerts' | 'red'>, scheduleHours: number) => (job.schedule !== undefined ? scheduleHours : job.followUp || job.alerts || job.red ? WORKER_HOURS : null);
+// The hours of active time job runs before the watcher stops it: scheduleHours for a scheduled run; a worker has its minutes cap instead
+// (metrics.mts capsOf), null.
+const hoursOf = (job: Pick<Job, 'schedule'>, scheduleHours: number) => (job.schedule !== undefined ? scheduleHours : null);
 
 const CAUSES: WaitCause[] = ['owner', 'limit', 'unwatched'];
 // The time of waits within start to end, overlaps counted once; a wait that lasts runs to end.
@@ -2368,8 +2366,8 @@ export function unwatched(memory: Pick<Memory, 'clock' | 'polled' | 'watching'>,
   return true;
 }
 
-// Whether job is out of time at now: its active time (activeOf) reached its hours (hoursOf). A build worker and a job that ended have no limit.
-export function late(job: Pick<Job, 'schedule' | 'followUp' | 'alerts' | 'red' | 'handled' | 'stopped' | 'outOfTime' | 'ended' | 'started' | 'begun' | 'waited'>, now: number, scheduleHours: number): boolean {
+// Whether job is out of time at now: its active time (activeOf) reached its hours (hoursOf). A worker and a job that ended have no hours.
+export function late(job: Pick<Job, 'schedule' | 'handled' | 'stopped' | 'outOfTime' | 'ended' | 'started' | 'begun' | 'waited'>, now: number, scheduleHours: number): boolean {
   if (job.handled || job.stopped) return false;
   if (job.outOfTime) return true;
   const hours = hoursOf(job, scheduleHours);
@@ -2377,20 +2375,23 @@ export function late(job: Pick<Job, 'schedule' | 'followUp' | 'alerts' | 'red' |
   return activeOf(job, now) >= hours * HOUR;
 }
 
-// The block every brief ends with: the UTC minute the watcher stops job when it started at start (hoursOf), its usage cap of each metric
-// that has one (caps: its caps in force; owner: the owner's cap of its task, which names the caps it set), the stall stop (stalled, cycle: not for a scheduled run; it names Claude Code, the only host
+// The block every brief ends with: the UTC minute the watcher stops job when it started at start (hoursOf for a scheduled run, its
+// minutes cap for a worker), its usage cap of each other metric that has one (caps: its caps in force; owner: the owner's cap of its
+// task, which names the caps it set), the stall stop (stalled, cycle: not for a scheduled run; it names Claude Code, the only host
 // whose transcripts the watcher reads, since a run can continue on another host), and where a problem goes. A run that continues
-// after its usage limit keeps this block and its cap (continueLimited); its hours count again from its own start (late).
-// What each metric counts, as a brief names it.
-const USES: Record<Metric, string> = { tokens: 'tokens weighed by their price (input 1, cache writes 1.25, output 5, cache reads 0.025 to 0.1 by model)', outputTokens: 'output tokens' };
+// after its usage limit keeps this block and its cap (continueLimited); its time counts again from its own start (late, timesOf).
+// What each token metric counts, as a brief names it.
+const USES: Record<Exclude<Metric, 'minutes'>, string> = { tokens: 'tokens weighed by their price (input 1, cache writes 1.25, output 5, cache reads 0.025 to 0.1 by model)', outputTokens: 'output tokens' };
 export function limitsBlock(job: Pick<Job, 'schedule' | 'followUp' | 'conflict' | 'alerts' | 'red'>, start: number, scheduleHours: number, caps: Metrics, owner: Cap | null = null): string {
   const hours = hoursOf(job, scheduleHours);
-  const span = `${hours} hour${hours === 1 ? '' : 's'}`;
+  const minutes = hours === null ? caps.minutes : hours * 60;
+  const span = hours === null ? `${minutes} minutes` : `${hours} hour${hours === 1 ? '' : 's'}`;
+  const source = hours !== null ? '' : owner?.minutes !== undefined ? ', the cap the owner set for this task' : `, from the active time of up to the last 50 ended ${kindOf(job)} runs`;
   return [
     '## Limits',
     '',
-    hours === null ? '- Time: no time limit.' : `- Time: the watcher stops you after ${span} of active time, at ${new Date(start + hours * HOUR).toISOString().slice(0, 16)}Z at the earliest. Time you wait for an answer and time no watcher runs do not count; a wait inside your session, such as \`gh pr checks --watch\`, does. A run that continues after a usage limit gets ${span} from its own start.`,
-    ...Object.entries(caps).map(([m, n]) => `- Usage cap, ${NAMES[m as Metric]}: the watcher stops you as capped once your ${USES[m as Metric]} pass ${n}, ${owner?.[m as Metric] !== undefined ? 'the cap the owner set for this task' : `1.5 times the 99th percentile of up to the last 50 ended ${kindOf(job)} runs, at least 4 times their median, rounded up`}.`),
+    minutes === undefined ? '- Time: no time limit.' : `- Time: the watcher stops you${hours === null ? ' as capped' : ''} after ${span} of active time${source}, at ${new Date(start + minutes * 60_000).toISOString().slice(0, 16)}Z at the earliest. Time you wait for an answer and time no watcher runs do not count; a wait inside your session, such as \`gh pr checks --watch\`, does. A run that continues after a usage limit gets ${span} from its own start.`,
+    ...Object.entries(caps).flatMap(([m, n]) => (m === 'minutes' ? [] : [`- Usage cap, ${NAMES[m as Metric]}: the watcher stops you as capped once your ${USES[m as Exclude<Metric, 'minutes'>]} pass ${n}, ${owner?.[m as Metric] !== undefined ? 'the cap the owner set for this task' : `1.5 times the 99th percentile of up to the last 50 ended ${kindOf(job)} runs, at least 4 times their median, rounded up`}.`])),
     ...(job.schedule === undefined ? [`- Stall: on Claude Code, the watcher stops you after ${STALL_MINUTES} minutes in which neither your session nor a subagent writes its transcript, as during one long command or wait.`] : []),
     '- A problem you cannot solve: put why in `reason` in `.cedarloom/result.json`, then end.',
     '',
@@ -2634,7 +2635,11 @@ export function cycle(memory: Memory) {
       if (job.worktree && (job.host ?? 'claude') === 'claude') {
         try { quiet = stalled(job, now, lastWrite(job.worktree, configDirs()), memory.watching ?? wall); } catch (e) { log(`${job.repo}: ${what} ${job.job}: transcripts not read: ${message(e)}`, 'warn'); }
       }
-      const overdue = quiet || late(job, now, cfg.scheduleHours);
+      // Past its minutes cap (its active time), a worker is stopped as one out of time, also when its status cannot be read.
+      const owner = capOf(caps, job, jobs);
+      const cap = applied(owner, job.caps ?? {}, on);
+      const timed = !job.stopped && !job.outOfTime && !job.ended && cap.minutes !== undefined && timesOf(job, now).active > cap.minutes;
+      const overdue = quiet || timed || late(job, now, cfg.scheduleHours);
       let s: Status;
       try { s = adapter(job.runtime, 'status', job.job) as Status; } catch (e) {
         // A clean-up removed its job folder: it ends as failed by its usual end below, holds no slot and leaves jobs.json once handled.
@@ -2656,23 +2661,25 @@ export function cycle(memory: Memory) {
         if (job.host && (job.pr === undefined || job.followUp)) memory.refused.add(job.host);
       }
       // A running worker's usage of each metric switched on, for list; it is capped once one passes its cap in force. Unreadable tokens
-      // never do, and keep the last usage read. The owner's cap marks only a job it applies to while it runs.
-      const owner = capOf(caps, job, jobs);
+      // never do, and keep the last usage read; minutes is its active time. The owner's cap marks only a job it applies to while it runs.
       if (s.status === 'running' && overrides(owner, on)) job.overridden = true;
-      const cap = applied(owner, job.caps ?? {}, on);
       if (!overdue && s.status === 'running' && !job.stopped && on.length) {
         // Logged only where a cap is in force: a read on each poll of an uncapped job would fill the log.
-        const { tokens } = spent(job, Object.keys(cap).length ? log : () => {});
-        if (Array.isArray(tokens)) { const all = usageOf(tokens); job.used = Object.fromEntries(on.map((m) => [m, all[m]])); }
+        const tokens = on.some((m) => m !== 'minutes') ? spent(job, Object.keys(cap).length ? log : () => {}).tokens : null;
+        const all = Array.isArray(tokens) ? usageOf(tokens) : null;
+        job.used = Object.fromEntries(on.flatMap((m) => {
+          const n = m === 'minutes' ? timesOf(job, now).active : all ? all[m] : job.used?.[m];
+          return n === undefined ? [] : [[m, n]];
+        }));
       }
-      const passed = on.find((m) => cap[m] !== undefined && job.used?.[m] !== undefined && job.used[m] > cap[m]);
-      const capped = !overdue && s.status === 'running' && !job.stopped && passed !== undefined;
+      const passed = timed ? 'minutes' : !overdue && s.status === 'running' && !job.stopped ? on.find((m) => cap[m] !== undefined && job.used?.[m] !== undefined && job.used[m] > cap[m]) : undefined;
+      const capped = passed !== undefined;
       if ((overdue || capped) && (job.outOfTime || s.status === 'running' || (job.schedule !== undefined && s.status === 'needs-you'))) {
         if (!job.outOfTime) {
           try { adapter(job.runtime, 'stop', job.job); } catch (e) { log(`${job.repo}: ${what} ${job.job} not stopped: ${message(e)}`, 'warn'); }
           job.outOfTime = true;
           if (quiet) job.stalled = true;
-          if (capped && passed !== undefined) job.capped = { metric: passed, cap: cap[passed]! };
+          if (passed !== undefined) job.capped = { metric: passed, cap: cap[passed]! };
           writeJson(JOBS, jobs);
         }
         s = { status: 'stopped', result: null };
