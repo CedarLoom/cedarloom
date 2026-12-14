@@ -10,7 +10,7 @@ Types catch errors that tests miss. A build step would put a generated file betw
 
 Each plugin script is one `.mts` file that Node.js runs directly. Node removes the types when it loads the file ([type stripping](https://nodejs.org/api/typescript.html#type-stripping)). Nothing is built or committed beside the source. A few older scripts are still `.mjs` until their conversion; `.github/scripts/typescript-sources.mjs` lists them and refuses a new one.
 
-- In CI, `tsc` type-checks the `.mts` sources of the plugin, the CLI and the benchmarks, and Oxlint lints the plugin's `.mts` sources, the CLI and the `.github/scripts/` scripts. The toolchain sits in a private root `package.json` outside every plugin folder.
+- In CI, `tsc` type-checks the `.mts` sources of the plugin and the CLI, and Oxlint lints the plugin's `.mts` sources, the CLI and the `.github/scripts/` scripts. The toolchain sits in a private root `package.json` outside every plugin folder.
 - Sources use only erasable syntax: no enums, namespaces or parameter properties, and `import type` for type-only imports.
 - Imports name the real file, as in `./policy.mts`.
 - The CLI is the one build: `tsc` emits `dist/` when the npm package is packed. Node refuses to strip types under a `node_modules` path, where npm installs it.
