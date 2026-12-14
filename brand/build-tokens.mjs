@@ -136,14 +136,15 @@ ${shared.join('\n')}
 ${light}
 }
 
-/* The system scheme applies unless the page sets data-theme; a page with a theme toggle sets it. */
+/* The system scheme applies unless the page sets a light scheme: Docusaurus sets data-theme, Mantine data-mantine-color-scheme. */
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
+  :root:not([data-theme="light"]):not([data-mantine-color-scheme="light"]) {
 ${dark.replaceAll('\n', '\n  ').replace(/^/, '  ')}
   }
 }
 
-[data-theme="dark"] {
+[data-theme="dark"],
+[data-mantine-color-scheme="dark"] {
 ${dark}
 }
 `;

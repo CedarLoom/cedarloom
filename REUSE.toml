@@ -17,9 +17,9 @@ SPDX-FileCopyrightText = "2026 CedarLoom contributors"
 SPDX-License-Identifier = "LicenseRef-Brand"
 
 
-# The design tokens and their generator, the site list and its test: code license.
+# The design tokens and their generator, the site list and its test, and their package manifest: code license.
 [[annotations]]
-path = ["brand/tokens.json", "brand/tokens.css", "brand/build-tokens.mjs", "brand/sites.json", "brand/sites.test.mjs"]
+path = ["brand/tokens.json", "brand/tokens.css", "brand/build-tokens.mjs", "brand/sites.json", "brand/sites.test.mjs", "brand/package.json"]
 precedence = "override"
 SPDX-FileCopyrightText = "2026 Eike Landin"
 SPDX-License-Identifier = "MIT"

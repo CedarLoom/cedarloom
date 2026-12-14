@@ -1,0 +1,24 @@
+{
+  "name": "@cedarloom/design-tokens",
+  "version": "0.37.0",
+  "private": true,
+  "description": "The CedarLoom design tokens, Albert Sans font files and site list that every CedarLoom site shares.",
+  "license": "MIT AND OFL-1.1",
+  "files": [
+    "tokens.css",
+    "tokens.json",
+    "sites.json",
+    "fonts"
+  ],
+  "exports": {
+    "./tokens.css": "./tokens.css",
+    "./tokens.json": "./tokens.json",
+    "./sites.json": "./sites.json",
+    "./fonts/*": "./fonts/*"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/CedarLoom/cedarloom.git",
+    "directory": "brand"
+  }
+}
