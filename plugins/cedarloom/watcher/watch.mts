@@ -552,16 +552,16 @@ export function decide(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boo
   // The reply's follow-up counts toward the cap too; the label is on already.
   if (owner && (question || asking)) return { action: 'skip', reason: answer.length ? `${waits}: ${counted.length} follow-ups ran, so a reply starts none` : waits };
   const unready = checks.filter((x) => x.state !== 'green').map((x) => `${x.name} ${x.state}`);
-  // Green and blocked with no review missing: unresolved review threads may be all that holds it (read only then, to save API calls).
-  const green = checks.length > 0 && !unready.length;
-  const read = green && pr.mergeStateStatus === 'BLOCKED' && !['REVIEW_REQUIRED', 'CHANGES_REQUESTED'].includes(pr.reviewDecision);
+  // Green (or no checks) and blocked with no review missing: unresolved review threads may be all that holds it (read only then, to
+  // save API calls).
+  const read = !unready.length && pr.mergeStateStatus === 'BLOCKED' && !['REVIEW_REQUIRED', 'CHANGES_REQUESTED'].includes(pr.reviewDecision);
   // The label the watcher set for the review threads left at a head goes once none is open, the checks are green, the head moved and
   // nothing else holds the pull request: no reason above, no change request. A label set for another reason, by a person or kept by a
   // worker out of time since stays. The watcher labels right after its comment, so a label added a minute or more later is a person's.
   const by = owner ? labelComment(c.texts, c.self, c.needsOwner, THREADS_LEFT) : null;
   const from = by && Date.parse(c.needsOwner.labelled ?? '') - Date.parse(by.at) < 60_000 ? by.body.slice(THREADS_LEFT.length + 1, THREADS_LEFT.length + 41) : null;
   const late = Date.parse(lastPost(c.texts, c.self, OUT_OF_TIME)?.at ?? '') > Date.parse(by?.at ?? '');
-  const lifts = !!from && green && from !== pr.headRefOid && !reasons.length && !late && pr.reviewDecision !== 'CHANGES_REQUESTED';
+  const lifts = !!from && checks.length > 0 && !unready.length && from !== pr.headRefOid && !reasons.length && !late && pr.reviewDecision !== 'CHANGES_REQUESTED';
   // Open threads hold a label that lifts with a wait, uncached, so their resolution alone lifts it.
   const hold = (reason: string): Decision => lifts ? { action: 'wait', reason } : { action: 'skip', reason };
   const threads = read ? c.threads() : [];
@@ -594,7 +594,6 @@ export function decide(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boo
   if (until > (c.now ?? Date.now())) return { action: 'wait', reason: `a default was taken, it merges after ${new Date(until).toISOString()} unless you overrule it` };
   if (!c.merge) return { action: 'wait', reason: 'merge is off' };
   if (c.paused) return { action: 'wait', reason: `${PAUSED}, no merge` };
-  if (!checks.length) return { action: 'wait', reason: 'no checks on the head' };
   if (unready.length) return { action: 'wait', reason: `checks not green: ${unready.join(', ')}` };
   // CLEAN: GitHub's own gate (required checks, reviews, an up-to-date base) passes too.
   if (pr.mergeStateStatus !== 'CLEAN') return { action: 'wait', reason: `merge state ${pr.mergeStateStatus}` };
@@ -604,7 +603,8 @@ export function decide(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boo
   const adopted = c.adoptedRed === pr.number && redAuthor(pr, c.self, c.codeOwners);
   const fix = red && (workerFix || adopted);
   if (red && !fix) return { action: 'wait', reason: `${c.defaultBranch} is red at ${c.defaultHead?.oid.slice(0, 7)}, only its fix merges` };
-  return { action: 'merge', reason: fix ? `CI green, the fix of red ${c.defaultBranch}` : 'CI green', minor };
+  const passed = checks.length ? 'CI green' : 'no checks';
+  return { action: 'merge', reason: fix ? `${passed}, the fix of red ${c.defaultBranch}` : passed, minor };
 }
 
 // The files that keep a pull request from merging: the built-in sensitive paths and names of policy.mjs (container and lefthook
