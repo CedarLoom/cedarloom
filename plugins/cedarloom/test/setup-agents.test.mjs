@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { cswapRoom } from '../providers/agent/claude.mts';
 import { propose } from '../skills/setup/agents.mts';
 
-const claude = (model, effort) => ({ host: 'claude', model, effort });
+const claude = (model, effort) => ({ agent: 'claude', model, effort });
 const command = { command: 'agy -p "$(cat)" --model gemini-4-neon-high' };
 const table = {
   claude: { frontier: { model: 'opus', effort: 'high' }, standard: { model: 'sonnet', effort: 'medium' }, fast: { model: 'haiku', effort: 'medium' } },
@@ -16,24 +16,24 @@ const table = {
 };
 const current = { build: 'frontier', review: ['frontier', command, [claude('sonnet', 'medium')]], light: [claude('opus', 'medium')] };
 
-test('setup agents: balanced names each role by the weakest grade that keeps its Claude model, keeps a list no grade reaches or on another host, and merges equal reviewers', () => {
+test('setup agents: balanced names each role by the weakest grade that keeps its Claude model, keeps a list no grade reaches or on another agent, and merges equal reviewers', () => {
   assert.deepEqual(propose(current, 'balanced', ['claude', 'codex'], table), { build: 'frontier', review: ['frontier', command, 'standard'], light: 'frontier' });
   const fable = [claude('fable', 'max')];
   assert.deepEqual(propose({ ...current, build: fable, review: ['frontier', [claude('opus', 'high')]] }, 'balanced', ['claude'], table), { build: fable, review: ['frontier'], light: 'frontier' });
   // A monitor role the user config sets is proposed like the others.
   assert.deepEqual(propose({ ...current, judge: [claude('sonnet', 'medium')] }, 'balanced', ['claude'], table).judge, 'standard');
-  // A list with a candidate on a host outside hosts keeps it.
-  const codexToo = [claude('opus', 'high'), { host: 'codex', model: 'gpt-x', effort: 'high' }];
+  // A list with a candidate on an agent outside agents keeps it.
+  const codexToo = [claude('opus', 'high'), { agent: 'codex', model: 'gpt-x', effort: 'high' }];
   assert.deepEqual(propose({ ...current, build: codexToo }, 'balanced', ['claude'], table).build, codexToo);
 });
 
-test('setup agents: strict keeps each list and adds its grade\'s row on each proposed host it lacks', () => {
+test('setup agents: strict keeps each list and adds its grade\'s row on each proposed agent it lacks', () => {
   assert.deepEqual(propose(current, 'strict', ['claude', 'codex'], table), {
-    build: [claude('opus', 'high'), { host: 'codex', model: 'gpt-a', effort: 'high' }],
-    review: [[claude('opus', 'high'), { host: 'codex', model: 'gpt-a', effort: 'high' }], command, [claude('sonnet', 'medium'), { host: 'codex', model: 'gpt-b', effort: 'medium' }]],
-    light: [claude('opus', 'medium'), { host: 'codex', model: 'gpt-a', effort: 'high' }],
+    build: [claude('opus', 'high'), { agent: 'codex', model: 'gpt-a', effort: 'high' }],
+    review: [[claude('opus', 'high'), { agent: 'codex', model: 'gpt-a', effort: 'high' }], command, [claude('sonnet', 'medium'), { agent: 'codex', model: 'gpt-b', effort: 'medium' }]],
+    light: [claude('opus', 'medium'), { agent: 'codex', model: 'gpt-a', effort: 'high' }],
   });
-  const kept = [claude('opus', 'high'), { host: 'codex', model: 'gpt-x', effort: 'xhigh' }];
+  const kept = [claude('opus', 'high'), { agent: 'codex', model: 'gpt-x', effort: 'xhigh' }];
   assert.deepEqual(propose({ ...current, build: kept }, 'strict', ['claude', 'codex'], table).build, kept);
 });
 

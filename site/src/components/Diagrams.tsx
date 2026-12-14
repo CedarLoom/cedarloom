@@ -414,7 +414,7 @@ export function BuildToMerge(): ReactNode {
 export function Architecture(): ReactNode {
   return (
     <Exchange
-      caption="The parts at work, top to bottom: the CLI, the watcher and the session providers on your machine, the plugin in each host session, GitHub as the queue. The CedarLoom app and the Orca panel are optional views."
+      caption="The parts at work, top to bottom: the CLI, the watcher and the session providers on your machine, the plugin in each agent session, GitHub as the queue. The CedarLoom app and the Orca panel are optional views."
       lanes={[
         ['you', 'You', 'person'],
         ['watcher', 'Watcher', 'eye'],
@@ -426,7 +426,7 @@ export function Architecture(): ReactNode {
         ['you', 'watcher', 'cedarloom start, from the CLI', false],
         ['watcher', 'github', 'each poll: pull requests, ready issues, alerts', false],
         ['watcher', 'provider', "the provider's start: worktree and brief", false],
-        ['provider', 'session', 'a host headless, or in a terminal or Orca', false],
+        ['provider', 'session', 'an agent headless, or in a terminal or Orca', false],
         ['session', 'session', "the plugin's hooks, skills and agents: build and review", false],
         ['session', 'github', 'push, open the pull request', false],
         ['provider', 'watcher', "each poll: the worker's status and result", false],

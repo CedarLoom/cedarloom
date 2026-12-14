@@ -33,7 +33,7 @@ function plan(reviewers: Reviewer[], host: Agent, grades: Parameters<typeof pick
       continue;
     }
     const c = pickReviewer(r, host, grades);
-    if (c?.run && c.host !== host) runs.push({ name: described(c), command: c.run[0] as string, args: c.run.slice(1), stdin: true });
+    if (c?.run && c.agent !== host) runs.push({ name: described(c), command: c.run[0] as string, args: c.run.slice(1), stdin: true });
     else agents.push(c ? described(c) : `review agent ${defaultModel(host)}`);
   }
   return { runs, agents };
@@ -73,7 +73,7 @@ async function main(): Promise<number> {
   } catch (e) {
     throw new Refused(`git diff ${base}...HEAD failed: ${String((e as { stderr?: unknown }).stderr || (e as Error).message).trim()}`);
   }
-  const config = resolveConfig({ project: '.', listHosts: true });
+  const config = resolveConfig({ project: '.', listAgents: true });
   const { runs, agents } = plan(config.models.review, host, config.grades);
   // A new, empty folder below the temp folder, where the watcher counts a worker's reviewer sessions; it stays for them.
   const folder = mkdtempSync(join(tmpdir(), 'cedarloom-review-'));

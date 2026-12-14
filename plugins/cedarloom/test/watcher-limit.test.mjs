@@ -35,7 +35,7 @@ const memory = () => ({ scoped: new Map(), seen: new Map(), green: new Map(), la
 const { cycle } = await import('../watcher/cedarloom.mts');
 
 test('watcher usage limit: a follow-up that stopped at the claude limit pauses claude until its 14:00 reset and continues on the antigravity candidate', () => {
-  const role = { build: { candidates: [{ host: 'claude', model: 'opus' }, { host: 'antigravity', model: 'gemini-3-pro-high' }] } };
+  const role = { build: { candidates: [{ agent: 'claude', model: 'opus' }, { agent: 'antigravity', model: 'gemini-3-pro-high' }] } };
   const started = new Date().toISOString();
   writeFileSync(join(dir, 'jobs.json'), JSON.stringify([{ job: 'old', sessionProvider: provider, repo: 'o/r', pr: 7, followUp: true, branch: 'feat/7-x', started, host: 'claude', role }]));
   const log = console.log;

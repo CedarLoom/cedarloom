@@ -100,7 +100,7 @@ claude plugin install cedarloom@cedarloom
 
 `#stable` is the branch that moves to each release.
 
-CedarLoom supports Claude Code, Codex, Antigravity and OpenCode. Other hosts, and what a new host needs: [Supported hosts](docs/stack.md#supported-hosts).
+CedarLoom supports Claude Code, Codex, Antigravity and OpenCode. Other agents, and what a new agent needs: [Supported agents](docs/stack.md#supported-agents).
 
 The plugin holds these parts. The [features](docs/plugins.md#features) in `cedarloom.json` switch the hooks; `cedarloom config set features.<name> true` turns one on.
 
@@ -115,7 +115,7 @@ The plugin holds these parts. The [features](docs/plugins.md#features) in `cedar
 
 ### Codex
 
-Codex reads the same plugin, with limits. Away mode is an instruction there that no hook enforces, and its hooks run once you trust them in `/hooks` ([Hosts](docs/plugins.md#hosts)).
+Codex reads the same plugin, with limits. Away mode is an instruction there that no hook enforces, and its hooks run once you trust them in `/hooks` ([Agents](docs/plugins.md#agents)).
 
 ```sh
 codex plugin marketplace add CedarLoom/cedarloom@stable
@@ -132,7 +132,7 @@ Google Antigravity (`agy`) installs the plugin folder from the `stable` branch, 
 agy plugin install https://github.com/CedarLoom/cedarloom/tree/stable/plugins/cedarloom
 ```
 
-You type `/` and the name, such as `/spec`. Settings come from `cedarloom.json` (`features`, `mode`) as on the other hosts. Away mode refuses the question tool but not plan mode ([Hosts](docs/plugins.md#hosts)).
+You type `/` and the name, such as `/spec`. Settings come from `cedarloom.json` (`features`, `mode`) as on the other agents. Away mode refuses the question tool but not plan mode ([Agents](docs/plugins.md#agents)).
 
 ### OpenCode
 
@@ -147,7 +147,7 @@ node <folder>/cedarloom/plugins/cedarloom/opencode/install.mts
 { "plugins": ["<folder>/cedarloom/plugins/cedarloom"] }
 ```
 
-After each `git pull`, run `install.mts` again to refresh the agents. You load a skill with `@cedarloom-` and the name, such as `@cedarloom-spec`. Away mode refuses the question tool but not the plan agent ([Hosts](docs/plugins.md#hosts)).
+After each `git pull`, run `install.mts` again to refresh the agents. You load a skill with `@cedarloom-` and the name, such as `@cedarloom-spec`. Away mode refuses the question tool but not the plan agent ([Agents](docs/plugins.md#agents)).
 
 ## All commands
 
