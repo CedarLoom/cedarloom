@@ -398,3 +398,18 @@ test('bench: suggest skips a task a suite holds and a title alike without its co
   assert.equal(out.status, 0, out.stderr);
   assert.deepEqual(out.stdout.trim().split('\n').slice(1).map((l) => l.split(/ {2,}/)[2]), ['acme/widget#3', 'acme/widget#4']);
 });
+
+test('bench: init writes the default suite of the picked tasks in the build configuration, and refuses to replace it', () => {
+  const { bench, suites } = widgetHome(SIX);
+  const out = bench('init');
+  assert.equal(out.status, 0, out.stderr);
+  const file = join(suites, 'default.json');
+  const suite = JSON.parse(readFileSync(file, 'utf8'));
+  assert.deepEqual([suite.name, suite.configurations, suite.tasks.map((t) => t.title)], ['default', [{ host: 'claude', model: 'sonnet', effort: 'medium', variant: 'full' }], ['acme/widget#2', 'acme/widget#4', 'acme/widget#3', 'acme/widget#1', 'acme/widget#6', 'acme/widget#5']]);
+  assert.match(out.stdout, /default: 6 tasks in 1 configurations, 3 runs each: 18 runs/);
+  assert.match(out.stdout, /cedarloom config set features\.bench true/);
+  const again = bench('init');
+  assert.equal(again.status, 1);
+  assert.match(again.stderr, /exists already/);
+  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), suite);
+});

@@ -2,18 +2,20 @@
 // The bench (docs/plugins.md#bench): runs each task of a suite in each of its configurations k times, each run a headless worker in a
 // new clone of the repository at the task's commit, grades a run by the task's checks, appends one line per run to bench.jsonl in the
 // CedarLoom state folder and prints a matrix of tasks by configurations. A configuration may pin the CedarLoom version its workers run;
-// --compare adds each configuration pinned to one. It runs only with features.bench on: it spends usage. add, remove and list manage
+// --compare adds each configuration pinned to one. It runs only with features.bench on: it spends usage. init writes the user's
+// default suite, the one run runs without a suite, from the tasks suggest picks for the clone's repository. add, remove and list manage
 // the suites of the user and project suite folders; suggest lists merged tasks of one repository in the watcher's task log that add
 // would take and no suite holds, ranked, or picks a representative set, and writes nothing. report gives each configuration's solve
 // rate with its 95% interval, and paired differences, from bench.jsonl.
-// Usage: node bench.mts run [<suite name or file>] [--k <n>] [--compare <version>]
+// Usage: node bench.mts init
+//        node bench.mts run [<suite name or file>] [--k <n>] [--compare <version>]
 //        node bench.mts add|remove <owner/repo#n> [--suite <name>] [--scope user|project]
 //        node bench.mts list
 //        node bench.mts suggest [--repo <owner/repo>] [--pick <n>]
 //        node bench.mts report [<suite>] [--since <n>m|h|d | <date>]
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { appendFileSync, closeSync, constants, fstatSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { appendFileSync, closeSync, constants, fstatSync, linkSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -677,7 +679,7 @@ function suiteFolder(scope: Scope, env: Env): string {
 function namedSuite(name: string, env: Env = process.env): string {
   const files = SCOPES.toReversed().map((scope) => join(suiteFolder(scope, env), `${name}.json`));
   const file = files.find((f) => plainFile(f) !== null);
-  if (!file) throw new Error(`no suite ${name}: neither ${files.join(' nor ')} exists`);
+  if (!file) throw new Error(`no suite ${name}: neither ${files.join(' nor ')} exists${name === 'default' ? '; cedarloom bench init writes your default suite' : ''}`);
   return file;
 }
 
@@ -699,16 +701,17 @@ export function userSuite(name: string, env: Env = process.env): { file: string;
   return doc === null ? null : { file, suite: suiteOf(doc, file) };
 }
 
-// Writes doc to file once suiteOf accepts it, through a temporary file and a rename. The temporary file is in a new folder beside
+// Writes doc to file once suiteOf accepts it, through a temporary file and a rename (with fresh, a link). The temporary file is in a new folder beside
 // file: a write follows a link, and a repository can place one at any name it can predict.
-function writeSuite(file: string, doc: Doc) {
+function writeSuite(file: string, doc: Doc, fresh = false) {
   suiteOf(doc, file);
   mkdirSync(dirname(file), { recursive: true });
   const folder = mkdtempSync(`${file}.`);
   try {
-    const temporary = join(folder, 'suite.json');
+    const temporary = join(folder, 'new.json');
     writeFileSync(temporary, `${JSON.stringify(doc, null, 2)}\n`, { flag: 'wx' });
-    renameSync(temporary, file);
+    // fresh: a link to it, which fails on a file there, so no suite written meanwhile is replaced.
+    if (fresh) linkSync(temporary, file); else renameSync(temporary, file);
   } finally { rmSync(folder, { recursive: true, force: true }); }
 }
 
@@ -916,18 +919,47 @@ function suggestLines(rows: Suggestion[], repo: string): string[] {
   return table.map((r) => r.map((v, i) => v.padEnd(widths[i]!)).join('  ').trimEnd());
 }
 
-// The owner/repo of the origin of the clone the current folder is in.
-function cloneRepo(): string {
+// The clone the current folder is in and the owner/repo of its origin.
+function clone(): { top: string; repo: string } {
   let top: string;
   try { top = git(process.cwd(), 'rev-parse', '--show-toplevel'); } catch { throw new Error('the current folder is in no git repository'); }
   const repo = originRepo(top);
   if (repo === undefined) throw new Error(`${top} has no GitHub repository as its origin`);
-  return repo;
+  return { top, repo };
 }
 
-const USAGE = 'usage: node bench.mts run [<suite name or file>] [--k <n>] [--compare <version>], add|remove <owner/repo#n> [--suite <name>] [--scope user|project], list, suggest [--repo <owner/repo>] [--pick <n>] or report [<suite>] [--since <time>]';
+// What bench run plans for suite: its tasks times its configurations times k runs, each capped.
+const plan = (suite: Suite, k: number) => `${suite.name}: ${suite.tasks.length} tasks in ${suite.configurations.length} configurations, ${k} runs each: ${suite.tasks.length * suite.configurations.length * k} runs, each capped at ${suite.tokenCap} tokens`;
+const BENCH_OFF = 'features.bench is off: the bench spends this machine\'s usage. Turn it on in the user or local config: cedarloom config set features.bench true';
+// The runs of a suite bench run runs without --k, and the tasks bench init picks.
+const K = 3, INIT_TASKS = 12;
+
+// Writes the user's default suite of the clone's repository: the tasks bench suggest --pick INIT_TASKS picks, in the build role's
+// Claude configuration. It refuses to replace one, and never turns features.bench on. Returns what it did and what bench run plans.
+function init(env: Env = process.env): string[] {
+  const { top, repo } = clone();
+  const file = join(suiteFolder('user', env), 'default.json');
+  if (plainFile(file) !== null) throw new Error(`${file}: your default suite exists already; bench add adds a task to it`);
+  // The repository's default suite is the one bench run runs without a suite.
+  const theirs = join(suiteFolder('project', env), 'default.json');
+  const shadowed = plainFile(theirs) !== null;
+  const { bench } = resolveConfig({ project: top, env }).features;
+  const configurations = [buildConfiguration(env)];
+  const tasks = suggest(repo, INIT_TASKS, env).map((s) => s.task);
+  if (!tasks.length) throw new Error(`no merged task of ${repo} in the task log is one bench add would take: bench init writes no suite`);
+  writeSuite(file, { name: 'default', configurations, tasks }, true);
+  return [
+    `wrote ${file} with ${tasks.length} tasks of ${repo}; bench run runs their checks as shell commands:`,
+    ...tasks.flatMap((t) => [`  ${t.title}`, ...t.successCriteria.map((c) => `    ${escaped(c)}`)]),
+    plan(suiteOf({ name: 'default', configurations, tasks }, file), K),
+    ...(shadowed ? [`bench run without a suite runs this repository's default suite, ${theirs}, before yours: run yours with bench run ${file}`] : []),
+    ...(bench ? [] : [BENCH_OFF]),
+  ];
+}
+
+const USAGE = 'usage: node bench.mts run [<suite name or file>] [--k <n>] [--compare <version>], add|remove <owner/repo#n> [--suite <name>] [--scope user|project], init, list, suggest [--repo <owner/repo>] [--pick <n>] or report [<suite>] [--since <time>]';
 // The options each command takes.
-const TAKES: Record<string, string[]> = { run: ['k', 'compare'], add: ['suite', 'scope'], remove: ['suite', 'scope'], list: [], suggest: ['repo', 'pick'], report: ['since'] };
+const TAKES: Record<string, string[]> = { run: ['k', 'compare'], add: ['suite', 'scope'], remove: ['suite', 'scope'], init: [], list: [], suggest: ['repo', 'pick'], report: ['since'] };
 
 async function main() {
   const { values, positionals } = parseArgs({ allowPositionals: true, options: { k: { type: 'string' }, compare: { type: 'string' }, suite: { type: 'string' }, scope: { type: 'string' }, since: { type: 'string' }, repo: { type: 'string' }, pick: { type: 'string' } } });
@@ -953,8 +985,13 @@ async function main() {
     if (given !== undefined) throw new Error(USAGE);
     if (values.repo !== undefined && !REPO_NAME.test(values.repo)) throw new Error(`--repo takes owner/repo, not ${escaped(values.repo)}`);
     if (values.pick !== undefined && !/^[1-9]\d{0,2}$/.test(values.pick)) throw new Error(`--pick takes 1 to 999, not ${escaped(values.pick)}`);
-    const repo = values.repo ?? cloneRepo();
+    const repo = values.repo ?? clone().repo;
     console.log(suggestLines(suggest(repo, values.pick === undefined ? undefined : Number(values.pick)), repo).join('\n'));
+    return;
+  }
+  if (command === 'init') {
+    if (given !== undefined) throw new Error(USAGE);
+    console.log(init().join('\n'));
     return;
   }
   if (command === 'list') {
@@ -964,16 +1001,16 @@ async function main() {
     if (refused) process.exitCode = 1;
     return;
   }
-  const k = values.k ?? '3';
+  const k = values.k ?? String(K);
   if (!/^[1-9]\d?$/.test(k)) throw new Error(USAGE);
   const repo = git(process.cwd(), 'rev-parse', '--show-toplevel');
-  if (!resolveConfig({ project: repo }).features.bench) throw new Error('features.bench is off: the bench spends this machine\'s usage. Turn it on in the user or local config: cedarloom config set features.bench true');
-  // A suite name names a suite of the suite folders; anything else is a file's path from the current folder.
-  const named = given !== undefined && SUITE_NAME.test(given);
-  const file = given === undefined ? join(repo, 'bench', 'suite.json') : named ? namedSuite(given) : resolve(given);
+  if (!resolveConfig({ project: repo }).features.bench) throw new Error(BENCH_OFF);
+  // A suite name names a suite of the suite folders, default without one; anything else is a file's path from the current folder.
+  const named = given === undefined || SUITE_NAME.test(given);
+  const file = named ? namedSuite(given ?? 'default') : resolve(given);
   const read = suiteOf(named ? suiteDoc(file) : JSON.parse(readFileSync(file, 'utf8')), file);
   const suite = values.compare === undefined ? read : compared(read, values.compare);
-  console.error(`${suite.name}: ${suite.tasks.length} tasks in ${suite.configurations.length} configurations, ${k} runs each: ${suite.tasks.length * suite.configurations.length * Number(k)} runs, each capped at ${suite.tokenCap} tokens`);
+  console.error(plan(suite, Number(k)));
   const { runs, stopped, refused } = await runSuite(suite, { repo, k: Number(k) });
   console.log([matrix(suite, runs, refused), '', ...details(suite, runs, refused)].join('\n'));
   if (stopped !== null) throw new Error(`the bench stopped: ${stopped}`);
