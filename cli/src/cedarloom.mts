@@ -102,6 +102,8 @@ export const USAGE = `usage: cedarloom <command>
                                    the kaizen skill's measures of the watcher's tasks (--since: 7d), per day or week, or one row per job
   scores [--json] [--since <t>] [--repo <owner/repo>]... [--owner <owner>]...
                                    each rubric scorer's graded and passed runs per UTC day (--since: 7d), and the failed runs with the judge's reason
+  score <owner/repo#n> [--dry-run] [--json]
+                                   grade one task's jobs with the rubric scorers; --dry-run: its jobs, scorers and estimated tokens, no judge call
   improvements [--json] [--since <t>]
                                    the kaizen skill's ranked causes (--since: 7d), each with its issue and state, and their counts
   overview [--json] [--since <t>]  the watcher's health, its limits' use, work in progress, open pull requests, merges within --since (24h; m, h or d), ready issues with their blockers, held and next starts
@@ -150,6 +152,7 @@ export type Command =
   | { name: 'overview'; json: boolean; since: number }
   | { name: 'tasks' | 'choices'; args: string[] }
   | { name: 'scores' | 'improvements'; json: boolean; args: string[] }
+  | { name: 'score'; target: string; dryRun: boolean; json: boolean }
   | { name: 'measures'; json: boolean; args: string[] }
   | { name: 'watch add' | 'watch remove'; target: string; path?: string }
   | { name: 'watch list'; json: boolean }
@@ -202,6 +205,11 @@ export function parse(argv: string[]): Command {
   if (first === 'setup') return setupArgs(argv.slice(1));
   if (first === 'todo') return todoArgs(argv.slice(1));
   if (first === 'scores' || first === 'improvements') return scoresArgs(first, argv.slice(1));
+  if (first === 'score') {
+    const flags = argv.slice(2);
+    if (!second || !ISSUE.test(second) || flags.some((f, i) => !['--dry-run', '--json'].includes(f) || flags.indexOf(f) !== i)) throw new Usage('score <owner/repo#n> [--dry-run] [--json]');
+    return { name: 'score', target: second, dryRun: flags.includes('--dry-run'), json: flags.includes('--json') };
+  }
   const count = (n: number) => { if (argv.length !== n) throw new Usage(`${first}: wrong number of arguments`); };
   if (extra.length) throw new Usage('too many arguments');
   switch (first) {
@@ -3218,6 +3226,18 @@ async function main(c: Command) {
       const out = run(process.execPath, [join(pluginFolder(), 'monitor', 'score.mts'), 'report', ...c.args], { maxBuffer: 2 ** 30 });
       if (out.status !== 0) throw new Error(out.stderr || 'the score script failed');
       return c.json ? process.stdout.write(out.stdout) : printScores(JSON.parse(out.stdout) as ScoreReport);
+    }
+    case 'score': {
+      const out = run(process.execPath, [join(pluginFolder(), 'score.mts'), '--task', c.target, ...(c.dryRun ? ['--dry-run'] : [])], { maxBuffer: 2 ** 30 });
+      if (out.status !== 0) throw new Error(out.stderr || 'the score script failed');
+      if (c.json) return process.stdout.write(out.stdout);
+      const answer = JSON.parse(out.stdout) as { jobs?: { job: string | null; scorers: string[]; tokens: number }[]; tokens?: number; rows?: { job: string | null; scorer: string; label: string; score: number; passed: boolean; reason: string }[] };
+      if (answer.jobs) {
+        for (const j of answer.jobs) console.log(`${j.job ?? 'session'}: ${j.scorers.join(', ')} (about ${j.tokens} tokens)`);
+        return console.log(`${answer.jobs.length ? `about ${answer.tokens ?? 0} input tokens in all` : 'nothing to grade'}: a dry run, no judge call`);
+      }
+      for (const r of answer.rows ?? []) console.log(printable(`${r.job ?? 'session'}: ${r.scorer} ${r.label} (${r.score}${r.passed ? ', passed' : ''}): ${r.reason}`));
+      return answer.rows?.length ? undefined : console.log('nothing graded: each job of the task is graded already, or has no transcript');
     }
     case 'improvements': {
       const out = run(process.execPath, [join(pluginFolder(), 'skills', 'kaizen', 'improve.mts'), 'report', ...c.args], { maxBuffer: 2 ** 30 });

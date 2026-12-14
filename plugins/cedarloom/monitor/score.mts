@@ -4,6 +4,7 @@
 // user's and the current repository's scorer folders, and appends a row per run and scorer to scores.jsonl in the CedarLoom state
 // folder. It runs only with features.judge on. A transcript goes to the judge's agent alone.
 // Usage: node score.mts [--since <n>m|h|d | <date>] [--session <id or transcript file>]... [--agent <agent>]
+//        node score.mts --task <owner/repo#n> [--dry-run]   (one task's jobs, as JSON; --dry-run: what it would grade, no judge call)
 //        node score.mts report [--since <n>m|h|d | <date>] [--repo <owner/repo>]... [--owner <owner>]...   (default: the last 7 days)
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -15,7 +16,7 @@ import { parseArgs } from 'node:util';
 import { gitProgram, program } from '../core/git.mts';
 import { agent, type Agent } from '../providers/agent/contract.mts';
 import { scorerOf, type Scorer } from '../lint.mts';
-import { originRepo, plainFile, projectFolder, resolveConfig, runGit, userFolder } from '../core/config.mts';
+import { originRepo, plainFile, projectFolder, REPO_NAME, resolveConfig, runGit, userFolder } from '../core/config.mts';
 import { stateFolder } from '../core/state.mts';
 import { read, scope, since as sinceOf } from '../watcher/tasks.mts';
 
@@ -209,7 +210,13 @@ function transcriptOf(env: Env, id: string): string | undefined {
 
 // project: the root of a clone, whose files apply to the jobs of the repository its origin names. agent: the one judge agent to grade
 // on, as a leftover batch checked room on it alone (docs/watcher-scheduled.md#leftover-runs); a run whose judge is on another waits.
-type Options = { env?: Env; project?: string | null; since?: string; sessions?: string[]; agent?: string; judge?: Judge; now?: () => Date; log?: (line: string) => void };
+// task: grade only the jobs of that task, the issue or pull request n of repo, at any age and without the sample; it refuses while
+// features.judge is off there. plan: grade nothing, and add to it each run's job, its due scorers and the estimated tokens (ESTIMATE).
+type Options = { env?: Env; project?: string | null; since?: string; sessions?: string[]; agent?: string; judge?: Judge; now?: () => Date; log?: (line: string) => void; task?: { repo: string; n: number }; plan?: Planned[] };
+// A run a plan would grade: its job, the scorers due and the estimated input tokens of their judge calls.
+type Planned = { job: string | null; scorers: string[]; tokens: number };
+// The characters per token of a plan's estimate: each judge call's prompt length over it, rounded up; output tokens are not counted.
+const ESTIMATE = 4;
 
 // Grades the runs and appends each row to scores.jsonl as it comes; returns the rows. Each run takes features.judge, scoring and
 // models.judge (else models.light) from the user config and its repository's section, never from a project config, but for one
@@ -219,7 +226,7 @@ type Options = { env?: Env; project?: string | null; since?: string; sessions?: 
 // that repository's jobs ungraded, not the others'. A session given is graded by every scorer of scoring.scorers. A worker job of
 // Claude Code that ended since since (7 days back by default) is graded in scoring.sample percent times the scorer's samplingRate,
 // once per scorer; a job that stopped at its usage limit is graded with the run that continued it, by all their sessions.
-export function score({ env = process.env, project = null, since, sessions = [], agent: only, judge = runJudge, now = () => new Date(), log = console.error }: Options = {}): Row[] {
+export function score({ env = process.env, project = null, since, sessions = [], agent: only, judge = runJudge, now = () => new Date(), log = console.error, task, plan }: Options = {}): Row[] {
   const projectRepo = project === null ? undefined : originRepo(project)?.toLowerCase();
   const inProject = (repo: string | null) => repo !== null && repo.toLowerCase() === projectRepo;
   const configs = new Map<string | null, ReturnType<typeof resolveConfig>>();
@@ -271,7 +278,10 @@ export function score({ env = process.env, project = null, since, sessions = [],
       return { job: null, chain: null, repo: null, issue: null, pr: null, sessions: [s], builder: 'claude', transcripts: [transcript] };
     })
     : ended.flatMap((e) => {
-      if (e.outcome === 'limit' || e.at < (since ?? sinceOf('7d'))) return [];
+      if (task) {
+        if (e.outcome === 'limit' || e.repo.toLowerCase() !== task.repo.toLowerCase() || (e.issue !== task.n && e.pr !== task.n)) return [];
+        if (!configOf(e.repo).features.judge) throw new Error(`${e.repo}: features.judge is off. Turn it on in the user or local config: cedarloom config set features.judge true`);
+      } else if (e.outcome === 'limit' || e.at < (since ?? sinceOf('7d'))) return [];
       // shortcut: only Claude Code transcripts are read, so Codex and Antigravity jobs go ungraded; read theirs as scan.mts does.
       if (e.agent !== 'claude' || !Array.isArray(e.sessions) || !e.sessions.length || !on(e.repo)) return [];
       const chain = e.first ?? e.job;
@@ -285,12 +295,16 @@ export function score({ env = process.env, project = null, since, sessions = [],
     const config = configOf(run.repo);
     const all = selected(run.repo);
     if (!all) continue;
-    const due = all.filter((s) => !done.has(key(run, s.name)) && (run.chain === null || sampled(run.chain, (config.scoring.sample * s.samplingRate) / 100)));
+    const due = all.filter((s) => !done.has(key(run, s.name)) && (task !== undefined || run.chain === null || sampled(run.chain, (config.scoring.sample * s.samplingRate) / 100)));
     if (!due.length) continue;
     const c = judgeOf(config.models.judge, run.builder);
     if (!c) throw new Error(`models.${config.models.judge.from ?? 'judge'} names no candidate on claude or codex, the agents a judge runs on`);
     if (only !== undefined && c.agent !== only) continue;
     const transcript = capped(run.transcripts.map((t, i) => `session ${run.sessions[i]}:\n${condense(t)}`).join('\n\n'));
+    if (plan) {
+      plan.push({ job: run.job, scorers: due.map((s) => s.name), tokens: due.reduce((sum, s) => sum + Math.ceil(prompt(s, transcript).length / ESTIMATE), 0) });
+      continue;
+    }
     for (const scorer of due) {
       let graded, tokens;
       try { const answer = judge(c, prompt(scorer, transcript)); tokens = answer.tokens; graded = verdict(answer.text, scorer); } catch (e) { log(`${run.job ?? run.sessions.join(' ')}: ${scorer.name} not graded: ${(e as Error).message.split('\n')[0]}`); continue; }
@@ -336,19 +350,31 @@ export function scoreReport({ env = process.env, since, until, inScope = () => t
   };
 }
 
+// The top folder of the repository of the current folder, for its project files; null outside one.
+function projectHere(): string | null {
+  const git = gitProgram();
+  try { return git ? runGit(git, process.cwd(), ['rev-parse', '--show-toplevel']) : null; } catch { return null; /* no repository here: no project files */ }
+}
+
 function main() {
-  const { values, positionals } = parseArgs({ allowPositionals: true, options: { since: { type: 'string' }, session: { type: 'string', multiple: true }, agent: { type: 'string' }, repo: { type: 'string', multiple: true }, owner: { type: 'string', multiple: true } } });
-  if (positionals[0] === 'report' && positionals.length === 1 && !values.session && values.agent === undefined) {
+  const { values, positionals } = parseArgs({ allowPositionals: true, options: { since: { type: 'string' }, session: { type: 'string', multiple: true }, agent: { type: 'string' }, repo: { type: 'string', multiple: true }, owner: { type: 'string', multiple: true }, task: { type: 'string' }, 'dry-run': { type: 'boolean' } } });
+  if (positionals[0] === 'report' && positionals.length === 1 && !values.session && values.agent === undefined && values.task === undefined && !values['dry-run']) {
     const until = new Date().toISOString();
     return console.log(JSON.stringify(scoreReport({ since: sinceOf(values.since ?? '7d'), until, inScope: scope(values.repo ?? [], values.owner ?? []) }), null, 2));
   }
   if (values.repo || values.owner) throw new Error('--repo and --owner narrow score.mts report only');
   if (values.agent !== undefined && !Object.hasOwn(JUDGE_ARGS, values.agent)) throw new Error(`--agent takes ${Object.keys(JUDGE_ARGS).join(', ')}, the agents a judge runs on`);
-  if (positionals.length) throw new Error('usage: score.mts [--since <time>] [--session <id or transcript file>]... [--agent <agent>] | report [--since <time>] [--repo <owner/repo>]... [--owner <owner>]...');
-  const git = gitProgram();
-  let project: string | null = null;
-  try { if (git) project = runGit(git, process.cwd(), ['rev-parse', '--show-toplevel']); } catch { /* no repository here: no project files */ }
-  const rows = score({ project, ...(values.since === undefined ? {} : { since: sinceOf(values.since) }), sessions: values.session ?? [], ...(values.agent === undefined ? {} : { agent: values.agent }) });
+  const usage = 'usage: score.mts [--since <time>] [--session <id or transcript file>]... [--agent <agent>] | --task <owner/repo#n> [--dry-run] | report [--since <time>] [--repo <owner/repo>]... [--owner <owner>]...';
+  if (positionals.length) throw new Error(usage);
+  if (values.task !== undefined || values['dry-run']) {
+    const [, repo, n] = /^([^#\s]+\/[^#\s]+)#([1-9]\d{0,9})$/.exec(values.task ?? '') ?? [];
+    if (!repo || !n || !REPO_NAME.test(repo) || values.since !== undefined || values.session || values.agent !== undefined) throw new Error(usage);
+    const task = { repo, n: Number(n) };
+    const plan: Planned[] | undefined = values['dry-run'] ? [] : undefined;
+    const rows = score({ project: projectHere(), task, ...(plan ? { plan } : {}) });
+    return console.log(JSON.stringify(plan ? { task: values.task, jobs: plan, tokens: plan.reduce((sum, p) => sum + p.tokens, 0) } : { task: values.task, rows }, null, 2));
+  }
+  const rows = score({ project: projectHere(), ...(values.since === undefined ? {} : { since: sinceOf(values.since) }), sessions: values.session ?? [], ...(values.agent === undefined ? {} : { agent: values.agent }) });
   for (const r of rows) console.log(`${r.job ?? r.sessions.join(' ')}: ${r.scorer} ${r.label} (${r.score}${r.passed ? ', passed' : ''}): ${r.reason}`);
 }
 

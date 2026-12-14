@@ -1592,6 +1592,54 @@ test('cli: scores tokens sums the judge tokens of the window, counts the rows wi
   assert.match(tokens.reasons.kaizen, /CedarLoom\/cedarloom#1485/);
 });
 
+// A machine where acme/app#7 has two ended build jobs with Claude Code transcripts, b1 and b2, and other/x#7 one, o1; the judge
+// switch is on and the one scorer is the user's tiny; a fake claude judge answers good and counts its calls. Returns the setup.
+function scoring(config = { features: { judge: true }, scoring: { scorers: ['tiny'] }, models: { light: [{ agent: 'claude', model: 'sonnet', effort: 'medium' }] } }) {
+  const ctx = setup(JSON.stringify(config));
+  const { home } = ctx;
+  const watcher = join(home, 'state', 'cedarloom', 'watcher');
+  mkdirSync(watcher, { recursive: true });
+  const ended = (repo, issue, job, session) => ({ event: 'ended', at: '2026-01-05T10:00:00.000Z', repo, issue, pr: null, job, kind: 'build', start: '2026-01-05T09:00:00.000Z', exitAt: null, outcome: null, sessionProvider: 'plain', host: 'claude', model: 'm', effort: null, tokens: [], sessions: [session], calls: null });
+  writeFileSync(join(watcher, 'tasks.jsonl'), [ended('acme/app', 7, 'b1', 's1'), ended('acme/app', 7, 'b2', 's2'), ended('other/x', 7, 'o1', 's3')].map((e) => `\n${JSON.stringify(e)}`).join(''));
+  const projects = join(home, 'claude', 'projects', 'p');
+  mkdirSync(projects, { recursive: true });
+  for (const id of ['s1', 's2', 's3']) writeFileSync(join(projects, `${id}.jsonl`), `${JSON.stringify({ type: 'user', message: { role: 'user', content: `Rename the greeting, ${id}.` } })}\n`);
+  mkdirSync(join(home, 'config', 'cedarloom', 'scorers', 'tiny'), { recursive: true });
+  writeFileSync(join(home, 'config', 'cedarloom', 'scorers', 'tiny', 'scorer.md'), '---\nname: tiny\ndescription: "Judges tiny."\nscopeMode: task\nlabels:\n  - value: good\n    score: 1\n  - value: bad\n    score: 0\npassingScore: 0.5\n---\nGrade it.\n');
+  const bin = join(home, 'bin');
+  mkdirSync(bin);
+  writeFileSync(join(bin, 'claude'), `#!${process.execPath}
+require('node:fs').appendFileSync(${JSON.stringify(join(home, 'judged'))}, 'call\\n');
+console.log(JSON.stringify({ result: '{"label": "good", "reason": "Fine."}', usage: { input_tokens: 100, output_tokens: 10, cache_creation_input_tokens: 0 } }));
+`, { mode: 0o755 });
+  return { ...ctx, run: ctx.cli.env({ PATH: `${bin}:${process.env.PATH}` }), calls: () => (existsSync(join(home, 'judged')) ? readFileSync(join(home, 'judged'), 'utf8').split('\n').filter(Boolean).length : 0) };
+}
+
+test('cli: score one task dry run prints the task\'s jobs, their scorers and the estimated tokens, and calls no judge', () => {
+  const { run, calls } = scoring();
+  const out = run('score', 'acme/app#7', '--dry-run', '--json');
+  assert.equal(out.status, 0, out.stderr);
+  assert.deepEqual(JSON.parse(out.stdout), { task: 'acme/app#7', jobs: [{ job: 'b1', scorers: ['tiny'], tokens: 125 }, { job: 'b2', scorers: ['tiny'], tokens: 125 }], tokens: 250 });
+  assert.equal(calls(), 0);
+});
+
+test('cli: score one task grades its jobs once each, and refuses while features.judge is off', () => {
+  const { home, run, calls } = scoring();
+  const first = run('score', 'acme/app#7', '--json');
+  assert.equal(first.status, 0, first.stderr);
+  assert.deepEqual(JSON.parse(first.stdout).rows.map((r) => [r.job, r.scorer, r.label]), [['b1', 'tiny', 'good'], ['b2', 'tiny', 'good']]);
+  const rows = readFileSync(join(home, 'state', 'cedarloom', 'scores.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l).job);
+  assert.deepEqual(rows, ['b1', 'b2']);
+  // Graded already: no judge call, no row.
+  assert.deepEqual(JSON.parse(run('score', 'acme/app#7', '--json').stdout).rows, []);
+  assert.equal(calls(), 2);
+  const off = scoring({ scoring: { scorers: ['tiny'] }, models: { light: [{ agent: 'claude', model: 'sonnet', effort: 'medium' }] } });
+  const refused = off.run('score', 'acme/app#7');
+  assert.equal(refused.status, 1);
+  assert.match(refused.stderr, /features\.judge is off/);
+  assert.equal(off.calls(), 0);
+});
+
 const BASE = 'a'.repeat(40), MERGE = 'd'.repeat(40);
 const pr = (merged, baseRefOid = BASE, repo = 'acme/widget') => ({ title: 'feat(cli): widgets list', merged, mergedAt: merged ? '2026-11-02T00:00:00Z' : null, baseRefOid, mergeCommit: merged ? { oid: MERGE } : null, baseRepository: { nameWithOwner: repo }, changedFiles: 2, files: { nodes: [{ path: 'test/list.test.mjs', changeType: 'ADDED' }, { path: 'src/list.mjs', changeType: 'MODIFIED' }] } });
 const done = (items, size = 'M') => `**Goal:** Widgets.\r\n\r\n**Done when:**\r\n${items.map((i) => `- ${i}`).join('\r\n')}\r\n\r\n**Size:** ${size}\r\n`;
