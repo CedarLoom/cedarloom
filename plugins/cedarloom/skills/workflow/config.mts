@@ -96,7 +96,7 @@ const PROJECT_KEYS = ['$schema', 'priority', 'ownerAsk', 'preGate', ...REPO_KEYS
 const SOURCE_KEYS = [
   ...Object.keys(FEATURES).map((k) => `features.${k}`),
   ...REPO_SETTINGS.filter((k) => !['features', 'readyIssues', 'schedules'].includes(k)),
-  'readyIssues.enabled', 'readyIssues.label', 'schedules.enabled', 'schedules.minRoom', 'schedules.runs',
+  'readyIssues.enabled', 'readyIssues.label', 'schedules.enabled', 'schedules.minRoom', 'schedules.spacing', 'schedules.runs',
   ...USER_ONLY, 'priority', ...Object.keys(MONITOR).map((k) => `monitor.${k}`),
 ];
 // The switches any layer turns off, and the lists that add up over the layers (resolveConfig).
@@ -131,8 +131,10 @@ const READY_LABEL = 'cl:ready';
 // The watcher's scheduled runs and when each starts by default, in machine time. Each run is off until the user or local config
 // switches it on.
 const RUN_TIMES = { maintain: 'Mon 04:00', backlog: 'Thu 04:00' };
-// The usage room in percent a scheduled run needs, and the merges a run's merges trigger counts, by default.
+// The usage room in percent a scheduled run needs, the minutes between two scheduled starts on a machine and the merges a run's merges
+// trigger counts, by default.
 const MIN_ROOM = 30;
+const SPACING = 10;
 const MERGES = 25;
 // A run's time: a weekday (Mon 04:00), every 2 weeks on a weekday (2w Tue 04:00) or a day of the month from 1 to 28 (1st 04:00).
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -215,7 +217,7 @@ type Resolved = {
   ownerAsk: OwnerAsk | null;
   // The repository's watcher limits, null where no repository is named.
   limits: Limits | null;
-  schedules: { enabled: boolean; minRoom: number; runs: Record<keyof typeof RUN_TIMES, ScheduledRun> };
+  schedules: { enabled: boolean; minRoom: number; spacing: number; runs: Record<keyof typeof RUN_TIMES, ScheduledRun> };
   // The judge's sample of finished jobs in percent, and the scorers it runs by name, null for all of them.
   scoring: { sample: number; scorers: string[] | null };
   watch: Watch;
@@ -450,10 +452,11 @@ const ownerOnly = (value: unknown, path: string, inProject: boolean) => (inProje
 // The errors of schedules at path; ignored takes the project config's unknown keys (unknownKeys). A project config's time and merge
 // count are checked against the layers before it on resolving.
 function scheduleErrors(schedules: unknown, path: string, inProject: boolean, ignored?: string[]): string[] {
-  const bad = unknownKeys(schedules, path, ['enabled', 'minRoom', 'runs'], ignored);
+  const bad = unknownKeys(schedules, path, ['enabled', 'minRoom', 'spacing', 'runs'], ignored);
   if (bad.length || !isObject(schedules)) return bad;
-  const found = [...switchErrors(schedules['enabled'], `${path}.enabled`, inProject), ...ownerOnly(schedules['minRoom'], `${path}.minRoom`, inProject)];
+  const found = [...switchErrors(schedules['enabled'], `${path}.enabled`, inProject), ...ownerOnly(schedules['minRoom'], `${path}.minRoom`, inProject), ...ownerOnly(schedules['spacing'], `${path}.spacing`, inProject)];
   if (schedules['minRoom'] !== undefined && !isWhole(schedules['minRoom'], 0, 100)) found.push(`${path}.minRoom: must be a whole number from 0 to 100`);
+  if (schedules['spacing'] !== undefined && !isWhole(schedules['spacing'], 0, 1440)) found.push(`${path}.spacing: must be a whole number from 0 to 1440`);
   const runs = schedules['runs'];
   if (runs === undefined) return found;
   const badRuns = unknownKeys(runs, `${path}.runs`, Object.keys(RUN_TIMES), ignored);
@@ -1179,7 +1182,7 @@ export function resolveConfig({ project = '.', repository, repo, env = process.e
   }
   if (sooner.length && repoFile) throw new Refused(sooner.map((e) => `${repoFile.path}: ${e}`).join('\n'), 'project');
   const readyIssues = { enabled: switched(['readyIssues', 'enabled'], false), label: lastOf(found, ['readyIssues', 'label'], READY_LABEL) };
-  const schedules = { enabled: switched(['schedules', 'enabled'], true), minRoom: lastOf(found, ['schedules', 'minRoom'], MIN_ROOM), runs };
+  const schedules = { enabled: switched(['schedules', 'enabled'], true), minRoom: lastOf(found, ['schedules', 'minRoom'], MIN_ROOM), spacing: lastOf(found, ['schedules', 'spacing'], SPACING), runs };
   const scoring = { sample: lastOf(found, ['scoring', 'sample'], SAMPLE), scorers: lastOf<string[] | null>(found, ['scoring', 'scorers'], null) };
   const features = { ...FEATURES };
   for (const key of Object.keys(FEATURES) as (keyof Features)[]) {
@@ -1444,7 +1447,7 @@ function main() {
   console.log(`readyIssues: ${on(result.readyIssues.enabled)}, label ${shown(result.readyIssues.label)}`);
   console.log(`priority, the project config's: ${result.priority ?? 'none'}`);
   if (result.ownerAsk) console.log(`ownerAsk: ${result.ownerAsk}`);
-  console.log(`schedules: ${on(result.schedules.enabled)}, minRoom ${result.schedules.minRoom}`);
+  console.log(`schedules: ${on(result.schedules.enabled)}, minRoom ${result.schedules.minRoom}, spacing ${result.schedules.spacing}`);
   console.log(`scoring: sample ${result.scoring.sample}%, scorers ${result.scoring.scorers ? list(result.scoring.scorers) : 'all'}`);
   for (const [name, r] of Object.entries(result.schedules.runs)) console.log(`schedules.runs.${name}: ${on(r.enabled)}, time ${on(r.time.on)} ${r.time.at}, merges ${on(r.merges.on)} ${r.merges.count}${r.models ? `, models ${ranked(r.models)}` : ''}`);
   console.log(`watch.cleanupTime: ${result.watch.cleanupTime}`);
