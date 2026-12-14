@@ -261,7 +261,7 @@ test('watcher cleanup: an unlisted job folder goes through the adapter once days
 });
 
 // A Podman in root/bin first on PATH that lists and inspects from the engine.json it returns, and logs each rm, rmi and volume rm
-// to engine.json.<command>; a docker whose service is off.
+// to engine.json.<command>; a docker whose service is off. An image's layers are its layers entry, else its name alone.
 const fakeEngine = (t, root) => {
   const bin = join(root, 'bin');
   mkdirSync(bin);
@@ -269,13 +269,14 @@ const fakeEngine = (t, root) => {
   writeFileSync(join(bin, 'podman'), `#!${process.execPath}
 const { appendFileSync, readFileSync } = require('node:fs');
 const [cmd, ...rest] = process.argv.slice(2);
-const { containers, images, volumes } = JSON.parse(readFileSync(${JSON.stringify(state)}, 'utf8'));
+const { containers, images, volumes, layers = {} } = JSON.parse(readFileSync(${JSON.stringify(state)}, 'utf8'));
 const label = rest.find((a) => a.startsWith('label='))?.slice('label='.length);
-const ancestor = rest.find((a) => a.startsWith('ancestor='))?.slice('ancestor='.length);
 const volume = rest.find((a) => a.startsWith('volume='))?.slice('volume='.length);
-if (cmd === 'ps') console.log(containers.filter((c) => (ancestor ? c.Image === ancestor : volume ? c.Volumes?.includes(volume) : label in c.Config.Labels)).map((c) => c.Id).join('\\n'));
+const listed = containers.filter((c) => rest.includes(c.Id));
+if (cmd === 'ps') console.log(containers.filter((c) => (volume ? c.Volumes?.includes(volume) : label ? label in c.Config.Labels : true)).map((c) => c.Id).join('\\n'));
 else if (cmd === 'volume' && rest[0] === 'ls') console.log(volumes.join('\\n'));
-else if (cmd === 'inspect') console.log(JSON.stringify(containers.filter((c) => rest.includes(c.Id))));
+else if (cmd === 'image' && rest[0] === 'inspect') console.log(rest.slice(3).map((ref) => JSON.stringify(layers[ref] ?? [ref])).join('\\n'));
+else if (cmd === 'inspect') console.log(rest.includes('--format') ? listed.map((c) => c.Image).join('\\n') : JSON.stringify(listed));
 else if (cmd === 'images') console.log(images.join('\\n'));
 else appendFileSync(${JSON.stringify(state)} + '.' + cmd, rest.at(-1) + '\\n');
 `, { mode: 0o755 });
@@ -380,12 +381,18 @@ test('watcher cleanup: an unheld container of a plain job folder (gone, or its w
   for (const kept of ['running', 'young', 'fresh', 'unknown', 'live', 'nested', 'held', 'unread']) assert.ok(out.kept.some((line) => line.startsWith(`podman ${kept} `)), kept);
 });
 
-test('watcher cleanup: on the configured engine, a repository no longer watched loses its shared images and package cache volume unless a container uses them, a watched one keeps its newest image and its volume, and no volume of another name goes', (t) => {
+test('watcher cleanup: on the configured engine, a repository no longer watched loses its shared images and package cache volume unless a container uses them, also through an image built on them, a watched one keeps its newest image and its volume, and no volume of another name goes', (t) => {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'watcher-volumes-')));
   const state = fakeEngine(t, root);
   writeFileSync(state, JSON.stringify({
-    containers: [{ Id: 'user', Image: 'localhost/cedarloom-used-0000abcd:k', Volumes: ['cedarloom-used-0000abcd-packages'], Config: { Labels: {} } }],
-    images: ['localhost/cedarloom-watched-0000abcd:new', 'localhost/cedarloom-watched-0000abcd:old', 'localhost/cedarloom-gone-0000abcd:k', 'localhost/cedarloom-used-0000abcd:k', 'docker.io/library/node:22'],
+    // child runs the dev container CLI's -uid image, which BuildKit built on cedarloom-base: no parent link, only its layers say so;
+    // cedarloom-gone shares its first layer alone.
+    containers: [
+      { Id: 'user', Image: 'localhost/cedarloom-used-0000abcd:k', Volumes: ['cedarloom-used-0000abcd-packages'], Config: { Labels: {} } },
+      { Id: 'child', Image: 'sha256:c1', Config: { Labels: {} } },
+    ],
+    images: ['localhost/cedarloom-watched-0000abcd:new', 'localhost/cedarloom-watched-0000abcd:old', 'localhost/cedarloom-gone-0000abcd:k', 'localhost/cedarloom-used-0000abcd:k', 'localhost/cedarloom-base-0000abcd:k', 'docker.io/library/node:22'],
+    layers: { 'localhost/cedarloom-base-0000abcd:k': ['l1', 'l2'], 'localhost/cedarloom-gone-0000abcd:k': ['l1', 'g2'], 'sha256:c1': ['l1', 'l2', 'l3'] },
     volumes: ['cedarloom-watched-0000abcd-packages', 'cedarloom-gone-0000abcd-packages', 'cedarloom-used-0000abcd-packages', 'myapp-packages'],
   }));
   const logged = (cmd) => (existsSync(`${state}.${cmd}`) ? readFileSync(`${state}.${cmd}`, 'utf8').trim().split('\n') : []);

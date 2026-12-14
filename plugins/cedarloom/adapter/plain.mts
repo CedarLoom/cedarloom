@@ -525,6 +525,29 @@ const builtFor = (labels: Record<string, string>, ours: (folder: string | undefi
   return (repository: string) => compose.includes(repository) || !!vsc?.test(repository);
 };
 
+// The layer chain (RootFS.Layers) of each image of refs, in their order; an image removed since is left out.
+const layersOf = (file: string, refs: string[]) => {
+  let out: string;
+  // An image removed since fails inspect with exit 1, which still prints the others.
+  try { out = engine(file, ['image', 'inspect', '--format', '{{json .RootFS.Layers}}', ...refs]); } catch (e) { out = (e as { stdout?: string }).stdout ?? ''; if (!out.trim()) throw e; }
+  // An image without layers prints null.
+  return out.split('\n').filter(Boolean).map((line) => (JSON.parse(line) as string[] | null) ?? []);
+};
+// The layer chains of the images of the engine's containers, running or not.
+const containerLayers = (file: string) => {
+  const ids = engine(file, ['ps', '-a', '-q', '--no-trunc']).split('\n').filter(Boolean);
+  if (!ids.length) return [];
+  let out: string;
+  try { out = engine(file, ['inspect', '--type', 'container', '--format', '{{.Image}}', ...ids]); } catch (e) { out = (e as { stdout?: string }).stdout ?? ''; if (!out.trim()) throw e; }
+  const images = [...new Set(out.split('\n').filter(Boolean))];
+  return images.length ? layersOf(file, images) : [];
+};
+// Whether a container's image is the image of layers or builds on it: its chain starts with that image's. Docker's ps --filter
+// ancestor= follows only the parent link the classic builder records, so it misses an image BuildKit built FROM it, such as the dev
+// container CLI's -uid image (https://docs.docker.com/reference/cli/docker/container/ls/#ancestor). An image of the same layers and
+// another config counts as used too.
+const usedBy = (used: string[][], layers: string[]) => used.some((chain) => layers.every((layer, i) => chain[i] === layer));
+
 // Removes the containers jobContainers found, a running one stopped first (5 seconds, then SIGKILL), with their anonymous volumes, each
 // followed by the images built for it, so no container goes without its images tried: once it is gone, nothing links them to a job. A
 // container whose engine cannot list its images stays, named as kept; the watcher's daily cleanup retries it only inside a job folder.
@@ -558,19 +581,22 @@ export function removeContainers(found: Containers, shared?: { watched: Set<stri
   // Then, on each engine whose images it read and each engine of shared.engines that is installed, the shared dev container images
   // (devcontainer.mts) and package cache volumes: an image goes once a newer one of its repository, of another key, replaced it, or
   // with shared, once shared.watched does not name its repository; a volume goes once no shared image of its repository is left, or
-  // with shared, once shared.watched does not name it. None goes that a container uses, and the engine refuses one a container uses
-  // too. The images of the newest key of a watched repository stay for the next worker. The engines list images newest first.
+  // with shared, once shared.watched does not name it. No image goes that a container's image is or builds on (usedBy), and no volume
+  // that a container uses, which the engine refuses too. The images of the newest key of a watched repository stay for the next
+  // worker. The engines list images newest first.
   const engines = new Set(listed.keys());
   for (const name of shared?.engines ?? []) { try { engines.add(program(name)); } catch { /* not installed: it holds none */ } }
   const unwatched = (repository: string) => shared !== undefined && !shared.watched.has(repository);
   for (const file of engines) {
     // newest: the key of each repository's newest image; remaining: the repository of each shared image not removed.
     const name = basename(file), newest = new Map<string, string>(), remaining: string[] = [];
-    let names: string[], refs: string[];
+    let names: string[], refs: string[], used: string[][];
     // The images read after the volumes: devcontainer.mts creates a volume after its image, so a volume listed has its image listed.
+    // Then the layers of the containers' images.
     try {
       names = engine(file, ['volume', 'ls', '--format', '{{.Name}}']).split('\n');
       refs = engine(file, ['images', '--format', '{{.Repository}}:{{.Tag}}']).split('\n');
+      used = containerLayers(file);
     } catch (e) { kept.push(`${name} shared images and volumes not read: ${firstLine(e)}`); continue; }
     for (const ref of refs.filter((ref) => ref.replace(/^localhost\//, '').startsWith(IMAGE_PREFIX))) {
       // <repository>:<key>, or <repository>/<service>:<key> for a Compose config: the newest image of a repository names the key whose
@@ -581,7 +607,7 @@ export function removeContainers(found: Containers, shared?: { watched: Set<stri
       if (newest.get(repository) === key) continue;
       if (Date.now() > end) { kept.push(`${name} image ${ref} not removed: no time left`); continue; }
       try {
-        if (engine(file, ['ps', '-a', '-q', '--filter', `ancestor=${ref}`]).trim()) continue;
+        if (usedBy(used, layersOf(file, [ref])[0] ?? [])) continue;
         engine(file, ['rmi', ref]);
         images.push(`${name} ${ref}`);
         remaining.pop();
