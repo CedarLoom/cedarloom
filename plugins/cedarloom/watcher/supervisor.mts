@@ -1,6 +1,7 @@
 // The watcher's supervisor (docs/watcher.md#start-and-stop): runs the watcher as its child and starts it again after an end no stop
 // asked for, with one log line per such end. Only calls that Windows has too: no ps, no process groups and no SIGUSR1.
 import { spawn, type ChildProcess } from 'node:child_process';
+import { parsed } from './log.mts';
 
 const MINUTE = 60_000;
 // The restarts within WINDOW after which the supervisor gives up.
@@ -8,6 +9,27 @@ const LIMIT = 5, WINDOW = 60 * MINUTE;
 
 // A time span as the end lines name it.
 export const took = (ms: number) => { const s = Math.round(ms / 1000); return s < 120 ? `${s} s` : s < 7200 ? `${Math.round(s / 60)} min` : `${(s / 3600).toFixed(1)} h`; };
+
+// What follows an end's cause in its line: how long the run took, then the workers alive and the restart.
+const AFTER = /^(.*) after \d+(?:\.\d)? (?:s|min|h)(?:, .*)?$/;
+
+// The watcher's runs of the 7 days before now in the log text, oldest first: each from its started line to its first end line, its
+// own ended line or the supervisor's watcher ended line, with that end's cause. End and cause are null while it runs (running: the
+// last run), and for a run whose end no line holds (a SIGKILL of both, a power loss), which the window takes as ended at its last line.
+export function runsOf(text: string, now: number, running: boolean) {
+  const runs: { start: string; end: string | null; cause: string | null }[] = [];
+  const last: string[] = [];
+  for (const line of text.split('\n')) {
+    const p = parsed(line);
+    if (p?.text === 'started') runs.push({ start: p.at, end: null, cause: null });
+    const run = runs.at(-1);
+    if (!p || !run) continue;
+    last[runs.length - 1] = p.at;
+    if (run.end === null && (p.key === 'ended' || p.key === 'watcher ended')) Object.assign(run, { end: p.at, cause: AFTER.exec(p.said)?.[1] ?? p.said });
+  }
+  const until = (i: number) => (runs[i]?.end ?? (running && i === runs.length - 1 ? null : last[i])) ?? new Date(now).toISOString();
+  return runs.filter((_, i) => Date.parse(until(i)) >= now - 7 * 24 * 60 * MINUTE);
+}
 
 // Runs file with args and returns stop, which ends the child with SIGTERM and restarts nothing after it, and done, which resolves once
 // the supervisor ends: null on stop, its give-up line after LIMIT restarts within WINDOW. The wait before a restart starts at first

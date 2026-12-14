@@ -31,6 +31,7 @@ test('cli: each command parses to its arguments, and a wrong one is refused', ()
     [['lint'], { name: 'lint', path: process.cwd(), json: false }],
     [['lint', '--json', 'repo'], { name: 'lint', path: resolve('repo'), json: true }],
     [['todo', '--script', 'todo.sh'], { name: 'todo', json: false, script: resolve('todo.sh') }],
+    [['status', '--json'], { name: 'status', json: true }],
     [['logs'], { name: 'logs', follow: false, lines: 50 }],
     [['logs', '-n', '5', '-f'], { name: 'logs', follow: true, lines: 5 }],
     [['logs', '--json', '--level', 'warn'], { name: 'logs json', args: ['--level', 'warn', '-n', '50'] }],
@@ -409,17 +410,21 @@ esac
   assert.ok(!second.stdout.includes('pull/2'), second.stdout);
 });
 
-test('cli: status prints the stored counts while they are fresh, with a gh that fails every call', () => {
+test('cli: status and status --json print the stored counts while they are fresh, with a gh that fails every call', () => {
   const { home, cli } = setup(JSON.stringify({ watch: { repos: { 'o/r': { path: '/tmp/o-r' } } } }));
   const bin = join(home, 'bin');
   mkdirSync(bin);
   writeFileSync(join(bin, 'gh'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
   const counts = join(home, 'state', 'cedarloom', 'watcher', 'status-line.json');
   mkdirSync(dirname(counts), { recursive: true });
-  writeFileSync(counts, JSON.stringify({ at: new Date().toISOString(), running: 2, steps: 7, next: 'o/r#5' }));
+  const stored = { at: new Date().toISOString(), running: 2, steps: 7, next: 'o/r#5' };
+  writeFileSync(counts, JSON.stringify(stored));
   const status = cli.env({ PATH: `${bin}:/usr/bin:/bin` })('status');
   assert.equal(status.status, 0, status.stderr);
   assert.equal(status.stdout.split('\n')[0], 'cedarloom: 2 running, 7 owner steps, next o/r#5');
+  const json = cli.env({ PATH: `${bin}:/usr/bin:/bin` })('status', '--json');
+  assert.equal(json.status, 0, json.stderr);
+  assert.deepEqual(JSON.parse(json.stdout).counts, stored);
 });
 
 test('cli: todo names the unmet ruleset rule and the unresolved review threads of a blocked needs-owner pull request', () => {

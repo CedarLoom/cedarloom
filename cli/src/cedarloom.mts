@@ -43,7 +43,8 @@ const REPORT_USAGE = 'report [24h | 7d | 30d | all] [--since <period or date>] [
 export const USAGE = `usage: cedarloom <command>
 
   start [--debug]                  start the watcher, with --debug at log level debug
-  stop | status                    stop or check the watcher (stop also stops its workers); status also counts running jobs and owner steps and names the next start
+  stop | status [--json]           stop or check the watcher (stop also stops its workers); status also counts running jobs and owner steps and names the next start;
+                                   --json adds when the watcher and its supervisor started and its runs of the last 7 days
   statusline                       that count line for Claude Code's status line, from the counts status last wrote, refreshed in the background every 5 minutes
   logs [-f] [-n <lines>]           the last lines of the watcher's log (50), -f to follow it
   ${LOGS_USAGE}
@@ -102,7 +103,8 @@ export const USAGE = `usage: cedarloom <command>
   --help | --version`;
 
 export type Command =
-  | { name: 'stop' | 'status' | 'statusline' | 'poll' | 'update' | 'config compare' | 'help' | 'version' }
+  | { name: 'stop' | 'statusline' | 'poll' | 'update' | 'config compare' | 'help' | 'version' }
+  | { name: 'status'; json: boolean }
   | { name: 'start'; debug: boolean }
   | { name: 'list'; json: boolean }
   | { name: 'cap'; task: string; value: string }
@@ -152,9 +154,12 @@ export function parse(argv: string[]): Command {
     case 'start':
       if (argv.length > 2 || (second !== undefined && second !== '--debug')) throw new Usage('start [--debug]');
       return { name: 'start', debug: second === '--debug' };
-    case 'stop': case 'status': case 'statusline': case 'poll': case 'update':
+    case 'stop': case 'statusline': case 'poll': case 'update':
       count(1);
       return { name: first };
+    case 'status':
+      if (argv.length > 2 || (second !== undefined && second !== '--json')) throw new Usage('status [--json]');
+      return { name: 'status', json: second === '--json' };
     case 'list':
       if (argv.length > 2 || (second !== undefined && second !== '--json')) throw new Usage('list [--json]');
       return { name: 'list', json: second === '--json' };
@@ -725,8 +730,12 @@ const statusFile = () => join(stateFolder(), 'status-line.json');
 const STATUS_TTL = 5 * 60_000;
 const statusPrint = (args: string[], options: SpawnSyncOptions = {}) => run(process.execPath, [join(pluginFolder(), 'watcher', 'status-line.mts'), ...args], options);
 
-// The count line. Counts with a step that was not read replace no earlier ones, which then show their age.
-function summaryLine() {
+// The counts: when they were read, the jobs list shows running, the owner's open steps and the next start.
+type Counts = { at: string; running: number; steps: number; next: string | null };
+
+// The counts read live, and with print their count line. Counts with a step that was not read replace no earlier ones, which then
+// show their age.
+function liveCounts(print: boolean): Counts {
   const next = startOrder().find((r) => r.held !== null);
   let notRead = 0;
   const steps = openSteps((text) => { notRead += 1; warn(text); });
@@ -735,29 +744,42 @@ function summaryLine() {
   const own = `${file}.${process.pid}`;
   mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
   writeFileSync(own, JSON.stringify(summary));
-  const line = statusPrint([own]);
+  const line = print ? statusPrint([own]) : null;
   if (notRead) rmSync(own);
   else renameSync(own, file);
-  if (line.status !== 0) throw new Error(line.stderr || 'the plugin\'s status line failed');
-  process.stdout.write(line.stdout);
+  if (line && line.status !== 0) throw new Error(line.stderr || 'the plugin\'s status line failed');
+  if (line) process.stdout.write(line.stdout);
+  return summary;
 }
 
-// The stored count line while its counts are younger than STATUS_TTL by their own time, not the file's, which statusline moves when
-// it starts a refresh; false when they are older, missing or not printed.
+// The stored counts while they are younger than STATUS_TTL by their own time, not the file's, which statusline moves when it starts a
+// refresh; null when they are older or missing.
+function storedCounts(): Counts | null {
+  try {
+    const counts = JSON.parse(readFileSync(statusFile(), 'utf8')) as Counts;
+    const age = Date.now() - Date.parse(counts.at);
+    return age >= 0 && age < STATUS_TTL ? counts : null;
+  } catch { return null; }
+}
+
+// The stored count line while its counts are fresh (storedCounts); false when they are not or it is not printed.
 function storedLine(): boolean {
-  let at: number;
-  try { at = Date.parse((JSON.parse(readFileSync(statusFile(), 'utf8')) as { at?: string }).at ?? ''); } catch { return false; }
-  const age = Date.now() - at;
-  if (!(age >= 0 && age < STATUS_TTL)) return false;
+  if (!storedCounts()) return false;
   const line = statusPrint([]);
   if (line.status !== 0) return false;
   process.stdout.write(line.stdout);
   return true;
 }
 
-function status() {
+function status(json: boolean) {
   const s = watcher('status');
-  try { if (!storedLine()) summaryLine(); } catch (e) { warn(`count line: ${(e as Error).message}`); }
+  if (json) {
+    let counts: Counts | null = null;
+    try { counts = storedCounts() ?? liveCounts(false); } catch (e) { warn(`counts: ${(e as Error).message}`); }
+    const host = pluginHost();
+    return console.log(JSON.stringify({ counts, ...s, version: VERSION, plugin: { host, version: installOf(host)?.version ?? null } }, null, 2));
+  }
+  try { if (!storedLine()) liveCounts(true); } catch (e) { warn(`count line: ${(e as Error).message}`); }
   console.log(s['running'] ? `watcher: running, process ${s['pid']}` : 'watcher: not running');
   // Absent before a first start; null after a SIGKILL or a power loss.
   if ('ended' in s) console.log(`last end: ${s['ended'] ?? 'not logged'}`);
@@ -2245,7 +2267,7 @@ async function main(c: Command) {
     case 'version': return console.log(VERSION);
     case 'start': return start(c.debug);
     case 'stop': return stop();
-    case 'status': return status();
+    case 'status': return status(c.json);
     case 'statusline': return statusLine();
     case 'list': return list(c.json);
     case 'cap': return cap(c.task, c.value);

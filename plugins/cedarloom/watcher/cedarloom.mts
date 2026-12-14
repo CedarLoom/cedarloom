@@ -35,7 +35,7 @@ import { ANSWERS, readings, step, type Incident } from './machine.mts';
 import { areasOf, enabledOf, limitsOf, priorityOf, type OwnerAsk, scopeRoom, startInOrder, type Limits, type Priority, type Scope, type Start, type Watch } from './order.mts';
 import { ENTRY, resolve } from './queue.mts';
 import { filesOf, inAreas, paths, pick, priority, PRIORITIES, tier, workerBrief, type Item, type Open } from './ready.mts';
-import { supervise, took } from './supervisor.mts';
+import { runsOf, supervise, took } from './supervisor.mts';
 import { applied, capOf, keysOf, next as nextCap, overrides, parse as parseCaps, VALUE, type Cap, type Caps } from './caps.mts';
 import { CAPS as DEFAULT_CAPS, capsOf, measure as usageOf, NAMES, onOf, type Metric, type Metrics } from './metrics.mts';
 import { closing, read as readTasks, since as sinceOf, tokensOf, type Calls, type Event, type Outcome, type Reason, type Tokens } from './tasks.mts';
@@ -3092,9 +3092,10 @@ const budgetsOf = (after: RateLimits): Budget[] => [{ ...after.core, spent: call
 
 async function run(level: LogLevel) {
   logAt(level);
-  // Its supervisor names itself, and is recorded only while it is still the parent: an orphan's parent is another process.
-  const sup = Number(process.env[SUPERVISOR]);
-  const self: Watcher = { pid: process.pid, started: startTime(process.pid) ?? '', level, ...(sup === process.ppid ? { supervisor: { pid: sup, started: startTime(sup) ?? '' } } : {}) };
+  // Its supervisor names itself and when it started, and is recorded only while it is still the parent: an orphan's parent is another process.
+  const [named = '', supAt = ''] = (process.env[SUPERVISOR] ?? '').split(' ');
+  const sup = Number(named);
+  const self: Watcher = { pid: process.pid, started: startTime(process.pid) ?? '', at: new Date().toISOString(), level, ...(sup === process.ppid ? { supervisor: { pid: sup, started: startTime(sup) ?? '', at: supAt } } : {}) };
   // One line for every end the process sees (all but SIGKILL and a power loss), in the log at every level but off and in watcher.json
   // for `status`.
   let ended = false;
@@ -3147,22 +3148,23 @@ async function run(level: LogLevel) {
   }
 }
 
-// The watcher's process (once it runs) and its supervisor's; level: the log level start gave them; polled: when its last poll ended;
-// ended: the log line of its end, or the supervisor's when it gave up; scopes: each scope's use against its limits after its last poll (scopesNow).
-type Proc = { pid: number; started: string };
+// The watcher's process (once it runs) and its supervisor's, each with its start time as the system gives it (started) and, once the
+// watcher runs, as ISO (at); level: the log level start gave them; polled: when its last poll ended; ended: the log line of its end, or
+// the supervisor's when it gave up; scopes: each scope's use against its limits after its last poll (scopesNow).
+type Proc = { pid: number; started: string; at?: string };
 type Watcher = Partial<Proc> & { level?: LogLevel; polled?: string; ended?: string; supervisor?: Proc; scopes?: Scope[] };
 const isUp = <T extends Partial<Proc>>(p: T | null | undefined): p is T & Proc => p?.pid !== undefined && startTime(p.pid) === p.started;
 // The process a running watcher is stopped through: its supervisor, which also waits to restart it, else, once that was killed, the
 // watcher itself; null when neither runs.
 const lead = (w: Watcher | null): Proc | null => (isUp(w?.supervisor) ? w.supervisor : isUp(w) ? w : null);
-// The variable through which the supervisor names itself to the watcher it starts.
+// The variable through which the supervisor names itself and its start time to the watcher it starts: <pid> <ISO time>.
 const SUPERVISOR = 'CEDARLOOM_SUPERVISOR';
 
 // The supervisor at level, which it passes to the watcher. Its own end and each end of the watcher make an error line, so every level
 // but off logs them.
 async function superviseWatcher(level: LogLevel) {
   logAt(level);
-  process.env[SUPERVISOR] = String(process.pid);
+  process.env[SUPERVISOR] = `${process.pid} ${new Date().toISOString()}`;
   let ended = false;
   const end = (why: string) => {
     if (ended) return;
@@ -3269,12 +3271,21 @@ function stop() {
 }
 
 // Whether the watcher runs, the process `start` started (its supervisor), when its last poll ended, each scope's use against its
-// limits after it and, once it ran, the end line of its last run.
+// limits after it and, once it ran, the end line of its last run; when the running watcher and its supervisor started, and the runs of
+// the last 7 days in the log (runsOf). A log that cannot be read gives no runs, said with why.
 function status() {
   const w = readJson<Watcher | null>(WATCHER, null);
   const ended = w ? w.ended ?? null : undefined;
   const running = lead(w);
-  return { running: running !== null, ...(running ? { pid: running.pid } : {}), ...(ended === undefined || running ? {} : { ended }), polled: w?.polled ?? null, scopes: w?.scopes ?? [], log: join(DIR, 'watcher.log') };
+  const log = join(DIR, 'watcher.log');
+  let text = '';
+  // shortcut: reads the whole log for the runs on each status, 0.2 s with a 3.4 MB log; read its tail from the end once logs grow far past that.
+  try { text = readFileSync(log, 'utf8'); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') console.error(`${log} not read, no runs: ${message(e)}`); }
+  const sup = w?.supervisor;
+  return {
+    running: running !== null, ...(running ? { pid: running.pid } : {}), ...(ended === undefined || running ? {} : { ended }), polled: w?.polled ?? null, scopes: w?.scopes ?? [], log,
+    started: isUp(w) ? w.at ?? null : null, supervisor: isUp(sup) ? { pid: sup.pid, started: sup.at ?? null } : null, runs: runsOf(text, Date.now(), isUp(w)),
+  };
 }
 
 // `logs [--since <t>] [--level <level>] [-n <lines>]`: the log's lines since --since (sinceOf), at --level or above it (debug: all), the
