@@ -153,12 +153,13 @@ The report reads every session transcript of the window and GitHub, so its first
 
 See how long changes take to merge and how often you step in.
 
-![Flow: median hours from claim to merge, your touches per merged change, and pull requests and jobs per day.](/img/screenshots/flow-light.png#gh-light-mode-only)![Flow: median hours from claim to merge, your touches per merged change, and pull requests and jobs per day.](/img/screenshots/flow-dark.png#gh-dark-mode-only)
+![Flow: median hours from claim to merge, your touches per merged change, where the time went by cause, and pull requests and jobs per day.](/img/screenshots/flow-light.png#gh-light-mode-only)![Flow: median hours from claim to merge, your touches per merged change, where the time went by cause, and pull requests and jobs per day.](/img/screenshots/flow-dark.png#gh-dark-mode-only)
 
 From `cedarloom measures` and `tasks`, for the last 7, 30 or 90 days:
 
 - The median hours from claim to pull request, pull request to your first step, that step to merge, and claim to merge.
 - Your touches per merged change.
+- Where task time went, from `waits` of `cedarloom tasks`: a segmented bar of hours by cause (active, queue, owner, CI and usage limit) with a sentence of the totals, hours per UTC day (per week over 90 days) by cause, and the five tasks with the longest waits. An older `cedarloom` without `waits` renders the view without this section.
 - Charts per UTC day, per week over 90 days, from the window's first day with activity: pull requests opened against those merged, and the jobs that ended by kind (build, fix, follow-up and conflict).
 - The days with activity, newest first.
 

@@ -27,6 +27,7 @@ const task: Task = {
   jobs: [],
   score: null,
   shares: { time: {}, tokens: null },
+  waits: null,
 };
 
 // A task of `outcome` that ended `hours` before NOW.

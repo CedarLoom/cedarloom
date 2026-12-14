@@ -1,0 +1,21 @@
+/* The segmented bar of task hours by cause: segments scaled to their share of the total. */
+.flow-bar {
+  display: flex;
+  height: 1rem;
+  overflow: hidden;
+  border: 1px solid var(--cl-control-line);
+  border-radius: var(--cl-radius-sm);
+  background: var(--cl-raised);
+}
+
+.flow-bar > span {
+  height: 100%;
+  min-width: 2px;
+}
+
+.flow-key {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+}

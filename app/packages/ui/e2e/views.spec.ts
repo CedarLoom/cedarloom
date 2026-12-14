@@ -1672,6 +1672,43 @@ test('the Flow view shows the flow tiles and charts of a window, and the refusal
   expect(asked).toEqual(['7d', '30d']);
 });
 
+test('the Flow view shows where task time went when waits are present', async ({ page }) => {
+  const byDay: Record<string, { active: number; queue: number; owner: number; ci: number; limit: number }> = {
+    '2026-12-01': { active: 25.25, queue: 1.5, owner: 5, ci: 0.75, limit: 0.5 },
+    '2026-12-02': { active: 1, queue: 0, owner: 0, ci: 0, limit: 0 },
+  };
+  const waitedFlow = {
+    ...flow,
+    waits: {
+      totals: { active: 26.25, queue: 1.5, owner: 5, ci: 0.75, limit: 0.5 },
+      days: flow.days.map(({ day }) => ({
+        day,
+        hours: byDay[day] ?? { active: 0, queue: 0, owner: 0, ci: 0, limit: 0 },
+      })),
+      longest: [
+        { repo: 'acme/site', issue: 7, pr: 9, wait: 7.75, waits: { queue: 1.5, owner: 5, ci: 0.75, limit: 0.5 } },
+      ],
+    },
+  };
+  await changesWith(page, { 'GET /api/flow': () => [200, waitedFlow] }, '/flow');
+  const panel = page.getByRole('main');
+  const summary = '34 h total: 26.3 h active, 1.5 h queued, 5 h on owner, 0.8 h in CI, 0.5 h on usage limit.';
+  await expect(panel.getByRole('heading', { name: 'Where the time went' })).toBeVisible();
+  await expect(panel.getByRole('img', { name: summary })).toBeVisible();
+  await expect(panel).toContainText(summary);
+  await expectTips(page, panel.getByRole('img', { name: 'Hours per day by cause' }), [
+    '2026-12-01Active25.3 hQueue1.5 hOwner5 hCI0.8 hUsage limit0.5 h',
+    '2026-12-02Active1 hQueue0 hOwner0 hCI0 hUsage limit0 h',
+    '2026-12-03Active0 hQueue0 hOwner0 hCI0 hUsage limit0 h',
+  ]);
+  await expect(panel.getByRole('link', { name: 'acme/site#9' })).toHaveAttribute(
+    'href',
+    'https://github.com/acme/site/pull/9',
+  );
+  await expect(panel.getByRole('table').first().locator('tbody tr')).toHaveText(['acme/site#97.8 h1.5 h5 h0.8 h0.5 h']);
+  await accessibleInBoth(page);
+});
+
 // The recorded output of a cedarloom read of use-cases' fixtures.
 const recordedRead = (name: string): unknown =>
   JSON.parse(readFileSync(new URL(`../../use-cases/src/fixtures/${name}`, import.meta.url), 'utf8'));

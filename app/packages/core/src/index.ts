@@ -65,9 +65,13 @@ export {
   StartQueueResult,
   TaskList,
   TaskRecords,
+  TIME_CAUSES,
+  type TimeCause,
   UsageReading,
   UsageReport,
   UsageResult,
+  WAIT_CAUSES,
+  type WaitCause,
   WatchedRepos,
   WatcherOverview,
   WatcherOverviewResult,
@@ -90,6 +94,7 @@ export { CreateFile, DeleteFile, Hash, PlanOperation, PlanPreview, planHash, Rep
 export { Change, ChangeId, ChangeOperation, ChangeSummary, SettingsEntry } from './change.ts';
 export { isReservedName } from './reserved-name.ts';
 export { type AccountUsage, type UsageMeter, usageMeters, usagePast } from './usage.ts';
+export { flowWaits } from './flow-waits.ts';
 export { type Uptime, uptimeOf } from './watcher-runs.ts';
 export { shellLine } from './shell-line.ts';
 export { failureReason } from './task-reason.ts';

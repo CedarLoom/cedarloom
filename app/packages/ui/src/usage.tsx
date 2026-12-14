@@ -1,5 +1,5 @@
 import type { MeasureWindow } from '@cedarloom/core';
-import { Anchor, Group, SimpleGrid, Stack, Text } from '@mantine/core';
+import { Group, SimpleGrid, Stack, Text } from '@mantine/core';
 import { type ReactNode, useState } from 'react';
 import type { Api } from './api.ts';
 import { chartColor } from './chart-color.ts';
@@ -12,6 +12,7 @@ import { Scoped } from './repo-scope.tsx';
 import { Section } from './section.tsx';
 import { statusText } from './task.tsx';
 import { numberText, percentText, tokensText } from './task-format.ts';
+import { TaskLink } from './task-link.tsx';
 import { Tiles } from './tiles.tsx';
 import { WindowPicker } from './window-picker.tsx';
 
@@ -132,13 +133,6 @@ const Calls = ({ calls }: { calls: readonly Call[] }): ReactNode => {
   );
 };
 
-// A task's pull request or issue on GitHub, or its repository alone.
-const TaskLink = ({ repo, issue, pr }: Task): ReactNode => {
-  const [path, number] = pr === null ? ['issues', issue] : ['pull', pr];
-  if (repo === null || number === null) return repoText(repo);
-  return <Anchor href={`https://github.com/${repo}/${path}/${String(number)}`}>{`${repo}#${String(number)}`}</Anchor>;
-};
-
 const Lowest = ({ tasks }: { tasks: readonly Task[] }): ReactNode => (
   <Section title={text('ui.usage.section', { section: 'lowest' })}>
     <Listing
@@ -149,7 +143,7 @@ const Lowest = ({ tasks }: { tasks: readonly Task[] }): ReactNode => (
         .slice(0, TOP)
         .map((task, index) => [
           String(index),
-          <TaskLink key="task" {...task} />,
+          <TaskLink key="task" repo={task.repo} issue={task.issue} pr={task.pr} fallback={repoText(task.repo)} />,
           task.day,
           statusText(task.outcome),
           numberText(task.score),

@@ -31,6 +31,7 @@ const task: Task = {
   jobs: [],
   score: 90,
   shares: { time: {}, tokens: null },
+  waits: null,
 };
 
 describe('task timeline', () => {

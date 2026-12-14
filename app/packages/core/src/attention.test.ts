@@ -40,6 +40,7 @@ const task = {
   jobs: [],
   score: null,
   shares: { time: {}, tokens: null },
+  waits: null,
 };
 const thresholds = { stalePollMinutes: 10, failedTaskHours: 24, usageNearPoints: 5 };
 // The watcher in one run since two days, and an account well under its lines.

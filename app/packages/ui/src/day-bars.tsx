@@ -80,6 +80,7 @@ export const DayBars = ({
   series: daily,
   stacked,
   weekly,
+  whole = true,
   format = numberText,
 }: {
   label: string;
@@ -87,6 +88,7 @@ export const DayBars = ({
   series: readonly Series[];
   stacked: boolean;
   weekly: boolean;
+  whole?: boolean;
   format?: (count: number) => string;
 }): ReactNode => {
   const { bands, series } = weekly ? weeksOf(days, daily) : { bands: days, series: daily };
@@ -98,7 +100,7 @@ export const DayBars = ({
       label={label}
       legend={series}
       x={{ bands: bands.map((band) => band.slice(5)) }}
-      y={{ ticks: ticks(Math.max(0, ...heights), true), text: format }}
+      y={{ ticks: ticks(Math.max(0, ...heights), whole), text: format }}
       tips={bands.map((band, index) => ({
         title: weekly ? text('ui.chart.week', { week: band }) : band,
         x: index,

@@ -1,5 +1,6 @@
-import { JOB_KINDS, type JobKind, type MeasureWindow } from '@cedarloom/core';
-import { Group, SimpleGrid, Stack, Text } from '@mantine/core';
+import './flow.css';
+import { JOB_KINDS, type JobKind, type MeasureWindow, TIME_CAUSES, type TimeCause, WAIT_CAUSES } from '@cedarloom/core';
+import { Group, SimpleGrid, Stack, Text, Title } from '@mantine/core';
 import { type ReactNode, useState } from 'react';
 import type { Api } from './api.ts';
 import { DayBars } from './day-bars.tsx';
@@ -10,6 +11,7 @@ import { text } from './message.ts';
 import type { components } from './openapi.d.ts';
 import { Section } from './section.tsx';
 import { durationText, numberText } from './task-format.ts';
+import { TaskLink } from './task-link.tsx';
 import { Tiles } from './tiles.tsx';
 import { WindowPicker } from './window-picker.tsx';
 
@@ -28,15 +30,121 @@ const KINDS = {
   conflict: { column: 'conflict', color: 'var(--cl-chart-4)' },
 } as const satisfies Record<JobKind, { column: string; color: string }>;
 
+// Each time cause's color, in the order of TIME_CAUSES.
+const CAUSES = {
+  active: 'var(--cl-chart-1)',
+  queue: 'var(--cl-chart-2)',
+  owner: 'var(--cl-chart-3)',
+  ci: 'var(--cl-chart-4)',
+  limit: 'var(--cl-chart-5)',
+} as const satisfies Record<TimeCause, string>;
+
 type Day = Flow['days'][number];
+type FlowWaits = NonNullable<Flow['waits']>;
 
 // A day's counts in the order of the table's columns after the day.
 const countsOf = ({ opened, merged, jobs }: Day): number[] => [opened, merged, ...JOB_KINDS.map((kind) => jobs[kind])];
 const active = (day: Day): boolean => countsOf(day).some((count) => count > 0);
 const rowOf = (day: Day): [string, ...string[]] => [day.day, day.day, ...countsOf(day).map(String)];
 
-// Hours in milliseconds, null for none.
+// Hours in milliseconds, null for none, and hours formatted with the hour unit.
 const hoursMs = (hours: number | null): number | null => (hours === null ? null : hours * 3_600_000);
+const hoursText = (hours: number): string => text('ui.tasks.duration', { unit: 'hours', amount: numberText(hours) });
+
+// The segmented bar of total task hours by cause, with its legend and totals sentence.
+const WaitsBar = ({ totals }: { totals: FlowWaits['totals'] }): ReactNode => {
+  const total = TIME_CAUSES.reduce((sum, cause) => sum + totals[cause], 0);
+  const summary = text('ui.flow.waits.totals', {
+    total: hoursText(total),
+    active: hoursText(totals.active),
+    queue: hoursText(totals.queue),
+    owner: hoursText(totals.owner),
+    ci: hoursText(totals.ci),
+    limit: hoursText(totals.limit),
+  });
+  return (
+    <Stack gap={4}>
+      <Group gap="md" component="ul" m={0} p={0} style={{ listStyle: 'none' }}>
+        {TIME_CAUSES.map((cause) => (
+          <Group key={cause} gap={6} component="li" wrap="nowrap">
+            <span className="flow-key" style={{ background: CAUSES[cause] }} aria-hidden />
+            <Text size="sm">{text('ui.flow.cause', { cause })}</Text>
+          </Group>
+        ))}
+      </Group>
+      <div className="flow-bar" role="img" aria-label={summary}>
+        {total > 0 &&
+          TIME_CAUSES.map((cause) => {
+            const hours = totals[cause];
+            return hours === 0 ? null : (
+              <span key={cause} style={{ width: `${String((hours / total) * 100)}%`, background: CAUSES[cause] }} />
+            );
+          })}
+      </div>
+      <Text size="sm">{summary}</Text>
+    </Stack>
+  );
+};
+
+// Task hours per UTC day (or per week over 90 days) by cause, from the first day with hours.
+const WaitsDays = ({ days: all, since }: { days: FlowWaits['days']; since: MeasureWindow }): ReactNode => {
+  const first = all.findIndex(({ hours }) => TIME_CAUSES.some((cause) => hours[cause] > 0));
+  const days = first > 0 ? all.slice(first) : all;
+  const weekly = since === '90d';
+  const title = text('ui.flow.section', { section: weekly ? 'waits_weekly' : 'waits_days' });
+  const series = TIME_CAUSES.map((cause) => ({
+    name: text('ui.flow.cause', { cause }),
+    color: CAUSES[cause],
+    counts: days.map(({ hours }) => hours[cause]),
+  }));
+  return (
+    <Stack gap="xs">
+      <Title order={3} size="h5">
+        {title}
+      </Title>
+      <DayBars
+        label={title}
+        days={days.map(({ day }) => day)}
+        series={series}
+        stacked
+        weekly={weekly}
+        whole={false}
+        format={hoursText}
+      />
+    </Stack>
+  );
+};
+
+// The five tasks with the longest total waits and each task's wait hours per cause.
+const LongestWaits = ({ longest }: { longest: FlowWaits['longest'] }): ReactNode => (
+  <Stack gap="xs">
+    <Title order={3} size="h5">
+      {text('ui.flow.section', { section: 'waits_longest' })}
+    </Title>
+    <Listing
+      columns={['task', 'wait', ...WAIT_CAUSES]}
+      numbers={['wait', ...WAIT_CAUSES]}
+      empty={text('ui.empty')}
+      rows={longest.map((row, index) => [
+        String(index),
+        <TaskLink key="task" repo={row.repo} issue={row.issue} pr={row.pr} />,
+        hoursText(row.wait),
+        ...WAIT_CAUSES.map((cause) => (row.waits[cause] === 0 ? '' : hoursText(row.waits[cause]))),
+      ])}
+    />
+  </Stack>
+);
+
+// Where task time went in the window: a segmented bar with a totals sentence, hours per day by cause, and the five longest waits.
+const Waits = ({ waits, since }: { waits: FlowWaits; since: MeasureWindow }): ReactNode => (
+  <Section title={text('ui.flow.section', { section: 'waits' })}>
+    <Stack gap="md">
+      <WaitsBar totals={waits.totals} />
+      <WaitsDays days={waits.days} since={since} />
+      <LongestWaits longest={waits.longest} />
+    </Stack>
+  </Section>
+);
 
 const FlowTiles = ({
   medianHours,
@@ -92,10 +200,11 @@ const Charts = ({ days: all, since }: { days: readonly Day[]; since: MeasureWind
   );
 };
 
-// The tiles of the window, its charts, and a table of each day with a count, newest first.
+// The tiles of the window, its waits breakdown when present, its charts, and a table of each day with a count, newest first.
 const Measured = ({ flow, since }: { flow: Flow; since: MeasureWindow }): ReactNode => (
   <Stack gap="xl">
     <FlowTiles medianHours={flow.medianHours} ownerTouchesPerMerge={flow.ownerTouchesPerMerge} />
+    {flow.waits !== undefined && <Waits waits={flow.waits} since={since} />}
     <Charts days={flow.days} since={since} />
     <Section title={text('ui.flow.section', { section: 'days' })}>
       <Listing

@@ -2534,6 +2534,22 @@
                     }
                   },
                   "required": ["time", "tokens"]
+                },
+                "waits": {
+                  "default": null,
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "queue": { "type": "number", "minimum": 0 },
+                        "owner": { "type": "number", "minimum": 0 },
+                        "ci": { "type": "number", "minimum": 0 },
+                        "limit": { "type": "number", "minimum": 0 }
+                      },
+                      "required": ["queue", "owner", "ci", "limit"]
+                    },
+                    { "type": "null" }
+                  ]
                 }
               },
               "required": [
@@ -3012,6 +3028,22 @@
                     }
                   },
                   "required": ["time", "tokens"]
+                },
+                "waits": {
+                  "default": null,
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "queue": { "type": "number", "minimum": 0 },
+                        "owner": { "type": "number", "minimum": 0 },
+                        "ci": { "type": "number", "minimum": 0 },
+                        "limit": { "type": "number", "minimum": 0 }
+                      },
+                      "required": ["queue", "owner", "ci", "limit"]
+                    },
+                    { "type": "null" }
+                  ]
                 }
               },
               "required": [
@@ -3083,6 +3115,87 @@
               "required": ["day", "opened", "merged", "jobs"],
               "additionalProperties": false
             }
+          },
+          "waits": {
+            "type": "object",
+            "properties": {
+              "totals": {
+                "type": "object",
+                "properties": {
+                  "active": { "type": "number", "minimum": 0 },
+                  "queue": { "type": "number", "minimum": 0 },
+                  "owner": { "type": "number", "minimum": 0 },
+                  "ci": { "type": "number", "minimum": 0 },
+                  "limit": { "type": "number", "minimum": 0 }
+                },
+                "required": ["active", "queue", "owner", "ci", "limit"],
+                "additionalProperties": false
+              },
+              "days": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "day": {
+                      "type": "string",
+                      "format": "date",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                    },
+                    "hours": {
+                      "type": "object",
+                      "properties": {
+                        "active": { "type": "number", "minimum": 0 },
+                        "queue": { "type": "number", "minimum": 0 },
+                        "owner": { "type": "number", "minimum": 0 },
+                        "ci": { "type": "number", "minimum": 0 },
+                        "limit": { "type": "number", "minimum": 0 }
+                      },
+                      "required": ["active", "queue", "owner", "ci", "limit"],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": ["day", "hours"],
+                  "additionalProperties": false
+                }
+              },
+              "longest": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "repo": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}\\/[A-Za-z0-9._-]{1,100}$" },
+                    "issue": {
+                      "anyOf": [
+                        { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
+                        { "type": "null" }
+                      ]
+                    },
+                    "pr": {
+                      "anyOf": [
+                        { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
+                        { "type": "null" }
+                      ]
+                    },
+                    "wait": { "type": "number", "minimum": 0 },
+                    "waits": {
+                      "type": "object",
+                      "properties": {
+                        "queue": { "type": "number", "minimum": 0 },
+                        "owner": { "type": "number", "minimum": 0 },
+                        "ci": { "type": "number", "minimum": 0 },
+                        "limit": { "type": "number", "minimum": 0 }
+                      },
+                      "required": ["queue", "owner", "ci", "limit"],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": ["repo", "issue", "pr", "wait", "waits"],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": ["totals", "days", "longest"],
+            "additionalProperties": false
           },
           "repos": {
             "type": "array",
@@ -6447,6 +6560,23 @@
                   },
                   "required": ["time", "tokens"],
                   "additionalProperties": false
+                },
+                "waits": {
+                  "default": null,
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "queue": { "type": "number", "minimum": 0 },
+                        "owner": { "type": "number", "minimum": 0 },
+                        "ci": { "type": "number", "minimum": 0 },
+                        "limit": { "type": "number", "minimum": 0 }
+                      },
+                      "required": ["queue", "owner", "ci", "limit"],
+                      "additionalProperties": false
+                    },
+                    { "type": "null" }
+                  ]
                 }
               },
               "required": [
@@ -6460,7 +6590,8 @@
                 "counts",
                 "jobs",
                 "score",
-                "shares"
+                "shares",
+                "waits"
               ],
               "additionalProperties": false
             }
@@ -6948,6 +7079,23 @@
                   },
                   "required": ["time", "tokens"],
                   "additionalProperties": false
+                },
+                "waits": {
+                  "default": null,
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "queue": { "type": "number", "minimum": 0 },
+                        "owner": { "type": "number", "minimum": 0 },
+                        "ci": { "type": "number", "minimum": 0 },
+                        "limit": { "type": "number", "minimum": 0 }
+                      },
+                      "required": ["queue", "owner", "ci", "limit"],
+                      "additionalProperties": false
+                    },
+                    { "type": "null" }
+                  ]
                 }
               },
               "required": [
@@ -6961,7 +7109,8 @@
                 "counts",
                 "jobs",
                 "score",
-                "shares"
+                "shares",
+                "waits"
               ],
               "additionalProperties": false
             }
@@ -7021,6 +7170,87 @@
               "required": ["day", "opened", "merged", "jobs"],
               "additionalProperties": false
             }
+          },
+          "waits": {
+            "type": "object",
+            "properties": {
+              "totals": {
+                "type": "object",
+                "properties": {
+                  "active": { "type": "number", "minimum": 0 },
+                  "queue": { "type": "number", "minimum": 0 },
+                  "owner": { "type": "number", "minimum": 0 },
+                  "ci": { "type": "number", "minimum": 0 },
+                  "limit": { "type": "number", "minimum": 0 }
+                },
+                "required": ["active", "queue", "owner", "ci", "limit"],
+                "additionalProperties": false
+              },
+              "days": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "day": {
+                      "type": "string",
+                      "format": "date",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                    },
+                    "hours": {
+                      "type": "object",
+                      "properties": {
+                        "active": { "type": "number", "minimum": 0 },
+                        "queue": { "type": "number", "minimum": 0 },
+                        "owner": { "type": "number", "minimum": 0 },
+                        "ci": { "type": "number", "minimum": 0 },
+                        "limit": { "type": "number", "minimum": 0 }
+                      },
+                      "required": ["active", "queue", "owner", "ci", "limit"],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": ["day", "hours"],
+                  "additionalProperties": false
+                }
+              },
+              "longest": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "repo": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}\\/[A-Za-z0-9._-]{1,100}$" },
+                    "issue": {
+                      "anyOf": [
+                        { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
+                        { "type": "null" }
+                      ]
+                    },
+                    "pr": {
+                      "anyOf": [
+                        { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
+                        { "type": "null" }
+                      ]
+                    },
+                    "wait": { "type": "number", "minimum": 0 },
+                    "waits": {
+                      "type": "object",
+                      "properties": {
+                        "queue": { "type": "number", "minimum": 0 },
+                        "owner": { "type": "number", "minimum": 0 },
+                        "ci": { "type": "number", "minimum": 0 },
+                        "limit": { "type": "number", "minimum": 0 }
+                      },
+                      "required": ["queue", "owner", "ci", "limit"],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": ["repo", "issue", "pr", "wait", "waits"],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": ["totals", "days", "longest"],
+            "additionalProperties": false
           },
           "repos": {
             "type": "array",

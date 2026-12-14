@@ -56,7 +56,8 @@
     "shares": {
       "time": { "queued": 0.048, "claimed": 0.012, "build": 0.405, "ci": 0.095, "review": 0.119, "merge": 0.321 },
       "tokens": { "build": 1 }
-    }
+    },
+    "waits": { "queue": 0.17, "owner": 0, "ci": 0.33, "limit": 0 }
   },
   {
     "repo": "acme/site",
@@ -146,7 +147,8 @@
         "wait": 0.656
       },
       "tokens": { "build": 0.744, "fix": 0.256 }
-    }
+    },
+    "waits": { "queue": 0, "owner": 5, "ci": 0.75, "limit": 0 }
   },
   {
     "repo": "acme/app",
@@ -187,7 +189,8 @@
       }
     ],
     "score": 33,
-    "shares": { "time": { "claimed": 0.017, "build": 0.983 }, "tokens": null }
+    "shares": { "time": { "claimed": 0.017, "build": 0.983 }, "tokens": null },
+    "waits": { "queue": 0, "owner": 0, "ci": 0, "limit": 0 }
   },
   {
     "repo": "acme/site",
@@ -240,7 +243,8 @@
     "shares": {
       "time": { "claimed": 0.006, "build": 0.5, "ci": 0.111, "merge": 0.389 },
       "tokens": { "build": 1 }
-    }
+    },
+    "waits": { "queue": 0, "owner": 0, "ci": 0.33, "limit": 0 }
   },
   {
     "repo": "acme/app",
@@ -312,6 +316,7 @@
     "shares": {
       "time": { "queued": 0.063, "claimed": 0.002, "build": 0.185, "fix": 0.125, "wait": 0.625 },
       "tokens": { "build": 0.765, "fix": 0.235 }
-    }
+    },
+    "waits": { "queue": 0.5, "owner": 0, "ci": 0, "limit": 0 }
   }
 ]

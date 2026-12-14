@@ -19,6 +19,7 @@ import {
   type FeatureStates,
   type Finding,
   type Flow,
+  flowWaits,
   Improvements,
   JobRows,
   LogDocument,
@@ -385,8 +386,8 @@ export const costReport = async (
 
 /**
  * The flow of a window for the scope from `cedarloom measures --json --since <window>`, alone, `--by day` and `--rows`, and
- * from `cedarloom tasks --json`: a pull request opened at its push's end, a job counted on the UTC day of its end; and the
- * repositories of the jobs.
+ * from `cedarloom tasks --json`: a pull request opened at its push's end, a job counted on the UTC day of its end, task
+ * hours by cause and the five longest waits where tasks carry `waits`, and the repositories of the jobs.
  */
 export const flow = async (exec: Exec, window: MeasureWindow, scope: RepoScope): Promise<Opened<Flow>> => {
   const measures = ['measures', '--json', '--since', window];
@@ -422,10 +423,21 @@ export const flow = async (exec: Exec, window: MeasureWindow, scope: RepoScope):
     ownerToMerge: owned(hours.ownerToMerge),
     claimToMerge: merged(hours.claimToMerge),
   };
+  const waits = flowWaits(
+    scoped,
+    byDay.value.map(({ window: span }) => span),
+  );
   const repos = reposOf(rows.value);
   return {
     ok: true,
-    value: { medianHours, ownerTouchesPerMerge: merged(ownerTouchesPerMerge), heldByReason, days, repos },
+    value: {
+      medianHours,
+      ownerTouchesPerMerge: merged(ownerTouchesPerMerge),
+      heldByReason,
+      days,
+      ...(waits === undefined ? {} : { waits }),
+      repos,
+    },
   };
 };
 

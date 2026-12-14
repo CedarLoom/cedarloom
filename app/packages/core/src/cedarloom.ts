@@ -340,6 +340,14 @@ export type QueueMove = z.infer<typeof QueueMove>;
 // Times as toISOString writes them, so they order as text.
 const Span = z.object({ start: z.iso.datetime(), end: z.iso.datetime().nullable() });
 const Ended = z.object({ start: z.iso.datetime(), end: z.iso.datetime() });
+// A task's waits by cause in hours, as cedarloom tasks --json prints them; an older cedarloom prints none.
+const WAIT_FIELDS = {
+  queue: z.number().nonnegative(),
+  owner: z.number().nonnegative(),
+  ci: z.number().nonnegative(),
+  limit: z.number().nonnegative(),
+};
+const TaskWaits = z.object(WAIT_FIELDS);
 
 /**
  * `cedarloom tasks --json`: the watcher's task records, from queue or claim to merge, each with its phases, its follow-up
@@ -390,6 +398,8 @@ export const TaskRecords = z.array(
       time: z.record(z.string(), z.number()),
       tokens: z.record(z.string(), z.number()).nullable(),
     }),
+    // An older cedarloom prints no waits key.
+    waits: TaskWaits.nullable().default(null),
   }),
 );
 export type TaskRecords = z.infer<typeof TaskRecords>;
@@ -444,10 +454,37 @@ const JobCounts = z.strictObject({ build: z.int(), fix: z.int(), 'follow-up': z.
 export const JOB_KINDS = JobCounts.keyof().options;
 export type JobKind = (typeof JOB_KINDS)[number];
 
+// Wait hours by cause, in the order Flow lists them.
+const WaitHours = z.strictObject(WAIT_FIELDS);
+/** The wait causes a task's waits carry, in display order. */
+export const WAIT_CAUSES = WaitHours.keyof().options;
+export type WaitCause = (typeof WAIT_CAUSES)[number];
+
+// Hours of task time by cause: active work, then each wait cause.
+const TimeByCause = z.strictObject({ active: z.number().nonnegative(), ...WaitHours.shape });
+/** The causes the Flow view splits task hours into, in display order. */
+export const TIME_CAUSES = TimeByCause.keyof().options;
+export type TimeCause = (typeof TIME_CAUSES)[number];
+
+// Where task time went in the window: total hours by cause, hours per UTC day by cause, and the five tasks with the longest waits.
+const FlowWaits = z.strictObject({
+  totals: TimeByCause,
+  days: z.array(z.strictObject({ day: z.iso.date(), hours: TimeByCause })),
+  longest: z.array(
+    z.strictObject({
+      repo: RepoName,
+      issue: z.int().positive().nullable(),
+      pr: z.int().positive().nullable(),
+      wait: z.number().nonnegative(),
+      waits: WaitHours,
+    }),
+  ),
+});
+
 /**
  * The flow of a window: the median hours and owner touches per merged change, each null without a change it rests on,
- * the held starts by the class of their reason, and per UTC day the pull requests opened and merged and the jobs that
- * ended, by kind.
+ * the held starts by the class of their reason, per UTC day the pull requests opened and merged and the jobs that
+ * ended, by kind, and, where `cedarloom tasks --json` carries `waits`, hours by cause and the five longest waits.
  */
 export const Flow = z.strictObject({
   medianHours: z.strictObject({
@@ -459,6 +496,7 @@ export const Flow = z.strictObject({
   ownerTouchesPerMerge: z.number().nullable(),
   heldByReason: z.record(z.string(), z.int()),
   days: z.array(z.strictObject({ day: z.iso.date(), opened: z.int(), merged: z.int(), jobs: JobCounts })),
+  waits: FlowWaits.optional(),
   // The repositories of the jobs that ended in the window, in the scope or not, each once: the filter offers them.
   repos: z.array(RepoName),
 });

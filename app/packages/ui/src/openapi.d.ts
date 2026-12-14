@@ -3753,6 +3753,13 @@ export interface components {
             [key: string]: number;
           } | null;
         };
+        /** @default null */
+        waits: {
+          queue: number;
+          owner: number;
+          ci: number;
+          limit: number;
+        } | null;
       }[];
     };
     CostReportInput: {
@@ -3885,6 +3892,13 @@ export interface components {
             [key: string]: number;
           } | null;
         };
+        /** @default null */
+        waits: {
+          queue: number;
+          owner: number;
+          ci: number;
+          limit: number;
+        } | null;
       }[];
       repos: string[];
     };
@@ -3911,6 +3925,38 @@ export interface components {
           conflict: number;
         };
       }[];
+      waits?: {
+        totals: {
+          active: number;
+          queue: number;
+          owner: number;
+          ci: number;
+          limit: number;
+        };
+        days: {
+          /** Format: date */
+          day: string;
+          hours: {
+            active: number;
+            queue: number;
+            owner: number;
+            ci: number;
+            limit: number;
+          };
+        }[];
+        longest: {
+          repo: string;
+          issue: number | null;
+          pr: number | null;
+          wait: number;
+          waits: {
+            queue: number;
+            owner: number;
+            ci: number;
+            limit: number;
+          };
+        }[];
+      };
       repos: string[];
     };
     RubricScoresInput: {
@@ -5779,6 +5825,13 @@ export interface components {
             [key: string]: number;
           } | null;
         };
+        /** @default null */
+        waits: {
+          queue: number;
+          owner: number;
+          ci: number;
+          limit: number;
+        } | null;
       }[];
     };
     CostReport: {
@@ -5911,6 +5964,13 @@ export interface components {
             [key: string]: number;
           } | null;
         };
+        /** @default null */
+        waits: {
+          queue: number;
+          owner: number;
+          ci: number;
+          limit: number;
+        } | null;
       }[];
       repos: string[];
     };
@@ -5937,6 +5997,38 @@ export interface components {
           conflict: number;
         };
       }[];
+      waits?: {
+        totals: {
+          active: number;
+          queue: number;
+          owner: number;
+          ci: number;
+          limit: number;
+        };
+        days: {
+          /** Format: date */
+          day: string;
+          hours: {
+            active: number;
+            queue: number;
+            owner: number;
+            ci: number;
+            limit: number;
+          };
+        }[];
+        longest: {
+          repo: string;
+          issue: number | null;
+          pr: number | null;
+          wait: number;
+          waits: {
+            queue: number;
+            owner: number;
+            ci: number;
+            limit: number;
+          };
+        }[];
+      };
       repos: string[];
     };
     RubricScores: {

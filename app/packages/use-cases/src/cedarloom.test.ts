@@ -1,5 +1,12 @@
 import { readFileSync } from 'node:fs';
-import { type AttentionReads, attentionItems, ConfigThresholds, uptimeOf, usageMeters } from '@cedarloom/core';
+import {
+  type AttentionReads,
+  attentionItems,
+  ConfigThresholds,
+  TaskRecords,
+  uptimeOf,
+  usageMeters,
+} from '@cedarloom/core';
 import { describe, expect, it } from 'vitest';
 import {
   agentSetup,
@@ -696,14 +703,18 @@ const dayOf = (since: string, until: string) => ({
 });
 const byDay = BOUNDS.slice(1).map((until, index) => dayOf(BOUNDS[index] ?? '', until));
 
-const flowOf = (total = recorded('measures.json'), scope: { repos: string[]; owners: string[] } = EVERY) => {
+const flowOf = (
+  total = recorded('measures.json'),
+  scope: { repos: string[]; owners: string[] } = EVERY,
+  tasks = recorded('tasks.json'),
+) => {
   const since = 'cedarloom measures --json --since 7d';
   const flags = scope.repos.map((repo) => ` --repo ${repo}`).join('');
   const { exec } = fake({
     [`${since}${flags}`]: printed(total),
     [`${since} --by day${flags}`]: printed(JSON.stringify(byDay)),
     [`${since} --rows`]: printed(recorded('measures-rows.json')),
-    'cedarloom tasks --json': printed(recorded('tasks.json')),
+    'cedarloom tasks --json': printed(tasks),
   });
   return flow(exec, '7d', scope);
 };
@@ -754,6 +765,70 @@ describe('the flow of cedarloom measures and tasks', () => {
       [0, 0, 0],
     ]);
     expect(read.ok && read.value.repos).toEqual(['acme/site', 'acme/app']);
+  });
+});
+
+const parsedTasks = (): TaskRecords => TaskRecords.parse(JSON.parse(recorded('tasks.json')));
+
+const waitedTasks = (): TaskRecords => {
+  const [base] = parsedTasks();
+  if (base === undefined) throw new Error('missing fixture task');
+  const waited = (
+    issue: number,
+    start: string,
+    end: string,
+    waits: { queue: number; owner: number; ci: number; limit: number },
+  ) => ({ ...base, repo: 'acme/app', issue, pr: issue + 100, outcome: 'merged', start, end, waits });
+  return [
+    waited(1, '2026-11-30T08:00:00.000Z', '2026-11-30T10:00:00.000Z', { queue: 0.5, owner: 0, ci: 0.25, limit: 0 }),
+    waited(2, '2026-11-30T08:00:00.000Z', '2026-11-30T16:00:00.000Z', { queue: 2, owner: 3, ci: 0.5, limit: 1 }),
+    waited(3, '2026-12-01T08:00:00.000Z', '2026-12-01T10:00:00.000Z', { queue: 1, owner: 1.5, ci: 0.5, limit: 0 }),
+    waited(4, '2026-12-01T08:00:00.000Z', '2026-12-01T14:00:00.000Z', { queue: 0, owner: 4, ci: 0.5, limit: 0 }),
+    waited(5, '2026-12-02T08:00:00.000Z', '2026-12-02T11:00:00.000Z', { queue: 1.25, owner: 0, ci: 0.25, limit: 0.5 }),
+    waited(6, '2026-12-02T08:00:00.000Z', '2026-12-02T20:00:00.000Z', { queue: 6, owner: 2, ci: 1, limit: 0 }),
+  ];
+};
+
+describe('the waits of flow', () => {
+  it('flow waits: fixture tasks give the hardcoded hours per cause, per day and longest waits, none without waits', async () => {
+    const read = await flowOf();
+    const zero = { active: 0, queue: 0, owner: 0, ci: 0, limit: 0 };
+    expect(read.ok && read.value.waits).toEqual({
+      totals: { active: 26.25, queue: 0, owner: 5, ci: 0.75, limit: 0 },
+      days: [
+        { day: '2026-11-26', hours: zero },
+        { day: '2026-11-27', hours: zero },
+        { day: '2026-11-28', hours: zero },
+        { day: '2026-11-29', hours: zero },
+        { day: '2026-11-30', hours: zero },
+        { day: '2026-12-01', hours: { active: 25.25, queue: 0, owner: 5, ci: 0.75, limit: 0 } },
+        { day: '2026-12-02', hours: { active: 1, queue: 0, owner: 0, ci: 0, limit: 0 } },
+        { day: '2026-12-03', hours: zero },
+      ],
+      longest: [{ repo: 'acme/site', issue: 7, pr: 9, wait: 5.75, waits: { queue: 0, owner: 5, ci: 0.75, limit: 0 } }],
+    });
+    // Older cedarloom without waits omits the waits section.
+    const withoutWaits = parsedTasks().map(({ waits: _waits, ...rest }) => rest);
+    const legacy = await flowOf(recorded('measures.json'), EVERY, JSON.stringify(withoutWaits));
+    expect(legacy.ok && legacy.value.waits).toBeUndefined();
+  });
+
+  it('flow waits: keeps only the five longest waits and clamps active hours at zero when waits overlap', async () => {
+    const ranked = await flowOf(recorded('measures.json'), EVERY, JSON.stringify(waitedTasks()));
+    expect(ranked.ok && ranked.value.waits?.totals).toEqual({
+      active: 8.25,
+      queue: 10.75,
+      owner: 10.5,
+      ci: 3,
+      limit: 1.5,
+    });
+    expect(ranked.ok && ranked.value.waits?.longest.map(({ issue, wait }) => [issue, wait])).toEqual([
+      [6, 9],
+      [2, 6.5],
+      [4, 4.5],
+      [3, 3],
+      [5, 2],
+    ]);
   });
 });
 

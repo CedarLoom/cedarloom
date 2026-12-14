@@ -354,6 +354,11 @@
           "errors": ["Fehler"],
           "sightings": ["Gesehen"],
           "count": ["Anzahl"],
+          "wait": ["Wartezeit"],
+          "queue": ["Warteschlange"],
+          "owner": ["Wartet auf Sie"],
+          "ci": ["CI"],
+          "limit": ["Nutzungslimit"],
           "other": [["column"]]
         }
       ]
@@ -535,6 +540,20 @@
       ["count", "plural", { "one": ["#", " Eintrag"], "other": ["#", " Einträge"] }]
     ],
     "ui.findings": ["Befunde"],
+    "ui.flow.cause": [
+      [
+        "cause",
+        "select",
+        {
+          "active": ["Aktiv"],
+          "queue": ["Warteschlange"],
+          "owner": ["Wartet auf Sie"],
+          "ci": ["CI"],
+          "limit": ["Nutzungslimit"],
+          "other": [["cause"]]
+        }
+      ]
+    ],
     "ui.flow.from": ["Ab ", ["day"], ", dem ersten Tag des Zeitraums mit Aktivität."],
     "ui.flow.section": [
       [
@@ -542,6 +561,10 @@
         "select",
         {
           "tiles": ["Je gemergter Änderung"],
+          "waits": ["Wohin die Zeit ging"],
+          "waits_days": ["Stunden je Tag nach Ursache"],
+          "waits_weekly": ["Stunden je Woche nach Ursache"],
+          "waits_longest": ["Die fünf Aufgaben mit den längsten Wartezeiten"],
           "pulls": ["Pull Requests je Tag"],
           "jobs": ["Jobs je Tag nach Art"],
           "pulls_weekly": ["Pull Requests je Woche"],
@@ -564,6 +587,20 @@
           "other": [["tile"]]
         }
       ]
+    ],
+    "ui.flow.waits.totals": [
+      ["total"],
+      " gesamt: ",
+      ["active"],
+      " aktiv, ",
+      ["queue"],
+      " in der Warteschlange, ",
+      ["owner"],
+      " auf Sie wartend, ",
+      ["ci"],
+      " in CI, ",
+      ["limit"],
+      " am Nutzungslimit."
     ],
     "ui.health.cap": [
       [

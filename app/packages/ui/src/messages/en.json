@@ -342,6 +342,11 @@
           "errors": ["Errors"],
           "sightings": ["Seen"],
           "count": ["Count"],
+          "wait": ["Wait"],
+          "queue": ["Queue"],
+          "owner": ["Owner"],
+          "ci": ["CI"],
+          "limit": ["Usage limit"],
           "other": [["column"]]
         }
       ]
@@ -514,6 +519,20 @@
       ["count", "plural", { "one": ["#", " item"], "other": ["#", " items"] }]
     ],
     "ui.findings": ["Findings"],
+    "ui.flow.cause": [
+      [
+        "cause",
+        "select",
+        {
+          "active": ["Active"],
+          "queue": ["Queue"],
+          "owner": ["Owner"],
+          "ci": ["CI"],
+          "limit": ["Usage limit"],
+          "other": [["cause"]]
+        }
+      ]
+    ],
     "ui.flow.from": ["From ", ["day"], ", the first day of the window with activity."],
     "ui.flow.section": [
       [
@@ -521,6 +540,10 @@
         "select",
         {
           "tiles": ["Per merged change"],
+          "waits": ["Where the time went"],
+          "waits_days": ["Hours per day by cause"],
+          "waits_weekly": ["Hours per week by cause"],
+          "waits_longest": ["Five tasks with the longest waits"],
           "pulls": ["Pull requests per day"],
           "jobs": ["Jobs per day by kind"],
           "pulls_weekly": ["Pull requests per week"],
@@ -543,6 +566,20 @@
           "other": [["tile"]]
         }
       ]
+    ],
+    "ui.flow.waits.totals": [
+      ["total"],
+      " total: ",
+      ["active"],
+      " active, ",
+      ["queue"],
+      " queued, ",
+      ["owner"],
+      " on owner, ",
+      ["ci"],
+      " in CI, ",
+      ["limit"],
+      " on usage limit."
     ],
     "ui.health.cap": [
       [

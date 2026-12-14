@@ -4,6 +4,7 @@ import {
   DoctorResult,
   FeatureStates,
   Flow,
+  flowWaits,
   LogRead,
   OwnerStepsResult,
   Change,
@@ -407,6 +408,16 @@ const sharesOf = (phases: Phases, start: string, end: string, jobs: Job[]): Task
   return { time, tokens };
 };
 
+const spanHours = (spans: (Open | null)[]): number =>
+  Math.round(
+    (spans.reduce(
+      (sum, span) => (span === null || span.end === null ? sum : sum + (Date.parse(span.end) - Date.parse(span.start))),
+      0,
+    ) /
+      (60 * MINUTE)) *
+      100,
+  ) / 100;
+
 const taskOf = (story: Story): Task => {
   const phases = phasesOf(story);
   const last = [phases.merge, ...phases.owner, ...phases.fix, ...phases.ci, phases.push, phases.build].find(
@@ -433,6 +444,12 @@ const taskOf = (story: Story): Task => {
     })),
     score: story.score,
     shares: sharesOf(phases, story.start, end ?? NOW.toISOString(), story.jobs),
+    waits: {
+      queue: spanHours([phases.queued]),
+      owner: spanHours(phases.owner),
+      ci: spanHours(phases.ci),
+      limit: story.repo === TIDE && story.issue === 101 ? 1.5 : 0,
+    },
   };
 };
 
@@ -502,6 +519,13 @@ const flow = {
       conflict: jobsOn(day, 'conflict'),
     },
   })),
+  waits: flowWaits(
+    tasks,
+    DAYS.map((day) => ({
+      since: `${day}T00:00:00.000Z`,
+      until: iso(Date.parse(`${day}T00:00:00.000Z`) + 24 * 60 * MINUTE),
+    })),
+  ),
   repos: [...new Set(rows.map(({ repo }) => repo))],
 };
 

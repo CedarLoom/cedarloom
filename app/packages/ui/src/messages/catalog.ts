@@ -104,9 +104,11 @@ export const MESSAGE_IDS = [
   'ui.filter.shown',
   'ui.filter.unknown',
   'ui.findings',
+  'ui.flow.cause',
   'ui.flow.from',
   'ui.flow.section',
   'ui.flow.tile',
+  'ui.flow.waits.totals',
   'ui.health.cap',
   'ui.health.checks',
   'ui.health.folded',
@@ -335,9 +337,11 @@ export interface MessagePlaceholders {
   'ui.filter.shown': 'kept' | 'names' | 'total';
   'ui.filter.unknown': 'count';
   'ui.findings': never;
+  'ui.flow.cause': 'cause';
   'ui.flow.from': 'day';
   'ui.flow.section': 'section';
   'ui.flow.tile': 'tile';
+  'ui.flow.waits.totals': 'active' | 'ci' | 'limit' | 'owner' | 'queue' | 'total';
   'ui.health.cap': 'cap' | 'used';
   'ui.health.checks': 'failed' | 'warned';
   'ui.health.folded': 'count';
