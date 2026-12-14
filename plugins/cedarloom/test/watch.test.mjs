@@ -216,6 +216,35 @@ test('watch: only trusted text after the baseline asks for changes, and only it 
   assert.equal(decide(pr(), ctx({ texts, sessionEnd: '2026-12-01T11:00:00Z' })).action, 'merge');
 });
 
+// CodeRabbit's markers: an inline comment's head and a review body's badge.
+const tagged = (severity) => `**<picture><img alt=""></picture> ${severity}** · **Functional Correctness**\n\n**Typo in the heading.**`;
+const badge = (severity) => `**Actionable comments posted: 1**\n\n<img width="72" height="16" alt="${severity}" src="https://example.com/${severity.toLowerCase()}.svg" />`;
+const minorText = say('rabbit[bot]', 'NONE', tagged('Minor'), '2026-12-01T10:00:00Z', 'review comment');
+
+test('watch: a minor bot text starts no follow-up, rides along in one CI red or bot threads start and waits for the merge', () => {
+  const nitpick = say('rabbit[bot]', 'NONE', badge('Minor'), '2026-12-01T10:01:00Z', 'review', 'COMMENTED');
+  const both = [minorText, nitpick];
+  const merged = decide(pr(), ctx({ texts: both }));
+  assert.deepEqual([merged.action, merged.minor], ['merge', both]);
+  const followed = decide(pr(red), ctx({ texts: both }));
+  assert.deepEqual([followed.action, followed.reasons, followed.texts], ['follow-up', ['CI red: checks'], both]);
+  const thread = { id: 'PRRT_1', bot: true, author: 'rabbit[bot]', path: 'src/a.ts', url: 'https://github.com/o/r/pull/7#discussion_r1', body: 'handle null' };
+  const threads = decide(pr({ mergeStateStatus: 'BLOCKED', reviewDecision: '' }), ctx({ texts: both, threads: () => [thread] }));
+  assert.deepEqual([threads.action, threads.texts], ['follow-up', both]);
+  // A Major or Critical tag, an untagged finding, the bare word Minor, a change request or a person's Minor text counts as before.
+  for (const text of [
+    say('rabbit[bot]', 'NONE', `${badge('Minor')}\n${badge('Major')}`, '2026-12-01T10:02:00Z', 'review', 'COMMENTED'),
+    say('rabbit[bot]', 'NONE', tagged('Critical'), '2026-12-01T10:02:00Z', 'review comment'),
+    say('rabbit[bot]', 'NONE', 'handle null', '2026-12-01T10:02:00Z', 'review comment'),
+    say('rabbit[bot]', 'NONE', 'semver.Minor must bump: Minor', '2026-12-01T10:02:00Z', 'review comment'),
+    say('rabbit[bot]', 'NONE', tagged('Minor'), '2026-12-01T10:02:00Z', 'review', 'CHANGES_REQUESTED'),
+    say('collab', 'COLLABORATOR', tagged('Minor'), '2026-12-01T10:02:00Z', 'review comment'),
+  ]) {
+    const d = decide(pr(), ctx({ texts: [minorText, text] }));
+    assert.deepEqual([d.action, d.reasons, d.texts], ['follow-up', ['1 trusted review text(s) asking for changes'], [minorText, text]], text.body);
+  }
+});
+
 test('watch: a blocked pull request with an unsigned commit on a base that requires signatures gets a counted re-sign follow-up, within the cap', () => {
   const blocked = pr({ mergeStateStatus: 'BLOCKED', reviewDecision: '' });
   const d = decide(blocked, ctx({ unsigned: () => true }));
@@ -469,6 +498,8 @@ test('watch: a run that lost a runner is rerun in place of a worker, a code fail
   assert.deepEqual(infraReruns([lost, { ...failFast, id: 8 }]), []);
   assert.deepEqual(infraReruns([{ ...lost, run_attempt: 2 }]), []);
   assert.deepEqual(reruns({ ...d, reasons: [...d.reasons, 'unsigned commits'] }, [lost]), []);
+  // A rerun would count as the follow-up that answered the minor bot text it carries.
+  assert.deepEqual(reruns({ ...d, texts: [minorText] }, [lost]), []);
   assert.deepEqual(reruns({ ...d, failed: ['mac', 'checks', 'lint'] }, [lost]), []);
   // A code failure in another run of the head keeps the worker; a startup failure counts under its run's name.
   assert.deepEqual(reruns(d, [lost, { ...failFast, id: 8 }]), []);

@@ -12,7 +12,7 @@ const dir = join(root, 'state', 'cedarloom', 'watcher');
 mkdirSync(dir, { recursive: true });
 mkdirSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom'), { recursive: true });
 // One worker at most, which a running worker elsewhere takes, so a conflict follow-up that is due logs that it is held.
-writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, watch: { repos: { 'o/a': { path: join(root, 'a') } } } }));
+writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, merge: true, trustedAuthors: ['coderabbitai[bot]'], watch: { repos: { 'o/a': { path: join(root, 'a') } } } }));
 
 // o/a's origin, git@github.com:o/a.git, is the bare repository o/a.git under root, through an ssh command of the global git config that
 // runs git's command there. main and feat/7-x change different files since their fork, and so do main and feat/9-x; main and feat/8-x
@@ -50,7 +50,7 @@ git(join(root, 'a'), 'init', '--quiet');
 git(join(root, 'a'), 'remote', 'add', 'origin', 'git@github.com:o/a.git');
 
 // gh: pull request #7 of o/r is green and clean at the head in head.txt, and merged once a merge ran; o/a's open pull requests are
-// those in the file prs. Each call's arguments are logged on one line, and its input, if any, on the next (only shell builtins and git: PATH holds bin and git's folder).
+// those in the file prs, and the inline comments of #10 of o/a are the lines of the file comments. Each call's arguments are logged on one line, and its input, if any, on the next (only shell builtins and git: PATH holds bin and git's folder).
 const bin = join(root, 'bin');
 mkdirSync(bin);
 const calls = join(root, 'gh.log');
@@ -66,6 +66,8 @@ const baseFile = join(root, 'base');
 writeFileSync(baseFile, MAIN);
 const NO_LINKS = '{"truncated":false,"links":[]}';
 writeFileSync(treeFile, NO_LINKS);
+const comments = join(root, 'comments');
+writeFileSync(comments, '');
 writeFileSync(join(bin, 'gh'), `#!/bin/sh
 input=''
 while IFS= read -r line || [ -n "$line" ]; do input="$input $line"; done
@@ -93,6 +95,7 @@ case "$*" in
   "api repos/o/a/commits/"*) echo 2026-12-08T00:00:00Z ;;
   "api repos/o/a --jq"*) echo '{"type":"User","id":1}' ;;
   "api repos/o/a/pulls/"*"/requested_reviewers --jq"*) echo '{"users":[],"teams":[]}' ;;
+  "api -i repos/o/a/pulls/10/comments?"*) printf 'HTTP/2.0 200 OK\\n\\n1\\n'; while IFS= read -r line || [ -n "$line" ]; do printf '%s\\n' "$line"; done < '${comments}' ;;
   *) ;;
 esac
 `, { mode: 0o755 });
@@ -287,4 +290,16 @@ test('watcher merge: a base that moved after the poll read it holds the pull req
   const { lines, gh } = gate([10], { files: '[{"filename":"a.txt","status":"modified","additions":1,"patch":"@@ -1 +1 @@\\n-1\\n+2"}]', base: 'f'.repeat(40) });
   assert.ok(lines.includes('o/a#10: not merged: main moved to fffffff since this poll read it, judged on the next poll'), lines.join('\n'));
   assert.deepEqual(gh.filter((c) => c.startsWith('pr merge')), []);
+});
+
+test('watcher merge: a minor bot text at merge is listed in the merge comment', () => {
+  // #10 of o/a carries one inline review bot comment tagged Minor.
+  writeFileSync(comments, `${JSON.stringify({ author: 'coderabbitai[bot]', association: 'NONE', body: '**<picture><img alt=""></picture> Minor** · **Functional Correctness**\n\n**Typo in the heading.**', at: '2026-12-09T00:00:00Z', url: 'https://github.com/o/a/pull/10#discussion_r1' })}\n`);
+  let result;
+  try { result = gate([10], { files: '[{"filename":"a.txt","status":"modified","additions":1,"patch":"@@ -1 +1 @@\\n-1\\n+2"}]' }); } finally { writeFileSync(comments, ''); }
+  const { lines, gh } = result;
+  assert.ok(lines.some((l) => l.startsWith('o/a#10: merged ')), lines.join('\n'));
+  const posted = gh.findIndex((c) => c === 'pr comment 10 -R o/a --body-file -');
+  assert.ok(posted > gh.findIndex((c) => c.startsWith('pr merge 10 -R o/a --squash')), gh.join('\n'));
+  assert.ok(gh[posted + 1].includes('https://github.com/o/a/pull/10#discussion_r1'), gh[posted + 1]);
 });

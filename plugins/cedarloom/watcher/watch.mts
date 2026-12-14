@@ -88,7 +88,8 @@ export type Pr = {
   author: { login: string } | null;
 };
 // An issue comment, a review or a review (inline) comment, as the REST API gives it; author null for a deleted account.
-export type Text = { kind: 'comment' | 'review' | 'review comment'; author: string | null; association: string; body: string; at: string; state?: string };
+// url: its page on GitHub.
+export type Text = { kind: 'comment' | 'review' | 'review comment'; author: string | null; association: string; body: string; at: string; state?: string; url: string };
 // writes(login): write access to the repository (precheck.mjs writers); trustedAuthors: the config's list.
 export type Trust = { writes: (login: string | undefined) => boolean; trustedAuthors: string[] };
 // An unresolved review thread by its opening comment (threads.mts list): id, the node the worker resolves; comment, the opening
@@ -102,7 +103,7 @@ export type Decision =
   | { action: 'skip' | 'wait' | 'needs-owner' | 'lift'; reason: string; comment?: string }
   | { action: 'resolve'; reason: string; comment: string; threads: string[] }
   | ({ action: 'follow-up' } & FollowUp)
-  | { action: 'merge'; reason: string };
+  | { action: 'merge'; reason: string; minor: Text[] };
 
 // The trust of a text's author, as the bots decide it (precheck.mjs trusts): 'person' for the repository owner or a member or
 // collaborator with write access, even when also listed; else 'listed' for a trustedAuthors login (review bots go there); else null.
@@ -132,6 +133,21 @@ export function requests(texts: Text[], trust: Trust, baseline: number, followed
     if (t.kind === 'review') return t.state === 'CHANGES_REQUESTED' || (t.state === 'COMMENTED' && t.body.trim() !== '');
     return t.body.trim() !== '';
   });
+}
+
+// CodeRabbit's Minor and Nitpick markers: a badge (alt="Minor"), an inline comment's head (</picture> Minor**), an emphasized tag after
+// an emoji (_<emoji> Nitpick_) and a review body's Nitpick section. The word major or critical anywhere, in any case, makes a text count.
+const MINOR_TAG = /alt="(?:Minor|Nitpick|nitpick)"|<\/picture>\s*(?:Minor|Nitpick|nitpick)\*\*|_[^\w\s_]+ (?:Minor|Nitpick|nitpick)_|(?:Nitpick|nitpick) comments \(\d+\)/;
+const MAJOR_TAG = /(?<![A-Za-z])(?:major|critical)(?![A-Za-z])/i;
+// The review bot texts among requested that start no follow-up: a trustedAuthors-only login's text, other than a change request, tagged
+// Minor or Nitpick and never Major or Critical. They ride along in the next follow-up another reason starts, else the merge comment lists them.
+const minorTexts = (requested: Text[], trust: Trust) =>
+  requested.filter((t) => trustOf(t, trust) === 'listed' && t.state !== 'CHANGES_REQUESTED' && MINOR_TAG.test(t.body) && !MAJOR_TAG.test(t.body));
+
+// The comment on a pull request the watcher merged with minor review bot text that no follow-up answered (minorTexts), or null.
+export function mergeComment(minor: Text[]): string | null {
+  if (!minor.length) return null;
+  return [`CedarLoom merged this pull request with ${minor.length} review bot text(s) tagged only Minor or Nitpick, which start no follow-up and no follow-up answered. Check them yourself:`, '', ...minor.map((t) => `- ${t.kind} by ${t.author}, ${t.at}: ${t.url}`)].join('\n');
 }
 
 // The times needs-owner was last added to and removed from a pull request (its issue events), or null.
@@ -440,6 +456,9 @@ export function decide(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boo
   const baseline = Math.max(...(answered.length ? answered : merged ? [] : [Date.parse(c.headDate)]), session);
   const requested = requests(c.texts, c.trust, baseline, answered.length > 0);
   const asked = answer.length ? c.texts.filter((t) => requested.includes(t) || answer.includes(t)) : requested;
+  // Minor review bot text starts nothing itself, but goes to the follow-up another reason starts (asked).
+  const minor = minorTexts(requested, c.trust);
+  const pressing = asked.filter((t) => !minor.includes(t));
   const checks = checkStates(pr.statusCheckRollup);
   // A cancelled check has nothing to fix, but the watcher reruns its run once (infrastructure).
   // Sorted, so a count comment names the same checks in the same order on every head.
@@ -452,7 +471,7 @@ export function decide(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boo
     ...(failed.length ? [`CI red: ${failed.join(', ')}`] : []),
     ...(unsigned ? [UNSIGNED] : []),
     ...(pr.mergeable === 'CONFLICTING' ? [`a merge conflict with ${pr.baseRefName}`] : []),
-    ...(answer.length ? ['a reply to its question'] : asked.length ? [`${asked.length} trusted review text(s) asking for changes`] : []),
+    ...(answer.length ? ['a reply to its question'] : pressing.length ? [`${pressing.length} trusted review text(s) asking for changes`] : []),
   ];
   const paused = { action: 'wait', reason: `${PAUSED}, no follow-up for ${reasons.join('; ')}` } as const;
   // A conflict rides along in a counted follow-up; alone, or past the cap, it gets a conflict follow-up.
@@ -461,7 +480,7 @@ export function decide(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boo
     // started on. New trusted text (a change request, a reply to a question) and a cap the owner set again go on; so does a head that
     // a conflict follow-up made since.
     const last = counts.at(-1);
-    const [, head] = (!asked.length && !raised && last?.body.match(STARTED)) || [];
+    const [, head] = (!pressing.length && !raised && last?.body.match(STARTED)) || [];
     const merged = conflicts.some((t) => Date.parse(t.at) > Date.parse(counts.at(-2)?.at ?? ''));
     // shortcut: only a cancelled check counts as outside the code, so the caller can rerun it; a lost runner's failure counts as the
     // same failure. Pass the head's runs to decide once that sends too many pull requests to the owner.
@@ -518,7 +537,8 @@ export function decide(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boo
     if (answered) return { action: 'resolve', reason: `${left}, each answered by a follow-up: resolved by ownerAsk ${ask}`, threads: threads.map((t) => t.id), comment: `${ANSWERED} ${pr.headRefOid}: ${left}, and a follow-up answered each with a fix or a reason. By \`ownerAsk\` ${ask}, CedarLoom takes the default and resolves them now in place of asking you; the pull request merges by its usual rules once green. To look first, add \`${NEEDS_OWNER}\`; a thread still open at this head, as after a failed resolve, or reopened goes to you.\n\n${threads.map((t) => `- ${t.url}`).join('\n')}` };
     if (left) return owner ? hold(`${waits}: ${left}`) : { action: 'needs-owner', reason: left, comment: `${THREADS_LEFT} ${pr.headRefOid}: ${left}. ${STOP} CedarLoom removes \`${NEEDS_OWNER}\` once no review thread is open, the checks are green and the head has moved.` };
     if (c.paused) return { action: 'wait', reason: `${PAUSED}, no follow-up for ${threads.length} unresolved ${onHead}` };
-    return { action: 'follow-up', n: counted.length + 1, head: pr.headRefOid, reasons: [`${threads.length} unresolved ${onHead}`], failed: [], texts: [], threads };
+    // Counted, so it answers the minor review bot text too.
+    return { action: 'follow-up', n: counted.length + 1, head: pr.headRefOid, reasons: [`${threads.length} unresolved ${onHead}`], failed: [], texts: minor, threads };
   }
   if (lifts) {
     // Threads read above found none.
@@ -538,7 +558,7 @@ export function decide(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boo
   const adopted = c.adoptedRed === pr.number && redAuthor(pr, c.self, c.codeOwners);
   const fix = red && (workerFix || adopted);
   if (red && !fix) return { action: 'wait', reason: `${c.defaultBranch} is red at ${c.defaultHead?.oid.slice(0, 7)}, only its fix merges` };
-  return { action: 'merge', reason: fix ? `CI green, the fix of red ${c.defaultBranch}` : 'CI green' };
+  return { action: 'merge', reason: fix ? `CI green, the fix of red ${c.defaultBranch}` : 'CI green', minor };
 }
 
 // The files that keep a pull request from merging: the built-in sensitive paths and names of policy.mjs (container and lefthook
@@ -605,13 +625,14 @@ export function infraReruns(runs: WorkflowRun[]): WorkflowRun[] {
   return runs.length > 0 && runs.every((r) => r.run_attempt === 1 && infrastructure(r)) ? runs : [];
 }
 
-// The runs the watcher reruns once in place of a follow-up worker, or none: CI red is the follow-up's only reason, each run that
-// did not pass is one of infraReruns, and each failed check is a job of them that did not pass.
+// The runs the watcher reruns once in place of a follow-up worker, or none: CI red is the follow-up's only reason, it carries no text
+// (minor review bot text a rerun would count as answered), each run that did not pass is one of infraReruns, and each failed check is
+// a job of them that did not pass.
 export function reruns(d: FollowUp, runs: WorkflowRun[]): WorkflowRun[] {
   const infra = infraReruns(runs);
   // A run that never started its jobs (a startup failure) reports its check under the run's name.
   const jobs = new Set(infra.flatMap((r) => r.jobs.length ? r.jobs.filter((j) => !['success', 'skipped', 'neutral'].includes(j.conclusion ?? '')).map((j) => j.name) : [r.name]));
-  return d.reasons.length === 1 && d.failed.length > 0 && d.failed.every((name) => jobs.has(name)) ? infra : [];
+  return d.reasons.length === 1 && !d.texts.length && d.failed.length > 0 && d.failed.every((name) => jobs.has(name)) ? infra : [];
 }
 
 const LOG_LINES = 60;
