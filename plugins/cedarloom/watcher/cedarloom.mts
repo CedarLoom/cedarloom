@@ -630,6 +630,20 @@ function startFollowUp(repo: string, clone: string, pr: Pr, d: Extract<Decision,
   try { countJob(job, poll.jobs); } catch (e) { log(`${repo}#${pr.number}: count comment not posted yet: ${message(e)}`, 'warn'); }
 }
 
+// Whether pr's head holds tip, the base's tip a merge judges. A head behind it was green only against an older base, and GitHub's test
+// merge may stay at that older base for hours: the watcher merges the base in first (mergeBase) and merges once the new head is green.
+function holdsTip(clone: string, pr: Pr, tip: string): boolean {
+  if (!BRANCH.test(pr.baseRefName) || !BRANCH.test(pr.headRefName)) throw new Error('a branch has no plain name');
+  const git = hookFreeGit(clone);
+  git('fetch', '--quiet', 'origin', `+refs/heads/${pr.baseRefName}:refs/remotes/origin/${pr.baseRefName}`, `+refs/heads/${pr.headRefName}:refs/remotes/origin/${pr.headRefName}`);
+  // Exit 1: not an ancestor; any other failure throws.
+  try { git('merge-base', '--is-ancestor', tip, pr.headRefOid); } catch (e) {
+    if ((e as { status?: number }).status === 1) return false;
+    throw e;
+  }
+  return true;
+}
+
 // Merges origin's base into pr's head in the clone, with no working tree, and pushes the merge commit, signed where the base's rules
 // require it. Returns the pushed commit, or null on a conflict, which a conflict follow-up's worker resolves.
 function mergeBase(clone: string, pr: Pr, signed: boolean): string | null {
@@ -1527,23 +1541,31 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
         const tip = baseTipOf(repo, base);
         // The poll judged the default branch's state (red or not) and its config at defaultHead: a base that moved since waits.
         if (tip !== defaultHead?.oid) throw new Error(`not merged: ${base} moved to ${tip.slice(0, 7)} since this poll read it, judged on the next poll`);
-        const landed = landedFiles(repo, pr, tip);
-        const links = typeof landed === 'string' ? landed : baseLinks(repo, tip);
-        const files = typeof links === 'string' ? links : landed;
-        // A renamed file counts by both its paths.
-        const sensitive = typeof files === 'string' ? [files] : sensitiveFiles(files.flatMap((f) => f.previous_filename === undefined ? [f.filename] : [f.previous_filename, f.filename]), cfg.sensitivePaths, typeof links === 'string' ? [] : links);
-        const weakened = typeof files === 'string' || sensitive.length ? [] : weakenedTests(files);
-        if (sensitive.length) {
-          ownerTakes(pr);
-          line = `not merged, labelled ${NEEDS_OWNER}: ${typeof files === 'string' ? files : `sensitive paths ${sensitive.join(', ')}`}`;
-        } else if (weakened.length) {
-          ownerTakes(pr);
-          line = `not merged, labelled ${NEEDS_OWNER}: weakened tests ${weakened.join(', ')}`;
+        // A head behind the tip gets it merged in and merges on a later poll, once green; a conflict waits for GitHub to report it.
+        // shortcut: GitHub reports such a conflict only once it makes a new test merge; start the conflict follow-up here if one waits long.
+        const pushed = holdsTip(clone(), pr, tip) ? undefined : mergeBase(clone(), pr, signs(pr.baseRefName));
+        if (pushed !== undefined) {
+          line = pushed === null ? `wait: ${base} moved to ${tip.slice(0, 7)}, and merging it in conflicts: the conflict follow-up takes it once GitHub reports it`
+            : `wait: ${base} moved to ${tip.slice(0, 7)}, merged it in as ${pushed.slice(0, 7)}, merges once that head is green`;
         } else {
-          // Set first: a merge can land and the read after it fail.
-          merged = true;
-          line = merge(repo, pr.number, pr.headRefOid, base);
-          if (line.startsWith('merged ')) scoped.mine = scoped.mine.filter((p) => p !== pr);
+          const landed = landedFiles(repo, pr, tip);
+          const links = typeof landed === 'string' ? landed : baseLinks(repo, tip);
+          const files = typeof links === 'string' ? links : landed;
+          // A renamed file counts by both its paths.
+          const sensitive = typeof files === 'string' ? [files] : sensitiveFiles(files.flatMap((f) => f.previous_filename === undefined ? [f.filename] : [f.previous_filename, f.filename]), cfg.sensitivePaths, typeof links === 'string' ? [] : links);
+          const weakened = typeof files === 'string' || sensitive.length ? [] : weakenedTests(files);
+          if (sensitive.length) {
+            ownerTakes(pr);
+            line = `not merged, labelled ${NEEDS_OWNER}: ${typeof files === 'string' ? files : `sensitive paths ${sensitive.join(', ')}`}`;
+          } else if (weakened.length) {
+            ownerTakes(pr);
+            line = `not merged, labelled ${NEEDS_OWNER}: weakened tests ${weakened.join(', ')}`;
+          } else {
+            // Set first: a merge can land and the read after it fail.
+            merged = true;
+            line = merge(repo, pr.number, pr.headRefOid, base);
+            if (line.startsWith('merged ')) scoped.mine = scoped.mine.filter((p) => p !== pr);
+          }
         }
       }
       if (wait) poll.green.set(at, wait.green);
