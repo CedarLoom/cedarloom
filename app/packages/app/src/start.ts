@@ -41,14 +41,12 @@ export interface AppIo extends SessionSource {
   required: string;
   /** The package's version, which --version prints. */
   version: string;
-  /** Opens a file in its default program: the redirect page in the browser, the usage report. */
+  /** Opens a file in its default program: the redirect page in the browser. */
   open: (path: string) => void;
   /** Runs the cedarloom and gh commands in a folder. */
   exec: (cwd: string) => Exec;
-  /** The paths of CedarLoom's usage report and bench runs, whether a path exists, and a file's text. */
-  report: string;
+  /** The path of CedarLoom's bench runs, and a file's text. */
   bench: string;
-  exists: (path: string) => boolean;
   read: (path: string) => Promise<string>;
   platform: NodeJS.Platform;
   stdout: (text: string) => void;
@@ -189,11 +187,8 @@ export const closed = (io: Pick<AppIo, 'argv' | 'stderr' | 'env'>, closing: Prom
 // What the watcher and bench routes act on: the commands run in the project folder, and CedarLoom's files.
 const machineOf = (io: AppIo, cwd: string): Machine => ({
   exec: io.exec(cwd),
-  report: io.report,
   bench: io.bench,
-  exists: io.exists,
   read: io.read,
-  open: io.open,
   now: io.now,
   version: io.version,
 });

@@ -16,6 +16,7 @@ import {
 import {
   Bot,
   ChartColumn,
+  ChartPie,
   Coins,
   FlaskConical,
   Gauge,
@@ -48,6 +49,7 @@ const VIEWS = [
   { to: '/changes', view: 'changes', group: 'work', filtered: true, icon: <History size={16} aria-hidden /> },
   { to: '/tasks', view: 'tasks', group: 'work', filtered: true, icon: <Gauge size={16} aria-hidden /> },
   { to: '/cost', view: 'cost', group: 'work', filtered: true, icon: <Coins size={16} aria-hidden /> },
+  { to: '/usage', view: 'usage', group: 'work', filtered: true, icon: <ChartPie size={16} aria-hidden /> },
   { to: '/flow', view: 'flow', group: 'work', filtered: true, icon: <ChartColumn size={16} aria-hidden /> },
   { to: '/bench', view: 'bench', group: 'work', filtered: true, icon: <FlaskConical size={16} aria-hidden /> },
   { to: '/steps', view: 'steps', group: 'work', filtered: true, icon: <ListTodo size={16} aria-hidden /> },
@@ -320,6 +322,11 @@ const routeTree = root.addChildren([
   createRoute({ getParentRoute: () => root, path: '/cost' }).lazy(() =>
     import('./cost.tsx').then(({ Cost }) =>
       createLazyRoute('/cost')({ component: () => <Cost client={useClient()} /> }),
+    ),
+  ),
+  createRoute({ getParentRoute: () => root, path: '/usage' }).lazy(() =>
+    import('./usage.tsx').then(({ UsageView }) =>
+      createLazyRoute('/usage')({ component: () => <UsageView client={useClient()} /> }),
     ),
   ),
   createRoute({ getParentRoute: () => root, path: '/flow' }).lazy(() =>

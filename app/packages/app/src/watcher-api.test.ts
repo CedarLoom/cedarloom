@@ -5,7 +5,6 @@ import { Session } from './session.ts';
 import type { Machine } from './watcher-api.ts';
 
 const HOST = '127.0.0.1:0';
-const REPORT = '/state/cedarloom/report.html';
 const BENCH = '/state/cedarloom/bench.jsonl';
 
 // A server on `machine` with an exchanged session: cookie secret-1, CSRF value secret-2, which `headers` carry; it logs to `log`.
@@ -24,14 +23,17 @@ const withSession = async (machine: Machine, log: (text: string) => void) => {
 const nextOf = <T>(answer: T | T[]): T | undefined => (Array.isArray(answer) ? answer.shift() : answer);
 
 // A server whose cedarloom answers each command line from `answers` (a text: its stdout, with exit code 1 when empty; null: not
-// installed; a promise: once it settles; a list: its texts in turn) and whose files hold `files`. `ran` and `opened` record the command lines run and the files opened, `logged` what the server logs; `later` moves its clock on.
+// installed; a promise: once it settles; a list: its texts in turn) and whose files hold `files`. `ran` records the command lines run, `logged` what the server logs; `later` moves its clock on.
 const served = async (
   answers: Record<string, string | string[] | Promise<string> | Executed | null>,
-  report = false,
   files: Record<string, string> = {},
 ) => {
+  const read = async (path: string) => {
+    const text = files[path];
+    if (text === undefined) throw Object.assign(new Error(`no ${path}`), { code: 'ENOENT' });
+    return text;
+  };
   const ran: string[] = [];
-  const opened: string[] = [];
   const exec: Exec = async (command, args) => {
     const line = [command, ...args].join(' ');
     ran.push(line);
@@ -39,23 +41,8 @@ const served = async (
     if (answer === null || typeof answer === 'object') return answer;
     return { exitCode: answer === '' ? 1 : 0, stdout: answer, stderr: '' };
   };
-  const read = async (path: string) => {
-    const text = files[path];
-    if (text === undefined) throw Object.assign(new Error(`no ${path}`), { code: 'ENOENT' });
-    return text;
-  };
-  const open = (path: string) => void opened.push(path);
   let time = 0;
-  const machine = {
-    exec,
-    report: REPORT,
-    bench: BENCH,
-    exists: () => report,
-    read,
-    open,
-    now: () => time,
-    version: '0.9.0',
-  };
+  const machine = { exec, bench: BENCH, read, now: () => time, version: '0.9.0' };
   const logged: string[] = [];
   const { app, headers } = await withSession(machine, (text) => void logged.push(text));
   const send = async (method: 'GET' | 'POST', url: string, payload?: object) => {
@@ -75,7 +62,7 @@ const served = async (
   const later = (ms: number) => {
     time += ms;
   };
-  return { send, post, get, ran, opened, logged, later };
+  return { send, post, get, ran, logged, later };
 };
 
 const DOCTOR = 'cedarloom doctor --json';
@@ -667,16 +654,17 @@ describe('the queue move', () => {
 });
 
 describe('the usage report', () => {
-  it('opens the report', async () => {
-    const { send, opened } = await served({}, true);
-    expect(await send('POST', '/api/report')).toEqual([200, { path: REPORT }]);
-    expect(opened).toEqual([REPORT]);
-  });
-
-  it('answers 404 while there is no report', async () => {
-    const { send, opened } = await served({});
-    expect(await send('POST', '/api/report')).toEqual([404, { code: 'report.missing', params: { path: REPORT } }]);
-    expect(opened).toEqual([]);
+  it('reads the window cedarloom report covers, and answers it again at once while a fresh read runs', async () => {
+    const data = { scan: { since: null, usage: [], tokens: [] }, mishaps: { causes: [] }, tasks: [], held: [] };
+    const line = 'cedarloom report --json --since 30d';
+    const answers: Record<string, string | Promise<string>> = { [line]: JSON.stringify(data) };
+    const { get, ran, later } = await served(answers);
+    const none = { sessions: [], tokens: [], calls: [], tasks: [], held: [], mishaps: [] };
+    expect(await get('/api/report?since=30d')).toEqual([200, none, undefined, undefined]);
+    answers[line] = new Promise<string>(() => undefined);
+    later(61_000);
+    expect(await get('/api/report?since=30d')).toEqual([200, none, '61', undefined]);
+    expect(ran).toEqual([line, line]);
   });
 });
 
@@ -697,7 +685,7 @@ describe('the bench routes', () => {
       tokens,
       wallMs: 60_000,
     };
-    const { send } = await served({}, false, { [BENCH]: `\n${JSON.stringify(run)}` });
+    const { send } = await served({}, { [BENCH]: `\n${JSON.stringify(run)}` });
     expect(await send('GET', '/api/bench')).toEqual([200, { runs: [{ ...run, repo: 'acme/site' }] }]);
   });
 

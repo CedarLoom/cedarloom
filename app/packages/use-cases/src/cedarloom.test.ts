@@ -13,6 +13,7 @@ import {
   needsOwner,
   ownerSteps,
   queueMove,
+  report,
   rubricScores,
   setupChecks,
   startQueue,
@@ -278,6 +279,34 @@ describe('the refusals', () => {
       ok: false,
       refusal: { code: 'command.failed', params: { command: 'cedarloom config compare', exitCode: 1, message: null } },
     });
+  });
+});
+
+describe('the usage report of cedarloom report --json', () => {
+  it('sums sessions, tokens and calls per repository, keeps the tasks of the window and counts the mishaps seen in it', async () => {
+    const { exec, ran } = fake({ 'cedarloom report --json --since 7d': printed(recorded('report.json')) });
+    expect(await report(exec, '7d')).toEqual({
+      ok: true,
+      value: {
+        sessions: [
+          { repo: 'acme/site', sessions: 2 },
+          { repo: null, sessions: 1 },
+        ],
+        tokens: [
+          { repo: 'acme/site', day: '2026-12-08', model: 'opus', tokens: 137 },
+          { repo: null, day: '2026-12-09', model: 'gpt-6', tokens: 55 },
+        ],
+        calls: [
+          { repo: 'acme/site', kind: 'tool', name: 'Bash', host: 'claude', count: 8, errors: 1 },
+          { repo: 'acme/site', kind: 'skill', name: 'daily', host: 'claude', count: 1, errors: 0 },
+          { repo: null, kind: 'tool', name: 'Read', host: 'codex', count: 2, errors: 0 },
+        ],
+        tasks: [{ repo: 'acme/site', day: '2026-12-08', outcome: 'merged', score: 64.5, issue: 7, pr: 9 }],
+        held: [{ reason: 'cap', count: 2 }],
+        mishaps: [{ cause: 'flaky-test', kind: 'failure', status: 'accepted', seen: 2 }],
+      },
+    });
+    expect(ran).toEqual(['cedarloom report --json --since 7d']);
   });
 });
 

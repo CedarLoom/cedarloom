@@ -25,6 +25,7 @@ import {
   QueueMove,
   type Refusal,
   RepoName,
+  Report,
   RubricScores,
   SetupChecks,
   StartQueueResult,
@@ -55,6 +56,7 @@ import {
   type Opened,
   ownerSteps,
   queueMove,
+  report,
   rubricScores,
   setupChecks,
   startQueue,
@@ -72,18 +74,13 @@ import { z } from 'zod';
 import { ERRORS } from './api.ts';
 import { type Kept, lastAnswer } from './last-answer.ts';
 
-/** What the watcher routes act on: the cedarloom and gh commands, CedarLoom's usage report and its opener, and its bench runs. */
+/** What the watcher routes act on: the cedarloom and gh commands and CedarLoom's bench runs. */
 export interface Machine {
   exec: Exec;
-  /** The path of the usage report, which may not exist. */
-  report: string;
   /** The path of bench.jsonl, which may not exist. */
   bench: string;
-  exists: (path: string) => boolean;
   /** A file's text. */
   read: (path: string) => Promise<string>;
-  /** Opens a file in its default program. */
-  open: (path: string) => void;
   /** A monotonic clock in milliseconds, for the age of a remembered answer. */
   now: () => number;
   /** This app's version, which a refusal of a command's output shape names. */
@@ -99,7 +96,7 @@ const BODIES = {
   repos: WatchedRepos.meta({ id: 'WatchedRepos' }),
   output: CommandOutput.meta({ id: 'CommandOutput' }),
   repo: z.strictObject({ repo: RepoName }).meta({ id: 'WatchedRepo' }),
-  report: z.strictObject({ path: z.string() }).meta({ id: 'ReportOpened' }),
+  report: Report.meta({ id: 'Report' }),
   overview: WatcherOverviewResult.meta({ id: 'WatcherOverview' }),
   queue: StartQueueResult.meta({ id: 'StartQueue' }),
   setup: SetupChecks.meta({ id: 'SetupChecks' }),
@@ -126,7 +123,6 @@ const BODIES = {
 const STATUS: Partial<Record<Code, number>> = {
   'api.internal': 500,
   'command.missing': 503,
-  'report.missing': 404,
   'config.refused': 409,
   'config.scope': 409,
 };
@@ -198,15 +194,20 @@ const usageRoutes = (app: FastifyInstance, { exec, version }: Machine): void => 
   routes.get('/api/watcher/runs', read(BODIES.runs), async (_req, reply) => answer(reply, await watcherRuns(exec)));
 };
 
+// A read of a window as ?since=7d: only these values reach the command line.
+const windowRead = <T extends z.ZodType>(body: T) => ({
+  schema: { querystring: z.strictObject({ since: MeasureWindow }), response: { 200: body, ...ERRORS } },
+});
+
 // A scope of one value arrives as a string, of several as an array.
 const scopeOf = ({ repo, owner }: MeasureScope): { repos: string[]; owners: string[] } => ({
   repos: repo === undefined ? [] : [repo].flat(),
   owners: owner === undefined ? [] : [owner].flat(),
 });
 
-// GET /api/cost and /api/flow: the measures of a window for a scope.
-const measureRoutes = (app: FastifyInstance, { exec, version }: Machine): void => {
-  const { answer } = replies(version);
+// GET /api/cost and /api/flow: the measures of a window for a scope. GET /api/report: the usage report's data of a window.
+const measureRoutes = (app: FastifyInstance, { exec, now, version }: Machine): void => {
+  const { answer, kept } = replies(version);
   const routes = app.withTypeProvider<ZodTypeProvider>();
   // The window as ?since=7d&by=day, the scope as ?repo=a/b&owner=c: only these values reach the command line.
   const cost = {
@@ -224,12 +225,15 @@ const measureRoutes = (app: FastifyInstance, { exec, version }: Machine): void =
   routes.get('/api/flow', window, async ({ query: { since, ...scope } }, reply) =>
     answer(reply, await flow(exec, since, scopeOf(scope))),
   );
+  // cedarloom report takes a minute or more, so each window answers with its last read while a fresh one runs. The read is
+  // a fixed method, so no call goes to a value a request's key looked up.
+  const reads = new Map<MeasureWindow, { read: () => Promise<Kept<Report>> }>();
+  routes.get('/api/report', windowRead(BODIES.report), async ({ query: { since } }, reply) => {
+    const remembered = reads.get(since) ?? { read: lastAnswer(() => report(exec, since), now) };
+    reads.set(since, remembered);
+    return kept(reply, await remembered.read());
+  });
 };
-
-// A read of a window as ?since=7d: only these values reach the command line.
-const windowRead = <T extends z.ZodType>(body: T) => ({
-  schema: { querystring: z.strictObject({ since: MeasureWindow }), response: { 200: body, ...ERRORS } },
-});
 
 // GET /api/scores and /api/improvements: the rubric scores and the kaizen skill's ranked causes of a window. GET
 // /api/mishaps: the mishap log by cause.
@@ -291,14 +295,14 @@ const shortcutRoutes = (app: FastifyInstance, { exec, now, version }: Machine, l
  * The watcher routes and the bench routes:
  * GET /api/config, /api/agents, /api/thresholds, /api/todo, /api/watcher (the watcher's status), /api/watcher/logs,
  * /api/watcher/list, /api/watcher/repos, /api/needs-owner, /api/overview, /api/queue, /api/setup, /api/tasks, /api/cost,
- * /api/flow, /api/scores, /api/improvements, /api/mishaps, /api/features, /api/usage, /api/watcher/runs and /api/logs (the
- * watcher's log lines of a window and least level): the reads of the cedarloom command and gh. GET /api/bench: the bench's
- * recorded runs.
- * The config, todo, status, repos, overview and setup reads take seconds, most of them crawling GitHub: they answer at
+ * /api/flow, /api/report, /api/scores, /api/improvements, /api/mishaps, /api/features, /api/usage, /api/watcher/runs and
+ * /api/logs (the watcher's log lines of a window and least level): the reads of the cedarloom command and gh. GET
+ * /api/bench: the bench's recorded runs.
+ * The config, todo, status, repos, overview, setup and report reads take seconds, most of them crawling GitHub: they answer at
  * once with their last answer and start a fresh read at most once a minute.
  * POST /api/watcher/poll, /api/watcher/pause, /api/watcher/resume and /api/queue/move: the commands that change only the local
  * watcher and its queue. POST /api/bench/add: adds a task to the bench's default suite. POST /api/features/enable: turns a
- * feature on in a config scope. POST /api/report: opens the usage report.
+ * feature on in a config scope.
  */
 export const watcherRoutes = (app: FastifyInstance, machine: Machine, log: (error: unknown) => void): void => {
   const routes = app.withTypeProvider<ZodTypeProvider>();
@@ -332,11 +336,5 @@ export const watcherRoutes = (app: FastifyInstance, machine: Machine, log: (erro
   routes.post('/api/queue/move', move, async ({ body }, reply) => {
     const moved = await queueMove(exec, body);
     return moved.ok ? answer(reply, await startQueue(exec)) : refuse(reply, moved.refusal);
-  });
-  routes.post('/api/report', read(BODIES.report), async (_req, reply) => {
-    const path = machine.report;
-    if (!machine.exists(path)) return refuse(reply, { code: 'report.missing', params: { path } });
-    machine.open(path);
-    return { path };
   });
 };

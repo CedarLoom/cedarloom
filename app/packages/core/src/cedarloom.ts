@@ -179,7 +179,7 @@ const Start = z.object({
 const PullRequest = { repo: z.string(), number: z.int(), title: z.string(), url: z.url({ protocol: /^https$/ }) };
 
 // A running job's use of a metric, null where unread, against its cap, null where lifted.
-const Usage = z.object({ used: z.int().nullable(), cap: z.int().nullable() });
+const CappedUse = z.object({ used: z.int().nullable(), cap: z.int().nullable() });
 
 /** An open issue that blocks a ready one: `#12` in the ready issue's repository, else `owner/repo#12`; the UI links it. */
 const Blocker = z.string().regex(new RegExp(`^(${REPO})?#[1-9][0-9]{0,9}$`));
@@ -223,7 +223,7 @@ export const WatcherOverview = z.object({
       status: z.string(),
       job: z.string(),
       // Since cedarloom 0.37.0.
-      metrics: z.object({ tokens: Usage.optional() }).optional(),
+      metrics: z.object({ tokens: CappedUse.optional() }).optional(),
     }),
   ),
   pullRequests: z.array(
@@ -560,6 +560,83 @@ export type BenchRuns = z.infer<typeof BenchRuns>;
 /** Adds the task of an issue to the bench's default suite with `cedarloom bench add`. */
 export const BenchAdd = z.strictObject({ issue: IssueRef });
 export type BenchAdd = z.infer<typeof BenchAdd>;
+
+// A repository as the usage report names it, null for a session or task without one.
+const ReportRepo = RepoName.nullable();
+
+// A finished task as cedarloom report names it, and as the Usage view shows it.
+const REPORT_TASK = {
+  day: z.iso.date(),
+  outcome: z.string(),
+  repo: ReportRepo,
+  score: z.number(),
+  issue: z.int().positive().nullable(),
+  pr: z.int().positive().nullable(),
+};
+
+/**
+ * `cedarloom report --json` (0.37.0 or later): the usage report's data, the fields the Usage view reads. The scan's
+ * tool, skill and subagent calls and its tokens per session, model and day, the mishap causes, the finished tasks of the
+ * period (before: of the period before it) and the held starts by reason.
+ */
+export const ReportData = z.object({
+  scan: z.object({
+    // The window's start, null for all.
+    since: z.iso.datetime().nullable(),
+    usage: z.array(
+      z.object({
+        repo: ReportRepo,
+        session: z.string(),
+        kind: z.string(),
+        name: z.string(),
+        host: z.string(),
+        count: z.int(),
+        errors: z.int(),
+      }),
+    ),
+    tokens: z.array(
+      z.object({
+        repo: ReportRepo,
+        session: z.string(),
+        day: z.iso.date(),
+        model: z.string(),
+        input_tokens: z.int(),
+        output_tokens: z.int(),
+        cache_creation_input_tokens: z.int(),
+      }),
+    ),
+  }),
+  mishaps: z.object({
+    causes: z.array(z.object({ slug: z.string(), kind: z.string(), status: z.string(), seen: z.array(z.string()) })),
+  }),
+  tasks: z.array(z.object({ before: z.boolean(), ...REPORT_TASK })),
+  held: z.array(z.object({ reason: z.string(), count: z.int() })),
+});
+export type ReportData = z.infer<typeof ReportData>;
+
+/**
+ * The Usage report view of a window: per repository its sessions, per repository, day and model the tokens (input, output and
+ * cache writes), per repository and call its count and errors, the finished tasks, and, for every repository, the held
+ * starts by reason and the mishap causes with how often each was seen.
+ */
+export const Report = z.strictObject({
+  sessions: z.array(z.strictObject({ repo: ReportRepo, sessions: z.int() })),
+  tokens: z.array(z.strictObject({ repo: ReportRepo, day: z.iso.date(), model: z.string(), tokens: z.int() })),
+  calls: z.array(
+    z.strictObject({
+      repo: ReportRepo,
+      kind: z.string(),
+      name: z.string(),
+      host: z.string(),
+      count: z.int(),
+      errors: z.int(),
+    }),
+  ),
+  tasks: z.array(z.strictObject(REPORT_TASK)),
+  held: z.array(z.strictObject({ reason: z.string(), count: z.int() })),
+  mishaps: z.array(z.strictObject({ cause: z.string(), kind: z.string(), status: z.string(), seen: z.int() })),
+});
+export type Report = z.infer<typeof Report>;
 
 const FeatureState = z.strictObject({ on: z.boolean(), layer: ConfigLayer });
 

@@ -1881,12 +1881,79 @@ test('the view of agents shows each model role and each scheduled run', async ({
   await inBothSchemes(page, 'agents');
 });
 
-test('the Shortcuts view pauses a repository, shows the log lines while the status fails and notes a missing usage report', async ({
+// A window of the usage report: two repositories and sessions without one.
+const usageAnswer = {
+  sessions: [
+    { repo: 'acme/site', sessions: 4 },
+    { repo: 'acme/docs', sessions: 2 },
+    { repo: null, sessions: 1 },
+  ],
+  tokens: [
+    { repo: 'acme/site', day: '2026-11-18', model: 'opus', tokens: 1_200_000 },
+    { repo: 'acme/site', day: '2026-11-19', model: 'sonnet', tokens: 300_000 },
+    { repo: 'acme/docs', day: '2026-11-19', model: 'opus', tokens: 500_000 },
+    { repo: null, day: '2026-11-19', model: 'gpt-6', tokens: 90_000 },
+  ],
+  calls: [
+    { repo: 'acme/site', kind: 'tool', name: 'Bash', host: 'claude', count: 40, errors: 4 },
+    { repo: 'acme/docs', kind: 'tool', name: 'Bash', host: 'claude', count: 10, errors: 0 },
+    { repo: 'acme/site', kind: 'skill', name: 'workflow', host: 'claude', count: 3, errors: 0 },
+    { repo: null, kind: 'tool', name: 'Read', host: 'codex', count: 6, errors: 1 },
+  ],
+  tasks: [
+    { repo: 'acme/site', day: '2026-11-19', outcome: 'merged', score: 82, issue: 12, pr: 14 },
+    { repo: 'acme/docs', day: '2026-11-18', outcome: 'failed', score: 29, issue: 7, pr: null },
+  ],
+  held: [{ reason: 'cap', count: 2 }],
+  mishaps: [
+    { cause: 'flaky-test', kind: 'failure', status: 'accepted', seen: 3 },
+    { cause: 'old-cause', kind: 'waste', status: 'done', seen: 0 },
+  ],
+};
+
+test('the Usage report view sums the window, and the filter narrows all but held starts and mishaps', async ({
+  page,
+}) => {
+  let asked = '';
+  await changesWith(
+    page,
+    {
+      'GET /api/report': () => {
+        asked = 'asked';
+        return [200, usageAnswer];
+      },
+    },
+    '/usage',
+  );
+  // The tiles come first, before the tables' column headers of the same name.
+  const tile = (name: string) => page.getByRole('main').getByText(name, { exact: true }).first().locator('..');
+  await expect(tile('Sessions')).toContainText('7');
+  await expect(tile('Tool calls')).toContainText('56');
+  await expect(tile('Tool error rate')).toContainText('9%');
+  await expect(tile('Tokens')).toContainText('2.1M');
+  await expect(page.getByRole('row', { name: /No repository/ })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'acme/docs#7' })).toHaveAttribute(
+    'href',
+    'https://github.com/acme/docs/issues/7',
+  );
+  await expect(page.getByRole('row', { name: /flaky-test/ })).toBeVisible();
+  await expect(page.getByRole('row', { name: /old-cause/ })).toHaveCount(0);
+  expect(asked).toBe('asked');
+  await inBothSchemes(page, 'usage');
+  await page.goto(new URL('/usage?repo=acme/site', url).href);
+  await expect(tile('Sessions')).toContainText('4');
+  await expect(tile('Tool calls')).toContainText('40');
+  await expect(page.getByRole('row', { name: /No repository/ })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'acme/docs#7' })).toHaveCount(0);
+  await expect(page.getByRole('row', { name: /cap/ })).toBeVisible();
+  await accessible(page);
+});
+
+test('the Shortcuts view pauses a repository, shows the log lines while the status fails and leads to the Usage report view', async ({
   page,
 }) => {
   let sent: unknown;
   let paused = false;
-  const report = { code: 'report.missing', params: { path: '/state/cedarloom/report.html' } };
   await changesWith(
     page,
     {
@@ -1900,7 +1967,7 @@ test('the Shortcuts view pauses a repository, shows the log lines while the stat
         paused = true;
         return [200, { output: 'paused acme/site\n' }];
       },
-      'POST /api/report': () => [404, report],
+      'GET /api/report': () => [200, usageAnswer],
     },
     '/shortcuts',
   );
@@ -1917,9 +1984,10 @@ test('the Shortcuts view pauses a repository, shows the log lines while the stat
   await expect(page.getByText('paused acme/site')).toBeVisible();
   await expect(row).toContainText('Paused');
   expect(sent).toEqual({ repo: 'acme/site' });
-  await page.getByRole('button', { name: 'Open the usage report' }).click();
-  await expect(page.getByRole('alert').filter({ hasText: '/state/cedarloom/report.html' })).toBeVisible();
   await accessible(page);
+  await page.getByRole('link', { name: 'Open the usage report' }).click();
+  await expect(page.getByRole('main').getByRole('heading', { level: 1 })).toHaveText('Usage report');
+  await expect(page.getByRole('row', { name: /flaky-test/ })).toBeVisible();
 });
 
 test('the needs-owner search of Shortcuts asks again when the repositories read anew name another owner', async ({
@@ -2036,6 +2104,7 @@ test('the views group into Work, Monitor and Setup, the main content takes the f
     'Changes',
     'Tasks',
     'Cost',
+    'Usage report',
     'Flow',
     'Bench',
     'Owner steps',

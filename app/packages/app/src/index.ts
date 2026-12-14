@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
-import { existsSync, realpathSync } from 'node:fs';
+import { realpathSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -78,9 +78,7 @@ export const run = (manifest: { version: string; engines: { node: string } }): v
     secret: () => randomBytes(32).toString('base64url'),
     open: openFile,
     exec: execIn,
-    report: join(cedarloom, 'report.html'),
     bench: join(cedarloom, 'bench.jsonl'),
-    exists: existsSync,
     read: (path) => readFile(path, 'utf8'),
     platform: process.platform,
     stdout: (text) => process.stdout.write(text),

@@ -159,7 +159,6 @@ export const MESSAGE_IDS = [
   'ui.shortcuts.needs-owner',
   'ui.shortcuts.none',
   'ui.shortcuts.open-report',
-  'ui.shortcuts.opened',
   'ui.shortcuts.report',
   'ui.shortcuts.repos',
   'ui.shortcuts.state',
@@ -206,12 +205,16 @@ export const MESSAGE_IDS = [
   'ui.uptime.title',
   'ui.usage.ago',
   'ui.usage.chart',
+  'ui.usage.intro',
   'ui.usage.line',
   'ui.usage.meter',
+  'ui.usage.no-repo',
   'ui.usage.none',
   'ui.usage.resets',
+  'ui.usage.section',
   'ui.usage.series',
   'ui.usage.since',
+  'ui.usage.tile',
   'ui.usage.title',
   'ui.usage.value',
   'ui.view',
@@ -375,7 +378,6 @@ export interface MessagePlaceholders {
   'ui.shortcuts.needs-owner': never;
   'ui.shortcuts.none': never;
   'ui.shortcuts.open-report': never;
-  'ui.shortcuts.opened': 'path';
   'ui.shortcuts.report': never;
   'ui.shortcuts.repos': never;
   'ui.shortcuts.state': 'paused';
@@ -422,12 +424,16 @@ export interface MessagePlaceholders {
   'ui.uptime.title': never;
   'ui.usage.ago': 'hours';
   'ui.usage.chart': never;
+  'ui.usage.intro': never;
   'ui.usage.line': 'line';
   'ui.usage.meter': 'account' | 'host' | 'window';
+  'ui.usage.no-repo': never;
   'ui.usage.none': never;
   'ui.usage.resets': 'when';
+  'ui.usage.section': 'section';
   'ui.usage.series': 'account' | 'host';
   'ui.usage.since': never;
+  'ui.usage.tile': 'tile';
   'ui.usage.title': never;
   'ui.usage.value': 'line' | 'pct';
   'ui.view': 'view';

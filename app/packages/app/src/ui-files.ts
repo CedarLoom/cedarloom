@@ -74,6 +74,7 @@ export const uiRoutes = (app: FastifyInstance, root: string): void => {
     '/setup',
     '/tasks',
     '/cost',
+    '/usage',
     '/bench',
     '/flow',
     '/health',

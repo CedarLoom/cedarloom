@@ -62,7 +62,6 @@ export const MESSAGE_IDS = [
   'project.not-found',
   'project.path-unresolvable',
   'recovery.skipped',
-  'report.missing',
   'server.listen-failed',
   'server.port-in-use',
   'session.cookie',
@@ -140,7 +139,6 @@ export interface MessagePlaceholders {
   'project.not-found': 'cwd';
   'project.path-unresolvable': 'path';
   'recovery.skipped': 'change' | 'path';
-  'report.missing': 'path';
   'server.listen-failed': 'error' | 'port';
   'server.port-in-use': 'port';
   'session.cookie': never;

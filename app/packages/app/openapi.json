@@ -83,7 +83,6 @@
                     "project.not-found",
                     "project.path-unresolvable",
                     "recovery.skipped",
-                    "report.missing",
                     "server.listen-failed",
                     "server.port-in-use",
                     "session.cookie",
@@ -509,7 +508,6 @@
                             "project.not-found",
                             "project.path-unresolvable",
                             "recovery.skipped",
-                            "report.missing",
                             "server.listen-failed",
                             "server.port-in-use",
                             "session.cookie",
@@ -619,7 +617,6 @@
                     "project.not-found",
                     "project.path-unresolvable",
                     "recovery.skipped",
-                    "report.missing",
                     "server.listen-failed",
                     "server.port-in-use",
                     "session.cookie",
@@ -721,7 +718,6 @@
                     "project.not-found",
                     "project.path-unresolvable",
                     "recovery.skipped",
-                    "report.missing",
                     "server.listen-failed",
                     "server.port-in-use",
                     "session.cookie",
@@ -883,7 +879,6 @@
                     "project.not-found",
                     "project.path-unresolvable",
                     "recovery.skipped",
-                    "report.missing",
                     "server.listen-failed",
                     "server.port-in-use",
                     "session.cookie",
@@ -993,7 +988,6 @@
                     "project.not-found",
                     "project.path-unresolvable",
                     "recovery.skipped",
-                    "report.missing",
                     "server.listen-failed",
                     "server.port-in-use",
                     "session.cookie",
@@ -1098,7 +1092,6 @@
               "project.not-found",
               "project.path-unresolvable",
               "recovery.skipped",
-              "report.missing",
               "server.listen-failed",
               "server.port-in-use",
               "session.cookie",
@@ -1197,7 +1190,6 @@
               "project.not-found",
               "project.path-unresolvable",
               "recovery.skipped",
-              "report.missing",
               "server.listen-failed",
               "server.port-in-use",
               "session.cookie",
@@ -1402,7 +1394,6 @@
                     "project.not-found",
                     "project.path-unresolvable",
                     "recovery.skipped",
-                    "report.missing",
                     "server.listen-failed",
                     "server.port-in-use",
                     "session.cookie",
@@ -1544,7 +1535,6 @@
                     "project.not-found",
                     "project.path-unresolvable",
                     "recovery.skipped",
-                    "report.missing",
                     "server.listen-failed",
                     "server.port-in-use",
                     "session.cookie",
@@ -1600,10 +1590,133 @@
         "required": ["repo"],
         "additionalProperties": false
       },
-      "ReportOpenedInput": {
+      "ReportInput": {
         "type": "object",
-        "properties": { "path": { "type": "string" } },
-        "required": ["path"],
+        "properties": {
+          "sessions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "repo": {
+                  "anyOf": [
+                    { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}\\/[A-Za-z0-9._-]{1,100}$" },
+                    { "type": "null" }
+                  ]
+                },
+                "sessions": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 }
+              },
+              "required": ["repo", "sessions"],
+              "additionalProperties": false
+            }
+          },
+          "tokens": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "repo": {
+                  "anyOf": [
+                    { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}\\/[A-Za-z0-9._-]{1,100}$" },
+                    { "type": "null" }
+                  ]
+                },
+                "day": {
+                  "type": "string",
+                  "format": "date",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                },
+                "model": { "type": "string" },
+                "tokens": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 }
+              },
+              "required": ["repo", "day", "model", "tokens"],
+              "additionalProperties": false
+            }
+          },
+          "calls": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "repo": {
+                  "anyOf": [
+                    { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}\\/[A-Za-z0-9._-]{1,100}$" },
+                    { "type": "null" }
+                  ]
+                },
+                "kind": { "type": "string" },
+                "name": { "type": "string" },
+                "host": { "type": "string" },
+                "count": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                "errors": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 }
+              },
+              "required": ["repo", "kind", "name", "host", "count", "errors"],
+              "additionalProperties": false
+            }
+          },
+          "tasks": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "day": {
+                  "type": "string",
+                  "format": "date",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                },
+                "outcome": { "type": "string" },
+                "repo": {
+                  "anyOf": [
+                    { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}\\/[A-Za-z0-9._-]{1,100}$" },
+                    { "type": "null" }
+                  ]
+                },
+                "score": { "type": "number" },
+                "issue": {
+                  "anyOf": [
+                    { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
+                    { "type": "null" }
+                  ]
+                },
+                "pr": {
+                  "anyOf": [
+                    { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
+                    { "type": "null" }
+                  ]
+                }
+              },
+              "required": ["day", "outcome", "repo", "score", "issue", "pr"],
+              "additionalProperties": false
+            }
+          },
+          "held": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "reason": { "type": "string" },
+                "count": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 }
+              },
+              "required": ["reason", "count"],
+              "additionalProperties": false
+            }
+          },
+          "mishaps": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "cause": { "type": "string" },
+                "kind": { "type": "string" },
+                "status": { "type": "string" },
+                "seen": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 }
+              },
+              "required": ["cause", "kind", "status", "seen"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["sessions", "tokens", "calls", "tasks", "held", "mishaps"],
         "additionalProperties": false
       },
       "WatcherOverviewInput": {
@@ -1879,7 +1992,6 @@
                     "project.not-found",
                     "project.path-unresolvable",
                     "recovery.skipped",
-                    "report.missing",
                     "server.listen-failed",
                     "server.port-in-use",
                     "session.cookie",
@@ -2021,7 +2133,6 @@
                     "project.not-found",
                     "project.path-unresolvable",
                     "recovery.skipped",
-                    "report.missing",
                     "server.listen-failed",
                     "server.port-in-use",
                     "session.cookie",
@@ -3398,7 +3509,6 @@
                     "project.not-found",
                     "project.path-unresolvable",
                     "recovery.skipped",
-                    "report.missing",
                     "server.listen-failed",
                     "server.port-in-use",
                     "session.cookie",
@@ -3714,7 +3824,6 @@
                     "project.not-found",
                     "project.path-unresolvable",
                     "recovery.skipped",
-                    "report.missing",
                     "server.listen-failed",
                     "server.port-in-use",
                     "session.cookie",
@@ -4140,7 +4249,6 @@
                             "project.not-found",
                             "project.path-unresolvable",
                             "recovery.skipped",
-                            "report.missing",
                             "server.listen-failed",
                             "server.port-in-use",
                             "session.cookie",
@@ -4250,7 +4358,6 @@
                     "project.not-found",
                     "project.path-unresolvable",
                     "recovery.skipped",
-                    "report.missing",
                     "server.listen-failed",
                     "server.port-in-use",
                     "session.cookie",
@@ -4352,7 +4459,6 @@
                     "project.not-found",
                     "project.path-unresolvable",
                     "recovery.skipped",
-                    "report.missing",
                     "server.listen-failed",
                     "server.port-in-use",
                     "session.cookie",
@@ -4514,7 +4620,6 @@
                     "project.not-found",
                     "project.path-unresolvable",
                     "recovery.skipped",
-                    "report.missing",
                     "server.listen-failed",
                     "server.port-in-use",
                     "session.cookie",
@@ -4624,7 +4729,6 @@
                     "project.not-found",
                     "project.path-unresolvable",
                     "recovery.skipped",
-                    "report.missing",
                     "server.listen-failed",
                     "server.port-in-use",
                     "session.cookie",
@@ -4729,7 +4833,6 @@
               "project.not-found",
               "project.path-unresolvable",
               "recovery.skipped",
-              "report.missing",
               "server.listen-failed",
               "server.port-in-use",
               "session.cookie",
@@ -4828,7 +4931,6 @@
               "project.not-found",
               "project.path-unresolvable",
               "recovery.skipped",
-              "report.missing",
               "server.listen-failed",
               "server.port-in-use",
               "session.cookie",
@@ -5037,7 +5139,6 @@
                     "project.not-found",
                     "project.path-unresolvable",
                     "recovery.skipped",
-                    "report.missing",
                     "server.listen-failed",
                     "server.port-in-use",
                     "session.cookie",
@@ -5180,7 +5281,6 @@
                     "project.not-found",
                     "project.path-unresolvable",
                     "recovery.skipped",
-                    "report.missing",
                     "server.listen-failed",
                     "server.port-in-use",
                     "session.cookie",
@@ -5236,10 +5336,133 @@
         "required": ["repo"],
         "additionalProperties": false
       },
-      "ReportOpened": {
+      "Report": {
         "type": "object",
-        "properties": { "path": { "type": "string" } },
-        "required": ["path"],
+        "properties": {
+          "sessions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "repo": {
+                  "anyOf": [
+                    { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}\\/[A-Za-z0-9._-]{1,100}$" },
+                    { "type": "null" }
+                  ]
+                },
+                "sessions": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 }
+              },
+              "required": ["repo", "sessions"],
+              "additionalProperties": false
+            }
+          },
+          "tokens": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "repo": {
+                  "anyOf": [
+                    { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}\\/[A-Za-z0-9._-]{1,100}$" },
+                    { "type": "null" }
+                  ]
+                },
+                "day": {
+                  "type": "string",
+                  "format": "date",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                },
+                "model": { "type": "string" },
+                "tokens": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 }
+              },
+              "required": ["repo", "day", "model", "tokens"],
+              "additionalProperties": false
+            }
+          },
+          "calls": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "repo": {
+                  "anyOf": [
+                    { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}\\/[A-Za-z0-9._-]{1,100}$" },
+                    { "type": "null" }
+                  ]
+                },
+                "kind": { "type": "string" },
+                "name": { "type": "string" },
+                "host": { "type": "string" },
+                "count": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 },
+                "errors": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 }
+              },
+              "required": ["repo", "kind", "name", "host", "count", "errors"],
+              "additionalProperties": false
+            }
+          },
+          "tasks": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "day": {
+                  "type": "string",
+                  "format": "date",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+                },
+                "outcome": { "type": "string" },
+                "repo": {
+                  "anyOf": [
+                    { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}\\/[A-Za-z0-9._-]{1,100}$" },
+                    { "type": "null" }
+                  ]
+                },
+                "score": { "type": "number" },
+                "issue": {
+                  "anyOf": [
+                    { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
+                    { "type": "null" }
+                  ]
+                },
+                "pr": {
+                  "anyOf": [
+                    { "type": "integer", "exclusiveMinimum": 0, "maximum": 9007199254740991 },
+                    { "type": "null" }
+                  ]
+                }
+              },
+              "required": ["day", "outcome", "repo", "score", "issue", "pr"],
+              "additionalProperties": false
+            }
+          },
+          "held": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "reason": { "type": "string" },
+                "count": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 }
+              },
+              "required": ["reason", "count"],
+              "additionalProperties": false
+            }
+          },
+          "mishaps": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "cause": { "type": "string" },
+                "kind": { "type": "string" },
+                "status": { "type": "string" },
+                "seen": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991 }
+              },
+              "required": ["cause", "kind", "status", "seen"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["sessions", "tokens", "calls", "tasks", "held", "mishaps"],
         "additionalProperties": false
       },
       "WatcherOverview": {
@@ -5527,7 +5750,6 @@
                     "project.not-found",
                     "project.path-unresolvable",
                     "recovery.skipped",
-                    "report.missing",
                     "server.listen-failed",
                     "server.port-in-use",
                     "session.cookie",
@@ -5671,7 +5893,6 @@
                     "project.not-found",
                     "project.path-unresolvable",
                     "recovery.skipped",
-                    "report.missing",
                     "server.listen-failed",
                     "server.port-in-use",
                     "session.cookie",
@@ -7109,7 +7330,6 @@
                     "project.not-found",
                     "project.path-unresolvable",
                     "recovery.skipped",
-                    "report.missing",
                     "server.listen-failed",
                     "server.port-in-use",
                     "session.cookie",
@@ -8058,6 +8278,32 @@
         }
       }
     },
+    "/api/report": {
+      "get": {
+        "parameters": [
+          {
+            "schema": { "type": "string", "enum": ["7d", "30d", "90d"] },
+            "in": "query",
+            "name": "since",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Report" } } }
+          },
+          "4XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
+          },
+          "5XX": {
+            "description": "Default Response",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApplyRefusal" } } }
+          }
+        }
+      }
+    },
     "/api/scores": {
       "get": {
         "parameters": [
@@ -8254,24 +8500,6 @@
           "200": {
             "description": "Default Response",
             "content": { "application/json": { "schema": { "$ref": "#/components/schemas/StartQueue" } } }
-          },
-          "4XX": {
-            "description": "Default Response",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Refusal" } } }
-          },
-          "5XX": {
-            "description": "Default Response",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApplyRefusal" } } }
-          }
-        }
-      }
-    },
-    "/api/report": {
-      "post": {
-        "responses": {
-          "200": {
-            "description": "Default Response",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ReportOpened" } } }
           },
           "4XX": {
             "description": "Default Response",

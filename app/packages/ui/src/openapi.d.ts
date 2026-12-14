@@ -1551,6 +1551,61 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/report': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query: {
+          since: '7d' | '30d' | '90d';
+        };
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description Default Response */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Report'];
+          };
+        };
+        /** @description Default Response */
+        '4XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['Refusal'];
+          };
+        };
+        /** @description Default Response */
+        '5XX': {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'application/json': components['schemas']['ApplyRefusal'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/scores': {
     parameters: {
       query?: never;
@@ -2097,59 +2152,6 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  '/api/report': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    post: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description Default Response */
-        200: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            'application/json': components['schemas']['ReportOpened'];
-          };
-        };
-        /** @description Default Response */
-        '4XX': {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            'application/json': components['schemas']['Refusal'];
-          };
-        };
-        /** @description Default Response */
-        '5XX': {
-          headers: {
-            [name: string]: unknown;
-          };
-          content: {
-            'application/json': components['schemas']['ApplyRefusal'];
-          };
-        };
-      };
-    };
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2221,7 +2223,6 @@ export interface components {
           | 'project.not-found'
           | 'project.path-unresolvable'
           | 'recovery.skipped'
-          | 'report.missing'
           | 'server.listen-failed'
           | 'server.port-in-use'
           | 'session.cookie'
@@ -2466,7 +2467,6 @@ export interface components {
             | 'project.not-found'
             | 'project.path-unresolvable'
             | 'recovery.skipped'
-            | 'report.missing'
             | 'server.listen-failed'
             | 'server.port-in-use'
             | 'session.cookie'
@@ -2550,7 +2550,6 @@ export interface components {
           | 'project.not-found'
           | 'project.path-unresolvable'
           | 'recovery.skipped'
-          | 'report.missing'
           | 'server.listen-failed'
           | 'server.port-in-use'
           | 'session.cookie'
@@ -2631,7 +2630,6 @@ export interface components {
           | 'project.not-found'
           | 'project.path-unresolvable'
           | 'recovery.skipped'
-          | 'report.missing'
           | 'server.listen-failed'
           | 'server.port-in-use'
           | 'session.cookie'
@@ -2743,7 +2741,6 @@ export interface components {
           | 'project.not-found'
           | 'project.path-unresolvable'
           | 'recovery.skipped'
-          | 'report.missing'
           | 'server.listen-failed'
           | 'server.port-in-use'
           | 'session.cookie'
@@ -2828,7 +2825,6 @@ export interface components {
           | 'project.not-found'
           | 'project.path-unresolvable'
           | 'recovery.skipped'
-          | 'report.missing'
           | 'server.listen-failed'
           | 'server.port-in-use'
           | 'session.cookie'
@@ -2912,7 +2908,6 @@ export interface components {
         | 'project.not-found'
         | 'project.path-unresolvable'
         | 'recovery.skipped'
-        | 'report.missing'
         | 'server.listen-failed'
         | 'server.port-in-use'
         | 'session.cookie'
@@ -2993,7 +2988,6 @@ export interface components {
         | 'project.not-found'
         | 'project.path-unresolvable'
         | 'recovery.skipped'
-        | 'report.missing'
         | 'server.listen-failed'
         | 'server.port-in-use'
         | 'session.cookie'
@@ -3124,7 +3118,6 @@ export interface components {
           | 'project.not-found'
           | 'project.path-unresolvable'
           | 'recovery.skipped'
-          | 'report.missing'
           | 'server.listen-failed'
           | 'server.port-in-use'
           | 'session.cookie'
@@ -3222,7 +3215,6 @@ export interface components {
           | 'project.not-found'
           | 'project.path-unresolvable'
           | 'recovery.skipped'
-          | 'report.missing'
           | 'server.listen-failed'
           | 'server.port-in-use'
           | 'session.cookie'
@@ -3252,8 +3244,45 @@ export interface components {
     WatchedRepoInput: {
       repo: string;
     };
-    ReportOpenedInput: {
-      path: string;
+    ReportInput: {
+      sessions: {
+        repo: string | null;
+        sessions: number;
+      }[];
+      tokens: {
+        repo: string | null;
+        /** Format: date */
+        day: string;
+        model: string;
+        tokens: number;
+      }[];
+      calls: {
+        repo: string | null;
+        kind: string;
+        name: string;
+        host: string;
+        count: number;
+        errors: number;
+      }[];
+      tasks: {
+        /** Format: date */
+        day: string;
+        outcome: string;
+        repo: string | null;
+        score: number;
+        issue: number | null;
+        pr: number | null;
+      }[];
+      held: {
+        reason: string;
+        count: number;
+      }[];
+      mishaps: {
+        cause: string;
+        kind: string;
+        status: string;
+        seen: number;
+      }[];
     };
     WatcherOverviewInput: {
       since: string;
@@ -3398,7 +3427,6 @@ export interface components {
           | 'project.not-found'
           | 'project.path-unresolvable'
           | 'recovery.skipped'
-          | 'report.missing'
           | 'server.listen-failed'
           | 'server.port-in-use'
           | 'session.cookie'
@@ -3493,7 +3521,6 @@ export interface components {
           | 'project.not-found'
           | 'project.path-unresolvable'
           | 'recovery.skipped'
-          | 'report.missing'
           | 'server.listen-failed'
           | 'server.port-in-use'
           | 'session.cookie'
@@ -3971,7 +3998,6 @@ export interface components {
           | 'project.not-found'
           | 'project.path-unresolvable'
           | 'recovery.skipped'
-          | 'report.missing'
           | 'server.listen-failed'
           | 'server.port-in-use'
           | 'session.cookie'
@@ -4124,7 +4150,6 @@ export interface components {
           | 'project.not-found'
           | 'project.path-unresolvable'
           | 'recovery.skipped'
-          | 'report.missing'
           | 'server.listen-failed'
           | 'server.port-in-use'
           | 'session.cookie'
@@ -4369,7 +4394,6 @@ export interface components {
             | 'project.not-found'
             | 'project.path-unresolvable'
             | 'recovery.skipped'
-            | 'report.missing'
             | 'server.listen-failed'
             | 'server.port-in-use'
             | 'session.cookie'
@@ -4453,7 +4477,6 @@ export interface components {
           | 'project.not-found'
           | 'project.path-unresolvable'
           | 'recovery.skipped'
-          | 'report.missing'
           | 'server.listen-failed'
           | 'server.port-in-use'
           | 'session.cookie'
@@ -4534,7 +4557,6 @@ export interface components {
           | 'project.not-found'
           | 'project.path-unresolvable'
           | 'recovery.skipped'
-          | 'report.missing'
           | 'server.listen-failed'
           | 'server.port-in-use'
           | 'session.cookie'
@@ -4646,7 +4668,6 @@ export interface components {
           | 'project.not-found'
           | 'project.path-unresolvable'
           | 'recovery.skipped'
-          | 'report.missing'
           | 'server.listen-failed'
           | 'server.port-in-use'
           | 'session.cookie'
@@ -4731,7 +4752,6 @@ export interface components {
           | 'project.not-found'
           | 'project.path-unresolvable'
           | 'recovery.skipped'
-          | 'report.missing'
           | 'server.listen-failed'
           | 'server.port-in-use'
           | 'session.cookie'
@@ -4815,7 +4835,6 @@ export interface components {
         | 'project.not-found'
         | 'project.path-unresolvable'
         | 'recovery.skipped'
-        | 'report.missing'
         | 'server.listen-failed'
         | 'server.port-in-use'
         | 'session.cookie'
@@ -4896,7 +4915,6 @@ export interface components {
         | 'project.not-found'
         | 'project.path-unresolvable'
         | 'recovery.skipped'
-        | 'report.missing'
         | 'server.listen-failed'
         | 'server.port-in-use'
         | 'session.cookie'
@@ -5027,7 +5045,6 @@ export interface components {
           | 'project.not-found'
           | 'project.path-unresolvable'
           | 'recovery.skipped'
-          | 'report.missing'
           | 'server.listen-failed'
           | 'server.port-in-use'
           | 'session.cookie'
@@ -5125,7 +5142,6 @@ export interface components {
           | 'project.not-found'
           | 'project.path-unresolvable'
           | 'recovery.skipped'
-          | 'report.missing'
           | 'server.listen-failed'
           | 'server.port-in-use'
           | 'session.cookie'
@@ -5155,8 +5171,45 @@ export interface components {
     WatchedRepo: {
       repo: string;
     };
-    ReportOpened: {
-      path: string;
+    Report: {
+      sessions: {
+        repo: string | null;
+        sessions: number;
+      }[];
+      tokens: {
+        repo: string | null;
+        /** Format: date */
+        day: string;
+        model: string;
+        tokens: number;
+      }[];
+      calls: {
+        repo: string | null;
+        kind: string;
+        name: string;
+        host: string;
+        count: number;
+        errors: number;
+      }[];
+      tasks: {
+        /** Format: date */
+        day: string;
+        outcome: string;
+        repo: string | null;
+        score: number;
+        issue: number | null;
+        pr: number | null;
+      }[];
+      held: {
+        reason: string;
+        count: number;
+      }[];
+      mishaps: {
+        cause: string;
+        kind: string;
+        status: string;
+        seen: number;
+      }[];
     };
     WatcherOverview: {
       since: string;
@@ -5301,7 +5354,6 @@ export interface components {
           | 'project.not-found'
           | 'project.path-unresolvable'
           | 'recovery.skipped'
-          | 'report.missing'
           | 'server.listen-failed'
           | 'server.port-in-use'
           | 'session.cookie'
@@ -5396,7 +5448,6 @@ export interface components {
           | 'project.not-found'
           | 'project.path-unresolvable'
           | 'recovery.skipped'
-          | 'report.missing'
           | 'server.listen-failed'
           | 'server.port-in-use'
           | 'session.cookie'
@@ -5874,7 +5925,6 @@ export interface components {
           | 'project.not-found'
           | 'project.path-unresolvable'
           | 'recovery.skipped'
-          | 'report.missing'
           | 'server.listen-failed'
           | 'server.port-in-use'
           | 'session.cookie'

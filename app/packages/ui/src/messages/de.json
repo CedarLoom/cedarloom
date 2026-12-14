@@ -308,6 +308,12 @@
           "repeats": ["Anzahl"],
           "five_hour": ["5-Stunden-Nutzung"],
           "seven_day": ["7-Tage-Nutzung"],
+          "sessions": ["Sitzungen"],
+          "name": ["Name"],
+          "calls": ["Aufrufe"],
+          "errors": ["Fehler"],
+          "sightings": ["Gesehen"],
+          "count": ["Anzahl"],
           "other": [["column"]]
         }
       ]
@@ -891,7 +897,6 @@
     "ui.shortcuts.needs-owner": ["Offene Pull Requests mit dem Label needs-owner"],
     "ui.shortcuts.none": ["Keine."],
     "ui.shortcuts.open-report": ["Nutzungsbericht öffnen"],
-    "ui.shortcuts.opened": [["path"], " geöffnet."],
     "ui.shortcuts.report": ["Nutzungsbericht"],
     "ui.shortcuts.repos": ["Beobachtete Repositorys"],
     "ui.shortcuts.state": [["paused", "select", { "true": ["Pausiert"], "other": ["Aktiv"] }]],
@@ -1084,6 +1089,9 @@
     "ui.uptime.title": ["Läufe des Watchers, letzte 7 Tage"],
     "ui.usage.ago": [["hours", "plural", { "0": ["jetzt"], "other": ["vor ", "#", " Std."] }]],
     "ui.usage.chart": ["5-Stunden-Nutzung, letzte 24 Stunden"],
+    "ui.usage.intro": [
+      "Aus cedarloom report: was Ihre Agenten im Zeitraum getan haben, über Claude Code, Codex und Antigravity. Angehaltene Starts und Pannen nennen kein Repository, daher lässt der Filter sie ganz. Das erste Lesen dauert eine Minute oder länger."
+    ],
     "ui.usage.line": ["Linie ", ["line"], " %"],
     "ui.usage.meter": [
       ["host"],
@@ -1092,13 +1100,45 @@
       ": ",
       ["window", "select", { "fiveHour": ["5-Stunden-Nutzung"], "other": ["7-Tage-Nutzung"] }]
     ],
+    "ui.usage.no-repo": ["Kein Repository"],
     "ui.usage.none": ["Der Watcher hat noch keine Nutzung gelesen."],
     "ui.usage.resets": [
       ["when", "select", { "null": ["Keine Nutzung in diesem Fenster"], "other": ["Setzt ", ["when"], " zurück"] }]
     ],
+    "ui.usage.section": [
+      [
+        "section",
+        "select",
+        {
+          "tiles": ["Im Zeitraum"],
+          "tokens": ["Tokens pro Tag nach Modell"],
+          "repos": ["Repositorys nach Tokens"],
+          "calls": ["Meistgenutzte Tools, Skills und Subagenten"],
+          "lowest": ["Am niedrigsten bewertete Aufgaben"],
+          "held": ["Angehaltene Starts nach Grund"],
+          "mishaps": ["Im Zeitraum am häufigsten gesehene Pannen"],
+          "other": [["section"]]
+        }
+      ]
+    ],
     "ui.usage.series": [["host"], "-Konto ", ["account"]],
     "ui.usage.since": [
       "Das Diagramm enthält die Messwerte, die diese App gelesen hat, während Home oder Health offen war."
+    ],
+    "ui.usage.tile": [
+      [
+        "tile",
+        "select",
+        {
+          "sessions": ["Sitzungen"],
+          "calls": ["Tool-Aufrufe"],
+          "errors": ["Tool-Fehlerrate"],
+          "tokens": ["Tokens"],
+          "merges": ["Gemergte Aufgaben"],
+          "score": ["Mittlere Aufgabenbewertung"],
+          "other": [["tile"]]
+        }
+      ]
     ],
     "ui.usage.title": ["Nutzung gegen die Linien"],
     "ui.usage.value": [["pct"], " %, Linie ", ["line"], " %"],
@@ -1121,6 +1161,7 @@
           "agents": ["Agenten"],
           "health": ["Systemzustand"],
           "kaizen": ["Kaizen"],
+          "usage": ["Nutzungsbericht"],
           "other": [["view"]]
         }
       ]

@@ -246,11 +246,6 @@
       ["change"],
       " and could not be settled: the filesystem refused a change there, or a link is on the way. No change is made until it is settled."
     ],
-    "report.missing": [
-      "There is no usage report yet: ",
-      ["path"],
-      " does not exist. Run cedarloom report to write it."
-    ],
     "server.listen-failed": [
       "The server cannot listen on ",
       ["port", "plural", { "0": ["a free port"], "other": ["port ", "#"] }],

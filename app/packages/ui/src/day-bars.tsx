@@ -72,7 +72,7 @@ const Bars = ({
 
 /**
  * A bar per day (or per hour, as `2026-12-14 09:00`) and series, stacked or side by side, or per week when `weekly`, in the chart frame; each band's tooltip
- * names every series' count.
+ * names every series' count, each count written by `format`.
  */
 export const DayBars = ({
   label,
@@ -80,12 +80,14 @@ export const DayBars = ({
   series: daily,
   stacked,
   weekly,
+  format = numberText,
 }: {
   label: string;
   days: readonly string[];
   series: readonly Series[];
   stacked: boolean;
   weekly: boolean;
+  format?: (count: number) => string;
 }): ReactNode => {
   const { bands, series } = weekly ? weeksOf(days, daily) : { bands: days, series: daily };
   const counts = bands.map((_, index) => series.map((one) => one.counts[index] ?? 0));
@@ -96,7 +98,7 @@ export const DayBars = ({
       label={label}
       legend={series}
       x={{ bands: bands.map((band) => band.slice(5)) }}
-      y={{ ticks: ticks(Math.max(0, ...heights), true), text: numberText }}
+      y={{ ticks: ticks(Math.max(0, ...heights), true), text: format }}
       tips={bands.map((band, index) => ({
         title: weekly ? text('ui.chart.week', { week: band }) : band,
         x: index,
@@ -104,7 +106,7 @@ export const DayBars = ({
         values: series.map(({ name, color }, place) => ({
           name,
           color,
-          value: numberText(counts[index]?.[place] ?? 0),
+          value: format(counts[index]?.[place] ?? 0),
         })),
       }))}
       marks={(place) => <Bars place={place} bands={bands} counts={counts} series={series} stacked={stacked} />}

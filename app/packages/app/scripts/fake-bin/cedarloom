@@ -16,6 +16,7 @@ const answers = {
   'list --json': () => recorded('list.json'),
   'queue --json': () => recorded('queue.json'),
   'tasks --json': () => recorded('tasks.json'),
+  'report --json': () => recorded('report.json'),
   // scores and improvements --json --since <window>: the recorded window, whatever the one asked for.
   'scores --json': () => recorded('scores.json'),
   'improvements --json': () => recorded('improvements.json'),

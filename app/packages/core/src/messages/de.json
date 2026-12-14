@@ -277,11 +277,6 @@
       ["change"],
       " übrig und ließ sich nicht bereinigen: Das Dateisystem hat dort eine Änderung verweigert, oder ein Link ist im Weg. Bis zur Bereinigung wird nichts geändert."
     ],
-    "report.missing": [
-      "Es gibt noch keinen Nutzungsbericht: ",
-      ["path"],
-      " existiert nicht. Führen Sie cedarloom report aus, um ihn zu schreiben."
-    ],
     "server.listen-failed": [
       "Der Server kann nicht auf ",
       ["port", "plural", { "0": ["einem freien Port"], "other": ["Port ", "#"] }],

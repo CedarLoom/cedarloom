@@ -63,7 +63,9 @@ export const execIn =
         resolve(null);
         return;
       }
-      execFile(file, args, { cwd, timeout: 120_000, maxBuffer: 16 * 1024 * 1024 }, (error, stdout, stderr) => {
+      // cedarloom report reads GitHub for up to 2 minutes after its scan of the window's transcripts.
+      const timeout = command === 'cedarloom' && args[0] === 'report' ? 300_000 : 120_000;
+      execFile(file, args, { cwd, timeout, maxBuffer: 16 * 1024 * 1024 }, (error, stdout, stderr) => {
         if (error === null) resolve({ exitCode: 0, stdout, stderr });
         else if (error.code === 'ENOENT') resolve(null);
         else if (typeof error.code === 'number') resolve({ exitCode: error.code, stdout, stderr });

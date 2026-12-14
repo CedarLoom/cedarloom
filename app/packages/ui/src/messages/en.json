@@ -298,6 +298,12 @@
           "repeats": ["Times"],
           "five_hour": ["5-hour use"],
           "seven_day": ["7-day use"],
+          "sessions": ["Sessions"],
+          "name": ["Name"],
+          "calls": ["Calls"],
+          "errors": ["Errors"],
+          "sightings": ["Seen"],
+          "count": ["Count"],
           "other": [["column"]]
         }
       ]
@@ -852,7 +858,6 @@
     "ui.shortcuts.needs-owner": ["Open pull requests labeled needs-owner"],
     "ui.shortcuts.none": ["None."],
     "ui.shortcuts.open-report": ["Open the usage report"],
-    "ui.shortcuts.opened": ["Opened ", ["path"], "."],
     "ui.shortcuts.report": ["Usage report"],
     "ui.shortcuts.repos": ["Watched repositories"],
     "ui.shortcuts.state": [["paused", "select", { "true": ["Paused"], "other": ["Active"] }]],
@@ -1032,6 +1037,9 @@
     "ui.uptime.title": ["Watcher runs, last 7 days"],
     "ui.usage.ago": [["hours", "plural", { "0": ["now"], "other": ["#", " h ago"] }]],
     "ui.usage.chart": ["5-hour use, last 24 hours"],
+    "ui.usage.intro": [
+      "From cedarloom report: what your agents did in the window, across Claude Code, Codex and Antigravity. The held starts and mishaps name no repository, so the filter leaves them whole. The first read takes a minute or more."
+    ],
     "ui.usage.line": ["Line ", ["line"], "%"],
     "ui.usage.meter": [
       ["host"],
@@ -1040,10 +1048,42 @@
       ": ",
       ["window", "select", { "fiveHour": ["5-hour use"], "other": ["7-day use"] }]
     ],
+    "ui.usage.no-repo": ["No repository"],
     "ui.usage.none": ["The watcher has read no usage yet."],
     "ui.usage.resets": [["when", "select", { "null": ["No use in this window"], "other": ["Resets ", ["when"]] }]],
+    "ui.usage.section": [
+      [
+        "section",
+        "select",
+        {
+          "tiles": ["In the window"],
+          "tokens": ["Tokens per day by model"],
+          "repos": ["Repositories by tokens"],
+          "calls": ["Most used tools, skills and subagents"],
+          "lowest": ["Lowest scored tasks"],
+          "held": ["Held starts by reason"],
+          "mishaps": ["Most seen mishaps in the window"],
+          "other": [["section"]]
+        }
+      ]
+    ],
     "ui.usage.series": [["host"], " account ", ["account"]],
     "ui.usage.since": ["The chart holds the readings this app took while Home or Health was open."],
+    "ui.usage.tile": [
+      [
+        "tile",
+        "select",
+        {
+          "sessions": ["Sessions"],
+          "calls": ["Tool calls"],
+          "errors": ["Tool error rate"],
+          "tokens": ["Tokens"],
+          "merges": ["Merged tasks"],
+          "score": ["Mean task score"],
+          "other": [["tile"]]
+        }
+      ]
+    ],
     "ui.usage.title": ["Usage against the lines"],
     "ui.usage.value": [["pct"], "%, line ", ["line"], "%"],
     "ui.view": [
@@ -1065,6 +1105,7 @@
           "agents": ["Agents"],
           "health": ["Health"],
           "kaizen": ["Kaizen"],
+          "usage": ["Usage report"],
           "other": [["view"]]
         }
       ]

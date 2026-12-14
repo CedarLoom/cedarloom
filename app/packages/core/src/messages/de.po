@@ -244,10 +244,6 @@ msgid "bench.unreadable"
 msgstr "Zeile {line} von {path} ist kein Bench-Lauf, den diese App lesen kann. Aktualisieren Sie cedarloom-app und laden Sie diese Seite dann neu."
 
 #. js-lingui-explicit-id
-msgid "report.missing"
-msgstr "Es gibt noch keinen Nutzungsbericht: {path} existiert nicht. Führen Sie cedarloom report aus, um ihn zu schreiben."
-
-#. js-lingui-explicit-id
 msgid "attention.watcher-stopped"
 msgstr "Der Watcher läuft nicht. Starten Sie ihn mit cedarloom start."
 

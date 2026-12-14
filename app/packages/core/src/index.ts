@@ -51,6 +51,8 @@ export {
   PeriodMeasures,
   QueueMove,
   RepoName,
+  Report,
+  ReportData,
   RubricScores,
   SetupChecks,
   ShownFeature,

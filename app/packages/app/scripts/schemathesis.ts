@@ -15,7 +15,7 @@ import { openSession, startApp } from './started-app.ts';
 // its change.
 const root = realpathSync(mkdtempSync(join(tmpdir(), 'cedarloom-schemathesis-')));
 mkdirSync(join(root, '.git'));
-// The fake cedarloom, gh and git first on the PATH, and a state folder without a usage report: no route changes or opens real ones.
+// The fake cedarloom, gh and git first on the PATH, and a state folder of its own: no route changes real ones.
 const env = {
   ...process.env,
   CEDARLOOM_STATE_DIR: join(root, '.state'),

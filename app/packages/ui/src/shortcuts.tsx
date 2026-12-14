@@ -1,5 +1,6 @@
-import { Anchor, Code, Group, List, Stack, Text } from '@mantine/core';
+import { Anchor, Button, Code, Group, List, Stack, Text } from '@mantine/core';
 import type { QueryKey } from '@tanstack/react-query';
+import { Link } from '@tanstack/react-router';
 import type { ReactNode } from 'react';
 import { Action } from './action.tsx';
 import type { Api } from './api.ts';
@@ -109,18 +110,18 @@ const Repos = ({ client, watched }: { client: Api; watched: WatchedRepos }): Rea
 );
 
 /**
- * The usage report, the watcher's status, its last log lines, its workers and the open needs-owner pull requests, and
+ * A link to the Usage report view, the watcher's status, its last log lines, its workers and the open needs-owner pull requests, and
  * the buttons that poll now and pause or resume a repository.
  */
 export const Shortcuts = ({ client, watched }: { client: Api; watched: WatchedRepos }): ReactNode => (
   <Stack>
     <Text>{text('ui.shortcuts.local')}</Text>
     <Section title={text('ui.shortcuts.report')}>
-      <Action
-        label={text('ui.shortcuts.open-report')}
-        request={() => client.POST('/api/report')}
-        shown={({ path }) => text('ui.shortcuts.opened', { path })}
-      />
+      <Group>
+        <Button variant="default" component={Link} to="/usage">
+          {text('ui.shortcuts.open-report')}
+        </Button>
+      </Group>
     </Section>
     <Section title={text('ui.shortcuts.watcher')}>
       <Printed queryKey={['watcher', 'status']} request={() => client.GET('/api/watcher')} reads="status" />

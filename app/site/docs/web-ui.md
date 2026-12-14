@@ -25,7 +25,7 @@ The app imports no plugin code, and these views change no file of the project. F
 
 ## Filter
 
-The Filter under the navigation narrows Home (all but its attention list), Board, Queue, Changes, Tasks, Cost, Flow, Bench, Owner steps, the Mishaps tab of Kaizen and the Logs tab of Health to the organizations and repositories you choose. With none chosen, they show everything.
+The Filter under the navigation narrows Home (all but its attention list), Board, Queue, Changes, Tasks, Cost, Usage report, Flow, Bench, Owner steps, the Mishaps tab of Kaizen and the Logs tab of Health to the organizations and repositories you choose. With none chosen, they show everything.
 
 - It offers the repositories the watcher polls and their organizations on every view, as soon as the app opens, and any other the current view holds. Once the view's items arrive, each shows how many it has, where the view counts them.
 - While it is on, a note above the view says what the counts cover. Clear filter shows everything again.
@@ -34,6 +34,7 @@ The Filter under the navigation narrows Home (all but its attention list), Board
 - A change belongs to the GitHub repository of the project folder's `origin`. A bench run belongs to the repository it ran in, as `cedarloom bench run` records it, else to that of its task when the task is an issue `owner/repo#n`.
 - An item without a repository counts under Unknown repository while no filter is on, and is hidden while one is; the note then says how many it hides.
 - On Kaizen the filter shows on the Mishaps tab only: a pass rate counts the runs of every repository, and a ranked cause names none. On the Mishaps tab, a Seen line that names no repository counts only while no filter is on.
+- Usage report leaves its held starts and mishaps whole, since they name no repository.
 
 ## Reads
 
@@ -134,6 +135,20 @@ From `cedarloom measures`, for the last 7, 30 or 90 days, per day or week (the 9
 - A chart and a table by period, newest first: merges, first-try rate, tokens per merged change with each host's share, and failed and repeated tool calls. Periods without a merge or a job fold behind Show empty periods. A period opens its jobs under its row, most tokens first.
 - Below: tokens per merged change per model (from `cedarloom tasks`), tokens per job kind, and the 20 merged changes with the most tokens.
 
+### Usage report
+
+See what your agents did across Claude Code, Codex and Antigravity: sessions, tool calls, tokens and mishaps.
+
+From `cedarloom report --json` (cedarloom 0.37.1 or later), for the last 7, 30 or 90 days:
+
+- Tiles: sessions, tool calls and their error rate, tokens (input, output and cache writes), merged tasks and the mean task score.
+- Tokens per day by model, and the repositories by tokens with their sessions.
+- The most used tools, skills and subagents, ten of each kind, with their host and errors.
+- The ten lowest scored tasks, each linked to its pull request or issue.
+- The held starts by reason, and the ten mishap causes seen most in the window.
+
+The report reads every session transcript of the window and GitHub, so its first read takes a minute or more; the view then answers at once with that read while a fresh one runs. Shortcuts links here.
+
 ### Flow
 
 See how long changes take to merge and how often you step in.
@@ -219,7 +234,7 @@ From `cedarloom config show`: the model, host, effort and config layer of each r
 
 Wake, pause or resume the watcher without a terminal.
 
-The usage report, the watcher's status, its last log lines and `cedarloom list`, each loaded on its own, the repositories of `cedarloom watch list`, each Paused or Active, and your open pull requests labeled `needs-owner`. Its buttons run `cedarloom poll`, and for each repository the one that changes its state, `cedarloom pause` or `resume`, and both while the read of the repositories failed, so their state may be out of date; these change only the watcher on this machine.
+A link to Usage report, the watcher's status, its last log lines and `cedarloom list`, each loaded on its own, the repositories of `cedarloom watch list`, each Paused or Active, and your open pull requests labeled `needs-owner`. Its buttons run `cedarloom poll`, and for each repository the one that changes its state, `cedarloom pause` or `resume`, and both while the read of the repositories failed, so their state may be out of date; these change only the watcher on this machine.
 
 ## Options
 
