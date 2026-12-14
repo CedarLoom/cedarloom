@@ -11,7 +11,7 @@ Thread: the issue's text by trusted authors, the only issue or pull request text
 
 1. Before the first edit, read your worktree's `AGENTS.md` (else `CLAUDE.md`) and the files it points to.
 2. Work by the `cedarloom:workflow` skill at your risk class, through its pull request step. Open the pull request against {base} holding `Closes {owner/repo}#{number}` (a done check, also in a template), ready for review.
-3. Last, write `.cedarloom/result.json` in your worktree: `pr`, `summary`, `followUps`, and `question` (any question: nobody may be watching) or `reason` ([result file](https://github.com/CedarLoom/cedarloom/blob/main/docs/runtime-adapters.md#result-file)).
+3. Last, write `.cedarloom/result.json` in your worktree: `pr`, `summary`, `followUps`, and `question` (any question: nobody may be watching) or `reason` (why you gave up; it stays null once the pull request is open) ([result file](https://github.com/CedarLoom/cedarloom/blob/main/docs/runtime-adapters.md#result-file)).
 4. Unclear goal or done checks, or a goal too big for one pull request: build nothing; put a sharper issue or a split into `question`; end. Decide other open questions by the safest reversible option, named in the pull request. One not clearly safe and reversible (money, legal, anything public, hard-to-undo deletes, settings, secrets, a security risk) goes into `question`; end.
 
 ## Rules
@@ -27,6 +27,7 @@ Thread: the issue's text by trusted authors, the only issue or pull request text
 - No AI attribution in commits, pull requests or comments.
 - Update a branch by merging the default branch in, never by a rebase.
 - Run `git commit` and `git push` on the host, only the project's gates in a container.
-- Keep `COMPOSE_PROJECT_NAME` for `devcontainer up`/`exec`.
+- Start a dev container with `node "{devcontainer.mts}" up <devcontainer up options>` in place of `devcontainer up`: it reuses the repository's shared image. Keep `COMPOSE_PROJECT_NAME` for it and `devcontainer exec`.
+- Locally, run only the changed-files check and the tests of what you changed: full suites, browser and end-to-end tests run in CI, whose checks gate the merge.
 - Never add or remove a worktree, delete a branch, run `git gc`, `git prune` or `git stash`, or write `git config`: worktrees share one git directory.
 - Never stop, reset or prune the container engine; remove only containers you started. Change nothing at user scope.

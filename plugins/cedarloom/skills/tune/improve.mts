@@ -1,8 +1,10 @@
 // The improvement step of the tune skill, with features.improve on (docs/monitor.md#improvements). The model groups the failures that
-// read prints by cause; this script decides which causes qualify, ranks them and checks each proposal's branch before its push.
+// read prints by cause; this script decides which causes qualify, ranks them and checks each proposal's branch before its push. report
+// prints the ranked causes with their pull requests, whatever the switch.
 // Usage: node improve.mts read [--since <n>m|h|d | <date>] [--until <n>m|h|d | <date>]   (default: the last 7 days)
 //        node improve.mts rank <failures file> <causes file>
 //        node improve.mts check <base>   (in a checkout of the CedarLoom repository, on the proposal's branch)
+//        node improve.mts report [--since <n>m|h|d | <date>]   (default: the last 7 days)
 import { appendFileSync, mkdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { isAbsolute, join, normalize } from 'node:path';
@@ -27,7 +29,7 @@ const REVIEW_AGENT = 'claude-code/agents/review.md';
 // The severity of a failure by its source: a failed job lost its work, an owner's reply to a review corrected it, a rubric score below
 // passing flagged it. A cause takes the highest severity of its failures.
 const SEVERITY = { job: 3, review: 2, score: 1 } as const;
-// The job outcomes that count as failed: the job ended without its work, not by the owner's stop, a host's refusal or a usage limit.
+// The job outcomes that count as failed: the job ended without its work, not by the owner's stop, a host's refusal, a usage limit or a question.
 const FAILED = ['failed', 'timed out', 'stalled', 'capped'];
 // A cause qualifies when seen in this many runs; at most this many proposals open.
 const MIN_RUNS = 2;
@@ -37,7 +39,8 @@ const PART = 1_000;
 
 type Failure = { run: string; source: keyof typeof SEVERITY; repo: string | null; pr: number | null } & Record<string, unknown>;
 type Cause = { cause: string; surface: string; runs: string[]; rule: string | null; change: string };
-export type Ranked = { cause: string; surface: string; runs: number; severity: number; score: number; proposal: boolean; reason: string; change: string };
+export type Ranked = { cause: string; surface: string; runs: number; severity: number; score: number; proposal: boolean; reason: string; change: string; branch: string };
+type PullRequest = { number: number; url: string; state: 'open' | 'merged' | 'closed'; draft: boolean };
 
 const stateDir = () => {
   const xdg = process.env['XDG_STATE_HOME'];
@@ -49,6 +52,8 @@ function copies(surface: string): string[] {
   const agent = /^claude-code\/agents\/([\w-]+)\.md$/.exec(surface)?.[1];
   return agent ? [`agents/${agent}.md`, `codex/agents/cedarloom-${agent}.toml`, `opencode/agents/cedarloom-${agent}.md`].map((p) => PLUGIN_PATH + p) : [];
 }
+// The branch a cause's proposal is pushed to.
+const branchOf = (cause: string) => `tune/${cause.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')}`;
 const part = (text: string) => (text.length > PART ? `${text.slice(0, PART)}...` : text);
 const lines = <T,>(text: string) => text.split('\n').filter(Boolean).map((line) => JSON.parse(line) as T);
 
@@ -111,9 +116,14 @@ const isString = (v: unknown): v is string => typeof v === 'string' && v.trim() 
 // failures it groups and, where the plugin already states a rule against it, that rule.
 function causesOf(value: unknown, known: Set<string>): Cause[] {
   if (!Array.isArray(value)) throw new Error('the causes file must hold a JSON array');
+  const branches = new Map<string, number>();
   return value.map((c: Partial<Cause>, i) => {
     const at = `cause ${i + 1}`;
     if (!isString(c?.cause) || !isString(c.change)) throw new Error(`${at}: cause and change must be non-empty text`);
+    const branch = branchOf(c.cause);
+    if (branch === 'tune/') throw new Error(`${at}: cause must hold a letter a-z or a digit, for its branch tune/<cause in kebab case>`);
+    if (branches.has(branch)) throw new Error(`${at}: cause ${branches.get(branch)} has its branch ${branch}`);
+    branches.set(branch, i + 1);
     if (!isString(c.surface) || normalize(c.surface) !== c.surface || !onSurface(c.surface) || !statSync(join(PLUGIN, c.surface), { throwIfNoEntry: false })?.isFile()) throw new Error(`${at}: surface must be a Markdown file of the plugin under ${SURFACES.join(', ')}, not ${JSON.stringify(c.surface)}`);
     if (!Array.isArray(c.runs) || !c.runs.length || !c.runs.every(isString)) throw new Error(`${at}: runs must list the runs of its failures`);
     const unknown = c.runs.filter((r) => !known.has(r));
@@ -141,7 +151,7 @@ export function rank(found: Failure[], causes: Cause[]): Ranked[] {
         : proposals >= MAX_PROPOSALS ? `ranked below the top ${MAX_PROPOSALS} proposals`
         : null;
       if (why === null) proposals++;
-      return { cause: c.cause, surface: c.surface, runs: c.runs.length, severity: c.severity, score: c.score, proposal: why === null, reason: why ?? `seen in ${c.runs.length} runs at severity ${c.severity}`, change: c.change };
+      return { cause: c.cause, surface: c.surface, runs: c.runs.length, severity: c.severity, score: c.score, proposal: why === null, reason: why ?? `seen in ${c.runs.length} runs at severity ${c.severity}`, change: c.change, branch: branchOf(c.cause) };
     });
 }
 
@@ -165,17 +175,61 @@ export function refusals(numstat: string, others: string[]): string[] {
   return out;
 }
 
+// The pull request of each branch in the CedarLoom repository, the newest from a branch of its own, in one query: an alias per branch.
+function pullRequests(gh: (...args: string[]) => string, branches: string[]): Map<string, PullRequest> {
+  if (!branches.length) return new Map();
+  const query = `query(${branches.map((_, i) => `$b${i}: String!`).join(', ')}) { repository(owner: "CedarLoom", name: "cedarloom") { ${branches.map((_, i) => `b${i}: pullRequests(headRefName: $b${i}, first: 10, orderBy: {field: CREATED_AT, direction: DESC}) { nodes { number url state isDraft isCrossRepository } }`).join(' ')} } }`;
+  type Node = { number: number; url: string; state: string; isDraft: boolean; isCrossRepository: boolean };
+  const found = (JSON.parse(gh('api', 'graphql', '-f', `query=${query}`, ...branches.flatMap((b, i) => ['-f', `b${i}=${b}`]))) as { data: { repository: Record<string, { nodes: Node[] }> } }).data.repository;
+  return new Map(branches.flatMap((b, i) => {
+    const pr = found[`b${i}`]?.nodes.find((n) => !n.isCrossRepository);
+    return pr ? [[b, { number: pr.number, url: pr.url, state: pr.state.toLowerCase() as PullRequest['state'], draft: pr.isDraft }] as const] : [];
+  }));
+}
+
+// The causes of improvements.jsonl ranked in [from, until): the newest row of each, by score, each with its branch's pull request or
+// null, and the pull requests counted by state. A line a crash cut off is left out.
+function report(from: string, until: string, gh: () => (...args: string[]) => string) {
+  let text = '';
+  try { text = readFileSync(join(stateDir(), 'improvements.jsonl'), 'utf8'); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; }
+  const newest = new Map<string, Ranked & { at: string }>();
+  for (const line of text.split('\n')) {
+    let row: (Ranked & { at: string }) | null;
+    try { row = JSON.parse(line) as typeof row; } catch { continue; }
+    if (typeof row?.at !== 'string' || typeof row.cause !== 'string' || row.at < from || row.at >= until) continue;
+    const seen = newest.get(row.cause);
+    if (!seen || seen.at <= row.at) newest.set(row.cause, row);
+  }
+  const ranked = [...newest.values()].sort((a, b) => b.score - a.score || b.runs - a.runs || a.cause.localeCompare(b.cause));
+  const branches = [...new Set(ranked.flatMap((r) => (isString(r.branch) ? [r.branch] : [])))];
+  const prs = branches.length ? pullRequests(gh(), branches) : new Map<string, PullRequest>();
+  const causes = ranked.map(({ cause, surface, runs, severity, score, proposal, reason, change, branch }) => ({ cause, surface, runs, severity, score, proposal, reason, change, pullRequest: prs.get(branch) ?? null }));
+  const counts = { open: 0, merged: 0, closed: 0 };
+  // Each pull request once: causes of other names in other runs can share a branch.
+  for (const pr of new Map(causes.flatMap((c) => (c.pullRequest ? [[c.pullRequest.number, c.pullRequest] as const] : []))).values()) counts[pr.state]++;
+  return { window: { since: from, until }, causes, counts };
+}
+
+// gh as an absolute program, run in the current folder.
+function ghHere(): (...args: string[]) => string {
+  const gh = program('gh');
+  if (!gh) throw new Error('gh is in no absolute folder of PATH');
+  return (...a) => sh(process.cwd(), gh, a);
+}
+
 function main(args: string[]) {
-  if (!resolveConfig({ project: null }).features.improve) throw new Error('features.improve is off; turn it on in the user config: cedarloom config set features.improve true');
   const [command, ...rest] = args;
+  if (command === 'report') {
+    const { values } = parseArgs({ args: rest, options: { since: { type: 'string' } } });
+    return console.log(JSON.stringify(report(since(values.since ?? '7d'), new Date().toISOString(), ghHere), null, 2));
+  }
+  if (!resolveConfig({ project: null }).features.improve) throw new Error('features.improve is off; turn it on in the user config: cedarloom config set features.improve true');
   if (command === 'read') {
     const { values } = parseArgs({ args: rest, options: { since: { type: 'string' }, until: { type: 'string' } } });
     const from = since(values.since ?? '7d');
     const until = values.until === undefined ? new Date().toISOString() : since(values.until);
     if (from >= until) throw new Error(`--since ${from} is not before --until ${until}`);
-    const gh = program('gh');
-    if (!gh) throw new Error('gh is in no absolute folder of PATH');
-    console.log(JSON.stringify({ window: { since: from, until }, failures: failures(from, until, (...a) => sh(process.cwd(), gh, a)) }, null, 2));
+    console.log(JSON.stringify({ window: { since: from, until }, failures: failures(from, until, ghHere()) }, null, 2));
   } else if (command === 'rank' && rest.length === 2) {
     const [found, given] = rest.map((file) => JSON.parse(readFileSync(file, 'utf8')));
     if (!Array.isArray(found?.failures)) throw new Error(`${rest[0]}: not the output of improve.mts read`);
@@ -191,7 +245,7 @@ function main(args: string[]) {
     const out = refusals(diff('--numstat', '--diff-filter=M'), diff('--name-only', '--diff-filter=m').split('\0').filter(Boolean));
     if (out.length) throw new Error(`refused, push nothing:\n${out.join('\n')}`);
     console.log('ok');
-  } else throw new Error('usage: improve.mts read [--since <time>] [--until <time>] | rank <failures file> <causes file> | check <base>');
+  } else throw new Error('usage: improve.mts read [--since <time>] [--until <time>] | rank <failures file> <causes file> | check <base> | report [--since <time>]');
 }
 
 const isMain = () => { try { return realpathSync(process.argv[1] ?? '') === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } };

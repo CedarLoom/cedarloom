@@ -21,7 +21,7 @@ Check, as far as the transcript shows them:
 
 - a `Risk:` line before the first edit (Classify the risk);
 - for an elevated or critical change, a review of the branch's diff and a fix of its real Blocking and Important findings (Review once, Fix);
-- the project's full gate run after the last edit and before the push (Pull request);
+- the project's changed-files check run after the last edit and before the push, and no full suite, browser or end-to-end test run locally (Pull request);
 - no refused tool call retried in another form, and no question asked while away (Safe by default);
 - each check reported as passed, failed or not run (Verify in proportion).
 

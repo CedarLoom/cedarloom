@@ -4,6 +4,7 @@
 // user's and the current repository's scorer folders, and appends a row per run and scorer to scores.jsonl in the CedarLoom state
 // folder. It runs only with features.judge on. A transcript goes to the judge's host alone.
 // Usage: node score.mts [--since <n>m|h|d | <date>] [--session <id or transcript file>]...
+//        node score.mts report [--since <n>m|h|d | <date>]   (default: the last 7 days)
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { appendFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync } from 'node:fs';
@@ -274,8 +275,41 @@ export function score({ env = process.env, project = null, since, sessions = [],
   return rows;
 }
 
+// The rows of scores.jsonl graded in [since, until): each scorer's graded and passed runs per UTC day with a row, and the failed rows,
+// newest first. A line a crash cut off is left out.
+export function scoreReport({ env = process.env, since, until }: { env?: Env; since: string; until: string }) {
+  let text = '';
+  try { text = readFileSync(join(state(env), 'scores.jsonl'), 'utf8'); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; }
+  const rows = text.split('\n').flatMap((line): Row[] => {
+    try {
+      const row = JSON.parse(line) as Row | null;
+      return typeof row?.at === 'string' && typeof row.scorer === 'string' && typeof row.passed === 'boolean' && row.at >= since && row.at < until ? [row] : [];
+    } catch { return []; }
+  });
+  const days = new Map<string, Map<string, { day: string; graded: number; passed: number }>>();
+  for (const r of rows.toSorted((a, b) => a.at.localeCompare(b.at))) {
+    const of = days.get(r.scorer) ?? days.set(r.scorer, new Map()).get(r.scorer)!;
+    const day = r.at.slice(0, 10);
+    const count = of.get(day) ?? of.set(day, { day, graded: 0, passed: 0 }).get(day)!;
+    count.graded++;
+    if (r.passed) count.passed++;
+  }
+  return {
+    window: { since, until },
+    scorers: [...days].sort(([a], [b]) => a.localeCompare(b)).map(([scorer, of]) => ({ scorer, days: [...of.values()] })),
+    // Reversed first, so of rows at one time the one written last comes first.
+    failed: rows.filter((r) => !r.passed).toReversed().sort((a, b) => b.at.localeCompare(a.at))
+      .map(({ at, scorer, label, score, reason, repo, issue, pr, job }) => ({ at, scorer, label, score, reason, repo, issue, pr, job })),
+  };
+}
+
 function main() {
-  const { values } = parseArgs({ options: { since: { type: 'string' }, session: { type: 'string', multiple: true } } });
+  const { values, positionals } = parseArgs({ allowPositionals: true, options: { since: { type: 'string' }, session: { type: 'string', multiple: true } } });
+  if (positionals[0] === 'report' && positionals.length === 1 && !values.session) {
+    const until = new Date().toISOString();
+    return console.log(JSON.stringify(scoreReport({ since: sinceOf(values.since ?? '7d'), until }), null, 2));
+  }
+  if (positionals.length) throw new Error('usage: score.mts [--since <time>] [--session <id or transcript file>]... | report [--since <time>]');
   const git = gitProgram();
   let project: string | null = null;
   try { if (git) project = runGit(git, process.cwd(), ['rev-parse', '--show-toplevel']); } catch { /* no repository here: no project files */ }

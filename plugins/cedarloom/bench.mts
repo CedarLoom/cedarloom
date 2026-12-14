@@ -18,10 +18,11 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { accountHash } from './account.mts';
 import { flags, workerOf } from './adapter/hosts.mts';
-import { composeProject, git, program, workerEnv, workerSettings } from './adapter/plain.mts';
+import { CEDARLOOM, composeProject, git, program, workerEnv, workerSettings } from './adapter/plain.mts';
 import { escaped } from './watcher/policy.mjs';
+import { ENTRY } from './watcher/queue.mts';
 import { firstTry, fold, read, tasksFile } from './watcher/tasks.mts';
-import { configHome, plainFile, projectFolder, REPO_NAME, resolveConfig, userFolder } from './skills/workflow/config.mts';
+import { configHome, originRepo, plainFile, projectFolder, REPO_NAME, resolveConfig, userFolder } from './skills/workflow/config.mts';
 import { doneItems, size } from './skills/workflow/text.mts';
 import { CHECK } from './skills/workflow/text-kinds.mts';
 
@@ -37,14 +38,18 @@ export const VARIANTS = ['full', 'no-ponytail', 'no-rules', 'no-review'] as cons
 type Variant = (typeof VARIANTS)[number];
 // version: the CedarLoom ref the workers run (a tag, a branch, a commit id or pull/<n>); none runs the installed plugin.
 export type Configuration = { host: typeof BENCH_HOST; model: string; effort?: string; variant: Variant; version?: string };
-// A task and a suite by the names of the Open Factory Spec: successCriteria holds the task's checks, startingRepoRefs its commit.
-export type Task = { title: string; prompt: string; successCriteria: string[]; startingRepoRefs: string[]; tags: string[] };
+// A task and a suite by the names of the Open Factory Spec: successCriteria holds the task's checks, startingRepoRefs its commit. repo:
+// the task's owner/repo as written, else that of a title owner/repo#n; none without either.
+export type Task = { title: string; repo?: string; prompt: string; successCriteria: string[]; startingRepoRefs: string[]; tags: string[] };
 export type Suite = { name: string; configurations: Configuration[]; tasks: Task[]; tokenCap: number };
 type Tokens = { input_tokens: number; output_tokens: number; cache_creation_input_tokens: number; cache_read_input_tokens: number };
-// One line of bench.jsonl. checks: each check's exit status in order, null for one stopped at its time limit; none for a run that was
-// capped, timed out or failed. error: why the worker failed (its error result, or no result), which stops the suite. account: the
-// hash of the signed-in Claude account, as the usage scan names it; null when unread.
-export type Run = { at: string; suite: string; task: string; configuration: Configuration; run: number; solved: boolean; capped: boolean; timedOut: boolean; error: string | null; checks: (number | null)[]; account: string | null; tokens: Tokens; wallMs: number };
+// One line of bench.jsonl. repo: the owner/repo of the origin of the repository bench run runs in, null without a GitHub one.
+// started: when its suite run started; planned: the runs that suite run plans, tasks times configurations not refused times k.
+// plugin: the version in the manifest of the CedarLoom plugin folder the worker loaded (null when unread) and a pinned one's commit;
+// claudeCode: the version claude --version prints, null when unread. checks: each check's exit status in order, null for one stopped
+// at its time limit; none for a run that was capped, timed out or failed. error: why the worker failed (its error result, or no
+// result), which stops the suite. account: the hash of the signed-in Claude account, as the usage scan names it; null when unread.
+export type Run = { at: string; repo: string | null; suite: string; started: string; planned: number; task: string; configuration: Configuration; plugin: { version: string | null; commit?: string }; claudeCode: string | null; run: number; solved: boolean; capped: boolean; timedOut: boolean; error: string | null; checks: (number | null)[]; account: string | null; tokens: Tokens; wallMs: number };
 
 // A run's tokens past this cap (input, output and cache writes) stop it unsolved.
 const TOKEN_CAP = 2_000_000;
@@ -76,6 +81,12 @@ const sameConfiguration = (a: Configuration, b: Configuration) => labelOf(a) ===
 // The tokens a cap and a cell count: input, output and cache writes.
 const spent = (t: Tokens) => t.input_tokens + t.output_tokens + t.cache_creation_input_tokens;
 
+// A task's repo: as written, else the owner/repo of a title owner/repo#n.
+function repoOfTask(written: string | undefined, title: string): { repo?: string } {
+  const repo = written ?? ENTRY.exec(title)?.[1];
+  return repo === undefined ? {} : { repo };
+}
+
 // The suite of doc, checked; throws naming each wrong field.
 export function suiteOf(doc: unknown, file: string): Suite {
   const found: string[] = [];
@@ -103,8 +114,9 @@ export function suiteOf(doc: unknown, file: string): Suite {
     if (!texts(t['successCriteria'])) found.push(`${at}.successCriteria: must be a non-empty list of check commands`);
     else if (!texts(t['startingRepoRefs']) || (t['startingRepoRefs'] as string[]).length !== 1) found.push(`${at}.startingRepoRefs: must be a list of one commit of this repository`);
     else if (t['tags'] !== undefined && !(Array.isArray(t['tags']) && t['tags'].every(text))) found.push(`${at}.tags: must be a list of texts`);
+    else if (t['repo'] !== undefined && !(typeof t['repo'] === 'string' && REPO_NAME.test(t['repo']))) found.push(`${at}.repo: must be owner/repo`);
     else if (tasks.some((o) => o.title === t['title'])) found.push(`${at}: the title ${String(t['title'])} is named twice`);
-    else tasks.push({ title: t['title'] as string, prompt: t['prompt'] as string, successCriteria: t['successCriteria'] as string[], startingRepoRefs: t['startingRepoRefs'] as string[], tags: (t['tags'] ?? []) as string[] });
+    else tasks.push({ title: t['title'] as string, ...repoOfTask(t['repo'], t['title'] as string), prompt: t['prompt'] as string, successCriteria: t['successCriteria'] as string[], startingRepoRefs: t['startingRepoRefs'] as string[], tags: (t['tags'] ?? []) as string[] });
   }
   const cap = doc['tokenCap'] ?? TOKEN_CAP;
   if (!Number.isSafeInteger(cap) || (cap as number) < 1) found.push('tokenCap: must be a whole number of tokens above 0');
@@ -192,9 +204,9 @@ function cloneAt(repo: string, sha: string, dir: string): string {
   return clone;
 }
 
-// The CedarLoom plugin folder of version, checked out of source into a new folder under dir: a tag, a branch or a commit id as it is,
-// pull/<n> as the head of that pull request. Throws why when the version does not resolve or holds no plugin.
-function pluginAt(source: string, version: string, dir: string): string {
+// The CedarLoom plugin folder of version, checked out of source into a new folder under dir, and its commit: a tag, a branch or a
+// commit id as it is, pull/<n> as the head of that pull request. Throws why when the version does not resolve or holds no plugin.
+function pluginAt(source: string, version: string, dir: string): { folder: string; commit: string } {
   const checkout = mkdtempSync(join(dir, 'version-'));
   git(checkout, 'init', '-q');
   const ref = /^pull\/\d+$/.test(version) ? `refs/${version}/head` : version;
@@ -206,7 +218,33 @@ function pluginAt(source: string, version: string, dir: string): string {
   git(checkout, 'checkout', '-q', '--detach', 'FETCH_HEAD');
   const plugin = join(checkout, 'plugins', 'cedarloom');
   try { readFileSync(join(plugin, '.claude-plugin', 'plugin.json')); } catch { throw new Error(`${version} holds no CedarLoom plugin at plugins/cedarloom`); }
-  return plugin;
+  return { folder: plugin, commit: git(checkout, 'rev-parse', 'HEAD') };
+}
+
+// The version in the manifest of the CedarLoom plugin folder plugin; null when unread.
+function versionAt(plugin: string): string | null {
+  try {
+    const version = (JSON.parse(readFileSync(join(plugin, '.claude-plugin', 'plugin.json'), 'utf8')) as Doc)['version'];
+    return typeof version === 'string' ? version : null;
+  } catch { return null; }
+}
+
+// The version of the installed CedarLoom a worker loads, in the folder claude plugin list names for it, run in dir with env; null
+// when unread.
+function installedVersion(env: Env, dir: string): string | null {
+  let listed: unknown;
+  try {
+    listed = JSON.parse(execFileSync(program('claude'), ['plugin', 'list', '--json'], { cwd: dir, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 << 20, timeout: 60_000, killSignal: 'SIGKILL', windowsHide: true }));
+  } catch { return null; }
+  const found = Array.isArray(listed) ? listed.find((p) => isObject(p) && p['id'] === CEDARLOOM && typeof p['installPath'] === 'string') : undefined;
+  return found === undefined ? null : versionAt(found['installPath']);
+}
+
+// The version claude --version prints, with env; null when unread.
+function claudeVersion(env: Env): string | null {
+  try {
+    return /\d+(?:\.\d+)+/.exec(execFileSync(program('claude'), ['--version'], { env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 20_000, killSignal: 'SIGKILL', windowsHide: true }))?.[0] ?? null;
+  } catch { return null; }
 }
 
 // The id Claude Code gives a plugin loaded with --plugin-dir.
@@ -334,13 +372,15 @@ type Options = { repo: string; k: number; now?: () => Date; log?: (line: string)
 
 // The commit of each task's ref, after the checks a run would fail on, so a suite that cannot run spends nothing: each configuration
 // as a worker of the user config's workerPermissionMode, no-ponytail with a ponytail plugin in workers.plugins, and no-rules by the
-// loader on the commit's project config under the no-rules user config: refused, or turning features.rules on.
-function preflight(suite: Suite, repo: string, config: ReturnType<typeof resolveConfig>, env: Env, user: Doc): string[] {
+// loader on the commit's project config under the no-rules user config: refused, or turning features.rules on; and a task whose repo
+// is not origin, the owner/repo of the origin of the repository bench run runs in.
+function preflight(suite: Suite, repo: string, origin: string | null, config: ReturnType<typeof resolveConfig>, env: Env, user: Doc): string[] {
   for (const c of suite.configurations) {
     workerOf({ host: c.host, 'permission-mode': config.workerPermissionMode, model: c.model, effort: c.effort });
     if (c.variant === 'no-ponytail' && !config.workers.plugins.some((id) => id.startsWith('ponytail@'))) throw new Error(`${labelOf(c)}: workers.plugins of the user config names no ponytail plugin to switch off`);
   }
   return suite.tasks.map((t) => {
+    if (origin !== null && t.repo !== undefined && t.repo.toLowerCase() !== origin.toLowerCase()) throw new Error(`${t.title}: a task of ${t.repo}, not ${origin}, the repository bench run runs in`);
     const ref = t.startingRepoRefs[0]!;
     let sha: string;
     try { sha = git(repo, 'rev-parse', '--verify', '--end-of-options', `${ref}^{commit}`); } catch { throw new Error(`${t.title}: startingRepoRefs names ${ref}, no commit of ${repo}`); }
@@ -368,10 +408,12 @@ function preflight(suite: Suite, repo: string, config: ReturnType<typeof resolve
 // 0. A failed run or an error stops the suite, and so do SIGINT and SIGTERM, which kill the running worker or check and record nothing
 // of that run; stopped names why.
 export async function runSuite(suite: Suite, { repo, k, now = () => new Date(), log = console.error, timeoutMs = RUN_MS, source = SOURCE }: Options): Promise<{ runs: Run[]; stopped: string | null; refused: Map<string, string> }> {
+  const started = now().toISOString();
   const env = workerEnv();
   const config = resolveConfig({ project: repo, env });
   const user = config.files.user === undefined ? {} : JSON.parse(readFileSync(config.files.user, 'utf8')) as Doc;
-  const shas = preflight(suite, repo, config, env, user);
+  const origin = originRepo(repo) ?? null;
+  const shas = preflight(suite, repo, origin, config, env, user);
   const file = join(state(env), 'bench.jsonl');
   const runs: Run[] = [];
   const refused = new Map<string, string>();
@@ -382,22 +424,26 @@ export async function runSuite(suite: Suite, { repo, k, now = () => new Date(), 
   process.on('SIGTERM', signal);
   try {
     // Each pinned version is checked out once, before the first run.
-    const plugins = new Map<string, string>(), unusable = new Map<string, string>();
+    const plugins = new Map<string, { folder: string; commit: string }>(), unusable = new Map<string, string>();
     for (const version of new Set(suite.configurations.flatMap((c) => (c.version === undefined ? [] : [c.version])))) {
-      let plugin: string;
-      try { plugin = pluginAt(source, version, versions); } catch (e) { unusable.set(version, (e as Error).message); continue; }
-      const why = loadRefusal(plugin, env, versions);
-      if (why === undefined) plugins.set(version, plugin); else unusable.set(version, why);
+      let pinned: { folder: string; commit: string };
+      try { pinned = pluginAt(source, version, versions); } catch (e) { unusable.set(version, (e as Error).message); continue; }
+      const why = loadRefusal(pinned.folder, env, versions);
+      if (why === undefined) plugins.set(version, pinned); else unusable.set(version, why);
     }
     for (const c of suite.configurations) {
       if (c.version === undefined) continue;
-      const plugin = plugins.get(c.version);
-      const why = plugin === undefined ? unusable.get(c.version) : loaderRefusal(plugin, c.variant, user, env, versions);
+      const pinned = plugins.get(c.version);
+      const why = pinned === undefined ? unusable.get(c.version) : loaderRefusal(pinned.folder, c.variant, user, env, versions);
       if (why !== undefined) { refused.set(labelOf(c), why); log(`${labelOf(c)}: refused, ${why}`); }
     }
+    const planned = suite.tasks.length * (suite.configurations.length - refused.size) * k;
+    const installed = installedVersion(env, repo), claudeCode = claudeVersion(env);
     for (const [t, task] of suite.tasks.entries()) for (const c of suite.configurations) {
       if (refused.has(labelOf(c))) continue;
-      const plugin = c.version === undefined ? undefined : plugins.get(c.version);
+      const pinned = c.version === undefined ? undefined : plugins.get(c.version);
+      const plugin = pinned?.folder;
+      const loaded = pinned === undefined ? { version: installed } : { version: versionAt(pinned.folder), commit: pinned.commit };
       const w = workerOf({ host: c.host, 'permission-mode': config.workerPermissionMode, model: c.model, effort: c.effort });
       const h = harness(c.variant, user, config.workers.plugins, task.prompt);
       for (let i = 1; i <= k; i++) {
@@ -410,17 +456,17 @@ export async function runSuite(suite: Suite, { repo, k, now = () => new Date(), 
           const runEnv: Env = { ...env, XDG_CONFIG_HOME: configFolder(dir, env, h.user), TMPDIR: temp, COMPOSE_PROJECT_NAME: composeProject(clone, createHash('sha256').update(dir).digest('hex')) };
           writeFileSync(join(dir, 'settings.json'), `${JSON.stringify(workerSettings(clone, plugin === undefined ? h.plugins : [...h.plugins, INLINE]), null, 2)}\n`);
           const argv = ['-p', '--output-format', 'stream-json', '--verbose', ...flags(w), ...(plugin === undefined ? [] : ['--plugin-dir', plugin]), '--settings', join(dir, 'settings.json'), h.prompt];
-          const started = Date.now();
+          const begun = Date.now();
           const ran = await work(argv, clone, runEnv, suite.tokenCap, timeoutMs, (s) => { stop = s; });
           stop = null;
           if (interrupted) return { runs, stopped: 'interrupted', refused };
-          const wallMs = Date.now() - started;
+          const wallMs = Date.now() - begun;
           const checkEnv = Object.fromEntries(CHECK_VARS.filter((v) => runEnv[v] !== undefined).map((v) => [v, runEnv[v]]));
           const checks: (number | null)[] = [];
           if (!ran.capped && !ran.timedOut && ran.error === null) for (const command of task.successCriteria) checks.push(await check(command, clone, checkEnv, (s) => { stop = s; }));
           stop = null;
           if (interrupted) return { runs, stopped: 'interrupted', refused };
-          const run: Run = { at: now().toISOString(), suite: suite.name, task: task.title, configuration: c, run: i, solved: checks.length > 0 && checks.every((s) => s === 0), capped: ran.capped, timedOut: ran.timedOut, error: ran.error, checks, account: ran.account, tokens: ran.tokens, wallMs };
+          const run: Run = { at: now().toISOString(), repo: origin, suite: suite.name, started, planned, task: task.title, configuration: c, plugin: loaded, claudeCode, run: i, solved: checks.length > 0 && checks.every((s) => s === 0), capped: ran.capped, timedOut: ran.timedOut, error: ran.error, checks, account: ran.account, tokens: ran.tokens, wallMs };
           mkdirSync(state(env), { recursive: true, mode: 0o700 });
           // Each line after a line break, as tasks.jsonl: a write a crash cut off stays a line of its own.
           appendFileSync(file, `\n${JSON.stringify(run)}`);
@@ -511,7 +557,7 @@ function taskOf(ref: string, issue: Issue): Task {
   if (!pr || reasons.length) throw new Error(`${ref} is no bench task: ${reasons.join(', and ')}`);
   const kind = KIND.exec(issue.title)?.[1] ?? KIND.exec(pr.title)?.[1];
   const sized = size(body);
-  return { title: ref, prompt: body, successCriteria: checks, startingRepoRefs: [pr.baseRefOid], tags: [...(kind ? [`kind:${kind.toLowerCase()}`] : []), ...(sized ? [`size:${sized}`] : [])] };
+  return { title: ref, repo: ref.split('#')[0]!, prompt: body, successCriteria: checks, startingRepoRefs: [pr.baseRefOid], tags: [...(kind ? [`kind:${kind.toLowerCase()}`] : []), ...(sized ? [`size:${sized}`] : [])] };
 }
 
 // The issues of repo by number, 50 to a GitHub GraphQL call, each one GitHub returns (not a deleted or transferred one, nor a pull
@@ -575,7 +621,8 @@ function removeTask(ref: string, suite: string, scope: Scope, env: Env = process
   return `removed ${ref} from ${file}`;
 }
 
-// Each suite of the user and project suite folders with its tasks and their tags; a suite file suiteOf refuses is named with why.
+// Each suite of the user and project suite folders with its tasks, their repo (unknown without one) and tags; a suite file suiteOf
+// refuses is named with why.
 function listSuites(env: Env = process.env): { lines: string[]; refused: number } {
   const lines: string[] = [];
   let refused = 0;
@@ -587,7 +634,7 @@ function listSuites(env: Env = process.env): { lines: string[]; refused: number 
       const file = join(folder, f);
       try {
         const suite = suiteOf(suiteDoc(file), file);
-        lines.push(`${scope} ${escaped(suite.name)} (${escaped(file)}): ${suite.tasks.length} tasks`, ...suite.tasks.map((t) => `  ${escaped(t.title)}${t.tags.length ? `  ${escaped(t.tags.join(' '))}` : ''}`));
+        lines.push(`${scope} ${escaped(suite.name)} (${escaped(file)}): ${suite.tasks.length} tasks`, ...suite.tasks.map((t) => `  ${escaped(t.title)}  ${t.repo ?? 'unknown'}${t.tags.length ? `  ${escaped(t.tags.join(' '))}` : ''}`));
       } catch (e) {
         refused++;
         lines.push(`${scope} ${escaped(file)}: refused: ${escaped((e as Error).message)}`);

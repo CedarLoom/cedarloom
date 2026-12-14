@@ -40,6 +40,9 @@ export const program = (name: string) => {
   return found;
 };
 
+// The repository name every shared dev container image (devcontainer.mts) starts with, after the engine's localhost/ (Podman).
+export const IMAGE_PREFIX = 'cedarloom-';
+
 // The caller's GIT_* variables would point the worker at another repository; inside a git hook its -c settings go too.
 const REPO_VARS = /^GIT_(DIR|WORK_TREE|COMMON_DIR|INDEX_FILE|OBJECT_DIRECTORY|ALTERNATE_OBJECT_DIRECTORIES|NAMESPACE|PREFIX)$/;
 const CONFIG_VARS = /^GIT_CONFIG_(PARAMETERS|COUNT|KEY_\d+|VALUE_\d+)$/;
@@ -176,7 +179,7 @@ export function pluginsOf(given: string | undefined): string[] {
 // shares, gh pr merge is the owner's merge, and podman system reset removes every container and image of the machine.
 const DENY = ['git stash', 'git gc', 'gh pr merge', 'podman system reset'].map((command) => `Bash(${command}:*)`);
 // The plugin every worker loads.
-const CEDARLOOM = 'cedarloom@cedarloom';
+export const CEDARLOOM = 'cedarloom@cedarloom';
 
 // A Claude Code worker's settings, passed with --settings, which outranks the user's, project's and local settings key by key: DENY,
 // and each plugin claude plugin list knows in worktree switched off but CedarLoom and plugins (the user config's workers.plugins).
@@ -543,6 +546,21 @@ export function removeContainers(found: Containers) {
     // Podman names a local image localhost/<repository>; a child image (a longer name) goes before its parent.
     for (const ref of refs.filter((ref) => c.built(ref.replace(/^localhost\//, '').replace(/:[^:/]*$/, ''))).sort((a, b) => b.length - a.length)) {
       try { engine(c.engine, ['rmi', ref]); images.push(`${name} ${ref}`); refs.splice(refs.indexOf(ref), 1); } catch (e) { kept.push(`${name} image ${ref} not removed: ${firstLine(e)}`); }
+    }
+  }
+  // Then each shared dev container image (devcontainer.mts) that no container uses and a newer one of its repository replaced: the
+  // newest stays for the next worker. The engines list images newest first.
+  for (const [file, refs] of listed) {
+    const name = basename(file), newest = new Set<string>();
+    for (const ref of refs.filter((ref) => ref.replace(/^localhost\//, '').startsWith(IMAGE_PREFIX))) {
+      const repository = ref.replace(/:[^:/]*$/, '');
+      if (!newest.has(repository)) { newest.add(repository); continue; }
+      if (Date.now() > end) { kept.push(`${name} image ${ref} not removed: no time left`); continue; }
+      try {
+        if (engine(file, ['ps', '-a', '-q', '--filter', `ancestor=${ref}`]).trim()) continue;
+        engine(file, ['rmi', ref]);
+        images.push(`${name} ${ref}`);
+      } catch (e) { kept.push(`${name} image ${ref} not removed: ${firstLine(e)}`); }
     }
   }
   return { stopped, removed, images, kept };

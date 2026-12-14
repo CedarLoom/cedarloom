@@ -3,7 +3,7 @@
 // scheduled runs switched on through the configured runtime, merges on green CI where the config allows it, cleans up daily, and stops
 // everything on `stop`; `end` ends the watcher alone, and the next start picks up its running workers from jobs.json. A supervisor runs
 // it and starts it again after an end no stop asked for (supervisor.mts). No agent runs until a worker starts. SIGUSR1 (`poll`) wakes
-// it early, as an event does, and that poll reads the ready issues too.
+// it early, as a change does, and that poll reads the ready issues too.
 // Usage: node cedarloom.mts start [--debug] | stop | end | status | list | poll | cap <owner/repo#n> <tokens|x2|unlimited>
 import { execFile, execFileSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -28,15 +28,15 @@ import { size } from '../skills/workflow/text.mts';
 import { RESOLVE, THREADS, UNRESOLVED } from '../skills/workflow/threads.mts';
 import { alertBrief, issueText, KINDS, REOPEN_DAYS, reopen, reopenText, retry, todo, triage, type Alert, type Handled, type Kind, type OpenPr, type RawAlert } from './alerts.mts';
 import { cleanAgentWorktrees, cleanBranches, cleanUnlisted, heldPaths, nextCleanup, pruneDependencies, retire, staleContainers, sweepSessions } from './cleanup.mts';
-import { listeners, waker } from './events.mts';
+import { prober, waker } from './events.mts';
 import { ANSWERS, readings, step, type Incident } from './machine.mts';
 import { areasOf, enabledOf, limitsOf, priorityOf, type OwnerAsk, scopeRoom, startInOrder, type Limits, type Priority, type Scope, type Start, type Watch } from './order.mts';
 import { ENTRY, resolve } from './queue.mts';
-import { filesOf, inAreas, paths, pick, priority, PRIORITIES, tier, workerBrief, type Item, type Open } from './ready.mts';
+import { filesOf, inAreas, paths, pick, priority, PRIORITIES, tier, workerBrief, type Item } from './ready.mts';
 import { supervise, took } from './supervisor.mts';
 import { applied, capOf, keysOf, next as nextCap, overrides, parse as parseCaps, VALUE, type Cap, type Caps } from './caps.mts';
 import { CAPS as DEFAULT_CAPS, capsOf, measure as usageOf, NAMES, onOf, type Metric, type Metrics } from './metrics.mts';
-import { closing, read as readTasks, tokensOf, type Calls, type Event, type Outcome, type Tokens } from './tasks.mts';
+import { closing, read as readTasks, tokensOf, type Calls, type Event, type Outcome, type Tokens, type WaitCause } from './tasks.mts';
 import { claudeModels, keptOf, leftover, nextRun, withModels, type Kind as LeftoverKind } from './leftover.mts';
 import { userSuite, withModel, type Suite } from '../bench.mts';
 import { judgeOf } from '../score.mts';
@@ -51,11 +51,11 @@ import { adoptRed, brief, capDefault, CAPPED, capStopped, changedOwners, codeOwn
 // closesIssue: its pull request's body was checked for a closing reference to issue (closeLine); outcome: its ended event in tasks.jsonl was written; closed: its pull request's closed event
 // was; worktree: its worktree, as its last status named it, for its tokens; temp: its temporary folder, where it runs external
 // reviewers, as its last status named it, for their tokens; started: when the watcher started it (ISO); count: its count comment while not yet posted;
-// handled: its end was dealt with; asked: its needs-you was posted; waits: its last poll read needs-you; stopped: `stop` ended it;
+// handled: its end was dealt with; asked: its needs-you was posted; waited: its waits (Wait), which its active time leaves out; stopped: `stop` ended it;
 // ended: `stop` found it already not running, keeping its result for the next poll;
 // runtime: the runtime it started in, which status, stop and cleanup use; ready: a build worker's readyIssues.label, which marks a
 // job as one; outOfTime: the watcher stopped it at its time limit (late), or as stalled (stalled); followUp: a follow-up
-// worker the watcher started on pr; conflict: its follow-up merges the base in; resumed: when it last ran again after it waited (ISO);
+// worker the watcher started on pr; conflict: its follow-up merges the base in; begun: a continued run's own start, its continue (ISO);
 // schedule: the scheduled run it is; queued: a build worker's issue came from the owner's queue and has no ready label; role: what admitted() started it on, which its continuation takes again;
 // limited: it stopped at its host's usage limit (limitEnd) and waits to continue on the next candidate (continueLimited); stuck: its
 // continue failed, so it ends as a worker that failed; quick: a follow-up that crashed within QUICK_MINUTES of its start, decided at the first read of its end; first: the first run's id of a job that continued, which its ended event names;
@@ -67,10 +67,13 @@ import { adoptRed, brief, capDefault, CAPPED, capStopped, changedOwners, codeOwn
 // (startWorker), so nothing of it is left to check; head: a follow-up's start head, which its brief names; requested: a follow-up
 // that answers trusted text or a reply to a question, or a run that continues such a capped follow-up (cappedRun), whose cap stop
 // never takes ownerAsk's default.
-type Job = { job: string; runtime: string; repo: string; queued?: true; pr?: number; alerts?: string[]; red?: string; followUp?: boolean; conflict?: boolean; resumed?: string; issue?: number; closesIssue?: true; files?: string[]; host?: Host; model?: string; effort?: string; outcome?: true; closed?: true; worktree?: string; temp?: string; ready?: string; outOfTime?: boolean; stalled?: true; schedule?: Run | 'analyze'; branch: string; started: string; count?: string; handled?: boolean; asked?: boolean; waits?: boolean; stopped?: boolean; ended?: boolean; role?: Role; limited?: true; stuck?: true; first?: string; refused?: true; quick?: boolean; caps?: Metrics; used?: Metrics; capped?: { metric: Metric; cap: number }; overridden?: true; prTried?: true; continued?: true; head?: string; requested?: true };
+type Job = { job: string; runtime: string; repo: string; queued?: true; pr?: number; alerts?: string[]; red?: string; followUp?: boolean; conflict?: boolean; begun?: string; issue?: number; closesIssue?: true; files?: string[]; host?: Host; model?: string; effort?: string; outcome?: true; closed?: true; worktree?: string; temp?: string; ready?: string; outOfTime?: boolean; stalled?: true; schedule?: Run | 'analyze'; branch: string; started: string; count?: string; handled?: boolean; asked?: boolean; waited?: Wait[]; stopped?: boolean; ended?: boolean; role?: Role; limited?: true; stuck?: true; first?: string; refused?: true; quick?: boolean; caps?: Metrics; used?: Metrics; capped?: { metric: Metric; cap: number }; overridden?: true; prTried?: true; continued?: true; head?: string; requested?: true };
 // limit: the run stopped at its host's usage limit, with the reset its output named; refused: the host refused the worker's work, a
 // failed status that ends as a refused start (docs/runtime-adapters.md#command).
 type Limit = { host: Host; resetsAt: string | null };
+// A wait of a job, from and to as ISO times, to missing while it lasts: owner, its polls read needs-you; limit, from its usage-limit end
+// until its continue; unwatched, the computer slept or no watcher ran (unwatched()). A tool call that waits in its session is no wait.
+type Wait = { cause: WaitCause; from: string; to?: string };
 type Status = { status: 'running' | 'needs-you' | 'done' | 'failed' | 'stopped'; worktree?: string; temp?: string; result: { question: string | null; reason: string | null; summary?: string | null; drafts?: unknown[] } | null; reason?: string; limit?: Limit; refused?: true };
 type Candidate = { host: Host; model: string; effort?: string };
 // grade: the role names a grade (balanced), else its candidates are a strict list. sized: the candidates for one issue size each
@@ -85,17 +88,17 @@ type Config = { files: { user?: string }; monitor: { scripts: boolean; analyze: 
 // A paused repository stays watched, but nothing new starts or merges there.
 const isPaused = (cfg: Config, repo: string) => cfg.watch.paused.some((r) => r.toLowerCase() === repo.toLowerCase());
 
-// The least time between the end of a poll and one an event wakes early, so events cost at most a poll a minute (docs/watcher.md#event-hint).
+// The least time between the end of a poll and one a change or `poll` wakes early, so they cost at most a poll a minute (docs/watcher.md#change-probe).
 const HINT_GAP = 60_000;
 const HOUR = 60 * 60_000;
 // A host whose last this many workers ended without a result and without a pull request gets no start for an hour (noResult).
 const NO_RESULT_ENDS = 3;
-// The hours a follow-up or fix worker runs before the watcher stops it.
+// The hours of active time a follow-up or fix worker runs before the watcher stops it.
 const WORKER_HOURS = 2;
 // The minutes without a transcript write after which the watcher stops a worker as stalled.
 const STALL_MINUTES = 15;
 // The time limit that stopped job, as the texts about its end name it.
-const limitOf = (job: Pick<Job, 'stalled' | 'capped'>) => (job.capped !== undefined ? `${CAPPED} ${job.capped.cap} ${NAMES[job.capped.metric]}` : job.stalled ? `${STALL_MINUTES} minutes without a transcript write` : `${WORKER_HOURS} hours`);
+const limitOf = (job: Pick<Job, 'stalled' | 'capped'>) => (job.capped !== undefined ? `${CAPPED} ${job.capped.cap} ${NAMES[job.capped.metric]}` : job.stalled ? `${STALL_MINUTES} minutes without a transcript write` : `${WORKER_HOURS} hours of active time`);
 const ALERT_POLL = 10 * 60_000;
 const DISCOVERY = 60 * 60_000;
 // Above this many discovered repositories the log warns of the API cost (docs/watcher-config.md#limits).
@@ -181,9 +184,10 @@ const PAGE = 100;
 const answers = new Map<string, { etag: string; out: string }>();
 // Each line of a GET of path through --jq jq, as lines gives it, by a conditional request: it sends the ETag of its last answer, and a
 // 304, which GitHub's rate limit does not count, reuses that answer. A full page is read again with --paginate and not kept: a 304 of
-// the first page says nothing of the next, where a new item of these oldest-first lists lands.
+// the first page says nothing of the next, where a new item of these oldest-first lists lands. An answer that is an object, such as a
+// list of workflow runs, is one page: its length counts its keys.
 export function conditional<T>(path: string, jq: string): T[] {
-  const url = `${path}?per_page=${PAGE}`;
+  const url = `${path}${path.includes('?') ? '&' : '?'}per_page=${PAGE}`;
   const key = `${url} ${jq}`;
   const known = answers.get(key);
   let out: string;
@@ -273,14 +277,18 @@ function exitOf(job: Job): string | null {
 const kindOf = (job: Pick<Job, 'schedule' | 'followUp' | 'conflict' | 'alerts' | 'red'>) => (job.schedule ? 'schedule' : job.followUp ? (job.conflict ? 'conflict' : 'follow-up') : job.alerts || job.red ? 'fix' : 'build');
 function ended(job: Job, outcome: Exclude<Outcome, 'merged' | 'closed'> | null, strict = false) {
   if (job.outcome) return;
-  const event: Event = { event: 'ended', at: new Date().toISOString(), repo: job.repo, issue: job.issue ?? null, pr: job.pr ?? null, job: job.job, kind: kindOf(job), start: job.started, exitAt: exitOf(job), outcome, runtime: named(job.runtime), host: job.host ?? null, model: job.model === undefined ? null : named(job.model), effort: job.effort === undefined ? null : named(job.effort), ...spent(job), ...(job.first === undefined ? {} : { first: job.first }), ...(job.overridden ? { overridden: true } : {}) };
+  const at = new Date().toISOString();
+  const exitAt = exitOf(job);
+  const event: Event = { event: 'ended', at, repo: job.repo, issue: job.issue ?? null, pr: job.pr ?? null, job: job.job, kind: kindOf(job), start: job.started, exitAt, ...timesOf(job, Date.parse(exitAt ?? at)), outcome, runtime: named(job.runtime), host: job.host ?? null, model: job.model === undefined ? null : named(job.model), effort: job.effort === undefined ? null : named(job.effort), ...spent(job), ...(job.first === undefined ? {} : { first: job.first }), ...(job.overridden ? { overridden: true } : {}) };
   if (strict) task(event);
   else try { task(event); } catch (e) { log(`${job.repo}: job ${job.job}: task event ended not written: ${message(e)}`, 'error'); return; }
   job.outcome = true;
 }
-// The outcome of a worker that ended. One with a pull request that is done, or stopped other than by `cedarloom stop` (the watcher
-// stops a waiting worker when a reply starts the next), has none: the merge or close of that pull request decides.
-export const outcomeOf = (job: Pick<Job, 'outOfTime' | 'stalled' | 'capped' | 'stopped' | 'pr' | 'refused'>, status: string): Exclude<Outcome, 'merged' | 'closed'> | null => (job.outOfTime ? (job.capped ? 'capped' : job.stalled ? 'stalled' : 'timed out') : job.stopped ? 'stopped' : status === 'failed' ? (job.refused ? 'refused' : 'failed') : job.pr !== undefined ? null : status === 'stopped' ? 'stopped' : 'failed');
+// The outcome of a worker that ended. One with a pull request has none, the merge or close of that pull request decides, unless it
+// ran out of time, `cedarloom stop` stopped it (the watcher stops a waiting worker when a reply starts the next) or it is a follow-up
+// that failed: a build or fix worker's reason is no failure once its pull request is open. One without a pull request whose result
+// file holds a question ends as question.
+export const outcomeOf = (job: Pick<Job, 'outOfTime' | 'stalled' | 'capped' | 'stopped' | 'pr' | 'refused' | 'followUp'>, s: Pick<Status, 'status' | 'result'>): Exclude<Outcome, 'merged' | 'closed'> | null => (job.outOfTime ? (job.capped ? 'capped' : job.stalled ? 'stalled' : 'timed out') : job.stopped ? 'stopped' : job.pr === undefined && s.result?.question ? 'question' : s.status === 'failed' && (job.pr === undefined || job.followUp) ? (job.refused ? 'refused' : 'failed') : job.pr !== undefined ? null : s.status === 'stopped' ? 'stopped' : 'failed');
 // A worker that failed without a readable result file (it ran out of turns after its push, or wrote a field of another type) but
 // opened pull request pr on its branch ended done: the pull request is its result and goes through the normal checks. Not for a
 // follow-up worker, whose pull request was there before it started.
@@ -875,11 +883,12 @@ function workflowText(run: BranchRun, logs: StepLog[]) {
 // shortcut: the newest 100 completed runs on base only; page further once other runs push a workflow's newest out of them between polls.
 function pollWorkflows(repo: string, base: string, poll: Poll) {
   const newest = new Map<number, BranchRun>();
-  for (const r of lines<BranchRun>('api', `repos/${repo}/actions/runs?branch=${encodeURIComponent(base)}&status=completed&per_page=100`, '--jq', '.workflow_runs[]')) {
+  for (const r of conditional<BranchRun>(`repos/${repo}/actions/runs?branch=${encodeURIComponent(base)}&status=completed`, '.workflow_runs[]')) {
     if (OFF_HEAD.includes(r.event) && (newest.get(r.workflow_id)?.created_at ?? '') < r.created_at) newest.set(r.workflow_id, r);
   }
   if (!newest.size) return;
-  const active = new Set(lines<number>('api', '--paginate', `repos/${repo}/actions/workflows?per_page=100`, '--jq', '.workflows[] | select(.state == "active") | .id'));
+  // shortcut: the first 100 workflows only (one conditional page); page further once a watched repository has more.
+  const active = new Set(conditional<number>(`repos/${repo}/actions/workflows`, '.workflows[] | select(.state == "active") | .id'));
   for (const id of newest.keys()) if (!active.has(id)) newest.delete(id);
   if (!newest.size) return;
   const issues = JSON.parse(gh('issue', 'list', '-R', repo, '--state', 'all', '--search', `in:title "${WORKFLOW_FAILED}" author:@me`, '--json', 'number,title,state,body', '--limit', '100')) as { number: number; title: string; state: string; body: string }[];
@@ -902,7 +911,7 @@ function pollAlerts(repo: string, clone: () => string, base: string, open: OpenP
   const read: Partial<Record<Kind, RawAlert[]>> = {};
   for (const [kind, path] of Object.entries(KINDS) as [Kind, string][]) {
     try {
-      read[kind] = (JSON.parse(gh('api', '--paginate', '--slurp', `repos/${repo}/${path}&per_page=100`)) as RawAlert[][]).flat();
+      read[kind] = conditional<RawAlert>(`repos/${repo}/${path}`, '.[]');
       note(poll, `${repo} ${kind} alerts`, 'read');
     } catch (e) { note(poll, `${repo} ${kind} alerts`, `not read: ${message(e)}`, 'warn'); }
   }
@@ -989,7 +998,7 @@ function countJob(job: Job, jobs: Job[]) {
   writeJson(JOBS, jobs);
 }
 
-// seen: the last line logged per pull request; green: the head each pull request is seen green with and since when, across polls;
+// seen: the last line logged per pull request; green: the head each pull request was last seen with and since when, across polls;
 // labelled: the repositories whose labels the watcher made sure of; alerted: when each repository's alerts were last read; issuesRead:
 // when each repository's ready issues were last read; asked: a `poll` came since the last poll began;
 // discovered: each watch.owners login's repository listing and when it was read; cleaned: when the last cleanup started; self: the
@@ -1006,8 +1015,8 @@ function countJob(job: Job, jobs: Job[]) {
 // hosts that refused a worker's start or work since the watcher started, which get no start until it restarts; noResult: per host, its
 // workers in a row that ended without a result (NO_RESULT_ENDS), and until when it gets no start after them; sessionSeen: per cl:session
 // pull request whose branch has a worktree on this machine, by key(repo, n), when a process was last seen in it, or since when the
-// worktree is known (staleSession's seen).
-type Memory = { open?: Map<string, number>; scoped: Map<string, { repo: string; mine: Pick<Pr, 'number' | 'labels'>[]; heads: string[]; limits: Limits }>; seen: Map<string, string>; green: Map<string, Green>; labelled: Set<string>; alerted: Map<string, number>; issuesRead: Map<string, number>; asked?: boolean; discovered: Map<string, { at: number; listed: Listed[] }>; unanswered: Map<string, { state: string; reason: string }>; readyLabelled: Set<string>; labelers: Map<string, { updatedAt: string; login: string | null }>; red: Map<string, { oid: string; checked?: true; issue?: number; body?: string; fixed?: true; adopted?: number; contains?: Map<string, boolean> }>; empty: Set<string>; reviewsAsked: Map<string, string>; prFiles: Map<string, { head: string; files: string[] }>; trees?: Map<string, { head: string; files: string[] }>; readyWaits: Map<string, boolean>; refused: Set<Host>; sessionSeen: Map<string, number>; noResult?: Map<Host, { ends: number; until: number }>; clock?: { wall: number; mono: number }; watching?: number; cleaned?: number; self?: string; machine: { incident: Incident | null } };
+// worktree is known (staleSession's seen); polled: when the last poll of the watcher before this start ended, from watcher.json (unwatched).
+type Memory = { open?: Map<string, number>; scoped: Map<string, { repo: string; mine: Pick<Pr, 'number' | 'labels'>[]; heads: string[]; limits: Limits }>; seen: Map<string, string>; green: Map<string, Green>; labelled: Set<string>; alerted: Map<string, number>; issuesRead: Map<string, number>; asked?: boolean; discovered: Map<string, { at: number; listed: Listed[] }>; unanswered: Map<string, { state: string; reason: string }>; readyLabelled: Set<string>; labelers: Map<string, { updatedAt: string; login: string | null }>; red: Map<string, { oid: string; checked?: true; issue?: number; body?: string; fixed?: true; adopted?: number; contains?: Map<string, boolean> }>; empty: Set<string>; reviewsAsked: Map<string, string>; prFiles: Map<string, { head: string; files: string[] }>; trees?: Map<string, { head: string; files: string[] }>; readyWaits: Map<string, boolean>; refused: Set<Host>; sessionSeen: Map<string, number>; noResult?: Map<Host, { ends: number; until: number }>; clock?: { wall: number; mono: number }; polled?: number; watching?: number; cleaned?: number; self?: string; machine: { incident: Incident | null } };
 const LABELS = [[SESSION, 'A session works on this pull request'], [NEEDS_OWNER, 'Waits for the owner']] as const;
 // GitHub reads the first of these that exists.
 const CODEOWNERS = ['.github/CODEOWNERS', 'CODEOWNERS', 'docs/CODEOWNERS'];
@@ -1080,7 +1089,7 @@ function requestReviews(repo: string, pr: Pr, codeowners: { text: string } | und
 // branch's fix found no room this poll, which holds every start after it (admitted); starts: the starts the repositories' reads queued,
 // at: the log key of each; committed: the priority each repository's committed cedarloom.json sets, read before its starts are queued; started: the starts of this poll per host, which
 // routed() takes off each host's room.
-// handled: the URLs of the open pull requests this cycle did not skip or merge, or failed to read, which get an event listener
+// handled: the URLs of the open pull requests this cycle did not skip or merge, or failed to read, which the change probe reads
 // (events.mts).
 // caps: the owner's caps this poll read (caps.mts).
 type Poll = Memory & { cfg: Config; jobs: Job[]; caps: Caps; running: Set<string>; waiting: Map<string, Job>; merging: Set<string>; redWaits: Set<string>; starts: Queuing[]; hostWaits: Set<string>; committed: Map<string, Priority | null>; queued: Map<string, Queued[]>; started: Partial<Record<Host, number>>; handled: string[] };
@@ -1465,7 +1474,7 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
       }
       // null: the start order logs it (startAll).
       let line: string | null = `${d.action}: ${'reason' in d ? d.reason : d.reasons.join('; ')}`;
-      const wait = d.action === 'merge' ? greenWait(poll.green.get(at), pr.headRefOid, Date.now()) : null;
+      const wait = greenWait(poll.green.get(at), pr.headRefOid, Date.now());
       // A conflict alone is merged in code first, so only a real conflict takes a worker; a merge that fails (a moved head, a refused
       // push or signature) leaves it to the worker too.
       let pushed: string | null = null;
@@ -1507,7 +1516,7 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
             }
             // A reply to a question: the worker that still waits for its answer goes, and so does the label.
             if (f.resume) {
-              if (waiting) { adapter(waiting.runtime, 'stop', waiting.job); delete waiting.waits; }
+              if (waiting) { adapter(waiting.runtime, 'stop', waiting.job); endWaits(waiting, Date.now(), 'owner'); }
               unlabel(repo, pr.number);
               pr.labels = pr.labels.filter((l) => l.name.toLowerCase() !== NEEDS_OWNER);
             }
@@ -1527,8 +1536,8 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
       } else if (d.action === 'lift') {
         unlabel(repo, pr.number);
         pr.labels = pr.labels.filter((l) => l.name.toLowerCase() !== NEEDS_OWNER);
-      } else if (d.action === 'merge' && !wait?.merges) {
-        line = 'wait: green, merges once still green 3 minutes after it was first seen green';
+      } else if (d.action === 'merge' && !wait.merges) {
+        line = 'wait: green, merges once its head was first seen 3 minutes ago';
       } else if (d.action === 'merge' && merged) {
         line = 'wait: green, a merge of this repository ran this poll, judged against its base on the next poll';
       } else if (d.action === 'merge') {
@@ -1562,15 +1571,13 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
           }
         }
       }
-      if (wait) poll.green.set(at, wait.green);
-      else poll.green.delete(at);
+      keep(poll.green, at, wait.green);
       if (d.action !== 'skip' && !line?.startsWith('merged ')) poll.handled.push(pr.url);
       if (d.action === 'skip' && pr.labels.some((l) => l.name.toLowerCase() === NEEDS_OWNER)) poll.unanswered.set(at, { state, reason: d.reason });
       else poll.unanswered.delete(at);
       if (line !== null) note(poll, at, line);
     } catch (e) {
-      // A failed poll breaks the run of green polls; the pull request keeps its listener.
-      poll.green.delete(at);
+      // The change probe keeps reading the pull request.
       poll.handled.push(pr.url);
       note(poll, at, message(e), 'error');
     }
@@ -1637,7 +1644,7 @@ function retireClosed(repo: string, prs: Pick<Pr, 'number' | 'headRefName' | 'is
       // A worker linked above still holds its branch's slot; a stopped worker frees its slots for the starts later in this poll. A handled
       // job holds none: a running follow-up on the same pull request holds that key.
       const taken = job.handled ? [] : [key(repo, job.pr), ...(linked.has(job) ? [branchKey(repo, job.branch)] : [])].filter((k) => poll.running.has(k));
-      if (taken.length) { adapter(job.runtime, 'stop', job.job); delete job.waits; for (const k of taken) poll.running.delete(k); }
+      if (taken.length) { adapter(job.runtime, 'stop', job.job); endWaits(job, Date.now(), 'owner'); for (const k of taken) poll.running.delete(k); }
       // A build worker decides its issue here, also after its end was handled: a pull request closed unmerged leaves it unfinished.
       settle(job, `The pull request #${job.pr} of the CedarLoom worker for this issue ${state === 'MERGED' ? 'merged' : 'closed'} without closing it`);
       ended(job, job.handled ? null : 'stopped', true);
@@ -1656,8 +1663,7 @@ function retireClosed(repo: string, prs: Pick<Pr, 'number' | 'headRefName' | 'is
 }
 
 // Where readyIssues is on: one build worker per open issue with its label that a person with write access marked ready, no open
-// issue blocks and no item of its Starts after line holds (ready.mts pick), as many as the cap and the scopes' limits allow, held while an open pull request, a starting
-// worker or an issue picked before it changes a file it names. Each picked issue is queued in the start order (startAll), which starts its worker or holds it. The brief holds only the
+// issue blocks and no item of its Starts after line holds (ready.mts pick), as many as the cap and the scopes' limits allow. Each picked issue is queued in the start order (startAll), which starts its worker or holds it. The brief holds only the
 // issue text whose author trusted (ready.mts workerBrief), and an issue whose body's author is not trusted starts nothing. An issue is
 // claimed once its worker runs: the label off, cl:session on, and jobs.json holds it. A read held for room makes the next poll read
 // ready issues again, so a slot that frees goes to them before a scheduled run.
@@ -1728,19 +1734,18 @@ function pollIssues(repo: string, clone: () => string, base: string, head: strin
   };
   // The open issues that block it, read on every read: closing a blocker need not change the issue's updatedAt.
   const blockers = (n: number) => openBlockers(repo, n).map((b) => (b.toLowerCase().startsWith(`${repo.toLowerCase()}#`) ? b.slice(repo.length) : b));
-  const open = openFiles(repo, prs, poll);
-  // The build workers without a pull request yet, each with the files its issue names, which hold the issues on those files.
-  const starting = poll.jobs.filter((j) => j.files && j.pr === undefined && j.repo.toLowerCase() === repo.toLowerCase() && poll.running.has(live(j))).map((j) => ({ by: `the worker of #${j.issue}`, files: j.files ?? [] }));
-  // Each issue's files: the paths it names, resolved against the default branch's files (treeOf, ready.mts filesOf).
+  // Where the repository has areas, each issue's files: the paths it names, resolved against the default branch's files (treeOf,
+  // ready.mts filesOf); and the open pull requests' files, which count in their areas (areaScopes).
   const areas = areasOf(poll.cfg.watch, repo);
-  const files = filesOf(treeOf(repo, head, base, poll));
+  if (areas.length) readPrFiles(repo, prs, poll);
+  const files = areas.length ? filesOf(treeOf(repo, head, base, poll)) : (_named: string[]): string[] => [];
   // A queued issue's blockers were read with the queue: it comes here only once none is open.
   const candidates = issues.map((i) => ({ number: i.number, labels: i.labels, files: files(paths(i.body)), body: i.body, ...(i.queued !== undefined ? { queued: i.queued, labeler: null, blockers: [] } : free(i) ? { labeler: labeler(i.number, i.updatedAt), blockers: blockers(i.number) } : { labeler: null, blockers: [] }) }));
   const blockersRead = (i: (typeof issues)[number]) => (free(i) || i.queued !== undefined ? candidates.find((c) => c.number === i.number)?.blockers ?? null : null);
   board(blockersRead);
   // Each area's room under its own limits now, so an issue held there takes no slot of the worker cap from another area's.
   const areaRoom = areaScopes(poll, repo).map((s) => ({ area: s.area, ...scopeRoom([s], true) }));
-  const { picked, skipped } = pick(candidates, { trusted: writes, ...limit, open, now: Date.now(), pull: pullState, areas, starting, areaRoom });
+  const { picked, skipped } = pick(candidates, { trusted: writes, ...limit, now: Date.now(), pull: pullState, areas, areaRoom });
   const trusted = trusts({ trustedAuthors }, writes);
   readyComments(repo, issues, skipped.flatMap((s) => (s.problems ? [{ number: s.number, problems: s.problems }] : [])), { labelled, trusted, ready }, poll);
   for (const { number, reason } of skipped) {
@@ -1854,12 +1859,12 @@ function treeOf(repo: string, head: string | undefined, base: string, poll: Pick
   return tracked;
 }
 
-// The files each open pull request changes: one GraphQL query per poll for those whose head is not read yet, kept by head.
-export function openFiles(repo: string, prs: Pick<Pr, 'number' | 'headRefOid'>[], poll: Pick<Poll, 'prFiles'>): Open[] {
+// The files each open pull request changes, into prFiles: one GraphQL query per poll for those whose head is not read yet, kept by head.
+export function readPrFiles(repo: string, prs: Pick<Pr, 'number' | 'headRefOid'>[], poll: Pick<Poll, 'prFiles'>): void {
   const unread = prs.filter((pr) => poll.prFiles.get(key(repo, pr.number))?.head !== pr.headRefOid);
   if (unread.length) {
     const [owner = '', name = ''] = repo.split('/');
-    // shortcut: the first 100 files of each pull request; page through them once a pull request with more must hold an issue.
+    // shortcut: the first 100 files of each pull request; page through them once a pull request with more must count in an area.
     const query = `query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { ${unread.map((pr) => `p${pr.number}: pullRequest(number: ${pr.number}) { headRefOid files(first: 100) { nodes { path } } }`).join(' ')} } }`;
     const found = (JSON.parse(gh('api', 'graphql', '-f', `query=${query}`, '-f', `owner=${owner}`, '-f', `name=${name}`)) as { data: { repository: Record<string, { headRefOid: string; files: { nodes: { path: string }[] } | null } | null> } }).data.repository;
     for (const pr of unread) {
@@ -1869,7 +1874,6 @@ export function openFiles(repo: string, prs: Pick<Pr, 'number' | 'headRefOid'>[]
   }
   const open = new Set(prs.map((pr) => key(repo, pr.number)));
   for (const k of poll.prFiles.keys()) if (k.startsWith(`${repo.toLowerCase()}#`) && !open.has(k)) poll.prFiles.delete(k);
-  return prs.map((pr) => ({ by: `#${pr.number}`, files: poll.prFiles.get(key(repo, pr.number))?.files ?? [] }));
 }
 
 // Each scheduled run that is switched on and whose trigger fires (schedules.mts trigger) starts as one job, on its models or else
@@ -2293,22 +2297,67 @@ function endFix(job: Job & { alerts: string[] }, s: Status): string {
 // build worker has no limit (null).
 const hoursOf = (job: Pick<Job, 'schedule' | 'followUp' | 'alerts' | 'red'>, scheduleHours: number) => (job.schedule !== undefined ? scheduleHours : job.followUp || job.alerts || job.red ? WORKER_HOURS : null);
 
-// Whether job is out of time at now: a scheduled run its hours (hoursOf) after it started, a follow-up or fix worker after it started
-// or last ran again after it waited. A worker that waited at the last poll, a build worker and a job that ended have no limit.
-export function late(job: Pick<Job, 'schedule' | 'followUp' | 'alerts' | 'red' | 'handled' | 'stopped' | 'outOfTime' | 'ended' | 'started' | 'waits' | 'resumed'>, now: number, scheduleHours: number): boolean {
+const CAUSES: WaitCause[] = ['owner', 'limit', 'unwatched'];
+// The time of waits within start to end, overlaps counted once; a wait that lasts runs to end.
+function within(waits: Wait[], start: number, end: number): number {
+  let sum = 0;
+  let reach = start;
+  for (const [a, b] of waits.map((w) => [Date.parse(w.from), w.to === undefined ? end : Date.parse(w.to)] as const).toSorted((x, y) => x[0] - y[0])) {
+    const from = Math.max(a, reach);
+    const to = Math.min(b, end);
+    if (to > from) { sum += to - from; reach = to; }
+  }
+  return sum;
+}
+// When job's run started: a continued run at its continue (begun), any other at its start.
+const runStart = (job: Pick<Job, 'started' | 'begun'>) => Date.parse(job.begun ?? job.started);
+// The active time of job's run at end, in milliseconds: from its run's start to end, less its waits.
+const activeOf = (job: Pick<Job, 'started' | 'begun' | 'waited'>, end: number) => Math.max(0, end - runStart(job) - within(job.waited ?? [], runStart(job), end));
+// The active time and the waits per cause of job's run at end, in whole minutes, as its ended event, list and overview carry them.
+export function timesOf(job: Pick<Job, 'started' | 'begun' | 'waited'>, end: number): { active: number; waits: Record<WaitCause, number> } {
+  const minutes = (ms: number) => Math.round(ms / 60_000);
+  return { active: minutes(activeOf(job, end)), waits: Object.fromEntries(CAUSES.map((c) => [c, minutes(within((job.waited ?? []).filter((w) => w.cause === c), runStart(job), end))])) as Record<WaitCause, number> };
+}
+const waitsOn = (job: Pick<Job, 'waited'>, cause: WaitCause) => job.waited?.some((w) => w.cause === cause && w.to === undefined) ?? false;
+// Opens a wait of cause at at, unless one lasts.
+function wait(job: Job, cause: WaitCause, at: number) {
+  if (!waitsOn(job, cause)) (job.waited ??= []).push({ cause, from: new Date(at).toISOString() });
+}
+// Ends at at each wait of job that lasts, of cause only where given.
+function endWaits(job: Job, at: number, cause?: WaitCause) {
+  for (const w of job.waited ?? []) if (w.to === undefined && (cause === undefined || w.cause === cause)) w.to = new Date(at).toISOString();
+}
+// What the poll at now read of job: needs-you opens its owner wait, any other status ends it.
+export function polledStatus(job: Job, status: Status['status'], now: number) {
+  if (status === 'needs-you') wait(job, 'owner', now); else endWaits(job, now, 'owner');
+}
+// The poll at wall and mono (its monotonic clock) against the last one (memory.clock). The time before wall that the watcher did not
+// watch, for over a minute: since the last poll, the wall clock running on past the monotonic one, as in a sleep; at the first poll,
+// since the last poll of the watcher before this start (memory.polled). That time, or a watcher start, restarts watching: workers were
+// suspended too, so it never counts toward a stall. Each job of jobs not yet handled gets it as an unwatched wait. True when one did.
+export function unwatched(memory: Pick<Memory, 'clock' | 'polled' | 'watching'>, jobs: Job[], wall: number, mono: number): boolean {
+  const { clock } = memory;
+  const gap = clock ? wall - clock.wall - (mono - clock.mono) : memory.polled === undefined ? 0 : wall - memory.polled;
+  memory.clock = { wall, mono };
+  if (!clock || gap > 60_000) memory.watching = wall;
+  if (gap <= 60_000) return false;
+  for (const job of jobs) if (!job.handled) (job.waited ??= []).push({ cause: 'unwatched', from: new Date(wall - gap).toISOString(), to: new Date(wall).toISOString() });
+  return true;
+}
+
+// Whether job is out of time at now: its active time (activeOf) reached its hours (hoursOf). A build worker and a job that ended have no limit.
+export function late(job: Pick<Job, 'schedule' | 'followUp' | 'alerts' | 'red' | 'handled' | 'stopped' | 'outOfTime' | 'ended' | 'started' | 'begun' | 'waited'>, now: number, scheduleHours: number): boolean {
   if (job.handled || job.stopped) return false;
   if (job.outOfTime) return true;
   const hours = hoursOf(job, scheduleHours);
   if (job.ended || hours === null) return false;
-  if (job.schedule !== undefined) return now - Date.parse(job.started) >= hours * HOUR;
-  return !job.waits && now - Date.parse(job.resumed ?? job.started) >= hours * HOUR;
+  return activeOf(job, now) >= hours * HOUR;
 }
 
 // The block every brief ends with: the UTC minute the watcher stops job when it started at start (hoursOf), its usage cap of each metric
 // that has one (caps: its caps in force; owner: the owner's cap of its task, which names the caps it set), the stall stop (stalled, cycle: not for a scheduled run; it names Claude Code, the only host
 // whose transcripts the watcher reads, since a run can continue on another host), and where a problem goes. A run that continues
-// after its usage limit keeps this block and its cap (continueLimited); a follow-up or fix worker's hours count again from its own
-// start (late), a scheduled run's from the first.
+// after its usage limit keeps this block and its cap (continueLimited); its hours count again from its own start (late).
 // What each metric counts, as a brief names it.
 const USES: Record<Metric, string> = { tokens: 'tokens weighed by their price (input 1, cache writes 1.25, output 5, cache reads 0.025 to 0.1 by model)', outputTokens: 'output tokens' };
 export function limitsBlock(job: Pick<Job, 'schedule' | 'followUp' | 'conflict' | 'alerts' | 'red'>, start: number, scheduleHours: number, caps: Metrics, owner: Cap | null = null): string {
@@ -2317,7 +2366,7 @@ export function limitsBlock(job: Pick<Job, 'schedule' | 'followUp' | 'conflict' 
   return [
     '## Limits',
     '',
-    hours === null ? '- Time: no time limit.' : `- Time: the watcher stops you at ${new Date(start + hours * HOUR).toISOString().slice(0, 16)}Z, ${span} after your start.${job.schedule === undefined ? ` A run that continues after a usage limit gets ${span} from its own start instead.` : ''}`,
+    hours === null ? '- Time: no time limit.' : `- Time: the watcher stops you after ${span} of active time, at ${new Date(start + hours * HOUR).toISOString().slice(0, 16)}Z at the earliest. Time you wait for an answer and time no watcher runs do not count; a wait inside your session, such as \`gh pr checks --watch\`, does. A run that continues after a usage limit gets ${span} from its own start.`,
     ...Object.entries(caps).map(([m, n]) => `- Usage cap, ${NAMES[m as Metric]}: the watcher stops you as capped once your ${USES[m as Metric]} pass ${n}, ${owner?.[m as Metric] !== undefined ? 'the cap the owner set for this task' : `1.5 times the 99th percentile of up to the last 50 ended ${kindOf(job)} runs, at least 4 times their median, rounded up`}.`),
     ...(job.schedule === undefined ? [`- Stall: on Claude Code, the watcher stops you after ${STALL_MINUTES} minutes in which neither your session nor a subagent writes its transcript, as during one long command or wait.`] : []),
     '- A problem you cannot solve: put why in `reason` in `.cedarloom/result.json`, then end.',
@@ -2325,12 +2374,12 @@ export function limitsBlock(job: Pick<Job, 'schedule' | 'followUp' | 'conflict' 
   ].join('\n');
 }
 
-// Whether worker job stalled at now: its newest transcript write (written), its start, its last run again after it waited and the time
-// since which the watcher watched without a gap (watching) all lie STALL_MINUTES back. A scheduled run, a worker that waited at the
-// last poll, one that ended and one with no transcript found (written null) never stall.
-export function stalled(job: Pick<Job, 'schedule' | 'handled' | 'stopped' | 'outOfTime' | 'ended' | 'started' | 'waits' | 'resumed'>, now: number, written: number | null, watching: number): boolean {
-  if (written === null || job.handled || job.stopped || job.outOfTime || job.ended || job.waits || job.schedule !== undefined) return false;
-  return now - Math.max(written, Date.parse(job.resumed ?? job.started), watching) >= STALL_MINUTES * 60_000;
+// Whether worker job stalled at now: its newest transcript write (written), its run's start, the end of its last wait and the time
+// since which the watcher watched without a gap (watching) all lie STALL_MINUTES back. A scheduled run, a worker that waited for an
+// answer at the last poll, one that ended and one with no transcript found (written null) never stall.
+export function stalled(job: Pick<Job, 'schedule' | 'handled' | 'stopped' | 'outOfTime' | 'ended' | 'started' | 'begun' | 'waited'>, now: number, written: number | null, watching: number): boolean {
+  if (written === null || job.handled || job.stopped || job.outOfTime || job.ended || waitsOn(job, 'owner') || job.schedule !== undefined) return false;
+  return now - Math.max(written, runStart(job), ...(job.waited ?? []).map((w) => (w.to === undefined ? 0 : Date.parse(w.to))), watching) >= STALL_MINUTES * 60_000;
 }
 
 // The newest write of a Claude Code transcript of worktree in any config folder of dirs, its sessions' and their subagents'
@@ -2353,7 +2402,7 @@ export function lastWrite(worktree: string, dirs: string[]): number | null {
 // A queued issue: its state, text, labels and the pull requests that close it.
 const QUEUED = 'query($owner: String!, $name: String!, $n: Int!) { repository(owner: $owner, name: $name) { issue(number: $n) { state title createdAt updatedAt body labels(first: 100) { nodes { name } } closedByPullRequestsReferences(first: 50) { nodes { state isCrossRepository } } } } }';
 // The open issues that block issue n of repo, as owner/repo#number, read on every read: closing a blocker need not change the issue.
-const openBlockers = (repo: string, n: number) => lines<{ number: number; repo: string }>('api', `repos/${repo}/issues/${n}/dependencies/blocked_by`, '--paginate', '--jq', '.[] | select(.state == "open") | {number, repo: (.repository_url | sub("^.*/repos/"; ""))}')
+const openBlockers = (repo: string, n: number) => conditional<{ number: number; repo: string }>(`repos/${repo}/issues/${n}/dependencies/blocked_by`, '.[] | select(.state == "open") | {number, repo: (.repository_url | sub("^.*/repos/"; ""))}')
   .map((b) => `${b.repo}#${b.number}`);
 
 // The state of pull request ref (owner/repo#number), read on every ready read: a merge need not change the issue that waits for it. A
@@ -2453,6 +2502,7 @@ function limitEnd(job: Job, limit: Limit, jobs: Job[]) {
   writeJson(LIMITS, { ...kept, [limit.host]: until });
   ended(job, 'limit');
   job.limited = true;
+  wait(job, 'limit', now);
   writeJson(JOBS, jobs);
   log(`${job.repo}${job.pr === undefined ? ` ${job.branch}` : `#${job.pr}`}: worker ${job.job} stopped at the ${limit.host} usage limit; no start on ${limit.host} until ${until}`);
 }
@@ -2460,7 +2510,7 @@ function limitEnd(job: Job, limit: Limit, jobs: Job[]) {
 // Each job that waits after its usage limit continues as a new run on the next candidate with room, by the role it started on
 // (admitted, which leaves out the hosts at their limit): its adapter's continue moves the worktree and branch, uncommitted edits
 // included, to the new run, whose brief adds the continue note. The new run takes the job's place in jobs.json with its own id and
-// host, its start kept (prOf links a pull request the first run opened) and its time limit counted from now (resumed), with no count
+// host, its start kept (prOf links a pull request the first run opened), its waits ended and its time limit counted from now (begun), with no count
 // comment; alerts.json follows the new id. The waiting jobs hold no slot against each other here, only against the starts after them.
 // A job its candidates hold waits for the next poll; one whose continue fails is stuck and ends as a failed worker (cycle).
 function continueLimited(poll: Poll) {
@@ -2480,8 +2530,10 @@ function continueLimited(poll: Poll) {
       c = room.candidate;
       const begun = Date.now();
       const out = adapter(job.runtime, 'continue', job.job, '--host', c.host, '--permission-mode', poll.cfg.workerPermissionMode, '--model', c.model, ...(c.effort === undefined ? [] : ['--effort', c.effort]), ...pluginArgs(job.runtime, poll.cfg.workers)) as { job: string; worktree?: unknown; left?: unknown };
-      const next: Job = { ...job, job: out.job, first: job.first ?? job.job, host: c.host, model: c.model, resumed: new Date().toISOString() };
-      for (const k of ['limited', 'outcome', 'worktree', 'ended', 'waits', 'asked', 'effort', 'used'] as const) delete next[k];
+      const now = Date.now();
+      const next: Job = { ...job, job: out.job, first: job.first ?? job.job, host: c.host, model: c.model, begun: new Date(now).toISOString(), waited: (job.waited ?? []).map((w) => ({ ...w })) };
+      endWaits(next, now);
+      for (const k of ['limited', 'outcome', 'worktree', 'ended', 'asked', 'effort', 'used'] as const) delete next[k];
       if (c.effort !== undefined) next.effort = c.effort;
       if (typeof out.worktree === 'string' && out.worktree) next.worktree = out.worktree;
       poll.jobs[poll.jobs.indexOf(job)] = next;
@@ -2530,13 +2582,10 @@ export function cycle(memory: Memory) {
   const ends = new Map<Job, Status>();
   // A worker's own failure: failed without a result file, and not stopped, out of time, closed or gone.
   const crashed = (job: Job, s: Status) => s.status === 'failed' && s.result === null && !job.stopped && !job.outOfTime && !job.closed && !dropped.has(job);
-  // A watcher start, or a sleep (wall time that ran on while the monotonic clock stood still), restarts watching: workers were
-  // suspended too, so time the watcher did not see never counts toward a stall.
-  const wall = Date.now(), mono = performance.now();
+  const wall = Date.now();
   // The last poll's time: a job it saw running ended since then.
   const before = Math.min(memory.clock?.wall ?? wall, wall);
-  if (!memory.clock || wall - memory.clock.wall - (mono - memory.clock.mono) > 60_000) memory.watching = wall;
-  memory.clock = { wall, mono };
+  if (unwatched(memory, jobs, wall, performance.now())) writeJson(JOBS, jobs);
   const unhandled = jobs.filter((j) => !j.handled);
   for (const job of jobs) {
     try {
@@ -2553,7 +2602,7 @@ export function cycle(memory: Memory) {
       }
       // A job past its time limit (late), or a worker that stalled or passed its usage cap, is stopped and ends below as out of time, also when its status or
       // its stop fails (both logged), so a hung one never holds slots, ready issues, a pull request or the next time of a run. A worker
-      // that waits for an answer is not stopped, and its time starts again once it runs again (resumed). Once out of time it stays
+      // that waits for an answer is not stopped, and its wait does not count as active time (late). Once out of time it stays
       // ended, so an end that fails part-way is retried as one, whatever its status says.
       const what = job.schedule ? `${job.schedule} run` : 'worker';
       const now = Date.now();
@@ -2608,7 +2657,7 @@ export function cycle(memory: Memory) {
       // For list, which asked alone misses: a scheduled run waits without a question posted. Before the gh calls below,
       // which may fail; jobs.json is written after the loop.
       if (s.status === 'running' || s.status === 'needs-you') delete job.ended;
-      if (s.status === 'needs-you') job.waits = true; else if (job.waits) { job.resumed = new Date().toISOString(); delete job.waits; }
+      polledStatus(job, s.status, now);
       // Someone answered a waiting worker in its runtime: the needs-owner its question set goes, as a reply would lift it.
       if (job.asked && job.pr !== undefined && (s.status === 'running' || s.status === 'done')) {
         if (cfg.resumeOnReply) {
@@ -2642,7 +2691,7 @@ export function cycle(memory: Memory) {
       if (job.schedule) {
         // Nobody answers a scheduled run: one that waits is stopped. Handled before the report, so a run never files twice.
         if (s.status === 'needs-you') { try { adapter(job.runtime, 'stop', job.job); } catch (e) { log(`${job.repo}: ${job.schedule} run ${job.job} not stopped: ${message(e)}`, 'warn'); } }
-        ended(job, s.status === 'done' && !job.stopped ? null : outcomeOf(job, s.status === 'needs-you' ? 'stopped' : s.status));
+        ended(job, s.status === 'done' && !job.stopped && !s.result?.question ? null : outcomeOf(job, s.status === 'needs-you' ? { ...s, status: 'stopped' } : s));
         job.handled = true;
         writeJson(JOBS, jobs);
         const filed = job.schedule === 'analyze' ? endAnalysis(job, s, cfg, memory) : endRun(job as Job & { schedule: Run }, s);
@@ -2658,7 +2707,7 @@ export function cycle(memory: Memory) {
         }
         if (job.pr === undefined) {
           job.handled = true;
-          ended(job, outcomeOf(job, s.status) ?? 'failed');
+          ended(job, outcomeOf(job, s) ?? 'failed');
           const reason = s.result?.reason || s.reason;
           log(`${job.repo}: fix worker ${job.job} ${s.status}${job.outOfTime ? `, stopped after ${limitOf(job)}` : ''}: ${line}${s.result?.question ? `; its question: ${s.result.question}` : reason ? `: ${reason}` : ''}`);
           continue;
@@ -2677,7 +2726,7 @@ export function cycle(memory: Memory) {
         const ask = failure ? askOf(job.repo) : 'strict';
         if (failure && ask !== 'strict' && retryOnce(job, failure, ask, (memory.self ||= gh('api', 'user', '--jq', '.login').trim()))) {
           job.handled = true;
-          ended(job, outcomeOf(job, s.status) ?? 'failed');
+          ended(job, outcomeOf(job, s) ?? 'failed');
           log(`${job.repo} ${job.branch}: worker ${job.job} ${failure} without a pull request, retried once by ownerAsk ${ask}`);
           continue;
         }
@@ -2685,7 +2734,7 @@ export function cycle(memory: Memory) {
         // Nobody would answer a waiting one with no pull request to ask on.
         if (s.status === 'needs-you') adapter(job.runtime, 'stop', job.job);
         job.handled = true;
-        ended(job, outcomeOf(job, s.status) ?? 'failed');
+        ended(job, outcomeOf(job, s) ?? 'failed');
         log(`${job.repo} ${job.branch}: worker ${job.job} ${s.status} without a pull request`);
         continue;
       }
@@ -2703,7 +2752,7 @@ export function cycle(memory: Memory) {
           settle(job);
           comment(job.repo, job.pr, `${OUT_OF_TIME} (${limitOf(job)}) and was stopped. No check of its pull request is red, so by \`ownerAsk\` ${ask} CedarLoom takes the default in place of asking you: it goes on by its usual rules and merges once green. To look first, add \`${NEEDS_OWNER}\`.${raise}`);
           job.handled = true;
-          ended(job, outcomeOf(job, s.status));
+          ended(job, outcomeOf(job, s));
           log(`${job.repo}#${job.pr}: worker ${job.job} stopped after ${limitOf(job)}, no red check: no ${NEEDS_OWNER} by ownerAsk ${ask}`);
           continue;
         }
@@ -2712,7 +2761,7 @@ export function cycle(memory: Memory) {
         // A capped one names the command that sets its cap again, removes this needs-owner and lets a follow-up go on (capCommand).
         comment(job.repo, job.pr, `${OUT_OF_TIME} (${limitOf(job)}) and was stopped, so it waits for you.${raise}`);
         job.handled = true;
-        ended(job, outcomeOf(job, s.status));
+        ended(job, outcomeOf(job, s));
         log(`${job.repo}#${job.pr}: worker ${job.job} stopped after ${limitOf(job)}, labelled ${NEEDS_OWNER}`);
         continue;
       }
@@ -2737,7 +2786,7 @@ export function cycle(memory: Memory) {
       }
       if (end) {
         job.handled = true;
-        ended(job, outcomeOf(job, s.status));
+        ended(job, outcomeOf(job, s));
       } else job.asked = true;
       log(`${job.repo}#${job.pr}: worker ${job.job} ${job.stopped ? 'stopped by cedarloom stop' : s.status}${question ? `, question posted, labelled ${NEEDS_OWNER}` : !job.stopped && s.reason ? `: ${s.reason}` : ''}${end ? `, ${SESSION} off` : ''}${quick ? ', counts no try' : ''}`);
     } catch (e) {
@@ -2783,7 +2832,7 @@ export function cycle(memory: Memory) {
   const queueDue = asked || Date.now() - (memory.issuesRead.get(QUEUE_READ) ?? 0) >= ALERT_POLL;
   if (queueDue) memory.issuesRead.set(QUEUE_READ, Date.now());
   const poll: Poll = { ...memory, asked, cfg, jobs, caps, running, waiting, merging, redWaits: new Set(), hostWaits: new Set(), starts: [], committed: new Map(), queued: queueDue ? readQueue(repos, memory) : new Map(), started: {}, handled: [] };
-  // The repositories whose poll failed: they keep their listeners.
+  // The repositories whose poll failed: the change probe keeps reading their pull requests.
   const unread: string[] = [];
   for (const [repo, path] of repos) {
     try {
@@ -3084,11 +3133,16 @@ async function run(level: LogLevel) {
   // The polls run synchronously, so a signal ends the watcher between two of them.
   for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP'] as const) process.on(signal, () => { end(`signal ${signal}`); process.exit(0); });
   const wake = waker();
-  const listening = listeners(program('gh'), env(), wake.hint, (line) => log(line, 'warn'));
-  // On a stop and on a crash; a watcher killed hard leaves them to `stop` (the supervisor's process group) or to their 1-hour timeout.
-  process.on('exit', listening.stopAll);
+  const probe = prober((repo, query) => {
+    const [owner, name] = repo.split('/') as [string, string];
+    return gh('api', 'graphql', '-f', `query=${query}`, '-f', `owner=${owner}`, '-f', `name=${name}`);
+  }, (line) => log(line, 'warn'), ghRun.paused);
   const memory: Memory = { scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), readyLabelled: new Set(), labelers: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Map(), refused: new Set(), sessionSeen: new Map(), machine: { incident: null } };
-  // `poll` wakes it as an event does, and its poll reads the ready issues too; with a handler Node also opens no inspector on the signal.
+  // The last poll of the watcher before stays in watcher.json until this one ends a poll, so a crash before then loses no unwatched time.
+  const last = readJson<Watcher | null>(WATCHER, null)?.polled;
+  const polled = Date.parse(last ?? '');
+  if (last !== undefined && !Number.isNaN(polled)) { memory.polled = polled; self.polled = last; }
+  // `poll` wakes it as a change does, and its poll reads the ready issues too; with a handler Node also opens no inspector on the signal.
   process.on('SIGUSR1', () => { memory.asked = true; wake.hint(); });
   try { writeJson(WATCHER, self); } catch (e) { log(`watcher.json not written: ${message(e)}`, 'error'); }
   // At level error with the end lines, so a log at every level but off marks where each run starts.
@@ -3098,7 +3152,7 @@ async function run(level: LogLevel) {
       try { await checkMachine(memory.machine); } catch (e) { log(`machine check failed: ${message(e)}`, 'error'); }
       const { cfg, repos, handled, unread, scopes } = cycle(memory);
       self.scopes = scopes;
-      listening.update(handled, unread);
+      probe.watch(handled, unread);
       // Once at start, after the catch-up, then on the first poll after each cleanupTime; a failed run waits for the next one.
       if (memory.cleaned === undefined || Date.now() >= nextCleanup(memory.cleaned, cfg.watch.cleanupTime)) {
         memory.cleaned = Date.now();
@@ -3116,11 +3170,11 @@ async function run(level: LogLevel) {
     const wait = after ? pace(budgetsOf(after), Date.now()) : POLL;
     if (after) log(`GitHub budget: core ${after.core.remaining} of ${after.core.limit} left, GraphQL ${after.graphql.remaining} of ${after.graphql.limit}`, 'debug');
     if (after && wait > POLL && ghRun.hold(Date.now() + wait)) log(`GitHub budget short: no GitHub call for ${Math.ceil(wait / 60_000)} minutes, core ${after.core.remaining} of ${after.core.limit} left until ${new Date(after.core.reset).toISOString()}, GraphQL ${after.graphql.remaining} of ${after.graphql.limit} until ${new Date(after.graphql.reset).toISOString()}`, 'warn');
-    await wake.sleep(POLL, HINT_GAP);
+    await wake.sleep(POLL, HINT_GAP, probe.changed);
   }
 }
 
-// The watcher's process (once it runs) and its supervisor's; polled: when its last poll ended; ended: the log line of its end, or the
+// The watcher's process (once it runs) and its supervisor's; polled: when its last poll ended, or the watcher's before it until its first; ended: the log line of its end, or the
 // supervisor's when it gave up; scopes: each scope's use against its limits after its last poll (scopesNow).
 type Proc = { pid: number; started: string };
 type Watcher = Partial<Proc> & { polled?: string; ended?: string; supervisor?: Proc; scopes?: Scope[] };
@@ -3165,13 +3219,18 @@ function start(debug: boolean) {
   const running = lead(w);
   if (running) throw new Error(`a watcher runs already (process ${running.pid})`);
   const out = openSync(join(DIR, 'watcher.log'), 'a');
+  // Without the Orca session tag of the agent session that starts it: Orca signals every process that carries it when it closes that
+  // session, which would end the supervisor, the watcher and its workers with it.
+  const env = { ...process.env };
+  delete env['ORCA_PROVIDER_TREE'];
   // In the state folder: a watcher started inside a worktree would count as a process working in it (staleSession).
-  const child = spawn(process.execPath, [SELF, 'supervise', debug ? 'debug' : watch.logLevel], { cwd: DIR, detached: true, stdio: ['ignore', out, out], windowsHide: true });
+  const child = spawn(process.execPath, [SELF, 'supervise', debug ? 'debug' : watch.logLevel], { cwd: DIR, env, detached: true, stdio: ['ignore', out, out], windowsHide: true });
   child.on('error', () => {});
   closeSync(out);
   if (child.pid === undefined) throw new Error('the watcher did not start');
   child.unref();
-  writeJson(WATCHER, { supervisor: { pid: child.pid, started: startTime(child.pid) ?? '' } });
+  // The last poll of the watcher before stays, so the new one counts the time since as unwatched.
+  writeJson(WATCHER, { ...(w?.polled === undefined ? {} : { polled: w.polled }), supervisor: { pid: child.pid, started: startTime(child.pid) ?? '' } });
   return { pid: child.pid, log: join(DIR, 'watcher.log') };
 }
 
@@ -3191,8 +3250,8 @@ function endWatcher(kill: boolean): 'not running' | 'stopped' | 'ending' {
   if (!kill) return 'ending';
   // The supervisor first, so it starts nothing more; the record read again names a watcher that started after the first read.
   for (const p of [w.supervisor, w, readJson<Watcher | null>(WATCHER, null)]) if (isUp(p)) signal(p.pid, 'SIGKILL');
-  // Its event listeners outlive a killed watcher: they run in the process group of the process `start` started (detached), whose id
-  // is that process's id.
+  // Its children (a GitHub call, a `podman machine start`) outlive a killed watcher: they run in the process group of the process
+  // `start` started (detached), whose id is that process's id.
   try { process.kill(-(w.supervisor ?? first).pid, 'SIGTERM'); } catch { /* none left, or no process groups (Windows) */ }
   return 'stopped';
 }
@@ -3215,9 +3274,9 @@ function stop() {
       const out = adapter(job.runtime, 'stop', job.job) as { stopped?: boolean };
       // The next start hands a stopped job over without a comment or issue (cycle).
       // A job that waits to continue after its usage limit has no worker to stop: it ends as stopped, which replaces its limit end.
-      if (out.stopped || job.limited) { job.stopped = true; delete job.waits; delete job.ended; if (job.limited) delete job.outcome; }
+      if (out.stopped || job.limited) { job.stopped = true; endWaits(job, Date.now()); delete job.ended; if (job.limited) delete job.outcome; }
       // The worker ended on its own before `stop`: keep its result for the next poll, and list no longer reports it running.
-      else if (out.stopped === false && !job.stopped && !job.outOfTime) { job.ended = true; delete job.waits; }
+      else if (out.stopped === false && !job.stopped && !job.outOfTime) { job.ended = true; endWaits(job, Date.now()); }
       return { ...job, ...out };
     } catch (e) {
       let said: unknown;
@@ -3262,16 +3321,18 @@ function metricsOn(): Metric[] {
   }
 }
 
-// The workers of jobs.json the watcher has not handled yet, as its last poll left them, each with its metrics (metricsOf).
+// The workers of jobs.json the watcher has not handled yet, as its last poll left them, each with its metrics (metricsOf) and its active
+// time and waits until now (timesOf).
 function list() {
   const jobs = readJson<Job[]>(JOBS, []);
+  const now = Date.now();
   const caps = readCaps((line) => console.error(line));
   const on = metricsOn();
   return jobs.filter((j) => !j.handled).map((j) => ({
     job: j.job, runtime: j.runtime, repo: j.repo, branch: j.branch, started: j.started,
     ...(j.pr === undefined ? {} : { pr: j.pr }), ...(j.followUp ? { followUp: true } : {}), ...(j.alerts ? { alerts: j.alerts } : {}), ...(j.red ? { red: j.red } : {}), ...(j.issue === undefined ? {} : { issue: j.issue }), ...(j.schedule ? { schedule: j.schedule } : {}),
-    status: j.stopped ? 'stopped' : j.outOfTime ? (j.capped ? 'capped' : j.stalled ? 'stalled' : 'out of time') : j.ended ? 'ended' : j.waits ? 'needs-you' : 'running',
-    metrics: metricsOf(j, caps, jobs, on),
+    status: j.stopped ? 'stopped' : j.outOfTime ? (j.capped ? 'capped' : j.stalled ? 'stalled' : 'out of time') : j.ended ? 'ended' : waitsOn(j, 'owner') ? 'needs-you' : 'running',
+    metrics: metricsOf(j, caps, jobs, on), ...timesOf(j, now),
   }));
 }
 
@@ -3316,13 +3377,13 @@ function capCommand(target: string, value: string) {
   }
 }
 
-// Wakes a running watcher for a poll, as an event does: at the earliest a minute after its last poll ended.
+// Wakes a running watcher for a poll, as a change does: at the earliest a minute after its last poll ended.
 function wakeNow() {
   const w = readJson<Watcher | null>(WATCHER, null);
   if (!lead(w)) return { watcher: 'not running' };
-  // Only a watcher that ended a poll wrote polled, after it set its handler: in a process without one, Node opens its inspector. One
-  // the supervisor restarts has ended none yet.
-  if (!isUp(w) || w.polled === undefined) return { watcher: 'not woken: it has ended no poll since its start' };
+  // Only run() writes the watcher's own process (isUp), after it set its handler: in a process without one, Node opens its inspector.
+  // polled, a watcher's or the one before it's, is missing until the first poll ever ended.
+  if (!isUp(w) || w.polled === undefined) return { watcher: 'not woken: it has ended no poll yet' };
   try { process.kill(w.pid, 'SIGUSR1'); } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ESRCH') return { watcher: 'not running' }; throw e; }
   return { watcher: 'woken', pid: w.pid };
 }

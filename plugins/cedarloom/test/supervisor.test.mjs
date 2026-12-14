@@ -83,6 +83,26 @@ test('watcher: start makes the state and clones folders their owner\'s only and 
   }
 });
 
+test('watcher: start drops the session tag: a watcher started with ORCA_PROVIDER_TREE set runs, and runs its programs, without it', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'supervised-tag-'));
+  const bin = join(root, 'bin');
+  const seen = join(root, 'seen');
+  mkdirSync(bin);
+  // Each gh call the watcher makes appends the tag it got, or unset.
+  writeFileSync(join(bin, 'gh'), `#!/bin/sh\necho "\${ORCA_PROVIDER_TREE-unset}" >> '${seen}'\necho "[]"\n`);
+  chmodSync(join(bin, 'gh'), 0o755);
+  const env = { ...process.env, ORCA_PROVIDER_TREE: 'session-1', XDG_STATE_HOME: join(root, 'state'), XDG_DATA_HOME: join(root, 'data'), PATH: `${bin}:/usr/bin:/bin` };
+  const run = (command) => JSON.parse(spawnSync(process.execPath, [WATCHER, command], { env, encoding: 'utf8' }).stdout);
+  const { pid } = run('start');
+  try {
+    await until(() => existsSync(seen));
+    assert.deepEqual([...new Set(readFileSync(seen, 'utf8').split('\n').filter(Boolean))], ['unset']);
+  } finally {
+    run('stop');
+    try { process.kill(pid, 'SIGTERM'); } catch { /* ended */ }
+  }
+});
+
 test('watcher: a watcher ended by a signal and its supervisor each leave their end line at error level, with the start line the only lines at that log level', async () => {
   const root = mkdtempSync(join(tmpdir(), 'supervised-error-'));
   const bin = join(root, 'bin');
