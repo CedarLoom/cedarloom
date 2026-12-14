@@ -110,6 +110,8 @@ export type Pr = {
   reviewDecision: string;
   // gh names a GitHub App author app/<slug>; null for a deleted account.
   author: { login: string } | null;
+  files?: { path: string }[];
+  changedFiles?: number;
 };
 // An issue comment, a review or a review (inline) comment, as the REST API gives it; author null for a deleted account.
 // url: its page on GitHub.

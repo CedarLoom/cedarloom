@@ -35,7 +35,9 @@ test('cli: each command parses to its arguments, and a wrong one is refused', ()
     [['setup'], { name: 'setup', path: process.cwd(), yes: false }],
     [['setup', '--yes', 'repo'], { name: 'setup', path: resolve('repo'), yes: true }],
     [['setup', '--agents', 'codex,agy'], { name: 'setup', path: process.cwd(), yes: false, agents: ['codex', 'agy'] }],
-    [['todo', '--script', 'todo.sh'], { name: 'todo', json: false, script: resolve('todo.sh') }],
+    [['todo', '--script', 'todo.sh'], { name: 'todo', json: false, refresh: false, script: resolve('todo.sh') }],
+    [['todo', '--refresh', '--json'], { name: 'todo', json: true, refresh: true }],
+    [['todo', '--script', 'todo.sh', '--refresh'], { name: 'todo', json: false, refresh: true, script: resolve('todo.sh') }],
     [['status', '--json'], { name: 'status', json: true }],
     [['logs'], { name: 'logs', follow: false, lines: 50 }],
     [['logs', '-n', '5', '-f'], { name: 'logs', follow: true, lines: 5 }],
@@ -63,7 +65,7 @@ test('cli: each command parses to its arguments, and a wrong one is refused', ()
     [['config', 'set', 'watch.repos.o/site.priority.io.path', '/srv/site'], { name: 'config set', scope: 'user', key: ['watch', 'repos', 'o/site.priority.io', 'path'], value: '/srv/site' }],
     [['config', 'set', 'watch.repos.o/site.github.io.enabled', 'false'], { name: 'config set', scope: 'user', key: ['watch', 'repos', 'o/site.github.io', 'enabled'], value: false }],
   ]) assert.deepEqual(parse(argv), command, argv.join(' '));
-  for (const argv of [[], ['begin'], ['logs', '-f', '--json'], ['logs', '--json', '--json'], ['logs', '--level', 'warn'], ['start', 'now'], ['pause'], ['pause', 'acme'], ['pause', 'o/r.git'], ['merge', 'yes', 'o/r'], ['watch', 'remove', 'o/r', 'path'], ['watch', 'list', 'acme'], ['config', 'set', 'a..b', '1'], ['config', 'set', '__proto__.maxWorkers', '1'], ['config', 'set', 'merge'], ['config', 'set', '--scope', 'team', 'merge', 'true'], ['config', 'set', '--scope', 'local', 'merge'], ['config', 'set', '--scope'], ['watch', 'add', 'o/r', ''], ['logs', '-n'], ['logs', '-n', '-5'], ['logs', '-x'], ['doctor', '--yaml'], ['doctor', '--json', '--json'], ['todo', '--script'], ['todo', '--json', '--script', 'f'], ['report', '3w'], ['report', '--project', '--hash-projects'], ['report', '--json', '--json'], ['queue', 'add', 'o/r'], ['queue', 'move', 'o/r#1'], ['queue', 'add', 'o/r#1', '0'], ['queue', 'list'], ['tasks', '--since'], ['tasks', '--yaml'], ['lint', 'a', 'b'], ['lint', '--yaml'], ['lint', '--json', '--json'], ['lint', ''], ['setup', 'a', 'b'], ['setup', '--yes', '--yes'], ['setup', '-y'], ['setup', '--agents'], ['setup', '--agents', 'claude,vim'], ['setup', '--agents', 'claude', '--agents', 'codex'], ['list', '--yaml'], ['cap', 'o/r#5'], ['cap', 'o/r', '1000'], ['cap', 'o/r#5', 'x3'], ['cap', 'o/r#5', '0'], ['ready'], ['ready', 'o/r'], ['ready', 'o/r#5', 'x'], ['issue', 'new', 'o/r'], ['issue', 'new', 'o/r#5', 'f'], ['issue', 'add', 'o/r', 'f'], ['issue', 'new', 'o/r', 'f', 'g']]) {
+  for (const argv of [[], ['begin'], ['logs', '-f', '--json'], ['logs', '--json', '--json'], ['logs', '--level', 'warn'], ['start', 'now'], ['pause'], ['pause', 'acme'], ['pause', 'o/r.git'], ['merge', 'yes', 'o/r'], ['watch', 'remove', 'o/r', 'path'], ['watch', 'list', 'acme'], ['config', 'set', 'a..b', '1'], ['config', 'set', '__proto__.maxWorkers', '1'], ['config', 'set', 'merge'], ['config', 'set', '--scope', 'team', 'merge', 'true'], ['config', 'set', '--scope', 'local', 'merge'], ['config', 'set', '--scope'], ['watch', 'add', 'o/r', ''], ['logs', '-n'], ['logs', '-n', '-5'], ['logs', '-x'], ['doctor', '--yaml'], ['doctor', '--json', '--json'], ['todo', '--script'], ['todo', '--json', '--script', 'f'], ['todo', '--refresh', '--refresh'], ['todo', '--check', 'merge', 'o/r#1', '--refresh'], ['report', '3w'], ['report', '--project', '--hash-projects'], ['report', '--json', '--json'], ['queue', 'add', 'o/r'], ['queue', 'move', 'o/r#1'], ['queue', 'add', 'o/r#1', '0'], ['queue', 'list'], ['tasks', '--since'], ['tasks', '--yaml'], ['lint', 'a', 'b'], ['lint', '--yaml'], ['lint', '--json', '--json'], ['lint', ''], ['setup', 'a', 'b'], ['setup', '--yes', '--yes'], ['setup', '-y'], ['setup', '--agents'], ['setup', '--agents', 'claude,vim'], ['setup', '--agents', 'claude', '--agents', 'codex'], ['list', '--yaml'], ['cap', 'o/r#5'], ['cap', 'o/r', '1000'], ['cap', 'o/r#5', 'x3'], ['cap', 'o/r#5', '0'], ['ready'], ['ready', 'o/r'], ['ready', 'o/r#5', 'x'], ['issue', 'new', 'o/r'], ['issue', 'new', 'o/r#5', 'f'], ['issue', 'add', 'o/r', 'f'], ['issue', 'new', 'o/r', 'f', 'g']]) {
     assert.throws(() => parse(argv), Error, argv.join(' '));
   }
 });
@@ -664,6 +666,63 @@ esac
     ['needs-owner', 'o/r#4', 'labelled needs-owner: a merge conflict', undefined],
     ['needs-owner', 'o/r#5', 'labelled needs-owner: a merge conflict; 1 of its 41 changed files read: the label may come back after removal', undefined],
   ]);
+});
+
+test('cli: todo lists steps from the watched pull requests in a fresh pulls.json with a gh that fails every call, and --refresh or older entries read GitHub', () => {
+  const { home, cli } = setup(JSON.stringify({ watch: { repos: { 'o/r': { path: '/tmp/o-r' }, 'o/idle': { path: '/tmp/o-idle' } } } }));
+  const bin = join(home, 'bin');
+  mkdirSync(bin);
+  const state = join(home, 'state', 'cedarloom', 'watcher');
+  mkdirSync(state, { recursive: true });
+  const now = new Date().toISOString();
+  const check = (run) => ({ name: 'ci', workflowName: 'w', status: 'COMPLETED', conclusion: 'SUCCESS', startedAt: '2026-12-14T00:00:00Z', detailsUrl: `https://github.com/o/r/actions/runs/${run}/job/1` });
+  const polledPr = (n, mergeStateStatus, labels, extra = {}) => ({
+    number: n, url: `https://github.com/o/r/pull/${n}`, title: `p${n}`, author: { login: 'me' },
+    headRefName: `b-${n}`, headRefOid: `sha${n}`, baseRefName: 'main', isDraft: false, isCrossRepository: false,
+    labels: labels.map((name) => ({ name })), mergeable: 'MERGEABLE', mergeStateStatus, reviewDecision: '',
+    statusCheckRollup: [check(21)], createdAt: '2026-12-14T00:00:00Z', updatedAt: '2026-12-14T00:05:00Z',
+    files: [], changedFiles: 0, ...extra,
+  });
+  writeFileSync(join(state, 'run-heads.json'), JSON.stringify({ 21: { repo: 'o/r', at: now } }));
+  writeFileSync(join(state, 'pulls.json'), JSON.stringify({
+    repos: {
+      'o/r': { polled: now, merge: false, sensitivePaths: [], ownerAsk: 'strict' },
+      'o/idle': { polled: now, merge: true, sensitivePaths: [], ownerAsk: 'strict' },
+    },
+    pulls: {
+      'o/r#1': polledPr(1, 'CLEAN', ['needs-owner']),
+      'o/r#2': polledPr(2, 'DIRTY', ['needs-owner']),
+      'o/r#3': polledPr(3, 'CLEAN', []),
+    },
+  }));
+  writeFileSync(join(bin, 'gh'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
+  const offline = JSON.parse(cli.env({ PATH: `${bin}:/usr/bin:/bin` })('todo', '--json').stdout).steps.filter((s) => s.target);
+  assert.deepEqual(offline.map((s) => [s.kind, s.target, s.command ?? s.page]), [
+    ['merge', 'o/r#3', ['gh', 'pr', 'merge', '3', '-R', 'o/r', '--squash', '--match-head-commit', 'sha3']],
+    ['merge', 'o/r#1', ['gh', 'pr', 'merge', '1', '-R', 'o/r', '--squash', '--match-head-commit', 'sha1']],
+    ['needs-owner', 'o/r#2', 'https://github.com/o/r/pull/2'],
+  ]);
+
+  // --refresh ignores fresh pulls.json and reads GitHub; an entry older than two polls reads GitHub without --refresh.
+  const livePr = { number: 9, state: 'OPEN', isDraft: false, isCrossRepository: false, headRefName: 'live', baseRefName: 'main', labels: [{ name: 'needs-owner' }], mergeStateStatus: 'CLEAN', reviewDecision: '', statusCheckRollup: [check(21)], headRefOid: 'live9' };
+  writeFileSync(join(bin, 'gh'), `#!/bin/sh
+case "$1 $2 $3" in
+  "api user "*) echo me;;
+  "api repos/CedarLoom/cedarloom/releases/latest "*) echo cedarloom-v0.0.0;;
+  ${graphqlCase(bin, { 'o/r': [livePr], 'o/idle': [] }, { 21: 'o/r' })}
+  *) exit 1;;
+esac
+`, { mode: 0o755 });
+  const refreshed = JSON.parse(cli.env({ PATH: `${bin}:/usr/bin:/bin` })('todo', '--json', '--refresh').stdout).steps.filter((s) => s.target);
+  assert.deepEqual(refreshed.map((s) => [s.kind, s.target]), [['merge', 'o/r#9']]);
+
+  const stale = new Date(Date.now() - 7 * 60_000).toISOString();
+  writeFileSync(join(state, 'pulls.json'), JSON.stringify({
+    repos: { 'o/r': { polled: stale, merge: false, sensitivePaths: [], ownerAsk: 'strict' }, 'o/idle': { polled: now, merge: true, sensitivePaths: [], ownerAsk: 'strict' } },
+    pulls: { 'o/r#1': polledPr(1, 'CLEAN', ['needs-owner']) },
+  }));
+  const aged = JSON.parse(cli.env({ PATH: `${bin}:/usr/bin:/bin` })('todo', '--json').stdout).steps.filter((s) => s.target);
+  assert.deepEqual(aged.map((s) => [s.kind, s.target]), [['merge', 'o/r#9']]);
 });
 
 test('cli: overview joins the watcher\'s jobs, notes and needs-owner reasons with the watched repositories\' pull requests, and fits 80 columns before the URL', () => {
