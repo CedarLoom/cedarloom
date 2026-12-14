@@ -2492,16 +2492,18 @@ async function mergeSteps() {
     },
     merge: async (step) => {
       const [repo, n] = await prOf(step.target);
-      await ghAsync('pr', 'merge', String(n), '-R', repo, '--squash', '--match-head-commit', step.head);
-      // gh pr merge may only turn auto-merge on or queue the pull request: merged is what GitHub says after it.
+      // gh pr merge may only turn auto-merge on or queue the pull request, and may fail after GitHub acted: merged is what GitHub says
+      // after it, either way.
+      let failed = '';
+      try { await ghAsync('pr', 'merge', String(n), '-R', repo, '--squash', '--match-head-commit', step.head); } catch (e) { failed = `gh pr merge failed (${(e as Error).message}); `; }
       try {
         const after = JSON.parse(await ghAsync('pr', 'view', String(n), '-R', repo, '--json', 'state,autoMergeRequest')) as { state: string; autoMergeRequest: unknown };
         if (after.state === 'MERGED') return null;
         if (after.autoMergeRequest) {
           await ghAsync('pr', 'merge', String(n), '-R', repo, '--disable-auto');
-          return 'gh turned auto-merge on in place of a merge; turned off again';
+          return `${failed}gh turned auto-merge on in place of a merge; turned off again`;
         }
-        return `not merged: it is ${after.state.toLowerCase()}`;
+        return `${failed}not merged: it is ${after.state.toLowerCase()}`;
       } catch (e) {
         // Not read, or auto-merge not turned off: once more, so the stop leaves no merge for later.
         try { await ghAsync('pr', 'merge', String(n), '-R', repo, '--disable-auto'); } catch { /* none on, or still not reachable */ }

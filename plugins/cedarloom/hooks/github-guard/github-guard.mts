@@ -472,8 +472,11 @@ function guarded(words: string[], depth: number): string[][] {
   if (RUNNERS.has(name)) {
     let at = rest.findIndex((w, k) => k > 0 && (CLI_FILES.has(program(w)) || /^@cedarloom\/cli(@|$)/i.test(w)));
     if (at < 1) return [];
-    // npx -p @cedarloom/cli cedarloom merge, npm exec --package @cedarloom/cli -- cedarloom merge: the command's own name after the package.
-    while (rest[at + 1] === '--' || CLI_FILES.has(program(rest[at + 1] ?? ''))) at += 1;
+    // npm exec --package @cedarloom/cli --yes -- cedarloom merge: the command follows a -- after the package. Without one, as in
+    // npx -p @cedarloom/cli --yes cedarloom merge, it follows the runner's options and the command's own name.
+    const dash = rest.indexOf('--', at + 1);
+    if (dash > 0) at = dash;
+    while (rest[at + 1]?.startsWith('-') || CLI_FILES.has(program(rest[at + 1] ?? ''))) at += 1;
     return [['cedarloom', ...rest.slice(at + 1)]];
   }
   return name === 'gh' || name === 'git' ? [rest, ...(name === 'git' ? aliased(rest, depth) : [])] : [];
