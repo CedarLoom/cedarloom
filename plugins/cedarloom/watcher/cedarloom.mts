@@ -68,8 +68,9 @@ import { adoptRed, brief, capDefault, CAPPED, capStopped, changedOwners, codeOwn
 // openAfter5xx ran its one `gh pr create` for it; continued: the next run on its pull request took over its worktree and job folder
 // (startWorker), so nothing of it is left to check; head: a follow-up's start head, which its brief names; requested: a follow-up
 // that answers trusted text or a reply to a question, or a run that continues such a capped follow-up (cappedRun), whose cap stop
-// never takes ownerAsk's default; version: the CedarLoom version of the watcher that started it, which its ended event names.
-type Job = { job: string; runtime: string; repo: string; queued?: true; pr?: number; alerts?: string[]; red?: string; followUp?: boolean; conflict?: boolean; begun?: string; issue?: number; closesIssue?: true; files?: string[]; host?: Host; model?: string; effort?: string; outcome?: true; closed?: true; worktree?: string; temp?: string; ready?: string; outOfTime?: boolean; stalled?: true; schedule?: Run | 'analyze'; branch: string; started: string; count?: string; handled?: boolean; asked?: boolean; waited?: Wait[]; stopped?: boolean; ended?: boolean; role?: Role; limited?: true; stuck?: true; first?: string; refused?: true; quick?: boolean; caps?: Metrics; used?: Metrics; capped?: { metric: Metric; cap: number }; overridden?: true; prTried?: true; continued?: true; head?: string; requested?: true; version?: string };
+// never takes ownerAsk's default; version: the CedarLoom version of the watcher that started it, which its ended event names;
+// waitedOut: the watcher set it aside past the wait limit (setAside), holding no slot until it continues in its worktree.
+type Job = { job: string; runtime: string; repo: string; queued?: true; pr?: number; alerts?: string[]; red?: string; followUp?: boolean; conflict?: boolean; begun?: string; issue?: number; closesIssue?: true; files?: string[]; host?: Host; model?: string; effort?: string; outcome?: true; closed?: true; worktree?: string; temp?: string; ready?: string; outOfTime?: boolean; stalled?: true; schedule?: Run | 'analyze'; branch: string; started: string; count?: string; handled?: boolean; asked?: boolean; waited?: Wait[]; stopped?: boolean; ended?: boolean; role?: Role; limited?: true; stuck?: true; first?: string; refused?: true; quick?: boolean; caps?: Metrics; used?: Metrics; capped?: { metric: Metric; cap: number }; overridden?: true; prTried?: true; continued?: true; head?: string; requested?: true; version?: string; waitedOut?: true };
 // limit: the run stopped at its host's usage limit, with the reset its output named; refused: the host refused the worker's work, a
 // failed status that ends as a refused start (docs/runtime-adapters.md#command).
 type Limit = { host: Host; resetsAt: string | null };
@@ -85,7 +86,7 @@ type Build = { grade?: string; candidates: Candidate[]; sized?: (Candidate & { s
 // alone (claude), is a red default branch's fix (fix) or critical work (critical).
 // judge: a scoring batch's judge, which runs in print mode rather than as a worker, so workerPermissionMode does not hold its host.
 type Role = { build: Build; claude?: true; fix?: true; critical?: true; judge?: true };
-type Config = { files: { user?: string }; monitor: { scripts: boolean; analyze: boolean }; containerEngine: string | null; ignored: string[]; models: { build: Build; judge: Build; analyze: Build }; merge: boolean; sensitivePaths: string[]; trustedAuthors: string[]; alerts: boolean; resumeOnReply: boolean; readyIssues: { enabled: boolean; label: string }; priority: Priority | null; ownerAsk: OwnerAsk | null; schedules: Schedules; scheduleHours: number; sessionHours: number; caps: Record<Metric, boolean>; daysKept: number; usage: { lines: Record<Host, Lines> }; maxWorkers: number | 'auto'; maxOpenPullRequests: number; limits: Limits | null; workerPermissionMode: string; workers: { plugins: string[] }; runtime: string; terminalCommand: string[] | null; worktreesBesideClone: boolean; watch: Watch & { paused: string[]; cleanupTime: string; logLevel: LogLevel } };
+type Config = { files: { user?: string }; monitor: { scripts: boolean; analyze: boolean }; containerEngine: string | null; ignored: string[]; models: { build: Build; judge: Build; analyze: Build }; merge: boolean; sensitivePaths: string[]; trustedAuthors: string[]; alerts: boolean; resumeOnReply: boolean; readyIssues: { enabled: boolean; label: string }; priority: Priority | null; ownerAsk: OwnerAsk | null; schedules: Schedules; scheduleHours: number; sessionHours: number; caps: Record<Metric, boolean> & { waits: number | false }; daysKept: number; usage: { lines: Record<Host, Lines> }; maxWorkers: number | 'auto'; maxOpenPullRequests: number; limits: Limits | null; workerPermissionMode: string; workers: { plugins: string[] }; runtime: string; terminalCommand: string[] | null; worktreesBesideClone: boolean; watch: Watch & { paused: string[]; cleanupTime: string; logLevel: LogLevel } };
 
 // The config facts of a worker brief for the build candidate admitted() picked (config.mts configFacts), with the usage reading
 // it picked by, none without one, as startWorker then starts nothing. cfg is the loader's JSON of the whole resolved config, of
@@ -285,7 +286,7 @@ function ended(job: Job, outcome: Exclude<Outcome, 'merged' | 'closed'> | null, 
   const reason = reasonOf(job, outcome, s);
   const at = new Date().toISOString();
   const exitAt = exitOf(job);
-  const event: Event = { event: 'ended', at, repo: job.repo, issue: job.issue ?? null, pr: job.pr ?? null, job: job.job, kind: kindOf(job), start: job.started, exitAt, ...timesOf(job, Date.parse(exitAt ?? at)), outcome, runtime: named(job.runtime), host: job.host ?? null, model: job.model === undefined ? null : named(job.model), effort: job.effort === undefined ? null : named(job.effort), ...spent(job), ...(job.first === undefined ? {} : { first: job.first }), ...(job.overridden ? { overridden: true } : {}), ...(reason ? { reason } : {}), ...(job.version === undefined ? {} : { version: job.version }) };
+  const event: Event = { event: 'ended', at, repo: job.repo, issue: job.issue ?? null, pr: job.pr ?? null, job: job.job, kind: kindOf(job), start: job.started, exitAt, ...timesOf(job, Date.parse(exitAt ?? at)), outcome, runtime: named(job.runtime), host: job.host ?? null, model: job.model === undefined ? null : named(job.model), effort: job.effort === undefined ? null : named(job.effort), ...spent(job), ...(job.first === undefined ? {} : { first: job.first }), ...(job.overridden ? { overridden: true } : {}), ...(job.waitedOut ? { waitedOut: true } : {}), ...(reason ? { reason } : {}), ...(job.version === undefined ? {} : { version: job.version }) };
   if (strict) task(event);
   else try { task(event); } catch (e) { log(`${job.repo}: job ${job.job}: task event ended not written: ${message(e)}`, 'error'); return; }
   job.outcome = true;
@@ -501,14 +502,14 @@ const pluginArgs = (runtime: string, { plugins }: { plugins: string[] }) => (plu
 
 // The run a pull request's next run continues in (startWorker): its newest job, once the watcher stopped it at its usage cap and handled
 // its end; null otherwise, also once a later run started on it.
-export function cappedRun<J extends Pick<Job, 'repo' | 'pr' | 'capped' | 'handled'>>(jobs: J[], repo: string, pr: number): J | null {
+export function cappedRun<J extends Pick<Job, 'repo' | 'pr' | 'capped' | 'handled' | 'waitedOut' | 'stopped' | 'closed' | 'stuck'>>(jobs: J[], repo: string, pr: number): J | null {
   const last = jobs.findLast((j) => j.pr === pr && j.repo.toLowerCase() === repo.toLowerCase());
-  return last?.capped && last.handled ? last : null;
+  return (last?.capped && last.handled) || (last?.waitedOut && !last.handled && !last.stopped && !last.closed && !last.stuck) ? last : null;
 }
 
 // The section a brief gets, before its limits, when its run continues in the worktree of capped (cappedRun). Its start head is the
 // capped run's, so its recheck also reads the commits that run pushed before its own review.
-const continuesCapped = (branch: string, capped: Pick<Job, 'head'>) => `## Capped run\n\nYou do not run at \`origin/${branch}\`: you continue in the worktree of the earlier run on this pull request, which the watcher stopped at its usage cap. It holds that run's commits not yet pushed and its uncommitted edits, and may be behind \`origin/${branch}\`, which the watcher fetched. Keep that work: finish and commit it, merge \`origin/${branch}\` in when it moved (never rebase), and go on with the steps above. ${capped.head ? `Your start head is ${capped.head}, the earlier run's.` : 'Your start head stays the one the steps name.'}`;
+const continuesCapped = (branch: string, capped: Pick<Job, 'head' | 'waitedOut'>) => `## ${capped.waitedOut ? 'Set-aside' : 'Capped'} run\n\nYou do not run at \`origin/${branch}\`: you continue in the worktree of the earlier run on this pull request, which the watcher ${capped.waitedOut ? 'set aside past its wait limit' : 'stopped at its usage cap'}. It holds that run's commits not yet pushed and its uncommitted edits, and may be behind \`origin/${branch}\`, which the watcher fetched. Keep that work: finish and commit it, merge \`origin/${branch}\` in when it moved (never rebase), and go on with the steps above. ${capped.head ? `Your start head is ${capped.head}, the earlier run's.` : 'Your start head stays the one the steps name.'}`;
 
 // Starts a worker in the user config's runtime with text and its limits (limitsBlock) as its brief, in its workerPermissionMode (and terminalCommand for the
 // terminal runtime, worktreesBesideClone for BESIDE_CLONE, workers.plugins for PLUGINS) on the build candidate admitted() picked (room), and records it with its
@@ -543,12 +544,14 @@ function startWorker(clone: string, text: string, job: Omit<Job, 'job' | 'starte
         started = { ...out, ...(capped.head === undefined ? {} : { head: capped.head }) };
         runtime = capped.runtime;
         capped.continued = true;
-        log(`${job.repo}#${job.pr}: worker ${out.job} continues in the worktree of capped worker ${capped.job}${typeof out.left === 'string' ? `; its old job folder stays: ${out.left}` : ''}`);
+        log(`${job.repo}#${job.pr}: worker ${out.job} continues in the worktree of ${capped.waitedOut ? 'set-aside' : 'capped'} worker ${capped.job}${typeof out.left === 'string' ? `; its old job folder stays: ${out.left}` : ''}`);
       } catch (e) {
         if ((e as { status?: unknown }).status === 3) throw e;
-        log(`${job.repo}#${job.pr}: capped worker ${capped.job} not continued, the next worker starts from origin: ${message(e)}`, 'warn');
+        log(`${job.repo}#${job.pr}: ${capped.waitedOut ? 'set-aside' : 'capped'} worker ${capped.job} not continued, the next worker starts from origin: ${message(e)}`, 'warn');
         write(null);
       }
+      // A set-aside run continues once: in the new run, else its worktree stays for the owner, as a capped run's does.
+      if (capped.waitedOut) { capped.handled = true; endWaits(capped, Date.now()); }
     }
     started ??= adapter(runtime, 'start', '--repo', clone, '--branch', job.branch, ...(base === undefined ? [] : ['--base', base]), '--brief-file', file, ...worker,
       ...(runtime === 'terminal' && terminalCommand ? ['--terminal-command', JSON.stringify(terminalCommand)] : []),
@@ -1103,7 +1106,8 @@ function requestReviews(repo: string, pr: Pr, codeowners: { text: string } | und
   }
 }
 
-// waiting: the workers that wait for an answer, by pull request; merging: the repositories with a running conflict follow-up, which
+// waiting: the workers that wait for an answer, by pull request; aside: the jobs set aside past the wait limit (setAside), by their key
+// (live), which hold their pull request or branch but no slot; merging: the repositories with a running conflict follow-up, which
 // holds every other there, so two do not merge the base into overlapping files at once; redWaits: the repositories whose red default
 // branch's fix found no room this poll, which holds every start after it (admitted); starts: the starts the repositories' reads queued,
 // at: the log key of each; committed: the priority each repository's committed cedarloom.json sets, read before its starts are queued; started: the starts of this poll per host, which
@@ -1111,7 +1115,7 @@ function requestReviews(repo: string, pr: Pr, codeowners: { text: string } | und
 // handled: the URLs of the open pull requests this cycle did not skip or merge, or failed to read, which the change probe reads
 // (events.mts).
 // caps: the owner's caps this poll read (caps.mts).
-type Poll = Memory & { cfg: Config; jobs: Job[]; caps: Caps; running: Set<string>; waiting: Map<string, Job>; merging: Set<string>; redWaits: Set<string>; starts: Queuing[]; hostWaits: Set<string>; committed: Map<string, Priority | null>; queued: Map<string, Queued[]>; started: Partial<Record<Host, number>>; handled: string[] };
+type Poll = Memory & { cfg: Config; jobs: Job[]; caps: Caps; running: Set<string>; waiting: Map<string, Job>; aside: Map<string, Job>; merging: Set<string>; redWaits: Set<string>; starts: Queuing[]; hostWaits: Set<string>; committed: Map<string, Priority | null>; queued: Map<string, Queued[]>; started: Partial<Record<Host, number>>; handled: string[] };
 // An issue the owner's queue starts this poll, as pollIssues reads an issue, with the position of its queue entry.
 type Queued = { number: number; title: string; labels: { name: string }[]; createdAt: string; updatedAt: string; body: string; queued: number };
 // A start for startAll: tier, age and queued as order.mts reads them; at, its log key; number and title, of its issue or pull request
@@ -1449,11 +1453,15 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
     if (ghRun.paused()) throw new Error(`GitHub calls paused ${ghRun.why()}, the rest of this repository waits for the next poll`);
     const at = `${repo}#${pr.number}`;
     try {
-      const running = poll.running.has(key(repo, pr.number)) || poll.running.has(branchKey(repo, pr.headRefName));
+      // A job set aside past the wait limit holds the pull request as a worker would, one set aside while it waited for an answer as a
+      // waiting one: only the follow-up a reply starts goes on, in its worktree (cappedRun), and that one needs a slot.
+      const aside = poll.aside.get(key(repo, pr.number)) ?? poll.aside.get(branchKey(repo, pr.headRefName));
+      const running = poll.running.has(key(repo, pr.number)) || poll.running.has(branchKey(repo, pr.headRefName)) || aside !== undefined;
       const waiting = poll.waiting.get(key(repo, pr.number));
+      const waits = waiting !== undefined || (aside !== undefined && !aside.limited);
       // A cl:session its session left behind: the comment first, so a failed removal posts it again only once the pull request is quiet again.
       const seen = seenAt(pr);
-      if (staleSession(pr, { running, waiting: waiting !== undefined, mergers, hours: cfg.sessionHours, now: Date.now(), seen })) {
+      if (staleSession(pr, { running, waiting: waits, mergers, hours: cfg.sessionHours, now: Date.now(), seen })) {
         comment(repo, pr.number, releaseComment(cfg.sessionHours, seen !== undefined));
         dropLabel(repo, pr.number, SESSION);
         pr.labels = pr.labels.filter((l) => l.name.toLowerCase() !== SESSION);
@@ -1465,8 +1473,8 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
       const newest = poll.jobs.findLast((j) => ofRepo(j) && j.pr === pr.number);
       const owner = newest?.handled && newest.capped !== undefined ? capOf(poll.caps, newest, poll.jobs) : null;
       const capRaised = owner !== null && newest?.capped !== undefined && applied(owner, newest.caps ?? {}, onOf(cfg.caps))[newest.capped.metric] !== newest.capped.cap;
-      const state = JSON.stringify([capRaised, pr.updatedAt, pr.mergeable, pr.mergeStateStatus, pr.reviewDecision, pr.statusCheckRollup, defaultHead?.oid, cfg.resumeOnReply, cfg.trustedAuthors, running, waiting !== undefined]);
-      const skipped = held(pr, running, waiting !== undefined, cfg.resumeOnReply, mergers) ?? (quiet?.state === state ? quiet.reason : null);
+      const state = JSON.stringify([capRaised, pr.updatedAt, pr.mergeable, pr.mergeStateStatus, pr.reviewDecision, pr.statusCheckRollup, defaultHead?.oid, cfg.resumeOnReply, cfg.trustedAuthors, running, waits]);
+      const skipped = held(pr, running, waits, cfg.resumeOnReply, mergers) ?? (quiet?.state === state ? quiet.reason : null);
       let d: Decision;
       let all: Text[] = [];
       if (skipped) d = { action: 'skip', reason: skipped };
@@ -1489,7 +1497,7 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
           job.closesIssue = true;
           if (added) log(`${at}: ${added}`);
         }
-        d = decide(pr, { threads: () => reviewThreads(repo, pr.number), unsigned, texts: all, trust, headDate, sessionEnd: sessionEnd(all, poll.self ?? '', last('labeled', SESSION), last('unlabeled', SESSION), last('unlabeled', SESSION, last('labeled', SESSION))), running, waiting: waiting !== undefined, needsOwner, resume: cfg.resumeOnReply, merge: cfg.merge, paused, defaultBranch: base, defaultHead, redFixes, adoptedRed, self: poll.self ?? '', codeOwners: owners, capRaised, ownerAsk: cfg.ownerAsk ?? 'strict' });
+        d = decide(pr, { threads: () => reviewThreads(repo, pr.number), unsigned, texts: all, trust, headDate, sessionEnd: sessionEnd(all, poll.self ?? '', last('labeled', SESSION), last('unlabeled', SESSION), last('unlabeled', SESSION, last('labeled', SESSION))), running, waiting: waits, needsOwner, resume: cfg.resumeOnReply, merge: cfg.merge, paused, defaultBranch: base, defaultHead, redFixes, adoptedRed, self: poll.self ?? '', codeOwners: owners, capRaised, ownerAsk: cfg.ownerAsk ?? 'strict' });
       }
       // null: the start order logs it (startAll).
       let line: string | null = `${d.action}: ${'reason' in d ? d.reason : d.reasons.join('; ')}`;
@@ -2348,6 +2356,25 @@ function wait(job: Job, cause: WaitCause, at: number) {
 function endWaits(job: Job, at: number, cause?: WaitCause) {
   for (const w of job.waited ?? []) if (w.to === undefined && (cause === undefined || w.cause === cause)) w.to = new Date(at).toISOString();
 }
+// Whether job is past the wait limit at now: a wait of a cause other than unwatched lasts, and its run's waits less the time no watcher
+// ran reach hours (the user config's caps.waits).
+function pastWaits(job: Pick<Job, 'started' | 'begun' | 'waited'>, now: number, hours: number): boolean {
+  const waits = job.waited ?? [];
+  if (!waits.some((w) => w.to === undefined && w.cause !== 'unwatched')) return false;
+  const start = runStart(job);
+  return within(waits, start, now) - within(waits.filter((w) => w.cause === 'unwatched'), start, now) >= hours * HOUR;
+}
+// Sets job aside past the wait limit (pastWaits): its session stops (one that waits after its usage limit has none), it holds no slot,
+// and its worktree and branch stay for its continue (continueLimited, or cappedRun for the follow-up a reply starts). Its wait goes on,
+// and its ended event, unless its usage limit wrote one, marks it, with no worker outcome.
+function setAside(job: Job, jobs: Job[], hours: number) {
+  const at = `${job.repo}${job.pr === undefined ? ` ${job.branch}` : `#${job.pr}`}`;
+  if (!job.limited) { try { adapter(job.runtime, 'stop', job.job); } catch (e) { log(`${at}: worker ${job.job} not stopped: ${message(e)}`, 'warn'); } }
+  job.waitedOut = true;
+  ended(job, null, null);
+  writeJson(JOBS, jobs);
+  log(`${at}: worker ${job.job} set aside after ${hours} hours of waits (caps.waits); its worktree and branch stay, its slots are free`);
+}
 // What the poll at now read of job: needs-you opens its owner wait, any other status ends it.
 export function polledStatus(job: Job, status: Status['status'], now: number) {
   if (status === 'needs-you') wait(job, 'owner', now); else endWaits(job, now, 'owner');
@@ -2539,7 +2566,8 @@ function limitEnd(job: Job, limit: Limit, jobs: Job[]) {
 // A job its candidates hold waits for the next poll; one whose continue fails is stuck and ends as a failed worker (cycle).
 function continueLimited(poll: Poll) {
   const waiting = poll.jobs.filter((j) => j.limited && !j.handled && !j.stopped && !j.closed && !j.stuck);
-  const taken = waiting.map(live);
+  // A job set aside past the wait limit holds no slot (setAside).
+  const taken = waiting.filter((j) => !j.waitedOut).map(live);
   for (const k of taken) poll.running.delete(k);
   for (const job of waiting) {
     const at = `${job.repo}${job.pr === undefined ? ` ${job.branch}` : `#${job.pr}`}`;
@@ -2549,6 +2577,8 @@ function continueLimited(poll: Poll) {
     try {
       // No host is left to continue on before a restart: it ends as failed, as a continue that fails.
       if (role.build.candidates.every((x) => poll.refused.has(x.host))) throw new Error(`every candidate's host refused a worker since the watcher started: ${[...new Set(role.build.candidates.map((x) => x.host))].join(', ')}`);
+      // A set-aside conflict follow-up held its repository's turn no more: it waits for a conflict follow-up that runs there.
+      if (job.waitedOut && job.conflict && poll.merging.has(job.repo.toLowerCase())) { note(poll, at, `worker ${job.job} waits to continue after its usage limit: a conflict follow-up runs in ${job.repo}`); continue; }
       const room = admitted(poll, role);
       if (!room.fits || !room.candidate) { note(poll, at, `worker ${job.job} waits to continue after its usage limit: ${room.line}`); continue; }
       c = room.candidate;
@@ -2557,12 +2587,13 @@ function continueLimited(poll: Poll) {
       const now = Date.now();
       const next: Job = { ...job, job: out.job, first: job.first ?? job.job, host: c.host, model: c.model, begun: new Date(now).toISOString(), waited: (job.waited ?? []).map((w) => ({ ...w })), version: VERSION };
       endWaits(next, now);
-      for (const k of ['limited', 'outcome', 'worktree', 'ended', 'asked', 'effort', 'used'] as const) delete next[k];
+      for (const k of ['limited', 'waitedOut', 'outcome', 'worktree', 'ended', 'asked', 'effort', 'used'] as const) delete next[k];
       if (c.effort !== undefined) next.effort = c.effort;
       if (typeof out.worktree === 'string' && out.worktree) next.worktree = out.worktree;
       poll.jobs[poll.jobs.indexOf(job)] = next;
       // The new run counts at once, so the next waiting job finds its room taken.
       poll.running.add(live(next));
+      if (next.conflict) poll.merging.add(next.repo.toLowerCase());
       poll.started[c.host] = (poll.started[c.host] ?? 0) + 1;
       writeJson(JOBS, poll.jobs);
       note(poll, at, `worker ${job.job} continues as ${out.job} on ${c.host} ${c.model}${typeof out.left === 'string' ? `; its old job folder stays: ${out.left}` : ''}`);
@@ -2601,6 +2632,7 @@ export function cycle(memory: Memory) {
   const dropped = new Set<Job>();
   const running = new Set<string>();
   const waiting = new Map<string, Job>();
+  const aside = new Map<string, Job>();
   const merging = new Set<string>();
   // The status each job ended with this poll, for noResult.
   const ends = new Map<Job, Status>();
@@ -2617,11 +2649,21 @@ export function cycle(memory: Memory) {
       // Handled jobs have already ended; polling their adapter again is wasted work and leaks slots if their state folder is gone.
       if (job.handled) continue;
       // A job that waits to continue after its usage limit keeps its slots (and a conflict follow-up its repository's merge), so no
-      // follow-up or second worker starts on its pull request or branch; it has no time limit while it waits. One that `stop` ended,
-      // whose pull request merged or closed, or whose continue failed (stuck) ends below by its status.
+      // follow-up or second worker starts on its pull request or branch; it has no time limit while it waits. Past the wait limit it is
+      // set aside (setAside): it holds its pull request or branch (aside) but no slot. One that `stop` ended, whose pull request merged
+      // or closed, or whose continue failed (stuck) ends below by its status.
       if (job.limited && !job.stopped && !job.closed && !job.stuck) {
-        running.add(live(job));
-        if (job.conflict) merging.add(job.repo.toLowerCase());
+        if (!job.waitedOut && cfg.caps.waits !== false && pastWaits(job, wall, cfg.caps.waits)) setAside(job, jobs, cfg.caps.waits);
+        if (job.waitedOut) aside.set(live(job), job);
+        else {
+          running.add(live(job));
+          if (job.conflict) merging.add(job.repo.toLowerCase());
+        }
+        continue;
+      }
+      // A job set aside holds its pull request or branch but no slot, and is not read until it continues or `stop` ends it.
+      if (job.waitedOut && !job.stopped && !job.closed && !job.stuck) {
+        aside.set(live(job), job);
         continue;
       }
       // A job past its time limit (late), or a worker that stalled or passed its usage cap, is stopped and ends below as out of time, also when its status or
@@ -2688,6 +2730,12 @@ export function cycle(memory: Memory) {
       // which may fail; jobs.json is written after the loop.
       if (s.status === 'running' || s.status === 'needs-you') delete job.ended;
       polledStatus(job, s.status, now);
+      // A worker that waits for its answer past the wait limit is set aside; the follow-up a reply starts continues it (cappedRun).
+      if (s.status === 'needs-you' && job.asked && cfg.caps.waits !== false && pastWaits(job, now, cfg.caps.waits)) {
+        setAside(job, jobs, cfg.caps.waits);
+        aside.set(live(job), job);
+        continue;
+      }
       // Someone answered a waiting worker in its runtime: the needs-owner its question set goes, as a reply would lift it.
       if (job.asked && job.pr !== undefined && (s.status === 'running' || s.status === 'done')) {
         if (cfg.resumeOnReply) {
@@ -2862,7 +2910,7 @@ export function cycle(memory: Memory) {
   readHeads(repos, memory);
   const queueDue = asked || Date.now() - (memory.issuesRead.get(QUEUE_READ) ?? 0) >= ALERT_POLL;
   if (queueDue) memory.issuesRead.set(QUEUE_READ, Date.now());
-  const poll: Poll = { ...memory, asked, cfg, jobs, caps, running, waiting, merging, redWaits: new Set(), hostWaits: new Set(), starts: [], committed: new Map(), queued: queueDue ? readQueue(repos, memory) : new Map(), started: {}, handled: [] };
+  const poll: Poll = { ...memory, asked, cfg, jobs, caps, running, waiting, aside, merging, redWaits: new Set(), hostWaits: new Set(), starts: [], committed: new Map(), queued: queueDue ? readQueue(repos, memory) : new Map(), started: {}, handled: [] };
   // The repositories whose poll failed: the change probe keeps reading their pull requests.
   const unread: string[] = [];
   for (const [repo, path] of repos) {
@@ -3307,8 +3355,9 @@ function stop() {
     try {
       const out = adapter(job.runtime, 'stop', job.job) as { stopped?: boolean };
       // The next start hands a stopped job over without a comment or issue (cycle).
-      // A job that waits to continue after its usage limit has no worker to stop: it ends as stopped, which replaces its limit end.
-      if (out.stopped || job.limited) { job.stopped = true; endWaits(job, Date.now()); delete job.ended; if (job.limited) delete job.outcome; }
+      // A job that waits to continue after its usage limit, or one set aside, has no worker to stop: it ends as stopped, which replaces
+      // its limit or set-aside end.
+      if (out.stopped || job.limited || job.waitedOut) { job.stopped = true; endWaits(job, Date.now()); delete job.ended; if (job.limited || job.waitedOut) delete job.outcome; delete job.waitedOut; }
       // The worker ended on its own before `stop`: keep its result for the next poll, and list no longer reports it running.
       else if (out.stopped === false && !job.stopped && !job.outOfTime) { job.ended = true; endWaits(job, Date.now()); }
       return { ...job, ...out };
@@ -3388,7 +3437,7 @@ function list() {
   return jobs.filter((j) => !j.handled).map((j) => ({
     job: j.job, runtime: j.runtime, repo: j.repo, branch: j.branch, started: j.started,
     ...(j.pr === undefined ? {} : { pr: j.pr }), ...(j.followUp ? { followUp: true } : {}), ...(j.alerts ? { alerts: j.alerts } : {}), ...(j.red ? { red: j.red } : {}), ...(j.issue === undefined ? {} : { issue: j.issue }), ...(j.schedule ? { schedule: j.schedule } : {}),
-    status: j.stopped ? 'stopped' : j.outOfTime ? (j.capped ? 'capped' : j.stalled ? 'stalled' : 'out of time') : j.ended ? 'ended' : waitsOn(j, 'owner') ? 'needs-you' : 'running',
+    status: j.stopped ? 'stopped' : j.waitedOut ? 'waited out' : j.outOfTime ? (j.capped ? 'capped' : j.stalled ? 'stalled' : 'out of time') : j.ended ? 'ended' : waitsOn(j, 'owner') ? 'needs-you' : 'running',
     metrics: metricsOf(j, caps, jobs, on), ...timesOf(j, now),
   }));
 }

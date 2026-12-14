@@ -11,6 +11,9 @@ export type Metrics = Partial<Record<Metric, number>>;
 type TokenMetric = Exclude<Metric, 'minutes'>;
 // Each metric's switch in the user config's caps, by default.
 export const CAPS: Record<Metric, boolean> = { tokens: true, outputTokens: false, minutes: true };
+// The hours of owner, limit and ci waits after which the watcher sets a job aside, the user config's caps.waits by default
+// (docs/watcher-start-order.md#wait-limit).
+export const WAIT_HOURS = 24;
 // Each metric as texts name it.
 export const NAMES: Record<Metric, string> = { tokens: 'tokens', outputTokens: 'output tokens', minutes: 'active minutes' };
 
@@ -56,9 +59,10 @@ const START_BUILD_MINUTES = 90;
 // metrics where their tokens were read, minutes their active time. A token metric's cap is 1.5 times the interpolated 99th percentile,
 // at least 4 times their median, rounded up by smooth; none below 10 of them. The minutes cap is 1.5 times the 99th percentile, rounded
 // up by smooth, at most MAX_MINUTES; below 10 of them its start value; a scheduled run has none (it keeps scheduleHours). A job that
-// ended at a cap, stalled or out of time (LEFT_OUT), or under the owner's cap of its task (overridden), is left out.
+// ended at a cap, stalled or out of time (LEFT_OUT), under the owner's cap of its task (overridden) or set aside past the wait limit
+// (waitedOut), is left out.
 export function capsOf(events: Event[], kind: Kind, on: readonly Metric[]): Metrics {
-  const ends = events.flatMap((e) => (e.event === 'ended' && e.kind === kind && !LEFT_OUT.includes(e.outcome) && !e.overridden ? [e] : []));
+  const ends = events.flatMap((e) => (e.event === 'ended' && e.kind === kind && !LEFT_OUT.includes(e.outcome) && !e.overridden && !e.waitedOut ? [e] : []));
   const read = ends.flatMap((e) => (Array.isArray(e.tokens) ? [measure(e.tokens)] : []));
   return Object.fromEntries(on.flatMap((m): [Metric, number][] => {
     if (m === 'minutes' && kind === 'schedule') return [];

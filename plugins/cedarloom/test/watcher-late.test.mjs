@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, utimesSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -13,36 +13,46 @@ const root = mkdtempSync(join(tmpdir(), 'watcher-late-'));
 process.env.XDG_STATE_HOME = join(root, 'state');
 const dir = join(root, 'state', 'cedarloom', 'watcher');
 mkdirSync(dir, { recursive: true });
+// A home that does not exist: the host check cannot read the machine or any host's usage and allows 2.
 Object.assign(process.env, { HOME: join(root, 'home'), XDG_DATA_HOME: join(root, 'data'), CLAUDE_CONFIG_DIR: join(root, 'claude') });
-mkdirSync(process.env.HOME, { recursive: true });
 // gh finds no pull request and no issue; each call is logged.
 const bin = join(root, 'bin');
 mkdirSync(bin);
 const ghCalls = join(root, 'gh.log');
-writeFileSync(join(bin, 'gh'), `#!/bin/sh\necho "$*" >> '${ghCalls}'\ncase "$*" in "api graphql"*) echo '{"data":{"repository":{"issue":null}}}' ;; "api user"*) echo me ;; *) echo '[]' ;; esac\n`, { mode: 0o755 });
+// gh finds no issue, and pull request #7 of o/r open, which no job of these tests links by its branch.
+writeFileSync(join(bin, 'gh'), `#!/bin/sh\necho "$*" >> '${ghCalls}'\ncase "$*" in "api graphql"*) echo '{"data":{"repository":{"issue":null}}}' ;; "api user"*) echo me ;; "pr list -R o/r --state open --limit"*) echo '[{"number":7,"headRefName":"feat/7-x","isCrossRepository":false}]' ;; *) echo '[]' ;; esac\n`, { mode: 0o755 });
 process.env.PATH = `${bin}:${process.env.PATH}`;
-// A runtime adapter whose jobs run in the worktree <root>/w/<job>; it logs each call.
+// A runtime adapter whose jobs run in the worktree <root>/w/<job>, a job q... waiting for an answer and a job x... ended at its usage
+// limit; continue moves a job's worktree to the new job n-<job>, and fails for a job x.... It logs each call.
 const adapterCalls = join(root, 'adapter.log');
 const runtime = join(root, 'adapter.mjs');
 writeFileSync(runtime, `import { appendFileSync } from 'node:fs';
 const args = process.argv.slice(2);
 appendFileSync(${JSON.stringify(adapterCalls)}, args.join(' ') + '\\n');
-console.log(JSON.stringify(args[0] === 'status' ? { job: args[1], status: 'running', result: null, worktree: ${JSON.stringify(join(root, 'w'))} + '/' + args[1] } : { job: args[1], stopped: true }));
+if (args[0] === 'continue' && args[1].startsWith('x')) { console.error('no continue'); process.exit(2); }
+const worktree = ${JSON.stringify(join(root, 'w'))} + '/' + args[1];
+console.log(JSON.stringify(args[0] === 'status' && args[1].startsWith('x') ? { job: args[1], status: 'failed', result: null, reason: 'the worker stopped at the claude usage limit', worktree }
+  : args[0] === 'status' ? { job: args[1], status: args[1].startsWith('q') ? 'needs-you' : 'running', result: null, worktree }
+  : args[0] === 'continue' ? { job: 'n-' + args[1], worktree, branch: 'feat/7-x' } : { job: args[1], stopped: true }));
 `);
 mkdirSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom'), { recursive: true });
-writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ runtime, watch: { repos: {} } }));
+const config = (over = {}) => writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ runtime, workerPermissionMode: 'bypassPermissions', watch: { repos: {} }, ...over }));
+config();
 const { cappedRun, cycle, defaultBranch, lastWrite, late, outcomeOf, polledStatus, spent, stalled, timesOf, unwatched, withPr } = await import('../watcher/cedarloom.mts');
 const WATCHER = fileURLToPath(new URL('../watcher/cedarloom.mts', import.meta.url));
 const memory = () => ({ scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Map(), refused: new Set(), machine: { incident: null } });
-// One poll over jobs; returns jobs.json after it and the adapter's calls.
+// One poll over jobs, else over jobs.json as it is; returns jobs.json after it, the adapter's calls and the host's workers (its slots).
 const poll = (jobs) => {
-  writeFileSync(join(dir, 'jobs.json'), JSON.stringify(jobs));
+  if (jobs) writeFileSync(join(dir, 'jobs.json'), JSON.stringify(jobs));
   writeFileSync(adapterCalls, '');
   const log = console.log;
   console.log = () => {};
-  try { cycle(memory()); } finally { console.log = log; }
-  return { jobs: JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8')), calls: readFileSync(adapterCalls, 'utf8').trim().split('\n').filter(Boolean) };
+  let scopes;
+  try { ({ scopes } = cycle(memory())); } finally { console.log = log; }
+  return { jobs: JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8')), calls: readFileSync(adapterCalls, 'utf8').trim().split('\n').filter(Boolean), workers: scopes.find((s) => s.name === 'host')?.workers ?? 0 };
 };
+// The ended events of job id in tasks.jsonl.
+const endedOf = (id) => readFileSync(join(dir, 'tasks.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l)).filter((e) => e.event === 'ended' && e.job === id);
 // The watcher script's command, as the cedarloom command runs it.
 const script = (...args) => {
   const out = spawnSync(process.execPath, [WATCHER, ...args], { encoding: 'utf8', env: process.env });
@@ -60,6 +70,7 @@ const worktree = (id) => {
   return { path, head: String(git('rev-parse', 'HEAD')).trim() };
 };
 const minutesAgo = (n) => new Date(Date.now() - n * 60_000).toISOString();
+const hoursAgo = (n) => minutesAgo(n * 60);
 
 const started = '2026-12-01T10:00:00Z';
 const at = (time) => Date.parse(`2026-12-01T${time}Z`);
@@ -246,10 +257,72 @@ test('watcher: time cap stop: a build past its active minutes stops as capped wi
   const { path, head } = worktree('c1');
   const { jobs, calls } = poll([{ ...under, job: 'c1', issue: 2, branch: 'feat/2-x', started: minutesAgo(91) }]);
   assert.deepEqual([jobs[0].capped, jobs[0].handled, calls.filter((c) => !c.startsWith('status'))], [{ metric: 'minutes', cap: 90 }, true, ['stop c1']]);
-  const [event] = readFileSync(join(dir, 'tasks.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l)).filter((e) => e.job === 'c1');
+  const [event] = endedOf('c1');
   assert.deepEqual([event.outcome, event.reason], ['capped', { class: 'cap', text: 'stopped after its usage cap of 90 active minutes' }]);
   // Nothing removed its worktree: the commit and the uncommitted edit are there.
   const git = (...a) => spawnSync('git', ['-C', path, ...a], { encoding: 'utf8' }).stdout.trim();
   assert.deepEqual([git('rev-parse', 'HEAD'), readFileSync(join(path, 'work.txt'), 'utf8')], [head, 'committed\nuncommitted\n']);
   assert.equal(script('cap', 'o/r#2', 'x2').json.metrics.minutes.cap, 180);
+});
+
+// A follow-up on pull request #7 that asked its question hours ago and waits for the answer since, its run started a day before.
+const asking = (id, hours, over = {}) => ({ job: id, runtime, repo: 'o/r', pr: 7, followUp: true, branch: 'feat/7-x', started: hoursAgo(48), host: 'claude', asked: true, waited: [{ cause: 'owner', from: hoursAgo(hours) }], ...over });
+// A build worker that stopped at the claude usage limit hours ago and waits to continue on claude, which waits for its reset.
+const claude = { build: { candidates: [{ host: 'claude', model: 'opus' }] } };
+const limited = (id, hours) => ({ job: id, runtime, repo: 'o/r', branch: 'feat/9-x', issue: 9, started: hoursAgo(hours + 1), host: 'claude', role: claude, limited: true, outcome: true, waited: [{ cause: 'limit', from: hoursAgo(hours) }] });
+const resetLater = () => writeFileSync(join(dir, 'limits.json'), JSON.stringify({ claude: '2099-12-03T14:00:00.000Z' }));
+
+test('watcher: wait limit: past 24 hours of owner or limit waits a job is set aside, its session stopped, its worktree kept and its slots freed; unwatched time does not count, and with waits off it is not', () => {
+  resetLater();
+  // 23 hours of waiting for an answer: it keeps its slot.
+  const under = poll([asking('q1', 23)]);
+  assert.deepEqual([under.jobs[0].waitedOut, under.calls, under.workers], [undefined, ['status q1'], 1]);
+  // 30 hours, 10 of them while no watcher ran: 20 count.
+  assert.equal(poll([asking('q1', 30, { waited: [{ cause: 'owner', from: hoursAgo(30) }, { cause: 'unwatched', from: hoursAgo(20), to: hoursAgo(10) }] })]).jobs[0].waitedOut, undefined);
+  // 25 hours: its session stops, it frees its slot and stays in jobs.json, its ended event marks it and has no worker outcome.
+  const { path, head } = worktree('q2');
+  const out = poll([asking('q2', 25)]);
+  assert.deepEqual([out.jobs[0].waitedOut, out.jobs[0].handled, out.calls, out.workers], [true, undefined, ['status q2', 'stop q2'], 0]);
+  const [event] = endedOf('q2');
+  assert.deepEqual([event.waitedOut, event.outcome, event.waits.owner], [true, null, 25 * 60]);
+  const git = (...a) => spawnSync('git', ['-C', path, ...a], { encoding: 'utf8' }).stdout.trim();
+  assert.deepEqual([git('rev-parse', 'HEAD'), readFileSync(join(path, 'work.txt'), 'utf8')], [head, 'committed\nuncommitted\n']);
+  // The next poll leaves it set aside: no status read, no slot.
+  assert.deepEqual([poll().calls, poll().workers], [[], 0]);
+  assert.equal(script('list').json[0].status, 'waited out');
+  // A job that waits to continue after its usage limit: no session to stop, its slot freed.
+  const left = poll([limited('l1', 25)]);
+  assert.deepEqual([left.jobs[0].waitedOut, left.calls, left.workers], [true, [], 0]);
+  assert.deepEqual([poll([limited('l1', 23)]).jobs[0].waitedOut, poll([limited('l1', 23)]).workers], [undefined, 1]);
+  // With waits off, neither is set aside.
+  config({ caps: { waits: false } });
+  try {
+    const off = poll([asking('q3', 25), limited('l3', 25)]);
+    assert.deepEqual([off.jobs.map((j) => j.waitedOut), off.workers], [[undefined, undefined], 2]);
+  } finally { config(); }
+});
+
+test('watcher: waited out continues: a set-aside job continues in its worktree through continue once its wait ends, and a reply continues a set-aside follow-up', () => {
+  resetLater();
+  const { path, head } = worktree('l2');
+  assert.equal(poll([limited('l2', 25)]).jobs[0].waitedOut, true);
+  // Its host's reset came: the next poll continues it on claude, where its worktree moves to the new run.
+  writeFileSync(join(dir, 'limits.json'), '{}');
+  const { jobs, calls } = poll();
+  assert.deepEqual(calls, ['continue l2 --host claude --permission-mode bypassPermissions --model opus']);
+  const [next] = jobs;
+  assert.deepEqual([next.job, next.first, next.waitedOut, next.limited, next.worktree, next.waited.every((w) => w.to !== undefined)], ['n-l2', 'l2', undefined, undefined, path, true]);
+  const git = (...a) => spawnSync('git', ['-C', path, ...a], { encoding: 'utf8' }).stdout.trim();
+  assert.deepEqual([git('rev-parse', 'HEAD'), readFileSync(join(path, 'work.txt'), 'utf8')], [head, 'committed\nuncommitted\n']);
+  // A follow-up set aside while it waited for an answer: the follow-up a reply starts continues in its worktree.
+  // One whose continue fails ends as a failed worker on the next poll, its worktree kept.
+  const failing = worktree('x1');
+  writeFileSync(join(dir, 'limits.json'), '{}');
+  assert.deepEqual(poll([limited('x1', 25)]).jobs.map((j) => [j.waitedOut, j.stuck]), [[true, true]]);
+  const after = poll();
+  assert.deepEqual([after.jobs[0].handled, after.calls[0], endedOf('x1').at(-1).outcome], [true, 'status x1', 'failed']);
+  assert.equal(readFileSync(join(failing.path, 'work.txt'), 'utf8'), 'committed\nuncommitted\n');
+  const aside = { ...asking('q4', 25), waitedOut: true };
+  assert.equal(cappedRun([aside], 'o/r', 7), aside);
+  assert.equal(cappedRun([aside, { job: 'b', repo: 'o/r', pr: 7, handled: true }], 'o/r', 7), null);
 });
