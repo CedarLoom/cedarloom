@@ -5,7 +5,7 @@ disable-model-invocation: true
 argument-hint: "[agents-md | devcontainer | release]"
 metadata:
   when: "On request, in the repository root: without an argument, `cedarloom setup` and every section, one plan and one yes; a section name (`agents-md`, `devcontainer`, `release`) to rerun that section."
-  writes: "Each item only after you approve it. Through `cedarloom setup`, the keys the user config lacks and the CedarLoom labels the repository lacks. `AGENTS.md` and, with Claude Code, `CLAUDE.md` with only `@AGENTS.md`; with Claude Code, `.claude/skills/verify/SKILL.md`; footgun docs under `docs/agents/`; `sensitivePaths` in `cedarloom.json`; `.github/ISSUE_TEMPLATE/work.md`; the dev container configuration; the release workflow and release-please config."
+  writes: "Each item only after you approve it. Through `cedarloom setup`, which needs the plugin installed in Claude Code, Codex or Antigravity too (OpenCode alone is not enough), the keys the user config lacks and the CedarLoom labels the repository lacks. `AGENTS.md` and, with Claude Code, `CLAUDE.md` with only `@AGENTS.md`; with Claude Code, `.claude/skills/verify/SKILL.md`; footgun docs under `docs/agents/`; `sensitivePaths` in `cedarloom.json`; `.github/ISSUE_TEMPLATE/work.md`; the dev container configuration; the release workflow and release-please config."
 ---
 
 # Setting up projects
