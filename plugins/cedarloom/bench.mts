@@ -11,7 +11,7 @@
 //        node bench.mts report [<suite>] [--since <n>m|h|d | <date>]
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { appendFileSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { appendFileSync, closeSync, constants, fstatSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -503,14 +503,24 @@ async function checksPass(task: Task, clone: string, temp: string, env: Env, onS
   return true;
 }
 
-// A task's reference files: each of its referencePaths with its content and mode, as a clone at its merge holds them.
+// A task's reference files: each of its referencePaths with its content and mode, as a clone at its merge holds them. Each is
+// opened once and checked and read through that descriptor, so a link or a FIFO at the path is not followed or waited on.
 type Reference = Map<string, { data: Buffer; mode: number }>;
 function referenceOf(task: Task, clone: string): Reference {
   return new Map((task.referencePaths ?? []).map((path) => {
-    const file = join(clone, path);
-    const stat = lstatSync(file, { throwIfNoEntry: false });
-    if (!stat?.isFile()) throw new Error(`${task.title}: referencePaths names ${path}, no file at its mergeRef`);
-    return [path, { data: readFileSync(file), mode: stat.mode & 0o777 }];
+    const none = new Error(`${task.title}: referencePaths names ${path}, no file at its mergeRef`);
+    let fd: number;
+    try { fd = openSync(join(clone, path), constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK); } catch (e) {
+      if (['ENOENT', 'ENOTDIR', 'ELOOP'].includes((e as NodeJS.ErrnoException).code ?? '')) throw none;
+      throw e;
+    }
+    try {
+      const stat = fstatSync(fd);
+      if (!stat.isFile()) throw none;
+      return [path, { data: readFileSync(fd), mode: stat.mode & 0o777 }];
+    } finally {
+      closeSync(fd);
+    }
   }));
 }
 
