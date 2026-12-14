@@ -72,12 +72,14 @@ test('kaizen: the measures of a window with merged, failed and stopped tasks and
   });
 });
 
-test('kaizen: held starts of a rotated log part count, and a part moved before the window is not read', () => {
+test('kaizen: held starts of a rotated log part count; of the parts moved before the window, only the newest is read', () => {
   const out = measures([], ['2026-11-02T13:00:00.000Z info acme/widget#7: held: blocked by #3'], [], {
-    'watcher.log.2026-10-31T12-00-00-000Z': ['2026-11-01T09:00:00.000Z info acme/widget#9: held: blocked by #4'],
+    'watcher.log.2026-10-30T12-00-00-000Z': ['2026-11-01T09:00:00.000Z info acme/widget#9: held: blocked by #4'],
+    // #7's hold began before the window: its line in the window is no new held start.
+    'watcher.log.2026-10-31T12-00-00-000Z': ['2026-10-31T11:00:00.000Z info acme/widget#7: held: blocked by #3'],
     'watcher.log.2026-11-02T12-00-00-000Z': ['2026-11-01T10:00:00.000Z info acme/widget#8: held: blocked by #3'],
   });
-  assert.deepEqual([out.heldStarts, out.heldByReason], [2, { blocked: 2 }]);
+  assert.deepEqual([out.heldStarts, out.heldByReason], [1, { blocked: 1 }]);
 });
 
 test('kaizen: failed jobs count in tokens per merged change', () => {

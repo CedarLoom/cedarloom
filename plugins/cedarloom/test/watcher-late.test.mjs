@@ -343,6 +343,21 @@ test('watcher: stall no progress in a checkout with a submodule: a newer file ti
   assert.deepEqual([jobs[0].stalled, jobs[0].handled], [true, true]);
 });
 
+test('watcher: stall no progress where hookFreeGit refuses the worktree: its files\' change times stand in, and without a newer one it stalls', () => {
+  const { path } = worktree('s3');
+  // A config key that runs a command, which a worker can set: hookFreeGit refuses every git call here.
+  spawnSync('git', ['-C', path, 'config', 'core.pager', 'cat']);
+  const first = poll([idle('s3', 20)]).jobs[0];
+  assert.equal(typeof first.state, 'string');
+  const later = (Date.now() + 60_000) / 1000;
+  writeFileSync(join(path, 'new.txt'), 'x\n');
+  utimesSync(join(path, 'new.txt'), later, later);
+  const edited = poll([idle('s3', 40, { state: first.state })]).jobs[0];
+  assert.deepEqual([edited.outOfTime, edited.state === first.state], [undefined, false]);
+  const { jobs } = poll([idle('s3', 40, { state: edited.state })]);
+  assert.deepEqual([jobs[0].stalled, jobs[0].handled], [true, true]);
+});
+
 test('watcher: stall history: a kind\'s stall minutes are 1.5 times the 99th percentile of its ended jobs\' maxGap, rounded up, at least 30; 60 below 10 of them, stalled ones left out', () => {
   const gaps = (count, kind, maxGap, over = {}) => runs(count, kind, 20, { maxGap, ...over });
   // 9 jobs with a maxGap: a stalled one and one without maxGap do not count.

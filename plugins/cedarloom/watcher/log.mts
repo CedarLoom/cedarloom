@@ -129,10 +129,13 @@ export function rotate(dir: string, max = 10 * 2 ** 20, now = new Date()) {
   copyFileSync(file, join(dir, `watcher.log.${now.toISOString().replace(/[:.]/g, '-')}`));
   truncateSync(file);
 }
-// The log's text in time order, its parts then watcher.log, those moved before since (an ISO time) left out: they hold only older
-// lines. A missing file reads as empty.
+// The log's text in time order, its parts then watcher.log, those moved before since (an ISO time) left out but the newest of them:
+// they hold only older lines, and that one the lines just before since, such as the start of a run or a hold that goes on. A missing
+// file reads as empty.
 export function readLog(dir: string, since: string | null = null) {
-  const names = [...parts(dir).filter((n) => since === null || movedAt(n) >= since), 'watcher.log'];
+  const all = parts(dir);
+  const first = since === null ? 0 : Math.max(0, all.findIndex((n) => movedAt(n) >= since) - 1);
+  const names = [...(since !== null && all.every((n) => movedAt(n) < since) ? all.slice(-1) : all.slice(first)), 'watcher.log'];
   return names.map((n) => {
     try { return readFileSync(join(dir, n), 'utf8'); } catch (e) {
       if ((e as NodeJS.ErrnoException).code === 'ENOENT') return '';

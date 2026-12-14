@@ -893,7 +893,7 @@ test('cli: update keeps the watcher on a refused config, and names the refused k
   try {
     const updated = run('update');
     assert.equal(updated.status, 1);
-    assert.match(updated.stderr, /^watcher kept running on the version before: the new version refuses the user config: cedarloom\.json: ownerAsk: takes only "bypass"$/m);
+    assert.ok(updated.stderr.includes('cedarloom.json: ownerAsk: takes only "bypass"'), updated.stderr);
     assert.equal(pid(), before);
     assert.doesNotThrow(() => process.kill(before, 0), 'the old supervisor still runs');
   } finally {

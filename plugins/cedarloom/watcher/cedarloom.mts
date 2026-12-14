@@ -109,7 +109,7 @@ const HOUR = 60 * 60_000;
 // A host whose last this many workers ended without a result and without a pull request gets no start for an hour (noResult).
 const NO_RESULT_ENDS = 3;
 // The time limit that stopped job, as the texts about its end name it.
-const limitOf = (job: Pick<Job, 'stalled' | 'capped' | 'hours' | 'stall'>) => (job.capped !== undefined ? `${CAPPED} ${job.capped.cap} ${NAMES[job.capped.metric]}` : job.stalled ? `${job.stall} active minutes without progress` : `${job.hours} hours of active time`);
+const limitOf = (job: Pick<Job, 'stalled' | 'capped' | 'hours' | 'stall'>) => (job.capped !== undefined ? `${CAPPED} ${job.capped.cap} ${NAMES[job.capped.metric]}` : job.stalled ? `${job.stall === undefined ? '' : `${job.stall} `}active minutes without progress` : `${job.hours} hours of active time`);
 const ALERT_POLL = 10 * 60_000;
 const DISCOVERY = 60 * 60_000;
 // Above this many discovered repositories the log warns of the API cost (docs/watcher-config.md#limits).
@@ -2641,10 +2641,14 @@ export function limitsBlock(job: Pick<Job, 'schedule' | 'followUp' | 'conflict' 
 
 // Whether worker job stalled at now, on any host: it has stall minutes and a worktree, is no scheduled run, and runs (not stopped,
 // out of time, ended or waiting for an answer), and its progress read now (progressed) leaves its stall minutes of active time since
-// its last progress, else since its run's start (quietOf). A failed read throws.
+// its last progress, else since its run's start (quietOf). A git read that fails is logged once per job.
+const unreadGit = new Set<string>();
 function stalled(job: Job, now: number): boolean {
   if (job.stall === undefined || !job.worktree || job.schedule !== undefined || job.handled || job.stopped || job.outOfTime || job.ended || waitsOn(job, 'owner')) return false;
-  progressed(job, progressOf(job.worktree), now);
+  progressed(job, progressOf(job.worktree, (e) => {
+    if (!unreadGit.has(job.job)) log(`${job.repo}${job.pr === undefined ? ` ${job.branch}` : `#${job.pr}`}: worker ${job.job}: progress read without git, its files' change times alone: ${message(e)}`, 'warn');
+    unreadGit.add(job.job);
+  }), now);
   return quietOf(job, now) >= job.stall * 60_000;
 }
 // The active time of job's run from its last progress to end, in milliseconds: activeOf is 0 up to its run's start, so a progress of
@@ -2664,13 +2668,22 @@ function progressed(job: Job, state: string, now: number) {
 // lists, so an edit of a file already listed counts. hookFreeGit runs git without hooks, an fsmonitor or optional locks, so a read
 // never runs the worker's config or holds index.lock while the worker's own git runs; each git call gets PROGRESS_READ, so a worktree
 // that blocks git (a FIFO .gitignore, say) holds the poll no longer. hookFreeGit refuses git status in a worktree with a submodule,
-// whose own config status would run: there the newest change time of its files stands in for the status (newestFile).
+// whose own config status would run: there the newest change time of its files stands in for the status (newestFile). Where git fails
+// or hookFreeGit refuses the worktree (a config key that runs a command, say, which the worker can set), that time alone stands in, and
+// unread gets the error.
 const PROGRESS_READ = 15_000;
-function progressOf(worktree: string): string {
-  const git = hookFreeGit(worktree, undefined, PROGRESS_READ);
-  const head = git('rev-parse', 'HEAD');
-  if (git('ls-files', '--stage', '-z').split('\0').some((entry) => entry.startsWith('160000 '))) return createHash('sha256').update(`${head}\0${newestFile(worktree)}`).digest('hex');
-  const listed = git('status', '--porcelain', '-z', '--untracked-files=all');
+function progressOf(worktree: string, unread: (e: unknown) => void): string {
+  const hash = (text: string) => createHash('sha256').update(text).digest('hex');
+  let head: string, listed: string;
+  try {
+    const git = hookFreeGit(worktree, undefined, PROGRESS_READ);
+    head = git('rev-parse', 'HEAD');
+    if (git('ls-files', '--stage', '-z').split('\0').some((entry) => entry.startsWith('160000 '))) return hash(`${head}\0${newestFile(worktree)}`);
+    listed = git('status', '--porcelain', '-z', '--untracked-files=all');
+  } catch (e) {
+    unread(e);
+    return hash(`\0${newestFile(worktree)}`);
+  }
   const entries = listed.split('\0');
   let newest = 0;
   for (let i = 0; i < entries.length; i++) {
@@ -2680,7 +2693,7 @@ function progressOf(worktree: string): string {
     // A rename's or copy's old path is the next entry.
     if (/[RC]/.test(entry.slice(0, 2))) i++;
   }
-  return createHash('sha256').update(`${head}\0${listed}\0${newest}`).digest('hex');
+  return hash(`${head}\0${listed}\0${newest}`);
 }
 // The folders a walk of a worktree's files skips: git's, and the dependency and build folders a worker's tools fill.
 const UNWALKED = new Set(['.git', 'node_modules', '.pnpm-store', '.venv', 'venv', '__pycache__', 'target', 'dist', 'build', '.next', '.cache']);
@@ -2817,7 +2830,8 @@ function readHeads(repos: [string, string | undefined][], memory: Memory) {
     let left = LISTED;
     const asked = part.map(([repo]) => {
       const last = before.get(repo.toLowerCase()) ?? 0;
-      const n = last && Math.min(100, last + 10);
+      // A list of 100 comes back full every time: gh pr list reads it.
+      const n = last && last < 100 ? Math.min(100, last + 10) : 0;
       if (n > left) return 0;
       left -= n;
       return n;
@@ -3773,8 +3787,11 @@ function status() {
   const running = lead(w);
   const log = join(DIR, 'watcher.log');
   let text = '';
+  // The last 7 days, and the running watcher's run from its start.
+  const week = new Date(Date.now() - 7 * 24 * HOUR).toISOString();
+  const since = running && running.started < week ? running.started : week;
   // shortcut: reads the log of the last 7 days whole for the runs on each status, 0.2 s with a 3.4 MB log; read its tail from the end once logs grow far past that.
-  try { text = readLog(DIR, new Date(Date.now() - 7 * 24 * HOUR).toISOString()); } catch (e) { console.error(`${log} not read, no runs: ${message(e)}`); }
+  try { text = readLog(DIR, since); } catch (e) { console.error(`${log} not read, no runs: ${message(e)}`); }
   const sup = w?.supervisor;
   let bypass = false;
   // The user config alone: a refused project config of the folder status runs in must not hide it.
