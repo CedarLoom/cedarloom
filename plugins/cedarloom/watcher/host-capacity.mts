@@ -262,7 +262,7 @@ export function measure(folder: string, hosts: Host[], read: () => Readings = re
 const save = (file: string, value: unknown, notes: string[]) => {
   const temp = `${file}.${randomUUID()}`;
   try {
-    mkdirSync(join(file, '..'), { recursive: true });
+    mkdirSync(join(file, '..'), { recursive: true, mode: 0o700 });
     writeFileSync(temp, `${JSON.stringify(value)}\n`, { flag: 'wx' });
     renameSync(temp, file);
   } catch (e) { notes.push(`${file} not saved (${(e as NodeJS.ErrnoException).code ?? (e as Error).message})`); }

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -22,7 +22,7 @@ test('monitor hook: a config that cannot be resolved records nothing and warns t
   assert.equal(existsSync(join(state, 'cedarloom', 'sessions.jsonl')), false);
 });
 
-test('monitor hook: with an empty config it records the session and prints no mishap line', () => {
+test('monitor hook: with an empty config it records the session, in a state folder only the user can open, and prints no mishap line', () => {
   const home = mkdtempSync(join(tmpdir(), 'monitor-hook-'));
   initRepo(home)('remote', 'add', 'origin', 'https://github.com/acme/site.git');
   const input = { hook_event_name: 'SessionStart', session_id: 's1', cwd: home };
@@ -30,4 +30,5 @@ test('monitor hook: with an empty config it records the session and prints no mi
   assert.equal(r.status, 0, r.stderr);
   assert.equal(r.stdout, '');
   assert.equal(readFileSync(join(home, 'cedarloom', 'sessions.jsonl'), 'utf8'), '{"session":"s1","repo":"acme/site"}\n');
+  assert.equal(statSync(join(home, 'cedarloom')).mode & 0o777, 0o700);
 });

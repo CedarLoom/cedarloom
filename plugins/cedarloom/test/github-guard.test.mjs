@@ -26,6 +26,22 @@ test('github guard: each category refuses its command and names it', () => {
   for (const command of ['gh auth status --show-token=true', 'gh auth status -t=1']) assert.match(guard(command), /prints or changes the gh token/, command);
 });
 
+test('github guard: refuses the git calls that print stored credentials and lets other git through', () => {
+  for (const command of [
+    "printf 'protocol=https\\nhost=github.com\\n' | git credential fill",
+    'git credential fill <<EOF\nprotocol=https\nhost=github.com\nEOF',
+    'git -C /tmp -c x.y=1 --shallow-file f credential fill',
+    '/usr/bin/git credential fill',
+    'env GIT_X=1 git credential fill',
+    "sh -c 'git credential fill'",
+    'git credential-store get',
+    'git Credential-osxkeychain get',
+    'git-credential-store --file f get',
+    'git-credential fill',
+  ]) assert.match(guard(command), /refused a command that prints or changes the gh token/, command);
+  for (const command of ['git status', 'git commit -m fill', 'git credential approve', 'git log --grep credential --grep fill']) assert.equal(guard(command), null, command);
+});
+
 test('github guard: lets every call through while the user config turns the feature guard off', () => {
   const home = mkdtempSync(join(tmpdir(), 'guard-config-'));
   mkdirSync(join(home, 'cedarloom'));
@@ -58,12 +74,92 @@ test('github guard: gh api is judged by method and endpoint', () => {
   assert.match(guard("gh api graphql -f query='mutation { mergePullRequest(input: {pullRequestId: \"x\"}) { clientMutationId } }'"), /refused a merge/);
 });
 
+test('github guard: account key and account writes are refused, their reads pass', () => {
+  for (const command of ['gh ssh-key add k.pub', 'gh ssh-key delete 1 --yes', 'gh gpg-key add k.asc', 'gh gpg-key delete ABC --yes', 'gh api -X POST user/keys -f key=x', 'gh api user/gpg_keys -f armored_public_key=x', 'gh api -X PATCH /user -f name=x', 'gh api --method DELETE https://api.github.com/user/keys/1', 'gh api -XPOST https://ghe.example/api/v3/user/ssh_signing_keys -f key=x']) assert.match(guard(command), /refused a GitHub admin operation/, command);
+  for (const command of ['gh api user', 'gh api user/keys', 'gh ssh-key list', 'gh gpg-key list']) assert.equal(guard(command), null, command);
+});
+
+test('github guard: a GraphQL mutation behind a comma, a comment or a fragment, and a query gh reads from a file or stdin, are refused', () => {
+  for (const command of [
+    "gh api graphql -f query='mutation { mergePullRequest, (input: {pullRequestId: \"x\"}) { clientMutationId } }'",
+    "gh api graphql -f query='mutation { mergePullRequest # c\n(input: {pullRequestId: \"x\"}) { clientMutationId } }'",
+    "gh api graphql -f query='mutation { enqueuePullRequest(input: {pullRequestId: \"x\"}) { clientMutationId } }'",
+    "gh api graphql -f query='fragment F on Mutation { mergePullRequest(input: {pullRequestId: \"x\"}) { clientMutationId } } mutation { ...F }'",
+    "gh api -if 'query=mutation { mergePullRequest(input: {pullRequestId: \"x\"}) { clientMutationId } }' graphql",
+    "gh api graphql -f query='mut''ation { merge''PullRequest(input: {pullRequestId: \"x\"}) { clientMutationId } }'",
+    "gh api 'graphql#x' -f query='mutation { mergePullRequest(input: {pullRequestId: \"x\"}) { clientMutationId } }'",
+    "gh api https://ghes.example/api/graphql -f query='mutation { mergePullRequest(input: {pullRequestId: \"x\"}) { clientMutationId } }'",
+  ]) assert.match(guard(command) ?? '', /refused a merge/, command);
+  assert.match(guard("gh api graphql -f query='mutation { updateRepository , (input: {repositoryId: \"x\"}) { clientMutationId } }'"), /refused a GitHub admin operation/);
+  for (const command of [
+    'gh api graphql -F query=@q.graphql',
+    'gh api graphql -Fquery=@q.graphql',
+    'gh api graphql -iFquery=@q.graphql',
+    'gh api graphql --field=query=@q.graphql',
+    'gh api graphql --input q.json',
+    'gh api graphql --input=q.json',
+    'cat q.json | gh api graphql --input -',
+    'gh api graphql -f query="$(cat q.graphql)"',
+    'gh api graphql -f query=$(cat q.graphql)',
+    'gh api graphql -f query="`cat q.graphql`"',
+    'gh api graphql -f query=mutation$(cat q.graphql)',
+    'gh api graphql -f query=mutation`cat q.graphql`',
+    'gh api graphql -f query="$Q"',
+    'gh api graphql -f query=$Q',
+    'gh api graphql -f "query=mutation ${Q}"',
+    'gh api graphql -f query=mutation${ cat q.graphql; }',
+    'gh api graphql -f "query=mutation${ cat q.graphql; }"',
+    'gh api graphql -f query=mutation${|cat q.graphql; }',
+    'gh api graphql -f query=$\\\n(cat q.graphql)',
+    'gh api graphql -f "query=$\\\nQ"',
+    'gh api graphql -f query=$=Q',
+    'gh api graphql -f "query=$~Q"',
+    "gh api graphql -F query='mutation { merge:branch(input: {pullRequestId: \"x\"}) { clientMutationId } }'",
+    "gh api graphql -F query='mutation { merge{branch}(input: {pullRequestId: \"x\"}) { clientMutationId } }'",
+  ]) assert.match(guard(command) ?? '', /refused a GraphQL query from a file or stdin/, command);
+  for (const command of [
+    "gh api graphql -f query='query { viewer { login } }'",
+    "gh api graphql -f query='query($o: String!) { repository(owner: $o, name: \"r\") { id } }' -f o=x",
+    "gh api graphql -f query='mutation { addComment(input: {subjectId: \"x\", body: \"run `npm test` and $(x)\"}) { clientMutationId } }'",
+    'gh api graphql -f query=@q.graphql',
+  ]) assert.equal(guard(command), null, command);
+});
+
+test('github guard: a git alias that runs a refused call, set with -c or stored with git config, is refused; other aliases pass', () => {
+  for (const command of [
+    "git -c alias.x='credential fill' x",
+    "git -c 'alias.X=!gh pr merge 12' x",
+    "git -c alias.y=x -c 'alias.x=credential fill' y",
+    'git --config-env=alias.x=CMD x',
+    "git config --global alias.cf 'credential fill'",
+    "git config set alias.m '!gh pr merge 12'",
+    `git -c "alias.x=credential 'fill'" x`,
+    `git config alias.x "credential 'fill'"`,
+    `git -c "alias.w=-c 'alias.n=!gh pr merge 1' n" w`,
+    "git -c 'alias.x=credential fi\\ll' x",
+    "git config --comment alias.z alias.x 'credential fill'",
+    "git -c alias.a=b -c alias.b=c -c alias.c=d -c alias.d=e -c 'alias.e=credential fill' a",
+  ]) assert.ok(guard(command), command);
+  for (const command of ["git -c alias.st=status st", "git config --global alias.co checkout", "git -c alias.x=x x"]) assert.equal(guard(command), null, command);
+});
+
 test('github guard: a call behind a wrapper, an inner shell or a pipe is refused', () => {
   assert.match(guard("cd /w && sh -c 'gh pr merge 12'"), /refused a merge/);
   assert.match(guard('GH_PAGER= env -u X /usr/local/bin/gh secret set TOKEN'), /refused a GitHub admin operation/);
   assert.match(guard('echo 12 | xargs -n 1 gh pr merge', 'Monitor'), /refused a merge/);
   assert.match(guard('for n in 12; do gh pr merge $n; done'), /refused a merge/);
   assert.match(guard('echo "$(gh release delete v1 --yes)"'), /refused a release/);
+  assert.match(guard('echo ${ gh pr merge 12; }'), /refused a merge/);
+  assert.match(guard("$'\\x67h' pr merge 12"), /refused a merge/);
+  assert.match(guard("gh pr $'\\155\\u0065rge' 12"), /refused a merge/);
+  // bash ends a $'...' body at a NUL, zsh the argument.
+  for (const command of ["gh pr $'merge\\0' 12", "$'gh\\0' pr merge 12", "$'g\\0zz'h pr merge 12", "gh pr $'merge\\0zz'x 12"]) assert.match(guard(command) ?? '', /refused a merge/, command);
+  assert.match(guard("gh api graphql -f query=$'mutation { merge\\x50ullRequest(input: {}) { clientMutationId } }'"), /refused a merge/);
+  assert.match(guard('echo "${| gh pr merge 12; }"'), /refused a merge/);
+  assert.match(guard('echo "$\\\n(gh pr merge 12)"'), /refused a merge/);
+  assert.match(guard(`x="$(printf ')'; gh pr merge 12)"`), /refused a merge/);
+  assert.match(guard(`x="\${ printf '}'; gh pr merge 12; }"`), /refused a merge/);
+  for (const command of ['x="$(echo a # )\n gh pr merge 1)"', 'x="$(case a in a) gh pr merge 2;; esac)"', 'x="$(cat <<EOF\n)\nEOF\ngh pr merge 3)"', 'x="${ case a in a) echo }; gh pr merge 4;; esac; }"', 'x="${ echo }; gh pr merge 5; }"', 'x="$(case $y in a) echo esac;; b) gh pr merge 6;; esac)"', 'x="$(case $y in a) [ x = esac ] ;; b) gh pr merge 7;; esac)"']) assert.match(guard(command) ?? '', /refused a merge/, command);
   assert.match(guard("gh release create v1 --notes-file - <<'EOF'\nIt's the first release\nEOF"), /refused a release/);
 });
 
@@ -218,8 +314,17 @@ test('github guard: gh release new is refused like gh release create', () => {
   assert.match(guard('gh release new v1'), /refused a release/);
 });
 
-test('github guard: it fails open on input it cannot read', () => {
-  assert.equal(decide('not json'), null);
+test('github guard: a command it cannot read within its budget is refused, not let through by an exhausted hook', () => {
+  for (const command of ['gh pr merge 12\ncat <<EOF\n' + '`x`'.repeat(3500) + '\nEOF', '\n' + '"$(\n'.repeat(16000) + 'gh pr merge 12']) {
+    const input = JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command } });
+    const r = spawnSync(process.execPath, ['--max-old-space-size=384', HOOK], { input, encoding: 'utf8' });
+    assert.equal(r.status, 0, r.stderr.slice(-300));
+    assert.match(JSON.parse(r.stdout).hookSpecificOutput.permissionDecisionReason, /refused a command too long for it to read/);
+  }
+});
+
+test('github guard: it fails closed on input it cannot read', () => {
+  assert.match(decide('not json'), /could not check this command/);
 });
 
 // A repository of o/r with main as origin/HEAD, the pushed branch feat/x and the tag v1, whose user config allows snapshots.yml; returns

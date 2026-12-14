@@ -7,6 +7,7 @@ import { devNull, homedir } from 'node:os';
 import { delimiter, dirname, isAbsolute, join, resolve, sep } from 'node:path';
 import { parseArgs } from 'node:util';
 import { flags, PROGRAMS, prompt, refuseBranchHooks, workerOf } from './hosts.mts';
+import { RUNS } from '../watcher/delete-branch.mjs';
 import { jobContainers, readBrief, readResult, removeContainers, RESULT, type Containers, type Result } from './plain.mts';
 
 type Job = { job: string; repo: string; worktree: string; branch: string; herdrEnv: Record<string, string>; stopped?: true };
@@ -44,8 +45,6 @@ const run = (cmd: string, args: string[], env: NodeJS.ProcessEnv) =>
 
 // A worker shares the repository's git config: no hook, fsmonitor, replace ref, ext:: transport or lazy fetch it configured runs here.
 const PROMISOR = /^(?:remote\..+\.(?:promisor|partialclonefilter)|extensions\.partialclone)$/is;
-// Settings of the repository's own config (local or worktree scope, which the worker can write) that run a command in status, checkout or fetch, or send origin's fetch elsewhere.
-const RUNS = /^(?:url\..*\.(?:insteadof|pushinsteadof)|remote\.origin\.(?:uploadpack|receivepack|proxy|vcs)|core\.(?:sshcommand|gitproxy|askpass|alternaterefscommand)|credential\..*|include(?:if)?\..*|filter\..*\.(?:clean|smudge|process))$/is;
 // An origin URL of the form <transport>::<address>, or with a scheme git has no transport of its own for, makes fetch run git-remote-<transport> (transport_get in git's transport.c).
 const HELPER = /^(?:[a-z][a-z0-9+.-]*::|(?!(?:https?|ftps?|ssh|git|file|git\+ssh|ssh\+git):\/\/)[a-z][a-z0-9+.-]*:\/\/)/i;
 const git = (dir: string, ...args: string[]) => {
@@ -65,9 +64,9 @@ const git = (dir: string, ...args: string[]) => {
   // -c splits at the first =, so such a name could not be turned off.
   if (hooks.some((name) => name.includes('='))) throw new Error('git config defines a hook whose name holds =, which -c cannot turn off');
   // status runs git in each checked-out submodule, under that repository's own config, which the listing above does not read.
-  if (args[0] === 'status') {
-    const nested = pinned(['ls-files', '--stage', '-z']).split('\0').filter((entry) => entry.startsWith('160000 ')).map((entry) => entry.slice(entry.indexOf('\t') + 1)).find((path) => existsSync(join(dir, path, '.git')));
-    if (nested !== undefined) throw new Error(`the worktree holds the submodule ${nested}, whose own git config git status would use`);
+  // Any submodule in the index: core.worktree can move the folder git checks out of reach of a path test here.
+  if (args[0] === 'status' && pinned(['ls-files', '--stage', '-z']).split('\0').some((entry) => entry.startsWith('160000 '))) {
+    throw new Error('the worktree holds a submodule, whose own git config git status would use');
   }
   return pinned([...hooks.flatMap((name) => ['-c', `hook.${name}.enabled=false`]), ...args]).trim();
 };
@@ -169,7 +168,7 @@ function start(argv: string[]) {
   git(repo, 'worktree', 'add', '--quiet', '--detach', worktree, `refs/remotes/origin/${from}`);
   let workspace: string | undefined;
   try {
-    mkdirSync(dir, { recursive: true });
+    mkdirSync(dir, { recursive: true, mode: 0o700 });
     // Herdr reports a pane's folder as the system resolves it, links included.
     worktree = realpathSync(worktree);
     refuseBranchHooks(worker, worktree, dirname(git(worktree, 'rev-parse', '--path-format=absolute', '--git-common-dir')));

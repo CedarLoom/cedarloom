@@ -1,6 +1,7 @@
 // PreToolUse guard for Bash, Monitor and PowerShell: refuses the gh calls that are the owner's to make on GitHub (admin settings,
-// merges outside the merge path, releases, the gh token). It fails open: it refuses only what it recognizes, and an error of its
-// own lets the call through. A config that cannot load fails closed: the guard runs as if on, lets no dispatch through and says why.
+// merges outside the merge path, releases, the gh token) and the git calls that print the stored credentials. It refuses only what
+// it recognizes; a command it cannot read within its budget, and any error of its own, it refuses (hosts block on its failure too). A
+// config that cannot load fails closed: the guard runs as if on, lets no dispatch through and says why.
 // It stops a mistaken session, not one that works around it. Off while the feature guard is off.
 import { realpathSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -47,16 +48,44 @@ const MERGE = 'a merge outside the merge path';
 const RELEASE = 'a release';
 const ADMIN = 'a GitHub admin operation';
 const TOKEN = 'a command that prints or changes the gh token';
+const UNREAD = 'a GraphQL query from a file or stdin, which the guard cannot read';
+const GIT_ALIAS = 'a git alias the guard cannot read: from an environment variable, or in a chain of aliases too long';
+// The call aliased gives for an alias past its depth limit, which gitCategory refuses as GIT_ALIAS.
+const DEEP_ALIAS = '\0alias';
+// The mark commands() puts in a query= word that a substitution or a parameter expansion outside single quotes fills in, so api()
+// counts its query as unread. EXPANSION: a character after $ that makes it an expansion.
+const FILLED = '\0';
+// Where a $'...' body holds a NUL, bash ends that body and zsh the program's argument; CUT marks the place in zsh's word.
+const CUT = '\uffff';
+// zsh also expands $=name, $~name, $^name and $+name.
+const EXPANSION = /[A-Za-z_0-9{@*#?$!=~^+-]/;
+// ${ cmd; } and ${| cmd; } (bash 5.3, ksh93, mksh) run cmd as a substitution does: a blank or | after ${.
+const FUNSUB = /^[ \t\n|]$/;
 
-// A mutation field: its name after the word mutation, followed by its arguments.
-const MERGE_MUTATIONS = /\bmutation\b[\s\S]*\b(mergePullRequest|mergeBranch|enablePullRequestAutoMerge|dismissPullRequestReview)\s*\(/;
-const ADMIN_MUTATIONS = /\bmutation\b[\s\S]*\b((create|update|delete)BranchProtectionRule|(create|update|delete)RepositoryRuleset|updateRepository|(un)?archiveRepository)\s*\(/;
+// The mutation fields of a GraphQL text: a name counts anywhere in a text that also holds the word mutation, so no comma, comment
+// or fragment before its arguments hides it. Each test scans the text once.
+const MUTATION = /\bmutation\b/;
+const MERGE_MUTATIONS = /\b(mergePullRequest|mergeBranch|enablePullRequestAutoMerge|enqueuePullRequest|dismissPullRequestReview)\b/;
+const ADMIN_MUTATIONS = /\b((create|update|delete)BranchProtectionRule|(create|update|delete)RepositoryRuleset|updateRepository|(un)?archiveRepository)\b/;
+type Mutations = { mutation: boolean; merge: boolean; admin: boolean };
+const mutations = (text: string): Mutations => ({ mutation: MUTATION.test(text), merge: MERGE_MUTATIONS.test(text), admin: ADMIN_MUTATIONS.test(text) });
 // The settings directly below repos/<owner>/<repo>/ that a write changes.
 const ADMIN_PARTS = new Set(['transfer', 'rulesets', 'collaborators', 'invitations', 'hooks', 'keys', 'environments', 'pages', 'vulnerability-alerts', 'automated-security-fixes', 'private-vulnerability-reporting']);
 const ORG_PARTS = new Set(['secrets', 'variables', 'rulesets', 'hooks', 'members', 'memberships', 'outside_collaborators', 'invitations', 'teams', 'actions']);
 // gh api options that take a value as the next word.
 const API_VALUES = new Set(['-H', '--header', '-q', '--jq', '-t', '--template', '--cache', '-p', '--preview', '--hostname']);
-const API_BODY = /^(-f|-F|--field|--raw-field|--input)$/;
+// git's own options that take a value as the next word (git.c handle_options).
+const GIT_VALUES = new Set(['-C', '-c', '--git-dir', '--work-tree', '--namespace', '--config-env', '--shallow-file', '--attr-source']);
+
+// The characters the readings of one tool command may scan in all. A body is read again from each substitution and an unclosed
+// quote reads to the line's end on each row, quadratic in their number: a command over the budget is refused before the readings
+// exhaust the memory or the hook's time.
+const BUDGET = 2_000_000;
+let scanned = 0;
+const OVER = new Error('over budget');
+const charge = (n: number) => {
+  if ((scanned += n) > BUDGET) throw OVER;
+};
 
 type Sub = { text: string; skip: boolean };
 type Doc = { delim: string; strip: boolean; quoted: boolean; body: string };
@@ -68,7 +97,70 @@ type Doc = { delim: string; strip: boolean; quoted: boolean; body: string };
 // row as the line goes on, except where skip holds and every command of the line is a SAFE one: then only the substitutions of an
 // unquoted body read as commands. An unclosed quote takes the rest of its row as its word, so an apostrophe in a here-document
 // body hides no later row.
+// The text of a $'...' body as bash reads it: \xHH, octal, \u and \U code points, \cX and the letter escapes; another escaped
+// character keeps its backslash.
+const LETTERS: Record<string, string> = { a: '\x07', b: '\b', e: '\x1b', E: '\x1b', f: '\f', n: '\n', r: '\r', t: '\t', v: '\v', '\\': '\\', "'": "'", '"': '"', '?': '?' };
+const ansiC = (body: string) =>
+  body.replace(/\\(?:([0-7]{1,3})|x([0-9A-Fa-f]{1,2})|u([0-9A-Fa-f]{1,4})|U([0-9A-Fa-f]{1,8})|c([\s\S])|([\s\S]))/g, (all, octal, hex, u, U, control, other) => {
+    const point = octal !== undefined ? parseInt(octal, 8) & 0xff : hex !== undefined ? parseInt(hex, 16) : parseInt(u ?? U ?? 'x', 16);
+    if (!Number.isNaN(point)) return point <= 0x10ffff ? String.fromCodePoint(point) : all;
+    if (control !== undefined) return String.fromCharCode(control.charCodeAt(0) & 0x1f);
+    return LETTERS[other] ?? all;
+  });
+
+// The index of the bracket that closes a substitution whose body starts at from, as a shell finds it: quotes and backslashes hide
+// brackets, and so do a # comment, a here-document body and a case pattern's ) (one at the depth its case opened at); within a
+// case no } closes. The line's length when none closes it.
+const WORD_EDGE = /[\s;&|()]/;
+function closer(line: string, from: number, open: string, close: string) {
+  let depth = 1;
+  let quote = '';
+  const cases: number[] = [];
+  const docs: { delimiter: string; strip: boolean }[] = [];
+  const edge = (at: number) => at < from || at >= line.length || WORD_EDGE.test(line[at]!);
+  const word = (at: number, w: string) => edge(at - 1) && line.startsWith(w, at) && edge(at + w.length);
+  let k = from;
+  for (; k < line.length; k++) {
+    const c = line[k];
+    if (quote === "'") { if (c === "'") quote = ''; }
+    else if (c === '\\') k++;
+    else if (quote) { if (c === '"') quote = ''; }
+    else if (c === "'" || c === '"') quote = c;
+    else if (c === '#' && edge(k - 1)) { const nl = line.indexOf('\n', k); k = (nl < 0 ? line.length : nl) - 1; }
+    else if (c === '<' && line[k + 1] === '<' && line[k + 2] !== '<') {
+      const m = /^<<(-?)[ \t]*((?:'[^']*'|"[^"]*"|\\.|[^\s;&|()<>])+)/.exec(line.slice(k));
+      if (m) { docs.push({ delimiter: m[2]!.replace(/['"\\]/g, ''), strip: m[1] === '-' }); k += m[0].length - 1; }
+    } else if (c === '\n' && docs.length) {
+      // Each body runs to its delimiter's row; the scan goes on after the last one.
+      for (const doc of docs.splice(0)) {
+        let row = k + 1;
+        for (; row < line.length; ) {
+          const nl = line.indexOf('\n', row);
+          const end = nl < 0 ? line.length : nl;
+          const text = line.slice(row, end);
+          k = end;
+          row = end + 1;
+          if ((doc.strip ? text.replace(/^\t+/, '') : text) === doc.delimiter) break;
+        }
+        if (row >= line.length) k = line.length;
+      }
+      k--;
+      if (k >= line.length - 1) k = line.length;
+    } else if (word(k, 'case')) { cases.push(depth); k += 3; }
+    // case counts as a word anywhere (a missed one could end the body early), esac only where a command starts (after ; & | or a
+    // newline): an esac read too eagerly could end the body early, one read too rarely only lengthens it.
+    else if (word(k, 'esac') && cases.length && /(^|[;&|\n])[ \t]*$/.test(line.slice(Math.max(from, k - 64), k))) { cases.pop(); k += 3; }
+    // A brace counts only as the reserved word: a { alone, a } after ; & or a newline.
+    else if (c === open && (open === '(' || (edge(k - 1) && edge(k + 1)))) depth++;
+    else if (c === close && (open === '{' ? cases.length > 0 || !/[;&\n][ \t]*$/.test(line.slice(Math.max(from, k - 64), k)) : cases.at(-1) === depth)) continue;
+    else if (c === close && --depth === 0) break;
+  }
+  charge(k - from);
+  return Math.min(k, line.length);
+}
+
 function commands(line: string, subs: Sub[], shell: Reading, skip: boolean): string[][] {
+  charge(line.length);
   const out: string[][] = [];
   let words: string[] = [];
   let word = '';
@@ -78,6 +170,8 @@ function commands(line: string, subs: Sub[], shell: Reading, skip: boolean): str
   let dollar = false;
   let redirection = false;
   let operator = 0;
+  // tail: the last three characters of the word's operator run, all that open reads: a test of the whole word copies it each time.
+  let tail = '';
   let target = false;
   let delimiter = false;
   let strip = false;
@@ -88,6 +182,9 @@ function commands(line: string, subs: Sub[], shell: Reading, skip: boolean): str
   const docs: Doc[] = [];
   let pending: Doc[] = [];
   const found: Sub[] = [];
+  const fill = () => {
+    if (word.includes('query=')) word += FILLED;
+  };
   // bash, zsh, dash and ksh read a delimiter written with $'...' or $"..." differently.
   const heredoc = (delim: string, dash: boolean) => {
     if (dollar || !/^[\w.-]+$/.test(delim)) keep = true;
@@ -101,7 +198,7 @@ function commands(line: string, subs: Sub[], shell: Reading, skip: boolean): str
       strip = op?.[2] === '-';
       if (op && !target) heredoc(word.slice(operator), strip);
     } else if (word || quoted) {
-      if (!target) words.push(word);
+      if (!target) words.push(word.includes(CUT) ? word.slice(0, word.indexOf(CUT)) : word);
       else if (delimiter) heredoc(word, strip);
       target = false;
     }
@@ -126,7 +223,7 @@ function commands(line: string, subs: Sub[], shell: Reading, skip: boolean): str
     words = [];
   };
   // The word is a redirection that ends in an operator character matching last, with no quoted part (an empty quote adds none).
-  const open = (last: RegExp) => redirection && !quoted && operator === word.length && last.test(word);
+  const open = (last: RegExp) => redirection && !quoted && operator === word.length && last.test(tail);
   const rowEnd = (from: number) => { const n = line.indexOf('\n', from); return n < 0 ? line.length : n; };
   // Takes the bodies of the pending here-documents out of the line from the row start from on; returns where the next row starts.
   // A body ends before the first row equal to its delimiter, with its leading tabs stripped after <<-.
@@ -148,7 +245,7 @@ function commands(line: string, subs: Sub[], shell: Reading, skip: boolean): str
       }
       doc.body = line.slice(start, stop);
     }
-    docs.push(...pending);
+    for (const doc of pending) docs.push(doc);
     pending = [];
     return from;
   };
@@ -158,16 +255,18 @@ function commands(line: string, subs: Sub[], shell: Reading, skip: boolean): str
       // $'...' takes backslash escapes, a plain single quote none.
       const ansi = c === '$';
       dollar ||= ansi;
-      let j = i + (ansi ? 2 : 1);
-      for (; j < line.length && line[j] !== "'"; j++) {
-        if (ansi && line[j] === '\\') j++;
-        word += line[j] ?? '';
-      }
+      const start = i + (ansi ? 2 : 1);
+      let j = start;
+      for (; j < line.length && line[j] !== "'"; j++) if (ansi && line[j] === '\\') j++;
+      let stop = Math.min(j, line.length);
       if (j >= line.length) {
-        const stop = rowEnd(i);
-        word = word.slice(0, Math.max(0, word.length - (line.length - stop)));
+        charge(j - i);
+        stop = rowEnd(i);
         j = stop - 1;
       }
+      const body = ansi ? ansiC(line.slice(start, stop)) : line.slice(start, stop);
+      const nul = body.indexOf('\0');
+      word += nul < 0 ? body : shell.zsh ? `${body.slice(0, nul)}${CUT}` : body.slice(0, nul);
       quoted = true;
       i = j;
     } else if (c === '"') {
@@ -182,7 +281,11 @@ function commands(line: string, subs: Sub[], shell: Reading, skip: boolean): str
             else if (line[k] === ')' && --depth === 0) break;
           }
           found.push({ text: line.slice(j + 2, k), skip: !redirection && !target });
+          // A quote or escape inside can hold the ) the count took as the end: the body up to the ) a shell takes reads too.
+          const end = closer(line, j + 2, '(', ')');
+          if (end !== k) found.push({ text: line.slice(j + 2, end), skip: !redirection && !target });
           word += line.slice(j, k + 1);
+          fill();
           j = k;
           continue;
         } else if (line[j] === '`') {
@@ -190,12 +293,30 @@ function commands(line: string, subs: Sub[], shell: Reading, skip: boolean): str
           const stop = close < 0 ? line.length : close;
           found.push({ text: line.slice(j + 1, stop), skip: !redirection && !target });
           word += line.slice(j, stop + 1);
+          fill();
           j = stop;
           continue;
-        }
+        } else if (line[j] === '$' && line[j + 1] === '{' && FUNSUB.test(line[j + 2] ?? '')) {
+          let depth = 0;
+          let k = j + 1;
+          for (; k < line.length; k++) {
+            if (line[k] === '{') depth++;
+            else if (line[k] === '}' && --depth === 0) break;
+          }
+          found.push({ text: line.slice(j + (line[j + 2] === '|' ? 3 : 2), k), skip: !redirection && !target });
+          const end = closer(line, j + 2, '{', '}');
+          if (end !== k) found.push({ text: line.slice(j + (line[j + 2] === '|' ? 3 : 2), end), skip: !redirection && !target });
+          word += line.slice(j, k + 1);
+          fill();
+          j = k;
+          continue;
+        } else if (line[j] === '$' && EXPANSION.test(line[j + 1] ?? '')) fill();
         word += line[j];
       }
-      if (j >= line.length) j = rowEnd(i) - 1;
+      if (j >= line.length) {
+        charge(j - i);
+        j = rowEnd(i) - 1;
+      }
       quoted = true;
       i = j;
     } else if (c === '\\') {
@@ -207,28 +328,33 @@ function commands(line: string, subs: Sub[], shell: Reading, skip: boolean): str
     } else if (c === '$' && line[i + 1] === '"') {
       // $"..." reads as its quote.
       dollar = true;
-    } else if (c === '$' && line[i + 1] === '(') {
+    } else if (c === '$' && (line[i + 1] === '(' || (line[i + 1] === '{' && FUNSUB.test(line[i + 2] ?? '')))) {
       code = true;
+      fill();
       cut();
-      i++;
+      i += line[i + 1] === '{' && line[i + 2] === '|' ? 2 : 1;
     } else if (c === '#' && !word && !quoted) {
       while (i + 1 < line.length && line[i + 1] !== '\n') i++;
     } else if (c === '<' || c === '>') {
       // >> << <<< <> stay one operator.
-      if (!open(/[<>]$/)) {
+      const joined = open(/[<>]$/);
+      if (!joined) {
         if (quoted || redirection || !shell.prefix.test(word)) end();
         redirection = true;
       }
       word += c;
       operator = word.length;
+      tail = ((joined ? tail : '') + c).slice(-3);
     } else if ((c === '&' && open(/[<>]$/)) || (c === '|' && open(shell.zsh ? />&?$/ : />$/))) {
       word += c;
       operator = word.length;
+      tail = (tail + c).slice(-3);
     } else if (c === '&' && shell.amp && line[i + 1] === '>') {
       end();
       word = c;
     } else if (c !== undefined && ';&|()`\n'.includes(c)) {
       if ('()`'.includes(c)) code = true;
+      if (c === '`') fill();
       cut();
       if (c === '\n' && skip) i = bodies(i + 1) - 1;
     } else if (c === ' ' || c === '\t') {
@@ -239,8 +365,12 @@ function commands(line: string, subs: Sub[], shell: Reading, skip: boolean): str
       const more = (c === '-' && open(/(^|[^<])<<$/)) || (c === '!' && shell.zsh && open(/(^|[^<])>&?$/));
       // ${ ... } other than ${name} may hold a << that is no here-document, or run commands (ksh's ${ cmd; }).
       if (c === '$' && line[i + 1] === '{' && !/^\$\{[A-Za-z_][A-Za-z0-9_]*\}/.test(line.slice(i, i + 80))) code = true;
+      if (c === '$' && EXPANSION.test(line[i + 1] ?? '')) fill();
       word += c;
-      if (more) operator = word.length;
+      if (more) {
+        operator = word.length;
+        tail = (tail + c).slice(-3);
+      }
     }
   }
   cut();
@@ -249,9 +379,9 @@ function commands(line: string, subs: Sub[], shell: Reading, skip: boolean): str
   if (found.some((sub) => /['"\\`#]|<<|\bcase\b/.test(sub.text))) keep = true;
   for (const doc of docs) {
     if (code || keep) for (const words of commands(doc.body, subs, shell, false)) out.push(words);
-    // The shell runs each substitution in an unquoted body; reading from its start keeps a quote before it from hiding it.
-    // shortcut: each read runs to the body's end, quadratic in the substitutions (1,500 take 4 s); bound it when such bodies occur.
-    else if (!doc.quoted) for (const m of doc.body.matchAll(/\$[({]|`/g)) for (const words of commands(doc.body.slice(m.index + m[0].length), subs, shell, false)) out.push(words);
+    // The shell runs each substitution in an unquoted body; reading from its start keeps a quote before it from hiding it. ${name}
+    // runs nothing, and a later substitution has its own read. Each read runs to the body's end, quadratic: BUDGET bounds it.
+    else if (!doc.quoted) for (const m of doc.body.matchAll(/\$\(|\$\{(?![A-Za-z_][A-Za-z0-9_]*\})|`/g)) for (const words of commands(doc.body.slice(m.index + m[0].length), subs, shell, false)) out.push(words);
   }
   return out;
 }
@@ -283,9 +413,10 @@ function unwrap(words: string[]): string[] | string {
   return words.slice(i);
 }
 
-// The words of a gh call after its keywords, wrappers and assignments, the text of sh -c, env -S or eval read again; [] for any
-// other program. A text read again reads every here-document body as commands, since its output may run.
-function ghCalls(words: string[], depth: number): string[][] {
+// The words of a gh or git call after its keywords, wrappers and assignments, the text of sh -c, env -S or eval read again; [] for
+// any other program. A credential helper run as git-credential[-<name>] reads as git credential[-<name>]. A text read again reads
+// every here-document body as commands, since its output may run.
+function guarded(words: string[], depth: number): string[][] {
   const rest = unwrap(words);
   if (typeof rest === 'string') return guardLine(rest, depth + 1, false);
   const name = program(rest[0] ?? '');
@@ -296,11 +427,56 @@ function ghCalls(words: string[], depth: number): string[][] {
     return flag > 0 ? guardLine(rest.slice(flag + 1).join(' '), depth + 1, false) : [];
   }
   if (SHELLS.has(name)) {
-    const flag = rest.findIndex((w, k) => k > 0 && /^-[A-Za-z]*c[A-Za-z]*$/.test(w));
+    // Letters, then includes: one regex with c between two letter runs backtracks quadratically on a long word.
+    const flag = rest.findIndex((w, k) => k > 0 && /^-[A-Za-z]*$/.test(w) && w.includes('c'));
     const script = rest[flag + 1] === '--' ? rest[flag + 2] : rest[flag + 1];
     return flag > 0 && script !== undefined ? guardLine(script, depth + 1, false) : [];
   }
-  return name === 'gh' ? [rest] : [];
+  if (/^git-credential(-|$)/.test(name)) return [['git', name.slice(4), ...rest.slice(1)]];
+  return name === 'gh' || name === 'git' ? [rest, ...(name === 'git' ? aliased(rest, depth) : [])] : [];
+}
+
+// The words of a git alias value as git splits it (split_cmdline): at blanks outside quotes, ' and " grouping, a backslash outside
+// single quotes taking the next character as is. An unclosed quote, which git refuses, gives the words read so far.
+function aliasWords(value: string): string[] {
+  const out: string[] = [];
+  let word: string | null = null;
+  let quote = '';
+  for (let i = 0; i < value.length; i++) {
+    const c = value[i]!;
+    if (!quote && /\s/.test(c)) { if (word !== null) out.push(word); word = null; continue; }
+    if (!quote && (c === "'" || c === '"')) quote = c;
+    else if (c === quote) quote = '';
+    else word = (word ?? '') + (c === '\\' && quote !== "'" ? (value[++i] ?? '') : c);
+    word ??= '';
+  }
+  return word === null ? out : [...out, word];
+}
+
+// The calls of the git aliases a git call runs or stores: the -c alias.<name>=<value> set for its subcommand, or each word after
+// git config that names an alias key with the word after it (an option's value may name one too), judged as if run. A value's words
+// with the call's arguments, or its text after ! read as a shell line; [] for none. Past the depth limit an alias is DEEP_ALIAS.
+function aliased(words: string[], depth: number): string[][] {
+  const set = new Map<string, string>();
+  let i = 1;
+  for (; (words[i] ?? '').startsWith('-'); i += GIT_VALUES.has(words[i] ?? '') ? 2 : 1) {
+    const [key = '', ...value] = words[i] === '-c' ? (words[i + 1] ?? '').split('=') : [];
+    if (/^alias\./i.test(key)) set.set(key.slice(6).toLowerCase(), value.join('='));
+  }
+  const sub = (words[i] ?? '').toLowerCase();
+  // A chain of -c aliases that comes back to one of its names makes git stop with an alias loop: nothing runs.
+  for (let name = sub, seen = new Set<string>(); set.has(name); ) {
+    if (seen.has(name)) return [];
+    seen.add(name);
+    const value = set.get(name)!;
+    if (value.startsWith('!')) break;
+    name = (aliasWords(value)[0] ?? '').toLowerCase();
+  }
+  const runs: [string, string[], string[]][] = sub === 'config'
+    ? words.flatMap((w, k) => (k > i && /^alias\./i.test(w) && words[k + 1] !== undefined ? [[words[k + 1]!, [], []] as [string, string[], string[]]] : []))
+    : set.has(sub) ? [[set.get(sub)!, words.slice(1, i), words.slice(i + 1)]] : [];
+  if (runs.length && depth > 3) return [['git', DEEP_ALIAS]];
+  return runs.flatMap(([value, options, args]) => value.startsWith('!') ? guardLine([value.slice(1), ...args].join(' '), depth + 1, false) : guarded(['git', ...options, ...aliasWords(value), ...args], depth + 1));
 }
 
 // skip: a here-document body may read as data.
@@ -308,7 +484,9 @@ function guardLine(line: string, depth: number, skip: boolean): string[][] {
   if (depth > 3) return [];
   // A call refused in any shell's reading is refused, and a substitution reads its bodies as data only where every reading lets it.
   const found: Sub[] = [];
-  const calls = READINGS.flatMap((shell) => commands(line, found, shell, skip)).flatMap((words) => ghCalls(words, depth));
+  // bash and zsh drop a backslash-newline outside single quotes before they expand, so $\<newline>( is $(: a second reading drops them all.
+  const lines = line.includes('\\\n') ? [line, line.replaceAll('\\\n', '')] : [line];
+  const calls = lines.flatMap((text) => READINGS.flatMap((shell) => commands(text, found, shell, skip))).flatMap((words) => guarded(words, depth));
   const subs = new Map<string, boolean>();
   for (const sub of found) subs.set(sub.text, (subs.get(sub.text) ?? true) && sub.skip);
   return [...calls, ...[...subs].flatMap(([text, free]) => guardLine(text, depth + 1, free))];
@@ -340,26 +518,40 @@ function positionals(args: string[], values: boolean) {
   return { words, help: help.has('--help=') ? new Set<string>() : help, rest: args.filter((_, k) => k !== first) };
 }
 
-// The category of a gh api call, or null. graphql is judged on the whole tool command, so a query in a here-document counts too.
-function api(args: string[], whole: string) {
+// The category of a gh api call, or null. graphql is judged on whole, the mutations of the whole tool command, so a query in a
+// here-document counts too, and on the call's words, so quotes that split a name hide nothing. A query the guard cannot read
+// (--input, a query a command substitution fills in, a typed query field from a file or with a placeholder gh fills in) is refused
+// unless the command shows a merge or admin mutation.
+function api(args: string[], whole: Mutations) {
   let method = '';
   let body = false;
+  let unread = false;
   let endpoint = '';
   for (let i = 0; i < args.length; i++) {
-    const a = args[i] ?? '';
+    // -i, the one switch of gh api with a short name, may stand bundled before another short option.
+    const a = (args[i] ?? '').replace(/^-i+(?=[A-Za-z])/, '-');
     const m = /^(?:-X|--method)(?:=?(.+))?$/.exec(a);
+    const field = /^(-f|-F|--field|--raw-field|--input)(?:=?(.+))?$/.exec(a);
     if (m) method = (m[1] ?? args[++i] ?? '').toUpperCase();
-    else if (API_BODY.test(a)) {
+    else if (field) {
       body = true;
-      i++;
-    } else if (/^(-f|-F|--field|--raw-field|--input)./.test(a)) body = true;
-    else if (API_VALUES.has(a)) i++;
+      const value = field[2] ?? args[++i] ?? '';
+      // A query= value the shell fills in reads as an empty word or carries the mark FILLED.
+      if (field[1] === '--input' || value === 'query=' || (value.startsWith('query=') && value.includes(FILLED)) || ((field[1] === '-F' || field[1] === '--field') && /^query=(@|[\s\S]*(:(owner|repo|branch)\b|\{(owner|repo|branch)\}))/.test(value))) unread = true;
+    } else if (API_VALUES.has(a)) i++;
     else if (!a.startsWith('-') && !endpoint) endpoint = a;
   }
-  const parts = endpoint.toLowerCase().replace(/^https?:\/\/[^/]+/, '').split('?')[0]?.split('/').filter(Boolean) ?? [];
+  // gh sends no #fragment; GitHub Enterprise Server serves GraphQL at /api/graphql.
+  const parts = endpoint.toLowerCase().replace(/^https?:\/\/[^/]+/, '').split(/[?#]/)[0]?.split('/').filter(Boolean) ?? [];
   if (parts[0] === 'api' && parts[1] === 'v3') parts.splice(0, 2);
-  if (parts.join('/') === 'graphql') return MERGE_MUTATIONS.test(whole) ? MERGE : ADMIN_MUTATIONS.test(whole) ? ADMIN : null;
+  if (parts[0] === 'api' && parts[1] === 'graphql') parts.splice(0, 1);
+  if (parts.join('/') === 'graphql') {
+    const own = mutations(args.join(' '));
+    const mutation = whole.mutation || own.mutation;
+    return mutation && (whole.merge || own.merge) ? MERGE : mutation && (whole.admin || own.admin) ? ADMIN : unread ? UNREAD : null;
+  }
   if ((method || (body ? 'POST' : 'GET')) === 'GET') return null;
+  if (parts[0] === 'user') return ADMIN;
   if (parts[0] === 'orgs') return parts.length === 2 || parts.some((p) => ORG_PARTS.has(p)) ? ADMIN : null;
   if (parts[0] !== 'repos') return null;
   const [first, second, third] = parts.slice(3);
@@ -369,8 +561,11 @@ function api(args: string[], whole: string) {
   return first === undefined || ADMIN_PARTS.has(first) || secrets || (first === 'branches' && parts.includes('protection')) ? ADMIN : null;
 }
 
+// Whether a gh auth status flag, without its =value, shows the token: --show-token, or -t among short flags.
+const token = (flag: string) => flag === '--show-token' || (/^-[a-z]+$/.test(flag) && flag.includes('t'));
+
 // The category of one reading of a gh call, or null.
-function judge({ words, help, rest }: ReturnType<typeof positionals>, whole: string) {
+function judge({ words, help, rest }: ReturnType<typeof positionals>, whole: Mutations) {
   const [group, sub, third] = words;
   // shortcut: -h is --hostname in gh auth and --homepage in gh repo edit as of gh 2.106.1; recheck when gh gives -h to another command.
   if (help.has('--help') || (help.has('-h') && group !== 'auth' && !(group === 'repo' && sub === 'edit'))) return null;
@@ -378,15 +573,33 @@ function judge({ words, help, rest }: ReturnType<typeof positionals>, whole: str
   if (group === 'pr' && sub === 'merge') return MERGE;
   if ((group === 'release' && ['create', 'new', 'edit', 'delete', 'upload', 'delete-asset'].includes(sub ?? '')) || (group === 'workflow' && sub === 'run')) return RELEASE;
   if (group === 'repo' && (['edit', 'delete', 'archive', 'unarchive', 'rename'].includes(sub ?? '') || (sub === 'deploy-key' && ['add', 'delete'].includes(third ?? '')))) return ADMIN;
+  if ((group === 'ssh-key' || group === 'gpg-key') && ['add', 'delete'].includes(sub ?? '')) return ADMIN;
   if ((group === 'secret' || group === 'variable') && ['set', 'delete', 'remove'].includes(sub ?? '')) return ADMIN;
-  if (group === 'auth' && (['token', 'login', 'refresh', 'logout', 'switch', 'git-credential'].includes(sub ?? '') || (sub === 'status' && rest.some((a) => /^(-[a-z]*t[a-z]*|--show-token)(=.*)?$/.test(a) && !/^(-t|--show-token)=(0|f|false)$/i.test(a))))) return TOKEN;
+  if (group === 'auth' && (['token', 'login', 'refresh', 'logout', 'switch', 'git-credential'].includes(sub ?? '') || (sub === 'status' && rest.some((a) => token(a.split('=', 1)[0] ?? '') && !/^(-t|--show-token)=(0|f|false)$/i.test(a))))) return TOKEN;
   return null;
 }
 
 // The category of one gh call (its words after gh), or null. It refuses what either reading refuses: one that skips only the
 // -R/--repo value, and one that reads the call as gh finds the subcommand, so no option value before it hides it.
-function category(args: string[], whole: string) {
+function category(args: string[], whole: Mutations) {
   return judge(positionals(args, false), whole) ?? judge(positionals(args, true), whole);
+}
+
+// The category of one git call (its words after git), or null: git credential fill and a credential helper's get print the stored
+// credentials, the gh token among them where gh is the helper.
+function gitCategory(args: string[]) {
+  let i = 0;
+  // Aliases --config-env sets from an environment variable, whose value the guard cannot see.
+  const unread = new Set<string>();
+  for (; (args[i] ?? '').startsWith('-'); i += GIT_VALUES.has(args[i] ?? '') ? 2 : 1) {
+    const env = args[i] === '--config-env' ? args[i + 1] : args[i]?.startsWith('--config-env=') ? args[i]?.slice(13) : undefined;
+    if (env !== undefined && /^alias\./i.test(env)) unread.add((env.slice(6).split('=')[0] ?? '').toLowerCase());
+  }
+  // A case-insensitive file system finds git-credential-<name> in any case.
+  const sub = (args[i] ?? '').toLowerCase();
+  if (unread.has(sub) || args[0] === DEEP_ALIAS) return GIT_ALIAS;
+  const rest = args.slice(i + 1);
+  return (sub === 'credential' && rest.includes('fill')) || (sub.startsWith('credential-') && rest.includes('get')) ? TOKEN : null;
 }
 
 // The one dispatch that passes, as a whole tool command: nothing before gh, no other option and no character a shell expands, so the
@@ -429,9 +642,18 @@ function dispatchAllowed(command: string, folders: unknown[], allowed: string[],
 
 // The refusal for a tool command, or null.
 function refusal(command: string) {
-  for (const words of guardLine(command, 0, true)) {
-    const found = category(words.slice(1), command);
-    if (found) return `CedarLoom GitHub guard refused ${found}: \`${words.join(' ').slice(0, 120)}\`. The owner does this on GitHub.`;
+  let calls: string[][];
+  try {
+    calls = guardLine(command, 0, true);
+  } catch (error) {
+    if (error !== OVER) throw error;
+    return "CedarLoom GitHub guard refused a command too long for it to read. Split it into shorter commands, or quote a here-document's delimiter (<<'EOF') where its body needs no expansion.";
+  }
+  // The whole tool command is read for mutations once, so a query in a here-document counts too.
+  const whole = mutations(command);
+  for (const words of calls) {
+    const found = program(words[0] ?? '') === 'git' ? gitCategory(words.slice(1)) : category(words.slice(1), whole);
+    if (found) return `CedarLoom GitHub guard refused ${found}: \`${words.join(' ').replaceAll(FILLED, '').slice(0, 120)}\`. The owner does this on GitHub.`;
   }
   return null;
 }
@@ -447,8 +669,9 @@ if ('warning' in loaded || loaded.settings.features.guard) {
     const command = input?.tool_input?.command;
     const folders = [input?.cwd, input?.tool_input?.workdir, input?.tool_input?.cwd];
     reason = typeof command === 'string' && ('warning' in loaded || unseen || !dispatchAllowed(command, folders, loaded.settings.dispatchWorkflows, loaded.config.runGit)) ? refusal(command) : null;
-  } catch {
-    // Fails open: input the guard cannot read passes.
+  } catch (error) {
+    // Fails closed: a call the guard could not check is refused.
+    reason = `CedarLoom GitHub guard could not check this command (${(error as Error).message}), so it is refused.`;
   }
   // The model gets the fixed notice, the user the warning with the error.
   const warned = 'warning' in loaded ? { systemMessage: loaded.warning } : {};
