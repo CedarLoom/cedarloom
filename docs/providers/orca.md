@@ -58,7 +58,7 @@ $ node providers/session/orca.mts cleanup 4d73a13f-5b1e-418f-b66e-b22c403bc2da
 
 | Subcommand | Orca command |
 |---|---|
-| `start` | `orca repo show --repo=path:<repo>` (and `orca repo add --path=<repo>` when Orca does not know it), then `orca worktree create --repo=path:<repo> --name=<repo>-<issue>-<short> --base-branch=refs/remotes/origin/<branch or base> --no-parent --setup=skip`, then `orca agent launch --worktree=id:<worktree> --agent=<host> [--model=<model>] [--effort=<effort>] --surface=terminal --prompt=<brief>` |
+| `start` | `orca repo show --repo=path:<repo>` (and `orca repo add --path=<repo>` when Orca does not know it), then `orca worktree create --repo=path:<repo> --name=<repo>-<issue>-<short> --base-branch=refs/remotes/origin/<branch or base> --no-parent --setup=skip`, then `git merge --no-commit --no-ff <commit>` in it for `--merge`, then `orca agent launch --worktree=id:<worktree> --agent=<host> [--model=<model>] [--effort=<effort>] --surface=terminal --prompt=<brief>` |
 | `status` | `orca agent list --worktree=id:<worktree>`: `working` is running, `blocked` and `waiting` are needs-you, `done` reads the result file and is needs-you without one, with `nudge` until the worker had its nudge. The agent counts as alive while `orca terminal list` shows the worker's terminal with an `agentIdentity`: with no agent row (before it first reports to Orca) that is running, and once it exited the result file decides |
 | `nudge` | `status`'s reads, then `orca terminal send --terminal=<the worker's terminal> --text=<nudge> --enter --wait-submit=20` |
 | `stop` | `orca terminal close --terminal=<the worker's terminal>` |
