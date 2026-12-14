@@ -198,7 +198,7 @@ console.log(JSON.stringify(args[0] === 'continue' ? { job: 'next', worktree: '/w
     delete process.env.GIT_CONFIG_GLOBAL;
   }
   const [call, ...more] = readFileSync(log, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
-  assert.deepEqual([call.args.slice(0, 3), call.args[4], more.filter((c) => c.args[0] !== 'status')], [['continue', 'capped', '--brief-file'], '--host', []], lines.join('\n'));
+  assert.deepEqual([call.args.slice(0, 3), call.args[4], more.filter((c) => c.args[0] !== 'status')], [['continue', 'capped', '--brief-file'], '--agent', []], lines.join('\n'));
   assert.ok(call.brief.startsWith('# CedarLoom conflict follow-up: o/a#8'));
   assert.ok(call.brief.includes(`## Capped run\n\nYou do not run at \`origin/feat/8-x\``));
   assert.ok(call.brief.includes(`Your start head is ${'e'.repeat(40)}, the earlier run's.`));
@@ -284,13 +284,19 @@ test('watcher merge: at ownerAsk bypass a sensitivePaths file merges with a comm
   assert.deepEqual(workflow.gh.filter((c) => c.startsWith('pr merge')), []);
 });
 
-test('watcher merge: at ownerAsk bypass the pull request of a red fix job that merges once its default branch is green again is still recorded as a red fix', () => {
+test('watcher merge: at ownerAsk bypass the pull request of a red fix job that merges once its default branch is green again is still recorded as a red fix, and another pull request of its branch is not', () => {
   const files = '[{"filename":"a.txt","status":"modified","additions":1,"patch":"@@ -1 +1 @@\\n-1\\n+2"}]';
   const jobsFile = join(dir, 'jobs.json'), before = readFileSync(jobsFile, 'utf8');
-  // The ended fix job of a red commit of main, which turned green before its pull request #10 merged.
-  writeFileSync(jobsFile, JSON.stringify([{ job: 'fix', sessionProvider: providerScript, repo: 'o/a', red: 'f'.repeat(40), pr: 10, branch: 'feat/7-x', started: '2026-12-08T10:00:00Z', handled: true, outcome: true }]));
-  let taken;
-  try { taken = gate([10], { files, config: { ownerAsk: 'bypass' } }); } finally { writeFileSync(jobsFile, before); }
+  // The ended fix job of a red commit of main, which turned green before its pull request (pr) merged, on #10's branch.
+  const fixJob = (pr) => writeFileSync(jobsFile, JSON.stringify([{ job: 'fix', sessionProvider: providerScript, repo: 'o/a', red: 'f'.repeat(40), pr, branch: 'feat/7-x', started: '2026-12-08T10:00:00Z', handled: true, outcome: true }]));
+  let other, taken;
+  try {
+    fixJob(9);
+    other = gate([10], { files, config: { ownerAsk: 'bypass' } });
+    fixJob(10);
+    taken = gate([10], { files, config: { ownerAsk: 'bypass' } });
+  } finally { writeFileSync(jobsFile, before); }
+  assert.ok(other.lines.some((l) => l.startsWith('o/a#10: merged ') && !l.includes('red fix')), other.lines.join('\n'));
   assert.ok(taken.lines.some((l) => l.startsWith('o/a#10: merged ') && l.endsWith('; ownerAsk bypass took the merge of the red fix')), taken.lines.join('\n'));
   const { at, ...recorded } = JSON.parse(readFileSync(join(dir, 'choices.jsonl'), 'utf8').trim().split('\n').at(-1));
   assert.ok(Date.parse(at) > 0, at);

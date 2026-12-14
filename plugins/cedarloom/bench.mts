@@ -36,15 +36,15 @@ import { CHECK } from './skills/workflow/text-kinds.mts';
 type Env = Record<string, string | undefined>;
 type Doc = Record<string, unknown>;
 
-// The host a bench run runs on: Claude Code streams each message's tokens, so a run stops at its cap. shortcut: Codex reports its tokens
+// The agent a bench run runs on: Claude Code streams each message's tokens, so a run stops at its cap. shortcut: Codex reports its tokens
 // only when its turn ends, too late for the cap; add it with a live count.
-const BENCH_HOST = 'claude';
+const BENCH_AGENT = 'claude';
 // A harness variant switches off one layer of the full harness: ponytail (a worker plugin), the always-loaded working rules or the
 // workflow's review and fix steps.
 export const VARIANTS = ['full', 'no-ponytail', 'no-rules', 'no-review'] as const;
 type Variant = (typeof VARIANTS)[number];
 // version: the CedarLoom ref the workers run (a tag, a branch, a commit id or pull/<n>); none runs the installed plugin.
-export type Configuration = { host: typeof BENCH_HOST; model: string; effort?: string; variant: Variant; version?: string };
+export type Configuration = { agent: typeof BENCH_AGENT; model: string; effort?: string; variant: Variant; version?: string };
 // A task and a suite by the names of the Open Factory Spec: successCriteria holds the task's checks, startingRepoRefs its commit. repo:
 // the task's owner/repo as written, else that of a title owner/repo#n; none without either. mergeRef: the commit that solved it, the
 // merge of its closing pull request; its checks must fail at its start and pass there. referencePaths: the files at mergeRef that
@@ -88,7 +88,7 @@ const REPO_PATH = /^(?!.*(?:^|\/)(?:\.\.?|\.git)(?:\/|$))(?!.*\/\/)[^/\\\0][^\\\
 const isObject = (v: unknown): v is Doc => typeof v === 'object' && v !== null && !Array.isArray(v);
 const text = (v: unknown) => typeof v === 'string' && v.trim() !== '';
 const state = (env: Env) => join(env['XDG_STATE_HOME'] && isAbsolute(env['XDG_STATE_HOME']) ? env['XDG_STATE_HOME'] : join(env['HOME'] || homedir(), '.local', 'state'), 'cedarloom');
-export const labelOf = (c: Configuration) => `${[c.host, c.model, ...(c.effort === undefined ? [] : [c.effort]), c.variant].join('/')}${c.version === undefined ? '' : `@${c.version}`}`;
+export const labelOf = (c: Configuration) => `${[c.agent, c.model, ...(c.effort === undefined ? [] : [c.effort]), c.variant].join('/')}${c.version === undefined ? '' : `@${c.version}`}`;
 const sameConfiguration = (a: Configuration, b: Configuration) => labelOf(a) === labelOf(b);
 // The tokens a cap and a cell count: input, output and cache writes.
 const spent = (t: Tokens) => t.input_tokens + t.output_tokens + t.cache_creation_input_tokens;
@@ -108,12 +108,12 @@ export function suiteOf(doc: unknown, file: string): Suite {
   if (!Array.isArray(doc['configurations']) || !doc['configurations'].length) found.push('configurations: must be a non-empty list');
   else for (const [i, c] of doc['configurations'].entries()) {
     const at = `configurations[${i}]`;
-    if (!isObject(c) || c['host'] !== BENCH_HOST || !text(c['model'])) { found.push(`${at}: must hold host (${BENCH_HOST}) and model`); continue; }
+    if (!isObject(c) || c['agent'] !== BENCH_AGENT || !text(c['model'])) { found.push(`${at}: must hold agent (${BENCH_AGENT}) and model`); continue; }
     const variant = c['variant'] ?? 'full';
     if (!VARIANTS.includes(variant as Variant)) { found.push(`${at}.variant: must be one of ${VARIANTS.join(', ')}`); continue; }
     if (c['version'] !== undefined && !(typeof c['version'] === 'string' && VERSION.test(c['version']))) { found.push(`${at}.version: ${VERSION_RULE}`); continue; }
-    try { workerOf({ host: BENCH_HOST, model: c['model'] as string, effort: c['effort'] as string | undefined }); } catch (e) { found.push(`${at}: ${(e as Error).message.replace(/^usage: /, '')}`); continue; }
-    const configuration = { host: c['host'], model: c['model'], ...(c['effort'] === undefined ? {} : { effort: c['effort'] }), variant, ...(c['version'] === undefined ? {} : { version: c['version'] }) } as Configuration;
+    try { workerOf({ agent: BENCH_AGENT, model: c['model'] as string, effort: c['effort'] as string | undefined }); } catch (e) { found.push(`${at}: ${(e as Error).message.replace(/^usage: /, '')}`); continue; }
+    const configuration = { agent: c['agent'], model: c['model'], ...(c['effort'] === undefined ? {} : { effort: c['effort'] }), variant, ...(c['version'] === undefined ? {} : { version: c['version'] }) } as Configuration;
     if (configurations.some((o) => sameConfiguration(o, configuration))) found.push(`${at}: ${labelOf(configuration)} is named twice`);
     else configurations.push(configuration);
   }
@@ -163,15 +163,15 @@ export function harness(variant: Variant, user: Doc, plugins: string[], prompt: 
   return full;
 }
 
-// The cell of runs, a failed run left out: pass@k (any run solved), pass^k (every run solved), the tokens per solved task by host and
+// The cell of runs, a failed run left out: pass@k (any run solved), pass^k (every run solved), the tokens per solved task by agent and
 // account (each account's tokens over the cell's solved runs, null with none solved) and the mean wall time of a run.
 export function cellOf(all: Run[]) {
   const runs = all.filter((r) => r.error === null);
   const solved = runs.filter((r) => r.solved).length;
-  const byAccount = new Map<string, { host: string; account: string | null; tokens: number }>();
+  const byAccount = new Map<string, { agent: string; account: string | null; tokens: number }>();
   for (const r of runs) {
-    const key = `${r.configuration.host}\0${r.account}`;
-    const sum = byAccount.get(key) ?? { host: r.configuration.host, account: r.account, tokens: 0 };
+    const key = `${r.configuration.agent}\0${r.account}`;
+    const sum = byAccount.get(key) ?? { agent: r.configuration.agent, account: r.account, tokens: 0 };
     sum.tokens += spent(r.tokens);
     byAccount.set(key, sum);
   }
@@ -210,11 +210,11 @@ export function matrix(suite: Suite, split: Split, runs: Run[], refused: Map<str
 }
 
 // Each refused configuration, one line with why; then each cell with runs, one line: pass@k, pass^k, the tokens per solved task by
-// host and account, and the mean wall time.
+// agent and account, and the mean wall time.
 function details(suite: Suite, runs: Run[], refused: Map<string, string>): string[] {
   return [...[...refused].map(([label, why]) => `${label}: refused, ${why}`), ...suite.tasks.flatMap((t) => suite.configurations.flatMap((c) => {
     const m = cellOf(runs.filter((r) => r.task === t.title && sameConfiguration(r.configuration, c)));
-    const tokens = m.tokensPerSolved === null ? 'none solved' : m.tokensPerSolved.map((s) => `${s.host} ${s.account ?? 'unread account'} ${s.tokens}`).join(', ');
+    const tokens = m.tokensPerSolved === null ? 'none solved' : m.tokensPerSolved.map((s) => `${s.agent} ${s.account ?? 'unread account'} ${s.tokens}`).join(', ');
     return m.k ? [`${t.title} ${labelOf(c)}: pass@${m.k} ${m.passAtK}, pass^${m.k} ${m.passHatK}, tokens per solved task ${tokens}, ${Math.round(m.wallMs / 1000)}s a run`] : [];
   }))];
 }
@@ -477,7 +477,7 @@ type Options = { repo: string; k: number; maxTokens?: number | null; now?: () =>
 // task whose repo is not origin, the owner/repo of the origin of the repository bench run runs in.
 function preflight(suite: Suite, repo: string, origin: string | null, config: ReturnType<typeof resolveConfig>, env: Env, user: Doc): { start: string; merge?: string }[] {
   for (const c of suite.configurations) {
-    workerOf({ host: c.host, 'permission-mode': config.workerPermissionMode, model: c.model, effort: c.effort });
+    workerOf({ agent: c.agent, 'permission-mode': config.workerPermissionMode, model: c.model, effort: c.effort });
     if (c.variant === 'no-ponytail' && !config.workers.plugins.some((id) => id.startsWith('ponytail@'))) throw new Error(`${labelOf(c)}: workers.plugins of the user config names no ponytail plugin to switch off`);
   }
   return suite.tasks.map((t) => {
@@ -632,7 +632,7 @@ export async function runSuite(suite: Suite, { repo, k, maxTokens = null, now = 
       const pinned = c.version === undefined ? undefined : plugins.get(c.version);
       const plugin = pinned?.folder;
       const loaded = pinned === undefined ? { version: installed } : { version: versionAt(pinned.folder), commit: pinned.commit };
-      const w = workerOf({ host: c.host, 'permission-mode': config.workerPermissionMode, model: c.model, effort: c.effort });
+      const w = workerOf({ agent: c.agent, 'permission-mode': config.workerPermissionMode, model: c.model, effort: c.effort });
       const h = harness(c.variant, user, config.workers.plugins, task.prompt);
       for (let i = 1; i <= k; i++) {
         if (interrupted) return { runs, stopped: 'interrupted', refused };
@@ -645,7 +645,7 @@ export async function runSuite(suite: Suite, { repo, k, maxTokens = null, now = 
           mkdirSync(temp);
           const runEnv: Env = { ...env, XDG_CONFIG_HOME: configFolder(dir, env, h.user), TMPDIR: temp, COMPOSE_PROJECT_NAME: composeProject(clone, createHash('sha256').update(dir).digest('hex')) };
           writeFileSync(join(dir, 'settings.json'), `${JSON.stringify(workerSettings(clone, plugin === undefined ? h.plugins : [...h.plugins, INLINE]), null, 2)}\n`);
-          const argv = ['-p', '--output-format', 'stream-json', '--verbose', ...agent(w.host).flags(w), ...(plugin === undefined ? [] : ['--plugin-dir', plugin]), '--settings', join(dir, 'settings.json'), h.prompt];
+          const argv = ['-p', '--output-format', 'stream-json', '--verbose', ...agent(w.agent).flags(w), ...(plugin === undefined ? [] : ['--plugin-dir', plugin]), '--settings', join(dir, 'settings.json'), h.prompt];
           const begun = Date.now();
           const ran = await work(argv, clone, runEnv, suite.tokenCap, timeoutMs, (s) => { stop = s; });
           stop = null;
@@ -781,9 +781,9 @@ function issuesOf(repo: string, numbers: number[]): { name: string; found: Map<n
 
 // The configuration of a new suite: the build role's Claude model and effort, in the full harness.
 function buildConfiguration(env: Env): Configuration {
-  const c = resolveConfig({ env }).models.build.candidates.find((m) => m.agent === BENCH_HOST);
-  if (!c) throw new Error(`the build role names no ${BENCH_HOST} model for a new suite's configuration: write the suite file by hand`);
-  return { host: BENCH_HOST, model: c.model, ...(c.effort === undefined ? {} : { effort: c.effort }), variant: 'full' };
+  const c = resolveConfig({ env }).models.build.candidates.find((m) => m.agent === BENCH_AGENT);
+  if (!c) throw new Error(`the build role names no ${BENCH_AGENT} model for a new suite's configuration: write the suite file by hand`);
+  return { agent: BENCH_AGENT, model: c.model, ...(c.effort === undefined ? {} : { effort: c.effort }), variant: 'full' };
 }
 
 const sameTitle = (t: unknown, ref: string) => isObject(t) && String(t['title']).toLowerCase() === ref.toLowerCase();

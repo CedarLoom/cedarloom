@@ -4,7 +4,7 @@
       {
         "args": [
           "hooks/ask/ask.mts",
-          "--host",
+          "--agent",
           "opencode"
         ]
       },
@@ -13,14 +13,14 @@
           "skills/workflow/config.mts",
           ".",
           "--hook",
-          "--host",
+          "--agent",
           "opencode"
         ]
       },
       {
         "args": [
           "hooks/working-rules.mts",
-          "--host",
+          "--agent",
           "opencode"
         ]
       },
@@ -35,7 +35,7 @@
         {
           "args": [
             "hooks/ask/ask.mts",
-            "--host",
+            "--agent",
             "opencode"
           ],
           "block": true
@@ -45,7 +45,7 @@
         {
           "args": [
             "hooks/github-guard/github-guard.mts",
-            "--host",
+            "--agent",
             "opencode"
           ],
           "block": true

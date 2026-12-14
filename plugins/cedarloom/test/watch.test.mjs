@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
-import { adoptRed, brief, capDefault, changedOwners, codeOwners, countLine, decide, defaultComment, greenWait, infraReruns, infrastructure, mergeHold, moreOf, pace, questionComment, rateGate, redBrief, reruns, stepLog, releaseComment, requests, reviewers, rulesetTeams, sensitiveFiles, sessionEnd, staleSession, wantsReview, watchable, weakenedTests, workerEnd } from '../watcher/watch.mts';
+import { mergeInto } from '../providers/session/plain.mts';
+import { initRepo } from './git-repo.mjs';
+import { adoptRed, brief, capDefault, headState, changedOwners, codeOwners, countLine, decide, defaultComment, greenWait, infraReruns, infrastructure, mergeConflicts, mergeHold, moreOf, pace, questionComment, rateGate, redBrief, reruns, stepLog, releaseComment, requests, reviewers, rulesetTeams, sensitiveFiles, sessionEnd, staleSession, wantsReview, watchable, weakenedTests, workerEnd } from '../watcher/watch.mts';
 
 const HEAD = 'a'.repeat(40);
 const AGENT = '\n\n<!-- cedarloom: agent -->';
@@ -12,6 +17,21 @@ const ctx = (over = {}) => ({ threads: () => [], unsigned: () => false, texts: [
 const red = { statusCheckRollup: [run('checks', 'FAILURE')] };
 // The config facts a follow-up brief carries (config.mts configFacts).
 const facts = 'Config facts: none in this test.';
+
+test('watch: a failed push-only run alone leaves merges going, and a failed pull request check still holds them', () => {
+  const check = (name, workflowName, conclusion, run, startedAt = '2026-12-14T06:00:00Z') => ({ name, workflowName, status: 'COMPLETED', conclusion, startedAt, completedAt: startedAt, detailsUrl: `https://github.com/o/r/actions/runs/${run}/job/${run}1` });
+  // Pull requests run ci's build and unit; Pages has a build job too, which runs on pushes only.
+  const prChecks = new Set(['build\nci', 'unit\nci']);
+  const pages = check('build', 'Pages', 'FAILURE', 7);
+  const release = check('release-please', 'Release', 'FAILURE', 8);
+  assert.deepEqual(headState([check('build', 'ci', 'SUCCESS', 5), check('build', 'Pages', 'SUCCESS', 6, '2026-12-14T05:00:00Z'), pages, release, check('deploy', 'Docs', 'SUCCESS', 9)], prChecks), {
+    state: 'SUCCESS',
+    pushOnly: [{ workflow: 'Pages', url: 'https://github.com/o/r/actions/runs/7' }, { workflow: 'Release', url: 'https://github.com/o/r/actions/runs/8' }],
+  });
+  assert.deepEqual(headState([check('unit', 'ci', 'FAILURE', 5), release], prChecks), { state: 'FAILURE', pushOnly: [{ workflow: 'Release', url: 'https://github.com/o/r/actions/runs/8' }] });
+  // Without a pull request check read, every check counts.
+  assert.equal(headState([release], new Set()).state, 'FAILURE');
+});
 
 test('watch: the merge gate merges a green, clean pull request with merge on, and nothing else', () => {
   assert.equal(decide(pr(), ctx()).action, 'merge');
@@ -416,9 +436,39 @@ const RANGE = 'Its fix range: each commit of `git rev-list --first-parent <start
 test('watch: a conflict brief rechecks its own range, the merge by its resolution only, and nothing when the head stays', () => {
   const d = decide(pr({ mergeable: 'CONFLICTING' }), ctx({ defaultHead: { oid: 'b'.repeat(40), state: 'SUCCESS' } }));
   assert.equal(d.conflict, `main ${'b'.repeat(40)}`);
-  const text = brief({ repo: 'o/r', facts, pr: pr({ mergeable: 'CONFLICTING' }), ...d });
+  const text = brief({ repo: 'o/r', facts, pr: pr({ mergeable: 'CONFLICTING' }), ...d, merge: { commit: 'b'.repeat(40), conflicts: [] } });
   assert.ok(text.startsWith('# CedarLoom conflict follow-up: o/r#7'));
   for (const step of [START, RECHECK, 'With HEAD still at the start head, review nothing.', 'run one `cedarloom:recheck` subagent in the foreground', RANGE]) assert.ok(text.includes(step), step);
+});
+
+test('watch: conflict brief hunks: the worker starts mid-merge of the base, and its brief names each conflicted file with its hunks', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'conflict-brief-'));
+  const git = initRepo(dir);
+  const commit = (files, message) => {
+    for (const [file, text] of Object.entries(files)) writeFileSync(join(dir, file), text);
+    git('add', '-A');
+    git('commit', '-qm', message);
+  };
+  commit({ 'f.txt': 'a\nb\nc\n', 'g.txt': 'x\n' }, 'files');
+  git('checkout', '-qb', 'feat/x');
+  git('rm', '-q', 'g.txt');
+  commit({ 'f.txt': 'a\nFEAT\nc\n' }, 'feat');
+  git('checkout', '-q', 'main');
+  commit({ 'f.txt': 'a\nMAIN\nc\n', 'g.txt': 'y\n' }, 'main');
+  const [head, base] = ['feat/x', 'main'].map((ref) => git('rev-parse', ref).toString().trim());
+  const conflicts = mergeConflicts((...args) => git(...args).toString(), head, base);
+  const worktree = join(dir, 'worktree');
+  git('worktree', 'add', '-q', '--detach', worktree, head);
+  mergeInto(worktree, base);
+  assert.equal(readFileSync(join(dir, '.git', 'worktrees', 'worktree', 'MERGE_HEAD'), 'utf8').trim(), base);
+  assert.equal(readFileSync(join(worktree, 'f.txt'), 'utf8'), `a\n<<<<<<< HEAD\nFEAT\n=======\nMAIN\n>>>>>>> ${base}\nc\n`);
+  const d = decide(pr({ mergeable: 'CONFLICTING' }), ctx({ defaultHead: { oid: base, state: 'SUCCESS' } }));
+  const text = brief({ repo: 'o/r', facts, pr: pr({ mergeable: 'CONFLICTING' }), ...d, merge: { commit: base, conflicts } });
+  assert.ok(text.includes(`- Merge conflict: your worktree is mid-merge of \`origin/main\` at ${base}, stopped before the merge commit.`));
+  assert.ok(text.includes('## Merge conflicts\n'));
+  assert.ok(text.includes('"f.txt" (contents):\n\nline 2:\n\n> <<<<<<<\n> FEAT\n> =======\n> MAIN\n> >>>>>>>\n'));
+  assert.ok(text.includes('"g.txt" (modify/delete): no text hunk.'));
+  assert.ok(!text.includes('not shown'));
 });
 
 test('watch: a follow-up brief rechecks its own range and runs no review of the branch', () => {

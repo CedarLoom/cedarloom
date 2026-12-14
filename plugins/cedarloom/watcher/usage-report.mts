@@ -1,7 +1,7 @@
-// The usage report of `cedarloom usage`: each host's last usage reading that the watcher's host capacity check kept in
+// The usage report of `cedarloom usage`: each agent's last usage reading that the watcher's host capacity check kept in
 // usage-samples.json in its state folder, with the user config's usage lines, as one JSON document (account-usage.mts
 // usageReport). It reads these two files only, so it calls no usage reader and no network. Without a samples file it prints no
-// hosts; a corrupt one exits 1.
+// agents; a corrupt one exits 1.
 // Usage: node usage-report.mts
 import { readFileSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';

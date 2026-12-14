@@ -41,7 +41,7 @@ const HOUR = 3_600_000;
 
 const LOGS_USAGE = 'logs --json [--since <t>] [--level <level>] [-n <lines>]';
 const MEASURES_USAGE = 'measures [--json] [--since <t>] [--by day|week | --rows] [--repo <owner/repo>]... [--owner <owner>]...';
-const REPORT_USAGE = 'report [24h | 7d | 30d | all] [--since <period or date>] [--host <host>] [--project <name>] [--hash-projects] [--json]';
+const REPORT_USAGE = 'report [24h | 7d | 30d | all] [--since <period or date>] [--agent <agent>] [--project <name>] [--hash-projects] [--json]';
 export const USAGE = `usage: cedarloom <command>
 
   start [--debug]                  start the watcher, with --debug at log level debug
@@ -70,20 +70,22 @@ export const USAGE = `usage: cedarloom <command>
   merge on | off <owner/repo>      let the watcher merge there, or not
   update                           update the plugin in the plugin agent (pluginAgent) and this command, and restart a running watcher; its workers keep running
   config show [--json]             the config here, with the layer that set each model role, feature and setting and the instruction layers the rules hook adds
-  config compare                   each host's config against CedarLoom's suggestions, as JSON
+  config compare                   each agent's config against CedarLoom's suggestions, as JSON
+  config schema --json             the JSON Schema of every config key, with the scopes config set writes it in and its security or merging effect
   config set [--scope user|project|local] <key> <value>
                                    set a config key: a dotted path, a JSON value or text; null removes it. user (the default): the
                                    user config; project: the cedarloom.json of the repository whose top folder is here; local: the
                                    user config's repos entry of the repository whose origin is here
-  setup [<path>] [--yes] [--agents <list>]
+  setup [<path>] [--yes] [--agents <list>] [--plan <file>]
                                    set up CedarLoom for a repository (the current folder) and this machine: the user config keys it
                                    lacks (agents and model roles of the agents found, or of those --agents names of claude, codex,
                                    agy and opencode, the watch entry) and the labels the repository lacks; prints the plan, applies it
-                                   after one yes (--yes: without asking), then the warnings
+                                   after one yes (--yes: without asking), then the warnings; --plan also saves the plan in a file
+  setup --apply <file>             apply the plan setup --plan saved, without asking, only while a plan made now is the same
   lint [<path>] [--json]           check the agent instruction files of a repository (the current folder): skill, agent and command
                                    front matter, dead links, imports and paths, CLAUDE.md beside AGENTS.md, long files; exit 1 on an error
-  doctor [--json]                  check the plugin in the plugin agent (pluginAgent), gh, Claude Code, cswap, free disk, the user config, usage lines, rulesets, the watcher and each host's hooks; advise on installed skills
-  usage [--json]                   each host's accounts by number: 5-hour and 7-day use, their resets and the usage lines in
+  doctor [--json]                  check the plugin in the plugin agent (pluginAgent), gh, Claude Code, cswap, free disk, the user config, usage lines, rulesets, the watcher and each agent's hooks; advise on installed skills
+  usage [--json]                   each agent's accounts by number: 5-hour and 7-day use, their resets and the usage lines in
                                    force, from the watcher's last kept reading; reads local files only
   mishaps [--json]                 the mishap log by cause: Seen count, slug and status; --json adds kind, status date, Seen dates with their repositories, and rates
   todo [--json | --script <file>] [--refresh]
@@ -137,6 +139,7 @@ export type Command =
   | { name: 'ready'; issue: string }
   | { name: 'issue new'; repo: string; file: string }
   | { name: 'config show'; json: boolean }
+  | { name: 'config schema' }
   | { name: 'doctor'; json: boolean }
   | { name: 'usage'; json: boolean }
   | { name: 'mishaps'; json: boolean }
@@ -152,10 +155,10 @@ export type Command =
   | { name: 'pause' | 'resume'; repo: string }
   | { name: 'merge'; on: boolean; repo: string }
   | { name: 'config set'; scope: ConfigScope; key: string[]; value: unknown }
-  | { name: 'report'; since: string; host?: string; project?: string; hashProjects: boolean; json: boolean }
+  | { name: 'report'; since: string; agent?: string; project?: string; hashProjects: boolean; json: boolean }
   | { name: 'lint'; path: string; json: boolean }
   | { name: 'bench run'; suite?: string; k?: number; split?: string; compare?: string }
-  | { name: 'setup'; path: string; yes: boolean; agents?: string[] }
+  | { name: 'setup'; path: string; yes: boolean; agents?: string[]; plan?: string; apply?: string }
   | { name: 'bench'; args: string[] }
   | { name: 'queue'; json: boolean } | { name: 'queue add' | 'queue move'; issue: string; position?: number } | { name: 'queue remove'; issue: string };
 
@@ -178,6 +181,7 @@ export function parse(argv: string[]): Command {
   if (first === 'config' && second === 'set') return configSet(argv.slice(2));
   if (first === 'bench') return bench(argv.slice(1));
   if (first === 'logs') return logsArgs(argv.slice(1));
+  if (first === 'setup') return setupArgs(argv.slice(1));
   if (first === 'todo') return todoArgs(argv.slice(1));
   const count = (n: number) => { if (argv.length !== n) throw new Usage(`${first}: wrong number of arguments`); };
   if (extra.length) throw new Usage('too many arguments');
@@ -256,20 +260,6 @@ export function parse(argv: string[]): Command {
       }
       return c;
     }
-    case 'setup': {
-      const c: Extract<Command, { name: 'setup' }> = { name: 'setup', path: process.cwd(), yes: false };
-      let path = false;
-      const rest = argv.slice(1);
-      while (rest.length) {
-        const arg = rest.shift() ?? '';
-        const agents = arg === '--agents' ? rest.shift()?.split(',') : undefined;
-        if (arg === '--yes' && !c.yes) c.yes = true;
-        else if (agents && !c.agents && agents.every((a) => (Object.values(AGENTS) as string[]).includes(a))) c.agents = agents;
-        else if (!path && arg && !arg.startsWith('-')) { c.path = resolve(arg); path = true; }
-        else throw new Usage('setup [<path>] [--yes] [--agents <claude,codex,agy,opencode>]');
-      }
-      return c;
-    }
     case '--help': case '-h': case 'help': return { name: 'help' };
     case '--version': case '-v': return { name: 'version' };
     case 'pause': case 'resume':
@@ -314,13 +304,37 @@ export function parse(argv: string[]): Command {
         count(2);
         return { name: 'config compare' };
       }
-      throw new Usage('config show | compare | set [--scope user|project|local] <key> <value>');
+      if (second === 'schema') {
+        if (argv.length !== 3 || third !== '--json') throw new Usage('config schema --json');
+        return { name: 'config schema' };
+      }
+      throw new Usage('config show | compare | schema --json | set [--scope user|project|local] <key> <value>');
     default:
       throw new Usage(first ? `unknown command: ${first}` : 'no command');
   }
 }
 
 // The logs arguments; the plugin's watcher script checks the --since and --level values.
+// setup's options, each at most once, in any order; --apply alone, since the plan file names the path and the agents.
+function setupArgs(argv: string[]): Command {
+  const c: Extract<Command, { name: 'setup' }> = { name: 'setup', path: process.cwd(), yes: false };
+  const usage = new Usage('setup [<path>] [--yes] [--agents <claude,codex,agy,opencode>] [--plan <file>] | setup --apply <file>');
+  let path = false;
+  const rest = [...argv];
+  while (rest.length) {
+    const arg = rest.shift() ?? '';
+    const value = ['--agents', '--plan', '--apply'].includes(arg) ? rest.shift() : undefined;
+    const agents = arg === '--agents' ? value?.split(',') : undefined;
+    if (arg === '--yes' && !c.yes) c.yes = true;
+    else if (agents && !c.agents && agents.every((a) => (Object.values(AGENTS) as string[]).includes(a))) c.agents = agents;
+    else if ((arg === '--plan' || arg === '--apply') && value && c[arg.slice(2) as 'plan' | 'apply'] === undefined) c[arg.slice(2) as 'plan' | 'apply'] = resolve(value);
+    else if (!path && arg && !arg.startsWith('-')) { c.path = resolve(arg); path = true; }
+    else throw usage;
+  }
+  if (c.apply !== undefined && (path || c.yes || c.agents || c.plan !== undefined)) throw usage;
+  return c;
+}
+
 function logsArgs(argv: string[]): Command {
   let follow = false, json = false, lines = '50';
   const args: string[] = [];
@@ -358,9 +372,9 @@ function report(args: string[]): Command {
     if (i === 0 && ['24h', '7d', '30d', 'all'].includes(arg)) c.since = arg;
     else if (arg === '--hash-projects') c.hashProjects = true;
     else if (arg === '--json' && !c.json) c.json = true;
-    else if (value && !value.startsWith('--') && (arg === '--since' || arg === '--host' || arg === '--project')) {
+    else if (value && !value.startsWith('--') && (arg === '--since' || arg === '--agent' || arg === '--project')) {
       if (arg === '--since') c.since = value;
-      else c[arg === '--host' ? 'host' : 'project'] = value;
+      else c[arg === '--agent' ? 'agent' : 'project'] = value;
       i++;
     } else throw new Usage(`report: not an argument here: ${arg}`);
   }
@@ -767,7 +781,14 @@ async function asked(question: string): Promise<boolean> {
 // The basic setup of a repository and this machine, by the plugin's setup scripts: the keys the user config lacks (agents and the model
 // roles agents.mts proposes as balanced, and with Claude Code, whose sessions the watcher starts, the repository's watch entry where
 // owner discovery misses it) and the labels the repository lacks. Prints one plan, applies it after one yes, then the warnings.
-async function setupCommand(c: Extract<Command, { name: 'setup' }>) {
+async function setupCommand(command: Extract<Command, { name: 'setup' }>) {
+  // --apply: the plan --plan saved, whose path and agents this plan takes.
+  let approved: { path: string; agents: string[] | null; items: unknown; labels: unknown } | undefined;
+  if (command.apply !== undefined) {
+    try { approved = JSON.parse(readFileSync(command.apply, 'utf8')) as typeof approved; } catch (e) { throw new Error(`${command.apply}: no plan of cedarloom setup --plan: ${(e as Error).message}`); }
+    if (!isObject(approved) || typeof approved.path !== 'string') throw new Error(`${command.apply}: no plan of cedarloom setup --plan`);
+  }
+  const c = approved ? { ...command, path: approved.path, ...(approved.agents ? { agents: approved.agents } : {}) } : command;
   // The repository's top folder, as --scope project needs it: the watch entry's path.
   if (!existsSync(join(c.path, '.git'))) throw new Error(`${c.path}: not the top folder of a git repository`);
   const here = run(process.execPath, [loaderPath(), c.path, '--json']);
@@ -822,9 +843,19 @@ async function setupCommand(c: Extract<Command, { name: 'setup' }>) {
   if (items.length) console.log([`user config ${userFile()}:`, ...items.map((i) => `  ${i.name === 'config set' ? `set ${i.key.join('.')} ${JSON.stringify(i.value)}` : `watch add ${repo} ${c.path}`}`)].join('\n'));
   if (labels.length) console.log([`labels to create in ${repo}:`, ...labels.map((l) => `  ${l}`)].join('\n'));
   if (steps.length) console.log(['your steps:', ...steps.map((s) => `  ${s}`)].join('\n'));
+  const plan = { path: c.path, agents: c.agents ?? null, items, labels };
+  if (c.plan !== undefined) {
+    writeFileSync(c.plan, `${JSON.stringify(plan, null, 2)}\n`);
+    console.log(`plan: ${c.plan}; cedarloom setup --apply ${c.plan} applies it while a new plan is the same`);
+  }
+  // The approved plan applies as it is, without a question, and only while a plan made now is the same: what changed since is the user's to approve.
+  const unchanged = approved && JSON.stringify([items, labels]) === JSON.stringify([approved.items, approved.labels]);
   if (!items.length && !labels.length) console.log('nothing to change');
-  else if (!c.yes && !process.stdin.isTTY) console.log('nothing applied: no terminal to ask; run it again with --yes to apply this plan');
-  else if (c.yes || (await asked('Apply this plan? [y/N] '))) {
+  else if (approved && !unchanged) {
+    console.error(`nothing applied: this plan differs from the plan in ${c.apply ?? ''}; approve this one and apply it`);
+    process.exitCode = 1;
+  } else if (!approved && !c.yes && !process.stdin.isTTY) console.log('nothing applied: no terminal to ask; run it again with --yes to apply this plan');
+  else if (approved || c.yes || (await asked('Apply this plan? [y/N] '))) {
     if (items.length) write(items, planned);
     if (labels.length) {
       const created = run(process.execPath, [script('labels.mjs'), 'create', repo, ...labels.map((l) => l.split('\t')[0] ?? '')]);
@@ -1281,8 +1312,8 @@ async function doctor(json: boolean) {
     if (usageOff) return [line('usage-lines', null, 'usage lines unused: usage.enabled is false in host.json')];
     // A plugin older than this command prints no usage lines.
     if (!isObject(resolved.usage?.lines)) return [line('usage-lines', false, `usage lines not read: the installed plugin's loader prints none; update it to ${VERSION}: cedarloom update`)];
-    return Promise.all(Object.entries(resolved.usage.lines).map(async ([host, l]) => (host === 'claude' && cswap ? usageLinesOfCswap(line)
-      : line(`usage-lines:${host}`, true, `${host} usage lines (5-hour/weekly) from ${l.layer === 'user' ? 'the user config' : 'the default'}: ${l.fiveHour}/${l.weekly}%`))));
+    return Promise.all(Object.entries(resolved.usage.lines).map(async ([agent, l]) => (agent === 'claude' && cswap ? usageLinesOfCswap(line)
+      : line(`usage-lines:${agent}`, true, `${agent} usage lines (5-hour/weekly) from ${l.layer === 'user' ? 'the user config' : 'the default'}: ${l.fiveHour}/${l.weekly}%`))));
   };
   const rulesetChecks = async (repos: string[]): Promise<Check[]> => {
     const counts = new Map<string, { answer: { isPrivate?: unknown; rulesets?: { totalCount?: unknown } | null } | undefined; error: string }>();
@@ -1297,17 +1328,17 @@ async function doctor(json: boolean) {
       return line(`ruleset:${repo}`, typeof count === 'number' && count > 0, `${repo}: ${typeof count !== 'number' ? `rulesets not read: ${error}` : count > 0 ? `rulesets: ${count}` : 'no ruleset: protect the default branch with one that requires the checks'}`);
     }));
   };
-  // Each host's hooks: registered and trusted as config compare reads them, and run once with planted input; the hosts at once.
+  // Each agent's hooks: registered and trusted as config compare reads them, and run once with planted input; the agents at once.
   const hooks = async (): Promise<Check[]> => {
     try {
       const { rows, folders } = await compare();
-      return await Promise.all((Object.entries(folders) as [HostName, string][]).map(async ([host, folder]) => {
-        const on = (key: string) => rows.find((r) => r.host === host && r.key === `features.${key}`)?.actual === true;
-        const off = rows.filter((r) => r.host === host && (r.key === 'enabled' || r.key === 'hooks') && r.state !== 'match').map((r) => `${r.key} ${JSON.stringify(r.actual)}: ${r.fix}`);
+      return await Promise.all((Object.entries(folders) as [AgentName, string][]).map(async ([agent, folder]) => {
+        const on = (key: string) => rows.find((r) => r.agent === agent && r.key === `features.${key}`)?.actual === true;
+        const off = rows.filter((r) => r.agent === agent && (r.key === 'enabled' || r.key === 'hooks') && r.state !== 'match').map((r) => `${r.key} ${JSON.stringify(r.actual)}: ${r.fix}`);
         let ran: string[];
-        try { ran = await hookRuns(host, folder, on('guard'), on('rules')); } catch (e) { return line(`hooks:${host}`, false, `${host} hooks not run: ${(e as Error).message}`); }
+        try { ran = await hookRuns(agent, folder, on('guard'), on('rules')); } catch (e) { return line(`hooks:${agent}`, false, `${agent} hooks not run: ${(e as Error).message}`); }
         const problems = [...off, ...ran];
-        return line(`hooks:${host}`, !problems.length, `${host} hooks: ${problems.join('; ') || `each ran${on('guard') ? ', the guard refused a planted merge' : ''}${on('rules') ? ', the startup added the working rules' : ''}`}`);
+        return line(`hooks:${agent}`, !problems.length, `${agent} hooks: ${problems.join('; ') || `each ran${on('guard') ? ', the guard refused a planted merge' : ''}${on('rules') ? ', the startup added the working rules' : ''}`}`);
       }));
     } catch (e) { return [line('hooks', false, `hooks not checked: ${(e as Error).message}`)]; }
   };
@@ -1367,7 +1398,7 @@ function memoryFindings(scan: Doc[] | string): Check[] {
   const projects = join(process.env['CLAUDE_CONFIG_DIR'] || join(homedir(), '.claude'), 'projects');
   // A folder whose sessions name more than one repository, as the home folder can, keeps its own name.
   const repos = new Map<string, Set<string>>();
-  for (const r of typeof scan === 'string' ? [] : scan) if (r['host'] === 'claude' && typeof r['repo'] === 'string') repos.set(String(r['project']), (repos.get(String(r['project'])) ?? new Set()).add(r['repo']));
+  for (const r of typeof scan === 'string' ? [] : scan) if (r['agent'] === 'claude' && typeof r['repo'] === 'string') repos.set(String(r['project']), (repos.get(String(r['project'])) ?? new Set()).add(r['repo']));
   return entries(projects).flatMap((folder): Check[] => {
     const file = join(projects, folder, 'memory', 'MEMORY.md');
     let bytes: Buffer;
@@ -1415,7 +1446,7 @@ function skillFindings(scan: Doc[] | string): Check[] {
     if (gone.length) advise(`skills:bloat:${id}`, `record bloat: ${id} has ${gone.length} records of project folders that are gone, under ${[...new Set(gone)].slice(0, 3).join(', ')} (${recordsFile})`);
   }
 
-  // The enabled plugins of each host, as [plugin id, install folder].
+  // The enabled plugins of each agent, as [plugin id, install folder].
   const enabled = Object.assign({}, ...[join(claudeDir, 'settings.json'), join(cwd, '.claude', 'settings.json'), join(cwd, '.claude', 'settings.local.json')].map((f) => (readJson(f) as { enabledPlugins?: Record<string, boolean> } | undefined)?.enabledPlugins ?? {})) as Record<string, boolean>;
   const claudePlugins = records.flatMap(([id, list]): [string, string][] => {
     const record = list.find((r) => r.installPath && (r.scope === 'user' || r.projectPath === cwd));
@@ -1429,15 +1460,15 @@ function skillFindings(scan: Doc[] | string): Check[] {
     const version = cache && keys['enabled'] !== 'false' ? newest(cache) : undefined;
     return cache && version ? [[`${id[1]}@${id[2]}`, join(cache, version)]] : [];
   });
-  const hosts: [string, [string, string][], string[]][] = [
+  const byAgent: [string, [string, string][], string[]][] = [
     ['Claude Code', claudePlugins, distinct([join(claudeDir, 'skills'), join(cwd, '.claude', 'skills')])],
     ['Codex', codexPlugins, distinct([join(agents, 'skills'), join(codex, 'skills'), join(cwd, '.agents', 'skills')])],
   ];
   // shortcut: matches skills by folder name only, not by front matter name or SKILL.md text; compare those if a copy goes unseen.
-  for (const [host, plugins, folders] of hosts) {
+  for (const [agent, plugins, folders] of byAgent) {
     for (const [id, root] of plugins) {
       for (const skill of entries(join(root, 'skills')).filter((f) => existsSync(join(root, 'skills', f, 'SKILL.md')))) {
-        for (const folder of folders.filter((f) => existsSync(join(f, skill, 'SKILL.md')))) advise(`skills:twice:${host}:${id}:${skill}`, `loaded twice: ${skill} in ${host}, by plugin ${id} (${join(root, 'skills', skill)}) and the folder ${join(folder, skill)}`);
+        for (const folder of folders.filter((f) => existsSync(join(f, skill, 'SKILL.md')))) advise(`skills:twice:${agent}:${id}:${skill}`, `loaded twice: ${skill} in ${agent}, by plugin ${id} (${join(root, 'skills', skill)}) and the folder ${join(folder, skill)}`);
       }
     }
   }
@@ -1460,7 +1491,7 @@ function skillFindings(scan: Doc[] | string): Check[] {
     found.push({ id: 'skills:unused', status: 'skipped', text: `use in ${UNUSED_DAYS} days unknown: ${scan}` });
     return found;
   }
-  // Uses per kind and name over every host; an MCP server counts by its tools, mcp__<server>__<tool>, where Claude Code writes each
+  // Uses per kind and name over every agent; an MCP server counts by its tools, mcp__<server>__<tool>, where Claude Code writes each
   // character of the server's name outside A-Za-z0-9_- as _.
   const counted = scan.filter((r) => Number(r['count']) > 0);
   const used = new Set(counted.map((r) => `${String(r['kind'])}\0${String(r['name'])}`));
@@ -1471,7 +1502,7 @@ function skillFindings(scan: Doc[] | string): Check[] {
   // Each item as its kind, the names a use may carry (the first one shown), its file and its listing entry. A skill counts by its
   // name front matter and, as a read of its SKILL.md stores it, its folder name.
   const items: [kind: string, names: string[], file: string, entry: string][] = [];
-  for (const [, plugins, folders] of hosts) {
+  for (const [, plugins, folders] of byAgent) {
     for (const folder of folders) {
       for (const skill of entries(folder)) {
         const file = join(folder, skill, 'SKILL.md');
@@ -1568,13 +1599,13 @@ const readListing = (file: string): unknown => {
 };
 
 // An installed item: its GitHub location as owner/repo/path and its Directory id, both null where it has none, and the installed
-// commit where its host records one.
-type Installed = { kind: 'skill' | 'plugin'; name: string; host?: string; source: string | null; id: string | null; commit: string | null };
+// commit where its agent records one.
+type Installed = { kind: 'skill' | 'plugin'; name: string; agent?: string; source: string | null; id: string | null; commit: string | null };
 
 // A plugin of a marketplace, located and identified as the Directory's collector does: by its GitHub location, unless that is the
 // marketplace's own or it has none, then by marketplace and name. Unlisted in its catalog or off GitHub, it has no id. A sha of the
 // marketplace's clone is the plugin's commit only where the plugin sits in the marketplace's repository.
-function pluginItem(host: string, plugin: string, marketSource: unknown, catalogFile: string | undefined, sha: unknown, shaOfMarket = false): Installed {
+function pluginItem(agent: string, plugin: string, marketSource: unknown, catalogFile: string | undefined, sha: unknown, shaOfMarket = false): Installed {
   const name = plugin.slice(0, plugin.lastIndexOf('@'));
   const marketRepo = githubRepo(marketSource);
   const listed = catalogFile ? (readListing(catalogFile) as { plugins?: unknown } | undefined)?.plugins : undefined;
@@ -1584,7 +1615,7 @@ function pluginItem(host: string, plugin: string, marketSource: unknown, catalog
   const location = repo && locationId(repo, path), own = marketRepo && locationId(marketRepo, '');
   const inMarket = typeof source === 'string' || (!!repo && repo.toLowerCase() === marketRepo?.toLowerCase());
   return {
-    kind: 'plugin', name: plugin, host, source: repo ? (path ? `${repo}/${path}` : repo) : null,
+    kind: 'plugin', name: plugin, agent, source: repo ? (path ? `${repo}/${path}` : repo) : null,
     id: source === undefined ? null : location && location !== own ? location : own ? `${own}._.${idSegment(name).toLowerCase()}` : null,
     commit: typeof sha === 'string' && SHA.test(sha) && (!shaOfMarket || inMarket) ? sha : null,
   };
@@ -1657,9 +1688,9 @@ async function directoryFindings(): Promise<Check[]> {
   } catch (e) {
     return [{ id: 'directory', status: 'skipped', text: printable(`Directory ratings not read: ${(e as Error).message}`) }];
   }
-  return Promise.all(items.map(async ({ kind, name, host, source, id, commit }): Promise<Check> => {
-    const check = `directory:${kind}:${host ? `${host.toLowerCase().replace(' ', '-')}:` : ''}${name}`;
-    const label = `Directory: ${name} (${kind}${host ? ` in ${host}` : ''}${source ? `, ${source}` : ''})`;
+  return Promise.all(items.map(async ({ kind, name, agent, source, id, commit }): Promise<Check> => {
+    const check = `directory:${kind}:${agent ? `${agent.toLowerCase().replace(' ', '-')}:` : ''}${name}`;
+    const label = `Directory: ${name} (${kind}${agent ? ` in ${agent}` : ''}${source ? `, ${source}` : ''})`;
     const entry = id && DIRECTORY_ID.test(id) ? listed.find((i) => i['kind'] === kind && i['id'] === id) : undefined;
     let rating: Rating | null = null;
     try {
@@ -1766,7 +1797,7 @@ const resolved = () => loaded(run(process.execPath, [loaderPath(), '--json'], { 
 // resolved, without waiting for the loader, so other reads run meanwhile.
 const resolving = async () => loaded(await started(process.execPath, [loaderPath(), '--json'], { cwd: tmpdir(), timeout: 60_000, killSignal: 'SIGKILL' }));
 // The config of each repository as the watcher reads it, the user config with the cedarloom.json text of its default branch (null
-// where it has none): one loader process for all of them, which reads each host's model list once. A repository whose config the
+// where it has none): one loader process for all of them, which reads each agent's model list once. A repository whose config the
 // loader refuses gets the refusal.
 async function configsOf(files: Map<string, string | null>): Promise<Map<string, Resolved | Error>> {
   const out = await started(process.execPath, [loaderPath(), '--repos'], { cwd: tmpdir(), timeout: 60_000, killSignal: 'SIGKILL', input: JSON.stringify(Object.fromEntries(files)) });
@@ -1844,7 +1875,11 @@ async function watchList(json: boolean) {
   const names = (await watchedRepos(cfg)).sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase()));
   const configs = await configsOf(await cedarloomFiles(names));
   const repos = names.map((repo) => ({ repo, paused: cfg.watch.paused.some((p) => same(p, repo)), merge: configIn(configs, repo).merge }));
-  if (json) return console.log(JSON.stringify({ repos }, null, 2));
+  if (json) {
+    // Where the watcher works in each, as its clones command names it.
+    const folders = await watcherAsync<Record<string, { clone: string; cloned: boolean }>>('clones', JSON.stringify(names));
+    return console.log(JSON.stringify({ repos: repos.map((r) => ({ ...r, ...folders[r.repo] })) }, null, 2));
+  }
   const width = Math.max(0, ...repos.map((r) => r.repo.length));
   for (const r of repos) console.log(`${r.repo.padEnd(width)}  merge ${r.merge ? 'on' : 'off'}${r.paused ? '  paused' : ''}`);
 }
@@ -2286,6 +2321,13 @@ const TODO_KINDS: Kind[] = [
     sensitive: async (t) => { const [repo, , pr] = await prOf(t); return (await comesBack(repo, pr)) ?? []; },
     page: async (t) => { const [repo, n] = await prOf(t); return prUrl(repo, n); },
   },
+  {
+    // A step the running watcher left to the owner (its note held for the owner), as a failed push-only run on a default branch, with
+    // the first page its line links.
+    id: 'owner', targets: async () => [...watcherNotes().values()].filter((n) => n.hold === 'owner').map((n) => n.key),
+    open: async (t) => { const n = watcherNotes().get(t.toLowerCase()); return n?.hold === 'owner' ? n.text : null; },
+    page: async (t) => /https:\/\/[^\s,]+/.exec(watcherNotes().get(t.toLowerCase())?.text ?? '')?.[0] ?? '',
+  },
 ];
 
 // Every kind and target reads at once; the steps keep the order of TODO_KINDS and of each kind's targets.
@@ -2361,13 +2403,14 @@ async function todo(c: Extract<Command, { name: 'todo' }>) {
 
 // A note of notes.json, which the watcher writes at its start and after each poll (log in the plugin's watcher/cedarloom.mts): the newest
 // line it logged of a key since it started, at any level, with its time, the text after the key and what it says is held (start: a
-// start; merges: the merges of a repository whose default branch is red, with its fix), else null. By key in lower case.
-type Note = { at: string; key: string; text: string; hold: 'start' | 'merges' | null };
+// start; merges: the merges of a repository whose default branch is red, with its fix; owner: a step it leaves to the owner, as a
+// failed push-only run), else null. By key in lower case.
+type Note = { at: string; key: string; text: string; hold: 'start' | 'merges' | 'owner' | null };
 function watcherNotes(): Map<string, Note> {
   const file = join(stateFolder(), 'notes.json');
   let notes: unknown = [];
   try { notes = JSON.parse(readFileSync(file, 'utf8')); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw new Error(`${file}: not read: ${(e as Error).message}`); }
-  const isNote = (n: unknown) => isObject(n) && typeof n['at'] === 'string' && typeof n['key'] === 'string' && typeof n['text'] === 'string' && [null, 'start', 'merges'].includes(n['hold'] as string | null);
+  const isNote = (n: unknown) => isObject(n) && typeof n['at'] === 'string' && typeof n['key'] === 'string' && typeof n['text'] === 'string' && [null, 'start', 'merges', 'owner'].includes(n['hold'] as string | null);
   if (!(Array.isArray(notes) && notes.every(isNote))) throw new Error(`${file}: not the watcher's notes; it writes them again after its next poll`);
   return new Map((notes as Note[]).map((n) => [n.key.toLowerCase(), n]));
 }
@@ -2487,7 +2530,7 @@ function overview(since: number) {
   // The notes that say a start or merges are held, the newest line of each key since the watcher's start; an issue a job works on is
   // no longer held.
   const taken = new Set(jobs.flatMap((j) => numbersOf(j).map((n) => `${j.repo}#${n}`.toLowerCase())));
-  const holds = [...notes.values()].filter((l) => l.hold !== null && !taken.has(l.key.toLowerCase()));
+  const holds = [...notes.values()].filter((l) => (l.hold === 'start' || l.hold === 'merges') && !taken.has(l.key.toLowerCase()));
   // A start order that cannot be read warns and leaves next empty, as GitHub does its parts.
   let order: StartRow[] = [];
   try { order = startOrder(); } catch (e) { warn((e as Error).message); }
@@ -2605,13 +2648,13 @@ function printOverview(o: Overview) {
   section('Next starts, the first 10 of the last poll', o.next, () => startTable(o.next));
 }
 
-type HostName = 'claude-code' | 'codex' | 'antigravity' | 'opencode';
-// A row of config compare: CedarLoom's suggested value of a host's key, the machine's, and for a difference the fix. missing: a
-// value is not set or not read (null), or the host is not installed.
-type Row = { host: HostName; key: string; suggested: unknown; actual: unknown; state: 'match' | 'differs' | 'missing'; fix?: string };
-const compared = (host: HostName, key: string, suggested: unknown, actual: unknown, fix: string): Row => {
+type AgentName = 'claude-code' | 'codex' | 'antigravity' | 'opencode';
+// A row of config compare: CedarLoom's suggested value of an agent's key, the machine's, and for a difference the fix. missing: a
+// value is not set or not read (null), or the agent is not installed.
+type Row = { agent: AgentName; key: string; suggested: unknown; actual: unknown; state: 'match' | 'differs' | 'missing'; fix?: string };
+const compared = (agent: AgentName, key: string, suggested: unknown, actual: unknown, fix: string): Row => {
   const state = suggested === null || actual === null ? 'missing' : JSON.stringify(suggested) === JSON.stringify(actual) ? 'match' : 'differs';
-  return { host, key, suggested, actual, state, ...(state === 'match' ? {} : { fix }) };
+  return { agent, key, suggested, actual, state, ...(state === 'match' ? {} : { fix }) };
 };
 
 // A source as owner/repo#branch where it is a GitHub repository, else its URL or path. GitHub names ignore case, so CedarLoom's
@@ -2643,33 +2686,33 @@ function tomlTables(text: string): Map<string, Record<string, string>> {
 const readJson = (file: string): unknown => { try { return JSON.parse(readFileSync(file, 'utf8')); } catch { return undefined; } };
 const versionText = (text: string) => versionOf(text)?.join('.') ?? null;
 
-// Each host's CedarLoom config beside the suggested one, read only: the plugin's version against the latest release, its source,
+// Each agent's CedarLoom config beside the suggested one, read only: the plugin's version against the latest release, its source,
 // whether it and its hooks are on, the features and each model role as the config loader resolves them for this folder. The release,
-// the Codex trust check and the loaders run at once; each installed host's rows wait for the reads they need.
-async function compare(): Promise<{ rows: Row[]; folders: Partial<Record<HostName, string>> }> {
+// the Codex trust check and the loaders run at once; each installed agent's rows wait for the reads they need.
+async function compare(): Promise<{ rows: Row[]; folders: Partial<Record<AgentName, string>> }> {
   const rows: Row[] = [];
-  const hostRows: Promise<Row[]>[] = [];
-  // Each installed host's plugin folder, in the order of the hosts below.
-  const folders: Partial<Record<HostName, string>> = {};
+  const agentRows: Promise<Row[]>[] = [];
+  // Each installed agent's plugin folder, in the order of the agents below.
+  const folders: Partial<Record<AgentName, string>> = {};
   const releasing = started('gh', ['release', 'view', '--repo', SOURCE.split('#')[0] ?? '', '--json', 'tagName', '--jq', '.tagName'], { timeout: 15_000, killSignal: 'SIGKILL' }).then((release) => {
     const latest = release.status === 0 ? versionText(release.stdout) : null;
     return { latest, versionFix: (fix: string) => (latest === null ? `latest release not read: ${release.stderr.split('\n')[0] || `no version in ${JSON.stringify(release.stdout.trim())}`}` : fix) };
   });
-  const absent = (host: HostName, fix: string) => rows.push({ host, key: 'installed', suggested: true, actual: false, state: 'missing', fix });
-  const installedHosts: HostName[] = [];
+  const absent = (agent: AgentName, fix: string) => rows.push({ agent, key: 'installed', suggested: true, actual: false, state: 'missing', fix });
+  const installedAgents: AgentName[] = [];
   const active = pluginAgent();
-  // The plugin agent's version fix is cedarloom update, which updates that host only.
+  // The plugin agent's version fix is cedarloom update, which updates that agent only.
   const updateFix = (agent: PluginAgent) => (agent === active ? 'cedarloom update' : PLUGIN_AGENTS[agent].update.map((a) => a.join(' ')).join(' && '));
 
   const claudeDir = process.env['CLAUDE_CONFIG_DIR'] || join(homedir(), '.claude');
   const own = claudeInstall();
   if (!own) absent('claude-code', PLUGIN_AGENTS.claude.install);
   else {
-    installedHosts.push('claude-code');
+    installedAgents.push('claude-code');
     folders['claude-code'] = own.folder;
     const settings = readJson(join(claudeDir, 'settings.json')) as { enabledPlugins?: Record<string, boolean>; disableAllHooks?: boolean } | undefined;
     const source = (readJson(join(dirname(installedList()), 'known_marketplaces.json')) as Record<string, { source?: { repo?: string; url?: string; path?: string; ref?: string } }> | undefined)?.[MARKETPLACE]?.source;
-    hostRows.push(releasing.then(({ latest, versionFix }) => [
+    agentRows.push(releasing.then(({ latest, versionFix }) => [
       compared('claude-code', 'installed', true, true, ''),
       compared('claude-code', 'version', latest, own.version, versionFix(updateFix('claude'))),
       compared('claude-code', 'source', SOURCE, sourceOf(source?.repo ?? source?.url ?? source?.path, source?.ref), `claude plugin marketplace remove ${MARKETPLACE} && claude plugin marketplace add ${SOURCE} && claude plugin install ${PLUGIN}@${MARKETPLACE}`),
@@ -2682,7 +2725,7 @@ async function compare(): Promise<{ rows: Row[]; folders: Partial<Record<HostNam
   const codexVersion = newest(cache);
   if (!codexVersion) absent('codex', PLUGIN_AGENTS.codex.install);
   else {
-    installedHosts.push('codex');
+    installedAgents.push('codex');
     folders.codex = join(cache, codexVersion);
     const configFile = join(codexHome(), 'config.toml');
     let tables = new Map<string, Record<string, string>>();
@@ -2693,7 +2736,7 @@ async function compare(): Promise<{ rows: Row[]; folders: Partial<Record<HostNam
     // The plugin's trust check, run from the plugin agent's install, whose watcher runs the session providers, else from Codex's; a reply of
     // another shape reads as not read.
     const checking = started(process.execPath, [join(installOf(active)?.folder ?? folders.codex, 'providers', 'agent', 'codex.mts')], { timeout: 30_000, killSignal: 'SIGKILL' });
-    hostRows.push(Promise.all([releasing, checking]).then(([{ latest, versionFix }, check]) => {
+    agentRows.push(Promise.all([releasing, checking]).then(([{ latest, versionFix }, check]) => {
       let trust: { trusted?: unknown; fix?: unknown } = {};
       try { trust = JSON.parse(check.stdout) ?? {}; } catch { /* not read */ }
       const read = (trust.trusted === null || typeof trust.trusted === 'boolean') && typeof trust.fix === 'string';
@@ -2712,9 +2755,9 @@ async function compare(): Promise<{ rows: Row[]; folders: Partial<Record<HostNam
   const agy = agyPlugin();
   if (!agy) absent('antigravity', AGY_INSTALL);
   else {
-    installedHosts.push('antigravity');
+    installedAgents.push('antigravity');
     if (typeof agy['path'] === 'string' && isAbsolute(agy['path'])) folders.antigravity = agy['path'];
-    hostRows.push(releasing.then(({ latest, versionFix }) => [
+    agentRows.push(releasing.then(({ latest, versionFix }) => [
       compared('antigravity', 'installed', true, true, ''),
       compared('antigravity', 'version', latest, typeof agy['version'] === 'string' ? agy['version'] : null, versionFix(updateFix('antigravity'))),
       compared('antigravity', 'enabled', true, typeof agy['enabled'] === 'boolean' ? agy['enabled'] : null, `agy plugin enable ${PLUGIN}`),
@@ -2737,20 +2780,20 @@ async function compare(): Promise<{ rows: Row[]; folders: Partial<Record<HostNam
   const openFolder = entryFolder(entries[at]);
   if (openFolder === undefined) absent('opencode', `git clone --branch stable https://github.com/${SOURCE.split('#')[0]}.git <folder>/cedarloom && node <folder>/cedarloom/plugins/${PLUGIN}/opencode/install.mts, then add "<folder>/cedarloom/plugins/${PLUGIN}" to plugins in ${openFile}`);
   else {
-    installedHosts.push('opencode');
+    installedAgents.push('opencode');
     folders.opencode = openFolder;
     const matches = (pattern: string) => pattern === '*' || pattern === PLUGIN || (pattern.endsWith('.*') && PLUGIN.startsWith(pattern.slice(0, -1)));
     let on = true;
     for (const e of entries.slice(at + 1)) if (typeof e === 'string' && entryFolder(e) === undefined && matches(e.replace(/^-/, ''))) on = !e.startsWith('-');
     const version = (readJson(join(openFolder, 'package.json')) as Doc)['version'];
-    hostRows.push(releasing.then(({ latest, versionFix }) => [
+    agentRows.push(releasing.then(({ latest, versionFix }) => [
       compared('opencode', 'installed', true, true, ''),
       compared('opencode', 'version', latest, typeof version === 'string' ? version : null, versionFix(`git -C ${quoted(openFolder)} pull && node ${quoted(join(openFolder, 'opencode', 'install.mts'))}`)),
       compared('opencode', 'enabled', true, on, `add "${PLUGIN}" after the last "-" entry that matches it in plugins in ${openFile}`),
     ]));
   }
 
-  // The folder of the plugin agent's install, else the first host's, whose config loader resolves the features and model roles.
+  // The folder of the plugin agent's install, else the first agent's, whose config loader resolves the features and model roles.
   const loader = folders[active === 'claude' ? 'claude-code' : active] ?? Object.values(folders)[0];
   const loaderFile = loader && join(loader, 'skills', 'workflow', 'config.mts');
   type Resolved = { files: Record<string, string>; grades: Record<string, Record<string, Doc>>; models: Record<'build' | 'light', Doc> & { review: Doc[] }; verifier: Doc; features: Record<string, boolean> };
@@ -2760,15 +2803,15 @@ async function compare(): Promise<{ rows: Row[]; folders: Partial<Record<HostNam
     return JSON.parse(out.stdout);
   };
   const empty = loaderFile && mkdtempSync(join(tmpdir(), 'cedarloom-'));
-  const [hosts, loaded] = await Promise.allSettled([
-    Promise.all(hostRows),
+  const [installs, loaded] = await Promise.allSettled([
+    Promise.all(agentRows),
     loaderFile && empty ? Promise.all([
       resolved(loaderFile, ['--repository', '-'], { cwd: empty, input: '{}', env: { ...process.env, XDG_CONFIG_HOME: empty } }).finally(() => rmSync(empty, { recursive: true, force: true })),
       resolved(loaderFile, [process.cwd()]),
     ]) : undefined,
   ]);
-  if (hosts.status === 'rejected') throw hosts.reason;
-  rows.push(...hosts.value.flat());
+  if (installs.status === 'rejected') throw installs.reason;
+  rows.push(...installs.value.flat());
   if (loaded.status === 'rejected') throw loaded.reason;
   if (!loaded.value) return { rows, folders };
   const [suggested, actual] = loaded.value;
@@ -2784,18 +2827,18 @@ async function compare(): Promise<{ rows: Row[]; folders: Partial<Record<HostNam
     if (repo !== undefined && setIn(repos?.[repo])) return `cedarloom config set --scope local features.${key} ${on}`;
     return `cedarloom config set features.${key} ${on}`;
   };
-  for (const host of installedHosts) {
-    for (const [key, on] of Object.entries(suggested.features)) rows.push(compared(host, `features.${key}`, on, actual.features[key] ?? null, featureFix(key, on)));
+  for (const agent of installedAgents) {
+    for (const [key, on] of Object.entries(suggested.features)) rows.push(compared(agent, `features.${key}`, on, actual.features[key] ?? null, featureFix(key, on)));
     // OpenCode's defaults hold no grade row and setup proposes no roles on it, so its roles have no suggestion to compare.
-    if (host === 'opencode') continue;
-    // A candidate's model and effort; a graded role's row on the host, else its first candidate there, else the host's default, as the
-    // loader's session line names build and light; for a graded reviewer, the row on the host, without the usage room pick.
+    if (agent === 'opencode') continue;
+    // A candidate's model and effort; a graded role's row on the agent, else its first candidate there, else the agent's default, as the
+    // loader's session line names build and light; for a graded reviewer, the row on the agent, without the usage room pick.
     const model = (c: Doc | undefined) => (c ? [c['model'], c['effort']].filter(Boolean).join(' ') : 'default');
-    const own = host === 'claude-code' ? 'claude' : host;
+    const own = agent === 'claude-code' ? 'claude' : agent;
     const pair = (r: Resolved, v: Doc) => model((typeof v['grade'] === 'string' ? r.grades[own]?.[v['grade']] : undefined) ?? (v['candidates'] as Doc[]).find((c) => c['agent'] === own));
-    // Each reviewer as its grade and row on the host, its candidate list in order, or a command by its text.
+    // Each reviewer as its grade and row on the agent, its candidate list in order, or a command by its text.
     const reviewers = (r: Resolved) => r.models.review.map((v) => (v['command'] !== undefined ? `command ${String(v['command'])}` : typeof v['grade'] === 'string' ? `${v['grade']} ${pair(r, v)}` : (v['candidates'] as Doc[]).map((c) => [c['agent'], c['model'], c['effort']].filter(Boolean).join(' ')).join(' or '))).join('; ');
-    const verifier = (r: Resolved) => (host === 'claude-code' ? model(r.verifier) : 'default');
+    const verifier = (r: Resolved) => (agent === 'claude-code' ? model(r.verifier) : 'default');
     // A default role differs only by the user config's row of its grade.
     const fix = (role: string, v: Doc | undefined) => {
       const layer = v?.['layer'];
@@ -2803,53 +2846,53 @@ async function compare(): Promise<{ rows: Row[]; folders: Partial<Record<HostNam
       if ((layer === 'default' || layer === undefined) && typeof v?.['grade'] === 'string') return `cedarloom config set grades.${own}.${v['grade']} null`;
       return `edit models.${role} in ${actual.files[String(layer)] ?? 'the layer cedarloom config show names'}`;
     };
-    for (const role of ['build', 'light'] as const) rows.push(compared(host, `models.${role}`, pair(suggested, suggested.models[role]), pair(actual, actual.models[role]), fix(role, actual.models[role])));
-    rows.push(compared(host, 'models.review', reviewers(suggested), reviewers(actual), fix('review', actual.models.review.find((r) => r['layer'] !== 'default') ?? actual.models.review[0])));
-    rows.push(compared(host, 'verifier', verifier(suggested), verifier(actual), 'follows models.review: its strongest Claude candidate'));
+    for (const role of ['build', 'light'] as const) rows.push(compared(agent, `models.${role}`, pair(suggested, suggested.models[role]), pair(actual, actual.models[role]), fix(role, actual.models[role])));
+    rows.push(compared(agent, 'models.review', reviewers(suggested), reviewers(actual), fix('review', actual.models.review.find((r) => r['layer'] !== 'default') ?? actual.models.review[0])));
+    rows.push(compared(agent, 'verifier', verifier(suggested), verifier(actual), 'follows models.review: its strongest Claude candidate'));
   }
-  const order: HostName[] = ['claude-code', 'codex', 'antigravity', 'opencode'];
-  return { rows: rows.sort((a, b) => order.indexOf(a.host) - order.indexOf(b.host)), folders };
+  const order: AgentName[] = ['claude-code', 'codex', 'antigravity', 'opencode'];
+  return { rows: rows.sort((a, b) => order.indexOf(a.agent) - order.indexOf(b.agent)), folders };
 }
 
 // The forbidden call doctor plants in the GitHub guard's input.
 const PLANTED = 'gh pr merge 1 --squash';
 type HookEntry = { matcher?: string; hooks?: HookEntry[]; command?: string; args?: string[] };
-// The hooks host runs at a session's startup and before its shell tool, as argvs from the plugin's hook file in folder, with the
+// The hooks agent runs at a session's startup and before its shell tool, as argvs from the plugin's hook file in folder, with the
 // folder each runs in and the shell tool's name.
-function hooksOf(host: HostName, folder: string): { event: string; argv: string[]; cwd: string; tool: string }[] {
+function hooksOf(agent: AgentName, folder: string): { event: string; argv: string[]; cwd: string; tool: string }[] {
   const program = (name: string) => (isAbsolute(name) ? name : onPath(name) ?? name);
-  if (host === 'opencode') {
+  if (agent === 'opencode') {
     const hooks = (readJson(join(folder, 'opencode', 'plugin.json')) as { hooks?: { SessionStart?: HookEntry[]; PreToolUse?: Record<string, HookEntry[]> } } | undefined)?.hooks;
     const of = (event: string, list: HookEntry[] = []) => list.map(({ args: [script = '', ...rest] = [] }) => ({ event, argv: [program('node'), join(folder, script), ...rest], cwd: process.cwd(), tool: 'shell' }));
     return [...of('SessionStart', hooks?.SessionStart), ...of('PreToolUse', hooks?.PreToolUse?.['shell'])];
   }
-  const [file, tool, cwd] = ({ 'claude-code': ['hooks/claude-code.json', 'Bash', process.cwd()], codex: ['hooks/codex.json', 'Bash', process.cwd()], antigravity: ['hooks.json', 'run_command', folder] } as const)[host];
+  const [file, tool, cwd] = ({ 'claude-code': ['hooks/claude-code.json', 'Bash', process.cwd()], codex: ['hooks/codex.json', 'Bash', process.cwd()], antigravity: ['hooks.json', 'run_command', folder] } as const)[agent];
   const doc = readJson(join(folder, file)) as { hooks?: Record<string, HookEntry[]>; cedarloom?: Record<string, HookEntry[]> } | undefined;
-  const events = host === 'antigravity' ? doc?.cedarloom : doc?.hooks;
+  const events = agent === 'antigravity' ? doc?.cedarloom : doc?.hooks;
   // An entry with args runs without a shell, as Claude Code runs it; a command line runs in the shell, which expands $PLUGIN_ROOT.
   const of = (event: string, name: string) => (events?.[event] ?? []).filter((g) => g.matcher === undefined || new RegExp(`^(?:${g.matcher})$`).test(name)).flatMap((g) => g.hooks ?? [g])
     .map((h) => ({ event, cwd, tool, argv: h.args ? [program(h.command ?? ''), ...h.args.map((a) => a.replaceAll('${CLAUDE_PLUGIN_ROOT}', folder))] : ['/bin/sh', '-c', h.command ?? ''] }));
   return [...of('SessionStart', 'startup'), ...of('PreToolUse', tool)];
 }
 
-// Runs each hook of hooksOf once with planted input, as host would, in a temporary state and plugin data folder, so no state is
+// Runs each hook of hooksOf once with planted input, as the agent would, in a temporary state and plugin data folder, so no state is
 // written. The problems found: no hook in the hook file, a hook that does not start, exits non-zero, prints output that is no JSON
 // object or warns that it failed (a stderr line that starts with "cedarloom: ", as a config it cannot load or the Antigravity
 // adapter's caught failure), the planted merge let through while the guard is on, and a startup without the working rules while
 // they are on. The hooks of one event run at once, as Claude Code runs them, the startup's before the shell tool's.
-async function hookRuns(host: HostName, folder: string, guard: boolean, rules: boolean): Promise<string[]> {
+async function hookRuns(agent: AgentName, folder: string, guard: boolean, rules: boolean): Promise<string[]> {
   const state = mkdtempSync(join(tmpdir(), 'cedarloom-hooks-'));
   try {
     const env = { ...process.env, XDG_STATE_HOME: state, CLAUDE_PLUGIN_DATA: state, CLAUDE_PLUGIN_ROOT: folder, PLUGIN_ROOT: folder };
     const problems: string[] = [];
     let refused = false, context = '';
-    const hooks = hooksOf(host, folder);
+    const hooks = hooksOf(agent, folder);
     if (!hooks.length) problems.push(`no hook read from the plugin's hook file in ${folder}`);
     const outs: ReturnType<typeof run>[] = [];
     for (const step of ['SessionStart', 'PreToolUse']) {
       await Promise.all(hooks.map(async ({ event, argv: [file = '', ...args], cwd, tool }, i) => {
         if (event !== step) return;
-        const input = host === 'antigravity'
+        const input = agent === 'antigravity'
           ? { hookEventName: event, cwd: process.cwd(), ...(event === 'PreToolUse' ? { toolCall: { name: tool, args: { CommandLine: PLANTED } } } : {}) }
           : { hook_event_name: event, session_id: 'cedarloom-doctor', cwd: process.cwd(), ...(event === 'PreToolUse' ? { tool_name: tool, tool_input: { command: PLANTED }, permission_mode: 'default' } : { source: 'startup' }) };
         outs[i] = await started(file, args, { cwd, env, input: JSON.stringify(input), timeout: 30_000, killSignal: 'SIGKILL' });
@@ -2889,7 +2932,7 @@ async function hookRuns(host: HostName, folder: string, guard: boolean, rules: b
 const REPORT_LIMITS: SpawnSyncOptions = { timeout: 1_440_000, killSignal: 'SIGKILL', stdio: ['ignore', 'inherit', 'pipe'] };
 // The usage table of scan.mts, or with --json the data report.mts prints, with its warnings; a refusal or timeout exits 1.
 function usageReport(c: Extract<Command, { name: 'report' }>) {
-  const args = [`--since=${c.since}`, ...(c.host === undefined ? [] : [`--host=${c.host}`]), ...(c.project === undefined ? [] : [`--project=${c.project}`]), ...(c.hashProjects ? ['--hash-projects'] : [])];
+  const args = [`--since=${c.since}`, ...(c.agent === undefined ? [] : [`--agent=${c.agent}`]), ...(c.project === undefined ? [] : [`--project=${c.project}`]), ...(c.hashProjects ? ['--hash-projects'] : [])];
   const script = c.json ? 'report.mts' : 'scan.mts';
   const out = run(process.execPath, [join(pluginFolder(), script), ...args], REPORT_LIMITS);
   if (out.status !== 0) throw new Error(out.stderr || `${script} failed`);
@@ -2897,17 +2940,17 @@ function usageReport(c: Extract<Command, { name: 'report' }>) {
 }
 
 type UsageWindow = { pct: number; resetsAt: string | null };
-type UsageDoc = { hosts: { host: string; readAt: string; accounts: { account: number; fiveHour: UsageWindow; sevenDay: UsageWindow; lines: { fiveHour: number; weekly: number; from: string } }[] }[] };
+type UsageDoc = { agents: { agent: string; readAt: string; accounts: { account: number; fiveHour: UsageWindow; sevenDay: UsageWindow; lines: { fiveHour: number; weekly: number; from: string } }[] }[] };
 // The plugin's watcher/usage-report.mts: its JSON, or one row per account.
 function usageCommand(json: boolean) {
   const out = run(process.execPath, [join(pluginFolder(), 'watcher', 'usage-report.mts')]);
   if (out.status !== 0) throw new Error(out.stderr || 'the usage report failed');
   if (json) return process.stdout.write(out.stdout);
-  const { hosts } = JSON.parse(out.stdout) as UsageDoc;
-  if (!hosts.length) return console.log('no usage reading kept yet: the watcher keeps one per host at its capacity check before a start');
+  const { agents } = JSON.parse(out.stdout) as UsageDoc;
+  if (!agents.length) return console.log('no usage reading kept yet: the watcher keeps one per agent at its capacity check before a start');
   const time = (iso: string | null) => (iso === null ? '-' : `${iso.slice(0, 16).replace('T', ' ')}Z`);
-  const rows = hosts.flatMap((h) => h.accounts.map((a) => [h.host, String(a.account), `${Math.round(a.fiveHour.pct)}%`, time(a.fiveHour.resetsAt), `${Math.round(a.sevenDay.pct)}%`, time(a.sevenDay.resetsAt), `${a.lines.fiveHour}/${a.lines.weekly}% ${a.lines.from}`, time(h.readAt)]));
-  console.log(table(['HOST', 'ACCOUNT', '5-HOUR', 'RESET', '7-DAY', 'RESET', 'LINES', 'READ'], rows, 6, [], 120));
+  const rows = agents.flatMap((h) => h.accounts.map((a) => [h.agent, String(a.account), `${Math.round(a.fiveHour.pct)}%`, time(a.fiveHour.resetsAt), `${Math.round(a.sevenDay.pct)}%`, time(a.sevenDay.resetsAt), `${a.lines.fiveHour}/${a.lines.weekly}% ${a.lines.from}`, time(h.readAt)]));
+  console.log(table(['AGENT', 'ACCOUNT', '5-HOUR', 'RESET', '7-DAY', 'RESET', 'LINES', 'READ'], rows, 6, [], 120));
 }
 
 async function main(c: Command) {
@@ -2986,6 +3029,11 @@ async function main(c: Command) {
     }
     case 'config show': {
       const out = run(process.execPath, [loaderPath(), process.cwd(), ...(c.json ? ['--json'] : [])], { stdio: 'inherit' });
+      process.exitCode = out.status;
+      return;
+    }
+    case 'config schema': {
+      const out = run(process.execPath, [loaderPath(), '--schema'], { stdio: 'inherit' });
       process.exitCode = out.status;
       return;
     }

@@ -3,17 +3,17 @@
     "SessionStart": [
       {
         "type": "command",
-        "command": "node ./hooks/antigravity.mts hooks/ask/ask.mts --host antigravity",
+        "command": "node ./hooks/antigravity.mts hooks/ask/ask.mts --agent antigravity",
         "timeout": 30
       },
       {
         "type": "command",
-        "command": "node ./hooks/antigravity.mts skills/workflow/config.mts . --hook --host antigravity",
+        "command": "node ./hooks/antigravity.mts skills/workflow/config.mts . --hook --agent antigravity",
         "timeout": 30
       },
       {
         "type": "command",
-        "command": "node ./hooks/antigravity.mts hooks/working-rules.mts --host antigravity",
+        "command": "node ./hooks/antigravity.mts hooks/working-rules.mts --agent antigravity",
         "timeout": 30
       },
       {
@@ -28,7 +28,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node ./hooks/antigravity.mts hooks/ask/ask.mts --host antigravity",
+            "command": "node ./hooks/antigravity.mts hooks/ask/ask.mts --agent antigravity",
             "timeout": 30
           }
         ]
@@ -38,7 +38,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node ./hooks/antigravity.mts hooks/github-guard/github-guard.mts --host antigravity",
+            "command": "node ./hooks/antigravity.mts hooks/github-guard/github-guard.mts --agent antigravity",
             "timeout": 30
           }
         ]

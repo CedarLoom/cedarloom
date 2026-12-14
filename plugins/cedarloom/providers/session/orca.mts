@@ -1,13 +1,13 @@
 // The Orca session provider for CedarLoom (docs/providers/orca.md): runs one Claude Code, Codex or Antigravity worker per job in a worktree that Orca creates, as a terminal agent.
-// Usage: node orca.mts start --repo <path> --branch <name> [--base <name>] --brief-file <path> --host <host> [--permission-mode <mode>] [--model <model>] [--effort <level>] [--plugins <JSON list>] | status <job> | nudge <job> | stop <job> | cleanup <job>
-// | continue <job> --host <host> [--permission-mode <mode>] [--model <model>] [--effort <level>] [--plugins <JSON list>] [--brief-file <path>]
+// Usage: node orca.mts start --repo <path> --branch <name> [--base <name>] [--merge <commit>] --brief-file <path> --agent <agent> [--permission-mode <mode>] [--model <model>] [--effort <level>] [--plugins <JSON list>] | status <job> | nudge <job> | stop <job> | cleanup <job>
+// | continue <job> --agent <agent> [--permission-mode <mode>] [--model <model>] [--effort <level>] [--plugins <JSON list>] [--brief-file <path>]
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { appendFileSync, closeSync, constants, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { agent, workerOf, type Worker } from '../agent/contract.mts';
-import { continuedBrief, git, jobContainers, NUDGE, pluginsOf, program, readBrief, readResult, removeContainers, RESULT, stateDir, workerEnv, workerSettings, type Result } from './plain.mts';
+import { continuedBrief, git, jobContainers, mergeArg, mergeInto, NUDGE, pluginsOf, program, readBrief, readResult, removeContainers, RESULT, stateDir, workerEnv, workerSettings, type Result } from './plain.mts';
 
 // nudged: nudge sent the worker its one nudge.
 type Job = { job: string; repo: string; worktreeId: string; worktree: string; paneKey: string; branch: string; stopped: boolean; nudged?: boolean };
@@ -153,9 +153,9 @@ function writeSettings(worktree: string, plugins: string[]) {
 // Starts the worker's agent in the job's worktree as an Orca terminal agent with the brief as its first prompt, and records its pane key in job.json before the prompt check, so stop reaches its terminal.
 // Every value goes in the --flag=value form, so a brief that starts with "-" is no option.
 function launch(job: Job, worker: Worker, brief: string) {
-  const { host, model, effort } = worker;
-  const { outcome, receipt, prompt } = orca<Launch>('agent', 'launch', `--worktree=id:${job.worktreeId}`, `--agent=${host}`,
-    ...(model === undefined ? [] : [`--model=${model}`]), ...(effort === undefined ? [] : [`--effort=${effort}`]), '--surface=terminal', `--prompt=${agent(host).prompt(brief)}`);
+  const { agent: name, model, effort } = worker;
+  const { outcome, receipt, prompt } = orca<Launch>('agent', 'launch', `--worktree=id:${job.worktreeId}`, `--agent=${name}`,
+    ...(model === undefined ? [] : [`--model=${model}`]), ...(effort === undefined ? [] : [`--effort=${effort}`]), '--surface=terminal', `--prompt=${agent(name).prompt(brief)}`);
   // A terminal, so that stop can close it; Orca may fall back from a chat, never to one.
   if (outcome?.kind !== 'terminal' || !outcome.paneKey) throw new Error(`Orca started no terminal agent: ${receipt?.detail ?? 'its reply has no outcome'}`);
   writeJob({ ...job, paneKey: outcome.paneKey });
@@ -163,21 +163,22 @@ function launch(job: Job, worker: Worker, brief: string) {
 }
 
 // The worker of start and continue: Orca's agent launch takes no permission flag and answers the workspace trust question only for agents it starts, so the worker runs in the mode of Orca's own setting; Orca starts Codex without --dangerously-bypass-hook-trust.
-function workerFrom(values: { host?: string | undefined; 'permission-mode'?: string | undefined; model?: string | undefined; effort?: string | undefined }) {
+function workerFrom(values: { agent?: string | undefined; 'permission-mode'?: string | undefined; model?: string | undefined; effort?: string | undefined }) {
   const worker = workerOf(values);
-  agent(worker.host).refuseUntrustedHooks?.();
+  agent(worker.agent).refuseUntrustedHooks?.();
   if (worker.mode !== undefined) console.error(`--permission-mode ${worker.mode} is ignored: Orca's agent permission setting applies`);
   return worker;
 }
 
-const WORKER_OPTIONS = ['host', 'permission-mode', 'model', 'effort', 'plugins', 'brief-file'];
+const WORKER_OPTIONS = ['agent', 'permission-mode', 'model', 'effort', 'plugins', 'brief-file'];
 const strings = (names: string[]) => Object.fromEntries(names.map((o) => [o, { type: 'string' as const }]));
 
 function start(argv: string[]) {
-  const { values } = parseArgs({ args: argv, options: strings(['repo', 'branch', 'base', ...WORKER_OPTIONS]), strict: true });
-  const { repo, branch, base, 'brief-file': briefFile } = values;
+  const { values } = parseArgs({ args: argv, options: strings(['repo', 'branch', 'base', 'merge', ...WORKER_OPTIONS]), strict: true });
+  const { repo, branch, base, merge, 'brief-file': briefFile } = values;
   if (!repo || !isAbsolute(repo)) throw new Error('usage: --repo must be an absolute path');
   if (!branch || !briefFile) throw new Error('usage: --branch and --brief-file are required');
+  mergeArg(merge);
   const worker = workerFrom(values);
   const plugins = pluginsOf(values['plugins']);
   // check-ref-format refuses a name that starts with "-", so no name below becomes an option.
@@ -190,8 +191,8 @@ function start(argv: string[]) {
   if (git(repo, 'config', '--get-all', 'remote.origin.url').split('\n').some((url) => HELPER.test(url))) throw new Error('remote.origin.url names a remote helper, which git runs as a command');
   // The explicit refspec updates the remote-tracking ref whatever fetch refspec the clone has, and never takes a tag of that name.
   git(repo, 'fetch', '--quiet', 'origin', `+refs/heads/${from}:refs/remotes/origin/${from}`);
-  // Read from the branch's commit, before Orca makes a worktree.
-  if (worker.host === 'codex') agent(worker.host).refuseBranchHooks({ commit: `refs/remotes/origin/${from}`, lsTree: (tree) => git(repo, 'ls-tree', '-z', tree) }, dirname(git(repo, 'rev-parse', '--path-format=absolute', '--git-common-dir')));
+  // Read from the branch's commit, and the one --merge merges in, before Orca makes a worktree.
+  if (worker.agent === 'codex') for (const commit of [`refs/remotes/origin/${from}`, ...(merge === undefined ? [] : [merge])]) agent(worker.agent).refuseBranchHooks({ commit, lsTree: (tree) => git(repo, 'ls-tree', '-z', tree) }, dirname(git(repo, 'rev-parse', '--path-format=absolute', '--git-common-dir')));
   // Orca works in a repository it knows: one it does not know is added first.
   try {
     orca('repo', 'show', `--repo=path:${repo}`);
@@ -215,7 +216,8 @@ function start(argv: string[]) {
     const record: Job = { job, repo, worktreeId: created.worktree.id, worktree: created.worktree.path, paneKey: '', branch, stopped: false };
     // Recorded before the launch, so a worktree whose removal fails keeps a job that stop and cleanup reach.
     writeJob(record);
-    if (worker.host === 'claude') writeSettings(record.worktree, plugins);
+    if (merge !== undefined) mergeInto(record.worktree, merge);
+    if (worker.agent === 'claude') writeSettings(record.worktree, plugins);
     launch(record, worker, brief);
   } catch (e) {
     // Undone here, as the caller gets no job id. Removing the worktree stops its terminals. A create whose reply was lost or refused may still have made one: it is found by its name.
@@ -231,7 +233,7 @@ function start(argv: string[]) {
   return { job, worktree: created.worktree.path, branch };
 }
 
-// A new run of an ended job, after its run stopped at its usage limit or its usage cap, on the host, model and effort given: a new agent in the job's Orca worktree, which stays where it is with the branch and uncommitted edits as they are.
+// A new run of an ended job, after its run stopped at its usage limit or its usage cap, on the agent, model and effort given: a new agent in the job's Orca worktree, which stays where it is with the branch and uncommitted edits as they are.
 // Its brief is the --brief-file's text, else the old job's copy with CONTINUE added (continuedBrief). An agent of the old job still open at its prompt closes first. The old job's folder goes once the new agent runs, so no later call reaches the worktree through it; one that cannot go stays, named in left.
 // A launch that fails closes each agent terminal it may have opened, also when Orca's reply was lost, and leaves the old job as it was but for that closed agent.
 function continueJob(id: string, argv: string[]) {
@@ -243,10 +245,10 @@ function continueJob(id: string, argv: string[]) {
   const worker = workerFrom(values);
   const plugins = pluginsOf(values['plugins']);
   const brief = continuedBrief(values['brief-file'], join(jobsDir(), id, 'brief.md'));
-  agent(worker.host).refuseBranchHooks(old.worktree, dirname(git(old.worktree, 'rev-parse', '--path-format=absolute', '--git-common-dir')));
+  agent(worker.agent).refuseBranchHooks(old.worktree, dirname(git(old.worktree, 'rev-parse', '--path-format=absolute', '--git-common-dir')));
   // A job of an earlier provider version may predate the settings' exclude line.
   excludeFiles(old.repo);
-  if (worker.host === 'claude') writeSettings(old.worktree, plugins);
+  if (worker.agent === 'claude') writeSettings(old.worktree, plugins);
   const open = workerTerminal(old);
   if (open?.agentIdentity) orca('terminal', 'close', `--terminal=${open.handle}`);
   // A result file the stopped run left (one stopped at its usage cap may have written it) would be read as the new run's. Only inside a .cedarloom folder: a link there must not send the removal elsewhere.

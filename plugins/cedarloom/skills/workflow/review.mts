@@ -1,7 +1,7 @@
-// Usage: node review.mts run <base> <brief file> [--host claude|codex|antigravity|opencode]
+// Usage: node review.mts run <base> <brief file> [--agent claude|codex|antigravity|opencode]
 // Run in the repository's checkout. Makes a new folder below the temp folder ($TMPDIR), writes the brief and then `git diff <base>...HEAD` to
 // review.txt there, and runs in it, in parallel, each configured reviewer that runs by a run line (config.mts . --json): a command, and a
-// candidate that pickReviewer() picks on the host (claude without --host) from another host. A reviewer it picks on the host itself, or
+// candidate that pickReviewer() picks on the agent (claude without --agent) from another agent. A reviewer it picks on the agent itself, or
 // none, is a review agent: the session runs it as a subagent, and this script names it. Prints the path of review.txt, then each
 // reviewer's name, its exit code, and its output and errors. Exit 1 when a reviewer exits non-zero or cannot start; exit 2 on a usage
 // error, a brief it cannot read, a refused config or a failed diff. The reviewers run in the call's process group: stopping the group
@@ -16,7 +16,7 @@ import { gitProgram, program } from '../../hooks/git-program.mts';
 import { AGENTS, type Agent } from '../../providers/agent/contract.mts';
 import { commandLabel, defaultModel, described, gitEnv, pickReviewer, Refused, resolveConfig, type Reviewer } from './config.mts';
 
-const USAGE = 'usage: node review.mts run <base> <brief file> [--host claude|codex|antigravity|opencode]';
+const USAGE = 'usage: node review.mts run <base> <brief file> [--agent claude|codex|antigravity|opencode]';
 
 // One reviewer to run: its name, its program's name and arguments, and whether review.txt is its stdin (a candidate) or not (a
 // command's run line, which reads the file itself).
@@ -24,7 +24,7 @@ type Run = { name: string; command: string; args: string[]; stdin: boolean };
 type Ran = { name: string; code: number | string; stdout: string; stderr: string };
 
 // Each reviewer as a run, or as the name of a review agent the session runs as a subagent.
-function plan(reviewers: Reviewer[], host: Agent, grades: Parameters<typeof pickReviewer>[2]): { runs: Run[]; agents: string[] } {
+function plan(reviewers: Reviewer[], agent: Agent, grades: Parameters<typeof pickReviewer>[2]): { runs: Run[]; agents: string[] } {
   const runs: Run[] = [];
   const agents: string[] = [];
   for (const r of reviewers) {
@@ -32,9 +32,9 @@ function plan(reviewers: Reviewer[], host: Agent, grades: Parameters<typeof pick
       runs.push({ name: commandLabel(r), command: 'sh', args: ['-c', r.run], stdin: false });
       continue;
     }
-    const c = pickReviewer(r, host, grades);
-    if (c?.run && c.agent !== host) runs.push({ name: described(c), command: c.run[0] as string, args: c.run.slice(1), stdin: true });
-    else agents.push(c ? described(c) : `review agent ${defaultModel(host)}`);
+    const c = pickReviewer(r, agent, grades);
+    if (c?.run && c.agent !== agent) runs.push({ name: described(c), command: c.run[0] as string, args: c.run.slice(1), stdin: true });
+    else agents.push(c ? described(c) : `review agent ${defaultModel(agent)}`);
   }
   return { runs, agents };
 }
@@ -58,11 +58,11 @@ function start(run: Run, folder: string): Promise<Ran> {
 }
 
 async function main(): Promise<number> {
-  const { values, positionals } = parseArgs({ allowPositionals: true, options: { host: { type: 'string', default: 'claude' } } });
+  const { values, positionals } = parseArgs({ allowPositionals: true, options: { agent: { type: 'string', default: 'claude' } } });
   const [command, base = '', brief = ''] = positionals;
-  const host = values.host as Agent;
+  const agent = values.agent as Agent;
   // A base that starts with - would be read as an option of git diff.
-  if (command !== 'run' || positionals.length !== 3 || !base || base.startsWith('-') || !AGENTS.includes(host)) throw new Refused(USAGE);
+  if (command !== 'run' || positionals.length !== 3 || !base || base.startsWith('-') || !AGENTS.includes(agent)) throw new Refused(USAGE);
   let text: string;
   try { text = readFileSync(brief, 'utf8'); } catch (e) { throw new Refused(`${brief}: ${(e as Error).message}`); }
   const git = gitProgram();
@@ -74,7 +74,7 @@ async function main(): Promise<number> {
     throw new Refused(`git diff ${base}...HEAD failed: ${String((e as { stderr?: unknown }).stderr || (e as Error).message).trim()}`);
   }
   const config = resolveConfig({ project: '.', listAgents: true });
-  const { runs, agents } = plan(config.models.review, host, config.grades);
+  const { runs, agents } = plan(config.models.review, agent, config.grades);
   // A new, empty folder below the temp folder, where the watcher counts a worker's reviewer sessions; it stays for them.
   const folder = mkdtempSync(join(tmpdir(), 'cedarloom-review-'));
   writeFileSync(join(folder, 'review.txt'), `${text.trimEnd()}\n\n${diff}`, { flag: 'wx' });

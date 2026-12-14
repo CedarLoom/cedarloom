@@ -54,7 +54,7 @@ export function parseCswap(text: string, cswapLines: CswapLines): Account[] {
     const own = a['threshold'];
     if (own !== undefined && !line(own)) throw Object.assign(new Error(`cswap printed account ${String(a['number'])} with a threshold outside 1 to 100`), { lines: true });
     const fiveHour = own ?? cswapLines.threshold;
-    const account: Account = { host: 'claude', id: String(a['number']), active: a['active'], disabled: a['disabled'] === true, status: a['usageStatus'], age: typeof age === 'number' && Number.isFinite(age) && age >= 0 ? age : Infinity, five: window(usage['fiveHour']), seven: window(usage['sevenDay']), models, lines: { fiveHour, weekly: cswapLines.weeklyThreshold ?? fiveHour } };
+    const account: Account = { agent: 'claude', id: String(a['number']), active: a['active'], disabled: a['disabled'] === true, status: a['usageStatus'], age: typeof age === 'number' && Number.isFinite(age) && age >= 0 ? age : Infinity, five: window(usage['fiveHour']), seven: window(usage['sevenDay']), models, lines: { fiveHour, weekly: cswapLines.weeklyThreshold ?? fiveHour } };
     if (account.status === 'ok' && (!account.five || !account.seven)) throw new Error(`cswap printed account ${account.id} as ok without its 5-hour and 7-day windows`);
     return account;
   });
@@ -90,7 +90,7 @@ export function parseClaudeUsage(answer: unknown): Account {
     models[model.toLowerCase()] = { five: null, seven: window(l, 'percent') };
   }
   const five = window(limits['five_hour'], 'utilization'), seven = window(limits['seven_day'], 'utilization');
-  return { host: 'claude', id: 'signed-in', active: true, disabled: false, status: five && seven ? 'ok' : 'no_data', age: 0, five, seven, models };
+  return { agent: 'claude', id: 'signed-in', active: true, disabled: false, status: five && seven ? 'ok' : 'no_data', age: 0, five, seven, models };
 }
 
 // A Claude Code session that reads only the user's settings, runs no hook, MCP server or model turn and keeps no transcript answers
@@ -107,7 +107,7 @@ async function readUsage(): Promise<AgentUsage> {
   const cswap = program('cswap');
   if (cswap) {
     // cswap's lines are the owner's: while they are unreadable, Claude's starts wait rather than run on other lines.
-    const held = (e: unknown): AgentUsage => ({ host: 'claude', reader: 'cswap', state: 'unknown', why: `its lines unreadable: ${failed(e, 'cswap')}`, hold: true });
+    const held = (e: unknown): AgentUsage => ({ agent: 'claude', reader: 'cswap', state: 'unknown', why: `its lines unreadable: ${failed(e, 'cswap')}`, hold: true });
     const [config, list] = await Promise.allSettled([call(cswap, ['config', 'list', '--json']), call(cswap, ['list', '--json'])]);
     let cswapLines: CswapLines;
     try {
@@ -116,7 +116,7 @@ async function readUsage(): Promise<AgentUsage> {
     } catch (e) { return held(e); }
     try {
       if (list.status === 'rejected') throw list.reason;
-      return { host: 'claude', reader: 'cswap', state: 'read', accounts: parseCswap(list.value, cswapLines) };
+      return { agent: 'claude', reader: 'cswap', state: 'read', accounts: parseCswap(list.value, cswapLines) };
     } catch (e) { return (e as { lines?: boolean }).lines ? held(e) : unknown('claude', 'cswap', failed(e, 'cswap')); }
   }
   const file = program('claude');

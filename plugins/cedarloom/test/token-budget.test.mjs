@@ -100,7 +100,7 @@ test('token-budget: a link into .git or to an ignored file is not measured', () 
   assert.equal(files['docs/agents/second.md'].tokens, 20);
 });
 
-test('token-budget: a skill is unlisted only when no host lists it', () => {
+test('token-budget: a skill is unlisted only when no agent lists it', () => {
   const root = repo();
   const { files } = measure(root, loadConfig(root));
   assert.equal(files['plugins/p/skills/claude-hidden/SKILL.md'].listed, 10);

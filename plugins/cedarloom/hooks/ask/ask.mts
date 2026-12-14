@@ -1,7 +1,7 @@
-// Usage, as a hook command: node ask.mts [--host claude|codex|antigravity|opencode]
+// Usage, as a hook command: node ask.mts [--agent claude|codex|antigravity|opencode]
 // The question tool's switch for three hooks: SessionStart starts the session in the mode setting and says the state while away or alone, and here on a resume, compaction or fork,
 // UserPromptExpansion sets it for the away command, PreToolUse refuses while away or where nobody answers.
-// On another host than Claude Code, the state is the mode and the machine-wide file of Claude Code's marketplace install: no file per
+// On an agent other than Claude Code, the state is the mode and the machine-wide file of Claude Code's marketplace install: no file per
 // process, and no entrypoint that tells an unattended run apart.
 import { type Dirent, mkdirSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -14,12 +14,12 @@ import { awayEnd, configMode, configSettings, machineBy, machineEnd, machineFile
 // Off while the feature away is off: no state, no refusal.
 if (!configSettings().features.away) process.exit(0);
 
-const { host } = parseArgs({ options: { host: { type: 'string', default: 'claude' } } }).values;
-if (!['claude', 'codex', 'antigravity', 'opencode'].includes(host)) throw new Error(`--host ${host}: must be claude, codex, antigravity or opencode`);
-if (host !== 'claude') process.env['CLAUDE_PLUGIN_DATA'] ||= join(process.env['CLAUDE_CONFIG_DIR'] || join(homedir(), '.claude'), 'plugins', 'data', 'cedarloom-cedarloom');
+const { agent } = parseArgs({ options: { agent: { type: 'string', default: 'claude' } } }).values;
+if (!['claude', 'codex', 'antigravity', 'opencode'].includes(agent)) throw new Error(`--agent ${agent}: must be claude, codex, antigravity or opencode`);
+if (agent !== 'claude') process.env['CLAUDE_PLUGIN_DATA'] ||= join(process.env['CLAUDE_CONFIG_DIR'] || join(homedir(), '.claude'), 'plugins', 'data', 'cedarloom-cedarloom');
 const dir = windowDir();
 // An inherited CLAUDE_PID, or this process's parent, could name a Claude Code process's file.
-const file = host === 'claude' ? windowFile() : null;
+const file = agent === 'claude' ? windowFile() : null;
 const machine = machineFile();
 
 // The hook input fields this hook reads; JSON.parse gives them unchecked.
@@ -30,7 +30,7 @@ const ATTENDED = new Set<string | undefined>(['default', 'acceptEdits', 'plan', 
 // Claude Code sets it before hooks run and keeps a host's own name. Python Agent SDK: sdk-py over any value. TypeScript SDK: sdk-ts
 // only where unset. claude -p: sdk-cli only where unset or cli, so a child of an IDE or orchestrator keeps the parent's value.
 function unattendedEntrypoint() {
-  if (host !== 'claude') return null;
+  if (agent !== 'claude') return null;
   const entrypoint = process.env['CLAUDE_CODE_ENTRYPOINT'];
   if (!entrypoint) return 'CLAUDE_CODE_ENTRYPOINT is unset, which no Claude Code session leaves';
   if (/^sdk-/i.test(entrypoint)) return 'the session runs headless or under an Agent SDK (CLAUDE_CODE_ENTRYPOINT starts with sdk-)';
@@ -104,7 +104,7 @@ if (input === null || typeof input !== 'object' || Array.isArray(input)) {
   const mode = configMode();
   // A new process or a resumed conversation starts in the mode. A quit process's file goes too, unless it holds an away and is
   // younger than STALE: a live session in another process id namespace keeps it.
-  if (host === 'claude' && (input.source === 'startup' || input.source === 'resume')) {
+  if (agent === 'claude' && (input.source === 'startup' || input.source === 'resume')) {
     if (dir) {
       rmSync(file!, { force: true });
       let entries: Dirent[] = [];
@@ -151,10 +151,10 @@ if (input === null || typeof input !== 'object' || Array.isArray(input)) {
     // A command expands alike when typed, piped to claude -p or sent as a stream-json message, and no field of this input tells
     // them apart. So off changes nothing where the input shows an unattended session. A session a host types prompts into, such as
     // a worker's, reads as attended.
-    // On another host the mode away is the only sign of a run nobody watches, so off there changes nothing.
-    const refused = unattended(input) ?? (host !== 'claude' && startsAway(configMode()) ? 'the mode setting is away, which on this host marks a run nobody watches' : null);
+    // On another agent the mode away is the only sign of a run nobody watches, so off there changes nothing.
+    const refused = unattended(input) ?? (agent !== 'claude' && startsAway(configMode()) ? 'the mode setting is away, which on this agent marks a run nobody watches' : null);
     if (refused) {
-      say(event, { additionalContext: `The away command's off changed nothing: ${refused}.${host === 'claude' ? ' Typed into an interactive terminal session, it ends the away.' : ''} ${refusal(input, now)}` });
+      say(event, { additionalContext: `The away command's off changed nothing: ${refused}.${agent === 'claude' ? ' Typed into an interactive terminal session, it ends the away.' : ''} ${refusal(input, now)}` });
     } else {
       // An attended off ends the away of every session, and the away the mode started this one in.
       rmSync(machine, { force: true });

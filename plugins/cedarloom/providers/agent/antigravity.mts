@@ -28,7 +28,7 @@ export function parseAgyUsage(usageText: string, modelsText: string): Account {
     for (const { slug, name } of slugs) if (listed.includes(name) || listed.includes(name.replace(/\s*\([^)]*\)$/, ''))) models[slug] = windows;
   }
   if (!Object.keys(models).length) throw new Error('agy usage matched no model of agy models');
-  return { host: 'antigravity', id: 'signed-in', active: true, disabled: false, status: 'ok', age: 0, five: null, seven: null, models };
+  return { agent: 'antigravity', id: 'signed-in', active: true, disabled: false, status: 'ok', age: 0, five: null, seven: null, models };
 }
 
 async function readUsage(): Promise<AgentUsage> {

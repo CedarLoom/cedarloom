@@ -31,7 +31,7 @@ const REVIEW_AGENT = 'claude-code/agents/review.md';
 // The severity of a failure by its source: a failed job lost its work, an owner's reply to a review corrected it, a rubric score below
 // passing flagged it. A cause takes the highest severity of its failures.
 const SEVERITY = { job: 3, review: 2, score: 1 } as const;
-// The job outcomes that count as failed: the job ended without its work, not by the owner's stop, a host's refusal, a usage limit or a question.
+// The job outcomes that count as failed: the job ended without its work, not by the owner's stop, an agent's refusal, a usage limit or a question.
 const FAILED = ['failed', 'timed out', 'stalled', 'capped'];
 // A cause qualifies when seen in this many runs; at most this many proposals open.
 const MIN_RUNS = 2;
@@ -103,7 +103,7 @@ function failures(from: string, until: string, gh: (...args: string[]) => string
       run: r.repo ? taskOf(r.repo, r.issue, r.pr, `${r.repo} ${chainOf.get(r.job) ?? r.job}`) : `session ${r.sessions[0]}`, source: 'score', repo: r.repo, pr: r.pr, scorer: r.scorer, label: r.label, reason: r.reason,
     })),
     ...ended.filter((e) => e.outcome !== null && FAILED.includes(e.outcome) && inWindow(e.at)).map((e): Failure => ({
-      run: taskOf(e.repo, e.issue, e.pr, `${e.repo} ${e.first ?? e.job}`), source: 'job', repo: e.repo, pr: e.pr, issue: e.issue, job: e.job, kind: e.kind, outcome: e.outcome, host: e.host, sessions: e.sessions,
+      run: taskOf(e.repo, e.issue, e.pr, `${e.repo} ${e.first ?? e.job}`), source: 'job', repo: e.repo, pr: e.pr, issue: e.issue, job: e.job, kind: e.kind, outcome: e.outcome, agent: e.agent, sessions: e.sessions,
     })),
     ...closed.flatMap((e) => feedback(texts(gh, e.repo, e.pr!), self).map((f): Failure => ({ run: taskOf(e.repo, e.issue, e.pr, ''), source: 'review', repo: e.repo, pr: e.pr, surface: REVIEW_AGENT, ...f }))),
   ];

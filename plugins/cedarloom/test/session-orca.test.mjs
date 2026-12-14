@@ -42,7 +42,7 @@ function setup() {
     return state;
   };
   writeFileSync(join(root, 'brief.md'), '- a brief that starts with a dash\n');
-  const started = provider('start', '--host', 'claude', '--repo', repo, '--base', 'main', '--branch', 'feat/12-x', '--brief-file', join(root, 'brief.md'), '--plugins', '["extra@market"]');
+  const started = provider('start', '--agent', 'claude', '--repo', repo, '--base', 'main', '--branch', 'feat/12-x', '--brief-file', join(root, 'brief.md'), '--plugins', '["extra@market"]');
   assert.equal(started.code, 0);
   provider.env = env;
   return { git, provider, orca, repo, root, ...started.out };
@@ -140,7 +140,7 @@ test('orca provider: cleanup refuses a live worker, unpushed work and command-ru
   assert.match(refused.stderr, /core\.sshcommand/);
   assert.equal(existsSync(worktree), true);
   git(repo, 'config', '--unset', 'core.sshCommand');
-  // So does one that lets a fetch, with its credential, reach a host it does not verify.
+  // So does one that lets a fetch, with its credential, reach an agent it does not verify.
   git(repo, 'config', 'http.sslVerify', 'false');
   const unverified = spawnSync(process.execPath, [SCRIPT, 'cleanup', job], { env: provider.env, encoding: 'utf8' });
   assert.equal(unverified.status, 2);
@@ -165,7 +165,7 @@ test('orca provider: start adds a repository Orca does not know, skips repositor
   // The job's branch is untrusted: its orca.yaml setup scripts would run on the host.
   assert.ok(orca().log.find((a) => a[0] === 'worktree' && a[1] === 'create').includes('--setup=skip'));
 
-  const args = [SCRIPT, 'start', '--host', 'claude', '--repo', repo, '--base', 'main', '--branch', 'feat/y', '--brief-file', join(root, 'brief.md'), '--permission-mode', 'plan'];
+  const args = [SCRIPT, 'start', '--agent', 'claude', '--repo', repo, '--base', 'main', '--branch', 'feat/y', '--brief-file', join(root, 'brief.md'), '--permission-mode', 'plan'];
   assert.equal(spawnSync(process.execPath, args, { env: provider.env }).status, 2);
 
   // fetch takes the first origin URL, which can name a remote helper that git runs as a command.
@@ -188,7 +188,7 @@ test('orca provider: continue refuses a live worker, then starts a new agent in 
   const prompts = () => orca().log.filter((a) => a[0] === 'agent' && a[1] === 'launch').map((a) => a.find((arg) => arg.startsWith('--prompt=')));
 
   orca({ agents: [agent('working')] });
-  const refused = spawnSync(process.execPath, [SCRIPT, 'continue', job, '--host', 'claude'], { env: provider.env, encoding: 'utf8' });
+  const refused = spawnSync(process.execPath, [SCRIPT, 'continue', job, '--agent', 'claude'], { env: provider.env, encoding: 'utf8' });
   assert.equal(refused.status, 2);
   assert.match(refused.stderr, /the worker is running; stop it first/);
 
@@ -197,7 +197,7 @@ test('orca provider: continue refuses a live worker, then starts a new agent in 
   // A result the capped run wrote is not the new run's.
   mkdirSync(join(worktree, '.cedarloom'));
   writeFileSync(join(worktree, '.cedarloom/result.json'), '{"summary":"old"}');
-  const next = provider('continue', job, '--host', 'claude');
+  const next = provider('continue', job, '--agent', 'claude');
   assert.equal(next.code, 0);
   assert.notEqual(next.out.job, job);
   assert.equal(next.out.worktree, worktree);
@@ -209,6 +209,6 @@ test('orca provider: continue refuses a live worker, then starts a new agent in 
   // The watcher's follow-up of a capped run brings its own brief.
   provider('stop', next.out.job);
   writeFileSync(join(root, 'follow-up.md'), 'the follow-up\n');
-  assert.equal(provider('continue', next.out.job, '--host', 'claude', '--brief-file', join(root, 'follow-up.md')).code, 0);
+  assert.equal(provider('continue', next.out.job, '--agent', 'claude', '--brief-file', join(root, 'follow-up.md')).code, 0);
   assert.equal(prompts().at(-1), '--prompt=the follow-up\n');
 });

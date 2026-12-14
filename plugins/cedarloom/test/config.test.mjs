@@ -182,7 +182,7 @@ test('config: reviewers: the user list replaces the default in its order, repo l
 function picked(review, room) {
   const { models, grades } = resolveConfig(setup({ user: { agents: ['claude', 'codex', 'antigravity'], models: { review } } }));
   const window = (pct) => ({ pct, resetsAt: null });
-  const read = (hosts) => hosts.map((host) => ({ host, reader: 'test', state: 'read', accounts: [{ host, id: host, active: true, disabled: false, status: 'ok', age: 0, five: window(100 - room[host]), seven: window(0), models: {} }] }));
+  const read = (agents) => agents.map((agent) => ({ agent, reader: 'test', state: 'read', accounts: [{ agent, id: agent, active: true, disabled: false, status: 'ok', age: 0, five: window(100 - room[agent]), seven: window(0), models: {} }] }));
   const { agent, model } = pickReviewer(models.review[0], 'claude', grades, read);
   return `${agent} ${model}`;
 }
@@ -190,9 +190,9 @@ function picked(review, room) {
 test('config: config facts pick a graded review by the usage reading given, and leave the pick open where it lacks an agent', () => {
   const config = resolveConfig(setup({ user: { agents: ['claude', 'codex'], models: { review: 'frontier' } } }));
   const window = (pct) => ({ pct, resetsAt: null });
-  const reading = (host, room) => ({ host, reader: 'test', state: 'read', accounts: [{ host, id: host, active: true, disabled: false, status: 'ok', age: 0, five: window(100 - room), seven: window(0), models: {} }] });
-  assert.match(configFacts(config, 'claude', { state: 'on', hosts: [reading('claude', 40), reading('codex', 60)] }), /reviewers codex gpt-6\.2-sol high \(/);
-  for (const usage of [{ state: 'on', hosts: [reading('claude', 40)] }, { state: 'off', why: 'usage.enabled is false' }]) {
+  const reading = (agent, room) => ({ agent, reader: 'test', state: 'read', accounts: [{ agent, id: agent, active: true, disabled: false, status: 'ok', age: 0, five: window(100 - room), seven: window(0), models: {} }] });
+  assert.match(configFacts(config, 'claude', { state: 'on', agents: [reading('claude', 40), reading('codex', 60)] }), /reviewers codex gpt-6\.2-sol high \(/);
+  for (const usage of [{ state: 'on', agents: [reading('claude', 40)] }, { state: 'off', why: 'usage.enabled is false' }]) {
     assert.match(configFacts(config, 'claude', usage), /reviewers frontier: claude opus high or codex gpt-6\.2-sol high, picked by usage room at review time \(/);
   }
 });
@@ -686,13 +686,13 @@ test('config: the hook names each role\'s grade row or first candidate on its ag
         light: 'standard',
         review: [[candidate('antigravity', 'gemini-x-high'), candidate('codex', 'gpt-x', 'medium'), candidate('claude', 'opus', 'high')]],
       },
-      // A grade's row on the session's host, though the grades run on Claude alone here.
+      // A grade's row on the session's agent, though the grades run on Claude alone here.
       grades: { codex: { standard: { model: 'gpt-y', effort: 'xhigh' } }, antigravity: { standard: { model: 'gemini-y-medium' } } },
     },
   });
   // No agy or codex on the PATH: their lists cannot be read.
-  const line = (host) => {
-    const run = spawnSync(process.execPath, [script, at.project, '--hook', '--host', host], { encoding: 'utf8', env: { ...process.env, ...at.env, PATH: '' } });
+  const line = (agent) => {
+    const run = spawnSync(process.execPath, [script, at.project, '--hook', '--agent', agent], { encoding: 'utf8', env: { ...process.env, ...at.env, PATH: '' } });
     assert.equal(run.status, 0, run.stderr);
     return JSON.parse(run.stdout).hookSpecificOutput.additionalContext;
   };
@@ -700,8 +700,8 @@ test('config: the hook names each role\'s grade row or first candidate on its ag
   assert.match(line('antigravity'), /build gemini-x-high .*reviewers antigravity gemini-x-high .*light gemini-y-medium/);
   assert.match(line('opencode'), /build anthropic\/claude-x high .*verifier the OpenCode default model .*light the OpenCode default model/);
   assert.match(line('claude'), /build opus high .*reviewers codex gpt-x medium .*verifier opus high .*light sonnet medium/);
-  // Each host's session gets its own notes after the model line.
-  for (const [host, name] of [['claude', 'Claude Code'], ['codex', 'Codex'], ['antigravity', 'Antigravity'], ['opencode', 'OpenCode']]) assert.match(line(host), new RegExp(`\\n# Host notes: ${name}\\n`));
+  // Each agent's session gets its own notes after the model line.
+  for (const [agent, name] of [['claude', 'Claude Code'], ['codex', 'Codex'], ['antigravity', 'Antigravity'], ['opencode', 'OpenCode']]) assert.match(line(agent), new RegExp(`\\n# Agent notes: ${name}\\n`));
 });
 
 test('config: the hook leaves out a user config with an unknown key and warns, and the command still exits 1 on it', () => {
