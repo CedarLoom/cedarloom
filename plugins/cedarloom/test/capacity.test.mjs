@@ -13,7 +13,7 @@ const CONFIG = { maxWorkers: 'auto', reservePct: 10, usage: 'auto' };
 const LINES = { claude: { fiveHour: 90, weekly: 95 }, codex: { fiveHour: 90, weekly: 95 }, antigravity: { fiveHour: 90, weekly: 95 } };
 // A 10 GiB machine keeps a 1 GiB reserve; with a 1 GiB estimate, available memory of 2 GiB leaves room for one more worker.
 const machine = (fields = {}) => ({ available: 2 * GiB, total: 10 * GiB, pressure: 1, swapped: 100 * GiB, load: 1, cores: 8, diskFree: 50 * GiB, ...fields });
-const decide = ({ memory = {}, ...fields } = {}) => admit({ machine: machine(), memory: { estimate: GiB, pending: 0, lastSwapped: 100 * GiB, lastSwappedAt: -60_000, ...memory }, usage: OFF, burn: { b5: null, b7: null }, config: CONFIG, working: 1, others: 0, candidate: { host: 'claude', model: 'opus' }, lines: LINES, diskFloor: 20 * GiB, now: 0, ...fields });
+const decide = ({ memory = {}, ...fields } = {}) => admit({ machine: machine(), memory: { estimate: GiB, pending: 0, lastSwapped: 100 * GiB, lastSwappedAt: -60_000, ...memory }, usage: OFF, burn: { b5: null, b7: null }, config: CONFIG, working: 1, others: 0, candidate: { agent: 'claude', model: 'opus' }, lines: LINES, diskFloor: 20 * GiB, now: 0, ...fields });
 
 test('host capacity: little available memory starts fewer workers, plenty starts more up to the cores', () => {
   assert.equal(decide().limit, 2);
@@ -133,8 +133,8 @@ const folder = (files = {}) => {
 };
 // Ten sampled sessions of 1 GiB each: a measured estimate of 1 GiB.
 const SAMPLED = { swap: [], reserves: [], matched: [], samples: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((pid) => ({ pid, bytes: GiB, at: 1 })) };
-const OPUS = { host: 'claude', model: 'opus' };
-const check = (dir, read, working = 0, candidates = [OPUS]) => capacity({ folder: dir, working, byHost: { claude: working }, lines: LINES, diskFloor: GiB, candidates, jobs: ['job-1'] }, measure(dir, [...new Set(candidates.map((c) => c.host))], read));
+const OPUS = { agent: 'claude', model: 'opus' };
+const check = (dir, read, working = 0, candidates = [OPUS]) => capacity({ folder: dir, working, byHost: { claude: working }, lines: LINES, diskFloor: GiB, candidates, jobs: ['job-1'] }, measure(dir, [...new Set(candidates.map((c) => c.agent))], read));
 
 test('host capacity: an empty or corrupt memory samples file measures with the seed', () => {
   // Room for two 1 GiB workers is less than the 3 GiB seed needs; room for three is enough.
@@ -295,7 +295,7 @@ test('host capacity: cswap whose lines cannot be read holds Claude starts and na
   } finally { process.env.PATH = path; }
   assert.deepEqual(claude, { host: 'claude', reader: 'cswap', state: 'unknown', why: 'its lines unreadable: cswap failed', hold: true });
   assert.equal(threshold.hold, true);
-  const codex = { host: 'codex', model: 'gpt-x', effort: 'high' };
+  const codex = { agent: 'codex', model: 'gpt-x', effort: 'high' };
   const read = readings(claude, { host: 'codex', reader: 'codex-auth', state: 'read', accounts: [account('codex', '1', 10)] });
   const held = check(folder({ 'worker-memory.json': SAMPLED }), read, 0, [OPUS]);
   assert.deepEqual([held.fits, held.limitedBy], [false, 'usage-lines']);
@@ -304,7 +304,7 @@ test('host capacity: cswap whose lines cannot be read holds Claude starts and na
 });
 
 test('host capacity: an Antigravity account with room admits a Gemini candidate while every Claude account is at its line', () => {
-  const gemini = { host: 'antigravity', model: 'gemini-4-neon-high' };
+  const gemini = { agent: 'antigravity', model: 'gemini-4-neon-high' };
   const agy = { host: 'antigravity', id: 'signed-in', active: true, disabled: false, status: 'ok', age: 0, five: null, seven: null, models: { [gemini.model]: { five: window(20), seven: { pct: 30, resetsAt: null } } } };
   const read = readings({ host: 'claude', reader: 'cswap', state: 'read', accounts: [account('claude', '1', 90), account('claude', '2', 95, { active: false })] }, { host: 'antigravity', reader: 'agy usage', state: 'read', accounts: [agy] });
   const held = check(folder({ 'worker-memory.json': SAMPLED }), read, 0, [OPUS]);
@@ -314,7 +314,7 @@ test('host capacity: an Antigravity account with room admits a Gemini candidate 
 });
 
 test('host capacity: an opus candidate whose model window is full is skipped and the sonnet candidate below it starts', () => {
-  const sonnet = { host: 'claude', model: 'sonnet' };
+  const sonnet = { agent: 'claude', model: 'sonnet' };
   const models = { opus: { five: null, seven: { pct: 96, resetsAt: null } }, sonnet: { five: null, seven: { pct: 20, resetsAt: null } } };
   const read = readings({ host: 'claude', reader: 'cswap', state: 'read', accounts: [account('claude', '1', 10, { models })] });
   const picked = check(folder({ 'worker-memory.json': SAMPLED }), read, 0, [OPUS, sonnet]);
@@ -324,7 +324,7 @@ test('host capacity: an opus candidate whose model window is full is skipped and
 test('host capacity: each host\'s usage sample counts that host\'s workers', () => {
   const dir = folder({ 'worker-memory.json': SAMPLED });
   const read = readings({ host: 'claude', reader: 'cswap', state: 'read', accounts: [account('claude', '1', 10)] }, { host: 'codex', reader: 'codex', state: 'read', accounts: [account('codex', '1', 10)] });
-  const codex = { host: 'codex', model: 'gpt-x', effort: 'high' };
+  const codex = { agent: 'codex', model: 'gpt-x', effort: 'high' };
   capacity({ folder: dir, working: 3, byHost: { claude: 1, codex: 2 }, lines: LINES, diskFloor: GiB, candidates: [OPUS, codex], jobs: [] }, measure(dir, ['claude', 'codex'], read));
   const saved = JSON.parse(readFileSync(join(dir, 'usage-samples.json'), 'utf8'));
   assert.deepEqual([saved.claude.reading.working, saved.codex.reading.working], [1, 2]);

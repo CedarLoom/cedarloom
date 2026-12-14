@@ -27,7 +27,7 @@ import { LEVELS, type LogLevel } from '../../watcher/log.mts';
 import { HOST_OPEN, limitsOf, OWNER_ASK, ownerAskOf, PRIORITY, SHARED, type Limits, type OwnerAsk, type Priority, type Watch as Watched } from '../../watcher/order.mts';
 import { SIZES } from './text.mts';
 
-// A role's grade, weakest first: the grade table maps each to a model and effort per host.
+// A role's grade, weakest first: the grade table maps each to a model and effort per agent.
 export const GRADES = ['fast', 'standard', 'frontier'] as const;
 // The monitor's roles: judge (the rubric scorers of score.mts), improve (the kaizen skill's improvement step) and analyze (the watcher's
 // weekly analysis). Each spends this machine's usage, so only the user or local config sets one; an unset one runs as the light role of
@@ -44,9 +44,9 @@ const COMMAND = /^(?=.*\S)[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}]{1,1000}$/u;
 const PROGRAM = /^[A-Za-z0-9_][A-Za-z0-9._+-]{0,99}$/;
 // A build candidate's citation of the bench run that chose it for its size: one line of 1 to 200 characters.
 const BENCH = /^(?=.*\S)[^\p{Cc}\p{Cf}\p{Zl}\p{Zp}]{1,200}$/u;
-const HOST_NAMES = { claude: 'Claude', codex: 'Codex', antigravity: 'Antigravity', opencode: 'OpenCode' };
-// The model a role without a candidate on host runs there, as the model line and review.mts name it.
-export const defaultModel = (host: Agent) => `the ${HOST_NAMES[host]} default model`;
+const AGENT_NAMES = { claude: 'Claude', codex: 'Codex', antigravity: 'Antigravity', opencode: 'OpenCode' };
+// The model a role without a candidate on agent runs there, as the model line and review.mts name it.
+export const defaultModel = (agent: Agent) => `the ${AGENT_NAMES[agent]} default model`;
 const DEFAULTS = fileURLToPath(new URL('models.json', import.meta.url));
 const AGENT_RUN = fileURLToPath(new URL('../../providers/agent/run.mts', import.meta.url));
 // The settings a repo layer (local or project) may hold besides models, and those only the user config may hold.
@@ -54,10 +54,10 @@ const REPO_SETTINGS = ['features', 'mode', 'merge', 'sensitivePaths', 'trustedAu
 // workerPermissionMode, workers, session and terminalCommand are user-only: a project config must not raise what a worker may do or name a
 // command this machine runs; nor may it send this machine's notifications elsewhere (notify) or name the engine whose failure holds
 // its starts (containerEngine).
-// hosts and grades are user-only for the same reason: only the owner names a host other than Claude. pluginHost names the host whose
+// agents and grades are user-only for the same reason: only the owner names an agent other than Claude. pluginAgent names the agent whose
 // plugin install the cedarloom command runs on this machine. usage sets the accounts this machine's workers use up, and caps the usage
 // metrics that stop them. allowRemovals lets a session remove issues and their requirements without the owner's consent (the GitHub guard).
-const USER_ONLY = ['hosts', 'grades', 'pluginHost', 'usage', 'caps', 'maxWorkers', 'maxOpenPullRequests', 'workerPermissionMode', 'workers', 'session', 'terminalCommand', 'worktreesBesideClone', 'allowRemovals', 'scheduleHours', 'sessionHours', 'watch', 'notify', 'containerEngine'];
+const USER_ONLY = ['agents', 'grades', 'pluginAgent', 'usage', 'caps', 'maxWorkers', 'maxOpenPullRequests', 'workerPermissionMode', 'workers', 'session', 'terminalCommand', 'worktreesBesideClone', 'allowRemovals', 'scheduleHours', 'sessionHours', 'watch', 'notify', 'containerEngine'];
 // daysKept decides what this machine deletes, mode whether its sessions ask the user, and dispatchWorkflows which workflows the GitHub
 // guard lets a session dispatch: a project config, which any merged pull request can change, may set none of them. Of scoring, it
 // sets only scorers: sample decides how much of this machine's usage the judge spends. bench sets what a bench run spends, as
@@ -95,6 +95,8 @@ const MODES = ['here', 'away'];
 // ownerAsk at its top level takes only bypass, which overrides every repository's level (watch entries and project configs take the others).
 const USER_KEYS = ['$schema', 'models', 'monitor', 'repos', 'rules', 'ownerAsk', ...REPO_SETTINGS, ...USER_ONLY];
 const REPO_KEYS = ['models', ...REPO_SETTINGS];
+// The keys the user config refuses, each with the key to set instead; the loader never reads them.
+const REPLACED = { runtime: 'session', hosts: 'agents', pluginHost: 'pluginAgent' };
 // The project config holds only these keys; priority, ownerAsk and limits, its repository's watcher limits, only there, as the user
 // config's watch entry sets them on this machine. preGate, the commands gate.mts runs before the repository's own gate, only there too:
 // they run only where a session runs that gate, which is the repository's code already.
@@ -117,10 +119,10 @@ const LOG_LEVEL: LogLevel = 'info';
 const SCHEDULE_HOURS = 8;
 // The hours a pull request with cl:session and no worker on it stays unchanged before the watcher removes the label.
 const SESSION_HOURS = 2;
-// The hosts whose plugin install the cedarloom command runs (pluginHost), claude by default.
-const PLUGIN_HOSTS = ['claude', 'codex', 'antigravity'];
+// The agents whose plugin install the cedarloom command runs (pluginAgent), claude by default.
+const PLUGIN_AGENTS = ['claude', 'codex', 'antigravity'];
 // The used percent of an account's 5-hour and weekly windows at which the watcher starts no more workers on it, by default, for each
-// host with a usage reader (WORKERS of providers/agent/contract.mts).
+// agent with a usage reader (WORKERS of providers/agent/contract.mts).
 const USAGE_LINES = { fiveHour: 90, weekly: 95 };
 // The most workers maxWorkers may allow: HARD_MAX of watcher/capacity.mts.
 const MAX_WORKERS = 64;
@@ -151,17 +153,17 @@ const WORKFLOW_FILE = /^[A-Za-z0-9_][A-Za-z0-9._-]*\.ya?ml$/;
 const LABEL = /^(?![\s-])(?!.*\s$)(?!(?:cl:session|needs-owner)$)[^,\p{Cc}\p{Cf}\p{Zl}\p{Zp}]{1,50}$/iu;
 
 type ListRole = (typeof LIST_ROLES)[number];
-// A model on a host; an Antigravity candidate has no effort, its slug names it, and an OpenCode one's effort is an optional variant. run, on a reviewer's Codex candidate, is the command
+// A model on an agent; an Antigravity candidate has no effort, its slug names it, and an OpenCode one's effort is an optional variant. run, on a reviewer's Codex candidate, is the command
 // line that reads the brief and the diff on stdin and prints its findings.
-type Candidate = { host: Agent; model: string; effort?: string; run?: string[] };
+type Candidate = { agent: Agent; model: string; effort?: string; run?: string[] };
 type Size = (typeof SIZES)[number];
 // A build candidate for the issues of one size, with the bench run that chose it.
 type Sized = Candidate & { size: Size; bench: string };
 type Grade = (typeof GRADES)[number];
-// Per host, each grade's model and effort.
+// Per agent, each grade's model and effort.
 type Grades = Partial<Record<Agent, Record<Grade, { model: string; effort?: string }>>>;
 type Layer = 'default' | 'user' | 'local' | 'project';
-// A role named by a grade keeps it beside its candidates, one per host of the user config's hosts. from: light, on a monitor role no
+// A role named by a grade keeps it beside its candidates, one per agent of the user config's agents. from: light, on a monitor role no
 // layer sets, which runs as the light role. sized: build's candidates for one issue size each, kept out of candidates (buildFor).
 type Role = { grade?: Grade; candidates: Candidate[]; layer: Layer; from?: 'light'; sized?: Sized[] };
 // One reviewer as resolved: a grade or candidate list, or a command with its run line: a shell line that pipes review.txt of the
@@ -183,7 +185,7 @@ type Resolved = {
   ignored: string[];
   // The errors that leave one key out and keep the rest of its file: a features.improve, named by its file and path.
   errors: string[];
-  hosts: Agent[];
+  agents: Agent[];
   grades: Grades;
   models: Record<ListRole, Role> & { review: Reviewer[] };
   verifier: Candidate;
@@ -196,7 +198,7 @@ type Resolved = {
   dispatchWorkflows: string[];
   alerts: boolean;
   daysKept: number;
-  pluginHost: string;
+  pluginAgent: string;
   usage: { lines: Record<WorkerAgent, { fiveHour: number; weekly: number; layer: 'user' | 'default' }> };
   // The usage metrics whose caps stop a watcher's job (watcher/metrics.mts), each switched on or off, waits, the hours of waits
   // after which the watcher sets a job aside (false: never), and progress, whether a worker without progress stalls.
@@ -289,7 +291,7 @@ const isGrade = (v: unknown): v is Grade => GRADES.includes(v as Grade);
 const GRADE_RULE = `a grade (${GRADES.join(', ')})`;
 
 // The errors of a review role at path: a grade, or a non-empty list of reviewers, each a grade, a candidate list or { command }. A
-// project config adds Claude reviewers only, so a cloned repository neither runs a command nor sends code to a host the owner did not
+// project config adds Claude reviewers only, so a cloned repository neither runs a command nor sends code to an agent the owner did not
 // choose.
 function reviewErrors(value: unknown, path: string, inProject: boolean, ignored?: string[]): string[] {
   if (isGrade(value)) return [];
@@ -307,22 +309,22 @@ function reviewErrors(value: unknown, path: string, inProject: boolean, ignored?
   return found;
 }
 
-// The errors of one model on host at path: a candidate { host, model, effort }, or a grade table row without host.
-function modelOnHost(host: Agent, entry: Record<string, unknown>, at: string, row = false, ignored?: string[]): string[] {
-  const bad = unknownKeys(entry, at, [...(row ? [] : ['host']), 'model', ...(host === 'antigravity' ? [] : ['effort'])], ignored);
+// The errors of one model on agent at path: a candidate { agent, model, effort }, or a grade table row without agent.
+function modelOnAgent(agent: Agent, entry: Record<string, unknown>, at: string, row = false, ignored?: string[]): string[] {
+  const bad = unknownKeys(entry, at, [...(row ? [] : ['agent']), 'model', ...(agent === 'antigravity' ? [] : ['effort'])], ignored);
   if (bad.length) return bad;
   const { model, effort } = entry;
-  if (host === 'claude') return [
+  if (agent === 'claude') return [
     ...(MODELS.includes(model as string) ? [] : [`${at}.model: must be one of ${MODELS.join(', ')}`]),
     ...(EFFORTS.includes(effort as string) ? [] : [`${at}.effort: must be one of ${EFFORTS.join(', ')}`]),
   ];
-  if (host === 'opencode') return [
+  if (agent === 'opencode') return [
     ...(typeof model === 'string' && OPENCODE_MODEL.test(model) ? [] : [`${at}.model: must be provider/model of letters, digits, ., _, :, - and /`]),
     ...(effort === undefined || (typeof effort === 'string' && VENDOR_MODEL.test(effort) && !LOW.test(effort)) ? [] : [`${at}.effort: must be a variant name of letters, digits, ., _, : and -, not below medium`]),
   ];
   const found = typeof model === 'string' && VENDOR_MODEL.test(model) ? [] : [`${at}.model: must be a model name of letters, digits, ., _, : and -`];
-  if (host === 'antigravity' && typeof model === 'string' && LOW.test(model)) found.push(`${at}.model: names an effort below medium`);
-  if (host === 'codex' && !CODEX_EFFORTS.includes(effort as string)) found.push(`${at}.effort: must be one of ${CODEX_EFFORTS.join(', ')}`);
+  if (agent === 'antigravity' && typeof model === 'string' && LOW.test(model)) found.push(`${at}.model: names an effort below medium`);
+  if (agent === 'codex' && !CODEX_EFFORTS.includes(effort as string)) found.push(`${at}.effort: must be one of ${CODEX_EFFORTS.join(', ')}`);
   return found;
 }
 
@@ -335,30 +337,31 @@ function sizeErrors(size: unknown, bench: unknown, at: string): string[] {
   ];
 }
 
-// The errors of a candidate list at path: a non-empty list of { host, model, effort }, first one first. A project config names
-// Claude candidates only: another host's model names have no rank, and a cloned repository must not send code to a host the owner
+// The errors of a candidate list at path: a non-empty list of { agent, model, effort }, first one first. A project config names
+// Claude candidates only: another agent's model names have no rank, and a cloned repository must not send code to an agent the owner
 // did not choose. sized (build's list) also takes { size, bench } on a candidate for the issues of that size, the bench run that
 // chose it cited, and needs a candidate without size, which every other issue starts on.
 function candidateErrors(value: unknown, path: string, inProject: boolean, ignored?: string[], graded = true, sized = false): string[] {
-  if (!Array.isArray(value) || !value.length) return [`${path}: must be ${graded ? `${GRADE_RULE} or ` : ''}a non-empty list of candidates { host, model, effort }`];
+  if (!Array.isArray(value) || !value.length) return [`${path}: must be ${graded ? `${GRADE_RULE} or ` : ''}a non-empty list of candidates { agent, model, effort }`];
   const found: string[] = [];
   for (const [i, given] of value.entries()) {
     const at = `${path}[${i}]`;
     if (!isObject(given)) { found.push(`${at}: must be an object`); continue; }
-    // Another role's size or bench is an unknown key of its candidate (modelOnHost).
+    // Another role's size or bench is an unknown key of its candidate (modelOnAgent).
     const { size, bench, ...rest } = given;
     const entry = sized ? rest : given;
     if (sized) found.push(...sizeErrors(size, bench, at));
-    const host = entry['host'];
-    if (!AGENTS.includes(host as Agent)) { found.push(`${at}.host: must be one of ${AGENTS.join(', ')}`); continue; }
-    if (inProject && host !== 'claude') { found.push(`${at}.host: a project config names Claude candidates only, set it in the user or local config`); continue; }
-    found.push(...modelOnHost(host as Agent, entry, at, false, ignored));
+    if (Object.hasOwn(entry, 'host')) { found.push(`${at}.host: unknown key, set agent instead`); continue; }
+    const agent = entry['agent'];
+    if (!AGENTS.includes(agent as Agent)) { found.push(`${at}.agent: must be one of ${AGENTS.join(', ')}`); continue; }
+    if (inProject && agent !== 'claude') { found.push(`${at}.agent: a project config names Claude candidates only, set it in the user or local config`); continue; }
+    found.push(...modelOnAgent(agent as Agent, entry, at, false, ignored));
   }
   if (sized && value.every((c) => isObject(c) && c['size'] !== undefined)) found.push(`${path}: needs a candidate without size, which the issues of every other size start on`);
   return found;
 }
 
-// The errors of one models section at path, each "<path>...: <rule>"; inProject applies the project config's host rule, ignored
+// The errors of one models section at path, each "<path>...: <rule>"; inProject applies the project config's agent rule, ignored
 // takes its unknown keys (unknownKeys).
 function modelErrors(models: unknown, path: string, inProject = false, ignored?: string[]): string[] {
   const found = unknownKeys(models, path, [...ROLES], ignored);
@@ -369,36 +372,36 @@ function modelErrors(models: unknown, path: string, inProject = false, ignored?:
   return found;
 }
 
-// The errors of the user config's grade table at path: per host, per grade, the row { model, effort } that replaces the default's.
+// The errors of the user config's grade table at path: per agent, per grade, the row { model, effort } that replaces the default's.
 function gradeErrors(grades: unknown, path: string): string[] {
   const bad = unknownKeys(grades, path, [...AGENTS]);
   if (bad.length || !isObject(grades)) return bad;
-  return entries(grades).flatMap(([host, rows]) => {
-    const badRows = unknownKeys(rows, `${path}.${host}`, [...GRADES]);
+  return entries(grades).flatMap(([agent, rows]) => {
+    const badRows = unknownKeys(rows, `${path}.${agent}`, [...GRADES]);
     if (badRows.length || !isObject(rows)) return badRows;
     return entries(rows).flatMap(([grade, row]) => {
-      const at = `${path}.${host}.${grade}`;
+      const at = `${path}.${agent}.${grade}`;
       if (!isObject(row)) return [`${at}: must be an object { model, effort }`];
-      return modelOnHost(host as Agent, row, at, true);
+      return modelOnAgent(agent as Agent, row, at, true);
     });
   });
 }
 
-// The errors of the user config's hosts at path: the hosts a grade names, in order, each with a row of every grade in table.
-function hostsErrors(hosts: unknown, path: string, table: Grades): string[] {
-  if (!(Array.isArray(hosts) && hosts.every((h) => AGENTS.includes(h)) && new Set(hosts).size === hosts.length && hosts.includes('claude'))) return [`${path}: must be a list of hosts from ${AGENTS.join(', ')}, each once, claude among them`];
-  return (hosts as Agent[]).flatMap((host) => GRADES.filter((g) => !table[host]?.[g]).map((g) => `${path}: ${host} has no row for ${g}, set grades.${host}.${g}`));
+// The errors of the user config's agents at path: the agents a grade names, in order, each with a row of every grade in table.
+function agentsErrors(agents: unknown, path: string, table: Grades): string[] {
+  if (!(Array.isArray(agents) && agents.every((h) => AGENTS.includes(h)) && new Set(agents).size === agents.length && agents.includes('claude'))) return [`${path}: must be a list of agents from ${AGENTS.join(', ')}, each once, claude among them`];
+  return (agents as Agent[]).flatMap((agent) => GRADES.filter((g) => !table[agent]?.[g]).map((g) => `${path}: ${agent} has no row for ${g}, set grades.${agent}.${g}`));
 }
 
 // The grade table: the defaults', each row the user config sets replacing its own.
 function gradeTable(defaults: Grades, user: unknown): Grades {
   const table: Grades = structuredClone(defaults);
-  for (const [host, rows] of entries(isObject(user) ? user : {})) table[host as Agent] = { ...table[host as Agent], ...(rows as object) } as NonNullable<Grades[Agent]>;
+  for (const [agent, rows] of entries(isObject(user) ? user : {})) table[agent as Agent] = { ...table[agent as Agent], ...(rows as object) } as NonNullable<Grades[Agent]>;
   return table;
 }
 
-// The candidates a grade names: its row on each host, in the order of hosts.
-const graded = (grade: Grade, hosts: Agent[], table: Grades): Candidate[] => hosts.map((host) => ({ ...(table[host]?.[grade] as { model: string; effort?: string }), host }));
+// The candidates a grade names: its row on each agent, in the order of agents.
+const graded = (grade: Grade, agents: Agent[], table: Grades): Candidate[] => agents.map((agent) => ({ ...(table[agent]?.[grade] as { model: string; effort?: string }), agent }));
 
 // Each candidate of a checked models section at path, with its key path; a grade names none.
 function candidatesOf(models: unknown, path: string): [string, Candidate][] {
@@ -408,14 +411,14 @@ function candidatesOf(models: unknown, path: string): [string, Candidate][] {
   return lists.flatMap(([at, list]) => list.map((c, i) => [`${at}[${i}]`, c] as [string, Candidate]));
 }
 
-// The model names host lists, or undefined where the list cannot be read: its program is missing, or the call fails or times out.
+// The model names agent lists, or undefined where the list cannot be read: its program is missing, or the call fails or times out.
 // Claude Code and OpenCode have no list.
-export function listedModels(host: Agent, env: Env): string[] | undefined {
-  const provider = agent(host);
+export function listedModels(name: Agent, env: Env): string[] | undefined {
+  const provider = agent(name);
   const file = provider.models && program(provider.program, env['PATH'] ?? '');
   if (!file) return undefined;
   try {
-    return JSON.parse(execFileSync(process.execPath, [AGENT_RUN, 'models', host, file], { env, cwd: homedir(), encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 15_000, killSignal: 'SIGKILL', windowsHide: true }));
+    return JSON.parse(execFileSync(process.execPath, [AGENT_RUN, 'models', name, file], { env, cwd: homedir(), encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 15_000, killSignal: 'SIGKILL', windowsHide: true }));
   } catch {
     return undefined;
   }
@@ -475,7 +478,7 @@ function scheduleErrors(schedules: unknown, path: string, inProject: boolean, ig
       const badModels = candidateErrors(run['models'], `${at}.models`, false, undefined, false);
       found.push(...badModels);
       // The watcher starts a run on a Claude candidate.
-      if (!badModels.length && !(run['models'] as Candidate[]).some((c) => c.host === 'claude')) found.push(`${at}.models: must name a Claude candidate`);
+      if (!badModels.length && !(run['models'] as Candidate[]).some((c) => c.agent === 'claude')) found.push(`${at}.models: must name a Claude candidate`);
     }
     const triggers: [string, string, (v: unknown) => boolean, string][] = [
       ['time', 'at', (v) => typeof v === 'string' && AT.test(v), AT_RULE],
@@ -621,11 +624,11 @@ function watchEntryErrors(entry: unknown, path: string, allowed: string[]): stri
 // watch.repos keyed by owner/repo, and the watch.paused list.
 function userErrors(doc: unknown, defaults: Grades): string[] {
   if (!isObject(doc)) return ['must be a JSON object'];
-  const found = entries(doc).filter(([k]) => !USER_KEYS.includes(k)).map(([k]) => `${shown(k)}: unknown key, ${k === 'runtime' ? 'set session instead' : `expected one of ${USER_KEYS.join(', ')}`}`);
+  const found = entries(doc).filter(([k]) => !USER_KEYS.includes(k)).map(([k]) => `${shown(k)}: unknown key, ${Object.hasOwn(REPLACED, k) ? `set ${REPLACED[k as keyof typeof REPLACED]} instead` : `expected one of ${USER_KEYS.join(', ')}`}`);
   if (doc['models'] !== undefined) found.push(...modelErrors(doc['models'], 'models'));
   const badGrades = doc['grades'] === undefined ? [] : gradeErrors(doc['grades'], 'grades');
   found.push(...badGrades);
-  if (doc['hosts'] !== undefined && !badGrades.length) found.push(...hostsErrors(doc['hosts'], 'hosts', gradeTable(defaults, doc['grades'])));
+  if (doc['agents'] !== undefined && !badGrades.length) found.push(...agentsErrors(doc['agents'], 'agents', gradeTable(defaults, doc['grades'])));
   found.push(...settingErrors(doc, '', 'user'));
   if (doc['rules'] !== undefined) found.push(...rulesErrors(doc['rules']));
   const monitor = doc['monitor'];
@@ -634,19 +637,19 @@ function userErrors(doc: unknown, defaults: Grades): string[] {
     if (bad.length || !isObject(monitor)) found.push(...bad);
     else for (const key of Object.keys(MONITOR)) if (monitor[key] !== undefined && typeof monitor[key] !== 'boolean') found.push(`monitor.${key}: must be true or false`);
   }
-  if (doc['pluginHost'] !== undefined && !PLUGIN_HOSTS.includes(doc['pluginHost'] as string)) found.push(`pluginHost: must be one of ${PLUGIN_HOSTS.join(', ')}`);
+  if (doc['pluginAgent'] !== undefined && !PLUGIN_AGENTS.includes(doc['pluginAgent'] as string)) found.push(`pluginAgent: must be one of ${PLUGIN_AGENTS.join(', ')}`);
   const usage = doc['usage'];
   if (usage !== undefined) {
     const bad = unknownKeys(usage, 'usage', ['lines']);
     const lines = isObject(usage) ? usage['lines'] : undefined;
     if (bad.length || lines === undefined) found.push(...bad);
     else {
-      const badHosts = unknownKeys(lines, 'usage.lines', [...WORKERS]);
-      found.push(...badHosts);
-      for (const [host, entry] of badHosts.length ? [] : entries(lines as Record<string, unknown>)) {
-        const badLines = unknownKeys(entry, `usage.lines.${host}`, ['fiveHour', 'weekly']);
+      const badAgents = unknownKeys(lines, 'usage.lines', [...WORKERS]);
+      found.push(...badAgents);
+      for (const [agent, entry] of badAgents.length ? [] : entries(lines as Record<string, unknown>)) {
+        const badLines = unknownKeys(entry, `usage.lines.${agent}`, ['fiveHour', 'weekly']);
         found.push(...badLines);
-        if (!badLines.length) for (const [key, pct] of entries(entry as Record<string, unknown>)) if (!(typeof pct === 'number' && pct >= 1 && pct <= 100)) found.push(`usage.lines.${host}.${key}: must be a percent from 1 to 100`);
+        if (!badLines.length) for (const [key, pct] of entries(entry as Record<string, unknown>)) if (!(typeof pct === 'number' && pct >= 1 && pct <= 100)) found.push(`usage.lines.${agent}.${key}: must be a percent from 1 to 100`);
       }
     }
   }
@@ -856,8 +859,8 @@ export function usageRepo(folder: string): string | null | undefined {
   return USAGE_REPO.test(name) ? name.toLowerCase() : null;
 }
 
-// text: the --repository file's text, read already. lists: the hosts' model lists read already, which the lookup adds to.
-type Lookup = { project?: string | null; repository?: string | undefined; text?: string | undefined; repo?: string | undefined; env?: Env | undefined; skipUser?: boolean | undefined; skipProject?: boolean | undefined; listHosts?: boolean | undefined; lists?: Map<Agent, string[] | undefined> | undefined };
+// text: the --repository file's text, read already. lists: the agents' model lists read already, which the lookup adds to.
+type Lookup = { project?: string | null; repository?: string | undefined; text?: string | undefined; repo?: string | undefined; env?: Env | undefined; skipUser?: boolean | undefined; skipProject?: boolean | undefined; listAgents?: boolean | undefined; lists?: Map<Agent, string[] | undefined> | undefined };
 
 // The errors of the project config: user config keys it may not hold, the repo settings and models. The keys this plugin version
 // does not know, at any depth, go to ignored by their paths: a newer version's settings, which this one never reads, so they are
@@ -973,7 +976,7 @@ function instructionLayers(features: Features, env: Env): { name: string; file: 
 
 // The layers in order; a file that does not exist is left out, and so are the user config without env, the local section
 // without its repository or with skipUser, and the project config without project or repository, or with skipProject.
-function layers({ project, repository: given, text, repo, env, skipUser, skipProject, listHosts, lists = new Map() }: Lookup): Found[] {
+function layers({ project, repository: given, text, repo, env, skipUser, skipProject, listAgents, lists = new Map() }: Lookup): Found[] {
   const defaults = readJson(DEFAULTS) as { models: unknown; grades: Grades };
   const found: Found[] = [{ layer: 'default', path: DEFAULTS, at: 'models', models: defaults.models, settings: { grades: defaults.grades } }];
   const user = env && !skipUser ? userFile(env) : undefined;
@@ -1000,26 +1003,26 @@ function layers({ project, repository: given, text, repo, env, skipUser, skipPro
   // readProject has checked the project models already.
   const errors = found.flatMap(({ layer, path, at, models }) => (layer === 'project' ? [] : modelErrors(models, at).map((e) => `${path}: ${e}`)));
   if (errors.length) throw new Refused(errors.join('\n'));
-  // Only the user and local config name another host, so a model a host does not list is that file's error. The
-  // hooks that read only the features skip it (listHosts unset): they run on every tool call.
-  if (!listHosts) return found;
+  // Only the user and local config name another agent, so a model an agent does not list is that file's error. The
+  // hooks that read only the features skip it (listAgents unset): they run on every tool call.
+  if (!listAgents) return found;
   const unlisted: string[] = [];
   for (const { path, at, models } of found) {
     for (const [key, c] of candidatesOf(models, at)) {
-      if (c.host === 'claude') continue;
-      if (!lists.has(c.host)) lists.set(c.host, listedModels(c.host, env ?? {}));
-      if (lists.get(c.host)?.includes(c.model) === false) unlisted.push(`${path}: ${key}.model: ${HOST_NAMES[c.host]} lists no model ${c.model}`);
+      if (c.agent === 'claude') continue;
+      if (!lists.has(c.agent)) lists.set(c.agent, listedModels(c.agent, env ?? {}));
+      if (lists.get(c.agent)?.includes(c.model) === false) unlisted.push(`${path}: ${key}.model: ${AGENT_NAMES[c.agent]} lists no model ${c.model}`);
     }
   }
-  // The grade rows of the user config's other hosts.
+  // The grade rows of the user config's other agents.
   const userFound = found.find(({ layer }) => layer === 'user');
-  const { hosts, grades } = (userFound?.settings ?? {}) as { hosts?: Agent[]; grades?: unknown };
+  const { agents, grades } = (userFound?.settings ?? {}) as { agents?: Agent[]; grades?: unknown };
   const table = gradeTable(defaults.grades, grades);
-  for (const host of (hosts ?? []).filter((h) => h !== 'claude')) {
+  for (const agent of (agents ?? []).filter((h) => h !== 'claude')) {
     for (const grade of GRADES) {
-      const model = table[host]?.[grade]?.model ?? '';
-      if (!lists.has(host)) lists.set(host, listedModels(host, env ?? {}));
-      if (lists.get(host)?.includes(model) === false) unlisted.push(`${userFound?.path}: grades.${host}.${grade}.model: ${HOST_NAMES[host]} lists no model ${model}; set that row in the user config`);
+      const model = table[agent]?.[grade]?.model ?? '';
+      if (!lists.has(agent)) lists.set(agent, listedModels(agent, env ?? {}));
+      if (lists.get(agent)?.includes(model) === false) unlisted.push(`${userFound?.path}: grades.${agent}.${grade}.model: ${AGENT_NAMES[agent]} lists no model ${model}; set that row in the user config`);
     }
   }
   if (unlisted.length) throw new Refused(unlisted.join('\n'), 'user');
@@ -1027,22 +1030,22 @@ function layers({ project, repository: given, text, repo, env, skipUser, skipPro
 }
 
 export const rank = (c: { model: string; effort?: string }) => MODELS.indexOf(c.model) * EFFORTS.length + EFFORTS.indexOf(c.effort ?? '');
-const firstClaude = (list: Candidate[]) => list.find((c) => c.host === 'claude');
-export const described = (c: Candidate) => [c.host, c.model, c.effort].filter(Boolean).join(' ');
+const firstClaude = (list: Candidate[]) => list.find((c) => c.agent === 'claude');
+export const described = (c: Candidate) => [c.agent, c.model, c.effort].filter(Boolean).join(' ');
 // A command reviewer by its command line, cut at 100 characters: shown in full it would fill every session's context; its run line is in --json.
 export const commandLabel = (r: { command: string }) => `command \`${shown(r.command.length > 100 ? `${r.command.slice(0, 100)}...` : r.command)}\``;
 
-// The candidate a reviewer runs from a session on host: a candidate list's first one that runs there, on host or by its run line. A
-// grade runs its row on host or another host's row with a run line; that one takes the review when its usage room (read, only for
-// two or more and a usage reader on host) is more than the row's, the build role's order (routed()), or on equal room, as another
+// The candidate a reviewer runs from a session on agent: a candidate list's first one that runs there, on agent or by its run line. A
+// grade runs its row on agent or another agent's row with a run line; that one takes the review when its usage room (read, only for
+// two or more and a usage reader on agent) is more than the row's, the build role's order (routed()), or on equal room, as another
 // vendor than the session's builder.
-export function pickReviewer(r: Role, host: Agent, grades: Grades, read: (hosts: UsageCandidate['host'][]) => AgentUsage[] = readUsage): Candidate | undefined {
-  if (r.grade === undefined) return r.candidates.find((c) => c.host === host || c.run);
-  const row = grades[host]?.[r.grade];
-  const [first, ...others] = [...(row ? [candidate({ ...row, host })] : []), ...r.candidates.filter((c) => c.host !== host && c.run)];
-  if (!first || !others.length || !(WORKERS as string[]).includes(first.host)) return first;
+export function pickReviewer(r: Role, agent: Agent, grades: Grades, read: (agents: UsageCandidate['agent'][]) => AgentUsage[] = readUsage): Candidate | undefined {
+  if (r.grade === undefined) return r.candidates.find((c) => c.agent === agent || c.run);
+  const row = grades[agent]?.[r.grade];
+  const [first, ...others] = [...(row ? [candidate({ ...row, agent })] : []), ...r.candidates.filter((c) => c.agent !== agent && c.run)];
+  if (!first || !others.length || !(WORKERS as string[]).includes(first.agent)) return first;
   const runnable = [first, ...others] as UsageCandidate[];
-  const usage: Usage = { state: 'on', hosts: read([...new Set(runnable.map((c) => c.host))]) };
+  const usage: Usage = { state: 'on', hosts: read([...new Set(runnable.map((c) => c.agent))]) };
   const lead = routed(runnable, { graded: true, critical: false, usage, started: {} })[0] as Candidate;
   const base = roomOf(usage, first as UsageCandidate);
   return lead !== first || base === null ? lead : (others.find((c) => roomOf(usage, c as UsageCandidate) === base) ?? first);
@@ -1056,18 +1059,18 @@ export function buildFor<R extends { sized?: { size: string }[] }>(build: R, siz
 }
 
 // A checked candidate as resolved; a reviewer's candidate gets its agent's run line, where the agent has one.
-function candidate({ host, model, effort }: Candidate, reviews = false): Candidate {
-  const run = reviews ? agent(host).reviewRun?.(model, effort) : undefined;
-  return { host, model, ...(effort === undefined ? {} : { effort }), ...(run ? { run } : {}) };
+function candidate({ agent: name, model, effort }: Candidate, reviews = false): Candidate {
+  const run = reviews ? agent(name).reviewRun?.(model, effort) : undefined;
+  return { agent: name, model, ...(effort === undefined ? {} : { effort }), ...(run ? { run } : {}) };
 }
 
 // The same candidates or command, whether a grade or a list names them.
 const reviewerKey = (r: Reviewer) => JSON.stringify('command' in r ? r.command : r.candidates);
 const sameReviewer = (a: Reviewer, b: Reviewer) => ('command' in a) === ('command' in b) && reviewerKey(a) === reviewerKey(b);
 
-// { files, ignored, hosts, grades, models, verifier, features, monitor, mode, merge, sensitivePaths, trustedAuthors, dispatchWorkflows, alerts, daysKept, pluginHost, usage, caps, maxWorkers, maxOpenPullRequests, workerPermissionMode, workers, session, terminalCommand,
+// { files, ignored, agents, grades, models, verifier, features, monitor, mode, merge, sensitivePaths, trustedAuthors, dispatchWorkflows, alerts, daysKept, pluginAgent, usage, caps, maxWorkers, maxOpenPullRequests, workerPermissionMode, workers, session, terminalCommand,
 // containerEngine, worktreesBesideClone, allowRemovals, scheduleHours, sessionHours, resumeOnReply, readyIssues, priority, ownerAsk, schedules, scoring, bench, limits, watch }: build's, light's and each monitor role's { grade, candidates, layer }, each layer replacing the ones before it role by role, the project config's
-// list keeping the other hosts' candidates before it; a monitor role no layer sets is light's of the layers before the project config, marked from: light. A grade names its row of the grade table on each of the user config's hosts,
+// list keeping the other agents' candidates before it; a monitor role no layer sets is light's of the layers before the project config, marked from: light. A grade names its row of the grade table on each of the user config's agents,
 // in their order (claude alone by default); the user config's grades replace the default rows one by one. A repo
 // layer (local or project) may raise a role above the layers before it, never lower it: each of its Claude candidates, a grade's by its row, ranks at least
 // the first Claude candidate before it, as a cloned repository must not weaken a check or a worker, nor a project config what the
@@ -1083,15 +1086,15 @@ const sameReviewer = (a: Reviewer, b: Reviewer) => ('command' in a) === ('comman
 // local config set. Each feature, mode, daysKept and each field of scoring and bench come from the last
 // layer that sets them; monitor comes from the user config alone. priority: the project config's, which only lowers the watch entry's (order.mts priorityOf), else null. ownerAsk: bypass where the user config sets it, else the level of the repository repo names, its watch entry's
 // made stricter by the project config's (order.mts ownerAskOf), else null. ignored: the project config's keys this version does not know, each by its path (projectErrors). errors: see Resolved.
-export function resolveConfig({ project = '.', repository, text, repo, env = process.env, skipUser, skipProject, listHosts, lists }: Lookup = {}): Resolved {
-  const found = layers({ project, repository, text, repo, env, skipUser, skipProject, listHosts, lists });
+export function resolveConfig({ project = '.', repository, text, repo, env = process.env, skipUser, skipProject, listAgents, lists }: Lookup = {}): Resolved {
+  const found = layers({ project, repository, text, repo, env, skipUser, skipProject, listAgents, lists });
   const user = found.find(({ layer }) => layer === 'user')?.settings ?? {};
-  const hosts = (user['hosts'] as Agent[] | undefined) ?? ['claude'];
+  const agents = (user['agents'] as Agent[] | undefined) ?? ['claude'];
   const grades = gradeTable(found[0]?.settings['grades'] as Grades, user['grades']);
-  // A checked grade or candidate list as resolved: a grade names its row on each host; a reviewer's Codex candidate gets its run line;
+  // A checked grade or candidate list as resolved: a grade names its row on each agent; a reviewer's Codex candidate gets its run line;
   // a build candidate with a size goes to sized. Another role's size is a project config's ignored key (modelErrors).
   const resolved = (value: Grade | (Candidate & Partial<Sized>)[], layer: Layer, reviews = false, build = false): Role => {
-    if (isGrade(value)) return { grade: value, candidates: graded(value, hosts, grades).map((c) => candidate(c, reviews)), layer };
+    if (isGrade(value)) return { grade: value, candidates: graded(value, agents, grades).map((c) => candidate(c, reviews)), layer };
     const sized = build ? value.flatMap((c) => (c.size === undefined ? [] : [{ ...candidate(c), size: c.size, bench: c.bench as string }])) : [];
     return { candidates: value.filter((c) => !build || c.size === undefined).map((c) => candidate(c, reviews)), layer, ...(sized.length ? { sized } : {}) };
   };
@@ -1099,10 +1102,10 @@ export function resolveConfig({ project = '.', repository, text, repo, env = pro
     isGrade(entry) || Array.isArray(entry) ? resolved(entry, layer, true) : { command: entry.command, run: `test -r review.txt && cat review.txt | sh -c '${entry.command.replaceAll("'", "'\\''")}'`, layer };
   const label = (c: Candidate, grade?: Grade) => (grade ? `${grade} (${c.model} ${c.effort})` : `${c.model} ${c.effort}`);
   const models: Partial<Resolved['models']> = {};
-  // Per role, the first Claude candidate of the last layer that names one: a layer naming another host only keeps the floor before it.
+  // Per role, the first Claude candidate of the last layer that names one: a layer naming another agent only keeps the floor before it.
   const floors: Partial<Record<ListRole, { c: Candidate; name: string; layer: Layer }>> = {};
   const review: Reviewer[] = [];
-  const claudeOf = (list: Reviewer[]) => list.flatMap((r) => ('candidates' in r ? r.candidates.filter((c) => c.host === 'claude').map((c) => ({ c, layer: r.layer })) : []));
+  const claudeOf = (list: Reviewer[]) => list.flatMap((r) => ('candidates' in r ? r.candidates.filter((c) => c.agent === 'claude').map((c) => ({ c, layer: r.layer })) : []));
   let defaults: Candidate[] = [];
   // The light role of the owner's layers: an unset monitor role runs as it, so a project config never picks one.
   let ownersLight: Role | undefined;
@@ -1124,11 +1127,11 @@ export function resolveConfig({ project = '.', repository, text, repo, env = pro
       const floor = floors[role];
       const repoLayer = layer === 'local' || layer === 'project';
       const below = !floor || !repoLayer ? [] : isGrade(value)
-        ? next.candidates.filter((c) => c.host === 'claude' && rank(c) < rank(floor.c)).map((c) => `${at}.${role} is ${label(c, value)}, below ${floor.name} from the ${floor.layer} layer`)
-        : value.flatMap((c, i) => (c.host === 'claude' && rank(c) < rank(floor.c) ? [`${at}.${role}[${i}] is ${label(c)}, below ${floor.name} from the ${floor.layer} layer`] : []));
+        ? next.candidates.filter((c) => c.agent === 'claude' && rank(c) < rank(floor.c)).map((c) => `${at}.${role} is ${label(c, value)}, below ${floor.name} from the ${floor.layer} layer`)
+        : value.flatMap((c, i) => (c.agent === 'claude' && rank(c) < rank(floor.c) ? [`${at}.${role}[${i}] is ${label(c)}, below ${floor.name} from the ${floor.layer} layer`] : []));
       if (below.length) { lowered.push(...below); continue; }
-      // The project config names no other host itself, so the owner's candidates before it on the hosts its value leaves out stay after its own.
-      const kept = layer === 'project' ? (models[role]?.candidates ?? []).filter((c) => !next.candidates.some((n) => n.host === c.host)) : [];
+      // The project config names no other agent itself, so the owner's candidates before it on the agents its value leaves out stay after its own.
+      const kept = layer === 'project' ? (models[role]?.candidates ?? []).filter((c) => !next.candidates.some((n) => n.agent === c.agent)) : [];
       models[role] = { ...next, candidates: [...next.candidates, ...kept] };
       const first = firstClaude(next.candidates);
       if (first) floors[role] = { c: first, name: label(first, next.grade), layer };
@@ -1255,7 +1258,7 @@ export function resolveConfig({ project = '.', repository, text, repo, env = pro
     sources,
     ignored: repoFile?.ignored ?? [],
     errors: found.flatMap(({ path, at, settings }) => (isObject(settings['features']) && Object.hasOwn(settings['features'], 'improve') ? [`${path}: ${at.replace(/models$/, '')}features.improve: no such key, ignored; the kaizen skill's switch is features.kaizen`] : [])),
-    hosts,
+    agents,
     grades,
     models: { ...models, review } as Resolved['models'],
     verifier: candidate(verifier),
@@ -1268,10 +1271,10 @@ export function resolveConfig({ project = '.', repository, text, repo, env = pro
     dispatchWorkflows,
     alerts,
     daysKept,
-    pluginHost: (user['pluginHost'] as string | undefined) ?? 'claude',
-    usage: { lines: Object.fromEntries(WORKERS.map((host) => {
-      const set = (user['usage'] as { lines?: Record<string, Partial<typeof USAGE_LINES>> } | undefined)?.lines?.[host];
-      return [host, { fiveHour: set?.fiveHour ?? USAGE_LINES.fiveHour, weekly: set?.weekly ?? USAGE_LINES.weekly, layer: set?.fiveHour !== undefined || set?.weekly !== undefined ? 'user' : 'default' }];
+    pluginAgent: (user['pluginAgent'] as string | undefined) ?? 'claude',
+    usage: { lines: Object.fromEntries(WORKERS.map((agent) => {
+      const set = (user['usage'] as { lines?: Record<string, Partial<typeof USAGE_LINES>> } | undefined)?.lines?.[agent];
+      return [agent, { fiveHour: set?.fiveHour ?? USAGE_LINES.fiveHour, weekly: set?.weekly ?? USAGE_LINES.weekly, layer: set?.fiveHour !== undefined || set?.weekly !== undefined ? 'user' : 'default' }];
     })) as Resolved['usage']['lines'] },
     caps: { ...Object.fromEntries(METRICS.map((m) => [m, (user['caps'] as Partial<Record<Metric, boolean>> | undefined)?.[m] ?? CAPS[m]])), waits: (user['caps'] as { waits?: number | false } | undefined)?.waits ?? WAIT_HOURS, progress: (user['caps'] as { progress?: boolean } | undefined)?.progress ?? true } as Resolved['caps'],
     maxWorkers: (user['maxWorkers'] as number | 'auto' | undefined) ?? 'auto',
@@ -1302,38 +1305,38 @@ const modelOf = (c: Candidate) => [c.model, c.effort].filter(Boolean).join(' ');
 // What modelLine() and configFacts() read of a resolved config.
 export type Facts = Pick<Resolved, 'grades' | 'models' | 'verifier' | 'features' | 'trustedAuthors' | 'ownerAsk'>;
 
-// The SessionStart hook's model line for a session on host: each role's model there, else the host's default model, and each
-// reviewer as pickReviewer() picks it there, each host's usage read once by read for all reviewers. A read that gives null has no
-// reading of those hosts: a pick that needs one names the reviewer's candidates, picked by usage room at review time.
-export function modelLine(result: Omit<Facts, 'trustedAuthors'>, host: Agent, read: (hosts: UsageCandidate['host'][]) => AgentUsage[] | null = readUsage): string {
-  const fallback = defaultModel(host);
-  // A role's model on host, without reading usage: a grade's row there, else its first candidate there.
-  const onHost = (r: Role) => {
-    const row = r.grade === undefined ? undefined : result.grades[host]?.[r.grade];
-    const c = row ? candidate({ ...row, host }) : r.candidates.find((c) => c.host === host);
+// The SessionStart hook's model line for a session on agent: each role's model there, else the agent's default model, and each
+// reviewer as pickReviewer() picks it there, each agent's usage read once by read for all reviewers. A read that gives null has no
+// reading of those agents: a pick that needs one names the reviewer's candidates, picked by usage room at review time.
+export function modelLine(result: Omit<Facts, 'trustedAuthors'>, agent: Agent, read: (agents: UsageCandidate['agent'][]) => AgentUsage[] | null = readUsage): string {
+  const fallback = defaultModel(agent);
+  // A role's model on agent, without reading usage: a grade's row there, else its first candidate there.
+  const onAgent = (r: Role) => {
+    const row = r.grade === undefined ? undefined : result.grades[agent]?.[r.grade];
+    const c = row ? candidate({ ...row, agent }) : r.candidates.find((c) => c.agent === agent);
     return c ? modelOf(c) : fallback;
   };
   const readings = new Map<string, AgentUsage>();
   let unread = false;
-  const once = (hosts: UsageCandidate['host'][]) => {
-    const got = read(hosts.filter((h) => !readings.has(h)));
+  const once = (agents: UsageCandidate['agent'][]) => {
+    const got = read(agents.filter((h) => !readings.has(h)));
     if (!got) {
       unread = true;
-      return hosts.map((h): AgentUsage => ({ host: h, reader: 'none', state: 'unknown', why: 'not read' }));
+      return agents.map((h): AgentUsage => ({ host: h, reader: 'none', state: 'unknown', why: 'not read' }));
     }
     for (const h of got) readings.set(h.host, h);
-    return hosts.map((h) => readings.get(h) as AgentUsage);
+    return agents.map((h) => readings.get(h) as AgentUsage);
   };
   const runs = (r: Reviewer) => {
     if (!('candidates' in r)) return commandLabel(r);
     unread = false;
-    const c = pickReviewer(r, host, result.grades, once);
+    const c = pickReviewer(r, agent, result.grades, once);
     if (unread) return `${r.grade}: ${r.candidates.map(described).join(' or ')}, picked by usage room at review time`;
     return c ? described(c) : `review agent ${fallback}`;
   };
-  const verifier = host === 'claude' ? modelOf(result.verifier) : fallback;
+  const verifier = agent === 'claude' ? modelOf(result.verifier) : fallback;
   // Kept short, as it loads in every session.
-  return `CedarLoom model roles: build ${onHost(result.models.build)} (a session CedarLoom starts; yours runs on your model), reviewers ${result.models.review.map(runs).join('; ')} (each reviews: one on a model of this host or as review agent in a review subagent; the others by their run lines, all in one review.mts run), verifier ${verifier} (verify, and the recheck when critical), light ${onHost(result.models.light)} (research)${result.features.kaizen ? `, improve ${onHost(result.models.improve)} (the kaizen skill's improvement step)` : ''}. Critical work runs this host's reviewers and the verifier at effort high, or their own when higher.`;
+  return `CedarLoom model roles: build ${onAgent(result.models.build)} (a session CedarLoom starts; yours runs on your model), reviewers ${result.models.review.map(runs).join('; ')} (each reviews: one on a model of this agent or as review agent in a review subagent; the others by their run lines, all in one review.mts run), verifier ${verifier} (verify, and the recheck when critical), light ${onAgent(result.models.light)} (research)${result.features.kaizen ? `, improve ${onAgent(result.models.improve)} (the kaizen skill's improvement step)` : ''}. Critical work runs this agent's reviewers and the verifier at effort high, or their own when higher.`;
 }
 
 // What a worker may decide in place of asking at each ownerAsk level (docs/watcher-config.md#owner-asks), the one place a brief takes it from.
@@ -1345,13 +1348,13 @@ const ASK_RULES: Record<OwnerAsk, string> = {
   bypass: 'ask nothing: build your recommendation, else the safest reversible choice, and write it as `default` in the result file. Only work the owner alone can do (secrets, settings, removals, files the GitHub guard keeps from you) goes in `question`.',
 };
 
-// The config facts of a watcher's worker brief for a worker on host (watch.mts brief, ready.mts workerBrief): the model line, each
+// The config facts of a watcher's worker brief for a worker on agent (watch.mts brief, ready.mts workerBrief): the model line, each
 // reviewer with its run line where it has one, trustedAuthors and the ownerAsk level with what it lets the worker decide, so the
 // worker reads no config for them. usage: the reading the watcher's poll took for the start; it reads none of its own, so a reviewer
-// pick needing a host the reading lacks is left open.
-export function configFacts(result: Facts, host: Agent, usage: Usage): string {
-  const read = (hosts: UsageCandidate['host'][]) => {
-    const got = hosts.map((h) => (usage.state === 'on' ? usage.hosts.find((u) => u.host === h) : undefined));
+// pick needing an agent the reading lacks is left open.
+export function configFacts(result: Facts, agent: Agent, usage: Usage): string {
+  const read = (agents: UsageCandidate['agent'][]) => {
+    const got = agents.map((h) => (usage.state === 'on' ? usage.hosts.find((u) => u.host === h) : undefined));
     return got.every((u) => u !== undefined) ? got : null;
   };
   const reviewer = (r: Reviewer) => ('candidates' in r
@@ -1359,7 +1362,7 @@ export function configFacts(result: Facts, host: Agent, usage: Usage): string {
     : `${commandLabel(r)} by run line \`${r.run}\``);
   return [
     'Config facts, from the user config and the default branch\'s `cedarloom.json`; `node <workflow skill folder>/config.mts . --get <key>` prints any other value:',
-    `- ${modelLine(result, host, read)}`,
+    `- ${modelLine(result, agent, read)}`,
     ...result.models.review.map((r) => `- Reviewer ${reviewer(r)}`),
     `- trustedAuthors: ${result.trustedAuthors.join(', ') || 'none'}`,
     `- ownerAsk: ${result.ownerAsk ?? 'strict'}: ${ASK_RULES[result.ownerAsk ?? 'strict']}`,
@@ -1373,12 +1376,12 @@ const ignoredLine = (result: Resolved) => `CedarLoom config: ${result.files.proj
 
 // The config of project for a hook: a refused user config or project config does not fail a session, it is left out with a
 // warning and the other layers apply.
-function leftOut(project: string, env: Env = process.env, listHosts = false): { result: Resolved; warnings: Warning[] } {
+function leftOut(project: string, env: Env = process.env, listAgents = false): { result: Resolved; warnings: Warning[] } {
   const skip = { skipUser: false, skipProject: false };
   const warnings: Warning[] = [];
   for (;;) {
     try {
-      return { result: resolveConfig({ project, env, listHosts, ...skip }), warnings };
+      return { result: resolveConfig({ project, env, listAgents, ...skip }), warnings };
     } catch (error) {
       const key = error instanceof Refused && error.file ? (error.file === 'user' ? 'skipUser' : 'skipProject') : undefined;
       if (!key || skip[key]) throw error;
@@ -1412,7 +1415,7 @@ function printedOf(result: Resolved, repo: string | undefined) {
 }
 
 // --repos: the config of each repository stdin names, with the cedarloom.json text of its default branch (null without one), as
-// --repository - --repo <owner/repo> --json gives it one at a time, or { error } with the refusal. Each host's model list is read
+// --repository - --repo <owner/repo> --json gives it one at a time, or { error } with the refusal. Each agent's model list is read
 // once for all of them.
 function printRepos(usage: string, alone: boolean) {
   if (!alone) throw new Refused(`--repos: takes no other argument\n${usage}`);
@@ -1422,7 +1425,7 @@ function printRepos(usage: string, alone: boolean) {
   const lists = new Map<Agent, string[] | undefined>();
   const printed = Object.fromEntries(Object.entries(input).map(([repo, text]) => {
     try {
-      const result = resolveConfig({ project: null, repo, ...(text === null ? {} : { repository: '-', text: text as string }), listHosts: true, lists });
+      const result = resolveConfig({ project: null, repo, ...(text === null ? {} : { repository: '-', text: text as string }), listAgents: true, lists });
       for (const e of result.errors) console.error(`error: ${repo}: ${e}`);
       return [repo, printedOf(result, repo)];
     } catch (error) {
@@ -1446,7 +1449,7 @@ function main() {
   // The repository: --repo, else the project folder's origin, so ownerAsk and limits show for the folder config show runs in.
   const project = positionals[0] ?? null;
   const lookup = { project, repository, repo: repo ?? (project && !hook ? originRepo(project) : undefined) };
-  const { result, warnings } = hook ? leftOut(lookup.project ?? '.', process.env, true) : { result: resolveConfig({ ...lookup, listHosts: true }), warnings: [] };
+  const { result, warnings } = hook ? leftOut(lookup.project ?? '.', process.env, true) : { result: resolveConfig({ ...lookup, listAgents: true }), warnings: [] };
   if (hook) {
     // Claude Code shows systemMessage to the user as a warning, not as a hook failure.
     const roles = modelLine(result, host as Agent);
@@ -1479,7 +1482,7 @@ function main() {
   const ranked = (candidates: Candidate[]) => candidates.map(described).join(' or ');
   // A grade first, then the candidates it names.
   const shownRole = (r: Role) => `${r.from ? `as ${r.from}, ` : ''}${r.grade ? `${r.grade}: ` : ''}${ranked(r.candidates)}${(r.sized ?? []).map((c) => `; size ${c.size}: ${described(c)} (bench ${shown(c.bench)})`).join('')}`;
-  console.log(`hosts: ${result.hosts.join(', ')}`);
+  console.log(`agents: ${result.agents.join(', ')}`);
   for (const role of LIST_ROLES) console.log(`${role}: ${shownRole(result.models[role])} (${result.models[role].layer})`);
   console.log(`review: ${result.models.review.map((r) => `${'candidates' in r ? shownRole(r) : commandLabel(r)} (${r.layer})`).join(', ')}`);
   console.log(`verifier: ${modelOf(result.verifier)}`);
@@ -1493,8 +1496,8 @@ function main() {
   console.log(`dispatchWorkflows: ${list(result.dispatchWorkflows)}`);
   console.log(`alerts: ${result.alerts ? 'on' : 'off'}`);
   console.log(`daysKept: ${result.daysKept}`);
-  console.log(`pluginHost: ${result.pluginHost}`);
-  console.log(`usage.lines: ${Object.entries(result.usage.lines).map(([host, l]) => `${host} ${l.fiveHour}/${l.weekly} (${l.layer})`).join(', ')}`);
+  console.log(`pluginAgent: ${result.pluginAgent}`);
+  console.log(`usage.lines: ${Object.entries(result.usage.lines).map(([agent, l]) => `${agent} ${l.fiveHour}/${l.weekly} (${l.layer})`).join(', ')}`);
   console.log(`caps: ${METRICS.map((m) => `${m} ${result.caps[m] ? 'on' : 'off'}`).join(', ')}, waits ${result.caps.waits === false ? 'off' : `${result.caps.waits} hours`}, progress ${result.caps.progress ? 'on' : 'off'}`);
   console.log(`maxWorkers: ${result.maxWorkers}`);
   console.log(`maxOpenPullRequests: ${result.maxOpenPullRequests}`);

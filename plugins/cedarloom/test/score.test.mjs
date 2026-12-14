@@ -12,8 +12,8 @@ const FIXTURES = fileURLToPath(new URL('fixtures/score', import.meta.url));
 const SINCE = '2026-01-01T00:00:00.000Z';
 const now = () => new Date('2026-12-12T10:00:00.000Z');
 const ended = (job, sessions, more = {}) => ({ at: '2026-12-11T09:00:00.000Z', repo: 'acme/app', issue: 7, pr: 8, event: 'ended', job, kind: 'build', start: '2026-12-11T08:00:00.000Z', exitAt: null, outcome: null, sessionProvider: 'plain', host: 'claude', model: 'opus', effort: 'high', tokens: 'unreadable', sessions, calls: null, ...more });
-const CLAUDE = { host: 'claude', model: 'sonnet', effort: 'medium' };
-const CODEX = { host: 'codex', model: 'gpt-y', effort: 'medium' };
+const CLAUDE = { agent: 'claude', model: 'sonnet', effort: 'medium' };
+const CODEX = { agent: 'codex', model: 'gpt-y', effort: 'medium' };
 
 // A machine with the user config, the watcher's task events and the fixture transcripts as Claude Code's config folder.
 function machine(config, events) {
@@ -106,7 +106,7 @@ test('the judge switch: off grades nothing; on, the light role\'s other vendor g
   const off = machine({}, jobs);
   assert.deepEqual(score({ env: off.env, since: SINCE, judge: answer, now, log: () => {} }), []);
   assert.equal(existsSync(off.scores), false);
-  const on = machine({ hosts: ['claude', 'codex'], models: { light: [CLAUDE, CODEX] }, features: { judge: true }, scoring: { sample: 50, scorers: ['verbosity'] } }, jobs);
+  const on = machine({ agents: ['claude', 'codex'], models: { light: [CLAUDE, CODEX] }, features: { judge: true }, scoring: { sample: 50, scorers: ['verbosity'] } }, jobs);
   const rows = score({ env: on.env, since: SINCE, judge: answer, now, log: () => {} });
   assert.deepEqual(rows.map((r) => [r.job, r.scorer, r.label, r.reason, r.judge]), [['job-2', 'verbosity', 'concise', 'Short {ok}.', CODEX], ['job-4', 'verbosity', 'concise', 'Short {ok}.', CODEX]]);
   // The user config's section of the repository turns the judge off there.
@@ -117,7 +117,7 @@ test('the judge switch: off grades nothing; on, the light role\'s other vendor g
 
 test('scoring batch checks every judge host: the user config and each repository section name their judge host, and a batch on one host grades only the jobs it judges', () => {
   const answer = () => '{"label": "concise", "reason": "Short."}';
-  const m = machine({ hosts: ['claude', 'codex'], models: { light: [CLAUDE] }, features: { judge: true }, scoring: { sample: 100, scorers: ['verbosity'] }, repos: { 'acme/other': { models: { light: [CODEX] } } } }, [ended('job-a', ['s-clean']), ended('job-o', ['s-clean'], { repo: 'acme/other' })]);
+  const m = machine({ agents: ['claude', 'codex'], models: { light: [CLAUDE] }, features: { judge: true }, scoring: { sample: 100, scorers: ['verbosity'] }, repos: { 'acme/other': { models: { light: [CODEX] } } } }, [ended('job-a', ['s-clean']), ended('job-o', ['s-clean'], { repo: 'acme/other' })]);
   assert.deepEqual(judges(m.env), [CLAUDE, CODEX]);
   assert.deepEqual(graded(score({ env: m.env, host: 'codex', since: SINCE, judge: answer, now, log: () => {} })), [['job-o', 'verbosity', 'concise']]);
   assert.deepEqual(graded(score({ env: m.env, host: 'claude', since: SINCE, judge: answer, now, log: () => {} })), [['job-a', 'verbosity', 'concise']]);
@@ -130,7 +130,7 @@ test('the judge role: unset, the judge comes from models.light; set, from models
     return score({ env: m.env, since: SINCE, judge: answer, now, log: () => {} }).map((r) => r.judge);
   };
   assert.deepEqual(judgeOfRows({ light: [CLAUDE] }), [CLAUDE]);
-  assert.deepEqual(judgeOfRows({ light: [CLAUDE], judge: 'fast' }), [{ host: 'claude', model: 'haiku', effort: 'medium' }]);
+  assert.deepEqual(judgeOfRows({ light: [CLAUDE], judge: 'fast' }), [{ agent: 'claude', model: 'haiku', effort: 'medium' }]);
 });
 
 test('scores report: each scorer\'s graded and passed runs per UTC day of the window, and its failed rows newest first', () => {

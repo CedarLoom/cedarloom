@@ -9,17 +9,17 @@
   },
   "$defs": {
     "candidate": {
-      "title": "{ host, model, effort }",
+      "title": "{ agent, model, effort }",
       "type": "object",
       "additionalProperties": false,
       "patternProperties": {
         "^//": {}
       },
-      "required": ["host", "model", "effort"],
+      "required": ["agent", "model", "effort"],
       "properties": {
-        "host": {
+        "agent": {
           "enum": ["claude"],
-          "description": "The host that runs the model. A project config names Claude candidates only; a Codex, Antigravity or OpenCode candidate goes in your user config."
+          "description": "The agent that runs the model. A project config names Claude candidates only; a Codex, Antigravity or OpenCode candidate goes in your user config."
         },
         "model": {
           "enum": ["haiku", "sonnet", "opus", "fable"],
@@ -32,22 +32,22 @@
       }
     },
     "candidates": {
-      "title": "array of { host, model, effort }",
+      "title": "array of { agent, model, effort }",
       "type": "array",
       "minItems": 1,
       "items": { "$ref": "#/$defs/candidate" }
     },
     "buildCandidate": {
-      "title": "{ host, model, effort, size, bench }",
+      "title": "{ agent, model, effort, size, bench }",
       "type": "object",
       "additionalProperties": false,
       "patternProperties": {
         "^//": {}
       },
-      "required": ["host", "model", "effort"],
+      "required": ["agent", "model", "effort"],
       "dependentRequired": { "size": ["bench"], "bench": ["size"] },
       "properties": {
-        "host": {
+        "agent": {
           "enum": ["claude"],
           "description": "As in a candidate: a project config names Claude candidates only."
         },
@@ -74,7 +74,7 @@
     "grade": {
       "title": "grade",
       "enum": ["fast", "standard", "frontier"],
-      "description": "A grade, which the grade table maps to a model and effort on each host your user config names: on Claude, frontier is opus high, standard sonnet medium, fast haiku medium."
+      "description": "A grade, which the grade table maps to a model and effort on each agent your user config names: on Claude, frontier is opus high, standard sonnet medium, fast haiku medium."
     },
     "role": {
       "anyOf": [{ "$ref": "#/$defs/grade" }, { "$ref": "#/$defs/candidates" }]
@@ -184,8 +184,8 @@
           "default": "standard"
         }
       },
-      "description": "The model of each role in this project, over CedarLoom's defaults and your user config: a grade (balanced: the grade's model on each host of your user config), or a list of { host, model, effort } in order of preference (strict). A project config may raise build and light, never lower them: each of its Claude candidates, a grade's by its Claude row, ranks at least the first Claude candidate before it. It may add reviewers. Change a role only when its cost or quality needs it.",
-      "examples": [{ "build": [{ "host": "claude", "model": "opus", "effort": "xhigh" }], "review": ["frontier", "standard"] }]
+      "description": "The model of each role in this project, over CedarLoom's defaults and your user config: a grade (balanced: the grade's model on each agent of your user config), or a list of { agent, model, effort } in order of preference (strict). A project config may raise build and light, never lower them: each of its Claude candidates, a grade's by its Claude row, ranks at least the first Claude candidate before it. It may add reviewers. Change a role only when its cost or quality needs it.",
+      "examples": [{ "build": [{ "agent": "claude", "model": "opus", "effort": "xhigh" }], "review": ["frontier", "standard"] }]
     },
     "features": {
       "type": "object",
@@ -210,7 +210,7 @@
           "type": "boolean",
           "enum": [true],
           "default": true,
-          "description": "true keeps the away hook: the away command, and the question tool and plan mode refused while away or where nobody answers, as far as the host lets a hook refuse them (none on Codex)."
+          "description": "true keeps the away hook: the away command, and the question tool and plan mode refused while away or where nobody answers, as far as the agent lets a hook refuse them (none on Codex)."
         },
         "scores": {
           "type": "boolean",

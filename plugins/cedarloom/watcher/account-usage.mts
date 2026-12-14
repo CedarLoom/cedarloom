@@ -13,7 +13,7 @@ const STARTED = 10;
 const LOGIN = ['relogin_required', 'no_credentials'];
 
 // A model on a host, as a role's candidate names it.
-export type Candidate = { host: WorkerAgent; model: string };
+export type Candidate = { agent: WorkerAgent; model: string };
 export type Usage = { state: 'off'; why: string } | { state: 'on'; hosts: AgentUsage[] };
 // lines: the account's own lines where its reader gives them (cswap).
 export type Snapshot = { at: number; working: number; accounts: Record<string, { p5: number; r5: number | null; p7: number; r7: number | null; lines?: Lines }> };
@@ -86,8 +86,8 @@ export function burn(samples: BurnSample[]): Burn {
 
 // A start's room on candidate in percent: the signed-in account's share left in the tighter of its host windows and the candidate
 // model's windows (Antigravity's model group); null while the host's reading or that account's is unknown.
-export function roomOf(usage: Usage, { host, model }: Candidate): number | null {
-  const reading = usage.state === 'on' ? usage.hosts.find((h) => h.host === host) : undefined;
+export function roomOf(usage: Usage, { agent, model }: Candidate): number | null {
+  const reading = usage.state === 'on' ? usage.hosts.find((h) => h.host === agent) : undefined;
   const a = reading?.state === 'read' ? counted(reading.accounts).find((x) => x.active) : undefined;
   const m = a?.models[model.toLowerCase()];
   const used = [a?.five, a?.seven, m?.five, m?.seven].flatMap((w) => (w ? [w.pct] : []));
@@ -95,19 +95,19 @@ export function roomOf(usage: Usage, { host, model }: Candidate): number | null 
 }
 
 // The order a start tries its candidates in. Critical work takes the first candidate alone, and a strict list keeps its order. A
-// grade's candidates (graded) go by room, most first, less STARTED points per start of this poll on their host (started), ties in
-// their order, so every host's room drains at the same pace. A candidate of unknown room keeps its place.
+// grade's candidates (graded) go by room, most first, less STARTED points per start of this poll on their agent (started), ties in
+// their order, so every agent's room drains at the same pace. A candidate of unknown room keeps its place.
 export function routed<C extends Candidate>(candidates: C[], { graded, critical, usage, started }: { graded: boolean; critical: boolean; usage: Usage; started: Partial<Record<WorkerAgent, number>> }): C[] {
   if (critical) return candidates.slice(0, 1);
   if (!graded) return candidates;
-  const room = new Map(candidates.map((c) => { const r = roomOf(usage, c); return [c, r === null ? null : r - STARTED * (started[c.host] ?? 0)]; }));
+  const room = new Map(candidates.map((c) => { const r = roomOf(usage, c); return [c, r === null ? null : r - STARTED * (started[c.agent] ?? 0)]; }));
   const known = candidates.filter((c) => room.get(c) !== null).sort((x, y) => (room.get(y) as number) - (room.get(x) as number));
   return candidates.map((c) => (room.get(c) === null ? c : (known.shift() as C)));
 }
 
-// The candidates of order whose host is not at its usage limit at now; paused: each host's reset time (ms) after a run stopped at
+// The candidates of order whose agent is not at its usage limit at now; paused: each agent's reset time (ms) after a run stopped at
 // its limit. Critical work keeps its first candidate alone (routed), so it waits for that host's reset.
-export const unpaused = <C extends Candidate>(order: C[], paused: Partial<Record<WorkerAgent, number>>, now: number) => order.filter((c) => !((paused[c.host] ?? 0) > now));
+export const unpaused = <C extends Candidate>(order: C[], paused: Partial<Record<WorkerAgent, number>>, now: number) => order.filter((c) => !((paused[c.agent] ?? 0) > now));
 
 // When host has room again after a run stopped at its usage limit (ms): the reset its run output named (said), also one already past,
 // else the latest reset of the signed-in account's windows that its reading shows used up, else UNREAD_PAUSE from now.
@@ -150,21 +150,21 @@ export function usageReport(samples: UsageSamples | null, lines: Record<WorkerAg
   }) };
 }
 
-// The usage terms of the host limit for a start on candidate, each a total of workers, and the numbers of the report, among them a note when its host's usage is unknown, which leaves the start to the other terms; a reader whose lines are unreadable (hold) holds the start instead. Each account is used up to its own lines where the reader gives them (cswap), else up to lines[host], the user config's, and the week is not paced. The candidate's host has room on any reachable account under both lines with the look-ahead; where the reading has a window for its model, that window must be under its lines on some reachable account. Each room is clamped at 0 per account, since a switcher leaves an account past its line.
+// The usage terms of the host limit for a start on candidate, each a total of workers, and the numbers of the report, among them a note when its agent's usage is unknown, which leaves the start to the other terms; a reader whose lines are unreadable (hold) holds the start instead. Each account is used up to its own lines where the reader gives them (cswap), else up to lines[agent], the user config's, and the week is not paced. The candidate's host has room on any reachable account under both lines with the look-ahead; where the reading has a window for its model, that window must be under its lines on some reachable account. Each room is clamped at 0 per account, since a switcher leaves an account past its line.
 export function usageTerms(usage: Usage, rate: Burn, candidate: Candidate | null, now: number, lines: Record<WorkerAgent, Lines>): { terms: UsageTerm[]; numbers: string[] } {
   if (usage.state === 'off' || candidate === null) return { terms: [], numbers: [] };
-  const { host, model } = candidate;
-  const reading = usage.hosts.find((h) => h.host === host);
-  if (reading?.state === 'unknown' && reading.hold) return { terms: [{ value: 0, by: 'usage-lines', reason: `${host} usage lines unknown (${reading.reader}: ${reading.why})` }], numbers: [] };
-  if (!reading || reading.state === 'unknown') return { terms: [], numbers: [`${host} usage unknown${reading ? ` (${reading.reader}: ${reading.why})` : ''}`] };
+  const { agent, model } = candidate;
+  const reading = usage.hosts.find((h) => h.host === agent);
+  if (reading?.state === 'unknown' && reading.hold) return { terms: [{ value: 0, by: 'usage-lines', reason: `${agent} usage lines unknown (${reading.reader}: ${reading.why})` }], numbers: [] };
+  if (!reading || reading.state === 'unknown') return { terms: [], numbers: [`${agent} usage unknown${reading ? ` (${reading.reader}: ${reading.why})` : ''}`] };
   const active = reading.accounts.find((a) => a.active);
-  if (active && LOGIN.includes(active.status)) return { terms: [{ value: 0, by: 'account', reason: `${host} account ${active.id} needs a login (${active.status})` }], numbers: [] };
+  if (active && LOGIN.includes(active.status)) return { terms: [{ value: 0, by: 'account', reason: `${agent} account ${active.id} needs a login (${active.status})` }], numbers: [] };
   const reach = reachable(reading.accounts);
-  if (!reach.length) return { terms: [], numbers: [`${host} usage unknown (${reading.reader}: no account read ok within ${STALE_S / 60} min)`] };
+  if (!reach.length) return { terms: [], numbers: [`${agent} usage unknown (${reading.reader}: no account read ok within ${STALE_S / 60} min)`] };
   const until = now + LOOK_AHEAD_MS, hours = LOOK_AHEAD_MS / 3_600_000;
   // A 5-hour window that resets within the look-ahead counts as unused.
   const resets5 = (five: Window) => five.resetsAt !== null && five.resetsAt <= until;
-  const of = (a: Account) => a.lines ?? lines[host];
+  const of = (a: Account) => a.lines ?? lines[agent];
   const under = (w: Windows, l: Lines) => (!w.five || w.five.pct < l.fiveHour || resets5(w.five)) && (!w.seven || w.seven.pct < l.weekly);
   const terms: UsageTerm[] = [];
   const pool = windowed(reach);
@@ -173,21 +173,21 @@ export function usageTerms(usage: Usage, rate: Burn, candidate: Candidate | null
     // An account at its 7-day line adds no 5-hour room, and one at its 5-hour line until after the look-ahead adds no 7-day room.
     const room5 = pool.filter(({ a, seven }) => seven.pct < of(a).weekly).reduce((s, { a, five }) => s + Math.max(0, of(a).fiveHour - (resets5(five) ? 0 : five.pct)), 0);
     const room7 = pool.filter(({ a, five }) => five.pct < of(a).fiveHour || resets5(five)).reduce((s, { a, seven }) => s + Math.max(0, of(a).weekly - seven.pct), 0);
-    room = `, ${host} 5-hour room ${room5.toFixed(0)}, 7-day room ${room7.toFixed(0)}`;
+    room = `, ${agent} 5-hour room ${room5.toFixed(0)}, 7-day room ${room7.toFixed(0)}`;
     const earliest = (w: 'five' | 'seven') => {
       const resets = pool.map((p) => p[w].resetsAt).filter((t): t is number => t !== null);
       return resets.length ? `, earliest reset ${clock(Math.max(now, Math.min(...resets)))}` : '';
     };
     // The 7-day terms come first, so an account at its 7-day line, which also leaves no 5-hour room, names the week. 7-day room left only on accounts at their 5-hour line leaves no 5-hour room either, so the 5-hour term names it. A window whose burn is unknown only gates. A reading may be older than the reset it names, so the time is at least now.
-    if (pool.every(({ a, seven }) => seven.pct >= of(a).weekly)) terms.push({ value: 0, by: 'usage-7d', reason: `every ${host} account at its 7-day line${earliest('seven')}` });
-    else if (room7 > 0 && rate.b7 !== null) terms.push({ value: Math.floor(room7 / (rate.b7 * hours)), by: 'usage-7d', reason: `${host} 7-day room ${room7.toFixed(0)} points at ${rate.b7.toFixed(1)} per worker-hour` });
-    if (room5 <= 0) terms.push({ value: 0, by: 'usage-5h', reason: `every ${host} account at its 5-hour line${earliest('five')}` });
-    else if (rate.b5 !== null) terms.push({ value: Math.floor(room5 / (rate.b5 * hours)), by: 'usage-5h', reason: `${host} 5-hour room ${room5.toFixed(0)} points at ${rate.b5.toFixed(1)} per worker-hour` });
+    if (pool.every(({ a, seven }) => seven.pct >= of(a).weekly)) terms.push({ value: 0, by: 'usage-7d', reason: `every ${agent} account at its 7-day line${earliest('seven')}` });
+    else if (room7 > 0 && rate.b7 !== null) terms.push({ value: Math.floor(room7 / (rate.b7 * hours)), by: 'usage-7d', reason: `${agent} 7-day room ${room7.toFixed(0)} points at ${rate.b7.toFixed(1)} per worker-hour` });
+    if (room5 <= 0) terms.push({ value: 0, by: 'usage-5h', reason: `every ${agent} account at its 5-hour line${earliest('five')}` });
+    else if (rate.b5 !== null) terms.push({ value: Math.floor(room5 / (rate.b5 * hours)), by: 'usage-5h', reason: `${agent} 5-hour room ${room5.toFixed(0)} points at ${rate.b5.toFixed(1)} per worker-hour` });
   }
-  // Where the reading has the model's window, one account must have room for the start: its host windows under the lines, and its model window, where it has one, too.
+  // Where the reading has the model's window, one account must have room for the start: its agent windows under the lines, and its model window, where it has one, too.
   const key = model.toLowerCase();
   const fits = (a: Account) => under(a, of(a)) && (!a.models[key] || under(a.models[key], of(a)));
-  if (reach.some((a) => a.models[key]) && !reach.some(fits)) terms.push({ value: 0, by: 'model-window', reason: `the ${model} window is at its line on every ${host} account with room` });
+  if (reach.some((a) => a.models[key]) && !reach.some(fits)) terms.push({ value: 0, by: 'model-window', reason: `the ${model} window is at its line on every ${agent} account with room` });
   const shown = (b: number | null) => (b === null ? 'unknown' : b.toFixed(1));
-  return { terms, numbers: pool.length ? [`${host} burn ${shown(rate.b5)}/${shown(rate.b7)} per worker-hour${room}`] : [] };
+  return { terms, numbers: pool.length ? [`${agent} burn ${shown(rate.b5)}/${shown(rate.b7)} per worker-hour${room}`] : [] };
 }

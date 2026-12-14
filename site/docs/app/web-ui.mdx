@@ -133,12 +133,12 @@ A task opens its phases with their time and tokens, and links its issue and pull
 
 Track what each merged change costs in tokens.
 
-![Cost: tiles with the tokens, merged changes, tokens per merged change and first-try rate of the last 7 days, then tokens per merged change per day and host.](/img/app/cost-light.png#gh-light-mode-only)![Cost: tiles with the tokens, merged changes, tokens per merged change and first-try rate of the last 7 days, then tokens per merged change per day and host.](/img/app/cost-dark.png#gh-dark-mode-only)
+![Cost: tiles with the tokens, merged changes, tokens per merged change and first-try rate of the last 7 days, then tokens per merged change per day and agent.](/img/app/cost-light.png#gh-light-mode-only)![Cost: tiles with the tokens, merged changes, tokens per merged change and first-try rate of the last 7 days, then tokens per merged change per day and agent.](/img/app/cost-dark.png#gh-dark-mode-only)
 
 From `cedarloom measures`, for the last 7, 30 or 90 days, per day or week (the 90 days start per week):
 
 - Four tiles for the window: its tokens, its merged changes, the tokens per merged change and the first-try rate. While a job's tokens are unread, both token tiles show none.
-- A chart and a table by period, newest first: merges, first-try rate, tokens per merged change with each host's share, and failed and repeated tool calls. Periods without a merge or a job fold behind Show empty periods. A period opens its jobs under its row, most tokens first.
+- A chart and a table by period, newest first: merges, first-try rate, tokens per merged change with each agent's share, and failed and repeated tool calls. Periods without a merge or a job fold behind Show empty periods. A period opens its jobs under its row, most tokens first.
 - Below: tokens per merged change per model (from `cedarloom tasks`), tokens per job kind, and the 20 merged changes with the most tokens.
 
 ### Usage report
@@ -227,15 +227,15 @@ Mishaps, at `/kaizen?tab=mishaps`, where `/mishaps` leads, from `cedarloom misha
 
 ### Config
 
-Bring each host's config in line with CedarLoom's suggestions.
+Bring each agent's config in line with CedarLoom's suggestions.
 
-From `cedarloom config compare`: each host's config against the suggestions, each fix ready to copy. The app writes no config file.
+From `cedarloom config compare`: each agent's config against the suggestions, each fix ready to copy. The app writes no config file.
 
 ### Agents
 
 See which model and effort each role runs on, and when the scheduled runs start.
 
-From `cedarloom config show`: the model, host, effort and config layer of each role (`default`, `user`, `local` or `project`), and each scheduled run with its state, time and merge count.
+From `cedarloom config show`: the model, agent, effort and config layer of each role (`default`, `user`, `local` or `project`), and each scheduled run with its state, time and merge count.
 
 ### Shortcuts
 

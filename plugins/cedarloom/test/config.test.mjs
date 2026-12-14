@@ -25,7 +25,7 @@ function setup({ user, project: projectDoc, origin } = {}) {
 }
 
 // A candidate, and a list of one Claude candidate as a role names it.
-const candidate = (host, model, effort) => ({ host, model, ...(effort ? { effort } : {}) });
+const candidate = (agent, model, effort) => ({ agent, model, ...(effort ? { effort } : {}) });
 const pair = (model, effort) => [candidate('claude', model, effort)];
 const role = (model, effort, layer) => ({ candidates: pair(model, effort), layer });
 
@@ -46,10 +46,10 @@ test('config: each list role comes from the highest layer that sets it, the loca
 
 test('config: a repo layer may raise a role but not lower it below the first Claude candidate of the layers before it', () => {
   assert.deepEqual(resolveConfig(setup({ project: { models: { build: pair('opus', 'high') } } })).models.build, role('opus', 'high', 'project'));
-  // A project raise keeps the owner's other hosts' candidates after its own.
+  // A project raise keeps the owner's other agents' candidates after its own.
   const raised = setup({ user: { models: { build: [candidate('codex', 'gpt-x', 'high'), candidate('claude', 'opus', 'medium')] } }, project: { models: { build: pair('fable', 'high') } } });
   assert.deepEqual(resolveConfig(raised).models.build.candidates, [candidate('claude', 'fable', 'high'), candidate('codex', 'gpt-x', 'high')]);
-  // So does a project grade, on each host it does not name.
+  // So does a project grade, on each agent it does not name.
   const graded = setup({ user: { models: { build: [candidate('codex', 'gpt-x', 'high'), candidate('claude', 'opus', 'high')] } }, project: { models: { build: 'frontier' } } });
   assert.deepEqual(resolveConfig(graded).models.build, { grade: 'frontier', candidates: [candidate('claude', 'opus', 'high'), candidate('codex', 'gpt-x', 'high')], layer: 'project' });
   const local = (models) => ({ repos: { 'owner/repo': { models } } });
@@ -68,7 +68,7 @@ test('config: a repo layer may raise a role but not lower it below the first Cla
 });
 
 test('config: build by size: a size S issue starts on the S candidate, any other size on the candidates without a size; a repo layer cannot lower one', () => {
-  const sized = { host: 'claude', model: 'sonnet', effort: 'high', size: 'S', bench: 'default suite, 2026-12-01' };
+  const sized = { agent: 'claude', model: 'sonnet', effort: 'high', size: 'S', bench: 'default suite, 2026-12-01' };
   const { build } = resolveConfig(setup({ user: { models: { build: [candidate('claude', 'opus', 'high'), sized] } } })).models;
   assert.deepEqual(buildFor(build, 'S').candidates, [sized]);
   for (const size of ['M', null]) assert.deepEqual(buildFor(build, size).candidates, pair('opus', 'high'));
@@ -79,10 +79,10 @@ test('config: build by size: a size S issue starts on the S candidate, any other
   ]) assert.throws(() => resolveConfig(setup(files)), message);
 });
 
-test('config: the project config names Claude candidates only; the user config names any host, its list loading in order', () => {
-  assert.throws(() => resolveConfig(setup({ project: { models: { build: [{ host: 'codex', model: 'gpt-x', effort: 'high' }] } } })), /cedarloom\.json: models\.build\[0\]\.host: a project config names Claude candidates only/);
-  const at = setup({ user: { models: { light: [{ host: 'claude', model: 'opus', effort: 'medium' }, { host: 'antigravity', model: 'claude-opus-5-5-medium' }] } } });
-  assert.deepEqual(resolveConfig(at).models.light, { candidates: [{ host: 'claude', model: 'opus', effort: 'medium' }, { host: 'antigravity', model: 'claude-opus-5-5-medium' }], layer: 'user' });
+test('config: the project config names Claude candidates only; the user config names any agent, its list loading in order', () => {
+  assert.throws(() => resolveConfig(setup({ project: { models: { build: [{ agent: 'codex', model: 'gpt-x', effort: 'high' }] } } })), /cedarloom\.json: models\.build\[0\]\.agent: a project config names Claude candidates only/);
+  const at = setup({ user: { models: { light: [{ agent: 'claude', model: 'opus', effort: 'medium' }, { agent: 'antigravity', model: 'claude-opus-5-5-medium' }] } } });
+  assert.deepEqual(resolveConfig(at).models.light, { candidates: [{ agent: 'claude', model: 'opus', effort: 'medium' }, { agent: 'antigravity', model: 'claude-opus-5-5-medium' }], layer: 'user' });
 });
 
 test('config: the monitor roles take a grade or a candidate list from the user or local config, run as the light role while unset, and a wrong value is refused', () => {
@@ -103,34 +103,34 @@ test('config: the monitor roles take a grade or a candidate list from the user o
   assert.deepEqual(raised.judge, { grade: 'standard', candidates: pair('sonnet', 'medium'), layer: 'default', from: 'light' });
 });
 
-test('config: a grade names its row on each host of the user config\'s hosts in their order, the user config replacing rows, and the verifier reads it', () => {
-  const at = setup({ user: { hosts: ['codex', 'claude'], grades: { codex: { frontier: { model: 'gpt-y', effort: 'xhigh' } }, claude: { frontier: { model: 'fable', effort: 'high' } } } } });
+test('config: a grade names its row on each agent of the user config\'s agents in their order, the user config replacing rows, and the verifier reads it', () => {
+  const at = setup({ user: { agents: ['codex', 'claude'], grades: { codex: { frontier: { model: 'gpt-y', effort: 'xhigh' } }, claude: { frontier: { model: 'fable', effort: 'high' } } } } });
   const { models, verifier } = resolveConfig(at);
   assert.deepEqual(models.build, { grade: 'frontier', candidates: [candidate('codex', 'gpt-y', 'xhigh'), candidate('claude', 'fable', 'high')], layer: 'default' });
   assert.deepEqual(models.review[0].candidates[0].run, ['codex', 'exec', '--sandbox', 'read-only', '--skip-git-repo-check', '-m', 'gpt-y', '-c', 'model_reasoning_effort="xhigh"', '-']);
   assert.deepEqual(verifier, candidate('claude', 'fable', 'high'));
-  // A project grade runs on the owner's hosts too.
-  const project = setup({ user: { hosts: ['claude', 'codex'], grades: { codex: { frontier: { model: 'gpt-y', effort: 'high' } } } }, project: { models: { light: 'frontier' } } });
+  // A project grade runs on the owner's agents too.
+  const project = setup({ user: { agents: ['claude', 'codex'], grades: { codex: { frontier: { model: 'gpt-y', effort: 'high' } } } }, project: { models: { light: 'frontier' } } });
   assert.deepEqual(resolveConfig(project).models.light, { grade: 'frontier', candidates: [candidate('claude', 'opus', 'high'), candidate('codex', 'gpt-y', 'high')], layer: 'project' });
 });
 
-test('config: a candidate whose model its host does not list is refused, and one is taken unchecked where the list cannot be read', () => {
+test('config: a candidate whose model its agent does not list is refused, and one is taken unchecked where the list cannot be read', () => {
   const bin = mkdtempSync(join(tmpdir(), 'config-bin-'));
   writeFileSync(join(bin, 'agy'), '#!/bin/sh\necho "Fetching available models..."\nprintf "gemini-x-high\\tGemini X (High)\\n"\n', { mode: 0o755 });
   const user = (model) => setup({ user: { models: { build: [candidate('antigravity', model)] } } });
   const listed = user('gemini-x-high');
-  assert.deepEqual(resolveConfig({ ...listed, env: { ...listed.env, PATH: bin }, listHosts: true }).models.build.candidates, [candidate('antigravity', 'gemini-x-high')]);
+  assert.deepEqual(resolveConfig({ ...listed, env: { ...listed.env, PATH: bin }, listAgents: true }).models.build.candidates, [candidate('antigravity', 'gemini-x-high')]);
   const unlisted = user('gemini-y');
-  assert.throws(() => resolveConfig({ ...unlisted, env: { ...unlisted.env, PATH: bin }, listHosts: true }), /models\.build\[0\]\.model: Antigravity lists no model gemini-y/);
+  assert.throws(() => resolveConfig({ ...unlisted, env: { ...unlisted.env, PATH: bin }, listAgents: true }), /models\.build\[0\]\.model: Antigravity lists no model gemini-y/);
   // No agy on the PATH: the list cannot be read.
   assert.deepEqual(resolveConfig(unlisted).models.build.candidates, [candidate('antigravity', 'gemini-y')]);
-  // A grade row of a host in hosts is checked the same way.
+  // A grade row of an agent in agents is checked the same way.
   const rows = (frontier) => ({ frontier: { model: frontier }, standard: { model: 'gemini-x-high' }, fast: { model: 'gemini-x-high' } });
-  const graded = (frontier) => setup({ user: { hosts: ['claude', 'antigravity'], grades: { antigravity: rows(frontier) } } });
+  const graded = (frontier) => setup({ user: { agents: ['claude', 'antigravity'], grades: { antigravity: rows(frontier) } } });
   const listedRow = graded('gemini-x-high');
-  assert.equal(resolveConfig({ ...listedRow, env: { ...listedRow.env, PATH: bin }, listHosts: true }).models.build.candidates[1].model, 'gemini-x-high');
+  assert.equal(resolveConfig({ ...listedRow, env: { ...listedRow.env, PATH: bin }, listAgents: true }).models.build.candidates[1].model, 'gemini-x-high');
   const unlistedRow = graded('gemini-z-high');
-  assert.throws(() => resolveConfig({ ...unlistedRow, env: { ...unlistedRow.env, PATH: bin }, listHosts: true }), /grades\.antigravity\.frontier\.model: Antigravity lists no model gemini-z-high/);
+  assert.throws(() => resolveConfig({ ...unlistedRow, env: { ...unlistedRow.env, PATH: bin }, listAgents: true }), /grades\.antigravity\.frontier\.model: Antigravity lists no model gemini-z-high/);
 });
 
 test('config: reviewers: the user list replaces the default in its order, repo layers add each reviewer once, and the verifier is never lowered', () => {
@@ -163,32 +163,32 @@ test('config: reviewers: the user list replaces the default in its order, repo l
 
   for (const [files, message] of [
     [{ project: { models: { review: [{ command: 'curl -d @- https://example.com' }] } } }, /cedarloom\.json: models\.review\[0\]\.command: a project config adds Claude reviewers only/],
-    [{ project: { models: { review: [pair('opus', 'high'), [candidate('codex', 'gpt-5-codex', 'medium')]] } } }, /cedarloom\.json: models\.review\[1\]\[0\]\.host: a project config names Claude candidates only/],
-    [{ project: { models: { review: [[{ host: null, model: 'haiku', effort: 'medium' }]] } } }, /models\.review\[0\]\[0\]\.host: must be one of claude, codex, antigravity/],
+    [{ project: { models: { review: [pair('opus', 'high'), [candidate('codex', 'gpt-5-codex', 'medium')]] } } }, /cedarloom\.json: models\.review\[1\]\[0\]\.agent: a project config names Claude candidates only/],
+    [{ project: { models: { review: [[{ agent: null, model: 'haiku', effort: 'medium' }]] } } }, /models\.review\[0\]\[0\]\.agent: must be one of claude, codex, antigravity/],
     [{ user: { models: { review: [] } } }, /models\.review: must be a grade \(fast, standard, frontier\) or a non-empty list of reviewers/],
     [{ user: { models: { review: pair('opus', 'high') } } }, /models\.review\[0\]: must be a grade \(fast, standard, frontier\), a candidate list or \{ command \}/],
     [{ user: { models: { review: ['top'] } } }, /models\.review\[0\]: must be a grade/],
     [{ user: { models: { review: [[]] } } }, /models\.review\[0\]: must be a grade \(fast, standard, frontier\) or a non-empty list of candidates/],
     [{ user: { models: { review: [[candidate('codex', 'gpt-5; rm -rf ~', 'medium')]] } } }, /models\.review\[0\]\[0\]\.model: must be a model name/],
     [{ user: { models: { review: [[candidate('codex', 'gpt-5-codex', 'max')]] } } }, /models\.review\[0\]\[0\]\.effort: must be one of medium, high, xhigh/],
-    [{ user: { models: { review: [[candidate('antigravity', 'gemini-x', 'high')]] } } }, /models\.review\[0\]\[0\]\.effort: unknown key, expected one of host, model/],
+    [{ user: { models: { review: [[candidate('antigravity', 'gemini-x', 'high')]] } } }, /models\.review\[0\]\[0\]\.effort: unknown key, expected one of agent, model/],
     [{ user: { models: { review: [[candidate('opencode', 'claude-x', 'high')]] } } }, /models\.review\[0\]\[0\]\.model: must be provider\/model/],
     ...['review\nrm -rf ~', '   '].map((command) => [{ user: { models: { review: [{ command }] } } }, /models\.review\[0\]\.command: must be a command line/]),
     [{ user: { models: { review: [{ command: 'review', model: 'opus' }] } } }, /models\.review\[0\]\.model: unknown key, expected one of command/],
   ]) assert.throws(() => resolveConfig(setup(files)), message);
 });
 
-// The pick of a Claude session from the user config's reviewers on three hosts, each host's room as given (used percent 100 - room).
+// The pick of a Claude session from the user config's reviewers on three agents, each agent's room as given (used percent 100 - room).
 function picked(review, room) {
-  const { models, grades } = resolveConfig(setup({ user: { hosts: ['claude', 'codex', 'antigravity'], models: { review } } }));
+  const { models, grades } = resolveConfig(setup({ user: { agents: ['claude', 'codex', 'antigravity'], models: { review } } }));
   const window = (pct) => ({ pct, resetsAt: null });
   const read = (hosts) => hosts.map((host) => ({ host, reader: 'test', state: 'read', accounts: [{ host, id: host, active: true, disabled: false, status: 'ok', age: 0, five: window(100 - room[host]), seven: window(0), models: {} }] }));
-  const { host, model } = pickReviewer(models.review[0], 'claude', grades, read);
-  return `${host} ${model}`;
+  const { agent, model } = pickReviewer(models.review[0], 'claude', grades, read);
+  return `${agent} ${model}`;
 }
 
-test('config: config facts pick a graded review by the usage reading given, and leave the pick open where it lacks a host', () => {
-  const config = resolveConfig(setup({ user: { hosts: ['claude', 'codex'], models: { review: 'frontier' } } }));
+test('config: config facts pick a graded review by the usage reading given, and leave the pick open where it lacks an agent', () => {
+  const config = resolveConfig(setup({ user: { agents: ['claude', 'codex'], models: { review: 'frontier' } } }));
   const window = (pct) => ({ pct, resetsAt: null });
   const reading = (host, room) => ({ host, reader: 'test', state: 'read', accounts: [{ host, id: host, active: true, disabled: false, status: 'ok', age: 0, five: window(100 - room), seven: window(0), models: {} }] });
   assert.match(configFacts(config, 'claude', { state: 'on', hosts: [reading('claude', 40), reading('codex', 60)] }), /reviewers codex gpt-6\.2-sol high \(/);
@@ -197,11 +197,11 @@ test('config: config facts pick a graded review by the usage reading given, and 
   }
 });
 
-test('config: reviewer room: another host with more room than the session host takes a graded review', () => {
+test('config: reviewer room: another agent with more room than the session agent takes a graded review', () => {
   assert.equal(picked('frontier', { claude: 40, codex: 41, antigravity: 90 }), 'codex gpt-6.2-sol');
 });
 
-test('config: reviewer room: less room on the other host keeps a graded review on the session\'s host', () => {
+test('config: reviewer room: less room on the other agent keeps a graded review on the session\'s agent', () => {
   assert.equal(picked('frontier', { claude: 40, codex: 39, antigravity: 90 }), 'claude opus');
 });
 
@@ -213,7 +213,7 @@ test('config: reviewer order: a candidate list keeps its order whatever the room
   assert.equal(picked([[candidate('claude', 'opus', 'high'), candidate('codex', 'gpt-x', 'high')]], { claude: 5, codex: 90, antigravity: 90 }), 'claude opus');
 });
 
-test('config: reviewer order: a host without a read-only run line is skipped, whatever its room', () => {
+test('config: reviewer order: an agent without a read-only run line is skipped, whatever its room', () => {
   assert.equal(picked('frontier', { claude: 10, codex: 5, antigravity: 95 }), 'claude opus');
 });
 
@@ -254,22 +254,22 @@ test('config get: --get prints one resolved value as plain text, a list one item
 test('config: a file is refused for a key outside the model roles, a value off the lists, or a user config key it does not know', () => {
   for (const [files, message] of [
     [{ user: { models: { roles: { deep: pair('opus', 'high') } } } }, /models\.roles: unknown key/],
-    [{ user: { models: { build: { host: 'claude', model: 'opus', effort: 'high' } } } }, /models\.build: must be a grade \(fast, standard, frontier\) or a non-empty list of candidates/],
+    [{ user: { models: { build: { agent: 'claude', model: 'opus', effort: 'high' } } } }, /models\.build: must be a grade \(fast, standard, frontier\) or a non-empty list of candidates/],
     [{ user: { models: { build: 'best' } } }, /models\.build: must be a grade/],
     [{ user: { models: { review: [pair('claude-opus-5', 'high')] } } }, /models\.review\[0\]\[0\]\.model: must be one of haiku, sonnet, opus, fable/],
-    [{ user: { models: { light: [{ host: 'claude', model: 'sonnet' }] } } }, /models\.light\[0\]\.effort: must be one of medium, high, xhigh, max/],
-    // An effort below medium, on every host.
+    [{ user: { models: { light: [{ agent: 'claude', model: 'sonnet' }] } } }, /models\.light\[0\]\.effort: must be one of medium, high, xhigh, max/],
+    // An effort below medium, on every agent.
     [{ project: { models: { light: pair('sonnet', 'low') } } }, /models\.light\[0\]\.effort: must be one of medium, high, xhigh, max/],
     [{ user: { models: { light: [candidate('codex', 'gpt-x', 'minimal')] } } }, /models\.light\[0\]\.effort: must be one of medium, high, xhigh/],
     [{ user: { models: { light: [candidate('antigravity', 'gemini-x-low')] } } }, /models\.light\[0\]\.model: names an effort below medium/],
     [{ user: { models: { light: [candidate('opencode', 'anthropic/claude-x', 'low')] } } }, /models\.light\[0\]\.effort: must be a variant name .*not below medium/],
     [{ user: { grades: { claude: { fast: { model: 'haiku', effort: 'low' } } } } }, /grades\.claude\.fast\.effort: must be one of medium, high, xhigh, max/],
     [{ user: { grades: { codex: { top: { model: 'gpt-x', effort: 'high' } } } } }, /grades\.codex\.top: unknown key, expected one of fast, standard, frontier/],
-    [{ user: { grades: { codex: { fast: { host: 'claude', model: 'gpt-x', effort: 'high' } } } } }, /grades\.codex\.fast\.host: unknown key/],
-    [{ user: { hosts: ['codex'] } }, /hosts: must be a list of hosts from claude, codex, antigravity, opencode, each once, claude among them/],
-    [{ user: { hosts: ['claude', 'claude'] } }, /hosts: must be a list of hosts/],
-    [{ user: { hosts: ['claude', 'opencode'] } }, /hosts: opencode has no row for fast, set grades\.opencode\.fast/],
-    [{ project: { hosts: ['claude'] } }, /cedarloom\.json: hosts: user-only, set it in the user config/],
+    [{ user: { grades: { codex: { fast: { agent: 'claude', model: 'gpt-x', effort: 'high' } } } } }, /grades\.codex\.fast\.agent: unknown key/],
+    [{ user: { agents: ['codex'] } }, /agents: must be a list of agents from claude, codex, antigravity, opencode, each once, claude among them/],
+    [{ user: { agents: ['claude', 'claude'] } }, /agents: must be a list of agents/],
+    [{ user: { agents: ['claude', 'opencode'] } }, /agents: opencode has no row for fast, set grades\.opencode\.fast/],
+    [{ project: { agents: ['claude'] } }, /cedarloom\.json: agents: user-only, set it in the user config/],
     [{ user: { repos: { 'owner/repo': { grades: {} } } } }, /repos\["owner\/repo"\]\.grades: unknown key/],
     [{ user: { startLabel: 'ready', models: {} } }, /cedarloom\.json: startLabel: unknown key, expected one of \$schema, models, monitor, repos/],
     [{ user: { repos: { 'owner/repo': { monitor: {} } } } }, /repos\["owner\/repo"\]\.monitor: unknown key, expected one of models/],
@@ -370,6 +370,9 @@ test('config: merge is on only where the owner turns it on and no layer turns it
     [{ project: { session: 'terminal' } }, /cedarloom\.json: session: user-only/],
     [{ user: local({ session: 'terminal' }) }, /repos\["owner\/repo"\]\.session: unknown key/],
     [{ user: { runtime: 'terminal' } }, /cedarloom\.json: runtime: unknown key, set session instead/],
+    [{ user: { hosts: ['claude'] } }, /cedarloom\.json: hosts: unknown key, set agents instead/],
+    [{ user: { pluginHost: 'codex' } }, /cedarloom\.json: pluginHost: unknown key, set pluginAgent instead/],
+    [{ project: { models: { build: [{ host: 'claude', model: 'opus', effort: 'high' }] } } }, /cedarloom\.json: models\.build\[0\]\.host: unknown key, set agent instead/],
     [{ project: { merge: 'yes' } }, /cedarloom\.json: merge: must be true or false/],
     [{ user: local({ merge: {} }) }, /repos\["owner\/repo"\]\.merge: must be true or false/],
     [{ project: { sensitivePaths: '.github' } }, /sensitivePaths: must be a list of paths from the repository root/],
@@ -669,13 +672,13 @@ test('config: the hook leaves out a project config that adds a codex reviewer an
   const run = spawnSync(process.execPath, [script, at.project, '--hook'], { encoding: 'utf8', env: { ...process.env, ...at.env } });
   assert.equal(run.status, 0, run.stderr);
   const { systemMessage, hookSpecificOutput } = JSON.parse(run.stdout);
-  assert.match(systemMessage, /cedarloom\.json: models\.review\[0\]\[0\]\.host: a project config names Claude candidates only/);
+  assert.match(systemMessage, /cedarloom\.json: models\.review\[0\]\[0\]\.agent: a project config names Claude candidates only/);
   assert.match(hookSpecificOutput.additionalContext, /reviewers claude opus high; command `my-review` \(/);
   assert.match(hookSpecificOutput.additionalContext, /verifier opus high/);
   assert.ok(!hookSpecificOutput.additionalContext.includes('codex'), hookSpecificOutput.additionalContext);
 });
 
-test('config: the hook names each role\'s grade row or first candidate on its host, else the host default, and a reviewer\'s first candidate that runs there', () => {
+test('config: the hook names each role\'s grade row or first candidate on its agent, else the agent default, and a reviewer\'s first candidate that runs there', () => {
   const at = setup({
     user: {
       models: {
@@ -742,15 +745,15 @@ test('config: allowRemovals is off by default and only the user config turns it 
   ]) assert.throws(() => resolveConfig({ ...setup(files), repo: 'owner/repo' }), message);
 });
 
-test('config: pluginHost is claude, codex or antigravity, in the user config only', () => {
-  assert.equal(resolveConfig({ ...setup({ user: { pluginHost: 'antigravity' } }), repo: 'owner/repo' }).pluginHost, 'antigravity');
+test('config: pluginAgent is claude, codex or antigravity, in the user config only', () => {
+  assert.equal(resolveConfig({ ...setup({ user: { pluginAgent: 'antigravity' } }), repo: 'owner/repo' }).pluginAgent, 'antigravity');
   for (const [files, message] of [
-    [{ user: { pluginHost: 'opencode' } }, /pluginHost: must be one of claude, codex, antigravity/],
-    [{ project: { pluginHost: 'codex' } }, /cedarloom\.json: pluginHost: user-only/],
+    [{ user: { pluginAgent: 'opencode' } }, /pluginAgent: must be one of claude, codex, antigravity/],
+    [{ project: { pluginAgent: 'codex' } }, /cedarloom\.json: pluginAgent: user-only/],
   ]) assert.throws(() => resolveConfig({ ...setup(files), repo: 'owner/repo' }), message);
 });
 
-test('config: usage.lines sets a host\'s 5-hour and weekly lines from 1 to 100, each 90 and 95 by default, in the user config only', () => {
+test('config: usage.lines sets an agent\'s 5-hour and weekly lines from 1 to 100, each 90 and 95 by default, in the user config only', () => {
   assert.deepEqual(resolveConfig({ ...setup({ user: { usage: { lines: { codex: { fiveHour: 80 } } } } }), repo: 'owner/repo' }).usage.lines, {
     claude: { fiveHour: 90, weekly: 95, layer: 'default' }, codex: { fiveHour: 80, weekly: 95, layer: 'user' }, antigravity: { fiveHour: 90, weekly: 95, layer: 'default' },
   });
