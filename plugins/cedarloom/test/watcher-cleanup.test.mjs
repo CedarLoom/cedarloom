@@ -259,7 +259,7 @@ test('watcher cleanup: an unlisted job folder goes through the adapter once days
   assert.deepEqual([clean, dirty, young, listed].map((job) => existsSync(join(jobs, job))), [false, true, true, true]);
 });
 
-test('watcher cleanup: an unheld container of a plain job folder (gone, or its worker ended) goes with the images built for it, a running one stopped first, and one of a live or unread plain job stays; in another job folder a stopped worker container goes a day after it stopped, with the images built for it; a running, a young one, one of unknown age, one whose folder still exists and one outside the job folders stay, and so do an image of a project without the job id, of a folder outside them and of a name with a slash', (t) => {
+test('watcher cleanup: an unheld container of a plain job folder (gone, or its worker ended) goes with the images built for it, a running one stopped first, and one of a live or unread plain job stays; in another job folder a stopped worker container goes a day after it stopped, with the images built for it; a running, a young one, one of unknown age, one whose folder still exists and one outside the job folders stay, and so do an image of a project without the job id, of a folder outside them and of a name with a slash; a shared dev container image goes once a newer one replaced it and no container uses it', (t) => {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'watcher-containers-')));
   const bin = join(root, 'bin');
   mkdirSync(bin);
@@ -270,7 +270,8 @@ const { appendFileSync, readFileSync } = require('node:fs');
 const [cmd, ...rest] = process.argv.slice(2);
 const { containers, images } = JSON.parse(readFileSync(${JSON.stringify(state)}, 'utf8'));
 const label = rest.find((a) => a.startsWith('label='))?.slice('label='.length);
-if (cmd === 'ps') console.log(containers.filter((c) => label in c.Config.Labels).map((c) => c.Id).join('\\n'));
+const ancestor = rest.find((a) => a.startsWith('ancestor='))?.slice('ancestor='.length);
+if (cmd === 'ps') console.log(containers.filter((c) => (ancestor ? c.Image === ancestor : label in c.Config.Labels)).map((c) => c.Id).join('\\n'));
 else if (cmd === 'inspect') console.log(JSON.stringify(containers.filter((c) => rest.includes(c.Id))));
 else if (cmd === 'images') console.log(images.join('\\n'));
 else appendFileSync(${JSON.stringify(state)} + '.' + cmd, rest.at(-1) + '\\n');
@@ -308,7 +309,7 @@ else appendFileSync(${JSON.stringify(state)} + '.' + cmd, rest.at(-1) + '\\n');
       container('outside', false, '2026-12-01T12:00:00Z', '2026-12-02T12:00:00Z', { 'com.docker.compose.project.working_dir': '/elsewhere/project', 'com.docker.compose.project': 'elsewhere', 'com.docker.compose.service': 'app' }),
       container('unheld', true, '2026-12-09T11:00:00Z', '0001-01-01T00:00:00Z', composed(e, 'cl-0000000e')),
       container('orphan', true, '2026-12-09T11:00:00Z', '0001-01-01T00:00:00Z', composed(f, 'cl-0000000f')),
-      container('held', true, '2026-12-01T12:00:00Z', '0001-01-01T00:00:00Z', composed(g, 'cl-00000001')),
+      { ...container('held', true, '2026-12-01T12:00:00Z', '0001-01-01T00:00:00Z', composed(g, 'cl-00000001')), Image: 'localhost/cedarloom-app:used' },
       container('unread', false, '2026-12-01T12:00:00Z', '2026-12-02T12:00:00Z', composed(h, 'cl-00000002')),
       container('sibling', false, '2026-12-01T12:00:00Z', '2026-12-02T12:00:00Z', { 'devcontainer.local_folder': '/cedarloom-test/state/cedarloom/plain-adapter-old/00000000-0000-4000-8000-00000000000b/worktree' }),
     ],
@@ -328,6 +329,11 @@ else appendFileSync(${JSON.stringify(state)} + '.' + cmd, rest.at(-1) + '\\n');
       'localhost/cl-00000002_app:latest',
       'docker.io/library/node:22',
       '<none>:<none>',
+      // Shared dev container images, newest first.
+      'localhost/cedarloom-app:new',
+      'localhost/cedarloom-app:used',
+      'localhost/cedarloom-app:old',
+      'localhost/cedarloom-other:only',
     ],
   }));
   const logged = (cmd) => (existsSync(`${state}.${cmd}`) ? readFileSync(`${state}.${cmd}`, 'utf8').trim().split('\n') : []);
@@ -345,6 +351,8 @@ else appendFileSync(${JSON.stringify(state)} + '.' + cmd, rest.at(-1) + '\\n');
     'cl-00000000-app:latest',
     'localhost/cl-0000000e_app:latest',
     'localhost/cl-0000000f_app:latest',
+    // Replaced by a newer one of its repository and used by no container.
+    'localhost/cedarloom-app:old',
   ]);
   assert.deepEqual(out.removed, ['podman vsc', 'podman composed', 'podman myapp', 'podman mixed', 'podman unheld', 'podman orphan']);
   for (const kept of ['running', 'young', 'fresh', 'unknown', 'live', 'nested', 'held', 'unread']) assert.ok(out.kept.some((line) => line.startsWith(`podman ${kept} `)), kept);
