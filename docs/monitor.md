@@ -194,6 +194,23 @@ With `features.kaizen` on in the user config, off by default ([Features](plugins
 
 With no proposal, the step reports each cause's reason and files nothing.
 
+## Choices
+
+Each default the [watcher](watcher.md) takes in place of asking you, at `ownerAsk` `"balanced"`, `"auto"` or `"bypass"` ([Owner asks](watcher-config.md#owner-asks)), adds one JSON line to `choices.jsonl` in its state folder once the comment that says it is posted, written as `tasks.jsonl` is: a line a crash cut off is skipped. A post that fails adds none, and the watcher posts it again on a later poll; only the comments after a merge (past sensitive paths or weakened tests, or of a red default branch's fix), and the count comment of one more conflict follow-up whose merge the watcher pushed itself, are not posted again, and their line has no link. `cedarloom choices [--since <time>] [--json]` ([CLI](../cli/README.md)) lists the lines newest first, those since `--since` (`<number>` and `m`, `h` or `d`, or a date). A line names:
+
+- `at` (UTC) and `task`, the pull request or issue as `owner/repo#n`;
+- `reason`, why the watcher would have asked, and `choice`, what it took in place of asking: a worker's own text for a worker's default;
+- `ask`, the level that took it, and `asks`, the loosest level that still asks you;
+- `url`, the link of its comment, the issue's for an issue it closed, else `null`;
+- `risk`, by the default:
+
+| Default | `risk` | `asks` |
+| --- | --- | --- |
+| A worker stopped past its usage cap without a red check, a failed build run's one retry, review bot threads a follow-up answered | `routine` | `strict` |
+| A worker's default, by the most its level lets it decide: a reading of the issue's text at `balanced`, a product choice too at `auto`, anything but work only you can do at `bypass` | `routine`, `elevated`, `critical` | `strict`, `balanced`, `auto` |
+| At `bypass`: one more follow-up past the safety stop, a pull request left open at the stop, any other worker out of time, the issue of a build run left open | `elevated` | `auto` |
+| At `bypass`: a pull request left open for review threads by a person or an app outside `trustedAuthors`, a merge past sensitive paths or weakened tests, the merge of a red default branch's fix (critical or not: its worker labels a critical one `needs-owner` only below `bypass`), an issue closed as completed | `critical` | `auto` |
+
 ## Held starts
 
 The watcher logs a start it holds to `watcher.log` in its state folder, again each time the text of its reason changes, at level `debug` while its class stays ([Log](watcher.md#log)), so a log at `warn`, `error` or `off` holds none. The report page counts the held starts of the period per reason class, each start once until its class changes or another line about it ends the hold. The classes: `blocked` (an open blocking issue), `starts after` (a time or pull request of the issue's Starts after line), `overlap` (a file it names that an open pull request, a starting worker or an earlier pick changes), `red branch` (an earlier red fix runs), `rate limit`, `paused`, `conflict follow-up`, `machine` (memory, load, disk or a machine incident), `usage` (host usage, account or model window), `worker cap`, `limit` (a scope's limit) and `other`. A hold for lack of capacity takes the class of the last model the watcher tried. It holds the classes and counts only, never a log line, and no host or repository pick filters them. A log it cannot read leaves the counts empty with a warning.

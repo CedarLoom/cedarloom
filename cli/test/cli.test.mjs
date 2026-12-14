@@ -1054,6 +1054,26 @@ test('cli: tasks prints the watcher\'s task records, and a refused --since exits
   assert.match(refused.stderr, /^tasks: --since takes .* not 3w$/m);
 });
 
+test('cli: choices lists the defaults the watcher took since --since, newest first, skips a line a crash cut off, and a refused --since exits 1 with its message', () => {
+  const { home, cli } = setup('{}');
+  const watcher = join(home, 'state', 'cedarloom', 'watcher');
+  mkdirSync(watcher, { recursive: true });
+  const ago = (hours) => new Date(Date.now() - hours * 3_600_000).toISOString();
+  const merge = { at: ago(2), task: 'o/a#10', reason: 'sensitive paths a.txt', ask: 'bypass', asks: 'auto', choice: 'merge', url: 'https://github.com/o/a/pull/10#issuecomment-1', risk: 'critical' };
+  const retry = { at: ago(5), task: 'o/a#7', reason: 'its worker stalled without a pull request', ask: 'balanced', asks: 'strict', choice: 'one more build worker', url: 'https://github.com/o/a/issues/7#issuecomment-2', risk: 'routine' };
+  const old = { at: ago(30), task: 'o/b#3', reason: 'a question of its worker', ask: 'auto', asks: 'balanced', choice: 'Port 8080.', url: 'https://github.com/o/b/pull/3#issuecomment-3', risk: 'elevated' };
+  writeFileSync(join(watcher, 'choices.jsonl'), `\n${JSON.stringify(retry)}\n${JSON.stringify(old)}\n{"at":"${ago(1)}","task":"o/a#1\n${JSON.stringify(merge)}`);
+  const out = cli('choices', '--since', '1d', '--json');
+  assert.equal(out.status, 0, out.stderr);
+  assert.deepEqual(JSON.parse(out.stdout), [merge, retry]);
+  const table = cli('choices');
+  assert.equal(table.status, 0, table.stderr);
+  assert.deepEqual(table.stdout.split('\n').slice(1, -1).map((l) => l.split(/\s{2,}/)[1]), ['o/a#10', 'o/a#7', 'o/b#3']);
+  const refused = cli('choices', '--since', '3w');
+  assert.equal(refused.status, 1);
+  assert.match(refused.stderr, /^choices: --since takes .* not 3w$/m);
+});
+
 test('cli: mishaps report prints each cause of the mishap folder with its kind and Seen dates, never its text', () => {
   const { home, cli } = setup('{}');
   const folder = join(home, 'state', 'cedarloom', 'mishaps');

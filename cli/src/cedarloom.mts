@@ -88,6 +88,8 @@ export const USAGE = `usage: cedarloom <command>
   ${REPORT_USAGE}
                                    the most used tools, skills and subagents of your sessions, and a chart page of them
   tasks [--json] [--since <t>]     the watcher's task records, from queue or claim to merge: each phase's time, rounds and tokens, score and phase shares (--since: m, h, d or a date)
+  choices [--since <t>] [--json]   the defaults the watcher took in place of asking you, newest first: when, the task, why, the level that
+                                   took it and the loosest that still asks, the choice, its comment and risk class (--since: m, h, d or a date)
   ${MEASURES_USAGE}
                                    the kaizen skill's measures of the watcher's tasks (--since: 7d), per day or week, or one row per job
   scores [--json] [--since <t>]    each rubric scorer's graded and passed runs per UTC day (--since: 7d), and the failed runs with the judge's reason
@@ -136,7 +138,7 @@ export type Command =
   | { name: 'mishaps'; json: boolean }
   | { name: 'todo'; json: boolean; script?: string; check?: { kind: string; target: string } }
   | { name: 'overview'; json: boolean; since: number }
-  | { name: 'tasks'; args: string[] }
+  | { name: 'tasks' | 'choices'; args: string[] }
   | { name: 'scores' | 'improvements'; json: boolean; args: string[] }
   | { name: 'measures'; json: boolean; args: string[] }
   | { name: 'watch add' | 'watch remove'; target: string; path?: string }
@@ -225,15 +227,15 @@ export function parse(argv: string[]): Command {
       }
       return c;
     }
-    case 'tasks': {
-      // The plugin's watcher/tasks.mts checks the --since value.
+    case 'tasks': case 'choices': {
+      // The plugin's watcher/tasks.mts and watcher/choices.mts check the --since value.
       const args: string[] = [];
       for (let i = 1; i < argv.length; i++) {
         if (argv[i] === '--json') args.push('--json');
         else if (argv[i] === '--since' && argv[i + 1]) args.push('--since', argv[++i] ?? '');
-        else throw new Usage('tasks [--json] [--since <number>m|h|d or a date]');
+        else throw new Usage(`${first} [--json] [--since <number>m|h|d or a date]`);
       }
-      return { name: 'tasks', args };
+      return { name: first, args };
     }
     case 'scores': case 'improvements': {
       // The plugin's score.mts and improve.mts check the --since value.
@@ -2615,9 +2617,9 @@ async function main(c: Command) {
       process.exitCode = out.status;
       return;
     }
-    case 'tasks': {
-      const out = run(process.execPath, [join(pluginFolder(), 'watcher', 'tasks.mts'), ...c.args], { maxBuffer: 2 ** 30 });
-      if (out.status !== 0) throw new Error(out.stderr || 'the watcher\'s tasks failed');
+    case 'tasks': case 'choices': {
+      const out = run(process.execPath, [join(pluginFolder(), 'watcher', `${c.name}.mts`), ...c.args], { maxBuffer: 2 ** 30 });
+      if (out.status !== 0) throw new Error(out.stderr || `the watcher's ${c.name} failed`);
       return process.stdout.write(out.stdout);
     }
     case 'measures': {

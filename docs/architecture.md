@@ -138,7 +138,7 @@ CedarLoom keeps its state in files and on GitHub, never in a running process alo
 |---|---|---|
 | User config | `$XDG_CONFIG_HOME/cedarloom/cedarloom.json`, with a `repos["<owner/repo>"]` section per repository | you, `setup` and `cedarloom config` |
 | Project config | `cedarloom.json` in the repository root, in git; it can only tighten the user config ([Features](plugins.md#features), [Config](watcher-config.md#keys)) | the repository's maintainers |
-| Watcher state | `$XDG_STATE_HOME/cedarloom/watcher/`: `jobs.json` (its workers), `alerts.json`, `schedules.json`, `queue.json`, `order.json`, `limits.json`, `leftover.json`, `tasks.jsonl`, `watcher.json` and `watcher.log` | the watcher |
+| Watcher state | `$XDG_STATE_HOME/cedarloom/watcher/`: `jobs.json` (its workers), `alerts.json`, `schedules.json`, `queue.json`, `order.json`, `limits.json`, `leftover.json`, `tasks.jsonl`, `choices.jsonl`, `watcher.json` and `watcher.log` | the watcher |
 | Watcher clones | `$XDG_DATA_HOME/cedarloom/clones/<owner>/<repo>` | the watcher |
 | Adapter jobs | one folder per job, for the plain adapter `$XDG_STATE_HOME/cedarloom/plain-adapter/<job>/`: `job.json`, the brief and the host's output | the adapter |
 | Worker files | `.cedarloom/brief.md` and `.cedarloom/result.json` in the worker's worktree, excluded from git ([Result file](runtime-adapters.md#result-file)) | the adapter and the worker |
