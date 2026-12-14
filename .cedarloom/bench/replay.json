@@ -2,7 +2,7 @@
   "name": "replay",
   "configurations": [
     {
-      "host": "claude",
+      "agent": "claude",
       "model": "opus",
       "effort": "high",
       "variant": "full"

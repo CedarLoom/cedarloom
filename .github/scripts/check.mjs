@@ -12,7 +12,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { fileURLToPath } from 'node:url';
-import { NAMES as HOST_NAMES } from './host-text.mjs';
+import { NAMES as AGENT_NAMES } from './agent-text.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const GIT = '/usr/bin/git';
@@ -37,10 +37,10 @@ const GROUPS = {
     ['Forbidden characters', [noMatch('\\x{2014}|[\\x{1F000}-\\x{1FAFF}\\x{2300}-\\x{23FF}\\x{2600}-\\x{27BF}\\x{2B00}-\\x{2BFF}]|\\x{FE0F}', [':!*pnpm-lock.yaml', ':!*.png', ':!*CHANGELOG.md'])]],
     // One minimum Claude Code version, stated in the README's Requirements: any other 2.1.x version fails. Changelogs, tests, package manifests and lockfiles, workflows (action pin comments) and the CI pin are exempt.
     ['Claude Code version', [noMatch('(?<![\\d.])2\\.1\\.(?!345(?!\\d))\\d+', [':!*CHANGELOG.md', ':!.github/claude-code', ':!*.test.*', ':!*/test/*', ':!.github/workflows', ':!*pnpm-lock.yaml', ':!*package.json', ':!*pnpm-workspace.yaml'])]],
-    // The rules, skills, agents and hook lines every host loads hold on every host: a host's command prefix, tool or built-in command (NAMES in host-text.mjs) belongs in its notes, plugins/*/providers/agent/<host>-notes.md. The host hook files are exempt; the generated host folders lie outside the scope.
-    ['Host-neutral text', [noMatch(Object.values(HOST_NAMES).flat().join('|'), [':!plugins/*/hooks/claude-code.json', ':!plugins/*/hooks/codex.json', ':!plugins/*/hooks/antigravity.mts', ':!plugins/*/hooks/opencode.mts'], [':(glob)plugins/*/instructions/**', ':(glob)plugins/*/skills/**', ':(glob)plugins/*/claude-code/agents/**', ':(glob)plugins/*/hooks/**'])]],
-    // The text each host loads names no other host's tools or commands (host-text.mjs).
-    ['Host text', [node('--test', '.github/scripts/host-text.test.mjs'), node('.github/scripts/host-text.mjs')]],
+    // The rules, skills, agents and hook lines every agent loads hold on every agent: an agent's command prefix, tool or built-in command (NAMES in agent-text.mjs) belongs in its notes, plugins/*/providers/agent/<agent>-notes.md. The agent hook files are exempt; the generated agent folders lie outside the scope.
+    ['Agent-neutral text', [noMatch(Object.values(AGENT_NAMES).flat().join('|'), [':!plugins/*/hooks/claude-code.json', ':!plugins/*/hooks/codex.json', ':!plugins/*/hooks/antigravity.mts', ':!plugins/*/hooks/opencode.mts'], [':(glob)plugins/*/instructions/**', ':(glob)plugins/*/skills/**', ':(glob)plugins/*/claude-code/agents/**', ':(glob)plugins/*/hooks/**'])]],
+    // The text each agent loads names no other agent's tools or commands (agent-text.mjs).
+    ['Agent text', [node('--test', '.github/scripts/agent-text.test.mjs'), node('.github/scripts/agent-text.mjs')]],
     // tsc type-checks the .mts sources Node runs as they are (noEmit), Oxlint lints the plugin's .mts sources, the CLI and these
     // scripts by .oxlintrc.json; every plugin script outside the unconverted list is a .mts.
     ['TypeScript check', [['pnpm', 'install', '--frozen-lockfile', '--ignore-scripts'], node('node_modules/typescript/bin/tsc', '-p', '.'), ['pnpm', 'exec', 'oxlint', 'plugins', 'cli', '.github/scripts'], node('.github/scripts/typescript-sources.mjs')]],
@@ -57,7 +57,7 @@ const GROUPS = {
     // The docs/skills.md table is generated from the skills' front matter.
     ['Skills page', [node('--test', '.github/scripts/skills-doc.test.mjs'), node('.github/scripts/skills-doc.mjs', '--check')]],
     // The Codex, Antigravity and OpenCode files of the plugin are generated from its Claude Code hooks, agents, skills and manifest.
-    ['Host files', [node('.github/scripts/host-files.mjs', '--check')]],
+    ['Agent files', [node('.github/scripts/agent-files.mjs', '--check')]],
     // The site's pages link repository files by relative path, so a release build links them at its tag.
     ['Site links', [node('.github/scripts/site-links.mjs')]],
     // Backticked repository paths, the CLI's commands and the docs pages the docs name exist, and every docs page is linked.

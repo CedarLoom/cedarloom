@@ -61,7 +61,7 @@ node mishap.mts add --slug <cause> --kind <kind> --cost <cost> --who <who> --tex
   --repo  the repository, by default the origin of the clone here; none outside a clone: machine-wide
 node mishap.mts detect
   Records three causes from the watcher's tasks.jsonl and watcher.log, each under the date it happened, with no model call:
-  three failed ends in a row of one host and model, one CI job red on three pull requests of a repository within 7 days,
+  three failed ends in a row of one agent and model, one CI job red on three pull requests of a repository within 7 days,
   and the held starts no reason class covers, per day once it is over. Each run reads what happened since the last one.
   The watcher runs it daily.
 Every value is one line; a new file stays under ${MAX_FILE} bytes. Plain words: no secrets, tokens, personal data or quoted text from outside authors.
@@ -198,18 +198,18 @@ function cut(value: string, max: number) {
 }
 const found = (at: string, cause: Omit<Found, 'at' | 'who' | 'cost'>, who: string, cost: string): Found => ({ at, ...cause, who: cut(who, 60), cost: cut(cost, 100) });
 
-const FAILED_ENDS = { slug: 'worker-ends-failed', kind: 'failure', text: 'Three ends in a row of the watcher\'s workers on one host and model failed, with no done end between them, so that host and model produced nothing.' };
+const FAILED_ENDS = { slug: 'worker-ends-failed', kind: 'failure', text: 'Three ends in a row of the watcher\'s workers on one agent and model failed, with no done end between them, so that agent and model produced nothing.' };
 const RED_JOB = { slug: 'ci-job-red-on-three-pull-requests', kind: 'failure', text: 'One CI job was red on three pull requests of a repository within 7 days, so the job itself may be broken rather than the changes.' };
 const HELD_OTHER = { slug: 'start-held-for-reason-other', kind: 'rule blocked work', text: 'The watcher held a start for a reason that none of the report\'s reason classes covers, so the report counts it as other.' };
 
-// Three failed ends in a row of one host and model, by the ended events of tasks.jsonl: a done end (outcome null) breaks the row, an
+// Three failed ends in a row of one agent and model, by the ended events of tasks.jsonl: a done end (outcome null) breaks the row, an
 // end of another outcome neither counts nor breaks it. Each third failed end records, and the row starts over.
 function failedEnds(events: Event[]): Found[] {
   const rows = new Map<string, number>();
   const out: Found[] = [];
   for (const e of events.toSorted((x, y) => x.at.localeCompare(y.at))) {
-    if (e.event !== 'ended' || !e.host) continue;
-    const key = `${e.host} ${e.model ?? 'default model'}`;
+    if (e.event !== 'ended' || !e.agent) continue;
+    const key = `${e.agent} ${e.model ?? 'default model'}`;
     if (e.outcome === null) rows.delete(key);
     if (e.outcome !== 'failed') continue;
     const n = (rows.get(key) ?? 0) + 1;

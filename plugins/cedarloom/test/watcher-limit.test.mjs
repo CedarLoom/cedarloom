@@ -11,7 +11,7 @@ const root = mkdtempSync(join(tmpdir(), 'watcher-limit-'));
 process.env.XDG_STATE_HOME = join(root, 'state');
 const dir = join(root, 'state', 'cedarloom', 'watcher');
 mkdirSync(dir, { recursive: true });
-// A home that does not exist: the host check cannot read the machine or any host's usage and allows 2.
+// A home that does not exist: the host check cannot read the machine or any agent's usage and allows 2.
 Object.assign(process.env, { HOME: join(root, 'home'), XDG_DATA_HOME: join(root, 'data') });
 // gh lists pull request #7 as open; no repository is watched.
 const bin = join(root, 'bin');
@@ -26,7 +26,7 @@ const args = process.argv.slice(2);
 appendFileSync(${JSON.stringify(runs)}, args.join(' ') + '\\n');
 const [cmd, id] = args;
 console.log(JSON.stringify(cmd === 'continue' ? { job: 'new', worktree: '/w/new', branch: 'feat/7-x' }
-  : cmd === 'status' && id === 'old' ? { job: id, status: 'failed', worktree: '/w/old', branch: 'feat/7-x', result: null, reason: 'the worker stopped at the claude usage limit', limit: { host: 'claude', resetsAt: '2099-12-03T14:00:00.000Z' } }
+  : cmd === 'status' && id === 'old' ? { job: id, status: 'failed', worktree: '/w/old', branch: 'feat/7-x', result: null, reason: 'the worker stopped at the claude usage limit', limit: { agent: 'claude', resetsAt: '2099-12-03T14:00:00.000Z' } }
   : cmd === 'status' ? { job: id, status: 'running', result: null } : { job: id, stopped: false, reason: 'the worker is not running' }));
 `);
 mkdirSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom'), { recursive: true });
@@ -37,7 +37,7 @@ const { cycle } = await import('../watcher/cedarloom.mts');
 test('watcher usage limit: a follow-up that stopped at the claude limit pauses claude until its 14:00 reset and continues on the antigravity candidate', () => {
   const role = { build: { candidates: [{ agent: 'claude', model: 'opus' }, { agent: 'antigravity', model: 'gemini-3-pro-high' }] } };
   const started = new Date().toISOString();
-  writeFileSync(join(dir, 'jobs.json'), JSON.stringify([{ job: 'old', sessionProvider: provider, repo: 'o/r', pr: 7, followUp: true, branch: 'feat/7-x', started, host: 'claude', role }]));
+  writeFileSync(join(dir, 'jobs.json'), JSON.stringify([{ job: 'old', sessionProvider: provider, repo: 'o/r', pr: 7, followUp: true, branch: 'feat/7-x', started, agent: 'claude', role }]));
   const log = console.log;
   console.log = () => {};
   const before = Date.now();
@@ -45,23 +45,23 @@ test('watcher usage limit: a follow-up that stopped at the claude limit pauses c
   const after = Date.now();
 
   assert.deepEqual(JSON.parse(readFileSync(join(dir, 'limits.json'), 'utf8')), { claude: '2099-12-03T14:00:00.000Z' });
-  assert.ok(readFileSync(runs, 'utf8').split('\n').includes('continue old --host antigravity --permission-mode bypassPermissions --model gemini-3-pro-high'));
+  assert.ok(readFileSync(runs, 'utf8').split('\n').includes('continue old --agent antigravity --permission-mode bypassPermissions --model gemini-3-pro-high'));
   const [job, ...more] = JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8'));
   // The new run names the CedarLoom version of the watcher that started it.
   const { version } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
   const { begun, waited, ...rest } = job;
-  assert.deepEqual([rest, more], [{ job: 'new', sessionProvider: provider, repo: 'o/r', pr: 7, followUp: true, branch: 'feat/7-x', started, host: 'antigravity', model: 'gemini-3-pro-high', role, first: 'old', worktree: '/w/new', version }, []]);
+  assert.deepEqual([rest, more], [{ job: 'new', sessionProvider: provider, repo: 'o/r', pr: 7, followUp: true, branch: 'feat/7-x', started, agent: 'antigravity', model: 'gemini-3-pro-high', role, first: 'old', worktree: '/w/new', version }, []]);
   // Its limit wait began and ended in this poll, at its continue, where the new run's time starts.
   const during = (time) => Date.parse(time) >= before && Date.parse(time) <= after;
   assert.deepEqual(waited.map((w) => [w.cause, during(w.from), during(w.to)]), [['limit', true, true]]);
   assert.ok(during(begun), begun);
   const [{ at, tokens, sessions, ...event }] = readFileSync(join(dir, 'tasks.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
-  assert.deepEqual(event, { event: 'ended', repo: 'o/r', issue: null, pr: 7, job: 'old', kind: 'follow-up', start: started, exitAt: null, active: 0, waits: { owner: 0, limit: 0, unwatched: 0, ci: 0 }, ownerWaits: [], outcome: 'limit', sessionProvider: 'other', host: 'claude', model: null, effort: null, calls: 'unreadable' });
+  assert.deepEqual(event, { event: 'ended', repo: 'o/r', issue: null, pr: 7, job: 'old', kind: 'follow-up', start: started, exitAt: null, active: 0, waits: { owner: 0, limit: 0, unwatched: 0, ci: 0 }, ownerWaits: [], outcome: 'limit', sessionProvider: 'other', agent: 'claude', model: null, effort: null, calls: 'unreadable' });
 });
 
 test('watcher usage limit: a worker that `cedarloom stop` found ended at its limit ends as stopped and does not continue', () => {
   writeFileSync(runs, '');
-  writeFileSync(join(dir, 'jobs.json'), JSON.stringify([{ job: 'old', sessionProvider: provider, repo: 'o/r', pr: 7, followUp: true, branch: 'feat/7-x', started: new Date().toISOString(), host: 'claude', ended: true }]));
+  writeFileSync(join(dir, 'jobs.json'), JSON.stringify([{ job: 'old', sessionProvider: provider, repo: 'o/r', pr: 7, followUp: true, branch: 'feat/7-x', started: new Date().toISOString(), agent: 'claude', ended: true }]));
   const log = console.log;
   console.log = () => {};
   try { cycle(memory()); } finally { console.log = log; }
@@ -73,7 +73,7 @@ test('watcher usage limit: a worker that `cedarloom stop` found ended at its lim
 
 // A Claude reading: the signed-in account at 60% of its weekly line of 100, so 40% weekly room, whose 7-day window resets in hours.
 const HOUR = 3_600_000;
-const reading = (now, hours) => ({ state: 'on', hosts: [{ host: 'claude', reader: 'cswap', state: 'read', accounts: [{ host: 'claude', id: '1', active: true, disabled: false, status: 'ok', age: 0, five: { pct: 0, resetsAt: now + HOUR }, seven: { pct: 60, resetsAt: now + hours * HOUR }, models: {} }] }] });
+const reading = (now, hours) => ({ state: 'on', agents: [{ agent: 'claude', reader: 'cswap', state: 'read', accounts: [{ agent: 'claude', id: '1', active: true, disabled: false, status: 'ok', age: 0, five: { pct: 0, resetsAt: now + HOUR }, seven: { pct: 60, resetsAt: now + hours * HOUR }, models: {} }] }] });
 const lines = { fiveHour: 90, weekly: 100 };
 const rate = { b5: 1, b7: 1 };
 
@@ -123,14 +123,14 @@ test('watcher leftover: leftover suites in turn: with two suites, two windows ru
   assert.equal(nextRun(kept, { left: room, suites: [{ name: 'big', runs: 5 }, ...suites] }, []).suite, 'api');
 });
 
-test('watcher leftover: a scoring batch per judge host: each host with room gets one batch in its window, the first in the list first', async () => {
+test('watcher leftover: a scoring batch per judge agent: each agent with room gets one batch in its window, the first in the list first', async () => {
   const { begun, keptOf, leftover, nextRun } = await import('../watcher/leftover.mts');
   const now = Date.parse('2099-12-01T08:00:00.000Z');
   const room = leftover(reading(now, 6), 'claude', rate, 2, lines, now);
-  const judges = [{ host: 'claude', left: room }, { host: 'codex', left: { ...room, resetsAt: now + 30 * HOUR } }];
+  const judges = [{ agent: 'claude', left: room }, { agent: 'codex', left: { ...room, resetsAt: now + 30 * HOUR } }];
   let kept = keptOf({ used: { judge: { claude: now + 6 * HOUR } } });
   const next = nextRun(kept, null, judges);
-  assert.deepEqual(next, { kind: 'judge', host: 'codex', hours: 1 });
+  assert.deepEqual(next, { kind: 'judge', agent: 'codex', hours: 1 });
   kept = begun(kept, next, now + 30 * HOUR, now);
   assert.deepEqual(kept.used, { judge: { claude: now + 6 * HOUR, codex: now + 30 * HOUR } });
   assert.equal(nextRun(kept, null, judges), null);

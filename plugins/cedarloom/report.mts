@@ -1,6 +1,6 @@
 // The usage report's data: runs the usage scan and the mishap list as JSON and prints them with the watcher's tasks and held starts
 // as one JSON document.
-// Usage: node report.mts [--since <period>] [--host <host>] [--project <name>] [--hash-projects] | --help
+// Usage: node report.mts [--since <period>] [--agent <agent>] [--project <name>] [--hash-projects] | --help
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
@@ -15,10 +15,10 @@ import { fold, hoursToMerge, medians, read, rounds, score, shares, tokensKnown, 
 
 const HELP = `Usage report data: the usage scan, the mishap log, the watcher's tasks and held starts as one JSON document.
 
-node report.mts [--since <period>] [--host <host>] [--project <name>] [--hash-projects]
+node report.mts [--since <period>] [--agent <agent>] [--project <name>] [--hash-projects]
   The options are those of scan.mts. It prints {"scan", "mishaps", "tasks", "held"}: only what scan.mts --json and
   mishap.mts list --json print, the watcher's finished tasks: per task its day, outcome, repository, score, hours to merge
-  and from the ready label to the merge, rounds to merge, phase shares, model, host, tokens per host and model, work class,
+  and from the ready label to the merge, rounds to merge, phase shares, model, agent, tokens per agent and model, work class,
   issue and pull request; and the watcher log's held starts per reason. The ready label's time comes from GitHub through gh, one read per merged issue, for at most
   2 minutes; a failed read ends the reads. Each time read is kept in report-ready.json in the state folder and not read again.`;
 
@@ -42,16 +42,16 @@ function json(script: string, args: string[]): unknown {
 
 // A finished task of the watcher in the data: the day of its end, whether it ended in the period before, its outcome, repository (null
 // when it is no repository name, hashed as the scan hashes it with --hash-projects), score, hours to merge, rounds, phase shares, the
-// model and the host with its most tokens (the host of its first worker where no tokens are known), its tokens per host and model
+// model and the agent with its most tokens (the agent of its first worker where no tokens are known), its tokens per agent and model
 // (input, output and cache writes; null unless each worker's are known), hours from the ready label to the merge (lead), its work
 // class, issue and pull request; no other field reaches the data.
-type Row = { day: string; before: boolean; outcome: string; repo: string | null; score: number; hours: number | null; lead: number | null; rounds: number; shares: Shares; model: string | null; host: string | null; tokens: Spent[] | null; work: 'issue' | 'fix' | 'follow-up'; issue: number | null; pr: number | null };
-type Spent = { host: string; model: string; tokens: number };
+type Row = { day: string; before: boolean; outcome: string; repo: string | null; score: number; hours: number | null; lead: number | null; rounds: number; shares: Shares; model: string | null; agent: string | null; tokens: Spent[] | null; work: 'issue' | 'fix' | 'follow-up'; issue: number | null; pr: number | null };
+type Spent = { agent: string; model: string; tokens: number };
 // The time the issue last got its label before the merge, null without one, read within ms; throws when GitHub cannot be read in time.
 type ReadyAt = (repo: string, issue: number, merged: string, ms: number) => string | null;
-// The reads of the ready label: ready, for the tasks of host (all with undefined), until the time given by until (ms); known
+// The reads of the ready label: ready, for the tasks of agent (all with undefined), until the time given by until (ms); known
 // holds the times read before, by repository, issue and merge time, and takes each new one.
-type Reads = { ready: ReadyAt; host: string | undefined; until: number; known: Map<string, string | null> };
+type Reads = { ready: ReadyAt; agent: string | undefined; until: number; known: Map<string, string | null> };
 
 // The key of rows with the most tokens, null without tokens.
 function most(rows: Tokens[], key: (r: Tokens) => string): string | null {
@@ -60,12 +60,12 @@ function most(rows: Tokens[], key: (r: Tokens) => string): string | null {
   return [...sums].filter(([, n]) => n > 0).sort(([, a], [, b]) => b - a)[0]?.[0] ?? null;
 }
 
-// The rows' tokens summed per host and model.
+// The rows' tokens summed per agent and model.
 function spentOf(rows: Tokens[]): Spent[] {
   const sums = new Map<string, Spent>();
   for (const r of rows) {
-    const k = `${r.host}\0${r.model}`;
-    sums.set(k, { host: r.host, model: r.model, tokens: (sums.get(k)?.tokens ?? 0) + total([r])! });
+    const k = `${r.agent}\0${r.model}`;
+    sums.set(k, { agent: r.agent, model: r.model, tokens: (sums.get(k)?.tokens ?? 0) + total([r])! });
   }
   return [...sums.values()];
 }
@@ -98,10 +98,10 @@ function tasks(file: string, since: string | null, hash: boolean, reads: Reads):
     const named = USAGE_REPO.test(t.repo) ? t.repo.toLowerCase() : '';
     const repo = named && hash ? hashed(named) : named;
     const spent = t.jobs.flatMap((j) => j.tokens ?? []);
-    const host = most(spent, (r) => r.host) ?? t.jobs.toSorted((a, b) => a.start.localeCompare(b.start)).find((j) => j.host)?.host ?? null;
+    const agent = most(spent, (r) => r.agent) ?? t.jobs.toSorted((a, b) => a.start.localeCompare(b.start)).find((j) => j.agent)?.agent ?? null;
     let labelled: string | null = null;
-    // A local/ repository has no issues on GitHub; a task --host leaves out needs no read.
-    if (t.outcome === 'merged' && t.issue !== null && named && !named.startsWith('local/') && (reads.host === undefined || host === reads.host)) {
+    // A local/ repository has no issues on GitHub; a task --agent leaves out needs no read.
+    if (t.outcome === 'merged' && t.issue !== null && named && !named.startsWith('local/') && (reads.agent === undefined || agent === reads.agent)) {
       const key = `${named}#${t.issue}@${t.end}`;
       if (reads.known.has(key)) labelled = reads.known.get(key) ?? null;
       else {
@@ -114,7 +114,7 @@ function tasks(file: string, since: string | null, hash: boolean, reads: Reads):
     return [{
       day: t.end.slice(0, 10), before: since !== null && t.end < since, outcome: t.outcome, repo: repo || null, score: score(t, kinds, scores)!, hours: hoursToMerge(t),
       lead: labelled === null ? null : (Date.parse(t.end) - Date.parse(labelled)) / 3_600_000, rounds: rounds(t), shares: shares(t, now),
-      model: most(spent, (r) => r.model), host, tokens: tokensKnown(t) ? spentOf(spent) : null,
+      model: most(spent, (r) => r.model), agent, tokens: tokensKnown(t) ? spentOf(spent) : null,
       // A red branch's or an alert's fix worker can carry its owner issue: its fix decides.
       work: t.jobs.some((j) => j.kind === 'fix') ? 'fix' : t.issue !== null ? 'issue' : 'follow-up', issue: t.issue, pr: t.pr,
     }];
@@ -148,14 +148,14 @@ function readyTimes(file: string): Map<string, string | null> {
 
 function report(args: string[]) {
   // parseArgs refuses an unknown option before any scan runs; the values pass on to scan.mts as given.
-  const { values } = parseArgs({ args, options: { since: { type: 'string' }, host: { type: 'string' }, project: { type: 'string' }, 'hash-projects': { type: 'boolean' } } });
+  const { values } = parseArgs({ args, options: { since: { type: 'string' }, agent: { type: 'string' }, project: { type: 'string' }, 'hash-projects': { type: 'boolean' } } });
   const scan = json('scan.mts', ['--json', ...args]) as { since: string | null };
   const state = process.env['XDG_STATE_HOME'];
   const dir = join(state && isAbsolute(state) ? state : join(homedir(), '.local/state'), 'cedarloom');
   const readyFile = join(dir, 'report-ready.json');
   const known = readyTimes(readyFile);
   const before = known.size;
-  const rows = tasks(join(dir, 'watcher', 'tasks.jsonl'), scan.since, values['hash-projects'] === true, { ready: readyAt, host: values.host, until: Date.now() + 120_000, known });
+  const rows = tasks(join(dir, 'watcher', 'tasks.jsonl'), scan.since, values['hash-projects'] === true, { ready: readyAt, agent: values.agent, until: Date.now() + 120_000, known });
   if (known.size > before) {
     // A new name and a rename, so a report run beside this one never reads half a file.
     mkdirSync(dir, { recursive: true, mode: 0o700 });
@@ -164,8 +164,8 @@ function report(args: string[]) {
   }
   const mishaps = json('mishap.mts', ['list', '--json']) as { causes: { places: { repo: string | null }[] }[] };
   if (values['hash-projects']) for (const place of mishaps.causes.flatMap((c) => c.places)) place.repo &&= hashed(place.repo);
-  // --host keeps the tasks with their most tokens on that host.
-  const data = JSON.stringify({ scan, mishaps, tasks: values.host === undefined ? rows : rows.filter((r) => r.host === values.host), held: held(join(dir, 'watcher'), scan.since) });
+  // --agent keeps the tasks with their most tokens on that agent.
+  const data = JSON.stringify({ scan, mishaps, tasks: values.agent === undefined ? rows : rows.filter((r) => r.agent === values.agent), held: held(join(dir, 'watcher'), scan.since) });
   process.stdout.write(`${data}\n`);
 }
 

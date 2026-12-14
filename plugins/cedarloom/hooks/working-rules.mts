@@ -1,4 +1,4 @@
-// Usage, as a hook command: node working-rules.mts [--host claude|codex|antigravity|opencode]
+// Usage, as a hook command: node working-rules.mts [--agent claude|codex|antigravity|opencode]
 // SessionStart hook: adds the working rules (instructions/global.md) to the context of a session, then the organization's rules file
 // (rules.extra of the user config), unless the feature rules is off. Their section 9 (instructions/style.md) loads as the plugin's
 // rules/writing.md in Antigravity, and in Claude Code as the output style cedarloom:CedarLoom where the settings select it; elsewhere
@@ -13,7 +13,7 @@ import { hookConfig, RULES, STYLE, styleBody } from './hook-config.mts';
 const { hook_event_name: event, agent_type: agent, cwd } = JSON.parse(readFileSync(0, 'utf8'));
 const subagent = event === 'SubagentStart';
 const { argv } = process;
-const host = argv.includes('--host') ? argv[argv.indexOf('--host') + 1] : 'claude';
+const agentName = argv.includes('--agent') ? argv[argv.indexOf('--agent') + 1] : 'claude';
 if (subagent && String(agent).startsWith('cedarloom:')) process.exit(0);
 
 // Whether Claude Code's settings select the plugin's output style: the outputStyle of the last of the user, project and local settings
@@ -45,7 +45,7 @@ try {
   const text = subagent ? rules.match(/^## 7\. [\s\S]*/m)?.[0].trimEnd() : rules;
   if (text === undefined) throw new Error('no sections 7 and 8');
   file = STYLE;
-  const style = subagent || host === 'antigravity' || (host === 'claude' && styleSelected()) ? [] : [styleBody()];
+  const style = subagent || agentName === 'antigravity' || (agentName === 'claude' && styleSelected()) ? [] : [styleBody()];
   context.push(text, ...style);
 } catch (error) {
   const warning = `cedarloom: cannot read ${fileURLToPath(file)} (${(error as NodeJS.ErrnoException).code ?? (error as Error).message}), the working rules were not added`;

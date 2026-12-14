@@ -28,9 +28,9 @@ function measures(tasks: Task[], log: Held, from: string, until: string) {
   const ended = tasks.filter((t) => t.outcome !== null && t.outcome !== 'limit' && inWindow(t.end));
   const merged = ended.filter((t) => t.outcome === 'merged');
   const jobs = tasks.flatMap((t) => t.jobs).filter((j) => inWindow(j.end));
-  const byHost: Record<string, number> = {};
-  for (const r of jobs.flatMap((j) => j.tokens ?? [])) byHost[r.host] = (byHost[r.host] ?? 0) + total([r])!;
-  const spent = Object.values(byHost).reduce((s, n) => s + n, 0);
+  const byAgent: Record<string, number> = {};
+  for (const r of jobs.flatMap((j) => j.tokens ?? [])) byAgent[r.agent] = (byAgent[r.agent] ?? 0) + total([r])!;
+  const spent = Object.values(byAgent).reduce((s, n) => s + n, 0);
   const perMerge = (n: number) => (merged.length ? Math.round(n / merged.length) : 0);
   const firstTries = merged.filter(firstTry);
   const held = log.filter((h) => inWindow(h.at));
@@ -42,7 +42,7 @@ function measures(tasks: Task[], log: Held, from: string, until: string) {
   const owned = merged.filter((t) => t.phases.owner.length);
   return {
     tokensPerMerge: perMerge(spent),
-    tokensPerMergeByHost: Object.fromEntries(Object.entries(byHost).sort(([a], [b]) => a.localeCompare(b)).map(([h, n]) => [h, perMerge(n)])),
+    tokensPerMergeByAgent: Object.fromEntries(Object.entries(byAgent).sort(([a], [b]) => a.localeCompare(b)).map(([h, n]) => [h, perMerge(n)])),
     merges: merged.length,
     mergesPerDay: round(merged.length / (hours(from, until) / 24), 2),
     firstTryRate: ended.length ? round(firstTries.length / ended.length, 3) : 0,
@@ -99,7 +99,7 @@ function rows(tasks: Task[], all: Task[], from: string, until: string) {
   return tasks.flatMap((t) => {
     const taskScore = score(t, kinds, scores);
     return t.jobs.filter((j) => j.end >= from && j.end < until).map((j) => ({
-      repo: t.repo, issue: t.issue, pr: t.pr, job: j.job, kind: j.kind, host: j.host, start: j.start, end: j.end, outcome: j.outcome, reason: j.reason,
+      repo: t.repo, issue: t.issue, pr: t.pr, job: j.job, kind: j.kind, agent: j.agent, start: j.start, end: j.end, outcome: j.outcome, reason: j.reason,
       tokens: total(j.tokens) ?? null, calls: j.calls, taskOutcome: t.outcome, taskScore, scores: graded.get(`${t.repo.toLowerCase()} ${j.job}`) ?? {},
     }));
   }).sort((a, b) => a.end.localeCompare(b.end));

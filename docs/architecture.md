@@ -49,9 +49,9 @@ flowchart LR
 | Watcher | [watcher](../plugins/cedarloom/watcher) | A Node process under a supervisor. It polls GitHub every 3 minutes, follows up and merges pull requests, starts build workers for ready issues, fix workers for alerts and a red default branch, and scheduled audits. | From `cedarloom start` to `cedarloom stop`. It runs no model itself. |
 | CLI | [cli](../cli) | Starts and steers the watcher and edits the user config. It runs the installed plugin's scripts as child processes and imports no plugin code. | You run it in a terminal. |
 
-The Claude Code files are the source of the host files: `host-files.mjs` writes the Codex, Antigravity and OpenCode files from them ([Agents](plugins.md#agents)). Every host runs the same hook scripts.
+The Claude Code files are the source of the agent files: `agent-files.mjs` writes the Codex, Antigravity and OpenCode files from them ([Agents](plugins.md#agents)). Every agent runs the same hook scripts.
 
-Decisions behind this shape, each with the options it rejects: [0001 A plugin and a CLI only](decisions/0001-plugin-and-cli-only.md), [0002 A host-neutral core with runtime adapters](decisions/0002-host-neutral-core.md), [0003 TypeScript without a build](decisions/0003-typescript-without-a-build.md), [0009 Providers by capability](decisions/0009-providers-by-capability.md).
+Decisions behind this shape, each with the options it rejects: [0001 A plugin and a CLI only](decisions/0001-plugin-and-cli-only.md), [0002 An agent-neutral core with runtime adapters](decisions/0002-agent-neutral-core.md), [0003 TypeScript without a build](decisions/0003-typescript-without-a-build.md), [0009 Providers by capability](decisions/0009-providers-by-capability.md).
 
 Reference pages: [The plugin](plugins.md), [Skills](skills.md), [Risk classes and flows](workflow.md), [The review loop](review-loop.md), [Session providers](providers/session.md), [The watcher](watcher.md).
 

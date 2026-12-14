@@ -1,7 +1,7 @@
 // Writes the Codex, Antigravity and OpenCode files of the cedarloom plugin from its Claude Code files: the hooks of
 // hooks/claude-code.json, the agents of claude-code/agents/*.md with the model of their role in skills/workflow/models.json,
 // the skills OpenCode registers, the Claude Code manifest's version, and Antigravity's rule from the output style.
-// Usage: node .github/scripts/host-files.mjs [--check]   --check: exit 1 when a committed file differs.
+// Usage: node .github/scripts/agent-files.mjs [--check]   --check: exit 1 when a committed file differs.
 // Antigravity reads agents/, rules/ and hooks.json from the plugin root alone, so its files sit there, its manifest in
 // .antigravity-plugin/, and the Claude Code agents in claude-code/agents/, which the Claude Code manifest lists.
 // OpenCode loads the plugin folder itself: package.json names hooks/opencode.mts, which reads opencode/plugin.json.
@@ -16,20 +16,20 @@ const plugin = join(root, 'plugins/cedarloom');
 
 // The role whose model each agent runs on; verify runs on the verifier, the strongest reviewer.
 const ROLES = { recheck: 'light', research: 'light', review: 'review', verify: 'review' };
-// Per hook script, the tool its PreToolUse entry guards on each host; null leaves the script out on that host. Codex runs no
+// Per hook script, the tool its PreToolUse entry guards on each agent; null leaves the script out on that agent. Codex runs no
 // question switch: it has no question or plan tool to refuse and no prompt-expansion hook.
 const TOOLS = {
   'hooks/github-guard/github-guard.mts': { codex: 'Bash', antigravity: 'run_command', opencode: 'shell' },
   'hooks/ask/ask.mts': { codex: null, antigravity: 'ask_question', opencode: 'question' },
 };
-// The scripts that take the host they run on.
-const HOST_ARG = ['skills/workflow/config.mts', 'hooks/ask/ask.mts', 'hooks/github-guard/github-guard.mts', 'hooks/working-rules.mts'];
-// The events the other hosts get; UserPromptExpansion and SubagentStart stay with Claude Code.
+// The scripts that take the agent they run on.
+const AGENT_ARG = ['skills/workflow/config.mts', 'hooks/ask/ask.mts', 'hooks/github-guard/github-guard.mts', 'hooks/working-rules.mts'];
+// The events the other agents get; UserPromptExpansion and SubagentStart stay with Claude Code.
 const EVENTS = ['SessionStart', 'PreToolUse'];
-// Codex cuts SessionStart context above about 2,500 tokens; the working rules and the host notes arrive whole under this limit.
+// Codex cuts SessionStart context above about 2,500 tokens; the working rules and the agent notes arrive whole under this limit.
 const CONTEXT_LIMITS = { 'hooks/working-rules.mts': 4000, 'skills/workflow/config.mts': 4000 };
 // The Antigravity and OpenCode manifests' description: the watcher runs only in Claude Code.
-const HOST_DESCRIPTION = 'Picks the flow for each task by its risk class, sets up and maintains a repository, starts one worker per issue, adds the working rules, the GitHub guard, the away switch and the mishap log. Each feature is switched in cedarloom.json.';
+const AGENT_DESCRIPTION = 'Picks the flow for each task by its risk class, sets up and maintains a repository, starts one worker per issue, adds the working rules, the GitHub guard, the away switch and the mishap log. Each feature is switched in cedarloom.json.';
 // Only Claude Code fills in ${CLAUDE_PLUGIN_ROOT}, so an agent body's link to the findings rule becomes the rule itself.
 const FINDINGS_LINK = /\[failure scenario\]\(\$\{CLAUDE_PLUGIN_ROOT\}\/skills\/workflow\/review-findings\.md\)/g;
 const FINDINGS_RULE = 'failure scenario (the inputs or state and the wrong result, or a written rule it breaks: of the repository, the workflow skill or the spec)';
@@ -45,21 +45,21 @@ const json = (value) => `${JSON.stringify(value, null, 2)}\n`;
 // A YAML double-quoted scalar as its string; the agent files quote their descriptions.
 const unquote = (v) => (v?.startsWith('"') ? JSON.parse(v) : v ?? '');
 
-// The hook handlers of claude-code.json for a host: each { event, matcher, tool, script, args, block }; block: Claude Code refuses
+// The hook handlers of claude-code.json for an agent: each { event, matcher, tool, script, args, block }; block: Claude Code refuses
 // the call when the script fails.
-export function handlers(host) {
+export function handlers(agent) {
   const { hooks } = readJson(join(plugin, 'hooks/claude-code.json'));
   const out = [];
   for (const event of EVENTS) {
     for (const group of hooks[event] ?? []) {
       for (const { args, onFailure } of group.hooks) {
         const script = args[0].replace('${CLAUDE_PLUGIN_ROOT}/', '');
-        const rest = HOST_ARG.includes(script) ? [...args.slice(1), '--host', host] : args.slice(1);
+        const rest = AGENT_ARG.includes(script) ? [...args.slice(1), '--agent', agent] : args.slice(1);
         if (event === 'PreToolUse') {
-          if (!(script in TOOLS)) throw new Error(`${script}: add its ${host} tool to TOOLS in host-files.mjs`);
-          if (TOOLS[script][host] === null) continue;
+          if (!(script in TOOLS)) throw new Error(`${script}: add its ${agent} tool to TOOLS in agent-files.mjs`);
+          if (TOOLS[script][agent] === null) continue;
         }
-        const tool = event === 'PreToolUse' ? TOOLS[script][host] : undefined;
+        const tool = event === 'PreToolUse' ? TOOLS[script][agent] : undefined;
         out.push({ event, matcher: tool ? `^${tool}$` : group.matcher, tool, script, args: rest, block: onFailure === 'block' });
       }
     }
@@ -118,10 +118,10 @@ function agents() {
     const name = file.slice(0, -3);
     const text = readFileSync(join(plugin, 'claude-code/agents', file), 'utf8');
     const role = ROLES[name];
-    if (!role) throw new Error(`claude-code/agents/${file}: add its role to ROLES in host-files.mjs`);
+    if (!role) throw new Error(`claude-code/agents/${file}: add its role to ROLES in agent-files.mjs`);
     const fm = frontMatter(text);
     const body = text.replace(/^---\n[\s\S]*?\n---\n+/, '').replace(FINDINGS_LINK, FINDINGS_RULE);
-    if (body.includes('${CLAUDE_PLUGIN_ROOT}')) throw new Error(`claude-code/agents/${file}: \${CLAUDE_PLUGIN_ROOT} works only in Claude Code; map it in host-files.mjs`);
+    if (body.includes('${CLAUDE_PLUGIN_ROOT}')) throw new Error(`claude-code/agents/${file}: \${CLAUDE_PLUGIN_ROOT} works only in Claude Code; map it in agent-files.mjs`);
     return { name, description: unquote(fm.description), tools: (fm.tools ?? '').split(',').map((t) => t.trim()).filter(Boolean), body, role };
   });
 }
@@ -181,11 +181,11 @@ export function files() {
   return [
     ['hooks/codex.json', json(codexHooks())],
     ...list.map((a) => [`codex/agents/cedarloom-${a.name}.toml`, codexAgent(a, models)]),
-    ['.antigravity-plugin/plugin.json', json({ name: manifest.name, displayName: manifest.displayName, version: manifest.version, description: HOST_DESCRIPTION })],
+    ['.antigravity-plugin/plugin.json', json({ name: manifest.name, displayName: manifest.displayName, version: manifest.version, description: AGENT_DESCRIPTION })],
     ['hooks.json', json(antigravityHooks())],
     ...list.map((a) => [`agents/${a.name}.md`, antigravityAgent(a, models)]),
     ['rules/writing.md', antigravityRule()],
-    ['package.json', json({ name: manifest.name, version: manifest.version, description: HOST_DESCRIPTION, private: true, exports: { '.': './hooks/opencode.mts' } })],
+    ['package.json', json({ name: manifest.name, version: manifest.version, description: AGENT_DESCRIPTION, private: true, exports: { '.': './hooks/opencode.mts' } })],
     ['opencode/plugin.json', json(opencodePlugin())],
     ...list.map((a) => [`opencode/agents/cedarloom-${a.name}.md`, opencodeAgent(a, models)]),
   ];
@@ -193,7 +193,7 @@ export function files() {
 
 if (isMain(import.meta.url)) {
   const [mode, ...extra] = process.argv.slice(2);
-  if (!(mode === undefined || mode === '--check') || extra.length) throw new Error('usage: node .github/scripts/host-files.mjs [--check]');
+  if (!(mode === undefined || mode === '--check') || extra.length) throw new Error('usage: node .github/scripts/agent-files.mjs [--check]');
   let stale = false;
   for (const [path, content] of files()) {
     const file = join(plugin, path);
@@ -203,7 +203,7 @@ if (isMain(import.meta.url)) {
       mkdirSync(dirname(file), { recursive: true });
       writeFileSync(file, content);
     } else if (current !== content) {
-      console.log(`::error::plugins/cedarloom/${path} differs from its Claude Code source: run node .github/scripts/host-files.mjs`);
+      console.log(`::error::plugins/cedarloom/${path} differs from its Claude Code source: run node .github/scripts/agent-files.mjs`);
       stale = true;
     }
   }
@@ -213,7 +213,7 @@ if (isMain(import.meta.url)) {
     if (!existsSync(join(plugin, dir))) continue;
     for (const f of readdirSync(join(plugin, dir), { withFileTypes: true }).filter((e) => e.isFile())) {
       if (made.has(`${dir}/${f.name}`)) continue;
-      if (mode === '--check') { console.log(`::error::plugins/cedarloom/${dir}/${f.name} has no source: run node .github/scripts/host-files.mjs`); stale = true; }
+      if (mode === '--check') { console.log(`::error::plugins/cedarloom/${dir}/${f.name} has no source: run node .github/scripts/agent-files.mjs`); stale = true; }
       else rmSync(join(plugin, dir, f.name));
     }
   }

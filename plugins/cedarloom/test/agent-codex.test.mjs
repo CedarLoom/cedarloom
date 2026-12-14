@@ -94,7 +94,7 @@ test('codex trust: Orca refuses a Codex worker while a hook is untrusted, before
   writeFileSync(join(root, 'brief.md'), 'work');
   const { home } = codexHome(PLUGIN);
   const env = { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`, XDG_STATE_HOME: join(root, 'state'), CODEX_HOME: home };
-  const r = spawnSync(process.execPath, [join(PROVIDERS, 'orca.mts'), 'start', '--host', 'codex', '--repo', repo, '--branch', 'main', '--brief-file', join(root, 'brief.md'), '--permission-mode', 'auto', '--model', 'gpt-x'], { env, encoding: 'utf8' });
+  const r = spawnSync(process.execPath, [join(PROVIDERS, 'orca.mts'), 'start', '--agent', 'codex', '--repo', repo, '--branch', 'main', '--brief-file', join(root, 'brief.md'), '--permission-mode', 'auto', '--model', 'gpt-x'], { env, encoding: 'utf8' });
   assert.equal(r.status, 2);
   assert.match(r.stderr, /\/hooks/);
   assert.equal(existsSync(calls), false);
@@ -120,7 +120,7 @@ test('codex trust: Orca refuses a Codex worker while a hook is untrusted, before
   execFileSync('git', ['-C', origin, 'commit', '-qm', 'hooks off']);
   const trustedEnv = { ...env, CODEX_HOME: codexHome([PLUGIN, ...TRUST].join('\n')).home };
   for (const branch of ['hooks-off', 'hooks-off-case', 'hooks-off-fold']) {
-    const r = spawnSync(process.execPath, [join(PROVIDERS, 'orca.mts'), 'start', '--host', 'codex', '--repo', repo, '--branch', branch, '--brief-file', join(root, 'brief.md'), '--permission-mode', 'auto', '--model', 'gpt-x'], { env: trustedEnv, encoding: 'utf8' });
+    const r = spawnSync(process.execPath, [join(PROVIDERS, 'orca.mts'), 'start', '--agent', 'codex', '--repo', repo, '--branch', branch, '--brief-file', join(root, 'brief.md'), '--permission-mode', 'auto', '--model', 'gpt-x'], { env: trustedEnv, encoding: 'utf8' });
     assert.equal(r.status, 2, branch);
     assert.match(r.stderr, /the branch has a \.codex/, branch);
   }
