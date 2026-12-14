@@ -96,7 +96,7 @@ export const USAGE = `usage: cedarloom <command>
                                    configuration pinned to a CedarLoom tag, branch, commit or pull/<n>; needs features.bench
   bench add <owner/repo#n> [--suite <name>] [--scope user|project]
                                    add a merged issue to a suite (default) as a task: its body, its Check: commands, its pull
-                                   request's base commit, its kind and size; user (the default): your suite folder, project: .cedarloom/bench
+                                   request's base and merge commits, its kind and size; user (the default): your suite folder, project: .cedarloom/bench
   bench remove <owner/repo#n> [--suite <name>] [--scope user|project]
                                    take a task out of a suite
   bench list                       the suites of your and this repository's suite folders, with their tasks

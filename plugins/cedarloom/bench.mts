@@ -39,8 +39,9 @@ type Variant = (typeof VARIANTS)[number];
 // version: the CedarLoom ref the workers run (a tag, a branch, a commit id or pull/<n>); none runs the installed plugin.
 export type Configuration = { host: typeof BENCH_HOST; model: string; effort?: string; variant: Variant; version?: string };
 // A task and a suite by the names of the Open Factory Spec: successCriteria holds the task's checks, startingRepoRefs its commit. repo:
-// the task's owner/repo as written, else that of a title owner/repo#n; none without either.
-export type Task = { title: string; repo?: string; prompt: string; successCriteria: string[]; startingRepoRefs: string[]; tags: string[] };
+// the task's owner/repo as written, else that of a title owner/repo#n; none without either. mergeRef: the commit that solved it, the
+// merge of its closing pull request; its checks must fail at its start and pass there.
+export type Task = { title: string; repo?: string; prompt: string; successCriteria: string[]; startingRepoRefs: string[]; mergeRef?: string; tags: string[] };
 export type Suite = { name: string; configurations: Configuration[]; tasks: Task[]; tokenCap: number };
 type Tokens = { input_tokens: number; output_tokens: number; cache_creation_input_tokens: number; cache_read_input_tokens: number };
 // One line of bench.jsonl. repo: the owner/repo of the origin of the repository bench run runs in, null without a GitHub one.
@@ -57,6 +58,7 @@ const RUN_MS = 60 * 60_000;
 const CHECK_MS = 10 * 60_000;
 // The variables a check gets, as the ready check's red-first run gives them.
 const CHECK_VARS = ['PATH', 'HOME', 'USER', 'LOGNAME', 'LANG', 'LC_ALL', 'LC_CTYPE', 'TMPDIR', 'TZ'];
+const checkEnvOf = (env: Env): Env => Object.fromEntries(CHECK_VARS.filter((v) => env[v] !== undefined).map((v) => [v, env[v]]));
 const PREAMBLE = `# Task
 
 Build the change the task below asks for, in this repository.
@@ -115,8 +117,9 @@ export function suiteOf(doc: unknown, file: string): Suite {
     else if (!texts(t['startingRepoRefs']) || (t['startingRepoRefs'] as string[]).length !== 1) found.push(`${at}.startingRepoRefs: must be a list of one commit of this repository`);
     else if (t['tags'] !== undefined && !(Array.isArray(t['tags']) && t['tags'].every(text))) found.push(`${at}.tags: must be a list of texts`);
     else if (t['repo'] !== undefined && !(typeof t['repo'] === 'string' && REPO_NAME.test(t['repo']))) found.push(`${at}.repo: must be owner/repo`);
+    else if (t['mergeRef'] !== undefined && !text(t['mergeRef'])) found.push(`${at}.mergeRef: must be a commit of this repository`);
     else if (tasks.some((o) => o.title === t['title'])) found.push(`${at}: the title ${String(t['title'])} is named twice`);
-    else tasks.push({ title: t['title'] as string, ...repoOfTask(t['repo'], t['title'] as string), prompt: t['prompt'] as string, successCriteria: t['successCriteria'] as string[], startingRepoRefs: t['startingRepoRefs'] as string[], tags: (t['tags'] ?? []) as string[] });
+    else tasks.push({ title: t['title'] as string, ...repoOfTask(t['repo'], t['title'] as string), prompt: t['prompt'] as string, successCriteria: t['successCriteria'] as string[], startingRepoRefs: t['startingRepoRefs'] as string[], ...(t['mergeRef'] === undefined ? {} : { mergeRef: t['mergeRef'] as string }), tags: (t['tags'] ?? []) as string[] });
   }
   const cap = doc['tokenCap'] ?? TOKEN_CAP;
   if (!Number.isSafeInteger(cap) || (cap as number) < 1) found.push('tokenCap: must be a whole number of tokens above 0');
@@ -370,20 +373,23 @@ function check(command: string, clone: string, env: Env, onStop: (stop: () => vo
 // source: where pinned versions come from, CedarLoom/cedarloom on GitHub; tests name a local repository.
 type Options = { repo: string; k: number; now?: () => Date; log?: (line: string) => void; timeoutMs?: number; source?: string };
 
-// The commit of each task's ref, after the checks a run would fail on, so a suite that cannot run spends nothing: each configuration
-// as a worker of the user config's workerPermissionMode, no-ponytail with a ponytail plugin in workers.plugins, and no-rules by the
-// loader on the commit's project config under the no-rules user config: refused, or turning features.rules on; and a task whose repo
-// is not origin, the owner/repo of the origin of the repository bench run runs in.
-function preflight(suite: Suite, repo: string, origin: string | null, config: ReturnType<typeof resolveConfig>, env: Env, user: Doc): string[] {
+// The commits of each task's start and merge, after the checks a run would fail on, so a suite that cannot run spends nothing: each
+// configuration as a worker of the user config's workerPermissionMode, no-ponytail with a ponytail plugin in workers.plugins, and
+// no-rules by the loader on the commit's project config under the no-rules user config: refused, or turning features.rules on; and a
+// task whose repo is not origin, the owner/repo of the origin of the repository bench run runs in.
+function preflight(suite: Suite, repo: string, origin: string | null, config: ReturnType<typeof resolveConfig>, env: Env, user: Doc): { start: string; merge?: string }[] {
   for (const c of suite.configurations) {
     workerOf({ host: c.host, 'permission-mode': config.workerPermissionMode, model: c.model, effort: c.effort });
     if (c.variant === 'no-ponytail' && !config.workers.plugins.some((id) => id.startsWith('ponytail@'))) throw new Error(`${labelOf(c)}: workers.plugins of the user config names no ponytail plugin to switch off`);
   }
   return suite.tasks.map((t) => {
     if (origin !== null && t.repo !== undefined && t.repo.toLowerCase() !== origin.toLowerCase()) throw new Error(`${t.title}: a task of ${t.repo}, not ${origin}, the repository bench run runs in`);
+    const commit = (field: string, ref: string) => {
+      try { return git(repo, 'rev-parse', '--verify', '--end-of-options', `${ref}^{commit}`); } catch { throw new Error(`${t.title}: ${field} names ${ref}, no commit of ${repo}`); }
+    };
     const ref = t.startingRepoRefs[0]!;
-    let sha: string;
-    try { sha = git(repo, 'rev-parse', '--verify', '--end-of-options', `${ref}^{commit}`); } catch { throw new Error(`${t.title}: startingRepoRefs names ${ref}, no commit of ${repo}`); }
+    const sha = commit('startingRepoRefs', ref);
+    const merge = t.mergeRef === undefined ? {} : { merge: commit('mergeRef', t.mergeRef) };
     if (suite.configurations.some((c) => c.variant === 'no-rules')) {
       const dir = mkdtempSync(join(tmpdir(), 'cedarloom-bench-'));
       try {
@@ -397,11 +403,39 @@ function preflight(suite: Suite, repo: string, origin: string | null, config: Re
         rmSync(dir, { recursive: true, force: true });
       }
     }
-    return sha;
+    return { start: sha, ...merge };
   });
 }
 
-// Runs each task in each configuration k times and appends each run to bench.jsonl as it ends. A pinned configuration's workers load
+// Whether each of task's checks exits 0 in a new clone of repo at sha, each check as a run's gets it; false at the first that does not.
+async function checksPass(task: Task, repo: string, sha: string, env: Env, onStop: (stop: () => void) => void): Promise<boolean> {
+  const dir = mkdtempSync(join(tmpdir(), 'cedarloom-bench-'));
+  try {
+    const clone = cloneAt(repo, sha, dir);
+    mkdirSync(join(dir, 'tmp'));
+    const checkEnv = checkEnvOf({ ...env, TMPDIR: join(dir, 'tmp') });
+    for (const command of task.successCriteria) if (await check(command, clone, checkEnv, onStop) !== 0) return false;
+    return true;
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+// Each task whose checks pass at its start, which measures nothing, or fail at its merge, which no run can solve, with why; it stops
+// at interrupted.
+async function unfit(suite: Suite, repo: string, refs: { start: string; merge?: string }[], env: Env, onStop: (stop: () => void) => void, interrupted: () => boolean): Promise<string[]> {
+  const found: string[] = [];
+  for (const [t, task] of suite.tasks.entries()) {
+    const { start, merge } = refs[t]!;
+    if (!interrupted() && await checksPass(task, repo, start, env, onStop)) found.push(`${task.title}: its checks pass at its start`);
+    if (!interrupted() && merge !== undefined && !(await checksPass(task, repo, merge, env, onStop))) found.push(`${task.title}: its checks fail at its merge`);
+  }
+  return found;
+}
+
+// Runs each task in each configuration k times and appends each run to bench.jsonl as it ends. Before the first run it runs each
+// task's checks at its start and its merge, and refuses the suite, naming each task they pass at its start or fail at its merge. A
+// pinned configuration's workers load
 // its version's plugin folder with --plugin-dir, with INLINE turned on in their settings; one whose version does not resolve, that
 // Claude Code would not load, or whose config loader would not run it on the variant's user config, is refused, with why, and runs
 // nothing. A run that passes its token cap or its time limit is unsolved and runs no check; any other is solved when each check exits
@@ -413,7 +447,7 @@ export async function runSuite(suite: Suite, { repo, k, now = () => new Date(), 
   const config = resolveConfig({ project: repo, env });
   const user = config.files.user === undefined ? {} : JSON.parse(readFileSync(config.files.user, 'utf8')) as Doc;
   const origin = originRepo(repo) ?? null;
-  const shas = preflight(suite, repo, origin, config, env, user);
+  const refs = preflight(suite, repo, origin, config, env, user);
   const file = join(state(env), 'bench.jsonl');
   const runs: Run[] = [];
   const refused = new Map<string, string>();
@@ -423,6 +457,10 @@ export async function runSuite(suite: Suite, { repo, k, now = () => new Date(), 
   process.on('SIGINT', signal);
   process.on('SIGTERM', signal);
   try {
+    const wrong = await unfit(suite, repo, refs, env, (s) => { stop = s; }, () => interrupted);
+    stop = null;
+    if (interrupted) return { runs, stopped: 'interrupted', refused };
+    if (wrong.length) throw new Error(`each task's checks must fail at its start and pass at its merge: ${wrong.join('; ')}`);
     // Each pinned version is checked out once, before the first run.
     const plugins = new Map<string, { folder: string; commit: string }>(), unusable = new Map<string, string>();
     for (const version of new Set(suite.configurations.flatMap((c) => (c.version === undefined ? [] : [c.version])))) {
@@ -450,7 +488,7 @@ export async function runSuite(suite: Suite, { repo, k, now = () => new Date(), 
         if (interrupted) return { runs, stopped: 'interrupted', refused };
         const dir = mkdtempSync(join(tmpdir(), 'cedarloom-bench-'));
         try {
-          const clone = cloneAt(repo, shas[t]!, dir);
+          const clone = cloneAt(repo, refs[t]!.start, dir);
           const temp = join(dir, 'tmp');
           mkdirSync(temp);
           const runEnv: Env = { ...env, XDG_CONFIG_HOME: configFolder(dir, env, h.user), TMPDIR: temp, COMPOSE_PROJECT_NAME: composeProject(clone, createHash('sha256').update(dir).digest('hex')) };
@@ -461,7 +499,7 @@ export async function runSuite(suite: Suite, { repo, k, now = () => new Date(), 
           stop = null;
           if (interrupted) return { runs, stopped: 'interrupted', refused };
           const wallMs = Date.now() - begun;
-          const checkEnv = Object.fromEntries(CHECK_VARS.filter((v) => runEnv[v] !== undefined).map((v) => [v, runEnv[v]]));
+          const checkEnv = checkEnvOf(runEnv);
           const checks: (number | null)[] = [];
           if (!ran.capped && !ran.timedOut && ran.error === null) for (const command of task.successCriteria) checks.push(await check(command, clone, checkEnv, (s) => { stop = s; }));
           stop = null;
@@ -539,25 +577,25 @@ function writeSuite(file: string, doc: Doc) {
   } finally { rmSync(folder, { recursive: true, force: true }); }
 }
 
-type Pr = { title: string; merged: boolean; mergedAt: string | null; baseRefOid: string; baseRepository: { nameWithOwner: string } | null };
+type Pr = { title: string; merged: boolean; mergedAt: string | null; baseRefOid: string; mergeCommit: { oid: string } | null; baseRepository: { nameWithOwner: string } | null };
 type Issue = { title: string; body: string; closedByPullRequestsReferences: { nodes: Pr[] } };
-const ISSUE_FIELDS = 'title body closedByPullRequestsReferences(first: 20, includeClosedPrs: true) { nodes { title merged mergedAt baseRefOid baseRepository { nameWithOwner } } }';
+const ISSUE_FIELDS = 'title body closedByPullRequestsReferences(first: 20, includeClosedPrs: true) { nodes { title merged mergedAt baseRefOid mergeCommit { oid } baseRepository { nameWithOwner } } }';
 // A conventional title's type: feat in feat(cli)!: ...
 const KIND = /^(\w+)(?:\([^)\n]*\))?!?:/;
 
 // The bench task of issue ref: its body the prompt, the Check: commands of its Done when items the success criteria, the base
-// commit of the newest merged pull request of its repository that closes it the start, and as tags its kind (the conventional type of its title, else
-// of that pull request's) and its Size. Throws each reason it cannot be one.
+// commit of the newest merged pull request of its repository that closes it the start and its merge commit the merge, and as tags its
+// kind (the conventional type of its title, else of that pull request's) and its Size. Throws each reason it cannot be one.
 function taskOf(ref: string, issue: Issue): Task {
   const body = issue.body.replace(/\r\n?/g, '\n').trim();
   const checks = doneItems(body).flatMap((item) => [...item.matchAll(new RegExp(CHECK.source, 'g'))].map((m) => m[1]!));
   const repo = ref.split('#')[0]!.toLowerCase();
-  const pr = issue.closedByPullRequestsReferences.nodes.filter((p) => p.merged && p.baseRepository?.nameWithOwner.toLowerCase() === repo).toSorted((a, b) => (a.mergedAt ?? '').localeCompare(b.mergedAt ?? '')).at(-1);
+  const pr = issue.closedByPullRequestsReferences.nodes.filter((p) => p.merged && p.mergeCommit !== null && p.baseRepository?.nameWithOwner.toLowerCase() === repo).toSorted((a, b) => (a.mergedAt ?? '').localeCompare(b.mergedAt ?? '')).at(-1);
   const reasons = [...(checks.length ? [] : ['its Done when items hold no Check: command']), ...(pr ? [] : ['no merged pull request closes it'])];
   if (!pr || reasons.length) throw new Error(`${ref} is no bench task: ${reasons.join(', and ')}`);
   const kind = KIND.exec(issue.title)?.[1] ?? KIND.exec(pr.title)?.[1];
   const sized = size(body);
-  return { title: ref, repo: ref.split('#')[0]!, prompt: body, successCriteria: checks, startingRepoRefs: [pr.baseRefOid], tags: [...(kind ? [`kind:${kind.toLowerCase()}`] : []), ...(sized ? [`size:${sized}`] : [])] };
+  return { title: ref, repo: ref.split('#')[0]!, prompt: body, successCriteria: checks, startingRepoRefs: [pr.baseRefOid], mergeRef: pr.mergeCommit!.oid, tags: [...(kind ? [`kind:${kind.toLowerCase()}`] : []), ...(sized ? [`size:${sized}`] : [])] };
 }
 
 // The issues of repo by number, 50 to a GitHub GraphQL call, each one GitHub returns (not a deleted or transferred one, nor a pull
@@ -605,7 +643,7 @@ function addTask(ref: string, suite: string, scope: Scope, env: Env = process.en
   const other = tasks.find((t) => isObject(t) && String(t['title']).split('#')[0]!.toLowerCase() !== name.toLowerCase());
   if (other) throw new Error(`${file}: the suite holds tasks of ${escaped(String((other as Doc)['title']).split('#')[0]!)}, not ${name}; add ${task.title} to another suite`);
   writeSuite(file, { ...doc, tasks: [...tasks, task] });
-  return [`added ${task.title} to ${file}, starting at ${task.startingRepoRefs[0]}, tags ${escaped(task.tags.join(' ')) || 'none'}; bench run runs its checks as shell commands:`, ...task.successCriteria.map((c) => `  ${escaped(c)}`)].join('\n');
+  return [`added ${task.title} to ${file}, starting at ${task.startingRepoRefs[0]}, merged at ${task.mergeRef}, tags ${escaped(task.tags.join(' ')) || 'none'}; bench run runs its checks as shell commands:`, ...task.successCriteria.map((c) => `  ${escaped(c)}`)].join('\n');
 }
 
 // Takes the task of issue ref out of the suite. A suite keeps one task at least: it refuses the last one.

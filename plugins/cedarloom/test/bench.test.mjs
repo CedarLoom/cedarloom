@@ -1,12 +1,14 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { cellOf, compared, harness, labelOf, matrix, runSuite, suiteOf } from '../bench.mts';
 
 const CLAUDE = { host: 'claude', model: 'opus', effort: 'high', variant: 'full' };
+const BENCH = fileURLToPath(new URL('../bench.mts', import.meta.url));
 
 // A fake claude on PATH: --version prints 9.1.2; plugin list prints the folder of --plugin-dir as cedarloom@inline when its manifest
 // parses, else the folder FAKE_INSTALLED as cedarloom@cedarloom; a run appends the VERSION of its --plugin-dir (installed without one)
@@ -194,4 +196,43 @@ test('bench: compare ref adds each configuration pinned to the ref after it', ()
   const suite = suiteOf({ name: 'core', configurations: [CLAUDE, { ...CLAUDE, variant: 'no-rules' }], tasks: [{ title: 'docs', prompt: 'Fix the docs.', successCriteria: ['true'], startingRepoRefs: ['main'] }] }, 'suite.json');
   assert.deepEqual(compared(suite, 'pull/12').configurations.map(labelOf), ['claude/opus/high/full', 'claude/opus/high/full@pull/12', 'claude/opus/high/no-rules', 'claude/opus/high/no-rules@pull/12']);
   assert.throws(() => compared(suite, '--upload-pack=x'), /--compare/);
+});
+
+// bench add of acme/widget#5 with a fake gh whose GraphQL call returns that issue, closed by a pull request merged as merge; returns the
+// suite file it writes.
+function added(pr = {}) {
+  const root = mkdtempSync(join(tmpdir(), 'bench-add-'));
+  const bin = join(root, 'bin');
+  mkdirSync(bin);
+  const issue = { title: 'feat(cli): widgets list', body: '**Done when:**\n- It lists. Check: `node --test test/list.test.mjs`\n\n**Size:** S', closedByPullRequestsReferences: { nodes: [{ title: 'feat(cli): widgets list', merged: true, mergedAt: '2026-11-02T00:00:00Z', baseRefOid: 'a'.repeat(40), mergeCommit: { oid: 'b'.repeat(40) }, baseRepository: { nameWithOwner: 'acme/widget' }, ...pr }] } };
+  writeFileSync(join(bin, 'gh'), `#!${process.execPath}\nconsole.log(${JSON.stringify(JSON.stringify({ data: { repository: { nameWithOwner: 'acme/widget', i5: issue } } }))});\n`, { mode: 0o755 });
+  const config = join(root, 'config');
+  mkdirSync(join(config, 'cedarloom'), { recursive: true });
+  writeFileSync(join(config, 'cedarloom', 'cedarloom.json'), JSON.stringify({ models: { build: [{ host: 'claude', model: 'sonnet', effort: 'medium' }] } }));
+  const out = spawnSync(process.execPath, [BENCH, 'add', 'acme/widget#5'], { env: { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`, XDG_CONFIG_HOME: config }, encoding: 'utf8' });
+  assert.equal(out.status, 0, out.stderr);
+  return JSON.parse(readFileSync(join(config, 'cedarloom', 'bench', 'default.json'), 'utf8'));
+}
+
+test('bench: add records the merge commit of the closing pull request as mergeRef', () => {
+  const [task] = added().tasks;
+  assert.deepEqual([task.startingRepoRefs, task.mergeRef], [['a'.repeat(40)], 'b'.repeat(40)]);
+});
+
+test('bench: run refuses a suite whose tasks are not red at the start and green at the merge, before any worker runs', async () => {
+  const { repo, suite, plugins } = machine('pass');
+  const start = suite.tasks[0].startingRepoRefs[0];
+  writeFileSync(join(repo, 'done'), '');
+  execFileSync('git', ['-C', repo, 'add', 'done']);
+  execFileSync('git', ['-C', repo, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '-m', 'merge']);
+  const merge = execFileSync('git', ['-C', repo, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
+  const task = (title, check) => ({ ...suite.tasks[0], title, successCriteria: [check], startingRepoRefs: [start], mergeRef: merge });
+  const tasks = [task('fit', 'test -f done'), task('green', 'test -f README.md'), task('unsolvable', 'test -f missing')];
+  await assert.rejects(runSuite({ ...suite, tasks }, { repo, k: 1, log: () => {} }), (e) => {
+    assert.match(e.message, /green: its checks pass at its start/);
+    assert.match(e.message, /unsolvable: its checks fail at its merge/);
+    assert.doesNotMatch(e.message, /fit/);
+    return true;
+  });
+  assert.throws(plugins, /ENOENT/);
 });
