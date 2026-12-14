@@ -43,7 +43,7 @@
     "runs": {
       "maintain": {
         "enabled": true,
-        "time": { "on": true, "at": "Mon 04:00" },
+        "time": { "on": true, "at": "Tue 05:30" },
         "merges": { "on": false, "count": 25 }
       },
       "backlog": {

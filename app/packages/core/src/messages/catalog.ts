@@ -34,6 +34,7 @@ export const MESSAGE_IDS = [
   'command.failed',
   'command.missing',
   'command.partial',
+  'command.shape',
   'command.unreadable',
   'node.version-unsupported',
   'plan.file-changed',
@@ -105,6 +106,7 @@ export interface MessagePlaceholders {
   'command.failed': 'command' | 'exitCode';
   'command.missing': 'command';
   'command.partial': 'command' | 'exitCode';
+  'command.shape': 'app' | 'command' | 'field' | 'program' | 'version';
   'command.unreadable': 'command';
   'node.version-unsupported': 'found' | 'required';
   'plan.file-changed': 'path';

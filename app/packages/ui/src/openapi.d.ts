@@ -1542,6 +1542,7 @@ export interface components {
           | 'command.failed'
           | 'command.missing'
           | 'command.partial'
+          | 'command.shape'
           | 'command.unreadable'
           | 'node.version-unsupported'
           | 'plan.file-changed'
@@ -1779,6 +1780,7 @@ export interface components {
             | 'command.failed'
             | 'command.missing'
             | 'command.partial'
+            | 'command.shape'
             | 'command.unreadable'
             | 'node.version-unsupported'
             | 'plan.file-changed'
@@ -1856,6 +1858,7 @@ export interface components {
           | 'command.failed'
           | 'command.missing'
           | 'command.partial'
+          | 'command.shape'
           | 'command.unreadable'
           | 'node.version-unsupported'
           | 'plan.file-changed'
@@ -1930,6 +1933,7 @@ export interface components {
           | 'command.failed'
           | 'command.missing'
           | 'command.partial'
+          | 'command.shape'
           | 'command.unreadable'
           | 'node.version-unsupported'
           | 'plan.file-changed'
@@ -2035,6 +2039,7 @@ export interface components {
           | 'command.failed'
           | 'command.missing'
           | 'command.partial'
+          | 'command.shape'
           | 'command.unreadable'
           | 'node.version-unsupported'
           | 'plan.file-changed'
@@ -2112,6 +2117,7 @@ export interface components {
         | 'command.failed'
         | 'command.missing'
         | 'command.partial'
+        | 'command.shape'
         | 'command.unreadable'
         | 'node.version-unsupported'
         | 'plan.file-changed'
@@ -2186,6 +2192,7 @@ export interface components {
         | 'command.failed'
         | 'command.missing'
         | 'command.partial'
+        | 'command.shape'
         | 'command.unreadable'
         | 'node.version-unsupported'
         | 'plan.file-changed'
@@ -2248,7 +2255,7 @@ export interface components {
         model: string | null;
         command: string | null;
         effort: string | null;
-        layer: ('default' | 'machine' | 'local' | 'committed') | null;
+        layer: string | null;
       }[];
       automations: {
         run: string;
@@ -2309,6 +2316,7 @@ export interface components {
           | 'command.failed'
           | 'command.missing'
           | 'command.partial'
+          | 'command.shape'
           | 'command.unreadable'
           | 'node.version-unsupported'
           | 'plan.file-changed'
@@ -2487,6 +2495,7 @@ export interface components {
           | 'command.failed'
           | 'command.missing'
           | 'command.partial'
+          | 'command.shape'
           | 'command.unreadable'
           | 'node.version-unsupported'
           | 'plan.file-changed'
@@ -2575,6 +2584,7 @@ export interface components {
           | 'command.failed'
           | 'command.missing'
           | 'command.partial'
+          | 'command.shape'
           | 'command.unreadable'
           | 'node.version-unsupported'
           | 'plan.file-changed'
@@ -2946,6 +2956,7 @@ export interface components {
           | 'command.failed'
           | 'command.missing'
           | 'command.partial'
+          | 'command.shape'
           | 'command.unreadable'
           | 'node.version-unsupported'
           | 'plan.file-changed'
@@ -3183,6 +3194,7 @@ export interface components {
             | 'command.failed'
             | 'command.missing'
             | 'command.partial'
+            | 'command.shape'
             | 'command.unreadable'
             | 'node.version-unsupported'
             | 'plan.file-changed'
@@ -3260,6 +3272,7 @@ export interface components {
           | 'command.failed'
           | 'command.missing'
           | 'command.partial'
+          | 'command.shape'
           | 'command.unreadable'
           | 'node.version-unsupported'
           | 'plan.file-changed'
@@ -3334,6 +3347,7 @@ export interface components {
           | 'command.failed'
           | 'command.missing'
           | 'command.partial'
+          | 'command.shape'
           | 'command.unreadable'
           | 'node.version-unsupported'
           | 'plan.file-changed'
@@ -3439,6 +3453,7 @@ export interface components {
           | 'command.failed'
           | 'command.missing'
           | 'command.partial'
+          | 'command.shape'
           | 'command.unreadable'
           | 'node.version-unsupported'
           | 'plan.file-changed'
@@ -3516,6 +3531,7 @@ export interface components {
         | 'command.failed'
         | 'command.missing'
         | 'command.partial'
+        | 'command.shape'
         | 'command.unreadable'
         | 'node.version-unsupported'
         | 'plan.file-changed'
@@ -3590,6 +3606,7 @@ export interface components {
         | 'command.failed'
         | 'command.missing'
         | 'command.partial'
+        | 'command.shape'
         | 'command.unreadable'
         | 'node.version-unsupported'
         | 'plan.file-changed'
@@ -3652,7 +3669,7 @@ export interface components {
         model: string | null;
         command: string | null;
         effort: string | null;
-        layer: ('default' | 'machine' | 'local' | 'committed') | null;
+        layer: string | null;
       }[];
       automations: {
         run: string;
@@ -3713,6 +3730,7 @@ export interface components {
           | 'command.failed'
           | 'command.missing'
           | 'command.partial'
+          | 'command.shape'
           | 'command.unreadable'
           | 'node.version-unsupported'
           | 'plan.file-changed'
@@ -3891,6 +3909,7 @@ export interface components {
           | 'command.failed'
           | 'command.missing'
           | 'command.partial'
+          | 'command.shape'
           | 'command.unreadable'
           | 'node.version-unsupported'
           | 'plan.file-changed'
@@ -3979,6 +3998,7 @@ export interface components {
           | 'command.failed'
           | 'command.missing'
           | 'command.partial'
+          | 'command.shape'
           | 'command.unreadable'
           | 'node.version-unsupported'
           | 'plan.file-changed'

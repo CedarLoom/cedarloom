@@ -195,6 +195,7 @@ const machineOf = (io: AppIo, cwd: string): Machine => ({
   read: io.read,
   open: io.open,
   now: io.now,
+  version: io.version,
 });
 
 // A refusal as the --json document on stdout, else as text on stderr.

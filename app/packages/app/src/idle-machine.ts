@@ -9,4 +9,5 @@ export const idleMachine: Machine = {
   read: async () => '',
   open: () => undefined,
   now: () => 0,
+  version: '',
 };

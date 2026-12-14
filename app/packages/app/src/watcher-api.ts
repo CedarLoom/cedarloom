@@ -65,6 +65,8 @@ export interface Machine {
   open: (path: string) => void;
   /** A monotonic clock in milliseconds, for the age of a remembered answer. */
   now: () => number;
+  /** This app's version, which a refusal of a command's output shape names. */
+  version: string;
 }
 
 const BODIES = {
@@ -92,25 +94,30 @@ const BODIES = {
 // A command that is not installed is no fault of the request; one that failed is a fault of the command.
 const STATUS: Partial<Record<Code, number>> = { 'command.missing': 503, 'report.missing': 404 };
 
-const refuse = (reply: FastifyReply, refusal: Refusal): FastifyReply =>
-  reply.code(STATUS[refusal.code] ?? 502).send(refusal);
-
-// The value a read or command gave, or its refusal; a command's value is what it printed.
-const answer = <T>(reply: FastifyReply, done: Opened<T>) => (done.ok ? done.value : refuse(reply, done.refusal));
-const output = (reply: FastifyReply, done: Opened<string>) =>
-  done.ok ? { output: done.value } : refuse(reply, done.refusal);
-
-// An answer from memory carries its age in seconds and, when the read after it failed, that refusal as URI-encoded JSON.
-const kept = <T>(reply: FastifyReply, { answer: done, age, failure }: Kept<T>) => {
-  if (age !== null) reply.header('age', String(age));
-  if (failure !== null) reply.header('cedarloom-failure', encodeURIComponent(JSON.stringify(failure)));
-  return answer(reply, done);
+// The replies of the routes; a refusal of a command's output shape names this app's version beside the command's.
+const replies = (version: string) => {
+  const named = (refusal: Refusal): Refusal =>
+    refusal.code === 'command.shape' ? { ...refusal, params: { ...refusal.params, app: version } } : refusal;
+  const refuse = (reply: FastifyReply, refusal: Refusal): FastifyReply =>
+    reply.code(STATUS[refusal.code] ?? 502).send(named(refusal));
+  // The value a read or command gave, or its refusal; a command's value is what it printed.
+  const answer = <T>(reply: FastifyReply, done: Opened<T>) => (done.ok ? done.value : refuse(reply, done.refusal));
+  const output = (reply: FastifyReply, done: Opened<string>) =>
+    done.ok ? { output: done.value } : refuse(reply, done.refusal);
+  // An answer from memory carries its age in seconds and, when the read after it failed, that refusal as URI-encoded JSON.
+  const kept = <T>(reply: FastifyReply, { answer: done, age, failure }: Kept<T>) => {
+    if (age !== null) reply.header('age', String(age));
+    if (failure !== null) reply.header('cedarloom-failure', encodeURIComponent(JSON.stringify(named(failure))));
+    return answer(reply, done);
+  };
+  return { refuse, answer, output, kept };
 };
 
 const read = <T extends z.ZodType>(body: T) => ({ schema: { response: { 200: body, ...ERRORS } } });
 
 // GET /api/bench: the bench's recorded runs. POST /api/bench/add: adds the task of an issue to the bench's default suite.
 const benchRoutes = (app: FastifyInstance, machine: Machine): void => {
+  const { answer, output } = replies(machine.version);
   const routes = app.withTypeProvider<ZodTypeProvider>();
   routes.get('/api/bench', read(BODIES.bench), async (_req, reply) =>
     answer(reply, await benchRuns(machine.bench, machine.read)),
@@ -126,7 +133,8 @@ const scopeOf = ({ repo, owner }: MeasureScope): { repos: string[]; owners: stri
 });
 
 // GET /api/cost and /api/flow: the measures of a window for a scope.
-const measureRoutes = (app: FastifyInstance, { exec }: Machine): void => {
+const measureRoutes = (app: FastifyInstance, { exec, version }: Machine): void => {
+  const { answer } = replies(version);
   const routes = app.withTypeProvider<ZodTypeProvider>();
   // The window as ?since=7d&by=day, the scope as ?repo=a/b&owner=c: only these values reach the command line.
   const cost = {
@@ -157,6 +165,7 @@ const measureRoutes = (app: FastifyInstance, { exec }: Machine): void => {
 export const watcherRoutes = (app: FastifyInstance, machine: Machine): void => {
   const routes = app.withTypeProvider<ZodTypeProvider>();
   const { exec } = machine;
+  const { refuse, answer, output, kept } = replies(machine.version);
   routes.get('/api/config', read(BODIES.config), async (_req, reply) => answer(reply, await configCompare(exec)));
   routes.get('/api/agents', read(BODIES.agents), async (_req, reply) => answer(reply, await agentSetup(exec)));
   routes.get('/api/thresholds', read(BODIES.thresholds), async (_req, reply) =>

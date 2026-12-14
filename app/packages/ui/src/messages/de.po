@@ -113,7 +113,7 @@ msgstr "{state, select, match {Stimmt überein} differs {Weicht ab} missing {Feh
 
 #. js-lingui-explicit-id
 msgid "ui.agents.intro"
-msgstr "Welches Modell jede Rolle ausführt und was von selbst startet, wie cedarloom config show es ausgibt. Eine Ebene nennt die Konfiguration, die die Rolle festlegt: default, machine, local oder committed."
+msgstr "Welches Modell jede Rolle ausführt und was von selbst startet, wie cedarloom config show es ausgibt. Eine Ebene nennt die Konfiguration, die die Rolle festlegt: default, user, local oder project."
 
 #. js-lingui-explicit-id
 msgid "ui.agents.section"

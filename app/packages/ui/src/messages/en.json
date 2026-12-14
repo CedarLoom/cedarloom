@@ -1,7 +1,7 @@
 {
   "messages": {
     "ui.agents.intro": [
-      "Which model runs each role and what starts on its own, as cedarloom config show prints it. A layer names the config that set the role: default, machine, local or committed."
+      "Which model runs each role and what starts on its own, as cedarloom config show prints it. A layer names the config that set the role: default, user, local or project."
     ],
     "ui.agents.section": [["section", "select", { "roles": ["Model roles"], "other": ["Scheduled runs"] }]],
     "ui.agents.state": [["state", "select", { "on": ["On"], "other": ["Off"] }]],

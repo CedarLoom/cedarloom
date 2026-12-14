@@ -1,7 +1,7 @@
 {
   "messages": {
     "ui.agents.intro": [
-      "Welches Modell jede Rolle ausführt und was von selbst startet, wie cedarloom config show es ausgibt. Eine Ebene nennt die Konfiguration, die die Rolle festlegt: default, machine, local oder committed."
+      "Welches Modell jede Rolle ausführt und was von selbst startet, wie cedarloom config show es ausgibt. Eine Ebene nennt die Konfiguration, die die Rolle festlegt: default, user, local oder project."
     ],
     "ui.agents.section": [["section", "select", { "roles": ["Modellrollen"], "other": ["Geplante Läufe"] }]],
     "ui.agents.state": [["state", "select", { "on": ["An"], "other": ["Aus"] }]],

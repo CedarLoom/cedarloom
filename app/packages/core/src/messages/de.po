@@ -220,6 +220,10 @@ msgid "command.unreadable"
 msgstr "{command} hat eine Ausgabe geschrieben, die diese App nicht lesen kann. Aktualisieren Sie diesen Befehl und laden Sie diese Seite dann neu."
 
 #. js-lingui-explicit-id
+msgid "command.shape"
+msgstr "{command} hat {field} in einer Form geschrieben, die cedarloom-app {app} nicht lesen kann; installiert ist {program} {version}. Aktualisieren Sie das ältere der beiden Programme und laden Sie diese Seite dann neu; sind beide aktuell, melden Sie es unter https://github.com/CedarLoom/app/issues."
+
+#. js-lingui-explicit-id
 msgid "command.partial"
 msgstr "{command} wurde nach einer Warnung mit dem Exit-Code {exitCode} beendet, daher können Teile dieser Ansicht fehlen. Führen Sie den Befehl in einem Terminal aus, um die Warnung zu sehen."
 

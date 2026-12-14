@@ -42,7 +42,16 @@ const served = async (
   };
   const open = (path: string) => void opened.push(path);
   let time = 0;
-  const machine = { exec, report: REPORT, bench: BENCH, exists: () => report, read, open, now: () => time };
+  const machine = {
+    exec,
+    report: REPORT,
+    bench: BENCH,
+    exists: () => report,
+    read,
+    open,
+    now: () => time,
+    version: '0.9.0',
+  };
   const { app, headers } = await withSession(machine);
   const send = async (method: 'GET' | 'POST', url: string, payload?: object) => {
     const reply = await app.inject({ method, url, headers, ...(payload === undefined ? {} : { payload }) });
@@ -103,6 +112,24 @@ describe('the last answer of a slow read', () => {
     await expect.poll(async () => (await get('/api/setup'))[0]).toBe(500);
     const failure = encodeURIComponent(JSON.stringify({ code: 'api.internal', params: {} }));
     expect(await get('/api/setup')).toEqual([200, checks('pass'), '5', failure]);
+  });
+});
+
+describe('a command output of another shape', () => {
+  it('answers 502 naming the field and both versions when cedarloom prints a document of another shape', async () => {
+    const { send } = await served({
+      'cedarloom config show --json': JSON.stringify({ models: { build: { layer: 'user' } } }),
+      'cedarloom --version': '0.37.0\n',
+    });
+    const command = 'cedarloom config show --json';
+    const params = {
+      command,
+      program: 'cedarloom',
+      field: '$.models.build.candidates',
+      version: '0.37.0',
+      app: '0.9.0',
+    };
+    expect(await send('GET', '/api/agents')).toEqual([502, { code: 'command.shape', params }]);
   });
 });
 

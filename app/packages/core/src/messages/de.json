@@ -113,6 +113,18 @@
       ["exitCode"],
       " beendet, daher können Teile dieser Ansicht fehlen. Führen Sie den Befehl in einem Terminal aus, um die Warnung zu sehen."
     ],
+    "command.shape": [
+      ["command"],
+      " hat ",
+      ["field"],
+      " in einer Form geschrieben, die cedarloom-app ",
+      ["app"],
+      " nicht lesen kann; installiert ist ",
+      ["program"],
+      " ",
+      ["version"],
+      ". Aktualisieren Sie das ältere der beiden Programme und laden Sie diese Seite dann neu; sind beide aktuell, melden Sie es unter https://github.com/CedarLoom/app/issues."
+    ],
     "command.unreadable": [
       ["command"],
       " hat eine Ausgabe geschrieben, die diese App nicht lesen kann. Aktualisieren Sie diesen Befehl und laden Sie diese Seite dann neu."

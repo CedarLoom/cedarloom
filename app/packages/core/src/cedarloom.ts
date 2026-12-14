@@ -19,7 +19,8 @@ export const ConfigCompare = z.object({
 });
 export type ConfigCompare = z.infer<typeof ConfigCompare>;
 
-const Layer = z.enum(['default', 'machine', 'local', 'committed']);
+// The config layer that set a role: default, user, local or project since cedarloom 0.36.0, default, machine, local or committed before.
+const Layer = z.string();
 const Candidate = z.object({ host: z.string(), model: z.string(), effort: z.string().optional() });
 const Role = z.object({ candidates: z.array(Candidate), layer: Layer });
 

@@ -113,7 +113,7 @@ msgstr "{state, select, match {Matches} differs {Differs} missing {Missing} othe
 
 #. js-lingui-explicit-id
 msgid "ui.agents.intro"
-msgstr "Which model runs each role and what starts on its own, as cedarloom config show prints it. A layer names the config that set the role: default, machine, local or committed."
+msgstr "Which model runs each role and what starts on its own, as cedarloom config show prints it. A layer names the config that set the role: default, user, local or project."
 
 #. js-lingui-explicit-id
 msgid "ui.agents.section"

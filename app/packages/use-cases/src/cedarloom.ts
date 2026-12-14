@@ -67,10 +67,17 @@ const document = async <T>(
 ): Promise<Opened<{ data: T; exitCode: number }>> => {
   const done = await exec(command, args);
   if (done === null) return { ok: false, refusal: { code: 'command.missing', params: { command } } };
-  const parsed = schema.safeParse(parsedJson(done.stdout));
+  const json = parsedJson(done.stdout);
+  const parsed = schema.safeParse(json);
   if (parsed.success) return { ok: true, value: { data: parsed.data, exitCode: done.exitCode } };
   if (done.exitCode !== 0) return failed(command, args, done.exitCode);
-  return { ok: false, refusal: { code: 'command.unreadable', params: { command: [command, ...args].join(' ') } } };
+  const line = [command, ...args].join(' ');
+  if (json === undefined) return { ok: false, refusal: { code: 'command.unreadable', params: { command: line } } };
+  // JSON of another shape: the first field the schema refuses, and the command's version, so the owner can tell which side is older.
+  const field = ['$', ...(parsed.error.issues[0]?.path ?? [])].join('.');
+  const asked = await exec(command, ['--version']);
+  const version = asked?.stdout.match(/\d+\.\d+\.\d+[^\s)]*/)?.[0] ?? '';
+  return { ok: false, refusal: { code: 'command.shape', params: { command: line, program: command, field, version } } };
 };
 
 // The document of a command that prints a whole one only with exit code 0.

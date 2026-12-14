@@ -66,10 +66,23 @@ describe('the agent setup of cedarloom config show', () => {
     ]);
   });
 
+  it('reads the output of cedarloom 0.36.0, its layers named user and project and its keys this app does not use', async () => {
+    const { exec } = fake({ 'cedarloom config show --json': printed(recorded('config-show-0.36.0.json')) });
+    const read = await agentSetup(exec);
+    expect(read.ok && read.value.roles).toEqual([
+      { role: 'build', host: 'claude', model: 'opus', command: null, effort: 'high', layer: 'user' },
+      { role: 'build', host: 'antigravity', model: 'gemini-4-neon-high', command: null, effort: null, layer: 'user' },
+      { role: 'light', host: 'claude', model: 'sonnet', command: null, effort: 'medium', layer: 'user' },
+      { role: 'light', host: 'antigravity', model: 'gemini-4-neon-medium', command: null, effort: null, layer: 'user' },
+      { role: 'review', host: 'claude', model: 'opus', command: null, effort: 'high', layer: 'default' },
+      { role: 'verifier', host: 'claude', model: 'opus', command: null, effort: 'high', layer: null },
+    ]);
+  });
+
   it('agents automations: a row per scheduled run with its state, time and merge count', async () => {
     const automations = await agents();
     expect(automations.ok && automations.value.automations).toEqual([
-      { run: 'maintain', on: true, time: 'Mon 04:00', merges: null },
+      { run: 'maintain', on: true, time: 'Tue 05:30', merges: null },
       { run: 'backlog', on: false, time: null, merges: 40 },
     ]);
   });
@@ -158,8 +171,22 @@ describe('the refusals', () => {
     });
   });
 
-  it('refuses a document of another shape', async () => {
-    const { exec } = fake({ 'cedarloom config compare': printed('{"rows": [{"host": "codex"}]}') });
+  it('refuses a document of another shape with the first field it cannot read and the command version', async () => {
+    const { exec } = fake({
+      'cedarloom config compare': printed('{"rows": [{"host": "codex"}]}'),
+      'cedarloom --version': printed('0.36.0\n'),
+    });
+    const params = {
+      command: 'cedarloom config compare',
+      program: 'cedarloom',
+      field: '$.rows.0.key',
+      version: '0.36.0',
+    };
+    expect(await configCompare(exec)).toEqual({ ok: false, refusal: { code: 'command.shape', params } });
+  });
+
+  it('refuses output that is no JSON', async () => {
+    const { exec } = fake({ 'cedarloom config compare': printed('Usage: cedarloom config\n') });
     expect(await configCompare(exec)).toEqual({
       ok: false,
       refusal: { code: 'command.unreadable', params: { command: 'cedarloom config compare' } },
@@ -324,7 +351,7 @@ describe('the cost report', () => {
       ok: false,
       refusal: { code: 'command.failed', params: { command: ROWS, exitCode: 1 } },
     });
-    expect(await cost({ [PERIODS]: printed('[]'), [ROWS]: printed('[]'), [TASKS]: printed('{"tasks": []}') })).toEqual({
+    expect(await cost({ [PERIODS]: printed('[]'), [ROWS]: printed('[]'), [TASKS]: printed('tasks: none') })).toEqual({
       ok: false,
       refusal: { code: 'command.unreadable', params: { command: TASKS } },
     });
