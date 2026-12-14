@@ -81,10 +81,10 @@ export const USAGE = `usage: cedarloom <command>
                                    the most used tools, skills and subagents of your sessions, and a chart page of them
   tasks [--json] [--since <t>]     the watcher's task records, from queue or claim to merge: each phase's time, rounds and tokens, score and phase shares (--since: m, h, d or a date)
   ${MEASURES_USAGE}
-                                   the tune skill's measures of the watcher's tasks (--since: 7d), per day or week, or one row per job
+                                   the kaizen skill's measures of the watcher's tasks (--since: 7d), per day or week, or one row per job
   scores [--json] [--since <t>]    each rubric scorer's graded and passed runs per UTC day (--since: 7d), and the failed runs with the judge's reason
   improvements [--json] [--since <t>]
-                                   the tune skill's ranked causes (--since: 7d), each with its pull request and state, and their counts
+                                   the kaizen skill's ranked causes (--since: 7d), each with its issue and state, and their counts
   overview [--json] [--since <t>]  the watcher's health, its limits' use, work in progress, open pull requests, merges within --since (24h; m, h or d), ready issues with their blockers, held and next starts
   queue [--json]                   what starts next, in the watcher's order, then the queued issues its last poll did not reach
   queue add <owner/repo#n> [<pos>] add an issue to the queue, at position pos (1 is the top) or last
@@ -296,7 +296,7 @@ function logsArgs(argv: string[]): Command {
   return { name: 'logs', follow, lines: Number(lines) };
 }
 
-// The measures' arguments for the plugin's tune.mts, which checks their values.
+// The measures' arguments for the plugin's kaizen.mts, which checks their values.
 function measures(args: string[]): Command {
   const c: Command = { name: 'measures', json: false, args: [] };
   for (let i = 0; i < args.length; i++) {
@@ -1898,7 +1898,7 @@ function table(head: string[], rows: string[][], flex: number, details: string[]
 const leaves = (v: unknown, path = ''): [string, string][] => (v !== null && typeof v === 'object' && !Array.isArray(v)
   ? Object.entries(v).flatMap(([k, x]) => leaves(x, path ? `${path}.${k}` : k))
   : [[path, v === null ? '' : String(v)]]);
-// The tune script's JSON as columns: a window's measures one per line, a series one column per period by its start, rows one line per
+// The kaizen script's JSON as columns: a window's measures one per line, a series one column per period by its start, rows one line per
 // job with a column per signal.
 function printMeasures(doc: Doc | Doc[], rows: boolean) {
   if (rows && Array.isArray(doc) && !doc.length) return console.log('no jobs');
@@ -2418,8 +2418,8 @@ async function main(c: Command) {
       return process.stdout.write(out.stdout);
     }
     case 'measures': {
-      const out = run(process.execPath, [join(pluginFolder(), 'skills', 'tune', 'tune.mts'), ...c.args], { maxBuffer: 2 ** 30 });
-      if (out.status !== 0) throw new Error(out.stderr || 'the tune script failed');
+      const out = run(process.execPath, [join(pluginFolder(), 'skills', 'kaizen', 'kaizen.mts'), ...c.args], { maxBuffer: 2 ** 30 });
+      if (out.status !== 0) throw new Error(out.stderr || 'the kaizen script failed');
       return c.json ? process.stdout.write(out.stdout) : printMeasures(JSON.parse(out.stdout) as Doc | Doc[], c.args.includes('--rows'));
     }
     case 'scores': {
@@ -2428,7 +2428,7 @@ async function main(c: Command) {
       return c.json ? process.stdout.write(out.stdout) : printScores(JSON.parse(out.stdout) as ScoreReport);
     }
     case 'improvements': {
-      const out = run(process.execPath, [join(pluginFolder(), 'skills', 'tune', 'improve.mts'), 'report', ...c.args], { maxBuffer: 2 ** 30 });
+      const out = run(process.execPath, [join(pluginFolder(), 'skills', 'kaizen', 'improve.mts'), 'report', ...c.args], { maxBuffer: 2 ** 30 });
       if (out.status !== 0) throw new Error(out.stderr || 'the improve script failed');
       return c.json ? process.stdout.write(out.stdout) : printImprovements(JSON.parse(out.stdout) as Improvements);
     }

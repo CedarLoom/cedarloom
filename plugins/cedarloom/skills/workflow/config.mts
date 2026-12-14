@@ -29,7 +29,7 @@ export const MODELS = ['haiku', 'sonnet', 'opus', 'fable'];
 export const EFFORTS = ['medium', 'high', 'xhigh', 'max'];
 // A role's grade, weakest first: the grade table maps each to a model and effort per host.
 export const GRADES = ['fast', 'standard', 'frontier'] as const;
-// The monitor's roles: judge (the rubric scorers of score.mts), improve (the tune skill's improvement step) and analyze (the watcher's
+// The monitor's roles: judge (the rubric scorers of score.mts), improve (the kaizen skill's improvement step) and analyze (the watcher's
 // weekly analysis). Each spends this machine's usage, so only the user or local config sets one; an unset one runs as the light role of
 // the layers before the project config.
 const MONITOR_ROLES = ['judge', 'improve', 'analyze'] as const;
@@ -70,10 +70,10 @@ const USER_ONLY = ['hosts', 'grades', 'pluginHost', 'usage', 'caps', 'maxWorkers
 // sets only scorers: sample decides how much of this machine's usage the judge spends.
 const NOT_PROJECT = [...USER_ONLY, 'daysKept', 'mode', 'dispatchWorkflows'];
 // The features each hook (scores: the usage scan and the task score; judge: the rubric scorers of score.mts; bench: bench.mts;
-// improve: the tune skill's improvement step) checks first, with their defaults. A project config may turn a feature on, never off: a
+// kaizen: the kaizen skill's improvement step) checks first, with their defaults. A project config may turn a feature on, never off: a
 // cloned repository must not weaken a check or what the owner set on this machine. judge and bench, which spend this machine's usage,
-// only the user or local config sets; improve, which files issues from it, only the user config.
-const FEATURES = { rules: true, guard: true, away: true, scores: true, judge: false, bench: false, improve: false };
+// only the user or local config sets; kaizen, which files issues from it, only the user config.
+const FEATURES = { rules: true, guard: true, away: true, scores: true, judge: false, bench: false, kaizen: false };
 // The features that spend this machine's usage.
 const SPENDING = ['judge', 'bench'];
 // The percent of finished jobs the judge grades, by default.
@@ -176,6 +176,8 @@ type Resolved = {
   // repo names one.
   sources: Record<string, Layer>;
   ignored: string[];
+  // The errors that leave one key out and keep the rest of its file: a features.improve, named by its file and path.
+  errors: string[];
   hosts: Host[];
   grades: Grades;
   models: Record<ListRole, Role> & { review: Reviewer[] };
@@ -496,12 +498,13 @@ function settingErrors(section: Record<string, unknown>, prefix: string, layer: 
   const found: string[] = [];
   const features = section['features'];
   if (features !== undefined) {
-    const bad = unknownKeys(features, `${prefix}features`, Object.keys(FEATURES), ignored);
+    // features.improve refuses no file and is never read: its error in errors (resolveConfig) names features.kaizen.
+    const bad = unknownKeys(features, `${prefix}features`, [...Object.keys(FEATURES), 'improve'], ignored);
     if (bad.length || !isObject(features)) found.push(...bad);
     else for (const [key, on] of entries(features).filter(([k]) => Object.hasOwn(FEATURES, k))) {
       if (typeof on !== 'boolean') found.push(`${prefix}features.${key}: must be true or false`);
       else if (layer === 'project' && SPENDING.includes(key)) found.push(`features.${key}: a project config may not set it, as it spends this machine's usage; set it in the user or local config`);
-      else if (layer !== 'user' && key === 'improve') found.push(`${prefix}features.improve: only the user config may set it, as it files issues from this machine`);
+      else if (layer !== 'user' && key === 'kaizen') found.push(`${prefix}features.kaizen: only the user config may set it, as it files issues from this machine`);
       else if (layer === 'project' && !on) found.push(`features.${key}: a project config may only turn a feature on; turn it off in the user or local config`);
     }
   }
@@ -1056,7 +1059,7 @@ const sameReviewer = (a: Reviewer, b: Reviewer) => ('command' in a) === ('comman
 // the layers too, so a repo layer adds logins and never drops the user config's; so does dispatchWorkflows, which only the user and
 // local config set. Each feature, mode, daysKept and each field of scoring come from the last
 // layer that sets them; monitor comes from the user config alone. priority: the project config's, which only lowers the watch entry's (order.mts priorityOf), else null. ownerAsk: the level of the repository repo names, its watch entry's
-// made stricter by the project config's (order.mts ownerAskOf), else null. ignored: the project config's keys this version does not know, each by its path (projectErrors).
+// made stricter by the project config's (order.mts ownerAskOf), else null. ignored: the project config's keys this version does not know, each by its path (projectErrors). errors: see Resolved.
 export function resolveConfig({ project = '.', repository, repo, env = process.env, skipUser, skipProject, listHosts }: Lookup = {}): Resolved {
   const found = layers({ project, repository, repo, env, skipUser, skipProject, listHosts });
   const user = found.find(({ layer }) => layer === 'user')?.settings ?? {};
@@ -1225,6 +1228,7 @@ export function resolveConfig({ project = '.', repository, repo, env = process.e
     files,
     sources,
     ignored: repoFile?.ignored ?? [],
+    errors: found.flatMap(({ path, at, settings }) => (isObject(settings['features']) && Object.hasOwn(settings['features'], 'improve') ? [`${path}: ${at.replace(/models$/, '')}features.improve: no such key, ignored; the kaizen skill's switch is features.kaizen`] : [])),
     hosts,
     grades,
     models: { ...models, review } as Resolved['models'],
@@ -1302,7 +1306,7 @@ export function modelLine(result: Omit<Facts, 'trustedAuthors'>, host: Host, rea
   };
   const verifier = host === 'claude' ? modelOf(result.verifier) : fallback;
   // Kept short, as it loads in every session.
-  return `CedarLoom model roles: build ${onHost(result.models.build)} (a session CedarLoom starts; yours runs on your model), reviewers ${result.models.review.map(runs).join('; ')} (each reviews: one on a model of this host or as review agent in a review subagent; the others by their run lines, all in one review.mts run), verifier ${verifier} (verify, and the recheck when critical), light ${onHost(result.models.light)} (research)${result.features.improve ? `, improve ${onHost(result.models.improve)} (the tune skill's improvement step)` : ''}. Critical work runs this host's reviewers and the verifier at effort high, or their own when higher.`;
+  return `CedarLoom model roles: build ${onHost(result.models.build)} (a session CedarLoom starts; yours runs on your model), reviewers ${result.models.review.map(runs).join('; ')} (each reviews: one on a model of this host or as review agent in a review subagent; the others by their run lines, all in one review.mts run), verifier ${verifier} (verify, and the recheck when critical), light ${onHost(result.models.light)} (research)${result.features.kaizen ? `, improve ${onHost(result.models.improve)} (the kaizen skill's improvement step)` : ''}. Critical work runs this host's reviewers and the verifier at effort high, or their own when higher.`;
 }
 
 // The config facts of a watcher's worker brief for a worker on host (watch.mts brief, ready.mts workerBrief): the model line, each
@@ -1379,9 +1383,10 @@ function main() {
     // The host notes: what differs per host, which the shared rules, skills and agents leave out.
     const notes = readFileSync(fileURLToPath(new URL(`../../hosts/${host}.md`, import.meta.url)), 'utf8').trim();
     const additionalContext = [...warnings.map(({ layer }) => `CedarLoom config: the ${layer} config was refused and left out.`), roles, notes].join('\n');
-    const messages = [...warnings.map(({ shown }) => shown), ...(result.ignored.length ? [ignoredLine(result)] : [])];
+    const messages = [...warnings.map(({ shown }) => shown), ...result.errors.map((e) => `CedarLoom config: ${e}`), ...(result.ignored.length ? [ignoredLine(result)] : [])];
     return console.log(JSON.stringify({ ...(messages.length ? { systemMessage: messages.join('\n') } : {}), hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext } }));
   }
+  for (const e of result.errors) console.error(`error: ${e}`);
   const instructions = instructionLayers(result.features, process.env);
   // repo: the owner/repo of the local layer, which cedarloom config set --scope local writes.
   const printed = { ...result, instructions, repo: lookup.repo ?? null };

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { spawn, spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -96,6 +96,68 @@ test('mishap list --json: the output holds only allowlisted keys and never the t
   const allowed = ['schema_version', 'causes', 'slug', 'kind', 'status', 'status_date', 'seen', 'places', 'date', 'repo', 'seen_per_week_before', 'seen_per_week_after'];
   const keys = (value) => (Array.isArray(value) ? value.flatMap(keys) : value && typeof value === 'object' ? Object.entries(value).flatMap(([k, v]) => [k, ...keys(v)]) : []);
   assert.deepEqual([...new Set(keys(JSON.parse(stdout)))].filter((k) => !allowed.includes(k)), []);
+});
+
+test('mishap top and status: top ranks by Seen and filters by status; status rewrites only the Status line, done keeping the accepted date', () => {
+  const root = mkdtempSync(join(tmpdir(), 'mishap-'));
+  const folder = join(root, 'state', 'cedarloom', 'mishaps');
+  mkdirSync(folder, { recursive: true });
+  const cause = (status, seen) => `# A cause\n\n- Kind: failure\n- Status: ${status}\n\nText.\n\n## Seen\n${Array.from({ length: seen }, (_, i) => `- 2026-11-0${i + 1} builder: 1 retry\n`).join('')}`;
+  const files = { 'flaky-test': cause('new', 3), 'slow-ci': cause('accepted 2026-11-01', 5), 'stale-docs': cause('proposed 2026-11-02', 2), 'lost-branch': cause('new', 1) };
+  for (const [slug, text] of Object.entries(files)) writeFileSync(join(folder, `${slug}.md`), text);
+  const run = (...args) => spawnSync(process.execPath, [SCRIPT, ...args], { env: { ...process.env, XDG_STATE_HOME: join(root, 'state'), XDG_CONFIG_HOME: join(root, 'config') }, encoding: 'utf8' });
+  const out = (...args) => {
+    const r = run(...args);
+    assert.equal(r.status, 0, r.stderr);
+    return r.stdout;
+  };
+  assert.equal(out('top', '2', '--status', 'new,proposed'), `folder: ${folder}\n3 flaky-test (new)\n2 stale-docs (proposed 2026-11-02)\n`);
+  assert.equal(out('top', '2'), `folder: ${folder}\n5 slow-ci (accepted 2026-11-01)\n3 flaky-test (new)\n`);
+  const today = new Date().toISOString().slice(0, 10);
+  out('status', 'flaky-test', 'accepted');
+  assert.equal(readFileSync(join(folder, 'flaky-test.md'), 'utf8'), files['flaky-test'].replace('- Status: new\n', `- Status: accepted ${today}\n`));
+  out('status', 'slow-ci', 'done');
+  assert.equal(readFileSync(join(folder, 'slow-ci.md'), 'utf8'), files['slow-ci'].replace('- Status: accepted 2026-11-01\n', '- Status: done 2026-11-01\n'));
+  for (const args of [['status', 'lost-branch', 'done'], ['status', 'no-such-cause', 'accepted'], ['status', 'lost-branch', 'maybe'], ['status', 'lost-branch'], ['top', '0'], ['top', '2', '--status', 'open']]) {
+    const r = run(...args);
+    assert.equal(r.status, 1, args.join(' '));
+    assert.match(r.stderr, /^mishap: /, args.join(' '));
+  }
+  assert.equal(readFileSync(join(folder, 'lost-branch.md'), 'utf8'), files['lost-branch']);
+  assert.deepEqual(readdirSync(folder).sort(), ['flaky-test.md', 'lost-branch.md', 'slow-ci.md', 'stale-docs.md']);
+});
+
+test('mishap lock: add and status wait while the cause file is locked, then both writes stay; a stale lock is taken over', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'mishap-'));
+  const folder = join(root, 'state', 'cedarloom', 'mishaps');
+  mkdirSync(folder, { recursive: true });
+  const file = join(folder, 'flaky-test.md');
+  const before = '# Flaky test\n\n- Kind: failure\n- Status: new\n\nText.\n\n## Seen\n- 2026-11-01 builder: 1 retry\n';
+  writeFileSync(file, before);
+  const env = { ...process.env, XDG_STATE_HOME: join(root, 'state'), XDG_CONFIG_HOME: join(root, 'config') };
+  const run = (...args) => new Promise((done) => {
+    const child = spawn(process.execPath, [SCRIPT, ...args], { cwd: root, env, stdio: ['ignore', 'ignore', 'pipe'] });
+    let stderr = '';
+    child.stderr.on('data', (d) => { stderr += d; });
+    child.on('close', (status) => done({ status, stderr }));
+  });
+  // Another run holds the cause: both runs wait, and the file stays as it was.
+  writeFileSync(`${file}.lock`, '');
+  const runs = [run('add', '--slug', 'flaky-test', '--cost', '2 retries', '--who', 'reviewer'), run('status', 'flaky-test', 'accepted')];
+  await new Promise((r) => setTimeout(r, 1500));
+  assert.equal(readFileSync(file, 'utf8'), before);
+  rmSync(`${file}.lock`);
+  for (const r of await Promise.all(runs)) assert.equal(r.status, 0, r.stderr);
+  const today = new Date().toISOString().slice(0, 10);
+  assert.equal(readFileSync(file, 'utf8'), before.replace('- Status: new\n', `- Status: accepted ${today}\n`) + `- ${today} reviewer: 2 retries\n`);
+  assert.equal(existsSync(`${file}.lock`), false);
+  // A lock a crashed run left, older than 30 seconds, is removed and the run goes on.
+  writeFileSync(`${file}.lock`, '');
+  utimesSync(`${file}.lock`, new Date(Date.now() - 60_000), new Date(Date.now() - 60_000));
+  const late = await run('status', 'flaky-test', 'declined');
+  assert.equal(late.status, 0, late.stderr);
+  assert.match(readFileSync(file, 'utf8'), new RegExp(`^- Status: declined ${today}$`, 'm'));
+  assert.deepEqual(readdirSync(folder), ['flaky-test.md']);
 });
 
 test('mishap detect: the detectors record three failed ends in a row of one host and model, one job red on three pull requests within 7 days and held starts of no reason class, each once under its own date', () => {

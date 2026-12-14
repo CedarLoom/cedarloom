@@ -1,4 +1,4 @@
-// The improvement step of the tune skill, with features.improve on (docs/monitor.md#improvements). The model groups the failures that
+// The improvement step of the kaizen skill, with features.kaizen on (docs/monitor.md#improvements). The model groups the failures that
 // read prints by cause; this script decides which causes qualify, ranks them and files each proposal as an issue for the owner: it
 // changes no file and opens no pull request. report prints the ranked causes with their issues, whatever the switch.
 // Usage: node improve.mts read [--since <n>m|h|d | <date>] [--until <n>m|h|d | <date>]   (default: the last 7 days)
@@ -179,7 +179,7 @@ export function fileProposals(ranked: Ranked[], hidden: string[], gh: (...args: 
     const found = known.get(r.title);
     if (found?.state === 'open') return { title: r.title, url: found.url, filed: false };
     const body = agentPost([
-      `The tune skill's improvement step proposes this change. Nothing changed yet. To have it built, write it as a ready spec, mark it ready and remove \`${NEEDS_OWNER}\`; or close it.`,
+      `The kaizen skill's improvement step proposes this change. Nothing changed yet. To have it built, write it as a ready spec, mark it ready and remove \`${NEEDS_OWNER}\`; or close it.`,
       '',
       `- Cause: ${r.cause}`,
       `- Surface: \`plugins/cedarloom/${r.surface}\``,
@@ -228,7 +228,7 @@ function main(args: string[]) {
     const { values } = parseArgs({ args: rest, options: { since: { type: 'string' } } });
     return console.log(JSON.stringify(report(since(values.since ?? '7d'), new Date().toISOString(), ghHere), null, 2));
   }
-  if (!resolveConfig({ project: null }).features.improve) throw new Error('features.improve is off; turn it on in the user config: cedarloom config set features.improve true');
+  if (!resolveConfig({ project: null }).features.kaizen) throw new Error('features.kaizen is off; turn it on in the user config: cedarloom config set features.kaizen true');
   if (command === 'read') {
     const { values } = parseArgs({ args: rest, options: { since: { type: 'string' }, until: { type: 'string' } } });
     const from = since(values.since ?? '7d');

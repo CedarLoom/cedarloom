@@ -999,7 +999,7 @@ function measured() {
   return cli;
 }
 
-test('cli: measures prints the tune script\'s measures as JSON, and a refusal exits 1 with its message', () => {
+test('cli: measures prints the kaizen script\'s measures as JSON, and a refusal exits 1 with its message', () => {
   const cli = measured();
   const out = cli('measures', '--json', '--since', '2026-11-01');
   assert.equal(out.status, 0, out.stderr);
@@ -1007,7 +1007,7 @@ test('cli: measures prints the tune script\'s measures as JSON, and a refusal ex
   assert.deepEqual([m.tokensPerMerge, m.merges, m.firstTryRate, m.heldStarts, m.runs, m.window.since], [1000, 1, 0.5, 3, { tasks: 2, jobs: 2, tokensUnread: 1, withOwner: 0 }, '2026-11-01T00:00:00.000Z']);
   const refused = cli('measures', '--by', 'year');
   assert.equal(refused.status, 1);
-  assert.match(refused.stderr, /^tune: --by takes day or week, not year$/m);
+  assert.match(refused.stderr, /^kaizen: --by takes day or week, not year$/m);
 });
 
 test('cli: measures by day prints one measures object per UTC day, the first cut at --since', () => {

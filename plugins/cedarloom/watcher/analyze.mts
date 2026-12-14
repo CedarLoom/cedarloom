@@ -9,7 +9,7 @@ export const ANALYZE_REPO = 'CedarLoom/cedarloom';
 export const ANALYZE_AT = 'Sat 04:00';
 export const PLAN = 'cl:plan';
 const MAX_DRAFTS = 3;
-// The statuses of a cause the owner decided on in /mishaps.
+// The statuses of a cause the owner decided on in the kaizen skill (mishap.mts status).
 const DECIDED = ['accepted', 'declined', 'done'];
 // The most characters of one data section in the brief.
 const MAX_DATA = 100_000;
@@ -52,7 +52,7 @@ export function skipped(causes: Cause[], open: OpenIssue[]): Map<string, string>
 const cut = (text: string) => (text.length > MAX_DATA ? `${text.slice(0, MAX_DATA)}\n(Cut at ${MAX_DATA} characters.)` : text);
 
 // The run's brief. list: mishap.mts list --json, with the skipped causes left out; files: each cause file of list; measures and rows:
-// tune.mts of the last 7 days, without and with --rows. Each goes in as fenced data.
+// kaizen.mts of the last 7 days, without and with --rows. Each goes in as fenced data.
 export function analyzeBrief({ list, files, measures, rows }: { list: string; files: { slug: string; text: string }[]; measures: string; rows: string }): string {
   return [
     `# CedarLoom weekly analysis on ${ANALYZE_REPO}`,
@@ -76,11 +76,11 @@ export function analyzeBrief({ list, files, measures, rows }: { list: string; fi
     '## Cause files',
     '',
     ...files.flatMap((f) => [`### ${f.slug}`, '', fenced(cut(f.text)), '']),
-    '## Measures of the last 7 days (`tune.mts`)',
+    '## Measures of the last 7 days (`kaizen.mts`)',
     '',
     fenced(cut(measures)),
     '',
-    '## Jobs of the last 7 days (`tune.mts --rows`)',
+    '## Jobs of the last 7 days (`kaizen.mts --rows`)',
     '',
     fenced(cut(rows)),
   ].join('\n');

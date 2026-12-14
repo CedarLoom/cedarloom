@@ -124,7 +124,7 @@ const WORKER = fileURLToPath(new URL('../instructions/worker.md', import.meta.ur
 // The config loader, run as a command for each read.
 const LOADER = fileURLToPath(new URL('../skills/workflow/config.mts', import.meta.url));
 const MISHAP = fileURLToPath(new URL('../mishap.mts', import.meta.url));
-const TUNE = fileURLToPath(new URL('../skills/tune/tune.mts', import.meta.url));
+const KAIZEN = fileURLToPath(new URL('../skills/kaizen/kaizen.mts', import.meta.url));
 const WORKFLOW = join(dirname(LOADER), 'SKILL.md');
 const COMMIT = /^[0-9a-f]{40}$/;
 // The XDG spec ignores a relative XDG_STATE_HOME.
@@ -2008,7 +2008,7 @@ const openIssues = (repo: string) => JSON.parse(gh('issue', 'list', '-R', repo, 
 const mishapCauses = () => (JSON.parse(exec(process.execPath, [MISHAP, 'list', '--json'])) as { schema_version: number; causes: Cause[] });
 
 // The analysis's brief (analyzeBrief): mishap.mts list --json and the cause files in the mishap folder, without the causes skipped()
-// skips by repo's open issues, and tune.mts of the last 7 days, without and with --rows; null when no cause is left.
+// skips by repo's open issues, and kaizen.mts of the last 7 days, without and with --rows; null when no cause is left.
 function analysisBrief(repo: string): string | null {
   const doc = mishapCauses();
   const skip = skipped(doc.causes, openIssues(repo));
@@ -2016,7 +2016,7 @@ function analysisBrief(repo: string): string | null {
   if (!causes.length) return null;
   const dir = mishapFolder();
   const files = causes.map((c) => ({ slug: c.slug, text: readFileSync(join(dir, `${c.slug}.md`), 'utf8') }));
-  return analyzeBrief({ list: JSON.stringify({ ...doc, causes }, null, 2), files, measures: exec(process.execPath, [TUNE]).trim(), rows: exec(process.execPath, [TUNE, '--rows']).trim() });
+  return analyzeBrief({ list: JSON.stringify({ ...doc, causes }, null, 2), files, measures: exec(process.execPath, [KAIZEN]).trim(), rows: exec(process.execPath, [KAIZEN, '--rows']).trim() });
 }
 
 // The names a filed draft must not name: the watched repositories and the other repositories of the watched owners (watched() lists
@@ -2025,7 +2025,7 @@ function analysisBrief(repo: string): string | null {
 function privateNames(cfg: Config, memory: Memory): string[] {
   memory.self ||= gh('api', 'user', '--jq', '.login').trim();
   const listed = watched(cfg, memory).map(([r]) => r);
-  const rows = (JSON.parse(exec(process.execPath, [TUNE, '--rows'])) as { repo: string | null }[]).flatMap((r) => (r.repo ? [r.repo] : []));
+  const rows = (JSON.parse(exec(process.execPath, [KAIZEN, '--rows'])) as { repo: string | null }[]).flatMap((r) => (r.repo ? [r.repo] : []));
   const repos = [...listed, ...[...memory.discovered.values()].flatMap((d) => d.listed.map((l) => l.nameWithOwner)), ...rows];
   const names = [...repos, ...repos.flatMap((r) => r.split('/')), ...Object.keys(cfg.watch.owners), memory.self];
   const own = [ANALYZE_REPO, ...ANALYZE_REPO.split('/')].map((n) => n.toLowerCase());
