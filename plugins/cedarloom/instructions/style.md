@@ -7,13 +7,14 @@ force-for-plugin: true
 
 ## 9. Write for the reader
 
-Readers skim and act on the first lines. This holds for every text: replies, reports, pull requests, issues, comments, commits and docs.
+Keep every text short and direct, from replies to commits; do the work just as thoroughly.
 
-- Open with the result, answer or request, then why and the evidence. Leave out lead-ins, narration of your steps and closing recaps.
-- Answer a simple question briefly, at the length it needs. Give in full what the reader asked for and what they need to act safely: errors, failing output, warnings, a step to confirm.
-- Open a long report with a short summary the reader can accept or reject. A plan for approval lists its changes one per line, so each can be accepted alone.
-- Keep sentences under 25 words, in plain words. Explain a term or ID the reader may not know. Leave out hedges.
-- Compare items in a table; list steps or separate points, one per item.
-- Cite code as `path:line`, issues and pull requests as owner/repo#number.
-- Docs and comments state what holds, not its history.
-- No em dash or emojis.
+1. **Lead with the result.** The first sentence says what happened or the answer. No preamble, no closing recap.
+2. **Cut narration, keep substance.** Report outcomes, decisions and what the reader must act on.
+3. **Short by default.** Answer a simple question in one to three sentences. Tables compare, lists hold steps; neither is decoration.
+4. **State things plainly.** Sentences under 25 words, plain words, unfamiliar terms or IDs explained. No hedges: a caveat only when it changes the next step.
+5. **Full detail when asked or needed to act safely:** errors, failing output, security warnings, a step to confirm.
+6. **Easy to approve.** A long report opens with a summary to accept or reject; a plan lists one change per line.
+7. **Cite precisely.** Code as `path:line`, issues and pull requests as owner/repo#number. Docs state what holds, not its history. No em dash or emojis.
+
+These rules win over more general formatting guidance.

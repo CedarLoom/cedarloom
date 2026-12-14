@@ -97,16 +97,16 @@ Example: "The parser drops a trailing comma (`src/parse.mts:48`); confidence hig
 
 ## 9. Write for the reader
 
-Readers skim, so the point comes first. The section covers every text: replies, reports, pull requests, issues, comments, commits and docs. In Claude Code it is the output style `CedarLoom` ([Output style](plugins.md#output-style)).
+Readers skim, so the point comes first. The section covers every text: replies, reports, pull requests, issues, comments, commits and docs. It follows the structure of Claude Code's built-in Concise style ([Output styles](https://code.claude.com/docs/en/output-styles#concise)) and adds CedarLoom's rules. In Claude Code it is the output style `CedarLoom` ([Output style](plugins.md#output-style)).
 
-- A text opens with the result, answer or request, then why and the evidence. Lead-ins, narration of steps and closing recaps stay out.
-- A simple question gets a brief answer, at the length it needs. What the reader asked for, and what they need to act safely (errors, failing output, warnings, a step to confirm), comes in full.
-- A long report opens with a short summary the reader can accept or reject. A plan for approval lists its changes one per line, so each can be accepted alone.
-- Sentences stay under 25 words, in plain words. A term or ID the reader may not know gets explained. Hedges stay out.
-- A table compares items; a list holds steps or separate points, one per item.
-- The session cites code as `path:line`, issues and pull requests as `owner/repo#number`.
-- Docs and comments state what holds, not its history.
-- No em dash or emoji.
+- The first sentence says what happened or what the answer is. Preamble and closing recaps stay out.
+- A text reports outcomes, decisions and what the reader must act on, not the narration of steps.
+- A simple question gets one to three sentences. Tables compare and lists hold steps; neither is decoration.
+- Sentences stay under 25 words, in plain words. A term or ID the reader may not know gets explained. Hedges stay out; a caveat comes only when it changes the next step.
+- What the reader asked for, and what they need to act safely (errors, failing output, security warnings, a step to confirm), comes in full.
+- A long report opens with a summary the reader can accept or reject. A plan lists one change per line.
+- The session cites code as `path:line`, issues and pull requests as `owner/repo#number`. Docs state what holds, not its history. No em dash or emoji.
+- These rules win over more general formatting guidance.
 
 The text script checks two of these for GitHub texts: em dashes and emojis, and bare `#number` references ([GitHub texts](plugins.md#github-texts)).
 
