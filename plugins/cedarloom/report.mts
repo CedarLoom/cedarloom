@@ -3,7 +3,7 @@
 // Usage: node report.mts [--since <period>] [--host <host>] [--project <name>] [--hash-projects] [--json] | --help
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -21,7 +21,7 @@ node report.mts [--since <period>] [--host <host>] [--project <name>] [--hash-pr
   watcher's finished tasks: per task its day, outcome, repository, score, hours to merge and from the ready label to the merge,
   rounds to merge, phase shares, model, host, tokens per host and model, work class, issue and pull request; and the watcher
   log's held starts per reason. The ready label's time comes from GitHub through gh, one read per merged issue, for at most
-  2 minutes; a failed read ends the reads.`;
+  2 minutes; a failed read ends the reads. Each time read is kept in report-ready.json beside the page and not read again.`;
 
 const here = fileURLToPath(new URL('.', import.meta.url));
 
@@ -48,8 +48,9 @@ type Row = { day: string; before: boolean; outcome: string; repo: string | null;
 type Spent = { host: string; model: string; tokens: number };
 // The time the issue last got its label before the merge, null without one, read within ms; throws when GitHub cannot be read in time.
 type ReadyAt = (repo: string, issue: number, merged: string, ms: number) => string | null;
-// The page's reads of the ready label: ready, for the tasks of host (all with undefined), until the time given by until (ms).
-type Reads = { ready: ReadyAt; host: string | undefined; until: number };
+// The page's reads of the ready label: ready, for the tasks of host (all with undefined), until the time given by until (ms); known
+// holds the times read before, by repository, issue and merge time, and takes each new one.
+type Reads = { ready: ReadyAt; host: string | undefined; until: number; known: Map<string, string | null> };
 
 // The key of rows with the most tokens, null without tokens.
 function most(rows: Tokens[], key: (r: Tokens) => string): string | null {
@@ -100,10 +101,14 @@ function tasks(file: string, since: string | null, hashed: boolean, reads: Reads
     let labelled: string | null = null;
     // A local/ repository has no issues on GitHub; a task --host leaves out needs no read.
     if (t.outcome === 'merged' && t.issue !== null && named && !named.startsWith('local/') && (reads.host === undefined || host === reads.host)) {
-      const left = reads.until - Date.now();
-      if (!stop && left <= 0) stop = 'the reads ran out of time';
-      if (stop) unread += 1;
-      else try { labelled = reads.ready(named, t.issue, t.end, Math.min(left, 30_000)); } catch (e) { unread += 1; stop = `${named}#${t.issue}: ${why(e)}`; }
+      const key = `${named}#${t.issue}@${t.end}`;
+      if (reads.known.has(key)) labelled = reads.known.get(key) ?? null;
+      else {
+        const left = reads.until - Date.now();
+        if (!stop && left <= 0) stop = 'the reads ran out of time';
+        if (stop) unread += 1;
+        else try { labelled = reads.ready(named, t.issue, t.end, Math.min(left, 30_000)); reads.known.set(key, labelled); } catch (e) { unread += 1; stop = `${named}#${t.issue}: ${why(e)}`; }
+      }
     }
     return [{
       day: t.end.slice(0, 10), before: since !== null && t.end < since, outcome: t.outcome, repo: repo || null, score: score(t, kinds, scores)!, hours: hoursToMerge(t),
@@ -130,13 +135,34 @@ function held(file: string, since: string | null): { reason: string; count: numb
   return [...counts].sort(([a], [b]) => (a < b ? -1 : 1)).map(([reason, count]) => ({ reason, count }));
 }
 
+// The ready label times read before (report-ready.json in the state folder), by repository, issue and merge time: a merged issue's
+// label events before its merge stay as they are, so each is read from GitHub once. A file that cannot be read starts empty, with
+// a warning unless it is missing.
+function readyTimes(file: string): Map<string, string | null> {
+  let saved: unknown = {};
+  try { saved = JSON.parse(readFileSync(file, 'utf8')); } catch (e) {
+    if ((e as NodeJS.ErrnoException).code !== 'ENOENT') console.error(`report: ${file} not read, the ready labels are read again: ${why(e)}`);
+  }
+  const entries = saved !== null && typeof saved === 'object' && !Array.isArray(saved) ? Object.entries(saved) : [];
+  return new Map(entries.filter((e): e is [string, string | null] => e[1] === null || typeof e[1] === 'string'));
+}
+
 function report(args: string[]) {
   // parseArgs refuses an unknown option before any scan runs; the values pass on to scan.mts as given.
   const { values } = parseArgs({ args, options: { since: { type: 'string' }, host: { type: 'string' }, project: { type: 'string' }, 'hash-projects': { type: 'boolean' }, json: { type: 'boolean' } } });
   const scan = json('scan.mts', ['--json', ...args.filter((a) => a !== '--json')]) as { since: string | null };
   const state = process.env['XDG_STATE_HOME'];
   const dir = join(state && isAbsolute(state) ? state : join(homedir(), '.local/state'), 'cedarloom');
-  const rows = tasks(join(dir, 'watcher', 'tasks.jsonl'), scan.since, values['hash-projects'] === true, { ready: readyAt, host: values.host, until: Date.now() + 120_000 });
+  const readyFile = join(dir, 'report-ready.json');
+  const known = readyTimes(readyFile);
+  const before = known.size;
+  const rows = tasks(join(dir, 'watcher', 'tasks.jsonl'), scan.since, values['hash-projects'] === true, { ready: readyAt, host: values.host, until: Date.now() + 120_000, known });
+  if (known.size > before) {
+    // A new name and a rename, so a report run beside this one never reads half a file.
+    mkdirSync(dir, { recursive: true, mode: 0o700 });
+    writeFileSync(`${readyFile}.${process.pid}`, JSON.stringify(Object.fromEntries(known)));
+    renameSync(`${readyFile}.${process.pid}`, readyFile);
+  }
   const mishaps = json('mishap.mts', ['list', '--json']);
   // --host keeps the tasks with their most tokens on that host, as the page's host pick does.
   const data = JSON.stringify({ scan, mishaps, tasks: values.host === undefined ? rows : rows.filter((r) => r.host === values.host), held: held(join(dir, 'watcher', 'watcher.log'), scan.since) });

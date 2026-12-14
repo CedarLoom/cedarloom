@@ -119,9 +119,10 @@ else { process.stderr.write('HTTP 404: Not Found'); process.exit(1); }
     '2026-11-03T09:10:00.000Z info acme/tool#6: not picked: blocked by #4',
     'not a log line',
   ].join('\n'));
-  const r = spawnSync(process.execPath, [SCRIPT, '--since', 'all'], { env: { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`, CLAUDE_CONFIG_DIR: FIXTURES, CODEX_HOME: join(FIXTURES, 'codex'), HOME: root, XDG_STATE_HOME: join(root, 'state'), XDG_CONFIG_HOME: join(root, 'config') }, encoding: 'utf8' });
+  const env = { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`, CLAUDE_CONFIG_DIR: FIXTURES, CODEX_HOME: join(FIXTURES, 'codex'), HOME: root, XDG_STATE_HOME: join(root, 'state'), XDG_CONFIG_HOME: join(root, 'config') };
+  const r = spawnSync(process.execPath, [SCRIPT, '--since', 'all'], { env, encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr);
-  return { root, file: join(root, 'state', 'cedarloom', 'report.html') };
+  return { root, bin, env, file: join(root, 'state', 'cedarloom', 'report.html') };
 }
 
 test('report: a merged issue gets its hours from the ready label, its tokens per host and model, and the log its held starts per reason', () => {
@@ -133,6 +134,15 @@ test('report: a merged issue gets its hours from the ready label, its tokens per
     { repo: 'acme/tool', lead: null, tokens: null },
   ]);
   assert.deepEqual(data.held, [{ reason: 'blocked', count: 2 }, { reason: 'overlap', count: 2 }, { reason: 'usage', count: 2 }, { reason: 'worker cap', count: 2 }]);
+});
+
+test('report: a ready label time read once is not read from GitHub again, and an unread one is', () => {
+  const { bin, env } = throughput();
+  writeFileSync(join(bin, 'gh'), `#!${process.execPath}\nprocess.stderr.write('HTTP 503: Service Unavailable'); process.exit(1);\n`, { mode: 0o755 });
+  const r = spawnSync(process.execPath, [SCRIPT, '--since', 'all', '--json'], { env, encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(JSON.parse(r.stdout).tasks.map(({ repo, lead }) => ({ repo, lead })), [{ repo: 'acme/widget', lead: 12 }, { repo: 'acme/tool', lead: null }]);
+  assert.match(r.stderr, /the ready label of 1 merged issues not read, .*acme\/tool#6: HTTP 503/);
 });
 
 // CHROME_PATH, else the Chrome of GitHub's runners at its default path; a local run without either skips, CI fails.

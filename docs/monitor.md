@@ -67,7 +67,7 @@ It skips records it does not know and counts the lines it cannot parse. `--proje
 
 ## What is stored
 
-The scan writes no file, the report only its page. The scan and the mishap list make no network call. The page reads, with `gh`, the label events of each merged task's issue, once per run, for its [hours from ready to merge](#task-records), for at most 2 minutes; the first read that fails ends the reads, and the tasks left unread get no value and a warning. Nothing else leaves the machine. Its output, the table or the JSON, holds only these fields, and the script refuses to print any other key:
+The scan writes no file, the report only its page and `report-ready.json` beside it. The scan and the mishap list make no network call. The page reads, with `gh`, the label events of each merged task's issue, for its [hours from ready to merge](#task-records), for at most 2 minutes; the first read that fails ends the reads, and the tasks left unread get no value and a warning. Each time read goes into `report-ready.json`, by repository, issue and merge time, and is not read again: the label events before a merge do not change. Nothing else leaves the machine. Its output, the table or the JSON, holds only these fields, and the script refuses to print any other key:
 
 - the host: `claude`, `codex` or `antigravity`;
 - tool, skill, subagent, plugin and MCP server names, each one word of letters, digits and `. _ : @ -` (anything else becomes `other`);
