@@ -20,7 +20,7 @@ CedarLoom ships two things: the `cedarloom` plugin ([plugins/cedarloom](../../pl
 - You install nothing beyond the plugin, the CLI and the tools of the [Requirements](../../README.md#requirements): Node.js, Git and the GitHub CLI. There is no server to host, no database to back up and no account to create.
 - A restarted watcher reads its files and GitHub and goes on.
 - You see and steer the work in the host's session view, in a terminal and on GitHub. The plugin and the CLI serve no view and write no page.
-- A feature that needs a view must fit a host, a terminal, GitHub or a static file, or it does not ship.
+- A feature that needs a view must fit a host, a terminal or GitHub, or it does not ship.
 - The plugin and the CLI share one release ([Releasing](../releasing.md)).
 
 ## Rejected options
