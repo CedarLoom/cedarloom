@@ -11,18 +11,13 @@ const dir = join(root, 'state', 'cedarloom', 'watcher');
 mkdirSync(dir, { recursive: true });
 mkdirSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom'), { recursive: true });
 // One worker at most, which a running worker elsewhere takes, so a follow-up that is due logs that it is held.
-writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, hotFiles: ['docs/watcher.md'], watch: { repos: { 'o/a': { path: join(root, 'a') } } } }));
+writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ maxWorkers: 1, watch: { repos: { 'o/a': { path: join(root, 'a') } } } }));
 
 const HEAD = 'c'.repeat(40);
 // The head of feat/20-x, which a build worker pushed before its `gh pr create` failed with an HTTP 500.
 const PUSHED = 'e'.repeat(40);
 const green = [{ name: 'checks', workflowName: 'ci', status: 'COMPLETED', conclusion: 'SUCCESS' }];
 const pr = (number, over) => ({ number, url: `https://github.com/o/a/pull/${number}`, title: 'x', author: { login: 'me' }, headRefName: `feat/${number}-x`, headRefOid: HEAD, baseRefName: 'main', isDraft: false, isCrossRepository: false, labels: [], mergeable: 'MERGEABLE', mergeStateStatus: 'CLEAN', reviewDecision: '', statusCheckRollup: green, updatedAt: '2026-12-09T00:00:00Z', ...over });
-// #7: the watcher's parked draft, which changes the hot file docs/watcher.md; #12: another author's pull request that changes it too.
-const parkedDraft = pr(7, { isDraft: true, labels: [{ name: 'cl:parked' }], mergeStateStatus: 'DRAFT' });
-const other = pr(12, { author: { login: 'stranger' } });
-// #9: a labelled draft of another author, which is no parked draft of the watcher's.
-const labelled = pr(9, { isDraft: true, labels: [{ name: 'cl:parked' }], mergeStateStatus: 'DRAFT', author: { login: 'lead' } });
 // gh: the open pull requests are those in the file prs; each call is logged.
 const bin = join(root, 'bin');
 mkdirSync(bin);
@@ -34,7 +29,6 @@ while IFS= read -r line || [ -n "$line" ]; do input="$input $line"; done
 echo "$* <<$input>>" >> '${calls}'
 case "$*" in
   "api user --jq .login") echo me ;;
-  *"pullRequest(number"*) echo '{"data":{"repository":{"p7":{"headRefOid":"${HEAD}","files":{"nodes":[{"path":"docs/watcher.md"}]}},"p12":{"headRefOid":"${HEAD}","files":{"nodes":[{"path":"docs/watcher.md"}]}}}}}' ;;
   *"r0: repository"*) echo '{"data":{"r0":{"defaultBranchRef":{"target":{"oid":"${'d'.repeat(40)}","statusCheckRollup":{"state":"SUCCESS"}}}}}}' ;;
   *defaultBranchRef*name=a) echo '{"data":{"repository":{"defaultBranchRef":{"name":"main","target":{"oid":"${'d'.repeat(40)}","statusCheckRollup":{"state":"SUCCESS"}}},"f0":null,"f1":null,"f2":null,"f3":null}}}' ;;
   "pr list -R o/a --state open"*) while IFS= read -r line || [ -n "$line" ]; do printf '%s\\n' "$line"; done < '${prs}' ;;
@@ -71,19 +65,6 @@ const run = (open) => {
   return { lines, gh: readFileSync(calls, 'utf8') };
 };
 const { cycle } = await import('../watcher/cedarloom.mts');
-
-test('watcher resume: a parked draft waits while another open pull request changes its hot file, then a follow-up resumes it', () => {
-  const waits = run([parkedDraft, other]);
-  assert.ok(waits.lines.includes('o/a#7: skip: parked: #12 changes hot file docs/watcher.md'), waits.lines.join('\n'));
-  // A parked draft that waits costs no text reads.
-  assert.ok(!waits.gh.includes('issues/7/comments'), waits.gh);
-  // The label exists before any worker sets it.
-  assert.match(waits.gh, /label create cl:parked -R o\/a --force/);
-
-  const free = run([parkedDraft, labelled]);
-  assert.ok(free.lines.some((l) => l.startsWith('o/a#7: follow-up held: ')), free.lines.join('\n'));
-  assert.ok(free.lines.includes('o/a#9: skip: a draft'), free.lines.join('\n'));
-});
 
 test('watcher resume: a build worker that pushed its branch but whose pull request failed with a GitHub 5xx opens after 5xx, and a later poll opens once', () => {
   writeFileSync(join(dir, 'jobs.json'), JSON.stringify([busy, { job: 'pushed', runtime, repo: 'o/a', issue: 20, ready: 'cl:ready', branch: 'feat/20-x', started: new Date().toISOString() }]));
