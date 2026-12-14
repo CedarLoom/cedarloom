@@ -1928,9 +1928,9 @@ export function readPrFiles(repo: string, prs: Pick<Pr, 'number' | 'headRefOid'>
 
 // Each scheduled run that is switched on and whose trigger fires (schedules.mts trigger) starts as one job, on its models or else
 // models.build, after the ready issues, as queueRun holds it. schedules.json keeps per run what kept gives, the time its last start or
-// skip used up, the default branch's head (head, newest commits in history) at its last start and, for backlog, GitHub's time of its
-// last report, so a restart starts nothing twice, a run switched on waits for its next time and counts merges from then, and a backlog
-// run counts issue changes from after its own. A start that fails is logged and counts as that trigger's run.
+// skip used up and the default branch's head (head, newest commits in history) at its last start, so a restart starts nothing twice, a
+// run switched on waits for its next time and counts merges from then, and a backlog run counts issue changes from its last start. A
+// start that fails is logged and counts as that trigger's run.
 function pollSchedules(repo: string, clone: () => string, base: string, head: string | undefined, history: { oid: string; bot: boolean }[], cfg: Config, poll: Poll) {
   const stored = readJson<Record<string, unknown>>(SCHEDULES, {});
   const now = Date.now();
@@ -1940,7 +1940,7 @@ function pollSchedules(repo: string, clone: () => string, base: string, head: st
   const save = (k: string, value: Kept) => {
     // Read again: other starts wrote schedules.json since this repository's read.
     const all = readJson<Record<string, unknown>>(SCHEDULES, {});
-    all[k] = { last: stamp(value.last), slot: stamp(value.slot), head: value.head, ended: stamp(value.ended) };
+    all[k] = { last: stamp(value.last), slot: stamp(value.slot), head: value.head };
     writeJson(SCHEDULES, all);
   };
   for (const run of Object.keys(RUNS) as Run[]) {
@@ -1949,14 +1949,12 @@ function pollSchedules(repo: string, clone: () => string, base: string, head: st
     const r = cfg.schedules.runs[run];
     const on = scheduled(cfg.schedules, run);
     const s = stored[k] !== null && typeof stored[k] === 'object' ? stored[k] as Record<string, unknown> : {};
-    const was: Kept = { last: time(s['last']), slot: time(s['slot']), head: typeof s['head'] === 'string' && COMMIT.test(s['head']) ? s['head'] : undefined, ended: time(s['ended']) };
+    const was: Kept = { last: time(s['last']), slot: time(s['slot']), head: typeof s['head'] === 'string' && COMMIT.test(s['head']) ? s['head'] : undefined };
     // First seen on, the head is the default branch's; while off, none.
-    const keep: Kept = { last: kept({ on, last: was.last, at: r.time.at, now }), slot: was.slot, head: on ? was.head ?? head : undefined, ended: was.ended };
+    const keep: Kept = { last: kept({ on, last: was.last, at: r.time.at, now }), slot: was.slot, head: on ? was.head ?? head : undefined };
     if (JSON.stringify(keep) !== JSON.stringify(was)) save(k, keep);
-    // A backlog run's own reports and proposals count as no change (issueChange): changes count from its last run's report, else (no
-    // report) from its last start.
-    const since = was.ended ?? was.last ?? 0;
-    const fired = on ? trigger({ run, r, last: was.last, used: was.slot, merges: mergesSince(history, keep.head), issues: () => issueChanged(repo, since, poll.self ?? ''), now }) : null;
+    // Changes count from its last start, those made while it ran too; its own reports and proposals count as none (issueChange).
+    const fired = on ? trigger({ run, r, last: was.last, used: was.slot, merges: mergesSince(history, keep.head), issues: () => issueChanged(repo, was.last ?? 0, poll.self ?? ''), now }) : null;
     if (!fired) continue;
     if (fired.by === 'skip') {
       save(k, { ...keep, slot: fired.slot });
@@ -1967,7 +1965,7 @@ function pollSchedules(repo: string, clone: () => string, base: string, head: st
     if (isPaused(cfg, repo)) { note(poll, at, `due, held: ${PAUSED}`); continue; }
     const skill = fileURLToPath(new URL(`../skills/${run}/SKILL.md`, import.meta.url));
     queueRun(poll, { repo, run, at, clone, base, build: r.models ? { candidates: r.models } : cfg.models.build, schedules: cfg.schedules, by: `its ${fired.by} trigger` }, () => {
-      save(k, { last: now, slot: fired.slot, head: head ?? keep.head, ended: undefined });
+      save(k, { last: now, slot: fired.slot, head: head ?? keep.head });
       return runBrief({ repo, run, skill });
     });
   }
@@ -2073,34 +2071,23 @@ function endAnalysis(job: Job, s: Status, cfg: Config, memory: Memory): string {
 }
 
 // The end of a scheduled run: a done one's summary goes to the owner as one issue labelled needs-owner, or as a comment on the open issue
-// an earlier run filed. Any other end, and a filing that fails, files nothing; the run runs again on its next trigger. at: GitHub's time
-// of the filing, as its call returns it; the label added after a comment changes only the report, which the change read leaves out.
-function endRun(job: Job & { schedule: Run }, s: Status): { filed: string; at?: string } {
+// an earlier run filed. Any other end, and a filing that fails, files nothing; the run runs again on its next trigger.
+function endRun(job: Job & { schedule: Run }, s: Status): string {
   const summary = s.result?.summary;
   const reason = s.result?.reason || s.reason;
-  if (job.stopped || s.status !== 'done' || !summary) return { filed: `no report filed${reason ? `: ${reason}` : ''}` };
+  if (job.stopped || s.status !== 'done' || !summary) return `no report filed${reason ? `: ${reason}` : ''}`;
   try {
     const title = runTitle(job.schedule);
     const body = agentPost(runReport(job.schedule, summary));
     // Search drops punctuation, so the exact title is picked out here.
     const open = (JSON.parse(gh('issue', 'list', '-R', job.repo, '--state', 'open', '--search', `in:title "${title}" author:@me`, '--json', 'number,title', '--limit', '100')) as { number: number; title: string }[]).find((i) => i.title === title);
     if (open) {
-      const at = ghRun(['api', '-X', 'POST', `repos/${job.repo}/issues/${open.number}/comments`, '--input', '-', '--jq', '.updated_at'], JSON.stringify({ body })).trim();
+      ghRun(['issue', 'comment', String(open.number), '-R', job.repo, '--body-file', '-'], body);
       label(job.repo, open.number);
-      return { filed: `report posted on #${open.number}`, at };
+      return `report posted on #${open.number}`;
     }
-    const [url = '', at = ''] = ghRun(['api', '-X', 'POST', `repos/${job.repo}/issues`, '--input', '-', '--jq', '.html_url, .updated_at'], JSON.stringify({ title, body, labels: [NEEDS_OWNER] })).trim().split('\n');
-    return { filed: `report filed as ${url}`, at };
-  } catch (e) { return { filed: `report not filed: ${message(e)}` }; }
-}
-
-// Records in schedules.json GitHub's time at of repo's run report, after the run's own issues (pollSchedules). GitHub's clock, not the
-// machine's, so a skewed machine clock neither counts the run's own issues nor misses later ones.
-function runEnded(repo: string, run: Run, at: string) {
-  const k = `${repo.toLowerCase()} ${run}`;
-  const all = readJson<Record<string, unknown>>(SCHEDULES, {});
-  const s = all[k] !== null && typeof all[k] === 'object' ? all[k] as Record<string, unknown> : {};
-  try { writeJson(SCHEDULES, { ...all, [k]: { ...s, ended: at } }); } catch (e) { log(`schedules.json not written: ${message(e)}`, 'error'); }
+    return `report filed as ${ghRun(['issue', 'create', '-R', job.repo, '--title', title, '--label', NEEDS_OWNER, '--body-file', '-'], body).trim()}`;
+  } catch (e) { return `report not filed: ${message(e)}`; }
 }
 
 // A leftover run as leftover.json records it: its kind, the model whose bench run it is, its process (pid and start time, as plain.mts
@@ -2833,8 +2820,7 @@ export function cycle(memory: Memory) {
         ended(job, s.status === 'done' && !job.stopped && !s.result?.question ? null : outcomeOf(job, end), end);
         job.handled = true;
         writeJson(JOBS, jobs);
-        const { filed, at: reported } = job.schedule === 'analyze' ? { filed: endAnalysis(job, s, cfg, memory), at: undefined } : endRun(job as Job & { schedule: Run }, s);
-        if (job.schedule === 'backlog' && reported) runEnded(job.repo, job.schedule, reported);
+        const filed = job.schedule === 'analyze' ? endAnalysis(job, s, cfg, memory) : endRun(job as Job & { schedule: Run }, s);
         log(`${job.repo}: ${what} ${job.job} ${s.status}${job.stopped ? ', stopped by cedarloom stop' : job.outOfTime ? `, stopped after ${limitOf(job)}` : ''}: ${filed}`);
         continue;
       }
