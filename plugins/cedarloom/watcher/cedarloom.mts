@@ -1466,6 +1466,11 @@ const DISCOVER = 'query($owner: String!, $endCursor: String) { repositoryOwner(l
 // The repositories to poll, each with the path of its entry or none: each watch.owners login's repositories (watchable), listed at
 // start and then hourly, and every repository with an entry, under its owner or in watch.repos, whose path wins; of them those
 // enabledOf keeps. An owner whose listing fails keeps its last one and is listed again next poll.
+// Each repository with a watch entry, by its name in lower case: its name as the entry spells it and the entry's path. An owner's
+// repositories go first, so a watch.repos entry of the same name wins.
+const watchEntries = (watch: Config['watch']) => new Map([...Object.values(watch.owners).flatMap((o) => Object.entries(o.repos ?? {})), ...Object.entries(watch.repos)]
+  .map(([repo, entry]): [string, [string, string | undefined]] => [repo.toLowerCase(), [repo, entry.path]]));
+
 function watched(cfg: Config, memory: Memory): [string, string | undefined][] {
   let listed = false;
   // A switched-off owner is not listed: its repositories with enabled true have their entries.
@@ -1482,7 +1487,7 @@ function watched(cfg: Config, memory: Memory): [string, string | undefined][] {
   const all = new Map<string, [string, string | undefined]>();
   for (const owner of owners) for (const repo of watchable(owner, memory.discovered.get(owner.toLowerCase())?.listed ?? [])) if (enabledOf(cfg.watch, repo)) all.set(repo.toLowerCase(), [repo, undefined]);
   if (listed) log(`watching ${all.size} repositories of ${owners.join(', ')}${all.size > MANY ? `: more than ${MANY}, each costs GitHub API calls every poll (docs/watcher-config.md#limits)` : ''}`);
-  for (const [repo, entry] of [...Object.values(cfg.watch.owners).flatMap((o) => Object.entries(o.repos ?? {})), ...Object.entries(cfg.watch.repos)]) if (enabledOf(cfg.watch, repo)) all.set(repo.toLowerCase(), [repo, entry.path]);
+  for (const [lower, [repo, path]] of watchEntries(cfg.watch)) if (enabledOf(cfg.watch, repo)) all.set(lower, [repo, path]);
   return [...all.values()];
 }
 
@@ -4101,17 +4106,20 @@ function sensitive(input: string): string[] {
   return ownerFiles(doc.files, doc.sensitivePaths, doc.ownerAsk as OwnerAsk, []);
 }
 
-// The clone the watcher works in for each repository of the JSON list input (cloneDir, by its watch entry's path), and whether that
-// folder is the top folder of a Git working tree, for the CLI's watch list. It makes no clone and reads no GitHub.
+// The clone the watcher works in for each repository of the JSON list input (cloneDir, by its watch entry's path, case aside), and
+// whether the watcher would work there: the folder is the top folder of a Git working tree whose origin names the repository, as
+// cloneOf checks it, read by hook-free git. Any error or refusal gives false for that repository alone. It makes no clone and reads
+// no GitHub.
 function clones(input: string): Record<string, { clone: string; cloned: boolean }> {
   const repos = JSON.parse(input) as unknown;
   if (!Array.isArray(repos) || !repos.every((r): r is string => typeof r === 'string')) throw new Error('clones: input is a JSON list of owner/repo');
-  const { watch } = loader([]);
-  const paths = new Map([...Object.values(watch.owners).flatMap((o) => Object.entries(o.repos ?? {})), ...Object.entries(watch.repos)].map(([repo, entry]) => [repo.toLowerCase(), entry.path]));
+  const entries = watchEntries(loader([]).watch);
   return Object.fromEntries(repos.map((repo) => {
-    const clone = cloneDir(repo, paths.get(repo.toLowerCase()));
+    const path = entries.get(repo.toLowerCase())?.[1];
+    const clone = cloneDir(repo, path);
     let cloned = false;
-    try { cloned = realpathSync(hookFreeGit(clone)('rev-parse', '--show-toplevel').trim()) === realpathSync(clone); } catch { /* no folder, or none of a working tree */ }
+    // realpathSync.native: git names the folder in its case on disk, which a configured path may not use.
+    try { cloned = cloneOf(repo, path, false) !== undefined && realpathSync.native(hookFreeGit(clone)('rev-parse', '--show-toplevel').trim()) === realpathSync.native(clone); } catch { /* no folder, no working tree, another origin, or a config hook-free git refuses */ }
     return [repo, { clone, cloned }];
   }));
 }
