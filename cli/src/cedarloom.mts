@@ -1221,6 +1221,8 @@ const versionOf = (text: string) => /(\d+)\.(\d+)\.(\d+)/.exec(text)?.slice(1).m
 const below = (a: number[], b: number[]) => { const i = a.findIndex((n, k) => n !== b[k]); return i >= 0 && (a[i] ?? 0) < (b[i] ?? 0); };
 const gib = (bytes: number) => `${(bytes / 2 ** 30).toFixed(1)} GiB`;
 const LIMITS = { timeout: 5_000, killSignal: 'SIGKILL' } as const;
+// The worker agents of the plugin's providers/agent/contract.mts (WORKERS); the CLI imports no plugin code.
+const WORKER_AGENTS = ['claude', 'codex', 'antigravity'];
 
 type Check = { id: string; status: 'pass' | 'fail' | 'skipped' | 'advice'; text: string; directory?: { source: string | null; installedCommit: string | null; rating: Rating | null } };
 
@@ -1303,8 +1305,8 @@ async function doctor(json: boolean) {
       try { doc = JSON.parse(readFileSync(userFile(), 'utf8')); } catch { /* none: the loader accepted that */ }
       const resolved = JSON.parse(cfg.stdout) as Resolved;
       const repos = [...new Set([...entryNames(resolved), ...Object.keys(doc.repos ?? {})].filter((r) => !r.startsWith('//')))];
-      const [usage, rulesets] = await Promise.all([usageLines(resolved), rulesetChecks(repos)]);
-      checks.push(...usage, ...rulesets);
+      const [usage, rulesets, unlisted] = await Promise.all([usageLines(resolved), rulesetChecks(repos), unlistedAgents(resolved)]);
+      checks.push(...usage, ...unlisted, ...rulesets);
     }
     return [...checks, watching];
   };
@@ -1314,6 +1316,18 @@ async function doctor(json: boolean) {
     if (!isObject(resolved.usage?.lines)) return [line('usage-lines', false, `usage lines not read: the installed plugin's loader prints none; update it to ${VERSION}: cedarloom update`)];
     return Promise.all(Object.entries(resolved.usage.lines).map(async ([agent, l]) => (agent === 'claude' && cswap ? usageLinesOfCswap(line)
       : line(`usage-lines:${agent}`, true, `${agent} usage lines (5-hour/weekly) from ${l.layer === 'user' ? 'the user config' : 'the default'}: ${l.fiveHour}/${l.weekly}%`))));
+  };
+  // A worker agent signed in here (an active account read ok by the plugin's usage reader) but not in the user config's agents,
+  // where no graded role runs.
+  const unlistedAgents = async (resolved: Resolved): Promise<Check[]> => {
+    const missing = WORKER_AGENTS.filter((a) => !resolved.agents.includes(a));
+    if (!missing.length) return [];
+    const out = await started(process.execPath, [join(pluginFolder(), 'providers', 'agent', 'run.mts'), 'usage', ...missing], { timeout: 30_000, killSignal: 'SIGKILL' });
+    let read: unknown;
+    try { read = JSON.parse(out.stdout); } catch { /* none read: none noted */ }
+    const signedIn = (Array.isArray(read) ? read : []).filter((r): r is Doc => isObject(r) && r['state'] === 'read' && Array.isArray(r['accounts'])
+      && r['accounts'].some((a) => isObject(a) && a['active'] === true && a['status'] === 'ok')).map((r) => String(r['agent'])).filter((a) => missing.includes(a));
+    return signedIn.length ? [{ id: 'agents', status: 'advice', text: `${signedIn.join(', ')} signed in but not in the user config's agents, so no graded role runs there: cedarloom config set agents '${JSON.stringify([...resolved.agents, ...signedIn])}'` }] : [];
   };
   const rulesetChecks = async (repos: string[]): Promise<Check[]> => {
     const counts = new Map<string, { answer: { isPrivate?: unknown; rulesets?: { totalCount?: unknown } | null } | undefined; error: string }>();
@@ -1817,7 +1831,7 @@ function configIn(configs: Map<string, Resolved | Error>, repo: string): Resolve
 // The config of one repository (configsOf).
 const repoConfigOf = async (repo: string, text: string | null) => configIn(await configsOf(new Map([[repo, text]])), repo);
 type WatchEntry = { path?: string; priority?: string; enabled?: boolean };
-type Resolved = { merge: boolean; sensitivePaths: string[]; ownerAsk: string | null; readyIssues: { enabled: boolean; label: string }; session: string; maxWorkers: number | 'auto'; usage: { lines: Record<string, { fiveHour: number; weekly: number; layer: 'user' | 'default' }> }; watch: { owners: Record<string, { priority?: string; enabled?: boolean; repos: Record<string, WatchEntry> }>; repos: Record<string, WatchEntry>; paused: string[] } };
+type Resolved = { agents: string[]; merge: boolean; sensitivePaths: string[]; ownerAsk: string | null; readyIssues: { enabled: boolean; label: string }; session: string; maxWorkers: number | 'auto'; usage: { lines: Record<string, { fiveHour: number; weekly: number; layer: 'user' | 'default' }> }; watch: { owners: Record<string, { priority?: string; enabled?: boolean; repos: Record<string, WatchEntry> }>; repos: Record<string, WatchEntry>; paused: string[] } };
 // Whether the watcher touches repo, as enabledOf in the plugin's watcher/order.mts decides: its own entry's enabled, else its owner's, else true.
 function enabledOf({ watch }: Resolved, repo: string): boolean {
   const owner = Object.entries(watch.owners).find(([login]) => same(login, repo.split('/')[0] ?? ''))?.[1];

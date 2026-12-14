@@ -401,6 +401,27 @@ test('cli: doctor prints each agent\'s usage lines and their source, and fails c
   assert.equal(lines()['usage-lines:claude'].status, 'fail');
 });
 
+test('cli: doctor notes a signed-in worker agent missing from the user config\'s agents, and no listed or signed-out one', () => {
+  const codexAuth = (home, active) => {
+    const bin = join(home, 'bin');
+    mkdirSync(bin, { recursive: true });
+    const now = Math.floor(Date.now() / 1000);
+    const window = (minutes) => ({ used_percent: 10, window_minutes: minutes, resets_at: now + 3600 });
+    const list = { schema_version: 1, accounts: [{ account_key: 'k', active, usage: { source: 'cache', updated_at: now, primary: window(300), secondary: window(10080) } }] };
+    writeFileSync(join(bin, 'codex-auth'), `#!/bin/sh\necho '${JSON.stringify(list)}'\n`, { mode: 0o755 });
+    return bin;
+  };
+  const note = (user, active) => {
+    const { home, cli } = setup(user);
+    return JSON.parse(cli.env({ PATH: codexAuth(home, active) })('doctor', '--json').stdout).checks.find((c) => c.id === 'agents');
+  };
+  const missing = note('{}', true);
+  assert.equal(missing.status, 'advice');
+  assert.match(missing.text, /^codex signed in .*cedarloom config set agents '\["claude","codex"\]'$/);
+  assert.equal(note('{ "agents": ["claude", "codex"] }', true), undefined);
+  assert.equal(note('{}', false), undefined);
+});
+
 test('cli: doctor counts the rulesets of every repository in one GraphQL query, notes a private one GitHub Free does not show, and fails any other failed read', () => {
   const { home, cli } = setup(JSON.stringify({ repos: { 'o/free': {}, 'o/gone': {}, 'o/kept': {}, 'o/bare': {} } }));
   const bin = join(home, 'bin');
