@@ -144,7 +144,9 @@ else if (args.includes('config')) {
   writeFileSync(join(clone, '.devcontainer', 'devcontainer.json'), JSON.stringify({ dockerComposeFile: 'compose.yml', service: 'app', features: { x: {} }, postCreateCommand: 'npm ci', workspaceFolder: '/w' }));
   writeFileSync(join(clone, '.devcontainer', 'compose.yml'), 'services: {}\n');
   writeFileSync(join(clone, '.devcontainer', 'Dockerfile'), 'FROM node:22\nCOPY package.json /app/\n');
-  writeFileSync(join(clone, 'worker tools', 'Dockerfile'), 'FROM alpine\nCOPY tool.sh /\n');
+  // podman-compose builds a service that names no Dockerfile from its context's Containerfile before its Dockerfile.
+  writeFileSync(join(clone, 'worker tools', 'Containerfile'), 'FROM alpine\nCOPY tool.sh /\n');
+  writeFileSync(join(clone, 'worker tools', 'Dockerfile'), 'FROM alpine\n');
   writeFileSync(join(clone, 'worker tools', 'tool.sh'), 'echo 1\n');
   writeFileSync(join(clone, 'package.json'), '{}');
   writeFileSync(join(clone, 'version'), '1');
@@ -182,7 +184,7 @@ else if (args.includes('config')) {
   assert.equal(b.length, 1);
   assert.deepEqual(from(b[0][1]), from(configA));
 
-  // Each change builds a new set: a file the worker's Dockerfile copies, in a folder whose name compose config wraps over two lines;
+  // Each change builds a new set: a file the worker's Containerfile copies, in a folder whose name compose config wraps over two lines;
   // the app's build args; a file in the context of the tool's inline Dockerfile.
   const sets = new Set([app]);
   for (const [file, text] of [['worker tools/tool.sh', 'echo 2\n'], ['version', '2'], ['tool/a.txt', 'b']]) {

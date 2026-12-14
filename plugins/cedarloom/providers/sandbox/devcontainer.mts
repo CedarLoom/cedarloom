@@ -107,9 +107,14 @@ type Build = { dockerfile: string | undefined; context: string; settings?: strin
 // The Compose files of a config, relative to its folder: none for a single-container config.
 const composeFiles = (configFile: string, config: Record<string, unknown>) => [config['dockerComposeFile'] ?? []].flat().map((f) => resolve(dirname(configFile), String(f)));
 
+// The build file podman-compose takes for a service that names none: the first of these its context holds, else none, which it
+// refuses (container_to_build_args in https://github.com/containers/podman-compose/blob/v1.5.0/podman_compose.py).
+const BUILD_FILES = ['Containerfile', 'ContainerFile', 'containerfile', 'Dockerfile', 'DockerFile', 'dockerfile'];
+const buildFile = (context: string) => { let names: string[] = []; try { names = readdirSync(context); } catch { /* no context: no file */ } return BUILD_FILES.find((n) => names.includes(n)) ?? 'Dockerfile'; };
+
 // The services that build, by name, in the output of `compose config`, with their Dockerfile, build context and settings. Docker
-// Compose and podman-compose print block YAML with each build's context absolute and its Dockerfile relative to it, Dockerfile by
-// default; a long value may go on over more lines, each further in.
+// Compose and podman-compose print block YAML with each build's context absolute and its Dockerfile relative to it; podman-compose
+// prints no Dockerfile a service does not name (buildFile). A long value may go on over more lines, each further in.
 function composeBuilds(text: string) {
   const found = new Map<string, { context?: string; dockerfile?: string; inline?: boolean; settings: string }>();
   const path: { key: string; indent: number }[] = [];
@@ -140,7 +145,7 @@ function composeBuilds(text: string) {
   const unquote = (v: string) => (v.startsWith('"') ? JSON.parse(v) as string : v.startsWith('\'') ? v.slice(1, -1).replace(/''/g, '\'') : v);
   return new Map([...found].filter(([, b]) => b.context !== undefined).map(([service, b]) => {
     const context = unquote(b.context as string);
-    return [service, { context, dockerfile: b.inline ? undefined : resolve(context, unquote(b.dockerfile ?? 'Dockerfile')), settings: b.settings }];
+    return [service, { context, dockerfile: b.inline ? undefined : resolve(context, b.dockerfile === undefined ? buildFile(context) : unquote(b.dockerfile)), settings: b.settings }];
   }));
 }
 
