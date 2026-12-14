@@ -28,7 +28,7 @@ esac
 `);
 chmodSync(join(bin, 'gh'), 0o755);
 process.env.PATH = `${bin}:${process.env.PATH}`;
-const { cycle, openFiles } = await import('../watcher/cedarloom.mts');
+const { cycle, readPrFiles } = await import('../watcher/cedarloom.mts');
 
 // A fake runtime: each worker's status is the file status-<job>.json.
 const adapter = join(state, 'fake-adapter.mjs');
@@ -48,9 +48,10 @@ const run = () => {
 // jobs.json with one build worker per issue, worker<n> on feat/<n>-x.
 const workers = (...issues) => writeFileSync(join(dir, 'jobs.json'), JSON.stringify(issues.map((n) => ({ job: `worker${n}`, runtime: adapter, repo: 'o/r', issue: n, ready: 'cl:ready', branch: `feat/${n}-x`, started: new Date(Date.now() - 60_000).toISOString() }))));
 
-test('watcher: an open pull request names the files it changes', () => {
-  const open = openFiles('o/r', [{ number: 12, headRefOid: 'a'.repeat(40) }], { prFiles: new Map() });
-  assert.deepEqual(open, [{ by: '#12', files: ['docs/watcher.md', 'src/a.ts'] }]);
+test('watcher: an open pull request\'s changed files are read by its head', () => {
+  const poll = { prFiles: new Map() };
+  readPrFiles('o/r', [{ number: 12, headRefOid: 'a'.repeat(40) }], poll);
+  assert.deepEqual([...poll.prFiles], [['o/r#12', { head: 'a'.repeat(40), files: ['docs/watcher.md', 'src/a.ts'] }]]);
 });
 
 test("watcher: a build worker's issue keeps cl:session while it runs, and its pull request finishes it", () => {

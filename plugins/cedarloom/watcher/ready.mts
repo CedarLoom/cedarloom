@@ -9,8 +9,6 @@ import { fnmatch, NEEDS_OWNER, SESSION } from './watch.mts';
 // its open blocking issues (`#12`, or `owner/repo#12` in another repository), the repository's files it names (filesOf) and its body.
 // queued: its position in the owner's local queue, which needs no label: the owner put it there on this machine.
 export type ReadyIssue = { number: number; labels: { name: string }[]; labeler: string | null; blockers: string[]; files: string[]; body: string; queued?: number };
-// What changes files now: an open pull request (`#12`) and the files it changes.
-export type Open = { by: string; files: string[] };
 
 // The priority labels the watcher creates, with their descriptions. Any cl:p<number> ranks by its number, the lowest first.
 export const PRIORITIES = [['cl:p1', 'CedarLoom priority 1: starts before cl:p2'], ['cl:p2', 'CedarLoom priority 2, as an unlabelled issue: starts before cl:p3'], ['cl:p3', 'CedarLoom priority 3: starts after unlabelled ready issues']] as const;
@@ -53,18 +51,14 @@ export const inAreas = (paths: string[], areas: Area[]): string[] => [...new Set
 
 // The issues that start a build worker now and why each other one waits. trusted(login): write access to the repository; room: the
 // issues the worker cap allows now (the limits per scope hold each picked issue as its start comes); waits: what an issue past the room
-// waits for; open: the open pull requests; areas: the repository's areas; starting: the build workers without a pull request yet, each
-// with the files its issue names (filesOf); areaRoom: each area's room under its own limits and the limit that
-// sets it, which each issue picked in it takes one of; now: the time in milliseconds; pull(ref): the state of pull request
-// owner/repo#number, or why the watcher cannot read it. An issue whose body fails the ready check (text.mts ready) waits with
-// its problems. An issue waits for each item of its Starts after line (text.mts startsAfter) that still holds: a time not yet passed or a
-// pull request not merged, read only once nothing before it holds the issue. An issue waits while an open pull request, a starting worker
-// or an issue picked before it changes one of its files, so work on overlapping files starts one after another; an issue that names
-// no file is never held so. An issue whose area has no room waits for it and takes no slot of room. Queued issues go first in queue
-// order, then by tier, then the oldest.
-export function pick(issues: ReadyIssue[], { trusted, room, waits, open, now, pull, areas = [], starting = [], areaRoom = [] }: { trusted: (login: string) => boolean; room: number; waits: string; open: Open[]; now: number; pull: (ref: string) => 'merged' | 'open' | 'closed' | { unread: string }; areas?: Area[]; starting?: Open[]; areaRoom?: { area: string; room: number; by: string }[] }): { picked: number[]; skipped: { number: number; reason: string; problems?: string[] }[] } {
+// waits for; areas: the repository's areas; areaRoom: each area's room under its own limits and the limit that sets it, which each
+// issue picked in it takes one of; now: the time in milliseconds; pull(ref): the state of pull request owner/repo#number, or why the
+// watcher cannot read it. An issue whose body fails the ready check (text.mts ready) waits with its problems. An issue waits for each
+// item of its Starts after line (text.mts startsAfter) that still holds: a time not yet passed or a pull request not merged, read only
+// once nothing before it holds the issue. An issue whose area has no room waits for it and takes no slot of room. Queued issues go
+// first in queue order, then by tier, then the oldest.
+export function pick(issues: ReadyIssue[], { trusted, room, waits, now, pull, areas = [], areaRoom = [] }: { trusted: (login: string) => boolean; room: number; waits: string; now: number; pull: (ref: string) => 'merged' | 'open' | 'closed' | { unread: string }; areas?: Area[]; areaRoom?: { area: string; room: number; by: string }[] }): { picked: number[]; skipped: { number: number; reason: string; problems?: string[] }[] } {
   const picked: number[] = [], skipped: { number: number; reason: string; problems?: string[] }[] = [];
-  const holders = [...open, ...starting];
   const left = new Map(areaRoom.map((a) => [a.area, { ...a }]));
   const queued = (i: ReadyIssue) => i.queued ?? Number.MAX_SAFE_INTEGER;
   // Why a body's Starts after line holds it, naming each item that holds, or null.
@@ -78,7 +72,6 @@ export function pick(issues: ReadyIssue[], { trusted, room, waits, open, now, pu
   };
   for (const issue of [...issues].sort((a, b) => queued(a) - queued(b) || tier(a) - tier(b) || a.number - b.number)) {
     const labels = issue.labels.map((l) => l.name.toLowerCase());
-    const held = holders.flatMap((h) => h.files.filter((f) => issue.files.includes(f)).map((f) => `${h.by} changes ${f}`))[0];
     const mineAreas = inAreas(issue.files, areas).flatMap((a) => left.get(a) ?? []);
     const full = mineAreas.find((a) => a.room < 1);
     const untrusted = issue.queued !== undefined ? null
@@ -88,11 +81,10 @@ export function pick(issues: ReadyIssue[], { trusted, room, waits, open, now, pu
     const reason = labels.includes(SESSION) ? `a worker holds it (${SESSION})`
       : labels.includes(NEEDS_OWNER) ? `it waits for the owner (${NEEDS_OWNER})`
       : untrusted ?? (problems.length ? `its body fails the ready check: ${problems.join('; ')}`
-      : issue.blockers.length ? `blocked by ${issue.blockers.join(', ')}` : after(issue.body) ?? held ?? (full ? `it waits for room under ${full.by}` : picked.length >= room ? `it waits for ${waits}` : null));
+      : issue.blockers.length ? `blocked by ${issue.blockers.join(', ')}` : after(issue.body) ?? (full ? `it waits for room under ${full.by}` : picked.length >= room ? `it waits for ${waits}` : null));
     if (reason) skipped.push({ number: issue.number, reason, ...(problems.length ? { problems } : {}) });
     else {
       picked.push(issue.number);
-      holders.push({ by: `#${issue.number}`, files: issue.files });
       for (const a of mineAreas) Object.assign(a, { room: a.room - 1, by: `${a.by}, with #${issue.number} picked` });
     }
   }

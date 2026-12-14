@@ -165,17 +165,8 @@ export function StartDecision(): ReactNode {
           title: 'Blockers',
           text: 'No open issue blocks it.',
           outcomes: [
-            {kind: 'next', when: 'none', to: 'Overlapping files'},
+            {kind: 'next', when: 'none', to: 'Limits'},
             {kind: 'exit', when: 'blocked', to: 'Waits for its blockers', icon: 'loop'},
-          ],
-        },
-        {
-          icon: 'folder',
-          title: 'Overlapping files',
-          text: 'No open pull request, starting worker or issue picked before it changes a file it names.',
-          outcomes: [
-            {kind: 'next', when: 'free', to: 'Limits'},
-            {kind: 'exit', when: 'taken', to: 'Waits for the holder', icon: 'pr'},
           ],
         },
         {
