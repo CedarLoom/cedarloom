@@ -197,12 +197,12 @@ test('config: config facts pick a graded review by the usage reading given, and 
   }
 });
 
-test('config: reviewer room: another agent whose room leads the session agent\'s by 10 points takes a graded review', () => {
-  assert.equal(picked('frontier', { claude: 40, codex: 50, antigravity: 90 }), 'codex gpt-6.2-sol');
+test('config: reviewer room: another agent with more room than the session agent takes a graded review', () => {
+  assert.equal(picked('frontier', { claude: 40, codex: 41, antigravity: 90 }), 'codex gpt-6.2-sol');
 });
 
-test('config: reviewer room: a lead below 10 points keeps a graded review on the session\'s agent', () => {
-  assert.equal(picked('frontier', { claude: 40, codex: 49, antigravity: 90 }), 'claude opus');
+test('config: reviewer room: less room on the other agent keeps a graded review on the session\'s agent', () => {
+  assert.equal(picked('frontier', { claude: 40, codex: 39, antigravity: 90 }), 'claude opus');
 });
 
 test('config: reviewer room: on equal room a graded review goes to the other vendor', () => {
@@ -214,7 +214,7 @@ test('config: reviewer order: a candidate list keeps its order whatever the room
 });
 
 test('config: reviewer order: an agent without a read-only run line is skipped, whatever its room', () => {
-  assert.equal(picked('frontier', { claude: 10, codex: 15, antigravity: 95 }), 'claude opus');
+  assert.equal(picked('frontier', { claude: 10, codex: 5, antigravity: 95 }), 'claude opus');
 });
 
 test('config: a command reviewer run by its printed run line reads the brief, not the session stdin', () => {

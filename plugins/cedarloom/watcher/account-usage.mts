@@ -7,8 +7,6 @@ import type { Account, AgentUsage, Lines, Window, Windows, WorkerAgent } from '.
 export const LOOK_AHEAD_MS = 2 * 3_600_000;
 const STALE_S = 15 * 60;
 const BURN_KEPT = 200, BURN_MIN = 5, PAIR_MIN_MS = 10 * 60_000, PAIR_MAX_MS = 60 * 60_000;
-// A graded start leaves its role's first agent only for an agent whose room leads by at least LEAD points.
-const LEAD = 10;
 // shortcut: each start of a poll takes a fixed STARTED points off its agent's room for that poll only, so a later poll whose reading
 // does not show the start's use yet can send the next start to the same agent; charge each running worker its measured burn once every agent has one.
 const STARTED = 10;
@@ -97,19 +95,14 @@ export function roomOf(usage: Usage, { agent, model }: Candidate): number | null
 }
 
 // The order a start tries its candidates in. Critical work takes the first candidate alone, and a strict list keeps its order. A
-// grade's candidates (graded) rank by room, less STARTED points per start of this poll on their agent (started): another candidate
-// goes before the first one only when it leads that one's known room by LEAD points, and after the first one the others follow by
-// room, most first, ties in their order. A candidate of unknown room keeps its place.
+// grade's candidates (graded) go by room, most first, less STARTED points per start of this poll on their agent (started), ties in
+// their order, so every agent's room drains at the same pace. A candidate of unknown room keeps its place.
 export function routed<C extends Candidate>(candidates: C[], { graded, critical, usage, started }: { graded: boolean; critical: boolean; usage: Usage; started: Partial<Record<WorkerAgent, number>> }): C[] {
-  const [first, ...others] = candidates;
-  if (critical || !first) return candidates.slice(0, 1);
+  if (critical) return candidates.slice(0, 1);
   if (!graded) return candidates;
   const room = new Map(candidates.map((c) => { const r = roomOf(usage, c); return [c, r === null ? null : r - STARTED * (started[c.agent] ?? 0)]; }));
-  const known = others.filter((c) => room.get(c) !== null).sort((x, y) => (room.get(y) as number) - (room.get(x) as number));
-  const base = room.get(first) ?? null;
-  const ahead = base === null ? [] : known.filter((c) => (room.get(c) as number) >= base + LEAD);
-  const rest = known.filter((c) => !ahead.includes(c));
-  return [...ahead, first, ...others.filter((c) => !ahead.includes(c)).map((c) => (room.get(c) === null ? c : (rest.shift() as C)))];
+  const known = candidates.filter((c) => room.get(c) !== null).sort((x, y) => (room.get(y) as number) - (room.get(x) as number));
+  return candidates.map((c) => (room.get(c) === null ? c : (known.shift() as C)));
 }
 
 // The candidates of order whose agent is not at its usage limit at now; paused: each agent's reset time (ms) after a run stopped at
