@@ -47,6 +47,20 @@ test('readResult turns a pr number into the pull request URL of origin\'s reposi
   assert.equal(readResult(worktree, () => { throw new Error('origin read for no pr'); }).pr, null);
 });
 
+test('readResult reads a default and a done commit as text and refuses another type', () => {
+  const worktree = mkdtempSync(join(tmpdir(), 'result-'));
+  mkdirSync(join(worktree, '.cedarloom'));
+  const read = (result) => {
+    writeFileSync(join(worktree, '.cedarloom/result.json'), JSON.stringify(result));
+    const { default: taken, done } = readResult(worktree, () => '');
+    return { default: taken, done };
+  };
+  assert.deepEqual(read({ default: 'Port 8080.', done: 'c'.repeat(40) }), { default: 'Port 8080.', done: 'c'.repeat(40) });
+  assert.deepEqual(read({}), { default: null, done: null });
+  assert.throws(() => read({ default: { port: 8080 } }), { message: '.cedarloom/result.json: default is no string' });
+  assert.throws(() => read({ done: true }), { message: '.cedarloom/result.json: done is no string' });
+});
+
 test('plain adapter: start runs the host\'s CLI in the permission mode, model and effort given and refuses another mode; cleanup removes a finished clean worktree, also one beside the clone, and refuses one with an unpushed commit', async () => {
   const root = mkdtempSync(join(tmpdir(), 'plain-adapter-'));
   const origin = join(root, 'origin');
