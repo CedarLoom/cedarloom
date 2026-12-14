@@ -641,16 +641,17 @@ const own = (repo: string, rollup: Check[] | null) => ownChecks(rollup, repo, (i
 // The check contexts of a commit, as gh prints a pull request's statusCheckRollup.
 const CONTEXTS = 'query($owner: String!, $name: String!, $oid: GitObjectID!, $endCursor: String) { repository(owner: $owner, name: $name) { object(oid: $oid) { ... on Commit { statusCheckRollup { contexts(first: 100, after: $endCursor) { nodes { ... on CheckRun { name status conclusion startedAt completedAt detailsUrl checkSuite { workflowRun { workflow { name } } } } ... on StatusContext { context state createdAt targetUrl } } pageInfo { hasNextPage endCursor } } } } } } }';
 type Context = { name?: string; status?: string; conclusion?: string | null; startedAt?: string; completedAt?: string; detailsUrl?: string; checkSuite?: { workflowRun: { workflow: { name: string } } | null } | null; context?: string; state?: string; createdAt?: string; targetUrl?: string | null };
-// The checks on the heads of a repository's 20 most recently updated open or merged pull requests.
+// The checks on the heads of a repository's 20 most recently updated open or merged pull requests; a job a pull request skips (its
+// `if:`, as a deploy job's) is no pull request check.
 // shortcut: 20 pull requests and the first 100 checks of each; read more once a check that runs on pull requests only now and then (a path filter) goes uncounted.
-const PR_CHECKS = 'query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { pullRequests(states: [OPEN, MERGED], first: 20, orderBy: { field: UPDATED_AT, direction: DESC }) { nodes { commits(last: 1) { nodes { commit { statusCheckRollup { contexts(first: 100) { nodes { ... on CheckRun { name checkSuite { workflowRun { workflow { name } } } } ... on StatusContext { context } } } } } } } } } } }';
+const PR_CHECKS = 'query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { pullRequests(states: [OPEN, MERGED], first: 20, orderBy: { field: UPDATED_AT, direction: DESC }) { nodes { commits(last: 1) { nodes { commit { statusCheckRollup { contexts(first: 100) { nodes { ... on CheckRun { name conclusion checkSuite { workflowRun { workflow { name } } } } ... on StatusContext { context } } } } } } } } } } }';
 // The checks of each repository's pull requests at their last read (checkKey), by its name in lower case: a failed read takes them.
 const prCheckKeys = new Map<string, Set<string>>();
 function prChecks(repo: string): Set<string> {
   const [owner = '', name = ''] = repo.split('/');
   try {
     const keys = new Set(lines<Context>('api', 'graphql', '-f', `query=${PR_CHECKS}`, '-f', `owner=${owner}`, '-f', `name=${name}`, '--jq', '.data.repository.pullRequests.nodes[].commits.nodes[].commit.statusCheckRollup // empty | .contexts.nodes[]')
-      .map((c) => checkKey(c.context !== undefined ? { context: c.context } : { name: c.name ?? '', workflowName: c.checkSuite?.workflowRun?.workflow.name ?? '' })));
+      .filter((c) => c.conclusion !== 'SKIPPED').map((c) => checkKey(c.context !== undefined ? { context: c.context } : { name: c.name ?? '', workflowName: c.checkSuite?.workflowRun?.workflow.name ?? '' })));
     prCheckKeys.set(repo.toLowerCase(), keys);
     return keys;
   } catch (e) {
