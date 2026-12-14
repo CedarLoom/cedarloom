@@ -176,6 +176,7 @@ export function parse(argv: string[]): Command {
   if (first === 'config' && second === 'set') return configSet(argv.slice(2));
   if (first === 'bench') return bench(argv.slice(1));
   if (first === 'logs') return logsArgs(argv.slice(1));
+  if (first === 'setup') return setupArgs(argv.slice(1));
   const count = (n: number) => { if (argv.length !== n) throw new Usage(`${first}: wrong number of arguments`); };
   if (extra.length) throw new Usage('too many arguments');
   switch (first) {
@@ -259,20 +260,6 @@ export function parse(argv: string[]): Command {
       }
       return c;
     }
-    case 'setup': {
-      const c: Extract<Command, { name: 'setup' }> = { name: 'setup', path: process.cwd(), yes: false };
-      let path = false;
-      const rest = argv.slice(1);
-      while (rest.length) {
-        const arg = rest.shift() ?? '';
-        const agents = arg === '--agents' ? rest.shift()?.split(',') : undefined;
-        if (arg === '--yes' && !c.yes) c.yes = true;
-        else if (agents && !c.agents && agents.every((a) => (Object.values(AGENTS) as string[]).includes(a))) c.agents = agents;
-        else if (!path && arg && !arg.startsWith('-')) { c.path = resolve(arg); path = true; }
-        else throw new Usage('setup [<path>] [--yes] [--agents <claude,codex,agy,opencode>]');
-      }
-      return c;
-    }
     case '--help': case '-h': case 'help': return { name: 'help' };
     case '--version': case '-v': return { name: 'version' };
     case 'pause': case 'resume':
@@ -324,6 +311,22 @@ export function parse(argv: string[]): Command {
 }
 
 // The logs arguments; the plugin's watcher script checks the --since and --level values.
+// setup's options, each at most once, in any order.
+function setupArgs(argv: string[]): Command {
+  const c: Extract<Command, { name: 'setup' }> = { name: 'setup', path: process.cwd(), yes: false };
+  let path = false;
+  const rest = [...argv];
+  while (rest.length) {
+    const arg = rest.shift() ?? '';
+    const agents = arg === '--agents' ? rest.shift()?.split(',') : undefined;
+    if (arg === '--yes' && !c.yes) c.yes = true;
+    else if (agents && !c.agents && agents.every((a) => (Object.values(AGENTS) as string[]).includes(a))) c.agents = agents;
+    else if (!path && arg && !arg.startsWith('-')) { c.path = resolve(arg); path = true; }
+    else throw new Usage('setup [<path>] [--yes] [--agents <claude,codex,agy,opencode>]');
+  }
+  return c;
+}
+
 function logsArgs(argv: string[]): Command {
   let follow = false, json = false, lines = '50';
   const args: string[] = [];
