@@ -3205,10 +3205,11 @@ export function cleanup(watched: [string, string | undefined][], daysKept: numbe
   }
   // The containers a worker started in a plain job folder that no live job holds, or in another job folder that is gone, which no
   // job's cleanup reaches, and the images built for them; then the shared images and volumes of the repositories this cleanup does not
-  // cover, by the real path of each clone it covers, as devcontainer.mts names them.
+  // cover, named from each clone it covers as devcontainer.mts names them from a worker's worktree. A clone that exists but cannot be
+  // named stops this step, so no image or volume of a watched repository goes for it; one not cloned yet has none.
   try {
     const plain = join(DIR, '..', 'plain-adapter');
-    const covered = new Set([...repos.values()].flatMap(([repo, path]) => { try { return [imageRepository(realpathSync(cloneDir(repo, path)))]; } catch { return []; } }));
+    const covered = new Set([...repos.values()].map(([repo, path]) => cloneDir(repo, path)).filter((dir) => existsSync(dir)).map((dir) => imageRepository(dir)));
     const lines = removals(removeContainers(staleContainers(jobContainers(ADAPTERS.map((runtime) => join(DIR, '..', `${runtime}-adapter`))), Date.now(), plain, (id) => workerRuns(readJob(plain, id))), { watched: covered, engines: containerEngine === null ? [] : [containerEngine] }));
     if (lines.length) log(`cleanup: worker containers: ${lines.join('; ')}`);
   } catch (e) { log(`cleanup: worker containers: ${message(e)}`, 'warn'); }

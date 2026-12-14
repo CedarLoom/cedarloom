@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
@@ -392,6 +393,31 @@ test('watcher cleanup: on the configured engine, a repository no longer watched 
   assert.deepEqual(logged('rmi'), ['localhost/cedarloom-watched-0000abcd:old', 'localhost/cedarloom-gone-0000abcd:k']);
   assert.deepEqual(logged('volume'), ['cedarloom-gone-0000abcd-packages']);
   assert.deepEqual(out.volumes, ['podman cedarloom-gone-0000abcd-packages']);
+});
+
+test('watcher cleanup: a watched repository whose path is a linked worktree keeps the shared image and package cache volume its workers start from', async (t) => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'watcher-linked-')));
+  const git = (process.env.PATH ?? '').split(delimiter).map((d) => join(d, 'git')).find((p) => existsSync(p));
+  const state = fakeEngine(t, root);
+  // The clone app, a linked worktree of it that the config names, and a worker's worktree, which devcontainer.mts names its image from.
+  const clone = join(root, 'app');
+  mkdirSync(clone);
+  const run = initRepo(clone);
+  run('worktree', 'add', '-q', '-b', 'linked', join(root, 'linked'));
+  run('worktree', 'add', '-q', '-b', 'worker', join(root, 'worker'));
+  const repository = `cedarloom-app-${createHash('sha256').update(clone).digest('hex').slice(0, 8)}`;
+  writeFileSync(state, JSON.stringify({ containers: [], images: [`localhost/${repository}:k`], volumes: [`${repository}-packages`] }));
+  // No gh: the cleanup reads nothing of GitHub. git, from the PATH before, for the clone.
+  symlinkSync(git, join(root, 'bin', 'git'));
+  writeFileSync(join(root, 'bin', 'gh'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
+  const keys = ['XDG_STATE_HOME', 'XDG_CONFIG_HOME', 'PATH', 'HOME', 'CLAUDE_CODE_TMPDIR'];
+  const saved = Object.fromEntries(keys.map((k) => [k, process.env[k]]));
+  t.after(() => { for (const [k, v] of Object.entries(saved)) if (v === undefined) delete process.env[k]; else process.env[k] = v; });
+  Object.assign(process.env, { XDG_STATE_HOME: join(root, 'state'), XDG_CONFIG_HOME: join(root, 'config'), PATH: join(root, 'bin'), HOME: root, CLAUDE_CODE_TMPDIR: join(root, 'scratch') });
+  mkdirSync(join(root, 'state', 'cedarloom', 'watcher'), { recursive: true });
+  const { cleanup } = await import('../watcher/cedarloom.mts');
+  cleanup([['o/app', join(root, 'linked')]], 7, false, 'podman');
+  assert.deepEqual([existsSync(`${state}.rmi`), existsSync(`${state}.volume`)], [false, false]);
 });
 
 test('watcher cleanup: the daily detect records the mishaps of the watcher\'s files while monitor.scripts is on, and nothing while it is off', async (t) => {

@@ -124,9 +124,13 @@ export function imageKey(configFile: string, config: Record<string, unknown>, wo
   return hash.digest('hex').slice(0, 16);
 }
 
-// The shared image's repository: the clone's folder name in the characters an image name allows, and a hash of the clone's path, so
-// two clones of one name (a fork) differ.
-export const imageRepository = (clone: string) => `${IMAGE_PREFIX}${basename(clone).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'repo'}-${createHash('sha256').update(clone).digest('hex').slice(0, 8)}`;
+// The shared image's repository of a workspace, the clone or any worktree of it, so a worker and the watcher's cleanup name it alike:
+// the clone's folder name in the characters an image name allows, and a hash of the clone's real path, so two clones of one name (a
+// fork) differ. The clone is the folder of the workspace's common git folder.
+export function imageRepository(workspace: string) {
+  const clone = dirname(realpathSync(git(workspace, 'rev-parse', '--path-format=absolute', '--git-common-dir')));
+  return `${IMAGE_PREFIX}${basename(clone).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'repo'}-${createHash('sha256').update(clone).digest('hex').slice(0, 8)}`;
+}
 
 // The config the container starts from: the workspace's, read and substituted by the dev container CLI, without what the image holds,
 // with the package cache volume and the variables that point npm and pnpm at it, which `up` merges with the image's.
@@ -158,7 +162,7 @@ function up(args: string[]) {
   const shared = ['--workspace-folder', workspace, ...(['--config', '--docker-path'] as const).flatMap((o) => { const v = option(args, o); return v === undefined ? [] : [o, v]; })];
   const { configuration } = JSON.parse(run(devcontainer, ['read-configuration', ...shared])) as { configuration: Record<string, unknown> & { configFilePath: { fsPath: string } } };
   if (configuration['dockerComposeFile']) return pass(devcontainer, ['up', ...args]);
-  const repository = imageRepository(dirname(realpathSync(git(workspace, 'rev-parse', '--path-format=absolute', '--git-common-dir'))));
+  const repository = imageRepository(workspace);
   const image = `${repository}:${imageKey(configuration.configFilePath.fsPath, configuration, workspace)}`;
   if (!ok(engine, ['image', 'inspect', image])) {
     const status = pass(devcontainer, ['build', ...shared, '--image-name', image]);

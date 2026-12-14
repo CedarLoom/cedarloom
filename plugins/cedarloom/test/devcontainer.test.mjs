@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { containerConfig, imageKey, imageRepository } from '../adapter/devcontainer.mts';
+import { initRepo } from './git-repo.mjs';
 
 test('devcontainer: two worktrees with the same config and lockfile share a key; a lockfile or config change makes a new one, a worktree .env does not', () => {
   const worktree = (env, lock) => {
@@ -33,9 +34,10 @@ test('devcontainer: two worktrees with the same config and lockfile share a key;
 });
 
 test('devcontainer: the image repository is a valid name that tells two clones of one name apart', () => {
-  const name = imageRepository('/clones/acme/.github');
-  assert.match(name, /^cedarloom-github-[0-9a-f]{8}$/);
-  assert.notEqual(imageRepository('/clones/acme/app'), imageRepository('/clones/fork/app'));
+  const root = mkdtempSync(join(tmpdir(), 'devcontainer-clones-'));
+  const clone = (...path) => { const dir = join(root, ...path); mkdirSync(dir, { recursive: true }); initRepo(dir); return dir; };
+  assert.match(imageRepository(clone('acme', '.github')), /^cedarloom-github-[0-9a-f]{8}$/);
+  assert.notEqual(imageRepository(clone('acme', 'app')), imageRepository(clone('fork', 'app')));
 });
 
 test('devcontainer: the container config leaves to the image what it was built with, so no lifecycle command runs twice', () => {
