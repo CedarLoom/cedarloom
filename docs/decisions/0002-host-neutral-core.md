@@ -12,7 +12,7 @@ The rules, the workflow and the watcher are the same work on every host and runt
 
 The rules, skills, agents and hooks name no host and no runtime. Two thin layers hold the differences.
 
-- **Hosts.** The rules, skills, agents and hook scripts are the same on every host. Each host's differences live in its host notes, `hosts/<host>.md`, which a session-start hook adds. The Claude Code files are the source; `host-files.mjs` writes the other hosts' files from them. The `Host-neutral text` check fails on a host's command prefix, tool or built-in command in the rules, skills, agents or hooks.
+- **Hosts.** The rules, skills, agents and hook scripts are the same on every host. Each host's differences live in its host notes, `hosts/<host>.md` (Claude Code: `hosts/claude-code.md`), which a session-start hook adds. The Claude Code files are the source; `host-files.mjs` writes the other hosts' files from them. The `Host-neutral text` check fails on a host's command prefix, tool or built-in command in the rules, skills, agents or hooks.
 - **Runtimes.** A runtime adapter is one command with `start`, `status`, `stop` and `cleanup`, and `continue` where it reports a `limit` end, each printing one JSON object ([Session providers](../providers/session.md)). The watcher reaches every runtime through [providers/session/run.mts](../../plugins/cedarloom/providers/session/run.mts). The rest of the plugin runs no adapter itself; it imports only shared helpers of `plain.mts`, such as `program`.
 
 ## Consequences

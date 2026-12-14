@@ -24,13 +24,14 @@ export function parsed(line: string): { at: string; level: Level; text: string; 
   return { at, level: level as Level, text, key, said };
 }
 
-// The reason classes of a held start, matched in order on the reason the watcher logs; any other is other. A room line names its
-// binding term after the host's limit and an optional usage lead: limit 4, full; memory: ... The match starts at the last candidate's
-// limit, whose decision holds the start, and leaves out the start the held one waits behind.
+// The reason classes of a held start, matched in order on the reason the watcher logs; any other is other. A room line held by the
+// ceiling, memory, load or disk leads with that term (load: ...); one held by usage names each candidate's limit before its binding
+// term (host: claude opus: limit 4, full; usage-5h: ...). The match starts after the last candidate's limit, whose decision holds the
+// start, and leaves out the start the held one waits behind.
 const REASONS: [string, RegExp][] = [
   ['blocked', /^blocked by /], ['starts after', /^starts after /], ['red branch', /^waits for the fix of /], ['rate limit', /rate limit|GitHub budget/],
-  ['paused', /paused/], ['conflict follow-up', /a conflict follow-up runs/], ['machine', /; (?:memory|load|disk): |machine incident/],
-  ['usage', /; (?:usage-[\w-]+|model-window|account): |usage room/], ['worker cap', /worker cap|; ceiling: /], ['limit', /max\w+|limit/],
+  ['paused', /paused/], ['conflict follow-up', /a conflict follow-up runs/], ['machine', /^(?:memory|load|disk): |^.*machine incident/],
+  ['usage', /; (?:usage-[\w-]+|model-window|account): |usage room/], ['worker cap', /^.*worker cap|^ceiling: /], ['limit', /max\w+|limit/],
 ];
 // A held start's text and its reason; a red default branch's fix that waits for an earlier one has no colon.
 const HELD = /^(?:(?:(?:follow-up |fix |due, )?held|not picked|red at \w+, merges held, the fix waits): |red at \w+, merges held, the fix (?=waits for the fix of ))(.+?)(?:, behind [^,]+)?$/;

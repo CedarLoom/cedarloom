@@ -197,6 +197,15 @@ test('host capacity: a line held by memory names largest other process tree and 
   assert.doesNotMatch(check(folder({ 'worker-memory.json': SAMPLED }), reader({ room: 3, ps })).line, /largest process tree/);
 });
 
+test('host capacity: a load hold names the load first, and the candidate\'s host and model only where its usage binds', () => {
+  // One worker runs on 18 cores at load 27: the host holds every start, whatever the candidate.
+  const loaded = () => ({ ...reader({ room: 5 })(), load: 27, parallelism: 18 });
+  const held = check(folder({ 'worker-memory.json': SAMPLED }), loaded, 1);
+  assert.deepEqual([held.fits, held.limitedBy], [false, 'load']);
+  assert.match(held.line, /^load: load 27\.0 at or above 18 cores; 1 worker jobs running, /);
+  assert.doesNotMatch(held.line, /opus/);
+});
+
 test('host capacity: job end stops containers its worktree started, on containerEngine alone', () => {
   const root = folder();
   const worktree = join(root, 'worktree');

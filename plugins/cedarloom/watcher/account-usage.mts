@@ -157,17 +157,17 @@ export function usageReport(samples: UsageSamples | null, lines: Record<Host, Li
   }) };
 }
 
-// The usage terms of the host limit for a start on candidate, each a total of workers, and the lead of the report when its host's usage is unknown, which leaves the start to the other terms; a reader whose lines are unreadable (hold) holds the start instead. Each account is used up to its own lines where the reader gives them (cswap), else up to lines[host], the user config's, and the week is not paced. The candidate's host has room on any reachable account under both lines with the look-ahead; where the reading has a window for its model, that window must be under its lines on some reachable account. Each room is clamped at 0 per account, since a switcher leaves an account past its line.
-export function usageTerms(usage: Usage, rate: Burn, candidate: Candidate | null, now: number, lines: Record<Host, Lines>): { terms: UsageTerm[]; lead: string | null; numbers: string[] } {
-  if (usage.state === 'off' || candidate === null) return { terms: [], lead: null, numbers: [] };
+// The usage terms of the host limit for a start on candidate, each a total of workers, and the numbers of the report, among them a note when its host's usage is unknown, which leaves the start to the other terms; a reader whose lines are unreadable (hold) holds the start instead. Each account is used up to its own lines where the reader gives them (cswap), else up to lines[host], the user config's, and the week is not paced. The candidate's host has room on any reachable account under both lines with the look-ahead; where the reading has a window for its model, that window must be under its lines on some reachable account. Each room is clamped at 0 per account, since a switcher leaves an account past its line.
+export function usageTerms(usage: Usage, rate: Burn, candidate: Candidate | null, now: number, lines: Record<Host, Lines>): { terms: UsageTerm[]; numbers: string[] } {
+  if (usage.state === 'off' || candidate === null) return { terms: [], numbers: [] };
   const { host, model } = candidate;
   const reading = usage.hosts.find((h) => h.host === host);
-  if (reading?.state === 'unknown' && reading.hold) return { terms: [{ value: 0, by: 'usage-lines', reason: `${host} usage lines unknown (${reading.reader}: ${reading.why})` }], lead: null, numbers: [] };
-  if (!reading || reading.state === 'unknown') return { terms: [], lead: `${host} usage unknown${reading ? ` (${reading.reader}: ${reading.why})` : ''}`, numbers: [] };
+  if (reading?.state === 'unknown' && reading.hold) return { terms: [{ value: 0, by: 'usage-lines', reason: `${host} usage lines unknown (${reading.reader}: ${reading.why})` }], numbers: [] };
+  if (!reading || reading.state === 'unknown') return { terms: [], numbers: [`${host} usage unknown${reading ? ` (${reading.reader}: ${reading.why})` : ''}`] };
   const active = reading.accounts.find((a) => a.active);
-  if (active && LOGIN.includes(active.status)) return { terms: [{ value: 0, by: 'account', reason: `${host} account ${active.id} needs a login (${active.status})` }], lead: null, numbers: [] };
+  if (active && LOGIN.includes(active.status)) return { terms: [{ value: 0, by: 'account', reason: `${host} account ${active.id} needs a login (${active.status})` }], numbers: [] };
   const reach = reachable(reading.accounts);
-  if (!reach.length) return { terms: [], lead: `${host} usage unknown (${reading.reader}: no account read ok within ${STALE_S / 60} min)`, numbers: [] };
+  if (!reach.length) return { terms: [], numbers: [`${host} usage unknown (${reading.reader}: no account read ok within ${STALE_S / 60} min)`] };
   const until = now + LOOK_AHEAD_MS, hours = LOOK_AHEAD_MS / 3_600_000;
   // A 5-hour window that resets within the look-ahead counts as unused.
   const resets5 = (five: Window) => five.resetsAt !== null && five.resetsAt <= until;
@@ -196,5 +196,5 @@ export function usageTerms(usage: Usage, rate: Burn, candidate: Candidate | null
   const fits = (a: Account) => under(a, of(a)) && (!a.models[key] || under(a.models[key], of(a)));
   if (reach.some((a) => a.models[key]) && !reach.some(fits)) terms.push({ value: 0, by: 'model-window', reason: `the ${model} window is at its line on every ${host} account with room` });
   const shown = (b: number | null) => (b === null ? 'unknown' : b.toFixed(1));
-  return { terms, lead: null, numbers: pool.length ? [`${host} burn ${shown(rate.b5)}/${shown(rate.b7)} per worker-hour${room}`] : [] };
+  return { terms, numbers: pool.length ? [`${host} burn ${shown(rate.b5)}/${shown(rate.b7)} per worker-hour${room}`] : [] };
 }

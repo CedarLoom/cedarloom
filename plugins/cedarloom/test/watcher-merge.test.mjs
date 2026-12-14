@@ -92,6 +92,7 @@ case "$*" in
   "api repos/o/a/git/blobs/b1 --jq .content") printf '%s\\n' 'Li4v' 'Y2k=' ;;
   "pr view 10 -R o/a --json number,"*) echo '{"number":10,"headRefName":"feat/7-x","headRefOid":"'"$head"'","baseRefName":"main","isDraft":false,"isCrossRepository":false,"labels":[],"statusCheckRollup":[{"name":"checks","status":"COMPLETED","conclusion":"SUCCESS"}],"mergeStateStatus":"CLEAN"}' ;;
   "pr view 10 -R o/a --json state,autoMergeRequest") echo '{"state":"MERGED","autoMergeRequest":null}' ;;
+  "pr comment 10 -R o/a --body-file -") echo 'https://github.com/o/a/pull/10#issuecomment-1' ;;
   "api repos/o/a/commits/"*) echo 2026-12-08T00:00:00Z ;;
   "api repos/o/a --jq"*) echo '{"type":"User","id":1}' ;;
   "api repos/o/a/pulls/"*"/requested_reviewers --jq"*) echo '{"users":[],"teams":[]}' ;;
@@ -275,9 +276,25 @@ test('watcher merge: at ownerAsk bypass a sensitivePaths file merges with a comm
   assert.ok(taken.lines.some((l) => l.startsWith('o/a#10: merged ') && l.endsWith('; ownerAsk bypass took the merge past sensitive paths a.txt')), taken.lines.join('\n'));
   const said = taken.gh.indexOf('pr comment 10 -R o/a --body-file -');
   assert.ok(said > taken.gh.findIndex((c) => c.startsWith('pr merge 10 ')) && taken.gh[said + 1].startsWith('input: CedarLoom bypass: took the merge instead of asking: sensitive paths a.txt.'), taken.gh.join('\n'));
+  const { at, ...recorded } = JSON.parse(readFileSync(join(dir, 'choices.jsonl'), 'utf8').trim().split('\n').at(-1));
+  assert.ok(Date.parse(at) > 0, at);
+  assert.deepEqual(recorded, { task: 'o/a#10', reason: 'sensitive paths a.txt', ask: 'bypass', asks: 'auto', choice: 'merge', url: 'https://github.com/o/a/pull/10#issuecomment-1', risk: 'critical' });
   const workflow = gate([10], { config: { ownerAsk: 'bypass' } });
   assert.ok(workflow.lines.includes('o/a#10: not merged, labelled needs-owner: sensitive paths .github/workflows/ci.yml'), workflow.lines.join('\n'));
   assert.deepEqual(workflow.gh.filter((c) => c.startsWith('pr merge')), []);
+});
+
+test('watcher merge: at ownerAsk bypass the pull request of a red fix job that merges once its default branch is green again is still recorded as a red fix', () => {
+  const files = '[{"filename":"a.txt","status":"modified","additions":1,"patch":"@@ -1 +1 @@\\n-1\\n+2"}]';
+  const jobsFile = join(dir, 'jobs.json'), before = readFileSync(jobsFile, 'utf8');
+  // The ended fix job of a red commit of main, which turned green before its pull request #10 merged.
+  writeFileSync(jobsFile, JSON.stringify([{ job: 'fix', sessionProvider: providerScript, repo: 'o/a', red: 'f'.repeat(40), pr: 10, branch: 'feat/7-x', started: '2026-12-08T10:00:00Z', handled: true, outcome: true }]));
+  let taken;
+  try { taken = gate([10], { files, config: { ownerAsk: 'bypass' } }); } finally { writeFileSync(jobsFile, before); }
+  assert.ok(taken.lines.some((l) => l.startsWith('o/a#10: merged ') && l.endsWith('; ownerAsk bypass took the merge of the red fix')), taken.lines.join('\n'));
+  const { at, ...recorded } = JSON.parse(readFileSync(join(dir, 'choices.jsonl'), 'utf8').trim().split('\n').at(-1));
+  assert.ok(Date.parse(at) > 0, at);
+  assert.deepEqual(recorded, { task: 'o/a#10', reason: 'the fix of red main, critical or not', ask: 'bypass', asks: 'auto', choice: 'merge the fix of the red default branch', url: 'https://github.com/o/a/pull/10#issuecomment-1', risk: 'critical' });
 });
 
 test('watcher merge: a head seen with pending checks 3 minutes before it turns green merges on its first green poll', () => {

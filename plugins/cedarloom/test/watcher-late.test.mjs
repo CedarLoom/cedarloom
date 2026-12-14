@@ -22,8 +22,8 @@ const ghCalls = join(root, 'gh.log');
 // gh finds no issue, and pull request #7 of o/r open, which no job of these tests links by its branch.
 writeFileSync(join(bin, 'gh'), `#!/bin/sh\necho "$*" >> '${ghCalls}'\ncase "$*" in "api graphql"*) echo '{"data":{"repository":{"issue":null}}}' ;; "api user"*) echo me ;; "pr list -R o/r --state open --limit"*) echo '[{"number":7,"headRefName":"feat/7-x","isCrossRepository":false}]' ;; *) echo '[]' ;; esac\n`, { mode: 0o755 });
 process.env.PATH = `${bin}:${process.env.PATH}`;
-// A session provider whose jobs run in the worktree <root>/w/<job>, a job q... waiting for an answer and a job x... ended at its usage
-// limit; continue moves a job's worktree to the new job n-<job>, and fails for a job x.... It logs each call.
+// A session provider whose jobs run in the worktree <root>/w/<job>, a job q... waiting for an answer, a job p... at its prompt without a
+// result file, which nudge nudges, and a job x... ended at its usage limit; continue moves a job's worktree to the new job n-<job>, and fails for a job x.... It logs each call.
 const providerCalls = join(root, 'provider.log');
 const providerScript = join(root, 'provider.mjs');
 writeFileSync(providerScript, `import { appendFileSync } from 'node:fs';
@@ -32,7 +32,9 @@ appendFileSync(${JSON.stringify(providerCalls)}, args.join(' ') + '\\n');
 if (args[0] === 'continue' && args[1].startsWith('x')) { console.error('no continue'); process.exit(2); }
 const worktree = ${JSON.stringify(join(root, 'w'))} + '/' + args[1];
 console.log(JSON.stringify(args[0] === 'status' && args[1].startsWith('x') ? { job: args[1], status: 'failed', result: null, reason: 'the worker stopped at the claude usage limit', worktree }
+  : args[0] === 'status' && args[1].startsWith('p') ? { job: args[1], status: 'needs-you', result: null, worktree, nudge: true }
   : args[0] === 'status' ? { job: args[1], status: args[1].startsWith('q') ? 'needs-you' : 'running', result: null, worktree }
+  : args[0] === 'nudge' ? { job: args[1], nudged: true }
   : args[0] === 'continue' ? { job: 'n-' + args[1], worktree, branch: 'feat/7-x' } : { job: args[1], stopped: true }));
 `);
 mkdirSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom'), { recursive: true });
@@ -274,6 +276,13 @@ test('watcher: time cap history: a kind\'s minutes cap is 1.5 times the 99th per
   assert.deepEqual(capsOf(runs(10, 'build', 20), 'build', []), {});
 });
 
+test('watcher: nudge: the poll nudges a worker its status offers it for, which then runs and opens no owner wait; one that asked gets none', () => {
+  const at = { sessionProvider: providerScript, repo: 'o/r', branch: 'feat/1-x', issue: 1, started: minutesAgo(30), host: 'claude' };
+  const nudged = poll([{ ...at, job: 'p1' }]);
+  assert.deepEqual([nudged.calls, nudged.jobs[0].waited, nudged.workers], [['status p1', 'nudge p1'], undefined, 1]);
+  assert.deepEqual(poll([{ ...at, job: 'p2', asked: true }]).calls, ['status p2']);
+});
+
 test('watcher: time cap stop: a build past its active minutes stops as capped with its worktree, commit and uncommitted edit kept; one under them runs on; cap x2 doubles them', () => {
   const under = { job: 'u1', sessionProvider: providerScript, repo: 'o/r', branch: 'feat/1-x', issue: 1, started: minutesAgo(60), host: 'claude', caps: { minutes: 90 } };
   // 60 active minutes of 90: it runs on, and its use shows.
@@ -300,6 +309,22 @@ test('watcher: time cap stop: a build past its active minutes stops as capped wi
   const git = (...a) => spawnSync('git', ['-C', path, ...a], { encoding: 'utf8' }).stdout.trim();
   assert.deepEqual([git('rev-parse', 'HEAD'), readFileSync(join(path, 'work.txt'), 'utf8')], [head, 'committed\nuncommitted\n']);
   assert.equal(script('cap', 'o/r#2', 'x2').json.metrics.minutes.cap, 180);
+});
+
+test('watcher: schedule hours ci: the CI watch the scan reads before the stop decision keeps a scheduled run under its scheduleHours running', () => {
+  // 70 minutes since its start, of scheduleHours 1; its session watched CI from 65 to 50 minutes ago: 55 active minutes.
+  const cwd = join(root, 'w', 'k1');
+  const folder = join(root, 'claude', 'projects', cwd.replace(/[^a-zA-Z0-9]/g, '-'));
+  mkdirSync(folder, { recursive: true });
+  writeFileSync(join(folder, 's-k1.jsonl'), [
+    { cwd, timestamp: minutesAgo(65), type: 'assistant', message: { content: [{ type: 'tool_use', id: 'w1', name: 'Bash', input: { command: 'gh run watch 9 --exit-status' } }] } },
+    { cwd, timestamp: minutesAgo(50), type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'w1', content: 'ok' }] } },
+  ].map((l) => `${JSON.stringify(l)}\n`).join(''));
+  config({ scheduleHours: 1 });
+  try {
+    const [after] = poll([{ job: 'k1', sessionProvider: providerScript, repo: 'o/r', branch: 'cedarloom/maintain', schedule: 'maintain', started: minutesAgo(70), host: 'claude' }]).jobs;
+    assert.deepEqual([after.outOfTime, after.handled], [undefined, undefined]);
+  } finally { config(); }
 });
 
 // A follow-up on pull request #7 that asked its question hours ago and waits for the answer since, its run started a day before.
