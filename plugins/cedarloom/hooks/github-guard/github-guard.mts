@@ -62,7 +62,7 @@ const LABEL = "a change that sets the owner's consent label";
 const CONSENT = 'cl:removal-ok';
 // What a session does instead of a refused call, by category.
 const NEXT: Record<string, string> = {
-  [REMOVAL]: `Ask the owner: they close it on GitHub, or add the label ${CONSENT} to the issue; then \`gh issue close <n> -R <owner/repo> --reason "not planned"\` (or \`--duplicate-of <m>\`) alone passes. A duplicate passes once its canonical issue holds each of its Done when items.`,
+  [REMOVAL]: `Ask the owner: they close it on GitHub, or add the label ${CONSENT} to the issue; then \`gh issue close <n> -R <owner/repo> --reason "not planned"\` (or \`--duplicate-of <m>\`) alone passes. A duplicate passes once its canonical issue holds each of its Done when items, else its body, else its title.`,
   [BODY]: `Edit an issue body only as \`gh issue edit <n> -R <owner/repo> --body-file <absolute path>\` alone: it passes while the new body keeps as many Done when items, or the issue carries the owner's label ${CONSENT}.`,
   [LABEL]: `Only the owner sets ${CONSENT}, on GitHub.`,
 };
