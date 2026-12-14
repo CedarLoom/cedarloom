@@ -420,6 +420,29 @@ test('watcher cleanup: a watched repository whose path is a linked worktree keep
   assert.deepEqual([existsSync(`${state}.rmi`), existsSync(`${state}.volume`)], [false, false]);
 });
 
+test('watcher cleanup: a Compose repository keeps the images of its newest key, one per service, and its volume; an older key and a repository no longer watched lose theirs unless a container uses them', (t) => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'watcher-compose-')));
+  const state = fakeEngine(t, root);
+  writeFileSync(state, JSON.stringify({
+    containers: [{ Id: 'user', Image: 'localhost/cedarloom-used-0000abcd/app:k', Volumes: ['cedarloom-used-0000abcd-packages'], Config: { Labels: {} } }],
+    images: [
+      'localhost/cedarloom-app-0000abcd/worker:new',
+      'localhost/cedarloom-app-0000abcd/app:new',
+      'localhost/cedarloom-app-0000abcd/worker:old',
+      'localhost/cedarloom-app-0000abcd/app:old',
+      // Of the repository's single-container config before it moved to Compose.
+      'localhost/cedarloom-app-0000abcd:older',
+      'localhost/cedarloom-gone-0000abcd/app:k',
+      'localhost/cedarloom-used-0000abcd/app:k',
+    ],
+    volumes: ['cedarloom-app-0000abcd-packages', 'cedarloom-gone-0000abcd-packages', 'cedarloom-used-0000abcd-packages'],
+  }));
+  const logged = (cmd) => (existsSync(`${state}.${cmd}`) ? readFileSync(`${state}.${cmd}`, 'utf8').trim().split('\n') : []);
+  removeContainers({ containers: [], kept: [] }, { watched: new Set(['cedarloom-app-0000abcd']), engines: ['podman'] });
+  assert.deepEqual(logged('rmi'), ['localhost/cedarloom-app-0000abcd/worker:old', 'localhost/cedarloom-app-0000abcd/app:old', 'localhost/cedarloom-app-0000abcd:older', 'localhost/cedarloom-gone-0000abcd/app:k']);
+  assert.deepEqual(logged('volume'), ['cedarloom-gone-0000abcd-packages']);
+});
+
 test('watcher cleanup: the daily detect records the mishaps of the watcher\'s files while monitor.scripts is on, and nothing while it is off', async (t) => {
   const root = mkdtempSync(join(tmpdir(), 'watcher-detect-'));
   const watcher = join(root, 'state', 'cedarloom', 'watcher');

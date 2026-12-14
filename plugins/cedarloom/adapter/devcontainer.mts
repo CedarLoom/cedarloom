@@ -1,10 +1,11 @@
 // A worker's `devcontainer up` with one image per repository and dev container config (docs/runtime-adapters.md#shared-dev-container-image):
 // `node devcontainer.mts up <devcontainer up options>`. The dev container CLI names its build after the workspace folder, so each
-// worktree would build its own image; this builds the config once as cedarloom-<repo>-<hash>:<key> and starts the worktree's
-// container from it, with a package cache volume of that repository. A Compose config runs `devcontainer up` as given.
+// worktree would build its own image; this builds the config once as cedarloom-<repo>-<hash>:<key>, a Compose config each service
+// that builds as cedarloom-<repo>-<hash>/<service>:<key>, and starts the worktree's containers from them, with a package cache volume
+// of that repository.
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, posix, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { BRIEF, git, IMAGE_PREFIX, packagesVolume, program, RESULT, workerEnv } from './plain.mts';
@@ -46,10 +47,11 @@ const matches = (re: RegExp, path: string) => path.split('/').some((_, i, parts)
 // stage or image, and of each RUN --mount bind mount without from, a bind mount's default being the whole context. A folder stands
 // for every file in it, a pattern for every match, a source that names an ARG for the whole context. The context's files leave out
 // what the Dockerfile's own <Dockerfile>.dockerignore, else the context's .dockerignore, excludes, and every .git, which differs per
-// worktree. Sources outside the context, URLs and heredocs take none. A Dockerfile that cannot be read takes none.
-export function contextFiles(dockerfile: string, context: string) {
+// worktree. Sources outside the context, URLs and heredocs take none. A Dockerfile that cannot be read takes none; an inline one
+// (dockerfile undefined, Compose's dockerfile_inline) is not read and takes the whole context.
+export function contextFiles(dockerfile: string | undefined, context: string) {
   let text: string;
-  try { text = readFileSync(dockerfile, 'utf8'); } catch { return []; }
+  try { text = dockerfile === undefined ? 'COPY . /' : readFileSync(dockerfile, 'utf8'); } catch { return []; }
   const sources: string[] = [];
   // Comment lines go first: a comment may sit between the lines of an instruction.
   for (const line of text.split(/\r?\n/).filter((l) => !/^\s*#/.test(l)).join('\n').replace(/\\[ \t]*\r?\n/g, ' ').split('\n')) {
@@ -69,7 +71,7 @@ export function contextFiles(dockerfile: string, context: string) {
     sources.push(...(Array.isArray(args) ? args.map(String) : (m[3] ?? '').trim().split(/\s+/)).slice(0, -1));
   }
   let ignore = '';
-  for (const file of [`${dockerfile}.dockerignore`, join(context, '.dockerignore')]) {
+  for (const file of [...(dockerfile === undefined ? [] : [`${dockerfile}.dockerignore`]), join(context, '.dockerignore')]) {
     try { ignore = readFileSync(file, 'utf8'); break; } catch { /* none here */ }
   }
   // Docker's rules: a # line is a comment, a ! line an exception, and the last rule that matches a path or a parent folder decides.
@@ -99,23 +101,79 @@ export function contextFiles(dockerfile: string, context: string) {
   }))].map((p) => join(context, p));
 }
 
-// The image key: the config's files by their path and content, the files its Dockerfile takes from its build context (contextFiles)
-// but those each worktree has its own of (the brief, the result file and the config folder's .env), and the lockfiles in the workspace
-// root. The config's files: every file of its folder but .env, which initializeCommand may write per worktree, or for a config in the
-// workspace root the config alone, and the Dockerfile it names wherever it is. A file that cannot be read counts as missing.
-export function imageKey(configFile: string, config: Record<string, unknown>, workspace: string) {
+// An image a config builds: its Dockerfile (undefined when inline) and its build context, absolute, and for a Compose service the
+// lines of its build's args, target and inline Dockerfile, which a file the key does not read may set.
+type Build = { dockerfile: string | undefined; context: string; settings?: string };
+// The Compose files of a config, relative to its folder: none for a single-container config.
+const composeFiles = (configFile: string, config: Record<string, unknown>) => [config['dockerComposeFile'] ?? []].flat().map((f) => resolve(dirname(configFile), String(f)));
+
+// The services that build, by name, in the output of `compose config`, with their Dockerfile, build context and settings. Docker
+// Compose and podman-compose print block YAML with each build's context absolute and its Dockerfile relative to it, Dockerfile by
+// default; a long value may go on over more lines, each further in.
+function composeBuilds(text: string) {
+  const found = new Map<string, { context?: string; dockerfile?: string; inline?: boolean; settings: string }>();
+  const path: { key: string; indent: number }[] = [];
+  let scalar: { build: { context?: string; dockerfile?: string }; key: 'context' | 'dockerfile'; indent: number } | undefined;
+  for (const line of text.split(/\r?\n/)) {
+    const indent = line.search(/\S/);
+    if (indent < 0 || line[indent] === '#') continue;
+    const m = /^\s*([\w.-]+):(?:\s+(.*))?$/.exec(line);
+    if (scalar && !m && indent > scalar.indent) { scalar.build[scalar.key] = `${scalar.build[scalar.key]} ${line.trim()}`; continue; }
+    scalar = undefined;
+    if (m) {
+      while ((path.at(-1)?.indent ?? -1) >= indent) path.pop();
+      path.push({ key: m[1] as string, indent });
+    }
+    const [top, service, build, key] = path.map((p) => p.key);
+    if (top !== 'services' || build !== 'build' || service === undefined) continue;
+    const entry = found.get(service) ?? { settings: '' };
+    found.set(service, entry);
+    // A list item of args stays at their level, so it goes by the path of the key above it.
+    if (key === 'args' || key === 'target' || key === 'dockerfile_inline') entry.settings += `${line.trim()}\n`;
+    if (!m) continue;
+    if (path.length === 4 && key === 'dockerfile_inline') entry.inline = true;
+    if (path.length === 4 && (key === 'context' || key === 'dockerfile') && m[2] !== undefined) {
+      entry[key] = m[2];
+      scalar = { build: entry, key, indent };
+    }
+  }
+  const unquote = (v: string) => (v.startsWith('"') ? JSON.parse(v) as string : v.startsWith('\'') ? v.slice(1, -1).replace(/''/g, '\'') : v);
+  return new Map([...found].filter(([, b]) => b.context !== undefined).map(([service, b]) => {
+    const context = unquote(b.context as string);
+    return [service, { context, dockerfile: b.inline ? undefined : resolve(context, unquote(b.dockerfile ?? 'Dockerfile')), settings: b.settings }];
+  }));
+}
+
+// The shared image of a Compose service: in the clone's image repository, by the service's name in the characters an image name allows.
+const serviceImage = (repository: string, service: string, key: string) => `${repository}/${service.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'service'}:${key}`;
+// The build of a single-container config, whose paths are relative to its folder: none for an image config.
+const configBuilds = (configFile: string, config: Record<string, unknown>): Build[] => {
   const dir = dirname(configFile);
   const build = config['build'] as { dockerfile?: string; context?: string } | undefined;
   const dockerfile = build?.dockerfile ?? (config['dockerFile'] as string | undefined);
-  const context = resolve(dir, build?.context ?? (config['context'] as string | undefined) ?? '.');
+  return dockerfile ? [{ dockerfile: resolve(dir, dockerfile), context: resolve(dir, build?.context ?? (config['context'] as string | undefined) ?? '.') }] : [];
+};
+
+// The image key: the config's files by their path and content, the files each build's Dockerfile takes from its build context
+// (contextFiles) but those each worktree has its own of (the brief, the result file and the config folder's .env), and the lockfiles in
+// the workspace root. The config's files: every file of its folder but .env, which initializeCommand may write per worktree, or for a
+// config in the workspace root the config alone, the Compose files it names and each build's Dockerfile, wherever they are. A file
+// that cannot be read counts as missing.
+export function imageKey(configFile: string, config: Record<string, unknown>, workspace: string, builds = configBuilds(configFile, config)) {
+  const dir = dirname(configFile);
   // Compared by real path: the workspace and the config's folder may name one folder through a link.
   const real = (path: string) => { try { return realpathSync(path); } catch { return path; } };
-  const own = [join(real(workspace), BRIEF), join(real(workspace), RESULT), join(real(dir), '.env')], realContext = real(context);
+  const own = [join(real(workspace), BRIEF), join(real(workspace), RESULT), join(real(dir), '.env')];
   const files = [...new Set([
     ...(realpathSync(dir) === realpathSync(workspace) ? [configFile] : readdirSync(dir, { recursive: true, withFileTypes: true }).filter((f) => f.isFile() && f.name !== '.env').map((f) => join(f.parentPath, f.name))),
-    ...(dockerfile ? [resolve(dir, dockerfile), ...contextFiles(resolve(dir, dockerfile), context).filter((f) => !own.includes(join(realContext, relative(context, f))))] : []),
+    ...composeFiles(configFile, config),
+    ...builds.flatMap(({ dockerfile, context }) => {
+      const realContext = real(context);
+      return [...(dockerfile === undefined ? [] : [dockerfile]), ...contextFiles(dockerfile, context).filter((f) => !own.includes(join(realContext, relative(context, f))))];
+    }),
   ])];
   const hash = createHash('sha256');
+  for (const settings of builds.map((b) => b.settings).filter(Boolean)) hash.update(`${settings}\0`);
   for (const f of [...files, ...LOCKFILES.map((l) => join(workspace, l))].sort()) {
     let content: Buffer;
     try { content = readFileSync(f); } catch { continue; }
@@ -133,13 +191,15 @@ export function imageRepository(workspace: string) {
 }
 
 // The config the container starts from: the workspace's, read and substituted by the dev container CLI, without what the image holds,
-// with the package cache volume and the variables that point npm and pnpm at it, which `up` merges with the image's.
-export function containerConfig(config: Record<string, unknown>, image: string, packages: string) {
+// with from (the image, or the Compose files that start each service that builds from its shared image), the package cache volume and
+// the variables that point npm and pnpm at it, which `up` merges with the image's. The volume is external: a Compose project would
+// prefix its name with the project's, one volume per worktree; the dev container CLI ignores the key for a single container.
+export function containerConfig(config: Record<string, unknown>, from: Record<string, unknown>, packages: string) {
   return {
     ...Object.fromEntries(Object.entries(config).filter(([k]) => !BUILT.includes(k))),
-    image,
+    ...from,
     containerEnv: { npm_config_cache: `${PACKAGES_AT}/npm`, npm_config_store_dir: `${PACKAGES_AT}/pnpm` },
-    mounts: [{ type: 'volume', source: packages, target: PACKAGES_AT }],
+    mounts: [{ type: 'volume', source: packages, target: PACKAGES_AT, external: true }],
   };
 }
 
@@ -159,21 +219,65 @@ function up(args: string[]) {
   const docker = option(args, '--docker-path') ?? 'docker';
   const engine = isAbsolute(docker) ? docker : program(docker);
   const devcontainer = program('devcontainer');
-  const shared = ['--workspace-folder', workspace, ...(['--config', '--docker-path'] as const).flatMap((o) => { const v = option(args, o); return v === undefined ? [] : [o, v]; })];
+  const shared = ['--workspace-folder', workspace, ...(['--config', '--docker-path', '--docker-compose-path'] as const).flatMap((o) => { const v = option(args, o); return v === undefined ? [] : [o, v]; })];
   const { configuration } = JSON.parse(run(devcontainer, ['read-configuration', ...shared])) as { configuration: Record<string, unknown> & { configFilePath: { fsPath: string } } };
-  if (configuration['dockerComposeFile']) return pass(devcontainer, ['up', ...args]);
+  const configFile = configuration.configFilePath.fsPath;
   const repository = imageRepository(workspace);
-  const image = `${repository}:${imageKey(configuration.configFilePath.fsPath, configuration, workspace)}`;
-  if (!ok(engine, ['image', 'inspect', image])) {
-    const status = pass(devcontainer, ['build', ...shared, '--image-name', image]);
+  // In the worktree's own git folder: beside no other worktree's, and outside the work tree.
+  const gitDir = git(workspace, 'rev-parse', '--absolute-git-dir');
+  // The image the container starts from, built with the config's features when the engine lacks it: 0 once it is there.
+  const build = (image: string) => (ok(engine, ['image', 'inspect', image]) ? 0 : pass(devcontainer, ['build', ...shared, '--image-name', image]));
+  let image: string, from: Record<string, unknown>;
+  if (!configuration['dockerComposeFile']) {
+    image = `${repository}:${imageKey(configFile, configuration, workspace)}`;
+    from = { image };
+    const status = build(image);
     if (status) return status;
+  } else {
+    const files = composeFiles(configFile, configuration);
+    if (!files.length) throw new Error('dockerComposeFile names no Compose file');
+    // The dev container CLI's Compose: the engine's compose command where it has one, else --docker-compose-path or docker-compose.
+    const path = option(args, '--docker-compose-path') ?? 'docker-compose';
+    const [file, ...pre] = (ok(engine, ['compose', 'version', '--short']) ? [engine, 'compose'] : [isAbsolute(path) ? path : program(path)]) as [string, ...string[]];
+    const compose = [...pre, ...files.flatMap((f) => ['-f', f])];
+    const builds = composeBuilds(run(file, [...compose, 'config']));
+    const key = imageKey(configFile, configuration, workspace, [...builds.values()]);
+    const service = String(configuration['service']);
+    const images = new Map([...builds.keys(), service].map((s) => [s, serviceImage(repository, s, key)]));
+    const named = [...images].filter(([, i], n, all) => all.findIndex(([, j]) => j === i) !== n).map(([s]) => s);
+    if (named.length) throw new Error(`services ${named.join(', ')} share an image name with another service: rename one`);
+    image = images.get(service) as string;
+    const status = build(image);
+    if (status) return status;
+    // The other services that build, each under its shared image's name.
+    const missing = [...builds.keys()].filter((s) => s !== service && !ok(engine, ['image', 'inspect', images.get(s) as string]));
+    if (missing.length) {
+      const names = join(gitDir, 'cedarloom-compose-build.json');
+      writeFileSync(names, JSON.stringify({ services: Object.fromEntries(missing.map((s) => [s, { image: images.get(s) }])) }));
+      const status = pass(file, [...compose, '-f', names, 'build', ...missing]);
+      if (status) return status;
+    }
+    // An override cannot drop a service's build, and the dev container CLI builds the services before it creates their containers: each
+    // build becomes a stage of its shared image alone, inline where the service's is (Compose refuses both), under a target of its own,
+    // since the service's target names a stage of its Dockerfile, and never pulled, since no registry holds it. A main service without
+    // a build starts from its shared image, which holds the config's features.
+    const folder = join(gitDir, 'cedarloom-compose');
+    mkdirSync(folder, { recursive: true });
+    const services: Record<string, unknown> = builds.has(service) ? {} : { [service]: { image } };
+    for (const [s, b] of builds) {
+      const stage = `FROM ${images.get(s)} AS cedarloom\n`;
+      writeFileSync(join(folder, `${s}.Dockerfile`), stage);
+      services[s] = { build: { context: folder, ...(b.dockerfile === undefined ? { dockerfile_inline: stage } : { dockerfile: join(folder, `${s}.Dockerfile`) }), target: 'cedarloom', pull: false } };
+    }
+    writeFileSync(join(folder, 'compose.json'), JSON.stringify({ services }, null, 2));
+    from = { dockerComposeFile: [...files, join(folder, 'compose.json')] };
   }
-  // The engine creates the volume on first use, owned by root: each run makes it writable for the container's user again.
+  // The engine creates the volume on first use, owned by root: each run makes it writable for the container's user again, and creates
+  // it before `up` needs it.
   const packages = packagesVolume(repository);
   run(engine, ['run', '--rm', '--user', '0', '--entrypoint', 'chmod', '-v', `${packages}:${PACKAGES_AT}`, image, '1777', PACKAGES_AT]);
-  // In the worktree's own git folder: beside no other worktree's, and outside the work tree.
-  const override = join(git(workspace, 'rev-parse', '--absolute-git-dir'), 'cedarloom-devcontainer.json');
-  writeFileSync(override, JSON.stringify(containerConfig(configuration, image, packages), null, 2));
+  const override = join(gitDir, 'cedarloom-devcontainer.json');
+  writeFileSync(override, JSON.stringify(containerConfig(configuration, from, packages), null, 2));
   return pass(devcontainer, ['up', ...args, '--override-config', override]);
 }
 

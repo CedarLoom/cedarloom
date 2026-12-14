@@ -553,16 +553,16 @@ export function removeContainers(found: Containers, shared?: { watched: Set<stri
     }
   }
   // Then, on each engine whose images it read and each engine of shared.engines that is installed, the shared dev container images
-  // (devcontainer.mts) and package cache volumes: an image goes once a newer one of its repository replaced it, or with shared, once
-  // shared.watched does not name its repository; a volume goes once no shared image of its repository is left, or with shared, once
-  // shared.watched does not name it. None goes that a container uses, and the engine refuses one a container uses too. The newest
-  // image of a watched repository stays for the next worker. The engines list images newest first.
+  // (devcontainer.mts) and package cache volumes: an image goes once a newer one of its repository, of another key, replaced it, or
+  // with shared, once shared.watched does not name its repository; a volume goes once no shared image of its repository is left, or
+  // with shared, once shared.watched does not name it. None goes that a container uses, and the engine refuses one a container uses
+  // too. The images of the newest key of a watched repository stay for the next worker. The engines list images newest first.
   const engines = new Set(listed.keys());
   for (const name of shared?.engines ?? []) { try { engines.add(program(name)); } catch { /* not installed: it holds none */ } }
   const unwatched = (repository: string) => shared !== undefined && !shared.watched.has(repository);
   for (const file of engines) {
-    // remaining: the repository of each shared image not removed.
-    const name = basename(file), newest = new Set<string>(), remaining: string[] = [];
+    // newest: the key of each repository's newest image; remaining: the repository of each shared image not removed.
+    const name = basename(file), newest = new Map<string, string>(), remaining: string[] = [];
     let names: string[], refs: string[];
     // The images read after the volumes: devcontainer.mts creates a volume after its image, so a volume listed has its image listed.
     try {
@@ -570,9 +570,12 @@ export function removeContainers(found: Containers, shared?: { watched: Set<stri
       refs = engine(file, ['images', '--format', '{{.Repository}}:{{.Tag}}']).split('\n');
     } catch (e) { kept.push(`${name} shared images and volumes not read: ${firstLine(e)}`); continue; }
     for (const ref of refs.filter((ref) => ref.replace(/^localhost\//, '').startsWith(IMAGE_PREFIX))) {
-      const repository = ref.replace(/^localhost\//, '').replace(/:[^:/]*$/, '');
+      // <repository>:<key>, or <repository>/<service>:<key> for a Compose config: the newest image of a repository names the key whose
+      // images stay, one per service of a Compose config.
+      const image = ref.replace(/^localhost\//, ''), repository = image.split(/[/:]/)[0] as string, key = image.slice(image.lastIndexOf(':') + 1);
       remaining.push(repository);
-      if (!newest.has(repository) && !unwatched(repository)) { newest.add(repository); continue; }
+      if (!newest.has(repository) && !unwatched(repository)) newest.set(repository, key);
+      if (newest.get(repository) === key) continue;
       if (Date.now() > end) { kept.push(`${name} image ${ref} not removed: no time left`); continue; }
       try {
         if (engine(file, ['ps', '-a', '-q', '--filter', `ancestor=${ref}`]).trim()) continue;
