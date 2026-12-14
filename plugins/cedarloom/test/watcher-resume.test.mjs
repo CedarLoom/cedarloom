@@ -49,7 +49,9 @@ Object.assign(process.env, { HOME: root, XDG_DATA_HOME: join(root, 'data') });
 const runtime = join(root, 'adapter.mjs');
 writeFileSync(runtime, `const [cmd, id] = process.argv.slice(2);
 const failed = { status: 'failed', result: { question: null, reason: 'gh pr create failed: HTTP 500: Internal Server Error', summary: 'Built the change.' } };
-console.log(JSON.stringify(cmd === 'status' ? { job: id, ...(['pushed', 'retried'].includes(id) ? failed : { status: 'running', result: null }) } : { job: id, stopped: true }));
+// A worker on pull request 30 that took a default in place of a question.
+const took = { status: 'done', result: { pr: 'https://github.com/o/a/pull/30', question: null, default: 'Port 8080.', reason: null, summary: 'Built it.' } };
+console.log(JSON.stringify(cmd === 'status' ? { job: id, ...(['pushed', 'retried'].includes(id) ? failed : id === 'took' ? took : { status: 'running', result: null }) } : { job: id, stopped: true }));
 `);
 const busy = { job: 'busy', runtime, repo: 'o/x', pr: 3, followUp: true, branch: 'feat/3-x', started: new Date().toISOString() };
 writeFileSync(join(dir, 'jobs.json'), JSON.stringify([busy]));
@@ -88,4 +90,24 @@ test('watcher resume: a create after a GitHub 5xx that fails, whose end then fai
   assert.doesNotMatch(later.gh, /^pr create /m);
   // A pull request GitHub made despite the 502 is still looked up.
   assert.match(later.gh, /^pr list -R o\/a --head feat\/21-x /m);
+});
+
+test('watcher resume: a default taken is posted on the pull request without needs-owner above strict, and as a question with needs-owner at strict', () => {
+  const user = join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json');
+  const kept = readFileSync(user, 'utf8');
+  const end = (ownerAsk) => {
+    writeFileSync(user, JSON.stringify({ maxWorkers: 1, watch: { repos: { 'o/a': { path: join(root, 'a'), ...(ownerAsk ? { ownerAsk } : {}) } } } }));
+    writeFileSync(join(dir, 'jobs.json'), JSON.stringify([busy, { job: 'took', runtime, repo: 'o/a', pr: 30, followUp: true, branch: 'feat/30-x', started: new Date().toISOString() }]));
+    return run([pr(30)]).gh;
+  };
+  try {
+    const balanced = end('balanced');
+    assert.match(balanced, /pr comment 30 -R o\/a --body-file - << CedarLoom default taken: .*Port 8080\./);
+    assert.doesNotMatch(balanced, /issues\/30\/labels -f labels\[\]=needs-owner/);
+
+    const strict = end(null);
+    assert.doesNotMatch(strict, /CedarLoom default taken:/);
+    assert.match(strict, /pr comment 30 -R o\/a --body-file - << CedarLoom follow-up question: .*Port 8080\./);
+    assert.match(strict, /issues\/30\/labels -f labels\[\]=needs-owner/);
+  } finally { writeFileSync(user, kept); }
 });

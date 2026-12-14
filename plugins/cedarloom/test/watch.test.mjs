@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { adoptRed, brief, capDefault, changedOwners, codeOwners, countLine, decide, greenWait, infraReruns, infrastructure, mergeHold, pace, questionComment, rateGate, redBrief, reruns, stepLog, releaseComment, requests, reviewers, rulesetTeams, sensitiveFiles, sessionEnd, staleSession, wantsReview, watchable, weakenedTests, workerEnd } from '../watcher/watch.mts';
+import { adoptRed, brief, capDefault, changedOwners, codeOwners, countLine, decide, defaultComment, greenWait, infraReruns, infrastructure, mergeHold, pace, questionComment, rateGate, redBrief, reruns, stepLog, releaseComment, requests, reviewers, rulesetTeams, sensitiveFiles, sessionEnd, staleSession, wantsReview, watchable, weakenedTests, workerEnd } from '../watcher/watch.mts';
 
 const HEAD = 'a'.repeat(40);
 const AGENT = '\n\n<!-- cedarloom: agent -->';
@@ -96,7 +96,7 @@ test('watch: a pull request that would merge waits while the default branch is r
   assert.equal(decide(pr({ author: { login: 'app/rabbit' } }), ctx({ ...head('FAILURE'), adoptedRed: 7 })).action, 'wait');
   assert.equal(decide(pr({ labels: [{ name: 'needs-owner' }] }), ctx({ ...head('FAILURE'), adoptedRed: 7 })).action, 'skip');
   // The fix worker pushes to the branch decide lets through, closes the owner issue, and holds a critical fix for the owner.
-  const text = redBrief({ repo: 'o/r', base: 'main', oid: 'b'.repeat(40), branch: 'cedarloom/red-bbbbbbb', issue: 4, workflow: '/w/SKILL.md' });
+  const text = redBrief({ repo: 'o/r', base: 'main', oid: 'b'.repeat(40), branch: 'cedarloom/red-bbbbbbb', issue: 4, workflow: '/w/SKILL.md', ownerAsk: 'strict' });
   for (const part of ['git push origin HEAD:refs/heads/cedarloom/red-bbbbbbb', 'Closes #4', '`needs-owner`']) assert.ok(text.includes(part), part);
 });
 
@@ -431,16 +431,40 @@ test('watch: the owner\'s change request before a conflict follow-up still count
   assert.deepEqual(followUp.texts, [ask]);
 });
 
-test('watch: a worker that ended loses cl:session, also after its question or stop; one that waits for an answer keeps it', () => {
+test('watch: at balanced a default taken holds the merge for 2 hours; a reply after the watcher\'s default post starts a follow-up whose brief quotes it', () => {
+  const taken = say('me', 'OWNER', `${defaultComment('Port 8080.', 'balanced')}${AGENT}`, '2026-12-01T10:00:00Z');
+  const now = (time) => Date.parse(`2026-12-01T${time}Z`);
+  assert.equal(decide(pr(), ctx({ texts: [taken], ownerAsk: 'balanced', now: now('11:59:00') })).action, 'wait');
+  assert.equal(decide(pr(), ctx({ texts: [taken], ownerAsk: 'balanced', now: now('12:00:01') })).action, 'merge');
+  for (const ownerAsk of ['auto', 'bypass']) assert.equal(decide(pr(), ctx({ texts: [taken], ownerAsk, now: now('10:01:00') })).action, 'merge', ownerAsk);
+
+  const reply = say('collab', 'COLLABORATOR', 'Use port 9090.', '2026-12-01T10:30:00Z');
+  const followUp = decide(pr(), ctx({ texts: [taken, reply], ownerAsk: 'balanced', now: now('10:31:00') }));
+  assert.equal(followUp.action, 'follow-up');
+  assert.equal(followUp.overrules, taken);
+  assert.match(brief({ repo: 'o/r', pr: pr(), facts, ...followUp }), /## Default taken\n[^#]*Port 8080\./);
+  // A default post by another login, or a reply before the post, overrules nothing.
+  const forged = { ...taken, author: 'collab', association: 'COLLABORATOR' };
+  assert.equal(decide(pr(), ctx({ texts: [forged, reply], ownerAsk: 'balanced' })).overrules, undefined);
+  assert.equal(decide(pr(), ctx({ texts: [{ ...reply, at: '2026-12-01T09:30:00Z' }, taken], ownerAsk: 'balanced', now: now('10:31:00') })).overrules, undefined);
+});
+
+test('watch: a worker that ended loses cl:session, also after its question or stop; one that waits for an answer keeps it; a default is taken above strict and asked at strict', () => {
   const asked = { question: 'Which name?' };
-  for (const [s, stopped, end] of [
-    [{ status: 'done', result: { question: null } }, false, { question: null, ended: true }],
-    [{ status: 'failed', result: null, reason: 'crashed' }, false, { question: null, ended: true }],
-    [{ status: 'stopped', result: null }, true, { question: null, ended: true }],
-    [{ status: 'done', result: asked }, false, { question: 'Which name?', ended: true }],
-    [{ status: 'needs-you', result: null, reason: 'Merge it?' }, false, { question: 'Merge it?', ended: false }],
-    [{ status: 'needs-you', result: null, reason: 'Merge it?' }, true, { question: null, ended: true }],
-  ]) assert.deepEqual(workerEnd(s, stopped), end, JSON.stringify({ s, stopped }));
+  const chose = { question: null, default: ' Port 8080. ' };
+  for (const [s, stopped, ask, end] of [
+    [{ status: 'done', result: { question: null } }, false, 'auto', { question: null, taken: null, ended: true }],
+    [{ status: 'failed', result: null, reason: 'crashed' }, false, 'auto', { question: null, taken: null, ended: true }],
+    [{ status: 'stopped', result: null }, true, 'auto', { question: null, taken: null, ended: true }],
+    [{ status: 'done', result: asked }, false, 'auto', { question: 'Which name?', taken: null, ended: true }],
+    [{ status: 'needs-you', result: null, reason: 'Merge it?' }, false, 'auto', { question: 'Merge it?', taken: null, ended: false }],
+    [{ status: 'needs-you', result: null, reason: 'Merge it?' }, true, 'auto', { question: null, taken: null, ended: true }],
+    [{ status: 'done', result: chose }, false, 'balanced', { question: null, taken: { text: 'Port 8080.', ask: 'balanced' }, ended: true }],
+    [{ status: 'done', result: chose }, false, 'bypass', { question: null, taken: { text: 'Port 8080.', ask: 'bypass' }, ended: true }],
+    [{ status: 'done', result: chose }, false, 'strict', { question: 'Port 8080.', taken: null, ended: true }],
+    [{ status: 'done', result: { ...chose, question: 'Which name?' } }, false, 'auto', { question: 'Which name?', taken: null, ended: true }],
+    [{ status: 'stopped', result: chose }, true, 'auto', { question: null, taken: null, ended: true }],
+  ]) assert.deepEqual(workerEnd(s, stopped, () => ask), end, JSON.stringify({ s, stopped, ask }));
 });
 
 test('watch: a person\'s reply after the worker\'s question lifts the needs-owner the question set, within the cap; nothing else lifts it', () => {

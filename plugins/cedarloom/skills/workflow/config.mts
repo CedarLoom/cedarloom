@@ -1280,7 +1280,7 @@ export function resolveConfig({ project = '.', repository, repo, env = process.e
 const modelOf = (c: Candidate) => [c.model, c.effort].filter(Boolean).join(' ');
 
 // What modelLine() and configFacts() read of a resolved config.
-export type Facts = Pick<Resolved, 'grades' | 'models' | 'verifier' | 'features' | 'trustedAuthors'>;
+export type Facts = Pick<Resolved, 'grades' | 'models' | 'verifier' | 'features' | 'trustedAuthors' | 'ownerAsk'>;
 
 // The SessionStart hook's model line for a session on host: each role's model there, else the host's default model, and each
 // reviewer as pickReviewer() picks it there, each host's usage read once by read for all reviewers. A read that gives null has no
@@ -1316,9 +1316,19 @@ export function modelLine(result: Omit<Facts, 'trustedAuthors'>, host: Host, rea
   return `CedarLoom model roles: build ${onHost(result.models.build)} (a session CedarLoom starts; yours runs on your model), reviewers ${result.models.review.map(runs).join('; ')} (each reviews: one on a model of this host or as review agent in a review subagent; the others by their run lines, all in one review.mts run), verifier ${verifier} (verify, and the recheck when critical), light ${onHost(result.models.light)} (research)${result.features.kaizen ? `, improve ${onHost(result.models.improve)} (the kaizen skill's improvement step)` : ''}. Critical work runs this host's reviewers and the verifier at effort high, or their own when higher.`;
 }
 
+// What a worker may decide in place of asking at each ownerAsk level (docs/watcher-config.md#owner-asks), the one place a brief takes it from.
+const OWNER_STEPS = 'A critical-risk task, and a question on security, data, money, publishing, access or a gate, still goes in `question`.';
+const ASK_RULES: Record<OwnerAsk, string> = {
+  strict: 'a question goes in `question`.',
+  balanced: `a question about reading the issue's text (a done check's path or wording, the scope a done check settles) that has a reversible recommendation is not asked: build that reading and write it as \`default\` in the result file. ${OWNER_STEPS}`,
+  auto: `as balanced, and a reversible product choice with a recommendation is taken the same way, as \`default\`. ${OWNER_STEPS}`,
+  bypass: 'ask nothing: build your recommendation, else the safest reversible choice, and write it as `default` in the result file. Only work the owner alone can do (secrets, settings, removals, files the GitHub guard keeps from you) goes in `question`.',
+};
+
 // The config facts of a watcher's worker brief for a worker on host (watch.mts brief, ready.mts workerBrief): the model line, each
-// reviewer with its run line where it has one, and trustedAuthors, so the worker reads no config for them. usage: the reading the
-// watcher's poll took for the start; it reads none of its own, so a reviewer pick needing a host the reading lacks is left open.
+// reviewer with its run line where it has one, trustedAuthors and the ownerAsk level with what it lets the worker decide, so the
+// worker reads no config for them. usage: the reading the watcher's poll took for the start; it reads none of its own, so a reviewer
+// pick needing a host the reading lacks is left open.
 export function configFacts(result: Facts, host: Host, usage: Usage): string {
   const read = (hosts: UsageCandidate['host'][]) => {
     const got = hosts.map((h) => (usage.state === 'on' ? usage.hosts.find((u) => u.host === h) : undefined));
@@ -1332,6 +1342,7 @@ export function configFacts(result: Facts, host: Host, usage: Usage): string {
     `- ${modelLine(result, host, read)}`,
     ...result.models.review.map((r) => `- Reviewer ${reviewer(r)}`),
     `- trustedAuthors: ${result.trustedAuthors.join(', ') || 'none'}`,
+    `- ownerAsk: ${result.ownerAsk ?? 'strict'}: ${ASK_RULES[result.ownerAsk ?? 'strict']}`,
   ].join('\n');
 }
 

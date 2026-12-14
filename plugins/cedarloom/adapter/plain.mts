@@ -19,7 +19,7 @@ import { args, limitOf, PROGRAMS, refuseBranchHooks, workerOf, type Host, type W
 
 type Job = { job: string; pid: number; started: string; repo: string; worktree: string; branch: string; host: Host };
 // drafts: the watcher's weekly analysis's issue drafts (watcher/analyze.mts checks each), only where the file holds them.
-export type Result = { pr: string | null; summary: string | null; followUps: string[]; question: string | null; reason: string | null; drafts?: unknown[] };
+export type Result = { pr: string | null; summary: string | null; followUps: string[]; question: string | null; default: string | null; done: string | null; reason: string | null; drafts?: unknown[] };
 
 export const RESULT = '.cedarloom/result.json';
 const JOB_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -144,7 +144,7 @@ export function readResult(worktree: string, origin: () => string): Result | nul
     const drafts = r['drafts'];
     if (drafts !== undefined && !Array.isArray(drafts)) throw new Error(`${RESULT}: drafts is no list`);
     const pr = r['pr'] ?? null;
-    return { pr: pr === null ? null : prOf(pr, origin), summary: text('summary'), followUps: followUps as string[], question: text('question'), reason: text('reason'), ...(drafts === undefined ? {} : { drafts }) };
+    return { pr: pr === null ? null : prOf(pr, origin), summary: text('summary'), followUps: followUps as string[], question: text('question'), default: text('default'), done: text('done'), reason: text('reason'), ...(drafts === undefined ? {} : { drafts }) };
   } finally {
     closeSync(fd);
   }
@@ -371,6 +371,11 @@ function start(argv: string[]) {
 
 // The line a continued run's brief ends with.
 const CONTINUE = 'The previous run stopped at its usage limit; continue from the worktree\'s state.';
+// A continued run's brief: the --brief-file's text (file), else the old job's copy (the file at copy) with CONTINUE added once.
+export function continuedBrief(file: string | undefined, copy: string) {
+  const text = file === undefined ? readFileSync(copy, 'utf8') : readBrief(file);
+  return file !== undefined || text.trimEnd().endsWith(CONTINUE) ? text : `${text.trimEnd()}\n\n${CONTINUE}\n`;
+}
 
 // A new run of an ended job on another host, model or effort, after its run stopped at its usage limit or its usage cap: the new job
 // takes over the worktree and branch as they are, uncommitted edits included, moved to its own folder by git, and the old job's folder
@@ -387,9 +392,7 @@ function continueJob(id: string, argv: string[]) {
   // Before anything moves or goes, so a refused continue leaves the old job as it was.
   refuseOldClaude(program(PROGRAMS[worker.host]), worker, join(jobsDir(), id));
   refuseFallback(program(PROGRAMS[worker.host]), worker, join(jobsDir(), id));
-  const file = values['brief-file'];
-  const text = file === undefined ? readFileSync(join(jobsDir(), id, 'brief.md'), 'utf8') : readBrief(file);
-  const next = file !== undefined || text.trimEnd().endsWith(CONTINUE) ? text : `${text.trimEnd()}\n\n${CONTINUE}\n`;
+  const next = continuedBrief(values['brief-file'], join(jobsDir(), id, 'brief.md'));
   const job = randomUUID();
   const dir = join(jobsDir(), job);
   // In its job folder, or beside the clone (--worktrees-beside-clone) under the new job's id.

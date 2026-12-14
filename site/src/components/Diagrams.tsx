@@ -210,7 +210,7 @@ export function ImproveLoop(): ReactNode {
       steps={[
         {icon: 'text', title: 'Measure', text: "Each job records its tokens and outcome in the watcher's task records."},
         {icon: 'check', title: 'Score', text: 'Task scores from the records; rubric scores with judge on.'},
-        {icon: 'search', title: 'Kaizen', text: '/kaizen proposes three changes at most; with kaizen on, as issues for you.'},
+        {icon: 'search', title: 'Kaizen', text: '/kaizen proposes three changes at most; with kaizen on, as one plan issue for you.'},
         {
           icon: 'layers',
           title: 'Bench',

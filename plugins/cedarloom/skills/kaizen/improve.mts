@@ -1,6 +1,6 @@
 // The improvement step of the kaizen skill, with features.kaizen on (docs/monitor.md#improvements). The model groups the failures that
-// read prints by cause; this script decides which causes qualify, ranks them and files each proposal as an issue for the owner: it
-// changes no file and opens no pull request. report prints the ranked causes with their issues, whatever the switch.
+// read prints by cause; this script decides which causes qualify, ranks them and files the proposals as one plan issue for the owner
+// (plan.mts): it changes no file and opens no pull request. report prints the ranked causes with their plans, whatever the switch.
 // Usage: node improve.mts read [--since <n>m|h|d | <date>] [--until <n>m|h|d | <date>]   (default: the last 7 days)
 //        node improve.mts rank <failures file> <causes file>
 //        node improve.mts file <ranked file> <failures file>   (the outputs of rank and read)
@@ -11,19 +11,18 @@ import { isAbsolute, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { program } from '../../hooks/git-program.mts';
-import { agentPost, byAgent } from '../../watcher/thread.mjs';
+import { byAgent } from '../../watcher/thread.mjs';
+import { checkItem, filePlan, ghCli, items, plans, type Gh, type Item } from '../../plan.mts';
 import { sh } from '../../watcher/policy.mjs';
 import { publicProblem } from '../../watcher/analyze.mts';
-import { NEEDS_OWNER } from '../../watcher/watch.mts';
 import { findings, read, since, type Event } from '../../watcher/tasks.mts';
-import type { Text } from '../../watcher/watch.mts';
+import { FROM_IMPROVE, type Text } from '../../watcher/watch.mts';
 import { resolveConfig } from '../workflow/config.mts';
 
 const PLUGIN = fileURLToPath(new URL('../..', import.meta.url));
-// Where a proposal's issue goes, and its labels: where it came from, and needs-owner, so the watcher builds none until the owner
-// removes that label. Labels on a new issue need triage access there: the step is for the repository's maintainers.
+// Where the plan of the proposals goes (plan.mts), labelled where it came from and needs-owner. Labels on a new issue need triage
+// access there: the step is for the repository's maintainers.
 const REPO = 'CedarLoom/cedarloom';
-const FROM = 'cl:from-improve';
 // The folders of the plugin a cause may name: its instruction surfaces, Markdown files only. claude-code/agents/ is the source of the
 // agents.
 const SURFACES = ['skills/', 'instructions/', 'claude-code/agents/', 'hosts/'];
@@ -155,47 +154,45 @@ export function rank(found: Failure[], causes: Cause[]): Ranked[] {
     });
 }
 
-// The CedarLoom issues labelled FROM, by title: an open one, else the newest (gh lists the newest first).
-function issues(gh: (...args: string[]) => string): Map<string, Issue> {
-  const found = JSON.parse(gh('issue', 'list', '-R', REPO, '--label', FROM, '--state', 'all', '--limit', '1000', '--json', 'number,url,state,title')) as { number: number; url: string; state: string; title: string }[];
+// The CedarLoom plans labelled FROM_IMPROVE by the titles of their items: an open plan, else the newest (gh lists the newest first).
+function issues(gh: Gh): Map<string, Issue> {
   const out = new Map<string, Issue>();
-  for (const i of found) {
-    const state = i.state.toLowerCase() === 'open' ? 'open' : 'closed';
-    if (!out.has(i.title) || (state === 'open' && out.get(i.title)!.state === 'closed')) out.set(i.title, { number: i.number, url: i.url, state });
+  for (const p of plans(REPO, FROM_IMPROVE, gh)) {
+    const state = p.state.toLowerCase() === 'open' ? 'open' : 'closed';
+    for (const { key } of items(p.body)) if (!out.has(key) || (state === 'open' && out.get(key)!.state === 'closed')) out.set(key, { number: p.number, url: p.url, state });
   }
   return out;
 }
 
-// Files one issue per proposal of ranked in REPO, labelled FROM and NEEDS_OWNER, unless an open issue has its title. ranked is rank's
-// output, which the model passes on: an entry whose title, surface or count rank would not give is refused. hidden: the names the issue,
-// which is public, must not hold (publicProblem). Returns per proposal its title and its issue's URL with whether this run filed it, or
-// why it was not filed.
-export function fileProposals(ranked: Ranked[], hidden: string[], gh: (...args: string[]) => string): ({ title: string; url: string; filed: boolean } | { title: string; why: string })[] {
+// The plan items of the proposals of ranked, for one plan issue in REPO (plan.mts), each marked by its title. ranked is rank's output,
+// which the model passes on: an entry whose title, surface or count rank would not give is refused. hidden: the names the plan, which
+// is public, must not hold (publicProblem); a proposal that holds one, or a text over a plan item's sizes, is left out, with why.
+export function planItems(ranked: Ranked[], hidden: string[]): { items: Item[]; unfit: { title: string; why: string }[] } {
   const proposals = ranked.filter((r) => r.proposal);
   if (proposals.length > MAX_PROPOSALS) throw new Error(`the ranked file holds ${proposals.length} proposals, rank gives ${MAX_PROPOSALS} at most`);
   for (const r of proposals) if (!isString(r.cause) || !onSurface(r.surface) || r.title !== titleOf(r.cause, r.surface)) throw new Error(`${JSON.stringify(r.title)}: not a proposal rank gives`);
-  const known = issues(gh);
-  return proposals.map((r) => {
-    const found = known.get(r.title);
-    if (found?.state === 'open') return { title: r.title, url: found.url, filed: false };
-    const body = agentPost([
-      `The kaizen skill's improvement step proposes this change. Nothing changed yet. To have it built, write it as a ready spec, mark it ready and remove \`${NEEDS_OWNER}\`; or close it.`,
-      '',
-      `- Cause: ${r.cause}`,
-      `- Surface: \`plugins/cedarloom/${r.surface}\``,
-      `- Runs: ${r.runs}, severity ${r.severity}, score ${r.score}: ${r.reason}`,
-      `- Change: ${r.change}`,
-    ].join('\n'));
+  const items: Item[] = [];
+  const unfit: { title: string; why: string }[] = [];
+  for (const r of proposals) {
     // The model wrote cause and change; the rest is this script's text, which names a surface such as skills/ a repository may share.
-    const unfit = publicProblem(`${r.cause}\n${r.change}`, hidden);
-    if (unfit) return { title: r.title, why: `not filed: it ${unfit}` };
-    return { title: r.title, url: gh('issue', 'create', '-R', REPO, '--title', r.title, '--label', FROM, '--label', NEEDS_OWNER, '--body', body).trim(), filed: true };
-  });
+    const problem = publicProblem(`${r.cause}\n${r.change}`, hidden);
+    if (problem) { unfit.push({ title: r.title, why: `not proposed: it ${problem}` }); continue; }
+    try {
+      items.push(checkItem({
+        key: r.title, title: r.title, removal: false,
+        why: r.cause,
+        impact: `${r.runs} runs at severity ${r.severity}, score ${r.score}`,
+        evidence: `${r.reason}, in the failures of the kaizen skill's improvement step; surface \`plugins/cedarloom/${r.surface}\``,
+        body: [`**Goal:** ${r.change}`, '', `**Why:** ${r.cause}: ${r.reason}.`, '', `**Surface:** \`plugins/cedarloom/${r.surface}\``].join('\n'),
+      }, r.title));
+    } catch (e) { unfit.push({ title: r.title, why: `not proposed: ${(e as Error).message}` }); }
+  }
+  return { items, unfit };
 }
 
-// The causes of improvements.jsonl ranked in [from, until): the newest row of each, by score, each with its issue or null, and the
-// issues counted by state. A line a crash cut off is left out.
-function report(from: string, until: string, gh: () => (...args: string[]) => string) {
+// The causes of improvements.jsonl ranked in [from, until): the newest row of each, by score, each with the plan issue that holds it
+// or null, and the plans counted by state. A line a crash cut off is left out.
+function report(from: string, until: string, gh: () => Gh) {
   let text = '';
   try { text = readFileSync(join(stateDir(), 'improvements.jsonl'), 'utf8'); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; }
   const newest = new Map<string, Ranked & { at: string }>();
@@ -226,7 +223,7 @@ function main(args: string[]) {
   const [command, ...rest] = args;
   if (command === 'report') {
     const { values } = parseArgs({ args: rest, options: { since: { type: 'string' } } });
-    return console.log(JSON.stringify(report(since(values.since ?? '7d'), new Date().toISOString(), ghHere), null, 2));
+    return console.log(JSON.stringify(report(since(values.since ?? '7d'), new Date().toISOString(), ghCli), null, 2));
   }
   if (!resolveConfig({ project: null }).features.kaizen) throw new Error('features.kaizen is off; turn it on in the user config: cedarloom config set features.kaizen true');
   if (command === 'read') {
@@ -252,7 +249,9 @@ function main(args: string[]) {
     const own = [REPO, ...REPO.split('/')].map((n) => n.toLowerCase());
     const repos = (found.failures as Failure[]).flatMap((f) => (typeof f.repo === 'string' ? [f.repo, ...f.repo.split('/')] : []));
     const hidden = [...new Set(repos.filter((n) => n && !own.includes(n.toLowerCase())))];
-    console.log(JSON.stringify(fileProposals(ranked, hidden, ghHere()), null, 2));
+    const { items, unfit } = planItems(ranked, hidden);
+    const filed = items.length ? filePlan({ repo: REPO, kind: 'kaizen', source: FROM_IMPROVE, list: items, gh: ghCli(), now: new Date(), apply: true }) : { plan: null, added: [], skipped: [] };
+    console.log(JSON.stringify({ ...filed, unfit }, null, 2));
   } else throw new Error('usage: improve.mts read [--since <time>] [--until <time>] | rank <failures file> <causes file> | file <ranked file> <failures file> | report [--since <time>]');
 }
 

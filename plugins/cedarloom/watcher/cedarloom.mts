@@ -43,10 +43,11 @@ import { closing, read as readTasks, since as sinceOf, tokensOf, within, type Ca
 import { claudeModels, keptOf, leftover, nextRun, withModels, type Kind as LeftoverKind } from './leftover.mts';
 import { userSuite, withModel, type Suite } from '../bench.mts';
 import { judgeOf } from '../score.mts';
-import { CHANGE_PAGE, issueChange, kept, mergesSince, runBrief, runReport, RUNS, runTitle, scheduled, spacingHold, trigger, type Kept, type Run, type Schedules } from './schedules.mts';
+import { CHANGE_PAGE, issueChange, kept, mergesSince, REPORTS, runBrief, runReport, RUNS, runTitle, scheduled, spacingHold, trigger, type Kept, type Run, type Schedules } from './schedules.mts';
+import { acceptedPlans, acceptPlan, PLAN_ACCEPTED } from '../plan.mts';
 import { ANALYZE_AT, ANALYZE_REPO, analyzeBrief, analyzeDue, analyzes, draftBody, PLAN, skipped, toFile, type Cause, type OpenIssue } from './analyze.mts';
 import { folder as mishapFolder } from '../mishap.mts';
-import { adoptRed, brief, BYPASS, capDefault, FROM_BACKLOG, CAPPED, capStopped, changedOwners, codeOwners, conflicted, countLine, decide, failedStep, fenced, greenWait, held, heldThreads, infraReruns, isRed, labelComment, mergeComment, NEEDS_OWNER, NO_TRY, OUT_OF_TIME, PAUSED, POLL, QUESTION, questionComment, QUICK_MINUTES, rateGate, redBrief, releaseComment, reruns, reviewers, rulesetTeams, mergeHold, SESSION, sessionEnd, skipReason, staleSession, NOT_PASSED, pace, WORKTREE_MINUTES, stepLog, wantsReview, watchable, workerEnd, type Budget, type Decision, type DefaultHead, type Green, type Listed, type Pr, type RequiredReviewer, type RunJob, type StepLog, type Text, type Thread, type Trust, type WorkflowRun, type ComparedFile } from './watch.mts';
+import { adoptRed, brief, BYPASS, capDefault, defaultComment, FROM_BACKLOG, PLAN_TITLE, CAPPED, capStopped, changedOwners, codeOwners, conflicted, countLine, decide, failedStep, fenced, greenWait, held, heldThreads, infraReruns, isRed, labelComment, mergeComment, NEEDS_OWNER, NO_TRY, OUT_OF_TIME, PAUSED, POLL, QUESTION, questionComment, QUICK_MINUTES, rateGate, redBrief, releaseComment, reruns, reviewers, rulesetTeams, mergeHold, SESSION, sessionEnd, skipReason, staleSession, NOT_PASSED, pace, WORKTREE_MINUTES, stepLog, wantsReview, watchable, workerEnd, type Budget, type Decision, type DefaultHead, type Green, type Listed, type Pr, type RequiredReviewer, type RunJob, type StepLog, type Text, type Thread, type Trust, type WorkflowRun, type ComparedFile } from './watch.mts';
 
 // pr: its pull request, for a fix worker once it opened one; alerts: the alert keys a fix worker fixes; red: the red default branch
 // commit a fix worker fixes; issue: the owner issue of the failed fix job a fix worker retries, a red fix worker's owner issue, or the
@@ -79,7 +80,7 @@ type Limit = { host: Host; resetsAt: string | null };
 // A wait of a job, from and to as ISO times, to missing while it lasts: owner, its polls read needs-you; limit, from its usage-limit end
 // until its continue; unwatched, the computer slept or no watcher ran (unwatched()). A tool call that waits in its session is no wait.
 type Wait = { cause: WaitCause; from: string; to?: string };
-type Status = { status: 'running' | 'needs-you' | 'done' | 'failed' | 'stopped'; worktree?: string; temp?: string; result: { question: string | null; reason: string | null; summary?: string | null; drafts?: unknown[] } | null; reason?: string; limit?: Limit; refused?: true };
+type Status = { status: 'running' | 'needs-you' | 'done' | 'failed' | 'stopped'; worktree?: string; temp?: string; result: { question: string | null; default?: unknown; done?: unknown; reason: string | null; summary?: string | null; drafts?: unknown[] } | null; reason?: string; limit?: Limit; refused?: true };
 type Candidate = { host: Host; model: string; effort?: string };
 // grade: the role names a grade (balanced), else its candidates are a strict list. sized: the candidates for one issue size each
 // (config.mts buildFor()).
@@ -283,10 +284,11 @@ function exitOf(job: Job): string | null {
   try { at = lastWrite(job.worktree, configDirs()); } catch (e) { log(`${job.repo}: job ${job.job}: exit time not read: ${message(e)}`, 'warn'); return null; }
   return at !== null && at >= Date.parse(job.started) ? new Date(at).toISOString() : null;
 }
-// The ended event of a job, once it is written. outcome null: it ended done; a worker's pull request's close decides its task. s: its
+// The ended event of a job, once it is written. outcome null: it ended done; a worker's pull request's close decides its task. closed:
+// the watcher closed its issue (closeDone). s: its
 // last status, for its reason. strict: a failed write throws.
 const kindOf = (job: Pick<Job, 'schedule' | 'followUp' | 'conflict' | 'alerts' | 'red'>) => (job.schedule ? 'schedule' : job.followUp ? (job.conflict ? 'conflict' : 'follow-up') : job.alerts || job.red ? 'fix' : 'build');
-function ended(job: Job, outcome: Exclude<Outcome, 'merged' | 'closed'> | null, s: Pick<Status, 'status' | 'result' | 'reason'> | null, strict = false) {
+function ended(job: Job, outcome: Exclude<Outcome, 'merged'> | null, s: Pick<Status, 'status' | 'result' | 'reason'> | null, strict = false) {
   if (job.outcome) return;
   const reason = reasonOf(job, outcome, s);
   const at = new Date().toISOString();
@@ -505,7 +507,7 @@ function hostRoom(poll: Poll, role: Role) {
 // The runtimes whose worktree git adds; Orca places its own by its settings.
 const BESIDE_CLONE = ['plain', 'terminal'];
 // The runtimes that start Claude Code with the worker settings, and so take --plugins.
-const PLUGINS = ['plain', 'terminal'];
+const PLUGINS = ['plain', 'terminal', 'orca'];
 // The --plugins option of runtime for the user config's workers.plugins; none where it is empty or the runtime takes none.
 const pluginArgs = (runtime: string, { plugins }: { plugins: string[] }) => (plugins.length && PLUGINS.includes(runtime) ? ['--plugins', JSON.stringify(plugins)] : []);
 
@@ -864,7 +866,7 @@ function fixRed(repo: string, base: string, oid: string, clone: () => string, bu
     const limit = scopeHeld(poll, repo, false);
     if (limit) return hold(`${red}, the fix waits: ${limit}`);
     try {
-      const job = startWorker(clone(), redBrief({ repo, base, oid, branch, issue: n, workflow: WORKFLOW }), { repo, branch, red: oid, issue: n }, base, room, poll);
+      const job = startWorker(clone(), redBrief({ repo, base, oid, branch, issue: n, workflow: WORKFLOW, ownerAsk: poll.cfg.ownerAsk ?? 'strict' }), { repo, branch, red: oid, issue: n }, base, room, poll);
       poll.running.add(live(job));
       mark.fixed = true;
       note(poll, at, `${red}, fix worker ${job.job} started on ${branch}, owner issue #${n}`);
@@ -1048,7 +1050,7 @@ function countJob(job: Job, jobs: Job[]) {
 // pull request whose branch has a worktree on this machine, by key(repo, n), when a process was last seen in it, or since when the
 // worktree is known (staleSession's seen); polled: when the last poll of the watcher before this start ended, from watcher.json (unwatched).
 type Memory = { open?: Map<string, number>; scoped: Map<string, { repo: string; mine: Pick<Pr, 'number' | 'labels'>[]; heads: string[]; limits: Limits }>; seen: Map<string, string>; green: Map<string, Green>; labelled: Set<string>; alerted: Map<string, number>; issuesRead: Map<string, number>; asked?: boolean; discovered: Map<string, { at: number; listed: Listed[] }>; unanswered: Map<string, { state: string; reason: string }>; readyLabelled: Set<string>; labelers: Map<string, { updatedAt: string; login: string | null }>; red: Map<string, { oid: string; checked?: true; issue?: number; body?: string; fixed?: true; adopted?: number; contains?: Map<string, boolean> }>; empty: Set<string>; reviewsAsked: Map<string, string>; prFiles: Map<string, { head: string; files: string[] }>; trees?: Map<string, { head: string; files: string[] }>; readyWaits: Map<string, boolean>; refused: Set<Host>; sessionSeen: Map<string, number>; noResult?: Map<Host, { ends: number; until: number }>; clock?: { wall: number; mono: number }; polled?: number; watching?: number; cleaned?: number; self?: string; machine: { incident: Incident | null } };
-const LABELS = [[SESSION, 'A session works on this pull request'], [NEEDS_OWNER, 'Waits for the owner'], [FROM_BACKLOG, 'A backlog run proposes it; nothing changed. The owner acts on it or closes it.']] as const;
+const LABELS = [[SESSION, 'A session works on this pull request'], [NEEDS_OWNER, 'Waits for the owner'], [FROM_BACKLOG, "A backlog run's plan: nothing changed. The owner accepts its items or closes it."], [PLAN_ACCEPTED, 'The owner accepts the plan: its accepted items are filed as issues.']] as const;
 // GitHub reads the first of these that exists.
 const CODEOWNERS = ['.github/CODEOWNERS', 'CODEOWNERS', 'docs/CODEOWNERS'];
 
@@ -1392,6 +1394,10 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
   // The labels exist before the watcher first sets them or a session looks for cl:session; --force makes it a no-op for a label that exists.
   if (!poll.labelled.has(repo.toLowerCase())) {
     for (const [name, description] of LABELS) gh('label', 'create', name, '-R', repo, '--force', '--color', 'ededed', '--description', description);
+    // The label of an accepted plan item that is no ready spec, without --force, so an owner's color and description stay.
+    try { gh('label', 'create', PLAN, '-R', repo, '--color', 'ededed', '--description', 'CedarLoom may read and plan the issue and ask on it; it does not start work.'); } catch (e) {
+      if (!/already exists/.test(String((e as { stderr?: string }).stderr ?? ''))) throw e;
+    }
     poll.labelled.add(repo.toLowerCase());
   }
   const writes = writers(repo, (_cmd, args) => ghRun(args));
@@ -1639,6 +1645,9 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
   else if (labelled || queued.length) {
     try { pollIssues(repo, clone, base, defaultHead?.oid, prs, cfg, writes, poll, queued, labelled); } catch (e) { note(poll, `${repo} ready issues`, message(e), 'error'); }
   } else if (configRead && !cfg.readyIssues.enabled) poll.readyWaits.delete(repo.toLowerCase());
+  // Accepted plans, with the ready issues' read.
+  if (issuesDue && paused) note(poll, `${repo} plans`, `held: ${PAUSED}`);
+  else if (issuesDue) try { pollPlans(repo, cfg); } catch (e) { note(poll, `${repo} plans`, message(e), 'error'); }
   // Scheduled runs, on each poll that read the config.
   if (configRead) {
     try { pollSchedules(repo, clone, base, defaultHead?.oid, history, cfg, poll); } catch (e) { note(poll, `${repo} scheduled runs`, message(e), 'error'); }
@@ -1647,6 +1656,18 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
   // Failed scheduled and deploy runs on the default branch, every 10 minutes, with alerts on or off and in a paused repository too.
   if (alertsDue) try { pollWorkflows(repo, base, poll); } catch (e) { note(poll, `${repo} workflow runs`, message(e), 'error'); }
   if (cfg.alerts && alertsDue) pollAlerts(repo, clone, base, prs, cfg.models.build, poll, paused);
+}
+
+// Each open plan of repo with the owner's PLAN_ACCEPTED label (plan.mts acceptPlan): its accepted items filed as issues, labelled
+// readyIssues.label where readyIssues is on and the item passes the ready check, else cl:plan; then the plan closes. Each is logged.
+function pollPlans(repo: string, cfg: Config) {
+  for (const n of acceptedPlans(repo, ghRun)) {
+    try {
+      const r = acceptPlan({ repo, n, gh: ghRun, readyLabel: cfg.readyIssues.enabled ? cfg.readyIssues.label : null, trustedAuthors: cfg.trustedAuthors });
+      if ('refused' in r) { log(`${repo}#${n}: plan not run, told on the plan: ${r.refused}`, 'warn'); continue; }
+      log(`${repo}#${n}: plan accepted: ${r.filed.length ? `filed ${r.filed.map((f) => `item ${f.n} as #${f.issue}`).join(', ')}` : 'no item accepted'}${r.dropped.length ? `; dropped ${r.dropped.join(', ')}` : ''}`);
+    } catch (e) { log(`${repo}#${n}: plan not run: ${message(e)}`, 'error'); }
+  }
 }
 
 // The closed event of pull request n of repo (tasks.mts closing): its times, the Actions runs of its commits on its branch, its texts and
@@ -1953,7 +1974,8 @@ function pollSchedules(repo: string, clone: () => string, base: string, head: st
     // First seen on, the head is the default branch's; while off, none.
     const keep: Kept = { last: kept({ on, last: was.last, at: r.time.at, now }), slot: was.slot, head: on ? was.head ?? head : undefined, ended: was.ended };
     if (JSON.stringify(keep) !== JSON.stringify(was)) save(k, keep);
-    // A backlog run's own issues count as no change: changes count from its last run's report, else (no report) from its last start.
+    // A backlog run's own writes count as no change: changes count from its last run's write to its plan issue, else (no plan
+    // written) from its last start; the owner's ticks and edits on a plan count as none either (issueChange).
     const since = was.ended ?? was.last ?? 0;
     const fired = on ? trigger({ run, r, last: was.last, used: was.slot, merges: mergesSince(history, keep.head), issues: () => issueChanged(repo, since, poll.self ?? ''), now }) : null;
     if (!fired) continue;
@@ -2072,34 +2094,38 @@ function endAnalysis(job: Job, s: Status, cfg: Config, memory: Memory): string {
 }
 
 // The end of a scheduled run: a done one's summary goes to the owner as one issue labelled needs-owner, or as a comment on the open issue
-// an earlier run filed. Any other end, and a filing that fails, files nothing; the run runs again on its next trigger. at: GitHub's time
-// of the filing, as its call returns it; the label added after a comment changes only the report, which the change read leaves out.
-function endRun(job: Job & { schedule: Run }, s: Status): { filed: string; at?: string } {
+// an earlier run filed; a run without a report (REPORTS) logs its summary's first line. Any other end, and a filing that fails, files
+// nothing; the run runs again on its next trigger.
+function endRun(job: Job & { schedule: Run }, s: Status): string {
   const summary = s.result?.summary;
   const reason = s.result?.reason || s.reason;
-  if (job.stopped || s.status !== 'done' || !summary) return { filed: `no report filed${reason ? `: ${reason}` : ''}` };
+  if (job.stopped || s.status !== 'done' || !summary) return `no report filed${reason ? `: ${reason}` : ''}`;
+  if (!REPORTS[job.schedule]) return `done, its plan issue is its report: ${summary.split('\n')[0]!.slice(0, 300)}`;
   try {
     const title = runTitle(job.schedule);
     const body = agentPost(runReport(job.schedule, summary));
     // Search drops punctuation, so the exact title is picked out here.
     const open = (JSON.parse(gh('issue', 'list', '-R', job.repo, '--state', 'open', '--search', `in:title "${title}" author:@me`, '--json', 'number,title', '--limit', '100')) as { number: number; title: string }[]).find((i) => i.title === title);
     if (open) {
-      const at = ghRun(['api', '-X', 'POST', `repos/${job.repo}/issues/${open.number}/comments`, '--input', '-', '--jq', '.updated_at'], JSON.stringify({ body })).trim();
+      ghRun(['issue', 'comment', String(open.number), '-R', job.repo, '--body-file', '-'], body);
       label(job.repo, open.number);
-      return { filed: `report posted on #${open.number}`, at };
+      return `report posted on #${open.number}`;
     }
-    const [url = '', at = ''] = ghRun(['api', '-X', 'POST', `repos/${job.repo}/issues`, '--input', '-', '--jq', '.html_url, .updated_at'], JSON.stringify({ title, body, labels: [NEEDS_OWNER] })).trim().split('\n');
-    return { filed: `report filed as ${url}`, at };
-  } catch (e) { return { filed: `report not filed: ${message(e)}` }; }
+    return `report filed as ${ghRun(['issue', 'create', '-R', job.repo, '--title', title, '--label', NEEDS_OWNER, '--body-file', '-'], body).trim()}`;
+  } catch (e) { return `report not filed: ${message(e)}`; }
 }
 
-// Records in schedules.json GitHub's time at of repo's run report, after the run's own issues (pollSchedules). GitHub's clock, not the
-// machine's, so a skewed machine clock neither counts the run's own issues nor misses later ones.
-function runEnded(repo: string, run: Run, at: string) {
-  const k = `${repo.toLowerCase()} ${run}`;
+// Records in schedules.json GitHub's time of a backlog run's last write to its plan issue (plan.mts): the newest plan of self labelled
+// FROM_BACKLOG, when GitHub updated it after the run started (pollSchedules). GitHub's clock, not the machine's, so a skewed machine
+// clock neither counts the run's own writes nor misses later changes. A run that wrote no plan records nothing: changes count from
+// its start.
+function planEnded(repo: string, started: string, self: string) {
+  const at = gh('api', `repos/${repo}/issues?labels=${encodeURIComponent(FROM_BACKLOG)}&creator=${encodeURIComponent(self)}&state=all&sort=updated&direction=desc&per_page=1`, '--jq', `.[0] // empty | select(.title | startswith(${JSON.stringify(PLAN_TITLE)})) | .updated_at`).trim();
+  if (!at || Number.isNaN(Date.parse(at)) || Date.parse(at) < Date.parse(started)) return;
+  const k = `${repo.toLowerCase()} backlog`;
   const all = readJson<Record<string, unknown>>(SCHEDULES, {});
   const s = all[k] !== null && typeof all[k] === 'object' ? all[k] as Record<string, unknown> : {};
-  try { writeJson(SCHEDULES, { ...all, [k]: { ...s, ended: at } }); } catch (e) { log(`schedules.json not written: ${message(e)}`, 'error'); }
+  writeJson(SCHEDULES, { ...all, [k]: { ...s, ended: at } });
 }
 
 // A leftover run as leftover.json records it: its kind, the model whose bench run it is, its process (pid and start time, as plain.mts
@@ -2265,6 +2291,26 @@ function settle(job: Job, why?: string, detail: string | null = null, self?: str
   dropLabel(job.repo, job.issue, SESSION);
   dropLabel(job.repo, job.issue, job.ready);
   if (why !== undefined) toOwner(job.repo, job.issue, job.stopped ? null : why, job.ready, job.queued === true, detail, self === undefined || job.queued ? undefined : { self, since: job.started });
+}
+
+// At ownerAsk bypass, the issue of a build worker that reports every done check passing at sha (a full commit id) closes as completed,
+// with the commit in its close comment, when sha is on the default branch, the issue is unfinished, not queued by the owner and its
+// body's author trusted. The
+// close's log line, or null, and nothing changed, where the issue goes to the owner. No done check runs here: a reopen undoes it.
+function closeDone(job: Job, sha: string): string | null {
+  if (job.issue === undefined || job.ready === undefined || job.queued) return null;
+  const found = repoConfig(job.repo);
+  if (found?.cfg.ownerAsk !== 'bypass' || !unfinished(job.repo, job.issue)) return null;
+  const item = JSON.parse(gh('api', `repos/${job.repo}/issues/${job.issue}`)) as Item;
+  if (!trusts({ trustedAuthors: found.cfg.trustedAuthors }, writers(job.repo, (_cmd, args) => ghRun(args)))(item)) return null;
+  // The default branch holds sha when it is ahead of sha or the same commit; a commit GitHub cannot find goes to the owner.
+  let status = '';
+  try { status = gh('api', `repos/${job.repo}/compare/${sha}...${found.base}`, '--jq', '.status').trim(); } catch { return null; }
+  if (status !== 'ahead' && status !== 'identical') return null;
+  dropLabel(job.repo, job.issue, SESSION);
+  dropLabel(job.repo, job.issue, job.ready);
+  ghRun(['issue', 'close', String(job.issue), '-R', job.repo, '--reason', 'completed', '--comment', agentPost(`${BYPASS} closing the issue instead of asking: its CedarLoom worker reports that every done check already passes on \`${found.base}\` at ${sha}, so it built nothing. If one does not, reopen the issue.`)]);
+  return `closed as completed at ${sha.slice(0, 7)} by ownerAsk bypass`;
 }
 
 // The heading of the comment with which the watcher retries a build worker's issue once (ownerAsk above strict), and the words
@@ -2839,8 +2885,10 @@ export function cycle(memory: Memory) {
         ended(job, s.status === 'done' && !job.stopped && !s.result?.question ? null : outcomeOf(job, end), end);
         job.handled = true;
         writeJson(JOBS, jobs);
-        const { filed, at: reported } = job.schedule === 'analyze' ? { filed: endAnalysis(job, s, cfg, memory), at: undefined } : endRun(job as Job & { schedule: Run }, s);
-        if (job.schedule === 'backlog' && reported) runEnded(job.repo, job.schedule, reported);
+        const filed = job.schedule === 'analyze' ? endAnalysis(job, s, cfg, memory) : endRun(job as Job & { schedule: Run }, s);
+        if (job.schedule === 'backlog' && s.status === 'done' && !job.stopped) {
+          try { planEnded(job.repo, job.started, memory.self ||= gh('api', 'user', '--jq', '.login').trim()); } catch (e) { log(`${job.repo}: backlog run ${job.job}: its plan's time not read, changes count from its start: ${message(e)}`, 'warn'); }
+        }
         log(`${job.repo}: ${what} ${job.job} ${s.status}${job.stopped ? ', stopped by cedarloom stop' : job.outOfTime ? `, stopped after ${limitOf(job)}` : ''}: ${filed}`);
         continue;
       }
@@ -2864,6 +2912,18 @@ export function cycle(memory: Memory) {
       // without one its issue goes to the owner (settle), with its question or reason.
       if (job.pr === undefined && !job.alerts && !job.red && !prOf(job) && !openAfter5xx(job, s)) {
         const question = s.result?.question || (s.status === 'needs-you' ? s.reason || null : null);
+        // A worker that found every done check passing on the default branch: at bypass its issue closes (closeDone), else it goes to
+        // the owner with the commit.
+        const done = question || job.stopped || job.outOfTime || job.refused || s.status !== 'done' ? undefined : s.result?.done;
+        if (typeof done === 'string') {
+          const sha = /^[0-9a-f]{40}$/.test(done) ? done : null;
+          const closed = sha === null ? null : closeDone(job, sha);
+          if (closed === null) settle(job, `The CedarLoom worker for this issue reports every done check already passing on the default branch${sha ? ` at ${sha}` : ', at a commit it did not name in full,'} and built nothing`);
+          job.handled = true;
+          ended(job, closed === null ? 'question' : 'closed', s);
+          log(`${job.repo} ${job.branch}: worker ${job.job} reports its issue done: ${closed ?? `to the owner, labelled ${NEEDS_OWNER}`}`);
+          continue;
+        }
         // A run that failed outside its work (no result file, a stall, a GitHub 5xx): above strict, one retry from its pushed branch.
         const failure = question || job.stopped || job.closed || job.refused || dropped.has(job) ? null
           : s.status === 'failed' && s.result === null && !job.outOfTime ? 'ended without a result file'
@@ -2916,7 +2976,7 @@ export function cycle(memory: Memory) {
       }
       // needs-you is a question too, posted once while the worker waits (asked); its end still gets handled, with the question of
       // its result. `stop` is the owner's: no comment on its pull request.
-      const { question, ended: end } = workerEnd(s, !!job.stopped);
+      const { question, taken, ended: end } = workerEnd(s, !!job.stopped, () => askOf(job.repo));
       // A worker that ended leaves its pull request to the watcher. cl:session goes first, so a failed removal posts no question twice;
       // a call that fails holds the pull request this poll (running, in the catch) and is tried again next poll.
       // A follow-up that crashed within QUICK_MINUTES costs no try (decide): it may have ended right after the last poll. Posted before
@@ -2928,6 +2988,7 @@ export function cycle(memory: Memory) {
         settle(job);
       }
       if (quick) comment(job.repo, job.pr, NO_TRY);
+      if (taken) comment(job.repo, job.pr, defaultComment(taken.text, taken.ask));
       if (question) {
         // The question first, then the label: replies (watch.mts) reads that order back as the label's reason.
         comment(job.repo, job.pr, questionComment(question));
@@ -2937,7 +2998,7 @@ export function cycle(memory: Memory) {
         job.handled = true;
         ended(job, outcomeOf(job, s), s);
       } else job.asked = true;
-      log(`${job.repo}#${job.pr}: worker ${job.job} ${job.stopped ? 'stopped by cedarloom stop' : s.status}${question ? `, question posted, labelled ${NEEDS_OWNER}` : !job.stopped && s.reason ? `: ${s.reason}` : ''}${end ? `, ${SESSION} off` : ''}${quick ? ', counts no try' : ''}`);
+      log(`${job.repo}#${job.pr}: worker ${job.job} ${job.stopped ? 'stopped by cedarloom stop' : s.status}${question ? `, question posted, labelled ${NEEDS_OWNER}` : taken ? `, its default posted by ownerAsk ${taken.ask}` : !job.stopped && s.reason ? `: ${s.reason}` : ''}${end ? `, ${SESSION} off` : ''}${quick ? ', counts no try' : ''}`);
     } catch (e) {
       // A worker whose state cannot be read may still run: no second worker starts beside it. One whose job folder is gone runs nowhere.
       if (!dropped.has(job)) {

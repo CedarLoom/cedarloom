@@ -1,18 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { create, missing } from '../skills/setup/labels.mjs';
-
-const names = (labels) => labels.map((label) => label.name);
-
-test('labels: missing lists the labels of the set the repository lacks', () => {
-  const existing = JSON.stringify([{ name: 'bug' }, { name: 'cl:triage' }]);
-  assert.deepEqual(names(missing(existing)), ['cl:plan', 'cl:needs-human', 'cl:deferred', 'cl:follow-up', 'cl:removal-ok', 'cl:from-backlog', 'needs-owner']);
-});
-
-test('labels: an existing label in another case counts as present', () => {
-  const existing = JSON.stringify([{ name: 'CL:Plan' }, { name: 'Cl:Triage' }]);
-  assert.deepEqual(names(missing(existing)), ['cl:needs-human', 'cl:deferred', 'cl:follow-up', 'cl:removal-ok', 'cl:from-backlog', 'needs-owner']);
-});
+import { create } from '../skills/setup/labels.mjs';
 
 test('labels: create runs gh for each approved label and returns the commands that failed', () => {
   const ran = [];

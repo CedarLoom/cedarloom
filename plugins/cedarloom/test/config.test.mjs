@@ -542,11 +542,16 @@ test('config: ownerAsk only tightens: the watch entry sets it, else its owner, e
   assert.throws(() => ask({ watch: { repos: { 'owner/repo': { ownerAsk: 'autonomous' } } } }), /watch\.repos\["owner\/repo"\]\.ownerAsk: must be one of strict, balanced, auto/);
 });
 
-test('config: ownerAsk bypass only global: the user config\'s top level sets it for every repository, any other place refuses it', () => {
+test('config: ownerAsk bypass only global: the user config\'s top level sets it for every repository, any other place refuses it; config facts name the level', () => {
   const resolved = (user, project, repo = 'owner/repo') => resolveConfig({ ...setup({ user, project }), ...(repo ? { repo } : {}) });
   const on = resolved({ ownerAsk: 'bypass', watch: { repos: { 'owner/repo': { ownerAsk: 'strict' } } } }, { ownerAsk: 'strict' });
   assert.deepEqual([on.ownerAsk, on.sources.ownerAsk], ['bypass', 'user']);
   assert.equal(resolved({ ownerAsk: 'bypass' }, undefined, null).ownerAsk, 'bypass');
+  // A worker's brief names the resolved level, strict without one.
+  const facts = (config) => configFacts(config, 'claude', { state: 'off', why: 'not read in this test' });
+  assert.match(facts(on), /^- ownerAsk: bypass: /m);
+  assert.match(facts(resolved({ watch: { repos: { 'owner/repo': { ownerAsk: 'auto' } } } })), /^- ownerAsk: auto: /m);
+  assert.match(facts(resolved(undefined, undefined, null)), /^- ownerAsk: strict: /m);
   assert.throws(() => resolved({ ownerAsk: 'balanced' }), /ownerAsk: the user config takes only "bypass" here/);
   assert.throws(() => resolved({ watch: { repos: { 'owner/repo': { ownerAsk: 'bypass' } } } }), /watch\.repos\["owner\/repo"\]\.ownerAsk: "bypass" is set only as the user config's top-level ownerAsk/);
   assert.throws(() => resolved({ watch: { owners: { owner: { ownerAsk: 'bypass' } } } }), /watch\.owners\["owner"\]\.ownerAsk: "bypass" is set only/);
