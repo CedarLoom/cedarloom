@@ -2,7 +2,7 @@
 // detached git worktree, with no app of its own.
 // The other providers share its result file parser; the terminal provider (terminal.mts) also shares its worktree setup, brief and
 // cleanup, exported here.
-// Usage: node plain.mts start --repo <path> --branch <name> [--base <name>] --brief-file <path> --agent <agent> --permission-mode <mode> [--model <model>] [--effort <level>] [--plugins <JSON list>] [--worktrees-beside-clone] | status <job> | stop <job> | cleanup <job>
+// Usage: node plain.mts start --repo <path> --branch <name> [--base <name>] [--merge <commit>] --brief-file <path> --agent <agent> --permission-mode <mode> [--model <model>] [--effort <level>] [--plugins <JSON list>] [--worktrees-beside-clone] | status <job> | stop <job> | cleanup <job>
 // | continue <job> --agent <agent> --permission-mode <mode> [--model <model>] [--effort <level>] [--plugins <JSON list>] [--brief-file <path>]
 // (run <output file> <cli> <worker>: the job's own process, which start launches)
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
@@ -61,6 +61,26 @@ export const composeProject = (repo: string, job: string) => `${basename(repo).t
 
 // A worker shares the repository's git config: no hook, fsmonitor, replace ref or lazy fetch it configured runs here.
 export const git = (dir: string, ...args: string[]) => hookFreeGit(dir)(...args).trim();
+
+// A full commit id, as --merge takes it.
+const COMMIT = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
+// Checks a start's --merge value: none, or a full commit id.
+export function mergeArg(commit: string | undefined) {
+  if (commit !== undefined && !COMMIT.test(commit)) throw new Error('usage: --merge must be a full commit id');
+}
+
+// Merges commit, which the repository holds, into the worktree and stops before the merge commit: the worktree is mid-merge, with
+// the conflicts left for the worker. A merge that fails other than at its conflicts throws, and so does one that leaves no merge in
+// progress, as for a head that already holds commit.
+export function mergeInto(worktree: string, commit: string) {
+  const merging = () => { try { return git(worktree, 'rev-parse', '--verify', '--quiet', 'MERGE_HEAD') === commit; } catch { return false; } };
+  try { git(worktree, 'merge', '--quiet', '--no-commit', '--no-ff', commit); } catch (e) {
+    // Exit 1 with MERGE_HEAD written: the merge stopped at its conflicts.
+    if ((e as { status?: number }).status === 1 && merging()) return;
+    throw e;
+  }
+  if (!merging()) throw new Error(`merging ${commit} left no merge in progress: the head already holds it`);
+}
 
 // The start time of pid, or null when no such process runs: a pid the system gave to another process after a restart has another start time.
 // Linux: ticks since boot from /proc, which a clock step does not move. Elsewhere: the time ps reports.
@@ -200,19 +220,21 @@ export function workerSettings(worktree: string, plugins: string[]) {
 export type Started = { job: string; dir: string; worktree: string; repo: string; branch: string; worker: Worker; brief: string; values: Record<string, string | undefined> };
 
 // A provider's start: checks the arguments, fetches the branch or its base, adds the job's detached worktree in a new folder under
-// root, or with --worktrees-beside-clone at <repo>.worktrees/<job> beside a new job folder under root, adds excluded (paths in the
-// worktree) to the repository's info/exclude, refuses a Codex worker that could run hooks unreviewed, then runs launch, which starts
-// the worker and writes job.json. A launch that throws takes the worktree and the job folder with it, unless its error sets keepJob.
+// root, or with --worktrees-beside-clone at <repo>.worktrees/<job> beside a new job folder under root, with --merge merges that
+// commit in (mergeInto), adds excluded (paths in the worktree) to the repository's info/exclude, refuses a Codex worker that could run
+// hooks unreviewed, then runs launch, which starts the worker and writes job.json. A launch that throws takes the worktree and the job
+// folder with it, unless its error sets keepJob.
 // options: the provider's own string options.
 export function startJob(argv: string[], root: string, excluded: string[], launch: (s: Started) => void, options: string[] = []) {
-  const strings = Object.fromEntries(['repo', 'branch', 'base', 'brief-file', 'agent', 'permission-mode', 'model', 'effort', ...options].map((o) => [o, { type: 'string' as const }]));
+  const strings = Object.fromEntries(['repo', 'branch', 'base', 'merge', 'brief-file', 'agent', 'permission-mode', 'model', 'effort', ...options].map((o) => [o, { type: 'string' as const }]));
   const { values: parsed } = parseArgs({ args: argv, options: { ...strings, 'worktrees-beside-clone': { type: 'boolean' } }, strict: true });
   const { 'worktrees-beside-clone': beside, ...rest } = parsed;
   const values = rest as Record<string, string | undefined>;
-  const { repo, branch, base, 'brief-file': briefFile } = values;
+  const { repo, branch, base, merge, 'brief-file': briefFile } = values;
   if (!repo || !isAbsolute(repo)) throw new Error('usage: --repo must be an absolute path');
   if (!branch || !briefFile) throw new Error('usage: --branch and --brief-file are required');
   if (values['permission-mode'] === undefined) throw new Error('usage: --permission-mode is required');
+  mergeArg(merge);
   const worker = workerOf(values);
   // check-ref-format refuses a name that starts with "-", so no name below becomes an option.
   for (const name of [branch, base]) if (name !== undefined) git(repo, 'check-ref-format', '--branch', name);
@@ -230,6 +252,7 @@ export function startJob(argv: string[], root: string, excluded: string[], launc
   git(repo, 'worktree', 'add', '--quiet', '--detach', worktree, `refs/remotes/origin/${from}`);
   try {
     mkdirSync(dir, { recursive: true, mode: 0o700 });
+    if (merge !== undefined) mergeInto(worktree, merge);
     // Keeps the provider's files out of the worker's commits; info/exclude is shared by every worktree of the repository.
     const exclude = resolve(worktree, git(worktree, 'rev-parse', '--git-path', 'info/exclude'));
     let text = '';
@@ -566,7 +589,8 @@ const usedBy = (used: Layered[], image: Layered) => used.some((c) => (image.laye
 // after 20 seconds; each engine call takes at most 10. shortcut: a container with many images can run the cleanup past the watcher's
 // 120-second provider timeout after a slow discovery; bound the image removals when an engine shows it. shared: the watcher's daily
 // cleanup, with the image repositories of the clones it watches (devcontainer.mts imageRepository) and the engines its config names.
-export function removeContainers(found: Containers, shared?: { watched: Set<string>; engines: string[] }) {
+// only: the shared image repositories it may touch, every one when not given (a test of a real engine, which must leave the others).
+export function removeContainers(found: Containers, shared?: { watched: Set<string>; engines: string[] }, only?: Set<string>) {
   const stopped: string[] = [], removed: string[] = [], images: string[] = [], volumes: string[] = [], kept = [...found.kept];
   const end = Date.now() + 20_000;
   // Each engine's image names, read before its first removal until a read succeeds, without those removed since.
@@ -612,6 +636,7 @@ export function removeContainers(found: Containers, shared?: { watched: Set<stri
       // <repository>:<key>, or <repository>/<service>:<key> for a Compose config: the newest image of a repository names the key whose
       // images stay, one per service of a Compose config.
       const image = ref.replace(/^localhost\//, ''), repository = image.split(/[/:]/)[0] as string, key = image.slice(image.lastIndexOf(':') + 1);
+      if (only && !only.has(repository)) continue;
       remaining.push(repository);
       if (!newest.has(repository) && !unwatched(repository)) newest.set(repository, key);
       if (newest.get(repository) === key) continue;
@@ -626,7 +651,7 @@ export function removeContainers(found: Containers, shared?: { watched: Set<stri
     }
     for (const volume of names.filter((v) => v.startsWith(IMAGE_PREFIX) && v.endsWith(PACKAGES_SUFFIX))) {
       const repository = volume.slice(0, -PACKAGES_SUFFIX.length);
-      if (remaining.includes(repository) && !unwatched(repository)) continue;
+      if ((only && !only.has(repository)) || (remaining.includes(repository) && !unwatched(repository))) continue;
       if (Date.now() > end) { kept.push(`${name} volume ${volume} not removed: no time left`); continue; }
       try {
         if (engine(file, ['ps', '-a', '-q', '--filter', `volume=${volume}`]).trim()) continue;

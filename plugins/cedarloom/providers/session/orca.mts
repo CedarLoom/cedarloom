@@ -1,5 +1,5 @@
 // The Orca session provider for CedarLoom (docs/providers/orca.md): runs one Claude Code, Codex or Antigravity worker per job in a worktree that Orca creates, as a terminal agent.
-// Usage: node orca.mts start --repo <path> --branch <name> [--base <name>] --brief-file <path> --agent <agent> [--permission-mode <mode>] [--model <model>] [--effort <level>] [--plugins <JSON list>] | status <job> | nudge <job> | stop <job> | cleanup <job>
+// Usage: node orca.mts start --repo <path> --branch <name> [--base <name>] [--merge <commit>] --brief-file <path> --agent <agent> [--permission-mode <mode>] [--model <model>] [--effort <level>] [--plugins <JSON list>] | status <job> | nudge <job> | stop <job> | cleanup <job>
 // | continue <job> --agent <agent> [--permission-mode <mode>] [--model <model>] [--effort <level>] [--plugins <JSON list>] [--brief-file <path>]
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
@@ -7,7 +7,7 @@ import { appendFileSync, closeSync, constants, existsSync, fstatSync, lstatSync,
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { agent, workerOf, type Worker } from '../agent/contract.mts';
-import { continuedBrief, git, jobContainers, NUDGE, pluginsOf, program, readBrief, readResult, removeContainers, RESULT, stateDir, workerEnv, workerSettings, type Result } from './plain.mts';
+import { continuedBrief, git, jobContainers, mergeArg, mergeInto, NUDGE, pluginsOf, program, readBrief, readResult, removeContainers, RESULT, stateDir, workerEnv, workerSettings, type Result } from './plain.mts';
 
 // nudged: nudge sent the worker its one nudge.
 type Job = { job: string; repo: string; worktreeId: string; worktree: string; paneKey: string; branch: string; stopped: boolean; nudged?: boolean };
@@ -174,10 +174,11 @@ const WORKER_OPTIONS = ['agent', 'permission-mode', 'model', 'effort', 'plugins'
 const strings = (names: string[]) => Object.fromEntries(names.map((o) => [o, { type: 'string' as const }]));
 
 function start(argv: string[]) {
-  const { values } = parseArgs({ args: argv, options: strings(['repo', 'branch', 'base', ...WORKER_OPTIONS]), strict: true });
-  const { repo, branch, base, 'brief-file': briefFile } = values;
+  const { values } = parseArgs({ args: argv, options: strings(['repo', 'branch', 'base', 'merge', ...WORKER_OPTIONS]), strict: true });
+  const { repo, branch, base, merge, 'brief-file': briefFile } = values;
   if (!repo || !isAbsolute(repo)) throw new Error('usage: --repo must be an absolute path');
   if (!branch || !briefFile) throw new Error('usage: --branch and --brief-file are required');
+  mergeArg(merge);
   const worker = workerFrom(values);
   const plugins = pluginsOf(values['plugins']);
   // check-ref-format refuses a name that starts with "-", so no name below becomes an option.
@@ -190,8 +191,8 @@ function start(argv: string[]) {
   if (git(repo, 'config', '--get-all', 'remote.origin.url').split('\n').some((url) => HELPER.test(url))) throw new Error('remote.origin.url names a remote helper, which git runs as a command');
   // The explicit refspec updates the remote-tracking ref whatever fetch refspec the clone has, and never takes a tag of that name.
   git(repo, 'fetch', '--quiet', 'origin', `+refs/heads/${from}:refs/remotes/origin/${from}`);
-  // Read from the branch's commit, before Orca makes a worktree.
-  if (worker.agent === 'codex') agent(worker.agent).refuseBranchHooks({ commit: `refs/remotes/origin/${from}`, lsTree: (tree) => git(repo, 'ls-tree', '-z', tree) }, dirname(git(repo, 'rev-parse', '--path-format=absolute', '--git-common-dir')));
+  // Read from the branch's commit, and the one --merge merges in, before Orca makes a worktree.
+  if (worker.agent === 'codex') for (const commit of [`refs/remotes/origin/${from}`, ...(merge === undefined ? [] : [merge])]) agent(worker.agent).refuseBranchHooks({ commit, lsTree: (tree) => git(repo, 'ls-tree', '-z', tree) }, dirname(git(repo, 'rev-parse', '--path-format=absolute', '--git-common-dir')));
   // Orca works in a repository it knows: one it does not know is added first.
   try {
     orca('repo', 'show', `--repo=path:${repo}`);
@@ -215,6 +216,7 @@ function start(argv: string[]) {
     const record: Job = { job, repo, worktreeId: created.worktree.id, worktree: created.worktree.path, paneKey: '', branch, stopped: false };
     // Recorded before the launch, so a worktree whose removal fails keeps a job that stop and cleanup reach.
     writeJob(record);
+    if (merge !== undefined) mergeInto(record.worktree, merge);
     if (worker.agent === 'claude') writeSettings(record.worktree, plugins);
     launch(record, worker, brief);
   } catch (e) {

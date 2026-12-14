@@ -1,7 +1,7 @@
 // The terminal session provider (docs/providers/session.md#the-terminal-provider): runs one interactive worker (`claude`, `codex` or `agy`) per
 // job in a new window of the user's terminal app, in a detached git worktree set up as the plain provider does, so the user can watch
 // and answer it.
-// Usage: node terminal.mts start --repo <path> --branch <name> [--base <name>] --brief-file <path> --agent <agent> --permission-mode <mode>
+// Usage: node terminal.mts start --repo <path> --branch <name> [--base <name>] [--merge <commit>] --brief-file <path> --agent <agent> --permission-mode <mode>
 //   [--model <model>] [--effort <level>] [--terminal-command <JSON argv>] [--plugins <JSON list>] [--worktrees-beside-clone] | status <job> | stop <job> | cleanup <job>;
 //   `record <job folder> <pid>` is the launch script's own call.
 import { spawn } from 'node:child_process';

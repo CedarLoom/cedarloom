@@ -10,9 +10,9 @@ import { composeProject, jobContainers, program, removeContainers } from '../pro
 import { initRepo } from './git-repo.mjs';
 
 // The shared dev container image, package cache volume and cleanup against a real engine and the dev container CLI: CI's
-// devcontainer.yml runs it on Docker Engine. It builds, starts and removes images, containers and volumes of that engine, so it runs
-// only when asked, and alone: the plugin test env puts stub engines on PATH and moves the config and temp folders Podman finds its
-// machine by.
+// devcontainer.yml runs it on Docker Engine. It builds, starts and removes images, containers and volumes of that engine, its own
+// alone: names unique to the run, and each cleanup scoped to the fixture's repository. It runs only when asked, and alone: the plugin
+// test env puts stub engines on PATH and moves the config and temp folders Podman finds its machine by.
 const ENGINE = process.env.CEDARLOOM_ENGINE_TEST;
 const skip = ENGINE ? false : 'run it alone against an engine: CEDARLOOM_ENGINE_TEST=docker (or podman) node --test plugins/cedarloom/test/devcontainer-engine.test.mjs';
 const BASE = 'FROM docker.io/library/alpine:3.21\n';
@@ -25,10 +25,15 @@ const images = () => sh('images', '--format', '{{.Repository}}:{{.Tag}}').split(
 const shared = (repository) => images().filter((r) => r.startsWith(`${repository}:`) || r.startsWith(`${repository}/`)).sort();
 const volumes = () => sh('volume', 'ls', '--format', '{{.Name}}').split('\n');
 const hasVolume = (repository) => volumes().includes(`${repository}-packages`);
-// The other shared image repositories of the engine, as watched: the cleanup of a repository no longer watched leaves them. Like every
-// worker's cleanup, it still removes their images that a newer key replaced.
-const others = (repository) => new Set([...images(), ...volumes().map((v) => v.replace(/-packages$/, ''))]
-  .map((r) => r.split(/[/:]/)[0]).filter((r) => r.startsWith('cedarloom-') && r !== repository));
+// What a run must leave: every image, volume and container the engine held before it, and another repository's package cache volume
+// without a shared image, which a cleanup of every repository would remove. check fails on any of them gone.
+function untouched(f) {
+  const decoy = `cedarloom-decoy${f.worktrees[0].id.slice(0, 8)}-0000abcd-packages`;
+  sh('volume', 'create', decoy);
+  const held = () => new Set([...images(), ...volumes(), ...sh('ps', '-a', '-q', '--no-trunc').split('\n')].filter(Boolean));
+  const before = held();
+  return { decoy, check: () => { const now = held(); assert.deepEqual([...before].filter((r) => !now.has(r)), []); } };
+}
 
 // A clone with the files given and linked worktrees named like job ids, as the session providers name them, each with its Compose project.
 function fixture(files) {
@@ -77,6 +82,7 @@ test('devcontainer engine: two worktrees start from one shared image and one pac
   // A user that is not root, so on Linux the dev container CLI builds its -uid image on top of the shared one.
   const f = fixture({ '.devcontainer/devcontainer.json': '{ "build": { "dockerfile": "Dockerfile" } }', '.devcontainer/Dockerfile': `${BASE}RUN adduser -D dev\nUSER dev\n` });
   const [a, b] = f.worktrees;
+  const guard = untouched(f), only = new Set([f.repository]);
   try {
     up(a);
     up(b);
@@ -91,21 +97,23 @@ test('devcontainer engine: two worktrees start from one shared image and one pac
     assert.equal(shared(f.repository).length, 2);
     const newest = shared(f.repository).find((r) => r !== first);
     // a's container still uses the old key's image: on Linux through the -uid image the dev container CLI builds on top of it.
-    assert.deepEqual(removeContainers({ containers: [], kept: [] }, { watched: new Set([f.repository, ...others(f.repository)]), engines: [ENGINE] }).kept, []);
+    assert.deepEqual(removeContainers({ containers: [], kept: [] }, { watched: only, engines: [ENGINE] }, only).kept, []);
     assert.equal(shared(f.repository).length, 2);
-    const out = removeContainers(jobContainers([a.dir], [ENGINE]));
+    const out = removeContainers(jobContainers([a.dir], [ENGINE]), undefined, only);
     assert.deepEqual(out.kept, []);
     assert.equal(out.removed.length, 1);
     assert.deepEqual(shared(f.repository), [newest]);
     assert.ok(hasVolume(f.repository));
 
     // The watcher's daily cleanup of a repository it no longer watches: the image and the volume go with the last container.
-    const last = removeContainers(jobContainers([b.dir], [ENGINE]), { watched: others(f.repository), engines: [ENGINE] });
+    const last = removeContainers(jobContainers([b.dir], [ENGINE]), { watched: new Set(), engines: [ENGINE] }, only);
     assert.deepEqual(last.kept, []);
     assert.deepEqual(shared(f.repository), []);
     assert.ok(!hasVolume(f.repository));
+    guard.check();
   } finally {
     sweep(f);
+    tryRun('volume', 'rm', '-f', guard.decoy);
   }
 });
 
@@ -118,6 +126,7 @@ test('devcontainer engine: two worktrees of a Compose repository start from one 
     '.devcontainer/Dockerfile': BASE,
     '.devcontainer/tool.Dockerfile': `${BASE}RUN touch /tool\n`,
   });
+  const guard = untouched(f), only = new Set([f.repository]);
   try {
     for (const w of f.worktrees) up(w);
     const images = shared(f.repository);
@@ -126,17 +135,19 @@ test('devcontainer engine: two worktrees of a Compose repository start from one 
     sharesVolume(f.worktrees);
 
     // Each worker's cleanup: its containers and the images its Compose project built go; the shared set stays for the next worker.
-    const out = removeContainers(jobContainers(f.worktrees.map((w) => w.dir), [ENGINE]), { watched: new Set([f.repository, ...others(f.repository)]), engines: [ENGINE] });
+    const out = removeContainers(jobContainers(f.worktrees.map((w) => w.dir), [ENGINE]), { watched: only, engines: [ENGINE] }, only);
     assert.deepEqual(out.kept, []);
     assert.equal(out.removed.length, 4);
     assert.deepEqual(shared(f.repository), images);
     assert.ok(hasVolume(f.repository));
 
-    const last = removeContainers({ containers: [], kept: [] }, { watched: others(f.repository), engines: [ENGINE] });
+    const last = removeContainers({ containers: [], kept: [] }, { watched: new Set(), engines: [ENGINE] }, only);
     assert.deepEqual(last.kept, []);
     assert.deepEqual(shared(f.repository), []);
     assert.ok(!hasVolume(f.repository));
+    guard.check();
   } finally {
     sweep(f);
+    tryRun('volume', 'rm', '-f', guard.decoy);
   }
 });
