@@ -61,7 +61,7 @@ esac
 `, { mode: 0o755 });
 process.env.PATH = `${bin}:${process.env.PATH}`;
 
-const { cycle, logAt } = await import('../watcher/cedarloom.mts');
+const { builtCritical, cycle, logAt } = await import('../watcher/cedarloom.mts');
 const memory = () => ({ scoped: new Map(), seen: new Map(), green: new Map(), labelled: new Set(), alerted: new Map(), issuesRead: new Map(), discovered: new Map(), unanswered: new Map(), sessionSeen: new Map(), readyLabelled: new Set(), labelers: new Map(), red: new Map(), empty: new Set(), reviewsAsked: new Map(), prFiles: new Map(), readyWaits: new Map(), refused: new Set(), machine: { incident: null } });
 // An open draft of o/lo by me on branch headRefName, as gh pr list gives it.
 const pr = (number, headRefName) => ({ number, url: `https://github.com/o/lo/pull/${number}`, title: `PR ${number}`, author: { login: 'me' }, headRefName, headRefOid: 'e'.repeat(40), baseRefName: 'main', isDraft: true, isCrossRepository: false, labels: [], mergeable: 'MERGEABLE', mergeStateStatus: 'DRAFT', reviewDecision: '', statusCheckRollup: [], createdAt: '2026-12-01T00:00:00Z', updatedAt: new Date().toISOString() });
@@ -182,4 +182,45 @@ test('watcher ready comment: an issue whose body fails the ready check waits wit
     assert.equal(posts().length, 2);
     assert.ok(posts()[1].includes('```text\ndone: 0 items, not 1 to 4\n```'), posts()[1]);
   } finally { rmSync(join(root, 'issues-hi.json')); rmSync(comments, { force: true }); }
+});
+
+test('watcher critical issue: a ready issue of Risk: critical waits alone while the first build candidate is at its usage limit, and one of another risk takes the one slot on the next candidate', () => {
+  const config = join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json');
+  writeFileSync(config, JSON.stringify({ maxWorkers: 1, session: provider, workerPermissionMode: 'auto', models: { build: [{ agent: 'claude', model: 'opus', effort: 'high' }, { agent: 'antigravity', model: 'gemini-x-high' }] }, readyIssues: { enabled: true }, watch: { repos: { 'o/hi': { path: join(root, 'hi'), priority: 'high' }, 'o/lo': { enabled: false } } } }));
+  writeFileSync(join(dir, 'queue.json'), '[]');
+  writeFileSync(join(dir, 'limits.json'), JSON.stringify({ claude: '2099-12-03T14:00:00.000Z' }));
+  const body = (level) => `**Goal:** A thing works.\n\n**Why:** Risk: ${level} (a test).\n\n**Done when:**\n- It works. Check: \`true\`\n\n**Size:** S\n`;
+  // #2, the older, is critical in Markdown emphasis; #3 is elevated.
+  writeFileSync(join(root, 'issues-hi.json'), `[${issue(2, [], '2026-11-01T00:00:00Z', body('**critical**'))},${issue(3, [], '2026-11-02T00:00:00Z', body('elevated'))}]`);
+  try {
+    const { lines } = run();
+    assert.deepEqual(JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8')).filter((j) => j.ready).map((j) => [j.issue, j.agent]), [[3, 'antigravity']]);
+    assert.ok(lines.some((l) => l.startsWith('o/hi#2: not picked: critical work waits for the first build candidate: no agent starts: claude at its usage limit')), lines.join('\n'));
+  } finally { rmSync(join(root, 'issues-hi.json')); rmSync(join(dir, 'limits.json')); }
+});
+
+test('watcher critical issue: a critical issue starts on the first build candidate that can run in workerPermissionMode', () => {
+  const config = join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json');
+  writeFileSync(config, JSON.stringify({ maxWorkers: 1, session: provider, workerPermissionMode: 'acceptEdits', models: { build: [{ agent: 'antigravity', model: 'gemini-x-high' }, { agent: 'claude', model: 'opus', effort: 'high' }] }, readyIssues: { enabled: true }, watch: { repos: { 'o/hi': { path: join(root, 'hi'), priority: 'high' }, 'o/lo': { enabled: false } } } }));
+  writeFileSync(join(dir, 'queue.json'), '[]');
+  writeFileSync(join(root, 'issues-hi.json'), `[${issue(2, [], '2026-11-01T00:00:00Z', `${SPEC}\nRisk: critical\n`)}]`);
+  try {
+    run();
+    assert.deepEqual(JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8')).filter((j) => j.ready).map((j) => [j.issue, j.agent]), [[2, 'claude']]);
+  } finally { rmSync(join(root, 'issues-hi.json')); }
+});
+
+test('watcher critical issue: follow-ups on a pull request that a critical build worker opened are critical work', () => {
+  const role = (critical) => ({ build: { candidates: [] }, ...(critical ? { critical: true } : {}) });
+  const pr = { number: 7, headRefName: 'feat/2-x' };
+  const job = (o) => ({ repo: 'o/hi', branch: 'feat/2-x', role: role(true), ...o });
+  assert.equal(builtCritical([job({})], 'O/Hi', pr), true);
+  assert.equal(builtCritical([job({ branch: 'other', pr: 7 })], 'o/hi', pr), true);
+  // A closed critical pull request on the same branch, which a retry reuses, makes the next one no critical work.
+  assert.equal(builtCritical([job({ pr: 5 })], 'o/hi', pr), false);
+  assert.equal(builtCritical([job({ closed: true })], 'o/hi', pr), false);
+  // A needs-owner follow-up's role, another repository's job and a build worker of another risk count as none.
+  assert.equal(builtCritical([job({ followUp: true, pr: 7 })], 'o/hi', pr), false);
+  assert.equal(builtCritical([job({ repo: 'o/lo' })], 'o/hi', pr), false);
+  assert.equal(builtCritical([job({ role: role(false) })], 'o/hi', pr), false);
 });
