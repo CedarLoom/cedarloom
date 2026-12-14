@@ -732,7 +732,7 @@ function conflictSection(conflicts: Conflict[], base: string): string[] {
   const rest: string[] = [];
   const shown = conflicts.flatMap((c) => {
     const name = `${JSON.stringify(c.file)}${c.kinds.length ? ` (${c.kinds.join(', ')})` : ''}`;
-    if (c.hunks === null) return [`${name}: over ${CONFLICT_BYTES} bytes, its hunks not read: find its conflict markers in the file.`, ''];
+    if (c.hunks === null) return [`${name}: over ${CONFLICT_BYTES} bytes, not read: ${c.kinds.includes('contents') ? 'find its conflict markers in the file' : 'resolve it in the worktree'}.`, ''];
     // Hunks in order: the first that does not fit ends the shown ones.
     const fit: Hunk[] = [];
     for (const h of c.hunks) {
