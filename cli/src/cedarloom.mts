@@ -575,6 +575,16 @@ const pluginInstall = () => installOf(pluginHost());
 // Help prints it in place of the host when the user config cannot name one.
 const hostLine = () => { try { return `plugin host: ${PLUGIN_HOSTS[pluginHost()].name} (pluginHost in ${userFile()}, claude by default)`; } catch (e) { return `plugin host: ${(e as Error).message}`; } };
 
+// What brings the command and host's plugin at version to one version. cedarloom update updates the plugin host's plugin, then the
+// command to its version; for another host, an older plugin takes that host's update commands and a newer one the command's install.
+function versionFix(host: PluginHost, version: string): string {
+  let current = false;
+  try { current = host === pluginHost(); } catch { /* an invalid pluginHost is no current host */ }
+  if (current) return 'cedarloom update';
+  // npm installs a release version only (updateCommand): any other version takes the host's update commands.
+  const older = !/^\d+\.\d+\.\d+$/.test(version) || version.localeCompare(VERSION, 'en', { numeric: true }) < 0;
+  return older ? PLUGIN_HOSTS[host].update.map((c) => c.join(' ')).join(' && ') : `npm install --global ${PACKAGE}@${version}`;
+}
 // update and doctor, which repair or report the install, and stop, the kill switch, run the plugin's scripts at another version too.
 let mismatchAllowed = false;
 // The install folder of the plugin host's plugin. Throws when it is not installed there, or when its version differs from this
@@ -582,9 +592,7 @@ let mismatchAllowed = false;
 function pluginFolder(host = pluginHost()): string {
   const install = installOf(host);
   if (!install) throw new Error(`the plugin ${PLUGIN}@${MARKETPLACE} is not installed in ${PLUGIN_HOSTS[host].name}, the plugin host (pluginHost in ${userFile()}): ${PLUGIN_HOSTS[host].install}`);
-  // cedarloom update updates only the plugin host's plugin: another host's names its own commands.
-  const fix = host === pluginHost() ? 'cedarloom update' : PLUGIN_HOSTS[host].update.map((c) => c.join(' ')).join(' && ');
-  if (install.version !== VERSION && !mismatchAllowed) throw new Error(`cedarloom ${VERSION} does not run ${PLUGIN} ${install.version} in ${PLUGIN_HOSTS[host].name}; bring both to one version: ${fix}`);
+  if (install.version !== VERSION && !mismatchAllowed) throw new Error(`cedarloom ${VERSION} does not run ${PLUGIN} ${install.version} in ${PLUGIN_HOSTS[host].name}; bring both to one version: ${versionFix(host, install.version)}`);
   return install.folder;
 }
 
@@ -2476,8 +2484,8 @@ async function main(c: Command) {
     case 'start': return start(c.debug);
     case 'stop': mismatchAllowed = true; return stop();
     case 'status': return status(c.json);
-    // Claude Code shows only stdout: a status line that fails says why there instead of going blank.
-    case 'statusline': try { return statusLine(); } catch (e) { console.log(`cedarloom: ${(e as Error).message.split('\n')[0]}`); process.exitCode = 1; return; }
+    // Claude Code shows stdout only after exit status 0: a status line that fails says why there instead of going blank.
+    case 'statusline': try { return statusLine(); } catch (e) { return console.log(`cedarloom: ${(e as Error).message.split('\n')[0]}`); }
     case 'list': return list(c.json);
     case 'cap': return cap(c.task, c.value);
     case 'ready': return ready(c.issue);
