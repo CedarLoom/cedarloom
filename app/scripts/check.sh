@@ -61,10 +61,9 @@ openapi_fresh() {
   document=packages/app/openapi.json
   client=packages/ui/src/openapi.d.ts
   before=$(cat $document $client | cksum)
-  pnpm --filter @cedarloom/app run openapi
-  pnpm --filter @cedarloom/ui run client
+  pnpm run api
   if [ "$(cat $document $client | cksum)" != "$before" ]; then
-    echo "check: $document or $client was stale; run pnpm --filter @cedarloom/app run openapi, then pnpm --filter @cedarloom/ui run client, and commit the result" >&2
+    echo "check: $document or $client was stale; run pnpm run api and commit the result" >&2
     return 1
   fi
 }
