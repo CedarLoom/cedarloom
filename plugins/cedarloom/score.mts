@@ -12,8 +12,8 @@ import { homedir, tmpdir } from 'node:os';
 import { isAbsolute, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { PROGRAMS } from './adapter/hosts.mts';
 import { gitProgram, program } from './hooks/git-program.mts';
+import { agent, type Agent } from './providers/agent/contract.mts';
 import { scorerOf, type Scorer } from './lint.mts';
 import { originRepo, plainFile, projectFolder, resolveConfig, runGit, userFolder } from './skills/workflow/config.mts';
 import { read, since as sinceOf } from './watcher/tasks.mts';
@@ -159,8 +159,9 @@ function verdict(answer: string, scorer: Scorer): { label: string; score: number
 
 // The judge on its host's CLI, in an empty folder so no project instructions load, with the prompt on stdin.
 const runJudge: Judge = (c, text) => {
-  const file = program(PROGRAMS[c.host as keyof typeof PROGRAMS]);
-  if (!file) throw new Error(`${c.host}: its program ${PROGRAMS[c.host as keyof typeof PROGRAMS]} is not on PATH`);
+  const { program: name } = agent(c.host as Agent);
+  const file = program(name);
+  if (!file) throw new Error(`${c.host}: its program ${name} is not on PATH`);
   const dir = mkdtempSync(join(tmpdir(), 'cedarloom-judge-'));
   try {
     return execFileSync(file, JUDGE_ARGS[c.host]!(c), { cwd: dir, input: text, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'], maxBuffer: 1 << 24, timeout: 600_000, killSignal: 'SIGKILL', windowsHide: true });

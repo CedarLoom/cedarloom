@@ -23,10 +23,10 @@ export const NAMES = {
 
 // The files only one host loads, from the plugin folder.
 const OWN = {
-  claude: ['hosts/claude.md', 'instructions/style.md', 'instructions/worker.md', 'claude-code/agents'],
-  codex: ['hosts/codex.md', 'codex/agents'],
-  antigravity: ['hosts/antigravity.md', 'agents', 'rules'],
-  opencode: ['hosts/opencode.md', 'opencode/agents'],
+  claude: ['providers/agent/claude-notes.md', 'instructions/style.md', 'instructions/worker.md', 'claude-code/agents'],
+  codex: ['providers/agent/codex-notes.md', 'codex/agents'],
+  antigravity: ['providers/agent/antigravity-notes.md', 'agents', 'rules'],
+  opencode: ['providers/agent/opencode-notes.md', 'opencode/agents'],
 };
 
 const read = (path) => {

@@ -5,7 +5,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { cswapRoom, propose } from '../skills/setup/hosts.mts';
+import { cswapRoom } from '../providers/agent/claude.mts';
+import { propose } from '../skills/setup/agents.mts';
 
 const claude = (model, effort) => ({ host: 'claude', model, effort });
 const command = { command: 'agy -p "$(cat)" --model gemini-4-neon-high' };
@@ -45,7 +46,7 @@ test('setup hosts: room counts the accounts under both switch lines and per mode
 test('setup hosts: an OpenCode row with its version, and no roles proposed on it', () => {
   const bin = mkdtempSync(join(tmpdir(), 'setup-hosts-'));
   writeFileSync(join(bin, 'opencode'), '#!/bin/sh\necho 2.1.4\n', { mode: 0o755 });
-  const out = spawnSync(process.execPath, [fileURLToPath(new URL('../skills/setup/hosts.mts', import.meta.url)), 'opencode'], { env: { ...process.env, PATH: bin }, encoding: 'utf8' });
+  const out = spawnSync(process.execPath, [fileURLToPath(new URL('../skills/setup/agents.mts', import.meta.url)), 'opencode'], { env: { ...process.env, PATH: bin }, encoding: 'utf8' });
   assert.equal(out.status, 0, out.stderr);
   assert.match(out.stdout, /^ opencode +2\.1\.4 +none +unknown$/m);
   assert.match(out.stdout, /balanced: unchanged/);

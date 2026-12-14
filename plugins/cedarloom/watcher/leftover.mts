@@ -2,7 +2,7 @@
 // (score.mts) on usage room that the signed-in account's next 7-day reset would discard, and a bench run for each Claude model that
 // models.json gains, which waits for such room too. A leftover run never takes room the build workers could use before that reset.
 import { counted, type Burn, type Usage } from './account-usage.mts';
-import type { Host, Lines } from './host-usage.mts';
+import type { Lines, WorkerAgent } from '../providers/agent/contract.mts';
 
 // The hours one task run of a bench takes at most: its worker stops after 60 minutes (bench.mts), and its checks run after it.
 const BENCH_RUN_HOURS = 1.5;
@@ -46,7 +46,7 @@ export function withModels(kept: Kept, models: string[], bench: boolean): Kept {
 
 // The room the next 7-day reset of host's signed-in account would discard, or null while unknown: no reading of that account read
 // ok, no 7-day reset ahead, or no measured 7-day burn. workers: the most build workers that can run at once.
-export function leftover(usage: Usage, host: Host, rate: Burn, workers: number, lines: Lines, now: number): Left | null {
+export function leftover(usage: Usage, host: WorkerAgent, rate: Burn, workers: number, lines: Lines, now: number): Left | null {
   const reading = usage.state === 'on' ? usage.hosts.find((h) => h.host === host) : undefined;
   const a = reading?.state === 'read' ? counted(reading.accounts).find((x) => x.active) : undefined;
   const seven = a?.seven;

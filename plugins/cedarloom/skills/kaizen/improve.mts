@@ -25,7 +25,7 @@ const PLUGIN = fileURLToPath(new URL('../..', import.meta.url));
 const REPO = 'CedarLoom/cedarloom';
 // The folders of the plugin a cause may name: its instruction surfaces, Markdown files only. claude-code/agents/ is the source of the
 // agents.
-const SURFACES = ['skills/', 'instructions/', 'claude-code/agents/', 'hosts/'];
+const SURFACES = ['skills/', 'instructions/', 'claude-code/agents/', 'providers/agent/'];
 // The review agent's definition, the surface the owner's replies to its reviews give feedback on.
 const REVIEW_AGENT = 'claude-code/agents/review.md';
 // The severity of a failure by its source: a failed job lost its work, an owner's reply to a review corrected it, a rubric score below

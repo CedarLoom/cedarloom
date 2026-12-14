@@ -1059,10 +1059,10 @@ const LIMITS = { timeout: 5_000, killSignal: 'SIGKILL' } as const;
 
 type Check = { id: string; status: 'pass' | 'fail' | 'skipped' | 'advice'; text: string; directory?: { source: string | null; installedCommit: string | null; rating: Rating | null } };
 
-// Claude's usage lines with cswap on the PATH, as the watcher reads them: the plugin's watcher/host-usage.mts prints each
+// Claude's usage lines with cswap on the PATH, as the watcher reads them: the plugin's providers/agent/run.mts prints each
 // cswap account's lines, from cswap's settings and the account's own threshold, or why they are unreadable, which holds Claude starts.
 function usageLinesOfCswap(line: (id: string, ok: boolean | null, text: string) => void) {
-  const out = run(process.execPath, [join(pluginFolder(), 'watcher', 'host-usage.mts'), 'claude'], { timeout: 30_000, killSignal: 'SIGKILL' });
+  const out = run(process.execPath, [join(pluginFolder(), 'providers', 'agent', 'run.mts'), 'usage', 'claude'], { timeout: 30_000, killSignal: 'SIGKILL' });
   let reading: Doc | undefined;
   try { reading = JSON.parse(out.stdout)?.[0]; } catch { /* reported below */ }
   if (!isObject(reading)) return line('usage-lines:claude', false, `claude usage lines not read: the plugin's usage reader ${out.status === 127 ? out.stderr : `exited with status ${out.status}`}`);
@@ -2275,7 +2275,7 @@ function compare(): { rows: Row[]; folders: Partial<Record<HostName, string>> } 
     const enabled = tables.get(`plugins."${id}"`)?.['enabled'];
     // The plugin's trust check, run from the plugin host's install, whose watcher runs the session providers, else from Codex's; a reply of
     // another shape reads as not read.
-    const check = run(process.execPath, [join(installOf(active)?.folder ?? folders.codex, 'adapter', 'codex-trust.mts')], { timeout: 30_000, killSignal: 'SIGKILL' });
+    const check = run(process.execPath, [join(installOf(active)?.folder ?? folders.codex, 'providers', 'agent', 'codex.mts')], { timeout: 30_000, killSignal: 'SIGKILL' });
     let trust: { trusted?: unknown; fix?: unknown } = {};
     try { trust = JSON.parse(check.stdout) ?? {}; } catch { /* not read */ }
     const read = (trust.trusted === null || typeof trust.trusted === 'boolean') && typeof trust.fix === 'string';

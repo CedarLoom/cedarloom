@@ -23,7 +23,7 @@ import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { accountHash } from './account.mts';
-import { flags, workerOf } from './adapter/hosts.mts';
+import { agent, workerOf } from './providers/agent/contract.mts';
 import { CEDARLOOM, composeProject, git, program, workerEnv, workerSettings } from './providers/session/plain.mts';
 import { escaped } from './watcher/policy.mjs';
 import { ENTRY } from './watcher/queue.mts';
@@ -628,7 +628,7 @@ export async function runSuite(suite: Suite, { repo, k, now = () => new Date(), 
           mkdirSync(temp);
           const runEnv: Env = { ...env, XDG_CONFIG_HOME: configFolder(dir, env, h.user), TMPDIR: temp, COMPOSE_PROJECT_NAME: composeProject(clone, createHash('sha256').update(dir).digest('hex')) };
           writeFileSync(join(dir, 'settings.json'), `${JSON.stringify(workerSettings(clone, plugin === undefined ? h.plugins : [...h.plugins, INLINE]), null, 2)}\n`);
-          const argv = ['-p', '--output-format', 'stream-json', '--verbose', ...flags(w), ...(plugin === undefined ? [] : ['--plugin-dir', plugin]), '--settings', join(dir, 'settings.json'), h.prompt];
+          const argv = ['-p', '--output-format', 'stream-json', '--verbose', ...agent(w.host).flags(w), ...(plugin === undefined ? [] : ['--plugin-dir', plugin]), '--settings', join(dir, 'settings.json'), h.prompt];
           const begun = Date.now();
           const ran = await work(argv, clone, runEnv, suite.tokenCap, timeoutMs, (s) => { stop = s; });
           stop = null;

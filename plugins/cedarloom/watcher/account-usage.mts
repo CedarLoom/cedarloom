@@ -1,7 +1,7 @@
-// What the accounts' usage allows (host-capacity.mts): takes each host's reading of host-usage.mts, keeps paired readings per host in
+// What the accounts' usage allows (capacity.mts): takes each host's reading of providers/agent/run.mts, keeps paired readings per host in
 // usage-samples.json to measure how many points one worker burns per hour, and gives the usage terms of the host limit for one
 // candidate of the run's role.
-import { HOSTS, type Account, type Host, type HostUsage, type Lines, type Window, type Windows } from './host-usage.mts';
+import type { Account, AgentUsage, Lines, Window, Windows, WorkerAgent } from '../providers/agent/contract.mts';
 
 // A worker started now must be able to finish within this look-ahead; a reading older than STALE_S does not count.
 export const LOOK_AHEAD_MS = 2 * 3_600_000;
@@ -15,13 +15,13 @@ const STARTED = 10;
 const LOGIN = ['relogin_required', 'no_credentials'];
 
 // A model on a host, as a role's candidate names it.
-export type Candidate = { host: Host; model: string };
-export type Usage = { state: 'off'; why: string } | { state: 'on'; hosts: HostUsage[] };
+export type Candidate = { host: WorkerAgent; model: string };
+export type Usage = { state: 'off'; why: string } | { state: 'on'; hosts: AgentUsage[] };
 // lines: the account's own lines where its reader gives them (cswap).
 export type Snapshot = { at: number; working: number; accounts: Record<string, { p5: number; r5: number | null; p7: number; r7: number | null; lines?: Lines }> };
 export type BurnSample = { at: number; workerHours: number; points5: number; points7: number };
 export type HostSamples = { reading: Snapshot | null; samples: BurnSample[] };
-export type UsageSamples = Partial<Record<Host, HostSamples>>;
+export type UsageSamples = Partial<Record<WorkerAgent, HostSamples>>;
 export type Burn = { b5: number | null; b7: number | null };
 export type UsageTerm = { value: number; by: 'usage-5h' | 'usage-7d' | 'model-window' | 'account' | 'usage-lines'; reason: string };
 
@@ -39,7 +39,7 @@ const windowed = (accounts: Account[]) => accounts.flatMap((a) => (a.five && a.s
 
 // This precheck's reading of one host for its burn, by account id; null unless the active account, which the workers burn, counts
 // with both host windows. It keeps the disabled accounts: a switcher may switch away from one between two readings, and its points then still count.
-export function snapshotOf(usage: HostUsage, working: number, at: number): Snapshot | null {
+export function snapshotOf(usage: AgentUsage, working: number, at: number): Snapshot | null {
   const pool = usage.state === 'read' ? windowed(counted(usage.accounts)) : [];
   return pool.some(({ a }) => a.active) ? { at, working, accounts: Object.fromEntries(pool.map(({ a, five, seven }) => [a.id, { p5: five.pct, r5: five.resetsAt, p7: seven.pct, r7: seven.resetsAt, ...(a.lines ? { lines: a.lines } : {}) }])) } : null;
 }
@@ -100,7 +100,7 @@ export function roomOf(usage: Usage, { host, model }: Candidate): number | null 
 // grade's candidates (graded) rank by room, less STARTED points per start of this poll on their host (started): another candidate
 // goes before the first one only when it leads that one's known room by LEAD points, and after the first one the others follow by
 // room, most first, ties in their order. A candidate of unknown room keeps its place.
-export function routed<C extends Candidate>(candidates: C[], { graded, critical, usage, started }: { graded: boolean; critical: boolean; usage: Usage; started: Partial<Record<Host, number>> }): C[] {
+export function routed<C extends Candidate>(candidates: C[], { graded, critical, usage, started }: { graded: boolean; critical: boolean; usage: Usage; started: Partial<Record<WorkerAgent, number>> }): C[] {
   const [first, ...others] = candidates;
   if (critical || !first) return candidates.slice(0, 1);
   if (!graded) return candidates;
@@ -114,12 +114,12 @@ export function routed<C extends Candidate>(candidates: C[], { graded, critical,
 
 // The candidates of order whose host is not at its usage limit at now; paused: each host's reset time (ms) after a run stopped at
 // its limit. Critical work keeps its first candidate alone (routed), so it waits for that host's reset.
-export const unpaused = <C extends Candidate>(order: C[], paused: Partial<Record<Host, number>>, now: number) => order.filter((c) => !((paused[c.host] ?? 0) > now));
+export const unpaused = <C extends Candidate>(order: C[], paused: Partial<Record<WorkerAgent, number>>, now: number) => order.filter((c) => !((paused[c.host] ?? 0) > now));
 
 // When host has room again after a run stopped at its usage limit (ms): the reset its run output named (said), also one already past,
 // else the latest reset of the signed-in account's windows that its reading shows used up, else UNREAD_PAUSE from now.
 const UNREAD_PAUSE = 60 * 60_000;
-export function resetOf(said: number | null, usage: Usage, host: Host, now: number): number {
+export function resetOf(said: number | null, usage: Usage, host: WorkerAgent, now: number): number {
   if (said !== null) return said;
   const reading = usage.state === 'on' ? usage.hosts.find((h) => h.host === host) : undefined;
   const a = reading?.state === 'read' ? counted(reading.accounts).find((x) => x.active) : undefined;
@@ -141,10 +141,10 @@ export function usageNumbers(usage: Usage): string[] {
 // user config (lines, with the layer that set them). An account shows as its number, as cswap and `cedarloom doctor` give it, else
 // as its place in the reading, since another reader's id can name a person. Times are ISO 8601 in UTC.
 type ReportWindow = { pct: number; resetsAt: string | null };
-type UsageReport = { hosts: { host: Host; readAt: string; accounts: { account: number; fiveHour: ReportWindow; sevenDay: ReportWindow; lines: Lines & { from: 'account' | 'user' | 'default' } }[] }[] };
-export function usageReport(samples: UsageSamples | null, lines: Record<Host, Lines & { layer: 'user' | 'default' }>): UsageReport {
+type UsageReport = { hosts: { host: WorkerAgent; readAt: string; accounts: { account: number; fiveHour: ReportWindow; sevenDay: ReportWindow; lines: Lines & { from: 'account' | 'user' | 'default' } }[] }[] };
+export function usageReport(samples: UsageSamples | null, lines: Record<WorkerAgent, Lines & { layer: 'user' | 'default' }>): UsageReport {
   const iso = (ms: number | null) => (ms === null ? null : new Date(ms).toISOString());
-  return { hosts: HOSTS.flatMap((host) => {
+  return { hosts: (Object.keys(lines) as WorkerAgent[]).flatMap((host) => {
     const reading = samples?.[host]?.reading;
     if (!reading) return [];
     const { fiveHour, weekly, layer } = lines[host];
@@ -158,7 +158,7 @@ export function usageReport(samples: UsageSamples | null, lines: Record<Host, Li
 }
 
 // The usage terms of the host limit for a start on candidate, each a total of workers, and the lead of the report when its host's usage is unknown, which leaves the start to the other terms; a reader whose lines are unreadable (hold) holds the start instead. Each account is used up to its own lines where the reader gives them (cswap), else up to lines[host], the user config's, and the week is not paced. The candidate's host has room on any reachable account under both lines with the look-ahead; where the reading has a window for its model, that window must be under its lines on some reachable account. Each room is clamped at 0 per account, since a switcher leaves an account past its line.
-export function usageTerms(usage: Usage, rate: Burn, candidate: Candidate | null, now: number, lines: Record<Host, Lines>): { terms: UsageTerm[]; lead: string | null; numbers: string[] } {
+export function usageTerms(usage: Usage, rate: Burn, candidate: Candidate | null, now: number, lines: Record<WorkerAgent, Lines>): { terms: UsageTerm[]; lead: string | null; numbers: string[] } {
   if (usage.state === 'off' || candidate === null) return { terms: [], lead: null, numbers: [] };
   const { host, model } = candidate;
   const reading = usage.hosts.find((h) => h.host === host);
