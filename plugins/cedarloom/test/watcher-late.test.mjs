@@ -115,6 +115,16 @@ test('watcher: job ci wait: the CI watch the scan reads grows the job\'s ci wait
   assert.deepEqual(timesOf(job, at('11:00:00')), { active: 35, waits: { owner: 0, limit: 0, unwatched: 10, ci: 25 } });
 });
 
+test('watcher: continued waits: a continued run\'s waits carry the limit wait it continued from, and its ci wait counts its own CI watch', () => {
+  // It continued at 11:00 after a usage limit from 10:30, in a new worktree; the run before it watched CI from 10:10 to 10:20.
+  const job = { job: 'b', first: 'a', repo: 'o/r', pr: 7, followUp: true, branch: 'feat/7-x', started, begun: iso('11:00:00'), waited: [{ cause: 'ci', from: iso('10:10:00'), to: iso('10:20:00') }, { cause: 'limit', from: iso('10:30:00'), to: iso('11:00:00') }] };
+  ciWaited(job, 8 * MIN, at('11:30:00'));
+  assert.deepEqual(timesOf(job, at('12:00:00')), { active: 52, waits: { owner: 0, limit: 30, unwatched: 0, ci: 8 } });
+  // At its own usage limit at 12:00 it waits to continue: list shows that wait as it lasts.
+  job.waited.push({ cause: 'limit', from: iso('12:00:00') });
+  assert.deepEqual(timesOf(job, at('12:20:00')).waits.limit, 50);
+});
+
 test('watcher: late counts active time: a scheduled run is out of time after scheduleHours of it, a worker never; an answer, a usage limit or a sleep does not count, a continued run counts from its own start', () => {
   const run = { schedule: 'maintain' };
   const owner = (from, to) => ({ cause: 'owner', from: iso(from), ...(to ? { to: iso(to) } : {}) });

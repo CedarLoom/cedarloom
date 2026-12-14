@@ -1949,6 +1949,9 @@ type OpenNode = FoundPr & { mergeStateStatus: string; labels: { nodes: { name: s
 // A scope's use against its limits after the watcher's last poll (Scope in the plugin's watcher/order.mts): the host has no maxWorkers there.
 type Scope = { name: string; maxWorkers?: number; maxOpenPullRequests: number; workers: number; open: number; starting: number };
 type Overview = ReturnType<typeof overview>;
+// The causes a task waits for, as the plugin's watcher/tasks.mts gives them (docs/monitor.md#task-records).
+const CAUSES = ['queue', 'owner', 'ci', 'limit'] as const;
+type TaskWaitCause = (typeof CAUSES)[number];
 
 // What the watcher does, from its status, list and log and one GraphQL request: the open and recently merged pull requests of the
 // gh login in the watched repositories, and the titles of the issues and pull requests its jobs work on. GitHub that cannot be read
@@ -2032,6 +2035,14 @@ function overview(since: number) {
   }).sort((a, b) => a.repo.localeCompare(b.repo) || a.number - b.number);
   const merged = (data?.merged?.nodes ?? []).filter((p) => p?.repository && watched(p.repository) && Date.parse(p.mergedAt) >= Date.parse(from))
     .map((p) => ({ repo: p.repository.nameWithOwner, number: p.number, title: p.title, url: p.url, mergedAt: p.mergedAt })).sort((a, b) => b.mergedAt.localeCompare(a.mergedAt));
+  // The hours per wait cause of the tasks that ended within since, from the plugin's watcher/tasks.mts; tasks it cannot list warn and leave null.
+  let waits: Record<TaskWaitCause, number> | null = null;
+  const listed = run(process.execPath, [join(pluginFolder(), 'watcher', 'tasks.mts'), '--json', '--since', from], { maxBuffer: 2 ** 30 });
+  try {
+    if (listed.status !== 0) throw new Error(listed.stderr.split('\n')[0] || `exit status ${listed.status}`);
+    const ended = (JSON.parse(listed.stdout) as { end: string | null; waits: Record<TaskWaitCause, number> }[]).filter((t) => t.end !== null);
+    waits = Object.fromEntries(CAUSES.map((c) => [c, Math.round(ended.reduce((s, t) => s + t.waits[c], 0) * 100) / 100])) as Record<TaskWaitCause, number>;
+  } catch (e) { warn(`task waits not read: ${(e as Error).message}`); }
 
   const inProgressJobs = jobs.map((j) => ({ kind: kindOf(j), repo: j.repo, numbers: numbersOf(j), titles: numbersOf(j).map((n) => lookup(j.repo)?.[`n${n}`]?.title ?? ''), ...(j.schedule ? { schedule: j.schedule } : {}), ...(j.alerts ? { alerts: j.alerts } : {}), runtime: j.runtime, started: j.started, status: j.status, job: j.job, metrics: j.metrics, active: j.active, waits: j.waits }));
   // Once its repository was read, a hold on an issue or pull request that is no longer open (or no longer found: deleted or
@@ -2050,7 +2061,7 @@ function overview(since: number) {
     if (lookup(b.repo) && found?.state !== 'OPEN') return [];
     return [{ ...i, blocks: found?.issueDependenciesSummary?.blocking ?? null }];
   }) }));
-  return { since: from, health, limits: (s['scopes'] as Scope[] | undefined) ?? [], inProgress: inProgressJobs, pullRequests, merged, held, ready, next: order.slice(0, 10) };
+  return { since: from, health, limits: (s['scopes'] as Scope[] | undefined) ?? [], waits, inProgress: inProgressJobs, pullRequests, merged, held, ready, next: order.slice(0, 10) };
 }
 
 function printOverview(o: Overview) {
@@ -2058,6 +2069,8 @@ function printOverview(o: Overview) {
   console.log(`watcher: ${h.running ? `running, process ${h.pid}` : 'not running'}; last poll ${h.polled ? `${ago(h.polled)} ago (${h.polled})` : 'never'}`);
   console.log(`last end: ${h.ended === null ? 'none logged' : printable(h.ended)}`);
   console.log(`runtime ${h.runtime}, maxWorkers ${h.maxWorkers}, ${o.inProgress.length} in progress`);
+  // The tasks ended since o.since, as the merged section's.
+  console.log(`ops waits: ${o.waits === null ? 'not read' : CAUSES.map((c) => `${c} ${o.waits![c]}h`).join(', ')}`);
   const section = (title: string, rows: unknown[], text: () => string) => console.log(`\n${title} (${rows.length})${rows.length ? `\n${text()}` : ''}`);
   const limits = o.limits.map((l) => [l.name, `${l.workers}${l.maxWorkers === undefined ? '' : `/${l.maxWorkers}`}`, `${l.open}+${l.starting}/${l.maxOpenPullRequests}`]);
   section('Limits: workers, open pull requests + starting ones', limits, () => table(['SCOPE', 'WORKERS', 'OPEN'], limits, 0));
