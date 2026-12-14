@@ -30,6 +30,25 @@ const TICK = /^- \[([ xX])\] (\d+)\. /;
 // An owner's answer: `accept 1,3` or `accept all`, alone on a line.
 const ANSWER = /^[ \t]*accept[ \t]+(all|\d+(?:[ \t]*,[ \t]*\d+)*)[ \t]*$/gim;
 
+// A path on this machine: a home folder by name, ~/ or $HOME, a temporary, mounted or volume folder, or a Windows drive or user path.
+const LOCAL_PATH = /(?:^|[^\w.-])(?:~\/|\$\{?HOME\b|\/(?:Users|home|root|private|var|tmp|mnt|opt|media|Volumes)\/|[A-Za-z]:\\|\\Users\\)/;
+// A mention of a login outside code, which would notify that account.
+const MENTION = /(?:^|[^\w`@./-])@[A-Za-z0-9][A-Za-z0-9-]*/;
+// Text without its fenced blocks and code spans.
+const prose = (text: string) => text.replace(/^(`{3,}|~{3,})[^]*?^\1/gm, ' ').replace(/`[^`\n]*`/g, ' ');
+
+// Whether text names slug as a whole slug, not as part of a longer one.
+export const names = (text: string, slug: string) => new RegExp(`(?<![\\w-])${slug.replace(/[^\w-]/g, '\\$&')}(?![\\w-])`, 'i').test(text);
+
+// Why text may not go into a public issue, or null: it names a local path, mentions a login outside code
+// or names one of hidden, the names of the owner's other repositories and owners.
+export function publicProblem(text: string, hidden: string[]): string | null {
+  if (LOCAL_PATH.test(text)) return 'names a local path';
+  if (MENTION.test(prose(text))) return 'mentions a login';
+  const named = hidden.find((h) => names(text, h));
+  return named ? `names ${named}` : null;
+}
+
 export type Gh = (args: string[], input?: string) => string;
 // key: what marks the proposal as the same in a later run (filePlan).
 export type Item = { key: string; title: string; why: string; impact: string; evidence: string; removal: boolean; body: string };

@@ -2,6 +2,7 @@
 // its run gets and the issue drafts the watcher files from its result.
 import { ready } from '../skills/workflow/text.mts';
 import { due } from './schedules.mts';
+import { names, publicProblem } from './plan.mts';
 import { fenced } from './watch.mts';
 
 // The repository it runs in and files its issues in (labelled watch.mts PLAN), its time (machine time) and its cap of drafts.
@@ -14,12 +15,6 @@ const DECIDED = ['accepted', 'declined', 'done'];
 const MAX_DATA = 100_000;
 // The most characters of an issue title.
 const MAX_TITLE = 200;
-// A path on this machine: a home folder by name, ~/ or $HOME, a temporary, mounted or volume folder, or a Windows drive or user path.
-const LOCAL_PATH = /(?:^|[^\w.-])(?:~\/|\$\{?HOME\b|\/(?:Users|home|root|private|var|tmp|mnt|opt|media|Volumes)\/|[A-Za-z]:\\|\\Users\\)/;
-// A mention of a login outside code, which would notify that account.
-const MENTION = /(?:^|[^\w`@./-])@[A-Za-z0-9][A-Za-z0-9-]*/;
-// Text without its fenced blocks and code spans.
-const prose = (text: string) => text.replace(/^(`{3,}|~{3,})[^]*?^\1/gm, ' ').replace(/`[^`\n]*`/g, ' ');
 
 // Whether the analysis is switched on for repo, one the watcher polls and so a watched one: monitor.analyze on and repo the analysis
 // repository.
@@ -32,9 +27,6 @@ export const analyzeDue = ({ on, repo, last, now }: { on: boolean; repo: string;
 // A cause of mishap.mts list --json, and an open issue of the analysis repository.
 export type Cause = { slug: string; status: string };
 export type OpenIssue = { number: number; title: string; body: string };
-
-// Whether text names slug as a whole slug, not as part of a longer one.
-const names = (text: string, slug: string) => new RegExp(`(?<![\\w-])${slug.replace(/[^\w-]/g, '\\$&')}(?![\\w-])`, 'i').test(text);
 
 // The causes the analysis skips, each with why: one the owner decided on (accepted, declined or done) or one an open issue names by
 // its slug.
@@ -86,15 +78,6 @@ export function analyzeBrief({ list, files, measures, rows }: { list: string; fi
 }
 
 type Draft = { slug: string; title: string; body: string };
-
-// Why text may not go into a public issue of the CedarLoom repository, or null: it names a local path, mentions a login outside code
-// or names one of hidden, the names of the owner's other repositories and owners.
-export function publicProblem(text: string, hidden: string[]): string | null {
-  if (LOCAL_PATH.test(text)) return 'names a local path';
-  if (MENTION.test(prose(text))) return 'mentions a login';
-  const named = hidden.find((h) => names(text, h));
-  return named ? `names ${named}` : null;
-}
 
 // The issue body of a draft: its body, then the line that names its cause, which a later run's skipped() finds.
 export const draftBody = (d: Draft) => `${d.body.trim()}\n\nMishap cause: \`${d.slug}\``;

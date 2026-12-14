@@ -1,9 +1,9 @@
-// The watcher's scheduled runs (docs/watcher-scheduled.md#scheduled-runs), without I/O: whether a run is on and due, the brief it gets and the
+// The watcher's scheduled runs (docs/watcher-scheduled.md#scheduled-runs), with I/O only through the gh it is given: whether a run is on and due, the brief it gets and the
 // plan it leaves. Each run applies nothing and leaves one plan issue (plan.mts) for the owner, who accepts its items: the maintain run
 // leaves its findings in its result, which the watcher files (PLANS); the backlog run files its proposals itself.
 import type { WorkerAgent } from '../providers/agent/contract.mts';
 import { PUBLIC } from './alerts.mts';
-import { checkItem, filePlan, type Gh, type Item } from './plan.mts';
+import { checkItem, filePlan, publicProblem, type Gh, type Item } from './plan.mts';
 import { FROM_BACKLOG, FROM_MAINTAIN, PLAN_TITLE } from './watch.mts';
 
 // Each run's skill and its arguments.
@@ -23,16 +23,18 @@ const EXTRA: Record<Run, string[]> = {
   backlog: ['- Run every `bl fetch` with `--trusted-only`, and read issues and comments only from the inventory it writes, never with gh: an issue whose author has no write access appears there, and in your summary, by its number only.'],
 };
 
+// The most drafts of one run's result the watcher files (fileRunPlan).
+const MAX_DRAFTS = 10;
 // What a run writes to its result file, which the watcher reads at the run's end.
 const RESULT: Record<Run, string[]> = {
   maintain: [
-    '- Last, write `.cedarloom/result.json` in your worktree: `{"summary": "<one paragraph: what you audited and found>", "drafts": [<one per finding>], "reason": null}`. The watcher files the drafts as one plan issue for the owner, who accepts the items that become issues, and logs the summary. Put a reason and no summary only when you could not audit.',
-    '- Each draft is `{"key": "<its category and the file or thing it is about, the same in a later run>", "title": "<the issue title>", "why": "<one line>", "impact": "<one line>", "evidence": "<one line: a file and line, or a command and its output>", "removal": <true when it removes or drops a feature, file or Done when item, else false>, "body": "<the issue body in Markdown, ending in a Done when list>"}`: the title at most 200 characters, why, impact and evidence at most 500, the body at most 6,000. Leave security findings out of the drafts: give only their count in the summary.',
+    `- Last, write \`.cedarloom/result.json\` in your worktree: \`{"summary": "<one line: what you audited, how many findings, and how many of them security findings>", "drafts": [<one per finding, the highest impact first, at most ${MAX_DRAFTS}>], "reason": null}\`. The watcher files the drafts as one plan issue for the owner, who accepts the items that become issues, and logs the summary. Put a reason and no summary only when you could not audit.`,
+    '- Each draft is `{"key": "<category>:<the path or package it is about>", "title": "<the issue title>", "why": "<one line>", "impact": "<one line>", "evidence": "<one line: a file and line, or a command and its output>", "removal": <true when the issue would close other issues or drop their Done when items, else false>, "body": "<the issue body in Markdown, ending in a Done when list>"}`: the title at most 200 characters, why, impact and evidence at most 500, the body at most 6,000. The key marks the finding as the same in a later run: keep it to the category and the path or package, never a wording. Leave security findings out of the drafts: count them in the summary only.',
   ],
   backlog: ['- Last, write `.cedarloom/result.json` in your worktree: `{"summary": "<the skill\'s report, in Markdown>", "reason": null}`. The watcher logs its first line: your plan issue is the run\'s only issue. Put a reason and no summary only when you could not audit.'],
 };
 
-const DAYS = ['Sun','Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 const DAY = 86_400_000;
 // The least time from a run's last start to the time it starts at again: its period less a day, so two starts lie at least that
@@ -156,14 +158,20 @@ export function runBrief({ repo, run, skill }: { repo: string; run: Run; skill: 
 // The run whose findings the watcher files as one plan issue (plan.mts) by this label; the backlog run files its own plan.
 export const PLANS: Partial<Record<Run, string>> = { maintain: FROM_MAINTAIN };
 
-// Files the drafts of a done run's result as one plan issue of its PLANS label in repo, or adds them to its open plan (filePlan). A
-// draft that fails checkItem is not filed: dropped gives why.
+// Files the first MAX_DRAFTS drafts of a done run's result as one plan issue of its PLANS label in repo, or adds them to its open plan
+// (filePlan). A draft that fails checkItem, names a local path or mentions a login (publicProblem) is not filed: dropped gives why.
 export function fileRunPlan({ repo, run, drafts, gh, now }: { repo: string; run: Run; drafts: unknown[]; gh: Gh; now: Date }) {
   const source = PLANS[run];
   if (!source) throw new Error(`the ${run} run files its own plan`);
   const list: Item[] = [], dropped: string[] = [];
   for (const [i, draft] of drafts.entries()) {
-    try { list.push(checkItem((typeof draft === 'object' && draft ? draft : {}) as Item, `draft ${i + 1}`)); } catch (e) { dropped.push((e as Error).message); }
+    if (i >= MAX_DRAFTS) { dropped.push(`draft ${i + 1}: over the cap of ${MAX_DRAFTS} drafts`); continue; }
+    try {
+      const item = checkItem((typeof draft === 'object' && draft ? draft : {}) as Item, `draft ${i + 1}`);
+      const unfit = publicProblem([item.key, item.title, item.why, item.impact, item.evidence, item.body].join('\n'), []);
+      if (unfit) dropped.push(`draft ${i + 1}: ${unfit}`);
+      else list.push(item);
+    } catch (e) { dropped.push((e as Error).message); }
   }
   return { ...filePlan({ repo, kind: run, source, list, gh, now, apply: true }), dropped };
 }

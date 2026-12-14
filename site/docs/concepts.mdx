@@ -124,7 +124,7 @@ Each term of CedarLoom has one meaning, given here. Other pages link to this one
 | Ready issue | An open issue with the ready label, `readyIssues.label` (default `cl:ready`), added by someone with write access. Where `readyIssues` is on, the watcher starts a worker for it. |
 | `cl:session` | A label: a session holds this pull request or issue. The watcher leaves it alone until the label is removed, or, on a pull request with no CedarLoom worker on it, until it has not changed for `sessionHours` (default 2). |
 | `needs-owner` | A label: the owner decides and merges. Until you answer or remove the label, the watcher starts follow-ups only for a merge conflict or a failed check. |
-| Scheduled run | An audit of a repository that changes nothing, once you switch it on in `schedules`: `maintain` on Mondays and `backlog` on Thursdays at 04:00 by default. Its report becomes one issue labelled `needs-owner`. |
+| Scheduled run | An audit of a repository that changes nothing, once you switch it on in `schedules`: `maintain` on Mondays and `backlog` on Thursdays at 04:00 by default. It leaves one plan issue labelled `needs-owner`, whose items you accept. |
 
 ### The watcher
 

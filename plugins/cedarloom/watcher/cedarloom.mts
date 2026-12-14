@@ -2334,8 +2334,8 @@ function endRun(job: Job & { schedule: Run }, s: Status): string {
   if (!PLANS[job.schedule]) return `done, its plan issue is its report: ${first}`;
   try {
     const out = fileRunPlan({ repo: job.repo, run: job.schedule, drafts: s.result?.drafts ?? [], gh: ghRun, now: new Date() });
-    const filed = out.added.length ? `items ${out.added.map((i) => i.n).join(', ')} filed in the plan ${out.plan}` : `no new item: ${first}`;
-    return [filed, ...out.skipped.map((i) => `${i.title} not filed: ${i.why}`), ...out.dropped.map((why) => `not filed: ${why}`)].join('; ');
+    const filed = out.added.length ? `items ${out.added.map((i) => i.n).join(', ')} filed in the plan ${out.plan}` : 'no new item';
+    return [first, filed, ...out.skipped.map((i) => `${i.title} not filed: ${i.why}`), ...out.dropped.map((why) => `not filed: ${why}`)].join('; ');
   } catch (e) { return `plan not filed: ${message(e)}`; }
 }
 
@@ -3290,7 +3290,7 @@ export function cycle(memory: Memory) {
       }
       ends.set(job, s);
       if (job.schedule) {
-        // Nobody answers a scheduled run: one that waits is stopped. Handled before the report, so a run never files twice.
+        // Nobody answers a scheduled run: one that waits is stopped. Handled before the plan, so a run never files twice.
         if (s.status === 'needs-you') { try { provider(job.sessionProvider, 'stop', job.job); } catch (e) { log(`${job.repo}: ${job.schedule} run ${job.job} not stopped: ${message(e)}`, 'warn'); } }
         const end = s.status === 'needs-you' ? { ...s, status: 'stopped' as const, reason: 'stopped by the watcher: nobody answers a scheduled run' } : s;
         ended(job, s.status === 'done' && !job.stopped && !s.result?.question ? null : outcomeOf(job, end), end);

@@ -178,11 +178,11 @@ test('schedules: maintain files one plan of its findings, adds a later run\'s ne
   };
   const draft = (key) => ({ key, title: `Fix ${key}`, why: `why ${key}`, impact: `impact ${key}`, evidence: `src/${key}.ts:1`, removal: false, body: `Fix ${key}.` });
   const run = (drafts, date) => fileRunPlan({ repo: 'acme/app', run: 'maintain', drafts, gh, now: new Date(`${date}T04:00:00Z`) });
-  // A draft without its fields is dropped; the others make one plan.
-  const first = run([draft('a'), draft('b'), { key: 'c' }], '2026-12-14');
+  // A draft without its fields, or one that mentions a login, is dropped; the others make one plan.
+  const first = run([draft('a'), draft('b'), { key: 'c' }, { ...draft('m'), body: 'Ask @alice.' }], '2026-12-14');
   assert.equal(first.plan, 'https://github.com/acme/app/issues/101');
   assert.deepEqual(first.added, [{ n: 1, title: 'Fix a' }, { n: 2, title: 'Fix b' }]);
-  assert.equal(first.dropped.length, 1);
+  assert.equal(first.dropped.length, 2);
   assert.deepEqual(Object.values(issues).map((i) => [i.title, i.labels]), [['Plan: maintain 2026-12-14', ['cl:from-maintain', 'needs-owner']]]);
   // The next run adds only its new finding to the open plan and labels it needs-owner again.
   issues[101].labels = ['cl:from-maintain'];
@@ -190,6 +190,4 @@ test('schedules: maintain files one plan of its findings, adds a later run\'s ne
   assert.equal(second.plan, 'https://github.com/acme/app/issues/101');
   assert.deepEqual(second.added, [{ n: 3, title: 'Fix d' }]);
   assert.deepEqual(Object.values(issues).map((i) => [i.title, i.labels]), [['Plan: maintain 2026-12-14', ['cl:from-maintain', 'needs-owner']]]);
-  // The backlog run files its own plan.
-  assert.throws(() => fileRunPlan({ repo: 'acme/app', run: 'backlog', drafts: [draft('e')], gh, now: new Date() }));
 });
