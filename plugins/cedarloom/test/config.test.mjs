@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { buildFor, pickReviewer, repoOfUrl, resolveConfig } from '../skills/workflow/config.mts';
+import { buildFor, configFacts, pickReviewer, repoOfUrl, resolveConfig } from '../skills/workflow/config.mts';
 
 const script = fileURLToPath(new URL('../skills/workflow/config.mts', import.meta.url));
 
@@ -187,6 +187,16 @@ function picked(review, room) {
   return `${host} ${model}`;
 }
 
+test('config: config facts pick a graded review by the usage reading given, and leave the pick open where it lacks a host', () => {
+  const config = resolveConfig(setup({ user: { hosts: ['claude', 'codex'], models: { review: 'frontier' } } }));
+  const window = (pct) => ({ pct, resetsAt: null });
+  const reading = (host, room) => ({ host, reader: 'test', state: 'read', accounts: [{ host, id: host, active: true, disabled: false, status: 'ok', age: 0, five: window(100 - room), seven: window(0), models: {} }] });
+  assert.match(configFacts(config, 'claude', { state: 'on', hosts: [reading('claude', 40), reading('codex', 60)] }), /reviewers codex gpt-6\.2-sol high \(/);
+  for (const usage of [{ state: 'on', hosts: [reading('claude', 40)] }, { state: 'off', why: 'usage.enabled is false' }]) {
+    assert.match(configFacts(config, 'claude', usage), /reviewers frontier: claude opus high or codex gpt-6\.2-sol high, picked by usage room at review time \(/);
+  }
+});
+
 test('config: reviewer room: another host whose room leads the session host\'s by 10 points takes a graded review', () => {
   assert.equal(picked('frontier', { claude: 40, codex: 50, antigravity: 90 }), 'codex gpt-6.2-sol');
 });
@@ -216,6 +226,29 @@ test('config: a command reviewer run by its printed run line reads the brief, no
   writeFileSync(join(folder, 'review.txt'), 'the brief and diff');
   const review = spawnSync('sh', ['-c', JSON.parse(json.stdout).models.review[0].run], { cwd: folder, input: 'session stdin', encoding: 'utf8', timeout: 10_000 });
   assert.equal(review.stdout, 'got: the brief and diff');
+});
+
+test('config get: --get prints one resolved value as plain text, a list one item per line, an object as JSON; an unknown key exits 2 with the usage', () => {
+  const at = setup({ user: { trustedAuthors: ['review-bot', 'lint-bot'], readyIssues: { label: 'go' }, models: { review: [{ command: 'my-review' }] } } });
+  const get = (key) => spawnSync(process.execPath, [script, at.project, '--get', key], { encoding: 'utf8', env: { ...process.env, ...at.env } });
+  for (const [key, out] of [
+    ['readyIssues.label', 'go\n'],
+    ['daysKept', '7\n'],
+    ['trustedAuthors', 'review-bot\nlint-bot\n'],
+    ['dispatchWorkflows', ''],
+    ['readyIssues', '{"enabled":false,"label":"go"}\n'],
+    ['models.review', `{"command":"my-review","run":"test -r review.txt && cat review.txt | sh -c 'my-review'","layer":"user"}\n`],
+  ]) {
+    const run = get(key);
+    assert.equal(run.status, 0, run.stderr);
+    assert.equal(run.stdout, out, key);
+  }
+  for (const key of ['nope', 'readyIssues.nope', 'trustedAuthors.0', 'readyIssues.label.length', 'constructor', '']) {
+    const run = get(key);
+    assert.equal(run.status, 2, key);
+    assert.equal(run.stdout, '');
+    assert.match(run.stderr, /^usage: node config\.mts/m);
+  }
 });
 
 test('config: a file is refused for a key outside the model roles, a value off the lists, or a user config key it does not know', () => {

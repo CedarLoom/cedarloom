@@ -4,13 +4,14 @@
 // CedarLoom state folder and prints a matrix of tasks by configurations. A configuration may pin the CedarLoom version its workers run;
 // --compare adds each configuration pinned to one. It runs only with features.bench on: it spends usage. add, remove and list manage
 // the suites of the user and project suite folders; suggest lists merged tasks of the watcher's task log that add would take, and
-// writes nothing.
+// writes nothing. report gives each configuration's solve rate with its 95% interval, and paired differences, from bench.jsonl.
 // Usage: node bench.mts run [<suite name or file>] [--k <n>] [--compare <version>]
 //        node bench.mts add|remove <owner/repo#n> [--suite <name>] [--scope user|project]
 //        node bench.mts list | suggest
+//        node bench.mts report [<suite>] [--since <n>m|h|d | <date>]
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { appendFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { appendFileSync, closeSync, constants, fstatSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -21,7 +22,7 @@ import { flags, workerOf } from './adapter/hosts.mts';
 import { CEDARLOOM, composeProject, git, program, workerEnv, workerSettings } from './adapter/plain.mts';
 import { escaped } from './watcher/policy.mjs';
 import { ENTRY } from './watcher/queue.mts';
-import { firstTry, fold, read, tasksFile } from './watcher/tasks.mts';
+import { firstTry, fold, read, since as sinceOf, tasksFile } from './watcher/tasks.mts';
 import { configHome, originRepo, plainFile, projectFolder, REPO_NAME, resolveConfig, userFolder } from './skills/workflow/config.mts';
 import { doneItems, size } from './skills/workflow/text.mts';
 import { CHECK } from './skills/workflow/text-kinds.mts';
@@ -39,8 +40,10 @@ type Variant = (typeof VARIANTS)[number];
 // version: the CedarLoom ref the workers run (a tag, a branch, a commit id or pull/<n>); none runs the installed plugin.
 export type Configuration = { host: typeof BENCH_HOST; model: string; effort?: string; variant: Variant; version?: string };
 // A task and a suite by the names of the Open Factory Spec: successCriteria holds the task's checks, startingRepoRefs its commit. repo:
-// the task's owner/repo as written, else that of a title owner/repo#n; none without either.
-export type Task = { title: string; repo?: string; prompt: string; successCriteria: string[]; startingRepoRefs: string[]; tags: string[] };
+// the task's owner/repo as written, else that of a title owner/repo#n; none without either. mergeRef: the commit that solved it, the
+// merge of its closing pull request; its checks must fail at its start and pass there. referencePaths: the files at mergeRef that
+// grade a run, written over its clone before the checks, so a test the worker wrote does not.
+export type Task = { title: string; repo?: string; prompt: string; successCriteria: string[]; startingRepoRefs: string[]; mergeRef?: string; referencePaths?: string[]; tags: string[] };
 export type Suite = { name: string; configurations: Configuration[]; tasks: Task[]; tokenCap: number };
 type Tokens = { input_tokens: number; output_tokens: number; cache_creation_input_tokens: number; cache_read_input_tokens: number };
 // One line of bench.jsonl. repo: the owner/repo of the origin of the repository bench run runs in, null without a GitHub one.
@@ -57,6 +60,7 @@ const RUN_MS = 60 * 60_000;
 const CHECK_MS = 10 * 60_000;
 // The variables a check gets, as the ready check's red-first run gives them.
 const CHECK_VARS = ['PATH', 'HOME', 'USER', 'LOGNAME', 'LANG', 'LC_ALL', 'LC_CTYPE', 'TMPDIR', 'TZ'];
+const checkEnvOf = (env: Env): Env => Object.fromEntries(CHECK_VARS.filter((v) => env[v] !== undefined).map((v) => [v, env[v]]));
 const PREAMBLE = `# Task
 
 Build the change the task below asks for, in this repository.
@@ -73,6 +77,8 @@ const SOURCE = 'https://github.com/CedarLoom/cedarloom.git';
 const VERSION = /^(?:pull\/[1-9]\d{0,9}|[A-Za-z0-9][\w./-]{0,199})$/;
 const VERSION_RULE = 'must be a tag, a branch, a commit id or pull/<n> of CedarLoom/cedarloom';
 
+// A file path in a repository: relative, with / between its parts, none of them empty, . or .., and no .git part.
+const REPO_PATH = /^(?!.*(?:^|\/)(?:\.\.?|\.git)(?:\/|$))(?!.*\/\/)[^/\\\0][^\\\0]*(?<!\/)$/is;
 const isObject = (v: unknown): v is Doc => typeof v === 'object' && v !== null && !Array.isArray(v);
 const text = (v: unknown) => typeof v === 'string' && v.trim() !== '';
 const state = (env: Env) => join(env['XDG_STATE_HOME'] && isAbsolute(env['XDG_STATE_HOME']) ? env['XDG_STATE_HOME'] : join(env['HOME'] || homedir(), '.local', 'state'), 'cedarloom');
@@ -115,8 +121,10 @@ export function suiteOf(doc: unknown, file: string): Suite {
     else if (!texts(t['startingRepoRefs']) || (t['startingRepoRefs'] as string[]).length !== 1) found.push(`${at}.startingRepoRefs: must be a list of one commit of this repository`);
     else if (t['tags'] !== undefined && !(Array.isArray(t['tags']) && t['tags'].every(text))) found.push(`${at}.tags: must be a list of texts`);
     else if (t['repo'] !== undefined && !(typeof t['repo'] === 'string' && REPO_NAME.test(t['repo']))) found.push(`${at}.repo: must be owner/repo`);
+    else if (t['mergeRef'] !== undefined && !text(t['mergeRef'])) found.push(`${at}.mergeRef: must be a commit of this repository`);
+    else if (t['referencePaths'] !== undefined && !(t['mergeRef'] !== undefined && Array.isArray(t['referencePaths']) && t['referencePaths'].every((p) => typeof p === 'string' && REPO_PATH.test(p)))) found.push(`${at}.referencePaths: must be a list of file paths in the repository, with a mergeRef`);
     else if (tasks.some((o) => o.title === t['title'])) found.push(`${at}: the title ${String(t['title'])} is named twice`);
-    else tasks.push({ title: t['title'] as string, ...repoOfTask(t['repo'], t['title'] as string), prompt: t['prompt'] as string, successCriteria: t['successCriteria'] as string[], startingRepoRefs: t['startingRepoRefs'] as string[], tags: (t['tags'] ?? []) as string[] });
+    else tasks.push({ title: t['title'] as string, ...repoOfTask(t['repo'], t['title'] as string), prompt: t['prompt'] as string, successCriteria: t['successCriteria'] as string[], startingRepoRefs: t['startingRepoRefs'] as string[], ...(t['mergeRef'] === undefined ? {} : { mergeRef: t['mergeRef'] as string }), ...(t['referencePaths'] === undefined ? {} : { referencePaths: t['referencePaths'] as string[] }), tags: (t['tags'] ?? []) as string[] });
   }
   const cap = doc['tokenCap'] ?? TOKEN_CAP;
   if (!Number.isSafeInteger(cap) || (cap as number) < 1) found.push('tokenCap: must be a whole number of tokens above 0');
@@ -191,6 +199,80 @@ function details(suite: Suite, runs: Run[], refused: Map<string, string>): strin
     const tokens = m.tokensPerSolved === null ? 'none solved' : m.tokensPerSolved.map((s) => `${s.host} ${s.account ?? 'unread account'} ${s.tokens}`).join(', ');
     return m.k ? [`${t.title} ${labelOf(c)}: pass@${m.k} ${m.passAtK}, pass^${m.k} ${m.passHatK}, tokens per solved task ${tokens}, ${Math.round(m.wallMs / 1000)}s a run`] : [];
   }))];
+}
+
+// The 97.5% quantile of Student's t by degrees of freedom, for a two-sided 95% interval: 1 to 30, then 40, 60 and 120. A count
+// between two listed ones, or past 120, takes the lower one's, the wider interval.
+const T975: [number, number][] = [[1, 12.706], [2, 4.303], [3, 3.182], [4, 2.776], [5, 2.571], [6, 2.447], [7, 2.365], [8, 2.306], [9, 2.262], [10, 2.228], [11, 2.201], [12, 2.179], [13, 2.16], [14, 2.145], [15, 2.131], [16, 2.12], [17, 2.11], [18, 2.101], [19, 2.093], [20, 2.086], [21, 2.08], [22, 2.074], [23, 2.069], [24, 2.064], [25, 2.06], [26, 2.056], [27, 2.052], [28, 2.048], [29, 2.045], [30, 2.042], [40, 2.021], [60, 2], [120, 1.98]];
+const t975 = (df: number) => T975.findLast(([at]) => at <= df)![1];
+
+// The mean of xs, its standard error s / sqrt(n) (s^2 the sample variance, over n - 1) and the 95% interval, mean -/+ t * se with t of
+// n - 1 degrees of freedom; the error and interval are null with fewer than 2 values. flat: every value is the same, so se is 0, but
+// for float rounding: 3/10 - 1/10 and 2/10 differ in the last bit.
+function estimate(xs: number[]) {
+  const n = xs.length, mean = xs.reduce((a, b) => a + b, 0) / n, flat = xs.every((x) => Math.abs(x - xs[0]!) < 1e-9);
+  if (n < 2) return { mean, se: null, low: null, high: null, flat };
+  const se = Math.sqrt(xs.reduce((sum, x) => sum + (x - mean) ** 2, 0) / (n - 1) / n);
+  return { mean, se, low: mean - t975(n - 1) * se, high: mean + t975(n - 1) * se, flat };
+}
+
+// The fewest tasks that the same nonzero difference on each makes separable: the two-sided sign test's p, 2 * 0.5^n, is 0.031 at 6.
+const SIGN_TASKS = 6;
+
+// The report of bench.jsonl's runs of suite (any without) at or after since, a failed run left out. Per configuration: its tasks, runs
+// and solve rate, the mean over tasks of each task's solved share, with its standard error clustered by task (each task's share one
+// value) and 95% interval. Per two configurations, on the tasks both ran: the paired difference, the mean of the per-task differences
+// of the shares, with its error and interval; separable when the interval holds no 0. With the same difference on each task the
+// interval has no width, so it is separable only from SIGN_TASKS tasks on.
+export function report(all: Run[], suite?: string, since?: string) {
+  const runs = all.filter((r) => r.error === null && (suite === undefined || r.suite === suite) && (since === undefined || r.at >= since));
+  const byConfiguration = new Map<string, Map<string, { solved: number; k: number }>>();
+  for (const r of runs) {
+    const tasks = byConfiguration.get(labelOf(r.configuration)) ?? new Map<string, { solved: number; k: number }>();
+    // A task is its repository, a line without one that of its title owner/repo#n, else an unknown one; its suite; and its title.
+    const task = JSON.stringify([(r.repo ?? ENTRY.exec(r.task)?.[1])?.toLowerCase() ?? null, r.suite, r.task]);
+    const cell = tasks.get(task) ?? { solved: 0, k: 0 };
+    tasks.set(task, { solved: cell.solved + (r.solved ? 1 : 0), k: cell.k + 1 });
+    byConfiguration.set(labelOf(r.configuration), tasks);
+  }
+  const shares = new Map([...byConfiguration].map(([label, tasks]) => [label, new Map([...tasks].map(([task, c]) => [task, c.solved / c.k]))]));
+  const rates = [...byConfiguration].map(([configuration, tasks]) => {
+    const { mean, se, low, high } = estimate([...shares.get(configuration)!.values()]);
+    return { configuration, tasks: tasks.size, runs: [...tasks.values()].reduce((n, c) => n + c.k, 0), rate: mean, se, low, high };
+  });
+  const labels = [...shares.keys()];
+  const differences = labels.flatMap((a, i) => labels.slice(i + 1).flatMap((b) => {
+    const [sa, sb] = [shares.get(a)!, shares.get(b)!];
+    const both = [...sa.keys()].filter((t) => sb.has(t));
+    if (!both.length) return [];
+    const { mean, se, low, high, flat } = estimate(both.map((t) => sa.get(t)! - sb.get(t)!));
+    const separable = low !== null && high !== null && (low > 0 || high < 0) && (!flat || both.length >= SIGN_TASKS);
+    return [{ a, b, tasks: both.length, difference: mean, se, low, high, separable }];
+  }));
+  return { rates, differences };
+}
+
+// The report as a table of configurations, then one line per paired difference.
+function reportLines({ rates, differences }: ReturnType<typeof report>): string[] {
+  const n = (x: number | null) => (x === null ? '-' : x.toFixed(3));
+  const interval = (low: number | null, high: number | null) => (low === null ? '- (fewer than 2 tasks)' : `${n(low)} to ${n(high)}`);
+  const rows = [['CONFIGURATION', 'TASKS', 'RUNS', 'SOLVE RATE', 'SE', '95% INTERVAL'], ...rates.map((r) => [r.configuration, String(r.tasks), String(r.runs), n(r.rate), n(r.se), interval(r.low, r.high)])];
+  const widths = rows[0]!.map((_, i) => Math.max(...rows.map((r) => r[i]!.length)));
+  return [
+    ...rows.map((r) => r.map((v, i) => v.padEnd(widths[i]!)).join('  ').trimEnd()),
+    ...differences.map((d) => `${d.a} - ${d.b} on ${d.tasks} tasks: ${n(d.difference)}, SE ${n(d.se)}, 95% interval ${interval(d.low, d.high)}${d.separable ? '' : ', not separable'}`),
+  ];
+}
+
+// The runs of bench.jsonl in the state folder: each line that parses as a run; none without the file.
+function benchLines(env: Env): Run[] {
+  let source: string;
+  try { source = readFileSync(join(state(env), 'bench.jsonl'), 'utf8'); } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') return []; throw e; }
+  return source.split('\n').flatMap((line) => {
+    let r: unknown;
+    try { r = JSON.parse(line); } catch { return []; }
+    return isObject(r) && typeof r['at'] === 'string' && typeof r['suite'] === 'string' && typeof r['task'] === 'string' && isObject(r['configuration']) && typeof r['solved'] === 'boolean' ? [r as Run] : [];
+  });
 }
 
 // A clone at sha of repo whose origin is a local bare repository holding only that commit's history: no GitHub remote, no later commit.
@@ -370,20 +452,23 @@ function check(command: string, clone: string, env: Env, onStop: (stop: () => vo
 // source: where pinned versions come from, CedarLoom/cedarloom on GitHub; tests name a local repository.
 type Options = { repo: string; k: number; now?: () => Date; log?: (line: string) => void; timeoutMs?: number; source?: string };
 
-// The commit of each task's ref, after the checks a run would fail on, so a suite that cannot run spends nothing: each configuration
-// as a worker of the user config's workerPermissionMode, no-ponytail with a ponytail plugin in workers.plugins, and no-rules by the
-// loader on the commit's project config under the no-rules user config: refused, or turning features.rules on; and a task whose repo
-// is not origin, the owner/repo of the origin of the repository bench run runs in.
-function preflight(suite: Suite, repo: string, origin: string | null, config: ReturnType<typeof resolveConfig>, env: Env, user: Doc): string[] {
+// The commits of each task's start and merge, after the checks a run would fail on, so a suite that cannot run spends nothing: each
+// configuration as a worker of the user config's workerPermissionMode, no-ponytail with a ponytail plugin in workers.plugins, and
+// no-rules by the loader on the commit's project config under the no-rules user config: refused, or turning features.rules on; and a
+// task whose repo is not origin, the owner/repo of the origin of the repository bench run runs in.
+function preflight(suite: Suite, repo: string, origin: string | null, config: ReturnType<typeof resolveConfig>, env: Env, user: Doc): { start: string; merge?: string }[] {
   for (const c of suite.configurations) {
     workerOf({ host: c.host, 'permission-mode': config.workerPermissionMode, model: c.model, effort: c.effort });
     if (c.variant === 'no-ponytail' && !config.workers.plugins.some((id) => id.startsWith('ponytail@'))) throw new Error(`${labelOf(c)}: workers.plugins of the user config names no ponytail plugin to switch off`);
   }
   return suite.tasks.map((t) => {
     if (origin !== null && t.repo !== undefined && t.repo.toLowerCase() !== origin.toLowerCase()) throw new Error(`${t.title}: a task of ${t.repo}, not ${origin}, the repository bench run runs in`);
+    const commit = (field: string, ref: string) => {
+      try { return git(repo, 'rev-parse', '--verify', '--end-of-options', `${ref}^{commit}`); } catch { throw new Error(`${t.title}: ${field} names ${ref}, no commit of ${repo}`); }
+    };
     const ref = t.startingRepoRefs[0]!;
-    let sha: string;
-    try { sha = git(repo, 'rev-parse', '--verify', '--end-of-options', `${ref}^{commit}`); } catch { throw new Error(`${t.title}: startingRepoRefs names ${ref}, no commit of ${repo}`); }
+    const sha = commit('startingRepoRefs', ref);
+    const merge = t.mergeRef === undefined ? {} : { merge: commit('mergeRef', t.mergeRef) };
     if (suite.configurations.some((c) => c.variant === 'no-rules')) {
       const dir = mkdtempSync(join(tmpdir(), 'cedarloom-bench-'));
       try {
@@ -397,23 +482,102 @@ function preflight(suite: Suite, repo: string, origin: string | null, config: Re
         rmSync(dir, { recursive: true, force: true });
       }
     }
-    return sha;
+    return { start: sha, ...merge };
   });
 }
 
-// Runs each task in each configuration k times and appends each run to bench.jsonl as it ends. A pinned configuration's workers load
+// fn on a new clone of repo at sha and a temporary folder beside it; both go after.
+async function atCommit<T>(repo: string, sha: string, fn: (clone: string, temp: string) => Promise<T>): Promise<T> {
+  const dir = mkdtempSync(join(tmpdir(), 'cedarloom-bench-'));
+  try {
+    const clone = cloneAt(repo, sha, dir);
+    mkdirSync(join(dir, 'tmp'));
+    return await fn(clone, join(dir, 'tmp'));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+// Whether each of task's checks exits 0 in clone, each check as a run's gets it; false at the first that does not.
+async function checksPass(task: Task, clone: string, temp: string, env: Env, onStop: (stop: () => void) => void): Promise<boolean> {
+  const checkEnv = checkEnvOf({ ...env, TMPDIR: temp });
+  for (const command of task.successCriteria) if (await check(command, clone, checkEnv, onStop) !== 0) return false;
+  return true;
+}
+
+// A task's reference files: each of its referencePaths with its content and mode, as a clone at its merge holds them. Each is
+// opened once and checked and read through that descriptor, so a link or a FIFO at the path is not followed or waited on.
+type Reference = Map<string, { data: Buffer; mode: number }>;
+function referenceOf(task: Task, clone: string): Reference {
+  return new Map((task.referencePaths ?? []).map((path) => {
+    const none = new Error(`${task.title}: referencePaths names ${path}, no file at its mergeRef`);
+    let fd: number;
+    try { fd = openSync(join(clone, path), constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK); } catch (e) {
+      if (['ENOENT', 'ENOTDIR', 'ELOOP'].includes((e as NodeJS.ErrnoException).code ?? '')) throw none;
+      throw e;
+    }
+    try {
+      const stat = fstatSync(fd);
+      if (!stat.isFile()) throw none;
+      return [path, { data: readFileSync(fd), mode: stat.mode & 0o777 }];
+    } finally {
+      closeSync(fd);
+    }
+  }));
+}
+
+// Writes the reference files over clone. Whatever the worker left at a file's path or at a folder on its way, a link among them, is
+// removed first, so no write lands outside the clone.
+function writeReference(clone: string, reference: Reference) {
+  for (const [path, { data, mode }] of reference) {
+    let at = clone;
+    for (const part of path.split('/').slice(0, -1)) {
+      at = join(at, part);
+      if (lstatSync(at, { throwIfNoEntry: false })?.isDirectory() !== true) {
+        rmSync(at, { recursive: true, force: true });
+        mkdirSync(at);
+      }
+    }
+    rmSync(join(clone, path), { recursive: true, force: true });
+    writeFileSync(join(clone, path), data, { mode, flag: 'wx' });
+  }
+}
+
+// Each task's reference files, and each task whose checks, with those files written over the clone, pass at its start, which
+// measures nothing, or fail at its merge, which no run can solve, with why; it stops at interrupted.
+async function screen(suite: Suite, repo: string, refs: { start: string; merge?: string }[], env: Env, onStop: (stop: () => void) => void, interrupted: () => boolean): Promise<{ wrong: string[]; references: Reference[] }> {
+  const wrong: string[] = [], references: Reference[] = [];
+  for (const [t, task] of suite.tasks.entries()) {
+    const { start, merge } = refs[t]!;
+    let reference: Reference = new Map();
+    if (!interrupted() && merge !== undefined && !(await atCommit(repo, merge, async (clone, temp) => {
+      reference = referenceOf(task, clone);
+      return checksPass(task, clone, temp, env, onStop);
+    }))) wrong.push(`${task.title}: its checks fail at its merge`);
+    if (!interrupted() && await atCommit(repo, start, async (clone, temp) => {
+      writeReference(clone, reference);
+      return checksPass(task, clone, temp, env, onStop);
+    })) wrong.push(`${task.title}: its checks pass at its start`);
+    references.push(reference);
+  }
+  return { wrong, references };
+}
+
+// Runs each task in each configuration k times and appends each run to bench.jsonl as it ends. Before the first run it runs each
+// task's checks at its start and its merge, its reference files written over the clone, and refuses the suite, naming each task they
+// pass at its start or fail at its merge. A pinned configuration's workers load
 // its version's plugin folder with --plugin-dir, with INLINE turned on in their settings; one whose version does not resolve, that
 // Claude Code would not load, or whose config loader would not run it on the variant's user config, is refused, with why, and runs
-// nothing. A run that passes its token cap or its time limit is unsolved and runs no check; any other is solved when each check exits
-// 0. A failed run or an error stops the suite, and so do SIGINT and SIGTERM, which kill the running worker or check and record nothing
-// of that run; stopped names why.
+// nothing. A run that passes its token cap or its time limit is unsolved and runs no check; any other gets its task's reference files
+// over its clone and is solved when each check exits 0. A failed run or an error stops the suite, and so do SIGINT and SIGTERM, which
+// kill the running worker or check and record nothing of that run; stopped names why.
 export async function runSuite(suite: Suite, { repo, k, now = () => new Date(), log = console.error, timeoutMs = RUN_MS, source = SOURCE }: Options): Promise<{ runs: Run[]; stopped: string | null; refused: Map<string, string> }> {
   const started = now().toISOString();
   const env = workerEnv();
   const config = resolveConfig({ project: repo, env });
   const user = config.files.user === undefined ? {} : JSON.parse(readFileSync(config.files.user, 'utf8')) as Doc;
   const origin = originRepo(repo) ?? null;
-  const shas = preflight(suite, repo, origin, config, env, user);
+  const refs = preflight(suite, repo, origin, config, env, user);
   const file = join(state(env), 'bench.jsonl');
   const runs: Run[] = [];
   const refused = new Map<string, string>();
@@ -423,6 +587,10 @@ export async function runSuite(suite: Suite, { repo, k, now = () => new Date(), 
   process.on('SIGINT', signal);
   process.on('SIGTERM', signal);
   try {
+    const { wrong, references } = await screen(suite, repo, refs, env, (s) => { stop = s; }, () => interrupted);
+    stop = null;
+    if (interrupted) return { runs, stopped: 'interrupted', refused };
+    if (wrong.length) throw new Error(`each task's checks must fail at its start and pass at its merge: ${wrong.join('; ')}`);
     // Each pinned version is checked out once, before the first run.
     const plugins = new Map<string, { folder: string; commit: string }>(), unusable = new Map<string, string>();
     for (const version of new Set(suite.configurations.flatMap((c) => (c.version === undefined ? [] : [c.version])))) {
@@ -450,7 +618,7 @@ export async function runSuite(suite: Suite, { repo, k, now = () => new Date(), 
         if (interrupted) return { runs, stopped: 'interrupted', refused };
         const dir = mkdtempSync(join(tmpdir(), 'cedarloom-bench-'));
         try {
-          const clone = cloneAt(repo, shas[t]!, dir);
+          const clone = cloneAt(repo, refs[t]!.start, dir);
           const temp = join(dir, 'tmp');
           mkdirSync(temp);
           const runEnv: Env = { ...env, XDG_CONFIG_HOME: configFolder(dir, env, h.user), TMPDIR: temp, COMPOSE_PROJECT_NAME: composeProject(clone, createHash('sha256').update(dir).digest('hex')) };
@@ -461,9 +629,12 @@ export async function runSuite(suite: Suite, { repo, k, now = () => new Date(), 
           stop = null;
           if (interrupted) return { runs, stopped: 'interrupted', refused };
           const wallMs = Date.now() - begun;
-          const checkEnv = Object.fromEntries(CHECK_VARS.filter((v) => runEnv[v] !== undefined).map((v) => [v, runEnv[v]]));
+          const checkEnv = checkEnvOf(runEnv);
           const checks: (number | null)[] = [];
-          if (!ran.capped && !ran.timedOut && ran.error === null) for (const command of task.successCriteria) checks.push(await check(command, clone, checkEnv, (s) => { stop = s; }));
+          if (!ran.capped && !ran.timedOut && ran.error === null) {
+            writeReference(clone, references[t]!);
+            for (const command of task.successCriteria) checks.push(await check(command, clone, checkEnv, (s) => { stop = s; }));
+          }
           stop = null;
           if (interrupted) return { runs, stopped: 'interrupted', refused };
           const run: Run = { at: now().toISOString(), repo: origin, suite: suite.name, started, planned, task: task.title, configuration: c, plugin: loaded, claudeCode, run: i, solved: checks.length > 0 && checks.every((s) => s === 0), capped: ran.capped, timedOut: ran.timedOut, error: ran.error, checks, account: ran.account, tokens: ran.tokens, wallMs };
@@ -539,25 +710,30 @@ function writeSuite(file: string, doc: Doc) {
   } finally { rmSync(folder, { recursive: true, force: true }); }
 }
 
-type Pr = { title: string; merged: boolean; mergedAt: string | null; baseRefOid: string; baseRepository: { nameWithOwner: string } | null };
+type Pr = { title: string; merged: boolean; mergedAt: string | null; baseRefOid: string; mergeCommit: { oid: string } | null; baseRepository: { nameWithOwner: string } | null; changedFiles: number; files: { nodes: { path: string; changeType: string }[] } | null };
 type Issue = { title: string; body: string; closedByPullRequestsReferences: { nodes: Pr[] } };
-const ISSUE_FIELDS = 'title body closedByPullRequestsReferences(first: 20, includeClosedPrs: true) { nodes { title merged mergedAt baseRefOid baseRepository { nameWithOwner } } }';
+const ISSUE_FIELDS = 'title body closedByPullRequestsReferences(first: 20, includeClosedPrs: true) { nodes { title merged mergedAt baseRefOid mergeCommit { oid } baseRepository { nameWithOwner } changedFiles files(first: 100) { nodes { path changeType } } } }';
+// The pull request files bench add reads, at most: GitHub gives 100 to a page.
+const FILES = 100;
+// A test file: one in a test, tests, __tests__, spec or specs folder, test_*, or *.test.*, *.spec.*, *_test.* and the like.
+const TEST_FILE = /(?:^|\/)(?:tests?|__tests__|specs?)\/|(?:^|\/)test_[^/]*$|[._-](?:test|spec)\.[^/]+$/i;
 // A conventional title's type: feat in feat(cli)!: ...
 const KIND = /^(\w+)(?:\([^)\n]*\))?!?:/;
 
 // The bench task of issue ref: its body the prompt, the Check: commands of its Done when items the success criteria, the base
-// commit of the newest merged pull request of its repository that closes it the start, and as tags its kind (the conventional type of its title, else
-// of that pull request's) and its Size. Throws each reason it cannot be one.
+// commit of the newest merged pull request of its repository that closes it the start, its merge commit the merge, the test files it
+// added or changed the reference paths, and as tags its kind (the conventional type of its title, else of that pull request's) and its
+// Size. Throws each reason it cannot be one.
 function taskOf(ref: string, issue: Issue): Task {
   const body = issue.body.replace(/\r\n?/g, '\n').trim();
   const checks = doneItems(body).flatMap((item) => [...item.matchAll(new RegExp(CHECK.source, 'g'))].map((m) => m[1]!));
   const repo = ref.split('#')[0]!.toLowerCase();
-  const pr = issue.closedByPullRequestsReferences.nodes.filter((p) => p.merged && p.baseRepository?.nameWithOwner.toLowerCase() === repo).toSorted((a, b) => (a.mergedAt ?? '').localeCompare(b.mergedAt ?? '')).at(-1);
-  const reasons = [...(checks.length ? [] : ['its Done when items hold no Check: command']), ...(pr ? [] : ['no merged pull request closes it'])];
+  const pr = issue.closedByPullRequestsReferences.nodes.filter((p) => p.merged && p.mergeCommit !== null && p.baseRepository?.nameWithOwner.toLowerCase() === repo).toSorted((a, b) => (a.mergedAt ?? '').localeCompare(b.mergedAt ?? '')).at(-1);
+  const reasons = [...(checks.length ? [] : ['its Done when items hold no Check: command']), ...(pr ? [] : ['no merged pull request closes it']), ...(pr && pr.changedFiles > FILES ? [`its pull request changes ${pr.changedFiles} files, more than the ${FILES} bench add reads`] : [])];
   if (!pr || reasons.length) throw new Error(`${ref} is no bench task: ${reasons.join(', and ')}`);
   const kind = KIND.exec(issue.title)?.[1] ?? KIND.exec(pr.title)?.[1];
   const sized = size(body);
-  return { title: ref, repo: ref.split('#')[0]!, prompt: body, successCriteria: checks, startingRepoRefs: [pr.baseRefOid], tags: [...(kind ? [`kind:${kind.toLowerCase()}`] : []), ...(sized ? [`size:${sized}`] : [])] };
+  return { title: ref, repo: ref.split('#')[0]!, prompt: body, successCriteria: checks, startingRepoRefs: [pr.baseRefOid], mergeRef: pr.mergeCommit!.oid, referencePaths: (pr.files?.nodes ?? []).filter((f) => f.changeType !== 'DELETED' && TEST_FILE.test(f.path)).map((f) => f.path), tags: [...(kind ? [`kind:${kind.toLowerCase()}`] : []), ...(sized ? [`size:${sized}`] : [])] };
 }
 
 // The issues of repo by number, 50 to a GitHub GraphQL call, each one GitHub returns (not a deleted or transferred one, nor a pull
@@ -605,7 +781,7 @@ function addTask(ref: string, suite: string, scope: Scope, env: Env = process.en
   const other = tasks.find((t) => isObject(t) && String(t['title']).split('#')[0]!.toLowerCase() !== name.toLowerCase());
   if (other) throw new Error(`${file}: the suite holds tasks of ${escaped(String((other as Doc)['title']).split('#')[0]!)}, not ${name}; add ${task.title} to another suite`);
   writeSuite(file, { ...doc, tasks: [...tasks, task] });
-  return [`added ${task.title} to ${file}, starting at ${task.startingRepoRefs[0]}, tags ${escaped(task.tags.join(' ')) || 'none'}; bench run runs its checks as shell commands:`, ...task.successCriteria.map((c) => `  ${escaped(c)}`)].join('\n');
+  return [`added ${task.title} to ${file}, starting at ${task.startingRepoRefs[0]}, merged at ${task.mergeRef}, graded by ${escaped(task.referencePaths!.join(' ')) || 'no test file of its pull request'}, tags ${escaped(task.tags.join(' ')) || 'none'}; bench run runs its checks as shell commands:`, ...task.successCriteria.map((c) => `  ${escaped(c)}`)].join('\n');
 }
 
 // Takes the task of issue ref out of the suite. A suite keeps one task at least: it refuses the last one.
@@ -672,20 +848,26 @@ function suggest(): { lines: string[]; unread: string[] } {
   return { lines: table.map((r) => r.map((v, i) => v.padEnd(widths[i]!)).join('  ').trimEnd()), unread };
 }
 
-const USAGE = 'usage: node bench.mts run [<suite name or file>] [--k <n>] [--compare <version>], add|remove <owner/repo#n> [--suite <name>] [--scope user|project], list or suggest';
+const USAGE = 'usage: node bench.mts run [<suite name or file>] [--k <n>] [--compare <version>], add|remove <owner/repo#n> [--suite <name>] [--scope user|project], list, suggest or report [<suite>] [--since <time>]';
 
 async function main() {
-  const { values, positionals } = parseArgs({ allowPositionals: true, options: { k: { type: 'string' }, compare: { type: 'string' }, suite: { type: 'string' }, scope: { type: 'string' } } });
+  const { values, positionals } = parseArgs({ allowPositionals: true, options: { k: { type: 'string' }, compare: { type: 'string' }, suite: { type: 'string' }, scope: { type: 'string' }, since: { type: 'string' } } });
   const [command, given, ...extra] = positionals;
   const options = (Object.keys(values) as (keyof typeof values)[]).filter((k) => values[k] !== undefined);
   if (command === 'add' || command === 'remove') {
     const [repo = '', n = ''] = (given ?? '').split('#');
     const suite = values.suite ?? 'default';
     const scope = (values.scope ?? 'user') as Scope;
-    if (extra.length || values.k !== undefined || values.compare !== undefined || !REPO_NAME.test(repo) || !/^[1-9]\d{0,9}$/.test(n)) throw new Error(USAGE);
+    if (extra.length || values.k !== undefined || values.compare !== undefined || values.since !== undefined || !REPO_NAME.test(repo) || !/^[1-9]\d{0,9}$/.test(n)) throw new Error(USAGE);
     if (!SUITE_NAME.test(suite)) throw new Error(`--suite takes a name of letters, digits, - and _, not ${escaped(suite)}`);
     if (!SCOPES.includes(scope)) throw new Error(`--scope takes user or project, not ${escaped(scope)}`);
     console.log(command === 'add' ? addTask(given!, suite, scope) : removeTask(given!, suite, scope));
+    return;
+  }
+  if (command === 'report') {
+    if (extra.length || options.some((o) => o !== 'since')) throw new Error(USAGE);
+    const lines = reportLines(report(benchLines(process.env), given, values.since === undefined ? undefined : sinceOf(values.since)));
+    console.log(lines.length > 1 ? lines.join('\n') : `no run in ${join(state(process.env), 'bench.jsonl')}${given === undefined ? '' : ` of the suite ${escaped(given)}`}${values.since === undefined ? '' : ` since ${escaped(values.since)}`}`);
     return;
   }
   if (command === 'list' || command === 'suggest') {
@@ -703,7 +885,7 @@ async function main() {
     return;
   }
   const k = values.k ?? '3';
-  if (command !== 'run' || extra.length || values.suite !== undefined || values.scope !== undefined || !/^[1-9]\d?$/.test(k)) throw new Error(USAGE);
+  if (command !== 'run' || extra.length || values.suite !== undefined || values.scope !== undefined || values.since !== undefined || !/^[1-9]\d?$/.test(k)) throw new Error(USAGE);
   const repo = git(process.cwd(), 'rev-parse', '--show-toplevel');
   if (!resolveConfig({ project: repo }).features.bench) throw new Error('features.bench is off: the bench spends this machine\'s usage. Turn it on in the user or local config: cedarloom config set features.bench true');
   // A suite name names a suite of the suite folders; anything else is a file's path from the current folder.

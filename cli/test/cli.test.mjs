@@ -31,8 +31,11 @@ test('cli: each command parses to its arguments, and a wrong one is refused', ()
     [['lint'], { name: 'lint', path: process.cwd(), json: false }],
     [['lint', '--json', 'repo'], { name: 'lint', path: resolve('repo'), json: true }],
     [['todo', '--script', 'todo.sh'], { name: 'todo', json: false, script: resolve('todo.sh') }],
+    [['status', '--json'], { name: 'status', json: true }],
     [['logs'], { name: 'logs', follow: false, lines: 50 }],
     [['logs', '-n', '5', '-f'], { name: 'logs', follow: true, lines: 5 }],
+    [['logs', '--json', '--level', 'warn'], { name: 'logs json', args: ['--level', 'warn', '-n', '50'] }],
+    [['logs', '--json', '--since', '7d', '--level', 'warn'], { name: 'logs json', args: ['--since', '7d', '--level', 'warn', '-n', '50'] }],
     [['config', 'set', 'maxWorkers', '2'], { name: 'config set', scope: 'user', key: ['maxWorkers'], value: 2 }],
     [['config', 'set', 'watch.cleanupTime', '04:30'], { name: 'config set', scope: 'user', key: ['watch', 'cleanupTime'], value: '04:30' }],
     [['config', 'set', 'runtime', 'null'], { name: 'config set', scope: 'user', key: ['runtime'], value: null }],
@@ -53,7 +56,7 @@ test('cli: each command parses to its arguments, and a wrong one is refused', ()
     [['config', 'set', 'watch.repos.o/site.priority.io.path', '/srv/site'], { name: 'config set', scope: 'user', key: ['watch', 'repos', 'o/site.priority.io', 'path'], value: '/srv/site' }],
     [['config', 'set', 'watch.repos.o/site.github.io.enabled', 'false'], { name: 'config set', scope: 'user', key: ['watch', 'repos', 'o/site.github.io', 'enabled'], value: false }],
   ]) assert.deepEqual(parse(argv), command, argv.join(' '));
-  for (const argv of [[], ['begin'], ['start', 'now'], ['pause'], ['pause', 'acme'], ['pause', 'o/r.git'], ['merge', 'yes', 'o/r'], ['watch', 'remove', 'o/r', 'path'], ['watch', 'list', 'acme'], ['config', 'set', 'a..b', '1'], ['config', 'set', '__proto__.maxWorkers', '1'], ['config', 'set', 'merge'], ['config', 'set', '--scope', 'team', 'merge', 'true'], ['config', 'set', '--scope', 'local', 'merge'], ['config', 'set', '--scope'], ['watch', 'add', 'o/r', ''], ['logs', '-n'], ['logs', '-n', '-5'], ['logs', '-x'], ['doctor', '--yaml'], ['doctor', '--json', '--json'], ['todo', '--script'], ['todo', '--json', '--script', 'f'], ['report', '3w'], ['report', '--project', '--hash-projects'], ['report', '--json', '--json'], ['queue', 'add', 'o/r'], ['queue', 'move', 'o/r#1'], ['queue', 'add', 'o/r#1', '0'], ['queue', 'list'], ['tasks', '--since'], ['tasks', '--yaml'], ['lint', 'a', 'b'], ['lint', '--yaml'], ['lint', '--json', '--json'], ['lint', ''], ['list', '--yaml'], ['cap', 'o/r#5'], ['cap', 'o/r', '1000'], ['cap', 'o/r#5', 'x3'], ['cap', 'o/r#5', '0']]) {
+  for (const argv of [[], ['begin'], ['logs', '-f', '--json'], ['logs', '--json', '--json'], ['logs', '--level', 'warn'], ['start', 'now'], ['pause'], ['pause', 'acme'], ['pause', 'o/r.git'], ['merge', 'yes', 'o/r'], ['watch', 'remove', 'o/r', 'path'], ['watch', 'list', 'acme'], ['config', 'set', 'a..b', '1'], ['config', 'set', '__proto__.maxWorkers', '1'], ['config', 'set', 'merge'], ['config', 'set', '--scope', 'team', 'merge', 'true'], ['config', 'set', '--scope', 'local', 'merge'], ['config', 'set', '--scope'], ['watch', 'add', 'o/r', ''], ['logs', '-n'], ['logs', '-n', '-5'], ['logs', '-x'], ['doctor', '--yaml'], ['doctor', '--json', '--json'], ['todo', '--script'], ['todo', '--json', '--script', 'f'], ['report', '3w'], ['report', '--project', '--hash-projects'], ['report', '--json', '--json'], ['queue', 'add', 'o/r'], ['queue', 'move', 'o/r#1'], ['queue', 'add', 'o/r#1', '0'], ['queue', 'list'], ['tasks', '--since'], ['tasks', '--yaml'], ['lint', 'a', 'b'], ['lint', '--yaml'], ['lint', '--json', '--json'], ['lint', ''], ['list', '--yaml'], ['cap', 'o/r#5'], ['cap', 'o/r', '1000'], ['cap', 'o/r#5', 'x3'], ['cap', 'o/r#5', '0']]) {
     assert.throws(() => parse(argv), Error, argv.join(' '));
   }
 });
@@ -86,6 +89,24 @@ test('cli: config set writes only what the loader accepts, and names the user co
   assert.equal(set.status, 0, set.stderr);
   assert.equal(cli('pause', 'acme/site').status, 0);
   assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), { maxWorkers: 2, watch: { cleanupTime: '04:30', paused: ['acme/site'] } });
+});
+
+test('cli: config set keeps the file it replaces as cedarloom.json.bak with its mode, none for a new file, and a refused set writes none', () => {
+  const { file, cli } = setup('{}\n');
+  rmSync(file);
+  const first = cli('config', 'set', 'maxWorkers', '2');
+  assert.equal(first.status, 0, first.stderr);
+  assert.equal(existsSync(`${file}.bak`), false);
+  chmodSync(file, 0o640);
+  const replaced = readFileSync(file, 'utf8');
+  const second = cli('config', 'set', 'maxWorkers', '3');
+  assert.equal(second.status, 0, second.stderr);
+  assert.ok(second.stdout.includes(`${realpathSync(file)}.bak`), second.stdout);
+  assert.equal(readFileSync(`${file}.bak`, 'utf8'), replaced);
+  assert.equal(statSync(`${file}.bak`).mode & 0o777, 0o640);
+  assert.equal(cli('config', 'set', 'maxWorkers', '0').status, 1);
+  assert.equal(readFileSync(`${file}.bak`, 'utf8'), replaced);
+  assert.deepEqual(readdirSync(dirname(file)).sort(), ['cedarloom.json', 'cedarloom.json.bak']);
 });
 
 test('cli: config set null removes a repository key the loader no longer names, from the entry of a dotted name', () => {
@@ -199,20 +220,55 @@ test('cli: doctor prints each host\'s usage lines and their source, and fails cs
   assert.equal(lines()['usage-lines:claude'].status, 'fail');
 });
 
-test('cli: doctor notes rulesets GitHub Free does not show a private repository, and fails any other failed read', () => {
-  const { home, cli } = setup(JSON.stringify({ repos: { 'o/free': {}, 'o/gone': {} } }));
+test('cli: doctor counts the rulesets of every repository in one GraphQL query, notes a private one GitHub Free does not show, and fails any other failed read', () => {
+  const { home, cli } = setup(JSON.stringify({ repos: { 'o/free': {}, 'o/gone': {}, 'o/kept': {}, 'o/bare': {} } }));
   const bin = join(home, 'bin');
   mkdirSync(bin);
+  // GitHub answers the repositories it read and names each failed one by its alias in errors; gh then exits 1. GraphQL counts no
+  // rulesets of a private repository on GitHub Free, where REST answers 403 with an upgrade message.
+  writeFileSync(join(bin, 'rulesets.mjs'), `const query = process.argv.find((a) => a.startsWith('query=')) ?? '', data = {}, errors = [];
+for (const [, alias, owner, name] of query.matchAll(/(r\\d+): repository\\(owner: "([^"]+)", name: "([^"]+)"\\) \\{ isPrivate rulesets\\(first: 1\\) \\{ totalCount \\} \\}/g)) {
+  const repo = owner + '/' + name;
+  if (repo === 'o/gone') { data[alias] = null; errors.push({ type: 'NOT_FOUND', path: [alias], message: "Could not resolve to a Repository with the name 'o/gone'." }); }
+  else data[alias] = { isPrivate: repo === 'o/free', rulesets: { totalCount: repo === 'o/kept' ? 2 : 0 } };
+}
+console.log(JSON.stringify({ data, errors }));
+if (errors.length) { console.error('gh: GraphQL: ' + errors.map((e) => e.message).join(', ')); process.exitCode = 1; }
+`);
   writeFileSync(join(bin, 'gh'), `#!/bin/sh
-case "$2" in
-  repos/o/free/rulesets) echo 'gh: Upgrade to GitHub Pro or make this repository public to enable this feature. (HTTP 403)' >&2; exit 1 ;;
-  repos/o/gone/rulesets) echo 'gh: Resource not accessible by integration (HTTP 403)' >&2; exit 1 ;;
+case "$1 $2 $3" in
+  "api graphql -f") exec '${process.execPath}' '${join(bin, 'rulesets.mjs')}' "$@";;
+  "api repos/o/free/rulesets "*) echo 'gh: Upgrade to GitHub Pro or make this repository public to enable this feature. (HTTP 403)' >&2; exit 1;;
 esac
 exit 1
 `, { mode: 0o755 });
   const checks = Object.fromEntries(JSON.parse(cli.env({ PATH: bin })('doctor', '--json').stdout).checks.map((c) => [c.id, c]));
-  assert.equal(checks['ruleset:o/free'].status, 'advice');
-  assert.equal(checks['ruleset:o/gone'].status, 'fail');
+  assert.deepEqual(['free', 'gone', 'kept', 'bare'].map((r) => checks[`ruleset:o/${r}`].status), ['advice', 'fail', 'pass', 'fail']);
+  assert.match(checks['ruleset:o/gone'].text, /Could not resolve to a Repository/);
+  assert.match(checks['ruleset:o/kept'].text, /rulesets: 2$/);
+  assert.match(checks['ruleset:o/bare'].text, /no ruleset/);
+});
+
+test('cli: doctor keeps the usage scan of the day with its date and plugin version, and a second doctor that day reports the usage checks with a scan that now fails', () => {
+  const { home, file, cli } = setup('{}');
+  const skill = join(home, 'claude', 'skills', 'dusty', 'SKILL.md');
+  mkdirSync(dirname(skill), { recursive: true });
+  writeFileSync(skill, '---\nname: dusty\n---\n');
+  // The child processes' clock runs from noon UTC of today, or of the day after, so no run crosses midnight.
+  const noon = Date.parse(`${new Date().toISOString().slice(0, 10)}T12:00:00Z`);
+  const clock = join(home, 'clock.mjs');
+  writeFileSync(clock, 'const D = Date, shift = Number(process.env.TEST_NOW) - D.now();\nglobalThis.Date = class extends D { constructor(...a) { super(...(a.length ? a : [D.now() + shift])); } static now() { return D.now() + shift; } };\n');
+  const longAgo = new Date(noon - 40 * 86_400_000);
+  utimesSync(skill, longAgo, longAgo);
+  const unused = (now) => JSON.parse(cli.env({ PATH: join(home, 'none'), NODE_OPTIONS: `--import=${clock}`, TEST_NOW: String(now) })('doctor', '--json').stdout).checks.filter((c) => c.id.startsWith('skills:unused')).map((c) => [c.id, c.status]);
+  assert.deepEqual(unused(noon), [['skills:unused:skill:dusty', 'advice']]);
+  const kept = join(home, 'state', 'cedarloom', 'watcher', 'usage-scan.json');
+  assert.deepEqual([JSON.parse(readFileSync(kept, 'utf8')).day, JSON.parse(readFileSync(kept, 'utf8')).version], [new Date(noon).toISOString().slice(0, 10), '0.0.0']);
+  // The scan refuses to run from now on; the day's scan still counts.
+  writeFileSync(file, '{ "monitor": { "scripts": false } }');
+  assert.deepEqual(unused(noon), [['skills:unused:skill:dusty', 'advice']]);
+  // The next day's doctor does not reuse it.
+  assert.deepEqual(unused(noon + 86_400_000), [['skills:unused', 'skipped']]);
 });
 
 test('cli: doctor runs each Claude Code hook with planted input on a temporary state folder, and fails one that exits non-zero or lets the planted merge through', () => {
@@ -408,17 +464,21 @@ esac
   assert.ok(!second.stdout.includes('pull/2'), second.stdout);
 });
 
-test('cli: status prints the stored counts while they are fresh, with a gh that fails every call', () => {
+test('cli: status and status --json print the stored counts while they are fresh, with a gh that fails every call', () => {
   const { home, cli } = setup(JSON.stringify({ watch: { repos: { 'o/r': { path: '/tmp/o-r' } } } }));
   const bin = join(home, 'bin');
   mkdirSync(bin);
   writeFileSync(join(bin, 'gh'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
   const counts = join(home, 'state', 'cedarloom', 'watcher', 'status-line.json');
   mkdirSync(dirname(counts), { recursive: true });
-  writeFileSync(counts, JSON.stringify({ at: new Date().toISOString(), running: 2, steps: 7, next: 'o/r#5' }));
+  const stored = { at: new Date().toISOString(), running: 2, steps: 7, next: 'o/r#5' };
+  writeFileSync(counts, JSON.stringify(stored));
   const status = cli.env({ PATH: `${bin}:/usr/bin:/bin` })('status');
   assert.equal(status.status, 0, status.stderr);
   assert.equal(status.stdout.split('\n')[0], 'cedarloom: 2 running, 7 owner steps, next o/r#5');
+  const json = cli.env({ PATH: `${bin}:/usr/bin:/bin` })('status', '--json');
+  assert.equal(json.status, 0, json.stderr);
+  assert.deepEqual(JSON.parse(json.stdout).counts, stored);
 });
 
 test('cli: todo names the unmet ruleset rule and the unresolved review threads of a blocked needs-owner pull request', () => {
@@ -629,7 +689,8 @@ console.log(JSON.stringify(cmd === 'status' ? { job: id, status: 'running', bran
     for (const end = Date.now() + 60_000; Date.now() < end && !polled();) Atomics.wait(pause, 0, 0, 200);
     assert.ok(polled(), 'the new watcher ended a poll');
     assert.match(readFileSync(calls, 'utf8'), /claude plugin update cedarloom@cedarloom --scope user/);
-    assert.equal(run('list').stdout, `o/r#1\t${adapter}\trunning\tw1\t-\n`);
+    // Its active minutes as the poll read them.
+    assert.match(run('list').stdout, /^o\/r#1\t[^\t]+\trunning\tw1\tactive minutes \d+\n$/);
   } finally {
     for (const p of pids) { try { process.kill(p, 'SIGTERM'); } catch { /* ended */ } }
   }
@@ -966,8 +1027,8 @@ test('cli: measures repo filter prints only that repository\'s numbers, case asi
   assert.deepEqual([m.tokensPerMerge, m.merges, m.firstTryRate, m.heldStarts, m.runs], [0, 0, 0, 2, { tasks: 1, jobs: 1, tokensUnread: 1, withOwner: 0 }]);
 });
 
-const BASE = 'a'.repeat(40);
-const pr = (merged, baseRefOid = BASE, repo = 'acme/widget') => ({ title: 'feat(cli): widgets list', merged, mergedAt: merged ? '2026-11-02T00:00:00Z' : null, baseRefOid, baseRepository: { nameWithOwner: repo } });
+const BASE = 'a'.repeat(40), MERGE = 'd'.repeat(40);
+const pr = (merged, baseRefOid = BASE, repo = 'acme/widget') => ({ title: 'feat(cli): widgets list', merged, mergedAt: merged ? '2026-11-02T00:00:00Z' : null, baseRefOid, mergeCommit: merged ? { oid: MERGE } : null, baseRepository: { nameWithOwner: repo }, changedFiles: 2, files: { nodes: [{ path: 'test/list.test.mjs', changeType: 'ADDED' }, { path: 'src/list.mjs', changeType: 'MODIFIED' }] } });
 const done = (items, size = 'M') => `**Goal:** Widgets.\r\n\r\n**Done when:**\r\n${items.map((i) => `- ${i}`).join('\r\n')}\r\n\r\n**Size:** ${size}\r\n`;
 // The issues of acme/widget a fake gh's GraphQL call returns: 5 merged with three checks (two in one item, before a further code span)
 // and closed by a later merge in another repository too, 6 merged without one, 7 with checks and no merged
@@ -1008,6 +1069,8 @@ const TASK5 = {
   prompt: '**Goal:** Widgets.\n\n**Done when:**\n- It lists. Check: `node --test test/list.test.mjs`\n- A note.\n- It writes. Check: `test -f widgets.json` and Check: `grep -q w widgets.json` in `src/`\n\n**Size:** M',
   successCriteria: ['node --test test/list.test.mjs', 'test -f widgets.json', 'grep -q w widgets.json'],
   startingRepoRefs: [BASE],
+  mergeRef: MERGE,
+  referencePaths: ['test/list.test.mjs'],
   tags: ['kind:feat', 'size:M'],
 };
 
@@ -1112,20 +1175,41 @@ test('cli: watch add and remove keep one entry per repository, under its owner o
   assert.deepEqual(edit(doc, parse(['watch', 'remove', 'acme'])).watch.owners, {});
 });
 
-test('cli: watch list prints each owner\'s repositories but the switched-off one, the single repository, and their pause and merge', () => {
-  const { home, cli } = setup(JSON.stringify({ merge: true, repos: { 'o/r': { merge: false } }, watch: { owners: { acme: { repos: { 'acme/old': { enabled: false } } } }, repos: { 'o/r': { path: '/tmp/o-r' } }, paused: ['acme/site'] } }));
+test('cli: watch list gives each repository its own merge from one GraphQL read of every cedarloom.json, and its pause, sorted by name', () => {
+  const { home, cli } = setup(JSON.stringify({ merge: true, repos: { 'o/r': { merge: false } }, watch: { owners: { acme: { repos: { 'acme/old': { enabled: false } } } }, repos: { 'o/r': { path: '/tmp/o-r' }, 'o/gone': { path: '/tmp/o-gone' } }, paused: ['acme/site'] } }));
   const bin = join(home, 'bin');
   mkdirSync(bin);
   const node = (name, extra = {}) => JSON.stringify({ nameWithOwner: name, isArchived: false, isFork: false, viewerPermission: 'WRITE', ...extra });
+  // The default branch's cedarloom.json by repository; one without an entry has none, and GitHub finds no o/gone. With FIELD_ERROR,
+  // GitHub fails to read acme/b's file.
+  const files = { 'acme/a': '{ "merge": false }', 'acme/c': '{ "merge": false }', 'acme/d': '{}' };
+  writeFileSync(join(bin, 'files.mjs'), `const files = ${JSON.stringify(files)}, query = process.argv.find((a) => a.startsWith('query=')) ?? '', data = {}, errors = [];
+for (const [, alias, owner, name] of query.matchAll(/(r\\d+): repository\\(owner: "([^"]+)", name: "([^"]+)"\\) \\{ object\\(expression: "HEAD:cedarloom.json"\\)/g)) {
+  const repo = owner + '/' + name, text = files[repo];
+  if (repo === 'o/gone') { data[alias] = null; errors.push({ type: 'NOT_FOUND', path: [alias], message: 'Could not resolve to a Repository' }); }
+  else if (repo === 'acme/b' && process.env.FIELD_ERROR) { data[alias] = { object: null }; errors.push({ path: [alias, 'object'], message: 'Something went wrong' }); }
+  else data[alias] = { object: text === undefined ? null : { text, isTruncated: false } };
+}
+console.log(JSON.stringify({ data, errors }));
+if (errors.length) process.exitCode = 1;
+`);
   writeFileSync(join(bin, 'gh'), `#!/bin/sh
-case "$1 $2" in
-  "api graphql") printf '%s\\n' '${node('acme/site')}' '${node('acme/old')}' '${node('acme/fork', { isFork: true })}' '${node('acme/api', { viewerPermission: 'READ' })}';;
+case "$1 $2 $3" in
+  "api graphql --paginate") printf '%s\\n' ${['acme/site', 'acme/d', 'acme/c', 'acme/b', 'acme/a'].map((r) => `'${node(r)}'`).join(' ')} '${node('acme/old')}' '${node('acme/fork', { isFork: true })}' '${node('acme/api', { viewerPermission: 'READ' })}';;
+  "api graphql -f") exec '${process.execPath}' '${join(bin, 'files.mjs')}' "$@";;
   *) echo 'gh: Not Found (HTTP 404)' >&2; exit 1;;
 esac
 `, { mode: 0o755 });
   const out = cli.env({ PATH: `${bin}:/usr/bin:/bin` })('watch', 'list', '--json');
   assert.equal(out.status, 0, out.stderr);
-  assert.deepEqual(JSON.parse(out.stdout), { repos: [{ repo: 'acme/site', paused: true, merge: true }, { repo: 'o/r', paused: false, merge: false }] });
+  assert.deepEqual(JSON.parse(out.stdout), { repos: [
+    { repo: 'acme/a', paused: false, merge: false }, { repo: 'acme/b', paused: false, merge: true }, { repo: 'acme/c', paused: false, merge: false },
+    { repo: 'acme/d', paused: false, merge: true }, { repo: 'acme/site', paused: true, merge: true }, { repo: 'o/gone', paused: false, merge: true },
+    { repo: 'o/r', paused: false, merge: false },
+  ] });
+  const failed = cli.env({ PATH: `${bin}:/usr/bin:/bin`, FIELD_ERROR: '1' })('watch', 'list', '--json');
+  assert.equal(failed.status, 1);
+  assert.match(failed.stderr, /acme\/b: cedarloom.json not read: Something went wrong/);
 });
 
 test('cli: queue writes the queue file in the watcher\'s state folder, made its owner\'s only, and lists it, and refuses an issue queued twice', () => {

@@ -9,14 +9,14 @@ import { fileURLToPath } from 'node:url';
 const SCRIPT = fileURLToPath(new URL('../skills/tune/tune.mts', import.meta.url));
 const WINDOW = ['--since', '2026-11-01', '--until', '2026-11-03'];
 
-// tune.mts over a watcher state folder holding these events and log lines, for the two days of WINDOW.
-function tune(events, log = []) {
+// tune.mts with args over a watcher state folder holding these events and log lines, for the two days of WINDOW.
+function tune(events, log = [], args = []) {
   const state = mkdtempSync(join(tmpdir(), 'tune-'));
   const watcher = join(state, 'cedarloom', 'watcher');
   mkdirSync(watcher, { recursive: true });
   if (events.length) writeFileSync(join(watcher, 'tasks.jsonl'), events.map((e) => JSON.stringify(e)).join('\n') + '\n');
   if (log.length) writeFileSync(join(watcher, 'watcher.log'), log.join('\n') + '\n');
-  const r = spawnSync(process.execPath, [SCRIPT, ...WINDOW], { env: { ...process.env, XDG_STATE_HOME: state }, encoding: 'utf8' });
+  const r = spawnSync(process.execPath, [SCRIPT, ...WINDOW, ...args], { env: { ...process.env, XDG_STATE_HOME: state }, encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr);
   return JSON.parse(r.stdout);
 }
@@ -96,6 +96,15 @@ test('tune: an empty window prints zeros, no null', () => {
     runs: { tasks: 0, jobs: 0, tokensUnread: 0, withOwner: 0 },
     window: { since: '2026-11-01T00:00:00.000Z', until: '2026-11-03T00:00:00.000Z' },
   });
+});
+
+test('tune: rows reason: --rows carries why each job failed, null for a job that ended done', () => {
+  const reason = { class: 'no result', text: 'the worker ended without .cedarloom/result.json' };
+  const rows = tune([
+    { ...ended(1, 'b1', 'build', '2026-11-01T09:00:00.000Z', '2026-11-01T10:00:00.000Z', 'failed', []), reason },
+    ended(2, 'b2', 'build', '2026-11-01T11:00:00.000Z', '2026-11-01T12:00:00.000Z', null, []),
+  ], [], ['--rows']);
+  assert.deepEqual(rows.map((r) => [r.job, r.reason]), [['b1', reason], ['b2', null]]);
 });
 
 const IMPROVE = fileURLToPath(new URL('../skills/tune/improve.mts', import.meta.url));

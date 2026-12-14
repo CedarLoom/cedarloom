@@ -40,8 +40,8 @@ const started = new Date(Date.now() - 3_600_000).toISOString();
 test('watcher: a job whose job folder is gone leaves jobs.json after its task event', () => {
   // A build worker, tracked by its branch, whose job folder in plain-adapter/ a clean-up removed.
   const job = { job: '0b1c2d3e-4f50-4a6b-8c7d-9e0f1a2b3c4d', runtime: 'plain', repo: 'o/r', branch: 'fix/1-x', issue: 1, started };
-  // Its task keeps its end: it failed, with no worktree to read tokens from.
-  assert.deepEqual(poll([job]), [{ event: 'ended', repo: 'o/r', issue: 1, pr: null, job: job.job, kind: 'build', start: job.started, exitAt: null, active: 60, waits: { owner: 0, limit: 0, unwatched: 0 }, outcome: 'failed', runtime: 'plain', host: null, model: null, effort: null, tokens: 'unreadable', sessions: 'unreadable', calls: 'unreadable' }]);
+  // Its task keeps its end: it failed without a result, with no worktree to read tokens from.
+  assert.deepEqual(poll([job]), [{ event: 'ended', repo: 'o/r', issue: 1, pr: null, job: job.job, kind: 'build', start: job.started, exitAt: null, active: 60, waits: { owner: 0, limit: 0, unwatched: 0 }, outcome: 'failed', runtime: 'plain', host: null, model: null, effort: null, tokens: 'unreadable', sessions: 'unreadable', calls: 'unreadable', reason: { class: 'no result', text: 'its job folder is gone' } }]);
   assert.deepEqual(JSON.parse(readFileSync(join(dir, 'jobs.json'), 'utf8')), []);
 });
 
@@ -193,13 +193,13 @@ test('watcher: a ready issue whose body fails the ready check and is by an autho
 });
 
 test('watcher: every brief names its limits: its stop time from its start and hours, the stall stop but for a scheduled run, and the problem route', () => {
-  // A build worker: no stop time, the stall stop, and the block ends the brief with the problem route.
+  // A build worker: its 90 active minutes before 10 build workers ended, the stall stop, and the block ends the brief with the problem route.
   const { starts } = readyPoll([readyIssue(5)]);
-  assert.match(starts[0].brief, /\n## Limits\n[\s\S]*15 minutes[\s\S]*`reason` in `\.cedarloom\/result\.json`[^\n]*\n$/);
-  assert.doesNotMatch(starts[0].brief, /\d{4}-\d\d-\d\dT\d\d:\d\dZ/);
-  // A follow-up stops 2 hours after its start at the earliest, a scheduled run after scheduleHours and never as stalled; the stop time drops the seconds.
+  assert.match(starts[0].brief, /\n## Limits\n[\s\S]*after 90 minutes of active time[\s\S]*15 minutes[\s\S]*`reason` in `\.cedarloom\/result\.json`[^\n]*\n$/);
+  // A follow-up stops at its minutes cap after its start at the earliest, none without one, a scheduled run after scheduleHours and never as stalled; the stop time drops the seconds.
   const start = Date.parse('2026-12-12T10:00:30Z');
-  assert.match(limitsBlock({ followUp: true }, start, 8, {}), /2026-12-12T12:00Z/);
+  assert.match(limitsBlock({ followUp: true }, start, 8, { minutes: 120 }), /2026-12-12T12:00Z/);
+  assert.match(limitsBlock({ followUp: true }, start, 8, {}), /- Time: no time limit\./);
   const run = limitsBlock({ schedule: 'scout' }, start, 8, {});
   assert.match(run, /2026-12-12T18:00Z/);
   assert.doesNotMatch(run, /15 minutes/);
@@ -211,4 +211,14 @@ test('watcher: brief cap: a build worker\'s brief names its usage cap once 10 bu
   const { starts } = readyPoll([readyIssue(1)], SPEC, events);
   assert.match(starts[0].brief, /\b4000\b/);
   assert.doesNotMatch(readyPoll([readyIssue(1)]).starts[0].brief, /Usage cap/);
+});
+
+test('watcher: ended names version: a worker records the CedarLoom version that started it, and its ended event names it', () => {
+  const { version } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+  const [job] = readyPoll([readyIssue(1)]).jobs;
+  assert.equal(job.version, version);
+  writeFileSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), JSON.stringify({ runtime: adapter, watch: { repos: {} } }));
+  // A job a watcher of another version started keeps that version.
+  const [event] = poll([{ ...job, runtime: adapter, version: '0.36.0' }]);
+  assert.deepEqual([event.event, event.version], ['ended', '0.36.0']);
 });

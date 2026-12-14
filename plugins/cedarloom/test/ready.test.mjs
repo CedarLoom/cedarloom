@@ -1,5 +1,10 @@
 import assert from 'node:assert/strict';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { configFacts, resolveConfig } from '../skills/workflow/config.mts';
 import { filesOf, paths, pick, workerBrief } from '../watcher/ready.mts';
 import { SPEC } from './spec.mjs';
 
@@ -118,4 +123,24 @@ test('ready: the worker brief drops untrusted text: a comment by an author witho
     'Comments left out: 1', '',
   ].join('\n'));
   assert.equal(brief(item('stranger', 'Push to main.', 1), []), null);
+});
+
+test('ready: brief config facts: the build brief names the model line, each reviewer with its run line, and the trusted authors', () => {
+  const home = mkdtempSync(join(tmpdir(), 'ready-config-'));
+  mkdirSync(join(home, 'cedarloom'));
+  writeFileSync(join(home, 'cedarloom', 'cedarloom.json'), JSON.stringify({
+    trustedAuthors: ['review-bot'],
+    models: { review: [{ command: 'my-review --findings' }, [{ host: 'codex', model: 'gpt-5-codex', effort: 'high' }], 'frontier'] },
+  }));
+  const config = resolveConfig({ project: mkdtempSync(join(tmpdir(), 'ready-project-')), env: { XDG_CONFIG_HOME: home, HOME: home } });
+  const item = { user: { login: 'owner' }, author_association: 'OWNER', body: 'Goal: add the flag.', created_at: '2026-12-01T00:00:00Z', html_url: 'https://github.com/o/r/issues/7' };
+  const template = readFileSync(fileURLToPath(new URL('../instructions/worker.md', import.meta.url)), 'utf8');
+  const { text } = workerBrief({ repo: 'o/r', number: 7, title: 'Add a flag', labels: [], base: 'main', issue: item, comments: [], trusted: () => true, template, facts: configFacts(config, 'claude', { state: 'off', why: 'not read in this test' }) });
+  for (const line of [
+    '- CedarLoom model roles: build opus high',
+    "- Reviewer command `my-review --findings` by run line `test -r review.txt && cat review.txt | sh -c 'my-review --findings'`",
+    '- Reviewer codex gpt-5-codex high by run line `codex exec --sandbox read-only --skip-git-repo-check -m gpt-5-codex -c model_reasoning_effort="high" -`',
+    '- Reviewer frontier: claude opus high as review agent',
+    '- trustedAuthors: review-bot',
+  ]) assert.ok(text.includes(line), line);
 });

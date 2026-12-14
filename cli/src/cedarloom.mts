@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 // The cedarloom command (cli/README.md): runs the watcher and the config loader of the installed CedarLoom plugin as child
 // processes from its install folder, and edits the user config. It imports no plugin code and keeps no state of its own but
-// doctor's cache of the CedarLoom Directory's data, the status line's counts and the head repository of each run todo read.
-import { spawn, spawnSync, type SpawnSyncOptions } from 'node:child_process';
-import { chmodSync, closeSync, constants, existsSync, fstatSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statfsSync, statSync, utimesSync, writeFileSync } from 'node:fs';
+// doctor's cache of the CedarLoom Directory's data and of the day's usage scan, the status line's counts and the head repository of
+// each run todo read.
+import { spawn, spawnSync, type SpawnOptions, type SpawnSyncOptions } from 'node:child_process';
+import { chmodSync, closeSync, constants, existsSync, fchmodSync, fstatSync, fsyncSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statfsSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { basename, delimiter, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -37,18 +38,24 @@ const ISSUE = /^[A-Za-z0-9][A-Za-z0-9-]*\/(?!\.\.?$)[A-Za-z0-9._-]+#[1-9]\d{0,9}
 const LOGIN = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/;
 const HOUR = 3_600_000;
 
+const LOGS_USAGE = 'logs --json [--since <t>] [--level <level>] [-n <lines>]';
 const MEASURES_USAGE = 'measures [--json] [--since <t>] [--by day|week | --rows] [--repo <owner/repo>]... [--owner <owner>]...';
 const REPORT_USAGE = 'report [24h | 7d | 30d | all] [--since <period or date>] [--host <host>] [--project <name>] [--hash-projects] [--json]';
 export const USAGE = `usage: cedarloom <command>
 
   start [--debug]                  start the watcher, with --debug at log level debug
-  stop | status                    stop or check the watcher (stop also stops its workers); status also counts running jobs and owner steps and names the next start
+  stop | status [--json]           stop or check the watcher (stop also stops its workers); status also counts running jobs and owner steps and names the next start;
+                                   --json adds when the watcher and its supervisor started and its runs of the last 7 days
   statusline                       that count line for Claude Code's status line, from the counts status last wrote, refreshed in the background every 5 minutes
   logs [-f] [-n <lines>]           the last lines of the watcher's log (50), -f to follow it
+  ${LOGS_USAGE}
+                                   those lines as JSON, each with its time, level, task or repository and a held start's reason
+                                   class (--since: m, h, d or a date); --level keeps that level and those above it
   list [--json]                    the watcher's workers and scheduled runs, with each running one's usage and cap per metric
   cap <owner/repo#n> <tokens|x2|unlimited>
                                    set the usage caps of a task's running job and its next jobs until it merges or closes:
-                                   tokens replace each job's tokens cap, x2 doubles each cap, unlimited removes them
+                                   tokens replace each job's tokens cap, x2 doubles each cap (active minutes too),
+                                   unlimited removes them
   poll                             wake the watcher for a poll now
   watch add <owner>                watch every repository of a GitHub user or organization
   watch add <owner/repo> [<path>]  watch a repository: its clone's path, or none when its owner is watched
@@ -90,15 +97,19 @@ export const USAGE = `usage: cedarloom <command>
                                    configuration pinned to a CedarLoom tag, branch, commit or pull/<n>; needs features.bench
   bench add <owner/repo#n> [--suite <name>] [--scope user|project]
                                    add a merged issue to a suite (default) as a task: its body, its Check: commands, its pull
-                                   request's base commit, its kind and size; user (the default): your suite folder, project: .cedarloom/bench
+                                   request's base and merge commits and test files, its kind and size; user (the default): your suite folder, project: .cedarloom/bench
   bench remove <owner/repo#n> [--suite <name>] [--scope user|project]
                                    take a task out of a suite
   bench list                       the suites of your and this repository's suite folders, with their tasks
   bench suggest                    merged tasks of the watcher's task log that bench add takes, by kind, size and first try; adds none
+  bench report [<suite>] [--since <t>]
+                                   each configuration's solve rate in bench.jsonl with its 95% interval clustered by task, and the
+                                   paired difference of two configurations on the same tasks (--since: m, h, d or a date)
   --help | --version`;
 
 export type Command =
-  | { name: 'stop' | 'status' | 'statusline' | 'poll' | 'update' | 'config compare' | 'help' | 'version' }
+  | { name: 'stop' | 'statusline' | 'poll' | 'update' | 'config compare' | 'help' | 'version' }
+  | { name: 'status'; json: boolean }
   | { name: 'start'; debug: boolean }
   | { name: 'list'; json: boolean }
   | { name: 'cap'; task: string; value: string }
@@ -114,6 +125,7 @@ export type Command =
   | { name: 'watch add' | 'watch remove'; target: string; path?: string }
   | { name: 'watch list'; json: boolean }
   | { name: 'logs'; follow: boolean; lines: number }
+  | { name: 'logs json'; args: string[] }
   | { name: 'pause' | 'resume'; repo: string }
   | { name: 'merge'; on: boolean; repo: string }
   | { name: 'config set'; scope: ConfigScope; key: string[]; value: unknown }
@@ -141,15 +153,19 @@ export function parse(argv: string[]): Command {
   if (first === 'measures') return measures(argv.slice(1));
   if (first === 'config' && second === 'set') return configSet(argv.slice(2));
   if (first === 'bench') return bench(argv.slice(1));
+  if (first === 'logs') return logsArgs(argv.slice(1));
   const count = (n: number) => { if (argv.length !== n) throw new Usage(`${first}: wrong number of arguments`); };
   if (extra.length) throw new Usage('too many arguments');
   switch (first) {
     case 'start':
       if (argv.length > 2 || (second !== undefined && second !== '--debug')) throw new Usage('start [--debug]');
       return { name: 'start', debug: second === '--debug' };
-    case 'stop': case 'status': case 'statusline': case 'poll': case 'update':
+    case 'stop': case 'statusline': case 'poll': case 'update':
       count(1);
       return { name: first };
+    case 'status':
+      if (argv.length > 2 || (second !== undefined && second !== '--json')) throw new Usage('status [--json]');
+      return { name: 'status', json: second === '--json' };
     case 'list':
       if (argv.length > 2 || (second !== undefined && second !== '--json')) throw new Usage('list [--json]');
       return { name: 'list', json: second === '--json' };
@@ -215,15 +231,6 @@ export function parse(argv: string[]): Command {
     }
     case '--help': case '-h': case 'help': return { name: 'help' };
     case '--version': case '-v': return { name: 'version' };
-    case 'logs': {
-      const c: Command = { name: 'logs', follow: false, lines: 50 };
-      for (let i = 1; i < argv.length; i++) {
-        if (argv[i] === '-f') c.follow = true;
-        else if (argv[i] === '-n' && /^\d+$/.test(argv[i + 1] ?? '')) c.lines = Number(argv[++i]);
-        else throw new Usage('logs [-f] [-n <lines>]');
-      }
-      return c;
-    }
     case 'pause': case 'resume':
       count(2);
       return { name: first, repo: repoArg(second) };
@@ -272,6 +279,23 @@ export function parse(argv: string[]): Command {
   }
 }
 
+// The logs arguments; the plugin's watcher script checks the --since and --level values.
+function logsArgs(argv: string[]): Command {
+  let follow = false, json = false, lines = '50';
+  const args: string[] = [];
+  for (let i = 0; i < argv.length; i++) {
+    const value = argv[i + 1] ?? '';
+    if (argv[i] === '-f') follow = true;
+    else if (argv[i] === '--json' && !json) json = true;
+    else if (argv[i] === '-n' && /^\d+$/.test(value)) { lines = value; i++; }
+    else if ((argv[i] === '--since' || argv[i] === '--level') && value && !value.startsWith('-')) { args.push(argv[i] ?? '', value); i++; }
+    else throw new Usage(`logs [-f] [-n <lines>] | ${LOGS_USAGE}`);
+  }
+  if (json && !follow) return { name: 'logs json', args: [...args, '-n', lines] };
+  if (json || args.length) throw new Usage(`logs [-f] [-n <lines>] | ${LOGS_USAGE}`);
+  return { name: 'logs', follow, lines: Number(lines) };
+}
+
 // The measures' arguments for the plugin's tune.mts, which checks their values.
 function measures(args: string[]): Command {
   const c: Command = { name: 'measures', json: false, args: [] };
@@ -303,7 +327,7 @@ function report(args: string[]): Command {
 }
 
 // bench's arguments: run [<suite>] [--k <n>] [--compare <version>]; add or remove <owner/repo#n> [--suite <name>] [--scope <scope>];
-// list; suggest. bench.mts checks the suite, the version and the option values.
+// list; suggest; report [<suite>] [--since <t>]. bench.mts checks the suite, the version and the option values.
 function bench(args: string[]): Command {
   const [sub, issue, ...options] = args;
   if (sub === 'add' || sub === 'remove') {
@@ -317,8 +341,18 @@ function bench(args: string[]): Command {
     return { name: 'bench', args };
   }
   if ((sub === 'list' || sub === 'suggest') && args.length === 1) return { name: 'bench', args };
+  if (sub === 'report') {
+    let suite = false, since = false;
+    for (let i = 1; i < args.length; i++) {
+      const arg = args[i] ?? '', value = args[i + 1] ?? '';
+      if (arg === '--since' && !since && value && !value.startsWith('-')) { since = true; i++; }
+      else if (!suite && arg && !arg.startsWith('-')) suite = true;
+      else throw new Usage(`bench report: not an argument here: ${arg}; bench report [<suite>] [--since <number>m|h|d or a date]`);
+    }
+    return { name: 'bench', args };
+  }
   const c: Command = { name: 'bench run', k: 3 };
-  if (sub !== 'run') throw new Usage('bench run [<suite>] [--k <n>] [--compare <version>], bench add|remove <owner/repo#n> [--suite <name>] [--scope user|project], bench list or bench suggest');
+  if (sub !== 'run') throw new Usage('bench run [<suite>] [--k <n>] [--compare <version>], bench add|remove <owner/repo#n> [--suite <name>] [--scope user|project], bench list, bench suggest or bench report [<suite>] [--since <t>]');
   for (let i = 1; i < args.length; i++) {
     const arg = args[i] ?? '', value = args[i + 1] ?? '';
     if (arg === '--k' && /^[1-9]\d?$/.test(value)) c.k = Number(args[++i]);
@@ -549,7 +583,8 @@ const userFile = () => {
 };
 
 // Changes the config file of c's scope (the user config for any other command) by c, after the watcher's own loader accepted the
-// result, through a temporary file and a rename, and wakes a running watcher so it reads it.
+// result, through a temporary file and a rename, config set keeping the file it replaces as <file>.bak, and wakes a running watcher
+// so it reads it.
 function write(c: Command) {
   const scope = c.name === 'config set' ? c.scope : 'user';
   // The repository here, as the loader finds it from origin: the local scope's section, and the local layer a project value is checked over.
@@ -565,26 +600,26 @@ function write(c: Command) {
   // The project config is the repository's own file: only its top folder, where git keeps .git, holds it.
   if (scope === 'project' && !existsSync(join(process.cwd(), '.git'))) throw new Error('--scope project: run it in the top folder of a git repository');
   const file = scope === 'project' ? join(process.cwd(), 'cedarloom.json') : userFile();
-  // The project config is the repository's own file: a link there, which a clone can hold, would read or write a file elsewhere,
-  // and a FIFO would hang the read.
+  // The file's bytes and mode. The project config is the repository's own file: a link there, which a clone can hold, would read or
+  // write a file elsewhere, and a FIFO would hang the read.
   const read = () => {
-    if (scope !== 'project') return readFileSync(file, 'utf8');
-    const fd = openSync(file, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
+    const fd = openSync(file, scope === 'project' ? constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0) : 'r');
     try {
-      if (!fstatSync(fd).isFile()) throw new Error(`${file}: is no regular file, so nothing is written`);
-      return readFileSync(fd, 'utf8');
+      const stat = fstatSync(fd);
+      if (scope === 'project' && !stat.isFile()) throw new Error(`${file}: is no regular file, so nothing is written`);
+      return { bytes: readFileSync(fd), mode: stat.mode & 0o777 };
     } finally {
       closeSync(fd);
     }
   };
-  let text = '{}';
-  try { text = read(); } catch (e) {
+  let old: ReturnType<typeof read> | undefined;
+  try { old = read(); } catch (e) {
     const code = (e as NodeJS.ErrnoException).code;
     if (code === 'ELOOP') throw new Error(`${file}: is a link, so nothing is written; --scope project writes only the repository's own file`);
     if (code !== 'ENOENT') throw e;
   }
   let doc: unknown;
-  try { doc = JSON.parse(text); } catch (e) { throw new Error(`${file}: not valid JSON, fix it first: ${(e as Error).message}`); }
+  try { doc = JSON.parse(old?.bytes.toString('utf8') ?? '{}'); } catch (e) { throw new Error(`${file}: not valid JSON, fix it first: ${(e as Error).message}`); }
   if (!isObject(doc)) throw new Error(`${file}: not a JSON object, fix it first`);
   const repos = isObject(doc['repos']) ? doc['repos'] : {};
   let edited: Doc;
@@ -614,18 +649,30 @@ function write(c: Command) {
   // temporary file that must not exist yet, so a link the clone holds there is never followed.
   let target = file;
   if (scope !== 'project') try { target = realpathSync(file); } catch { mkdirSync(dirname(file), { recursive: true }); }
-  const temporary = `${target}.tmp`;
-  const fd = openSync(temporary, scope === 'project' ? 'wx' : 'w');
-  // Only a temporary file this run created is removed, so a failed write leaves none to refuse the next one.
+  // config set keeps the file it replaces, as read above, beside it with its mode; a crash leaves the older backup whole.
+  const backup = c.name === 'config set' && old ? `${target}.bak` : undefined;
+  if (backup && old) replaceFile(`${backup}.tmp`, backup, old.bytes, scope === 'project', old.mode);
+  replaceFile(`${target}.tmp`, target, next, scope === 'project');
+  console.log(`written: ${file}`);
+  if (backup) console.log(`backup: ${backup}`);
+  wake();
+}
+
+// Writes data in full to temporary, which must not exist yet where exclusive, then renames it onto target, so target is never
+// part-written. Only a temporary file this run created is removed, so a failed write leaves none to refuse the next one.
+function replaceFile(temporary: string, target: string, data: string | Buffer, exclusive: boolean, mode?: number) {
+  const fd = openSync(temporary, exclusive ? 'wx' : 'w');
   try {
-    try { writeFileSync(fd, next); } finally { closeSync(fd); }
+    try {
+      if (mode !== undefined) fchmodSync(fd, mode);
+      writeFileSync(fd, data);
+      fsyncSync(fd);
+    } finally { closeSync(fd); }
     renameSync(temporary, target);
   } catch (e) {
     rmSync(temporary, { force: true });
     throw e;
   }
-  console.log(`written: ${file}`);
-  wake();
 }
 
 // Wakes an installed watcher for a poll; the file is written, so a failed wake only delays the change to its next poll.
@@ -713,8 +760,12 @@ const statusFile = () => join(stateFolder(), 'status-line.json');
 const STATUS_TTL = 5 * 60_000;
 const statusPrint = (args: string[], options: SpawnSyncOptions = {}) => run(process.execPath, [join(pluginFolder(), 'watcher', 'status-line.mts'), ...args], options);
 
-// The count line. Counts with a step that was not read replace no earlier ones, which then show their age.
-function summaryLine() {
+// The counts: when they were read, the jobs list shows running, the owner's open steps and the next start.
+type Counts = { at: string; running: number; steps: number; next: string | null };
+
+// The counts read live, and with print their count line. Counts with a step that was not read replace no earlier ones, which then
+// show their age.
+function liveCounts(print: boolean): Counts {
   const next = startOrder().find((r) => r.held !== null);
   let notRead = 0;
   const steps = openSteps((text) => { notRead += 1; warn(text); });
@@ -723,29 +774,42 @@ function summaryLine() {
   const own = `${file}.${process.pid}`;
   mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
   writeFileSync(own, JSON.stringify(summary));
-  const line = statusPrint([own]);
+  const line = print ? statusPrint([own]) : null;
   if (notRead) rmSync(own);
   else renameSync(own, file);
-  if (line.status !== 0) throw new Error(line.stderr || 'the plugin\'s status line failed');
-  process.stdout.write(line.stdout);
+  if (line && line.status !== 0) throw new Error(line.stderr || 'the plugin\'s status line failed');
+  if (line) process.stdout.write(line.stdout);
+  return summary;
 }
 
-// The stored count line while its counts are younger than STATUS_TTL by their own time, not the file's, which statusline moves when
-// it starts a refresh; false when they are older, missing or not printed.
+// The stored counts while they are younger than STATUS_TTL by their own time, not the file's, which statusline moves when it starts a
+// refresh; null when they are older or missing.
+function storedCounts(): Counts | null {
+  try {
+    const counts = JSON.parse(readFileSync(statusFile(), 'utf8')) as Counts;
+    const age = Date.now() - Date.parse(counts.at);
+    return age >= 0 && age < STATUS_TTL ? counts : null;
+  } catch { return null; }
+}
+
+// The stored count line while its counts are fresh (storedCounts); false when they are not or it is not printed.
 function storedLine(): boolean {
-  let at: number;
-  try { at = Date.parse((JSON.parse(readFileSync(statusFile(), 'utf8')) as { at?: string }).at ?? ''); } catch { return false; }
-  const age = Date.now() - at;
-  if (!(age >= 0 && age < STATUS_TTL)) return false;
+  if (!storedCounts()) return false;
   const line = statusPrint([]);
   if (line.status !== 0) return false;
   process.stdout.write(line.stdout);
   return true;
 }
 
-function status() {
+function status(json: boolean) {
   const s = watcher('status');
-  try { if (!storedLine()) summaryLine(); } catch (e) { warn(`count line: ${(e as Error).message}`); }
+  if (json) {
+    let counts: Counts | null = null;
+    try { counts = storedCounts() ?? liveCounts(false); } catch (e) { warn(`counts: ${(e as Error).message}`); }
+    const host = pluginHost();
+    return console.log(JSON.stringify({ counts, ...s, version: VERSION, plugin: { host, version: installOf(host)?.version ?? null } }, null, 2));
+  }
+  try { if (!storedLine()) liveCounts(true); } catch (e) { warn(`count line: ${(e as Error).message}`); }
   console.log(s['running'] ? `watcher: running, process ${s['pid']}` : 'watcher: not running');
   // Absent before a first start; null after a SIGKILL or a power loss.
   if ('ended' in s) console.log(`last end: ${s['ended'] ?? 'not logged'}`);
@@ -786,11 +850,14 @@ function logs(follow: boolean, lines: number) {
 type Metrics = Record<string, { used: number | null; cap: number | null }>;
 export type Job = { repo: string; pr?: number; followUp?: true; alerts?: string[]; red?: string; issue?: number; schedule?: string; runtime: string; started: string; status: string; job: string; metrics: Metrics; active: number; waits: Record<string, number> };
 // Each metric as the tables name it.
-const NAMES: Record<string, string> = { tokens: 'tokens', outputTokens: 'output tokens' };
-// A running job's use of each metric against its cap, as tokens 152k of 2000k; - for another, or one with neither.
+const NAMES: Record<string, string> = { tokens: 'tokens', outputTokens: 'output tokens', minutes: 'active minutes' };
+// A running job's use of each metric against its cap, as tokens 152k of 2000k or active minutes 40 of 90; - for another, or one with neither.
 const k = (n: number) => `${Math.round(n / 1000)}k`;
 const usage = (j: Job) => {
-  const shown = Object.entries(j.metrics).filter(([, u]) => u.used !== null || u.cap !== null).map(([m, u]) => `${NAMES[m] ?? m} ${u.used === null ? '?' : k(u.used)}${u.cap === null ? '' : ` of ${k(u.cap)}`}`);
+  const shown = Object.entries(j.metrics).filter(([, u]) => u.used !== null || u.cap !== null).map(([m, u]) => {
+    const n = (v: number) => (m === 'minutes' ? String(v) : k(v));
+    return `${NAMES[m] ?? m} ${u.used === null ? '?' : n(u.used)}${u.cap === null ? '' : ` of ${n(u.cap)}`}`;
+  });
   return j.status !== 'running' || !shown.length ? '-' : shown.join(', ');
 };
 // A job's task, runtime, status and id.
@@ -921,8 +988,8 @@ function usageLinesOfCswap(line: (id: string, ok: boolean | null, text: string) 
   line('usage-lines:claude', true, `claude usage lines (5-hour/weekly) from cswap: ${[...byLines].map(([l, ids]) => `${l} account${ids.length > 1 ? 's' : ''} ${ids.join(', ')}`).join('; ') || 'no accounts'}`);
 }
 
-// Runs no model and writes no state but the Directory cache (the hooks run on a temporary state folder): each check as a line, or
-// all as one JSON document.
+// Runs no model and writes no state but the Directory cache and the day's usage scan (the hooks run on a temporary state folder):
+// each check as a line, or all as one JSON document.
 // True when one fails.
 async function doctor(json: boolean) {
   const checks: Check[] = [];
@@ -989,12 +1056,15 @@ async function doctor(json: boolean) {
         if (host === 'claude' && cswap) usageLinesOfCswap(line);
         else line(`usage-lines:${host}`, true, `${host} usage lines (5-hour/weekly) from ${l.layer === 'user' ? 'the user config' : 'the default'}: ${l.fiveHour}/${l.weekly}%`);
       }
-      for (const repo of new Set([...entryNames(resolved), ...Object.keys(doc.repos ?? {})].filter((r) => !r.startsWith('//')))) {
-        const rules = run('gh', ['api', `repos/${repo}/rulesets`, '--jq', 'length']);
-        // GitHub Free shows no rulesets of a private repository and answers 403 with an upgrade message: nothing the owner fixes.
-        if (/Upgrade to GitHub .*\(HTTP 403\)/.test(rules.stderr)) report({ id: `ruleset:${repo}`, status: 'advice', text: `${repo}: rulesets cannot be read on this GitHub plan` });
-        else line(`ruleset:${repo}`, rules.status === 0 && Number(rules.stdout) > 0, `${repo}: ${rules.status !== 0 ? `rulesets not read: ${rules.stderr.split('\n')[0]}` : Number(rules.stdout) > 0 ? `rulesets: ${rules.stdout.trim()}` : 'no ruleset: protect the default branch with one that requires the checks'}`);
-      }
+      const repos = [...new Set([...entryNames(resolved), ...Object.keys(doc.repos ?? {})].filter((r) => !r.startsWith('//')))];
+      eachRepository<{ isPrivate?: unknown; rulesets?: { totalCount?: unknown } | null }>(repos, () => 'isPrivate rulesets(first: 1) { totalCount }', (repo, answer, error) => {
+        const count = answer?.rulesets?.totalCount;
+        // GitHub Free shows no rulesets of a private repository: GraphQL counts none, REST answers 403 with an upgrade message, so a
+        // private repository without one is read once more there. Nothing the owner fixes.
+        const hidden = count === 0 && answer?.isPrivate === true && /Upgrade to GitHub .*\(HTTP 403\)/.test(run('gh', ['api', `repos/${repo}/rulesets`, '--jq', 'length'], GH_LIMITS).stderr);
+        if (hidden) report({ id: `ruleset:${repo}`, status: 'advice', text: `${repo}: rulesets cannot be read on this GitHub plan` });
+        else line(`ruleset:${repo}`, typeof count === 'number' && count > 0, `${repo}: ${typeof count !== 'number' ? `rulesets not read: ${error}` : count > 0 ? `rulesets: ${count}` : 'no ruleset: protect the default branch with one that requires the checks'}`);
+      });
     }
     try {
       const running = watcher('status')['running'] === true;
@@ -1011,7 +1081,7 @@ async function doctor(json: boolean) {
       line(`hooks:${host}`, !problems.length, `${host} hooks: ${problems.join('; ') || `each ran${on('guard') ? ', the guard refused a planted merge' : ''}${on('rules') ? ', the startup added the working rules' : ''}`}`);
     }
   } catch (e) { line('hooks', false, `hooks not checked: ${(e as Error).message}`); }
-  const scan = usageScan(own?.folder);
+  const scan = usageScan(own);
   skillFindings(scan).forEach(report);
   memoryFindings(scan).forEach(report);
   (await directoryFindings()).forEach(report);
@@ -1031,13 +1101,27 @@ const nameIn = (file: string, fallback: string) => {
 // Folders without the ones that are the same folder by real path, as from the home folder.
 const distinct = (folders: string[]) => [...new Map(folders.map((f) => [real(f), f])).values()];
 
-// The usage rows of the plugin's usage scan over the last 30 days, else why it did not run.
-function usageScan(plugin: string | undefined): Doc[] | string {
+// The usage rows of the plugin's usage scan over the last 30 days, else why it did not run. Its rows are kept in usage-scan.json in the
+// watcher's state folder with the UTC day and the plugin version, and reused that day by that version.
+function usageScan(plugin: Install | undefined): Doc[] | string {
   if (!plugin) return `${PLUGIN}@${MARKETPLACE} is not installed in the plugin host, and its usage scan with it`;
-  const scan = run(process.execPath, [join(plugin, 'scan.mts'), '--since', `${UNUSED_DAYS}d`, '--json'], { timeout: 120_000, killSignal: 'SIGKILL', maxBuffer: 2 ** 30 });
+  const file = join(stateFolder(), 'usage-scan.json');
+  const day = new Date().toISOString().slice(0, 10);
+  let kept: unknown;
+  try { kept = JSON.parse(readFileSync(file, 'utf8')); } catch { /* none yet, or scanned again below */ }
+  if (isObject(kept) && kept['day'] === day && kept['version'] === plugin.version && Array.isArray(kept['usage'])) return kept['usage'].filter(isObject);
+  const scan = run(process.execPath, [join(plugin.folder, 'scan.mts'), '--since', `${UNUSED_DAYS}d`, '--json'], { timeout: 120_000, killSignal: 'SIGKILL', maxBuffer: 2 ** 30 });
   let rows: unknown;
   try { rows = JSON.parse(scan.stdout)?.usage; } catch { /* reported below */ }
-  return scan.status === 0 && Array.isArray(rows) ? rows.filter(isObject) : scan.stderr.split('\n')[0] || `the usage scan exited with status ${scan.status}`;
+  if (scan.status !== 0 || !Array.isArray(rows)) return scan.stderr.split('\n')[0] || `the usage scan exited with status ${scan.status}`;
+  const usage = rows.filter(isObject);
+  // A failed write costs the next doctor a scan, not this one its checks.
+  try {
+    mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
+    writeFileSync(`${file}.${process.pid}`, JSON.stringify({ day, version: plugin.version, usage }), { mode: 0o600 });
+    renameSync(`${file}.${process.pid}`, file);
+  } catch (e) { console.error(`warning: ${file}: not written: ${(e as Error).message}`); }
+  return usage;
 }
 
 // Claude Code loads the first 200 lines or 25 KB of a project's auto memory MEMORY.md at session start, whichever comes first.
@@ -1367,12 +1451,57 @@ const gh = (...args: string[]) => {
   if (out.status !== 0) throw new Error(`gh ${args.slice(0, 2).join(' ')}: ${out.stderr.split('\n')[0] || `exit status ${out.status}`}`);
   return out.stdout;
 };
-// The loader's config outside any project folder: the user config's, for one repository with --repo, input on stdin.
-function resolved(input: string | undefined, ...args: string[]) {
-  const out = run(process.execPath, [loaderPath(), ...args, '--json'], { cwd: tmpdir(), ...(input === undefined ? {} : { input }) });
+// Reads fields of each repository in one GraphQL query per 50 repositories, each under its alias, and hands each what GitHub answered
+// for it, with the error GitHub names for its alias (named), else gh's first error line, for a field it did not read (a repository
+// gone, say). gh prints the data it read when another repository fails.
+type GraphqlError = { path?: unknown[]; type?: unknown; message?: unknown };
+function eachRepository<T>(repos: string[], fields: (repo: string) => string, each: (repo: string, answer: T | undefined, error: string, named: GraphqlError | undefined) => void) {
+  for (let i = 0; i < repos.length; i += 50) {
+    const part = repos.slice(i, i + 50);
+    const query = `query { ${part.map((repo, j) => {
+      const [owner = '', name = ''] = repo.split('/');
+      return `r${j}: repository(owner: ${JSON.stringify(owner)}, name: ${JSON.stringify(name)}) { ${fields(repo)} }`;
+    }).join(' ')} }`;
+    const out = run('gh', ['api', 'graphql', '-f', `query=${query}`], { ...GH_LIMITS, maxBuffer: 2 ** 30 });
+    let body: { data?: Record<string, T | null>; errors?: GraphqlError[] } | undefined;
+    try { body = JSON.parse(out.stdout); } catch { /* named below */ }
+    const failed = out.stderr.split('\n')[0] || `exit status ${out.status}`;
+    part.forEach((repo, j) => {
+      const named = Array.isArray(body?.errors) ? body.errors.find((e) => Array.isArray(e?.path) && e.path[0] === `r${j}`) : undefined;
+      each(repo, body?.data?.[`r${j}`] ?? undefined, typeof named?.message === 'string' ? named.message : failed, named);
+    });
+  }
+}
+// run, without waiting for the child, so several run at once.
+const started = (file: string, args: string[], options: SpawnOptions & { input?: string | undefined } = {}) => new Promise<ReturnType<typeof run>>((done) => {
+  const { input, ...rest } = options;
+  const child = spawn(file, args, { windowsHide: true, ...rest });
+  let stdout = '', stderr = '';
+  child.stdout?.setEncoding('utf8').on('data', (d: string) => { stdout += d; });
+  child.stderr?.setEncoding('utf8').on('data', (d: string) => { stderr += d; });
+  child.on('error', (e) => done({ status: 127, stdout: '', stderr: `${file} did not run: ${e.message}` }));
+  child.on('close', (status) => done({ status: status ?? 1, stdout, stderr: stderr.trim() }));
+  child.stdin?.on('error', () => { /* a child that exits before reading its input fails by its status */ }).end(input ?? '');
+});
+// f of each item, at most limit at once, in the items' order.
+async function pooled<T, R>(items: T[], limit: number, f: (item: T) => Promise<R>): Promise<R[]> {
+  const results: R[] = [];
+  let next = 0;
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, async () => {
+    for (let i = next++; i < items.length; i = next++) results[i] = await f(items[i] as T);
+  }));
+  return results;
+}
+function loaded(out: ReturnType<typeof run>) {
   if (out.status !== 0) throw new Error(`user config: ${out.stderr}`);
   return JSON.parse(out.stdout) as Resolved;
 }
+// The loader's config outside any project folder: the user config's, for one repository with --repo, input on stdin.
+function resolved(input: string | undefined, ...args: string[]) {
+  return loaded(run(process.execPath, [loaderPath(), ...args, '--json'], { cwd: tmpdir(), ...(input === undefined ? {} : { input }) }));
+}
+// resolved, as a promise, so several loaders run at once.
+const resolving = async (input: string | undefined, ...args: string[]) => loaded(await started(process.execPath, [loaderPath(), ...args, '--json'], { cwd: tmpdir(), timeout: 60_000, killSignal: 'SIGKILL', input }));
 type WatchEntry = { path?: string; priority?: string; enabled?: boolean };
 type Resolved = { merge: boolean; runtime: string; maxWorkers: number | 'auto'; usage: { lines: Record<string, { fiveHour: number; weekly: number; layer: 'user' | 'default' }> }; watch: { owners: Record<string, { priority?: string; enabled?: boolean; repos: Record<string, WatchEntry> }>; repos: Record<string, WatchEntry>; paused: string[] } };
 // Whether the watcher touches repo, as enabledOf in the plugin's watcher/order.mts decides: its own entry's enabled, else its owner's, else true.
@@ -1403,11 +1532,14 @@ function watchedRepos(cfg = resolved(undefined)): string[] {
   return [...all.values()];
 }
 
-// watch list: each watched repository, by name, with whether it is paused and whether the watcher merges there.
-function watchList(json: boolean) {
+// watch list: each watched repository, by name, with whether it is paused and whether the watcher merges there, as mergeOn reads it:
+// every default branch's cedarloom.json in one GraphQL query, then the loader of each, at most 4 at once.
+async function watchList(json: boolean) {
   const cfg = resolved(undefined);
-  const repos = watchedRepos(cfg).sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase()))
-    .map((repo) => ({ repo, paused: cfg.watch.paused.some((p) => same(p, repo)), merge: mergeOn(repo) }));
+  const names = watchedRepos(cfg).sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase()));
+  const files = cedarloomFiles(names);
+  const merges = await pooled(names, 4, async (repo) => (await resolving(...mergeInput(repo, files.get(repo) ?? null))).merge);
+  const repos = names.map((repo, i) => ({ repo, paused: cfg.watch.paused.some((p) => same(p, repo)), merge: merges[i] }));
   if (json) return console.log(JSON.stringify({ repos }, null, 2));
   const width = Math.max(0, ...repos.map((r) => r.repo.length));
   for (const r of repos) console.log(`${r.repo.padEnd(width)}  merge ${r.merge ? 'on' : 'off'}${r.paused ? '  paused' : ''}`);
@@ -1445,26 +1577,19 @@ function openPrs(notRead: (text: string) => void): string[] {
   let due = repos.map((r): [string, string | null] => [r, null]);
   for (let round = 0; round < 4 && due.length; round += 1) {
     const next: typeof due = [];
-    for (let i = 0; i < due.length; i += 50) {
-      const part = due.slice(i, i + 50);
-      const query = `query { ${part.map(([repo, after], j) => {
-        const [owner = '', name = ''] = repo.split('/');
-        return `r${j}: repository(owner: ${JSON.stringify(owner)}, name: ${JSON.stringify(name)}) { pullRequests(states: OPEN, first: 50, orderBy: { field: CREATED_AT, direction: DESC }${after ? `, after: ${JSON.stringify(after)}` : ''}) { nodes { ${PR_GRAPHQL} } pageInfo { hasNextPage endCursor } } }`;
-      }).join(' ')} }`;
-      // gh prints the data of the repositories it read when another one fails (a repository gone, say).
-      const out = run('gh', ['api', 'graphql', '-f', `query=${query}`], { ...GH_LIMITS, maxBuffer: 2 ** 30 });
-      let data: Record<string, { pullRequests?: PrPage } | null> | undefined;
-      try { data = (JSON.parse(out.stdout) as { data?: typeof data }).data; } catch { /* named below */ }
-      part.forEach(([repo], j) => {
-        const page = data?.[`r${j}`]?.pullRequests;
-        if (!page) {
-          found.delete(repo);
-          return notRead(`${repo}: pull requests not read: ${out.stderr.split('\n')[0] || `exit status ${out.status}`}`);
-        }
-        found.get(repo)?.push(...page.nodes.map(prFrom));
-        if (page.pageInfo.hasNextPage) next.push([repo, page.pageInfo.endCursor]);
-      });
-    }
+    const after = new Map(due);
+    eachRepository<{ pullRequests?: PrPage }>(due.map(([repo]) => repo), (repo) => {
+      const cursor = after.get(repo);
+      return `pullRequests(states: OPEN, first: 50, orderBy: { field: CREATED_AT, direction: DESC }${cursor ? `, after: ${JSON.stringify(cursor)}` : ''}) { nodes { ${PR_GRAPHQL} } pageInfo { hasNextPage endCursor } }`;
+    }, (repo, answer, error) => {
+      const page = answer?.pullRequests;
+      if (!page) {
+        found.delete(repo);
+        return notRead(`${repo}: pull requests not read: ${error}`);
+      }
+      found.get(repo)?.push(...page.nodes.map(prFrom));
+      if (page.pageInfo.hasNextPage) next.push([repo, page.pageInfo.endCursor]);
+    });
     due = next;
   }
   // shortcut: the newest 200 open pull requests only, as the watcher reads them; read on once a repository has more.
@@ -1561,14 +1686,26 @@ function allGreen(rollup: CheckRun[]) {
 const mergeable = (pr: Pr) => pr.state === 'OPEN' && !pr.isDraft && !labelled(pr, 'cl:session') && pr.mergeStateStatus === 'CLEAN' && allGreen(pr.statusCheckRollup);
 // Why the watcher leaves a mergeable pull request to the owner whatever merge says (skipReason in the plugin's watcher/watch.mts).
 const ownersMerge = (pr: Pr) => (labelled(pr, 'needs-owner') ? 'labelled needs-owner' : pr.isCrossRepository ? 'from a fork' : pr.headRefName.startsWith('release-please--') ? 'a release-please pull request' : null);
+// The cedarloom.json of each repository's default branch, null where it has none or GitHub finds no such repository, as the watcher
+// reads it. Any other answer short of the file's whole text ends the command.
+function cedarloomFiles(repos: string[]): Map<string, string | null> {
+  const files = new Map<string, string | null>();
+  eachRepository<{ object: { text?: string | null; isTruncated?: boolean } | null }>(repos, () => 'object(expression: "HEAD:cedarloom.json") { ... on Blob { text isTruncated } }', (repo, answer, error, named) => {
+    if (named?.type === 'NOT_FOUND' && named.path?.length === 1) files.set(repo, null);
+    else if (!answer || named) throw new Error(`${repo}: cedarloom.json not read: ${error}`);
+    else if (answer.object && (typeof answer.object.text !== 'string' || answer.object.isTruncated)) throw new Error(`${repo}: cedarloom.json not read: no text file, or one GitHub cuts`);
+    else files.set(repo, answer.object?.text ?? null);
+  });
+  return files;
+}
+// The loader's input and arguments for repo's merge: the user config, with the project file text where there is one.
+const mergeInput = (repo: string, text: string | null): [string | undefined, ...string[]] => (text === null ? [undefined, '--repo', repo] : [text, '--repository', '-', '--repo', repo]);
 // merge as the watcher reads it: the user config with the cedarloom.json of the default branch, when there is one.
 const merges = new Map<string, boolean>();
 function mergeOn(repo: string): boolean {
   let on = merges.get(repo);
   if (on === undefined) {
-    const file = run('gh', ['api', '-H', 'Accept: application/vnd.github.raw', `repos/${repo}/contents/cedarloom.json`], GH_LIMITS);
-    if (file.status !== 0 && !file.stderr.includes('HTTP 404')) throw new Error(`${repo}: cedarloom.json not read: ${file.stderr.split('\n')[0]}`);
-    on = (file.status === 0 ? resolved(file.stdout, '--repository', '-', '--repo', repo) : resolved(undefined, '--repo', repo)).merge;
+    on = resolved(...mergeInput(repo, cedarloomFiles([repo]).get(repo) ?? null)).merge;
     merges.set(repo, on);
   }
   return on;
@@ -2234,11 +2371,16 @@ async function main(c: Command) {
     case 'version': return console.log(VERSION);
     case 'start': return start(c.debug);
     case 'stop': return stop();
-    case 'status': return status();
+    case 'status': return status(c.json);
     case 'statusline': return statusLine();
     case 'list': return list(c.json);
     case 'cap': return cap(c.task, c.value);
     case 'logs': return logs(c.follow, c.lines);
+    case 'logs json': {
+      const out = run(process.execPath, [join(pluginFolder(), 'watcher', 'cedarloom.mts'), 'logs', ...c.args], { maxBuffer: 2 ** 30 });
+      if (out.status !== 0) throw new Error(out.stderr || 'the watcher\'s logs failed');
+      return console.log(JSON.stringify(JSON.parse(out.stdout), null, 2));
+    }
     case 'poll': return console.log(`watcher: ${watcher('poll')['watcher']}`);
     case 'update': return update();
     case 'doctor': if (await doctor(c.json)) process.exitCode = 1; return;

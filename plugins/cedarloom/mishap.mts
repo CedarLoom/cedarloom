@@ -6,7 +6,7 @@ import { isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { originRepo, Refused, REPO_NAME } from './skills/workflow/config.mts';
-import { holds, LINE } from './watcher/log.mts';
+import { holds, parsed } from './watcher/log.mts';
 import { read, type Event } from './watcher/tasks.mts';
 
 const KINDS = ['failure', 'correction', 'rule blocked work', 'waste'];
@@ -182,10 +182,10 @@ function failedEnds(events: Event[]): Found[] {
 function redJobs(log: string): Found[] {
   const first = new Map<string, { repo: string; job: string; prs: Map<number, string> }>();
   for (const line of log.split('\n')) {
-    const [, at = '', , key = '', said = ''] = LINE.exec(line) ?? [];
+    const { at = '', key = '', said = '' } = parsed(line) ?? {};
     const pr = /^(\S+\/\S+)#(\d+)$/.exec(key);
     const red = /CI red: ([^;]+)/.exec(said);
-    if (!pr || !red || Number.isNaN(Date.parse(at))) continue;
+    if (!pr || !red) continue;
     const [, repo = '', n = ''] = pr;
     for (const job of red[1]!.split(/, (?![^(]*\))/)) {
       const k = `${repo.toLowerCase()}\0${job}`;

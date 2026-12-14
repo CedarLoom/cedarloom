@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { supervise } from '../watcher/supervisor.mts';
+import { runsOf, supervise } from '../watcher/supervisor.mts';
 
 const WATCHER = fileURLToPath(new URL('../watcher/cedarloom.mts', import.meta.url));
 const until = async (done) => { for (const end = Date.now() + 30_000; !done() && Date.now() < end;) await sleep(20); };
@@ -95,7 +95,8 @@ test('watcher: start drops the session tag: a watcher started with ORCA_PROVIDER
   const run = (command) => JSON.parse(spawnSync(process.execPath, [WATCHER, command], { env, encoding: 'utf8' }).stdout);
   const { pid } = run('start');
   try {
-    await until(() => existsSync(seen));
+    // The shell creates the file before it writes the line: wait for a whole line.
+    await until(() => existsSync(seen) && readFileSync(seen, 'utf8').includes('\n'));
     assert.deepEqual([...new Set(readFileSync(seen, 'utf8').split('\n').filter(Boolean))], ['unset']);
   } finally {
     run('stop');
@@ -132,4 +133,39 @@ test('watcher: a watcher ended by a signal and its supervisor each leave their e
   } finally {
     try { process.kill(pid, 'SIGTERM'); } catch { /* ended */ }
   }
+});
+
+test('status runs: each run of the last 7 days from its start line to its first end line, the watcher\'s own or the supervisor\'s, with the end\'s cause', () => {
+  const log = [
+    '2026-12-10T08:00:00.000Z error started',
+    '2026-12-10T09:00:00.000Z error ended: signal SIGTERM after 60 min, 0 workers alive',
+    '2026-12-10T09:00:01.000Z error supervisor ended: signal SIGTERM after 60 min, 0 workers alive',
+    '2026-12-17T10:00:00.000Z error started',
+    '2026-12-17T10:00:00.500Z info o/r#1: not picked: blocked by #2',
+    '2026-12-17T11:00:00.000Z error watcher ended: signal SIGKILL after 60 min, 1 worker alive, restart in 10 s',
+    '2026-12-17T11:00:10.000Z error started',
+    '2026-12-17T12:00:00.000Z error ended: uncaught exception: x after 5 s failed after 60 min, 0 workers alive',
+    '2026-12-17T12:00:00.100Z error watcher ended: exit code 7 after 60 min, 0 workers alive, restart in 20 s',
+    '2026-12-17T12:00:20.000Z started',
+  ].join('\n');
+  assert.deepEqual(runsOf(log, Date.parse('2026-12-18T12:00:00.000Z'), true), [
+    { start: '2026-12-17T10:00:00.000Z', end: '2026-12-17T11:00:00.000Z', cause: 'signal SIGKILL' },
+    { start: '2026-12-17T11:00:10.000Z', end: '2026-12-17T12:00:00.000Z', cause: 'uncaught exception: x after 5 s failed' },
+    { start: '2026-12-17T12:00:20.000Z', end: null, cause: null },
+  ]);
+  // A run whose end no line holds counts until its last line, and until now only while the watcher runs.
+  const unended = '2026-12-01T10:00:00.000Z error started\n2026-12-11T13:00:00.000Z info o/r#1: merged\n';
+  assert.deepEqual(runsOf(unended, Date.parse('2026-12-18T12:00:00.000Z'), false), [{ start: '2026-12-01T10:00:00.000Z', end: null, cause: null }]);
+  assert.deepEqual(runsOf(unended, Date.parse('2026-12-19T12:00:00.000Z'), false), []);
+  assert.deepEqual(runsOf(unended, Date.parse('2026-12-19T12:00:00.000Z'), true), [{ start: '2026-12-01T10:00:00.000Z', end: null, cause: null }]);
+  // The watcher script's status: a record whose processes run no more, and a log whose last run logged no end and is older than 7 days.
+  const root = mkdtempSync(join(tmpdir(), 'status-runs-'));
+  const dir = join(root, 'state', 'cedarloom', 'watcher');
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, 'watcher.json'), JSON.stringify({ pid: 999999999, started: 'x', at: '2020-01-01T00:00:00.000Z', supervisor: { pid: 999999998, started: 'y', at: '2020-01-01T00:00:00.000Z' } }));
+  writeFileSync(join(dir, 'watcher.log'), '2020-01-01T00:00:00.000Z error started\n');
+  const out = spawnSync(process.execPath, [WATCHER, 'status'], { env: { ...process.env, XDG_STATE_HOME: join(root, 'state') }, encoding: 'utf8' });
+  assert.equal(out.status, 0, out.stderr);
+  const s = JSON.parse(out.stdout);
+  assert.deepEqual([s.running, s.started, s.supervisor, s.runs], [false, null, null, []]);
 });

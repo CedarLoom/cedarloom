@@ -648,9 +648,10 @@ export function stepLog(log: string, step: RunStep): string[] {
 }
 
 // The follow-up worker's brief. Only trusted text reaches it, quoted, each with its author.
-// signed: the rules of the base require signed commits; logs: the failed steps of the head's runs.
-export function brief(d: { repo: string; pr: Pr; signed?: boolean; logs?: StepLog[] } & FollowUp): string {
-  const { repo, pr, reasons, failed, texts, resume, threads = [], logs = [] } = d;
+// signed: the rules of the base require signed commits; logs: the failed steps of the head's runs; facts: the config facts
+// (config.mts configFacts).
+export function brief(d: { repo: string; pr: Pr; signed?: boolean; logs?: StepLog[]; facts: string } & FollowUp): string {
+  const { repo, pr, reasons, failed, texts, resume, threads = [], logs = [], facts } = d;
   const resign = reasons.includes(UNSIGNED);
   const branch = pr.headRefName;
   return [
@@ -659,6 +660,8 @@ export function brief(d: { repo: string; pr: Pr; signed?: boolean; logs?: StepLo
     `Pull request ${pr.url}, branch \`${branch}\`, base \`${pr.baseRefName}\`. You run in a detached worktree at origin/${branch}; nobody may be watching, so a question goes in the result file (last step).`,
     '',
     `Why: ${reasons.join('; ')}.`,
+    '',
+    facts,
     '',
     '## Steps',
     '',

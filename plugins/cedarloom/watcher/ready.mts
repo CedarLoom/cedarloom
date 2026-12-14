@@ -113,8 +113,8 @@ export function thread(issue: Item, comments: Item[], trusted: (item: Item) => b
 // The build worker's brief for issue number of repo: the worker brief template (instructions/worker.md) filled in one pass, so
 // issue text that holds a {placeholder} stays as written, without the template's line for the person who fills it. An issue whose
 // body's author trusted(item) refuses gives null: none of its text reaches a brief. kept: the branch a retried worker pushed, which
-// the brief names in place of the issue's branch (branchOf).
-export function workerBrief({ repo, number, title, labels, base, issue, comments, trusted, template, kept }: { repo: string; number: number; title: string; labels: string[]; base: string; issue: Item; comments: Item[]; trusted: (item: Item) => boolean; template: string; kept?: string | undefined }): { branch: string; text: string } | null {
+// the brief names in place of the issue's branch (branchOf). facts: the config facts (config.mts configFacts).
+export function workerBrief({ repo, number, title, labels, base, issue, comments, trusted, template, kept, facts }: { repo: string; number: number; title: string; labels: string[]; base: string; issue: Item; comments: Item[]; trusted: (item: Item) => boolean; template: string; kept?: string | undefined; facts: string }): { branch: string; text: string } | null {
   if (!trusted(issue)) return null;
   const branch = kept ?? branchOf(number, title, labels);
   const { thread: entries, left } = thread(issue, comments, trusted);
@@ -122,6 +122,7 @@ export function workerBrief({ repo, number, title, labels, base, issue, comments
   const values: Record<string, string> = {
     'owner/repo': repo, number: String(number), title, branch, base,
     'sibling issues, earlier attempts, the owner\'s answer; or none': 'none', 'devcontainer.mts': SCRIPT, thread: [...quoted, `Comments left out: ${left}`].join('\n\n'),
+    'config facts': facts,
   };
   return { branch, text: template.replace(/^(# [^\n]*\n\n)[^\n]*\n\n/, '$1').replace(/\{([^{}\n]+)\}/g, (m, k: string) => values[k] ?? m) };
 }

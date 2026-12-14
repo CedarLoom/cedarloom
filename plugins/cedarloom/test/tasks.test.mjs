@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { reasonOf } from '../watcher/cedarloom.mts';
 import { closing, fold, medians, score, tokenParts } from '../watcher/tasks.mts';
 
 const SCRIPT = fileURLToPath(new URL('../watcher/tasks.mts', import.meta.url));
@@ -33,8 +34,8 @@ test('tasks: one record per task from its queue to its merge, a pull request\'s 
   const events = [
     { event: 'queued', at: t('09:00'), repo: 'o/r', issue: 5, pr: null },
     { event: 'claimed', at: t('10:00'), repo: 'o/r', issue: 5, pr: null },
-    { event: 'ended', at: t('11:00'), repo: 'o/r', issue: 5, pr: 9, job: 'b1', kind: 'build', start: t('10:00'), outcome: null, runtime: 'plain', host: null, tokens },
-    { event: 'ended', at: t('13:00'), repo: 'o/r', issue: null, pr: 9, job: 'f1', kind: 'follow-up', start: t('12:30'), outcome: null, runtime: 'plain', host: 'codex', tokens: 'unreadable' },
+    { event: 'ended', at: t('11:00'), repo: 'o/r', issue: 5, pr: 9, job: 'b1', kind: 'build', start: t('10:00'), outcome: null, runtime: 'plain', host: null, effort: null, tokens },
+    { event: 'ended', at: t('13:00'), repo: 'o/r', issue: null, pr: 9, job: 'f1', kind: 'follow-up', start: t('12:30'), outcome: null, runtime: 'plain', host: 'codex', effort: null, tokens: 'unreadable' },
     closed,
     // Issue 6's pull request closed unmerged, then a new claim's worker failed: that attempt decides.
     { ...closing({ repo: 'o/r', issue: 6, pr: 12, state: 'closed', opened: '2026-12-01T08:00:00Z', at: '2026-12-01T09:00:00Z', runs: [], texts: [], labels: [] }) },
@@ -70,8 +71,8 @@ test('tasks: one record per task from its queue to its merge, a pull request\'s 
     },
     counts: { ciRed: 1, ciGreen: 1, findings: { blocking: 1, important: 1, minor: 1 }, followUps: 1, conflicts: 0, questions: 1 },
     jobs: [
-      { job: 'b1', kind: 'build', start: t('10:00'), end: t('11:00'), outcome: null, runtime: 'plain', host: null, tokens },
-      { job: 'f1', kind: 'follow-up', start: t('12:30'), end: t('13:00'), outcome: null, runtime: 'plain', host: 'codex', tokens: null },
+      { job: 'b1', kind: 'build', start: t('10:00'), end: t('11:00'), outcome: null, runtime: 'plain', host: null, effort: null, version: null, tokens, reason: null },
+      { job: 'f1', kind: 'follow-up', start: t('12:30'), end: t('13:00'), outcome: null, runtime: 'plain', host: 'codex', effort: null, version: null, tokens: null, reason: null },
     ],
     // Merged 40, first CI red 0 of 10, one round 6.67 of 10, three owner touches 0 of 10, 5 hours to merge 8.33 of 10; the follow-up's
     // tokens and both jobs' calls unknown, so tokens and efficiency are left out: 55 of 80.
@@ -157,4 +158,31 @@ test('tasks: a task counts its cache reads apart and sums subagent rows apart fr
   const end = (job, tokens) => ({ event: 'ended', at: t('11:00'), repo: 'o/r', issue: 4, pr: null, job, kind: 'build', start: t('10:00'), outcome: 'failed', runtime: 'plain', host: 'claude', model: 'opus', effort: 'high', tokens, sessions: [], calls: null });
   const [task] = fold([end('b1', [row(false, 100, 20, 5, 3000), row(true, 40, 8, 2, 900)]), end('b2', [row(true, 10, 1, 0, 100)])]);
   assert.deepEqual(tokenParts(task), { main: 125, subagents: 61, cacheReads: 4000 });
+});
+
+test('tasks: ended reason: a job that failed, stalled, stopped or was capped records why, its task record keeps it', () => {
+  const noResult = { status: 'failed', result: null, reason: 'the worker ended without .cedarloom/result.json' };
+  const gaveUp = (reason) => ({ status: 'failed', result: { question: null, reason } });
+  const stop = { status: 'stopped', result: null };
+  for (const [job, outcome, s, reason] of [
+    [{}, 'failed', noResult, { class: 'no result', text: 'the worker ended without .cedarloom/result.json' }],
+    [{ pr: 7, followUp: true }, 'failed', gaveUp('Checks stay red after three rounds: the e2e job fails on main too.'), { class: 'checks red', text: 'Checks stay red after three rounds: the e2e job fails on main too.' }],
+    [{}, 'failed', gaveUp('The spec names a file that does not exist.'), { class: 'other', text: 'The spec names a file that does not exist.' }],
+    [{}, 'failed', gaveUp('I could not check the spec, the build failed.'), { class: 'other', text: 'I could not check the spec, the build failed.' }],
+    [{}, 'failed', gaveUp('Checks passed; the reviewer found a failing assertion.'), { class: 'other', text: 'Checks passed; the reviewer found a failing assertion.' }],
+    [{ outOfTime: true, schedule: 'maintain', hours: 3 }, 'timed out', stop, { class: 'out of time', text: 'stopped after 3 hours of active time' }],
+    [{ outOfTime: true, stalled: true }, 'stalled', stop, { class: 'out of time', text: 'stopped after 15 minutes without a transcript write' }],
+    [{ outOfTime: true, capped: { metric: 'tokens', cap: 4000 } }, 'capped', stop, { class: 'cap', text: 'stopped after its usage cap of 4000 tokens' }],
+    [{ stopped: true }, 'stopped', stop, { class: 'stopped', text: 'stopped by cedarloom stop' }],
+    [{ pr: 7 }, null, gaveUp('Done: checks green, handed to the watcher.'), null],
+    [{}, 'question', { status: 'done', result: { question: 'Which file?', reason: null } }, null],
+  ]) assert.deepEqual(reasonOf(job, outcome, s), reason, JSON.stringify({ job, outcome }));
+  const ended = { event: 'ended', at: t('11:00'), repo: 'o/r', issue: 8, pr: null, job: 'b8', kind: 'build', start: t('10:00'), exitAt: null, outcome: 'failed', runtime: 'plain', host: 'claude', model: 'opus', effort: 'high', tokens: 'unreadable', sessions: 'unreadable', calls: null, reason: { class: 'no result', text: 'the worker ended without .cedarloom/result.json' } };
+  assert.deepEqual(fold([ended])[0].jobs[0].reason, { class: 'no result', text: 'the worker ended without .cedarloom/result.json' });
+});
+
+test('tasks: job effort: a task record\'s job lists the effort and the CedarLoom version of its ended event', () => {
+  const ended = { event: 'ended', at: t('11:00'), repo: 'o/r', issue: 8, pr: null, job: 'b8', kind: 'build', start: t('10:00'), exitAt: null, outcome: 'failed', runtime: 'plain', host: 'claude', model: 'opus', effort: 'high', version: '0.37.0', tokens: 'unreadable', sessions: 'unreadable', calls: null };
+  const [job] = fold([ended])[0].jobs;
+  assert.deepEqual([job.effort, job.version], ['high', '0.37.0']);
 });

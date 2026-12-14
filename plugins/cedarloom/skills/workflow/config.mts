@@ -1,8 +1,10 @@
-// Usage: node config.mts [<project path> | [--repository <file>] [--repo <owner/repo>]] [--json]   or   node config.mts [<project path>] --hook [--host <host>]
+// Usage: node config.mts [<project path> | [--repository <file>] [--repo <owner/repo>]] [--json | --get <key>]   or   node config.mts [<project path>] --hook [--host <host>]
 // Resolves CedarLoom's config key by key, each layer over the one before: the defaults (models.json beside this file), the user
 // config, its repos["<owner/repo>"] section (the local config) and the project config: <project path>/cedarloom.json, or the
 // --repository file (- for stdin). The project's owner/repo comes from its origin, or from --repo. Prints each model role with the
-// layer that set it, then the features, the mode and the watcher's settings, and the layer that set each of them; a file it refuses prints each error and exits 1. With --hook, it prints the
+// layer that set it, then the features, the mode and the watcher's settings, and the layer that set each of them; a file it refuses prints each error and exits 1.
+// --get <key> prints one value of the --json object, key a dotted path of its object keys (trustedAuthors, readyIssues.label; a
+// list's items are no keys): a string or number as is, a list one item per line, an object as JSON; a key it lacks exits 2. With --hook, it prints the
 // SessionStart hook's JSON: a refused user config or project config is named in one warning and left out, and the other layers apply.
 // --host (claude, codex, antigravity or opencode) names the models the hook's host runs: a graded role's row on that host, else its
 // first candidate there, and each reviewer as pickReviewer() picks it; the hook adds that host's notes (hosts/<host>.md).
@@ -17,7 +19,7 @@ import { gitProgram, program } from '../../hooks/git-program.mts';
 import { RULES } from '../../hooks/hook-config.mts';
 import { roomOf, routed, type Candidate as UsageCandidate, type Usage } from '../../watcher/account-usage.mts';
 import { readUsage, type HostUsage } from '../../watcher/host-usage.mts';
-import { CAPS, METRICS, type Metric } from '../../watcher/metrics.mts';
+import { CAPS, METRICS, WAIT_HOURS, type Metric } from '../../watcher/metrics.mts';
 import { LEVELS, type LogLevel } from '../../watcher/log.mts';
 import { HOST_OPEN, limitsOf, OWNER_ASK, ownerAskOf, PRIORITY, SHARED, type Limits, type OwnerAsk, type Priority, type Watch as Watched } from '../../watcher/order.mts';
 import { SIZES } from './text.mts';
@@ -189,8 +191,9 @@ type Resolved = {
   daysKept: number;
   pluginHost: string;
   usage: { lines: Record<(typeof USAGE_HOSTS)[number], { fiveHour: number; weekly: number; layer: 'user' | 'default' }> };
-  // The usage metrics whose caps stop a watcher's job (watcher/metrics.mts), each switched on or off.
-  caps: Record<Metric, boolean>;
+  // The usage metrics whose caps stop a watcher's job (watcher/metrics.mts), each switched on or off, and waits, the hours of waits
+  // after which the watcher sets a job aside (false: never).
+  caps: Record<Metric, boolean> & { waits: number | false };
   maxWorkers: number | 'auto';
   maxOpenPullRequests: number;
   workerPermissionMode: string;
@@ -625,9 +628,12 @@ function userErrors(doc: unknown, defaults: Grades): string[] {
   }
   const caps = doc['caps'];
   if (caps !== undefined) {
-    const bad = unknownKeys(caps, 'caps', [...METRICS]);
+    const bad = unknownKeys(caps, 'caps', [...METRICS, 'waits']);
     if (bad.length || !isObject(caps)) found.push(...bad);
-    else for (const key of METRICS) if (caps[key] !== undefined && typeof caps[key] !== 'boolean') found.push(`caps.${key}: must be true or false`);
+    else {
+      for (const key of METRICS) if (caps[key] !== undefined && typeof caps[key] !== 'boolean') found.push(`caps.${key}: must be true or false`);
+      if (caps['waits'] !== undefined && caps['waits'] !== false && !isWhole(caps['waits'], 1, 168)) found.push('caps.waits: must be false or a whole number of hours from 1 to 168');
+    }
   }
   const max = doc['maxWorkers'];
   if (max !== undefined && max !== 'auto' && !(typeof max === 'number' && Number.isInteger(max) && max >= 1 && max <= MAX_WORKERS)) found.push(`maxWorkers: must be "auto" or a whole number from 1 to ${MAX_WORKERS}`);
@@ -1237,7 +1243,7 @@ export function resolveConfig({ project = '.', repository, repo, env = process.e
       const set = (user['usage'] as { lines?: Record<string, Partial<typeof USAGE_LINES>> } | undefined)?.lines?.[host];
       return [host, { fiveHour: set?.fiveHour ?? USAGE_LINES.fiveHour, weekly: set?.weekly ?? USAGE_LINES.weekly, layer: set?.fiveHour !== undefined || set?.weekly !== undefined ? 'user' : 'default' }];
     })) as Resolved['usage']['lines'] },
-    caps: Object.fromEntries(METRICS.map((m) => [m, (user['caps'] as Partial<Record<Metric, boolean>> | undefined)?.[m] ?? CAPS[m]])) as Resolved['caps'],
+    caps: { ...Object.fromEntries(METRICS.map((m) => [m, (user['caps'] as Partial<Record<Metric, boolean>> | undefined)?.[m] ?? CAPS[m]])), waits: (user['caps'] as { waits?: number | false } | undefined)?.waits ?? WAIT_HOURS } as Resolved['caps'],
     maxWorkers: (user['maxWorkers'] as number | 'auto' | undefined) ?? 'auto',
     maxOpenPullRequests: (user['maxOpenPullRequests'] as number | undefined) ?? HOST_OPEN,
     workerPermissionMode: (user['workerPermissionMode'] as string | undefined) ?? 'auto',
@@ -1258,6 +1264,64 @@ export function resolveConfig({ project = '.', repository, repo, env = process.e
     limits,
     watch,
   };
+}
+
+const modelOf = (c: Candidate) => [c.model, c.effort].filter(Boolean).join(' ');
+
+// What modelLine() and configFacts() read of a resolved config.
+export type Facts = Pick<Resolved, 'grades' | 'models' | 'verifier' | 'features' | 'trustedAuthors'>;
+
+// The SessionStart hook's model line for a session on host: each role's model there, else the host's default model, and each
+// reviewer as pickReviewer() picks it there, each host's usage read once by read for all reviewers. A read that gives null has no
+// reading of those hosts: a pick that needs one names the reviewer's candidates, picked by usage room at review time.
+export function modelLine(result: Omit<Facts, 'trustedAuthors'>, host: Host, read: (hosts: UsageCandidate['host'][]) => HostUsage[] | null = readUsage): string {
+  const fallback = defaultModel(host);
+  // A role's model on host, without reading usage: a grade's row there, else its first candidate there.
+  const onHost = (r: Role) => {
+    const row = r.grade === undefined ? undefined : result.grades[host]?.[r.grade];
+    const c = row ? candidate({ ...row, host }) : r.candidates.find((c) => c.host === host);
+    return c ? modelOf(c) : fallback;
+  };
+  const readings = new Map<string, HostUsage>();
+  let unread = false;
+  const once = (hosts: UsageCandidate['host'][]) => {
+    const got = read(hosts.filter((h) => !readings.has(h)));
+    if (!got) {
+      unread = true;
+      return hosts.map((h): HostUsage => ({ host: h, reader: 'none', state: 'unknown', why: 'not read' }));
+    }
+    for (const h of got) readings.set(h.host, h);
+    return hosts.map((h) => readings.get(h) as HostUsage);
+  };
+  const runs = (r: Reviewer) => {
+    if (!('candidates' in r)) return commandLabel(r);
+    unread = false;
+    const c = pickReviewer(r, host, result.grades, once);
+    if (unread) return `${r.grade}: ${r.candidates.map(described).join(' or ')}, picked by usage room at review time`;
+    return c ? described(c) : `review agent ${fallback}`;
+  };
+  const verifier = host === 'claude' ? modelOf(result.verifier) : fallback;
+  // Kept short, as it loads in every session.
+  return `CedarLoom model roles: build ${onHost(result.models.build)} (a session CedarLoom starts; yours runs on your model), reviewers ${result.models.review.map(runs).join('; ')} (each reviews: one on a model of this host or as review agent in a review subagent; the others by their run lines, all in one review.mts run), verifier ${verifier} (verify, and the recheck when critical), light ${onHost(result.models.light)} (research)${result.features.improve ? `, improve ${onHost(result.models.improve)} (the tune skill's improvement step)` : ''}. Critical work runs this host's reviewers and the verifier at effort high, or their own when higher.`;
+}
+
+// The config facts of a watcher's worker brief for a worker on host (watch.mts brief, ready.mts workerBrief): the model line, each
+// reviewer with its run line where it has one, and trustedAuthors, so the worker reads no config for them. usage: the reading the
+// watcher's poll took for the start; it reads none of its own, so a reviewer pick needing a host the reading lacks is left open.
+export function configFacts(result: Facts, host: Host, usage: Usage): string {
+  const read = (hosts: UsageCandidate['host'][]) => {
+    const got = hosts.map((h) => (usage.state === 'on' ? usage.hosts.find((u) => u.host === h) : undefined));
+    return got.every((u) => u !== undefined) ? got : null;
+  };
+  const reviewer = (r: Reviewer) => ('candidates' in r
+    ? `${r.grade ? `${r.grade}: ` : ''}${r.candidates.map((c) => `${described(c)} ${c.run ? `by run line \`${c.run.join(' ')}\`` : 'as review agent'}`).join(' or ')}`
+    : `${commandLabel(r)} by run line \`${r.run}\``);
+  return [
+    'Config facts, from the user config and the default branch\'s `cedarloom.json`; `node <workflow skill folder>/config.mts . --get <key>` prints any other value:',
+    `- ${modelLine(result, host, read)}`,
+    ...result.models.review.map((r) => `- Reviewer ${reviewer(r)}`),
+    `- trustedAuthors: ${result.trustedAuthors.join(', ') || 'none'}`,
+  ].join('\n');
 }
 
 type Warning = { shown: string; layer: FileLayer };
@@ -1299,37 +1363,19 @@ export function hookSettings(project = '.', env: Env = process.env): { features:
 function main() {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
-    options: { repository: { type: 'string' }, repo: { type: 'string' }, json: { type: 'boolean' }, hook: { type: 'boolean' }, host: { type: 'string', default: 'claude' } },
+    options: { repository: { type: 'string' }, repo: { type: 'string' }, json: { type: 'boolean' }, get: { type: 'string' }, hook: { type: 'boolean' }, host: { type: 'string', default: 'claude' } },
   });
-  const { repository, repo, json, hook, host } = values;
-  const usage = 'usage: node config.mts [<project path> | [--repository <file>] [--repo <owner/repo>]] [--json] | node config.mts [<project path>] --hook [--host claude|codex|antigravity|opencode]';
-  if (positionals.length > 1 || ((repository !== undefined || repo !== undefined) && positionals.length) || (hook && (repository !== undefined || repo !== undefined || json)) || !HOSTS.includes(host as Host) || (!hook && host !== 'claude')) throw new Refused(usage);
+  const { repository, repo, json, get, hook, host } = values;
+  const usage = 'usage: node config.mts [<project path> | [--repository <file>] [--repo <owner/repo>]] [--json | --get <key>] | node config.mts [<project path>] --hook [--host claude|codex|antigravity|opencode]\n<key>: a dotted path into the --json object, such as trustedAuthors or readyIssues.label';
+  if (positionals.length > 1 || ((repository !== undefined || repo !== undefined) && positionals.length) || (json && get !== undefined) || (hook && (repository !== undefined || repo !== undefined || json || get !== undefined)) || !HOSTS.includes(host as Host) || (!hook && host !== 'claude')) throw new Refused(usage);
   if (repo !== undefined && !REPO_NAME.test(repo)) throw new Refused(`--repo: must name a repository as owner/repo\n${usage}`);
   // The repository: --repo, else the project folder's origin, so ownerAsk and limits show for the folder config show runs in.
   const project = positionals[0] ?? null;
   const lookup = { project, repository, repo: repo ?? (project && !hook ? originRepo(project) : undefined) };
   const { result, warnings } = hook ? leftOut(lookup.project ?? '.', process.env, true) : { result: resolveConfig({ ...lookup, listHosts: true }), warnings: [] };
-  const fallback = defaultModel(host as Host);
-  const model = (c: Candidate | undefined) => (c ? [c.model, c.effort].filter(Boolean).join(' ') : fallback);
-  // A role's candidate on the hook's host, without reading usage: a grade's row there, else its first candidate there.
-  const here = (r: Role) => { const row = r.grade === undefined ? undefined : result.grades[host as Host]?.[r.grade]; return row ? candidate({ ...row, host: host as Host }) : r.candidates.find((c) => c.host === host); };
-  // A role's model on the hook's host, else the host's default model.
-  const onHost = (r: Role) => model(here(r));
-  // On the hook's host a reviewer runs the candidate pickReviewer() picks there; each host's usage is read once for all reviewers.
-  const readings = new Map<string, HostUsage>();
-  const read = (hosts: UsageCandidate['host'][]) => {
-    for (const h of readUsage(hosts.filter((h) => !readings.has(h)))) readings.set(h.host, h);
-    return hosts.map((h) => readings.get(h) as HostUsage);
-  };
-  const runs = (r: Reviewer) => {
-    if (!('candidates' in r)) return commandLabel(r);
-    const c = pickReviewer(r, host as Host, result.grades, read);
-    return c ? described(c) : `review agent ${fallback}`;
-  };
-  const verifier = host === 'claude' ? model(result.verifier) : fallback;
   if (hook) {
-    // Kept short, as it loads in every session. Claude Code shows systemMessage to the user as a warning, not as a hook failure.
-    const roles = `CedarLoom model roles: build ${onHost(result.models.build)} (a session CedarLoom starts; yours runs on your model), reviewers ${result.models.review.map(runs).join('; ')} (each reviews: one on a model of this host or as review agent in a review subagent; the others by their run lines, all in one review.mts run), verifier ${verifier} (verify, and the recheck when critical), light ${onHost(result.models.light)} (research)${result.features.improve ? `, improve ${onHost(result.models.improve)} (the tune skill's improvement step)` : ''}. Critical work runs this host's reviewers and the verifier at effort high, or their own when higher.`;
+    // Claude Code shows systemMessage to the user as a warning, not as a hook failure.
+    const roles = modelLine(result, host as Host);
     // The host notes: what differs per host, which the shared rules, skills and agents leave out.
     const notes = readFileSync(fileURLToPath(new URL(`../../hosts/${host}.md`, import.meta.url)), 'utf8').trim();
     const additionalContext = [...warnings.map(({ layer }) => `CedarLoom config: the ${layer} config was refused and left out.`), roles, notes].join('\n');
@@ -1338,7 +1384,20 @@ function main() {
   }
   const instructions = instructionLayers(result.features, process.env);
   // repo: the owner/repo of the local layer, which cedarloom config set --scope local writes.
-  if (json) return console.log(JSON.stringify({ ...result, instructions, repo: lookup.repo ?? null }, null, 2));
+  const printed = { ...result, instructions, repo: lookup.repo ?? null };
+  if (json) return console.log(JSON.stringify(printed, null, 2));
+  if (get !== undefined) {
+    // Each step of the path an own key of an object, never a list's index or a string's property.
+    const value = get.split('.').reduce<unknown>((o, k) => (isObject(o) && Object.hasOwn(o, k) ? o[k] : undefined), printed);
+    if (value === undefined) {
+      console.error(`${shown(get)}: no such key\n${usage}`);
+      process.exitCode = 2;
+      return;
+    }
+    const plain = (v: unknown) => (typeof v === 'string' ? v : JSON.stringify(v));
+    for (const line of Array.isArray(value) ? value : [value]) console.log(plain(line));
+    return;
+  }
   console.log(`Files: ${Object.entries(result.files).map(([layer, path]) => `${layer} ${path}`).join('; ')}`);
   console.log(`instructions: ${instructions.length ? instructions.map((l) => `${l.name} ${shown(l.file)}${l.error ? ` (not added: ${l.error})` : ''}`).join('; ') : 'none, the rules feature is off'}`);
   if (result.ignored.length) console.log(ignoredLine(result));
@@ -1349,7 +1408,7 @@ function main() {
   console.log(`hosts: ${result.hosts.join(', ')}`);
   for (const role of LIST_ROLES) console.log(`${role}: ${shownRole(result.models[role])} (${result.models[role].layer})`);
   console.log(`review: ${result.models.review.map((r) => `${'candidates' in r ? shownRole(r) : commandLabel(r)} (${r.layer})`).join(', ')}`);
-  console.log(`verifier: ${model(result.verifier)}`);
+  console.log(`verifier: ${modelOf(result.verifier)}`);
   const list = (values: string[]) => (values.length ? values.map(shown).join(', ') : 'none');
   console.log(`features: ${Object.entries(result.features).map(([key, on]) => `${key} ${on ? 'on' : 'off'}`).join(', ')}`);
   console.log(`monitor: ${Object.entries(result.monitor).map(([key, on]) => `${key} ${on ? 'on' : 'off'}`).join(', ')}`);
@@ -1362,7 +1421,7 @@ function main() {
   console.log(`daysKept: ${result.daysKept}`);
   console.log(`pluginHost: ${result.pluginHost}`);
   console.log(`usage.lines: ${Object.entries(result.usage.lines).map(([host, l]) => `${host} ${l.fiveHour}/${l.weekly} (${l.layer})`).join(', ')}`);
-  console.log(`caps: ${METRICS.map((m) => `${m} ${result.caps[m] ? 'on' : 'off'}`).join(', ')}`);
+  console.log(`caps: ${METRICS.map((m) => `${m} ${result.caps[m] ? 'on' : 'off'}`).join(', ')}, waits ${result.caps.waits === false ? 'off' : `${result.caps.waits} hours`}`);
   console.log(`maxWorkers: ${result.maxWorkers}`);
   console.log(`maxOpenPullRequests: ${result.maxOpenPullRequests}`);
   if (result.limits) console.log(`limits: maxWorkers ${result.limits.maxWorkers}, maxOpenPullRequests ${result.limits.maxOpenPullRequests}`);
