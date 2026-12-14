@@ -589,7 +589,8 @@ const usedBy = (used: Layered[], image: Layered) => used.some((c) => (image.laye
 // after 20 seconds; each engine call takes at most 10. shortcut: a container with many images can run the cleanup past the watcher's
 // 120-second provider timeout after a slow discovery; bound the image removals when an engine shows it. shared: the watcher's daily
 // cleanup, with the image repositories of the clones it watches (devcontainer.mts imageRepository) and the engines its config names.
-export function removeContainers(found: Containers, shared?: { watched: Set<string>; engines: string[] }) {
+// only: the shared image repositories it may touch, every one when not given (a test of a real engine, which must leave the others).
+export function removeContainers(found: Containers, shared?: { watched: Set<string>; engines: string[] }, only?: Set<string>) {
   const stopped: string[] = [], removed: string[] = [], images: string[] = [], volumes: string[] = [], kept = [...found.kept];
   const end = Date.now() + 20_000;
   // Each engine's image names, read before its first removal until a read succeeds, without those removed since.
@@ -635,6 +636,7 @@ export function removeContainers(found: Containers, shared?: { watched: Set<stri
       // <repository>:<key>, or <repository>/<service>:<key> for a Compose config: the newest image of a repository names the key whose
       // images stay, one per service of a Compose config.
       const image = ref.replace(/^localhost\//, ''), repository = image.split(/[/:]/)[0] as string, key = image.slice(image.lastIndexOf(':') + 1);
+      if (only && !only.has(repository)) continue;
       remaining.push(repository);
       if (!newest.has(repository) && !unwatched(repository)) newest.set(repository, key);
       if (newest.get(repository) === key) continue;
@@ -649,7 +651,7 @@ export function removeContainers(found: Containers, shared?: { watched: Set<stri
     }
     for (const volume of names.filter((v) => v.startsWith(IMAGE_PREFIX) && v.endsWith(PACKAGES_SUFFIX))) {
       const repository = volume.slice(0, -PACKAGES_SUFFIX.length);
-      if (remaining.includes(repository) && !unwatched(repository)) continue;
+      if ((only && !only.has(repository)) || (remaining.includes(repository) && !unwatched(repository))) continue;
       if (Date.now() > end) { kept.push(`${name} volume ${volume} not removed: no time left`); continue; }
       try {
         if (engine(file, ['ps', '-a', '-q', '--filter', `volume=${volume}`]).trim()) continue;
