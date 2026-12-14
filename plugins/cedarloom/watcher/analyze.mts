@@ -88,6 +88,15 @@ export function analyzeBrief({ list, files, measures, rows }: { list: string; fi
 
 type Draft = { slug: string; title: string; body: string };
 
+// Why text may not go into a public issue of the CedarLoom repository, or null: it names a local path, mentions a login outside code
+// or names one of hidden, the names of the owner's other repositories and owners.
+export function publicProblem(text: string, hidden: string[]): string | null {
+  if (LOCAL_PATH.test(text)) return 'names a local path';
+  if (MENTION.test(prose(text))) return 'mentions a login';
+  const named = hidden.find((h) => names(text, h));
+  return named ? `names ${named}` : null;
+}
+
 // The issue body of a draft: its body, then the line that names its cause, which a later run's skipped() finds.
 export const draftBody = (d: Draft) => `${d.body.trim()}\n\nMishap cause: \`${d.slug}\``;
 
@@ -101,11 +110,8 @@ function notFiled(i: number, slug: string | null, d: Record<string, unknown>, { 
   if (skipping) return `skipped: ${skipping}`;
   if (file.some((f) => f.slug === slug)) return 'a second draft of its cause';
   if (!draft.title || draft.title.length > MAX_TITLE || /[\r\n]/.test(draft.title)) return `its title is not one line of 1 to ${MAX_TITLE} characters`;
-  const text = `${draft.title}\n${draft.body}`;
-  if (LOCAL_PATH.test(text)) return 'names a local path';
-  if (MENTION.test(prose(text))) return 'mentions a login';
-  const named = hidden.find((h) => names(text, h));
-  if (named) return `names ${named}`;
+  const unfit = publicProblem(`${draft.title}\n${draft.body}`, hidden);
+  if (unfit) return unfit;
   const problems = ready(draftBody(draft));
   return problems.length ? `fails the ready check: ${problems.join('; ')}` : null;
 }
