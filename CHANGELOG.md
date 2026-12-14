@@ -1,5 +1,48 @@
 # Changelog
 
+## [0.38.0](https://github.com/CedarLoom/cedarloom/compare/cedarloom-v0.37.0...cedarloom-v0.38.0) (2026-12-14)
+
+
+### ⚠ BREAKING CHANGES
+
+* batch 3 of 2026-12-14 (tune becomes kaizen, mishaps merges into it) ([#1421](https://github.com/CedarLoom/cedarloom/issues/1421))
+* **backlog:** automated backlog runs file proposals for the owner and apply nothing ([#1419](https://github.com/CedarLoom/cedarloom/issues/1419))
+* **guard:** removing an issue or its Done when items needs the owner's consent ([#1413](https://github.com/CedarLoom/cedarloom/issues/1413))
+* **tune:** the improve step files issues for the owner and opens no pull request ([#1414](https://github.com/CedarLoom/cedarloom/issues/1414))
+* **watcher:** the overlap wait goes, so overlapping work starts in parallel and conflict follow-ups resolve it ([#1407](https://github.com/CedarLoom/cedarloom/issues/1407))
+* **watcher:** hot-file parking goes, and the overlap wait is the one rule for overlapping work ([#1357](https://github.com/CedarLoom/cedarloom/issues/1357))
+
+### Features
+
+* **backlog:** automated backlog runs file proposals for the owner and apply nothing ([#1419](https://github.com/CedarLoom/cedarloom/issues/1419)) ([fb3e897](https://github.com/CedarLoom/cedarloom/commit/fb3e8973f049b10a28468493394423937a20760c))
+* batch 2 of 2026-12-14 (ended-job reasons, config facts, logs and status JSON, CLI reads, bench checks and report) ([#1408](https://github.com/CedarLoom/cedarloom/issues/1408)) ([0376c6c](https://github.com/CedarLoom/cedarloom/commit/0376c6c81aa1f81854aa12773e5a2781e3174a65))
+* batch 3 of 2026-12-14 (tune becomes kaizen, mishaps merges into it) ([#1421](https://github.com/CedarLoom/cedarloom/issues/1421)) ([a6268c5](https://github.com/CedarLoom/cedarloom/commit/a6268c511815aca6a424586ecc41ce02a01a1af4))
+* batch of 2026-12-14 (job outcomes, gate.mts, CLI reads, mishaps, scores, bench fields) ([#1392](https://github.com/CedarLoom/cedarloom/issues/1392)) ([cf507ef](https://github.com/CedarLoom/cedarloom/commit/cf507ef9587caa3027dd6cad76da6e6246cc2206))
+* **brand:** package @cedarloom/design-tokens with Mantine dark-mode selectors ([#1420](https://github.com/CedarLoom/cedarloom/issues/1420)) ([ed8edd5](https://github.com/CedarLoom/cedarloom/commit/ed8edd5f69d13f4f8958451db0d304a8e02f6189))
+* **cli:** cedarloom usage --json prints each account's usage against its lines ([#1388](https://github.com/CedarLoom/cedarloom/issues/1388)) ([a882a3a](https://github.com/CedarLoom/cedarloom/commit/a882a3a64e0e8ad50ddbbcc90cf52b0d882503a4))
+* **guard:** removing an issue or its Done when items needs the owner's consent ([#1413](https://github.com/CedarLoom/cedarloom/issues/1413)) ([4c9c9b1](https://github.com/CedarLoom/cedarloom/commit/4c9c9b17db2dd4be4810537023c8aca644932fb1))
+* **tune:** the improve step files issues for the owner and opens no pull request ([#1414](https://github.com/CedarLoom/cedarloom/issues/1414)) ([0059562](https://github.com/CedarLoom/cedarloom/commit/0059562aace0dc0f46e8c707ebbbe4e41701eccc))
+* **watcher:** a green pull request whose base moved gets the base merged in, and merges once that head is green ([#1398](https://github.com/CedarLoom/cedarloom/issues/1398)) ([1623230](https://github.com/CedarLoom/cedarloom/commit/162323047b44ad962ac6301ff32aa9754b9303e3))
+* **watcher:** hot-file parking goes, and the overlap wait is the one rule for overlapping work ([#1357](https://github.com/CedarLoom/cedarloom/issues/1357)) ([b81a830](https://github.com/CedarLoom/cedarloom/commit/b81a8305e0fb655488b0316fa555a759da45ba3e))
+* **watcher:** one change probe, shared dev container images and full suites in CI only ([#1402](https://github.com/CedarLoom/cedarloom/issues/1402)) ([9486fb8](https://github.com/CedarLoom/cedarloom/commit/9486fb8de1c5f90fd25133b228dede193bbd05ac))
+* **watcher:** record each job's active time and its waits by cause, apart from worker metrics ([#1340](https://github.com/CedarLoom/cedarloom/issues/1340)) ([1c9add4](https://github.com/CedarLoom/cedarloom/commit/1c9add4284282e331d111cc1984e4ece6d3a1b3a))
+* **watcher:** review-bot text tagged only Minor or Nitpick starts no follow-up and waits for the next one or the merge ([#1341](https://github.com/CedarLoom/cedarloom/issues/1341)) ([c5a81cf](https://github.com/CedarLoom/cedarloom/commit/c5a81cfe4446e5cc066eab19db0d3791f4742943))
+* **watcher:** the overlap wait goes, so overlapping work starts in parallel and conflict follow-ups resolve it ([#1407](https://github.com/CedarLoom/cedarloom/issues/1407)) ([1b6b64b](https://github.com/CedarLoom/cedarloom/commit/1b6b64b62ec654f53191915498eef0caf901b3a2))
+* **workflow:** builders split a big change instead of shipping a stopgap, and reviewers block one without the owner's yes ([#1384](https://github.com/CedarLoom/cedarloom/issues/1384)) ([ef3accd](https://github.com/CedarLoom/cedarloom/commit/ef3accde512d2730a15cfc8c32368fabd77f0312))
+* **workflow:** wait-checks.mts blocks until a pull request's checks end and prints only the failed ones ([#1339](https://github.com/CedarLoom/cedarloom/issues/1339)) ([5c3dcb8](https://github.com/CedarLoom/cedarloom/commit/5c3dcb8330d5c4187411559c239fefe4c8d348c5))
+
+
+### Bug Fixes
+
+* **monitor:** cedarloom report streams its output and reads each ready label once ([#1386](https://github.com/CedarLoom/cedarloom/issues/1386)) ([4881d41](https://github.com/CedarLoom/cedarloom/commit/4881d41fc372932a183275c58ddc70620c791c9b))
+* **watcher:** the GitHub budget wait paces the watcher's own calls, not the whole account's spend ([#1397](https://github.com/CedarLoom/cedarloom/issues/1397)) ([184cc17](https://github.com/CedarLoom/cedarloom/commit/184cc174905acf7364d046abb497a26c725270db))
+
+
+### Performance Improvements
+
+* **watcher:** a green head merges 3 minutes after the watcher first saw it, not 3 minutes after it first saw it green ([#1399](https://github.com/CedarLoom/cedarloom/issues/1399)) ([e970291](https://github.com/CedarLoom/cedarloom/commit/e970291877e1db96b09ad6fe6370158111ce9a32))
+* **watcher:** blocked-by, alert, branch-run and workflow reads are conditional, so an unchanged answer costs no budget ([#1400](https://github.com/CedarLoom/cedarloom/issues/1400)) ([81d24ed](https://github.com/CedarLoom/cedarloom/commit/81d24ed4455fcaba5d2798b6e376ebfbcbb7efd0))
+
 ## [0.37.0](https://github.com/CedarLoom/cedarloom/compare/cedarloom-v0.36.0...cedarloom-v0.37.0) (2026-12-14)
 
 
