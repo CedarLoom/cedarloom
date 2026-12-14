@@ -788,7 +788,7 @@ function redText(repo: string, oid: string, state: RedState) {
   else if ('adopted' in state) what = `The watcher adopted #${state.adopted} as the fix, so no fix worker starts. It passes the red hold and merges by the usual rules, unless a merge check of its \`ownerAsk\` level holds it or it has \`needs-owner\`. If it fails a check or closes, a fix worker starts.`;
   else if (state.end?.rerun) {
     const { cause, reran } = state.end.rerun;
-    const rerun = reran.length ? `The watcher reran ${reran.join(', ')} once. If the commit stays red after it, fix it yourself.` : 'The watcher reran nothing: GitHub refused, the runs could not be read, or each was rerun before. Fix it yourself.';
+    const rerun = reran.length ? `The watcher reran ${reran.join(', ')} once. If the commit stays red after it, fix it yourself.` : 'The watcher did not rerun them all: the commit was no longer the red head it last read, GitHub refused a rerun, the runs could not be read, or each was rerun before (its log says which). Fix it yourself.';
     what = `The CedarLoom fix worker on the branch \`${state.branch}\` found no cause in the code and ended without a pull request, and no other starts for this commit. ${rerun}\n\nThe cause it gave:\n\n${quote(cause)}`;
   } else if (state.end) {
     const said = state.end.question ? `\n\nIts question:\n\n${quote(state.end.question)}` : state.end.reason ? `\n\nIts reason:\n\n${quote(state.end.reason)}` : '';
@@ -816,10 +816,12 @@ const closedGreen = (repo: string, n: number) => {
   return byAgent(last) && last.startsWith(GREEN_AGAIN);
 };
 
-// The repository's entry in red: its default branch's red commit oid, or none for one not red. A new commit starts a new entry.
-const markRed = (red: Memory['red'], repo: string, oid: string | null) => {
-  if (oid === null) red.delete(repo.toLowerCase());
-  else if (red.get(repo.toLowerCase())?.oid !== oid) red.set(repo.toLowerCase(), { oid });
+// The repository's entry in red: its default branch's red commit, from its newest commit head. It stays while that commit is pending
+// again (a rerun runs), so its fix mark holds, and goes once the commit is green or another is newest. A new red commit starts a new entry.
+const markRed = (red: Memory['red'], repo: string, head: DefaultHead | null) => {
+  const k = repo.toLowerCase();
+  if (head && isRed(head)) { if (red.get(k)?.oid !== head.oid) red.set(k, { oid: head.oid }); }
+  else if (head?.state !== 'PENDING' || red.get(k)?.oid !== head.oid) red.delete(k);
 };
 
 // The fix of repo's default branch base, red at oid (its entry in poll.red). Runs that failed outside the code only are rerun once:
@@ -921,21 +923,23 @@ function fixRed(repo: string, base: string, oid: string, clone: () => string, bu
 // The end of a red fix worker that has no pull request yet: its owner issue links the pull request it opened, else says it ended
 // without one and quotes its question or reason (the adapter's goes to the log only), labelled needs-owner. No second fix worker starts
 // for its commit. A worker that waits for an answer with no pull request to ask on is stopped. One that found no cause in the code
-// (its result's rerun) gets the commit's failed runs that are still on their first attempt rerun, so none runs a second time; the
-// owner issue says so and stays for a commit still red after it, and the green commit closes it (closeRed).
-function endRed(job: Job & { red: string; issue: number }, s: Status, memory: Pick<Memory, 'seen'>): string {
+// (its result's rerun) gets the commit's failed runs that are still on their first attempt rerun, so none runs a second time, while
+// the commit is still the red head of the last read (memory.red): a newer commit's runs may have deployed. The owner issue says so
+// and stays for a commit still red after it; the green commit closes it (closeRed).
+function endRed(job: Job & { red: string; issue: number }, s: Status, memory: Pick<Memory, 'seen' | 'red'>): string {
   const opened = prOf(job);
   if (!opened && s.status === 'needs-you') adapter(job.runtime, 'stop', job.job);
   const end = { question: job.stopped ? null : s.result?.question || (s.status === 'needs-you' ? s.reason || null : null), reason: job.stopped ? 'It was stopped by `cedarloom stop`.' : job.outOfTime ? `It ran out of time (${limitOf(job)}).` : s.result?.reason || null };
   const cause = opened || job.stopped || job.outOfTime || end.question ? null : s.result?.rerun || null;
   let reran: string[] = [];
-  if (cause) {
-    const at = `${job.repo} red at ${job.red.slice(0, 7)}`;
+  const at = `${job.repo} red at ${job.red.slice(0, 7)}`;
+  if (cause && memory.red.get(job.repo.toLowerCase())?.oid !== job.red) note(memory, `${at} rerun`, 'not run: the default branch was not red at this commit at its last read', 'warn');
+  else if (cause) {
     try { reran = rerunAll(job.repo, failedRuns(job.repo, newestRuns(job.repo, job.red)).filter((r) => r.run_attempt === 1), memory, at).map((r) => `${r.name} (${r.id})`); } catch (e) { note(memory, `${at} runs`, `not read: ${message(e)}`, 'warn'); }
   }
   const told = { ...end, ...(cause ? { rerun: { cause, reran } } : {}) };
   const issue = ownerIssue(job.repo, redText(job.repo, job.red, { branch: job.branch, ...(job.pr === undefined ? { end: told } : { pr: job.pr }) }), false, job.issue);
-  const rerun = cause ? `, asked for a rerun, ${reran.length ? `reran ${reran.join(', ')}` : 'reran nothing'}` : '';
+  const rerun = cause ? `, asked for a rerun, ${reran.length ? `reran ${reran.join(', ')}` : 'not all rerun'}` : '';
   return opened ? `opened #${job.pr}, owner issue #${issue} links it` : `no pull request${s.status === 'needs-you' ? ', stopped' : ''}${rerun}, owner issue #${issue}`;
 }
 
@@ -1465,7 +1469,7 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
   // A red default branch holds every merge but its fixes' (decide), and gets one fix worker per red commit (fixRed), first in the start
   // order. A fix job of the commit in jobs.json, or its entry in red, keeps it to one, also across a restart.
   const red = defaultHead && isRed(defaultHead) ? defaultHead.oid : null;
-  if (configRead) markRed(poll.red, repo, red);
+  if (configRead) markRed(poll.red, repo, defaultHead);
   // Read with the ready issues: readHeads already dropped a turned-green branch from red, so the turn itself is not seen here.
   if (issuesDue && defaultHead?.state === 'SUCCESS') {
     try {
@@ -2691,7 +2695,7 @@ function readHeads(repos: [string, string | undefined][], memory: Memory) {
         const count = found[`r${j}`]?.pullRequests?.totalCount;
         if (typeof count === 'number') open.set(repo.toLowerCase(), count);
         const head = found[`r${j}`]?.defaultBranchRef?.target;
-        markRed(memory.red, repo, head?.oid !== undefined && COMMIT.test(head.oid) && isRed({ oid: head.oid, state: ownState(repo, head.oid, head.statusCheckRollup?.state ?? null) }) ? head.oid : null);
+        markRed(memory.red, repo, head?.oid !== undefined && COMMIT.test(head.oid) ? { oid: head.oid, state: ownState(repo, head.oid, head.statusCheckRollup?.state ?? null) } : null);
       });
       memory.seen.delete(`default branches ${i}`);
     } catch (e) { note(memory, `default branches ${i}`, `not read, taken as at their last read: ${message(e)}`, 'warn'); }
