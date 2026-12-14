@@ -6,7 +6,7 @@ import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
-import { limitOf } from '../adapter/hosts.mts';
+import { agent } from '../providers/agent/contract.mts';
 import { resetOf, routed, snapshotOf, unpaused } from '../watcher/account-usage.mts';
 import { initRepo } from './git-repo.mjs';
 
@@ -20,17 +20,17 @@ const two = new Date(2026, 11, 3, 14, 0).getTime();
 const usageOff = { state: 'off', why: 'test' };
 
 test('usage limit: each host\'s limit output gives its reset, and no other end or model text counts as a limit', () => {
-  assert.deepEqual(limitOf('claude', fixture('claude'), at), { resetsAt: two });
-  assert.deepEqual(limitOf('codex', fixture('codex'), at), { resetsAt: two });
-  assert.deepEqual(limitOf('antigravity', fixture('antigravity'), at), { resetsAt: at + (2 * 3600 + 30 * 60 + 5) * 1000 });
+  assert.deepEqual(agent('claude').limitOf(fixture('claude'), at), { resetsAt: two });
+  assert.deepEqual(agent('codex').limitOf(fixture('codex'), at), { resetsAt: two });
+  assert.deepEqual(agent('antigravity').limitOf(fixture('antigravity'), at), { resetsAt: at + (2 * 3600 + 30 * 60 + 5) * 1000 });
   // A reset past now rolls to the next day; a weekday and a Codex date name their day.
-  assert.deepEqual(limitOf('claude', fixture('claude'), new Date(2026, 11, 3, 15, 0).getTime()), { resetsAt: new Date(2026, 11, 4, 14, 0).getTime() });
-  assert.deepEqual(limitOf('claude', JSON.stringify({ type: 'result', is_error: true, result: 'You\'ve hit your weekly limit · resets Mon 12:00am' }), at), { resetsAt: new Date(2026, 11, 7, 0, 0).getTime() });
-  assert.deepEqual(limitOf('codex', JSON.stringify({ type: 'error', message: 'You’ve hit your usage limit. Try again at Dec 11th, 2026 2:00 PM.' }), at), { resetsAt: new Date(2026, 11, 11, 14, 0).getTime() });
-  assert.deepEqual(limitOf('codex', JSON.stringify({ type: 'turn.failed', error: { message: 'You’ve hit your usage limit. Try again later.' } }), at), { resetsAt: null });
+  assert.deepEqual(agent('claude').limitOf(fixture('claude'), new Date(2026, 11, 3, 15, 0).getTime()), { resetsAt: new Date(2026, 11, 4, 14, 0).getTime() });
+  assert.deepEqual(agent('claude').limitOf(JSON.stringify({ type: 'result', is_error: true, result: 'You\'ve hit your weekly limit · resets Mon 12:00am' }), at), { resetsAt: new Date(2026, 11, 7, 0, 0).getTime() });
+  assert.deepEqual(agent('codex').limitOf(JSON.stringify({ type: 'error', message: 'You’ve hit your usage limit. Try again at Dec 11th, 2026 2:00 PM.' }), at), { resetsAt: new Date(2026, 11, 11, 14, 0).getTime() });
+  assert.deepEqual(agent('codex').limitOf(JSON.stringify({ type: 'turn.failed', error: { message: 'You’ve hit your usage limit. Try again later.' } }), at), { resetsAt: null });
   // One object across lines, as a CLI may print it; a zone other than this machine's names no reset the watcher can trust.
-  assert.deepEqual(limitOf('antigravity', JSON.stringify(JSON.parse(fixture('antigravity')), null, 2), at), { resetsAt: at + (2 * 3600 + 30 * 60 + 5) * 1000 });
-  assert.deepEqual(limitOf('claude', JSON.stringify({ type: 'result', is_error: true, result: 'You\'ve hit your limit · resets 2pm (Nowhere/Else)' }), at), { resetsAt: null });
+  assert.deepEqual(agent('antigravity').limitOf(JSON.stringify(JSON.parse(fixture('antigravity')), null, 2), at), { resetsAt: at + (2 * 3600 + 30 * 60 + 5) * 1000 });
+  assert.deepEqual(agent('claude').limitOf(JSON.stringify({ type: 'result', is_error: true, result: 'You\'ve hit your limit · resets 2pm (Nowhere/Else)' }), at), { resetsAt: null });
   for (const [host, output] of [
     ['claude', JSON.stringify({ type: 'result', is_error: false, result: 'You’ve hit your session limit · resets 2pm' })],
     ['claude', JSON.stringify({ type: 'result', is_error: true, result: 'You\'ve hit your monthly spend limit' })],
@@ -43,11 +43,11 @@ test('usage limit: each host\'s limit output gives its reset, and no other end o
     ['antigravity', JSON.stringify({ response: 'You have exhausted your capacity on this model.' })],
     ['claude', fixture('codex')],
     ['antigravity', ''],
-  ]) assert.equal(limitOf(host, output, at), null, `${host}: ${output}`);
+  ]) assert.equal(agent(host).limitOf(output, at), null, `${host}: ${output}`);
 });
 
 test('usage limit: a Claude result naming the usage limit and a reset at 14:00 pauses claude until 14:00 and continues on an antigravity candidate', () => {
-  const limit = limitOf('claude', fixture('claude'), at);
+  const limit = agent('claude').limitOf(fixture('claude'), at);
   const paused = { claude: resetOf(limit.resetsAt, usageOff, 'claude', at) };
   assert.equal(paused.claude, two);
   const candidates = [{ host: 'claude', model: 'opus' }, { host: 'antigravity', model: 'gemini-3-pro-high' }];

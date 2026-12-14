@@ -5,7 +5,7 @@ import { homedir, tmpdir } from 'node:os';
 import { delimiter, isAbsolute, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { codexHooks, refuseUntrustedHooks } from '../adapter/codex-trust.mts';
+import { codex as codexProvider, codexHooks } from '../providers/agent/codex.mts';
 import { initRepo } from './git-repo.mjs';
 
 const PROVIDERS = fileURLToPath(new URL('../providers/session/', import.meta.url));
@@ -130,9 +130,7 @@ test('codex trust: Orca refuses a Codex worker while a hook is untrusted, before
   const saved = process.env.CODEX_HOME;
   process.env.CODEX_HOME = home;
   try {
-    assert.throws(() => refuseUntrustedHooks('codex'), /\/hooks/);
-    refuseUntrustedHooks('claude');
-    refuseUntrustedHooks('antigravity');
+    assert.throws(() => codexProvider.refuseUntrustedHooks(), /\/hooks/);
   } finally {
     if (saved === undefined) delete process.env.CODEX_HOME;
     else process.env.CODEX_HOME = saved;

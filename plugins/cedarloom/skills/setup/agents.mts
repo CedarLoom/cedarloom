@@ -1,4 +1,4 @@
-// Usage: node hosts.mts <agent>... (the selected agents: claude, codex, antigravity, opencode)
+// Usage: node agents.mts <agent>... (the selected agents: claude, codex, antigravity, opencode)
 // Prints the hosts on this machine (version, account switcher, room now) and the model roles setup proposes in each mode, then, after
 // "balanced:" and "strict:", the keys to write into the user config as JSON: the roles it already sets and those that changed.
 // Balanced names each role by its grade, whose row runs on each proposed host; strict names each role by a candidate list that gains the
@@ -11,8 +11,8 @@ import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { program } from '../../hooks/git-program.mts';
-import { counted } from '../../watcher/account-usage.mts';
-import { parseCswap, parseCswapConfig, type Account } from '../../watcher/host-usage.mts';
+import { AGENTS, agent, type Agent } from '../../providers/agent/contract.mts';
+import { cswapRoom } from '../../providers/agent/claude.mts';
 import { GRADES, listedModels, rank, resolveConfig } from '../workflow/config.mts';
 
 // size and bench: a build candidate for the issues of one size, with the bench run that chose it.
@@ -54,17 +54,6 @@ export function propose(current: Models, mode: 'balanced' | 'strict', hosts: str
   return { build: one(current.build), review, light: one(current.light), ...monitor };
 }
 
-// cswap's room now among all its accounts (`cswap list --json`): the ones with a fresh reading, on, under both of their lines (`cswap
-// config list --json` and their own threshold), and per model group the ones under their weekly line.
-export function cswapRoom(listText: string, configText: string): { accounts: number; room: string[] } {
-  const accounts = parseCswap(listText, parseCswapConfig(configText));
-  const on = counted(accounts).filter((a) => !a.disabled);
-  const weekly = (a: Account) => a.lines?.weekly ?? 0;
-  const room = [`${on.filter((a) => (a.five?.pct ?? 100) < (a.lines?.fiveHour ?? 0) && (a.seven?.pct ?? 100) < weekly(a)).length} of ${accounts.length} under the lines`];
-  for (const group of [...new Set(on.flatMap((a) => Object.keys(a.models)))]) room.push(`${group} ${on.filter((a) => (a.models[group]?.seven?.pct ?? 100) < weekly(a)).length} of ${accounts.length} under the line`);
-  return { accounts: accounts.length, room };
-}
-
 // HOME for cswap's accounts, PATH for a program started through /usr/bin/env.
 const output = (file: string, args: string[]) =>
   execFileSync(file, args, { encoding: 'utf8', env: { HOME: homedir(), PATH: process.env['PATH'] ?? '' }, stdio: ['ignore', 'pipe', 'ignore'], timeout: 10_000, killSignal: 'SIGKILL', windowsHide: true });
@@ -74,7 +63,7 @@ const version = (file: string) => {
 };
 
 // room is unknown where no usage reader exists for the host yet.
-function hostRow(host: 'claude' | 'codex' | 'antigravity' | 'opencode', file: string) {
+function hostRow(host: Agent, file: string) {
   const row = { host, version: version(file), switcher: 'none', room: ['unknown'] };
   const switcher = host === 'claude' ? 'cswap' : host === 'codex' ? 'codex-auth' : undefined;
   const found = switcher && program(switcher);
@@ -101,14 +90,13 @@ function verifierOf(doc: object, grades: Table): string {
 }
 
 function main() {
-  const bins = { claude: 'claude', codex: 'codex', antigravity: 'agy', opencode: 'opencode' } as const;
   const selected = process.argv.slice(2);
-  const unknown = selected.filter((a) => !(a in bins));
-  if (!selected.length || unknown.length) throw new Error(`usage: node hosts.mts <agent>..., each of ${Object.keys(bins).join(', ')}${unknown.length ? `; unknown: ${unknown.join(', ')}` : ''}`);
+  const unknown = selected.filter((a) => !(AGENTS as readonly string[]).includes(a));
+  if (!selected.length || unknown.length) throw new Error(`usage: node agents.mts <agent>..., each of ${AGENTS.join(', ')}${unknown.length ? `; unknown: ${unknown.join(', ')}` : ''}`);
   const others: { host: string; names: string[] | undefined }[] = [];
   const lines = ['CedarLoom setup: hosts on this machine', '', ` ${'host'.padEnd(12)}${'version'.padEnd(10)}${'switcher'.padEnd(30)}room now`];
-  for (const host of ['claude', 'codex', 'antigravity', 'opencode'] as const) {
-    const file = program(bins[host]);
+  for (const host of AGENTS) {
+    const file = program(agent(host).program);
     if (!file) continue;
     const r = hostRow(host, file);
     r.room.forEach((room, i) => lines.push(i ? ` ${''.padEnd(52)}${room}` : ` ${r.host.padEnd(12)}${r.version.padEnd(10)}${r.switcher.padEnd(30)}${room}`));

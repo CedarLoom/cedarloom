@@ -9,7 +9,7 @@
     "plugins/*/skills/**/*.md",
     "plugins/*/claude-code/agents/**/*.md",
     "plugins/*/instructions/**/*.md",
-    "plugins/*/hosts/**/*.md",
+    "plugins/*/providers/agent/*-notes.md",
     "docs/agents/**/*.md"
   ],
   "budget": {
@@ -18,10 +18,10 @@
     "files": {
       "plugins/cedarloom/instructions/project.md": 600,
       "plugins/cedarloom/instructions/global.md": 1100,
-      "plugins/cedarloom/hosts/claude-code.md": 300,
-      "plugins/cedarloom/hosts/codex.md": 300,
-      "plugins/cedarloom/hosts/antigravity.md": 300,
-      "plugins/cedarloom/hosts/opencode.md": 300,
+      "plugins/cedarloom/providers/agent/claude-notes.md": 300,
+      "plugins/cedarloom/providers/agent/codex-notes.md": 300,
+      "plugins/cedarloom/providers/agent/antigravity-notes.md": 300,
+      "plugins/cedarloom/providers/agent/opencode-notes.md": 300,
       "plugins/cedarloom/skills/audit/fix.md": 2500
     },
     "skills": {

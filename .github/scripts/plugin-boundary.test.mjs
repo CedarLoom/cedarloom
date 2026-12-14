@@ -69,6 +69,7 @@ test('Orca is found outside the orchestration parts of a plugin, and passes in t
   assert.deepEqual(orca('plugins/cedarloom/hooks/a.mjs', 'const trip = majorca_trip; // Majorca'), []);
   assert.deepEqual(names('a.md', 'Runs in Orca.'), ['orca-only-orchestration']);
   assert.deepEqual(orca('plugins/cedarloom/providers/session/orca.mts', 'const cli = process.env.ORCA_CLI_COMMAND;'), []);
+  assert.deepEqual(orca('plugins/cedarloom/providers/agent/codex.mts', '// Orca starts Codex.'), []);
   assert.deepEqual(orca('plugins/cedarloom/test/fake-orca.mjs', 'const cli = process.env.ORCA_CLI_COMMAND;'), []);
 });
 
