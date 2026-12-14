@@ -1876,8 +1876,8 @@ function allGreen(rollup: CheckRun[]) {
   }
   return newest.size > 0 && [...newest.values()].every(green);
 }
-// As the watcher merges: open, no draft, no session on it, every check green (at least one) and GitHub's merge state CLEAN.
-const mergeable = (pr: Pr) => pr.state === 'OPEN' && !pr.isDraft && !labelled(pr, 'cl:session') && pr.mergeStateStatus === 'CLEAN' && allGreen(pr.statusCheckRollup);
+// As the watcher merges: open, no draft, no session on it, every check green (a head with none passes) and GitHub's merge state CLEAN.
+const mergeable = (pr: Pr) => pr.state === 'OPEN' && !pr.isDraft && !labelled(pr, 'cl:session') && pr.mergeStateStatus === 'CLEAN' && (!pr.statusCheckRollup.length || allGreen(pr.statusCheckRollup));
 // Why the watcher leaves a mergeable pull request to the owner whatever merge says (skipReason in the plugin's watcher/watch.mts).
 const ownersMerge = (pr: Pr) => (labelled(pr, 'needs-owner') ? 'labelled needs-owner' : pr.isCrossRepository ? 'from a fork' : pr.headRefName.startsWith('release-please--') ? 'a release-please pull request' : null);
 // The cedarloom.json of each repository's default branch, null where it has none or GitHub finds no such repository, as the watcher
@@ -1904,7 +1904,7 @@ function mergeOn(repo: string): boolean {
   }
   return on;
 }
-const UNMERGEABLE: Record<string, string> = { DIRTY: 'a merge conflict', BEHIND: 'behind its base', UNSTABLE: 'a failed check', CLEAN: 'a check not green, or no checks' };
+const UNMERGEABLE: Record<string, string> = { DIRTY: 'a merge conflict', BEHIND: 'behind its base', UNSTABLE: 'a failed check', CLEAN: 'a check not green' };
 const THREADS = 'query($owner: String!, $name: String!, $n: Int!, $endCursor: String) { repository(owner: $owner, name: $name) { pullRequest(number: $n) { reviewThreads(first: 100, after: $endCursor) { nodes { isResolved } pageInfo { hasNextPage endCursor } } } } }';
 type Rule = { type: string; parameters?: { required_approving_review_count?: number; required_review_thread_resolution?: boolean; required_status_checks?: { context: string }[] } };
 // Whether a commit of the pull request may have no verified signature, as the watcher reads it (unverified in the plugin's watcher):
@@ -1966,7 +1966,7 @@ const TODO_KINDS: Kind[] = [
     open: (t) => {
       const [repo, n, pr] = prOf(t);
       const why = !mergeable(pr) ? null : ownersMerge(pr) ?? (mergeOn(repo) ? null : 'merge is off');
-      return why && `green and clean, ${why}: ${prUrl(repo, n)}`;
+      return why && `${pr.statusCheckRollup.length ? 'green and clean' : 'clean, no checks'}, ${why}: ${prUrl(repo, n)}`;
     },
     command: (t) => { const [repo, n, pr] = prOf(t); return ['gh', 'pr', 'merge', String(n), '-R', repo, '--squash', '--match-head-commit', pr.headRefOid]; },
   },

@@ -509,7 +509,7 @@ export function merge(repo: string, n: number, head: string, base: string): stri
   const skipped = now.isDraft ? 'a draft' : skipReason(now, false);
   if (skipped) return `not merged: ${skipped}`;
   if (now.headRefOid !== head) return `not merged: the head moved to ${now.headRefOid}`;
-  if (!checks.length || checks.some((c) => c.state !== 'green') || now.mergeStateStatus !== 'CLEAN') return 'not merged: the checks changed';
+  if (checks.some((c) => c.state !== 'green') || now.mergeStateStatus !== 'CLEAN') return 'not merged: the checks changed';
   let failed = '';
   try { gh('pr', 'merge', String(n), '-R', repo, '--squash', '--match-head-commit', head); } catch (e) { failed = message(e); }
   const after = JSON.parse(gh('pr', 'view', String(n), '-R', repo, '--json', 'state,autoMergeRequest')) as { state: string; autoMergeRequest: unknown };

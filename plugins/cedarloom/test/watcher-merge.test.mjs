@@ -49,7 +49,7 @@ mkdirSync(join(root, 'a'));
 git(join(root, 'a'), 'init', '--quiet');
 git(join(root, 'a'), 'remote', 'add', 'origin', 'git@github.com:o/a.git');
 
-// gh: pull request #7 of o/r is green and clean at the head in head.txt, and merged once a merge ran; o/a's open pull requests are
+// gh: pull request #7 of o/r is green (no checks at head bare) and clean at the head in head.txt, and merged once a merge ran; o/a's open pull requests are
 // those in the file prs, and the inline comments of #10 of o/a are the lines of the file comments. Each call's arguments are logged on one line, and its input, if any, on the next (only shell builtins and git: PATH holds bin and git's folder).
 const bin = join(root, 'bin');
 mkdirSync(bin);
@@ -75,7 +75,7 @@ echo "$*" >> '${calls}'
 [ -z "$input" ] || echo "input:$input" >> '${calls}'
 read -r head < '${headFile}'
 case "$*" in
-  "pr view 7 -R o/r --json number,"*) [ "$head" = fork ] && echo '{"number":7,"headRefName":"feat/7-x","headRefOid":"fork","baseRefName":"main","isDraft":false,"isCrossRepository":false,"labels":[],"statusCheckRollup":[{"name":"checks","workflowName":"ci","status":"COMPLETED","conclusion":"FAILURE","startedAt":"2026-12-08T00:00:00Z","detailsUrl":"https://github.com/o/r/actions/runs/21/job/1"},{"name":"checks","workflowName":"ci","status":"COMPLETED","conclusion":"SUCCESS","startedAt":"2026-12-08T01:00:00Z","detailsUrl":"https://github.com/o/r/actions/runs/22/job/2"}],"mergeStateStatus":"CLEAN"}' || echo '{"number":7,"headRefName":"feat/7-x","headRefOid":"'"$head"'","baseRefName":"main","isDraft":false,"isCrossRepository":false,"labels":[],"statusCheckRollup":[{"name":"checks","status":"COMPLETED","conclusion":"SUCCESS"}],"mergeStateStatus":"CLEAN"}' ;;
+  "pr view 7 -R o/r --json number,"*) checks='[{"name":"checks","status":"COMPLETED","conclusion":"SUCCESS"}]'; [ "$head" = bare ] && checks='[]'; [ "$head" = fork ] && echo '{"number":7,"headRefName":"feat/7-x","headRefOid":"fork","baseRefName":"main","isDraft":false,"isCrossRepository":false,"labels":[],"statusCheckRollup":[{"name":"checks","workflowName":"ci","status":"COMPLETED","conclusion":"FAILURE","startedAt":"2026-12-08T00:00:00Z","detailsUrl":"https://github.com/o/r/actions/runs/21/job/1"},{"name":"checks","workflowName":"ci","status":"COMPLETED","conclusion":"SUCCESS","startedAt":"2026-12-08T01:00:00Z","detailsUrl":"https://github.com/o/r/actions/runs/22/job/2"}],"mergeStateStatus":"CLEAN"}' || echo '{"number":7,"headRefName":"feat/7-x","headRefOid":"'"$head"'","baseRefName":"main","isDraft":false,"isCrossRepository":false,"labels":[],"statusCheckRollup":'"$checks"',"mergeStateStatus":"CLEAN"}' ;;
   "pr view 7 -R o/r --json state,autoMergeRequest") echo '{"state":"MERGED","autoMergeRequest":null}' ;;
   "api repos/o/r/actions/runs/21 "*) echo o/r ;;
   "api repos/o/r/actions/runs/22 "*) echo fork/r ;;
@@ -128,6 +128,11 @@ test('watcher merge: a squash merge pinned to the judged head, never with --admi
 test('watcher merge: a passing run a fork pull request started at the head does not hide its own failed run', () => {
   writeFileSync(headFile, 'fork\n');
   assert.equal(merge('o/r', 7, 'fork', 'main'), 'not merged: the checks changed');
+});
+
+test('watcher merge no checks: a clean head whose re-read shows no checks merges', () => {
+  writeFileSync(headFile, 'bare\n');
+  assert.equal(merge('o/r', 7, 'bare', 'main'), 'merged bare');
 });
 
 test('watcher merge: a head that moved since the gate judged it is not merged', () => {

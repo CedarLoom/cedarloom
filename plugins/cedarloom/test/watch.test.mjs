@@ -19,7 +19,6 @@ test('watch: the merge gate merges a green, clean pull request with merge on, an
     [{}, { merge: false }, 'wait'],
     [red, {}, 'follow-up'],
     [{ statusCheckRollup: [run('checks', 'SUCCESS'), { name: 'slow', workflowName: 'ci', status: 'IN_PROGRESS', conclusion: null, startedAt: '2026-12-01T10:01:00Z' }] }, {}, 'wait'],
-    [{ statusCheckRollup: [] }, {}, 'wait'],
     [{ statusCheckRollup: [run('checks', 'CANCELLED')] }, {}, 'follow-up'],
     [{ mergeStateStatus: 'BLOCKED' }, {}, 'wait'],
     [{ baseRefName: 'develop' }, {}, 'wait'],
@@ -48,6 +47,12 @@ test('watch: the merge gate merges a green, clean pull request with merge on, an
   assert.deepEqual(sensitiveFiles(['plugins/cedarloom/hooks/github-guard/gate.mts', 'src/hooks/github-guard/x.ts', 'plugins/cedarloom/watcher/order.mts'], [], []), ['plugins/cedarloom/hooks/github-guard/gate.mts']);
   const decision = ['plugins/cedarloom/watcher/policy.mjs', 'plugins/cedarloom/watcher/merge-checks.mjs', 'plugins/cedarloom/watcher/merge.mjs', 'plugins/cedarloom/watcher/delete-branch.mjs', 'plugins/cedarloom/watcher/ready.mts', 'plugins/cedarloom/watcher/precheck.mjs', 'plugins/cedarloom/watcher/thread.mjs'];
   assert.deepEqual(sensitiveFiles(decision, [], []), decision);
+});
+
+test('watch: merge gate no checks: a clean pull request whose head has no checks merges, and a blocked one gets the follow-up for its review bot thread', () => {
+  assert.equal(decide(pr({ statusCheckRollup: [] }), ctx()).action, 'merge');
+  const thread = { id: 'PRRT_1', bot: true, author: 'rabbit[bot]', path: 'src/a.ts', url: 'https://github.com/o/r/pull/7#discussion_r1', body: 'handle null' };
+  assert.equal(decide(pr({ statusCheckRollup: [], mergeStateStatus: 'BLOCKED', reviewDecision: '' }), ctx({ threads: () => [thread] })).action, 'follow-up');
 });
 
 test('watch: a head merges once it was first seen 3 minutes ago, and a new head starts the wait again', () => {
