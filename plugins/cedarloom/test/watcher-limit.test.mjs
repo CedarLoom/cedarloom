@@ -59,7 +59,8 @@ test('watcher usage limit: a follow-up that stopped at the claude limit pauses c
   assert.ok(during(begun), begun);
   const [{ at, tokens, sessions, ...event }] = readFileSync(join(dir, 'tasks.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
   assert.deepEqual(event, { event: 'ended', repo: 'o/r', issue: null, pr: 7, job: 'old', kind: 'follow-up', start: started, exitAt: null, active: 0, waits: { owner: 0, limit: 0, unwatched: 0, ci: 0 }, ownerWaits: [], outcome: 'limit', sessionProvider: 'other', host: 'claude', model: null, effort: null, calls: 'unreadable' });
-  assert.deepEqual(readFileSync(calls, 'utf8').split('\n').filter(Boolean), ['pr list -R o/r --state open --limit 200 --json number,headRefName,isCrossRepository']);
+  // Besides the read of the cl:uncapped label, no call to GitHub.
+  assert.deepEqual(readFileSync(calls, 'utf8').split('\n').filter((c) => c && !c.includes('issueOrPullRequest')), ['pr list -R o/r --state open --limit 200 --json number,headRefName,isCrossRepository']);
 });
 
 test('watcher usage limit: a worker that `cedarloom stop` found ended at its limit ends as stopped and does not continue', () => {

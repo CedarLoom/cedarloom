@@ -1181,6 +1181,8 @@ function countJob(job: Job, jobs: Job[]) {
 // pull request whose branch has a worktree on this machine, by key(repo, n), when a process was last seen in it, or since when the
 // worktree is known (staleSession's seen); polled: when the last poll of the watcher before this start ended, from watcher.json (unwatched).
 type Memory = { open?: Map<string, number>; lists?: Map<string, { prs: Pr[]; asked: number }>; scoped: Map<string, { repo: string; mine: Pick<Pr, 'number' | 'labels'>[]; heads: string[]; limits: Limits }>; seen: Map<string, string>; green: Map<string, Green>; labelled: Set<string>; alerted: Map<string, number>; issuesRead: Map<string, number>; asked?: boolean; discovered: Map<string, { at: number; listed: Listed[] }>; unanswered: Map<string, { state: string; reason: string }>; readyLabelled: Set<string>; labelers: Map<string, { updatedAt: string; login: string | null }>; red: Map<string, { oid: string; checked?: true; issue?: number; body?: string; fixed?: true; adopted?: number; contains?: Map<string, boolean> }>; empty: Set<string>; reviewsAsked: Map<string, string>; prFiles: Map<string, { head: string; files: string[] }>; trees?: Map<string, { head: string; files: string[] }>; readyWaits: Map<string, boolean>; refused: Set<WorkerAgent>; sessionSeen: Map<string, number>; noResult?: Map<WorkerAgent, { ends: number; until: number }>; clock?: { wall: number; mono: number }; polled?: number; cleaned?: number; self?: string; machine: { incident: Incident | null } };
+// The label that lifts the usage caps of its task when a writer adds it (uncapped).
+const UNCAPPED = 'cl:uncapped';
 const LABELS = [[SESSION, 'A session works on this pull request'], [NEEDS_OWNER, 'Waits for the owner'], [FROM_BACKLOG, "A backlog run's plan: nothing changed. The owner accepts its items or closes it."], [PLAN_ACCEPTED, 'The owner accepts the plan: its accepted items are filed as issues.']] as const;
 // GitHub reads the first of these that exists.
 const CODEOWNERS = ['.github/CODEOWNERS', 'CODEOWNERS', 'docs/CODEOWNERS'];
@@ -1535,9 +1537,11 @@ function pollRepo(repo: string, path: string | undefined, poll: Poll) {
   // The labels exist before the watcher first sets them or a session looks for cl:session; --force makes it a no-op for a label that exists.
   if (!poll.labelled.has(repo.toLowerCase())) {
     for (const [name, description] of LABELS) gh('label', 'create', name, '-R', repo, '--force', '--color', 'ededed', '--description', description);
-    // The label of an accepted plan item that is no ready spec, without --force, so an owner's color and description stay.
-    try { gh('label', 'create', PLAN, '-R', repo, '--color', 'ededed', '--description', 'CedarLoom may read and plan the issue and ask on it; it does not start work.'); } catch (e) {
-      if (!/already exists/.test(String((e as { stderr?: string }).stderr ?? ''))) throw e;
+    // The label of an accepted plan item that is no ready spec, and UNCAPPED, without --force, so an owner's color and description stay.
+    for (const [name, description] of [[PLAN, 'CedarLoom may read and plan the issue and ask on it; it does not start work.'], [UNCAPPED, 'Lifts the usage caps of this task when a writer adds it']] as const) {
+      try { gh('label', 'create', name, '-R', repo, '--color', 'ededed', '--description', description); } catch (e) {
+        if (!/already exists/.test(String((e as { stderr?: string }).stderr ?? ''))) throw e;
+      }
     }
     poll.labelled.add(repo.toLowerCase());
   }
@@ -2983,12 +2987,83 @@ function continueLimited(poll: Poll) {
   for (const k of taken) poll.running.add(k);
 }
 
+// An issue's or pull request's labels and its newest labeled events.
+const LABELED = 'labels(first: 50) { nodes { name } } timelineItems(itemTypes: LABELED_EVENT, last: 50) { nodes { ... on LabeledEvent { createdAt label { name } actor { login } } } }';
+type Labeled = { labels: { nodes: { name: string }[] }; timelineItems: { nodes: { createdAt: string; label: { name: string }; actor: { login: string } | null }[] } } | null;
+// The label UNCAPPED on a task of an open job lifts its usage caps, as `cap <task> unlimited` does, when its last addition came from a
+// login with write access (writers) while no job of the task ran: a worker acts as the owner's login, and the GitHub guard refuses it
+// the label only on the gh calls it reads. It applies once, with the later of that addition's time and now as the cap's at: a later
+// `cap` wins over it, and adding the label again lifts that. A label from anyone else changes nothing and is logged once. While an
+// unlimited cap at or after the addition is in force, on a pull request whose last worker the watcher stopped past its cap, it removes
+// needs-owner where that stop alone set it (capStopped), as capCommand does. Adds to caps.
+function uncapped(memory: Memory, jobs: Job[], caps: Caps) {
+  const open = jobs.filter((j) => !j.closed);
+  const tasks = [...new Set(open.flatMap((j) => keysOf(j, jobs)))].filter((k) => ENTRY.test(k));
+  const items = new Map<string, Labeled>();
+  for (let i = 0; i < tasks.length; i += 50) {
+    const chunk = tasks.slice(i, i + 50);
+    // ENTRY leaves no quote or brace in an owner, name or number.
+    const query = `query { ${chunk.map((k, j) => { const [, repo = '', n = ''] = ENTRY.exec(k) ?? []; const [owner, name] = repo.split('/'); return `t${j}: repository(owner: "${owner}", name: "${name}") { issueOrPullRequest(number: ${n}) { ... on Issue { ${LABELED} } ... on PullRequest { ${LABELED} } } }`; }).join(' ')} }`;
+    try {
+      const data = (JSON.parse(gh('api', 'graphql', '-f', `query=${query}`)) as { data: Record<string, { issueOrPullRequest: Labeled } | null> }).data;
+      chunk.forEach((k, j) => items.set(k, data[`t${j}`]?.issueOrPullRequest ?? null));
+    } catch (e) { return note(memory, UNCAPPED, `not read: ${message(e)}`, 'warn'); }
+  }
+  memory.seen.delete(UNCAPPED);
+  const writes = new Map<string, ReturnType<typeof writers>>();
+  let ends: Event[] | undefined;
+  for (const [task, item] of items) {
+    if (!item?.labels.nodes.some((l) => l.name.toLowerCase() === UNCAPPED)) continue;
+    const at = `${task} ${UNCAPPED}`;
+    const mine = open.filter((j) => keysOf(j, jobs).includes(task));
+    const job = mine.findLast((j) => !j.handled) ?? mine.at(-1);
+    if (!job) continue;
+    try {
+      const added = item.timelineItems.nodes.filter((e) => e.label?.name.toLowerCase() === UNCAPPED).at(-1);
+      const login = added?.actor?.login ?? null;
+      const repo = job.repo.toLowerCase();
+      if (!writes.has(repo)) writes.set(repo, writers(job.repo, (_cmd, args) => ghRun(args)));
+      if (!added || login === null || !writes.get(repo)?.(login)) {
+        note(memory, at, `ignored: added by ${login ?? 'no actor'}, who has no write access`, 'warn');
+        continue;
+      }
+      const time = Date.parse(added.createdAt);
+      const owner = capOf(caps, job, jobs);
+      if (!owner || Date.parse(owner.at) < time) {
+        // The task's jobs, each from its start to its end, or on while it is not handled.
+        const keys = keysOf(job, jobs);
+        ends ??= readTasks(TASKS);
+        const ran = [...ends.flatMap((e) => (e.event === 'ended' && [e.issue, e.pr].some((n) => n !== null && keys.includes(`${e.repo.toLowerCase()}#${n}`)) ? [[Date.parse(e.start), Date.parse(e.at)]] : [])), ...mine.filter((j) => !j.handled).map((j) => [Date.parse(j.started), Infinity])];
+        if (ran.some(([from = 0, to = 0]) => time >= from && time <= to)) {
+          note(memory, at, `ignored: added while a job of its task ran, as a worker could have`, 'warn');
+          continue;
+        }
+        // The file as it is: an unreadable caps.json stays for the owner to fix, as the cap command leaves it.
+        let file: Caps = {};
+        try { file = parseCaps(readFileSync(CAPS, 'utf8')); } catch (e) { if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e; }
+        const set: Cap = { at: new Date(Math.max(time, Date.now())).toISOString(), unlimited: true };
+        writeJson(CAPS, { ...file, [task]: set });
+        caps[task] = set;
+        log(`${at}: added by ${login}, the usage caps of its task are lifted`);
+      } else if (!owner.unlimited) continue;
+      if (job.capped === undefined || job.pr === undefined || !job.handled) continue;
+      memory.self ||= gh('api', 'user', '--jq', '.login').trim();
+      const last = labelTimes(job.repo, job.pr);
+      if (capStopped(texts(job.repo, job.pr), memory.self, { labelled: last('labeled', NEEDS_OWNER), unlabelled: last('unlabeled', NEEDS_OWNER) }, job.started)) {
+        unlabel(job.repo, job.pr);
+        log(`${job.repo}#${job.pr}: ${NEEDS_OWNER} of its cap stop removed for ${UNCAPPED}`);
+      }
+    } catch (e) { note(memory, at, `not applied: ${message(e)}`, 'warn'); }
+  }
+}
+
 export function cycle(memory: Memory) {
   Object.assign(calls, { rest: 0, graphql: 0, unchanged: 0 });
   const cfg = loader([]);
   const on = onOf(cfg.caps);
   const jobs = readJson<Job[]>(JOBS, []);
   const caps = readCaps();
+  uncapped(memory, jobs, caps);
   const dropped = new Set<Job>();
   const running = new Set<string>();
   const waiting = new Map<string, Job>();
@@ -3206,7 +3281,7 @@ export function cycle(memory: Memory) {
       if (job.pr === undefined) continue;
       if (!job.followUp) s = withPr(s, job.pr);
       if (job.outOfTime) {
-        const raise = job.capped === undefined ? '' : ` To go on with a higher cap or none: \`cedarloom cap ${job.repo}#${job.pr} ${job.capped.metric === 'tokens' ? '<tokens|x2|unlimited>' : '<x2|unlimited>'}\`.`;
+        const raise = job.capped === undefined ? '' : ` To go on with a higher cap or none: \`cedarloom cap ${job.repo}#${job.pr} ${job.capped.metric === 'tokens' ? '<tokens|x2|unlimited>' : '<x2|unlimited>'}\`, or for none add the label \`${UNCAPPED}\`.`;
         // Above strict, a capped worker's pull request with no red check takes the default: no needs-owner, the usual rules. At bypass
         // every worker out of time does, also with a red check and after answering trusted text.
         const level = askOf(job.repo);
