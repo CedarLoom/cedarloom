@@ -219,11 +219,11 @@ test('watcher reviews: a single owner needs-owner pull request gets no comment, 
 
 // One watcher cycle with merge on, o/a's open pull requests numbered as in numbers (#10 at feat/7-x, #11 at feat/8-x), each green
 // long enough to merge, GitHub's compare and MAIN's links as given; its log lines and gh calls.
-// m: the watcher's memory across cycles; without it, a fresh one that has seen each head since 0.
-const gate = (numbers, { files = WORKFLOW, tree = NO_LINKS, base = MAIN, conclusion = 'SUCCESS', m } = {}) => {
+// m: the watcher's memory across cycles; without it, a fresh one that has seen each head since 0. config: keys added to the user config.
+const gate = (numbers, { files = WORKFLOW, tree = NO_LINKS, base = MAIN, conclusion = 'SUCCESS', m, config = {} } = {}) => {
   const head = tip('feat/7-x'), user = join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json'), before = readFileSync(user, 'utf8');
   const heads = { 10: [head, 'feat/7-x'], 11: [tip('feat/8-x'), 'feat/8-x'], 12: [tip('feat/9-x'), 'feat/9-x'] };
-  writeFileSync(user, JSON.stringify({ ...JSON.parse(before), merge: true }));
+  writeFileSync(user, JSON.stringify({ ...JSON.parse(before), merge: true, ...config }));
   writeFileSync(headFile, `${head}\n`);
   writeFileSync(compared, files);
   writeFileSync(treeFile, tree);
@@ -257,6 +257,19 @@ test('watcher merge: a file a sensitive link of the default branch leads to, rea
   const truncated = gate([10], { files, tree: '{"truncated":true,"links":[]}' });
   assert.ok(truncated.lines.includes(`o/a#10: not merged, labelled needs-owner: the tree of ${MAIN.slice(0, 7)} is more than GitHub lists`), truncated.lines.join('\n'));
   assert.deepEqual(truncated.gh.filter((c) => c.startsWith('pr merge')), []);
+});
+
+test('watcher merge: at ownerAsk bypass a sensitivePaths file merges with a comment that names it; a built-in owner-only path still takes needs-owner', () => {
+  const files = '[{"filename":"a.txt","status":"modified","additions":1,"patch":"@@ -1 +1 @@\\n-1\\n+2"}]';
+  const held = gate([10], { files, config: { sensitivePaths: ['a.txt'] } });
+  assert.ok(held.lines.includes('o/a#10: not merged, labelled needs-owner: sensitive paths a.txt'), held.lines.join('\n'));
+  const taken = gate([10], { files, config: { sensitivePaths: ['a.txt'], ownerAsk: 'bypass' } });
+  assert.ok(taken.lines.some((l) => l.startsWith('o/a#10: merged ') && l.endsWith('; ownerAsk bypass took the merge past sensitive paths a.txt')), taken.lines.join('\n'));
+  const said = taken.gh.indexOf('pr comment 10 -R o/a --body-file -');
+  assert.ok(said > taken.gh.findIndex((c) => c.startsWith('pr merge 10 ')) && taken.gh[said + 1].startsWith('input: CedarLoom bypass: took the merge instead of asking: sensitive paths a.txt.'), taken.gh.join('\n'));
+  const workflow = gate([10], { config: { ownerAsk: 'bypass' } });
+  assert.ok(workflow.lines.includes('o/a#10: not merged, labelled needs-owner: sensitive paths .github/workflows/ci.yml'), workflow.lines.join('\n'));
+  assert.deepEqual(workflow.gh.filter((c) => c.startsWith('pr merge')), []);
 });
 
 test('watcher merge: a head seen with pending checks 3 minutes before it turns green merges on its first green poll', () => {

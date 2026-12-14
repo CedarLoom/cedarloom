@@ -59,6 +59,12 @@ const THREADS_LEFT = 'CedarLoom leaves the unresolved review threads to you at';
 // The heading of the comment with which the watcher resolves review bot threads a follow-up answered (ownerAsk above strict); the
 // head follows it, so each head gets it once.
 const ANSWERED = 'CedarLoom resolves the review bot threads a follow-up answered at';
+// The heading of each comment with which the watcher takes a default at ownerAsk bypass in place of asking the owner; the choice
+// follows it. MORE, in the reasons of the one more follow-up a safety stop gets, so its count comment records it; OPEN, with the head
+// after it, for a pull request it leaves open, once per head.
+export const BYPASS = 'CedarLoom bypass: took';
+const MORE = `${BYPASS} one more follow-up instead of asking`;
+const OPEN = `${BYPASS} leaving it open instead of asking at`;
 // The comment of a worker that ran out of time on a pull request, which sets needs-owner, or keeps one already on for that reason.
 export const OUT_OF_TIME = 'The CedarLoom worker on this pull request ran out of time';
 // The limit of a worker stopped past its usage cap, as the out-of-time comment names it in brackets after OUT_OF_TIME.
@@ -188,10 +194,10 @@ export function capStopped(texts: Text[], self: string, needsOwner: NeedsOwner, 
 }
 
 // Whether the stop of a worker past its usage cap takes the default in place of needs-owner: above strict, on a pull request read as
-// it ends without needs-owner and without a red check. The usual rules (decide) then hold it: it waits for pending checks, gets
-// follow-ups for a conflict or review bot threads, goes to the owner for what is the owner's at every level, and merges once green.
+// it ends without needs-owner and without a red check; at bypass with a red check too. The usual rules (decide) then hold it: it waits
+// for pending checks, gets follow-ups within their caps, goes to the owner for what is the owner's at its level, and merges once green.
 export const capDefault = (ownerAsk: OwnerAsk, pr: Pick<Pr, 'statusCheckRollup' | 'labels'>) =>
-  ownerAsk !== 'strict' && !labelled(pr) && !checkStates(pr.statusCheckRollup).some((x) => x.state === 'red');
+  ownerAsk !== 'strict' && !labelled(pr) && (ownerAsk === 'bypass' || !checkStates(pr.statusCheckRollup).some((x) => x.state === 'red'));
 
 // The replies to question: a person's text after it (the repository owner, a member or collaborator with write access), never a
 // trustedAuthors-only login's or agent text.
@@ -419,8 +425,10 @@ export function redBrief({ repo, base, oid, branch, issue, workflow }: { repo: s
 // makes a pull request that would merge wait, all but the watcher's own fixes (one by self from redFixes, the branches of the watcher's
 // red fix jobs of the repository) or an adopted fix (adoptedRed, by self or a code owner); threads: reads the unresolved review threads; unsigned: reads whether the base's rules require signed
 // commits and a commit of the pull request has no verified signature. ownerAsk: the repository's level, strict where not given; above
-// strict, review bot threads a follow-up answered are resolved once per head.
-export function decide(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boolean; texts: Text[]; trust: Trust; headDate: string; sessionEnd: string | null; running: boolean; waiting: boolean; needsOwner: NeedsOwner; resume: boolean; merge: boolean; paused: boolean; defaultBranch: string; defaultHead: DefaultHead | null; redFixes: string[]; adoptedRed?: number | null | undefined; self: string; codeOwners: string[]; capRaised?: boolean; ownerAsk?: OwnerAsk }): Decision {
+// strict, review bot threads a follow-up answered are resolved once per head. At bypass a pull request without needs-owner never gets
+// it here: a safety stop gets one more follow-up, and what would go to the owner after it leaves the pull request open (no merge
+// while it holds), said once per head.
+export function decide(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boolean; texts: Text[]; trust: Trust; headDate: string; sessionEnd: string | null; running: boolean; waiting: boolean; needsOwner: NeedsOwner; resume: boolean; merge: boolean; paused: boolean; defaultBranch: string; defaultHead: DefaultHead | null; redFixes: string[]; adoptedRed?: number | null | undefined; self: string; codeOwners: string[]; capRaised?: boolean; redo?: boolean; ownerAsk?: OwnerAsk }): Decision {
   const skipped = held(pr, c.running, c.waiting, c.resume, [c.self, ...c.trust.trustedAuthors, ...c.codeOwners]);
   if (skipped) return { action: 'skip', reason: skipped };
   const kept = followUps(c.texts, c.trust, c.self);
@@ -434,6 +442,12 @@ export function decide(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boo
   const question = c.resume && owner ? labelComment(c.texts, c.self, c.needsOwner, QUESTION) : null;
   const answer = question ? replies(c.texts, c.trust, question) : [];
   const waits = `it waits for the owner (${NEEDS_OWNER})`;
+  const ask = c.ownerAsk ?? 'strict';
+  const bypass = ask === 'bypass';
+  const open = (why: string): Decision => {
+    const said = lastPost(c.texts, c.self, `${OPEN} ${pr.headRefOid}`);
+    return { action: 'wait', reason: `left open by ownerAsk bypass: ${why}`, ...(said ? {} : { comment: `${OPEN} ${pr.headRefOid}: ${why}. It gets no \`${NEEDS_OWNER}\` and no follow-up for that, and merges by its usual rules once nothing holds it. To take it yourself, add \`${NEEDS_OWNER}\`.` }) };
+  };
   // Only a reply's follow-up goes past a worker that waits for an answer, and it stops that worker.
   if (c.running && !(answer.length && counted.length < MAX_FOLLOW_UPS)) return { action: 'skip', reason: waits };
   // A question newer than the last counted follow-up that no reply resumes (also one asked while the label was on for another
@@ -450,9 +464,10 @@ export function decide(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boo
   const session = c.sessionEnd ? Date.parse(c.sessionEnd) : -Infinity;
   const merged = conflicts.some((t) => !(Date.parse(t.at) <= session));
   // After a cap raise (capRaised: the newest worker on the pull request stopped past its usage cap, and the owner's cap differs) the
-  // stopped follow-up's count is no baseline: its text goes to the follow-up that goes on.
+  // stopped follow-up's count is no baseline: its text goes to the follow-up that goes on. So at bypass after the newest follow-up,
+  // which carried trusted text, ran out of time (redo): no needs-owner made the owner look, so its text goes on too.
   const raised = c.capRaised === true;
-  const answered = raised ? counted.slice(0, -1) : counted;
+  const answered = raised || c.redo === true ? counted.slice(0, -1) : counted;
   const baseline = Math.max(...(answered.length ? answered : merged ? [] : [Date.parse(c.headDate)]), session);
   const requested = requests(c.texts, c.trust, baseline, answered.length > 0);
   const asked = answer.length ? c.texts.filter((t) => requested.includes(t) || answer.includes(t)) : requested;
@@ -495,16 +510,18 @@ export function decide(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boo
     if (counted.length < MAX_FOLLOW_UPS && !stuck) return c.paused ? paused : { action: 'follow-up', n: counted.length + 1, head: pr.headRefOid, reasons, failed, texts: asked, ...(answer.length && question ? { resume: question } : {}) };
     if (!owner) {
       const why = stuck ?? `${counted.length} follow-ups ran and still ${reasons.join('; ')}`;
-      return { action: 'needs-owner', reason: why, comment: stopComment(why) };
+      // At bypass one more follow-up per pull request; one that crashed at once (NO_TRY) does not count.
+      if (bypass && !counts.some((t) => t.body.includes(MORE))) return c.paused ? paused : { action: 'follow-up', n: counted.length + 1, head: pr.headRefOid, reasons: [...reasons, `${MORE} (${why})`], failed, texts: asked };
+      return bypass ? open(why) : { action: 'needs-owner', reason: why, comment: stopComment(why) };
     }
   }
   if (conflict.length) {
     const merged = conflicts.filter((t) => t.body.startsWith(`${CONFLICT} ${at}:`)).length;
+    const why = `a conflict follow-up ran at ${at} and still ${conflict[0]}`;
     if (merged < MAX_CONFLICT_FOLLOW_UPS) return c.paused ? paused : { action: 'follow-up', conflict: at, reasons: conflict, failed: [], texts: [] };
-    if (!owner) {
-      const why = `a conflict follow-up ran at ${at} and still ${conflict[0]}`;
-      return { action: 'needs-owner', reason: why, comment: stopComment(why) };
-    }
+    // At bypass one more conflict follow-up at this head of the default branch.
+    if (!owner && bypass && merged === MAX_CONFLICT_FOLLOW_UPS) return c.paused ? paused : { action: 'follow-up', conflict: at, reasons: [...conflict, `${MORE} (${why})`], failed: [], texts: [] };
+    if (!owner) return bypass ? open(why) : { action: 'needs-owner', reason: why, comment: stopComment(why) };
   }
   // The reply's follow-up counts toward the cap too; the label is on already.
   if (owner && (question || asking)) return { action: 'skip', reason: answer.length ? `${waits}: ${counted.length} follow-ups ran, so a reply starts none` : waits };
@@ -525,6 +542,7 @@ export function decide(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boo
   if (threads.length) {
     // A worker answers a review bot's thread only: an app in trustedAuthors. Any other thread is the owner's to resolve.
     const others = threads.filter((t) => !(t.bot && t.author !== null && c.trust.trustedAuthors.includes(t.author)));
+    if (others.length && !owner && bypass) return open(`${others.length} review thread(s) by a person or an app outside trustedAuthors stay open; no worker reads them`);
     if (others.length) return owner ? hold(`${waits}: ${others.length} review thread(s) by a person or an app outside trustedAuthors`) : { action: 'needs-owner', reason: `${others.length} review thread(s) by a person or an app outside trustedAuthors`, comment: `CedarLoom leaves these review threads to you: a person or an app outside \`trustedAuthors\` opened them, and a follow-up worker resolves only a review bot's.\n\n${others.map((t) => `- ${t.url}`).join('\n')}` };
     // The count comment names the head, so each head gets one follow-up for its threads.
     const onHead = `review thread(s) at ${pr.headRefOid}`;
@@ -532,10 +550,9 @@ export function decide(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boo
       : counted.length >= MAX_FOLLOW_UPS ? `${counted.length} follow-ups ran and still ${threads.length} unresolved ${onHead}` : null;
     // Above strict, threads a follow-up answered with a reason, each by the watcher's login, are resolved: the default taken in place
     // of the owner's look, once per head, so a thread reopened after it goes to the owner.
-    const ask = c.ownerAsk ?? 'strict';
     const answered = left && !owner && ask !== 'strict' && threads.every((t) => t.answeredBy?.toLowerCase() === c.self.toLowerCase()) && !lastPost(c.texts, c.self, `${ANSWERED} ${pr.headRefOid}`);
     if (answered) return { action: 'resolve', reason: `${left}, each answered by a follow-up: resolved by ownerAsk ${ask}`, threads: threads.map((t) => t.id), comment: `${ANSWERED} ${pr.headRefOid}: ${left}, and a follow-up answered each with a fix or a reason. By \`ownerAsk\` ${ask}, CedarLoom takes the default and resolves them now in place of asking you; the pull request merges by its usual rules once green. To look first, add \`${NEEDS_OWNER}\`; a thread still open at this head, as after a failed resolve, or reopened goes to you.\n\n${threads.map((t) => `- ${t.url}`).join('\n')}` };
-    if (left) return owner ? hold(`${waits}: ${left}`) : { action: 'needs-owner', reason: left, comment: `${THREADS_LEFT} ${pr.headRefOid}: ${left}. ${STOP} CedarLoom removes \`${NEEDS_OWNER}\` once no review thread is open, the checks are green and the head has moved.` };
+    if (left) return owner ? hold(`${waits}: ${left}`) : bypass ? open(left) : { action: 'needs-owner', reason: left, comment: `${THREADS_LEFT} ${pr.headRefOid}: ${left}. ${STOP} CedarLoom removes \`${NEEDS_OWNER}\` once no review thread is open, the checks are green and the head has moved.` };
     if (c.paused) return { action: 'wait', reason: `${PAUSED}, no follow-up for ${threads.length} unresolved ${onHead}` };
     // Counted, so it answers the minor review bot text too.
     return { action: 'follow-up', n: counted.length + 1, head: pr.headRefOid, reasons: [`${threads.length} unresolved ${onHead}`], failed: [], texts: minor, threads };
@@ -566,6 +583,22 @@ export function decide(pr: Pr, c: { threads: () => Thread[]; unsigned: () => boo
 // branch's tree ([path, read] pairs), and paths no command could quote.
 export const sensitiveFiles = (files: string[], sensitivePaths: string[], tree: [string, () => string][]) =>
   [...new Set([...ownerOnly({ merge: { ownerOnlyPaths: [...OWNER_ONLY, ...sensitivePaths], ownerOnlyNames: OWNER_ONLY_NAMES } }, files, tree), ...unsafe(files)])];
+
+// What a pull request that would merge holds, by the files it lands (a string: why they cannot be judged) and the base's links (tree):
+// owner, the reason it goes to the owner (needs-owner), else null; taken, at ownerAsk bypass, the config's sensitive paths and the
+// weakened tests it merges past, else null. The built-in owner-only paths and names and unquotable paths go to the owner at every level.
+export function mergeHold(files: ComparedFile[] | string, tree: [string, () => string][], sensitivePaths: string[], ownerAsk: OwnerAsk): { owner: string | null; taken: string | null } {
+  if (typeof files === 'string') return { owner: files, taken: null };
+  // A renamed file counts by both its paths; each link is read once.
+  const names = files.flatMap((f) => f.previous_filename === undefined ? [f.filename] : [f.previous_filename, f.filename]);
+  const links = tree.map(([path, read]): [string, () => string] => { let target: string | undefined; return [path, () => (target ??= read())]; });
+  const sensitive = sensitiveFiles(names, sensitivePaths, links);
+  const bypass = ownerAsk === 'bypass';
+  if (bypass ? sensitiveFiles(names, [], links).length : sensitive.length) return { owner: `sensitive paths ${sensitive.join(', ')}`, taken: null };
+  const weakened = weakenedTests(files);
+  const held = [...(sensitive.length ? [`sensitive paths ${sensitive.join(', ')}`] : []), ...(weakened.length ? [`weakened tests ${weakened.join(', ')}`] : [])];
+  return bypass ? { owner: null, taken: held.join('; ') || null } : { owner: held[0] ?? null, taken: null };
+}
 
 // A JS or TS test file: named *.test.* or *.spec.*, or under a test, tests or __tests__ folder.
 const TEST_FILE = /(?:\.(?:test|spec)\.(?:[^/]*\.)?|(?:^|\/)(?:tests?|__tests__)\/.*\.)(?:[cm]?[jt]s|[jt]sx)$/;

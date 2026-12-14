@@ -21,6 +21,7 @@ while IFS= read -r line || [ -n "$line" ]; do input="$input $line"; done
 echo "$* <<$input>>" >> '${calls}'
 case "$*" in
   *closedByPullRequestsReferences*) echo '{"data":{"repository":{"issue":{"state":"OPEN","labels":{"nodes":[]},"closedByPullRequestsReferences":{"nodes":[]}}}}}' ;;
+  *defaultBranchRef*) echo '{"data":{"repository":{"defaultBranchRef":{"name":"main","target":{"oid":"${'b'.repeat(40)}","statusCheckRollup":null,"history":{"nodes":[]}}}}}}' ;;
   *graphql*) echo '{"data":{"repository":{"p12":{"headRefOid":"${'a'.repeat(40)}","files":{"nodes":[{"path":"docs/watcher.md"},{"path":"src/a.ts"}]}}}}}' ;;
   *--head*) cat '${branchPrs}' ;;
   *) echo "[]" ;;
@@ -86,4 +87,18 @@ test('watcher: a build worker that failed or asked without a pull request gives 
   }
   assert.match(after, /issue comment 6 -R o\/r --body-file - << The CedarLoom worker for this issue failed without a pull request, so it waits for you\. To retry, remove `needs-owner` and add `cl:ready` again\. {2}> The tests do not build\./);
   assert.match(after, /issue comment 7 -R o\/r --body-file - << The CedarLoom worker for this issue asked a question without a pull request, so it waits for you\..* > Which port\?/);
+});
+
+test('watcher: at ownerAsk bypass a build worker that failed without a pull request leaves its issue open without needs-owner, unless the queue holds it', () => {
+  const user = join(process.env.XDG_CONFIG_HOME, 'cedarloom', 'cedarloom.json');
+  mkdirSync(join(process.env.XDG_CONFIG_HOME, 'cedarloom'), { recursive: true });
+  writeFileSync(user, JSON.stringify({ ownerAsk: 'bypass' }));
+  try {
+    writeFileSync(join(dir, 'jobs.json'), JSON.stringify([6, 8].map((n) => ({ job: `worker${n}`, runtime: adapter, repo: 'o/r', issue: n, ready: 'cl:ready', branch: `feat/${n}-x`, started: new Date(Date.now() - 60_000).toISOString(), ...(n === 8 ? { queued: true } : {}) }))));
+    for (const n of [6, 8]) status(`worker${n}`, { status: 'failed', branch: `feat/${n}-x`, result: { question: null, reason: 'The tests do not build.' } });
+    const after = run();
+    assert.doesNotMatch(after, /issues\/6\/labels -f labels\[\]=needs-owner/);
+    assert.match(after, /issue comment 6 -R o\/r --body-file - << CedarLoom bypass: took leaving the issue open instead of asking: The CedarLoom worker for this issue failed without a pull request\. No worker starts it again on its own: to retry, add `cl:ready` again; to take it yourself, add `needs-owner`\. {2}> The tests do not build\./);
+    assert.match(after, /-X POST repos\/o\/r\/issues\/8\/labels -f labels\[\]=needs-owner/);
+  } finally { writeFileSync(user, '{}'); }
 });

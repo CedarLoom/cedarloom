@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { adoptRed, brief, capDefault, changedOwners, codeOwners, countLine, decide, greenWait, infraReruns, infrastructure, pace, questionComment, rateGate, redBrief, reruns, stepLog, releaseComment, requests, reviewers, rulesetTeams, sensitiveFiles, sessionEnd, staleSession, wantsReview, watchable, weakenedTests, workerEnd } from '../watcher/watch.mts';
+import { adoptRed, brief, capDefault, changedOwners, codeOwners, countLine, decide, greenWait, infraReruns, infrastructure, mergeHold, pace, questionComment, rateGate, redBrief, reruns, stepLog, releaseComment, requests, reviewers, rulesetTeams, sensitiveFiles, sessionEnd, staleSession, wantsReview, watchable, weakenedTests, workerEnd } from '../watcher/watch.mts';
 
 const HEAD = 'a'.repeat(40);
 const AGENT = '\n\n<!-- cedarloom: agent -->';
@@ -177,6 +177,51 @@ test('watch: ownerAsk balanced takes the default for a capped worker\'s pull req
   assert.equal(decide(blocked, ctx({ texts: [count], threads: () => [thread(null)], ownerAsk: 'balanced' })).action, 'needs-owner');
   const once = say('me', 'OWNER', `${resolved.comment}${AGENT}`, '2026-12-01T11:00:00Z');
   assert.equal(decide(blocked, ctx({ texts: [count, once], threads: () => [thread('me')], ownerAsk: 'balanced' })).action, 'needs-owner');
+});
+
+test('watch: ownerAsk bypass takes one more follow-up at a safety stop, then leaves the pull request open; owner-only work keeps needs-owner', () => {
+  const count = (n) => say('me', 'OWNER', `CedarLoom follow-up ${n} of 6 at ${'b'.repeat(40)}: CI red: checks. A worker is on it.${AGENT}`, `2026-12-01T1${n}:00:00Z`);
+  const six = [1, 2, 3, 4, 5, 6].map(count);
+  const bypass = { ownerAsk: 'bypass' };
+  const more = decide(pr(red), ctx({ texts: six, ...bypass }));
+  assert.deepEqual([more.action, more.n, more.reasons], ['follow-up', 7, ['CI red: checks', 'CedarLoom bypass: took one more follow-up instead of asking (the same checks failed after two follow-ups in a row)']]);
+  const seventh = say('me', 'OWNER', `CedarLoom follow-up 7 of 6 at ${'b'.repeat(40)}: CI red: checks; CedarLoom bypass: took one more follow-up instead of asking (the same checks failed after two follow-ups in a row). A worker is on it.${AGENT}`, '2026-12-01T17:00:00Z');
+  const left = decide(pr(red), ctx({ texts: [...six, seventh], ...bypass }));
+  assert.equal(left.action, 'wait');
+  assert.ok(left.comment.startsWith(`CedarLoom bypass: took leaving it open instead of asking at ${HEAD}: the same checks failed after two follow-ups in a row.`), left.comment);
+  // Said once per head.
+  const said = say('me', 'OWNER', `${left.comment}${AGENT}`, '2026-12-01T18:00:00Z');
+  assert.deepEqual([decide(pr(red), ctx({ texts: [...six, seventh, said], ...bypass })).action, decide(pr(red), ctx({ texts: [...six, seventh, said], ...bypass })).comment], ['wait', undefined]);
+  assert.equal(decide(pr(red), ctx({ texts: six })).action, 'needs-owner');
+  // A conflict that stays after its conflict follow-up: one more at that head of the default branch, then left open.
+  const at = { defaultHead: { oid: 'b'.repeat(40), state: 'SUCCESS' } };
+  const conflict = (more = '') => say('me', 'OWNER', `CedarLoom conflict follow-up at main ${'b'.repeat(40)}: a merge conflict with main${more}. A worker is on it.${AGENT}`, '2026-12-01T13:00:00Z');
+  const again = decide(pr({ mergeable: 'CONFLICTING' }), ctx({ texts: [conflict()], ...at, ...bypass }));
+  assert.deepEqual([again.action, again.conflict, again.reasons], ['follow-up', `main ${'b'.repeat(40)}`, ['a merge conflict with main', `CedarLoom bypass: took one more follow-up instead of asking (a conflict follow-up ran at main ${'b'.repeat(40)} and still a merge conflict with main)`]]);
+  assert.equal(decide(pr({ mergeable: 'CONFLICTING' }), ctx({ texts: [conflict(), conflict('; CedarLoom bypass: took one more follow-up instead of asking (x)')], ...at, ...bypass })).action, 'wait');
+  // Review threads by a person stay open, unread by any worker, with no needs-owner.
+  const blocked = pr({ mergeStateStatus: 'BLOCKED', reviewDecision: '' });
+  const person = { id: 'PRRT_2', comment: '42', bot: false, author: 'collab', path: 'src/a.ts', line: 1, outdated: false, url: 'https://github.com/o/r/pull/7#discussion_r2', body: 'why?', answeredBy: null };
+  assert.equal(decide(blocked, ctx({ threads: () => [person], ...bypass })).action, 'wait');
+  assert.equal(decide(blocked, ctx({ threads: () => [person], ownerAsk: 'auto' })).action, 'needs-owner');
+  // A follow-up that carried a person's request and ran out of time (redo): the request goes to the next follow-up, not to the merge.
+  const asked = [count(1), say('collab', 'COLLABORATOR', 'rename foo', '2026-12-01T11:30:00Z'), count(2)];
+  assert.equal(decide(pr(), ctx({ texts: asked, ...bypass })).action, 'merge');
+  const redo = decide(pr(), ctx({ texts: asked, redo: true, ...bypass }));
+  assert.deepEqual([redo.action, redo.n, redo.texts.map((t) => t.body)], ['follow-up', 3, ['rename foo']]);
+  // A capped worker's pull request takes the default with a red check too, never over needs-owner.
+  assert.deepEqual([capDefault('bypass', pr(red)), capDefault('auto', pr(red)), capDefault('bypass', pr({ labels: [{ name: 'needs-owner' }] }))], [true, false, false]);
+  // The config's sensitive paths and weakened tests merge at bypass; the built-in owner-only paths and an unread comparison do not.
+  const file = (filename, over = {}) => ({ filename, status: 'modified', additions: 1, patch: '+x', ...over });
+  const billing = [file('src/billing/pay.ts'), file('test/a.test.mjs', { patch: '+test.skip(\'a\')' })];
+  assert.deepEqual(mergeHold(billing, [], ['src/billing'], 'auto'), { owner: 'sensitive paths src/billing/pay.ts', taken: null });
+  assert.deepEqual(mergeHold(billing, [], ['src/billing'], 'bypass'), { owner: null, taken: 'sensitive paths src/billing/pay.ts; weakened tests test/a.test.mjs adds .skip(' });
+  assert.deepEqual(mergeHold([file('.github/workflows/ci.yml')], [], [], 'bypass'), { owner: 'sensitive paths .github/workflows/ci.yml', taken: null });
+  assert.deepEqual(mergeHold('the comparison is more than GitHub lists', [], [], 'bypass'), { owner: 'the comparison is more than GitHub lists', taken: null });
+  assert.deepEqual(mergeHold([file('src/a.ts')], [], [], 'bypass'), { owner: null, taken: null });
+  // A release pull request, and one with needs-owner, stay the owner's.
+  assert.equal(decide(pr({ headRefName: 'release-please--branches--main', labels: [{ name: 'needs-owner' }] }), ctx(bypass)).action, 'skip');
+  assert.equal(decide(pr({ ...red, labels: [{ name: 'needs-owner' }] }), ctx({ texts: six, ...bypass })).action, 'skip');
 });
 
 test('watch: the watcher\'s needs-owner for review threads waits on open threads and stays under a change request or a later label', () => {
